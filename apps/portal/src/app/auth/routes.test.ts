@@ -132,7 +132,7 @@ const PARTY_ID = '00000000-0000-4000-8000-0000000000aa';
 /** What /v1/me answers for a portal user: a customer org that maps to a party (ADR 0027). */
 const CUSTOMER_ME = { organizationId: 'org-1', orgKind: 'customer', partyId: PARTY_ID, roles: [] };
 
-beforeEach(async () => {
+beforeEach(() => {
   vi.resetAllMocks();
   __resetLoginRateLimitForTests();
   // No twin outcome and no session unless a test says so.

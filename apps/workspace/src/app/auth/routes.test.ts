@@ -129,7 +129,7 @@ const signedOutWrites = (): [unknown, number | undefined][] =>
     .filter((c) => c[0] === SIGNED_OUT_COOKIE)
     .map((c) => [c[1], (c[2] as { maxAge?: number }).maxAge]);
 
-beforeEach(async () => {
+beforeEach(() => {
   vi.resetAllMocks();
   __resetLoginRateLimitForTests();
   // No twin outcome and no session unless a test says so.
