@@ -66,7 +66,7 @@ test('a requester attaches emergency evidence, submit is refused without it, and
       await dialog.getByRole('button', { name: 'Cancel' }).click();
     });
 
-    await test.step('attach a PDF, wait for the scan, mark it as emergency evidence', async () => {
+    await test.step('attach a PDF, wait for the scan, check its emergency evidence mark', async () => {
       await expect(page.getByText('No files yet')).toBeVisible();
       await page.getByLabel('File to attach').setInputFiles({
         name: filename,
@@ -79,7 +79,11 @@ test('a requester attaches emergency evidence, submit is refused without it, and
         await page.reload();
         await expect(files.getByText('Checks passed')).toBeVisible({ timeout: 2_000 });
       }).toPass({ timeout: 90_000 });
+      // A file added to an emergency request comes marked as evidence; the mark can be taken off and put back.
       const evidence = files.getByRole('checkbox', { name: 'Emergency evidence' });
+      await expect(evidence).toHaveAttribute('aria-checked', 'true');
+      await evidence.click();
+      await expect(evidence).toHaveAttribute('aria-checked', 'false');
       await evidence.click();
       await expect(evidence).toHaveAttribute('aria-checked', 'true');
     });
