@@ -3067,7 +3067,11 @@ describe('X-W01 save-time checks', () => {
     expect((await admin.listWorkflows()).some((w) => w.key === 'xw01_loop')).toBe(false);
 
     await expect(
-      admin.addVersion('xw01_doc', { documentType: 'xw01_doc', steps: [accountantStep], rules: loop }),
+      admin.addVersion('xw01_doc', {
+        documentType: 'xw01_doc',
+        steps: [accountantStep],
+        rules: loop,
+      }),
     ).rejects.toMatchObject({ status: 400 });
     const doc = (await admin.listWorkflows()).find((w) => w.key === 'xw01_doc');
     expect(doc?.versions).toHaveLength(2);

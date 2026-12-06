@@ -277,7 +277,7 @@ export const RoutePlanSchema = z.object({
   /** Set only by POST /v1/approvals/preview: one entry per planned step nobody can approve. */
   warnings: z.array(WorkflowSaveWarningSchema).optional(),
 });
-export type RoutePlan =z.infer<typeof RoutePlanSchema>;
+export type RoutePlan = z.infer<typeof RoutePlanSchema>;
 
 /**
  * POST /v1/admin/workflows/:key/versions/:v/publish. `reason` is for the small-team rule (F1-Q11 a): a Founder who

@@ -2483,7 +2483,9 @@ export class ApprovalsService {
       );
     }
     if (row.status === 'retired') {
-      throw new ConflictException(`Version ${version} of the workflow for "${documentType}" is retired`);
+      throw new ConflictException(
+        `Version ${version} of the workflow for "${documentType}" is retired`,
+      );
     }
     if (row.status === 'draft' && !can(principal, 'approvals.definitions.read').allowed) {
       throw new ForbiddenException({
