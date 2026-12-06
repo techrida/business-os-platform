@@ -50,7 +50,7 @@ describe('Platform registry (X-P10)', () => {
         icon: 'shield-check',
         description: 'Access for other systems that send data to Business OS.',
         permission: 'integrations.api_clients.read',
-        ready: false,
+        ready: true,
         group: 'integrations',
         order: 10,
       },
@@ -81,6 +81,7 @@ describe('Platform registry (X-P10)', () => {
       'audit-log',
       'alerts',
       'cost-centres',
+      'api-clients',
     ]);
   });
 
