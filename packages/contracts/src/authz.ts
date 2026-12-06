@@ -170,6 +170,17 @@ export const PERMISSIONS = [
   'portal.change_request.approve',
   'portal.uat.sign_off',
   'portal.users.manage',
+  // P7 Platform (X-P10): the audit export, webhooks, connections, API clients and alert settings. Founder only by
+  // default: no other role's grants list them. Later lanes append their own blocks after this one.
+  'audit.export',
+  'integrations.webhooks.read',
+  'integrations.webhooks.write',
+  'integrations.webhooks.replay',
+  'integrations.connections.read',
+  'integrations.connections.write',
+  'integrations.api_clients.read',
+  'integrations.api_clients.write',
+  'admin.alerts.write',
 ] as const;
 export const PermissionSchema = z.enum(PERMISSIONS);
 export type Permission = z.infer<typeof PermissionSchema>;

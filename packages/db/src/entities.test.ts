@@ -537,6 +537,28 @@ async function migrateTo0012(ownerUrl: string): Promise<void> {
   }
 }
 
+/**
+ * Migrates through 0300_tenant_rls_helpers only: a later grant migration (0316 and the other P7 grant migrations) writes
+ * rows into a tenant that stores grants and bumps its authz version, which would move the counts the tests assert.
+ */
+async function migrateThrough0300(ownerUrl: string): Promise<void> {
+  const folder = mkdtempSync(join(tmpdir(), 'bos-through-0300-'));
+  try {
+    cpSync(MIGRATIONS_FOLDER, folder, { recursive: true });
+    const journalPath = join(folder, 'meta', '_journal.json');
+    const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as {
+      entries: { tag: string }[];
+    };
+    const index = journal.entries.findIndex((e) => e.tag === '0300_tenant_rls_helpers');
+    if (index < 0) throw new Error('0300_tenant_rls_helpers is not in the journal');
+    journal.entries = journal.entries.slice(0, index + 1);
+    writeFileSync(journalPath, JSON.stringify(journal));
+    await runMigrations(ownerUrl, folder);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
 /** A test_memos row, naming the customer in customer_organization_id (0012) or customer_party_id (later). */
 function insertMemo(
   c: PoolClient,
@@ -635,7 +657,7 @@ describe('0013 data move on a database that already has rows (K1-U1b)', () => {
       notificationId = notification.rows[0]?.id;
     });
 
-    await runMigrations(ownerUrl);
+    await migrateThrough0300(ownerUrl);
   });
 
   afterAll(async () => {
