@@ -19,27 +19,41 @@ export const EMPLOYEE_STATUS_MOVES: Readonly<
 
 /** 409 `employee_status_invalid` unless `move` may start from `from`. */
 export function assertStatusMove(move: EmployeeStatusMove, from: EmployeeStatus): void {
-  throw new Error('not implemented');
+  if (EMPLOYEE_STATUS_MOVES[move].includes(from)) return;
+  throw new ConflictException({
+    code: 'employee_status_invalid',
+    message: `This employee cannot be moved from ${from} that way`,
+  });
 }
 
 /** `'exited'` once the exit date has passed; an exit dated today keeps the status until the next day. */
 export function statusAfterExit(exitDate: string, today: string): 'exited' | null {
-  throw new Error('not implemented');
+  return exitDate < today ? 'exited' : null;
 }
 
 /** The preferred name when set, else the legal name. */
 export function displayNameOf(row: { legalName: string; preferredName: string | null }): string {
-  throw new Error('not implemented');
+  const preferred = row.preferredName?.trim();
+  return preferred ? preferred : row.legalName;
 }
 
 /** The value as typed (trimmed) and its last four, ignoring spaces and hyphens. */
 export function identifierLast4(raw: string): { value: string; last4: string } {
-  throw new Error('not implemented');
+  const value = raw.trim();
+  const compact = value.replace(/[\s-]+/g, '').toUpperCase();
+  return { value, last4: compact.slice(-4) };
 }
 
 /** The account number without spaces or hyphens, upper-cased; 400 unless 4 to 40 letters or digits. */
 export function normalizeEmployeeAccountNumber(raw: string): { number: string; last4: string } {
-  throw new Error('not implemented');
+  const number = raw.replace(/[\s-]+/g, '').toUpperCase();
+  if (!/^[0-9A-Z]{4,40}$/.test(number)) {
+    throw new BadRequestException({
+      code: 'bad_request',
+      message: 'The account number must be 4 to 40 letters or digits',
+    });
+  }
+  return { number, last4: number.slice(-4) };
 }
 
 export const employeeIdentifierAad = (id: string): string => `employee_identifiers:${id}`;
@@ -51,5 +65,5 @@ export function employeeResource(row: {
   organizationId: string;
   userId: string | null;
 }): ResourceRef {
-  throw new Error('not implemented');
+  return { tenantId: row.tenantId, organizationId: row.organizationId, ownerUserId: row.userId };
 }
