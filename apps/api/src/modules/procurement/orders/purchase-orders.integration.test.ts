@@ -1639,4 +1639,29 @@ describe('vendor emails on a purchase order', () => {
       `purchase_order:${po.id}:issued_email:2:user:${email}`,
     ]);
   });
+
+  it('an approved amendment emails the approved version', async () => {
+    const vendorId = await vendor('approved', { accountIn: [scopeA, scopeB] });
+    const email = await portalUserOf(vendorId);
+    const po = await draftPo({ vendorId });
+    await emailingPo.issue(po.id, randomUUID());
+    const r = await emailingPo.amend(
+      po.id,
+      { reason, lines: [{ poLineId: po.lineId, unitPrice: '87610.62' }] },
+      randomUUID(),
+    );
+    expect(r.outcome).toBe('pending_approval');
+    expect((await poOutboxOf(po.id)).filter((x) => x.template === 'procurement.po_amended')).toEqual(
+      [],
+    );
+
+    await decide(U.acct, 'accountant', r.approvalRequestId!);
+    await decide(U.fin, 'finance', r.approvalRequestId!);
+
+    const amended = (await poOutboxOf(po.id)).filter((x) => x.template === 'procurement.po_amended');
+    expect(amended.map((x) => x.dedupe_key)).toEqual([
+      `purchase_order:${po.id}:issued_email:2:user:${email}`,
+    ]);
+    expect(amended[0]!.body_text).toContain(`/vendor/purchase-orders/${po.id}`);
+  });
 });
