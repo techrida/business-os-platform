@@ -177,7 +177,8 @@ test('restore-drill.sh fails a runbook whose "What to back up" section lacks BOS
   assert.notEqual(bad.status, 0);
   assert.equal(bad.stdout.trim().split('\n').at(-1), '{"result":"fail","step":"runbook-check"}');
   assert.match(bad.stderr, /BOS_RUNTIME_DIR/);
-  assert.equal(bad.calls.length, 0);
+  // No backup or restore work before the runbook check: the only docker call is publishing the failure to Valkey.
+  assert.ok(bad.calls.every((a) => a.includes('exec') && a.includes('valkey')));
 
   const good = run(drill, [], {
     RESTORE_RUNBOOK: runbook([

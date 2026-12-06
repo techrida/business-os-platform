@@ -7,7 +7,7 @@ import { GenericContainer, type StartedTestContainer, Wait } from 'testcontainer
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { CoreConfig } from '../config/config';
-import { AlertsStore } from './alerts.store';
+import { AlertsStore, RESTORE_DRILL_LAST_KEY } from './alerts.store';
 
 describe('AlertsStore against a real Valkey', () => {
   let container: StartedTestContainer;
@@ -61,6 +61,33 @@ describe('AlertsStore against a real Valkey', () => {
       plain.disconnect();
     }
   });
+
+  it.each([
+    [
+      '{"result":"pass","rto_seconds":12,"pitr":true,"at":1765000000}',
+      { result: 'pass', at: 1765000000, step: null },
+    ],
+    [
+      '{"result":"fail","step":"restore","at":1765000001}',
+      { result: 'fail', at: 1765000001, step: 'restore' },
+    ],
+    ['not json', null],
+    ['{"result":"maybe","at":1}', null],
+    ['{"result":"pass"}', null],
+    [null, null],
+  ])(
+    'reads the published restore drill result and ignores anything else: %s',
+    async (raw, expected) => {
+      const plain = new Redis(url);
+      try {
+        if (raw === null) await plain.del(RESTORE_DRILL_LAST_KEY);
+        else await plain.set(RESTORE_DRILL_LAST_KEY, raw);
+        expect(await store.restoreDrillLast()).toEqual(expected);
+      } finally {
+        plain.disconnect();
+      }
+    },
+  );
 
   it('keeps one size sample per day and finds the one a week back', async () => {
     const series = `test:size:${randomUUID()}`;
