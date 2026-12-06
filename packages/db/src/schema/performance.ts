@@ -125,7 +125,7 @@ export const performanceTemplateVersions = appSchema.table(
       t.organizationId,
       t.id,
     ),
-    unique('performance_template_versions_tenant_org_template_version_unique').on(
+    unique('performance_template_versions_tenant_org_template_no_unique').on(
       t.tenantId,
       t.organizationId,
       t.templateId,
