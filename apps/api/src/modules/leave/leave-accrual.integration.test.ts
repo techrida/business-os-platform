@@ -267,4 +267,38 @@ describe('LeaveAccrualService', () => {
     expect(await expire()).toBe(0);
     expect(await studyRows()).toHaveLength(5);
   });
+
+  it("W12 the daily step runs a month with no completed run, never creates a year, and makes a new entity's types", async () => {
+    // A fresh entity with W8's year and rule and no run for M yet.
+    const a3 = await createEntity(world.seedDb, world.scopeA1.tenantId);
+    await seedDefaultTypes(world, a3);
+    await insertEmployee(world, a3, { joinDate: '2020-01-01' });
+    world.current.scope = a3;
+    await openYearOf(M.start);
+    await activeAnnual(a3);
+
+    const step = leaveAccrualStep(world.config, world.accrual, world.years);
+    const next = bsMonthOfDay(addDays(M.end, 1));
+    const day = addDays(bsMonthRange(next.bsYear, next.bsMonth).start, 2);
+    expect(await inTx(world, a3, (tx) => step.run(tx, a3, day))).toBe(1);
+    const { rows: runs } = await world.seedPool.query<{ status: string }>(
+      `SELECT status FROM app.leave_accrual_runs
+        WHERE tenant_id = $1 AND organization_id = $2 AND period_start = $3 AND period_end = $4`,
+      [a3.tenantId, a3.organizationId, M.start, M.end],
+    );
+    expect(runs).toEqual([{ status: 'completed' }]);
+    expect(await inTx(world, a3, (tx) => step.run(tx, a3, addDays(day, 1)))).toBe(0);
+
+    const a2 = world.scopeA2;
+    expect(await inTx(world, a2, (tx) => step.run(tx, a2, day))).toBe(0);
+    const count = async (table: string) =>
+      (
+        await world.seedPool.query<{ n: number }>(
+          `SELECT count(*)::int AS n FROM app.${table} WHERE tenant_id = $1 AND organization_id = $2`,
+          [a2.tenantId, a2.organizationId],
+        )
+      ).rows[0]!.n;
+    expect(await count('leave_types')).toBe(9);
+    expect(await count('leave_years')).toBe(0);
+  });
 });
