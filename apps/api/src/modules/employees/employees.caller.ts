@@ -2,8 +2,8 @@
 // HTTP request (the TimesheetsCaller pattern).
 import { Injectable } from '@nestjs/common';
 
-import type { Principal } from '../../platform/authz/principal';
-import type { Actor, TxScope } from '../../platform/db/tx';
+import { principal, type Principal } from '../../platform/authz/principal';
+import { requestTx, type Actor, type TxScope } from '../../platform/db/tx';
 
 export interface EmployeesCallerInfo {
   scope: TxScope;
@@ -14,6 +14,7 @@ export interface EmployeesCallerInfo {
 @Injectable()
 export class EmployeesCaller {
   current(): EmployeesCallerInfo {
-    throw new Error('not implemented');
+    const { scope, actor } = requestTx();
+    return { scope, actor, principal: principal() };
   }
 }
