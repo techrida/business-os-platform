@@ -215,14 +215,6 @@ export function actOnApproval(
   );
 }
 
-/** `POST /v1/approvals/preview`: the route a document would take, with each step's reason. */
-export function previewRoute(
-  session: Session,
-  input: { documentType: string; facts: Record<string, unknown>; sodUserIds?: string[] },
-): Promise<RoutePlan> {
-  return call(session, '/v1/approvals/preview', RoutePlanSchema, json('POST', input));
-}
-
 // ---------------------------------------------------------------------------------------------
 // Test memos
 // ---------------------------------------------------------------------------------------------
