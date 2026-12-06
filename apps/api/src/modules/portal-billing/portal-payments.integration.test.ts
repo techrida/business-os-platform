@@ -810,4 +810,16 @@ describe('payment decision notices (C18)', () => {
     );
     expect(paymentNotify.notifyEmail).not.toHaveBeenCalled();
   });
+
+  it('replaying the reject with the same Idempotency-Key sends nothing more', async () => {
+    const w = await newWorld();
+    await switchNotices(w, true);
+    const { id } = await submitAs(w.me, bodyOf(await cleanProof(w.me)));
+    const key = randomUUID();
+    const version = await versionOf(id);
+    const body = { expectedVersion: version, reason: 'Slip unreadable' };
+    await staffPayments.reject(w.scope, staffActor(w), id, body, key);
+    await staffPayments.reject(w.scope, staffActor(w), id, body, key);
+    expect(paymentNotify.notifyEmail).toHaveBeenCalledTimes(1);
+  });
 });
