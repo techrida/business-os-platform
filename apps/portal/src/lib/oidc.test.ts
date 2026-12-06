@@ -1067,10 +1067,26 @@ describe('the sealed login cookie (X-C07)', () => {
     vi.mocked(client.authorizationCodeGrant).mockReturnValue(
       new Promise<GrantResult>(() => undefined),
     );
+    // After every write, whoever sees `used` must also see the marker: never a claim a twin would read as a miss.
+    const markerWhenUsed: (string | null)[] = [];
+    const check = async () => {
+      if ((await redis.exists(`pt:oidc:used:${state}`)) === 1) {
+        markerWhenUsed.push(await redis.get(`pt:oidc:redeem:${state}`));
+      }
+    };
+    for (const method of ['set', 'eval'] as const) {
+      const real = redis[method].bind(redis) as (...args: unknown[]) => Promise<unknown>;
+      vi.spyOn(redis, method).mockImplementation(((...args: unknown[]) =>
+        real(...args).then(async (reply) => {
+          await check();
+          return reply;
+        })) as never);
+    }
     void completeLogin(callbackFor(state), binding);
     const twin = await completeLogin(callbackFor(state), binding).catch((e: unknown) => e);
     expect(twin).toBeInstanceOf(LoginStateExpiredError);
-    expect(await redis.get(`pt:oidc:redeem:${state}`)).toMatch(/^redeeming:/);
+    expect(markerWhenUsed.length).toBeGreaterThan(0);
+    for (const marker of markerWhenUsed) expect(marker).toMatch(/^redeeming:/);
     expect(client.authorizationCodeGrant).toHaveBeenCalledTimes(1);
   });
 

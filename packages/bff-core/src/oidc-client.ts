@@ -73,7 +73,8 @@ const REDEEMING = 'redeeming:';
  * Claims a state (R-90 B-1): `used:<state>` with `SET NX` for as long as the cookie entry lives, and in the same step
  * the in-progress marker, so a twin that finds `used` always finds the marker or the outcome too. Returns 1 when this
  * call claimed the state. A reply lost after the server ran it leaves the state claimed with no redeemer: the retry
- * is told it is a twin, waits for the marker to expire, and the person starts the sign-in again.
+ * is told it is a twin, waits TWIN_WAIT_MS for an outcome that never comes, and the callback sends the person to
+ * sign in again.
  */
 const CLAIM_SCRIPT = `if redis.call('SET', KEYS[1], '1', 'EX', ARGV[1], 'NX') then
   redis.call('SET', KEYS[2], ARGV[2], 'EX', ARGV[3])
