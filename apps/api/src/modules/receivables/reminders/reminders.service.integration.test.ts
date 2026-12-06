@@ -289,4 +289,22 @@ describe('payment reminders: the log and the manual send (C25)', () => {
     expect(await mailsTo('opted@acme.test')).toHaveLength(0);
     expect(await rowsOf(invoice)).toHaveLength(0);
   });
+
+  it('must not send without a recipient', async () => {
+    await setSetting('outbound.payment_reminders', true);
+    const customer = await h.seedCustomer();
+    // Neither counts: a contact that does not receive billing, and a billing contact that was removed (C31).
+    await billingContact(customer, 'Not Billing', 'notbilling@acme.test', {
+      receivesBilling: false,
+    });
+    await billingContact(customer, 'Removed Billing', 'removed@acme.test', {
+      removedAt: new Date('2026-12-01T00:00:00Z'),
+      removedBy: finance,
+    });
+    const invoice = await issuedInvoice(h.scopeA, customer, '1000.00');
+    await h.actAs(finance);
+    expect(await codeOf(send(invoice))).toBe('no_reminder_recipient');
+    expect(await rowsOf(invoice)).toHaveLength(0);
+    expect(await mailsTo('removed@acme.test')).toHaveLength(0);
+  });
 });
