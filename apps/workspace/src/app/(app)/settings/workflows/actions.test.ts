@@ -107,4 +107,9 @@ describe('workflow save warnings', () => {
       'Created "Test memo" as draft version 1. Publish it from the list below. Warning: No one can approve step "review" right now.',
     );
   });
+
+  it('a save with no warnings keeps the message as it was', async () => {
+    const state = await saveDraftAction(IDLE, form({ key: 'test_memo', spec: specWith('100000') }));
+    expect(state.message).toBe('Saved as draft version 2. It is not in use until you publish it.');
+  });
 });
