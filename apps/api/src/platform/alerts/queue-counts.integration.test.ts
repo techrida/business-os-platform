@@ -54,10 +54,11 @@ describe('readQueueCounts against a real Valkey', () => {
       { connection },
     );
     try {
-      await events.waitUntilReady();
-      const failed = new Promise<void>((resolve) => events.once('failed', () => resolve()));
-      await queue.add('fragile.job', { secret: 'record contents' }, { attempts: 1 });
-      await failed;
+      // Both listening before the job exists, then the job's own failure with an explicit limit: under CI load the
+      // worker's first poll and the failed event can take seconds (it once missed the 5 s default).
+      await Promise.all([events.waitUntilReady(), worker.waitUntilReady()]);
+      const job = await queue.add('fragile.job', { secret: 'record contents' }, { attempts: 1 });
+      await expect(job.waitUntilFinished(events, 15_000)).rejects.toThrow('broke it');
       const counts = await readQueueCounts(queue, Date.now());
       expect(counts.failed).toBe(1);
       expect(counts.recentFailed[0]?.jobName).toBe('fragile.job');
@@ -70,5 +71,5 @@ describe('readQueueCounts against a real Valkey', () => {
       await worker.close();
       await events.close();
     }
-  });
+  }, 20_000);
 });
