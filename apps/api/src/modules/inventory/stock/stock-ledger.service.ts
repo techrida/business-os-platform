@@ -10,6 +10,7 @@ import {
   stockMovements,
   stockReservations,
   warehouseLocations,
+  warehouses,
 } from '@bos/db';
 import { applyToPool, averageCostOut, type CostPool, Dec } from '@bos/money-rules';
 import {
@@ -20,7 +21,6 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
-import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { ZodType } from 'zod';
 
 import type { Actor, DbTransaction, TxScope } from '../../../platform/db/tx';
@@ -70,6 +70,8 @@ interface StockLocation {
   id: string;
   warehouseId: string;
   kind: 'storage' | 'quarantine' | 'transit';
+  /** The location and its warehouse are both active: new stock may arrive here. */
+  open: boolean;
 }
 interface Balance {
   quantity: Dec;
@@ -89,7 +91,8 @@ type MovementInsert = Pick<
   | 'reversesMovementId'
 >;
 
-const balanceKeyOf = (k: BalanceLockKey): string => `${k.itemId}|${k.locationId}|${k.batchId ?? '-'}`;
+const balanceKeyOf = (k: BalanceLockKey): string =>
+  `${k.itemId}|${k.locationId}|${k.batchId ?? '-'}`;
 const placeKey = (itemId: string, place: StockPlace): BalanceLockKey => ({
   itemId,
   locationId: place.locationId,
@@ -108,7 +111,8 @@ function programmingError(what: string): Error {
   return new Error(`stock ledger: ${what}`);
 }
 function serialDocument(doc: StockDocumentRef): SerialDocumentRef {
-  if (doc.sourceType === 'vendor_bill') throw programmingError('a vendor bill moves no serial unit');
+  if (doc.sourceType === 'vendor_bill')
+    throw programmingError('a vendor bill moves no serial unit');
   return { documentType: doc.sourceType, documentId: doc.sourceId };
 }
 
@@ -176,7 +180,11 @@ export class StockLedgerService {
     if (lines.length === 0) return [];
     for (const line of lines) {
       this.checkNumber(line.quantity, QuantityString, 'the quantity must be a positive decimal');
-      this.checkNumber(line.valueNpr, NonNegativeDecimalString, 'the value must be a decimal of 0 or more');
+      this.checkNumber(
+        line.valueNpr,
+        NonNegativeDecimalString,
+        'the value must be a decimal of 0 or more',
+      );
       if (line.newSerials && !sumDec(line.newSerials.map((s) => s.costNpr)).equals(line.valueNpr)) {
         throw programmingError('the serial costs must sum to the line value');
       }
@@ -207,13 +215,18 @@ export class StockLedgerService {
         batchId: l.place.batchId,
         reversesMovementId: l.reversesMovementId ?? null,
       });
+    this.assertDistinct(lines.map(keyOf), 'a movement line is listed twice');
+    this.assertDistinct(
+      lines.flatMap((l) => l.returningSerialIds ?? []),
+      'a serial unit is listed twice',
+    );
     const stored = await this.existingMovements(
       tx,
       scope,
       doc,
       lines.map((l) => l.sourceLineId),
     );
-    const fresh = lines.filter((l) => !stored.has(keyOf(l)));
+    let fresh = lines.filter((l) => !stored.has(keyOf(l)));
     const posted = new Map<StockInLine, PostedMovement>();
     if (fresh.length > 0) {
       await this.lockBalances(
@@ -233,6 +246,12 @@ export class StockLedgerService {
         tx,
         scope,
         fresh.map((l) => l.itemId),
+      );
+      await this.addLate(tx, scope, doc, stored, fresh);
+      fresh = fresh.filter((l) => !stored.has(keyOf(l)));
+      this.assertOpen(
+        locations,
+        fresh.map((l) => l.place),
       );
       for (const line of fresh) {
         const item = this.item(items, line.itemId);
@@ -280,7 +299,8 @@ export class StockLedgerService {
     }
     return lines.map(
       (l) =>
-        posted.get(l) ?? this.toPosted(this.stored(stored, keyOf(l)), this.item(items, l.itemId), []),
+        posted.get(l) ??
+        this.toPosted(this.stored(stored, keyOf(l)), this.item(items, l.itemId), []),
     );
   }
 
@@ -322,6 +342,10 @@ export class StockLedgerService {
         line.place.batchId,
       );
     }
+    this.assertDistinct(
+      lines.flatMap((l) => l.serialIds ?? []),
+      'a serial unit is listed twice',
+    );
     const keyOf = (l: StockOutLine): string =>
       movementKey({
         sourceLineId: l.sourceLineId,
@@ -336,7 +360,8 @@ export class StockLedgerService {
       doc,
       lines.map((l) => l.sourceLineId),
     );
-    const fresh = lines.filter((l) => !stored.has(keyOf(l)));
+    this.assertDistinct(lines.map(keyOf), 'a movement line is listed twice');
+    let fresh = lines.filter((l) => !stored.has(keyOf(l)));
     const posted = new Map<StockOutLine, PostedMovement>();
     if (fresh.length > 0) {
       const keys = fresh.map((l) => placeKey(l.itemId, l.place));
@@ -354,8 +379,32 @@ export class StockLedgerService {
         scope,
         fresh.map((l) => l.itemId),
       );
-      for (const line of fresh) {
-        if (!line.fromReservation) continue;
+      await this.addLate(tx, scope, doc, stored, fresh);
+      fresh = fresh.filter((l) => !stored.has(keyOf(l)));
+      const reserved = fresh.filter((l) => l.fromReservation);
+      const held =
+        reserved.length === 0
+          ? []
+          : await this.openReservations(
+              tx,
+              scope,
+              'delivery_order',
+              reserved.map((l) => l.sourceLineId),
+            );
+      for (const line of reserved) {
+        const reservation = held.find((r) => r.sourceLineId === line.sourceLineId);
+        // Already released (a repeated dispatch, or released by hand): nothing to release.
+        if (!reservation) continue;
+        if (
+          reservation.itemId !== line.itemId ||
+          reservation.locationId !== line.place.locationId ||
+          reservation.batchId !== line.place.batchId
+        ) {
+          throw new ConflictException({
+            code: 'conflict',
+            message: 'This line is reserved at another place.',
+          });
+        }
         await tx
           .update(stockReservations)
           .set({ releasedAt: new Date() })
@@ -363,8 +412,7 @@ export class StockLedgerService {
             and(
               eq(stockReservations.tenantId, scope.tenantId),
               eq(stockReservations.organizationId, scope.organizationId),
-              eq(stockReservations.sourceType, 'delivery_order'),
-              eq(stockReservations.sourceLineId, line.sourceLineId),
+              eq(stockReservations.id, reservation.id),
               isNull(stockReservations.releasedAt),
             ),
           );
@@ -416,13 +464,17 @@ export class StockLedgerService {
           });
         }
         pools.set(line.itemId, applyToPool(pool, quantity.negated(), value.negated()));
-        balances.set(key, { quantity: balance.quantity.minus(quantity), reserved: balance.reserved });
+        balances.set(key, {
+          quantity: balance.quantity.minus(quantity),
+          reserved: balance.reserved,
+        });
         posted.set(line, this.toPosted(row, item, changed));
       }
     }
     return lines.map(
       (l) =>
-        posted.get(l) ?? this.toPosted(this.stored(stored, keyOf(l)), this.item(items, l.itemId), []),
+        posted.get(l) ??
+        this.toPosted(this.stored(stored, keyOf(l)), this.item(items, l.itemId), []),
     );
   }
 
@@ -463,6 +515,10 @@ export class StockLedgerService {
         line.from.batchId,
       );
     }
+    this.assertDistinct(
+      lines.flatMap((l) => l.serialIds ?? []),
+      'a serial unit is listed twice',
+    );
     const keysOf = (l: StockMoveLine): [string, string] => [
       movementKey({
         sourceLineId: l.sourceLineId,
@@ -485,21 +541,26 @@ export class StockLedgerService {
       doc,
       lines.map((l) => l.sourceLineId),
     );
-    const fresh: StockMoveLine[] = [];
-    for (const line of lines) {
-      const [outKey, inKey] = keysOf(line);
-      if (stored.has(outKey) !== stored.has(inKey)) {
-        throw programmingError('a move line has only one of its two movements');
-      }
-      if (!stored.has(outKey)) fresh.push(line);
-    }
+    this.assertDistinct(
+      lines.flatMap((l) => keysOf(l)),
+      'a movement line is listed twice',
+    );
+    const unposted = (all: readonly StockMoveLine[]): StockMoveLine[] =>
+      all.filter((line) => {
+        const [outKey, inKey] = keysOf(line);
+        if (stored.has(outKey) !== stored.has(inKey)) {
+          throw programmingError('a move line has only one of its two movements');
+        }
+        return !stored.has(outKey);
+      });
+    let fresh = unposted(lines);
     const posted = new Map<StockMoveLine, PostedMovement[]>();
     if (fresh.length > 0) {
-      const fromKeys = fresh.map((l) => placeKey(l.itemId, l.from));
-      await this.lockBalances(tx, scope, [
-        ...fromKeys,
-        ...fresh.map((l) => placeKey(l.itemId, l.to)),
+      const placeKeys = fresh.flatMap((l) => [
+        placeKey(l.itemId, l.from),
+        placeKey(l.itemId, l.to),
       ]);
+      await this.lockBalances(tx, scope, placeKeys);
       await this.lockSerials(
         tx,
         scope,
@@ -513,7 +574,14 @@ export class StockLedgerService {
         scope,
         fresh.map((l) => l.itemId),
       );
-      const balances = await this.readBalances(tx, scope, fromKeys);
+      await this.addLate(tx, scope, doc, stored, fresh);
+      fresh = unposted(fresh);
+      this.assertOpen(
+        locations,
+        fresh.map((l) => l.to),
+      );
+      // Both ends: a later line of the same call may move on from where an earlier one arrived.
+      const balances = await this.readBalances(tx, scope, placeKeys);
       for (const line of fresh) {
         const item = this.item(items, line.itemId);
         const key = balanceKeyOf(placeKey(line.itemId, line.from));
@@ -561,7 +629,16 @@ export class StockLedgerService {
             document: serialDocument(doc),
           });
         }
-        balances.set(key, { quantity: balance.quantity.minus(quantity), reserved: balance.reserved });
+        balances.set(key, {
+          quantity: balance.quantity.minus(quantity),
+          reserved: balance.reserved,
+        });
+        const toKey = balanceKeyOf(placeKey(line.itemId, line.to));
+        const arrived = balances.get(toKey) ?? { quantity: new Dec(0), reserved: new Dec(0) };
+        balances.set(toKey, {
+          quantity: arrived.quantity.plus(quantity),
+          reserved: arrived.reserved,
+        });
         posted.set(line, [this.toPosted(outRow, item, units), this.toPosted(inRow, item, units)]);
       }
     }
@@ -588,7 +665,10 @@ export class StockLedgerService {
     const moving = lines.filter((l) => !new Dec(l.deltaNpr).isZero());
     if (moving.length === 0) return [];
     for (const line of moving) {
-      if (line.serialDeltas && !sumDec(line.serialDeltas.map((d) => d.deltaNpr)).equals(line.deltaNpr)) {
+      if (
+        line.serialDeltas &&
+        !sumDec(line.serialDeltas.map((d) => d.deltaNpr)).equals(line.deltaNpr)
+      ) {
         throw programmingError('the serial deltas must sum to the line delta');
       }
     }
@@ -596,6 +676,17 @@ export class StockLedgerService {
       tx,
       scope,
       moving.map((l) => l.itemId),
+    );
+    for (const line of moving) {
+      const serial = this.item(items, line.itemId).tracking === 'serial';
+      const allocated = (line.serialDeltas?.length ?? 0) > 0;
+      // A serial item's pool is the sum of its units' costs, so every change goes to named units.
+      if (serial && !allocated) throw programmingError('a serial item is revalued unit by unit');
+      if (!serial && allocated) throw programmingError('only a serial item takes serial deltas');
+    }
+    this.assertDistinct(
+      moving.flatMap((l) => (l.serialDeltas ?? []).map((d) => d.serialId)),
+      'a serial unit is listed twice',
     );
     const keyOf = (l: StockRevalueLine): string =>
       movementKey({
@@ -611,7 +702,8 @@ export class StockLedgerService {
       doc,
       moving.map((l) => l.sourceLineId),
     );
-    const fresh = moving.filter((l) => !stored.has(keyOf(l)));
+    this.assertDistinct(moving.map(keyOf), 'a movement line is listed twice');
+    let fresh = moving.filter((l) => !stored.has(keyOf(l)));
     const posted = new Map<StockRevalueLine, PostedMovement>();
     if (fresh.length > 0) {
       await this.lockSerials(
@@ -631,6 +723,8 @@ export class StockLedgerService {
         scope,
         fresh.map((l) => l.itemId),
       );
+      await this.addLate(tx, scope, doc, stored, fresh);
+      fresh = fresh.filter((l) => !stored.has(keyOf(l)));
       const pools = await this.readPools(
         tx,
         scope,
@@ -660,7 +754,8 @@ export class StockLedgerService {
     }
     return moving.map(
       (l) =>
-        posted.get(l) ?? this.toPosted(this.stored(stored, keyOf(l)), this.item(items, l.itemId), []),
+        posted.get(l) ??
+        this.toPosted(this.stored(stored, keyOf(l)), this.item(items, l.itemId), []),
     );
   }
 
@@ -694,6 +789,14 @@ export class StockLedgerService {
         line.place.batchId,
       );
     }
+    this.assertDistinct(
+      lines.map((l) => l.sourceLineId),
+      'a reservation line is listed twice',
+    );
+    this.assertDistinct(
+      lines.flatMap((l) => l.serialIds ?? []),
+      'a serial unit is listed twice',
+    );
     const open = await this.openReservations(
       tx,
       scope,
@@ -708,11 +811,16 @@ export class StockLedgerService {
         continue;
       }
       const same =
+        held.sourceId === source.sourceId &&
+        held.itemId === line.itemId &&
         new Dec(held.quantity).equals(line.quantity) &&
         held.locationId === line.place.locationId &&
         held.batchId === line.place.batchId;
       if (!same) {
-        throw new ConflictException({ code: 'conflict', message: 'This line is already reserved.' });
+        throw new ConflictException({
+          code: 'conflict',
+          message: 'This line is already reserved.',
+        });
       }
     }
     if (fresh.length === 0) return;
@@ -788,6 +896,26 @@ export class StockLedgerService {
       )
     ).filter((r) => r.sourceId === source.sourceId);
     if (open.length === 0) return;
+    const items = await this.loadItems(
+      tx,
+      scope,
+      open.map((r) => r.itemId),
+    );
+    this.assertDistinct(
+      lines.flatMap((l) => l.serialIds ?? []),
+      'a serial unit is listed twice',
+    );
+    for (const line of lines) {
+      const held = open.find((r) => r.sourceLineId === line.sourceLineId);
+      if (!held) continue;
+      // The reservation holds no serial list, so the caller names the reserved units; all of them go back.
+      this.checkTracking(
+        this.item(items, held.itemId),
+        held.quantity,
+        line.serialIds?.length ?? 0,
+        held.batchId,
+      );
+    }
     await this.lockBalances(
       tx,
       scope,
@@ -872,6 +1000,48 @@ export class StockLedgerService {
     if (!schema.safeParse(value).success) throw programmingError(what);
   }
 
+  /** A movement key or serial unit once per call: a second copy would post, or change a unit, twice. */
+  private assertDistinct(values: readonly string[], what: string): void {
+    if (new Set(values.map((v) => v.toLowerCase())).size !== values.length) {
+      throw programmingError(what);
+    }
+  }
+
+  /** New stock only arrives at an active location of an active warehouse. Stored movements are not checked. */
+  private assertOpen(
+    locations: ReadonlyMap<string, StockLocation>,
+    places: readonly StockPlace[],
+  ): void {
+    for (const place of places) {
+      if (!this.location(locations, place.locationId).open) {
+        throw new ConflictException({
+          code: 'invalid_transition',
+          message: 'This location or its warehouse is retired.',
+        });
+      }
+    }
+  }
+
+  /**
+   * Movements of these lines that another call stored while this one waited for its locks. Read again under the
+   * locks, so a concurrent repeat returns the stored rows instead of checking stock or changing serials twice.
+   */
+  private async addLate(
+    tx: DbTransaction,
+    scope: TxScope,
+    doc: StockDocumentRef,
+    stored: Map<string, MovementRow>,
+    fresh: readonly { sourceLineId: string }[],
+  ): Promise<void> {
+    const late = await this.existingMovements(
+      tx,
+      scope,
+      doc,
+      fresh.map((l) => l.sourceLineId),
+    );
+    for (const [key, row] of late) stored.set(key, row);
+  }
+
   private async loadItems(
     tx: DbTransaction,
     scope: TxScope,
@@ -915,8 +1085,16 @@ export class StockLedgerService {
         id: warehouseLocations.id,
         warehouseId: warehouseLocations.warehouseId,
         kind: warehouseLocations.kind,
+        open: sql<boolean>`(${warehouseLocations.status} = 'active' AND ${warehouses.status} = 'active')`,
       })
       .from(warehouseLocations)
+      .innerJoin(
+        warehouses,
+        and(
+          eq(warehouses.tenantId, warehouseLocations.tenantId),
+          eq(warehouses.id, warehouseLocations.warehouseId),
+        ),
+      )
       .where(
         and(
           eq(warehouseLocations.tenantId, scope.tenantId),
@@ -1126,26 +1304,11 @@ export class StockLedgerService {
       })
       .onConflictDoNothing()
       .returning();
-    if (inserted) return inserted;
-    const nullable = (column: AnyPgColumn, value: string | null | undefined) =>
-      value === null || value === undefined ? isNull(column) : eq(column, value);
-    const [stored] = await tx
-      .select()
-      .from(stockMovements)
-      .where(
-        and(
-          eq(stockMovements.tenantId, scope.tenantId),
-          eq(stockMovements.organizationId, scope.organizationId),
-          eq(stockMovements.sourceType, doc.sourceType),
-          eq(stockMovements.sourceLineId, row.sourceLineId),
-          eq(stockMovements.movementType, row.movementType),
-          nullable(stockMovements.locationId, row.locationId),
-          nullable(stockMovements.batchId, row.batchId),
-          nullable(stockMovements.reversesMovementId, row.reversesMovementId),
-        ),
-      );
-    if (!stored) throw programmingError('movement conflicted but cannot be read');
-    return stored;
+    // Repeats were filtered under the locks (addLate), so a conflict here is a writer that skipped them: fail the
+    // transaction rather than apply this call's serial and pool changes to another call's movement.
+    if (!inserted)
+      throw programmingError('the movement was stored by a writer outside the stock locks');
+    return inserted;
   }
 
   private async mapShort<T>(write: () => Promise<T>): Promise<T> {
