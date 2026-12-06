@@ -17,9 +17,12 @@ import { ApprovalsModule } from '../approvals/approvals.module';
 import { ApprovalsService } from '../approvals/requests.service';
 import { CommentsModule } from '../comments/comments.module';
 import { CommentsService } from '../comments/comments.service';
+import { SearchModule } from '../search/search.module';
+import { SearchService } from '../search/search.service';
 import { OpportunitiesModule } from '../opportunities/opportunities.module';
 import { OpportunitiesService } from '../opportunities/opportunities.service';
 import { QuotationCommentSubject } from './quotation.comment-subject';
+import { QUOTATION_SEARCH } from './quotation.search-provider';
 import { QuotationVersionSubject } from './approval/quotation-version.subject';
 import { QuotationSubmitCaller } from './approval/quotation-submit.caller';
 import { QuotationSubmitController } from './approval/quotation-submit.controller';
@@ -58,6 +61,7 @@ import { QuotationRenderNudge, QuotationRenderNudgeModule } from './render/quota
 
 @Module({
   imports: [
+    SearchModule,
     CommentsModule,
     ApprovalsModule,
     AuditModule,
@@ -115,6 +119,7 @@ export class QuotationsModule implements OnModuleInit {
     private readonly opportunities: OpportunitiesService,
     private readonly lostHandler: QuotationLostHandler,
     private readonly comments: CommentsService,
+    private readonly search: SearchService,
   ) {}
 
   /**
@@ -127,5 +132,6 @@ export class QuotationsModule implements OnModuleInit {
     this.approvals.registerSubject(new QuotationVersionSubject(undefined, this.renderNudge));
     this.opportunities.registerLostHandler(this.lostHandler);
     this.comments.registerSubject(new QuotationCommentSubject());
+    this.search.registerProvider(QUOTATION_SEARCH);
   }
 }
