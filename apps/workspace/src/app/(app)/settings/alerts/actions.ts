@@ -4,6 +4,7 @@ import {
   ALERT_AVATAR_MAX,
   ALERT_RULES,
   ALERT_WEBHOOK_MAX,
+  ErrorBodySchema,
   type UpdateAlertSettingsBody,
 } from '@bos/contracts';
 import { revalidatePath } from 'next/cache';
@@ -19,6 +20,7 @@ import {
   BOT_NAME_REQUIRED,
   BOT_NAME_TOO_LONG,
   CHECK_FIELDS,
+  MAIN_COMPANY_ONLY,
   SAVED,
   TEST_SENT,
   TEST_UNREACHABLE,
@@ -33,6 +35,18 @@ const text = (formData: FormData, name: string): string => {
   const value = formData.get(name);
   return typeof value === 'string' ? value : '';
 };
+
+/**
+ * The API refuses a save made from a subsidiary with a 403 whose message says to switch to the main company. That
+ * sentence tells the Founder what to do, so it is shown as is; every other 403 keeps the generic permission text.
+ */
+function saveError(error: unknown): string {
+  if (typeof error === 'object' && error !== null && 'status' in error && error.status === 403) {
+    const body = ErrorBodySchema.safeParse('body' in error ? error.body : undefined);
+    if (body.success && body.data.error.message === MAIN_COMPANY_ONLY) return MAIN_COMPANY_ONLY;
+  }
+  return describeError(error, 'change alert settings');
+}
 
 export async function saveAlertsAction(
   _previous: ActionState,
@@ -82,7 +96,7 @@ export async function saveAlertsAction(
     revalidatePath(ALERTS_PATH);
     return ok(SAVED);
   } catch (error) {
-    return fail(describeError(error, 'change alert settings'), fields);
+    return fail(saveError(error), fields);
   }
 }
 
