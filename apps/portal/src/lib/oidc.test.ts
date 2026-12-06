@@ -847,11 +847,16 @@ describe('completeLogin: the password check (X-C06)', () => {
 // tenant) with 403 before any route runs. That sign-in must still reach /no-access, so the check is skipped for
 // exactly those refusals; the callback then requires /v1/me to refuse too.
 describe('completeLogin: a caller the API refuses access (X-C06 Q1)', () => {
+  /** The body the API's ErrorBodyFilter sends for every non-2xx answer (ErrorBodySchema). */
+  const apiError = (code: string, reason: string) => ({
+    error: { code, message: 'Forbidden', correlationId: 'corr-1', reason },
+  });
+
   it.each(['no_permission', 'inactive_user'])(
     'a tenancy 403 (%s) skips the password check and says so',
     async (reason) => {
       vi.mocked(checkSignIn).mockRejectedValue(
-        new ApiError(403, 'POST failed with 403', { code: 'forbidden', message: 'x', reason }),
+        new ApiError(403, 'POST failed with 403', apiError('forbidden', reason)),
       );
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       try {
@@ -872,12 +877,13 @@ describe('completeLogin: a caller the API refuses access (X-C06 Q1)', () => {
   );
 
   it.each([
-    [
-      'another 403 reason',
-      new ApiError(403, 'x', { code: 'forbidden', reason: 'step_up_required' }),
-    ],
+    ['another 403 reason', new ApiError(403, 'x', apiError('forbidden', 'out_of_scope'))],
     ['a 403 without a body', new ApiError(403, 'x')],
-    ['a 401', new ApiError(401, 'x', { code: 'forbidden', reason: 'no_permission' })],
+    ['a 401', new ApiError(401, 'x', apiError('unauthenticated', 'no_permission'))],
+    [
+      'a 403 body without the error envelope',
+      new ApiError(403, 'x', { code: 'forbidden', reason: 'no_permission' }),
+    ],
   ])('any other refusal is rejected: %s', async (_name, error) => {
     vi.mocked(checkSignIn).mockRejectedValue(error);
     const login = await startLogin({ returnTo: '/orders' }, { authTime: NOW, id_token: 'idt' });
