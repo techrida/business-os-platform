@@ -275,6 +275,8 @@ interface SeedOptions {
   renderAttempts?: number;
   /** How long ago the version last changed; render retries are timed from it. */
   idleMs?: number;
+  /** The template the draft names (template_id), set before submit as drafting does. */
+  templateId?: string;
 }
 
 interface Seeded extends RenderCandidate {
@@ -316,6 +318,11 @@ async function seedVersion(scope: TestScope, options: SeedOptions = {}): Promise
         (tenant_id, organization_id, version_id, tax_code_id, label, rate, base, tax)
       VALUES (${tenantId}::uuid, ${organizationId}::uuid, ${id}::uuid, ${scope.taxCodeId}::uuid,
               'VAT', 13, 1000, 130)`);
+    if (options.templateId !== undefined) {
+      await tx.execute(
+        sql`UPDATE app.quotation_versions SET template_id = ${options.templateId}::uuid WHERE id = ${id}::uuid`,
+      );
+    }
     if (status !== 'draft') {
       // Submit writes the frozen snapshot; approve and send only move the status.
       await tx.execute(sql`
@@ -806,5 +813,15 @@ describe('the template frozen at the first render (C11)', () => {
         [v.versionId],
       ),
     ).rejects.toMatchObject({ constraint: 'quotation_versions_template_snapshot_frozen_check' });
+  });
+
+  it('a version that names another published template still prints the company default', async () => {
+    const scope = await newScope();
+    const d = await seedTemplate(scope, 'Company default', true);
+    const o = await seedTemplate(scope, 'Other', false);
+    const v = await seedVersion(scope, { templateId: o });
+    expect(await sweeper.renderOne(v)).toBe('rendered');
+    // R-64: the Founder's default is what prints; the named template is kept on the row and not used.
+    expect((await templateSnapshotOf(v.versionId))?.templateId).toBe(d);
   });
 });
