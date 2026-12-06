@@ -134,9 +134,16 @@ function sumOf(buckets: Record<AgingBucket, InstanceType<typeof Dec>>): string {
     .toFixed(2);
 }
 
-/** The key of an aging row: one customer in one currency. */
-export function agingRowKey(customerId: string, currency: Currency): string {
-  return `${customerId}|${currency}`;
+/** The key of an aging row: one customer in one currency, and one project when grouped by project. */
+export function agingRowKey(
+  customerId: string,
+  currency: Currency,
+  projectId: string | null,
+  groupBy: AgingGroupBy,
+): string {
+  return groupBy === 'project'
+    ? `${customerId}|${projectId ?? '-'}|${currency}`
+    : `${customerId}|${currency}`;
 }
 
 /** An open or missed promise to pay on an invoice that still has an open amount, as the aging read returns it. */
@@ -154,6 +161,7 @@ export interface AgingPromise {
 interface RowPromises {
   missed: AgingPromise | null;
   open: AgingPromise | null;
+  missedCount: number;
 }
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -162,13 +170,20 @@ const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const byInvoice = (x: AgingPromise, y: AgingPromise) =>
   cmp(x.invoiceNumber, y.invoiceNumber) || cmp(x.invoiceId, y.invoiceId);
 
-/** Per row key: the missed promise with the latest day and the open promise with the earliest day. */
-function promisesByRow(promises: readonly AgingPromise[]): Map<string, RowPromises> {
+/**
+ * Per row key: the missed promise with the latest day, the open promise with the earliest day, and how many promises
+ * were missed.
+ */
+function promisesByRow(
+  promises: readonly AgingPromise[],
+  groupBy: AgingGroupBy,
+): Map<string, RowPromises> {
   const out = new Map<string, RowPromises>();
   for (const p of promises) {
-    const key = agingRowKey(p.customerId, p.currency);
-    const row = out.get(key) ?? { missed: null, open: null };
+    const key = agingRowKey(p.customerId, p.currency, p.projectId, groupBy);
+    const row = out.get(key) ?? { missed: null, open: null, missedCount: 0 };
     if (p.status === 'missed') {
+      row.missedCount += 1;
       const m = row.missed;
       if (
         m === null ||
@@ -192,33 +207,57 @@ function promisesByRow(promises: readonly AgingPromise[]): Map<string, RowPromis
   return out;
 }
 
+type RowHead = Pick<
+  ArAgingRow,
+  'customerId' | 'customerName' | 'currency' | 'projectId' | 'projectName'
+>;
+
+const byCustomer = (x: RowHead, y: RowHead) =>
+  cmp(x.customerName, y.customerName) || cmp(x.customerId, y.customerId);
+
+/** Row order per grouping. By project, a customer's project rows come before its "No project" row. */
+const ROW_ORDER: Record<AgingGroupBy, (x: RowHead, y: RowHead) => number> = {
+  customer: (x, y) => byCustomer(x, y) || cmp(x.currency, y.currency),
+  project: (x, y) =>
+    byCustomer(x, y) ||
+    Number(x.projectId === null) - Number(y.projectId === null) ||
+    cmp(x.projectName ?? '', y.projectName ?? '') ||
+    cmp(x.projectId ?? '', y.projectId ?? '') ||
+    cmp(x.currency, y.currency),
+  currency: (x, y) => cmp(x.currency, y.currency) || byCustomer(x, y),
+};
+
 const invoiceRef = (p: AgingPromise | null) =>
   p === null ? null : { id: p.invoiceId, number: p.invoiceNumber };
 
 /**
- * The aging report as of `today`: one row per customer and currency (sorted by customer name, then id, then
- * currency) and one total per currency. Currencies are never added together.
+ * The aging report as of `asOf`: one row per customer and currency, split per project when `groupBy` is `project`,
+ * and one total per currency. Currencies are never added together. Rows sort by customer name, then id, then currency;
+ * by project they sort projects before "No project" within a customer; by currency they sort by currency first.
  *
  * `promises` are the open and missed promises to pay on invoices that are still open. F1-Q33: a row with a missed one
- * is flagged `promiseMissed` with the latest missed day and its invoice; a row with an open one shows the earliest
- * open day (the next one due) and its invoice. A promise whose row has no open item makes no row of its own.
+ * is flagged `promiseMissed` with the latest missed day and its invoice, and counts them in `missedPromises`; a row
+ * with an open one shows the earliest open day (the next one due) and its invoice. A promise whose row has no open
+ * item makes no row of its own.
  */
 export function agingReport(
   items: readonly AgingItem[],
-  today: string,
+  asOf: string,
   promises: readonly AgingPromise[] = [],
   groupBy: AgingGroupBy = 'customer',
 ): ArAgingReport {
+  const byProject = groupBy === 'project';
   const rows = new Map<
     string,
     {
-      head: Pick<ArAgingRow, 'customerId' | 'customerName' | 'currency'>;
+      head: RowHead;
       b: ReturnType<typeof emptyBuckets>;
+      hold: boolean;
     }
   >();
   const totals = new Map<Currency, ReturnType<typeof emptyBuckets>>();
   for (const item of items) {
-    const key = agingRowKey(item.customerId, item.currency);
+    const key = agingRowKey(item.customerId, item.currency, item.projectId, groupBy);
     let row = rows.get(key);
     if (row === undefined) {
       row = {
@@ -226,38 +265,38 @@ export function agingReport(
           customerId: item.customerId,
           customerName: item.customerName,
           currency: item.currency,
+          projectId: byProject ? item.projectId : null,
+          projectName: byProject ? item.projectName : null,
         },
         b: emptyBuckets(),
+        hold: false,
       };
       rows.set(key, row);
     }
+    if (item.hasOpenHold) row.hold = true;
     let total = totals.get(item.currency);
     if (total === undefined) {
       total = emptyBuckets();
       totals.set(item.currency, total);
     }
-    const bucket = contractAgingBucket(item.dueDate, today);
+    const bucket = contractAgingBucket(item.dueDate, asOf);
     row.b[bucket] = row.b[bucket].plus(item.openAmount);
     total[bucket] = total[bucket].plus(item.openAmount);
   }
-  const flags = promisesByRow(promises);
+  const flags = promisesByRow(promises, groupBy);
   return {
-    asOf: today,
+    asOf,
     groupBy,
     rows: [...rows.values()]
-      .sort(
-        (x, y) =>
-          cmp(x.head.customerName, y.head.customerName) ||
-          cmp(x.head.customerId, y.head.customerId) ||
-          cmp(x.head.currency, y.head.currency),
-      )
-      .map(({ head, b }) => {
-        const { missed, open } = flags.get(agingRowKey(head.customerId, head.currency)) ?? {
-          missed: null,
-          open: null,
-        };
+      .sort((x, y) => ROW_ORDER[groupBy](x.head, y.head))
+      .map(({ head, b, hold }) => {
+        const { missed, open, missedCount } = flags.get(
+          agingRowKey(head.customerId, head.currency, head.projectId, groupBy),
+        ) ?? { missed: null, open: null, missedCount: 0 };
         return {
-          ...head,
+          customerId: head.customerId,
+          customerName: head.customerName,
+          currency: head.currency,
           buckets: fixed(b),
           totalOpen: sumOf(b),
           promiseMissed: missed !== null,
@@ -265,10 +304,10 @@ export function agingReport(
           promiseMissedInvoice: invoiceRef(missed),
           openPromiseDate: open?.promisedDate ?? null,
           openPromiseInvoice: invoiceRef(open),
-          projectId: null,
-          projectName: null,
-          hasOpenHold: false,
-          missedPromises: 0,
+          projectId: head.projectId,
+          projectName: head.projectName,
+          hasOpenHold: hold,
+          missedPromises: missedCount,
         };
       }),
     totals: [...totals.entries()]
