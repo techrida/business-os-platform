@@ -143,3 +143,24 @@ describe('saving a sealed webhook', () => {
     expect(guard).toHaveBeenCalledWith(WEBHOOK);
   });
 });
+describe('clearing and keeping alert settings', () => {
+  it('null clears the webhook, a missing field keeps it, and muted rules are stored', async () => {
+    const scope = await newTenant();
+    const { service } = build();
+    await service.updateSettings(scope, actor, { webhookUrl: WEBHOOK });
+
+    const kept = await service.updateSettings(scope, actor, {
+      botName: 'Ops bot',
+      mutedRules: ['queue.backlog', 'queue.backlog'],
+    });
+    expect(kept).toMatchObject({
+      webhookSet: true,
+      botName: 'Ops bot',
+      mutedRules: ['queue.backlog'],
+    });
+
+    const cleared = await service.updateSettings(scope, actor, { webhookUrl: null });
+    expect(cleared.webhookSet).toBe(false);
+    expect((await stored(scope, 'alerts.discord_webhook')).value).toBe('');
+  });
+});
