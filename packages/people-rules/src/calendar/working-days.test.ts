@@ -50,4 +50,9 @@ describe('countWorkingDays', () => {
       { date: '2026-12-11', kind: 'half_day', name: null },
     ]);
   });
+  it('a one-day range uses its part', () => {
+    const day = { from: '2026-12-07', to: '2026-12-07', rules: [saturday], holidays: [], gender: null, countNonWorkingDays: false };
+    expect(countWorkingDays({ ...day, fromPart: 'first_half', toPart: 'full' }).days).toBe('0.50');
+    expect(countWorkingDays({ ...day, fromPart: 'full', toPart: 'second_half' }).days).toBe('0.50');
+  });
 });
