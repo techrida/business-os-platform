@@ -104,19 +104,152 @@ export class WithholdingCodesService {
 
   /** Every period of the tenant, by code then start date, with its example and in-use flags. */
   listAll(): Promise<WithholdingCodeDto[]> {
-    throw new Error('not implemented');
+    const { scope, actor } = this.caller.current();
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const rows = await tx
+          .select()
+          .from(withholdingCodes)
+          .where(eq(withholdingCodes.tenantId, scope.tenantId))
+          .orderBy(asc(withholdingCodes.code), asc(withholdingCodes.effectiveFrom));
+        const used = await inUseIds(
+          tx,
+          scope.tenantId,
+          rows.map((row) => row.id),
+        );
+        return rows.map((row) => toDto(row, used.has(row.id)));
+      },
+      READ_ONLY,
+    );
   }
 
   create(body: CreateWithholdingCodeBody, key: string): Promise<WithholdingCodeDto> {
-    throw new Error('not implemented');
+    return this.command('withholding_code.create', key, null, body, 201, async (tx, scope) => {
+      if (body.effectiveFrom < this.today()) {
+        throw new BadRequestException({ code: 'invalid_input', message: START_IN_PAST });
+      }
+      let row: WithholdingCodeRow;
+      try {
+        [row] = (await tx
+          .insert(withholdingCodes)
+          .values({
+            tenantId: scope.tenantId,
+            code: body.code,
+            name: body.name,
+            appliesTo: body.appliesTo,
+            rateBp: body.rateBp,
+            effectiveFrom: body.effectiveFrom,
+            effectiveTo: body.effectiveTo ?? null,
+            isExample: body.rateBp === 0,
+          })
+          .returning()) as [WithholdingCodeRow];
+      } catch (error) {
+        throw overlapOf(error) ? taken(body.code) : error;
+      }
+      await this.audit.record(tx, {
+        action: 'tax.withholding_code.created',
+        entityType: 'withholding_codes',
+        entityId: row.id,
+        after: {
+          code: row.code,
+          name: row.name,
+          appliesTo: row.appliesTo,
+          rateBp: row.rateBp,
+          effectiveFrom: row.effectiveFrom,
+          effectiveTo: row.effectiveTo,
+        },
+      });
+      return toDto(row, false);
+    });
   }
 
   update(id: string, body: UpdateWithholdingCodeBody, key: string): Promise<WithholdingCodeDto> {
-    throw new Error('not implemented');
+    return this.command('withholding_code.update', key, id, body, 200, async (tx, scope) => {
+      const row = await lockRow(tx, scope.tenantId, id, body.expectedVersion);
+      const changes: Partial<
+        Pick<WithholdingCodeRow, 'name' | 'appliesTo' | 'rateBp' | 'effectiveFrom'>
+      > = {};
+      if (body.name !== undefined && body.name !== row.name) changes.name = body.name;
+      if (body.appliesTo !== undefined && body.appliesTo !== row.appliesTo)
+        changes.appliesTo = body.appliesTo;
+      if (body.rateBp !== undefined && body.rateBp !== row.rateBp) changes.rateBp = body.rateBp;
+      if (body.effectiveFrom !== undefined && body.effectiveFrom !== row.effectiveFrom)
+        changes.effectiveFrom = body.effectiveFrom;
+      const locked =
+        changes.rateBp !== undefined ||
+        changes.appliesTo !== undefined ||
+        changes.effectiveFrom !== undefined;
+      const inUse = (await inUseIds(tx, scope.tenantId, [id])).has(id);
+      if (locked && inUse) {
+        throw new WithholdingError(
+          'withholding_code_in_use',
+          `${row.code} is on documents already. Retire it and add a new period with the new rate.`,
+          { code: row.code },
+        );
+      }
+      if (changes.effectiveFrom !== undefined && changes.effectiveFrom < this.today()) {
+        throw new BadRequestException({ code: 'invalid_input', message: START_IN_PAST });
+      }
+      const set: Partial<WithholdingCodeRow> = {
+        name: body.name,
+        appliesTo: body.appliesTo,
+        rateBp: body.rateBp,
+        effectiveFrom: body.effectiveFrom,
+      };
+      let updated: WithholdingCodeRow;
+      try {
+        [updated] = (await tx
+          .update(withholdingCodes)
+          .set({ ...definedOnly(set), version: row.version + 1, updatedAt: new Date() })
+          .where(and(eq(withholdingCodes.tenantId, scope.tenantId), eq(withholdingCodes.id, id)))
+          .returning()) as [WithholdingCodeRow];
+      } catch (error) {
+        throw overlapOf(error) ? taken(row.code) : error;
+      }
+      const before: Record<string, unknown> = {};
+      for (const field of Object.keys(changes) as (keyof typeof changes)[]) {
+        before[field] = row[field];
+      }
+      await this.audit.record(tx, {
+        action: 'tax.withholding_code.updated',
+        entityType: 'withholding_codes',
+        entityId: id,
+        before,
+        after: changes,
+      });
+      return toDto(updated, inUse);
+    });
   }
 
   retire(id: string, body: VersionBody, key: string): Promise<WithholdingCodeDto> {
-    throw new Error('not implemented');
+    return this.command('withholding_code.retire', key, id, body, 200, async (tx, scope) => {
+      const row = await lockRow(tx, scope.tenantId, id, body.expectedVersion);
+      const today = this.today();
+      const end = nextDay(today);
+      if (row.effectiveFrom > today || (row.effectiveTo !== null && row.effectiveTo <= end)) {
+        throw new ConflictException({
+          code: 'invalid_transition',
+          message: `${row.code} cannot be retired: it has already ended or has not started yet.`,
+        });
+      }
+      const [updated] = (await tx
+        .update(withholdingCodes)
+        .set({ effectiveTo: end, version: row.version + 1, updatedAt: new Date() })
+        .where(and(eq(withholdingCodes.tenantId, scope.tenantId), eq(withholdingCodes.id, id)))
+        .returning()) as [WithholdingCodeRow];
+      await this.audit.record(tx, {
+        action: 'tax.withholding_code.retired',
+        entityType: 'withholding_codes',
+        entityId: id,
+        before: { effectiveTo: row.effectiveTo },
+        after: { effectiveTo: end },
+      });
+      const inUse = (await inUseIds(tx, scope.tenantId, [id])).has(id);
+      return toDto(updated, inUse);
+    });
   }
 
   /** Today in Asia/Kathmandu. protected so a test can pin it. */
