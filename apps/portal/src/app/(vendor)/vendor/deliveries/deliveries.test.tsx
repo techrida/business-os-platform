@@ -11,6 +11,7 @@ const m = vi.hoisted(() => ({
   getVendorDeliveryOrderLines: vi.fn(),
   submitVendorDeliveryNotice: vi.fn(),
   withdrawVendorDeliveryNotice: vi.fn(),
+  formProps: vi.fn(),
 }));
 
 vi.mock('server-only', () => ({}));
@@ -38,7 +39,16 @@ vi.mock('@/lib/api.vendor-delivery-notices', () => ({
   withdrawVendorDeliveryNotice: m.withdrawVendorDeliveryNotice,
 }));
 
+// The form is a Client Component; the page test only needs what the page hands it.
+vi.mock('./new/delivery-notice-form', () => ({
+  DeliveryNoticeForm: (props: unknown) => {
+    m.formProps(props);
+    return null;
+  },
+}));
+
 const { default: DeliveriesPage } = await import('./page');
+const { default: NewDeliveryNoticePage } = await import('./new/page');
 const { loadOrderLinesAction, submitDeliveryNoticeAction } = await import('./new/actions');
 const { ApiError } = await import('@/lib/api');
 const { VendorNav } = await import('@/components/vendor/vendor-nav');
@@ -139,5 +149,14 @@ describe('vendor deliveries pages', () => {
 
     m.getVendorDeliveryOrderLines.mockResolvedValueOnce({ purchaseOrderId: PO, lines: [] });
     expect(await loadOrderLinesAction(PO)).toEqual({ lines: [] });
+  });
+
+  it('an order in ?po= whose lines cannot be found is not chosen up front', async () => {
+    m.listVendorPurchaseOrders.mockResolvedValue([{ id: PO, number: 'PO-QA-1', status: 'issued' }]);
+    m.getVendorDeliveryOrderLines.mockRejectedValue(new ApiError(404, 'gone', undefined));
+    renderToStaticMarkup(
+      await NewDeliveryNoticePage({ searchParams: Promise.resolve({ po: PO }) }),
+    );
+    expect(m.formProps).toHaveBeenCalledWith(expect.objectContaining({ orderId: '', lines: [] }));
   });
 });
