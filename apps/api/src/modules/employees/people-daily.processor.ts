@@ -8,6 +8,7 @@ import { type Job, Queue } from 'bullmq';
 import { asc, eq } from 'drizzle-orm';
 
 import { TenantRunner } from '../../platform/db/tenant-run';
+import { assertSweepSucceeded } from '../../platform/db/tenant-sweep';
 import type { DbTransaction, TxScope } from '../../platform/db/tx';
 import { PeopleDailyService } from './people-daily.service';
 
@@ -43,28 +44,37 @@ export class PeopleDailyProcessor extends WorkerHost {
     throw new Error(`Unknown people.daily job: ${job.name}`);
   }
 
-  /** One entity's failure is logged and does not stop the others; its day runs again on the next tick. */
+  /**
+   * One entity's failure is logged and does not stop the others; its day runs again on the next tick. The tenant
+   * is then reported failed, so the job fails (R-80).
+   */
   async tick(now: Date = new Date()): Promise<void> {
     const day = kathmanduDateString(now);
-    await this.runner.forEachTenant(PEOPLE_DAILY_JOB, async (scope, actor) => {
+    const result = await this.runner.forEachTenant(PEOPLE_DAILY_JOB, async (scope, actor) => {
       const entities = await this.runner.runInTenant(
         scope,
         actor,
-        (tx) => readEntities(tx, scope),
+        async (tx) => await readEntities(tx, scope),
         { audit: 'lazy' },
       );
+      const failed: string[] = [];
       for (const e of entities) {
         const entityScope = { tenantId: scope.tenantId, organizationId: e.id };
         try {
-          await this.runner.runInTenant(entityScope, actor, (tx) =>
-            this.daily.runFor(tx, entityScope, day),
+          await this.runner.runInTenant(
+            entityScope,
+            actor,
+            async (tx) => await this.daily.runFor(tx, entityScope, day),
           );
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           this.logger.error(`people.daily: entity ${e.id} failed: ${message}`);
+          failed.push(e.id);
         }
       }
+      if (failed.length > 0) throw new Error(`people.daily: entities failed: ${failed.join(', ')}`);
     });
+    assertSweepSucceeded(PEOPLE_DAILY_JOB, result);
   }
 }
 
