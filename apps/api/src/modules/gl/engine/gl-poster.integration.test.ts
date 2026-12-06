@@ -770,6 +770,46 @@ describe('reversals', () => {
   });
 });
 
+describe('reversals keep the original currency', () => {
+  it("a reversal copies each original line's currency, rate and amount", async () => {
+    const w = await newWorld();
+    await seedRuleSet(w, [
+      { ...roleRule('reimbursement', 1, 'debit', 'ar_control'), eventType: PAYOUT },
+      { ...roleRule('reimbursement', 2, 'credit', 'revenue_services'), eventType: PAYOUT },
+    ]);
+    const payoutId = randomUUID();
+    const original: PostingEventV2 = {
+      eventType: PAYOUT,
+      sourceType: 'employee_payout',
+      sourceId: payoutId,
+      accountingDate: DATE,
+      documentDate: DATE,
+      currency: 'USD',
+      fxRate: '130',
+      components: [{ key: 'reimbursement', amount: '10.00', amountNpr: '1300.00' }],
+    };
+    const originalId = await recordV2(w, original);
+    expect(await poster.postOne(w.scope, originalId)).toBe('posted');
+    const reversalId = await recordV2(w, {
+      ...original,
+      eventType: 'finance.employee_payout.reversed',
+      currency: 'NPR',
+      fxRate: '1',
+      components: [],
+      reverses: { sourceType: 'employee_payout', sourceId: payoutId, eventType: PAYOUT },
+    });
+    expect(await poster.postOne(w.scope, reversalId)).toBe('posted');
+    const [first] = await journalsOf(w, originalId);
+    const [reversal] = await journalsOf(w, reversalId);
+    const before = await linesOf(w, first!.id);
+    const after = await linesOf(w, reversal!.id);
+    expect(before[0]).toMatchObject({ currency: 'USD', amount: '10.00' });
+    expect(after.map((l) => [l.currency, l.fxRate, l.amount, l.debitNpr, l.creditNpr])).toEqual(
+      before.map((l) => [l.currency, l.fxRate, l.amount, l.creditNpr, l.debitNpr]),
+    );
+  });
+});
+
 const BHADRA = { name: 'Bhadra 2083', start: '2026-08-17', end: '2026-09-16' };
 
 describe('closed period, live numbers and example rules', () => {
