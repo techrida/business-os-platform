@@ -17,7 +17,9 @@ export function cacheKeyInventoryProblems(
     if (!row.tenantScoped && row.prefix.startsWith('t:')) {
       problems.push(`${row.prefix}: starts with t: but is marked not tenant-scoped`);
     }
-    if (row.why.trim().length < 20) problems.push(`${row.prefix}: say why in at least 20 characters`);
+    if (row.why.trim().length < 20) {
+      problems.push(`${row.prefix}: say why in at least 20 characters`);
+    }
   }
   return problems;
 }

@@ -3,7 +3,11 @@
 // A row that is not tenant-scoped says why no tenant can reach another tenant's value through it.
 
 /** One Valkey key prefix. `<name>` marks a variable part. */
-export const CACHE_KEY_INVENTORY: readonly { prefix: string; tenantScoped: boolean; why: string }[] = [
+export const CACHE_KEY_INVENTORY: readonly {
+  prefix: string;
+  tenantScoped: boolean;
+  why: string;
+}[] = [
   {
     prefix: 't:<tenantId>:alert:',
     tenantScoped: true,
