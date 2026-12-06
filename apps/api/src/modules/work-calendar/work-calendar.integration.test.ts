@@ -17,10 +17,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import type { Principal } from '../../platform/authz/principal';
 import type { Db } from '../../platform/db/db.module';
-import { systemActor, withTx, type TxScope } from '../../platform/db/tx';
+import { READ_ONLY, systemActor, withTx, type TxScope } from '../../platform/db/tx';
 import { HolidaysService } from './holidays.service';
 import { instantOf } from './work-calendar.rules';
-import { READ_TX, WorkCalendarService, type WorkCalendarChange } from './work-calendar.service';
+import { WorkCalendarService, type WorkCalendarChange } from './work-calendar.service';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -203,7 +203,7 @@ describe('WorkCalendarService', () => {
           calendar.workingDaysBetween(tx, scope, '2026-12-06', '2026-12-12', {
             employeeId: randomUUID(),
           }),
-        READ_TX,
+        READ_ONLY,
       );
     await expect(count()).rejects.toMatchObject({ status: 400 });
     calendar.registerGenderLookup({ genderOf: () => Promise.resolve('female') });

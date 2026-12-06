@@ -85,4 +85,12 @@ describe('catalogue client', () => {
     expect(new Headers(init?.headers).get('idempotency-key')).toBe(key);
     expect(JSON.parse(init?.body as string)).toEqual({ expectedVersion: 3 });
   });
+
+  it('keeps the status action inside one path segment', async () => {
+    vi.mocked(apiFetch).mockResolvedValue(new Response(JSON.stringify(view)));
+    const fromCaller: string = '../../admin';
+    await setCatalogItemStatus(session, id, fromCaller as 'retire', 3, key);
+    const [, path] = vi.mocked(apiFetch).mock.calls[0]!;
+    expect(path).toBe(`/v1/catalogue/items/${id}/..%2F..%2Fadmin`);
+  });
 });
