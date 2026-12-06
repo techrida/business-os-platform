@@ -3038,6 +3038,20 @@ describe('X-W01 save-time checks', () => {
     expect(created.warnings).toEqual([]);
   });
 
+  it('a save warns about a user step whose user is not a user id, and still saves', async () => {
+    me = U.founder;
+    const spec = {
+      documentType: 'xw01_save_e',
+      steps: [
+        { id: 'typo', kind: 'user', user: 'not-a-user-id', reason: 'Named person' },
+        { id: 'active', kind: 'user', user: U.fin, reason: 'Active person' },
+      ],
+    };
+    const created = await checked.createWorkflow({ key: 'xw01_save_e', name: 'Save E', spec });
+    expect(created.version).toBe(1);
+    expect(created.warnings?.map((w) => w.stepId)).toEqual(['typo']);
+  });
+
   it('a looped spec is refused on create and on a new version, and nothing is stored', async () => {
     me = U.founder;
     const when = { field: 'amountNpr', op: 'gt', value: '1' };
