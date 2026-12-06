@@ -21,7 +21,8 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/api-admin', () => api);
 
-const { createDelegationAction, createWorkflowAction, saveDraftAction } = await import('./actions');
+const { addMemberAction, createDelegationAction, createWorkflowAction, saveDraftAction } =
+  await import('./actions');
 
 const specWith = (value: string) =>
   JSON.stringify({
@@ -162,5 +163,29 @@ describe('delegations and group members (X-W04)', () => {
       expect.anything(),
       expect.objectContaining({ reason: 'Annual leave' }),
     );
+  });
+
+  it('W2 a member window is sent with the Nepal offset and checked', async () => {
+    await addMemberAction(
+      IDLE,
+      form({ groupId: 'g', userId: 'u', validFrom: '2026-11-10T09:00', validTo: '' }),
+    );
+    expect(api.addApprovalGroupMember).toHaveBeenLastCalledWith(expect.anything(), 'g', 'u', {
+      validFrom: '2026-11-10T09:00:00+05:45',
+      validTo: null,
+    });
+
+    api.addApprovalGroupMember.mockClear();
+    await addMemberAction(IDLE, form({ groupId: 'g', userId: 'u' }));
+    expect(api.addApprovalGroupMember).toHaveBeenCalledTimes(1);
+    expect(api.addApprovalGroupMember.mock.calls[0]).toHaveLength(3);
+
+    api.addApprovalGroupMember.mockClear();
+    const backwards = await addMemberAction(
+      IDLE,
+      form({ groupId: 'g', userId: 'u', validFrom: '2026-11-11T09:00', validTo: '2026-11-10T09:00' }),
+    );
+    expect(backwards.message).toBe('The membership must end after it starts.');
+    expect(api.addApprovalGroupMember).not.toHaveBeenCalled();
   });
 });
