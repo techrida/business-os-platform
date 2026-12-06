@@ -63,7 +63,71 @@ export class WorkSummaryService {
   }
 
   /** The "My team" block, or null when the caller has no employee record or no direct report today. */
-  teamFor(_principal: Principal, employeeId: string | null): Promise<MyTeamDto | null> {
-    throw new Error('not implemented');
+  async teamFor(_principal: Principal, employeeId: string | null): Promise<MyTeamDto | null> {
+    if (employeeId === null) return null;
+    const { scope, actor } = requestTx();
+    const today = kathmanduDateString(new Date());
+    const { reports, away } = await withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const reports = await this.line.directReportsOf(tx, scope, employeeId, today);
+        if (reports.length === 0) return { reports, away: [] };
+        const reportSet = new Set(reports);
+        const labels = new Map<string, string>();
+        const sources = [...this.awaySources.values()].sort((a, b) => a.key.localeCompare(b.key));
+        for (const source of sources) {
+          try {
+            const rows = await source.awayOn(tx, scope, reports, today);
+            for (const row of rows)
+              if (reportSet.has(row.employeeId) && !labels.has(row.employeeId))
+                labels.set(row.employeeId, row.label);
+          } catch {
+            this.logger.warn(`team away source ${source.key} failed`);
+          }
+        }
+        if (labels.size === 0) return { reports, away: [] };
+        const rows = await tx
+          .select({
+            id: employees.id,
+            employeeNo: employees.employeeNo,
+            legalName: employees.legalName,
+            preferredName: employees.preferredName,
+            userId: employees.userId,
+          })
+          .from(employees)
+          .where(scoped(scope).where(employees, inArray(employees.id, [...labels.keys()])));
+        const away = rows
+          .map((row) => ({
+            employee: {
+              id: row.id,
+              employeeNo: row.employeeNo,
+              displayName: displayNameOf(row),
+              userId: row.userId,
+            },
+            label: labels.get(row.id) ?? '',
+          }))
+          .sort(
+            (a, b) =>
+              a.employee.displayName.localeCompare(b.employee.displayName) ||
+              a.employee.id.localeCompare(b.employee.id),
+          );
+        return { reports, away };
+      },
+      READ_ONLY,
+    );
+    if (reports.length === 0) return null;
+    return { awayToday: away, approvalsWaiting: await this.approvalsWaiting() };
+  }
+
+  /** The caller's inbox count; a person with no approval step assignment gets 403 there, which counts as 0. */
+  private async approvalsWaiting(): Promise<number> {
+    try {
+      return (await this.approvals.inboxCount()).count;
+    } catch (error) {
+      if (error instanceof ForbiddenException) return 0;
+      throw error;
+    }
   }
 }

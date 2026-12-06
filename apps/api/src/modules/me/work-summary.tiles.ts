@@ -30,8 +30,57 @@ export class TasksTileProvider implements MyWorkProvider {
 
   constructor(@Inject(DB) private readonly db: Db) {}
 
-  summaryFor(_principal: Principal, _employeeId: string | null): Promise<MyWorkTile | null> {
-    throw new Error('not implemented');
+  async summaryFor(principal: Principal, _employeeId: string | null): Promise<MyWorkTile | null> {
+    if (!can(principal, 'pm.work_item.read').allowed) return null;
+    const { scope, actor } = requestTx();
+    const today = kathmanduDateString(new Date());
+    const [row] = await withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) =>
+        await tx
+          .select({
+            open: sql<number>`count(*)`.mapWith(Number),
+            overdue:
+              sql<number>`count(*) filter (where ${pmWorkItems.targetDate} < ${today})`.mapWith(
+                Number,
+              ),
+          })
+          .from(pmWorkItems)
+          .innerJoin(
+            pmWorkItemAssignees,
+            and(
+              eq(pmWorkItemAssignees.tenantId, pmWorkItems.tenantId),
+              eq(pmWorkItemAssignees.organizationId, pmWorkItems.organizationId),
+              eq(pmWorkItemAssignees.workItemId, pmWorkItems.id),
+            ),
+          )
+          .innerJoin(
+            pmStates,
+            and(eq(pmStates.tenantId, pmWorkItems.tenantId), eq(pmStates.id, pmWorkItems.stateId)),
+          )
+          .where(
+            scoped(scope).where(
+              pmWorkItems,
+              and(
+                eq(pmWorkItemAssignees.userId, principal.userId),
+                inArray(pmStates.group, ['backlog', 'unstarted', 'started']),
+                isNull(pmWorkItems.archivedAt),
+              ),
+            ),
+          ),
+      READ_ONLY,
+    );
+    const open = row?.open ?? 0;
+    const overdue = row?.overdue ?? 0;
+    return {
+      key: 'tasks',
+      title: 'My tasks',
+      headline: open === 0 ? 'Nothing open' : `${open} open`,
+      lines: overdue > 0 ? [`${overdue} overdue`] : [],
+      links: [{ label: 'Open projects', href: '/projects' }],
+    };
   }
 }
 
@@ -41,7 +90,38 @@ export class TimesheetsTileProvider implements MyWorkProvider {
 
   constructor(@Inject(DB) private readonly db: Db) {}
 
-  summaryFor(_principal: Principal, _employeeId: string | null): Promise<MyWorkTile | null> {
-    throw new Error('not implemented');
+  async summaryFor(principal: Principal, _employeeId: string | null): Promise<MyWorkTile | null> {
+    if (!can(principal, 'timesheet.read').allowed) return null;
+    const { scope, actor } = requestTx();
+    const today = kathmanduDateString(new Date());
+    const from = weekStartOf(today);
+    const t = timesheetEntries;
+    const [row] = await withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) =>
+        await tx
+          .select({
+            hours: sql<string>`coalesce(sum(${t.hours}) filter (where ${t.workDate} between ${from} and ${today} and ${t.status} <> 'rejected'), 0)::text`,
+            drafts: sql<number>`count(*) filter (where ${t.status} = 'draft')`.mapWith(Number),
+            returned: sql<number>`count(*) filter (where ${t.status} = 'returned')`.mapWith(Number),
+          })
+          .from(t)
+          .where(scoped(scope).where(t, eq(t.userId, principal.userId))),
+      READ_ONLY,
+    );
+    const drafts = row?.drafts ?? 0;
+    const returned = row?.returned ?? 0;
+    const lines: string[] = [];
+    if (drafts > 0) lines.push(`${drafts} not submitted`);
+    if (returned > 0) lines.push(`${returned} returned to you`);
+    return {
+      key: 'timesheets',
+      title: 'Timesheets',
+      headline: `${trimHours(row?.hours ?? '0')} hours this week`,
+      lines,
+      links: [{ label: 'Open timesheets', href: '/timesheets' }],
+    };
   }
 }
