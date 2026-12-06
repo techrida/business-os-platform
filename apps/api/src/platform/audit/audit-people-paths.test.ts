@@ -361,3 +361,40 @@ describe('newest-first paging across withheld rows (R-39)', () => {
     expect((await controller.history({ ...record, limit: '3' })).items).toHaveLength(3);
   });
 });
+
+describe('export receipts and the deny filter', () => {
+  it('a receipt whose filters name a People type or approval rows is withheld like the rows it names', async () => {
+    const { scope, u } = await seedTenant();
+    const ruled = types.find((t) => PEOPLE_AUDIT_RULES.has(t))!;
+    const unruled = types.find((t) => !PEOPLE_AUDIT_RULES.has(t));
+    scopeNow = scope;
+    principalNow = founder(u);
+    const named = [
+      { entityType: ruled, entityId: `r-${ruled}` },
+      { action: `${ruled}.update` },
+      { entityType: 'approval_actions', entityId: 'r-approval' },
+      ...(unruled === undefined ? [] : [{ entityType: unruled }]),
+    ];
+    for (const body of [...named, { entityType: 'memo', entityId: 'r-memo' }])
+      await controller.export(body, res as never);
+
+    const receipts = async () =>
+      (await controller.list({ limit: '500' })).items.filter((e) =>
+        ['audit_export', 'audit_exports'].includes(e.entityType),
+      );
+    const text = (items: unknown[]) => JSON.stringify(items);
+
+    principalNow = auditOnly(u);
+    const seen = await receipts();
+    expect(seen).toHaveLength(2);
+    expect(text(seen)).toContain('r-memo');
+    for (const id of [ruled, 'r-approval', ...(unruled === undefined ? [] : [unruled])])
+      expect(text(seen), id).not.toContain(id);
+
+    principalNow = founder(u);
+    const all = await receipts();
+    expect(text(all)).toContain(`r-${ruled}`);
+    expect(text(all)).toContain('r-approval');
+    if (unruled !== undefined) expect(text(all)).not.toContain(unruled);
+  });
+});
