@@ -1,7 +1,8 @@
 'use client';
 
-// Export CSV on the audit log. Not the shared DownloadButton: that cannot read the response headers, and a cut-short
-// export (X-BOS-Export-Truncated) must say so. The save steps copy components/ui/download-file.ts.
+// Export CSV on the audit log: a same-origin POST, because the route records every export. Not the shared
+// DownloadButton: that cannot read the response headers, and a cut-short export (X-BOS-Export-Truncated) must say so.
+// The save steps copy components/ui/download-file.ts.
 import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -39,7 +40,7 @@ export function AuditExportButton({ href }: { href: string }): React.JSX.Element
     try {
       let response: Response;
       try {
-        response = await fetch(href, { credentials: 'same-origin', cache: 'no-store' });
+        response = await fetch(href, { method: 'POST', credentials: 'same-origin', cache: 'no-store' });
       } catch {
         toast.error(NETWORK_MESSAGE, { id: 'audit-export' });
         return;
@@ -51,7 +52,13 @@ export function AuditExportButton({ href }: { href: string }): React.JSX.Element
         });
         return;
       }
-      const blob = await response.blob();
+      let blob: Blob;
+      try {
+        blob = await response.blob();
+      } catch {
+        toast.error(NETWORK_MESSAGE, { id: 'audit-export' });
+        return;
+      }
       save(blob, filenameFromDisposition(response.headers.get('content-disposition')) ?? 'audit-log.csv');
       if (response.headers.get('x-bos-export-truncated') === 'true') {
         toast.warning(EXPORT_TRUNCATED_MESSAGE, { id: 'audit-export-truncated' });

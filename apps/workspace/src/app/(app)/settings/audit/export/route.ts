@@ -1,8 +1,10 @@
-// The audit log CSV: Export CSV fetches this route, which posts the page's filters to POST /v1/audit/exports and
+// The audit log CSV: Export CSV posts to this route, which sends the page's filters to POST /v1/audit/exports and
 // streams the API's file back. A refusal is one plain sentence, because the export button shows it as it is.
+// POST with an Origin check, not GET: every export is recorded (an audit_exports row and an audit.export event), so
+// another site must not be able to start one with a link.
 import { ApiError } from '@/lib/api';
 import { exportAuditCsv } from '@/lib/api-audit';
-import { routeSession } from '@/lib/bff';
+import { isSameOrigin, routeSession } from '@/lib/bff';
 import { getGrants, hasGrant } from '@/lib/grants';
 
 import { readAuditFilters, toExportRequest } from '../_lib/filters';
@@ -18,7 +20,8 @@ function plain(status: number, text: string): Response {
   });
 }
 
-export async function GET(req: Request): Promise<Response> {
+export async function POST(req: Request): Promise<Response> {
+  if (!isSameOrigin(req)) return plain(403, 'This request did not come from the workspace.');
   const session = await routeSession();
   if (session instanceof Response) return session;
   // Live grants (GET /v1/me), as the page's button is gated on, not the role defaults.
