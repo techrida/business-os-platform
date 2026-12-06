@@ -1265,3 +1265,23 @@ describe('database refusals become one exception', () => {
     });
   });
 });
+
+describe('a reviewed rule set retries its exceptions', () => {
+  it('clearing is_example on the set in force makes an EXAMPLE_CONFIG event a sweep candidate again', async () => {
+    const w = await newWorld({ state: 'live' });
+    await insertPeriod(w, BHADRA);
+    const setId = await seedRuleSet(w, STANDARD_RULES, { isExample: true });
+    const eventId = await recordV2(w, testEvent(w));
+    expect(await poster.postOne(w.scope, eventId)).toBe('exception');
+    expect((await exceptionsOf(w, eventId))[0]?.code).toBe('EXAMPLE_CONFIG');
+    expect(await candidates(w)).not.toContain(eventId);
+
+    await seedTx(w, (tx) =>
+      tx
+        .update(postingRuleSets)
+        .set({ isExample: false, updatedAt: new Date() })
+        .where(eq(postingRuleSets.id, setId)),
+    );
+    expect(await candidates(w)).toContain(eventId);
+  });
+});
