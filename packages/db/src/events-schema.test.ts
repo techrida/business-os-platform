@@ -202,4 +202,10 @@ describe('0301_domain_events', () => {
     expect(AUDIT_ALLOWLIST).toContain('app.domain_events');
     await expect(checkAudit(owner)).resolves.toEqual([]);
   });
+
+  it('passes the tenancy check and the tenant policy check', async () => {
+    const violations = await checkTenancy(owner);
+    expect(violations, describeViolations(violations)).toEqual([]);
+    await expect(assertRls(owner)).resolves.toBeUndefined();
+  });
 });
