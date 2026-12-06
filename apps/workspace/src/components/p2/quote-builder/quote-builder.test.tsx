@@ -214,10 +214,13 @@ describe('saving a new quotation moves to its editor once (TR-Q8)', () => {
       target: EDIT,
       currency: 'NPR',
       enabled: ['NPR'],
-      lines: [{ ...newLine('l1'), description: 'Work', quantity: '1', unitPrice: '100.00' }],
+      lines: [
+        { ...newLine('l1'), description: 'Work', uom: 'job', quantity: '1', unitPrice: '100.00' },
+      ],
     });
     await vi.waitFor(() => expect(mocks.previewQuoteAction).toHaveBeenCalledTimes(1));
     await click(saveButton(container));
+    expect(mocks.saveDraftAction).toHaveBeenCalledTimes(1);
     await vi.waitFor(() => expect(mocks.previewQuoteAction).toHaveBeenCalledTimes(2));
   });
 
