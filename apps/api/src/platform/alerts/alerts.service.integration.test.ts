@@ -265,4 +265,15 @@ describe('AlertsService.raise', () => {
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0]?.[0]).toBe(WEBHOOK);
   });
+
+  it('names the bot after the organisation while the bot name is the default', async () => {
+    const c = await newTenant('Acme');
+    await storeWebhook(c, WEBHOOK);
+    const { service, send } = build();
+    await service.raise(c, { rule: 'outbox.dead', message: 'm', dedupeKey: 'd12' });
+    expect(send.mock.calls[0]?.[1].username).toBe('Acme OS Bot');
+    await storeSetting(c, 'alerts.bot_name', 'Business OS');
+    await service.raise(c, { rule: 'outbox.dead', message: 'm', dedupeKey: 'd12b' });
+    expect(send.mock.calls[1]?.[1].username).toBe('Acme OS Bot');
+  });
 });
