@@ -303,4 +303,13 @@ describe('field errors (X-W03)', () => {
     expect(state.fields).toEqual({ key: 'Bad Key', name: ' ' });
     expect(api.createApprovalGroup).not.toHaveBeenCalled();
   });
+
+  it('FE2 addMemberAction puts "Choose a person to add." on the person field', async () => {
+    const state = await addMemberAction(IDLE, form({ groupId: 'g1', userId: '' }));
+    expect(state).toEqual({
+      status: 'error',
+      message: 'Choose a person to add.',
+      fieldErrors: { userId: 'Choose a person to add.' },
+    });
+  });
 });
