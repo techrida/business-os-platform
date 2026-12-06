@@ -50,14 +50,16 @@ interface Who {
 
 /** Pool clients checked out by the probe adapter's test (T3). */
 let busyDuringTest: number | undefined;
+/** Runs inside the probe adapter's test, after the pool count is taken (T4). */
+let duringTest: (() => Promise<void>) | undefined;
 const probeAdapter: IntegrationAdapter = {
   key: 'probe',
   configSchema: z.strictObject({}),
   credentialSchema: null,
   operations: {},
-  test: () => {
+  test: async () => {
     busyDuringTest = appPool.totalCount - appPool.idleCount;
-    return Promise.resolve();
+    await duringTest?.();
   },
 };
 
@@ -348,6 +350,27 @@ describe('test connection', () => {
     busyDuringTest = undefined;
     await expect(service.testConnection(a.scope, actor, c.id)).resolves.toMatchObject({ ok: true });
     expect(busyDuringTest).toBe(0);
+  });
+
+  it('T4 a test raced by an edit changes nothing (L3 review)', async () => {
+    const a = await newTenant();
+    const c = await create(a, { adapterKey: 'probe', credentials: undefined });
+    duringTest = () =>
+      inTx(a, (tx) => service.updateConnection(tx, c.id, { version: 1, name: 'Renamed' })).then(
+        () => undefined,
+      );
+    try {
+      await expect(service.testConnection(a.scope, actor, c.id)).resolves.toEqual({
+        ok: false,
+        error: 'The settings changed during the test. Test again.',
+        status: 'draft',
+      });
+    } finally {
+      duringTest = undefined;
+    }
+    const row = await ownerRow('integration_connections', c.id);
+    expect(row.status).toBe('draft');
+    expect(row.last_ok_at).toBeNull();
   });
 });
 

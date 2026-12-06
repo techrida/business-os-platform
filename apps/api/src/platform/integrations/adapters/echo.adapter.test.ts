@@ -41,10 +41,10 @@ describe('echoAdapter', () => {
     await expect(echoAdapter.test(ctx)).resolves.toBeUndefined();
   });
 
-  it('E2 echo verifies the HMAC of the raw body', async () => {
+  it('E2 echo verifies the HMAC of the message id and the raw body', async () => {
     const verify = echoAdapter.inbound!.verify;
     const rawBody = Buffer.from('{"x":1}');
-    const signature = createHmac('sha256', SECRET).update(rawBody).digest('hex');
+    const signature = createHmac('sha256', SECRET).update('m1.').update(rawBody).digest('hex');
     const headers = { [ECHO_SIGNATURE_HEADER]: signature, [ECHO_MESSAGE_ID_HEADER]: 'm1' };
     await expect(verify({ headers, rawBody }, { secret: SECRET })).resolves.toEqual({
       id: 'm1',
@@ -55,6 +55,13 @@ describe('echoAdapter', () => {
     ).resolves.toBeNull();
     await expect(
       verify({ headers: { [ECHO_SIGNATURE_HEADER]: signature }, rawBody }, { secret: SECRET }),
+    ).resolves.toBeNull();
+    // The id is signed: the same body and signature under another id is refused (L3 review).
+    await expect(
+      verify(
+        { headers: { ...headers, [ECHO_MESSAGE_ID_HEADER]: 'm2' }, rawBody },
+        { secret: SECRET },
+      ),
     ).resolves.toBeNull();
     await expect(
       verify(

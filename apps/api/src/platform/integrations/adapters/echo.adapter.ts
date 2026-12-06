@@ -1,6 +1,6 @@
 // The echo adapter: proves the frame end to end with no outside system. Its operation returns its input or fails
 // when asked (tests drive retry, dead and redaction with `fail` and `message`); its inbound messages are signed with
-// an HMAC-SHA256 of the raw body.
+// an HMAC-SHA256 of `<message id>.<raw body>`, so the id the replay check keys on is signed too.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 import { z } from 'zod';
@@ -44,7 +44,7 @@ export const echoAdapter: IntegrationAdapter = {
       const id = request.headers[ECHO_MESSAGE_ID_HEADER];
       if (given === undefined || id === undefined) return Promise.resolve(null);
       const expected = Buffer.from(
-        createHmac('sha256', secret).update(request.rawBody).digest('hex'),
+        createHmac('sha256', secret).update(`${id}.`).update(request.rawBody).digest('hex'),
       );
       const actual = Buffer.from(given);
       if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {

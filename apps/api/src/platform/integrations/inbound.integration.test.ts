@@ -29,6 +29,7 @@ import type { SystemDb } from '../db/system-db';
 import { TenantRunner } from '../db/tenant-run';
 import { runUnscoped } from '../db/tenant-scope';
 import { systemActor, type TxScope, withTx } from '../db/tx';
+import type { IntegrationAdapter } from './adapter';
 import { AdapterRegistry } from './adapter-registry';
 import {
   ECHO_MESSAGE_ID_HEADER,
@@ -92,7 +93,10 @@ function signed(body: string, id: string, secret = SECRET) {
   return {
     rawBody,
     headers: {
-      [ECHO_SIGNATURE_HEADER]: createHmac('sha256', secret).update(rawBody).digest('hex'),
+      [ECHO_SIGNATURE_HEADER]: createHmac('sha256', secret)
+        .update(`${id}.`)
+        .update(rawBody)
+        .digest('hex'),
       [ECHO_MESSAGE_ID_HEADER]: id,
     },
   };
@@ -180,7 +184,43 @@ describe('inbound messages', () => {
     const replay = service.receiveInbound(a.scope, echoAdapter, connectionId, message);
     await expect(replay).rejects.toBeInstanceOf(ConflictException);
     await expect(replay).rejects.toThrow('This message was already received.');
+    // A new id on the same signed body does not get past the signature (L3 review).
+    const renamed = { ...message, headers: { ...message.headers, [ECHO_MESSAGE_ID_HEADER]: 'm2' } };
+    await expect(
+      service.receiveInbound(a.scope, echoAdapter, connectionId, renamed),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
     expect(await inboundRows(connectionId)).toHaveLength(1);
+  });
+
+  it('I6 a connection disabled or edited while the message was verified takes nothing (L3 review)', async () => {
+    const a = await newTenant();
+    const connectionId = await activeConnection(a);
+    let during: (() => Promise<void>) | undefined;
+    const slow: IntegrationAdapter = {
+      ...echoAdapter,
+      inbound: {
+        ...echoAdapter.inbound!,
+        verify: async (request, credentials) => {
+          await during?.();
+          return echoAdapter.inbound!.verify(request, credentials);
+        },
+      },
+    };
+    during = () =>
+      inTx(a, (tx) =>
+        service.updateConnection(tx, connectionId, { version: 1, name: 'Renamed' }),
+      ).then(() => undefined);
+    await expect(
+      service.receiveInbound(a.scope, slow, connectionId, signed('{"x":1}', 'm1')),
+    ).rejects.toBeInstanceOf(ConflictException);
+    during = () =>
+      inTx(a, (tx) =>
+        service.updateConnection(tx, connectionId, { version: 2, status: 'disabled' }),
+      ).then(() => undefined);
+    await expect(
+      service.receiveInbound(a.scope, slow, connectionId, signed('{"x":1}', 'm2')),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(await inboundRows(connectionId)).toHaveLength(0);
   });
 
   it('I4 unknown adapter, unknown or disabled connection is 404', async () => {

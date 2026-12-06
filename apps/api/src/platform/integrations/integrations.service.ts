@@ -293,9 +293,15 @@ export class IntegrationsService {
       }
     }
 
+    let stale = false;
     const status = await withTx(this.db, scope, actor, async (tx) => {
       const current = await this.lockConnection(tx, scope, id);
       if (current.status === 'disabled') return current.status;
+      // Edited while the test ran: the result is for settings that are gone, so it changes nothing.
+      if (current.version !== row.version) {
+        stale = true;
+        return current.status;
+      }
       const set: Partial<typeof integrationConnections.$inferInsert> = ok
         ? {
             status:
@@ -319,6 +325,9 @@ export class IntegrationsService {
       });
       return next;
     });
+    if (stale) {
+      return { ok: false, error: 'The settings changed during the test. Test again.', status };
+    }
     return { ok, error, status };
   }
 
@@ -464,6 +473,12 @@ export class IntegrationsService {
     }
     const rowScope = { tenantId: row.tenantId, organizationId: row.organizationId };
     await withTx(this.db, rowScope, inboundActor, async (tx) => {
+      // Disabled or edited (credentials rotated) while verify ran: the check above is void.
+      const current = await this.lockConnection(tx, rowScope, connectionId);
+      if (current.status !== 'active' && current.status !== 'error') throw inboundNotFound();
+      if (current.version !== row.version) {
+        throw conflict('The connection changed while this message was checked. Send it again.');
+      }
       const inserted = await tx
         .insert(integrationCalls)
         .values({
