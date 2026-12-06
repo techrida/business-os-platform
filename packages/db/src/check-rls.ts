@@ -228,8 +228,9 @@ const SQL = `
      AND c.relkind IN ('r', 'p')
    ORDER BY 1, 2`;
 
+// Whitespace only: quotes and case tell distinct columns apart ("Tenant_ID" is not tenant_id).
 const normalise = (text: string | null): string | null =>
-  text === null ? null : text.replace(/[\s"]/g, '').toLowerCase();
+  text === null ? null : text.replace(/\s/g, '');
 
 /** The name of the first check the one policy fails and the value found, or null when it is the standard policy. */
 function policyProblem(policy: Policy, column: string): string | null {
