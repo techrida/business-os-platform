@@ -213,4 +213,42 @@ describe('0375 and src/schema/work-calendar.ts', () => {
       constraint: 'holiday_years_tenant_org_calendar_bs_year_unique',
     });
   });
+
+  it('weekend rules never overlap and keep their days apart', async () => {
+    const s = await newCalendar();
+    const insertRule = (from: string, weekend: string, half: string) =>
+      inTx(app, s, (c) =>
+        c.query(
+          `INSERT INTO app.work_calendar_weekend_rules (tenant_id, organization_id, calendar_id, effective_from, weekend_days, half_days)
+           VALUES ($1, $2, $3, $4::date, $5::smallint[], $6::smallint[])`,
+          [s.tenantId, s.organizationId, s.calendarId, from, weekend, half],
+        ),
+      );
+    await expect(insertRule('2026-12-10', '{6}', '{}')).rejects.toMatchObject({
+      code: '23P01',
+      constraint: 'work_calendar_weekend_rules_no_overlap',
+    });
+    // Close the open rule so the next inserts reach the days check, not the EXCLUDE.
+    await inTx(app, s, (c) =>
+      c.query(`UPDATE app.work_calendar_weekend_rules SET effective_to = DATE '2026-12-09' WHERE calendar_id = $1`, [
+        s.calendarId,
+      ]),
+    );
+    await expect(insertRule('2026-12-10', '{6}', '{6}')).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'work_calendar_weekend_rules_days_check',
+    });
+    await expect(insertRule('2026-12-10', '{8}', '{}')).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'work_calendar_weekend_rules_days_check',
+    });
+    await expect(
+      inTx(app, s, (c) =>
+        c.query(
+          `INSERT INTO app.holiday_years (tenant_id, organization_id, calendar_id, bs_year, status) VALUES ($1, $2, $3, 2084, 'published')`,
+          [s.tenantId, s.organizationId, s.calendarId],
+        ),
+      ),
+    ).rejects.toMatchObject({ code: '23514', constraint: 'holiday_years_published_check' });
+  });
 });
