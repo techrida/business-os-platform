@@ -60,6 +60,7 @@ let loaders: PostingLoaderRegistry;
 let gates: PostingGateRegistry;
 let poster: GlPosterService;
 let sweeper: GlPostSweeper;
+let notify: NotifyService;
 const ledger = new LedgerService();
 const numbering = new NumberingService();
 const seed = systemActor('gl-poster-test');
@@ -492,7 +493,7 @@ beforeAll(async () => {
   loaders = new PostingLoaderRegistry();
   gates = new PostingGateRegistry();
   // The bell path reads neither the config nor the queue.
-  const notify = new NotifyService(db, {} as CoreConfig, new RoleTableDirectory(), {} as Queue);
+  notify = new NotifyService(db, {} as CoreConfig, new RoleTableDirectory(), {} as Queue);
   loaders.register({
     eventTypes: ['invoice_issued'],
     load: (_tx, scope, row) =>
@@ -1287,5 +1288,36 @@ describe('a reviewed rule set retries its exceptions', () => {
         .where(eq(postingRuleSets.id, setId)),
     );
     expect(await candidates(w)).toContain(eventId);
+  });
+});
+
+/** A builder whose first line is off, as an engine bug would make it: only the deferred J1 check catches it. */
+class UnbalancingBuilder extends JournalBuilder {
+  override async build(
+    ...args: Parameters<JournalBuilder['build']>
+  ): ReturnType<JournalBuilder['build']> {
+    const built = await super.build(...args);
+    if ('nothingToPost' in built || !built.ok) return built;
+    const [first, ...rest] = built.lines;
+    return { ...built, lines: [{ ...first!, amountNpr: '1.00' }, ...rest] };
+  }
+}
+
+describe('an engine fault stays a worker error', () => {
+  it('a journal the deferred balance check refuses at commit fails postOne and records no exception', async () => {
+    const w = await newWorld();
+    await seedRuleSet(w, STANDARD_RULES);
+    const eventId = await recordV2(w, testEvent(w));
+    const faulty = new GlPosterService(
+      tenants,
+      new UnbalancingBuilder(),
+      loaders,
+      gates,
+      numbering,
+      notify,
+    );
+    await expect(faulty.postOne(w.scope, eventId)).rejects.toThrow();
+    expect(await journalsOf(w, eventId)).toEqual([]);
+    expect(await exceptionsOf(w, eventId)).toEqual([]);
   });
 });
