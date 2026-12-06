@@ -97,6 +97,7 @@ async function byOwner(
     .select({
       ownerUserId: v.ownerUserId,
       ownerName: users.displayName,
+      ownerEmail: users.email,
       currency: v.currency,
       count,
       value,
@@ -104,9 +105,22 @@ async function byOwner(
     .from(v)
     .leftJoin(users, and(eq(users.tenantId, v.tenantId), eq(users.id, v.ownerUserId)))
     .where(whereFor(tx, principal, filters))
-    .groupBy(v.ownerUserId, users.displayName, v.currency);
-  const nameOf = (r: (typeof found)[number]) =>
+    .groupBy(v.ownerUserId, users.displayName, users.email, v.currency);
+  const baseName = (r: (typeof found)[number]) =>
     r.ownerUserId === null ? 'No owner' : r.ownerName?.trim() || 'Unnamed user';
+  // The label is the chart's category: two owners who share a name get their email (or a short id) added, so
+  // neither one's bar, amount or link is merged into the other's.
+  const idsByName = new Map<string, Set<string | null>>();
+  for (const r of found) {
+    const ids = idsByName.get(baseName(r)) ?? new Set<string | null>();
+    ids.add(r.ownerUserId);
+    idsByName.set(baseName(r), ids);
+  }
+  const nameOf = (r: (typeof found)[number]) => {
+    const name = baseName(r);
+    if (r.ownerUserId === null || (idsByName.get(name)?.size ?? 0) < 2) return name;
+    return `${name} (${r.ownerEmail?.trim() || r.ownerUserId.slice(0, 8)})`;
+  };
   return found
     .sort(
       (a, b) =>
