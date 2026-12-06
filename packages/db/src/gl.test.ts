@@ -935,6 +935,29 @@ describe("0520_gl_core and 0521_gl_core_rules on a migrated database", () => {
     }
   });
 
+  it("refuses an is_control change made between a journal header and its first line, without a deadlock", async () => {
+    const { scope, a, b } = await twoAccounts();
+    const header = { date: DATE, generation: 1 };
+    const posting = await openTx(scope);
+    try {
+      const journal = await insertJournal(posting, scope, { type: "manual" });
+      const edit = inTx(app, scope, (c) =>
+        c.query("UPDATE app.gl_accounts SET is_control = true WHERE id = $1", [
+          a,
+        ]),
+      );
+      void edit.catch(() => undefined);
+      await waitUntilBlocked("UPDATE app.gl_accounts SET is_control");
+      await insertLine(posting, scope, journal, 1, dr(a, "100.00"), header);
+      await insertLine(posting, scope, journal, 2, cr(b, "100.00"), header);
+      await posting.query("COMMIT");
+      await expect(edit).rejects.toMatchObject(check("gl_accounts_frozen"));
+    } finally {
+      await posting.query("ROLLBACK");
+      posting.release();
+    }
+  });
+
   it("accepts a line inserted after a savepoint in the journal's transaction", async () => {
     const { scope, a, b } = await twoAccounts();
     const header = { date: DATE, generation: 1 };
