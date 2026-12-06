@@ -3,9 +3,11 @@
 import * as TooltipPrimitive from '@radix-ui/react-tooltip';
 import {
   createContext,
+  useCallback,
   useContext,
   useId,
   useState,
+  type ElementType,
   type FocusEvent,
   type HTMLAttributes,
   type MouseEvent,
@@ -58,6 +60,61 @@ if (typeof document !== 'undefined') {
 }
 
 const ProviderContext = createContext(false);
+
+type AnyHandler = (...args: unknown[]) => unknown;
+
+function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
+  if (typeof ref === 'function') ref(value);
+  else if (ref) ref.current = value;
+}
+
+/**
+ * Sits between Radix's trigger and a child whose name the hint repeats. Radix's Slot (react-slot 1.5.0) joins the
+ * child's `aria-describedby` with the bubble's id instead of letting the child's value win, so the name would be read
+ * twice. This slots every trigger prop onto the child the way Slot does (the child's handler runs first, then Radix's;
+ * classes and styles combine; both refs get the element) and drops only Radix's `aria-describedby`.
+ */
+function OwnDescription({
+  ref,
+  children,
+  'aria-describedby': _bubble,
+  ...triggerProps
+}: Record<string, unknown> & { ref?: Ref<HTMLElement>; children: ReactElement }) {
+  const childProps = children.props as Record<string, unknown> & { ref?: Ref<HTMLElement> };
+  const childRef = childProps.ref;
+  const composedRef = useCallback(
+    (node: HTMLElement | null) => {
+      assignRef(ref, node);
+      assignRef(childRef, node);
+    },
+    [ref, childRef],
+  );
+  const merged: Record<string, unknown> = { ...triggerProps };
+  for (const [name, own] of Object.entries(childProps)) {
+    const theirs = triggerProps[name];
+    if (name === 'children' || name === 'ref') continue;
+    if (/^on[A-Z]/.test(name) && typeof own === 'function' && typeof theirs === 'function') {
+      merged[name] = (...args: unknown[]) => {
+        const result = (own as AnyHandler)(...args);
+        (theirs as AnyHandler)(...args);
+        return result;
+      };
+    } else if (name === 'className') {
+      merged[name] = [theirs, own].filter(Boolean).join(' ');
+    } else if (name === 'style') {
+      merged[name] = { ...(theirs as object | undefined), ...(own as object | undefined) };
+    } else {
+      merged[name] = own;
+    }
+  }
+  merged['aria-describedby'] = childProps['aria-describedby'];
+  const Element = children.type as ElementType;
+  return (
+    <Element {...merged} ref={composedRef}>
+      {childProps.children as ReactNode}
+    </Element>
+  );
+}
 
 /**
  * Shares the open delay between tooltips: once one is showing, moving to a neighbour opens its tooltip
@@ -120,6 +177,12 @@ export function Tooltip({
   // Press-to-open state; the hooks always run, the state is read only when `openOnPress` is on.
   const [pressedOpen, setPressedOpen] = useState(false);
   const pressId = useId();
+  // A hint that repeats the trigger's name is not linked as its description, so it is not read twice.
+  const childProps = children.props as { 'aria-label'?: unknown; children?: unknown };
+  const duplicate =
+    typeof content === 'string' &&
+    (content === childProps['aria-label'] || content === childProps.children);
+  const child = duplicate ? <OwnDescription>{children}</OwnDescription> : children;
   const rootProps = empty
     ? { open: false }
     : openOnPress
@@ -164,7 +227,7 @@ export function Tooltip({
         }}
         {...pressProps}
       >
-        {children}
+        {child}
       </TooltipPrimitive.Trigger>
       <TooltipPrimitive.Portal>
         <TooltipPrimitive.Content
