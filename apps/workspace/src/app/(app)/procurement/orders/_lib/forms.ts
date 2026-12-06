@@ -107,7 +107,7 @@ export function parseAmend(
 
   let newTerms: string | undefined;
   if (values.termsAndConditions !== undefined) {
-    const t = values.termsAndConditions.trim();
+    const t = values.termsAndConditions.replace(/\r\n/g, '\n').trim();
     if (t.length > 10000) {
       errors['termsText'] = TERMS_TOO_LONG;
     } else if (t !== (currentTermsText ?? '')) {
@@ -139,7 +139,8 @@ const TERMS_TOO_LONG = 'Keep the terms and conditions under 10,000 characters.';
 
 /** The terms text of the issue form: trimmed; an error over 10,000 characters. */
 export function parseTerms(raw: string): Parsed<string> {
-  const t = raw.trim();
+  // A browser posts a textarea's line breaks as CRLF; stored terms use LF.
+  const t = raw.replace(/\r\n/g, '\n').trim();
   if (t.length > 10000) return { ok: false, error: TERMS_TOO_LONG };
   return { ok: true, data: t };
 }

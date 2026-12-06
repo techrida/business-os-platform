@@ -154,7 +154,8 @@ export function versionTotals(
 /** Stored form of a terms text: trimmed, and null when empty. */
 export function termsOrNull(text: string | null | undefined): string | null {
   if (text === null || text === undefined) return null;
-  const t = text.trim();
+  // A browser posts a textarea's line breaks as CRLF; stored terms use LF, so both compare the same.
+  const t = text.replace(/\r\n/g, '\n').trim();
   return t === '' ? null : t;
 }
 
