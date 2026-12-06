@@ -76,7 +76,7 @@ const schedule: FieldSpec = {
   isDefault: false,
 };
 
-const render = (fields: FieldSpec[], section: 'tax' | 'workflows' | 'sales' = 'tax') =>
+const render = (fields: FieldSpec[], section: 'tax' | 'workflows' | 'sales' | 'purchasing' = 'tax') =>
   renderToStaticMarkup(<SettingCard section={section} title="Settings" fields={fields} />);
 
 describe('SettingCard markup and typed controls', () => {
@@ -140,5 +140,28 @@ describe('SettingCard markup and typed controls', () => {
     expect(html).toContain('Total 100% of 100%');
     expect(html).not.toContain('<fieldset');
     expect(html).not.toContain('&quot;trigger&quot;');
+  });
+});
+
+describe('SettingCard long text', () => {
+  it('renders the default terms as a text area with a 10,000 character limit', () => {
+    const spec: FieldSpec = {
+      key: 'procurement.po_default_terms',
+      label: 'Default terms and conditions',
+      kind: 'longtext',
+      current: { kind: 'text', value: 'Net 30' },
+      defaultValue: { kind: 'text', value: '' },
+      version: 2,
+      defaultText: 'empty',
+      isDefault: false,
+    };
+    const html = renderToStaticMarkup(
+      <SettingCard section="purchasing" title="Purchase order terms" fields={[spec]} />,
+    );
+    expect(html).toContain('<textarea');
+    expect(html).toContain('name="v:procurement.po_default_terms"');
+    expect(html).toContain('maxLength="10000"');
+    expect(html).toContain('Net 30');
+    expect(html).toContain('Default terms and conditions');
   });
 });
