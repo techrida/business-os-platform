@@ -30,6 +30,7 @@ import {
   createStaffUser,
   createTenantWithEntity,
   idempotencyKeys,
+  paymentTerms,
   quotationLines,
   quotationStatusHistory,
   quotationTaxSummary,
@@ -930,6 +931,65 @@ describe('quotation approval: terms and conditions', () => {
     expect((await versionRow(d.versionId)).termsAndConditions).toBe(
       'Goods remain ours until paid.',
     );
+  });
+});
+
+describe('quotation approval: payment term snapshot (C18)', () => {
+  /** A tenant payment term and a draft of entity A that names it. */
+  async function draftWithTerm(): Promise<{
+    termId: string;
+    quotationId: string;
+    versionId: string;
+    rowVersion: number;
+  }> {
+    const [term] = await read((tx) =>
+      tx
+        .insert(paymentTerms)
+        .values({ tenantId: f.tenantId, code: `NET15-${randomUUID().slice(0, 8)}`, name: 'Net 15', netDays: 15 })
+        .returning({ id: paymentTerms.id, code: paymentTerms.code }),
+    );
+    const created = await drafting.create(
+      {
+        supplyType: 'service',
+        opportunityId: f.opportunityId,
+        currency: 'NPR',
+        issueDate: GOLDEN_ISSUE_DATE,
+        validUntil: '2026-12-09',
+        paymentTermId: term!.id,
+        lines: [
+          {
+            description: 'Implementation',
+            uom: 'job',
+            quantity: '1',
+            unitPrice: '50000.00',
+            taxCodeId: f.taxCodeVat13Id,
+          },
+        ],
+      },
+      randomUUID(),
+    );
+    const version = await drafting.getVersion(created.id, created.currentVersionId);
+    return {
+      termId: term!.id,
+      quotationId: created.id,
+      versionId: created.currentVersionId,
+      rowVersion: version.version,
+    };
+  }
+
+  it('submit freezes the payment term on the version', async () => {
+    const d = await draftWithTerm();
+    const [term] = await read((tx) =>
+      tx.select({ code: paymentTerms.code }).from(paymentTerms).where(eq(paymentTerms.id, d.termId)),
+    );
+    const expected = { id: d.termId, code: term!.code, name: 'Net 15', netDays: 15 };
+    const dto = await submit(d, d.rowVersion);
+    expect((await versionRow(d.versionId)).paymentTermSnapshot).toEqual(expected);
+    expect(dto.paymentTermSnapshot).toEqual(expected);
+    await read((tx) =>
+      tx.update(paymentTerms).set({ name: 'Net 15 days' }).where(eq(paymentTerms.id, d.termId)),
+    );
+    expect((await versionRow(d.versionId)).paymentTermSnapshot).toEqual(expected);
   });
 });
 
