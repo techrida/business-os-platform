@@ -69,6 +69,7 @@ let scope: TxScope;
 /** A second tenant, for the cross-tenant 404s (R-82). */
 let otherScope: TxScope;
 let otherStaffId: string;
+let otherApproverId: string;
 let idpOrgId: string;
 let staffId: string;
 let approverId: string;
@@ -111,6 +112,14 @@ beforeAll(async () => {
   const other = await createTenantWithEntity(appPool);
   otherScope = { tenantId: other.tenantId, organizationId: other.organizationId };
   otherStaffId = (
+    await createStaffUser(appPool, {
+      ...otherScope,
+      idpOrgId: other.idpOrgId,
+      roleKeys: ['management'],
+    })
+  ).userId;
+  // vendors_approved_by_check: the approver is never the creator.
+  otherApproverId = (
     await createStaffUser(appPool, {
       ...otherScope,
       idpOrgId: other.idpOrgId,
@@ -187,7 +196,7 @@ async function vendor(s: TxScope = scope): Promise<TestVendor> {
   const staff =
     s === scope
       ? { created: staffId, approved: approverId }
-      : { created: otherStaffId, approved: otherStaffId };
+      : { created: otherStaffId, approved: otherApproverId };
   const party = await createParty(appPool, {
     tenantId: s.tenantId,
     kind: 'vendor',
