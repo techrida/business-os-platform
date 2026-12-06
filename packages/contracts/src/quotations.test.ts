@@ -21,6 +21,7 @@ import {
   QuotationApprovalSnapshotSchema,
   QuotationDetailSchema,
   QuotationLineInputSchema,
+  QuotationPreviewBodySchema,
   ListQuotationsQuerySchema,
   MAX_QUOTATION_ROWS,
   QuotationSummaryQuerySchema,
@@ -33,6 +34,7 @@ import {
   RecordOutcomeBodySchema,
   ReviseQuotationBodySchema,
   TaxCodeSchema,
+  TermsDeviationSchema,
   UpdateQuotationDraftBodySchema,
   UpdateQuotationVersionBodySchema,
   canCancelQuotation,
@@ -1168,5 +1170,66 @@ describe('trimPercent', () => {
     const start = performance.now();
     expect(trimPercent(input)).toBe(input);
     expect(performance.now() - start).toBeLessThan(100);
+  });
+});
+
+describe('C09 terms facts', () => {
+  const line = { description: 'Panel', uom: 'pcs', quantity: '2', unitPrice: '100.00', taxCodeId: id() };
+
+  it('K1 content takes the terms facts; an update may clear the note', () => {
+    const create = {
+      opportunityId: id(),
+      currency: 'NPR',
+      issueDate: '2026-11-08',
+      validUntil: '2026-11-23',
+      lines: [line],
+      nonStandardTerms: true,
+      nonStandardTermsNote: 'Net 60',
+    };
+    expect(CreateQuotationBodySchema.safeParse(create).success).toBe(true);
+    expect(
+      CreateQuotationBodySchema.safeParse({ ...create, nonStandardTermsNote: '' }).success,
+    ).toBe(false);
+    expect(
+      UpdateQuotationDraftBodySchema.safeParse({ expectedVersion: 2, nonStandardTermsNote: null })
+        .success,
+    ).toBe(true);
+    expect(
+      QuotationPreviewBodySchema.safeParse({ currency: 'NPR', lines: [line], nonStandardTerms: true })
+        .success,
+    ).toBe(true);
+  });
+
+  it('K2 old snapshots still parse; new ones carry the facts', () => {
+    const old = {
+      nprTotal: '50000.00',
+      effectiveDiscountPct: '0.0000',
+      marginPct: null,
+      nprDiscountAmount: '0.00',
+      currency: 'NPR',
+      fxRate: '1',
+      customerName: 'Himal Traders Pvt. Ltd.',
+      quotationNumber: 'QT-2082-0042',
+      revisionNo: 1,
+      discountApprovalRequired: false,
+    };
+    expect(QuotationApprovalSnapshotSchema.safeParse(old).success).toBe(true);
+    expect(
+      QuotationApprovalSnapshotSchema.safeParse({
+        ...old,
+        marginKnown: false,
+        nonStandardTerms: true,
+        nonStandardTermsNote: 'x',
+        termsDeviation: null,
+      }).success,
+    ).toBe(true);
+    const deviation = {
+      paymentTermDiffers: true,
+      termsTextUnmatched: false,
+      customerPaymentTermId: id(),
+      detectedAt: '2026-12-01T00:00:00.000Z',
+    };
+    expect(TermsDeviationSchema.safeParse(deviation).success).toBe(true);
+    expect(TermsDeviationSchema.safeParse({ ...deviation, extra: 1 }).success).toBe(false);
   });
 });
