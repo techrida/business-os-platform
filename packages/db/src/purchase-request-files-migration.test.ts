@@ -246,3 +246,46 @@ describe('0700 purchase_request_attachments', () => {
     });
   });
 });
+
+describe('0701 project link', () => {
+  it('sets a project id that names no project to null, audited as system:migration-0701', async () => {
+    const { rows } = await pool.query<{ project_id: string | null }>(
+      'SELECT project_id FROM app.purchase_requests WHERE id = $1',
+      [r1],
+    );
+    expect(rows).toEqual([{ project_id: null }]);
+
+    const audit = await pool.query<{ before_project: string | null; actor_id: string }>(
+      `SELECT before ->> 'project_id' AS before_project, actor_id FROM audit.audit_events
+        WHERE action = 'purchase_requests.update' AND entity_id::text = $1`,
+      [r1],
+    );
+    expect(audit.rows).toEqual([{ before_project: r1ProjectId, actor_id: 'system:migration-0701' }]);
+  });
+
+  it('leaves a request without a project alone and adds the FK', async () => {
+    const audit = await pool.query(
+      `SELECT 1 FROM audit.audit_events
+        WHERE action = 'purchase_requests.update' AND entity_id::text = $1
+          AND actor_id = 'system:migration-0701'`,
+      [r2],
+    );
+    expect(audit.rowCount).toBe(0);
+
+    const constraint = await pool.query(
+      `SELECT 1 FROM pg_constraint WHERE conname = 'purchase_requests_project_fk' AND contype = 'f'`,
+    );
+    expect(constraint.rowCount).toBe(1);
+
+    expect(
+      await refusal(() =>
+        writeAs((client) =>
+          client.query('UPDATE app.purchase_requests SET project_id = $1 WHERE id = $2', [
+            randomUUID(),
+            r2,
+          ]),
+        ),
+      ),
+    ).toEqual({ code: '23503', constraint: 'purchase_requests_project_fk' });
+  });
+});
