@@ -254,7 +254,7 @@ beforeAll(async () => {
   }
   await bosAdmin.end();
   owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  app = new Pool({ connectionString: testDb.appUrl, max: 2 });
+  app = new Pool({ connectionString: testDb.appBypassUrl, max: 2 });
   A = await newScope();
   B = await newScope();
   const a2 = await insertEntity(A.tenantId);
