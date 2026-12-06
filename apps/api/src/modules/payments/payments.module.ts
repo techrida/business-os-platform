@@ -26,7 +26,14 @@ import { PaymentsController } from './payments.controller';
 import { PaymentsService } from './payments.service';
 
 @Module({
-  imports: [AuditModule, DocumentsModule, LedgerModule, NotifyModule, SettingsModule, CommentsModule],
+  imports: [
+    AuditModule,
+    DocumentsModule,
+    LedgerModule,
+    NotifyModule,
+    SettingsModule,
+    CommentsModule,
+  ],
   controllers: [PaymentsController],
   providers: [PaymentsService, PaymentsCaller],
   exports: [PaymentsService],
