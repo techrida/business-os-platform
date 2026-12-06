@@ -71,4 +71,35 @@ describe('LeaveConfigService', () => {
     const saved = await world.config.updateType(id, { expectedVersion: 1, type: {} });
     expect(saved).toMatchObject({ confirmed: true, confirmedBy: world.userU1, version: 2 });
   });
+
+  describe('rules of annual leave', () => {
+    let typeId = '';
+    let secondPolicyId = '';
+
+    it('W4 a rule ends the open earlier rule and starts unconfirmed', async () => {
+      typeId = await typeIdOf(world, world.scopeA1, 'annual');
+      const start = await world.config.getType(typeId);
+      const first = await world.config.addPolicy(typeId, {
+        expectedVersion: start.version,
+        policy: monthlyRule('1.50', '2026-01-01'),
+      });
+      const second = await world.config.addPolicy(typeId, {
+        expectedVersion: first.version,
+        policy: monthlyRule('1.75', '2026-07-17'),
+      });
+      expect(second.policies.map((p) => [p.effectiveFrom, p.effectiveTo])).toEqual([
+        ['2026-07-17', null],
+        ['2026-01-01', '2026-07-16'],
+      ]);
+      expect(second.policies[0]).toMatchObject({ confirmed: false, accrualDays: '1.75' });
+      expect(second.policyInForce?.id).toBe(second.policies[0]?.id);
+      secondPolicyId = second.policies[0]!.id;
+      await expect(
+        world.config.addPolicy(typeId, {
+          expectedVersion: second.version,
+          policy: monthlyRule('1.00', '2026-03-01', { effectiveTo: '2026-03-31' }),
+        }),
+      ).rejects.toMatchObject({ status: 409, response: { code: 'assignment_overlap' } });
+    });
+  });
 });
