@@ -45,33 +45,55 @@ export type CommentFormState =
 export const COMMENTS_SHOWN_LIMIT = 500;
 
 export function atTrigger(value: string, caret: number): boolean {
-  void value;
-  void caret;
-  throw new Error('not implemented');
+  if (caret < 1 || value[caret - 1] !== '@') return false;
+  if (caret === 1) return true;
+  const before = value[caret - 2];
+  return before === ' ' || before === '\t' || before === '\n';
 }
+
 export function insertMention(
   value: string,
   caret: number,
   name: string,
 ): { value: string; caret: number } {
-  void value;
-  void caret;
-  void name;
-  throw new Error('not implemented');
+  return {
+    value: `${value.slice(0, caret - 1)}@${name} ${value.slice(caret)}`,
+    caret: caret - 1 + name.length + 2,
+  };
 }
+
 export function mentionedIds(
   body: string,
   picked: readonly { id: string; name: string }[],
 ): string[] {
-  void body;
-  void picked;
-  throw new Error('not implemented');
+  const ids: string[] = [];
+  for (const person of picked) {
+    if (body.includes(`@${person.name}`) && !ids.includes(person.id)) ids.push(person.id);
+  }
+  return ids;
 }
+
 export function toCommentViews(
   rows: readonly CommentDto[],
   format: (iso: string) => string,
 ): CommentView[] {
-  void rows;
-  void format;
-  throw new Error('not implemented');
+  return rows.map((row) => ({
+    id: row.id,
+    authorName: row.author.displayName,
+    body: row.body,
+    mentions: row.mentions,
+    attachments: row.attachments.map((a) => ({
+      documentId: a.documentId,
+      filename: a.filename,
+      sizeLabel: formatBytes(a.sizeBytes),
+      href: `/api/comments/files/${encodeURIComponent(a.documentId)}`,
+    })),
+    createdLabel: format(row.createdAt),
+    edited: row.editedAt !== null,
+    removedByName: row.removedByName,
+    removed: row.removedAt !== null,
+    canEdit: row.canEdit,
+    canRemove: row.canRemove,
+    version: row.version,
+  }));
 }
