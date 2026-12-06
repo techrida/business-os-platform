@@ -107,9 +107,11 @@ export async function createTenantWithEntity(
 
 /** Two tenants, each with its default legal entity and staff IdP org. `a` owns the records; `b` is the outsider. */
 export async function createTwoTenants(
-  _pool: FixturePool,
+  pool: FixturePool,
 ): Promise<{ a: TenantWithEntity; b: TenantWithEntity }> {
-  throw new Error('not implemented');
+  const a = await createTenantWithEntity(pool, { name: 'Cross-tenant A' });
+  const b = await createTenantWithEntity(pool, { name: 'Cross-tenant B' });
+  return { a, b };
 }
 
 export interface Party {
