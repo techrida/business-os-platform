@@ -2,6 +2,7 @@
 // SYSTEM_ROLE_SELECT_TABLES (packages/db/src/system-role.ts).
 // Run: node --test tools/policy/system-role.test.mjs
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 
@@ -61,4 +62,21 @@ test('Q4 the provisioning script grants exactly the listed columns', () => {
   assert.ok(listed.length > 0, 'SYSTEM_ROLE_SELECT_COLUMNS entries not found');
   assert.deepEqual(granted, listed);
   assert.doesNotMatch(script, /GRANT SELECT ON app\.document_versions/);
+});
+
+test('the test-only role bos_app_bypass is created only by the test database setup (X-T06)', () => {
+  // It skips row-level security. Only packages/db/src/testing may name it: never a migration, the provisioning
+  // scripts, a compose file, an env template or any runtime source.
+  const allowed = new Set([
+    'packages/db/src/testing/test-database.ts',
+    'packages/db/src/testing/vitest-global-setup.ts',
+    'tools/policy/system-role.test.mjs',
+  ]);
+  const offenders = execFileSync('git', ['grep', '-l', 'bos_app_bypass'], {
+    cwd: new URL('../../', import.meta.url),
+    encoding: 'utf8',
+  })
+    .split('\n')
+    .filter((path) => path !== '' && !allowed.has(path) && !path.endsWith('.md'));
+  assert.deepEqual(offenders, []);
 });
