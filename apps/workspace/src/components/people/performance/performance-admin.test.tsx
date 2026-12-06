@@ -59,7 +59,9 @@ it('G1 the template editor adds sections and questions with valid ids and serial
 });
 
 it('G2 a published version is shown read only', async () => {
-  mounted = await mountForm(<TemplateEditor initial={DEFAULT_TEMPLATE_SPEC} name="spec" readOnly />);
+  mounted = await mountForm(
+    <TemplateEditor initial={DEFAULT_TEMPLATE_SPEC} name="spec" readOnly />,
+  );
   const controls = [
     ...mounted.container.querySelectorAll<HTMLElement>(
       'input:not([type="hidden"]), select, textarea, button',

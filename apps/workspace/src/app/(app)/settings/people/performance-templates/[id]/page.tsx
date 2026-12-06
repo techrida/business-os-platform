@@ -93,7 +93,11 @@ export default async function PerformanceTemplatePage(props: {
                         {PERFORMANCE_TEMPLATE_VERSION_STATUS_LABELS[v.status]}
                       </Badge>
                     </Td>
-                    <Td>{v.publishedAt ? `Published on ${kathmanduDateString(new Date(v.publishedAt))}` : ''}</Td>
+                    <Td>
+                      {v.publishedAt
+                        ? `Published on ${kathmanduDateString(new Date(v.publishedAt))}`
+                        : ''}
+                    </Td>
                   </tr>
                 ))}
               </tbody>

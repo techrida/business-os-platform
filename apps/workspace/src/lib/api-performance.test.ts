@@ -37,7 +37,13 @@ const SPEC = {
       title: 'Overall',
       answeredBy: ['self', 'manager'] as ('self' | 'manager')[],
       questions: [
-        { id: 'q1', label: 'Overall rating', kind: 'rating' as const, required: true, weight: null },
+        {
+          id: 'q1',
+          label: 'Overall rating',
+          kind: 'rating' as const,
+          required: true,
+          weight: null,
+        },
       ],
     },
   ],

@@ -75,7 +75,11 @@ export function templateVersionOptions(
     .flatMap((t) =>
       t.versions
         .filter((v) => v.status === 'published')
-        .map((v) => ({ id: v.id, label: `${t.name} · version ${v.versionNo}`, at: v.publishedAt ?? '' })),
+        .map((v) => ({
+          id: v.id,
+          label: `${t.name} · version ${v.versionNo}`,
+          at: v.publishedAt ?? '',
+        })),
     )
     .sort((a, b) => b.at.localeCompare(a.at))
     .map(({ id, label }) => ({ id, label }));

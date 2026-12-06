@@ -364,7 +364,10 @@ export function TemplateEditor({ initial, name, readOnly }: TemplateEditorProps)
                     spec.sections.length === 1 ? 'A template needs at least one section' : undefined
                   }
                   onClick={() =>
-                    setSpec((s) => ({ ...s, sections: s.sections.filter((x) => x.id !== section.id) }))
+                    setSpec((s) => ({
+                      ...s,
+                      sections: s.sections.filter((x) => x.id !== section.id),
+                    }))
                   }
                 >
                   Remove section
