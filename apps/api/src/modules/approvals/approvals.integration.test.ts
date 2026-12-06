@@ -3012,4 +3012,29 @@ describe('X-W01 save-time checks', () => {
     const created = await checked.createWorkflow({ key: 'xw01_save_c', name: 'Save C', spec });
     expect(created.warnings?.map((w) => w.stepId)).toEqual(['named']);
   });
+
+  it('a save does not judge department_head and fact_user steps', async () => {
+    me = U.founder;
+    roles.management = [];
+    const spec = {
+      documentType: 'xw01_save_d',
+      steps: [
+        {
+          id: 'head',
+          kind: 'department_head',
+          fallbackRoles: ['management'],
+          reason: 'Head approves',
+        },
+        {
+          id: 'pm',
+          kind: 'fact_user',
+          fact: 'projectManagerUserId',
+          fallbackRoles: ['management'],
+          reason: 'PM approves',
+        },
+      ],
+    };
+    const created = await checked.createWorkflow({ key: 'xw01_save_d', name: 'Save D', spec });
+    expect(created.warnings).toEqual([]);
+  });
 });
