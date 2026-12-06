@@ -5,12 +5,15 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { choose, mountForm, pickDate, submit } from '@/test/form-interactions';
 
 import type { ActionState } from '../action-state';
-import { DelegationForm } from './panels';
+import { AddMemberForm, DelegationForm } from './panels';
 
 type Action = (previous: ActionState, form: FormData) => Promise<ActionState>;
-const actions = vi.hoisted(() => ({ createDelegationAction: vi.fn<Action>() }));
+const actions = vi.hoisted(() => ({
+  addMemberAction: vi.fn<Action>(),
+  createDelegationAction: vi.fn<Action>(),
+}));
 vi.mock('./actions', () => ({
-  addMemberAction: vi.fn(),
+  addMemberAction: actions.addMemberAction,
   createGroupAction: vi.fn(),
   createDelegationAction: actions.createDelegationAction,
 }));
@@ -126,4 +129,25 @@ it('W3 the delegation form posts the reason', async () => {
   expect(actions.createDelegationAction.mock.calls[0]![1].get('reason')).toBe('Annual leave');
   const labels = [...container.querySelectorAll('label')].map((l) => l.textContent?.trim());
   expect(labels).toContain('Reason');
+});
+
+it('keeps the member dates after a refused add, so a second click cannot drop the window', async () => {
+  actions.addMemberAction.mockResolvedValue({
+    status: 'error',
+    message: 'The membership must end after it starts.',
+  });
+  mounted = await mountForm(<AddMemberForm groupId="g" groupName="Panel" users={USERS} />);
+  const { container } = mounted;
+  await choose(container, 'userId', 'Mina');
+  await pickDate(container, 'validFrom', '2026-12-02T09:30');
+  await pickDate(container, 'validTo', '2026-12-01T09:30');
+  await submit(container);
+
+  expect(actions.addMemberAction).toHaveBeenCalledOnce();
+  const sent = actions.addMemberAction.mock.calls[0]![1];
+  expect(sent.get('validFrom')).toBe('2026-12-02T09:30');
+  expect(sent.get('validTo')).toBe('2026-12-01T09:30');
+  expect(container.textContent).toContain('The membership must end after it starts.');
+  expect(hidden('validFrom')).toBe('2026-12-02T09:30');
+  expect(hidden('validTo')).toBe('2026-12-01T09:30');
 });
