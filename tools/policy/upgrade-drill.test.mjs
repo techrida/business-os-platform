@@ -49,3 +49,41 @@ test('never removes a live volume and never traces commands', () => {
   assert.equal(script.includes('set -x'), false);
   assert.equal(script.includes('-v pgdata:'), false);
 });
+
+test('names every step of the error table', () => {
+  const steps = [
+    'usage',
+    'preflight',
+    'backup',
+    'wal-archive',
+    'restore',
+    'baseline',
+    'role-probe-input',
+    'both-orders-input',
+    'both-orders-apply',
+    'both-orders-compare',
+    'sink-canary',
+    'role-grants',
+    'role-grants-final',
+    'isolation',
+    'scratch-writes',
+    'migrate',
+    'check-tenancy',
+    'check-audit',
+    'check-rls',
+    'smoke',
+    'sink',
+    'live-untouched',
+  ];
+  for (const step of steps) {
+    assert.ok(
+      script.includes(`STEP=${step}\n`) ||
+        script.includes(`STEP=${step};`) ||
+        script.includes(`STEP=${step} `) ||
+        script.includes(`STEP="${step}"`),
+      step,
+    );
+  }
+  // role-probe-absent, -nobypass, -nogrant and -correct are built from the state name.
+  assert.ok(script.includes('STEP="role-probe-'));
+});
