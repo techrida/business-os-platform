@@ -12,14 +12,23 @@ import {
   postingEvents,
   type POSTING_EVENT_SOURCE_TYPES,
 } from '@bos/db';
-import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import { PostingEventV2Schema, type PostingEventV2 } from '@bos/contracts';
+import {
+  BadRequestException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  Optional,
+} from '@nestjs/common';
 import Decimal from 'decimal.js';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 
 import type { Actor, DbTransaction, TxScope } from '../../platform/db/tx';
 import { type LockRank, type LockStep, LockOrderError, planLocks } from './lock-order';
+import { PeriodGuard, type PeriodGuardOptions } from './period-guard';
 import type { PostingEvent } from './posting-events';
+import { assertPostingFx, assertRegisteredPosting } from './posting-registry';
 
 export type OpenItem = typeof openItems.$inferSelect;
 export type OpenItemAllocation = typeof openItemAllocations.$inferSelect;
@@ -39,6 +48,13 @@ export const LEDGER_ERROR_CODES = {
   ALLOCATION_NOT_REVERSIBLE: HttpStatus.UNPROCESSABLE_ENTITY,
   INVALID_AMOUNT: HttpStatus.UNPROCESSABLE_ENTITY,
   REASON_REQUIRED: HttpStatus.UNPROCESSABLE_ENTITY,
+  posting_event_unknown: HttpStatus.UNPROCESSABLE_ENTITY,
+  posting_components_invalid: HttpStatus.UNPROCESSABLE_ENTITY,
+  posting_fx_invalid: HttpStatus.UNPROCESSABLE_ENTITY,
+  posting_already_reversed: HttpStatus.CONFLICT,
+  posting_original_missing: HttpStatus.NOT_FOUND,
+  PERIOD_CLOSED: HttpStatus.CONFLICT,
+  period_not_set_up: HttpStatus.UNPROCESSABLE_ENTITY,
 } as const;
 export type LedgerErrorCode = keyof typeof LEDGER_ERROR_CODES;
 
@@ -119,6 +135,8 @@ function sameMoney(a: string, b: string): boolean {
 
 @Injectable()
 export class LedgerService {
+  constructor(@Optional() private readonly periods: PeriodGuard = new PeriodGuard()) {}
+
   /**
    * Opens the item a source document leaves owed. Idempotent per (source_type, source_id): a replay with the same
    * side, direction, party, currency and amount returns the existing row (`created: false`); a replay that differs
@@ -380,6 +398,22 @@ export class LedgerService {
       );
     if (!existing) throw new Error(`posting event ${input.event} conflicted but cannot be read`);
     return { event: existing, created: false };
+  }
+
+  /**
+   * Records a posting event (schema_version 2) once per (source_type, source_id, event). Checks the event against the
+   * registry of @bos/contracts and the period of its accounting date. A replay returns the stored row (created: false)
+   * without checking the period again. The stored accounting_date column, not payload.accountingDate, is the date
+   * the books use.
+   */
+  async recordPosting(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    event: PostingEventV2,
+    options: PeriodGuardOptions = {},
+  ): Promise<{ event: PostingEventRow; created: boolean; accountingDate: string }> {
+    throw new Error('not implemented');
   }
 
   /** Open amount (decimal string) of each id found in this entity. An unknown id is absent, never 0. */
