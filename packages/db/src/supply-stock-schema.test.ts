@@ -551,3 +551,27 @@ describe('movement checks refuse a wrong sign, a valued transfer and a placed re
     ).rejects.toMatchObject(refused('23514', 'stock_movements_quantity_check'));
   });
 });
+
+describe('an item with movements keeps its type, tracking and unit', () => {
+  it('an item with movements keeps its type, tracking and unit', async () => {
+    const w = await newWorld();
+    await insertMovement(w, {
+      item: w.items.a,
+      type: 'receipt',
+      quantity: '1',
+      value: '10.00',
+      location: w.loc.main,
+    });
+    const update = (text: string, item: string) =>
+      inTx(app, w.scope, (c) => c.query(text, [item]));
+    await expect(
+      update(`UPDATE app.catalog_items SET tracking = 'batch' WHERE id = $1`, w.items.a),
+    ).rejects.toMatchObject(refused('23514', 'catalog_items_stock_guard'));
+    await expect(
+      update(`UPDATE app.catalog_items SET name = 'Renamed' WHERE id = $1`, w.items.a),
+    ).resolves.toMatchObject({ rowCount: 1 });
+    await expect(
+      update(`UPDATE app.catalog_items SET tracking = 'batch' WHERE id = $1`, w.items.b),
+    ).resolves.toMatchObject({ rowCount: 1 });
+  });
+});
