@@ -189,6 +189,14 @@ export function workflowAmountIssue(value: unknown): string | null {
     : WORKFLOW_AMOUNT_ERROR;
 }
 
+/**
+ * For the rule at `index`: the step ids of the loop that its `position.after` chain makes back to its own
+ * step, starting with its own step id; null when there is no loop through this rule.
+ */
+export function positionLoopOf(rules: readonly WorkflowRule[], index: number): string[] | null {
+  throw new Error('not implemented');
+}
+
 /** Published versions retain their original rules. Validate new, edited and newly published specs. */
 export const WorkflowWriteSpecSchema = WorkflowSpecSchema.superRefine((spec, ctx) => {
   function checkAmount(condition: Condition, path: (string | number)[]): void {
@@ -206,6 +214,20 @@ export const WorkflowWriteSpecSchema = WorkflowSpecSchema.superRefine((spec, ctx
   spec.rules.forEach((rule, i) => checkAmount(rule.when, ['rules', i, 'when']));
 });
 
+/** A step nobody can approve right now. Returned by a workflow save and by the route preview. */
+export const WorkflowSaveWarningSchema = z.object({
+  code: z.literal('step_without_approver'),
+  stepId: z.string(),
+  /** Plain sentence, for example `No one can approve step "finance" right now.` */
+  message: z.string(),
+});
+export type WorkflowSaveWarning = z.infer<typeof WorkflowSaveWarningSchema>;
+
+/** The one warning this code has, with its fixed sentence. */
+export function stepWithoutApproverWarning(stepId: string): WorkflowSaveWarning {
+  throw new Error('not implemented');
+}
+
 export const RoutePlanSchema = z.object({
   steps: z.array(
     z.object({
@@ -222,8 +244,10 @@ export const RoutePlanSchema = z.object({
   ),
   blocked: z.boolean(),
   blockReason: z.string().optional(),
+  /** Set only by POST /v1/approvals/preview: one entry per planned step nobody can approve. */
+  warnings: z.array(WorkflowSaveWarningSchema).optional(),
 });
-export type RoutePlan = z.infer<typeof RoutePlanSchema>;
+export type RoutePlan =z.infer<typeof RoutePlanSchema>;
 
 /**
  * POST /v1/admin/workflows/:key/versions/:v/publish. `reason` is for the small-team rule (F1-Q11 a): a Founder who
