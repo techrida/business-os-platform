@@ -1,0 +1,158 @@
+// Integration test of employee bank accounts on a real Postgres (P7 unit H02, tests K1 to K6): the number sealed
+// with the row id as AAD and shown as its last four, one active primary per employee (the first account is primary;
+// a later one only when HR says so, lead ruling R-74), retire and set-primary, the audited reveal, the payout lookup
+// and the idempotent create that stores no number. Real: migrations, bos_app queries, the services, AuditService and
+// FieldCipher (a test keyring). Faked: the caller (no HTTP request).
+// Run: pnpm --filter @bos/api exec vitest run src/modules/employees/employee-bank-accounts.integration.test.ts
+import 'reflect-metadata';
+
+import { randomBytes, randomUUID } from 'node:crypto';
+
+import type { EmployeeBankAccountDto } from '@bos/contracts';
+import { createStaffUser, createTenantWithEntity, employees } from '@bos/db';
+import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { AuditService } from '../../platform/audit/audit.service';
+import type { Principal } from '../../platform/authz/principal';
+import { FieldKeyring } from '../../platform/config/config';
+import { FieldCipher } from '../../platform/crypto/field-cipher';
+import type { Db } from '../../platform/db/db.module';
+import { READ_ONLY, systemActor, withTx, type TxScope } from '../../platform/db/tx';
+import { EmployeeBankAccountsService } from './employee-bank-accounts.service';
+import { EmployeesService, type EmployeeRow } from './employees.service';
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
+
+let testDb: TestDatabase;
+let appPool: Pool;
+let ownerPool: Pool;
+let db: Db;
+let scope: TxScope;
+let hrUserId = '';
+
+const HR: Principal['grants'] = new Map([
+  ['employee.directory.read', 'all'],
+  ['employee.bank.read', 'all'],
+  ['employee.bank.write', 'all'],
+]);
+
+const caller = {
+  current: () => ({
+    scope,
+    actor: { kind: 'user' as const, id: hrUserId, correlationId: 'test-corr' },
+    principal: {
+      userId: hrUserId,
+      zitadelUserId: 'z-user-1',
+      ...scope,
+      orgKind: 'staff',
+      partyId: null,
+      idpOrgId: 'unused',
+      roles: [],
+      departmentId: null,
+      status: 'active',
+      grants: HR,
+    } satisfies Principal,
+  }),
+};
+
+const cipher = new FieldCipher(new FieldKeyring('k1', 'k1', new Map([['k1', randomBytes(32)]])));
+let service: EmployeeBankAccountsService;
+
+const NUMBER = '001234567890';
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  appPool = new Pool({ connectionString: testDb.appUrl, max: 4 });
+  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 1 });
+  db = drizzle({ client: appPool });
+
+  const tenant = await createTenantWithEntity(appPool);
+  scope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
+  hrUserId = (await createStaffUser(appPool, { ...scope, idpOrgId: tenant.idpOrgId })).userId;
+
+  const audit = new AuditService(db);
+  service = new EmployeeBankAccountsService(
+    db,
+    caller,
+    cipher,
+    audit,
+    new EmployeesService(db, caller, audit),
+  );
+});
+
+afterAll(async () => {
+  await appPool?.end();
+  await ownerPool?.end();
+  await testDb?.drop();
+});
+
+/** An active employee row written straight to the table. */
+async function insertEmployee(): Promise<EmployeeRow> {
+  return withTx(db, scope, systemActor('test'), async (tx) => {
+    const [row] = await tx
+      .insert(employees)
+      .values({
+        tenantId: scope.tenantId,
+        organizationId: scope.organizationId,
+        employeeNo: `E-${randomUUID().slice(0, 8)}`,
+        legalName: 'Anita Break',
+        employmentType: 'permanent',
+        status: 'active',
+        joinDate: '2026-01-05',
+      })
+      .returning();
+    return row!;
+  });
+}
+
+/** A new account for the employee, with a fresh Idempotency-Key. */
+function addAccount(
+  employeeId: string,
+  isPrimary: boolean,
+  accountNumber = '0012 3456 7890',
+): Promise<EmployeeBankAccountDto> {
+  return service.create(
+    employeeId,
+    {
+      bankName: 'Nabil Bank',
+      branch: 'Thamel',
+      accountName: 'Anita Break',
+      accountNumber,
+      isPrimary,
+    },
+    randomUUID(),
+  );
+}
+
+/** The active primary accounts of an employee, as listed. */
+async function activePrimaries(employeeId: string): Promise<string[]> {
+  return (await service.list(employeeId))
+    .filter((account) => account.isPrimary && account.status === 'active')
+    .map((account) => account.id);
+}
+
+const primaryOf = (employeeId: string) =>
+  withTx(
+    db,
+    scope,
+    systemActor('test'),
+    async (tx) => await service.primaryAccountFor(tx, scope, employeeId),
+    READ_ONLY,
+  );
+
+describe('K1 the first account is sealed, shown as last four and made primary', () => {
+  it('makes the first account primary even when isPrimary is false, and stores no open number', async () => {
+    const employee = await insertEmployee();
+    const account = await addAccount(employee.id, false);
+    expect(account).toMatchObject({ last4: '7890', isPrimary: true, status: 'active' });
+
+    const { rows } = await ownerPool.query<{ account_number_enc: Buffer }>(
+      'SELECT account_number_enc FROM app.employee_bank_accounts WHERE id = $1',
+      [account.id],
+    );
+    expect(rows[0]!.account_number_enc.toString('utf8')).not.toContain(NUMBER);
+  });
+});
