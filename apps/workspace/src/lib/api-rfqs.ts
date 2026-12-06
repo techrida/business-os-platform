@@ -57,6 +57,8 @@ export const RfqDtoSchema = z.object({
   emergencyVendorRationale: z.string().nullable().optional(),
   /** S06: the exemption amount in force now; sent by the RFQ detail read only. */
   quoteExemptBelowNpr: money.nullable().optional(),
+  /** S06: the request is an emergency; sent by the RFQ detail read only. */
+  isEmergency: z.boolean().optional(),
   commitmentApprovalRequestId: z.guid().nullable(),
   version: z.number().int().min(1),
 });

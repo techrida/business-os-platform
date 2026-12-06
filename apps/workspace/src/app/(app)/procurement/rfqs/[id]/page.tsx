@@ -406,7 +406,7 @@ export default async function RfqPage({
                 label: `${vendorLabel(q.vendorId)}, ${money(q.total, q.currency, numberSystems)}`,
               }))}
               reloadHref={self}
-              emergency={pr.value?.isEmergency === true}
+              emergency={rfq.isEmergency === true}
               exemptionNote={
                 rfq.quoteExemptBelowNpr != null
                   ? `One quote is enough: the total is at or below ${money(rfq.quoteExemptBelowNpr, 'NPR', numberSystems)}.`

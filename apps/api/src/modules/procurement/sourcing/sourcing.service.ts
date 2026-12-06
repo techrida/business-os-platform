@@ -129,6 +129,11 @@ export interface RfqDto {
    * recommend form's note. Only on `GET /v1/procurement/rfqs/:id`; absent from every other response.
    */
   quoteExemptBelowNpr?: string | null;
+  /**
+   * S06: whether the purchase request is an emergency, so the recommend form can ask for the vendor rationale
+   * without a purchase-request read. Only on `GET /v1/procurement/rfqs/:id`.
+   */
+  isEmergency?: boolean;
   commitmentApprovalRequestId: string | null;
   version: number;
 }
@@ -450,6 +455,7 @@ export class SourcingService {
     return {
       ...this.toRfqDto(rfq, await this.invitedOf(this.db, scope, id)),
       quoteExemptBelowNpr: await this.exemptBelowNpr(scope),
+      isEmergency: await this.isEmergencyRequest(scope, rfq.purchaseRequestId),
     };
   }
 
@@ -1342,6 +1348,15 @@ export class SourcingService {
   private async minQuotes(scope: TxScope): Promise<number> {
     const value = await this.settings.get(scope, 'procurement.min_quotes');
     return typeof value === 'number' ? value : DEFAULT_MIN_QUOTES;
+  }
+
+  /** S06: whether the RFQ's purchase request is an emergency (a plain read; `prOf` locks the row). */
+  private async isEmergencyRequest(scope: TxScope, purchaseRequestId: string): Promise<boolean> {
+    const [pr] = await this.db
+      .select({ isEmergency: purchaseRequests.isEmergency })
+      .from(purchaseRequests)
+      .where(scoped(scope).where(purchaseRequests, eq(purchaseRequests.id, purchaseRequestId)));
+    return pr?.isEmergency === true;
   }
 
   /** S06: `procurement.min_quotes.exempt_below_npr`, or null when unset or not a decimal string. */
