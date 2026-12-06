@@ -48,6 +48,9 @@ const ACTOR = { kind: 'user' as const, id: CALLER };
 
 const versionRow = (over: Partial<QuotationVersionRow> = {}): QuotationVersionRow => ({
   documentStyle: null,
+  nonStandardTerms: false,
+  nonStandardTermsNote: null,
+  termsDeviation: null,
   renderAttempts: 0,
   id: VID,
   tenantId: TENANT,
