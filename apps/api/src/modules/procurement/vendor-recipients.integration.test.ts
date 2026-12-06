@@ -41,8 +41,9 @@ async function vendor(): Promise<{ vendorId: string; idpOrgId: string }> {
     organizationId: scopeA.organizationId,
   });
   await exec(
-    sql`INSERT INTO app.vendors (id, tenant_id, legal_name, created_by)
-        VALUES (${partyId}, ${scopeA.tenantId}, ${`Vendor ${partyId.slice(0, 6)}`}, ${staffUserId})`,
+    sql`INSERT INTO app.vendors (id, tenant_id, legal_name, kind, country, created_by)
+        VALUES (${partyId}, ${scopeA.tenantId}, ${`Vendor ${partyId.slice(0, 6)}`}, 'foreign', 'US',
+                ${staffUserId})`,
   );
   return { vendorId: partyId, idpOrgId };
 }
