@@ -200,6 +200,8 @@ export function BillHeaderInputs({
           >
             {(control) => (
               <PickExisting
+                // A new vendor starts a fresh picker: the last vendor's search results are never offered.
+                key={vendorId}
                 control={control}
                 // Not read by the save: picking an order reloads the page with it as ?po=.
                 name="orderPicker"
