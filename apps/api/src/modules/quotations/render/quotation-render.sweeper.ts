@@ -291,7 +291,7 @@ export class QuotationRenderSweeper {
   }
 
   /**
-   * One version now: the sweep's single try, and the render an approval asked for (`quotation.render.one`). The claim
+   * One version now: the sweep's single try, and the render an approval asked for (`document.render.one`). The claim
    * is the eligibility check (approved, not rendered, not pausing, not given up), so a version the sweep already took
    * is skipped before anything renders.
    */

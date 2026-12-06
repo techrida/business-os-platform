@@ -251,7 +251,7 @@ export class PurchaseOrderRenderSweeper {
   }
 
   /**
-   * The render a commit asked for (`purchase-order.render.one`): the order's versions that are candidates now, one at
+   * The render a commit asked for (`document.render.one`): the order's versions that are candidates now, one at
    * a time (normally just the version the commit created). None is fine: the sweep got there first, the PDF is live,
    * or a failure's pause is running; the sweep stays the safety net.
    */

@@ -305,7 +305,7 @@ export class InvoiceRenderSweeper {
   }
 
   /**
-   * The render a commit asked for (`invoice.render.one`): this invoice now, if it is a candidate. The check spares a
+   * The render a commit asked for (`document.render.one`): this invoice now, if it is a candidate. The check spares a
    * Chromium render when the sweep got there first, the PDF is already live, or a failure's pause is still running,
    * since attempt() would only find out after rendering. A skip is fine: the sweep stays the safety net.
    */
