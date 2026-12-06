@@ -473,8 +473,9 @@ grant_system_role() {
     table=${line%% *}
     cols=${line#* }
     cols=${cols//,/, }
-    # Both values passed the manifest pattern above, so they hold no quote.
-    sql+="DO \$\$ BEGIN IF to_regclass('$table') IS NOT NULL THEN EXECUTE format('GRANT SELECT (%s) ON %s TO bos_system', '$cols', '$table'); END IF; END \$\$;"$'\n'
+    # Both values passed the manifest pattern above, so they hold no quote. A backup provisioned before X-T06 holds a
+    # table-wide SELECT here; revoking it first leaves only the listed columns, whichever mode runs.
+    sql+="DO \$\$ BEGIN IF to_regclass('$table') IS NOT NULL THEN EXECUTE format('REVOKE SELECT ON %s FROM bos_system', '$table'); EXECUTE format('GRANT SELECT (%s) ON %s TO bos_system', '$cols', '$table'); END IF; END \$\$;"$'\n'
   done
   sql+="COMMIT;"
   psql_drill "$db" <<<"$sql"
@@ -502,6 +503,8 @@ check_grant_manifest() {
   local line column
   for line in "${GRANT_COLUMNS[@]}"; do
     table=${line%% *}
+    state=$(psql_drill "$db" -v t="$table" <<<"select to_regclass(:'t') is not null and has_table_privilege('bos_system', :'t', 'SELECT')")
+    [[ "$state" != t ]] || { STEP=role-grants-final; log "after migration: bos_system holds a table-wide SELECT on $table, not only its columns"; exit 1; }
     for column in $(tr ',' ' ' <<<"${line#* }"); do
       state=$(psql_drill "$db" -v t="$table" -v c="$column" <<<"select (to_regclass(:'t') is not null) || ':' || (case when to_regclass(:'t') is null then false else has_column_privilege('bos_system', :'t', :'c', 'SELECT') end)")
       [[ "$state" == true:true ]] || { STEP=role-grants-final; log "after migration: $table.$column is absent or bos_system lacks SELECT on it ($state)"; exit 1; }
