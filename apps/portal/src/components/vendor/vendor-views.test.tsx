@@ -41,6 +41,14 @@ describe('fixtures', () => {
 });
 
 describe('OnboardingView', () => {
+  it('the home page says when an order needs an answer', () => {
+    const html = renderToStaticMarkup(<OnboardingView view={sampleOnboarding()} poAwaitingAnswer />);
+    expect(text(html)).toContain('A purchase order needs your answer.');
+    expect(html).toMatch(/<a [^>]*href="/vendor/purchase-orders"[^>]*>Open purchase orders</a>/);
+    const quiet = text(renderToStaticMarkup(<OnboardingView view={sampleOnboarding()} />));
+    expect(quiet).not.toContain('needs your answer');
+  });
+
   it('tells the vendor when its details changed, by whom, and to upload the documents again', () => {
     const view = sampleOnboarding({
       detailsChanged: { at: '2026-11-23T18:30:00.000Z', by: 'Sita Founder' },

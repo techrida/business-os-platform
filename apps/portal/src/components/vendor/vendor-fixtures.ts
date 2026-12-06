@@ -39,6 +39,7 @@ export function samplePoListItem(
     issueDate: '2026-11-08',
     currency: 'NPR',
     total: '1250000.50',
+    acknowledgementState: 'awaiting',
     ...over,
   };
 }
@@ -79,6 +80,7 @@ export function samplePo(
       filename: 'PO-2082-0007-v2.pdf',
       sha256: 'a'.repeat(64),
     },
+    acknowledgement: { versionNo: 2, state: 'awaiting', promisedOn: null, acknowledgedAt: null },
     ...over,
   };
 }
