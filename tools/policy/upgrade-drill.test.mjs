@@ -196,3 +196,13 @@ test('readiness is judged from the API health log: db and valkey up, nothing but
     1,
   );
 });
+
+test('Q12 every acldefault call casts its kind to "char", and the volume wipe first proves no container mounts it', () => {
+  const calls = [...script.matchAll(/acldefault\(([\s\S]*?), [a-z]\.\w+owner\)/g)].map((m) => m[1]);
+  assert.ok(calls.length >= 2, 'table and routine grants both use acldefault');
+  for (const kind of calls) assert.match(kind, /::"char"$/, kind);
+  const wipe = script.match(/^wipe_drill_volume\(\) \{\n([\s\S]*?)^\}/m)?.[1] ?? '';
+  const check = wipe.indexOf('--filter "volume=');
+  assert.ok(check !== -1, 'the wipe lists containers mounting the volume');
+  assert.ok(check < wipe.indexOf('-delete'), 'the listing comes before the delete');
+});
