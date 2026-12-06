@@ -654,6 +654,19 @@ describe('recordPosting and the period of its accounting date', () => {
       expect((await record(w, v2({ accountingDate: '2026-08-20' }))).created).toBe(true);
     },
   );
+
+  it('refuses a date before the books start unless it is an opening entry on the day before', async () => {
+    const w = await newWorld();
+    const { userId } = await periods(w, ['open', 'open']);
+    await books(w, 'trial', '2026-07-17', userId);
+    expect(await codeOf(record(w, v2({ accountingDate: '2026-07-16' })))).toBe('period_not_set_up');
+    const opening = await record(w, v2({ accountingDate: '2026-07-16' }), { opening: true });
+    expect(opening.created).toBe(true);
+    expect(opening.accountingDate).toBe('2026-07-16');
+    expect(await codeOf(record(w, v2({ accountingDate: '2026-07-15' }), { opening: true }))).toBe(
+      'period_not_set_up',
+    );
+  });
 });
 
 /** The entity's gl_books row in `state`; live books also get an opener (gl_books_live_check). */
