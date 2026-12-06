@@ -18,15 +18,37 @@ export const searchTooShort = (): BadRequestException =>
   new BadRequestException({ code: 'search_too_short', message: 'Type at least 2 characters.' });
 
 /** `types=lead, ,invoice` gives ['lead', 'invoice']; absent gives undefined (every type). */
-export function parseTypes(_types: string | undefined): string[] | undefined {
-  throw new Error('not implemented');
+export function parseTypes(types: string | undefined): string[] | undefined {
+  if (types === undefined) return undefined;
+  return types
+    .split(',')
+    .map((t) => t.trim())
+    .filter((t) => t !== '');
 }
 
 /** The rows grouped per provider, in provider order; a provider with no row is left out. */
 export function groupHits(
-  _rows: readonly SearchRow[],
-  _providers: readonly SearchProvider[],
-  _q: string,
+  rows: readonly SearchRow[],
+  providers: readonly SearchProvider[],
+  q: string,
 ): SearchGroup[] {
-  throw new Error('not implemented');
+  return providers.flatMap((provider) => {
+    const mine = rows.filter((r) => r.type === provider.type);
+    if (mine.length === 0) return [];
+    return [
+      {
+        type: provider.type,
+        label: provider.label,
+        listHref: `${provider.listPath}?q=${encodeURIComponent(q)}`,
+        hits: mine.map((r) => ({
+          type: r.type,
+          id: r.id,
+          title: r.title,
+          subtitle: r.subtitle,
+          status: r.status,
+          href: provider.link(r.id),
+        })),
+      },
+    ];
+  });
 }
