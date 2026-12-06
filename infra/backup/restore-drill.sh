@@ -106,6 +106,8 @@ report() {
       log "WARNING: could not keep the result in $RESULTS_DIR"
     # Only the newest 12. The glob expands sorted and the names sort by time; an array keeps each path whole, so a
     # folder with a space in its name never turns into other paths to delete.
+    # GLOBSORT empty: ascending by name, even if a startup file (BASH_ENV) set another order (bash 5.3).
+    local GLOBSORT=
     local results=("$RESULTS_DIR"/restore-drill-*.json)
     if ((${#results[@]} > 12)); then
       rm -f -- "${results[@]:0:${#results[@]}-12}" || log "WARNING: could not keep the result in $RESULTS_DIR"
