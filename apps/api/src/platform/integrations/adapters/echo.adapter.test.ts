@@ -44,7 +44,12 @@ describe('echoAdapter', () => {
   it('E2 echo verifies the HMAC of the message id and the raw body', async () => {
     const verify = echoAdapter.inbound!.verify;
     const rawBody = Buffer.from('{"x":1}');
-    const signature = createHmac('sha256', SECRET).update('m1.').update(rawBody).digest('hex');
+    const sign = (id: string, body: Buffer) =>
+      createHmac('sha256', SECRET)
+        .update(`${Buffer.byteLength(id)}:${id}.`)
+        .update(body)
+        .digest('hex');
+    const signature = sign('m1', rawBody);
     const headers = { [ECHO_SIGNATURE_HEADER]: signature, [ECHO_MESSAGE_ID_HEADER]: 'm1' };
     await expect(verify({ headers, rawBody }, { secret: SECRET })).resolves.toEqual({
       id: 'm1',
@@ -68,6 +73,14 @@ describe('echoAdapter', () => {
         { headers: { ...headers, [ECHO_SIGNATURE_HEADER]: 'ab' }, rawBody },
         { secret: SECRET },
       ),
+    ).resolves.toBeNull();
+    // Framing: id "a.1" with body "2" must not verify as id "a" with body "1.2" (L3 re-review).
+    const framed = {
+      [ECHO_SIGNATURE_HEADER]: sign('a.1', Buffer.from('2')),
+      [ECHO_MESSAGE_ID_HEADER]: 'a',
+    };
+    await expect(
+      verify({ headers: framed, rawBody: Buffer.from('1.2') }, { secret: SECRET }),
     ).resolves.toBeNull();
   });
 });

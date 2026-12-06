@@ -94,7 +94,7 @@ function signed(body: string, id: string, secret = SECRET) {
     rawBody,
     headers: {
       [ECHO_SIGNATURE_HEADER]: createHmac('sha256', secret)
-        .update(`${id}.`)
+        .update(`${Buffer.byteLength(id)}:${id}.`)
         .update(rawBody)
         .digest('hex'),
       [ECHO_MESSAGE_ID_HEADER]: id,
