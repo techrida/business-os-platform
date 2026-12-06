@@ -611,3 +611,116 @@ describe('frozen and control rules', () => {
     expect(bodyOf(updated)).toMatchObject({ message: 'A control account must be postable' });
   });
 });
+
+describe('roles and links', () => {
+  it("sets a role only to a postable account of the role's type and lists the latest", async () => {
+    await newWorld();
+    const expense = await create({ type: 'expense' });
+    const heading = await create({ code: '1100', isPostable: false });
+    const receivables = await create({ code: '1110', name: 'Trade receivables' });
+    const set = (glAccountId: string, effectiveFrom = '2026-01-01') =>
+      controller.setRoles(
+        key(),
+        { roles: [{ roleKey: 'ar_control', glAccountId, effectiveFrom }] },
+        response(),
+      );
+
+    const mismatch = await httpErrorOf(() => set(expense.id));
+    expect(mismatch.getStatus()).toBe(422);
+    expect(bodyOf(mismatch)).toMatchObject({
+      code: 'gl_role_account_type_mismatch',
+      message: 'Trade receivables needs a asset account',
+    });
+    const notPostable = await httpErrorOf(() => set(heading.id));
+    expect(notPostable.getStatus()).toBe(422);
+    expect(bodyOf(notPostable)).toMatchObject({
+      code: 'gl_role_account_not_postable',
+      message: 'Account 1100 is not postable',
+    });
+
+    await set(receivables.id);
+    const first = (await controller.listRoles()).find((r) => r.roleKey === 'ar_control');
+    expect(first).toMatchObject({
+      account: { id: receivables.id, code: '1110', name: 'Trade receivables' },
+      effectiveFrom: '2026-01-01',
+      required: true,
+    });
+    expect(await controller.listRoles()).toHaveLength(32);
+
+    const later = await create({ code: '1111', name: 'Trade receivables, new' });
+    await set(later.id, '2026-07-01');
+    const latest = (await controller.listRoles()).find((r) => r.roleKey === 'ar_control');
+    expect(latest).toMatchObject({ account: { code: '1111' }, effectiveFrom: '2026-07-01' });
+    const accountsNow = await controller.list({});
+    expect(accountsNow.find((a) => a.code === '1111')?.roles).toEqual(['ar_control']);
+    expect(accountsNow.find((a) => a.code === '1110')?.roles).toEqual([]);
+  });
+
+  it('links an expense account, removes the link with null, and refuses an unknown purpose or owner', async () => {
+    const w = await newWorld();
+    const e = await createExpenseAccount(appPool, { ...w.scope, code: 'TRV', name: 'Travel' });
+    const a = await create({ type: 'expense', code: '6100' });
+    const link = (over: Record<string, unknown> = {}) =>
+      controller.setLinks(
+        key(),
+        {
+          links: [
+            {
+              ownerType: 'expense_account',
+              ownerId: e.id,
+              purpose: 'expense',
+              glAccountId: a.id,
+              ...over,
+            },
+          ],
+        },
+        response(),
+      );
+
+    const res = response();
+    await controller.setLinks(
+      key(),
+      {
+        links: [
+          { ownerType: 'expense_account', ownerId: e.id, purpose: 'expense', glAccountId: a.id },
+        ],
+      },
+      res,
+    );
+    expect(res.code).toBe(200);
+    expect(await controller.listLinks({})).toEqual([
+      {
+        ownerType: 'expense_account',
+        ownerId: e.id,
+        ownerLabel: 'TRV Travel',
+        purpose: 'expense',
+        account: { id: a.id, code: '6100', name: 'Test account' },
+      },
+    ]);
+    const owners = await controller.listLinkOwners();
+    expect(owners.find((o) => o.ownerType === 'expense_account')?.rows).toEqual([
+      { ownerId: e.id, label: 'TRV Travel', active: true },
+    ]);
+    expect(owners.some((o) => o.ownerType === 'gl_account')).toBe(false);
+
+    await link({ glAccountId: null });
+    expect(await controller.listLinks({})).toEqual([]);
+
+    const purpose = await httpErrorOf(() => link({ purpose: 'bank' }));
+    expect(purpose.getStatus()).toBe(422);
+    expect(bodyOf(purpose)).toMatchObject({
+      code: 'gl_link_purpose_invalid',
+      message: 'bank is not a purpose of expense_account',
+    });
+    const owner = await httpErrorOf(() => link({ ownerId: randomUUID() }));
+    expect(owner.getStatus()).toBe(404);
+    const noSource = await httpErrorOf(() =>
+      link({ ownerType: 'catalog_category', purpose: 'inventory' }),
+    );
+    expect(noSource.getStatus()).toBe(422);
+    expect(bodyOf(noSource)).toMatchObject({
+      code: 'gl_link_purpose_invalid',
+      message: 'Item category rows cannot be linked yet',
+    });
+  });
+});
