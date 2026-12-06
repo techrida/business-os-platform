@@ -7,14 +7,16 @@ import { Module } from '@nestjs/common';
 import { AuditModule } from '../../platform/audit/audit.module';
 import { SettingsModule } from '../../platform/settings/settings.module';
 import { VerificationModule } from '../verification/verification.module';
+import { CustomerContactsController } from './contacts.controller';
+import { CustomerContactsService } from './contacts.service';
 import { CustomersCaller } from './customers.caller';
 import { CustomersController } from './customers.controller';
 import { CustomersService } from './customers.service';
 
 @Module({
   imports: [SettingsModule, AuditModule, VerificationModule],
-  controllers: [CustomersController],
-  providers: [CustomersService, CustomersCaller],
+  controllers: [CustomersController, CustomerContactsController],
+  providers: [CustomersService, CustomersCaller, CustomerContactsService],
   // Exported for lead conversion (C2a), which creates a customer and its contact inside its own transaction.
   exports: [CustomersService],
 })
