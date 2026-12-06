@@ -27,6 +27,7 @@ interface ItemRow extends Record<string, unknown> {
   dueDate: string;
   projectId: string | null;
   projectName: string | null;
+  hasOpenHold: boolean;
 }
 
 /**
@@ -59,7 +60,10 @@ export async function readAgingItems(
            (oi.amount - COALESCE(al.allocated, 0))::numeric(18, 2)::text AS "openAmount",
            COALESCE(oi.due_date, oi.document_date)::text AS "dueDate",
            pr.id AS "projectId",
-           pr.name AS "projectName"
+           pr.name AS "projectName",
+           EXISTS (SELECT 1 FROM app.invoice_holds h
+                    WHERE h.tenant_id = oi.tenant_id AND h.organization_id = oi.organization_id
+                      AND h.invoice_id = inv.id AND h.status = 'open') AS "hasOpenHold"
       FROM app.open_items oi
       JOIN app.parties pa ON pa.tenant_id = oi.tenant_id AND pa.id = oi.customer_party_id
       LEFT JOIN app.invoices inv
@@ -88,7 +92,7 @@ export async function readAgingItems(
     dueDate: r.dueDate,
     projectId: r.projectId,
     projectName: r.projectName,
-    hasOpenHold: false,
+    hasOpenHold: r.hasOpenHold,
   }));
 }
 
