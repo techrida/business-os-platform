@@ -182,5 +182,7 @@
   "0872_sales_default_schedule_by_kind.sql": "13d13d138c3245da7f817bff520c7884bba6ade34ce798870707177ac2ef2700",
   "0873_payment_rejection_reason_shared.sql": "2f9b0dd25e4fc75509c4db2d79fd6de974a2cb0cdea1ff9a2b27622b48591ccd",
   "0885_invoice_holds.sql": "8c156d966563e823232086fc382a7cd35b2ccf1b81c1a4d254b22a57535c880b",
-  "0890_quotation_evidence_files.sql": "0b5c25714790dc2782331ecd79ebe812b742220de6fff95f6954fb48dc5f49cc"
+  "0890_quotation_evidence_files.sql": "0b5c25714790dc2782331ecd79ebe812b742220de6fff95f6954fb48dc5f49cc",
+  "0910_order_invoice_lines_catalog_item.sql": "70d415bb32f827a7c39b691c45f0bd5cd3849a167eea7f5db68bde2d6111e171",
+  "0911_sales_order_lines_freeze.sql": "95d7d0f179692a85c9a5ca14c05ffb640b6998261527cc8718f7311773ab90b8"
 }

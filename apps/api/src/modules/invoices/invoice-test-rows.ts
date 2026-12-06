@@ -92,6 +92,7 @@ export function lineRow(over: Partial<InvoiceLineRow> = {}): InvoiceLineRow {
     discountAlloc: '0.00',
     taxable: '1000.00',
     originalLineId: null,
+    catalogItemId: null,
     createdAt: AT,
     updatedAt: AT,
     ...over,

@@ -42,6 +42,15 @@ const SQL_0177 = readFileSync(
   'utf8',
 );
 
+/** 0910 (P7 C27): the catalogue item on invoice_lines; only that table's statements belong to this group. */
+const SQL_0910 = readFileSync(
+  new URL('../migrations/0910_order_invoice_lines_catalog_item.sql', import.meta.url),
+  'utf8',
+)
+  .split('\n')
+  .filter((line) => line.includes('"app"."invoice_lines"'))
+  .join('\n');
+
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
 
 interface Shape {
@@ -170,7 +179,9 @@ function checkList(constraint: string, column: string): string[] {
 }
 
 describe('0021_invoices and src/schema/invoicing.ts', () => {
-  const parsed = parseSql(`${SQL_TEXT}\n${SQL_0023}\n${SQL_0024}\n${SQL_0051}\n${SQL_0177}`);
+  const parsed = parseSql(
+    `${SQL_TEXT}\n${SQL_0023}\n${SQL_0024}\n${SQL_0051}\n${SQL_0177}\n${SQL_0910}`,
+  );
 
   it('create the same four tables', () => {
     const created = [...SQL_TEXT.matchAll(/CREATE TABLE "app"\."(\w+)"/g)].map((m) => m[1]);
