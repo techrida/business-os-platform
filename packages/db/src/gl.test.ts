@@ -127,6 +127,17 @@ async function newScope(): Promise<Scope> {
   return { tenantId, organizationId };
 }
 
+/** A second legal entity of `tenantId`. */
+async function insertEntity(tenantId: string): Promise<string> {
+  const id = randomUUID();
+  await app.query(
+    `INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
+     VALUES ($1, $2, $1, $3, $3, $3, false)`,
+    [id, tenantId, `E-${id}`],
+  );
+  return id;
+}
+
 async function insertAccount(scope: Scope, input: Partial<AccountInput> = {}): Promise<string> {
   const a: AccountInput = {
     code: `A-${randomUUID().slice(0, 8)}`,
@@ -395,5 +406,14 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
     await expect(
       post(scope, [dr(a, '100.00'), { ...cr(b, '100.00'), generation: 2 }]),
     ).rejects.toMatchObject(fk('journal_lines_journal_fk'));
+  });
+
+  it("refuses a line on another entity's account", async () => {
+    const { scope, a } = await twoAccounts();
+    const entityB = await insertEntity(scope.tenantId);
+    const x = await insertAccount({ tenantId: scope.tenantId, organizationId: entityB });
+    await expect(post(scope, [dr(a, '100.00'), cr(x, '100.00')])).rejects.toMatchObject(
+      fk('journal_lines_gl_account_fk'),
+    );
   });
 });
