@@ -847,7 +847,6 @@ describe('privileges after 0008 (R16)', () => {
       'record',
       'seal',
       'search_events',
-      'tenants_with_rows',
       'verify_chain',
     ]);
     expect(rows.filter((r) => r.public)).toEqual([]);
