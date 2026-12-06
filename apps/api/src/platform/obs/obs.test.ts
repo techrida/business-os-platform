@@ -27,6 +27,7 @@ import { ObsModule } from './obs.module';
 const env = {
   LOG_LEVEL: 'silent',
   DATABASE_URL: 'postgresql://u:p@localhost:5432/bos',
+  DATABASE_SYSTEM_URL: 'postgresql://u:p@localhost:5432/bos',
   VALKEY_URL: 'redis://localhost:6379',
 };
 
