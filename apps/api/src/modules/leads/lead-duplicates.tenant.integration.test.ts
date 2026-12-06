@@ -16,7 +16,6 @@ import { tenantScopedPool, type Db } from '../../platform/db/db.module';
 import { runWithTenantScope } from '../../platform/db/tenant-scope';
 import { systemActor, withTx } from '../../platform/db/tx';
 import { LeadDuplicatesService } from './lead-duplicates.service';
-import type { LeadsCaller } from './leads.caller';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -86,7 +85,7 @@ beforeAll(async () => {
       principal,
     }),
   };
-  service = new LeadDuplicatesService(db, caller as unknown as LeadsCaller);
+  service = new LeadDuplicatesService(db, caller);
 });
 
 afterAll(async () => {
