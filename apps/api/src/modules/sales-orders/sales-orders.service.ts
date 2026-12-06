@@ -1283,8 +1283,7 @@ export class SalesOrdersService {
       },
       lines: lines.map((l) => ({
         lineNo: l.lineNo,
-        // sales_order_lines keeps no catalogue reference (0020), so the DTO's nullable field is always null.
-        catalogItemId: null,
+        catalogItemId: l.catalogItemId,
         description: l.description,
         kind: l.supplyKind,
         hsCode: l.hsCode,
