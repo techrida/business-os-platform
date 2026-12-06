@@ -26,6 +26,7 @@ import { z } from 'zod';
 
 import { ApiError, apiFetch } from './api';
 import type { Session } from './session';
+import { seg } from './api-call';
 
 // The workspace's client of `/v1/timesheets` (US-210, US-211, D-P5-03, D-P5-07, D-P5-11). Every write takes the
 // Idempotency-Key the API requires as an argument, so a missing key is a compile error rather than a 400.
@@ -64,8 +65,6 @@ async function call<T>(
   }
   return parsed.data;
 }
-
-const seg = encodeURIComponent;
 
 function write(method: string, idempotencyKey: string, body?: unknown): RequestInit {
   return {

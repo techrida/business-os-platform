@@ -1,6 +1,6 @@
 'use client';
 
-import { ALLOWED_MIME, MAX_UPLOAD_BYTES } from '@bos/contracts';
+import { ALLOWED_MIME, MAX_UPLOAD_BYTES } from '@bos/contracts/constants';
 import { useRouter } from 'next/navigation';
 import { useMemo, useRef, useState } from 'react';
 

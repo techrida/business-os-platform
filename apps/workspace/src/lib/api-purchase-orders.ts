@@ -13,9 +13,9 @@ import {
 } from '@bos/contracts';
 import { z } from 'zod';
 
-import { ApiError, apiFetch } from './api';
 import { callList, listQuery } from './api-procurement';
 import type { Session } from './session';
+import { call, seg } from './api-call';
 
 /**
  * Typed calls from the workspace BFF to the P4 purchase order routes (`/v1/procurement/purchase-orders`)
@@ -220,37 +220,6 @@ export const RequestedOrderSchema = z.strictObject({
   vendorName: Text,
 });
 export type RequestedOrder = z.infer<typeof RequestedOrderSchema>;
-
-async function readBody(res: Response): Promise<unknown> {
-  const text = await res.text();
-  if (text === '') return undefined;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-}
-
-/** One path segment from a caller-supplied id: encoded, so `../` can never climb out of the route. */
-const seg = (id: string): string => encodeURIComponent(id);
-
-async function call<T>(
-  session: Session,
-  path: string,
-  schema: z.ZodType<T>,
-  init?: RequestInit,
-): Promise<T> {
-  const res = await apiFetch(session, path, init);
-  const body = await readBody(res);
-  const label = `${init?.method ?? 'GET'} ${path.split('?')[0] ?? path}`;
-  if (!res.ok) throw new ApiError(res.status, `${label} failed with ${res.status}`, body);
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    // 502: the upstream answered, but not with the shape the contract promises.
-    throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
-  }
-  return parsed.data;
-}
 
 function post(key: string, body?: unknown): RequestInit {
   return body === undefined

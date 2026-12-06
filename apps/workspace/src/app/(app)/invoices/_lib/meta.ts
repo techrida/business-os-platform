@@ -3,14 +3,8 @@
 // the contract does not promise": a filter is only ever a contract kind, status or settlement, and
 // there is deliberately no "paid" among the statuses, because payment state is derived from
 // allocations and is not an invoice status. The list page reads its URL with readList.
-import {
-  INVOICE_KINDS,
-  INVOICE_STATUSES,
-  type InvoiceKind,
-  type InvoiceStatus,
-  SETTLEMENT_STATUSES,
-  type SettlementStatus,
-} from '@bos/contracts';
+import type { InvoiceKind, InvoiceStatus, SettlementStatus } from '@bos/contracts';
+import { INVOICE_KINDS, INVOICE_STATUSES, SETTLEMENT_STATUSES } from '@bos/contracts/constants';
 
 export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'error';
 

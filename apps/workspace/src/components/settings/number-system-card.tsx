@@ -1,11 +1,7 @@
 'use client';
 
-import {
-  DEFAULT_NUMBER_SYSTEMS,
-  type Currency,
-  type NumberSystemSetting,
-  type NumberSystemsSetting,
-} from '@bos/contracts';
+import type { Currency, NumberSystemSetting, NumberSystemsSetting } from '@bos/contracts';
+import { DEFAULT_NUMBER_SYSTEMS } from '@bos/contracts/constants';
 import { useActionState, useState } from 'react';
 
 import shell from '@/app/(app)/settings/_components/settings.module.css';

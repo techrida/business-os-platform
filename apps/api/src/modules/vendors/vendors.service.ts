@@ -904,6 +904,11 @@ export class VendorsService {
       if (vendor === undefined) throw vendorNotFound();
       this.assertVisible('vendor.write', vendor, principal);
       await this.requireContact(tx, scope.tenantId, vendorId, contactId);
+      // The primary contact before this change, for the audit row of a change of primary.
+      const oldPrimaryId =
+        fields.isPrimary === true
+          ? await this.primaryContactIdOf(tx, scope.tenantId, vendorId)
+          : undefined;
       if (fields.isPrimary === true) {
         // At most one primary per vendor: the old one steps down first.
         await tx
@@ -929,6 +934,16 @@ export class VendorsService {
           ...(fields.isPrimary !== undefined && { isPrimary: fields.isPrimary }),
           updatedAt: now,
         });
+        if (fields.isPrimary === true && oldPrimaryId !== contactId) {
+          await this.audit.record(tx, {
+            action: 'vendor.contact.primary_changed',
+            entityType: 'vendor',
+            entityId: vendorId,
+            before: { contactId: oldPrimaryId ?? null },
+            after: { contactId },
+            meta: { reason: 'made_primary' },
+          });
+        }
         // The list is replaced as a whole, inside the contact's transaction, only when the client sent it.
         const phones =
           fields.phones === undefined
@@ -955,10 +970,57 @@ export class VendorsService {
       if (vendor === undefined) throw vendorNotFound();
       this.assertVisible('vendor.write', vendor, principal);
       await this.requireContact(tx, scope.tenantId, vendorId, contactId);
+      const [deleted] = await tx
+        .select({ isPrimary: vendorContacts.isPrimary })
+        .from(vendorContacts)
+        .where(and(eq(vendorContacts.tenantId, scope.tenantId), eq(vendorContacts.id, contactId)));
       await tx
         .delete(vendorContacts)
         .where(and(eq(vendorContacts.tenantId, scope.tenantId), eq(vendorContacts.id, contactId)));
+      if (deleted?.isPrimary !== true) return;
+      // A vendor with contacts keeps a primary one: the oldest remaining contact takes over (the rule of 0705).
+      const [next] = await tx
+        .select({ id: vendorContacts.id })
+        .from(vendorContacts)
+        .where(
+          and(eq(vendorContacts.tenantId, scope.tenantId), eq(vendorContacts.vendorId, vendorId)),
+        )
+        .orderBy(asc(vendorContacts.createdAt), asc(vendorContacts.id))
+        .limit(1);
+      if (next === undefined) return;
+      const now = this.clock();
+      await tx
+        .update(vendorContacts)
+        .set({ isPrimary: true, updatedAt: now, version: sql`${vendorContacts.version} + 1` })
+        .where(and(eq(vendorContacts.tenantId, scope.tenantId), eq(vendorContacts.id, next.id)));
+      await this.audit.record(tx, {
+        action: 'vendor.contact.primary_changed',
+        entityType: 'vendor',
+        entityId: vendorId,
+        before: { contactId },
+        after: { contactId: next.id },
+        meta: { reason: 'primary_deleted' },
+      });
     });
+  }
+
+  /** The id of the vendor's primary contact, or undefined when it has none. */
+  private async primaryContactIdOf(
+    tx: DbTransaction,
+    tenantId: string,
+    vendorId: string,
+  ): Promise<string | undefined> {
+    const [row] = await tx
+      .select({ id: vendorContacts.id })
+      .from(vendorContacts)
+      .where(
+        and(
+          eq(vendorContacts.tenantId, tenantId),
+          eq(vendorContacts.vendorId, vendorId),
+          eq(vendorContacts.isPrimary, true),
+        ),
+      );
+    return row?.id;
   }
 
   // ----------------------------------------------------------------------------------------------- accounts

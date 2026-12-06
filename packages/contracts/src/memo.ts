@@ -6,7 +6,9 @@ import { HexColourSchema, LogoDataUrlSchema } from './document-style.js';
 import { multi, searchParam } from './list-query.js';
 import { CurrencySchema, DecimalString, RateString } from './money.js';
 
-export const MEMO_STATUSES = ['draft', 'submitted', 'approved', 'returned', 'rejected'] as const;
+import { MEMO_STATUSES, MEMO_MAX_RECOMMENDERS } from './constants/memo.js';
+export { MEMO_STATUSES, MEMO_MAX_RECOMMENDERS } from './constants/memo.js';
+
 export const MemoStatusSchema = z.enum(MEMO_STATUSES);
 
 export const MemoPersonSchema = z.object({
@@ -16,8 +18,6 @@ export const MemoPersonSchema = z.object({
   department: z.string().nullable(),
 });
 export type MemoPerson = z.infer<typeof MemoPersonSchema>;
-/** How many "Recommended by" signers a memo can name. The form and the API both read this one number. */
-export const MEMO_MAX_RECOMMENDERS = 20;
 export const MemoTemplateInputSchema = z
   .object({
     departmentId: z.guid(),

@@ -1,10 +1,6 @@
 import type { SupplyKind } from '@bos/contracts';
-import {
-  MONEY_LIMITS,
-  QUANTITY_LIMITS,
-  decimalPattern,
-  type InvoiceLineInput,
-} from '@bos/contracts';
+import type { InvoiceLineInput } from '@bos/contracts';
+import { MONEY_LIMITS, QUANTITY_LIMITS, decimalPattern } from '@bos/contracts/constants';
 import { NO_SPACES, USE_A_POINT, hasInnerSpace, hasStrayComma, plainAmount } from '@bos/locale';
 
 // The line model and the rules around it, shared by the manual invoice, the debit note and the
