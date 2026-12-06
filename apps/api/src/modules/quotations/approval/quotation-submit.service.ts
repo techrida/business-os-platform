@@ -51,6 +51,7 @@ import { readSetting, SettingsService } from '../../../platform/settings/setting
 import { ApprovalsNotify } from '../../approvals/ports';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { defaultScheduleFor } from '../../sales-orders/rules';
+import { TIME_BUDGET_LABEL } from '../../sales-orders/time-billing/time-budget';
 import { versionVisibleTo } from '../drafting/cost-visibility';
 import { paymentScheduleAmounts } from '../drafting/payment-schedule';
 import {
@@ -453,8 +454,12 @@ export class QuotationSubmitService {
     );
     // FR-4: refused before any write, like a blocked route.
     // A quotation without its own schedule bills on the company default, so that is split too. A T&M quotation's
-    // order bills one time budget line of the whole total instead (C22), so no instalment split applies.
-    if (version.billingMode !== 'time_material') {
+    // order bills one time budget line of the whole total instead (C22): that one line must not be 0.00.
+    if (version.billingMode === 'time_material') {
+      assertNoZeroInstalment(priced.columns, version.currency, [
+        { label: TIME_BUDGET_LABEL, percent: '100' },
+      ]);
+    } else {
       assertNoZeroInstalment(
         priced.columns,
         version.currency,
