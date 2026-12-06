@@ -150,4 +150,34 @@ describe('leave setup routes', () => {
     expect(balances.headers['x-total-count']).toMatch(/^\d+$/);
     expect(() => LeaveBalanceDtoSchema.array().parse(balances.body)).not.toThrow();
   });
+
+  it('X2 setup needs leave.config.manage; adjustments need the key', async () => {
+    const sales = await auth('sales');
+    const create = await t
+      .http()
+      .post('/v1/leave/types')
+      .set('authorization', sales)
+      .send({ key: 'e2e_sales', name: 'E2E sales leave', paid: true, sensitive: false });
+    expect(create.status, show(create)).toBe(403);
+    expect(ErrorBodySchema.parse(create.body).error.code).toBe('forbidden');
+
+    const read = await t.http().get('/v1/leave/types').set('authorization', sales);
+    expect(read.status, show(read)).toBe(200);
+    expect(() => LeaveTypeDtoSchema.array().parse(read.body)).not.toThrow();
+
+    const runs = await t.http().get('/v1/leave/accrual-runs').set('authorization', sales);
+    expect(runs.status, show(runs)).toBe(403);
+
+    const founder = await auth('founder');
+    const adjust = await t.http().post('/v1/leave/adjustments').set('authorization', founder).send({
+      employeeId: randomUUID(),
+      leaveTypeId: randomUUID(),
+      leaveYearId: randomUUID(),
+      entryKind: 'opening',
+      days: '1.00',
+      effectiveDate: '2026-12-01',
+      note: 'E2E opening balance',
+    });
+    expect(adjust.status, show(adjust)).toBe(400);
+  });
 });
