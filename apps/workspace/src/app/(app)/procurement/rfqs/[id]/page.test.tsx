@@ -25,6 +25,7 @@ vi.mock('../actions', () => ({
   recommendQuotationAction: vi.fn(),
   commitRfqAction: vi.fn(),
   extendDeadlineAction: vi.fn(),
+  removeRfqFileAction: vi.fn(),
 }));
 const rfqApi = vi.hoisted(() => ({
   getRfq: vi.fn(),
@@ -36,7 +37,9 @@ vi.mock('@/lib/api-procurement', () => ({
   getPurchaseRequest: () =>
     Promise.resolve({ id: PR, number: 'PR-2082/83-00007', status: 'sourcing', lines: [] }),
 }));
-vi.mock('@/lib/api-kernel', () => ({ getApprovalRequest: vi.fn() }));
+const kernelApi = vi.hoisted(() => ({ getApprovalRequest: vi.fn() }));
+vi.mock('@/lib/api-kernel', () => kernelApi);
+vi.mock('@/lib/api-rfq-attachments', () => ({ listRfqAttachments: () => Promise.resolve([]) }));
 
 const { default: DetailPage } = await import('./page');
 
@@ -52,7 +55,7 @@ const rfq = {
   deadline: '2026-12-01T10:00:00.000Z',
   status: 'open',
   vendorIds: [V1],
-  vendors: [{ id: V1, name: 'Everest Supplies Pvt Ltd' }],
+  vendors: [{ id: V1, name: 'Everest Supplies Pvt Ltd', emailNotice: null }],
   recommendedQuotationId: null,
   fewerThanThreeReason: null,
   recommendationRationale: null,
@@ -71,9 +74,11 @@ const quotation = {
   totalNpr: '3391.13',
   deliveryDays: 14,
   documentId: PR,
+  revisionNo: 1,
   vendorName: 'Everest Supplies Pvt Ltd',
   averageScore: null,
   scores: [],
+  revisions: [],
   lines: [
     {
       id: '99999999-9999-4999-8999-999999999991',
@@ -148,5 +153,28 @@ describe('RFQ detail: Score & Recommend sit above the quotation tables', () => {
     expect(headings).not.toContain('Score the quotations');
     expect(headings).not.toContain('Recommend a quotation');
     expect(doc.body.textContent).toContain('Lines quoted by');
+  });
+});
+
+describe('RFQ detail: a returned commitment past the deadline (unit S03)', () => {
+  it('shows the reopen prompt with the extend form for a returned RFQ past its deadline', async () => {
+    rfqApi.getRfq.mockResolvedValue({
+      ...rfq,
+      deadline: '2026-11-08T00:00:00.000Z',
+      commitmentApprovalRequestId: '77777777-7777-4777-8777-777777777777',
+    });
+    kernelApi.getApprovalRequest.mockRejectedValue(new Error('offline'));
+    const doc = await render();
+    const prompt = [...doc.querySelectorAll('[role="status"]')].find((el) =>
+      el.textContent?.includes('The commitment was returned and the deadline has passed'),
+    );
+    if (!prompt) throw new Error('No reopen prompt');
+    expect(prompt.textContent).toContain('Extend the deadline to take new or revised quotations.');
+    expect(
+      [...prompt.querySelectorAll('button')].some(
+        (b) => b.textContent?.trim() === 'Extend deadline',
+      ),
+    ).toBe(true);
+    expect(doc.body.textContent).not.toContain('The quotation deadline has passed');
   });
 });
