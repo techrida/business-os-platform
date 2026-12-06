@@ -44,6 +44,11 @@ export const CACHE_KEY_INVENTORY: readonly {
     why: 'the last restore drill result of this server; holds no tenant data',
   },
   {
+    prefix: 'postal-hook:',
+    tenantScoped: false,
+    why: 'replay claim of one signed Postal webhook body (sha256 of the bytes); holds no tenant data',
+  },
+  {
     prefix: 'bos:ops:size:database',
     tenantScoped: false,
     why: 'daily size samples of the whole database; describes the server and holds no tenant data',
