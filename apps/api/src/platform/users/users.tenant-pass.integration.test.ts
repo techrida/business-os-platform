@@ -82,9 +82,12 @@ afterAll(async () => {
 describe('users store reads inside a tenant pass', () => {
   it("lists only the scope tenant's staff orgs and reopen candidates", async () => {
     for (const t of [a, b]) {
-      const orgs = await runWithTenantScope(t.tenantId, () => store.listStaffIdpOrgs());
+      const orgs = await runWithTenantScope(t.tenantId, async () => await store.listStaffIdpOrgs());
       expect(orgs.map((o) => o.idpOrgId)).toEqual([t.idpOrgId]);
-      const candidates = await runWithTenantScope(t.tenantId, () => store.listReopenCandidates());
+      const candidates = await runWithTenantScope(
+        t.tenantId,
+        async () => await store.listReopenCandidates(),
+      );
       expect(candidates.length).toBe(3);
       expect(new Set(candidates.map((u) => u.tenantId))).toEqual(new Set([t.tenantId]));
     }
