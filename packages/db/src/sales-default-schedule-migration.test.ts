@@ -211,4 +211,11 @@ describe('0872_sales_default_schedule_by_kind on real Postgres', () => {
   it('writes nothing for an entity that never saved the old key', () => {
     expect(rowsOf(after, 'E2', NEW_KEY)).toHaveLength(0);
   });
+
+  it('does not add a version to an entity that already has the new key', () => {
+    const rows = rowsOf(after, 'E3', NEW_KEY);
+    expect(rows).toEqual(rowsOf(before, 'E3', NEW_KEY));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ version: 1, value: HAND_MADE });
+  });
 });
