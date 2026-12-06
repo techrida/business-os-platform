@@ -136,6 +136,7 @@ const versionRow = (over: Partial<QuotationVersionRow> = {}): QuotationVersionRo
   nonStandardTermsNote: null,
   termsDeviation: null,
   templateSnapshot: null,
+  billingMode: 'schedule',
   paymentTermSnapshot: null,
   renderAttempts: 0,
   supersedesVersionId: null,
@@ -726,6 +727,39 @@ describe('QuotationSubmitService.submit: an instalment that is 0.00 only once co
     });
     expect(store.replacePriced).not.toHaveBeenCalled();
     expect(approvals.preview).not.toHaveBeenCalled();
+  });
+
+  it('checks a T&M quotation against its one time budget line, not the fixed instalments (C22)', async () => {
+    // INR 0.04 splits into quarters that are 0.00 in NPR, but the T&M order bills it as one line: positive in both.
+    const tm = head({ currency: 'INR', paymentSchedule: [], billingMode: 'time_material' });
+    const positive = setup(tm);
+    fakeUpdateVersioned(versionRow());
+    positive.pricing.priceVersion.mockResolvedValue(pricedInr());
+    const codeOf = (error: unknown) =>
+      error instanceof UnprocessableEntityException
+        ? (error.getResponse() as { code?: unknown }).code
+        : undefined;
+    expect(
+      codeOf(await positive.service.submit(QID, VID, BODY, 'key-1').catch((e: unknown) => e)),
+    ).not.toBe('PAYMENT_INSTALMENT_ZERO');
+
+    // A zero T&M total would make an order with an empty budget, so the submit refuses it.
+    const zero = setup(tm);
+    fakeUpdateVersioned(versionRow());
+    const priced = pricedInr();
+    zero.pricing.priceVersion.mockResolvedValue({
+      ...priced,
+      columns: { ...priced.columns, total: '0.00', amountNpr: '0.00' },
+    });
+    const error: unknown = await zero.service
+      .submit(QID, VID, BODY, 'key-2')
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(UnprocessableEntityException);
+    expect((error as UnprocessableEntityException).getResponse()).toMatchObject({
+      code: 'PAYMENT_INSTALMENT_ZERO',
+      details: { label: 'Unbilled time budget' },
+    });
+    expect(zero.store.replacePriced).not.toHaveBeenCalled();
   });
 
   it('splits the company default schedule in NPR too when the quotation has none', () => {

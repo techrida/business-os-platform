@@ -241,7 +241,7 @@ export class PmMilestonesService {
           salesOrderId = project.salesOrderId;
           // Bound to the project's own order: a seq that exists only on another order is not found here.
           const [line] = await tx
-            .select({ seq: billingScheduleLines.seq })
+            .select({ seq: billingScheduleLines.seq, trigger: billingScheduleLines.trigger })
             .from(billingScheduleLines)
             .where(
               scoped(scope).where(
@@ -257,6 +257,14 @@ export class PmMilestonesService {
               'salesOrderScheduleLineSeq',
               'schedule_line_not_found',
               "This schedule line is not on the project's sales order.",
+            );
+          }
+          // C22: a T&M order's time line is billed from approved hours, so a sign-off must never make it billable.
+          if (line.trigger === 'time') {
+            throw unprocessable(
+              'salesOrderScheduleLineSeq',
+              'schedule_line_is_time',
+              'This line is billed from approved hours, so a milestone cannot bill it.',
             );
           }
           const [taken] = await tx

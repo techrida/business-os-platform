@@ -35,8 +35,10 @@ import {
   scheduleLineStatusMeta,
   triggerLabel,
 } from '../_lib/status';
+import { BillingModeBadge } from './billing-mode-badge';
 import { ReleaseDelivery } from './release-delivery';
 import { releasedText } from './release-delivery-text';
+import { TimeBudgetCard } from './time-budget-card';
 
 export const metadata: Metadata = { title: 'Sales order · Business OS' };
 export const dynamic = 'force-dynamic';
@@ -443,7 +445,11 @@ export default async function SalesOrderPage({
       />
       <PageHeader
         title={<span className={detail.wrap}>{order.number ?? 'Draft sales order'}</span>}
-        status={<Badge tone={tone}>{label}</Badge>}
+        status={
+          <>
+            <Badge tone={tone}>{label}</Badge> <BillingModeBadge mode={order.billingMode} />
+          </>
+        }
         description={`Sales order · ${money(order.totals.total, order.currency, numberSystems)}`}
         actions={
           order.status === 'draft' && data.can?.confirm === true ? (
@@ -495,6 +501,13 @@ export default async function SalesOrderPage({
         </Panel>
         <Totals numberSystems={numberSystems} order={order} />
       </div>
+      {data.timeBudget ? (
+        <TimeBudgetCard
+          budget={data.timeBudget}
+          currency={order.currency}
+          numberSystems={numberSystems}
+        />
+      ) : null}
 
       <Schedule
         numberSystems={numberSystems}
