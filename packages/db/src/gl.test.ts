@@ -690,4 +690,17 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       expect.any(String),
     );
   });
+
+  it('accepts a closing journal in a hard-closed period of live books', async () => {
+    const { scope, fiscalPeriodId } = await closedPeriod('live');
+    const a = await insertAccount(scope);
+    const b = await insertAccount(scope);
+    await expect(
+      post(scope, [dr(a, '100.00'), cr(b, '100.00')], {
+        type: 'closing',
+        date: '2026-07-20',
+        fiscalPeriodId,
+      }),
+    ).resolves.toEqual(expect.any(String));
+  });
 });
