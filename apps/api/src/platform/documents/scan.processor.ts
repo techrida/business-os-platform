@@ -488,13 +488,14 @@ export class ScanSweepProcessor extends WorkerHost {
       total.finished += r.finished;
       total.missing += r.missing;
     });
+    // The staging folder holds every tenant's uploads: walk it once per run, not once per tenant (R-80).
+    await this.removeAbandonedStaging(new Date());
     assertSweepSucceeded(DOCS_SCAN_SWEEP_JOB, result);
     return total;
   }
 
-  /** One pass. `now` is a parameter so tests need no waiting. */
+  /** One pass for the current tenant. `now` is a parameter so tests need no waiting. */
   async sweep(now: Date = new Date()): Promise<SweepResult> {
-    await this.removeAbandonedStaging(now);
     const cutoff = new Date(now.getTime() - SWEEP_STALE_MS);
     const incomplete = await this.list(
       and(

@@ -315,14 +315,23 @@ describe('R7: the sweeper', () => {
   });
 
   it('deletes staged bytes no upload can still own and keeps live ones', async () => {
-    const now = later();
+    // The staging walk runs once per job in process(), which reads the clock itself.
+    const now = new Date();
     const abandoned = await staged(
       randomUUID(),
       new Date(now.getTime() - STAGING_ABANDONED_MS - MINUTE),
       randomUUID(),
     );
     const live = await staged(randomUUID(), new Date(now.getTime() - MINUTE));
-    await sweeperFor(new FakeQueue()).sweep(now);
+    const { runner } = fakeTenantRunner({ scopes: [scope] });
+    await new ScanSweepProcessor(
+      db,
+      new FakeQueue() as unknown as Queue,
+      storage,
+      'clamav',
+      null,
+      runner,
+    ).process({ name: DOCS_SCAN_SWEEP_JOB } as Job);
     expect(existsSync(abandoned)).toBe(false);
     expect(existsSync(live)).toBe(true);
   });
