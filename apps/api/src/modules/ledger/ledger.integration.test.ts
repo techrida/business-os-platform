@@ -508,3 +508,135 @@ describe('recordPosting', () => {
     expect(result.event.accountingDate).toBeNull();
   });
 });
+
+/** A staff user, a fiscal year 2083/84 and its first two periods (Shrawan, Bhadra) with the given statuses. */
+async function periods(
+  w: World,
+  statuses: [FiscalPeriodStatus, FiscalPeriodStatus],
+): Promise<{ shrawanId: string; bhadraId: string; userId: string }> {
+  const { userId } = await createStaffUser(appPool, {
+    tenantId: w.scope.tenantId,
+    organizationId: w.scope.organizationId,
+    idpOrgId: w.idpOrgId,
+  });
+  const closing = (status: FiscalPeriodStatus) => ({
+    status,
+    ...(status === 'open' ? {} : { softClosedAt: new Date(), softClosedBy: userId }),
+    ...(status === 'hard_closed' ? { hardClosedAt: new Date(), hardClosedBy: userId } : {}),
+  });
+  return inTx(w, async (tx) => {
+    const [year] = await tx
+      .insert(fiscalYears)
+      .values({
+        ...w.scope,
+        label: '2083/84',
+        startDate: '2026-07-17',
+        endDate: '2027-07-16',
+      })
+      .returning({ id: fiscalYears.id });
+    const fiscalYearId = year?.id ?? '';
+    const [shrawan] = await tx
+      .insert(fiscalPeriods)
+      .values({
+        ...w.scope,
+        fiscalYearId,
+        periodNo: 1,
+        bsYear: 2083,
+        bsMonth: 4,
+        name: 'Shrawan 2083',
+        startDate: '2026-07-17',
+        endDate: '2026-08-16',
+        ...closing(statuses[0]),
+      })
+      .returning({ id: fiscalPeriods.id });
+    const [bhadra] = await tx
+      .insert(fiscalPeriods)
+      .values({
+        ...w.scope,
+        fiscalYearId,
+        periodNo: 2,
+        bsYear: 2083,
+        bsMonth: 5,
+        name: 'Bhadra 2083',
+        startDate: '2026-08-17',
+        endDate: '2026-09-16',
+        ...closing(statuses[1]),
+      })
+      .returning({ id: fiscalPeriods.id });
+    return { shrawanId: shrawan?.id ?? '', bhadraId: bhadra?.id ?? '', userId };
+  });
+}
+
+/** The entity's gl_books row with this late-date policy. */
+async function policy(w: World, p: 'refuse' | 'first_open_period'): Promise<void> {
+  await inTx(w, (tx) => tx.insert(glBooks).values({ ...w.scope, lateDatePolicy: p }));
+}
+
+/** The LedgerError details a promise rejects with. */
+async function detailsOf(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+    return 'resolved';
+  } catch (error) {
+    return error instanceof LedgerError ? error.details : `not a LedgerError: ${String(error)}`;
+  }
+}
+
+describe('recordPosting and the period of its accounting date', () => {
+  it('accepts any date when the entity has no periods', async () => {
+    const w = await newWorld();
+    const result = await record(w, v2({ accountingDate: '2020-01-01' }));
+    expect(result.created).toBe(true);
+    expect(result.accountingDate).toBe('2020-01-01');
+  });
+
+  it('accepts a date in an open period and moves a date in a closed period to the first open day', async () => {
+    const w = await newWorld();
+    await periods(w, ['hard_closed', 'open']);
+    expect((await record(w, v2({ accountingDate: '2026-08-20' }))).accountingDate).toBe(
+      '2026-08-20',
+    );
+    const moved = await record(w, v2({ accountingDate: '2026-07-20' }));
+    expect(moved.created).toBe(true);
+    expect(moved.accountingDate).toBe('2026-08-17');
+    expect(moved.event.accountingDate).toBe('2026-08-17');
+    expect(moved.event.payload.accountingDate).toBe('2026-07-20');
+  });
+
+  it('refuses a closed period under policy refuse, and when no period is open', async () => {
+    const w1 = await newWorld();
+    await periods(w1, ['soft_closed', 'open']);
+    await policy(w1, 'refuse');
+    const refused = record(w1, v2({ accountingDate: '2026-07-20' }));
+    expect(await codeOf(refused)).toBe('PERIOD_CLOSED');
+    expect(await detailsOf(refused)).toEqual({
+      periodName: 'Shrawan 2083',
+      accountingDate: '2026-07-20',
+    });
+    const w2 = await newWorld();
+    await periods(w2, ['hard_closed', 'hard_closed']);
+    expect(await codeOf(record(w2, v2({ accountingDate: '2026-07-20' })))).toBe('PERIOD_CLOSED');
+  });
+
+  it('replays a stored event after its period has closed', async () => {
+    const w = await newWorld();
+    const { shrawanId, bhadraId, userId } = await periods(w, ['open', 'open']);
+    const e = v2({ accountingDate: '2026-07-20' });
+    expect((await record(w, e)).created).toBe(true);
+    await inTx(w, (tx) =>
+      tx
+        .update(fiscalPeriods)
+        .set({
+          status: 'hard_closed',
+          softClosedAt: new Date(),
+          softClosedBy: userId,
+          hardClosedAt: new Date(),
+          hardClosedBy: userId,
+        })
+        .where(inArray(fiscalPeriods.id, [shrawanId, bhadraId])),
+    );
+    const replay = await record(w, e);
+    expect(replay.created).toBe(false);
+    expect(replay.accountingDate).toBe('2026-07-20');
+  });
+});
