@@ -19,4 +19,11 @@ describe('countWorkingDays', () => {
     const result = countWorkingDays({ ...week, rules: [saturday], holidays: [], gender: null });
     expect(result).toEqual({ days: '6.00', skipped: [{ date: '2026-12-12', kind: 'weekend', name: null }] });
   });
+  it('a holiday is skipped with its name and beats the weekend', () => {
+    const holidays = [holiday('2026-12-08', 'Constitution Day'), holiday('2026-12-12', 'Test Day')];
+    const result = countWorkingDays({ ...week, rules: [saturday], holidays, gender: null });
+    expect(result.days).toBe('5.00');
+    expect(result.skipped).toContainEqual({ date: '2026-12-08', kind: 'holiday', name: 'Constitution Day' });
+    expect(classifyDay('2026-12-12', [saturday], holidays, null)).toBe('holiday');
+  });
 });
