@@ -22,7 +22,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { createTwoTenants } from '../../../../../packages/db/src/testing/fixtures';
 import { seedKernelRows } from '../../../../../tools/seed-zitadel/src/db-seed';
-import { startApp, type TestApp } from '../../../test/e2e/support/app';
+import { CLIENT_ID, startApp, type TestApp } from '../../../test/e2e/support/app';
 import { IS_PUBLIC_KEY } from '../../platform/auth/public.decorator';
 import { ANY_AUTHENTICATED_KEY, CAN_KEY } from '../../platform/authz/decorators';
 import type { CrossTenantBuilder, CrossTenantContext } from './builder';
@@ -68,6 +68,8 @@ let routes: RouteInfo[];
 let builders: { file: string; builder: CrossTenantBuilder }[];
 let bearerA: string;
 let bearerB: string;
+/** The ZITADEL user id behind each bearer, so every request can carry a fresh ID token of the same user (step-up). */
+const subOf = new Map<string, string>();
 
 function listRoutes(): RouteInfo[] {
   const discovery = t.app.get(DiscoveryService);
@@ -137,7 +139,15 @@ async function loadBuilders(): Promise<{ file: string; builder: CrossTenantBuild
   return found;
 }
 
-function sendAs(route: SweepRoute, path: string, authorization: string, body: unknown) {
+async function sendAs(route: SweepRoute, path: string, authorization: string, body: unknown) {
+  const sub = subOf.get(authorization);
+  if (sub === undefined) throw new Error('cross-tenant: no user for this bearer');
+  // Minted per request: a long run never sends a stale sign-in.
+  const idToken = await t.issuer.mintIdToken({
+    sub,
+    authTime: Math.floor(Date.now() / 1000) - 10,
+    audience: CLIENT_ID,
+  });
   const http = t.http();
   const req =
     route.method === 'GET'
@@ -149,11 +159,14 @@ function sendAs(route: SweepRoute, path: string, authorization: string, body: un
           : route.method === 'PATCH'
             ? http.patch(path).send(body as object)
             : route.method === 'DELETE'
-              ? http.delete(path)
+              ? http.delete(path).query(body as object)
               : undefined;
   if (req === undefined)
     throw new Error(`cross-tenant suite cannot send ${route.method} yet; extend sendAs()`);
-  return req.set('idempotency-key', randomUUID()).set('authorization', authorization);
+  return await req
+    .set('idempotency-key', randomUUID())
+    .set('authorization', authorization)
+    .set('x-bos-id-token', idToken);
 }
 
 const sweepRoutes = (): SweepRoute[] =>
@@ -240,6 +253,9 @@ beforeAll(async () => {
       { zitadelOrgId: zitadelOrgOf(b.idpOrgId) },
       { userId: zitadelUserOf(userB), roles: ['founder'] },
     ));
+
+  subOf.set(bearerA, zitadelUserOf(userA));
+  subOf.set(bearerB, zitadelUserOf(userB));
 
   routes = listRoutes();
   builders = await loadBuilders();
