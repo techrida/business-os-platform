@@ -123,4 +123,13 @@ describe('WorkCalendarService', () => {
     expect(counted.days).toBe('6.00');
     expect(() => WorkingDaysDtoSchema.parse(counted)).not.toThrow();
   });
+
+  it('a range that touches an unpublished BS year says so', async () => {
+    current.scope = await newEntity();
+    const week = { from: '2026-12-06', to: '2026-12-12' };
+    expect((await calendar.workingDays(week)).unpublishedBsYears).toEqual([2083]);
+    await holidaysSvc.publish(2083);
+    expect((await calendar.workingDays(week)).unpublishedBsYears).toEqual([]);
+    expect((await calendar.workingDays({ from: '2027-04-10', to: '2027-04-20' })).unpublishedBsYears).toEqual([2084]);
+  });
 });
