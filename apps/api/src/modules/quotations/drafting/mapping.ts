@@ -6,6 +6,7 @@
 // (`renderedScanStatus`); this file never guesses it.
 import {
   PaymentMilestoneSchema,
+  TemplateSnapshotSchema,
   type DocumentVersionStatus,
   type Discount,
   type NprSnapshot,
@@ -156,6 +157,8 @@ export function toQuotationVersionDto(parts: QuotationVersionParts): QuotationVe
     customerId: customerOf(quotation),
     contactId: v.contactId,
     templateId: v.templateId,
+    templateSnapshot:
+      v.templateSnapshot === null ? null : TemplateSnapshotSchema.parse(v.templateSnapshot),
     currency: v.currency as QuotationVersionDto['currency'],
     issueDate: v.issueDate,
     validUntil: v.validUntil,

@@ -11,6 +11,7 @@ import { z } from 'zod';
 
 import { PersonNameSchema, RoutePlanSchema } from './approvals.js';
 import { RoleKeySchema } from './authz.js';
+import { TemplateSnapshotSchema } from './document-templates.js';
 import { DocumentVersionStatusSchema } from './documents.js';
 import { limitOffset, multi, searchParam } from './list-query.js';
 import { CurrencySchema, DecimalString, NprSnapshotSchema, RateString } from './money.js';
@@ -512,6 +513,8 @@ export const QuotationVersionDtoSchema = z
     customerId: z.guid(),
     contactId: z.guid().nullable(),
     templateId: z.guid().nullable(),
+    /** The template frozen at the first render; null before it (and for versions rendered before 0865). */
+    templateSnapshot: TemplateSnapshotSchema.nullable().default(null),
     currency: CurrencySchema,
     issueDate: isoDate,
     validUntil: isoDate,
