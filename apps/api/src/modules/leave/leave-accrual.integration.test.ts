@@ -147,4 +147,26 @@ describe('LeaveAccrualService', () => {
       sourceId: runId,
     });
   });
+
+  it('W9 running the same period again adds nothing; a later joiner is added', async () => {
+    const scope = world.scopeA1;
+    const again = await inTx(world, scope, (tx) =>
+      world.accrual.runPeriod(tx, scope, M.start, M.end, null),
+    );
+    expect(again.id).toBe(runId);
+    expect(await runCount(runId)).toEqual({ status: 'completed', employees_count: 3 });
+    expect(
+      (await ledgerOf(world, people.e1.id)).filter((r) => r.entryKind === 'accrual'),
+    ).toHaveLength(1);
+
+    const e6 = await insertEmployee(world, scope, { joinDate: M.start });
+    await inTx(world, scope, (tx) => world.accrual.runPeriod(tx, scope, M.start, M.end, null));
+    expect((await ledgerOf(world, e6.id)).map((r) => [r.entryKind, r.days])).toEqual([
+      ['accrual', '1.50'],
+    ]);
+    expect(
+      (await ledgerOf(world, people.e1.id)).filter((r) => r.entryKind === 'accrual'),
+    ).toHaveLength(1);
+    expect(await runCount(runId)).toEqual({ status: 'completed', employees_count: 4 });
+  });
 });
