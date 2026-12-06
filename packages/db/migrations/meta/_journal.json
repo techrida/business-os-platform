@@ -1221,6 +1221,13 @@
       "breakpoints": true
     },
     {
+      "idx": 750,
+      "version": "7",
+      "when": 1783000001750,
+      "tag": "0750_stock_serials",
+      "breakpoints": true
+    },
+    {
       "idx": 850,
       "version": "7",
       "when": 1783000001850,
