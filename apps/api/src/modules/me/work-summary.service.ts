@@ -5,7 +5,7 @@ import type { MyTeamDto } from '@bos/contracts';
 import { employees, scoped } from '@bos/db';
 import { kathmanduDateString } from '@bos/locale';
 import { ForbiddenException, Inject, Injectable, Logger } from '@nestjs/common';
-import { inArray } from 'drizzle-orm';
+import { and, eq, inArray, ne } from 'drizzle-orm';
 
 import type { Principal } from '../../platform/authz/principal';
 import { DB, type Db } from '../../platform/db/db.module';
@@ -62,8 +62,11 @@ export class WorkSummaryService {
     return tiles;
   }
 
-  /** The "My team" block, or null when the caller has no employee record or no direct report today. */
-  async teamFor(_principal: Principal, employeeId: string | null): Promise<MyTeamDto | null> {
+  /**
+   * The "My team" block, or null when the caller has no employee record or no direct report today. `employeeId` was
+   * read in another transaction, so this one first checks it is still the caller's own live record.
+   */
+  async teamFor(principal: Principal, employeeId: string | null): Promise<MyTeamDto | null> {
     if (employeeId === null) return null;
     const { scope, actor } = requestTx();
     const today = kathmanduDateString(new Date());
@@ -72,6 +75,20 @@ export class WorkSummaryService {
       scope,
       actor,
       async (tx) => {
+        const [own] = await tx
+          .select({ id: employees.id })
+          .from(employees)
+          .where(
+            scoped(scope).where(
+              employees,
+              and(
+                eq(employees.id, employeeId),
+                eq(employees.userId, principal.userId),
+                ne(employees.status, 'exited'),
+              ),
+            ),
+          );
+        if (own === undefined) return { reports: [], away: [] };
         const reports = await this.line.directReportsOf(tx, scope, employeeId, today);
         if (reports.length === 0) return { reports, away: [] };
         const reportSet = new Set(reports);
@@ -79,7 +96,10 @@ export class WorkSummaryService {
         const sources = [...this.awaySources.values()].sort((a, b) => a.key.localeCompare(b.key));
         for (const source of sources) {
           try {
-            const rows = await source.awayOn(tx, scope, reports, today);
+            // A savepoint, so a source whose statement fails cannot abort the transaction the others share.
+            const rows = await tx.transaction(
+              async (inner) => await source.awayOn(inner, scope, reports, today),
+            );
             for (const row of rows)
               if (reportSet.has(row.employeeId) && !labels.has(row.employeeId))
                 labels.set(row.employeeId, row.label);
