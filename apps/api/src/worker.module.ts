@@ -25,6 +25,7 @@ import { AlertsWorkerModule } from './platform/alerts/alerts.worker.module';
 import { NotifyWorkerModule } from './platform/notify/notify.worker.module';
 import { ObsModule } from './platform/obs/obs.module';
 import { QueueModule } from './platform/queue/queue.module';
+import { MaintenanceWorkerModule } from './platform/queue/maintenance.worker.module';
 import { HeartbeatScheduler, SystemProcessor } from './platform/queue/system.processor';
 import { UsersWorkerModule } from './platform/users/users.worker.module';
 import { BillingDatesWorkerModule } from './modules/sales-orders/billing-dates.worker.module';
@@ -59,6 +60,7 @@ import { PoAckReminderWorkerModule } from './modules/procurement/orders/acknowle
     DbModule,
     EventsModule,
     QueueModule,
+    MaintenanceWorkerModule,
     AuditWorkerModule,
     DocumentsWorkerModule,
     EvidenceWorkerModule,

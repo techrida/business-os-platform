@@ -6,6 +6,7 @@ import { AppConfig, CoreConfig } from '../config/config';
 import { SYSTEM_QUEUE } from './queue.constants';
 import { isStreamNotWriteable } from './nudge-timeout';
 import { producerOnlyConnection, redisOptionsFromUrl } from './redis-options';
+import { EventLoopWatchdog } from './watchdog';
 
 export * from './queue.constants';
 
@@ -80,6 +81,7 @@ installTolerantQueueClose();
     }),
     BullModule.registerQueue({ name: SYSTEM_QUEUE }),
   ],
+  providers: [EventLoopWatchdog],
   exports: [BullModule],
 })
 export class QueueModule {}

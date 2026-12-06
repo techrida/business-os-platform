@@ -1025,6 +1025,13 @@
       "breakpoints": true
     },
     {
+      "idx": 311,
+      "version": "7",
+      "when": 1783000001311,
+      "tag": "0311_idempotency_keys_retention",
+      "breakpoints": true
+    },
+    {
       "idx": 316,
       "version": "7",
       "when": 1783000001316,
@@ -1113,6 +1120,13 @@
       "version": "7",
       "when": 1783000001702,
       "tag": "0702_emergency_review_workflow_all",
+      "breakpoints": true
+    },
+    {
+      "idx": 705,
+      "version": "7",
+      "when": 1783000001705,
+      "tag": "0705_vendor_contacts_primary_backfill",
       "breakpoints": true
     },
     {
