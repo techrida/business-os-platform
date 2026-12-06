@@ -104,3 +104,31 @@ test('checks that the live ledger is unchanged', () => {
   );
   assert.ok(reads.length >= 2, `live ledger reads: ${reads.length}`);
 });
+
+test('the drill API runs in its own compose project and never reaches the original stack', () => {
+  assert.match(compose, /^name: bos-upgrade-drill$/m);
+  for (const word of ['external:', 'ports:', 'env_file', 'bos_', '@postgres:']) {
+    assert.equal(compose.includes(word), false, word);
+  }
+  assert.doesNotMatch(compose, /^\s*-\s*[./~]/m, 'no bind mount');
+  const endpoints = [...compose.matchAll(/^\s+([A-Z_]+):\s*(.+)$/gm)].filter(
+    ([, key]) => key.endsWith('_URL') || key.endsWith('_HOST') || key === 'OIDC_ISSUER',
+  );
+  assert.ok(endpoints.length >= 5);
+  for (const [, key, raw] of endpoints) {
+    const value = raw.trim().replace(/^'(.*)'$/, '$1');
+    // A value that is one ${DRILL_*} variable is filled by the script and checked by its isolation step.
+    if (/^\$\{[A-Z_]+:\?[^}]*\}$/.test(value)) continue;
+    const host = key.endsWith('_HOST')
+      ? value
+      : new URL(value.replace(/\$\{[^}]*\}/g, 'x')).hostname;
+    assert.ok(host.startsWith('bos-upgrade-drill-') || host.endsWith('.invalid'), `${key}: ${host}`);
+  }
+  assert.ok(script.includes('STEP=isolation'));
+  assert.ok(script.includes('config --format json'));
+  assert.ok(script.includes('docker network connect bos-upgrade-drill_default'));
+  assert.equal(
+    commands.some((line) => /compose run\b.*\sapi(\s|"|$)/.test(line)),
+    false,
+  );
+});
