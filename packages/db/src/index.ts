@@ -65,6 +65,8 @@ export * as schema from './schema/platform.js';
 export * from './schema/audit.js';
 export * from './schema/identity.js';
 export * from './schema/config.js';
+export * from './schema/gl-periods.js';
+export * from './schema/gl-books.js';
 export * from './schema/documents.js';
 export * from './schema/notify.js';
 export * from './schema/approvals.js';

@@ -976,6 +976,13 @@
       "breakpoints": true
     },
     {
+      "idx": 350,
+      "version": "7",
+      "when": 1783000001350,
+      "tag": "0350_posting_contract",
+      "breakpoints": true
+    },
+    {
       "idx": 355,
       "version": "7",
       "when": 1783000001355,
