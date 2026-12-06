@@ -275,4 +275,52 @@ describe('performance tables (0430)', () => {
     );
     expect(rows[0]?.allowed).toBe(false);
   });
+
+  it('D4 names, dates and review keys', async () => {
+    const w = await newWorld();
+    const first = await insertTemplate(w, ' Annual ');
+    await expect(insertTemplate(w, 'annual')).rejects.toMatchObject({
+      code: '23505',
+      constraint: 'performance_templates_tenant_org_active_name_unique',
+    });
+    await inTx(w.scope, (c) =>
+      c.query(`UPDATE app.performance_templates SET status = 'retired' WHERE id = $1`, [first]),
+    );
+    const templateId = await insertTemplate(w, 'annual');
+    const versionId = await insertVersion(w, templateId);
+    await expect(insertCycle(w, versionId, { period_end: '2025-12-31' })).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'performance_cycles_dates_check',
+    });
+    await expect(insertCycle(w, versionId, { status: 'closed' })).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'performance_cycles_closed_check',
+    });
+    const cycleId = await insertCycle(w, versionId);
+    const employeeId = await insertEmployee(w);
+    const review = () =>
+      insertRow(w.scope, 'app.performance_reviews', { cycle_id: cycleId, employee_id: employeeId });
+    await review();
+    await expect(review()).rejects.toMatchObject({
+      code: '23505',
+      constraint: 'performance_reviews_tenant_org_cycle_employee_unique',
+    });
+
+    const other = await insertCycle(w, versionId, { name: 'With participants' });
+    await insertRow(w.scope, 'app.performance_cycle_participants', {
+      cycle_id: other,
+      employee_id: employeeId,
+      added_by: w.userId,
+    });
+    await inTx(
+      w.scope,
+      (c) => c.query(`DELETE FROM app.performance_cycles WHERE id = $1`, [other]),
+      owner,
+    );
+    const { rows } = await owner.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM app.performance_cycle_participants WHERE cycle_id = $1`,
+      [other],
+    );
+    expect(rows[0]?.n).toBe(0);
+  });
 });
