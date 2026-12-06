@@ -75,4 +75,39 @@ describe('billing-time contracts', () => {
       'billingMode',
     );
   });
+
+  it('K5 a time and materials quotation keeps no payment milestones', () => {
+    const content = {
+      currency: 'NPR',
+      issueDate: '2026-11-08',
+      validUntil: '2026-11-23',
+      lines: [
+        {
+          description: 'Panel',
+          uom: 'pcs',
+          quantity: '2',
+          unitPrice: '100.00',
+          taxCodeId: '5f0c3c1e-8a2b-4c6d-9e1f-2a3b4c5d6e7f',
+        },
+      ],
+    };
+    const milestones = [{ label: 'Advance', percent: '100' }];
+    const tm = QuotationVersionContentSchema.safeParse({
+      ...content,
+      billingMode: 'time_material',
+      paymentSchedule: milestones,
+    });
+    expect(tm.success).toBe(false);
+    expect(tm.error?.issues.map((i) => i.path.join('.'))).toContain('paymentSchedule');
+    expect(
+      QuotationVersionContentSchema.safeParse({
+        ...content,
+        billingMode: 'time_material',
+        paymentSchedule: [],
+      }).success,
+    ).toBe(true);
+    expect(
+      QuotationVersionContentSchema.safeParse({ ...content, paymentSchedule: milestones }).success,
+    ).toBe(true);
+  });
 });
