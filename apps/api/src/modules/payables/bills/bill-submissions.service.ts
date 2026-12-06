@@ -53,15 +53,21 @@ export interface BillSubmissionDto {
 export interface InvoiceDuplicateDto {
   kind: 'bill' | 'submission';
   id: string;
-  /** The bill's number (null until it is numbered); always null for a submission, which has none. */
+  /** The bill's number (null until it is numbered, and null when `readable` is false); always null for a submission. */
   number: string | null;
   vendorInvoiceNo: string;
+  /** The status; `'hidden'` when `readable` is false. */
   status: string;
-  /** A bill's total incl. VAT, or a submission's claimed total; null when unknown. */
+  /** A bill's total incl. VAT, or a submission's claimed total; null when unknown or when `readable` is false. */
   amount: string | null;
   currency: string | null;
   /** When the bill was entered or the submission received. */
   at: string;
+  /**
+   * False for a bill outside the caller's payables.bill.read reach (an `own` grant reaches only the bills its
+   * holder entered): then number, amount and currency are null and status is 'hidden'. Always true for a submission.
+   */
+  readable: boolean;
 }
 
 /** The bill dedup key's normalisation (vendor_bills.invoice_no_norm), applied to any invoice number column. */
@@ -275,6 +281,7 @@ export class BillSubmissionsService {
             amount: b.amount,
             currency: b.currency,
             at: b.at.toISOString(),
+            readable: true,
           })),
         ...others
           .filter((o) => o.id !== k.id && o.vendorId === k.vendorId && o.norm === k.norm)
@@ -287,6 +294,7 @@ export class BillSubmissionsService {
             amount: null,
             currency: null,
             at: o.at.toISOString(),
+            readable: true,
           })),
       ];
       if (found.length > 0) out.set(k.id, found);

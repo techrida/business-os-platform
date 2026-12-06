@@ -903,6 +903,56 @@ describe('duplicate invoice numbers in the inbox (I-33, a warning, not a block)'
     const second = await portalBill(vendorId, 'INV-R1', '12.00');
     expect((await rowIn(second.id)).duplicates).toEqual([]);
   });
+
+  it('lists a bill the caller may not open as existing, without its number or amount', async () => {
+    const vendorId = await vendor();
+    as(U.acct, 'accountant');
+    const first = await portalBill(vendorId, 'INV-88', '1130.00');
+    // Converted by U.acct, so the bill's entered_by is U.acct.
+    const bill = await service.convertSubmission(first.id, { lines: plainLines() }, randomUUID());
+    const again = await portalBill(vendorId, 'INV-88', '1130.00');
+
+    // Another accountant whose payables.bill.read reaches only the bills they entered.
+    const ownCaller = {
+      current: () => ({
+        scope: scopeA,
+        actor: { kind: 'user' as const, id: U.acct2, correlationId: 'test-corr' },
+        principal: {
+          ...principalNow(),
+          userId: U.acct2,
+          grants: new Map<Permission, Scope>([
+            ...grantsOf('accountant'),
+            ['payables.bill.read', 'own'],
+          ]),
+        },
+      }),
+    };
+    const narrowed = new BillSubmissionsService(
+      db,
+      new AuditService(db),
+      ownCaller as never,
+      () => now,
+    );
+    const hidden = (await narrowed.list()).rows.find((r) => r.id === again.id)!;
+    expect(hidden.duplicates).toEqual([
+      {
+        kind: 'bill',
+        id: bill.id,
+        number: null,
+        vendorInvoiceNo: 'INV-88',
+        status: 'hidden',
+        amount: null,
+        currency: null,
+        at: expect.any(String) as string,
+        readable: false,
+      },
+    ]);
+
+    // The same row read with the accountant's default `all` reach shows the bill's details.
+    expect((await rowIn(again.id)).duplicates).toEqual([
+      expect.objectContaining({ kind: 'bill', id: bill.id, readable: true, amount: '1130.00' }),
+    ]);
+  });
 });
 
 describe('invoice date of a portal bill (FX6 #6): today in Kathmandu at the latest', () => {
