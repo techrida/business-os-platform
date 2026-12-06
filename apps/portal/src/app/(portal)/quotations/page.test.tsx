@@ -39,10 +39,12 @@ beforeEach(() => {
   m.redirect.mockClear();
 });
 
-describe('(portal) landing page', () => {
+describe('(portal) quotations page', () => {
   it('sends a visitor without a session to sign in', async () => {
     m.getSession.mockResolvedValue(null);
-    await expect(QuotationsPage()).rejects.toThrow('NEXT_REDIRECT /auth/login?returnTo=%2F');
+    await expect(QuotationsPage()).rejects.toThrow(
+      'NEXT_REDIRECT /auth/login?returnTo=%2Fquotations',
+    );
     expect(m.listPortalQuotations).not.toHaveBeenCalled();
   });
 

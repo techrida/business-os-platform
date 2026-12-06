@@ -128,6 +128,7 @@ export async function acceptAction(prev: RespondState, form: FormData): Promise<
   }
   revalidatePath(`/quotations/${id}`);
   revalidatePath('/');
+  revalidatePath('/quotations');
   // `redirect` throws, so it stays outside the try block.
   redirect(`/quotations/${id}?responded=accepted`);
 }
@@ -152,5 +153,6 @@ export async function rejectAction(prev: RespondState, form: FormData): Promise<
   }
   revalidatePath(`/quotations/${id}`);
   revalidatePath('/');
+  revalidatePath('/quotations');
   redirect(`/quotations/${id}?responded=rejected`);
 }
