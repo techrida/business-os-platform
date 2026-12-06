@@ -736,4 +736,31 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       ),
     ).resolves.toMatchObject({ rowCount: 1 });
   });
+
+  it('refuses NaN in a debit, credit, amount, FX rate or journal total', async () => {
+    const { scope, a, b } = await twoAccounts();
+    await expect(post(scope, [dr(a, 'NaN'), cr(b, 'NaN')])).rejects.toMatchObject(
+      check('journal_lines_finite_check'),
+    );
+    for (const [amount, fxRate] of [
+      ['NaN', '1'],
+      ['100.00', 'NaN'],
+    ]) {
+      await expect(
+        inTx(app, scope, async (c) => {
+          const journal = await insertJournal(c, scope);
+          await c.query(
+            `INSERT INTO app.journal_lines (tenant_id, organization_id, journal_id, line_no, gl_account_id, debit_npr,
+                credit_npr, currency, amount, fx_rate, accounting_date, generation)
+              VALUES ($1, $2, $3, 1, $4, '100.00', '0', 'NPR', $5, $6, $7, 1)`,
+            [scope.tenantId, scope.organizationId, journal, a, amount, fxRate, DATE],
+          );
+        }),
+        `amount ${amount}, fx_rate ${fxRate}`,
+      ).rejects.toMatchObject(check('journal_lines_finite_check'));
+    }
+    await expect(
+      post(scope, [dr(a, '100.00'), cr(b, '100.00')], { total: 'NaN' }),
+    ).rejects.toMatchObject(check('journals_total_npr_check'));
+  });
 });
