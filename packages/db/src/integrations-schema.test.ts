@@ -39,7 +39,14 @@ interface Shape {
 
 /** An index column list as one comparable string; the sort direction is not part of the name check. */
 const indexColumns = (list: string[]) =>
-  list.map((c) => c.replaceAll('"', '').replace(/ DESC$/, '').trim()).join(',');
+  list
+    .map((c) =>
+      c
+        .replaceAll('"', '')
+        .replace(/ DESC$/, '')
+        .trim(),
+    )
+    .join(',');
 
 function parseSql(text: string): Map<string, Shape> {
   const tables = new Map<string, Shape>();
@@ -58,7 +65,9 @@ function parseSql(text: string): Map<string, Shape> {
   for (const m of text.matchAll(
     /CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree \(([^)]*)\)/g,
   )) {
-    tables.get(m[2] ?? '')?.indexes.push(`${m[1] ?? ''} (${indexColumns((m[3] ?? '').split(','))})`);
+    tables
+      .get(m[2] ?? '')
+      ?.indexes.push(`${m[1] ?? ''} (${indexColumns((m[3] ?? '').split(','))})`);
   }
   return tables;
 }

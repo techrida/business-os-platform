@@ -34,7 +34,10 @@ export const integrationConnections = appSchema.table(
     organizationId: uuid('organization_id').notNull(),
     adapterKey: text('adapter_key').notNull(),
     name: text('name').notNull(),
-    config: jsonb('config').$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+    config: jsonb('config')
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
     credentialsCiphertext: bytea('credentials_ciphertext'),
     status: text('status', { enum: INTEGRATION_CONNECTION_STATUSES }).notNull().default('draft'),
     consecutiveFailures: integer('consecutive_failures').notNull().default(0),
