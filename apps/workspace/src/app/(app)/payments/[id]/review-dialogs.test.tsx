@@ -62,7 +62,7 @@ function submitButton(): HTMLButtonElement {
   )!;
 }
 
-async function mount() {
+async function mount(noticesOn = false) {
   mounted = await mountForm(
     <main>
       <h1>PAY-0001</h1>
@@ -72,6 +72,7 @@ async function mount() {
         number="RCT-1"
         actions={ALL}
         keys={{ verify: 'key-verify-1', reject: 'key-reject-1', reverse: 'key-reverse-1' }}
+        noticesOn={noticesOn}
       />
     </main>,
   );
@@ -116,4 +117,21 @@ it('keeps focus in the dialog when the action is refused', async () => {
   await click(submitButton());
   await flush();
   expect(document.querySelector('[role="dialog"]')?.contains(document.activeElement)).toBe(true);
+});
+
+it('the reject dialog says the customer will see the reason only when notices are on', async () => {
+  await mount(true);
+  await click(button('Reject'));
+  await flush();
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+    'The customer will see this reason.',
+  );
+  await mounted?.unmount();
+  document.body.innerHTML = '';
+  await mount(false);
+  await click(button('Reject'));
+  await flush();
+  expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain(
+    'The customer will see this reason.',
+  );
 });

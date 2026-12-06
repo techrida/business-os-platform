@@ -93,6 +93,7 @@ function submittedRow(extra: Partial<VersionRow> = {}): VersionRow {
     renderState: 'none',
     documentStyle: null,
     templateSnapshot: null,
+    paymentTermSnapshot: null,
     renderAttempts: 0,
     supersedesVersionId: null,
     supersededByVersionId: null,

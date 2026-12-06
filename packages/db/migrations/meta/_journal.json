@@ -1067,6 +1067,27 @@
       "breakpoints": true
     },
     {
+      "idx": 370,
+      "version": "7",
+      "when": 1783000001370,
+      "tag": "0370_employees",
+      "breakpoints": true
+    },
+    {
+      "idx": 371,
+      "version": "7",
+      "when": 1783000001371,
+      "tag": "0371_employees_backfill",
+      "breakpoints": true
+    },
+    {
+      "idx": 372,
+      "version": "7",
+      "when": 1783000001372,
+      "tag": "0372_people_ops_tables",
+      "breakpoints": true
+    },
+    {
       "idx": 375,
       "version": "7",
       "when": 1783000001375,
@@ -1116,6 +1137,13 @@
       "breakpoints": true
     },
     {
+      "idx": 710,
+      "version": "7",
+      "when": 1783000001710,
+      "tag": "0710_vendor_delivery_notices",
+      "breakpoints": true
+    },
+    {
       "idx": 715,
       "version": "7",
       "when": 1783000001715,
@@ -1127,6 +1155,13 @@
       "version": "7",
       "when": 1783000001716,
       "tag": "0716_catalog_item_prices",
+      "breakpoints": true
+    },
+    {
+      "idx": 720,
+      "version": "7",
+      "when": 1783000001720,
+      "tag": "0720_warehouses",
       "breakpoints": true
     },
     {
@@ -1148,6 +1183,34 @@
       "version": "7",
       "when": 1783000001866,
       "tag": "0866_document_templates_default_rows",
+      "breakpoints": true
+    },
+    {
+      "idx": 870,
+      "version": "7",
+      "when": 1783000001870,
+      "tag": "0870_payment_intended_invoices",
+      "breakpoints": true
+    },
+    {
+      "idx": 871,
+      "version": "7",
+      "when": 1783000001871,
+      "tag": "0871_quotation_payment_term_snapshot",
+      "breakpoints": true
+    },
+    {
+      "idx": 872,
+      "version": "7",
+      "when": 1783000001872,
+      "tag": "0872_sales_default_schedule_by_kind",
+      "breakpoints": true
+    },
+    {
+      "idx": 873,
+      "version": "7",
+      "when": 1783000001873,
+      "tag": "0873_payment_rejection_reason_shared",
       "breakpoints": true
     }
   ]

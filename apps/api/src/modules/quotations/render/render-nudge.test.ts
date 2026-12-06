@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enqueueRenderOne } from './render-nudge';
 
 const job = {
+  kind: 'quotation' as const,
   tenantId: '11111111-1111-4111-8111-111111111111',
   organizationId: '22222222-2222-4222-8222-222222222222',
   id: '33333333-3333-4333-8333-333333333333',

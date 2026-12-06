@@ -11,7 +11,7 @@ export const CARD_KEYS = {
   sales: [
     'quotation.validity_days',
     'sales.evidence_policy',
-    'sales.default_schedule',
+    'sales.default_schedule_by_kind',
     'sales.delivery_hold.management_npr',
     'crm.default_lead_owner',
   ],
