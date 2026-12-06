@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { ApprovalsSlaProcessor, SLA_JOB } from './modules/approvals/sla.processor';
 import { EVIDENCE_SWEEP_JOB, EvidenceSweepProcessor } from './modules/evidence/evidence-sweeper';
+import { INVOICE_RENDER_ONE_JOB } from './modules/invoices/render/invoice-render.nudge';
 import {
   INVOICE_RENDER_SWEEP_JOB,
   InvoiceRenderProcessor,
@@ -14,6 +15,7 @@ import {
   PARTY_IMPORT_EXPIRY_SWEEP_JOB,
   PartyImportExpiryProcessor,
 } from './modules/party-imports/party-import-expiry.sweeper';
+import { PO_RENDER_ONE_JOB } from './modules/procurement/orders/render/purchase-order-render.nudge';
 import {
   PO_RENDER_SWEEP_JOB,
   PurchaseOrderRenderProcessor,
@@ -22,6 +24,7 @@ import {
   QUOTATION_EXPIRY_SWEEP_JOB,
   QuotationExpiryProcessor,
 } from './modules/quotations/expiry/quotation-expiry.sweeper';
+import { QUOTATION_RENDER_ONE_JOB } from './modules/quotations/render/quotation-render.nudge';
 import {
   QUOTATION_RENDER_SWEEP_JOB,
   QuotationRenderProcessor,
@@ -36,6 +39,7 @@ import {
   fakeTenantRunner,
 } from './platform/db/test/fake-tenant-runner';
 import type { TenantRunner } from './platform/db/tenant-run';
+import { ScanProcessor } from './platform/documents/scan.processor';
 import { type TenantScopeDecision, resolveTenantScope } from './platform/db/tenant-scope';
 
 const A = FAKE_SCOPE_A.tenantId;
@@ -108,5 +112,58 @@ describe('sweeps', () => {
       new Error(`approvals.sla: 1 of 2 tenant(s) failed: ${A}: boom`),
     );
     expect(tick).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('payload jobs', () => {
+  const B_ORG = FAKE_SCOPE_B.organizationId;
+  const ID = '00000000-0000-4000-8000-0000000000c1';
+  const renderRows: [string, ProcessorClass, string, string][] = [
+    ['invoice.render one', InvoiceRenderProcessor, 'renderNow', INVOICE_RENDER_ONE_JOB],
+    ['purchase-order.render one', PurchaseOrderRenderProcessor, 'renderNow', PO_RENDER_ONE_JOB],
+    ['quotation.render one', QuotationRenderProcessor, 'renderOne', QUOTATION_RENDER_ONE_JOB],
+  ];
+
+  it.each(renderRows)(
+    "G3 %s: a payload job runs in the payload's tenant only",
+    async (_queue, Processor, method, name) => {
+      const { runner, jobs } = twoTenants();
+      const seen: TenantScopeDecision[] = [];
+      const service = {
+        [method]: vi.fn(async () => {
+          seen.push(resolveTenantScope());
+        }),
+      };
+      await new Processor(service as never, runner).process(
+        job(name, { tenantId: B, organizationId: B_ORG, id: ID }),
+      );
+      expect(seen).toEqual([{ kind: 'tenant', tenantId: B }]);
+      expect(jobs).toEqual([]);
+    },
+  );
+
+  it("G3 docs.scan: a payload job runs in the payload's tenant only", async () => {
+    const { jobs } = twoTenants();
+    const seen: TenantScopeDecision[] = [];
+    const processor = new ScanProcessor(
+      {} as never,
+      {} as never,
+      null,
+      {} as never,
+      {} as never,
+      'off',
+    );
+    vi.spyOn(processor, 'scanVersion').mockImplementation(async () => {
+      seen.push(resolveTenantScope());
+      return 'clean';
+    });
+    await processor.process({
+      name: 'scan',
+      data: { versionId: ID, tenantId: B, organizationId: B_ORG },
+      attemptsMade: 0,
+      opts: {},
+    } as unknown as Job);
+    expect(seen).toEqual([{ kind: 'tenant', tenantId: B }]);
+    expect(jobs).toEqual([]);
   });
 });
