@@ -77,4 +77,12 @@ describe('RuleBuilder', () => {
       all: [leaf, { field: 'amountNpr', op: 'gt', value: '' }],
     });
   });
+
+  it('Remove is offered only while a group has more than one condition', () => {
+    const one = render(MEMO, { all: [leaf] });
+    const two = render(MEMO, { all: [leaf, leaf] });
+    expect(one).not.toContain('> condition 1<');
+    expect(two).toContain('> condition 1<');
+    expect(two).toContain('> condition 2<');
+  });
 });
