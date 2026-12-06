@@ -296,12 +296,12 @@ export class IntegrationsService {
     let stale = false;
     const status = await withTx(this.db, scope, actor, async (tx) => {
       const current = await this.lockConnection(tx, scope, id);
-      if (current.status === 'disabled') return current.status;
-      // Edited while the test ran: the result is for settings that are gone, so it changes nothing.
+      // Edited (or disabled) while the test ran: the result is for settings that are gone, so it changes nothing.
       if (current.version !== row.version) {
         stale = true;
         return current.status;
       }
+      if (current.status === 'disabled') return current.status;
       const set: Partial<typeof integrationConnections.$inferInsert> = ok
         ? {
             status:
