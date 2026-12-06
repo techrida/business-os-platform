@@ -16,7 +16,7 @@ import { Pool, type PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { MIGRATIONS_FOLDER, runMigrations } from './migrate.js';
-import { createTenantWithEntity, type TenantWithEntity } from './testing/fixtures.js';
+import { createParty, createTenantWithEntity, type TenantWithEntity } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 const TAG = '0371_employees_backfill';
@@ -250,5 +250,48 @@ describe('0371 one employee row per staff membership', () => {
       `SELECT count(*) AS n FROM app.employees WHERE status = 'exited'`,
     );
     expect(Number(rows[0]?.n)).toBe(0);
+  });
+
+  let b5: { org: TenantWithEntity; excluded: string[]; blankName: string; noName: string };
+  seeds.push(async () => {
+    const org = await createTenantWithEntity(pool);
+    const customer = await createParty(pool, { tenantId: org.tenantId, kind: 'customer' });
+    const excluded = [
+      await insertLegacyUser(org, {
+        createdAt: '2025-06-05T09:00:00Z',
+        hiddenReason: 'service_account',
+        email: null,
+      }),
+      await insertLegacyUser(org, {
+        createdAt: '2025-06-05T09:10:00Z',
+        status: 'inactive',
+        inviteCancelledAt: '2025-06-05T12:00:00Z',
+      }),
+      await insertLegacyUser(org, {
+        createdAt: '2025-06-05T09:20:00Z',
+        idpOrgId: customer.idpOrgId,
+      }),
+    ];
+    const blankName = await insertLegacyUser(org, {
+      createdAt: '2025-06-05T10:00:00Z',
+      displayName: '   ',
+      email: 'blank.name@example.test',
+    });
+    const noName = await insertLegacyUser(org, {
+      createdAt: '2025-06-05T11:00:00Z',
+      displayName: null,
+      email: null,
+    });
+    b5 = { org, excluded, blankName, noName };
+  });
+
+  it('B5 hidden users, cancelled invites and portal users get no record', async () => {
+    const rows = await employeesOf(b5.org.organizationId);
+    expect(rows.map((r) => r.user_id)).toEqual([b5.blankName, b5.noName]);
+    for (const userId of b5.excluded) expect(rows.map((r) => r.user_id)).not.toContain(userId);
+    expect(rows.map((r) => r.legal_name)).toEqual([
+      'blank.name@example.test',
+      'Unnamed staff member',
+    ]);
   });
 });
