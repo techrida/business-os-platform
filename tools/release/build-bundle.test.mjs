@@ -201,6 +201,7 @@ test('first release: writes a deterministic bundle, images.txt and SHA256SUMS', 
     'scripts/make-prod-env.sh',
     'scripts/export-ca.sh',
     'scripts/bos-dc.sh',
+    'postgres/provision-system-role.sh',
   ]) {
     assert.ok(files.includes(f), `bundle has ${f}`);
   }
