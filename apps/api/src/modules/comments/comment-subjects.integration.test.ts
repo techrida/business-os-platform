@@ -71,7 +71,7 @@ beforeAll(async () => {
   testDb = await createTestDatabase();
   appPool = new Pool({ connectionString: testDb.appUrl, max: 4 });
   db = drizzle({ client: appPool });
-  world = await seedPmProject(appPool as never, db);
+  world = await seedPmProject(appPool, db);
   scope = { tenantId: world.scope.tenantId, organizationId: world.scope.organizationId };
   [ownerA, colleagueB] = world.memberUserIds;
 

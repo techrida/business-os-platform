@@ -189,11 +189,13 @@ async function documentWith(
   return id;
 }
 
-const expectHttp = (status: number, code?: string) =>
-  expect.objectContaining({
-    status,
-    ...(code === undefined ? {} : { response: expect.objectContaining({ code }) }),
-  });
+const expectHttp = (status: number, code?: string): object => {
+  const response: unknown = expect.objectContaining({ code });
+  const shape: object = expect.objectContaining(
+    code === undefined ? { status } : { status, response },
+  ) as object;
+  return shape;
+};
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
@@ -243,14 +245,7 @@ beforeAll(async () => {
     {} as never,
     new AuditService(db),
   );
-  service = new CommentsService(
-    db,
-    caller,
-    new AuditService(db),
-    notify,
-    docs,
-    new RoleCache(db),
-  );
+  service = new CommentsService(db, caller, new AuditService(db), notify, docs, new RoleCache(db));
   service.registerSubject(new LeadCommentSubject());
   policy = new CommentDocumentPolicy(db, service);
 });
@@ -342,7 +337,11 @@ describe('only the author edits', () => {
     const dto = await add({ body: 'Old text' });
     as(users.B, ALL_LEADS);
     await expect(
-      service.edit(dto.id, { body: 'Hijack', mentionUserIds: [], expectedVersion: 1 }, randomUUID()),
+      service.edit(
+        dto.id,
+        { body: 'Hijack', mentionUserIds: [], expectedVersion: 1 },
+        randomUUID(),
+      ),
     ).rejects.toMatchObject(expectHttp(404, 'not_found'));
     as(users.A, ALL_LEADS);
     const edited = await service.edit(

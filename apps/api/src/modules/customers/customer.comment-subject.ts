@@ -21,7 +21,13 @@ export class CustomerCommentSubject implements CommentSubject {
     const rows = await tx
       .select({ id: customers.id })
       .from(customers)
-      .where(and(eq(customers.id, id), customerVisibleWhere(principal, customers)))
+      .where(
+        and(
+          eq(customers.tenantId, principal.tenantId),
+          eq(customers.id, id),
+          customerVisibleWhere(principal, customers),
+        ),
+      )
       .limit(1);
     return rows.length === 1;
   }
