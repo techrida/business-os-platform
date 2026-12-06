@@ -59,8 +59,11 @@ describe('login cookie', () => {
 
   it('stays under the cookie limit', () => {
     let list: PendingLogin[] = [];
-    for (const n of [1, 2, 3]) list = addPendingLogin(list, entry(n, { returnTo: '/' + 'r'.repeat(2047) }));
-    expect(JSON.stringify({ v: 1, entries: list }).length).toBeLessThanOrEqual(MAX_LOGIN_PAYLOAD_BYTES);
+    for (const n of [1, 2, 3])
+      list = addPendingLogin(list, entry(n, { returnTo: '/' + 'r'.repeat(2047) }));
+    expect(JSON.stringify({ v: 1, entries: list }).length).toBeLessThanOrEqual(
+      MAX_LOGIN_PAYLOAD_BYTES,
+    );
     expect(list.at(-1)?.state).toBe(entry(3).state);
 
     const huge = entry(9, { returnTo: '/' + 'x'.repeat(2999) });

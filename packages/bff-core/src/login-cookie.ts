@@ -38,7 +38,11 @@ export function loginCookieAad(app: 'workspace' | 'portal'): string {
   return app === 'workspace' ? 'ws:login' : 'pt:login';
 }
 
-export function sealLoginCookie(entries: readonly PendingLogin[], aad: string, ring: Keyring): string {
+export function sealLoginCookie(
+  entries: readonly PendingLogin[],
+  aad: string,
+  ring: Keyring,
+): string {
   return sealSessionValue(JSON.stringify({ v: 1, entries }), aad, ring);
 }
 
@@ -67,7 +71,10 @@ export function openLoginCookie(
  * The entries with `entry` added last: an entry of the same state is replaced, and the oldest are dropped past
  * MAX_PENDING_LOGINS or MAX_LOGIN_PAYLOAD_BYTES. A lone entry too large to fit keeps its sign-in and returns to `/`.
  */
-export function addPendingLogin(existing: readonly PendingLogin[], entry: PendingLogin): PendingLogin[] {
+export function addPendingLogin(
+  existing: readonly PendingLogin[],
+  entry: PendingLogin,
+): PendingLogin[] {
   let list = [...existing.filter((e) => e.state !== entry.state), entry];
   while (list.length > MAX_PENDING_LOGINS) list = list.slice(1);
   const size = () => JSON.stringify({ v: 1, entries: list }).length;

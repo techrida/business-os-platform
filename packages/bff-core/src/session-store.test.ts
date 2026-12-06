@@ -59,7 +59,10 @@ let redis: Redis;
 let jar: BffCookieJar;
 
 function store(
-  overrides: Pick<SessionStoreConfig, 'app' | 'sessionCookie' | 'orgKinds' | 'partyRequired' | 'limits'>,
+  overrides: Pick<
+    SessionStoreConfig,
+    'app' | 'sessionCookie' | 'orgKinds' | 'partyRequired' | 'limits'
+  >,
 ): SessionStore<Session> {
   const created = createSessionStore({
     cookies: async () => jar,

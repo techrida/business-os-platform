@@ -304,7 +304,11 @@ export interface OidcClientConfig {
    */
   devAccountSwitch: () => boolean;
   /** The app's `checkSignIn` (X-C06): the API's check of when the first factor was last verified. */
-  checkSignIn: (accessToken: string, idToken: string, notBefore: number) => Promise<SignInCheckResult>;
+  checkSignIn: (
+    accessToken: string,
+    idToken: string,
+    notBefore: number,
+  ) => Promise<SignInCheckResult>;
   /**
    * The app's `ApiError` class, so a tenancy refusal from `checkSignIn` is told apart from other failures. A function, read
    * only when a check fails (as the import was before the move), so a test that mocks the app's `api` module without it
@@ -670,7 +674,10 @@ export function createOidcClient(config: OidcClientConfig): OidcClient {
     return named[0] !== metadata.issuer;
   }
 
-  async function storeOutcome(state: string, outcome: z.infer<typeof OutcomeSchema>): Promise<void> {
+  async function storeOutcome(
+    state: string,
+    outcome: z.infer<typeof OutcomeSchema>,
+  ): Promise<void> {
     const redis = await whenReady(getOidcRedis());
     await redis.set(redeemKey(state), JSON.stringify(outcome), 'EX', OUTCOME_SECONDS);
   }
