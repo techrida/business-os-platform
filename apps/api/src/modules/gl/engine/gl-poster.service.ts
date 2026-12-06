@@ -1,15 +1,30 @@
 // The poster (P7 unit F06): turns one posting event into one journal of the current generation, or one posting
 // exception and a bell notice to Finance. The money command that wrote the event is never affected: the poster runs
 // later, in its own transaction, in the worker.
+import {
+  AS_BUILT_POSTING_EVENT_TYPES,
+  POSTING_EVENT_TYPES,
+  type PostingEventV2,
+  PostingEventV2Schema,
+  type PostingExceptionCode,
+  postingEventType,
+} from '@bos/contracts';
+import { fiscalPeriods, journalLines, journals, postingEvents, postingExceptions } from '@bos/db';
 import { Injectable } from '@nestjs/common';
+import { and, eq, gte, lte, type SQL, sql } from 'drizzle-orm';
+import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 
 import { TenantRunner } from '../../../platform/db/tenant-run';
-import type { DbTransaction, TxScope } from '../../../platform/db/tx';
+import { type DbTransaction, systemActor, type TxScope } from '../../../platform/db/tx';
 import { NotifyService } from '../../../platform/notify/notify.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
-import { JournalBuilder } from './journal-builder';
+import type { PostingEventRow } from '../../ledger/ledger.service';
+import { lockBooks } from './books-lock';
+import { GL_POST_ACTOR_JOB } from './gl-post.constants';
+import { type BooksView, JournalBuilder, readBooks } from './journal-builder';
 import { PostingGateRegistry } from './posting-gate.registry';
 import { PostingLoaderRegistry } from './posting-loader.registry';
+import { exceptionReason } from './rule-evaluator';
 
 @Injectable()
 export class GlPosterService {
@@ -22,16 +37,333 @@ export class GlPosterService {
     private readonly notify: NotifyService,
   ) {}
 
-  postOne(_scope: TxScope, _postingEventId: string): Promise<'posted' | 'exception' | 'skipped'> {
-    throw new Error('not implemented');
+  postOne(scope: TxScope, postingEventId: string): Promise<'posted' | 'exception' | 'skipped'> {
+    // Default (eager) options: the tenant audit chain lock comes before every row lock below (R-77 amendment).
+    return this.tenants.runInTenant(scope, systemActor(GL_POST_ACTOR_JOB), (tx) =>
+      this.postInTx(tx, scope, postingEventId),
+    );
   }
 
-  /** Events of the entity with no journal in the current generation and no open gate. Used by F08 and F21. */
-  unpostedCount(
-    _tx: DbTransaction,
-    _scope: TxScope,
-    _range?: { from: string; to: string },
+  /**
+   * Events of the entity with no journal in the current generation and no open gate. Used by F08 and F21. Runs in
+   * the caller's transaction.
+   */
+  async unpostedCount(
+    tx: DbTransaction,
+    scope: TxScope,
+    range?: { from: string; to: string },
   ): Promise<number> {
-    throw new Error('not implemented');
+    const books = await readBooks(tx, scope);
+    const groups = await tx.execute<{ event: string; n: number }>(sql`
+      SELECT pe.event, count(*)::int AS n FROM app.posting_events pe
+      WHERE ${this.unpostedWhere(scope, books, range)}
+      GROUP BY pe.event`);
+    let total = 0;
+    for (const { event, n } of groups.rows) {
+      const owner = postingEventType(event)?.owner;
+      const gate = owner ? this.gates.gateFor(owner) : undefined;
+      if (gate === undefined) {
+        total += n;
+        continue;
+      }
+      const from = await gate.postsFrom(tx, scope);
+      if (from === null) continue;
+      const gated = await tx.execute<{ n: number }>(sql`
+        SELECT count(*)::int AS n FROM app.posting_events pe
+        WHERE ${this.unpostedWhere(scope, books, range)} AND pe.event = ${event} AND ${EVENT_DATE} >= ${from}`);
+      total += gated.rows[0]?.n ?? 0;
+    }
+    return total;
   }
+
+  /**
+   * The events postOne would skip without a trace: an as-built event with no loader, and an event its owner's gate
+   * holds back. The sweep leaves them out before it takes its batch, so they never fill the batch ahead of postable
+   * events. Runs in the caller's transaction.
+   */
+  async postableFilter(tx: DbTransaction, scope: TxScope): Promise<SQL> {
+    const loaded = AS_BUILT_POSTING_EVENT_TYPES.filter(
+      (t) => this.loaders.loaderFor(t) !== undefined,
+    );
+    const parts: SQL[] = [
+      loaded.length === 0
+        ? sql`pe.schema_version = 2`
+        : sql`(pe.schema_version = 2 OR pe.event IN (${sql.join(
+            loaded.map((t) => sql`${t}`),
+            sql`, `,
+          )}))`,
+    ];
+    for (const owner of POSTING_OWNERS) {
+      const gate = this.gates.gateFor(owner);
+      if (gate === undefined) continue;
+      const types = POSTING_EVENT_TYPES.filter((t) => t.owner === owner).map(
+        (t) => sql`${t.eventType}`,
+      );
+      if (types.length === 0) continue;
+      const from = await gate.postsFrom(tx, scope);
+      const held = from === null ? sql`true` : sql`${EVENT_DATE} < ${from}`;
+      parts.push(sql`NOT (pe.event IN (${sql.join(types, sql`, `)}) AND ${held})`);
+    }
+    return sql.join(parts, sql` AND `);
+  }
+
+  /** Scope, no journal and no ignored exception in the generation, on or after the books start, in the range. */
+  unpostedWhere(scope: TxScope, books: BooksView, range?: { from: string; to: string }): SQL {
+    return sql`pe.tenant_id = ${scope.tenantId} AND pe.organization_id = ${scope.organizationId}
+      AND NOT EXISTS (SELECT 1 FROM app.journals j WHERE j.tenant_id = pe.tenant_id
+        AND j.organization_id = pe.organization_id AND j.posting_event_id = pe.id AND j.generation = ${books.generation})
+      AND NOT EXISTS (SELECT 1 FROM app.posting_exceptions x WHERE x.tenant_id = pe.tenant_id
+        AND x.organization_id = pe.organization_id AND x.posting_event_id = pe.id
+        AND x.generation = ${books.generation} AND x.status = 'ignored_with_reason')
+      AND (${books.booksStartDate}::date IS NULL OR ${EVENT_DATE} >= ${books.booksStartDate}::date)
+      ${range ? sql`AND ${EVENT_DATE} BETWEEN ${range.from}::date AND ${range.to}::date` : sql``}`;
+  }
+
+  private async postInTx(
+    tx: DbTransaction,
+    scope: TxScope,
+    postingEventId: string,
+  ): Promise<'posted' | 'exception' | 'skipped'> {
+    await lockBooks(tx, scope, 'share');
+    const books = await readBooks(tx, scope);
+    if (books.state === 'setup' || books.generation === 0) return 'skipped';
+
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${'gl-post:' + postingEventId}, 0))`,
+    );
+
+    const [row] = await tx
+      .select()
+      .from(postingEvents)
+      .where(and(...inScope(scope, postingEvents), eq(postingEvents.id, postingEventId)));
+    if (row === undefined) return 'skipped';
+
+    const [posted] = await tx
+      .select({ id: journals.id })
+      .from(journals)
+      .where(
+        and(
+          ...inScope(scope, journals),
+          eq(journals.postingEventId, row.id),
+          eq(journals.generation, books.generation),
+        ),
+      )
+      .limit(1);
+    if (posted !== undefined) return 'skipped';
+
+    const [ignored] = await tx
+      .select({ id: postingExceptions.id })
+      .from(postingExceptions)
+      .where(
+        and(
+          ...inScope(scope, postingExceptions),
+          eq(postingExceptions.postingEventId, row.id),
+          eq(postingExceptions.generation, books.generation),
+          eq(postingExceptions.status, 'ignored_with_reason'),
+        ),
+      )
+      .limit(1);
+    if (ignored !== undefined) return 'skipped';
+
+    let event: PostingEventV2;
+    if (row.schemaVersion === 2) {
+      event = PostingEventV2Schema.parse(row.payload);
+    } else {
+      const loader = this.loaders.loaderFor(row.event);
+      if (loader === undefined) return 'skipped';
+      const loaded = await loader.load(tx, scope, row);
+      if (loaded === null) {
+        return this.exception(tx, scope, row, books.generation, null, 'SOURCE_MISSING', {
+          eventType: row.event,
+        });
+      }
+      event = loaded;
+    }
+
+    const accountingDate = row.accountingDate ?? event.accountingDate;
+    if (books.booksStartDate !== null && accountingDate < books.booksStartDate) return 'skipped';
+
+    const owner = postingEventType(event.eventType)?.owner;
+    const gate = owner ? this.gates.gateFor(owner) : undefined;
+    if (gate !== undefined) {
+      const from = await gate.postsFrom(tx, scope);
+      if (from === null || accountingDate < from) return 'skipped';
+    }
+
+    const built = await this.builder.build(tx, scope, books, row, event, accountingDate);
+    if ('nothingToPost' in built) {
+      await tx.insert(postingExceptions).values({
+        ...scope,
+        postingEventId: row.id,
+        generation: books.generation,
+        code: 'NO_RULE',
+        detail: { eventType: event.eventType, nothingToPost: 'true' },
+        status: 'ignored_with_reason',
+        reason: 'Nothing to post: this event moves no ledger amount',
+        resolvedAt: new Date(),
+      });
+      return 'skipped';
+    }
+    if (!built.ok) {
+      return this.exception(tx, scope, row, books.generation, event, built.code, built.detail);
+    }
+
+    // The covering period, share-locked so a hard close waits for this posting (the books row is already locked).
+    const [period] = await tx
+      .select({ id: fiscalPeriods.id, name: fiscalPeriods.name, status: fiscalPeriods.status })
+      .from(fiscalPeriods)
+      .where(
+        and(
+          ...inScope(scope, fiscalPeriods),
+          lte(fiscalPeriods.startDate, accountingDate),
+          gte(fiscalPeriods.endDate, accountingDate),
+        ),
+      )
+      .limit(1)
+      .for('share');
+    if (period?.status === 'hard_closed') {
+      return this.exception(tx, scope, row, books.generation, event, 'PERIOD_CLOSED', {
+        eventType: event.eventType,
+        periodName: period.name,
+        accountingDate,
+      });
+    }
+    if (period === undefined) {
+      // R-16, R3B-A08: without any period the entity posts with none; once it has one, an uncovered date is refused,
+      // except the opening date before the books start (R-18), which only F33's path brings here.
+      const [anyPeriod] = await tx
+        .select({ id: fiscalPeriods.id })
+        .from(fiscalPeriods)
+        .where(and(...inScope(scope, fiscalPeriods)))
+        .limit(1);
+      const opening = books.booksStartDate !== null && accountingDate < books.booksStartDate;
+      if (anyPeriod !== undefined && !opening) {
+        return this.exception(tx, scope, row, books.generation, event, 'PERIOD_NOT_SET_UP', {
+          eventType: event.eventType,
+          accountingDate,
+        });
+      }
+    }
+
+    // The number series is the last row lock (lock-order.ts); never taken on an exception path.
+    const n =
+      books.state === 'live'
+        ? await this.numbering.issue(tx, 'JV', new Date(`${accountingDate}T00:00:00+05:45`))
+        : null;
+
+    const [journal] = await tx
+      .insert(journals)
+      .values({
+        ...scope,
+        generation: books.generation,
+        postingEventId: row.id,
+        revision: 1,
+        number: n?.number ?? null,
+        seq: n?.seq ?? null,
+        fiscalYear: n?.fiscalYear ?? null,
+        fiscalPeriodId: period?.id ?? null,
+        accountingDate,
+        documentDate: event.documentDate,
+        journalType: built.journalType,
+        reversesJournalId: built.reversesJournalId,
+        ruleSetId: built.ruleSetId,
+        sourceType: row.sourceType,
+        sourceId: row.sourceId,
+        sourceNumber: event.documentNumber ?? null,
+        memo: null,
+        totalNpr: built.totalNpr,
+        postedBy: null,
+      })
+      .returning({ id: journals.id });
+    if (journal === undefined)
+      throw new Error(`journal for posting event ${row.id} was not written`);
+
+    await tx.insert(journalLines).values(
+      built.lines.map((line, i) => ({
+        ...scope,
+        journalId: journal.id,
+        lineNo: i + 1,
+        glAccountId: line.glAccountId,
+        debitNpr: line.side === 'debit' ? line.amountNpr : '0',
+        creditNpr: line.side === 'credit' ? line.amountNpr : '0',
+        currency: event.currency,
+        amount: line.amount,
+        fxRate: event.fxRate,
+        componentKey: line.componentKey,
+        accountingDate,
+        generation: books.generation,
+        ...line.dims,
+        memo: line.memo,
+      })),
+    );
+
+    await tx
+      .update(postingExceptions)
+      .set({ status: 'resolved', resolvedAt: new Date(), updatedAt: new Date() })
+      .where(
+        and(
+          ...inScope(scope, postingExceptions),
+          eq(postingExceptions.postingEventId, row.id),
+          eq(postingExceptions.generation, books.generation),
+          eq(postingExceptions.status, 'open'),
+        ),
+      );
+    return 'posted';
+  }
+
+  /** One open exception per event and generation; a repeat counts the attempt and sends no second notice. */
+  private async exception(
+    tx: DbTransaction,
+    scope: TxScope,
+    row: PostingEventRow,
+    generation: number,
+    event: PostingEventV2 | null,
+    code: PostingExceptionCode,
+    detail: Record<string, string>,
+  ): Promise<'exception'> {
+    const [open] = await tx
+      .update(postingExceptions)
+      .set({
+        code,
+        detail,
+        attempts: sql`${postingExceptions.attempts} + 1`,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          ...inScope(scope, postingExceptions),
+          eq(postingExceptions.postingEventId, row.id),
+          eq(postingExceptions.generation, generation),
+          eq(postingExceptions.status, 'open'),
+        ),
+      )
+      .returning({ id: postingExceptions.id });
+    if (open !== undefined) return 'exception';
+
+    const [created] = await tx
+      .insert(postingExceptions)
+      .values({ ...scope, postingEventId: row.id, generation, code, detail })
+      .returning({ id: postingExceptions.id });
+    if (created === undefined)
+      throw new Error(`exception for posting event ${row.id} was not written`);
+    await this.notify.notifyRole(tx, 'finance', {
+      title: 'A document could not be posted',
+      body: `${event?.documentNumber ?? row.sourceType}: ${exceptionReason(code, detail)}`,
+      link: '/accounting/exceptions',
+      dedupeKey: `gl.exception:${created.id}`,
+    });
+    return 'exception';
+  }
+}
+
+const POSTING_OWNERS = ['finance', 'supply', 'people', 'commercial'] as const;
+
+/** The day an event belongs to: its accounting date, or for an as-built event its creation day in Kathmandu. */
+const EVENT_DATE = sql`coalesce(pe.accounting_date, (pe.created_at AT TIME ZONE 'Asia/Kathmandu')::date)`;
+
+function inScope<T extends { tenantId: AnyPgColumn; organizationId: AnyPgColumn }>(
+  scope: TxScope,
+  table: T,
+): SQL[] {
+  return [eq(table.tenantId, scope.tenantId), eq(table.organizationId, scope.organizationId)];
 }
