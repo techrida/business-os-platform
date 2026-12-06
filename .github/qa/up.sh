@@ -19,7 +19,7 @@ end
 
 step "containers (core + files), images build in the background"
 if [[ ${1:-} == restore ]]; then bash .github/qa/snapshot.sh restore; fi
-dc --profile core --profile files up -d --no-deps postgres valkey valkey-oidc mailpit zitadel-api clamav > .dev/compose-up.log 2>&1 &
+dc --profile core --profile files up -d --no-deps postgres valkey mailpit zitadel-api clamav > .dev/compose-up.log 2>&1 &
 echo $! > .dev/compose-up.pid
 end
 
@@ -33,7 +33,7 @@ end
 step "wait for containers"
 wait "$(cat .dev/compose-up.pid)" || { cat .dev/compose-up.log; exit 1; }
 # Login image and Caddy start once zitadel-api is healthy (depends_on); gotenberg is in the app profile.
-dc --profile core --profile files --profile app up -d --wait --wait-timeout 600 --no-recreate postgres valkey valkey-oidc mailpit zitadel-api zitadel-login caddy clamav gotenberg
+dc --profile core --profile files --profile app up -d --wait --wait-timeout 600 --no-recreate postgres valkey mailpit zitadel-api zitadel-login caddy clamav gotenberg
 dc ps
 lap "containers healthy"
 end
