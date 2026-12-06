@@ -24,6 +24,15 @@ export interface RfqLineSource {
   quantity: string;
 }
 
+/** A shared file of the RFQ whose newest version is clean, as the store reads it. */
+export interface RfqFileSource {
+  documentId: string;
+  ownerType: string;
+  ownerId: string;
+  filename: string;
+  sizeBytes: number;
+}
+
 /** The list row of one RFQ. */
 export function toRfqListItem(src: RfqSource): VendorPortalRfqListItem {
   return VendorPortalRfqListItemSchema.parse({

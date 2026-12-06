@@ -19,6 +19,7 @@ import {
   createTenantWithEntity,
 } from '@bos/db';
 import { ForbiddenException, HttpException } from '@nestjs/common';
+import type { Queue } from 'bullmq';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
@@ -27,7 +28,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Principal } from '../../platform/authz/principal';
 import type { Db } from '../../platform/db/db.module';
 import { systemActor, withTx, type TxScope } from '../../platform/db/tx';
+import { DocumentsService } from '../../platform/documents/documents.service';
+import { SignedLinks, type LinkStore } from '../../platform/documents/signed-link';
+import type { StorageAdapter } from '../../platform/documents/storage.adapter';
 import type { VendorPortalCaller } from '../portal/vendor-portal.caller';
+import { PURCHASE_REQUEST_OWNER_TYPE } from '../procurement/requests/purchase-request-owner.policy';
+import { drizzleRfqHeadLoader, RfqOwnerPolicy } from '../procurement/sourcing/rfq-owner.policy';
 import { VendorPortalRfqService } from './portal-vendor-rfq.service';
 import { DrizzleVendorPortalRfqStore } from './portal-vendor-rfq.store';
 import { DrizzleVendorPortalStore } from './portal-vendor.store';
@@ -36,6 +42,16 @@ import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
 const DEADLINE = new Date('2026-11-20T11:00:00Z');
+const SIGNING_SECRET = 'an-integration-test-secret-of-32-plus-chars';
+
+class MemoryLinkStore implements LinkStore {
+  private readonly keys = new Set<string>();
+  claim(key: string): Promise<boolean> {
+    if (this.keys.has(key)) return Promise.resolve(false);
+    this.keys.add(key);
+    return Promise.resolve(true);
+  }
+}
 
 let testDb: TestDatabase;
 let appPool: Pool;
@@ -211,10 +227,26 @@ beforeAll(async () => {
   deptA = (await createDepartment(appPool, scopeA)).departmentId;
   deptB = (await createDepartment(appPool, scopeB)).departmentId;
 
+  const documents = new DocumentsService(
+    db,
+    {} as StorageAdapter,
+    new SignedLinks(SIGNING_SECRET, new MemoryLinkStore(), () => Date.now()),
+    { add: vi.fn().mockResolvedValue({}) } as unknown as Queue,
+    { assert: vi.fn() },
+    { record: vi.fn().mockResolvedValue(undefined) },
+  );
+  // The app registers both owners (SourcingModule, PurchaseRequestsModule); the link needs them registered.
+  documents.registerOwner(new RfqOwnerPolicy(drizzleRfqHeadLoader(db)));
+  documents.registerOwner({
+    ownerType: PURCHASE_REQUEST_OWNER_TYPE,
+    resource: (s) => Promise.resolve({ tenantId: s.tenantId, organizationId: s.organizationId }),
+    allowsSystemActor: () => Promise.resolve(false),
+  });
   service = new VendorPortalRfqService(
     caller,
     new DrizzleVendorPortalStore(db),
     new DrizzleVendorPortalRfqStore(db),
+    documents,
   );
 });
 

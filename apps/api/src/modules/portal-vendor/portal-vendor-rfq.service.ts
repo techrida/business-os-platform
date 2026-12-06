@@ -6,10 +6,11 @@
 // - the store limits every read to open RFQs the caller's own vendor is invited to in the acting entity; an uninvited,
 //   closed, cancelled, other-entity or unknown id is the same 404 (one body), so existence never leaks;
 // - every view is built by the strict mappers in portal-vendor-rfq.views.ts, never from a row.
-import type { VendorPortalRfqListItem, VendorPortalRfqView } from '@bos/contracts';
+import type { SignedLinkDto, VendorPortalRfqListItem, VendorPortalRfqView } from '@bos/contracts';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 
 import type { Principal } from '../../platform/authz/principal';
+import { DocumentsService } from '../../platform/documents/documents.service';
 import {
   assertVendorCaller,
   assertVendorCapability,
@@ -29,6 +30,7 @@ export class VendorPortalRfqService {
     private readonly caller: VendorPortalCaller,
     @Inject(VENDOR_PORTAL_STORE) private readonly vendors: VendorPortalStore,
     @Inject(VENDOR_PORTAL_RFQ_STORE) private readonly store: VendorPortalRfqStore,
+    private readonly documents: DocumentsService,
   ) {}
 
   /** The open RFQs the caller's vendor is invited to in the acting entity. */
@@ -43,6 +45,11 @@ export class VendorPortalRfqService {
     const found = await this.store.loadOpenRfq(p, id);
     if (found === undefined) throw notFound();
     return toRfqView(found.rfq, found.lines);
+  }
+
+  /** A 60 s link to one clean file shared on an open RFQ the caller's vendor is invited to; the one 404 otherwise. */
+  fileLink(_rfqId: string, _documentId: string): Promise<SignedLinkDto> {
+    throw new Error('not implemented');
   }
 
   /**

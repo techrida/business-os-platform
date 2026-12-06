@@ -10,6 +10,7 @@ import {
   WorkflowSpecSchema,
   type ListRfqsQuery,
   type RecommendQuotationBody,
+  type ReviseVendorQuotationBody,
   type RfqListItem,
   type RfqSubmissionItem,
   type VendorEmailNotice,
@@ -587,6 +588,20 @@ export class SourcingService {
       );
       return done.response;
     });
+  }
+
+  /**
+   * Records a revised quotation of the same vendor on an open RFQ before its deadline: a new row with revision_no + 1;
+   * the old one keeps its lines and totals and points at the new one. 409 quotation_recommended for the recommended
+   * quotation, invalid_transition for a superseded one or an RFQ that is not open.
+   */
+  reviseQuotation(
+    _rfqId: string,
+    _quotationId: string,
+    _body: ReviseVendorQuotationBody,
+    _idempotencyKey: string,
+  ): Promise<QuotationDto> {
+    throw new Error('not implemented');
   }
 
   /** Writes (or replaces) the caller's scores of one quotation of the RFQ. */

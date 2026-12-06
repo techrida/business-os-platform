@@ -15,7 +15,8 @@ import { and, asc, eq } from 'drizzle-orm';
 import { scopeWhereFor } from '../../platform/authz/authz.service';
 import type { Principal, ScopableTable } from '../../platform/authz/principal';
 import { DB, type Db } from '../../platform/db/db.module';
-import type { RfqLineSource, RfqSource } from './portal-vendor-rfq.views';
+import type { TxScope } from '../../platform/db/tx';
+import type { RfqFileSource, RfqLineSource, RfqSource } from './portal-vendor-rfq.views';
 
 const ACTION = 'portal.vendor.read' as const;
 
@@ -29,11 +30,13 @@ const INVITATIONS = {
 export interface VendorPortalRfqStore {
   /** Every open RFQ `p`'s vendor is invited to in the acting entity, soonest deadline first. */
   listOpenRfqs(p: Principal): Promise<RfqSource[]>;
-  /** One open RFQ `p`'s vendor is invited to, with its lines; undefined for any other id. */
+  /** One open RFQ `p`'s vendor is invited to, with its lines and its entity; undefined for any other id. */
   loadOpenRfq(
     p: Principal,
     id: string,
-  ): Promise<{ rfq: RfqSource; lines: RfqLineSource[] } | undefined>;
+  ): Promise<{ rfq: RfqSource; lines: RfqLineSource[]; scope: TxScope } | undefined>;
+  /** The files shared on the RFQ whose newest version is clean. */
+  listCleanFiles(scope: TxScope, rfqId: string): Promise<RfqFileSource[]>;
 }
 
 export const VENDOR_PORTAL_RFQ_STORE = Symbol('VENDOR_PORTAL_RFQ_STORE');
@@ -63,7 +66,7 @@ export class DrizzleVendorPortalRfqStore implements VendorPortalRfqStore {
   async loadOpenRfq(
     p: Principal,
     id: string,
-  ): Promise<{ rfq: RfqSource; lines: RfqLineSource[] } | undefined> {
+  ): Promise<{ rfq: RfqSource; lines: RfqLineSource[]; scope: TxScope } | undefined> {
     const [row] = await this.db
       .select({
         ...rfqColumns,
@@ -93,6 +96,14 @@ export class DrizzleVendorPortalRfqStore implements VendorPortalRfqStore {
         ),
       )
       .orderBy(asc(purchaseRequestLines.lineNo));
-    return { rfq: { id: row.id, number: row.number, deadline: row.deadline }, lines };
+    return {
+      rfq: { id: row.id, number: row.number, deadline: row.deadline },
+      lines,
+      scope: { tenantId: row.tenantId, organizationId: row.organizationId },
+    };
+  }
+
+  listCleanFiles(_scope: TxScope, _rfqId: string): Promise<RfqFileSource[]> {
+    throw new Error('not implemented');
   }
 }
