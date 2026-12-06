@@ -26,6 +26,7 @@ import { AnyAuthenticated } from '../authz/decorators';
 import { RoleCache } from '../authz/role-cache';
 import { type ResolvedUser, UserDirectory } from '../authz/user-directory';
 import { DB } from '../db/db.module';
+import { SYSTEM_DB } from '../db/system-db';
 import { MetricsService } from '../obs/metrics.service';
 import { TenancyModule } from './tenancy.module';
 
@@ -65,7 +66,14 @@ const fakeDb = {
 };
 
 @Global()
-@Module({ providers: [{ provide: DB, useValue: fakeDb }], exports: [DB] })
+@Module({
+  // IdpOrgResolver reads through SYSTEM_DB (X-T03); the same fake answers both.
+  providers: [
+    { provide: DB, useValue: fakeDb },
+    { provide: SYSTEM_DB, useValue: fakeDb },
+  ],
+  exports: [DB, SYSTEM_DB],
+})
 class FakeDbModule {}
 
 /** Stands in for the global UsersModule and AuthzModule, which provide these two in the app. */
