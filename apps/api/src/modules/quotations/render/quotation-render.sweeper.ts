@@ -58,6 +58,7 @@ import {
 } from '../../../platform/db/tx';
 import type { DocumentsService } from '../../../platform/documents/documents.service';
 import type { SettingsService } from '../../../platform/settings/settings.service';
+import { termNameFor } from '../approval/payment-term-snapshot';
 import { QUOTATION_OWNER_TYPE, QUOTATION_RENDER_JOB_PREFIX } from '../quotation-owner.policy';
 import {
   quotationPdfFilename,
@@ -536,6 +537,7 @@ export function drizzleRenderStore(db: Db): RenderStore {
       const [found] = await tx
         .select({
           documentStyle: quotationVersions.documentStyle,
+          paymentTermSnapshot: quotationVersions.paymentTermSnapshot,
           id: quotationVersions.id,
           quotationId: quotationVersions.quotationId,
           revisionNo: quotationVersions.revisionNo,
@@ -565,7 +567,7 @@ export function drizzleRenderStore(db: Db): RenderStore {
         .where(ownVersion(c))
         .limit(1);
       if (found === undefined) return undefined;
-      const { documentStyle, ...version } = found;
+      const { documentStyle, paymentTermSnapshot, ...version } = found;
 
       const [quotation] = await tx
         .select({
@@ -620,6 +622,7 @@ export function drizzleRenderStore(db: Db): RenderStore {
           )
           .limit(1);
       }
+      paymentTerm = termNameFor(paymentTermSnapshot, paymentTerm);
 
       const lines = await tx
         .select({

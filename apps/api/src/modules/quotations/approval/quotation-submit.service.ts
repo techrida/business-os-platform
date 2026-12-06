@@ -69,6 +69,7 @@ import {
   materialFieldsOf,
   snapshotSha256,
 } from './quotation-approval-snapshot';
+import { paymentTermSnapshotOf } from './payment-term-snapshot';
 import { QuotationSubmitCaller } from './quotation-submit.caller';
 import { QUOTATION_VERSION_DOCUMENT_TYPE } from './quotation-version.subject';
 
@@ -516,6 +517,7 @@ export class QuotationSubmitService {
 
     // One statement moves the status and writes both hashes with the FX snapshot and NPR amounts (S2's
     // quotation_versions_snapshot_check); the priced values are the read-back ones, so nothing material changes.
+    const termSnapshot = await paymentTermSnapshotOf(tx, scope, version.paymentTermId);
     const submitted = await updateVersioned(tx, quotationVersions, version.id, repriced.version, {
       status: 'submitted',
       fxRate: repriced.fxRate,
@@ -525,6 +527,7 @@ export class QuotationSubmitService {
       nprTaxableAmount: repriced.nprTaxableAmount,
       contentSha256: contentHash,
       snapshotSha256: snapshotHash,
+      paymentTermSnapshot: termSnapshot,
       submittedAt: i.now,
       updatedAt: i.now,
     });

@@ -6,6 +6,7 @@
 // (`renderedScanStatus`); this file never guesses it.
 import {
   PaymentMilestoneSchema,
+  PaymentTermSnapshotSchema,
   type DocumentVersionStatus,
   type Discount,
   type NprSnapshot,
@@ -165,7 +166,8 @@ export function toQuotationVersionDto(parts: QuotationVersionParts): QuotationVe
     termsAndConditions: v.termsAndConditions,
     deliveryTimeline: v.deliveryTimeline,
     paymentTermId: v.paymentTermId,
-    paymentTermSnapshot: null,
+    paymentTermSnapshot:
+      v.paymentTermSnapshot === null ? null : PaymentTermSnapshotSchema.parse(v.paymentTermSnapshot),
     // jsonb is untyped: check it against the contract instead of casting. It holds no amounts (D36): the API
     // splits the stored total over the milestones, so every screen, the PDF and the portal read the same figures.
     paymentSchedule: paymentScheduleAmounts(

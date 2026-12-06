@@ -104,6 +104,7 @@ const versionRow = (over: Partial<QuotationVersionRow> = {}): QuotationVersionRo
   renderedSha256: null,
   renderState: 'none',
   documentStyle: null,
+  paymentTermSnapshot: null,
   renderAttempts: 0,
   supersedesVersionId: null,
   supersededByVersionId: null,
