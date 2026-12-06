@@ -56,8 +56,9 @@ afterEach(() => {
 
 describe('NewPaymentPage', () => {
   it("hands the form the company's enabled currencies from the portal display read", async () => {
-    fetchMock.mockResolvedValue(
-      json({ ...defaultPortalDisplay(), enabledCurrencies: ['NPR', 'USD'] }),
+    // A fresh body per call: the page also reads /v1/me, which consumes the response it is given.
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(json({ ...defaultPortalDisplay(), enabledCurrencies: ['NPR', 'USD'] })),
     );
     const props = formProps(await page());
     expect(callOf(fetchMock).url).toBe('http://api:3001/v1/portal/display');
@@ -82,7 +83,7 @@ describe('NewPaymentPage', () => {
               orgKind: 'customer',
               partyId: session.partyId,
               roles: [],
-              correlationId: 'c-1',
+              correlationId: 'corr-0001',
               permissions: [],
             })
           : json(defaultPortalDisplay()),
