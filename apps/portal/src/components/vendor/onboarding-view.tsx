@@ -17,9 +17,12 @@ import { KYC_DOC_LABEL, KYC_STATE_LOOK, VENDOR_STATUS_LOOK } from './vendor-stat
 export function OnboardingView({
   view,
   display,
+  poAwaitingAnswer,
 }: {
   view: VendorPortalOnboardingView;
   display?: PortalDisplay;
+  /** A purchase order waits for the vendor's answer (unit S07). */
+  poAwaitingAnswer?: boolean;
 }) {
   const { day } = displayFormat(display);
   const look = VENDOR_STATUS_LOOK[view.status];
@@ -36,6 +39,12 @@ export function OnboardingView({
         </div>
         <p className={styles.summary}>{look.summary}</p>
       </Card>
+      {poAwaitingAnswer ? (
+        <p className={styles.summary}>
+          A purchase order needs your answer.{' '}
+          <Link href="/vendor/purchase-orders">Open purchase orders</Link>
+        </p>
+      ) : null}
 
       {view.detailsChanged ? (
         <DetailsChangedNote detailsChanged={view.detailsChanged} {...(display && { display })} />
