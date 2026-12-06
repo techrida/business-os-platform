@@ -19,6 +19,8 @@ export function amountText(amount: string | null, currency: string | null): stri
 
 /** One earlier bill or submission, e.g. `Bill BILL-2083/84-00005 (NPR 1,13,000.00)`. */
 export function duplicateText(d: InvoiceDuplicate): string {
+  // `=== false`: a duplicate from an older API, or an unparsed fixture, has no `readable` and reads as readable.
+  if (d.readable === false) return HIDDEN_BILL_NOTICE;
   const what =
     d.kind === 'bill'
       ? d.number !== null
