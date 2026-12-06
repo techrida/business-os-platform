@@ -59,7 +59,9 @@ export function ShellNav({
               className={`${styles.groupLabel} ${styles.groupToggle}`}
               aria-expanded={open}
               aria-controls={listId}
-              onClick={() => toggle(group.id)}
+              // While the menu is searched every matching group is shown open; the stored choice stays as it was.
+              aria-disabled={searching || undefined}
+              onClick={searching ? undefined : () => toggle(group.id)}
             >
               <span>{group.label}</span>
               <Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} />
