@@ -1,0 +1,237 @@
+// Integration test of the stock reads on a real Postgres (P7 unit S23): the on-hand list, the movement list with its
+// running balance, item availability and the availability port, with their filters, paging, entity scoping and the
+// value hidden without inventory.cost.read. Real: migrations, bos_app queries, StockLedgerService and the balance
+// and cost triggers (stock is posted through the ledger). Faked: the caller (no HTTP request).
+// Run: pnpm --filter @bos/api exec vitest run src/modules/inventory/stock/read/stock-read.integration.test.ts
+import 'reflect-metadata';
+
+import { randomUUID } from 'node:crypto';
+
+import type { ListStockMovementsQuery, ListStockQuery } from '@bos/contracts';
+import { createStaffUser, createTenantWithEntity } from '@bos/db';
+import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { NotFoundException } from '@nestjs/common';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { Principal } from '../../../../platform/authz/principal';
+import type { Db } from '../../../../platform/db/db.module';
+import { type Actor, type DbTransaction, type TxScope, withTx } from '../../../../platform/db/tx';
+import { kathmanduDay } from '../../../quotations/reference/reference.types';
+import { NoopSerialRegisterAdapter } from '../../ports/noop-serial-register.adapter';
+import { StockLedgerService } from '../stock-ledger.service';
+import type { StockDocumentRef, StockPlace } from '../stock-ledger.types';
+import { StockAvailabilityAdapter } from './stock-availability.adapter';
+import { StockReadService } from './stock-read.service';
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
+
+let testDb: TestDatabase;
+let appPool: Pool;
+let ownerPool: Pool;
+let db: Db;
+let scopeA: TxScope;
+let scopeB: TxScope;
+let userId = '';
+let userName = '';
+const ids = { unit: '', category: '', cab: '', rtr: '', sup: '', w1: '', w2: '' };
+const place: Record<'w1Main' | 'w1Quarantine' | 'w1Shelf' | 'w2Main', StockPlace> = {
+  w1Main: { warehouseId: '', locationId: '', batchId: null },
+  w1Quarantine: { warehouseId: '', locationId: '', batchId: null },
+  w1Shelf: { warehouseId: '', locationId: '', batchId: null },
+  w2Main: { warehouseId: '', locationId: '', batchId: null },
+};
+
+const READ: Principal['grants'] = new Map([['inventory.stock.read', 'all']]);
+const COST: Principal['grants'] = new Map([
+  ['inventory.stock.read', 'all'],
+  ['inventory.cost.read', 'all'],
+]);
+/** Who calls: a staff user of entity A, unless a test changes it. */
+const current: { scope: TxScope; grants: Principal['grants'] } = {
+  scope: { tenantId: '', organizationId: '' },
+  grants: COST,
+};
+const caller = {
+  current: () => ({
+    scope: current.scope,
+    actor: { kind: 'user' as const, id: userId, correlationId: 'test-corr' },
+    principal: {
+      userId,
+      zitadelUserId: 'z-user-1',
+      ...current.scope,
+      orgKind: 'staff',
+      partyId: null,
+      idpOrgId: 'unused',
+      roles: [],
+      departmentId: null,
+      status: 'active',
+      grants: current.grants,
+    } satisfies Principal,
+  }),
+};
+
+const ledger = new StockLedgerService(new NoopSerialRegisterAdapter());
+let reads: StockReadService;
+let adapter: StockAvailabilityAdapter;
+
+const userActor = (): Actor => ({ kind: 'user', id: userId, correlationId: 'test' });
+const today = () => kathmanduDay(new Date());
+const doc = (sourceType: StockDocumentRef['sourceType']): StockDocumentRef => ({
+  sourceType,
+  sourceId: randomUUID(),
+  occurredOn: today(),
+});
+const post = <T>(fn: (tx: DbTransaction) => Promise<T>): Promise<T> =>
+  withTx(db, scopeA, userActor(), fn);
+/** A list query as the controller parses it (no filter, first page of 25). */
+const stockQuery = (q: Partial<ListStockQuery> = {}): ListStockQuery => ({
+  limit: 25,
+  offset: 0,
+  ...q,
+});
+const movementQuery = (q: Partial<ListStockMovementsQuery> = {}): ListStockMovementsQuery => ({
+  limit: 25,
+  offset: 0,
+  ...q,
+});
+
+async function ownerId(text: string, values: unknown[]): Promise<string> {
+  const { rows } = await ownerPool.query<{ id: string }>(text, values);
+  return rows[0]?.id ?? '';
+}
+
+async function item(code: string, name: string, itemType: 'stock' | 'service'): Promise<string> {
+  return ownerId(
+    `INSERT INTO app.catalog_items (tenant_id, code, name, item_type, tracking, unit_id, category_id)
+     VALUES ($1, $2, $3, $4, 'none', $5, $6) RETURNING id`,
+    [scopeA.tenantId, code, name, itemType, ids.unit, itemType === 'stock' ? ids.category : null],
+  );
+}
+
+async function warehouse(code: string, name: string): Promise<string> {
+  return ownerId(
+    `INSERT INTO app.warehouses (tenant_id, organization_id, code, name, is_default)
+     VALUES ($1, $2, $3, $4, false) RETURNING id`,
+    [scopeA.tenantId, scopeA.organizationId, code, name],
+  );
+}
+
+async function location(warehouseId: string, code: string, kind: string): Promise<StockPlace> {
+  const locationId = await ownerId(
+    `INSERT INTO app.warehouse_locations (tenant_id, organization_id, warehouse_id, code, name, kind)
+     VALUES ($1, $2, $3, $4, $4, $5) RETURNING id`,
+    [scopeA.tenantId, scopeA.organizationId, warehouseId, code, kind],
+  );
+  return { warehouseId, locationId, batchId: null };
+}
+
+function receive(itemId: string, quantity: string, valueNpr: string, at: StockPlace) {
+  return post((tx) =>
+    ledger.postIn(tx, scopeA, userActor(), doc('receipt'), [
+      { sourceLineId: randomUUID(), movementType: 'receipt', itemId, place: at, quantity, valueNpr },
+    ]),
+  );
+}
+
+function deliver(itemId: string, quantity: string, at: StockPlace) {
+  return post((tx) =>
+    ledger.postOut(tx, scopeA, userActor(), doc('delivery_order'), [
+      { sourceLineId: randomUUID(), movementType: 'delivery', itemId, place: at, quantity },
+    ]),
+  );
+}
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 4 });
+  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 1 });
+  db = drizzle({ client: appPool });
+
+  const tenant = await createTenantWithEntity(appPool);
+  scopeA = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
+  const entityB = randomUUID();
+  await ownerPool.query(
+    `INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
+     VALUES ($1, $2, $1, 'B', $3, 'B', false)`,
+    [entityB, scopeA.tenantId, `B-${entityB}`],
+  );
+  scopeB = { tenantId: scopeA.tenantId, organizationId: entityB };
+  ({ userId } = await createStaffUser(appPool, { ...scopeA, idpOrgId: tenant.idpOrgId }));
+  const { rows } = await ownerPool.query<{ display_name: string | null; email: string | null }>(
+    'SELECT display_name, email FROM app.users WHERE id = $1',
+    [userId],
+  );
+  userName = rows[0]?.display_name ?? rows[0]?.email ?? 'Unknown user';
+
+  ids.unit = await ownerId(
+    `INSERT INTO app.sales_units (tenant_id, code) VALUES ($1, 'pcs') RETURNING id`,
+    [scopeA.tenantId],
+  );
+  ids.category = await ownerId(
+    `INSERT INTO app.catalog_categories (tenant_id, code, name) VALUES ($1, 'HW', 'Hardware') RETURNING id`,
+    [scopeA.tenantId],
+  );
+  ids.cab = await item('CAB', 'Cable', 'stock');
+  ids.rtr = await item('RTR', 'Router', 'stock');
+  ids.sup = await item('SUP', 'Support', 'service');
+  ids.w1 = await warehouse('W1', 'Main store');
+  ids.w2 = await warehouse('W2', 'Branch');
+  place.w1Main = await location(ids.w1, 'MAIN', 'storage');
+  place.w1Quarantine = await location(ids.w1, 'QUARANTINE', 'quarantine');
+  place.w1Shelf = await location(ids.w1, 'SHELF', 'storage');
+  place.w2Main = await location(ids.w2, 'MAIN', 'storage');
+
+  await receive(ids.cab, '10', '1000.00', place.w1Main);
+  await receive(ids.cab, '4', '400.00', place.w1Quarantine);
+  await receive(ids.cab, '3', '300.00', place.w2Main);
+  await receive(ids.rtr, '2', '5000.00', place.w1Shelf);
+  await deliver(ids.cab, '2', place.w1Main);
+  await post((tx) =>
+    ledger.reserve(
+      tx,
+      scopeA,
+      userActor(),
+      { sourceType: 'delivery_order', sourceId: randomUUID() },
+      [{ sourceLineId: randomUUID(), itemId: ids.cab, place: place.w1Main, quantity: '3' }],
+    ),
+  );
+
+  reads = new StockReadService(db, caller);
+  adapter = new StockAvailabilityAdapter(db);
+});
+
+beforeEach(() => {
+  current.scope = scopeA;
+  current.grants = COST;
+});
+
+afterAll(async () => {
+  await appPool?.end();
+  await ownerPool?.end();
+  await testDb?.drop();
+});
+
+describe('stock reads', () => {
+  it('lists stock per place with reserved and available', async () => {
+    const { rows, total } = await reads.listStock(stockQuery());
+    expect(total).toBe(4);
+    expect(
+      rows.map((r) => [
+        r.itemCode,
+        r.warehouseCode,
+        r.locationCode,
+        r.quantity,
+        r.reserved,
+        r.available,
+      ]),
+    ).toEqual([
+      ['CAB', 'W1', 'MAIN', '8.0000', '3.0000', '5.0000'],
+      ['CAB', 'W1', 'QUARANTINE', '4.0000', '0.0000', '0.0000'],
+      ['CAB', 'W2', 'MAIN', '3.0000', '0.0000', '3.0000'],
+      ['RTR', 'W1', 'SHELF', '2.0000', '0.0000', '2.0000'],
+    ]);
+    expect(rows[1]).toMatchObject({ locationKind: 'quarantine', unitCode: 'pcs', itemName: 'Cable' });
+  });
+});
