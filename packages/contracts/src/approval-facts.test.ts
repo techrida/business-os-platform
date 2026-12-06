@@ -9,4 +9,15 @@ describe('APPROVAL_FACTS', () => {
     const keys = list.map((f) => f.key);
     expect(new Set(keys).size).toBe(keys.length);
   });
+
+  it('a choice fact has options and no other fact has them', () => {
+    for (const list of Object.values(APPROVAL_FACTS)) {
+      for (const fact of list) {
+        const hasOptions = Array.isArray(fact.options) && fact.options.length > 0;
+        expect(hasOptions, fact.key).toBe(fact.kind === 'choice');
+        const values = (fact.options ?? []).map((o) => o.value);
+        expect(new Set(values).size, fact.key).toBe(values.length);
+      }
+    }
+  });
 });
