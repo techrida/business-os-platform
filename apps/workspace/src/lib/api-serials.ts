@@ -17,23 +17,23 @@ const SERIALS_PATH = '/v1/inventory/serials';
 const BATCHES_PATH = '/v1/inventory/batches';
 
 export interface SerialListParams {
-  q?: string;
-  itemId?: string;
-  status?: readonly StockSerialStatus[];
-  warehouseId?: readonly string[];
-  locationId?: string;
-  customerPartyId?: string;
-  salesOrderId?: string;
-  projectId?: string;
-  warrantyEndsBy?: string;
+  q?: string | undefined;
+  itemId?: string | undefined;
+  status?: readonly StockSerialStatus[] | undefined;
+  warehouseId?: readonly string[] | undefined;
+  locationId?: string | undefined;
+  customerPartyId?: string | undefined;
+  salesOrderId?: string | undefined;
+  projectId?: string | undefined;
+  warrantyEndsBy?: string | undefined;
   limit: number;
   offset: number;
 }
 
 export interface BatchListParams {
-  q?: string;
-  itemId?: string;
-  expiringBefore?: string;
+  q?: string | undefined;
+  itemId?: string | undefined;
+  expiringBefore?: string | undefined;
   limit: number;
   offset: number;
 }

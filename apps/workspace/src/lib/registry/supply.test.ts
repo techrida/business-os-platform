@@ -43,7 +43,7 @@ describe('Supply registry (S00)', () => {
     }
   });
 
-  it('declares the twelve tabs, Items (S20) and Warehouses (S21) ready', () => {
+  it('declares the twelve tabs, Items (S20), Warehouses (S21) and Serials and batches (S24) ready', () => {
     const tab = (
       id: string,
       entry: string,
@@ -77,6 +77,7 @@ describe('Supply registry (S00)', () => {
         '/inventory/serials',
         30,
         'inventory.stock.read',
+        true,
       ),
       tab(
         'supply.stock.reorder',
