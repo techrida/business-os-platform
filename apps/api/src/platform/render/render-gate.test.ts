@@ -46,4 +46,21 @@ describe('RenderGate', () => {
     expect(peak.max).toBe(1);
     expect(gate.inFlight()).toBe(0);
   });
+
+  it('runs two at once with limit 2', async () => {
+    const gate = new RenderGate(2);
+    const peak = { max: 0 };
+    const calls = ['a', 'b', 'c'].map((v) => manualCall(gate, v, peak));
+    await settle();
+    expect(calls.map((c) => c.started)).toEqual([true, true, false]);
+    expect(gate.inFlight()).toBe(2);
+    calls[0]!.resolve();
+    await settle();
+    expect(calls[2]!.started).toBe(true);
+    calls[1]!.resolve();
+    calls[2]!.resolve();
+    expect(await Promise.all(calls.map((c) => c.result))).toEqual(['a', 'b', 'c']);
+    expect(peak.max).toBe(2);
+    expect(gate.inFlight()).toBe(0);
+  });
 });
