@@ -657,4 +657,19 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       inTx(app, scope, (c) => c.query('DELETE FROM app.gl_accounts WHERE id = $1', [a])),
     ).rejects.toMatchObject(check('gl_accounts_no_delete'));
   });
+
+  it('freezes type, code and is_control once the account has a journal line', async () => {
+    const { scope, a, b } = await twoAccounts();
+    await post(scope, [dr(a, '100.00'), cr(b, '100.00')]);
+    for (const sql of [
+      `UPDATE app.gl_accounts SET code = 'NEW-1' WHERE id = $1`,
+      `UPDATE app.gl_accounts SET type = 'liability' WHERE id = $1`,
+      'UPDATE app.gl_accounts SET is_control = true WHERE id = $1',
+    ]) {
+      await expect(
+        inTx(app, scope, (c) => c.query(sql, [a])),
+        sql,
+      ).rejects.toMatchObject(check('gl_accounts_frozen'));
+    }
+  });
 });
