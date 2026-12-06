@@ -110,4 +110,9 @@ describe('resolvePublicHttpsUrl', () => {
     await expect(resolvePublicHttpsUrl(url, neverLookup())).rejects.toThrow(NON_PUBLIC);
   });
 
+  it('refuses a lookup answer that is not an IP address', async () => {
+    await expect(
+      resolvePublicHttpsUrl('https://hooks.example.com/x', lookupGiving([{ address: 'nonsense', family: 4 }])),
+    ).rejects.toThrow(NON_PUBLIC);
+  });
 });
