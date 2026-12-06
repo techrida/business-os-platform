@@ -21,6 +21,7 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { checkAudit } from './check-audit.js';
+import { checkRls, describeRlsViolations } from './check-rls.js';
 import { checkTenancy, describeViolations } from './check-tenancy.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
@@ -74,5 +75,16 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
 
   it('passes checkAudit()', async () => {
     await expect(checkAudit(owner)).resolves.toEqual([]);
+  });
+
+  it('passes checkRls() and has the tenant_isolation policy on the five tables', async () => {
+    const violations = await checkRls(owner);
+    expect(violations, describeRlsViolations(violations)).toEqual([]);
+    const { rows } = await owner.query<{ tablename: string }>(
+      `SELECT tablename FROM pg_policies
+        WHERE schemaname = 'app' AND policyname = 'tenant_isolation' AND tablename = ANY($1)`,
+      [[...GL_TABLES]],
+    );
+    expect(rows.map((r) => r.tablename).sort()).toEqual([...GL_TABLES].sort());
   });
 });
