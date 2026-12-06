@@ -70,13 +70,13 @@ x-ca-mount: &ca-mount
   bind:
     create_host_path: false
 
-# Every service starts from this (U3-07): no Linux capabilities unless a service adds one below, no privilege gain
-# through setuid programs, and at most 256 processes. A service that needs a capability lists it in cap_add with a
-# comment saying why.
+# Every service starts from this (U3-07): no Linux capabilities unless a service adds one below, and no privilege
+# gain through setuid programs. A service that needs a capability lists it in cap_add with a comment saying why.
+# The process cap (256, gotenberg 512) is `pids` under each service's deploy limits: compose refuses `pids_limit` on a
+# service that also has deploy limits.
 x-hardened: &hardened
   security_opt: ['no-new-privileges:true']
   cap_drop: [ALL]
-  pids_limit: 256
 
 networks:
   # edge: everything that talks through Caddy. Caddy carries aliases for the public hostnames, so a container
@@ -217,6 +217,7 @@ services:
       resources:
         limits:
           memory: 1024M
+          pids: 256
 
   # Scheduled backups: one incr a day, one full a week (infra/backup/backup-scheduler.sh). Same image as postgres
   # (it has pgbackrest). It reads the data directory (read-only) and talks to Postgres over the shared socket volume,
@@ -271,6 +272,7 @@ services:
       resources:
         limits:
           memory: 64M
+          pids: 256
 
   valkey:
     <<: *hardened
@@ -324,6 +326,7 @@ services:
       resources:
         limits:
           memory: 256M
+          pids: 256
 
   # OIDC login state (state, nonce, PKCE verifier; CR-03) on its own server. maxmemory is per server, so a separate
   # DB index on `valkey` would not stop a flood of login attempts from filling the queue store. Here the flood can
@@ -371,6 +374,7 @@ services:
       resources:
         limits:
           memory: 64M
+          pids: 256
 
   zitadel-api:
     <<: *hardened
@@ -435,6 +439,7 @@ services:
       resources:
         limits:
           memory: 960M
+          pids: 256
 
   zitadel-login:
     <<: *hardened
@@ -479,6 +484,7 @@ services:
       resources:
         limits:
           memory: 512M
+          pids: 256
 
   caddy:
     <<: *hardened
@@ -530,6 +536,7 @@ services:
       resources:
         limits:
           memory: 128M
+          pids: 256
 
   # ---------------------------------------------------------------- files
   clamav:
@@ -576,6 +583,7 @@ services:
       resources:
         limits:
           memory: 1792M
+          pids: 256
 
   # ---------------------------------------------------------------- app
   migrate:
@@ -595,6 +603,7 @@ services:
       resources:
         limits:
           memory: 256M
+          pids: 256
 
   api:
     <<: *hardened
@@ -668,6 +677,7 @@ services:
       resources:
         limits:
           memory: 512M
+          pids: 256
 
   worker:
     <<: *hardened
@@ -740,6 +750,7 @@ services:
       resources:
         limits:
           memory: 512M
+          pids: 256
 
   workspace:
     <<: *hardened
@@ -799,6 +810,7 @@ services:
       resources:
         limits:
           memory: 512M
+          pids: 256
 
   # Customer portal (apps/portal, Next.js backend-for-frontend), same shape as workspace. Sessions use the same Valkey
   # servers but its own encryption key and key id (the two apps never share one).
@@ -861,6 +873,7 @@ services:
       resources:
         limits:
           memory: 512M
+          pids: 256
 
   # PDF rendering (HTML to PDF through headless Chromium). The worker calls it as http://gotenberg:3000.
   # Pinned to 8.40.0, the newest 8.x when this was written (the `8` tag pointed at the same digest). The stock image
@@ -869,8 +882,6 @@ services:
   # fetch a remote URL, so render templates must be self-contained (inline CSS, no external images).
   gotenberg:
     <<: *hardened
-    # Chromium starts many processes per render.
-    pids_limit: 512
     profiles: [app]
     image: gotenberg/gotenberg:8.40.0@sha256:53073e798c8ef39ea2187e44cb67bab77894ea2509100b94c4fe3b461f7b2996
     healthcheck:
@@ -885,6 +896,8 @@ services:
       resources:
         limits:
           memory: 512M
+          # Chromium starts many processes per render.
+          pids: 512
 
   # ---------------------------------------------------------------- tools (one-shot: docker compose run --rm <name>)
   # seed-zitadel (the dev seed: personas, .dev outputs) and k6 (load tests, .dev and perf mounts) are defined in
@@ -915,6 +928,7 @@ services:
       resources:
         limits:
           memory: 1024M
+          pids: 256
 
   # ---------------------------------------------------------------- obs
   prometheus:
@@ -934,3 +948,4 @@ services:
       resources:
         limits:
           memory: 256M
+          pids: 256
