@@ -311,6 +311,14 @@ class SelfApprovalRefused extends Error {
   }
 }
 
+/** Freezes `value` and every object and array inside it; returns `value`. */
+function deepFreeze<T>(value: T): T {
+  if (value === null || typeof value !== 'object') return value;
+  for (const inner of Object.values(value)) deepFreeze(inner);
+  Object.freeze(value);
+  return value;
+}
+
 @Injectable()
 export class ApprovalsService {
   private readonly subjects = new Map<string, ApprovalSubject>();
@@ -2171,8 +2179,9 @@ export class ApprovalsService {
   }
 
   /**
-   * `frozenSpec` for several versions in at most one statement. A frozen version never changes, so a spec read once
-   * stays in a small least-recently-used map and costs no statement the next time. Callers must not mutate it.
+   * `frozenSpec` for several versions of one tenant in at most one statement. A frozen version never changes, so a
+   * spec read once stays in a small least-recently-used map keyed by tenant and version. The cached spec is deeply
+   * frozen: a caller that tries to change it gets a TypeError.
    */
   async frozenSpecs(
     q: Q,
@@ -2182,24 +2191,25 @@ export class ApprovalsService {
     const found = new Map<string, WorkflowSpec>();
     const missing: string[] = [];
     for (const id of versionIds) {
-      const cached = this.specCache.get(id);
+      const key = `${tenantId}:${id}`;
+      const cached = this.specCache.get(key);
       if (cached === undefined) {
         missing.push(id);
         continue;
       }
       // Re-insert so the map's order stays oldest-used first.
-      this.specCache.delete(id);
-      this.specCache.set(id, cached);
+      this.specCache.delete(key);
+      this.specCache.set(key, cached);
       found.set(id, cached);
     }
     if (missing.length === 0) return found;
     const rows = await q
       .select({ id: workflowVersions.id, spec: workflowVersions.spec })
       .from(workflowVersions)
-      .where(inArray(workflowVersions.id, missing));
+      .where(and(inArray(workflowVersions.id, missing), eq(workflowVersions.tenantId, tenantId)));
     for (const row of rows) {
-      const spec = WorkflowSpecSchema.parse(row.spec);
-      this.specCache.set(row.id, spec);
+      const spec = deepFreeze(WorkflowSpecSchema.parse(row.spec));
+      this.specCache.set(`${tenantId}:${row.id}`, spec);
       found.set(row.id, spec);
     }
     for (const id of missing) {
