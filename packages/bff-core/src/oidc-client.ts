@@ -376,22 +376,25 @@ export interface OidcClient {
   readonly SIGNED_IN_COOKIE: string;
   /** Same 30 days as SIGNED_OUT_COOKIE, for the same reason: no ZITADEL session can outlive the marker. */
   readonly SIGNED_IN_COOKIE_MAX_AGE: number;
-  getOidcConfig(): Promise<client.Configuration>;
-  __resetOidcForTests(): void;
-  getOidcRedis(): Redis;
-  __setOidcRedisForTests(redis: Redis | undefined): void;
-  beginLogin(o: BeginLoginOptions): Promise<{ url: URL; binding: string }>;
-  completeLogin(callbackUrl: URL, bindingCookie: string | undefined): Promise<CompletedLogin>;
-  foreignIssuer(callbackUrl: URL): Promise<boolean>;
-  settleLogin(state: string, binding: string, outcome: LoginOutcome): Promise<void>;
-  awaitLoginOutcome(
+  readonly getOidcConfig: () => Promise<client.Configuration>;
+  readonly __resetOidcForTests: () => void;
+  readonly getOidcRedis: () => Redis;
+  readonly __setOidcRedisForTests: (redis: Redis | undefined) => void;
+  readonly beginLogin: (o: BeginLoginOptions) => Promise<{ url: URL; binding: string }>;
+  readonly completeLogin: (
+    callbackUrl: URL,
+    bindingCookie: string | undefined,
+  ) => Promise<CompletedLogin>;
+  readonly foreignIssuer: (callbackUrl: URL) => Promise<boolean>;
+  readonly settleLogin: (state: string, binding: string, outcome: LoginOutcome) => Promise<void>;
+  readonly awaitLoginOutcome: (
     state: string | null,
     bindingCookie: string | undefined,
     waitMs?: number,
-  ): Promise<LoginOutcome | null>;
-  refreshTokens(refreshToken: string): Promise<OidcTokens>;
-  endSessionUrl(options?: { idTokenHint?: string }): Promise<URL>;
-  idleSignInLocation(returnTo: string): string;
+  ) => Promise<LoginOutcome | null>;
+  readonly refreshTokens: (refreshToken: string) => Promise<OidcTokens>;
+  readonly endSessionUrl: (options?: { idTokenHint?: string }) => Promise<URL>;
+  readonly idleSignInLocation: (returnTo: string) => string;
 }
 
 /** One app's sign-in client. The facade in each app passes its cookie names, env and app checks. */

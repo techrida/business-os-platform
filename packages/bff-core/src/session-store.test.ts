@@ -65,7 +65,7 @@ function store(
   >,
 ): SessionStore<Session> {
   const created = createSessionStore({
-    cookies: async () => jar,
+    cookies: () => Promise.resolve(jar),
     cache: (fn) => fn,
     env: () => TEST_ENV,
     refreshTokens: vi.fn(),
@@ -125,7 +125,7 @@ describe('createSessionStore', () => {
       ...BASE,
       orgKind: 'staff',
       partyId: 'x',
-    } as NewSessionData);
+    });
 
     const keys = (await redis.keys('*')).filter((key) => key.includes(':sess:'));
     expect(keys).toHaveLength(1);

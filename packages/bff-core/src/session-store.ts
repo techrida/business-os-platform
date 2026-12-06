@@ -142,18 +142,18 @@ export interface GetSessionOptions {
 
 export interface SessionStore<S extends Session> {
   readonly SESSION_COOKIE: string;
-  getRedis(): Redis;
-  __setRedisForTests(client: Redis | undefined): void;
-  createSession(
+  readonly getRedis: () => Redis;
+  readonly __setRedisForTests: (client: Redis | undefined) => void;
+  readonly createSession: (
     data: NewSessionData,
     seen?: { ip?: string | null; userAgent?: string | null },
-  ): Promise<string>;
-  setSessionCookie(id: string): Promise<void>;
-  clearSessionCookie(): Promise<void>;
-  destroySession(id: string): Promise<void>;
-  peekSession(id: string): Promise<{ idToken?: string } | null>;
-  getSession(options?: GetSessionOptions): Promise<S | null>;
-  sessionStatus(): Promise<'signed-in' | 'signed-out'>;
+  ) => Promise<string>;
+  readonly setSessionCookie: (id: string) => Promise<void>;
+  readonly clearSessionCookie: () => Promise<void>;
+  readonly destroySession: (id: string) => Promise<void>;
+  readonly peekSession: (id: string) => Promise<{ idToken?: string } | null>;
+  readonly getSession: (options?: GetSessionOptions) => Promise<S | null>;
+  readonly sessionStatus: () => Promise<'signed-in' | 'signed-out'>;
 }
 
 /** Sliding idle timeout: a session unused for this long is gone. */
