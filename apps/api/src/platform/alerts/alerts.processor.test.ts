@@ -16,4 +16,11 @@ describe('AlertsProcessor', () => {
     await processor.process(job(ALERTS_TICK_JOB));
     expect(tick).toHaveBeenCalledTimes(1);
   });
+
+  it('refuses an unknown job name', async () => {
+    const tick = vi.fn();
+    const processor = new AlertsProcessor({ tick } as unknown as AlertRuleEvaluator);
+    await expect(processor.process(job('other'))).rejects.toThrow('Unknown alerts job: other');
+    expect(tick).not.toHaveBeenCalled();
+  });
 });
