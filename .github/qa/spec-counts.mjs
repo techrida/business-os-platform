@@ -80,6 +80,16 @@ export function skipPattern(quarantine) {
   return quarantine.trim() ? `${skip}|${quarantine.trim()}` : skip;
 }
 
+/** True on a gated run: the QA workflow sets QA_TIMING to '1' only on a release pull request into main. */
+export function timingRuns(env = process.env) {
+  throw new Error('not implemented');
+}
+
+/** The given spec paths without the timing specs. Accepts paths with or without the `e2e/` prefix. */
+export function withoutTiming(files) {
+  throw new Error('not implemented');
+}
+
 function listTotal(cwd, args) {
   const out = execFileSync('pnpm', ['exec', 'playwright', 'test', '--list', ...args], {
     cwd,
