@@ -36,6 +36,7 @@ import {
   triggerLabel,
 } from '../_lib/status';
 import { BillingModeBadge } from './billing-mode-badge';
+import { RecurrenceCard } from './recurrence-card';
 import { ReleaseDelivery } from './release-delivery';
 import { releasedText } from './release-delivery-text';
 import { TimeBudgetCard } from './time-budget-card';
@@ -506,6 +507,18 @@ export default async function SalesOrderPage({
           budget={data.timeBudget}
           currency={order.currency}
           numberSystems={numberSystems}
+        />
+      ) : null}
+
+      {data.recurrence ? (
+        <RecurrenceCard
+          recurrence={data.recurrence}
+          salesOrderId={order.id}
+          currency={order.currency}
+          numberSystems={numberSystems}
+          canChange={order.status === 'confirmed' && data.can?.confirm === true}
+          idempotencyKeys={{ renew: randomUUID(), end: randomUUID() }}
+          reloadHref={path}
         />
       ) : null}
 
