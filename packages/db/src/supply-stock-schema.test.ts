@@ -532,3 +532,22 @@ describe('the same movement key cannot post twice, with or without a batch', () 
     });
   });
 });
+
+describe('movement checks refuse a wrong sign, a valued transfer and a placed revaluation', () => {
+  it('movement checks refuse a wrong sign, a valued transfer and a placed revaluation', async () => {
+    const w = await newWorld();
+    const base = { item: w.items.a, location: w.loc.main };
+    await expect(
+      insertMovement(w, { ...base, type: 'receipt', quantity: '-1', value: '0' }),
+    ).rejects.toMatchObject(refused('23514', 'stock_movements_sign_check'));
+    await expect(
+      insertMovement(w, { ...base, type: 'transfer_in', quantity: '1', value: '5.00' }),
+    ).rejects.toMatchObject(refused('23514', 'stock_movements_transfer_value_check'));
+    await expect(
+      insertMovement(w, { ...base, type: 'revaluation', quantity: '0', value: '5.00' }),
+    ).rejects.toMatchObject(refused('23514', 'stock_movements_place_check'));
+    await expect(
+      insertMovement(w, { ...base, location: null, type: 'revaluation', quantity: '1', value: '5.00' }),
+    ).rejects.toMatchObject(refused('23514', 'stock_movements_quantity_check'));
+  });
+});
