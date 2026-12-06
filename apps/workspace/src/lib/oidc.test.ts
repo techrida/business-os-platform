@@ -765,7 +765,10 @@ describe('completeLogin: the password check (X-C06)', () => {
   const fresh = { returnTo: '/', prompt: 'login', maxAge: 0, freshSignIn: true } as const;
 
   it('sends the threshold to the sign-in check', async () => {
-    const plain = await startLogin({ returnTo: '/orders' }, { authTime: NOW - 100, id_token: 'idt' });
+    const plain = await startLogin(
+      { returnTo: '/orders' },
+      { authTime: NOW - 100, id_token: 'idt' },
+    );
     await plain.finish();
     expect(checkSignIn).toHaveBeenLastCalledWith('at', 'idt', NOW - 3660);
 
@@ -819,19 +822,24 @@ describe('completeLogin: the password check (X-C06)', () => {
       'id_token_invalid',
     ],
     ['the API call failed', () => Promise.reject(new Error('down')), 'request_failed'],
-  ] as const)('a rejected or failed check aborts the sign-in: %s', async (_name, answer, reason) => {
-    vi.mocked(checkSignIn).mockImplementation(answer);
-    const login = await startLogin({ returnTo: '/orders' }, { authTime: NOW - 100, id_token: 'idt' });
-    const err = await login.finish().catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(SignInRejectedError);
-    expect((err as SignInRejectedError).reason).toBe(reason);
-    const stored = JSON.parse((await redis.get(`ws:oidc:redeem:${login.state}`)) ?? '{}') as Record<
-      string,
-      unknown
-    >;
-    expect(stored).toMatchObject({ signedIn: false });
-    expect(stored).not.toHaveProperty('location');
-  });
+  ] as const)(
+    'a rejected or failed check aborts the sign-in: %s',
+    async (_name, answer, reason) => {
+      vi.mocked(checkSignIn).mockImplementation(answer);
+      const login = await startLogin(
+        { returnTo: '/orders' },
+        { authTime: NOW - 100, id_token: 'idt' },
+      );
+      const err = await login.finish().catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(SignInRejectedError);
+      expect((err as SignInRejectedError).reason).toBe(reason);
+      const stored = JSON.parse(
+        (await redis.get(`ws:oidc:redeem:${login.state}`)) ?? '{}',
+      ) as Record<string, unknown>;
+      expect(stored).toMatchObject({ signedIn: false });
+      expect(stored).not.toHaveProperty('location');
+    },
+  );
 });
 
 describe('refreshTokens', () => {
