@@ -56,3 +56,24 @@ describe('loader and gate registries refuse duplicates', () => {
     expect(registry.gateFor('finance')).toBeUndefined();
   });
 });
+
+describe('example config and tie-out registries', () => {
+  it('example config sources keep their order and refuse a repeat', () => {
+    const registry = new ExampleConfigRegistry();
+    registry.register(source('gl_accounts'));
+    registry.register(source('posting_rule_sets'));
+    expect(() => registry.register(source('gl_accounts'))).toThrow(
+      'example config source "gl_accounts" is already registered',
+    );
+    expect(registry.sources().map((s) => s.table)).toEqual(['gl_accounts', 'posting_rule_sets']);
+  });
+
+  it('tie-outs come back in key order', () => {
+    const registry = new TieOutRegistry();
+    for (const key of ['T10', 'T2', 'T1'] as const) registry.register(tieOut(key));
+    expect(registry.checks().map((c) => c.key)).toEqual(['T1', 'T2', 'T10']);
+    expect(registry.get('T2')?.label).toBe('Check T2');
+    expect(registry.get('T3')).toBeUndefined();
+    expect(() => registry.register(tieOut('T2'))).toThrow('tie-out "T2" is already registered');
+  });
+});
