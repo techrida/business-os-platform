@@ -85,6 +85,7 @@ function reqWith(authTime?: number): AuthenticatedRequest {
 function approvalsController(current: unknown = requestAt('management'), maxAge?: number) {
   const service = {
     preview: vi.fn(() => Promise.resolve({ steps: [], blocked: true })),
+    previewRoute: vi.fn(() => Promise.resolve({ steps: [], blocked: true, warnings: [] })),
     inboxPage: vi.fn(() => Promise.resolve({ items: [], total: 0 })),
     get: vi.fn(() => Promise.resolve(current)),
     getForAction: vi.fn(() => Promise.resolve(current)),
@@ -274,12 +275,15 @@ describe('ApprovalsController', () => {
   it('previews with the caller as the SoD user by default', async () => {
     const { controller, service } = approvalsController();
     await controller.preview({ documentType: 'test_memo', facts: { amountNpr: '1' } });
-    expect(service.preview).toHaveBeenCalledWith(
+    expect(service.previewRoute).toHaveBeenCalledWith(
       { tenantId: 't', organizationId: 'o' },
-      'test_memo',
-      { amountNpr: '1' },
-      ['me'],
+      expect.objectContaining({
+        documentType: 'test_memo',
+        facts: { amountNpr: '1' },
+        sodUserIds: ['me'],
+      }),
     );
+    expect(service.preview).not.toHaveBeenCalled();
     expect(() => controller.preview({ documentType: '' })).toThrow(BadRequestException);
   });
 
