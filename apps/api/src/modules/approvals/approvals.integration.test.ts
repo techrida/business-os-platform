@@ -3169,4 +3169,30 @@ describe('X-W04 groups, delegations and eligible names', () => {
       'The membership must end after it starts',
     );
   });
+
+  it('R1 a delegation keeps its reason and lists it', async () => {
+    me = U.founder;
+    const { id } = await admin.createDelegation({
+      fromUserId: U.fin,
+      toUserId: U.deputy,
+      startsAt: T0,
+      endsAt: at(1),
+      documentType: null,
+      reason: 'Annual leave',
+    });
+    try {
+      expect((await admin.listDelegations()).find((d) => d.id === id)).toMatchObject({
+        reason: 'Annual leave',
+      });
+      expect(audit.record).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          action: 'approvals.delegation.create',
+          after: expect.objectContaining({ reason: 'Annual leave' }),
+        }),
+      );
+    } finally {
+      await admin.revokeDelegation(id);
+    }
+  });
 });
