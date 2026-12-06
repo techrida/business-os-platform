@@ -15,6 +15,7 @@ export const ALERT_RULES = [
   'storage.growth',
   // X-S04: a webhook delivery turned dead (raised by the delivery drainer).
   'webhooks.dead',
+  'integrations.dead',
 ] as const;
 
 export type AlertRule = (typeof ALERT_RULES)[number];
@@ -32,6 +33,7 @@ export const ALERT_RULE_LABELS: Record<AlertRule, string> = {
   'backup.stale': 'Backups are late',
   'database.growth': 'Fast database growth and the monthly size report',
   'storage.growth': 'Stored files are growing fast',
+  'integrations.dead': 'A call to a connected service failed every retry',
 };
 
 /** The longest webhook address the page accepts. Sealed and base64-encoded it stays under the 2000 of the setting. */

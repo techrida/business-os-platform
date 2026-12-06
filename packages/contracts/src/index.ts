@@ -72,3 +72,4 @@ export * from './sessions.js';
 export * from './reminders.js';
 export * from './commercial-errors.js';
 export * from './webhooks.js';
+export * from './integrations.js';
