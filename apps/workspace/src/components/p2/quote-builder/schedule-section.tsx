@@ -18,10 +18,12 @@ import {
   scheduleProgress,
   scheduleState,
   setMilestoneDueDate,
+  type BuilderRecurrence,
   type Currency,
   type MilestoneValues,
 } from './model';
 import styles from './quote-builder.module.css';
+import { RecurrenceBox } from './recurrence-box';
 
 const MAX_MILESTONES = 12;
 
@@ -34,6 +36,8 @@ export interface AmountDraft {
 export function ScheduleSection({
   billingMode,
   onBillingModeChange,
+  recurrence,
+  onRecurrenceChange,
   milestones,
   currency,
   total,
@@ -49,6 +53,9 @@ export function ScheduleSection({
   /** P7 C22: a T&M quotation has no milestones; its order bills approved hours up to the total. */
   billingMode: BuilderBillingMode;
   onBillingModeChange: (value: BuilderBillingMode) => void;
+  /** P7 C21: the recurrence box of a recurring quotation; its order bills dated periods instead of milestones. */
+  recurrence: BuilderRecurrence;
+  onRecurrenceChange: (value: BuilderRecurrence) => void;
   milestones: readonly MilestoneValues[];
   currency: Currency;
   /** The final total from the current, ready server preview. */
@@ -114,6 +121,20 @@ export function ScheduleSection({
         <p className={styles.muted}>
           The customer is billed for approved hours, up to the quotation total.
         </p>
+      </div>
+    );
+  }
+
+  if (billingMode === 'recurring') {
+    return (
+      <div className={styles.sectionBody}>
+        <BillingModeSelect value={billingMode} disabled={disabled} onChange={onBillingModeChange} />
+        <RecurrenceBox
+          value={recurrence}
+          disabled={disabled}
+          currency={currency}
+          onChange={onRecurrenceChange}
+        />
       </div>
     );
   }
