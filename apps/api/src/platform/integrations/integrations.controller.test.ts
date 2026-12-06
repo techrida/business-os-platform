@@ -41,10 +41,7 @@ function setup() {
     ),
   };
   const caller = { current: () => ({ scope: SCOPE, actor: ACTOR }) };
-  const controller = new IntegrationsController(
-    fake as unknown as IntegrationsService,
-    caller,
-  );
+  const controller = new IntegrationsController(fake as unknown as IntegrationsService, caller);
   return { fake, controller };
 }
 

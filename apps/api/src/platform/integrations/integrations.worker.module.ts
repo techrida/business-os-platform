@@ -19,6 +19,11 @@ import { IntegrationsProcessor, IntegrationsScheduler } from './integrations.pro
     AlertsModule,
     BullModule.registerQueue({ name: INTEGRATIONS_QUEUE }),
   ],
-  providers: [IntegrationCallRunner, IntegrationsMetrics, IntegrationsProcessor, IntegrationsScheduler],
+  providers: [
+    IntegrationCallRunner,
+    IntegrationsMetrics,
+    IntegrationsProcessor,
+    IntegrationsScheduler,
+  ],
 })
 export class IntegrationsWorkerModule {}
