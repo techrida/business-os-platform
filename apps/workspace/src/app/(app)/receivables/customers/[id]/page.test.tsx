@@ -211,7 +211,7 @@ describe('customer statement', () => {
 
     // Accountant holds both by default; payment.record was removed from the saved rows.
     mocks.requireStaffSession.mockResolvedValue({ accessToken: 'live-2', roles: ['accountant'] });
-    mocks.getMe.mockResolvedValue(liveGrants('ar.read'));
+    mocks.getMe.mockResolvedValue(liveGrants('ar.read', 'payment.read'));
     const removed = await render();
     expect(removed).toContain('href="/payments"');
     expect(removed).not.toContain('/payments/new');

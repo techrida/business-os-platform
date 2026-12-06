@@ -136,6 +136,7 @@ function AllocationsTable({
   labels,
   deallocate,
   numberSystems,
+  invoiceLinks,
 }: {
   rows: AllocationDto[];
   currency: PaymentDto['currency'];
@@ -143,6 +144,7 @@ function AllocationsTable({
   labels: ReadonlyMap<string, string>;
   deallocate: DeallocateAccess | null;
   numberSystems: NumberSystems;
+  invoiceLinks: boolean;
 }) {
   if (rows.length === 0) {
     return <p className={styles.note}>This payment has not been allocated to any invoice yet.</p>;
@@ -167,7 +169,11 @@ function AllocationsTable({
           return (
             <tr key={row.id}>
               <Td nowrap>
-                <Link href={`/invoices/${encodeURIComponent(row.invoiceId)}`}>{label}</Link>
+                {invoiceLinks ? (
+                  <Link href={`/invoices/${encodeURIComponent(row.invoiceId)}`}>{label}</Link>
+                ) : (
+                  label
+                )}
               </Td>
               <Td align="end" nowrap>
                 <span className={reversal ? styles.negative : styles.amount}>
@@ -201,15 +207,22 @@ function AllocationsTable({
   );
 }
 
-function facts(p: PaymentDto, customerName: string, numberSystems: NumberSystems): Fact[] {
+function facts(
+  p: PaymentDto,
+  customerName: string,
+  numberSystems: NumberSystems,
+  customerLink: boolean,
+): Fact[] {
   const out: Fact[] = [
     {
       key: 'customer',
       label: 'Customer',
-      value: (
+      value: customerLink ? (
         <Link href={`/customers/${encodeURIComponent(p.customerId)}`} className={styles.wrap}>
           {customerName}
         </Link>
+      ) : (
+        <span className={styles.wrap}>{customerName}</span>
       ),
     },
     { key: 'method', label: 'Method', value: methodLabel(p.method) },
@@ -406,7 +419,9 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
       <div className={styles.stack}>
         <div className={styles.column}>
           <Panel title="Payment overview">
-            <FactList facts={facts(payment, customerName, numberSystems)} />
+            <FactList
+              facts={facts(payment, customerName, numberSystems, allowed('customer.read'))}
+            />
           </Panel>
           {canAllocate ? (
             <AllocatePanel
@@ -458,6 +473,7 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
             currency={payment.currency}
             labels={labels}
             deallocate={deallocate}
+            invoiceLinks={allowed('invoice.read')}
           />
         )}
       </Panel>

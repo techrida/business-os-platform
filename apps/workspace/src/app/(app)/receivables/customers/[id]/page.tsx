@@ -88,9 +88,11 @@ function StatementStats({ items }: { items: InvoiceSettlement[] }) {
 function ItemsTable({
   items,
   numberSystems,
+  invoiceLinks,
 }: {
   items: InvoiceSettlement[];
   numberSystems: NumberSystems;
+  invoiceLinks: boolean;
 }) {
   return (
     <Table caption="Open items on this statement" minWidth={620}>
@@ -109,12 +111,16 @@ function ItemsTable({
           return (
             <tr key={item.invoiceId}>
               <Td>
-                <Link
-                  href={`/invoices/${encodeURIComponent(item.invoiceId)}`}
-                  className={`${styles.number} ${styles.wrap}`}
-                >
-                  {item.number}
-                </Link>
+                {invoiceLinks ? (
+                  <Link
+                    href={`/invoices/${encodeURIComponent(item.invoiceId)}`}
+                    className={`${styles.number} ${styles.wrap}`}
+                  >
+                    {item.number}
+                  </Link>
+                ) : (
+                  <span className={`${styles.number} ${styles.wrap}`}>{item.number}</span>
+                )}
               </Td>
               <Td nowrap>
                 <Badge tone={meta.tone}>{meta.label}</Badge>
@@ -240,9 +246,11 @@ export default async function CustomerStatementPage({
         description="Customer statement of open invoices and available advances."
         actions={
           <>
-            <LinkButton href="/payments" variant="secondary">
-              View payments
-            </LinkButton>
+            {can('payment.read') && (
+              <LinkButton href="/payments" variant="secondary">
+                View payments
+              </LinkButton>
+            )}
             {customer?.mergedIntoId === null && can('payment.record') && (
               <LinkButton href={`/payments/new?customerId=${encodeURIComponent(id)}`}>
                 Record payment
@@ -261,7 +269,11 @@ export default async function CustomerStatementPage({
               No invoice for this customer has an open amount.
             </EmptyState>
           ) : (
-            <ItemsTable numberSystems={numberSystems} items={items} />
+            <ItemsTable
+              numberSystems={numberSystems}
+              items={items}
+              invoiceLinks={can('invoice.read')}
+            />
           )}
         </Panel>
 
