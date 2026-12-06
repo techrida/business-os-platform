@@ -19,6 +19,7 @@ import {
   departments,
   purchaseOrderLines,
   purchaseOrders,
+  purchaseRequestAttachments,
   purchaseRequestLines,
   purchaseRequests,
   receiptLines,
@@ -495,6 +496,21 @@ export class PurchaseRequestsService {
     // An unchanged project is not checked again; a blank one is undefined in the body and null in the row.
     if ((body.projectId ?? null) !== pr.projectId) {
       await assertProjectForRequest(tx, scope, principal, body.projectId);
+    }
+    // A request that is no longer an emergency keeps its files, but none of them is emergency evidence any more.
+    if (pr.isEmergency && !body.isEmergency) {
+      await tx
+        .update(purchaseRequestAttachments)
+        .set({ kind: 'other' })
+        .where(
+          scoped(scope).where(
+            purchaseRequestAttachments,
+            and(
+              eq(purchaseRequestAttachments.purchaseRequestId, id),
+              eq(purchaseRequestAttachments.kind, 'emergency_evidence'),
+            ),
+          ),
+        );
     }
     const lineRows = lineRowsOf(body.lines, body.requestType);
     const total = sumAmounts(lineRows.map((l) => l.estimatedAmount));

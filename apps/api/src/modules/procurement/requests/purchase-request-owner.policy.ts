@@ -37,6 +37,11 @@ export class PurchaseRequestOwnerPolicy implements DocumentOwnerPolicy {
   readonly ownerType = PURCHASE_REQUEST_OWNER_TYPE;
   readonly uploadPermission = 'procurement.pr.create' as const;
   readonly readPermission = 'procurement.pr.read' as const;
+  /**
+   * A request's files change only on its own attachment routes: the generic remove and new-version routes would
+   * leave the attachment row naming a removed or replaced document.
+   */
+  readonly ownRoutesOnly = true;
 
   constructor(private readonly load: PurchaseRequestHeadLoader) {}
 
