@@ -126,3 +126,19 @@ describe('renderTemplateBlocks', () => {
     expect(blocks[0]?.html).toContain('Dear Sita Rai,');
   });
 });
+
+describe('quotationMergeValues', () => {
+  it('merge values cover exactly the quotation catalogue and no internal data', () => {
+    const values = quotationMergeValues(ctx);
+    expect(Object.keys(values).sort()).toEqual([...MERGE_FIELDS.quotation].sort());
+    expect(values['quotation.total']).toBe(
+      formatMoney('4068000.00', 'USD', { numberSystems: DEFAULT_NUMBER_SYSTEMS }),
+    );
+    expect(values['quotation.payment_terms']).toBe('Net 30');
+    expect(values['quotation.number']).toBe('QT-2082-0042 Rev 2');
+    expect(values['issuer.tax_number']).toBe('609876543');
+    expect(values['quotation.tax_summary']).toBe(
+      `VAT 13%: ${formatMoney('468000.00', 'USD', { numberSystems: DEFAULT_NUMBER_SYSTEMS })}`,
+    );
+  });
+});
