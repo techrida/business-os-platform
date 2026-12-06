@@ -298,3 +298,23 @@ describe('revoke', () => {
   });
 });
 
+describe('lookup', () => {
+  it('S7 findByZitadelUserId finds the client of the tenant only', async () => {
+    const a = await world();
+    const created = await a.service.create(a.scope, a.actor, randomUUID(), body());
+    const b = await world();
+
+    const found = await a.service.findByZitadelUserId(a.scope, a.machineId);
+    expect(found).toMatchObject({
+      id: created.client.id,
+      organizationId: a.scope.organizationId,
+      status: 'active',
+      permissionKeys: ['crm.lead.write'],
+      requestsPerMinute: 60,
+      requestsPerDay: 10000,
+      expiresAt: null,
+    });
+    expect(await a.service.findByZitadelUserId(b.scope, a.machineId)).toBeNull();
+    expect(await a.service.findByZitadelUserId(a.scope, `unknown-${randomUUID()}`)).toBeNull();
+  });
+});
