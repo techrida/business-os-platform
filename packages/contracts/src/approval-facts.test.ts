@@ -2,7 +2,7 @@
 // values that must follow what each document sends at submit.
 import { describe, expect, it } from 'vitest';
 
-import { APPROVAL_FACTS } from './approval-facts.js';
+import { APPROVAL_FACTS, ApprovalFactsResponseSchema } from './approval-facts.js';
 import { CURRENCIES } from './money.js';
 import { PO_APPROVED_BANDS } from './procurement.js';
 import { BUDGET_KINDS } from './projects/budgets.js';
@@ -33,5 +33,9 @@ describe('APPROVAL_FACTS', () => {
   ] as const)('choice options match the values the submit sends (%s %s)', (type, key, expected) => {
     const fact = (APPROVAL_FACTS[type] ?? []).find((f) => f.key === key);
     expect((fact?.options ?? []).map((o) => o.value)).toEqual([...expected]);
+  });
+
+  it('the response schema accepts the whole list', () => {
+    expect(ApprovalFactsResponseSchema.safeParse({ facts: APPROVAL_FACTS }).success).toBe(true);
   });
 });
