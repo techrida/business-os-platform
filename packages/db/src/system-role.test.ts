@@ -138,4 +138,17 @@ describe.sequential('the bos_system role', () => {
     expect(result.failures[0]!.check).toBe('select_grants');
     expect(result.failures[0]!.detail.startsWith('app.idp_orgs')).toBe(true);
   });
+
+  it('an extra grant is rejected', async () => {
+    await admin.query('GRANT SELECT ON app.customers TO bos_system');
+    await admin.query('GRANT INSERT ON app.outbox TO bos_system');
+    const result = await probeSystemRole(testDb.systemUrl, testDb.ownerUrl);
+    expect(result.ok).toBe(false);
+    expect(result.failures).toEqual(
+      expect.arrayContaining([
+        { check: 'no_extra_grant', detail: 'app.customers: SELECT is not on the list' },
+        { check: 'no_extra_grant', detail: 'app.outbox: has a write privilege' },
+      ]),
+    );
+  });
 });
