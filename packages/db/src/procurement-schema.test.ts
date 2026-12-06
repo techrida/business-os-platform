@@ -203,11 +203,14 @@ describe('0033_procurement_sourcing and src/schema/procurement.ts', () => {
     );
   });
 
-  it('scopes the cost centre FK to the acting entity and leaves projects for later', () => {
+  it('scopes the cost centre and project FKs to the acting entity', () => {
     const fks = parsed.get('purchase_requests')?.names.foreignKey ?? [];
     expect(fks).toContain(
       'purchase_requests_cost_center_fk (tenant_id,organization_id,cost_center_id) -> cost_centers(tenant_id,organization_id,id)',
     );
-    expect(fks.filter((f) => /project/.test(f))).toEqual([]);
+    // 0701 (S01) added the project FK that 0033 left for later.
+    expect(fks.filter((f) => /project/.test(f))).toEqual([
+      'purchase_requests_project_fk (tenant_id,organization_id,project_id) -> projects(tenant_id,organization_id,id)',
+    ]);
   });
 });
