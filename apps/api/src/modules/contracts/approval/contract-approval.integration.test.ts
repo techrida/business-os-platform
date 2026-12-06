@@ -694,3 +694,68 @@ describe('contract approval: submit', () => {
     expect(await requestsOf(edited.currentVersion.id)).toEqual([]);
   });
 });
+
+describe('contract approval: decisions', () => {
+  it('I6 approve moves the version to approved and writes the audit', async () => {
+    const { contract, requestId } = await pendingContract();
+    const versionId = contract.currentVersion.id;
+    const before = await versionRow(versionId);
+
+    await act(U.m2, 'management', requestId, 'approve');
+
+    const after = await versionRow(versionId);
+    expect(after.status).toBe('approved');
+    expect(after.approved_at?.getTime()).toBe(NOW.getTime());
+    expect(after.version).toBe(before.version + 1);
+    expect(await auditCount('contract_version.approved', versionId)).toBe(1);
+  });
+
+  it('I7 return moves it to returned and it can be submitted again', async () => {
+    const { contract, requestId } = await pendingContract();
+    const versionId = contract.currentVersion.id;
+
+    await act(U.m2, 'management', requestId, 'return');
+
+    expect((await versionRow(versionId)).status).toBe('returned');
+    expect(await auditCount('contract_version.returned', versionId)).toBe(1);
+
+    const returned = await run(() => contracts.detail(contract.id));
+    const edited = await editClauses(returned, oneBodyChanged(returned));
+    const again = await submit(edited);
+    expect(again.currentVersion.status).toBe('pending_approval');
+    const requests = await requestsOf(versionId);
+    expect(requests.map((r) => r.status)).toEqual(['returned', 'pending']);
+  });
+
+  it('I8 reject moves it to rejected', async () => {
+    const { contract, requestId } = await pendingContract();
+    await act(U.m2, 'management', requestId, 'reject');
+    expect((await versionRow(contract.currentVersion.id)).status).toBe('rejected');
+    expect(await auditCount('contract_version.rejected', contract.currentVersion.id)).toBe(1);
+  });
+
+  it('I9 a decision on a version that is not waiting is refused and rolls back', async () => {
+    const { contract, requestId } = await pendingContract();
+    await ownerPool.query(
+      `UPDATE app.contract_versions SET status = 'approved', approved_at = now(), version = version + 1
+        WHERE id = $1`,
+      [contract.currentVersion.id],
+    );
+    const r = await refusal(act(U.m2, 'management', requestId, 'approve'));
+    expect(r.status).toBe(409);
+    expect(r.body).toMatchObject({ code: 'conflict' });
+    const [request] = await requestsOf(contract.currentVersion.id);
+    expect(request!.status).toBe('pending');
+  });
+
+  it('I14 the decided notice opens the contract page', async () => {
+    const { contract, requestId } = await pendingContract();
+    await act(U.m2, 'management', requestId, 'approve');
+    expect((await versionRow(contract.currentVersion.id)).status).toBe('approved');
+    const { rows } = await ownerPool.query<{ link: string }>(
+      'SELECT link FROM app.notifications WHERE tenant_id = $1 AND dedupe_key = $2',
+      [f.tenantId, `approval:${requestId}:decided`],
+    );
+    expect(rows.map((r) => r.link)).toEqual([`/contracts/${contract.id}`]);
+  });
+});
