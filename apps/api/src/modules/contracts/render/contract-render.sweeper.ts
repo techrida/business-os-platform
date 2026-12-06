@@ -155,22 +155,47 @@ export class ContractRenderSweeper {
       eq(contractVersions.organizationId, c.organizationId),
       eq(contractVersions.id, c.versionId),
     );
-    // The claim commits before the slow part, so other workers see `pending`.
-    const claimed = await this.tenants.runInTenant(scope, actor, async (tx) =>
-      tx
+    // The claim commits before the slow part, so other workers see `pending`. Its `updatedAt` is this attempt's
+    // token: completion and failure only write while the row still carries it, so a worker whose claim was taken
+    // over (or whose version moved on) never writes over the newer attempt. Taking over a stale `pending` row
+    // re-checks the staleness in the same UPDATE, so two workers cannot both take it, and counts the abandoned
+    // attempt, so a render that keeps killing its worker still stops at MAX_RENDER_ATTEMPTS.
+    const reclaim = c.renderState === 'pending';
+    const abandonedAttempts = reclaim ? c.renderAttempts + 1 : c.renderAttempts;
+    const givenUp = reclaim && abandonedAttempts >= MAX_RENDER_ATTEMPTS;
+    const claimed = await this.tenants.runInTenant(scope, actor, async (tx) => {
+      const rows = await tx
         .update(contractVersions)
-        .set({ renderState: 'pending', updatedAt: now })
+        .set({
+          renderState: givenUp ? 'failed' : 'pending',
+          renderAttempts: abandonedAttempts,
+          updatedAt: now,
+        })
         .where(
           and(
             own,
             eq(contractVersions.renderState, c.renderState),
             eq(contractVersions.renderAttempts, c.renderAttempts),
             notInArray(contractVersions.status, [...NOT_RENDERABLE]),
+            reclaim
+              ? lt(contractVersions.updatedAt, new Date(now.getTime() - CONTRACT_RENDER_STALE_MS))
+              : undefined,
           ),
         )
-        .returning({ id: contractVersions.id }),
-    );
+        .returning({ id: contractVersions.id });
+      if (rows.length === 1 && givenUp) {
+        await this.audit.record(tx, {
+          action: 'contract_version.pdf_render_failed',
+          entityType: 'contract_versions',
+          entityId: c.versionId,
+          meta: { kind: 'abandoned', attempts: abandonedAttempts },
+        });
+      }
+      return rows;
+    });
     if (claimed.length !== 1) return 'skipped';
+    if (givenUp) return 'failed';
+    // From here on, writes match this attempt's token: still pending, with the claim's own updatedAt.
 
     try {
       const source = await this.tenants.runInTenant(
@@ -254,10 +279,21 @@ export class ContractRenderSweeper {
             renderedSha256: sha256,
             updatedAt: this.clock(),
           })
-          .where(and(own, eq(contractVersions.renderState, 'pending')))
+          .where(
+            and(
+              own,
+              eq(contractVersions.renderState, 'pending'),
+              eq(contractVersions.updatedAt, now),
+            ),
+          )
           .returning({ id: contractVersions.id }),
       );
-      if (marked.length !== 1) throw new Error('render claim was lost');
+      if (marked.length !== 1) {
+        // Another attempt took the version over, or it moved on; the newer attempt owns the outcome. The file just
+        // stored stays an unlinked generated document of this version.
+        this.logger.warn(`contract render claim lost: version=${c.versionId}`);
+        return 'skipped';
+      }
       return 'rendered';
     } catch (error) {
       const kind = failureKind(error);
@@ -270,7 +306,13 @@ export class ContractRenderSweeper {
             renderAttempts: sql`${contractVersions.renderAttempts} + 1`,
             updatedAt: this.clock(),
           })
-          .where(and(own, eq(contractVersions.renderState, 'pending')))
+          .where(
+            and(
+              own,
+              eq(contractVersions.renderState, 'pending'),
+              eq(contractVersions.updatedAt, now),
+            ),
+          )
           .returning({ attempts: contractVersions.renderAttempts });
         if (row !== undefined && row.attempts >= MAX_RENDER_ATTEMPTS) {
           await this.audit.record(tx, {
