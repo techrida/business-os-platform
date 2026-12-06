@@ -30,12 +30,7 @@ import type { TryItRequest, TryItResult, TryItRun } from './try-it';
 // Writes use the `approvals.*` permissions, so a 403 here names the thing the user tried to do.
 
 const PATH = '/settings/workflows';
-const KEY = z
-  .string()
-  .regex(
-    /^[a-z][a-z0-9_.-]{0,63}$/,
-    'Use lowercase letters, digits, _ . - (start with a letter, max 64).',
-  );
+const KEY = z.string().regex(WORKFLOW_KEY_PATTERN, WORKFLOW_KEY_MESSAGE);
 const NAME = z.string().trim().min(1, 'Enter a name.').max(200);
 
 const text = (formData: FormData, name: string): string => {
@@ -45,6 +40,18 @@ const text = (formData: FormData, name: string): string => {
 
 function invalid(issues: readonly string[]): string {
   return `The workflow is not valid:\n${issues.map((i) => `- ${i}`).join('\n')}`;
+}
+
+/** The first zod message per top-level field, for `ActionState.fieldErrors`. */
+function fieldErrorsOf(
+  issues: readonly { path: PropertyKey[]; message: string }[],
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const issue of issues) {
+    const name = String(issue.path[0] ?? '');
+    if (name !== '' && !(name in out)) out[name] = issue.message;
+  }
+  return out;
 }
 
 // ---- workflows -------------------------------------------------------------------------------------
@@ -64,7 +71,13 @@ export async function createWorkflowAction(
     key: text(formData, 'key').trim(),
     name: text(formData, 'name'),
   });
-  if (!head.success) return fail(head.error.issues[0]?.message ?? 'Check the key and name.');
+  if (!head.success) {
+    return {
+      status: 'error',
+      message: head.error.issues[0]?.message ?? 'Check the key and name.',
+      fieldErrors: fieldErrorsOf(head.error.issues),
+    };
+  }
   const spec = parseSpecJson(text(formData, 'spec'));
   if (!spec.ok) return fail(invalid(spec.issues));
 
@@ -199,7 +212,14 @@ export async function createGroupAction(
   const session = await requireSection('workflows');
   const fields = { key: text(formData, 'key').trim(), name: text(formData, 'name') };
   const parsed = z.object({ key: KEY, name: NAME }).safeParse(fields);
-  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Check the form.', fields);
+  if (!parsed.success) {
+    return {
+      status: 'error',
+      message: parsed.error.issues[0]?.message ?? 'Check the form.',
+      fields,
+      fieldErrors: fieldErrorsOf(parsed.error.issues),
+    };
+  }
 
   try {
     await createApprovalGroup(session, parsed.data);
@@ -233,7 +253,14 @@ export async function addMemberAction(
   const session = await requireSection('workflows');
   const groupId = text(formData, 'groupId');
   const userId = text(formData, 'userId').trim();
-  if (groupId === '' || userId === '') return fail('Choose a person to add.');
+  if (groupId === '') return fail('Choose a person to add.');
+  if (userId === '') {
+    return {
+      status: 'error',
+      message: 'Choose a person to add.',
+      fieldErrors: { userId: 'Choose a person to add.' },
+    };
+  }
   const from = text(formData, 'validFrom');
   const until = text(formData, 'validTo');
   try {
