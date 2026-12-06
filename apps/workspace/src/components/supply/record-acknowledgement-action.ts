@@ -13,8 +13,8 @@ import { describeFailure } from '@/lib/kernel-ui';
 
 /**
  * Record the vendor's answer to a purchase order version, with its proof (unit S07). The form carries an
- * Idempotency-Key the page generated once per render; it is kept only while the first request is still running, and
- * rotated after every other answer. This file exports only async functions and types: a Server Actions file cannot
+ * Idempotency-Key the page generated once per render; it is kept while the outcome is unknown (the first request still
+ * running, a lost answer, a timeout or a server error), so a retry replays a success, and rotated after a refusal. This file exports only async functions and types: a Server Actions file cannot
  * export values.
  */
 
@@ -44,10 +44,10 @@ type AckField = keyof typeof FIELD_ERRORS;
 
 const isAckField = (k: unknown): k is AckField => typeof k === 'string' && Object.hasOwn(FIELD_ERRORS, k);
 
-/** The words for a refusal of the record call, and whether the key is kept (the first request still running). */
+/** The words for a refusal of the record call, and whether the key is kept (the outcome is not known). */
 function refusal(err: unknown): { error: string; keepKey: boolean } {
   if (!(err instanceof ApiError)) {
-    return { error: 'The answer could not be recorded. Try again.', keepKey: false };
+    return { error: 'The answer could not be recorded. Try again.', keepKey: true };
   }
   const { code, message, reason } =
     (err.body as { error?: { code?: unknown; message?: unknown; reason?: unknown } } | undefined)
@@ -78,7 +78,7 @@ function refusal(err: unknown): { error: string; keepKey: boolean } {
       code: typeof code === 'string' ? code : undefined,
       reason: typeof reason === 'string' ? reason : undefined,
     }).message,
-    keepKey: false,
+    keepKey: err.status === 408 || err.status >= 500,
   };
 }
 
