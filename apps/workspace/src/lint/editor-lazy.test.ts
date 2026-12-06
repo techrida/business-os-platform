@@ -15,6 +15,8 @@ describe('the rich text editor chunk', () => {
 
     const staticToCore = files.filter((file) =>
       importsOf(read(file)).some((imp) => {
+        // Only a specifier ending in the core's name can resolve to it; skipping the rest saves file-system calls.
+        if (!/rich-text-editor-core(\.tsx)?$/.test(imp.spec)) return false;
         const target = resolveLocal(file, imp.spec);
         return target !== null && rel(target) === CORE;
       }),
