@@ -77,6 +77,27 @@ export interface DemoOrgSpec {
   partyCode: string;
 }
 
+/**
+ * Keys of the demo people that sign in under the staff org, and of all ten demo people (DEMO_PERSONAS in
+ * demo/personas.ts). Kept literal here: the dev seed entry and the production bootstrap never import demo/.
+ * demo/personas.test.ts keeps both lists equal to DEMO_PERSONAS.
+ */
+export const DEMO_STAFF_PERSONA_KEYS = [
+  'hrhead',
+  'hrstaff',
+  'employee',
+  'employee2',
+  'linemanager',
+  'pmo',
+  'opshead',
+  'warehouse2',
+] as const;
+export const DEMO_PERSONA_KEYS: readonly string[] = [
+  ...DEMO_STAFF_PERSONA_KEYS,
+  'customer_admin2',
+  'vendor3',
+];
+
 export interface PersonaSpec {
   /** Stable key, also the local part of the username. */
   key: string;
