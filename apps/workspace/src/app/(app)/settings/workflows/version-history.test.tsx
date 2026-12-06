@@ -43,3 +43,7 @@ it('offers Restore on retired versions only, to an editor', () => {
   expect(html).toContain('Saved by Mina');
   expect(html).toContain('You saved this draft, so another Management member publishes it.');
 });
+
+it('offers no Restore without the edit permission', () => {
+  expect(render(false)).not.toContain('Restore<span');
+});
