@@ -1,3 +1,4 @@
+import type { Permission } from '@bos/contracts';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
@@ -8,6 +9,7 @@ import { TopBar } from '@/components/portal/top-bar';
 import { getBranding, logoSrc } from '@/lib/api-branding';
 import { visiblePortalLinks } from '@/lib/nav/links';
 import { getAccount } from '@/lib/portal-account';
+import { portalGrantCheck } from '@/lib/portal-grants';
 import { REQUESTED_PATH_HEADER } from '@/lib/requested-path';
 import { getSession, signInPath } from '@/lib/session';
 
@@ -25,17 +27,25 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   if (!session) redirect(signInPath((await headers()).get(REQUESTED_PATH_HEADER)));
   if (session.orgKind !== 'customer') redirect('/vendor');
 
-  // Independent reads, so neither waits for the other; neither throws (null when unreadable).
-  const [branding, account] = await Promise.all([getBranding(session), getAccount(session)]);
+  // Independent reads, so none waits for another; none throws (null when unreadable).
+  const [branding, account, check] = await Promise.all([
+    getBranding(session),
+    getAccount(session),
+    portalGrantCheck(session),
+  ]);
 
   return (
     <div className={styles.shell}>
       <SessionWatch />
       <TopBar
-        /* No customer link needs a permission yet; the first one that does reads the person's grants here. */
+        /* The live grants decide; the role name only when /v1/me sends none (portalGrantCheck answers null). */
         links={visiblePortalLinks({
-          isAdmin: session.roles.includes('customer_admin'),
-          can: () => false,
+          isAdmin:
+            check === null
+              ? session.roles.includes('customer_admin')
+              : check('portal.users.manage'),
+          // The link registry types its keys as strings (links.ts); each one is a permission key.
+          can: check === null ? () => false : (permission) => check(permission as Permission),
         })}
         brand={{ name: branding?.displayName ?? null, logoSrc: logoSrc(branding) }}
         account={account}
