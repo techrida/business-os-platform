@@ -459,6 +459,10 @@ describe('the runner', () => {
       onRecord = undefined;
     }
     expect((claimedDuringSend as Date).getTime()).toBe(claimedAt.getTime());
+    // The retry waits from the preserved claim, not from the clock that stepped back.
+    expect(((await callRow(callId)).next_attempt_at as Date).getTime()).toBe(
+      claimedAt.getTime() + MINUTE,
+    );
   });
 
   it('R6 the runner touches only its tenant', async () => {
