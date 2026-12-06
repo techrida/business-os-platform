@@ -15,4 +15,13 @@ describe('DocumentRenderRegistry', () => {
     registry.register(quotation);
     expect(registry.get('quotation')).toBe(quotation);
   });
+
+  it('refuses a second handler for a kind and a kind with none', () => {
+    const registry = new DocumentRenderRegistry();
+    registry.register(handler('quotation'));
+    expect(() => registry.register(handler('quotation'))).toThrow(
+      'render handler already registered: quotation',
+    );
+    expect(() => registry.get('invoice')).toThrow('no render handler for kind: invoice');
+  });
 });
