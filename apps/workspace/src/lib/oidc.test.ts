@@ -738,6 +738,27 @@ describe('completeLogin: the idle rule (X-C06)', () => {
   });
 });
 
+// The dev persona switcher sends prompt=login without freshSignIn: its ZITADEL session has only a user check, so the
+// ID token has no auth_time.
+describe('completeLogin: the dev account switch (X-C06)', () => {
+  const devSwitch = { prompt: 'login', returnTo: '/', devAccountSwitch: true } as const;
+
+  it('a dev account switch with dev tools on skips both checks', async () => {
+    vi.stubEnv('BOS_DEV_TOOLS', '1');
+    const login = await startLogin(devSwitch, { authTime: null });
+    await expect(login.finish()).resolves.toMatchObject({ sub: 'u' });
+    expect(checkSignIn).not.toHaveBeenCalled();
+  });
+
+  it('a dev account switch with dev tools off is an ordinary login', async () => {
+    const login = await startLogin(devSwitch, { authTime: null });
+    const pending = (await pendingLogin(login.state)) as Record<string, unknown> | null;
+    expect(pending).not.toBeNull();
+    expect(pending).not.toHaveProperty('devAccountSwitch');
+    await expect(login.finish()).rejects.toBeInstanceOf(IdleSignInError);
+  });
+});
+
 describe('refreshTokens', () => {
   it('runs a refresh grant and maps the response', async () => {
     vi.mocked(client.refreshTokenGrant).mockResolvedValue(
