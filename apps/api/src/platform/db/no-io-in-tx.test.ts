@@ -29,7 +29,7 @@ const SRC_DIR = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const ALLOWED: readonly { file: string; fn: string }[] = [];
 
 const NETWORK =
-  /\bfetch\s*\(|\baxios\b|\bhttps?\s*\.\s*(?:request|get)\s*\(|\b(?:zitadel|Zitadel)(?:Client|Admin|AdminClient|Api)?\s*\.\s*\w+\s*\(|\.\s*(?:getUser|listUsers|listGrants|createHuman|setGrants|sendInviteCode|sendPasswordReset|deactivateUser|reactivateUser|deleteUser|lockUser|unlockUser|ensureOrgLockoutPolicy|ensureOrgLoginPolicy|getHumanName|updateHumanName|listSecondFactors|listPasskeys|hasPassword|signInPolicy|changePassword|registerTotp|verifyTotp|removeTotp|removeSecurityKey|removePasskey)\s*\(|\bwithTx\s*\(/g;
+  /\bfetch\s*\(|\baxios\b|\bhttps?\s*\.\s*(?:request|get)\s*\(|\b(?:zitadel|Zitadel)(?:Client|Admin|AdminClient|Api)?\s*\.\s*\w+\s*\(|\.\s*(?:getUser|listUsers|listGrants|createHuman|setGrants|sendInviteCode|sendPasswordReset|deactivateUser|reactivateUser|deleteUser|lockUser|unlockUser|ensureOrgLockoutPolicy|ensureOrgLoginPolicy|getHumanName|updateHumanName|listSecondFactors|listPasskeys|hasPassword|signInPolicy|changePassword|registerTotp|verifyTotp|removeTotp|removeSecurityKey|removePasskey)\s*\(|\b(?:withTx|runInTenant)\s*\(/g;
 
 function isTest(name: string): boolean {
   return /\.(test|spec)\.ts$/.test(name);
@@ -198,7 +198,8 @@ function txCalls(src: string): TxCall[] {
     return [open, closeOf(masked, open)] as const;
   });
   const calls: TxCall[] = [];
-  for (const m of masked.matchAll(/\bwithTx\s*\(/g)) {
+  for (const m of masked.matchAll(/\b(withTx|runInTenant)\s*\(/g)) {
+    const isRun = m[1] === 'runInTenant';
     const start = m.index ?? 0;
     const open = start + m[0].length - 1;
     const end = closeOf(masked, open);
@@ -210,7 +211,9 @@ function txCalls(src: string): TxCall[] {
       end,
       hits: [...body.matchAll(NETWORK)].map((h) => h[0].replace(/\s+/g, '')),
       insideZitadelCall: zitadelCalls.some(([o, e]) => o < start && start < e),
-      lazy: args.length >= 5 && isLazy(src, args[4]),
+      lazy: isRun
+        ? args.length >= 4 && isLazy(src, args[3])
+        : args.length >= 5 && isLazy(src, args[4]),
     });
   }
   return calls;
@@ -370,6 +373,19 @@ class Fine {
       { hits: [], lazy: false, end: true },
       { hits: [], lazy: true, end: true },
     ]);
+  });
+
+  it('N1 a network call inside a runInTenant callback is an offender', () => {
+    const src = [
+      'class X {',
+      '  async a() {',
+      "    return this.tenants.runInTenant(scope, actor, async (tx) => { await fetch('https://x.test'); });",
+      '  }',
+      '}',
+    ].join('\n');
+    const found = offenders('fixture.ts', src);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain('calls fetch(');
   });
 });
 

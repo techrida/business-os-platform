@@ -24,6 +24,7 @@ import {
   SLA_EVERY_MS,
   SLA_JOB,
 } from './sla.processor';
+import { fakeTenantRunner } from '../../platform/db/test/fake-tenant-runner';
 
 const ID = '3f1c2a52-9a7e-4c41-8f6e-2b1a1d0c9e11';
 
@@ -457,7 +458,7 @@ describe('admin controllers', () => {
 describe('SLA processor', () => {
   it('runs the tick for approvals.sla and fails on unknown jobs', async () => {
     const sla = { tick: vi.fn(() => Promise.resolve({ reminded: 0, escalated: 0 })) };
-    const processor = new ApprovalsSlaProcessor(sla as never);
+    const processor = new ApprovalsSlaProcessor(sla as never, fakeTenantRunner().runner);
     await processor.process({ name: SLA_JOB } as never);
     expect(sla.tick).toHaveBeenCalledTimes(1);
     await expect(processor.process({ name: 'approvals.other' } as never)).rejects.toThrow(

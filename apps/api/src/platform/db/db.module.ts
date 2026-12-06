@@ -8,8 +8,8 @@ import {
   type OnModuleInit,
   Optional,
 } from '@nestjs/common';
-import { createDb, organizations, runtimePoolOptions, warmPool } from '@bos/db';
-import { asc, eq } from 'drizzle-orm';
+import { createDb, organizations, runtimePoolOptions, tenants, warmPool } from '@bos/db';
+import { and, asc, eq } from 'drizzle-orm';
 import { type NodePgDatabase, drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
 
@@ -165,6 +165,8 @@ export interface TenantSweepResult {
   /** Tenants the callback was called for, failed ones included. */
   tenants: number;
   failed: readonly { tenantId: string; message: string }[];
+  /** Tenants with no default legal entity: never visited. Only the audit seal fails on them (X-T05). */
+  missing: readonly string[];
 }
 
 /**
@@ -197,8 +199,8 @@ export class TenantRunner {
     job: string,
     fn: (scope: TxScope, actor: Actor) => Promise<void>,
   ): Promise<TenantSweepResult> {
-    // Cross-tenant on purpose: the work list is every tenant's default entity, read outside any tenant's
-    // transaction. Each tenant's work then runs in its own transaction through runInTenant.
+    // Cross-tenant on purpose: the work list is every tenant with its default entity, read outside any tenant's
+    // transaction. A tenant without one comes back with a null entity and is reported in `missing`. Each tenant's work then runs in its own transaction through runInTenant.
     // Through SYSTEM_DB (bos_system skips row-level security). Unscoped, so the DB fallback is not handed the
     // tenant of an outer scope.
     const rows = await runUnscoped(
@@ -206,22 +208,30 @@ export class TenantRunner {
       async () =>
         await (this.systemDb ?? this.db)
           .select({
-            tenantId: organizations.tenantId,
+            tenantId: tenants.id,
             organizationId: organizations.id,
           })
-          .from(organizations)
-          .where(eq(organizations.isDefault, true))
-          .orderBy(asc(organizations.tenantId)),
+          .from(tenants)
+          .leftJoin(
+            organizations,
+            and(eq(organizations.tenantId, tenants.id), eq(organizations.isDefault, true)),
+          )
+          .orderBy(asc(tenants.id)),
     );
 
-    let tenants = 0;
+    let visited = 0;
     const failed: { tenantId: string; message: string }[] = [];
+    const missing: string[] = [];
     for (const { tenantId, organizationId } of rows) {
+      if (organizationId === null) {
+        missing.push(tenantId);
+        continue;
+      }
       const scope = { tenantId, organizationId };
       const actor = systemActor(job);
-      tenants += 1;
+      visited += 1;
       try {
-        await fn(scope, actor);
+        await runWithTenantScope(tenantId, () => fn(scope, actor));
       } catch (error) {
         // One tenant's failure must not stop the sweep for the others.
         const message = error instanceof Error ? error.message : String(error);
@@ -232,7 +242,7 @@ export class TenantRunner {
         );
       }
     }
-    return { tenants, failed };
+    return { tenants: visited, failed, missing };
   }
 }
 

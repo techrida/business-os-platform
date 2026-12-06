@@ -17,6 +17,7 @@ import {
   type LoginPolicyStore,
   type RunInTx,
 } from './portal-login-policy.reconciler';
+import { fakeTenantRunner } from '../../platform/db/test/fake-tenant-runner';
 
 const TX = { marker: 'tx' } as unknown as DbTransaction;
 const PORTAL_LOGIN_POLICY = portalLoginPolicy('https://portal.example.test');
@@ -70,7 +71,13 @@ function setup(
     scopes.push({ scope, actor });
     return fn(TX);
   };
-  const reconciler = new PortalLoginPolicyReconciler(store, runTx, audit, zitadel);
+  const reconciler = new PortalLoginPolicyReconciler(
+    store,
+    runTx,
+    audit,
+    zitadel,
+    fakeTenantRunner().runner,
+  );
   return { reconciler, store, zitadel, audit, calls, scopes };
 }
 
@@ -294,7 +301,13 @@ describe('PortalLoginPolicyReconciler with the real ZITADEL client (portal redir
     const audit = { record: vi.fn(() => Promise.resolve()) };
     const runTx: RunInTx = (_scope, _actor, fn) => fn(TX);
 
-    const result = await new PortalLoginPolicyReconciler(store, runTx, audit, zitadel).reconcile();
+    const result = await new PortalLoginPolicyReconciler(
+      store,
+      runTx,
+      audit,
+      zitadel,
+      fakeTenantRunner().runner,
+    ).reconcile();
 
     expect(result).toEqual({ changed: 2, unchanged: 1, skipped: 0, failed: 0 });
     expect(writes.map((w) => [w.method, w.orgId, w.body.defaultRedirectUri])).toEqual([

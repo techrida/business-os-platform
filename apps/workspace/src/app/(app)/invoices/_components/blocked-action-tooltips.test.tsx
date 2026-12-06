@@ -45,6 +45,7 @@ async function focusAndRead(container: HTMLElement) {
   expect(button.hasAttribute('title')).toBe(false);
   // Nothing but the button is in the page: no caption paragraph.
   expect(container.querySelector('p')).toBeNull();
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
   await act(() => Promise.resolve(button.focus()));
   expect(document.activeElement).toBe(button);
   return document.querySelector('[role="tooltip"]')?.textContent;
@@ -111,6 +112,7 @@ describe('a dialog trigger that is blocked stays focusable and does not open', (
       />,
     );
     const button = container.querySelector('button')!;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
     await act(() => Promise.resolve(button.focus()));
     expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(
       'Choose a customer first.',

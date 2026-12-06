@@ -45,7 +45,7 @@ import { startFakeClamd, type FakeClamd } from '../../src/platform/documents/fak
 import { startApp, type TestApp } from './support/app';
 import { minimalPdf, pollUntil } from './support/fixtures';
 import { seedP4World, type P4PersonaKey, type P4World } from './support/p4-fixtures';
-import { startWorker, type TestWorker } from './support/worker';
+import { inEveryTenant, startWorker, type TestWorker } from './support/worker';
 
 const e2e = inject('e2e');
 const PR = '/v1/procurement/purchase-requests';
@@ -575,8 +575,13 @@ describe('P4 exit Journey 11: department request to approved payment request ove
     expect(s.po.status).toBe('issued');
     expect(s.po.lines).toHaveLength(2);
     expect(s.po.lines.every((line) => line.requiresSerials)).toBe(true);
-    const sweep = await worker.app.get(PurchaseOrderRenderSweeper).sweep();
-    expect(sweep.failures, JSON.stringify(sweep)).toEqual([]);
+    const sweep = await inEveryTenant(worker.app, () =>
+      worker.app.get(PurchaseOrderRenderSweeper).sweep(),
+    );
+    expect(
+      sweep.flatMap((s) => s.failures),
+      JSON.stringify(sweep),
+    ).toEqual([]);
     const file = await pollUntil(
       'the issued PO PDF to scan clean',
       async () => {

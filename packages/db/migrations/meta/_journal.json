@@ -1039,6 +1039,27 @@
       "breakpoints": true
     },
     {
+      "idx": 700,
+      "version": "7",
+      "when": 1783000001700,
+      "tag": "0700_purchase_request_attachments",
+      "breakpoints": true
+    },
+    {
+      "idx": 701,
+      "version": "7",
+      "when": 1783000001701,
+      "tag": "0701_purchase_request_project_fk",
+      "breakpoints": true
+    },
+    {
+      "idx": 702,
+      "version": "7",
+      "when": 1783000001702,
+      "tag": "0702_emergency_review_workflow_all",
+      "breakpoints": true
+    },
+    {
       "idx": 705,
       "version": "7",
       "when": 1783000001705,

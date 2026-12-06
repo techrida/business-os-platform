@@ -1,4 +1,4 @@
-// The emergency review route (F1-Q41): a valid spec, and migration 0130 publishes exactly this spec.
+// The emergency review route (F1-Q41): a valid spec, and migrations 0130 and 0702 publish exactly this spec.
 // Run: pnpm --filter @bos/api exec vitest run src/modules/procurement/receipts/emergency-review.test.ts
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -16,6 +16,10 @@ const MIGRATION = join(
   __dirname,
   '../../../../../../packages/db/migrations/0130_emergency_review_workflow.sql',
 );
+const MIGRATION_0702 = join(
+  __dirname,
+  '../../../../../../packages/db/migrations/0702_emergency_review_workflow_all.sql',
+);
 
 describe('EMERGENCY_REVIEW_WORKFLOW_SPEC', () => {
   it('is a valid spec: one Management step, reminded after 72 hours, escalated to the Founder', () => {
@@ -28,6 +32,13 @@ describe('EMERGENCY_REVIEW_WORKFLOW_SPEC', () => {
 
   it('is published word for word by migration 0130', () => {
     const sql = readFileSync(MIGRATION, 'utf8');
+    const literal = /spec constant jsonb := '([\s\S]*?)'::jsonb;/.exec(sql)?.[1];
+    expect(literal).toBeDefined();
+    expect(JSON.parse(literal!)).toStrictEqual(EMERGENCY_REVIEW_WORKFLOW_SPEC);
+  });
+
+  it('is published word for word by migration 0702', () => {
+    const sql = readFileSync(MIGRATION_0702, 'utf8');
     const literal = /spec constant jsonb := '([\s\S]*?)'::jsonb;/.exec(sql)?.[1];
     expect(literal).toBeDefined();
     expect(JSON.parse(literal!)).toStrictEqual(EMERGENCY_REVIEW_WORKFLOW_SPEC);
