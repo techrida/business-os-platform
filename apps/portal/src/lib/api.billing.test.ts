@@ -13,6 +13,7 @@ import {
   getPortalInvoiceSettlement,
   listPortalInvoicesPage,
   listPortalPayments,
+  listPortalPaymentsPage,
   submitPortalPayment,
   uploadPaymentProof,
 } from './api.billing';
@@ -161,6 +162,12 @@ describe('payments', () => {
     amount: '2018180.00',
     receivedOn: '2026-11-09',
     bankReference: 'TXN-1',
+    rejectionReason: null,
+  };
+  const counted = (body: unknown, total: string) => {
+    const res = json(body);
+    res.headers.set('x-total-count', total);
+    return res;
   };
 
   it('lists the customer payments and refuses a staff field', async () => {
@@ -185,6 +192,17 @@ describe('payments', () => {
     expect(first?.key).toBe(IDEM);
     expect(second).toEqual(first);
     expect(JSON.parse(second?.body as string)).toEqual(BODY);
+  });
+
+  it('reads one payments page with its total', async () => {
+    fetchMock.mockResolvedValueOnce(counted([row], '7'));
+    expect(await listPortalPaymentsPage(session, { page: 2, limit: 25 })).toEqual({
+      items: [row],
+      total: 7,
+    });
+    expect(callOf(fetchMock).url).toBe('http://api:3001/v1/portal/payments?page=2&limit=25');
+    fetchMock.mockResolvedValueOnce(json([row]));
+    expect(await statusOf(listPortalPaymentsPage(session, { page: 1, limit: 25 }))).toBe(502);
   });
 
   it('never sends a customer id or any field outside the contract', async () => {

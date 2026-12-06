@@ -212,6 +212,14 @@ export const PortalPaymentListItemSchema = z.strictObject({
 });
 export type PortalPaymentListItem = z.infer<typeof PortalPaymentListItemSchema>;
 
+/** One page of `GET /v1/portal/payments`, newest first, with the number of all the caller's payments. */
+export async function listPortalPaymentsPage(
+  _session: Pick<Session, 'accessToken'>,
+  _query: { page: number; limit: number },
+): Promise<{ items: PortalPaymentListItem[]; total: number }> {
+  throw new Error('not implemented');
+}
+
 /** `GET /v1/portal/payments`: the customer's own payments, newest first as the API orders them. */
 export function listPortalPayments(
   session: Pick<Session, 'accessToken'>,
