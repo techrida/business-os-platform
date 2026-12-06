@@ -37,6 +37,7 @@ import { leaveAction } from './leave-link';
 import { LinesSection } from './lines-section';
 import { NonStandardTermsBox } from './non-standard-terms-box';
 import {
+  billedMilestones,
   currencyChoiceText,
   currencyProblem,
   newMilestone,
@@ -519,13 +520,13 @@ export function QuoteBuilder({
   }
 
   function checkSchedule() {
-    const problem = scheduleMessage(scheduleState(values.schedule));
+    const problem = scheduleMessage(scheduleState(billedMilestones(values)));
     if (problem) {
       setScheduleAttempted(true);
       toast.error(problem, { id: 'quotation-schedule-error' });
       return false;
     }
-    if (hasAmountError) {
+    if (hasAmountError && values.billingMode !== 'time_material') {
       toast.error('Correct the milestone amount before continuing.', {
         id: 'quotation-schedule-error',
       });
