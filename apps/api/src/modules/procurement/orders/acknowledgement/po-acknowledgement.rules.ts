@@ -32,18 +32,23 @@ export const cannotFulfilDedupeKey = (poId: string, versionNo: number): string =
   `purchase_order:${poId}:cannot_fulfil:${versionNo}`;
 
 /** The vendor's copy of the staff view. */
-export function toVendorAcknowledgement(_view: PoAcknowledgementView): VendorPortalPoAcknowledgement {
-  throw new Error('not implemented');
+export function toVendorAcknowledgement(view: PoAcknowledgementView): VendorPortalPoAcknowledgement {
+  return {
+    versionNo: view.versionNo,
+    state: view.state,
+    promisedOn: view.promisedOn,
+    acknowledgedAt: view.acknowledgedAt,
+  };
 }
 
 /** Is the version due a reminder at `now`, `days` after it was issued at `issuedAt`? */
-export function reminderDue(_issuedAt: Date, _days: number, _now: Date): boolean {
-  throw new Error('not implemented');
+export function reminderDue(issuedAt: Date, days: number, now: Date): boolean {
+  return now.getTime() - issuedAt.getTime() >= days * 24 * 60 * 60_000;
 }
 
 /** The state of a version from its row, or awaiting with none. */
 export function stateOf(
-  _row: { decision: 'acknowledged' | 'cannot_fulfil' } | undefined,
+  row: { decision: 'acknowledged' | 'cannot_fulfil' } | undefined,
 ): PoAcknowledgementState {
-  throw new Error('not implemented');
+  return row === undefined ? 'awaiting' : row.decision;
 }
