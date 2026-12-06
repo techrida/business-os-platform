@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/app/(app)/notifications-bell', () => ({ NotificationsBell: () => null }));
-vi.mock('./shell-nav', () => ({ ShellNavSearch: () => null }));
+vi.mock('./global-search/global-search', () => ({ GlobalSearch: () => null }));
 vi.mock('./shell-state', () => ({ MenuButton: () => null }));
 
 const { Header } = await import('./header');
