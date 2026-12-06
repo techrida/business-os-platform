@@ -9,7 +9,7 @@ import { Redirect, vendorSession } from '../../app/(vendor)/vendor/_upload/test-
 import { OnboardingView } from './onboarding-view';
 import { PurchaseOrderView } from './po-view';
 import { sampleBill, sampleOnboarding, samplePo } from './vendor-fixtures';
-import { VendorNav } from './vendor-nav';
+import { ownsVendorArea, VendorNav } from './vendor-nav';
 
 const m = vi.hoisted(() => ({
   getSession: vi.fn(),
@@ -46,25 +46,38 @@ const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '
 const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((x) => x[1]);
 
 describe('VendorNav links', () => {
-  it('shows RFQs and Bank account to a full vendor only', () => {
+  it('shows RFQs, Deliveries and Account to a full vendor only', () => {
     const full = renderToStaticMarkup(<VendorNav capability="full" />);
     expect(hrefs(full)).toEqual([
       '/vendor',
+      '/vendor/rfqs',
       '/vendor/purchase-orders',
       '/vendor/bills',
       '/vendor/deliveries',
-      '/vendor/rfqs',
-      '/vendor/bank-account',
+      '/vendor/account',
     ]);
     expect(text(full)).toContain('RFQs');
-    expect(text(full)).toContain('Bank account');
+    expect(text(full)).toContain('Account');
   });
 
-  it('keeps read-only vendors on Purchase orders and Bills, without RFQs or Bank account', () => {
+  it('keeps read-only vendors on Purchase orders and Bills, without RFQs or Account', () => {
     const html = renderToStaticMarkup(<VendorNav capability="read_only" />);
     expect(hrefs(html)).toEqual(['/vendor', '/vendor/purchase-orders', '/vendor/bills']);
     expect(text(html)).not.toContain('RFQs');
-    expect(text(html)).not.toContain('Bank account');
+    expect(text(html)).not.toContain('Account');
+  });
+
+  it('Account is current on the bank-account and onboarding pages', () => {
+    const account = {
+      href: '/vendor/account',
+      exact: false,
+      also: ['/vendor/bank-account', '/vendor/onboarding'],
+    };
+    for (const p of ['/vendor/account', '/vendor/bank-account', '/vendor/onboarding/upload']) {
+      expect(ownsVendorArea(account, p)).toBe(true);
+    }
+    expect(ownsVendorArea(account, '/vendor/bills')).toBe(false);
+    expect(ownsVendorArea({ href: '/vendor', exact: true }, '/vendor/bills')).toBe(false);
   });
 
   it('shows an onboarding-only vendor the onboarding link alone', () => {

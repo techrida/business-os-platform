@@ -58,16 +58,16 @@ describe('TopBar across customer and vendor portals', () => {
   it.each<{ capability: VendorPortalCapability; links: string[] }>([
     {
       capability: 'full',
-      links: ['Onboarding', 'Purchase orders', 'Bills', 'RFQs', 'Bank account'],
+      links: ['Home', 'RFQs', 'Purchase orders', 'Bills', 'Deliveries', 'Account'],
     },
-    { capability: 'read_only', links: ['Onboarding', 'Purchase orders', 'Bills'] },
-    { capability: 'onboarding_only', links: ['Onboarding'] },
+    { capability: 'read_only', links: ['Home', 'Purchase orders', 'Bills'] },
+    { capability: 'onboarding_only', links: ['Home'] },
     { capability: 'none', links: [] },
   ])('keeps vendor navigation within $capability', ({ capability, links }) => {
     pathname = '/vendor/bills/bill-1';
     const html = renderToStaticMarkup(<TopBar kind="vendor" capability={capability} />);
     expect(html).toContain('Vendor portal');
-    for (const label of ['Onboarding', 'Purchase orders', 'Bills', 'RFQs', 'Bank account']) {
+    for (const label of ['Home', 'RFQs', 'Purchase orders', 'Bills', 'Deliveries', 'Account']) {
       expect(html.includes(`>${label}</a>`)).toBe(links.includes(label));
     }
     expect(html).not.toContain('aria-label="Customer portal"');
