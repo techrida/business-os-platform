@@ -373,32 +373,52 @@ export class ApprovalsAdminService {
       if (spec.documentType !== def.documentType) {
         throw new BadRequestException(`spec.documentType must stay "${def.documentType}"`);
       }
-      const [last] = await tx
-        .select({ version: workflowVersions.version })
-        .from(workflowVersions)
-        .where(eq(workflowVersions.definitionId, def.id))
-        .orderBy(desc(workflowVersions.version))
-        .limit(1);
-      const [v] = await tx
-        .insert(workflowVersions)
-        .values({
-          ...scope,
-          definitionId: def.id,
-          version: (last?.version ?? 0) + 1,
-          status: 'draft',
-          spec,
-          createdBy: userId,
-        })
-        .returning();
+      const v = await this.insertNextDraft(tx, scope, def.id, spec, userId);
       await this.audit.record(tx, {
         action: 'approvals.workflow.version',
         entityType: 'workflow_version',
-        entityId: v!.id,
-        after: { key, version: v!.version },
+        entityId: v.id,
+        after: { key, version: v.version },
       });
       const warnings = (await this.approvals?.specWarnings(tx, scope, spec)) ?? [];
-      return { ...versionDto(v!, userId), warnings };
+      return { ...versionDto(v, userId), warnings };
     });
+  }
+
+  /** Inserts `spec` as the next version number of definition `definitionId`, as a draft saved by `userId`. */
+  private async insertNextDraft(
+    tx: DbTransaction,
+    scope: TxScope,
+    definitionId: string,
+    spec: WorkflowSpec,
+    userId: string,
+  ): Promise<typeof workflowVersions.$inferSelect> {
+    const [last] = await tx
+      .select({ version: workflowVersions.version })
+      .from(workflowVersions)
+      .where(eq(workflowVersions.definitionId, definitionId))
+      .orderBy(desc(workflowVersions.version))
+      .limit(1);
+    const [v] = await tx
+      .insert(workflowVersions)
+      .values({
+        ...scope,
+        definitionId,
+        version: (last?.version ?? 0) + 1,
+        status: 'draft',
+        spec,
+        createdBy: userId,
+      })
+      .returning();
+    return v!;
+  }
+
+  /**
+   * A new draft whose spec is a copy of version `version` (published or retired). The copy is checked with today's
+   * write rules. Requests already submitted keep their own version; nothing changes until the draft is published.
+   */
+  restoreVersion(_key: string, _version: number): Promise<WorkflowVersionDto> {
+    return Promise.reject(new Error('not implemented'));
   }
 
   /**
