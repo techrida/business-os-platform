@@ -445,3 +445,37 @@ describe('revaluation', () => {
     expect(await coverage(item)).toMatchObject({ onHand: '6.0000', poolValueNpr: '612.00' });
   });
 });
+
+describe('tracking', () => {
+  it('checks batch and serial tracking', async () => {
+    const batchItem = await newItem('batch');
+    expect(await failure(receive(batchItem, '1', '10.00'))).toMatchObject({ status: 422, code: 'batch_required' });
+    const input = { batchNo: 'B-1', expiryOn: null, manufacturedOn: null, vendorId: null };
+    const batchId = await run((tx) => service.ensureBatch(tx, scopeA, batchItem, input));
+    expect(await run((tx) => service.ensureBatch(tx, scopeA, batchItem, { ...input, batchNo: ' B-1 ' }))).toBe(batchId);
+    const batchPlace = { ...places.main, batchId };
+    await receive(batchItem, '2', '20.00', batchPlace);
+    expect((await balance(batchItem, batchPlace))?.quantity).toBe('2.0000');
+
+    const serialItem = await newItem('serial');
+    expect(await failure(receive(serialItem, '1', '10.00'))).toMatchObject({ status: 422, code: 'serials_required' });
+    const withSerials = run((tx) =>
+      service.postIn(tx, scopeA, userActor(), doc('receipt'), [
+        {
+          sourceLineId: randomUUID(),
+          movementType: 'receipt',
+          itemId: serialItem,
+          place: places.main,
+          quantity: '2',
+          valueNpr: '20.00',
+          newSerials: [
+            { serialNo: 'S-1', costNpr: '10.00' },
+            { serialNo: 'S-2', costNpr: '10.00' },
+          ],
+        },
+      ]),
+    );
+    expect(await failure(withSerials)).toMatchObject({ status: 409, code: 'serial_not_available' });
+    expect(await movementCount(sql`item_id = ${serialItem}`)).toBe(0);
+  });
+});
