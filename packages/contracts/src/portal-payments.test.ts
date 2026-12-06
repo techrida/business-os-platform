@@ -1,4 +1,4 @@
-// The portal's payment list item (P3 U13 part 3): a strict whitelist of the eight fields the portal shows a customer.
+// The portal's payment list item (P3 U13 part 3): a strict whitelist of the nine fields the portal shows a customer.
 // It serves the NFR "a customer sees only what we meant to show": the staff PaymentDto and PaymentListItem carry the
 // submitter, verifier, NPR value, version and customer name, and any of them riding along must fail the parse.
 import { describe, expect, it } from 'vitest';
@@ -14,6 +14,7 @@ const item = {
   amount: '600.00',
   receivedOn: '2026-11-08',
   bankReference: null,
+  rejectionReason: null,
 };
 
 describe('PortalPaymentListItemSchema', () => {
@@ -29,7 +30,7 @@ describe('PortalPaymentListItemSchema', () => {
     ).toBe(true);
   });
 
-  it('has exactly the eight whitelisted fields', () => {
+  it('has exactly the nine whitelisted fields', () => {
     expect(Object.keys(PortalPaymentListItemSchema.shape).sort()).toEqual([
       'amount',
       'bankReference',
@@ -38,6 +39,7 @@ describe('PortalPaymentListItemSchema', () => {
       'method',
       'number',
       'receivedOn',
+      'rejectionReason',
       'status',
     ]);
   });
@@ -49,7 +51,6 @@ describe('PortalPaymentListItemSchema', () => {
     ['tdsWithheld', '0.00'],
     ['submittedBy', 'a3b8d1b6-0b3b-4b1a-8c1d-222222222222'],
     ['verifiedBy', null],
-    ['rejectionReason', null],
     ['npr', null],
     ['version', 1],
     ['proofDocumentIds', []],

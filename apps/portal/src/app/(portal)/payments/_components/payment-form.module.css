@@ -55,3 +55,31 @@
 .tds .grid {
   margin-top: 12px;
 }
+
+.intended {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.intended legend {
+  padding: 0;
+  font-weight: var(--font-weight-medium);
+}
+
+.intended ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.intended li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}

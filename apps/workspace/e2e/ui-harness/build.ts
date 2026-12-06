@@ -22,6 +22,10 @@ export async function buildHarness(): Promise<string> {
         { find: /^next\/navigation$/, replacement: path.resolve(here, 'next-navigation-stub.ts') },
         // checklist-file.tsx and remove-file-dialog.tsx import the KYB server actions by this path.
         { find: /^\.\.\/case-actions$/, replacement: path.resolve(here, 'case-actions-stub.ts') },
+        {
+          find: /^@bos\/contracts\/constants$/,
+          replacement: path.resolve(here, '../../../../packages/contracts/src/constants/index.ts'),
+        },
         { find: /^@bos\/contracts$/, replacement: pkg('contracts') },
         { find: /^@bos\/locale$/, replacement: pkg('locale') },
         { find: /^@bos\/pdf-viewer$/, replacement: pkg('pdf-viewer') },

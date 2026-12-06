@@ -65,10 +65,12 @@ test('audit log: someone without audit.read has no menu entry and is sent away',
   const sales = await signInAs(browser, app, 'sales');
   const { page } = sales;
   try {
-    await page.goto('/settings');
-    await expect(page.getByRole('link', { name: 'Audit log', exact: true })).toHaveCount(0);
+    // The forbidden address first: /settings may still be redirecting this user in the browser, which would abort
+    // a goto started straight after it.
     await page.goto('/settings/audit');
     await expect(page).not.toHaveURL(/\/settings\/audit(\?|$)/);
+    await page.goto('/settings');
+    await expect(page.getByRole('link', { name: 'Audit log', exact: true })).toHaveCount(0);
   } finally {
     await sales.context.close();
   }

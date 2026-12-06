@@ -38,7 +38,6 @@
 // deleted with the print row's insert; each sweep writes any print row that is still owed from it.
 //
 // The tests drive the sweeper through a RenderStore fake; the drizzle store below is checked by the integration test.
-import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
 import {
   DEFAULT_DATE_FORMAT,
   DEFAULT_NUMBER_SYSTEMS,
@@ -57,14 +56,7 @@ import {
   invoiceTaxSummary,
   scoped,
 } from '@bos/db';
-import {
-  HttpException,
-  Inject,
-  Injectable,
-  Logger,
-  type OnApplicationBootstrap,
-} from '@nestjs/common';
-import { type Job, Queue } from 'bullmq';
+import { HttpException, Inject, Injectable, Logger } from '@nestjs/common';
 import { and, asc, desc, eq, exists, inArray, isNull, lt, not, notExists, sql } from 'drizzle-orm';
 
 import type { Db, DbTransaction } from '../../../platform/db/db.module';
@@ -86,9 +78,7 @@ import {
   RENDER_GIVEN_UP_ACTION,
 } from '../../quotations/render/render-retry';
 import { INVOICE_OWNER_TYPE, INVOICE_RENDER_JOB_PREFIX } from '../invoice-owner.policy';
-import { RenderOneJobSchema } from '../../quotations/render/render-nudge';
 import { freezeEntityLogo } from './frozen-logo';
-import { INVOICE_RENDER_ONE_JOB, INVOICE_RENDER_QUEUE } from './invoice-render.nudge';
 import { renderInvoiceHtml } from './invoice-html';
 import {
   clearRenderFailure,
@@ -107,11 +97,11 @@ import {
   toInvoiceRenderView,
   type InvoiceViewInput,
 } from './invoice-view';
-import { TenantRunner } from '../../../platform/db/tenant-run';
+import type { TenantRunner } from '../../../platform/db/tenant-run';
 import { runWithTenantScope } from '../../../platform/db/tenant-scope';
 import { assertSweepSucceeded } from '../../../platform/db/tenant-sweep';
+import type { DocumentRenderHandler } from '../../../platform/render/document-render.registry';
 
-export { INVOICE_RENDER_ONE_JOB, INVOICE_RENDER_QUEUE } from './invoice-render.nudge';
 export const INVOICE_RENDER_SWEEP_JOB = 'invoice.render.sweep';
 export const SWEEP_EVERY_MS = 60_000;
 /** A generated document still without its bytes after this long was left by a render that crashed midway. */
@@ -315,7 +305,7 @@ export class InvoiceRenderSweeper {
   }
 
   /**
-   * The render a commit asked for (`invoice.render.one`): this invoice now, if it is a candidate. The check spares a
+   * The render a commit asked for (`document.render.one`): this invoice now, if it is a candidate. The check spares a
    * Chromium render when the sweep got there first, the PDF is already live, or a failure's pause is still running,
    * since attempt() would only find out after rendering. A skip is fine: the sweep stays the safety net.
    */
@@ -910,45 +900,24 @@ export function drizzleInvoiceRenderStore(db: Db): RenderStore {
   };
 }
 
-@Processor(INVOICE_RENDER_QUEUE)
-export class InvoiceRenderProcessor extends WorkerHost {
-  constructor(
-    private readonly sweeper: InvoiceRenderSweeper,
-    private readonly tenants: TenantRunner,
-  ) {
-    super();
-  }
-
-  async process(job: Job): Promise<void> {
-    if (job.name === INVOICE_RENDER_SWEEP_JOB) {
-      const result = await this.tenants.forEachTenant(INVOICE_RENDER_SWEEP_JOB, async () => {
-        await this.sweeper.sweep();
+/** The invoice handler of the shared document render queue (DocumentRenderModule). */
+export function invoiceRenderHandler(
+  sweeper: InvoiceRenderSweeper,
+  tenants: TenantRunner,
+): DocumentRenderHandler {
+  return {
+    kind: 'invoice',
+    sweep: async () => {
+      const result = await tenants.forEachTenant(INVOICE_RENDER_SWEEP_JOB, async () => {
+        await sweeper.sweep();
       });
       assertSweepSucceeded(INVOICE_RENDER_SWEEP_JOB, result);
-      return;
-    }
-    if (job.name === INVOICE_RENDER_ONE_JOB) {
-      const { tenantId, organizationId, id } = RenderOneJobSchema.parse(job.data);
+    },
+    renderNow: async (scope, id) => {
+      const { tenantId, organizationId } = scope;
       await runWithTenantScope(tenantId, () =>
-        this.sweeper.renderNow({ tenantId, organizationId, invoiceId: id }),
+        sweeper.renderNow({ tenantId, organizationId, invoiceId: id }),
       );
-      return;
-    }
-    // A job name nobody handles is a bug; failing keeps it visible instead of silently dropping it.
-    throw new Error(`Unknown invoice render job: ${job.name}`);
-  }
-}
-
-/** Registers the one-minute sweep. upsertJobScheduler is idempotent, so restarts never stack schedules. */
-@Injectable()
-export class InvoiceRenderScheduler implements OnApplicationBootstrap {
-  constructor(@InjectQueue(INVOICE_RENDER_QUEUE) private readonly queue: Queue) {}
-
-  async onApplicationBootstrap(): Promise<void> {
-    await this.queue.upsertJobScheduler(
-      INVOICE_RENDER_SWEEP_JOB,
-      { every: SWEEP_EVERY_MS },
-      { name: INVOICE_RENDER_SWEEP_JOB, opts: { removeOnComplete: 5, removeOnFail: 20 } },
-    );
-  }
+    },
+  };
 }

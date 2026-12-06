@@ -29,7 +29,8 @@
   border-bottom: var(--border-width-thin) solid var(--border-default);
 }
 
-.drawerSearch {
+/* Two classes, so it beats SearchInput's one-class `.wrapper { display: block }` whatever the CSS chunk order. */
+.sidebar .drawerSearch {
   display: none;
 }
 

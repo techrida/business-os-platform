@@ -11,6 +11,7 @@ import { z } from 'zod';
 
 import { PersonNameSchema, RoutePlanSchema } from './approvals.js';
 import { RoleKeySchema } from './authz.js';
+import { TemplateSnapshotSchema } from './document-templates.js';
 import { DocumentVersionStatusSchema } from './documents.js';
 import { limitOffset, multi, searchParam } from './list-query.js';
 import { CurrencySchema, DecimalString, NprSnapshotSchema, RateString } from './money.js';
@@ -479,6 +480,15 @@ export const QuotationTotalsSchema = z.object({
 });
 export type QuotationTotals = z.infer<typeof QuotationTotalsSchema>;
 
+/** The payment term as it stood when the version was submitted (C18). Stored on the version; never changes after. */
+export const PaymentTermSnapshotSchema = z.object({
+  id: z.guid(),
+  code: z.string().min(1),
+  name: z.string().min(1),
+  netDays: z.number().int().min(0).max(365),
+});
+export type PaymentTermSnapshot = z.infer<typeof PaymentTermSnapshotSchema>;
+
 export const QuotationVersionDtoSchema = z
   .object({
     id: z.guid(),
@@ -492,6 +502,8 @@ export const QuotationVersionDtoSchema = z
     customerId: z.guid(),
     contactId: z.guid().nullable(),
     templateId: z.guid().nullable(),
+    /** The template frozen at the first render; null before it (and for versions rendered before 0865). */
+    templateSnapshot: TemplateSnapshotSchema.nullable().default(null),
     currency: CurrencySchema,
     issueDate: isoDate,
     validUntil: isoDate,
@@ -501,6 +513,8 @@ export const QuotationVersionDtoSchema = z
     termsAndConditions: z.string().nullable(),
     deliveryTimeline: z.string().nullable(),
     paymentTermId: z.guid().nullable(),
+    /** The payment term frozen at submit; null for a draft and for versions submitted before 0871. */
+    paymentTermSnapshot: PaymentTermSnapshotSchema.nullable().default(null),
     paymentSchedule: z.array(PaymentMilestoneDtoSchema),
     discount: DiscountSchema.nullable(),
     lines: z.array(QuotationLineDtoSchema),

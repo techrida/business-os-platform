@@ -22,6 +22,7 @@ import {
   type CreateManualInvoiceBody,
   type CreateProformaBody,
   type Currency,
+  DEFAULT_ROWS,
   type Discount,
   type EditInvoiceDueDateBody,
   type InvoiceDetail,
@@ -53,7 +54,7 @@ import { AuthzService, scopeWhereFor } from '../../platform/authz/authz.service'
 import type { Principal } from '../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
-import { NO_LIMIT, searchPage, sumByCurrency } from '../../platform/list';
+import { searchPage, sumByCurrency } from '../../platform/list';
 import { withTx, type Actor, type TxScope, READ_ONLY } from '../../platform/db/tx';
 import { CurrencyEnabledService } from '../../platform/settings/currency-enabled';
 import { LedgerService } from '../ledger/ledger.service';
@@ -198,7 +199,7 @@ export class InvoiceDraftingService {
           columns: SEARCH_COLUMNS,
           where: and(visible, this.filterWhere(filter, today, true)),
           orderBy: [desc(invoices.createdAt), desc(invoices.id)],
-          limit: filter.limit ?? NO_LIMIT,
+          limit: filter.limit ?? DEFAULT_ROWS,
           offset: filter.offset ?? 0,
           rows: (r, p) =>
             r
