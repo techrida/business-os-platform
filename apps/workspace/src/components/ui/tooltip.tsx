@@ -93,12 +93,16 @@ function OwnDescription({
   for (const [name, own] of Object.entries(childProps)) {
     const theirs = triggerProps[name];
     if (name === 'children' || name === 'ref') continue;
-    if (/^on[A-Z]/.test(name) && typeof own === 'function' && typeof theirs === 'function') {
-      merged[name] = (...args: unknown[]) => {
-        const result = (own as AnyHandler)(...args);
-        (theirs as AnyHandler)(...args);
-        return result;
-      };
+    if (/^on[A-Z]/.test(name)) {
+      // As Slot: both run (the child's first); a handler the child leaves undefined keeps the trigger's.
+      merged[name] =
+        typeof own === 'function' && typeof theirs === 'function'
+          ? (...args: unknown[]) => {
+              const result = (own as AnyHandler)(...args);
+              (theirs as AnyHandler)(...args);
+              return result;
+            }
+          : (own ?? theirs);
     } else if (name === 'className') {
       merged[name] = [theirs, own].filter(Boolean).join(' ');
     } else if (name === 'style') {
