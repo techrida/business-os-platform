@@ -25,4 +25,18 @@ describe('merge fields', () => {
     expect(renderMerge('No tokens here.', { 'contact.name': 'Sita' })).toBe('No tokens here.');
     expect(renderMerge('Open {{ only', {})).toBe('Open {{ only');
   });
+
+  it('has no field for cost, margin or rates, and a label for every field', () => {
+    for (const key of [...MERGE_FIELDS.quotation, ...MERGE_FIELDS.contract]) {
+      expect(key).not.toMatch(/cost|margin|rate|internal/);
+      expect(MERGE_FIELD_LABELS[key]).toBeDefined();
+    }
+    expect(MERGE_FIELDS.quotation).toHaveLength(27);
+    expect(mergeFieldList('quotation').fields).toHaveLength(MERGE_FIELDS.quotation.length);
+    expect(mergeFieldList('quotation').fields[0]).toEqual({
+      key: 'customer.legal_name',
+      label: 'Customer legal name',
+      sample: 'Himal Traders Pvt. Ltd.',
+    });
+  });
 });
