@@ -87,3 +87,35 @@ describe('DocumentRenderProcessor', () => {
     );
   });
 });
+
+function fakeQueue(removeJobScheduler = vi.fn(() => Promise.resolve(true))) {
+  return { upsertJobScheduler: vi.fn(() => Promise.resolve({})), removeJobScheduler };
+}
+
+function scheduler(legacyInvoiceRemove?: ReturnType<typeof vi.fn>) {
+  const queues = {
+    main: fakeQueue(),
+    quotation: fakeQueue(),
+    invoice: fakeQueue(legacyInvoiceRemove),
+    purchaseOrder: fakeQueue(),
+  };
+  const instance = new DocumentRenderScheduler(
+    queues.main as unknown as Queue,
+    queues.quotation as unknown as Queue,
+    queues.invoice as unknown as Queue,
+    queues.purchaseOrder as unknown as Queue,
+  );
+  return { instance, queues };
+}
+
+describe('DocumentRenderScheduler', () => {
+  it('registers the one-minute sweep idempotently', async () => {
+    const { instance, queues } = scheduler();
+    await instance.onApplicationBootstrap();
+    expect(queues.main.upsertJobScheduler).toHaveBeenCalledExactlyOnceWith(
+      'document.render.sweep',
+      { every: 60000 },
+      expect.objectContaining({ name: 'document.render.sweep' }),
+    );
+  });
+});
