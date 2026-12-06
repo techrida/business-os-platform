@@ -83,7 +83,7 @@ export default async function MemoPage({
   const { id } = await params;
   const path = `/memos/${encodeURIComponent(id)}`;
   const session = await requireStaffSession(path);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
   const query = await searchParams;
   const saved = query.saved === '1';
   const submitted =
@@ -179,6 +179,7 @@ export default async function MemoPage({
   const missing = submitMissing(attachments);
   if (memo.template && plan?.blocked) missing.push('Eligible signers');
 
+  const numberSystems = await numberSystemsRead;
   const facts: Fact[] = [
     ...(recordedAmount
       ? [

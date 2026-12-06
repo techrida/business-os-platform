@@ -19,7 +19,9 @@ import { PayslipRenderWorkerModule } from './modules/payroll/payslips/payslip-re
 import { AuditWorkerModule } from './platform/audit/audit.worker.module';
 import { ConfigModule } from './platform/config/config.module';
 import { DbModule } from './platform/db/db.module';
+import { EventsModule } from './platform/events/events.module';
 import { DocumentsWorkerModule } from './platform/documents/documents.worker.module';
+import { AlertsWorkerModule } from './platform/alerts/alerts.worker.module';
 import { NotifyWorkerModule } from './platform/notify/notify.worker.module';
 import { ObsModule } from './platform/obs/obs.module';
 import { QueueModule } from './platform/queue/queue.module';
@@ -44,11 +46,13 @@ import { PeopleJobsWorkerModule } from './modules/people-retention/people-jobs.w
     ConfigModule.forRoot({ service: 'worker' }),
     ObsModule.forRoot({ service: 'worker' }),
     DbModule,
+    EventsModule,
     QueueModule,
     AuditWorkerModule,
     DocumentsWorkerModule,
     EvidenceWorkerModule,
     NotifyWorkerModule,
+    AlertsWorkerModule,
     UsersWorkerModule,
     ApprovalsWorkerModule,
     QuotationRenderWorkerModule,

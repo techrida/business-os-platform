@@ -25,6 +25,7 @@ export const AUDIT_ALLOWLIST: readonly string[] = [
   'app.notifications',
   'app.outbox',
   'app.authz_versions',
+  'app.domain_events',
 ];
 
 export interface AuditOptions {

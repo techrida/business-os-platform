@@ -98,7 +98,7 @@ const HR_EXPECTED: readonly (readonly [string, string])[] = [
 ];
 
 function grantsOf(role: RoleKey): Record<string, string | undefined> {
-  return DEFAULT_ROLE_PERMISSIONS[role] as Record<string, string | undefined>;
+  return DEFAULT_ROLE_PERMISSIONS[role];
 }
 
 const byKey = (a: readonly [string, string], b: readonly [string, string]) =>

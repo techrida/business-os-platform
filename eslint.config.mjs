@@ -17,6 +17,14 @@ const WORKSPACE_FILES = [
   'apps/portal/**/*.{js,jsx,mjs,ts,tsx}',
 ];
 
+/** The only files that may import SYSTEM_DB (the read-only pool that skips row-level security). */
+export const SYSTEM_DB_IMPORTERS = [
+  'apps/api/src/platform/db/**',
+  'apps/api/src/platform/tenancy/idp-org-resolver.ts',
+  'apps/api/src/platform/notify/bounce.store.ts',
+  'apps/api/src/platform/documents/documents.service.ts',
+];
+
 const DRIVER_MESSAGE =
   'Only packages/db may import the raw Postgres driver. Use @bos/db (createDb, the typed tables) and the injected DB with withTx instead.';
 
@@ -132,6 +140,40 @@ export default defineConfig([
       'tools/seed-zitadel/src/**/*.ts',
     ],
     rules: { 'no-restricted-imports': 'off' },
+  },
+  // SYSTEM_DB allowlist. A second no-restricted-imports block replaces the first for the files it matches, so this
+  // one repeats the driver paths and patterns above. health.service.ts keeps its driver exemption (R-68); the
+  // importer test (system-db.importers.test.ts) still guards it against importing SYSTEM_DB.
+  {
+    files: ['apps/api/src/**/*.ts'],
+    ignores: [
+      ...SYSTEM_DB_IMPORTERS,
+      '**/*.test.ts',
+      'apps/api/src/platform/health/health.service.ts',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: ['pg', 'pg-pool', 'postgres'].map((name) => ({ name, message: DRIVER_MESSAGE })),
+          patterns: [
+            {
+              group: ['drizzle-orm/node-postgres', 'drizzle-orm/node-postgres/*'],
+              message: DRIVER_MESSAGE,
+            },
+            {
+              group: ['drizzle-orm/postgres-js', 'drizzle-orm/postgres-js/*'],
+              message: DRIVER_MESSAGE,
+            },
+            {
+              group: ['**/platform/db/system-db', '**/db/system-db', './system-db'],
+              message:
+                'SYSTEM_DB skips row-level security. Only the files in SYSTEM_DB_IMPORTERS may import it; ask the lead.',
+            },
+          ],
+        },
+      ],
+    },
   },
 
   // security#7: no statement on the bare pool this.db, and every query names the tenant in its where().

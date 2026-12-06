@@ -79,7 +79,8 @@ beforeAll(async () => {
 
   appPool = new Pool({ connectionString: testDb.appUrl, max: 5 });
   db = drizzle({ client: appPool });
-  store = new SqlBounceStore(db);
+  // The same handle as the system reader: this test runs without a tenant policy on app.outbox.
+  store = new SqlBounceStore(db, db);
   scopeA = await seedTenant();
   scopeB = await seedTenant();
 }, 120_000);
@@ -137,5 +138,21 @@ describe('SqlBounceStore', () => {
     const pending = await seed(scopeA, { to: 'buyer@customer.test', status: 'pending' });
     expect(await store.markBounced({ messageId: 'nobody@mail.test', kind: 'hard' })).toBe(0);
     expect((await rowOf(pending)).status).toBe('pending');
+  });
+
+  it('a bounce marks only rows of the tenant that owns the message', async () => {
+    const sentA = await seed(scopeA, {
+      to: 'buyer@customer.test',
+      status: 'sent',
+      providerMessageId: '<owned@mail.test>',
+    });
+    const pendingA = await seed(scopeA, { to: 'buyer@customer.test', status: 'pending' });
+    const pendingB = await seed(scopeB, { to: 'buyer@customer.test', status: 'pending' });
+
+    expect(await store.markBounced({ messageId: 'owned@mail.test', kind: 'hard' })).toBe(1);
+
+    expect(await rowOf(sentA)).toMatchObject({ lastError: 'bounced (hard)' });
+    expect((await rowOf(pendingA)).status).toBe('dead');
+    expect(await rowOf(pendingB)).toMatchObject({ status: 'pending', lastError: null });
   });
 });
