@@ -721,16 +721,24 @@ export class SourcingService {
         },
         async () => {
           await this.findRfq(tx, scope, rfqId);
+          // FOR SHARE: a revision locks this row FOR UPDATE, so a score never lands on a quotation being replaced.
           const [q] = await tx
-            .select({ id: vendorQuotations.id })
+            .select({ id: vendorQuotations.id, supersededById: vendorQuotations.supersededById })
             .from(vendorQuotations)
             .where(
               scoped(scope).where(
                 vendorQuotations,
                 and(eq(vendorQuotations.id, quotationId), eq(vendorQuotations.rfqId, rfqId)),
               ),
-            );
+            )
+            .for('share');
           if (q === undefined) throw notFound('Quotation');
+          if (q.supersededById !== null) {
+            throw conflict(
+              'This quotation was replaced by a revision. Score its newest revision.',
+              'invalid_transition',
+            );
+          }
           for (const s of body.scores) {
             await tx
               .insert(vendorComparisonScores)
