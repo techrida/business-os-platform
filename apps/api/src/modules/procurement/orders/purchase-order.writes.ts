@@ -305,7 +305,11 @@ export async function insertVersion(
 export async function applyAmendment(
   tx: DbTransaction,
   scope: TxScope,
-  deps: { audit: AuditService; approvals: ApprovalsService; vendorNotices?: VendorNoticesService },
+  deps: {
+    audit: AuditService;
+    approvals: ApprovalsService;
+    vendorNotices?: VendorNoticesService | undefined;
+  },
   po: PoRow,
   p: AmendmentProposal,
   by: { approvalRequestId: string | null; createdBy: string; amendedBy: string; now: Date },
