@@ -810,6 +810,52 @@ describe('reversals keep the original currency', () => {
   });
 });
 
+describe('reversals through a retired account', () => {
+  it('a reversal through an account retired since the original is NO_ACCOUNT, not a failed insert', async () => {
+    const w = await newWorld();
+    await seedRuleSet(w, [
+      { ...roleRule('reimbursement', 1, 'debit', 'ar_control'), eventType: PAYOUT },
+      { ...roleRule('reimbursement', 2, 'credit', 'revenue_services'), eventType: PAYOUT },
+    ]);
+    const payoutId = randomUUID();
+    const original: PostingEventV2 = {
+      eventType: PAYOUT,
+      sourceType: 'employee_payout',
+      sourceId: payoutId,
+      accountingDate: DATE,
+      documentDate: DATE,
+      currency: 'NPR',
+      fxRate: '1',
+      components: [{ key: 'reimbursement', amount: '1500.00', amountNpr: '1500.00' }],
+    };
+    const originalId = await recordV2(w, original);
+    expect(await poster.postOne(w.scope, originalId)).toBe('posted');
+    await seedTx(w, (tx) =>
+      tx
+        .update(glAccounts)
+        .set({ status: 'retired', retiredAt: new Date() })
+        .where(eq(glAccounts.id, w.accounts.revenue)),
+    );
+    const reversalId = await recordV2(w, {
+      ...original,
+      eventType: 'finance.employee_payout.reversed',
+      accountingDate: '2026-08-20',
+      documentDate: '2026-08-20',
+      components: [],
+      reverses: { sourceType: 'employee_payout', sourceId: payoutId, eventType: PAYOUT },
+    });
+    expect(await poster.postOne(w.scope, reversalId)).toBe('exception');
+    expect(await journalsOf(w, reversalId)).toEqual([]);
+    const [x, ...more] = await exceptionsOf(w, reversalId);
+    expect(more).toEqual([]);
+    expect(x).toMatchObject({
+      status: 'open',
+      code: 'NO_ACCOUNT',
+      detail: { glAccountId: w.accounts.revenue },
+    });
+  });
+});
+
 const BHADRA = { name: 'Bhadra 2083', start: '2026-08-17', end: '2026-09-16' };
 
 describe('closed period, live numbers and example rules', () => {
