@@ -207,3 +207,64 @@ describe('E2 a taken employee number answers 409 and is free in another entity',
     expect(inA2.employeeNo).toBe('E-0100');
   });
 });
+
+describe('E3 each field group is present only with its grant', () => {
+  let uRow: EmployeeRow;
+  let vRow: EmployeeRow;
+  let userU = '';
+
+  beforeAll(async () => {
+    userU = (await createStaffUser(appPool, { ...scopeA1, idpOrgId })).userId;
+    const userV = (await createStaffUser(appPool, { ...scopeA1, idpOrgId })).userId;
+    uRow = await insertEmployee(scopeA1, {
+      userId: userU,
+      legalName: 'Una Field',
+      status: 'active',
+      joinDate: '2026-01-05',
+      dateOfBirth: '1990-04-01',
+    });
+    vRow = await insertEmployee(scopeA1, {
+      userId: userV,
+      legalName: 'Vic Hidden',
+      status: 'suspended',
+      joinDate: '2026-01-05',
+      suspendReason: 'Leave of absence',
+    });
+  });
+
+  it('(a) a directory reader sees active people with the directory group only', async () => {
+    current.grants = new Map([['employee.directory.read', 'all']]);
+    const { items } = await service.list(listQuery({ limit: 200 }));
+    const u = items.find((item) => item.id === uRow.id);
+    expect(u).toBeDefined();
+    expect(u).not.toHaveProperty('status');
+    expect(u).not.toHaveProperty('employeeNo');
+    expect(items.some((item) => item.id === vRow.id)).toBe(false);
+    expect((await refusal(() => service.get(vRow.id))).status).toBe(404);
+  });
+
+  it('(b) an own reader sees their own record and its personal group, not another one', async () => {
+    current.userId = userU;
+    current.grants = new Map([
+      ['employee.directory.read', 'all'],
+      ['employee.read', 'own'],
+      ['employee.personal.read', 'own'],
+    ]);
+    const mine = await service.get(uRow.id);
+    expect(mine).toHaveProperty('status', 'active');
+    expect(mine).toHaveProperty('dateOfBirth', '1990-04-01');
+    expect(mine).not.toHaveProperty('identifiers');
+    expect((await refusal(() => service.get(vRow.id))).status).toBe(404);
+  });
+
+  it('(c) an identifier reader gets the identifiers key', async () => {
+    current.grants = new Map([
+      ['employee.directory.read', 'all'],
+      ['employee.identifier.read', 'all'],
+    ]);
+    const dto = await service.get(uRow.id);
+    expect(dto).toHaveProperty('identifiers', []);
+    expect(dto).not.toHaveProperty('status');
+    expect(dto).not.toHaveProperty('dateOfBirth');
+  });
+});
