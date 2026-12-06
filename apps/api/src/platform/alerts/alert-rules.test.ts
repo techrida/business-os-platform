@@ -130,4 +130,20 @@ describe('evaluateRules', () => {
       expect(list.map((o) => o.dedupeKey)).toEqual(keys);
     },
   );
+
+  it.each([
+    [null, 5 * GIB, 0],
+    [GIB, 1.2 * GIB, 0],
+    [GIB, 1.2 * GIB + 1, 1],
+    [50 * MIB, 500 * MIB, 0],
+  ])(
+    'database.growth fires above 20 percent in 7 days on a base of 100 MiB or more (%s to %s)',
+    (databaseSizeBytesWeekAgo, databaseSizeBytes, count) => {
+      expect(
+        rules(snapshot({ databaseSizeBytes, databaseSizeBytesWeekAgo })).filter(
+          (r) => r === 'database.growth',
+        ),
+      ).toHaveLength(count);
+    },
+  );
 });
