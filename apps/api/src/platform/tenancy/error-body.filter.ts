@@ -186,6 +186,10 @@ export type ErrorCode =
   | 'BANK_ACCOUNT_CURRENCY_MISMATCH'
   // Round 5 P1: a bill line booked to an account that is not an active expense account of the entity.
   | 'EXPENSE_ACCOUNT_INVALID'
+  // P7 Platform (X-P10): webhooks and integrations, each on a 409.
+  | 'webhook_test_failed'
+  | 'webhook_delivery_not_final'
+  | 'integration_call_not_dead'
   // U20b access settings and last-Founder guard.
   | 'confirmation_required'
   | 'last_founder'
@@ -384,6 +388,9 @@ const GENERIC_MESSAGE: Record<ErrorCode, string> = {
   BANK_ACCOUNT_INVALID: 'Choose an active bank account of this company',
   BANK_ACCOUNT_CURRENCY_MISMATCH: 'The bank account holds another currency than this payment',
   EXPENSE_ACCOUNT_INVALID: 'Choose an active expense account for every line',
+  webhook_test_failed: 'The test delivery failed, so the webhook was not turned on.',
+  webhook_delivery_not_final: 'Only a delivered or failed delivery can be sent again.',
+  integration_call_not_dead: 'Only a call that has stopped retrying can be retried.',
   confirmation_required: 'Confirm the warning before saving these access changes.',
   last_founder: 'Cannot remove the only Founder. Make someone else a Founder first.',
   unprocessable: 'The submitted data cannot be processed',
@@ -575,6 +582,11 @@ const CONFLICT_CODES: readonly ErrorCode[] = [
   'identity_refused',
   'wrong_status',
   'identity_review_required',
+  // P7 Platform (X-P10): a webhook test that failed on activation, a replay of a delivery still in flight, a retry of a
+  // call that has not stopped retrying.
+  'webhook_test_failed',
+  'webhook_delivery_not_final',
+  'integration_call_not_dead',
 ];
 
 // no_password is shared with the Settings > Users reset (PROD-U36), which passes it only on a 409; the profile
