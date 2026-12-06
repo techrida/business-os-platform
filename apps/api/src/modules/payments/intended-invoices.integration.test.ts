@@ -355,4 +355,27 @@ describe('intended invoices (C18)', () => {
     );
     expect(named).toEqual([]);
   });
+
+  it('refuses a draft, a credit note, a settled invoice and another currency', async () => {
+    const party = await customer();
+    const order = await confirmedOrder(party, '1000.00');
+    const issued = await invoice(party, order, '300.00');
+    const cases = [
+      await invoice(party, order, '100.00', { status: 'draft' }),
+      await invoice(party, order, '50.00', { original: issued }),
+      await invoice(party, order, '100.00', { open: false }),
+      await invoice(party, await confirmedOrder(party, '10.00', 'USD', '133'), '10.00', {
+        currency: 'USD',
+        fxRate: '133',
+      }),
+    ];
+    for (const id of cases) {
+      const refusal = await refusalOf(submit(party, [id]));
+      expect(refusal.status).toBe(400);
+      expect(refusal.body).toMatchObject({
+        code: 'intended_invoice_not_found',
+        details: { invoiceIds: [id] },
+      });
+    }
+  });
 });
