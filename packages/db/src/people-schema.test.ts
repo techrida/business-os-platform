@@ -285,4 +285,34 @@ describe('employee tables on a migrated database', () => {
       constraint: 'employee_bank_accounts_purged_check',
     });
   });
+
+  it('D6 the recalc queue keeps one row per employee and day', async () => {
+    const a1 = await newScope();
+    const employeeId = await insertEmployee(a1);
+    const queue = (reason: string) =>
+      insertRow(a1, 'ops.attendance_recalc_queue', {
+        employee_id: employeeId,
+        work_date: '2026-12-01',
+        reason,
+      });
+    await queue('import');
+    await expect(queue('manual')).rejects.toMatchObject({
+      code: '23505',
+      constraint: 'attendance_recalc_queue_tenant_org_employee_date_unique',
+    });
+    await expect(
+      insertRow(a1, 'ops.attendance_recalc_queue', {
+        employee_id: employeeId,
+        work_date: '2026-12-02',
+        reason: 'other',
+      }),
+    ).rejects.toMatchObject({ code: '23514', constraint: 'attendance_recalc_queue_reason_check' });
+    const run = () =>
+      insertRow(a1, 'ops.people_job_runs', { job: 'people.daily', run_date: '2026-12-05' });
+    await run();
+    await expect(run()).rejects.toMatchObject({
+      code: '23505',
+      constraint: 'people_job_runs_tenant_org_job_date_unique',
+    });
+  });
 });
