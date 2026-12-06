@@ -13,7 +13,15 @@ export function isNoAccessError(error: unknown): boolean {
   return code === Code.PermissionDenied && typeof message === 'string' && NO_ACCESS.test(message);
 }
 
+/** Why ZITADEL refused: the account has no role, or its organization has no access to the project. */
+export type NoAccessReason = 'role' | 'organization';
+
+/** `organization` only when the message names Errors.User.ProjectRequired; a translated message cannot tell, so it is `role`. */
+export function noAccessReason(_error: unknown): NoAccessReason {
+  throw new Error('not implemented');
+}
+
 /** `requestId` keeps its `oidc_` or `saml_` prefix so the sign-in link resumes the same request. */
-export function noAccessUrl(requestId: string): string {
-  return `/no-access?${new URLSearchParams({ requestId })}`;
+export function noAccessUrl(_requestId: string, _reason: NoAccessReason = 'role'): string {
+  throw new Error('not implemented');
 }
