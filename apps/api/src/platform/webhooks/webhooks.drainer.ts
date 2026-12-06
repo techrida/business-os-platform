@@ -127,7 +127,6 @@ function claimGuard(ref: DeliveryRef): SQL {
   if (ref.claimedAt === undefined)
     throw new Error(`webhook delivery ${ref.id} has no claim to guard`);
   return and(
-    eq(webhookDeliveries.tenantId, ref.tenantId),
     eq(webhookDeliveries.id, ref.id),
     eq(webhookDeliveries.status, 'sending'),
     eq(webhookDeliveries.attempts, ref.attempts),
@@ -421,7 +420,7 @@ export class WebhookDrainer {
           claimedAt: null,
           lastError: null,
         })
-        .where(claimGuard(ref))
+        .where(and(eq(webhookDeliveries.tenantId, ref.tenantId), claimGuard(ref)))
         .returning({ id: webhookDeliveries.id });
       if (updated.length === 0) return false;
       // The `ne` keeps a healthy webhook from writing an audit row on every delivery.
@@ -458,7 +457,7 @@ export class WebhookDrainer {
             lastError: error,
             responseStatus,
           })
-          .where(claimGuard(ref))
+          .where(and(eq(webhookDeliveries.tenantId, ref.tenantId), claimGuard(ref)))
           .returning({ id: webhookDeliveries.id });
         return updated.length > 0;
       },
@@ -480,7 +479,7 @@ export class WebhookDrainer {
       const updated = await tx
         .update(webhookDeliveries)
         .set({ status: 'dead', claimedAt: null, lastError, responseStatus })
-        .where(claimGuard(ref))
+        .where(and(eq(webhookDeliveries.tenantId, ref.tenantId), claimGuard(ref)))
         .returning({ id: webhookDeliveries.id });
       if (updated.length === 0) return { held: false as const };
       const [sub] = await tx
