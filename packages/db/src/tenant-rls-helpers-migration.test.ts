@@ -164,6 +164,21 @@ describe('migration 0300: tenant policy helpers', () => {
     );
   });
 
+  it('the helper refuses a table that already has another policy', async () => {
+    // A second permissive policy would be ORed with tenant_isolation and let other tenants' rows through.
+    await owner.query(
+      'CREATE TABLE app.rls_sample_open (id uuid PRIMARY KEY, tenant_id uuid NOT NULL)',
+    );
+    await owner.query('CREATE POLICY open_read ON app.rls_sample_open FOR SELECT USING (true)');
+    await expect(
+      owner.query("SELECT app.enable_tenant_rls('app.rls_sample_open')"),
+    ).rejects.toThrow(/already exists/);
+    const { rows } = await owner.query<{ polname: string }>(
+      "SELECT polname FROM pg_policy WHERE polrelid = 'app.rls_sample_open'::regclass",
+    );
+    expect(rows).toEqual([{ polname: 'open_read' }]);
+  });
+
   it('the app role may call current_tenant_id and may not call enable_tenant_rls', async () => {
     await expect(app.query('SELECT app.current_tenant_id()')).resolves.toBeDefined();
     await expect(app.query("SELECT app.enable_tenant_rls('app.rls_sample')")).rejects.toMatchObject(
