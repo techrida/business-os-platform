@@ -192,3 +192,30 @@ describe('getEvent returns its own event, null otherwise', () => {
     expect(await service.getEvent(scope, String(BigInt(lastId) + 1000n))).toBeNull();
   });
 });
+
+describe('record history is newest first and pages with beforeId', () => {
+  it('record history is newest first and pages with beforeId', async () => {
+    const { scope } = await seed(0);
+    const actor = systemActor('x-s01-test');
+    for (let i = 1; i <= 4; i += 1) {
+      await write(scope, actor, { action: `memo.h${i}`, entityType: 'memo', entityId: 'h1' });
+    }
+    await write(scope, actor, { action: 'memo.h2-only', entityType: 'memo', entityId: 'h2' });
+    const first = await service.list(scope, {
+      entityType: 'memo',
+      entityId: 'h1',
+      order: 'desc',
+      beforeId: AUDIT_ID_MAX,
+      limit: 3,
+    });
+    expect(actions(first)).toEqual(['memo.h4', 'memo.h3', 'memo.h2']);
+    const rest = await service.list(scope, {
+      entityType: 'memo',
+      entityId: 'h1',
+      order: 'desc',
+      beforeId: first[2]!.id,
+      limit: 3,
+    });
+    expect(actions(rest)).toEqual(['memo.h1']);
+  });
+});
