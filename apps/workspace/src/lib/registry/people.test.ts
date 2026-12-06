@@ -29,10 +29,10 @@ describe('People menu registry (P7, H01)', () => {
     }
   });
 
-  it('declares the People tabs and settings sections not ready, except the calendar settings (H09) and READY_TABS', () => {
+  it('declares the People tabs and settings sections not ready, except the calendar settings (H09), the shifts settings (H19) and READY_TABS', () => {
     expect(PEOPLE_NAV_TABS).toHaveLength(5);
     expect(PEOPLE_SETTINGS).toHaveLength(9);
-    const ready = new Set(['people.calendar', ...READY_TABS]);
+    const ready = new Set(['people.calendar', 'people.shifts', ...READY_TABS]);
     for (const entry of [...PEOPLE_NAV_TABS, ...PEOPLE_SETTINGS]) {
       expect([entry.id, entry.ready]).toEqual([entry.id, ready.has(entry.id)]);
     }
