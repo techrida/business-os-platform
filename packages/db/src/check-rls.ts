@@ -228,9 +228,18 @@ const SQL = `
      AND c.relkind IN ('r', 'p')
    ORDER BY 1, 2`;
 
-// Whitespace only: quotes and case tell distinct columns apart ("Tenant_ID" is not tenant_id).
-const normalise = (text: string | null): string | null =>
-  text === null ? null : text.replace(/\s/g, '');
+// Whitespace outside double quotes only: quotes, case and the spaces inside a quoted identifier tell distinct columns
+// apart ("Tenant_ID" and "tenant _id" are not tenant_id). A doubled quote inside an identifier toggles twice.
+const normalise = (text: string | null): string | null => {
+  if (text === null) return null;
+  let quoted = false;
+  let out = '';
+  for (const char of text) {
+    if (char === '"') quoted = !quoted;
+    if (quoted || !/\s/.test(char)) out += char;
+  }
+  return out;
+};
 
 /** The standard expression as PostgreSQL prints it, plain or with quote_all_identifiers on. Nothing else passes. */
 const expectedTexts = (column: string): ReadonlySet<string> =>
