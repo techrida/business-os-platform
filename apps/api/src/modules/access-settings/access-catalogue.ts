@@ -557,6 +557,22 @@ export const ACCESS_PERMISSION_GROUPS: readonly AccessPermissionGroup[] = [
       'audit.read',
       'email_delivery.read',
       'email_delivery.resend',
+      'audit.export',
+      'admin.alerts.write',
+    ],
+  },
+  // P7 Platform (X-P10): webhooks, connections to outside services and API clients. Founder only by default.
+  {
+    key: 'integrations',
+    label: 'Integrations',
+    permissions: [
+      'integrations.webhooks.read',
+      'integrations.webhooks.write',
+      'integrations.webhooks.replay',
+      'integrations.connections.read',
+      'integrations.connections.write',
+      'integrations.api_clients.read',
+      'integrations.api_clients.write',
     ],
   },
   {
@@ -679,7 +695,7 @@ function perm(
   };
 }
 
-/** Catalogue entry for every one of the 126 permissions in PERMISSIONS (80 before P5, 46 added by P5). */
+/** Catalogue entry for every permission in PERMISSIONS (80 before P5, 46 added by P5, then the P7 blocks). */
 export const ACCESS_PERMISSION_CATALOGUE: readonly AccessPermissionInfo[] = [
   // Leads
   perm('crm.lead.read', 'See leads', 'record', RECORD_CRM_READ, []),
@@ -1137,6 +1153,52 @@ export const ACCESS_PERMISSION_CATALOGUE: readonly AccessPermissionInfo[] = [
     [],
     'An approved waiver lets the project close and the milestone be invoiced.',
   ),
+  // P7 Platform (X-P10)
+  perm('audit.export', 'Export the audit log', 'onOff', ON_OFF_STAFF, []),
+  perm(
+    'integrations.webhooks.read',
+    'See webhooks and their deliveries',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+  ),
+  perm(
+    'integrations.webhooks.write',
+    'Add, change, pause and delete webhooks',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+  ),
+  perm('integrations.webhooks.replay', 'Send a webhook delivery again', 'onOff', ON_OFF_STAFF, []),
+  perm(
+    'integrations.connections.read',
+    'See connections and their call log',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+  ),
+  perm(
+    'integrations.connections.write',
+    'Add, test and disable connections; retry a failed call',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+  ),
+  perm('integrations.api_clients.read', 'See API clients', 'onOff', ON_OFF_STAFF, []),
+  perm(
+    'integrations.api_clients.write',
+    'Create and revoke API clients',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+  ),
+  perm(
+    'admin.alerts.write',
+    'Change alert settings and send a test alert',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+  ),
 ];
 
 export const PERMISSION_BY_KEY: ReadonlyMap<Permission, AccessPermissionInfo> = new Map(
@@ -1189,6 +1251,15 @@ export const ADMIN_CONFIRM_PERMISSIONS: ReadonlySet<Permission> = new Set<Permis
   'audit.read',
   'email_delivery.read',
   'email_delivery.resend',
+  'audit.export',
+  'integrations.webhooks.read',
+  'integrations.webhooks.write',
+  'integrations.webhooks.replay',
+  'integrations.connections.read',
+  'integrations.connections.write',
+  'integrations.api_clients.read',
+  'integrations.api_clients.write',
+  'admin.alerts.write',
 ]);
 
 /** Reach rank in strict order per Review R1 (`null < assigned < own < department < all`). */

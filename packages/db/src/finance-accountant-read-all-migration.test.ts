@@ -7,8 +7,8 @@
 //   pnpm --filter @bos/db exec vitest run src/finance-accountant-read-all-migration.test.ts
 //
 // The database is migrated with the real SQL up to the migration before 0123, seeded the way 0088 and the seed
-// left running tenants, then migrated with the real runner, which applies 0123 and anything later. The contracts
-// test compares the rows 0123 embeds with DEFAULT_ROLE_PERMISSIONS and DEFAULT_ROLE_PERMISSION_LEVELS.
+// left running tenants, then migrated with the real runner, which applies 0123 and everything through 0300. The
+// contracts test compares the rows 0123 embeds with DEFAULT_ROLE_PERMISSIONS and DEFAULT_ROLE_PERMISSION_LEVELS.
 import { randomUUID } from 'node:crypto';
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -278,8 +278,22 @@ beforeAll(async () => {
 
   tenantDefaults = await createTenantWithEntity(owner);
 
-  // The real runner now applies 0123 and everything after it.
-  await runMigrations(ownerUrl);
+  // The real runner now applies 0123 and everything after it through 0300 only: a later grant migration (0316 and the
+  // other P7 grant migrations) adds rows to these tenants and bumps their authz versions again, moving the counts.
+  const through = journal.entries.findIndex((entry) => entry.tag === '0300_tenant_rls_helpers');
+  expect(through, '0300_tenant_rls_helpers is in the journal').toBeGreaterThan(index);
+  const throughEntries = journal.entries.slice(0, through + 1);
+  await writeFile(
+    join(beforeFolder, 'meta/_journal.json'),
+    JSON.stringify({ ...journal, entries: throughEntries }),
+  );
+  for (const entry of throughEntries.slice(index)) {
+    await copyFile(
+      join(MIGRATIONS_FOLDER, `${entry.tag}.sql`),
+      join(beforeFolder, `${entry.tag}.sql`),
+    );
+  }
+  await runMigrations(ownerUrl, beforeFolder);
 }, 180_000);
 
 afterAll(async () => {

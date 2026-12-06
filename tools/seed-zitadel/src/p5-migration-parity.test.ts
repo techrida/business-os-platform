@@ -34,8 +34,9 @@ const SQL_0227 = readFileSync(
   'utf8',
 );
 
-/** The first P5 permission; every permission after it in PERMISSIONS is P5 too. */
+/** The P5 block of PERMISSIONS: from the first to the last P5 permission. P7 lanes append their keys after it. */
 const FIRST_P5_PERMISSION = 'project.handover.read';
+const LAST_P5_PERMISSION = 'portal.users.manage';
 
 function sqlGrants(): string[] {
   const block =
@@ -63,7 +64,9 @@ describe('migration 0224 against the seed', () => {
   it('grants exactly the P5 permissions of DEFAULT_ROLE_PERMISSIONS and all of customer_admin', () => {
     const start = PERMISSIONS.indexOf(FIRST_P5_PERMISSION);
     expect(start).toBeGreaterThan(0);
-    const p5 = new Set<string>(PERMISSIONS.slice(start));
+    const p5 = new Set<string>(
+      PERMISSIONS.slice(start, PERMISSIONS.indexOf(LAST_P5_PERMISSION) + 1),
+    );
     const expected: string[] = [];
     for (const [role, grants] of Object.entries(DEFAULT_ROLE_PERMISSIONS)) {
       for (const [permission, scope] of Object.entries(grants as Record<string, string>)) {

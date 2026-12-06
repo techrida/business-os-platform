@@ -5,7 +5,7 @@
 //   pnpm --filter @bos/db exec vitest run src/portal-avatar-permission-migration.test.ts
 //
 // The database is migrated up to the migration before 0239, four tenants are given rows, then the real runner
-// applies 0239 and everything after it. Writes set the bos.* audit settings the triggers demand.
+// applies 0239 and nothing after it. Writes set the bos.* audit settings the triggers demand.
 import { randomUUID } from 'node:crypto';
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -181,7 +181,14 @@ beforeAll(async () => {
     versionsBefore.set(org.tenantId, (await authzVersion(org)) ?? 0);
   }
 
-  await runMigrations(url, MIGRATIONS_FOLDER);
+  // Extend the before folder through 0239 only: a later migration that grants rows to these tenants (0316 and the
+  // other P7 grant migrations) would bump their authz versions again and move the counts.
+  await writeFile(
+    join(folder, 'meta/_journal.json'),
+    JSON.stringify({ ...journal, entries: journal.entries.slice(0, index + 1) }),
+  );
+  await copyFile(join(MIGRATIONS_FOLDER, `${TAG}.sql`), join(folder, `${TAG}.sql`));
+  await runMigrations(url, folder);
 }, 180_000);
 
 afterAll(async () => {
@@ -244,7 +251,7 @@ describe('0239 profile.avatar.write for the portal roles', () => {
 
   it('is not re-applied by the runner', async () => {
     const rowsBefore = await rowCount();
-    await runMigrations(url, MIGRATIONS_FOLDER);
+    await runMigrations(url, folder);
     expect(await rowCount()).toBe(rowsBefore);
   });
 });

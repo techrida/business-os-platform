@@ -47,3 +47,4 @@ export * from './logo-contrast.js';
 export * from './settings-people.js';
 export * from './party-imports.js';
 export * from './projects/index.js';
+export * from './alerts.js';
