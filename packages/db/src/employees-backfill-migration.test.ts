@@ -5,7 +5,7 @@
 //   pnpm --filter @bos/db exec vitest run src/employees-backfill-migration.test.ts
 //
 // The database is migrated up to the migration before 0371, users are written the way v0.5.8 stores them (each test
-// in a tenant of its own), then the real runner applies 0371 and everything after it. Writes set the bos.* audit
+// in a tenant of its own), then the real runner applies 0371 and nothing after it. Writes set the bos.* audit
 // settings the triggers demand.
 import { randomUUID } from 'node:crypto';
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -158,7 +158,15 @@ beforeAll(async () => {
   pool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   await runMigrations(testDb.ownerUrl, folder);
   for (const seed of seeds) await seed();
-  await runMigrations(testDb.ownerUrl, MIGRATIONS_FOLDER);
+
+  // Extend the before folder through 0371 only (RESOLUTIONS-R3 R-61): B7 counts every employee row, and a later
+  // migration that writes employees would move that count.
+  await writeFile(
+    join(folder, 'meta/_journal.json'),
+    JSON.stringify({ ...journal, entries: journal.entries.slice(0, index + 1) }),
+  );
+  await copyFile(join(MIGRATIONS_FOLDER, `${TAG}.sql`), join(folder, `${TAG}.sql`));
+  await runMigrations(testDb.ownerUrl, folder);
 }, 180_000);
 
 afterAll(async () => {
