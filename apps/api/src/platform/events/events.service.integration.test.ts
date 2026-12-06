@@ -107,4 +107,21 @@ describe('EventsService.publish', () => {
     });
     expect(await rowsFor(entityId)).toEqual([]);
   });
+
+  it.each([
+    ['an unknown outcome', { ...validPayload(), outcome: 'cancelled' }],
+    ['an extra key', { ...validPayload(), extra: 1 }],
+    ['an empty object', {}],
+  ])(
+    'refuses a payload that does not match the registered shape and writes nothing: %s',
+    async (_case, payload) => {
+      const entityId = randomUUID();
+      await expect(
+        withTx(db, scopeA, actor, (tx) =>
+          events.publish(tx, { type: 'approval.decided', entityId, payload }),
+        ),
+      ).rejects.toMatchObject({ name: 'ZodError' });
+      expect(await rowsFor(entityId)).toEqual([]);
+    },
+  );
 });
