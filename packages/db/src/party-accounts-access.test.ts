@@ -111,7 +111,7 @@ afterAll(async () => {
 });
 
 describe('app.party_accounts for the runtime role', () => {
-  it('gives bos_app SELECT, INSERT and UPDATE, and has no row security', async () => {
+  it('gives bos_app SELECT, INSERT and UPDATE, under row security (0314)', async () => {
     const { rows } = await owner.query<Record<string, boolean>>(
       `SELECT has_table_privilege('bos_app', 'app.party_accounts', 'SELECT') AS select,
               has_table_privilege('bos_app', 'app.party_accounts', 'INSERT') AS insert,
@@ -119,7 +119,7 @@ describe('app.party_accounts for the runtime role', () => {
               c.relrowsecurity AS rls
          FROM pg_class c WHERE c.oid = 'app.party_accounts'::regclass`,
     );
-    expect(rows[0]).toEqual({ select: true, insert: true, update: true, rls: false });
+    expect(rows[0]).toEqual({ select: true, insert: true, update: true, rls: true });
   });
 
   it('inserts then updates a row of the acting entity, and audits both with the actor', async () => {
