@@ -445,6 +445,18 @@ export const ACCESS_PERMISSION_GROUPS: readonly AccessPermissionGroup[] = [
     ],
   },
   {
+    key: 'contracts',
+    label: 'Contracts',
+    permissions: [
+      'contract.read',
+      'contract.draft',
+      'contract.submit',
+      'contract.send',
+      'contract.sign',
+      'contract.terminate',
+    ],
+  },
+  {
     key: 'sales_orders',
     label: 'Sales orders',
     permissions: [
@@ -528,6 +540,8 @@ export const ACCESS_PERMISSION_GROUPS: readonly AccessPermissionGroup[] = [
       'payment.allocate',
       'ar.read',
       'credit.override',
+      'receivables.hold.manage',
+      'receivables.reminder.send',
     ],
   },
   {
@@ -592,6 +606,8 @@ export const ACCESS_PERMISSION_GROUPS: readonly AccessPermissionGroup[] = [
       'portal.change_request.approve',
       'portal.uat.sign_off',
       'portal.users.manage',
+      'portal.contract.read',
+      'portal.contract.sign',
     ],
   },
   // P5 projects and delivery (US-204 to US-219). No Settings > Access area of their own yet, so no level switch.
@@ -618,6 +634,7 @@ export const ACCESS_PERMISSION_GROUPS: readonly AccessPermissionGroup[] = [
       'project.milestone.write',
       'project.close',
       'project.cost.read',
+      'project.billing_rates.manage',
     ],
   },
   {
@@ -667,6 +684,9 @@ export const ACCESS_PERMISSION_GROUPS: readonly AccessPermissionGroup[] = [
     label: 'Acceptance testing',
     permissions: ['uat.read', 'uat.write', 'uat.submit', 'uat.waiver.request'],
   },
+  { key: 'reports', label: 'Reports', permissions: ['reports.commercial.read', 'reports.export'] },
+  { key: 'document_templates', label: 'Document templates', permissions: ['templates.manage'] },
+  { key: 'comments', label: 'Comments', permissions: ['comments.moderate'] },
 ];
 
 const SOD_SET: ReadonlySet<Permission> = new Set(SOD_PERMISSIONS);
@@ -1199,6 +1219,22 @@ export const ACCESS_PERMISSION_CATALOGUE: readonly AccessPermissionInfo[] = [
     ON_OFF_STAFF,
     [],
   ),
+  // Commercial P7 (C00, names/commercial/keys.md section 1)
+  perm('comments.moderate', "Remove other people's comments", 'onOff', ON_OFF_STAFF, []),
+  perm('reports.commercial.read', 'See sales reports', 'record', RECORD_DEPT, []),
+  perm('reports.export', 'Export reports to CSV', 'onOff', ON_OFF_STAFF, []),
+  perm('templates.manage', 'Manage document templates', 'onOff', ON_OFF_STAFF, []),
+  perm('contract.read', 'See contracts', 'record', RECORD_DEPT, []),
+  perm('contract.draft', 'Create and edit contracts', 'record', RECORD_DEPT, []),
+  perm('contract.submit', 'Submit contracts for approval', 'record', RECORD_DEPT, []),
+  perm('contract.send', 'Send contracts for signature', 'record', RECORD_DEPT, []),
+  perm('contract.sign', 'Sign contracts for the company', 'onOff', ON_OFF_STAFF, []),
+  perm('contract.terminate', 'End contracts early', 'onOff', ON_OFF_STAFF, []),
+  perm('portal.contract.read', 'View company contracts in portal', 'portal', [], PORTAL_ONLY),
+  perm('portal.contract.sign', 'Sign company contracts in portal', 'portal', [], PORTAL_ONLY),
+  perm('project.billing_rates.manage', 'Manage project billing rates', 'onOff', ON_OFF_STAFF, []),
+  perm('receivables.hold.manage', 'Put invoices on hold', 'onOff', ON_OFF_STAFF, []),
+  perm('receivables.reminder.send', 'Send payment reminders', 'onOff', ON_OFF_STAFF, []),
 ];
 
 export const PERMISSION_BY_KEY: ReadonlyMap<Permission, AccessPermissionInfo> = new Map(

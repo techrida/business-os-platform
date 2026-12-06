@@ -181,6 +181,23 @@ export const PERMISSIONS = [
   'integrations.api_clients.read',
   'integrations.api_clients.write',
   'admin.alerts.write',
+  // Commercial P7 (C00, names/commercial/keys.md section 1): comments, reports, document templates, contracts,
+  // project billing rates, receivables holds and reminders, and contracts in the customer portal.
+  'comments.moderate',
+  'reports.commercial.read',
+  'reports.export',
+  'templates.manage',
+  'contract.read',
+  'contract.draft',
+  'contract.submit',
+  'contract.send',
+  'contract.sign',
+  'contract.terminate',
+  'portal.contract.read',
+  'portal.contract.sign',
+  'project.billing_rates.manage',
+  'receivables.hold.manage',
+  'receivables.reminder.send',
 ] as const;
 export const PermissionSchema = z.enum(PERMISSIONS);
 export type Permission = z.infer<typeof PermissionSchema>;
@@ -530,6 +547,55 @@ const customerPortalBaseGrants: RoleGrants = {
   'portal.payment.submit': 'customer_org',
 };
 
+/** Commercial P7 grants (C00, names/commercial/keys.md section 1; card A-23). One constant per role. */
+const p7CommercialManagementGrants: RoleGrants = {
+  'comments.moderate': 'all',
+  'reports.commercial.read': 'all',
+  'reports.export': 'all',
+  // no 'templates.manage': only the Founder picks document templates (RESOLUTIONS-R3 R-64)
+  'contract.read': 'all',
+  'contract.draft': 'all',
+  'contract.submit': 'all',
+  'contract.send': 'all',
+  'contract.sign': 'all',
+  'contract.terminate': 'all',
+  'project.billing_rates.manage': 'all',
+};
+const p7CommercialFinanceGrants: RoleGrants = {
+  'reports.commercial.read': 'all',
+  'reports.export': 'all',
+  'contract.read': 'all',
+  'project.billing_rates.manage': 'all',
+  'receivables.hold.manage': 'all',
+  'receivables.reminder.send': 'all',
+};
+const p7CommercialAccountantGrants: RoleGrants = {
+  'reports.commercial.read': 'all',
+  'contract.read': 'all',
+  'receivables.hold.manage': 'all',
+  'receivables.reminder.send': 'all',
+};
+const p7CommercialSalesGrants: RoleGrants = {
+  'reports.commercial.read': 'own',
+  'contract.read': 'own',
+  'contract.draft': 'own',
+  'contract.submit': 'own',
+  'contract.send': 'own',
+};
+const p7CommercialMarketingGrants: RoleGrants = { 'reports.commercial.read': 'own' };
+const p7CommercialPmoGrants: RoleGrants = {
+  'contract.read': 'all',
+  'contract.draft': 'all',
+  'contract.submit': 'all',
+  'contract.send': 'all',
+};
+const p7CommercialOperationsHeadGrants: RoleGrants = { 'contract.read': 'all' };
+const p7CommercialCustomerUserGrants: RoleGrants = { 'portal.contract.read': 'customer_org' };
+const p7CommercialCustomerAdminGrants: RoleGrants = {
+  'portal.contract.read': 'customer_org',
+  'portal.contract.sign': 'customer_org',
+};
+
 /**
  * What each role may do before an admin edits `app.role_permissions`. The seed copies this into
  * the table, so the table (not this constant) is the live truth at runtime.
@@ -553,6 +619,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...projectReadAllGrants,
     ...projectCostGrants,
     ...projectAdminGrants,
+    ...p7CommercialManagementGrants,
   },
   finance: {
     ...ownProfileGrants,
@@ -577,6 +644,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...projectReadAllGrants,
     ...projectCostGrants,
     ...changeRequestApplyGrants,
+    ...p7CommercialFinanceGrants,
   },
   accountant: {
     ...ownProfileGrants,
@@ -595,6 +663,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...projectMemberGrants,
     ...projectReadAllGrants,
     ...changeRequestApplyGrants,
+    ...p7CommercialAccountantGrants,
   },
   sales: {
     ...staffBaseGrants,
@@ -618,6 +687,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     'verification.read': 'own',
     ...projectMemberGrants,
     ...handoverPreparerGrants,
+    ...p7CommercialSalesGrants,
   },
   // Marketing starts and works its own leads (create, read, qualify, hand off) and nothing else in sales: no
   // opportunity or quotation grant. Its customer read reaches only customers it owns (D55-6). Migration 0083
@@ -629,16 +699,23 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...leadReopenGrants,
     'customer.read': 'own',
     ...projectMemberGrants,
+    ...p7CommercialMarketingGrants,
   },
   // Portal users see and answer only quotations naming their own party (`customer_org`). Staff roles
   // get no portal grant; founder holds every permission at `all` by construction.
-  customer_user: { ...customerPortalBaseGrants, ...portalProjectUserGrants, ...ownProfileGrants },
+  customer_user: {
+    ...customerPortalBaseGrants,
+    ...portalProjectUserGrants,
+    ...ownProfileGrants,
+    ...p7CommercialCustomerUserGrants,
+  },
   // D-P5-13: everything a customer user holds, plus approving change requests, signing off UAT and managing users.
   customer_admin: {
     ...customerPortalBaseGrants,
     ...portalProjectUserGrants,
     ...portalProjectAdminGrants,
     ...ownProfileGrants,
+    ...p7CommercialCustomerAdminGrants,
   },
   vendor_user: { ...p4VendorUserGrants, ...ownProfileGrants },
   pmo: {
@@ -658,6 +735,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     'project.cost.read': 'all',
     // Stage 2 of a timesheet is the Project Manager (D-P5-11), so PMO reads every timesheet.
     'timesheet.read': 'all',
+    ...p7CommercialPmoGrants,
   },
   // D50: Operations does not work leads, so no lead or opportunity read.
   // D-P5-11: the Operations Head takes a timesheet step when the line manager and the Project Manager collide.
@@ -667,6 +745,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...projectMemberGrants,
     ...projectManagerGrants,
     'timesheet.read': 'all',
+    ...p7CommercialOperationsHeadGrants,
   },
   procurement: { ...staffBaseGrants, ...p4ProcurementGrants, ...projectMemberGrants },
   warehouse: { ...staffBaseGrants, ...p4WarehouseGrants, ...projectMemberGrants },
