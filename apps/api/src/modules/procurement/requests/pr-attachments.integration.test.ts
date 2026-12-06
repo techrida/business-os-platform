@@ -465,8 +465,11 @@ describe('who may', () => {
     const view = await link(prId, await uploadedDoc(prId));
     as(U.proc, 'procurement');
     expect(await service.list(prId)).toEqual([view]);
+    // Procurement holds procurement.pr.create at `own` only (prRequesterGrants), so another requester's request is
+    // out of its create scope: refused as not found, never confirmed with a 403.
     const error = await httpErrorOf(link(prId, await uploadedDoc(prId)));
-    expect(error.getStatus()).toBe(403);
+    expect(error.getStatus()).toBe(404);
+    expect(codeOf(error)).toBe('not_found');
   });
 
   it('the approver sees the files in the approval context, clean ones only', async () => {
