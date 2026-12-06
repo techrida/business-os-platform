@@ -114,7 +114,10 @@ function typeImages(type: string): { before: Record<string, unknown>; after: Rec
 /** Follows nextCursor from `first` until it is null; returns every page. */
 async function follow(first: AuditPageDto, next: (cursor: string) => Promise<AuditPageDto>) {
   const pages = [first];
-  while (pages.at(-1)!.nextCursor !== null) pages.push(await next(pages.at(-1)!.nextCursor!));
+  while (pages.at(-1)!.nextCursor !== null) {
+    if (pages.length === 20) throw new Error('nextCursor never became null');
+    pages.push(await next(pages.at(-1)!.nextCursor!));
+  }
   return pages;
 }
 
