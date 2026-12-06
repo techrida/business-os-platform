@@ -13,24 +13,39 @@ export type ShapeInput = Pick<
 >;
 
 /** null when the shape is allowed; else the message for 422. */
-export function checkItemShape(_item: ShapeInput): string | null {
-  throw new Error('not implemented');
+export function checkItemShape(item: ShapeInput): string | null {
+  if (item.tracking !== 'none' && item.itemType !== 'stock')
+    return 'Only stock items can track serial numbers or batches.';
+  if (item.itemType === 'stock' && item.categoryId === null)
+    return 'Choose a category for a stock item.';
+  if (item.hsCode !== null && item.itemType === 'service') return 'A service has no HS code.';
+  if (item.standardCost !== null && item.itemType === 'stock')
+    return "A stock item's cost comes from its stock, not a standard cost.";
+  return null;
 }
 
-export function kindOf(_itemType: CatalogItemType): 'goods' | 'service' {
-  throw new Error('not implemented');
+export function kindOf(itemType: CatalogItemType): 'goods' | 'service' {
+  return itemType === 'service' ? 'service' : 'goods';
 }
 
 /** The price in force on `day` per currency: newest effectiveFrom <= day. */
 export function priceInForce(
-  _prices: readonly { currency: string; unitPrice: string; effectiveFrom: string }[],
-  _currency: string,
-  _day: string,
+  prices: readonly { currency: string; unitPrice: string; effectiveFrom: string }[],
+  currency: string,
+  day: string,
 ): { currency: Currency; unitPrice: string } | null {
-  throw new Error('not implemented');
+  let best: { unitPrice: string; effectiveFrom: string } | null = null;
+  for (const price of prices) {
+    if (price.currency !== currency || price.effectiveFrom > day) continue;
+    if (best === null || price.effectiveFrom > best.effectiveFrom) best = price;
+  }
+  return best === null ? null : { currency: currency as Currency, unitPrice: best.unitPrice };
 }
 
 /** For S25 and later units: a new document line naming a retired item. S20 does not raise it. */
-export function itemRetiredError(_code: string): UnprocessableEntityException {
-  throw new Error('not implemented');
+export function itemRetiredError(code: string): UnprocessableEntityException {
+  return new UnprocessableEntityException({
+    code: 'item_retired',
+    message: `Item ${code} is retired. Choose an active item.`,
+  });
 }
