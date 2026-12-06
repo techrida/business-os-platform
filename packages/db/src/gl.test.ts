@@ -683,4 +683,11 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       ),
     ).rejects.toMatchObject(check('gl_accounts_parent_not_postable'));
   });
+
+  it('lets a transaction pass through an unbalanced state and commit once it balances', async () => {
+    const { scope, a, b } = await twoAccounts();
+    await expect(post(scope, [dr(a, '100.00'), cr(b, '60.00'), cr(b, '40.00')])).resolves.toEqual(
+      expect.any(String),
+    );
+  });
 });
