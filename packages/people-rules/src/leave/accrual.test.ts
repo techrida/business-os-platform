@@ -36,4 +36,13 @@ describe('leave accrual', () => {
     expect(dayCount('2026-12-07', '2026-12-06')).toBe(0);
     expect(addDays('2026-03-01', -1)).toBe('2026-02-28');
   });
+
+  it('proration by employed days rounds half up', () => {
+    expect(prorate(150, 30, 30)).toBe(150);
+    expect(prorate(150, 15, 30)).toBe(75);
+    // 150 x 1 / 31 = 4.84, which rounds to 5.
+    expect(prorate(150, 1, 31)).toBe(5);
+    expect(prorate(100, 0, 30)).toBe(0);
+    expect(prorate(1800, 183, 365)).toBe(902);
+  });
 });
