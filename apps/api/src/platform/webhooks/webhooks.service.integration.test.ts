@@ -204,14 +204,7 @@ beforeAll(async () => {
   const ring = new FieldKeyring('k1', 'k1', new Map([['k1', randomBytes(32)]]));
   box = new WebhookSecretBox({ FIELD_ENC_KEYS: ring } as unknown as CoreConfig);
   events = new EventsService();
-  service = new WebhooksService(
-    db,
-    caller,
-    audit,
-    box,
-    outbound,
-    clock,
-  );
+  service = new WebhooksService(db, caller, audit, box, outbound, clock);
 });
 
 afterAll(async () => {
