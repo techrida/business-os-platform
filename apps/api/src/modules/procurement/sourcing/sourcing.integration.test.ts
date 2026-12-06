@@ -800,10 +800,128 @@ describe('recommendation', () => {
     const r = await rfqWithQuotes(['1000.00'], pr);
     const ok = await service.recommend(
       r.rfqId,
-      { vendorQuotationId: r.quoteIds[0]!, rationale: 'Only one in stock' },
+      {
+        vendorQuotationId: r.quoteIds[0]!,
+        rationale: 'Only one in stock',
+        emergencyVendorRationale: 'Only vendor with stock today',
+      },
       randomUUID(),
     );
     expect(ok.fewerThanThreeReason).toBe('Emergency purchase: Server room flood');
+    expect(ok.emergencyVendorRationale).toBe('Only vendor with stock today');
+    expect(ok.minQuotesApplied).toBe(3);
+  });
+});
+
+describe('three-quote exemption and emergency rationale (S06)', () => {
+  /** The same service as `service`, with `procurement.min_quotes.exempt_below_npr` set to `threshold`. */
+  const exemptService = (threshold: string | null) =>
+    new SourcingService(
+      db,
+      approvals,
+      new AuditService(db),
+      new NumberingService(),
+      new MoneyService(db, {} as never),
+      {
+        get: (_s: unknown, key: string) =>
+          Promise.resolve(key === 'procurement.min_quotes.exempt_below_npr' ? threshold : 3),
+      } as never,
+      caller,
+      () => now,
+    );
+
+  async function exemptionAudits(rfqId: string): Promise<{ meta: Record<string, unknown> }[]> {
+    const { rows } = await ownerPool.query<{ meta: Record<string, unknown> }>(
+      `SELECT meta FROM audit.audit_events
+        WHERE tenant_id = $1 AND entity_type = 'rfqs' AND entity_id = $2
+          AND action = 'procurement.rfq.quote_exemption_applied'`,
+      [scopeA.tenantId, rfqId],
+    );
+    return rows;
+  }
+
+  it('recommends one quotation at exactly the exemption amount without a reason', async () => {
+    const r = await rfqWithQuotes(['1000.00']);
+    const ok = await exemptService('1130.00').recommend(
+      r.rfqId,
+      { vendorQuotationId: r.quoteIds[0]!, rationale: 'Only quote' },
+      randomUUID(),
+    );
+    expect(ok.status).toBe('recommended');
+    expect(ok.fewerThanThreeReason).toBeNull();
+    expect(ok.minQuotesApplied).toBe(1);
+    expect(ok.quoteExemptionNpr).toBe('1130.00');
+    const audits = await exemptionAudits(r.rfqId);
+    expect(audits).toHaveLength(1);
+    expect(audits[0]!.meta).toMatchObject({ exemptionNpr: '1130.00' });
+  });
+
+  it('refuses one quotation one paisa above the exemption amount', async () => {
+    const r = await rfqWithQuotes(['1000.00']);
+    const svc = exemptService('1129.99');
+    const body = { vendorQuotationId: r.quoteIds[0]!, rationale: 'Only quote' };
+    const e = await httpErrorOf(svc.recommend(r.rfqId, body, randomUUID()));
+    expect(e.getStatus()).toBe(409);
+    expect(codeOf(e)).toBe('FEWER_THAN_MIN_QUOTES');
+    const ok = await svc.recommend(
+      r.rfqId,
+      { ...body, fewerThanThreeReason: 'Sole stockist' },
+      randomUUID(),
+    );
+    expect(ok.status).toBe('recommended');
+    expect(ok.quoteExemptionNpr).toBeNull();
+    expect(ok.minQuotesApplied).toBe(3);
+    expect(await exemptionAudits(r.rfqId)).toHaveLength(0);
+  });
+
+  it('changes nothing when the exemption is unset', async () => {
+    const svc = exemptService(null);
+    const one = await rfqWithQuotes(['1000.00']);
+    const e = await httpErrorOf(
+      svc.recommend(
+        one.rfqId,
+        { vendorQuotationId: one.quoteIds[0]!, rationale: 'Only quote' },
+        randomUUID(),
+      ),
+    );
+    expect(codeOf(e)).toBe('FEWER_THAN_MIN_QUOTES');
+    const three = await rfqWithQuotes(['1000.00', '1100.00', '1200.00']);
+    const ok = await svc.recommend(
+      three.rfqId,
+      { vendorQuotationId: three.quoteIds[0]!, rationale: 'Cheapest' },
+      randomUUID(),
+    );
+    expect(ok.minQuotesApplied).toBe(3);
+    expect(ok.quoteExemptionNpr).toBeNull();
+  });
+
+  it('refuses an emergency recommendation without a vendor rationale', async () => {
+    const pr = await deptApprovedPr({ emergency: true });
+    const r = await rfqWithQuotes(['1000.00', '1100.00', '1200.00'], pr);
+    const body = { vendorQuotationId: r.quoteIds[0]!, rationale: 'Cheapest' };
+    const e = await httpErrorOf(service.recommend(r.rfqId, body, randomUUID()));
+    expect(e.getStatus()).toBe(422);
+    expect(codeOf(e)).toBe('emergency_rationale_required');
+    expect((await service.getRfq(r.rfqId)).status).not.toBe('recommended');
+    const ok = await service.recommend(
+      r.rfqId,
+      { ...body, emergencyVendorRationale: 'Fastest delivery after the flood' },
+      randomUUID(),
+    );
+    expect(ok.status).toBe('recommended');
+    expect(ok.emergencyVendorRationale).toBe('Fastest delivery after the flood');
+  });
+
+  it('sends the exemption amount on the RFQ read', async () => {
+    const r = await rfqWithQuotes(['1000.00']);
+    expect((await exemptService('5000.00').getRfq(r.rfqId)).quoteExemptBelowNpr).toBe('5000.00');
+    expect((await exemptService(null).getRfq(r.rfqId)).quoteExemptBelowNpr).toBeNull();
+    const ok = await exemptService('5000.00').recommend(
+      r.rfqId,
+      { vendorQuotationId: r.quoteIds[0]!, rationale: 'Only quote' },
+      randomUUID(),
+    );
+    expect('quoteExemptBelowNpr' in ok).toBe(false);
   });
 });
 
