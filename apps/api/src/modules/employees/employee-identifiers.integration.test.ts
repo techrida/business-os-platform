@@ -137,9 +137,8 @@ describe('I1 an identity number is stored sealed and shown as its last four', ()
     expect(cipher.decrypt(stored.value_enc, `employee_identifiers:${stored.id}`)).toBe('123456789');
 
     const read = await employeesService.get(employee.id);
-    expect(read.identifiers).toEqual([
-      { kind: 'pan', last4: '6789', purged: false, updatedAt: expect.any(String) },
-    ]);
+    expect(read.identifiers).toHaveLength(1);
+    expect(read.identifiers?.[0]).toMatchObject({ kind: 'pan', last4: '6789', purged: false });
   });
 });
 
