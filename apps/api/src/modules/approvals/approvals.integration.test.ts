@@ -3288,4 +3288,15 @@ describe('X-W04 groups, delegations and eligible names', () => {
     expect(await service.get(requestId)).toMatchObject({ status: 'pending', version: 1 });
   });
 
+  it('N3 reroute hides the eligible names from a caller without approvals.requests.act', async () => {
+    me = U.founder;
+    const { requestId } = await submit();
+    expect((await service.reroute(requestId)).eligibleSnapshot).not.toBeNull();
+    grants = new Map<Permission, Scope>([['approvals.requests.reroute', 'all']]);
+    try {
+      expect((await service.reroute(requestId)).eligibleSnapshot).toBeNull();
+    } finally {
+      grants = allGrants;
+    }
+  });
 });
