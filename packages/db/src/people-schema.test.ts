@@ -16,6 +16,9 @@ import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
 import { Pool, type PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { checkAudit } from './check-audit.js';
+import { checkRls, describeRlsViolations } from './check-rls.js';
+import { checkTenancy, describeViolations } from './check-tenancy.js';
 import {
   attendanceRecalcQueue,
   employeeBankAccounts,
@@ -199,5 +202,15 @@ describe('0370/0372 and src/schema/people.ts', () => {
         sorted(await catalogShape(owner, qualified)),
       );
     }
+  });
+});
+
+describe('employee tables on a migrated database', () => {
+  it('D2 checkTenancy, checkAudit and checkRls find nothing', async () => {
+    const tenancy = await checkTenancy(owner);
+    expect(tenancy, describeViolations(tenancy)).toEqual([]);
+    await expect(checkAudit(owner)).resolves.toEqual([]);
+    const rls = await checkRls(owner);
+    expect(rls, describeRlsViolations(rls)).toEqual([]);
   });
 });
