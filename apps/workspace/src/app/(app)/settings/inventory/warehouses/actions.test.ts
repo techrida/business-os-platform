@@ -125,7 +125,7 @@ describe('warehouse settings actions', () => {
     );
     expect(retired.status).toBe('error');
     expect(retired.fieldErrors?.code).toBeUndefined();
-    expect(retired.message).not.toBe(DUPLICATE_LOCATION_CODE);
+    expect(retired.message).toBe('This warehouse is retired');
 
     api.createWarehouseLocation.mockRejectedValue(
       new ApiError(409, 'POST failed', {
