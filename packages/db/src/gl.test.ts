@@ -763,4 +763,11 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       post(scope, [dr(a, '100.00'), cr(b, '100.00')], { total: 'NaN' }),
     ).rejects.toMatchObject(check('journals_total_npr_check'));
   });
+
+  it('refuses a balanced journal whose header total differs from the debit sum', async () => {
+    const { scope, a, b } = await twoAccounts();
+    await expect(
+      post(scope, [dr(a, '100.00'), cr(b, '100.00')], { total: '1.00' }),
+    ).rejects.toMatchObject(check('journal_lines_total_check'));
+  });
 });
