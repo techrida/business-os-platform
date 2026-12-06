@@ -194,4 +194,10 @@ describe('0866_document_templates_default_rows on real Postgres', () => {
   it('falls back to banded for an unknown saved layout', () => {
     expect(rowsOf(after, 'E3').map((r) => r.layout)).toEqual(['banded']);
   });
+
+  it('does not add a second default', () => {
+    const e4 = rowsOf(after, 'E4');
+    expect(e4).toHaveLength(1);
+    expect(e4[0]).toMatchObject({ name: 'Own default', layout: 'ledger', is_default: true });
+  });
 });
