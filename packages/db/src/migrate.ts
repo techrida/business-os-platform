@@ -11,6 +11,11 @@ import { readMigrationFiles } from 'drizzle-orm/migrator';
 import { z } from 'zod';
 
 import { createDb } from './client.js';
+import {
+  type SystemRoleProbeResult,
+  pendingTenantPolicyMigrations,
+  probeSystemRole,
+} from './system-role.js';
 
 /**
  * `../migrations` is correct from both src/migrate.ts and dist/migrate.js, because src and dist are
@@ -79,6 +84,31 @@ export async function runMigrations(
   } finally {
     await close();
   }
+}
+
+/**
+ * Before a tenant-policy migration, proves the bos_system role: once a policy is on, the cross-tenant lookups only
+ * work through that role. Nothing is applied when this refuses.
+ */
+export async function probeBeforeMigrate(
+  ownerUrl: string,
+  systemUrl: string | undefined,
+  migrationsFolder?: string,
+): Promise<
+  | { ok: true }
+  | {
+      ok: false;
+      reason: string;
+      failures: SystemRoleProbeResult['failures'];
+      pending: readonly string[];
+    }
+> {
+  void ownerUrl;
+  void systemUrl;
+  void migrationsFolder;
+  void pendingTenantPolicyMigrations;
+  void probeSystemRole;
+  throw new Error('not implemented');
 }
 
 async function main(): Promise<void> {
