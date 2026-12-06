@@ -24,7 +24,11 @@ import {
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const caller = { tenantId: id(1), organizationId: id(2) };
 
-function staff(granted: Permission[], scope: Scope = 'all', over: Partial<Principal> = {}): Principal {
+function staff(
+  granted: Permission[],
+  scope: Scope = 'all',
+  over: Partial<Principal> = {},
+): Principal {
   return {
     userId: id(3),
     zitadelUserId: 'z-me',
@@ -50,7 +54,12 @@ interface EventOptions {
   canonical?: { before: string | null; after: string | null; meta: string | null };
 }
 /** An event as AuditService.list returns it, with canonical text the way Postgres prints the jsonb. */
-function event(entityType: string, before: unknown, after: unknown, options: EventOptions = {}): AuditEventDto {
+function event(
+  entityType: string,
+  before: unknown,
+  after: unknown,
+  options: EventOptions = {},
+): AuditEventDto {
   seq += 1;
   const text = (v: unknown) => (v === null ? null : JSON.stringify(v));
   return AuditEventDtoSchema.parse({
@@ -98,7 +107,9 @@ describe('people audit filter', () => {
 
   it('shows a ruled row to a holder of its read permission at all', () => {
     expect(peopleEventsVisibleTo(staff(['employee.read']), [employee, leave])).toEqual([employee]);
-    expect(peopleEventsVisibleTo(staff(['leave.sensitive.read']), [employee, leave])).toEqual([leave]);
+    expect(peopleEventsVisibleTo(staff(['leave.sensitive.read']), [employee, leave])).toEqual([
+      leave,
+    ]);
   });
 
   it('withholds it from a holder at own', () => {
@@ -117,7 +128,10 @@ describe('people audit filter', () => {
     const quotation = event('approval_requests', null, { document_type: 'quotation' });
     const claim = event('approval_requests', null, { document_type: 'expense_claim' });
     expect(peopleEventsVisibleTo(auditOnly, [quotation, claim])).toEqual([quotation]);
-    expect(peopleEventsVisibleTo(staff(['expense.read']), [quotation, claim])).toEqual([quotation, claim]);
+    expect(peopleEventsVisibleTo(staff(['expense.read']), [quotation, claim])).toEqual([
+      quotation,
+      claim,
+    ]);
   });
 
   it('shows a leave_request approval only with leave.sensitive.read at all', () => {
@@ -137,17 +151,21 @@ describe('people audit filter', () => {
 
   it("classifies an approval step, action and request event by its request's document type", () => {
     expect(peopleEventsVisibleTo(auditOnly, linked, types)).toEqual([r2Action]);
-    expect(peopleEventsVisibleTo(staff(['audit.read', 'leave.read']), linked, types)).toEqual([r2Action]);
-    expect(peopleEventsVisibleTo(staff(['audit.read', 'leave.sensitive.read']), linked, types)).toEqual([
+    expect(peopleEventsVisibleTo(staff(['audit.read', 'leave.read']), linked, types)).toEqual([
+      r2Action,
+    ]);
+    expect(
+      peopleEventsVisibleTo(staff(['audit.read', 'leave.sensitive.read']), linked, types),
+    ).toEqual([r1Step, r1Action, r1Event, r2Action]);
+  });
+
+  it('withholds an approval step, action or request event whose request is not found, the Founder included', () => {
+    expect(peopleEventsVisibleTo(founder, linked, types)).toEqual([
       r1Step,
       r1Action,
       r1Event,
       r2Action,
     ]);
-  });
-
-  it('withholds an approval step, action or request event whose request is not found, the Founder included', () => {
-    expect(peopleEventsVisibleTo(founder, linked, types)).toEqual([r1Step, r1Action, r1Event, r2Action]);
     expect(peopleEventsVisibleTo(founder, linked)).toEqual([]);
     const unnamed = event('approval_request', null, { status: 'approved' }, { entityId: '' });
     expect(peopleEventsVisibleTo(founder, [unnamed], types)).toEqual([]);
@@ -168,17 +186,28 @@ describe('people audit filter', () => {
       },
     );
     const leaveReader = staff(['audit.read', 'leave.read']);
-    const shown = eventsVisibleUnder(PEOPLE_AUDIT_RULES, PEOPLE_AUDIT_RECORD_TYPES, leaveReader, [moved]);
+    const shown = eventsVisibleUnder(PEOPLE_AUDIT_RULES, PEOPLE_AUDIT_RECORD_TYPES, leaveReader, [
+      moved,
+    ]);
     expect(shown).toEqual([]);
     expect(JSON.stringify(shown)).not.toContain('S-before');
     const sensitiveReader = staff(['audit.read', 'leave.sensitive.read']);
-    const kept = eventsVisibleUnder(PEOPLE_AUDIT_RULES, PEOPLE_AUDIT_RECORD_TYPES, sensitiveReader, [moved]);
+    const kept = eventsVisibleUnder(
+      PEOPLE_AUDIT_RULES,
+      PEOPLE_AUDIT_RECORD_TYPES,
+      sensitiveReader,
+      [moved],
+    );
     expect(kept).toEqual([moved]);
     expect(kept[0]).toBe(moved);
 
     // (b) a missing discriminator never falls through to the unruled entity type.
     const noType = event('approval_requests', null, {});
-    const typeDropped = event('approval_requests', { document_type: 'quotation' }, { status: 'cancelled' });
+    const typeDropped = event(
+      'approval_requests',
+      { document_type: 'quotation' },
+      { status: 'cancelled' },
+    );
     expect(peopleEventsVisibleTo(founder, [noType, typeDropped])).toEqual([]);
 
     // (c) linked updates: both parents are classified.
@@ -187,6 +216,22 @@ describe('people audit filter', () => {
     expect(peopleEventsVisibleTo(sensitiveReader, [leaveToQuote], types)).toEqual([leaveToQuote]);
     const unknownToQuote = event('approval_actions', { request_id: R3 }, { request_id: R2 });
     expect(peopleEventsVisibleTo(founder, [unknownToQuote], types)).toEqual([]);
+  });
+
+  it('withholds an approval row with a side that is not an object, or an empty document type, the Founder included', () => {
+    const arrayBefore = event('approval_requests', ['S-before'], { document_type: 'quotation' });
+    const scalarBefore = event('approval_requests', 'S-before', { document_type: 'quotation' });
+    const arrayLinked = event('approval_actions', [R1], { request_id: R2 });
+    const emptyType = event('approval_actions', null, { request_id: R1 });
+    const emptyTypes = new Map([
+      [R1, ''],
+      [R2, 'quotation'],
+    ]);
+    for (const p of [auditOnly, founder]) {
+      expect(peopleEventsVisibleTo(p, [arrayBefore, scalarBefore], types)).toEqual([]);
+      expect(peopleEventsVisibleTo(p, [arrayLinked], types)).toEqual([]);
+      expect(peopleEventsVisibleTo(p, [emptyType], emptyTypes)).toEqual([]);
+    }
   });
 
   it('approvalRequestIdsOf lists the distinct request ids of approval-linked rows', () => {
@@ -216,7 +261,11 @@ describe('people audit filter', () => {
     ]);
     const personal = event('documents', null, { owner_type: 'employee_document' });
     const quote = event('documents', null, { owner_type: 'quotation' });
-    const reassigned = event('documents', { owner_type: 'employee_document' }, { owner_type: 'quotation' });
+    const reassigned = event(
+      'documents',
+      { owner_type: 'employee_document' },
+      { owner_type: 'quotation' },
+    );
     const items = [personal, quote, reassigned];
     expect(eventsVisibleUnder(rules, new Set(), auditOnly, items)).toEqual([quote]);
     const holder = staff(['employee.document.restricted.read']);
@@ -224,7 +273,10 @@ describe('people audit filter', () => {
   });
 
   it('withholds everything from a portal caller', () => {
-    const portal = staff([...PERMISSIONS], 'all', { orgKind: 'customer', roles: ['customer_admin'] });
+    const portal = staff([...PERMISSIONS], 'all', {
+      orgKind: 'customer',
+      roles: ['customer_admin'],
+    });
     expect(peopleEventsVisibleTo(portal, [employee, leave, checkin, r1Step], types)).toEqual([]);
     expect(peopleEventsVisibleTo(undefined, [employee, leave, checkin, r1Step], types)).toEqual([]);
   });
@@ -290,7 +342,8 @@ describe('CI check: every People and payroll record type is in the set', () => {
       const file = new URL(`packages/db/src/schema/${name}.ts`, root);
       if (!existsSync(file)) continue;
       for (const table of matches(readFileSync(file, 'utf8'), TABLE)) {
-        if (!EXEMPT.has(table) && !PEOPLE_AUDIT_RECORD_TYPES.has(table)) missing.push(`${name}.ts: ${table}`);
+        if (!EXEMPT.has(table) && !PEOPLE_AUDIT_RECORD_TYPES.has(table))
+          missing.push(`${name}.ts: ${table}`);
       }
     }
     expect(missing).toEqual([]);
@@ -312,7 +365,9 @@ describe('CI check: every People and payroll record type is in the set', () => {
   });
 
   it('every type with a rule is in the set', () => {
-    const missing = [...PEOPLE_AUDIT_RULES.keys()].filter((type) => !PEOPLE_AUDIT_RECORD_TYPES.has(type));
+    const missing = [...PEOPLE_AUDIT_RULES.keys()].filter(
+      (type) => !PEOPLE_AUDIT_RECORD_TYPES.has(type),
+    );
     expect(missing).toEqual([]);
   });
 });

@@ -56,6 +56,8 @@ describe('People settings (P7, H01; card A-20)', () => {
     expect(SETTING_DEFAULTS['expense.band.management_npr']).toBe(
       SETTING_DEFAULTS['procurement.band.management_npr'],
     );
-    expect(SETTING_DEFAULTS['expense.band.founder_npr']).toBe(SETTING_DEFAULTS['procurement.band.founder_npr']);
+    expect(SETTING_DEFAULTS['expense.band.founder_npr']).toBe(
+      SETTING_DEFAULTS['procurement.band.founder_npr'],
+    );
   });
 });

@@ -51,12 +51,18 @@ describe('People settings editors (P7, H01)', () => {
 
   it('no People key is tenant-wide', async () => {
     // settingScope reads the database only for a tenant-wide key; this handle throws if it is touched.
-    const untouched = new Proxy({}, {
-      get() {
-        throw new Error('queried');
+    const untouched = new Proxy(
+      {},
+      {
+        get() {
+          throw new Error('queried');
+        },
       },
-    }) as Db;
-    const scope = { tenantId: '00000000-0000-4000-8000-000000000001', organizationId: '00000000-0000-4000-8000-000000000002' };
+    ) as Db;
+    const scope = {
+      tenantId: '00000000-0000-4000-8000-000000000001',
+      organizationId: '00000000-0000-4000-8000-000000000002',
+    };
     for (const key of PEOPLE_KEYS) {
       await expect(settingScope(untouched, scope, key)).resolves.toBe(scope);
     }

@@ -101,7 +101,8 @@ function grantsOf(role: RoleKey): Record<string, string | undefined> {
   return DEFAULT_ROLE_PERMISSIONS[role] as Record<string, string | undefined>;
 }
 
-const byKey = (a: readonly [string, string], b: readonly [string, string]) => a[0].localeCompare(b[0]);
+const byKey = (a: readonly [string, string], b: readonly [string, string]) =>
+  a[0].localeCompare(b[0]);
 
 describe('People access lists', () => {
   it('PEOPLE_PERMISSIONS are 39 distinct keys of PERMISSIONS', () => {
@@ -121,7 +122,11 @@ describe('People access lists', () => {
     for (const [role, grants] of Object.entries(DEFAULT_ROLE_PERMISSIONS)) {
       if (role === 'founder') continue;
       for (const key of SENSITIVE) {
-        expect([role, key, (grants as Record<string, string | undefined>)[key]]).not.toEqual([role, key, 'all']);
+        expect([role, key, (grants as Record<string, string | undefined>)[key]]).not.toEqual([
+          role,
+          key,
+          'all',
+        ]);
       }
     }
   });
@@ -147,7 +152,9 @@ describe('People access lists', () => {
   it('hr holds exactly the staff base, the self-service grants and the three setup grants', () => {
     const held = Object.entries(DEFAULT_ROLE_PERMISSIONS.hr)
       .filter(
-        ([key]) => (PEOPLE_PERMISSIONS as readonly string[]).includes(key) || HR_STAFF_BASE_KEYS.includes(key),
+        ([key]) =>
+          (PEOPLE_PERMISSIONS as readonly string[]).includes(key) ||
+          HR_STAFF_BASE_KEYS.includes(key),
       )
       .map(([key, scope]) => [key, scope] as const)
       .sort(byKey);
@@ -160,14 +167,21 @@ describe('People access lists', () => {
     expect(grantsOf('operations_head')['calendar.manage']).toBe('all');
     expect(grantsOf('finance')['expense.config.manage']).toBe('all');
     expect(grantsOf('operations_head')['expense.config.manage']).toBeUndefined();
-    for (const role of STAFF_ROLES.filter((r) => !['finance', 'operations_head', 'hr'].includes(r))) {
+    for (const role of STAFF_ROLES.filter(
+      (r) => !['finance', 'operations_head', 'hr'].includes(r),
+    )) {
       expect([role, grantsOf(role)['calendar.manage']]).toEqual([role, undefined]);
       expect([role, grantsOf(role)['expense.config.manage']]).toEqual([role, undefined]);
     }
   });
 
   it('PEOPLE_PROPOSED_GRANTS gives only sensitive keys, only at all, only to hr, finance, management and accountant', () => {
-    expect(Object.keys(PEOPLE_PROPOSED_GRANTS).sort()).toEqual(['accountant', 'finance', 'hr', 'management']);
+    expect(Object.keys(PEOPLE_PROPOSED_GRANTS).sort()).toEqual([
+      'accountant',
+      'finance',
+      'hr',
+      'management',
+    ]);
     for (const grants of Object.values(PEOPLE_PROPOSED_GRANTS)) {
       for (const [key, scope] of Object.entries(grants ?? {})) {
         expect(SENSITIVE).toContain(key);

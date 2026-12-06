@@ -58,6 +58,15 @@ import { QueueModule } from './platform/queue/queue.module';
 import { SettingsHttpModule } from './platform/settings/settings.module';
 import { TenancyModule } from './platform/tenancy/tenancy.module';
 import { UsersModule } from './platform/users/users.module';
+import { EmployeesModule } from './modules/employees/employees.module';
+import { EmployeeDocumentsModule } from './modules/employee-documents/employee-documents.module';
+import { WorkCalendarModule } from './modules/work-calendar/work-calendar.module';
+import { LeaveModule } from './modules/leave/leave.module';
+import { ExpensesModule } from './modules/expenses/expenses.module';
+import { AttendanceModule } from './modules/attendance/attendance.module';
+import { PerformanceModule } from './modules/performance/performance.module';
+import { PayrollInputsModule } from './modules/payroll-inputs/payroll-inputs.module';
+import { PeopleRetentionModule } from './modules/people-retention/people-retention.module';
 import { CatalogueModule } from './modules/catalogue/catalogue.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
 import { StockMatchModule } from './modules/payables/bills/stock-match/stock-match.module';
@@ -143,6 +152,16 @@ import { VendorHistoryModule } from './modules/vendors/history/vendor-history.mo
     ImagesModule,
     // Round 5 P2: evidence uploaded in place on a sales order, vendor bill or RFQ.
     EvidenceModule,
+    // P7 People lane (H01 registers every People module once; each People unit fills its own).
+    EmployeesModule,
+    EmployeeDocumentsModule,
+    WorkCalendarModule,
+    LeaveModule,
+    ExpensesModule,
+    AttendanceModule,
+    PerformanceModule,
+    PayrollInputsModule,
+    PeopleRetentionModule,
     // P7 Supply (S00): empty until each Supply unit fills its module.
     InventoryModule,
     CatalogueModule,

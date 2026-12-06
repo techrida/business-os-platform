@@ -1911,7 +1911,12 @@ export const EXPENSE_CLAIM_WORKFLOW_SPEC: WorkflowSpec = {
   documentType: EXPENSE_CLAIM_DOCUMENT_TYPE,
   steps: [
     PEOPLE_LINE_MANAGER_STEP,
-    { id: 'accountant', kind: 'role', role: 'accountant', reason: 'The Accountant checks the receipts' },
+    {
+      id: 'accountant',
+      kind: 'role',
+      role: 'accountant',
+      reason: 'The Accountant checks the receipts',
+    },
     { id: 'finance', kind: 'role', role: 'finance', reason: 'Finance accepts the payable' },
   ],
   rules: PEOPLE_EXPENSE_BAND_RULES,
@@ -1924,7 +1929,12 @@ export const TRAVEL_ADVANCE_WORKFLOW_SPEC: WorkflowSpec = {
   documentType: TRAVEL_ADVANCE_DOCUMENT_TYPE,
   steps: [
     PEOPLE_LINE_MANAGER_STEP,
-    { id: 'accountant', kind: 'role', role: 'accountant', reason: 'The Accountant checks the request' },
+    {
+      id: 'accountant',
+      kind: 'role',
+      role: 'accountant',
+      reason: 'The Accountant checks the request',
+    },
     { id: 'finance', kind: 'role', role: 'finance', reason: 'Finance accepts the advance' },
   ],
   rules: PEOPLE_EXPENSE_BAND_RULES,

@@ -3,7 +3,9 @@ import {
   ErrorBodySchema,
   ErrorReasonSchema,
   MY_PROFILE_ERROR_CODES,
+  PEOPLE_ERROR_CODES,
   type AccessWarning,
+  type PeopleErrorCode,
   type ErrorBody,
   type ErrorReason,
 } from '@bos/contracts';
@@ -202,7 +204,6 @@ export type ErrorCode =
   // A deadlock victim or a lock wait over lock_timeout: rolled back, safe to retry (503 + Retry-After).
   | 'db_busy'
   | 'internal'
-  // PROD-U34: the caller's own profile and sign-in methods (MY_PROFILE_ERROR_CODES, any 4xx).
   // P7 Supply (S00): named codes of names/supply/api.md 0.2.
   | 'approval_workflow_missing'
   | 'stock_insufficient'
@@ -218,7 +219,10 @@ export type ErrorCode =
   | 'over_delivery'
   | 'over_return'
   | 'emergency_rationale_required'
-  | MyProfileErrorCode;
+  // PROD-U34: the caller's own profile and sign-in methods (MY_PROFILE_ERROR_CODES, any 4xx).
+  | MyProfileErrorCode
+  // P7 People (H01): the lane's named codes (PEOPLE_ERROR_CODES), each only on its own status.
+  | PeopleErrorCode;
 
 type MyProfileErrorCode = (typeof MY_PROFILE_ERROR_CODES)[keyof typeof MY_PROFILE_ERROR_CODES];
 
@@ -243,6 +247,14 @@ export function codeForStatus(status: number): ErrorCode {
       return status >= 400 && status < 500 ? 'bad_request' : 'internal';
   }
 }
+
+/** People codes carry their thrown message; this is only the fallback text, by status. */
+const PEOPLE_GENERIC_MESSAGES = Object.fromEntries(
+  Object.entries(PEOPLE_ERROR_CODES).map(([code, status]) => [
+    code,
+    status === 422 ? 'The submitted data cannot be processed' : 'Conflict',
+  ]),
+) as Record<PeopleErrorCode, string>;
 
 const GENERIC_MESSAGE: Record<ErrorCode, string> = {
   unauthenticated: 'Authentication required',
@@ -426,6 +438,7 @@ const GENERIC_MESSAGE: Record<ErrorCode, string> = {
   method_not_allowed: 'Your organisation does not allow this kind of sign-in method.',
   change_in_progress:
     'Another change to your sign-in methods is still running. Try again in a moment.',
+  ...PEOPLE_GENERIC_MESSAGES,
   // P7 Supply (S00): named codes of names/supply/api.md 0.2.
   approval_workflow_missing: 'No approval workflow is published for this document type',
   stock_insufficient: 'There is not enough stock available for this quantity',
@@ -644,6 +657,19 @@ function myProfileCodeOf(exception: HttpException): ErrorCode | undefined {
   const response = exception.getResponse();
   if (typeof response !== 'object' || !('code' in response)) return undefined;
   return MY_PROFILE_CODES.find((code) => code === response.code);
+}
+
+/**
+ * A People code (P7, H01) on the status PEOPLE_ERROR_CODES gives it: 409 for every code but import_file_unreadable
+ * (422). The same code on another status is not let through.
+ */
+function peopleCodeOf(exception: HttpException): ErrorCode | undefined {
+  const response = exception.getResponse();
+  if (typeof response !== 'object' || !('code' in response)) return undefined;
+  const code = response.code;
+  if (typeof code !== 'string' || !Object.hasOwn(PEOPLE_ERROR_CODES, code)) return undefined;
+  if (PEOPLE_ERROR_CODES[code as PeopleErrorCode] !== exception.getStatus()) return undefined;
+  return code as PeopleErrorCode;
 }
 
 function conflictCodeOf(exception: HttpException): ErrorCode | undefined {
@@ -965,7 +991,8 @@ export class ErrorBodyFilter implements ExceptionFilter {
         conflictCodeOf(exception) ??
         unprocessableCodeOf(exception) ??
         pdfStateCodeOf(exception) ??
-        myProfileCodeOf(exception);
+        myProfileCodeOf(exception) ??
+        peopleCodeOf(exception);
       if (conflictCode !== undefined) details = detailsOf(exception);
       // A refused hand-over names its rule (`details.assignmentReason`) so the client can say why; nothing
       // else rides on a plain 400.

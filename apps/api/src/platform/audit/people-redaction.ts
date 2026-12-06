@@ -23,13 +23,28 @@ export interface PeopleAuditRule {
 }
 
 /** Key: the audit entity type (the bare table name) or an approval document type. */
-export const PEOPLE_AUDIT_RULES: ReadonlyMap<string, PeopleAuditRule> = new Map<string, PeopleAuditRule>([
+export const PEOPLE_AUDIT_RULES: ReadonlyMap<string, PeopleAuditRule> = new Map<
+  string,
+  PeopleAuditRule
+>([
   ['employees', { readPermission: 'employee.read', employeeColumn: 'id' }],
-  ['employee_identifiers', { readPermission: 'employee.identifier.read', employeeColumn: 'employee_id' }],
-  ['employee_bank_accounts', { readPermission: 'employee.bank.read', employeeColumn: 'employee_id' }],
+  [
+    'employee_identifiers',
+    { readPermission: 'employee.identifier.read', employeeColumn: 'employee_id' },
+  ],
+  [
+    'employee_bank_accounts',
+    { readPermission: 'employee.bank.read', employeeColumn: 'employee_id' },
+  ],
   ['positions', { readPermission: 'employee.directory.read' }],
-  ['employee_position_assignments', { readPermission: 'employee.read', employeeColumn: 'employee_id' }],
-  ['employee_manager_assignments', { readPermission: 'employee.read', employeeColumn: 'employee_id' }],
+  [
+    'employee_position_assignments',
+    { readPermission: 'employee.read', employeeColumn: 'employee_id' },
+  ],
+  [
+    'employee_manager_assignments',
+    { readPermission: 'employee.read', employeeColumn: 'employee_id' },
+  ],
   ['retention_runs', { readPermission: 'people.retention.manage' }],
   ['employee_document_types', { readPermission: 'employee.document.read' }],
   ['employee_documents', { readPermission: 'employee.document.restricted.read' }],
@@ -41,7 +56,10 @@ export const PEOPLE_AUDIT_RULES: ReadonlyMap<string, PeopleAuditRule> = new Map<
   ['leave_type_policies', { readPermission: 'leave.read' }],
   ['leave_years', { readPermission: 'leave.read' }],
   ['leave_accrual_runs', { readPermission: 'leave.read' }],
-  ['leave_balance_entries', { readPermission: 'leave.sensitive.read', employeeColumn: 'employee_id' }],
+  [
+    'leave_balance_entries',
+    { readPermission: 'leave.sensitive.read', employeeColumn: 'employee_id' },
+  ],
   ['leave_requests', { readPermission: 'leave.sensitive.read', employeeColumn: 'employee_id' }],
   ['expense_categories', { readPermission: 'expense.read' }],
   ['expense_policy_limits', { readPermission: 'expense.read' }],
@@ -55,8 +73,14 @@ export const PEOPLE_AUDIT_RULES: ReadonlyMap<string, PeopleAuditRule> = new Map<
   ['attendance_device_users', { readPermission: 'attendance.raw.read' }],
   ['attendance_import_batches', { readPermission: 'attendance.raw.read' }],
   ['attendance_import_errors', { readPermission: 'attendance.raw.read' }],
-  ['attendance_consents', { readPermission: 'attendance.location.read', employeeColumn: 'employee_id' }],
-  ['attendance_checkins', { readPermission: 'attendance.location.read', employeeColumn: 'employee_id' }],
+  [
+    'attendance_consents',
+    { readPermission: 'attendance.location.read', employeeColumn: 'employee_id' },
+  ],
+  [
+    'attendance_checkins',
+    { readPermission: 'attendance.location.read', employeeColumn: 'employee_id' },
+  ],
   ['shifts', { readPermission: 'attendance.read' }],
   ['shift_assignments', { readPermission: 'attendance.read' }],
   ['attendance_days', { readPermission: 'attendance.read', employeeColumn: 'employee_id' }],
@@ -81,7 +105,9 @@ export const PEOPLE_AUDIT_RULES: ReadonlyMap<string, PeopleAuditRule> = new Map<
 ]);
 
 /** Every People and payroll record type (packages/contracts/src/people/access.ts). */
-export const PEOPLE_AUDIT_RECORD_TYPES: ReadonlySet<string> = new Set(PEOPLE_AUDIT_RECORD_TYPE_LIST);
+export const PEOPLE_AUDIT_RECORD_TYPES: ReadonlySet<string> = new Set(
+  PEOPLE_AUDIT_RECORD_TYPE_LIST,
+);
 
 /**
  * Approval request id -> that request's `document_type`, for the approval rows of one page whose own image does not
@@ -112,6 +138,11 @@ function imagesOf(event: Pick<AuditEventDto, 'before' | 'after'>): Record<string
   return [event.before, event.after].filter(isObject);
 }
 
+/** The present sides of an audited row: `before` then `after`, each when not null, whatever its shape. */
+function sidesOf(event: Pick<AuditEventDto, 'before' | 'after'>): unknown[] {
+  return [event.before, event.after].filter((v) => v !== null && v !== undefined);
+}
+
 /** One entry per side of an approval-linked event that names a request: the request id, or `undefined` when missing. */
 function approvalRequestIdsOfEvent(
   event: Pick<AuditEventDto, 'entityType' | 'entityId' | 'before' | 'after'>,
@@ -120,10 +151,11 @@ function approvalRequestIdsOfEvent(
     return [event.entityId !== '' ? event.entityId : undefined];
   }
   if (event.entityType === 'approval_steps' || event.entityType === 'approval_actions') {
-    const images = imagesOf(event);
-    if (images.length === 0) return [undefined];
-    return images.map((image) => {
-      const v = image['request_id'];
+    // A side that is not an object names no request: it stays unclassified and the event is withheld.
+    const sides = sidesOf(event);
+    if (sides.length === 0) return [undefined];
+    return sides.map((side) => {
+      const v = isObject(side) ? side['request_id'] : undefined;
       return typeof v === 'string' && v !== '' ? v : undefined;
     });
   }
@@ -160,17 +192,18 @@ export function peopleRecordTypesOf(
   approvalTypes: ApprovalDocumentTypes = NO_APPROVAL_DOCUMENT_TYPES,
 ): readonly string[] | undefined {
   if (event.entityType === 'approval_requests') {
-    const images = imagesOf(event);
-    if (images.length === 0) return undefined;
-    const documentTypes = images.map((image) => image['document_type']);
-    if (!documentTypes.every((t): t is string => typeof t === 'string' && t !== '')) return undefined;
+    const sides = sidesOf(event);
+    if (sides.length === 0) return undefined;
+    const documentTypes = sides.map((side) => (isObject(side) ? side['document_type'] : undefined));
+    if (!documentTypes.every((t): t is string => typeof t === 'string' && t !== ''))
+      return undefined;
     return [...new Set(documentTypes)];
   }
   if (APPROVAL_LINKED_ENTITY_TYPES.has(event.entityType)) {
     const documentTypes = approvalRequestIdsOfEvent(event).map((requestId) =>
       requestId === undefined ? undefined : approvalTypes.get(requestId),
     );
-    if (!documentTypes.every((t): t is string => t !== undefined)) return undefined;
+    if (!documentTypes.every((t): t is string => t !== undefined && t !== '')) return undefined;
     return [...new Set(documentTypes)];
   }
   return [event.entityType];
@@ -191,7 +224,10 @@ export function eventsVisibleUnder<E extends AuditEventDto>(
       const rule = rules.get(type);
       if (rule === undefined) return !recordTypes.has(type);
       const { rowTest } = rule;
-      if (rowTest !== undefined && !imagesOf(event).some((image) => image[rowTest.column] === rowTest.value)) {
+      if (
+        rowTest !== undefined &&
+        !imagesOf(event).some((image) => image[rowTest.column] === rowTest.value)
+      ) {
         return true;
       }
       return mayReadAll(principal, rule.readPermission);
@@ -205,5 +241,11 @@ export function peopleEventsVisibleTo<E extends AuditEventDto>(
   items: readonly E[],
   approvalTypes: ApprovalDocumentTypes = NO_APPROVAL_DOCUMENT_TYPES,
 ): E[] {
-  return eventsVisibleUnder(PEOPLE_AUDIT_RULES, PEOPLE_AUDIT_RECORD_TYPES, principal, items, approvalTypes);
+  return eventsVisibleUnder(
+    PEOPLE_AUDIT_RULES,
+    PEOPLE_AUDIT_RECORD_TYPES,
+    principal,
+    items,
+    approvalTypes,
+  );
 }

@@ -40,9 +40,19 @@ const PEOPLE_GROUPS: [key: string, label: string, permissions: string[]][] = [
   [
     'people_leave',
     'Leave',
-    ['leave.read', 'leave.sensitive.read', 'leave.request', 'leave.balance.adjust', 'leave.config.manage'],
+    [
+      'leave.read',
+      'leave.sensitive.read',
+      'leave.request',
+      'leave.balance.adjust',
+      'leave.config.manage',
+    ],
   ],
-  ['people_expenses', 'Expenses', ['expense.read', 'expense.claim', 'expense.config.manage', 'expense.advance.recover']],
+  [
+    'people_expenses',
+    'Expenses',
+    ['expense.read', 'expense.claim', 'expense.config.manage', 'expense.advance.recover'],
+  ],
   [
     'people_attendance',
     'Attendance',
@@ -57,16 +67,27 @@ const PEOPLE_GROUPS: [key: string, label: string, permissions: string[]][] = [
       'attendance.period.lock',
     ],
   ],
-  ['people_performance', 'Performance', ['performance.read', 'performance.respond', 'performance.manage']],
+  [
+    'people_performance',
+    'Performance',
+    ['performance.read', 'performance.respond', 'performance.manage'],
+  ],
   [
     'people_payroll_inputs',
     'Payroll inputs',
-    ['payroll_input.read', 'payroll_input.prepare', 'payroll_input.lock', 'payroll_input.manual.approve'],
+    [
+      'payroll_input.read',
+      'payroll_input.prepare',
+      'payroll_input.lock',
+      'payroll_input.manual.approve',
+    ],
   ],
 ];
 
 const peopleEntries = () =>
-  ACCESS_PERMISSION_CATALOGUE.filter((p) => (PEOPLE_PERMISSIONS as readonly string[]).includes(p.key));
+  ACCESS_PERMISSION_CATALOGUE.filter((p) =>
+    (PEOPLE_PERMISSIONS as readonly string[]).includes(p.key),
+  );
 
 describe('People access catalogue (P7, H01)', () => {
   it('lists hr as an unlocked staff role after operations_officer', () => {
@@ -119,7 +140,10 @@ describe('People access catalogue (P7, H01)', () => {
     const texts = [
       ...peopleEntries().flatMap((e) => [e.label, e.risk ?? '']),
       ...ACCESS_PERMISSION_GROUPS.filter((g) => g.key.startsWith('people_')).map((g) => g.label),
-      ...ACCESS_ROLE_CATALOGUE.filter((r) => r.key === 'hr').flatMap((r) => [r.label, r.description]),
+      ...ACCESS_ROLE_CATALOGUE.filter((r) => r.key === 'hr').flatMap((r) => [
+        r.label,
+        r.description,
+      ]),
     ];
     for (const text of texts) expect(text).not.toMatch(FORBIDDEN_WORDS);
   });
@@ -161,7 +185,11 @@ describe('People access catalogue (P7, H01)', () => {
   });
 
   it('TIMESHEET_ENTRY_WORKFLOW_SPEC_V2 keeps the project manager step of version 1', () => {
-    expect(TIMESHEET_ENTRY_WORKFLOW_SPEC_V2.steps[1]).toEqual(TIMESHEET_ENTRY_WORKFLOW_SPEC.steps[1]);
-    expect(TIMESHEET_ENTRY_WORKFLOW_SPEC_V2.documentType).toBe(TIMESHEET_ENTRY_WORKFLOW_SPEC.documentType);
+    expect(TIMESHEET_ENTRY_WORKFLOW_SPEC_V2.steps[1]).toEqual(
+      TIMESHEET_ENTRY_WORKFLOW_SPEC.steps[1],
+    );
+    expect(TIMESHEET_ENTRY_WORKFLOW_SPEC_V2.documentType).toBe(
+      TIMESHEET_ENTRY_WORKFLOW_SPEC.documentType,
+    );
   });
 });
