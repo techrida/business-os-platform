@@ -113,6 +113,7 @@ services:
       # (compose.dev gives zitadel-api host.docker.internal). With the app profile use http://api:3001/... .
       ZITADEL_WEBHOOK_URL: ${ZITADEL_WEBHOOK_URL:-http://host.docker.internal:3001/v1/hooks/zitadel}
       BOS_SEED_DEV_MAILPIT: 'true'
+      BOS_DEMO_SEED: ${BOS_DEMO_SEED:-1}
       # Dev only: the seed registers the customer portal's own OIDC app with <origin>/auth/callback and writes its
       # client id and secret to .dev/zitadel-portal.env (read by the portal service). Production config has no seed-zitadel
       # and creates no portal app this way (the production portal client is set up by the operator).
