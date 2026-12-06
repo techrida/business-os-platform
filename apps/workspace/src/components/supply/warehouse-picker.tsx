@@ -80,7 +80,12 @@ function statusOption(failed: boolean): SelectOption[] {
   return [{ value: '', label: failed ? 'Warehouses did not load' : 'Loading warehouses...' }];
 }
 
-export function WarehousePicker({ name, value, onChange, disabled }: WarehousePickerProps): JSX.Element {
+export function WarehousePicker({
+  name,
+  value,
+  onChange,
+  disabled,
+}: WarehousePickerProps): JSX.Element {
   const { options, failed } = useWarehouseOptions();
   const items: SelectOption[] =
     options === null

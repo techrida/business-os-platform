@@ -231,7 +231,13 @@ export class WarehousesService {
           if (wh.status === 'retired') throw invalidTransition(RETIRED);
           const [row] = await tx
             .insert(warehouseLocations)
-            .values({ ...scope, warehouseId: id, code: body.code, name: body.name, kind: 'storage' })
+            .values({
+              ...scope,
+              warehouseId: id,
+              code: body.code,
+              name: body.name,
+              kind: 'storage',
+            })
             .returning();
           const view = locationView(row!);
           await this.audit.record(tx, {
@@ -327,7 +333,11 @@ export class WarehousesService {
     });
   }
 
-  private async lockWarehouse(tx: DbTransaction, scope: TxScope, id: string): Promise<WarehouseRow> {
+  private async lockWarehouse(
+    tx: DbTransaction,
+    scope: TxScope,
+    id: string,
+  ): Promise<WarehouseRow> {
     const [row] = await tx
       .select()
       .from(warehouses)

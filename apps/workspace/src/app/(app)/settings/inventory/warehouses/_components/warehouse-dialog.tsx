@@ -25,7 +25,10 @@ import {
 } from '../copy';
 import local from '../warehouses.module.css';
 
-type EditableWarehouse = Pick<WarehouseView, 'id' | 'code' | 'name' | 'address' | 'isDefault' | 'version'>;
+type EditableWarehouse = Pick<
+  WarehouseView,
+  'id' | 'code' | 'name' | 'address' | 'isDefault' | 'version'
+>;
 
 type WarehouseDialogProps = { mode: 'create' } | { mode: 'edit'; warehouse: EditableWarehouse };
 
@@ -70,7 +73,10 @@ function WarehouseForm(
   // A saved warehouse closes the dialog, which unmounts its FormStatus, so the success toast is raised here.
   const [state, formAction, pending] = useActionState(
     async (previous: ActionState, formData: FormData) => {
-      const next = await (editing ? updateWarehouseAction : createWarehouseAction)(previous, formData);
+      const next = await (editing ? updateWarehouseAction : createWarehouseAction)(
+        previous,
+        formData,
+      );
       if (next.status === 'ok') {
         toast.success(next.message);
         onClose();

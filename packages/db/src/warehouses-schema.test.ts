@@ -22,7 +22,10 @@ import { warehouseLocations, warehouses } from './schema/supply-warehouses.js';
 import { createTenantWithEntity } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
-const SQL_TEXT = readFileSync(new URL('../migrations/0720_warehouses.sql', import.meta.url), 'utf8');
+const SQL_TEXT = readFileSync(
+  new URL('../migrations/0720_warehouses.sql', import.meta.url),
+  'utf8',
+);
 
 const DRIZZLE: Record<string, PgTable> = {
   warehouses,
@@ -158,11 +161,7 @@ async function insertEntity(tenantId: string): Promise<string> {
   return id;
 }
 
-function insertWarehouse(
-  scope: Scope,
-  code: string,
-  isDefault: boolean,
-): Promise<string> {
+function insertWarehouse(scope: Scope, code: string, isDefault: boolean): Promise<string> {
   return inTx(app, scope, async (c) => {
     const { rows } = await c.query<{ id: string }>(
       `INSERT INTO app.warehouses (tenant_id, organization_id, code, name, is_default)
@@ -258,10 +257,9 @@ describe('warehouses on a migrated database', () => {
     );
     await expect(
       inTx(app, scope, (c) =>
-        c.query(
-          `UPDATE app.warehouses SET status = 'retired', retired_at = now() WHERE id = $1`,
-          [warehouseId],
-        ),
+        c.query(`UPDATE app.warehouses SET status = 'retired', retired_at = now() WHERE id = $1`, [
+          warehouseId,
+        ]),
       ),
     ).rejects.toMatchObject({ code: '23514', constraint: 'warehouses_default_active_check' });
   });

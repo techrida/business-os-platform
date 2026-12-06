@@ -38,7 +38,8 @@ const button = (label: string, root: ParentNode = document) =>
     (b) => b.textContent?.trim() === label || b.getAttribute('aria-label') === label,
   ) ?? null;
 const dialog = () => document.querySelector('[role="dialog"], [role="alertdialog"]');
-const labels = () => [...document.querySelectorAll('label')].map((l) => l.textContent?.trim() ?? '');
+const labels = () =>
+  [...document.querySelectorAll('label')].map((l) => l.textContent?.trim() ?? '');
 
 describe('warehouse dialogs', () => {
   it('opens Add warehouse with empty fields and mutes Retire on the default warehouse', async () => {
@@ -47,7 +48,14 @@ describe('warehouse dialogs', () => {
     await click(button('Add warehouse'));
     expect(dialog()?.textContent).toContain('Add warehouse');
     const text = labels().join(' | ');
-    for (const label of ['Code', 'Name', 'Address', 'City', 'Country', 'Make this the default warehouse']) {
+    for (const label of [
+      'Code',
+      'Name',
+      'Address',
+      'City',
+      'Country',
+      'Make this the default warehouse',
+    ]) {
       expect(text).toContain(label);
     }
     for (const name of ['code', 'name', 'line', 'city']) {
@@ -71,7 +79,14 @@ describe('warehouse dialogs', () => {
     const fixed = await mountForm(
       <LocationStatusButton
         warehouseId={ID}
-        location={{ id: ID, code: 'TRANSIT', name: 'In transit', kind: 'transit', status: 'active', version: 1 }}
+        location={{
+          id: ID,
+          code: 'TRANSIT',
+          name: 'In transit',
+          kind: 'transit',
+          status: 'active',
+          version: 1,
+        }}
       />,
     );
     expect(fixed.container.innerHTML).toBe('');

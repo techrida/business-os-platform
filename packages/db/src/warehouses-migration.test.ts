@@ -123,7 +123,13 @@ describe('0720 warehouses', () => {
         [entity.organizationId],
       );
       expect(houses.map(({ id: _id, ...rest }) => rest)).toEqual([
-        { tenant_id: entity.tenantId, code: 'MAIN', name: 'Main', is_default: true, status: 'active' },
+        {
+          tenant_id: entity.tenantId,
+          code: 'MAIN',
+          name: 'Main',
+          is_default: true,
+          status: 'active',
+        },
       ]);
       const { rows: locations } = await pool.query<{ code: string; kind: string; status: string }>(
         `SELECT code, kind, status FROM app.warehouse_locations

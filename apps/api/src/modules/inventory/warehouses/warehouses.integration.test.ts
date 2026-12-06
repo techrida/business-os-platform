@@ -63,11 +63,15 @@ let service: WarehousesService;
 /** A new legal entity of the test tenant, with no warehouse. */
 async function newEntity(): Promise<TxScope> {
   const id = randomUUID();
-  await withTx(db, { tenantId, organizationId: id }, systemActor('test'), async (tx) =>
-    await tx.execute(
-      sql`INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
+  await withTx(
+    db,
+    { tenantId, organizationId: id },
+    systemActor('test'),
+    async (tx) =>
+      await tx.execute(
+        sql`INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
           VALUES (${id}, ${tenantId}, ${id}, ${`E-${id}`}, ${`E-${id}`}, ${`E-${id}`}, false)`,
-    ),
+      ),
   );
   return { tenantId, organizationId: id };
 }
@@ -116,10 +120,14 @@ async function auditActions(entityId: string, prefix: string): Promise<string[]>
   return rows.map((r) => r.action);
 }
 
+interface Refusal {
+  status?: number | undefined;
+  code?: string | undefined;
+  message?: string | undefined;
+}
+
 /** The HTTP status and `code` of a refused call. */
-async function refusal(
-  run: () => Promise<unknown>,
-): Promise<{ status?: number | undefined; code?: string | undefined; message?: string | undefined }> {
+async function refusal(run: () => Promise<unknown>): Promise<Refusal> {
   try {
     await run();
   } catch (error) {
@@ -180,7 +188,11 @@ describe('warehouses', () => {
     const second = await create('A2');
     expect(second.isDefault).toBe(false);
 
-    const moved = await service.update(second.id, { isDefault: true, expectedVersion: 1 }, randomUUID());
+    const moved = await service.update(
+      second.id,
+      { isDefault: true, expectedVersion: 1 },
+      randomUUID(),
+    );
     expect(moved.isDefault).toBe(true);
     const old = await service.get(first.id);
     expect(old.isDefault).toBe(false);
@@ -199,11 +211,21 @@ describe('warehouses', () => {
       code: 'invalid_transition',
       message: 'The default warehouse cannot be retired. Make another warehouse the default first.',
     });
-    const retired = await service.retire(other.id, { expectedVersion: other.version }, randomUUID());
+    const retired = await service.retire(
+      other.id,
+      { expectedVersion: other.version },
+      randomUUID(),
+    );
     expect(retired.status).toBe('retired');
     expect(
-      await refusal(() => service.retire(other.id, { expectedVersion: retired.version }, randomUUID())),
-    ).toMatchObject({ status: 409, code: 'invalid_transition', message: 'This warehouse is retired' });
+      await refusal(() =>
+        service.retire(other.id, { expectedVersion: retired.version }, randomUUID()),
+      ),
+    ).toMatchObject({
+      status: 409,
+      code: 'invalid_transition',
+      message: 'This warehouse is retired',
+    });
   });
 
   it('answers 409 for a code used again in any case, and for a stale version', async () => {
@@ -230,7 +252,12 @@ describe('warehouses', () => {
       () => service.retire(theirs.id, { expectedVersion: 1 }, randomUUID()),
       () => service.createLocation(theirs.id, { code: 'S1', name: 'S1' }, randomUUID()),
       () =>
-        service.updateLocation(theirs.id, location.id, { name: 'X', expectedVersion: 1 }, randomUUID()),
+        service.updateLocation(
+          theirs.id,
+          location.id,
+          { name: 'X', expectedVersion: 1 },
+          randomUUID(),
+        ),
     ];
     for (const call of calls) {
       expect(await refusal(call)).toMatchObject({ status: 404, code: 'not_found' });
@@ -240,10 +267,16 @@ describe('warehouses', () => {
   it('adds a storage location and keeps quarantine and transit fixed', async () => {
     await inFreshEntity();
     const wh = await create('L1');
-    const shelf = await service.createLocation(wh.id, { code: 'SHELF1', name: 'Shelf 1' }, randomUUID());
+    const shelf = await service.createLocation(
+      wh.id,
+      { code: 'SHELF1', name: 'Shelf 1' },
+      randomUUID(),
+    );
     expect(shelf.kind).toBe('storage');
     expect(
-      await refusal(() => service.createLocation(wh.id, { code: 'shelf1', name: 'Again' }, randomUUID())),
+      await refusal(() =>
+        service.createLocation(wh.id, { code: 'shelf1', name: 'Again' }, randomUUID()),
+      ),
     ).toMatchObject({
       status: 409,
       code: 'conflict',
@@ -290,15 +323,25 @@ describe('warehouses', () => {
     await inFreshEntity();
     await create('X1');
     const other = await create('X2');
-    const retired = await service.retire(other.id, { expectedVersion: other.version }, randomUUID());
-    const retiredMessage = { status: 409, code: 'invalid_transition', message: 'This warehouse is retired' };
+    const retired = await service.retire(
+      other.id,
+      { expectedVersion: other.version },
+      randomUUID(),
+    );
+    const retiredMessage = {
+      status: 409,
+      code: 'invalid_transition',
+      message: 'This warehouse is retired',
+    };
     expect(
       await refusal(() =>
         service.update(other.id, { name: 'Y', expectedVersion: retired.version }, randomUUID()),
       ),
     ).toMatchObject(retiredMessage);
     expect(
-      await refusal(() => service.createLocation(other.id, { code: 'S9', name: 'S9' }, randomUUID())),
+      await refusal(() =>
+        service.createLocation(other.id, { code: 'S9', name: 'S9' }, randomUUID()),
+      ),
     ).toMatchObject(retiredMessage);
   });
 

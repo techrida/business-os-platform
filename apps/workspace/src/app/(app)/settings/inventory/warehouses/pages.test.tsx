@@ -50,7 +50,15 @@ const MAIN = {
   isDefault: true,
   version: 1,
   locations: [
-    { id: 'l1', warehouseId: ID, code: 'MAIN', name: 'Main', kind: 'storage', status: 'active', version: 1 },
+    {
+      id: 'l1',
+      warehouseId: ID,
+      code: 'MAIN',
+      name: 'Main',
+      kind: 'storage',
+      status: 'active',
+      version: 1,
+    },
   ],
 };
 
@@ -76,6 +84,8 @@ describe('warehouse settings pages', () => {
     expect(renderToStaticMarkup(await WarehousesPage())).toContain('No warehouses yet');
 
     api.getWarehouse.mockRejectedValue(new ApiError(404, 'GET failed'));
-    await expect(WarehousePage({ params: Promise.resolve({ id: ID }) })).rejects.toThrow('NOT_FOUND');
+    await expect(WarehousePage({ params: Promise.resolve({ id: ID }) })).rejects.toThrow(
+      'NOT_FOUND',
+    );
   });
 });

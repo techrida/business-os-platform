@@ -49,7 +49,9 @@ test('the founder adds a warehouse and finds its three locations', async ({ brow
         ['QUARANTINE', 'Quarantine'],
         ['TRANSIT', 'In transit'],
       ] as const) {
-        const row = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: location, exact: true }) });
+        const row = table
+          .getByRole('row')
+          .filter({ has: page.getByRole('rowheader', { name: location, exact: true }) });
         await expect(row.getByRole('cell', { name: kind, exact: true })).toBeVisible();
       }
     });
@@ -60,7 +62,9 @@ test('the founder adds a warehouse and finds its three locations', async ({ brow
       await page.getByLabel('Name', { exact: true }).fill('Shelf 1');
       await page.getByRole('button', { name: 'Save location' }).click();
       const table = page.getByRole('table', { name: 'Locations of this warehouse' });
-      const row = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'SHELF1', exact: true }) });
+      const row = table
+        .getByRole('row')
+        .filter({ has: page.getByRole('rowheader', { name: 'SHELF1', exact: true }) });
       await expect(row.getByRole('cell', { name: 'Storage', exact: true })).toBeVisible();
       await page.setViewportSize({ width: 390, height: 844 });
       await fits(page);

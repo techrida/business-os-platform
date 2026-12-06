@@ -18,7 +18,11 @@ import { useStatusKey } from './warehouse-dialog';
 
 type LocationDialogProps =
   | { mode: 'create'; warehouseId: string }
-  | { mode: 'edit'; warehouseId: string; location: Pick<WarehouseLocationView, 'id' | 'code' | 'name' | 'version'> };
+  | {
+      mode: 'edit';
+      warehouseId: string;
+      location: Pick<WarehouseLocationView, 'id' | 'code' | 'name' | 'version'>;
+    };
 
 /** Add location (detail page header) or a row's Edit. A new location is always a storage location. */
 export function LocationDialog(props: LocationDialogProps) {
@@ -51,14 +55,19 @@ export function LocationDialog(props: LocationDialogProps) {
   );
 }
 
-function LocationForm(props: LocationDialogProps & { idempotencyKey: string; onClose: () => void }) {
+function LocationForm(
+  props: LocationDialogProps & { idempotencyKey: string; onClose: () => void },
+) {
   const { idempotencyKey, onClose, warehouseId } = props;
   const editing = props.mode === 'edit' ? props.location : null;
   const formId = useId();
   const pathname = usePathname();
   const [state, formAction, pending] = useActionState(
     async (previous: ActionState, formData: FormData) => {
-      const next = await (editing ? updateLocationAction : createLocationAction)(previous, formData);
+      const next = await (editing ? updateLocationAction : createLocationAction)(
+        previous,
+        formData,
+      );
       if (next.status === 'ok') {
         toast.success(next.message);
         onClose();

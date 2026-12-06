@@ -53,7 +53,7 @@ describe('api-warehouses', () => {
     const [, path, init] = mocks.apiFetch.mock.calls.at(-1) as [Session, string, RequestInit];
     expect(path).toBe(`/v1/inventory/warehouses/${ID}/retire`);
     expect(init.method).toBe('POST');
-    expect(JSON.parse(String(init.body))).toEqual({ expectedVersion: 3 });
+    expect(JSON.parse(init.body as string)).toEqual({ expectedVersion: 3 });
     expect(new Headers(init.headers).get('idempotency-key')).toBe(KEY);
 
     mocks.apiFetch.mockImplementation(() => answer(200, { ...warehouse, status: 'gone' }));

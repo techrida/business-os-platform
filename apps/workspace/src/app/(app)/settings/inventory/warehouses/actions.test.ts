@@ -72,7 +72,11 @@ describe('warehouse settings actions', () => {
 
     api.createWarehouse.mockRejectedValue(
       new ApiError(409, 'POST failed', {
-        error: { code: 'conflict', message: 'A warehouse with this code already exists in this company', correlationId: 'c' },
+        error: {
+          code: 'conflict',
+          message: 'A warehouse with this code already exists in this company',
+          correlationId: 'c',
+        },
       }),
     );
     const used = await createWarehouseAction(

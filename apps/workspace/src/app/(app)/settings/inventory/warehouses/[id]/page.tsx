@@ -80,7 +80,9 @@ export default async function WarehousePage({ params }: { params: Promise<{ id: 
       />
       <Panel title="Locations">
         {w.locations.length === 0 ? (
-          <EmptyState title="No locations yet">Add a storage location with Add location.</EmptyState>
+          <EmptyState title="No locations yet">
+            Add a storage location with Add location.
+          </EmptyState>
         ) : (
           <Table caption="Locations of this warehouse" minWidth={520}>
             <thead>

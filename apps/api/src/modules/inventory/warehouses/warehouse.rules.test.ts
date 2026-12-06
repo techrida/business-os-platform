@@ -13,9 +13,7 @@ const OTHER = '44444444-4444-4444-8444-444444444444';
 
 const at = new Date('2026-12-06T00:00:00Z');
 
-function warehouseRow(
-  address: unknown = null,
-): typeof warehouses.$inferSelect {
+function warehouseRow(address: unknown = null): typeof warehouses.$inferSelect {
   return {
     id: WAREHOUSE,
     tenantId: TENANT,

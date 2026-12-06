@@ -51,9 +51,7 @@ function WarehouseTable({ rows }: { rows: readonly WarehouseView[] }) {
                 </>
               ) : null}
             </Td>
-            <Td>
-              {w.address ? `${w.address.line}, ${w.address.city}` : <span>Not given</span>}
-            </Td>
+            <Td>{w.address ? `${w.address.line}, ${w.address.city}` : <span>Not given</span>}</Td>
             <Td>{w.locations.filter((l) => l.status === 'active').length}</Td>
             <Td>
               {w.status === 'active' ? (

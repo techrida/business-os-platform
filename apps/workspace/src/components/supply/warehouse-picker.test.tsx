@@ -86,9 +86,15 @@ const isDisabled = (container: HTMLElement) => {
 describe('WarehousePicker and LocationPicker', () => {
   it('lists warehouses, then the storage locations of the chosen one', async () => {
     const onChange = vi.fn();
-    const container = await mount(<WarehousePicker name="warehouseId" value={null} onChange={onChange} />);
+    const container = await mount(
+      <WarehousePicker name="warehouseId" value={null} onChange={onChange} />,
+    );
     expect(fetchMock).toHaveBeenCalledWith('/inventory/warehouse-options', { cache: 'no-store' });
-    expect(await optionLabels(container)).toEqual(['Choose a warehouse', 'MAIN Main (default)', 'WH2 Two']);
+    expect(await optionLabels(container)).toEqual([
+      'Choose a warehouse',
+      'MAIN Main (default)',
+      'WH2 Two',
+    ]);
     const two = Array.from(document.querySelectorAll('[role="option"]')).find(
       (el) => el.textContent?.trim() === 'WH2 Two',
     );
@@ -122,7 +128,9 @@ describe('WarehousePicker and LocationPicker', () => {
 
     __resetWarehouseOptionsForTests();
     fetchMock.mockImplementation(() => Promise.resolve(new Response('no', { status: 500 })));
-    const failed = await mount(<WarehousePicker name="warehouseId" value={null} onChange={vi.fn()} />);
+    const failed = await mount(
+      <WarehousePicker name="warehouseId" value={null} onChange={vi.fn()} />,
+    );
     expect(failed.textContent).toContain('Warehouses did not load');
     expect(isDisabled(failed)).toBe(true);
   });

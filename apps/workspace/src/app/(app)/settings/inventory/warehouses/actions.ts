@@ -41,7 +41,10 @@ const text = (formData: FormData, name: string): string => {
 const FIELD_MESSAGES: Record<string, { empty: string; invalid: string }> = {
   code: { empty: 'Enter a code.', invalid: 'Keep the code to 20 characters or fewer.' },
   name: { empty: 'Enter a name.', invalid: 'Keep the name to 120 characters or fewer.' },
-  line: { empty: 'Enter the street address.', invalid: 'Keep the address to 500 characters or fewer.' },
+  line: {
+    empty: 'Enter the street address.',
+    invalid: 'Keep the address to 500 characters or fewer.',
+  },
   city: { empty: 'Enter the city.', invalid: 'Keep the city to 100 characters or fewer.' },
 };
 
@@ -221,7 +224,8 @@ export async function createLocationAction(
   const session = await requireSection(SECTION);
   const fields = { code: text(formData, 'code'), name: text(formData, 'name') };
   const warehouseId = Id.safeParse(text(formData, 'warehouseId'));
-  if (!warehouseId.success) return fail('That warehouse could not be found. Reload the page.', fields);
+  if (!warehouseId.success)
+    return fail('That warehouse could not be found. Reload the page.', fields);
   const parsed = CreateWarehouseLocationBodySchema.safeParse(fields);
   if (!parsed.success) return invalid(parsed.error.issues, fields);
 
@@ -301,6 +305,8 @@ export async function changeLocationStatusAction(
       status === 'retired' ? `Retired location ${row.code}.` : `Restored location ${row.code}.`,
     );
   } catch (error) {
-    return fail(describeError(error, status === 'retired' ? 'retire locations' : 'restore locations'));
+    return fail(
+      describeError(error, status === 'retired' ? 'retire locations' : 'restore locations'),
+    );
   }
 }

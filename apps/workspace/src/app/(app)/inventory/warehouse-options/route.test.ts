@@ -33,8 +33,24 @@ it('answers active warehouses with their active locations and refuses a caller w
       isDefault: true,
       version: 1,
       locations: [
-        { id: 'l1', warehouseId: 'w1', code: 'MAIN', name: 'Main', kind: 'storage', status: 'active', version: 1 },
-        { id: 'l2', warehouseId: 'w1', code: 'OLD', name: 'Old', kind: 'storage', status: 'retired', version: 2 },
+        {
+          id: 'l1',
+          warehouseId: 'w1',
+          code: 'MAIN',
+          name: 'Main',
+          kind: 'storage',
+          status: 'active',
+          version: 1,
+        },
+        {
+          id: 'l2',
+          warehouseId: 'w1',
+          code: 'OLD',
+          name: 'Old',
+          kind: 'storage',
+          status: 'retired',
+          version: 2,
+        },
       ],
     },
   ]);
