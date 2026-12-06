@@ -1,0 +1,108 @@
+// Integration tests for the bos_system probe (X-T03). Needs Docker. The probe checks current_user = 'bos_system', so
+// the cases that need a broken role change bos_system itself and afterEach restores it. The role attribute is
+// cluster-wide: a session advisory lock held for the whole file keeps this file and migrate.system-role.test.ts
+// (the other file that changes it) from running their cases at the same time.
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { readMigrationFiles } from 'drizzle-orm/migrator';
+import { Client, Pool } from 'pg';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+
+import {
+  SYSTEM_ROLE_SELECT_TABLES,
+  pendingTenantPolicyMigrations,
+  probeSystemRole,
+} from './system-role.js';
+import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
+
+/** Shared with migrate.system-role.test.ts: both files change the cluster-wide role bos_system. */
+const SYSTEM_ROLE_LOCK = 7_000_002;
+
+let testDb: TestDatabase;
+let admin: Pool;
+let lock: Client;
+let folder: string;
+
+const probeTableExists = async (): Promise<boolean> =>
+  (
+    await admin.query<{ present: boolean }>(
+      "SELECT to_regclass('app.system_role_probe') IS NOT NULL AS present",
+    )
+  ).rows[0]!.present;
+
+/** A migrations folder of three files: one already applied, one policy on an existing table, one on a new table. */
+async function writePolicyFolder(): Promise<string> {
+  const dir = mkdtempSync(join(tmpdir(), 'bos-system-role-'));
+  mkdirSync(join(dir, 'meta'));
+  const files: [string, string][] = [
+    ['9000_applied', "SELECT app.enable_tenant_rls('app.organizations');"],
+    ['9001_policy_existing', "SELECT app.enable_tenant_rls('app.tenants');"],
+    [
+      '9002_policy_new',
+      'CREATE TABLE app.brand_new (id uuid PRIMARY KEY, tenant_id uuid NOT NULL);\n--> statement-breakpoint\n' +
+        "SELECT app.enable_tenant_rls('app.brand_new');",
+    ],
+  ];
+  const entries = files.map(([tag], idx) => ({
+    idx,
+    version: '7',
+    when: 1_900_000_000_000 + idx,
+    tag,
+    breakpoints: true,
+  }));
+  writeFileSync(
+    join(dir, 'meta', '_journal.json'),
+    JSON.stringify({ version: '7', dialect: 'postgresql', entries }),
+  );
+  for (const [tag, text] of files) writeFileSync(join(dir, `${tag}.sql`), text);
+  const [applied] = readMigrationFiles({ migrationsFolder: dir });
+  await admin.query('INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ($1, $2)', [
+    applied!.hash,
+    applied!.folderMillis,
+  ]);
+  return dir;
+}
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  lock = new Client({ connectionString: testDb.adminUrl });
+  await lock.connect();
+  await lock.query('SELECT pg_advisory_lock($1)', [SYSTEM_ROLE_LOCK]);
+  admin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
+  folder = await writePolicyFolder();
+});
+
+afterEach(async () => {
+  // Restore even when a case failed, or every later file that uses systemUrl breaks.
+  await admin.query('ALTER ROLE bos_system BYPASSRLS');
+  await admin.query('GRANT SELECT ON app.idp_orgs TO bos_system');
+  await admin.query('REVOKE ALL ON app.customers FROM bos_system');
+  await admin.query('REVOKE INSERT ON app.outbox FROM bos_system');
+});
+
+afterAll(async () => {
+  rmSync(folder, { recursive: true, force: true });
+  await admin?.end();
+  await lock?.query('SELECT pg_advisory_unlock($1)', [SYSTEM_ROLE_LOCK]);
+  await lock?.end();
+  await testDb?.drop();
+});
+
+describe.sequential('the bos_system role', () => {
+
+  it('the grants of bos_system equal the list', async () => {
+    const { rows } = await admin.query<{ name: string; can_select: boolean; can_write: boolean }>(
+      `SELECT n.nspname || '.' || c.relname AS name,
+              has_table_privilege('bos_system', c.oid, 'SELECT') AS can_select,
+              has_table_privilege('bos_system', c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE') AS can_write
+         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname IN ('app', 'audit', 'ops') AND c.relkind IN ('r', 'p', 'v', 'm')`,
+    );
+    expect(rows.filter((r) => r.can_select).map((r) => r.name).sort()).toEqual(
+      [...SYSTEM_ROLE_SELECT_TABLES].sort(),
+    );
+    expect(rows.filter((r) => r.can_write).map((r) => r.name)).toEqual([]);
+  });
+});
