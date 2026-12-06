@@ -19,8 +19,9 @@ vi.mock('server-only', () => ({}));
 
 const mocks = vi.hoisted(() => ({
   requireStaffSession: vi.fn(),
-  getAging: vi.fn(),
+  getAgingPage: vi.fn(),
   getMe: vi.fn(),
+  listCustomers: vi.fn(),
 }));
 vi.mock('@/lib/bff', () => ({ requireStaffSession: mocks.requireStaffSession }));
 // The live grants come from GET /v1/me; when it fails the page falls back to the role defaults.
@@ -28,11 +29,17 @@ vi.mock('@/lib/api', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getMe: mocks.getMe,
 }));
-vi.mock('@/lib/api-receivables', () => ({ getAging: mocks.getAging }));
+vi.mock('@/lib/api-receivables', () => ({ getAgingPage: mocks.getAgingPage }));
+vi.mock('@/components/p2/customers/api', () => ({ listCustomers: mocks.listCustomers }));
+// The filters are a client component (next/navigation hooks); aging-filters.test.tsx covers them.
+vi.mock('./aging-filters', () => ({ AgingFilters: () => null }));
 
-async function render(): Promise<string> {
-  return renderToStaticMarkup(await ReceivablesAgingPage());
+async function render(params: Record<string, string> = {}): Promise<string> {
+  return renderToStaticMarkup(await ReceivablesAgingPage({ searchParams: Promise.resolve(params) }));
 }
+
+/** One page of the aging as the API call returns it. */
+const page = (report: unknown, total = 1) => ({ report, total });
 
 const ZERO = { current: '0.00', d1_15: '0.00', d16_30: '0.00', d31_60: '0.00', d61_90: '0.00', d91_plus: '0.00' };
 
@@ -40,6 +47,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.requireStaffSession.mockResolvedValue({ accessToken: 't', roles: ['finance'] });
   mocks.getMe.mockRejectedValue(new Error('down'));
+  mocks.listCustomers.mockResolvedValue({ items: [] });
 });
 
 /** The live grants `/v1/me` reports, each at `all`. */
@@ -53,7 +61,7 @@ afterEach(() => {
 
 describe('receivables aging', () => {
   it('shows each bucket as the server returned it, in lakh grouping, with a link to the statement', async () => {
-    mocks.getAging.mockResolvedValue(agingReport());
+    mocks.getAgingPage.mockResolvedValue(page(agingReport()));
     const html = await render();
     expect(html).toContain('Himalayan Traders Pvt. Ltd.');
     expect(html).toContain('NPR 1,00,000.00');
@@ -70,13 +78,13 @@ describe('receivables aging', () => {
     ]) {
       expect(html).toContain(label);
     }
-    expect(mocks.getAging).toHaveBeenCalledTimes(1);
+    expect(mocks.getAgingPage).toHaveBeenCalledTimes(1);
   });
 
   it('adds nothing up: the row total and the currency total are the server strings, not sums', async () => {
     // The row's buckets sum to 3,50,007.00 but the server says 9,99,999.00; the currency total says
     // 8,88,888.88. Anything computed client-side would show other numbers.
-    mocks.getAging.mockResolvedValue(agingReport());
+    mocks.getAgingPage.mockResolvedValue(page(agingReport()));
     const html = await render();
     expect(html).toContain('NPR 9,99,999.00');
     expect(html).not.toContain('3,50,007.00');
@@ -86,7 +94,7 @@ describe('receivables aging', () => {
   });
 
   it('shows a total card and a card per bucket, as server strings, per currency', async () => {
-    mocks.getAging.mockResolvedValue(
+    mocks.getAgingPage.mockResolvedValue(page(
       agingReport({
         totals: [
           {
@@ -101,7 +109,7 @@ describe('receivables aging', () => {
           },
         ],
       }),
-    );
+    ));
     const html = await render();
     const card = (label: string, value: string) =>
       new RegExp(`${label}</dt><dd[^>]*><span[^>]*>${value.replace(/[.]/g, '\\.')}<`);
@@ -123,12 +131,12 @@ describe('receivables aging', () => {
   });
 
   it('shows no cards when no currency has a total', async () => {
-    mocks.getAging.mockResolvedValue(agingReport({ totals: [] }));
+    mocks.getAgingPage.mockResolvedValue(page(agingReport({ totals: [] })));
     expect(await render()).not.toContain('Open balances in');
   });
 
   it('does not add the rows of two customers into a total of its own', async () => {
-    mocks.getAging.mockResolvedValue(
+    mocks.getAgingPage.mockResolvedValue(page(
       agingReport({
         rows: [
           agingRow({ totalOpen: '100.00' }),
@@ -140,14 +148,14 @@ describe('receivables aging', () => {
         ],
         totals: [{ currency: 'NPR', buckets: ZERO, totalOpen: '777.00' }],
       }),
-    );
+    ));
     const html = await render();
     expect(html).toContain('NPR 777.00');
     expect(html).not.toContain('NPR 300.00');
   });
 
   it('keeps rows in server order, one per customer and currency', async () => {
-    mocks.getAging.mockResolvedValue(
+    mocks.getAgingPage.mockResolvedValue(page(
       agingReport({
         rows: [
           agingRow({ customerName: 'Zeta Traders', totalOpen: '5.00' }),
@@ -156,7 +164,7 @@ describe('receivables aging', () => {
         ],
         totals: [],
       }),
-    );
+    ));
     const html = await render();
     expect(html.indexOf('Zeta Traders')).toBeLessThan(html.indexOf('Alpha Traders'));
     expect(html).toContain('NPR 5.00');
@@ -165,7 +173,7 @@ describe('receivables aging', () => {
   });
 
   it('flags only the customer and currency with a missed promise to pay, with its date', async () => {
-    mocks.getAging.mockResolvedValue(
+    mocks.getAgingPage.mockResolvedValue(page(
       agingReport({
         rows: [
           agingRow({ promiseMissed: true, promiseMissedOn: '2026-11-18' }),
@@ -173,7 +181,7 @@ describe('receivables aging', () => {
         ],
         totals: [],
       }),
-    );
+    ));
     const html = await render();
     expect(html.match(/Missed promise to pay/g)).toHaveLength(1);
     expect(html).toMatch(/Himalayan Traders Pvt\. Ltd\.[\s\S]*Missed promise to pay: 18 Nov 2026/);
@@ -181,7 +189,7 @@ describe('receivables aging', () => {
   });
 
   it('links a missed promise to the invoice it was made on', async () => {
-    mocks.getAging.mockResolvedValue(
+    mocks.getAgingPage.mockResolvedValue(page(
       agingReport({
         rows: [
           agingRow({
@@ -192,7 +200,7 @@ describe('receivables aging', () => {
         ],
         totals: [],
       }),
-    );
+    ));
     const html = await render();
     expect(html).toMatch(
       new RegExp(
@@ -203,7 +211,7 @@ describe('receivables aging', () => {
   });
 
   it('shows the open promise date with a link to its invoice, and no missed flag', async () => {
-    mocks.getAging.mockResolvedValue(
+    mocks.getAgingPage.mockResolvedValue(page(
       agingReport({
         rows: [
           agingRow({
@@ -214,7 +222,7 @@ describe('receivables aging', () => {
         ],
         totals: [],
       }),
-    );
+    ));
     const html = await render();
     expect(html).toMatch(
       new RegExp(
@@ -227,7 +235,7 @@ describe('receivables aging', () => {
   });
 
   it('shows a missed and an open promise on one row, each linked to its own invoice', async () => {
-    mocks.getAging.mockResolvedValue(
+    mocks.getAgingPage.mockResolvedValue(page(
       agingReport({
         rows: [
           agingRow({
@@ -240,7 +248,7 @@ describe('receivables aging', () => {
         ],
         totals: [],
       }),
-    );
+    ));
     const html = await render();
     expect(html).toContain(
       `Missed promise to pay: 15 Nov 2026 on <a href="/invoices/${INVOICE_ID}">INV-2083/84-00007</a>`,
@@ -251,7 +259,7 @@ describe('receivables aging', () => {
   });
 
   it('adds no promise line and no invoice link to a row without a promise', async () => {
-    mocks.getAging.mockResolvedValue(agingReport());
+    mocks.getAgingPage.mockResolvedValue(page(agingReport()));
     const html = await render();
     expect(html).not.toContain('promise to pay');
     expect(html).not.toContain('Promised to pay');
@@ -261,7 +269,7 @@ describe('receivables aging', () => {
   it('shows the asOf date from the response and never today', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2031-03-03T06:00:00Z'));
-    mocks.getAging.mockResolvedValue(agingReport({ asOf: '2026-11-09' }));
+    mocks.getAgingPage.mockResolvedValue(page(agingReport({ asOf: '2026-11-09' })));
     const html = await render();
     expect(html).toContain('09 Nov 2026');
     expect(html).toContain('dateTime="2026-11-09"');
@@ -270,7 +278,7 @@ describe('receivables aging', () => {
   });
 
   it('keeps the asOf date and says nothing is open when there are no rows', async () => {
-    mocks.getAging.mockResolvedValue(agingReport({ rows: [], totals: [] }));
+    mocks.getAgingPage.mockResolvedValue(page(agingReport({ rows: [], totals: [] })));
     const html = await render();
     expect(html).toContain('No open receivables.');
     expect(html).toContain('09 Nov 2026');
@@ -278,16 +286,16 @@ describe('receivables aging', () => {
   });
 
   it('still shows a currency total that has no rows, and rows that have no total', async () => {
-    mocks.getAging.mockResolvedValue(agingReport({ rows: [] }));
+    mocks.getAgingPage.mockResolvedValue(page(agingReport({ rows: [] })));
     expect(await render()).toContain('NPR 8,88,888.88');
-    mocks.getAging.mockResolvedValue(agingReport({ totals: [] }));
+    mocks.getAgingPage.mockResolvedValue(page(agingReport({ totals: [] })));
     const html = await render();
     expect(html).toContain('NPR 9,99,999.00');
     expect(html).not.toContain('Total NPR');
   });
 
   it('says in words that the roles lack receivables on a 403 from the API', async () => {
-    mocks.getAging.mockRejectedValue(new ApiError(403, 'no'));
+    mocks.getAgingPage.mockRejectedValue(new ApiError(403, 'no'));
     const html = await render();
     expect(html).toContain('Your roles do not include receivables');
     expect(html).not.toContain('Reload the aging report');
@@ -297,15 +305,15 @@ describe('receivables aging', () => {
     mocks.requireStaffSession.mockResolvedValue({ accessToken: 't', roles: ['sales'] });
     const html = await render();
     expect(html).toContain('Your roles do not include receivables');
-    expect(mocks.getAging).not.toHaveBeenCalled();
+    expect(mocks.getAgingPage).not.toHaveBeenCalled();
   });
 
   it('opens the report for a role whose saved grants add ar.read, though its defaults lack it', async () => {
     mocks.requireStaffSession.mockResolvedValue({ accessToken: 'live-1', roles: ['sales'] });
     mocks.getMe.mockResolvedValue(liveGrants('customer.read', 'ar.read'));
-    mocks.getAging.mockResolvedValue(agingReport());
+    mocks.getAgingPage.mockResolvedValue(page(agingReport()));
     const html = await render();
-    expect(mocks.getAging).toHaveBeenCalledTimes(1);
+    expect(mocks.getAgingPage).toHaveBeenCalledTimes(1);
     expect(html).not.toContain('Your roles do not include receivables');
   });
 
@@ -314,11 +322,11 @@ describe('receivables aging', () => {
     mocks.getMe.mockResolvedValue(liveGrants('customer.read'));
     const html = await render();
     expect(html).toContain('Your roles do not include receivables');
-    expect(mocks.getAging).not.toHaveBeenCalled();
+    expect(mocks.getAgingPage).not.toHaveBeenCalled();
   });
 
   it('offers a reload on an error, and on an invalid response', async () => {
-    mocks.getAging.mockRejectedValue(
+    mocks.getAgingPage.mockRejectedValue(
       new ApiError(502, 'GET /v1/receivables/aging returned an invalid body'),
     );
     const html = await render();
@@ -327,9 +335,9 @@ describe('receivables aging', () => {
   });
 
   it('keeps a very long customer name inside a wrapping cell', async () => {
-    mocks.getAging.mockResolvedValue(
+    mocks.getAgingPage.mockResolvedValue(page(
       agingReport({ rows: [agingRow({ customerName: 'N'.repeat(400) })] }),
-    );
+    ));
     const html = await render();
     expect(html).toContain('N'.repeat(400));
     expect(html).toMatch(/class="[^"]*customer/);
@@ -339,7 +347,7 @@ describe('receivables aging', () => {
 describe('cross-links on the aging', () => {
   it('shows promise invoice numbers as text without invoice.read', async () => {
     mocks.getMe.mockResolvedValue(liveGrants('ar.read'));
-    mocks.getAging.mockResolvedValue(
+    mocks.getAgingPage.mockResolvedValue(page(
       agingReport({
         rows: [
           agingRow({
@@ -349,7 +357,7 @@ describe('cross-links on the aging', () => {
         ],
         totals: [],
       }),
-    );
+    ));
     const html = await render();
 
     expect(html).toContain('INV-2083/84-00009');
