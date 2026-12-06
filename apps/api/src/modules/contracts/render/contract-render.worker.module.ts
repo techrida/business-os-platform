@@ -22,6 +22,8 @@ import {
 import { DocumentsService } from '../../../platform/documents/documents.service';
 import { SignedLinks } from '../../../platform/documents/signed-link';
 import { DiskStorageAdapter, STORAGE_ADAPTER } from '../../../platform/documents/storage.adapter';
+import { DocumentRenderModule } from '../../../platform/render/document-render.module';
+import { gatedPdfRenderer, RENDER_GATE, RenderGate } from '../../../platform/render/render-gate';
 import { GotenbergClient } from '../../quotations/render/gotenberg.client';
 import { ContractVersionOwnerPolicy } from '../contract-document.policy';
 import {
@@ -37,6 +39,8 @@ import {
   imports: [
     AuditModule,
     BullModule.registerQueue({ name: DOCS_SCAN_QUEUE }, { name: CONTRACT_RENDER_QUEUE }),
+    // For RENDER_GATE only: contract PDFs count against the same Chromium limit as the other documents.
+    DocumentRenderModule,
   ],
   providers: [
     {
@@ -68,14 +72,17 @@ import {
     DocumentsService,
     {
       provide: CONTRACT_RENDER_PDF,
-      inject: [CoreConfig],
-      useFactory: (config: CoreConfig) => {
+      inject: [CoreConfig, RENDER_GATE],
+      useFactory: (config: CoreConfig, gate: RenderGate) => {
         // Required in the worker's production config and defaulted elsewhere, so this is a guard, not a path.
         if (config.GOTENBERG_URL === undefined) throw new Error('GOTENBERG_URL is not set');
-        return new GotenbergClient(config.GOTENBERG_URL, {
-          timeoutMs: config.GOTENBERG_TIMEOUT_MS,
-          maxBytes: config.GOTENBERG_MAX_BYTES,
-        });
+        return gatedPdfRenderer(
+          new GotenbergClient(config.GOTENBERG_URL, {
+            timeoutMs: config.GOTENBERG_TIMEOUT_MS,
+            maxBytes: config.GOTENBERG_MAX_BYTES,
+          }),
+          gate,
+        );
       },
     },
     { provide: CONTRACT_RENDER_CLOCK, useValue: () => new Date() },
