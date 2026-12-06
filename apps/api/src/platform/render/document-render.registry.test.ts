@@ -24,4 +24,16 @@ describe('DocumentRenderRegistry', () => {
     );
     expect(() => registry.get('invoice')).toThrow('no render handler for kind: invoice');
   });
+
+  it('lists handlers in kind order', () => {
+    const registry = new DocumentRenderRegistry();
+    registry.register(handler('purchase_order'));
+    registry.register(handler('quotation'));
+    registry.register(handler('invoice'));
+    expect(registry.registered().map((h) => h.kind)).toEqual([
+      'quotation',
+      'invoice',
+      'purchase_order',
+    ]);
+  });
 });
