@@ -363,4 +363,20 @@ describe('cross-links on the aging', () => {
     expect(html).toContain('INV-2083/84-00009');
     expect(html).not.toContain('href="/invoices/');
   });
+  it('shows six band columns and Total', async () => {
+    mocks.getAgingPage.mockResolvedValue(page(agingReport()));
+    const html = await render();
+    for (const label of [
+      'Current',
+      '1-15 days',
+      '16-30 days',
+      '31-60 days',
+      '61-90 days',
+      'Over 90 days',
+      '>Total<',
+      'Disputed / on hold',
+    ]) {
+      expect(html).toContain(label);
+    }
+  });
 });
