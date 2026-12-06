@@ -442,3 +442,52 @@ describe('changing and removing', () => {
     ]);
   });
 });
+
+describe('who may', () => {
+  it('another requester gets 404', async () => {
+    const prId = await draft();
+    const view = await link(prId, await uploadedDoc(prId));
+    as(U.other, 'operations_officer');
+    for (const call of [
+      () => service.list(prId),
+      () => link(prId, randomUUID()),
+      () => service.remove(prId, view.id, randomUUID()),
+    ]) {
+      const error = await httpErrorOf(call());
+      expect(error.getStatus()).toBe(404);
+      expect(codeOf(error)).toBe('not_found');
+    }
+  });
+
+  it('a procurement reader lists the files, cannot change them', async () => {
+    const prId = await draft();
+    const view = await link(prId, await uploadedDoc(prId));
+    as(U.proc, 'procurement');
+    expect(await service.list(prId)).toEqual([view]);
+    const error = await httpErrorOf(link(prId, await uploadedDoc(prId)));
+    expect(error.getStatus()).toBe(403);
+  });
+
+  it('the approver sees the files in the approval context, clean ones only', async () => {
+    const prId = await emergencyDraft();
+    const clean = await link(prId, await uploadedDoc(prId), 'emergency_evidence');
+    await link(prId, await uploadedDoc(prId, 'quarantined'), 'emergency_evidence');
+    await requests.submit(prId, undefined, randomUUID());
+
+    const head: Principal = {
+      ...principalNow(),
+      userId: U.head,
+      zitadelUserId: `z-${U.head}`,
+      departmentId: dept,
+      level: 'head',
+      grants: new Map<Permission, AccessScope>([['procurement.pr.read', 'department']]),
+    };
+    const context = await new PurchaseRequestSubject().context(
+      db,
+      scopeA,
+      { documentId: prId },
+      head,
+    );
+    expect(context?.documents.map((d) => d.documentId)).toEqual([clean.documentId]);
+  });
+});
