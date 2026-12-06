@@ -719,6 +719,22 @@ describe('QuotationSubmitService.submit: an instalment that is 0.00 only once co
     expect(approvals.preview).not.toHaveBeenCalled();
   });
 
+  it('does not split instalments for a T&M quotation, whose order bills one time budget line (C22)', async () => {
+    const { service, pricing } = setup(
+      head({ currency: 'INR', paymentSchedule: QUARTERS, billingMode: 'time_material' }),
+    );
+    fakeUpdateVersioned(versionRow());
+    pricing.priceVersion.mockResolvedValue(pricedInr());
+
+    const error: unknown = await service.submit(QID, VID, BODY, 'key-1').catch((e: unknown) => e);
+
+    const code =
+      error instanceof UnprocessableEntityException
+        ? (error.getResponse() as { code?: unknown }).code
+        : undefined;
+    expect(code).not.toBe('PAYMENT_INSTALMENT_ZERO');
+  });
+
   it('splits the company default schedule in NPR too when the quotation has none', () => {
     const { columns } = pricedInr();
     const fallback = QUARTERS.map((m) => ({ ...m, trigger: 'milestone' as const }));
