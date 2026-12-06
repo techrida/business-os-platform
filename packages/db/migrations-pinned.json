@@ -151,6 +151,7 @@
   "0375_work_calendar.sql": "061af69f9f0946863f06cae0eea30c71e29248dc5479c544b89e36f79eee5c9d",
   "0520_gl_core.sql": "122d23404fc6db91e6914608af275e824f20d5755d760b3c1930306a66a4193b",
   "0521_gl_core_rules.sql": "b31e54a1829b59e63570b16873f9fc01cd5eea50223a570d20078c0525048d0a",
+  "0530_tax_code_example_flags.sql": "a4590bc42cea25976b805511ad8e193920793f693b2484dde217c690605ed401",
   "0700_purchase_request_attachments.sql": "06d898b10fc04f22add673ca9b5f45860a1a6accbc56208fb3a605673f162f54",
   "0701_purchase_request_project_fk.sql": "b74e5fc73b44d765547c98e7d45adbf7432a6561f3f07e5a163a36ee89da933c",
   "0702_emergency_review_workflow_all.sql": "4ba8e999af377db91a8bdd0a4f47d5714f21b78af0a4e4af51fb46b95c89f7b3",
