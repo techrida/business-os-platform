@@ -3,7 +3,7 @@
 // and checks (name only), and the same allow-lists as the exported catalogues. It also pins the one-live-SO index,
 // the deferred schedule-sum triggers and the audit attach. The FK billing_schedule_lines_invoice_fk lives in 0021
 // (SQL only, like 0016's FKs onto S1 tables) and is asserted by sales.test.ts on Postgres.
-// No database needed: this reads 0020 and the billing-percent changes in 0042.
+// No database needed: this reads 0020, the billing-percent changes in 0042 and the billing mode of 0880.
 // Run with: pnpm --filter @bos/db exec vitest run src/sales-schema.test.ts
 import { addClassificationShape } from './testing/classification-shape.js';
 import { readFileSync } from 'node:fs';
@@ -15,6 +15,7 @@ import * as api from './index.js';
 import {
   BILLING_SCHEDULE_STATUSES,
   BILLING_TRIGGERS,
+  SALES_ORDER_BILLING_MODES,
   SALES_ORDER_EVIDENCE_KINDS,
   SALES_ORDER_LIVE_STATUSES,
   SALES_ORDER_STATUSES,
@@ -35,6 +36,11 @@ const PRECISION_SQL = readFileSync(
   'utf8',
 );
 
+/** 0880 (P7 C22) adds billing_mode to sales_orders and the trigger 'time' to billing_schedule_lines. */
+const BILLING_MODE_SQL = readFileSync(
+  new URL('../migrations/0880_sales_billing_mode.sql', import.meta.url),
+  'utf8',
+);
 /** 0910 (P7 C27): the catalogue item on sales_order_lines; only that table's statements belong to this group. */
 const CATALOG_SQL = readFileSync(
   new URL('../migrations/0910_order_invoice_lines_catalog_item.sql', import.meta.url),
@@ -168,17 +174,29 @@ const DRIZZLE: Record<string, PgTable> = {
   billing_schedule_lines: billingScheduleLines,
 };
 
-/** The quoted values of `"<column>" in ('a', 'b')` inside the named CHECK constraint. */
+/**
+ * The quoted values of `"<column>" in ('a', 'b')` inside the named CHECK constraint. The last definition wins:
+ * 0880 drops and re-adds billing_schedule_lines_trigger_check.
+ */
 function checkList(constraint: string, column: string): string[] {
-  const line = new RegExp(`CONSTRAINT "${constraint}" CHECK \\((.*)\\),?$`, 'm').exec(SQL_TEXT);
-  if (!line) throw new Error(`no CHECK ${constraint} in 0020`);
+  const line = [
+    ...`${SQL_TEXT}\n${BILLING_MODE_SQL}`.matchAll(
+      new RegExp(`CONSTRAINT "${constraint}" CHECK \\((.*)\\)[,;]?$`, 'gm'),
+    ),
+  ].at(-1);
+  if (!line) throw new Error(`no CHECK ${constraint} in 0020 or 0880`);
   const list = new RegExp(`"${column}" in \\(([^)]*)\\)`).exec(line[1] ?? '');
   if (!list) throw new Error(`no "${column}" in (...) in ${constraint}`);
   return [...(list[1] ?? '').matchAll(/'(\w+)'/g)].map((m) => m[1] ?? '');
 }
 
 describe('sales migrations and src/schema/sales.ts', () => {
-  const parsed = parseSql(`${SQL_TEXT}\n${PRECISION_SQL}\n${CATALOG_SQL}`);
+  const parsed = parseSql(`${SQL_TEXT}
+${PRECISION_SQL}
+${BILLING_MODE_SQL}
+${CATALOG_SQL}`);
+  // 0880 also alters quotation_versions, which belongs to quotations-schema.test.ts.
+  parsed.delete('quotation_versions');
 
   it('create the same five tables', () => {
     expect([...parsed.keys()].sort()).toEqual(Object.keys(DRIZZLE).sort());
@@ -193,6 +211,9 @@ describe('sales migrations and src/schema/sales.ts', () => {
 
   it('keeps the SQL allow-lists equal to the exported catalogues', () => {
     expect(checkList('sales_orders_status_check', 'status')).toEqual([...SALES_ORDER_STATUSES]);
+    expect(checkList('sales_orders_billing_mode_check', 'billing_mode')).toEqual([
+      ...SALES_ORDER_BILLING_MODES,
+    ]);
     expect(checkList('billing_schedule_lines_status_check', 'status')).toEqual([
       ...BILLING_SCHEDULE_STATUSES,
     ]);

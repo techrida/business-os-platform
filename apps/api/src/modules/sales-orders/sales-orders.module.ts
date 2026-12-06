@@ -3,6 +3,7 @@
 // LedgerModule (lock helper and open amounts for `deliveryReleased`) and NotifyModule (Finance's bell notice when a
 // delivery sign-off makes a line billable, P5); the database is global. Exports the service
 // so P4's delivery module and the invoicing units can call it. Only AppModule imports this module.
+// P7 C22 adds project billing rates and the billable-time read (time-billing/).
 // Exports DeliveryGate for Supply's dispatch (P7 C27).
 import { Module, type OnModuleInit } from '@nestjs/common';
 
@@ -20,11 +21,21 @@ import { SalesOrdersController } from './sales-orders.controller';
 import { SalesOrdersService } from './sales-orders.service';
 import { SalesOrderCommentSubject } from './sales-order.comment-subject';
 import { SALES_ORDER_SEARCH } from './sales-order.search-provider';
+import { BillableTimeController } from './time-billing/billable-time.controller';
+import { BillableTimeService } from './time-billing/billable-time.service';
+import { BillingRatesController } from './time-billing/rates.controller';
+import { BillingRatesService } from './time-billing/rates.service';
 
 @Module({
   imports: [SearchModule, AuditModule, LedgerModule, NotifyModule, SettingsModule, CommentsModule],
-  controllers: [SalesOrdersController],
-  providers: [SalesOrdersService, SalesOrdersCaller, DeliveryGate],
+  controllers: [SalesOrdersController, BillingRatesController, BillableTimeController],
+  providers: [
+    SalesOrdersService,
+    SalesOrdersCaller,
+    DeliveryGate,
+    BillingRatesService,
+    BillableTimeService,
+  ],
   exports: [SalesOrdersService, DeliveryGate],
 })
 export class SalesOrdersModule implements OnModuleInit {

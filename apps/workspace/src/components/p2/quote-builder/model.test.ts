@@ -2,6 +2,7 @@ import { CreateQuotationBodySchema, UpdateQuotationDraftBodySchema } from '@bos/
 import { describe, expect, it } from 'vitest';
 
 import {
+  billedMilestones,
   defaultDates,
   discountAboveThreshold,
   emptyValues,
@@ -523,5 +524,30 @@ describe('defaultDates', () => {
       issueDate: '2026-12-01',
       validUntil: '2026-12-31',
     });
+  });
+});
+
+describe('billing mode (C22)', () => {
+  it('U3 toContent sends the billing mode and drops milestones for T&M', () => {
+    const v = filled();
+    v.billingMode = 'time_material';
+    v.schedule = [m('a', '40'), m('b', '60')];
+    const c = toContent(v, 'update');
+    expect(c.billingMode).toBe('time_material');
+    expect(c.paymentSchedule).toBeNull();
+    expect(valuesFromVersion({ ...versionWith(null), billingMode: undefined }).billingMode).toBe(
+      'schedule',
+    );
+  });
+});
+
+describe('billing mode and the schedule checks (C22)', () => {
+  it('ignores hidden milestones once the quotation is time and materials', () => {
+    const v = filled();
+    v.schedule = [m('a', '40')];
+    expect(submitBlocker(v, { dirty: false })).not.toBeNull();
+    v.billingMode = 'time_material';
+    expect(submitBlocker(v, { dirty: false })).toBeNull();
+    expect(scheduleState(billedMilestones(v))).toEqual({ kind: 'empty' });
   });
 });
