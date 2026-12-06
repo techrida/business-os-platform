@@ -26,4 +26,21 @@ describe('resolvePublicHttpsUrl', () => {
     );
     expect(lookup).not.toHaveBeenCalled();
   });
+
+  it.each([
+    'https://10.0.0.1/',
+    'https://172.16.0.1/',
+    'https://192.168.1.1/',
+    'https://127.0.0.1/',
+    'https://169.254.169.254/',
+    'https://0.0.0.0/',
+    'https://100.64.0.1/',
+    'https://[::1]/',
+    'https://[fc00::1]/',
+    'https://[fe80::1]/',
+    'https://[::ffff:10.0.0.1]/',
+    'https://[::ffff:127.0.0.1]/',
+  ])('refuses an address that is private, loopback, link-local or reserved (%s)', async (url) => {
+    await expect(resolvePublicHttpsUrl(url, neverLookup())).rejects.toThrow(NON_PUBLIC);
+  });
 });
