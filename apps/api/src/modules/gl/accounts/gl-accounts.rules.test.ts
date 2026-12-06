@@ -1,8 +1,9 @@
 // Pure helpers and the default chart of the chart of accounts (P7 unit F04).
 // Run with: pnpm --filter @bos/api exec vitest run src/modules/gl/accounts/gl-accounts.rules.test.ts
-import type { GlAccountType, GlConfigChangePayload } from '@bos/contracts';
+import { GL_ACCOUNT_ROLES, type GlAccountType, type GlConfigChangePayload } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
+import { DEFAULT_CHART } from './default-chart';
 import { balanceOf, configChangeSummary, depthOf, normalSideOf } from './gl-accounts.rules';
 
 const ACCOUNT = '5d1f9a0e-3c2b-4f7a-9e1d-2b3c4d5e6f70';
@@ -116,5 +117,33 @@ describe('chart rules', () => {
     });
     expect(long).toHaveLength(160);
     expect(long.endsWith('…')).toBe(true);
+  });
+});
+
+describe('default chart', () => {
+  it('the default chart covers every required role once and every parent code exists', () => {
+    const byCode = new Map(DEFAULT_CHART.map((row) => [row.code, row]));
+    expect(byCode.size).toBe(DEFAULT_CHART.length);
+    for (const def of GL_ACCOUNT_ROLES.filter((r) => r.required)) {
+      expect(
+        DEFAULT_CHART.filter((row) => row.role === def.key),
+        def.key,
+      ).toHaveLength(1);
+    }
+    for (const row of DEFAULT_CHART) {
+      if (row.role !== null) {
+        expect(row.type, row.code).toBe(
+          GL_ACCOUNT_ROLES.find((r) => r.key === row.role)?.accountType,
+        );
+        expect(row.isPostable, row.code).toBe(true);
+      }
+      if (row.parentCode !== null) {
+        const parent = byCode.get(row.parentCode);
+        expect(parent?.isPostable, row.code).toBe(false);
+        expect(parent?.parentCode, row.code).toBeNull();
+        expect(parent?.type, row.code).toBe(row.type);
+      }
+      if (row.isControl) expect(row.isPostable, row.code).toBe(true);
+    }
   });
 });
