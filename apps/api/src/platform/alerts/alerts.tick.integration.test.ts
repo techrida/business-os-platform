@@ -189,4 +189,19 @@ describe('AlertRuleEvaluator.tick', () => {
     expect(text).toMatch(/\ndatabase_size_bytes [1-9]\d*/);
     expect(text).toMatch(/\noutbox_oldest_pending_seconds \d/);
   });
+
+  it('a dead email alerts on the next tick and only once', async () => {
+    expect(ALERTS_TICK_EVERY_MS).toBe(60_000);
+    const a = await newTenant();
+    const url = await storeWebhook(a);
+    await insertOutboxRow(a, 'dead');
+    const { tick, sentTo } = build();
+    const first = await tick(NOW);
+    expect(first.sent).toBe(1);
+    expect(sentTo(url)[0]?.[1].content).toMatch(
+      /^\[outbox\.dead\] An email \(template approval\.requested\) failed every retry/,
+    );
+    const second = await tick(NOW);
+    expect(second.sent).toBe(0);
+  });
 });
