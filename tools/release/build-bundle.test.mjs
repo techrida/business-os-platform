@@ -235,7 +235,7 @@ test('first release: writes a deterministic bundle, images.txt and SHA256SUMS', 
     assert.match(overlay, new RegExp(`^  ${svc}:$`, 'm'));
   assert.match(
     overlay,
-    new RegExp(`^  caddy:\n    image: ghcr\.io/techrida/bos-caddy@${DIGESTS.caddy}$`, 'm'),
+    new RegExp(`^  caddy:\n    image: ghcr\\.io/techrida/bos-caddy@${DIGESTS.caddy}$`, 'm'),
   );
 
   const env = fs.readFileSync(path.join(stage, 'env.example'), 'utf8');
