@@ -122,6 +122,10 @@ export const QUOTATION_VERSION_MATERIAL_COLUMNS = [
   'content_sha256',
   'snapshot_sha256',
   'revision_reason',
+  // C09 (0860): frozen by quotation_versions_terms_facts_guard, hashed from calc_version 2.
+  'non_standard_terms',
+  'non_standard_terms_note',
+  'terms_deviation',
 ] as const;
 /** quotation_versions columns that stay updatable after submit: status, timestamps, reasons, links, rendering. */
 export const QUOTATION_VERSION_UPDATABLE_COLUMNS = [
@@ -388,6 +392,12 @@ export const quotationVersions = appSchema.table(
      * render job at the first render and never changed after (quotation_versions_document_style_guard, 0046).
      */
     documentStyle: jsonb('document_style'),
+    /** C09 (0860): the author ticked "Non-standard terms". Material from calc_version 2. */
+    nonStandardTerms: boolean('non_standard_terms').notNull().default(false),
+    /** C09 (0860): "What is different"; required when nonStandardTerms is true. */
+    nonStandardTermsNote: text('non_standard_terms_note'),
+    /** C09 (0860): the TermsDeviation of @bos/contracts the server detected, or null. */
+    termsDeviation: jsonb('terms_deviation'),
     supersedesVersionId: uuid('supersedes_version_id'),
     supersededByVersionId: uuid('superseded_by_version_id'),
     revisionReason: text('revision_reason'),
@@ -560,6 +570,14 @@ export const quotationVersions = appSchema.table(
     check(
       'quotation_versions_document_style_check',
       sql`${t.documentStyle} IS NULL OR jsonb_typeof(${t.documentStyle}) = 'object'`,
+    ),
+    check(
+      'quotation_versions_non_standard_terms_note_check',
+      sql`NOT ${t.nonStandardTerms} OR btrim(coalesce(${t.nonStandardTermsNote}, '')) <> ''`,
+    ),
+    check(
+      'quotation_versions_terms_deviation_check',
+      sql`${t.termsDeviation} IS NULL OR jsonb_typeof(${t.termsDeviation}) = 'object'`,
     ),
     check('quotation_versions_version_check', sql`${t.version} >= 1`),
   ],
