@@ -317,3 +317,27 @@ describe('a receipt enters units at their own cost with one history line each', 
     ]);
   });
 });
+describe('refuses a live duplicate, also across receipts and in one entry', () => {
+  it('refuses a live duplicate, also across receipts and in one entry', async () => {
+    const item = await newSerialItem();
+    await receiveUnits(item, [
+      ['SN-1', '100.00'],
+      ['SN-2', '150.00'],
+    ]);
+    const movementsBefore = await count('stock_movements', item);
+    const again = await failure(receiveUnits(item, [['sn-1', '90.00']]));
+    expect(again).toMatchObject({ status: 422, code: 'serial_duplicate' });
+    expect(again.message.startsWith('Serial sn-1 is already')).toBe(true);
+    expect(await count('stock_serials', item)).toBe(2);
+    expect(await count('stock_movements', item)).toBe(movementsBefore);
+    expect(
+      await failure(
+        receiveUnits(item, [
+          ['SN-9', '1.00'],
+          ['sn-9', '1.00'],
+        ]),
+      ),
+    ).toEqual({ status: 422, code: 'serial_duplicate', message: 'Serial sn-9 is entered twice.' });
+    expect(await count('stock_serials', item)).toBe(2);
+  });
+});
