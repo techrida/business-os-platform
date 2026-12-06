@@ -79,3 +79,32 @@ test('the real tree gives hotfix-first, p7-first and full', () => {
     for (const tag of tags) assert.equal(sqlOf(folder, tag), sqlOf(source, tag), `${name}/${tag}`);
   }
 });
+
+test('made-up agree and differ add the same two tags with different hotfix text', () => {
+  const texts = {};
+  for (const flavour of ['agree', 'differ']) {
+    const { source, out } = fixture();
+    assert.deepEqual(writeFolders({ source, out, madeUp: flavour }), ['hotfix-first', 'p7-first', 'full']);
+    assert.deepEqual(tagsOf(join(out, 'hotfix-first')), [
+      '0001_a',
+      '0239_b',
+      '0240_c',
+      '0299_drill_made_up_hotfix',
+      '0300_d',
+      '0301_e',
+    ]);
+    assert.deepEqual(tagsOf(join(out, 'p7-first')), [...TAGS, '0338_drill_made_up_p7']);
+    assert.deepEqual(tagsOf(join(out, 'full')), [
+      '0001_a',
+      '0239_b',
+      '0240_c',
+      '0299_drill_made_up_hotfix',
+      '0300_d',
+      '0301_e',
+      '0338_drill_made_up_p7',
+    ]);
+    texts[flavour] = sqlOf(join(out, 'full'), '0299_drill_made_up_hotfix');
+  }
+  assert.notEqual(texts.agree, texts.differ);
+  assert.match(texts.differ, /drill_made_up_roles/);
+});
