@@ -330,6 +330,27 @@ describe('mentions and notices', () => {
     expect(await noticesOf(users.O, dto.id)).toHaveLength(1);
     expect(await noticesOf(users.M, dto.id)).toHaveLength(1);
   });
+
+  it('an owner who cannot read the record gets no notice', async () => {
+    // C (warehouse) holds no lead read grant, as the mention refusal above shows.
+    const ownedByC = await withTx(db, scope, systemActor('test'), async (tx) => {
+      const [row] = await tx
+        .insert(leads)
+        .values({
+          ...scope,
+          number: 'LD-2026-0143',
+          title: 'Racking for the depot',
+          source: 'referral',
+          companyName: 'Acme Pvt. Ltd.',
+          contactName: 'Sita Rai',
+          ownerUserId: users.C,
+        })
+        .returning({ id: leads.id });
+      return row!.id;
+    });
+    const dto = await add({ subjectId: ownedByC });
+    expect(await noticesOf(users.C, dto.id)).toEqual([]);
+  });
 });
 
 describe('only the author edits', () => {
