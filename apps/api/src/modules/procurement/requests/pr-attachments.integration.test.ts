@@ -42,7 +42,8 @@ import { AuditService } from '../../../platform/audit/audit.service';
 import type { AuthzService } from '../../../platform/authz/authz.service';
 import { can } from '../../../platform/authz/can';
 import type { Principal } from '../../../platform/authz/principal';
-import type { Db } from '../../../platform/db/db.module';
+import { tenantScopedPool, type Db } from '../../../platform/db/db.module';
+import { runWithTenantScope } from '../../../platform/db/tenant-scope';
 import { systemActor, withTx, type TxScope } from '../../../platform/db/tx';
 import { DocumentsService } from '../../../platform/documents/documents.service';
 import { SignedLinks } from '../../../platform/documents/signed-link';
@@ -482,11 +483,10 @@ describe('who may', () => {
       level: 'head',
       grants: new Map<Permission, AccessScope>([['procurement.pr.read', 'department']]),
     };
-    const context = await new PurchaseRequestSubject().context(
-      db,
-      scopeA,
-      { documentId: prId },
-      head,
+    // ApprovalsService.contextOf passes its bare pool; X-T03's wrapped pool scopes each statement to the tenant.
+    const scopedDb = drizzle({ client: tenantScopedPool(appPool) });
+    const context = await runWithTenantScope(scopeA.tenantId, () =>
+      new PurchaseRequestSubject().context(scopedDb, scopeA, { documentId: prId }, head),
     );
     expect(context?.documents.map((d) => d.documentId)).toEqual([clean.documentId]);
   });
