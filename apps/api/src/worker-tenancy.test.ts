@@ -57,6 +57,7 @@ import {
   ScanProcessor,
   ScanSweepProcessor,
 } from './platform/documents/scan.processor';
+import type { ScanJobData } from './platform/documents/documents.ports';
 import {
   VENDOR_KYC_EXPIRY_JOB,
   VendorKycExpiryProcessor,
@@ -108,9 +109,9 @@ describe('sweeps', () => {
       const { runner, jobs } = twoTenants();
       const seen: TenantScopeDecision[] = [];
       const service = {
-        [method]: vi.fn(async () => {
+        [method]: vi.fn(() => {
           seen.push(resolveTenantScope());
-          return value;
+          return Promise.resolve(value);
         }),
       };
       await new Processor(service as never, runner).process(job(name));
@@ -124,9 +125,12 @@ describe('sweeps', () => {
 
   it('G2 a sweep fails the job after every tenant ran when one tenant failed', async () => {
     const { runner } = twoTenants();
-    const tick = vi.fn(async () => {
+    const tick = vi.fn(() => {
       const decision = resolveTenantScope();
-      if (decision.kind === 'tenant' && decision.tenantId === A) throw new Error('boom');
+      if (decision.kind === 'tenant' && decision.tenantId === A) {
+        return Promise.reject(new Error('boom'));
+      }
+      return Promise.resolve();
     });
     const processor = new ApprovalsSlaProcessor({ tick } as never, runner);
     await expect(processor.process(job(SLA_JOB))).rejects.toThrow(
@@ -151,8 +155,9 @@ describe('payload jobs', () => {
       const { runner, jobs } = twoTenants();
       const seen: TenantScopeDecision[] = [];
       const service = {
-        [method]: vi.fn(async () => {
+        [method]: vi.fn(() => {
           seen.push(resolveTenantScope());
+          return Promise.resolve();
         }),
       };
       await new Processor(service as never, runner).process(
@@ -174,16 +179,17 @@ describe('payload jobs', () => {
       {} as never,
       'off',
     );
-    vi.spyOn(processor, 'scanVersion').mockImplementation(async () => {
+    vi.spyOn(processor, 'scanVersion').mockImplementation(() => {
       seen.push(resolveTenantScope());
-      return 'clean';
+      return Promise.resolve('clean');
     });
-    await processor.process({
+    const scanJob = {
       name: 'scan',
       data: { versionId: ID, tenantId: B, organizationId: B_ORG },
       attemptsMade: 0,
       opts: {},
-    } as unknown as Job);
+    } as unknown as Job<ScanJobData>;
+    await processor.process(scanJob);
     expect(seen).toEqual([{ kind: 'tenant', tenantId: B }]);
     expect(jobs).toEqual([]);
   });
@@ -244,9 +250,9 @@ describe('outbox', () => {
   it("G5 the outbox drains each tenant with that tenant's id", async () => {
     const { runner, jobs } = twoTenants();
     const calls: [string | undefined, TenantScopeDecision][] = [];
-    const drainOnce = vi.fn(async (tenantId?: string) => {
+    const drainOnce = vi.fn((tenantId?: string) => {
       calls.push([tenantId, resolveTenantScope()]);
-      return { claimed: 1, sent: 1, failed: 0, dead: 0 };
+      return Promise.resolve({ claimed: 1, sent: 1, failed: 0, dead: 0 });
     });
     await new OutboxProcessor({ drainOnce } as never, runner).process(job(OUTBOX_DRAIN_JOB));
     expect(calls).toEqual([
@@ -262,9 +268,9 @@ describe('users', () => {
 
   it('G6 users.sync runs in every tenant and reports any change', async () => {
     const { runner, jobs } = twoTenants();
-    const syncUser = vi.fn(async () => {
+    const syncUser = vi.fn(() => {
       const decision = resolveTenantScope();
-      return decision.kind === 'tenant' && decision.tenantId === B;
+      return Promise.resolve(decision.kind === 'tenant' && decision.tenantId === B);
     });
     const processor = new UsersProcessor({ syncUser } as never, {} as never, runner);
     expect(await processor.process(usersJob(USERS_SYNC_JOB) as never)).toEqual({ changed: true });
@@ -274,7 +280,7 @@ describe('users', () => {
 
   it('G6 users lock expiry adds up every tenant', async () => {
     const { runner } = twoTenants();
-    const expire = vi.fn(async () => ({ unlocked: 1, cleared: 0, postponed: 0 }));
+    const expire = vi.fn().mockResolvedValue({ unlocked: 1, cleared: 0, postponed: 0 });
     const processor = new UsersProcessor({} as never, { expire } as never, runner);
     expect(await processor.process(usersJob(USERS_LOCK_EXPIRY_JOB) as never)).toEqual({
       unlocked: 2,
@@ -286,17 +292,15 @@ describe('users', () => {
   it('G6 users reconcile runs each step in every tenant and adds up', async () => {
     const { runner } = twoTenants();
     const seen: [string, TenantScopeDecision][] = [];
-    const record = (step: string) => () => seen.push([step, resolveTenantScope()]);
-    const ensureLockoutPolicies = vi.fn(async () => {
-      record('ensureLockoutPolicies')();
-    });
-    const reconcile = vi.fn(async () => {
-      record('reconcile')();
-      return { scanned: 3, changed: 1 };
-    });
-    const reopenUnacceptedInvitesOnce = vi.fn(async () => {
-      record('reopenUnacceptedInvitesOnce')();
-    });
+    /** A fake step that records the tenant scope it ran in, then resolves `value`. */
+    const step = (name: string, value?: unknown) =>
+      vi.fn(() => {
+        seen.push([name, resolveTenantScope()]);
+        return Promise.resolve(value);
+      });
+    const ensureLockoutPolicies = step('ensureLockoutPolicies');
+    const reconcile = step('reconcile', { scanned: 3, changed: 1 });
+    const reopenUnacceptedInvitesOnce = step('reopenUnacceptedInvitesOnce');
     const processor = new UsersProcessor(
       { reconcile, reopenUnacceptedInvitesOnce } as never,
       { ensureLockoutPolicies } as never,
@@ -330,8 +334,9 @@ describe('start-up readers', () => {
       {} as never,
       runner,
     );
-    vi.spyOn(migrator, 'run').mockImplementation(async () => {
+    vi.spyOn(migrator, 'run').mockImplementation(() => {
       seen.push(resolveTenantScope());
+      return Promise.resolve({} as never);
     });
     migrator.onApplicationBootstrap();
     await vi.waitFor(() => expect(seen).toHaveLength(2));
@@ -352,9 +357,9 @@ describe('start-up readers', () => {
       {} as never,
       runner,
     );
-    vi.spyOn(reconciler, 'reconcile').mockImplementation(async () => {
+    vi.spyOn(reconciler, 'reconcile').mockImplementation(() => {
       seen.push(resolveTenantScope());
-      return { orgs: 0, created: 0, updated: 0, unchanged: 0, failed: 0 } as never;
+      return Promise.resolve({} as never);
     });
     reconciler.onApplicationBootstrap();
     await vi.waitFor(() => expect(seen).toHaveLength(2));

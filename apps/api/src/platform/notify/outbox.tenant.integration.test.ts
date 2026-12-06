@@ -52,7 +52,9 @@ async function rowOf(id: string) {
   return row;
 }
 
-const accepting: EmailProvider = { send: async () => ({ providerMessageId: randomUUID() }) };
+const accepting: EmailProvider = {
+  send: () => Promise.resolve({ providerMessageId: randomUUID() }),
+};
 
 function drainer(): OutboxDrainer {
   return new OutboxDrainer(db, accepting, () => T0, { recordDeadLetter: vi.fn() });

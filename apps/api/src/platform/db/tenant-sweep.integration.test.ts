@@ -75,8 +75,9 @@ async function readSample(): Promise<SampleRow[]> {
 describe('forEachTenant and the tenant scope', () => {
   it("T1 forEachTenant runs each callback inside its tenant's scope", async () => {
     const seen: [string, TenantScopeDecision][] = [];
-    await runner.forEachTenant('t', async (scope) => {
+    await runner.forEachTenant('t', (scope) => {
       seen.push([scope.tenantId, resolveTenantScope()]);
+      return Promise.resolve();
     });
     const ours = seen.filter(([tenantId]) => tenantId === tenantA || tenantId === tenantB);
     expect(ours.map(([tenantId]) => tenantId).sort()).toEqual([tenantA, tenantB].sort());
