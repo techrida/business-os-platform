@@ -29,7 +29,7 @@ test('ci required always reports and needs every ci job', () => {
   const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
   assert.match(
     ci,
-    /ci-required:\n {4}name: ci required\n {4}if: \$\{\{ always\(\) \}\}\n {4}needs: \[changes, checks, secrets, e2e, web, docker, ui\]/,
+    /ci-required:\n {4}name: ci required\n {4}if: \$\{\{ always\(\) \}\}\n {4}needs: \[changes, checks, secrets, e2e, web, docker, ui, unit-api\]/,
   );
 });
 
@@ -379,4 +379,28 @@ test('both Playwright configs load the P7 skip guard, and the portal has no p7 p
   const step = text.slice(text.indexOf('- name: Portal specs'));
   const run = step.slice(0, step.indexOf('\n      - name:', 10));
   assert.ok(!run.includes('--project'));
+});
+
+test('ci.yml runs the API tests in unit-api, beside checks, and ci required waits for it', () => {
+  const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const job = ci.slice(ci.indexOf('\n  unit-api:'), ci.indexOf('\n  web:'));
+  assert.ok(job.length > 0, 'ci.yml has a unit-api job before web');
+  assert.match(
+    job,
+    /name: unit-api \(api unit and integration tests\)\n {4}needs: changes\n {4}if: \$\{\{ needs\.changes\.outputs\.full == 'true' \|\| needs\.changes\.outputs\.api == 'true' \}\}/,
+  );
+  assert.match(job, /run: pnpm --filter @bos\/api test\n/);
+  assert.match(job, /persist-credentials: false/);
+  assert.match(ci, /needs: \[changes, checks, secrets, e2e, web, docker, ui, unit-api\]/);
+});
+
+test('ci.yml checks: the unit test step leaves @bos/api to unit-api and @bos/db to e2e', () => {
+  const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const checks = ci.slice(ci.indexOf('\n  checks:'), ci.indexOf('\n  secrets:'));
+  const unit = checks.slice(checks.indexOf('- name: Unit tests'));
+  assert.ok(unit.includes("--filter '!@bos/api' --filter '!@bos/db'"));
+  assert.ok(unit.includes("'@bos/api' | '@bos/db') ;;"));
+  assert.ok(unit.includes('if [ "${#args[@]}" -eq 0 ]'));
+  const e2e = ci.slice(ci.indexOf('\n  e2e:'), ci.indexOf('\n  unit-api:'));
+  assert.ok(e2e.includes('pnpm --filter @bos/db test'));
 });
