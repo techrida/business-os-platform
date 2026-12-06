@@ -420,6 +420,8 @@ export class PortalBillingService {
   private async invoicePdf(p: Principal, invoiceId: string): Promise<CustomerPdf> {
     const scope = scopeOf(p);
     const { uploads, givenUp } = await this.db.transaction(async (tx) => {
+      // A raw transaction skips the tenant pool: set the tenant, or the policy on documents hides every upload.
+      await tx.execute(sql`SELECT set_config('bos.tenant_id', ${scope.tenantId}, true)`);
       const rows = await tx
         .select({
           documentId: documents.id,
