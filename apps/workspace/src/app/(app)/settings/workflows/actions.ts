@@ -12,15 +12,18 @@ import {
   deleteApprovalGroup,
   publishWorkflowVersion,
   removeApprovalGroupMember,
+  restoreWorkflowVersion,
   revokeDelegation,
 } from '@/lib/api-admin';
 import { apiReasonOf } from '@/lib/api-code';
+import { previewRoute } from '@/lib/api-kernel';
 
 import { describeError } from '../admin-errors';
 import { fail, ok, type ActionState } from '../action-state';
 import { kathmanduLocalToIso } from '../format';
 import { requireSection } from '../guard';
-import { parseSpecJson } from './spec-form';
+import { parseSpecJson, WORKFLOW_KEY_MESSAGE, WORKFLOW_KEY_PATTERN } from './spec-form';
+import type { TryItRequest, TryItResult } from './try-it';
 
 // Server Actions for the workflows page: definitions and versions, approval groups, delegations.
 // Each one re-checks the session (it is its own request) and maps API errors to plain sentences.
@@ -128,6 +131,26 @@ export async function publishVersionAction(
   }
   revalidatePath(PATH);
   return ok(`Version ${version.data} is published.`);
+}
+
+/** Copies an older version into a new draft. A second person publishes it, as for any draft. */
+export async function restoreVersionAction(
+  _previous: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  void _previous;
+  void formData;
+  void restoreWorkflowVersion;
+  throw new Error('not implemented');
+}
+
+/** Try it: the routes a saved version and the version in use would plan for made-up facts. Saves nothing. */
+export async function tryWorkflowAction(input: TryItRequest): Promise<TryItResult> {
+  void input;
+  void previewRoute;
+  void WORKFLOW_KEY_MESSAGE;
+  void WORKFLOW_KEY_PATTERN;
+  throw new Error('not implemented');
 }
 
 // ---- approval groups -------------------------------------------------------------------------------

@@ -24,6 +24,25 @@ import {
   type ConditionIssue,
 } from './condition-form';
 
+/** A workflow key: what the API accepts (apps/api/src/modules/approvals/admin-workflows.controller.ts:40-42). */
+export const WORKFLOW_KEY_PATTERN = /^[a-z][a-z0-9_.-]{0,63}$/;
+export const WORKFLOW_KEY_MESSAGE =
+  'Use lowercase letters, digits, _ . - (start with a letter, max 64).';
+
+/** The editor fields above the steps whose problems show on the field itself. */
+export type HeadField = 'name' | 'key' | 'documentType';
+
+/** The problems of the name, key and document type, checked before the spec. */
+export function headIssues(input: {
+  mode: 'create' | 'version';
+  name: string;
+  key: string;
+  documentType: string;
+}): Partial<Record<HeadField, string>> {
+  void input;
+  throw new Error('not implemented');
+}
+
 /** The field of the placeholder condition a new rule gets when its document type sends no fact the builder can test. */
 export const THRESHOLD_FIELD = 'amountNpr';
 
