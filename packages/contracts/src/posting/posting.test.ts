@@ -13,6 +13,9 @@ import {
   type PostingEventType,
   postingEventType,
 } from './registry.js';
+import { GL_ACCOUNT_ROLE_KEYS, GL_ACCOUNT_ROLES } from './account-roles.js';
+import { GL_ACCOUNT_TYPES } from './books.js';
+import { GL_LINK_OWNERS } from './link-owners.js';
 
 const valid = {
   eventType: 'finance.employee_payout.confirmed',
@@ -139,5 +142,44 @@ describe('registry', () => {
       expect(entry.owner).toBe('supply');
     }
     expect(postingEventType('people.expense_claim.approved')).toBeDefined();
+  });
+});
+
+describe('account roles and link owners', () => {
+  it('lists 32 account roles in key order with a valid account type', () => {
+    expect(GL_ACCOUNT_ROLES).toHaveLength(32);
+    expect(GL_ACCOUNT_ROLES.map((r) => r.key)).toEqual([...GL_ACCOUNT_ROLE_KEYS]);
+    for (const role of GL_ACCOUNT_ROLES) {
+      expect(GL_ACCOUNT_TYPES as readonly string[]).toContain(role.accountType);
+    }
+    expect(GL_ACCOUNT_ROLES.filter((r) => r.required).map((r) => r.key)).toEqual([
+      'ar_control',
+      'customer_advances',
+      'ap_control',
+      'vendor_advances',
+      'vat_output',
+      'vat_input',
+      'tds_payable',
+      'tds_receivable',
+      'bank_unassigned',
+      'revenue_goods',
+      'revenue_services',
+      'fx_realized',
+      'rounding',
+    ]);
+  });
+
+  it('lists the eight link owner types once each', () => {
+    expect(GL_LINK_OWNERS.map((o) => o.ownerType)).toEqual([
+      'expense_account',
+      'company_bank_account',
+      'cash_account',
+      'withholding_code',
+      'asset_class',
+      'payroll_component',
+      'catalog_category',
+      'gl_account',
+    ]);
+    expect(GL_LINK_OWNERS.find((o) => o.ownerType === 'catalog_category')?.lane).toBe('supply');
   });
 });
