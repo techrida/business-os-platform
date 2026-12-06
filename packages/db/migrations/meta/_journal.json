@@ -1072,6 +1072,13 @@
       "when": 1783000001870,
       "tag": "0870_payment_intended_invoices",
       "breakpoints": true
+    },
+    {
+      "idx": 871,
+      "version": "7",
+      "when": 1783000001871,
+      "tag": "0871_quotation_payment_term_snapshot",
+      "breakpoints": true
     }
   ]
 }
