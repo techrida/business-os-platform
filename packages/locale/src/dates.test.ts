@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addDaysToDay,
+  addMonthsToDay,
   BS_MONTH_NAMES_EN,
   bsLongOfDay,
   CUSTOMER_DATE_FORMATS,
@@ -119,5 +121,54 @@ describe('formatCustomerDate formats (D27)', () => {
       expect(formatCustomerDate('Net 15', f)).toBe('Net 15');
       expect(formatCustomerDate('2026-02-30', f)).toBe('2026-02-30');
     }
+  });
+});
+
+/** The AD day of a BS day, found by walking AD days until `toBs` reads the wanted BS day. */
+function adDayOfBs(year: number, month: number, day: number): string {
+  const noon = (iso: string) => new Date(`${iso}T12:00:00+05:45`);
+  let iso = `${year - 57}-04-01`;
+  for (let i = 0; i < 800; i += 1) {
+    const bs = toBs(noon(iso));
+    if (bs.year === year && bs.month === month && bs.day === day) return iso;
+    iso = addDaysToDay(iso, 1);
+  }
+  throw new Error(`no AD day for BS ${year}-${month}-${day}`);
+}
+
+describe('addMonthsToDay', () => {
+  it('adds AD months and clamps to the month end', () => {
+    expect(addMonthsToDay('2026-01-31', 1, 'ad')).toBe('2026-02-28');
+    expect(addMonthsToDay('2026-01-31', 2, 'ad')).toBe('2026-03-31');
+    expect(addMonthsToDay('2026-11-15', 3, 'ad')).toBe('2027-02-15');
+  });
+
+  it('adds BS months from the first of a BS month', () => {
+    const baisakh1 = adDayOfBs(2083, 1, 1);
+    const jestha1 = adDayOfBs(2083, 2, 1);
+    expect(addMonthsToDay(baisakh1, 1, 'bs')).toBe(jestha1);
+    expect(addMonthsToDay(baisakh1, 12, 'bs')).toBe(adDayOfBs(2084, 1, 1));
+  });
+
+  it('clamps a BS day that the target month lacks', () => {
+    // Find a BS month whose last day is later than the last day of the month after it.
+    for (let month = 1; month <= 10; month += 1) {
+      const lastOfMonth = addDaysToDay(adDayOfBs(2083, month + 1, 1), -1);
+      const lastOfNext = addDaysToDay(adDayOfBs(2083, month + 2, 1), -1);
+      const day = toBs(new Date(`${lastOfMonth}T12:00:00+05:45`)).day;
+      const nextLength = toBs(new Date(`${lastOfNext}T12:00:00+05:45`)).day;
+      if (day > nextLength) {
+        expect(addMonthsToDay(lastOfMonth, 1, 'bs')).toBe(lastOfNext);
+        return;
+      }
+    }
+    throw new Error('no BS month pair with a shorter following month in 2083');
+  });
+});
+
+describe('addDaysToDay', () => {
+  it('adds days across a year end', () => {
+    expect(addDaysToDay('2026-12-31', 1)).toBe('2027-01-01');
+    expect(addDaysToDay('2027-03-01', -1)).toBe('2027-02-28');
   });
 });
