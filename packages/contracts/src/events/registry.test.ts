@@ -36,4 +36,14 @@ describe('domain event registry', () => {
     }
     expect(DOMAIN_EVENT_TYPES).toContain('approval.decided');
   });
+
+  describe("keeps each lane's events in that lane's file", () => {
+    it.each(LANES)('%s', (lane, list) => {
+      for (const d of list) expect(d.owner, d.type).toBe(lane);
+    });
+
+    it('owns approval.decided in platform', () => {
+      expect(domainEvent('approval.decided').owner).toBe('platform');
+    });
+  });
 });
