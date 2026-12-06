@@ -194,3 +194,10 @@ it('drops the waiting Submit with a message when the saved memo still has a sign
   expect(lastToast()).toContain('still cannot approve');
   expect(button(document.body, 'Submit for approval')).toBeTruthy();
 });
+
+it('blocks on the signer pill when nothing is being saved', async () => {
+  mounted = await mountForm(<Page save="idle" version={2} signerBlockers={['Eligible signers']} />);
+  expect(document.body.textContent).toContain('Eligible signers');
+  await click(button(document.body, 'Submit for approval'));
+  expect(mocks.submitMemoAction).not.toHaveBeenCalled();
+});
