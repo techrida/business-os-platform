@@ -277,3 +277,54 @@ describe('the runner', () => {
     expect(await callRow(theirs)).toMatchObject({ status: 'queued', attempts: 0 });
   });
 });
+
+describe('credentials stay out', () => {
+  it('K1 credentials never reach a summary, an error or an audit event', async () => {
+    const a = await newTenant();
+    const connectionId = await activeConnection(a);
+    const callId = await queue(a, connectionId, { fail: 'retryable', message: SECRET });
+    await runner.runTenant(a.scope);
+    const row = await callRow(callId);
+    expect(row.error).toContain('[redacted]');
+    expect(row.error).not.toContain(SECRET);
+    const calls = await ownerPool.query<{ t: string }>(
+      'SELECT row_to_json(c)::text AS t FROM app.integration_calls c WHERE tenant_id = $1',
+      [a.scope.tenantId],
+    );
+    for (const r of calls.rows) expect(r.t).not.toContain(SECRET);
+    const events = await ownerPool.query<{ t: string }>(
+      'SELECT row_to_json(e)::text AS t FROM audit.audit_events e WHERE tenant_id = $1',
+      [a.scope.tenantId],
+    );
+    expect(events.rows.length).toBeGreaterThan(0);
+    for (const r of events.rows) expect(r.t).not.toContain(SECRET);
+  });
+
+  it('K2 credentials never reach a log line', async () => {
+    const spies = (['log', 'warn', 'error'] as const).map((level) =>
+      vi.spyOn(Logger.prototype, level).mockImplementation(() => undefined),
+    );
+    const a = await newTenant();
+    const connectionId = await activeConnection(a);
+    const callId = await queue(a, connectionId, { fail: 'retryable', message: SECRET });
+    for (let attempt = 1; attempt <= 5; attempt += 1) {
+      await runner.runTenant(a.scope);
+      const row = await callRow(callId);
+      now = new Date((row.next_attempt_at as Date).getTime() + 1000);
+    }
+    await queue(a, connectionId, { fail: 'permanent', message: SECRET });
+    await runner.runTenant(a.scope);
+    expect((await callRow(callId)).status).toBe('dead');
+    const logged = spies.flatMap((spy): unknown[] => spy.mock.calls.flat());
+    expect(logged.length).toBeGreaterThan(0);
+    for (const arg of logged) expect(String(arg)).not.toContain(SECRET);
+  });
+
+  it('K3 a long error is cut to 2 KiB', async () => {
+    const a = await newTenant();
+    const connectionId = await activeConnection(a);
+    const callId = await queue(a, connectionId, { fail: 'permanent', message: 'x'.repeat(5000) });
+    await runner.runTenant(a.scope);
+    expect(((await callRow(callId)).error as string).length).toBe(2048);
+  });
+});
