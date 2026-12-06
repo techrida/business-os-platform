@@ -518,7 +518,7 @@ export class PaymentsService {
     return withTx(this.db, scope, actor, async (tx) => {
       const done = await withIdempotency(
         tx,
-        { command: `payment.submit.${channel}`, key: idempotencyKey, body },
+        { command: `payment.submit.${channel}`, key: idempotencyKey, body: hashedBody(body) },
         async () => ({
           status: 201,
           response: await this.submitInTx(tx, scope, actor, body, channel),
@@ -1260,4 +1260,13 @@ export class PaymentsService {
       updatedAt: row.updatedAt.toISOString(),
     };
   }
+}
+
+/**
+ * The submit body as the idempotency hash sees it. An empty `intendedInvoiceIds` (C18's default) is left out, so a
+ * retry of a request first sent before C18, whose stored hash has no such field, still replays instead of a 422.
+ */
+function hashedBody(body: SubmitPaymentBody): unknown {
+  const { intendedInvoiceIds, ...rest } = body;
+  return intendedInvoiceIds.length === 0 ? rest : body;
 }
