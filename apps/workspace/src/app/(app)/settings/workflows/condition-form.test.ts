@@ -119,3 +119,15 @@ describe('normalizeCondition', () => {
     });
   });
 });
+
+describe('changeLeafOp', () => {
+  it.each<[ConditionLeaf, ConditionLeaf['op'], ConditionLeaf]>([
+    [{ field: 'band', op: 'eq', value: 'founder' }, 'in', { field: 'band', op: 'in', value: ['founder'] }],
+    [{ field: 'band', op: 'eq', value: '' }, 'in', { field: 'band', op: 'in', value: [] }],
+    [{ field: 'band', op: 'in', value: ['none', 'founder'] }, 'eq', { field: 'band', op: 'eq', value: 'none' }],
+    [{ field: 'band', op: 'in', value: [] }, 'neq', { field: 'band', op: 'neq', value: '' }],
+    [{ field: 'amountNpr', op: 'gt', value: '5' }, 'lte', { field: 'amountNpr', op: 'lte', value: '5' }],
+  ])('changeLeafOp moves the value between one value and a list (%j to %s)', (leaf, op, expected) => {
+    expect(changeLeafOp(leaf, op)).toEqual(expected);
+  });
+});
