@@ -7,6 +7,7 @@ import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common'
 import { type Job, Queue } from 'bullmq';
 
 import { TenantRunner } from '../db/tenant-run';
+import { assertSweepSucceeded } from '../db/tenant-sweep';
 import { UserLocks } from './user-locks';
 import { UserMirror } from './user-mirror';
 import {
@@ -33,24 +34,41 @@ export class UsersProcessor extends WorkerHost {
 
   async process(job: Job<UsersSyncData>): Promise<unknown> {
     if (job.name === USERS_SYNC_JOB) {
-      const changed = await this.mirror.syncUser(job.data.zitadelUserId);
+      let changed = false;
+      const result = await this.tenants.forEachTenant(USERS_SYNC_JOB, async () => {
+        if (await this.mirror.syncUser(job.data.zitadelUserId)) changed = true;
+      });
+      assertSweepSucceeded(USERS_SYNC_JOB, result);
       return { changed };
     }
     if (job.name === USERS_LOCK_EXPIRY_JOB) {
-      const result = await this.locks.expire();
-      if (result.unlocked + result.cleared + result.postponed > 0) {
+      const total = { unlocked: 0, cleared: 0, postponed: 0 };
+      const result = await this.tenants.forEachTenant(USERS_LOCK_EXPIRY_JOB, async () => {
+        const r = await this.locks.expire();
+        total.unlocked += r.unlocked;
+        total.cleared += r.cleared;
+        total.postponed += r.postponed;
+      });
+      if (total.unlocked + total.cleared + total.postponed > 0) {
         this.logger.log(
-          `users.lock-expiry unlocked=${result.unlocked} cleared=${result.cleared} postponed=${result.postponed}`,
+          `users.lock-expiry unlocked=${total.unlocked} cleared=${total.cleared} postponed=${total.postponed}`,
         );
       }
-      return result;
+      assertSweepSucceeded(USERS_LOCK_EXPIRY_JOB, result);
+      return total;
     }
     if (job.name === USERS_RECONCILE_JOB) {
-      await this.locks.ensureLockoutPolicies();
-      const result = await this.mirror.reconcile();
-      this.logger.log(`users.reconcile scanned=${result.scanned} changed=${result.changed}`);
-      await this.mirror.reopenUnacceptedInvitesOnce();
-      return result;
+      const total = { scanned: 0, changed: 0 };
+      const result = await this.tenants.forEachTenant(USERS_RECONCILE_JOB, async () => {
+        await this.locks.ensureLockoutPolicies();
+        const r = await this.mirror.reconcile();
+        total.scanned += r.scanned;
+        total.changed += r.changed;
+        await this.mirror.reopenUnacceptedInvitesOnce();
+      });
+      this.logger.log(`users.reconcile scanned=${total.scanned} changed=${total.changed}`);
+      assertSweepSucceeded(USERS_RECONCILE_JOB, result);
+      return total;
     }
     // An unknown job name is a bug; failing keeps it visible.
     throw new Error(`Unknown users job: ${job.name}`);
