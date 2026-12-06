@@ -38,7 +38,7 @@ test('workflow restore: an editor restores an older version and a second person 
 }) => {
   const app = baseURL ?? 'https://app.localhost';
   const founder = await signInAs(browser, app, 'founder');
-  const mgmt = await signInAs(browser, app, 'management');
+  let mgmt: Awaited<ReturnType<typeof signInAs>> | undefined;
   try {
     // 1. The version in use now.
     let wf = await open(founder.page);
@@ -51,6 +51,7 @@ test('workflow restore: an editor restores an older version and a second person 
     const d = await numberIn(founder.page, /Saved as draft version (\d+)\./);
 
     // 3. Management publishes it, so version n is retired.
+    mgmt = await signInAs(browser, app, 'management');
     await publish(mgmt.page, d);
 
     // 4. The founder restores version n as a new draft.
@@ -69,10 +70,11 @@ test('workflow restore: an editor restores an older version and a second person 
 
     // 5. Management publishes the restored draft.
     await publish(mgmt.page, r);
-    await expect(row(mgmt.page).getByText(`In use: version ${r}.`, { exact: true })).toBeVisible();
+    wf = await open(mgmt.page);
+    await expect(wf.getByText(`In use: version ${r}.`, { exact: true })).toBeVisible();
   } finally {
     await founder.context.close();
-    await mgmt.context.close();
+    await mgmt?.context.close();
   }
 });
 
