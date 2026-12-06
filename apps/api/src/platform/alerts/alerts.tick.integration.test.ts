@@ -231,4 +231,25 @@ describe('AlertRuleEvaluator.tick', () => {
     await expect(tick(NOW)).resolves.toBeDefined();
     expect(sentTo(urlB)).toHaveLength(1);
   });
+
+  it('a queue above 500 alerts after five minutes, not before', async () => {
+    const a = await newTenant();
+    const url = await storeWebhook(a);
+    const { tick, sentTo, source } = build([
+      { queue: 'outbox', waiting: 800, active: 0, delayed: 0, failed: 0, recentFailed: [] },
+    ]);
+    const backlogSends = () =>
+      sentTo(url).filter((call) => call[1].content.startsWith('[queue.backlog]')).length;
+    const t0 = NOW.getTime();
+    const counts: number[] = [];
+    for (const minutes of [0, 4, 5, 6]) {
+      const before = backlogSends();
+      await tick(new Date(t0 + minutes * MINUTE));
+      counts.push(backlogSends() - before);
+    }
+    expect(counts).toEqual([0, 0, 1, 0]);
+    source.queues = [{ queue: 'outbox', waiting: 10, active: 0, delayed: 0, failed: 0, recentFailed: [] }];
+    await tick(new Date(t0 + 7 * MINUTE));
+    expect(shared.since.has('queue.backlog:outbox')).toBe(false);
+  });
 });
