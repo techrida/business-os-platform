@@ -30,3 +30,7 @@ test('every compose run of migrate or api has --no-deps', () => {
   assert.ok(runs.length > 0, 'the script runs migrate through compose run');
   for (const line of runs) assert.ok(line.includes('--no-deps'), line.trim());
 });
+
+test('never builds a URL on the live database host', () => {
+  assert.equal(script.includes('@postgres:'), false);
+});
