@@ -54,3 +54,4 @@ export * from './payroll/index.js';
 export * from './alerts.js';
 export * from './people/index.js';
 export * from './posting/index.js';
+export * from './supply/index.js';

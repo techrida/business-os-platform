@@ -1154,3 +1154,44 @@ describe('Finance error codes on the HTTP boundary', () => {
     );
   });
 });
+
+describe('Supply error codes (P7)', () => {
+  const SUPPLY_CONFLICT_CODES = [
+    'approval_workflow_missing',
+    'stock_insufficient',
+    'stock_already_moved',
+    'serial_not_available',
+    'item_in_use',
+    'version_superseded',
+    'quotation_recommended',
+  ] as const;
+  const SUPPLY_UNPROCESSABLE_CODES = [
+    'stock_date_in_future',
+    'batch_required',
+    'item_retired',
+    'item_not_stock',
+    'over_delivery',
+    'over_return',
+    'emergency_rationale_required',
+  ] as const;
+
+  it.each(SUPPLY_CONFLICT_CODES)('passes %s through on a 409', (code) => {
+    const out = filter(new ConflictException({ code, message: 'Stock moved.' }));
+    expect(out.status).toBe(409);
+    const body = ErrorBodySchema.parse(out.body);
+    expect(body.error.code).toBe(code);
+    expect(body.error.message).toBe('Stock moved.');
+    const wrongStatus = filter(new UnprocessableEntityException({ code, message: 'x' }));
+    expect(ErrorBodySchema.parse(wrongStatus.body).error.code).not.toBe(code);
+  });
+
+  it.each(SUPPLY_UNPROCESSABLE_CODES)('passes %s through on a 422', (code) => {
+    const out = filter(new UnprocessableEntityException({ code, message: 'Stock moved.' }));
+    expect(out.status).toBe(422);
+    const body = ErrorBodySchema.parse(out.body);
+    expect(body.error.code).toBe(code);
+    expect(body.error.message).toBe('Stock moved.');
+    const wrongStatus = filter(new ConflictException({ code, message: 'x' }));
+    expect(ErrorBodySchema.parse(wrongStatus.body).error.code).not.toBe(code);
+  });
+});
