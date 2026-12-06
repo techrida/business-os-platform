@@ -193,3 +193,34 @@ describe('the migrated schema passes checkTenancy and checkAudit, and audit_expo
     expect(rows.map((r) => r.policyname)).toEqual(['tenant_isolation']);
   });
 });
+
+describe('row_count is capped and requested_by belongs to the tenant', () => {
+  const insert = (c: PoolClient, scope: Scope, requestedBy: string, rowCount: number) =>
+    c.query<{ id: string }>(
+      `INSERT INTO app.audit_exports (tenant_id, organization_id, requested_by, filters, row_count)
+       VALUES ($1, $2, $3, '{}'::jsonb, $4) RETURNING id`,
+      [scope.tenantId, scope.organizationId, requestedBy, rowCount],
+    );
+
+  it('refuses 50,001 rows and a user of another tenant, and audits a valid insert', async () => {
+    const scope = await newScope();
+    const other = await newScope();
+    const { userId } = await createStaffUser(app, scope);
+    const { userId: stranger } = await createStaffUser(app, other);
+    await expect(inTx(app, scope, (c) => insert(c, scope, userId, 50001))).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'audit_exports_row_count_check',
+    });
+    await expect(inTx(app, scope, (c) => insert(c, scope, stranger, 1))).rejects.toMatchObject({
+      code: '23503',
+      constraint: 'audit_exports_requested_by_fk',
+    });
+    const { rows } = await inTx(app, scope, (c) => insert(c, scope, userId, 50000));
+    const id = rows[0]?.id ?? '';
+    const audited = await owner.query<{ action: string }>(
+      `SELECT action FROM audit.audit_events WHERE tenant_id = $1 AND entity_type = 'audit_exports' AND entity_id = $2`,
+      [scope.tenantId, id],
+    );
+    expect(audited.rows.map((r) => r.action)).toEqual(['audit_exports.insert']);
+  });
+});
