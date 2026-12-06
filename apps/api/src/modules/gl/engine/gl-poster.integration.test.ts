@@ -945,3 +945,128 @@ describe('events the poster skips', () => {
 });
 
 const AUDIT_LOCK = sql`SELECT pg_advisory_xact_lock(hashtextextended('audit.chain:' || current_setting('bos.tenant_id'), 0))`;
+
+describe('the books lock and late commits', () => {
+  it('postOne waits while another transaction holds the books row exclusively', async () => {
+    const w = await newWorld();
+    await seedRuleSet(w, STANDARD_RULES);
+    const eventId = await recordV2(w, testEvent(w));
+
+    // B holds only the books row (no audit chain lock, no audited write), so the poster waits on that row.
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let holderPid = 0;
+    const holding = new Promise<void>((held) => {
+      void withTx(
+        db,
+        w.scope,
+        seed,
+        async (tx) => {
+          await lockBooks(tx, w.scope, 'exclusive');
+          const { rows } = await tx.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`);
+          holderPid = rows[0]!.pid;
+          held();
+          await released;
+        },
+        { audit: 'lazy' },
+      );
+    });
+    await holding;
+
+    let settled = false;
+    const posting = poster.postOne(w.scope, eventId).finally(() => (settled = true));
+    await waitUntilBlockedBy(holderPid);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(settled).toBe(false);
+    release();
+    expect(await posting).toBe('posted');
+  });
+
+  it('an event whose transaction commits after a later event was posted is still posted once', async () => {
+    const w = await newWorld();
+    await seedRuleSet(w, STANDARD_RULES);
+
+    // A starts first, so its created_at (transaction start) is the earlier one, but writes only after B is posted.
+    let goOn!: () => void;
+    const mayWrite = new Promise<void>((resolve) => (goOn = resolve));
+    let started!: () => void;
+    const aStarted = new Promise<void>((resolve) => (started = resolve));
+    const lateEvent = testEvent(w);
+    const a = withTx(
+      db,
+      w.scope,
+      w.user,
+      async (tx) => {
+        await tx.execute(sql`SELECT now()`);
+        started();
+        await mayWrite;
+        await tx.execute(AUDIT_LOCK);
+        return (await ledger.recordPosting(tx, w.scope, w.user, lateEvent)).event.id;
+      },
+      { audit: 'lazy' },
+    );
+    await aStarted;
+    const second = await recordV2(w, testEvent(w));
+
+    const firstSweep = await candidates(w);
+    expect(firstSweep).toEqual([second]);
+    for (const id of firstSweep) expect(await poster.postOne(w.scope, id)).toBe('posted');
+
+    goOn();
+    const first = await a;
+    const [times] = await read(w, async (tx) => {
+      const { rows } = await tx.execute<{ earlier: boolean }>(sql`
+        SELECT (SELECT created_at FROM app.posting_events WHERE id = ${first})
+             < (SELECT created_at FROM app.posting_events WHERE id = ${second}) AS earlier`);
+      return rows;
+    });
+    expect(times?.earlier).toBe(true);
+
+    const secondSweep = await candidates(w);
+    expect(secondSweep).toEqual([first]);
+    for (const id of secondSweep) expect(await poster.postOne(w.scope, id)).toBe('posted');
+    expect(await candidates(w)).toEqual([]);
+    expect(await journalsOf(w, first)).toHaveLength(1);
+    expect(await journalsOf(w, second)).toHaveLength(1);
+  });
+
+  it('with the live books the journal number is taken after the period lock', async () => {
+    const w = await newWorld({ state: 'live' });
+    await seedRuleSet(w, STANDARD_RULES);
+    const periodId = await insertPeriod(w, BHADRA);
+    const eventId = await recordV2(w, testEvent(w));
+    // Creates this fiscal year's JV counter (and uses number 1), so the probe below has a row to lock.
+    await withTx(db, w.scope, seed, (tx) =>
+      numbering.issue(tx, 'JV', new Date(`${DATE}T00:00:00+05:45`)),
+    );
+
+    const b = await rawTx(w);
+    try {
+      await b.client.query('SELECT id FROM app.fiscal_periods WHERE id = $1 FOR UPDATE', [
+        periodId,
+      ]);
+      const posting = poster.postOne(w.scope, eventId);
+      void posting.catch(() => undefined);
+      await waitUntilBlockedBy(b.pid);
+
+      const c = await rawTx(w);
+      try {
+        const { rows } = await c.client.query(
+          `SELECT id FROM app.number_series WHERE tenant_id = $1 AND organization_id = $2 AND key = 'JV'
+            FOR UPDATE NOWAIT`,
+          [w.scope.tenantId, w.scope.organizationId],
+        );
+        expect(rows).toHaveLength(1);
+      } finally {
+        await c.client.query('ROLLBACK');
+        c.client.release();
+      }
+
+      await b.client.query('ROLLBACK');
+      expect(await posting).toBe('posted');
+      expect((await journalsOf(w, eventId))[0]?.number).toMatch(/-00002$/);
+    } finally {
+      b.client.release();
+    }
+  });
+});
