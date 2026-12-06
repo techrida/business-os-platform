@@ -96,8 +96,7 @@ export function toLineDtos(
   }
   return ordered.map((l) => ({
     lineNo: l.lineNo,
-    // invoice_lines has no catalog item column: the link is not kept on an invoice.
-    catalogItemId: null,
+    catalogItemId: l.catalogItemId,
     description: l.description,
     kind: l.supplyKind,
     hsCode: l.hsCode,

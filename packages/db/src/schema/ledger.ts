@@ -8,6 +8,7 @@
 // append-only, match and cap triggers, and the privileges. open_item_balances is declared as an existing view.
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
   char,
   check,
   date,
@@ -24,6 +25,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { users } from './identity.js';
+import { adviserSignoffs } from './gl-books.js';
 import { appSchema, organizations, parties, tenants } from './platform.js';
 
 export const LEDGER_SIDES = ['receivable', 'payable'] as const;
@@ -84,12 +86,21 @@ export const withholdingCodes = appSchema.table(
     effectiveFrom: date('effective_from', { mode: 'string' }).notNull(),
     /** Exclusive. */
     effectiveTo: date('effective_to', { mode: 'string' }),
+    /** True until an accountant's sign-off covers the row (0530 sets it on 0% rows). */
+    isExample: boolean('is_example').notNull().default(false),
+    /** The sign-off that cleared isExample (written by P7 unit F08). */
+    signoffId: uuid('signoff_id'),
     version: integer('version').notNull().default(1),
     createdAt: createdAt(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     unique('withholding_codes_tenant_id_unique').on(t.tenantId, t.id),
+    foreignKey({
+      name: 'withholding_codes_signoff_fk',
+      columns: [t.tenantId, t.signoffId],
+      foreignColumns: [adviserSignoffs.tenantId, adviserSignoffs.id],
+    }),
     check(
       'withholding_codes_applies_to_check',
       sql`${t.appliesTo} in ('receivable', 'payable', 'both')`,

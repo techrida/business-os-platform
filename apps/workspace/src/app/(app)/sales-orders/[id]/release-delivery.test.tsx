@@ -494,4 +494,10 @@ describe('releasedText', () => {
     expect(releasedText(null)).toBeNull();
     expect(releasedText(undefined)).toBeNull();
   });
+
+  it('names a credit-terms release', () => {
+    expect(
+      releasedText({ kind: 'credit_terms', releasedAt: null, releasedByName: null, reason: null }),
+    ).toBe('Released: customer credit terms');
+  });
 });

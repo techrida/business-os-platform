@@ -1,0 +1,88 @@
+/* The header search box and its results panel (unit C06). */
+.root {
+  position: relative;
+}
+
+.panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  width: max(100%, 320px);
+  max-height: 70vh;
+  overflow-y: auto;
+  border: var(--border-width-thin) solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-section);
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.heading {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-body-small);
+  font-weight: 600;
+}
+
+.hits {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hit {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 8px;
+  border-radius: var(--radius-xs);
+  color: inherit;
+  text-decoration: none;
+}
+
+.hit:hover,
+.hit:focus-visible {
+  background: var(--surface-subtle);
+}
+
+.title {
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-body-small);
+}
+
+.seeAll {
+  padding: 2px 8px;
+  font-size: var(--font-size-body-small);
+}
+
+/* Narrow screens: the panel spans the viewport under the header. */
+@media (max-width: 767.98px) {
+  .panel {
+    position: fixed;
+    top: var(--bos-header-height);
+    right: 0;
+    left: 0;
+    width: auto;
+    border-radius: 0;
+  }
+}
