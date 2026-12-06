@@ -2,7 +2,7 @@
 // the list query, and the empty my-record and work-summary answers.
 import { describe, expect, it } from 'vitest';
 
-import { CreateEmployeeBodySchema } from './employees.js';
+import { CreateEmployeeBodySchema, EmployeeDtoSchema } from './employees.js';
 
 describe('employee contracts', () => {
   it('C1 the create body refuses what HR must not save', () => {
@@ -16,5 +16,61 @@ describe('employee contracts', () => {
     ]) {
       expect(CreateEmployeeBodySchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
     }
+  });
+
+  it('C2 an employee DTO parses with the directory group alone and with every group', () => {
+    const directory = {
+      id: '0b9f6c1e-3d4a-4f6b-9a1c-2e5d7f8a9b01',
+      displayName: 'Ani',
+      legalName: 'Anita Break',
+      preferredName: 'Ani',
+      positionTitle: null,
+      departmentId: null,
+      departmentName: null,
+      manager: null,
+    };
+    const address = {
+      line1: 'Ward 4',
+      line2: null,
+      municipality: 'Lalitpur',
+      district: null,
+      province: null,
+      country: 'NP',
+    };
+    const everyGroup = {
+      ...directory,
+      employeeNo: 'E-0001',
+      userId: '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f',
+      workEmail: 'anita@example.test',
+      workPhone: null,
+      employmentType: 'permanent',
+      status: 'active',
+      joinDate: '2026-01-05',
+      probationEndDate: null,
+      confirmedOn: null,
+      exitDate: null,
+      exitReason: null,
+      suspendReason: null,
+      recordComplete: false,
+      previousEmployeeId: null,
+      loginActive: true,
+      departmentMismatch: false,
+      version: 3,
+      updatedAt: '2026-12-01T10:00:00+05:45',
+      gender: 'female',
+      dateOfBirth: '1990-04-12',
+      personalEmail: null,
+      personalPhone: null,
+      currentAddress: address,
+      permanentAddress: null,
+      emergencyContact: { name: 'Hari Break', relationship: 'Brother', phone: '9800000000' },
+      personalPurgedAt: null,
+      identifiers: [
+        { kind: 'pan', last4: '6789', purged: false, updatedAt: '2026-12-01T10:00:00+05:45' },
+      ],
+    };
+    expect(EmployeeDtoSchema.parse(directory)).toEqual(directory);
+    expect(EmployeeDtoSchema.parse(everyGroup)).toEqual(everyGroup);
+    expect(EmployeeDtoSchema.safeParse({ ...everyGroup, status: 'gone' }).success).toBe(false);
   });
 });
