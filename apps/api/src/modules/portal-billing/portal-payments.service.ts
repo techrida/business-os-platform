@@ -9,7 +9,8 @@
 // - a submit outside the default entity is refused with the same 403 as a non-customer, so no payment lands in an
 //   entity the list would never show;
 // - the answers are built field by field and parsed with the strict PortalPaymentListItemSchema: the staff PaymentDto
-//   (submitter, verifier, NPR value, withholding, rejection reason, version) never reaches the customer.
+//   (submitter, verifier, NPR value, withholding, version) never reaches the customer; the rejection reason is shown
+//   only when the reject stamped it shared (C18, outbound.payment_notices).
 import {
   PortalPaymentListItemSchema,
   type PortalListQuery,
@@ -36,6 +37,8 @@ export function toPortalPayment(p: {
   amount: string;
   receivedOn: string;
   bankReference: string | null;
+  rejectionReason: string | null;
+  rejectionReasonShared: boolean;
 }): PortalPaymentListItem {
   return PortalPaymentListItemSchema.parse({
     id: p.id,
@@ -46,7 +49,7 @@ export function toPortalPayment(p: {
     amount: p.amount,
     receivedOn: p.receivedOn,
     bankReference: p.bankReference,
-    rejectionReason: null,
+    rejectionReason: p.rejectionReasonShared ? p.rejectionReason : null,
   });
 }
 
