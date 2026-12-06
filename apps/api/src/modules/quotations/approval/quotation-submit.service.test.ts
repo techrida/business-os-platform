@@ -132,6 +132,7 @@ const versionRow = (over: Partial<QuotationVersionRow> = {}): QuotationVersionRo
   renderedSha256: null,
   renderState: 'none',
   documentStyle: null,
+  recurrence: null,
   nonStandardTerms: false,
   nonStandardTermsNote: null,
   termsDeviation: null,
