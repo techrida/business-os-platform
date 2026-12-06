@@ -118,7 +118,7 @@ describe('NotifyService.notifyUser email links', () => {
       { add: vi.fn() } as unknown as Queue,
     );
 
-  const input = (template: EmailTemplate, linkPath: string) => ({
+  const input = (template: OutboxEmailTemplate, linkPath: string) => ({
     userId: 'user-1',
     title: 't',
     body: 'b',
