@@ -2,10 +2,11 @@
 // audit.read) and "the trail is tamper-evident" (verify recomputes the hash chain on demand).
 // Both routes read the caller's own tenant from ctx(); a tenant id is never taken from the request.
 import { ChainVerifyDtoSchema } from '@bos/contracts';
-import { BadRequestException, Controller, Get, Query } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Inject, Query } from '@nestjs/common';
 import { z } from 'zod';
 
 import { Can } from '../authz/decorators';
+import { DB, type Db } from '../db/db.module';
 import { ctx, currentPrincipal } from '../tenancy/request-context';
 import { AuditNewestFirstTooLargeError, AuditService } from './audit.service';
 import { eventsVisibleTo } from './cost-redaction';
@@ -52,7 +53,10 @@ function parse<S extends z.ZodType>(schema: S, value: unknown, what: string): z.
 
 @Controller('v1/audit')
 export class AuditController {
-  constructor(private readonly audit: AuditService) {}
+  constructor(
+    private readonly audit: AuditService,
+    @Inject(DB) private readonly db: Db,
+  ) {}
 
   @Get()
   @Can('audit.read')

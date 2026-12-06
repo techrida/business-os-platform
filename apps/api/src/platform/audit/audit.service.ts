@@ -8,11 +8,17 @@
 //   * audit.verify_chain()  recomputes one month's hash chain.
 // The two readers take their scope as arguments and need no bos.* settings, so reads run on the plain pool
 // and work in the worker too (no request, no ctx()).
-import { type AuditEventDto, type ChainVerifyDto, ChainVerifyDtoSchema } from '@bos/contracts';
+import {
+  type AuditEventDto,
+  type AuditExportRequest,
+  type ChainVerifyDto,
+  ChainVerifyDtoSchema,
+} from '@bos/contracts';
 import { Inject, Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 
 import { DB, type Db, type DbTransaction } from '../db/db.module';
+import type { Principal } from '../authz/principal';
 import { READ_ONLY, systemActor, type TxScope, withTx } from '../db/tx';
 import { loadApprovalDocumentTypes } from './people-audit-approvals';
 import type { ApprovalDocumentTypes } from './people-redaction';
@@ -29,10 +35,16 @@ export interface AuditRecordInput {
 export interface AuditListQuery {
   entityType?: string | undefined;
   entityId?: string | undefined;
+  /** Exact actor id (a user uuid, `system:<job>`, ...). */
+  actorId?: string | undefined;
+  /** Exact action name. */
+  action?: string | undefined;
   from?: Date | undefined;
   to?: Date | undefined;
   /** The last event id the caller has seen (a bigint as a string); the page starts after it. */
   afterId?: string | undefined;
+  /** Newest first, the events older than this id (a bigint as a string). */
+  beforeId?: string | undefined;
   limit: number;
   /** `asc` (the default) pages forward from `afterId`; `desc` returns the newest `limit` events, newest first. */
   order?: 'asc' | 'desc' | undefined;
@@ -112,6 +124,45 @@ export interface AuditListRead {
   approvalTypes: ApprovalDocumentTypes;
 }
 
+/** The largest bigint: "before this id" with it means "the newest events". */
+export const AUDIT_ID_MAX = '9223372036854775807';
+/** The chain check's own statement limit, under the API pool's 35 s client-side query_timeout (tx.ts:41). */
+export const AUDIT_VERIFY_TIMEOUT_MS = 30_000;
+
+/** The opaque cursor of a newest-first page (R-39): base64url of `a1:<id>`, `id` the oldest raw row scanned. */
+export function encodeAuditCursor(_id: string): string {
+  throw new Error('not implemented');
+}
+
+/** The id inside a cursor this API made, or null for any other text. */
+export function decodeAuditCursor(_cursor: string): string | null {
+  throw new Error('not implemented');
+}
+
+/** One newest-first page before the deny filter: the raw rows kept, the cursor, and their requests' document types. */
+export interface AuditPage {
+  items: AuditEventDto[];
+  nextCursor: string | null;
+  /** Read in the same transaction as `items` (R-13, R3B-A05). */
+  approvalTypes: ApprovalDocumentTypes;
+}
+
+/** One event and the document types of the requests it names, read in one transaction (R-13, R3B-A05). */
+export interface AuditEventRead {
+  event: AuditEventDto;
+  approvalTypes: ApprovalDocumentTypes;
+}
+
+/** The chain check of one month was cancelled by AUDIT_VERIFY_TIMEOUT_MS; retrying gives the same result. */
+export class AuditVerifyTooSlowError extends Error {
+  constructor(month: string) {
+    super(
+      `Checking ${month} took longer than 30 seconds, so it was stopped. Trying again will not help. The monthly seal job checks each closed month on the worker; ask support for its result.`,
+    );
+    this.name = 'AuditVerifyTooSlowError';
+  }
+}
+
 /** `undefined` and `null` both mean "no value" (SQL NULL); anything else is sent as JSON text. */
 function jsonOrNull(value: unknown): string | null {
   return value === undefined || value === null ? null : JSON.stringify(value);
@@ -165,6 +216,32 @@ export class AuditService {
         q.order === 'desc' ? await this.listNewestFirst(tx, scope, q) : await this.readPage(tx, scope, q);
       return { items, approvalTypes: await loadApprovalDocumentTypes(tx, scope, items) };
     });
+  }
+
+  /** One newest-first page from a bounded raw scan (R-39); `q.order` and `q.afterId` are ignored. */
+  page(_scope: TxScope, _q: AuditListQuery): Promise<AuditPage> {
+    return Promise.reject(new Error('not implemented'));
+  }
+
+  /** One event of the caller's tenant and entity, with its approval types, or null. */
+  getEvent(_scope: TxScope, _id: string): Promise<AuditEventRead | null> {
+    return Promise.reject(new Error('not implemented'));
+  }
+
+  /** The distinct action names of the caller's tenant and entity, sorted. */
+  listActions(_scope: TxScope): Promise<string[]> {
+    return Promise.reject(new Error('not implemented'));
+  }
+
+  /** Writes the CSV of an export through `write`, then its audit_exports row and its audit.export event, on `tx`. */
+  exportCsv(
+    _tx: DbTransaction,
+    _scope: TxScope,
+    _request: AuditExportRequest,
+    _principal: Principal,
+    _write: (chunk: string) => void,
+  ): Promise<{ exportId: string; rowCount: number; truncated: boolean }> {
+    return Promise.reject(new Error('not implemented'));
   }
 
   /** Every read of this service that is not given a transaction and must see one (R-07): READ_ONLY, no tenant lock. */

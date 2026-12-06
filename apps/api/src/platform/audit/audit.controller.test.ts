@@ -27,11 +27,14 @@ const fakeAudit = {
   }),
   verifyChain: vi.fn(),
 };
+/** The pool the export opens its transaction on; every statement answers no rows. */
+const fakeTx = { execute: vi.fn().mockResolvedValue({ rows: [] }) };
+const fakeDb = { transaction: vi.fn((fn: (tx: unknown) => Promise<unknown>) => fn(fakeTx)) };
 let controller: AuditController;
 
 beforeEach(() => {
   vi.resetAllMocks();
-  controller = new AuditController(fakeAudit as unknown as AuditService);
+  controller = new AuditController(fakeAudit as unknown as AuditService, fakeDb as never);
 });
 
 describe('GET /v1/audit/verify', () => {
