@@ -1,10 +1,26 @@
 // HTTP routes of the work calendar (P7 unit H09; US-509; plan names/people/api.md section 8). Thin on purpose: parsing
 // here with the contracts of people/work-calendar.ts, every rule in the services. Reading needs calendar.read (every
 // staff role); weekend rules, holidays and publishing need calendar.manage.
-import type { CalendarDayDto, HolidayDto, HolidayYearDto, WeekendRuleDto, WorkingDaysDto } from '@bos/contracts';
+import {
+  BsYearSchema,
+  CalendarRangeQuerySchema,
+  CreateHolidayBodySchema,
+  DeleteHolidayQuerySchema,
+  HolidayYearQuerySchema,
+  PutWeekendRuleBodySchema,
+  UpdateHolidayBodySchema,
+  WorkingDaysQuerySchema,
+  type CalendarDayDto,
+  type HolidayDto,
+  type HolidayYearDto,
+  type WeekendRuleDto,
+  type WorkingDaysDto,
+} from '@bos/contracts';
 import { Body, Controller, Delete, Get, Headers, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 
 import { Can } from '../../platform/authz/decorators';
+import { parseOr400 } from '../approvals/approvals.controller';
+import { requireIdempotencyKey } from '../customers/customers.types';
 import { HolidaysService } from './holidays.service';
 import { WorkCalendarService } from './work-calendar.service';
 
@@ -17,60 +33,58 @@ export class WorkCalendarController {
 
   @Get('days')
   @Can('calendar.read')
-  days(@Query() _query: unknown): Promise<CalendarDayDto[]> {
-    throw new Error('not implemented');
+  days(@Query() query: unknown): Promise<CalendarDayDto[]> {
+    return this.calendar.days(parseOr400(CalendarRangeQuerySchema, query));
   }
 
   @Get('working-days')
   @Can('calendar.read')
-  workingDays(@Query() _query: unknown): Promise<WorkingDaysDto> {
-    throw new Error('not implemented');
+  workingDays(@Query() query: unknown): Promise<WorkingDaysDto> {
+    return this.calendar.workingDays(parseOr400(WorkingDaysQuerySchema, query));
   }
 
   @Get('weekend-rules')
   @Can('calendar.read')
   listWeekendRules(): Promise<WeekendRuleDto[]> {
-    throw new Error('not implemented');
+    return this.calendar.listWeekendRules();
   }
 
   @Put('weekend-rules')
   @Can('calendar.manage')
-  putWeekendRule(@Body() _body: unknown): Promise<WeekendRuleDto[]> {
-    throw new Error('not implemented');
+  putWeekendRule(@Body() body: unknown): Promise<WeekendRuleDto[]> {
+    return this.calendar.putWeekendRule(parseOr400(PutWeekendRuleBodySchema, body));
   }
 
   @Get('holidays')
   @Can('calendar.read')
-  holidayYear(@Query() _query: unknown): Promise<HolidayYearDto> {
-    throw new Error('not implemented');
+  holidayYear(@Query() query: unknown): Promise<HolidayYearDto> {
+    return this.holidays.year(parseOr400(HolidayYearQuerySchema, query).bsYear);
   }
 
   @Post('holidays')
   @Can('calendar.manage')
-  createHoliday(
-    @Headers('idempotency-key') _idempotencyKey: string | undefined,
-    @Body() _body: unknown,
-  ): Promise<HolidayDto> {
-    throw new Error('not implemented');
+  createHoliday(@Headers('idempotency-key') idempotencyKey: string | undefined, @Body() body: unknown): Promise<HolidayDto> {
+    const key = requireIdempotencyKey(idempotencyKey);
+    return this.holidays.create(parseOr400(CreateHolidayBodySchema, body), key);
   }
 
   @Patch('holidays/:id')
   @Can('calendar.manage')
-  updateHoliday(@Param('id', ParseUUIDPipe) _id: string, @Body() _body: unknown): Promise<HolidayDto> {
-    throw new Error('not implemented');
+  updateHoliday(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown): Promise<HolidayDto> {
+    return this.holidays.update(id, parseOr400(UpdateHolidayBodySchema, body));
   }
 
   @Delete('holidays/:id')
   @HttpCode(204)
   @Can('calendar.manage')
-  deleteHoliday(@Param('id', ParseUUIDPipe) _id: string, @Query() _query: unknown): Promise<void> {
-    throw new Error('not implemented');
+  deleteHoliday(@Param('id', ParseUUIDPipe) id: string, @Query() query: unknown): Promise<void> {
+    return this.holidays.remove(id, parseOr400(DeleteHolidayQuerySchema, query).expectedVersion);
   }
 
   @Post('years/:bsYear/publish')
   @HttpCode(200)
   @Can('calendar.manage')
-  publishYear(@Param('bsYear') _bsYear: string): Promise<HolidayYearDto> {
-    throw new Error('not implemented');
+  publishYear(@Param('bsYear') bsYear: string): Promise<HolidayYearDto> {
+    return this.holidays.publish(parseOr400(BsYearSchema, bsYear));
   }
 }
