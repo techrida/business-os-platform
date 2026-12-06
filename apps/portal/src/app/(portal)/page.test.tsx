@@ -58,7 +58,11 @@ beforeEach(() => {
   }
   m.redirect.mockClear();
   m.loadPortalTodos.mockResolvedValue([
-    { id: 'core.invoices-due:i-1', title: 'Invoice I-1 due today', href: '/payments/new?invoice=i-1' },
+    {
+      id: 'core.invoices-due:i-1',
+      title: 'Invoice I-1 due today',
+      href: '/payments/new?invoice=i-1',
+    },
   ]);
   m.homeProjects.mockResolvedValue([project]);
   m.recentDocuments.mockResolvedValue([
