@@ -175,6 +175,8 @@ export function toContactDto(row: ContactRow, phones: PartyPhone[]): ContactDto 
     phones,
     title: row.title,
     isPrimary: row.isPrimary,
+    receivesBilling: row.receivesBilling,
+    removedAt: row.removedAt === null ? null : iso(row.removedAt),
     version: row.version,
   };
 }
@@ -611,7 +613,7 @@ export class CustomersService {
             tx,
             scope,
             customer.id,
-            { ...contact, isPrimary: true },
+            { ...contact, isPrimary: true, receivesBilling: false },
             now,
           );
           return { status: 201, response: customer };
@@ -1125,6 +1127,7 @@ export class CustomersService {
             eq(customerContacts.tenantId, scope.tenantId),
             eq(customerContacts.customerId, customerId),
             isNotNull(customerContacts.emailNorm),
+            isNull(customerContacts.removedAt),
           ),
         )
         .limit(1);
@@ -1141,6 +1144,7 @@ export class CustomersService {
           country: body.country,
           title: body.title ?? null,
           isPrimary: body.isPrimary,
+          receivesBilling: body.receivesBilling,
           version: 1,
           createdAt: now,
           updatedAt: now,
