@@ -430,3 +430,64 @@ describe('periods and years refuse overlaps and broken states', () => {
     );
   });
 });
+
+/** A gl_books row; opened_at and opened_by are set only when the state is live. */
+async function insertBooks(
+  scope: Scope,
+  { state = 'setup', userId = null }: { state?: string; userId?: string | null } = {},
+): Promise<void> {
+  const live = state === 'live';
+  await inTx(app, scope, (c) =>
+    c.query(
+      `INSERT INTO app.gl_books (tenant_id, organization_id, state, opened_at, opened_by)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [scope.tenantId, scope.organizationId, state, live ? new Date() : null, live ? userId : null],
+    ),
+  );
+}
+
+describe('gl_books only moves forward', () => {
+  it('refuses live books without an opener', async () => {
+    const scope = await newScope();
+    await expect(
+      inTx(app, scope, (c) =>
+        c.query(
+          `INSERT INTO app.gl_books (tenant_id, organization_id, state) VALUES ($1, $2, 'live')`,
+          [scope.tenantId, scope.organizationId],
+        ),
+      ),
+    ).rejects.toMatchObject(check('gl_books_live_check'));
+  });
+
+  it('keeps gl_books moving forward only', async () => {
+    const scope = await newScope();
+    const userId = await staffUser(scope);
+    await insertBooks(scope, { state: 'trial' });
+    const run = (text: string, params: unknown[] = []) =>
+      inTx(app, scope, (c) => c.query(text, [scope.tenantId, ...params]));
+    await expect(run('DELETE FROM app.gl_books WHERE tenant_id = $1')).rejects.toMatchObject(
+      check('gl_books_no_delete'),
+    );
+    await expect(
+      run(`UPDATE app.gl_books SET state = 'setup' WHERE tenant_id = $1`),
+    ).rejects.toMatchObject(check('gl_books_state_backwards'));
+    await run('UPDATE app.gl_books SET current_generation = 3 WHERE tenant_id = $1');
+    await expect(
+      run('UPDATE app.gl_books SET current_generation = 2 WHERE tenant_id = $1'),
+    ).rejects.toMatchObject(check('gl_books_generation_backwards'));
+    await run(
+      `UPDATE app.gl_books SET stock_valuation_start_date = '2026-08-01' WHERE tenant_id = $1`,
+    );
+    await expect(
+      run(`UPDATE app.gl_books SET stock_valuation_start_date = '2026-09-01' WHERE tenant_id = $1`),
+    ).rejects.toMatchObject(check('gl_books_stock_valuation_start_fixed'));
+    await run(
+      `UPDATE app.gl_books SET state = 'live', opened_at = now(), opened_by = $2,
+         books_start_date = '2026-07-17' WHERE tenant_id = $1`,
+      [userId],
+    );
+    await expect(
+      run(`UPDATE app.gl_books SET books_start_date = '2026-08-17' WHERE tenant_id = $1`),
+    ).rejects.toMatchObject(check('gl_books_books_start_fixed'));
+  });
+});
