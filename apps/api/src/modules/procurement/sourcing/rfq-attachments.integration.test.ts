@@ -128,7 +128,7 @@ beforeAll(async () => {
   const documents = new DocumentsService(
     db,
     {} as StorageAdapter,
-    new SignedLinks('rfq-attachments-test-signing-key-000000000', {
+    new SignedLinks('an-integration-test-secret-of-32-plus-chars', {
       claim: () => Promise.resolve(true),
     }),
     { add: vi.fn().mockResolvedValue({}) } as unknown as Queue,
