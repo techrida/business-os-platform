@@ -113,4 +113,10 @@ describe.sequential('the bos_system role', () => {
     });
     expect(await probeTableExists()).toBe(false);
   });
+
+  it('an absent role is rejected', async () => {
+    const result = await probeSystemRole(testDb.urlFor('bos_nobody', 'x'), testDb.ownerUrl);
+    expect(result.ok).toBe(false);
+    expect(result.failures).toEqual([{ check: 'connect', detail: 'cannot connect as bos_system' }]);
+  });
 });
