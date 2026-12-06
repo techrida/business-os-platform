@@ -65,4 +65,22 @@ describe('SYSTEM_DB', () => {
       await moduleRef.close();
     }
   });
+
+  it('SYSTEM_DB cannot write', async () => {
+    const moduleRef = await compileDbModule({ NODE_ENV: 'test', DATABASE_SYSTEM_URL: testDb.systemUrl });
+    try {
+      const pool = moduleRef.get<Pool>(SYSTEM_POOL);
+      await expect(
+        pool.query('INSERT INTO app.tenants (id) VALUES (gen_random_uuid())'),
+      ).rejects.toMatchObject({ code: '42501' });
+      const systemDb = moduleRef.get<SystemDb>(SYSTEM_DB);
+      // Read-only by type too: never called, only compiled.
+      const writeAttempt = () =>
+        // @ts-expect-error SystemDb has no insert
+        systemDb.insert(tenants);
+      expect(typeof writeAttempt).toBe('function');
+    } finally {
+      await moduleRef.close();
+    }
+  });
 });
