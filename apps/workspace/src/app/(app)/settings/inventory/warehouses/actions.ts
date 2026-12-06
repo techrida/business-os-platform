@@ -69,10 +69,17 @@ function statusOf(error: unknown): number | null {
   return null;
 }
 
+function errorCodeOf(error: unknown): string | null {
+  if (typeof error !== 'object' || error === null || !('body' in error)) return null;
+  const body = ErrorBodySchema.safeParse(error.body);
+  return body.success ? body.data.error.code : null;
+}
+
 /**
- * A refused write as form state. A 409 on a field that must be unique becomes that field's message;
- * a 422 whose details name submitted fields puts each message under its field; anything else is one
- * sentence (403 names what the user may not do).
+ * A refused write as form state. A 409 `conflict` on a field that must be unique becomes that field's
+ * message (another 409, such as a warehouse retired meanwhile, keeps the API's sentence); a 422 whose
+ * details name submitted fields puts each message under its field; anything else is one sentence
+ * (403 names what the user may not do).
  */
 function refused(
   error: unknown,
@@ -81,7 +88,7 @@ function refused(
   uniqueField?: { name: string; message: string },
 ): ActionState {
   const status = statusOf(error);
-  if (status === 409 && uniqueField) {
+  if (status === 409 && uniqueField && errorCodeOf(error) === 'conflict') {
     return {
       ...fail(uniqueField.message, fields),
       fieldErrors: { [uniqueField.name]: uniqueField.message },

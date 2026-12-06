@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { CountrySelect } from '@/components/ui/country-select';
 import { ConfirmDialog, Dialog, DialogClose } from '@/components/ui/dialog';
-import { Field, Input } from '@/components/ui/field';
+import { Field, Input, Textarea } from '@/components/ui/field';
 import { toast } from '@/components/ui/toast';
 import { Tooltip } from '@/components/ui/tooltip';
 
@@ -70,6 +70,8 @@ function WarehouseForm(
   const [country, setCountry] = useState<CountryCode>(
     stored && isCountryCode(stored.country) ? stored.country : 'NP',
   );
+  // Held in state: React resets the form after each action, and a refused save must keep the tick.
+  const [makeDefault, setMakeDefault] = useState(false);
   // A saved warehouse closes the dialog, which unmounts its FormStatus, so the success toast is raised here.
   const [state, formAction, pending] = useActionState(
     async (previous: ActionState, formData: FormData) => {
@@ -146,10 +148,11 @@ function WarehouseForm(
         </Field>
         <Field label="Address" optional error={state.fieldErrors?.line}>
           {(control) => (
-            <Input
+            <Textarea
               name="line"
+              rows={2}
               defaultValue={kept('line', stored?.line ?? '')}
-              autoComplete="off"
+              autoComplete="street-address"
               maxLength={ADDRESS_LINE_MAX}
               {...control}
             />
@@ -180,7 +183,8 @@ function WarehouseForm(
         </Field>
         {editing?.isDefault ? null : (
           <label>
-            <Checkbox name="isDefault" /> Make this the default warehouse
+            <Checkbox name="isDefault" checked={makeDefault} onCheckedChange={setMakeDefault} />{' '}
+            Make this the default warehouse
           </label>
         )}
         <FormStatus state={state} pending={pending} successToast={false} />

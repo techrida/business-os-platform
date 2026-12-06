@@ -59,7 +59,9 @@ describe('warehouse dialogs', () => {
       expect(text).toContain(label);
     }
     for (const name of ['code', 'name', 'line', 'city']) {
-      expect(document.querySelector<HTMLInputElement>(`input[name="${name}"]`)?.value).toBe('');
+      expect(
+        document.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${name}"]`)?.value,
+      ).toBe('');
     }
     expect(button('Cancel', dialog()!)).not.toBeNull();
     expect(button('Save warehouse', dialog()!)).not.toBeNull();
