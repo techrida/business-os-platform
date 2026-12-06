@@ -154,11 +154,17 @@ describe('employee routes in the real app', () => {
         },
       });
     expect(personal.status, show(personal)).toBe(200);
+    const query = { entityType: 'employees', entityId: created.id, limit: 500 };
+
+    // The trail holds the employee's rows (the founder sees them), so the finance read below is not vacuous.
+    const full = await t.http().get('/v1/audit').query(query).set('authorization', founder);
+    expect(full.status, show(full)).toBe(200);
+    expect((full.body as { items: unknown[] }).items.length).toBeGreaterThan(0);
 
     const res = await t
       .http()
       .get('/v1/audit')
-      .query({ entityType: 'employees', entityId: created.id, limit: 500 })
+      .query(query)
       .set('authorization', await auth('finance'));
     expect(res.status, show(res)).toBe(200);
     for (const raw of (res.body as { items: unknown[] }).items) {
