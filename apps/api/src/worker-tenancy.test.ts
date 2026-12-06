@@ -11,10 +11,9 @@ import {
   PortalLoginPolicyReconciler,
 } from './modules/portal-access/portal-login-policy.reconciler';
 import { EVIDENCE_SWEEP_JOB, EvidenceSweepProcessor } from './modules/evidence/evidence-sweeper';
-import { INVOICE_RENDER_ONE_JOB } from './modules/invoices/render/invoice-render.nudge';
 import {
   INVOICE_RENDER_SWEEP_JOB,
-  InvoiceRenderProcessor,
+  invoiceRenderHandler,
 } from './modules/invoices/render/invoice-render.sweeper';
 import {
   PARTY_IMPORT_EXPIRY_SWEEP_JOB,
@@ -101,7 +100,6 @@ describe('sweeps', () => {
   const rows: [string, ProcessorClass, string, string, unknown][] = [
     ['approvals', ApprovalsSlaProcessor, 'tick', SLA_JOB, undefined],
     ['evidence.sweep', EvidenceSweepProcessor, 'sweep', EVIDENCE_SWEEP_JOB, { removed: 0 }],
-    ['invoice.render', InvoiceRenderProcessor, 'sweep', INVOICE_RENDER_SWEEP_JOB, undefined],
     [
       'party-import.expiry',
       PartyImportExpiryProcessor,
@@ -144,6 +142,7 @@ describe('sweeps', () => {
   // run with its own old sweep name.
   const renderSweepRows: [DocumentRenderKind, RenderHandlerFor, string][] = [
     ['quotation', quotationRenderHandler, QUOTATION_RENDER_SWEEP_JOB],
+    ['invoice', invoiceRenderHandler, INVOICE_RENDER_SWEEP_JOB],
   ];
 
   it.each(renderSweepRows)(
@@ -187,7 +186,6 @@ describe('payload jobs', () => {
   const B_ORG = FAKE_SCOPE_B.organizationId;
   const ID = '00000000-0000-4000-8000-0000000000c1';
   const renderRows: [string, ProcessorClass, string, string][] = [
-    ['invoice.render one', InvoiceRenderProcessor, 'renderNow', INVOICE_RENDER_ONE_JOB],
     ['purchase-order.render one', PurchaseOrderRenderProcessor, 'renderNow', PO_RENDER_ONE_JOB],
   ];
 
@@ -212,6 +210,7 @@ describe('payload jobs', () => {
 
   const renderOneRows: [DocumentRenderKind, RenderHandlerFor, string][] = [
     ['quotation', quotationRenderHandler, 'renderOne'],
+    ['invoice', invoiceRenderHandler, 'renderNow'],
   ];
 
   it.each(renderOneRows)(
