@@ -221,7 +221,7 @@ export class TenantRunner {
       const actor = systemActor(job);
       tenants += 1;
       try {
-        await fn(scope, actor);
+        await runWithTenantScope(tenantId, () => fn(scope, actor));
       } catch (error) {
         // One tenant's failure must not stop the sweep for the others.
         const message = error instanceof Error ? error.message : String(error);
