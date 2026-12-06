@@ -65,7 +65,7 @@ RUN --mount=type=cache,id=bos-pnpm-store,target=/pnpm-store \
 # file needs its name in the delete above).
 RUN test -z "$(find apps/api/dist \( -name '*.map' -o -name '*fake*' -o -name '*fixture*' -o -name 'harness.js*' \
       -o -name '*-test-rows.js*' -o -name 'probe-clamd.js*' -o -name '*.seed.js*' -o -name '*.test.js*' \
-      -o -name '*.cross-tenant.js*' \))" \
+      -o -name '*.cross-tenant.js*' -o -path 'apps/api/dist/testing/*' \))" \
  && test -f apps/api/dist/main.js \
  && test -f apps/api/dist/worker.js \
  && test -f /out/node_modules/@bos/db/dist/index.js \
