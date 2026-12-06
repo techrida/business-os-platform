@@ -12,6 +12,8 @@ import { ConflictException, Inject, Injectable, NotFoundException, Optional } fr
 import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
+import { scopeWhereFor } from '../../../platform/authz/authz.service';
+import type { Principal } from '../../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { withIdempotency } from '../../../platform/db/idempotency';
 import { READ_ONLY, withTx, type TxScope } from '../../../platform/db/tx';
@@ -53,15 +55,21 @@ export interface BillSubmissionDto {
 export interface InvoiceDuplicateDto {
   kind: 'bill' | 'submission';
   id: string;
-  /** The bill's number (null until it is numbered); always null for a submission, which has none. */
+  /** The bill's number (null until it is numbered, and null when `readable` is false); always null for a submission. */
   number: string | null;
   vendorInvoiceNo: string;
+  /** The status; `'hidden'` when `readable` is false. */
   status: string;
-  /** A bill's total incl. VAT, or a submission's claimed total; null when unknown. */
+  /** A bill's total incl. VAT, or a submission's claimed total; null when unknown or when `readable` is false. */
   amount: string | null;
   currency: string | null;
   /** When the bill was entered or the submission received. */
   at: string;
+  /**
+   * False for a bill outside the caller's payables.bill.read reach (an `own` grant reaches only the bills its
+   * holder entered): then number, amount and currency are null and status is 'hidden'. Always true for a submission.
+   */
+  readable: boolean;
 }
 
 /** The bill dedup key's normalisation (vendor_bills.invoice_no_norm), applied to any invoice number column. */
@@ -97,7 +105,7 @@ export class BillSubmissionsService {
   async list(
     query: ListBillSubmissionsQuery = { offset: 0 },
   ): Promise<{ rows: BillSubmissionDto[]; total: number }> {
-    const { scope, actor } = this.caller.current();
+    const { scope, actor, principal } = this.caller.current();
     return withTx(
       this.db,
       scope,
@@ -157,6 +165,7 @@ export class BillSubmissionsService {
         const duplicates = await this.duplicatesOf(
           tx,
           scope,
+          principal,
           rows.map((r) => r.sub),
         );
         const claims = await this.claimsOf(scope, [
@@ -198,11 +207,13 @@ export class BillSubmissionsService {
   /**
    * For each submission, the earlier bills and other live submissions of its vendor with the same normalised
    * invoice number, in the acting entity. Rejected ones are left out; a converted submission is represented by
-   * its bill. Read-only.
+   * its bill. A bill the caller's payables.bill.read does not reach is listed without its number, status or amount
+   * (FR-5). Read-only.
    */
   private async duplicatesOf(
     tx: DbTransaction,
     scope: TxScope,
+    principal: Principal,
     subs: readonly (typeof vendorBillSubmissions.$inferSelect)[],
   ): Promise<Map<string, InvoiceDuplicateDto[]>> {
     const out = new Map<string, InvoiceDuplicateDto[]>();
@@ -226,6 +237,7 @@ export class BillSubmissionsService {
           amount: sql<string>`(${vendorBills.netTotal} + ${vendorBills.vatTotal})::text`,
           currency: vendorBills.currency,
           at: vendorBills.createdAt,
+          readable: sql<boolean>`coalesce(${scopeWhereFor(principal, vendorBills, 'payables.bill.read')}, false)`,
         })
         .from(vendorBills)
         .where(
@@ -266,16 +278,31 @@ export class BillSubmissionsService {
       const found: InvoiceDuplicateDto[] = [
         ...bills
           .filter((b) => b.vendorId === k.vendorId && b.norm === k.norm)
-          .map((b) => ({
-            kind: 'bill' as const,
-            id: b.id,
-            number: b.number,
-            vendorInvoiceNo: b.vendorInvoiceNo,
-            status: b.status,
-            amount: b.amount,
-            currency: b.currency,
-            at: b.at.toISOString(),
-          })),
+          .map((b): InvoiceDuplicateDto =>
+            b.readable
+              ? {
+                  kind: 'bill',
+                  id: b.id,
+                  number: b.number,
+                  vendorInvoiceNo: b.vendorInvoiceNo,
+                  status: b.status,
+                  amount: b.amount,
+                  currency: b.currency,
+                  at: b.at.toISOString(),
+                  readable: true,
+                }
+              : {
+                  kind: 'bill',
+                  id: b.id,
+                  number: null,
+                  vendorInvoiceNo: b.vendorInvoiceNo,
+                  status: 'hidden',
+                  amount: null,
+                  currency: null,
+                  at: b.at.toISOString(),
+                  readable: false,
+                },
+          ),
         ...others
           .filter((o) => o.id !== k.id && o.vendorId === k.vendorId && o.norm === k.norm)
           .map((o) => ({
@@ -287,6 +314,7 @@ export class BillSubmissionsService {
             amount: null,
             currency: null,
             at: o.at.toISOString(),
+            readable: true,
           })),
       ];
       if (found.length > 0) out.set(k.id, found);

@@ -10,8 +10,9 @@ import { METHOD_LABEL, PAYMENT_STATUS_LOOK } from './payment-status';
 /**
  * The customer's own payments as a table: receipt number (once verified), date, method, reference,
  * amount and status. Only the fields of `PortalPaymentListItem` are read, so nothing about who
- * verified a payment or how it was allocated can show. The status is the server's. The table
- * scrolls sideways in its frame on a narrow screen, and a long reference wraps.
+ * verified a payment or how it was allocated can show. The status is the server's. The rejection
+ * reason shows only when the company shares it. The table scrolls sideways in its frame on a narrow
+ * screen, and a long reference wraps.
  */
 export function PaymentList({
   items,
@@ -51,6 +52,9 @@ export function PaymentList({
                 <td className={`${styles.num} ${styles.nowrap}`}>{money(p.amount, p.currency)}</td>
                 <td>
                   <Badge tone={look.tone}>{look.label}</Badge>
+                  {p.status === 'rejected' && p.rejectionReason !== null ? (
+                    <p className={styles.description}>Rejection reason: {p.rejectionReason}</p>
+                  ) : null}
                 </td>
               </tr>
             );

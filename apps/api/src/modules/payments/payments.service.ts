@@ -76,9 +76,12 @@ import { updateVersioned, withIdempotency } from '../../platform/db/idempotency'
 import { withTx, type Actor, type TxScope, READ_ONLY } from '../../platform/db/tx';
 import { currentPrincipal } from '../../platform/tenancy/request-context';
 import { searchPage, sumByCurrency } from '../../platform/list';
+import { NotifyService } from '../../platform/notify/notify.service';
 import { MoneyService } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import { LedgerService } from '../ledger/ledger.service';
+import { intendedInvoicesOf, saveIntendedInvoices } from './intended-invoices';
+import { notifyPaymentDecision, paymentNoticesOn } from './notify-decision';
 import { PAYMENT_INTAKE_OWNER_TYPE, paymentRef } from './payment-owner.policy';
 import { bankReferenceKey, sameReferencePayments } from './payments.rules';
 
@@ -228,6 +231,7 @@ export class PaymentsService {
     private readonly numbering: NumberingService,
     private readonly audit: AuditService,
     private readonly ledger: LedgerService,
+    private readonly notify: NotifyService,
     @Optional()
     @Inject(PAYMENTS_CLOCK)
     private readonly clock: () => Date = () => new Date(),
@@ -515,7 +519,7 @@ export class PaymentsService {
     return withTx(this.db, scope, actor, async (tx) => {
       const done = await withIdempotency(
         tx,
-        { command: `payment.submit.${channel}`, key: idempotencyKey, body },
+        { command: `payment.submit.${channel}`, key: idempotencyKey, body: hashedBody(body) },
         async () => ({
           status: 201,
           response: await this.submitInTx(tx, scope, actor, body, channel),
@@ -582,6 +586,11 @@ export class PaymentsService {
         createdBy: userId,
       })),
     );
+    await saveIntendedInvoices(tx, scope, {
+      paymentId: row.id,
+      customerPartyId: body.customerId,
+      invoiceIds: body.intendedInvoiceIds,
+    });
     await this.audit.record(tx, {
       action: 'payment.submitted',
       entityType: AUDIT_ENTITY,
@@ -605,9 +614,17 @@ export class PaymentsService {
     body: VerifyPaymentBody,
     idempotencyKey: string,
   ): Promise<PaymentDto> {
-    return this.command(scope, actor, 'payment.verify', paymentId, body, idempotencyKey, (tx) =>
-      this.verifyInTx(tx, scope, actor, paymentId, body),
+    const dto = await this.command(
+      scope,
+      actor,
+      'payment.verify',
+      paymentId,
+      body,
+      idempotencyKey,
+      (tx) => this.verifyInTx(tx, scope, actor, paymentId, body),
     );
+    await this.notify.nudge();
+    return dto;
   }
 
   async reject(
@@ -617,14 +634,39 @@ export class PaymentsService {
     body: RejectPaymentBody,
     idempotencyKey: string,
   ): Promise<PaymentDto> {
-    return this.command(scope, actor, 'payment.reject', paymentId, body, idempotencyKey, (tx) =>
-      this.decideInTx(tx, scope, actor, paymentId, body.expectedVersion, (row) => {
-        this.authz.assert('payment.verify', paymentRef(this.head(row)));
-        const reason = body.reason.trim();
-        if (reason === '') throw unprocessable('reason_required', 'A rejection needs a reason');
-        return { status: 'rejected' as const, rejectionReason: reason };
-      }),
+    const done = await this.command(
+      scope,
+      actor,
+      'payment.reject',
+      paymentId,
+      body,
+      idempotencyKey,
+      async (tx) => {
+        // Read before the UPDATE, in this transaction: the stamp is frozen with the rejection (payments_guard).
+        const shared = await paymentNoticesOn(tx, scope);
+        const dto = await this.decideInTx(
+          tx,
+          scope,
+          actor,
+          paymentId,
+          body.expectedVersion,
+          (row) => {
+            this.authz.assert('payment.verify', paymentRef(this.head(row)));
+            const reason = body.reason.trim();
+            if (reason === '') throw unprocessable('reason_required', 'A rejection needs a reason');
+            return {
+              status: 'rejected' as const,
+              rejectionReason: reason,
+              rejectionReasonShared: shared,
+            };
+          },
+        );
+        await notifyPaymentDecision(tx, scope, this.notify, { paymentId, decision: 'rejected' });
+        return dto;
+      },
     );
+    await this.notify.nudge();
+    return done;
   }
 
   /** The submitter takes back its own submitted payment (staff here, the customer through U13). */
@@ -775,6 +817,10 @@ export class PaymentsService {
       before: { status: row.status },
       after: { status: updated.status, number: updated.number, openItemId: item.id },
     });
+    await notifyPaymentDecision(tx, scope, this.notify, {
+      paymentId: row.id,
+      decision: 'verified',
+    });
     return this.toDto(tx, scope, updated);
   }
 
@@ -785,7 +831,11 @@ export class PaymentsService {
     _actor: Actor,
     paymentId: string,
     expectedVersion: number,
-    decide: (row: PaymentRow) => { status: 'rejected' | 'withdrawn'; rejectionReason?: string },
+    decide: (row: PaymentRow) => {
+      status: 'rejected' | 'withdrawn';
+      rejectionReason?: string;
+      rejectionReasonShared?: boolean;
+    },
   ): Promise<PaymentDto> {
     const row = await this.lockPayment(tx, scope, paymentId);
     const change = decide(row);
@@ -802,7 +852,11 @@ export class PaymentsService {
       entityType: AUDIT_ENTITY,
       entityId: row.id,
       before: { status: row.status },
-      after: { status: updated.status, rejectionReason: updated.rejectionReason },
+      after: {
+        status: updated.status,
+        rejectionReason: updated.rejectionReason,
+        rejectionReasonShared: updated.rejectionReasonShared,
+      },
     });
     return this.toDto(tx, scope, updated);
   }
@@ -1197,9 +1251,12 @@ export class PaymentsService {
       verifiedBy: row.verifiedBy,
       verifiedAt: row.verifiedAt?.toISOString() ?? null,
       rejectionReason: row.rejectionReason,
+      rejectionReasonShared: row.rejectionReasonShared,
+      paymentNoticesOn: await paymentNoticesOn(tx, scope),
       number: row.number,
       fiscalYear: row.fiscalYear,
       proofDocumentIds: await this.proofIds(tx, scope, row.id),
+      intendedInvoices: await intendedInvoicesOf(tx, scope, row.id),
       unallocatedAmount: money2(open ?? '0'),
       ...(caller === undefined ? {} : { can: paymentCapabilities(caller, row) }),
       version: row.version,
@@ -1207,4 +1264,13 @@ export class PaymentsService {
       updatedAt: row.updatedAt.toISOString(),
     };
   }
+}
+
+/**
+ * The submit body as the idempotency hash sees it. An empty `intendedInvoiceIds` (C18's default) is left out, so a
+ * retry of a request first sent before C18, whose stored hash has no such field, still replays instead of a 422.
+ */
+function hashedBody(body: SubmitPaymentBody): unknown {
+  const { intendedInvoiceIds, ...rest } = body;
+  return intendedInvoiceIds.length === 0 ? rest : body;
 }

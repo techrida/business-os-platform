@@ -46,6 +46,12 @@ const DOCUMENT_STYLE_SQL = readFileSync(
   'utf8',
 );
 
+/** 0871 adds payment_term_snapshot, written at submit, and its own freeze trigger (C18). */
+const PAYMENT_TERM_SNAPSHOT_SQL = readFileSync(
+  new URL('../migrations/0871_quotation_payment_term_snapshot.sql', import.meta.url),
+  'utf8',
+);
+
 /** 0047 adds the terms_and_conditions column and replaces the freeze function with the 0016 body plus that column. */
 const TERMS_SQL = readFileSync(
   new URL('../migrations/0047_quotation_terms_conditions.sql', import.meta.url),
@@ -236,7 +242,8 @@ ${TERMS_SQL}
 ${DEPARTMENT_SQL}
 ${RENDER_ATTEMPTS_SQL}
 ${TERMS_FACTS_SQL}
-${TEMPLATE_SQL}`);
+${TEMPLATE_SQL}
+${PAYMENT_TERM_SNAPSHOT_SQL}`);
   // 0045 writes its check unquoted (app.quotation_versions), which parseSql does not read. The Drizzle table
   // declares it, so name it here instead of leaving the shape test red.
   parsed
@@ -395,6 +402,21 @@ ${TEMPLATE_SQL}`);
     );
     expect(DOCUMENT_STYLE_SQL).toContain(
       `NEW."document_style" IS NOT NULL AND OLD."status" IN ('draft', 'returned')`,
+    );
+  });
+
+  it('0871 keeps payment_term_snapshot out of the freeze list and guards it with its own trigger', () => {
+    expect(QUOTATION_VERSION_UPDATABLE_COLUMNS).toContain('payment_term_snapshot');
+    expect(QUOTATION_VERSION_MATERIAL_COLUMNS).not.toContain('payment_term_snapshot');
+    expect(PAYMENT_TERM_SNAPSHOT_SQL).not.toMatch(
+      /CREATE (OR REPLACE )?FUNCTION "app"\."quotation_versions_guard"/,
+    );
+    expect(currentGuardBody()).not.toContain('payment_term_snapshot');
+    expect(PAYMENT_TERM_SNAPSHOT_SQL).toContain(
+      `CREATE TRIGGER "quotation_versions_payment_term_snapshot_guard" BEFORE UPDATE ON "app"."quotation_versions"`,
+    );
+    expect(PAYMENT_TERM_SNAPSHOT_SQL).toContain(
+      `CONSTRAINT = 'quotation_versions_payment_term_snapshot_frozen_check'`,
     );
   });
 

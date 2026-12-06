@@ -139,6 +139,7 @@ export const QUOTATION_VERSION_UPDATABLE_COLUMNS = [
   'render_attempts',
   'document_style',
   'template_snapshot',
+  'payment_term_snapshot',
   'superseded_by_version_id',
   'cancel_reason',
   'submitted_at',
@@ -402,6 +403,8 @@ export const quotationVersions = appSchema.table(
     termsDeviation: jsonb('terms_deviation'),
     /** The TemplateSnapshot of @bos/contracts, captured with document_style at the first render (0865). */
     templateSnapshot: jsonb('template_snapshot'),
+    /** The payment term as it was at submit (PaymentTermSnapshot of @bos/contracts), frozen after (0871). */
+    paymentTermSnapshot: jsonb('payment_term_snapshot'),
     supersedesVersionId: uuid('supersedes_version_id'),
     supersededByVersionId: uuid('superseded_by_version_id'),
     revisionReason: text('revision_reason'),
@@ -595,6 +598,10 @@ export const quotationVersions = appSchema.table(
     check(
       'quotation_versions_template_snapshot_check',
       sql`${t.templateSnapshot} IS NULL OR jsonb_typeof(${t.templateSnapshot}) = 'object'`,
+    ),
+    check(
+      'quotation_versions_payment_term_snapshot_check',
+      sql`${t.paymentTermSnapshot} IS NULL OR jsonb_typeof(${t.paymentTermSnapshot}) = 'object'`,
     ),
     check('quotation_versions_version_check', sql`${t.version} >= 1`),
   ],

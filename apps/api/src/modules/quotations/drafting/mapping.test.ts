@@ -107,6 +107,7 @@ const version = (over: Partial<VersionRow> = {}): VersionRow => ({
   nonStandardTermsNote: null,
   termsDeviation: null,
   templateSnapshot: null,
+  paymentTermSnapshot: null,
   renderAttempts: 0,
   supersedesVersionId: null,
   supersededByVersionId: null,

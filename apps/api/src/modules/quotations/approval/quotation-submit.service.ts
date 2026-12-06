@@ -50,6 +50,7 @@ import { withTx, type Actor, type TxScope } from '../../../platform/db/tx';
 import { readSetting, SettingsService } from '../../../platform/settings/settings.service';
 import { ApprovalsNotify } from '../../approvals/ports';
 import { ApprovalsService } from '../../approvals/requests.service';
+import { defaultScheduleFor } from '../../sales-orders/rules';
 import { versionVisibleTo } from '../drafting/cost-visibility';
 import { paymentScheduleAmounts } from '../drafting/payment-schedule';
 import {
@@ -75,6 +76,7 @@ import {
   materialFieldsOf,
   snapshotSha256,
 } from './quotation-approval-snapshot';
+import { paymentTermSnapshotOf } from './payment-term-snapshot';
 import { QuotationSubmitCaller } from './quotation-submit.caller';
 import { QUOTATION_VERSION_DOCUMENT_TYPE } from './quotation-version.subject';
 
@@ -180,7 +182,7 @@ export function assertNoZeroInstalment(
   totals: { total: string; amountNpr: string },
   currency: string,
   paymentSchedule: unknown,
-  /** The company's default schedule (`sales.default_schedule`): what an order bills on when the quotation has none. */
+  /** The company's default schedule for the sale kind (`defaultScheduleFor`): what an order bills on when the quotation has none. */
   fallbackSchedule: readonly { label: string; percent: string }[] = [],
 ): void {
   const own = PaymentMilestoneSchema.array().parse(paymentSchedule);
@@ -455,7 +457,10 @@ export class QuotationSubmitService {
       priced.columns,
       version.currency,
       version.paymentSchedule,
-      await this.settings.get(scope, 'sales.default_schedule'),
+      defaultScheduleFor(
+        await this.settings.get(scope, 'sales.default_schedule_by_kind'),
+        quotation.supplyType,
+      ),
     );
     const deviation = keepDetectedAt(
       TermsDeviationSchema.nullable().parse(version.termsDeviation),
@@ -546,6 +551,7 @@ export class QuotationSubmitService {
 
     // One statement moves the status and writes both hashes with the FX snapshot and NPR amounts (S2's
     // quotation_versions_snapshot_check); the priced values are the read-back ones, so nothing material changes.
+    const termSnapshot = await paymentTermSnapshotOf(tx, scope, version.paymentTermId);
     const submitted = await updateVersioned(tx, quotationVersions, version.id, repriced.version, {
       status: 'submitted',
       fxRate: repriced.fxRate,
@@ -555,6 +561,7 @@ export class QuotationSubmitService {
       nprTaxableAmount: repriced.nprTaxableAmount,
       contentSha256: contentHash,
       snapshotSha256: snapshotHash,
+      paymentTermSnapshot: termSnapshot,
       submittedAt: i.now,
       updatedAt: i.now,
     });
