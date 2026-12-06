@@ -1,8 +1,9 @@
 -- 0306_webhook_subscriptions: the outside addresses an administrator asks Business OS to call when a domain event
 -- happens (unit X-S04). One row per webhook, per legal entity. The signing secret is sealed with the field cipher
--- (context webhook_subscriptions:<id>) and redacted from the audit trail. "Delete" sets deleted_at and keeps the row,
--- so its deliveries stay linked. Tenant isolation: the composite keys below and the tenant policy of 0300 (last
--- statement). No row is created here: nothing is delivered until an administrator adds a webhook.
+-- (context webhook_subscriptions:<id>); it and the url (which often carries a token, R-75) are redacted from the
+-- audit trail. "Delete" sets deleted_at and keeps the row, so its deliveries stay linked. Tenant isolation: the
+-- composite keys below and the tenant policy of 0300 (last statement). No row is created here: nothing is delivered
+-- until an administrator adds a webhook.
 
 SET LOCAL lock_timeout = '5s';
 --> statement-breakpoint
@@ -34,6 +35,6 @@ CREATE TABLE "app"."webhook_subscriptions" (
 --> statement-breakpoint
 CREATE UNIQUE INDEX "webhook_subscriptions_tenant_org_name_unique" ON "app"."webhook_subscriptions" USING btree ("tenant_id","organization_id","name") WHERE "deleted_at" IS NULL;
 --> statement-breakpoint
-SELECT audit.attach('app.webhook_subscriptions', ARRAY['secret_ciphertext']);
+SELECT audit.attach('app.webhook_subscriptions', ARRAY['secret_ciphertext', 'url']);
 --> statement-breakpoint
 SELECT app.enable_tenant_rls('app.webhook_subscriptions');

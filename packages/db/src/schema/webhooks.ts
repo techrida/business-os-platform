@@ -1,8 +1,8 @@
 // Drizzle tables for migrations 0306_webhook_subscriptions and 0307_webhook_deliveries (unit X-S04).
 // The SQL files are the source of truth; this file only types the queries, so keep them in step (a change is a new
-// migration, never an edit of 0306 or 0307). webhook_subscriptions has the audit trigger with secret_ciphertext
-// redacted; webhook_deliveries is on the check-audit allowlist (rewritten on every attempt, like app.outbox). Both
-// carry the tenant policy tenant_isolation, which Drizzle cannot express.
+// migration, never an edit of 0306 or 0307). webhook_subscriptions has the audit trigger with secret_ciphertext and
+// url redacted; webhook_deliveries is on the check-audit allowlist (rewritten on every attempt, like app.outbox).
+// Both carry the tenant policy tenant_isolation, which Drizzle cannot express.
 import { sql } from 'drizzle-orm';
 import {
   check,
