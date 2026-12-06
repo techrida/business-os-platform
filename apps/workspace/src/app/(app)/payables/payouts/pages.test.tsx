@@ -11,7 +11,9 @@ vi.mock('@/lib/grants', () => ({
   getGrants: () => Promise.resolve(grants.live),
   hasGrant: (g: Map<string, string>, p: string) => g.has(p),
 }));
-const me = vi.hoisted(() => ({ id: '99999999-9999-4999-8999-999999999999' }));
+const me = vi.hoisted((): { id: string | null } => ({
+  id: '99999999-9999-4999-8999-999999999999',
+}));
 vi.mock('@/lib/live-permissions', () => ({ getMeOrNull: () => Promise.resolve(me) }));
 const payoutsApi = vi.hoisted(() => ({ listPayouts: vi.fn(), getPayout: vi.fn() }));
 vi.mock('@/lib/api-payouts', () => payoutsApi);
