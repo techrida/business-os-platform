@@ -181,4 +181,10 @@ describe('HolidaysService', () => {
       { kind: 'holiday', from: '2026-12-21', to: '2026-12-21' },
     ]);
   });
+
+  it('a change to a draft year moves nothing and tells nobody', async () => {
+    await holidaysSvc.create(holiday('2027-05-01'), 'k5');
+    expect(await holidaysSvc.year(2084)).toMatchObject({ status: 'draft', revision: 0 });
+    expect(listener.onCalendarChanged).not.toHaveBeenCalled();
+  });
 });
