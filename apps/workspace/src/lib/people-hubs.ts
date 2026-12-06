@@ -257,12 +257,28 @@ export const ATTENDANCE_ADMIN_LINKS: readonly PeopleHubTab[] = [
 ];
 
 export function visiblePeopleTabs(
-  _tabs: readonly PeopleHubTab[],
-  _viewer: PeopleViewer,
+  tabs: readonly PeopleHubTab[],
+  viewer: PeopleViewer,
 ): readonly PeopleHubTab[] {
-  throw new Error('not implemented');
+  // The map is read directly: hasGrant and grantScope live in grants.ts, which imports server-only.
+  return tabs
+    .filter((tab) => {
+      if (!tab.ready) return false;
+      switch (tab.scope) {
+        case 'any':
+          return viewer.grants.has(tab.permission);
+        case 'team':
+          return viewer.grants.has(tab.permission) && viewer.directReportCount > 0;
+        case 'all':
+          return viewer.grants.get(tab.permission) === 'all';
+      }
+    })
+    .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
 }
 
-export function peopleHubTabs(_hub: PeopleHubId, _viewer: PeopleViewer): readonly PeopleHubTab[] {
-  throw new Error('not implemented');
+export function peopleHubTabs(hub: PeopleHubId, viewer: PeopleViewer): readonly PeopleHubTab[] {
+  return visiblePeopleTabs(
+    PEOPLE_HUB_TABS.filter((t) => t.hub === hub),
+    viewer,
+  );
 }
