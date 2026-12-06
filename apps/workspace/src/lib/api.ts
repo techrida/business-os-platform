@@ -202,5 +202,21 @@ export async function getMe(session: Pick<Session, 'accessToken'>): Promise<MeRe
 
 /** `GET /v1/shell`, validated against the shared contract. Throws `ApiError` on any mismatch. */
 export async function getShell(session: Pick<Session, 'accessToken'>): Promise<ShellResponse> {
-  throw new Error('not implemented');
+  const res = await authedFetch(session.accessToken, '/v1/shell', { method: 'GET' });
+  const body = await readBody(res);
+  if (!res.ok) throw new ApiError(res.status, `GET /v1/shell failed with ${res.status}`, body);
+  // The same rule as `getMe`: a grant this build has no name for is dropped with a warning, not a failed read.
+  let known = body;
+  if (typeof body === 'object' && body !== null && 'me' in body) {
+    const { body: me, dropped } = dropUnknownGrants(body.me);
+    if (dropped.length > 0) {
+      console.warn(JSON.stringify({ event: 'me.unknown_grants_dropped', dropped }));
+    }
+    known = { ...body, me };
+  }
+  const parsed = ShellResponseSchema.safeParse(known);
+  if (!parsed.success) {
+    throw new ApiError(502, 'GET /v1/shell returned an invalid body', parsed.error.issues);
+  }
+  return parsed.data;
 }

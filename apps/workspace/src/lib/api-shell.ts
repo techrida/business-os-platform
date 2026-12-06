@@ -15,6 +15,12 @@ export type ShellRead =
 /** One `GET /v1/shell` per render pass, keyed on the access token. Never throws. */
 export const readShell: (accessToken: string) => Promise<ShellRead> = cache(
   async (accessToken: string): Promise<ShellRead> => {
-    throw new Error('not implemented');
+    try {
+      return { kind: 'ok', shell: await getShell({ accessToken }) };
+    } catch (err) {
+      // Only a 404 falls back: a timed-out call already took 15 s, and a second read after it would double the wait.
+      if (err instanceof ApiError && err.status === 404) return { kind: 'missing' };
+      return { kind: 'failed' };
+    }
   },
 );
