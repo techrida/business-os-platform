@@ -68,7 +68,7 @@ afterAll(async () => {
 const withLine = (patch: Record<string, unknown>): WorkflowSpec => ({
   ...TIMESHEET_ENTRY_WORKFLOW_SPEC_V2,
   steps: [
-    { ...TIMESHEET_ENTRY_WORKFLOW_SPEC_V2.steps[0]!, ...patch } as WorkflowSpec['steps'][number],
+    { ...TIMESHEET_ENTRY_WORKFLOW_SPEC_V2.steps[0]!, ...patch },
     TIMESHEET_ENTRY_WORKFLOW_SPEC_V2.steps[1]!,
   ],
 });
