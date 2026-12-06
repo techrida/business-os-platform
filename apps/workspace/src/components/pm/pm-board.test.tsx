@@ -467,6 +467,7 @@ it('explains the disabled assignee picker on keyboard focus for a non-manager an
   const picker = drawer.querySelector<HTMLInputElement>('input[role="combobox"]')!;
   expect(picker.disabled).toBe(true);
   const trigger = picker.closest<HTMLElement>('[tabindex="0"]')!;
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
   await act(() => Promise.resolve(trigger.focus()));
   expect(document.activeElement).toBe(trigger);
   const tooltip = document.getElementById(trigger.getAttribute('aria-describedby') ?? '');

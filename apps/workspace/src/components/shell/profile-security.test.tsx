@@ -48,6 +48,7 @@ const ONLY_WAY_IN =
 
 /** The tooltip a blocked Remove shows once it has focus. */
 async function tooltipOf(remove: HTMLElement): Promise<string> {
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
   await act(() => Promise.resolve(remove.focus()));
   await settle();
   return document.querySelector('[role="tooltip"]')?.textContent ?? '';
