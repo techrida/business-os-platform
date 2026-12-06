@@ -28,6 +28,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AuditService } from '../../platform/audit/audit.service';
 import type { Principal } from '../../platform/authz/principal';
 import type { Db } from '../../platform/db/db.module';
 import { systemActor, withTx } from '../../platform/db/tx';
@@ -3254,5 +3255,33 @@ describe('X-W04 groups, delegations and eligible names', () => {
       .from(approvalRequests)
       .where(eq(approvalRequests.id, requestId));
     expect((row?.s as { steps: unknown[] } | null)?.steps[0]).toEqual({ seq: 1, eligible: [] });
+  });
+
+  it('A1 a refused self-approval leaves a lasting audit row', async () => {
+    me = U.founder;
+    // The real audit service: the harness mock keeps a call even when its transaction rolls back.
+    const audited = new ApprovalsService(db, new AuditService(db), notify, users, caller, clock);
+    audited.registerSubject({ documentType: 'test_memo', onDecided });
+    const { requestId } = await submit({ requesterUserId: U.acc, sodUserIds: [U.acc] });
+    me = U.acc;
+    await expect(
+      audited.act(requestId, { action: 'approve', expectedVersion: 1 }, randomUUID()),
+    ).rejects.toMatchObject({
+      status: 403,
+      response: {
+        reason: 'separation_of_duties',
+        message: 'You prepared this document, so you cannot approve it',
+      },
+    });
+    const { rows } = await ownerPool.query<{ actor_id: string; after: unknown }>(
+      `SELECT actor_id, after FROM audit.audit_events
+        WHERE entity_type = 'approval_request' AND entity_id = $1 AND action = 'approvals.act.self_refused'`,
+      [requestId],
+    );
+    expect(rows).toEqual([
+      { actor_id: U.acc, after: { seq: 1, action: 'approve', userId: U.acc, onBehalfOf: null } },
+    ]);
+    me = U.founder;
+    expect(await service.get(requestId)).toMatchObject({ status: 'pending', version: 1 });
   });
 });
