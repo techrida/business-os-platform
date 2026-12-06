@@ -234,6 +234,11 @@ export const SETTING_COPY: Partial<Record<SettingKey, SettingCopyEntry>> = {
     help: 'Applies to staff and portal users. When off, someone without a picture can add one once, and only an admin can change names and pictures.',
     kind: 'boolean',
   },
+  'documents.scan_enabled': {
+    label: 'Scan uploaded files for viruses',
+    help: 'When off, new uploads are stored without a scan and show "Not scanned". Files already scanned keep their result. A server with no virus scanner never scans, whatever this says.',
+    kind: 'boolean',
+  },
   'inventory.adjustment.management_npr': {
     label: 'Management also approves above (NPR)',
     help: 'Leave empty and Management approves every adjustment.',
