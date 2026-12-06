@@ -12,7 +12,7 @@
 //
 // It pins: a submit lands a `submitted` payment on channel `portal` for the caller's party only, and the strict body
 // schema refuses a `customerId`; a proof uploaded by customer A and submitted by customer B is a 422 `invalid_proof`;
-// the list shows only the caller's payments, newest first, as the eight-field whitelist with no staff field; a staff
+// the list shows only the caller's payments, newest first, as the nine-field whitelist with no staff field; a staff
 // principal and a caller acting in a non-default entity are refused.
 import 'reflect-metadata';
 
@@ -616,7 +616,7 @@ describe('POST /v1/portal/payments', () => {
 });
 
 describe('GET /v1/portal/payments', () => {
-  it("lists only the caller's payments, newest first, as the eight-field whitelist", async () => {
+  it("lists only the caller's payments, newest first, as the nine-field whitelist", async () => {
     const w = await newWorld();
     const mine1 = await submitAs(w.me, bodyOf(await cleanProof(w.me), { amount: '600.00' }));
     const theirs = await submitAs(
@@ -626,7 +626,7 @@ describe('GET /v1/portal/payments', () => {
     // A payment staff recorded for the caller, and one of the stranger's.
     const staffMine = await seedStaffPayment(w, w.party, await cleanProof(w.me), '750.00');
     await seedStaffPayment(w, w.strangerParty, await cleanProof(w.stranger), '888.00');
-    // Staff-only fields: a rejection with its reason (the portal has no field for it).
+    // A rejection whose reason is not shared: the portal item carries no reason (C18 shares it only when stamped).
     await withTx(db, w.scope, seedActor, (tx) =>
       tx.execute(sql`
         UPDATE app.payments SET status = 'rejected', rejection_reason = 'Blurry slip, resend'
