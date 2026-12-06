@@ -185,12 +185,7 @@ export function closeLeaveYear(
   id: string,
   body: PeopleVersionBody,
 ): Promise<LeaveYearDto> {
-  return call(
-    session,
-    `/v1/leave/years/${seg(id)}/close`,
-    LeaveYearDtoSchema,
-    json('POST', body),
-  );
+  return call(session, `/v1/leave/years/${seg(id)}/close`, LeaveYearDtoSchema, json('POST', body));
 }
 
 // ---------------------------------------------------------------------------------------- balances

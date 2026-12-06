@@ -130,9 +130,7 @@ afterEach(() => {
 describe('leave client', () => {
   it('calls the leave routes with the right method, path, key and body', async () => {
     fetchMock
-      .mockResolvedValueOnce(
-        new Response('[]', { status: 200, headers: { 'x-total-count': '0' } }),
-      )
+      .mockResolvedValueOnce(new Response('[]', { status: 200, headers: { 'x-total-count': '0' } }))
       .mockResolvedValueOnce(json(leaveType, 201))
       .mockResolvedValueOnce(json(entry, 201))
       .mockResolvedValueOnce(json(run, 201));

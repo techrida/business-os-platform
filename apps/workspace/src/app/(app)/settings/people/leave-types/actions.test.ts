@@ -22,8 +22,7 @@ const api = vi.hoisted(() => ({
 vi.mock('@/lib/api-leave', () => api);
 vi.mock('@/lib/api-admin', () => ({ putSetting: vi.fn() }));
 
-const { activateLeaveTypeAction, addRuleAction, createLeaveTypeAction } =
-  await import('./actions');
+const { activateLeaveTypeAction, addRuleAction, createLeaveTypeAction } = await import('./actions');
 const { IDLE } = await import('../../action-state');
 const { KEY_TAKEN } = await import('@/components/people/labels/leave');
 
@@ -120,8 +119,7 @@ describe('leave type actions', () => {
     const overlap = await addRuleAction(IDLE, ruleForm());
     expect(overlap).toMatchObject({
       status: 'error',
-      message:
-        'This rule overlaps another rule. End the other rule first or start this one later.',
+      message: 'This rule overlaps another rule. End the other rule first or start this one later.',
     });
   });
 });
