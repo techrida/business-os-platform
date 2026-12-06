@@ -96,3 +96,11 @@ test('the sink image is pinned and no drill container publishes a port', () => {
     assert.doesNotMatch(line, /\s-p\s|--publish/, line.trim());
   }
 });
+
+test('checks that the live ledger is unchanged', () => {
+  assert.ok(script.includes('live-untouched'));
+  const reads = commands.filter(
+    (line) => line.includes('compose exec') && line.includes('drizzle.__drizzle_migrations'),
+  );
+  assert.ok(reads.length >= 2, `live ledger reads: ${reads.length}`);
+});
