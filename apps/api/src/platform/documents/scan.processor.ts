@@ -26,7 +26,8 @@ import { DB, type Db } from '../db/db.module';
 import { TenantRunner } from '../db/tenant-run';
 import { runWithTenantScope } from '../db/tenant-scope';
 import { assertSweepSucceeded } from '../db/tenant-sweep';
-import { systemActor, withTx } from '../db/tx';
+import { READ_ONLY, systemActor, withTx } from '../db/tx';
+import { readSettingAt } from '../settings/tenant-wide-settings';
 import { ClamdClient } from './clamd.client';
 import {
   AUDIT_PORT,
@@ -144,8 +145,9 @@ export class ScanProcessor extends WorkerHost {
       this.logger.warn(`scan skipped for version ${v.id}: its document was removed`);
       return 'skipped';
     }
-    // No scanner in this deployment: a job queued before the switch finishes its version unscanned.
-    if (this.scanner.mode === 'off') return this.finishWithScanOff(scope, v);
+    // No scanner in this deployment, or the tenant switched scanning off: the version finishes unscanned.
+    if (this.scanner.mode === 'off' || !(await this.scanEnabled(scope)))
+      return this.finishWithScanOff(scope, v);
     const clamd = this.scanner.clamd;
 
     const path = this.storage.quarantinePath(v.storageKey);
@@ -290,6 +292,21 @@ export class ScanProcessor extends WorkerHost {
       const applied = await this.markFailed(scope, v.id, 'file missing from quarantine', false);
       return applied ? 'scan_failed' : 'skipped';
     }
+  }
+
+  /** The tenant's switch (Settings > Document templates). Off: this tenant's uploads are not scanned. */
+  private async scanEnabled(scope: { tenantId: string; organizationId: string }): Promise<boolean> {
+    // R-55: inside the tenant's transaction. A bare pool read sees no settings row under the tenant rule and would
+    // answer the default (scan), so a tenant that switched scanning off would be scanned anyway.
+    const setting = await withTx(
+      this.db,
+      scope,
+      systemActor('docs.scan'),
+      (tx) => readSettingAt(tx, scope, 'documents.scan_enabled'),
+      READ_ONLY,
+    );
+    // Only an explicit false skips the scan: anything unexpected in the stored value keeps scanning.
+    return setting.value !== false;
   }
 
   private noOp(versionId: string, what: string): void {
