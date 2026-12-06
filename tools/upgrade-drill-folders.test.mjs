@@ -120,3 +120,16 @@ test('made-up policy writes one folder with the policy migration last', () => {
   );
   assert.equal(existsSync(join(out, 'full')), false);
 });
+
+test('a made-up entry follows the journal rule', () => {
+  const { source, out } = fixture();
+  writeFolders({ source, out, madeUp: 'agree' });
+  const entries = journalOf(join(out, 'p7-first')).entries;
+  const made = entries.find((e) => e.tag === '0338_drill_made_up_p7');
+  const last = ENTRIES.at(-1);
+  assert.equal(made.idx, 338);
+  assert.equal(made.when, 1783000001338);
+  assert.equal(made.version, last.version);
+  assert.equal(made.breakpoints, last.breakpoints);
+  assert.equal(madeUpMigrations('agree').length, 2);
+});
