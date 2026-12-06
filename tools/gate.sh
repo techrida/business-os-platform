@@ -67,7 +67,7 @@ dev_tools_boundary() {
   node "$CHECKER" "$WORKSPACE_DIR/.next-gate" || return $?
   BOS_BUILD_PROFILE=dev BOS_NEXT_DIST_DIR=.next-gate-devtools pnpm --filter @bos/workspace build || return $?
   node "$CHECKER" --profile dev "$WORKSPACE_DIR/.next-gate-devtools" || return $?
-  node "$CHECKER" "$REPO_ROOT/apps/portal/.next"
+  node "$CHECKER" "$REPO_ROOT/apps/portal/.next-gate"
 }
 
 # Tracked files must be fit for a public repository (no internal files or private paths; AGPL license fields).

@@ -5,10 +5,13 @@
 // nudge after commit.
 import { Module } from '@nestjs/common';
 
+import { AuditModule } from '../../platform/audit/audit.module';
 import { DocumentsModule } from '../../platform/documents/documents.module';
 import { NotifyModule } from '../../platform/notify/notify.module';
 import { SettingsModule } from '../../platform/settings/settings.module';
 import { QuotationsModule } from '../quotations/quotations.module';
+import { PortalEvidenceController } from './portal-evidence.controller';
+import { PortalEvidenceService } from './portal-evidence.service';
 import { PortalRespondController } from './portal-respond.controller';
 import { PortalRespondService } from './portal-respond.service';
 import { PortalCaller, PortalTxActor } from './portal.caller';
@@ -22,11 +25,17 @@ import {
 } from './portal.store';
 
 @Module({
-  imports: [DocumentsModule, SettingsModule, QuotationsModule, NotifyModule],
-  controllers: [PortalController, PortalDisplayController, PortalRespondController],
+  imports: [AuditModule, DocumentsModule, SettingsModule, QuotationsModule, NotifyModule],
+  controllers: [
+    PortalController,
+    PortalDisplayController,
+    PortalRespondController,
+    PortalEvidenceController,
+  ],
   providers: [
     PortalService,
     PortalRespondService,
+    PortalEvidenceService,
     PortalCaller,
     PortalTxActor,
     { provide: PORTAL_QUOTATION_STORE, useClass: DrizzlePortalQuotationStore },

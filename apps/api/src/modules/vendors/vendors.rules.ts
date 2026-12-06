@@ -217,6 +217,8 @@ export const DISCARD_BLOCKERS = [
   { table: 'vendor_bill_submissions', column: 'vendor_party_id', label: 'bill submissions' },
   { table: 'payment_requests', column: 'vendor_id', label: 'payment requests' },
   { table: 'open_items', column: 'vendor_party_id', label: 'open payables' },
+  { table: 'journal_lines', column: 'vendor_party_id', label: 'journal lines' },
+  { table: 'vendor_delivery_notices', column: 'vendor_party_id', label: 'delivery notices' },
 ] as const;
 
 /**
@@ -240,6 +242,7 @@ export const DISCARD_NON_BLOCKING = [
   // Customer-only columns (the FK's generated kind is 'customer').
   'customers.id',
   'invoices.customer_party_id',
+  'journal_lines.customer_party_id',
   'open_items.customer_party_id',
   'payments.customer_party_id',
   'project_handovers.customer_party_id',

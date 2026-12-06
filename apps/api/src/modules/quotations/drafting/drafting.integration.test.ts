@@ -22,6 +22,7 @@ import {
   type RoleKey,
   type Scope,
   MAX_QUOTATION_ROWS,
+  DEFAULT_ROWS,
 } from '@bos/contracts';
 import Decimal from 'decimal.js';
 import {
@@ -148,7 +149,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 8 });
   db = drizzle({ client: appPool });
 
   f = await seedQuotationFixture(db);
@@ -1339,7 +1340,7 @@ describe('DraftingService.list filters and total', () => {
     expect(past.rows).toEqual([]);
   });
 
-  it('returns every match when no limit is given, however many there are', async () => {
+  it('returns DEFAULT_ROWS (25) when no limit is given, with the total of every match', async () => {
     const c = await seedCustomerWithOpportunity('Every Row Pvt. Ltd.');
     const created: string[] = [];
     for (let i = 0; i < 51; i += 1) {
@@ -1349,9 +1350,10 @@ describe('DraftingService.list filters and total', () => {
       );
       created.push(q.id);
     }
-    // More rows than any page default, so a hidden cap would drop the oldest one.
-    const every = await service.list({ customerId: [c.customerId] });
-    expect(every.total).toBe(51);
+    // An internal caller that sends no limit gets one page of DEFAULT_ROWS, not the whole table (perf#6).
+    const defaulted = await service.list({ customerId: [c.customerId] });
+    expect([defaulted.rows.length, defaulted.total]).toEqual([DEFAULT_ROWS, 51]);
+    const every = await service.list({ customerId: [c.customerId], limit: 100 });
     expect(every.rows.map((q) => q.id).sort()).toEqual([...created].sort());
     const page = await service.list({ customerId: [c.customerId], limit: 50 });
     expect([page.rows.length, page.total]).toEqual([50, 51]);

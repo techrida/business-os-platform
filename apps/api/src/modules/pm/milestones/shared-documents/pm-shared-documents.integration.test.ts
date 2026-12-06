@@ -159,7 +159,7 @@ function expectRule(res: request.Response, status: number, rule: string): void {
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 6 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 6 });
   db = drizzle({ client: appPool });
   a = await seedPmProject(appPool, db);
   b = await seedPmProject(appPool, db, { scope: a.scope, name: 'Office move' });
@@ -546,5 +546,51 @@ describe('who may upload and read PM files (real authz)', () => {
       await expect(read(p, projectDocId)).resolves.toMatchObject({ id: projectDocId });
     }
     await expect(read(outsider(), projectDocId)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  // The two below hold `documents.*` on purpose (access#11): project files follow the project grants only.
+  it('a documents read or upload grant at Everything opens no project or work item file', async () => {
+    const p = pmPrincipalWithGrants(
+      [
+        ['documents.read', 'all'],
+        ['documents.upload', 'all'],
+      ],
+      { scope: a.scope, userId: a.outsiderUserId },
+    );
+    await expect(read(p, workItemDocId)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(read(p, projectDocId)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(upload(p, PM_WORK_ITEM_OWNER_TYPE, aWorkItemId)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    await expect(upload(p, PROJECT_SHARED_DOCUMENT_OWNER_TYPE, a.projectId)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it("an assignee who may upload still reads their own item's files without pm.work_item.read", async () => {
+    const grants: [Permission, 'all' | 'own'][] = [
+      ['documents.read', 'all'],
+      ['pm.work_item.progress', 'own'],
+    ];
+    const assigned = pmPrincipalWithGrants(grants, { scope: a.scope, userId: a.memberUserIds[0] });
+    const notAssigned = pmPrincipalWithGrants(grants, {
+      scope: a.scope,
+      userId: a.memberUserIds[1],
+    });
+    await expect(read(assigned, workItemDocId)).resolves.toMatchObject({ id: workItemDocId });
+    await expect(read(notAssigned, workItemDocId)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('documents.read at Everything plus the project grants still reads', async () => {
+    const p = pmPrincipalWithGrants(
+      [
+        ['documents.read', 'all'],
+        ['project.read', 'all'],
+        ['pm.work_item.read', 'all'],
+      ],
+      { scope: a.scope, userId: a.outsiderUserId },
+    );
+    await expect(read(p, workItemDocId)).resolves.toMatchObject({ id: workItemDocId });
+    await expect(read(p, projectDocId)).resolves.toMatchObject({ id: projectDocId });
   });
 });

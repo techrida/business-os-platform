@@ -176,6 +176,8 @@ it('disables submission when required checklist content is missing and explains 
     expect(submit.disabled).toBe(true);
     await click(submit);
     expect(fetchMock).not.toHaveBeenCalled();
+    // A tooltip opens on focus only after a focus-moving key (a click or a closing dialog does not open it).
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
     await act(() => Promise.resolve(submit.parentElement!.focus()));
     expect(document.body.textContent).toContain('Complete every checklist item before submitting.');
   } finally {

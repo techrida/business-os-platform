@@ -1,3 +1,4 @@
+import { DEFAULT_ROWS, pageWindow } from '@bos/contracts';
 import { redirect } from 'next/navigation';
 
 import { Alert } from '@/components/portal/alert';
@@ -6,11 +7,23 @@ import { LinkButton } from '@/components/ui/button';
 import { FilteredEmpty } from '@/components/portal/filtered-empty';
 import { ListFilters } from '@/components/portal/list-filters';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Pagination } from '@/components/ui/pagination';
 import { ApiError } from '@/lib/api';
-import { listPortalPayments } from '@/lib/api.billing';
+import {
+  listPortalPayments,
+  listPortalPaymentsPage,
+  type PortalPaymentListItem,
+} from '@/lib/api.billing';
 import { matchesSelection, matchesText } from '@/lib/list-filter';
-import { activeFilterLabels, clearFiltersHref, readList, type RawParams } from '@/lib/list-params';
+import {
+  activeFilterLabels,
+  clearFiltersHref,
+  hrefWith,
+  readList,
+  type RawParams,
+} from '@/lib/list-params';
 import { getPortalDisplay } from '@/lib/portal-display';
+import { portalGrantCheck } from '@/lib/portal-grants';
 import { getSession } from '@/lib/session';
 
 import {
@@ -33,25 +46,49 @@ const HERE = '/payments';
 export default async function PaymentsPage({ searchParams }: { searchParams: Promise<RawParams> }) {
   const session = await getSession();
   if (!session) redirect(LOGIN);
+  const check = await portalGrantCheck(session);
+  const maySubmit = check === null || check('portal.payment.submit');
 
   const display = getPortalDisplay(session);
-  let items;
+  const raw = await searchParams;
+  const { submitted } = raw;
+  const list = readList(raw, PAYMENT_FILTER_SPEC);
+  const filtered = list.q !== undefined || list.multi.status.length > 0;
+  const read = (page: number) => listPortalPaymentsPage(session, { page, limit: DEFAULT_ROWS });
+  let items: PortalPaymentListItem[];
+  let total: number;
   try {
-    items = await listPortalPayments(session);
+    if (filtered) {
+      items = await listPortalPayments(session);
+      total = items.length;
+    } else {
+      let result = await read(list.page);
+      // A stale link past the last page lands on the last page instead of an empty list.
+      const last = pageWindow(list.page, DEFAULT_ROWS, result.total).page;
+      if (last !== list.page && result.total > 0) result = await read(last);
+      items = result.items;
+      total = result.total;
+    }
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) redirect(LOGIN);
     if (err instanceof ApiError && err.status === 403) redirect('/no-access');
     throw err;
   }
-  const raw = await searchParams;
-  const { submitted } = raw;
-  // The API has no query parameters and returns this customer's whole list, so filter it here.
-  const list = readList(raw, PAYMENT_FILTER_SPEC);
-  const shown = items.filter(
-    (p) =>
-      matchesSelection(list.multi.status, p.status) &&
-      matchesText(list.q, [p.number, p.bankReference, METHOD_LABEL[p.method]]),
-  );
+  // With a filter the whole list (up to 1,000) is read and filtered here; without one the API pages it.
+  const shown = filtered
+    ? items.filter(
+        (p) =>
+          matchesSelection(list.multi.status, p.status) &&
+          matchesText(list.q, [p.number, p.bankReference, METHOD_LABEL[p.method]]),
+      )
+    : items;
+  const window = pageWindow(list.page, DEFAULT_ROWS, total);
+  const pageHref = (page: number) => hrefWith(HERE, raw, { page: page > 1 ? page : undefined });
+  const firstLink = Math.max(1, Math.min(window.page - 1, window.pageCount - 2));
+  const pageLinks = Array.from({ length: Math.min(3, window.pageCount) }, (_, index) => ({
+    page: firstLink + index,
+    href: pageHref(firstLink + index),
+  }));
 
   return (
     <main className={styles.main}>
@@ -60,11 +97,13 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
         <p className={styles.lede}>
           Payments you have sent us, and where each one stands with our finance team.
         </p>
-        <div>
-          <LinkButton size="small" href="/payments/new">
-            Submit a payment
-          </LinkButton>
-        </div>
+        {maySubmit ? (
+          <div>
+            <LinkButton size="small" href="/payments/new">
+              Submit a payment
+            </LinkButton>
+          </div>
+        ) : null}
       </div>
       {submitted === '1' ? (
         <Alert tone="success" role="status" className={styles.confirmation}>
@@ -72,11 +111,13 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
           will change here from &ldquo;Awaiting verification&rdquo;.
         </Alert>
       ) : null}
-      {items.length === 0 ? (
+      {total === 0 ? (
         <EmptyState
           title="No payments yet"
           icon="credit-card"
-          action={<LinkButton href="/payments/new">Submit a payment</LinkButton>}
+          action={
+            maySubmit ? <LinkButton href="/payments/new">Submit a payment</LinkButton> : undefined
+          }
         >
           When you send us a payment, upload your bank slip here so we can match it to your invoice.
         </EmptyState>
@@ -96,7 +137,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
               },
             ]}
             shown={shown.length}
-            total={shown.length}
+            total={filtered ? shown.length : total}
             noun="payment"
           />
           {shown.length === 0 ? (
@@ -106,7 +147,21 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
               clearHref={clearFiltersHref(HERE, raw, PAYMENT_FILTER_SPEC)}
             />
           ) : (
-            <PaymentList items={shown} display={await display} />
+            <>
+              <PaymentList items={shown} display={await display} />
+              {!filtered && window.pageCount > 1 && (
+                <Pagination
+                  label="Payment pages"
+                  summary={`Showing ${window.first}–${window.last} of ${total}`}
+                  {...(window.page > 1 ? { previousHref: pageHref(window.page - 1) } : {})}
+                  {...(window.page < window.pageCount
+                    ? { nextHref: pageHref(window.page + 1) }
+                    : {})}
+                  currentPage={window.page}
+                  pages={pageLinks}
+                />
+              )}
+            </>
           )}
         </>
       )}

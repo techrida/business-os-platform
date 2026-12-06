@@ -56,7 +56,7 @@ import { QuotationRenderSweeper } from '../../src/modules/quotations/render/quot
 import { CLIENT_ID, startApp, type TestApp } from './support/app';
 import { minimalPdf, pollUntil, seedPortalLogin, type PortalLogin } from './support/fixtures';
 import { seedP3World, type P3PersonaKey, type P3World } from './support/p3-fixtures';
-import { startWorker, type TestWorker } from './support/worker';
+import { inEveryTenant, startWorker, type TestWorker } from './support/worker';
 
 const e2e = inject('e2e');
 
@@ -435,8 +435,13 @@ describe('P3 exit: quote to cash over HTTP', () => {
     await approveAll(requestId);
     expect((await getVersion()).status).toBe('approved');
 
-    const swept = await worker.app.get(QuotationRenderSweeper).sweep();
-    expect(swept.failures, JSON.stringify(swept)).toEqual([]);
+    const swept = await inEveryTenant(worker.app, () =>
+      worker.app.get(QuotationRenderSweeper).sweep(),
+    );
+    expect(
+      swept.flatMap((s) => s.failures),
+      JSON.stringify(swept),
+    ).toEqual([]);
     await pollUntil(
       'the quotation PDF to scan clean',
       async () => {
@@ -551,8 +556,13 @@ describe('P3 exit: quote to cash over HTTP', () => {
       async () => {
         // Earlier files leave issued invoices in the shared database. Drive bounded passes until this
         // invoice reaches the batch instead of assuming one pass includes it or waiting for the timer.
-        const swept = await worker.app.get(InvoiceRenderSweeper).sweep();
-        expect(swept.failures, JSON.stringify(swept)).toEqual([]);
+        const swept = await inEveryTenant(worker.app, () =>
+          worker.app.get(InvoiceRenderSweeper).sweep(),
+        );
+        expect(
+          swept.flatMap((s) => s.failures),
+          JSON.stringify(swept),
+        ).toEqual([]);
         const res = await t
           .http()
           .get(`/v1/invoices/${s.advanceId}/document`)
@@ -817,7 +827,7 @@ describe('P3 exit: quote to cash over HTTP', () => {
     expect(statementOpen).toBe(expectedOpen);
     expect(open.map((r) => r.invoiceId)).toEqual([s.milestoneId]);
 
-    const res = await t.http().get('/v1/receivables/aging').set('authorization', finance);
+    const res = await t.http().get('/v1/receivables/aging?limit=100').set('authorization', finance);
     expect(res.status, show(res)).toBe(200);
     const aging = ArAgingReportSchema.parse(res.body);
     const row = aging.rows.find((r) => r.customerId === s.customerId && r.currency === 'NPR');

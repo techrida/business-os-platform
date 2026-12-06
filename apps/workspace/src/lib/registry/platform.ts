@@ -17,7 +17,7 @@ export const PLATFORM_SETTINGS: readonly SettingsEntry[] = [
     icon: 'shield-check',
     description: 'Who changed what, and when.',
     permission: 'audit.read',
-    ready: false,
+    ready: true,
     group: 'organisation',
     order: 60,
   },
@@ -28,7 +28,7 @@ export const PLATFORM_SETTINGS: readonly SettingsEntry[] = [
     icon: 'mail',
     description: 'Where problems are reported and which alerts are on.',
     permission: 'admin.alerts.write',
-    ready: false,
+    ready: true,
     group: 'organisation',
     order: 70,
   },
@@ -39,7 +39,7 @@ export const PLATFORM_SETTINGS: readonly SettingsEntry[] = [
     icon: 'layers',
     description: 'The cost centres purchase requests are charged to.',
     permission: 'admin.settings.write',
-    ready: false,
+    ready: true,
     group: 'finance',
     order: 70,
   },
@@ -78,4 +78,10 @@ export const PLATFORM_SETTINGS: readonly SettingsEntry[] = [
   },
 ];
 export const PLATFORM_QUICK_ACTIONS: readonly QuickActionEntry[] = [];
-export const PLATFORM_INBOX_TYPES: readonly InboxTypeEntry[] = [];
+export const PLATFORM_INBOX_TYPES: readonly InboxTypeEntry[] = [
+  { documentType: 'project_budget', label: 'Project budget', chip: 'Projects' },
+  { documentType: 'change_request', label: 'Change request', chip: 'Projects' },
+  { documentType: 'uat_waiver', label: 'UAT waiver', chip: 'Projects' },
+  { documentType: 'project_cancellation', label: 'Project cancellation', chip: 'Projects' },
+  { documentType: 'timesheet_entry', label: 'Timesheet', chip: 'Timesheets' },
+];

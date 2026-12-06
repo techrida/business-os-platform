@@ -9,6 +9,10 @@ import { limitOffset, multi, searchParam } from './list-query.js';
 import { CurrencySchema } from './money.js';
 import { NonNegativeDecimalString, PercentFourDecimals, QuantityString } from './quotations.js';
 import { richTextSchema } from './rich-text.js';
+import { PoTermsTextSchema } from './supply/po-terms.js';
+
+import { PR_REQUEST_TYPES } from './constants/procurement.js';
+export { PR_REQUEST_TYPES } from './constants/procurement.js';
 
 const isoDate = z.iso.date();
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -74,7 +78,6 @@ export const PR_TRANSITIONS: Readonly<Record<PrStatus, readonly PrStatus[]>> = {
 };
 export const canTransitionPr = (from: PrStatus, to: PrStatus) => allowed(PR_TRANSITIONS, from, to);
 
-export const PR_REQUEST_TYPES = ['goods', 'service', 'mixed'] as const;
 export const PrRequestTypeSchema = z.enum(PR_REQUEST_TYPES);
 export type PrRequestType = z.infer<typeof PrRequestTypeSchema>;
 
@@ -372,11 +375,14 @@ export const PurchaseOrderAdvancePercentSchema = PercentFourDecimals;
 
 /**
  * Amend an issued PO: a new version. Changing the vendor is a cancel and a new PO, so no vendor field here. The lines
- * may be empty when only the payment terms change (F1-Q40); the server refuses an amendment that changes nothing.
+ * may be empty when only the payment terms or the terms and conditions change (F1-Q40); the server refuses an
+ * amendment that changes nothing.
  */
 export const AmendPurchaseOrderBodySchema = z.strictObject({
   reason: text(1000),
   paymentTermsDays: z.number().int().min(0).max(365).optional(),
+  /** The new terms and conditions; left out, unchanged. A change needs approval (D35). */
+  termsText: PoTermsTextSchema.optional(),
   lines: z
     .array(
       z.strictObject({
@@ -411,6 +417,8 @@ export type ChangePurchaseOrderVendorBody = z.infer<typeof ChangePurchaseOrderVe
  */
 export const IssuePurchaseOrderBodySchema = z.strictObject({
   expectedVersion: z.number().int().min(1).optional(),
+  /** Terms and conditions to issue with; left out, the draft's own or the default setting. */
+  termsText: PoTermsTextSchema.optional(),
 });
 export type IssuePurchaseOrderBody = z.infer<typeof IssuePurchaseOrderBodySchema>;
 

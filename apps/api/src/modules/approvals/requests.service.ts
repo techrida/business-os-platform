@@ -10,17 +10,22 @@ import {
   ApprovalActionBodySchema,
   DEFAULT_DEPARTMENT_HEAD_FALLBACK_ROLE,
   DecimalString,
+  EligibleSnapshotSchema,
   MemoTemplateSnapshotSchema,
+  stepWithoutApproverWarning,
   WorkflowSpecSchema,
   type ApprovalActionBody,
   type ApprovalContext,
   type ApprovalRequestDto,
+  type EligibleSnapshot,
+  type EligibleVia,
   type InboxItemDto,
   type ReferenceName,
   type RoleKey,
   type RoutePlan,
   type StepKind,
   type StepSpec,
+  type WorkflowSaveWarning,
   type WorkflowSpec,
 } from '@bos/contracts';
 import {
@@ -48,7 +53,19 @@ import {
   Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, asc, eq, getTableColumns, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  getTableColumns,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  or,
+  sql,
+} from 'drizzle-orm';
 import { z } from 'zod';
 
 import { can } from '../../platform/authz/can';
@@ -57,6 +74,7 @@ import { RoleCache } from '../../platform/authz/role-cache';
 import { UserDirectory } from '../../platform/authz/user-directory';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { withTx, type Actor, type TxScope } from '../../platform/db/tx';
+import { EventsService } from '../../platform/events/events.service';
 import { canonicalSha256 } from '../../platform/hashing/canonical-json';
 import { exactMatch } from '../../platform/list';
 import { nameIn, personNameMap, personNames } from '../../platform/users/person-names';
@@ -245,6 +263,7 @@ type AssignmentRequest = Pick<
 const {
   snapshot: _snapshot,
   snapshotSha256: _snapshotSha256,
+  eligibleSnapshot: _eligibleSnapshot,
   ...INBOX_REQUEST_COLUMNS
 } = getTableColumns(approvalRequests);
 /** Frozen specs kept in memory; a published version never changes, so an entry never goes stale. */
@@ -282,6 +301,24 @@ export function pgCode(error: unknown): string | undefined {
 const forbidden = (reason: 'out_of_scope' | 'separation_of_duties', message: string) =>
   new ForbiddenException({ code: 'forbidden', reason, message });
 
+/** Thrown inside the decision transaction, so the refusal can be audited after that transaction rolls back. */
+class SelfApprovalRefused extends Error {
+  constructor(
+    readonly seq: number,
+    readonly onBehalfOf: string | null,
+  ) {
+    super('self_approval_refused');
+  }
+}
+
+/** Freezes `value` and every object and array inside it; returns `value`. */
+function deepFreeze<T>(value: T): T {
+  if (value === null || typeof value !== 'object') return value;
+  for (const inner of Object.values(value)) deepFreeze(inner);
+  Object.freeze(value);
+  return value;
+}
+
 @Injectable()
 export class ApprovalsService {
   private readonly subjects = new Map<string, ApprovalSubject>();
@@ -298,6 +335,8 @@ export class ApprovalsService {
     // Optional and last: the worker process (SLA tick) has no AuthzModule, and a hand-built service keeps working.
     // Either way the fallback reads the same live rows, only without the shared cache.
     @Optional() private readonly roleCache: RoleCache = new RoleCache(db),
+    // Optional and last, like roleCache: a hand-built service (the tests) and the worker keep working. EventsService holds no state.
+    @Optional() private readonly events: EventsService = new EventsService(),
   ) {}
 
   /**
@@ -333,6 +372,56 @@ export class ApprovalsService {
     // each is blocked, not the people. No resource is passed, so only the permission itself counts.
     if (can(this.caller.current().principal, 'approvals.requests.act').allowed) return plan;
     return { ...plan, steps: plan.steps.map((s) => ({ ...s, eligibleUserIds: [] })) };
+  }
+
+  /** POST /v1/approvals/preview: the plan of the published version, or of `version` when given, with its warnings. */
+  async previewRoute(
+    scope: TxScope,
+    input: {
+      documentType: string;
+      facts: Record<string, unknown>;
+      sodUserIds: string[];
+      version?: number | undefined;
+    },
+  ): Promise<RoutePlan> {
+    const principal = this.caller.current().principal;
+    const spec =
+      input.version === undefined
+        ? (await this.publishedSpec(this.db, scope, input.documentType)).spec
+        : await this.versionSpec(this.db, scope, input.documentType, input.version, principal);
+    const data = await this.loadDirectory(this.db, scope, spec, factUserIds(spec, input.facts));
+    const plan = this.plan(spec, input.facts, data, input.sodUserIds);
+    const placed = placeSteps(spec, input.facts);
+    // Before the people are hidden from a reader below: an emptied list would look like nobody.
+    const warnings = plan.steps
+      .filter((s) => s.eligibleUserIds.length === 0)
+      .map((s) => stepWithoutApproverWarning(placed[s.seq - 1]!.spec.id));
+    if (can(principal, 'approvals.requests.act').allowed) return { ...plan, warnings };
+    return { ...plan, steps: plan.steps.map((s) => ({ ...s, eligibleUserIds: [] })), warnings };
+  }
+
+  /** Save-time check: the role, group and user steps of `spec` that nobody can approve right now. */
+  async specWarnings(q: Q, scope: TxScope, spec: WorkflowSpec): Promise<WorkflowSaveWarning[]> {
+    // The write schema accepts any text as a user step's user; one that is not a uuid names nobody, and is kept out
+    // of the user lookup, whose uuid column would refuse it and fail the whole save.
+    const notAUser = (s: StepSpec) =>
+      s.kind === 'user' && s.user !== undefined && !UUID_TEXT.test(s.user);
+    const data = await this.loadDirectory(q, scope, {
+      ...spec,
+      steps: spec.steps.filter((s) => !notAUser(s)),
+      rules: spec.rules.filter((r) => !notAUser(r.add)),
+    });
+    // No SoD list: nobody is the requester at save time.
+    const dir = this.directory(data, this.clock(), spec.documentType);
+    const warnings: WorkflowSaveWarning[] = [];
+    for (const s of [...spec.steps, ...spec.rules.map((r) => r.add)]) {
+      // Each request names these approvers, so only the preview with facts can judge them.
+      if (s.kind === 'department_head' || s.kind === 'fact_user') continue;
+      if (notAUser(s) || dir.direct(s).length === 0) {
+        warnings.push(stepWithoutApproverWarning(s.id));
+      }
+    }
+    return warnings;
   }
 
   /**
@@ -463,6 +552,15 @@ export class ApprovalsService {
         'Selected recommenders and approver must match the current approval route in order. Review the route before submitting.',
       );
     }
+    const eligibleSnapshot = await this.eligibleSnapshotOf(
+      tx,
+      scope,
+      i.documentType,
+      plan,
+      data,
+      i.sodUserIds,
+      now,
+    );
     const status = plan.blocked ? 'blocked' : 'pending';
     const documentNumber = i.documentNumber ?? draftReference(i.documentType, i.documentId);
 
@@ -481,6 +579,7 @@ export class ApprovalsService {
           snapshot: i.snapshot,
           snapshotSha256: canonicalSha256(i.snapshot),
           facts,
+          eligibleSnapshot,
           requesterUserId: i.requesterUserId,
           sodUserIds: [...new Set(i.sodUserIds)],
           status,
@@ -568,6 +667,47 @@ export class ApprovalsService {
     return { requestId, status };
   }
 
+  /** The names eligible per planned step at `now` (US-127), for the record only: nobody reads it to decide. */
+  private async eligibleSnapshotOf(
+    tx: DbTransaction,
+    scope: TxScope,
+    documentType: string,
+    plan: RoutePlan,
+    data: DirectoryData,
+    sodUserIds: readonly string[],
+    now: Date,
+  ): Promise<EligibleSnapshot> {
+    const dir = this.directory(data, now, documentType, sodUserIds);
+    const names = await personNameMap(
+      tx,
+      scope.tenantId,
+      plan.steps.flatMap((s) => s.eligibleUserIds),
+    );
+    const steps = plan.steps.map((s) => {
+      const target = stepSpecOf(
+        {
+          seq: s.seq,
+          kind: s.kind,
+          roleKey: s.roleKey ?? null,
+          groupId: s.groupId ?? null,
+          userId: s.userId ?? null,
+          reason: s.reason,
+        },
+        data,
+      );
+      const own = new Set(dir.direct(target));
+      // stepSpecOf returns only role, group or user steps
+      const via = target.kind as EligibleVia;
+      const eligible = s.eligibleUserIds.map((userId) => ({
+        userId,
+        name: nameIn(names, userId) ?? 'Unnamed user',
+        via: own.has(userId) ? via : ('delegation' as const),
+      }));
+      return { seq: s.seq, eligible };
+    });
+    return { steps, capturedAt: now.toISOString() };
+  }
+
   /** Approve, return or reject the active step. The 8 steps of P1-PLAN section 6.2, in one transaction. */
   async act(
     requestId: string,
@@ -644,7 +784,7 @@ export class ApprovalsService {
       // An explicit-route request is routed by its stored user steps, not by the published role steps.
       const spec = routingSpecOf(
         request.facts,
-        await this.frozenSpec(tx, request.workflowVersionId),
+        await this.frozenSpec(tx, request.tenantId, request.workflowVersionId),
         steps,
       );
       const data = await this.loadDirectory(tx, scope, spec, factUserIds(spec, request.facts));
@@ -696,10 +836,7 @@ export class ApprovalsService {
         throw forbidden('out_of_scope', 'You no longer hold the role this step needs');
       }
       if (sod.has(userId) || (who.onBehalfOf !== null && sod.has(who.onBehalfOf))) {
-        throw forbidden(
-          'separation_of_duties',
-          'You prepared this document, so you cannot approve it',
-        );
+        throw new SelfApprovalRefused(current.seq, who.onBehalfOf);
       }
       if (earlier.has(userId) || (who.onBehalfOf !== null && earlier.has(who.onBehalfOf))) {
         throw forbidden(
@@ -894,6 +1031,17 @@ export class ApprovalsService {
         });
         // 7. Tell the document. Same transaction: if it fails, the decision rolls back too.
         await this.subjectOf(request.documentType).onDecided(tx, request.documentId, outcome);
+        // 7b. Tell outside systems (domain event). Same transaction: it commits or rolls back with the decision.
+        await this.events.publish(tx, {
+          type: 'approval.decided',
+          entityId: requestId,
+          payload: {
+            requestId,
+            documentType: request.documentType,
+            documentId: request.documentId,
+            outcome,
+          },
+        });
         decision = {
           documentType: request.documentType,
           documentId: request.documentId,
@@ -922,9 +1070,34 @@ export class ApprovalsService {
         );
       }
       return dto;
-    });
+    }).catch((error: unknown) =>
+      this.refuseSelfApproval(error, scope, actor, { requestId, action: action.action, userId }),
+    );
     if (decision !== undefined) await this.afterDecided(scope, decision);
-    return requestVisibleTo(principal, result);
+    return eligibleNamesVisibleTo(principal, requestVisibleTo(principal, result));
+  }
+
+  /**
+   * approvals#4: a refused self-approval leaves a lasting audit row. Called with whatever the decision transaction
+   * threw; anything but SelfApprovalRefused is rethrown untouched.
+   */
+  private async refuseSelfApproval(
+    error: unknown,
+    scope: TxScope,
+    actor: Actor,
+    attempt: { requestId: string; action: ApprovalActionBody['action']; userId: string },
+  ): Promise<never> {
+    if (!(error instanceof SelfApprovalRefused)) throw error;
+    const { seq, onBehalfOf } = error;
+    await withTx(this.db, scope, actor, (tx) =>
+      this.audit.record(tx, {
+        action: 'approvals.act.self_refused',
+        entityType: 'approval_request',
+        entityId: attempt.requestId,
+        after: { seq, action: attempt.action, userId: attempt.userId, onBehalfOf },
+      }),
+    );
+    throw forbidden('separation_of_duties', 'You prepared this document, so you cannot approve it');
   }
 
   /** The subject's post-commit hook, if it has one. Never throws: the decision has committed. */
@@ -1185,7 +1358,9 @@ export class ApprovalsService {
       .innerJoin(s, join)
       .where(base);
 
-    const specs = await this.frozenSpecs(this.db, [...new Set(keys.map((k) => k.version))]);
+    const specs = await this.frozenSpecs(this.db, scope.tenantId, [
+      ...new Set(keys.map((k) => k.version)),
+    ]);
     // A fact_user step names its person on the row only (the spec names a fact), like a user step.
     const users = [
       ...new Set(
@@ -1314,7 +1489,10 @@ export class ApprovalsService {
   ): Promise<ApprovalRequestDto> {
     await this.eligibleRequest(requestId, replay);
     const { scope, principal } = this.caller.current();
-    const dto = requestVisibleTo(principal, await this.loadDto(this.db, scope, requestId));
+    const dto = eligibleNamesVisibleTo(
+      principal,
+      requestVisibleTo(principal, await this.loadDto(this.db, scope, requestId)),
+    );
     const people = await personNames(this.db, scope.tenantId, [
       dto.requesterUserId,
       ...dto.steps.flatMap((step) => [
@@ -1396,7 +1574,7 @@ export class ApprovalsService {
     if (request.documentType === 'purchase_request') {
       const steps = await this.stepsOf(this.db, request);
       const current = steps.find((s) => s.seq === request.currentSeq);
-      const spec = await this.frozenSpec(this.db, request.workflowVersionId);
+      const spec = await this.frozenSpec(this.db, request.tenantId, request.workflowVersionId);
       const data = await this.loadDirectory(this.db, scope, spec);
       if (
         request.status === 'pending' &&
@@ -1429,7 +1607,7 @@ export class ApprovalsService {
       const steps = await this.stepsOf(this.db, request);
       const current = steps.find((s) => s.seq === request.currentSeq);
       if (request.status === 'pending' && current?.status === 'active') {
-        const spec = await this.frozenSpec(this.db, request.workflowVersionId);
+        const spec = await this.frozenSpec(this.db, request.tenantId, request.workflowVersionId);
         const data = await this.loadDirectory(this.db, scope, spec);
         if (this.outsideRoleAssignment(principal, request, current, data)) return;
       }
@@ -1454,7 +1632,7 @@ export class ApprovalsService {
     const steps = await this.stepsOf(this.db, request);
     if (steps.some((s) => resolvedKind(s.kind))) {
       const current = steps.find((s) => s.seq === request.currentSeq);
-      const spec = await this.frozenSpec(this.db, request.workflowVersionId);
+      const spec = await this.frozenSpec(this.db, request.tenantId, request.workflowVersionId);
       const data = await this.loadDirectory(this.db, scope, spec, factUserIds(spec, request.facts));
       if (
         request.status === 'pending' &&
@@ -1552,7 +1730,7 @@ export class ApprovalsService {
     }
     const step = (await this.stepsOf(q, request)).find((s) => s.id === previous.stepId);
     if (step === undefined) return false;
-    const spec = await this.frozenSpec(q, request.workflowVersionId);
+    const spec = await this.frozenSpec(q, request.tenantId, request.workflowVersionId);
     const data = await this.loadDirectory(q, scope, spec);
     return this.prHeadAssignment(p, request, step, spec, data, now);
   }
@@ -1795,7 +1973,7 @@ export class ApprovalsService {
     }
     const step = (await this.stepsOf(q, request)).find((s) => s.id === previous.stepId);
     if (step === undefined || !resolvedKind(step.kind)) return false;
-    const spec = await this.frozenSpec(q, request.workflowVersionId);
+    const spec = await this.frozenSpec(q, request.tenantId, request.workflowVersionId);
     const data = await this.loadDirectory(q, scope, spec, factUserIds(spec, request.facts));
     return this.fallbackRolesAssignment(p, request, step, spec, data, now);
   }
@@ -1878,7 +2056,7 @@ export class ApprovalsService {
       const steps = await this.stepsOf(tx, request);
       const spec = routingSpecOf(
         request.facts,
-        await this.frozenSpec(tx, request.workflowVersionId),
+        await this.frozenSpec(tx, request.tenantId, request.workflowVersionId),
         steps,
       );
       const data = await this.loadDirectory(tx, scope, spec, factUserIds(spec, request.facts));
@@ -1965,7 +2143,7 @@ export class ApprovalsService {
       }
       return this.loadDto(tx, scope, requestId);
     });
-    return requestVisibleTo(principal, result);
+    return eligibleNamesVisibleTo(principal, requestVisibleTo(principal, result));
   }
 
   /** P1-PLAN 6.2 "Blocked": whoever may fix role assignments (admin.roles.write) is told. */
@@ -1995,37 +2173,43 @@ export class ApprovalsService {
 
   // ---- shared with the SLA tick ------------------------------------------------------------------
 
-  /** The spec a request was submitted under (never the definition's current version). */
-  async frozenSpec(q: Q, workflowVersionId: string): Promise<WorkflowSpec> {
-    return (await this.frozenSpecs(q, [workflowVersionId])).get(workflowVersionId)!;
+  /** The spec a request was submitted under (never the definition's current version), read in `tenantId` only. */
+  async frozenSpec(q: Q, tenantId: string, workflowVersionId: string): Promise<WorkflowSpec> {
+    return (await this.frozenSpecs(q, tenantId, [workflowVersionId])).get(workflowVersionId)!;
   }
 
   /**
-   * `frozenSpec` for several versions in at most one statement. A frozen version never changes, so a spec read once
-   * stays in a small least-recently-used map and costs no statement the next time. Callers must not mutate it.
+   * `frozenSpec` for several versions of one tenant in at most one statement. A frozen version never changes, so a
+   * spec read once stays in a small least-recently-used map keyed by tenant and version. The cached spec is deeply
+   * frozen: a caller that tries to change it gets a TypeError.
    */
-  async frozenSpecs(q: Q, versionIds: readonly string[]): Promise<Map<string, WorkflowSpec>> {
+  async frozenSpecs(
+    q: Q,
+    tenantId: string,
+    versionIds: readonly string[],
+  ): Promise<Map<string, WorkflowSpec>> {
     const found = new Map<string, WorkflowSpec>();
     const missing: string[] = [];
     for (const id of versionIds) {
-      const cached = this.specCache.get(id);
+      const key = `${tenantId}:${id}`;
+      const cached = this.specCache.get(key);
       if (cached === undefined) {
         missing.push(id);
         continue;
       }
       // Re-insert so the map's order stays oldest-used first.
-      this.specCache.delete(id);
-      this.specCache.set(id, cached);
+      this.specCache.delete(key);
+      this.specCache.set(key, cached);
       found.set(id, cached);
     }
     if (missing.length === 0) return found;
     const rows = await q
       .select({ id: workflowVersions.id, spec: workflowVersions.spec })
       .from(workflowVersions)
-      .where(inArray(workflowVersions.id, missing));
+      .where(and(inArray(workflowVersions.id, missing), eq(workflowVersions.tenantId, tenantId)));
     for (const row of rows) {
-      const spec = WorkflowSpecSchema.parse(row.spec);
-      this.specCache.set(row.id, spec);
+      const spec = deepFreeze(WorkflowSpecSchema.parse(row.spec));
+      this.specCache.set(`${tenantId}:${row.id}`, spec);
       found.set(row.id, spec);
     }
     for (const id of missing) {
@@ -2094,6 +2278,7 @@ export class ApprovalsService {
       }
     }
 
+    const now = this.clock();
     const groups = new Map<string, { id: string; memberIds: string[] }>();
     if (groupKeys.length > 0) {
       const rows = await q
@@ -2103,7 +2288,16 @@ export class ApprovalsService {
           userId: appUsers.id,
         })
         .from(approvalGroups)
-        .leftJoin(approvalGroupMembers, eq(approvalGroupMembers.groupId, approvalGroups.id))
+        // A member counts only inside their window, [valid_from, valid_to), at the service clock (X-W04). In the
+        // ON clause, not WHERE: a group whose members are all outside it must still be found (empty, so blocked).
+        .leftJoin(
+          approvalGroupMembers,
+          and(
+            eq(approvalGroupMembers.groupId, approvalGroups.id),
+            or(isNull(approvalGroupMembers.validFrom), lte(approvalGroupMembers.validFrom, now)),
+            or(isNull(approvalGroupMembers.validTo), gt(approvalGroupMembers.validTo, now)),
+          ),
+        )
         // Only active members of the request's entity approve, the same rule as userIdsWithRole
         // (ADR 0027 Â§3); an inactive member, or one without a membership in this entity, drops out
         // here, so their delegates (who act on their behalf) drop out with them.
@@ -2351,6 +2545,10 @@ export class ApprovalsService {
       version: request.version,
       requesterUserId: request.requesterUserId,
       snapshot: request.snapshot,
+      eligibleSnapshot:
+        request.eligibleSnapshot === null
+          ? null
+          : EligibleSnapshotSchema.parse(request.eligibleSnapshot),
       steps: steps.map((s) => stepDto(s, request.facts)),
       actions: actions.map((a) => ({
         action: a.action,
@@ -2412,6 +2610,47 @@ export class ApprovalsService {
       versionId: row.versionId,
       spec: WorkflowSpecSchema.parse(row.spec),
     };
+  }
+
+  private async versionSpec(
+    q: Q,
+    scope: TxScope,
+    documentType: string,
+    version: number,
+    principal: Principal,
+  ): Promise<WorkflowSpec> {
+    const [row] = await q
+      .select({ spec: workflowVersions.spec, status: workflowVersions.status })
+      .from(workflowDefinitions)
+      .innerJoin(workflowVersions, eq(workflowVersions.definitionId, workflowDefinitions.id))
+      .where(
+        and(
+          eq(workflowDefinitions.tenantId, scope.tenantId),
+          eq(workflowDefinitions.organizationId, scope.organizationId),
+          eq(workflowDefinitions.documentType, documentType),
+          eq(workflowVersions.tenantId, scope.tenantId),
+          eq(workflowVersions.organizationId, scope.organizationId),
+          eq(workflowVersions.version, version),
+        ),
+      );
+    if (row === undefined) {
+      throw new NotFoundException(
+        `Version ${version} of the workflow for "${documentType}" was not found`,
+      );
+    }
+    if (row.status === 'retired') {
+      throw new ConflictException(
+        `Version ${version} of the workflow for "${documentType}" is retired`,
+      );
+    }
+    if (row.status === 'draft' && !can(principal, 'approvals.definitions.read').allowed) {
+      throw new ForbiddenException({
+        code: 'forbidden',
+        reason: 'no_permission',
+        message: 'You cannot preview a draft workflow version',
+      });
+    }
+    return WorkflowSpecSchema.parse(row.spec);
   }
 
   private async lockRequest(
@@ -2694,6 +2933,12 @@ function approverNotEligible(self: boolean): UnprocessableEntityException {
       ? 'You prepared this document, so you cannot approve it. Choose someone else.'
       : 'The chosen approver cannot approve this document. Choose someone from the list.',
   });
+}
+
+/** The eligible names only to a caller who may act on approvals, as preview hides people (X-W04). */
+function eligibleNamesVisibleTo(p: Principal, dto: ApprovalRequestDto): ApprovalRequestDto {
+  if (can(p, 'approvals.requests.act').allowed) return dto;
+  return { ...dto, eligibleSnapshot: null };
 }
 
 function stepDto(s: StepRow, facts: unknown): ApprovalRequestDto['steps'][number] {

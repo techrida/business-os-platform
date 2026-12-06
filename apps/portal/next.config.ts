@@ -8,6 +8,13 @@ const isDev = process.env.NODE_ENV === 'development';
 // workspace packages (@bos/contracts) outside apps/portal, so tracing must start higher up.
 const monorepoRoot = path.join(__dirname, '../..');
 
+// Where this build writes. The gate sets BOS_NEXT_DIST_DIR so its build lands in a scratch folder (`.next-gate`) and
+// never overwrites the `.next` a dev server is using.
+const scratchDistDir = process.env.BOS_NEXT_DIST_DIR;
+if (scratchDistDir !== undefined && !/^\.next-[a-z0-9-]{1,40}$/.test(scratchDistDir)) {
+  throw new Error(`BOS_NEXT_DIST_DIR must look like ".next-<name>", got "${scratchDistDir}"`);
+}
+
 // Pages get their policy, with a per-request nonce and the run-time issuer, from src/proxy.ts. This fixed policy
 // covers only responses the proxy does not see (files, API routes, sign-in route handlers, previews, requests with
 // a body), so it allows no inline script and posts only to this app. 'unsafe-eval' is not needed there.
@@ -42,6 +49,7 @@ const nextConfig: NextConfig = {
       ? `__Host-bos_${cookieNamespace}_portal`
       : '__Host-bos_portal',
   },
+  distDir: scratchDistDir ?? '.next',
   output: 'standalone',
   // Show images as they are: nothing resizes them on the server, so the image library (sharp) stays out of the build.
   images: { unoptimized: true },

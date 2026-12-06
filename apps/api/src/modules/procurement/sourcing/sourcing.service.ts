@@ -12,6 +12,7 @@ import {
   type RecommendQuotationBody,
   type RfqListItem,
   type RfqSubmissionItem,
+  type VendorEmailNotice,
 } from '@bos/contracts';
 import {
   documentVersions,
@@ -53,6 +54,7 @@ import { NumberingService } from '../../../platform/settings/numbering.service';
 import { SettingsService } from '../../../platform/settings/settings.service';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { PurchaseRequestsCaller } from '../requests/purchase-requests.caller';
+import { VendorNoticesService } from '../vendor-notices.service';
 import {
   DEFAULT_MIN_QUOTES,
   PR_COMMITMENT_DOCUMENT_TYPE,
@@ -117,6 +119,8 @@ export interface RfqDto {
 export interface InvitedVendor {
   id: string;
   name: string;
+  /** The invitation email of this vendor; null when the service is built without vendor notices. */
+  emailNotice: VendorEmailNotice | null;
 }
 
 export interface QuotationDto {
@@ -187,6 +191,8 @@ export class SourcingService {
     private readonly clock: () => Date = () => new Date(),
     // Last and defaulted like the clock, so a hand-built service still checks currencies (D44); Nest injects it.
     private readonly currencies: CurrencyEnabledService = new CurrencyEnabledService(settings),
+    // Last and optional: a hand-built service (the tests) emails no vendor.
+    @Optional() private readonly vendorNotices?: VendorNoticesService,
   ) {}
 
   // ------------------------------------------------------------------------------------------------- RFQ
@@ -256,6 +262,12 @@ export class SourcingService {
             entityId: rfq!.id,
             after: { number, purchaseRequestId: pr.id, vendorIds: body.vendorIds },
           });
+          await this.vendorNotices?.rfqInvited(
+            tx,
+            scope,
+            { id: rfq!.id, number, deadline: rfq!.deadline },
+            body.vendorIds,
+          );
           return {
             status: 201,
             response: this.toRfqDto(rfq!, await this.invitedOf(tx, scope, rfq!.id)),
@@ -456,6 +468,12 @@ export class SourcingService {
             before: { deadline: rfq.deadline.toISOString() },
             after: { deadline: next.toISOString() },
           });
+          await this.vendorNotices?.rfqInvited(
+            tx,
+            scope,
+            { id: row!.id, number: row!.number, deadline: row!.deadline },
+            await this.vendorIdsOf(tx, scope, rfqId),
+          );
           return {
             status: 200,
             response: this.toRfqDto(row!, await this.invitedOf(tx, scope, rfqId)),
@@ -1194,11 +1212,11 @@ export class SourcingService {
 
   /** The RFQ's invited vendors with their legal names, by name. Vendors are tenant level: joined on (tenant, id). */
   private async invitedOf(
-    q: Pick<Db, 'select'>,
+    q: Db | DbTransaction,
     scope: TxScope,
     rfqId: string,
   ): Promise<InvitedVendor[]> {
-    return q
+    const rows = await q
       .select({ id: rfqVendors.vendorId, name: vendors.legalName })
       .from(rfqVendors)
       .innerJoin(
@@ -1207,6 +1225,16 @@ export class SourcingService {
       )
       .where(scoped(scope).where(rfqVendors, eq(rfqVendors.rfqId, rfqId)))
       .orderBy(asc(vendors.legalName), asc(rfqVendors.vendorId));
+    const notices =
+      this.vendorNotices === undefined
+        ? undefined
+        : await this.vendorNotices.rfqNotices(
+            q,
+            scope,
+            rfqId,
+            rows.map((r) => r.id),
+          );
+    return rows.map((r) => ({ ...r, emailNotice: notices?.get(r.id) ?? null }));
   }
 
   private toRfqDto(r: RfqRow, invited: InvitedVendor[]): RfqDto {

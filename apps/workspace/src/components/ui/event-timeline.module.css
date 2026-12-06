@@ -1,0 +1,78 @@
+.list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.event {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  column-gap: 12px;
+}
+
+.dot {
+  grid-row: 1 / span 3;
+  grid-column: 1;
+  width: 10px;
+  height: 10px;
+  margin-top: 5px;
+  border-radius: var(--radius-full);
+  background: var(--border-default);
+}
+
+.title,
+.meta,
+.detail {
+  grid-column: 2;
+}
+
+.done .dot {
+  background: var(--text-primary);
+}
+
+.current .dot {
+  background: var(--action-primary);
+}
+
+.warning .dot {
+  background: var(--status-warning);
+}
+
+.error .dot {
+  background: var(--status-error);
+}
+
+.upcoming .dot,
+.muted .dot {
+  background: var(--border-default);
+}
+
+.title {
+  color: var(--text-primary);
+  font-size: var(--font-size-body-small);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-body-small);
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  overflow-wrap: anywhere;
+}
+
+.detail {
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  overflow-wrap: anywhere;
+}
+
+.empty {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-small);
+}

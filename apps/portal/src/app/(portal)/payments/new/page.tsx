@@ -5,12 +5,19 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 
 import { todayInKathmandu } from '@/components/portal/quotation-status';
+import { Alert } from '@/components/portal/alert';
 import styles from '@/components/portal/page.module.css';
 import { ApiError } from '@/lib/api';
-import { getPortalInvoice, getPortalInvoiceSettlement } from '@/lib/api.billing';
+import {
+  getPortalInvoice,
+  getPortalInvoiceSettlement,
+  listPortalInvoicesPage,
+} from '@/lib/api.billing';
 import { getPortalDisplay } from '@/lib/portal-display';
+import { portalGrantCheck } from '@/lib/portal-grants';
 import { getSession } from '@/lib/session';
 
+import type { IntendedInvoiceOption } from '../_components/intended-invoices-field';
 import { PaymentForm } from '../_components/payment-form';
 
 export const dynamic = 'force-dynamic';
@@ -38,6 +45,20 @@ export default async function NewPaymentPage({
 
   const session = await getSession();
   if (!session) redirect(returnTo);
+  const check = await portalGrantCheck(session);
+  if (check !== null && !check('portal.payment.submit')) {
+    return (
+      <main className={styles.main}>
+        <p className={styles.back}>
+          <Link href="/payments">← Your payments</Link>
+        </p>
+        <Alert tone="info" role="status">
+          Your account can view payments but cannot submit one. Ask your company&rsquo;s portal
+          administrator if you need to.
+        </Alert>
+      </main>
+    );
+  }
   // Started before the invoice reads so they overlap; it never throws.
   const display = getPortalDisplay(session);
 
@@ -58,6 +79,32 @@ export default async function NewPaymentPage({
       if (err instanceof ApiError && err.status === 401) redirect(returnTo);
       throw err;
     }
+  }
+
+  // The customer's open invoices, for "This payment is for". The field is optional, so only a 401 stops the page.
+  let openInvoices: IntendedInvoiceOption[] = [];
+  try {
+    const page = await listPortalInvoicesPage(session, {
+      kind: ['tax_invoice', 'debit_note'],
+      limit: 100,
+      offset: 0,
+    });
+    openInvoices = page.items
+      .filter((i) => Number(i.openAmount) > 0)
+      .map((i) => ({ id: i.id, number: i.number, currency: i.currency, openAmount: i.openAmount }));
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) redirect(returnTo);
+  }
+  // The invoice the customer came from may be past the first 100: offer it anyway, so it can stay ticked.
+  if (
+    context !== undefined &&
+    Number(suggestedAmount) > 0 &&
+    !openInvoices.some((o) => o.id === context.id)
+  ) {
+    openInvoices = [
+      { id: context.id, number: context.number, currency, openAmount: suggestedAmount },
+      ...openInvoices,
+    ];
   }
 
   const enabledCurrencies = portalEnabledCurrencies(await display);
@@ -83,6 +130,7 @@ export default async function NewPaymentPage({
         defaultCurrency={currency}
         enabledCurrencies={enabledCurrencies}
         suggestedAmount={suggestedAmount}
+        openInvoices={openInvoices}
         numberSystems={(await display).numberSystems}
       />
     </main>

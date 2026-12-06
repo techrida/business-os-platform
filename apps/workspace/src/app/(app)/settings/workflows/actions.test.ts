@@ -21,7 +21,8 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/api-admin', () => api);
 
-const { createWorkflowAction, saveDraftAction } = await import('./actions');
+const { addMemberAction, createDelegationAction, createWorkflowAction, saveDraftAction } =
+  await import('./actions');
 
 const specWith = (value: string) =>
   JSON.stringify({
@@ -78,5 +79,118 @@ describe('workflow amount threshold', () => {
         ],
       }),
     );
+  });
+});
+
+describe('workflow save warnings', () => {
+  const REVIEW_WARNING = {
+    code: 'step_without_approver',
+    stepId: 'review',
+    message: 'No one can approve step "review" right now.',
+  };
+
+  it('a saved draft shows the warnings the API sent', async () => {
+    api.addWorkflowVersion.mockResolvedValue({ version: 2, warnings: [REVIEW_WARNING] });
+    const state = await saveDraftAction(IDLE, form({ key: 'test_memo', spec: specWith('100000') }));
+    expect(state.status).toBe('ok');
+    expect(state.message).toBe(
+      'Saved as draft version 2. It is not in use until you publish it. Warning: No one can approve step "review" right now.',
+    );
+  });
+
+  it('a new workflow shows the warnings the API sent', async () => {
+    api.createWorkflow.mockResolvedValue({ version: 1, warnings: [REVIEW_WARNING] });
+    const state = await createWorkflowAction(
+      IDLE,
+      form({ key: 'test_memo', name: 'Test memo', spec: specWith('100000') }),
+    );
+    expect(state.message).toBe(
+      'Created "Test memo" as draft version 1. Publish it from the list below. Warning: No one can approve step "review" right now.',
+    );
+  });
+
+  it('a save with no warnings keeps the message as it was', async () => {
+    const state = await saveDraftAction(IDLE, form({ key: 'test_memo', spec: specWith('100000') }));
+    expect(state.message).toBe('Saved as draft version 2. It is not in use until you publish it.');
+  });
+
+  it('a looped workflow is refused before the API is called', async () => {
+    const when = { field: 'amountNpr', op: 'gt', value: '1' };
+    const spec = JSON.stringify({
+      documentType: 'test_memo',
+      steps: [{ id: 'review', kind: 'role', role: 'finance', reason: 'Review' }],
+      rules: [
+        {
+          id: 'r1',
+          when,
+          add: { id: 'a', kind: 'role', role: 'finance', reason: 'A' },
+          position: { after: 'b' },
+          reason: 'A',
+        },
+        {
+          id: 'r2',
+          when,
+          add: { id: 'b', kind: 'role', role: 'finance', reason: 'B' },
+          position: { after: 'a' },
+          reason: 'B',
+        },
+      ],
+    });
+    const state = await saveDraftAction(IDLE, form({ key: 'test_memo', spec }));
+    expect(state.status).toBe('error');
+    expect(state.message).toContain('steps are placed after each other in a loop');
+    expect(api.addWorkflowVersion).not.toHaveBeenCalled();
+  });
+});
+
+describe('delegations and group members (X-W04)', () => {
+  it('W1 a delegation needs a reason and sends it trimmed', async () => {
+    const valid = {
+      fromUserId: 'a',
+      toUserId: 'b',
+      startsAt: '2026-11-10T09:00',
+      endsAt: '2026-11-11T09:00',
+    };
+    const blank = await createDelegationAction(IDLE, form({ ...valid, reason: '   ' }));
+    expect(blank).toMatchObject({
+      status: 'error',
+      message: 'Enter why the person is standing in.',
+    });
+    expect(api.createDelegation).not.toHaveBeenCalled();
+
+    await createDelegationAction(IDLE, form({ ...valid, reason: '  Annual leave ' }));
+    expect(api.createDelegation).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ reason: 'Annual leave' }),
+    );
+  });
+
+  it('W2 a member window is sent with the Nepal offset and checked', async () => {
+    await addMemberAction(
+      IDLE,
+      form({ groupId: 'g', userId: 'u', validFrom: '2026-11-10T09:00', validTo: '' }),
+    );
+    expect(api.addApprovalGroupMember).toHaveBeenLastCalledWith(expect.anything(), 'g', 'u', {
+      validFrom: '2026-11-10T09:00:00+05:45',
+      validTo: null,
+    });
+
+    api.addApprovalGroupMember.mockClear();
+    await addMemberAction(IDLE, form({ groupId: 'g', userId: 'u' }));
+    expect(api.addApprovalGroupMember).toHaveBeenCalledTimes(1);
+    expect(api.addApprovalGroupMember.mock.calls[0]).toHaveLength(3);
+
+    api.addApprovalGroupMember.mockClear();
+    const backwards = await addMemberAction(
+      IDLE,
+      form({
+        groupId: 'g',
+        userId: 'u',
+        validFrom: '2026-11-11T09:00',
+        validTo: '2026-11-10T09:00',
+      }),
+    );
+    expect(backwards.message).toBe('The membership must end after it starts.');
+    expect(api.addApprovalGroupMember).not.toHaveBeenCalled();
   });
 });

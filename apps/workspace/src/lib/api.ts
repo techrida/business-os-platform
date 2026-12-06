@@ -2,7 +2,15 @@ import 'server-only';
 
 import { randomUUID } from 'node:crypto';
 
-import { dropUnknownGrants, type MeResponse, MeResponseSchema } from '@bos/contracts';
+import {
+  dropUnknownGrants,
+  type MeResponse,
+  MeResponseSchema,
+  type ShellResponse,
+  ShellResponseSchema,
+  type SignInCheck,
+  SignInCheckSchema,
+} from '@bos/contracts';
 import { headers as requestHeaders } from 'next/headers';
 
 import { getEnv } from './env';
@@ -165,7 +173,7 @@ export function apiFetch(session: Session, path: string, init?: RequestInit): Pr
   return authedFetch(session.accessToken, path, init);
 }
 
-async function readBody(res: Response): Promise<unknown> {
+export async function readBody(res: Response): Promise<unknown> {
   const text = await res.text();
   if (text === '') return undefined;
   try {
@@ -190,6 +198,56 @@ export async function getMe(session: Pick<Session, 'accessToken'>): Promise<MeRe
   if (!parsed.success) {
     // 502: the upstream answered, but not with the shape we agreed on.
     throw new ApiError(502, 'GET /v1/me returned an invalid body', parsed.error.issues);
+  }
+  return parsed.data;
+}
+
+/** `GET /v1/shell`, validated against the shared contract. Throws `ApiError` on any mismatch. */
+export async function getShell(session: Pick<Session, 'accessToken'>): Promise<ShellResponse> {
+  const res = await authedFetch(session.accessToken, '/v1/shell', { method: 'GET' });
+  const body = await readBody(res);
+  if (!res.ok) throw new ApiError(res.status, `GET /v1/shell failed with ${res.status}`, body);
+  // The same rule as `getMe`: a grant this build has no name for is dropped with a warning, not a failed read.
+  let known = body;
+  if (typeof body === 'object' && body !== null && 'me' in body) {
+    const { body: me, dropped } = dropUnknownGrants(body.me);
+    if (dropped.length > 0) {
+      console.warn(JSON.stringify({ event: 'me.unknown_grants_dropped', dropped }));
+    }
+    known = { ...body, me };
+  }
+  const parsed = ShellResponseSchema.safeParse(known);
+  if (!parsed.success) {
+    throw new ApiError(502, 'GET /v1/shell returned an invalid body', parsed.error.issues);
+  }
+  return parsed.data;
+}
+
+/**
+ * `POST /v1/me/security/sign-in-check` during the OIDC callback, before any session exists (X-C06). Throws ApiError
+ * on a refusal or a body that breaks the contract; the caller treats every throw as a rejection (R-20).
+ */
+export async function checkSignIn(
+  accessToken: string,
+  idToken: string,
+  notBefore: number,
+): Promise<SignInCheck> {
+  const res = await authedFetch(accessToken, '/v1/me/security/sign-in-check', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-bos-id-token': idToken },
+    body: JSON.stringify({ notBefore }),
+  });
+  const body = await readBody(res);
+  if (!res.ok) {
+    throw new ApiError(
+      res.status,
+      `POST /v1/me/security/sign-in-check failed with ${res.status}`,
+      body,
+    );
+  }
+  const parsed = SignInCheckSchema.safeParse(body);
+  if (!parsed.success) {
+    throw new ApiError(502, 'POST /v1/me/security/sign-in-check returned an invalid body');
   }
   return parsed.data;
 }

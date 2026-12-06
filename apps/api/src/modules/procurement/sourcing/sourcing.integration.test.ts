@@ -20,6 +20,7 @@ import {
   approvalSteps,
   createDepartment,
   createParty,
+  createPortalUser,
   createStaffUser,
   createTenantWithEntity,
   purchaseOrders,
@@ -31,18 +32,26 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { Queue } from 'bullmq';
+
 import { AuditService } from '../../../platform/audit/audit.service';
+import type { UserDirectory } from '../../../platform/authz/user-directory';
+import type { CoreConfig } from '../../../platform/config/config';
 import type { Principal } from '../../../platform/authz/principal';
 import type { Db, DbTransaction } from '../../../platform/db/db.module';
 import { systemActor, withTx, type TxScope } from '../../../platform/db/tx';
+import { NotifyService } from '../../../platform/notify/notify.service';
+import { CurrencyEnabledService } from '../../../platform/settings/currency-enabled';
 import { MoneyService } from '../../../platform/settings/money.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
+import { SettingsService } from '../../../platform/settings/settings.service';
 import { ApprovalsAdminService } from '../../approvals/admin.service';
 import { asSecondPerson, SKIP_LIVE_PUBLISHER_CHECK } from '../../../../test/support/second-person';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { PrCommitmentSubject } from './pr-commitment.subject';
 import { PR_COMMITMENT_DOCUMENT_TYPE, PR_COMMITMENT_WORKFLOW_SPEC } from './sourcing.rules';
 import { evidenceFixture, type EvidenceFixture } from '../../evidence/evidence.fixture';
+import { VendorNoticesService } from '../vendor-notices.service';
 import { SourcingService } from './sourcing.service';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 
@@ -58,6 +67,8 @@ let scopeA: TxScope;
 let scopeB: TxScope;
 let approvals: ApprovalsService;
 let service: SourcingService;
+/** The same service with vendor notices: a real NotifyService and the switch stub below. */
+let emailing: SourcingService;
 let deptA = '';
 let deptB = '';
 let vatCode = '';
@@ -118,6 +129,17 @@ const exec = (scope: TxScope, q: ReturnType<typeof sql>) =>
   withTx(db, scope, systemActor('test'), (tx) => tx.execute(q));
 const read = <T>(fn: (tx: DbTransaction) => Promise<T>) =>
   withTx(db, scopeA, systemActor('test'), fn);
+/** Writes the next version of "Emails to vendors" for entity A, as an administrator saving the switch would. */
+const setVendorEmails = (on: boolean) =>
+  exec(
+    scopeA,
+    sql`INSERT INTO app.settings (tenant_id, organization_id, key, version, value)
+        SELECT ${scopeA.tenantId}, ${scopeA.organizationId}, 'outbound.vendor_emails',
+               coalesce(max(version), 0) + 1, ${JSON.stringify(on)}::jsonb
+          FROM app.settings
+         WHERE tenant_id = ${scopeA.tenantId} AND organization_id = ${scopeA.organizationId}
+           AND key = 'outbound.vendor_emails'`,
+  );
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
@@ -127,7 +149,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 8 });
   db = drizzle({ client: appPool });
 
   const tenant = await createTenantWithEntity(appPool);
@@ -188,6 +210,28 @@ beforeAll(async () => {
     () => now,
   );
   evidence = await evidenceFixture(db, caller.current);
+
+  const notifyService = new NotifyService(
+    db,
+    {
+      WORKSPACE_PUBLIC_URL: 'https://app.example.test',
+      PORTAL_PUBLIC_URL: 'https://portal.example.test',
+    } as CoreConfig,
+    {} as UserDirectory,
+    { add: vi.fn(() => Promise.resolve()) } as unknown as Queue,
+  );
+  emailing = new SourcingService(
+    db,
+    approvals,
+    audit,
+    numbering,
+    new MoneyService(db, {} as never),
+    { get: () => Promise.resolve(3) } as never,
+    caller,
+    () => now,
+    new CurrencyEnabledService(new SettingsService(db)),
+    new VendorNoticesService(notifyService, audit),
+  );
 });
 
 afterAll(async () => {
@@ -197,8 +241,10 @@ afterAll(async () => {
   await testDb?.drop();
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks();
+  // Vendor emails on for each test; a test that needs them off writes the next version.
+  await setVendorEmails(true);
   resetRoles();
   current.scope = null;
   as(U.proc, 'procurement');
@@ -921,5 +967,188 @@ describe('approval creates the draft PO', () => {
       tx.select().from(purchaseRequests).where(eq(purchaseRequests.id, c.prId)),
     );
     expect(pr!.status).toBe('approved');
+  });
+});
+
+// ------------------------------------------------------------------------------------------ vendor emails (S02)
+
+/** A portal user of the vendor (through its IdP org), `active` unless `status` says otherwise; returns its email. */
+async function portalUserOf(vendorId: string, status = 'active'): Promise<string> {
+  const { rows } = await ownerPool.query<{ id: string }>(
+    'SELECT id FROM app.idp_orgs WHERE party_id = $1',
+    [vendorId],
+  );
+  const { userId } = await createPortalUser(appPool, {
+    tenantId: scopeA.tenantId,
+    idpOrgId: rows[0]!.id,
+  });
+  if (status !== 'active') {
+    await exec(scopeA, sql`UPDATE app.users SET status = ${status} WHERE id = ${userId}`);
+  }
+  const user = await ownerPool.query<{ email: string }>(
+    'SELECT email FROM app.users WHERE id = $1',
+    [userId],
+  );
+  return user.rows[0]!.email;
+}
+
+async function contactOf(vendorId: string, email: string, isPrimary: boolean): Promise<void> {
+  await exec(
+    scopeA,
+    sql`INSERT INTO app.vendor_contacts (tenant_id, vendor_id, full_name, email_norm, is_primary)
+        VALUES (${scopeA.tenantId}, ${vendorId}, 'Contact', ${email}, ${isPrimary})`,
+  );
+}
+
+interface OutboxRow {
+  to_email: string;
+  dedupe_key: string;
+  template: string;
+  body_text: string;
+}
+
+async function outboxOf(prefix: string): Promise<OutboxRow[]> {
+  const { rows } = await ownerPool.query<OutboxRow>(
+    `SELECT to_email, dedupe_key, template, body_text FROM app.outbox
+      WHERE dedupe_key LIKE $1 || '%' ORDER BY to_email, dedupe_key`,
+    [prefix],
+  );
+  return rows;
+}
+
+async function invitationAudits(rfqId: string): Promise<{ meta: Record<string, unknown> }[]> {
+  const { rows } = await ownerPool.query<{ meta: Record<string, unknown> }>(
+    `SELECT meta FROM audit.audit_events
+      WHERE tenant_id = $1 AND entity_type = 'rfqs' AND entity_id = $2
+        AND action = 'procurement.rfq.invitation_emailed'`,
+    [scopeA.tenantId, rfqId],
+  );
+  return rows;
+}
+
+const RFQ_DEADLINE = '2026-11-20T10:00:00+05:45';
+
+describe('vendor emails on an RFQ', () => {
+  it('opening an RFQ emails each active portal user of each invited vendor once, with a portal link', async () => {
+    const pr = await deptApprovedPr();
+    const v1 = await vendor('approved');
+    const v2 = await vendor('approved');
+    const emails = [await portalUserOf(v1), await portalUserOf(v1), await portalUserOf(v2)].sort();
+    await portalUserOf(v1, 'inactive');
+
+    const rfq = await emailing.createRfq(
+      { purchaseRequestId: pr.id, deadline: RFQ_DEADLINE, vendorIds: [v1, v2] },
+      randomUUID(),
+    );
+
+    const rows = await outboxOf(`rfq:${rfq.id}:invited:`);
+    expect(rows.map((r) => r.to_email)).toEqual(emails);
+    for (const row of rows) {
+      expect(row.template).toBe('procurement.rfq_invited');
+      expect(row.body_text).toContain(`/vendor/rfqs/${rfq.id}`);
+    }
+    expect(await invitationAudits(rfq.id)).toHaveLength(2);
+  });
+
+  it('a retry of the same command queues nothing more', async () => {
+    const pr = await deptApprovedPr();
+    const v1 = await vendor('approved');
+    await portalUserOf(v1);
+    await portalUserOf(v1);
+    const body = { purchaseRequestId: pr.id, deadline: RFQ_DEADLINE, vendorIds: [v1] };
+    const key = randomUUID();
+
+    const rfq = await emailing.createRfq(body, key);
+    expect(await outboxOf(`rfq:${rfq.id}:invited:`)).toHaveLength(2);
+    const again = await emailing.createRfq(body, key);
+
+    expect(again.id).toBe(rfq.id);
+    expect(await outboxOf(`rfq:${rfq.id}:invited:`)).toHaveLength(2);
+  });
+
+  it('a vendor without portal users is emailed at its primary contact', async () => {
+    const pr = await deptApprovedPr();
+    const v3 = await vendor('approved');
+    const email = `primary-${v3.slice(0, 8)}@vendor.test`;
+    await contactOf(v3, email, true);
+
+    const rfq = await emailing.createRfq(
+      { purchaseRequestId: pr.id, deadline: RFQ_DEADLINE, vendorIds: [v3] },
+      randomUUID(),
+    );
+
+    const rows = await outboxOf(`rfq:${rfq.id}:invited:`);
+    expect(rows.map((r) => r.to_email)).toEqual([email]);
+    expect(rows[0]!.dedupe_key.endsWith(`:contact:${email}`)).toBe(true);
+    const read = await emailing.getRfq(rfq.id);
+    expect(read.vendors[0]!.emailNotice).toMatchObject({
+      template: 'procurement.rfq_invited',
+      usedPrimaryContact: true,
+      recipientCount: 1,
+      switchedOff: false,
+    });
+  });
+
+  it('a vendor that was not invited gets nothing', async () => {
+    const pr = await deptApprovedPr();
+    const v1 = await vendor('approved');
+    const v4 = await vendor('approved');
+    await portalUserOf(v1);
+    const outsider = await portalUserOf(v4);
+
+    await emailing.createRfq(
+      { purchaseRequestId: pr.id, deadline: RFQ_DEADLINE, vendorIds: [v1] },
+      randomUUID(),
+    );
+
+    const { rows } = await ownerPool.query('SELECT id FROM app.outbox WHERE to_email = $1', [
+      outsider,
+    ]);
+    expect(rows).toEqual([]);
+  });
+
+  it('extending the deadline emails the invited vendors again', async () => {
+    const pr = await deptApprovedPr();
+    const v1 = await vendor('approved');
+    await portalUserOf(v1);
+    await portalUserOf(v1);
+    const rfq = await emailing.createRfq(
+      { purchaseRequestId: pr.id, deadline: RFQ_DEADLINE, vendorIds: [v1] },
+      randomUUID(),
+    );
+    const later = new Date('2026-11-25T10:00:00+05:45');
+
+    await emailing.extendDeadline(rfq.id, { deadline: later.toISOString() }, randomUUID());
+
+    const rows = await outboxOf(`rfq:${rfq.id}:invited:`);
+    expect(rows).toHaveLength(4);
+    expect(rows.filter((r) => r.dedupe_key.includes(`:${later.toISOString()}:`))).toHaveLength(2);
+    const read = await emailing.getRfq(rfq.id);
+    expect(read.vendors[0]!.emailNotice).toMatchObject({
+      recipientCount: 2,
+      usedPrimaryContact: false,
+    });
+    expect(read.vendors[0]!.emailNotice!.sentAt).not.toBeNull();
+  });
+
+  it('with Emails to vendors switched off nothing is emailed', async () => {
+    await setVendorEmails(false);
+    const pr = await deptApprovedPr();
+    const v1 = await vendor('approved');
+    const v3 = await vendor('approved');
+    await portalUserOf(v1);
+    await contactOf(v3, `off-${v3.slice(0, 8)}@vendor.test`, true);
+
+    const rfq = await emailing.createRfq(
+      { purchaseRequestId: pr.id, deadline: RFQ_DEADLINE, vendorIds: [v1, v3] },
+      randomUUID(),
+    );
+
+    expect(await outboxOf(`rfq:${rfq.id}:`)).toEqual([]);
+    expect(await invitationAudits(rfq.id)).toEqual([]);
+    const read = await emailing.getRfq(rfq.id);
+    for (const v of read.vendors) {
+      expect(v.emailNotice).toMatchObject({ sentAt: null, recipientCount: 0, switchedOff: true });
+    }
   });
 });

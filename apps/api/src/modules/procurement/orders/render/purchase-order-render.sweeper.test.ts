@@ -10,7 +10,7 @@ import type { DocumentLogoResolver } from '../../../quotations/render/issuer';
 import type { RenderSettings, RunInTx } from '../../../quotations/render/quotation-render.sweeper';
 import {
   failureKind,
-  PurchaseOrderRenderProcessor,
+  ORPHAN_AFTER_MS,
   PurchaseOrderRenderSweeper,
   RenderSourceMissingError,
   type RenderCandidate,
@@ -278,6 +278,32 @@ describe('PurchaseOrderRenderSweeper.renderOne', () => {
     expect(f.pdf.htmlToPdf.mock.calls[0]?.[0]).not.toContain('PAN/VAT');
   });
 
+  it('prints the signatory and contact of the company profile', async () => {
+    const f = fixture({
+      profile: {
+        displayName: null,
+        phones: [{ country: 'NP', e164: '+97714123456' }],
+        email: 'buy@techrida.com',
+        website: null,
+        panVatNo: null,
+        signatoryName: 'Sita Sharma',
+        signatoryTitle: 'Director',
+        logoDocumentId: null,
+        logoOnDarkDocumentId: null,
+        logoOnLightDocumentId: null,
+      },
+    });
+    await expect(f.sweeper.renderOne(candidate(1))).resolves.toBe('rendered');
+    const html: unknown = f.pdf.htmlToPdf.mock.calls[0]?.[0];
+    expect(html).toContain('Sita Sharma');
+    expect(html).toContain('Director');
+    expect(html).toContain('Email buy@techrida.com');
+
+    const bare = fixture();
+    await expect(bare.sweeper.renderOne(candidate(1))).resolves.toBe('rendered');
+    expect(bare.pdf.htmlToPdf.mock.calls[0]?.[0]).toContain('Authorised signatory');
+  });
+
   it('skips when a racing render already stored a document: no second file', async () => {
     const f = fixture({ hasDocument: true });
     await expect(f.sweeper.renderOne(candidate(1))).resolves.toBe('skipped');
@@ -528,7 +554,7 @@ describe('PurchaseOrderRenderSweeper: the company logo', () => {
   });
 });
 
-describe('PurchaseOrderRenderSweeper.renderNow and the purchase-order.render.one job (render on commit)', () => {
+describe('PurchaseOrderRenderSweeper.renderNow, the render a document.render.one job asks for (render on commit)', () => {
   const SCOPE = { tenantId: 'tenant-1', organizationId: 'org-1' };
 
   it("renders each of the order's due versions, asking the store by the candidate rule", async () => {
@@ -547,26 +573,12 @@ describe('PurchaseOrderRenderSweeper.renderNow and the purchase-order.render.one
     expect(f.pdf.htmlToPdf).not.toHaveBeenCalled();
     expect(f.store.recordFailure).not.toHaveBeenCalled();
   });
+});
 
-  it('routes purchase-order.render.one to renderNow with the job data, refuses bad data and unknown jobs', async () => {
-    const renderNow = vi.fn(() => Promise.resolve([]));
-    const processor = new PurchaseOrderRenderProcessor({ renderNow } as never);
-    const data = {
-      tenantId: '00000000-0000-4000-8000-0000000000a1',
-      organizationId: '00000000-0000-4000-8000-0000000000b1',
-      id: '00000000-0000-4000-8000-0000000000c1',
-    };
-    await processor.process({ name: 'purchase-order.render.one', data } as never);
-    expect(renderNow).toHaveBeenCalledWith(
-      { tenantId: data.tenantId, organizationId: data.organizationId },
-      data.id,
-    );
-    await expect(
-      processor.process({ name: 'purchase-order.render.one', data: { id: 'x' } } as never),
-    ).rejects.toThrow();
-    expect(renderNow).toHaveBeenCalledTimes(1);
-    await expect(processor.process({ name: 'other' } as never)).rejects.toThrow(
-      'Unknown purchase order render job',
-    );
+describe('the orphan window', () => {
+  it('removes an orphan generated document after 10 minutes, not after an hour', () => {
+    // The integration test (purchase-order-render.integration.test.ts) only places orphans a minute either side of the
+    // constant, so it passes at any value; this pins the value.
+    expect(ORPHAN_AFTER_MS).toBe(10 * 60_000);
   });
 });

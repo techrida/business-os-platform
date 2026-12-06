@@ -159,6 +159,8 @@ export class PrCommitmentSubject implements ApprovalSubject {
               ),
             )
             .where(scoped(scope).where(vendorQuotations, eq(vendorQuotations.id, rfq.quotationId)));
+    // The line comparison (S05) asks for the same grant as the RFQ page.
+    const compare = hrefFor(viewer, `/procurement/rfqs/${rfq.id}/compare`, 'procurement.sourcing');
     return {
       title: `RFQ ${rfq.number}`,
       fields: [
@@ -177,6 +179,7 @@ export class PrCommitmentSubject implements ApprovalSubject {
         [vendorIntakeOwnerPolicy(q), evidenceOwnerPolicyFor(q, rfq.id)],
       ),
       href: hrefFor(viewer, `/procurement/rfqs/${rfq.id}`, 'procurement.sourcing'),
+      links: compare === null ? [] : [{ label: 'Compare lines', href: compare }],
     };
   }
 

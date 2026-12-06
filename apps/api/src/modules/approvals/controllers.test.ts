@@ -24,6 +24,7 @@ import {
   SLA_EVERY_MS,
   SLA_JOB,
 } from './sla.processor';
+import { fakeTenantRunner } from '../../platform/db/test/fake-tenant-runner';
 
 const ID = '3f1c2a52-9a7e-4c41-8f6e-2b1a1d0c9e11';
 
@@ -85,6 +86,7 @@ function reqWith(authTime?: number): AuthenticatedRequest {
 function approvalsController(current: unknown = requestAt('management'), maxAge?: number) {
   const service = {
     preview: vi.fn(() => Promise.resolve({ steps: [], blocked: true })),
+    previewRoute: vi.fn(() => Promise.resolve({ steps: [], blocked: true, warnings: [] })),
     inboxPage: vi.fn(() => Promise.resolve({ items: [], total: 0 })),
     get: vi.fn(() => Promise.resolve(current)),
     getForAction: vi.fn(() => Promise.resolve(current)),
@@ -274,13 +276,30 @@ describe('ApprovalsController', () => {
   it('previews with the caller as the SoD user by default', async () => {
     const { controller, service } = approvalsController();
     await controller.preview({ documentType: 'test_memo', facts: { amountNpr: '1' } });
-    expect(service.preview).toHaveBeenCalledWith(
+    expect(service.previewRoute).toHaveBeenCalledWith(
       { tenantId: 't', organizationId: 'o' },
-      'test_memo',
-      { amountNpr: '1' },
-      ['me'],
+      expect.objectContaining({
+        documentType: 'test_memo',
+        facts: { amountNpr: '1' },
+        sodUserIds: ['me'],
+      }),
     );
+    expect(service.preview).not.toHaveBeenCalled();
     expect(() => controller.preview({ documentType: '' })).toThrow(BadRequestException);
+  });
+
+  it('passes the version to the preview and refuses a bad one', async () => {
+    const { controller, service } = approvalsController();
+    await controller.preview({ documentType: 'test_memo', facts: {}, version: 3 });
+    expect(service.previewRoute).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ version: 3 }),
+    );
+    for (const version of [0, 1.5, '2', null]) {
+      expect(() => controller.preview({ documentType: 'test_memo', facts: {}, version })).toThrow(
+        BadRequestException,
+      );
+    }
   });
 
   it('delegates inbox, get and reroute', async () => {
@@ -421,6 +440,7 @@ describe('admin controllers', () => {
       toUserId: ID,
       startsAt: '2026-11-01T00:00:00Z',
       endsAt: '2026-11-02T00:00:00+05:45',
+      reason: 'Leave',
     });
     expect(admin.createDelegation).toHaveBeenCalledWith(
       expect.objectContaining({ documentType: null, startsAt: new Date('2026-11-01T00:00:00Z') }),
@@ -434,12 +454,41 @@ describe('admin controllers', () => {
       'approvals.groups.write',
     );
   });
+
+  it('K1 passes the member window and the delegation reason, and refuses bad ones', async () => {
+    const g = new AdminApprovalGroupsController(admin as never);
+    await g.addMember(ID, { userId: ID, validFrom: '2026-11-10T09:00:00+05:45', validTo: null });
+    expect(admin.addMember).toHaveBeenLastCalledWith(ID, ID, {
+      validFrom: new Date('2026-11-10T09:00:00+05:45'),
+      validTo: null,
+    });
+    await g.addMember(ID, { userId: ID });
+    expect(admin.addMember).toHaveBeenLastCalledWith(ID, ID, { validFrom: null, validTo: null });
+    expect(() => g.addMember(ID, { userId: ID, validFrom: '2026-11-10' })).toThrow(
+      BadRequestException,
+    );
+
+    const d = new AdminDelegationsController(admin as never);
+    const body = {
+      fromUserId: ID,
+      toUserId: ID,
+      startsAt: '2026-11-01T00:00:00Z',
+      endsAt: '2026-11-02T00:00:00Z',
+    };
+    await d.create({ ...body, reason: '  Leave  ' });
+    expect(admin.createDelegation).toHaveBeenLastCalledWith(
+      expect.objectContaining({ reason: 'Leave' }),
+    );
+    expect(() => d.create(body)).toThrow(BadRequestException);
+    expect(() => d.create({ ...body, reason: '   ' })).toThrow(BadRequestException);
+    expect(() => d.create({ ...body, reason: 'x'.repeat(501) })).toThrow(BadRequestException);
+  });
 });
 
 describe('SLA processor', () => {
   it('runs the tick for approvals.sla and fails on unknown jobs', async () => {
     const sla = { tick: vi.fn(() => Promise.resolve({ reminded: 0, escalated: 0 })) };
-    const processor = new ApprovalsSlaProcessor(sla as never);
+    const processor = new ApprovalsSlaProcessor(sla as never, fakeTenantRunner().runner);
     await processor.process({ name: SLA_JOB } as never);
     expect(sla.tick).toHaveBeenCalledTimes(1);
     await expect(processor.process({ name: 'approvals.other' } as never)).rejects.toThrow(

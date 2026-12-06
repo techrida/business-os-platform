@@ -2,24 +2,13 @@
 // a version is only downloadable once its status is `clean`, and links are short-lived.
 import { z } from 'zod';
 
+import { ALLOWED_MIME } from './constants/documents.js';
+export { ALLOWED_MIME, MAX_UPLOAD_BYTES, PDF_PREPARE_WITHIN_MS } from './constants/documents.js';
+
 const isoDateTime = z.iso.datetime({ offset: true });
 
-/** The only types the upload route accepts. Checked against the detected type, not just the declared one. */
-export const ALLOWED_MIME = [
-  'application/pdf',
-  'image/png',
-  'image/jpeg',
-  'image/webp',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-  'text/csv',
-] as const;
 export const AllowedMimeSchema = z.enum(ALLOWED_MIME);
 export type AllowedMime = z.infer<typeof AllowedMimeSchema>;
-
-/** 25 MiB. Same number as the size_bytes CHECK in migration 0004. */
-export const MAX_UPLOAD_BYTES = 26_214_400;
 
 export const DOCUMENT_VERSION_STATUSES = [
   'awaiting_content',
@@ -74,14 +63,6 @@ export const DocumentVersionDtoSchema = z.object({
   createdAt: isoDateTime,
 });
 export type DocumentVersionDto = z.infer<typeof DocumentVersionDtoSchema>;
-
-/**
- * How long a screen waits on a generated PDF that is "being prepared" before it stops checking by itself (round 4,
- * R4c2: TR-Q4). Every render sweeper (quotation, invoice, purchase order) either stores the PDF or gives up within this
- * time, so a screen that polls this long sees the outcome; the API's retry policy (render-retry.ts) is tested against
- * it. 15 minutes.
- */
-export const PDF_PREPARE_WITHIN_MS = 15 * 60_000;
 
 export const SignedLinkDtoSchema = z.object({
   url: z.string().min(1),

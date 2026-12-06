@@ -33,6 +33,7 @@ export type FieldKind =
   | 'currencies'
   | 'sla'
   | 'schedule'
+  | 'scheduleByKind'
   | 'boolean';
 
 export interface SlaFieldValue {
@@ -47,11 +48,23 @@ export interface ScheduleRowValue {
   trigger: ScheduleTrigger;
 }
 
+/** What a quotation sells, as the default billing schedule is keyed (sales.default_schedule_by_kind). */
+export type ScheduleKind = 'goods' | 'service' | 'mixed';
+
+export const SCHEDULE_KIND_LABEL: Record<ScheduleKind, string> = {
+  goods: 'Goods',
+  service: 'Services',
+  mixed: 'Goods and services',
+};
+
+export const SCHEDULE_KINDS: readonly ScheduleKind[] = ['goods', 'service', 'mixed'];
+
 export type SettingFieldValue =
   | { kind: 'text'; value: string }
   | { kind: 'currencies'; values: readonly Currency[] }
   | { kind: 'sla'; value: SlaFieldValue }
   | { kind: 'schedule'; rows: readonly ScheduleRowValue[] }
+  | { kind: 'scheduleByKind'; rows: Record<ScheduleKind, readonly ScheduleRowValue[]> }
   | { kind: 'boolean'; value: boolean };
 
 export interface NumberBounds {
@@ -159,6 +172,11 @@ export const SETTING_COPY: Partial<Record<SettingKey, SettingCopyEntry>> = {
     help: 'Billing slices used when an accepted quotation has no payment schedule. The percentages must add up to 100.',
     kind: 'schedule',
   },
+  'sales.default_schedule_by_kind': {
+    label: 'Default billing schedule',
+    help: 'Billing slices used when an accepted quotation has no payment schedule, by what the quotation sells. Each schedule must add up to 100%.',
+    kind: 'scheduleByKind',
+  },
   'sales.delivery_hold.management_npr': {
     label: 'Management releases holds above (NPR)',
     help: 'Finance releases a held delivery worth up to and including this amount. Above it, only Management or the Founder can.',
@@ -214,6 +232,17 @@ export const SETTING_COPY: Partial<Record<SettingKey, SettingCopyEntry>> = {
   'users.self_profile_edit': {
     label: 'Allow people to change their picture and name',
     help: 'Applies to staff and portal users. When off, someone without a picture can add one once, and only an admin can change names and pictures.',
+    kind: 'boolean',
+  },
+  'inventory.adjustment.management_npr': {
+    label: 'Management also approves above (NPR)',
+    help: 'Leave empty and Management approves every adjustment.',
+    kind: 'money',
+    numberBounds: { min: 0, step: '0.01' },
+  },
+  'inventory.count.blind_default': {
+    label: 'Hide the system quantity while counting',
+    help: 'When on, the person counting enters what they find without seeing what the system expects.',
     kind: 'boolean',
   },
 };
@@ -306,6 +335,17 @@ export function toFieldValue(kind: FieldKind, value: unknown): SettingFieldValue
       return { kind: 'sla', value: toSlaFieldValue(value) };
     case 'schedule':
       return { kind: 'schedule', rows: toScheduleRows(value) };
+    case 'scheduleByKind': {
+      const v = (value ?? {}) as Partial<Record<ScheduleKind, unknown>>;
+      return {
+        kind: 'scheduleByKind',
+        rows: {
+          goods: toScheduleRows(v.goods),
+          service: toScheduleRows(v.service),
+          mixed: toScheduleRows(v.mixed),
+        },
+      };
+    }
     case 'boolean':
       return { kind: 'boolean', value: value === true };
     case 'integer':
@@ -324,6 +364,22 @@ export function toFieldValue(kind: FieldKind, value: unknown): SettingFieldValue
       return _exhaustive;
     }
   }
+}
+
+/** Two billing schedules hold the same rows, in the same order. */
+function sameRows(a: readonly ScheduleRowValue[], b: readonly ScheduleRowValue[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((row, i) => {
+      const other = b[i];
+      return (
+        other !== undefined &&
+        row.label === other.label &&
+        row.percent === other.percent &&
+        row.trigger === other.trigger
+      );
+    })
+  );
 }
 
 /** True when two typed field drafts hold the exact same user input. Currencies are compared as a set. */
@@ -352,18 +408,11 @@ export function sameFieldValue(a: SettingFieldValue, b: SettingFieldValue): bool
         a.value.escalateToRole === b.value.escalateToRole
       );
     case 'schedule':
+      return b.kind === 'schedule' && sameRows(a.rows, b.rows);
+    case 'scheduleByKind':
       return (
-        b.kind === 'schedule' &&
-        a.rows.length === b.rows.length &&
-        a.rows.every((row, i) => {
-          const other = b.rows[i];
-          return (
-            other !== undefined &&
-            row.label === other.label &&
-            row.percent === other.percent &&
-            row.trigger === other.trigger
-          );
-        })
+        b.kind === 'scheduleByKind' &&
+        SCHEDULE_KINDS.every((kind) => sameRows(a.rows[kind], b.rows[kind]))
       );
     default: {
       const _exhaustive: never = a;

@@ -4,9 +4,11 @@ import {
   DEFAULT_ROWS,
   ROWS_OPTIONS,
   pageWindow,
+  type Permission,
 } from '@bos/contracts';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -14,7 +16,7 @@ import { LinkButton } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ResultCount } from '@/components/ui/filter-bar';
 import { Icon } from '@/components/ui/icon';
-import { Page, PageHeader } from '@/components/ui/page';
+import { HubDescription, HubLayout } from '@/components/ui/hub-layout';
 import { StatCard } from '@/components/ui/stat-card';
 import { Table, Td, Th } from '@/components/ui/table';
 import layout from '@/components/p3/list.module.css';
@@ -29,6 +31,7 @@ import { getNumberSystems } from '@/lib/display-settings';
 import { getGrants, hasGrant } from '@/lib/grants';
 import { when } from '@/lib/kernel-format';
 import { activeFilterLabels, clearFiltersHref, hrefWith, readList } from '@/lib/list-params';
+import { SearchStatusFilters } from '@/components/ui/search-status-filters';
 
 import { ListPager } from '../../invoices/_components/list-pager';
 import { poMoney } from '../../procurement/orders/_lib/model';
@@ -37,7 +40,6 @@ import { BILL_STATUS_LABEL, MATCH_STATUS_LABEL, billGrants } from '../_lib/model
 import { BILL_COUNT_CARDS, countCards } from '../_lib/summary';
 import { requestableItem } from '../payment-requests/model';
 import styles from '../payables.module.css';
-import { BillsFilters } from './bills-filters';
 
 export const metadata: Metadata = { title: 'Bills · Business OS' };
 export const dynamic = 'force-dynamic';
@@ -60,13 +62,17 @@ export default async function BillsPage({
 
   const session = await requireStaffSession(PATH);
 
-  const numberSystems = await getNumberSystems();
+  const liveGrants = await getGrants(session);
+  const can = (permission: string) => liveGrants.has(permission as Permission);
+  const numberSystemsRead = getNumberSystems();
   const grants = billGrants(await getGrants(session));
 
-  const header = (
-    <PageHeader
+  const hub = (children: ReactNode) => (
+    <HubLayout
+      entryId="core.bills"
       title="Bills"
-      description="Vendor invoices keyed in, matched against their purchase orders and receipts, and sent for approval."
+      activeHref="/payables/bills"
+      can={can}
       actions={
         grants.enter ? (
           <div className={styles.headActions}>
@@ -77,7 +83,13 @@ export default async function BillsPage({
           </div>
         ) : null
       }
-    />
+    >
+      <HubDescription>
+        Vendor invoices keyed in, matched against their purchase orders and receipts, and sent for
+        approval.
+      </HubDescription>
+      {children}
+    </HubLayout>
   );
 
   // The count cards: every bill this person may open, whatever the filters. A failed read hides them, not the table.
@@ -115,9 +127,8 @@ export default async function BillsPage({
     total = result.total;
   } catch (err) {
     const f = billFailure(err, 'load');
-    return (
-      <Page>
-        {header}
+    return hub(
+      <>
         <Alert
           tone={f.status === 403 ? 'info' : 'error'}
           role="alert"
@@ -128,7 +139,7 @@ export default async function BillsPage({
         >
           {f.message}
         </Alert>
-      </Page>
+      </>,
     );
   }
 
@@ -144,9 +155,9 @@ export default async function BillsPage({
   const cards = await counts;
   const payable = await requestable;
 
-  return (
-    <Page>
-      {header}
+  const numberSystems = await numberSystemsRead;
+  return hub(
+    <>
       {cards !== null ? (
         <section aria-label="Bill summary" className={styles.stats}>
           {cards.map((card) => (
@@ -160,7 +171,8 @@ export default async function BillsPage({
           ))}
         </section>
       ) : null}
-      <BillsFilters
+      <SearchStatusFilters
+        search={{ label: 'Search bills', placeholder: 'Search by bill, vendor invoice or vendor' }}
         statusOptions={BILL_STATUSES.map((s) => ({ value: s, label: BILL_STATUS_LABEL[s].text }))}
         status={status}
         rows={typeof params.rows === 'string' ? params.rows : undefined}
@@ -285,6 +297,6 @@ export default async function BillsPage({
           </div>
         </>
       )}
-    </Page>
+    </>,
   );
 }

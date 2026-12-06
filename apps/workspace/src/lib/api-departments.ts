@@ -24,6 +24,7 @@ import { z } from 'zod';
 
 import { ApiError, apiFetch } from './api';
 import type { Session } from './session';
+import { readBody } from './api';
 
 export const DEPARTMENT_STALE_MESSAGE =
   'This department was changed by someone else. Reload to see the latest.';
@@ -40,16 +41,6 @@ const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** True for a value the API's `ParseUUIDPipe` accepts. Anything else would answer 400, not 404. */
 export function isDepartmentId(value: string): boolean {
   return GUID.test(value);
-}
-
-async function readBody(res: Response): Promise<unknown> {
-  const text = await res.text();
-  if (text === '') return undefined;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
 }
 
 async function requestParsed<S extends z.ZodType>(

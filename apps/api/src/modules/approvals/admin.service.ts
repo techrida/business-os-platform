@@ -5,6 +5,7 @@
 import {
   MEMO_APPROVER_DOCUMENT_TYPE,
   WorkflowWriteSpecSchema,
+  type WorkflowSaveWarning,
   type WorkflowSpec,
 } from '@bos/contracts';
 import {
@@ -41,7 +42,7 @@ import { selectableUser } from '../../platform/users/selectable';
 import { SettingsService } from '../../platform/settings/settings.service';
 import { TIMESHEET_ENTRY_DOCUMENT_TYPE } from '../access-settings/access-catalogue';
 import { APPROVALS_CLOCK, ApprovalsAudit, ApprovalsCaller, type Clock } from './ports';
-import { activeEntityStaff, pgCode } from './requests.service';
+import { activeEntityStaff, ApprovalsService, pgCode } from './requests.service';
 
 export interface WorkflowVersionDto {
   id: string;
@@ -66,6 +67,8 @@ export interface WorkflowVersionDto {
    * The publish then needs a reason. Computed in the list read only; false elsewhere.
    */
   publishSoleEligible: boolean;
+  /** Steps nobody can approve right now. Set by createWorkflow and addVersion only; absent on list and publish. */
+  warnings?: WorkflowSaveWarning[];
 }
 
 /** Why a publish was refused to its caller (F1-Q11); recorded in the audit trail as well. */
@@ -109,6 +112,12 @@ export interface WorkflowDto {
   versions: WorkflowVersionDto[];
 }
 
+/** When a group member counts: [validFrom, validTo); null = open on that side (X-W04). */
+export interface MemberWindow {
+  validFrom: Date | null;
+  validTo: Date | null;
+}
+
 @Injectable()
 export class ApprovalsAdminService {
   constructor(
@@ -122,6 +131,9 @@ export class ApprovalsAdminService {
     // The role -> permission table for the small-team rule (F1-Q11 a). Optional so hand-built services in tests keep
     // compiling; without it the rule never applies and the second-person refusal stands (fails closed).
     @Optional() private readonly roleCache?: RoleCache,
+    // Optional and last so the many tests that build this service by hand keep compiling; without it a save
+    // answers with no warnings.
+    @Optional() private readonly approvals?: ApprovalsService,
   ) {}
 
   /** `cached`: a plain read uses the role cache's cached table; a write reads it fresh on its own transaction. */
@@ -348,7 +360,8 @@ export class ApprovalsAdminService {
         entityId: def!.id,
         after: { key: b.key, documentType: spec.documentType },
       });
-      return versionDto(v!, userId);
+      const warnings = (await this.approvals?.specWarnings(tx, scope, spec)) ?? [];
+      return { ...versionDto(v!, userId), warnings };
     });
   }
 
@@ -383,7 +396,8 @@ export class ApprovalsAdminService {
         entityId: v!.id,
         after: { key, version: v!.version },
       });
-      return versionDto(v!, userId);
+      const warnings = (await this.approvals?.specWarnings(tx, scope, spec)) ?? [];
+      return { ...versionDto(v!, userId), warnings };
     });
   }
 
@@ -581,7 +595,12 @@ export class ApprovalsAdminService {
       )
       .orderBy(asc(approvalGroups.key));
     const members = await this.db
-      .select({ groupId: approvalGroupMembers.groupId, userId: approvalGroupMembers.userId })
+      .select({
+        groupId: approvalGroupMembers.groupId,
+        userId: approvalGroupMembers.userId,
+        validFrom: approvalGroupMembers.validFrom,
+        validTo: approvalGroupMembers.validTo,
+      })
       .from(approvalGroupMembers)
       .where(
         and(
@@ -594,6 +613,13 @@ export class ApprovalsAdminService {
       key: g.key,
       name: g.name,
       memberUserIds: members.filter((m) => m.groupId === g.id).map((m) => m.userId),
+      members: members
+        .filter((m) => m.groupId === g.id)
+        .map((m) => ({
+          userId: m.userId,
+          validFrom: m.validFrom?.toISOString() ?? null,
+          validTo: m.validTo?.toISOString() ?? null,
+        })),
     }));
   }
 
@@ -634,7 +660,17 @@ export class ApprovalsAdminService {
     });
   }
 
-  addMember(groupId: string, userId: string): Promise<void> {
+  addMember(
+    groupId: string,
+    userId: string,
+    window: MemberWindow = { validFrom: null, validTo: null },
+  ): Promise<void> {
+    if (
+      window.validFrom !== null &&
+      window.validTo !== null &&
+      window.validTo.getTime() <= window.validFrom.getTime()
+    )
+      throw new BadRequestException('The membership must end after it starts');
     return this.write(async (tx, scope) => {
       const [g] = await tx
         .select({ id: approvalGroups.id })
@@ -650,13 +686,24 @@ export class ApprovalsAdminService {
       await this.assertActiveUsers(tx, scope, [userId]);
       await tx
         .insert(approvalGroupMembers)
-        .values({ ...scope, groupId, userId })
-        .onConflictDoNothing();
+        .values({ ...scope, groupId, userId, validFrom: window.validFrom, validTo: window.validTo })
+        .onConflictDoUpdate({
+          target: [
+            approvalGroupMembers.tenantId,
+            approvalGroupMembers.groupId,
+            approvalGroupMembers.userId,
+          ],
+          set: { validFrom: window.validFrom, validTo: window.validTo },
+        });
       await this.audit.record(tx, {
         action: 'approvals.group.add_member',
         entityType: 'approval_group',
         entityId: groupId,
-        after: { userId },
+        after: {
+          userId,
+          validFrom: window.validFrom?.toISOString() ?? null,
+          validTo: window.validTo?.toISOString() ?? null,
+        },
       });
     });
   }
@@ -719,6 +766,7 @@ export class ApprovalsAdminService {
       startsAt: d.startsAt.toISOString(),
       endsAt: d.endsAt.toISOString(),
       documentType: d.documentType,
+      reason: d.reason,
     }));
   }
 
@@ -728,6 +776,7 @@ export class ApprovalsAdminService {
     startsAt: Date;
     endsAt: Date;
     documentType: string | null;
+    reason: string;
   }): Promise<{ id: string }> {
     if (b.fromUserId === b.toUserId)
       throw new BadRequestException('A user cannot delegate to themselves');

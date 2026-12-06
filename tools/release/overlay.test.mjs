@@ -20,6 +20,7 @@ const DIGESTS = {
   postgres: `sha256:${hex('d')}`,
   'zitadel-login': `sha256:${hex('e')}`,
   'seed-zitadel': `sha256:${hex('f')}`,
+  caddy: `sha256:${hex('1')}`,
 };
 const OPTS = { registry: 'ghcr.io/techrida', tag: 'v1.2.3', commit: 'abc123' };
 
@@ -151,7 +152,7 @@ test('staged pin check: every prod-set image pinned by digest, no build, every b
       postgres: { image: ref('postgres') },
       'zitadel-login': { image: ref('zitadel-login') },
       'bootstrap-prod': { image: ref('seed-zitadel') },
-      caddy: { image: `caddy:2.11-alpine@sha256:${hex('9')}` },
+      caddy: { image: ref('caddy') },
       // Dev-only services are banned elsewhere; they are not part of this check.
       k6: { image: 'grafana/k6' },
     },
@@ -206,6 +207,7 @@ test('digests validation reports every problem', () => {
 test('images list is sorted, one release ref per mapped image', () => {
   assert.deepEqual(imagesList('ghcr.io/techrida', DIGESTS), [
     `ghcr.io/techrida/bos-api@${DIGESTS.api}`,
+    `ghcr.io/techrida/bos-caddy@${DIGESTS.caddy}`,
     `ghcr.io/techrida/bos-portal@${DIGESTS.portal}`,
     `ghcr.io/techrida/bos-postgres@${DIGESTS.postgres}`,
     `ghcr.io/techrida/bos-seed-zitadel@${DIGESTS['seed-zitadel']}`,

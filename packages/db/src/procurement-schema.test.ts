@@ -31,6 +31,7 @@ const SQL_TEXT = [
   '0036_purchase_request_serials',
   '0037_cost_centers',
   '0222_vendor_quotation_line_description',
+  '0701_purchase_request_project_fk',
 ]
   .map((name) => readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
   .join('\n');
@@ -96,7 +97,7 @@ function parseSql(text: string): Map<string, Shape> {
   for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)"\s+ADD COLUMN "(\w+)" /g)) {
     shapeOf(m[1] ?? '').columns.push(m[2] ?? '');
   }
-  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD CONSTRAINT "(\w+)" (.*);/g)) {
+  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)"\s+ADD CONSTRAINT "(\w+)" (.*);/g)) {
     const kind = kindOf(m[3] ?? '');
     shapeOf(m[1] ?? '').names[kind].push(sqlEntry(kind, m[2] ?? '', m[3] ?? ''));
   }
@@ -202,11 +203,14 @@ describe('0033_procurement_sourcing and src/schema/procurement.ts', () => {
     );
   });
 
-  it('scopes the cost centre FK to the acting entity and leaves projects for later', () => {
+  it('scopes the cost centre and project FKs to the acting entity', () => {
     const fks = parsed.get('purchase_requests')?.names.foreignKey ?? [];
     expect(fks).toContain(
       'purchase_requests_cost_center_fk (tenant_id,organization_id,cost_center_id) -> cost_centers(tenant_id,organization_id,id)',
     );
-    expect(fks.filter((f) => /project/.test(f))).toEqual([]);
+    // 0701 (S01) added the project FK that 0033 left for later.
+    expect(fks.filter((f) => /project/.test(f))).toEqual([
+      'purchase_requests_project_fk (tenant_id,organization_id,project_id) -> projects(tenant_id,organization_id,id)',
+    ]);
   });
 });

@@ -17,7 +17,7 @@ afterEach(async () => {
 });
 
 it.each(['create', 'edit'] as const)(
-  '%s submits a project entered through the real form',
+  '%s submits a project chosen through the real form',
   async (mode) => {
     const action = vi.fn((_prev, form: FormData) => {
       expect(form.get('projectId')).toBe(mode === 'create' ? PROJECT : NEXT_PROJECT);
@@ -26,6 +26,11 @@ it.each(['create', 'edit'] as const)(
     });
     mounted = await mountForm(
       <PrForm
+        projects={[
+          { id: PROJECT, code: 'PRJ-1', name: 'Alpha' },
+          { id: NEXT_PROJECT, code: 'PRJ-2', name: 'Beta' },
+        ]}
+        projectsUnavailable={false}
         action={action}
         departments={[]}
         enabledCurrencies={['NPR', 'INR', 'USD']}
@@ -40,10 +45,12 @@ it.each(['create', 'edit'] as const)(
         reloadHref="/"
       />,
     );
-    const input = mounted.container.querySelector('input[name="projectId"]');
-    expect(input).not.toHaveProperty('readOnly', true);
-    expect(input).not.toHaveProperty('type', 'hidden');
-    await fill(input, mode === 'create' ? PROJECT : NEXT_PROJECT);
+    // The project is picked from the projects the person can see (unit S01), never typed as an id.
+    await choose(
+      mounted.container,
+      'projectId',
+      mode === 'create' ? 'PRJ-1 · Alpha' : 'PRJ-2 · Beta',
+    );
     await submit(mounted.container);
     expect(action).toHaveBeenCalledTimes(1);
   },
@@ -57,6 +64,11 @@ it('edit clears an assigned project in submitted FormData', async () => {
   });
   mounted = await mountForm(
     <PrForm
+      projects={[
+        { id: PROJECT, code: 'PRJ-1', name: 'Alpha' },
+        { id: NEXT_PROJECT, code: 'PRJ-2', name: 'Beta' },
+      ]}
+      projectsUnavailable={false}
       action={action}
       departments={[]}
       enabledCurrencies={['NPR', 'INR', 'USD']}
@@ -71,7 +83,7 @@ it('edit clears an assigned project in submitted FormData', async () => {
       reloadHref="/"
     />,
   );
-  await fill(mounted.container.querySelector('input[name="projectId"]'), '');
+  await choose(mounted.container, 'projectId', 'No project');
   await submit(mounted.container);
   expect(action).toHaveBeenCalledTimes(1);
 });
@@ -84,6 +96,11 @@ it('edit submits a corrected cost centre through the real form', async () => {
   });
   mounted = await mountForm(
     <PrForm
+      projects={[
+        { id: PROJECT, code: 'PRJ-1', name: 'Alpha' },
+        { id: NEXT_PROJECT, code: 'PRJ-2', name: 'Beta' },
+      ]}
+      projectsUnavailable={false}
       action={action}
       departments={[]}
       enabledCurrencies={['NPR', 'INR', 'USD']}
@@ -126,6 +143,11 @@ describe('currency picker (D44)', () => {
   it('create offers only the enabled currencies', async () => {
     mounted = await mountForm(
       <PrForm
+        projects={[
+          { id: PROJECT, code: 'PRJ-1', name: 'Alpha' },
+          { id: NEXT_PROJECT, code: 'PRJ-2', name: 'Beta' },
+        ]}
+        projectsUnavailable={false}
         action={vi.fn()}
         departments={[]}
         enabledCurrencies={['NPR', 'USD']}
@@ -147,6 +169,11 @@ describe('currency picker (D44)', () => {
     });
     mounted = await mountForm(
       <PrForm
+        projects={[
+          { id: PROJECT, code: 'PRJ-1', name: 'Alpha' },
+          { id: NEXT_PROJECT, code: 'PRJ-2', name: 'Beta' },
+        ]}
+        projectsUnavailable={false}
         action={action}
         departments={[]}
         enabledCurrencies={['NPR', 'USD']}
@@ -174,6 +201,11 @@ describe('line items', () => {
   const mount = (action = vi.fn()) =>
     mountForm(
       <PrForm
+        projects={[
+          { id: PROJECT, code: 'PRJ-1', name: 'Alpha' },
+          { id: NEXT_PROJECT, code: 'PRJ-2', name: 'Beta' },
+        ]}
+        projectsUnavailable={false}
         action={action}
         departments={[]}
         enabledCurrencies={['NPR', 'INR', 'USD']}
@@ -296,6 +328,11 @@ describe('editing a stored request', () => {
     });
     mounted = await mountForm(
       <PrForm
+        projects={[
+          { id: PROJECT, code: 'PRJ-1', name: 'Alpha' },
+          { id: NEXT_PROJECT, code: 'PRJ-2', name: 'Beta' },
+        ]}
+        projectsUnavailable={false}
         action={action}
         departments={[]}
         enabledCurrencies={['NPR']}
@@ -331,6 +368,11 @@ describe('needed by', () => {
     });
     mounted = await mountForm(
       <PrForm
+        projects={[
+          { id: PROJECT, code: 'PRJ-1', name: 'Alpha' },
+          { id: NEXT_PROJECT, code: 'PRJ-2', name: 'Beta' },
+        ]}
+        projectsUnavailable={false}
         action={action}
         departments={[]}
         enabledCurrencies={['NPR']}
@@ -354,6 +396,11 @@ describe('needed by', () => {
     const action = vi.fn(() => Promise.resolve({ key: PROJECT, errors: {} }));
     mounted = await mountForm(
       <PrForm
+        projects={[
+          { id: PROJECT, code: 'PRJ-1', name: 'Alpha' },
+          { id: NEXT_PROJECT, code: 'PRJ-2', name: 'Beta' },
+        ]}
+        projectsUnavailable={false}
         action={action}
         departments={[]}
         enabledCurrencies={['NPR']}

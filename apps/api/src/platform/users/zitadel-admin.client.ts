@@ -62,6 +62,8 @@ export const ZITADEL_ENDPOINTS = {
   listUsers: '/zitadel.user.v2.UserService/ListUsers',
   // VERIFIED (seed createHumanUser), minus the password: an invited user sets their own.
   createUser: '/zitadel.user.v2.UserService/CreateUser',
+  // UNVERIFIED with this client's PAT (seed AddSecret is verified with the seed's token): body { userId }, answer { clientSecret }.
+  addSecret: '/zitadel.user.v2.UserService/AddSecret',
   // VERIFIED at v4.20.8 (2026-12-03, local instance): user v2 CreateInviteCode with body { userId, sendCode: { urlTemplate } }
   // mails the invite with that link.
   createInviteCode: '/zitadel.user.v2.UserService/CreateInviteCode',
@@ -84,6 +86,9 @@ export const ZITADEL_ENDPOINTS = {
   // offset 0 limit 1 answered the user's one session and offset 1 limit 1 answered none. UNVERIFIED: a real second page.
   listSessions: '/zitadel.session.v2.SessionService/ListSessions',
   deleteSession: '/zitadel.session.v2.SessionService/DeleteSession',
+  // X-C06. UNVERIFIED with this client's PAT: session v2 GetSession { sessionId } -> { session: { id, factors } }
+  // (public docs, session_service_v2). The PAT lists and deletes sessions (above), so reading one is expected to work.
+  getSession: '/zitadel.session.v2.SessionService/GetSession',
   // UNVERIFIED with this client's PAT: user v2 DeleteUser, body { userId }. An unknown id answers 404.
   deleteUser: '/zitadel.user.v2.UserService/DeleteUser',
   // VERIFIED (seed findAuthorization / createAuthorization / updateAuthorization).
@@ -136,6 +141,15 @@ export interface OrgLockoutPolicy {
 
 /** The ZITADEL project that holds the role keys (tools/seed-zitadel/src/personas.ts PROJECT_NAME). */
 export const BOS_PROJECT_NAME = 'business-os';
+
+/** The first-factor times of one ZITADEL session, epoch seconds; null when the factor was never checked. */
+export interface SessionFactors {
+  userId: string | null;
+  passwordAt: number | null;
+  /** A passkey or security key check with user verification (a passkey sign-in). */
+  passkeyAt: number | null;
+  identityProviderAt: number | null;
+}
 
 export class ZitadelNotConfiguredError extends Error {
   constructor() {
@@ -452,6 +466,20 @@ const PolicyFactors = z.object({
 });
 const PasskeysResponse = z.object({ result: z.array(IdOnly).default([]) });
 const SessionsResponse = z.object({ sessions: z.array(IdOnly).default([]) });
+const FactorTime = z.object({ verifiedAt: Str.optional() });
+const SessionResponse = z.object({
+  session: z.object({
+    id: Str.min(1),
+    factors: z
+      .object({
+        user: z.object({ id: Str.default(''), verifiedAt: Str.optional() }).optional(),
+        password: FactorTime.optional(),
+        webAuthN: FactorTime.extend({ userVerified: z.boolean().default(false) }).optional(),
+        intent: FactorTime.optional(),
+      })
+      .default({}),
+  }),
+});
 
 function parse<S extends z.ZodType>(schema: S, data: unknown, what: string): z.infer<S> {
   const result = schema.safeParse(data);
@@ -459,6 +487,13 @@ function parse<S extends z.ZodType>(schema: S, data: unknown, what: string): z.i
     throw new Error(`Unexpected ZITADEL response for ${what}: ${z.prettifyError(result.error)}`);
   }
   return result.data;
+}
+
+function epochSeconds(timestamp: string | undefined): number | null {
+  if (timestamp === undefined) return null;
+  const ms = Date.parse(timestamp);
+  if (Number.isNaN(ms)) return null;
+  return Math.floor(ms / 1000);
 }
 
 /**
@@ -623,6 +658,26 @@ export class ZitadelAdminClient {
       'ListAuthenticationMethodTypes',
     );
     return res.authMethodTypes.includes('AUTHENTICATION_METHOD_TYPE_PASSWORD');
+  }
+
+  async getSessionFactors(sessionId: string): Promise<SessionFactors> {
+    const res = parse(
+      SessionResponse,
+      await this.post(ZITADEL_ENDPOINTS.getSession, { sessionId }),
+      'GetSession',
+    );
+    const f = res.session.factors;
+    return {
+      userId: f.user?.id ? f.user.id : null,
+      passwordAt: epochSeconds(f.password?.verifiedAt),
+      passkeyAt: f.webAuthN?.userVerified ? epochSeconds(f.webAuthN.verifiedAt) : null,
+      identityProviderAt: epochSeconds(f.intent?.verifiedAt),
+    };
+  }
+
+  /** Ends one ZITADEL session. A 404 `not_found` counts as already ended. */
+  async endSession(sessionId: string): Promise<void> {
+    await this.remove(ZITADEL_ENDPOINTS.deleteSession, { sessionId });
   }
 
   /** The org's login policy (its own, or the instance's it inherits), read as the org. */
@@ -890,6 +945,34 @@ export class ZitadelAdminClient {
       'CreateUser(human)',
     );
     return res.id;
+  }
+
+  /** Creates a service (machine) user with JWT access tokens; returns the ZITADEL user id. */
+  async createMachineUser(zitadelOrgId: string, username: string, name: string): Promise<string> {
+    assertWithinOperationDeadline();
+    return parse(
+      IdOnly,
+      await this.post(ZITADEL_ENDPOINTS.createUser, {
+        organizationId: zitadelOrgId,
+        username,
+        machine: {
+          name,
+          description: 'Business OS API client',
+          accessTokenType: 'ACCESS_TOKEN_TYPE_JWT',
+        },
+      }),
+      'CreateUser(machine)',
+    ).id;
+  }
+
+  /** Generates the machine's client secret (shown once by ZITADEL). Never log the answer. */
+  async addSecret(zitadelUserId: string): Promise<string> {
+    assertWithinOperationDeadline();
+    return parse(
+      z.object({ clientSecret: z.string().min(1) }),
+      await this.post(ZITADEL_ENDPOINTS.addSecret, { userId: zitadelUserId }),
+      'AddSecret',
+    ).clientSecret;
   }
 
   /** Replaces the user's role set in our project for `zitadelOrgId` (the whole set, not a delta). */
@@ -1262,7 +1345,17 @@ export class ZitadelAdminClient {
       // A hung ZITADEL must not hold a worker slot or an admin request forever.
       signal: AbortSignal.timeout(10_000),
     });
-    return readAnswer(path, res.status, await res.text());
+    let text: string;
+    try {
+      text = await res.text();
+    } catch (error) {
+      // The status arrived: a refusal stays a refusal (the sign-in check reads a TypeError as unreachable, X-C06).
+      if (res.status < 200 || res.status > 299) {
+        throw new ZitadelHttpError(path, res.status, 'the answer body could not be read');
+      }
+      throw error;
+    }
+    return readAnswer(path, res.status, text);
   }
 }
 
@@ -1332,6 +1425,14 @@ function sendWithHostHeader(
   const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
   return new Promise((resolve, reject) => {
     let settled = false;
+    /** The answer's status once its headers arrived: a refusal stays a refusal if its body then fails (X-C06). */
+    let refusedWith: number | undefined;
+    const failBody = (error: Error): void =>
+      fail(
+        refusedWith === undefined
+          ? error
+          : new ZitadelHttpError(path, refusedWith, 'the answer body could not be read'),
+      );
     const fail = (error: Error): void => {
       if (settled) return;
       settled = true;
@@ -1353,6 +1454,8 @@ function sendWithHostHeader(
         },
       },
       (res) => {
+        const status = res.statusCode ?? 0;
+        if (status < 200 || status > 299) refusedWith = status;
         const chunks: Buffer[] = [];
         let size = 0;
         res.on('data', (chunk: Buffer) => {
@@ -1364,7 +1467,7 @@ function sendWithHostHeader(
           }
           chunks.push(chunk);
         });
-        res.on('error', (error) => fail(unreachable(path, url, error)));
+        res.on('error', (error) => failBody(unreachable(path, url, error)));
         res.on('end', () => {
           if (settled) return;
           settled = true;
@@ -1376,14 +1479,15 @@ function sendWithHostHeader(
     // One deadline for the whole call, body included. The messages name the address, never the PAT or the body.
     const timer = setTimeout(
       () =>
-        fail(
+        failBody(
           new Error(
             `ZITADEL ${path} timed out after ${REQUEST_TIMEOUT_MS / 1000} s at ${url.origin}`,
           ),
         ),
       REQUEST_TIMEOUT_MS,
     );
-    req.on('error', (error) => fail(unreachable(path, url, error)));
+    // Node may report a broken socket here even after the headers arrived: the same rule as a body error.
+    req.on('error', (error) => failBody(unreachable(path, url, error)));
     req.end(init.body);
   });
 }

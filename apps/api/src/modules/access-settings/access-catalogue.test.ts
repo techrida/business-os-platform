@@ -366,7 +366,9 @@ describe('P5 access catalogue', () => {
     const user = DEFAULT_ROLE_PERMISSIONS.customer_user;
     const admin = DEFAULT_ROLE_PERMISSIONS.customer_admin;
     expect(admin).toMatchObject(user);
-    const extra = Object.keys(admin).filter((p) => !(p in user));
+    const extra = Object.keys(admin).filter(
+      (p) => !(p in user) && (P5_PERMISSIONS as readonly string[]).includes(p),
+    );
     expect(extra.sort()).toEqual([
       'portal.change_request.approve',
       'portal.uat.sign_off',
@@ -435,7 +437,8 @@ describe('P5 access catalogue', () => {
     for (const role of ROLE_KEYS) {
       const kind = ACCESS_ROLE_CATALOGUE.find((r) => r.key === role)!.kind;
       const scope = DEFAULT_ROLE_PERMISSIONS[role]['timesheet.write'];
-      if (kind === 'portal') expect(scope, role).toBeUndefined();
+      // P7 (H01): hr holds no project member grants by default; a person who records time also holds a role that has them.
+      if (kind === 'portal' || role === 'hr') expect(scope, role).toBeUndefined();
       else expect(scope, role).toBeDefined();
     }
   });
@@ -615,5 +618,14 @@ describe('P7 Platform access catalogue (X-P10)', () => {
     expect(integrations?.permissions).toEqual(
       P7_PLATFORM_KEYS.filter((key) => key.startsWith('integrations.')),
     );
+  });
+});
+
+describe('project catalogue texts (access#13)', () => {
+  it('says plan edits are not limited to the project manager, and what project cost reveals', () => {
+    expect(PERMISSION_BY_KEY.get('project.write')!.risk).toContain('not only its project manager');
+    const cost = PERMISSION_BY_KEY.get('project.cost.read')!.risk;
+    expect(cost).toContain('See project budgets');
+    expect(cost).not.toContain('budget cost');
   });
 });

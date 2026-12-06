@@ -50,6 +50,8 @@ if [[ ${1:-} != restore ]]; then
     OIDC_ISSUER=https://auth.localhost node infra/scripts/dev-login-client.mjs >/dev/null
   chmod 600 .dev/*.pat .dev/personas.json 2>/dev/null || true
 fi
+# bos_system and its lookup grants (X-T03), after migrate or restore: the API's sign-in lookups read through this role.
+bash infra/postgres/provision-system-role.sh
 lap "database ready"
 end
 
@@ -77,7 +79,7 @@ export GOTENBERG_URL=http://127.0.0.1:3300 API_INTERNAL_URL=http://127.0.0.1:300
 # compose.dev.yaml sets this on the containerised workspace: 20 logins per minute per IP is too few for a parallel sign-in run.
 export BOS_DEV_LOGIN_RATE_LIMIT=200
 export ZITADEL_API_URL=https://auth.localhost BOS_DEV_IDENTITY_API_URL=https://auth.localhost
-export DATABASE_URL="${DATABASE_URL/@postgres:/@127.0.0.1:}" VALKEY_URL="${VALKEY_URL/@valkey:/@127.0.0.1:}"
+export DATABASE_URL="${DATABASE_URL/@postgres:/@127.0.0.1:}" VALKEY_URL="${VALKEY_URL/@valkey:/@127.0.0.1:}" DATABASE_SYSTEM_URL="${DATABASE_SYSTEM_URL/@postgres:/@127.0.0.1:}"
 mkdir -p .dev/files .dev/logs
 
 # Both Next apps are built after the API is up: ZITADEL's webhook target is the API on :3001.

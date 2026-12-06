@@ -24,8 +24,9 @@ import {
 } from '@bos/contracts';
 import { z } from 'zod';
 
-import { ApiError, apiFetch } from './api';
+import { ApiError } from './api';
 import type { Session } from './session';
+import { call, seg } from './api-call';
 
 /**
  * Typed calls from the workspace BFF to the P4 vendor routes (`/v1/vendors`, its contacts, accounts
@@ -94,37 +95,6 @@ export interface UpdateVendorFields {
   /** Replaces the street lines and city; `null` clears them. */
   address?: AddressLines | null | undefined;
   vatRegistered?: boolean | undefined;
-}
-
-async function readBody(res: Response): Promise<unknown> {
-  const text = await res.text();
-  if (text === '') return undefined;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-}
-
-/** One path segment from a caller-supplied id: encoded, so `../` can never climb out of the route. */
-const seg = (id: string): string => encodeURIComponent(id);
-
-async function call<T>(
-  session: Session,
-  path: string,
-  schema: z.ZodType<T>,
-  init?: RequestInit,
-): Promise<T> {
-  const res = await apiFetch(session, path, init);
-  const body = await readBody(res);
-  const label = `${init?.method ?? 'GET'} ${path.split('?')[0] ?? path}`;
-  if (!res.ok) throw new ApiError(res.status, `${label} failed with ${res.status}`, body);
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    // 502: the upstream answered, but not with the shape the contract promises.
-    throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
-  }
-  return parsed.data;
 }
 
 function jsonInit(method: string, body: unknown, key?: string): RequestInit {
@@ -306,6 +276,26 @@ export function createVendorContact(
     `/v1/vendors/${seg(id)}/contacts`,
     VendorContactSchema,
     jsonInit('POST', body, idempotencyKey),
+  );
+}
+
+/** `PATCH /v1/vendors/:id/contacts/:contactId` with `isPrimary: true`: the contact becomes the vendor's primary one. */
+export function makeVendorContactPrimary(
+  session: Session,
+  vendorId: string,
+  contactId: string,
+  expectedVersion: number,
+): Promise<VendorContact> {
+  // The route takes no Idempotency-Key: the expected version keeps a repeat from doing anything twice.
+  return call(
+    session,
+    `/v1/vendors/${seg(vendorId)}/contacts/${seg(contactId)}`,
+    VendorContactSchema,
+    {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ expectedVersion, isPrimary: true }),
+    },
   );
 }
 

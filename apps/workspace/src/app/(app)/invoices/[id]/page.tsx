@@ -32,6 +32,8 @@ import { PromiseCard } from '../_components/promise-card';
 import { invoiceGates, recordPaymentHref } from '../_lib/gates';
 import { approvalWords, kindMeta } from '../_lib/meta';
 import { settlementMeta } from '../../receivables/_lib/settlement';
+import { HoldCard } from './hold-card';
+import { invoiceHoldsOf } from './holds-api';
 import { invoicePromisesOf } from './promises-api';
 
 export const metadata: Metadata = { title: 'Invoice · Business OS' };
@@ -66,6 +68,7 @@ function facts(
   customerName: string | undefined,
   settlement: Settlement | null,
   numberSystems: NumberSystems,
+  links: { customer: boolean; salesOrder: boolean },
 ): Fact[] {
   const out: Fact[] = [
     ...(settlement !== null
@@ -80,14 +83,16 @@ function facts(
     {
       key: 'customer',
       label: 'Customer',
-      value: (
+      value: links.customer ? (
         <Link href={`/customers/${encodeURIComponent(invoice.customerId)}`} className={styles.wrap}>
           {customerName ?? 'Customer details unavailable'}
         </Link>
+      ) : (
+        <span className={styles.wrap}>{customerName ?? 'Customer details unavailable'}</span>
       ),
     },
   ];
-  if (invoice.salesOrderId !== null) {
+  if (invoice.salesOrderId !== null && links.salesOrder) {
     out.push({
       key: 'order',
       label: 'Sales order',
@@ -201,12 +206,13 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
   const kind = kindMeta(invoice.kind).label;
   // Only a debit note needs the tax codes, and only the people who may write one are shown the button.
   // A list that fails to load degrades the dialog (it says so); it never fails the page.
-  const [options, taxCodes, approval, promises] = await Promise.all([
+  const [options, taxCodes, approval, promises, holds] = await Promise.all([
     gates.notes ? listSalesLineOptions(session).catch(() => null) : null,
     gates.notes ? listTaxCodes(session).catch((): null => null) : Promise.resolve(null),
     // The approval's own read, as this person; a refused or failed read leaves the panel out.
     loadApproval(session, invoice.approvalRequestId),
     invoicePromisesOf(session, invoice, can),
+    invoiceHoldsOf(session, invoice, can),
   ]);
   const settlement = settlementOf(detail);
   const payment = settlement === null ? null : settlementMeta(settlement.settlement);
@@ -272,8 +278,19 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
       <div className={styles.columns}>
         <div className={styles.detailMain}>
           {/* What can be done on the invoice sits above it; a section the role cannot use is left out, not disabled. */}
-          {promises || gates.notes ? (
+          {promises || holds || gates.notes ? (
             <div className={styles.actionRow} data-slot="invoice-action-row">
+              {holds ? (
+                <HoldCard
+                  invoiceId={invoice.id}
+                  currency={invoice.currency}
+                  holds={holds}
+                  canManage={can('receivables.hold.manage')}
+                  dateFormat={format.dateFormat}
+                  numberSystems={numberSystems}
+                  reloadHref={path}
+                />
+              ) : null}
               {promises ? (
                 <PromiseCard
                   invoiceId={invoice.id}
@@ -316,7 +333,12 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
             }
             description={`Last changed ${when(invoice.updatedAt, 'datetime', format.dateFormat)}`}
           >
-            <FactList facts={facts(invoice, customerName, settlement, numberSystems)} />
+            <FactList
+              facts={facts(invoice, customerName, settlement, numberSystems, {
+                customer: can('customer.read'),
+                salesOrder: can('sales_order.read'),
+              })}
+            />
           </Panel>
           <NprSnapshot
             invoice={invoice}

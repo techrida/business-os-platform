@@ -14,6 +14,8 @@ export const IMAGE_MAP = Object.freeze({
   'bos/zitadel-login': 'zitadel-login',
   // bootstrap-prod's one-shot ZITADEL bootstrap (tools/seed-zitadel), so production needs no repo checkout.
   'bos/seed-zitadel': 'seed-zitadel',
+  // The edge proxy with the rate limiter (infra/caddy/Dockerfile).
+  'bos/caddy': 'caddy',
 });
 
 // The prod set is every service in the merged compose model except these dev-only tools.
@@ -43,6 +45,8 @@ export const BUNDLE_SCRIPTS = Object.freeze([
   'scripts/bos-dc.sh',
   'scripts/export-ca.sh',
   'scripts/make-prod-env.sh',
+  // Gives the read-only role bos_system its grants; run after migrate (first install) and before deploy (upgrade).
+  'postgres/provision-system-role.sh',
 ]);
 
 const TAG_RE = /^v\d+\.\d+\.\d+$/;

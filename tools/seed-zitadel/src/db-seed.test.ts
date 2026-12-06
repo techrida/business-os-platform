@@ -139,10 +139,10 @@ describe('seedKernelRows', () => {
       index('INTO app.authz_versions'),
     );
     expect(index('INTO app.fx_rates')).toBeGreaterThan(index('INTO app.workflow_versions'));
-    // grants + authz bump + 19 x (definition + version + current_version_id) + fx peg
+    // grants + authz bump + 30 x (definition + version + current_version_id) + fx peg
     // + 3 tax codes + 2 payment terms + 2 withholding codes + 3 cost centres. No bank or expense accounts: those
     // are dev rows and come only with the personas.
-    expect(changed).toBe(grantCount + 1 + 19 * 3 + 1 + 3 + 2 + 2 + 3 + 2);
+    expect(changed).toBe(grantCount + 1 + 30 * 3 + 1 + 3 + 2 + 2 + 3 + 2);
   });
 
   it('rolls back and rethrows when a statement fails', async () => {
@@ -211,7 +211,7 @@ describe('seedKernelRows', () => {
       'tenant-1',
       'org-1',
       'test_memo',
-      'Test memo approval',
+      'Memo approval',
       'test_memo',
     ]);
 
@@ -288,15 +288,101 @@ describe('seedKernelRows: P2 quotation reference data', () => {
       any: [
         { field: 'amountNpr', op: 'gt', value: '100000' },
         { field: 'discountApprovalRequired', op: 'eq', value: true },
+        { field: 'nonStandardTerms', op: 'eq', value: true },
       ],
     });
     expect(spec.rules[0]?.add.reason).toBe(
-      'Management approval: above 1,00,000 NPR or a discount above 12% ({effectiveDiscountPct}%)',
+      'Management approval: above 1,00,000 NPR, a discount above 12% ({effectiveDiscountPct}%) or non-standard terms',
     );
     expect(spec.rules[1]?.when).toEqual({ field: 'amountNpr', op: 'gt', value: '1000000' });
     expect(spec.rules[1]?.add.reason).toBe(
       'Founder approval because the NPR amount exceeds 10,00,000',
     );
+  });
+
+  const migration0861 = () =>
+    readFileSync(
+      fileURLToPath(
+        new URL(
+          '../../../packages/db/migrations/0861_quotation_route_extra_triggers.sql',
+          import.meta.url,
+        ),
+      ),
+      'utf8',
+    );
+
+  it('D1 keeps the quotation spec word for word with migration 0861', () => {
+    const literal = /v_new jsonb := '([^']+)'::jsonb;/.exec(migration0861())?.[1];
+    expect(literal).toBeDefined();
+    expect(JSON.parse(literal ?? 'null')).toEqual(
+      JSON.parse(JSON.stringify(WorkflowSpecSchema.parse(QUOTATION_VERSION_WORKFLOW_SPEC))),
+    );
+  });
+
+  it("D2 matches 0861's old route to the v1 the seed published", () => {
+    const literal = /v_old jsonb := '([^']+)'::jsonb;/.exec(migration0861())?.[1];
+    expect(literal).toBeDefined();
+    const v1 = {
+      documentType: 'quotation_version',
+      steps: [
+        {
+          id: 'accountant',
+          kind: 'role',
+          role: 'accountant',
+          reason: 'Base route: accountant checks the quotation',
+        },
+        { id: 'finance', kind: 'role', role: 'finance', reason: 'Base route: finance approves' },
+      ],
+      rules: [
+        {
+          id: 'management',
+          when: {
+            any: [
+              { field: 'amountNpr', op: 'gt', value: '100000' },
+              { field: 'discountApprovalRequired', op: 'eq', value: true },
+            ],
+          },
+          add: {
+            id: 'management',
+            kind: 'role',
+            role: 'management',
+            reason:
+              'Management approval: above 1,00,000 NPR or a discount above 12% ({effectiveDiscountPct}%)',
+          },
+          position: 'end',
+          reason: 'Amount over NPR 1,00,000 or discount above 12%',
+        },
+        {
+          id: 'over-10-lakh',
+          when: { field: 'amountNpr', op: 'gt', value: '1000000' },
+          add: {
+            id: 'founder',
+            kind: 'role',
+            role: 'founder',
+            reason: 'Founder approval because the NPR amount exceeds 10,00,000',
+          },
+          position: 'end',
+          reason: 'Amount over NPR 10,00,000',
+        },
+      ],
+      distinctApprovers: true,
+      sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+    };
+    expect(JSON.parse(literal ?? 'null')).toEqual(
+      JSON.parse(JSON.stringify(WorkflowSpecSchema.parse(v1))),
+    );
+  });
+
+  it('D3 no quotation route reason shows the margin', () => {
+    const spec = WorkflowSpecSchema.parse(QUOTATION_VERSION_WORKFLOW_SPEC);
+    const reasons = [
+      ...spec.steps.map((s) => s.reason),
+      ...spec.rules.flatMap((r) => [r.reason, r.add.reason]),
+    ];
+    for (const reason of reasons) {
+      expect(reason).not.toContain('{marginPct');
+      expect(reason).not.toContain('{marginKnown');
+    }
   });
 
   it('seeds the quotation_version workflow for the entity as published v1', async () => {
@@ -311,7 +397,7 @@ describe('seedKernelRows: P2 quotation reference data', () => {
       'quotation_version',
     ]);
     const versions = calls.filter((c) => c.text.includes('INTO app.workflow_versions'));
-    expect(versions).toHaveLength(19);
+    expect(versions).toHaveLength(30);
     const quotation = versions.find((c) => {
       const spec = JSON.parse(String(c.values[3])) as { documentType: string };
       return spec.documentType === 'quotation_version';
@@ -384,10 +470,10 @@ describe('seedKernelRows: P2 quotation reference data', () => {
     };
     const first = fakeClient(stateful);
     await seedKernelRows(first.client, scope);
-    // 3 tax codes + 2 payment terms + 19 definitions (version rows share def-1 here, so 1 key)
+    // 3 tax codes + 2 payment terms + 30 definitions (version rows share def-1 here, so 1 key)
     expect([...keys].filter((k) => k.startsWith('tax|'))).toHaveLength(3);
     expect([...keys].filter((k) => k.startsWith('term|'))).toHaveLength(2);
-    expect([...keys].filter((k) => k.startsWith('def|'))).toHaveLength(19);
+    expect([...keys].filter((k) => k.startsWith('def|'))).toHaveLength(30);
 
     const second = fakeClient(stateful);
     expect(await seedKernelRows(second.client, scope)).toBe(0);
@@ -569,6 +655,17 @@ describe('seedKernelRows: P4 purchasing', () => {
       'uat_waiver',
       'project_cancellation',
       'timesheet_entry',
+      'gl_config_change',
+      'gl_rule_set',
+      'gl_period_reopen',
+      'gl_manual_journal',
+      'bank_reconciliation',
+      'fx_rate_correction',
+      'fx_revaluation',
+      'asset_depreciation_run',
+      'asset_disposal',
+      'employee_salary_change',
+      'payroll_run',
     ]);
   });
 
@@ -1575,7 +1672,7 @@ describe('PgTenancyStore (R5, ADR 0027 section 11)', () => {
     expect(grant?.values[0]).toBe('tenant-uuid');
     const definitions = first.calls.filter((c) => c.text.includes('INTO app.workflow_definitions'));
     expect(definitions.map((c) => c.values)).toEqual([
-      ['tenant-uuid', 'org-uuid', 'test_memo', 'Test memo approval', 'test_memo'],
+      ['tenant-uuid', 'org-uuid', 'test_memo', 'Memo approval', 'test_memo'],
       [
         'tenant-uuid',
         'org-uuid',
@@ -1624,6 +1721,53 @@ describe('PgTenancyStore (R5, ADR 0027 section 11)', () => {
         'project_cancellation',
       ],
       ['tenant-uuid', 'org-uuid', 'timesheet_entry', 'Timesheet entry', 'timesheet_entry'],
+      [
+        'tenant-uuid',
+        'org-uuid',
+        'gl_config_change',
+        'Chart of accounts change',
+        'gl_config_change',
+      ],
+      ['tenant-uuid', 'org-uuid', 'gl_rule_set', 'Posting rules approval', 'gl_rule_set'],
+      ['tenant-uuid', 'org-uuid', 'gl_period_reopen', 'Period reopen', 'gl_period_reopen'],
+      [
+        'tenant-uuid',
+        'org-uuid',
+        'gl_manual_journal',
+        'Manual journal approval',
+        'gl_manual_journal',
+      ],
+      [
+        'tenant-uuid',
+        'org-uuid',
+        'bank_reconciliation',
+        'Bank reconciliation approval',
+        'bank_reconciliation',
+      ],
+      [
+        'tenant-uuid',
+        'org-uuid',
+        'fx_rate_correction',
+        'Exchange rate correction',
+        'fx_rate_correction',
+      ],
+      ['tenant-uuid', 'org-uuid', 'fx_revaluation', 'Currency revaluation', 'fx_revaluation'],
+      [
+        'tenant-uuid',
+        'org-uuid',
+        'asset_depreciation_run',
+        'Depreciation run',
+        'asset_depreciation_run',
+      ],
+      ['tenant-uuid', 'org-uuid', 'asset_disposal', 'Asset disposal', 'asset_disposal'],
+      [
+        'tenant-uuid',
+        'org-uuid',
+        'employee_salary_change',
+        'Salary change',
+        'employee_salary_change',
+      ],
+      ['tenant-uuid', 'org-uuid', 'payroll_run', 'Payroll run', 'payroll_run'],
     ]);
     expect(first.closed()).toBe(1);
 

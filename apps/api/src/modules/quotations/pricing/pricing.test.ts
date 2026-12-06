@@ -116,7 +116,7 @@ describe('priceQuotation: the P2 golden case (architect section 2.6)', () => {
       fxRate: '1.000000',
       fxSource: null,
       fxDate: null,
-      calcVersion: 1,
+      calcVersion: 2,
       internalCostTotal: null,
       marginPct: null,
     });

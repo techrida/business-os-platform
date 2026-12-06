@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto';
 
-import { DEFAULT_ROWS, ROWS_OPTIONS, pageWindow } from '@bos/contracts';
+import { DEFAULT_ROWS, ROWS_OPTIONS, pageWindow, type Permission } from '@bos/contracts';
 import type { Metadata } from 'next';
+import type { ReactNode } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { LinkButton } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ResultCount } from '@/components/ui/filter-bar';
-import { Page, PageHeader } from '@/components/ui/page';
+import { HubDescription, HubLayout } from '@/components/ui/hub-layout';
 import { Table, Td, Th } from '@/components/ui/table';
 import layout from '@/components/p3/list.module.css';
 import { listBillSubmissionsPage, type BillSubmission } from '@/lib/api-payables';
@@ -20,7 +21,7 @@ import { activeFilterLabels, clearFiltersHref, hrefWith, readList } from '@/lib/
 import { ListPager } from '../../invoices/_components/list-pager';
 import { RejectDialog } from '../_components/bill-actions';
 import { billFailure } from '../_lib/failure';
-import { amountText } from '../_lib/duplicates';
+import { amountText, HIDDEN_BILL_NOTICE } from '../_lib/duplicates';
 import { billGrants, fileStatusLabel } from '../_lib/model';
 import styles from '../payables.module.css';
 import { InboxFilters } from './inbox-filters';
@@ -50,20 +51,30 @@ export default async function BillInboxPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const session = await requireStaffSession(PATH);
+  const liveGrants = await getGrants(session);
+  const can = (permission: string) => liveGrants.has(permission as Permission);
   const params = await searchParams;
   const list = readList(params, LIST);
   const grants = billGrants(await getGrants(session));
 
-  const header = (
-    <PageHeader
+  const hub = (children: ReactNode) => (
+    <HubLayout
+      entryId="core.bills"
       title="Bill inbox"
-      description="Invoices vendors sent through the portal, oldest first. Key one in to make a bill, or reject it with a reason."
+      activeHref="/payables/inbox"
+      can={can}
       actions={
         <LinkButton href="/payables/bills" variant="secondary">
           Open the bills
         </LinkButton>
       }
-    />
+    >
+      <HubDescription>
+        Invoices vendors sent through the portal, oldest first. Key one in to make a bill, or reject
+        it with a reason.
+      </HubDescription>
+      {children}
+    </HubLayout>
   );
 
   let rows: BillSubmission[];
@@ -89,9 +100,8 @@ export default async function BillInboxPage({
     total = result.total;
   } catch (err) {
     const f = billFailure(err, 'load');
-    return (
-      <Page>
-        {header}
+    return hub(
+      <>
         <Alert
           tone={f.status === 403 ? 'info' : 'error'}
           role="alert"
@@ -100,15 +110,14 @@ export default async function BillInboxPage({
         >
           {f.message}
         </Alert>
-      </Page>
+      </>,
     );
   }
 
   const filtered = activeFilterLabels({ q: list.q, multi: {}, single: {} }, {});
 
-  return (
-    <Page>
-      {header}
+  return hub(
+    <>
       <InboxFilters rows={typeof params.rows === 'string' ? params.rows : undefined} />
       {rows.length === 0 ? (
         filtered.length > 0 ? (
@@ -172,6 +181,9 @@ export default async function BillInboxPage({
                             {' '}
                             <Badge tone="warning">Duplicate invoice number</Badge>
                           </>
+                        ) : null}
+                        {s.duplicates.some((d) => d.readable === false) ? (
+                          <span className={styles.rowNote}>{HIDDEN_BILL_NOTICE}</span>
                         ) : null}
                       </Td>
                       <Td nowrap>
@@ -238,6 +250,6 @@ export default async function BillInboxPage({
           </div>
         </>
       )}
-    </Page>
+    </>,
   );
 }

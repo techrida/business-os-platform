@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 
 import swc from 'unplugin-swc';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 // Workspace packages export their TypeScript source through the `bos-source` condition for
 // tsc. Vitest gets the same source through explicit aliases, so tests need no `dist` build.
@@ -19,6 +19,7 @@ export default defineConfig({
       '@bos/db': source('../../packages/db/src/index.ts'),
       '@bos/locale': source('../../packages/locale/src/index.ts'),
       '@bos/money-rules': source('../../packages/money-rules/src/index.ts'),
+      '@bos/people-rules': source('../../packages/people-rules/src/index.ts'),
       '@bos/pm-core': source('../../packages/pm-core/src/index.ts'),
     },
   },
@@ -27,6 +28,8 @@ export default defineConfig({
     // A database dropped under a lent-out connection must not fail the run (packages/db/src/testing/vitest-setup.ts).
     setupFiles: [source('../../packages/db/src/testing/vitest-setup.ts')],
     include: ['src/**/*.test.ts'],
+    // End-to-end files under src need Valkey and the e2e seed: they run only under vitest.e2e.config.ts.
+    exclude: [...configDefaults.exclude, 'src/**/*.e2e.test.ts'],
     // One Postgres for the whole run, migrated once; every integration test copies it
     // (packages/db/src/testing/test-database.ts).
     globalSetup: [source('../../packages/db/src/testing/vitest-global-setup.ts')],

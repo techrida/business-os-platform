@@ -23,6 +23,7 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
 
 import { DB, type Db, type DbTransaction } from '../db/db.module';
+import { runWithTenantScope } from '../db/tenant-scope';
 
 /**
  * How long `grantsFor`, `rolesGranting` and `epoch` trust a confirmed `authz_versions.version` before reading
@@ -410,12 +411,15 @@ export class RoleCache {
 
   /** One read on the `(tenant_id)` unique index; null when the tenant has no version row. */
   private async readVersion(tenantId: string): Promise<number | null> {
-    const rows = await this.db
-      .select({ version: authzVersions.version })
-      .from(authzVersions)
-      .where(eq(authzVersions.tenantId, tenantId))
-      .limit(1);
-    return rows[0]?.version ?? null;
+    // Reads `tenantId` even when the scope store or the request holds another tenant.
+    return runWithTenantScope(tenantId, async () => {
+      const rows = await this.db
+        .select({ version: authzVersions.version })
+        .from(authzVersions)
+        .where(eq(authzVersions.tenantId, tenantId))
+        .limit(1);
+      return rows[0]?.version ?? null;
+    });
   }
 
   /**
@@ -433,64 +437,69 @@ export class RoleCache {
    */
   private async readRows(
     tenantId: string,
-    on: Db | DbTransaction = this.db,
+    on?: Db | DbTransaction,
   ): Promise<ReadonlyMap<string, LeveledGrants>> {
-    const result = await on.execute<LoadRow>(sql`
-      SELECT 'base' AS "kind", role_key AS "roleKey", permission, NULL::text AS "minLevel", scope
-        FROM app.role_permissions WHERE tenant_id = ${tenantId}
-      UNION ALL
-      SELECT 'level', role_key, permission, min_level, scope
-        FROM app.role_permission_levels WHERE tenant_id = ${tenantId}
-      UNION ALL
-      SELECT 'flag', NULL, NULL, NULL, level_rules_materialized::text
-        FROM app.access_revisions WHERE tenant_id = ${tenantId}
-    `);
+    const read = async (q: Db | DbTransaction): Promise<ReadonlyMap<string, LeveledGrants>> => {
+      const result = await q.execute<LoadRow>(sql`
+        SELECT 'base' AS "kind", role_key AS "roleKey", permission, NULL::text AS "minLevel", scope
+          FROM app.role_permissions WHERE tenant_id = ${tenantId}
+        UNION ALL
+        SELECT 'level', role_key, permission, min_level, scope
+          FROM app.role_permission_levels WHERE tenant_id = ${tenantId}
+        UNION ALL
+        SELECT 'flag', NULL, NULL, NULL, level_rules_materialized::text
+          FROM app.access_revisions WHERE tenant_id = ${tenantId}
+      `);
 
-    const baseRows: LoadRow[] = [];
-    const levelRows: LevelRow[] = [];
-    let materialized = false;
-    for (const row of result.rows) {
-      if (row.kind === 'flag') {
-        materialized = row.scope === 'true';
-      } else if (row.kind === 'level') {
-        levelRows.push({
-          roleKey: row.roleKey ?? '',
-          // Free text in the table, like `permission` below: a string this build does not know never matches.
-          permission: row.permission as Permission,
-          minLevel: row.minLevel as AccessLevel,
-          scope: row.scope as AccessScope,
-        });
-      } else {
-        baseRows.push(row);
-      }
-    }
-
-    // No grant rows and no level rows of its own: the prebuilt default tables.
-    if (baseRows.length === 0 && !materialized && levelRows.length === 0) {
-      return DEFAULT_BY_ROLE;
-    }
-
-    let base: ReadonlyMap<string, RoleGrants>;
-    if (baseRows.length === 0) {
-      base = DEFAULT_BASE;
-    } else {
-      const byRole = new Map<string, Map<Permission, AccessScope>>();
-      for (const row of baseRows) {
-        const role = row.roleKey ?? '';
-        let grants = byRole.get(role);
-        if (grants === undefined) {
-          grants = new Map();
-          byRole.set(role, grants);
+      const baseRows: LoadRow[] = [];
+      const levelRows: LevelRow[] = [];
+      let materialized = false;
+      for (const row of result.rows) {
+        if (row.kind === 'flag') {
+          materialized = row.scope === 'true';
+        } else if (row.kind === 'level') {
+          levelRows.push({
+            roleKey: row.roleKey ?? '',
+            // Free text in the table, like `permission` below: a string this build does not know never matches.
+            permission: row.permission as Permission,
+            minLevel: row.minLevel as AccessLevel,
+            scope: row.scope as AccessScope,
+          });
+        } else {
+          baseRows.push(row);
         }
-        // `permission` is free text in the table. A string this build does not know is kept; it can
-        // never match, because `can()` is only ever asked about a known `Permission`.
-        grants.set(row.permission as Permission, row.scope as AccessScope);
       }
-      base = byRole;
-    }
 
-    const levelRulesStored = materialized || levelRows.length > 0;
-    return withLevels(base, levelRulesStored ? levelRows : DEFAULT_LEVEL_ROWS);
+      // No grant rows and no level rows of its own: the prebuilt default tables.
+      if (baseRows.length === 0 && !materialized && levelRows.length === 0) {
+        return DEFAULT_BY_ROLE;
+      }
+
+      let base: ReadonlyMap<string, RoleGrants>;
+      if (baseRows.length === 0) {
+        base = DEFAULT_BASE;
+      } else {
+        const byRole = new Map<string, Map<Permission, AccessScope>>();
+        for (const row of baseRows) {
+          const role = row.roleKey ?? '';
+          let grants = byRole.get(role);
+          if (grants === undefined) {
+            grants = new Map();
+            byRole.set(role, grants);
+          }
+          // `permission` is free text in the table. A string this build does not know is kept; it can
+          // never match, because `can()` is only ever asked about a known `Permission`.
+          grants.set(row.permission as Permission, row.scope as AccessScope);
+        }
+        base = byRole;
+      }
+
+      const levelRulesStored = materialized || levelRows.length > 0;
+      return withLevels(base, levelRulesStored ? levelRows : DEFAULT_LEVEL_ROWS);
+    };
+    // A caller's transaction already carries its tenant setting.
+    if (on === undefined) return runWithTenantScope(tenantId, () => read(this.db));
+    return read(on);
   }
 }
 

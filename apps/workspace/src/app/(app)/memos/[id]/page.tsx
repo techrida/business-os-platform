@@ -32,7 +32,7 @@ import pageStyles from '../memo-pages.module.css';
 import { MemoPreview } from '../memo-preview';
 import { MemoReviewGate } from '../memo-review-gate';
 import { MemoStatus } from '../memo-status';
-import { approvalStages, submitMissing } from './detail-model';
+import { approvalStages, submitBlockers } from './detail-model';
 import { HistoricalAttachments } from './historical-attachments';
 import { MemoFeedback } from './memo-feedback';
 import { SubmitForm } from './submit-form';
@@ -83,7 +83,7 @@ export default async function MemoPage({
   const { id } = await params;
   const path = `/memos/${encodeURIComponent(id)}`;
   const session = await requireStaffSession(path);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
   const query = await searchParams;
   const saved = query.saved === '1';
   const submitted =
@@ -176,9 +176,12 @@ export default async function MemoPage({
   const routePeople = memo.template
     ? [...memo.template.recommenders, memo.template.approvedBy]
     : [];
-  const missing = submitMissing(attachments);
-  if (memo.template && plan?.blocked) missing.push('Eligible signers');
+  const { missing, signerBlockers } = submitBlockers(
+    attachments,
+    Boolean(memo.template && plan?.blocked),
+  );
 
+  const numberSystems = await numberSystemsRead;
   const facts: Fact[] = [
     ...(recordedAmount
       ? [
@@ -262,7 +265,12 @@ export default async function MemoPage({
           }
           actions={
             editable ? (
-              <SubmitForm memoId={memo.id} version={memo.version} missing={missing} />
+              <SubmitForm
+                memoId={memo.id}
+                version={memo.version}
+                missing={missing}
+                signerBlockers={signerBlockers}
+              />
             ) : undefined
           }
         />

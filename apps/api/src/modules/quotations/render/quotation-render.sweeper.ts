@@ -24,8 +24,13 @@
 // integration test against a real database.
 import { createHash } from 'node:crypto';
 
-import { defaultPortalDisplay, type DocumentStyleSnapshot } from '@bos/contracts';
-import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
+import {
+  builtInQuotationTemplate,
+  defaultPortalDisplay,
+  type DocumentStyleSnapshot,
+  type TemplateSnapshot,
+  TemplateSnapshotSchema,
+} from '@bos/contracts';
 import {
   customerContacts,
   customers,
@@ -37,14 +42,7 @@ import {
   quotationTaxSummary,
   quotationVersions,
 } from '@bos/db';
-import {
-  HttpException,
-  Inject,
-  Injectable,
-  Logger,
-  type OnApplicationBootstrap,
-} from '@nestjs/common';
-import { type Job, Queue } from 'bullmq';
+import { HttpException, Inject, Injectable, Logger } from '@nestjs/common';
 import { and, asc, eq, isNull, lt, notExists, or, sql } from 'drizzle-orm';
 
 import type { AuditRecordInput } from '../../../platform/audit/audit.service';
@@ -58,6 +56,7 @@ import {
 } from '../../../platform/db/tx';
 import type { DocumentsService } from '../../../platform/documents/documents.service';
 import type { SettingsService } from '../../../platform/settings/settings.service';
+import { termNameFor } from '../approval/payment-term-snapshot';
 import { QUOTATION_OWNER_TYPE, QUOTATION_RENDER_JOB_PREFIX } from '../quotation-owner.policy';
 import {
   quotationPdfFilename,
@@ -74,13 +73,15 @@ import {
   IssuerIncompleteError,
   parseStoredDocumentStyle,
 } from './issuer';
+import { quotationTemplateFor } from '../../document-templates/template-read';
 import { renderQuotationHtml } from './quotation-html';
-import { QUOTATION_RENDER_ONE_JOB, QUOTATION_RENDER_QUEUE } from './quotation-render.nudge';
 import { filledVersion } from '../../invoices/render/render-failures';
-import { RenderOneJobSchema } from './render-nudge';
 import { MAX_RENDER_ATTEMPTS, nextRetryPauseMs, RENDER_GIVEN_UP_ACTION } from './render-retry';
+import type { TenantRunner } from '../../../platform/db/tenant-run';
+import { runWithTenantScope } from '../../../platform/db/tenant-scope';
+import { assertSweepSucceeded } from '../../../platform/db/tenant-sweep';
+import type { DocumentRenderHandler } from '../../../platform/render/document-render.registry';
 
-export { QUOTATION_RENDER_ONE_JOB, QUOTATION_RENDER_QUEUE } from './quotation-render.nudge';
 export const QUOTATION_RENDER_SWEEP_JOB = 'quotation.render.sweep';
 export const SWEEP_EVERY_MS = 60_000;
 /** A version still `pending` after this long was claimed by a worker that died; that try counts as failed. */
@@ -116,6 +117,8 @@ export type RenderSource = Omit<CustomerViewInput, 'issuer' | 'renderedScanClean
   issuerLegalName: string;
   /** The version's stored `document_style` as read (unchecked); null until its first render captured it. */
   documentStyle: unknown;
+  /** Stored template_snapshot (unchecked); null until the first render. */
+  templateSnapshot: unknown;
 };
 
 export interface OrphanDocument {
@@ -151,6 +154,18 @@ export interface RenderStore {
     tx: DbTransaction,
     c: RenderCandidate,
     style: DocumentStyleSnapshot,
+  ): Promise<unknown>;
+  /** The snapshot to freeze: the entity default, else null (C11; R-64). */
+  templateFor(
+    tx: DbTransaction,
+    c: RenderCandidate,
+    takenAt: Date,
+  ): Promise<TemplateSnapshot | null>;
+  /** As saveDocumentStyle, for template_snapshot. */
+  saveTemplateSnapshot(
+    tx: DbTransaction,
+    c: RenderCandidate,
+    snapshot: TemplateSnapshot,
   ): Promise<unknown>;
   markRendered(
     tx: DbTransaction,
@@ -277,7 +292,7 @@ export class QuotationRenderSweeper {
   }
 
   /**
-   * One version now: the sweep's single try, and the render an approval asked for (`quotation.render.one`). The claim
+   * One version now: the sweep's single try, and the render an approval asked for (`document.render.one`). The claim
    * is the eligibility check (approved, not rendered, not pausing, not given up), so a version the sweep already took
    * is skipped before anything renders.
    */
@@ -297,9 +312,15 @@ export class QuotationRenderSweeper {
     try {
       const source = await this.runTx(scope, actor, (tx) => this.store.load(tx, c), READ_ONLY);
       if (source === undefined) throw new RenderSourceMissingError();
-      const { issuerLegalName, documentStyle: storedStyle, ...rows } = source;
+      const {
+        issuerLegalName,
+        documentStyle: storedStyle,
+        templateSnapshot: storedTemplate,
+        ...rows
+      } = source;
       const issuer = await buildIssuer(this.settings, scope, issuerLegalName);
       const snapshot = await this.documentStyleOf(c, scope, actor, storedStyle);
+      const template = await this.templateSnapshotOf(c, scope, actor, storedTemplate, snapshot);
       // The `render` purpose lets the mapper draw an approved version (a customer cannot see one) as the
       // document that will be sent. The file field stays null: this PDF is not its own attachment. The renderer
       // formats from `snapshot`, never from the view's display, so the display is the default.
@@ -307,7 +328,7 @@ export class QuotationRenderSweeper {
         { ...rows, issuer, renderedScanClean: false, display: defaultPortalDisplay() },
         { purpose: 'render' },
       );
-      const bytes = await this.pdf.htmlToPdf(renderQuotationHtml(view, { snapshot }));
+      const bytes = await this.pdf.htmlToPdf(renderQuotationHtml(view, { snapshot, template }));
       const file = {
         filename: quotationPdfFilename(rows.quotation.number, rows.version.revisionNo),
         declaredMime: 'application/pdf',
@@ -412,6 +433,34 @@ export class QuotationRenderSweeper {
     // Nothing stored and nothing written: the claim was lost to another worker, like markRendered says.
     if (held === null || held === undefined) throw new Error('render claim was lost');
     return parseStoredDocumentStyle(held);
+  }
+
+  /**
+   * The template this version renders with, frozen like the style: one already stored is used as it is (checked
+   * again); otherwise the entity's default template, or the built-in one on the style's layout when the entity has
+   * none, is stored before the render. Read in a read-only transaction and saved in its own, so two racing workers
+   * both render with the one that won.
+   */
+  private async templateSnapshotOf(
+    c: RenderCandidate,
+    scope: TxScope,
+    actor: Actor,
+    stored: unknown,
+    style: DocumentStyleSnapshot,
+  ): Promise<TemplateSnapshot> {
+    if (stored !== null && stored !== undefined) return TemplateSnapshotSchema.parse(stored);
+    const built =
+      (await this.runTx(
+        scope,
+        actor,
+        (tx) => this.store.templateFor(tx, c, this.clock()),
+        READ_ONLY,
+      )) ?? builtInQuotationTemplate(style.style.layout, this.clock().toISOString());
+    const held = await this.runTx(scope, actor, (tx) =>
+      this.store.saveTemplateSnapshot(tx, c, built),
+    );
+    if (held === null || held === undefined) throw new Error('render claim was lost');
+    return TemplateSnapshotSchema.parse(held);
   }
 
   /** Generated documents that never got their bytes (the render crashed between the two steps) are soft-removed. */
@@ -533,6 +582,8 @@ export function drizzleRenderStore(db: Db): RenderStore {
       const [found] = await tx
         .select({
           documentStyle: quotationVersions.documentStyle,
+          templateSnapshot: quotationVersions.templateSnapshot,
+          paymentTermSnapshot: quotationVersions.paymentTermSnapshot,
           id: quotationVersions.id,
           quotationId: quotationVersions.quotationId,
           revisionNo: quotationVersions.revisionNo,
@@ -562,7 +613,7 @@ export function drizzleRenderStore(db: Db): RenderStore {
         .where(ownVersion(c))
         .limit(1);
       if (found === undefined) return undefined;
-      const { documentStyle, ...version } = found;
+      const { documentStyle, templateSnapshot, paymentTermSnapshot, ...version } = found;
 
       const [quotation] = await tx
         .select({
@@ -617,6 +668,7 @@ export function drizzleRenderStore(db: Db): RenderStore {
           )
           .limit(1);
       }
+      paymentTerm = termNameFor(paymentTermSnapshot, paymentTerm);
 
       const lines = await tx
         .select({
@@ -672,6 +724,7 @@ export function drizzleRenderStore(db: Db): RenderStore {
         taxSummary,
         issuerLegalName: issuer.legalName,
         documentStyle,
+        templateSnapshot,
       };
     },
 
@@ -694,6 +747,34 @@ export function drizzleRenderStore(db: Db): RenderStore {
         .where(ownVersion(c))
         .limit(1);
       return row?.documentStyle ?? null;
+    },
+
+    templateFor(tx, c, takenAt) {
+      return quotationTemplateFor(
+        tx,
+        { tenantId: c.tenantId, organizationId: c.organizationId },
+        takenAt,
+      );
+    },
+
+    async saveTemplateSnapshot(tx, c, snapshot) {
+      // Written once, like the style (quotation_versions_template_snapshot_guard, 0865).
+      await tx
+        .update(quotationVersions)
+        .set({ templateSnapshot: snapshot })
+        .where(
+          and(
+            ownVersion(c),
+            eq(quotationVersions.renderState, 'pending'),
+            isNull(quotationVersions.templateSnapshot),
+          ),
+        );
+      const [row] = await tx
+        .select({ templateSnapshot: quotationVersions.templateSnapshot })
+        .from(quotationVersions)
+        .where(ownVersion(c))
+        .limit(1);
+      return row?.templateSnapshot ?? null;
     },
 
     async markRendered(tx, c, rendered, now) {
@@ -772,37 +853,24 @@ export function drizzleRenderStore(db: Db): RenderStore {
   };
 }
 
-@Processor(QUOTATION_RENDER_QUEUE)
-export class QuotationRenderProcessor extends WorkerHost {
-  constructor(private readonly sweeper: QuotationRenderSweeper) {
-    super();
-  }
-
-  async process(job: Job): Promise<void> {
-    if (job.name === QUOTATION_RENDER_SWEEP_JOB) {
-      await this.sweeper.sweep();
-      return;
-    }
-    if (job.name === QUOTATION_RENDER_ONE_JOB) {
-      const { tenantId, organizationId, id } = RenderOneJobSchema.parse(job.data);
-      await this.sweeper.renderOne({ tenantId, organizationId, versionId: id });
-      return;
-    }
-    // A job name nobody handles is a bug; failing keeps it visible instead of silently dropping it.
-    throw new Error(`Unknown quotation render job: ${job.name}`);
-  }
-}
-
-/** Registers the one-minute sweep. upsertJobScheduler is idempotent, so restarts never stack schedules. */
-@Injectable()
-export class QuotationRenderScheduler implements OnApplicationBootstrap {
-  constructor(@InjectQueue(QUOTATION_RENDER_QUEUE) private readonly queue: Queue) {}
-
-  async onApplicationBootstrap(): Promise<void> {
-    await this.queue.upsertJobScheduler(
-      QUOTATION_RENDER_SWEEP_JOB,
-      { every: SWEEP_EVERY_MS },
-      { name: QUOTATION_RENDER_SWEEP_JOB, opts: { removeOnComplete: 5, removeOnFail: 20 } },
-    );
-  }
+/** The quotation handler of the shared document render queue (DocumentRenderModule). */
+export function quotationRenderHandler(
+  sweeper: QuotationRenderSweeper,
+  tenants: TenantRunner,
+): DocumentRenderHandler {
+  return {
+    kind: 'quotation',
+    sweep: async () => {
+      const result = await tenants.forEachTenant(QUOTATION_RENDER_SWEEP_JOB, async () => {
+        await sweeper.sweep();
+      });
+      assertSweepSucceeded(QUOTATION_RENDER_SWEEP_JOB, result);
+    },
+    renderNow: async (scope, id) => {
+      const { tenantId, organizationId } = scope;
+      await runWithTenantScope(tenantId, () =>
+        sweeper.renderOne({ tenantId, organizationId, versionId: id }),
+      );
+    },
+  };
 }

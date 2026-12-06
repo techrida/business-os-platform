@@ -45,6 +45,15 @@ const coreShape = (service: ServiceName) => ({
       urlWithProtocol(['postgres:', 'postgresql:']),
       'must be a postgres:// or postgresql:// URL',
     ),
+  // The bos_system connection for the few cross-tenant lookups (SYSTEM_DB). Required in production (db.module.ts);
+  // elsewhere a missing value falls back to the DATABASE_URL pool.
+  DATABASE_SYSTEM_URL: z
+    .string()
+    .refine(
+      urlWithProtocol(['postgres:', 'postgresql:']),
+      'must be a postgres:// or postgresql:// URL',
+    )
+    .optional(),
   // Per-transaction limits withTx sets with SET LOCAL: how long a statement may wait for a row or
   // table lock (then 55P03, answered as 503 db_busy), and how long a transaction may sit idle before
   // the server ends its session. No 0 (off): a blank value would coerce to it silently.
@@ -118,6 +127,24 @@ const coreShape = (service: ServiceName) => ({
   // at upload time.
   GOTENBERG_TIMEOUT_MS: z.coerce.number().int().min(1000).max(300_000).default(30_000),
   GOTENBERG_MAX_BYTES: z.coerce.number().int().min(1).max(MAX_UPLOAD_BYTES).default(20_971_520),
+  // How many PDFs Chromium renders at once, across quotations, invoices and purchase orders (one render gate).
+  // Raise to 2 only after `docker stats` shows Gotenberg under 400 MiB with 2 in flight.
+  RENDER_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
+  // Field-level encryption keyring (M20), see parseFieldKeyring for the format. Required in the API in production;
+  // optional in the worker, which needs it only to open sealed settings (the alerts webhook).
+  // Blank counts as unset. Parsed into a FieldKeyring, so the raw string never stays on the config.
+  FIELD_ENC_KEYS: blankAsUnset,
+  FIELD_ENC_ACTIVE_KID: blankAsUnset,
+  FIELD_ENC_FP_KID: blankAsUnset,
+  // One global Discord webhook for operator alerts (RESOLUTIONS-R3 R-65). A webhook stored in Settings
+  // (alerts.discord_webhook) overrides it. It holds a secret token: never log it.
+  BOS_ALERTS_DISCORD_WEBHOOK_URL: blankAsUnset.pipe(
+    z
+      .string()
+      .max(2000)
+      .refine(urlWithProtocol(['https:']), 'must be an https URL')
+      .optional(),
+  ),
 });
 
 /** The compose service name; applied outside production only. */
@@ -375,11 +402,6 @@ const apiShape = {
       )
       .optional(),
   ),
-  // Field-level encryption keyring (M20), see parseFieldKeyring for the format. Required in production;
-  // blank counts as unset. Parsed into a FieldKeyring, so the raw string never stays on the config.
-  FIELD_ENC_KEYS: blankAsUnset,
-  FIELD_ENC_ACTIVE_KID: blankAsUnset,
-  FIELD_ENC_FP_KID: blankAsUnset,
 };
 
 /**
@@ -559,7 +581,16 @@ const coreSchema = (service: ServiceName) =>
         service === 'worker' ? WORKER_REQUIRED_IN_PRODUCTION : CORE_REQUIRED_IN_PRODUCTION,
       ),
     )
-    .transform(withKernelDefaults);
+    .superRefine(keyringProblems)
+    .transform((cfg) => {
+      const { FIELD_ENC_KEYS: rawKeys, FIELD_ENC_ACTIVE_KID, FIELD_ENC_FP_KID, ...rest } = cfg;
+      // keyringProblems has already refused a malformed ring (the transform runs only on a clean parse).
+      const keyring =
+        rawKeys === undefined
+          ? undefined
+          : parseFieldKeyring(rawKeys, FIELD_ENC_ACTIVE_KID, FIELD_ENC_FP_KID).keyring;
+      return withKernelDefaults({ ...rest, FIELD_ENC_KEYS: keyring });
+    });
 
 const apiSchema = z
   .object({ ...coreShape('api'), ...apiShape })
@@ -602,6 +633,7 @@ export abstract class CoreConfig {
   abstract readonly LOG_LEVEL: (typeof LOG_LEVELS)[number];
   abstract readonly METRICS_PORT: number;
   abstract readonly DATABASE_URL: string;
+  abstract readonly DATABASE_SYSTEM_URL?: string | undefined;
   abstract readonly DB_LOCK_TIMEOUT_MS: number;
   abstract readonly DB_STATEMENT_TIMEOUT_MS: number;
   abstract readonly DB_IDLE_IN_TX_TIMEOUT_MS: number;
@@ -633,6 +665,15 @@ export abstract class CoreConfig {
   abstract readonly GOTENBERG_URL?: string | undefined;
   abstract readonly GOTENBERG_TIMEOUT_MS: number;
   abstract readonly GOTENBERG_MAX_BYTES: number;
+  abstract readonly RENDER_CONCURRENCY: number;
+  /**
+   * The field-encryption keyring (FIELD_ENC_KEYS, FIELD_ENC_ACTIVE_KID and FIELD_ENC_FP_KID, parsed). Always set in a
+   * production API. Undefined when unset elsewhere: CryptoModule then refuses to build its cipher, and AlertsService
+   * sends nothing.
+   */
+  abstract readonly FIELD_ENC_KEYS?: FieldKeyring | undefined;
+  /** Global Discord webhook for operator alerts; a stored alerts.discord_webhook overrides it. Secret: never log. */
+  abstract readonly BOS_ALERTS_DISCORD_WEBHOOK_URL?: string | undefined;
 }
 
 /** The API's config: the core plus its port and the OIDC settings. */
@@ -648,12 +689,6 @@ export abstract class AppConfig extends CoreConfig {
   abstract readonly ZITADEL_ACTIONS_SIGNING_KEY?: string | undefined;
   /** The Postal server's public key, as configured (see parseRsaPublicKey); undefined means the webhook refuses every call. */
   abstract readonly POSTAL_WEBHOOK_PUBLIC_KEY?: string | undefined;
-  /**
-   * The field-encryption keyring (FIELD_ENC_KEYS, FIELD_ENC_ACTIVE_KID and FIELD_ENC_FP_KID, parsed).
-   * Always set in production; undefined outside production when unset, and CryptoModule then refuses
-   * to build its cipher.
-   */
-  abstract readonly FIELD_ENC_KEYS?: FieldKeyring | undefined;
 }
 
 export class ConfigError extends Error {
