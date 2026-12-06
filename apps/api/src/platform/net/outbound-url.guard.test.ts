@@ -99,4 +99,15 @@ describe('resolvePublicHttpsUrl', () => {
     for (const part of ['secret-host', 'token-123', 'pw'])
       expect(refused.message).not.toContain(part);
   });
+
+  it.each([
+    'https://[64:ff9b::a00:1]/',
+    'https://[2002:a00:1::]/',
+    'https://[::a00:1]/',
+    'https://[fec0::1]/',
+    'https://[2001:db8::1]/',
+  ])('refuses IPv6 ranges that translate, tunnel or document addresses (%s)', async (url) => {
+    await expect(resolvePublicHttpsUrl(url, neverLookup())).rejects.toThrow(NON_PUBLIC);
+  });
+
 });
