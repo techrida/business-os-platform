@@ -729,3 +729,11 @@ describe.each(DOCUMENT_LAYOUTS)('the built-in template in layout %s', (layout) =
     }
   });
 });
+
+it('the legacy fixture is unchanged with the built-in template', async () => {
+  await expect(
+    renderQuotationHtml(sample('USD'), {
+      template: builtInQuotationTemplate('banded', '2026-11-19T00:00:00.000Z'),
+    }),
+  ).toMatchFileSnapshot('./fixtures/legacy-quotation.html');
+});
