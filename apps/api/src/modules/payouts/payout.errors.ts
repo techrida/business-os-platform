@@ -13,6 +13,8 @@ export const PAYOUT_ERROR_CODES = {
   PAYOUT_EXCEEDS_OPEN_ITEM: HttpStatus.CONFLICT,
   PAYOUT_PROOF_INVALID: HttpStatus.UNPROCESSABLE_ENTITY,
   PAYOUT_PENDING: HttpStatus.CONFLICT,
+  // R-89: the reversal would re-open a closed-short request whose released remainder another request now claims.
+  PAYOUT_REVERSAL_OVERCLAIMS: HttpStatus.CONFLICT,
   sole_eligible_reason_required: HttpStatus.UNPROCESSABLE_ENTITY,
 } as const;
 export type PayoutErrorCode = keyof typeof PAYOUT_ERROR_CODES;

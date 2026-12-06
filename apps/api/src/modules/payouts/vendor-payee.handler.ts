@@ -5,6 +5,7 @@ import { canTransitionPaymentRequest } from '@bos/contracts';
 import {
   openItemAllocations,
   openItems,
+  paymentRequestLines,
   paymentRequests,
   payouts,
   scoped,
@@ -14,11 +15,12 @@ import {
 } from '@bos/db';
 import { parseDecimal } from '@bos/money-rules';
 import { Injectable } from '@nestjs/common';
-import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 
 import type { DbTransaction } from '../../platform/db/db.module';
 import type { Actor, TxScope } from '../../platform/db/tx';
 import { LedgerService } from '../ledger/ledger.service';
+import { CLAIMING_REQUEST_STATUSES } from '../payables/payment-requests/payment-request.rules';
 import {
   billStatusAfter,
   kathmanduDay,
@@ -192,8 +194,15 @@ export class VendorPayeeHandler implements PayoutPayeeHandler {
       .from(openItems)
       .where(scoped(scope).where(openItems, inArray(openItems.id, itemIds)));
     const bills = await this.lockBills(tx, scope, distinct(items.map((i) => i.sourceId)));
+    // R-89: a closed-short request re-opens only if its restored claim still fits every item it claims. Its items
+    // are locked in the same one ascending step as the payout's, the step a request submit or approval takes, so no
+    // competing claim can slip in between the check and the commit.
+    const reopenItems = await this.closedShortItems(tx, scope, payout);
     await this.ledger.lockForMoneyCommand(tx, scope, [
-      { rank: 'open_item', ids: [debit.id, ...live.map((a) => a.creditItemId)] },
+      {
+        rank: 'open_item',
+        ids: distinct([debit.id, ...live.map((a) => a.creditItemId), ...reopenItems]),
+      },
     ]);
     for (const allocation of live) {
       await this.ledger.reverseAllocation(tx, scope, actor, {
@@ -244,7 +253,99 @@ export class VendorPayeeHandler implements PayoutPayeeHandler {
     });
 
     await this.moveBills(tx, scope, bills, items);
+    if (reopenItems.length > 0) await this.assertReopenFits(tx, scope, payout, reopenItems);
     await this.moveRequest(tx, scope, payout, { add: '0', clearClosedShort: true });
+  }
+
+  /** The open items the payout's request claims, when the request is closed short (it re-opens on reversal). */
+  private async closedShortItems(
+    tx: DbTransaction,
+    scope: TxScope,
+    payout: PayoutRow,
+  ): Promise<string[]> {
+    if (payout.paymentRequestId === null) return [];
+    const [request] = await tx
+      .select({ closedShortAmount: paymentRequests.closedShortAmount })
+      .from(paymentRequests)
+      .where(scoped(scope).where(paymentRequests, eq(paymentRequests.id, payout.paymentRequestId)));
+    if (request?.closedShortAmount == null) return [];
+    const lines = await tx
+      .select({ openItemId: paymentRequestLines.openItemId })
+      .from(paymentRequestLines)
+      .where(
+        scoped(scope).where(
+          paymentRequestLines,
+          eq(paymentRequestLines.paymentRequestId, payout.paymentRequestId),
+        ),
+      );
+    return distinct(lines.map((l) => l.openItemId));
+  }
+
+  /**
+   * R-89: after the reversal, the re-opened request's claim on each item (each line less the confirmed payouts on it,
+   * this payout no longer counted) plus every other live request's claim must fit the item's open amount; else 409
+   * PAYOUT_REVERSAL_OVERCLAIMS naming the competing requests.
+   */
+  private async assertReopenFits(
+    tx: DbTransaction,
+    scope: TxScope,
+    payout: PayoutRow,
+    itemIds: string[],
+  ): Promise<void> {
+    const requestId = payout.paymentRequestId ?? '';
+    const paidOnLine = sql<string>`coalesce((
+      SELECT sum(pl.amount) FROM app.payout_lines pl
+      JOIN app.payouts p ON p.tenant_id = pl.tenant_id AND p.organization_id = pl.organization_id
+        AND p.id = pl.payout_id
+      WHERE pl.tenant_id = app.payment_request_lines.tenant_id
+        AND pl.organization_id = app.payment_request_lines.organization_id
+        AND pl.payment_request_line_id = app.payment_request_lines.id
+        AND p.status = 'confirmed'
+        AND p.id <> ${payout.id}
+    ), 0)`;
+    const claims = await tx
+      .select({
+        openItemId: paymentRequestLines.openItemId,
+        requestId: paymentRequests.id,
+        number: paymentRequests.number,
+        claimed: sql<string>`sum(${paymentRequestLines.amount} - ${paidOnLine})::text`,
+      })
+      .from(paymentRequestLines)
+      .innerJoin(
+        paymentRequests,
+        and(
+          eq(paymentRequests.tenantId, paymentRequestLines.tenantId),
+          eq(paymentRequests.organizationId, paymentRequestLines.organizationId),
+          eq(paymentRequests.id, paymentRequestLines.paymentRequestId),
+        ),
+      )
+      .where(
+        scoped(scope).where(
+          paymentRequestLines,
+          and(
+            inArray(paymentRequestLines.openItemId, itemIds),
+            or(
+              eq(paymentRequests.id, requestId),
+              inArray(paymentRequests.status, [...CLAIMING_REQUEST_STATUSES]),
+            ),
+          ),
+        ),
+      )
+      .groupBy(paymentRequestLines.openItemId, paymentRequests.id, paymentRequests.number);
+    const open = await this.ledger.openAmounts(tx, scope, itemIds);
+    for (const itemId of itemIds) {
+      const onItem = claims.filter((c) => c.openItemId === itemId);
+      const total = onItem.reduce((acc, c) => acc.plus(parseDecimal(c.claimed)), parseDecimal('0'));
+      if (total.lte(parseDecimal(open.get(itemId) ?? '0.00'))) continue;
+      const others = onItem
+        .filter((c) => c.requestId !== requestId && parseDecimal(c.claimed).gt(0))
+        .map((c) => c.number ?? c.requestId);
+      throw new PayoutError(
+        'PAYOUT_REVERSAL_OVERCLAIMS',
+        `Reversing this payment would re-open its request, but ${others.join(', ')} already claims what it released. Cancel or reduce that request first.`,
+        { openItemId: itemId, requestNumbers: others.join(',') },
+      );
+    }
   }
 
   /** Lock order step 3: the bills, ascending id, FOR UPDATE, in one statement. */
