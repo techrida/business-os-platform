@@ -781,3 +781,20 @@ describe('posting preview route', () => {
     expect(both.getStatus()).toBe(400);
   });
 });
+
+describe('a foreign rule set is not found before its body is read', () => {
+  it('save and submit answer 404 to another tenant even with a malformed body', async () => {
+    const a = await newWorld();
+    const draft = await seedRuleSet(a, STANDARD_RULES, { status: 'draft' });
+    const b = await newWorld();
+    as(b, b.finance[0]!, 'finance');
+    for (const run of [
+      () => controller.saveRules(draft, key(), {}),
+      () => controller.submit(draft, key(), {}),
+    ]) {
+      const error = await httpErrorOf(run);
+      expect(error.getStatus()).toBe(404);
+    }
+  });
+});
+
