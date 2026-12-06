@@ -102,4 +102,16 @@ describe('SYSTEM_DB', () => {
       await brokenPool.end();
     }
   });
+
+  it('production refuses to start without DATABASE_SYSTEM_URL', async () => {
+    await expect(compileDbModule({ NODE_ENV: 'production' })).rejects.toThrow(
+      'DATABASE_SYSTEM_URL is not set',
+    );
+    const moduleRef = await compileDbModule({ NODE_ENV: 'test' });
+    try {
+      expect(moduleRef.get(SYSTEM_DB)).toBeDefined();
+    } finally {
+      await moduleRef.close();
+    }
+  });
 });
