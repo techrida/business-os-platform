@@ -452,3 +452,16 @@ test('the files restore runs with the capabilities restic needs to put back owne
   const caps = files.flatMap((a, i) => (a === '--cap-add' ? [files[i + 1]] : []));
   assert.deepEqual(caps, ['CHOWN', 'DAC_OVERRIDE', 'FOWNER']);
 });
+
+test('pruning keeps the newest results even when the shell sorts globs in reverse', () => {
+  const res = path.join(root, 'kept reversed');
+  for (let i = 1; i <= 13; i += 1)
+    put(res, `restore-drill-20250101T0000${String(i).padStart(2, '0')}Z.json`, '{}\n');
+  put(root, 'reverse-globs.sh', 'GLOBSORT=-name\n');
+  const r = runDrill(['--results-dir', res], { BASH_ENV: path.join(root, 'reverse-globs.sh') });
+  assert.equal(r.status, 0, r.stderr);
+  const left = fs.readdirSync(res).sort();
+  assert.equal(left.length, 12);
+  assert.ok(!left.includes('restore-drill-20250101T000001Z.json'), left.join(' '));
+  assert.ok(!left.includes('restore-drill-20250101T000002Z.json'), left.join(' '));
+});
