@@ -183,3 +183,65 @@ describe('balance and rounding tolerance', () => {
     });
   });
 });
+
+/** Deterministic generator (mulberry32) so a failure reproduces from its seed. */
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+describe('any component set balances or fails once', () => {
+  it('any component set posts balanced or fails with exactly one code', () => {
+    const random = mulberry32(20261205);
+    const keys = ['expense', 'grni_clearing', 'vat_input', 'tds'];
+    const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)] as T;
+    const amount = () => (Math.floor(random() * 9_999_999) + 1).toString().padStart(3, '0');
+    const money = () => {
+      const cents = amount();
+      return `${cents.slice(0, -2)}.${cents.slice(-2)}`;
+    };
+    let posted = 0;
+    let failed = 0;
+    let unbalanced = 0;
+    for (let i = 0; i < 500; i += 1) {
+      const count = 1 + Math.floor(random() * 4);
+      const components = keys.slice(0, count).map((key) => comp(key, money()));
+      const rules: RuleRow[] = [];
+      for (const key of keys) {
+        const lines = Math.floor(random() * 3);
+        for (let n = 1; n <= lines; n += 1) {
+          rules.push(
+            rule({ componentKey: key, lineNo: n, side: pick(['debit', 'credit'] as const) }),
+          );
+        }
+      }
+      const draft = buildDraftLines(event(components), rules);
+      if (!draft.ok) {
+        expect(['NO_RULE', 'NO_ACCOUNT']).toContain(draft.code);
+        failed += 1;
+        continue;
+      }
+      const result = balanceLines(draft.lines, '0.05');
+      if (!result.ok) {
+        expect(parseMoney(result.differenceNpr).abs().gt(parseMoney('0.05'))).toBe(true);
+        unbalanced += 1;
+        continue;
+      }
+      const sum = (side: 'debit' | 'credit') =>
+        [...draft.lines, ...(result.rounding ? [result.rounding] : [])]
+          .filter((l) => l.side === side)
+          .reduce((total, l) => total.plus(parseMoney(l.amountNpr)), parseMoney('0'));
+      expect(sum('debit').toFixed(2)).toBe(sum('credit').toFixed(2));
+      expect(sum('debit').toFixed(2)).toBe(result.totalNpr);
+      posted += 1;
+    }
+    expect(posted + failed + unbalanced).toBe(500);
+    expect(Math.min(posted, failed, unbalanced)).toBeGreaterThan(0);
+  });
+});
