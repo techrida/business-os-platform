@@ -392,3 +392,41 @@ describe('the app cannot write balances or cost pools directly', () => {
     }
   });
 });
+
+describe('a movement keeps the balance and the cost pool', () => {
+  it('a movement keeps the balance and the cost pool', async () => {
+    const w = await newWorld();
+    await insertMovement(w, {
+      item: w.items.a,
+      type: 'receipt',
+      quantity: '10',
+      value: '1000.00',
+      location: w.loc.main,
+    });
+    const delivery = await insertMovement(w, {
+      item: w.items.a,
+      type: 'delivery',
+      quantity: '-4',
+      value: '-400.00',
+      location: w.loc.main,
+    });
+    expect(await balanceOf(w, w.items.a, w.loc.main)).toEqual({
+      quantity: '6.0000',
+      reserved: '0.0000',
+    });
+    expect(await poolOf(w, w.items.a)).toEqual({
+      quantity: '6.0000',
+      value_npr: '600.00',
+      last_movement_seq: delivery.movement_seq,
+    });
+    await insertMovement(w, {
+      item: w.items.a,
+      type: 'revaluation',
+      quantity: '0',
+      value: '12.00',
+      location: null,
+    });
+    expect((await balanceOf(w, w.items.a, w.loc.main))?.quantity).toBe('6.0000');
+    expect(await poolOf(w, w.items.a)).toMatchObject({ quantity: '6.0000', value_npr: '612.00' });
+  });
+});
