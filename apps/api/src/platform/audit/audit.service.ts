@@ -162,7 +162,9 @@ export class AuditService {
   listWithApprovalTypes(scope: TxScope, q: AuditListQuery): Promise<AuditListRead> {
     return this.read(scope, async (tx) => {
       const items =
-        q.order === 'desc' ? await this.listNewestFirst(tx, scope, q) : await this.readPage(tx, scope, q);
+        q.order === 'desc'
+          ? await this.listNewestFirst(tx, scope, q)
+          : await this.readPage(tx, scope, q);
       return { items, approvalTypes: await loadApprovalDocumentTypes(tx, scope, items) };
     });
   }

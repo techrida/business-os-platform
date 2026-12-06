@@ -20,6 +20,10 @@ import { QueueModule } from './platform/queue/queue.module';
 import { HeartbeatScheduler, SystemProcessor } from './platform/queue/system.processor';
 import { UsersWorkerModule } from './platform/users/users.worker.module';
 import { WorkerHealth } from './platform/queue/worker-health';
+import { EmployeesWorkerModule } from './modules/employees/employees.worker.module';
+import { PeopleRetentionWorkerModule } from './modules/people-retention/people-retention.worker.module';
+import { AttendanceWorkerModule } from './modules/attendance/attendance.worker.module';
+import { PeopleJobsWorkerModule } from './modules/people-retention/people-jobs.worker.module';
 
 /**
  * The BullMQ worker: no HTTP router, no auth. The processor and the heartbeat schedule live
@@ -49,6 +53,11 @@ import { WorkerHealth } from './platform/queue/worker-health';
     VendorKycExpiryJobsModule,
     PaymentPromiseWorkerModule,
     PartyImportExpiryWorkerModule,
+    // P7 People lane (H01).
+    EmployeesWorkerModule,
+    PeopleRetentionWorkerModule,
+    AttendanceWorkerModule,
+    PeopleJobsWorkerModule,
   ],
   providers: [SystemProcessor, HeartbeatScheduler, WorkerHealth],
 })
