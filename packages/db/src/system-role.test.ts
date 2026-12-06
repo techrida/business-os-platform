@@ -129,4 +129,13 @@ describe.sequential('the bos_system role', () => {
       { check: 'bypass_rls', detail: 'read through a tenant policy returned 0 of 2 tenants' },
     ]);
   });
+
+  it('a missing lookup grant is rejected', async () => {
+    await admin.query('REVOKE SELECT ON app.idp_orgs FROM bos_system');
+    const result = await probeSystemRole(testDb.systemUrl, testDb.ownerUrl);
+    expect(result.ok).toBe(false);
+    expect(result.failures).toHaveLength(1);
+    expect(result.failures[0]!.check).toBe('select_grants');
+    expect(result.failures[0]!.detail.startsWith('app.idp_orgs')).toBe(true);
+  });
 });
