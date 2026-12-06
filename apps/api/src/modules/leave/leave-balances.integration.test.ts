@@ -182,4 +182,52 @@ describe('LeaveBalancesService', () => {
       response: { code: 'conflict', message: 'This leave year is closed.' },
     });
   });
+
+  it('W13 private types are hidden without leave.sensitive.read', async () => {
+    const scope = world.scopeA1;
+    await activateWithRule(sickId);
+    await inTx(world, scope, (tx) =>
+      world.balances.writeEntry(tx, scope, {
+        employeeId: e1.id,
+        leaveTypeId: sickId,
+        leaveYearId: yearId,
+        entryKind: 'opening',
+        days: '4.00',
+        effectiveDate: yearStart,
+        sourceType: 'manual',
+        sourceId: null,
+        createdBy: world.userU1,
+      }),
+    );
+
+    world.current.grants = new Map([['leave.read', 'all']]);
+    const hidden = await world.balances.list({ limit: 200, offset: 0 });
+    expect(hidden.items.length).toBeGreaterThan(0);
+    expect(hidden.items.every((b) => b.leaveTypeId === annualId)).toBe(true);
+    const e1Annual = hidden.items.find((b) => b.employee.id === e1.id);
+    expect(LeaveBalanceDtoSchema.parse(e1Annual)).toMatchObject({
+      balanceDays: '6.50',
+      accruedDays: '1.50',
+      takenDays: '0.00',
+      pendingDays: '0.00',
+      leaveYearId: yearId,
+    });
+    const hiddenEntries = await world.balances.entries(e1.id, {});
+    expect(hiddenEntries.length).toBeGreaterThan(0);
+    expect(hiddenEntries.every((e) => e.leaveTypeId === annualId)).toBe(true);
+
+    world.current.grants = new Map([
+      ['leave.read', 'all'],
+      ['leave.sensitive.read', 'all'],
+    ]);
+    const shown = await world.balances.list({ limit: 200, offset: 0 });
+    expect(new Set(shown.items.map((b) => b.leaveTypeId))).toEqual(new Set([annualId, sickId]));
+    expect(
+      shown.items.find((b) => b.employee.id === e1.id && b.leaveTypeId === sickId),
+    ).toMatchObject({
+      balanceDays: '4.00',
+    });
+    const shownEntries = await world.balances.entries(e1.id, {});
+    expect(shownEntries.some((e) => e.leaveTypeId === sickId)).toBe(true);
+  });
 });
