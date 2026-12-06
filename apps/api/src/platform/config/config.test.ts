@@ -737,25 +737,13 @@ describe('FIELD_ENC_KEYS (the field-encryption keyring)', () => {
     expect(Object.isFrozen(config.FIELD_ENC_KEYS)).toBe(true);
   });
 
-  it('is an API-only setting: the worker config never carries it', () => {
-    const config = loadCoreConfig(
-      {
-        DATABASE_URL: base.DATABASE_URL,
-        VALKEY_URL: base.VALKEY_URL,
-        FIELD_ENC_KEYS: `k1:${key1}`,
-      },
-      'worker',
-    );
-    expect('FIELD_ENC_KEYS' in config).toBe(false);
-  });
-
   it('the worker reads the keyring too', () => {
     const config = loadCoreConfig(
       { DATABASE_URL: base.DATABASE_URL, VALKEY_URL: base.VALKEY_URL, FIELD_ENC_KEYS: `k1:${key1}` },
       'worker',
-    ) as unknown as WorkerExtras;
+    );
     expect(config.FIELD_ENC_KEYS).toBeInstanceOf(FieldKeyring);
-    expect((config.FIELD_ENC_KEYS as FieldKeyring).activeKid).toBe('k1');
+    expect(config.FIELD_ENC_KEYS?.activeKid).toBe('k1');
   });
 
   it('a worker without the keyring still loads, in production too', () => {
@@ -767,7 +755,7 @@ describe('FIELD_ENC_KEYS (the field-encryption keyring)', () => {
       NODE_ENV: 'production',
       GOTENBERG_URL: 'http://pdf:3000',
     };
-    const config = loadCoreConfig(workerProd, 'worker') as unknown as WorkerExtras;
+    const config = loadCoreConfig(workerProd, 'worker');
     expect(config.FIELD_ENC_KEYS).toBeUndefined();
   });
 

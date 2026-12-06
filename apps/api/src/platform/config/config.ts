@@ -118,6 +118,12 @@ const coreShape = (service: ServiceName) => ({
   // at upload time.
   GOTENBERG_TIMEOUT_MS: z.coerce.number().int().min(1000).max(300_000).default(30_000),
   GOTENBERG_MAX_BYTES: z.coerce.number().int().min(1).max(MAX_UPLOAD_BYTES).default(20_971_520),
+  // Field-level encryption keyring (M20), see parseFieldKeyring for the format. Required in the API in production;
+  // optional in the worker, which needs it only to open sealed settings (the alerts webhook).
+  // Blank counts as unset. Parsed into a FieldKeyring, so the raw string never stays on the config.
+  FIELD_ENC_KEYS: blankAsUnset,
+  FIELD_ENC_ACTIVE_KID: blankAsUnset,
+  FIELD_ENC_FP_KID: blankAsUnset,
 });
 
 /** The compose service name; applied outside production only. */
@@ -375,11 +381,6 @@ const apiShape = {
       )
       .optional(),
   ),
-  // Field-level encryption keyring (M20), see parseFieldKeyring for the format. Required in production;
-  // blank counts as unset. Parsed into a FieldKeyring, so the raw string never stays on the config.
-  FIELD_ENC_KEYS: blankAsUnset,
-  FIELD_ENC_ACTIVE_KID: blankAsUnset,
-  FIELD_ENC_FP_KID: blankAsUnset,
 };
 
 /**
@@ -559,7 +560,16 @@ const coreSchema = (service: ServiceName) =>
         service === 'worker' ? WORKER_REQUIRED_IN_PRODUCTION : CORE_REQUIRED_IN_PRODUCTION,
       ),
     )
-    .transform(withKernelDefaults);
+    .superRefine(keyringProblems)
+    .transform((cfg) => {
+      const { FIELD_ENC_KEYS: rawKeys, FIELD_ENC_ACTIVE_KID, FIELD_ENC_FP_KID, ...rest } = cfg;
+      // keyringProblems has already refused a malformed ring (the transform runs only on a clean parse).
+      const keyring =
+        rawKeys === undefined
+          ? undefined
+          : parseFieldKeyring(rawKeys, FIELD_ENC_ACTIVE_KID, FIELD_ENC_FP_KID).keyring;
+      return withKernelDefaults({ ...rest, FIELD_ENC_KEYS: keyring });
+    });
 
 const apiSchema = z
   .object({ ...coreShape('api'), ...apiShape })
@@ -633,6 +643,12 @@ export abstract class CoreConfig {
   abstract readonly GOTENBERG_URL?: string | undefined;
   abstract readonly GOTENBERG_TIMEOUT_MS: number;
   abstract readonly GOTENBERG_MAX_BYTES: number;
+  /**
+   * The field-encryption keyring (FIELD_ENC_KEYS, FIELD_ENC_ACTIVE_KID and FIELD_ENC_FP_KID, parsed). Always set in a
+   * production API. Undefined when unset elsewhere: CryptoModule then refuses to build its cipher, and AlertsService
+   * sends nothing.
+   */
+  abstract readonly FIELD_ENC_KEYS?: FieldKeyring | undefined;
 }
 
 /** The API's config: the core plus its port and the OIDC settings. */
@@ -648,12 +664,6 @@ export abstract class AppConfig extends CoreConfig {
   abstract readonly ZITADEL_ACTIONS_SIGNING_KEY?: string | undefined;
   /** The Postal server's public key, as configured (see parseRsaPublicKey); undefined means the webhook refuses every call. */
   abstract readonly POSTAL_WEBHOOK_PUBLIC_KEY?: string | undefined;
-  /**
-   * The field-encryption keyring (FIELD_ENC_KEYS, FIELD_ENC_ACTIVE_KID and FIELD_ENC_FP_KID, parsed).
-   * Always set in production; undefined outside production when unset, and CryptoModule then refuses
-   * to build its cipher.
-   */
-  abstract readonly FIELD_ENC_KEYS?: FieldKeyring | undefined;
 }
 
 export class ConfigError extends Error {
