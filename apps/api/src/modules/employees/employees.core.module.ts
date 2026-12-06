@@ -6,25 +6,29 @@ import { Module, type OnModuleInit } from '@nestjs/common';
 import { AuditModule } from '../../platform/audit/audit.module';
 import { NotifyModule } from '../../platform/notify/notify.module';
 import { NotifyService } from '../../platform/notify/notify.service';
+import { PeopleRetentionCoreModule } from '../people-retention/people-retention.core.module';
+import { RetentionService } from '../people-retention/retention.service';
 import {
   employeeExitStep,
   employeeJobTitleStep,
   employeeRecordIncompleteStep,
 } from './employees.daily';
 import { EmployeesCaller } from './employees.caller';
+import { EmployeeFileRetentionHandler } from './employees.retention';
 import { EmployeesService } from './employees.service';
 import { PeopleDailyService } from './people-daily.service';
 import { ReportingLineService } from './structure/reporting-line.service';
 import { StructureReadService } from './structure/structure-read.service';
 
 @Module({
-  imports: [AuditModule, NotifyModule],
+  imports: [AuditModule, NotifyModule, PeopleRetentionCoreModule],
   providers: [
     EmployeesService,
     EmployeesCaller,
     PeopleDailyService,
     ReportingLineService,
     StructureReadService,
+    EmployeeFileRetentionHandler,
   ],
   exports: [
     EmployeesService,
@@ -38,6 +42,8 @@ export class EmployeesCoreModule implements OnModuleInit {
   constructor(
     private readonly daily: PeopleDailyService,
     private readonly notify: NotifyService,
+    private readonly retention: RetentionService,
+    private readonly employeeFileHandler: EmployeeFileRetentionHandler,
   ) {}
 
   /** The registry throws on a duplicate, so this runs once, when the module starts. */
@@ -45,5 +51,6 @@ export class EmployeesCoreModule implements OnModuleInit {
     this.daily.registerStep(employeeExitStep());
     this.daily.registerStep(employeeJobTitleStep());
     this.daily.registerStep(employeeRecordIncompleteStep(this.notify));
+    this.retention.registerHandler(this.employeeFileHandler);
   }
 }
