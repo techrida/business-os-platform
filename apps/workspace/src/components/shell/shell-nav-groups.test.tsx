@@ -133,6 +133,8 @@ describe('ShellNav groups', () => {
     await render({ search: true });
     await fill(container.querySelector('input[aria-label="Search menu"]'), 'Payments');
     expect(listOpen('Finance')).toBe('true');
+    await click(heading('Finance'));
+    expect(expanded('Finance')).toBe('true');
     expect(localStorage.getItem(KEY)).toBeNull();
   });
 
