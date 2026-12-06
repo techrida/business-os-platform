@@ -557,4 +557,14 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       owner.query('DELETE FROM app.journal_lines WHERE journal_id = $1', [journal]),
     ).rejects.toMatchObject(check('journal_lines_append_only'));
   });
+
+  it('refuses a line added to a journal in a later transaction', async () => {
+    const { scope, a, b } = await twoAccounts();
+    const journal = await post(scope, [dr(a, '100.00'), cr(b, '100.00')]);
+    await expect(
+      inTx(app, scope, (c) =>
+        insertLine(c, scope, journal, 3, dr(a, '10.00'), { date: DATE, generation: 1 }),
+      ),
+    ).rejects.toMatchObject(check('journal_lines_same_transaction_check'));
+  });
 });
