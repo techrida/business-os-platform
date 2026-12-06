@@ -455,3 +455,59 @@ describe('E8 a stale version answers 409 and another entity row is 404', () => {
     });
   });
 });
+
+describe('E9 the list searches, filters and counts', () => {
+  it('answers each filter with the expected rows', async () => {
+    const scope = await createEntity(scopeA1.tenantId);
+    current.scope = scope;
+    const { departmentId } = await createDepartment(appPool, { ...scope, name: 'Finance' });
+    const deptUser = (await createStaffUser(appPool, { ...scope, idpOrgId, departmentId })).userId;
+
+    const anita = await insertEmployee(scope, {
+      legalName: 'Anita Break',
+      status: 'active',
+      joinDate: '2026-01-01',
+      recordComplete: true,
+    });
+    const doug = await insertEmployee(scope, {
+      legalName: 'Doug Gate',
+      status: 'active',
+      joinDate: '2026-01-01',
+      recordComplete: true,
+      userId: deptUser,
+    });
+    const penny = await insertEmployee(scope, { legalName: 'Penny Pincher' });
+    const rich = await insertEmployee(scope, {
+      legalName: 'Rich Moneyworth',
+      status: 'active',
+      joinDate: '2026-01-01',
+    });
+    const tim = await insertEmployee(scope, {
+      legalName: 'Tim Sheet',
+      status: 'suspended',
+      joinDate: '2026-01-01',
+      suspendReason: 'Review',
+      recordComplete: true,
+    });
+
+    const ids = async (query: Record<string, unknown>) =>
+      (await service.list(listQuery(query))).items.map((item) => item.id);
+
+    expect(await ids({ q: 'brea' })).toEqual([anita.id]);
+    expect(await ids({ status: ['suspended'] })).toEqual([tim.id]);
+    expect(await ids({ incomplete: 'true' })).toEqual([penny.id, rich.id]);
+
+    const byDept = await service.list(listQuery({ departmentId }));
+    expect(byDept.items.map((item) => item.id)).toEqual([doug.id]);
+    expect(byDept.items[0]).toMatchObject({ departmentId, departmentName: 'Finance' });
+
+    expect(await service.list(listQuery({ positionId: randomUUID() }))).toEqual({
+      items: [],
+      total: 0,
+    });
+
+    const page = await service.list(listQuery({ limit: 2 }));
+    expect(page.total).toBe(5);
+    expect(page.items.map((item) => item.id)).toEqual([anita.id, doug.id]);
+  });
+});
