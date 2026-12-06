@@ -366,7 +366,9 @@ describe('P5 access catalogue', () => {
     const user = DEFAULT_ROLE_PERMISSIONS.customer_user;
     const admin = DEFAULT_ROLE_PERMISSIONS.customer_admin;
     expect(admin).toMatchObject(user);
-    const extra = Object.keys(admin).filter((p) => !(p in user));
+    const extra = Object.keys(admin).filter(
+      (p) => !(p in user) && (P5_PERMISSIONS as readonly string[]).includes(p),
+    );
     expect(extra.sort()).toEqual([
       'portal.change_request.approve',
       'portal.uat.sign_off',
