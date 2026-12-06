@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest';
+
+import { bindIdentity, runWithRequestStore } from '../tenancy/request-context';
+import { resolveTenantScope, runUnscoped, runWithTenantScope, scopedBeginSql } from './tenant-scope';
+
+const TENANT_A = '11111111-1111-4111-8111-111111111111';
+const TENANT_B = '22222222-2222-4222-8222-222222222222';
+
+function identity(tenantId: string) {
+  return {
+    tenantId,
+    organizationId: '33333333-3333-4333-8333-333333333333',
+    orgKind: 'staff' as const,
+    partyId: null,
+    idpOrgId: '99999999-9999-4999-8999-999999999999',
+    userId: 'user-1',
+    roles: ['admin'],
+    departmentId: null,
+    tokenExp: 1_900_000_000,
+  };
+}
+
+describe('resolveTenantScope', () => {
+  it('an explicit scope wins over the request context', () => {
+    const decision = runWithRequestStore('corr-s1', () => {
+      bindIdentity(identity(TENANT_A));
+      return runWithTenantScope(TENANT_B, () => resolveTenantScope());
+    });
+    expect(decision).toEqual({ kind: 'tenant', tenantId: TENANT_B });
+  });
+});
