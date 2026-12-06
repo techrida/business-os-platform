@@ -2,7 +2,7 @@
 // Run: node --test tools/policy/valkey-acl.test.mjs
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -45,15 +45,15 @@ function dryRun(role, overrides) {
 const v = VALUES;
 const MAIN_LINES = [
   `requirepass ${v.valkey_password}`,
-  `user bos-api on resetpass >${v.valkey_api_password} resetkeys ~bull:* ~bos:* ~t:* ~dl:* resetchannels &bull:* &bos:* nocommands +@all -@dangerous +info -script|flush -script|kill -function`,
-  `user bos-worker on resetpass >${v.valkey_worker_password} resetkeys ~bull:* ~bos:* ~t:* ~dl:* resetchannels &bull:* &bos:* nocommands +@all -@dangerous +info -script|flush -script|kill -function`,
-  `user bos-workspace on resetpass >${v.valkey_workspace_password} resetkeys ~ws:* ~bos:sessions:* ~bos:sess-revoked:* %R~bos:sign-out:* %R~bos:valkey-instance resetchannels nocommands +@all -@dangerous +info -script|flush -script|kill -function`,
-  `user bos-portal on resetpass >${v.valkey_portal_password} resetkeys ~pt:* ~bos:sessions:* ~bos:sess-revoked:* %R~bos:sign-out:* %R~bos:valkey-instance resetchannels nocommands +@all -@dangerous +info -script|flush -script|kill -function`,
+  `user bos-api on resetpass >${v.valkey_api_password} resetkeys ~bull:* ~bos:* ~t:* ~dl:* resetchannels &bull:* &bos:* nocommands +@all -@dangerous +info -script|flush -script|kill -script|debug -function -scan -randomkey -dbsize`,
+  `user bos-worker on resetpass >${v.valkey_worker_password} resetkeys ~bull:* ~bos:* ~t:* ~dl:* resetchannels &bull:* &bos:* nocommands +@all -@dangerous +info -script|flush -script|kill -script|debug -function -scan -randomkey -dbsize`,
+  `user bos-workspace on resetpass >${v.valkey_workspace_password} resetkeys ~ws:* ~bos:sessions:* ~bos:sess-revoked:* %R~bos:sign-out:* %R~bos:valkey-instance resetchannels nocommands +@all -@dangerous +info -script|flush -script|kill -script|debug -function -scan -randomkey -dbsize`,
+  `user bos-portal on resetpass >${v.valkey_portal_password} resetkeys ~pt:* ~bos:sessions:* ~bos:sess-revoked:* %R~bos:sign-out:* %R~bos:valkey-instance resetchannels nocommands +@all -@dangerous +info -script|flush -script|kill -script|debug -function -scan -randomkey -dbsize`,
 ];
 const OIDC_LINES = [
   `requirepass ${v.valkey_password}`,
-  `user bos-workspace on resetpass >${v.valkey_workspace_password} resetkeys ~ws:* resetchannels nocommands +@all -@dangerous +info -script|flush -script|kill -function`,
-  `user bos-portal on resetpass >${v.valkey_portal_password} resetkeys ~pt:* resetchannels nocommands +@all -@dangerous +info -script|flush -script|kill -function`,
+  `user bos-workspace on resetpass >${v.valkey_workspace_password} resetkeys ~ws:* resetchannels nocommands +@all -@dangerous +info -script|flush -script|kill -script|debug -function -scan -randomkey -dbsize`,
+  `user bos-portal on resetpass >${v.valkey_portal_password} resetkeys ~pt:* resetchannels nocommands +@all -@dangerous +info -script|flush -script|kill -script|debug -function -scan -randomkey -dbsize`,
 ];
 
 const lines = (out) => out.split('\n').filter((l) => l !== '');
@@ -239,6 +239,12 @@ describe(
           ['SCRIPT', 'KILL'],
           ['FUNCTION', 'FLUSH'],
           ['FUNCTION', 'DELETE', 'lib'],
+          // A synchronous script debug session blocks the whole server.
+          ['SCRIPT', 'DEBUG', 'SYNC'],
+          // Key names and counts of every app: the key patterns do not filter these.
+          ['SCAN', '0'],
+          ['RANDOMKEY'],
+          ['DBSIZE'],
         ]) {
           assert.match(
             dry(main, user, ...command),
@@ -296,6 +302,10 @@ test(
     // The image's entrypoint walks /data as root before it drops to valkey; appendonlydir is valkey's and 0700.
     const volume = `bos-acl-test-aof-${process.pid}`;
     const dir = secretsDir();
+    // Compose secret files are readable by root without DAC_OVERRIDE; make the fixture match, so only the restart
+    // walk over /data can need it.
+    chmodSync(dir, 0o755);
+    for (const file of readdirSync(dir)) chmodSync(join(dir, file), 0o644);
     const flags = [...composeCapFlags('valkey'), '-v', `${volume}:/data`];
     // As compose runs main Valkey (append-only), with every write synced so a stop keeps it.
     const serverFlags = ['--appendonly', 'yes', '--appendfsync', 'always'];
@@ -304,7 +314,7 @@ test(
       assert.equal(spawnSync('docker', ['volume', 'create', volume]).status, 0);
       name = startValkey('main', dir, { suffix: 'aof1', flags, serverFlags });
       assert.equal(cli(name, {}, 'SET', 'kept', 'yes'), 'OK');
-      spawnSync('docker', ['stop', name]);
+      assert.equal(spawnSync('docker', ['stop', name]).status, 0, 'the first Valkey stops');
       name = startValkey('main', dir, { suffix: 'aof2', flags, serverFlags });
       assert.equal(cli(name, {}, 'GET', 'kept'), 'yes');
     } finally {
