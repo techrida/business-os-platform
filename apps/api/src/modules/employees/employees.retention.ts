@@ -4,7 +4,7 @@
 // history are never changed.
 import { employeeBankAccounts, employeeIdentifiers, employees, scoped } from '@bos/db';
 import { Injectable } from '@nestjs/common';
-import { and, asc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 
 import type { DbTransaction, TxScope } from '../../platform/db/tx';
 import type { RetentionHandler } from '../people-retention/retention.ports';
@@ -14,25 +14,18 @@ export class EmployeeFileRetentionHandler implements RetentionHandler {
   readonly key = 'employees.file';
   readonly dataClass = 'employee_file' as const;
 
-  /** Returns the rows changed across employees, identifiers and bank accounts; a second call returns 0. */
+  /**
+   * Returns the rows changed across employees, identifiers and bank accounts; a second call returns 0. Every person
+   * who left before the cut-off is checked on every run, not only those never purged: a value written after an
+   * earlier purge (a new identifier, bank account or personal field) is purged by the next run.
+   */
   async purge(tx: DbTransaction, scope: TxScope, cutOff: string): Promise<number> {
     const s = scoped(scope);
-    const due = await tx
-      .select({ id: employees.id })
-      .from(employees)
-      .where(
-        s.where(
-          employees,
-          and(
-            eq(employees.status, 'exited'),
-            lt(employees.exitDate, cutOff),
-            isNull(employees.personalPurgedAt),
-          ),
-        ),
-      )
-      .orderBy(asc(employees.id));
-    if (due.length === 0) return 0;
-    const ids = due.map((r) => r.id);
+    const left = s.where(
+      employees,
+      and(eq(employees.status, 'exited'), lt(employees.exitDate, cutOff)),
+    );
+    const leftIds = tx.select({ id: employees.id }).from(employees).where(left);
     const now = new Date();
 
     const people = await tx
@@ -49,7 +42,21 @@ export class EmployeeFileRetentionHandler implements RetentionHandler {
         version: sql`${employees.version} + 1`,
         updatedAt: now,
       })
-      .where(s.where(employees, inArray(employees.id, ids)))
+      .where(
+        and(
+          left,
+          or(
+            isNull(employees.personalPurgedAt),
+            isNotNull(employees.gender),
+            isNotNull(employees.dateOfBirth),
+            isNotNull(employees.personalEmail),
+            isNotNull(employees.personalPhone),
+            isNotNull(employees.currentAddress),
+            isNotNull(employees.permanentAddress),
+            isNotNull(employees.emergencyContact),
+          ),
+        ),
+      )
       .returning({ id: employees.id });
 
     // The number, last4 and purged_at change in one UPDATE, or the row fails *_purged_check.
@@ -65,7 +72,10 @@ export class EmployeeFileRetentionHandler implements RetentionHandler {
       .where(
         s.where(
           employeeIdentifiers,
-          and(inArray(employeeIdentifiers.employeeId, ids), isNull(employeeIdentifiers.purgedAt)),
+          and(
+            inArray(employeeIdentifiers.employeeId, leftIds),
+            isNull(employeeIdentifiers.purgedAt),
+          ),
         ),
       )
       .returning({ id: employeeIdentifiers.id });
@@ -82,7 +92,10 @@ export class EmployeeFileRetentionHandler implements RetentionHandler {
       .where(
         s.where(
           employeeBankAccounts,
-          and(inArray(employeeBankAccounts.employeeId, ids), isNull(employeeBankAccounts.purgedAt)),
+          and(
+            inArray(employeeBankAccounts.employeeId, leftIds),
+            isNull(employeeBankAccounts.purgedAt),
+          ),
         ),
       )
       .returning({ id: employeeBankAccounts.id });
