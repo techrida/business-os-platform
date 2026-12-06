@@ -84,6 +84,9 @@ export const ZITADEL_ENDPOINTS = {
   // offset 0 limit 1 answered the user's one session and offset 1 limit 1 answered none. UNVERIFIED: a real second page.
   listSessions: '/zitadel.session.v2.SessionService/ListSessions',
   deleteSession: '/zitadel.session.v2.SessionService/DeleteSession',
+  // X-C06. UNVERIFIED with this client's PAT: session v2 GetSession { sessionId } -> { session: { id, factors } }
+  // (public docs, session_service_v2). The PAT lists and deletes sessions (above), so reading one is expected to work.
+  getSession: '/zitadel.session.v2.SessionService/GetSession',
   // UNVERIFIED with this client's PAT: user v2 DeleteUser, body { userId }. An unknown id answers 404.
   deleteUser: '/zitadel.user.v2.UserService/DeleteUser',
   // VERIFIED (seed findAuthorization / createAuthorization / updateAuthorization).
@@ -136,6 +139,15 @@ export interface OrgLockoutPolicy {
 
 /** The ZITADEL project that holds the role keys (tools/seed-zitadel/src/personas.ts PROJECT_NAME). */
 export const BOS_PROJECT_NAME = 'business-os';
+
+/** The first-factor times of one ZITADEL session, epoch seconds; null when the factor was never checked. */
+export interface SessionFactors {
+  userId: string | null;
+  passwordAt: number | null;
+  /** A passkey or security key check with user verification (a passkey sign-in). */
+  passkeyAt: number | null;
+  identityProviderAt: number | null;
+}
 
 export class ZitadelNotConfiguredError extends Error {
   constructor() {
@@ -452,6 +464,20 @@ const PolicyFactors = z.object({
 });
 const PasskeysResponse = z.object({ result: z.array(IdOnly).default([]) });
 const SessionsResponse = z.object({ sessions: z.array(IdOnly).default([]) });
+const FactorTime = z.object({ verifiedAt: Str.optional() });
+const SessionResponse = z.object({
+  session: z.object({
+    id: Str.min(1),
+    factors: z
+      .object({
+        user: z.object({ id: Str.default(''), verifiedAt: Str.optional() }).optional(),
+        password: FactorTime.optional(),
+        webAuthN: FactorTime.extend({ userVerified: z.boolean().default(false) }).optional(),
+        intent: FactorTime.optional(),
+      })
+      .default({}),
+  }),
+});
 
 function parse<S extends z.ZodType>(schema: S, data: unknown, what: string): z.infer<S> {
   const result = schema.safeParse(data);
@@ -459,6 +485,13 @@ function parse<S extends z.ZodType>(schema: S, data: unknown, what: string): z.i
     throw new Error(`Unexpected ZITADEL response for ${what}: ${z.prettifyError(result.error)}`);
   }
   return result.data;
+}
+
+function epochSeconds(timestamp: string | undefined): number | null {
+  if (timestamp === undefined) return null;
+  const ms = Date.parse(timestamp);
+  if (Number.isNaN(ms)) return null;
+  return Math.floor(ms / 1000);
 }
 
 /**
@@ -623,6 +656,18 @@ export class ZitadelAdminClient {
       'ListAuthenticationMethodTypes',
     );
     return res.authMethodTypes.includes('AUTHENTICATION_METHOD_TYPE_PASSWORD');
+  }
+
+  // eslint-disable-next-line @typescript-eslint/require-await -- skeleton
+  async getSessionFactors(sessionId: string): Promise<SessionFactors> {
+    void sessionId;
+    throw new Error('not implemented');
+  }
+
+  // eslint-disable-next-line @typescript-eslint/require-await -- skeleton
+  async endSession(sessionId: string): Promise<void> {
+    void sessionId;
+    throw new Error('not implemented');
   }
 
   /** The org's login policy (its own, or the instance's it inherits), read as the org. */
