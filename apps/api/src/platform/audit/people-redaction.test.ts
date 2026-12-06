@@ -254,7 +254,7 @@ describe('people audit filter', () => {
       [
         'documents',
         {
-          readPermission: 'employee.document.restricted.read' as Permission,
+          readPermission: 'employee.document.restricted.read',
           rowTest: { column: 'owner_type', value: 'employee_document' },
         },
       ],
