@@ -9,6 +9,8 @@
 import type { Permission } from '@bos/contracts';
 import {
   activities,
+  employeeManagerAssignments,
+  employees,
   invoices,
   leads,
   opportunities,
@@ -19,8 +21,21 @@ import {
   type ScopedTable,
   vendorBills,
 } from '@bos/db';
-import { and, eq, inArray, isNotNull, isNull, type SQL, sql } from 'drizzle-orm';
-import type { AnyPgColumn } from 'drizzle-orm/pg-core';
+import { kathmanduDateString } from '@bos/locale';
+import {
+  and,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  ne,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
+import { alias, type AnyPgColumn } from 'drizzle-orm/pg-core';
 
 import type { Db, DbTransaction } from '../db/db.module';
 import type { TxScope } from '../db/tx';
@@ -166,8 +181,28 @@ export function ownedViaSql(table: ScopableTable, via: OwnerVia, userId: string)
  * The SQL twin of H03's directReportsOf: same tenant and entity, kind functional, in force on `day` (both ends count),
  * the report not exited. Aliases keep the inner employees rows apart from an outer `employees` row.
  */
-export function managedViaSql(table: ScopableTable, via: ManagerVia, userId: string, day: string): SQL {
-  throw new Error('not implemented');
+export function managedViaSql(
+  table: ScopableTable,
+  via: ManagerVia,
+  userId: string,
+  day: string,
+): SQL {
+  const mgr = alias(employees, 'reach_mgr');
+  const rep = alias(employees, 'reach_rep');
+  const a = employeeManagerAssignments;
+  return sql`exists (
+    select 1 from ${a}
+    inner join ${mgr} on ${mgr.tenantId} = ${a.tenantId} and ${mgr.organizationId} = ${a.organizationId} and ${mgr.id} = ${a.managerEmployeeId}
+    inner join ${rep} on ${rep.tenantId} = ${a.tenantId} and ${rep.organizationId} = ${a.organizationId} and ${rep.id} = ${a.employeeId}
+    where ${a.tenantId} = ${table.tenantId}
+      and ${a.organizationId} = ${table.organizationId}
+      and ${a.employeeId} = ${via.employeeKey}
+      and ${a.kind} = 'functional'
+      and ${a.effectiveFrom} <= ${day}::date
+      and (${a.effectiveTo} is null or ${a.effectiveTo} >= ${day}::date)
+      and ${mgr.userId} = ${userId}
+      and ${rep.status} <> 'exited'
+  )`;
 }
 
 /** The people a record check must know about to agree with the list: see `ResourceRef.creatorUserId`. */
@@ -196,7 +231,10 @@ export async function loadReaders(
   if (reach === undefined || reach.readPermission === undefined) {
     throw new Error('loadReaders(): this table has no read reach (see record-reach.ts)');
   }
-  const out = new Map<string, { creatorUserId: string | null; assigneeUserIds: string[] }>();
+  const out = new Map<
+    string,
+    { creatorUserId: string | null; assigneeUserIds: string[]; managerUserIds?: string[] }
+  >();
   if (ids.length === 0) return out;
   for (const id of ids) out.set(id, { creatorUserId: null, assigneeUserIds: [] });
 
@@ -236,6 +274,60 @@ export async function loadReaders(
       const userId = row.userId as string | null;
       if (entry !== undefined && userId !== null && !entry.assigneeUserIds.includes(userId)) {
         entry.assigneeUserIds.push(userId);
+      }
+    }
+  }
+
+  if (reach.managerVia !== undefined) {
+    for (const entry of out.values()) entry.managerUserIds = [];
+    const day = kathmanduDateString(new Date());
+    const mgr = alias(employees, 'reach_mgr');
+    const rep = alias(employees, 'reach_rep');
+    const a = employeeManagerAssignments;
+    const rows = await q
+      .select({ id: reach.id, userId: mgr.userId })
+      .from(table)
+      .innerJoin(
+        a,
+        and(
+          eq(a.tenantId, table.tenantId),
+          eq(a.organizationId, table.organizationId),
+          eq(a.employeeId, reach.managerVia.employeeKey),
+        ),
+      )
+      .innerJoin(
+        mgr,
+        and(
+          eq(mgr.tenantId, a.tenantId),
+          eq(mgr.organizationId, a.organizationId),
+          eq(mgr.id, a.managerEmployeeId),
+        ),
+      )
+      .innerJoin(
+        rep,
+        and(
+          eq(rep.tenantId, a.tenantId),
+          eq(rep.organizationId, a.organizationId),
+          eq(rep.id, a.employeeId),
+        ),
+      )
+      .where(
+        and(
+          eq(table.tenantId, scope.tenantId),
+          eq(table.organizationId, scope.organizationId),
+          inArray(reach.id, [...ids]),
+          eq(a.kind, 'functional'),
+          lte(a.effectiveFrom, day),
+          or(isNull(a.effectiveTo), gte(a.effectiveTo, day)),
+          isNotNull(mgr.userId),
+          ne(rep.status, 'exited'),
+        ),
+      );
+    for (const row of rows) {
+      const entry = out.get(String(row.id));
+      const userId = row.userId as string | null;
+      if (entry?.managerUserIds !== undefined && userId !== null) {
+        if (!entry.managerUserIds.includes(userId)) entry.managerUserIds.push(userId);
       }
     }
   }
