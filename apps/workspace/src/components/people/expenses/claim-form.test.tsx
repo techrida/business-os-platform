@@ -119,7 +119,7 @@ const scanning = {
   filename: 'r1.png',
   sizeBytes: 68,
   mimeType: 'image/png',
-  status: 'pending',
+  status: 'quarantined',
   declaredMime: 'image/png',
 };
 
@@ -231,6 +231,10 @@ describe('ClaimForm', () => {
     expect(text).toContain('NPR 1,324.50 at the saved rate');
     expect(text).toContain('Total (NPR)');
     expect(text).toContain('Payable to you');
-    expect(mounted.container.querySelector('input[type="date"]')).toBeNull();
+    // No native date box: the only date input is React Aria's hidden autofill input inside DatePicker (tabindex -1).
+    const dateBoxes = [
+      ...mounted.container.querySelectorAll<HTMLInputElement>('input[type="date"]'),
+    ].filter((input) => input.tabIndex !== -1);
+    expect(dateBoxes).toEqual([]);
   });
 });
