@@ -1436,7 +1436,7 @@ async function closedShortWithPayout(competitor: boolean) {
   const reqB = competitor
     ? await requestFor(v, [{ openItemId: bill.openItemId, amount: '60.00' }], { number: numberB })
     : undefined;
-  return { bill, reqA, reqB, numberB, payout: confirmed };
+  return { v, bill, reqA, reqB, numberB, payout: confirmed };
 }
 
 describe('reversing a payout of a closed-short request (R-89)', () => {
@@ -1557,5 +1557,65 @@ describe('reversing a payout of a closed-short request (R-89)', () => {
       status: 'paid',
       closedShortAmount: '60.00',
     });
+  });
+
+  it('I35 the refusal does not name a request closed short after paying only another bill', async () => {
+    const { v, bill, numberB, payout } = await closedShortWithPayout(true);
+    // C: a line on the same item X and a line on a second bill's item Y (SQL fixture, like B).
+    const billY = await approvedBill(v, A, '50.00');
+    const numberC = `PR-R89C-${randomUUID().slice(0, 8)}`;
+    const reqC = await requestFor(
+      v,
+      [
+        { openItemId: bill.openItemId, amount: '10.00' },
+        { openItemId: billY.openItemId, amount: '50.00' },
+      ],
+      { number: numberC },
+    );
+    // C pays its Y line in full and nothing on X, then is closed short.
+    const paidY = await payoutsAs(U.acct, 'accountant').record(
+      recordBody(reqC, '50.00', {
+        lines: [
+          {
+            sourceKind: 'payment_request_line',
+            paymentRequestLineId: reqC.lineIds[1],
+            amount: '50.00',
+          },
+        ],
+        proofDocumentIds: [await proof(reqC.requestId)],
+      }),
+      randomUUID(),
+    );
+    await payoutsAs(U.fin, 'finance').confirmCommand(
+      paidY.id,
+      { expectedVersion: 1 },
+      randomUUID(),
+    );
+    expect(await requestStatus(reqC.requestId)).toBe('partially_paid');
+    await requestsAs(U.fin, 'finance').closeShort(
+      reqC.requestId,
+      { expectedVersion: (await requestRow(reqC.requestId)).version, reason: 'Rest not owed' },
+      randomUUID(),
+    );
+    expect(await requestRow(reqC.requestId)).toMatchObject({
+      status: 'paid',
+      closedShortAmount: '10.00',
+    });
+
+    const e = await httpErrorOf(
+      payoutsAs(U.fin, 'finance').reverseCommand(
+        payout.id,
+        { expectedVersion: payout.version, reason: 'Bank returned it' },
+        randomUUID(),
+      ),
+    );
+    expect(e.getStatus()).toBe(409);
+    expect(codeOf(e)).toBe('PAYOUT_REVERSAL_OVERCLAIMS');
+    const named = ((bodyOf(e).details as { requestNumbers?: string }).requestNumbers ?? '')
+      .split(',')
+      .map((n) => n.trim());
+    expect(named).toContain(numberB);
+    expect(named).not.toContain(numberC);
+    expect((await payoutRow(payout.id)).status).toBe('confirmed');
   });
 });

@@ -53,6 +53,28 @@ describe('payoutFailure', () => {
       definite: true,
       status: 409,
     });
+    // The API body of a refused reversal carries the colliding requests and the amounts.
+    const overclaim = new ApiError(409, 'failed with 409', {
+      error: {
+        code: 'PAYOUT_REVERSAL_OVERCLAIMS',
+        message: 'refused',
+        correlationId: 'corr-0001',
+        details: {
+          openItemId: '11111111-1111-4111-8111-111111111111',
+          requestNumbers: 'PR-2083-0002',
+          restoredClaim: '100.00',
+          openAmount: '100.00',
+          freeAmount: '40.00',
+        },
+      },
+    });
+    expect(payoutFailure(overclaim)).toEqual({
+      message:
+        'Reversing this payment would ask for 100.00 on the bill again, but only 40.00 is free: PR-2083-0002 has claimed or paid the rest. Sort out that request first, then reverse this payment.',
+      reload: false,
+      definite: true,
+      status: 409,
+    });
     expect(payoutFailure(refusal(422, { code: 'PAYOUT_LINES_INVALID' })).message).toContain(
       'exchange rate',
     );
