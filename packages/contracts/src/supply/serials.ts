@@ -35,9 +35,8 @@ export function canTransitionStockSerial(
   from: StockSerialStatus | null,
   to: StockSerialStatus,
 ): boolean {
-  void from;
-  void to;
-  throw new Error('not implemented');
+  if (from === null) return (STOCK_SERIAL_ENTRY_STATUSES as readonly string[]).includes(to);
+  return STOCK_SERIAL_TRANSITIONS[from].includes(to);
 }
 
 export const SerialNoSchema = z.string().trim().min(1).max(100);
