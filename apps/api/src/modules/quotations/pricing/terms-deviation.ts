@@ -5,34 +5,77 @@ import type { TermPreset, TermsDeviation } from '@bos/contracts';
 /** Quotation versions written from C09 on; their three terms facts enter content_sha256 (tables.md section 6). */
 export const QUOTATION_TERMS_CALC_VERSION = 2;
 
-export function normalizeTermsText(_html: string): string {
-  throw new Error('not implemented');
+const ENTITIES: ReadonlyArray<readonly [RegExp, string]> = [
+  [/&nbsp;/g, ' '],
+  [/&amp;/g, '&'],
+  [/&lt;/g, '<'],
+  [/&gt;/g, '>'],
+  [/&quot;/g, '"'],
+  [/&#39;/g, "'"],
+];
+
+/** Rich terms text as plain words: tags and the common entities removed, whitespace collapsed, lower case. */
+export function normalizeTermsText(html: string): string {
+  let text = html.replace(/<[^>]*>/g, ' ');
+  for (const [entity, char] of ENTITIES) text = text.replace(entity, char);
+  return text.replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
-export function detectTermsDeviation(_input: {
+/**
+ * `paymentTermDiffers` needs both the customer's agreed term and the quotation's term. `termsTextUnmatched` is
+ * checked only when the entity has at least one saved "Terms and conditions" set; otherwise every text would count.
+ */
+export function detectTermsDeviation(input: {
   paymentTermId: string | null;
   customerPaymentTermId: string | null;
   termsText: string;
   termPresetTexts: readonly string[];
   now: Date;
 }): TermsDeviation | null {
-  throw new Error('not implemented');
+  const paymentTermDiffers =
+    input.customerPaymentTermId !== null &&
+    input.paymentTermId !== null &&
+    input.paymentTermId !== input.customerPaymentTermId;
+  const text = normalizeTermsText(input.termsText);
+  const termsTextUnmatched =
+    text !== '' &&
+    input.termPresetTexts.length > 0 &&
+    !input.termPresetTexts.some((p) => normalizeTermsText(p) === text);
+  if (!paymentTermDiffers && !termsTextUnmatched) return null;
+  return {
+    paymentTermDiffers,
+    termsTextUnmatched,
+    customerPaymentTermId: input.customerPaymentTermId,
+    detectedAt: input.now.toISOString(),
+  };
 }
 
+/** Keeps the earlier `detectedAt` while the finding is the same, so a save that changes nothing keeps the hash. */
 export function keepDetectedAt(
-  _previous: TermsDeviation | null,
-  _next: TermsDeviation | null,
+  previous: TermsDeviation | null,
+  next: TermsDeviation | null,
 ): TermsDeviation | null {
-  throw new Error('not implemented');
+  if (
+    previous !== null &&
+    next !== null &&
+    previous.paymentTermDiffers === next.paymentTermDiffers &&
+    previous.termsTextUnmatched === next.termsTextUnmatched &&
+    previous.customerPaymentTermId === next.customerPaymentTermId
+  ) {
+    return { ...next, detectedAt: previous.detectedAt };
+  }
+  return next;
 }
 
+/** The approval fact: the author ticked the box, or the server detected a deviation. */
 export function nonStandardTermsFact(
-  _nonStandardTerms: boolean,
-  _deviation: TermsDeviation | null,
+  nonStandardTerms: boolean,
+  deviation: TermsDeviation | null,
 ): boolean {
-  throw new Error('not implemented');
+  return nonStandardTerms || deviation !== null;
 }
 
-export function termPresetTextsOf(_presets: readonly TermPreset[]): string[] {
-  throw new Error('not implemented');
+/** The text of every saved "Terms and conditions" set, in list order. */
+export function termPresetTextsOf(presets: readonly TermPreset[]): string[] {
+  return presets.filter((p) => p.kind === 'terms_conditions').map((p) => p.body);
 }
