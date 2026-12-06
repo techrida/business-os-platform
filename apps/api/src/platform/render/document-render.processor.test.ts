@@ -70,4 +70,13 @@ describe('DocumentRenderProcessor', () => {
       }
     },
   );
+
+  it('refuses a one-render job whose data is not valid', async () => {
+    const { processor, handlers } = setup();
+    await expect(processor.process(job('document.render.one', { id: 'x' }))).rejects.toThrow();
+    await expect(
+      processor.process(job('document.render.one', { kind: 'memo', ...scope, id })),
+    ).rejects.toThrow();
+    for (const kind of DOCUMENT_RENDER_KINDS) expect(handlers[kind].renderNow).not.toHaveBeenCalled();
+  });
 });
