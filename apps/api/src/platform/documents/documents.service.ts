@@ -1010,15 +1010,24 @@ export class DocumentsService {
 
   /** The tenant's switch (Settings > Document templates), read in the tenant's transaction (R-55). */
   private async scanEnabled(who: { scope: TxScope; actor: Actor }): Promise<boolean> {
-    const setting = await withTx(
-      this.db,
-      who.scope,
-      who.actor,
-      (tx) => readSettingAt(tx, who.scope, 'documents.scan_enabled'),
-      READ_ONLY,
-    );
-    // Only an explicit false skips the scan: anything unexpected in the stored value keeps scanning.
-    return setting.value !== false;
+    try {
+      const setting = await withTx(
+        this.db,
+        who.scope,
+        who.actor,
+        (tx) => readSettingAt(tx, who.scope, 'documents.scan_enabled'),
+        READ_ONLY,
+      );
+      // Only an explicit false skips the scan: anything unexpected in the stored value keeps scanning.
+      return setting.value !== false;
+    } catch (error) {
+      // The bytes are already stored. Failing here would fail the upload, and the caller would delete the stored
+      // file; scanning instead keeps it, and the scan job reads the switch again.
+      this.logger.warn(
+        `documents.scan_enabled could not be read (${error instanceof Error ? error.message : String(error)}); scanning the upload`,
+      );
+      return true;
+    }
   }
 
   /**

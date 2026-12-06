@@ -63,6 +63,15 @@ const CHUNK_BYTES = 64 * 1024;
 const OK = /^stream: OK$/;
 const FOUND = /^stream: (.+) FOUND$/;
 
+/** `work`'s result, or `fallback` once `ms` passed first. The timer never outlives the race. */
+function withinMs<T>(work: Promise<T>, ms: number, fallback: T): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(fallback), Math.max(0, ms));
+  });
+  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
+}
+
 export class ClamdClient {
   private readonly timeoutMs: number;
 
@@ -83,20 +92,26 @@ export class ClamdClient {
     return wakeScanner(this.options.host, this.options.wakePort ?? SCANNER_WAKE_PORT);
   }
 
-  /** Wakes the scanner and waits until clamd answers PING, up to `startWaitMs`. True when it answers. */
+  /**
+   * Wakes the scanner and waits until clamd answers PING. `startWaitMs` is a deadline: a PING still waiting for its
+   * answer when it passes counts as no answer (0: one PING, no waiting). True when clamd answered in time.
+   */
   async waitUntilReady(everyMs = 1_000): Promise<boolean> {
     const maxMs = this.options.startWaitMs ?? 120_000;
     const started = Date.now();
+    const left = () => maxMs - (Date.now() - started);
     await this.wake();
     let lastWake = started;
     for (;;) {
-      if (await this.ping()) return true;
-      if (Date.now() - started >= maxMs) return false;
+      // startWaitMs 0 asks once and does not wait (the tests' dead-scanner clients).
+      const answered = maxMs <= 0 ? await this.ping() : await withinMs(this.ping(), left(), false);
+      if (answered) return true;
+      if (left() <= 0) return false;
       if (Date.now() - lastWake >= REWAKE_EVERY_MS) {
         await this.wake();
         lastWake = Date.now();
       }
-      await new Promise((resolve) => setTimeout(resolve, everyMs));
+      await withinMs(new Promise<void>(() => undefined), Math.min(everyMs, left()), undefined);
     }
   }
 
