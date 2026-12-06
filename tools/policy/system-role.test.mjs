@@ -65,18 +65,33 @@ test('Q4 the provisioning script grants exactly the listed columns', () => {
 });
 
 test('the test-only role bos_app_bypass is created only by the test database setup (X-T06)', () => {
-  // It skips row-level security. Only packages/db/src/testing may name it: never a migration, the provisioning
-  // scripts, a compose file, an env template or any runtime source.
-  const allowed = new Set([
+  // It skips row-level security. Only the test setup in packages/db/src/testing creates it; besides that, only test
+  // files may name it (to give it the test actor): never a migration, the provisioning scripts, a compose file, an env
+  // template or any runtime source.
+  const grep = (...args) =>
+    execFileSync('git', ['grep', '-l', ...args], {
+      cwd: new URL('../../', import.meta.url),
+      encoding: 'utf8',
+    })
+      .split('\n')
+      .filter((path) => path !== '');
+  const setup = new Set([
     'packages/db/src/testing/test-database.ts',
     'packages/db/src/testing/vitest-global-setup.ts',
-    'tools/policy/system-role.test.mjs',
   ]);
-  const offenders = execFileSync('git', ['grep', '-l', 'bos_app_bypass'], {
-    cwd: new URL('../../', import.meta.url),
-    encoding: 'utf8',
-  })
-    .split('\n')
-    .filter((path) => path !== '' && !allowed.has(path) && !path.endsWith('.md'));
-  assert.deepEqual(offenders, []);
+  const isTest = (path) => /\.test\.(ts|mjs)$/.test(path);
+  assert.deepEqual(
+    grep('bos_app_bypass').filter(
+      (path) => !setup.has(path) && !isTest(path) && !path.endsWith('.md'),
+    ),
+    [],
+    'only the test setup and test files name bos_app_bypass',
+  );
+  assert.deepEqual(
+    grep('-i', 'CREATE ROLE bos_app_bypass').filter(
+      (path) => !setup.has(path) && path !== 'tools/policy/system-role.test.mjs',
+    ),
+    [],
+    'only the test setup creates bos_app_bypass',
+  );
 });
