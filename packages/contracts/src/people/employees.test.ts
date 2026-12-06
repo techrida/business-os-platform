@@ -2,7 +2,11 @@
 // the list query, and the empty my-record and work-summary answers.
 import { describe, expect, it } from 'vitest';
 
-import { CreateEmployeeBodySchema, EmployeeDtoSchema } from './employees.js';
+import {
+  CreateEmployeeBodySchema,
+  EmployeeDtoSchema,
+  ListEmployeesQuerySchema,
+} from './employees.js';
 
 describe('employee contracts', () => {
   it('C1 the create body refuses what HR must not save', () => {
@@ -72,5 +76,15 @@ describe('employee contracts', () => {
     expect(EmployeeDtoSchema.parse(directory)).toEqual(directory);
     expect(EmployeeDtoSchema.parse(everyGroup)).toEqual(everyGroup);
     expect(EmployeeDtoSchema.safeParse({ ...everyGroup, status: 'gone' }).success).toBe(false);
+  });
+
+  it('C3 the list query reads repeated statuses, the incomplete flag and the default page', () => {
+    expect(ListEmployeesQuerySchema.parse({ status: ['active', 'suspended'] }).status).toEqual([
+      'active',
+      'suspended',
+    ]);
+    expect(ListEmployeesQuerySchema.parse({ incomplete: 'true' }).incomplete).toBe('true');
+    expect(ListEmployeesQuerySchema.safeParse({ incomplete: 'yes' }).success).toBe(false);
+    expect(ListEmployeesQuerySchema.parse({})).toMatchObject({ limit: 50, offset: 0 });
   });
 });
