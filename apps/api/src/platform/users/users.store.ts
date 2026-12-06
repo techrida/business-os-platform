@@ -22,6 +22,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { type SQL, and, eq, sql } from 'drizzle-orm';
 
 import { DB, type Db, type DbTransaction } from '../db/db.module';
+import { runUnscoped } from '../db/tenant-scope';
 import { searchPage } from '../list';
 import { type Actor, type TxScope, withTx } from '../db/tx';
 import { SELECTABLE_U } from './selectable';
@@ -970,12 +971,15 @@ export class SqlUsersStore extends UsersStore {
 
   async recordEvent(e: ZitadelEventKey): Promise<boolean> {
     // ops.* has no tenancy and no audit trigger, so this is a plain statement, not withTx.
-    const inserted = await rows<{ one: number }>(
-      this.db,
-      sql`INSERT INTO ops.zitadel_events (instance_id, aggregate_id, sequence, event_type, received_at)
+    // The hook route is public, so no identity is bound; the table has no tenant to set.
+    const inserted = await runUnscoped('ops.zitadel_events has no tenant', () =>
+      rows<{ one: number }>(
+        this.db,
+        sql`INSERT INTO ops.zitadel_events (instance_id, aggregate_id, sequence, event_type, received_at)
           VALUES (${e.instanceId}, ${e.aggregateId}, ${e.sequence}, ${e.eventType}, now())
           ON CONFLICT (instance_id, aggregate_id, sequence) DO NOTHING
           RETURNING 1 AS one`,
+      ),
     );
     return inserted.length > 0;
   }
