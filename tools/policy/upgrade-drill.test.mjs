@@ -40,3 +40,12 @@ test('passes database URLs through the environment, never as a value on a comman
     assert.equal(script.includes(form), false, form);
   }
 });
+
+test('never removes a live volume and never traces commands', () => {
+  for (const line of commands) {
+    if (line.includes('down -v')) assert.match(line, /^\s*drill_compose /, line.trim());
+  }
+  assert.equal(script.includes('docker volume rm'), false);
+  assert.equal(script.includes('set -x'), false);
+  assert.equal(script.includes('-v pgdata:'), false);
+});
