@@ -63,4 +63,14 @@ describe('resolvePublicHttpsUrl', () => {
       address: '93.184.216.34',
     });
   });
+
+  it('refuses a name when any of its addresses is not public', async () => {
+    const lookup = lookupGiving([
+      { address: '93.184.216.34', family: 4 },
+      { address: '10.0.0.5', family: 4 },
+    ]);
+    await expect(resolvePublicHttpsUrl('https://hooks.example.com/x', lookup)).rejects.toThrow(
+      NON_PUBLIC,
+    );
+  });
 });
