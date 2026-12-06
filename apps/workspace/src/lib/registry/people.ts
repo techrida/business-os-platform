@@ -201,7 +201,7 @@ export const PEOPLE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'layout-template',
     description: 'The questions of a review.',
     permission: 'performance.manage',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.retention',

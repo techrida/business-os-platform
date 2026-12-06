@@ -24,6 +24,7 @@ import { Icon } from '@/components/ui/icon';
 import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
 import { FactList, Panel, type Fact } from '@/components/ui/panel';
 import { ViewDocument } from '@/components/ui/view-document';
+import { RecordComments } from '@/components/ui/record-comments/record-comments';
 import { listSalesOrders } from '@/lib/api-billing';
 import { failureOf } from '@/lib/api-kernel';
 import { requireStaffSession } from '@/lib/bff';
@@ -508,6 +509,7 @@ export default async function QuotationDetailPage({
           </Panel>
         </div>
       </div>
+      <RecordComments subjectType="quotation" subjectId={id} />
     </Page>
   );
 }

@@ -45,6 +45,7 @@ import { Breadcrumb, Page } from '@/components/ui/page';
 import { FactList, Panel, type Fact } from '@/components/ui/panel';
 import { Table, Td, Th } from '@/components/ui/table';
 import { Tab, TabList, TabPanel, Tabs } from '@/components/ui/tabs';
+import { RecordComments } from '@/components/ui/record-comments/record-comments';
 import { failureOf } from '@/lib/api-kernel';
 import { requireStaffSession } from '@/lib/bff';
 import { getNumberSystems } from '@/lib/display-settings';
@@ -674,6 +675,7 @@ export default async function CustomerPage({
           </div>
         </div>
       </Tabs>
+      <RecordComments subjectType="customer" subjectId={id} />
     </Page>
   );
 }
