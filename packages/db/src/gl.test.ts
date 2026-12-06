@@ -428,4 +428,21 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
     );
     await expect(post(scope, lines, { eventId, revision: 2 })).resolves.toEqual(expect.any(String));
   });
+
+  it('refuses a second reversal of one journal, and a reverses link on a journal that is not a reversal', async () => {
+    const { scope, a, b } = await twoAccounts();
+    const lines = [dr(a, '100.00'), cr(b, '100.00')];
+    const journal = await post(scope, lines);
+    const reversal = [cr(a, '100.00'), dr(b, '100.00')];
+    await expect(
+      post(scope, reversal, { type: 'reversal', reversesJournalId: journal }),
+    ).resolves.toEqual(expect.any(String));
+    await expect(
+      post(scope, reversal, { type: 'reversal', reversesJournalId: journal }),
+    ).rejects.toMatchObject(dup('journals_tenant_reverses_unique'));
+    const other = await post(scope, lines);
+    await expect(
+      post(scope, reversal, { type: 'system', reversesJournalId: other }),
+    ).rejects.toMatchObject(check('journals_reversal_check'));
+  });
 });
