@@ -31,6 +31,8 @@ export interface AmendValues {
   reason: string;
   paymentTermsDays: string;
   lines: Record<string, { quantity: string; unitPrice: string }>;
+  /** The terms text box; left out, the terms are not part of the form. */
+  termsAndConditions?: string;
 }
 
 export interface CurrentLine {
@@ -41,13 +43,14 @@ export interface CurrentLine {
 
 /**
  * The amend body: only the lines whose quantity or price really changed, the terms only when they
- * changed, and a reason. A change of the payment terms alone is an amendment too (F1-Q40). Nothing
- * changed is refused here, because the API refuses it too.
+ * changed, and a reason. A change of the payment terms or of the terms and conditions alone is an
+ * amendment too (F1-Q40, D35). Nothing changed is refused here, because the API refuses it too.
  */
 export function parseAmend(
   values: AmendValues,
   current: readonly CurrentLine[],
   currentTerms: number,
+  currentTermsText: string | null = null,
 ): { ok: true; body: AmendPurchaseOrderBody } | { ok: false; errors: Errors } {
   const errors: Errors = {};
   const reason = parseReason(values.reason, 1000);
@@ -102,8 +105,23 @@ export function parseAmend(
     }
   }
 
-  if (Object.keys(errors).length === 0 && lines.length === 0 && terms === undefined) {
-    errors['lines'] = 'Change a quantity, a price or the payment terms.';
+  let newTerms: string | undefined;
+  if (values.termsAndConditions !== undefined) {
+    const t = values.termsAndConditions.trim();
+    if (t.length > 10000) {
+      errors['termsText'] = TERMS_TOO_LONG;
+    } else if (t !== (currentTermsText ?? '')) {
+      newTerms = t;
+    }
+  }
+
+  if (
+    Object.keys(errors).length === 0 &&
+    lines.length === 0 &&
+    terms === undefined &&
+    newTerms === undefined
+  ) {
+    errors['lines'] = 'Change a quantity, a price, the payment terms or the terms and conditions.';
   }
   if (Object.keys(errors).length > 0 || !reason.ok) return { ok: false, errors };
   return {
@@ -111,7 +129,17 @@ export function parseAmend(
     body: {
       reason: reason.data,
       ...(terms !== undefined ? { paymentTermsDays: terms } : {}),
+      ...(newTerms !== undefined ? { termsText: newTerms } : {}),
       lines,
     },
   };
+}
+
+const TERMS_TOO_LONG = 'Keep the terms and conditions under 10,000 characters.';
+
+/** The terms text of the issue form: trimmed; an error over 10,000 characters. */
+export function parseTerms(raw: string): Parsed<string> {
+  const t = raw.trim();
+  if (t.length > 10000) return { ok: false, error: TERMS_TOO_LONG };
+  return { ok: true, data: t };
 }
