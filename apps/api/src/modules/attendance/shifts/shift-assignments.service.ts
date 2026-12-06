@@ -26,12 +26,12 @@ interface AssignmentJoined {
   a: typeof shiftAssignments.$inferSelect;
   shiftName: string;
   e: {
-    id: string | null;
-    employeeNo: string | null;
-    legalName: string | null;
+    id: string;
+    employeeNo: string;
+    legalName: string;
     preferredName: string | null;
     userId: string | null;
-  };
+  } | null;
 }
 
 function toAssignmentDto({ a, shiftName, e }: AssignmentJoined): ShiftAssignmentDto {
@@ -48,12 +48,12 @@ function toAssignmentDto({ a, shiftName, e }: AssignmentJoined): ShiftAssignment
     updatedAt: a.updatedAt.toISOString(),
     shiftName,
     employee:
-      a.employeeId === null || e.id === null
+      a.employeeId === null || e === null
         ? null
         : {
             id: e.id,
-            employeeNo: e.employeeNo ?? '',
-            displayName: e.preferredName?.trim() || (e.legalName ?? ''),
+            employeeNo: e.employeeNo,
+            displayName: e.preferredName?.trim() || e.legalName,
             userId: e.userId,
           },
   };
