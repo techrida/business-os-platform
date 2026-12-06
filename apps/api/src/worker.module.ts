@@ -16,6 +16,7 @@ import { FinanceRemindersWorkerModule } from './modules/gl/close/finance-reminde
 import { BankStatementWorkerModule } from './modules/bank/statements/bank-statement.worker.module';
 import { PayrollWorkerModule } from './modules/payroll/runs/payroll.worker.module';
 import { PayslipRenderWorkerModule } from './modules/payroll/payslips/payslip-render.worker.module';
+import { ApiClientsWorkerModule } from './platform/api-clients/api-clients.worker.module';
 import { AuditWorkerModule } from './platform/audit/audit.worker.module';
 import { ConfigModule } from './platform/config/config.module';
 import { DbModule } from './platform/db/db.module';
@@ -67,6 +68,8 @@ import { PoAckReminderWorkerModule } from './modules/procurement/orders/acknowle
     NotifyWorkerModule,
     AlertsWorkerModule,
     UsersWorkerModule,
+    // P7 X-S08: marks API clients expired when their expiry passes.
+    ApiClientsWorkerModule,
     ApprovalsWorkerModule,
     QuotationRenderWorkerModule,
     PurchaseOrderRenderWorkerModule,

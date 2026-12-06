@@ -1011,10 +1011,24 @@
       "breakpoints": true
     },
     {
+      "idx": 310,
+      "version": "7",
+      "when": 1783000001310,
+      "tag": "0310_api_clients",
+      "breakpoints": true
+    },
+    {
       "idx": 311,
       "version": "7",
       "when": 1783000001311,
       "tag": "0311_idempotency_keys_retention",
+      "breakpoints": true
+    },
+    {
+      "idx": 312,
+      "version": "7",
+      "when": 1783000001312,
+      "tag": "0312_tenant_rls_kernel",
       "breakpoints": true
     },
     {
@@ -1116,6 +1130,20 @@
       "breakpoints": true
     },
     {
+      "idx": 545,
+      "version": "7",
+      "when": 1783000001545,
+      "tag": "0545_posting_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 546,
+      "version": "7",
+      "when": 1783000001546,
+      "tag": "0546_gl_rule_set_workflow",
+      "breakpoints": true
+    },
+    {
       "idx": 700,
       "version": "7",
       "when": 1783000001700,
@@ -1176,6 +1204,13 @@
       "version": "7",
       "when": 1783000001730,
       "tag": "0730_purchase_order_terms",
+      "breakpoints": true
+    },
+    {
+      "idx": 850,
+      "version": "7",
+      "when": 1783000001850,
+      "tag": "0850_record_comments",
       "breakpoints": true
     },
     {
@@ -1246,6 +1281,13 @@
       "version": "7",
       "when": 1783000001885,
       "tag": "0885_invoice_holds",
+      "breakpoints": true
+    },
+    {
+      "idx": 890,
+      "version": "7",
+      "when": 1783000001890,
+      "tag": "0890_quotation_evidence_files",
       "breakpoints": true
     }
   ]

@@ -60,7 +60,7 @@ beforeAll(async () => {
   const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
   await bosAdmin.end();
 
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 4 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 4 });
   db = drizzle({ client: appPool });
 
   // One tenant, entity A (the acting one) and entity B.

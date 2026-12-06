@@ -126,7 +126,7 @@ class EmptyDependencies {}
 beforeAll(async () => {
   database = await createTestDatabase();
   owner = new Pool({ connectionString: database.ownerUrl });
-  pool = new Pool({ connectionString: database.appUrl });
+  pool = new Pool({ connectionString: database.appNoRlsUrl });
   f = await createProjectsFixture({ db: drizzle({ client: pool }), ownerPool: owner });
   const order = await f.seedConfirmedSalesOrder();
   orderId = order.salesOrderId;

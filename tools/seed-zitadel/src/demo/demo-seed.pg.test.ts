@@ -77,6 +77,11 @@ async function demoTenant(): Promise<DemoTenant> {
       person('hrstaff', 'hr', 'Rhea Cruiter'),
       person('procurement', 'procurement', 'Dev Procurement'),
       person('management', 'management', 'Dev Management'),
+      // seedDemoPeople (H10) gives these three employee records and a manager line, written by the founder.
+      person('founder', 'founder', 'Dev Founder'),
+      person('employee', 'operations_officer', 'Anita Break'),
+      person('employee2', 'operations_officer', 'Tim Sheet'),
+      person('linemanager', 'operations_officer', 'Manny Jer'),
     ],
   };
 }
@@ -129,7 +134,16 @@ describe('demo seed on Postgres', () => {
       const tenant = await demoTenant();
       const users = await runDemo(tenant);
 
-      expect([...users.keys()].sort()).toEqual(['hrhead', 'hrstaff', 'management', 'procurement']);
+      expect([...users.keys()].sort()).toEqual([
+        'employee',
+        'employee2',
+        'founder',
+        'hrhead',
+        'hrstaff',
+        'linemanager',
+        'management',
+        'procurement',
+      ]);
       const { rows } = await owner.query<{ role_keys: string[] }>(
         `SELECT ue.role_keys FROM app.user_entities ue
          WHERE ue.tenant_id = $1 AND ue.user_id = $2`,

@@ -57,7 +57,7 @@ async function contact(vendorId: string, email: string | null, isPrimary: boolea
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 4 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 4 });
   db = drizzle({ client: appPool });
   const tenant = await createTenantWithEntity(appPool);
   scopeA = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
