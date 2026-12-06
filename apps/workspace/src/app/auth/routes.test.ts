@@ -186,6 +186,21 @@ describe('GET /auth/login', () => {
     expect(res.headers.get('location')).toBe('https://idp.example/oauth/v2/authorize?state=abc');
   });
 
+  it('a second sign-in in the same browser reuses the login cookie it already holds', async () => {
+    await call();
+    expect(m.beginLogin.mock.calls[0]?.[0]).not.toHaveProperty('binding');
+
+    m.beginLogin.mockClear();
+    m.cookieSet.mockClear();
+    requestCookies.set(LOGIN_COOKIE, BINDING);
+    await call();
+    expect(m.beginLogin).toHaveBeenCalledWith(expect.objectContaining({ binding: BINDING }));
+    expect(m.cookieSet).toHaveBeenCalledWith(LOGIN_COOKIE, BINDING, {
+      ...LOGIN_COOKIE_ATTRS,
+      maxAge: 600,
+    });
+  });
+
   // CR-01: the callback only completes in the browser that holds this cookie.
   it('sets the __Host-bos_login binding cookie: HttpOnly, Secure, SameSite=Lax, Path=/, 10 minutes', async () => {
     const res = await call();
@@ -374,6 +389,24 @@ describe('GET /auth/callback', () => {
     accessExp: 1_900_000_000,
   };
 
+  it('passes the client address and browser to the new session', async () => {
+    m.completeLogin.mockResolvedValue({ tokens, sub: 'user-1', returnTo: '/' });
+    m.getMe.mockResolvedValue({ organizationId: 'org-1', orgKind: 'staff', roles: ['admin'] });
+    m.createSession.mockResolvedValue('sid-1');
+    requestCookies.set(LOGIN_COOKIE, BINDING);
+
+    await callbackGET(
+      new Request('http://0.0.0.0:3000/auth/callback?code=c&state=s', {
+        headers: { 'x-forwarded-for': '203.0.113.9', 'user-agent': 'Mozilla/5.0 test' },
+      }),
+    );
+
+    expect(m.createSession.mock.calls[0]?.[1]).toEqual({
+      ip: '203.0.113.9',
+      userAgent: 'Mozilla/5.0 test',
+    });
+  });
+
   it('builds the session from /v1/me plus tokens, sets the cookie and redirects with 303', async () => {
     m.completeLogin.mockResolvedValue({ tokens, sub: 'user-1', returnTo: '/orders' });
     m.getMe.mockResolvedValue({ organizationId: 'org-1', orgKind: 'staff', roles: ['admin'] });
@@ -383,13 +416,16 @@ describe('GET /auth/callback', () => {
     const res = await call('?code=c&state=s');
 
     expect(m.getMe).toHaveBeenCalledWith({ accessToken: ACCESS });
-    expect(m.createSession).toHaveBeenCalledWith({
-      sub: 'user-1',
-      orgId: 'org-1',
-      orgKind: 'staff',
-      roles: ['admin'],
-      ...tokens,
-    });
+    expect(m.createSession).toHaveBeenCalledWith(
+      {
+        sub: 'user-1',
+        orgId: 'org-1',
+        orgKind: 'staff',
+        roles: ['admin'],
+        ...tokens,
+      },
+      { ip: null, userAgent: null },
+    );
     expect(m.setSessionCookie).toHaveBeenCalledWith('sid-1');
     expect(res.status).toBe(303);
     expect(res.headers.get('location')).toBe('https://app.localhost/orders');
