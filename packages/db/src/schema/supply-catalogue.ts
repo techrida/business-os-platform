@@ -51,9 +51,15 @@ export const catalogCategories = appSchema.table(
     }),
     check('catalog_categories_code_check', sql`length(btrim(${t.code})) BETWEEN 1 AND 40`),
     check('catalog_categories_name_check', sql`length(btrim(${t.name})) BETWEEN 1 AND 200`),
-    check('catalog_categories_parent_self_check', sql`${t.parentId} IS NULL OR ${t.parentId} <> ${t.id}`),
+    check(
+      'catalog_categories_parent_self_check',
+      sql`${t.parentId} IS NULL OR ${t.parentId} <> ${t.id}`,
+    ),
     check('catalog_categories_status_check', sql`${t.status} in ('active', 'retired')`),
-    check('catalog_categories_retired_check', sql`(${t.status} = 'retired') = (${t.retiredAt} IS NOT NULL)`),
+    check(
+      'catalog_categories_retired_check',
+      sql`(${t.status} = 'retired') = (${t.retiredAt} IS NOT NULL)`,
+    ),
     check('catalog_categories_version_check', sql`${t.version} >= 1`),
   ],
 );
@@ -113,10 +119,16 @@ export const catalogItems = appSchema.table(
     check('catalog_items_name_check', sql`length(btrim(${t.name})) BETWEEN 1 AND 200`),
     check('catalog_items_item_type_check', sql`${t.itemType} in ('stock', 'non_stock', 'service')`),
     check('catalog_items_tracking_check', sql`${t.tracking} in ('none', 'serial', 'batch')`),
-    check('catalog_items_tracking_stock_check', sql`${t.tracking} = 'none' OR ${t.itemType} = 'stock'`),
+    check(
+      'catalog_items_tracking_stock_check',
+      sql`${t.tracking} = 'none' OR ${t.itemType} = 'stock'`,
+    ),
     check('catalog_items_hs_code_check', sql`${t.hsCode} IS NULL OR ${t.hsCode} ~ '^[0-9]{4,10}$'`),
     check('catalog_items_hs_kind_check', sql`${t.hsCode} IS NULL OR ${t.itemType} <> 'service'`),
-    check('catalog_items_category_check', sql`${t.itemType} <> 'stock' OR ${t.categoryId} IS NOT NULL`),
+    check(
+      'catalog_items_category_check',
+      sql`${t.itemType} <> 'stock' OR ${t.categoryId} IS NOT NULL`,
+    ),
     check(
       'catalog_items_standard_cost_check',
       sql`${t.standardCost} IS NULL OR (${t.itemType} in ('non_stock', 'service') AND ${t.standardCost} >= 0)`,
@@ -126,7 +138,10 @@ export const catalogItems = appSchema.table(
       sql`${t.warrantyMonths} IS NULL OR ${t.warrantyMonths} BETWEEN 0 AND 240`,
     ),
     check('catalog_items_status_check', sql`${t.status} in ('active', 'retired')`),
-    check('catalog_items_retired_check', sql`(${t.status} = 'retired') = (${t.retiredAt} IS NOT NULL)`),
+    check(
+      'catalog_items_retired_check',
+      sql`(${t.status} = 'retired') = (${t.retiredAt} IS NOT NULL)`,
+    ),
     check('catalog_items_version_check', sql`${t.version} >= 1`),
   ],
 );
