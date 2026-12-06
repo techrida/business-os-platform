@@ -282,6 +282,10 @@ export class WebhookDrainer {
                   and(
                     eq(webhookDeliveries.tenantId, scope.tenantId),
                     inArray(webhookDeliveries.id, ids),
+                    // The claim and this read are two statements: an edit between them that drops the type and
+                    // changes the URL must not send the dropped type to the new URL. Such a row is skipped below,
+                    // left for the reclaim, and then ended by step 1c (review fix).
+                    sql`${domainEvents.type} = ANY (${webhookSubscriptions.eventTypes})`,
                   ),
                 );
         // 4. The gauge.
