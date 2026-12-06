@@ -1,0 +1,144 @@
+// Who gets a payment reminder and the stop-rule facts that do not depend on the step (unit C25, US-310). No Nest: the
+// reminder service and the reminders job both call these inside their own transaction (the tables have the tenant
+// row rule, so the caller's withTx or runInTenant sets the tenant).
+// Recipients (names/commercial/keys.md:163): the customer's billing contacts (C31: receives_billing, not removed) and
+// its active portal users whose role grants portal.invoice.read, one entry per lower-cased email.
+import {
+  customerContacts,
+  customers,
+  idpOrgs,
+  paymentPromises,
+  payments,
+  userRoles,
+  users,
+} from '@bos/db';
+import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
+
+import { type RoleCache } from '../../../platform/authz/role-cache';
+import { type DbTransaction } from '../../../platform/db/db.module';
+import { type TxScope } from '../../../platform/db/tx';
+import { readOpenHoldInvoiceIds } from '../holds/open-holds';
+
+export interface ReminderRecipient {
+  name: string;
+  email: string;
+  emailNorm: string;
+}
+
+/** Billing contacts of the customer and its active portal users who may read invoices, one per lower-cased email. */
+export async function readReminderRecipients(
+  tx: DbTransaction,
+  scope: TxScope,
+  roles: Pick<RoleCache, 'rolesGranting'>,
+  customerPartyId: string,
+): Promise<ReminderRecipient[]> {
+  const contacts = await tx
+    .select({ name: customerContacts.fullName, emailNorm: customerContacts.emailNorm })
+    .from(customerContacts)
+    .where(
+      and(
+        eq(customerContacts.tenantId, scope.tenantId),
+        eq(customerContacts.customerId, customerPartyId),
+        eq(customerContacts.receivesBilling, true),
+        isNull(customerContacts.removedAt),
+        isNotNull(customerContacts.emailNorm),
+      ),
+    );
+  const roleKeys = await roles.rolesGranting(scope.tenantId, 'portal.invoice.read');
+  const portalUsers =
+    roleKeys.length === 0
+      ? []
+      : await tx
+          .selectDistinct({ name: users.displayName, email: users.email })
+          .from(users)
+          .innerJoin(
+            idpOrgs,
+            and(eq(idpOrgs.id, users.idpOrgId), eq(idpOrgs.tenantId, users.tenantId)),
+          )
+          .innerJoin(
+            userRoles,
+            and(eq(userRoles.userId, users.id), eq(userRoles.tenantId, users.tenantId)),
+          )
+          .where(
+            and(
+              eq(users.tenantId, scope.tenantId),
+              eq(users.status, 'active'),
+              isNotNull(users.email),
+              eq(idpOrgs.kind, 'customer'),
+              eq(idpOrgs.partyId, customerPartyId),
+              inArray(userRoles.roleKey, roleKeys),
+            ),
+          );
+
+  const byEmail = new Map<string, ReminderRecipient>();
+  const add = (r: ReminderRecipient) => {
+    if (!byEmail.has(r.emailNorm)) byEmail.set(r.emailNorm, r);
+  };
+  for (const c of contacts) {
+    if (c.emailNorm !== null) add({ name: c.name, email: c.emailNorm, emailNorm: c.emailNorm });
+  }
+  for (const u of portalUsers) {
+    if (u.email === null) continue;
+    const emailNorm = u.email.trim().toLowerCase();
+    add({ name: u.name ?? emailNorm, email: u.email, emailNorm });
+  }
+  return [...byEmail.values()].sort((a, b) =>
+    a.emailNorm < b.emailNorm ? -1 : a.emailNorm > b.emailNorm ? 1 : 0,
+  );
+}
+
+/** The stop-rule facts that do not depend on the step, for the given invoices of one customer. */
+export interface CustomerFacts {
+  customerName: string;
+  optedOut: boolean;
+  openHoldIds: Set<string>;
+  openPromiseIds: Set<string>;
+  /** Currencies with a payment of this customer still waiting for verification. */
+  proofPendingCurrencies: Set<string>;
+}
+
+export async function readReminderFacts(
+  tx: DbTransaction,
+  scope: TxScope,
+  customerPartyId: string,
+  invoiceIds: readonly string[],
+): Promise<CustomerFacts> {
+  const [customer] = await tx
+    .select({ legalName: customers.legalName, optedOut: customers.remindersOptOut })
+    .from(customers)
+    .where(and(eq(customers.tenantId, scope.tenantId), eq(customers.id, customerPartyId)))
+    .limit(1);
+  const openHoldIds = await readOpenHoldInvoiceIds(tx, scope, invoiceIds);
+  const promises =
+    invoiceIds.length === 0
+      ? []
+      : await tx
+          .select({ invoiceId: paymentPromises.invoiceId })
+          .from(paymentPromises)
+          .where(
+            and(
+              eq(paymentPromises.tenantId, scope.tenantId),
+              eq(paymentPromises.organizationId, scope.organizationId),
+              inArray(paymentPromises.invoiceId, [...invoiceIds]),
+              eq(paymentPromises.status, 'open'),
+            ),
+          );
+  const proofs = await tx
+    .selectDistinct({ currency: payments.currency })
+    .from(payments)
+    .where(
+      and(
+        eq(payments.tenantId, scope.tenantId),
+        eq(payments.organizationId, scope.organizationId),
+        eq(payments.customerPartyId, customerPartyId),
+        eq(payments.status, 'submitted'),
+      ),
+    );
+  return {
+    customerName: customer?.legalName ?? 'Customer',
+    optedOut: customer?.optedOut ?? false,
+    openHoldIds,
+    openPromiseIds: new Set(promises.map((p) => p.invoiceId)),
+    proofPendingCurrencies: new Set(proofs.map((p) => p.currency)),
+  };
+}
