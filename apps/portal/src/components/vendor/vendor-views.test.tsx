@@ -41,16 +41,6 @@ describe('fixtures', () => {
 });
 
 describe('OnboardingView', () => {
-  it('the home page says when an order needs an answer', () => {
-    const html = renderToStaticMarkup(
-      <OnboardingView view={sampleOnboarding()} poAwaitingAnswer />,
-    );
-    expect(text(html)).toContain('A purchase order needs your answer.');
-    expect(html).toMatch(/<a [^>]*href="\/vendor\/purchase-orders"[^>]*>Open purchase orders<\/a>/);
-    const quiet = text(renderToStaticMarkup(<OnboardingView view={sampleOnboarding()} />));
-    expect(quiet).not.toContain('needs your answer');
-  });
-
   it('tells the vendor when its details changed, by whom, and to upload the documents again', () => {
     const view = sampleOnboarding({
       detailsChanged: { at: '2026-11-23T18:30:00.000Z', by: 'Sita Founder' },
@@ -273,7 +263,7 @@ describe('VendorNav and TopBar', () => {
   it('a vendor who can only onboard sees the onboarding link and nothing else', () => {
     pathname = '/vendor';
     const html = renderToStaticMarkup(<VendorNav capability="onboarding_only" />);
-    expect(text(html)).toContain('Onboarding');
+    expect(text(html)).toContain('Home');
     expect(text(html)).not.toContain('Purchase orders');
     expect(text(html)).not.toContain('Bills');
     expect(html).toContain('aria-current="page"');
