@@ -210,17 +210,28 @@ type RowHead = Pick<
 const byCustomer = (x: RowHead, y: RowHead) =>
   cmp(x.customerName, y.customerName) || cmp(x.customerId, y.customerId);
 
-/** Row order per grouping. By project, a customer's project rows come before its "No project" row. */
-const ROW_ORDER: Record<AgingGroupBy, (x: RowHead, y: RowHead) => number> = {
-  customer: (x, y) => byCustomer(x, y) || cmp(x.currency, y.currency),
-  project: (x, y) =>
-    byCustomer(x, y) ||
-    Number(x.projectId === null) - Number(y.projectId === null) ||
-    cmp(x.projectName ?? '', y.projectName ?? '') ||
-    cmp(x.projectId ?? '', y.projectId ?? '') ||
-    cmp(x.currency, y.currency),
-  currency: (x, y) => cmp(x.currency, y.currency) || byCustomer(x, y),
-};
+/**
+ * Row order per grouping. By project, a customer's project rows come before its "No project" row. A switch, not a
+ * lookup keyed by `groupBy`: the value comes from the request, and a key such as `constructor` must not reach an
+ * inherited method.
+ */
+function rowOrder(groupBy: AgingGroupBy): (x: RowHead, y: RowHead) => number {
+  switch (groupBy) {
+    case 'customer':
+      return (x, y) => byCustomer(x, y) || cmp(x.currency, y.currency);
+    case 'project':
+      return (x, y) =>
+        byCustomer(x, y) ||
+        Number(x.projectId === null) - Number(y.projectId === null) ||
+        cmp(x.projectName ?? '', y.projectName ?? '') ||
+        cmp(x.projectId ?? '', y.projectId ?? '') ||
+        cmp(x.currency, y.currency);
+    case 'currency':
+      return (x, y) => cmp(x.currency, y.currency) || byCustomer(x, y);
+    default:
+      throw new Error(`Unknown aging groupBy: ${String(groupBy)}`);
+  }
+}
 
 const invoiceRef = (p: AgingPromise | null) =>
   p === null ? null : { id: p.invoiceId, number: p.invoiceNumber };
@@ -241,6 +252,7 @@ export function agingReport(
   promises: readonly AgingPromise[] = [],
   groupBy: AgingGroupBy = 'customer',
 ): ArAgingReport {
+  const order = rowOrder(groupBy);
   const byProject = groupBy === 'project';
   const rows = new Map<
     string,
@@ -283,7 +295,7 @@ export function agingReport(
     asOf,
     groupBy,
     rows: [...rows.values()]
-      .sort((x, y) => ROW_ORDER[groupBy](x.head, y.head))
+      .sort((x, y) => order(x.head, y.head))
       .map(({ head, b, hold }) => {
         const { missed, open, missedCount } = flags.get(
           agingRowKey(head.customerId, head.currency, head.projectId, groupBy),
