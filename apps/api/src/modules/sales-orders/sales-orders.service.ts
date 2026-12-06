@@ -25,6 +25,7 @@
 // (F1-Q32): withTx (tenant audit lock) -> withIdempotency -> the sales order lock -> checks -> the release row, so
 // two releases of one order wait for each other and the second finds the first one's row.
 import {
+  DEFAULT_ROWS,
   trimPercent,
   type ConfirmSalesOrderBody,
   type EvidenceKind,
@@ -115,9 +116,6 @@ export const SALES_ORDERS_CLOCK = Symbol('SALES_ORDERS_CLOCK');
 /** The numbering series of sales orders (plan A15): SO-2083/84-00001. */
 const SO_SERIES = 'SO';
 const AUDIT_ENTITY = 'sales_orders';
-
-/** The list without `limit` returns every match; the HTTP route always sends one (limitOffset). */
-const NO_LIMIT = 2_147_483_647;
 
 /** What `q` searches: the order number, the customer's name and the source quotation's number. */
 const SEARCH_COLUMNS: readonly SearchColumn[] = [
@@ -270,7 +268,7 @@ export class SalesOrdersService {
           columns: SEARCH_COLUMNS,
           where: this.listWhere(tx, scope, principal, filter),
           orderBy: [desc(salesOrders.createdAt), desc(salesOrders.id)],
-          limit: filter.limit ?? NO_LIMIT,
+          limit: filter.limit ?? DEFAULT_ROWS,
           offset: filter.offset ?? 0,
           rows: (r, p) =>
             r

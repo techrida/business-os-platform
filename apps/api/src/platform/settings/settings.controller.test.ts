@@ -430,6 +430,10 @@ describe('who may read and change which setting (F1-Q48)', () => {
     ['outbound.payment_reminders', 403, 403, 403, 200],
     ['outbound.contract_signing', 403, 403, 403, 200],
     ['contracts.signatories', 403, 403, 403, 200],
+    ['alerts.discord_webhook', 403, 403, 403, 403],
+    ['alerts.bot_name', 403, 403, 403, 403],
+    ['alerts.muted_rules', 403, 403, 403, 403],
+    ['alerts.bot_avatar_url', 403, 403, 403, 403],
   ];
 
   describe.each(keyTable)('%s', (key, ...expected) => {
