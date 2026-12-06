@@ -179,7 +179,9 @@ function checkList(constraint: string, column: string): string[] {
 }
 
 describe('0021_invoices and src/schema/invoicing.ts', () => {
-  const parsed = parseSql(`${SQL_TEXT}\n${SQL_0023}\n${SQL_0024}\n${SQL_0051}\n${SQL_0177}\n${SQL_0910}`);
+  const parsed = parseSql(
+    `${SQL_TEXT}\n${SQL_0023}\n${SQL_0024}\n${SQL_0051}\n${SQL_0177}\n${SQL_0910}`,
+  );
 
   it('create the same four tables', () => {
     const created = [...SQL_TEXT.matchAll(/CREATE TABLE "app"\."(\w+)"/g)].map((m) => m[1]);
