@@ -168,8 +168,10 @@ export class IntegrationCallRunner {
         const claim = await this.renewClaim(rowScope, actor, row, now);
         if (claim === null) continue; // no longer ours: the reclaim or dead sweep of another runner has it
         const { outcome, connection } = await this.run(rowScope, actor, row);
+        // The back-off and the finish time count from when this call ended, not from the batch claim.
+        const endedAt = new Date(Math.max(this.clock().getTime(), claim.getTime()));
         const finished = await withTx(this.db, rowScope, actor, (tx) =>
-          this.finish(tx, rowScope, row, claim, now, outcome),
+          this.finish(tx, rowScope, row, claim, endedAt, outcome),
         );
         if (finished === null) continue; // another runner reclaimed the call
         if (outcome.kind === 'succeeded') result.succeeded += 1;
@@ -280,7 +282,8 @@ export class IntegrationCallRunner {
     row: ClaimedRow,
     claimedAt: Date,
   ): Promise<Date | null> {
-    const fresh = this.clock();
+    // Never earlier than the claim it renews: a clock that stepped back must not shorten the lease.
+    const fresh = new Date(Math.max(this.clock().getTime(), claimedAt.getTime()));
     const renewed = await withTx(
       this.db,
       rowScope,

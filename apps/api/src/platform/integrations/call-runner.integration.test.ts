@@ -45,6 +45,8 @@ let systemPool: Pool;
 let db: Db;
 let service: IntegrationsService;
 let runner: IntegrationCallRunner;
+let registry: AdapterRegistry;
+let secrets: IntegrationSecrets;
 let now: Date;
 const notify = { notifyRole: vi.fn() };
 
@@ -163,8 +165,8 @@ beforeAll(async () => {
   db = drizzle({ client: appPool });
   const tenants = new TenantRunner(db, drizzle({ client: systemPool }));
   const keyring = new FieldKeyring('k1', 'k1', new Map([['k1', randomBytes(32)]]));
-  const secrets = new IntegrationSecrets({ FIELD_ENC_KEYS: keyring } as unknown as CoreConfig);
-  const registry = new AdapterRegistry();
+  secrets = new IntegrationSecrets({ FIELD_ENC_KEYS: keyring } as unknown as CoreConfig);
+  registry = new AdapterRegistry();
   registry.register(echoAdapter);
   registry.register(recorderAdapter);
   service = new IntegrationsService(db, tenants, registry, secrets, new AuditService(db));
@@ -403,10 +405,14 @@ describe('the runner', () => {
     seenCallIds.length = 0;
     const claimedAt = now;
     // The first call takes longer than the lease; nobody reclaimed the second meanwhile.
-    onRecord = () => {
+    let renewedAt: unknown;
+    onRecord = async () => {
+      if (seenCallIds.length === 1) {
+        now = new Date(claimedAt.getTime() + 11 * MINUTE);
+        return;
+      }
       onRecord = undefined;
-      now = new Date(claimedAt.getTime() + 11 * MINUTE);
-      return Promise.resolve();
+      renewedAt = (await callRow(seenCallIds[1]!)).claimed_at;
     };
     try {
       await expect(runner.runTenant(a.scope)).resolves.toMatchObject({ claimed: 2, retried: 2 });
@@ -414,9 +420,45 @@ describe('the runner', () => {
       onRecord = undefined;
     }
     expect([...seenCallIds].sort()).toEqual([...both].sort());
+    // The second call was sent under a claim renewed at its own start, not the batch's.
+    expect((renewedAt as Date).getTime()).toBe(claimedAt.getTime() + 11 * MINUTE);
     for (const id of both) {
       expect(await callRow(id)).toMatchObject({ status: 'queued', attempts: 1 });
+      // The back-off counts from when the call ended, so an immediate sweep sends neither again.
+      expect(((await callRow(id)).next_attempt_at as Date).getTime()).toBe(now.getTime() + MINUTE);
     }
+    await expect(runner.runTenant(a.scope)).resolves.toMatchObject({ claimed: 0 });
+  });
+
+  it('R11 a clock that stepped back does not shorten a lease (L3 re-review 2)', async () => {
+    const a = await newTenant();
+    const connectionId = await recorderConnection(a);
+    const callId = await queueOp(a, connectionId, 'record', {});
+    const claimedAt = now;
+    let claimedDuringSend: unknown;
+    onRecord = async () => {
+      onRecord = undefined;
+      claimedDuringSend = (await callRow(callId)).claimed_at;
+    };
+    // The clock steps back 11 minutes between the batch claim and the renewal.
+    const clock = vi
+      .fn<() => Date>()
+      .mockReturnValueOnce(claimedAt)
+      .mockReturnValue(new Date(claimedAt.getTime() - 11 * MINUTE));
+    const skewed = new IntegrationCallRunner(
+      db,
+      registry,
+      secrets,
+      notify as unknown as NotifyService,
+      alerts as unknown as AlertsService,
+      clock,
+    );
+    try {
+      await expect(skewed.runTenant(a.scope)).resolves.toMatchObject({ claimed: 1, retried: 1 });
+    } finally {
+      onRecord = undefined;
+    }
+    expect((claimedDuringSend as Date).getTime()).toBe(claimedAt.getTime());
   });
 
   it('R6 the runner touches only its tenant', async () => {
