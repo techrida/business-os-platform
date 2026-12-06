@@ -39,11 +39,14 @@ function identity(tenantId: string) {
   };
 }
 
-/** Runs `fn` inside a request store bound to `tenantId`, as the tenancy interceptor leaves it. */
-function inBoundRequest<T>(tenantId: string, fn: () => Promise<T>): Promise<T> {
-  return runWithRequestStore(`corr-${tenantId}`, () => {
+/**
+ * Runs `fn` inside a request store bound to `tenantId`, as the tenancy interceptor leaves it. A drizzle query is a
+ * lazy thenable, so it is awaited inside the store: returned unawaited, it would run after the store is gone.
+ */
+function inBoundRequest<T>(tenantId: string, fn: () => PromiseLike<T>): Promise<T> {
+  return runWithRequestStore(`corr-${tenantId}`, async () => {
     bindIdentity(identity(tenantId));
-    return fn();
+    return await fn();
   });
 }
 
@@ -91,8 +94,9 @@ describe('tenantScopedPool', () => {
 
   it('a bare read with no identity in a request throws', async () => {
     const db = drizzle({ client: tenantScopedPool(pool) });
-    const error: unknown = await runWithRequestStore('corr-unbound', () =>
-      db.select().from(scopeSample),
+    const error: unknown = await runWithRequestStore(
+      'corr-unbound',
+      async () => await db.select().from(scopeSample),
     ).then(
       () => undefined,
       (e: unknown) => e,
@@ -147,7 +151,7 @@ describe('tenantScopedPool', () => {
 
   it('runWithTenantScope scopes a statement outside a request', async () => {
     const db = drizzle({ client: tenantScopedPool(pool) });
-    const rows = await runWithTenantScope(tenantB, () => db.select().from(scopeSample));
+    const rows = await runWithTenantScope(tenantB, async () => await db.select().from(scopeSample));
     expect(notes(rows)).toEqual(['row of B']);
   });
 
