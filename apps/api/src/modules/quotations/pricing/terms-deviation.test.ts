@@ -28,8 +28,20 @@ describe('terms deviation', () => {
     expect(normalizeTermsText('<p>Net&nbsp;30 <b>days</b></p>')).toBe('net 30 days');
     // Plain text with comparison signs is not markup: different numbers stay different.
     const rebate = (n: string) => `Rebate applies for quantities < ${n} or > 500 units.`;
-    expect(normalizeTermsText(rebate('100'))).toBe('rebate applies for quantities < 100 or > 500 units.');
+    expect(normalizeTermsText(rebate('100'))).toBe(
+      'rebate applies for quantities < 100 or > 500 units.',
+    );
     expect(normalizeTermsText(rebate('100'))).not.toBe(normalizeTermsText(rebate('200')));
+    // List bullets and numbers are layout: the same words as lines or paragraphs match the list.
+    const words = 'deposit due balance on delivery';
+    expect(normalizeTermsText('<ul><li>Deposit due</li><li>Balance on delivery</li></ul>')).toBe(
+      words,
+    );
+    expect(normalizeTermsText('<ol><li>Deposit due</li><li>Balance on delivery</li></ol>')).toBe(
+      words,
+    );
+    expect(normalizeTermsText('<p>Deposit due</p><p>Balance on delivery</p>')).toBe(words);
+    expect(normalizeTermsText('Deposit due\nBalance on delivery')).toBe(words);
   });
 
   it('T2 payment term differs only when the customer has one', () => {

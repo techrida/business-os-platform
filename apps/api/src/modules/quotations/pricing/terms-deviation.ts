@@ -1,16 +1,23 @@
 // C09 (US-126): which terms of a quotation version differ from the customer's agreed terms. Pure: no database, no
 // clock (the caller passes `now`).
-import { richTextToPlain, type TermPreset, type TermsDeviation } from '@bos/contracts';
+import { isRichText, richTextToPlain, type TermPreset, type TermsDeviation } from '@bos/contracts';
 
 /** Quotation versions written from C09 on; their three terms facts enter content_sha256 (tables.md section 6). */
 export const QUOTATION_TERMS_CALC_VERSION = 2;
 
 /**
  * Terms text as plain words, whitespace collapsed, lower case. Rich text goes through the shared converter (sanitised
- * tags, decoded entities); plain text is kept whole, so a `<` or `>` the author typed still counts as words.
+ * tags, decoded entities) without the "- " or "1. " it adds before list items, so a bulleted set and the same words
+ * as plain lines match. Plain text is kept whole, so a `<` or `>` the author typed still counts as words.
  */
 export function normalizeTermsText(value: string): string {
-  return richTextToPlain(value).replace(/\s+/g, ' ').trim().toLowerCase();
+  const plain = isRichText(value)
+    ? richTextToPlain(value)
+        .split('\n')
+        .map((line) => line.replace(/^\s*(?:- |\d+\. )/, ''))
+        .join('\n')
+    : value;
+  return plain.replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
 /**
