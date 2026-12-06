@@ -270,4 +270,17 @@ describe('cross-tenant suite', () => {
   it('the API under test connects as the app role', () => {
     expect(new URL(inject('e2e').databaseUrl).username).toBe('bos_app');
   });
+
+  it('finds the routes and the builder files', () => {
+    expect(routes.map(label)).toEqual(
+      expect.arrayContaining(['GET /v1/me', 'GET /v1/admin/departments/:id']),
+    );
+    expect(builders.map((b) => b.file)).toContain(
+      'testing/cross-tenant/departments.cross-tenant.ts',
+    );
+    for (const { builder } of builders) {
+      expect(builder.families.length).toBeGreaterThan(0);
+      for (const family of builder.families) expect(family.startsWith('/')).toBe(true);
+    }
+  });
 });
