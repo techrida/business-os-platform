@@ -2948,3 +2948,38 @@ describe('X-W01 draft preview', () => {
     expect(read.steps.every((s) => s.eligibleUserIds.length === 0)).toBe(true);
   });
 });
+describe('X-W01 save-time checks', () => {
+  const accountantStep = {
+    id: 'accountant',
+    kind: 'role',
+    role: 'accountant',
+    reason: 'Accountant checks',
+  };
+  const managementStep = {
+    id: 'management',
+    kind: 'role',
+    role: 'management',
+    reason: 'Management approves',
+  };
+  const MANAGEMENT_WARNING = {
+    code: 'step_without_approver',
+    stepId: 'management',
+    message: 'No one can approve step "management" right now.',
+  };
+  // Built in beforeAll: db and service exist only once the file's beforeAll has run.
+  let checked: ApprovalsAdminService;
+  beforeAll(() => {
+    checked = new ApprovalsAdminService(db, audit, caller, clock, undefined, undefined, service);
+  });
+
+  it('a save warns about a role step with no holder', async () => {
+    me = U.founder;
+    roles.management = [];
+    const spec = { documentType: 'xw01_save_a', steps: [accountantStep, managementStep] };
+    const created = await checked.createWorkflow({ key: 'xw01_save_a', name: 'Save A', spec });
+    expect(created.warnings).toEqual([MANAGEMENT_WARNING]);
+    resetRoles();
+    const saved = await checked.addVersion('xw01_save_a', spec);
+    expect(saved.warnings).toEqual([]);
+  });
+});
