@@ -11,6 +11,7 @@ import {
   failureKind,
   InvoiceRenderProcessor,
   InvoiceRenderSweeper,
+  ORPHAN_AFTER_MS,
   RenderSourceMissingError,
   type RenderCandidate,
   type RenderSource,
@@ -744,5 +745,13 @@ describe('InvoiceRenderSweeper.renderNow and the invoice.render.one job (render 
     await expect(processor.process({ name: 'other' } as never)).rejects.toThrow(
       'Unknown invoice render job',
     );
+  });
+});
+
+describe('the orphan window', () => {
+  it('removes an orphan generated document after 10 minutes, not after an hour', () => {
+    // The integration test (invoice-render.integration.test.ts) only places orphans a minute either side of the
+    // constant, so it passes at any value; this pins the value.
+    expect(ORPHAN_AFTER_MS).toBe(10 * 60_000);
   });
 });
