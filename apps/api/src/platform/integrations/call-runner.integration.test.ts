@@ -14,6 +14,7 @@ import { createStaffUser, createTenantWithEntity, integrationConnections } from 
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { Logger } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
+import { z } from 'zod';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -25,6 +26,7 @@ import type { Db, DbTransaction } from '../db/db.module';
 import { TenantRunner } from '../db/tenant-run';
 import { systemActor, type TxScope, withTx } from '../db/tx';
 import type { NotifyService } from '../notify/notify.service';
+import { AdapterRetryableError, type IntegrationAdapter } from './adapter';
 import { AdapterRegistry } from './adapter-registry';
 import { echoAdapter } from './adapters/echo.adapter';
 import { IntegrationCallRunner } from './call-runner';
@@ -45,6 +47,25 @@ let service: IntegrationsService;
 let runner: IntegrationCallRunner;
 let now: Date;
 const notify = { notifyRole: vi.fn() };
+
+/** The call ids the recorder adapter was run with; it fails retryably so the call comes back. */
+const seenCallIds: string[] = [];
+const recorderAdapter: IntegrationAdapter = {
+  key: 'recorder',
+  configSchema: z.strictObject({}),
+  credentialSchema: null,
+  operations: {
+    record: {
+      input: z.strictObject({}),
+      output: z.strictObject({}),
+      run: (ctx) => {
+        seenCallIds.push(ctx.callId);
+        return Promise.reject(new AdapterRetryableError('try again'));
+      },
+    },
+  },
+  test: () => Promise.resolve(),
+};
 const alerts = { raise: vi.fn().mockResolvedValue({ sent: true }) };
 
 interface Who {
@@ -106,6 +127,7 @@ beforeAll(async () => {
   const secrets = new IntegrationSecrets({ FIELD_ENC_KEYS: keyring } as unknown as CoreConfig);
   const registry = new AdapterRegistry();
   registry.register(echoAdapter);
+  registry.register(recorderAdapter);
   service = new IntegrationsService(db, tenants, registry, secrets, new AuditService(db));
   runner = new IntegrationCallRunner(
     db,
@@ -265,6 +287,26 @@ describe('the runner', () => {
         message: 'Connection Payments moved to error: 10 calls in a row failed.',
       }),
     );
+  });
+
+  it('R7 a reclaimed call reaches the adapter with the same callId (design review R1)', async () => {
+    const a = await newTenant();
+    const c = await inTx(a, (tx) =>
+      service.createConnection(tx, { adapterKey: 'recorder', name: 'Rec', config: {} }, a.userId),
+    );
+    await service.testConnection(a.scope, actor, c.id);
+    const { callId } = await inTx(a, (tx) =>
+      service.call(tx, c.id, 'record', {}, { idempotencyKey: 'r7' }),
+    );
+    seenCallIds.length = 0;
+    await runner.runTenant(a.scope);
+    // A runner that crashed mid-call: the claim goes stale and another pass reclaims it.
+    await ownerPool.query(
+      `UPDATE app.integration_calls SET status = 'running', claimed_at = $2 WHERE id = $1`,
+      [callId, new Date(now.getTime() - 11 * MINUTE)],
+    );
+    await runner.runTenant(a.scope);
+    expect(seenCallIds).toEqual([callId, callId]);
   });
 
   it('R6 the runner touches only its tenant', async () => {
