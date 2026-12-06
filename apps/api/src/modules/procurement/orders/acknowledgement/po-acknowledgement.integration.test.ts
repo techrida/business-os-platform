@@ -1,0 +1,185 @@
+// Integration test of the purchase order acknowledgement (unit S07) on a real Postgres (Testcontainers, needs Docker).
+// Real: migrations, PoAcknowledgementService on drizzle, AuditService, NotifyService (bell rows), EventsService,
+// withIdempotency, the append-only trigger. Faked: the staff caller (a stub principal) and the email queue.
+// Run: pnpm --filter @bos/api exec vitest run src/modules/procurement/orders/acknowledgement/po-acknowledgement.integration.test.ts
+import 'reflect-metadata';
+
+import { randomUUID } from 'node:crypto';
+
+import type { AcknowledgePurchaseOrderBody } from '@bos/contracts';
+import { sql } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { AuditService } from '../../../../platform/audit/audit.service';
+import type { Principal } from '../../../../platform/authz/principal';
+import type { InboxCaller } from '../../../portal-vendor/inbox/portal-vendor-inbox.service';
+import type { PurchaseOrdersCaller } from '../purchase-orders.caller';
+import {
+  documentFor,
+  errorOf,
+  exec,
+  issuedPo,
+  newVersion,
+  notifyOf,
+  portalUser,
+  setUp,
+  staffPrincipal,
+  tearDown,
+  userActor,
+  vendor,
+  vendorPrincipal,
+  type Harness,
+  type TestVendor,
+} from './acknowledgement.test-harness';
+import { PO_ACK_OWNER_TYPE } from './po-acknowledgement.rules';
+import { PoAcknowledgementService } from './po-acknowledgement.service';
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
+
+let h: Harness;
+let service: PoAcknowledgementService;
+const current: { staff: Principal | null } = { staff: null };
+
+let vendorA: TestVendor;
+let vendorB: TestVendor;
+let userA: string;
+let userB: string;
+
+/** The vendor `v` (portal user `userId`) answers `poId`. */
+const answer = (
+  v: TestVendor,
+  userId: string,
+  poId: string,
+  body: AcknowledgePurchaseOrderBody,
+  key: string = randomUUID(),
+) =>
+  service.acknowledgeForVendor(
+    { scope: h.scopeA, actor: userActor(userId) } satisfies InboxCaller,
+    vendorPrincipal(h, v, userId),
+    poId,
+    body,
+    key,
+  );
+
+const rowsOf = async (poId: string) =>
+  (
+    await h.ownerPool.query<{
+      version_no: number;
+      decision: string;
+      acknowledged_by_user_id: string | null;
+      recorded_by_staff_id: string | null;
+      evidence_document_id: string | null;
+    }>(
+      `SELECT version_no, decision, acknowledged_by_user_id, recorded_by_staff_id, evidence_document_id
+         FROM app.purchase_order_acknowledgements WHERE purchase_order_id = $1 ORDER BY version_no`,
+      [poId],
+    )
+  ).rows;
+
+const poStatusOf = async (poId: string) =>
+  (
+    await h.ownerPool.query<{ status: string }>('SELECT status FROM app.purchase_orders WHERE id = $1', [
+      poId,
+    ])
+  ).rows[0]!.status;
+
+beforeAll(async () => {
+  h = await setUp();
+  const caller = {
+    current: () => {
+      if (current.staff === null) throw new Error('no staff principal');
+      return { scope: h.scopeA, actor: userActor(h.staffId), principal: current.staff };
+    },
+  } as unknown as PurchaseOrdersCaller;
+  service = new PoAcknowledgementService(h.db, new AuditService(h.db), notifyOf(h), caller);
+  current.staff = staffPrincipal(h, [['procurement.po.issue', 'all']]);
+  vendorA = await vendor(h);
+  vendorB = await vendor(h);
+  userA = (await portalUser(h, vendorA)).userId;
+  userB = (await portalUser(h, vendorB)).userId;
+});
+
+afterAll(async () => {
+  await tearDown(h);
+});
+
+describe('vendor answers', () => {
+  it('I1 the vendor acknowledges its current version', async () => {
+    const po = await issuedPo(h, vendorA.partyId);
+    const got = await answer(vendorA, userA, po, {
+      versionNo: 1,
+      decision: 'acknowledged',
+      promisedOn: '2026-11-20',
+    });
+    expect(got).toMatchObject({ versionNo: 1, state: 'acknowledged', promisedOn: '2026-11-20' });
+    const rows = await rowsOf(po);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.acknowledged_by_user_id).toBe(userA);
+    const audit = await h.ownerPool.query(
+      `SELECT 1 FROM audit.audit_events WHERE tenant_id = $1 AND entity_type = 'purchase_orders'
+          AND entity_id = $2 AND action = 'procurement.po.acknowledged'`,
+      [h.scopeA.tenantId, po],
+    );
+    expect(audit.rowCount).toBe(1);
+    const events = await h.ownerPool.query<{ type: string }>(
+      'SELECT type FROM app.domain_events WHERE entity_id = $1',
+      [po],
+    );
+    expect(events.rows.map((r) => r.type)).toEqual(['purchase_order.acknowledged']);
+  });
+
+  it("I2 another vendor's PO is 404", async () => {
+    const po = await issuedPo(h, vendorA.partyId);
+    const foreign = await errorOf(answer(vendorB, userB, po, { versionNo: 1, decision: 'acknowledged' }));
+    const unknown = await errorOf(
+      answer(vendorB, userB, randomUUID(), { versionNo: 1, decision: 'acknowledged' }),
+    );
+    expect(foreign.status).toBe(404);
+    expect(foreign).toEqual(unknown);
+    expect(await rowsOf(po)).toEqual([]);
+  });
+
+  it('I3 a stale version is 409', async () => {
+    const po = await issuedPo(h, vendorA.partyId);
+    await newVersion(h, po);
+    const e = await errorOf(answer(vendorA, userA, po, { versionNo: 1, decision: 'acknowledged' }));
+    expect(e.status).toBe(409);
+    expect(e.body).toMatchObject({ code: 'version_superseded' });
+  });
+
+  it('I4 a new version resets to awaiting', async () => {
+    const po = await issuedPo(h, vendorA.partyId);
+    await answer(vendorA, userA, po, { versionNo: 1, decision: 'acknowledged' });
+    await newVersion(h, po);
+    expect(await service.stateFor(h.scopeA, po)).toMatchObject({ versionNo: 2, state: 'awaiting' });
+    const v2 = await answer(vendorA, userA, po, { versionNo: 2, decision: 'acknowledged' });
+    expect(v2).toMatchObject({ versionNo: 2, state: 'acknowledged' });
+  });
+
+  it('I5 a second answer is refused, the same key replays', async () => {
+    const po = await issuedPo(h, vendorA.partyId);
+    const key = randomUUID();
+    const body = { versionNo: 1, decision: 'acknowledged' } as const;
+    const first = await answer(vendorA, userA, po, body, key);
+    const again = await answer(vendorA, userA, po, body, key);
+    expect(again).toEqual(first);
+    expect(await rowsOf(po)).toHaveLength(1);
+    const e = await errorOf(answer(vendorA, userA, po, body));
+    expect(e.status).toBe(409);
+    expect(e.body).toMatchObject({
+      code: 'conflict',
+      message: 'This purchase order version has already been answered.',
+    });
+  });
+
+  it('I6 cannot fulfil notifies the issuer and changes nothing else', async () => {
+    const po = await issuedPo(h, vendorA.partyId);
+    await answer(vendorA, userA, po, { versionNo: 1, decision: 'cannot_fulfil', note: 'No stock' });
+    const bell = await h.ownerPool.query<{ user_id: string }>(
+      'SELECT user_id FROM app.notifications WHERE tenant_id = $1 AND dedupe_key = $2',
+      [h.scopeA.tenantId, `purchase_order:${po}:cannot_fulfil:1`],
+    );
+    expect(bell.rows).toEqual([{ user_id: h.staffId }]);
+    expect(await poStatusOf(po)).toBe('issued');
+  });
+});
