@@ -382,6 +382,45 @@ describe('recommendation', () => {
     });
   });
 
+  it('sends a trimmed emergency vendor rationale and omits a blank one', () => {
+    const withText = parseRecommendValues(
+      recommendValuesFromForm(form([...base, ['emergencyVendorRationale', '  Only stockist  ']])),
+    );
+    expect(withText).toMatchObject({
+      ok: true,
+      data: { emergencyVendorRationale: 'Only stockist' },
+    });
+    const blank = parseRecommendValues(
+      recommendValuesFromForm(form([...base, ['emergencyVendorRationale', '  ']])),
+    );
+    expect(blank).toEqual({
+      ok: true,
+      data: { vendorQuotationId: Q, rationale: 'Lowest total and the best warranty.' },
+    });
+  });
+
+  it('asks for the vendor rationale on an emergency request', () => {
+    const words = 'Say why this vendor was chosen for the emergency purchase, in up to 2000 characters.';
+    expect(parseRecommendValues(recommendValuesFromForm(form([...base, ['emergency', '1']])))).toEqual({
+      ok: false,
+      errors: { emergencyVendorRationale: words },
+    });
+    expect(
+      parseRecommendValues(
+        recommendValuesFromForm(
+          form([...base, ['emergency', '1'], ['emergencyVendorRationale', 'Only stockist']]),
+        ),
+      ).ok,
+    ).toBe(true);
+    const long = parseRecommendValues(
+      recommendValuesFromForm(
+        form([...base, ['emergency', '1'], ['emergencyVendorRationale', 'x'.repeat(2001)]]),
+      ),
+    );
+    expect(long.ok).toBe(false);
+    if (!long.ok) expect(long.errors.emergencyVendorRationale).toMatch(/2000/);
+  });
+
   it('carries the reason when one is given', () => {
     const r = parseRecommendValues(
       recommendValuesFromForm(
