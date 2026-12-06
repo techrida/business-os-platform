@@ -143,6 +143,8 @@
   "0305_audit_search.sql": "40bc5bbefde1c92db03e665262bab984d11262ef04240708cef4e70ef2796c31",
   "0306_webhook_subscriptions.sql": "b1c73e7b9838789b6b44c6b67a76f69111f7789c8f525ca038775a881317ee71",
   "0307_webhook_deliveries.sql": "9c5b1d28bb6bee93906f850b90a6fdc9718d3221738d9a9203c47e391011bb35",
+  "0308_integration_connections.sql": "3d4a1ffc2d5157f0c057a0129444662d93fc6d9621c8b854dfd940a7569c87ea",
+  "0309_integration_calls.sql": "cd17536d933ce799640a68e63aea255fd73ba5d9fadf57fb24fc4c536e0fe771",
   "0310_api_clients.sql": "89e0d7b650f0b4666596a680060880abe114aa0a01ce7a531704feffb1a24492",
   "0311_idempotency_keys_retention.sql": "0c8cffe83252a51e039118c2c375c54538f1d85a5735a8397b77dac8ae89da40",
   "0312_tenant_rls_kernel.sql": "377acfd237c67daccbbe08d9976bf686d65b958ba11c5ac81ca77b7177756b34",
