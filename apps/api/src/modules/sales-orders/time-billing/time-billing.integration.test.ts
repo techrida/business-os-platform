@@ -417,15 +417,29 @@ async function approvedEntry(opts: {
   return id;
 }
 
-/** The audit actions recorded for one billing rate, read as the owner through audit.read_events. */
+/**
+ * The audit actions recorded for one billing rate, read as the owner through audit.read_events. That function checks
+ * bos.tenant_id against its argument for every caller, the owner too (X-T06, R-08), so the read sets it first.
+ */
 async function auditActionsOf(rateId: string): Promise<string[]> {
-  const { rows } = await ownerPool.query<{ action: string }>(
-    `SELECT action
-       FROM audit.read_events($1::uuid, $2::uuid, 'project_billing_rates', $3::text, NULL, NULL, NULL, 200)
-      ORDER BY id ASC`,
-    [scopeA.tenantId, scopeA.organizationId, rateId],
-  );
-  return rows.map((r) => r.action);
+  const c = await ownerPool.connect();
+  try {
+    await c.query('BEGIN');
+    await c.query("SELECT set_config('bos.tenant_id', $1, true)", [scopeA.tenantId]);
+    const { rows } = await c.query<{ action: string }>(
+      `SELECT action
+         FROM audit.read_events($1::uuid, $2::uuid, 'project_billing_rates', $3::text, NULL, NULL, NULL, 200)
+        ORDER BY id ASC`,
+      [scopeA.tenantId, scopeA.organizationId, rateId],
+    );
+    await c.query('COMMIT');
+    return rows.map((r) => r.action);
+  } catch (error) {
+    await c.query('ROLLBACK');
+    throw error;
+  } finally {
+    c.release();
+  }
 }
 
 const asFinance = () => {
