@@ -275,3 +275,59 @@ describe('one open exception per event and generation', () => {
     });
   });
 });
+
+describe('journals name a real rule set', () => {
+  it('journals_rule_set_fk refuses an unknown rule set', async () => {
+    const f = await newFixture();
+    const accounts = await inTx(owner, f.scope, async (c) => {
+      const ids: string[] = [];
+      for (const code of ['1000', '2000']) {
+        ids.push(
+          firstId(
+            await c.query<{ id: string }>(
+              `INSERT INTO app.gl_accounts (tenant_id, organization_id, code, name, type, normal_side, effective_from)
+                VALUES ($1, $2, $3, 'Test account', 'asset', 'debit', '2000-01-01') RETURNING id`,
+              [f.scope.tenantId, f.scope.organizationId, code],
+            ),
+          ),
+        );
+      }
+      return ids;
+    });
+    await expect(
+      inTx(owner, f.scope, async (c) => {
+        const eventId = await insertEvent(c, f.scope);
+        const event = await c.query<{ source_id: string }>(
+          `SELECT source_id FROM app.posting_events WHERE id = $1`,
+          [eventId],
+        );
+        const journalId = firstId(
+          await c.query<{ id: string }>(
+            `INSERT INTO app.journals (tenant_id, organization_id, generation, posting_event_id, accounting_date,
+                document_date, journal_type, rule_set_id, source_type, source_id, total_npr)
+              VALUES ($1, $2, 1, $3, '2026-11-09', '2026-11-09', 'system', $4, 'tax_invoice', $5, '100.00')
+              RETURNING id`,
+            [
+              f.scope.tenantId,
+              f.scope.organizationId,
+              eventId,
+              randomUUID(),
+              event.rows[0]?.source_id,
+            ],
+          ),
+        );
+        for (const [i, [accountId, debit, credit]] of [
+          [accounts[0], '100.00', '0'],
+          [accounts[1], '0', '100.00'],
+        ].entries()) {
+          await c.query(
+            `INSERT INTO app.journal_lines (tenant_id, organization_id, journal_id, line_no, gl_account_id, debit_npr,
+                credit_npr, currency, amount, fx_rate, accounting_date, generation)
+              VALUES ($1, $2, $3, $4, $5, $6, $7, 'NPR', 100, 1, '2026-11-09', 1)`,
+            [f.scope.tenantId, f.scope.organizationId, journalId, i + 1, accountId, debit, credit],
+          );
+        }
+      }),
+    ).rejects.toMatchObject(fk('journals_rule_set_fk'));
+  });
+});
