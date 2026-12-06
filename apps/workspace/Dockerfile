@@ -14,14 +14,28 @@ RUN npm ci --prefix /pnpm-bootstrap --ignore-scripts && ln -s /pnpm-bootstrap/no
 WORKDIR /repo
 ENV NEXT_TELEMETRY_DISABLED=1 CI=1
 
-# The whole context is copied (see .dockerignore) instead of only the package.json files:
-# a partial copy makes the frozen lockfile disagree with the workspaces that are present.
-COPY . .
+# 1. Manifests first: this layer (and the install below) is reused until a dependency changes.
+#    Every workspace manifest is copied, or the frozen lockfile would not match the workspace
+#    (tools/policy/docker-manifests.test.mjs checks the list).
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/api/package.json apps/api/package.json
+COPY apps/workspace/package.json apps/workspace/package.json
+COPY apps/portal/package.json apps/portal/package.json
+COPY packages/contracts/package.json packages/contracts/package.json
+COPY packages/db/package.json packages/db/package.json
+COPY packages/locale/package.json packages/locale/package.json
+COPY packages/money-rules/package.json packages/money-rules/package.json
+COPY packages/pm-core/package.json packages/pm-core/package.json
+COPY packages/pdf-viewer/package.json packages/pdf-viewer/package.json
+COPY tools/seed-zitadel/package.json tools/seed-zitadel/package.json
 
 # `workspace...` means the workspace app and everything it depends on (@bos/contracts).
 # The cache mount keeps downloaded packages between builds; it is not part of the image.
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm install --frozen-lockfile --store-dir /pnpm/store --filter "@bos/workspace..."
+
+# 2. Sources. .dockerignore keeps node_modules, dist and .next out of the context, so the install above is kept.
+COPY . .
 
 # Builds @bos/contracts first (its dist is what Next resolves), then `next build`.
 RUN pnpm --filter "@bos/workspace..." build
