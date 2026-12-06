@@ -309,3 +309,55 @@ describe('GET /v1/audit/history: newest first, default 25, record required, curs
     expect(fakeAudit.page).not.toHaveBeenCalled();
   });
 });
+
+describe('POST /v1/audit/exports: one lazy transaction, CSV headers, truncated flag', () => {
+  const res = { set: vi.fn() };
+
+  function exportWrites(truncated: boolean) {
+    fakeAudit.exportCsv.mockImplementation(
+      (_tx: unknown, _scope: unknown, _request: unknown, _p: unknown, write: (c: string) => void) => {
+        write('a,');
+        write('b\r\n');
+        return Promise.resolve({ exportId: 'x', rowCount: 1, truncated });
+      },
+    );
+  }
+
+  it('answers the CSV the service wrote, after one transaction, with the download headers', async () => {
+    principalNow = staff(['audit.export']);
+    exportWrites(false);
+    await expect(controller.export({ action: 'memo.submitted' }, res as never)).resolves.toBe(
+      'a,b\r\n',
+    );
+    expect(fakeDb.transaction).toHaveBeenCalledTimes(1);
+    expect(fakeAudit.exportCsv).toHaveBeenCalledWith(
+      fakeTx,
+      caller,
+      { action: 'memo.submitted' },
+      principalNow,
+      expect.any(Function),
+    );
+    expect(res.set).toHaveBeenCalledWith({
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="audit-log.csv"',
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, no-store',
+    });
+    expect(res.set).not.toHaveBeenCalledWith('X-BOS-Export-Truncated', expect.anything());
+  });
+
+  it('sets X-BOS-Export-Truncated when the export was cut at the cap', async () => {
+    principalNow = staff(['audit.export']);
+    exportWrites(true);
+    await controller.export({}, res as never);
+    expect(res.set).toHaveBeenCalledWith('X-BOS-Export-Truncated', 'true');
+  });
+
+  it('answers 400 for an instant without an offset', async () => {
+    principalNow = staff(['audit.export']);
+    await expect(controller.export({ from: 'yesterday' }, res as never)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(fakeAudit.exportCsv).not.toHaveBeenCalled();
+  });
+});
