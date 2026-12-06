@@ -459,8 +459,17 @@ describe('attachments are uploaded to the comment and listed when clean', () => 
 
     as(users.A, ALL_LEADS);
     const full = await add();
-    for (let i = 0; i < 5; i += 1) await seedDocument(full.id);
+    const files: string[] = [];
+    for (let i = 0; i < 5; i += 1) files.push(await seedDocument(full.id));
     expect(await canAttach(full.id)).toBe(false);
+    // The fifth file still receives its bytes, and any of the five can be removed (documentId given).
+    expect(
+      await inRequest(() =>
+        withTx(db, scope, systemActor('test'), (tx) =>
+          policy.canAttach(scope, full.id, tx, files[4]),
+        ),
+      ),
+    ).toBe(true);
 
     await service.remove(dto.id, { expectedVersion: 1 }, randomUUID());
     expect(await canAttach(dto.id)).toBe(false);
