@@ -101,7 +101,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.skip != 'true' }}
     runs-on: ubuntu-24.04
-    # The unit suite alone takes about 14 minutes; 20 left no headroom (19m57s on PR #82, cancelled on PR #91).
+    # The API tests run in unit-api and the database tests in e2e; the rest of the unit suite stays here.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -148,8 +148,9 @@ jobs:
         run: pnpm lint
 
       # A pull request runs the unit tests of the changed packages and the packages that depend on them (the
-      # `packages` output, see tools/affected.mjs); everything else runs them all. Typecheck, lint and format stay
-      # whole-repo: they take about 4 minutes together and catch what selection cannot. A docs-only change skips them.
+      # `packages` output, see tools/affected.mjs); everything else runs them all. @bos/api runs in the unit-api job and
+      # @bos/db in the e2e job, so neither runs here. Typecheck, lint and format stay whole-repo. A docs-only change
+      # skips them.
       - name: Unit tests
         if: ${{ needs.changes.outputs.docs-only != 'true' }}
         env:
@@ -157,10 +158,19 @@ jobs:
           AFFECTED: ${{ needs.changes.outputs.packages }}
         run: |
           if [ "$FULL" = "true" ]; then
-            pnpm test
+            pnpm -r --filter '!@bos/api' --filter '!@bos/db' --if-present run test
           else
             args=()
-            for name in $AFFECTED; do args+=(--filter "$name"); done
+            for name in $AFFECTED; do
+              case "$name" in
+                '@bos/api' | '@bos/db') ;;
+                *) args+=(--filter "$name") ;;
+              esac
+            done
+            if [ "${#args[@]}" -eq 0 ]; then
+              echo "No unit tests for this job: @bos/api runs in unit-api, @bos/db in e2e."
+              exit 0
+            fi
             pnpm "${args[@]}" -r --if-present run test
           fi
 
@@ -246,6 +256,34 @@ jobs:
       # ZITADEL, Caddy and Postgres stack (compose `core` + `app` profiles, seeded), which this job does not
       # start; that needs the full stack and a local CA. Until a CI stack exists they run on the dev machine
       # only (CR-09), so a green `e2e` job here does not mean the browser login flows were exercised.
+
+  # The API's unit and integration tests (apps/api), beside `checks` instead of inside it, so a format, typecheck, lint
+  # or package test failure shows without waiting for them. Testcontainers starts the throw-away Postgres.
+  unit-api:
+    name: unit-api (api unit and integration tests)
+    needs: changes
+    if: ${{ needs.changes.outputs.full == 'true' || needs.changes.outputs.api == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11.29.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: API unit and integration tests
+        run: pnpm --filter @bos/api test
 
   # Builds the production Next.js app, then proves the dev-only persona pages are not in it.
   web:
@@ -449,7 +487,7 @@ jobs:
   ci-required:
     name: ci required
     if: ${{ always() }}
-    needs: [changes, checks, secrets, e2e, web, docker, ui]
+    needs: [changes, checks, secrets, e2e, web, docker, ui, unit-api]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

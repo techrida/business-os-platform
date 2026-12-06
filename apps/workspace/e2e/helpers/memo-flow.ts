@@ -1,3 +1,6 @@
+import { existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import path from 'node:path';
+
 import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
 import { timeAction } from './flow-timing';
@@ -17,21 +20,66 @@ const authOrigin = process.env.BOS_E2E_AUTH_ORIGIN ?? 'https://auth.localhost';
 export interface Signed {
   context: BrowserContext;
   page: Page;
+  /** True when this persona's saved signed-in state was reused and no sign-in page was opened. */
+  reused: boolean;
+}
+
+export interface SignInOptions {
+  /** Always sign in through the real form and save a new state. For specs that save a state file themselves or end
+   * the persona's sessions. */
+  fresh?: boolean;
+}
+
+/** A saved state older than this is not reused. Staff and portal sessions end after an hour idle. */
+export const SIGNED_IN_STATE_MAX_AGE_MS = 20 * 60_000;
+
+/** The storage-state file of one persona on one app origin, under the git-ignored .dev/ (BOS_E2E_SIGNED_IN_DIR moves it). */
+export function signedInStateFile(baseURL: string, key: string): string {
+  const dir =
+    process.env.BOS_E2E_SIGNED_IN_DIR ?? path.resolve(__dirname, '../../../../.dev/signed-in');
+  const host = new URL(baseURL).host.replace(/[^a-z0-9.-]/g, '_');
+  return path.join(dir, `${host}-${key}.json`);
 }
 
 /**
- * A fresh browser context (so cookies never leak between personas) signed in through the real
- * ZITADEL form, password and TOTP. The caller closes the context.
+ * A browser context of its own (cookies never leak between personas), signed in as the persona. A state this persona
+ * saved on this origin in the last 20 minutes is reused when it still opens the app; otherwise the real ZITADEL form
+ * signs in (password and TOTP) and the state is saved. The caller closes the context.
  */
-export async function signInAs(browser: Browser, baseURL: string, key: string): Promise<Signed> {
+export async function signInAs(
+  browser: Browser,
+  baseURL: string,
+  key: string,
+  options: SignInOptions = {},
+): Promise<Signed> {
   const who = persona(key);
+  const file = signedInStateFile(baseURL, key);
+  const appOrigin = new URL(baseURL).origin;
+  if (
+    options.fresh !== true &&
+    process.env.BOS_E2E_FRESH_SIGN_IN !== '1' &&
+    existsSync(file) &&
+    Date.now() - statSync(file).mtimeMs < SIGNED_IN_STATE_MAX_AGE_MS
+  ) {
+    const context = await browser.newContext({ baseURL, storageState: file });
+    const page = await context.newPage();
+    await page.goto('/');
+    await page.waitForLoadState('load');
+    if (new URL(page.url()).origin === appOrigin) return { context, page, reused: true };
+    await context.close();
+    rmSync(file, { force: true });
+  }
   // Override a runner's storageState so a portal vendor cannot pre-authenticate a staff context.
   const context = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
   const page = await context.newPage();
   await page.goto('/');
   await expect(page).toHaveURL((url) => url.origin === authOrigin, { timeout: 30_000 });
   await signInOnZitadel(page, who, new URL(baseURL).origin);
-  return { context, page };
+  mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  await context.storageState({ path: tmp });
+  renameSync(tmp, file);
+  return { context, page, reused: false };
 }
 
 export interface DraftMemo {

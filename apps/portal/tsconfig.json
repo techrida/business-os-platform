@@ -18,7 +18,8 @@
     "playwright.config.ts",
     "src",
     "e2e",
-    ".next/types/**/*.ts"
+    ".next/types/**/*.ts",
+    ".next-gate/types/**/*.ts"
   ],
   "exclude": ["node_modules"]
 }
