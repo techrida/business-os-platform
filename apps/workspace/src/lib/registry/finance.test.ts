@@ -32,18 +32,20 @@ const TAB_IDS = [
   'finance.my-record.payslips',
 ];
 const SETTINGS_IDS = ['books-defaults', 'posting-rules', 'report-layouts', 'stock-valuation'];
+// Rows whose page has shipped: F04 shows Ledger with its Chart of accounts tab.
+const SHIPPED = new Set(['finance.ledger', 'finance.ledger.accounts']);
 
 describe('Finance registry rows (F00)', () => {
-  it('declares the Finance sidebar entries, tabs and settings sections, none shown yet', () => {
+  it('declares the Finance sidebar entries, tabs and settings sections, shown only once shipped', () => {
     expect(FINANCE_NAV.map((row) => row.id)).toEqual(NAV_IDS);
     expect(FINANCE_NAV_TABS.map((row) => row.id)).toEqual(TAB_IDS);
     expect(FINANCE_SETTINGS.map((row) => row.id)).toEqual(SETTINGS_IDS);
     for (const row of FINANCE_NAV) {
-      expect(row.phase, row.id).toBe('later');
+      expect(row.phase, row.id).toBe(SHIPPED.has(row.id) ? 'P7' : 'later');
       expect(row.group, row.id).toBe('finance');
     }
     for (const row of [...FINANCE_NAV_TABS, ...FINANCE_SETTINGS])
-      expect(row.ready, row.id).toBe(false);
+      expect(row.ready, row.id).toBe(SHIPPED.has(row.id));
     for (const row of [...FINANCE_NAV, ...FINANCE_NAV_TABS]) expect(row.id).toMatch(/^finance\./);
     const hrefs = FINANCE_NAV_TABS.map((row) => row.href);
     expect(new Set(hrefs).size).toBe(hrefs.length);
