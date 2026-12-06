@@ -92,13 +92,13 @@ interface DeliveryRef {
   actor: Actor;
 }
 
-interface ClaimedRow {
+type ClaimedRow = {
   id: string;
   organization_id: string;
   subscription_id: string;
   event_id: string;
   attempts: number;
-}
+};
 
 interface DeliveryDetail {
   id: string;
@@ -127,6 +127,7 @@ function claimGuard(ref: DeliveryRef): SQL {
   if (ref.claimedAt === undefined)
     throw new Error(`webhook delivery ${ref.id} has no claim to guard`);
   return and(
+    eq(webhookDeliveries.tenantId, ref.tenantId),
     eq(webhookDeliveries.id, ref.id),
     eq(webhookDeliveries.status, 'sending'),
     eq(webhookDeliveries.attempts, ref.attempts),
