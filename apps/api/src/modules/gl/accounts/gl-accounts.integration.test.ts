@@ -494,3 +494,57 @@ describe('accounts in setup apply at once', () => {
     expect(retired.retiredAt).not.toBeNull();
   });
 });
+
+describe('template', () => {
+  it('loads the default chart once, marks every row as an example, links bank and expense accounts and sets the roles', async () => {
+    const w = await newWorld();
+    for (const name of ['Nabil current', 'Everest savings']) {
+      await createCompanyBankAccount(appPool, { ...w.scope, name });
+    }
+    for (const code of ['EX-1', 'EX-2']) await createExpenseAccount(appPool, { ...w.scope, code });
+    await createExpenseAccount(appPool, { ...w.scope, code: 'EX-3', status: 'retired' });
+
+    const res = response();
+    const loaded = (await controller.loadTemplate(
+      key(),
+      { template: 'default' },
+      res,
+    )) as GlAccountDto[];
+    expect(res.code).toBe(201);
+    expect(loaded).toHaveLength(DEFAULT_CHART.length + 4);
+    expect(DEFAULT_CHART).toHaveLength(42);
+    expect(loaded.every((a) => a.isExample)).toBe(true);
+    expect(loaded.filter((a) => a.code.startsWith('101')).map((a) => a.name)).toEqual([
+      'Everest savings',
+      'Nabil current',
+    ]);
+    expect(loaded.find((a) => a.code === '6100')?.name).toMatch(/^EX-1 /);
+
+    const { rows: links } = await ownerPool.query<{ owner_type: string; purpose: string }>(
+      `SELECT owner_type, purpose FROM app.gl_account_links WHERE tenant_id = $1 ORDER BY owner_type`,
+      [w.scope.tenantId],
+    );
+    expect(links).toEqual([
+      { owner_type: 'company_bank_account', purpose: 'bank' },
+      { owner_type: 'company_bank_account', purpose: 'bank' },
+      { owner_type: 'expense_account', purpose: 'expense' },
+      { owner_type: 'expense_account', purpose: 'expense' },
+    ]);
+    const withRole = DEFAULT_CHART.filter((row) => row.role !== null);
+    expect(await count(w, 'gl_account_roles')).toBe(withRole.length);
+    const roles = await controller.listRoles();
+    for (const row of withRole) {
+      expect(roles.find((r) => r.roleKey === row.role)?.account?.code, row.role!).toBe(row.code);
+    }
+
+    const again = await httpErrorOf(() =>
+      controller.loadTemplate(key(), { template: 'default' }, response()),
+    );
+    expect(again.getStatus()).toBe(409);
+    expect(bodyOf(again)).toMatchObject({
+      code: 'gl_chart_not_empty',
+      message: 'The chart already has accounts',
+    });
+    expect(await auditCount(w, 'gl.account.template_loaded', w.scope.organizationId)).toBe(1);
+  });
+});
