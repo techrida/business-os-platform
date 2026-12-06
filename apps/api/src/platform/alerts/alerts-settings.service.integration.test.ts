@@ -355,3 +355,24 @@ describe('the bot picture', () => {
     expect((await stored(scope, 'alerts.bot_avatar_url')).value).toBe('');
   });
 });
+describe('the server webhook', () => {
+  it('shows and uses the server webhook while none is saved', async () => {
+    const scope = await newTenant();
+    const { service, post } = build({
+      FIELD_ENC_KEYS: testCipherRing,
+      BOS_ALERTS_DISCORD_WEBHOOK_URL: 'https://192.0.2.20/api/webhooks/9/env-token',
+    });
+
+    const answer = await service.getSettings(scope, actor);
+    expect(answer).toMatchObject({ webhookSet: false, webhookSource: 'environment' });
+    expect(JSON.stringify(answer)).not.toContain('env-token');
+
+    await expect(service.sendTest(scope, actor)).resolves.toEqual({ ok: true, error: null });
+    expect(post.mock.calls[0]?.[1].href).toBe('https://192.0.2.20/api/webhooks/9/env-token');
+
+    const saved = await service.updateSettings(scope, actor, { webhookUrl: WEBHOOK });
+    expect(saved.webhookSource).toBe('settings');
+    await expect(service.sendTest(scope, actor)).resolves.toEqual({ ok: true, error: null });
+    expect(post.mock.calls[1]?.[1].href).toBe(WEBHOOK);
+  });
+});
