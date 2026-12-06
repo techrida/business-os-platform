@@ -44,6 +44,7 @@ import { VendorBankModule } from './modules/vendors/bank/bank.module';
 import { PartyImportsModule } from './modules/party-imports/party-imports.module';
 import { VendorsModule } from './modules/vendors/vendors.module';
 import { VerificationModule } from './modules/verification/verification.module';
+import { AlertsHttpModule } from './platform/alerts/alerts.http.module';
 import { AuditHttpModule } from './platform/audit/audit.module';
 import { AuthModule } from './platform/auth/auth.module';
 import { AuthzModule } from './platform/authz/authz.module';
@@ -86,6 +87,7 @@ import { UsersModule } from './platform/users/users.module';
     SettingsHttpModule,
     DocumentsModule,
     NotifyHttpModule,
+    AlertsHttpModule,
     UsersModule,
     AccessSettingsModule,
     DepartmentsAdminModule,
