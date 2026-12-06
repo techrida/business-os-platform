@@ -5,6 +5,7 @@ import {
   DEFAULT_TEMPLATE_SIGNATURE_BLOCK,
 } from '@bos/contracts';
 import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { choose, click, fill, mountForm } from '@/test/form-interactions';
@@ -248,4 +249,40 @@ it('buttons follow the status', async () => {
 
   await mountEdit(dto({ status: 'published', isDefault: true, version: 3 }));
   expect(shown()).toEqual(['Preview']);
+});
+
+it('Reload after a stale save shows the newer version from the server', async () => {
+  const template = dto();
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const render = (t: DocumentTemplateDto) =>
+    act(() =>
+      Promise.resolve(
+        root.render(
+          <TemplateEditor
+            mode="edit"
+            documentType="quotation"
+            initial={fromDto(t)}
+            fields={fields}
+            template={t}
+          />,
+        ),
+      ),
+    );
+  await render(template);
+  await fill(document.querySelector('input[name="name"]'), 'My edit');
+  actions.saveTemplateAction.mockResolvedValue({
+    ok: false,
+    message: 'Someone else changed this template. Reload to see their changes.',
+    stale: true,
+  });
+  await click(buttonNamed('Save draft'));
+  await click(buttonNamed('Reload'));
+  expect(router.refresh).toHaveBeenCalled();
+
+  await render({ ...template, name: 'Their edit', version: 2 });
+  expect(document.querySelector<HTMLInputElement>('input[name="name"]')?.value).toBe('Their edit');
+  expect(document.body.textContent).not.toContain('Someone else changed this template.');
+  await act(() => Promise.resolve(root.unmount()));
 });
