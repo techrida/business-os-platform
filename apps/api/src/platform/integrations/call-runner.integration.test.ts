@@ -26,7 +26,7 @@ import type { Db, DbTransaction } from '../db/db.module';
 import { TenantRunner } from '../db/tenant-run';
 import { systemActor, type TxScope, withTx } from '../db/tx';
 import type { NotifyService } from '../notify/notify.service';
-import { AdapterRetryableError, type IntegrationAdapter } from './adapter';
+import { AdapterPermanentError, AdapterRetryableError, type IntegrationAdapter } from './adapter';
 import { AdapterRegistry } from './adapter-registry';
 import { echoAdapter } from './adapters/echo.adapter';
 import { IntegrationCallRunner } from './call-runner';
@@ -50,6 +50,8 @@ const notify = { notifyRole: vi.fn() };
 
 /** The call ids the recorder adapter was run with; it fails retryably so the call comes back. */
 const seenCallIds: string[] = [];
+/** Runs inside `record` after the id is noted (R9). */
+let onRecord: (() => Promise<void>) | undefined;
 const recorderAdapter: IntegrationAdapter = {
   key: 'recorder',
   configSchema: z.strictObject({}),
@@ -58,10 +60,28 @@ const recorderAdapter: IntegrationAdapter = {
     record: {
       input: z.strictObject({}),
       output: z.strictObject({}),
-      run: (ctx) => {
+      run: async (ctx) => {
         seenCallIds.push(ctx.callId);
-        return Promise.reject(new AdapterRetryableError('try again'));
+        await onRecord?.();
+        throw new AdapterRetryableError('try again');
       },
+    },
+    /** A provider error that quotes the input back (K1). */
+    leak: {
+      input: z.strictObject({ token: z.string() }),
+      output: z.strictObject({}),
+      run: (_ctx, input) =>
+        Promise.reject(
+          new AdapterPermanentError(
+            `provider said: bad token ${(input as { token: string }).token}`,
+          ),
+        ),
+    },
+    /** A provider error longer than the column keeps (K3). */
+    long: {
+      input: z.strictObject({}),
+      output: z.strictObject({}),
+      run: () => Promise.reject(new AdapterPermanentError('x'.repeat(5000))),
     },
   },
   test: () => Promise.resolve(),
@@ -99,6 +119,25 @@ async function activeConnection(who: Who, name = `Echo ${randomUUID()}`): Promis
 async function queue(who: Who, connectionId: string, input: Record<string, unknown>) {
   const { callId } = await inTx(who, (tx) =>
     service.call(tx, connectionId, 'echo', input, { idempotencyKey: randomUUID() }),
+  );
+  return callId;
+}
+
+async function recorderConnection(who: Who): Promise<string> {
+  const c = await inTx(who, (tx) =>
+    service.createConnection(
+      tx,
+      { adapterKey: 'recorder', name: `Rec ${randomUUID()}`, config: {} },
+      who.userId,
+    ),
+  );
+  await service.testConnection(who.scope, actor, c.id);
+  return c.id;
+}
+
+async function queueOp(who: Who, connectionId: string, operation: string, input: unknown) {
+  const { callId } = await inTx(who, (tx) =>
+    service.call(tx, connectionId, operation, input, { idempotencyKey: randomUUID() }),
   );
   return callId;
 }
@@ -309,6 +348,51 @@ describe('the runner', () => {
     expect(seenCallIds).toEqual([callId, callId]);
   });
 
+  it('R8 with no keyring the job fails and no call is used up (L3 review)', async () => {
+    const a = await newTenant();
+    const connectionId = await activeConnection(a);
+    const callId = await queue(a, connectionId, { a: 1 });
+    const keyless = new IntegrationCallRunner(
+      db,
+      new AdapterRegistry(),
+      new IntegrationSecrets({} as unknown as CoreConfig),
+      notify as unknown as NotifyService,
+      alerts as unknown as AlertsService,
+      () => now,
+    );
+    await expect(keyless.runTenant(a.scope)).rejects.toThrow(
+      'integrations: FIELD_ENC_KEYS is not set in this process',
+    );
+    expect(await callRow(callId)).toMatchObject({ status: 'queued', attempts: 0 });
+  });
+
+  it('R9 a claimed call that another runner marked dead is not sent (L3 review)', async () => {
+    const a = await newTenant();
+    const connectionId = await recorderConnection(a);
+    const both = [
+      await queueOp(a, connectionId, 'record', {}),
+      await queueOp(a, connectionId, 'record', {}),
+    ];
+    seenCallIds.length = 0;
+    // While one call runs, another runner's sweep takes the other.
+    let other: string | undefined;
+    onRecord = async () => {
+      onRecord = undefined;
+      other = both.find((id) => id !== seenCallIds[0]);
+      await ownerPool.query(
+        `UPDATE app.integration_calls SET status = 'dead', claimed_at = NULL WHERE id = $1`,
+        [other],
+      );
+    };
+    try {
+      await expect(runner.runTenant(a.scope)).resolves.toMatchObject({ claimed: 2, retried: 1 });
+    } finally {
+      onRecord = undefined;
+    }
+    expect(seenCallIds).toHaveLength(1);
+    expect((await callRow(other!)).status).toBe('dead');
+  });
+
   it('R6 the runner touches only its tenant', async () => {
     const a = await newTenant();
     const b = await newTenant();
@@ -340,6 +424,20 @@ describe('credentials stay out', () => {
     );
     expect(events.rows.length).toBeGreaterThan(0);
     for (const r of events.rows) expect(r.t).not.toContain(SECRET);
+
+    // A reference that carries the credential is stored without it (L3 review).
+    const refCall = await queue(a, connectionId, { ref: `ref-${SECRET}` });
+    await runner.runTenant(a.scope);
+    const refRow = await callRow(refCall);
+    expect(refRow.status).toBe('succeeded');
+    expect(refRow.external_ref).toBe('ref-[redacted]');
+
+    // A provider error quoting the sealed input back keeps the input out (L3 review).
+    const rec = await recorderConnection(a);
+    const leakCall = await queueOp(a, rec, 'leak', { token: 'private-input-token-42' });
+    await runner.runTenant(a.scope);
+    const leakRow = await callRow(leakCall);
+    expect(leakRow.error).toBe('provider said: bad token [redacted]');
   });
 
   it('K2 credentials never reach a log line', async () => {
@@ -364,8 +462,7 @@ describe('credentials stay out', () => {
 
   it('K3 a long error is cut to 2 KiB', async () => {
     const a = await newTenant();
-    const connectionId = await activeConnection(a);
-    const callId = await queue(a, connectionId, { fail: 'permanent', message: 'x'.repeat(5000) });
+    const callId = await queueOp(a, await recorderConnection(a), 'long', {});
     await runner.runTenant(a.scope);
     expect(((await callRow(callId)).error as string).length).toBe(2048);
   });

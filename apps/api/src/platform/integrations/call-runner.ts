@@ -110,6 +110,8 @@ export class IntegrationCallRunner {
 
   /** One pass for one tenant: reclaim stale claims, claim due calls, run each, record the result. */
   async runTenant(scope: TxScope): Promise<CallRunResult> {
+    // No keyring: fail the job before claiming, so no queued call is used up (manual step x-s06, item 3).
+    this.secrets.assertReady();
     const now = this.clock();
     const actor = systemActor(INTEGRATIONS_CALL_ACTOR);
     const at = now.toISOString();
@@ -163,7 +165,9 @@ export class IntegrationCallRunner {
     for (const row of claimed) {
       const rowScope = { tenantId: scope.tenantId, organizationId: row.organization_id };
       try {
-        const { outcome, connection } = await this.run(rowScope, actor, row);
+        const ran = await this.run(rowScope, actor, row, now);
+        if (ran === null) continue; // no longer ours: the reclaim or dead sweep of another runner has it
+        const { outcome, connection } = ran;
         const finished = await withTx(this.db, rowScope, actor, (tx) =>
           this.finish(tx, rowScope, row, now, outcome),
         );
@@ -266,31 +270,52 @@ export class IntegrationCallRunner {
     return result;
   }
 
-  /** Step 2 for one call: load its connection, then run the adapter with no transaction open. */
+  /**
+   * Step 2 for one call: check the claim is still this runner's, load the connection, then run the adapter with no
+   * transaction open. Null when the claim is no longer ours (it went stale while earlier calls of the batch ran, or
+   * another runner reclaimed it or marked it dead): the call is not sent.
+   */
   private async run(
     rowScope: TxScope,
     actor: Actor,
     row: ClaimedRow,
-  ): Promise<{ outcome: Outcome; connection: ConnectionRow | undefined }> {
-    const connection = await withTx(
+    claimedAt: Date,
+  ): Promise<{ outcome: Outcome; connection: ConnectionRow | undefined } | null> {
+    if (this.clock().getTime() - claimedAt.getTime() >= STALE_CLAIM_MIN * 60_000) return null;
+    const loaded = await withTx(
       this.db,
       rowScope,
       actor,
-      async (tx) =>
-        (
-          await tx
-            .select()
-            .from(integrationConnections)
-            .where(
-              scoped(rowScope).where(
-                integrationConnections,
-                eq(integrationConnections.id, row.connection_id),
-              ),
-            )
-            .limit(1)
-        )[0],
+      async (tx) => {
+        const [mine] = await tx
+          .select({ id: integrationCalls.id })
+          .from(integrationCalls)
+          .where(
+            and(
+              scoped(rowScope).where(integrationCalls, eq(integrationCalls.id, row.id)),
+              eq(integrationCalls.status, 'running'),
+              eq(integrationCalls.attempts, row.attempts),
+              eq(integrationCalls.claimedAt, claimedAt),
+            ),
+          )
+          .limit(1);
+        if (mine === undefined) return null;
+        const [connection] = await tx
+          .select()
+          .from(integrationConnections)
+          .where(
+            scoped(rowScope).where(
+              integrationConnections,
+              eq(integrationConnections.id, row.connection_id),
+            ),
+          )
+          .limit(1);
+        return { connection };
+      },
       READ_ONLY,
     );
+    if (loaded === null) return null;
+    const { connection } = loaded;
     if (connection === undefined || connection.status === 'disabled') {
       return { outcome: { kind: 'dead', message: 'Connection is disabled.' }, connection };
     }
@@ -331,14 +356,14 @@ export class IntegrationCallRunner {
       };
     }
 
+    // Credentials, and the longer strings of the sealed input, never reach the staff-readable error.
+    const credentialStrings = secretStringsOf(ctx.credentials);
+    const hidden = [...credentialStrings, ...secretStringsOf(input).filter((s) => s.length >= 8)];
     let answer: { output: unknown; externalRef?: string };
     try {
       answer = await op.run(ctx, input);
     } catch (e) {
-      const message = redact(
-        e instanceof Error ? e.message : String(e),
-        secretStringsOf(ctx.credentials),
-      );
+      const message = redact(e instanceof Error ? e.message : String(e), hidden);
       const permanent = e instanceof AdapterPermanentError || e instanceof OutboundUrlRefusedError;
       return {
         outcome: {
@@ -353,14 +378,17 @@ export class IntegrationCallRunner {
         outcome: {
           kind: 'succeeded',
           output: op.output.parse(answer.output),
-          externalRef: answer.externalRef ?? null,
+          externalRef:
+            answer.externalRef === undefined
+              ? null
+              : redact(answer.externalRef, credentialStrings).slice(0, 200),
         },
         connection,
       };
     } catch (e) {
       const message = e instanceof ZodError ? 'The answer does not fit this operation.' : String(e);
       return {
-        outcome: { kind: 'dead', message: redact(message, secretStringsOf(ctx.credentials)) },
+        outcome: { kind: 'dead', message: redact(message, hidden) },
         connection,
       };
     }
