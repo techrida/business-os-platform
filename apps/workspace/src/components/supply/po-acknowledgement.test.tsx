@@ -39,8 +39,11 @@ const view = {
   reminderSentAt: null,
 };
 
-const render = async (can: (permission: string) => boolean): Promise<string> =>
-  renderToStaticMarkup(await PoAcknowledgementPanel({ purchaseOrderId: PO, can }));
+const render = async (
+  can: (permission: string) => boolean,
+  answerable = true,
+): Promise<string> =>
+  renderToStaticMarkup(await PoAcknowledgementPanel({ purchaseOrderId: PO, can, answerable }));
 
 beforeEach(() => {
   client.getPoAcknowledgement.mockReset();
@@ -69,6 +72,10 @@ describe('PoAcknowledgementPanel', () => {
     const reader = await render(() => false);
     expect(reader).toContain('Awaiting acknowledgement');
     expect(reader).not.toContain('Record acknowledgement');
+    // A closed or cancelled order no longer takes an answer: no button, even for an issuer.
+    const closed = await render((p) => p === 'procurement.po.issue', false);
+    expect(closed).toContain('Awaiting acknowledgement');
+    expect(closed).not.toContain('Record acknowledgement');
   });
 
   it('W3 shows cannot fulfil with the note', async () => {
