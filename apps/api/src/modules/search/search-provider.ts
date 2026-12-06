@@ -1,11 +1,16 @@
 // What one record type gives the global search (unit C06): its group, the permission that shows the group, and the
 // SELECT that finds its records. Modules register their provider with SearchService.registerProvider.
-import type { Permission } from '@bos/contracts';
+import { FUZZY_MIN_LENGTH, type Permission } from '@bos/contracts';
 import { customers } from '@bos/db';
-import { sql, type SQL } from 'drizzle-orm';
+import { or, sql, type SQL } from 'drizzle-orm';
 
 import type { Principal } from '../../platform/authz/principal';
-import type { SearchColumn } from '../../platform/list/search-page';
+import {
+  exactMatch,
+  fuzzyMatch,
+  similarity,
+  type SearchColumn,
+} from '../../platform/list/search-page';
 
 export interface SearchProvider {
   type: string;
@@ -18,7 +23,7 @@ export interface SearchProvider {
 }
 
 /** Builds one provider's SELECT with the six columns, matching exactly as the list search does. */
-export function searchFragment(_input: {
+export function searchFragment(input: {
   type: string;
   q: string;
   /** FROM and JOIN clause, for example sql`${leads}`. */
@@ -34,7 +39,11 @@ export function searchFragment(_input: {
   /** The reach condition, including tenant and entity. */
   reach: SQL;
 }): SQL {
-  throw new Error('not implemented');
+  const { q, columns } = input;
+  const exact = exactMatch(q, columns);
+  const match = q.length >= FUZZY_MIN_LENGTH ? (or(exact, fuzzyMatch(q, columns)) as SQL) : exact;
+  const rank = sql`(CASE WHEN ${exact} THEN 1.0 ELSE ${similarity(q, columns)} END)::real`;
+  return sql`SELECT ${input.type}::text AS "type", ${input.id} AS "id", ${input.title}::text AS "title", ${input.subtitle}::text AS "subtitle", ${input.status}::text AS "status", ${rank} AS "rank" FROM ${input.from} WHERE ${input.reach} AND (${match})`;
 }
 
 /**
