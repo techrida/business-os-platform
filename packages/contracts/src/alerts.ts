@@ -32,6 +32,7 @@ export const ALERT_RULE_LABELS: Record<AlertRule, string> = {
   'backup.stale': 'Backups are late',
   'database.growth': 'Fast database growth and the monthly size report',
   'storage.growth': 'Stored files are growing fast',
+  'webhooks.dead': 'A webhook delivery failed every retry',
 };
 
 /** The longest webhook address the page accepts. Sealed and base64-encoded it stays under the 2000 of the setting. */
