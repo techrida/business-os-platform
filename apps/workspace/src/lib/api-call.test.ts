@@ -25,7 +25,7 @@ const session: Session = {
 const fetchMock = vi.fn<typeof fetch>();
 const answer = (body: unknown, headers?: Record<string, string>): void => {
   fetchMock.mockImplementation(() =>
-    Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers })),
+    Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: headers ?? {} })),
   );
 };
 
