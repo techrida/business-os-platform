@@ -28,8 +28,8 @@ export const RfqAttachmentViewSchema = z.strictObject({
 export type RfqAttachmentView = z.infer<typeof RfqAttachmentViewSchema>;
 
 /** A revision carries the whole quotation again; the vendor must be the revised quotation's vendor. */
-export const ReviseQuotationBodySchema = RecordQuotationBodySchema;
-export type ReviseQuotationBody = z.infer<typeof ReviseQuotationBodySchema>;
+export const ReviseVendorQuotationBodySchema = RecordQuotationBodySchema;
+export type ReviseVendorQuotationBody = z.infer<typeof ReviseVendorQuotationBodySchema>;
 
 /** One shared file as an invited vendor sees it: no owner, scan state or internal id beyond the document id. */
 export const VendorPortalRfqFileSchema = z.strictObject({
