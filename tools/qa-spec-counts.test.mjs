@@ -52,7 +52,10 @@ function fakePlaywright(matches) {
 }
 
 const counts = (matches) =>
-  filterCounts({ root: '/repo/', filter: 'some-spec', skip: 'x', repeat: 1 }, fakePlaywright(matches));
+  filterCounts(
+    { root: '/repo/', filter: 'some-spec', skip: 'x', repeat: 1 },
+    fakePlaywright(matches),
+  );
 
 test('a filter matching only workspace specs counts the portal as 0 and passes', () => {
   const c = counts({ workspace: 4, portal: 0 });
