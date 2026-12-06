@@ -15,26 +15,68 @@ export const CYCLE_NEXT_PHASE: Readonly<
   moderation: 'released',
 };
 
+const hasDuplicate = (values: readonly (string | number)[]): boolean =>
+  new Set(values).size !== values.length;
+
 /** Problems of a template spec, in a fixed order; empty when it is valid. */
-export function validateTemplateSpec(_spec: PerformanceTemplateSpec): string[] {
-  throw new Error('not implemented');
+export function validateTemplateSpec(spec: PerformanceTemplateSpec): string[] {
+  const problems: string[] = [];
+  const { min, max, labels } = spec.ratingScale;
+  const questions = spec.sections.flatMap((s) => s.questions);
+  if (min < 0 || max > 10 || min >= max) {
+    problems.push('The rating scale must run upwards between 0 and 10.');
+  }
+  if (labels.some((l) => l.value < min || l.value > max)) {
+    problems.push('Rating labels must lie on the scale.');
+  }
+  if (hasDuplicate(labels.map((l) => l.value))) {
+    problems.push('Each rating value can have one label.');
+  }
+  if (hasDuplicate(spec.sections.map((s) => s.id))) {
+    problems.push('Section ids must be different.');
+  }
+  if (hasDuplicate(questions.map((q) => q.id))) {
+    problems.push('Question ids must be different.');
+  }
+  if (spec.sections.some((s) => hasDuplicate(s.answeredBy))) {
+    problems.push('A section lists the same answering part twice.');
+  }
+  if (questions.some((q) => q.kind === 'text' && q.weight !== null)) {
+    problems.push('Only rating questions can have a weight.');
+  }
+  const weights = questions.flatMap((q) => (q.weight === null ? [] : [q.weight]));
+  if (weights.length > 0 && Math.abs(weights.reduce((a, b) => a + b, 0) - 100) > 0.001) {
+    problems.push('Weights must add up to 100.');
+  }
+  if (!spec.sections.some((s) => s.answeredBy.some((p) => p === 'self' || p === 'manager'))) {
+    problems.push('At least one section must be answered by the employee or the manager.');
+  }
+  return problems;
 }
 
 /** Problems of a cycle's dates; empty when they are in order. */
-export function checkCycleDates(_c: {
+export function checkCycleDates(c: {
   periodStart: string;
   periodEnd: string;
   selfDue: string | null;
   managerDue: string | null;
   releaseOn: string | null;
 }): string[] {
-  throw new Error('not implemented');
+  const problems: string[] = [];
+  if (c.periodEnd < c.periodStart) problems.push('The period must end on or after its start.');
+  const due = [c.selfDue, c.managerDue, c.releaseOn].filter((d): d is string => d !== null);
+  if (due.some((d, i) => i > 0 && d < (due[i - 1] ?? d))) {
+    problems.push('Due dates must be in order: self-review, manager review, release.');
+  }
+  return problems;
 }
 
 /** The due date a review waits on at its status, for the cycle list item. */
 export function reviewDueOn(
-  _status: PerformanceReviewStatus,
-  _cycle: { selfDue: string | null; managerDue: string | null },
+  status: PerformanceReviewStatus,
+  cycle: { selfDue: string | null; managerDue: string | null },
 ): string | null {
-  throw new Error('not implemented');
+  if (status === 'not_started') return cycle.selfDue;
+  if (status === 'self_submitted') return cycle.managerDue;
+  return null;
 }
