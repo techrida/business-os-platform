@@ -35,6 +35,7 @@ export async function uploadPayoutProof(
   session: Session,
   file: {
     paymentRequestId: string;
+    idempotencyKey: string;
     filename: string;
     mime: string;
     size: number;
@@ -43,7 +44,7 @@ export async function uploadPayoutProof(
 ): Promise<string> {
   const startRes = await apiFetch(session, '/v1/payouts/proof-files', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', 'idempotency-key': file.idempotencyKey },
     body: JSON.stringify({
       paymentRequestId: file.paymentRequestId,
       filename: file.filename,

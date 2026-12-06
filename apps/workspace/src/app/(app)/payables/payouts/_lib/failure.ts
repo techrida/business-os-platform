@@ -12,12 +12,15 @@ const CODES: Record<string, string> = {
   PAYOUT_EXCEEDS_REQUEST: 'The amount is more than is left to pay on this request.',
   PAYOUT_ACCOUNT_CURRENCY: 'This bank account holds a different currency.',
   BANK_ACCOUNT_INVALID: 'This bank account is not an active account of your company.',
-  PAYOUT_LINES_INVALID: 'Check the amounts: each bill can appear once.',
+  PAYOUT_LINES_INVALID:
+    'Check the amounts and the exchange rate: each bill can appear once, and the payment must be worth at least NPR 0.01.',
   DUPLICATE_BANK_REFERENCE: 'Another payment from this account already has this reference.',
   PAYOUT_PROOF_INVALID: 'A proof file was not accepted. Upload it again.',
   PAYOUT_PROOF_REQUIRED: 'Add a proof file that has passed the virus scan before confirming.',
   PAYOUT_EXCEEDS_OPEN_ITEM: 'The bill has less left to pay than this payment.',
   PAYOUT_PENDING: 'Confirm, reject or withdraw the recorded payment first.',
+  PAYOUT_REVERSAL_OVERCLAIMS:
+    'Another payment request has claimed or paid what this payment released, so reversing it would ask for more than the bill has left. Sort out that request first, then reverse this payment.',
   sole_eligible_reason_required:
     'Nobody else can confirm this payment. Give a reason to confirm it yourself.',
   PERIOD_CLOSED: 'The accounting period of this date is closed.',

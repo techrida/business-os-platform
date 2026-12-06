@@ -111,6 +111,7 @@ function RecordPaymentForm({
             'content-type': file.type,
             'x-file-name': encodeURIComponent(file.name),
             'x-payment-request-id': request.id,
+            'idempotency-key': crypto.randomUUID(),
           },
           body: file,
         });

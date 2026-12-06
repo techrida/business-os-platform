@@ -17,7 +17,7 @@ const reply = (message: string, status: number): Response =>
  * Receives one proof file from the Record payment dialog and stores it through the API's two-step upload. A route
  * handler, not a server action, because a server action's body is capped far below the file limit. The file is the
  * raw request body with its own content type; the name travels percent-encoded in `x-file-name` and the payment
- * request in `x-payment-request-id`. The body is streamed on, never buffered. Route handlers run no layout, so this
+ * request in `x-payment-request-id`; the browser sends one Idempotency-Key per file, passed on to the API. The body is streamed on, never buffered. Route handlers run no layout, so this
  * checks the Origin, the session and the `payables.payout.record` grant itself (the API checks it again). Error text
  * is ours, never the API's.
  */
@@ -32,6 +32,10 @@ export async function POST(req: Request): Promise<Response> {
   const paymentRequestId = req.headers.get('x-payment-request-id') ?? '';
   if (!UUID.test(paymentRequestId)) {
     return reply('Open the payment request again before adding proof.', 400);
+  }
+  const idempotencyKey = req.headers.get('idempotency-key') ?? '';
+  if (!UUID.test(idempotencyKey)) {
+    return reply('Reload the page before adding proof.', 400);
   }
 
   let filename = '';
@@ -53,6 +57,7 @@ export async function POST(req: Request): Promise<Response> {
   try {
     const documentId = await uploadPayoutProof(session, {
       paymentRequestId,
+      idempotencyKey,
       filename,
       mime,
       size,
