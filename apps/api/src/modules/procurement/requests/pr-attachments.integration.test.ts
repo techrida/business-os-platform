@@ -444,6 +444,19 @@ describe('changing and removing', () => {
     ]);
   });
 
+  it('removing a file not yet scanned deletes its quarantined bytes after the commit', async () => {
+    const prId = await draft();
+    const documentId = await uploadedDoc(prId, 'quarantined');
+    const view = await link(prId, documentId);
+    const cleanup = vi.spyOn(docs, 'cleanupRemoved');
+    await service.remove(prId, view.id, randomUUID());
+    expect(cleanup).toHaveBeenCalledTimes(1);
+    expect(cleanup.mock.calls[0]?.[0].map((v) => [v.documentId, v.status])).toEqual([
+      [documentId, 'quarantined'],
+    ]);
+    cleanup.mockRestore();
+  });
+
   it('an emergency draft edited into a normal one keeps its files, unmarked as evidence', async () => {
     const prId = await emergencyDraft();
     const documentId = await uploadedDoc(prId);
