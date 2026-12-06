@@ -29,7 +29,13 @@ import {
   type Scope,
   type SubmitPaymentBody,
 } from '@bos/contracts';
-import { createParty, createPortalUser, createTenantWithEntity } from '@bos/db';
+import {
+  createParty,
+  createPortalUser,
+  createStaffUser,
+  createTenantWithEntity,
+  settings,
+} from '@bos/db';
 import { HttpException } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import { sql } from 'drizzle-orm';
@@ -67,6 +73,7 @@ import {
   drizzleCustomerPartyLoader,
   PaymentIntakeOwnerPolicy,
 } from '../payments/payment-owner.policy';
+import { notifyPaymentDecision } from '../payments/notify-decision';
 import { PaymentsService } from '../payments/payments.service';
 import { PortalCaller, PortalTxActor } from '../portal/portal.caller';
 import { PortalPaymentsController } from './portal-payments.controller';
@@ -129,6 +136,8 @@ interface World {
   /** Another customer of the same tenant, with its own portal user. */
   stranger: Principal;
   strangerParty: string;
+  /** A staff user of the default entity who decides payments. */
+  staff: string;
 }
 
 function customerPrincipal(
@@ -156,7 +165,7 @@ function customerPrincipal(
 }
 
 async function newWorld(): Promise<World> {
-  const { tenantId, organizationId } = await createTenantWithEntity(pool);
+  const { tenantId, organizationId, idpOrgId } = await createTenantWithEntity(pool);
   const scope = { tenantId, organizationId };
   const entityB = randomUUID();
   await withTx(db, scope, seedActor, (tx) =>
@@ -169,6 +178,7 @@ async function newWorld(): Promise<World> {
   const theirs = await createParty(pool, { tenantId, kind: 'customer' });
   const meUser = await createPortalUser(pool, { tenantId, idpOrgId: mine.idpOrgId });
   const strangerUser = await createPortalUser(pool, { tenantId, idpOrgId: theirs.idpOrgId });
+  const staff = await createStaffUser(pool, { tenantId, organizationId, idpOrgId });
   return {
     scope,
     entityB,
@@ -176,6 +186,7 @@ async function newWorld(): Promise<World> {
     party: mine.partyId,
     stranger: customerPrincipal(scope, strangerUser.userId, theirs.partyId, theirs.idpOrgId),
     strangerParty: theirs.partyId,
+    staff: staff.userId,
   };
 }
 
@@ -269,6 +280,86 @@ async function seedStaffPayment(w: World, party: string, documentId: string, amo
   };
   const actor = { kind: 'user' as const, id: w.me.userId, correlationId: `it-${randomUUID()}` };
   return staffPayments.submit(w.scope, actor, body, 'staff', randomUUID());
+}
+
+/** Turns outbound.payment_notices on or off for the world's entity (the next settings version). */
+async function switchNotices(w: World, on: boolean): Promise<void> {
+  await withTx(db, w.scope, seedActor, async (tx) => {
+    const { rows } = await tx.execute<{ next: number }>(sql`
+      SELECT coalesce(max(version), 0) + 1 AS next FROM app.settings
+       WHERE tenant_id = ${w.scope.tenantId} AND organization_id = ${w.scope.organizationId}
+         AND key = 'outbound.payment_notices'`);
+    await tx.insert(settings).values({
+      ...w.scope,
+      key: 'outbound.payment_notices',
+      version: rows[0]!.next,
+      value: on,
+    });
+  });
+}
+
+const staffActor = (w: World) => ({
+  kind: 'user' as const,
+  id: w.staff,
+  correlationId: `it-${randomUUID()}`,
+});
+
+async function versionOf(paymentId: string): Promise<number> {
+  const { rows } = await pool.query<{ version: number }>(
+    'SELECT version FROM app.payments WHERE id = $1',
+    [paymentId],
+  );
+  return rows[0]!.version;
+}
+
+/** Finance rejects the payment with `reason` at its current version. */
+async function rejectAs(w: World, paymentId: string, reason: string, key: string = randomUUID()) {
+  return staffPayments.reject(
+    w.scope,
+    staffActor(w),
+    paymentId,
+    { expectedVersion: await versionOf(paymentId), reason },
+    key,
+  );
+}
+
+async function verifyAs(w: World, paymentId: string) {
+  return staffPayments.verify(
+    w.scope,
+    staffActor(w),
+    paymentId,
+    { expectedVersion: await versionOf(paymentId) },
+    randomUUID(),
+  );
+}
+
+async function sharedOf(paymentId: string): Promise<boolean> {
+  const { rows } = await pool.query<{ shared: boolean }>(
+    'SELECT rejection_reason_shared AS shared FROM app.payments WHERE id = $1',
+    [paymentId],
+  );
+  return rows[0]!.shared;
+}
+
+async function emailOf(userId: string): Promise<string> {
+  const { rows } = await pool.query<{ email: string }>('SELECT email FROM app.users WHERE id = $1', [
+    userId,
+  ]);
+  return rows[0]!.email;
+}
+
+/** The audit actions recorded on one payment, read as the owner (bos_app cannot read the audit schema). */
+async function auditActionsOf(paymentId: string): Promise<string[]> {
+  const owner = new Pool({ connectionString: testDb.ownerUrl, max: 1 });
+  try {
+    const { rows } = await owner.query<{ action: string; entity_type: string }>(
+      'SELECT action, entity_type FROM audit.audit_events WHERE entity_id = $1 ORDER BY id',
+      [paymentId],
+    );
+    return rows.filter((r) => r.entity_type === 'payments').map((r) => r.action);
+  } finally {
+    await owner.end();
+  }
 }
 
 async function paymentRows(tenantId: string) {
@@ -591,5 +682,24 @@ describe('GET /v1/portal/payments', () => {
     const page2 = await listAs(w.me, { page: '2', limit: '2' });
     expect(page2.map((p) => p.id)).toEqual([first.id]);
     expect(await refusal(listAs(w.me, { offset: '0' }))).toMatch(/^400 /);
+  });
+});
+
+describe('payment decision notices (C18)', () => {
+  beforeEach(() => {
+    paymentNotify.notifyUser.mockClear();
+    paymentNotify.notifyEmail.mockClear();
+    paymentNotify.nudge.mockClear();
+  });
+
+  it('with the switch off, a rejection sends no customer notice and shows no reason', async () => {
+    const w = await newWorld();
+    const { id } = await submitAs(w.me, bodyOf(await cleanProof(w.me)));
+    await rejectAs(w, id, 'Slip unreadable');
+    expect(paymentNotify.notifyEmail).not.toHaveBeenCalled();
+    expect(await sharedOf(id)).toBe(false);
+    const [item] = await listAs(w.me);
+    expect(item?.rejectionReason).toBeNull();
+    expect(await auditActionsOf(id)).not.toContain('payment.rejection_notified');
   });
 });
