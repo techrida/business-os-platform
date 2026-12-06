@@ -43,11 +43,25 @@ export class GlPosterService {
     private readonly notify: NotifyService,
   ) {}
 
-  postOne(scope: TxScope, postingEventId: string): Promise<'posted' | 'exception' | 'skipped'> {
-    // Default (eager) options: the tenant audit chain lock comes before every row lock below (R-77 amendment).
-    return this.tenants.runInTenant(scope, systemActor(GL_POST_ACTOR_JOB), (tx) =>
-      this.postInTx(tx, scope, postingEventId),
-    );
+  async postOne(
+    scope: TxScope,
+    postingEventId: string,
+  ): Promise<'posted' | 'exception' | 'skipped'> {
+    const actor = systemActor(GL_POST_ACTOR_JOB);
+    try {
+      // Default (eager) options: the tenant audit chain lock comes before every row lock below (R-77 amendment).
+      return await this.tenants.runInTenant(scope, actor, (tx) =>
+        this.postInTx(tx, scope, postingEventId),
+      );
+    } catch (error) {
+      // A database rule refused the journal and the posting rolled back. Record why in a new transaction, so the
+      // event becomes one exception instead of failing again on every sweep (lead ruling on F06 Q2).
+      const refusal = refusalOf(error);
+      if (refusal === undefined) throw error;
+      return this.tenants.runInTenant(scope, actor, (tx) =>
+        this.refusedInTx(tx, scope, postingEventId, refusal),
+      );
+    }
   }
 
   /**
@@ -199,16 +213,33 @@ export class GlPosterService {
 
     const built = await this.builder.build(tx, scope, books, row, event, accountingDate);
     if ('nothingToPost' in built) {
-      await tx.insert(postingExceptions).values({
-        ...scope,
-        postingEventId: row.id,
-        generation: books.generation,
-        code: 'NO_RULE',
+      const ignored = {
+        code: 'NO_RULE' as const,
         detail: { eventType: event.eventType, nothingToPost: 'true' },
-        status: 'ignored_with_reason',
+        status: 'ignored_with_reason' as const,
         reason: 'Nothing to post: this event moves no ledger amount',
         resolvedAt: new Date(),
-      });
+      };
+      // An earlier attempt may have left an open exception; it becomes the ignored row, so none stays open.
+      const [closed] = await tx
+        .update(postingExceptions)
+        .set({ ...ignored, updatedAt: new Date() })
+        .where(
+          scoped(scope).where(
+            postingExceptions,
+            and(
+              eq(postingExceptions.postingEventId, row.id),
+              eq(postingExceptions.generation, books.generation),
+              eq(postingExceptions.status, 'open'),
+            ),
+          ),
+        )
+        .returning({ id: postingExceptions.id });
+      if (closed === undefined) {
+        await tx
+          .insert(postingExceptions)
+          .values({ ...scope, postingEventId: row.id, generation: books.generation, ...ignored });
+      }
       return 'skipped';
     }
     if (!built.ok) {
@@ -295,9 +326,9 @@ export class GlPosterService {
         glAccountId: line.glAccountId,
         debitNpr: line.side === 'debit' ? line.amountNpr : '0',
         creditNpr: line.side === 'credit' ? line.amountNpr : '0',
-        currency: event.currency,
+        currency: line.currency ?? event.currency,
         amount: line.amount,
-        fxRate: event.fxRate,
+        fxRate: line.fxRate ?? event.fxRate,
         componentKey: line.componentKey,
         accountingDate,
         generation: books.generation,
@@ -323,6 +354,47 @@ export class GlPosterService {
   }
 
   /** One open exception per event and generation; a repeat counts the attempt and sends no second notice. */
+  /** The refusal's exception, in postOne's lock order; skipped if the event got its journal meanwhile. */
+  private async refusedInTx(
+    tx: DbTransaction,
+    scope: TxScope,
+    postingEventId: string,
+    refusal: Record<string, string>,
+  ): Promise<'exception' | 'skipped'> {
+    await lockBooks(tx, scope, 'share');
+    const books = await readBooks(tx, scope);
+    if (books.state === 'setup' || books.generation === 0) return 'skipped';
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${'gl-post:' + postingEventId}, 0))`,
+    );
+    const [row] = await tx
+      .select()
+      .from(postingEvents)
+      .where(scoped(scope).where(postingEvents, eq(postingEvents.id, postingEventId)));
+    if (row === undefined) return 'skipped';
+    const [posted] = await tx
+      .select({ id: journals.id })
+      .from(journals)
+      .where(
+        scoped(scope).where(
+          journals,
+          and(eq(journals.postingEventId, row.id), eq(journals.generation, books.generation)),
+        ),
+      )
+      .limit(1);
+    if (posted !== undefined) return 'skipped';
+    const event = row.schemaVersion === 2 ? PostingEventV2Schema.parse(row.payload) : null;
+    return this.exception(
+      tx,
+      scope,
+      row,
+      books.generation,
+      event,
+      'POSTING_REFUSED_BY_DATABASE',
+      refusal,
+    );
+  }
+
   private async exception(
     tx: DbTransaction,
     scope: TxScope,
@@ -370,6 +442,27 @@ export class GlPosterService {
 }
 
 const POSTING_OWNERS = ['finance', 'supply', 'people', 'commercial'] as const;
+
+/** Foreign key, numeric out of range, check: the database rules a journal can break that retrying won't fix. */
+const REFUSAL_STATES: ReadonlySet<string> = new Set(['23503', '22003', '23514']);
+
+/** `{ sqlState, constraint? }` of a database refusal, also when drizzle wraps the pg error; otherwise undefined. */
+function refusalOf(error: unknown): Record<string, string> | undefined {
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && typeof current === 'object' && current !== null; depth += 1) {
+    const { code, constraint, cause } = current as {
+      code?: unknown;
+      constraint?: unknown;
+      cause?: unknown;
+    };
+    if (typeof code === 'string') {
+      if (!REFUSAL_STATES.has(code)) return undefined;
+      return typeof constraint === 'string' ? { sqlState: code, constraint } : { sqlState: code };
+    }
+    current = cause;
+  }
+  return undefined;
+}
 
 /** The day an event belongs to: its accounting date, or for an as-built event its creation day in Kathmandu. */
 const EVENT_DATE = sql`coalesce(pe.accounting_date, (pe.created_at AT TIME ZONE 'Asia/Kathmandu')::date)`;

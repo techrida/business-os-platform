@@ -49,6 +49,9 @@ export interface BuiltLine {
   side: GlSide;
   amountNpr: string;
   amount: string;
+  /** A reversal line's own currency and rate (the original line's); otherwise the event's. */
+  currency?: string;
+  fxRate?: string;
   componentKey: string | null;
   memo: string | null;
   dims: {
@@ -138,7 +141,7 @@ export class JournalBuilder {
       originalId = original?.id ?? null;
     }
     if (event.reverses !== undefined || originalId !== null) {
-      return this.reversal(tx, scope, books, event, originalId);
+      return this.reversal(tx, scope, books, event, originalId, accountingDate);
     }
 
     if (event.components.length === 0) return { ok: true, nothingToPost: true };
@@ -288,6 +291,7 @@ export class JournalBuilder {
     books: BooksView,
     event: PostingEventV2,
     originalId: string | null,
+    accountingDate: string,
   ): Promise<BuiltJournal> {
     if (originalId === null) {
       return {
@@ -336,6 +340,26 @@ export class JournalBuilder {
         ),
       )
       .orderBy(asc(journalLines.lineNo));
+    // J5 refuses a line on an account that is retired, not postable or not in force on the reversal's date; say so as
+    // an exception instead of letting the insert fail and the event come back every sweep.
+    const unusable = rows.find(
+      ({ account }) =>
+        account.status !== 'active' ||
+        !account.isPostable ||
+        account.effectiveFrom > accountingDate ||
+        (account.effectiveTo !== null && account.effectiveTo <= accountingDate),
+    );
+    if (unusable !== undefined) {
+      return {
+        ok: false,
+        code: 'NO_ACCOUNT',
+        detail: {
+          eventType: event.eventType,
+          originalEventId: originalId,
+          glAccountId: unusable.account.id,
+        },
+      };
+    }
     const lines: BuiltLine[] = rows.map(({ line, account }) => {
       const wasDebit = parseMoney(line.debitNpr).gt(0);
       const dims: Dims = {};
@@ -352,6 +376,8 @@ export class JournalBuilder {
         side: flip(wasDebit ? 'debit' : 'credit'),
         amountNpr: wasDebit ? line.debitNpr : line.creditNpr,
         amount: line.amount,
+        currency: line.currency,
+        fxRate: line.fxRate,
         componentKey: line.componentKey,
         memo: line.memo,
         dims,
