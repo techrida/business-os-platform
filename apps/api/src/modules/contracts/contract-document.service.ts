@@ -17,6 +17,7 @@ import { AuditService } from '../../platform/audit/audit.service';
 import { scopeWhereFor } from '../../platform/authz/authz.service';
 import type { Principal } from '../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
+import { withIdempotency } from '../../platform/db/idempotency';
 import { READ_ONLY, withTx } from '../../platform/db/tx';
 import { DocumentsService } from '../../platform/documents/documents.service';
 import { MAX_RENDER_ATTEMPTS } from '../quotations/render/render-retry';
@@ -122,39 +123,62 @@ export class ContractDocumentService {
     }
   }
 
-  /** Puts a given-up render back in the queue: 202 `{ state: 'queued' }`; 409 when there is nothing to retry. */
-  async retry(contractId: string, versionId: string): Promise<ContractPdfRetryDto> {
+  /**
+   * Puts a given-up render back in the queue: 202 `{ state: 'queued' }`; 409 when there is nothing to retry. A replay
+   * of the same Idempotency-Key answers the first 202 again instead of a 409.
+   */
+  async retry(
+    contractId: string,
+    versionId: string,
+    idempotencyKey: string,
+  ): Promise<ContractPdfRetryDto> {
     const { scope, actor, principal } = this.caller.current();
     assertStaff(principal);
-    await withTx(this.db, scope, actor, async (tx) => {
-      const head = await this.head(tx, principal, contractId, versionId, 'contract.draft');
-      if (head === undefined) throw versionNotFound();
-      if (!givenUp(head) || (NOT_RENDERABLE as readonly string[]).includes(head.status)) {
-        throw pdfRetryNotNeeded();
-      }
-      const moved = await tx
-        .update(contractVersions)
-        .set({ renderState: 'none', renderAttempts: 0, updatedAt: new Date() })
-        .where(
-          and(
-            eq(contractVersions.tenantId, head.tenantId),
-            eq(contractVersions.organizationId, head.organizationId),
-            eq(contractVersions.id, versionId),
-            eq(contractVersions.renderState, 'failed'),
-            gte(contractVersions.renderAttempts, MAX_RENDER_ATTEMPTS),
-            notInArray(contractVersions.status, [...NOT_RENDERABLE]),
-          ),
-        )
-        .returning({ id: contractVersions.id });
-      if (moved.length !== 1) throw pdfRetryNotNeeded();
-      await this.audit.record(tx, {
-        action: 'contract_version.pdf_retry_requested',
-        entityType: 'contract_versions',
-        entityId: versionId,
-        before: { renderState: 'failed', renderAttempts: head.renderAttempts },
-        after: { renderState: 'none', renderAttempts: 0 },
-      });
+    const done = await withTx(this.db, scope, actor, (tx) =>
+      withIdempotency(
+        tx,
+        { command: 'contract.pdf_retry', key: idempotencyKey, body: { contractId, versionId } },
+        async () => {
+          await this.requeue(tx, principal, contractId, versionId);
+          return { status: 202, response: { state: 'queued' as const } };
+        },
+      ),
+    );
+    return done.response;
+  }
+
+  private async requeue(
+    tx: DbTransaction,
+    principal: Principal,
+    contractId: string,
+    versionId: string,
+  ): Promise<void> {
+    const head = await this.head(tx, principal, contractId, versionId, 'contract.draft');
+    if (head === undefined) throw versionNotFound();
+    if (!givenUp(head) || (NOT_RENDERABLE as readonly string[]).includes(head.status)) {
+      throw pdfRetryNotNeeded();
+    }
+    const moved = await tx
+      .update(contractVersions)
+      .set({ renderState: 'none', renderAttempts: 0, updatedAt: new Date() })
+      .where(
+        and(
+          eq(contractVersions.tenantId, head.tenantId),
+          eq(contractVersions.organizationId, head.organizationId),
+          eq(contractVersions.id, versionId),
+          eq(contractVersions.renderState, 'failed'),
+          gte(contractVersions.renderAttempts, MAX_RENDER_ATTEMPTS),
+          notInArray(contractVersions.status, [...NOT_RENDERABLE]),
+        ),
+      )
+      .returning({ id: contractVersions.id });
+    if (moved.length !== 1) throw pdfRetryNotNeeded();
+    await this.audit.record(tx, {
+      action: 'contract_version.pdf_retry_requested',
+      entityType: 'contract_versions',
+      entityId: versionId,
+      before: { renderState: 'failed', renderAttempts: head.renderAttempts },
+      after: { renderState: 'none', renderAttempts: 0 },
     });
-    return { state: 'queued' };
   }
 }

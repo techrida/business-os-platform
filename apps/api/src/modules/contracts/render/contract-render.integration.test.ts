@@ -8,7 +8,7 @@
 // Needs Docker. Run: pnpm --filter @bos/api exec vitest run src/modules/contracts/render/contract-render.integration.test.ts
 import 'reflect-metadata';
 
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -76,6 +76,8 @@ const BLOCKS: TemplateBlock[] = [
 let testDb: TestDatabase;
 let ownerPool: Pool;
 let appPool: Pool;
+/** bos_system: skips row-level security, as the worker's tenant list does (TenantRunner, 0312). */
+let systemPool: Pool;
 let db: QuotationFixtureDb;
 let f: QuotationFixture;
 let scopeA: TxScope;
@@ -114,7 +116,9 @@ const caller = {
 beforeAll(async () => {
   testDb = await createTestDatabase();
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  // RLS-bypassing app role, as the quotation render test: the link reads documents outside a request scope.
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 8 });
+  systemPool = new Pool({ connectionString: testDb.systemUrl, max: 1 });
   db = drizzle({ client: appPool });
   f = await seedQuotationFixture(db);
   scopeA = { tenantId: f.tenantId, organizationId: f.entityId };
@@ -133,7 +137,7 @@ beforeAll(async () => {
   const audit = new AuditService(db);
   sweeper = new ContractRenderSweeper(
     db,
-    new TenantRunner(db),
+    new TenantRunner(db, drizzle({ client: systemPool })),
     documents,
     audit,
     pdf,
@@ -156,6 +160,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await appPool?.end();
+  await systemPool?.end();
   await ownerPool?.end();
   await testDb?.drop();
   if (storageRoot) await rm(storageRoot, { recursive: true, force: true });
@@ -326,12 +331,19 @@ describe('contract render', () => {
     expect(unavailable.status).toBe(503);
     expect(unavailable.body).toMatchObject({ code: 'contract_pdf_unavailable' });
 
-    expect(await documentService.retry(contractId, versionId)).toEqual({ state: 'queued' });
+    const retryKey = randomUUID();
+    expect(await documentService.retry(contractId, versionId, retryKey)).toEqual({
+      state: 'queued',
+    });
     const requeued = await renderRow(versionId);
     expect(requeued.render_state).toBe('none');
     expect(requeued.render_attempts).toBe(0);
+    // A lost 202 retried with the same key answers the same 202.
+    expect(await documentService.retry(contractId, versionId, retryKey)).toEqual({
+      state: 'queued',
+    });
 
-    const again = await refusal(documentService.retry(contractId, versionId));
+    const again = await refusal(documentService.retry(contractId, versionId, randomUUID()));
     expect(again.status).toBe(409);
     expect(again.body).toMatchObject({ code: 'contract_pdf_retry_not_needed' });
   });

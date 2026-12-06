@@ -28,6 +28,7 @@ import {
   Res,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import type { z } from 'zod';
 
 import { Can } from '../../platform/authz/decorators';
 import { setTotalCount } from '../../platform/list';
@@ -46,6 +47,15 @@ export class ContractsController {
     private readonly submitting: ContractSubmitService,
     private readonly documents: ContractDocumentService,
   ) {}
+
+  /**
+   * The body of a write on an existing contract. A bad body is still a 400, but only after the contract is read in
+   * the caller's entity and scope, so a contract out of reach answers 404 whatever was sent (the cross-tenant rule).
+   */
+  private async bodyFor<T>(id: string, schema: z.ZodType<T>, body: unknown): Promise<T> {
+    if (!schema.safeParse(body).success) await this.contracts.detail(id);
+    return parseOr400(schema, body);
+  }
 
   /** 200 with a bare array of ContractListItem, newest first; X-Total-Count is all matches, not this page. */
   @Get()
@@ -84,7 +94,7 @@ export class ContractsController {
   /** 200 with the ContractDto. 404; 409 `contract_version_not_editable`, `conflict`; 400 `unknown_merge_field`. */
   @Patch(':id/versions/:vid')
   @Can('contract.draft')
-  update(
+  async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('vid', ParseUUIDPipe) versionId: string,
     @Headers('idempotency-key') idempotencyKey: string | undefined,
@@ -94,7 +104,7 @@ export class ContractsController {
     return this.drafting.update(
       id,
       versionId,
-      parseOr400(UpdateContractVersionBodySchema, body),
+      await this.bodyFor(id, UpdateContractVersionBodySchema, body),
       key,
     );
   }
@@ -103,7 +113,7 @@ export class ContractsController {
   @Post(':id/versions/:vid/submit')
   @HttpCode(200)
   @Can('contract.submit')
-  submit(
+  async submit(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('vid', ParseUUIDPipe) versionId: string,
     @Headers('idempotency-key') idempotencyKey: string | undefined,
@@ -113,7 +123,7 @@ export class ContractsController {
     return this.submitting.submit(
       id,
       versionId,
-      parseOr400(SubmitContractVersionBodySchema, body),
+      await this.bodyFor(id, SubmitContractVersionBodySchema, body),
       key,
     );
   }
@@ -122,7 +132,7 @@ export class ContractsController {
   @Post(':id/versions/:vid/discard')
   @HttpCode(200)
   @Can('contract.draft')
-  discard(
+  async discard(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('vid', ParseUUIDPipe) versionId: string,
     @Headers('idempotency-key') idempotencyKey: string | undefined,
@@ -132,7 +142,7 @@ export class ContractsController {
     return this.drafting.discard(
       id,
       versionId,
-      parseOr400(SubmitContractVersionBodySchema, body),
+      await this.bodyFor(id, SubmitContractVersionBodySchema, body),
       key,
     );
   }
@@ -140,26 +150,30 @@ export class ContractsController {
   /** 201 with the ContractDto and its new draft version. 404; 409 `contract_version_live`, `contract_not_revisable`. */
   @Post(':id/revise')
   @Can('contract.draft')
-  revise(
+  async revise(
     @Param('id', ParseUUIDPipe) id: string,
     @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Body() body: unknown,
   ): Promise<ContractDto> {
     const key = requireIdempotencyKey(idempotencyKey);
-    return this.drafting.revise(id, parseOr400(ReviseContractBodySchema, body), key);
+    return this.drafting.revise(id, await this.bodyFor(id, ReviseContractBodySchema, body), key);
   }
 
   /** 200 with the ContractDto, now terminated. 404; 409 `contract_not_active`, `conflict`. */
   @Post(':id/terminate')
   @HttpCode(200)
   @Can('contract.terminate')
-  terminate(
+  async terminate(
     @Param('id', ParseUUIDPipe) id: string,
     @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Body() body: unknown,
   ): Promise<ContractDto> {
     const key = requireIdempotencyKey(idempotencyKey);
-    return this.contracts.terminate(id, parseOr400(TerminateContractBodySchema, body), key);
+    return this.contracts.terminate(
+      id,
+      await this.bodyFor(id, TerminateContractBodySchema, body),
+      key,
+    );
   }
 
   /**
@@ -183,7 +197,8 @@ export class ContractsController {
   retryPdf(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('vid', ParseUUIDPipe) versionId: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
   ): Promise<ContractPdfRetryDto> {
-    return this.documents.retry(id, versionId);
+    return this.documents.retry(id, versionId, requireIdempotencyKey(idempotencyKey));
   }
 }
