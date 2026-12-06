@@ -3037,6 +3037,36 @@ describe('X-W01 draft preview', () => {
     expect(read.steps.every((s) => s.eligibleUserIds.length === 0)).toBe(true);
   });
 
+  it('names the person of a planned step only to callers who may act', async () => {
+    me = U.founder;
+    resetRoles();
+    const spec = {
+      documentType: 'xw01_named',
+      steps: [{ id: 'named', kind: 'user', user: U.fin, reason: 'Named person' }],
+    };
+    await admin.createWorkflow({ key: 'xw01_named', name: 'Named', spec });
+    await publishSeconded('xw01_named', 1);
+    const both = () =>
+      Promise.all([
+        service.preview(scope, 'xw01_named', {}, [U.requester]),
+        preview({ documentType: 'xw01_named', version: 1 }),
+      ]);
+
+    me = U.requester;
+    grants = new Map<Permission, Scope>([
+      ['approvals.requests.read', 'all'],
+      ['approvals.definitions.read', 'all'],
+    ]);
+    for (const plan of await both()) {
+      expect(plan.steps).toHaveLength(1);
+      expect(plan.steps[0]).not.toHaveProperty('userId');
+      expect(plan.steps[0]?.eligibleUserIds).toEqual([]);
+    }
+
+    grants = allGrants;
+    for (const plan of await both()) expect(plan.steps[0]?.userId).toBe(U.fin);
+  });
+
   it('plans a stored draft whose user step names no user id as blocked, not a server error', async () => {
     me = U.founder;
     resetRoles();
