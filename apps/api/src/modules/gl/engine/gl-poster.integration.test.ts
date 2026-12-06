@@ -554,3 +554,54 @@ describe('an event becomes one journal', () => {
     expect(lines[1]).toMatchObject({ customerPartyId: null, openItemId: null });
   });
 });
+
+describe('no rule becomes one exception', () => {
+  it('an event with no rule becomes one open exception and one finance notice; the command is unaffected', async () => {
+    const w = await newWorld();
+    await seedRuleSet(w, STANDARD_RULES.slice(0, 2));
+    const eventId = await recordV2(w, testEvent(w));
+    expect(await poster.postOne(w.scope, eventId)).toBe('exception');
+
+    const [x, ...more] = await exceptionsOf(w, eventId);
+    expect(more).toEqual([]);
+    expect(x).toMatchObject({
+      status: 'open',
+      code: 'NO_RULE',
+      attempts: 1,
+      detail: { eventType: TEST_EVENT, componentKey: C3 },
+    });
+    const notices = await noticesOf(w, `gl.exception:${x!.id}`);
+    expect(notices.map((n) => n.user_id)).toEqual([...w.finance].sort());
+    for (const n of notices) {
+      expect(n).toMatchObject({
+        title: 'A document could not be posted',
+        link: '/accounting/exceptions',
+      });
+      expect(n.body).toMatch(new RegExp(`: No posting rule covers ${C3} on `));
+    }
+    const stored = await read(w, (tx) =>
+      tx.select({ id: postingEvents.id }).from(postingEvents).where(eq(postingEvents.id, eventId)),
+    );
+    expect(stored).toHaveLength(1);
+    expect(await journalsOf(w, eventId)).toEqual([]);
+
+    expect(await poster.postOne(w.scope, eventId)).toBe('exception');
+    expect((await exceptionsOf(w, eventId))[0]?.attempts).toBe(2);
+    expect(await financeNotices(w)).toHaveLength(2);
+  });
+
+  it('a later rule set posts the event and resolves the exception', async () => {
+    const w = await newWorld();
+    await seedRuleSet(w, STANDARD_RULES.slice(0, 2));
+    const eventId = await recordV2(w, testEvent(w));
+    expect(await poster.postOne(w.scope, eventId)).toBe('exception');
+    expect(await candidates(w)).toEqual([]);
+
+    await seedRuleSet(w, STANDARD_RULES, { effectiveFrom: '2001-01-01' });
+    expect(await candidates(w)).toEqual([eventId]);
+    expect(await poster.postOne(w.scope, eventId)).toBe('posted');
+    const [x] = await exceptionsOf(w, eventId);
+    expect(x?.status).toBe('resolved');
+    expect(x?.resolvedAt).not.toBeNull();
+  });
+});
