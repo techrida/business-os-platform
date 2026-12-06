@@ -1,0 +1,128 @@
+// Integration tests for the audit search, paging, detail, action list and export of AuditService (unit X-S01): a
+// real database (needs Docker). Every test seeds its own tenant, so counts are exact. Reads run with no request and
+// no tenant on the pool: the service opens its own read-only transaction (R-07).
+// Run with: pnpm --filter @bos/api exec vitest run src/platform/audit/audit-search.test.ts
+import { randomUUID } from 'node:crypto';
+
+import { type AuditEventDto, PERMISSIONS, type Permission, type Scope } from '@bos/contracts';
+import { createStaffUser, createTenantWithEntity, type TenantWithEntity } from '@bos/db';
+import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import type { Principal } from '../authz/principal';
+import type { Db, DbTransaction } from '../db/db.module';
+import { type Actor, READ_ONLY, systemActor, type TxScope, withTx } from '../db/tx';
+import {
+  AUDIT_ID_MAX,
+  type AuditRecordInput,
+  AuditService,
+  decodeAuditCursor,
+  encodeAuditCursor,
+} from './audit.service';
+
+let testDb: TestDatabase;
+let appPool: Pool;
+let db: Db;
+let service: AuditService;
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  appPool = new Pool({ connectionString: testDb.appUrl, max: 5 });
+  db = drizzle({ client: appPool });
+  service = new AuditService(db);
+}, 180_000);
+
+afterAll(async () => {
+  await appPool?.end();
+  await testDb?.drop();
+});
+
+const write = (s: TxScope, actor: Actor, e: AuditRecordInput) =>
+  withTx(db, s, actor, (tx) => service.record(tx, e));
+const userActor = (id: string) => ({ kind: 'user' as const, id, correlationId: `corr-${id}` });
+const scopeOf = (t: TenantWithEntity): TxScope => ({
+  tenantId: t.tenantId,
+  organizationId: t.organizationId,
+});
+
+/** A tenant with its default entity and `n` staff users. */
+async function seed(n: number): Promise<{ tenant: TenantWithEntity; scope: TxScope; users: string[] }> {
+  const tenant = await createTenantWithEntity(appPool);
+  const users: string[] = [];
+  for (let i = 0; i < n; i += 1) {
+    users.push((await createStaffUser(appPool, { ...tenant, roleKeys: [] })).userId);
+  }
+  return { tenant, scope: scopeOf(tenant), users };
+}
+
+function staff(granted: Permission[], over: Partial<Principal> = {}): Principal {
+  return {
+    userId: randomUUID(),
+    zitadelUserId: 'z-me',
+    tenantId: randomUUID(),
+    organizationId: randomUUID(),
+    orgKind: 'staff',
+    partyId: null,
+    idpOrgId: randomUUID(),
+    roles: ['finance'],
+    departmentId: null,
+    status: 'active',
+    grants: new Map<Permission, Scope>(granted.map((p) => [p, 'all'])),
+    ...over,
+  };
+}
+const founder = (userId: string) =>
+  staff([...PERMISSIONS] as Permission[], { roles: ['founder'], userId });
+
+/** Runs an export the way the controller does: one lazy transaction, the CSV collected in memory. */
+async function exportOf(scope: TxScope, actorUserId: string, request: object, p: Principal) {
+  const chunks: string[] = [];
+  const result = await withTx(
+    db,
+    scope,
+    userActor(actorUserId),
+    (tx) => service.exportCsv(tx, scope, request, p, (c) => chunks.push(c)),
+    { audit: 'lazy' },
+  );
+  return { result, csv: chunks.join('') };
+}
+
+const ids = (events: AuditEventDto[]) => events.map((e) => e.id);
+const actions = (events: AuditEventDto[]) => events.map((e) => e.action);
+const descending = (events: AuditEventDto[]) =>
+  events.every((e, i) => i === 0 || BigInt(events[i - 1]!.id) > BigInt(e.id));
+
+describe('search by person and by action, forward pages', () => {
+  it('search by person and by action, forward pages', async () => {
+    const { scope, users } = await seed(2);
+    const [A, B] = users as [string, string];
+    for (const action of ['memo.submitted', 'memo.submitted', 'memo.approved', 'memo.submitted']) {
+      await write(scope, userActor(A), { action, entityType: 'memo', entityId: 'i1' });
+    }
+    for (let i = 0; i < 2; i += 1) {
+      await write(scope, userActor(B), { action: 'memo.submitted', entityType: 'memo', entityId: 'i1' });
+    }
+    const byA = await service.list(scope, { actorId: A, limit: 10 });
+    expect(byA).toHaveLength(4);
+    expect(byA.every((e) => e.actorId === A)).toBe(true);
+    expect(byA.every((e, i) => i === 0 || BigInt(byA[i - 1]!.id) < BigInt(e.id))).toBe(true);
+
+    expect(await service.list(scope, { action: 'memo.submitted', limit: 10 })).toHaveLength(5);
+
+    const firstTwo = await service.list(scope, { actorId: A, action: 'memo.submitted', limit: 2 });
+    expect(firstTwo).toHaveLength(2);
+    const next = await service.list(scope, {
+      actorId: A,
+      action: 'memo.submitted',
+      afterId: firstTwo[1]!.id,
+      limit: 2,
+    });
+    expect(ids(next)).toEqual([byA[3]!.id]);
+
+    const later = new Date(Date.now() + 60_000);
+    expect(await service.list(scope, { actorId: A, from: later, limit: 10 })).toEqual([]);
+  });
+});
