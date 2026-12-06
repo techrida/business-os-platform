@@ -16,6 +16,7 @@ import {
   type BounceMark,
   verifyPostalSignature,
 } from './bounce.service';
+import { PostalReplayGuard } from './postal-replay.guard';
 
 // Postal signs each webhook body with its server's RSA key: X-Postal-Signature is base64 RSA-SHA1 (legacy) and
 // X-Postal-Signature-256 base64 RSA-SHA256 (postalserver/postal lib/postal/http.rb and lib/postal/signer.rb).
@@ -248,5 +249,59 @@ describe('POST /v1/hooks/postal: route policy', () => {
     await app.init();
     expect(findUnmarkedRoutes(app)).toEqual([]);
     await app.close();
+  });
+});
+
+/** The guard's contract in memory: a Set of bodies seen. */
+class MemoryReplayGuard extends PostalReplayGuard {
+  seen = new Set<string>();
+  forgotten = 0;
+
+  firstSeen(rawBody: Buffer): Promise<boolean> {
+    const key = rawBody.toString('base64');
+    if (this.seen.has(key)) return Promise.resolve(false);
+    this.seen.add(key);
+    return Promise.resolve(true);
+  }
+
+  forget(rawBody: Buffer): Promise<void> {
+    this.forgotten += 1;
+    this.seen.delete(rawBody.toString('base64'));
+    return Promise.resolve();
+  }
+}
+
+describe('POST /v1/hooks/postal: replay guard (notifications-email#2)', () => {
+  const guarded = (guard: PostalReplayGuard) =>
+    new BounceController(
+      { POSTAL_WEBHOOK_PUBLIC_KEY: PUBLIC_PEM } as unknown as AppConfig,
+      new BounceService(store),
+      guard,
+    );
+
+  it('B1 a replayed signed body is acted on once', async () => {
+    const c = guarded(new MemoryReplayGuard());
+    const req = request(bounced());
+    await expect(call(c, req)).resolves.toBeUndefined();
+    await expect(call(c, req)).resolves.toBeUndefined();
+    expect(store.marks).toHaveLength(1);
+  });
+
+  it("B2 a store failure forgets the body so Postal's retry is acted on", async () => {
+    const guard = new MemoryReplayGuard();
+    const c = guarded(guard);
+    const req = request(bounced());
+    const markBounced = store.markBounced.bind(store);
+    store.markBounced = () => Promise.reject(new Error('db down'));
+    await expect(call(c, req)).rejects.toThrow('db down');
+    expect(guard.forgotten).toBe(1);
+    store.markBounced = markBounced;
+    await call(c, req);
+    expect(store.marks).toHaveLength(1);
+
+    // A signed body that is not JSON is forgotten too.
+    const notJson = request('not json');
+    await expect(call(c, notJson)).rejects.toBeInstanceOf(BadRequestException);
+    expect(guard.forgotten).toBe(2);
   });
 });
