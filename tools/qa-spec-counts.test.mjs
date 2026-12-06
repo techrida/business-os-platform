@@ -122,7 +122,12 @@ test('withoutTiming drops the timing folder and nothing else', () => {
       'p3/timing.spec.ts',
       'timing-notes.spec.ts',
     ]),
-    ['p3/payments.spec.ts', 'e2e/p2/quote-builder.spec.ts', 'p3/timing.spec.ts', 'timing-notes.spec.ts'],
+    [
+      'p3/payments.spec.ts',
+      'e2e/p2/quote-builder.spec.ts',
+      'p3/timing.spec.ts',
+      'timing-notes.spec.ts',
+    ],
   );
   assert.deepEqual(withoutTiming(new Set(['timing/a.spec.ts', 'b.spec.ts'])), ['b.spec.ts']);
 });
