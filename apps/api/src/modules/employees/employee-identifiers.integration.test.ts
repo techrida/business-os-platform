@@ -159,3 +159,22 @@ describe('I2 revealing a number returns it and writes one audit event', () => {
     expect(rows).toEqual([{ entity_type: 'employee_identifiers', meta: { kind: 'pan' } }]);
   });
 });
+
+describe('I3 the reveal reaches only what the grant reaches', () => {
+  it('reveals the caller own number and answers 404 for another person', async () => {
+    const userU = (await createStaffUser(appPool, { ...scope, idpOrgId })).userId;
+    const userV = (await createStaffUser(appPool, { ...scope, idpOrgId })).userId;
+    const own = await insertEmployee({ userId: userU });
+    const other = await insertEmployee({ userId: userV });
+    await service.set(own.id, 'pan', { value: '111122223' });
+    await service.set(other.id, 'pan', { value: '444455556' });
+
+    current.userId = userU;
+    current.grants = new Map([['employee.identifier.read', 'own']]);
+    expect(await service.reveal(own.id, 'pan')).toEqual({ value: '111122223' });
+    await expect(service.reveal(other.id, 'pan')).rejects.toMatchObject({
+      status: 404,
+      response: { code: 'not_found' },
+    });
+  });
+});
