@@ -46,6 +46,8 @@ export const EMAIL_TEMPLATES = [
   'people.review.phase_opened',
   'people.review.reminder',
   'people.review.released',
+  // P7 Finance (F00, sent by F31): staff only, links to the workspace. No amount and no attachment.
+  'payroll.payslip_ready',
 ] as const;
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
 
@@ -86,6 +88,7 @@ export const EMAIL_TEMPLATE_VARS = {
   'people.review.phase_opened': ['actorName', 'linkPath'],
   'people.review.reminder': ['linkPath'],
   'people.review.released': ['actorName', 'linkPath'],
+  'payroll.payslip_ready': ['periodName', 'linkPath'],
 } as const satisfies Record<EmailTemplate, readonly string[]>;
 
 export type EmailVars = Readonly<Record<string, string | undefined>>;
@@ -195,9 +198,17 @@ const TEMPLATE_LINKS: Record<
   'people.document.expiring': { base: 'workspace', areas: ['people', 'me'], fallback: '/people/' },
   'people.calendar.republished': { base: 'workspace', areas: ['leave'], fallback: '/leave/' },
   'people.leave.cancel_requested': { base: 'workspace', areas: ['leave'], fallback: '/leave/' },
-  'people.advance.settlement_due': { base: 'workspace', areas: ['expenses'], fallback: '/expenses/' },
+  'people.advance.settlement_due': {
+    base: 'workspace',
+    areas: ['expenses'],
+    fallback: '/expenses/',
+  },
   'people.advance.overdue': { base: 'workspace', areas: ['expenses'], fallback: '/expenses/' },
-  'people.checkin.photo_missing': { base: 'workspace', areas: ['attendance'], fallback: '/attendance/' },
+  'people.checkin.photo_missing': {
+    base: 'workspace',
+    areas: ['attendance'],
+    fallback: '/attendance/',
+  },
   'people.register.locked': {
     base: 'workspace',
     areas: ['payroll-inputs'],
@@ -208,8 +219,18 @@ const TEMPLATE_LINKS: Record<
     areas: ['performance', 'me'],
     fallback: '/performance/',
   },
-  'people.review.reminder': { base: 'workspace', areas: ['performance', 'me'], fallback: '/performance/' },
-  'people.review.released': { base: 'workspace', areas: ['performance', 'me'], fallback: '/performance/' },
+  'people.review.reminder': {
+    base: 'workspace',
+    areas: ['performance', 'me'],
+    fallback: '/performance/',
+  },
+  'people.review.released': {
+    base: 'workspace',
+    areas: ['performance', 'me'],
+    fallback: '/performance/',
+  },
+  // The person's own payslips; the email never names an amount.
+  'payroll.payslip_ready': { base: 'workspace', areas: ['me'], fallback: '/me/payslips' },
 };
 
 const WORKSPACE_AREAS = [
@@ -435,21 +456,27 @@ function parts(template: EmailTemplate, v: Record<string, string>): Parts {
       return {
         subject: 'Holiday list changed: check approved leave',
         heading: 'The holiday list was changed',
-        lines: [`${v.actorName} changed a published holiday list. Some approved leave may now count a different number of days.`],
+        lines: [
+          `${v.actorName} changed a published holiday list. Some approved leave may now count a different number of days.`,
+        ],
         linkLabel: 'Review the leave',
       };
     case 'people.leave.cancel_requested':
       return {
         subject: `Leave cancellation requested: ${v.documentNumber}`,
         heading: 'Someone asked to cancel leave',
-        lines: [`${v.actorName} asked to cancel leave ${v.documentNumber}, which has already started.`],
+        lines: [
+          `${v.actorName} asked to cancel leave ${v.documentNumber}, which has already started.`,
+        ],
         linkLabel: 'Open the request',
       };
     case 'people.advance.settlement_due':
       return {
         subject: `Advance to settle: ${v.documentNumber}`,
         heading: 'An advance is due for settlement',
-        lines: [`Advance ${v.documentNumber} is due for settlement. Submit your claim or return the balance.`],
+        lines: [
+          `Advance ${v.documentNumber} is due for settlement. Submit your claim or return the balance.`,
+        ],
         linkLabel: 'Open the advance',
       };
     case 'people.advance.overdue':
@@ -463,7 +490,9 @@ function parts(template: EmailTemplate, v: Record<string, string>): Parts {
       return {
         subject: 'Your check-in photo did not arrive',
         heading: 'A check-in has no photo',
-        lines: ['Your last check-in was saved without its photo. Open your attendance to see what to do.'],
+        lines: [
+          'Your last check-in was saved without its photo. Open your attendance to see what to do.',
+        ],
         linkLabel: 'Open your attendance',
       };
     case 'people.register.locked':
@@ -493,6 +522,13 @@ function parts(template: EmailTemplate, v: Record<string, string>): Parts {
         heading: 'Your performance review was released',
         lines: [`${v.actorName} released your performance review.`],
         linkLabel: 'Open your review',
+      };
+    case 'payroll.payslip_ready':
+      return {
+        subject: 'Your payslip is ready',
+        heading: 'Your payslip is ready',
+        lines: [`Your payslip for ${v.periodName} is ready.`],
+        linkLabel: 'Open your payslips',
       };
   }
 }
