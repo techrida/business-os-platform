@@ -1,5 +1,7 @@
 // Flat ESLint config (ESLint 9): typescript-eslint typed rules everywhere, plus the
 // eslint-config-next 16 rules scoped to apps/workspace and apps/portal.
+import { readFileSync } from 'node:fs';
+
 import js from '@eslint/js';
 import { defineConfig, globalIgnores } from 'eslint/config';
 import nextVitals from 'eslint-config-next/core-web-vitals';
@@ -8,6 +10,7 @@ import tseslint from 'typescript-eslint';
 
 import { NATIVE_INPUT_SELECTOR, NO_NATIVE_DIALOGS } from './tools/eslint/native-controls-rule.mjs';
 import { RESTRICTED_SYNTAX } from './tools/eslint/native-title-rule.mjs';
+import { unscopedQueryPlugin } from './tools/eslint/unscoped-query-rule.mjs';
 
 const WORKSPACE_FILES = [
   'apps/workspace/**/*.{js,jsx,mjs,ts,tsx}',
@@ -16,6 +19,11 @@ const WORKSPACE_FILES = [
 
 const DRIVER_MESSAGE =
   'Only packages/db may import the raw Postgres driver. Use @bos/db (createDb, the typed tables) and the injected DB with withTx instead.';
+
+// security#7: per-file counts of the violations that existed when the rules were added. They may only go down.
+const UNSCOPED_BASELINE = JSON.parse(
+  readFileSync(new URL('./tools/eslint/unscoped-baseline.json', import.meta.url), 'utf8'),
+);
 
 /**
  * eslint-config-next ships global configs. Restrict each config object to the workspace and portal apps.
@@ -124,6 +132,30 @@ export default defineConfig([
       'tools/seed-zitadel/src/**/*.ts',
     ],
     rules: { 'no-restricted-imports': 'off' },
+  },
+
+  // security#7: no statement on the bare pool this.db, and every query names the tenant in its where().
+  // Test support is left out. tools/eslint/unscoped-baseline.json freezes the files that broke the rules when
+  // they were added; see tools/eslint/unscoped-query-rule.mjs.
+  {
+    files: ['apps/api/src/**/*.ts'],
+    ignores: [
+      'apps/api/src/**/*.test.ts',
+      'apps/api/src/**/test/**',
+      'apps/api/src/**/testing/**',
+      'apps/api/src/**/*fake*.ts',
+      'apps/api/src/**/*fixture*.ts',
+      'apps/api/src/**/harness.ts',
+      'apps/api/src/**/*-test-rows.ts',
+      'apps/api/src/**/probe-clamd.ts',
+      'apps/api/src/**/*.seed.ts',
+      'apps/api/src/**/*.cross-tenant.ts',
+    ],
+    plugins: { bos: unscopedQueryPlugin },
+    rules: {
+      'bos/no-bare-pool-statement': ['error', { allowed: UNSCOPED_BASELINE.barePool }],
+      'bos/no-unscoped-query': ['error', { allowed: UNSCOPED_BASELINE.noTenant }],
+    },
   },
 
   ...nextForWorkspace,
