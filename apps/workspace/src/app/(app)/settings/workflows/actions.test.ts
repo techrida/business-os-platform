@@ -96,4 +96,15 @@ describe('workflow save warnings', () => {
       'Saved as draft version 2. It is not in use until you publish it. Warning: No one can approve step "review" right now.',
     );
   });
+
+  it('a new workflow shows the warnings the API sent', async () => {
+    api.createWorkflow.mockResolvedValue({ version: 1, warnings: [REVIEW_WARNING] });
+    const state = await createWorkflowAction(
+      IDLE,
+      form({ key: 'test_memo', name: 'Test memo', spec: specWith('100000') }),
+    );
+    expect(state.message).toBe(
+      'Created "Test memo" as draft version 1. Publish it from the list below. Warning: No one can approve step "review" right now.',
+    );
+  });
 });
