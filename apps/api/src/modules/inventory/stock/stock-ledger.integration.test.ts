@@ -479,3 +479,15 @@ describe('tracking', () => {
     expect(await movementCount(sql`item_id = ${serialItem}`)).toBe(0);
   });
 });
+
+describe('actor', () => {
+  it('a system actor cannot post', async () => {
+    const item = await newItem();
+    const posted = withTx(db, scopeA, systemActor('test'), (tx) =>
+      service.postIn(tx, scopeA, systemActor('test'), doc('receipt'), [
+        { sourceLineId: randomUUID(), movementType: 'receipt', itemId: item, place: places.main, quantity: '1', valueNpr: '1.00' },
+      ]),
+    );
+    expect(await failure(posted)).toEqual({ message: 'stock ledger: a stock movement needs a user actor' });
+  });
+});
