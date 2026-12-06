@@ -34,7 +34,10 @@ function setup(failing?: DocumentRenderKind) {
       } satisfies DocumentRenderHandler;
       return [kind, handler];
     }),
-  ) as Record<DocumentRenderKind, { sweep: ReturnType<typeof vi.fn>; renderNow: ReturnType<typeof vi.fn> }>;
+  ) as unknown as Record<
+    DocumentRenderKind,
+    { sweep: ReturnType<typeof vi.fn>; renderNow: ReturnType<typeof vi.fn> }
+  >;
   // Registered out of order on purpose: the processor must still run them in kind order.
   for (const kind of ['purchase_order', 'invoice', 'quotation'] as const) {
     registry.register(handlers[kind] as unknown as DocumentRenderHandler);
@@ -60,7 +63,7 @@ describe('DocumentRenderProcessor', () => {
   });
 
   it.each(DOCUMENT_RENDER_KINDS)(
-    'routes document.render.one to the kind\'s renderNow with scope and id (%s)',
+    "routes document.render.one to the kind's renderNow with scope and id (%s)",
     async (kind) => {
       const { processor, handlers } = setup();
       await processor.process(job('document.render.one', { kind, ...scope, id }));
@@ -77,7 +80,8 @@ describe('DocumentRenderProcessor', () => {
     await expect(
       processor.process(job('document.render.one', { kind: 'memo', ...scope, id })),
     ).rejects.toThrow();
-    for (const kind of DOCUMENT_RENDER_KINDS) expect(handlers[kind].renderNow).not.toHaveBeenCalled();
+    for (const kind of DOCUMENT_RENDER_KINDS)
+      expect(handlers[kind].renderNow).not.toHaveBeenCalled();
   });
 
   it('refuses a job nobody handles', async () => {
@@ -88,11 +92,13 @@ describe('DocumentRenderProcessor', () => {
   });
 });
 
-function fakeQueue(removeJobScheduler = vi.fn(() => Promise.resolve(true))) {
+type RemoveJobScheduler = (scheduler: string) => Promise<boolean>;
+
+function fakeQueue(removeJobScheduler: RemoveJobScheduler = vi.fn(() => Promise.resolve(true))) {
   return { upsertJobScheduler: vi.fn(() => Promise.resolve({})), removeJobScheduler };
 }
 
-function scheduler(legacyInvoiceRemove?: ReturnType<typeof vi.fn>) {
+function scheduler(legacyInvoiceRemove?: RemoveJobScheduler) {
   const queues = {
     main: fakeQueue(),
     quotation: fakeQueue(),
@@ -122,8 +128,12 @@ describe('DocumentRenderScheduler', () => {
   it('removes the three old schedules and does not fail when one removal fails', async () => {
     const { instance, queues } = scheduler(vi.fn(() => Promise.reject(new Error('valkey down'))));
     await expect(instance.onApplicationBootstrap()).resolves.toBeUndefined();
-    expect(queues.quotation.removeJobScheduler).toHaveBeenCalledExactlyOnceWith('quotation.render.sweep');
-    expect(queues.invoice.removeJobScheduler).toHaveBeenCalledExactlyOnceWith('invoice.render.sweep');
+    expect(queues.quotation.removeJobScheduler).toHaveBeenCalledExactlyOnceWith(
+      'quotation.render.sweep',
+    );
+    expect(queues.invoice.removeJobScheduler).toHaveBeenCalledExactlyOnceWith(
+      'invoice.render.sweep',
+    );
     expect(queues.purchaseOrder.removeJobScheduler).toHaveBeenCalledExactlyOnceWith(
       'purchase-order.render.sweep',
     );

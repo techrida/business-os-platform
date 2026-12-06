@@ -12,16 +12,18 @@ function manualCall(gate: RenderGate, value: string, peak: { max: number }) {
     started: false,
     resolve: (v: string = value) => resolve(v),
     reject: (e: unknown) => reject(e),
-    result: gate.run(
-      () =>
-        new Promise<string>((res, rej) => {
-          call.started = true;
-          peak.max = Math.max(peak.max, gate.inFlight());
-          resolve = res;
-          reject = rej;
-        }),
-    ),
+    result: undefined as unknown as Promise<string>,
   };
+  // The gate may call fn at once, so `call` must exist before run is called.
+  call.result = gate.run(
+    () =>
+      new Promise<string>((res, rej) => {
+        call.started = true;
+        peak.max = Math.max(peak.max, gate.inFlight());
+        resolve = res;
+        reject = rej;
+      }),
+  );
   return call;
 }
 

@@ -519,9 +519,13 @@ describe('the PDF renderer (Gotenberg)', () => {
 
   it('RENDER_CONCURRENCY defaults to 1 and stays from 1 to 4', () => {
     expect(loadCoreConfig(worker, 'worker').RENDER_CONCURRENCY).toBe(1);
-    expect(loadCoreConfig({ ...worker, RENDER_CONCURRENCY: '2' }, 'worker').RENDER_CONCURRENCY).toBe(2);
+    expect(
+      loadCoreConfig({ ...worker, RENDER_CONCURRENCY: '2' }, 'worker').RENDER_CONCURRENCY,
+    ).toBe(2);
     for (const value of ['0', '5']) {
-      const found = problems(() => loadCoreConfig({ ...worker, RENDER_CONCURRENCY: value }, 'worker'));
+      const found = problems(() =>
+        loadCoreConfig({ ...worker, RENDER_CONCURRENCY: value }, 'worker'),
+      );
       expect(found).toHaveLength(1);
       expect(found[0]).toMatch(/^RENDER_CONCURRENCY: /);
     }
