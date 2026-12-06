@@ -409,4 +409,20 @@ describe('BillingDatesSweeper.sweep', () => {
     await sweeper.sweep();
     expect((await lineRow(lineId)).status).toBe('billable');
   });
+
+  it('skips a line of a cancelled order', async () => {
+    const orderId = await confirmedOrderId();
+    const lineId = await makeDated(orderId, 2, '2026-12-04');
+    await withTx(db, scopeA, systemActor('test'), (tx) =>
+      tx.execute(
+        sql`UPDATE app.sales_orders SET status = 'cancelled', cancelled_at = now(), cancel_reason = 'test'
+             WHERE id = ${orderId}`,
+      ),
+    );
+
+    await sweeper.sweep();
+
+    expect((await lineRow(lineId)).status).toBe('planned');
+    expect(await auditRows(lineId)).toHaveLength(0);
+  });
 });
