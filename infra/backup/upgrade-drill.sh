@@ -127,13 +127,19 @@ print_result() {
     "$1" "$MODE" "$WAVE" "$FROM" "$HEAD_SHA" "$MIGRATE_SECONDS" \
     "$C_TENANCY" "$C_AUDIT" "$C_RLS" "$C_SMOKE" "$C_BOTH" "$C_PROBE" "$C_SINK" "$C_ISOLATION" "$C_GRANTS" \
     "$GRANTS_ADDED" "$STEP")
+  if [[ -n "$RESULT_FILE" ]]; then
+    # A fresh temporary file beside the target, renamed over it (never into it): a full disk, a symlink or a
+    # directory at the target never leaves a truncated, stale or misplaced result.
+    local tmp
+    { tmp=$(mktemp "$RESULT_FILE.XXXXXX") && printf '%s\n' "$line" >"$tmp" && mv -fT "$tmp" "$RESULT_FILE"; } || {
+      log "could not write $RESULT_FILE"
+      [[ -z "${tmp:-}" ]] || rm -f "$tmp"
+      # A pass that could not be recorded is not printed: the caller fails the run (step result-file).
+      [[ "$1" == pass ]] || printf '%s\n' "$line" >&3
+      return 1
+    }
+  fi
   printf '%s\n' "$line" >&3
-  [[ -n "$RESULT_FILE" ]] || return 0
-  # Written beside the target and renamed, so a full disk never leaves a truncated or stale result.
-  { printf '%s\n' "$line" >"$RESULT_FILE.tmp" && mv -f "$RESULT_FILE.tmp" "$RESULT_FILE"; } || {
-    log "could not write $RESULT_FILE"
-    return 1
-  }
 }
 
 # ---- compose helpers ---------------------------------------------------------------------------------------------
@@ -189,6 +195,7 @@ new_uuid() {
 # Connection strings of the throwaway server. No helper ever produces another host.
 # Percent-encodes a password, so no character of it can move the host part of a URL.
 url_encode() {
+  local LC_ALL=C
   local text=$1 out="" char i
   for ((i = 0; i < ${#text}; i++)); do
     char=${text:i:1}
@@ -259,9 +266,12 @@ env_value() {
 cleanup() {
   local ok=0
   if [[ -n "$PG_CREATED" ]]; then
-    docker rm -f bos-upgrade-drill-pg >/dev/null 2>&1 || true
-    if docker inspect bos-upgrade-drill-pg >/dev/null 2>&1; then
-      log "could not remove the throwaway server bos-upgrade-drill-pg; the drill volume is left as it is"
+    # Only the container carrying this run's label; absence is proven by a listing that itself succeeded.
+    local owned remaining
+    owned=$(docker ps -aq --filter "label=bos.upgrade-drill.run=$RUN_ID" 2>/dev/null) || owned=""
+    [[ -z "$owned" ]] || docker rm -f $owned >/dev/null 2>&1 || true
+    if ! remaining=$(docker ps -aq --filter "label=bos.upgrade-drill.run=$RUN_ID") || [[ -n "$remaining" ]]; then
+      log "could not prove the throwaway server bos-upgrade-drill-pg is gone; the drill volume is left as it is"
       return 1
     fi
     PG_CREATED=""
@@ -309,10 +319,18 @@ compose ps --status running --services | grep -qx postgres || {
   exit 1
 }
 # One drill per host: the container names and the pgdata-drill volume are shared by every run.
-exec 9>"${TMPDIR:-/tmp}/bos-upgrade-drill.lock"
-flock -n 9 || { log "another upgrade drill holds the lock ${TMPDIR:-/tmp}/bos-upgrade-drill.lock"; exit 1; }
-if docker ps -a --format '{{.Names}}' | grep -q '^bos-upgrade-drill-'; then
+# The lock path is fixed (not TMPDIR), so every run on the host takes the same lock.
+exec 9>/tmp/bos-upgrade-drill.lock
+flock -n 9 || { log "another upgrade drill holds the lock /tmp/bos-upgrade-drill.lock"; exit 1; }
+names=$(docker ps -a --format '{{.Names}}')
+if grep -q '^bos-upgrade-drill-' <<<"$names"; then
   log "a bos-upgrade-drill-* container exists: another upgrade drill is running, or an old one was not cleaned up"
+  exit 1
+fi
+leftover=$(docker ps -aq --filter label=com.docker.compose.project=bos-upgrade-drill)
+volumes=$(docker volume ls -q --filter name=bos-upgrade-drill_)
+if [[ -n "$leftover" || -n "$volumes" ]]; then
+  log "the drill project bos-upgrade-drill has leftover containers or volumes; remove them first"
   exit 1
 fi
 docker image inspect bos/api:dev >/dev/null 2>&1 || { log "the image bos/api:dev is not present; build it first"; exit 1; }
@@ -330,6 +348,7 @@ for key in BOS_DB_OWNER_PASSWORD BOS_DB_APP_PASSWORD DOCS_LINK_SECRET_VALUE FIEL
   [[ -n "${!key}" ]] || { log "${key%_VALUE} is not set in the env file"; exit 1; }
 done
 DRILL_SYSTEM_PW=$(new_uuid)
+RUN_ID=$(new_uuid)
 DRILL_VALKEY_PW=$(new_uuid)
 DRILL_VALKEY_PW=${DRILL_VALKEY_PW//-/}
 
@@ -366,7 +385,7 @@ INNER_EOF
 )"
   log "restoring into the throwaway server bos-upgrade-drill-pg"
   PG_CREATED=1
-  compose run -d --name bos-upgrade-drill-pg restore-drill -c "$inner" >/dev/null
+  compose run -d --name bos-upgrade-drill-pg --label "bos.upgrade-drill.run=$RUN_ID" restore-drill -c "$inner" >/dev/null
   local ready=""
   for _ in $(seq 1 150); do
     if [[ "$(docker inspect -f '{{.State.Running}}' bos-upgrade-drill-pg 2>/dev/null)" != true ]]; then break; fi
@@ -599,7 +618,8 @@ SELECT schemaname, viewname, md5(definition) FROM pg_views WHERE schemaname IN (
 \echo ## table-grants
 SELECT n.nspname, c.relname, CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END,
        a.privilege_type, a.is_grantable
-  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace CROSS JOIN LATERAL aclexplode(c.relacl) a
+  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+ CROSS JOIN LATERAL aclexplode(coalesce(c.relacl, acldefault(CASE WHEN c.relkind = 'S' THEN 's' ELSE 'r' END, c.relowner))) a
  WHERE n.nspname IN ('app', 'audit', 'ops')
  ORDER BY 1, 2, 3, 4, 5;
 \echo ## routine-grants
@@ -659,11 +679,9 @@ both_orders() {
   fi
   clone bos_order_a
   clone bos_order_b
-  if system_role_exists; then
-    ensure_system_role
-    grant_system_role bos_order_a
-    grant_system_role bos_order_b
-  fi
+  ensure_system_role
+  grant_system_role bos_order_a
+  grant_system_role bos_order_b
 
   STEP=both-orders-apply
   log "order A (the order production sees): hotfix-first, then full"
@@ -867,7 +885,7 @@ let msg = last;
 try { msg = JSON.parse(last).msg ?? last; } catch {}
 let result;
 try { result = JSON.parse(msg.slice(msg.indexOf(marker) + marker.length)); } catch { process.exit(1); }
-const ok = result?.db?.status === "up" && result?.valkey?.status === "up" &&
+const ok = result?.db?.status === "up" && result?.valkey?.status === "up" && result?.jwks?.status === "down" &&
   Object.entries(result).every(([name, check]) => name === "jwks" || check?.status === "up");
 process.exit(ok ? 0 : 1);'
 
@@ -908,9 +926,9 @@ scratch_writes() {
   done
   [[ "$LOGO_DOC" =~ ^[0-9a-f-]{36}$ ]] || { log "the pending logo was not moved into a document within 60 s"; exit 1; }
   local version storage_key file_found job live
-  read -r version storage_key < <(psql_drill bos -F ' ' -v doc="$LOGO_DOC" <<<"select id, storage_key from app.document_versions where document_id = :'doc' order by created_at desc limit 1")
+  read -r version storage_key < <(psql_drill bos -F ' ' -v doc="$LOGO_DOC" <<<"select id, storage_key from app.document_versions where document_id = :'doc' order by version desc limit 1")
   [[ -n "${version:-}" && -n "${storage_key:-}" ]] || { log "the logo document has no version in the copy"; exit 1; }
-  file_found=$(docker exec -e KEY="$storage_key" bos-upgrade-drill-api node -e "const fs = require('fs'); console.log(['quarantine', 'clean'].some((d) => fs.existsSync('/var/lib/bos/files/' + d + '/' + process.env.KEY)) ? 'yes' : 'no')")
+  file_found=$(docker exec -e KEY="$storage_key" bos-upgrade-drill-api node -e "const fs = require('fs'); console.log(['quarantine', 'clean'].some((d) => fs.statSync('/var/lib/bos/files/' + d + '/' + process.env.KEY, { throwIfNoEntry: false })?.isFile()) ? 'yes' : 'no')")
   [[ "$file_found" == yes ]] || { log "the scratch files volume has no file for version $version"; exit 1; }
   job=$(docker exec bos-upgrade-drill-valkey valkey-cli exists "bull:docs.scan:$version")
   [[ "$job" == 1 ]] || { log "the drill queue has no docs.scan job for version $version"; exit 1; }
@@ -937,8 +955,10 @@ sink_check() {
   log "the live outbox never had the canary"
   messages=$(docker exec bos-upgrade-drill-sink wget -qO- http://127.0.0.1:8025/api/v1/messages)
   local total
-  total=$(grep -o '"total":[0-9]*' <<<"$messages" | sed -n 1p | cut -d: -f2 || true)
-  [[ "$total" =~ ^[0-9]+$ ]] || { log "the sink did not answer with its message list"; exit 1; }
+  total=$(node_json -e 'const b = JSON.parse(require("fs").readFileSync(0, "utf8")); if (!Number.isInteger(b.total) || !Array.isArray(b.messages)) process.exit(1); console.log(b.total);' <<<"$messages") || {
+    log "the sink did not answer with its message list"
+    exit 1
+  }
   [[ "$messages" != *"drill-canary-$CANARY"* ]] || { log "the sink received the canary"; exit 1; }
   log "the sink holds no message for the canary (sink total: $total)"
   C_SINK=true
@@ -1003,4 +1023,4 @@ log "live ledger unchanged ($LIVE_AFTER rows)"
 STEP=cleanup
 cleanup || exit 1
 STEP=done
-print_result pass
+print_result pass || { STEP=result-file; exit 1; }
