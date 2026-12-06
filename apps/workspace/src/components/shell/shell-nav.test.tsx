@@ -11,7 +11,7 @@ vi.mock('next/navigation', () => ({ usePathname: () => nav.pathname }));
 
 import type { NavGroup } from '@/lib/nav';
 
-import { ShellCountsProvider } from './shell-counts';
+import { POLL_MS, ShellCountsProvider } from './shell-counts';
 import { ShellNav } from './shell-nav';
 import { ShellFrame } from './shell-state';
 
@@ -140,7 +140,7 @@ describe('ShellNav inbox badge', () => {
     await render(2);
 
     fetchMock.mockImplementation(answer(4));
-    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
 
     expect(inboxBadge()).toBe('4');
   });
@@ -194,13 +194,13 @@ describe('ShellNav inbox badge', () => {
 
     // The route could not read the inbox this time, though it still read the bell's count.
     fetchMock.mockImplementation(answer(null, 2));
-    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
     expect(inboxBadge()).toBe('5');
 
     fetchMock.mockImplementation(() =>
       Promise.resolve(new Response('{"error":{"message":"Down"}}', { status: 500 })),
     );
-    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
     expect(inboxBadge()).toBe('5');
 
     fetchMock.mockImplementation(() => Promise.reject(new TypeError('offline')));
@@ -222,7 +222,7 @@ describe('ShellNav inbox badge', () => {
     expect(inboxBadge()).toBeNull();
 
     fetchMock.mockImplementation(answer(2));
-    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
     expect(inboxBadge()).toBe('2');
   });
 });
