@@ -261,4 +261,20 @@ describe('payment reminders: the log and the manual send (C25)', () => {
     expect(await rowsOf(invoice)).toHaveLength(0);
     expect(await mailsTo('off@switch.test')).toHaveLength(0);
   });
+
+  it('an invoice on hold needs a reason', async () => {
+    await setSetting('outbound.payment_reminders', true);
+    const customer = await h.seedCustomer();
+    await billingContact(customer, 'Hold Contact', 'hold@acme.test');
+    const invoice = await issuedInvoice(h.scopeA, customer, '1000.00');
+    await openHold(invoice);
+    await h.actAs(finance);
+    expect(await codeOf(send(invoice, {}))).toBe('invoice_on_hold');
+    expect(await rowsOf(invoice)).toHaveLength(0);
+    expect(await mailsTo('hold@acme.test')).toHaveLength(0);
+
+    const dto = await send(invoice, { overrideReason: 'Customer asked for a copy' });
+    expect(dto).toMatchObject({ state: 'sent', overrideReason: 'Customer asked for a copy' });
+    expect(await mailsTo('hold@acme.test')).toHaveLength(1);
+  });
 });
