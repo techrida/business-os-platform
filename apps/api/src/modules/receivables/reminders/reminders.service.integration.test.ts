@@ -277,4 +277,16 @@ describe('payment reminders: the log and the manual send (C25)', () => {
     expect(dto).toMatchObject({ state: 'sent', overrideReason: 'Customer asked for a copy' });
     expect(await mailsTo('hold@acme.test')).toHaveLength(1);
   });
+
+  it('must not send after opt-out', async () => {
+    await setSetting('outbound.payment_reminders', true);
+    const customer = await h.seedCustomer();
+    await billingContact(customer, 'Opted Contact', 'opted@acme.test');
+    const invoice = await issuedInvoice(h.scopeA, customer, '1000.00');
+    await optOut(customer);
+    await h.actAs(finance);
+    expect(await codeOf(send(invoice))).toBe('customer_opted_out');
+    expect(await mailsTo('opted@acme.test')).toHaveLength(0);
+    expect(await rowsOf(invoice)).toHaveLength(0);
+  });
 });
