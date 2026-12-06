@@ -260,3 +260,22 @@ describe('K6 a retried create returns the same account and stores no number in t
     expect(rows[0]!.request_hash).not.toContain(NUMBER);
   });
 });
+
+describe('K7 set-primary moves the flag, and a stale version moves nothing', () => {
+  it('makes a secondary account primary, then refuses the old primary at its stale version', async () => {
+    const employee = await insertEmployee();
+    const first = await addAccount(employee.id, true);
+    const second = await addAccount(employee.id, false, '9988 7766 5544');
+    expect(await activePrimaries(employee.id)).toEqual([first.id]);
+
+    const promoted = await service.setPrimary(employee.id, second.id, second.version);
+    expect(promoted.isPrimary).toBe(true);
+    expect(await activePrimaries(employee.id)).toEqual([second.id]);
+
+    // Clearing the flag moved the first account past the version read above.
+    await expect(service.setPrimary(employee.id, first.id, first.version)).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(await activePrimaries(employee.id)).toEqual([second.id]);
+  });
+});
