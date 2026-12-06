@@ -5,7 +5,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { DEFAULT_QUOTATION_TEMPLATE_BLOCKS, DEFAULT_TEMPLATE_SIGNATURE_BLOCK } from '@bos/contracts';
+import {
+  DEFAULT_QUOTATION_TEMPLATE_BLOCKS,
+  DEFAULT_TEMPLATE_SIGNATURE_BLOCK,
+} from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
 const MIGRATION = join(
