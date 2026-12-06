@@ -60,4 +60,16 @@ describe('reminder decision', () => {
     expect(isSaturday('2026-12-12')).toBe(true);
     expect(isSaturday('2026-12-08')).toBe(false);
   });
+
+  it('due steps', () => {
+    expect(dueSteps('2026-12-01', DEFAULT_REMINDER_RULES.steps, '2026-12-08')).toEqual([
+      { stepKey: 'before_3', dueOn: '2026-11-28', createTask: false },
+      { stepKey: 'after_1', dueOn: '2026-12-02', createTask: false },
+      { stepKey: 'after_7', dueOn: '2026-12-08', createTask: true },
+    ]);
+    expect(dueSteps('2026-12-01', DEFAULT_REMINDER_RULES.steps, '2026-11-27')).toEqual([]);
+    expect(dueSteps('2026-12-01', [{ offsetDays: 0, createTask: false }], '2026-12-08')).toEqual([
+      { stepKey: 'on_due', dueOn: '2026-12-01', createTask: false },
+    ]);
+  });
 });
