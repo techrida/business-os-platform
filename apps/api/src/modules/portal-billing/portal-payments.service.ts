@@ -45,6 +45,7 @@ export function toPortalPayment(p: {
     amount: p.amount,
     receivedOn: p.receivedOn,
     bankReference: p.bankReference,
+    rejectionReason: null,
   });
 }
 

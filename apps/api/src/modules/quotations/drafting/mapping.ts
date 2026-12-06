@@ -165,6 +165,7 @@ export function toQuotationVersionDto(parts: QuotationVersionParts): QuotationVe
     termsAndConditions: v.termsAndConditions,
     deliveryTimeline: v.deliveryTimeline,
     paymentTermId: v.paymentTermId,
+    paymentTermSnapshot: null,
     // jsonb is untyped: check it against the contract instead of casting. It holds no amounts (D36): the API
     // splits the stored total over the milestones, so every screen, the PDF and the portal read the same figures.
     paymentSchedule: paymentScheduleAmounts(

@@ -499,6 +499,15 @@ export const QuotationTotalsSchema = z.object({
 });
 export type QuotationTotals = z.infer<typeof QuotationTotalsSchema>;
 
+/** The payment term as it stood when the version was submitted (C18). Stored on the version; never changes after. */
+export const PaymentTermSnapshotSchema = z.object({
+  id: z.guid(),
+  code: z.string().min(1),
+  name: z.string().min(1),
+  netDays: z.number().int().min(0).max(365),
+});
+export type PaymentTermSnapshot = z.infer<typeof PaymentTermSnapshotSchema>;
+
 export const QuotationVersionDtoSchema = z
   .object({
     id: z.guid(),
@@ -521,6 +530,8 @@ export const QuotationVersionDtoSchema = z
     termsAndConditions: z.string().nullable(),
     deliveryTimeline: z.string().nullable(),
     paymentTermId: z.guid().nullable(),
+    /** The payment term frozen at submit; null for a draft and for versions submitted before 0871. */
+    paymentTermSnapshot: PaymentTermSnapshotSchema.nullable().default(null),
     paymentSchedule: z.array(PaymentMilestoneDtoSchema),
     discount: DiscountSchema.nullable(),
     lines: z.array(QuotationLineDtoSchema),
