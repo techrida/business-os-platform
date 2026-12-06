@@ -151,4 +151,11 @@ describe('0520_gl_core, 0521_gl_core_rules and src/schema/gl.ts', () => {
     expect(getTableConfig(table).schema).toBe('app');
     expect(sorted(drizzleShape(table))).toEqual(sorted(parsed.get(name) ?? empty()));
   });
+
+  it('audits every table it creates', () => {
+    const attached = [...SQL_TEXT.matchAll(/SELECT audit\.attach\('app\.(\w+)'\);/g)].map(
+      (m) => m[1],
+    );
+    expect(attached.sort()).toEqual(Object.keys(DRIZZLE).sort());
+  });
 });
