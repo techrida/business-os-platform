@@ -3508,4 +3508,22 @@ describe('X-W03 restore a workflow version', () => {
     });
     expect(await versionsOf('restore_me_2')).toHaveLength(1);
   });
+
+  it('a restored draft still needs a second person to publish', async () => {
+    await twoPublished('restore_me_3', 'Restore three');
+    await admin.restoreVersion('restore_me_3', 1);
+
+    await expect(admin.publish('restore_me_3', 3, SKIP_LIVE_PUBLISHER_CHECK)).rejects.toMatchObject(
+      { status: 403, response: { reason: 'separation_of_duties' } },
+    );
+    me = U.mgmt;
+    await expect(
+      admin.publish('restore_me_3', 3, SKIP_LIVE_PUBLISHER_CHECK),
+    ).resolves.toMatchObject({ status: 'published', createdBy: U.founder, publishedBy: U.mgmt });
+    expect((await versionsOf('restore_me_3')).map((v) => [v.version, v.status])).toEqual([
+      [1, 'retired'],
+      [2, 'retired'],
+      [3, 'published'],
+    ]);
+  });
 });
