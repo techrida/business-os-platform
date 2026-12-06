@@ -112,6 +112,25 @@ function priceView(row: PriceRow): CatalogItemView['prices'][number] {
 const unitCostOf = (item: ItemRow): string | null =>
   item.itemType === 'stock' ? null : item.standardCost;
 
+type FullItemView = CatalogItemView & { standardCost: string | null; unitCostNpr: string | null };
+
+/** Cuts a full view to the caller's grants: the cost needs inventory.cost.read, each action its write grant. */
+function forCaller(view: FullItemView, principal: Principal): CatalogItemView {
+  const { standardCost, unitCostNpr, can: allowed, ...rest } = view;
+  const write = can(principal, 'catalogue.write').allowed;
+  const priceWrite = can(principal, 'catalogue.price.write').allowed;
+  return {
+    ...rest,
+    ...(can(principal, 'inventory.cost.read').allowed ? { standardCost, unitCostNpr } : {}),
+    can: {
+      edit: write && allowed.edit,
+      price: priceWrite && allowed.price,
+      retire: write && allowed.retire,
+      restore: write && allowed.restore,
+    },
+  };
+}
+
 @Injectable()
 export class CatalogueItemsService implements CatalogueReadPort {
   constructor(
@@ -161,7 +180,13 @@ export class CatalogueItemsService implements CatalogueReadPort {
 
   get(id: string): Promise<CatalogItemView> {
     const { scope, actor, principal } = this.caller.current();
-    return withTx(this.db, scope, actor, (tx) => this.viewOf(tx, scope, principal, id), READ_ONLY);
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => forCaller(await this.fullViewOf(tx, scope, id), principal),
+      READ_ONLY,
+    );
   }
 
   async create(body: CreateCatalogItemBody, key: string): Promise<CatalogItemView> {
@@ -236,7 +261,9 @@ export class CatalogueItemsService implements CatalogueReadPort {
         if (shape !== null)
           throw new UnprocessableEntityException({ code: 'validation_failed', message: shape });
         // An item may keep a category retired since; only a move into one is refused.
-        const moved = changes.categoryId !== before.categoryId;
+        const moved =
+          typeof changes.categoryId === 'string' &&
+          changes.categoryId.toLowerCase() !== before.categoryId;
         await this.checkRefs(tx, scope.tenantId, {
           ...changes,
           categoryId: moved ? changes.categoryId : undefined,
@@ -426,8 +453,8 @@ export class CatalogueItemsService implements CatalogueReadPort {
 
   /**
    * One write: transaction and the Idempotency-Key replay keyed to the row. The route's @Can decides access. The
-   * replay record holds only the item id; the view is built afterwards with the caller's grants of this request, so a
-   * replay never shows a cost the caller may no longer see.
+   * replay record holds the full view as the write left it; each answer, first or replayed, is cut to the grants the
+   * caller holds in this request, so a replay never shows a cost the caller may no longer see.
    */
   private command(
     command: string,
@@ -442,9 +469,9 @@ export class CatalogueItemsService implements CatalogueReadPort {
       const done = await withIdempotency(
         tx,
         { command, key, body: { id, body, organizationId: scope.organizationId } },
-        async () => ({ status, response: { id: await work(tx, scope) } }),
+        async () => ({ status, response: await this.fullViewOf(tx, scope, await work(tx, scope)) }),
       );
-      return this.viewOf(tx, scope, principal, done.response.id);
+      return forCaller(done.response, principal);
     });
   }
 
@@ -583,17 +610,12 @@ export class CatalogueItemsService implements CatalogueReadPort {
     return new Map(found.map((a) => [a.itemId, a.available]));
   }
 
-  private async viewOf(
-    tx: DbTransaction,
-    scope: TxScope,
-    principal: Principal,
-    id: string,
-  ): Promise<CatalogItemView> {
+  private async fullViewOf(tx: DbTransaction, scope: TxScope, id: string): Promise<FullItemView> {
     const [row] = await this.baseSelect(tx, scope.tenantId, eq(catalogItems.id, id));
     if (!row) throw itemNotFound();
     const prices = await this.pricesOf(tx, scope.tenantId, [id]);
     const available = await this.availableOf(scope, [row]);
-    return this.toView(row, prices, available, principal);
+    return this.toFullView(row, prices, available);
   }
 
   private toListItem(
@@ -619,16 +641,14 @@ export class CatalogueItemsService implements CatalogueReadPort {
     };
   }
 
-  private toView(
+  /** The view with the cost and the actions the item's status allows, before any grant is applied. */
+  private toFullView(
     row: JoinedRow,
     prices: readonly PriceRow[],
     available: ReadonlyMap<string, string>,
-    principal: Principal,
-  ): CatalogItemView {
+  ): FullItemView {
     const { item } = row;
     const active = item.status === 'active';
-    const write = can(principal, 'catalogue.write').allowed;
-    const priceWrite = can(principal, 'catalogue.price.write').allowed;
     return {
       ...this.toListItem(row, prices, available),
       description: item.description,
@@ -639,18 +659,12 @@ export class CatalogueItemsService implements CatalogueReadPort {
       warrantyMonths: item.warrantyMonths,
       isSold: item.isSold,
       isPurchased: item.isPurchased,
-      ...(can(principal, 'inventory.cost.read').allowed
-        ? { standardCost: item.standardCost, unitCostNpr: unitCostOf(item) }
-        : {}),
+      standardCost: item.standardCost,
+      unitCostNpr: unitCostOf(item),
       version: item.version,
       retiredAt: item.retiredAt === null ? null : item.retiredAt.toISOString(),
       prices: prices.filter((p) => p.itemId === item.id).map(priceView),
-      can: {
-        edit: write && active,
-        price: priceWrite && active,
-        retire: write && active,
-        restore: write && !active,
-      },
+      can: { edit: active, price: active, retire: active, restore: !active },
     };
   }
 
