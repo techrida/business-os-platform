@@ -28,10 +28,10 @@ export default async function PurchaseOrderPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ answered?: string | string[] }>;
+  searchParams?: Promise<{ answered?: string | string[] }>;
 }) {
   const { id } = await params;
-  const { answered } = await searchParams;
+  const { answered } = (await searchParams) ?? {};
   if (!isUuid(id)) notFound();
   const here = `/vendor/purchase-orders/${id}`;
 
