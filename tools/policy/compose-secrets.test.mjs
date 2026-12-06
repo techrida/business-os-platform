@@ -431,6 +431,48 @@ test('clamav is not on the edge network and has an egress-only network for signa
   }
 });
 
+test('clamav runs the on-demand supervisor and holds no worker secret', () => {
+  // X-C11: the supervisor starts clamd on a warm-up and stops it when idle. It is the main process, from a read-only
+  // bind, and the container stays separate from the worker: no secret, no env file, none of the worker's volumes.
+  const clamav = service(base, 'clamav');
+  assert.deepEqual(clamav.entrypoint, ['/bin/sh', '/bos/on-demand.sh']);
+  assert.equal(String(clamav.init), 'true', 'init reaps the supervisor children');
+  assert.ok(
+    (clamav.volumes ?? []).some(
+      (v) =>
+        typeof v === 'object' &&
+        v.type === 'bind' &&
+        v.source === '../clamav/on-demand.sh' &&
+        v.target === '/bos/on-demand.sh' &&
+        String(v.read_only) === 'true',
+    ),
+    'the supervisor script is a read-only bind',
+  );
+  assert.deepEqual(Object.keys(clamav.environment ?? {}), ['BOS_SCANNER_IDLE_SECONDS']);
+  const workerSources = new Set(mounts(service(base, 'worker')).map((m) => m.source));
+  for (const [file, doc] of Object.entries(allFiles)) {
+    const svc = service(doc, 'clamav');
+    assert.equal(svc.secrets, undefined, `${file}: clamav has secrets`);
+    assert.equal(svc.env_file, undefined, `${file}: clamav has an env_file`);
+    for (const m of mounts(svc)) {
+      assert.ok(
+        m.source === 'clamav-db' || String(m.source).startsWith('../clamav/'),
+        `${file}: clamav mounts ${m.source}`,
+      );
+      assert.equal(workerSources.has(m.source), false, `${file}: clamav shares ${m.source} with worker`);
+    }
+  }
+  const binds = mounts(clamav)
+    .map((m) => m.source)
+    .filter((s) => s !== 'clamav-db')
+    .sort();
+  assert.deepEqual(binds, [
+    '../clamav/clamd.conf',
+    '../clamav/freshclam.conf',
+    '../clamav/on-demand.sh',
+  ]);
+});
+
 test('no service other than api and worker gets the token or key by environment or a .dev mount', () => {
   for (const [file, doc] of Object.entries(allFiles)) {
     for (const [name, svc] of Object.entries(doc.services ?? {})) {
