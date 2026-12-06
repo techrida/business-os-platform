@@ -260,6 +260,7 @@ interface QuotationOptions {
   totalNpr?: string;
   currency?: string;
   fxRate?: string;
+  revisionNo?: number;
 }
 
 /** A quotation of 3001.00 + 390.13 tax, recorded against an invited vendor. */
@@ -276,8 +277,8 @@ async function insertQuotation(
     scope.organizationId,
     `INSERT INTO app.vendor_quotations
        (tenant_id, organization_id, rfq_id, purchase_request_id, vendor_id, valid_until, currency, subtotal,
-        tax_amount, total, fx_rate, fx_source, fx_date, total_npr, document_id, recorded_by)
-     VALUES ($1, $2, $3, $4, $5, '2026-12-31', $6, 3001.00, 390.13, $7, $8, $9, $10, $11, $12, $13)
+        tax_amount, total, fx_rate, fx_source, fx_date, total_npr, document_id, recorded_by, revision_no)
+     VALUES ($1, $2, $3, $4, $5, '2026-12-31', $6, 3001.00, 390.13, $7, $8, $9, $10, $11, $12, $13, $14)
      RETURNING id`,
     [
       scope.tenantId,
@@ -293,6 +294,7 @@ async function insertQuotation(
       options.totalNpr ?? '3391.13',
       documentId,
       scope.userId,
+      options.revisionNo ?? 1,
     ],
   );
 }
@@ -592,12 +594,50 @@ describe('vendor quotations', () => {
     await expect(insertQuotation(scope, rfqId, prId, vendorId)).resolves.toBeTypeOf('string');
   });
 
-  it('allows one quotation per vendor per RFQ (23505)', async () => {
+  it('allows one live quotation per vendor per RFQ (23505)', async () => {
     const scope = await newScope();
     const { prId, rfqId, vendorId } = await sourcingChain(scope);
-    await expect(insertQuotation(scope, rfqId, prId, vendorId)).rejects.toMatchObject({
+    // Revision 2, so the revision key does not fire first: only the live index refuses it.
+    await expect(
+      insertQuotation(scope, rfqId, prId, vendorId, { revisionNo: 2 }),
+    ).rejects.toMatchObject({
       code: '23505',
-      constraint: 'vendor_quotations_tenant_org_rfq_vendor_unique',
+      constraint: 'vendor_quotations_tenant_org_rfq_vendor_live_unique',
+    });
+  });
+
+  it('keeps a superseded revision next to the live one', async () => {
+    const scope = await newScope();
+    const { prId, rfqId, vendorId, quotationId: q1 } = await sourcingChain(scope);
+    const supersede = (id: string, by: string) =>
+      run(
+        scope.organizationId,
+        `UPDATE app.vendor_quotations SET superseded_by_id = $2 WHERE id = $1`,
+        [id, by],
+      );
+    await supersede(q1, q1);
+    const q2 = await insertQuotation(scope, rfqId, prId, vendorId, { revisionNo: 2 });
+    await supersede(q1, q2);
+    const { rows } = await owner.query<{ id: string; superseded_by_id: string | null }>(
+      `SELECT id, superseded_by_id FROM app.vendor_quotations WHERE rfq_id = $1 ORDER BY revision_no`,
+      [rfqId],
+    );
+    expect(rows).toEqual([
+      { id: q1, superseded_by_id: q2 },
+      { id: q2, superseded_by_id: null },
+    ]);
+    await supersede(q2, q2);
+    await expect(
+      insertQuotation(scope, rfqId, prId, vendorId, { revisionNo: 2 }),
+    ).rejects.toMatchObject({
+      code: '23505',
+      constraint: 'vendor_quotations_tenant_org_rfq_vendor_revision_unique',
+    });
+    await supersede(q2, null as unknown as string);
+    const other = await sourcingChain(scope);
+    await expect(supersede(q1, other.quotationId)).rejects.toMatchObject({
+      code: '23503',
+      constraint: 'vendor_quotations_superseded_by_fk',
     });
   });
 
