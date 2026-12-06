@@ -270,7 +270,7 @@ beforeAll(async () => {
     new Pool({ connectionString: upgradedDb.ownerUrl, options: POOL_OPTIONS }),
   );
   before = await snapshot(upgraded.pool);
-  await runMigrations(upgradedDb.ownerUrl, await folderOf('through-line-freeze', index + 1));
+  await runMigrations(upgradedDb.ownerUrl, await folderOf('through-line-freeze', index + 2));
 
   freshDb = await createTestDatabase();
   fresh = await writeRows(new Pool({ connectionString: freshDb.ownerUrl, options: POOL_OPTIONS }));
