@@ -205,6 +205,8 @@ describe('P4 state machines', () => {
       'draft',
       'pending_approval',
       'approved',
+      'partially_paid',
+      'paid',
       'rejected',
       'cancelled',
     ]);

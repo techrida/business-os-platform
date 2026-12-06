@@ -26,6 +26,7 @@ describe('visibleOverviewCards', () => {
       'platform.b',
     ]);
     expect(ids(visibleOverviewCards('needs-you', () => true))).toEqual([
+      'finance.payments-to-confirm',
       'platform.c',
       'platform.a',
       'platform.b',

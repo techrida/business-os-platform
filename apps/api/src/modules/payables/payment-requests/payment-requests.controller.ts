@@ -2,7 +2,7 @@
 // payables.payment.request (Finance); there is no separate read key, so reading is held to the same people. Every
 // write takes an Idempotency-Key. Approval is through the approvals inbox (route payment_request); nothing here
 // pays out (AD1).
-import { RequestPaymentBodySchema } from '@bos/contracts';
+import { CloseShortBodySchema, RequestPaymentBodySchema } from '@bos/contracts';
 import {
   Body,
   Controller,
@@ -104,7 +104,7 @@ export class PaymentRequestsController {
     return this.requests.submit(id, requireIdempotencyKey(key));
   }
 
-  /** 200 with the cancelled draft. 409 for anything but a draft (approved is terminal). */
+  /** 200 with the cancelled draft. 409 for anything but a draft (a payout may exist on an approved request). */
   @Post(':id/cancel')
   @HttpCode(200)
   @Can('payables.payment.request')
@@ -119,5 +119,18 @@ export class PaymentRequestsController {
       parseOr400(CancelPaymentRequestBodySchema, body),
       idempotencyKey,
     );
+  }
+
+  /** 200 with the request closed short (paid, its unpaid remainder recorded). 409 unless part-paid with no recorded payout. */
+  @Post(':id/close-short')
+  @HttpCode(200)
+  @Can('payables.payout.confirm')
+  closeShort(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Headers('idempotency-key') key: string | undefined,
+    @Body() body: unknown,
+  ): Promise<PaymentRequestDetailDto> {
+    const idempotencyKey = requireIdempotencyKey(key);
+    return this.requests.closeShort(id, parseOr400(CloseShortBodySchema, body), idempotencyKey);
   }
 }
