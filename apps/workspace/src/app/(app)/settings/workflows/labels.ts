@@ -22,14 +22,11 @@ export const ROLE_LABELS: Readonly<Record<string, string>> = {
 
 /** The role's name; an unknown key in plain words. */
 export function roleLabel(role: string): string {
-  void role;
-  void humanizeKey;
-  throw new Error('not implemented');
+  return ROLE_LABELS[role] ?? humanizeKey(role);
 }
 
 /** The document type's name as the Inbox shows it; an unknown type in plain words. */
 export function workflowTypeLabel(documentType: string): string {
-  void documentType;
-  void documentTypeLabel;
-  throw new Error('not implemented');
+  const known = documentTypeLabel(documentType);
+  return known !== documentType ? known : humanizeKey(documentType);
 }
