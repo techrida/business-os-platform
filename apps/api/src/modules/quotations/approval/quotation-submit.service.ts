@@ -452,16 +452,19 @@ export class QuotationSubmitService {
       storedPricingInput(version, storedLines),
     );
     // FR-4: refused before any write, like a blocked route.
-    // A quotation without its own schedule bills on the company default, so that is split too.
-    assertNoZeroInstalment(
-      priced.columns,
-      version.currency,
-      version.paymentSchedule,
-      defaultScheduleFor(
-        await this.settings.get(scope, 'sales.default_schedule_by_kind'),
-        quotation.supplyType,
-      ),
-    );
+    // A quotation without its own schedule bills on the company default, so that is split too. A T&M quotation's
+    // order bills one time budget line of the whole total instead (C22), so no instalment split applies.
+    if (version.billingMode !== 'time_material') {
+      assertNoZeroInstalment(
+        priced.columns,
+        version.currency,
+        version.paymentSchedule,
+        defaultScheduleFor(
+          await this.settings.get(scope, 'sales.default_schedule_by_kind'),
+          quotation.supplyType,
+        ),
+      );
+    }
     const deviation = keepDetectedAt(
       TermsDeviationSchema.nullable().parse(version.termsDeviation),
       detectTermsDeviation({
