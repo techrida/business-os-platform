@@ -347,4 +347,21 @@ describe('line comparison of an RFQ', () => {
       diffFromLowestPct: '33.33',
     });
   });
+
+  it('shows warranty, tax and terms of each quotation', async () => {
+    const r = await rfqWithQuotes(['100000']);
+    const id = r.quoteIds[0]!;
+    await exec(
+      scopeA,
+      sql`UPDATE app.vendor_quotations SET warranty = '2 years', terms = '50% advance' WHERE id = ${id}`,
+    );
+    const [vendor] = (await comparisons.view(r.rfqId)).vendors;
+    expect(vendor).toMatchObject({
+      quotationId: id,
+      warranty: '2 years',
+      terms: '50% advance',
+      taxNpr: '13000.00',
+      totalNpr: '113000.00',
+    });
+  });
 });
