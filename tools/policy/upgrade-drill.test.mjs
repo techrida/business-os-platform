@@ -234,3 +234,16 @@ test('Q11 column grants come from the column manifest and are existence-aware', 
   );
   assert.ok(script.includes('has_column_privilege('), 'checks the column grants after migration');
 });
+
+test('Q11b a column-granted table loses any table-wide SELECT, in every mode', () => {
+  const lines = script.split('\n');
+  const grant = lines.findIndex((line) => line.includes('GRANT SELECT (%s) ON %s'));
+  assert.ok(
+    lines[grant].includes('REVOKE SELECT ON %s FROM bos_system'),
+    'the column grant line first revokes a table-wide SELECT left by an older provision',
+  );
+  assert.ok(
+    script.includes('holds a table-wide SELECT'),
+    'the final check refuses a table-wide SELECT on a column-granted table',
+  );
+});
