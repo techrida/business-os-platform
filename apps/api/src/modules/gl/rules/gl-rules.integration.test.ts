@@ -712,3 +712,71 @@ describe('submit and approve a rule set', () => {
   });
 });
 
+describe('posting preview route', () => {
+  it('previews a sample event and a stored event against a draft set, and 404s an unknown event', async () => {
+    const w = await newWorld();
+    const draft = await seedRuleSet(w, STANDARD_RULES, { status: 'draft' });
+    as(w, w.finance[0]!, 'finance');
+
+    const sample = await controller.preview({ event: testEvent(w), ruleSetId: draft });
+    expect(sample).toEqual({
+      ok: true,
+      totalNpr: '113.00',
+      lines: [
+        {
+          lineNo: 1,
+          accountId: expect.any(String) as string,
+          accountCode: '1100',
+          accountName: 'Account 1100',
+          side: 'debit',
+          amountNpr: '113.00',
+          componentKey: C1,
+        },
+        {
+          lineNo: 2,
+          accountId: expect.any(String) as string,
+          accountCode: '4000',
+          accountName: 'Account 4000',
+          side: 'credit',
+          amountNpr: '100.00',
+          componentKey: C2,
+        },
+        {
+          lineNo: 3,
+          accountId: expect.any(String) as string,
+          accountCode: '2200',
+          accountName: 'Account 2200',
+          side: 'credit',
+          amountNpr: '13.00',
+          componentKey: C3,
+        },
+      ],
+    });
+
+    const stored = await recordV2(w, testEvent(w));
+    const fromStored = await controller.preview({ postingEventId: stored, ruleSetId: draft });
+    expect(fromStored).toMatchObject({ ok: true, totalNpr: '113.00' });
+
+    // An active set with no rule for the VAT component: the failure carries the plain-word reason.
+    const partial = await seedRuleSet(w, STANDARD_RULES.slice(0, 2));
+    const failed = await controller.preview({ postingEventId: stored, ruleSetId: partial });
+    expect(failed).toEqual({
+      ok: false,
+      code: 'NO_RULE',
+      detail: { eventType: TEST_EVENT, componentKey: C3 },
+      reason: `No posting rule covers ${C3} on ${TEST_EVENT}`,
+    });
+
+    const missing = await httpErrorOf(() => controller.preview({ postingEventId: randomUUID() }));
+    expect(missing.getStatus()).toBe(404);
+    expect(bodyOf(missing)).toMatchObject({
+      code: 'posting_original_missing',
+      message: 'Posting event not found',
+    });
+
+    const both = await httpErrorOf(() =>
+      controller.preview({ event: testEvent(w), postingEventId: stored }),
+    );
+    expect(both.getStatus()).toBe(400);
+  });
+});
