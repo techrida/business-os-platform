@@ -2999,4 +2999,17 @@ describe('X-W01 save-time checks', () => {
     const saved = await checked.addVersion('xw01_save_b', spec);
     expect(saved.warnings?.map((w) => w.stepId)).toEqual(['ghost']);
   });
+
+  it('a save warns about a user step that names an inactive user', async () => {
+    me = U.founder;
+    const spec = {
+      documentType: 'xw01_save_c',
+      steps: [
+        { id: 'named', kind: 'user', user: inactiveUser, reason: 'Named person' },
+        { id: 'active', kind: 'user', user: U.fin, reason: 'Active person' },
+      ],
+    };
+    const created = await checked.createWorkflow({ key: 'xw01_save_c', name: 'Save C', spec });
+    expect(created.warnings?.map((w) => w.stepId)).toEqual(['named']);
+  });
 });
