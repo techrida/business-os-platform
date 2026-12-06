@@ -7,3 +7,18 @@ export const HEARTBEAT_INTERVAL_MS = 15_000;
  * It catches a worker that is alive as a process but cut off from Valkey.
  */
 export const HEARTBEAT_STALE_AFTER_MS = 4 * HEARTBEAT_INTERVAL_MS;
+
+/** One queue for timed clean-up jobs (P7 X-C21). */
+export const MAINTENANCE_QUEUE = 'maintenance';
+export const MAINTENANCE_SWEEP_JOB = 'maintenance.sweep';
+/** 20:15 UTC = 02:00 in Kathmandu, a quiet hour. */
+export const MAINTENANCE_SWEEP_CRON = '15 20 * * *';
+export const MAINTENANCE_SWEEP_TZ = 'UTC';
+/** The audit actor of the sweep becomes `system:idempotency-retention`. */
+export const IDEMPOTENCY_RETENTION_JOB_PREFIX = 'idempotency-retention';
+/** Keys older than this are deleted. */
+export const IDEMPOTENCY_RETENTION_DAYS = 7;
+/** Rows deleted per transaction. Each deleted row writes one audit event, so the batch stays small. */
+export const IDEMPOTENCY_RETENTION_BATCH = 1_000;
+/** Batches per tenant per run; the rest waits for the next night. */
+export const IDEMPOTENCY_RETENTION_MAX_BATCHES = 50;

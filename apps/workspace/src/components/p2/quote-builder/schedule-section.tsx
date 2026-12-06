@@ -1,6 +1,6 @@
 'use client';
 
-import { trimPercent } from '@bos/contracts';
+import { trimPercent } from '@bos/contracts/constants';
 import { Dec, formatMoney } from '@bos/locale';
 
 import { Button } from '@/components/ui/button';

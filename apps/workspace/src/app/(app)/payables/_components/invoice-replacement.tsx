@@ -1,6 +1,6 @@
 'use client';
 
-import { ALLOWED_MIME, MAX_UPLOAD_BYTES } from '@bos/contracts';
+import { ALLOWED_MIME, MAX_UPLOAD_BYTES } from '@bos/contracts/constants';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { Alert } from '@/components/ui/alert';

@@ -1,7 +1,7 @@
 'use client';
 
 import * as Popover from '@radix-ui/react-popover';
-import { PM_PRIORITIES } from '@bos/contracts';
+import { PM_PRIORITIES } from '@bos/contracts/constants';
 import { useEffect, useId, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';

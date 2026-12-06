@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 import { ApiError, apiFetch } from '@/lib/api';
 import type { Session } from '@/lib/session';
+import { readBody } from '@/lib/api';
 
 const ListSchema = z.array(LeadDtoSchema);
 
@@ -26,16 +27,6 @@ type Filters = {
   source?: readonly string[];
   ownerUserId?: readonly string[];
 };
-
-async function readBody(res: Response): Promise<unknown> {
-  const text = await res.text();
-  if (text === '') return undefined;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-}
 
 function filterParams(opts: Filters): URLSearchParams {
   const params = new URLSearchParams();

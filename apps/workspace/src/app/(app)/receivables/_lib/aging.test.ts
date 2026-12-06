@@ -15,6 +15,7 @@ describe('aging helpers', () => {
       'success',
       'warning',
       'warning',
+      'warning',
       'error',
       'error',
     ]);

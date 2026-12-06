@@ -620,6 +620,8 @@ services:
 
   api:
     <<: *hardened
+    # Docker's init takes PID 1, so Node is its child and the event loop watchdog's SIGKILL can end it (R-85).
+    init: true
     # The image files cannot be changed at run time (U3-07). /tmp stays writable in memory; uploads go to the files volume.
     read_only: true
     tmpfs:
@@ -695,6 +697,8 @@ services:
 
   worker:
     <<: *hardened
+    # Docker's init takes PID 1, so Node is its child and the event loop watchdog's SIGKILL can end it (R-85).
+    init: true
     # The image files cannot be changed at run time (U3-07). /tmp stays writable in memory; uploads go to the files volume.
     read_only: true
     tmpfs:

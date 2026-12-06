@@ -1,6 +1,6 @@
 'use client';
 
-import { CUSTOMER_RELATIONSHIPS } from '@bos/contracts';
+import { CUSTOMER_RELATIONSHIPS } from '@bos/contracts/constants';
 
 import { FilterBar, useFilterNavigation } from '@/components/ui/filter-bar';
 import { MultiSelect } from '@/components/ui/multi-select';

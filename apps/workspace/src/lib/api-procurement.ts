@@ -11,8 +11,11 @@ import {
 } from '@bos/contracts';
 import { z } from 'zod';
 
-import { ApiError, apiFetch } from './api';
+import { call, callList, jsonInit, seg } from './api-call';
 import type { Session } from './session';
+
+// X-C14 and the procurement screens import the plumbing from here.
+export { call, callList, jsonInit, seg } from './api-call';
 
 /**
  * Typed calls from the workspace BFF to the P4 procurement routes: purchase requests
@@ -105,45 +108,6 @@ export const PurchaseRequestDtoSchema = PurchaseRequestListItemSchema.extend({
 });
 export type PurchaseRequestDto = z.infer<typeof PurchaseRequestDtoSchema>;
 
-async function readBody(res: Response): Promise<unknown> {
-  const text = await res.text();
-  if (text === '') return undefined;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-}
-
-/** One path segment from a caller-supplied id: encoded, so `../` can never climb out of the route. */
-export const seg = (id: string): string => encodeURIComponent(id);
-
-export async function call<T>(
-  session: Session,
-  path: string,
-  schema: z.ZodType<T>,
-  init?: RequestInit,
-): Promise<T> {
-  const res = await apiFetch(session, path, init);
-  const body = await readBody(res);
-  const label = `${init?.method ?? 'GET'} ${path.split('?')[0] ?? path}`;
-  if (!res.ok) throw new ApiError(res.status, `${label} failed with ${res.status}`, body);
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    // 502: the upstream answered, but not with the shape the contract promises.
-    throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
-  }
-  return parsed.data;
-}
-
-export function jsonInit(method: string, body: unknown, key: string): RequestInit {
-  return {
-    method,
-    headers: { 'content-type': 'application/json', 'idempotency-key': key },
-    body: JSON.stringify(body),
-  };
-}
-
 function withQuery(path: string, params: Record<string, string | number | undefined>): string {
   const query = new URLSearchParams();
   for (const [name, value] of Object.entries(params)) {
@@ -167,29 +131,6 @@ export function listQuery(
   }
   const text = query.toString();
   return text === '' ? path : `${path}?${text}`;
-}
-
-/**
- * A list endpoint that answers a bare array plus `X-Total-Count` (all matches, not just this page). A missing or
- * unreadable header falls back to the row count, so a page never claims more rows than it can show.
- */
-export async function callList<T>(
-  session: Session,
-  path: string,
-  schema: z.ZodType<T>,
-): Promise<{ items: T[]; total: number }> {
-  const res = await apiFetch(session, path);
-  const body = await readBody(res);
-  const label = `GET ${path.split('?')[0] ?? path}`;
-  if (!res.ok) throw new ApiError(res.status, `${label} failed with ${res.status}`, body);
-  const parsed = z.array(schema).safeParse(body);
-  if (!parsed.success) {
-    throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
-  }
-  const header = Number(res.headers.get('x-total-count'));
-  const total =
-    Number.isInteger(header) && header >= parsed.data.length ? header : parsed.data.length;
-  return { items: parsed.data, total };
 }
 
 // ------------------------------------------------------------------------- purchase requests

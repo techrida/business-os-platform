@@ -85,6 +85,7 @@ function versionRowOf(priced: PricedVersion, extra: Partial<VersionRow> = {}): V
   const c = priced.columns;
   return {
     documentStyle: null,
+    templateSnapshot: null,
     paymentTermSnapshot: null,
     renderAttempts: 0,
     id: '11111111-1111-4111-8111-111111111111',

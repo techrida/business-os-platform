@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto';
 
 import {
   AllocationDtoSchema,
+  ArAgingQuerySchema,
   ArAgingReportSchema,
   CustomerAdvanceSchema,
   DEFAULT_ROLE_PERMISSIONS,
@@ -48,6 +49,7 @@ import type { InvoiceCaller } from '../invoices/invoice-support';
 import { LedgerService } from '../ledger/ledger.service';
 import { PAYMENT_INTAKE_OWNER_TYPE } from '../payments/payment-owner.policy';
 import { PaymentsService } from '../payments/payments.service';
+import { AgingService } from './aging/aging.service';
 import { AllocationsService } from './allocations.service';
 import { drizzlePromiseStore, PaymentPromiseSweeper } from './promises/payment-promise.sweeper';
 import { PaymentPromisesService } from './promises/payment-promises.service';
@@ -65,6 +67,7 @@ let db: Db;
 let payments: PaymentsService;
 let allocations: AllocationsService;
 let receivables: ReceivablesService;
+let aging: AgingService;
 let promises: PaymentPromisesService;
 let audit: AuditService;
 const ledger = new LedgerService();
@@ -280,6 +283,7 @@ beforeAll(async () => {
   );
   allocations = new AllocationsService(db, authz, audit, ledger);
   receivables = new ReceivablesService(db, authz, () => NOW);
+  aging = new AgingService(db, authz, () => NOW);
   promises = new PaymentPromisesService(db, authz, audit, () => NOW);
 }, 180_000);
 
@@ -479,7 +483,9 @@ describe('aging', () => {
     await issuedInvoice(w.scope, w.otherCustomer, '250.00');
     const p = await verified(w, '400.00');
     await allocate(w, p, [{ invoiceId: a, amount: '400.00' }]);
-    const report = ArAgingReportSchema.parse(await receivables.aging(w.scope));
+    const report = ArAgingReportSchema.parse(
+      (await aging.report(w.scope, ArAgingQuerySchema.parse({}))).report,
+    );
     expect(report.asOf).toBe('2026-11-09');
     const sum = await withTx(db, w.scope, system, (tx) =>
       tx.execute<{ total: string }>(
@@ -493,7 +499,8 @@ describe('aging', () => {
         currency: 'NPR',
         buckets: {
           current: '850.00',
-          d1_30: '0.00',
+          d1_15: '0.00',
+          d16_30: '0.00',
           d31_60: '0.00',
           d61_90: '0.00',
           d91_plus: '0.00',
@@ -539,7 +546,9 @@ describe('aging shows the promises to pay on open invoices', () => {
     await allocate(w, p, [{ invoiceId: paid, amount: '300.00' }]);
 
     const rowOf = async (scope: TxScope, customerId: string) => {
-      const report = ArAgingReportSchema.parse(await receivables.aging(scope));
+      const report = ArAgingReportSchema.parse(
+        (await aging.report(scope, ArAgingQuerySchema.parse({}))).report,
+      );
       return report.rows.find((r) => r.customerId === customerId);
     };
     const none = {
@@ -612,7 +621,7 @@ describe('one legal entity at a time', () => {
       foreignInvoice,
     ]);
     expect(await receivables.advance(other, w.customer)).toEqual([]);
-    const otherAging = await receivables.aging(other);
+    const otherAging = (await aging.report(other, ArAgingQuerySchema.parse({}))).report;
     expect(otherAging.totals.map((t) => t.totalOpen)).toEqual(['1000.00']);
     await expect(receivables.statement(w.scope, randomUUID(), {})).rejects.toMatchObject({
       status: 404,

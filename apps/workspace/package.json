@@ -46,6 +46,7 @@
     "react-aria": "catalog:",
     "react-aria-components": "catalog:",
     "react-dom": "catalog:",
+    "recharts": "catalog:",
     "server-only": "catalog:",
     "sonner": "catalog:",
     "zod": "catalog:"

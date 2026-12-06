@@ -997,6 +997,27 @@
       "breakpoints": true
     },
     {
+      "idx": 306,
+      "version": "7",
+      "when": 1783000001306,
+      "tag": "0306_webhook_subscriptions",
+      "breakpoints": true
+    },
+    {
+      "idx": 307,
+      "version": "7",
+      "when": 1783000001307,
+      "tag": "0307_webhook_deliveries",
+      "breakpoints": true
+    },
+    {
+      "idx": 311,
+      "version": "7",
+      "when": 1783000001311,
+      "tag": "0311_idempotency_keys_retention",
+      "breakpoints": true
+    },
+    {
       "idx": 316,
       "version": "7",
       "when": 1783000001316,
@@ -1046,6 +1067,27 @@
       "breakpoints": true
     },
     {
+      "idx": 375,
+      "version": "7",
+      "when": 1783000001375,
+      "tag": "0375_work_calendar",
+      "breakpoints": true
+    },
+    {
+      "idx": 520,
+      "version": "7",
+      "when": 1783000001520,
+      "tag": "0520_gl_core",
+      "breakpoints": true
+    },
+    {
+      "idx": 521,
+      "version": "7",
+      "when": 1783000001521,
+      "tag": "0521_gl_core_rules",
+      "breakpoints": true
+    },
+    {
       "idx": 700,
       "version": "7",
       "when": 1783000001700,
@@ -1064,6 +1106,48 @@
       "version": "7",
       "when": 1783000001702,
       "tag": "0702_emergency_review_workflow_all",
+      "breakpoints": true
+    },
+    {
+      "idx": 705,
+      "version": "7",
+      "when": 1783000001705,
+      "tag": "0705_vendor_contacts_primary_backfill",
+      "breakpoints": true
+    },
+    {
+      "idx": 715,
+      "version": "7",
+      "when": 1783000001715,
+      "tag": "0715_catalog_categories_items",
+      "breakpoints": true
+    },
+    {
+      "idx": 716,
+      "version": "7",
+      "when": 1783000001716,
+      "tag": "0716_catalog_item_prices",
+      "breakpoints": true
+    },
+    {
+      "idx": 855,
+      "version": "7",
+      "when": 1783000001855,
+      "tag": "0855_report_views_pipeline_quotations",
+      "breakpoints": true
+    },
+    {
+      "idx": 865,
+      "version": "7",
+      "when": 1783000001865,
+      "tag": "0865_document_templates",
+      "breakpoints": true
+    },
+    {
+      "idx": 866,
+      "version": "7",
+      "when": 1783000001866,
+      "tag": "0866_document_templates_default_rows",
       "breakpoints": true
     },
     {
