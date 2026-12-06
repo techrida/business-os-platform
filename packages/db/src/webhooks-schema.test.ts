@@ -63,7 +63,9 @@ function parseSql(text: string): Map<string, Shape> {
     }
     tables.set(block[1] ?? '', shape);
   }
-  for (const m of text.matchAll(/CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree/g)) {
+  for (const m of text.matchAll(
+    /CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree/g,
+  )) {
     tables.get(m[2] ?? '')?.indexes.push(m[1] ?? '');
   }
   return tables;
@@ -341,12 +343,13 @@ describe('0306_webhook_subscriptions and 0307_webhook_deliveries', () => {
     await expect(
       inTx(app, A, (c) => insertSub(c, A, { url: 'http://x.example' })),
     ).rejects.toMatchObject({ code: '23514', constraint: 'webhook_subscriptions_url_check' });
-    await expect(
-      inTx(app, A, (c) => insertSub(c, A, { event_types: '{}' })),
-    ).rejects.toMatchObject({ code: '23514', constraint: 'webhook_subscriptions_event_types_check' });
-    await expect(
-      inTx(app, A, (c) => insertSub(c, A, { status: 'gone' })),
-    ).rejects.toMatchObject({ code: '23514', constraint: 'webhook_subscriptions_status_check' });
+    await expect(inTx(app, A, (c) => insertSub(c, A, { event_types: '{}' }))).rejects.toMatchObject(
+      { code: '23514', constraint: 'webhook_subscriptions_event_types_check' },
+    );
+    await expect(inTx(app, A, (c) => insertSub(c, A, { status: 'gone' }))).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'webhook_subscriptions_status_check',
+    });
     const { subscriptionId, eventId } = await inTx(app, A, async (c) => ({
       subscriptionId: await insertSub(c, A),
       eventId: await insertEvent(c, A),
