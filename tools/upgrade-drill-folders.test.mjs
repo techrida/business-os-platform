@@ -1,0 +1,40 @@
+// Run: node --test tools/upgrade-drill-folders.test.mjs
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import {
+  insertSorted,
+  madeUpMigrations,
+  numberOf,
+  splitEntries,
+  writeFolders,
+} from './upgrade-drill-folders.mjs';
+
+const TAGS = ['0001_a', '0239_b', '0240_c', '0300_d', '0301_e'];
+const entry = (tag, i) => ({ idx: i, version: '7', when: 1000 + i, tag, breakpoints: true });
+const ENTRIES = TAGS.map(entry);
+
+/** A source migrations folder with the five entries, and an empty folder to write into. */
+function fixture() {
+  const dir = mkdtempSync(join(tmpdir(), 'upgrade-drill-folders-'));
+  const source = join(dir, 'source');
+  mkdirSync(join(source, 'meta'), { recursive: true });
+  const journal = { version: '7', dialect: 'postgresql', entries: ENTRIES };
+  writeFileSync(join(source, 'meta', '_journal.json'), JSON.stringify(journal, null, 2));
+  for (const tag of TAGS) writeFileSync(join(source, `${tag}.sql`), `SELECT '${tag}';\n`);
+  return { source, out: join(dir, 'out') };
+}
+
+const journalOf = (folder) => JSON.parse(readFileSync(join(folder, 'meta', '_journal.json'), 'utf8'));
+const tagsOf = (folder) => journalOf(folder).entries.map((e) => e.tag);
+const sqlOf = (folder, tag) => readFileSync(join(folder, `${tag}.sql`), 'utf8');
+
+test('numberOf reads the four digits and refuses a bad tag', () => {
+  assert.equal(numberOf('0299_x'), 299);
+  assert.throws(() => numberOf('x_0299'), /bad migration tag: x_0299/);
+});
