@@ -14,6 +14,7 @@ import { AuditWorkerModule } from './platform/audit/audit.worker.module';
 import { ConfigModule } from './platform/config/config.module';
 import { DbModule } from './platform/db/db.module';
 import { DocumentsWorkerModule } from './platform/documents/documents.worker.module';
+import { AlertsWorkerModule } from './platform/alerts/alerts.worker.module';
 import { NotifyWorkerModule } from './platform/notify/notify.worker.module';
 import { ObsModule } from './platform/obs/obs.module';
 import { QueueModule } from './platform/queue/queue.module';
@@ -39,6 +40,7 @@ import { WorkerHealth } from './platform/queue/worker-health';
     DocumentsWorkerModule,
     EvidenceWorkerModule,
     NotifyWorkerModule,
+    AlertsWorkerModule,
     UsersWorkerModule,
     ApprovalsWorkerModule,
     QuotationRenderWorkerModule,
