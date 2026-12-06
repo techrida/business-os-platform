@@ -14,9 +14,16 @@ import { Redis } from 'ioredis';
 import * as client from 'openid-client';
 import { z } from 'zod';
 
+import { checkSignIn } from './api';
 import { portalCookieName } from './cookie-name';
 import { getEnv } from './env';
-import { onClientError, safeReturnTo, VALKEY_CLIENT_OPTIONS, whenReady } from './session';
+import {
+  IDLE_SECONDS,
+  onClientError,
+  safeReturnTo,
+  VALKEY_CLIENT_OPTIONS,
+  whenReady,
+} from './session';
 
 /**
  * Copied from apps/workspace/src/lib/oidc.ts (dedupe later); keys are `pt:oidc:`.
@@ -430,7 +437,12 @@ export async function completeLogin(
     const record =
       err instanceof LoginBindingError
         ? redis.del(redeemKey(state))
-        : storeOutcome(state, { h: pending.bindingHash, signedIn: false });
+        : storeOutcome(state, {
+            h: pending.bindingHash,
+            signedIn: false,
+            // An idle sign-in is not a failure: its twin follows the same redirect to the password page.
+            ...(err instanceof IdleSignInError && { location: err.location }),
+          });
     await record.catch(() => undefined);
     throw err;
   }
@@ -456,14 +468,38 @@ async function redeem(
   const claims = response.claims();
   const sub = claims?.sub;
   if (!sub) throw new Error('oidc: ID token has no subject');
-  if (pending.reauthAfter !== undefined) {
-    const authTime = claims?.auth_time;
-    if (typeof authTime !== 'number' || authTime < pending.reauthAfter - AUTH_TIME_SKEW_SECONDS) {
-      throw new StaleSignInError();
-    }
-  }
+  const returnTo = safeReturnTo(pending.returnTo);
+  const tokens = toTokens(response);
 
-  return { tokens: toTokens(response), sub, returnTo: safeReturnTo(pending.returnTo) };
+  // X-C06. A fresh sign-in must come from after the login began; any other login from within the idle limit.
+  const fresh = pending.reauthAfter !== undefined;
+  const notBefore =
+    pending.reauthAfter !== undefined
+      ? pending.reauthAfter - AUTH_TIME_SKEW_SECONDS
+      : nowSeconds() - IDLE_SECONDS - AUTH_TIME_SKEW_SECONDS;
+  // A plain login goes back for the password; a fresh one that still is not fresh is an error, so it cannot loop.
+  const refuse = (): Error =>
+    fresh ? new StaleSignInError() : new IdleSignInError(idleSignInLocation(returnTo));
+  const authTime = claims?.auth_time;
+  // Before the API call: an obviously idle sign-in needs no network round trip.
+  if (typeof authTime !== 'number' || authTime < notBefore) throw refuse();
+
+  // A one-time code alone moves auth_time, so the API reads when the first factor itself was checked.
+  if (tokens.idToken === undefined) throw new SignInRejectedError('no_id_token');
+  const check: { result: 'fresh' | 'stale' | 'rejected' | 'unknown'; reason?: string | undefined } =
+    await checkSignIn(tokens.accessToken, tokens.idToken, notBefore).catch(() => ({
+      result: 'rejected' as const,
+      reason: 'request_failed',
+    }));
+  if (check.result === 'stale') throw refuse();
+  // R-20: fail closed.
+  if (check.result === 'rejected') throw new SignInRejectedError(check.reason ?? 'none');
+  if (check.result === 'unknown') {
+    console.warn(
+      JSON.stringify({ event: 'auth.password_check_unknown', reason: check.reason ?? 'none' }),
+    );
+  }
+  return { tokens, sub, returnTo };
 }
 
 // ---------------------------------------------------------------------------------------------
