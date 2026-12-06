@@ -1,0 +1,493 @@
+// The posting rules module (P7 unit F06) on a real, migrated postgres (Testcontainers, needs Docker): create a draft
+// rule set, save its rules, submit it (at once in setup books, through the gl_rule_set approval otherwise) and the
+// posting preview route. Real: migrations as bos_owner, queries as bos_app, GlRulesController and GlRulesService with
+// its subject, the real ApprovalsService with the gl_rule_set workflow published through ApprovalsAdminService,
+// PostingPreviewService, LedgerService and AuditService. Faked: notify, the role directory, the request caller.
+// Run: pnpm --filter @bos/api exec vitest run src/modules/gl/rules/gl-rules.integration.test.ts
+//
+// Each test uses its own tenant (one draft per entity, and the approver counts differ).
+import 'reflect-metadata';
+
+import { randomUUID } from 'node:crypto';
+
+import {
+  DEFAULT_ROLE_PERMISSIONS,
+  GL_RULE_SET_DOCUMENT_TYPE,
+  type Permission,
+  type PostingComponent,
+  type PostingEventV2,
+  type PostingRuleInput,
+  type RoleKey,
+  type Scope,
+} from '@bos/contracts';
+import {
+  approvalRequests,
+  createParty,
+  createStaffUser,
+  createTenantWithEntity,
+  postingRules,
+  postingRuleSets,
+} from '@bos/db';
+import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { HttpException } from '@nestjs/common';
+import { and, asc, eq, sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { asSecondPerson, SKIP_LIVE_PUBLISHER_CHECK } from '../../../../test/support/second-person';
+import { AuditService } from '../../../platform/audit/audit.service';
+import type { Principal } from '../../../platform/authz/principal';
+import type { Db } from '../../../platform/db/db.module';
+import { TenantRunner } from '../../../platform/db/tenant-run';
+import { type Actor, systemActor, type TxScope, withTx } from '../../../platform/db/tx';
+import { ApprovalsAdminService } from '../../approvals/admin.service';
+import { ApprovalsService } from '../../approvals/requests.service';
+import { LedgerService } from '../../ledger/ledger.service';
+import { JournalBuilder } from '../engine/journal-builder';
+import { PostingLoaderRegistry } from '../engine/posting-loader.registry';
+import { PostingPreviewService } from '../engine/posting-preview.service';
+import { GlRuleSetSubject } from './gl-rule-set.subject';
+import { GlRulesController } from './gl-rules.controller';
+import { GL_RULE_SET_WORKFLOW_SPEC } from './gl-rules.rules';
+import { GlRulesService } from './gl-rules.service';
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
+
+/** The first Finance event type that is not as-built and has at least two components. */
+const TEST_EVENT = 'finance.vendor_credit_note.posted';
+const C1 = 'expense';
+const C2 = 'grni_clearing';
+const C3 = 'vat_input';
+const DATE = '2026-08-17';
+
+type RoleKeyOf = NonNullable<PostingRuleInput['roleKey']>;
+
+let testDb: TestDatabase;
+let ownerPool: Pool;
+let appPool: Pool;
+let db: Db;
+let approvals: ApprovalsService;
+let controller: GlRulesController;
+let audit: AuditService;
+const ledger = new LedgerService();
+const seed = systemActor('gl-rules-test');
+
+interface World {
+  scope: TxScope;
+  user: Actor;
+  finance: string[];
+  founder: string;
+  customer: string;
+  openItem: string;
+}
+
+// ------------------------------------------------------------------------------------------ request caller
+
+const current: { world: World | null; userId: string; role: RoleKey } = {
+  world: null,
+  userId: '',
+  role: 'finance',
+};
+/** The caller becomes this user of the world, with the default grants of the role. */
+function as(w: World, userId: string, role: RoleKey): void {
+  current.world = w;
+  current.userId = userId;
+  current.role = role;
+}
+const scopeNow = (): TxScope => current.world!.scope;
+const principalNow = (): Principal => ({
+  userId: current.userId,
+  zitadelUserId: `z-${current.userId}`,
+  ...scopeNow(),
+  orgKind: 'staff',
+  partyId: null,
+  idpOrgId: 'unused',
+  roles: [current.role],
+  departmentId: null,
+  status: 'active',
+  grants: new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[current.role])) as Map<Permission, Scope>,
+});
+const caller = {
+  current: () => ({
+    scope: scopeNow(),
+    actor: { kind: 'user' as const, id: current.userId, correlationId: 'test-corr' },
+    principal: principalNow(),
+  }),
+};
+const notify = {
+  notifyUser: vi.fn(() => Promise.resolve(undefined)),
+  notifyRole: vi.fn(() => Promise.resolve(undefined)),
+};
+/** Role members of each tenant, filled by newWorld. */
+const rolesOf = new Map<string, Record<string, string[]>>();
+const directory = {
+  userIdsWithRole: vi.fn((scope: TxScope, role: string) =>
+    Promise.resolve(rolesOf.get(scope.tenantId)?.[role] ?? []),
+  ),
+  resolve: vi.fn(),
+  emailOf: vi.fn(() => Promise.resolve(null)),
+};
+
+// ------------------------------------------------------------------------------------------------ fixtures
+
+const seedTx = <T>(w: { scope: TxScope }, fn: Parameters<typeof withTx<T>>[3]): Promise<T> =>
+  withTx(db, w.scope, seed, fn);
+
+async function seedBooks(
+  w: { scope: TxScope },
+  state: 'setup' | 'trial' = 'trial',
+  generation = 1,
+): Promise<void> {
+  await seedTx(w, (tx) =>
+    tx.execute(sql`
+      INSERT INTO app.gl_books (tenant_id, organization_id, state, current_generation)
+      VALUES (${w.scope.tenantId}, ${w.scope.organizationId}, ${state}, ${generation})`),
+  );
+}
+
+async function insertAccount(
+  w: { scope: TxScope },
+  code: string,
+  type: 'asset' | 'income' | 'liability',
+  normalSide: 'debit' | 'credit',
+  isControl = false,
+): Promise<string> {
+  const { rows } = await seedTx(w, (tx) =>
+    tx.execute<{ id: string }>(sql`
+      INSERT INTO app.gl_accounts (tenant_id, organization_id, code, name, type, normal_side, is_control,
+        effective_from)
+      VALUES (${w.scope.tenantId}, ${w.scope.organizationId}, ${code}, ${`Account ${code}`}, ${type},
+        ${normalSide}, ${isControl}, '2000-01-01')
+      RETURNING id`),
+  );
+  return rows[0]!.id;
+}
+
+/** Accounts 1100 AR control, 4000 Revenue, 2200 VAT output and their roles (the rules below name these roles). */
+async function seedAccounts(w: { scope: TxScope }): Promise<void> {
+  const accounts: [string, string, 'asset' | 'income' | 'liability', 'debit' | 'credit'][] = [
+    ['ar_control', '1100', 'asset', 'debit'],
+    ['revenue_services', '4000', 'income', 'credit'],
+    ['vat_output', '2200', 'liability', 'credit'],
+  ];
+  for (const [roleKey, code, type, side] of accounts) {
+    const id = await insertAccount(w, code, type, side, roleKey === 'ar_control');
+    await seedTx(w, (tx) =>
+      tx.execute(sql`
+        INSERT INTO app.gl_account_roles (tenant_id, organization_id, role_key, gl_account_id, effective_from)
+        VALUES (${w.scope.tenantId}, ${w.scope.organizationId}, ${roleKey}, ${id}, '2000-01-01')`),
+    );
+  }
+}
+
+type RuleSeed = Omit<
+  typeof postingRules.$inferInsert,
+  'tenantId' | 'organizationId' | 'ruleSetId' | 'eventType' | 'accountSource'
+> & { eventType?: string; accountSource?: 'role' | 'link' | 'fixed' };
+
+const roleRule = (
+  componentKey: string,
+  lineNo: number,
+  side: 'debit' | 'credit',
+  roleKey: string,
+): RuleSeed => ({ componentKey, lineNo, side, roleKey });
+
+/** The test event's rules: c1 debit ar_control, c2 credit revenue_services, c3 credit vat_output. */
+const STANDARD_RULES: RuleSeed[] = [
+  { ...roleRule(C1, 1, 'debit', 'ar_control'), carryDimensions: ['party'] },
+  roleRule(C2, 1, 'credit', 'revenue_services'),
+  roleRule(C3, 1, 'credit', 'vat_output'),
+];
+
+/** Inserted as draft with its rules, then moved to `status` (the frozen trigger allows that order). */
+async function seedRuleSet(
+  w: World,
+  rules: RuleSeed[],
+  over: {
+    status?: 'draft' | 'active' | 'retired';
+    effectiveFrom?: string;
+    isExample?: boolean;
+  } = {},
+): Promise<string> {
+  const status = over.status ?? 'active';
+  return seedTx(w, async (tx) => {
+    const { rows } = await tx.execute<{ version: number }>(sql`
+      SELECT coalesce(max(version), 0) + 1 AS version FROM app.posting_rule_sets
+      WHERE tenant_id = ${w.scope.tenantId} AND organization_id = ${w.scope.organizationId}`);
+    const [set] = await tx
+      .insert(postingRuleSets)
+      .values({
+        ...w.scope,
+        version: rows[0]!.version,
+        isExample: over.isExample ?? false,
+        createdBy: w.user.id,
+      })
+      .returning({ id: postingRuleSets.id });
+    if (rules.length > 0) {
+      await tx.insert(postingRules).values(
+        rules.map((r) => ({
+          ...w.scope,
+          ruleSetId: set!.id,
+          eventType: TEST_EVENT,
+          accountSource: 'role' as const,
+          ...r,
+        })),
+      );
+    }
+    if (status !== 'draft') {
+      await tx
+        .update(postingRuleSets)
+        .set({ status, effectiveFrom: over.effectiveFrom ?? '2000-01-01', activatedAt: new Date() })
+        .where(eq(postingRuleSets.id, set!.id));
+    }
+    return set!.id;
+  });
+}
+
+/** A body rule for the save route. */
+const input = (
+  componentKey: string,
+  lineNo: number,
+  side: 'debit' | 'credit',
+  roleKey: RoleKeyOf,
+): PostingRuleInput => ({
+  eventType: TEST_EVENT,
+  componentKey,
+  lineNo,
+  side,
+  accountSource: 'role',
+  roleKey,
+  carryDimensions: [],
+});
+
+/** A tenant with `finance` Finance users, one founder, a customer with an open item and (unless null) books. */
+async function newWorld(
+  opts: { books?: 'setup' | 'trial' | null; finance?: number } = {},
+): Promise<World> {
+  const { tenantId, organizationId, idpOrgId } = await createTenantWithEntity(appPool);
+  const scope = { tenantId, organizationId };
+  const staff = async (roleKey: string) =>
+    (await createStaffUser(appPool, { ...scope, idpOrgId, roleKeys: [roleKey] })).userId;
+  const finance: string[] = [];
+  for (let i = 0; i < (opts.finance ?? 2); i += 1) finance.push(await staff('finance'));
+  const founder = await staff('founder');
+  rolesOf.set(tenantId, { finance, founder: [founder] });
+  const user: Actor = {
+    kind: 'user',
+    id: finance[0]!,
+    correlationId: `gl-rules-test:${randomUUID()}`,
+  };
+  const customer = (await createParty(appPool, { tenantId, organizationId, kind: 'customer' }))
+    .partyId;
+  const { item } = await withTx(db, scope, user, (tx) =>
+    ledger.openItem(tx, scope, user, {
+      side: 'receivable',
+      direction: 'debit',
+      partyId: customer,
+      sourceType: 'tax_invoice',
+      sourceId: randomUUID(),
+      currency: 'NPR',
+      amount: '113.00',
+      amountNpr: '113.00',
+      fxRate: '1',
+      documentDate: DATE,
+    }),
+  );
+  if (opts.books !== null) await seedBooks({ scope }, opts.books ?? 'trial');
+  await seedAccounts({ scope });
+  return { scope, user, finance, founder, customer, openItem: item.id };
+}
+
+/** Publishes v1 of the gl_rule_set workflow for the world's tenant, as the founder through the admin service. */
+async function publishWorkflow(w: World): Promise<void> {
+  as(w, w.founder, 'founder');
+  const clock = () => new Date();
+  await new ApprovalsAdminService(db, audit, caller, clock).createWorkflow({
+    key: GL_RULE_SET_DOCUMENT_TYPE,
+    name: 'Posting rules approval',
+    spec: GL_RULE_SET_WORKFLOW_SPEC,
+  });
+  await new ApprovalsAdminService(db, audit, asSecondPerson(caller), clock).publish(
+    GL_RULE_SET_DOCUMENT_TYPE,
+    1,
+    SKIP_LIVE_PUBLISHER_CHECK,
+  );
+}
+
+function testEvent(w: World): PostingEventV2 {
+  const components: PostingComponent[] = [
+    { key: C1, amount: '113.00', amountNpr: '113.00', dims: { openItemId: w.openItem } },
+    { key: C2, amount: '100.00', amountNpr: '100.00' },
+    { key: C3, amount: '13.00', amountNpr: '13.00' },
+  ];
+  return {
+    eventType: TEST_EVENT,
+    sourceType: 'vendor_credit_note',
+    sourceId: randomUUID(),
+    accountingDate: DATE,
+    documentDate: DATE,
+    documentNumber: `VCN-${randomUUID().slice(0, 6)}`,
+    currency: 'NPR',
+    fxRate: '1',
+    party: { kind: 'customer', id: w.customer },
+    components,
+  };
+}
+
+/** Records the event as a money command does (user actor, committed); returns the posting event id. */
+async function recordV2(w: World, event: PostingEventV2): Promise<string> {
+  const { event: row } = await withTx(db, w.scope, w.user, (tx) =>
+    ledger.recordPosting(tx, w.scope, w.user, event),
+  );
+  return row.id;
+}
+
+async function setRow(w: World, id: string) {
+  const [row] = await seedTx(w, (tx) =>
+    tx.select().from(postingRuleSets).where(eq(postingRuleSets.id, id)),
+  );
+  return row!;
+}
+
+async function rulesOf(w: World, id: string) {
+  return seedTx(w, (tx) =>
+    tx
+      .select()
+      .from(postingRules)
+      .where(and(eq(postingRules.tenantId, w.scope.tenantId), eq(postingRules.ruleSetId, id)))
+      .orderBy(asc(postingRules.componentKey), asc(postingRules.lineNo)),
+  );
+}
+
+async function auditActions(entityId: string): Promise<string[]> {
+  const { rows } = await ownerPool.query<{ action: string }>(
+    `SELECT action FROM audit.audit_events WHERE entity_id = $1 AND action LIKE 'gl.rule_set.%' ORDER BY action`,
+    [entityId],
+  );
+  return rows.map((r) => r.action);
+}
+
+async function requestCount(w: World): Promise<number> {
+  const { rows } = await ownerPool.query<{ n: number }>(
+    'SELECT count(*)::int AS n FROM app.approval_requests WHERE tenant_id = $1',
+    [w.scope.tenantId],
+  );
+  return rows[0]!.n;
+}
+
+async function httpErrorOf(run: () => Promise<unknown>): Promise<HttpException> {
+  try {
+    await run();
+  } catch (error) {
+    if (error instanceof HttpException) return error;
+    throw error;
+  }
+  throw new Error('expected the call to fail');
+}
+const bodyOf = (e: HttpException) =>
+  e.getResponse() as { code?: string; message?: string; details?: Record<string, string> };
+
+const key = () => randomUUID();
+
+/** The approval of `requestId`, decided by `userId` (a Finance user) through the real ApprovalsService. */
+async function decide(
+  w: World,
+  userId: string,
+  requestId: string,
+  action: 'approve' | 'return',
+): Promise<void> {
+  as(w, userId, 'finance');
+  const [req] = await seedTx(w, (tx) =>
+    tx
+      .select({ version: approvalRequests.version })
+      .from(approvalRequests)
+      .where(eq(approvalRequests.id, requestId)),
+  );
+  const expectedVersion = req!.version;
+  await approvals.act(
+    requestId,
+    action === 'approve'
+      ? { action, expectedVersion }
+      : { action, comment: 'Please change the rules', expectedVersion },
+    randomUUID(),
+  );
+}
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
+  appPool = new Pool({ connectionString: testDb.appUrl, max: 10 });
+  appPool.on('error', () => undefined);
+  db = drizzle({ client: appPool });
+  audit = new AuditService(db);
+  approvals = new ApprovalsService(db, audit, notify, directory, caller, () => new Date());
+  const preview = new PostingPreviewService(new TenantRunner(db), new JournalBuilder());
+  const service = new GlRulesService(
+    db,
+    caller,
+    audit,
+    approvals,
+    preview,
+    new PostingLoaderRegistry(),
+  );
+  approvals.registerSubject(new GlRuleSetSubject(service));
+  controller = new GlRulesController(service);
+}, 180_000);
+
+afterAll(async () => {
+  await appPool?.end();
+  await ownerPool?.end();
+  await testDb?.drop();
+});
+
+describe('create a draft rule set', () => {
+  it('creates set 1 from the template as an example; refuses a second draft', async () => {
+    const w = await newWorld();
+    as(w, w.finance[0]!, 'finance');
+    const created = await controller.create(key(), { from: 'template' });
+    expect(created).toMatchObject({
+      version: 1,
+      status: 'draft',
+      isExample: true,
+      ruleCount: 0,
+      rowVersion: 1,
+      createdBy: w.finance[0],
+    });
+    expect(created.rules).toEqual([]);
+    expect(await auditActions(created.id)).toEqual(['gl.rule_set.created']);
+
+    const refused = await httpErrorOf(() => controller.create(key(), { from: 'template' }));
+    expect(refused.getStatus()).toBe(409);
+    expect(bodyOf(refused)).toMatchObject({
+      code: 'rule_set_draft_exists',
+      message: 'A draft set of posting rules already exists',
+    });
+  });
+
+  it('copies the active set; refuses when none is active', async () => {
+    const w = await newWorld();
+    as(w, w.finance[0]!, 'finance');
+    const none = await httpErrorOf(() => controller.create(key(), { from: 'active' }));
+    expect(none.getStatus()).toBe(409);
+    expect(bodyOf(none)).toMatchObject({
+      code: 'rule_set_no_active',
+      message: 'There is no active set of posting rules to copy',
+    });
+
+    const active = await seedRuleSet(w, STANDARD_RULES);
+    const copy = await controller.create(key(), { from: 'active' });
+    expect(copy).toMatchObject({ version: 2, status: 'draft', isExample: false, ruleCount: 3 });
+    expect(copy.id).not.toBe(active);
+    const tuple = (r: {
+      eventType: string;
+      componentKey: string;
+      lineNo: number;
+      side: string;
+      roleKey: string | null;
+      carryDimensions: string[];
+    }) => [r.eventType, r.componentKey, r.lineNo, r.side, r.roleKey, r.carryDimensions];
+    expect(copy.rules.map(tuple)).toEqual((await rulesOf(w, active)).map(tuple));
+  });
+});
+
