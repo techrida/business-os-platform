@@ -26,6 +26,10 @@ const detect = (over: Partial<Parameters<typeof detectTermsDeviation>[0]> = {}) 
 describe('terms deviation', () => {
   it('T1 normalizes rich text', () => {
     expect(normalizeTermsText('<p>Net&nbsp;30 <b>days</b></p>')).toBe('net 30 days');
+    // Plain text with comparison signs is not markup: different numbers stay different.
+    const rebate = (n: string) => `Rebate applies for quantities < ${n} or > 500 units.`;
+    expect(normalizeTermsText(rebate('100'))).toBe('rebate applies for quantities < 100 or > 500 units.');
+    expect(normalizeTermsText(rebate('100'))).not.toBe(normalizeTermsText(rebate('200')));
   });
 
   it('T2 payment term differs only when the customer has one', () => {
