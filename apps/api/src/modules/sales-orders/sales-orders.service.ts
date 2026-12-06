@@ -37,6 +37,7 @@ import {
   type SalesOrderDeliveryRelease,
   type SalesOrderDetail,
   type SalesOrderDraftState,
+  type SalesOrderBillingMode,
   type SalesOrderListItem,
   SALES_ORDER_STATUSES,
   type SalesOrderStatus,
@@ -109,6 +110,7 @@ import {
 } from './cr-amendment';
 import { markBillableFromDelivery, type MarkBillableFromDeliveryResult } from './delivery-billing';
 import { insertDraftOrder, liveOrderOf, planDraftOrder } from './draft-order';
+import { timeBudgetOf } from './time-billing/time-budget';
 import { SalesOrdersCaller } from './sales-orders.caller';
 
 /** Injection token for a test clock; production falls back to the system time. */
@@ -139,6 +141,7 @@ export interface SalesOrderListFilter {
   status?: SalesOrderStatus[] | undefined;
   customerId?: string[] | undefined;
   quotationVersionId?: string | undefined;
+  billingMode?: SalesOrderBillingMode | undefined;
   q?: string | undefined;
   limit?: number | undefined;
   offset?: number | undefined;
@@ -304,6 +307,7 @@ export class SalesOrdersService {
             customerName,
             quotationNumber,
             status: order.status,
+            billingMode: order.billingMode,
             currency: order.currency,
             total: order.total,
             confirmedAt: order.confirmedAt === null ? null : iso(order.confirmedAt),
@@ -377,6 +381,9 @@ export class SalesOrdersService {
     }
     if (filter.quotationVersionId !== undefined) {
       conditions.push(eq(salesOrders.quotationVersionId, filter.quotationVersionId));
+    }
+    if (filter.billingMode !== undefined) {
+      conditions.push(eq(salesOrders.billingMode, filter.billingMode));
     }
     return scoped(scope).where(salesOrders, and(...conditions));
   }
@@ -814,6 +821,12 @@ export class SalesOrdersService {
       throw conflict(
         'schedule_line_not_planned',
         `This schedule line is ${line.status}; only a planned line can be marked billable`,
+      );
+    }
+    if (line.trigger === 'time') {
+      throw conflict(
+        'invalid_transition',
+        'A time budget line is billed from approved hours, not marked by hand',
       );
     }
     if (line.trigger !== 'advance' && body.evidenceDocumentId === undefined) {
@@ -1261,6 +1274,7 @@ export class SalesOrdersService {
         number: order.number,
         fiscalYear: order.fiscalYear,
         supplyType: order.supplyType,
+        billingMode: order.billingMode,
         customerId: order.customerPartyId ?? '',
         quotationId: order.quotationId,
         quotationVersionId: order.quotationVersionId,
@@ -1321,6 +1335,7 @@ export class SalesOrdersService {
       deliveryReleased: deliveryRelease !== null,
       deliveryRelease,
       draft,
+      timeBudget: order.billingMode === 'time_material' ? timeBudgetOf(schedule) : null,
       can: {
         confirm:
           staff &&

@@ -127,6 +127,7 @@ const versionRow = (over: Partial<QuotationVersionRow> = {}): QuotationVersionRo
   nonStandardTermsNote: null,
   termsDeviation: null,
   templateSnapshot: null,
+  billingMode: 'schedule',
   paymentTermSnapshot: null,
   renderAttempts: 0,
   supersedesVersionId: null,

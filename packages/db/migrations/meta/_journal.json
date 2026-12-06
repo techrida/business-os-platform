@@ -1277,6 +1277,20 @@
       "breakpoints": true
     },
     {
+      "idx": 880,
+      "version": "7",
+      "when": 1783000001880,
+      "tag": "0880_sales_billing_mode",
+      "breakpoints": true
+    },
+    {
+      "idx": 881,
+      "version": "7",
+      "when": 1783000001881,
+      "tag": "0881_project_billing_rates",
+      "breakpoints": true
+    },
+    {
       "idx": 885,
       "version": "7",
       "when": 1783000001885,

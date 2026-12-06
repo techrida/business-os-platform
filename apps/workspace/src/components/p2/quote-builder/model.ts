@@ -1,6 +1,7 @@
 // Pure rules shared by the client, server actions and tests. Milestone amounts depend on the
 // server's final total. Pricing itself stays on the server.
 import {
+  type SalesOrderBillingMode,
   type SupplyKind,
   type SupplyType,
   formatPaymentPercentUnits,
@@ -12,6 +13,8 @@ import {
 } from '@bos/contracts';
 import { allocatePaymentSchedule, Dec, plainAmount, roundPaymentShare } from '@bos/locale';
 import { z } from 'zod';
+
+import type { BuilderBillingMode } from './billing-mode-select';
 
 export type Currency = 'NPR' | 'INR' | 'USD';
 
@@ -81,6 +84,8 @@ export interface BuilderValues {
   nonStandardTerms: boolean;
   nonStandardTermsNote: string;
   deliveryTimeline: string;
+  /** P7 C22: a T&M quotation keeps no milestones; its order bills approved hours up to the total. */
+  billingMode: BuilderBillingMode;
   discountMode: DiscountMode;
   discountValue: string;
   lines: LineValues[];
@@ -107,6 +112,7 @@ export function emptyValues(
     nonStandardTerms: false,
     nonStandardTermsNote: '',
     deliveryTimeline: '',
+    billingMode: 'schedule',
     discountMode: 'none',
     discountValue: '',
     lines: [],
@@ -356,9 +362,11 @@ export function toContent(
     nonStandardTerms: v.nonStandardTerms,
     nonStandardTermsNote: v.nonStandardTerms ? (opt(v.nonStandardTermsNote) ?? blank) : blank,
     deliveryTimeline: opt(v.deliveryTimeline) ?? blank,
+    billingMode: v.billingMode,
     paymentTermId: opt(v.paymentTermId) ?? blank,
+    // A T&M order's schedule is its time budget line, so a T&M quotation keeps no milestones.
     paymentSchedule:
-      v.schedule.length > 0
+      v.billingMode !== 'time_material' && v.schedule.length > 0
         ? v.schedule.map((m) => ({
             label: m.label.trim(),
             percent: milestoneNumber(m.percent),
@@ -405,6 +413,7 @@ export interface VersionLike {
   nonStandardTerms?: boolean | undefined;
   nonStandardTermsNote?: string | null | undefined;
   deliveryTimeline: string | null;
+  billingMode?: SalesOrderBillingMode | undefined;
   discount: { mode: 'pct' | 'amount'; value: string } | null;
   lines: readonly {
     kind?: SupplyKind | null;
@@ -439,6 +448,7 @@ export function valuesFromVersion(d: VersionLike): BuilderValues {
     nonStandardTerms: d.nonStandardTerms ?? false,
     nonStandardTermsNote: d.nonStandardTermsNote ?? '',
     deliveryTimeline: d.deliveryTimeline ?? '',
+    billingMode: d.billingMode === 'time_material' ? 'time_material' : 'schedule',
     discountMode: d.discount?.mode ?? 'none',
     discountValue: d.discount?.value ?? '',
     lines: d.lines.map((l, i) => ({

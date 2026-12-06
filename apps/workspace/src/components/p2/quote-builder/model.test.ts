@@ -525,3 +525,17 @@ describe('defaultDates', () => {
     });
   });
 });
+
+describe('billing mode (C22)', () => {
+  it('U3 toContent sends the billing mode and drops milestones for T&M', () => {
+    const v = filled();
+    v.billingMode = 'time_material';
+    v.schedule = [m('a', '40'), m('b', '60')];
+    const c = toContent(v, 'update');
+    expect(c.billingMode).toBe('time_material');
+    expect(c.paymentSchedule).toBeNull();
+    expect(valuesFromVersion({ ...versionWith(null), billingMode: undefined }).billingMode).toBe(
+      'schedule',
+    );
+  });
+});

@@ -16,6 +16,8 @@ function Harness({ initial }: { initial: MilestoneValues[] }) {
     <>
       <span data-testid="held-percent">{milestones[0]?.percent}</span>
       <ScheduleSection
+        billingMode="schedule"
+        onBillingModeChange={() => {}}
         milestones={milestones}
         currency="NPR"
         total="1000.00"

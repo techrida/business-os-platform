@@ -33,6 +33,7 @@ import {
   ScheduleRuleError,
   scheduleTemplateOf,
 } from './rules';
+import { planTimeBudget } from './time-billing/time-budget';
 
 type QuotationRow = typeof quotations.$inferSelect;
 type VersionRow = typeof quotationVersions.$inferSelect;
@@ -90,11 +91,14 @@ export async function planDraftOrder(
   );
   let schedule: PlannedScheduleLine[];
   try {
-    schedule = planSchedule(
-      scheduleTemplateOf(version.paymentSchedule, defaultSchedule),
-      version.total,
-      amountNpr,
-    );
+    schedule =
+      version.billingMode === 'time_material'
+        ? planTimeBudget(version.total, amountNpr)
+        : planSchedule(
+            scheduleTemplateOf(version.paymentSchedule, defaultSchedule),
+            version.total,
+            amountNpr,
+          );
   } catch (error) {
     if (error instanceof ScheduleRuleError) {
       return { ok: false, refusal: { code: 'invalid_payment_schedule', message: error.message } };
@@ -152,6 +156,7 @@ export async function insertDraftOrder(
       amountNpr: plan.amountNpr,
       calcVersion: version.calcVersion,
       creditDays: plan.creditDays,
+      billingMode: version.billingMode,
       createdBy,
     })
     .returning({ id: salesOrders.id });

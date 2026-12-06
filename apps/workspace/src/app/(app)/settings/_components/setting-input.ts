@@ -4,7 +4,7 @@
 import {
   PercentFourDecimals,
   SETTINGS,
-  ScheduleTriggerSchema,
+  ScheduleLineInputSchema,
   type ScheduleTemplate,
   type SettingKey,
 } from '@bos/contracts';
@@ -54,7 +54,7 @@ function scheduleRows(
     if (!PercentFourDecimals.safeParse(pct).success) {
       return { ok: false, message: 'Enter a percentage from 0 to 100 for every row.' };
     }
-    if (!ScheduleTriggerSchema.safeParse(row.trigger).success) {
+    if (!ScheduleLineInputSchema.shape.trigger.safeParse(row.trigger).success) {
       return { ok: false, message: 'Choose a valid billing trigger for every row.' };
     }
   }
