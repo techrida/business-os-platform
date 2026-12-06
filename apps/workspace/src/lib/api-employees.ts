@@ -394,7 +394,11 @@ export function listEmployeePositions(
   session: Session,
   employeeId: string,
 ): Promise<PositionAssignmentDto[]> {
-  return call(session, `${employeePath(employeeId)}/positions`, z.array(PositionAssignmentDtoSchema));
+  return call(
+    session,
+    `${employeePath(employeeId)}/positions`,
+    z.array(PositionAssignmentDtoSchema),
+  );
 }
 
 export function addEmployeePosition(

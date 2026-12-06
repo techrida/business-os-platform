@@ -47,10 +47,19 @@ afterAll(async () => {
 describe('structure', () => {
   it('S1 structure lists active people with position, department and manager, and marks heads', async () => {
     const dept = await addDepartment(w, 'Head office');
-    const boss = await addEmployee(w, { withLogin: true, departmentId: dept, legalName: 'Bo Ssman' });
+    const boss = await addEmployee(w, {
+      withLogin: true,
+      departmentId: dept,
+      legalName: 'Bo Ssman',
+    });
     await setHead(w, dept, boss.userId!);
     const e = await addEmployee(w, { legalName: 'Ida Worker' });
-    await addPositionRow(w, e.employeeId, await addPosition(w, dept, 'Clerk'), addDays(today(), -5));
+    await addPositionRow(
+      w,
+      e.employeeId,
+      await addPosition(w, dept, 'Clerk'),
+      addDays(today(), -5),
+    );
     await addManagerRow(w, e.employeeId, boss.employeeId, addDays(today(), -5));
     const onboarding = await addEmployee(w, { status: 'onboarding' });
 

@@ -48,7 +48,11 @@ describe('positions', () => {
     const first = await positions().create(body, key);
     const replay = await positions().create(body, key);
     expect(replay.id).toBe(first.id);
-    expect(first).toMatchObject({ title: 'Site engineer', departmentName: 'Civil works', holders: 0 });
+    expect(first).toMatchObject({
+      title: 'Site engineer',
+      departmentName: 'Civil works',
+      holders: 0,
+    });
 
     const renamed = await positions().update(first.id, {
       expectedVersion: first.version,
@@ -77,7 +81,10 @@ describe('positions', () => {
 
   it('P3 refuses a retired or missing department', async () => {
     const dept = await addDepartment(w, 'Old works');
-    await exec(w, sql`UPDATE app.departments SET status = 'retired', retired_at = now() WHERE id = ${dept}`);
+    await exec(
+      w,
+      sql`UPDATE app.departments SET status = 'retired', retired_at = now() WHERE id = ${dept}`,
+    );
     await expect(
       positions().create({ title: 'Driver', departmentId: dept }, randomUUID()),
     ).rejects.toMatchObject({ status: 409, response: { code: 'conflict' } });

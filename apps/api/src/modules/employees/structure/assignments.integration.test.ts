@@ -199,7 +199,10 @@ describe('dated manager rows', () => {
       effectiveTo: '2026-04-30',
       endReason: 'Moved to the Pokhara site',
     });
-    expect(ended).toMatchObject({ effectiveTo: '2026-04-30', endReason: 'Moved to the Pokhara site' });
+    expect(ended).toMatchObject({
+      effectiveTo: '2026-04-30',
+      endReason: 'Moved to the Pokhara site',
+    });
   });
 
   it('A8 a caller with employee.read own sees only their own rows', async () => {
@@ -208,10 +211,7 @@ describe('dated manager rows', () => {
     const m = await addEmployee(w);
     await addManagerRow(w, e1.employeeId, m.employeeId, '2026-01-01');
     await addManagerRow(w, e2.employeeId, m.employeeId, '2026-01-01');
-    const own = buildServices(
-      w,
-      fakeCaller(w, new Map([['employee.read', 'own']]), e1.userId!),
-    );
+    const own = buildServices(w, fakeCaller(w, new Map([['employee.read', 'own']]), e1.userId!));
     await expect(own.managerRows.list(e1.employeeId)).resolves.toHaveLength(1);
     await expect(own.positionRows.list(e1.employeeId)).resolves.toEqual([]);
     await expect(own.managerRows.list(e2.employeeId)).rejects.toMatchObject({ status: 404 });

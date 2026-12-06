@@ -315,7 +315,10 @@ export class StructureReadService {
             accessDepartmentName: accessDept.name,
           })
           .from(employees)
-          .leftJoin(users, and(eq(users.tenantId, employees.tenantId), eq(users.id, employees.userId)))
+          .leftJoin(
+            users,
+            and(eq(users.tenantId, employees.tenantId), eq(users.id, employees.userId)),
+          )
           .leftJoin(
             userEntities,
             and(

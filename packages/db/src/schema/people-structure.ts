@@ -27,7 +27,9 @@ export const positions = appSchema.table(
   'positions',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
     organizationId: uuid('organization_id').notNull(),
     title: text('title').notNull(),
     departmentId: uuid('department_id').notNull(),
@@ -62,7 +64,10 @@ export const positions = appSchema.table(
       .where(sql`${t.status} = 'active'`),
     index('positions_tenant_org_department_idx').on(t.tenantId, t.organizationId, t.departmentId),
     check('positions_status_check', sql`${t.status} in ('active', 'retired')`),
-    check('positions_retired_at_check', sql`(${t.status} = 'retired') = (${t.retiredAt} IS NOT NULL)`),
+    check(
+      'positions_retired_at_check',
+      sql`(${t.status} = 'retired') = (${t.retiredAt} IS NOT NULL)`,
+    ),
     check('positions_title_check', sql`length(btrim(${t.title})) BETWEEN 1 AND 120`),
     check('positions_version_check', sql`${t.version} >= 1`),
   ],
@@ -72,7 +77,9 @@ export const employeePositionAssignments = appSchema.table(
   'employee_position_assignments',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
     organizationId: uuid('organization_id').notNull(),
     employeeId: uuid('employee_id').notNull(),
     positionId: uuid('position_id').notNull(),
@@ -87,7 +94,11 @@ export const employeePositionAssignments = appSchema.table(
   },
   (t) => [
     unique('employee_position_assignments_tenant_id_unique').on(t.tenantId, t.id),
-    unique('employee_position_assignments_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),
+    unique('employee_position_assignments_tenant_org_id_unique').on(
+      t.tenantId,
+      t.organizationId,
+      t.id,
+    ),
     foreignKey({
       name: 'employee_position_assignments_tenant_org_fk',
       columns: [t.tenantId, t.organizationId],
@@ -109,9 +120,16 @@ export const employeePositionAssignments = appSchema.table(
       foreignColumns: [users.tenantId, users.id],
     }),
     index('employee_position_assignments_tenant_org_employee_from_idx').on(
-      t.tenantId, t.organizationId, t.employeeId, t.effectiveFrom,
+      t.tenantId,
+      t.organizationId,
+      t.employeeId,
+      t.effectiveFrom,
     ),
-    index('employee_position_assignments_tenant_org_position_idx').on(t.tenantId, t.organizationId, t.positionId),
+    index('employee_position_assignments_tenant_org_position_idx').on(
+      t.tenantId,
+      t.organizationId,
+      t.positionId,
+    ),
     check(
       'employee_position_assignments_dates_check',
       sql`${t.effectiveTo} IS NULL OR ${t.effectiveTo} >= ${t.effectiveFrom}`,
@@ -124,7 +142,9 @@ export const employeeManagerAssignments = appSchema.table(
   'employee_manager_assignments',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
     organizationId: uuid('organization_id').notNull(),
     employeeId: uuid('employee_id').notNull(),
     managerEmployeeId: uuid('manager_employee_id').notNull(),
@@ -140,7 +160,11 @@ export const employeeManagerAssignments = appSchema.table(
   },
   (t) => [
     unique('employee_manager_assignments_tenant_id_unique').on(t.tenantId, t.id),
-    unique('employee_manager_assignments_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),
+    unique('employee_manager_assignments_tenant_org_id_unique').on(
+      t.tenantId,
+      t.organizationId,
+      t.id,
+    ),
     foreignKey({
       name: 'employee_manager_assignments_tenant_org_fk',
       columns: [t.tenantId, t.organizationId],
@@ -167,11 +191,20 @@ export const employeeManagerAssignments = appSchema.table(
       foreignColumns: [users.tenantId, users.id],
     }),
     index('employee_manager_assignments_tenant_org_employee_from_idx').on(
-      t.tenantId, t.organizationId, t.employeeId, t.effectiveFrom,
+      t.tenantId,
+      t.organizationId,
+      t.employeeId,
+      t.effectiveFrom,
     ),
     check('employee_manager_assignments_kind_check', sql`${t.kind} in ('functional', 'project')`),
-    check('employee_manager_assignments_project_check', sql`(${t.kind} = 'project') = (${t.projectId} IS NOT NULL)`),
-    check('employee_manager_assignments_self_check', sql`${t.managerEmployeeId} <> ${t.employeeId}`),
+    check(
+      'employee_manager_assignments_project_check',
+      sql`(${t.kind} = 'project') = (${t.projectId} IS NOT NULL)`,
+    ),
+    check(
+      'employee_manager_assignments_self_check',
+      sql`${t.managerEmployeeId} <> ${t.employeeId}`,
+    ),
     check(
       'employee_manager_assignments_dates_check',
       sql`${t.effectiveTo} IS NULL OR ${t.effectiveTo} >= ${t.effectiveFrom}`,

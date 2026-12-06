@@ -79,7 +79,12 @@ beforeAll(async () => {
   hrUserId = (await createStaffUser(appPool, { ...scope, idpOrgId })).userId;
 
   const audit = new AuditService(db);
-  employeesService = new EmployeesService(db, caller, audit, new StructureReadService(db, caller, new ReportingLineService()));
+  employeesService = new EmployeesService(
+    db,
+    caller,
+    audit,
+    new StructureReadService(db, caller, new ReportingLineService()),
+  );
   service = new EmployeeIdentifiersService(db, caller, cipher, audit, employeesService);
 });
 

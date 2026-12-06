@@ -71,7 +71,10 @@ describe('structure routes in the real app', () => {
     const anonymous = await t.http().get('/v1/people/structure');
     expect(anonymous.status, show(anonymous)).toBe(401);
 
-    const res = await t.http().get('/v1/people/structure').set('authorization', await auth('sales'));
+    const res = await t
+      .http()
+      .get('/v1/people/structure')
+      .set('authorization', await auth('sales'));
     expect(res.status, show(res)).toBe(200);
     StructureDtoSchema.parse(res.body);
   });
@@ -115,6 +118,9 @@ describe('structure routes in the real app', () => {
       .set('idempotency-key', randomUUID())
       .send(body);
     expect(created.status, show(created)).toBe(201);
-    expect(PositionDtoSchema.parse(created.body)).toMatchObject({ title: 'Site engineer', departmentId });
+    expect(PositionDtoSchema.parse(created.body)).toMatchObject({
+      title: 'Site engineer',
+      departmentId,
+    });
   });
 });

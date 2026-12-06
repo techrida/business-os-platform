@@ -108,7 +108,12 @@ beforeAll(async () => {
   const audit = new AuditService(db);
   const cipher = new FieldCipher(new FieldKeyring('k1', 'k1', new Map([['k1', randomBytes(32)]])));
   const caller = new EmployeesCaller();
-  const employeesService = new EmployeesService(db, caller, audit, new StructureReadService(db, caller, new ReportingLineService()));
+  const employeesService = new EmployeesService(
+    db,
+    caller,
+    audit,
+    new StructureReadService(db, caller, new ReportingLineService()),
+  );
   const summary = new WorkSummaryService();
   summary.registerProvider(new EmployeeProfileTileProvider(db, caller, employeesService));
   myEmployee = new MyEmployeeController(

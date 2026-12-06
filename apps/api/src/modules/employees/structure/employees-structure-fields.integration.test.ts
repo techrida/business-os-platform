@@ -58,7 +58,12 @@ describe('employee reads', () => {
     const posDept = await addDepartment(w, 'Position dept');
     const m = await addEmployee(w, { legalName: 'Manny Jerr' });
     const e = await addEmployee(w, { withLogin: true, departmentId: access });
-    await addPositionRow(w, e.employeeId, await addPosition(w, posDept, 'Estimator'), addDays(today(), -2));
+    await addPositionRow(
+      w,
+      e.employeeId,
+      await addPosition(w, posDept, 'Estimator'),
+      addDays(today(), -2),
+    );
     await addManagerRow(w, e.employeeId, m.employeeId, addDays(today(), -2));
     const dto = await hr().employees.get(e.employeeId);
     expect(dto).toMatchObject({
@@ -124,7 +129,9 @@ describe('employee reads', () => {
     const caller = new EmployeesCaller();
     const services = buildServices(w, caller);
     const audit = new AuditService(w.db);
-    const cipher = new FieldCipher(new FieldKeyring('k1', 'k1', new Map([['k1', randomBytes(32)]])));
+    const cipher = new FieldCipher(
+      new FieldKeyring('k1', 'k1', new Map([['k1', randomBytes(32)]])),
+    );
     const controller = new MyEmployeeController(
       w.db,
       services.employees,

@@ -8,12 +8,7 @@ import type {
 } from '@bos/contracts';
 import { departments, employeePositionAssignments, positions, scoped } from '@bos/db';
 import { kathmanduDateString } from '@bos/locale';
-import {
-  ConflictException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, count, eq, gte, ilike, inArray, isNull, lte, or, type SQL } from 'drizzle-orm';
 
 import { DB, type Db } from '../../../platform/db/db.module';

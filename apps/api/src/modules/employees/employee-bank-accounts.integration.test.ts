@@ -81,7 +81,12 @@ beforeAll(async () => {
     caller,
     cipher,
     audit,
-    new EmployeesService(db, caller, audit, new StructureReadService(db, caller, new ReportingLineService())),
+    new EmployeesService(
+      db,
+      caller,
+      audit,
+      new StructureReadService(db, caller, new ReportingLineService()),
+    ),
   );
 });
 

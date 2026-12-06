@@ -97,7 +97,12 @@ beforeAll(async () => {
   scope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
   actingUserId = (await createStaffUser(appPool, { ...scope, idpOrgId: tenant.idpOrgId })).userId;
   audit = new AuditService(db);
-  employees = new EmployeesService(db, caller, audit, new StructureReadService(db, caller, new ReportingLineService()));
+  employees = new EmployeesService(
+    db,
+    caller,
+    audit,
+    new StructureReadService(db, caller, new ReportingLineService()),
+  );
   identifiers = new EmployeeIdentifiersService(db, caller, cipher, audit, employees);
   bank = new EmployeeBankAccountsService(db, caller, cipher, audit, employees);
 });

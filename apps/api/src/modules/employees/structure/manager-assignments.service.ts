@@ -138,7 +138,11 @@ export class ManagerAssignmentsService {
           employeeManagerAssignments,
           assignmentId,
           body.expectedVersion,
-          { effectiveTo: body.effectiveTo, endReason: body.endReason ?? null, updatedAt: new Date() },
+          {
+            effectiveTo: body.effectiveTo,
+            endReason: body.endReason ?? null,
+            updatedAt: new Date(),
+          },
         );
         return await this.toManagerDto(tx, scope, updated);
       });

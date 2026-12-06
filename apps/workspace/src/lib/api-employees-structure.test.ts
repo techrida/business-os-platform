@@ -115,7 +115,11 @@ it('F2 addEmployeeManager sends the idempotency key and parses the answer', asyn
     projectName: null,
   };
   fetchMock.mockResolvedValueOnce(json(row, 201));
-  const body = { managerEmployeeId: EMP_M, kind: 'functional' as const, effectiveFrom: '2026-12-06' };
+  const body = {
+    managerEmployeeId: EMP_M,
+    kind: 'functional' as const,
+    effectiveFrom: '2026-12-06',
+  };
 
   const added = await addEmployeeManager(session, EMP_A, body, 'k-mgr');
 

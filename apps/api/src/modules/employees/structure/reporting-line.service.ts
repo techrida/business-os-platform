@@ -58,7 +58,8 @@ export class ReportingLineService {
         .from(employees)
         .where(scoped(scope).where(employees, eq(employees.id, employeeId)));
       const head = await this.headOf(tx, scope, dept, own?.userId ?? null);
-      if (head !== null) return { userId: head, source: 'department_head', managerEmployeeId: null };
+      if (head !== null)
+        return { userId: head, source: 'department_head', managerEmployeeId: null };
     }
     return NONE;
   }
@@ -84,7 +85,8 @@ export class ReportingLineService {
     const departmentId = await this.accessDepartmentOf(tx, scope, userId);
     if (departmentId !== null) {
       const head = await this.headOf(tx, scope, departmentId, userId);
-      if (head !== null) return { userId: head, source: 'department_head', managerEmployeeId: null };
+      if (head !== null)
+        return { userId: head, source: 'department_head', managerEmployeeId: null };
     }
     return NONE;
   }

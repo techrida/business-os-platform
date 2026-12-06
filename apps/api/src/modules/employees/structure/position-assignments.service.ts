@@ -92,7 +92,10 @@ export class PositionAssignmentsService {
             if (!position)
               throw new NotFoundException({ code: 'not_found', message: 'Position not found' });
             if (position.status === 'retired')
-              throw new ConflictException({ code: 'conflict', message: 'This position is retired' });
+              throw new ConflictException({
+                code: 'conflict',
+                message: 'This position is retired',
+              });
             const [row] = await tx
               .insert(employeePositionAssignments)
               .values({
