@@ -57,7 +57,7 @@ async function mismatchAudits(): Promise<{ meta: { expected?: string; found?: st
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 4 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 4 });
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 1 });
   db = drizzle({ client: appPool });
   const tenant = await createTenantWithEntity(appPool);
@@ -169,5 +169,34 @@ describe('StockReconcileSweeper', () => {
       [scope.tenantId, `inventory.reconcile:${scope.organizationId}:${DAY}`],
     );
     expect(rows).toEqual([{ user_id: founderId }]);
+  });
+
+  it('still checks an entity whose stored balances and pools are all gone', async () => {
+    const c = await ownerPool.connect();
+    try {
+      await c.query('BEGIN');
+      for (const [key, value] of [
+        ['bos.actor_kind', 'system'],
+        ['bos.actor_id', 'test'],
+        ['bos.correlation_id', `reconcile-test:${randomUUID()}`],
+        ['bos.tenant_id', scope.tenantId],
+        ['bos.organization_id', scope.organizationId],
+      ]) {
+        await c.query('SELECT set_config($1, $2, true)', [key, value]);
+      }
+      await c.query('DELETE FROM app.stock_balances WHERE tenant_id = $1', [scope.tenantId]);
+      await c.query('DELETE FROM app.stock_item_costs WHERE tenant_id = $1', [scope.tenantId]);
+      await c.query('COMMIT');
+    } finally {
+      c.release();
+    }
+    const sweeper = new StockReconcileSweeper(new TenantRunner(db), new AuditService(db), {
+      notifyRole: vi.fn(() => Promise.resolve()),
+    } as unknown as NotifyService);
+    const result = await sweeper.sweep(FIXED);
+    expect(result).toMatchObject({ failed: 0, mismatches: 3 });
+    // Only this sweep finds pool mismatches: the tamper above changed a balance, not a pool.
+    const kinds = (await mismatchAudits()).map((a) => (a.meta as { kind?: string }).kind);
+    expect(kinds).toEqual(expect.arrayContaining(['cost_quantity', 'cost_value']));
   });
 });
