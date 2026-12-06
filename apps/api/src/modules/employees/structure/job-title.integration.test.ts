@@ -16,6 +16,7 @@ import {
   addDepartment,
   addEmployee,
   addPosition,
+  addPositionRow,
   buildServices,
   closeStructureWorld,
   createStructureWorld,
@@ -88,5 +89,29 @@ describe('job title', () => {
     );
     expect(written).toBe(0);
     expect(await jobTitleOf(e.userId!)).toBe('Founder');
+  });
+
+  it("J4 an exited record never overwrites the rehired record's title", async () => {
+    const dept = await addDepartment(w, 'Rehire');
+    const e = await addEmployee(w, { withLogin: true });
+    const oldPosition = await addPosition(w, dept, 'Old title');
+    const tomorrow = addDays(today(), 1);
+    await addPositionRow(w, e.employeeId, oldPosition, tomorrow);
+    await exec(
+      w,
+      sql`UPDATE app.employees SET status = 'exited', exit_date = '2026-01-31', exit_reason = 'Resigned'
+           WHERE id = ${e.employeeId}`,
+    );
+    await addEmployee(w, { userId: e.userId! });
+    await exec(
+      w,
+      sql`UPDATE app.user_entities SET job_title = 'New title'
+           WHERE user_id = ${e.userId} AND organization_id = ${w.scope.organizationId}`,
+    );
+    const written = await withTx(w.db, w.scope, systemActor('test'), (tx) =>
+      employeeJobTitleStep().run(tx, w.scope, tomorrow),
+    );
+    expect(written).toBe(0);
+    expect(await jobTitleOf(e.userId!)).toBe('New title');
   });
 });
