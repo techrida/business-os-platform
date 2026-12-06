@@ -141,4 +141,17 @@ describe('defaultScheduleFor', () => {
     );
     expect(lines.map((l) => l.amount)).toEqual([TOTAL]);
   });
+
+  it('a quotation without a sale kind uses the mixed default', () => {
+    const a = [{ label: 'Advance 100%', percent: '100', trigger: 'advance' as const }];
+    const b = [
+      { label: 'Advance 50%', percent: '50', trigger: 'advance' as const },
+      { label: 'Final 50%', percent: '50', trigger: 'uat' as const },
+    ];
+    const c = [
+      { label: 'Advance 30%', percent: '30', trigger: 'advance' as const },
+      { label: 'Final 70%', percent: '70', trigger: 'uat' as const },
+    ];
+    expect(defaultScheduleFor({ goods: a, service: b, mixed: c }, null)).toBe(c);
+  });
 });
