@@ -840,9 +840,15 @@ describe('sessions at rest', () => {
       // The person's session index (C08) is keyed by the user; its members carry the hash, never the id.
       expect(key).toMatch(/^(pt:sess:[0-9a-f]{64}(:refresh)?|bos:sessions:user-1)$/);
       expect(key).not.toContain(id);
+      expect(key).not.toContain(id.slice(0, 8));
     }
-    for (const member of await redis.smembers('bos:sessions:user-1')) {
+    // The index key is built from the user id alone.
+    expect([...new Set(keys.filter((key) => key.startsWith('bos:')))]).toEqual(['bos:sessions:user-1']);
+    const members = await redis.smembers('bos:sessions:user-1');
+    expect(members).toHaveLength(1);
+    for (const member of members) {
       expect(member).not.toContain(id);
+      expect(member).not.toContain(id.slice(0, 8));
     }
   });
 
