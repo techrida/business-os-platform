@@ -166,11 +166,6 @@ export class MySecurityService {
     };
   }
 
-  /**
-   * The page on the sign-in host where the browser registers a new passkey or security key (bos-u34 spike S3). Behind
-   * step-up in the controller: the fresh sign-in also refreshes the sign-in host's own session, which that page reads
-   * the person from.
-   */
   /** X-C06. Judges the caller's own ZITADEL session `sessionId`; ends it only when stale. Never throws for ZITADEL trouble. */
   async signInCheck(sessionId: string, notBefore: number): Promise<SignInCheck> {
     const { sub } = this.caller();
@@ -199,6 +194,11 @@ export class MySecurityService {
     return verdict;
   }
 
+  /**
+   * The page on the sign-in host where the browser registers a new passkey or security key (bos-u34 spike S3). Behind
+   * step-up in the controller: the fresh sign-in also refreshes the sign-in host's own session, which that page reads
+   * the person from.
+   */
   async addKeyLink(rawKind: string): Promise<AddKeyLink> {
     const c = this.caller();
     const parsed = AddKeyKindSchema.safeParse(rawKind);
