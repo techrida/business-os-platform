@@ -97,6 +97,7 @@ const receipt = {
   movementSeq: 1,
   movementType: 'receipt',
   sourceType: 'receipt',
+  sourceId: '77777777-7777-4777-8777-777777777777',
   sourceNumber: 'RCV-001',
   quantity: '10.0000',
   runningQuantity: '10.0000',
@@ -141,7 +142,7 @@ describe('the movements page', () => {
     expect(text).not.toContain('Balance');
     expect(received?.slice(1, 6)).toEqual(['Receipt', 'RCV-001', 'CAB Cable', '10', '']);
     expect(delivery?.slice(4, 6)).toEqual(['', '2']);
-    expect(html).toContain('href="/procurement/receipts/66666666-6666-4666-8666-666666666666"');
+    expect(html).toContain('href="/procurement/receipts/77777777-7777-4777-8777-777777777777"');
 
     const one = await render({ itemId: ITEM });
     expect(cells(one)[0]).toContain('Balance');
