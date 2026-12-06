@@ -19,6 +19,16 @@ export const CACHE_KEY_INVENTORY: readonly {
     why: 'daily file store size samples of one tenant (apps/api/src/platform/alerts/alerts.store.ts)',
   },
   {
+    prefix: 't:<tenantId>:api-rl:',
+    tenantScoped: true,
+    why: 'per-minute and per-day request counts of one API client of one tenant (apps/api/src/platform/api-clients/request-limiter.ts)',
+  },
+  {
+    prefix: 't:<tenantId>:upload-mb:',
+    tenantScoped: true,
+    why: 'megabytes uploaded today by one tenant (apps/api/src/platform/api-clients/request-limiter.ts)',
+  },
+  {
     prefix: 'bos:ops:alert-since:',
     tenantScoped: false,
     why: 'when a server condition was first seen; describes the server and holds no tenant data',
@@ -27,6 +37,16 @@ export const CACHE_KEY_INVENTORY: readonly {
     prefix: 'bos:ops:backup-last-success:',
     tenantScoped: false,
     why: 'time of the last good backup of the whole server; holds no tenant data',
+  },
+  {
+    prefix: 'bos:ops:restore-drill:last',
+    tenantScoped: false,
+    why: 'the last restore drill result of this server; holds no tenant data',
+  },
+  {
+    prefix: 'postal-hook:',
+    tenantScoped: false,
+    why: 'replay claim of one signed Postal webhook body (sha256 of the bytes); holds no tenant data',
   },
   {
     prefix: 'bos:ops:size:database',

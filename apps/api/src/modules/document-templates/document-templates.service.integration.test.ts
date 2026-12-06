@@ -341,6 +341,38 @@ describe('DocumentTemplatesService', () => {
     });
   });
 
+  it('reads a template stored without a signature block, or with part of one, over the defaults', async () => {
+    // The column defaults to '{}', so a row written without the block (raw SQL, a seed) has none of its fields.
+    const insert = async (signatureBlock?: string) => {
+      const block = signatureBlock === undefined ? sql`DEFAULT` : sql`${signatureBlock}::jsonb`;
+      const { rows } = await withTx(db, scopeA, systemActor('test'), (tx) =>
+        tx.execute<{ id: string }>(
+          sql`INSERT INTO app.document_templates (tenant_id, organization_id, document_type, name, layout, signature_block)
+              VALUES (${f.tenantId}, ${f.entityId}, 'quotation', 'Stored signature block', 'banded', ${block})
+              RETURNING id`,
+        ),
+      );
+      return rows[0]!.id;
+    };
+    const bare = await insert();
+    const partial = await insert('{"showStamp": true}');
+    expect((await run((s) => s.get(bare))).signatureBlock).toEqual(
+      DEFAULT_TEMPLATE_SIGNATURE_BLOCK,
+    );
+    expect((await run((s) => s.get(partial))).signatureBlock).toEqual({
+      ...DEFAULT_TEMPLATE_SIGNATURE_BLOCK,
+      showStamp: true,
+    });
+    const snapshot = await withTx(
+      db,
+      scopeA,
+      systemActor('test'),
+      (tx) => makeService().snapshotOf(tx, scopeA, bare),
+      READ_ONLY,
+    );
+    expect(snapshot.signatureBlock).toEqual(DEFAULT_TEMPLATE_SIGNATURE_BLOCK);
+  });
+
   it('a draft quotation may name only a published quotation template', async () => {
     const caller = {
       current: () => ({
@@ -383,7 +415,7 @@ describe('DocumentTemplatesService', () => {
     expect(version.rows[0]?.template_id).toBe(ok.id);
   });
 
-  it('preview answers a PDF, 503 without the PDF service or for a contract, 400 for an unknown field', async () => {
+  it('preview answers a PDF, 503 without the PDF service, 400 for an unknown field', async () => {
     const preview = {
       documentType: 'quotation' as const,
       contractType: null,
@@ -409,18 +441,6 @@ describe('DocumentTemplatesService', () => {
       body: { code: 'template_preview_unavailable' },
     });
 
-    const contract = await refusal(
-      run((s) =>
-        s.preview({
-          ...preview,
-          documentType: 'contract',
-          contractType: 'nda',
-          blocks: [{ key: 'intro', title: '', body: '', shown: true }],
-        }),
-      ),
-    );
-    expect(contract).toMatchObject({ status: 503, body: { code: 'template_preview_unavailable' } });
-
     const unknown = await refusal(
       run((s) =>
         s.preview({
@@ -430,5 +450,25 @@ describe('DocumentTemplatesService', () => {
       ),
     );
     expect(unknown).toMatchObject({ status: 400, body: { code: 'unknown_merge_field' } });
+  });
+
+  it('P9 a contract preview returns a PDF', async () => {
+    pdf.htmlToPdf.mockReset();
+    pdf.htmlToPdf.mockResolvedValue(Buffer.from('%PDF-1.4'));
+    const bytes = await run((s) =>
+      s.preview({
+        documentType: 'contract',
+        contractType: 'nda',
+        layout: 'ledger',
+        blocks: [
+          { key: 'parties', title: 'Parties', body: 'With {{customer.legal_name}}.', shown: true },
+        ],
+        signatureBlock: DEFAULT_TEMPLATE_SIGNATURE_BLOCK,
+      }),
+    );
+    expect(bytes.toString()).toBe('%PDF-1.4');
+    const html = pdf.htmlToPdf.mock.calls[0]?.[0] ?? '';
+    expect(html).toContain('Sample');
+    expect(html).toContain('With Himal Traders Pvt. Ltd..');
   });
 });

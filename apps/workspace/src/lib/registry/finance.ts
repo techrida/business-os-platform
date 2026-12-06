@@ -97,6 +97,15 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     ready: false,
   },
   {
+    id: 'finance.tax.tds',
+    entry: 'core.tax',
+    label: 'TDS',
+    href: '/tax/tds',
+    order: 40,
+    permission: 'tax.register.read',
+    ready: true,
+  },
+  {
     id: 'finance.bank.accounts',
     entry: 'finance.bank',
     label: 'Accounts and transactions',
@@ -308,4 +317,6 @@ export const FINANCE_SETTINGS: readonly SettingsEntry[] = [
 ];
 
 export const FINANCE_QUICK_ACTIONS: readonly QuickActionEntry[] = [];
-export const FINANCE_INBOX_TYPES: readonly InboxTypeEntry[] = [];
+export const FINANCE_INBOX_TYPES: readonly InboxTypeEntry[] = [
+  { documentType: 'gl_rule_set', label: 'Posting rules', chip: 'Ledger' },
+];

@@ -186,6 +186,8 @@ test('qa fixtures: quotations for the portal and the quotation screens', async (
     revisable: [] as string[],
     // Approved and left unsent, for the Send dialog spec (p2/quotations.spec.ts), which sends it.
     approved: [] as string[],
+    // Sent, for the C28 portal spec, which accepts it with a purchase order; each on its own opportunity.
+    poSent: [] as string[],
   };
   let opportunityId = '';
   let draftId = '';
@@ -198,7 +200,7 @@ test('qa fixtures: quotations for the portal and the quotation screens', async (
           // A customer's acceptance wins the opportunity, so each quotation the portal spec accepts, and each approved
           // one the Send spec sends (a portal accept could win the opportunity and refuse a later Send), gets its own.
           const opportunity =
-            (kind === 'portalSent' || kind === 'approved') && i > 0
+            kind === 'poSent' || ((kind === 'portalSent' || kind === 'approved') && i > 0)
               ? await makeOpportunity(sales)
               : opportunityId;
           make[kind].push(await buildQuotation(sales, opportunity, true));
@@ -220,7 +222,7 @@ test('qa fixtures: quotations for the portal and the quotation screens', async (
       const sales = await as('sales');
       // The approved ones stay unsent, but their PDF must be clean before the Send spec reaches them.
       for (const id of make.approved) await waitUntilSendable(sales, id);
-      for (const id of [...make.portalSent, ...make.staffSent, ...make.revisable]) {
+      for (const id of [...make.portalSent, ...make.poSent, ...make.staffSent, ...make.revisable]) {
         await sendQuotation(sales, id);
       }
       for (const id of make.revisable) await rejectQuotation(sales, id);
@@ -228,6 +230,7 @@ test('qa fixtures: quotations for the portal and the quotation screens', async (
     recordFixtureIds({
       opportunity: opportunityId,
       quotationPortalSent: make.portalSent,
+      quotationPortalPoSent: make.poSent,
       quotationStaffSent: make.staffSent,
       quotationRevisable: make.revisable,
       quotationApproved: make.approved,

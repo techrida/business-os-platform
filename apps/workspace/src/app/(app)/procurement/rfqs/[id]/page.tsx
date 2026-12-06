@@ -16,6 +16,7 @@ import { Table, Td, Th } from '@/components/ui/table';
 import { getApprovalRequest } from '@/lib/api-kernel';
 import { getPurchaseRequest } from '@/lib/api-procurement';
 import { getComparison, getRfq, listSubmissions, type RfqDto } from '@/lib/api-rfqs';
+import { listRfqAttachments } from '@/lib/api-rfq-attachments';
 import { requireStaffSession } from '@/lib/bff';
 import { getNumberSystems } from '@/lib/display-settings';
 import { money, when } from '@/lib/kernel-format';
@@ -33,6 +34,8 @@ import {
   RecommendForm,
   ScoreForm,
 } from '../_components/decision-forms';
+import { QuotationRevisions } from './_components/quotation-revisions';
+import { RfqFiles } from './_components/rfq-files';
 import {
   commitRfqAction,
   extendDeadlineAction,
@@ -45,12 +48,14 @@ import {
   canCommit,
   canExtendDeadline,
   deadlinePassed,
+  reopenedPastDeadline,
   RFQ_STATUS_LABEL,
   RFQ_STATUS_NOTE,
   rfqGrants,
   submissionConvertibility,
   takesDecisions,
   takesQuotations,
+  vendorEmailLine,
 } from '../_lib/model';
 
 export const metadata: Metadata = { title: 'RFQ · Business OS' };
@@ -119,6 +124,7 @@ export default async function RfqPage({
     created?: string | string[];
     quoted?: string | string[];
     recommended?: string | string[];
+    revised?: string | string[];
   }>;
 }) {
   const { id } = await params;
@@ -158,13 +164,15 @@ export default async function RfqPage({
   const passed = deadlinePassed(rfq.deadline, new Date());
   const entersQuotations = grants.sourcing && open && !passed;
   const extend = canExtendDeadline(rfq.status, allowed);
-  const [comparison, submissions, pr, approval] = await Promise.all([
+  const reopened = reopenedPastDeadline(rfq, new Date());
+  const [comparison, submissions, pr, approval, files] = await Promise.all([
     attempt(() => getComparison(session, id)),
     grants.sourcing && open ? attempt(() => listSubmissions(session, id)) : Promise.resolve(null),
     attempt(() => getPurchaseRequest(session, rfq.purchaseRequestId)),
     rfq.commitmentApprovalRequestId !== null
       ? attempt(() => getApprovalRequest(session, rfq.commitmentApprovalRequestId as string))
       : Promise.resolve(null),
+    grants.sourcing ? attempt(() => listRfqAttachments(session, id)) : Promise.resolve(null),
   ]);
   // The names come with the RFQ and its quotations, under the RFQ's own grant: no vendor directory read.
   const names = new Map([
@@ -207,9 +215,22 @@ export default async function RfqPage({
     {
       key: 'vendors',
       label: `Invited vendors (${rfq.vendorIds.length})`,
-      value: (
-        <span className={styles.long}>{rfq.vendorIds.map(vendorLabel).join(', ') || 'None'}</span>
-      ),
+      value:
+        rfq.vendors.length === 0 ? (
+          'None'
+        ) : (
+          <ul className={styles.long}>
+            {rfq.vendors.map((v) => {
+              const line = vendorEmailLine(v.emailNotice, when);
+              return (
+                <li key={v.id}>
+                  {v.name}
+                  {line !== null ? <span className={styles.quiet}> {line}</span> : null}
+                </li>
+              );
+            })}
+          </ul>
+        ),
       wide: true,
     },
     ...(rfq.recommendedQuotationId !== null
@@ -299,11 +320,33 @@ export default async function RfqPage({
         <SuccessNotice message="The RFQ was opened and the purchase request moved to sourcing." />
       ) : sp.quoted !== undefined ? (
         <SuccessNotice message="The quotation was recorded." />
+      ) : sp.revised !== undefined ? (
+        <SuccessNotice message="The revised quotation was recorded. The earlier one is kept, read-only." />
       ) : sp.recommended !== undefined ? (
         <SuccessNotice message="The quotation was recommended." />
       ) : null}
 
-      {open && passed ? (
+      {reopened ? (
+        <Alert
+          tone="warning"
+          role="status"
+          title="The commitment was returned and the deadline has passed"
+        >
+          Extend the deadline to take new or revised quotations. A quotation already received can
+          still be recommended.
+          {extend ? (
+            <ExtendDeadlineForm
+              action={extendDeadlineAction}
+              idempotencyKey={randomUUID()}
+              rfqId={rfq.id}
+              deadline={rfq.deadline}
+              deadlineText={when(rfq.deadline)}
+              passed={passed}
+              reloadHref={self}
+            />
+          ) : null}
+        </Alert>
+      ) : open && passed ? (
         <Alert tone="warning" role="status" title="The quotation deadline has passed">
           No more quotations are taken since {when(rfq.deadline)}.{' '}
           {extend
@@ -371,6 +414,13 @@ export default async function RfqPage({
       <Panel
         title="Quotations"
         description="Cheapest first, by total in NPR. Every figure is the platform's."
+        actions={
+          grants.sourcing && quotations.length > 0 ? (
+            <LinkButton href={`${self}/compare`} variant="secondary">
+              Compare lines
+            </LinkButton>
+          ) : null
+        }
       >
         {comparison.value === undefined ? (
           <Degraded what="Quotations" problem={comparison.problem} retry={self} />
@@ -390,6 +440,9 @@ export default async function RfqPage({
                 <Th align="end">Total in NPR</Th>
                 <Th align="end">Delivery</Th>
                 <Th align="end">Score</Th>
+                <Th>
+                  <span className="sr-only">Action</span>
+                </Th>
               </tr>
             </thead>
             <tbody>
@@ -400,6 +453,9 @@ export default async function RfqPage({
                       <span className={styles.name}>{vendorLabel(q.vendorId)}</span>
                       {q.id === rfq.recommendedQuotationId ? (
                         <Badge tone="success">Recommended</Badge>
+                      ) : null}
+                      {q.revisionNo > 1 ? (
+                        <Badge tone="neutral">{`Revision ${q.revisionNo}`}</Badge>
                       ) : null}
                     </span>
                   </Td>
@@ -430,12 +486,43 @@ export default async function RfqPage({
                       <span className={styles.quiet}>Not scored</span>
                     )}
                   </Td>
+                  <Td nowrap>
+                    {entersQuotations && q.id !== rfq.recommendedQuotationId ? (
+                      <LinkButton
+                        href={`${self}/quotations/new?revises=${encodeURIComponent(q.id)}`}
+                        variant="secondary"
+                        aria-label={`Record a revised quotation from ${vendorLabel(q.vendorId)}`}
+                      >
+                        Record a revision
+                      </LinkButton>
+                    ) : null}
+                  </Td>
                 </tr>
               ))}
             </tbody>
           </Table>
         )}
+        {quotations.map((q) =>
+          q.revisions.length > 0 ? (
+            <QuotationRevisions
+              key={q.id}
+              vendorName={vendorLabel(q.vendorId)}
+              rows={q.revisions.map((r) => ({
+                id: r.id,
+                revisionNo: r.revisionNo,
+                recordedAtText: when(r.recordedAt),
+                totalText: money(r.total, r.currency, numberSystems),
+              }))}
+            />
+          ) : null,
+        )}
       </Panel>
+
+      {files === null ? null : files.value === undefined ? (
+        <Degraded what="Files for vendors" problem={files.problem} retry={self} />
+      ) : (
+        <RfqFiles rfqId={rfq.id} files={files.value} readOnly={!(grants.sourcing && open)} />
+      )}
 
       {quotations.length > 0 ? (
         <Panel

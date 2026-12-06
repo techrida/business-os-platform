@@ -214,6 +214,13 @@ export function positionLoopOf(rules: readonly WorkflowRule[], index: number): s
 }
 
 /** Published versions retain their original rules. Validate new, edited and newly published specs. */
+/**
+ * A reason placeholder that would show the quotation margin (R-81.2). A reason is shown to every approver and kept in
+ * the audit trail, while the margin is cost data behind `quotation.cost.read`; the router also leaves these literal.
+ */
+const MARGIN_PLACEHOLDER = /\{(?:marginPct|marginKnown)(?:\.\w+)*\}/;
+export const WORKFLOW_REASON_MARGIN_ERROR = "This reason can't show the margin.";
+
 export const WorkflowWriteSpecSchema = WorkflowSpecSchema.superRefine((spec, ctx) => {
   function checkAmount(condition: Condition, path: (string | number)[]): void {
     if ('all' in condition) {
@@ -228,6 +235,16 @@ export const WorkflowWriteSpecSchema = WorkflowSpecSchema.superRefine((spec, ctx
   }
 
   spec.rules.forEach((rule, i) => checkAmount(rule.when, ['rules', i, 'when']));
+  const checkReason = (reason: string, path: (string | number)[]): void => {
+    if (MARGIN_PLACEHOLDER.test(reason)) {
+      ctx.addIssue({ code: 'custom', path, message: WORKFLOW_REASON_MARGIN_ERROR });
+    }
+  };
+  spec.steps.forEach((step, i) => checkReason(step.reason, ['steps', i, 'reason']));
+  spec.rules.forEach((rule, i) => {
+    checkReason(rule.reason, ['rules', i, 'reason']);
+    checkReason(rule.add.reason, ['rules', i, 'add', 'reason']);
+  });
   spec.rules.forEach((_rule, i) => {
     const loop = positionLoopOf(spec.rules, i);
     if (loop !== null) {
@@ -393,6 +410,8 @@ export const ApprovalContextSchema = z.object({
   fields: z.array(ApprovalContextFieldSchema),
   documents: z.array(ApprovalContextDocumentSchema),
   href: z.string().nullable(),
+  /** Other pages of the record (an RFQ's line comparison), each only when this reader could open it. */
+  links: z.array(z.object({ label: z.string(), href: z.string() })).optional(),
 });
 export type ApprovalContext = z.infer<typeof ApprovalContextSchema>;
 
@@ -511,3 +530,5 @@ export const InboxCountDtoSchema = z.object({
   count: z.number().int().min(0),
 });
 export type InboxCountDto = z.infer<typeof InboxCountDtoSchema>;
+
+export * from './approval-facts.js';

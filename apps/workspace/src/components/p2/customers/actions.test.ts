@@ -25,12 +25,22 @@ const api = vi.hoisted(() => ({
   getCustomer: vi.fn(),
   grantCustomerPortalAccess: vi.fn(),
   listCustomers: vi.fn(),
+  removeContact: vi.fn(),
+  setRemindersOptOut: vi.fn(),
+  updateContact: vi.fn(),
   updateCustomer: vi.fn(),
 }));
 vi.mock('./api', () => api);
 
-const { addContactAction, createCustomerAction, invitePortalAdminAction, updateCustomerAction } =
-  await import('./actions');
+const {
+  addContactAction,
+  createCustomerAction,
+  invitePortalAdminAction,
+  removeContactAction,
+  setRemindersOptOutAction,
+  updateContactAction,
+  updateCustomerAction,
+} = await import('./actions');
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const IDEM = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
@@ -243,6 +253,7 @@ describe('addContactAction', () => {
       fullName: 'Sita Rai',
       country: 'IN',
       isPrimary: false,
+      receivesBilling: false,
       phones: [
         { country: 'NP', e164: '+9779812345678', isPrimary: true },
         { country: 'US', e164: '+14155552671', label: 'mobile', isPrimary: false },
@@ -264,6 +275,64 @@ describe('addContactAction', () => {
     );
     expect(res.saved).toBe('Sita Rai was added.');
     expect(res.savedCount).toBe(3);
+  });
+});
+
+describe('C31 contact edit, removal and reminder opt-out', () => {
+  const CONTACT = '22222222-2222-4222-8222-222222222222';
+
+  it('updates, removes and opts out with the words the API refusals need', async () => {
+    api.updateContact.mockResolvedValue({ id: CONTACT });
+    const editForm = () =>
+      form({
+        customerId: ID,
+        contactId: CONTACT,
+        expectedVersion: '3',
+        fullName: 'Sita Rai',
+        title: 'Accounts',
+        email: 'sita@x.example',
+        country: 'NP',
+        receivesBilling: 'on',
+        idempotencyKey: IDEM,
+      });
+    const saved = await updateContactAction({ key: IDEM, errors: {}, savedCount: 0 }, editForm());
+    expect(saved.saved).toBe('Sita Rai was saved.');
+    expect(api.updateContact.mock.calls[0]?.slice(1)).toEqual([
+      ID,
+      CONTACT,
+      {
+        fullName: 'Sita Rai',
+        title: 'Accounts',
+        email: 'sita@x.example',
+        country: 'NP',
+        phones: [],
+        receivesBilling: true,
+        expectedVersion: 3,
+      },
+    ]);
+
+    api.updateContact.mockRejectedValue(apiError(409, 'last_primary_contact'));
+    const kept = await updateContactAction({ key: IDEM, errors: {}, savedCount: 1 }, editForm());
+    expect(kept.error).toBe('Choose another primary contact first.');
+
+    api.removeContact.mockResolvedValue(undefined);
+    const removed = await removeContactAction(
+      {},
+      form({ customerId: ID, contactId: CONTACT, expectedVersion: '3' }),
+    );
+    expect(removed).toEqual({ done: true });
+    expect(api.removeContact.mock.calls[0]?.slice(1)).toEqual([
+      ID,
+      CONTACT,
+      { expectedVersion: 3 },
+    ]);
+
+    const noReason = await setRemindersOptOutAction(
+      {},
+      form({ customerId: ID, expectedVersion: '2', optOut: 'on', reason: '  ' }),
+    );
+    expect(noReason.errors?.reason).toBe('Say why reminders should stop.');
+    expect(api.setRemindersOptOut).not.toHaveBeenCalled();
   });
 });
 

@@ -89,6 +89,8 @@ export const SIGNED_IN_COOKIE = portalCookieName('signed_in');
 /** Same 30 days as SIGNED_OUT_COOKIE, for the same reason: no ZITADEL session can outlive the marker. */
 export const SIGNED_IN_COOKIE_MAX_AGE = SIGNED_OUT_COOKIE_MAX_AGE;
 const LOGIN_BINDING_BYTES = 32;
+/** 32 random bytes in base64url: exactly 43 characters, no padding. */
+const LOGIN_BINDING_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
 const oidcKey = (state: string) => `pt:oidc:${state}`;
 /** What happened to a claimed state: the in-progress marker, then the outcome (see completeLogin). */
@@ -355,6 +357,11 @@ export async function beginLogin(o: {
   maxAge?: number;
   /** The callback must see an `auth_time` from after this call (StaleSignInError otherwise). */
   freshSignIn?: boolean;
+  /**
+   * The LOGIN_COOKIE value this browser already holds from a sign-in it started less than LOGIN_COOKIE_MAX_AGE ago.
+   * Reused when it is well formed, so a second tab that starts a sign-in does not orphan the first tab's (auth-login#6).
+   */
+  binding?: string;
   returnTo: string;
 }): Promise<{ url: URL; binding: string }> {
   const env = getEnv();
@@ -366,7 +373,10 @@ export async function beginLogin(o: {
   const nonce = client.randomNonce();
   // Sanitised again here so no caller can store an open redirect, even by mistake.
   const returnTo = safeReturnTo(o.returnTo);
-  const binding = randomBytes(LOGIN_BINDING_BYTES).toString('base64url');
+  const binding =
+    o.binding !== undefined && LOGIN_BINDING_PATTERN.test(o.binding)
+      ? o.binding
+      : randomBytes(LOGIN_BINDING_BYTES).toString('base64url');
   const bindingHash = sha256(binding).toString('hex');
   const reauthAfter = o.freshSignIn ? nowSeconds() : undefined;
 

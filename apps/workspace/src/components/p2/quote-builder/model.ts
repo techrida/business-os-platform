@@ -1,6 +1,7 @@
 // Pure rules shared by the client, server actions and tests. Milestone amounts depend on the
 // server's final total. Pricing itself stays on the server.
 import {
+  type SalesOrderBillingMode,
   type SupplyKind,
   type SupplyType,
   formatPaymentPercentUnits,
@@ -12,6 +13,8 @@ import {
 } from '@bos/contracts';
 import { allocatePaymentSchedule, Dec, plainAmount, roundPaymentShare } from '@bos/locale';
 import { z } from 'zod';
+
+import type { BuilderBillingMode } from './billing-mode-select';
 
 export type Currency = 'NPR' | 'INR' | 'USD';
 
@@ -77,7 +80,12 @@ export interface BuilderValues {
   assumptions: string;
   exclusions: string;
   termsAndConditions: string;
+  /** C09: the "Non-standard terms" tick and what is different. */
+  nonStandardTerms: boolean;
+  nonStandardTermsNote: string;
   deliveryTimeline: string;
+  /** P7 C22: a T&M quotation keeps no milestones; its order bills approved hours up to the total. */
+  billingMode: BuilderBillingMode;
   discountMode: DiscountMode;
   discountValue: string;
   lines: LineValues[];
@@ -101,7 +109,10 @@ export function emptyValues(
     assumptions: '',
     exclusions: '',
     termsAndConditions: '',
+    nonStandardTerms: false,
+    nonStandardTermsNote: '',
     deliveryTimeline: '',
+    billingMode: 'schedule',
     discountMode: 'none',
     discountValue: '',
     lines: [],
@@ -239,6 +250,11 @@ export function scheduleProgress(milestones: readonly Pick<MilestoneValues, 'per
 }
 
 /** An empty schedule is allowed (the payment term applies); a filled one must total 100%. */
+/** The milestones that bill: none for a T&M quotation, whose order bills approved hours instead (C22). */
+export function billedMilestones(values: Pick<BuilderValues, 'billingMode' | 'schedule'>) {
+  return values.billingMode === 'time_material' ? [] : values.schedule;
+}
+
 export function scheduleState(
   milestones: readonly Pick<MilestoneValues, 'percent'>[],
 ): ScheduleState {
@@ -297,7 +313,7 @@ export function setMilestoneDueDate(
 
 /** Why Submit is unavailable, in words; null when it may go. */
 export function submitBlocker(values: BuilderValues, opts: { dirty: boolean }): string | null {
-  const schedule = scheduleMessage(scheduleState(values.schedule));
+  const schedule = scheduleMessage(scheduleState(billedMilestones(values)));
   if (schedule) return schedule;
   if (values.lines.length === 0) return 'Add at least one line before submitting.';
   if (opts.dirty) return 'Save the draft before submitting, so the approvers see what you see.';
@@ -348,10 +364,14 @@ export function toContent(
     assumptions: opt(v.assumptions) ?? blank,
     exclusions: opt(v.exclusions) ?? blank,
     termsAndConditions: opt(v.termsAndConditions) ?? blank,
+    nonStandardTerms: v.nonStandardTerms,
+    nonStandardTermsNote: v.nonStandardTerms ? (opt(v.nonStandardTermsNote) ?? blank) : blank,
     deliveryTimeline: opt(v.deliveryTimeline) ?? blank,
+    billingMode: v.billingMode,
     paymentTermId: opt(v.paymentTermId) ?? blank,
+    // A T&M order's schedule is its time budget line, so a T&M quotation keeps no milestones.
     paymentSchedule:
-      v.schedule.length > 0
+      v.billingMode !== 'time_material' && v.schedule.length > 0
         ? v.schedule.map((m) => ({
             label: m.label.trim(),
             percent: milestoneNumber(m.percent),
@@ -395,7 +415,10 @@ export interface VersionLike {
   assumptions: string | null;
   exclusions: string | null;
   termsAndConditions: string | null;
+  nonStandardTerms?: boolean | undefined;
+  nonStandardTermsNote?: string | null | undefined;
   deliveryTimeline: string | null;
+  billingMode?: SalesOrderBillingMode | undefined;
   discount: { mode: 'pct' | 'amount'; value: string } | null;
   lines: readonly {
     kind?: SupplyKind | null;
@@ -427,7 +450,10 @@ export function valuesFromVersion(d: VersionLike): BuilderValues {
     assumptions: d.assumptions ?? '',
     exclusions: d.exclusions ?? '',
     termsAndConditions: d.termsAndConditions ?? '',
+    nonStandardTerms: d.nonStandardTerms ?? false,
+    nonStandardTermsNote: d.nonStandardTermsNote ?? '',
     deliveryTimeline: d.deliveryTimeline ?? '',
+    billingMode: d.billingMode === 'time_material' ? 'time_material' : 'schedule',
     discountMode: d.discount?.mode ?? 'none',
     discountValue: d.discount?.value ?? '',
     lines: d.lines.map((l, i) => ({

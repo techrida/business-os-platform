@@ -55,8 +55,8 @@ const rfq = {
   status: 'open',
   vendorIds: [ID_B, ID_C],
   vendors: [
-    { id: ID_B, name: 'Himal Traders' },
-    { id: ID_C, name: 'Everest Supplies' },
+    { id: ID_B, name: 'Himal Traders', emailNotice: null },
+    { id: ID_C, name: 'Everest Supplies', emailNotice: null },
   ],
   recommendedQuotationId: null,
   fewerThanThreeReason: null,
@@ -76,10 +76,12 @@ const quotation = {
   totalNpr: '5085000.00',
   deliveryDays: null,
   documentId: ID_A,
+  revisionNo: 1,
   vendorName: 'Himal Traders',
   lines: [],
   averageScore: null,
   scores: [],
+  revisions: [],
 };
 const recordBody = {
   vendorId: ID_B,

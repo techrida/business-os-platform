@@ -53,6 +53,8 @@ export interface AmendmentProposal {
   fromVersion: number;
   reason: string;
   paymentTermsDays: number;
+  /** The terms text of the new version; absent in proposals frozen before S04 (keep the order's). */
+  termsText?: string | null;
   currency: string;
   lines: AmendedLine[];
   total: string;
@@ -243,6 +245,7 @@ export function snapshotOf(po: PoRow, lines: readonly PoLineRow[]) {
       fxRate: po.fxRate,
       fxSource: po.fxSource,
       fxDate: po.fxDate,
+      termsText: po.termsText,
     },
     lines: lines.map((l) => ({
       id: l.id,
@@ -346,6 +349,7 @@ export async function applyAmendment(
       status,
       currentVersion: version,
       paymentTermsDays: p.paymentTermsDays,
+      termsText: p.termsText === undefined ? po.termsText : p.termsText,
       ...(approved
         ? { approvedTotal: p.total, approvedTotalNpr: p.totalNpr, approvedBand: p.band }
         : {}),
@@ -389,6 +393,7 @@ export async function applyAmendment(
       band: p.band,
       approvalRequestId: by.approvalRequestId,
       reason: p.reason,
+      termsChanged: p.termsText !== undefined && p.termsText !== po.termsText,
     },
   });
   await deps.vendorNotices?.purchaseOrderVersion(tx, scope, row, p.total);
@@ -436,6 +441,8 @@ export async function insertRecreatedDraft(
       fxDate: from.fxDate,
       approvedTotalNpr: from.approvedTotalNpr,
       approvedBand: from.approvedBand,
+      termsText: from.termsText,
+      replacesPoId: from.id,
       createdBy,
       createdAt: now,
       updatedAt: now,

@@ -16,6 +16,7 @@ const m = vi.hoisted(() => ({
   getVendorOnboarding: vi.fn(),
   listPortalInvoicesPage: vi.fn(),
   listPortalPayments: vi.fn(),
+  listPortalPaymentsPage: vi.fn(),
   listVendorPurchaseOrders: vi.fn(),
   listVendorRfqs: vi.fn(),
   listVendorBills: vi.fn(),
@@ -37,6 +38,7 @@ vi.mock('@/lib/session', () => ({ getSession: m.getSession }));
 vi.mock('@/lib/api.billing', () => ({
   listPortalInvoicesPage: m.listPortalInvoicesPage,
   listPortalPayments: m.listPortalPayments,
+  listPortalPaymentsPage: m.listPortalPaymentsPage,
 }));
 vi.mock('@/lib/api.vendor', () => ({
   getVendorOnboarding: m.getVendorOnboarding,
@@ -235,8 +237,8 @@ describe('portal invoices paging', () => {
 });
 
 describe('portal payments list filters', () => {
-  beforeEach(() =>
-    m.listPortalPayments.mockResolvedValue([
+  beforeEach(() => {
+    const payments = [
       payment({ id: '1f8fad5b-d9cb-469f-a165-70867728950e', bankReference: 'AAA-111' }),
       payment({
         id: '2f8fad5b-d9cb-469f-a165-70867728950e',
@@ -250,8 +252,11 @@ describe('portal payments list filters', () => {
         status: 'rejected',
         bankReference: 'CCC-333',
       }),
-    ]),
-  );
+    ];
+    // A filtered list reads every payment; an unfiltered one reads a page with its total (C18).
+    m.listPortalPayments.mockResolvedValue(payments);
+    m.listPortalPaymentsPage.mockResolvedValue({ items: payments, total: payments.length });
+  });
 
   it('filters by repeated status values', async () => {
     const markup = await html(PaymentsPage, { status: ['submitted', 'rejected'] });

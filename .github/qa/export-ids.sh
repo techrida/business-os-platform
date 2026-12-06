@@ -19,6 +19,8 @@ need BOS_E2E_PO_ID "$(q "select id from app.purchase_orders where number = 'PO-Q
 need BOS_E2E_RFQ_PR_ID "$(q "select id from app.purchase_requests where number = 'PR-QA-3'")"
 # P7 S02 rfq-invite-email opens its RFQ from its own request (.github/qa/demo-data-p7.sql), not PR-QA-3.
 need BOS_E2E_S02_RFQ_PR_ID "$(q "select id from app.purchase_requests where number = 'PR-QA-S02'")"
+# P7 S03 rfq-files-revisions opens its RFQ from its own request PR-QA-S03 (.github/qa/demo-data-p7.sql).
+need BOS_E2E_S03_RFQ_PR_ID "$(q "select id from app.purchase_requests where number = 'PR-QA-S03'")"
 need BOS_E2E_BILL_ID "$(q "select id from app.vendor_bills where vendor_invoice_no = 'QA-INV-1'")"
 need BOS_E2E_DEPARTMENT_ID "$(q "select id from app.departments where status = 'active' and lower(btrim(name)) = 'operations' limit 1")"
 need BOS_E2E_COST_CENTER_ID "$(q "select id from app.cost_centers where code = 'OPERATIONS' limit 1")"
@@ -58,6 +60,7 @@ need BOS_E2E_QUOTATION_REVISABLE "$(fid quotationRevisable)"
 need BOS_E2E_QUOTATION_APPROVED "$(fid quotationApproved)"
 echo "BOS_E2E_QUOTATION_CONTACT=customer@dev.bos.test" >> "$out"
 need PORTAL_E2E_SENT_ID "$(versions_of "$(fid quotationPortalSent)")"
+need PORTAL_E2E_PO_SENT_ID "$(versions_of "$(fid quotationPortalPoSent)")"
 need PORTAL_E2E_FOREIGN_ID "$(versions_of "$(fid quotationDraft)")"
 
 # The draft payment request of e2e/p4/qa-fixtures-payables.spec.ts (verified vendor account, approved and posted bill).

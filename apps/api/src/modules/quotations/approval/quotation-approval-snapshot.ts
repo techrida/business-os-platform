@@ -4,11 +4,16 @@
 // after submit. Money stays text; the percentage the approver reads is the stored 4 dp column, never a re-rounded
 // fact. The version columns are the freeze list of the database (QUOTATION_VERSION_MATERIAL_COLUMNS), so the hash
 // covers exactly what the quotation_versions_guard trigger refuses to change.
-import { QuotationApprovalSnapshotSchema, type QuotationApprovalSnapshot } from '@bos/contracts';
+import {
+  QuotationApprovalSnapshotSchema,
+  type QuotationApprovalSnapshot,
+  type TermsDeviation,
+} from '@bos/contracts';
 import { QUOTATION_VERSION_MATERIAL_COLUMNS, type quotationVersions } from '@bos/db';
 
 import { canonicalSha256 } from '../../../platform/hashing/canonical-json';
 import type { PricedLineRow, PricedVersion, TaxSummaryRow } from '../pricing/pricing.types';
+import { nonStandardTermsFact, QUOTATION_TERMS_CALC_VERSION } from '../pricing/terms-deviation';
 
 type Camel<S extends string> = S extends `${infer Head}_${infer Tail}`
   ? `${Head}${Capitalize<Camel<Tail>>}`
@@ -46,6 +51,13 @@ const MATERIAL_KEYS: readonly (keyof MaterialVersionFields)[] =
  */
 const OMIT_WHEN_NULL: ReadonlySet<keyof MaterialVersionFields> = new Set(['termsAndConditions']);
 
+/** C09: material only for versions written with calc_version >= QUOTATION_TERMS_CALC_VERSION; older versions hash as before. */
+const TERMS_FACTS_KEYS: ReadonlySet<keyof MaterialVersionFields> = new Set([
+  'nonStandardTerms',
+  'nonStandardTermsNote',
+  'termsDeviation',
+]);
+
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 export interface BuildApprovalSnapshotInput {
@@ -54,6 +66,11 @@ export interface BuildApprovalSnapshotInput {
   customerName: string;
   quotationNumber: string;
   revisionNo: number;
+  terms: {
+    nonStandardTerms: boolean;
+    nonStandardTermsNote: string | null;
+    termsDeviation: TermsDeviation | null;
+  };
 }
 
 /**
@@ -77,6 +94,13 @@ export function buildApprovalSnapshot(
     quotationNumber: input.quotationNumber,
     revisionNo: input.revisionNo,
     discountApprovalRequired: facts.discountApprovalRequired,
+    marginKnown: facts.marginOutOfRange || facts.marginPct !== null,
+    nonStandardTerms: nonStandardTermsFact(
+      input.terms.nonStandardTerms,
+      input.terms.termsDeviation,
+    ),
+    nonStandardTermsNote: input.terms.nonStandardTermsNote,
+    termsDeviation: input.terms.termsDeviation,
   });
 }
 
@@ -87,7 +111,7 @@ export function buildApprovalSnapshot(
  * line number and tax rows by tax code id, so the order a query returned them in does not matter.
  */
 export function materialFieldsOf(
-  version: MaterialVersionFields,
+  version: MaterialVersionFields & { billingMode?: string | null },
   lines: readonly (PricedLineRow & {
     supplyKind?: string | null;
     hsCode?: string | null;
@@ -97,9 +121,14 @@ export function materialFieldsOf(
 ): MaterialFields {
   const picked: Record<string, unknown> = {};
   for (const key of MATERIAL_KEYS) {
+    if (TERMS_FACTS_KEYS.has(key) && version.calcVersion < QUOTATION_TERMS_CALC_VERSION) continue;
     const value = version[key];
     if ((value === null || value === undefined) && OMIT_WHEN_NULL.has(key)) continue;
     picked[key] = value;
+  }
+  // C22: a non-schedule billing mode is part of what was approved. A schedule version hashes as it did before 0880.
+  if (version.billingMode != null && version.billingMode !== 'schedule') {
+    picked['billingMode'] = version.billingMode;
   }
   return {
     version: picked as unknown as MaterialVersionFields,

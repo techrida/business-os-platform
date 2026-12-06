@@ -56,6 +56,13 @@ it('lists published quotation templates with the query in order', async () => {
   expect(result).toEqual([dto]);
 });
 
+it('keeps the step inside one path segment', async () => {
+  apiFetch.mockImplementation(() => json(dto));
+  const fromCaller: string = '../../admin';
+  await documentTemplateAction(session, id, fromCaller as 'publish', 3);
+  expect(apiFetch.mock.calls[0]?.[1]).toBe(`/v1/document-templates/${id}/..%2F..%2Fadmin`);
+});
+
 it('posts each step with the expected version', async () => {
   apiFetch.mockImplementation(() => json(dto));
   await expect(documentTemplateAction(session, id, 'set-default', 3)).resolves.toEqual(dto);

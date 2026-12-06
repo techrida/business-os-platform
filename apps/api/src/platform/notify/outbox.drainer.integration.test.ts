@@ -114,7 +114,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   // Ten connections: two drainers each hold one for the claim and use more for the per-row updates.
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 10 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 10 });
   db = drizzle({ client: appPool });
 
   const { tenantId, organizationId } = await createTenantWithEntity(appPool);

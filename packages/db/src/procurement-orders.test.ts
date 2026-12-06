@@ -512,11 +512,15 @@ beforeAll(async () => {
     ['bos.correlation_id', 'procurement-orders-test-0001'],
   ]) {
     await bosAdmin.query(`ALTER ROLE bos_app IN DATABASE ${testDb.name} SET ${key} = '${value}'`);
+    // Role settings are not inherited: the bypass test role (X-T06) needs the same test actor.
+    await bosAdmin.query(
+      `ALTER ROLE bos_app_bypass IN DATABASE ${testDb.name} SET ${key} = '${value}'`,
+    );
   }
   await bosAdmin.end();
 
   owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  app = new Pool({ connectionString: testDb.appUrl, max: 2 });
+  app = new Pool({ connectionString: testDb.appNoRlsUrl, max: 2 });
 });
 
 afterAll(async () => {
@@ -626,6 +630,45 @@ describe('a purchase order is raised from its own sourcing chain, in one entity'
         [scope.tenantId, poId],
       ),
     ).rejects.toMatchObject({ code: '23514', constraint: 'purchase_orders_issued_check' });
+  });
+});
+
+describe('0730 purchase order terms and replacement link', () => {
+  it('refuses terms over 10000 characters (23514)', async () => {
+    const scope = await newScope();
+    const { poId } = await orderOfFive(scope);
+    const setTerms = (length: number) =>
+      run(
+        scope.organizationId,
+        `UPDATE app.purchase_orders SET terms_text = repeat('x', $3) WHERE tenant_id = $1 AND id = $2`,
+        [scope.tenantId, poId, length],
+      );
+    await expect(setTerms(10001)).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'purchase_orders_terms_text_check',
+    });
+    await expect(setTerms(10000)).resolves.toBeDefined();
+  });
+
+  it('links a replacement to an order of the same entity, never to itself', async () => {
+    const scope = await newScope();
+    const { chain, poId } = await orderOfFive(scope);
+    const second = await insertPo(scope, chain, { rfqId: null, quotationId: null });
+    const link = (id: string, replaces: string) =>
+      run(
+        scope.organizationId,
+        `UPDATE app.purchase_orders SET replaces_po_id = $3 WHERE tenant_id = $1 AND id = $2`,
+        [scope.tenantId, id, replaces],
+      );
+    await expect(link(poId, poId)).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'purchase_orders_replaces_po_check',
+    });
+    await expect(link(second, randomUUID())).rejects.toMatchObject({
+      code: '23503',
+      constraint: 'purchase_orders_replaces_po_fk',
+    });
+    await expect(link(second, poId)).resolves.toBeDefined();
   });
 });
 

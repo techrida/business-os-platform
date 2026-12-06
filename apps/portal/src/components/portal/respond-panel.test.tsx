@@ -70,3 +70,40 @@ describe('RespondPanel', () => {
     expect(html).not.toContain('<form');
   });
 });
+
+describe('documents with the acceptance (C28)', () => {
+  const panel = (evidenceNeeded?: Parameters<typeof RespondPanel>[0]['evidenceNeeded']) => {
+    const view = sampleView();
+    return renderToStaticMarkup(
+      <RespondPanel
+        quotationId={view.id}
+        respondability={canRespond(view, '2026-11-10')}
+        acceptKey={IDEM}
+        rejectKey={IDEM}
+        summary="QT-2082-0042 Rev 2 for USD 3,390.00"
+        reloadHref={`/quotations/${view.id}`}
+        {...(evidenceNeeded === undefined ? {} : { evidenceNeeded })}
+      />,
+    );
+  };
+
+  it('shows Documents we need and Accept and send when the company needs a purchase order', () => {
+    const html = panel(['purchase_order']);
+    expect(html).toContain('Documents we need');
+    expect(html).toContain('Purchase order');
+    expect(html).toContain('Accept and send');
+    expect(html).not.toContain('Accept quotation');
+  });
+
+  it('keeps Accept quotation and no group when nothing is needed', () => {
+    for (const html of [panel(), panel([])]) {
+      expect(html).toContain('Accept quotation');
+      expect(html).not.toContain('Documents we need');
+    }
+  });
+
+  it('uses no internal word', () => {
+    const found = words(panel(['purchase_order']));
+    expect(CUSTOMER_VIEW_FORBIDDEN_WORDS.filter((w) => found.has(w))).toEqual([]);
+  });
+});

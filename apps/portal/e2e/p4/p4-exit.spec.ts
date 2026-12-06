@@ -188,7 +188,7 @@ test.describe('a vendor awaiting KYC', () => {
   test('can open KYC upload but cannot use order, invoice or quotation pages', async ({ page }) => {
     await page.goto('/vendor');
     const nav = page.getByRole('navigation', { name: 'Vendor portal', exact: true });
-    await expect(nav.getByRole('link', { name: 'Onboarding', exact: true })).toBeVisible();
+    await expect(nav.getByRole('link', { name: 'Home', exact: true })).toBeVisible();
     await expect(nav.getByRole('link', { name: 'Purchase orders', exact: true })).toHaveCount(0);
     await page.goto('/vendor/onboarding/upload');
     await expect(page.getByRole('heading', { level: 1, name: 'Send a document' })).toBeVisible();

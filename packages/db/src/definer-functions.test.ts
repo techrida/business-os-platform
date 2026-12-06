@@ -22,17 +22,20 @@ const DEFINER_FUNCTIONS: Readonly<Record<string, string>> = {
   'audit.entity_user_actors(p_entity_type text, p_entity_id text, p_actions text[])':
     'has a tenant predicate: bos.tenant_id and bos.organization_id',
   'audit.read_events(p_tenant_id uuid, p_organization_id uuid, p_entity_type text, p_entity_id text, p_from timestamp with time zone, p_to timestamp with time zone, p_after_id bigint, p_lim integer)':
-    "LEAD (X-T06): trusts the caller's p_tenant_id argument",
+    'has a tenant predicate: raises 42501 unless bos.tenant_id equals p_tenant_id (X-T06, R-08)',
   'audit.verify_chain(p_tenant_id uuid, p_month date)':
-    "LEAD (X-T06): trusts the caller's p_tenant_id argument",
+    'has a tenant predicate: raises 42501 unless bos.tenant_id equals p_tenant_id (X-T06, R-08)',
   'audit.seal(p_tenant uuid, p_month date)':
-    "LEAD (X-T06): trusts the caller's p_tenant argument, and writes",
+    'has a tenant predicate: raises 42501 unless bos.tenant_id equals p_tenant (X-T06, R-08)',
   'audit.tenants_with_rows(p_month date)':
-    'LEAD (X-T05): cross-tenant read on the app role, returns ids only',
+    'safe: owner only; EXECUTE revoked from bos_app (X-T06, R-08); global maintenance on the system connection',
   'audit.search_events(p_tenant_id uuid, p_organization_id uuid, p_entity_type text, p_entity_id text, p_actor_id text, p_action text, p_from timestamp with time zone, p_to timestamp with time zone, p_before_id bigint, p_after_id bigint, p_lim integer)':
     'has a tenant predicate: raises 42501 unless bos.tenant_id equals p_tenant_id',
   'audit.list_actions(p_tenant_id uuid, p_organization_id uuid)':
     'has a tenant predicate: raises 42501 unless bos.tenant_id equals p_tenant_id',
+  'app.stock_movements_apply()':
+    'safe: trigger; writes only the balance and cost rows of the inserted row',
+  'app.stock_reservations_apply()': 'safe: trigger; writes only the balance row of the reservation',
 };
 
 let testDb: TestDatabase;

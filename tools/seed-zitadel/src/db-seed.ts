@@ -131,10 +131,12 @@ export const TEST_MEMO_WORKFLOW_SPEC: unknown = {
 };
 
 /**
- * v1 of the quotation approval route (P2). Per entity, like every workflow (ADR 0027). The facts come
- * from the quotation preview and submit: `amountNpr` (grand total in NPR, a decimal string),
- * `discountApprovalRequired` (the exact strictly-above-12% flag) and `effectiveDiscountPct` (only
- * shown in the reason). The conditions engine compares booleans with `===`, so `eq true` is safe.
+ * The quotation approval route (P2, with C09's non-standard terms). Per entity, like every workflow (ADR 0027).
+ * The facts come from the quotation preview and submit: `amountNpr` (grand total in NPR, a decimal string),
+ * `discountApprovalRequired` (the exact strictly-above-12% flag), `nonStandardTerms` (C09: the author ticked
+ * "Non-standard terms" or the server detected a deviation) and `effectiveDiscountPct` (only shown in the reason).
+ * The conditions engine compares booleans with `===`, so `eq true` is safe. Kept word for word with `v_new` of
+ * migration 0861 by a test.
  */
 export const QUOTATION_VERSION_WORKFLOW_SPEC: unknown = {
   documentType: 'quotation_version',
@@ -154,6 +156,7 @@ export const QUOTATION_VERSION_WORKFLOW_SPEC: unknown = {
         any: [
           { field: 'amountNpr', op: 'gt', value: '100000' },
           { field: 'discountApprovalRequired', op: 'eq', value: true },
+          { field: 'nonStandardTerms', op: 'eq', value: true },
         ],
       },
       add: {
@@ -161,10 +164,10 @@ export const QUOTATION_VERSION_WORKFLOW_SPEC: unknown = {
         kind: 'role',
         role: 'management',
         reason:
-          'Management approval: above 1,00,000 NPR or a discount above 12% ({effectiveDiscountPct}%)',
+          'Management approval: above 1,00,000 NPR, a discount above 12% ({effectiveDiscountPct}%) or non-standard terms',
       },
       position: 'end',
-      reason: 'Amount over NPR 1,00,000 or discount above 12%',
+      reason: 'Amount over NPR 1,00,000, discount above 12% or terms are non-standard',
     },
     {
       id: 'over-10-lakh',
@@ -460,8 +463,8 @@ async function seedWithholdingCodes(client: pg.ClientBase, scope: SeedScope): Pr
   let changed = 0;
   for (const w of WITHHOLDING_CODES) {
     const result = await client.query(
-      `INSERT INTO app.withholding_codes (tenant_id, code, name, applies_to, rate_bp, effective_from)
-       SELECT $1::uuid, $2, $3, 'both', 0, $4::date
+      `INSERT INTO app.withholding_codes (tenant_id, code, name, applies_to, rate_bp, effective_from, is_example)
+       SELECT $1::uuid, $2, $3, 'both', 0, $4::date, true
        WHERE NOT EXISTS (
          SELECT 1 FROM app.withholding_codes WHERE tenant_id = $1::uuid AND code = $2
        )`,

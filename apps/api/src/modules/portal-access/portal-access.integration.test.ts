@@ -100,7 +100,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 6 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 6 });
   db = drizzle({ client: appPool });
 
   const tenant = await createTenantWithEntity(appPool);
@@ -344,6 +344,22 @@ describe('POST /v1/customers/:id/portal-access', () => {
         await rows('SELECT 1 FROM app.idp_orgs WHERE party_id = $1', [customerId]),
       ).toHaveLength(0);
     }
+  });
+
+  it('answers 404 for a removed contact and grants nothing (C31)', async () => {
+    const { customerId, contactId } = await newCustomer('approved');
+    // A removed contact keeps its row (C31) but cannot become a portal admin.
+    await withTx(db, scope, systemActor('test'), (tx) =>
+      tx.execute(
+        sql`UPDATE app.customer_contacts SET removed_at = now(), removed_by = ${founder}
+            WHERE id = ${contactId}`,
+      ),
+    );
+    const res = await grant(customerId, contactId);
+    expect(res.status).toBe(404);
+    expect(await rows('SELECT 1 FROM app.idp_orgs WHERE party_id = $1', [customerId])).toHaveLength(
+      0,
+    );
   });
 
   it('answers 400 for a contact without an email', async () => {

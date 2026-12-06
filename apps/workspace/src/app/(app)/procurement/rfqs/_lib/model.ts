@@ -75,6 +75,32 @@ export function canExtendDeadline(status: RfqStatus, source: RfqGrantSource): bo
   return status === 'open' && rfqGrants(source).sourcing;
 }
 
+/** A commitment returned to re-source reopened this RFQ (it is open and still names its approval request). */
+export function reopenedPastDeadline(
+  rfq: { status: RfqStatus; deadline: string; commitmentApprovalRequestId: string | null },
+  now: Date,
+): boolean {
+  return (
+    rfq.status === 'open' &&
+    rfq.commitmentApprovalRequestId !== null &&
+    deadlinePassed(rfq.deadline, now)
+  );
+}
+
+/** The line under an invited vendor about its invitation email; null when there is nothing to say. */
+export function vendorEmailLine(
+  notice: { sentAt: string | null; usedPrimaryContact: boolean; switchedOff: boolean } | null,
+  formatWhen: (iso: string) => string,
+): string | null {
+  if (notice === null) return null;
+  if (notice.sentAt !== null && notice.usedPrimaryContact) {
+    return 'Sent to the primary contact: this vendor has no portal user.';
+  }
+  if (notice.sentAt !== null) return `Invited by email on ${formatWhen(notice.sentAt)}`;
+  if (notice.switchedOff) return 'Emails to vendors are switched off.';
+  return 'No email was sent: this vendor has no portal user or contact email.';
+}
+
 export interface Convertibility {
   convertible: boolean;
   /** Short label for the scan column. */

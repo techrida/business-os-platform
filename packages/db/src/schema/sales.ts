@@ -27,12 +27,16 @@ import { documents } from './documents.js';
 import { users } from './identity.js';
 import { appSchema, organizations, parties, tenants } from './platform.js';
 import { quotationVersions, taxCodes } from './quotations.js';
+import { catalogItems } from './supply-catalogue.js';
 
 export const SALES_ORDER_STATUSES = ['draft', 'confirmed', 'completed', 'cancelled'] as const;
 /** The statuses of sales_orders_one_live_per_quotation: at most one order per quotation is in one of these. */
 export const SALES_ORDER_LIVE_STATUSES = ['draft', 'confirmed', 'completed'] as const;
 export const SALES_CURRENCIES = ['NPR', 'INR', 'USD'] as const;
 export const SALES_ORDER_EVIDENCE_KINDS = ['contract', 'purchase_order', 'signed_quote'] as const;
+/** How an order is billed (P7 C22): fixed schedule slices, approved hours (T&M) or every period (C21). */
+export const SALES_ORDER_BILLING_MODES = ['schedule', 'time_material', 'recurring'] as const;
+export type SalesOrderBillingMode = (typeof SALES_ORDER_BILLING_MODES)[number];
 export const BILLING_TRIGGERS = [
   'advance',
   'milestone',
@@ -40,6 +44,7 @@ export const BILLING_TRIGGERS = [
   'delivery',
   'date',
   'manual',
+  'time',
 ] as const;
 export const BILLING_SCHEDULE_STATUSES = [
   'planned',
@@ -91,6 +96,9 @@ export const salesOrders = appSchema.table(
     amountNpr: money('amount_npr').notNull(),
     calcVersion: integer('calc_version').notNull().default(1),
     creditDays: integer('credit_days').notNull().default(0),
+    billingMode: text('billing_mode', { enum: SALES_ORDER_BILLING_MODES })
+      .notNull()
+      .default('schedule'),
     confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
     confirmedBy: uuid('confirmed_by'),
     cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
@@ -179,6 +187,10 @@ export const salesOrders = appSchema.table(
     check('sales_orders_calc_version_check', sql`${t.calcVersion} >= 1`),
     check('sales_orders_credit_days_check', sql`${t.creditDays} BETWEEN 0 AND 365`),
     check(
+      'sales_orders_billing_mode_check',
+      sql`${t.billingMode} in ('schedule', 'time_material', 'recurring')`,
+    ),
+    check(
       'sales_orders_number_parts_check',
       sql`(${t.number} IS NULL) = (${t.seq} IS NULL) AND (${t.number} IS NULL) = (${t.fiscalYear} IS NULL) AND ${t.seq} >= 1 AND ${t.fiscalYear} ~ '^[0-9]{4}/[0-9]{2}$'`,
     ),
@@ -216,6 +228,8 @@ export const salesOrderLines = appSchema.table(
     gross: money('gross').notNull(),
     discountAlloc: money('discount_alloc').notNull().default('0'),
     taxable: money('taxable').notNull(),
+    /** The catalogue item the line came from (P7 C27, 0910); null for a free-text line. */
+    catalogItemId: uuid('catalog_item_id'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -230,6 +244,12 @@ export const salesOrderLines = appSchema.table(
       sql`${t.hsCode} IS NULL OR ${t.supplyKind} IS NOT DISTINCT FROM 'goods'`,
     ),
     index('sales_order_lines_tenant_hs_code_idx').on(t.tenantId, t.hsCode),
+    index('sales_order_lines_tenant_catalog_item_idx').on(t.tenantId, t.catalogItemId),
+    foreignKey({
+      name: 'sales_order_lines_catalog_item_fk',
+      columns: [t.tenantId, t.catalogItemId],
+      foreignColumns: [catalogItems.tenantId, catalogItems.id],
+    }),
     unique('sales_order_lines_tenant_id_unique').on(t.tenantId, t.id),
     unique('sales_order_lines_tenant_org_order_line_no_unique').on(
       t.tenantId,
@@ -495,7 +515,7 @@ export const billingScheduleLines = appSchema.table(
     check('billing_schedule_lines_seq_check', sql`${t.seq} >= 1`),
     check(
       'billing_schedule_lines_trigger_check',
-      sql`${t.trigger} in ('advance', 'milestone', 'uat', 'delivery', 'date', 'manual')`,
+      sql`${t.trigger} in ('advance', 'milestone', 'uat', 'delivery', 'date', 'manual', 'time')`,
     ),
     check(
       'billing_schedule_lines_status_check',

@@ -65,7 +65,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, notExists, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, notExists, sql, type SQL } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { AuthzService, scopeWhereFor } from '../../../platform/authz/authz.service';
@@ -75,13 +75,22 @@ import { updateVersioned, withIdempotency } from '../../../platform/db/idempoten
 import { type Reader, searchPage } from '../../../platform/list';
 import { withTx, type Actor, type TxScope, READ_ONLY } from '../../../platform/db/tx';
 import { CurrencyEnabledService } from '../../../platform/settings/currency-enabled';
+import { readSetting } from '../../../platform/settings/settings.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
+import { RecordEditors } from '../../../platform/sod/record-editors';
 import { assertQuotationTemplateUsable } from '../../document-templates/template-read';
 import { draftReachPrincipal } from '../../opportunities/quotation-draft-reach';
+import { contentSha256, materialFieldsOf } from '../approval/quotation-approval-snapshot';
 import { quotationRef } from '../preview/quotation-preview.service';
 import { personNames } from '../../../platform/users/person-names';
 import { PricingService } from '../pricing/pricing.service';
 import type { PricingInput } from '../pricing/pricing.types';
+import {
+  detectTermsDeviation,
+  keepDetectedAt,
+  termPresetTextsOf,
+} from '../pricing/terms-deviation';
+import { assertNonStandardNote, readCustomerPaymentTermId } from '../pricing/terms-facts';
 import {
   canReadCost,
   detailVisibleTo,
@@ -209,7 +218,10 @@ function contentOf(v: QuotationVersionDto): Record<string, unknown> {
     exclusions: v.exclusions,
     termsAndConditions: v.termsAndConditions,
     deliveryTimeline: v.deliveryTimeline,
+    billingMode: v.billingMode,
     paymentTermId: v.paymentTermId,
+    nonStandardTerms: v.nonStandardTerms,
+    nonStandardTermsNote: v.nonStandardTermsNote,
     // The DTO rows carry a computed `amount` (D36); the draft input contract is strict and has none.
     paymentSchedule: v.paymentSchedule.map(({ amount: _amount, ...milestone }) => milestone),
     discount: v.discount,
@@ -345,6 +357,7 @@ export class DraftingService {
     now: Date,
     mayCost: boolean,
   ): Promise<QuotationDto> {
+    assertNonStandardNote(body.nonStandardTerms ?? false, body.nonStandardTermsNote);
     const ownerUserId = principal.userId;
     const opportunity = await this.findOpportunity(tx, scope, principal, body.opportunityId);
     const customerPartyId = opportunity.customerId;
@@ -374,6 +387,15 @@ export class DraftingService {
       body.supplyType ?? 'mixed',
       body.lines,
     );
+    const deviation = detectTermsDeviation({
+      paymentTermId: body.paymentTermId ?? null,
+      customerPaymentTermId: await readCustomerPaymentTermId(tx, scope, customerPartyId),
+      termsText: body.termsAndConditions ?? '',
+      termPresetTexts: termPresetTextsOf(
+        (await readSetting(tx, scope, 'quotation.term_presets')).value,
+      ),
+      now,
+    });
     const { number } = await this.numbering.issue(tx, QUOTATION_SERIES, now);
     const owned = { tenantId: scope.tenantId, organizationId: scope.organizationId };
 
@@ -415,10 +437,15 @@ export class DraftingService {
         exclusions: body.exclusions ?? null,
         termsAndConditions: body.termsAndConditions ?? null,
         deliveryTimeline: body.deliveryTimeline ?? null,
+        billingMode: body.billingMode ?? 'schedule',
         paymentTermId: body.paymentTermId ?? null,
         paymentSchedule: body.paymentSchedule ?? [],
         discountMode: body.discount?.mode ?? null,
         discountInput: body.discount?.value ?? null,
+        nonStandardTerms: body.nonStandardTerms ?? false,
+        nonStandardTermsNote:
+          body.nonStandardTerms === true ? (body.nonStandardTermsNote ?? '').trim() : null,
+        termsDeviation: deviation,
         ...priced.columns,
         createdAt: now,
         updatedAt: now,
@@ -439,6 +466,8 @@ export class DraftingService {
         .insert(quotationTaxSummary)
         .values(priced.taxSummary.map((row) => ({ ...owned, versionId, ...row })));
     }
+    // US-129: a new version has no earlier content, so its creator is always an editor.
+    await RecordEditors.note(tx, scope, 'quotation_version', versionId, principal.userId);
 
     const [row] = await tx
       .update(quotations)
@@ -701,6 +730,8 @@ export class DraftingService {
             and(
               eq(customerContacts.tenantId, quotation.tenantId),
               eq(customerContacts.customerId, customerPartyId),
+              // C31: a removed contact keeps its row for history but takes nothing new.
+              isNull(customerContacts.removedAt),
             ),
           )
           .orderBy(asc(customerContacts.fullName), asc(customerContacts.id));
@@ -874,6 +905,7 @@ export class DraftingService {
       throw badRequest('attachmentDocumentIds are not supported yet');
     }
     const [parts] = await this.withParts(tx, scope.tenantId, [version]);
+    const before = contentSha256(materialFieldsOf(version, parts!.lines, parts!.taxSummary));
     const saved = toQuotationVersionDto({ ...parts!, quotation });
     const parsed = QuotationVersionContentSchema.safeParse(
       mergeDraftPatch(contentOf(saved), patch),
@@ -882,6 +914,8 @@ export class DraftingService {
       throw badRequest(parsed.error.issues.map((i) => i.message).join('; '));
     }
     const content = parsed.data;
+    const ticked = content.nonStandardTerms ?? false;
+    assertNonStandardNote(ticked, content.nonStandardTermsNote);
     const classified = await SalesClassificationService.classifyAuthored(
       tx,
       scope,
@@ -935,6 +969,21 @@ export class DraftingService {
         .insert(quotationTaxSummary)
         .values(priced.taxSummary.map((row) => ({ ...owned, versionId, ...row })));
     }
+    const deviation = keepDetectedAt(
+      saved.termsDeviation,
+      detectTermsDeviation({
+        paymentTermId: content.paymentTermId ?? null,
+        customerPaymentTermId:
+          quotation.customerPartyId === null
+            ? null
+            : await readCustomerPaymentTermId(tx, scope, quotation.customerPartyId),
+        termsText: content.termsAndConditions ?? '',
+        termPresetTexts: termPresetTextsOf(
+          (await readSetting(tx, scope, 'quotation.term_presets')).value,
+        ),
+        now: this.clock(),
+      }),
+    );
     const updated = await updateVersioned(tx, quotationVersions, versionId, expectedVersion, {
       contactId: content.contactId ?? null,
       templateId: content.templateId ?? null,
@@ -946,13 +995,24 @@ export class DraftingService {
       exclusions: content.exclusions ?? null,
       termsAndConditions: content.termsAndConditions ?? null,
       deliveryTimeline: content.deliveryTimeline ?? null,
+      billingMode: content.billingMode ?? 'schedule',
       paymentTermId: content.paymentTermId ?? null,
       paymentSchedule: content.paymentSchedule ?? [],
       discountMode: content.discount?.mode ?? null,
       discountInput: content.discount?.value ?? null,
+      nonStandardTerms: ticked,
+      nonStandardTermsNote: ticked ? (content.nonStandardTermsNote ?? '').trim() : null,
+      termsDeviation: deviation,
       ...priced.columns,
       updatedAt: this.clock(),
     });
+    // US-129: a save that changed a material field makes the saver an editor. Both hashes are of rows read back from
+    // Postgres: the in-memory priced values can be at a shorter scale and would hash differently.
+    const [stored] = await this.withParts(tx, scope.tenantId, [updated]);
+    const after = contentSha256(materialFieldsOf(updated, stored!.lines, stored!.taxSummary));
+    if (!before.equals(after)) {
+      await RecordEditors.note(tx, scope, 'quotation_version', versionId, principal.userId);
+    }
 
     await this.audit.record(tx, {
       action: 'quotation.draft_updated',
