@@ -58,7 +58,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/payables/payouts',
     order: 20,
     permission: ['payables.payout.record', 'payables.payout.confirm'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.payments.employee',
@@ -316,7 +316,16 @@ export const FINANCE_SETTINGS: readonly SettingsEntry[] = [
   },
 ];
 
-export const FINANCE_QUICK_ACTIONS: readonly QuickActionEntry[] = [];
+export const FINANCE_QUICK_ACTIONS: readonly QuickActionEntry[] = [
+  {
+    key: 'finance.record-payment',
+    label: 'Record payment',
+    href: '/payables/payment-requests?status=approved',
+    icon: 'banknote',
+    permission: 'payables.payout.record',
+    order: 10,
+  },
+];
 export const FINANCE_INBOX_TYPES: readonly InboxTypeEntry[] = [
   { documentType: 'gl_rule_set', label: 'Posting rules', chip: 'Ledger' },
 ];

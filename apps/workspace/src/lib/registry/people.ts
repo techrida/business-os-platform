@@ -201,7 +201,7 @@ export const PEOPLE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'layout-template',
     description: 'The questions of a review.',
     permission: 'performance.manage',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.retention',
@@ -212,7 +212,7 @@ export const PEOPLE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'shield-check',
     description: 'How long private data is kept.',
     permission: 'people.retention.manage',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.go-live',

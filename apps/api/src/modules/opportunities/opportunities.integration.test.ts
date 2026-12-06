@@ -412,6 +412,26 @@ describe('GET /v1/opportunities', () => {
     expect(denied).not.toContain(deal);
   });
 
+  it("does not search the name of a customer outside the caller's customer reach", async () => {
+    as(U.boss, 'founder');
+    // Nobody owns this customer, so `customer.read: own` cannot read it; the deal itself stays readable.
+    const nimbus = await seedCustomer(scopeA, 'Nimbusquill Ceramics Co');
+    const deal = await seed({ name: 'Kiln relining', customerId: nimbus });
+    current.grants.set('customer.read', 'own');
+
+    const byCustomer = z
+      .array(OpportunityDtoSchema)
+      .parse((await request(baseUrl).get('/v1/opportunities?q=Nimbusquill&limit=200')).body)
+      .map((o) => o.id);
+    expect(byCustomer).not.toContain(deal);
+
+    const byName = z
+      .array(OpportunityDtoSchema)
+      .parse((await request(baseUrl).get('/v1/opportunities?q=Kiln%20relining&limit=200')).body)
+      .map((o) => o.id);
+    expect(byName).toContain(deal);
+  });
+
   it('filters repeated stages together with search and scope before sorting and limiting', async () => {
     const name = 'North & West launch';
     const newest = new Date('2026-11-09T12:00:00Z');

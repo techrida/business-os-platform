@@ -271,6 +271,34 @@ describe('POST milestones', () => {
     );
   });
 
+  it("refuses a T&M order's time budget line: approved hours bill it, never a sign-off (C22)", async () => {
+    const seq = a.scheduleLineSeqs[1];
+    const setTrigger = (trigger: string) =>
+      exec(
+        a.scope,
+        sql`UPDATE app.billing_schedule_lines SET trigger = ${trigger}
+            WHERE sales_order_id = (SELECT sales_order_id FROM app.projects WHERE id = ${a.projectId}::uuid)
+              AND seq = ${seq}`,
+      );
+    const { rows } = await exec(
+      a.scope,
+      sql`SELECT trigger FROM app.billing_schedule_lines
+          WHERE sales_order_id = (SELECT sales_order_id FROM app.projects WHERE id = ${a.projectId}::uuid)
+            AND seq = ${seq}`,
+    );
+    const before = (rows[0] as { trigger: string }).trigger;
+    await setTrigger('time');
+    try {
+      expectRule(
+        await createMilestone({ salesOrderScheduleLineSeq: seq }),
+        422,
+        'schedule_line_is_time',
+      );
+    } finally {
+      await setTrigger(before);
+    }
+  });
+
   it('refuses a schedule line on a milestone that takes no customer sign-off', async () => {
     expectRule(
       await createMilestone({

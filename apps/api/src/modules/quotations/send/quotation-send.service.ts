@@ -39,7 +39,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { AuthzService } from '../../../platform/authz/authz.service';
@@ -176,6 +176,8 @@ export class QuotationSendStore {
           eq(customerContacts.tenantId, tenantId),
           eq(customerContacts.customerId, customerId),
           eq(customerContacts.id, contactId),
+          // C31: a removed contact keeps its row for history but takes nothing new.
+          isNull(customerContacts.removedAt),
         ),
       )
       .limit(1);
