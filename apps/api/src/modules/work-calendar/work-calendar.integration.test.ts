@@ -132,4 +132,20 @@ describe('WorkCalendarService', () => {
     expect((await calendar.workingDays(week)).unpublishedBsYears).toEqual([]);
     expect((await calendar.workingDays({ from: '2027-04-10', to: '2027-04-20' })).unpublishedBsYears).toEqual([2084]);
   });
+
+  describe('weekend rules over time', () => {
+    let scope: TxScope;
+
+    it('the first save creates the calendar and confirms the weekend', async () => {
+      scope = await newEntity();
+      current.scope = scope;
+      const rules = await calendar.putWeekendRule({ effectiveFrom: '2026-12-01', weekendDays: [6], halfDays: [] });
+      expect(rules.map((r) => [r.effectiveFrom, r.effectiveTo, r.confirmed])).toEqual([
+        ['2000-01-01', '2026-11-30', false],
+        ['2026-12-01', null, true],
+      ]);
+      expect(rules[1]?.createdBy).toBe(actingUserId);
+      expect(() => rules.map((r) => WeekendRuleDtoSchema.parse(r))).not.toThrow();
+    });
+  });
 });
