@@ -594,6 +594,29 @@ describe('getSession when Valkey errors', () => {
     expect(await stored(id)).not.toBeNull();
   });
 
+  it('is unavailable, not served its old token, when the refresh write loses a race and the re-read fails', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const id = await signedIn({ accessExp: T0_SECONDS + 10 });
+    vi.mocked(refreshTokens).mockResolvedValue({ accessToken: 'access-2', accessExp: FAR_FUTURE });
+    const realGet = redis.get.bind(redis);
+    let loggedOut = false;
+    // A logout deletes the record just before the refreshed write, so the CAS finds nothing to replace.
+    vi.spyOn(redis, 'eval').mockImplementation(async (...args: unknown[]) => {
+      if (args[2] === keyFor(id)) {
+        await redis.del(keyFor(id));
+        loggedOut = true;
+        return null;
+      }
+      return null;
+    });
+    // ...and the store stops answering before the record can be read again.
+    vi.spyOn(redis, 'get').mockImplementation(async (key: RedisKey) => {
+      if (loggedOut && key === keyFor(id)) throw new Error('Command timed out');
+      return realGet(key);
+    });
+    await expect(getSession()).rejects.toBeInstanceOf(SessionUnavailableError);
+  });
+
   it('still signs out a corrupt record whose delete fails', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const id = await signedIn();
