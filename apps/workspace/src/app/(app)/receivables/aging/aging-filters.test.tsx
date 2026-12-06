@@ -64,3 +64,11 @@ it('has the group-by, as-of, customer and currency controls and no Apply button'
   expect(field('customer')).toBeNull();
   expect(field('currency')).not.toBeNull();
 });
+
+it('writes the group-by choice to the URL and drops the page', async () => {
+  mounted = await show('page=3');
+  await choose(mounted.container, 'groupBy', 'Project');
+  expect(router.push).toHaveBeenLastCalledWith('/receivables/aging?groupBy=project', {
+    scroll: false,
+  });
+});
