@@ -148,7 +148,7 @@ CREATE TABLE "app"."journals" (
 	CONSTRAINT "journals_tenant_org_id_date_generation_unique" UNIQUE("tenant_id", "organization_id", "id", "accounting_date", "generation"),
 	CONSTRAINT "journals_generation_check" CHECK ("generation" >= 1),
 	CONSTRAINT "journals_revision_check" CHECK ("revision" >= 1),
-	CONSTRAINT "journals_total_npr_check" CHECK ("total_npr" > 0),
+	CONSTRAINT "journals_total_npr_check" CHECK ("total_npr" > 0 AND "total_npr" <> 'NaN'),
 	CONSTRAINT "journals_number_complete_check" CHECK (("number" IS NULL) = ("seq" IS NULL) AND ("number" IS NULL) = ("fiscal_year" IS NULL)),
 	CONSTRAINT "journals_number_format_check" CHECK ("number" IS NULL OR ("number" LIKE 'JV-%' AND "seq" >= 1)),
 	CONSTRAINT "journals_reversal_check" CHECK ("reverses_journal_id" IS NULL OR "journal_type" = 'reversal')
@@ -210,6 +210,7 @@ CREATE TABLE "app"."journal_lines" (
 	CONSTRAINT "journal_lines_customer_party_fk" FOREIGN KEY ("tenant_id", "customer_party_id", "customer_party_kind") REFERENCES "app"."parties"("tenant_id", "id", "kind"),
 	CONSTRAINT "journal_lines_vendor_party_fk" FOREIGN KEY ("tenant_id", "vendor_party_id", "vendor_party_kind") REFERENCES "app"."parties"("tenant_id", "id", "kind"),
 	CONSTRAINT "journal_lines_amounts_check" CHECK (("debit_npr" > 0 AND "credit_npr" = 0) OR ("credit_npr" > 0 AND "debit_npr" = 0)),
+	CONSTRAINT "journal_lines_finite_check" CHECK ("debit_npr" <> 'NaN' AND "credit_npr" <> 'NaN' AND "amount" <> 'NaN' AND "fx_rate" <> 'NaN'),
 	CONSTRAINT "journal_lines_amount_check" CHECK ("amount" >= 0),
 	CONSTRAINT "journal_lines_fx_rate_check" CHECK ("fx_rate" > 0),
 	CONSTRAINT "journal_lines_currency_check" CHECK ("currency" in ('NPR', 'INR', 'USD')),

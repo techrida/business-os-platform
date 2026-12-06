@@ -322,7 +322,7 @@ export const journals = appSchema.table(
     ),
     check('journals_generation_check', sql`${t.generation} >= 1`),
     check('journals_revision_check', sql`${t.revision} >= 1`),
-    check('journals_total_npr_check', sql`${t.totalNpr} > 0`),
+    check('journals_total_npr_check', sql`${t.totalNpr} > 0 AND ${t.totalNpr} <> 'NaN'`),
     check(
       'journals_number_complete_check',
       sql`(${t.number} IS NULL) = (${t.seq} IS NULL) AND (${t.number} IS NULL) = (${t.fiscalYear} IS NULL)`,
@@ -476,6 +476,10 @@ export const journalLines = appSchema.table(
     check(
       'journal_lines_amounts_check',
       sql`(${t.debitNpr} > 0 AND ${t.creditNpr} = 0) OR (${t.creditNpr} > 0 AND ${t.debitNpr} = 0)`,
+    ),
+    check(
+      'journal_lines_finite_check',
+      sql`${t.debitNpr} <> 'NaN' AND ${t.creditNpr} <> 'NaN' AND ${t.amount} <> 'NaN' AND ${t.fxRate} <> 'NaN'`,
     ),
     check('journal_lines_amount_check', sql`${t.amount} >= 0`),
     check('journal_lines_fx_rate_check', sql`${t.fxRate} > 0`),
