@@ -183,3 +183,50 @@ describe('vendor answers', () => {
     expect(await poStatusOf(po)).toBe('issued');
   });
 });
+
+describe('staff record', () => {
+  const recordBody = (evidenceDocumentId: string) =>
+    ({ versionNo: 1, decision: 'acknowledged', evidenceDocumentId }) as const;
+
+  it('I7 staff record needs a proof file', async () => {
+    const po = await issuedPo(h, vendorA.partyId);
+    const otherOwner = await documentFor(h, h.scopeA, 'purchase_order_version', po);
+    const missing = await errorOf(service.record(po, recordBody(otherOwner), randomUUID()));
+    expect(missing.status).toBe(422);
+    expect(missing.body).toMatchObject({ code: 'evidence_required' });
+    const scanning = await documentFor(h, h.scopeA, PO_ACK_OWNER_TYPE, po, 'quarantined');
+    const notClean = await errorOf(service.record(po, recordBody(scanning), randomUUID()));
+    expect(notClean.status).toBe(422);
+    expect(notClean.body).toMatchObject({
+      code: 'evidence_required',
+      message: 'The proof file is still being checked. Try again in a moment.',
+    });
+    expect(await rowsOf(po)).toEqual([]);
+  });
+
+  it('I8 staff record with a clean proof', async () => {
+    const po = await issuedPo(h, vendorA.partyId);
+    const proof = await documentFor(h, h.scopeA, PO_ACK_OWNER_TYPE, po);
+    const view = await service.record(po, recordBody(proof), randomUUID());
+    expect(view.state).toBe('acknowledged');
+    expect(view.recordedByStaffName).not.toBeNull();
+    expect(view.acknowledgedByName).toBeNull();
+    expect(view.evidenceDocumentId).toBe(proof);
+  });
+
+  it('I9 an infected proof is 409', async () => {
+    const po = await issuedPo(h, vendorA.partyId);
+    const proof = await documentFor(h, h.scopeA, PO_ACK_OWNER_TYPE, po, 'infected');
+    const e = await errorOf(service.record(po, recordBody(proof), randomUUID()));
+    expect(e.status).toBe(409);
+    expect(e.body).toMatchObject({ code: 'document_infected' });
+  });
+
+  it('I10 a closed PO cannot be answered', async () => {
+    const po = await issuedPo(h, vendorA.partyId);
+    await exec(h, h.scopeA, sql`UPDATE app.purchase_orders SET status = 'closed' WHERE id = ${po}`);
+    const e = await errorOf(answer(vendorA, userA, po, { versionNo: 1, decision: 'acknowledged' }));
+    expect(e.status).toBe(409);
+    expect(e.body).toMatchObject({ code: 'invalid_transition' });
+  });
+});
