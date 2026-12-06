@@ -1137,6 +1137,13 @@
       "breakpoints": true
     },
     {
+      "idx": 710,
+      "version": "7",
+      "when": 1783000001710,
+      "tag": "0710_vendor_delivery_notices",
+      "breakpoints": true
+    },
+    {
       "idx": 715,
       "version": "7",
       "when": 1783000001715,
