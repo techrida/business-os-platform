@@ -282,3 +282,14 @@ describe('every movement type', () => {
     expect(await coverage(item)).toEqual({ itemId: item, onHand: sum('quantity', 4), poolValueNpr: sum('valueNpr', 2) });
   });
 });
+
+describe('emptying the pool', () => {
+  it('takes the whole pool when the last unit leaves', async () => {
+    const item = await newItem();
+    await receive(item, '3', '100.00');
+    const values: string[] = [];
+    for (let n = 0; n < 3; n += 1) values.push((await issue(item, '1'))[0]!.valueNpr);
+    expect(values).toEqual(['-33.33', '-33.34', '-33.33']);
+    expect(await coverage(item)).toMatchObject({ onHand: '0.0000', poolValueNpr: '0.00' });
+  });
+});
