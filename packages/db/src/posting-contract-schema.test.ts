@@ -491,3 +491,17 @@ describe('gl_books only moves forward', () => {
     ).rejects.toMatchObject(check('gl_books_books_start_fixed'));
   });
 });
+
+const DENIED = { code: '42501' };
+
+describe('adviser sign-offs are append-only', () => {
+  it('refuses UPDATE and DELETE of adviser_signoffs to bos_app', async () => {
+    const scope = await newScope();
+    await expect(
+      inTx(app, scope, (c) => c.query(`UPDATE app.adviser_signoffs SET note = 'x' WHERE false`)),
+    ).rejects.toMatchObject(DENIED);
+    await expect(
+      inTx(app, scope, (c) => c.query('DELETE FROM app.adviser_signoffs WHERE false')),
+    ).rejects.toMatchObject(DENIED);
+  });
+});
