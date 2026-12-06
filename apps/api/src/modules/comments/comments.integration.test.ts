@@ -528,9 +528,9 @@ describe('attachments are uploaded to the comment and listed when clean', () => 
     await service.remove(dto.id, { expectedVersion: 1 }, randomUUID());
     // Removal keeps the rows (a comment is removed, never deleted) and hides its files from everyone.
     await expect(inRequest(() => docs.get(scope, file))).rejects.toMatchObject(expectHttp(404));
-    await expect(
-      inRequest(() => docs.issueLink(scope, version!.id, file)),
-    ).rejects.toMatchObject(expectHttp(404));
+    await expect(inRequest(() => docs.issueLink(scope, version!.id, file))).rejects.toMatchObject(
+      expectHttp(404),
+    );
     await expect(inRequest(() => policy.resource(scope, dto.id))).resolves.toBeNull();
     const { rows } = await ownerPool.query<{ removed_at: Date | null }>(
       'SELECT removed_at FROM app.documents WHERE id = $1',
