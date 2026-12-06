@@ -276,16 +276,182 @@ export class GlRulesService {
 
   // ===== submit, activate, return =============================================================================
 
-  submit(_id: string, _body: SubmitRuleSetBody, _key: string): Promise<PostingRuleSetDto> {
-    throw new Error('not implemented');
+  async submit(id: string, body: SubmitRuleSetBody, key: string): Promise<PostingRuleSetDto> {
+    try {
+      return await this.command(
+        'gl_rule_set.submit',
+        key,
+        id,
+        body,
+        200,
+        async (tx, scope, actor) => {
+          const set = await this.lockSet(tx, scope, id);
+          this.requireDraft(set, body.expectedVersion);
+          const rules = await this.rulesOf(tx, scope, set.id);
+
+          // Section 15 choice 7: preview the latest stored event of each event type the set has rules for.
+          const unbalanced: string[] = [];
+          for (const eventType of [...new Set(rules.map((r) => r.eventType))].sort()) {
+            const [row] = await tx
+              .select()
+              .from(postingEvents)
+              .where(scoped(scope).where(postingEvents, eq(postingEvents.event, eventType)))
+              .orderBy(desc(postingEvents.createdAt))
+              .limit(1);
+            if (row === undefined) continue;
+            const event = await this.eventOf(tx, scope, row);
+            if (event === null || event === 'no_loader') continue;
+            const p = await this.preview.previewPosting(scope, event, { ruleSetId: set.id });
+            if (!p.ok && p.code === 'UNBALANCED') unbalanced.push(eventType);
+          }
+          if (unbalanced.length > 0) {
+            throw new GlRuleError(
+              'rule_set_unbalanced',
+              `The rules do not balance for ${unbalanced.length} event type(s)`,
+              { eventTypes: unbalanced.join(',') },
+            );
+          }
+
+          const [books] = await tx
+            .select({ state: glBooks.state })
+            .from(glBooks)
+            .where(scoped(scope).where(glBooks));
+          const setup = books === undefined || books.state === 'setup';
+          const t = postingRuleSets;
+          if (setup) {
+            await this.activateRow(tx, scope, set, body.effectiveFrom);
+            await this.audit.record(tx, {
+              action: 'gl.rule_set.submitted',
+              entityType: AUDIT_ENTITY,
+              entityId: set.id,
+              meta: { effectiveFrom: body.effectiveFrom },
+            });
+            await this.audit.record(tx, {
+              action: 'gl.rule_set.activated',
+              entityType: AUDIT_ENTITY,
+              entityId: set.id,
+              after: { version: set.version, effectiveFrom: body.effectiveFrom },
+            });
+          } else {
+            const now = new Date();
+            await tx
+              .update(t)
+              .set({
+                status: 'pending_approval',
+                effectiveFrom: body.effectiveFrom,
+                submittedAt: now,
+                rowVersion: set.rowVersion + 1,
+                updatedAt: now,
+              })
+              .where(scoped(scope).where(t, eq(t.id, set.id)));
+            const approval = await this.approvals.submit(tx, {
+              documentType: GL_RULE_SET_DOCUMENT_TYPE,
+              documentId: set.id,
+              documentNumber: `Rule set ${set.version}`,
+              title: `Posting rules, set ${set.version}`,
+              snapshot: {
+                version: set.version,
+                effectiveFrom: body.effectiveFrom,
+                ruleCount: rules.length,
+              },
+              facts: {},
+              requesterUserId: actor.id,
+              submittedByUserId: actor.id,
+              sodUserIds: [actor.id],
+            });
+            if (approval.status === 'blocked') throw new NoEligibleApprover();
+            await tx
+              .update(t)
+              .set({ approvalRequestId: approval.requestId })
+              .where(scoped(scope).where(t, eq(t.id, set.id)));
+            await this.audit.record(tx, {
+              action: 'gl.rule_set.submitted',
+              entityType: AUDIT_ENTITY,
+              entityId: set.id,
+              meta: { requestId: approval.requestId },
+            });
+          }
+          return this.summary(tx, scope, set.id);
+        },
+      );
+    } catch (error) {
+      if (!(error instanceof NoEligibleApprover)) throw error;
+      throw new UnprocessableEntityException({
+        code: 'NO_ELIGIBLE_APPROVER',
+        message: 'This rule set cannot be sent for approval: nobody can approve it',
+      });
+    }
   }
 
-  activate(_tx: DbTransaction, _id: string): Promise<void> {
-    throw new Error('not implemented');
+  /** The subject, on approval. A set that is no longer waiting (a replayed decision) is left alone. */
+  async activate(tx: DbTransaction, id: string): Promise<void> {
+    const { scope } = await readTxContext(tx);
+    const set = await this.lockSet(tx, scope, id);
+    if (set.status !== 'pending_approval') return;
+    await this.activateRow(tx, scope, set, set.effectiveFrom!);
+    await this.audit.record(tx, {
+      action: 'gl.rule_set.activated',
+      entityType: AUDIT_ENTITY,
+      entityId: set.id,
+      after: { version: set.version, effectiveFrom: set.effectiveFrom },
+    });
   }
 
-  returnToDraft(_tx: DbTransaction, _id: string): Promise<void> {
-    throw new Error('not implemented');
+  /** The subject, on return or rejection. Keeps `effectiveFrom` and `approvalRequestId`. */
+  async returnToDraft(tx: DbTransaction, id: string): Promise<void> {
+    const { scope } = await readTxContext(tx);
+    const set = await this.lockSet(tx, scope, id);
+    if (set.status !== 'pending_approval') return;
+    await tx
+      .update(postingRuleSets)
+      .set({
+        status: 'draft',
+        submittedAt: null,
+        rowVersion: set.rowVersion + 1,
+        updatedAt: new Date(),
+      })
+      .where(scoped(scope).where(postingRuleSets, eq(postingRuleSets.id, set.id)));
+    await this.audit.record(tx, {
+      action: 'gl.rule_set.returned',
+      entityType: AUDIT_ENTITY,
+      entityId: set.id,
+    });
+  }
+
+  /** Retires the sets the new one replaces (the unique index allows one active set per date), then activates it. */
+  private async activateRow(
+    tx: DbTransaction,
+    scope: TxScope,
+    set: PostingRuleSetRow,
+    effectiveFrom: string,
+  ): Promise<void> {
+    const t = postingRuleSets;
+    const now = new Date();
+    await tx
+      .update(t)
+      .set({
+        status: 'retired',
+        retiredAt: now,
+        rowVersion: sql`${t.rowVersion} + 1`,
+        updatedAt: now,
+      })
+      .where(
+        scoped(scope).where(
+          t,
+          and(eq(t.status, 'active'), lte(t.effectiveFrom, effectiveFrom), ne(t.id, set.id)),
+        ),
+      );
+    await tx
+      .update(t)
+      .set({
+        status: 'active',
+        effectiveFrom,
+        activatedAt: now,
+        submittedAt: set.submittedAt ?? now,
+        rowVersion: set.rowVersion + 1,
+        updatedAt: now,
+      })
+      .where(scoped(scope).where(t, eq(t.id, set.id)));
   }
 
   // ===== preview ==============================================================================================
