@@ -511,3 +511,40 @@ describe('E9 the list searches, filters and counts', () => {
     expect(page.items.map((item) => item.id)).toEqual([anita.id, doug.id]);
   });
 });
+
+describe('E10 the directory filters never match a field the caller cannot see', () => {
+  it('finds by name only, until the caller reads every record', async () => {
+    const scope = await createEntity(scopeA1.tenantId);
+    current.scope = scope;
+    const lena = await insertEmployee(scope, {
+      employeeNo: 'E10-SECRET-0001',
+      legalName: 'Lena Ledger',
+      status: 'active',
+      joinDate: '2026-01-01',
+    });
+    await insertEmployee(scope, {
+      employeeNo: 'E10-SECRET-0002',
+      legalName: 'Otto Overtime',
+      status: 'active',
+      joinDate: '2026-01-01',
+    });
+
+    current.grants = new Map([['employee.directory.read', 'all']]);
+    expect(await service.list(listQuery({ q: 'E10-SECRET-0001' }))).toEqual({
+      items: [],
+      total: 0,
+    });
+    expect(await service.list(listQuery({ incomplete: 'true' }))).toEqual({ items: [], total: 0 });
+    const byName = await service.list(listQuery({ q: 'Lena Ledger' }));
+    expect(byName.items.map((item) => item.id)).toEqual([lena.id]);
+    expect(byName.total).toBe(1);
+
+    current.grants = new Map([
+      ['employee.directory.read', 'all'],
+      ['employee.read', 'all'],
+    ]);
+    const byNumber = await service.list(listQuery({ q: 'E10-SECRET-0001' }));
+    expect(byNumber.items.map((item) => item.id)).toEqual([lena.id]);
+    expect(byNumber.total).toBe(1);
+  });
+});
