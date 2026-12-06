@@ -6,7 +6,7 @@
 import type { Permission, RoleKey, Scope } from '@bos/contracts';
 import { createTenantWithEntity, rolePermissions, type TenantWithEntity } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -61,6 +61,11 @@ beforeAll(async () => {
   a = await createTenantWithEntity(ownerPool);
   b = await createTenantWithEntity(ownerPool);
   await setRows(a, [['sales', 'memo.read', 'all']]);
+  await withTx(rawDb, a, systemActor('test'), async (tx) => {
+    await tx.execute(sql`
+      INSERT INTO app.authz_versions (tenant_id, version) VALUES (${a.tenantId}, 7)
+      ON CONFLICT (tenant_id) DO UPDATE SET version = 7`);
+  });
   for (const table of RLS_TABLES) {
     // Once X-T06 has turned row-level security on, the table already has its policy and a second call would raise.
     const { rowCount } = await ownerPool.query(
@@ -85,5 +90,11 @@ describe('role cache reads under another tenant scope', () => {
       async () => await cache.grantsFor(a.tenantId, a.organizationId, ['sales']),
     );
     expect(grants.get('memo.read')).toBe('all');
+  });
+
+  it('reads the authz version of the tenant it is asked for, whatever tenant the scope holds', async () => {
+    const fresh = new RoleCache(drizzle({ client: tenantScopedPool(appPool) }), () => 1_000_000);
+    const epoch = await runWithTenantScope(b.tenantId, async () => await fresh.epoch(a.tenantId));
+    expect(epoch).toBe('0:7');
   });
 });
