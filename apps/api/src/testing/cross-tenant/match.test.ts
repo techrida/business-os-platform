@@ -91,4 +91,14 @@ describe('cross-tenant matching', () => {
       expect.objectContaining({ rule, family }),
     ]);
   });
+
+  it('uncoveredFamilies is sorted and has no duplicates', () => {
+    const routes = [
+      route('GET /v1/b/:id'),
+      route('GET /v1/a/:id'),
+      route('POST /v1/a/:id/x'),
+      route('GET /v1/c/:id'),
+    ];
+    expect(uncoveredFamilies(routes, [builder('/v1/c')])).toEqual(['/v1/a', '/v1/b']);
+  });
 });
