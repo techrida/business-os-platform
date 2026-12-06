@@ -80,4 +80,13 @@ describe('RenderGate', () => {
     await expect(second.result).resolves.toBe('b');
     expect(gate.inFlight()).toBe(0);
   });
+
+  it('refuses a limit outside 1 to 4', () => {
+    for (const limit of [0, 5, 1.5]) {
+      expect(() => new RenderGate(limit)).toThrow(
+        new RangeError('render concurrency must be an integer from 1 to 4'),
+      );
+      expect(() => new RenderGate(limit)).toThrow(RangeError);
+    }
+  });
 });
