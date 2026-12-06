@@ -26,7 +26,6 @@ export default async function AuditEventPage({ params }: { params: Promise<{ id:
   const session = await requireSection('audit-log', `/settings/audit/${id}`);
   const can = await getPermissionCheck(session);
   const result = await section('view the audit log', () => getAuditEvent(session, id));
-  if (result.ok && result.data === null) notFound();
 
   const back = (
     <LinkButton variant="tertiary" size="small" href="/settings/audit">
