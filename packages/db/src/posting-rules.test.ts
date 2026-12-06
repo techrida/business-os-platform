@@ -206,3 +206,72 @@ describe('rules freeze once the set leaves draft', () => {
     expect(rows[0]?.n).toBe(2);
   });
 });
+
+async function insertEvent(c: PoolClient, scope: Scope): Promise<string> {
+  return firstId(
+    await c.query<{ id: string }>(
+      `INSERT INTO app.posting_events (tenant_id, organization_id, source_type, source_id, event)
+        VALUES ($1, $2, 'tax_invoice', $3, 'invoice_issued') RETURNING id`,
+      [scope.tenantId, scope.organizationId, randomUUID()],
+    ),
+  );
+}
+
+interface ExceptionInput {
+  status: string;
+  reason: string | null;
+  resolvedAt: string | null;
+}
+
+async function insertException(
+  f: Fixture,
+  eventId: string,
+  input: Partial<ExceptionInput> = {},
+): Promise<string> {
+  const x: ExceptionInput = { status: 'open', reason: null, resolvedAt: null, ...input };
+  return inTx(app, f.scope, async (c) =>
+    firstId(
+      await c.query<{ id: string }>(
+        `INSERT INTO app.posting_exceptions (tenant_id, organization_id, posting_event_id, generation, code, status,
+            reason, resolved_at)
+          VALUES ($1, $2, $3, 1, 'NO_RULE', $4, $5, $6) RETURNING id`,
+        [f.scope.tenantId, f.scope.organizationId, eventId, x.status, x.reason, x.resolvedAt],
+      ),
+    ),
+  );
+}
+
+describe('one open exception per event and generation', () => {
+  it('one open exception per event and generation; ignored needs a reason; resolved needs resolved_at', async () => {
+    const f = await newFixture();
+    const eventId = await inTx(app, f.scope, (c) => insertEvent(c, f.scope));
+    const first = await insertException(f, eventId);
+    await expect(insertException(f, eventId)).rejects.toMatchObject(
+      dup('posting_exceptions_tenant_org_event_generation_open_unique'),
+    );
+
+    await inTx(app, f.scope, (c) =>
+      c.query(
+        `UPDATE app.posting_exceptions SET status = 'resolved', resolved_at = now() WHERE id = $1`,
+        [first],
+      ),
+    );
+    await insertException(f, eventId);
+
+    await expect(
+      insertException(f, eventId, {
+        status: 'ignored_with_reason',
+        reason: '   ',
+        resolvedAt: '2026-11-09T00:00:00Z',
+      }),
+    ).rejects.toMatchObject(check('posting_exceptions_reason_check'));
+    await expect(insertException(f, eventId, { status: 'resolved' })).rejects.toMatchObject(
+      check('posting_exceptions_resolved_check'),
+    );
+    await insertException(f, eventId, {
+      status: 'ignored_with_reason',
+      reason: 'Nothing to post',
+      resolvedAt: '2026-11-09T00:00:00Z',
+    });
+  });
+});
