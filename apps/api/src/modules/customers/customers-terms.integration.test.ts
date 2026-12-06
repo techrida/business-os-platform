@@ -147,7 +147,7 @@ const addTerm = async (t: Tenant, code: string, netDays: number, isActive = true
 beforeAll(async () => {
   testDb = await createTestDatabase();
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 6 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 6 });
   db = drizzle({ client: appPool });
 
   const tenant = async (code: string): Promise<Tenant> => {

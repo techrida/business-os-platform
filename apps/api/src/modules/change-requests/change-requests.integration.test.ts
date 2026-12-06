@@ -36,7 +36,7 @@ let taxId: string;
 beforeAll(async () => {
   db = await createTestDatabase();
   owner = new Pool({ connectionString: db.ownerUrl, max: 2 });
-  app = new Pool({ connectionString: db.appUrl, max: 5 });
+  app = new Pool({ connectionString: db.appBypassUrl, max: 5 });
   f = await createProjectsFixture({ db: drizzle({ client: app }), ownerPool: owner });
   for (const spec of [CHANGE_REQUEST_WORKFLOW_SPEC, PROJECT_BUDGET_WORKFLOW_SPEC])
     await f.publishWorkflow(spec.documentType, spec.documentType, spec);

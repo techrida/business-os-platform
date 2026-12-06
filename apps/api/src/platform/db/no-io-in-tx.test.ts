@@ -236,7 +236,10 @@ const WRITE_SQL =
  * tenant lock. Add one only after checking it writes: marking a writer READ_ONLY brings back the 40P01 deadlock that
  * taking the tenant lock first prevents (tx.ts).
  */
-const WRITES_UNSEEN: readonly { file: string; fn: string }[] = [];
+const WRITES_UNSEEN: readonly { file: string; fn: string }[] = [
+  // Runs whatever statement the structure tests hand it, often an UPDATE or INSERT (H03 test harness).
+  { file: 'modules/employees/structure/test/harness.ts', fn: 'exec' },
+];
 
 /** `file:line (fn)` of each withTx call with a callback that shows no sign of a write and no options argument. */
 function readOnlyCandidates(file: string, src: string): string[] {

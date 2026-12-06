@@ -1,0 +1,73 @@
+.body {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.current {
+  display: grid;
+  gap: 4px;
+}
+
+.note {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-body-small);
+}
+
+.heading {
+  margin: 0 0 8px;
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-body-small);
+  font-weight: 600;
+}
+
+.item {
+  display: grid;
+  gap: 4px;
+}
+
+.itemHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.form {
+  display: grid;
+  gap: 16px;
+}
+
+.earlier {
+  display: grid;
+  gap: 8px;
+}
+
+.earlier .heading {
+  margin: 0;
+}
+
+.earlierList {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* On the card a long note keeps to three lines; View all shows it in full. */
+.clamped .note {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
