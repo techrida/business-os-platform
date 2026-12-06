@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 // insert into, update or delete from open_items, open_item_allocations or posting_events, through Drizzle or raw
 // SQL. Reads (open_item_balances, joins) stay allowed. Tests are not scanned: fixtures may seed rows directly.
 // If this fails, call LedgerService (openItem, allocate, reverseAllocation, recordEvent) instead.
+// The period, books and sign-off tables of P7 unit F01 may be written only under modules/ledger and modules/gl.
 
 const SRC_DIR = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const LEDGER_DIR = resolve(fileURLToPath(new URL('.', import.meta.url)));
@@ -18,6 +19,13 @@ const DRIZZLE_WRITE =
 /** `INSERT INTO app.open_items`, `UPDATE "app"."posting_events"`, `DELETE FROM open_item_allocations`. */
 const SQL_WRITE =
   /\b(?:insert\s+into|update|delete\s+from)\s+(?:"?app"?\s*\.\s*)?"?(?:open_items|open_item_allocations|posting_events)\b/gi;
+
+/** The period, books and sign-off tables (P7 unit F01) are written only under modules/ledger and modules/gl. */
+const GL_DIR = resolve(join(SRC_DIR, 'modules/gl'));
+const BOOKS_DRIZZLE_WRITE =
+  /\.(?:insert|update|delete)\(\s*(?:fiscalYears|fiscalPeriods|glBooks|adviserSignoffs)\b/g;
+const BOOKS_SQL_WRITE =
+  /\b(?:insert\s+into|update|delete\s+from)\s+(?:"?app"?\s*\.\s*)?"?(?:fiscal_years|fiscal_periods|gl_books|adviser_signoffs)\b/gi;
 
 function isTest(name: string): boolean {
   return /\.(test|spec)\.ts$/.test(name);
@@ -33,12 +41,19 @@ function isLedgerFile(file: string): boolean {
   return file.startsWith(LEDGER_DIR + sep);
 }
 
+function isGlFile(file: string): boolean {
+  return file.startsWith(GL_DIR + sep);
+}
+
 /** `file:line` of every ledger write. */
-function findWrites(files: readonly string[]): string[] {
+function findWrites(
+  files: readonly string[],
+  patterns: readonly RegExp[] = [DRIZZLE_WRITE, SQL_WRITE],
+): string[] {
   const hits: string[] = [];
   for (const file of files) {
     const text = readFileSync(file, 'utf8');
-    for (const pattern of [DRIZZLE_WRITE, SQL_WRITE]) {
+    for (const pattern of patterns) {
       for (const match of text.matchAll(pattern)) {
         const line = text.slice(0, match.index).split('\n').length;
         hits.push(`${relative(SRC_DIR, file).replaceAll('\\', '/')}:${line}`);
@@ -93,4 +108,44 @@ describe('only modules/ledger writes the subledger tables', () => {
 
 function findWritesIn(text: string): number {
   return [...text.matchAll(DRIZZLE_WRITE), ...text.matchAll(SQL_WRITE)].length;
+}
+
+describe('only modules/ledger and modules/gl write the period, books and sign-off tables', () => {
+  const files = sourceFiles(SRC_DIR);
+
+  it('has no write to the period, books and sign-off tables outside modules/ledger and modules/gl', () => {
+    expect(
+      findWrites(
+        files.filter((f) => !isLedgerFile(f) && !isGlFile(f)),
+        [BOOKS_DRIZZLE_WRITE, BOOKS_SQL_WRITE],
+      ),
+    ).toEqual([]);
+  });
+
+  it('would catch a books table offender', () => {
+    const offenders = [
+      'tx.insert(fiscalPeriods).values(row)',
+      'tx\n  .update(\n    glBooks,\n  )',
+      'tx.delete(adviserSignoffs)',
+      'tx.insert(fiscalYears)',
+      'sql`UPDATE app.gl_books SET state = ${s}`',
+      'INSERT INTO "app"."fiscal_periods" (id) VALUES ($1)',
+      'delete from adviser_signoffs where id = $1',
+    ];
+    for (const sample of offenders) {
+      expect(findBooksWritesIn(sample), sample).toBeGreaterThan(0);
+    }
+    const fine = [
+      'tx.select().from(glBooks)',
+      'tx.insert(glBooksArchive)',
+      'SELECT * FROM app.fiscal_periods',
+    ];
+    for (const sample of fine) {
+      expect(findBooksWritesIn(sample), sample).toBe(0);
+    }
+  });
+});
+
+function findBooksWritesIn(text: string): number {
+  return [...text.matchAll(BOOKS_DRIZZLE_WRITE), ...text.matchAll(BOOKS_SQL_WRITE)].length;
 }
