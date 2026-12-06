@@ -125,6 +125,23 @@ describe('(portal) layout', () => {
     expect(html.indexOf('<footer')).toBeGreaterThan(html.indexOf('<main'));
   });
 
+  // X-C01: the live grants decide, not the role name, whenever /v1/me sends them.
+  it('shows Users to a holder of portal.users.manage and hides it from a customer admin without it', async () => {
+    m.getSession.mockResolvedValue({ ...session('customer'), roles: ['customer_user'] });
+    m.getMe.mockResolvedValue({
+      ...ME,
+      orgKind: 'customer',
+      permissions: [{ permission: 'portal.users.manage', scope: 'customer_org' }],
+    });
+    const granted = renderToStaticMarkup(await PortalLayout({ children: <main /> }));
+    expect(granted).toContain('href="/users"');
+
+    m.getSession.mockResolvedValue({ ...session('customer'), roles: ['customer_admin'] });
+    m.getMe.mockResolvedValue({ ...ME, orgKind: 'customer', permissions: [] });
+    const removed = renderToStaticMarkup(await PortalLayout({ children: <main /> }));
+    expect(removed).not.toContain('href="/users"');
+  });
+
   // R6Q20: the company logo is in the header, through the same-origin proxy, with the company name as its alt text.
   it('shows the company logo in the top bar, and the product name when there is none', async () => {
     const tenantId = '11111111-1111-4111-8111-111111111111';
