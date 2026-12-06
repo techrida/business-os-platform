@@ -1,4 +1,4 @@
-// The eight operator alert rules. evaluateRules is pure (no clock, no I/O): the tick builds a snapshot of the system
+// The operator alert rules. evaluateRules is pure (no clock, no I/O): the tick builds a snapshot of the system
 // and of one tenant, and the rules turn it into occurrences, each with a dedupe key so it is sent once.
 // Alert text holds counts, job names and ids, never record contents (design-platform risk 12).
 import type { AlertRule } from '@bos/contracts';
@@ -78,7 +78,7 @@ function growthPercent(now: number, weekAgo: number): number {
   return Math.floor((now / weekAgo - 1) * 100);
 }
 
-/** Pure: the occurrences the 8 rules find in one snapshot. No clock, no I/O. */
+/** Pure: the occurrences the rules find in one snapshot. No clock, no I/O. */
 export function evaluateRules(snapshot: OpsSnapshot): AlertOccurrence[] {
   const { nowMs } = snapshot;
   const nowSec = Math.floor(nowMs / 1000);
@@ -166,6 +166,23 @@ export function evaluateRules(snapshot: OpsSnapshot): AlertOccurrence[] {
       rule: 'storage.growth',
       dedupeKey: `storage.growth:${day}`,
       message: `Stored files grew ${growthPercent(filesNow, filesWeekAgo)}% in 7 days: ${formatBytes(filesWeekAgo)} to ${formatBytes(filesNow)}.`,
+    });
+  }
+
+  // A null result fires nothing: no drill ever published on this server (the timer is not installed yet).
+  const drill = snapshot.restoreDrillLast;
+  if (drill !== null && drill.result === 'fail') {
+    out.push({
+      rule: 'restore_drill.failed',
+      dedupeKey: `restore_drill.failed:fail:${drill.at}`,
+      message: `The restore drill failed at step ${drill.step ?? 'unknown'}. Run backup/restore-drill.sh on the server to see why.`,
+    });
+  }
+  if (drill !== null && nowSec - drill.at > RESTORE_DRILL_STALE_SECONDS) {
+    out.push({
+      rule: 'restore_drill.failed',
+      dedupeKey: `restore_drill.failed:stale:${day}`,
+      message: `The last restore drill finished ${Math.floor((nowSec - drill.at) / 86_400)} days ago. It should run every week.`,
     });
   }
 
