@@ -69,7 +69,10 @@ export const retentionRuns = appSchema.table(
       'retention_runs_data_class_check',
       sql`${t.dataClass} in ('checkin_photo', 'checkin_location', 'raw_punches', 'leave_evidence', 'employee_file', 'performance_reviews')`,
     ),
-    check('retention_runs_outcome_check', sql`${t.outcome} in ('not_set', 'nothing_due', 'purged')`),
+    check(
+      'retention_runs_outcome_check',
+      sql`${t.outcome} in ('not_set', 'nothing_due', 'purged')`,
+    ),
     check(
       'retention_runs_not_set_check',
       sql`(${t.outcome} = 'not_set') = (${t.retentionMonths} IS NULL) AND (${t.retentionMonths} IS NULL) = (${t.cutOff} IS NULL)`,
