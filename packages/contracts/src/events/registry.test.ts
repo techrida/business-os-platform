@@ -76,4 +76,19 @@ describe('domain event registry', () => {
     expect(schema.safeParse(withoutDocument).success).toBe(false);
     expect(schema.safeParse({ ...valid, amount: '1.00' }).success).toBe(false);
   });
+
+  it('the envelope schema accepts a full event and refuses a bad id', () => {
+    const event = {
+      id: randomUUID(),
+      type: 'approval.decided',
+      version: 1,
+      occurredAt: '2026-11-09T06:00:00.000Z',
+      entityType: 'approval_request',
+      entityId: randomUUID(),
+      payload: {},
+    };
+    expect(DomainEventEnvelopeSchema.safeParse(event).success).toBe(true);
+    expect(DomainEventEnvelopeSchema.safeParse({ ...event, id: '1' }).success).toBe(false);
+    expect(DomainEventEnvelopeSchema.safeParse({ ...event, version: 0 }).success).toBe(false);
+  });
 });
