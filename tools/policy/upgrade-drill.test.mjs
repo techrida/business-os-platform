@@ -223,3 +223,14 @@ test('Q14 cleanup owes the drill volume a wipe only after the first wipe in rest
   assert.ok(wipe !== -1 && owed !== -1);
   assert.ok(owed > wipe, 'a refused first wipe must not leave a wipe for the EXIT trap');
 });
+
+test('Q11 column grants come from the column manifest and are existence-aware', () => {
+  assert.ok(script.includes('SYSTEM_ROLE_SELECT_COLUMNS'), 'reads SYSTEM_ROLE_SELECT_COLUMNS');
+  assert.ok(
+    script
+      .split('\n')
+      .some((line) => line.includes('GRANT SELECT (%s) ON %s') && line.includes('to_regclass(')),
+    'a column grant line guarded by to_regclass(',
+  );
+  assert.ok(script.includes('has_column_privilege('), 'checks the column grants after migration');
+});

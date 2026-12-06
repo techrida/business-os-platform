@@ -48,3 +48,17 @@ test('no migration names bos_system', () => {
     'bos_system is made by script only (BYPASSRLS needs the superuser)',
   );
 });
+
+test('Q4 the provisioning script grants exactly the listed columns', () => {
+  const script = read('infra/postgres/provision-system-role.sh');
+  const list = (cols) => cols.split(',').map((c) => c.trim().replaceAll("'", ''));
+  const granted = [...script.matchAll(/GRANT SELECT \(([^)]+)\) ON (\S+) TO bos_system;/g)].map(
+    (m) => [m[2], list(m[1])],
+  );
+  const listed = [
+    ...read('packages/db/src/system-role.ts').matchAll(/'([a-z_]+\.[a-z0-9_]+)':\s*\[([^\]]*)\]/g),
+  ].map((m) => [m[1], list(m[2])]);
+  assert.ok(listed.length > 0, 'SYSTEM_ROLE_SELECT_COLUMNS entries not found');
+  assert.deepEqual(granted, listed);
+  assert.doesNotMatch(script, /GRANT SELECT ON app\.document_versions/);
+});
