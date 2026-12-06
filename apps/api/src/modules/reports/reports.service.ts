@@ -4,9 +4,16 @@ import type { ReportFilters, ReportListItem, ReportResult } from '@bos/contracts
 import { Inject, Injectable } from '@nestjs/common';
 
 import { DB, type Db } from '../../platform/db/db.module';
+import { READ_ONLY, withTx } from '../../platform/db/tx';
 import type { ReportDefinition } from './report-definition';
 import type { ReportLink } from './report-link';
-import type { ReportGroup } from './reports.rules';
+import {
+  forbidden,
+  invalidGroupBy,
+  listItemsFor,
+  reportNotFound,
+  type ReportGroup,
+} from './reports.rules';
 import { ReportsCaller } from './reports.caller';
 
 const REPORT_KEY = /^[a-z][a-z0-9_]{1,39}$/;
@@ -40,11 +47,20 @@ export class ReportsService {
   }
 
   list(): ReportListItem[] {
-    throw new Error('not implemented');
+    const { principal } = this.caller.current();
+    return listItemsFor(principal, this.definitions, this.links, this.groups);
   }
 
-  get(_key: string, _filters: ReportFilters): Promise<ReportResult> {
-    throw new Error('not implemented');
+  /** A GET: one read-only transaction, no row lock. */
+  get(key: string, filters: ReportFilters): Promise<ReportResult> {
+    const { scope, actor, principal } = this.caller.current();
+    const def = this.definitions.get(key);
+    if (def === undefined) throw reportNotFound();
+    if (!principal.grants.has(def.permission) || principal.status !== 'active') throw forbidden();
+    if (filters.groupBy !== undefined && !def.groupByValues.includes(filters.groupBy)) {
+      throw invalidGroupBy(def.groupByValues);
+    }
+    return withTx(this.db, scope, actor, (tx) => def.run(tx, principal, filters), READ_ONLY);
   }
 
   private assertNewKey(key: string): void {
