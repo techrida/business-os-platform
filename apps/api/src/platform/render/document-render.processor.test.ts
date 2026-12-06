@@ -96,9 +96,8 @@ describe('DocumentRenderProcessor', () => {
   it('runs one job of a kind at a time, and other kinds alongside', async () => {
     const { processor, handlers } = setup();
     let finishSweep!: () => void;
-    handlers.invoice.sweep.mockImplementation(
-      () => new Promise<void>((resolve) => (finishSweep = resolve)),
-    );
+    const held = new Promise<void>((resolve) => (finishSweep = resolve));
+    handlers.invoice.sweep.mockReturnValue(held);
     const sweep = processor.process(job('document.render.sweep'));
     await vi.waitFor(() => expect(handlers.invoice.sweep).toHaveBeenCalledOnce());
     const invoiceOne = processor.process(
