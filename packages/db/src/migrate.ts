@@ -103,12 +103,16 @@ export async function probeBeforeMigrate(
       pending: readonly string[];
     }
 > {
-  void ownerUrl;
-  void systemUrl;
-  void migrationsFolder;
-  void pendingTenantPolicyMigrations;
-  void probeSystemRole;
-  throw new Error('not implemented');
+  const pending = await pendingTenantPolicyMigrations(ownerUrl, migrationsFolder);
+  if (pending.length === 0) return { ok: true };
+  if (!systemUrl) {
+    return { ok: false, reason: 'DATABASE_SYSTEM_URL is not set', failures: [], pending };
+  }
+  const probe = await probeSystemRole(systemUrl, ownerUrl);
+  if (!probe.ok) {
+    return { ok: false, reason: 'a check failed', failures: probe.failures, pending };
+  }
+  return { ok: true };
 }
 
 async function main(): Promise<void> {
@@ -120,6 +124,23 @@ async function main(): Promise<void> {
     return;
   }
   try {
+    const probe = await probeBeforeMigrate(
+      env.data.DATABASE_MIGRATE_URL,
+      process.env['DATABASE_SYSTEM_URL'],
+    );
+    if (!probe.ok) {
+      // Check names and fixed details only, never a connection string.
+      const { pending } = probe;
+      console.error(
+        JSON.stringify(
+          probe.failures.length === 0
+            ? { level: 'error', msg: 'system role probe failed', reason: probe.reason, pending }
+            : { level: 'error', msg: 'system role probe failed', failures: probe.failures, pending },
+        ),
+      );
+      process.exitCode = 1;
+      return;
+    }
     await runMigrations(env.data.DATABASE_MIGRATE_URL);
     console.log(JSON.stringify({ level: 'info', msg: 'migrations applied' }));
   } catch (error) {
