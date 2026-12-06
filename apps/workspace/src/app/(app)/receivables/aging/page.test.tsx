@@ -440,4 +440,13 @@ describe('cross-links on the aging', () => {
     expect(other).not.toBe('');
     expect(other).not.toContain('Disputed / on hold');
   });
+  it('draws the Receivables hub tab Aging as the current tab', async () => {
+    mocks.requireStaffSession.mockResolvedValue({ accessToken: 't', roles: ['founder'] });
+    mocks.getAgingPage.mockResolvedValue(page(agingReport()));
+    const html = await render();
+    const tab = /<a[^>]*>Aging<\/a>/.exec(html)?.[0] ?? '';
+    expect(tab).toContain('aria-current="page"');
+    expect(tab).toContain('href="/receivables/aging"');
+    expect(html).toMatch(/<h1[^>]*>Receivables aging<\/h1>/);
+  });
 });
