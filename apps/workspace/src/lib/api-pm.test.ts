@@ -164,7 +164,7 @@ describe('PM client', () => {
     const project = { team: [{ userId: other, projectRole: 'Member', joinedOn: '2026-12-01' }] };
     expect((await pm.resolveProjectTeam(session, project, me))[0]?.displayName).toBe('Setup Admin');
   });
-  it('falls back to admin directory, then self and short ID', async () => {
+  it('falls back to admin directory, then self, then "Name unavailable"', async () => {
     vi.mocked(getMemoDirectory).mockRejectedValue(new ApiError(403, 'Denied'));
     vi.mocked(listUsers).mockRejectedValue(new ApiError(403, 'Denied'));
     const project = {
@@ -176,9 +176,20 @@ describe('PM client', () => {
     };
     expect((await pm.resolveProjectTeam(session, project, me)).map((p) => p.displayName)).toEqual([
       'Me',
-      other.slice(0, 8),
+      'Name unavailable',
     ]);
     expect(listUsers).toHaveBeenCalledWith(session, { limit: 200 });
+  });
+  it('never names a listed user without a display name by an id', async () => {
+    vi.mocked(getMemoDirectory).mockRejectedValue(new ApiError(403, 'Denied'));
+    vi.mocked(listUsers).mockResolvedValue({
+      items: [{ id: other, displayName: null, department: null }],
+      nextAfter: null,
+    } as never);
+    const project = { team: [{ userId: other, projectRole: 'Member', joinedOn: '2026-12-01' }] };
+    expect((await pm.resolveProjectTeam(session, project, me))[0]?.displayName).toBe(
+      'Name unavailable',
+    );
   });
   it('distinguishes missing billing schedule from upstream failure', async () => {
     vi.mocked(getSalesOrder)
