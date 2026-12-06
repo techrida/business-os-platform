@@ -139,4 +139,14 @@ describe('HolidaysService', () => {
     );
     expect(calendars.rows.map((r) => r.id)).toEqual([first.calendarId]);
   });
+
+  it('a second holiday on the same date for the same people answers 409', async () => {
+    await expect(holidaysSvc.create(holiday('2026-12-08'), 'k2')).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'holiday_exists' },
+    });
+    await expect(holidaysSvc.create(holiday('2026-12-08', { audience: 'female' }), 'k3')).resolves.toMatchObject({
+      audience: 'female',
+    });
+  });
 });
