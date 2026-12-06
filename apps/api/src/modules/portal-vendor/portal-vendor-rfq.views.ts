@@ -42,8 +42,12 @@ export function toRfqListItem(src: RfqSource): VendorPortalRfqListItem {
   });
 }
 
-/** The full view of one RFQ: its header and the lines to quote, in line order. */
-export function toRfqView(src: RfqSource, lines: readonly RfqLineSource[]): VendorPortalRfqView {
+/** The full view of one RFQ: its header, the lines to quote in line order, and the shared files by name. */
+export function toRfqView(
+  src: RfqSource,
+  lines: readonly RfqLineSource[],
+  files: readonly RfqFileSource[],
+): VendorPortalRfqView {
   return VendorPortalRfqViewSchema.parse({
     id: src.id,
     number: src.number,
@@ -56,5 +60,10 @@ export function toRfqView(src: RfqSource, lines: readonly RfqLineSource[]): Vend
         uom: l.uom,
         quantity: l.quantity,
       })),
+    files: [...files]
+      .sort(
+        (a, b) => a.filename.localeCompare(b.filename) || a.documentId.localeCompare(b.documentId),
+      )
+      .map((f) => ({ documentId: f.documentId, filename: f.filename, sizeBytes: f.sizeBytes })),
   });
 }

@@ -44,12 +44,29 @@ export class VendorPortalRfqService {
     const p = await this.access();
     const found = await this.store.loadOpenRfq(p, id);
     if (found === undefined) throw notFound();
-    return toRfqView(found.rfq, found.lines);
+    const files = await this.store.listCleanFiles(found.scope, id);
+    return toRfqView(found.rfq, found.lines, files);
   }
 
   /** A 60 s link to one clean file shared on an open RFQ the caller's vendor is invited to; the one 404 otherwise. */
-  fileLink(_rfqId: string, _documentId: string): Promise<SignedLinkDto> {
-    throw new Error('not implemented');
+  async fileLink(rfqId: string, documentId: string): Promise<SignedLinkDto> {
+    const p = await this.access();
+    const found = await this.store.loadOpenRfq(p, rfqId);
+    if (found === undefined) throw notFound();
+    const file = (await this.store.listCleanFiles(found.scope, rfqId)).find(
+      (f) => f.documentId === documentId,
+    );
+    if (file === undefined) throw notFound();
+    try {
+      return await this.documents.issueLinkForOwner(
+        found.scope,
+        { ownerType: file.ownerType, ownerId: file.ownerId },
+        documentId,
+      );
+    } catch (error) {
+      if (error instanceof NotFoundException) throw notFound();
+      throw error;
+    }
   }
 
   /**
