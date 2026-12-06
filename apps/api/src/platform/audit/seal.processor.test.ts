@@ -2,6 +2,8 @@
 // Run with: pnpm --filter @bos/api exec vitest run src/platform/audit/seal.processor.test.ts
 // The SQL side (audit.seal) is tested on a real Postgres in
 // packages/db/src/audit.test.ts.
+import type { SQL } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import { type Job, type Queue } from 'bullmq';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -51,6 +53,12 @@ describe('SealProcessor', () => {
       { statementTimeoutMs: 120_000 },
     ]);
     expect(jobs).toEqual(['audit-seal']);
+    const dialect = new PgDialect();
+    const params = execute.mock.calls.map(([query]) => dialect.sqlToQuery(query as SQL).params);
+    expect(params).toEqual([
+      [FAKE_SCOPE_A.tenantId, previousUtcMonth(new Date())],
+      [FAKE_SCOPE_B.tenantId, previousUtcMonth(new Date())],
+    ]);
   });
 
   it('E2 a tenant with nothing to seal counts as already sealed', async () => {
