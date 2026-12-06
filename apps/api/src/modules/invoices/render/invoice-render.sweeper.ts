@@ -108,6 +108,7 @@ import {
   type InvoiceViewInput,
 } from './invoice-view';
 import { TenantRunner } from '../../../platform/db/tenant-run';
+import { runWithTenantScope } from '../../../platform/db/tenant-scope';
 import { assertSweepSucceeded } from '../../../platform/db/tenant-sweep';
 
 export { INVOICE_RENDER_ONE_JOB, INVOICE_RENDER_QUEUE } from './invoice-render.nudge';
@@ -928,7 +929,9 @@ export class InvoiceRenderProcessor extends WorkerHost {
     }
     if (job.name === INVOICE_RENDER_ONE_JOB) {
       const { tenantId, organizationId, id } = RenderOneJobSchema.parse(job.data);
-      await this.sweeper.renderNow({ tenantId, organizationId, invoiceId: id });
+      await runWithTenantScope(tenantId, () =>
+        this.sweeper.renderNow({ tenantId, organizationId, invoiceId: id }),
+      );
       return;
     }
     // A job name nobody handles is a bug; failing keeps it visible instead of silently dropping it.

@@ -80,6 +80,7 @@ import { filledVersion } from '../../invoices/render/render-failures';
 import { RenderOneJobSchema } from './render-nudge';
 import { MAX_RENDER_ATTEMPTS, nextRetryPauseMs, RENDER_GIVEN_UP_ACTION } from './render-retry';
 import { TenantRunner } from '../../../platform/db/tenant-run';
+import { runWithTenantScope } from '../../../platform/db/tenant-scope';
 import { assertSweepSucceeded } from '../../../platform/db/tenant-sweep';
 
 export { QUOTATION_RENDER_ONE_JOB, QUOTATION_RENDER_QUEUE } from './quotation-render.nudge';
@@ -793,7 +794,9 @@ export class QuotationRenderProcessor extends WorkerHost {
     }
     if (job.name === QUOTATION_RENDER_ONE_JOB) {
       const { tenantId, organizationId, id } = RenderOneJobSchema.parse(job.data);
-      await this.sweeper.renderOne({ tenantId, organizationId, versionId: id });
+      await runWithTenantScope(tenantId, () =>
+        this.sweeper.renderOne({ tenantId, organizationId, versionId: id }),
+      );
       return;
     }
     // A job name nobody handles is a bug; failing keeps it visible instead of silently dropping it.

@@ -100,6 +100,7 @@ import {
   type PurchaseOrderViewInput,
 } from './purchase-order-view';
 import { TenantRunner } from '../../../../platform/db/tenant-run';
+import { runWithTenantScope } from '../../../../platform/db/tenant-scope';
 import { assertSweepSucceeded } from '../../../../platform/db/tenant-sweep';
 
 export { PO_RENDER_ONE_JOB, PO_RENDER_QUEUE } from './purchase-order-render.nudge';
@@ -756,7 +757,9 @@ export class PurchaseOrderRenderProcessor extends WorkerHost {
     }
     if (job.name === PO_RENDER_ONE_JOB) {
       const { tenantId, organizationId, id } = RenderOneJobSchema.parse(job.data);
-      await this.sweeper.renderNow({ tenantId, organizationId }, id);
+      await runWithTenantScope(tenantId, () =>
+        this.sweeper.renderNow({ tenantId, organizationId }, id),
+      );
       return;
     }
     // A job name nobody handles is a bug; failing keeps it visible instead of silently dropping it.

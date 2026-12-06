@@ -23,6 +23,7 @@ import type { Job, Queue } from 'bullmq';
 import type { DocumentsScanMode } from '../config/config';
 import { DB, type Db } from '../db/db.module';
 import { TenantRunner } from '../db/tenant-run';
+import { runWithTenantScope } from '../db/tenant-scope';
 import { systemActor, withTx } from '../db/tx';
 import { ClamdClient } from './clamd.client';
 import {
@@ -107,10 +108,12 @@ export class ScanProcessor extends WorkerHost {
   }
 
   async process(job: Job<ScanJobData>): Promise<ScanOutcome> {
-    const finalAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
-    const outcome = await this.scanVersion(job.data, finalAttempt);
-    if (outcome === 'retry') throw new Error('clamd could not scan the file; retrying');
-    return outcome;
+    return runWithTenantScope(job.data.tenantId, async () => {
+      const finalAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+      const outcome = await this.scanVersion(job.data, finalAttempt);
+      if (outcome === 'retry') throw new Error('clamd could not scan the file; retrying');
+      return outcome;
+    });
   }
 
   /** The whole job, separate from BullMQ so tests can call it directly. */
