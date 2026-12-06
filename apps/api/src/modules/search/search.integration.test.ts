@@ -253,3 +253,15 @@ describe('search results', () => {
     expect(Number(exactRank?.rank)).toBe(1);
   });
 });
+
+describe('one statement', () => {
+  it('runs one SQL statement for all eight types inside a tenant transaction', async () => {
+    await service.search({ q: 'acme', limit: 5 });
+    const reads = queries.filter((q) => /\bFROM\b/i.test(q));
+    expect(reads).toHaveLength(1);
+    expect(reads[0]!.match(/UNION ALL/g)).toHaveLength(7);
+    const settings = queries.findIndex((q) => q.includes("set_config('bos.tenant_id'"));
+    expect(settings).toBeGreaterThanOrEqual(0);
+    expect(settings).toBeLessThan(queries.indexOf(reads[0]!));
+  });
+});
