@@ -92,6 +92,8 @@ describe('employees.rules', () => {
       '\u31641234',
       '123\u00df',
       'A\u{10400}BCD',
+      '\u2116 1234',
+      '\u2460\u2461\u2462\u2463\u2464',
     ]) {
       const error = thrown(() => identifierLast4(raw));
       expect(error, raw).toBeInstanceOf(BadRequestException);
