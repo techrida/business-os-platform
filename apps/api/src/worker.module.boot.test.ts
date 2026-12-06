@@ -16,6 +16,11 @@ import { DeliveryNoteRenderWorkerModule } from './modules/inventory/deliveries/r
 import { STOCK_POSTING_PORT } from './modules/inventory/ports/stock-posting.port';
 import { ReorderWorkerModule } from './modules/inventory/reorder/reorder.worker.module';
 import { LedgerStockPostingAdapter } from './modules/inventory/stock/stock-posting.adapter';
+import {
+  StockReconcileProcessor,
+  StockReconcileScheduler,
+  StockReconcileSweeper,
+} from './modules/inventory/stock/stock-reconcile.sweeper';
 import { StockReconcileWorkerModule } from './modules/inventory/stock/stock-reconcile.worker.module';
 import { PortalLoginPolicyReconciler } from './modules/portal-access/portal-login-policy.reconciler';
 import { PortalLoginPolicyWorkerModule } from './modules/portal-access/portal-login-policy.worker.module';
@@ -215,6 +220,18 @@ describe('WorkerModule boot (DI graph)', () => {
     }
     expect(moduleRef.get(STOCK_POSTING_PORT, { strict: false })).toBeInstanceOf(
       LedgerStockPostingAdapter,
+    );
+  });
+
+  it('resolves the stock reconcile sweeper, processor and scheduler', () => {
+    expect(moduleRef.get(StockReconcileSweeper, { strict: false })).toBeInstanceOf(
+      StockReconcileSweeper,
+    );
+    expect(moduleRef.get(StockReconcileProcessor, { strict: false })).toBeInstanceOf(
+      StockReconcileProcessor,
+    );
+    expect(moduleRef.get(StockReconcileScheduler, { strict: false })).toBeInstanceOf(
+      StockReconcileScheduler,
     );
   });
 
