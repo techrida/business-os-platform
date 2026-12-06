@@ -93,3 +93,4 @@ export * from './schema/pm.js';
 export * from './schema/verification-review.js';
 
 export * from './schema/sales-reference.js';
+export * from './schema/events.js';
