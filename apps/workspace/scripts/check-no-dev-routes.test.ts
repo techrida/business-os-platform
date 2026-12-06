@@ -304,6 +304,21 @@ describe('check-no-dev-routes', () => {
       expect(result.stderr).toContain('read at run time');
     });
 
+    it.each([
+      { code: 'if(process.env["BOS_DEV_TOOLS"]==="1")x()', status: 1 },
+      { code: "if(process.env['BOS_DEV_TOOLS']==='1')x()", status: 1 },
+      { code: 'if(process.env[`BOS_DEV_TOOLS`]==="1")x()', status: 1 },
+      { code: 'if(process.env?.BOS_DEV_TOOLS==="1")x()', status: 1 },
+      { code: 'const{BOS_DEV_TOOLS:t}=process.env;', status: 1 },
+      // An inlined value is not a read.
+      { code: 'const t={BOS_DEV_TOOLS:"0"};', status: 0 },
+    ])('fails on a run-time read of the switch in any spelling: $code', ({ code, status }) => {
+      const nextDir = fixtureBuild({ files: { 'server/chunks/a.js': code } });
+      const result = run([nextDir]);
+      expect(result.status).toBe(status);
+      if (status === 1) expect(result.stderr).toContain('read at run time');
+    });
+
     it('ignores source maps, which carry the original source text', () => {
       const nextDir = fixtureBuild({
         files: { 'server/chunks/a.js.map': '{"sourcesContent":["process.env.BOS_DEV_TOOLS"]}' },

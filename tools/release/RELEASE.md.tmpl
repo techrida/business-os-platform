@@ -170,6 +170,12 @@ Not yet run end to end on a real server. `compose/compose.prod.yaml` (header, "F
    $DC --profile core --profile app run --rm migrate
    ```
 
+   Then give the read-only role `bos_system` its lookup grants (sign-in reads through it). Safe to run again; expected last line `provision-system-role: role bos_system is ready`:
+
+   ```sh
+   bash postgres/provision-system-role.sh
+   ```
+
 6. Bootstrap, run 1. Add `BOS_FIRST_ADMIN_EMAIL`, `BOS_FIRST_ADMIN_GIVEN_NAME` and `BOS_FIRST_ADMIN_FAMILY_NAME` to the env file first. Give the first admin's password on stdin (or as `BOS_FIRST_ADMIN_PASSWORD` in the env file), never on the command line:
 
    ```sh
@@ -375,10 +381,11 @@ Not yet run on a real server. Run every step from the new bundle's directory. Ke
    )
    ```
 
-4. Deploy. migrate runs first, as a dependency of api and worker:
+4. Deploy. migrate runs first, as a dependency of api and worker. First re-apply the `bos_system` role and grants (an env file made before the role existed needs `BOS_DB_SYSTEM_PASSWORD`: run `scripts/make-prod-env.sh` again, it adds only missing keys):
 
    ```sh
-   $DC --profile core --profile app --profile files up -d --wait
+   bash postgres/provision-system-role.sh && \
+     $DC --profile core --profile app --profile files up -d --wait
    ```
 
 5. If this release changes the ZITADEL image ("Images" below): the notification texts bootstrap-prod stored are those of the ZITADEL version it ran against, and a language the new version adds has none, so its emails log their codes. "Manual steps" below says whether this release's ZITADEL version needs new texts. Run the notification-text procedure in "Known gaps" once if it says so, or if it does not say. Whatever the image, an install finalized before bootstrap-prod set the texts needs that procedure once.

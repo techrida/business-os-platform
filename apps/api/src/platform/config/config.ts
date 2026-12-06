@@ -45,6 +45,15 @@ const coreShape = (service: ServiceName) => ({
       urlWithProtocol(['postgres:', 'postgresql:']),
       'must be a postgres:// or postgresql:// URL',
     ),
+  // The bos_system connection for the few cross-tenant lookups (SYSTEM_DB). Required in production (db.module.ts);
+  // elsewhere a missing value falls back to the DATABASE_URL pool.
+  DATABASE_SYSTEM_URL: z
+    .string()
+    .refine(
+      urlWithProtocol(['postgres:', 'postgresql:']),
+      'must be a postgres:// or postgresql:// URL',
+    )
+    .optional(),
   // Per-transaction limits withTx sets with SET LOCAL: how long a statement may wait for a row or
   // table lock (then 55P03, answered as 503 db_busy), and how long a transaction may sit idle before
   // the server ends its session. No 0 (off): a blank value would coerce to it silently.
@@ -621,6 +630,7 @@ export abstract class CoreConfig {
   abstract readonly LOG_LEVEL: (typeof LOG_LEVELS)[number];
   abstract readonly METRICS_PORT: number;
   abstract readonly DATABASE_URL: string;
+  abstract readonly DATABASE_SYSTEM_URL?: string | undefined;
   abstract readonly DB_LOCK_TIMEOUT_MS: number;
   abstract readonly DB_STATEMENT_TIMEOUT_MS: number;
   abstract readonly DB_IDLE_IN_TX_TIMEOUT_MS: number;

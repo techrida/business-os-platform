@@ -14,6 +14,7 @@ import { Pool } from 'pg';
 /** Passwords of the two roles every test database shares (roles live in the cluster, not in a database). */
 export const TEST_OWNER_PASSWORD = 'owner-test-pw';
 export const TEST_APP_PASSWORD = 'app-test-pw';
+export const TEST_SYSTEM_PASSWORD = 'system-test-pw';
 
 /** Superuser connection string of the shared container, set by the global setup. */
 export const ENV_PG_URI = 'BOS_TEST_PG_URI';
@@ -29,6 +30,8 @@ export interface TestDatabase {
   readonly ownerUrl: string;
   /** `bos_app`: the runtime role with data access only. */
   readonly appUrl: string;
+  /** `bos_system`: read-only, skips row-level security. */
+  readonly systemUrl: string;
   /** A connection string for any role and database of the cluster (default: this database). */
   urlFor(user: string, password: string, database?: string): string;
   /** Drops the database, closing any connection still open on it. Call it from afterAll. */
@@ -99,6 +102,7 @@ export async function createTestDatabase(
     }
     await admin.query(`REVOKE ALL ON DATABASE ${name} FROM PUBLIC`);
     await admin.query(`GRANT CONNECT ON DATABASE ${name} TO bos_app`);
+    await admin.query(`GRANT CONNECT ON DATABASE ${name} TO bos_system`);
   } finally {
     await admin.end();
   }
@@ -110,6 +114,7 @@ export async function createTestDatabase(
     adminUrl: connectionFor(base, null, null, name),
     ownerUrl: urlFor('bos_owner', TEST_OWNER_PASSWORD),
     appUrl: urlFor('bos_app', TEST_APP_PASSWORD),
+    systemUrl: urlFor('bos_system', TEST_SYSTEM_PASSWORD),
     urlFor,
     async drop() {
       const dropper = new Pool({

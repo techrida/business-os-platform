@@ -34,3 +34,24 @@ describe('portal cookie isolation', () => {
     expect(config.env?.BOS_PORTAL_COOKIE_PREFIX).toBe(prefix);
   });
 });
+
+describe('portal build folder', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it('builds into the folder BOS_NEXT_DIST_DIR names, and refuses any other shape', async () => {
+    vi.stubEnv('BOS_NEXT_DIST_DIR', '.next-gate');
+    vi.resetModules();
+    expect((await import('./next.config')).default.distDir).toBe('.next-gate');
+
+    vi.unstubAllEnvs();
+    vi.resetModules();
+    expect((await import('./next.config')).default.distDir).toBe('.next');
+
+    vi.stubEnv('BOS_NEXT_DIST_DIR', '../elsewhere');
+    vi.resetModules();
+    await expect(import('./next.config')).rejects.toThrow(/BOS_NEXT_DIST_DIR must look like/);
+  });
+});

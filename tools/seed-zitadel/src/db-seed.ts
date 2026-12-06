@@ -16,6 +16,11 @@ import type pg from 'pg';
 
 import { EXTRA_VENDORS, PERSONAS, personaUsername, type ExtraVendorSpec } from './personas.js';
 import {
+  DEV_CUSTOMER_NAME_NORM,
+  DEV_FOREIGN_CUSTOMER_NAME,
+  DEV_FOREIGN_CUSTOMER_NAME_NORM,
+} from './demo-names.js';
+import {
   CHANGE_REQUEST_WORKFLOW_SPEC,
   MATCH_EXCEPTION_WORKFLOW_SPEC,
   PAYMENT_REQUEST_WORKFLOW_SPEC,
@@ -29,6 +34,17 @@ import {
   PURCHASE_REQUEST_WORKFLOW_SPEC,
   TIMESHEET_ENTRY_WORKFLOW_SPEC,
   VENDOR_BILL_WORKFLOW_SPEC,
+  ASSET_DEPRECIATION_RUN_WORKFLOW_SPEC,
+  ASSET_DISPOSAL_WORKFLOW_SPEC,
+  BANK_RECONCILIATION_WORKFLOW_SPEC,
+  EMPLOYEE_SALARY_CHANGE_WORKFLOW_SPEC,
+  FX_RATE_CORRECTION_WORKFLOW_SPEC,
+  FX_REVALUATION_WORKFLOW_SPEC,
+  GL_CONFIG_CHANGE_WORKFLOW_SPEC,
+  GL_MANUAL_JOURNAL_WORKFLOW_SPEC,
+  GL_PERIOD_REOPEN_WORKFLOW_SPEC,
+  GL_RULE_SET_WORKFLOW_SPEC,
+  PAYROLL_RUN_WORKFLOW_SPEC,
 } from './workflow-specs.js';
 
 // The P4 and P5 specs live in `workflow-specs.ts` (word-for-word copies; a test in apps/api pins them to the API's).
@@ -637,8 +653,7 @@ export const DEV_VENDOR_PARTY_CODE = 'VEND-DEV';
 const DEV_VENDOR_TERM = 'NET30';
 /** The customer party the tenancy step creates (SEED_PARTIES.customer in index.ts; a test pins the two together). */
 export const DEV_CUSTOMER_PARTY_CODE = 'CUST-DEV';
-/** Normalised legal name of "Dev Customer Co" (matches apps/api customers.normalize.ts: lower-case, form word "co" dropped). */
-export const DEV_CUSTOMER_NAME_NORM = 'dev customer';
+export { DEV_CUSTOMER_NAME_NORM };
 const DEV_CUSTOMER_OWNER_KEY = 'sales';
 const DEV_CUSTOMER_TERM = 'NET30';
 const DEV_CUSTOMER_CONTACT_NAME = 'Dev Customer';
@@ -665,9 +680,8 @@ export const DEV_CUSTOMER_CONTACT_PHONES: readonly DevContactPhone[] = [
 /** The US customer uses the party created for its ZITADEL org when present. */
 export const DEV_FOREIGN_CUSTOMER = {
   code: 'CUST-US-DEV',
-  name: 'Acme Robotics Inc',
-  /** normalizeName in apps/api customers.normalize.ts: lower-case, the form word "inc" dropped. */
-  nameNorm: 'acme robotics',
+  name: DEV_FOREIGN_CUSTOMER_NAME,
+  nameNorm: DEV_FOREIGN_CUSTOMER_NAME_NORM,
   currency: 'USD',
   address: { line: '500 Market Street, Suite 200', city: 'San Francisco', country: 'US' },
   /** Its primary contact, in the US like the company; the e-mail is stored lower-case. */
@@ -1205,6 +1219,17 @@ export async function seedKernelRows(
   const uatWaiverSpec = WorkflowSpecSchema.parse(UAT_WAIVER_WORKFLOW_SPEC);
   const projectCancellationSpec = WorkflowSpecSchema.parse(PROJECT_CANCELLATION_WORKFLOW_SPEC);
   const timesheetEntrySpec = WorkflowSpecSchema.parse(TIMESHEET_ENTRY_WORKFLOW_SPEC);
+  const glConfigChangeSpec = WorkflowSpecSchema.parse(GL_CONFIG_CHANGE_WORKFLOW_SPEC);
+  const glRuleSetSpec = WorkflowSpecSchema.parse(GL_RULE_SET_WORKFLOW_SPEC);
+  const glPeriodReopenSpec = WorkflowSpecSchema.parse(GL_PERIOD_REOPEN_WORKFLOW_SPEC);
+  const glManualJournalSpec = WorkflowSpecSchema.parse(GL_MANUAL_JOURNAL_WORKFLOW_SPEC);
+  const bankReconciliationSpec = WorkflowSpecSchema.parse(BANK_RECONCILIATION_WORKFLOW_SPEC);
+  const fxRateCorrectionSpec = WorkflowSpecSchema.parse(FX_RATE_CORRECTION_WORKFLOW_SPEC);
+  const fxRevaluationSpec = WorkflowSpecSchema.parse(FX_REVALUATION_WORKFLOW_SPEC);
+  const assetDepreciationRunSpec = WorkflowSpecSchema.parse(ASSET_DEPRECIATION_RUN_WORKFLOW_SPEC);
+  const assetDisposalSpec = WorkflowSpecSchema.parse(ASSET_DISPOSAL_WORKFLOW_SPEC);
+  const employeeSalaryChangeSpec = WorkflowSpecSchema.parse(EMPLOYEE_SALARY_CHANGE_WORKFLOW_SPEC);
+  const payrollRunSpec = WorkflowSpecSchema.parse(PAYROLL_RUN_WORKFLOW_SPEC);
   // A missing persona fails here, before BEGIN, like a bad spec.
   if (personas && personas.length > 0) devPeople(personas);
   await client.query('BEGIN');
@@ -1365,6 +1390,74 @@ export async function seedKernelRows(
       name: 'Timesheet entry',
       documentType: 'timesheet_entry',
       spec: timesheetEntrySpec,
+    });
+    // P7 Finance (F00): the eleven Finance workflows. Each owning unit's publish migration adds
+    // the same v1 to entities that existed before.
+    changed += await seedWorkflow(client, scope, {
+      key: 'gl_config_change',
+      name: 'Chart of accounts change',
+      documentType: 'gl_config_change',
+      spec: glConfigChangeSpec,
+    });
+    changed += await seedWorkflow(client, scope, {
+      key: 'gl_rule_set',
+      name: 'Posting rules approval',
+      documentType: 'gl_rule_set',
+      spec: glRuleSetSpec,
+    });
+    changed += await seedWorkflow(client, scope, {
+      key: 'gl_period_reopen',
+      name: 'Period reopen',
+      documentType: 'gl_period_reopen',
+      spec: glPeriodReopenSpec,
+    });
+    changed += await seedWorkflow(client, scope, {
+      key: 'gl_manual_journal',
+      name: 'Manual journal approval',
+      documentType: 'gl_manual_journal',
+      spec: glManualJournalSpec,
+    });
+    changed += await seedWorkflow(client, scope, {
+      key: 'bank_reconciliation',
+      name: 'Bank reconciliation approval',
+      documentType: 'bank_reconciliation',
+      spec: bankReconciliationSpec,
+    });
+    changed += await seedWorkflow(client, scope, {
+      key: 'fx_rate_correction',
+      name: 'Exchange rate correction',
+      documentType: 'fx_rate_correction',
+      spec: fxRateCorrectionSpec,
+    });
+    changed += await seedWorkflow(client, scope, {
+      key: 'fx_revaluation',
+      name: 'Currency revaluation',
+      documentType: 'fx_revaluation',
+      spec: fxRevaluationSpec,
+    });
+    changed += await seedWorkflow(client, scope, {
+      key: 'asset_depreciation_run',
+      name: 'Depreciation run',
+      documentType: 'asset_depreciation_run',
+      spec: assetDepreciationRunSpec,
+    });
+    changed += await seedWorkflow(client, scope, {
+      key: 'asset_disposal',
+      name: 'Asset disposal',
+      documentType: 'asset_disposal',
+      spec: assetDisposalSpec,
+    });
+    changed += await seedWorkflow(client, scope, {
+      key: 'employee_salary_change',
+      name: 'Salary change',
+      documentType: 'employee_salary_change',
+      spec: employeeSalaryChangeSpec,
+    });
+    changed += await seedWorkflow(client, scope, {
+      key: 'payroll_run',
+      name: 'Payroll run',
+      documentType: 'payroll_run',
+      spec: payrollRunSpec,
     });
     // After the payment terms (the vendor account points at NET30).
     if (personas && personas.length > 0) {

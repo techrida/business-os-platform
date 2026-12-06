@@ -141,6 +141,7 @@ function buildDoc(raw: RawDoc): DocInput {
 }
 
 describe('priceDocument properties (P3 P1 "balance", 10,000 runs)', () => {
+  // 23 s alone; timed out at 120 s when four packages ran their tests at once on a 4-core machine.
   it('totals balance, discount shares and VAT shares add up, nothing is negative', () => {
     fc.assert(
       fc.property(docArb, (raw) => {
@@ -189,5 +190,5 @@ describe('priceDocument properties (P3 P1 "balance", 10,000 runs)', () => {
       }),
       { numRuns: 10000 },
     );
-  }, 120_000);
+  }, 600_000);
 });
