@@ -211,7 +211,7 @@ describe('seedKernelRows', () => {
       'tenant-1',
       'org-1',
       'test_memo',
-      'Test memo approval',
+      'Memo approval',
       'test_memo',
     ]);
 
@@ -1586,7 +1586,7 @@ describe('PgTenancyStore (R5, ADR 0027 section 11)', () => {
     expect(grant?.values[0]).toBe('tenant-uuid');
     const definitions = first.calls.filter((c) => c.text.includes('INTO app.workflow_definitions'));
     expect(definitions.map((c) => c.values)).toEqual([
-      ['tenant-uuid', 'org-uuid', 'test_memo', 'Test memo approval', 'test_memo'],
+      ['tenant-uuid', 'org-uuid', 'test_memo', 'Memo approval', 'test_memo'],
       [
         'tenant-uuid',
         'org-uuid',

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { PERSONA_KEYS, loadPersonas, persona } from './helpers/personas';
+import { DEMO_PERSONA_KEYS, PERSONA_KEYS, loadPersonas, persona } from './helpers/personas';
 import { expectZitadelCredentialForm, signInOnZitadel } from './helpers/zitadel-login';
 
 /**
@@ -38,9 +38,11 @@ const personas = loadPersonas();
 test.describe('seeded personas', () => {
   // P1 added the accountant (blueprint base route Accountant -> Finance); P4 added procurement, warehouse,
   // depthead, management2 and finance2; the sales and marketing line added six more; vendor2 and vendorpending are the second approved vendor and the vendor awaiting KYC. A stale file from an older `pnpm seed` fails here, with a clear message,
-  // instead of deep inside a ZITADEL login.
-  test('the seed wrote exactly 22 personas with the Phase 5 customer roles', () => {
-    expect(personas.map((p) => p.key).sort()).toEqual([...PERSONA_KEYS].sort());
+  // instead of deep inside a ZITADEL login. P7 (X-U08) adds the 10 demo people of BOS_DEMO_SEED=1, the compose default.
+  test('the seed wrote the 22 personas and the 10 demo people with the Phase 5 customer roles', () => {
+    expect(personas.map((p) => p.key).sort()).toEqual(
+      [...PERSONA_KEYS, ...DEMO_PERSONA_KEYS].sort(),
+    );
     expect(persona('customer_admin')).toMatchObject({
       role: 'customer_admin',
       orgKind: 'customer',
@@ -53,6 +55,7 @@ test.describe('seeded personas', () => {
     expect(accountant.role).toBe('accountant');
     expect(accountant.orgKind).toBe('staff');
     expect(accountant.username).toBe('accountant@dev.bos.test');
+    expect(persona('hrhead')).toMatchObject({ role: 'hr', orgKind: 'staff', label: 'Holly Day' });
   });
 
   test('every persona has a TOTP secret, because the login policy forces MFA', () => {

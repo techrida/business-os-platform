@@ -13,6 +13,10 @@ import {
   submitPurchaseRequest,
   updatePurchaseRequest,
 } from '@/lib/api-procurement';
+import {
+  removePurchaseRequestAttachment,
+  updatePurchaseRequestAttachment,
+} from '@/lib/api-pr-attachments';
 import { requireStaffSession } from '@/lib/bff';
 import { getPermissionCheck } from '@/lib/live-permissions';
 
@@ -150,4 +154,60 @@ export async function submitPrAction(prev: CommandState, form: FormData): Promis
 
 export async function cancelPrAction(prev: CommandState, form: FormData): Promise<CommandState> {
   return runCommand(prev, form, 'cancel');
+}
+
+// ---------------------------------------------------------------------------------------------
+// Files of a request (unit S01): the marks of one file, and removing it
+// ---------------------------------------------------------------------------------------------
+
+export interface PrFileState {
+  key: string;
+  error?: string;
+  saved?: true;
+}
+
+const FILE_KINDS = ['specification', 'emergency_evidence', 'other'] as const;
+type FileKind = (typeof FILE_KINDS)[number];
+const isFileKind = (v: string): v is FileKind => (FILE_KINDS as readonly string[]).includes(v);
+
+async function runFileCommand(
+  form: FormData,
+  call: (
+    session: Awaited<ReturnType<typeof requireStaffSession>>,
+    id: string,
+    attachmentId: string,
+    key: string,
+  ) => Promise<unknown>,
+): Promise<PrFileState> {
+  const id = text(form, 'prId');
+  const attachmentId = text(form, 'attachmentId');
+  const key = keyOf(form);
+  if (!isGuid(id) || !isGuid(attachmentId)) return { key, error: INCOMPLETE };
+  const session = await requireStaffSession(`/procurement/requests/${id}`);
+  const allowed = await getPermissionCheck(session);
+  if (!allowed('procurement.pr.create')) return { key, error: NO_CREATE };
+  try {
+    await call(session, id, attachmentId, key);
+  } catch (err) {
+    return { key: nextKey(err, key), error: prFailure(err, 'edit').message };
+  }
+  revalidatePath(`/procurement/requests/${id}`);
+  return { key: randomUUID(), saved: true };
+}
+
+/** Sets the two marks of one file: `kind` and `shareWithVendors` ('1' or absent). */
+export async function updatePrFileAction(_prev: PrFileState, form: FormData): Promise<PrFileState> {
+  const kind = text(form, 'kind');
+  if (!isFileKind(kind)) return { key: keyOf(form), error: INCOMPLETE };
+  const shareWithVendors = text(form, 'shareWithVendors') === '1';
+  return runFileCommand(form, (session, id, attachmentId, key) =>
+    updatePurchaseRequestAttachment(session, id, attachmentId, { kind, shareWithVendors }, key),
+  );
+}
+
+/** Removes one file from the request. */
+export async function removePrFileAction(_prev: PrFileState, form: FormData): Promise<PrFileState> {
+  return runFileCommand(form, (session, id, attachmentId, key) =>
+    removePurchaseRequestAttachment(session, id, attachmentId, key),
+  );
 }

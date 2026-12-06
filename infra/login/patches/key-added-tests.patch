@@ -1,0 +1,93 @@
+diff --git a/apps/login/src/components/register-u2f.test.tsx b/apps/login/src/components/register-u2f.test.tsx
+new file mode 100644
+index 0000000..e2cd31d
+--- /dev/null
++++ b/apps/login/src/components/register-u2f.test.tsx
+@@ -0,0 +1,87 @@
++import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
++import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
++import { RegisterU2f } from "./register-u2f";
++
++const push = vi.fn();
++
++vi.mock("next/navigation", () => ({
++  useRouter: () => ({ push, refresh: vi.fn(), back: vi.fn() }),
++}));
++
++vi.mock("next-intl", () => ({
++  useTranslations: (namespace?: string) => (key: string) => (namespace ? `${namespace}.${key}` : key),
++}));
++
++vi.mock("@/lib/actions/u2f", () => ({
++  addU2F: vi.fn(),
++  verifyU2F: vi.fn(),
++}));
++
++vi.mock("@/lib/actions/flow", () => ({
++  completeFlowOrGetUrl: vi.fn(),
++}));
++
++describe("RegisterU2f", () => {
++  let addU2F: any;
++  let verifyU2F: any;
++  let completeFlowOrGetUrl: any;
++
++  beforeEach(async () => {
++    vi.clearAllMocks();
++    const u2f = await import("@/lib/actions/u2f");
++    const flow = await import("@/lib/actions/flow");
++    addU2F = vi.mocked(u2f.addU2F);
++    verifyU2F = vi.mocked(u2f.verifyU2F);
++    completeFlowOrGetUrl = vi.mocked(flow.completeFlowOrGetUrl);
++
++    addU2F.mockResolvedValue({
++      u2fId: "u2f-1",
++      publicKeyCredentialCreationOptions: { publicKey: { challenge: "Y2hhbGxlbmdl", user: { id: "dXNlcg" } } },
++    });
++    verifyU2F.mockResolvedValue({});
++    completeFlowOrGetUrl.mockResolvedValue({ redirect: "/signedin?requestId=oidc_1" });
++
++    const buffer = new Uint8Array([1, 2, 3]).buffer;
++    Object.defineProperty(navigator, "credentials", {
++      configurable: true,
++      value: {
++        create: vi.fn().mockResolvedValue({
++          id: "cred-1",
++          type: "public-key",
++          rawId: buffer,
++          response: { attestationObject: buffer, clientDataJSON: buffer },
++        }),
++      },
++    });
++  });
++
++  afterEach(cleanup);
++
++  test("opened without a sign-in request, shows the confirmation instead of finishing a sign-in", async () => {
++    render(<RegisterU2f loginName="a@example.com" sessionId="s-1" checkAfter={false} />);
++
++    fireEvent.click(screen.getByTestId("submit-button"));
++
++    expect(await screen.findByText("bosKeyAdded.securityKey", {}, { timeout: 4000 })).toBeInTheDocument();
++    expect(verifyU2F).toHaveBeenCalledWith(expect.objectContaining({ u2fId: "u2f-1", sessionId: "s-1" }));
++    expect(completeFlowOrGetUrl).not.toHaveBeenCalled();
++    expect(push).not.toHaveBeenCalled();
++    // only the confirmation is left: the form and its submit button are gone
++    expect(screen.queryByTestId("submit-button")).toBeNull();
++  });
++
++  test("with a sign-in request, still finishes the sign-in", async () => {
++    render(<RegisterU2f loginName="a@example.com" sessionId="s-1" requestId="oidc_1" checkAfter={false} />);
++
++    fireEvent.click(screen.getByTestId("submit-button"));
++
++    await waitFor(() => expect(completeFlowOrGetUrl).toHaveBeenCalledTimes(1), { timeout: 4000 });
++    expect(completeFlowOrGetUrl.mock.calls[0][0]).toEqual({
++      sessionId: "s-1",
++      requestId: "oidc_1",
++      organization: undefined,
++    });
++    await waitFor(() => expect(push).toHaveBeenCalledWith("/signedin?requestId=oidc_1"), { timeout: 4000 });
++    expect(screen.queryByText("bosKeyAdded.securityKey")).toBeNull();
++  });
++});
