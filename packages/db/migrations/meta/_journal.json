@@ -1247,6 +1247,13 @@
       "when": 1783000001885,
       "tag": "0885_invoice_holds",
       "breakpoints": true
+    },
+    {
+      "idx": 920,
+      "version": "7",
+      "when": 1783000001920,
+      "tag": "0920_record_editors",
+      "breakpoints": true
     }
   ]
 }
