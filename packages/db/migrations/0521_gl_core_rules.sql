@@ -110,6 +110,7 @@ DECLARE
 	v_count integer;
 	v_debit numeric;
 	v_credit numeric;
+	v_total numeric;
 BEGIN
 	SELECT count(*), COALESCE(sum("debit_npr"), 0), COALESCE(sum("credit_npr"), 0)
 	  INTO v_count, v_debit, v_credit
@@ -123,6 +124,13 @@ BEGIN
 	IF v_debit <> v_credit THEN
 		RAISE EXCEPTION 'journal_lines: journal % is not balanced (debit %, credit %)', NEW."journal_id", v_debit, v_credit
 			USING ERRCODE = 'check_violation', CONSTRAINT = 'journal_lines_balanced_check';
+	END IF;
+	SELECT "total_npr" INTO v_total FROM "app"."journals"
+	 WHERE "tenant_id" = NEW."tenant_id" AND "organization_id" = NEW."organization_id"
+	   AND "id" = NEW."journal_id";
+	IF v_total IS DISTINCT FROM v_debit THEN
+		RAISE EXCEPTION 'journal_lines: journal % has total % but its debits sum to %', NEW."journal_id", v_total, v_debit
+			USING ERRCODE = 'check_violation', CONSTRAINT = 'journal_lines_total_check';
 	END IF;
 	RETURN NULL;
 END;
