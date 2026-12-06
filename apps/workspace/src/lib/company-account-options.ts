@@ -6,14 +6,12 @@
 // these lists existed) shows as "Unknown account". The raw id is never shown. For the retired label to appear,
 // the caller must pass the list read with `includeRetired`; with active rows only, a retired value reads as
 // unknown.
+import type { CompanyBankAccount, Currency, ExpenseAccount } from '@bos/contracts';
 import {
   UNKNOWN_ACCOUNT_LABEL,
   companyBankAccountLabel,
   expenseAccountLabel,
-  type CompanyBankAccount,
-  type Currency,
-  type ExpenseAccount,
-} from '@bos/contracts';
+} from '@bos/contracts/constants';
 
 import type { ComboboxOption } from '@/components/ui/combobox-model';
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { VENDOR_KINDS, VENDOR_STATUSES } from '@bos/contracts';
+import { VENDOR_KINDS, VENDOR_STATUSES } from '@bos/contracts/constants';
 
 import { FilterBar, useFilterNavigation } from '@/components/ui/filter-bar';
 import { MultiSelect } from '@/components/ui/multi-select';

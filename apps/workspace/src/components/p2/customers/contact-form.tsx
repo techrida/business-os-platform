@@ -1,6 +1,7 @@
 'use client';
 
-import { DEFAULT_COUNTRY, type CountryCode, type PartyPhoneInput } from '@bos/contracts';
+import type { CountryCode, PartyPhoneInput } from '@bos/contracts';
+import { DEFAULT_COUNTRY } from '@bos/contracts/constants';
 import { useActionState, useEffect, useId, useRef, useState } from 'react';
 
 import { Alert } from '@/components/ui/alert';

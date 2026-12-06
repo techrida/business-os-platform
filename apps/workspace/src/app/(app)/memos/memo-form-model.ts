@@ -1,10 +1,7 @@
 // The memo form's data as plain functions, so the rules the screen depends on are unit-tested without a browser:
 // what the live paper is built from, and how a half-typed form becomes a saved working draft and back.
-import {
-  MEMO_MAX_RECOMMENDERS,
-  type MemoDirectory,
-  type MemoTemplateSnapshot,
-} from '@bos/contracts';
+import type { MemoDirectory, MemoTemplateSnapshot } from '@bos/contracts';
+import { MEMO_MAX_RECOMMENDERS } from '@bos/contracts/constants';
 
 import { todayInKathmandu } from '@/app/(app)/settings/format';
 import type { MemoDraftValues } from '@/lib/memo-working-draft-types';

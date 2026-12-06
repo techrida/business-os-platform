@@ -1088,6 +1088,20 @@
       "breakpoints": true
     },
     {
+      "idx": 715,
+      "version": "7",
+      "when": 1783000001715,
+      "tag": "0715_catalog_categories_items",
+      "breakpoints": true
+    },
+    {
+      "idx": 716,
+      "version": "7",
+      "when": 1783000001716,
+      "tag": "0716_catalog_item_prices",
+      "breakpoints": true
+    },
+    {
       "idx": 865,
       "version": "7",
       "when": 1783000001865,

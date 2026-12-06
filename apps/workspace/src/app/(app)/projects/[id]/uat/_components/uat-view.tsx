@@ -1,12 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import {
-  hasBlockingObservation,
-  type ApprovalRequestDto,
-  type UatObservationDto,
-  type UatSessionDto,
-} from '@bos/contracts';
+import type { ApprovalRequestDto, UatObservationDto, UatSessionDto } from '@bos/contracts';
+import { hasBlockingObservation } from '@bos/contracts/constants';
 import { useRouter } from 'next/navigation';
 import { downloadHref, previewHref, type FileView } from '@/components/p2/crm/verification-file';
 import { Badge } from '@/components/ui/badge';

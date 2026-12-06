@@ -8,6 +8,9 @@ import { InvoiceKindSchema, SettlementStatusSchema } from './invoicing.js';
 import { CurrencySchema, DecimalString, NprSnapshotSchema } from './money.js';
 import { NonNegativeDecimalString } from './quotations.js';
 
+import { PAYMENT_STATUSES, PAYMENT_METHODS } from './constants/receivables.js';
+export { PAYMENT_STATUSES, PAYMENT_METHODS } from './constants/receivables.js';
+
 const isoDateTime = z.iso.datetime({ offset: true });
 const isoDate = z.iso.date();
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -24,13 +27,6 @@ export type PositiveDecimalString = z.infer<typeof PositiveDecimalString>;
 // Statuses and vocabularies
 // ---------------------------------------------------------------------------------------------
 
-export const PAYMENT_STATUSES = [
-  'submitted',
-  'verified',
-  'rejected',
-  'withdrawn',
-  'reversed',
-] as const;
 export const PaymentStatusSchema = z.enum(PAYMENT_STATUSES);
 export type PaymentStatus = z.infer<typeof PaymentStatusSchema>;
 
@@ -43,7 +39,6 @@ export const PAYMENT_TRANSITIONS: Readonly<Record<PaymentStatus, readonly Paymen
   reversed: [],
 };
 
-export const PAYMENT_METHODS = ['bank_transfer', 'qr', 'wire', 'cheque', 'cash'] as const;
 export const PaymentMethodSchema = z.enum(PAYMENT_METHODS);
 export type PaymentMethod = z.infer<typeof PaymentMethodSchema>;
 

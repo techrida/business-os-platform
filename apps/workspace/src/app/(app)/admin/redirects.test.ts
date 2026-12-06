@@ -1,47 +1,40 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import nextConfig from '../../../../next.config';
 
-vi.mock('next/navigation', () => ({
-  redirect: (url: string) => {
-    throw new Error(`REDIRECT:${url}`);
-  },
-}));
+// The old /admin pages became static redirects in next.config.ts: Next answers them before any page renders, and a
+// config redirect keeps the query string, so an old link's filters still travel (checked in the browser by
+// e2e/p7/platform/lazy-editor.spec.ts).
+describe('/admin redirects to /settings', () => {
+  it('every old admin path redirects to its Settings page, temporarily', async () => {
+    const redirects = (await nextConfig.redirects?.()) ?? [];
+    const expected: ReadonlyArray<readonly [string, string]> = [
+      ['/admin', '/settings'],
+      ['/admin/access', '/settings/access'],
+      ['/admin/roles', '/settings/access/roles'],
+      ['/admin/settings', '/settings'],
+      ['/admin/users', '/settings/users'],
+      ['/admin/users/new', '/settings/users/new'],
+      ['/admin/workflows', '/settings/workflows'],
+      ['/admin/departments', '/settings/departments'],
+    ];
+    for (const [source, destination] of expected) {
+      expect(redirects, source).toContainEqual({ source, destination, permanent: false });
+    }
 
-const target = async (run: () => unknown): Promise<string> => {
-  try {
-    await run();
-  } catch (error) {
-    return error instanceof Error ? error.message : '';
-  }
-  return '';
-};
-
-describe('/admin pages forward to /settings', () => {
-  it.each([
-    ['./page', '/settings'],
-    ['./settings/page', '/settings'],
-    ['./users/new/page', '/settings/users/new'],
-    ['./departments/page', '/settings/departments'],
-    ['./access/page', '/settings/access'],
-    ['./roles/page', '/settings/access/roles'],
-    ['./workflows/page', '/settings/workflows'],
-  ])('%s', async (module, destination) => {
-    const { default: page } = (await import(module)) as { default: () => never };
-    expect(await target(page)).toBe(`REDIRECT:${destination}`);
-  });
-
-  it('keeps the user filters when forwarding the directory', async () => {
-    const { default: page } = await import('./users/page');
-    const run = (params: Record<string, string | string[]>) =>
-      target(() => page({ searchParams: Promise.resolve(params) }));
-    expect(await run({})).toBe('REDIRECT:/settings/users');
-    expect(await run({ q: 'asha', role: ['finance', 'sales'] })).toBe(
-      'REDIRECT:/settings/users?q=asha&role=finance&role=sales',
-    );
+    const pages = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+        entry.isDirectory()
+          ? pages(join(dir, entry.name))
+          : entry.name === 'page.tsx' || entry.name === 'layout.tsx'
+            ? [join(dir, entry.name)]
+            : [],
+      );
+    expect(existsSync(__dirname)).toBe(true);
+    expect(pages(__dirname)).toEqual([]);
   });
 });
 

@@ -6,14 +6,17 @@ import { z } from 'zod';
 
 import { CurrencySchema } from './money.js';
 
+export {
+  UNKNOWN_ACCOUNT_LABEL,
+  companyBankAccountLabel,
+  expenseAccountLabel,
+} from './constants/company-accounts.js';
+
 const text = (max: number) => z.string().trim().min(1).max(max);
 
 export const COMPANY_ACCOUNT_STATUSES = ['active', 'retired'] as const;
 export const CompanyAccountStatusSchema = z.enum(COMPANY_ACCOUNT_STATUSES);
 export type CompanyAccountStatus = z.infer<typeof CompanyAccountStatusSchema>;
-
-/** The label shown for an id that matches no row of the entity (an arbitrary GUID saved before these lists existed). */
-export const UNKNOWN_ACCOUNT_LABEL = 'Unknown account';
 
 // ---------------------------------------------------------------------------------------------
 // Company bank accounts (where payments leave from)
@@ -47,13 +50,6 @@ export type CreateCompanyBankAccountBody = z.infer<typeof CreateCompanyBankAccou
 export const RenameCompanyBankAccountBodySchema = z.strictObject({ name: text(120) });
 export type RenameCompanyBankAccountBody = z.infer<typeof RenameCompanyBankAccountBodySchema>;
 
-/** The picker label: "Nabil Bank ····1234 · NPR". `name` leads when it adds something to the bank name. */
-export function companyBankAccountLabel(
-  a: Pick<CompanyBankAccount, 'name' | 'bankName' | 'last4' | 'currency'>,
-): string {
-  return `${a.name} · ${a.bankName} ····${a.last4} · ${a.currency}`;
-}
-
 // ---------------------------------------------------------------------------------------------
 // Expense accounts (what a bill line is booked to)
 // ---------------------------------------------------------------------------------------------
@@ -76,6 +72,3 @@ export type CreateExpenseAccountBody = z.infer<typeof CreateExpenseAccountBodySc
 
 export const RenameExpenseAccountBodySchema = z.strictObject({ name: text(120) });
 export type RenameExpenseAccountBody = z.infer<typeof RenameExpenseAccountBodySchema>;
-
-export const expenseAccountLabel = (a: Pick<ExpenseAccount, 'code' | 'name'>): string =>
-  `${a.code} · ${a.name}`;

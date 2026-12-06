@@ -164,3 +164,17 @@
     font-size: max(16px, var(--font-size-body-small));
   }
 }
+
+/* The read-only copy shown while the editor's chunk loads: an empty slot the height of a toolbar button keeps the
+   toolbar, and so the whole box, the same height as the editor's. */
+.toolSlot {
+  display: inline-block;
+  width: 32px;
+  height: 32px;
+}
+
+@media (pointer: coarse) {
+  .toolSlot {
+    height: 40px;
+  }
+}
