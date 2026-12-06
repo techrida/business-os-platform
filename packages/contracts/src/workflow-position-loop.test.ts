@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   positionLoopOf,
   WorkflowRuleSchema,
+  WorkflowSpecSchema,
   WorkflowWriteSpecSchema,
   type WorkflowRule,
 } from './approvals';
@@ -54,5 +55,9 @@ describe('workflow position loop', () => {
         }),
       ]),
     );
+  });
+
+  it('the read schema still accepts a stored spec with a loop', () => {
+    expect(WorkflowSpecSchema.safeParse(loopSpec).success).toBe(true);
   });
 });
