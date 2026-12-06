@@ -36,7 +36,9 @@ export function webhookBackoffMinutes(failures: number): number {
 }
 
 export function cutLastError(text: string): string {
-  return text.length > WEBHOOK_LAST_ERROR_MAX ? text.slice(0, WEBHOOK_LAST_ERROR_MAX) : text;
+  // Postgres text cannot hold a zero byte, and a receiver's answer may carry one.
+  const clean = text.replaceAll('\u0000', '');
+  return clean.length > WEBHOOK_LAST_ERROR_MAX ? clean.slice(0, WEBHOOK_LAST_ERROR_MAX) : clean;
 }
 
 export function answerError(status: number, bodyText: string): string {

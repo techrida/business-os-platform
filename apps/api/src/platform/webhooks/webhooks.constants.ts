@@ -27,4 +27,7 @@ export const WEBHOOK_TEST_MESSAGE = 'Test delivery from Business OS';
 export const WEBHOOK_SIGNATURE_TOLERANCE_SECONDS = 300;
 export const WEBHOOK_DISABLED_REASON = 'Switched off after 20 deliveries in a row failed.';
 export const WEBHOOK_DELETED_ERROR = 'The webhook was deleted before this delivery was sent.';
+/** A waiting delivery whose event type the webhook no longer lists (review fix: never send an unsubscribed type). */
+export const WEBHOOK_TYPE_DROPPED_ERROR =
+  'The webhook stopped listening to this event type before this delivery was sent.';
 export const WEBHOOK_RECLAIMED_DEAD_ERROR = 'The sender stopped while sending, no attempts left.';

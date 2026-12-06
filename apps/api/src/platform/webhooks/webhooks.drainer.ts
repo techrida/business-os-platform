@@ -35,6 +35,7 @@ import {
   WEBHOOK_MAX_ATTEMPTS,
   WEBHOOK_RECLAIMED_DEAD_ERROR,
   WEBHOOK_STALE_CLAIM_MIN,
+  WEBHOOK_TYPE_DROPPED_ERROR,
   WEBHOOKS_DELIVER_JOB,
 } from './webhooks.constants';
 import { postSigned, type SignedPostOutcome, type WebhookOutbound } from './webhooks.outbound';
@@ -217,7 +218,17 @@ export class WebhookDrainer {
           WHERE d.tenant_id = ${scope.tenantId} AND d.status = 'pending'
             AND EXISTS (SELECT 1 FROM app.webhook_subscriptions s
                         WHERE s.tenant_id = d.tenant_id AND s.id = d.subscription_id AND s.deleted_at IS NOT NULL)`);
-        // 2. Claim. The lock is on d only: the webhook check is an EXISTS, not a join.
+        // 1c. End the waiting rows whose event type the webhook no longer lists: an edit after the fan-out must not send
+        // an unsubscribed payload to the receiver (review fix). No notice, no alert, no failure count.
+        await tx.execute(sql`
+          UPDATE app.webhook_deliveries d SET status = 'dead', claimed_at = NULL, last_error = ${WEBHOOK_TYPE_DROPPED_ERROR}
+          WHERE d.tenant_id = ${scope.tenantId} AND d.status = 'pending'
+            AND EXISTS (SELECT 1 FROM app.webhook_subscriptions s
+                        JOIN app.domain_events e ON e.tenant_id = d.tenant_id AND e.id = d.event_id
+                        WHERE s.tenant_id = d.tenant_id AND s.id = d.subscription_id AND s.deleted_at IS NULL
+                          AND NOT (e.type = ANY (s.event_types)))`);
+        // 2. Claim. The lock is on d only: the webhook check is an EXISTS, not a join. It checks the type again, for an
+        // edit that commits between 1c and here.
         const claimedRows = await tx.execute<ClaimedRow>(sql`
           UPDATE app.webhook_deliveries SET status = 'sending', claimed_at = ${nowText}::timestamptz,
             attempts = attempts + 1
@@ -226,8 +237,10 @@ export class WebhookDrainer {
             WHERE d.tenant_id = ${scope.tenantId} AND d.status = 'pending'
               AND d.next_attempt_at <= ${nowText}::timestamptz
               AND EXISTS (SELECT 1 FROM app.webhook_subscriptions s
+                          JOIN app.domain_events e ON e.tenant_id = d.tenant_id AND e.id = d.event_id
                           WHERE s.tenant_id = d.tenant_id AND s.id = d.subscription_id
-                            AND s.status = 'active' AND s.deleted_at IS NULL)
+                            AND s.status = 'active' AND s.deleted_at IS NULL
+                            AND e.type = ANY (s.event_types))
             ORDER BY d.next_attempt_at
             LIMIT ${WEBHOOK_CLAIM_BATCH}
             FOR UPDATE SKIP LOCKED)
