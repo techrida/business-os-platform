@@ -288,7 +288,7 @@ describe('remove a contact (C31)', () => {
           organizationId: a.organizationId,
           kind: 'note',
           subject: 'Met B',
-          customerId: customer.id,
+          // An activity names one subject (activities_one_subject_check): here the contact.
           contactId: second.id,
         })
         .returning({ id: activities.id }),
