@@ -1079,6 +1079,13 @@
       "when": 1783000001871,
       "tag": "0871_quotation_payment_term_snapshot",
       "breakpoints": true
+    },
+    {
+      "idx": 873,
+      "version": "7",
+      "when": 1783000001873,
+      "tag": "0873_payment_rejection_reason_shared",
+      "breakpoints": true
     }
   ]
 }
