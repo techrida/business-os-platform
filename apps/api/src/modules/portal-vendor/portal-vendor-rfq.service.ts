@@ -6,10 +6,11 @@
 // - the store limits every read to open RFQs the caller's own vendor is invited to in the acting entity; an uninvited,
 //   closed, cancelled, other-entity or unknown id is the same 404 (one body), so existence never leaks;
 // - every view is built by the strict mappers in portal-vendor-rfq.views.ts, never from a row.
-import type { VendorPortalRfqListItem, VendorPortalRfqView } from '@bos/contracts';
+import type { SignedLinkDto, VendorPortalRfqListItem, VendorPortalRfqView } from '@bos/contracts';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 
 import type { Principal } from '../../platform/authz/principal';
+import { DocumentsService } from '../../platform/documents/documents.service';
 import {
   assertVendorCaller,
   assertVendorCapability,
@@ -29,6 +30,7 @@ export class VendorPortalRfqService {
     private readonly caller: VendorPortalCaller,
     @Inject(VENDOR_PORTAL_STORE) private readonly vendors: VendorPortalStore,
     @Inject(VENDOR_PORTAL_RFQ_STORE) private readonly store: VendorPortalRfqStore,
+    private readonly documents: DocumentsService,
   ) {}
 
   /** The open RFQs the caller's vendor is invited to in the acting entity. */
@@ -42,7 +44,29 @@ export class VendorPortalRfqService {
     const p = await this.access();
     const found = await this.store.loadOpenRfq(p, id);
     if (found === undefined) throw notFound();
-    return toRfqView(found.rfq, found.lines);
+    const files = await this.store.listCleanFiles(found.scope, id);
+    return toRfqView(found.rfq, found.lines, files);
+  }
+
+  /** A 60 s link to one clean file shared on an open RFQ the caller's vendor is invited to; the one 404 otherwise. */
+  async fileLink(rfqId: string, documentId: string): Promise<SignedLinkDto> {
+    const p = await this.access();
+    const found = await this.store.loadOpenRfq(p, rfqId);
+    if (found === undefined) throw notFound();
+    const file = (await this.store.listCleanFiles(found.scope, rfqId)).find(
+      (f) => f.documentId === documentId,
+    );
+    if (file === undefined) throw notFound();
+    try {
+      return await this.documents.issueLinkForOwner(
+        found.scope,
+        { ownerType: file.ownerType, ownerId: file.ownerId },
+        documentId,
+      );
+    } catch (error) {
+      if (error instanceof NotFoundException) throw notFound();
+      throw error;
+    }
   }
 
   /**

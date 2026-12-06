@@ -16,10 +16,19 @@ import {
   getCustomer,
   grantCustomerPortalAccess,
   listCustomers,
+  removeContact,
+  setRemindersOptOut,
+  updateContact,
   updateCustomer,
 } from './api';
 import { duplicateQueries, matchDuplicates, type DuplicateMatch } from './duplicate-check';
-import type { ContactFormState, CustomerFormState, PortalInviteState } from './form-state';
+import type {
+  ContactFormState,
+  CustomerFormState,
+  OptOutState,
+  PortalInviteState,
+  RemoveContactState,
+} from './form-state';
 import {
   CONTACT_EMAIL_REQUIRED,
   CUSTOMER_FIELDS,
@@ -228,6 +237,7 @@ export async function addContactAction(
     email: text(form, 'email'),
     country: text(form, 'country'),
     isPrimary: text(form, 'isPrimary') === 'on',
+    receivesBilling: text(form, 'receivesBilling') === 'on',
   };
   // The page says whether the customer still lacks a contact with an email; the API decides anyway.
   const parsed = parseContact(values, readPhoneRows(form, 'phones'), {
@@ -267,6 +277,159 @@ export async function addContactAction(
     saved: `${parsed.data.fullName} was added.`,
     contactId: created.id,
     savedCount: prev.savedCount + 1,
+  };
+}
+
+const CONTACT_REMOVED = 'This contact was removed. Reload the page.';
+const KEEP_PRIMARY = 'Choose another primary contact first.';
+const CONTACT_CHANGED = 'Someone changed this contact. Reload the page and try again.';
+const OPT_OUT_REASON = 'Say why reminders should stop.';
+
+/** The row version a form carries in its hidden `expectedVersion`; null when it is missing or not a positive integer. */
+function versionOf(form: FormData): number | null {
+  const raw = text(form, 'expectedVersion');
+  return /^[1-9][0-9]{0,8}$/.test(raw) ? Number(raw) : null;
+}
+
+/**
+ * Edit one contact (C31, `PATCH /v1/customers/:id/contacts/:contactId`). The same fields and checks as adding one.
+ * Only a tick on "Make this the main contact" is sent: the main contact's own box is locked, and leaving another
+ * contact's box empty changes nothing. A blank email or job title keeps the stored value (they cannot be cleared).
+ */
+export async function updateContactAction(
+  prev: ContactFormState,
+  form: FormData,
+): Promise<ContactFormState> {
+  const customerId = text(form, 'customerId');
+  const contactId = text(form, 'contactId');
+  const expectedVersion = versionOf(form);
+  const key = prev.key;
+  const same = { savedCount: prev.savedCount };
+  if (!isGuid(customerId) || !isGuid(contactId) || expectedVersion === null) {
+    return { key, errors: {}, error: INCOMPLETE, ...same };
+  }
+  const session = await requireStaffSession(`/customers/${customerId}`);
+  if (!hasGrant(await getGrants(session), 'customer.write')) {
+    return { key, errors: {}, error: NO_WRITE, ...same };
+  }
+
+  const values: ContactValues = {
+    fullName: text(form, 'fullName'),
+    title: text(form, 'title'),
+    email: text(form, 'email'),
+    country: text(form, 'country'),
+    isPrimary: text(form, 'isPrimary') === 'on',
+    receivesBilling: text(form, 'receivesBilling') === 'on',
+  };
+  const parsed = parseContact(values, readPhoneRows(form, 'phones'), {
+    requireEmail: text(form, 'requireEmail') === 'yes',
+  });
+  if (!parsed.ok) return { key, errors: parsed.errors, ...same };
+  const { isPrimary, ...fields } = parsed.data;
+
+  try {
+    await updateContact(session, customerId, contactId, {
+      ...fields,
+      ...(isPrimary ? { isPrimary: true } : {}),
+      expectedVersion,
+    });
+  } catch (err) {
+    const code = apiCodeOf(err);
+    if (code === 'contact_removed') return { key, errors: {}, error: CONTACT_REMOVED, ...same };
+    if (code === 'last_primary_contact') return { key, errors: {}, error: KEEP_PRIMARY, ...same };
+    if (code === 'primary_contact_exists') {
+      revalidatePath(`/customers/${customerId}`);
+      return {
+        key,
+        errors: {},
+        primaryTaken: 'This customer already has a main contact. Untick it and save again.',
+        ...same,
+      };
+    }
+    if (code === 'conflict') return { key, errors: {}, error: CONTACT_CHANGED, ...same };
+    return { key, errors: {}, error: failureOf(err).message, ...same };
+  }
+
+  revalidatePath(`/customers/${customerId}`);
+  return {
+    key,
+    errors: {},
+    saved: `${parsed.data.fullName} was saved.`,
+    contactId,
+    savedCount: prev.savedCount + 1,
+  };
+}
+
+/** Remove one contact (C31, `POST /v1/customers/:id/contacts/:contactId/remove`). Its row stays for old records. */
+export async function removeContactAction(
+  _prev: RemoveContactState,
+  form: FormData,
+): Promise<RemoveContactState> {
+  const customerId = text(form, 'customerId');
+  const contactId = text(form, 'contactId');
+  const expectedVersion = versionOf(form);
+  if (!isGuid(customerId) || !isGuid(contactId) || expectedVersion === null) {
+    return { error: INCOMPLETE };
+  }
+  const session = await requireStaffSession(`/customers/${customerId}`);
+  if (!hasGrant(await getGrants(session), 'customer.write')) return { error: NO_WRITE };
+
+  try {
+    await removeContact(session, customerId, contactId, { expectedVersion });
+  } catch (err) {
+    const code = apiCodeOf(err);
+    if (code === 'last_primary_contact') return { error: KEEP_PRIMARY };
+    // Already gone: someone removed it first, which is what this person wanted.
+    if (code !== 'contact_removed') {
+      return { error: code === 'conflict' ? CONTACT_CHANGED : failureOf(err).message };
+    }
+  }
+  revalidatePath(`/customers/${customerId}`);
+  return { done: true };
+}
+
+/**
+ * Stop or restart automatic payment reminders for a customer (C31, `PUT /v1/customers/:id/reminders-opt-out`).
+ * Stopping needs a reason, checked here before any call; the API decides who may (Finance grants).
+ */
+export async function setRemindersOptOutAction(
+  _prev: OptOutState,
+  form: FormData,
+): Promise<OptOutState> {
+  const customerId = text(form, 'customerId');
+  const expectedVersion = versionOf(form);
+  const optOut = text(form, 'optOut') === 'on';
+  const reason = text(form, 'reason').trim();
+  if (!isGuid(customerId) || expectedVersion === null) return { error: INCOMPLETE };
+  if (optOut && reason === '') return { errors: { reason: OPT_OUT_REASON } };
+  if (reason.length > 500) {
+    return { errors: { reason: 'Keep the reason under 500 characters.' } };
+  }
+  const session = await requireStaffSession(`/customers/${customerId}`);
+
+  try {
+    await setRemindersOptOut(
+      session,
+      customerId,
+      optOut ? { optOut, reason, expectedVersion } : { optOut, expectedVersion },
+    );
+  } catch (err) {
+    const code = apiCodeOf(err);
+    if (code === 'opt_out_reason_required') return { errors: { reason: OPT_OUT_REASON } };
+    if (code === 'conflict') {
+      return { error: 'Someone changed this customer. Reload the page and try again.' };
+    }
+    const failure = failureOf(err);
+    if (failure.status === 403) {
+      return { error: 'Your roles do not let you change reminders for this customer.' };
+    }
+    return { error: failure.message };
+  }
+  revalidatePath(`/customers/${customerId}`);
+  return {
+    saved: optOut
+      ? 'Automatic reminders are off for this customer.'
+      : 'Automatic reminders are on for this customer.',
   };
 }
 

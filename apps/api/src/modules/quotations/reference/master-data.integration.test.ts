@@ -19,7 +19,7 @@ import {
 } from '@bos/contracts';
 import { resolveTaxCode } from '@bos/money-rules';
 import { createTenantWithEntity, salesLineSuggestions, taxCodes } from '@bos/db';
-import { type INestApplication } from '@nestjs/common';
+import { ForbiddenException, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { and, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -48,6 +48,8 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 let h: Harness;
 let app: INestApplication;
 let baseUrl: string;
+/** The editor check the faked caller runs; a test swaps it to act as a caller without the grant. */
+let editorCheck: () => void = () => undefined;
 
 const shift = (day: string, delta: number): string => {
   const d = new Date(`${day}T00:00:00Z`);
@@ -64,7 +66,7 @@ beforeAll(async () => {
       const { scope, actor } = h.caller.current();
       return { scope, actor };
     },
-    assertEditor: () => undefined,
+    assertEditor: () => editorCheck(),
   } as unknown as MasterDataCaller;
   const masterData = new MasterDataService(h.db, new AuditService(h.db), caller);
   const reference = new ReferenceService(h.db, { tenantId: () => h.tenantId }, {
@@ -254,6 +256,72 @@ describe('tax codes', () => {
         expectedVersion: 1,
       });
     expect(res.status).toBe(404);
+  });
+});
+
+describe('cancelling a scheduled tax change (R-44)', () => {
+  it('cancelling a scheduled change restores the earlier rate', async () => {
+    const created = await request(baseUrl).post('/v1/admin/tax-codes').send({
+      code: 'K2VAT',
+      name: 'VAT 13%',
+      kind: 'vat',
+      rate: '13',
+      creditable: true,
+      effectiveFrom: today,
+    });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const first = code(created.body);
+    const changed = await request(baseUrl)
+      .post('/v1/admin/tax-codes/K2VAT/changes')
+      .send({
+        name: 'VAT 15%',
+        rate: '15',
+        creditable: true,
+        effectiveFrom: shift(today, 1),
+        expectedPeriodId: first.latest.id,
+        expectedVersion: first.latest.version,
+      });
+    expect(changed.status, JSON.stringify(changed.body)).toBe(201);
+    const scheduled = code(changed.body).latest;
+    const body = { expectedPeriodId: scheduled.id, expectedVersion: scheduled.version };
+
+    editorCheck = () => {
+      throw new ForbiddenException({ code: 'forbidden', message: 'Forbidden' });
+    };
+    try {
+      const forbidden = await request(baseUrl)
+        .post('/v1/admin/tax-codes/K2VAT/changes/cancel')
+        .send(body);
+      expect(forbidden.status).toBe(403);
+    } finally {
+      editorCheck = () => undefined;
+    }
+    const untouched = z
+      .array(AdminTaxCodeSchema)
+      .parse((await request(baseUrl).get('/v1/admin/tax-codes')).body)
+      .find((c) => c.code === 'K2VAT')!;
+    expect(untouched.periods).toHaveLength(2);
+
+    const res = await request(baseUrl).post('/v1/admin/tax-codes/K2VAT/changes/cancel').send(body);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const after = code(res.body);
+    expect(after.periods.map((p) => [p.rate, p.effectiveTo])).toEqual([['13', null]]);
+    expect(after.endsOn).toBeNull();
+    const events = await new AuditService(h.db).list(h.scopeA, {
+      entityId: scheduled.id,
+      limit: 10,
+    });
+    expect(events.map((e) => e.action)).toContain('tax_code.change_cancelled');
+
+    const again = await request(baseUrl)
+      .post('/v1/admin/tax-codes/K2VAT/changes/cancel')
+      .send(body);
+    expect(again.status).toBe(409);
+    const unchanged = z
+      .array(AdminTaxCodeSchema)
+      .parse((await request(baseUrl).get('/v1/admin/tax-codes')).body)
+      .find((c) => c.code === 'K2VAT')!;
+    expect(unchanged.periods).toEqual(after.periods);
   });
 });
 

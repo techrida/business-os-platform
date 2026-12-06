@@ -13,6 +13,7 @@ import {
   AdminPaymentTermSchema,
   type AdminTaxCode,
   AdminTaxCodeSchema,
+  type CancelTaxCodeChangeBody,
   type ChangeTaxCodeBody,
   type CreatePaymentTermBody,
   type CreateTaxCodeBody,
@@ -64,6 +65,20 @@ export function retireTaxCode(
   return call(
     session,
     `/v1/admin/tax-codes/${seg(code)}/retire`,
+    AdminTaxCodeSchema,
+    json('POST', body),
+  );
+}
+
+/** Removes a rate change that has not started; the earlier rate stays in force. */
+export function cancelTaxCodeChange(
+  session: Session,
+  code: string,
+  body: CancelTaxCodeChangeBody,
+): Promise<AdminTaxCode> {
+  return call(
+    session,
+    `/v1/admin/tax-codes/${seg(code)}/changes/cancel`,
     AdminTaxCodeSchema,
     json('POST', body),
   );

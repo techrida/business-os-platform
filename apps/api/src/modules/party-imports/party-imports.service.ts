@@ -283,6 +283,7 @@ export class PartyImportsService {
             // The first number of the cell is the primary one (parsePhonesCell).
             phones: storedPhones(v.contact_phones),
             isPrimary: true,
+            receivesBilling: false,
           },
           now,
         );

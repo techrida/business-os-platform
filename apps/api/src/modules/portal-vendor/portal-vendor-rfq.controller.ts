@@ -2,7 +2,7 @@
 // PV1's so that unit's routes stay as they were. Thin on purpose: every rule is in VendorPortalRfqService. Each route
 // needs `portal.vendor.read` (route level); the service then refuses any caller that is not a vendor with the full
 // capability (403) and answers one 404 body for any RFQ that is not open and the caller's.
-import type { VendorPortalRfqListItem, VendorPortalRfqView } from '@bos/contracts';
+import type { SignedLinkDto, VendorPortalRfqListItem, VendorPortalRfqView } from '@bos/contracts';
 import { Controller, Get, Param, ParseUUIDPipe } from '@nestjs/common';
 
 import { Can } from '../../platform/authz/decorators';
@@ -24,5 +24,15 @@ export class VendorPortalRfqController {
   @Can('portal.vendor.read')
   getRfq(@Param('id', ParseUUIDPipe) id: string): Promise<VendorPortalRfqView> {
     return this.rfqs.getRfq(id);
+  }
+
+  /** 200 with a 60 s link to one clean shared file; 404 for an uninvited vendor, a closed RFQ or any other file. */
+  @Get('rfqs/:id/attachments/:docId/link')
+  @Can('portal.vendor.read')
+  fileLink(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('docId', ParseUUIDPipe) docId: string,
+  ): Promise<SignedLinkDto> {
+    return this.rfqs.fileLink(id, docId);
   }
 }

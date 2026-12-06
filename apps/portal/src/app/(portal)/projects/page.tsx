@@ -5,6 +5,8 @@ import { redirect } from 'next/navigation';
 import { FilteredEmpty } from '@/components/portal/filtered-empty';
 import { ListFilters } from '@/components/portal/list-filters';
 import styles from '@/components/portal/page.module.css';
+import { PortalTabs } from '@/components/portal/portal-tabs';
+import { PROJECT_TABS } from '@/components/portal/project-tabs';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ApiError } from '@/lib/api';
@@ -57,6 +59,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
       <div className={styles.head}>
         <h1 className={styles.title}>Your projects</h1>
       </div>
+      <PortalTabs label="Projects" tabs={PROJECT_TABS} />
       {projects.length === 0 ? (
         <EmptyState title="No projects yet" icon="briefcase">
           Projects shared with your company will appear here.

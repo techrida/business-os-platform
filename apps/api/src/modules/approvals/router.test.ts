@@ -1265,6 +1265,16 @@ describe('route: reasons fill {fact} placeholders from the request facts', () =>
     ).toBe('{obj} {list} {nothing}');
   });
 
+  it('never renders the margin facts into a reason, so the margin cannot reach an approver (R-81)', () => {
+    expect(
+      loose('Margin {marginPct}% and {marginKnown}; NPR {marginPct} {effectiveDiscountPct}', {
+        ...over,
+        marginPct: '14.9990',
+        marginKnown: true,
+      }),
+    ).toBe('Margin {marginPct}% and {marginKnown}; NPR {marginPct} 13');
+  });
+
   it('reads nested facts, strings and booleans, and does not expand values twice', () => {
     expect(
       loose('{customer.tier} {flag} {note}', {

@@ -70,6 +70,7 @@ function leadRow(over: Partial<LeadRow> = {}): LeadRow {
     heldFromStage: null,
     createdByUserId: null,
     convertedOpportunityId: null,
+    sourceKey: null,
     version: 1,
     createdAt: at,
     updatedAt: at,

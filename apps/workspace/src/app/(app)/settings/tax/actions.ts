@@ -1,6 +1,7 @@
 'use server';
 
 import {
+  CancelTaxCodeChangeBodySchema,
   ChangeTaxCodeBodySchema,
   CreateTaxCodeBodySchema,
   RetireTaxCodeBodySchema,
@@ -8,7 +9,12 @@ import {
 } from '@bos/contracts';
 import { revalidatePath } from 'next/cache';
 
-import { changeTaxCode, createTaxCode, retireTaxCode } from '@/lib/api-master-data';
+import {
+  cancelTaxCodeChange,
+  changeTaxCode,
+  createTaxCode,
+  retireTaxCode,
+} from '@/lib/api-master-data';
 
 import { fail, ok, type ActionState } from '../action-state';
 import { describeError } from '../admin-errors';
@@ -109,4 +115,26 @@ export async function retireTaxCodeAction(
   }
   revalidatePath(PATH);
   return ok(`${parsedCode.data} is not offered from ${parsed.data.effectiveTo}.`);
+}
+
+/** Removes the code's scheduled rate change (R-44); the dialog sends the latest period it showed. */
+export async function cancelTaxCodeChangeAction(
+  code: string,
+  expected: { expectedPeriodId: string; expectedVersion: number },
+): Promise<ActionState> {
+  const session = await requireSection('tax');
+  const parsedCode = TaxCodeCodeSchema.safeParse(code);
+  const parsed = CancelTaxCodeChangeBodySchema.safeParse({
+    expectedPeriodId: expected.expectedPeriodId,
+    expectedVersion: expected.expectedVersion,
+  });
+  if (!parsedCode.success) return fail('That tax code no longer exists. Reload the page.');
+  if (!parsed.success) return fail(firstIssue(parsed.error.issues));
+  try {
+    await cancelTaxCodeChange(session, parsedCode.data, parsed.data);
+  } catch (error) {
+    return refused(error);
+  }
+  revalidatePath(PATH);
+  return ok(`${parsedCode.data} keeps its current rate.`);
 }

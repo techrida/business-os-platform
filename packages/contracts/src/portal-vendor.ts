@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { CurrencySchema, DecimalString } from './money.js';
 import { type PoStatus } from './procurement.js';
 import { NonNegativeDecimalString } from './quotations.js';
+import { VendorPortalRfqFileSchema } from './supply/rfq-attachments.js';
 import {
   AddVendorKycDocumentBodySchema,
   BankAccountStatusSchema,
@@ -168,6 +169,8 @@ export const VendorPortalRfqViewSchema = z.strictObject({
       quantity: z.string(),
     }),
   ),
+  /** Files the buyer shared with the invited vendors; only clean ones, by file name. */
+  files: z.array(VendorPortalRfqFileSchema),
 });
 export type VendorPortalRfqView = z.infer<typeof VendorPortalRfqViewSchema>;
 

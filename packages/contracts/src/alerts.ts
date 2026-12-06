@@ -16,6 +16,8 @@ export const ALERT_RULES = [
   // X-S04: a webhook delivery turned dead (raised by the delivery drainer).
   'webhooks.dead',
   'integrations.dead',
+  // X-G02: the weekly restore drill failed, or none finished for 8 days.
+  'restore_drill.failed',
 ] as const;
 
 export type AlertRule = (typeof ALERT_RULES)[number];
@@ -35,6 +37,7 @@ export const ALERT_RULE_LABELS: Record<AlertRule, string> = {
   'storage.growth': 'Stored files are growing fast',
   'webhooks.dead': 'A webhook delivery failed every retry',
   'integrations.dead': 'A call to a connected service failed every retry',
+  'restore_drill.failed': 'The weekly restore drill failed or did not run',
 };
 
 /** The longest webhook address the page accepts. Sealed and base64-encoded it stays under the 2000 of the setting. */

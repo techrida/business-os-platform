@@ -20,6 +20,9 @@ import {
   LEAD_TRANSITIONS,
   LeadStageChangeBodySchema,
   LeadIngestBodySchema,
+  RemoveContactBodySchema,
+  SetRemindersOptOutBodySchema,
+  UpdateContactBodySchema,
   OPPORTUNITY_STAGES,
   OPPORTUNITY_TRANSITIONS,
   OpportunityStageChangeBodySchema,
@@ -107,6 +110,45 @@ describe('CreateContactBodySchema and ContactWithEmailBodySchema', () => {
         country: 'NP',
       }).success,
     ).toBe(true);
+  });
+});
+
+describe('C31 contact and opt-out bodies', () => {
+  it('defaults the billing flag, needs a version to edit or remove, and a real reason to opt out', () => {
+    expect(CreateContactBodySchema.parse({ fullName: 'A', country: 'NP' }).receivesBilling).toBe(
+      false,
+    );
+    expect(
+      UpdateContactBodySchema.safeParse({ expectedVersion: 1, receivesBilling: true }).success,
+    ).toBe(true);
+    expect(UpdateContactBodySchema.safeParse({}).success).toBe(false);
+    expect(UpdateContactBodySchema.safeParse({ expectedVersion: 1, email: null }).success).toBe(
+      false,
+    );
+    expect(RemoveContactBodySchema.safeParse({ expectedVersion: 1, extra: true }).success).toBe(
+      false,
+    );
+    expect(
+      SetRemindersOptOutBodySchema.safeParse({
+        optOut: true,
+        reason: 'Pays by standing order',
+        expectedVersion: 2,
+      }).success,
+    ).toBe(true);
+    expect(
+      SetRemindersOptOutBodySchema.safeParse({ optOut: false, expectedVersion: 2 }).success,
+    ).toBe(true);
+    expect(
+      SetRemindersOptOutBodySchema.safeParse({ optOut: true, reason: '   ', expectedVersion: 2 })
+        .success,
+    ).toBe(false);
+    expect(
+      SetRemindersOptOutBodySchema.safeParse({
+        optOut: true,
+        reason: 'x'.repeat(501),
+        expectedVersion: 2,
+      }).success,
+    ).toBe(false);
   });
 });
 
