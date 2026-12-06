@@ -1076,11 +1076,12 @@ describe('the sealed login cookie (X-C07)', () => {
     };
     for (const method of ['set', 'eval'] as const) {
       const real = redis[method].bind(redis) as (...args: unknown[]) => Promise<unknown>;
-      vi.spyOn(redis, method).mockImplementation(((...args: unknown[]) =>
+      vi.spyOn(redis, method).mockImplementation((...args: unknown[]) =>
         real(...args).then(async (reply) => {
           await check();
           return reply;
-        })) as never);
+        }),
+      );
     }
     void completeLogin(callbackFor(state), binding);
     const twin = await completeLogin(callbackFor(state), binding).catch((e: unknown) => e);
