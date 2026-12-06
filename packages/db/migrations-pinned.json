@@ -173,6 +173,7 @@
   "0725_rfq_attachments.sql": "0c3ed97a3541db36dc226e7652ec2fe9377719743c696ccc2842b7eac907047e",
   "0726_vendor_quotation_revisions.sql": "014aa83bda87f2838da0e444f6a7da213959b2433b753fe98def34ae72cc337e",
   "0730_purchase_order_terms.sql": "d75711db90f7d970dc2d9aaef1a7a773709c500f10980b7191501442de2f1414",
+  "0850_record_comments.sql": "502fbf57057a6e4786226f46d8cc7e0d8aacd7a05e9da54723aa3c42a909c8c6",
   "0855_report_views_pipeline_quotations.sql": "6972e1c8043f316ca75d5021c7974d026ef1112870a795da6c3e79d54da37b60",
   "0860_quotation_terms_facts.sql": "a8c3bbb6c49f275118b365f3b40ecdbeb1566307642903cb0959dde4ff2102cb",
   "0861_quotation_route_extra_triggers.sql": "9c96606d1f8e9d87a7969d1617d65e526e20a252bd31fe2125021f8034ef05bf",
@@ -182,5 +183,6 @@
   "0871_quotation_payment_term_snapshot.sql": "a95c37662771f2b29d72801bff0f1db1f4604e36d75bd2d1c0da9b17d54c3eb6",
   "0872_sales_default_schedule_by_kind.sql": "13d13d138c3245da7f817bff520c7884bba6ade34ce798870707177ac2ef2700",
   "0873_payment_rejection_reason_shared.sql": "2f9b0dd25e4fc75509c4db2d79fd6de974a2cb0cdea1ff9a2b27622b48591ccd",
-  "0885_invoice_holds.sql": "8c156d966563e823232086fc382a7cd35b2ccf1b81c1a4d254b22a57535c880b"
+  "0885_invoice_holds.sql": "8c156d966563e823232086fc382a7cd35b2ccf1b81c1a4d254b22a57535c880b",
+  "0890_quotation_evidence_files.sql": "0b5c25714790dc2782331ecd79ebe812b742220de6fff95f6954fb48dc5f49cc"
 }

@@ -12,7 +12,7 @@ import { and, asc, desc, eq } from 'drizzle-orm';
 import { can } from '../../../platform/authz/can';
 import { DB, type Db } from '../../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../../platform/db/idempotency';
-import { withTx, type DbTransaction, type TxOptions, type TxScope } from '../../../platform/db/tx';
+import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../../platform/db/tx';
 import { EmployeesCaller } from '../employees.caller';
 import type { Principal } from '../../../platform/authz/principal';
 import { employeeResource } from '../employees.rules';
@@ -20,8 +20,6 @@ import { EmployeesService } from '../employees.service';
 import { employeeRefFor } from './employee-ref';
 import { exitedEmployee } from './position-assignments.service';
 import { mapStructureDbError } from './structure.errors';
-
-const READ_TX: TxOptions = { audit: 'lazy' };
 
 type ManagerRow = typeof employeeManagerAssignments.$inferSelect;
 
@@ -56,7 +54,7 @@ export class ManagerAssignmentsService {
         for (const row of rows) items.push(await this.toManagerDto(tx, scope, row, principal));
         return items;
       },
-      READ_TX,
+      READ_ONLY,
     );
   }
 
