@@ -73,7 +73,10 @@ test('p7 live badge: badges update within 2 s of a submit and of a decision', as
       await rejection
         .getByLabel('Reason for rejection', { exact: true })
         .fill('Rejected by the live badge spec.');
-      await rejection.locator('footer').getByRole('button', { name: 'Reject', exact: true }).click();
+      await rejection
+        .locator('footer')
+        .getByRole('button', { name: 'Reject', exact: true })
+        .click();
       await page.waitForURL(/\/inbox\?decided=reject/, { timeout: 30_000 });
 
       await expect(bell(sales.page)).toHaveAccessibleName(

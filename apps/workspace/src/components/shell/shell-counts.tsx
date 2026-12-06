@@ -182,43 +182,46 @@ export function ShellCountsProvider({
     }));
   }, [store, initialInbox, initialNotifications]);
 
-  const refresh = useCallback(async function read(): Promise<void> {
-    if (document.hidden || signedOut.current || inFlight.current || marksOut.current > 0) return;
-    inFlight.current = true;
-    lastReadAt.current = Date.now();
-    const generation = ++latest.current;
-    try {
-      const res = await fetch(SHELL_COUNTS_URL, {
-        cache: 'no-store',
-        signal: AbortSignal.timeout(READ_TIMEOUT_MS),
-      });
-      // An answer that a newer read or a fresher layout number outranks is dropped, a 401 included.
-      if (generation !== latest.current) return;
-      if (res.status === 401) {
-        signedOut.current = true;
-        store.update((s) => ({ ...s, signedOut: true }));
-        return;
+  const refresh = useCallback(
+    async function read(): Promise<void> {
+      if (document.hidden || signedOut.current || inFlight.current || marksOut.current > 0) return;
+      inFlight.current = true;
+      lastReadAt.current = Date.now();
+      const generation = ++latest.current;
+      try {
+        const res = await fetch(SHELL_COUNTS_URL, {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+        });
+        // An answer that a newer read or a fresher layout number outranks is dropped, a 401 included.
+        if (generation !== latest.current) return;
+        if (res.status === 401) {
+          signedOut.current = true;
+          store.update((s) => ({ ...s, signedOut: true }));
+          return;
+        }
+        if (!res.ok) return;
+        const data = (await res.json()) as { inbox?: unknown; notifications?: unknown };
+        if (generation !== latest.current) return;
+        const inbox = knownCount(data.inbox);
+        const notifications = knownCount(data.notifications);
+        store.update((s) => ({
+          ...s,
+          inbox: inbox ?? s.inbox,
+          notifications: notifications ?? s.notifications,
+        }));
+      } catch {
+        // Offline or API restarting: keep the last counts and try again at the next tick.
+      } finally {
+        inFlight.current = false;
+        if (readAgain.current) {
+          readAgain.current = false;
+          void read();
+        }
       }
-      if (!res.ok) return;
-      const data = (await res.json()) as { inbox?: unknown; notifications?: unknown };
-      if (generation !== latest.current) return;
-      const inbox = knownCount(data.inbox);
-      const notifications = knownCount(data.notifications);
-      store.update((s) => ({
-        ...s,
-        inbox: inbox ?? s.inbox,
-        notifications: notifications ?? s.notifications,
-      }));
-    } catch {
-      // Offline or API restarting: keep the last counts and try again at the next tick.
-    } finally {
-      inFlight.current = false;
-      if (readAgain.current) {
-        readAgain.current = false;
-        void read();
-      }
-    }
-  }, [store]);
+    },
+    [store],
+  );
 
   const lowerNotifications = useCallback(
     (by: number, settled?: Promise<unknown>) => {

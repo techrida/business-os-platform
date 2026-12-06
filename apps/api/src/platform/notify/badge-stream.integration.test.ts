@@ -126,7 +126,7 @@ afterAll(async () => {
 });
 
 describe('BadgeStreamService', () => {
-  it('a committed notification reaches its person\'s listener, a rolled-back one does not', async () => {
+  it("a committed notification reaches its person's listener, a rolled-back one does not", async () => {
     const a = listen(ids.a);
     const b = listen(ids.b);
     try {
