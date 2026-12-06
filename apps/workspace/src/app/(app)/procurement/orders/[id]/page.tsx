@@ -8,6 +8,7 @@ import type { NumberSystems } from '@bos/locale';
 
 import { isGuid } from '@/components/p2/customers/format';
 import { DeliveryNoticesPanel } from '@/components/supply/delivery-notices-panel';
+import { PoAcknowledgementPanel } from '@/components/supply/po-acknowledgement-panel';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { LinkButton } from '@/components/ui/button';
@@ -614,6 +615,7 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
 
       <Lines numberSystems={numberSystems} po={po} progress={progress} />
       <DeliveryNoticesPanel purchaseOrderId={po.id} can={allowed} />
+      <PoAcknowledgementPanel purchaseOrderId={po.id} can={allowed} />
       {closedToReader(versions) ? null : (
         <Versions
           numberSystems={numberSystems}
