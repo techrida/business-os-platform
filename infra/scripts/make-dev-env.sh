@@ -42,27 +42,15 @@ ensure ZITADEL_DB_PASSWORD "$(r 16)"
 ensure ZITADEL_MASTERKEY "$(r 16)"
 ensure ZITADEL_LOGIN_COOKIE_SECRET "$(r 32)"
 ensure ZITADEL_ADMIN_PASSWORD "Bos-$(r 8)-Aa1#"
-# The host-side database URLs carry the two role passwords. Replace the .env.example placeholders with the real
+# The host-side database URLs carry the three role passwords. Replace the .env.example placeholders with the real
 # values; a URL the operator already changed stays as it is.
 owner_pw=$(grep '^BOS_DB_OWNER_PASSWORD=' .env | head -n1 | cut -d= -f2-)
 app_pw=$(grep '^BOS_DB_APP_PASSWORD=' .env | head -n1 | cut -d= -f2-)
 system_pw=$(grep '^BOS_DB_SYSTEM_PASSWORD=' .env | head -n1 | cut -d= -f2-)
 sed -i \
   -e "s|^\(DATABASE_URL=postgresql://bos_app:\)dev-app-pw@|\1${app_pw}@|" \
-  -e "s|^\(DATABASE_MIGRATE_URL=postgresql://bos_owner:\)dev-owner-pw@|\1${owner_pw}@|" .env
-# The system URL is rewritten with shell builtins only, so the password of the role that skips row-level security never
-# appears in a process's arguments (sed above still takes the two older passwords on its command line).
-system_tmp=$(mktemp)
-while IFS= read -r line || [ -n "$line" ]; do
-  case $line in
-    DATABASE_SYSTEM_URL=postgresql://bos_system:dev-system-pw@*)
-      line="DATABASE_SYSTEM_URL=postgresql://bos_system:${system_pw}@${line#*dev-system-pw@}" ;;
-  esac
-  printf '%s\n' "$line"
-done < .env > "$system_tmp"
-cat "$system_tmp" > .env
-rm -f "$system_tmp"
-unset system_pw
+  -e "s|^\(DATABASE_MIGRATE_URL=postgresql://bos_owner:\)dev-owner-pw@|\1${owner_pw}@|" \
+  -e "s|^\(DATABASE_SYSTEM_URL=postgresql://bos_system:\)dev-system-pw@|\1${system_pw}@|" .env
 
 # Session encryption key (32 random bytes, base64) and its id. Not read by the apps yet.
 ensure SESSION_ENC_KEY "$(openssl rand -base64 32)"
