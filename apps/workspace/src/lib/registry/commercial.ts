@@ -15,7 +15,7 @@ export const COMMERCIAL_NAV: readonly NavEntry[] = [
     label: 'Contracts',
     href: '/contracts',
     icon: 'file-text',
-    phase: 'later',
+    phase: 'P7',
     permission: 'contract.read',
   },
   {
@@ -36,7 +36,7 @@ export const COMMERCIAL_NAV_TABS: readonly NavTabEntry[] = [
     href: '/contracts',
     order: 10,
     permission: 'contract.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'commercial.contracts.awaiting-signature',
@@ -54,7 +54,7 @@ export const COMMERCIAL_NAV_TABS: readonly NavTabEntry[] = [
     href: '/settings/documents/templates?documentType=contract',
     order: 30,
     permission: 'templates.manage',
-    ready: false,
+    ready: true,
   },
   {
     id: 'commercial.receivables.aging',
@@ -98,4 +98,6 @@ export const COMMERCIAL_SETTINGS: readonly SettingsEntry[] = [
   },
 ];
 export const COMMERCIAL_QUICK_ACTIONS: readonly QuickActionEntry[] = [];
-export const COMMERCIAL_INBOX_TYPES: readonly InboxTypeEntry[] = [];
+export const COMMERCIAL_INBOX_TYPES: readonly InboxTypeEntry[] = [
+  { documentType: 'contract_version', label: 'Contract', chip: 'Contracts' },
+];
