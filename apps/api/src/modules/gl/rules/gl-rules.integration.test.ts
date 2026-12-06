@@ -715,6 +715,8 @@ describe('submit and approve a rule set', () => {
 describe('posting preview route', () => {
   it('previews a sample event and a stored event against a draft set, and 404s an unknown event', async () => {
     const w = await newWorld();
+    // An active set with no rule for the VAT component, seeded first: an entity holds one draft at a time.
+    const partial = await seedRuleSet(w, STANDARD_RULES.slice(0, 2));
     const draft = await seedRuleSet(w, STANDARD_RULES, { status: 'draft' });
     as(w, w.finance[0]!, 'finance');
 
@@ -757,8 +759,7 @@ describe('posting preview route', () => {
     const fromStored = await controller.preview({ postingEventId: stored, ruleSetId: draft });
     expect(fromStored).toMatchObject({ ok: true, totalNpr: '113.00' });
 
-    // An active set with no rule for the VAT component: the failure carries the plain-word reason.
-    const partial = await seedRuleSet(w, STANDARD_RULES.slice(0, 2));
+    // Against the partial set the failure carries the plain-word reason.
     const failed = await controller.preview({ postingEventId: stored, ruleSetId: partial });
     expect(failed).toEqual({
       ok: false,
