@@ -151,4 +151,12 @@ describe.sequential('the bos_system role', () => {
       ]),
     );
   });
+
+  it('another role on the system URL is rejected', async () => {
+    const result = await probeSystemRole(testDb.appUrl, testDb.ownerUrl);
+    expect(result.ok).toBe(false);
+    expect(result.failures).toEqual([
+      { check: 'connect', detail: 'DATABASE_SYSTEM_URL connects as another role' },
+    ]);
+  });
 });
