@@ -24,11 +24,7 @@ export const SYSTEM_ROLE_SELECT_TABLES: readonly string[] = [
 ];
 
 export type SystemRoleCheck =
-  | 'connect'
-  | 'select_grants'
-  | 'bypass_rls'
-  | 'write_refused'
-  | 'no_extra_grant';
+  'connect' | 'select_grants' | 'bypass_rls' | 'write_refused' | 'no_extra_grant';
 
 export interface SystemRoleProbeResult {
   ok: boolean;

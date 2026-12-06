@@ -92,7 +92,6 @@ afterAll(async () => {
 
 // Cases in one file run one after another (vitest's default), so a changed role never overlaps a check.
 describe('the bos_system role', () => {
-
   it('the grants of bos_system equal the list', async () => {
     const { rows } = await admin.query<{ name: string; can_select: boolean; can_write: boolean }>(
       `SELECT n.nspname || '.' || c.relname AS name,
@@ -101,9 +100,12 @@ describe('the bos_system role', () => {
          FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname IN ('app', 'audit', 'ops') AND c.relkind IN ('r', 'p', 'v', 'm')`,
     );
-    expect(rows.filter((r) => r.can_select).map((r) => r.name).sort()).toEqual(
-      [...SYSTEM_ROLE_SELECT_TABLES].sort(),
-    );
+    expect(
+      rows
+        .filter((r) => r.can_select)
+        .map((r) => r.name)
+        .sort(),
+    ).toEqual([...SYSTEM_ROLE_SELECT_TABLES].sort());
     expect(rows.filter((r) => r.can_write).map((r) => r.name)).toEqual([]);
   });
 

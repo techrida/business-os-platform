@@ -135,7 +135,12 @@ async function main(): Promise<void> {
         JSON.stringify(
           probe.failures.length === 0
             ? { level: 'error', msg: 'system role probe failed', reason: probe.reason, pending }
-            : { level: 'error', msg: 'system role probe failed', failures: probe.failures, pending },
+            : {
+                level: 'error',
+                msg: 'system role probe failed',
+                failures: probe.failures,
+                pending,
+              },
         ),
       );
       process.exitCode = 1;

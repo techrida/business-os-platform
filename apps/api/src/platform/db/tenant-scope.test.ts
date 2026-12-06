@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { bindIdentity, runWithRequestStore } from '../tenancy/request-context';
-import { resolveTenantScope, runUnscoped, runWithTenantScope, scopedBeginSql } from './tenant-scope';
+import {
+  resolveTenantScope,
+  runUnscoped,
+  runWithTenantScope,
+  scopedBeginSql,
+} from './tenant-scope';
 
 const TENANT_A = '11111111-1111-4111-8111-111111111111';
 const TENANT_B = '22222222-2222-4222-8222-222222222222';

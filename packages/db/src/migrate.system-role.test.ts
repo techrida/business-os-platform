@@ -73,7 +73,6 @@ afterAll(async () => {
 });
 
 describe('probeBeforeMigrate', () => {
-
   it('no pending policy migration: no probe', async () => {
     expect(await probeBeforeMigrate(testDb.ownerUrl, undefined)).toEqual({ ok: true });
   });
@@ -100,6 +99,8 @@ describe('probeBeforeMigrate', () => {
     expect(await appliedCount()).toBe(before);
 
     await admin.query('ALTER ROLE bos_system BYPASSRLS');
-    expect(await probeBeforeMigrate(testDb.ownerUrl, testDb.systemUrl, folder)).toEqual({ ok: true });
+    expect(await probeBeforeMigrate(testDb.ownerUrl, testDb.systemUrl, folder)).toEqual({
+      ok: true,
+    });
   });
 });

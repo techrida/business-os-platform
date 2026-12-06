@@ -66,7 +66,9 @@ export function tenantScopedPool(pool: Pool): Pool {
       // Everything else is the real pool's, so `connect` (drizzle's transactions), `end`, `on` and the counters
       // behave as before, and `proxy instanceof Pool` stays true, which drizzle needs to keep a transaction on one connection.
       const value: unknown = Reflect.get(target, prop, target);
-      return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+      return typeof value === 'function'
+        ? (value as (...a: unknown[]) => unknown).bind(target)
+        : value;
     },
   });
 }

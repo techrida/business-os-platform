@@ -18,9 +18,7 @@ export class TenantScopeMissingError extends Error {
 
 /** What a bare statement must do. */
 export type TenantScopeDecision =
-  | { kind: 'tenant'; tenantId: string }
-  | { kind: 'pass' }
-  | { kind: 'missing' };
+  { kind: 'tenant'; tenantId: string } | { kind: 'pass' } | { kind: 'missing' };
 
 /** Runs `fn` with `tenantId` as the scope of every bare statement inside it. Wins over the request context. */
 export function runWithTenantScope<T>(tenantId: string, fn: () => T): T {

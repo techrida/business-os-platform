@@ -54,9 +54,11 @@ afterAll(async () => {
 });
 
 describe('SYSTEM_DB', () => {
-
   it('SYSTEM_DB reads rows of two tenants with no scope', async () => {
-    const moduleRef = await compileDbModule({ NODE_ENV: 'test', DATABASE_SYSTEM_URL: testDb.systemUrl });
+    const moduleRef = await compileDbModule({
+      NODE_ENV: 'test',
+      DATABASE_SYSTEM_URL: testDb.systemUrl,
+    });
     try {
       const systemDb = moduleRef.get<SystemDb>(SYSTEM_DB);
       const ids = (await systemDb.select({ id: tenants.id }).from(tenants)).map((row) => row.id);
@@ -67,7 +69,10 @@ describe('SYSTEM_DB', () => {
   });
 
   it('SYSTEM_DB cannot write', async () => {
-    const moduleRef = await compileDbModule({ NODE_ENV: 'test', DATABASE_SYSTEM_URL: testDb.systemUrl });
+    const moduleRef = await compileDbModule({
+      NODE_ENV: 'test',
+      DATABASE_SYSTEM_URL: testDb.systemUrl,
+    });
     try {
       const pool = moduleRef.get<Pool>(SYSTEM_POOL);
       await expect(
@@ -89,7 +94,10 @@ describe('SYSTEM_DB', () => {
     const brokenPool = new Pool({ connectionString: testDb.appUrl, max: 1 });
     vi.spyOn(brokenPool, 'query').mockRejectedValue(new Error('the app pool must not be read'));
     try {
-      const runner = new TenantRunner(drizzle({ client: brokenPool }) as Db, drizzle({ client: systemPool }));
+      const runner = new TenantRunner(
+        drizzle({ client: brokenPool }) as Db,
+        drizzle({ client: systemPool }),
+      );
       const seen: string[] = [];
       const result = await runner.forEachTenant('t', (scope) => {
         seen.push(scope.tenantId);

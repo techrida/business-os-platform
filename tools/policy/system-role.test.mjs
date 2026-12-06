@@ -11,7 +11,9 @@ const SCRIPTS = ['infra/postgres/init-dbs.sh', 'infra/postgres/provision-system-
 
 test('the provisioning script grants exactly the list', () => {
   const granted = [
-    ...read('infra/postgres/provision-system-role.sh').matchAll(/GRANT SELECT ON (\S+) TO bos_system;/g),
+    ...read('infra/postgres/provision-system-role.sh').matchAll(
+      /GRANT SELECT ON (\S+) TO bos_system;/g,
+    ),
   ].map((m) => m[1]);
   const literal = /SYSTEM_ROLE_SELECT_TABLES: readonly string\[\] = \[([^\]]*)\]/.exec(
     read('packages/db/src/system-role.ts'),
@@ -40,5 +42,9 @@ test('no migration names bos_system', () => {
   const offenders = readdirSync(dir)
     .filter((name) => name.endsWith('.sql'))
     .filter((name) => readFileSync(new URL(name, dir), 'utf8').includes('bos_system'));
-  assert.deepEqual(offenders, [], 'bos_system is made by script only (BYPASSRLS needs the superuser)');
+  assert.deepEqual(
+    offenders,
+    [],
+    'bos_system is made by script only (BYPASSRLS needs the superuser)',
+  );
 });

@@ -85,7 +85,6 @@ afterAll(async () => {
 });
 
 describe('tenantScopedPool', () => {
-
   it('a bare read inside a bound request sees only its tenant', async () => {
     const db = drizzle({ client: tenantScopedPool(pool) });
     const rows = await inBoundRequest(tenantA, () => db.select().from(scopeSample));
