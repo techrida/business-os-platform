@@ -127,7 +127,7 @@ async function deliveriesOf(subscriptionId: string) {
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 10 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 10 });
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   db = drizzle({ client: appPool });
   const ring = new FieldKeyring('k1', 'k1', new Map([['k1', randomBytes(32)]]));

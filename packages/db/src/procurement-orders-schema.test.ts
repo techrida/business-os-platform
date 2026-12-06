@@ -1,4 +1,5 @@
-// The Drizzle schema of 0034_procurement_orders (src/schema/procurement-orders.ts) must describe the SQL: the same
+// The Drizzle schema of 0034_procurement_orders and the later migrations in SQL_TEXT
+// (src/schema/procurement-orders.ts) must describe the SQL: the same
 // tables and columns, and the same foreign keys (name, columns, parent table and parent columns), unique keys and
 // indexes (name and columns) and checks (name only: CHECK bodies are not compared). tsc cannot see a drift between
 // the two, and the API queries through Drizzle while the database enforces the SQL. No database needed: this
@@ -28,7 +29,9 @@ const SQL_TEXT =
   readFileSync(
     new URL('../migrations/0038_discard_procurement_drafts.sql', import.meta.url),
     'utf8',
-  );
+  ) +
+  '\n' +
+  readFileSync(new URL('../migrations/0730_purchase_order_terms.sql', import.meta.url), 'utf8');
 
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
 
@@ -87,6 +90,10 @@ function parseSql(text: string): Map<string, Shape> {
       const column = /^\s*"(\w+)" /.exec(line);
       if (column) shape.columns.push(column[1] ?? '');
     }
+  }
+  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)"\s+ADD COLUMN "(\w+)" /g)) {
+    if (!tables.has(m[1] ?? '')) continue;
+    shapeOf(m[1] ?? '').columns.push(m[2] ?? '');
   }
   for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" DROP CONSTRAINT "(\w+)";/g)) {
     const shape = tables.get(m[1] ?? '');

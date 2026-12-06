@@ -1,6 +1,7 @@
 // The caller's own employee record (P7 unit H02): GET /v1/me/employee, for staff only (403 for a portal caller). Who
 // the caller is comes from the verified request context; a caller with no live record gets the empty answer.
 import type { MyEmployeeDto } from '@bos/contracts';
+import { kathmanduDateString } from '@bos/locale';
 import { Controller, ForbiddenException, Get, Inject } from '@nestjs/common';
 
 import { AnyAuthenticated } from '../../platform/authz/decorators';
@@ -11,6 +12,8 @@ import { READ_ONLY, requestTx, withTx } from '../../platform/db/tx';
 import { EmployeeBankAccountsService } from '../employees/employee-bank-accounts.service';
 import { employeeResource } from '../employees/employees.rules';
 import { EmployeesService } from '../employees/employees.service';
+import { ReportingLineService } from '../employees/structure/reporting-line.service';
+import { StructureReadService } from '../employees/structure/structure-read.service';
 
 const noRecord = (): MyEmployeeDto => ({
   employee: null,
@@ -26,6 +29,8 @@ export class MyEmployeeController {
     @Inject(DB) private readonly db: Db,
     private readonly employees: EmployeesService,
     private readonly bank: EmployeeBankAccountsService,
+    private readonly structure: StructureReadService,
+    private readonly line: ReportingLineService,
   ) {}
 
   @Get()
@@ -52,7 +57,11 @@ export class MyEmployeeController {
         const bankAccounts = can(p, 'employee.bank.read', employeeResource(row)).allowed
           ? await this.bank.listFor(tx, scope, row.id)
           : [];
-        return { employee, bankAccounts, lineManager: null, directReportCount: 0 };
+        const today = kathmanduDateString(new Date());
+        const lineManager = await this.structure.lineManagerDto(tx, scope, row.id, today, p);
+        const directReportCount = (await this.line.directReportsOf(tx, scope, row.id, today))
+          .length;
+        return { employee, bankAccounts, lineManager, directReportCount };
       },
       READ_ONLY,
     );

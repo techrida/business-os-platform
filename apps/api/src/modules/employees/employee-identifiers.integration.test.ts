@@ -22,6 +22,8 @@ import type { Db } from '../../platform/db/db.module';
 import { systemActor, withTx, type TxScope } from '../../platform/db/tx';
 import { EmployeeIdentifiersService } from './employee-identifiers.service';
 import { EmployeesService, type EmployeeRow } from './employees.service';
+import { ReportingLineService } from './structure/reporting-line.service';
+import { StructureReadService } from './structure/structure-read.service';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -77,7 +79,12 @@ beforeAll(async () => {
   hrUserId = (await createStaffUser(appPool, { ...scope, idpOrgId })).userId;
 
   const audit = new AuditService(db);
-  employeesService = new EmployeesService(db, caller, audit);
+  employeesService = new EmployeesService(
+    db,
+    caller,
+    audit,
+    new StructureReadService(db, caller, new ReportingLineService()),
+  );
   service = new EmployeeIdentifiersService(db, caller, cipher, audit, employeesService);
 });
 
