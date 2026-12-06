@@ -1,0 +1,55 @@
+# Upgrade drill (X-G01): the drill API's own compose project. Started only by infra/backup/upgrade-drill.sh as
+# `docker compose -p bos-upgrade-drill -f upgrade-drill.compose.yaml`. Nothing here may name a network, volume or
+# service of the main project `bos`: the drill must not reach the original stack. The script fills the ${DRILL_*}
+# values with throwaway values for one run and refuses to start the API when a resolved endpoint or a writable mount
+# points at the original stack.
+name: bos-upgrade-drill
+services:
+  api:
+    image: bos/api:dev
+    container_name: bos-upgrade-drill-api
+    environment:
+      API_PORT: '3001'
+      DATABASE_URL: ${DRILL_APP_URL:?set by upgrade-drill.sh}
+      DATABASE_SYSTEM_URL: ${DRILL_SYSTEM_URL:?set by upgrade-drill.sh}
+      VALKEY_URL: redis://:${DRILL_VALKEY_PW:?set by upgrade-drill.sh}@bos-upgrade-drill-valkey:6379
+      FILES_ROOT: /var/lib/bos/files
+      DOCUMENTS_SCAN_MODE: clamav
+      CLAMD_HOST: bos-upgrade-drill-clamd.invalid
+      CLAMD_PORT: '3310'
+      SMTP_URL: smtp://bos-upgrade-drill-sink:1025
+      SMTP_ALLOW_PLAINTEXT: 'true'
+      MAIL_FROM: Upgrade drill <drill@bos-upgrade-drill.invalid>
+      DOCS_LINK_SECRET: ${DOCS_LINK_SECRET:?set DOCS_LINK_SECRET in the env file}
+      FIELD_ENC_KEYS: ${FIELD_ENC_KEYS:?set FIELD_ENC_KEYS in the env file}
+      OIDC_ISSUER: https://bos-upgrade-drill-idp.invalid
+      OIDC_AUDIENCE: upgrade-drill
+      OIDC_CLIENT_ID: upgrade-drill
+      ZITADEL_API_URL: https://bos-upgrade-drill-idp.invalid
+      ZITADEL_PROVISIONER_TOKEN: upgrade-drill-not-a-token
+      WORKSPACE_PUBLIC_URL: https://bos-upgrade-drill-app.invalid
+      PORTAL_PUBLIC_URL: https://bos-upgrade-drill-portal.invalid
+    volumes:
+      - files:/var/lib/bos/files
+    depends_on:
+      valkey:
+        condition: service_healthy
+  valkey:
+    image: valkey/valkey:9.1-alpine@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b
+    container_name: bos-upgrade-drill-valkey
+    command: ['valkey-server', '--requirepass', '${DRILL_VALKEY_PW:?set by upgrade-drill.sh}', '--appendonly', 'no', '--save', '']
+    environment:
+      REDISCLI_AUTH: ${DRILL_VALKEY_PW:?set by upgrade-drill.sh}
+    healthcheck:
+      test: ['CMD-SHELL', 'valkey-cli ping | grep -qx PONG']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  sink:
+    image: axllent/mailpit:v1.33@sha256:aef2aacc11f075ec0fb6874275ee4a421e688e11a96ebb296134d1735c7761ce
+    container_name: bos-upgrade-drill-sink
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: '1'
+      MP_SMTP_AUTH_ALLOW_INSECURE: '1'
+volumes:
+  files: {}
