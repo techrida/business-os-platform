@@ -1,5 +1,5 @@
 // Default SERIAL_REGISTER_PORT adapter (P7 S00): refuses every call until S24 binds the real serial register.
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 
 import type { Actor, DbTransaction, TxScope } from '../../../platform/db/tx';
 import type {
@@ -9,6 +9,13 @@ import type {
   SerialUnit,
 } from './serial-register.port';
 
+function notAvailable(): ConflictException {
+  return new ConflictException({
+    code: 'serial_not_available',
+    message: 'Serial numbers are not available yet.',
+  });
+}
+
 @Injectable()
 export class NoopSerialRegisterAdapter implements SerialRegisterPort {
   enter(
@@ -17,7 +24,7 @@ export class NoopSerialRegisterAdapter implements SerialRegisterPort {
     _actor: Actor,
     _input: SerialEnterInput,
   ): Promise<SerialUnit[]> {
-    return Promise.reject(new Error('not implemented'));
+    return Promise.reject(notAvailable());
   }
 
   change(
@@ -26,7 +33,7 @@ export class NoopSerialRegisterAdapter implements SerialRegisterPort {
     _actor: Actor,
     _input: SerialChangeInput,
   ): Promise<SerialUnit[]> {
-    return Promise.reject(new Error('not implemented'));
+    return Promise.reject(notAvailable());
   }
 
   adjustCost(
@@ -35,6 +42,6 @@ export class NoopSerialRegisterAdapter implements SerialRegisterPort {
     _actor: Actor,
     _input: { serialId: string; deltaNpr: string }[],
   ): Promise<void> {
-    return Promise.reject(new Error('not implemented'));
+    return Promise.reject(notAvailable());
   }
 }

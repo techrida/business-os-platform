@@ -16,7 +16,7 @@ export class NoopStockReceivingAdapter implements StockReceivingPort {
     _actor: Actor,
     _input: StockReceiptInput,
   ): Promise<void> {
-    return Promise.reject(new Error('not implemented'));
+    return Promise.resolve();
   }
 
   postReceiptReversal(
@@ -25,6 +25,6 @@ export class NoopStockReceivingAdapter implements StockReceivingPort {
     _actor: Actor,
     _input: StockReceiptReversalInput,
   ): Promise<void> {
-    return Promise.reject(new Error('not implemented'));
+    return Promise.resolve();
   }
 }

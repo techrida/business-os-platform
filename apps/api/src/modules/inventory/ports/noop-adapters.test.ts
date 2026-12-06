@@ -13,7 +13,7 @@ import type { SerialDocumentRef } from './serial-register.port';
 import type { PostingEventV2 } from './stock-posting.port';
 
 const tx = {} as DbTransaction;
-const scope = { tenantId: 't', organizationId: 'o' } as TxScope;
+const scope: TxScope = { tenantId: 't', organizationId: 'o' };
 const actor = {} as Actor;
 
 const document: SerialDocumentRef = { documentType: 'receipt', documentId: 'r1' };

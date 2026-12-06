@@ -11,6 +11,6 @@ export class NoopStockAvailabilityAdapter implements StockAvailabilityPort {
     _itemIds: readonly string[],
     _warehouseId?: string,
   ): Promise<ItemAvailability[]> {
-    return Promise.reject(new Error('not implemented'));
+    return Promise.resolve([]);
   }
 }
