@@ -1286,6 +1286,106 @@ describe('exchange rates and proof files', () => {
   });
 });
 
+describe('confirm guards', () => {
+  it('I32 a proof removed while a confirm is in flight blocks the confirm', async () => {
+    const { req } = await payable();
+    const p = await proof(req.requestId);
+    const recorded = await payoutsAs(U.acct, 'accountant').record(
+      recordBody(req, '400.00', { proofDocumentIds: [p] }),
+      randomUUID(),
+    );
+
+    // The removal path: a share lock on the request, then the document marked removed, left uncommitted.
+    const holder = await appPool.connect();
+    let confirming: Promise<HttpException> | undefined;
+    try {
+      await holder.query('BEGIN');
+      const holderPid = (await holder.query<{ pid: number }>('SELECT pg_backend_pid() AS pid'))
+        .rows[0]!.pid;
+      await holder.query(
+        `SELECT set_config('bos.tenant_id', $1, true), set_config('bos.organization_id', $2, true),
+                set_config('bos.actor_kind', 'system', true), set_config('bos.actor_id', 'test', true),
+                set_config('bos.correlation_id', 'test-corr', true)`,
+        [A.scope.tenantId, A.scope.organizationId],
+      );
+      const locked = await holder.query(
+        'SELECT id FROM app.payment_requests WHERE id = $1 FOR SHARE',
+        [req.requestId],
+      );
+      expect(locked.rowCount).toBe(1);
+      await holder.query('UPDATE app.documents SET removed_at = now() WHERE id = $1', [p]);
+
+      confirming = httpErrorOf(
+        payoutsAs(U.fin, 'finance').confirmCommand(
+          recorded.id,
+          { expectedVersion: 1 },
+          randomUUID(),
+        ),
+      );
+      // Wait until the confirm is blocked on a lock (same role, so its wait columns are visible).
+      const deadline = Date.now() + 10_000;
+      let waitEvent: string | undefined;
+      while (waitEvent === undefined && Date.now() < deadline) {
+        const { rows } = await appPool.query<{ wait_event: string }>(
+          `SELECT wait_event FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> $1`,
+          [holderPid],
+        );
+        waitEvent = rows[0]?.wait_event;
+        if (waitEvent === undefined) await new Promise((r) => setTimeout(r, 25));
+      }
+      // The document update takes the tenant's audit-chain advisory lock, so the confirm waits there (wait_event
+      // 'advisory') before it reaches the request lock; any lock wait is accepted, as the brief specifies.
+      expect(waitEvent).toBeDefined();
+      await holder.query('COMMIT');
+    } catch (error) {
+      await holder.query('ROLLBACK').catch(() => undefined);
+      await confirming?.catch(() => undefined);
+      throw error;
+    } finally {
+      holder.release();
+    }
+
+    const e = await confirming;
+    expect(e.getStatus()).toBe(409);
+    expect(codeOf(e)).toBe('PAYOUT_PROOF_REQUIRED');
+    expect((await payoutRow(recorded.id)).status).toBe('recorded');
+  });
+
+  it('I33 a configured tiny rate is refused at confirm', async () => {
+    const v = await vendor();
+    const bill = await approvedBill(v);
+    const usd = await createCompanyBankAccount(appPool, {
+      ...A.scope,
+      name: 'Dollar account I33',
+      last4: 'USD3',
+      currency: 'USD',
+    });
+    const req = await requestFor(v, [{ openItemId: bill.openItemId, amount: '1000.00' }], {
+      currency: 'USD',
+      bank: usd.id,
+    });
+    // The configured USD rate for the paid date (the row MoneyService.toNprSnapshot reads): 1.00 USD is 0.00 NPR.
+    await exec(
+      A.scope,
+      sql`INSERT INTO app.fx_rates (tenant_id, currency, rate_npr, rate_date, source)
+          VALUES (${A.scope.tenantId}, 'USD', 0.000001, ${PAID_ON}, 'manual')`,
+    );
+    const recorded = await payoutsAs(U.acct, 'accountant').record(
+      recordBody(req, '1.00', { proofDocumentIds: [await proof(req.requestId)] }),
+      randomUUID(),
+    );
+    expect(recorded.fxRate).toBeNull();
+
+    const e = await httpErrorOf(
+      payoutsAs(U.fin, 'finance').confirmCommand(recorded.id, { expectedVersion: 1 }, randomUUID()),
+    );
+    expect(e.getStatus()).toBe(422);
+    expect(codeOf(e)).toBe('PAYOUT_LINES_INVALID');
+    expect((await payoutRow(recorded.id)).status).toBe('recorded');
+  });
+});
+
 // ---------------------------------------------------------------------------------------- R-89
 
 /** A PaymentRequestsService for closeShort; approvals and the vendor bank check are never reached by it. */
@@ -1352,9 +1452,19 @@ describe('reversing a payout of a closed-short request (R-89)', () => {
     );
     expect(e.getStatus()).toBe(409);
     expect(codeOf(e)).toBe('PAYOUT_REVERSAL_OVERCLAIMS');
-    const details = bodyOf(e).details as { requestNumbers?: string; openItemId?: string };
+    const details = bodyOf(e).details as {
+      requestNumbers?: string;
+      openItemId?: string;
+      restoredClaim?: string;
+      openAmount?: string;
+      freeAmount?: string;
+    };
     expect(details.requestNumbers?.split(',').map((n) => n.trim())).toContain(numberB);
     expect(details.openItemId).toBe(bill.openItemId);
+    expect(details.restoredClaim).toBe('100.00');
+    // After the reversal the bill is fully open again, but B's 60.00 leaves only 40.00 for A.
+    expect(details.openAmount).toBe('100.00');
+    expect(details.freeAmount).toBe('40.00');
     // Nothing rolled forward.
     expect((await payoutRow(payout.id)).status).toBe('confirmed');
     expect(await requestRow(reqA.requestId)).toMatchObject({
@@ -1406,5 +1516,46 @@ describe('reversing a payout of a closed-short request (R-89)', () => {
       closedShortAt: null,
     });
     expect(await openOf(bill.openItemId)).toBe('100.00');
+  });
+
+  it('I34 a competing request that is already paid is still named', async () => {
+    const { bill, reqA, reqB, numberB, payout } = await closedShortWithPayout(true);
+    // B pays the released 60.00 in full through the real record and confirm.
+    const paidB = await payoutsAs(U.acct, 'accountant').record(
+      recordBody(reqB!, '60.00', { proofDocumentIds: [await proof(reqB!.requestId)] }),
+      randomUUID(),
+    );
+    await payoutsAs(U.fin, 'finance').confirmCommand(
+      paidB.id,
+      { expectedVersion: 1 },
+      randomUUID(),
+    );
+    expect(await requestStatus(reqB!.requestId)).toBe('paid');
+    expect(await openOf(bill.openItemId)).toBe('0.00');
+
+    const e = await httpErrorOf(
+      payoutsAs(U.fin, 'finance').reverseCommand(
+        payout.id,
+        { expectedVersion: payout.version, reason: 'Bank returned it' },
+        randomUUID(),
+      ),
+    );
+    expect(e.getStatus()).toBe(409);
+    expect(codeOf(e)).toBe('PAYOUT_REVERSAL_OVERCLAIMS');
+    const details = bodyOf(e).details as {
+      requestNumbers?: string;
+      restoredClaim?: string;
+      openAmount?: string;
+      freeAmount?: string;
+    };
+    expect(details.requestNumbers?.split(',').map((n) => n.trim())).toContain(numberB);
+    expect(details.restoredClaim).toBe('100.00');
+    expect(details.openAmount).toBe('40.00');
+    expect(details.freeAmount).toBe('40.00');
+    expect((await payoutRow(payout.id)).status).toBe('confirmed');
+    expect(await requestRow(reqA.requestId)).toMatchObject({
+      status: 'paid',
+      closedShortAmount: '60.00',
+    });
   });
 });

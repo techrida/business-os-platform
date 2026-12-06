@@ -46,6 +46,16 @@ describe('payoutFailure', () => {
     expect(payoutFailure(refusal(422, { code: 'sole_eligible_reason_required' })).message).toBe(
       'Nobody else can confirm this payment. Give a reason to confirm it yourself.',
     );
+    expect(payoutFailure(refusal(409, { code: 'PAYOUT_REVERSAL_OVERCLAIMS' }))).toEqual({
+      message:
+        'Another payment request has claimed or paid what this payment released, so reversing it would ask for more than the bill has left. Sort out that request first, then reverse this payment.',
+      reload: false,
+      definite: true,
+      status: 409,
+    });
+    expect(payoutFailure(refusal(422, { code: 'PAYOUT_LINES_INVALID' })).message).toContain(
+      'exchange rate',
+    );
     expect(payoutFailure(refusal(409, { code: 'invalid_transition' }))).toEqual({
       message: 'This payment changed. Reload the page.',
       reload: true,
