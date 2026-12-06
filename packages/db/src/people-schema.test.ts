@@ -249,4 +249,40 @@ describe('employee tables on a migrated database', () => {
     );
     await expect(insertEmployee(a1, { user_id: userId })).resolves.toEqual(expect.any(String));
   });
+
+  it('D5 one active primary bank account per employee', async () => {
+    const a1 = await newScope();
+    const createdBy = await staffUser(a1);
+    const employeeId = await insertEmployee(a1);
+    const account = (values: Record<string, unknown>) =>
+      insertRow(a1, 'app.employee_bank_accounts', {
+        employee_id: employeeId,
+        bank_name: 'Himal Bank',
+        account_name: 'Anita Break',
+        account_number_enc: Buffer.from('sealed'),
+        last4: '7890',
+        created_by: createdBy,
+        ...values,
+      });
+    await account({ is_primary: true });
+    await expect(account({ is_primary: true })).rejects.toMatchObject({
+      code: '23505',
+      constraint: 'employee_bank_accounts_one_primary_per_employee',
+    });
+    await expect(
+      account({
+        is_primary: true,
+        status: 'retired',
+        retired_at: new Date('2026-11-30T00:00:00Z'),
+      }),
+    ).resolves.toEqual(expect.any(String));
+    await expect(account({ status: 'retired' })).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'employee_bank_accounts_retired_at_check',
+    });
+    await expect(account({ account_number_enc: null })).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'employee_bank_accounts_purged_check',
+    });
+  });
 });
