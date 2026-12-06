@@ -525,4 +525,9 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
     expect(error.code).toBe('23514');
     expect(['journals_has_lines_check', 'journal_lines_count_check']).toContain(error.constraint);
   });
+
+  it('refuses a journal with no lines', async () => {
+    const scope = await newScope();
+    await expect(post(scope, [])).rejects.toMatchObject(check('journals_has_lines_check'));
+  });
 });
