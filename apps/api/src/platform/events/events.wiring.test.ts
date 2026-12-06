@@ -43,3 +43,21 @@ describe('AppModule', () => {
     expect(moduleRef.get(EventsService, { strict: false })).toBeInstanceOf(EventsService);
   });
 });
+
+describe('WorkerModule', () => {
+  let moduleRef: TestingModule;
+
+  beforeAll(async () => {
+    setTestEnv();
+    const { WorkerModule } = await import('../../worker.module');
+    moduleRef = await Test.createTestingModule({ imports: [WorkerModule] }).compile();
+  }, 60_000);
+
+  afterAll(async () => {
+    await moduleRef?.close();
+  });
+
+  it('WorkerModule provides EventsService', () => {
+    expect(moduleRef.get(EventsService, { strict: false })).toBeInstanceOf(EventsService);
+  });
+});
