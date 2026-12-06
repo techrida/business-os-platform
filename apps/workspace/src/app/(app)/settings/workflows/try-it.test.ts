@@ -1,7 +1,7 @@
 import type { ApprovalFact } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { initialTryItValues, tryItPayload } from './try-it';
+import { approversText, initialTryItValues, tryItPayload } from './try-it';
 
 const FACTS: ApprovalFact[] = [
   { key: 'amountNpr', label: 'Total amount (NPR)', kind: 'money' },
@@ -35,5 +35,14 @@ describe('Try it helpers', () => {
       ok: false,
       missing: ['amountNpr'],
     });
+  });
+
+  it.each([
+    [[], 'No one'],
+    [['u1', 'u2'], 'Mina, Ravi'],
+    [['u1', 'x'], 'Mina and 1 other person'],
+    [['x', 'y'], '2 people whose names you cannot see'],
+  ])('names approvers it knows and counts the rest: %j', (ids, expected) => {
+    expect(approversText(ids, { u1: 'Mina', u2: 'Ravi' })).toBe(expected);
   });
 });
