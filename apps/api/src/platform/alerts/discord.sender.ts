@@ -35,7 +35,29 @@ export class DiscordSender {
   constructor(@Inject(DISCORD_OUTBOUND) private readonly outbound: DiscordOutbound) {}
 
   /** Posts one message. Throws OutboundUrlRefusedError or DiscordSendError. */
-  send(_webhookUrl: string, _message: DiscordMessage): Promise<void> {
-    throw new Error('not implemented');
+  async send(webhookUrl: string, message: DiscordMessage): Promise<void> {
+    const target = await this.outbound.guard(webhookUrl);
+    const url = new URL(webhookUrl);
+    // An empty `parse` list stops the text from pinging anyone (@everyone, roles, users).
+    const body = JSON.stringify({
+      username: message.username,
+      content: message.content,
+      ...(message.avatarUrl === undefined ? {} : { avatar_url: message.avatarUrl }),
+      allowed_mentions: { parse: [] },
+    });
+    let answer: PinnedAnswer;
+    try {
+      answer = await this.outbound.post(target, url, body);
+    } catch (error) {
+      // A Node error message can carry the address: keep only the two fixed transport texts.
+      throw new DiscordSendError(
+        error instanceof Error && TRANSPORT_MESSAGES.has(error.message)
+          ? error.message
+          : 'outbound call failed',
+      );
+    }
+    // The answer body is never put in the error: Discord may echo the request.
+    if (answer.status < 200 || answer.status > 299)
+      throw new DiscordSendError(`Discord answered ${answer.status}`);
   }
 }
