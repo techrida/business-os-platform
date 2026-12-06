@@ -104,9 +104,12 @@ report() {
     mkdir -p "$RESULTS_DIR" || log "WARNING: could not keep the result in $RESULTS_DIR"
     printf '%s\n' "$stamped" >"$RESULTS_DIR/restore-drill-$(date -u +%Y%m%dT%H%M%SZ).json" ||
       log "WARNING: could not keep the result in $RESULTS_DIR"
-    # Only the newest 12 (file names sort by time). head -n -12 is GNU: the drill runs on Linux hosts.
-    ls -1 "$RESULTS_DIR"/restore-drill-*.json | sort | head -n -12 | xargs -r rm -f -- ||
-      log "WARNING: could not keep the result in $RESULTS_DIR"
+    # Only the newest 12. The glob expands sorted and the names sort by time; an array keeps each path whole, so a
+    # folder with a space in its name never turns into other paths to delete.
+    local results=("$RESULTS_DIR"/restore-drill-*.json)
+    if ((${#results[@]} > 12)); then
+      rm -f -- "${results[@]:0:${#results[@]}-12}" || log "WARNING: could not keep the result in $RESULTS_DIR"
+    fi
   fi
   # The valkey container reads its own password file; the password never reaches this shell or argv.
   if ! printf '%s' "$stamped" |
