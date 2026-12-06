@@ -225,4 +225,28 @@ describe('DocumentTemplatesService', () => {
     );
     expect(totals.status).toBe(400);
   });
+
+  it('a published template is frozen, in the API and in the database', async () => {
+    const t = await published();
+    const patch = await refusal(
+      run((s) =>
+        s.update(t.id, {
+          name: 'Renamed',
+          layout: t.layout,
+          blocks: t.blocks,
+          signatureBlock: t.signatureBlock,
+          expectedVersion: t.version,
+        }),
+      ),
+    );
+    expect(patch).toMatchObject({ status: 409, body: { code: 'template_not_draft' } });
+    const asSystem = (statement: ReturnType<typeof sql>) =>
+      withTx(db, scopeA, systemActor('test'), (tx) => tx.execute(statement));
+    await expect(
+      asSystem(sql`UPDATE app.document_templates SET name = 'X' WHERE id = ${t.id}`),
+    ).rejects.toMatchObject({ cause: { constraint: 'document_templates_frozen_check' } });
+    await expect(
+      asSystem(sql`DELETE FROM app.document_templates WHERE id = ${t.id}`),
+    ).rejects.toMatchObject({ cause: { constraint: 'document_templates_frozen_check' } });
+  });
 });
