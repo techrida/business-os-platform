@@ -12,7 +12,7 @@ import { notRecorder, selfVerification } from './payouts.service';
 
 /** Runs the real filter against fake Express objects and returns the parsed body it would send. */
 function sent(exception: unknown): {
-  status?: number;
+  status: number | undefined;
   body: ReturnType<typeof ErrorBodySchema.parse>;
 } {
   let status: number | undefined;
