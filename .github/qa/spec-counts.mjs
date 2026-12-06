@@ -82,12 +82,12 @@ export function skipPattern(quarantine) {
 
 /** True on a gated run: the QA workflow sets QA_TIMING to '1' only on a release pull request into main. */
 export function timingRuns(env = process.env) {
-  throw new Error('not implemented');
+  return env.QA_TIMING === '1';
 }
 
 /** The given spec paths without the timing specs. Accepts paths with or without the `e2e/` prefix. */
 export function withoutTiming(files) {
-  throw new Error('not implemented');
+  return [...files].filter((file) => !/^(e2e\/)?timing\//.test(file));
 }
 
 function listTotal(cwd, args) {
@@ -119,7 +119,9 @@ export function listedWorkspaceSpecs(root) {
     ],
     { cwd: ws, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] },
   );
-  return parseSpecFiles(out);
+  const files = parseSpecFiles(out);
+  if (timingRuns()) return files;
+  return new Set(withoutTiming(files));
 }
 
 function checkShardLists(root) {
