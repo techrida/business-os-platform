@@ -179,8 +179,8 @@ test('a pull request runs the selector from its base commit, never its own copy'
   }
 });
 
-test('every checkout in the four workflows drops its token, and dependabot watches the compose images', () => {
-  for (const file of ['ci', 'qa', 'codeql', 'dependency-review']) {
+test('every checkout in the six workflows drops its token, and dependabot watches the compose images', () => {
+  for (const file of ['ci', 'qa', 'codeql', 'dependency-review', 'unit-check', 'train-check']) {
     const source = readFileSync(
       new URL(`../.github/workflows/${file}.yml`, import.meta.url),
       'utf8',

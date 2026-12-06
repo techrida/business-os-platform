@@ -15,6 +15,7 @@
 // arrives before COMMIT finds no row, does nothing, and the email waits for the next 5 s repeat. A job
 // queued for a transaction that then rolls back is harmless but pointless. nudge() only makes delivery
 // quick; the repeatable drain job is the backstop, so a failed nudge loses nothing.
+// Every bell row written or read here also announces a badge change (badge-channel.ts) inside the same transaction.
 import type { NotificationDto, RoleKey } from '@bos/contracts';
 import { notifications, outbox, scoped } from '@bos/db';
 import { InjectQueue } from '@nestjs/bullmq';
@@ -29,6 +30,7 @@ import { DB, type Db, type DbTransaction } from '../db/db.module';
 import { type TxScope, requestTx, withTx } from '../db/tx';
 import { nudgeWithin } from '../queue/nudge-timeout';
 import { ctx } from '../tenancy/request-context';
+import { announceBadge } from './badge-channel';
 import { OUTBOX_DRAIN_JOB, OUTBOX_QUEUE } from './notify.constants';
 import { readBranding } from '../settings/company-branding';
 import { type EmailLogo, type EmailTemplate, EmailTemplateError, renderEmail } from './templates';
@@ -93,7 +95,7 @@ export class NotifyService {
     const scope = await scopeOf(tx);
 
     // DO NOTHING on the unique (tenant, user, dedupe_key): a retried business action is a no-op here.
-    await tx
+    const inserted = await tx
       .insert(notifications)
       .values({
         tenantId: scope.tenantId,
@@ -106,7 +108,9 @@ export class NotifyService {
       })
       .onConflictDoNothing({
         target: [notifications.tenantId, notifications.userId, notifications.dedupeKey],
-      });
+      })
+      .returning({ id: notifications.id });
+    if (inserted.length > 0) await announceBadge(tx, scope.tenantId, n.userId);
 
     if (n.email === undefined) return;
 
@@ -277,8 +281,8 @@ export class NotifyService {
   async markRead(id: string): Promise<void> {
     const { scope, actor } = requestTx();
     const s = scoped(scope);
-    const updated = await withTx(this.db, scope, actor, (tx) =>
-      tx
+    const updated = await withTx(this.db, scope, actor, async (tx) => {
+      const rows = await tx
         .update(notifications)
         .set({ readAt: sql`coalesce(${notifications.readAt}, now())` })
         .where(
@@ -287,8 +291,10 @@ export class NotifyService {
             and(eq(notifications.id, id), eq(notifications.userId, principal().userId)),
           ),
         )
-        .returning({ id: notifications.id }),
-    );
+        .returning({ id: notifications.id });
+      if (rows.length > 0) await announceBadge(tx, scope.tenantId, principal().userId);
+      return rows;
+    });
     if (updated.length === 0) throw new NotFoundException('Notification not found');
   }
 }
