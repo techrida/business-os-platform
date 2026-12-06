@@ -213,7 +213,7 @@ export class CatalogueItemsService implements CatalogueReadPort {
             after: itemAuditImage(row!),
           });
           await this.publish(tx, row!, 'created');
-          return this.viewOf(tx, scope, principal, row!.id);
+          return row!.id;
         },
       );
     } catch (error) {
@@ -253,7 +253,7 @@ export class CatalogueItemsService implements CatalogueReadPort {
           after: itemAuditImage(row),
         });
         await this.publish(tx, row, 'updated');
-        return this.viewOf(tx, scope, principal, id);
+        return id;
       });
     } catch (error) {
       throw mapErrors(error);
@@ -299,7 +299,7 @@ export class CatalogueItemsService implements CatalogueReadPort {
             },
           });
           await this.publish(tx, item, 'price_added');
-          return this.viewOf(tx, scope, principal, id);
+          return id;
         },
       );
     } catch (error) {
@@ -389,7 +389,6 @@ export class CatalogueItemsService implements CatalogueReadPort {
     key: string,
     status: 'active' | 'retired',
   ): Promise<CatalogItemView> {
-    const { principal } = this.caller.current();
     const retiring = status === 'retired';
     try {
       return await this.command(
@@ -417,7 +416,7 @@ export class CatalogueItemsService implements CatalogueReadPort {
             after: itemAuditImage(row),
           });
           await this.publish(tx, row, retiring ? 'retired' : 'restored');
-          return this.viewOf(tx, scope, principal, id);
+          return id;
         },
       );
     } catch (error) {
@@ -425,23 +424,27 @@ export class CatalogueItemsService implements CatalogueReadPort {
     }
   }
 
-  /** One write: transaction and the Idempotency-Key replay keyed to the row. The route's @Can decides access. */
-  private command<T>(
+  /**
+   * One write: transaction and the Idempotency-Key replay keyed to the row. The route's @Can decides access. The
+   * replay record holds only the item id; the view is built afterwards with the caller's grants of this request, so a
+   * replay never shows a cost the caller may no longer see.
+   */
+  private command(
     command: string,
     key: string,
     id: string | null,
     body: unknown,
     status: number,
-    work: (tx: DbTransaction, scope: TxScope) => Promise<T>,
-  ): Promise<T> {
-    const { scope, actor } = this.caller.current();
+    work: (tx: DbTransaction, scope: TxScope) => Promise<string>,
+  ): Promise<CatalogItemView> {
+    const { scope, actor, principal } = this.caller.current();
     return withTx(this.db, scope, actor, async (tx) => {
       const done = await withIdempotency(
         tx,
         { command, key, body: { id, body, organizationId: scope.organizationId } },
-        async () => ({ status, response: await work(tx, scope) }),
+        async () => ({ status, response: { id: await work(tx, scope) } }),
       );
-      return done.response;
+      return this.viewOf(tx, scope, principal, done.response.id);
     });
   }
 
