@@ -140,6 +140,7 @@ export class ProjectSharedDocumentOwnerPolicy extends PmOwnerPolicy {
   readonly ownerType = PROJECT_SHARED_DOCUMENT_OWNER_TYPE;
   readonly uploadPermission: Permission = 'project.milestone.write';
   readonly readPermission: Permission = 'project.read';
+  readonly readPermissionOnly = true;
 
   constructor(
     load: PmOwnerHeadLoader,
@@ -198,6 +199,7 @@ export class PmWorkItemOwnerPolicy extends PmOwnerPolicy {
   readonly ownerType = PM_WORK_ITEM_OWNER_TYPE;
   readonly uploadPermission: Permission = 'pm.work_item.progress';
   readonly readPermission: Permission = 'pm.work_item.read';
+  readonly readPermissionOnly = true;
 
   protected readsAsOwn(
     _scope: TxScope,
