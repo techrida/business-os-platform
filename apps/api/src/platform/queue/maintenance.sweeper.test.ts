@@ -51,3 +51,8 @@ describe('MaintenanceScheduler', () => {
     );
   });
 });
+
+it('the maintenance queue and job names', () => {
+  expect(MAINTENANCE_QUEUE).toBe('maintenance');
+  expect(MAINTENANCE_SWEEP_JOB).toBe('maintenance.sweep');
+});
