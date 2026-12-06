@@ -457,6 +457,7 @@ describe('items in categories', () => {
     expect(replay).toMatchObject({ id: item.id, name: 'Renamed service' });
     expect(replay).not.toHaveProperty('standardCost');
     expect(replay).not.toHaveProperty('unitCostNpr');
+    expect(replay.can).toEqual({ edit: true, price: false, retire: true, restore: false });
   });
 
   it("a replay answers the stored result, not another editor's later change", async () => {
