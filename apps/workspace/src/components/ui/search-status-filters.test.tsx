@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fill } from '@/test/form-interactions';
 
-import { BillsFilters } from './bills-filters';
+import { SearchStatusFilters } from './search-status-filters';
 
 const router = { push: vi.fn(), replace: vi.fn() };
 let params = new URLSearchParams();
@@ -20,18 +20,21 @@ const OPTIONS = [
   { value: 'approved', label: 'Approved' },
   { value: 'rejected', label: 'Rejected' },
 ];
+const SEARCH = { label: 'Search bills', placeholder: 'Search by bill' };
 
 let root: Root;
 let container: HTMLDivElement;
 
-async function mount(url: string, status: string[], rows?: string) {
+async function mount(url: string, status: string[], rows?: string, options = OPTIONS) {
   params = new URLSearchParams(url);
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
   await act(() =>
     Promise.resolve(
-      root.render(<BillsFilters statusOptions={OPTIONS} status={status} rows={rows} />),
+      root.render(
+        <SearchStatusFilters search={SEARCH} statusOptions={options} status={status} rows={rows} />,
+      ),
     ),
   );
 }
@@ -49,20 +52,27 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-describe('BillsFilters', () => {
+describe('SearchStatusFilters', () => {
+  it('renders the search label and the status filter, and keeps rows', async () => {
+    await mount('', [], '50', OPTIONS.slice(0, 2));
+    const search = container.querySelector<HTMLInputElement>('input[type="search"]');
+    expect(search?.getAttribute('aria-label')).toBe('Search bills');
+    expect(search?.getAttribute('placeholder')).toBe('Search by bill');
+    expect(container.querySelector('[aria-label="Status"]')).not.toBeNull();
+    expect(container.querySelector<HTMLInputElement>('input[name="rows"]')?.value).toBe('50');
+  });
+
   it('shows the chosen statuses as repeated hidden inputs and the count on the trigger', async () => {
     await mount('status=draft&status=rejected', ['draft', 'rejected'], '50');
     const hidden = Array.from(container.querySelectorAll<HTMLInputElement>('input[name="status"]'));
     expect(hidden.map((el) => el.value)).toEqual(['draft', 'rejected']);
     expect(container.textContent).toContain('2 statuses');
-    expect(container.querySelector<HTMLInputElement>('input[name="rows"]')?.value).toBe('50');
     expect(container.querySelector('button[type="submit"]')).toBeNull();
   });
 
   it('searches by writing q to the URL after the debounce, keeping the other params and dropping the page', async () => {
     await mount('status=draft&page=3&rows=50', ['draft']);
     const search = container.querySelector<HTMLInputElement>('input[type="search"]')!;
-    expect(search.getAttribute('aria-label')).toBe('Search bills');
     await fill(search, 'Himal');
     await act(() => {
       vi.advanceTimersByTime(300);

@@ -1,6 +1,7 @@
 'use client';
 
-import { PR_REQUEST_TYPES, type CostCenter, type Currency } from '@bos/contracts';
+import type { CostCenter, Currency } from '@bos/contracts';
+import { PR_REQUEST_TYPES } from '@bos/contracts/constants';
 import { useActionState, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { Alert } from '@/components/ui/alert';

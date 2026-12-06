@@ -26,6 +26,7 @@ import { z } from 'zod';
 
 import { ApiError, apiFetch } from './api';
 import type { Session } from './session';
+import { readBody } from './api';
 
 export const ACCESS_LOAD_ERROR_MESSAGE = 'Access settings could not load. Try again in a moment.';
 export const ACCESS_STALE_ERROR_MESSAGE =
@@ -54,16 +55,6 @@ export type AccessSaveFailure =
       fieldErrors?: Record<string, string>;
     }
   | { kind: 'error'; message: string };
-
-async function readBody(res: Response): Promise<unknown> {
-  const text = await res.text();
-  if (text === '') return undefined;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-}
 
 async function requestParsed<S extends z.ZodType>(
   session: Session,

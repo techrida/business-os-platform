@@ -3,7 +3,7 @@
 // search icon inside, no Search button and no second select. No Create row: the record must already exist, and
 // `noMatchText` says so. The chosen id posts under `name`. A short list is filtered here as the user types; a
 // list too long to load whole passes `search`, which asks the server for the matches after typing pauses.
-import { MIN_SEARCH_LENGTH } from '@bos/contracts';
+import { MIN_SEARCH_LENGTH } from '@bos/contracts/constants';
 import { useEffect, useMemo, useState } from 'react';
 
 import { Combobox, type ComboboxProps } from '@/components/ui/combobox';

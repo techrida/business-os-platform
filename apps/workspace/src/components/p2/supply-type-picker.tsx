@@ -1,6 +1,7 @@
 import { Radio, RadioGroup } from '@/components/ui/checkbox';
 import styles from './supply-type-picker.module.css';
-import { SUPPLY_TYPES, type SupplyType } from '@bos/contracts';
+import type { SupplyType } from '@bos/contracts';
+import { SUPPLY_TYPES } from '@bos/contracts/constants';
 
 export const supplyLabels = { goods: 'Goods', service: 'Services', mixed: 'Goods and services' };
 

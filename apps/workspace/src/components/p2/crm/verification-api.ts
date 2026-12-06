@@ -14,6 +14,7 @@ import { ApiError, apiFetch } from '@/lib/api';
 import type { Session } from '@/lib/session';
 
 import { DocumentSchema, type DocumentDetail } from './verification-file';
+import { readBody } from '@/lib/api';
 
 /**
  * Typed calls from the workspace BFF to the write routes of the KYB cases
@@ -22,16 +23,6 @@ import { DocumentSchema, type DocumentDetail } from './verification-file';
  * API that drifts fails here (502) instead of rendering `undefined`.
  *
  */
-
-async function readBody(res: Response): Promise<unknown> {
-  const text = await res.text();
-  if (text === '') return undefined;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-}
 
 async function call<T>(
   session: Session,
