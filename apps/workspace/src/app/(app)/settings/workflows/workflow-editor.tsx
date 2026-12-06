@@ -38,13 +38,16 @@ import {
   emptySpecForm,
   emptyStep,
   formToSpec,
+  headIssues,
   parseSpecJson,
   specToForm,
+  type HeadField,
   type RuleForm,
   type SpecForm,
   type StepForm,
 } from './spec-form';
 import { memberOptions, type UserOption } from './user-field';
+import { roleLabel, workflowTypeLabel } from './labels';
 import { Checkbox } from '@/components/ui/checkbox';
 
 type SlaDefaults = Parameters<typeof emptySpecForm>[1];
@@ -181,6 +184,9 @@ export function WorkflowEditor({
   const [key, setKey] = useState('');
   const [name, setName] = useState('');
   const [issues, setIssues] = useState<string[]>([]);
+  const [headErrors, setHeadErrors] = useState<Partial<Record<HeadField, string>>>({});
+  const headError = (field: HeadField): string | undefined =>
+    headErrors[field] ?? (state.status === 'error' ? state.fieldErrors?.[field] : undefined);
 
   const formRef = useRef<HTMLFormElement>(null);
   const issuesRef = useRef<HTMLDivElement>(null);
@@ -282,11 +288,32 @@ export function WorkflowEditor({
 
   // Catch mistakes here so the admin sees them next to the form; the Server Action checks again.
   function onSubmit(event: FormEvent<HTMLFormElement>) {
-    if (!built.ok) {
-      event.preventDefault();
-      setIssues(built.issues);
-    } else {
-      setIssues([]);
+    // In JSON view the spec text carries the type and there is no document type field.
+    const head = headIssues({
+      mode,
+      name,
+      key,
+      documentType: view === 'form' ? form.documentType : 'json',
+    });
+    const prefix = 'documentType: ';
+    const typeIssue =
+      view === 'form' && !built.ok ? built.issues.find((i) => i.startsWith(prefix)) : undefined;
+    // A type the API would refuse for another reason (too long, say) still gets its message on the field.
+    if (typeIssue !== undefined && head.documentType === undefined) {
+      head.documentType = typeIssue.slice(prefix.length);
+    }
+    const specIssues = built.ok
+      ? []
+      : view === 'form'
+        ? built.issues.filter((i) => !i.startsWith(prefix))
+        : built.issues;
+    setHeadErrors(head);
+    setIssues(specIssues);
+    if (Object.keys(head).length > 0 || !built.ok) event.preventDefault();
+    if (Object.keys(head).length > 0 && specIssues.length === 0) {
+      requestAnimationFrame(() =>
+        formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
+      );
     }
   }
 
@@ -511,7 +538,7 @@ export function WorkflowEditor({
           <div className={styles.grid}>
             {mode === 'create' ? (
               <>
-                <Field label="Workflow name">
+                <Field label="Workflow name" error={headError('name')}>
                   {(control) => (
                     <Input
                       {...control}
@@ -519,11 +546,14 @@ export function WorkflowEditor({
                       value={name}
                       required
                       autoComplete="off"
-                      onChange={(e) => setName(e.target.value)}
+                      onChange={(e) => {
+                        setName(e.target.value);
+                        setHeadErrors(({ name: _drop, ...rest }) => rest);
+                      }}
                     />
                   )}
                 </Field>
-                <Field label="Key" hint="Cannot be changed later.">
+                <Field label="Key" hint="Cannot be changed later." error={headError('key')}>
                   {(control) => (
                     <Input
                       {...control}
@@ -533,7 +563,10 @@ export function WorkflowEditor({
                       autoComplete="off"
                       pattern="[a-z][a-z0-9_.\-]{0,63}"
                       placeholder="invoice-approval"
-                      onChange={(e) => setKey(e.target.value)}
+                      onChange={(e) => {
+                        setKey(e.target.value);
+                        setHeadErrors(({ key: _drop, ...rest }) => rest);
+                      }}
                     />
                   )}
                 </Field>
@@ -544,13 +577,17 @@ export function WorkflowEditor({
                 <Field
                   label="Document type"
                   hint={lockedType ? 'Fixed for this workflow.' : undefined}
+                  error={headError('documentType')}
                 >
                   {(control) =>
                     mode === 'create' ? (
                       <Select
                         {...control}
                         value={form.documentType}
-                        onChange={(e) => patch({ documentType: e.target.value, rules: [] })}
+                        onChange={(e) => {
+                          patch({ documentType: e.target.value, rules: [] });
+                          setHeadErrors(({ documentType: _drop, ...rest }) => rest);
+                        }}
                       >
                         <option value="">Choose a document type</option>
                         {Object.keys(facts)
@@ -568,7 +605,10 @@ export function WorkflowEditor({
                         readOnly={lockedType}
                         required
                         autoComplete="off"
-                        onChange={(e) => patch({ documentType: e.target.value })}
+                        onChange={(e) => {
+                          patch({ documentType: e.target.value });
+                          setHeadErrors(({ documentType: _drop, ...rest }) => rest);
+                        }}
                       />
                     )
                   }
