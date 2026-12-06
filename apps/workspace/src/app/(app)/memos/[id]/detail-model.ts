@@ -34,7 +34,10 @@ export function submitBlockers(
   files: readonly Pick<AttachmentView, 'status'>[],
   routeBlocked: boolean,
 ): SubmitBlockers {
-  return { missing: submitMissing(files), signerBlockers: routeBlocked ? ['Eligible signers'] : [] };
+  return {
+    missing: submitMissing(files),
+    signerBlockers: routeBlocked ? ['Eligible signers'] : [],
+  };
 }
 
 const STAGE_TONE: Record<string, TimelineTone> = {

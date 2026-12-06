@@ -174,7 +174,9 @@ it('names Done in the blocking pill while unsaved edits wait (I-43)', async () =
 });
 
 it('lets Submit wait for Done when only a signer pill stands, then submits the saved memo (memos#2)', async () => {
-  const render = await live(<Page save="saving" version={2} signerBlockers={['Eligible signers']} />);
+  const render = await live(
+    <Page save="saving" version={2} signerBlockers={['Eligible signers']} />,
+  );
   await confirmSubmit();
   expect(mocks.submitMemoAction).not.toHaveBeenCalled();
   expect(button(document.body, 'Submitting')).toBeTruthy();
@@ -187,7 +189,9 @@ it('lets Submit wait for Done when only a signer pill stands, then submits the s
 });
 
 it('drops the waiting Submit with a message when the saved memo still has a signer who cannot approve', async () => {
-  const render = await live(<Page save="saving" version={2} signerBlockers={['Eligible signers']} />);
+  const render = await live(
+    <Page save="saving" version={2} signerBlockers={['Eligible signers']} />,
+  );
   await confirmSubmit();
   await render(<Page save="saved" version={3} signerBlockers={['Eligible signers']} />);
   expect(mocks.submitMemoAction).not.toHaveBeenCalled();
@@ -205,7 +209,12 @@ it('blocks on the signer pill when nothing is being saved', async () => {
 
 it('keeps a file blocker while Done is saving', async () => {
   mounted = await mountForm(
-    <Page save="saving" version={2} missing={['Scan running']} signerBlockers={['Eligible signers']} />,
+    <Page
+      save="saving"
+      version={2}
+      missing={['Scan running']}
+      signerBlockers={['Eligible signers']}
+    />,
   );
   expect(document.body.textContent).toContain('Scan running');
   expect(document.body.textContent).not.toContain('Eligible signers');
