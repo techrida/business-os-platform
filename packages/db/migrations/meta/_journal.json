@@ -1158,6 +1158,13 @@
       "breakpoints": true
     },
     {
+      "idx": 726,
+      "version": "7",
+      "when": 1783000001726,
+      "tag": "0726_vendor_quotation_revisions",
+      "breakpoints": true
+    },
+    {
       "idx": 855,
       "version": "7",
       "when": 1783000001855,
