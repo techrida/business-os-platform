@@ -451,4 +451,18 @@ describe('BillingDatesSweeper.sweep', () => {
     expect(await auditRows(lineId)).toHaveLength(1);
     expect((await lineRow(lineId)).version).toBe(after1.version);
   });
+
+  it('marks a due line of a second legal entity of the same tenant', async () => {
+    current.scope = scopeB;
+    const orderId = await confirmedOrderId();
+    current.scope = scopeA;
+    const lineId = await makeDated(orderId, 2, '2026-12-04');
+
+    await sweeper.sweep();
+
+    expect((await lineRow(lineId)).status).toBe('billable');
+    const audits = await auditRows(lineId);
+    expect(audits).toHaveLength(1);
+    expect(audits[0]!.organization_id).toBe(f.otherEntityId);
+  });
 });
