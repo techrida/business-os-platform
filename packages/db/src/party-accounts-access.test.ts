@@ -3,8 +3,9 @@
 //
 //   * Grants: no migration grants this table by name. 0008 sets default privileges for tables bos_owner creates in
 //     `app` (SELECT, INSERT, UPDATE, DELETE to bos_app) and 0015 relies on them ("No GRANT").
-//   * Row security: no migration enables it on any table. The acting entity is enforced by the API (every query names
-//     tenant_id and organization_id from withTx's scope) and, in the database, only by the composite FKs:
+//   * Row security: 0314 (X-T07) turns on the tenant policy, so bos_app sees and writes only rows of the transaction's
+//     tenant. The acting entity is enforced by the API (every query names tenant_id and organization_id from withTx's
+//     scope) and, in the database, only by the composite FKs:
 //     (tenant_id, organization_id) -> organizations and (tenant_id, party_id) -> customers. So a row naming another
 //     tenant's entity or customer is refused, but a row naming another entity of the SAME tenant is accepted: the
 //     database does not compare the row's organization_id with bos.organization_id. The last test pins that down.
@@ -111,7 +112,7 @@ afterAll(async () => {
 });
 
 describe('app.party_accounts for the runtime role', () => {
-  it('gives bos_app SELECT, INSERT and UPDATE, and has no row security', async () => {
+  it('gives bos_app SELECT, INSERT and UPDATE, under row security (0314)', async () => {
     const { rows } = await owner.query<Record<string, boolean>>(
       `SELECT has_table_privilege('bos_app', 'app.party_accounts', 'SELECT') AS select,
               has_table_privilege('bos_app', 'app.party_accounts', 'INSERT') AS insert,
@@ -119,7 +120,7 @@ describe('app.party_accounts for the runtime role', () => {
               c.relrowsecurity AS rls
          FROM pg_class c WHERE c.oid = 'app.party_accounts'::regclass`,
     );
-    expect(rows[0]).toEqual({ select: true, insert: true, update: true, rls: false });
+    expect(rows[0]).toEqual({ select: true, insert: true, update: true, rls: true });
   });
 
   it('inserts then updates a row of the acting entity, and audits both with the actor', async () => {

@@ -116,7 +116,7 @@ const grantsOf = (role: RoleKey, overrides: GrantOverrides = {}) => {
 
 export async function setUp(connect: Connect): Promise<Harness> {
   const testDb = await createTestDatabase();
-  const { pool: appPool, db, end } = connect(testDb.appUrl);
+  const { pool: appPool, db, end } = connect(testDb.appBypassUrl);
   const tenant = await createTenantWithEntity(appPool);
   const scope: TxScope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
 
