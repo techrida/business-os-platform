@@ -52,11 +52,15 @@ let versionId = '';
 let cycleId = '';
 
 const reviewsOf = async (id: string) =>
-  withTx(w.a1.db, w.a1.scope, systemActor('test'), async (tx) =>
-    await tx
-      .select()
-      .from(performanceReviews)
-      .where(scoped(w.a1.scope).where(performanceReviews, eq(performanceReviews.cycleId, id))),
+  withTx(
+    w.a1.db,
+    w.a1.scope,
+    systemActor('test'),
+    async (tx) =>
+      await tx
+        .select()
+        .from(performanceReviews)
+        .where(scoped(w.a1.scope).where(performanceReviews, eq(performanceReviews.cycleId, id))),
   );
 
 const versionOf = async (id: string) => (await w.cycles.get(id)).version;
@@ -113,10 +117,16 @@ describe('performance cycles', () => {
     );
     const refused = { status: 400, response: { code: 'bad_request' } };
     await expect(
-      w.cycles.putParticipants(cycleId, { expectedVersion: 2, employeeIds: [w.e1.employeeId, w.e5] }),
+      w.cycles.putParticipants(cycleId, {
+        expectedVersion: 2,
+        employeeIds: [w.e1.employeeId, w.e5],
+      }),
     ).rejects.toMatchObject(refused);
     await expect(
-      w.cycles.putParticipants(cycleId, { expectedVersion: 2, employeeIds: [w.e1.employeeId, w.e4] }),
+      w.cycles.putParticipants(cycleId, {
+        expectedVersion: 2,
+        employeeIds: [w.e1.employeeId, w.e4],
+      }),
     ).rejects.toMatchObject(refused);
     const one = await w.cycles.putParticipants(cycleId, {
       expectedVersion: 2,
@@ -145,7 +155,9 @@ describe('performance cycles', () => {
     expect(managerOf(w.e2.employeeId)).toBeNull();
     expect(managerOf(w.e3)).toBeNull();
     await w.setManager(w.e3, w.m.employeeId, '2026-12-01');
-    expect((await reviewsOf(cycleId)).find((r) => r.employeeId === w.e3)?.managerEmployeeId).toBeNull();
+    expect(
+      (await reviewsOf(cycleId)).find((r) => r.employeeId === w.e3)?.managerEmployeeId,
+    ).toBeNull();
   });
 
   it('Y4 open tells each participant with a login', () => {
@@ -212,9 +224,10 @@ describe('performance cycles', () => {
     const e1 = reviews.find((r) => r.employeeId === w.e1.employeeId);
     expect(e1).toMatchObject({ status: 'released' });
     expect(e1?.releasedAt).not.toBeNull();
-    expect(
-      reviews.filter((r) => r.employeeId !== w.e1.employeeId).map((r) => r.status),
-    ).toEqual(['not_started', 'not_started']);
+    expect(reviews.filter((r) => r.employeeId !== w.e1.employeeId).map((r) => r.status)).toEqual([
+      'not_started',
+      'not_started',
+    ]);
     await expect(
       w.cycles.advance(cycleId, { expectedVersion: released.version }),
     ).rejects.toMatchObject({ status: 409, response: { code: 'cycle_status_invalid' } });

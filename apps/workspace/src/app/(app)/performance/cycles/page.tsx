@@ -50,42 +50,42 @@ export default async function PerformanceCyclesPage(): Promise<React.JSX.Element
       viewer={viewer}
       actions={<LinkButton href="/performance/cycles/new">New cycle</LinkButton>}
     >
-        {!cycles.ok ? (
-          <SectionError message={cycles.message} />
-        ) : cycles.data.length === 0 ? (
-          <EmptyState title="No review cycles yet" headingLevel={3}>
-            Create a cycle, choose who takes part, then open it.
-          </EmptyState>
-        ) : (
-          <Table caption="Review cycles">
-            <thead>
-              <tr>
-                <Th>Cycle</Th>
-                <Th>Period</Th>
-                <Th>Phase</Th>
-                <Th align="end">Reviews</Th>
-                <Th>Due</Th>
+      {!cycles.ok ? (
+        <SectionError message={cycles.message} />
+      ) : cycles.data.length === 0 ? (
+        <EmptyState title="No review cycles yet" headingLevel={3}>
+          Create a cycle, choose who takes part, then open it.
+        </EmptyState>
+      ) : (
+        <Table caption="Review cycles">
+          <thead>
+            <tr>
+              <Th>Cycle</Th>
+              <Th>Period</Th>
+              <Th>Phase</Th>
+              <Th align="end">Reviews</Th>
+              <Th>Due</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {cycles.data.map((c) => (
+              <tr key={c.id}>
+                <Td>
+                  <Link href={`/performance/cycles/${c.id}`}>{c.name}</Link>
+                </Td>
+                <Td>{`${c.periodStart} – ${c.periodEnd}`}</Td>
+                <Td>
+                  <Badge tone={PERFORMANCE_CYCLE_STATUS_TONES[c.status]}>
+                    {PERFORMANCE_CYCLE_STATUS_LABELS[c.status]}
+                  </Badge>
+                </Td>
+                <Td align="end">{c.participants}</Td>
+                <Td>{phaseDue(c) ?? ''}</Td>
               </tr>
-            </thead>
-            <tbody>
-              {cycles.data.map((c) => (
-                <tr key={c.id}>
-                  <Td>
-                    <Link href={`/performance/cycles/${c.id}`}>{c.name}</Link>
-                  </Td>
-                  <Td>{`${c.periodStart} – ${c.periodEnd}`}</Td>
-                  <Td>
-                    <Badge tone={PERFORMANCE_CYCLE_STATUS_TONES[c.status]}>
-                      {PERFORMANCE_CYCLE_STATUS_LABELS[c.status]}
-                    </Badge>
-                  </Td>
-                  <Td align="end">{c.participants}</Td>
-                  <Td>{phaseDue(c) ?? ''}</Td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        )}
+            ))}
+          </tbody>
+        </Table>
+      )}
     </PeopleHubLayout>
   );
 }

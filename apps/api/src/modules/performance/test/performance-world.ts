@@ -33,7 +33,11 @@ export const PERFORMANCE_GRANTS = new Map<string, Scope>([['performance.manage',
 export const CLOCK = (): Date => new Date('2026-12-07T03:15:00Z');
 
 export interface NotifyStub {
-  notifyUser: ReturnType<typeof vi.fn<(tx: DbTransaction, n: Parameters<NotifyService['notifyUser']>[1]) => Promise<void>>>;
+  notifyUser: ReturnType<
+    typeof vi.fn<
+      (tx: DbTransaction, n: Parameters<NotifyService['notifyUser']>[1]) => Promise<void>
+    >
+  >;
 }
 
 export interface PerformanceWorld {
@@ -87,11 +91,13 @@ export async function performanceWorld(drizzle: Drizzle): Promise<PerformanceWor
   const e5 = (await addEmployee(a1, { status: 'exited', legalName: 'Esha Five' })).employeeId;
   const m = await addEmployee(a1, { withLogin: true, legalName: 'Maya Manager' });
   const e4 = (await addEmployee(a2, { legalName: 'Dipak Four' })).employeeId;
-  const [hr] = await inTx(a1, async (tx) =>
-    await tx
-      .select({ displayName: users.displayName, email: users.email })
-      .from(users)
-      .where(eq(users.id, a1.hrUserId)),
+  const [hr] = await inTx(
+    a1,
+    async (tx) =>
+      await tx
+        .select({ displayName: users.displayName, email: users.email })
+        .from(users)
+        .where(eq(users.id, a1.hrUserId)),
   );
   const one = servicesOf(a1, notify);
   const two = servicesOf(a2, notify);

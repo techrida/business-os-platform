@@ -80,7 +80,11 @@ function idsOf(spec: PerformanceTemplateSpec): Set<string> {
 const numberOf = (plain: string): number => (plain === '' ? Number.NaN : Number(plain));
 const textOf = (value: number): string => (Number.isNaN(value) ? '' : String(value));
 
-export function TemplateEditor({ initial, name, readOnly }: TemplateEditorProps): React.JSX.Element {
+export function TemplateEditor({
+  initial,
+  name,
+  readOnly,
+}: TemplateEditorProps): React.JSX.Element {
   const [spec, setSpec] = useState<PerformanceTemplateSpec>(initial);
   const editable = !readOnly;
 

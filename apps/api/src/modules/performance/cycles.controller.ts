@@ -68,7 +68,10 @@ export class PerformanceCyclesController {
   @Post(':id/open')
   @HttpCode(200)
   @Can('performance.manage')
-  open(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown): Promise<PerformanceCycleDto> {
+  open(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+  ): Promise<PerformanceCycleDto> {
     return this.cycles.open(id, parseOr400(PeopleVersionBodySchema, body));
   }
 

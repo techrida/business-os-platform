@@ -39,7 +39,13 @@ const SPEC: PerformanceTemplateSpec = {
 
 const withQuestion = (label: string): PerformanceTemplateSpec => {
   const spec = structuredClone(SPEC);
-  spec.sections[0]!.questions.push({ id: 'q3', label, kind: 'text', required: false, weight: null });
+  spec.sections[0]!.questions.push({
+    id: 'q3',
+    label,
+    kind: 'text',
+    required: false,
+    weight: null,
+  });
   return spec;
 };
 
@@ -76,9 +82,9 @@ describe('performance templates', () => {
       status: 400,
       response: { code: 'bad_request', message: 'Weights must add up to 100.' },
     });
-    await expect(
-      w.templates.create({ name: ' annual REVIEW ', spec: SPEC }),
-    ).rejects.toMatchObject({ status: 409, response: { code: 'template_name_taken' } });
+    await expect(w.templates.create({ name: ' annual REVIEW ', spec: SPEC })).rejects.toMatchObject(
+      { status: 409, response: { code: 'template_name_taken' } },
+    );
   });
 
   it('T3 publish freezes a version; saving again makes the next draft', async () => {
@@ -88,9 +94,9 @@ describe('performance templates', () => {
       status: 'published',
       publishedBy: w.hrUserId,
     });
-    await expect(
-      w.templates.publish(templateId, v1, { expectedVersion: 2 }),
-    ).rejects.toMatchObject({ status: 409, response: { code: 'template_version_published' } });
+    await expect(w.templates.publish(templateId, v1, { expectedVersion: 2 })).rejects.toMatchObject(
+      { status: 409, response: { code: 'template_version_published' } },
+    );
 
     const next = await w.templates.saveVersion(templateId, {
       expectedVersion: 2,

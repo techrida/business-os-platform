@@ -53,7 +53,12 @@ const rating = (id: string, weight: number | null): PerformanceQuestion => ({
 function weighted(a: number, b: number): PerformanceTemplateSpec {
   const s = copy();
   s.sections = [
-    { id: 's1', title: 'Overall', answeredBy: ['self', 'manager'], questions: [rating('q1', a), rating('q2', b)] },
+    {
+      id: 's1',
+      title: 'Overall',
+      answeredBy: ['self', 'manager'],
+      questions: [rating('q1', a), rating('q2', b)],
+    },
   ];
   return s;
 }
@@ -106,7 +111,9 @@ describe('performance rules', () => {
     const text = weightedText.sections[0]?.questions[1];
     if (text === undefined) throw new Error('SPEC has a text question');
     text.weight = 10;
-    expect(validateTemplateSpec(weightedText)).toContain('Only rating questions can have a weight.');
+    expect(validateTemplateSpec(weightedText)).toContain(
+      'Only rating questions can have a weight.',
+    );
 
     expect(validateTemplateSpec(weighted(60, 30))).toEqual(['Weights must add up to 100.']);
 

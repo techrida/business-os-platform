@@ -262,7 +262,10 @@ describe('performance tables (0430)', () => {
         ),
       ),
     ).resolves.toBeDefined();
-    const immutable = { code: '23514', constraint: 'performance_template_versions_immutable_check' };
+    const immutable = {
+      code: '23514',
+      constraint: 'performance_template_versions_immutable_check',
+    };
     await expect(inTx(w.scope, update)).rejects.toMatchObject(immutable);
     await expect(
       inTx(w.scope, (c) =>

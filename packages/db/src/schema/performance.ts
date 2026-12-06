@@ -155,10 +155,7 @@ export const performanceTemplateVersions = appSchema.table(
       columns: [t.tenantId, t.createdBy],
       foreignColumns: [users.tenantId, users.id],
     }),
-    check(
-      'performance_template_versions_status_check',
-      sql`${t.status} in ('draft', 'published')`,
-    ),
+    check('performance_template_versions_status_check', sql`${t.status} in ('draft', 'published')`),
     check(
       'performance_template_versions_published_check',
       sql`(${t.status} = 'published') = (${t.publishedAt} IS NOT NULL) AND (${t.publishedAt} IS NULL) = (${t.publishedBy} IS NULL)`,
