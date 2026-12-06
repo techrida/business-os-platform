@@ -71,7 +71,8 @@ export async function sourceNumbers(
   for (const [sourceType, ids] of idsByType) {
     const reader = SOURCE_NUMBER_READERS[sourceType];
     if (!reader) continue;
-    for (const [id, number] of await reader(tx, scope, [...ids])) out.set(`${sourceType}:${id}`, number);
+    for (const [id, number] of await reader(tx, scope, [...ids]))
+      out.set(`${sourceType}:${id}`, number);
   }
   return out;
 }

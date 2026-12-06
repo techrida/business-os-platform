@@ -55,7 +55,9 @@ const caller = {
   }),
 };
 
-async function refusal(work: () => Promise<unknown>): Promise<{ status: number; code?: string | undefined; message?: string | undefined }> {
+async function refusal(
+  work: () => Promise<unknown>,
+): Promise<{ status: number; code?: string | undefined; message?: string | undefined }> {
   try {
     await work();
   } catch (error) {
@@ -112,18 +114,38 @@ describe('retiring with stock on hand', () => {
     });
     await withTx(db, scope, actor(), (tx) =>
       ledger.postIn(tx, scope, actor(), ref('receipt'), [
-        { sourceLineId: randomUUID(), movementType: 'receipt', itemId, place, quantity: '1', valueNpr: '10.00' },
+        {
+          sourceLineId: randomUUID(),
+          movementType: 'receipt',
+          itemId,
+          place,
+          quantity: '1',
+          valueNpr: '10.00',
+        },
       ]),
     );
 
     expect(
       await refusal(() => service.retire(wh2.id, { expectedVersion: wh2.version }, randomUUID())),
-    ).toEqual({ status: 409, code: 'invalid_transition', message: 'This warehouse still holds stock' });
+    ).toEqual({
+      status: 409,
+      code: 'invalid_transition',
+      message: 'This warehouse still holds stock',
+    });
     expect(
       await refusal(() =>
-        service.updateLocation(wh2.id, s1.id, { status: 'retired', expectedVersion: s1.version }, randomUUID()),
+        service.updateLocation(
+          wh2.id,
+          s1.id,
+          { status: 'retired', expectedVersion: s1.version },
+          randomUUID(),
+        ),
       ),
-    ).toEqual({ status: 409, code: 'invalid_transition', message: 'This location still holds stock' });
+    ).toEqual({
+      status: 409,
+      code: 'invalid_transition',
+      message: 'This location still holds stock',
+    });
 
     await withTx(db, scope, actor(), (tx) =>
       ledger.postOut(tx, scope, actor(), ref('stock_issue'), [

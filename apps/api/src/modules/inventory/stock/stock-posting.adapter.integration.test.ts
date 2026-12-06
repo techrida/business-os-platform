@@ -64,7 +64,13 @@ function eventOf(type: SupplyEvent, sourceId: string, reverses?: SupplyEvent): P
       link: { ownerType: 'catalog_category', ownerId: randomUUID() },
     })),
     ...(reverses
-      ? { reverses: { sourceType: reverses.sourceTypes[0], sourceId, eventType: reverses.eventType } }
+      ? {
+          reverses: {
+            sourceType: reverses.sourceTypes[0],
+            sourceId,
+            eventType: reverses.eventType,
+          },
+        }
       : {}),
   });
 }
