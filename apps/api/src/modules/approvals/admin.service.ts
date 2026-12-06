@@ -354,7 +354,8 @@ export class ApprovalsAdminService {
         entityId: def!.id,
         after: { key: b.key, documentType: spec.documentType },
       });
-      return versionDto(v!, userId);
+      const warnings = (await this.approvals?.specWarnings(tx, scope, spec)) ?? [];
+      return { ...versionDto(v!, userId), warnings };
     });
   }
 
@@ -389,7 +390,8 @@ export class ApprovalsAdminService {
         entityId: v!.id,
         after: { key, version: v!.version },
       });
-      return versionDto(v!, userId);
+      const warnings = (await this.approvals?.specWarnings(tx, scope, spec)) ?? [];
+      return { ...versionDto(v!, userId), warnings };
     });
   }
 
