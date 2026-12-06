@@ -79,6 +79,7 @@ import { NotifyService } from '../../platform/notify/notify.service';
 import { MoneyService } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import { LedgerService } from '../ledger/ledger.service';
+import { intendedInvoicesOf, saveIntendedInvoices } from './intended-invoices';
 import { PAYMENT_INTAKE_OWNER_TYPE, paymentRef } from './payment-owner.policy';
 import { bankReferenceKey, sameReferencePayments } from './payments.rules';
 
@@ -583,6 +584,11 @@ export class PaymentsService {
         createdBy: userId,
       })),
     );
+    await saveIntendedInvoices(tx, scope, {
+      paymentId: row.id,
+      customerPartyId: body.customerId,
+      invoiceIds: body.intendedInvoiceIds,
+    });
     await this.audit.record(tx, {
       action: 'payment.submitted',
       entityType: AUDIT_ENTITY,
@@ -1203,7 +1209,7 @@ export class PaymentsService {
       number: row.number,
       fiscalYear: row.fiscalYear,
       proofDocumentIds: await this.proofIds(tx, scope, row.id),
-      intendedInvoices: [],
+      intendedInvoices: await intendedInvoicesOf(tx, scope, row.id),
       unallocatedAmount: money2(open ?? '0'),
       ...(caller === undefined ? {} : { can: paymentCapabilities(caller, row) }),
       version: row.version,
