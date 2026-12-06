@@ -73,9 +73,10 @@ describe('only modules/ledger writes the subledger tables', () => {
     expect(files.some((file) => isTest(file))).toBe(false);
   });
 
+  // Reads every file under src: longer than the 5 s default on a loaded machine.
   it('has no write to open_items, open_item_allocations or posting_events outside modules/ledger', () => {
     expect(findWrites(files.filter((file) => !isLedgerFile(file)))).toEqual([]);
-  });
+  }, 30_000);
 
   it('sees the writes LedgerService makes (the patterns match real code)', () => {
     expect(findWrites([join(LEDGER_DIR, 'ledger.service.ts')]).length).toBeGreaterThanOrEqual(3);
