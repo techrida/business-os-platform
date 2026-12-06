@@ -311,7 +311,7 @@ describe('seedKernelRows: P2 quotation reference data', () => {
       'quotation_version',
     ]);
     const versions = calls.filter((c) => c.text.includes('INTO app.workflow_versions'));
-    expect(versions).toHaveLength(19);
+    expect(versions).toHaveLength(30);
     const quotation = versions.find((c) => {
       const spec = JSON.parse(String(c.values[3])) as { documentType: string };
       return spec.documentType === 'quotation_version';
@@ -384,10 +384,10 @@ describe('seedKernelRows: P2 quotation reference data', () => {
     };
     const first = fakeClient(stateful);
     await seedKernelRows(first.client, scope);
-    // 3 tax codes + 2 payment terms + 19 definitions (version rows share def-1 here, so 1 key)
+    // 3 tax codes + 2 payment terms + 30 definitions (version rows share def-1 here, so 1 key)
     expect([...keys].filter((k) => k.startsWith('tax|'))).toHaveLength(3);
     expect([...keys].filter((k) => k.startsWith('term|'))).toHaveLength(2);
-    expect([...keys].filter((k) => k.startsWith('def|'))).toHaveLength(19);
+    expect([...keys].filter((k) => k.startsWith('def|'))).toHaveLength(30);
 
     const second = fakeClient(stateful);
     expect(await seedKernelRows(second.client, scope)).toBe(0);
@@ -569,6 +569,17 @@ describe('seedKernelRows: P4 purchasing', () => {
       'uat_waiver',
       'project_cancellation',
       'timesheet_entry',
+      'gl_config_change',
+      'gl_rule_set',
+      'gl_period_reopen',
+      'gl_manual_journal',
+      'bank_reconciliation',
+      'fx_rate_correction',
+      'fx_revaluation',
+      'asset_depreciation_run',
+      'asset_disposal',
+      'employee_salary_change',
+      'payroll_run',
     ]);
   });
 
@@ -1624,6 +1635,53 @@ describe('PgTenancyStore (R5, ADR 0027 section 11)', () => {
         'project_cancellation',
       ],
       ['tenant-uuid', 'org-uuid', 'timesheet_entry', 'Timesheet entry', 'timesheet_entry'],
+      [
+        'tenant-uuid',
+        'org-uuid',
+        'gl_config_change',
+        'Chart of accounts change',
+        'gl_config_change',
+      ],
+      ['tenant-uuid', 'org-uuid', 'gl_rule_set', 'Posting rules approval', 'gl_rule_set'],
+      ['tenant-uuid', 'org-uuid', 'gl_period_reopen', 'Period reopen', 'gl_period_reopen'],
+      [
+        'tenant-uuid',
+        'org-uuid',
+        'gl_manual_journal',
+        'Manual journal approval',
+        'gl_manual_journal',
+      ],
+      [
+        'tenant-uuid',
+        'org-uuid',
+        'bank_reconciliation',
+        'Bank reconciliation approval',
+        'bank_reconciliation',
+      ],
+      [
+        'tenant-uuid',
+        'org-uuid',
+        'fx_rate_correction',
+        'Exchange rate correction',
+        'fx_rate_correction',
+      ],
+      ['tenant-uuid', 'org-uuid', 'fx_revaluation', 'Currency revaluation', 'fx_revaluation'],
+      [
+        'tenant-uuid',
+        'org-uuid',
+        'asset_depreciation_run',
+        'Depreciation run',
+        'asset_depreciation_run',
+      ],
+      ['tenant-uuid', 'org-uuid', 'asset_disposal', 'Asset disposal', 'asset_disposal'],
+      [
+        'tenant-uuid',
+        'org-uuid',
+        'employee_salary_change',
+        'Salary change',
+        'employee_salary_change',
+      ],
+      ['tenant-uuid', 'org-uuid', 'payroll_run', 'Payroll run', 'payroll_run'],
     ]);
     expect(first.closed()).toBe(1);
 
