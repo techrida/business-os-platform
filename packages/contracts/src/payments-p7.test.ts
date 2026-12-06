@@ -87,4 +87,22 @@ describe('C18 payment contracts', () => {
     expect(PortalPaymentListItemSchema.safeParse(withoutReason).success).toBe(false);
     expect(PortalPaymentListItemSchema.safeParse({ ...portalItem, extra: 1 }).success).toBe(false);
   });
+
+  it('a staff payment shares its reason only when rejected', () => {
+    expect(PaymentDtoSchema.safeParse({ ...payment, rejectionReasonShared: true }).success).toBe(
+      false,
+    );
+    expect(
+      PaymentDtoSchema.safeParse({
+        ...payment,
+        status: 'rejected',
+        rejectionReason: 'Slip unreadable',
+        rejectionReasonShared: true,
+      }).success,
+    ).toBe(true);
+    const parsed = PaymentDtoSchema.parse(payment);
+    expect(parsed.rejectionReasonShared).toBe(false);
+    expect(parsed.paymentNoticesOn).toBe(false);
+    expect(parsed.intendedInvoices).toEqual([]);
+  });
 });
