@@ -140,6 +140,7 @@
   "0301_domain_events.sql": "bcc4cecd2be067d42926ef638aa658051832cbca15b73e8aca1b768ad499faf1",
   "0304_audit_exports.sql": "5bfe0ead6e68752294d76cdd1b2a4bd1a0b2c432a48ddbdb9141a541d4eb900d",
   "0305_audit_search.sql": "40bc5bbefde1c92db03e665262bab984d11262ef04240708cef4e70ef2796c31",
+  "0311_idempotency_keys_retention.sql": "0c8cffe83252a51e039118c2c375c54538f1d85a5735a8397b77dac8ae89da40",
   "0316_platform_founder_permissions.sql": "de88df90ae07225dd9cb718a9bfb7da4d2e1d05b468d65bfa7e9c976e8da8e2f",
   "0317_memo_workflow_name.sql": "6c4e9bd4e0cb216f502b7eb427ca5c7adb96aa420e736442f0cea2dbbf44c501",
   "0340_commercial_permission_grants.sql": "6ba80a3a1f285fa231f3404532338d297ce1de2c327393bf75aa63ab02802735",
