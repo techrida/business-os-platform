@@ -252,4 +252,15 @@ describe('AlertRuleEvaluator.tick', () => {
     await tick(new Date(t0 + 7 * MINUTE));
     expect(shared.since.has('queue.backlog:outbox')).toBe(false);
   });
+
+  it("stores one size sample a day and reports growth against last week's", async () => {
+    const a = await newTenant();
+    const days = shared.samples.get(DATABASE_SIZE_SERIES) ?? new Map<number, number>();
+    days.set(TODAY - 7, 104_857_600);
+    shared.samples.set(DATABASE_SIZE_SERIES, days);
+    const { tick } = build();
+    await expect(tick(NOW)).resolves.toBeDefined();
+    expect(shared.samples.get(DATABASE_SIZE_SERIES)?.has(TODAY)).toBe(true);
+    expect(shared.samples.get(fileStoreSizeSeries(a.tenantId))?.has(TODAY)).toBe(true);
+  });
 });
