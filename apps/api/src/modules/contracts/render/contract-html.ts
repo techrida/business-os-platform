@@ -59,3 +59,11 @@ export function renderContractHtml(view: ContractRenderView): string {
     `</body></html>`
   );
 }
+
+/**
+ * The file name of a contract PDF. Document numbers carry the fiscal year as `2083/84`, and the documents module takes
+ * a bare file name only, so each `/` becomes `-`: CON-2083/84-00001 version 2 is CON-2083-84-00001-v2.pdf.
+ */
+export function contractPdfFilename(number: string, versionNo: number): string {
+  return `${number.replaceAll('/', '-')}-v${versionNo}.pdf`;
+}

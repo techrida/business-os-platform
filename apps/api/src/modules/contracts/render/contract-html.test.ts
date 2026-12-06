@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { type ContractRenderView, renderContractHtml } from './contract-html';
+import { type ContractRenderView, contractPdfFilename, renderContractHtml } from './contract-html';
 
 const view = (over: Partial<ContractRenderView> = {}): ContractRenderView => ({
   number: 'CON-2083/84-00001',
@@ -66,5 +66,11 @@ describe('renderContractHtml', () => {
     expect(html).not.toContain('<b>T</b>');
     expect(html).not.toContain('<i>x</i>');
     expect(html).not.toContain('<u>');
+  });
+});
+
+describe('contractPdfFilename', () => {
+  it('turns the fiscal-year slash into a dash', () => {
+    expect(contractPdfFilename('CON-2083/84-00001', 2)).toBe('CON-2083-84-00001-v2.pdf');
   });
 });
