@@ -605,12 +605,13 @@ it('uses named departments and allows editing cost centre and project references
   expect(costCentre!.root).not.toContain('data-disabled');
   expect(costCentre!.field).not.toContain('disabled');
   expect(costCentre!.trigger).not.toMatch(/<button[^>]*disabled/);
+  // Unit S01: the project is picked from the projects the person can see; a current project missing from that
+  // list stays chosen under a placeholder name, and no free-text reference is offered.
   expect(out).toContain(`name="projectId"`);
-  expect(out).not.toContain('type="hidden" name="projectId"');
+  expect(out).toContain('Current project');
   expect(out).not.toContain('Cost centre name unavailable');
-  // Optional sits beside the label (UIP-FORM-008); the hint and the "(optional)" label text are gone.
   expect(out).not.toContain('Optional. Enter the project reference');
-  expect(out).toMatch(/Project<\/label><span[^>]*>Optional<\/span>/);
+  expect(out).toContain('Optional. Only projects you can see are listed.');
   // The department is chosen by name; no raw-ID text input is offered.
   expect(out).not.toMatch(/<input(?![^>]*type="hidden")[^>]+name="departmentId"/);
   expect(out).not.toContain(`>${DEPT}<`);
