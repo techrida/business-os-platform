@@ -46,4 +46,18 @@ describe('domain event registry', () => {
       expect(domainEvent('approval.decided').owner).toBe('platform');
     });
   });
+
+  it('finds a registered type and throws on an unknown one', () => {
+    expect(domainEvent('approval.decided')).toMatchObject({
+      version: 1,
+      entityType: 'approval_request',
+      webhook: true,
+    });
+    expect(isDomainEventType('approval.decided')).toBe(true);
+    expect(isDomainEventType('nope.never')).toBe(false);
+    expect(isDomainEventType('constructor')).toBe(false);
+    expect(isDomainEventType('')).toBe(false);
+    expect(() => domainEvent('nope.never')).toThrow('Unknown domain event type: nope.never');
+    expect(() => domainEvent('toString')).toThrow('Unknown domain event type: toString');
+  });
 });
