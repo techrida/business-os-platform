@@ -38,3 +38,19 @@ test('numberOf reads the four digits and refuses a bad tag', () => {
   assert.equal(numberOf('0299_x'), 299);
   assert.throws(() => numberOf('x_0299'), /bad migration tag: x_0299/);
 });
+
+test('splitEntries puts 0240 to 0299 in hotfix and 0300 up in p7', () => {
+  const { base, hotfix, p7 } = splitEntries(ENTRIES);
+  assert.deepEqual(
+    base.map((e) => e.tag),
+    ['0001_a', '0239_b'],
+  );
+  assert.deepEqual(
+    hotfix.map((e) => e.tag),
+    ['0240_c'],
+  );
+  assert.deepEqual(
+    p7.map((e) => e.tag),
+    ['0300_d', '0301_e'],
+  );
+});
