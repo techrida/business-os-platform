@@ -261,3 +261,51 @@ describe('connections', () => {
     expect(body(e).message).toBe('Connection not found');
   });
 });
+
+describe('calls', () => {
+  it('Q1 call queues a sealed input once per idempotency key', async () => {
+    const a = await newTenant();
+    const id = await activeConnection(a);
+    const first = await queue(a, id, { a: 1 }, 'k1');
+    const second = await queue(a, id, { a: 2 }, 'k1');
+    expect(first).toEqual({ callId: expect.any(String) as unknown, created: true });
+    expect(second).toEqual({ callId: first.callId, created: false });
+    const { rows } = await ownerPool.query(
+      'SELECT * FROM app.integration_calls WHERE connection_id = $1',
+      [id],
+    );
+    expect(rows).toHaveLength(1);
+    const row = rows[0] as Record<string, unknown>;
+    expect((row.input_ciphertext as Buffer).includes(Buffer.from('"a":1'))).toBe(false);
+    expect(secrets.openInput(first.callId, row.input_ciphertext as Buffer)).toEqual({ a: 1 });
+    expect(row).toMatchObject({
+      direction: 'out',
+      status: 'queued',
+      max_attempts: 5,
+      request_summary: { keys: ['a'] },
+    });
+  });
+
+  it('Q2 a draft or disabled connection takes no call', async () => {
+    const a = await newTenant();
+    const draft = await create(a);
+    const e1 = await thrown(queue(a, draft.id));
+    expect(e1.getStatus()).toBe(409);
+    expect(body(e1).message).toBe('This connection has not passed a test yet.');
+    const id = await activeConnection(a);
+    await inTx(a, (tx) => service.updateConnection(tx, id, { version: 1, status: 'disabled' }));
+    const e2 = await thrown(queue(a, id));
+    expect(body(e2).message).toBe('This connection is disabled.');
+  });
+
+  it('Q3 an unknown operation is a programming error', async () => {
+    const a = await newTenant();
+    const id = await activeConnection(a);
+    await expect(
+      inTx(a, (tx) => service.call(tx, id, 'nope', {}, { idempotencyKey: 'k' })),
+    ).rejects.toThrow('Adapter echo has no operation nope');
+    await expect(
+      inTx(a, (tx) => service.call(tx, id, 'echo', {}, { idempotencyKey: '  ' })),
+    ).rejects.toThrow('idempotencyKey must be 1 to 200 characters');
+  });
+});
