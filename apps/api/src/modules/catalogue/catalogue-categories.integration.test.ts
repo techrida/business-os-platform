@@ -118,6 +118,16 @@ describe('item categories', () => {
         categories.update(hw.id, { parentId: lap.id, expectedVersion: hw.version }, randomUUID()),
       ),
     ).toEqual({ status: 409, code: 'invalid_transition' });
+    // An id in capitals names the same row, so the loop is still refused.
+    expect(
+      await refusal(() =>
+        categories.update(
+          hw.id.toUpperCase(),
+          { parentId: lap.id, expectedVersion: hw.version },
+          randomUUID(),
+        ),
+      ),
+    ).toEqual({ status: 409, code: 'invalid_transition' });
     expect(
       await refusal(() => categories.create({ code: 'hw', name: 'Again' }, randomUUID())),
     ).toEqual({ status: 409, code: 'conflict' });
