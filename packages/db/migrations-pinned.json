@@ -181,6 +181,8 @@
   "0871_quotation_payment_term_snapshot.sql": "a95c37662771f2b29d72801bff0f1db1f4604e36d75bd2d1c0da9b17d54c3eb6",
   "0872_sales_default_schedule_by_kind.sql": "13d13d138c3245da7f817bff520c7884bba6ade34ce798870707177ac2ef2700",
   "0873_payment_rejection_reason_shared.sql": "2f9b0dd25e4fc75509c4db2d79fd6de974a2cb0cdea1ff9a2b27622b48591ccd",
+  "0880_sales_billing_mode.sql": "299b13d4849efd7b26ecb940923f3439714ab44862d5febe856b7b151cc0406c",
+  "0881_project_billing_rates.sql": "fa2d688f43d7e57922523978494f54299ea49328b647527ce3bf7019d20a74b3",
   "0885_invoice_holds.sql": "8c156d966563e823232086fc382a7cd35b2ccf1b81c1a4d254b22a57535c880b",
   "0890_quotation_evidence_files.sql": "0b5c25714790dc2782331ecd79ebe812b742220de6fff95f6954fb48dc5f49cc"
 }
