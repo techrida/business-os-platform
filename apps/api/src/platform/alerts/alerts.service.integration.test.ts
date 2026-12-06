@@ -231,4 +231,20 @@ describe('AlertsService.raise', () => {
     });
     expect(send).not.toHaveBeenCalled();
   });
+
+  it('adds the correlation id and cuts a long message', async () => {
+    const a = await newTenant();
+    await storeWebhook(a, WEBHOOK);
+    const { service, send } = build();
+    await service.raise(a, {
+      rule: 'queue.failed',
+      message: 'x'.repeat(3_000),
+      dedupeKey: 'd9',
+      correlationId: 'sys-abc',
+    });
+    const content = send.mock.calls[0]?.[1].content ?? '';
+    expect(content.startsWith('[queue.failed]')).toBe(true);
+    expect(content.split('x').length - 1).toBe(1_500);
+    expect(content.endsWith('(ref sys-abc)')).toBe(true);
+  });
 });
