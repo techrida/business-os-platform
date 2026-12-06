@@ -242,7 +242,8 @@ describe('ZitadelAdminClient on the internal route (ZITADEL_HOST_HEADER set)', (
       .getSessionFactors('s-1')
       .catch((e: unknown) => e);
     await bodyStarted;
-    await vi.waitFor(() => undefined);
+    // Real I/O turns (setImmediate is not faked) so the client reads the 403 headers before the deadline fires.
+    for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
     vi.advanceTimersByTime(10_000);
     const error = await outcome;
     expect(error).toBeInstanceOf(ZitadelHttpError);
