@@ -196,6 +196,19 @@ describe('check-rls', () => {
     expect(violations).toEqual([]);
   });
 
+  it('the real helper policy passes when every identifier is printed quoted', async () => {
+    const violations = await inRollback(
+      owner,
+      [
+        'SET LOCAL quote_all_identifiers = on',
+        'CREATE TABLE app.rls_check_quoted (id uuid PRIMARY KEY, tenant_id uuid NOT NULL)',
+        "SELECT app.enable_tenant_rls('app.rls_check_quoted')",
+      ],
+      (client) => checkRls(client),
+    );
+    expect(violations).toEqual([]);
+  });
+
   it('the migrated schema passes and every pending name is a real table', async () => {
     await expect(assertRls(owner)).resolves.toBeUndefined();
     const { rows } = await owner.query<{ name: string }>(
