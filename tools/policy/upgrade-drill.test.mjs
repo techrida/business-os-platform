@@ -132,3 +132,14 @@ test('the drill API runs in its own compose project and never reaches the origin
     false,
   );
 });
+
+test('grants are existence-aware and checked after migration', () => {
+  const body = script.match(/^grant_system_role\(\) \{\n([\s\S]*?)^\}/m);
+  assert.ok(body, 'grant_system_role is defined');
+  assert.ok(body[1].includes('to_regclass('));
+  for (const line of script.split('\n').filter((l) => l.includes('GRANT SELECT ON'))) {
+    assert.ok(line.includes('to_regclass'), line.trim());
+  }
+  assert.ok(script.includes('STEP=role-grants\n') || script.includes('STEP=role-grants;') || script.includes('STEP=role-grants '));
+  assert.ok(script.includes('STEP=role-grants-final'));
+});
