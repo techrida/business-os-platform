@@ -1207,6 +1207,20 @@
       "breakpoints": true
     },
     {
+      "idx": 735,
+      "version": "7",
+      "when": 1783000001735,
+      "tag": "0735_stock_movements",
+      "breakpoints": true
+    },
+    {
+      "idx": 736,
+      "version": "7",
+      "when": 1783000001736,
+      "tag": "0736_stock_balances",
+      "breakpoints": true
+    },
+    {
       "idx": 850,
       "version": "7",
       "when": 1783000001850,
@@ -1295,6 +1309,20 @@
       "version": "7",
       "when": 1783000001905,
       "tag": "0905_customer_billing_contacts",
+      "breakpoints": true
+    },
+    {
+      "idx": 920,
+      "version": "7",
+      "when": 1783000001920,
+      "tag": "0920_record_editors",
+      "breakpoints": true
+    },
+    {
+      "idx": 921,
+      "version": "7",
+      "when": 1783000001921,
+      "tag": "0921_approval_sod_exempted",
       "breakpoints": true
     }
   ]

@@ -229,6 +229,8 @@ export const approvalRequests = appSchema.table(
     eligibleSnapshot: jsonb('eligible_snapshot'),
     requesterUserId: uuid('requester_user_id').notNull(),
     sodUserIds: uuid('sod_user_ids').array().notNull(),
+    /** Preparers taken off sod_user_ids under R-66 (0921); act() rechecks the sole-Founder rule before they decide. */
+    sodExemptedUserIds: uuid('sod_exempted_user_ids').array().notNull().default([]),
     status: text('status', { enum: APPROVAL_REQUEST_STATUSES }).notNull(),
     blockReason: text('block_reason'),
     currentSeq: integer('current_seq').notNull(),
