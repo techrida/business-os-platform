@@ -147,13 +147,20 @@ export class StockReadService {
           .limit(query.limit)
           .offset(query.offset);
 
-        const totalQuery = tx
-          .select({ n: count() })
-          .from(stockBalances)
-          .innerJoin(catalogItems, itemJoin)
-          .$dynamic();
-        if (query.q !== undefined) totalQuery.leftJoin(stockBatches, batchJoin);
-        const [totalRow] = await totalQuery.where(and(...where));
+        // The batch join is needed only by the search, which also matches the batch number.
+        const [totalRow] =
+          query.q !== undefined
+            ? await tx
+                .select({ n: count() })
+                .from(stockBalances)
+                .innerJoin(catalogItems, itemJoin)
+                .leftJoin(stockBatches, batchJoin)
+                .where(and(...where))
+            : await tx
+                .select({ n: count() })
+                .from(stockBalances)
+                .innerJoin(catalogItems, itemJoin)
+                .where(and(...where));
 
         const pools = new Map<string, { quantity: string; valueNpr: string }>();
         const itemIds = [...new Set(found.map((r) => r.itemId))];
