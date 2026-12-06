@@ -4,6 +4,15 @@
 import { describe, expect, it } from 'vitest';
 
 import { PostingEventV2Schema } from './event.js';
+import { FINANCE_POSTING_EVENTS } from './events-finance.js';
+import { PEOPLE_POSTING_EVENTS } from './events-people.js';
+import { SUPPLY_POSTING_EVENTS } from './events-supply.js';
+import {
+  AS_BUILT_POSTING_EVENT_TYPES,
+  POSTING_EVENT_TYPES,
+  type PostingEventType,
+  postingEventType,
+} from './registry.js';
 
 const valid = {
   eventType: 'finance.employee_payout.confirmed',
@@ -30,5 +39,105 @@ describe('event schema', () => {
     expect(PostingEventV2Schema.safeParse({ ...valid, accountingDate: '2026-13-01' }).success).toBe(
       false,
     );
+  });
+});
+
+const FINANCE_NAMES = [
+  'invoice_issued',
+  'debit_note_issued',
+  'credit_note_issued',
+  'payment_verified',
+  'payment_reversed',
+  'allocation',
+  'allocation_reversed',
+  'vendor_bill_posted',
+  'vendor_debit_note_issued',
+  'vendor_payment_made',
+  'finance.vendor_payment.reversed',
+  'finance.vendor_credit_note.posted',
+  'finance.employee_payout.confirmed',
+  'finance.employee_payout.reversed',
+  'finance.employee_refund.confirmed',
+  'finance.employee_refund.reversed',
+  'finance.tax_payment.confirmed',
+  'finance.tax_payment.reversed',
+  'finance.payroll_run.locked',
+  'finance.payroll_run.superseded',
+  'finance.bank_entry.confirmed',
+  'finance.bank_entry.reversed',
+  'finance.receipt.deposit_assigned',
+  'finance.tax_return.filed',
+  'finance.tax_return.reversed',
+  'finance.fx_revaluation.posted',
+  'finance.fx_revaluation.reversed',
+  'finance.depreciation.posted',
+  'finance.depreciation.reversed',
+  'finance.asset.disposed',
+  'finance.manual_journal.posted',
+  'finance.opening_item.recorded',
+  'finance.year.closed',
+  'finance.year.reopened',
+];
+
+const AS_BUILT = [
+  'invoice_issued',
+  'debit_note_issued',
+  'credit_note_issued',
+  'payment_verified',
+  'payment_reversed',
+  'allocation',
+  'allocation_reversed',
+  'vendor_bill_posted',
+  'vendor_payment_made',
+  'vendor_debit_note_issued',
+];
+
+describe('registry', () => {
+  it('has no duplicate event type and no duplicate component key within an event', () => {
+    expect(new Set(POSTING_EVENT_TYPES.map((e) => e.eventType)).size).toBe(
+      POSTING_EVENT_TYPES.length,
+    );
+    for (const entry of POSTING_EVENT_TYPES) {
+      const keys = entry.components.map((c) => c.key);
+      expect(new Set(keys).size, entry.eventType).toBe(keys.length);
+    }
+  });
+
+  it('declares the 34 Finance event types in order', () => {
+    expect(FINANCE_POSTING_EVENTS.map((e) => e.eventType)).toEqual(FINANCE_NAMES);
+    for (const entry of FINANCE_POSTING_EVENTS) {
+      expect(entry.owner).toBe('finance');
+      for (const component of entry.components) expect(component.required).toBe(false);
+    }
+  });
+
+  it('keeps the ten as-built names in the registry as Finance events', () => {
+    expect([...AS_BUILT_POSTING_EVENT_TYPES]).toEqual(AS_BUILT);
+    for (const name of AS_BUILT) expect(postingEventType(name)?.owner).toBe('finance');
+  });
+
+  it('returns undefined for an unknown event type', () => {
+    expect(postingEventType('nothing.here')).toBeUndefined();
+    expect(postingEventType('finance.year.closed')?.sourceTypes).toEqual(['fiscal_year_close']);
+  });
+
+  it('names only registered event types in reversedBy', () => {
+    for (const entry of POSTING_EVENT_TYPES) {
+      if (entry.reversedBy === undefined) continue;
+      const reversal = postingEventType(entry.reversedBy);
+      expect(reversal, entry.reversedBy).toBeDefined();
+      expect(reversal?.components).toHaveLength(0);
+    }
+  });
+
+  it('merges the People and Supply arrays with their owners', () => {
+    for (const entry of PEOPLE_POSTING_EVENTS) {
+      expect(entry.owner).toBe('people');
+      expect(POSTING_EVENT_TYPES).toContain(entry);
+    }
+    for (const entry of SUPPLY_POSTING_EVENTS as readonly PostingEventType[]) {
+      expect(entry.owner).toBe('supply');
+    }
+    expect(postingEventType('people.expense_claim.approved')).toBeDefined();
   });
 });
