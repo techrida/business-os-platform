@@ -477,6 +477,12 @@ describe('recordPosting', () => {
     const replay = await record(w, a);
     expect(replay.created).toBe(false);
     expect(replay.event.id).toBe(first.event.id);
+    // The same posting key that names an original of another reversal type is refused, not replayed.
+    const changedOriginal = {
+      ...a,
+      reverses: { ...reverses, eventType: 'finance.employee_refund.confirmed' },
+    };
+    expect(await codeOf(record(w, changedOriginal))).toBe('posting_components_invalid');
     const second = v2({
       eventType: 'finance.employee_payout.reversed',
       sourceId: randomUUID(),
