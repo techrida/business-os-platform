@@ -46,6 +46,12 @@ export const EMAIL_TEMPLATES = [
   'people.review.phase_opened',
   'people.review.reminder',
   'people.review.released',
+  // P7 Supply. The first four go to vendors and link to the vendor portal; inventory.reorder goes to staff.
+  'procurement.rfq_invited',
+  'procurement.po_issued',
+  'procurement.po_amended',
+  'procurement.po_ack_reminder',
+  'inventory.reorder',
 ] as const;
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
 
@@ -86,6 +92,18 @@ export const EMAIL_TEMPLATE_VARS = {
   'people.review.phase_opened': ['actorName', 'linkPath'],
   'people.review.reminder': ['linkPath'],
   'people.review.released': ['actorName', 'linkPath'],
+  'procurement.rfq_invited': ['rfqNumber', 'buyerName', 'deadline', 'linkPath'],
+  'procurement.po_issued': ['poNumber', 'buyerName', 'linkPath'],
+  'procurement.po_amended': ['poNumber', 'buyerName', 'versionNo', 'linkPath'],
+  'procurement.po_ack_reminder': ['poNumber', 'buyerName', 'issuedOn', 'linkPath'],
+  'inventory.reorder': [
+    'itemCode',
+    'itemName',
+    'warehouseName',
+    'available',
+    'minQuantity',
+    'linkPath',
+  ],
 } as const satisfies Record<EmailTemplate, readonly string[]>;
 
 export type EmailVars = Readonly<Record<string, string | undefined>>;
@@ -121,6 +139,17 @@ const NEUTRAL_DEFAULTS: Readonly<Record<string, string>> = {
   overdueCount: '0',
   employeeName: 'an employee',
   actorName: 'a colleague',
+  rfqNumber: 'shown in the portal',
+  buyerName: 'a buyer',
+  deadline: 'the date shown in the portal',
+  poNumber: 'shown in the portal',
+  versionNo: 'new',
+  issuedOn: 'the date shown in the portal',
+  itemCode: 'An item',
+  itemName: 'below its minimum',
+  warehouseName: 'a warehouse',
+  available: 'too little',
+  minQuantity: 'shown on the reorder page',
 };
 
 /** Keys that must never travel in an email variable, whatever the template. */
@@ -141,6 +170,7 @@ const PORTAL_QUOTATION_LINK = {
   areas: ['quotations'],
   fallback: '/quotations/',
 } as const;
+const PORTAL_VENDOR_LINK = { base: 'portal', areas: ['vendor'], fallback: '/vendor/' } as const;
 
 /**
  * Where each template's one link may point. `base` picks WORKSPACE_PUBLIC_URL (staff) or
@@ -195,9 +225,17 @@ const TEMPLATE_LINKS: Record<
   'people.document.expiring': { base: 'workspace', areas: ['people', 'me'], fallback: '/people/' },
   'people.calendar.republished': { base: 'workspace', areas: ['leave'], fallback: '/leave/' },
   'people.leave.cancel_requested': { base: 'workspace', areas: ['leave'], fallback: '/leave/' },
-  'people.advance.settlement_due': { base: 'workspace', areas: ['expenses'], fallback: '/expenses/' },
+  'people.advance.settlement_due': {
+    base: 'workspace',
+    areas: ['expenses'],
+    fallback: '/expenses/',
+  },
   'people.advance.overdue': { base: 'workspace', areas: ['expenses'], fallback: '/expenses/' },
-  'people.checkin.photo_missing': { base: 'workspace', areas: ['attendance'], fallback: '/attendance/' },
+  'people.checkin.photo_missing': {
+    base: 'workspace',
+    areas: ['attendance'],
+    fallback: '/attendance/',
+  },
   'people.register.locked': {
     base: 'workspace',
     areas: ['payroll-inputs'],
@@ -208,8 +246,23 @@ const TEMPLATE_LINKS: Record<
     areas: ['performance', 'me'],
     fallback: '/performance/',
   },
-  'people.review.reminder': { base: 'workspace', areas: ['performance', 'me'], fallback: '/performance/' },
-  'people.review.released': { base: 'workspace', areas: ['performance', 'me'], fallback: '/performance/' },
+  'people.review.reminder': {
+    base: 'workspace',
+    areas: ['performance', 'me'],
+    fallback: '/performance/',
+  },
+  'people.review.released': {
+    base: 'workspace',
+    areas: ['performance', 'me'],
+    fallback: '/performance/',
+  },
+  // P7 Supply: a vendor opens the RFQ or the purchase order in the vendor portal (/vendor/rfqs/<id>,
+  // /vendor/purchase-orders/<id>); staff open the reorder list.
+  'procurement.rfq_invited': PORTAL_VENDOR_LINK,
+  'procurement.po_issued': PORTAL_VENDOR_LINK,
+  'procurement.po_amended': PORTAL_VENDOR_LINK,
+  'procurement.po_ack_reminder': PORTAL_VENDOR_LINK,
+  'inventory.reorder': { base: 'workspace', areas: ['inventory'], fallback: '/inventory/reorder' },
 };
 
 const WORKSPACE_AREAS = [
@@ -230,8 +283,10 @@ const WORKSPACE_AREAS = [
   'attendance',
   'performance',
   'payroll-inputs',
+  // P7 Supply: the reorder list (/inventory/reorder).
+  'inventory',
 ] as const;
-const PORTAL_AREAS = ['quotations', 'sign-in', 'projects'] as const;
+const PORTAL_AREAS = ['quotations', 'sign-in', 'projects', 'vendor'] as const;
 
 /** /<area>/<id>: letters, digits and . _ ~ - only. No query, fragment, scheme or dot segments. */
 function linkPattern(areas: readonly string[]): RegExp {
@@ -435,21 +490,27 @@ function parts(template: EmailTemplate, v: Record<string, string>): Parts {
       return {
         subject: 'Holiday list changed: check approved leave',
         heading: 'The holiday list was changed',
-        lines: [`${v.actorName} changed a published holiday list. Some approved leave may now count a different number of days.`],
+        lines: [
+          `${v.actorName} changed a published holiday list. Some approved leave may now count a different number of days.`,
+        ],
         linkLabel: 'Review the leave',
       };
     case 'people.leave.cancel_requested':
       return {
         subject: `Leave cancellation requested: ${v.documentNumber}`,
         heading: 'Someone asked to cancel leave',
-        lines: [`${v.actorName} asked to cancel leave ${v.documentNumber}, which has already started.`],
+        lines: [
+          `${v.actorName} asked to cancel leave ${v.documentNumber}, which has already started.`,
+        ],
         linkLabel: 'Open the request',
       };
     case 'people.advance.settlement_due':
       return {
         subject: `Advance to settle: ${v.documentNumber}`,
         heading: 'An advance is due for settlement',
-        lines: [`Advance ${v.documentNumber} is due for settlement. Submit your claim or return the balance.`],
+        lines: [
+          `Advance ${v.documentNumber} is due for settlement. Submit your claim or return the balance.`,
+        ],
         linkLabel: 'Open the advance',
       };
     case 'people.advance.overdue':
@@ -463,7 +524,9 @@ function parts(template: EmailTemplate, v: Record<string, string>): Parts {
       return {
         subject: 'Your check-in photo did not arrive',
         heading: 'A check-in has no photo',
-        lines: ['Your last check-in was saved without its photo. Open your attendance to see what to do.'],
+        lines: [
+          'Your last check-in was saved without its photo. Open your attendance to see what to do.',
+        ],
         linkLabel: 'Open your attendance',
       };
     case 'people.register.locked':
@@ -494,6 +557,16 @@ function parts(template: EmailTemplate, v: Record<string, string>): Parts {
         lines: [`${v.actorName} released your performance review.`],
         linkLabel: 'Open your review',
       };
+    case 'procurement.rfq_invited':
+      throw new Error('not implemented');
+    case 'procurement.po_issued':
+      throw new Error('not implemented');
+    case 'procurement.po_amended':
+      throw new Error('not implemented');
+    case 'procurement.po_ack_reminder':
+      throw new Error('not implemented');
+    case 'inventory.reorder':
+      throw new Error('not implemented');
   }
 }
 
