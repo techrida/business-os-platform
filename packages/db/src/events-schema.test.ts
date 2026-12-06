@@ -215,4 +215,21 @@ describe('0301_domain_events', () => {
     const values = (m?.[1] ?? '').split(',').map((v) => v.trim().replaceAll("'", ''));
     expect(values).toEqual([...DOMAIN_EVENT_ACTOR_KINDS]);
   });
+
+  it('rows are append-only for the app role and for the owner', async () => {
+    const id = await inTx(app, A, (c) => insertEvent(c, A));
+    const refused = { code: '23514', constraint: 'domain_events_append_only' };
+    for (const pool of [app, owner]) {
+      await expect(
+        inTx(pool, A, (c) =>
+          c.query(`UPDATE app.domain_events SET type = 'x' WHERE id = $1`, [id]),
+        ),
+      ).rejects.toMatchObject(refused);
+      await expect(
+        inTx(pool, A, (c) => c.query('DELETE FROM app.domain_events WHERE id = $1', [id])),
+      ).rejects.toMatchObject(refused);
+    }
+    const still = await owner.query('SELECT type FROM app.domain_events WHERE id = $1', [id]);
+    expect(still.rows).toEqual([{ type: 'approval.decided' }]);
+  });
 });
