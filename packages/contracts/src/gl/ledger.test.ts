@@ -2,6 +2,7 @@
 // re-export. Run with: pnpm --filter @bos/contracts exec vitest run src/gl/ledger.test.ts
 import { describe, expect, it } from 'vitest';
 
+import * as root from '../index.js';
 import {
   CASH_FLOW_TAGS,
   CashFlowTagSchema,
@@ -38,5 +39,11 @@ describe('ledger core value lists', () => {
       }
       expect(schema.safeParse('other').success).toBe(false);
     }
+  });
+
+  it('exports the ledger core lists from the package root', () => {
+    expect(root.JOURNAL_TYPES).toBe(JOURNAL_TYPES);
+    expect(root.CASH_FLOW_TAGS).toBe(CASH_FLOW_TAGS);
+    expect(root.GL_ACCOUNT_STATUSES).toBe(GL_ACCOUNT_STATUSES);
   });
 });
