@@ -221,3 +221,36 @@ it('a press outside closes a press-to-open tooltip', async () => {
   });
   expect(visible()).toBeNull();
 });
+
+it("a tooltip equal to the trigger's name opens but is not linked as its description", async () => {
+  const { unmount } = await mountRaw(
+    <Tooltip content="Remove a.pdf">
+      <button type="button" aria-label="Remove a.pdf">
+        x
+      </button>
+    </Tooltip>,
+  );
+  let button = document.querySelector('button')!;
+  await pressKey('Tab');
+  await act(async () => {
+    button.focus();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(visible()?.textContent).toContain('Remove a.pdf');
+  expect(button.getAttribute('aria-describedby')).toBeNull();
+  await unmount();
+
+  await mountForm(
+    <Tooltip content="Export">
+      <button type="button">Export</button>
+    </Tooltip>,
+  );
+  button = document.querySelector('button')!;
+  await pressKey('Tab');
+  await act(async () => {
+    button.focus();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(visible()?.textContent).toContain('Export');
+  expect(button.getAttribute('aria-describedby')).toBeNull();
+});
