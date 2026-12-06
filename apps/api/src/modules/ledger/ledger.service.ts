@@ -388,6 +388,18 @@ export class LedgerService {
     const input = parsed.data;
     assertRegisteredPosting(input);
     assertPostingFx(input);
+    // R-70 A: only the original's declared reversal type may reverse it. Checked before the replay
+    // lookup, so a replay that names an original of another type is refused too.
+    if (
+      input.reverses &&
+      postingEventType(input.reverses.eventType)?.reversedBy !== input.eventType
+    ) {
+      throw new LedgerError(
+        'posting_components_invalid',
+        `${input.eventType} does not reverse ${input.reverses.eventType}`,
+        { eventType: input.eventType },
+      );
+    }
 
     const stored = async (): Promise<PostingEventRow | undefined> => {
       const [row] = await tx
@@ -433,14 +445,6 @@ export class LedgerService {
           eventType: reverses.eventType,
           sourceId: reverses.sourceId,
         });
-      }
-      // R-70 A: only the original's declared reversal type may take its one reversal slot.
-      if (postingEventType(reverses.eventType)?.reversedBy !== input.eventType) {
-        throw new LedgerError(
-          'posting_components_invalid',
-          `${input.eventType} does not reverse ${reverses.eventType}`,
-          { eventType: input.eventType },
-        );
       }
       const [reversal] = await tx
         .select({ id: postingEvents.id })
