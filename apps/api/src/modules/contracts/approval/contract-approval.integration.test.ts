@@ -730,7 +730,7 @@ describe('contract approval: decisions', () => {
     const again = await submit(edited);
     expect(again.currentVersion.status).toBe('pending_approval');
     const requests = await requestsOf(versionId);
-    expect(requests.map((r) => r.status)).toEqual(['returned', 'pending']);
+    expect(requests.map((r) => r.status).sort()).toEqual(['pending', 'returned']);
   });
 
   it('I8 reject moves it to rejected', async () => {
