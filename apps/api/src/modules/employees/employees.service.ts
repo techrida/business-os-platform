@@ -273,6 +273,13 @@ export class EmployeesService {
             or(eq(employees.status, 'active'), eq(employees.userId, principal.userId)),
           );
         else if (grant !== 'all') conditions.push(eq(employees.status, 'active'));
+        // Rows whose employee number and completeness the caller may see: filters on them match nothing else.
+        const readable =
+          grant === 'all'
+            ? undefined
+            : grant === 'own'
+              ? eq(employees.userId, principal.userId)
+              : sql`false`;
 
         if (query.q !== undefined) {
           const p = `%${escapeLike(query.q)}%`;
@@ -280,7 +287,7 @@ export class EmployeesService {
             or(
               ilike(employees.legalName, p),
               ilike(employees.preferredName, p),
-              ilike(employees.employeeNo, p),
+              and(readable, ilike(employees.employeeNo, p)),
             ),
           );
         }
@@ -302,7 +309,8 @@ export class EmployeesService {
                 ),
             ),
           );
-        if (query.incomplete === 'true') conditions.push(eq(employees.recordComplete, false));
+        if (query.incomplete === 'true')
+          conditions.push(and(readable, eq(employees.recordComplete, false)));
 
         const where = scoped(scope).where(employees, and(...conditions));
         const [counted] = await tx.select({ total: count() }).from(employees).where(where);
