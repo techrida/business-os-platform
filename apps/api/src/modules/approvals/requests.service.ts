@@ -10,6 +10,7 @@ import {
   ApprovalActionBodySchema,
   DEFAULT_DEPARTMENT_HEAD_FALLBACK_ROLE,
   DecimalString,
+  EligibleSnapshotSchema,
   MemoTemplateSnapshotSchema,
   stepWithoutApproverWarning,
   WorkflowSpecSchema,
@@ -17,6 +18,7 @@ import {
   type ApprovalContext,
   type ApprovalRequestDto,
   type EligibleSnapshot,
+  type EligibleVia,
   type InboxItemDto,
   type ReferenceName,
   type RoleKey,
@@ -51,7 +53,19 @@ import {
   Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, asc, eq, getTableColumns, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  getTableColumns,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  or,
+  sql,
+} from 'drizzle-orm';
 import { z } from 'zod';
 
 import { can } from '../../platform/authz/can';
@@ -249,6 +263,7 @@ type AssignmentRequest = Pick<
 const {
   snapshot: _snapshot,
   snapshotSha256: _snapshotSha256,
+  eligibleSnapshot: _eligibleSnapshot,
   ...INBOX_REQUEST_COLUMNS
 } = getTableColumns(approvalRequests);
 /** Frozen specs kept in memory; a published version never changes, so an entry never goes stale. */
@@ -529,6 +544,15 @@ export class ApprovalsService {
         'Selected recommenders and approver must match the current approval route in order. Review the route before submitting.',
       );
     }
+    const eligibleSnapshot = await this.eligibleSnapshotOf(
+      tx,
+      scope,
+      i.documentType,
+      plan,
+      data,
+      i.sodUserIds,
+      now,
+    );
     const status = plan.blocked ? 'blocked' : 'pending';
     const documentNumber = i.documentNumber ?? draftReference(i.documentType, i.documentId);
 
@@ -547,6 +571,7 @@ export class ApprovalsService {
           snapshot: i.snapshot,
           snapshotSha256: canonicalSha256(i.snapshot),
           facts,
+          eligibleSnapshot,
           requesterUserId: i.requesterUserId,
           sodUserIds: [...new Set(i.sodUserIds)],
           status,
@@ -635,7 +660,7 @@ export class ApprovalsService {
   }
 
   /** The names eligible per planned step at `now` (US-127), for the record only: nobody reads it to decide. */
-  private eligibleSnapshotOf(
+  private async eligibleSnapshotOf(
     tx: DbTransaction,
     scope: TxScope,
     documentType: string,
@@ -644,7 +669,35 @@ export class ApprovalsService {
     sodUserIds: readonly string[],
     now: Date,
   ): Promise<EligibleSnapshot> {
-    return Promise.reject(new Error('not implemented'));
+    const dir = this.directory(data, now, documentType, sodUserIds);
+    const names = await personNameMap(
+      tx,
+      scope.tenantId,
+      plan.steps.flatMap((s) => s.eligibleUserIds),
+    );
+    const steps = plan.steps.map((s) => {
+      const target = stepSpecOf(
+        {
+          seq: s.seq,
+          kind: s.kind,
+          roleKey: s.roleKey ?? null,
+          groupId: s.groupId ?? null,
+          userId: s.userId ?? null,
+          reason: s.reason,
+        },
+        data,
+      );
+      const own = new Set(dir.direct(target));
+      // stepSpecOf returns only role, group or user steps
+      const via = target.kind as EligibleVia;
+      const eligible = s.eligibleUserIds.map((userId) => ({
+        userId,
+        name: nameIn(names, userId) ?? 'Unnamed user',
+        via: own.has(userId) ? via : ('delegation' as const),
+      }));
+      return { seq: s.seq, eligible };
+    });
+    return { steps, capturedAt: now.toISOString() };
   }
 
   /** Approve, return or reject the active step. The 8 steps of P1-PLAN section 6.2, in one transaction. */
@@ -775,10 +828,7 @@ export class ApprovalsService {
         throw forbidden('out_of_scope', 'You no longer hold the role this step needs');
       }
       if (sod.has(userId) || (who.onBehalfOf !== null && sod.has(who.onBehalfOf))) {
-        throw forbidden(
-          'separation_of_duties',
-          'You prepared this document, so you cannot approve it',
-        );
+        throw new SelfApprovalRefused(current.seq, who.onBehalfOf);
       }
       if (earlier.has(userId) || (who.onBehalfOf !== null && earlier.has(who.onBehalfOf))) {
         throw forbidden(
@@ -1012,9 +1062,11 @@ export class ApprovalsService {
         );
       }
       return dto;
-    });
+    }).catch((error: unknown) =>
+      this.refuseSelfApproval(error, scope, actor, { requestId, action: action.action, userId }),
+    );
     if (decision !== undefined) await this.afterDecided(scope, decision);
-    return requestVisibleTo(principal, result);
+    return eligibleNamesVisibleTo(principal, requestVisibleTo(principal, result));
   }
 
   /**
@@ -1027,7 +1079,17 @@ export class ApprovalsService {
     actor: Actor,
     attempt: { requestId: string; action: ApprovalActionBody['action']; userId: string },
   ): Promise<never> {
-    throw error;
+    if (!(error instanceof SelfApprovalRefused)) throw error;
+    const { seq, onBehalfOf } = error;
+    await withTx(this.db, scope, actor, (tx) =>
+      this.audit.record(tx, {
+        action: 'approvals.act.self_refused',
+        entityType: 'approval_request',
+        entityId: attempt.requestId,
+        after: { seq, action: attempt.action, userId: attempt.userId, onBehalfOf },
+      }),
+    );
+    throw forbidden('separation_of_duties', 'You prepared this document, so you cannot approve it');
   }
 
   /** The subject's post-commit hook, if it has one. Never throws: the decision has committed. */
@@ -1417,7 +1479,10 @@ export class ApprovalsService {
   ): Promise<ApprovalRequestDto> {
     await this.eligibleRequest(requestId, replay);
     const { scope, principal } = this.caller.current();
-    const dto = requestVisibleTo(principal, await this.loadDto(this.db, scope, requestId));
+    const dto = eligibleNamesVisibleTo(
+      principal,
+      requestVisibleTo(principal, await this.loadDto(this.db, scope, requestId)),
+    );
     const people = await personNames(this.db, scope.tenantId, [
       dto.requesterUserId,
       ...dto.steps.flatMap((step) => [
@@ -2197,6 +2262,7 @@ export class ApprovalsService {
       }
     }
 
+    const now = this.clock();
     const groups = new Map<string, { id: string; memberIds: string[] }>();
     if (groupKeys.length > 0) {
       const rows = await q
@@ -2206,7 +2272,16 @@ export class ApprovalsService {
           userId: appUsers.id,
         })
         .from(approvalGroups)
-        .leftJoin(approvalGroupMembers, eq(approvalGroupMembers.groupId, approvalGroups.id))
+        // A member counts only inside their window, [valid_from, valid_to), at the service clock (X-W04). In the
+        // ON clause, not WHERE: a group whose members are all outside it must still be found (empty, so blocked).
+        .leftJoin(
+          approvalGroupMembers,
+          and(
+            eq(approvalGroupMembers.groupId, approvalGroups.id),
+            or(isNull(approvalGroupMembers.validFrom), lte(approvalGroupMembers.validFrom, now)),
+            or(isNull(approvalGroupMembers.validTo), gt(approvalGroupMembers.validTo, now)),
+          ),
+        )
         // Only active members of the request's entity approve, the same rule as userIdsWithRole
         // (ADR 0027 Â§3); an inactive member, or one without a membership in this entity, drops out
         // here, so their delegates (who act on their behalf) drop out with them.
@@ -2454,6 +2529,10 @@ export class ApprovalsService {
       version: request.version,
       requesterUserId: request.requesterUserId,
       snapshot: request.snapshot,
+      eligibleSnapshot:
+        request.eligibleSnapshot === null
+          ? null
+          : EligibleSnapshotSchema.parse(request.eligibleSnapshot),
       steps: steps.map((s) => stepDto(s, request.facts)),
       actions: actions.map((a) => ({
         action: a.action,
@@ -2842,7 +2921,8 @@ function approverNotEligible(self: boolean): UnprocessableEntityException {
 
 /** The eligible names only to a caller who may act on approvals, as preview hides people (X-W04). */
 function eligibleNamesVisibleTo(p: Principal, dto: ApprovalRequestDto): ApprovalRequestDto {
-  return dto;
+  if (can(p, 'approvals.requests.act').allowed) return dto;
+  return { ...dto, eligibleSnapshot: null };
 }
 
 function stepDto(s: StepRow, facts: unknown): ApprovalRequestDto['steps'][number] {

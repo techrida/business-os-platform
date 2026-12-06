@@ -595,7 +595,12 @@ export class ApprovalsAdminService {
       )
       .orderBy(asc(approvalGroups.key));
     const members = await this.db
-      .select({ groupId: approvalGroupMembers.groupId, userId: approvalGroupMembers.userId })
+      .select({
+        groupId: approvalGroupMembers.groupId,
+        userId: approvalGroupMembers.userId,
+        validFrom: approvalGroupMembers.validFrom,
+        validTo: approvalGroupMembers.validTo,
+      })
       .from(approvalGroupMembers)
       .where(
         and(
@@ -608,6 +613,13 @@ export class ApprovalsAdminService {
       key: g.key,
       name: g.name,
       memberUserIds: members.filter((m) => m.groupId === g.id).map((m) => m.userId),
+      members: members
+        .filter((m) => m.groupId === g.id)
+        .map((m) => ({
+          userId: m.userId,
+          validFrom: m.validFrom?.toISOString() ?? null,
+          validTo: m.validTo?.toISOString() ?? null,
+        })),
     }));
   }
 
@@ -674,13 +686,24 @@ export class ApprovalsAdminService {
       await this.assertActiveUsers(tx, scope, [userId]);
       await tx
         .insert(approvalGroupMembers)
-        .values({ ...scope, groupId, userId })
-        .onConflictDoNothing();
+        .values({ ...scope, groupId, userId, validFrom: window.validFrom, validTo: window.validTo })
+        .onConflictDoUpdate({
+          target: [
+            approvalGroupMembers.tenantId,
+            approvalGroupMembers.groupId,
+            approvalGroupMembers.userId,
+          ],
+          set: { validFrom: window.validFrom, validTo: window.validTo },
+        });
       await this.audit.record(tx, {
         action: 'approvals.group.add_member',
         entityType: 'approval_group',
         entityId: groupId,
-        after: { userId },
+        after: {
+          userId,
+          validFrom: window.validFrom?.toISOString() ?? null,
+          validTo: window.validTo?.toISOString() ?? null,
+        },
       });
     });
   }
@@ -743,6 +766,7 @@ export class ApprovalsAdminService {
       startsAt: d.startsAt.toISOString(),
       endsAt: d.endsAt.toISOString(),
       documentType: d.documentType,
+      reason: d.reason,
     }));
   }
 
