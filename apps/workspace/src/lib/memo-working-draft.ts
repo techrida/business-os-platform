@@ -28,6 +28,9 @@ import { type Keyring, openSessionValue, sealSessionValue } from './session-cryp
  *     at    ISO time of the last change (not sensitive)
  *     data  sealed JSON of the values (empty for a tombstone); the AAD is `<key>|<rev>`, so a sealed value
  *           copied to another key or another revision does not open
+ *   ws:memo-draft-index:<sha256(orgId \0 sub), hex>   a sorted set: member = draft key, score = ms of the last write
+ *
+ * At most 50 live drafts per account; a write past that deletes the oldest (by last write).
  *
  * Concurrency. Every write is a compare-and-set on `rev` in one Lua script: it applies only when the stored revision
  * is the one the writer last saw, so two tabs can never silently overwrite each other (the loser gets the current
@@ -158,6 +161,34 @@ function snapshotOf(key: string, fields: (string | null)[]): MemoDraftSnapshot {
   return { revision, values, updatedAt };
 }
 
+/**
+ * The members with the lowest scores, ZRANGE by rank. Sent as a script because ioredis-mock 8 cannot answer
+ * `zrange` under ioredis 6; on Valkey the result is the same.
+ */
+const OLDEST_SCRIPT = `return redis.call('ZRANGE', KEYS[1], ARGV[1], ARGV[2])`;
+
+/** Lists a live draft in its account's index and drops the account's oldest drafts past the cap. */
+async function remember(
+  redis: Awaited<ReturnType<typeof client>>,
+  owner: DraftOwner,
+  key: string,
+): Promise<void> {
+  const index = draftIndexKey(owner);
+  await redis.zadd(index, Date.now(), key);
+  await redis.expire(index, DRAFT_TTL_SECONDS);
+  const count = await redis.zcard(index);
+  if (count <= MAX_DRAFTS_PER_ACCOUNT) return;
+  const oldest = (await redis.eval(
+    OLDEST_SCRIPT,
+    1,
+    index,
+    0,
+    count - MAX_DRAFTS_PER_ACCOUNT - 1,
+  )) as string[];
+  await redis.del(...oldest);
+  await redis.zrem(index, ...oldest);
+}
+
 async function write(
   owner: DraftOwner,
   scopeId: MemoDraftScopeId,
@@ -186,6 +217,9 @@ async function write(
       String(deleted ? TOMBSTONE_TTL_SECONDS : DRAFT_TTL_SECONDS),
     );
     if (Number(applied) === 1) {
+      // A tombstone is not a draft: it leaves the index and does not count toward the cap.
+      if (deleted) await redis.zrem(draftIndexKey(owner), key);
+      else await remember(redis, owner, key);
       return { ok: true, snapshot: { revision, values: clean, updatedAt: at } };
     }
     // Lost the race. One HMGET returns a consistent revision and content pair.
