@@ -68,17 +68,20 @@ it.each([
   api.users.mockRejectedValue(new ApiError(status, 'Refused'));
   await expect(UsersPage()).rejects.toThrow(path);
 });
-it('opens for the grant, not the role', async () => {
-  api.session.mockResolvedValue({ orgKind: 'customer', roles: ['customer_user'] });
+it.each([
+  [['customer_admin'], ['portal.users.manage'], true],
+  [['customer_admin'], [], false],
+  [['customer_user'], ['portal.users.manage'], false],
+])('opens for %j holding %j only with both role and grant', async (roles, held, opens) => {
+  api.session.mockResolvedValue({ orgKind: 'customer', roles });
   api.me.mockResolvedValue({
     id: 'own',
-    permissions: [{ permission: 'portal.users.manage', scope: 'customer_org' }],
+    permissions: held.map((permission) => ({ permission, scope: 'customer_org' })),
   });
-  expect(renderToStaticMarkup(await UsersPage())).toContain('Company users');
-
-  api.users.mockClear();
-  api.session.mockResolvedValue({ orgKind: 'customer', roles: ['customer_admin'] });
-  api.me.mockResolvedValue({ id: 'own', permissions: [] });
-  await expect(UsersPage()).rejects.toThrow('/no-access');
-  expect(api.users).not.toHaveBeenCalled();
+  if (opens) {
+    expect(renderToStaticMarkup(await UsersPage())).toContain('Company users');
+  } else {
+    await expect(UsersPage()).rejects.toThrow('/no-access');
+    expect(api.users).not.toHaveBeenCalled();
+  }
 });
