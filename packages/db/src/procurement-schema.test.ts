@@ -31,6 +31,7 @@ const SQL_TEXT = [
   '0036_purchase_request_serials',
   '0037_cost_centers',
   '0222_vendor_quotation_line_description',
+  '0701_purchase_request_project_fk',
 ]
   .map((name) => readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
   .join('\n');
@@ -96,7 +97,7 @@ function parseSql(text: string): Map<string, Shape> {
   for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)"\s+ADD COLUMN "(\w+)" /g)) {
     shapeOf(m[1] ?? '').columns.push(m[2] ?? '');
   }
-  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD CONSTRAINT "(\w+)" (.*);/g)) {
+  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)"\s+ADD CONSTRAINT "(\w+)" (.*);/g)) {
     const kind = kindOf(m[3] ?? '');
     shapeOf(m[1] ?? '').names[kind].push(sqlEntry(kind, m[2] ?? '', m[3] ?? ''));
   }
