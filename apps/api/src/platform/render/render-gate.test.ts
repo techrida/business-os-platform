@@ -1,0 +1,49 @@
+// RenderGate: at most `limit` calls run at once and the rest wait in arrival order. Real: the gate. Each call awaits
+// a promise the test resolves by hand, so the test decides when a slot frees.
+import { describe, expect, it } from 'vitest';
+
+import { RenderGate } from './render-gate';
+
+/** A call the test finishes by hand; `started` turns true when the gate lets it run. */
+function manualCall(gate: RenderGate, value: string, peak: { max: number }) {
+  let resolve!: (v: string) => void;
+  let reject!: (e: unknown) => void;
+  const call = {
+    started: false,
+    resolve: (v: string = value) => resolve(v),
+    reject: (e: unknown) => reject(e),
+    result: gate.run(
+      () =>
+        new Promise<string>((res, rej) => {
+          call.started = true;
+          peak.max = Math.max(peak.max, gate.inFlight());
+          resolve = res;
+          reject = rej;
+        }),
+    ),
+  };
+  return call;
+}
+
+/** Lets pending promise callbacks run. */
+const settle = () => new Promise<void>((r) => setImmediate(r));
+
+describe('RenderGate', () => {
+  it('runs at most one call at a time with limit 1', async () => {
+    const gate = new RenderGate(1);
+    const peak = { max: 0 };
+    const calls = ['a', 'b', 'c'].map((v) => manualCall(gate, v, peak));
+    const order: string[] = [];
+    for (const c of calls) void c.result.then((v) => order.push(v));
+    await settle();
+    expect(calls.map((c) => c.started)).toEqual([true, false, false]);
+    for (const c of calls) {
+      c.resolve();
+      await settle();
+    }
+    expect(await Promise.all(calls.map((c) => c.result))).toEqual(['a', 'b', 'c']);
+    expect(order).toEqual(['a', 'b', 'c']);
+    expect(peak.max).toBe(1);
+    expect(gate.inFlight()).toBe(0);
+  });
+});
