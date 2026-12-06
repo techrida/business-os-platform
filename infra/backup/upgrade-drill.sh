@@ -328,6 +328,10 @@ compose ps --status running --services | grep -qx postgres || {
 }
 # One drill per host: the container names and the pgdata-drill volume are shared by every run.
 # The lock path is fixed (not TMPDIR), so every run on the host takes the same lock. Opened for append, never truncated.
+if [[ -L /tmp/bos-upgrade-drill.lock || ( -e /tmp/bos-upgrade-drill.lock && ! -f /tmp/bos-upgrade-drill.lock ) ]]; then
+  log "/tmp/bos-upgrade-drill.lock is a symlink or not a regular file; remove it first"
+  exit 1
+fi
 exec 9>>/tmp/bos-upgrade-drill.lock
 flock -n 9 || { log "another upgrade drill holds the lock /tmp/bos-upgrade-drill.lock"; exit 1; }
 names=$(docker ps -a --format '{{.Names}}')
@@ -628,7 +632,7 @@ SELECT n.nspname, c.relname, CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_u
        a.privilege_type, a.is_grantable
   FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
  CROSS JOIN LATERAL aclexplode(coalesce(c.relacl, acldefault((CASE WHEN c.relkind = 'S' THEN 's' ELSE 'r' END)::"char", c.relowner))) a
- WHERE n.nspname IN ('app', 'audit', 'ops')
+ WHERE n.nspname IN ('app', 'audit', 'ops') AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S')
  ORDER BY 1, 2, 3, 4, 5;
 \echo ## routine-grants
 SELECT n.nspname, p.proname, pg_get_function_identity_arguments(p.oid),
