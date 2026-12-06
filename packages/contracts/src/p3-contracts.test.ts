@@ -936,7 +936,8 @@ describe('allocation contracts', () => {
 describe('receivables read models', () => {
   const buckets = {
     current: '100.00',
-    d1_30: '0.00',
+    d1_15: '0.00',
+    d16_30: '0.00',
     d31_60: '50.00',
     d61_90: '0.00',
     d91_plus: '0.00',
@@ -991,7 +992,14 @@ describe('receivables read models', () => {
       totals: [{ currency: 'NPR', buckets, totalOpen: '150.00' }],
     };
     expect(receivables.ArAgingReportSchema.safeParse(report).success).toBe(true);
-    expect(receivables.AGING_BUCKETS).toEqual(['current', 'd1_30', 'd31_60', 'd61_90', 'd91_plus']);
+    expect(receivables.AGING_BUCKETS).toEqual([
+      'current',
+      'd1_15',
+      'd16_30',
+      'd31_60',
+      'd61_90',
+      'd91_plus',
+    ]);
     expect(
       receivables.ArAgingReportSchema.safeParse({
         ...report,

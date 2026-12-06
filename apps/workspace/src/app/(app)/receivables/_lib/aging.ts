@@ -6,10 +6,11 @@ import type { IconName } from '@/components/ui/icon';
 
 /** A full record, so a bucket added to the contract is a compile error here until it is worded. */
 export const BUCKET_LABEL: Record<AgingBucket, string> = {
-  current: 'Not yet due',
-  d1_30: '1 to 30 days',
-  d31_60: '31 to 60 days',
-  d61_90: '61 to 90 days',
+  current: 'Current',
+  d1_15: '1-15 days',
+  d16_30: '16-30 days',
+  d31_60: '31-60 days',
+  d61_90: '61-90 days',
   d91_plus: 'Over 90 days',
 };
 
@@ -21,7 +22,8 @@ export interface BucketCard {
 /** How each bucket's card reads: older money is drawn more urgently. A full record, as above. */
 export const BUCKET_CARD: Record<AgingBucket, BucketCard> = {
   current: { icon: 'check-circle', tone: 'success' },
-  d1_30: { icon: 'calendar-days', tone: 'warning' },
+  d1_15: { icon: 'calendar-days', tone: 'warning' },
+  d16_30: { icon: 'calendar-days', tone: 'warning' },
   d31_60: { icon: 'calendar-days', tone: 'warning' },
   d61_90: { icon: 'alert-triangle', tone: 'error' },
   d91_plus: { icon: 'alert-triangle', tone: 'error' },

@@ -54,8 +54,8 @@ export type PaymentChannel = z.infer<typeof PaymentChannelSchema>;
 // The settlement states live in invoicing.ts (an invoice list row carries one); re-exported here, where they began.
 export { SETTLEMENT_STATUSES, SettlementStatusSchema, type SettlementStatus } from './invoicing.js';
 
-/** Aging buckets by days past due, counted from Kathmandu "today". `current` is not yet due. */
-export const AGING_BUCKETS = ['current', 'd1_30', 'd31_60', 'd61_90', 'd91_plus'] as const;
+/** Aging bands by days past due, counted from the Kathmandu as-of date. `current` is not yet due. */
+export const AGING_BUCKETS = ['current', 'd1_15', 'd16_30', 'd31_60', 'd61_90', 'd91_plus'] as const;
 export const AgingBucketSchema = z.enum(AGING_BUCKETS);
 export type AgingBucket = z.infer<typeof AgingBucketSchema>;
 
@@ -217,7 +217,8 @@ export type CustomerAdvance = z.infer<typeof CustomerAdvanceSchema>;
 
 const AgingBucketsSchema = z.strictObject({
   current: DecimalString,
-  d1_30: DecimalString,
+  d1_15: DecimalString,
+  d16_30: DecimalString,
   d31_60: DecimalString,
   d61_90: DecimalString,
   d91_plus: DecimalString,

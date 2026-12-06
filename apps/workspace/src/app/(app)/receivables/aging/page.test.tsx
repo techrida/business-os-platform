@@ -34,7 +34,7 @@ async function render(): Promise<string> {
   return renderToStaticMarkup(await ReceivablesAgingPage());
 }
 
-const ZERO = { current: '0.00', d1_30: '0.00', d31_60: '0.00', d61_90: '0.00', d91_plus: '0.00' };
+const ZERO = { current: '0.00', d1_15: '0.00', d16_30: '0.00', d31_60: '0.00', d61_90: '0.00', d91_plus: '0.00' };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -61,10 +61,11 @@ describe('receivables aging', () => {
     expect(html).toContain('NPR 7.00');
     expect(html).toContain(`href="/receivables/customers/${CUSTOMER_ID}"`);
     for (const label of [
-      'Not yet due',
-      '1 to 30 days',
-      '31 to 60 days',
-      '61 to 90 days',
+      'Current',
+      '1-15 days',
+      '16-30 days',
+      '31-60 days',
+      '61-90 days',
       'Over 90 days',
     ]) {
       expect(html).toContain(label);
@@ -90,7 +91,7 @@ describe('receivables aging', () => {
         totals: [
           {
             currency: 'NPR',
-            buckets: { ...ZERO, current: '123456.00', d1_30: '654321.00', d91_plus: '1.00' },
+            buckets: { ...ZERO, current: '123456.00', d16_30: '654321.00', d91_plus: '1.00' },
             totalOpen: '888888.88',
           },
           {
@@ -107,15 +108,15 @@ describe('receivables aging', () => {
     const npr = /aria-label="Open balances in NPR".*?<\/section>/s.exec(html)?.[0] ?? '';
     const usd = /aria-label="Open balances in USD".*?<\/section>/s.exec(html)?.[0] ?? '';
     expect(npr).toMatch(card('Total open', 'NPR 8,88,888.88'));
-    expect(npr).toMatch(card('Not yet due', 'NPR 1,23,456.00'));
-    expect(npr).toMatch(card('1 to 30 days', 'NPR 6,54,321.00'));
-    expect(npr).toMatch(card('31 to 60 days', 'NPR 0.00'));
-    expect(npr).toMatch(card('61 to 90 days', 'NPR 0.00'));
+    expect(npr).toMatch(card('Current', 'NPR 1,23,456.00'));
+    expect(npr).toMatch(card('16-30 days', 'NPR 6,54,321.00'));
+    expect(npr).toMatch(card('31-60 days', 'NPR 0.00'));
+    expect(npr).toMatch(card('61-90 days', 'NPR 0.00'));
     expect(npr).toMatch(card('Over 90 days', 'NPR 1.00'));
     // The other currency keeps its own cards; nothing is merged or added across currencies.
     expect(usd).toMatch(card('Total open', 'USD 99.99'));
-    expect(usd).toMatch(card('31 to 60 days', 'USD 40.00'));
-    expect(usd).toMatch(card('61 to 90 days', 'USD 2.50'));
+    expect(usd).toMatch(card('31-60 days', 'USD 40.00'));
+    expect(usd).toMatch(card('61-90 days', 'USD 2.50'));
     expect(html.match(/<dt[^>]*>Total open<\/dt>/g)).toHaveLength(2);
     // NPR 8,88,888.88 + USD 99.99 must never appear as one figure.
     expect(html).not.toContain('8,88,988.87');

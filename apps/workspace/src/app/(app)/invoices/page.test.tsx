@@ -84,7 +84,8 @@ const page = (
 ) => ({ items, total, totals });
 const BUCKETS = {
   current: '0.00',
-  d1_30: '0.00',
+  d1_15: '0.00',
+  d16_30: '0.00',
   d31_60: '0.00',
   d61_90: '0.00',
   d91_plus: '0.00',

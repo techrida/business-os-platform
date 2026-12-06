@@ -1,8 +1,5 @@
 // Pure receivables rules (P3 U8; decisions A8, A13): settlement rows and the aging report, built from what the
 // ledger reads return. Nothing here is stored: paid, open and the settlement status are derived on every read.
-//
-// The contract's aging buckets (current, d1_30, d31_60, d61_90, d91_plus) are coarser than money-rules'
-// (current, 1-15, 16-30, 31-60, 61-90, 90+): 1-15 and 16-30 both fold into d1_30.
 import {
   type AgingBucket,
   type ArAgingReport,
@@ -16,15 +13,15 @@ import {
   Dec,
   agingBucket,
   settlementOf,
-  type AgingBucket as RuleAgingBucket,
+  type AgingBucket as RuleBand,
 } from '@bos/money-rules';
 
 const DAY_MS = 86_400_000;
 
-const BUCKET_OF_RULE: Readonly<Record<RuleAgingBucket, AgingBucket>> = {
+const BUCKET_OF_RULE: Readonly<Record<RuleBand, AgingBucket>> = {
   current: 'current',
-  '1-15': 'd1_30',
-  '16-30': 'd1_30',
+  '1-15': 'd1_15',
+  '16-30': 'd16_30',
   '31-60': 'd31_60',
   '61-90': 'd61_90',
   '90+': 'd91_plus',
@@ -106,7 +103,8 @@ export interface AgingItem {
 function emptyBuckets(): Record<AgingBucket, InstanceType<typeof Dec>> {
   return {
     current: new Dec(0),
-    d1_30: new Dec(0),
+    d1_15: new Dec(0),
+    d16_30: new Dec(0),
     d31_60: new Dec(0),
     d61_90: new Dec(0),
     d91_plus: new Dec(0),
@@ -116,7 +114,8 @@ function emptyBuckets(): Record<AgingBucket, InstanceType<typeof Dec>> {
 function fixed(buckets: Record<AgingBucket, InstanceType<typeof Dec>>): Buckets {
   return {
     current: buckets.current.toFixed(2),
-    d1_30: buckets.d1_30.toFixed(2),
+    d1_15: buckets.d1_15.toFixed(2),
+    d16_30: buckets.d16_30.toFixed(2),
     d31_60: buckets.d31_60.toFixed(2),
     d61_90: buckets.d61_90.toFixed(2),
     d91_plus: buckets.d91_plus.toFixed(2),
