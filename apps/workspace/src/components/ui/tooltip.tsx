@@ -68,18 +68,37 @@ function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
   else if (ref) ref.current = value;
 }
 
+/** Radix's rule for `aria-describedby`: every id once, the child's first; `undefined` when there are none. */
+function joinIds(...values: unknown[]): string | undefined {
+  const ids = new Set<string>();
+  for (const value of values) {
+    if (typeof value !== 'string') continue;
+    for (const id of value.trim().split(/\s+/)) if (id) ids.add(id);
+  }
+  return ids.size > 0 ? Array.from(ids).join(' ') : undefined;
+}
+
 /**
- * Sits between Radix's trigger and a child whose name the hint repeats. Radix's Slot (react-slot 1.5.0) joins the
- * child's `aria-describedby` with the bubble's id instead of letting the child's value win, so the name would be read
- * twice. This slots every trigger prop onto the child the way Slot does (the child's handler runs first, then Radix's;
- * classes and styles combine; both refs get the element) and drops only Radix's `aria-describedby`.
+ * Puts Radix's trigger props on the tooltip's child, as Radix's Slot does: the child's handler runs first, then the
+ * trigger's (which skips its own work when the child prevented the default); classes and styles combine; other props
+ * of the child win; both refs get the element; `aria-describedby` joins the child's ids and the bubble's.
+ *
+ * Radix's Slot (react-slot 1.5.0) always adds the bubble's id, so a hint that repeats the trigger's name would be read
+ * twice. With `dropDescription` the bubble's id is left out. The wrapper is rendered for every tooltip, with or without
+ * the flag, so that a change of content never swaps the element type and remounts the child (a cut-short
+ * `FieldLabel` turns its tooltip on while mounted).
  */
-function OwnDescription({
+function TriggerSlot({
   ref,
   children,
-  'aria-describedby': _bubble,
+  dropDescription,
+  'aria-describedby': bubble,
   ...triggerProps
-}: Record<string, unknown> & { ref?: Ref<HTMLElement>; children: ReactElement }) {
+}: Record<string, unknown> & {
+  ref?: Ref<HTMLElement>;
+  children: ReactElement;
+  dropDescription: boolean;
+}) {
   const childProps = children.props as Record<string, unknown> & { ref?: Ref<HTMLElement> };
   const childRef = childProps.ref;
   const composedRef = useCallback(
@@ -111,7 +130,9 @@ function OwnDescription({
       merged[name] = own;
     }
   }
-  merged['aria-describedby'] = childProps['aria-describedby'];
+  merged['aria-describedby'] = dropDescription
+    ? childProps['aria-describedby']
+    : joinIds(childProps['aria-describedby'], bubble);
   const Element = children.type as ElementType;
   return (
     <Element {...merged} ref={composedRef}>
@@ -186,7 +207,7 @@ export function Tooltip({
   const duplicate =
     typeof content === 'string' &&
     (content === childProps['aria-label'] || content === childProps.children);
-  const child = duplicate ? <OwnDescription>{children}</OwnDescription> : children;
+  const child = <TriggerSlot dropDescription={duplicate}>{children}</TriggerSlot>;
   const rootProps = empty
     ? { open: false }
     : openOnPress
