@@ -287,6 +287,20 @@ describe('ApprovalsController', () => {
     expect(() => controller.preview({ documentType: '' })).toThrow(BadRequestException);
   });
 
+  it('passes the version to the preview and refuses a bad one', async () => {
+    const { controller, service } = approvalsController();
+    await controller.preview({ documentType: 'test_memo', facts: {}, version: 3 });
+    expect(service.previewRoute).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ version: 3 }),
+    );
+    for (const version of [0, 1.5, '2', null]) {
+      expect(() => controller.preview({ documentType: 'test_memo', facts: {}, version })).toThrow(
+        BadRequestException,
+      );
+    }
+  });
+
   it('delegates inbox, get and reroute', async () => {
     const { controller, service } = approvalsController();
     await controller.inbox({}, res());
