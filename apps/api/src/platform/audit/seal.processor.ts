@@ -4,6 +4,7 @@
 // audit.seal(). bos_app has no right on chain_seals, so the function is the only way in.
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
+import { tenants } from '@bos/db';
 import { type Job, Queue } from 'bullmq';
 import { sql } from 'drizzle-orm';
 
@@ -67,8 +68,12 @@ export class SealProcessor extends WorkerHost {
     const month = previousUtcMonth(new Date());
     let sealed = 0;
     let alreadySealed = 0;
+    // Read before the sweep: a tenant created mid-run is then visited but never reported missing.
+    const all = await this.systemDb.select({ id: tenants.id }).from(tenants);
+    const visited = new Set<string>();
 
     const result = await this.tenants.forEachTenant('audit-seal', async (scope, actor) => {
+      visited.add(scope.tenantId);
       // Sealing hashes a whole month of the tenant's chain: slow on purpose, so 2 minutes, not the 15 s default.
       // (Under the worker pool's 125 s client-side query_timeout, see TxOptions.statementTimeoutMs.)
       const r = await this.tenants.runInTenant(
@@ -84,15 +89,21 @@ export class SealProcessor extends WorkerHost {
       else alreadySealed += 1;
     });
 
+    // forEachTenant visits only tenants with a default entity; any other tenant's month would stay unsealed silently.
+    const missing = all
+      .filter((t) => !visited.has(t.id))
+      .map((t) => ({ tenantId: t.id, message: 'tenant has no default entity' }));
+    const failed = [...result.failed, ...missing];
+    const count = result.tenants + missing.length;
     this.logger.log(
-      `audit seal ${month}: ${result.tenants} tenant(s), ${sealed} sealed, ${alreadySealed} already sealed or empty, ${result.failed.length} failed`,
+      `audit seal ${month}: ${count} tenant(s), ${sealed} sealed, ${alreadySealed} already sealed or empty, ${failed.length} failed`,
     );
-    if (result.failed.length > 0) {
+    if (failed.length > 0) {
       throw new Error(
-        `audit seal ${month}: ${result.failed.length} of ${result.tenants} tenant(s) failed: ${result.failed.map((f) => `${f.tenantId}: ${f.message}`).join('; ')}`,
+        `audit seal ${month}: ${failed.length} of ${count} tenant(s) failed: ${failed.map((f) => `${f.tenantId}: ${f.message}`).join('; ')}`,
       );
     }
-    return { month, tenants: result.tenants, sealed, alreadySealed };
+    return { month, tenants: count, sealed, alreadySealed };
   }
 }
 
