@@ -623,8 +623,13 @@ function myProfileCodeOf(exception: HttpException): ErrorCode | undefined {
  * A Commercial code (P7, COMMERCIAL_ERROR_CODES) passes only with one of its own statuses, as the PDF codes do; on any
  * other status the client sees the plain code of that status.
  */
-function commercialCodeOf(_exception: HttpException): ErrorCode | undefined {
-  return undefined;
+function commercialCodeOf(exception: HttpException): ErrorCode | undefined {
+  const response = exception.getResponse();
+  if (typeof response !== 'object' || !('code' in response)) return undefined;
+  const { code } = response;
+  if (typeof code !== 'string' || !isCommercialErrorCode(code)) return undefined;
+  const statuses: readonly number[] = COMMERCIAL_ERROR_CODES[code].statuses;
+  return statuses.includes(exception.getStatus()) ? code : undefined;
 }
 
 function conflictCodeOf(exception: HttpException): ErrorCode | undefined {
