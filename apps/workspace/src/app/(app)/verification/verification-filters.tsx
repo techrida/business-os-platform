@@ -1,6 +1,6 @@
 'use client';
 
-import { VERIFICATION_STATUSES } from '@bos/contracts';
+import { VERIFICATION_STATUSES } from '@bos/contracts/constants';
 
 import { VERIFICATION_STATUS_LABEL } from '@/components/p2/customers/format';
 import { FilterBar, useFilterNavigation } from '@/components/ui/filter-bar';
