@@ -11,6 +11,12 @@ export interface AdapterContext {
   tenantId: string;
   organizationId: string;
   connectionId: string;
+  /**
+   * The integration_calls row id: the same across every retry and reclaim of one call. An adapter whose operation has
+   * a side effect must send it as the provider's idempotency key, so a call run twice after a crash acts once. For
+   * test() it is a fresh id with no row; for an inbound handler it is the inbound call row.
+   */
+  readonly callId: string;
   /** Parsed by the adapter's configSchema. */
   config: unknown;
   /** Parsed by the adapter's credentialSchema; null when the adapter has none. */

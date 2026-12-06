@@ -13,6 +13,7 @@ const ctx: AdapterContext = {
   tenantId: 't',
   organizationId: 'o',
   connectionId: 'c',
+  callId: 'k',
   config: {},
   credentials: { secret: SECRET },
   correlationId: 'corr',
@@ -56,7 +57,10 @@ describe('echoAdapter', () => {
       verify({ headers: { [ECHO_SIGNATURE_HEADER]: signature }, rawBody }, { secret: SECRET }),
     ).resolves.toBeNull();
     await expect(
-      verify({ headers: { ...headers, [ECHO_SIGNATURE_HEADER]: 'ab' }, rawBody }, { secret: SECRET }),
+      verify(
+        { headers: { ...headers, [ECHO_SIGNATURE_HEADER]: 'ab' }, rawBody },
+        { secret: SECRET },
+      ),
     ).resolves.toBeNull();
   });
 });

@@ -3,24 +3,40 @@
 import { Injectable } from '@nestjs/common';
 
 import { CoreConfig } from '../config/config';
+import { FieldCipher } from '../crypto/field-cipher';
 
 @Injectable()
 export class IntegrationSecrets {
+  private cipher?: FieldCipher;
+
   constructor(private readonly config: CoreConfig) {}
 
-  sealCredentials(_connectionId: string, _value: unknown): Buffer {
-    throw new Error('not implemented');
+  sealCredentials(connectionId: string, value: unknown): Buffer {
+    return this.open().encrypt(
+      JSON.stringify(value),
+      'integration_connections.credentials:' + connectionId,
+    );
   }
 
-  openCredentials(_connectionId: string, _stored: Buffer): unknown {
-    throw new Error('not implemented');
+  openCredentials(connectionId: string, stored: Buffer): unknown {
+    return JSON.parse(
+      this.open().decrypt(stored, 'integration_connections.credentials:' + connectionId),
+    );
   }
 
-  sealInput(_callId: string, _value: unknown): Buffer {
-    throw new Error('not implemented');
+  sealInput(callId: string, value: unknown): Buffer {
+    return this.open().encrypt(JSON.stringify(value), 'integration_calls.input:' + callId);
   }
 
-  openInput(_callId: string, _stored: Buffer): unknown {
-    throw new Error('not implemented');
+  openInput(callId: string, stored: Buffer): unknown {
+    return JSON.parse(this.open().decrypt(stored, 'integration_calls.input:' + callId));
+  }
+
+  private open(): FieldCipher {
+    if (this.config.FIELD_ENC_KEYS === undefined) {
+      throw new Error('integrations: FIELD_ENC_KEYS is not set in this process');
+    }
+    this.cipher ??= new FieldCipher(this.config.FIELD_ENC_KEYS);
+    return this.cipher;
   }
 }
