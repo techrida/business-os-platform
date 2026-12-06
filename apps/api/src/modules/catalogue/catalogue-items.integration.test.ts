@@ -324,6 +324,39 @@ describe('items', () => {
     expect(hidden.can).toEqual({ edit: false, price: false, retire: false, restore: false });
   });
 
+  it('refuses to set or clear a standard cost without inventory.cost.read', async () => {
+    current.grants = new Map([
+      ['catalogue.read', 'all'],
+      ['catalogue.write', 'all'],
+    ]);
+    expect(
+      (
+        await refusal(() =>
+          items.create({ ...serviceBody(a, 'SRV-NOCOST'), standardCost: '1.00' }, randomUUID()),
+        )
+      ).status,
+    ).toBe(403);
+    const plain = await items.create(serviceBody(a, 'SRV-PLAIN'), randomUUID());
+    expect(
+      (
+        await refusal(() =>
+          items.update(
+            plain.id,
+            { standardCost: null, expectedVersion: plain.version },
+            randomUUID(),
+          ),
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      await items.update(
+        plain.id,
+        { name: 'Renamed', expectedVersion: plain.version },
+        randomUUID(),
+      ),
+    ).toMatchObject({ name: 'Renamed' });
+  });
+
   it("answers 409 for a stale version and 404 for another tenant's item", async () => {
     const item = await items.create(stockBody(a, 'VER-01'), randomUUID());
     expect(

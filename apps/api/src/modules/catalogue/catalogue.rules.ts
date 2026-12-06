@@ -49,3 +49,8 @@ export function itemRetiredError(code: string): UnprocessableEntityException {
     message: `Item ${code} is retired. Choose an active item.`,
   });
 }
+
+/** An item row for an audit event, its cost under the column name the trail's cost redaction strips. */
+export function itemAuditImage(_row: ItemRow): Record<string, unknown> {
+  throw new Error('not implemented');
+}
