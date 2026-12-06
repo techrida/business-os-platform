@@ -446,6 +446,20 @@ describe('ReviseService.revise', () => {
     expect((await parentRow(q.id)).currentVersionId).toBe(q.currentVersionId);
   });
 
+  it('Q5 a revision keeps the billing mode', async () => {
+    const q = await drafting.create(
+      { ...goldenCreateBody(f), billingMode: 'time_material' },
+      `create-${randomUUID()}`,
+    );
+    const expectedVersion = await advance(q.currentVersionId, 'sent');
+    const dto = await service.revise(
+      q.id,
+      { reason: REASON, expectedVersion },
+      `revise-${randomUUID()}`,
+    );
+    expect((await versionRow(dto.id)).billingMode).toBe('time_material');
+  });
+
   it('revises a Sent version, which becomes Superseded', async () => {
     const q = await createQuotation();
     const expectedVersion = await advance(q.currentVersionId, 'sent');
