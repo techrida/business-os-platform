@@ -31,6 +31,10 @@ describe('submitBlockers', () => {
       signerBlockers: ['Eligible signers'],
     });
   });
+
+  it('names no signer blocker when the route is not blocked', () => {
+    expect(submitBlockers([], false)).toEqual({ missing: [], signerBlockers: [] });
+  });
 });
 
 const step = (over: Partial<ApprovalStepDto>): ApprovalStepDto => ({
