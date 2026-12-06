@@ -38,3 +38,16 @@ describe('MaintenanceProcessor', () => {
     );
   });
 });
+
+describe('MaintenanceScheduler', () => {
+  it('registers one daily 20:15 UTC job through upsertJobScheduler', async () => {
+    const queue = { upsertJobScheduler: vi.fn().mockResolvedValue(undefined) };
+    await new MaintenanceScheduler(queue as never).onApplicationBootstrap();
+    expect(queue.upsertJobScheduler).toHaveBeenCalledTimes(1);
+    expect(queue.upsertJobScheduler).toHaveBeenCalledWith(
+      'maintenance.sweep',
+      { pattern: '15 20 * * *', tz: 'UTC' },
+      expect.objectContaining({ name: 'maintenance.sweep' }),
+    );
+  });
+});
