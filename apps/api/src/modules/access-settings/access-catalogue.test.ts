@@ -435,7 +435,8 @@ describe('P5 access catalogue', () => {
     for (const role of ROLE_KEYS) {
       const kind = ACCESS_ROLE_CATALOGUE.find((r) => r.key === role)!.kind;
       const scope = DEFAULT_ROLE_PERMISSIONS[role]['timesheet.write'];
-      if (kind === 'portal') expect(scope, role).toBeUndefined();
+      // P7 (H01): hr holds no project member grants by default; a person who records time also holds a role that has them.
+      if (kind === 'portal' || role === 'hr') expect(scope, role).toBeUndefined();
       else expect(scope, role).toBeDefined();
     }
   });
