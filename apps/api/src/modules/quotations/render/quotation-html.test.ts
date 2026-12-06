@@ -1,4 +1,5 @@
 import {
+  builtInQuotationTemplate,
   defaultPortalDisplay,
   CUSTOMER_VIEW_FORBIDDEN_WORDS,
   CustomerQuotationViewSchema,
@@ -705,4 +706,26 @@ it('leaves uncoded lines blank on a mixed document', () => {
   const html = renderQuotationHtml(mixed);
   expect(html).toContain('>Goods and services<');
   expect(html.match(/<td><\/td>/g)).toHaveLength(2);
+});
+
+describe.each(DOCUMENT_LAYOUTS)('the built-in template in layout %s', (layout) => {
+  const template = builtInQuotationTemplate(layout, '2026-11-19T00:00:00.000Z');
+  const views = [
+    sample('NPR', { exclusions: 'No civil works', termsAndConditions: '<p>Valid 15 days</p>' }),
+    sample('USD'),
+  ];
+
+  it('the built-in template draws the same bytes as before, for every layout', () => {
+    for (const view of views) {
+      expect(renderQuotationHtml(view, { snapshot: snapshot(layout), template })).toBe(
+        renderQuotationHtml(view, { snapshot: snapshot(layout) }),
+      );
+      const untitled = snapshot(layout, '#1d4ed8', {
+        profile: { ...PROFILE, signatoryTitle: null },
+      });
+      expect(renderQuotationHtml(view, { snapshot: untitled, template })).toBe(
+        renderQuotationHtml(view, { snapshot: untitled }),
+      );
+    }
+  });
 });
