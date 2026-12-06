@@ -13,6 +13,7 @@ import { z } from 'zod';
 
 import { DB, type Db } from '../../../platform/db/db.module';
 import { withTx, READ_ONLY } from '../../../platform/db/tx';
+import { exactMatch } from '../../../platform/list';
 import { purchaseRequestScopeWhere } from '../../procurement/requests/purchase-requests.service';
 import { BILLABLE_PO_STATUSES } from './vendor-bill.rules';
 import { VendorBillsCaller } from './vendor-bills.caller';
@@ -112,6 +113,7 @@ export class VendorOrdersService {
                   ? undefined
                   : eq(purchaseOrders.vendorId, query.vendorId),
                 requestWhere,
+                query.q === undefined ? undefined : exactMatch(query.q, [purchaseOrders.number]),
               ),
             ),
           )
