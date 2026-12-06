@@ -18,6 +18,8 @@ import {
   getSession,
   IDLE_SECONDS,
   peekSession,
+  PRIVILEGED_ABSOLUTE_SECONDS,
+  PRIVILEGED_IDLE_SECONDS,
   safeReturnTo,
   SESSION_COOKIE,
   setSessionCookie,
@@ -719,6 +721,31 @@ describe("sign-out mark (an admin ends all of a person's sessions)", () => {
     });
     await expect(getSession()).rejects.toBeInstanceOf(SessionUnavailableError);
     expect(await stored(id)).not.toBeNull();
+  });
+});
+
+describe('privileged limits', () => {
+  it('a Founder session ends after 15 idle minutes; a Sales session does not', async () => {
+    const id = await signedIn({ roles: ['founder'] });
+    expect(await redis.ttl(keyFor(id))).toBe(PRIVILEGED_IDLE_SECONDS);
+    advance(900);
+    expect(await getSession()).toBeNull();
+
+    await signedIn({ roles: ['sales'] });
+    advance(900);
+    expect(await getSession()).not.toBeNull();
+  });
+
+  it('a Founder session ends 12 hours after sign-in however active', async () => {
+    await signedIn({ roles: ['founder'] });
+    for (let step = 1; step <= 48; step++) {
+      advance(890);
+      expect(await getSession()).not.toBeNull();
+    }
+    // 48 × 890 = 42720 s; one more step passes the 43200 s cap.
+    expect(48 * 890).toBeLessThan(PRIVILEGED_ABSOLUTE_SECONDS);
+    advance(890);
+    expect(await getSession()).toBeNull();
   });
 });
 
