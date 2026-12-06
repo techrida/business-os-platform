@@ -427,3 +427,21 @@ describe('reservations', () => {
     expect(await balance(item, places.main)).toEqual({ quantity: '2.0000', reserved: '0.0000' });
   });
 });
+
+describe('revaluation', () => {
+  it('revalues the pool and skips a zero delta', async () => {
+    const item = await newItem();
+    await receive(item, '6', '600.00');
+    const rows = await run((tx) =>
+      service.revalue(tx, scopeA, userActor(), doc('vendor_bill'), [
+        { sourceLineId: randomUUID(), itemId: item, deltaNpr: '12.00' },
+        { sourceLineId: randomUUID(), itemId: item, deltaNpr: '0.00' },
+      ]),
+    );
+    expect(rows.map((r) => [r.movementType, r.quantity, r.valueNpr])).toEqual([
+      ['revaluation', '0.0000', '12.00'],
+    ]);
+    expect(await movementCount(sql`item_id = ${item} AND movement_type = 'revaluation' AND location_id IS NULL`)).toBe(1);
+    expect(await coverage(item)).toMatchObject({ onHand: '6.0000', poolValueNpr: '612.00' });
+  });
+});
