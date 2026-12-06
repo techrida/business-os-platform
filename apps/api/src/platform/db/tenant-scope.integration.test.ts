@@ -1,0 +1,91 @@
+// Integration tests for tenantScopedPool (X-T03): a bare statement sent straight to the pool runs in its own short
+// transaction with bos.tenant_id set from the scope. Needs Docker. Every isolation read goes through the app role
+// (bos_app): the owner skips policies, so a read through it proves nothing.
+import { createTenantWithEntity } from '@bos/db';
+import { type TestDatabase, createTestDatabase } from '@bos/db/testing';
+import { sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { pgSchema, text, uuid } from 'drizzle-orm/pg-core';
+import { Pool, type PoolClient } from 'pg';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { bindIdentity, runWithRequestStore } from '../tenancy/request-context';
+import { tenantScopedPool } from './db.module';
+import { TenantScopeMissingError, runWithTenantScope, scopedBeginSql } from './tenant-scope';
+
+const scopeSample = pgSchema('app').table('scope_sample', {
+  id: uuid('id').primaryKey(),
+  tenantId: uuid('tenant_id').notNull(),
+  note: text('note').notNull(),
+});
+
+let testDb: TestDatabase;
+let owner: Pool;
+let pool: Pool;
+let tenantA: string;
+let tenantB: string;
+
+function identity(tenantId: string) {
+  return {
+    tenantId,
+    organizationId: tenantId,
+    orgKind: 'staff' as const,
+    partyId: null,
+    idpOrgId: tenantId,
+    userId: 'user-1',
+    roles: ['admin'],
+    departmentId: null,
+    tokenExp: 1_900_000_000,
+  };
+}
+
+/** Runs `fn` inside a request store bound to `tenantId`, as the tenancy interceptor leaves it. */
+function inBoundRequest<T>(tenantId: string, fn: () => Promise<T>): Promise<T> {
+  return runWithRequestStore(`corr-${tenantId}`, () => {
+    bindIdentity(identity(tenantId));
+    return fn();
+  });
+}
+
+/** drizzle wraps a driver error in DrizzleQueryError; the original is its `cause`. */
+function rootCause(error: unknown): unknown {
+  let current = error;
+  while (current instanceof Error && current.cause !== undefined) current = current.cause;
+  return current;
+}
+
+const notes = (rows: { note: string }[]) => rows.map((row) => row.note).sort();
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  owner = new Pool({ connectionString: testDb.ownerUrl, max: 1 });
+  pool = new Pool({ connectionString: testDb.appUrl, max: 2 });
+  tenantA = (await createTenantWithEntity(pool)).tenantId;
+  tenantB = (await createTenantWithEntity(pool)).tenantId;
+  await owner.query(
+    `CREATE TABLE app.scope_sample (
+       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+       tenant_id uuid NOT NULL REFERENCES app.tenants(id),
+       note text NOT NULL)`,
+  );
+  await owner.query("SELECT app.enable_tenant_rls('app.scope_sample')");
+  await owner.query(
+    `INSERT INTO app.scope_sample (tenant_id, note) VALUES ($1, 'row of A'), ($2, 'row of B')`,
+    [tenantA, tenantB],
+  );
+});
+
+afterAll(async () => {
+  await pool?.end();
+  await owner?.end();
+  await testDb?.drop();
+});
+
+describe('tenantScopedPool', () => {
+
+  it('a bare read inside a bound request sees only its tenant', async () => {
+    const db = drizzle({ client: tenantScopedPool(pool) });
+    const rows = await inBoundRequest(tenantA, () => db.select().from(scopeSample));
+    expect(notes(rows)).toEqual(['row of A']);
+  });
+});
