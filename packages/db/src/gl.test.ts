@@ -41,6 +41,8 @@ const DENIED = { code: '42501' };
 const check = (constraint: string) => ({ code: '23514', constraint });
 const fk = (constraint: string) => ({ code: '23503', constraint });
 const dup = (constraint: string) => ({ code: '23505', constraint });
+/** The tenant's audit chain lock, as audit.append and withTx take it. */
+const AUDIT_LOCK = `SELECT pg_advisory_xact_lock(hashtextextended('audit.chain:' || $1::uuid::text, 0))`;
 
 let testDb: TestDatabase;
 let owner: Pool;
@@ -907,17 +909,15 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
     }
   });
 
-  it('refuses a journal naming a period that a closer holds FOR UPDATE, without a deadlock', async () => {
+  it('refuses a journal naming a period that a closer locks after its audit chain lock, without a deadlock', async () => {
     const { scope, openPeriodId, userId } = await closedPeriod('live');
     const a = await insertAccount(scope);
     const b = await insertAccount(scope);
     const eventId = await inTx(app, scope, (c) => insertEvent(c, scope));
-    // The closer locks the period row first and takes the audit chain lock only at its audited UPDATE.
+    // As withTx: the closer takes the tenant's audit chain lock first, then the period row FOR UPDATE.
     const close = await openTx(scope);
     try {
-      await close.query('SELECT id FROM app.fiscal_periods WHERE id = $1 FOR UPDATE', [
-        openPeriodId,
-      ]);
+      await close.query(AUDIT_LOCK, [scope.tenantId]);
       const posting = post(scope, [dr(a, '100.00'), cr(b, '100.00')], {
         date: '2026-08-20',
         eventId,
@@ -925,6 +925,9 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       });
       void posting.catch(() => undefined);
       await waitUntilBlocked('INSERT INTO app.journals');
+      await close.query('SELECT id FROM app.fiscal_periods WHERE id = $1 FOR UPDATE', [
+        openPeriodId,
+      ]);
       await close.query(
         `UPDATE app.fiscal_periods SET status = 'hard_closed', soft_closed_at = now(), soft_closed_by = $2,
             hard_closed_at = now(), hard_closed_by = $2
