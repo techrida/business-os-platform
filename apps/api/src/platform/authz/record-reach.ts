@@ -94,12 +94,28 @@ const READ_REACH = new Map<Permission, ReadReach>();
  * different reach for it.
  */
 export function defineRecordReach(table: ScopableTable, reach: RecordReach): void {
+  if (reach.managerVia !== undefined && reach.readPermission === undefined) {
+    throw new Error('defineRecordReach(): managerVia needs a readPermission');
+  }
   REACH.set(table, reach);
   if (reach.readPermission !== undefined) {
-    READ_REACH.set(reach.readPermission, {
+    const next: ReadReach = {
       creator: reach.creator !== undefined,
       assignee: reach.assignment !== undefined,
-    });
+      ...(reach.managerVia !== undefined ? { manager: true as const } : {}),
+    };
+    const prev = READ_REACH.get(reach.readPermission);
+    if (
+      prev !== undefined &&
+      (prev.creator !== next.creator ||
+        prev.assignee !== next.assignee ||
+        prev.manager !== next.manager)
+    ) {
+      throw new Error(
+        `defineRecordReach(): ${reach.readPermission} is already registered with another reach`,
+      );
+    }
+    READ_REACH.set(reach.readPermission, next);
   }
 }
 
