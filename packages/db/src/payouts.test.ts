@@ -373,3 +373,106 @@ describe('payout row rules', () => {
     );
   });
 });
+
+describe('payout lifecycle triggers and privileges', () => {
+  it('D7 a confirmed payout keeps its amount', async () => {
+    const scope = await newScope();
+    const id = await insertPayout(scope);
+    await confirm(scope, id);
+    await expect(
+      run(scope, 'UPDATE app.payouts SET amount = 300.00 WHERE id = $1 RETURNING id', [id]),
+    ).rejects.toMatchObject(CHECK('payouts_frozen_check'));
+  });
+
+  it('D8 a confirmed payout cannot go back to recorded', async () => {
+    const scope = await newScope();
+    const id = await insertPayout(scope);
+    await confirm(scope, id);
+    await expect(
+      run(
+        scope,
+        `UPDATE app.payouts SET status = 'recorded', confirmed_by = NULL, confirmed_at = NULL
+          WHERE id = $1 RETURNING id`,
+        [id],
+      ),
+    ).rejects.toMatchObject(CHECK('payouts_status_transition_check'));
+  });
+
+  it('D9 confirmed to reversed with the three reversal columns passes; without them it fails', async () => {
+    const scope = await newScope();
+    const id = await insertPayout(scope);
+    await confirm(scope, id);
+    await expect(
+      run(scope, `UPDATE app.payouts SET status = 'reversed' WHERE id = $1 RETURNING id`, [id]),
+    ).rejects.toMatchObject(CHECK('payouts_reversal_check'));
+    await expect(
+      run(
+        scope,
+        `UPDATE app.payouts
+            SET status = 'reversed', reversal_reason = 'Cheque bounced', reversed_by = $2, reversed_at = now(),
+                version = version + 1, updated_at = now()
+          WHERE id = $1 RETURNING id`,
+        [id, scope.confirmer],
+      ),
+    ).resolves.toEqual({ id });
+    // Reversed is final: no column may change afterwards.
+    await expect(
+      run(scope, `UPDATE app.payouts SET reversal_reason = 'Other' WHERE id = $1 RETURNING id`, [id]),
+    ).rejects.toMatchObject(CHECK('payouts_frozen_check'));
+  });
+
+  it('D10 lines of a confirmed payout cannot change', async () => {
+    const scope = await newScope();
+    const id = await insertPayout(scope);
+    await confirm(scope, id);
+    await expect(
+      run(scope, LINE_INSERT, [
+        scope.tenantId,
+        scope.organizationId,
+        id,
+        2,
+        scope.requestLineId,
+        scope.openItemId,
+        '1.00',
+      ]),
+    ).rejects.toMatchObject(CHECK('payout_lines_frozen_check'));
+    await expect(
+      run(scope, 'DELETE FROM app.payout_lines WHERE payout_id = $1 RETURNING id', [id]),
+    ).rejects.toMatchObject(CHECK('payout_lines_frozen_check'));
+  });
+
+  it('D11 proof links are append-only', async () => {
+    const scope = await newScope();
+    const id = await insertPayout(scope);
+    const { id: documentId } = await insertDocument(scope, 'payout');
+    const { id: proofId } = await run(
+      scope,
+      `INSERT INTO app.payout_proofs (tenant_id, organization_id, payout_id, document_id, created_by)
+       VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+      [scope.tenantId, scope.organizationId, id, documentId, scope.recorder],
+    );
+    // bos_app holds neither UPDATE nor DELETE; the owner meets the raise trigger.
+    await expect(
+      run(scope, 'UPDATE app.payout_proofs SET created_by = NULL WHERE id = $1 RETURNING id', [
+        proofId,
+      ]),
+    ).rejects.toMatchObject({ code: '42501' });
+    await expect(
+      run(scope, 'DELETE FROM app.payout_proofs WHERE id = $1 RETURNING id', [proofId]),
+    ).rejects.toMatchObject({ code: '42501' });
+    await expect(
+      owner.query('DELETE FROM app.payout_proofs WHERE id = $1', [proofId]),
+    ).rejects.toThrow();
+    await expect(
+      owner.query('UPDATE app.payout_proofs SET created_by = NULL WHERE id = $1', [proofId]),
+    ).rejects.toThrow();
+  });
+
+  it('D12 bos_app cannot delete a payout', async () => {
+    const scope = await newScope();
+    const id = await insertPayout(scope);
+    await expect(
+      run(scope, 'DELETE FROM app.payouts WHERE id = $1 RETURNING id', [id]),
+    ).rejects.toMatchObject({ code: '42501' });
+  });
+});
