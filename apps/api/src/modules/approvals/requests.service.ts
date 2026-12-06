@@ -11,6 +11,7 @@ import {
   DEFAULT_DEPARTMENT_HEAD_FALLBACK_ROLE,
   DecimalString,
   MemoTemplateSnapshotSchema,
+  stepWithoutApproverWarning,
   WorkflowSpecSchema,
   type ApprovalActionBody,
   type ApprovalContext,
@@ -21,6 +22,7 @@ import {
   type RoutePlan,
   type StepKind,
   type StepSpec,
+  type WorkflowSaveWarning,
   type WorkflowSpec,
 } from '@bos/contracts';
 import {
@@ -333,6 +335,24 @@ export class ApprovalsService {
     // each is blocked, not the people. No resource is passed, so only the permission itself counts.
     if (can(this.caller.current().principal, 'approvals.requests.act').allowed) return plan;
     return { ...plan, steps: plan.steps.map((s) => ({ ...s, eligibleUserIds: [] })) };
+  }
+
+  /** POST /v1/approvals/preview: the plan of the published version, or of `version` when given, with its warnings. */
+  async previewRoute(
+    scope: TxScope,
+    input: {
+      documentType: string;
+      facts: Record<string, unknown>;
+      sodUserIds: string[];
+      version?: number | undefined;
+    },
+  ): Promise<RoutePlan> {
+    throw new Error('not implemented');
+  }
+
+  /** Save-time check: the role, group and user steps of `spec` that nobody can approve right now. */
+  async specWarnings(q: Q, scope: TxScope, spec: WorkflowSpec): Promise<WorkflowSaveWarning[]> {
+    throw new Error('not implemented');
   }
 
   /**
@@ -2412,6 +2432,16 @@ export class ApprovalsService {
       versionId: row.versionId,
       spec: WorkflowSpecSchema.parse(row.spec),
     };
+  }
+
+  private async versionSpec(
+    q: Q,
+    scope: TxScope,
+    documentType: string,
+    version: number,
+    principal: Principal,
+  ): Promise<WorkflowSpec> {
+    throw new Error('not implemented');
   }
 
   private async lockRequest(
