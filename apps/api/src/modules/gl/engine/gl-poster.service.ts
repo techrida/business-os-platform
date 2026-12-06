@@ -9,10 +9,16 @@ import {
   type PostingExceptionCode,
   postingEventType,
 } from '@bos/contracts';
-import { fiscalPeriods, journalLines, journals, postingEvents, postingExceptions } from '@bos/db';
+import {
+  fiscalPeriods,
+  journalLines,
+  journals,
+  postingEvents,
+  postingExceptions,
+  scoped,
+} from '@bos/db';
 import { Injectable } from '@nestjs/common';
 import { and, eq, gte, lte, type SQL, sql } from 'drizzle-orm';
-import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 
 import { TenantRunner } from '../../../platform/db/tenant-run';
 import { type DbTransaction, systemActor, type TxScope } from '../../../platform/db/tx';
@@ -135,17 +141,16 @@ export class GlPosterService {
     const [row] = await tx
       .select()
       .from(postingEvents)
-      .where(and(...inScope(scope, postingEvents), eq(postingEvents.id, postingEventId)));
+      .where(scoped(scope).where(postingEvents, eq(postingEvents.id, postingEventId)));
     if (row === undefined) return 'skipped';
 
     const [posted] = await tx
       .select({ id: journals.id })
       .from(journals)
       .where(
-        and(
-          ...inScope(scope, journals),
-          eq(journals.postingEventId, row.id),
-          eq(journals.generation, books.generation),
+        scoped(scope).where(
+          journals,
+          and(eq(journals.postingEventId, row.id), eq(journals.generation, books.generation)),
         ),
       )
       .limit(1);
@@ -155,11 +160,13 @@ export class GlPosterService {
       .select({ id: postingExceptions.id })
       .from(postingExceptions)
       .where(
-        and(
-          ...inScope(scope, postingExceptions),
-          eq(postingExceptions.postingEventId, row.id),
-          eq(postingExceptions.generation, books.generation),
-          eq(postingExceptions.status, 'ignored_with_reason'),
+        scoped(scope).where(
+          postingExceptions,
+          and(
+            eq(postingExceptions.postingEventId, row.id),
+            eq(postingExceptions.generation, books.generation),
+            eq(postingExceptions.status, 'ignored_with_reason'),
+          ),
         ),
       )
       .limit(1);
@@ -213,10 +220,12 @@ export class GlPosterService {
       .select({ id: fiscalPeriods.id, name: fiscalPeriods.name, status: fiscalPeriods.status })
       .from(fiscalPeriods)
       .where(
-        and(
-          ...inScope(scope, fiscalPeriods),
-          lte(fiscalPeriods.startDate, accountingDate),
-          gte(fiscalPeriods.endDate, accountingDate),
+        scoped(scope).where(
+          fiscalPeriods,
+          and(
+            lte(fiscalPeriods.startDate, accountingDate),
+            gte(fiscalPeriods.endDate, accountingDate),
+          ),
         ),
       )
       .limit(1)
@@ -234,7 +243,7 @@ export class GlPosterService {
       const [anyPeriod] = await tx
         .select({ id: fiscalPeriods.id })
         .from(fiscalPeriods)
-        .where(and(...inScope(scope, fiscalPeriods)))
+        .where(scoped(scope).where(fiscalPeriods))
         .limit(1);
       const opening = books.booksStartDate !== null && accountingDate < books.booksStartDate;
       if (anyPeriod !== undefined && !opening) {
@@ -301,11 +310,13 @@ export class GlPosterService {
       .update(postingExceptions)
       .set({ status: 'resolved', resolvedAt: new Date(), updatedAt: new Date() })
       .where(
-        and(
-          ...inScope(scope, postingExceptions),
-          eq(postingExceptions.postingEventId, row.id),
-          eq(postingExceptions.generation, books.generation),
-          eq(postingExceptions.status, 'open'),
+        scoped(scope).where(
+          postingExceptions,
+          and(
+            eq(postingExceptions.postingEventId, row.id),
+            eq(postingExceptions.generation, books.generation),
+            eq(postingExceptions.status, 'open'),
+          ),
         ),
       );
     return 'posted';
@@ -330,11 +341,13 @@ export class GlPosterService {
         updatedAt: new Date(),
       })
       .where(
-        and(
-          ...inScope(scope, postingExceptions),
-          eq(postingExceptions.postingEventId, row.id),
-          eq(postingExceptions.generation, generation),
-          eq(postingExceptions.status, 'open'),
+        scoped(scope).where(
+          postingExceptions,
+          and(
+            eq(postingExceptions.postingEventId, row.id),
+            eq(postingExceptions.generation, generation),
+            eq(postingExceptions.status, 'open'),
+          ),
         ),
       )
       .returning({ id: postingExceptions.id });
@@ -360,10 +373,3 @@ const POSTING_OWNERS = ['finance', 'supply', 'people', 'commercial'] as const;
 
 /** The day an event belongs to: its accounting date, or for an as-built event its creation day in Kathmandu. */
 const EVENT_DATE = sql`coalesce(pe.accounting_date, (pe.created_at AT TIME ZONE 'Asia/Kathmandu')::date)`;
-
-function inScope<T extends { tenantId: AnyPgColumn; organizationId: AnyPgColumn }>(
-  scope: TxScope,
-  table: T,
-): SQL[] {
-  return [eq(table.tenantId, scope.tenantId), eq(table.organizationId, scope.organizationId)];
-}
