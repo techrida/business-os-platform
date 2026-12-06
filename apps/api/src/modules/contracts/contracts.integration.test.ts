@@ -771,3 +771,82 @@ describe('create', () => {
     expect(own.contact?.id).toBe(otherCustomerContactId);
   });
 });
+
+describe('edit and freeze', () => {
+  it('T8 edits the clauses of a draft and marks them edited', async () => {
+    const { contract } = await fixedPriceContract();
+    const generated = contract.currentVersion.clauses;
+
+    const edited = await editClauses(contract, oneBodyChanged(contract));
+    expect(edited.currentVersion.clausesEdited).toBe(true);
+    expect(edited.currentVersion.clauses[0]!.body).toMatch(/Changed by the owner\.$/);
+
+    const back = await editClauses(edited, generated);
+    expect(back.currentVersion.clausesEdited).toBe(false);
+    expect(back.currentVersion.clauses).toEqual(generated);
+
+    expect(await auditActions(contract.currentVersion.id)).toContain('contract_version.edited');
+  });
+
+  it('T9 refuses an unknown merge field and fills a known one', async () => {
+    const { contract } = await fixedPriceContract();
+    const unknown = await refusal(
+      editClauses(contract, [{ key: 'extra', title: 'Extra', body: 'Hello {{nope}}' }]),
+    );
+    expect(unknown.status).toBe(400);
+    expect(unknown.body).toMatchObject({
+      code: 'unknown_merge_field',
+      details: { fields: 'nope' },
+    });
+
+    const filled = await editClauses(contract, [
+      { key: 'extra', title: 'Extra', body: 'Contract {{contract.number}}' },
+    ]);
+    expect(filled.currentVersion.clauses).toEqual([
+      { key: 'extra', title: 'Extra', body: `Contract ${contract.number}` },
+    ]);
+  });
+
+  it('T10 the database refuses a content change after submit', async () => {
+    const approved = await approvedContract();
+    const versionId = approved.currentVersion.id;
+
+    const error = await sqlError(
+      sql`UPDATE app.contract_versions SET clauses = '[]'::jsonb WHERE id = ${versionId}`,
+    );
+    expect(error).toEqual({ code: '23514', constraint: 'contract_versions_frozen_check' });
+
+    await withTx(db, scopeA, systemActor('test'), (tx) =>
+      tx.execute(
+        sql`UPDATE app.contract_versions SET render_state = 'failed' WHERE id = ${versionId}`,
+      ),
+    );
+    const { rows } = await ownerPool.query<{ render_state: string }>(
+      'SELECT render_state FROM app.contract_versions WHERE id = $1',
+      [versionId],
+    );
+    expect(rows[0]!.render_state).toBe('failed');
+  });
+
+  it('T11 the database refuses a version created as approved and the delete of a submitted one', async () => {
+    const approved = await approvedContract();
+    const { rows } = await ownerPool.query<{ template_id: string; template_snapshot: unknown }>(
+      'SELECT template_id, template_snapshot FROM app.contract_versions WHERE id = $1',
+      [approved.currentVersion.id],
+    );
+    const head = rows[0]!;
+
+    const insert = await sqlError(
+      sql`INSERT INTO app.contract_versions (tenant_id, organization_id, contract_id, version_no, status,
+            template_id, template_snapshot, created_by)
+          VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${approved.id}, 99, 'approved',
+                  ${head.template_id}, ${JSON.stringify(head.template_snapshot)}::jsonb, ${f.ownerUserId})`,
+    );
+    expect(insert).toEqual({ code: '23514', constraint: 'contract_versions_insert_draft_check' });
+
+    const deletion = await sqlError(
+      sql`DELETE FROM app.contract_versions WHERE id = ${approved.currentVersion.id}`,
+    );
+    expect(deletion).toEqual({ code: '23514', constraint: 'contract_versions_frozen_check' });
+  });
+});
