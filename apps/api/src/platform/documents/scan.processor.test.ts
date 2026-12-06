@@ -24,11 +24,13 @@ import { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Db } from '../db/db.module';
+import { FAKE_SCOPE_A, FAKE_SCOPE_B, fakeTenantRunner } from '../db/test/fake-tenant-runner';
 import { systemActor, withTx, type TxScope } from '../db/tx';
 import { ClamdClient } from './clamd.client';
 import { DOCS_SCAN_JOB, type ScanJobData } from './documents.ports';
 import { startFakeClamd, type FakeClamd } from './fake-clamd';
 import {
+  DOCS_SCAN_SWEEP_JOB,
   SCAN_FAILED_INFRA,
   SCAN_JOB_OPTIONS,
   ScanProcessor,
@@ -313,16 +315,44 @@ describe('R7: the sweeper', () => {
   });
 
   it('deletes staged bytes no upload can still own and keeps live ones', async () => {
-    const now = later();
+    // The staging walk runs once per job in process(), which reads the clock itself.
+    const now = new Date();
     const abandoned = await staged(
       randomUUID(),
       new Date(now.getTime() - STAGING_ABANDONED_MS - MINUTE),
       randomUUID(),
     );
     const live = await staged(randomUUID(), new Date(now.getTime() - MINUTE));
-    await sweeperFor(new FakeQueue()).sweep(now);
+    const { runner } = fakeTenantRunner({ scopes: [scope] });
+    await new ScanSweepProcessor(
+      db,
+      new FakeQueue() as unknown as Queue,
+      storage,
+      'clamav',
+      null,
+      runner,
+    ).process({ name: DOCS_SCAN_SWEEP_JOB } as Job);
     expect(existsSync(abandoned)).toBe(false);
     expect(existsSync(live)).toBe(true);
+  });
+
+  it('walks the staging folder once per run, not once per tenant', async () => {
+    const walk = vi.spyOn(storage, 'removeStagedBefore');
+    try {
+      const { runner } = fakeTenantRunner({ scopes: [FAKE_SCOPE_A, FAKE_SCOPE_B] });
+      const sweeper = new ScanSweepProcessor(
+        db,
+        new FakeQueue() as unknown as Queue,
+        storage,
+        'clamav',
+        null,
+        runner,
+      );
+      await sweeper.process({ name: DOCS_SCAN_SWEEP_JOB } as Job);
+      expect(walk).toHaveBeenCalledTimes(1);
+    } finally {
+      walk.mockRestore();
+    }
   });
 
   it.each(['awaiting_content', 'quarantined'] as const)(
