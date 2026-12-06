@@ -770,6 +770,29 @@ describe('FIELD_ENC_KEYS (the field-encryption keyring)', () => {
     const config = loadCoreConfig(workerProd, 'worker') as unknown as WorkerExtras;
     expect(config.FIELD_ENC_KEYS).toBeUndefined();
   });
+
+  it('the worker reads the global alerts webhook, blank as unset, https only', () => {
+    const worker = { DATABASE_URL: base.DATABASE_URL, VALKEY_URL: base.VALKEY_URL };
+    const read = (value: string): unknown =>
+      (
+        loadCoreConfig(
+          { ...worker, BOS_ALERTS_DISCORD_WEBHOOK_URL: value },
+          'worker',
+        ) as unknown as WorkerExtras
+      ).BOS_ALERTS_DISCORD_WEBHOOK_URL;
+    expect(read('https://discord.example/api/webhooks/9/env-token')).toBe(
+      'https://discord.example/api/webhooks/9/env-token',
+    );
+    expect(read('  ')).toBeUndefined();
+    expect(
+      problems(() =>
+        loadCoreConfig(
+          { ...worker, BOS_ALERTS_DISCORD_WEBHOOK_URL: 'http://discord.example/x' },
+          'worker',
+        ),
+      ),
+    ).toContain('BOS_ALERTS_DISCORD_WEBHOOK_URL: must be an https URL');
+  });
 });
 
 describe('ZITADEL_HOST_HEADER (the internal route to the ZITADEL admin APIs)', () => {
