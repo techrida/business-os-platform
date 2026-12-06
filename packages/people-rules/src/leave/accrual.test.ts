@@ -70,4 +70,11 @@ describe('leave accrual', () => {
     ).toBe(true);
     expect(isEligible({}, person({ gender: null, employmentType: null }), '2026-11-30')).toBe(true);
   });
+
+  it('the balance cap limits each credit', () => {
+    expect(capCredit(150, 1400, 1500)).toBe(100);
+    expect(capCredit(150, 1500, 1500)).toBe(0);
+    expect(capCredit(150, 1600, 1500)).toBe(0);
+    expect(capCredit(150, 0, null)).toBe(150);
+  });
 });
