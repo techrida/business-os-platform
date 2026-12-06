@@ -703,4 +703,22 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       }),
     ).resolves.toEqual(expect.any(String));
   });
+
+  it('accepts a journal in a hard-closed period while the books are in trial, a system journal on a control account, and a rename of a used account', async () => {
+    const { scope, fiscalPeriodId } = await closedPeriod('trial');
+    const a = await insertAccount(scope);
+    const b = await insertAccount(scope);
+    await expect(
+      post(scope, [dr(a, '100.00'), cr(b, '100.00')], { date: '2026-07-20', fiscalPeriodId }),
+    ).resolves.toEqual(expect.any(String));
+    const k = await insertAccount(scope, { isControl: true });
+    await expect(
+      post(scope, [dr(k, '100.00'), cr(b, '100.00')], { type: 'system' }),
+    ).resolves.toEqual(expect.any(String));
+    await expect(
+      inTx(app, scope, (c) =>
+        c.query(`UPDATE app.gl_accounts SET name = 'Renamed' WHERE id = $1`, [a]),
+      ),
+    ).resolves.toMatchObject({ rowCount: 1 });
+  });
 });
