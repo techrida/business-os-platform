@@ -1,3 +1,5 @@
+import { MONEY_LIMITS } from '@bos/contracts';
+
 import { ApiError } from '@/lib/api';
 
 import { failureWith, type ProcFailure } from '../../../procurement/orders/_lib/failure-core';
@@ -39,18 +41,27 @@ function rawFields(err: ApiError): { code: string; reason: string } {
 }
 
 const REQUEST_NUMBER = /^[A-Za-z0-9/._-]{1,40}$/;
-const MONEY = /^\d{1,15}\.\d{2}$/;
+// numeric(18,2), as MONEY_LIMITS in the contracts: 16 whole digits, always 2 decimals here.
+const MONEY = new RegExp(`^\\d{1,${MONEY_LIMITS.intDigits}}\\.\\d{${MONEY_LIMITS.scale}}$`);
 
-/** The R-89 refusal in words that name the colliding requests and the amounts, when the details are well formed. */
+/**
+ * The R-89 refusal in words that name the colliding requests and the amounts, when the details are well formed. One
+ * malformed request number drops the whole list, so the words never blame part of it for the rest.
+ */
 function overclaimWords(err: ApiError): string | undefined {
   const d = (err.body as { error?: { details?: Record<string, unknown> } } | null | undefined)
     ?.error?.details;
-  const numbers = (typeof d?.requestNumbers === 'string' ? d.requestNumbers.split(',') : []).filter(
-    (n) => REQUEST_NUMBER.test(n),
-  );
+  const numbers = typeof d?.requestNumbers === 'string' ? d.requestNumbers.split(',') : [];
   const restored = typeof d?.restoredClaim === 'string' ? d.restoredClaim : '';
   const free = typeof d?.freeAmount === 'string' ? d.freeAmount : '';
-  if (numbers.length === 0 || !MONEY.test(restored) || !MONEY.test(free)) return undefined;
+  if (
+    numbers.length === 0 ||
+    !numbers.every((n) => REQUEST_NUMBER.test(n)) ||
+    !MONEY.test(restored) ||
+    !MONEY.test(free)
+  ) {
+    return undefined;
+  }
   return `Reversing this payment would ask for ${restored} on the bill again, but only ${free} is free: ${numbers.join(', ')} ${numbers.length === 1 ? 'has' : 'have'} claimed or paid the rest. Sort out ${numbers.length === 1 ? 'that request' : 'those requests'} first, then reverse this payment.`;
 }
 
