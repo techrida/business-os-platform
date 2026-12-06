@@ -38,10 +38,13 @@ export function InvoiceView({
   view,
   settlement,
   display,
+  canSubmitPayment = true,
 }: {
   view: View;
   settlement: PortalSettlement | null;
   display?: PortalDisplay;
+  /** The caller may submit a payment (`portal.payment.submit`); false hides "Submit a payment". */
+  canSubmitPayment?: boolean;
 }) {
   const effective: PortalDisplay = view.format
     ? { numberSystems: view.format.numberSystems, dateFormat: view.format.dateFormat }
@@ -100,7 +103,7 @@ export function InvoiceView({
             ) : (
               <PdfNotReady failed={view.renderFailed === true} className={styles.muted} />
             )}
-            {settlement && canPay(view.kind, settlement.settlement) ? (
+            {settlement && canSubmitPayment && canPay(view.kind, settlement.settlement) ? (
               <LinkButton size="small" href={`/payments/new?invoice=${view.id}`}>
                 Submit a payment
               </LinkButton>
