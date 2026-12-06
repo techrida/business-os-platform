@@ -249,4 +249,35 @@ describe('DocumentTemplatesService', () => {
       asSystem(sql`DELETE FROM app.document_templates WHERE id = ${t.id}`),
     ).rejects.toMatchObject({ cause: { constraint: 'document_templates_frozen_check' } });
   });
+
+  it('publish, set default, retire', async () => {
+    const a = await published();
+    const aDefault = await run((s) => s.setDefault(a.id, { expectedVersion: a.version }));
+    expect(aDefault.isDefault).toBe(true);
+    const b = await published();
+    const bDefault = await run((s) => s.setDefault(b.id, { expectedVersion: b.version }));
+    expect(bDefault.isDefault).toBe(true);
+    const aNow = await run((s) => s.get(a.id));
+    expect(aNow.isDefault).toBe(false);
+    const { rows } = await ownerPool.query<{ before: { defaultId: string | null } }>(
+      `SELECT before FROM audit.audit_events
+        WHERE tenant_id = $1 AND entity_id = $2 AND action = 'document_template.default_set'`,
+      [f.tenantId, b.id],
+    );
+    expect(rows.map((r) => r.before)).toEqual([{ defaultId: a.id }]);
+
+    const retireB = await refusal(
+      run((s) => s.retire(b.id, { expectedVersion: bDefault.version })),
+    );
+    expect(retireB).toMatchObject({ status: 409, body: { code: 'template_is_default' } });
+    const retiredA = await run((s) => s.retire(a.id, { expectedVersion: aNow.version }));
+    expect(retiredA.status).toBe('retired');
+    expect(retiredA.retiredAt).toBe(NOW.toISOString());
+
+    const draft = await create();
+    const setDraft = await refusal(run((s) => s.setDefault(draft.id, { expectedVersion: 1 })));
+    expect(setDraft).toMatchObject({ status: 409, body: { code: 'template_not_published' } });
+    const again = await refusal(publish(bDefault));
+    expect(again).toMatchObject({ status: 409, body: { code: 'template_not_draft' } });
+  });
 });
