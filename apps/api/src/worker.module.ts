@@ -21,6 +21,11 @@ import { QueueModule } from './platform/queue/queue.module';
 import { HeartbeatScheduler, SystemProcessor } from './platform/queue/system.processor';
 import { UsersWorkerModule } from './platform/users/users.worker.module';
 import { WorkerHealth } from './platform/queue/worker-health';
+import { DeliveryNoteRenderWorkerModule } from './modules/inventory/deliveries/render/delivery-note-render.worker.module';
+import { InventoryPortsModule } from './modules/inventory/ports/inventory-ports.module';
+import { ReorderWorkerModule } from './modules/inventory/reorder/reorder.worker.module';
+import { StockReconcileWorkerModule } from './modules/inventory/stock/stock-reconcile.worker.module';
+import { PoAckReminderWorkerModule } from './modules/procurement/orders/acknowledgement/po-ack-reminder.worker.module';
 
 /**
  * The BullMQ worker: no HTTP router, no auth. The processor and the heartbeat schedule live
@@ -51,6 +56,12 @@ import { WorkerHealth } from './platform/queue/worker-health';
     VendorKycExpiryJobsModule,
     PaymentPromiseWorkerModule,
     PartyImportExpiryWorkerModule,
+    // P7 Supply (S00): the ports, and the worker modules each Supply unit fills.
+    InventoryPortsModule,
+    StockReconcileWorkerModule,
+    DeliveryNoteRenderWorkerModule,
+    ReorderWorkerModule,
+    PoAckReminderWorkerModule,
   ],
   providers: [SystemProcessor, HeartbeatScheduler, WorkerHealth],
 })

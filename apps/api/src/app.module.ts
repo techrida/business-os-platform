@@ -58,6 +58,15 @@ import { QueueModule } from './platform/queue/queue.module';
 import { SettingsHttpModule } from './platform/settings/settings.module';
 import { TenancyModule } from './platform/tenancy/tenancy.module';
 import { UsersModule } from './platform/users/users.module';
+import { CatalogueModule } from './modules/catalogue/catalogue.module';
+import { InventoryModule } from './modules/inventory/inventory.module';
+import { StockMatchModule } from './modules/payables/bills/stock-match/stock-match.module';
+import { PortalVendorAcknowledgementModule } from './modules/portal-vendor/acknowledgement/portal-vendor-acknowledgement.module';
+import { PortalVendorDeliveryNoticesModule } from './modules/portal-vendor/delivery-notices/portal-vendor-delivery-notices.module';
+import { PoAcknowledgementModule } from './modules/procurement/orders/acknowledgement/po-acknowledgement.module';
+import { ProcurementReportsModule } from './modules/procurement/reports/procurement-reports.module';
+import { RfqComparisonModule } from './modules/procurement/sourcing/comparison/rfq-comparison.module';
+import { VendorHistoryModule } from './modules/vendors/history/vendor-history.module';
 
 /**
  * The HTTP API. Import order matters in one place: TenancyModule comes before ObsModule because
@@ -134,6 +143,16 @@ import { UsersModule } from './platform/users/users.module';
     ImagesModule,
     // Round 5 P2: evidence uploaded in place on a sales order, vendor bill or RFQ.
     EvidenceModule,
+    // P7 Supply (S00): empty until each Supply unit fills its module.
+    InventoryModule,
+    CatalogueModule,
+    RfqComparisonModule,
+    PoAcknowledgementModule,
+    PortalVendorAcknowledgementModule,
+    PortalVendorDeliveryNoticesModule,
+    VendorHistoryModule,
+    ProcurementReportsModule,
+    StockMatchModule,
   ],
 })
 export class AppModule {}
