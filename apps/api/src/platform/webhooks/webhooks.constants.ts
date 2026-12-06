@@ -9,8 +9,11 @@ export const WEBHOOKS_DELIVER_SCHEDULER_ID = 'webhooks.deliver.every-10s';
 export const WEBHOOKS_EVERY_MS = 10_000;
 /** New deliveries per tenant per fan-out run. */
 export const WEBHOOK_FANOUT_BATCH = 500;
-/** Events older than this are never fanned out (a worker that was down longer misses them). */
-export const WEBHOOK_FANOUT_LOOKBACK_HOURS = 24;
+/**
+ * Events older than this are never fanned out (a worker that was down longer misses them). Seven days, so a weekend
+ * outage loses nothing (R-75); the filter uses domain_events_tenant_occurred_idx.
+ */
+export const WEBHOOK_FANOUT_LOOKBACK_HOURS = 168;
 export const WEBHOOK_CLAIM_BATCH = 20;
 /** The fifth failure makes the row dead. */
 export const WEBHOOK_MAX_ATTEMPTS = 5;
