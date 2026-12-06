@@ -51,6 +51,7 @@ export function itemRetiredError(code: string): UnprocessableEntityException {
 }
 
 /** An item row for an audit event, its cost under the column name the trail's cost redaction strips. */
-export function itemAuditImage(_row: ItemRow): Record<string, unknown> {
-  throw new Error('not implemented');
+export function itemAuditImage(row: ItemRow): Record<string, unknown> {
+  const { standardCost, ...rest } = row;
+  return { ...rest, standard_cost: standardCost };
 }

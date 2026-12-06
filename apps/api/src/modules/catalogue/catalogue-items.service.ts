@@ -15,6 +15,7 @@ import type {
 import { catalogCategories, catalogItemPrices, catalogItems, salesUnits, taxCodes } from '@bos/db';
 import {
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -40,6 +41,7 @@ import { CatalogueCaller } from './catalogue.caller';
 import {
   checkItemShape,
   ITEM_AUDIT_ENTITY,
+  itemAuditImage,
   kindOf,
   priceInForce,
   type ItemRow,
@@ -81,6 +83,19 @@ function mapErrors(error: unknown): unknown {
       message: 'This item has stock movements, so its type, tracking and unit cannot change',
     });
   return error;
+}
+
+/** Setting or clearing a standard cost needs the grant that shows it (S20 section 15). */
+function assertMaySetCost(
+  principal: Principal,
+  body: { standardCost?: string | null | undefined },
+): void {
+  if (body.standardCost !== undefined && !can(principal, 'inventory.cost.read').allowed)
+    throw new ForbiddenException({
+      code: 'forbidden',
+      message: 'Your roles do not include item costs',
+      reason: 'no_permission',
+    });
 }
 
 function priceView(row: PriceRow): CatalogItemView['prices'][number] {
@@ -151,6 +166,7 @@ export class CatalogueItemsService implements CatalogueReadPort {
 
   async create(body: CreateCatalogItemBody, key: string): Promise<CatalogItemView> {
     const { principal } = this.caller.current();
+    assertMaySetCost(principal, body);
     try {
       return await this.command(
         'catalogue.item.create',
@@ -194,7 +210,7 @@ export class CatalogueItemsService implements CatalogueReadPort {
             action: 'catalogue.item.created',
             entityType: ITEM_AUDIT_ENTITY,
             entityId: row!.id,
-            after: row,
+            after: itemAuditImage(row!),
           });
           await this.publish(tx, row!, 'created');
           return this.viewOf(tx, scope, principal, row!.id);
@@ -207,6 +223,7 @@ export class CatalogueItemsService implements CatalogueReadPort {
 
   async update(id: string, body: UpdateCatalogItemBody, key: string): Promise<CatalogItemView> {
     const { principal } = this.caller.current();
+    assertMaySetCost(principal, body);
     try {
       return await this.command('catalogue.item.update', key, id, body, 200, async (tx, scope) => {
         const before = await this.lock(tx, scope, id);
@@ -227,8 +244,8 @@ export class CatalogueItemsService implements CatalogueReadPort {
           action: 'catalogue.item.updated',
           entityType: ITEM_AUDIT_ENTITY,
           entityId: id,
-          before,
-          after: row,
+          before: itemAuditImage(before),
+          after: itemAuditImage(row),
         });
         await this.publish(tx, row, 'updated');
         return this.viewOf(tx, scope, principal, id);
@@ -391,8 +408,8 @@ export class CatalogueItemsService implements CatalogueReadPort {
             action: retiring ? 'catalogue.item.retired' : 'catalogue.item.restored',
             entityType: ITEM_AUDIT_ENTITY,
             entityId: id,
-            before,
-            after: row,
+            before: itemAuditImage(before),
+            after: itemAuditImage(row),
           });
           await this.publish(tx, row, retiring ? 'retired' : 'restored');
           return this.viewOf(tx, scope, principal, id);
