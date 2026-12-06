@@ -25,6 +25,11 @@ import { and, asc, eq, exists, inArray, isNotNull, sql } from 'drizzle-orm';
 import { scopeWhereFor } from '../../platform/authz/authz.service';
 import type { Principal } from '../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
+import { READ_ONLY, systemActor, withTx } from '../../platform/db/tx';
+import {
+  readPortalEvidenceFiles,
+  type PortalEvidenceFile,
+} from '../quotations/outcome/portal-evidence-files';
 import type { CustomerViewInput } from '../quotations/render/customer-view';
 
 type VersionRow = typeof quotationVersions.$inferSelect;
@@ -93,6 +98,8 @@ export interface PortalQuotationStore {
    * a confirmation row or by confirming an order of the version; undefined when out of reach or not accepted.
    */
   loadAcceptance(p: Principal, versionId: string): Promise<PortalAcceptance | undefined>;
+  /** C28: the evidence files the customer uploaded for one version (the caller checked the version is theirs). */
+  loadEvidenceFiles(p: Principal, versionId: string): Promise<PortalEvidenceFile[]>;
 }
 
 export interface PortalAcceptance {
@@ -262,6 +269,18 @@ export class DrizzlePortalQuotationStore implements PortalQuotationStore {
       evidenceKinds: row.evidenceKinds,
       confirmed: row.confirmationId !== null || row.orderConfirmed,
     };
+  }
+
+  async loadEvidenceFiles(p: Principal, versionId: string): Promise<PortalEvidenceFile[]> {
+    const scope = { tenantId: p.tenantId, organizationId: p.organizationId };
+    // The table has the tenant row rule (0890), so a plain `this.db` read would see no rows.
+    return withTx(
+      this.db,
+      scope,
+      systemActor('portal-quotation-read'),
+      (tx) => readPortalEvidenceFiles(tx, scope, versionId),
+      READ_ONLY,
+    );
   }
 
   async loadView(p: Principal, versionId: string): Promise<PortalViewSource | undefined> {

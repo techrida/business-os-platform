@@ -57,7 +57,7 @@ type Decision =
 const notFound = () => new NotFoundException({ code: 'not_found', message: 'Quotation not found' });
 
 /** A visible version that can no longer be answered. */
-function notAnswerable(status: PortalVersionHead['status']): ConflictException {
+export function notAnswerable(status: PortalVersionHead['status']): ConflictException {
   return status === 'expired'
     ? new ConflictException({ code: 'quotation_expired', message: 'This quotation has expired' })
     : new ConflictException({
