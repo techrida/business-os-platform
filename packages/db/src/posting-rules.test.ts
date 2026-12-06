@@ -147,3 +147,62 @@ describe('rule set keys and states', () => {
     ).rejects.toMatchObject(check('posting_rule_sets_version_check'));
   });
 });
+
+async function insertRule(
+  c: PoolClient,
+  scope: Scope,
+  ruleSetId: string,
+  lineNo = 1,
+): Promise<string> {
+  return firstId(
+    await c.query<{ id: string }>(
+      `INSERT INTO app.posting_rules (tenant_id, organization_id, rule_set_id, event_type, component_key, line_no,
+          side, account_source, role_key)
+        VALUES ($1, $2, $3, 'finance.vendor_credit_note.posted', 'expense', $4, 'debit', 'role', 'ar_control')
+        RETURNING id`,
+      [scope.tenantId, scope.organizationId, ruleSetId, lineNo],
+    ),
+  );
+}
+
+async function setStatus(f: Fixture, setId: string, status: string): Promise<void> {
+  await inTx(owner, f.scope, (c) =>
+    c.query(
+      `UPDATE app.posting_rule_sets SET status = $2, effective_from = coalesce(effective_from, '2026-07-17')
+        WHERE id = $1`,
+      [setId, status],
+    ),
+  );
+}
+
+describe('rules freeze once the set leaves draft', () => {
+  it('posting_rules_frozen refuses insert, update and delete once the set is not draft', async () => {
+    const f = await newFixture();
+    const setId = await insertSet(owner, f);
+    const ruleId = await inTx(app, f.scope, (c) => insertRule(c, f.scope, setId));
+    await setStatus(f, setId, 'pending_approval');
+
+    const frozen = { code: '23514', message: expect.stringMatching(/^posting rules of rule set /) };
+    await expect(inTx(app, f.scope, (c) => insertRule(c, f.scope, setId, 2))).rejects.toMatchObject(
+      frozen,
+    );
+    await expect(
+      inTx(app, f.scope, (c) =>
+        c.query(`UPDATE app.posting_rules SET line_no = 3 WHERE id = $1`, [ruleId]),
+      ),
+    ).rejects.toMatchObject(frozen);
+    await expect(
+      inTx(app, f.scope, (c) => c.query(`DELETE FROM app.posting_rules WHERE id = $1`, [ruleId])),
+    ).rejects.toMatchObject(frozen);
+
+    await setStatus(f, setId, 'draft');
+    await inTx(app, f.scope, (c) => insertRule(c, f.scope, setId, 2));
+    const { rows } = await inTx(app, f.scope, (c) =>
+      c.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM app.posting_rules WHERE rule_set_id = $1`,
+        [setId],
+      ),
+    );
+    expect(rows[0]?.n).toBe(2);
+  });
+});
