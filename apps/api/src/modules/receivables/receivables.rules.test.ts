@@ -401,3 +401,39 @@ describe('aging groups', () => {
   });
   void promise;
 });
+
+describe.each(['UTC', 'Asia/Kathmandu', 'America/New_York'])(
+  'aging bands in three time zones (%s)',
+  (zone) => {
+    let saved: string | undefined;
+    beforeAll(() => {
+      saved = process.env.TZ;
+      process.env.TZ = zone;
+    });
+    afterAll(() => {
+      if (saved === undefined) delete process.env.TZ;
+      else process.env.TZ = saved;
+    });
+
+    it('bands the same in three time zones', () => {
+      const asOf = kathmanduDay(new Date('2026-11-08T18:20:00Z'));
+      expect(asOf).toBe('2026-11-09');
+      const report = agingReport(
+        [
+          {
+            customerId: '00000000-0000-4000-8000-0000000000aa',
+            customerName: 'A',
+            currency: 'NPR',
+            openAmount: '10.00',
+            dueDate: '2026-10-24',
+            projectId: null,
+            projectName: null,
+            hasOpenHold: false,
+          },
+        ],
+        asOf,
+      );
+      expect(report.rows[0]?.buckets.d16_30).toBe('10.00');
+    });
+  },
+);
