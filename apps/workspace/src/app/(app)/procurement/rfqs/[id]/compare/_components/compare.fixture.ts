@@ -1,5 +1,5 @@
 // A line comparison with two vendors and two request lines: the first vendor is recommended and quotes both lines,
-// the second skips line 2. Both are scored.
+// the second quotes 1 of the 2 requested units on line 1 and skips line 2. Both are scored.
 import type { RfqComparisonView } from '@bos/contracts';
 
 export const RFQ_ID = '11111111-1111-4111-8111-111111111111';
@@ -56,6 +56,7 @@ export const comparisonView: RfqComparisonView = {
         {
           quotationId: Q1,
           quoted: true,
+          quantity: '2.0000',
           unitPrice: '45000.00',
           lineTotalNpr: '90000.00',
           diffFromEstimateNpr: '-10000.00',
@@ -67,12 +68,13 @@ export const comparisonView: RfqComparisonView = {
         {
           quotationId: Q2,
           quoted: true,
-          unitPrice: '350.00',
+          quantity: '1.0000',
+          unitPrice: '700.00',
           lineTotalNpr: '93275.00',
           diffFromEstimateNpr: '-6725.00',
-          diffFromEstimatePct: '-6.73',
+          diffFromEstimatePct: null,
           diffFromLowestNpr: '3275.00',
-          diffFromLowestPct: '3.64',
+          diffFromLowestPct: null,
           isLowest: false,
         },
       ],
@@ -89,6 +91,7 @@ export const comparisonView: RfqComparisonView = {
         {
           quotationId: Q1,
           quoted: true,
+          quantity: '2.0000',
           unitPrice: '50000.00',
           lineTotalNpr: '100000.00',
           diffFromEstimateNpr: '0.00',
@@ -100,6 +103,7 @@ export const comparisonView: RfqComparisonView = {
         {
           quotationId: Q2,
           quoted: false,
+          quantity: null,
           unitPrice: null,
           lineTotalNpr: null,
           diffFromEstimateNpr: null,

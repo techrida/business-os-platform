@@ -18,7 +18,11 @@ const L2 = '20000000-0000-4000-8000-000000000002';
 const Q1 = '30000000-0000-4000-8000-000000000001';
 const Q2 = '30000000-0000-4000-8000-000000000002';
 
-const prLine = (id: string, lineNo: number): ComparisonPrLine => ({
+const prLine = (
+  id: string,
+  lineNo: number,
+  over: Partial<ComparisonPrLine> = {},
+): ComparisonPrLine => ({
   id,
   lineNo,
   description: `Line ${lineNo}`,
@@ -26,6 +30,7 @@ const prLine = (id: string, lineNo: number): ComparisonPrLine => ({
   quantity: '2',
   estimatedUnitPrice: '50000.00',
   estimatedAmount: '100000.00',
+  ...over,
 });
 
 const quote = (id: string, over: Partial<ComparisonQuotation> = {}): ComparisonQuotation => ({
@@ -48,7 +53,8 @@ const qline = (
   prLineId: string,
   gross: string,
   unitPrice = gross,
-): ComparisonQuotationLine => ({ vendorQuotationId, prLineId, unitPrice, gross });
+  quantity = '2',
+): ComparisonQuotationLine => ({ vendorQuotationId, prLineId, quantity, unitPrice, gross });
 
 /** One NPR request line L1 (2 x 50,000.00 = 100,000.00) and the quotations each test sets. */
 const input = (overrides: Partial<ComparisonInput> = {}): ComparisonInput => ({
@@ -121,6 +127,7 @@ describe('line comparison rules', () => {
     expect(cellOf(view, L2, Q2)).toEqual({
       quotationId: Q2,
       quoted: false,
+      quantity: null,
       unitPrice: null,
       lineTotalNpr: null,
       diffFromEstimateNpr: null,
@@ -190,5 +197,51 @@ describe('line comparison rules', () => {
     expect(shown.vendors.find((v) => v.quotationId === Q2)?.score).toBeNull();
     const hidden = buildComparison(scored, { showScores: false });
     for (const v of hidden.vendors) expect('score' in v).toBe(false);
+  });
+
+  it('a vendor quoting another quantity is marked and left out of the lowest and the percentages', () => {
+    const view = buildComparison(
+      input({
+        quotations: [quote(Q1), quote(Q2)],
+        quotationLines: [
+          qline(Q1, L1, '100000.00', '50000.00', '2'),
+          qline(Q2, L1, '60000.00', '60000.00', '1'),
+        ],
+      }),
+      { showScores: true },
+    );
+    expect(cellOf(view, L1, Q1)).toMatchObject({ quantity: '2', isLowest: true });
+    expect(cellOf(view, L1, Q2)).toMatchObject({
+      quoted: true,
+      quantity: '1',
+      lineTotalNpr: '60000.00',
+      isLowest: false,
+      diffFromEstimatePct: null,
+      diffFromLowestPct: null,
+    });
+  });
+
+  it('a quote for 1 of 10 units is not the lowest', () => {
+    const view = buildComparison(
+      input({
+        prLines: [
+          prLine(L1, 1, {
+            quantity: '10',
+            estimatedUnitPrice: '1000.00',
+            estimatedAmount: '10000.00',
+          }),
+        ],
+        quotations: [quote(Q1), quote(Q2)],
+        quotationLines: [
+          qline(Q1, L1, '1200.00', '1200.00', '1'),
+          qline(Q2, L1, '9500.00', '950.00', '10.0000'),
+        ],
+      }),
+      { showScores: true },
+    );
+    expect(cellOf(view, L1, Q1).isLowest).toBe(false);
+    expect(cellOf(view, L1, Q1).diffFromEstimatePct).toBeNull();
+    expect(cellOf(view, L1, Q2).isLowest).toBe(true);
+    expect(cellOf(view, L1, Q2).diffFromEstimatePct).toBe('-5.00');
   });
 });

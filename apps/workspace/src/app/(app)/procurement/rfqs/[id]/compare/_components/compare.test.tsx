@@ -33,7 +33,7 @@ describe('line comparison components', () => {
     }
     expect(host.querySelector('caption')?.textContent).toBe('Line comparison');
     // Each vendor owns four columns in vendor order: line 1 is lowest at the first vendor only, line 2 is
-    // quoted by the first vendor and not by the second.
+    // quoted by the first vendor and not by the second; the second quotes another quantity on line 1.
     const [line1, line2] = [...host.querySelectorAll('tbody tr')].map((tr) =>
       [...tr.querySelectorAll('td')].map((td) => td.textContent ?? ''),
     );
@@ -41,7 +41,9 @@ describe('line comparison components', () => {
     expect(line1?.[2]).toContain('Lowest');
     expect(line1?.[3]).toMatch(/below \(10\.00%\)$/);
     expect(line1?.[6]).not.toContain('Lowest');
-    expect(line1?.[8]).toMatch(/above \(3\.64%\)$/);
+    expect(line1?.[6]).toContain('Quantity differs: 1');
+    expect(line1?.[8]).toMatch(/above$/);
+    expect(line1?.[2]).not.toContain('Quantity differs');
     expect(line2).toHaveLength(6);
     expect(line2?.[5]).toBe('Not quoted');
   });
@@ -83,5 +85,7 @@ describe('line comparison components', () => {
     expect(cards[0]?.textContent).toContain('Lowest');
     expect(cards[0]?.textContent).not.toContain('<p>');
     expect(cards[1]?.textContent).not.toContain('Lowest');
+    expect(cards[1]?.textContent).toContain('Quantity differs: 1');
+    expect(cards[0]?.textContent).not.toContain('Quantity differs');
   });
 });
