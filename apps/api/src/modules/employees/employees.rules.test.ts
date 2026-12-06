@@ -72,7 +72,15 @@ describe('employees.rules', () => {
 
   it('R4 the last four of an identity number ignore spaces and hyphens', () => {
     expect(identifierLast4(' 12-01-74-12345 ')).toEqual({ value: '12-01-74-12345', last4: '2345' });
-    expect(identifierLast4('ab1')).toEqual({ value: 'ab1', last4: 'AB1' });
+    expect(identifierLast4('ab-123')).toEqual({ value: 'ab-123', last4: 'B123' });
+  });
+
+  it('R4 an identity number of 4 or fewer letters or digits is refused (its last four would be all of it)', () => {
+    for (const raw of ['ab1', '12-34', ' 1 2 3 4 ']) {
+      const error = thrown(() => identifierLast4(raw));
+      expect(error, raw).toBeInstanceOf(BadRequestException);
+      expect((error as HttpException).getStatus()).toBe(400);
+    }
   });
 
   it('R5 an account number is cleaned and checked', () => {
@@ -80,7 +88,8 @@ describe('employees.rules', () => {
       number: '001234567890',
       last4: '7890',
     });
-    for (const raw of ['12', '12#4']) {
+    expect(normalizeEmployeeAccountNumber('12-345')).toEqual({ number: '12345', last4: '2345' });
+    for (const raw of ['12', '12#4', '1234', '12 34']) {
       const error = thrown(() => normalizeEmployeeAccountNumber(raw));
       expect(error, raw).toBeInstanceOf(BadRequestException);
       expect((error as HttpException).getStatus()).toBe(400);
