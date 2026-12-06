@@ -207,3 +207,64 @@ test('a Valkey failure is a warning and the files backup still runs', () => {
   assert.match(r.stdout, /files:backup/);
   assert.doesNotMatch(r.stderr, /NOAUTH/);
 });
+
+// ---- the timer installer (I1-I3) -------------------------------------------------------------------------------
+
+const installer = () => path.join(bundle, 'backup', 'install-drill-timer.sh');
+
+test("the installer writes a weekly service and timer that run the bundle's drill with --pitr", () => {
+  const u = path.join(root, 'u');
+  const res = path.join(root, 'r');
+  const r = run(installer(), [
+    '--unit-dir',
+    u,
+    '--results-dir',
+    res,
+    '--env-file',
+    envPath,
+    '--no-enable',
+  ]);
+  assert.equal(r.status, 0, r.stderr);
+  const service = fs.readFileSync(path.join(u, 'bos-restore-drill.service'), 'utf8');
+  assert.match(service, /^Type=oneshot$/m);
+  assert.ok(service.includes(`Environment=BOS_ENV_FILE=${envPath}\n`), service);
+  assert.ok(
+    service.includes(
+      `ExecStart=/bin/bash "${bundle}/backup/restore-drill.sh" --pitr --results-dir "${res}"\n`,
+    ),
+    service,
+  );
+  const timer = fs.readFileSync(path.join(u, 'bos-restore-drill.timer'), 'utf8');
+  assert.match(timer, /^OnCalendar=Mon \*-\*-\* 04:00:00 UTC$/m);
+  assert.match(timer, /^Persistent=true$/m);
+  assert.match(timer, /^WantedBy=timers\.target$/m);
+  assert.ok(fs.statSync(res).isDirectory());
+  assert.equal(toolCalls('systemctl').length, 0);
+});
+
+test('the installer refuses a missing env file in a bundle', () => {
+  const u = path.join(root, 'u2');
+  const missing = path.join(root, 'none');
+  const r = run(installer(), ['--env-file', missing, '--unit-dir', u, '--no-enable']);
+  assert.equal(r.status, 1, r.stderr);
+  assert.ok(r.stderr.includes(missing), r.stderr);
+  assert.ok(!fs.existsSync(path.join(u, 'bos-restore-drill.service')));
+  assert.ok(!fs.existsSync(path.join(u, 'bos-restore-drill.timer')));
+});
+
+test('the installer enables the timer', () => {
+  const u = path.join(root, 'u3');
+  const r = run(installer(), [
+    '--unit-dir',
+    u,
+    '--results-dir',
+    path.join(root, 'r3'),
+    '--env-file',
+    envPath,
+  ]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(
+    toolCalls('systemctl').map((c) => c.argv),
+    [['daemon-reload'], ['enable', '--now', 'bos-restore-drill.timer']],
+  );
+});
