@@ -876,7 +876,13 @@ describe('a decided commitment (PrCommitmentSubject.onDecided)', () => {
 
 describe('quotation revisions', () => {
   /** A revision of quotation `quoteId` of RFQ `rfqId`: one line at `net` + 13% VAT, a new evidence file. */
-  const revise = async (rfqId: string, quoteId: string, net: string, vendorId?: string) => {
+  const revise = async (
+    rfqId: string,
+    quoteId: string,
+    net: string,
+    vendorId?: string,
+    documentId?: string,
+  ) => {
     const old = (await quotesOf(rfqId)).find((q) => q.id === quoteId)!;
     const [line] = await read((tx) =>
       tx
@@ -889,7 +895,7 @@ describe('quotation revisions', () => {
       quoteId,
       {
         vendorId: vendorId ?? old.vendorId,
-        documentId: await evidence.upload('rfq', rfqId),
+        documentId: documentId ?? (await evidence.upload('rfq', rfqId)),
         currency: 'NPR',
         lines: [{ prLineId: line!.prLineId, quantity: '1', unitPrice: net, taxCodeId: vatCode }],
       },
@@ -939,8 +945,10 @@ describe('quotation revisions', () => {
 
   it('a recommended quotation cannot be superseded', async () => {
     const r = await rfqWithQuotes(['1000.00', '1100.00', '1200.00']);
+    // The evidence is uploaded while the RFQ is open: a recommended RFQ takes no new file.
+    const documentId = await evidence.upload('rfq', r.rfqId);
     await recommend(r.rfqId, r.quoteIds[0]!);
-    const e = await httpErrorOf(revise(r.rfqId, r.quoteIds[0]!, '900.00'));
+    const e = await httpErrorOf(revise(r.rfqId, r.quoteIds[0]!, '900.00', undefined, documentId));
     expect([e.getStatus(), codeOf(e)]).toEqual([409, 'quotation_recommended']);
   });
 
