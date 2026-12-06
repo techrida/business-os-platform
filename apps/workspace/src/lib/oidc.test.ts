@@ -759,6 +759,54 @@ describe('completeLogin: the dev account switch (X-C06)', () => {
   });
 });
 
+// A one-time code alone moves auth_time, so the API reads when the ZITADEL session's first factor was checked.
+describe('completeLogin: the password check (X-C06)', () => {
+  const fresh = { returnTo: '/', prompt: 'login', maxAge: 0, freshSignIn: true } as const;
+
+  it('sends the threshold to the sign-in check', async () => {
+    const plain = await startLogin({ returnTo: '/orders' }, { authTime: NOW - 100, id_token: 'idt' });
+    await plain.finish();
+    expect(checkSignIn).toHaveBeenLastCalledWith('at', 'idt', NOW - 3660);
+
+    const forced = await startLogin(fresh, { authTime: NOW + 5, id_token: 'idt' });
+    await forced.finish();
+    expect(checkSignIn).toHaveBeenLastCalledWith('at', 'idt', NOW - 60);
+  });
+
+  it.each([
+    ['plain login', { returnTo: '/orders' }, IdleSignInError],
+    ['fresh sign-in', fresh, StaleSignInError],
+  ] as const)('a stale first factor refuses: %s', async (_name, options, refusal) => {
+    vi.mocked(checkSignIn).mockResolvedValue({ result: 'stale' });
+    const login = await startLogin(options, { authTime: NOW, id_token: 'idt' });
+    await expect(login.finish()).rejects.toBeInstanceOf(refusal);
+  });
+
+  it('an unknown answer (identity server down) lets the sign-in through and logs', async () => {
+    vi.mocked(checkSignIn).mockResolvedValue({ result: 'unknown', reason: 'identity_server' });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const login = await startLogin({ returnTo: '/orders' }, { authTime: NOW, id_token: 'idt' });
+      await expect(login.finish()).resolves.toMatchObject({ sub: 'u' });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(String(warn.mock.calls[0]?.[0]))).toEqual({
+        event: 'auth.password_check_unknown',
+        reason: 'identity_server',
+      });
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('no ID token: no check, rejected', async () => {
+    const login = await startLogin({ returnTo: '/orders' }, { authTime: NOW });
+    const err = await login.finish().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(SignInRejectedError);
+    expect((err as SignInRejectedError).reason).toBe('no_id_token');
+    expect(checkSignIn).not.toHaveBeenCalled();
+  });
+});
+
 describe('refreshTokens', () => {
   it('runs a refresh grant and maps the response', async () => {
     vi.mocked(client.refreshTokenGrant).mockResolvedValue(
