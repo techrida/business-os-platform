@@ -1195,6 +1195,7 @@ describe('SalesOrdersService.list and detail', () => {
       customerName: 'Acme Pvt. Ltd.',
       quotationNumber: quoteRow?.number,
       status: 'confirmed',
+      billingMode: 'schedule',
       currency: 'NPR',
       total: GOLDEN_TOTAL,
       confirmedAt: NOW.toISOString(),

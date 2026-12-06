@@ -27,11 +27,9 @@ const ADDRESS_PARTS = [
 
 /** "Edit personal details" on My record: the person's own personal fields and emergency contact, in a dialog. */
 export function PersonalDetailsForm({
-  employeeId,
   version,
   initial,
 }: {
-  employeeId: string;
   version: number;
   initial: Partial<PersonalDetailsValues>;
 }): React.JSX.Element {
@@ -72,7 +70,6 @@ export function PersonalDetailsForm({
         }
       >
         <form id={FORM_ID} noValidate aria-label="Edit personal details" action={action}>
-          <input type="hidden" name="employeeId" value={employeeId} />
           <input type="hidden" name="expectedVersion" value={version} />
           {showsSummary ? (
             <Alert tone="error" role="alert">

@@ -16,8 +16,11 @@ import { ApprovalsModule } from '../approvals/approvals.module';
 import { ApprovalsService } from '../approvals/requests.service';
 import { CommentsModule } from '../comments/comments.module';
 import { CommentsService } from '../comments/comments.service';
+import { SearchModule } from '../search/search.module';
+import { SearchService } from '../search/search.service';
 import { LedgerModule } from '../ledger/ledger.module';
 import { InvoiceCommentSubject } from './invoice.comment-subject';
+import { INVOICE_SEARCH } from './invoice.search-provider';
 import {
   INVOICE_APPROVAL_DOCUMENT_TYPES,
   InvoiceApprovalService,
@@ -36,6 +39,7 @@ import { InvoiceRenderNudgeModule } from './render/invoice-render.nudge';
 
 @Module({
   imports: [
+    SearchModule,
     CommentsModule,
     ApprovalsModule,
     AuditModule,
@@ -62,6 +66,7 @@ export class InvoicesModule implements OnModuleInit {
     private readonly documents: DocumentsService,
     private readonly approvals: ApprovalsService,
     private readonly comments: CommentsService,
+    private readonly search: SearchService,
   ) {}
 
   /** The registry throws on a duplicate, so this runs once, when the module starts. */
@@ -72,5 +77,6 @@ export class InvoicesModule implements OnModuleInit {
       this.approvals.registerSubject(new InvoiceApprovalSubject(type));
     }
     this.comments.registerSubject(new InvoiceCommentSubject());
+    this.search.registerProvider(INVOICE_SEARCH);
   }
 }

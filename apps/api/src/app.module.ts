@@ -82,6 +82,7 @@ import { SearchModule } from './modules/search/search.module';
 import { DocumentTemplatesModule } from './modules/document-templates/document-templates.module';
 import { ContractsModule } from './modules/contracts/contracts.module';
 import { AlertsHttpModule } from './platform/alerts/alerts.http.module';
+import { ApiClientsModule } from './platform/api-clients/api-clients.module';
 import { AuditHttpModule } from './platform/audit/audit.module';
 import { AuthModule } from './platform/auth/auth.module';
 import { AuthzModule } from './platform/authz/authz.module';
@@ -143,6 +144,8 @@ import { VendorHistoryModule } from './modules/vendors/history/vendor-history.mo
     DocumentsModule,
     NotifyHttpModule,
     AlertsHttpModule,
+    // P7 X-S08: API clients (machine users, request limits); global, so the tenancy interceptor finds its port.
+    ApiClientsModule,
     UsersModule,
     AccessSettingsModule,
     DepartmentsAdminModule,

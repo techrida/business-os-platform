@@ -5,6 +5,11 @@ import { ModulesContainer } from '@nestjs/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { AlertRuleEvaluator } from './platform/alerts/alert-rules';
+import {
+  ApiClientsExpiryProcessor,
+  ApiClientsExpiryScheduler,
+  ApiClientsExpirySweeper,
+} from './platform/api-clients/api-clients-expiry.sweeper';
 import { AlertsProcessor, AlertsScheduler } from './platform/alerts/alerts.processor';
 import { ApprovalsSlaProcessor, ApprovalsSlaScheduler } from './modules/approvals/sla.processor';
 import { EmployeeFileRetentionHandler } from './modules/employees/employees.retention';
@@ -18,12 +23,19 @@ import {
   PeopleRetentionScheduler,
 } from './modules/people-retention/retention.processor';
 import { DeliveryNoteRenderWorkerModule } from './modules/inventory/deliveries/render/delivery-note-render.worker.module';
-import { NoopStockPostingAdapter } from './modules/inventory/ports/noop-stock-posting.adapter';
 import { STOCK_POSTING_PORT } from './modules/inventory/ports/stock-posting.port';
 import { ReorderWorkerModule } from './modules/inventory/reorder/reorder.worker.module';
+import { LedgerStockPostingAdapter } from './modules/inventory/stock/stock-posting.adapter';
+import {
+  StockReconcileProcessor,
+  StockReconcileScheduler,
+  StockReconcileSweeper,
+} from './modules/inventory/stock/stock-reconcile.sweeper';
 import { StockReconcileWorkerModule } from './modules/inventory/stock/stock-reconcile.worker.module';
 import { PortalLoginPolicyReconciler } from './modules/portal-access/portal-login-policy.reconciler';
 import { PortalLoginPolicyWorkerModule } from './modules/portal-access/portal-login-policy.worker.module';
+import { PerformanceCyclesService } from './modules/performance/cycles.service';
+import { PerformanceCoreModule } from './modules/performance/performance.core.module';
 import { PoAckReminderWorkerModule } from './modules/procurement/orders/acknowledgement/po-ack-reminder.worker.module';
 import {
   QuotationExpiryProcessor,
@@ -110,6 +122,18 @@ describe('WorkerModule boot (DI graph)', () => {
     );
     expect(moduleRef.get(DocumentRenderRegistry, { strict: false })).toBeInstanceOf(
       DocumentRenderRegistry,
+    );
+  });
+
+  it('resolves the api-clients expiry job', () => {
+    expect(moduleRef.get(ApiClientsExpirySweeper, { strict: false })).toBeInstanceOf(
+      ApiClientsExpirySweeper,
+    );
+    expect(moduleRef.get(ApiClientsExpiryProcessor, { strict: false })).toBeInstanceOf(
+      ApiClientsExpiryProcessor,
+    );
+    expect(moduleRef.get(ApiClientsExpiryScheduler, { strict: false })).toBeInstanceOf(
+      ApiClientsExpiryScheduler,
     );
   });
 
@@ -219,7 +243,19 @@ describe('WorkerModule boot (DI graph)', () => {
       expect(moduleRef.get(module, { strict: false }), module.name).toBeDefined();
     }
     expect(moduleRef.get(STOCK_POSTING_PORT, { strict: false })).toBeInstanceOf(
-      NoopStockPostingAdapter,
+      LedgerStockPostingAdapter,
+    );
+  });
+
+  it('resolves the stock reconcile sweeper, processor and scheduler', () => {
+    expect(moduleRef.get(StockReconcileSweeper, { strict: false })).toBeInstanceOf(
+      StockReconcileSweeper,
+    );
+    expect(moduleRef.get(StockReconcileProcessor, { strict: false })).toBeInstanceOf(
+      StockReconcileProcessor,
+    );
+    expect(moduleRef.get(StockReconcileScheduler, { strict: false })).toBeInstanceOf(
+      StockReconcileScheduler,
     );
   });
 
@@ -274,5 +310,12 @@ describe('WorkerModule boot (DI graph)', () => {
     expect(moduleRef.get(EmployeeFileRetentionHandler, { strict: false })).toBeInstanceOf(
       EmployeeFileRetentionHandler,
     );
+  });
+
+  it('the worker loads PerformanceCoreModule, not the performance routes', () => {
+    expect(moduleRef.get(PerformanceCoreModule, { strict: false })).toBeInstanceOf(
+      PerformanceCoreModule,
+    );
+    expect(() => moduleRef.get(PerformanceCyclesService, { strict: false })).toThrow();
   });
 });

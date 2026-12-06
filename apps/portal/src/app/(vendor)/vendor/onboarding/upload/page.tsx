@@ -90,7 +90,7 @@ export default async function UploadKycPage({
         />
       )}
       <p className={styles.back}>
-        <a href="/vendor">Back to your account</a>
+        <a href="/vendor/account">Back to your account</a>
       </p>
     </main>
   );

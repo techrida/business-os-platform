@@ -8,6 +8,7 @@ import {
   UpdateSalesLineTitleBodySchema,
   CreateSalesLineDefaultBodySchema,
   UpdateSalesLineDefaultBodySchema,
+  CancelTaxCodeChangeBodySchema,
   ChangeTaxCodeBodySchema,
   CreatePaymentTermBodySchema,
   CreateTaxCodeBodySchema,
@@ -76,6 +77,18 @@ export class MasterDataController {
   changeTaxCode(@Param('code') code: string, @Body() body: unknown): Promise<AdminTaxCode> {
     this.masterData.assertEditor();
     return this.masterData.changeTaxCode(taxCode(code), parseOr400(ChangeTaxCodeBodySchema, body));
+  }
+
+  /** 200 with the code, its scheduled change removed. 404 unknown; 409 stale, started, retired or used. */
+  @Post('tax-codes/:code/changes/cancel')
+  @HttpCode(200)
+  @AnyAuthenticated()
+  cancelTaxCodeChange(@Param('code') code: string, @Body() body: unknown): Promise<AdminTaxCode> {
+    this.masterData.assertEditor();
+    return this.masterData.cancelTaxCodeChange(
+      taxCode(code),
+      parseOr400(CancelTaxCodeChangeBodySchema, body),
+    );
   }
 
   /** 200 with the code, retired from the given day. 404 unknown; 409 stale or already retired. */

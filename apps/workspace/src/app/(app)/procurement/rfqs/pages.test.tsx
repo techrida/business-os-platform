@@ -51,6 +51,7 @@ vi.mock('./actions', () => ({
   recommendQuotationAction: vi.fn(),
   commitRfqAction: vi.fn(),
   extendDeadlineAction: vi.fn(),
+  removeRfqFileAction: vi.fn(),
 }));
 const rfqApi = vi.hoisted(() => ({
   listRfqsPage: vi.fn(),
@@ -59,6 +60,7 @@ const rfqApi = vi.hoisted(() => ({
   listSubmissions: vi.fn(),
 }));
 vi.mock('@/lib/api-rfqs', () => rfqApi);
+vi.mock('@/lib/api-rfq-attachments', () => ({ listRfqAttachments: () => Promise.resolve([]) }));
 const prApi = vi.hoisted(() => ({ listPurchaseRequests: vi.fn(), getPurchaseRequest: vi.fn() }));
 vi.mock('@/lib/api-procurement', () => prApi);
 const vendorApi = vi.hoisted(() => ({ listVendors: vi.fn() }));
@@ -107,8 +109,8 @@ const rfq = (over: Record<string, unknown> = {}) => ({
   status: 'open',
   vendorIds: [V1, V2],
   vendors: [
-    { id: V1, name: 'Everest Supplies Pvt Ltd' },
-    { id: V2, name: 'Himal Traders Pvt Ltd' },
+    { id: V1, name: 'Everest Supplies Pvt Ltd', emailNotice: null },
+    { id: V2, name: 'Himal Traders Pvt Ltd', emailNotice: null },
   ],
   recommendedQuotationId: null,
   fewerThanThreeReason: null,
@@ -129,10 +131,12 @@ const quotation = {
   totalNpr: '5085000.00',
   deliveryDays: 14,
   documentId: PR,
+  revisionNo: 1,
   vendorName: 'Everest Supplies Pvt Ltd',
   lines: [],
   averageScore: null,
   scores: [],
+  revisions: [],
 };
 const submission = (over: Record<string, unknown> = {}) => ({
   id: SUB,
@@ -346,7 +350,7 @@ describe('the detail', () => {
   it('names the invited and quoting vendors from the RFQ itself, with no vendor directory read', async () => {
     vendorApi.listVendors.mockRejectedValue(apiError(403));
     const out = await detail();
-    expect(out).toContain('Everest Supplies Pvt Ltd, Himal Traders Pvt Ltd');
+    expect(out).toContain('<li>Everest Supplies Pvt Ltd</li><li>Himal Traders Pvt Ltd</li>');
     expect(out).not.toContain('Vendor name unavailable');
     expect(vendorApi.listVendors).not.toHaveBeenCalled();
     // The quotation page lists the invited vendors in a live-search picker (options show once it is opened).
@@ -355,8 +359,8 @@ describe('the detail', () => {
     expect(quote).toContain('role="combobox"');
     // The names come with the RFQ itself, so a refused vendor directory cannot blank them.
     expect(quoteForm.props.mock.calls[0]![0].vendors).toEqual([
-      { id: V1, name: 'Everest Supplies Pvt Ltd' },
-      { id: V2, name: 'Himal Traders Pvt Ltd' },
+      { id: V1, name: 'Everest Supplies Pvt Ltd', emailNotice: null },
+      { id: V2, name: 'Himal Traders Pvt Ltd', emailNotice: null },
     ]);
     expect(vendorApi.listVendors).not.toHaveBeenCalled();
   });

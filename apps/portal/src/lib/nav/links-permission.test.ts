@@ -25,7 +25,8 @@ describe('portal links with a permission', () => {
     expect(none).not.toContain('commercial.a');
     expect(none).not.toContain('commercial.b');
     const withB = ids(visiblePortalLinks({ isAdmin: false, can: (p) => p === 'portal.b' }));
-    expect(withB.slice(0, 2)).toEqual(['core.quotations', 'commercial.b']);
+    // commercial.b (order 15) comes third, after Home and Quotations.
+    expect(withB.slice(0, 3)).toEqual(['core.home', 'core.quotations', 'commercial.b']);
     expect(withB).not.toContain('commercial.a');
   });
 });

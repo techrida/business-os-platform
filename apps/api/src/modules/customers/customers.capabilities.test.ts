@@ -48,6 +48,7 @@ describe('customerCapabilities', () => {
       creditLimit: false,
       owner: false,
       paymentTerms: true,
+      optOutReminders: false,
     });
   });
 
@@ -59,6 +60,7 @@ describe('customerCapabilities', () => {
       creditLimit: false,
       owner: false,
       paymentTerms: true,
+      optOutReminders: false,
     });
     expect(customerCapabilities(customer(null), as('sales')).openVerification).toBe(false);
   });
@@ -71,6 +73,7 @@ describe('customerCapabilities', () => {
       creditLimit: false,
       owner: false,
       paymentTerms: false,
+      optOutReminders: false,
     });
   });
 
@@ -93,6 +96,7 @@ describe('customerCapabilities', () => {
       creditLimit: false,
       owner: false,
       paymentTerms: false,
+      optOutReminders: false,
     });
   });
 });

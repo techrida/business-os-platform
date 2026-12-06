@@ -9,6 +9,7 @@ import { Panel } from '@/components/ui/panel';
 import { Table, Td, Th } from '@/components/ui/table';
 import {
   getApprovalSlaDefaults,
+  getWorkflowFacts,
   listApprovalGroups,
   listDelegations,
   listApprovalPeople,
@@ -132,6 +133,7 @@ export default async function WorkflowsPage() {
     directoryNames,
     timing,
     savedSla,
+    factList,
   ] = await Promise.all([
     section('view workflows', () => listWorkflows(session)),
     granted(canGroups, () => section('manage approval groups', () => listApprovalGroups(session))),
@@ -151,6 +153,7 @@ export default async function WorkflowsPage() {
     granted(canEdit, () =>
       section('view the default reminder times', () => getApprovalSlaDefaults(session)),
     ),
+    granted(canEdit, () => section('load the fact list', () => getWorkflowFacts(session))),
   ]);
 
   // A new workflow starts from the saved default times. A read that failed, or a stored value this
@@ -159,6 +162,7 @@ export default async function WorkflowsPage() {
   const slaDefaults = parsedSla?.success
     ? parsedSla.data
     : SETTING_DEFAULTS['approvals.sla_defaults'];
+  const facts = factList.ok ? factList.data.facts : {};
 
   const options = (people: typeof users): UserOption[] | null =>
     people.ok
@@ -246,6 +250,7 @@ export default async function WorkflowsPage() {
           A workflow decides who approves money, so it takes two people: one saves a draft, and a
           Management member other than that person publishes it.
         </SectionHead>
+        {canEdit && !factList.ok ? <SectionError message={factList.message} /> : null}
 
         {!workflows.ok ? (
           <SectionError message={workflows.message} />
@@ -399,6 +404,7 @@ export default async function WorkflowsPage() {
                                 submitLabel={`Save as draft version ${(latest?.version ?? 0) + 1}`}
                                 groupKeys={groupKeys}
                                 users={userOptions}
+                                facts={facts}
                               />
                             </div>
                           </details>
@@ -428,6 +434,7 @@ export default async function WorkflowsPage() {
                     groupKeys={groupKeys}
                     users={userOptions}
                     slaDefaults={slaDefaults}
+                    facts={facts}
                   />
                 </div>
               </details>

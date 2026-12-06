@@ -83,7 +83,7 @@ export default async function QuotationPage({
   return (
     <main className={styles.main}>
       <p className={styles.back}>
-        <Link href="/">← Your quotations</Link>
+        <Link href="/quotations">← Your quotations</Link>
       </p>
       {confirmation ? (
         <Alert tone="success" role="status" className={styles.confirmation}>
