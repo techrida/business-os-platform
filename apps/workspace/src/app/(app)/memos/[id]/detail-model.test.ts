@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ApprovalStepDto } from '@bos/contracts';
 
-import { approvalStages, submitMissing } from './detail-model';
+import { approvalStages, submitBlockers, submitMissing } from './detail-model';
 
 describe('submitMissing', () => {
   it('is empty with no attachments or only clean ones', () => {
@@ -21,6 +21,15 @@ describe('submitMissing', () => {
         { status: 'something_new' },
       ]),
     ).toEqual(['Scan running', 'Virus found', 'File rejected', 'Scan failed']);
+  });
+});
+
+describe('submitBlockers', () => {
+  it('keeps a blocked signer route apart from the file blockers', () => {
+    expect(submitBlockers([{ status: 'quarantined' }], true)).toEqual({
+      missing: ['Scan running'],
+      signerBlockers: ['Eligible signers'],
+    });
   });
 });
 
