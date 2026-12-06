@@ -45,7 +45,8 @@ export async function GET(
   const clean = doc.versions
     .filter((v) => v.status === 'clean')
     .reduce<(typeof doc.versions)[number] | undefined>(
-      (newest, v) => (newest === undefined || Date.parse(v.createdAt) > Date.parse(newest.createdAt) ? v : newest),
+      (newest, v) =>
+        newest === undefined || Date.parse(v.createdAt) > Date.parse(newest.createdAt) ? v : newest,
       undefined,
     );
   if (clean === undefined) return text(NOT_AVAILABLE, 404);

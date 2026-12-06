@@ -1,4 +1,8 @@
-import { COMMENT_DOCUMENT_OWNER_TYPE, CreateDocumentBodySchema, MAX_UPLOAD_BYTES } from '@bos/contracts';
+import {
+  COMMENT_DOCUMENT_OWNER_TYPE,
+  CreateDocumentBodySchema,
+  MAX_UPLOAD_BYTES,
+} from '@bos/contracts';
 
 import { projectVersion } from '@/components/p2/crm/verification-file';
 import { ApiError } from '@/lib/api';

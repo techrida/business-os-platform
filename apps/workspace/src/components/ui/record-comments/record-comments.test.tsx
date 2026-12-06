@@ -247,7 +247,10 @@ describe('files', () => {
   it('U9 files picked before Add comment upload to the new comment', async () => {
     mocks.load.mockResolvedValue(loaded([]));
     mocks.add.mockResolvedValue({ ok: true, commentId: 'c1' });
-    mocks.sendFile.mockReturnValue({ done: Promise.resolve({ status: 201, body: null }), abort: vi.fn() });
+    mocks.sendFile.mockReturnValue({
+      done: Promise.resolve({ status: 201, body: null }),
+      abort: vi.fn(),
+    });
     const m = await mount();
     await typeInto(textarea(m.container), 'with files');
     await pick(m.container, 2);

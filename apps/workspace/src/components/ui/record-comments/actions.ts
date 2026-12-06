@@ -53,14 +53,12 @@ async function loadPeople(session: Awaited<ReturnType<typeof requireStaffSession
     const directory = await getMemoDirectory(session);
     return directory.people
       .filter((p) => p.hidden !== true && p.userId !== directory.currentUserId)
-      .map(
-        (p): MemberOption => ({
-          id: p.userId,
-          name: p.name,
-          role: [p.jobTitle, p.department].filter(Boolean).join(' · '),
-          group: p.department,
-        }),
-      );
+      .map((p): MemberOption => ({
+        id: p.userId,
+        name: p.name,
+        role: [p.jobTitle, p.department].filter(Boolean).join(' · '),
+        group: p.department,
+      }));
   } catch {
     return [];
   }
@@ -208,7 +206,12 @@ export async function removeCommentAction(input: {
     return { ok: true, commentId: input.id };
   } catch (err) {
     if (err instanceof ApiError && err.status === 400 && codeOf(err) === 'remove_reason_required') {
-      return { ok: false, message: REASON_NEEDED, fieldError: 'reason', nextKey: nextKey(err, key) };
+      return {
+        ok: false,
+        message: REASON_NEEDED,
+        fieldError: 'reason',
+        nextKey: nextKey(err, key),
+      };
     }
     return { ok: false, message: commentFailure(err), nextKey: nextKey(err, key) };
   }

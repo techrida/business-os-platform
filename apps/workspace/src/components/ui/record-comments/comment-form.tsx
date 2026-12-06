@@ -47,14 +47,19 @@ export function CommentForm(props: CommentFormProps) {
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const [body, setBody] = useState(props.mode === 'edit' ? (props.comment.body ?? '') : '');
   const [picked, setPicked] = useState<{ id: string; name: string }[]>(
-    props.mode === 'edit' ? props.comment.mentions.map((m) => ({ id: m.id, name: m.displayName })) : [],
+    props.mode === 'edit'
+      ? props.comment.mentions.map((m) => ({ id: m.id, name: m.displayName }))
+      : [],
   );
   const [pickerOpen, setPickerOpen] = useState(false);
   const [caret, setCaret] = useState(0);
   const [files, setFiles] = useState<File[]>([]);
   const [key, setKey] = useState(() => crypto.randomUUID());
   const [pending, setPending] = useState(false);
-  const [problem, setProblem] = useState<{ message: string; field?: 'body' | 'reason' | undefined } | null>(null);
+  const [problem, setProblem] = useState<{
+    message: string;
+    field?: 'body' | 'reason' | undefined;
+  } | null>(null);
   const [uploadProblem, setUploadProblem] = useState<string | null>(null);
 
   function change(e: ChangeEvent<HTMLTextAreaElement>) {

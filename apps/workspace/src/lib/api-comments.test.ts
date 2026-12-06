@@ -105,7 +105,12 @@ describe('comments client', () => {
       mentionUserIds: [ID_A],
     });
 
-    await editComment(session, ID_A, { body: 'Changed', mentionUserIds: [], expectedVersion: 1 }, 'k2');
+    await editComment(
+      session,
+      ID_A,
+      { body: 'Changed', mentionUserIds: [], expectedVersion: 1 },
+      'k2',
+    );
     call = lastCall();
     expect(call.url).toBe(`http://api:3001/v1/comments/${ID_A}`);
     expect(call.init.method).toBe('PATCH');

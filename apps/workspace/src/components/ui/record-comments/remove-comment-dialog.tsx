@@ -83,7 +83,9 @@ export function RemoveCommentDialog({
       <form id={formId} noValidate onSubmit={(e) => void submit(e)}>
         {needsReason ? (
           <Field label="Reason" error={reasonError ?? undefined}>
-            {(control) => <Textarea name="reason" rows={2} maxLength={1000} required {...control} />}
+            {(control) => (
+              <Textarea name="reason" rows={2} maxLength={1000} required {...control} />
+            )}
           </Field>
         ) : (
           <p>The comment text is hidden from everyone. This cannot be undone.</p>

@@ -44,7 +44,12 @@ export function editComment(
   body: EditCommentBody,
   idempotencyKey: string,
 ): Promise<CommentDto> {
-  return call(session, `${PATH}/${seg(id)}`, CommentDtoSchema, jsonInit('PATCH', body, idempotencyKey));
+  return call(
+    session,
+    `${PATH}/${seg(id)}`,
+    CommentDtoSchema,
+    jsonInit('PATCH', body, idempotencyKey),
+  );
 }
 
 /** `POST /v1/comments/:id/remove`: the text is hidden; a reason is required for someone else's comment. */

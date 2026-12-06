@@ -146,7 +146,12 @@ describe('comment actions', () => {
       { expectedVersion: 1 },
       'k1',
     );
-    await removeCommentAction({ id: CID, reason: ' spam ', expectedVersion: 1, idempotencyKey: 'k1' });
+    await removeCommentAction({
+      id: CID,
+      reason: ' spam ',
+      expectedVersion: 1,
+      idempotencyKey: 'k1',
+    });
     expect(api.removeComment).toHaveBeenLastCalledWith(
       expect.anything(),
       CID,
@@ -155,7 +160,12 @@ describe('comment actions', () => {
     );
     api.removeComment.mockRejectedValueOnce(apiError(400, 'remove_reason_required'));
     expect(
-      await removeCommentAction({ id: CID, reason: undefined, expectedVersion: 1, idempotencyKey: 'k1' }),
+      await removeCommentAction({
+        id: CID,
+        reason: undefined,
+        expectedVersion: 1,
+        idempotencyKey: 'k1',
+      }),
     ).toMatchObject({ ok: false, fieldError: 'reason' });
   });
 });
