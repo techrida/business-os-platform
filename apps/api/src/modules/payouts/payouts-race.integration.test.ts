@@ -548,3 +548,61 @@ describe('two commands at once', () => {
     else expect(status).toBe('approved');
   });
 });
+
+/** Exactly one leg won; the other was refused with `status` and `code`. */
+function expectOneWinner(settled: PromiseSettledResult<unknown>[], status: number, code: string) {
+  expect(settled.filter((s) => s.status === 'fulfilled')).toHaveLength(1);
+  const lost = settled.filter((s): s is PromiseRejectedResult => s.status === 'rejected');
+  expect(lost).toHaveLength(1);
+  const reason = lost[0]!.reason as unknown;
+  expect(reason).toBeInstanceOf(HttpException);
+  expect((reason as HttpException).getStatus()).toBe(status);
+  expect(codeOf(reason as HttpException)).toBe(code);
+}
+
+describe('two records or proof links at once', () => {
+  it('K3 two records with the same bank reference on one account at once: exactly one wins', async () => {
+    const one = await payable();
+    const two = await payable();
+
+    const settled = await settledWithin(10_000, [
+      payoutsAs(U.acct, 'accountant').record(
+        recordBody(one.req, '100.00', { bankReference: 'TX 900' }),
+        randomUUID(),
+      ),
+      payoutsAs(U.acct2, 'accountant').record(
+        recordBody(two.req, '100.00', { bankReference: ' tx  900 ' }),
+        randomUUID(),
+      ),
+    ]);
+
+    expectOneWinner(settled, 409, 'DUPLICATE_BANK_REFERENCE');
+    const { rows } = await exec(
+      A.scope,
+      sql`SELECT count(*)::int AS n FROM app.payouts
+          WHERE from_bank_account_id = ${A.bank} AND status IN ('recorded', 'confirmed')
+            AND lower(btrim(regexp_replace(bank_reference, '[[:space:]]+', ' ', 'g'))) = 'tx 900'`,
+    );
+    expect((rows[0] as { n: number }).n).toBe(1);
+  });
+
+  it('K4 one ordinary proof added to two payouts at once: exactly one links', async () => {
+    const { req } = await payable();
+    const recorder = payoutsAs(U.acct, 'accountant');
+    const a = await recorder.record(recordBody(req, '100.00'), randomUUID());
+    const b = await recorder.record(recordBody(req, '100.00'), randomUUID());
+    const p = await proof(req.requestId);
+
+    const settled = await settledWithin(10_000, [
+      payoutsAs(U.acct, 'accountant').addProof(a.id, { documentId: p }, randomUUID()),
+      payoutsAs(U.acct, 'accountant').addProof(b.id, { documentId: p }, randomUUID()),
+    ]);
+
+    expectOneWinner(settled, 422, 'PAYOUT_PROOF_INVALID');
+    const { rows } = await exec(
+      A.scope,
+      sql`SELECT count(*)::int AS n FROM app.payout_proofs WHERE document_id = ${p}`,
+    );
+    expect((rows[0] as { n: number }).n).toBe(1);
+  });
+});

@@ -53,9 +53,12 @@ import { NotifyService } from '../../platform/notify/notify.service';
 import { MoneyService } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import { SettingsService } from '../../platform/settings/settings.service';
+import { DocumentsService } from '../../platform/documents/documents.service';
 import { ApprovalsService } from '../approvals/requests.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { VendorBillsService } from '../payables/bills/vendor-bills.service';
+import { PaymentRequestsService } from '../payables/payment-requests/payment-requests.service';
+import { drizzlePayoutHeadLoader, PayoutDocumentOwnerPolicy } from './payout-owner.policy';
 import { PayoutReadService } from './payout-read.service';
 import { PayoutsService } from './payouts.service';
 import { VendorPayeeHandler } from './vendor-payee.handler';
@@ -141,12 +144,16 @@ function payoutsAs(userId: string, role: RoleKey, w: World = A): PayoutsService 
   const notify = new NotifyService(db, {} as CoreConfig, directory, {
     add: () => Promise.resolve(),
   } as never);
+  // The real create path of a proof file (owner policy, upload grant, attach rule); storage, signed links and the
+  // scan queue are never reached by create.
+  const documents = new DocumentsService(db, {} as never, {} as never, {} as never, authz, audit);
+  documents.registerOwner(new PayoutDocumentOwnerPolicy(drizzlePayoutHeadLoader(db)));
   const service = new PayoutsService(
     db,
     audit,
     authz as unknown as AuthzService,
     caller,
-    {} as never,
+    documents,
     new EventsService(),
     ledger,
     new MoneyService(db, { get: () => Promise.resolve(7) } as unknown as SettingsService),
@@ -387,6 +394,11 @@ async function requestFor(
     w?: World;
     status?: 'pending_approval' | 'approved';
     paymentType?: 'settlement' | 'advance';
+    /** The request currency (default NPR) and the paying account (default the world's NPR account). */
+    currency?: 'NPR' | 'USD';
+    bank?: string;
+    /** A request number (a numbered, submitted request); none by default. */
+    number?: string;
   } = {},
 ): Promise<Request> {
   const w = options.w ?? A;
@@ -400,10 +412,13 @@ async function requestFor(
     w.scope,
     sql`INSERT INTO app.payment_requests (id, tenant_id, organization_id, vendor_id, payment_type, currency,
           total_amount, from_bank_account_id, vendor_bank_account_id, bank_last4, status, requested_by,
-          purchase_order_id)
+          purchase_order_id, number, number_seq, fiscal_year)
         VALUES (${requestId}, ${w.scope.tenantId}, ${w.scope.organizationId}, ${v.vendorId},
-                ${options.paymentType ?? 'settlement'}, 'NPR', ${total}::numeric / 100, ${w.bank},
-                ${v.vendorBankId}, '4321', ${options.status ?? 'approved'}, ${requester}, ${poId})`,
+                ${options.paymentType ?? 'settlement'}, ${options.currency ?? 'NPR'}, ${total}::numeric / 100,
+                ${options.bank ?? w.bank},
+                ${v.vendorBankId}, '4321', ${options.status ?? 'approved'}, ${requester}, ${poId},
+                ${options.number ?? null}, ${options.number === undefined ? null : (panSeq += 1)},
+                ${options.number === undefined ? null : '2082/83'})`,
   );
   const lineIds: string[] = [];
   for (const [index, a] of allocations.entries()) {
@@ -1174,5 +1189,222 @@ describe('proofs, bill void and reads', () => {
     );
     expect(e.getStatus()).toBe(403);
     expect(codeOf(e)).toBe('forbidden');
+  });
+});
+
+// ---------------------------------------------------------------------------------------- review findings
+
+describe('exchange rates and proof files', () => {
+  it('I26 a zero exchange rate is refused', async () => {
+    const v = await vendor();
+    const bill = await approvedBill(v);
+    const usd = await createCompanyBankAccount(appPool, {
+      ...A.scope,
+      name: 'Dollar paying account',
+      last4: 'USD9',
+      currency: 'USD',
+    });
+    // Record checks the request, not its items' currency, so the NPR bill only gives the line something to pay.
+    const req = await requestFor(v, [{ openItemId: bill.openItemId, amount: '1000.00' }], {
+      currency: 'USD',
+      bank: usd.id,
+    });
+    const service = payoutsAs(U.acct, 'accountant');
+    const zeroRate = { fxRate: '0', fxSource: 'NRB', fxDate: '2026-11-19' };
+
+    const e1 = await httpErrorOf(service.record(recordBody(req, '100.00', zeroRate), randomUUID()));
+    expect(e1.getStatus()).toBe(422);
+    expect(codeOf(e1)).toBe('PAYOUT_LINES_INVALID');
+    expect(await payoutsOfRequest(req.requestId)).toHaveLength(0);
+
+    const recorded = await service.record(recordBody(req, '100.00'), randomUUID());
+    const e2 = await httpErrorOf(
+      service.update(
+        recorded.id,
+        { expectedVersion: recorded.version, payout: recordBody(req, '100.00', zeroRate) },
+        randomUUID(),
+      ),
+    );
+    expect(e2.getStatus()).toBe(422);
+    expect(codeOf(e2)).toBe('PAYOUT_LINES_INVALID');
+    expect((await payoutRow(recorded.id)).fxRate).toBeNull();
+
+    // A rate so small that 1.00 USD rounds to 0.00 NPR is refused too.
+    const e3 = await httpErrorOf(
+      service.record(
+        recordBody(req, '1.00', { fxRate: '0.000001', fxSource: 'NRB', fxDate: '2026-11-19' }),
+        randomUUID(),
+      ),
+    );
+    expect(e3.getStatus()).toBe(422);
+    expect(codeOf(e3)).toBe('PAYOUT_LINES_INVALID');
+    expect(await payoutsOfRequest(req.requestId)).toHaveLength(1);
+  });
+
+  it('I28 a removed proof does not let a payout be confirmed', async () => {
+    const { req } = await payable();
+    const p = await proof(req.requestId);
+    const recorded = await payoutsAs(U.acct, 'accountant').record(
+      recordBody(req, '400.00', { proofDocumentIds: [p] }),
+      randomUUID(),
+    );
+    await exec(A.scope, sql`UPDATE app.documents SET removed_at = now() WHERE id = ${p}`);
+
+    const e = await httpErrorOf(
+      payoutsAs(U.fin, 'finance').confirmCommand(recorded.id, { expectedVersion: 1 }, randomUUID()),
+    );
+    expect(e.getStatus()).toBe(409);
+    expect(codeOf(e)).toBe('PAYOUT_PROOF_REQUIRED');
+    expect((await payoutRow(recorded.id)).status).toBe('recorded');
+  });
+
+  it('I27 creating a proof file twice with one key returns the same document', async () => {
+    const { req } = await payable();
+    const service = payoutsAs(U.acct, 'accountant');
+    const key = randomUUID();
+    const body = {
+      paymentRequestId: req.requestId,
+      filename: 'slip.pdf',
+      declaredMime: 'application/pdf',
+      sizeBytes: 2048,
+    };
+
+    const first = await service.createProofFile(body, key);
+    const replay = await service.createProofFile(body, key);
+
+    expect(replay.documentId).toBe(first.documentId);
+    expect(replay.versionId).toBe(first.versionId);
+    expect(replay.uploadPath).toBe(
+      `/v1/payouts/proof-files/${first.documentId}/versions/${first.versionId}/content`,
+    );
+    const { rows } = await exec(
+      A.scope,
+      sql`SELECT count(*)::int AS n FROM app.documents
+          WHERE owner_type = 'payout' AND owner_id = ${req.requestId}`,
+    );
+    expect((rows[0] as { n: number }).n).toBe(1);
+  });
+});
+
+// ---------------------------------------------------------------------------------------- R-89
+
+/** A PaymentRequestsService for closeShort; approvals and the vendor bank check are never reached by it. */
+function requestsAs(userId: string, role: RoleKey): PaymentRequestsService {
+  const { caller } = callerFor(A.scope, userId, role);
+  return new PaymentRequestsService(
+    db,
+    {} as never,
+    new AuditService(db),
+    {} as never,
+    caller,
+    () => now,
+    ledger,
+  );
+}
+
+const requestRow = async (id: string) =>
+  (await read((tx) => tx.select().from(paymentRequests).where(eq(paymentRequests.id, id))))[0]!;
+
+/**
+ * A 100.00 bill; request A for all of it with a confirmed 40.00 payout, closed short (60.00 released). With
+ * `competitor`, an approved, numbered request B for the released 60.00 on the same item (SQL fixture).
+ */
+async function closedShortWithPayout(competitor: boolean) {
+  const v = await vendor();
+  const bill = await approvedBill(v, A, '100.00');
+  const reqA = await requestFor(v, [{ openItemId: bill.openItemId, amount: '100.00' }]);
+  const recorded = await payoutsAs(U.acct, 'accountant').record(
+    recordBody(reqA, '40.00', { proofDocumentIds: [await proof(reqA.requestId)] }),
+    randomUUID(),
+  );
+  const confirmed = await payoutsAs(U.fin, 'finance').confirmCommand(
+    recorded.id,
+    { expectedVersion: 1 },
+    randomUUID(),
+  );
+  expect(await requestStatus(reqA.requestId)).toBe('partially_paid');
+  await requestsAs(U.fin, 'finance').closeShort(
+    reqA.requestId,
+    { expectedVersion: (await requestRow(reqA.requestId)).version, reason: 'Vendor discount' },
+    randomUUID(),
+  );
+  expect(await requestRow(reqA.requestId)).toMatchObject({
+    status: 'paid',
+    closedShortAmount: '60.00',
+  });
+  const numberB = `PR-R89-${randomUUID().slice(0, 8)}`;
+  const reqB = competitor
+    ? await requestFor(v, [{ openItemId: bill.openItemId, amount: '60.00' }], { number: numberB })
+    : undefined;
+  return { bill, reqA, reqB, numberB, payout: confirmed };
+}
+
+describe('reversing a payout of a closed-short request (R-89)', () => {
+  it('I29 reversing a payout of a closed-short request is refused while another request claims the released remainder', async () => {
+    const { bill, reqA, numberB, payout } = await closedShortWithPayout(true);
+
+    const e = await httpErrorOf(
+      payoutsAs(U.fin, 'finance').reverseCommand(
+        payout.id,
+        { expectedVersion: payout.version, reason: 'Bank returned it' },
+        randomUUID(),
+      ),
+    );
+    expect(e.getStatus()).toBe(409);
+    expect(codeOf(e)).toBe('PAYOUT_REVERSAL_OVERCLAIMS');
+    const details = bodyOf(e).details as { requestNumbers?: string; openItemId?: string };
+    expect(details.requestNumbers?.split(',').map((n) => n.trim())).toContain(numberB);
+    expect(details.openItemId).toBe(bill.openItemId);
+    // Nothing rolled forward.
+    expect((await payoutRow(payout.id)).status).toBe('confirmed');
+    expect(await requestRow(reqA.requestId)).toMatchObject({
+      status: 'paid',
+      closedShortAmount: '60.00',
+    });
+    expect(await openOf(bill.openItemId)).toBe('60.00');
+  });
+
+  it('I30 the same reversal succeeds once the competing request is cancelled', async () => {
+    const { bill, reqA, reqB, payout } = await closedShortWithPayout(true);
+    // B is approved, which the service no longer cancels: cancelled in SQL on the app connection.
+    await exec(
+      A.scope,
+      sql`UPDATE app.payment_requests SET status = 'cancelled', cancel_reason = 'Raised in error'
+          WHERE id = ${reqB!.requestId}`,
+    );
+
+    const reversed = await payoutsAs(U.fin, 'finance').reverseCommand(
+      payout.id,
+      { expectedVersion: payout.version, reason: 'Bank returned it' },
+      randomUUID(),
+    );
+    expect(reversed.status).toBe('reversed');
+    expect(await requestRow(reqA.requestId)).toMatchObject({
+      status: 'approved',
+      closedShortAmount: null,
+      closedShortReason: null,
+      closedShortBy: null,
+      closedShortAt: null,
+    });
+    expect(await openOf(bill.openItemId)).toBe('100.00');
+  });
+
+  it('I31 a closed-short reversal with no competing claim succeeds', async () => {
+    const { bill, reqA, payout } = await closedShortWithPayout(false);
+
+    const reversed = await payoutsAs(U.fin, 'finance').reverseCommand(
+      payout.id,
+      { expectedVersion: payout.version, reason: 'Bank returned it' },
+      randomUUID(),
+    );
+    expect(reversed.status).toBe('reversed');
+    expect(await requestRow(reqA.requestId)).toMatchObject({
+      status: 'approved',
+      closedShortAmount: null,
+      closedShortReason: null,
+      closedShortBy: null,
+      closedShortAt: null,
+    });
+    expect(await openOf(bill.openItemId)).toBe('100.00');
   });
 });

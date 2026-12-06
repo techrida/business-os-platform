@@ -15,6 +15,9 @@ function setup() {
   const payouts = {
     list: vi.fn().mockResolvedValue({ rows: [], total: 0 }),
     record: vi.fn().mockResolvedValue({ id: 'p' }),
+    createProofFile: vi
+      .fn()
+      .mockResolvedValue({ documentId: 'd', versionId: 'v', uploadPath: '/x' }),
   };
   const controller = new PayoutsController(payouts as never);
   const res = { setHeader: vi.fn() };
@@ -57,5 +60,27 @@ describe('PayoutsController', () => {
       expect.objectContaining({ status: ['recorded'], limit: 25, offset: 0 }),
     );
     expect(res.setHeader).toHaveBeenCalledWith('X-Total-Count', '7');
+  });
+
+  it('H3 POST /v1/payouts/proof-files without an Idempotency-Key is 400', async () => {
+    const { payouts, controller } = setup();
+    const body = {
+      paymentRequestId: randomUUID(),
+      filename: 'slip.pdf',
+      declaredMime: 'application/pdf',
+      sizeBytes: 2048,
+    };
+    let thrown: unknown;
+    try {
+      void controller.createProofFile(undefined, body);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(BadRequestException);
+    expect((thrown as BadRequestException).getStatus()).toBe(400);
+    expect(payouts.createProofFile).not.toHaveBeenCalled();
+
+    await controller.createProofFile('proof-key-1', body);
+    expect(payouts.createProofFile).toHaveBeenCalledWith(body, 'proof-key-1');
   });
 });
