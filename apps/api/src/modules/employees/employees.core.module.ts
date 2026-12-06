@@ -6,15 +6,33 @@ import { Module, type OnModuleInit } from '@nestjs/common';
 import { AuditModule } from '../../platform/audit/audit.module';
 import { NotifyModule } from '../../platform/notify/notify.module';
 import { NotifyService } from '../../platform/notify/notify.service';
-import { employeeExitStep, employeeRecordIncompleteStep } from './employees.daily';
+import {
+  employeeExitStep,
+  employeeJobTitleStep,
+  employeeRecordIncompleteStep,
+} from './employees.daily';
 import { EmployeesCaller } from './employees.caller';
 import { EmployeesService } from './employees.service';
 import { PeopleDailyService } from './people-daily.service';
+import { ReportingLineService } from './structure/reporting-line.service';
+import { StructureReadService } from './structure/structure-read.service';
 
 @Module({
   imports: [AuditModule, NotifyModule],
-  providers: [EmployeesService, EmployeesCaller, PeopleDailyService],
-  exports: [EmployeesService, EmployeesCaller, PeopleDailyService],
+  providers: [
+    EmployeesService,
+    EmployeesCaller,
+    PeopleDailyService,
+    ReportingLineService,
+    StructureReadService,
+  ],
+  exports: [
+    EmployeesService,
+    EmployeesCaller,
+    PeopleDailyService,
+    ReportingLineService,
+    StructureReadService,
+  ],
 })
 export class EmployeesCoreModule implements OnModuleInit {
   constructor(
@@ -25,6 +43,7 @@ export class EmployeesCoreModule implements OnModuleInit {
   /** The registry throws on a duplicate, so this runs once, when the module starts. */
   onModuleInit(): void {
     this.daily.registerStep(employeeExitStep());
+    this.daily.registerStep(employeeJobTitleStep());
     this.daily.registerStep(employeeRecordIncompleteStep(this.notify));
   }
 }

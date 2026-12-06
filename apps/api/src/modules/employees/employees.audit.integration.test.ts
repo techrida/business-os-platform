@@ -24,6 +24,8 @@ import type { TxScope } from '../../platform/db/tx';
 import { EmployeeBankAccountsService } from './employee-bank-accounts.service';
 import { EmployeeIdentifiersService } from './employee-identifiers.service';
 import { EmployeesService } from './employees.service';
+import { ReportingLineService } from './structure/reporting-line.service';
+import { StructureReadService } from './structure/structure-read.service';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -95,7 +97,12 @@ beforeAll(async () => {
   scope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
   actingUserId = (await createStaffUser(appPool, { ...scope, idpOrgId: tenant.idpOrgId })).userId;
   audit = new AuditService(db);
-  employees = new EmployeesService(db, caller, audit);
+  employees = new EmployeesService(
+    db,
+    caller,
+    audit,
+    new StructureReadService(db, caller, new ReportingLineService()),
+  );
   identifiers = new EmployeeIdentifiersService(db, caller, cipher, audit, employees);
   bank = new EmployeeBankAccountsService(db, caller, cipher, audit, employees);
 });

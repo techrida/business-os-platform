@@ -26,6 +26,7 @@ import { scopeWhereFor } from '../../platform/authz/authz.service';
 import type { Principal } from '../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { READ_ONLY, systemActor, withTx } from '../../platform/db/tx';
+import { termNameFor } from '../quotations/approval/payment-term-snapshot';
 import {
   readPortalEvidenceFiles,
   type PortalEvidenceFile,
@@ -315,6 +316,7 @@ export class DrizzlePortalQuotationStore implements PortalQuotationStore {
         quotationCancelled: quotationCancelledSql,
         contactId: quotationVersions.contactId,
         paymentTermId: quotationVersions.paymentTermId,
+        paymentTermSnapshot: quotationVersions.paymentTermSnapshot,
         tenantId: quotationVersions.tenantId,
         organizationId: quotationVersions.organizationId,
         number: quotations.number,
@@ -360,6 +362,7 @@ export class DrizzlePortalQuotationStore implements PortalQuotationStore {
         .where(and(eq(paymentTerms.tenantId, tenantId), eq(paymentTerms.id, head.paymentTermId)))
         .limit(1);
     }
+    paymentTerm = termNameFor(head.paymentTermSnapshot, paymentTerm);
 
     const lines = await this.db
       .select({

@@ -7,6 +7,7 @@
 import { sql } from 'drizzle-orm';
 import {
   bigint,
+  boolean,
   char,
   check,
   date,
@@ -80,6 +81,8 @@ export const payments = appSchema.table(
     verifiedBy: uuid('verified_by'),
     verifiedAt: timestamp('verified_at', { withTimezone: true }),
     rejectionReason: text('rejection_reason'),
+    /** The customer may see `rejectionReason` (C18): stamped at reject when outbound.payment_notices was on. */
+    rejectionReasonShared: boolean('rejection_reason_shared').notNull().default(false),
     /** RCPT-{FY}-{seq:05}, set exactly when the payment is verified or reversed (with seq and fiscalYear). */
     number: text('number'),
     seq: bigint('seq', { mode: 'number' }),
@@ -174,6 +177,10 @@ export const payments = appSchema.table(
     check(
       'payments_rejection_reason_check',
       sql`${t.status} <> 'rejected' OR (${t.rejectionReason} IS NOT NULL AND btrim(${t.rejectionReason}) <> '')`,
+    ),
+    check(
+      'payments_rejection_reason_shared_check',
+      sql`NOT ${t.rejectionReasonShared} OR ${t.status} = 'rejected'`,
     ),
     check(
       'payments_number_complete_check',

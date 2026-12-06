@@ -150,3 +150,23 @@ describe('RFQ detail: Score & Recommend sit above the quotation tables', () => {
     expect(doc.body.textContent).toContain('Lines quoted by');
   });
 });
+
+describe('RFQ detail: the way to the line comparison (S05)', () => {
+  const compareLink = (doc: Document) =>
+    [...doc.querySelectorAll('a')].find((a) => a.textContent?.trim() === 'Compare lines');
+
+  it('links Compare lines once a quotation is recorded', async () => {
+    const doc = await render();
+    expect(compareLink(doc)?.getAttribute('href')).toBe(`/procurement/rfqs/${RFQ}/compare`);
+  });
+
+  it('has no link while no quotation is recorded', async () => {
+    rfqApi.getComparison.mockResolvedValue([]);
+    expect(compareLink(await render())).toBeUndefined();
+  });
+
+  it('has no link for a reader without the sourcing grant, whom the comparison refuses', async () => {
+    session.roles = ['viewer'];
+    expect(compareLink(await render())).toBeUndefined();
+  });
+});

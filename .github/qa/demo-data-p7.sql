@@ -66,5 +66,18 @@ END
 $s02$;
 
 -- commercial
+-- C12: the demo company's default quotation template. 0866 gives one to every entity that exists when it runs; the QA
+-- entities are made after migrate, so they get the same row here (c12-templates reads the current default first).
+SELECT set_config('bos.actor_id', 'p7-qa-fixture-quotation-template', true);
+INSERT INTO app.document_templates (tenant_id, organization_id, document_type, name, status, layout, blocks,
+                                    signature_block, is_default, published_at)
+  SELECT o.tenant_id, o.id, 'quotation', 'Standard quotation', 'published', 'banded',
+         '[{"key":"intro","title":"","body":"","shown":false},{"key":"line_table","title":"Items","body":"","shown":true},{"key":"totals","title":"Totals","body":"","shown":true},{"key":"scope","title":"Scope","body":"{{quotation.scope}}","shown":true},{"key":"assumptions","title":"Assumptions","body":"{{quotation.assumptions}}","shown":true},{"key":"exclusions","title":"Exclusions","body":"{{quotation.exclusions}}","shown":true},{"key":"delivery_timeline","title":"Delivery timeline","body":"{{quotation.delivery_timeline}}","shown":true},{"key":"terms_conditions","title":"Terms and conditions","body":"{{quotation.terms_and_conditions}}","shown":true},{"key":"payment_schedule","title":"Payment schedule","body":"","shown":true},{"key":"payment_terms","title":"Payment terms","body":"","shown":true},{"key":"signature","title":"Signature","body":"","shown":false}]'::jsonb,
+         '{"companySignatoryLabel":"Authorised signatory","customerAcceptanceLabel":"Accepted by the customer","showDate":false,"showStamp":false}'::jsonb,
+         true, now()
+    FROM app.organizations o
+   WHERE o.legal_name = 'Techrida Pvt. Ltd.'
+     AND NOT EXISTS (SELECT 1 FROM app.document_templates t
+                      WHERE t.organization_id = o.id AND t.document_type = 'quotation' AND t.is_default);
 
 COMMIT;

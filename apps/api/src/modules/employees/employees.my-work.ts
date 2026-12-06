@@ -5,15 +5,13 @@ import { Inject, Injectable } from '@nestjs/common';
 import { can } from '../../platform/authz/can';
 import type { Principal } from '../../platform/authz/principal';
 import { DB, type Db } from '../../platform/db/db.module';
-import { withTx, type TxOptions } from '../../platform/db/tx';
+import { READ_ONLY, withTx } from '../../platform/db/tx';
 import type { MyWorkProvider, MyWorkTile } from '../me/work-summary.ports';
 import { EmployeesCaller } from './employees.caller';
 import { displayNameOf, employeeResource } from './employees.rules';
 import { EmployeesService } from './employees.service';
 
 /** A read: never writes an audited row, so it does not take the tenant's audit lock (tx.ts:30-37). */
-const READ_TX: TxOptions = { audit: 'lazy' };
-
 @Injectable()
 export class EmployeeProfileTileProvider implements MyWorkProvider {
   readonly key = 'profile' as const;
@@ -32,7 +30,7 @@ export class EmployeeProfileTileProvider implements MyWorkProvider {
       scope,
       actor,
       async (tx) => await this.employees.findRow(tx, scope, employeeId, false),
-      READ_TX,
+      READ_ONLY,
     );
     // Only the caller's own live record, and only when their read grant reaches it.
     if (

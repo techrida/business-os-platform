@@ -17,7 +17,7 @@ import { can } from '../../platform/authz/can';
 import { FieldCipher } from '../../platform/crypto/field-cipher';
 import { DB, type Db } from '../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
-import { withTx, type DbTransaction, type TxOptions, type TxScope } from '../../platform/db/tx';
+import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../platform/db/tx';
 import { EmployeesCaller } from './employees.caller';
 import {
   employeeBankAccountAad,
@@ -27,8 +27,6 @@ import {
 import { EmployeesService } from './employees.service';
 
 /** A read: never writes an audited row, so it does not take the tenant's audit lock (tx.ts:30-37). */
-const READ_TX: TxOptions = { audit: 'lazy' };
-
 type BankAccountRow = typeof employeeBankAccounts.$inferSelect;
 
 const employeeNotFound = () =>
@@ -130,7 +128,7 @@ export class EmployeeBankAccountsService {
           throw employeeNotFound();
         return await this.listFor(tx, scope, employeeId);
       },
-      READ_TX,
+      READ_ONLY,
     );
   }
 

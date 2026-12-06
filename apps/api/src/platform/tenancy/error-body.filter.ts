@@ -1144,6 +1144,9 @@ export class ErrorBodyFilter implements ExceptionFilter {
     };
     res.setHeader(REQUEST_ID_HEADER, correlationId);
     if (busy !== undefined) res.setHeader('Retry-After', String(DB_BUSY_RETRY_AFTER_SECONDS[busy]));
+    // Set, not left to res.json: it keeps a Content-Type the route already set (a PDF route's @Header is applied
+    // before @Can runs in the tenancy interceptor), and then no client reads the body as JSON.
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.status(status).json(body);
   }
 
