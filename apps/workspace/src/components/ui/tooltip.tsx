@@ -4,8 +4,12 @@ import * as TooltipPrimitive from '@radix-ui/react-tooltip';
 import {
   createContext,
   useContext,
+  useId,
+  useState,
   type FocusEvent,
   type HTMLAttributes,
+  type MouseEvent,
+  type PointerEvent,
   type ReactElement,
   type ReactNode,
   type Ref,
@@ -107,14 +111,49 @@ export function Tooltip({
   children,
   side = 'top',
   align = 'center',
-  openOnPress: _openOnPress = false,
+  openOnPress = false,
   ...triggerProps
 }: TooltipProps) {
   const hasProvider = useContext(ProviderContext);
   // No content: keep the same tree (so the child still gets a parent trigger's props merged) but never open.
   const empty = content === null || content === undefined || content === false || content === '';
+  // Press-to-open state; the hooks always run, the state is read only when `openOnPress` is on.
+  const [pressedOpen, setPressedOpen] = useState(false);
+  const pressId = useId();
+  const rootProps = empty
+    ? { open: false }
+    : openOnPress
+      ? { open: pressedOpen, onOpenChange: setPressedOpen }
+      : {};
+  const pressProps = openOnPress
+    ? {
+        'data-press-tooltip': pressId,
+        onPointerDown: (event: PointerEvent<HTMLElement>) => {
+          triggerProps.onPointerDown?.(event);
+          // Stops Radix closing the bubble on press, so the click below decides.
+          event.preventDefault();
+        },
+        onClick: (event: MouseEvent<HTMLElement>) => {
+          triggerProps.onClick?.(event);
+          event.preventDefault();
+          setPressedOpen((open) => !open);
+        },
+      }
+    : {};
+  const contentProps = openOnPress
+    ? {
+        // The open bubble treats a press on its own trigger as a press outside and would close, and the
+        // click right after would open it again. Let the trigger's own click decide.
+        onPointerDownOutside: (event: { target: EventTarget | null; preventDefault(): void }) => {
+          const target = event.target;
+          if (target instanceof Element && target.closest(`[data-press-tooltip="${pressId}"]`)) {
+            event.preventDefault();
+          }
+        },
+      }
+    : {};
   const tooltip = (
-    <TooltipPrimitive.Root {...(empty ? { open: false } : {})}>
+    <TooltipPrimitive.Root {...rootProps}>
       <TooltipPrimitive.Trigger
         asChild
         {...triggerProps}
@@ -123,6 +162,7 @@ export function Tooltip({
           // Radix skips its own open-on-focus when the default is prevented.
           if (!focusFromKeyboard) event.preventDefault();
         }}
+        {...pressProps}
       >
         {children}
       </TooltipPrimitive.Trigger>
@@ -133,6 +173,7 @@ export function Tooltip({
           align={align}
           sideOffset={TOOLTIP_OFFSET}
           collisionPadding={TOOLTIP_VIEWPORT_PADDING}
+          {...contentProps}
         >
           {content}
         </TooltipPrimitive.Content>
