@@ -874,3 +874,74 @@ describe('an entity with no period posts without one', () => {
     },
   );
 });
+
+describe('events the poster skips', () => {
+  it('setup books, dates before books start, a closed gate, an as-built event without a loader', async () => {
+    const expectSkipped = async (w: World, eventId: string) => {
+      expect(await poster.postOne(w.scope, eventId)).toBe('skipped');
+      expect(await journalsOf(w, eventId)).toEqual([]);
+      expect(await exceptionsOf(w, eventId)).toEqual([]);
+    };
+
+    const setup = await newWorld({ state: 'setup', generation: 0 });
+    await seedRuleSet(setup, STANDARD_RULES);
+    await expectSkipped(setup, await recordV2(setup, testEvent(setup)));
+
+    const noBooks = await newWorld({ state: null });
+    await seedRuleSet(noBooks, STANDARD_RULES);
+    await expectSkipped(noBooks, await recordV2(noBooks, testEvent(noBooks)));
+
+    const early = await newWorld({ start: '2026-09-01' });
+    await seedRuleSet(early, STANDARD_RULES);
+    await expectSkipped(early, await recordV2(early, testEvent(early)));
+
+    const gated = await newWorld();
+    await seedRuleSet(gated, STANDARD_RULES);
+    await expectSkipped(gated, await recordV2(gated, peopleEvent(gated)));
+    gateFrom.set(gated.scope.tenantId, '2026-09-01');
+    await expectSkipped(gated, await recordV2(gated, peopleEvent(gated)));
+
+    const asBuilt = await newWorld();
+    await seedRuleSet(asBuilt, STANDARD_RULES);
+    const { event } = await withTx(db, asBuilt.scope, asBuilt.user, (tx) =>
+      ledger.recordEvent(tx, asBuilt.scope, asBuilt.user, {
+        sourceType: 'payment',
+        sourceId: randomUUID(),
+        event: 'payment_verified',
+      }),
+    );
+    await expectSkipped(asBuilt, event.id);
+  });
+
+  it('a loader that returns null is SOURCE_MISSING; one that returns no components posts nothing and is never picked again', async () => {
+    const w = await newWorld();
+    await seedRuleSet(w, STANDARD_RULES);
+    loaderMode.set(w.scope.tenantId, 'null');
+    const gone = await recordV1(w);
+    expect(await poster.postOne(w.scope, gone)).toBe('exception');
+    expect((await exceptionsOf(w, gone))[0]).toMatchObject({
+      code: 'SOURCE_MISSING',
+      detail: { eventType: 'invoice_issued' },
+    });
+
+    loaderMode.set(w.scope.tenantId, 'empty');
+    const offset = await recordV1(w);
+    const noticesBefore = (await financeNotices(w)).length;
+    expect(await poster.postOne(w.scope, offset)).toBe('skipped');
+    const [x, ...more] = await exceptionsOf(w, offset);
+    expect(more).toEqual([]);
+    expect(x).toMatchObject({
+      status: 'ignored_with_reason',
+      code: 'NO_RULE',
+      detail: { eventType: 'invoice_issued', nothingToPost: 'true' },
+      reason: 'Nothing to post: this event moves no ledger amount',
+    });
+    expect(x?.resolvedAt).not.toBeNull();
+    expect(await journalsOf(w, offset)).toEqual([]);
+    expect(await financeNotices(w)).toHaveLength(noticesBefore);
+    expect(await candidates(w)).not.toContain(offset);
+    expect(await poster.postOne(w.scope, offset)).toBe('skipped');
+  });
+});
+
+const AUDIT_LOCK = sql`SELECT pg_advisory_xact_lock(hashtextextended('audit.chain:' || current_setting('bos.tenant_id'), 0))`;
