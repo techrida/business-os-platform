@@ -208,7 +208,7 @@ export interface ScanLabel {
 }
 
 /** What a document version's scan status means to the person holding the memo. */
-export function scanLabel(status: string): ScanLabel {
+export function scanLabel(status: string, _scannedAt?: string | null): ScanLabel {
   switch (status) {
     case 'clean':
       return { text: 'Checks passed', tone: 'good' };
