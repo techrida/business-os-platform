@@ -425,3 +425,30 @@ test('--two-tenant with no table under the tenant rule fails', () => {
   assert.notEqual(r.status, 0);
   assert.equal(lastLine(r.stdout), '{"result":"fail","step":"two-tenant-data"}');
 });
+
+// ---- fixes from review -----------------------------------------------------------------------------------------
+
+test('pruning old results keeps file names whole when the folder has a space', () => {
+  const res = path.join(root, 'kept results');
+  const decoy = path.join(root, 'kept');
+  put(root, 'kept', 'not a result\n');
+  for (let i = 1; i <= 13; i += 1)
+    put(res, `restore-drill-20250101T0000${String(i).padStart(2, '0')}Z.json`, '{}\n');
+  const r = runDrill(['--results-dir', res]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(fs.readdirSync(res).filter((f) => f.startsWith('restore-drill-')).length, 12);
+  assert.ok(fs.existsSync(decoy), 'a path outside the results folder is never deleted');
+});
+
+test('the files restore runs with the capabilities restic needs to put back owners and modes', () => {
+  const r = runDrill(['--two-tenant'], {
+    FAKE_INNER_OUT: fakeOut('inner-caps', [...SUMMARY, `docrow ${T1} ${T1}/${V1} aa11`]),
+    FAKE_FILES_OUT: fakeOut('files-caps', [`file aa11 ${T1}/${V1}`]),
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const files = r.calls.find(
+    (a) => a.includes('restore-drill') && a.some((x) => x.includes('restic --no-lock')),
+  );
+  const caps = files.flatMap((a, i) => (a === '--cap-add' ? [files[i + 1]] : []));
+  assert.deepEqual(caps, ['CHOWN', 'DAC_OVERRIDE', 'FOWNER']);
+});
