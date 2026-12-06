@@ -19,6 +19,8 @@ import {
 import {
   departments,
   employeeIdentifiers,
+  employeeManagerAssignments,
+  employeePositionAssignments,
   employees,
   idpOrgs,
   scoped,
@@ -33,7 +35,22 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, asc, count, eq, exists, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  eq,
+  exists,
+  gte,
+  ilike,
+  inArray,
+  isNull,
+  lte,
+  ne,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import type { ZodType } from 'zod';
 
 import { AuditService } from '../../platform/audit/audit.service';
@@ -51,6 +68,7 @@ import {
   statusAfterExit,
   type EmployeeStatusMove,
 } from './employees.rules';
+import { StructureReadService } from './structure/structure-read.service';
 
 /** A read: never writes an audited row, so it does not take the tenant's audit lock (tx.ts:30-37). */
 export interface EmployeeRef {
@@ -108,6 +126,7 @@ export class EmployeesService {
     @Inject(DB) private readonly db: Db,
     private readonly caller: EmployeesCaller,
     private readonly audit: AuditService,
+    private readonly structure: StructureReadService,
   ) {}
 
   // For other units and lanes (ledger api.md 4d): the caller opens the transaction.
@@ -186,14 +205,27 @@ export class EmployeesService {
     const canPersonal = can(principal, 'employee.personal.read', ref).allowed;
     const canIds = can(principal, 'employee.identifier.read', ref).allowed;
 
+    const today = kathmanduDateString(new Date());
+    const s = (
+      await this.structure.summariesFor(
+        tx,
+        { tenantId: row.tenantId, organizationId: row.organizationId },
+        [row.id],
+        today,
+        principal,
+      )
+    ).get(row.id);
+    const access = await this.departmentOf(tx, row);
     const dto: EmployeeDto = {
       id: row.id,
       displayName: displayNameOf(row),
       legalName: row.legalName,
       preferredName: row.preferredName,
-      positionTitle: null,
-      ...(await this.departmentOf(tx, row)),
-      manager: null,
+      // The department shown on People screens is the primary position's, else the access department.
+      positionTitle: s?.positionTitle ?? null,
+      departmentId: s?.positionDepartmentId ?? access.departmentId,
+      departmentName: s?.positionDepartmentName ?? access.departmentName,
+      manager: s?.manager ?? null,
     };
     if (canRead) {
       Object.assign(dto, {
@@ -212,7 +244,10 @@ export class EmployeesService {
         recordComplete: row.recordComplete,
         previousEmployeeId: row.previousEmployeeId,
         loginActive: await this.loginActiveOf(tx, row),
-        departmentMismatch: false,
+        departmentMismatch:
+          row.userId !== null &&
+          s?.positionDepartmentId != null &&
+          s.positionDepartmentId !== access.departmentId,
         version: row.version,
         updatedAt: row.updatedAt.toISOString(),
       } satisfies Partial<EmployeeDto>);
@@ -255,9 +290,7 @@ export class EmployeesService {
 
   async list(query: ListEmployeesQuery): Promise<{ items: EmployeeListItemDto[]; total: number }> {
     const { scope, actor, principal } = this.caller.current();
-    // There are no positions or manager rows before H03; H03 replaces this.
-    if (query.positionId !== undefined || query.managerEmployeeId !== undefined)
-      return { items: [], total: 0 };
+    const today = kathmanduDateString(new Date());
 
     return withTx(
       this.db,
@@ -307,6 +340,47 @@ export class EmployeesService {
                 ),
             ),
           );
+        if (query.positionId !== undefined) {
+          const a = employeePositionAssignments;
+          conditions.push(
+            exists(
+              tx
+                .select({ one: sql`1` })
+                .from(a)
+                .where(
+                  and(
+                    eq(a.tenantId, employees.tenantId),
+                    eq(a.organizationId, employees.organizationId),
+                    eq(a.employeeId, employees.id),
+                    eq(a.positionId, query.positionId),
+                    lte(a.effectiveFrom, today),
+                    or(isNull(a.effectiveTo), gte(a.effectiveTo, today)),
+                  ),
+                ),
+            ),
+          );
+        }
+        if (query.managerEmployeeId !== undefined) {
+          const m = employeeManagerAssignments;
+          conditions.push(
+            exists(
+              tx
+                .select({ one: sql`1` })
+                .from(m)
+                .where(
+                  and(
+                    eq(m.tenantId, employees.tenantId),
+                    eq(m.organizationId, employees.organizationId),
+                    eq(m.employeeId, employees.id),
+                    eq(m.kind, 'functional'),
+                    eq(m.managerEmployeeId, query.managerEmployeeId),
+                    lte(m.effectiveFrom, today),
+                    or(isNull(m.effectiveTo), gte(m.effectiveTo, today)),
+                  ),
+                ),
+            ),
+          );
+        }
         if (query.incomplete === 'true')
           conditions.push(and(readable, eq(employees.recordComplete, false)));
 
@@ -320,14 +394,24 @@ export class EmployeesService {
           .limit(query.limit)
           .offset(query.offset);
 
+        const summaries = await this.structure.summariesFor(
+          tx,
+          scope,
+          rows.map((r) => r.id),
+          today,
+          principal,
+        );
         const items: EmployeeListItemDto[] = [];
         for (const row of rows) {
+          const s = summaries.get(row.id);
+          const access = await this.departmentOf(tx, row);
           const item: EmployeeListItemDto = {
             id: row.id,
             displayName: displayNameOf(row),
-            positionTitle: null,
-            ...(await this.departmentOf(tx, row)),
-            manager: null,
+            positionTitle: s?.positionTitle ?? null,
+            departmentId: s?.positionDepartmentId ?? access.departmentId,
+            departmentName: s?.positionDepartmentName ?? access.departmentName,
+            manager: s?.manager ?? null,
           };
           if (can(principal, 'employee.read', employeeResource(row)).allowed)
             Object.assign(item, {

@@ -95,3 +95,22 @@ it('the default empty and no-match texts', async () => {
   await fill(box, 'zzz');
   expect(document.body.textContent).toContain('No employee matches.');
 });
+
+it('a hidden employee number (PPL-L34) shows nothing: no stray separator, no empty line', async () => {
+  mounted = await mountForm(
+    <EmployeePicker
+      label="Employee"
+      employees={[
+        { id: 'e3', name: 'Hidden Number', employeeNo: '', positionTitle: 'Driver' },
+        { id: 'e4', name: 'Hidden Both', employeeNo: '', positionTitle: null },
+      ]}
+      value="e9"
+      current={{ id: 'e9', name: 'Doug Gate', employeeNo: '' }}
+    />,
+  );
+  await open(input(mounted.container));
+  const byName = (name: string) => rows().find((row) => row.name === name);
+  expect(byName('Hidden Number')?.meta).toEqual(['Driver']);
+  expect(byName('Hidden Both')?.meta).toEqual([]);
+  expect(byName('Doug Gate')?.meta).toEqual(['Cannot be chosen again']);
+});
