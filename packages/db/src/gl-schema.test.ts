@@ -233,4 +233,13 @@ describe('0520_gl_core, 0521_gl_core_rules and src/schema/gl.ts', () => {
       expect(columns.filter((c) => c === 'updated_at' || c === 'version')).toEqual([]);
     },
   );
+
+  it('checks the journal balance and the line count at commit, not per statement', () => {
+    expect(SQL_TEXT).toMatch(
+      /CREATE CONSTRAINT TRIGGER "journal_lines_balanced" AFTER INSERT ON "app"\."journal_lines"\nDEFERRABLE INITIALLY DEFERRED\n/,
+    );
+    expect(SQL_TEXT).toMatch(
+      /CREATE CONSTRAINT TRIGGER "journals_has_lines" AFTER INSERT ON "app"\."journals"\nDEFERRABLE INITIALLY DEFERRED\n/,
+    );
+  });
 });
