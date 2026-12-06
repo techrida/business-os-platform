@@ -7,7 +7,10 @@ import {
   type ExpensePolicyFlag,
 } from '@bos/contracts';
 import { Dec } from '@bos/money-rules';
+import { Inject, Injectable } from '@nestjs/common';
 
+import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
+import type { TxScope } from '../../platform/db/tx';
 import { bsMonthKey } from './expenses.rules';
 
 export interface PolicyLine {
@@ -153,4 +156,30 @@ export function evaluatePolicy(
     receiptMissing: ascending(receiptMissing),
     overLimitBlock: ascending(overLimitBlock),
   };
+}
+
+/** The claim fields the service needs. `projectId` is the claim's project after the save being checked. */
+export interface PolicyClaim {
+  id: string;
+  employeeId: string;
+  projectId: string | null;
+}
+
+@Injectable()
+export class ExpensePolicyService {
+  constructor(@Inject(DB) private readonly db: Db) {}
+
+  /**
+   * Loads the categories, the limits in force on any line's date, the employee's effective role keys and department,
+   * and the employee's counted spend on other claims in the lines' BS months; then evaluatePolicy. Runs in the
+   * caller's transaction, so it never opens one and stays worker-safe.
+   */
+  evaluate(
+    _tx: DbTransaction,
+    _scope: TxScope,
+    _claim: PolicyClaim,
+    _lines: readonly PolicyLine[],
+  ): Promise<PolicyResult> {
+    throw new Error('not implemented');
+  }
 }
