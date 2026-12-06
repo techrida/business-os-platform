@@ -285,3 +285,56 @@ describe('status and place agree', () => {
     ).rejects.toMatchObject(refused('428C9'));
   });
 });
+describe('history and movement links are append-only', () => {
+  it('history and movement links are append-only', async () => {
+    const w = await newWorld();
+    const serialId = await insertUnit(w, { item: w.lap, serialNo: 'H-1' });
+    const { eventId, linkId } = await inTx(app, w.scope, async (c) => {
+      const movement = await c.query<{ id: string }>(
+        `INSERT INTO app.stock_movements (tenant_id, organization_id, item_id, warehouse_id, location_id,
+           movement_type, quantity, value_npr, occurred_on, source_type, source_id, source_line_id, created_by)
+         VALUES ($1, $2, $3, $4, $5, 'receipt', 1, '100.00', DATE '2026-12-01', 'stock_adjustment', $6, $7, $8)
+         RETURNING id`,
+        [
+          w.scope.tenantId,
+          w.scope.organizationId,
+          w.lap,
+          w.warehouseId,
+          w.main,
+          randomUUID(),
+          randomUUID(),
+          w.userId,
+        ],
+      );
+      const movementId = movement.rows[0]?.id ?? '';
+      const event = await c.query<{ id: string }>(
+        `INSERT INTO app.stock_serial_events (tenant_id, organization_id, serial_id, from_status, to_status,
+           movement_id, document_type, document_id, changed_by)
+         VALUES ($1, $2, $3, NULL, 'in_stock', $4, 'stock_adjustment', $5, $6) RETURNING id`,
+        [w.scope.tenantId, w.scope.organizationId, serialId, movementId, randomUUID(), w.userId],
+      );
+      const link = await c.query<{ id: string }>(
+        `INSERT INTO app.stock_movement_serials (tenant_id, organization_id, movement_id, serial_id)
+         VALUES ($1, $2, $3, $4) RETURNING id`,
+        [w.scope.tenantId, w.scope.organizationId, movementId, serialId],
+      );
+      return { eventId: event.rows[0]?.id ?? '', linkId: link.rows[0]?.id ?? '' };
+    });
+    for (const [table, column, id] of [
+      ['stock_serial_events', 'changed_at', eventId],
+      ['stock_movement_serials', 'created_at', linkId],
+    ] as const) {
+      for (const statement of [
+        `UPDATE app.${table} SET ${column} = ${column} WHERE id = $1`,
+        `DELETE FROM app.${table} WHERE id = $1`,
+      ]) {
+        await expect(inTx(app, w.scope, (c) => c.query(statement, [id]))).rejects.toMatchObject(
+          refused('42501'),
+        );
+        await expect(inTx(owner, w.scope, (c) => c.query(statement, [id]))).rejects.toMatchObject(
+          refused('23514', `${table}_append_only`),
+        );
+      }
+    }
+  });
+});
