@@ -220,4 +220,15 @@ describe('AlertsService.raise', () => {
       ),
     ).resolves.toEqual({ sent: true });
   });
+
+  it("tenant B's alert never goes to tenant A's webhook", async () => {
+    const a = await newTenant();
+    const b = await newTenant();
+    await storeWebhook(a, WEBHOOK);
+    const { service, send } = build();
+    expect(await service.raise(b, { rule: 'outbox.dead', message: 'm', dedupeKey: 'd1' })).toEqual({
+      sent: false,
+    });
+    expect(send).not.toHaveBeenCalled();
+  });
 });
