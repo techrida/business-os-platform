@@ -503,4 +503,16 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       owner.query('DELETE FROM app.gl_account_roles WHERE id = $1', [role]),
     ).rejects.toMatchObject(check('gl_account_roles_append_only'));
   });
+
+  it('refuses an unbalanced journal at commit', async () => {
+    const { scope, a, b } = await twoAccounts();
+    await expect(post(scope, [dr(a, '100.00'), cr(b, '60.00')])).rejects.toMatchObject(
+      check('journal_lines_balanced_check'),
+    );
+    const { rows } = await owner.query<{ n: number }>(
+      'SELECT count(*)::int AS n FROM app.journals WHERE organization_id = $1',
+      [scope.organizationId],
+    );
+    expect(rows[0]?.n).toBe(0);
+  });
 });
