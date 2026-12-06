@@ -169,13 +169,15 @@ export class CatalogueCategoriesService {
     id: string,
     parent: CategoryRow,
   ): Promise<void> {
+    const inside = () =>
+      new ConflictException({
+        code: 'invalid_transition',
+        message: 'A category cannot sit inside itself',
+      });
     let current: string | null = parent.id;
-    for (let step = 0; current !== null && step < MAX_DEPTH; step += 1) {
-      if (current === id)
-        throw new ConflictException({
-          code: 'invalid_transition',
-          message: 'A category cannot sit inside itself',
-        });
+    for (let step = 0; current !== null; step += 1) {
+      // Deeper than MAX_DEPTH cannot be proven loop-free here, so it is refused like a loop.
+      if (current === id || step >= MAX_DEPTH) throw inside();
       const [row] = await tx
         .select({ parentId: catalogCategories.parentId })
         .from(catalogCategories)

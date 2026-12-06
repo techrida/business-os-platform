@@ -235,7 +235,12 @@ export class CatalogueItemsService implements CatalogueReadPort {
         const shape = checkItemShape({ ...before, ...set } as ItemRow);
         if (shape !== null)
           throw new UnprocessableEntityException({ code: 'validation_failed', message: shape });
-        await this.checkRefs(tx, scope.tenantId, changes);
+        // An item may keep a category retired since; only a move into one is refused.
+        const moved = changes.categoryId !== before.categoryId;
+        await this.checkRefs(tx, scope.tenantId, {
+          ...changes,
+          categoryId: moved ? changes.categoryId : undefined,
+        });
         const row = await updateVersioned(tx, catalogItems, id, expectedVersion, {
           ...set,
           updatedAt: new Date(),
