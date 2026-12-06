@@ -709,6 +709,25 @@ describe('GET /auth/callback', () => {
     expect(error).not.toHaveBeenCalled();
   });
 
+  it('a rejected sign-in ends on the error page', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    m.completeLogin.mockRejectedValue(new SignInRejectedError('session_user_mismatch'));
+    requestCookies.set(LOGIN_COOKIE, BINDING);
+
+    const res = await call('?code=c&state=s');
+
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe(
+      'https://app.localhost/auth/error?code=callback_failed',
+    );
+    expect(m.createSession).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(warn.mock.calls[0]?.[0]))).toMatchObject({
+      event: 'auth.sign_in_rejected',
+      reason: 'session_user_mismatch',
+    });
+  });
+
   it('also fails closed when the state is missing or already used', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     m.completeLogin.mockRejectedValue(new Error('state not found'));
