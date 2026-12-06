@@ -386,4 +386,12 @@ describe('intended invoices (C18)', () => {
     expect(refusal.status).toBe(400);
     expect(refusal.body).toMatchObject({ code: 'intended_invoice_not_found' });
   });
+
+  it('names the same invoice twice as one row', async () => {
+    const party = await customer();
+    const inv1 = await invoice(party, await confirmedOrder(party, '1000.00'), '300.00');
+    const dto = await submit(party, [inv1, inv1]);
+    expect(await intendedRows(dto.id)).toEqual([{ invoiceId: inv1 }]);
+    expect(dto.intendedInvoices).toEqual([{ id: inv1, number: await numberOf(inv1) }]);
+  });
 });
