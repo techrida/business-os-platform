@@ -210,8 +210,13 @@ beforeAll(async () => {
   const settings = new SettingsService(db);
   // The seed's workflow, published in entity A as an admin would.
   as(U.admin, 'founder');
-  const admin = new ApprovalsAdminService(db, audit, caller, () => NOW);
-  const adminPublisher = new ApprovalsAdminService(db, audit, asSecondPerson(caller), () => NOW);
+  const admin = new ApprovalsAdminService(dbNoRls, audit, caller, () => NOW);
+  const adminPublisher = new ApprovalsAdminService(
+    dbNoRls,
+    audit,
+    asSecondPerson(caller),
+    () => NOW,
+  );
   await admin.createWorkflow({
     key: 'contract_version',
     name: 'Contract approval',
@@ -228,7 +233,7 @@ beforeAll(async () => {
     directory as unknown as UserDirectory,
     { add: vi.fn(() => Promise.resolve()) } as unknown as Queue,
   );
-  approvals = new ApprovalsService(db, audit, notify, directory, caller, () => NOW);
+  approvals = new ApprovalsService(dbNoRls, audit, notify, directory, caller, () => NOW);
   subject = new ContractVersionSubject(audit, () => NOW);
   approvals.registerSubject(subject);
 
@@ -737,10 +742,11 @@ describe('contract approval: decisions', () => {
 
   it('I9 a decision on a version that is not waiting is refused and rolls back', async () => {
     const { contract, requestId } = await pendingContract();
-    await ownerPool.query(
-      `UPDATE app.contract_versions SET status = 'approved', approved_at = now(), version = version + 1
-        WHERE id = $1`,
-      [contract.currentVersion.id],
+    await withTx(db, scopeA, systemActor('test'), (tx) =>
+      tx.execute(
+        sql`UPDATE app.contract_versions SET status = 'approved', approved_at = now(), version = version + 1
+             WHERE id = ${contract.currentVersion.id}`,
+      ),
     );
     const r = await refusal(act(U.m2, 'management', requestId, 'approve'));
     expect(r.status).toBe(409);
