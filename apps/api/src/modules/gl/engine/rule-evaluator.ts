@@ -218,5 +218,7 @@ export function exceptionReason(
         : 'The source document could not be read';
     case 'EXAMPLE_CONFIG':
       return 'Example rules or accounts cannot post to live books';
+    case 'POSTING_REFUSED_BY_DATABASE':
+      return `The database refused the journal (${detail.constraint ?? detail.sqlState ?? ''})`;
   }
 }

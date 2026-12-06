@@ -32,6 +32,8 @@ export const POSTING_EXCEPTION_CODES = [
   'PERIOD_NOT_SET_UP',
   'SOURCE_MISSING',
   'EXAMPLE_CONFIG',
+  /** A database rule refused the journal (a foreign key, a numeric size, a check): lead ruling on F06 Q2. */
+  'POSTING_REFUSED_BY_DATABASE',
 ] as const;
 export const PostingExceptionCodeSchema = z.enum(POSTING_EXCEPTION_CODES);
 export type PostingExceptionCode = z.infer<typeof PostingExceptionCodeSchema>;

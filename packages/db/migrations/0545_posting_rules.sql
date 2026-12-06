@@ -141,7 +141,7 @@ CREATE TABLE "app"."posting_exceptions" (
 	CONSTRAINT "posting_exceptions_tenant_org_fk" FOREIGN KEY ("tenant_id", "organization_id") REFERENCES "app"."organizations"("tenant_id", "id"),
 	CONSTRAINT "posting_exceptions_tenant_org_id_unique" UNIQUE("tenant_id", "organization_id", "id"),
 	CONSTRAINT "posting_exceptions_posting_event_fk" FOREIGN KEY ("tenant_id", "organization_id", "posting_event_id") REFERENCES "app"."posting_events"("tenant_id", "organization_id", "id"),
-	CONSTRAINT "posting_exceptions_code_check" CHECK ("code" in ('NO_RULE', 'NO_ACCOUNT', 'UNBALANCED', 'PERIOD_CLOSED', 'PERIOD_NOT_SET_UP', 'SOURCE_MISSING', 'EXAMPLE_CONFIG')),
+	CONSTRAINT "posting_exceptions_code_check" CHECK ("code" in ('NO_RULE', 'NO_ACCOUNT', 'UNBALANCED', 'PERIOD_CLOSED', 'PERIOD_NOT_SET_UP', 'SOURCE_MISSING', 'EXAMPLE_CONFIG', 'POSTING_REFUSED_BY_DATABASE')),
 	CONSTRAINT "posting_exceptions_status_check" CHECK ("status" in ('open', 'resolved', 'ignored_with_reason')),
 	CONSTRAINT "posting_exceptions_resolved_by_user_fk" FOREIGN KEY ("tenant_id", "resolved_by") REFERENCES "app"."users"("tenant_id", "id"),
 	CONSTRAINT "posting_exceptions_reason_check" CHECK ("status" <> 'ignored_with_reason' OR ("reason" IS NOT NULL AND btrim("reason") <> '')),

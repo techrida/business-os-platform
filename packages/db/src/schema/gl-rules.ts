@@ -40,6 +40,7 @@ export const POSTING_EXCEPTION_CODES = [
   'PERIOD_NOT_SET_UP',
   'SOURCE_MISSING',
   'EXAMPLE_CONFIG',
+  'POSTING_REFUSED_BY_DATABASE',
 ] as const;
 export const POSTING_EXCEPTION_STATUSES = ['open', 'resolved', 'ignored_with_reason'] as const;
 
@@ -232,7 +233,7 @@ export const postingExceptions = appSchema.table(
     }),
     check(
       'posting_exceptions_code_check',
-      sql`${t.code} in ('NO_RULE', 'NO_ACCOUNT', 'UNBALANCED', 'PERIOD_CLOSED', 'PERIOD_NOT_SET_UP', 'SOURCE_MISSING', 'EXAMPLE_CONFIG')`,
+      sql`${t.code} in ('NO_RULE', 'NO_ACCOUNT', 'UNBALANCED', 'PERIOD_CLOSED', 'PERIOD_NOT_SET_UP', 'SOURCE_MISSING', 'EXAMPLE_CONFIG', 'POSTING_REFUSED_BY_DATABASE')`,
     ),
     check(
       'posting_exceptions_status_check',
