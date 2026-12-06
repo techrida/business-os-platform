@@ -1044,6 +1044,13 @@
       "when": 1783000001860,
       "tag": "0860_quotation_terms_facts",
       "breakpoints": true
+    },
+    {
+      "idx": 861,
+      "version": "7",
+      "when": 1783000001861,
+      "tag": "0861_quotation_route_extra_triggers",
+      "breakpoints": true
     }
   ]
 }
