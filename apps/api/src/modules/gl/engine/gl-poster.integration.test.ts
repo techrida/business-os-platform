@@ -1291,6 +1291,17 @@ describe('a reviewed rule set retries its exceptions', () => {
   });
 });
 
+/** SQLSTATE and constraint of a pg error, also when drizzle wraps it. */
+function pgErrorOf(error: unknown): { code: unknown; constraint: unknown } | undefined {
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && typeof current === 'object' && current !== null; depth += 1) {
+    const e = current as { code?: unknown; constraint?: unknown; cause?: unknown };
+    if (typeof e.code === 'string') return { code: e.code, constraint: e.constraint };
+    current = e.cause;
+  }
+  return undefined;
+}
+
 /** A builder whose first line is off, as an engine bug would make it: only the deferred J1 check catches it. */
 class UnbalancingBuilder extends JournalBuilder {
   override async build(
@@ -1316,7 +1327,11 @@ describe('an engine fault stays a worker error', () => {
       numbering,
       notify,
     );
-    await expect(faulty.postOne(w.scope, eventId)).rejects.toThrow();
+    const error = await faulty.postOne(w.scope, eventId).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(pgErrorOf(error)).toEqual({ code: '23514', constraint: 'journal_lines_balanced_check' });
     expect(await journalsOf(w, eventId)).toEqual([]);
     expect(await exceptionsOf(w, eventId)).toEqual([]);
   });
