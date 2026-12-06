@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unused-vars -- signatures only until the logic lands */
 import 'server-only';
 
 import {
@@ -90,14 +89,14 @@ const claimPath = (id: string) => `/v1/expenses/claims/${seg(id)}`;
 // ------------------------------------------------------------------------------------------- setup
 
 export function listExpenseCategories(session: Session): Promise<ExpenseCategoryDto[]> {
-  throw new Error('not implemented');
+  return call(session, '/v1/expenses/categories', z.array(ExpenseCategoryDtoSchema));
 }
 
 export function createExpenseCategory(
   session: Session,
   body: CreateExpenseCategoryBody,
 ): Promise<ExpenseCategoryDto> {
-  throw new Error('not implemented');
+  return call(session, '/v1/expenses/categories', ExpenseCategoryDtoSchema, json('POST', body));
 }
 
 export function updateExpenseCategory(
@@ -105,18 +104,18 @@ export function updateExpenseCategory(
   id: string,
   body: UpdateExpenseCategoryBody,
 ): Promise<ExpenseCategoryDto> {
-  throw new Error('not implemented');
+  return call(session, categoryPath(id), ExpenseCategoryDtoSchema, json('PATCH', body));
 }
 
 export function listExpenseLimits(session: Session): Promise<ExpenseLimitDto[]> {
-  throw new Error('not implemented');
+  return call(session, '/v1/expenses/limits', z.array(ExpenseLimitDtoSchema));
 }
 
 export function createExpenseLimit(
   session: Session,
   body: CreateExpenseLimitBody,
 ): Promise<ExpenseLimitDto> {
-  throw new Error('not implemented');
+  return call(session, '/v1/expenses/limits', ExpenseLimitDtoSchema, json('POST', body));
 }
 
 export function updateExpenseLimit(
@@ -124,7 +123,7 @@ export function updateExpenseLimit(
   id: string,
   body: UpdateExpenseLimitBody,
 ): Promise<ExpenseLimitDto> {
-  throw new Error('not implemented');
+  return call(session, limitPath(id), ExpenseLimitDtoSchema, json('PATCH', body));
 }
 
 // ------------------------------------------------------------------------------------------- claims
@@ -133,7 +132,7 @@ export function createExpenseClaim(
   session: Session,
   body: CreateExpenseClaimBody,
 ): Promise<ExpenseClaimDto> {
-  throw new Error('not implemented');
+  return call(session, '/v1/expenses/claims', ExpenseClaimDtoSchema, json('POST', body));
 }
 
 export function updateExpenseClaim(
@@ -141,7 +140,7 @@ export function updateExpenseClaim(
   id: string,
   body: UpdateExpenseClaimBody,
 ): Promise<ExpenseClaimDto> {
-  throw new Error('not implemented');
+  return call(session, claimPath(id), ExpenseClaimDtoSchema, json('PATCH', body));
 }
 
 export function putExpenseClaimLines(
@@ -149,11 +148,11 @@ export function putExpenseClaimLines(
   id: string,
   body: PutExpenseClaimLinesBody,
 ): Promise<ExpenseClaimDto> {
-  throw new Error('not implemented');
+  return call(session, `${claimPath(id)}/lines`, ExpenseClaimDtoSchema, json('PUT', body));
 }
 
 export function previewExpenseClaim(session: Session, id: string): Promise<ExpenseClaimPreviewDto> {
-  throw new Error('not implemented');
+  return call(session, `${claimPath(id)}/preview`, ExpenseClaimPreviewDtoSchema, json('POST', {}));
 }
 
 export function submitExpenseClaim(
@@ -162,7 +161,12 @@ export function submitExpenseClaim(
   body: PeopleVersionBody,
   idempotencyKey: string,
 ): Promise<ExpenseClaimDto> {
-  throw new Error('not implemented');
+  return call(
+    session,
+    `${claimPath(id)}/submit`,
+    ExpenseClaimDtoSchema,
+    write('POST', idempotencyKey, body),
+  );
 }
 
 export function cancelExpenseClaim(
@@ -170,16 +174,31 @@ export function cancelExpenseClaim(
   id: string,
   body: PeopleVersionBody,
 ): Promise<ExpenseClaimDto> {
-  throw new Error('not implemented');
+  return call(session, `${claimPath(id)}/cancel`, ExpenseClaimDtoSchema, json('POST', body));
 }
 
-export function listExpenseClaims(
+export async function listExpenseClaims(
   session: Session,
   query: Partial<ListExpenseClaimsQuery> = {},
 ): Promise<{ items: ExpenseClaimListItemDto[]; total: number }> {
-  throw new Error('not implemented');
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value === undefined) continue;
+    if (Array.isArray(value)) for (const v of value) params.append(key, String(v));
+    else params.set(key, String(value));
+  }
+  const path = `/v1/expenses/claims${params.size ? `?${params}` : ''}`;
+  const label = 'GET /v1/expenses/claims';
+  const { res, body } = await send(session, path);
+  const parsed = z.array(ExpenseClaimListItemDtoSchema).safeParse(body);
+  if (!parsed.success)
+    throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
+  const header = res.headers.get('x-total-count');
+  if (header === null || !/^\d+$/.test(header))
+    throw new ApiError(502, `${label} returned no total`);
+  return { items: parsed.data, total: Number(header) };
 }
 
 export function getExpenseClaim(session: Session, id: string): Promise<ExpenseClaimDto> {
-  throw new Error('not implemented');
+  return call(session, claimPath(id), ExpenseClaimDtoSchema);
 }
