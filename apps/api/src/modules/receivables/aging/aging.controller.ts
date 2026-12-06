@@ -23,13 +23,11 @@ export class AgingController {
     @Query() query: unknown,
     @Res({ passthrough: true }) res: Response,
   ): Promise<ArAgingReport> {
-    void ArAgingQuerySchema;
-    void parseOr400;
-    void setTotalCount;
-    void this.aging;
-    void this.caller;
-    void query;
-    void res;
-    throw new Error('not implemented');
+    const { report, total } = await this.aging.report(
+      this.caller.current().scope,
+      parseOr400(ArAgingQuerySchema, query),
+    );
+    setTotalCount(res, total);
+    return report;
   }
 }

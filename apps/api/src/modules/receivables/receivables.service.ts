@@ -2,23 +2,22 @@
 // the NFR "paid is derived" (A8): every figure here is computed on read from open_item_balances and
 // open_item_allocations, never stored. "Today" is the Kathmandu calendar day of the server clock (A10).
 // - statement: a customer's issued tax invoices and debit notes with their derived settlement;
-// - aging: every open receivable debit of the acting entity, bucketed per customer and currency;
+// - the aging moved to aging/aging.service.ts (C19);
 // - advance: a customer's unallocated credit on verified payments, per currency (A6: no cross-currency netting).
 // Reads only; the acting entity scopes every query, so another entity's rows never appear.
 import {
-  type ArAgingReport,
   type Currency,
   type CustomerAdvance,
   type InvoiceSettlement,
 } from '@bos/contracts';
-import { invoices, openItemBalances, parties, paymentPromises, payments } from '@bos/db';
+import { invoices, openItemBalances, parties, payments } from '@bos/db';
 import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
 
 import { AuthzService } from '../../platform/authz/authz.service';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { withTx, type Actor, type TxScope, READ_ONLY } from '../../platform/db/tx';
-import { type AgingPromise, agingReport, kathmanduDay, settlementRow } from './receivables.rules';
+import { kathmanduDay, settlementRow } from './receivables.rules';
 
 /** Injection token for a test clock; production falls back to the system time. */
 export const RECEIVABLES_CLOCK = Symbol('RECEIVABLES_CLOCK');
@@ -119,62 +118,6 @@ export class ReceivablesService {
     );
   }
 
-  /** Every open receivable debit of the acting entity, aged as of Kathmandu today. */
-  async aging(scope: TxScope): Promise<ArAgingReport> {
-    this.authz.assert('ar.read', {
-      tenantId: scope.tenantId,
-      organizationId: scope.organizationId,
-    });
-    return withTx(
-      this.db,
-      scope,
-      this.readActor(),
-      async (tx) => {
-        const rows = await tx
-          .select({
-            customerId: openItemBalances.customerPartyId,
-            customerName: parties.name,
-            currency: openItemBalances.currency,
-            openAmount: openItemBalances.openAmount,
-            dueDate: openItemBalances.dueDate,
-            documentDate: openItemBalances.documentDate,
-          })
-          .from(openItemBalances)
-          .innerJoin(
-            parties,
-            and(
-              eq(parties.tenantId, openItemBalances.tenantId),
-              eq(parties.id, openItemBalances.customerPartyId),
-            ),
-          )
-          .where(
-            and(
-              eq(openItemBalances.tenantId, scope.tenantId),
-              eq(openItemBalances.organizationId, scope.organizationId),
-              eq(openItemBalances.side, 'receivable'),
-              eq(openItemBalances.direction, 'debit'),
-              gt(openItemBalances.openAmount, '0'),
-            ),
-          );
-        return agingReport(
-          rows.map((r) => ({
-            customerId: r.customerId ?? '',
-            customerName: r.customerName,
-            currency: r.currency,
-            openAmount: r.openAmount ?? '0',
-            dueDate: r.dueDate ?? r.documentDate ?? this.today(),
-            projectId: null,
-            projectName: null,
-            hasOpenHold: false,
-          })),
-          this.today(),
-          await this.promisesOnOpenInvoices(tx, scope),
-        );
-      },
-      READ_ONLY,
-    );
-  }
-
   /** The customer's unallocated credit on verified payments, per currency; currencies with none are left out. */
   async advance(scope: TxScope, customerId: string): Promise<CustomerAdvance[]> {
     return withTx(
@@ -223,67 +166,6 @@ export class ReceivablesService {
   }
 
   // -------------------------------------------------------------------------------------- internals
-
-  /**
-   * F1-Q33: the open and missed promises to pay on invoices that still have an open amount, in one read for the whole
-   * report (no per-row query). Paying the invoice (or crediting it to zero) drops its promises from the next read:
-   * nothing is stored. The status list is explicit so a replaced (or any later) status never shows here.
-   */
-  private async promisesOnOpenInvoices(tx: DbTransaction, scope: TxScope): Promise<AgingPromise[]> {
-    const rows = await tx
-      .select({
-        customerId: invoices.customerPartyId,
-        currency: invoices.currency,
-        status: paymentPromises.status,
-        promisedDate: paymentPromises.promisedDate,
-        invoiceId: invoices.id,
-        invoiceNumber: invoices.number,
-      })
-      .from(paymentPromises)
-      .innerJoin(
-        invoices,
-        and(
-          eq(invoices.tenantId, paymentPromises.tenantId),
-          eq(invoices.organizationId, paymentPromises.organizationId),
-          eq(invoices.id, paymentPromises.invoiceId),
-        ),
-      )
-      .innerJoin(
-        openItemBalances,
-        and(
-          eq(openItemBalances.tenantId, invoices.tenantId),
-          eq(openItemBalances.organizationId, invoices.organizationId),
-          eq(openItemBalances.sourceId, invoices.id),
-          sql`${openItemBalances.sourceType} = ${invoices.kind}`,
-          eq(openItemBalances.side, 'receivable'),
-          eq(openItemBalances.direction, 'debit'),
-        ),
-      )
-      .where(
-        and(
-          eq(paymentPromises.tenantId, scope.tenantId),
-          eq(paymentPromises.organizationId, scope.organizationId),
-          inArray(paymentPromises.status, ['open', 'missed']),
-          gt(openItemBalances.openAmount, '0'),
-        ),
-      );
-    // An issued invoice always has a customer and a number; a row without either has nothing to link to.
-    return rows.flatMap((r) =>
-      r.customerId === null || r.invoiceNumber === null
-        ? []
-        : [
-            {
-              customerId: r.customerId,
-              currency: r.currency,
-              projectId: null,
-              status: r.status === 'open' ? ('open' as const) : ('missed' as const),
-              promisedDate: r.promisedDate,
-              invoiceId: r.invoiceId,
-              invoiceNumber: r.invoiceNumber,
-            },
-          ],
-    );
-  }
 
   private today(): string {
     return kathmanduDay(this.clock());
