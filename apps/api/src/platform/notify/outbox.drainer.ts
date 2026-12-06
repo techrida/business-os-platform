@@ -140,12 +140,17 @@ export class OutboxDrainer {
     private readonly notify?: DeadLetterNotifier,
   ) {}
 
+  /** With a tenant id: claims only that tenant's rows, with the tenant set for the claim transaction. Without: every tenant (tests). */
   async drainOnce(tenantId?: string): Promise<DrainResult> {
     const now = this.clock();
+    const onlyTenant = tenantId === undefined ? sql`` : sql` AND tenant_id = ${tenantId}::uuid`;
 
     // No bos.* settings here: app.outbox has no audit trigger (it is rewritten on every retry), so this
     // transaction needs no actor.
     const { claimed, reclaimedDead } = await inTransaction(this.db, async (tx) => {
+      if (tenantId !== undefined) {
+        await tx.execute(sql`SELECT set_config('bos.tenant_id', ${tenantId}, true)`);
+      }
       // Step 1, reclaim. A row can sit in `sending` only while a drainer holds it, and that is seconds.
       // An old claimed_at means the drainer crashed between the claim and the update, so the row would
       // otherwise stay `sending` forever. attempts was already counted at claim time, so a row that
@@ -157,7 +162,7 @@ export class OutboxDrainer {
             last_error = CASE WHEN attempts >= ${MAX_ATTEMPTS}
               THEN 'drainer stopped while sending, no attempts left' ELSE last_error END
         WHERE status = 'sending'
-          AND claimed_at < ${now.toISOString()}::timestamptz - (${STALE_CLAIM_MIN}::int * interval '1 minute')
+          AND claimed_at < ${now.toISOString()}::timestamptz - (${STALE_CLAIM_MIN}::int * interval '1 minute')${onlyTenant}
         RETURNING id, tenant_id, organization_id, template, attempts, resend_count, status`);
 
       // Step 2, claim. SKIP LOCKED makes a second drainer pass over rows the first one has locked, so each
@@ -167,7 +172,7 @@ export class OutboxDrainer {
         SET status = 'sending', claimed_at = ${now.toISOString()}::timestamptz, attempts = attempts + 1
         WHERE id IN (
           SELECT id FROM app.outbox
-          WHERE status = 'pending' AND next_attempt_at <= ${now.toISOString()}::timestamptz
+          WHERE status = 'pending' AND next_attempt_at <= ${now.toISOString()}::timestamptz${onlyTenant}
           ORDER BY next_attempt_at
           LIMIT ${CLAIM_BATCH}
           FOR UPDATE SKIP LOCKED)
