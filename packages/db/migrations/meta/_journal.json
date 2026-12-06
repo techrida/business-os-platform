@@ -1165,6 +1165,13 @@
       "breakpoints": true
     },
     {
+      "idx": 735,
+      "version": "7",
+      "when": 1783000001735,
+      "tag": "0735_stock_movements",
+      "breakpoints": true
+    },
+    {
       "idx": 855,
       "version": "7",
       "when": 1783000001855,
