@@ -79,4 +79,11 @@ describe('DocumentRenderProcessor', () => {
     ).rejects.toThrow();
     for (const kind of DOCUMENT_RENDER_KINDS) expect(handlers[kind].renderNow).not.toHaveBeenCalled();
   });
+
+  it('refuses a job nobody handles', async () => {
+    const { processor } = setup();
+    await expect(processor.process(job('other'))).rejects.toThrow(
+      new Error('Unknown document render job: other'),
+    );
+  });
 });
