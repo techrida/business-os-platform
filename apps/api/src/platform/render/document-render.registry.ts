@@ -3,7 +3,7 @@
 import { Injectable } from '@nestjs/common';
 
 import type { TxScope } from '../db/tx';
-import type { DocumentRenderKind } from './document-render.constants';
+import { DOCUMENT_RENDER_KINDS, type DocumentRenderKind } from './document-render.constants';
 
 export interface DocumentRenderHandler {
   readonly kind: DocumentRenderKind;
@@ -15,16 +15,26 @@ export interface DocumentRenderHandler {
 
 @Injectable()
 export class DocumentRenderRegistry {
-  register(_handler: DocumentRenderHandler): void {
-    throw new Error('not implemented');
+  private readonly handlers = new Map<DocumentRenderKind, DocumentRenderHandler>();
+
+  register(handler: DocumentRenderHandler): void {
+    if (this.handlers.has(handler.kind)) {
+      throw new Error(`render handler already registered: ${handler.kind}`);
+    }
+    this.handlers.set(handler.kind, handler);
   }
 
-  get(_kind: DocumentRenderKind): DocumentRenderHandler {
-    throw new Error('not implemented');
+  get(kind: DocumentRenderKind): DocumentRenderHandler {
+    const handler = this.handlers.get(kind);
+    if (handler === undefined) throw new Error(`no render handler for kind: ${kind}`);
+    return handler;
   }
 
   /** The registered handlers in DOCUMENT_RENDER_KINDS order. */
   registered(): readonly DocumentRenderHandler[] {
-    throw new Error('not implemented');
+    return DOCUMENT_RENDER_KINDS.flatMap((kind) => {
+      const handler = this.handlers.get(kind);
+      return handler === undefined ? [] : [handler];
+    });
   }
 }

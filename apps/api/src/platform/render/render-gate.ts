@@ -8,21 +8,38 @@ export interface HtmlToPdf {
 }
 
 export class RenderGate {
+  private running = 0;
+  private readonly waiting: (() => void)[] = [];
+
   constructor(readonly limit: number) {
-    throw new Error('not implemented');
+    if (!Number.isInteger(limit) || limit < 1 || limit > 4) {
+      throw new RangeError('render concurrency must be an integer from 1 to 4');
+    }
   }
 
   /** Runs fn when fewer than `limit` calls are running; otherwise waits in arrival order. */
-  run<T>(_fn: () => Promise<T>): Promise<T> {
-    throw new Error('not implemented');
+  async run<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.running < this.limit) {
+      this.running += 1;
+    } else {
+      // The finishing call hands its slot over, so the count is not raised again here.
+      await new Promise<void>((resolve) => this.waiting.push(resolve));
+    }
+    try {
+      return await fn();
+    } finally {
+      const next = this.waiting.shift();
+      if (next === undefined) this.running -= 1;
+      else next();
+    }
   }
 
   /** Calls running now. */
   inFlight(): number {
-    throw new Error('not implemented');
+    return this.running;
   }
 }
 
-export function gatedPdfRenderer(_inner: HtmlToPdf, _gate: RenderGate): HtmlToPdf {
-  throw new Error('not implemented');
+export function gatedPdfRenderer(inner: HtmlToPdf, gate: RenderGate): HtmlToPdf {
+  return { htmlToPdf: (html) => gate.run(() => inner.htmlToPdf(html)) };
 }
