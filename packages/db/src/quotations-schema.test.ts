@@ -76,6 +76,11 @@ const RENDER_ATTEMPTS_SQL = readFileSync(
   .filter((line) => line.startsWith('ALTER TABLE "app"."quotation_versions"'))
   .join('\n');
 
+/** 0860 (C09) adds the three terms-facts columns, their checks and their own freeze trigger. */
+const TERMS_FACTS_SQL = readFileSync(
+  new URL('../migrations/0860_quotation_terms_facts.sql', import.meta.url),
+  'utf8',
+);
 /**
  * 0865 adds the write-once template_snapshot column, its own guard trigger and the template_id foreign key (and
  * creates document_templates, which is not a quotation table): only its quotation_versions statements are part of
@@ -236,6 +241,7 @@ ${DOCUMENT_STYLE_SQL}
 ${TERMS_SQL}
 ${DEPARTMENT_SQL}
 ${RENDER_ATTEMPTS_SQL}
+${TERMS_FACTS_SQL}
 ${TEMPLATE_SQL}
 ${PAYMENT_TERM_SNAPSHOT_SQL}`);
   // 0045 writes its check unquoted (app.quotation_versions), which parseSql does not read. The Drizzle table
@@ -292,7 +298,21 @@ ${PAYMENT_TERM_SNAPSHOT_SQL}`);
     const compared = [...frozen.matchAll(/OLD\."(\w+)" IS DISTINCT FROM NEW\."\1"/g)].map(
       (m) => m[1],
     );
-    expect(compared.sort()).toEqual([...QUOTATION_VERSION_MATERIAL_COLUMNS].sort());
+    const termsFrozen =
+      functionBody('quotation_versions_terms_facts_guard', TERMS_FACTS_SQL).split(
+        '-- frozen:',
+      )[1] ?? '';
+    const termsCompared = [...termsFrozen.matchAll(/OLD\."(\w+)" IS DISTINCT FROM NEW\."\1"/g)].map(
+      (m) => m[1],
+    );
+    expect(termsCompared.sort()).toEqual([
+      'non_standard_terms',
+      'non_standard_terms_note',
+      'terms_deviation',
+    ]);
+    expect([...compared, ...termsCompared].sort()).toEqual(
+      [...QUOTATION_VERSION_MATERIAL_COLUMNS].sort(),
+    );
     const identity = body.split('-- identity:')[1]?.split('-- transitions:')[0] ?? '';
     const immutable = [...identity.matchAll(/OLD\."(\w+)" IS DISTINCT FROM NEW\."\1"/g)].map(
       (m) => m[1],

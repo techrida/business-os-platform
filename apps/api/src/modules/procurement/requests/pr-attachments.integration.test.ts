@@ -22,6 +22,7 @@ import {
   type Scope,
 } from '@bos/contracts';
 import {
+  approvalRequests,
   createCostCenter,
   createDepartment,
   createStaffUser,
@@ -32,7 +33,7 @@ import {
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { ForbiddenException, HttpException } from '@nestjs/common';
 import type { Queue } from 'bullmq';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -76,6 +77,8 @@ const now = new Date('2026-11-09T04:00:00Z');
 let testDb: TestDatabase;
 let ownerPool: Pool;
 let appPool: Pool;
+/** The real app role (row-level security applies), for the tests that read under a tenant scope (X-T06). */
+let rlsPool: Pool;
 let db: Db;
 let root: string;
 let scopeA: TxScope;
@@ -148,7 +151,8 @@ const directory = {
 beforeAll(async () => {
   testDb = await createTestDatabase();
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 8 });
+  rlsPool = new Pool({ connectionString: testDb.appUrl, max: 2 });
   db = drizzle({ client: appPool });
 
   const tenant = await createTenantWithEntity(appPool);
@@ -219,6 +223,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await appPool?.end();
+  await rlsPool?.end();
   await ownerPool?.end();
   await testDb?.drop();
   if (root !== undefined) await rm(root, { recursive: true, force: true });
@@ -550,10 +555,36 @@ describe('who may', () => {
       grants: new Map<Permission, AccessScope>([['procurement.pr.read', 'department']]),
     };
     // ApprovalsService.contextOf passes its bare pool; X-T03's wrapped pool scopes each statement to the tenant.
-    const scopedDb = drizzle({ client: tenantScopedPool(appPool) });
+    const scopedDb = drizzle({ client: tenantScopedPool(rlsPool) });
     const context = await runWithTenantScope(scopeA.tenantId, () =>
       new PurchaseRequestSubject().context(scopedDb, scopeA, { documentId: prId }, head),
     );
     expect(context?.documents.map((d) => d.documentId)).toEqual([clean.documentId]);
+  });
+
+  it('R-54 the approval request behind the panel is read under RLS for its tenant and not for another', async () => {
+    const prId = await emergencyDraft();
+    await link(prId, await uploadedDoc(prId), 'emergency_evidence');
+    await requests.submit(prId, undefined, randomUUID());
+    // The approval panel reads app.approval_requests (a kernel table, 0312) on the app pool inside a request: X-T03's
+    // wrapped pool sets the tenant per statement. The query keeps tenant A's own filter; only the tenant set on the
+    // connection changes, so an empty answer comes from the policy, not from the WHERE.
+    const scopedDb = drizzle({ client: tenantScopedPool(rlsPool) });
+    const requestIdsWithTenantSet = (tenantId: string) =>
+      runWithTenantScope(
+        tenantId,
+        async () =>
+          await scopedDb
+            .select({ id: approvalRequests.id })
+            .from(approvalRequests)
+            .where(
+              and(
+                eq(approvalRequests.tenantId, scopeA.tenantId),
+                eq(approvalRequests.documentId, prId),
+              ),
+            ),
+      );
+    expect(await requestIdsWithTenantSet(scopeA.tenantId)).toHaveLength(1);
+    expect(await requestIdsWithTenantSet(randomUUID())).toEqual([]);
   });
 });

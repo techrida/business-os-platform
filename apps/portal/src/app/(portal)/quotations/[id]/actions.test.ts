@@ -18,7 +18,7 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
-const { acceptAction, rejectAction } = await import('./actions');
+const { acceptAction, addEvidenceAction, rejectAction } = await import('./actions');
 
 const ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
 const IDEM = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
@@ -110,7 +110,7 @@ describe('acceptAction', () => {
     const req = lastRequest();
     expect(req.url).toBe(`http://api:3001/v1/portal/quotations/${ID}/accept`);
     expect(req.headers.get('idempotency-key')).toBe(IDEM);
-    expect(req.body).toEqual({ acceptedByName: 'Jules Winnfield', confirm: true });
+    expect(req.body).toEqual({ acceptedByName: 'Jules Winnfield', confirm: true, evidence: [] });
   });
 
   it('on 409 asks for a reload and rotates the key; after a 503 it keeps the key', async () => {
@@ -211,5 +211,70 @@ describe('rejectAction', () => {
     expect(req.url).toBe(`http://api:3001/v1/portal/quotations/${ID}/reject`);
     expect(req.headers.get('idempotency-key')).toBe(IDEM);
     expect(req.body).toEqual({ comment: 'Over budget' });
+  });
+});
+
+describe('documents (C28)', () => {
+  const evidence = `[{"kind":"purchase_order","documentIds":["${ID}"]}]`;
+  const signed = { acceptedByName: 'Jules', confirm: 'on' };
+
+  it('sends the documents with the acceptance', async () => {
+    fetchMock.mockResolvedValue(json({}));
+    const to = await redirectOf(acceptAction({ key: IDEM }, form({ ...signed, evidence })));
+    expect(to).toBe(`/quotations/${ID}?responded=accepted`);
+    expect((lastRequest().body as { evidence: unknown }).evidence).toEqual(JSON.parse(evidence));
+  });
+
+  it('asks for a reload when the evidence field was tampered with', async () => {
+    const state = await acceptAction({ key: IDEM }, form({ ...signed, evidence: 'not json' }));
+    expect(state).toEqual({
+      key: IDEM,
+      error: 'This form is incomplete. Reload the page and try again.',
+      reload: true,
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('words 422 invalid_evidence_document on the documents and rotates the key', async () => {
+    fetchMock.mockResolvedValueOnce(json({ error: { code: 'invalid_evidence_document' } }, 422));
+    const state = await acceptAction({ key: IDEM }, form({ ...signed, evidence }));
+    expect(state.evidenceError).toBe(
+      'One of the documents could not be used. Remove it, upload it again, then try again.',
+    );
+    expect(state.key).not.toBe(IDEM);
+  });
+
+  it('words 409 document_infected on the documents, not as a stale page', async () => {
+    fetchMock.mockResolvedValueOnce(json({ error: { code: 'document_infected' } }, 409));
+    const state = await acceptAction({ key: IDEM }, form({ ...signed, evidence }));
+    expect(state.evidenceError).toBe(
+      'A virus was found in one of the documents. Remove it and upload a clean copy.',
+    );
+    expect(state.reload).toBeUndefined();
+    expect(state.error).toBeUndefined();
+  });
+
+  it('adds evidence after acceptance and redirects with responded=evidence', async () => {
+    // The call parses the view the API answers.
+    const { sampleView } = await import('@/components/portal/quotation-fixtures');
+    fetchMock.mockResolvedValueOnce(json(sampleView({ id: ID, status: 'accepted' }), 201));
+    const to = await redirectOf(addEvidenceAction({ key: IDEM }, form({ evidence })));
+    expect(to).toBe(`/quotations/${ID}?responded=evidence`);
+    const req = lastRequest();
+    expect(req.url).toBe(`http://api:3001/v1/portal/quotations/${ID}/evidence`);
+    expect(req.headers.get('idempotency-key')).toBe(IDEM);
+    expect(req.body).toEqual({ evidence: JSON.parse(evidence) as unknown });
+  });
+
+  it('asks for at least one document, and words evidence_already_confirmed with a reload', async () => {
+    const empty = await addEvidenceAction({ key: IDEM }, form({ evidence: '[]' }));
+    expect(empty.evidenceError).toBe('Upload at least one document, then send it.');
+    expect(fetchMock).not.toHaveBeenCalled();
+    fetchMock.mockResolvedValueOnce(json({ error: { code: 'evidence_already_confirmed' } }, 409));
+    const late = await addEvidenceAction({ key: IDEM }, form({ evidence }));
+    expect(late.evidenceError).toBe(
+      'Our team has already confirmed your documents. Reload the page to see where it stands.',
+    );
+    expect(late.reload).toBe(true);
   });
 });

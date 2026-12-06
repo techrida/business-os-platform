@@ -4,8 +4,14 @@
 // every role, the Founder included.
 import { readFileSync } from 'node:fs';
 
-import { DEFAULT_ROLE_PERMISSIONS, FINANCE_P7_PERMISSIONS } from '@bos/contracts';
+import {
+  DEFAULT_ROLE_PERMISSIONS,
+  FINANCE_P7_PERMISSIONS,
+  WorkflowSpecSchema,
+} from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
+
+import { GL_RULE_SET_WORKFLOW_SPEC } from './workflow-specs.js';
 
 const SQL = readFileSync(
   new URL('../../../packages/db/migrations/0345_finance_permissions.sql', import.meta.url),
@@ -36,5 +42,39 @@ describe('migration 0345 against the seed', () => {
     expect(new Set(rows).size).toBe(rows.length);
     expect(rows).toHaveLength(92);
     expect([...rows].sort()).toEqual([...expected].sort());
+  });
+});
+
+const SQL_0546 = readFileSync(
+  new URL('../../../packages/db/migrations/0546_gl_rule_set_workflow.sql', import.meta.url),
+  'utf8',
+);
+
+function sqlWorkflows(sql: string): { ord: number; key: string; name: string; spec: unknown }[] {
+  return [...sql.matchAll(/\((\d+), '(\w+)', '([^']+)', '(\{[\s\S]*?\n\})'::jsonb\)/g)].map(
+    (m) => ({
+      ord: Number(m[1]),
+      key: m[2] ?? '',
+      name: m[3] ?? '',
+      spec: JSON.parse((m[4] ?? '').replaceAll("''", "'")) as unknown,
+    }),
+  );
+}
+
+describe('migration 0546 against the seed', () => {
+  it('seeds the same gl_rule_set workflow spec, key and name as the seed', () => {
+    const workflows = sqlWorkflows(SQL_0546);
+    expect(workflows).toEqual([
+      {
+        ord: 1,
+        key: 'gl_rule_set',
+        name: 'Posting rules approval',
+        spec: GL_RULE_SET_WORKFLOW_SPEC,
+      },
+    ]);
+    for (const { key, spec } of workflows) {
+      expect(WorkflowSpecSchema.parse(spec)).toStrictEqual(spec);
+      expect(WorkflowSpecSchema.parse(spec).documentType).toBe(key);
+    }
   });
 });

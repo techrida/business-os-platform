@@ -44,7 +44,8 @@ export function employeeComboboxOptions(employees: readonly EmployeeOption[]): C
   return employees.map((e) => ({
     id: e.id,
     label: e.name,
-    description: e.positionTitle ? `${e.employeeNo} · ${e.positionTitle}` : e.employeeNo,
+    // A reader without employee.read gets an empty number (PPL-L34): show only what is there.
+    description: [e.employeeNo, e.positionTitle].filter(Boolean).join(' · ') || undefined,
     searchText: e.employeeNo,
     ...(e.disabled === undefined ? {} : { disabled: e.disabled }),
     ...(e.disabledReason === undefined ? {} : { disabledReason: e.disabledReason }),
@@ -80,7 +81,7 @@ export function EmployeePicker({
       {
         id: current.id,
         label: current.name,
-        description: current.employeeNo ?? undefined,
+        description: current.employeeNo || undefined,
         disabled: true,
         disabledReason: 'Cannot be chosen again',
       },

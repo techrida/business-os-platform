@@ -20,6 +20,7 @@ import {
   SignInRejectedError,
   StaleSignInError,
 } from '@/lib/oidc';
+import { clientIp } from '@/lib/rate-limit';
 import {
   createSession,
   destroySession,
@@ -196,7 +197,11 @@ export async function GET(req: Request): Promise<Response> {
 
   // This request redeemed the state. A twin that raced it (a double submit on the login page) waits for the
   // outcome recorded below and finishes the same way, so the browser lands here whichever response it keeps.
-  const outcome = await signIn(jar, login);
+  const ip = clientIp(req.headers);
+  const outcome = await signIn(jar, login, {
+    ip: ip === 'unknown' ? null : ip,
+    userAgent: req.headers.get('user-agent'),
+  });
   // completeLogin only returns when `binding` matched the stored login.
   try {
     await settleLogin(incoming.searchParams.get('state') ?? '', binding ?? '', outcome);
@@ -216,6 +221,7 @@ export async function GET(req: Request): Promise<Response> {
 async function signIn(
   jar: CookieJar,
   { tokens, sub, returnTo, passwordCheckSkipped }: Awaited<ReturnType<typeof completeLogin>>,
+  seen: { ip: string | null; userAgent: string | null },
 ): Promise<LoginOutcome> {
   try {
     // Fixation and leftovers: the login succeeded at the identity provider, so the record this browser held
@@ -230,13 +236,16 @@ async function signIn(
       logFailure('auth.password_check_skip_mismatch');
       return { signedIn: true };
     }
-    const sessionId = await createSession({
-      sub,
-      orgId: me.organizationId,
-      orgKind: me.orgKind,
-      roles: me.roles,
-      ...tokens,
-    });
+    const sessionId = await createSession(
+      {
+        sub,
+        orgId: me.organizationId,
+        orgKind: me.orgKind,
+        roles: me.roles,
+        ...tokens,
+      },
+      seen,
+    );
     // returnTo went through safeReturnTo in /auth/login and was stored server-side with the state.
     return { signedIn: true, location: returnTo, sessionId };
   } catch (err) {

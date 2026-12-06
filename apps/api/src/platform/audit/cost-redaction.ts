@@ -112,6 +112,9 @@ export const SNAPSHOT_COST_KEYS_BY_DOCUMENT_TYPE: ReadonlyMap<string, CostKeys> 
   ],
 ]);
 
+/** Keys of a quotation approval request's routing facts that reveal the margin (C09), behind `quotation.cost.read`. */
+const QUOTATION_FACT_COST_KEYS: readonly string[] = ['marginPct', 'marginKnown'];
+
 /** Every permission that guards some cost figure in the trail. */
 const COST_PERMISSIONS: readonly Permission[] = [
   ...new Set(
@@ -158,6 +161,7 @@ function sideWithoutCost(
     return table.keys.some((key) => key in side) ? without(side, table.keys) : side;
   }
   if (entityType === 'approval_requests' && typeof side.document_type === 'string') {
+    let out = side;
     const snapshotKeys = SNAPSHOT_COST_KEYS_BY_DOCUMENT_TYPE.get(side.document_type);
     const snapshot = side.snapshot;
     if (
@@ -166,8 +170,19 @@ function sideWithoutCost(
       isObject(snapshot) &&
       snapshotKeys.keys.some((key) => key in snapshot)
     ) {
-      return { ...side, snapshot: without(snapshot, snapshotKeys.keys) };
+      out = { ...out, snapshot: without(snapshot, snapshotKeys.keys) };
     }
+    // C09 (R-81): a quotation request's routing facts carry the margin too.
+    const facts = side.facts;
+    if (
+      side.document_type === QUOTATION_DOCUMENT_TYPE &&
+      !allowed.has(COST_READ) &&
+      isObject(facts) &&
+      QUOTATION_FACT_COST_KEYS.some((key) => key in facts)
+    ) {
+      out = { ...out, facts: without(facts, QUOTATION_FACT_COST_KEYS) };
+    }
+    return out;
   }
   return side;
 }

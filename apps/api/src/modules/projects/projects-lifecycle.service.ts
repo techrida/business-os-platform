@@ -130,7 +130,7 @@ const refOf = (row: ProjectRow) => ({
  * have historically supplied no department to the record check, so it does not add other projects.
  * Budget and write checks continue to use the manager-only ref.
  */
-function projectReadWhere(p: Principal, scope: TxScope): SQL | undefined {
+export function projectReadWhere(p: Principal, scope: TxScope): SQL | undefined {
   if (p.tenantId !== scope.tenantId || p.organizationId !== scope.organizationId) {
     return sql`false`;
   }

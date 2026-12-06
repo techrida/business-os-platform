@@ -71,7 +71,7 @@ const BASE = {
   sub: 'user-1',
   orgId: '00000000-0000-4000-8000-000000000002',
   orgKind: 'staff' as const,
-  roles: ['founder'],
+  roles: ['sales'],
   accessToken: 'access-1',
   refreshToken: 'refresh-1',
   accessExp: Math.floor(Date.now() / 1000) + 30 * 86400,
@@ -331,7 +331,7 @@ describe.skipIf(!enabled)('getSession against a real Valkey that drops the conne
     const id = await signedIn();
     proxy.dropOn(/\r\neval\r\n/i);
 
-    await expect(getSession()).resolves.toMatchObject({ id, sub: 'user-1', roles: ['founder'] });
+    await expect(getSession()).resolves.toMatchObject({ id, sub: 'user-1', roles: ['sales'] });
     expect(jar.store.set).not.toHaveBeenCalled();
     expect(await direct.exists(keyFor(id))).toBe(1);
     proxy.restore();

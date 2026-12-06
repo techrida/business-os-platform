@@ -24,8 +24,15 @@ export type VendorOrderOption = z.infer<typeof VendorOrderOptionSchema>;
 /** At most this many orders are offered; the screens say so when the list is full. */
 export const ORDER_PICKER_LIMIT = 200;
 
-async function options(session: Session, path: string): Promise<VendorOrderOption[]> {
-  const res = await apiFetch(session, `${path}?limit=${ORDER_PICKER_LIMIT}`);
+/** How many orders the server search of the bill order picker returns. */
+export const ORDER_SEARCH_LIMIT = 20;
+
+async function options(
+  session: Session,
+  path: string,
+  params: Record<string, string>,
+): Promise<VendorOrderOption[]> {
+  const res = await apiFetch(session, `${path}?${new URLSearchParams(params).toString()}`);
   const text = await res.text();
   let body: unknown;
   try {
@@ -45,10 +52,24 @@ async function options(session: Session, path: string): Promise<VendorOrderOptio
 
 /** The entity's orders a bill can be entered against, newest issued first. */
 export function listBillableOrders(session: Session): Promise<VendorOrderOption[]> {
-  return options(session, '/v1/payables/billable-orders');
+  return options(session, '/v1/payables/billable-orders', { limit: String(ORDER_PICKER_LIMIT) });
+}
+
+/** The vendor's billable orders whose number contains `q`, newest issued first, at most ORDER_SEARCH_LIMIT. */
+export function searchBillableOrders(
+  session: Session,
+  query: { vendorId: string; q: string },
+): Promise<VendorOrderOption[]> {
+  return options(session, '/v1/payables/billable-orders', {
+    vendorId: query.vendorId,
+    q: query.q,
+    limit: String(ORDER_SEARCH_LIMIT),
+  });
 }
 
 /** The entity's orders a payment request can name, newest issued first. */
 export function listPaymentRequestOrders(session: Session): Promise<VendorOrderOption[]> {
-  return options(session, '/v1/payables/payment-request-orders');
+  return options(session, '/v1/payables/payment-request-orders', {
+    limit: String(ORDER_PICKER_LIMIT),
+  });
 }

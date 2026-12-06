@@ -1,7 +1,7 @@
 // The record an approval is about, as it stands now (U18 #2), beside the snapshot taken at submit. The API serves it
 // under the approval request's own read, so an approver without a read grant on the record still sees what they
-// judge. The record's page is linked only when the API returned a link (the reader may open it); a file is listed
-// only when the reader may open it through the documents routes.
+// judge. The record's page and its other pages are linked only when the API returned a link (the reader may open
+// it); a file is listed only when the reader may open it through the documents routes.
 import { CurrencySchema, type ApprovalContext, type ApprovalContextField } from '@bos/contracts';
 import type { NumberSystems } from '@bos/locale';
 import Link from 'next/link';
@@ -52,6 +52,15 @@ export function CurrentRecord({
       <p>
         {context.href !== null ? <Link href={context.href}>{context.title}</Link> : context.title}
       </p>
+      {context.links !== undefined && context.links.length > 0 ? (
+        <ul className={styles.frozenFiles} aria-label="Other pages of the record">
+          {context.links.map((link) => (
+            <li key={link.href}>
+              <Link href={link.href}>{link.label}</Link>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {facts.length > 0 ? <FactList facts={facts} /> : null}
       {context.documents.length > 0 ? (
         <ul className={styles.frozenFiles} aria-label="Files of the record">

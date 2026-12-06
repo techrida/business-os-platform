@@ -1,0 +1,22 @@
+.rowActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.retired td,
+.retired th {
+  color: var(--text-secondary);
+}
+
+.dialogForm {
+  display: grid;
+  gap: 16px;
+}
+
+.headerActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}

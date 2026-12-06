@@ -18,6 +18,8 @@ import {
   getSession,
   IDLE_SECONDS,
   peekSession,
+  PRIVILEGED_ABSOLUTE_SECONDS,
+  PRIVILEGED_IDLE_SECONDS,
   safeReturnTo,
   SESSION_COOKIE,
   setSessionCookie,
@@ -57,7 +59,7 @@ const BASE = {
   sub: 'user-1',
   orgId: '00000000-0000-4000-8000-000000000002',
   orgKind: 'staff' as const,
-  roles: ['founder'],
+  roles: ['sales'],
   accessToken: 'access-1',
   refreshToken: 'refresh-1',
   accessExp: FAR_FUTURE,
@@ -131,7 +133,14 @@ describe('createSession', () => {
     const id = await createSession(BASE);
     expect(id).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(Buffer.from(id, 'base64url')).toHaveLength(32);
-    expect(await stored(id)).toEqual({ ...BASE, createdAt: T0_SECONDS, lastSeenAt: T0_SECONDS });
+    expect(await stored(id)).toEqual({
+      ...BASE,
+      createdAt: T0_SECONDS,
+      lastSeenAt: T0_SECONDS,
+      app: 'workspace',
+      ip: null,
+      userAgent: null,
+    });
     expect(await redis.ttl(keyFor(id))).toBe(IDLE_SECONDS);
   });
 
@@ -437,6 +446,26 @@ describe('getSession token refresh', () => {
     expect(refreshTokens).not.toHaveBeenCalled();
     expect(await stored(id)).toMatchObject({ accessToken: 'access-9' });
   });
+  it("a background read that refreshes the token keeps a concurrent request's activity", async () => {
+    const id = await signedIn({ accessExp: T0_SECONDS + 30 });
+    advance(600);
+    vi.mocked(refreshTokens).mockImplementation(async () => {
+      // A concurrent request slides the record while the tokens are being exchanged.
+      const record = { ...(await stored(id)), lastSeenAt: T0_SECONDS + 600 };
+      await redis.set(
+        keyFor(id),
+        sealSessionValue(JSON.stringify(record), keyFor(id), RING),
+        'EX',
+        3000,
+      );
+      return { accessToken: 'access-2', accessExp: FAR_FUTURE };
+    });
+    await getSession({ slide: false });
+    expect(await stored(id)).toMatchObject({
+      accessToken: 'access-2',
+      lastSeenAt: T0_SECONDS + 600,
+    });
+  });
 });
 
 // CR-03 and the demo logout: a store failure is not a sign-out. When the read cannot be answered
@@ -493,7 +522,7 @@ describe('getSession when Valkey errors', () => {
     advance(120); // past the 60 s window in which a read does not write
     const raw = await redis.get(keyFor(id));
     vi.spyOn(redis, 'eval').mockRejectedValue(replyError([keyFor(id), raw]));
-    await expect(getSession()).resolves.toMatchObject({ id, sub: 'user-1', roles: ['founder'] });
+    await expect(getSession()).resolves.toMatchObject({ id, sub: 'user-1', roles: ['sales'] });
     expect(warned(warn)).toMatchObject([{ stage: 'slide', outcome: 'kept', category: 'other' }]);
     const logged = JSON.stringify(warn.mock.calls);
     for (const secret of [BASE.accessToken, BASE.refreshToken, id, keyFor(id)]) {
@@ -518,16 +547,16 @@ describe('getSession when Valkey errors', () => {
       refreshToken: 'refresh-2',
       accessExp: T0_SECONDS + 300,
     });
-    const realSet = redis.set.bind(redis) as unknown as (...args: unknown[]) => Promise<unknown>;
+    const realEval = redis.eval.bind(redis) as unknown as (...args: unknown[]) => Promise<unknown>;
     let writes = 0;
-    // The lock (NX) goes through; the first write of the refreshed record (XX) drops.
-    vi.spyOn(redis, 'set').mockImplementation((async (...args: unknown[]) => {
-      if (args.includes('XX') && writes++ === 0) throw new Error('Connection is closed.');
-      return realSet(...args);
-    }) as unknown as typeof redis.set);
+    // The lock and its release go through; the first write of the refreshed record drops.
+    vi.spyOn(redis, 'eval').mockImplementation(async (...args: unknown[]) => {
+      if (args[2] === keyFor(id) && writes++ === 0) throw new Error('Connection is closed.');
+      return realEval(...args);
+    });
 
     await expect(getSession()).resolves.toMatchObject({ id, accessToken: 'access-2' });
-    vi.mocked(redis.set).mockRestore();
+    vi.mocked(redis.eval).mockRestore();
     expect(refreshTokens).toHaveBeenCalledTimes(1);
     // The spent refresh token is not left in the store.
     expect(await stored(id)).toMatchObject({ accessToken: 'access-2', refreshToken: 'refresh-2' });
@@ -542,6 +571,29 @@ describe('getSession when Valkey errors', () => {
     expect(refreshTokens).not.toHaveBeenCalled();
     vi.mocked(redis.set).mockRestore();
     expect(await stored(id)).not.toBeNull();
+  });
+
+  it('is unavailable, not served its old token, when the refresh write loses a race and the re-read fails', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const id = await signedIn({ accessExp: T0_SECONDS + 10 });
+    vi.mocked(refreshTokens).mockResolvedValue({ accessToken: 'access-2', accessExp: FAR_FUTURE });
+    const realGet = redis.get.bind(redis);
+    let loggedOut = false;
+    // A logout deletes the record just before the refreshed write, so the CAS finds nothing to replace.
+    vi.spyOn(redis, 'eval').mockImplementation(async (...args: unknown[]) => {
+      if (args[2] === keyFor(id)) {
+        await redis.del(keyFor(id));
+        loggedOut = true;
+        return null;
+      }
+      return null;
+    });
+    // ...and the store stops answering before the record can be read again.
+    vi.spyOn(redis, 'get').mockImplementation(async (key: RedisKey) => {
+      if (loggedOut && key === keyFor(id)) throw new Error('Command timed out');
+      return realGet(key);
+    });
+    await expect(getSession()).rejects.toBeInstanceOf(SessionUnavailableError);
   });
 
   it('still signs out a corrupt record whose delete fails', async () => {
@@ -715,6 +767,64 @@ describe("sign-out mark (an admin ends all of a person's sessions)", () => {
   });
 });
 
+describe('privileged limits', () => {
+  it('a Founder session ends after 15 idle minutes; a Sales session does not', async () => {
+    const id = await signedIn({ roles: ['founder'] });
+    expect(await redis.ttl(keyFor(id))).toBe(PRIVILEGED_IDLE_SECONDS);
+    advance(900);
+    expect(await getSession()).toBeNull();
+
+    await signedIn({ roles: ['sales'] });
+    advance(900);
+    expect(await getSession()).not.toBeNull();
+  });
+
+  it('a Founder session ends 12 hours after sign-in however active', async () => {
+    await signedIn({ roles: ['founder'] });
+    for (let step = 1; step <= 48; step++) {
+      advance(890);
+      expect(await getSession()).not.toBeNull();
+    }
+    // 48 × 890 = 42720 s; one more step passes the 43200 s cap.
+    expect(48 * 890).toBeLessThan(PRIVILEGED_ABSOLUTE_SECONDS);
+    advance(890);
+    expect(await getSession()).toBeNull();
+  });
+});
+
+describe('session index and revoke key (C08)', () => {
+  const INDEX = 'bos:sessions:user-1';
+  const sha256Hex = (value: string) => createHash('sha256').update(value).digest('hex');
+
+  it("sign-in stores app, ip and user agent and adds the session to the person's index", async () => {
+    const id = await createSession(BASE, { ip: '10.0.0.7', userAgent: 'x'.repeat(600) });
+    const record = await stored(id);
+    expect(record).toMatchObject({ app: 'workspace', ip: '10.0.0.7' });
+    expect(record?.userAgent).toHaveLength(500);
+    expect(await redis.smembers(INDEX)).toEqual([`workspace:${sha256Hex(id)}`]);
+    expect(await redis.ttl(INDEX)).toBe(86400);
+  });
+
+  it("drops this app's stale index members at sign-in and leaves the portal's alone", async () => {
+    await redis.sadd(INDEX, `workspace:${'f'.repeat(64)}`, `portal:${'e'.repeat(64)}`);
+    const id = await createSession(BASE);
+    expect((await redis.smembers(INDEX)).sort()).toEqual([
+      `portal:${'e'.repeat(64)}`,
+      `workspace:${sha256Hex(id)}`,
+    ]);
+  });
+
+  it('ends a session whose revoke key exists, on the next read, and deletes its record', async () => {
+    const other = await createSession(BASE);
+    const id = await signedIn();
+    await redis.set(`bos:sess-revoked:${sha256Hex(id)}`, '2026-11-08T12:00:00.000Z');
+    expect(await getSession()).toBeNull();
+    expect(await stored(id)).toBeNull();
+    jar.values.set(SESSION_COOKIE, other);
+    expect(await getSession()).not.toBeNull();
+  });
+});
+
 // CR-13: Valkey's AOF writes every value to disk, and KEYS/SCAN or a dump shows every key.
 describe('sessions at rest', () => {
   it('never uses the raw session id as or inside a Valkey key', async () => {
@@ -729,8 +839,20 @@ describe('sessions at rest', () => {
     expect(keys).toContain(keyFor(id));
     expect(keys).toContain(`${keyFor(id)}:refresh`);
     for (const key of keys) {
-      expect(key).toMatch(/^ws:sess:[0-9a-f]{64}(:refresh)?$/);
+      // The person's session index (C08) is keyed by the user; its members carry the hash, never the id.
+      expect(key).toMatch(/^(ws:sess:[0-9a-f]{64}(:refresh)?|bos:sessions:user-1)$/);
       expect(key).not.toContain(id);
+      expect(key).not.toContain(id.slice(0, 8));
+    }
+    // The index key is built from the user id alone.
+    expect([...new Set(keys.filter((key) => key.startsWith('bos:')))]).toEqual([
+      'bos:sessions:user-1',
+    ]);
+    const members = await redis.smembers('bos:sessions:user-1');
+    expect(members).toHaveLength(1);
+    for (const member of members) {
+      expect(member).not.toContain(id);
+      expect(member).not.toContain(id.slice(0, 8));
     }
   });
 

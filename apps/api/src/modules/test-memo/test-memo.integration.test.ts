@@ -243,7 +243,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 6 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 6 });
   db = drizzle({ client: appPool });
 
   // One tenant with its default legal entity (owns the memos), two customer parties and a vendor party, each

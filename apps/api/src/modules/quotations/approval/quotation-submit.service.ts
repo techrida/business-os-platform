@@ -19,6 +19,7 @@ import {
   type Permission,
   type QuotationVersionDto,
   type SubmitQuotationBody,
+  TermsDeviationSchema,
 } from '@bos/contracts';
 import {
   customers,
@@ -46,7 +47,7 @@ import { type ResourceRef } from '../../../platform/authz/can';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../../platform/db/idempotency';
 import { withTx, type Actor, type TxScope } from '../../../platform/db/tx';
-import { SettingsService } from '../../../platform/settings/settings.service';
+import { readSetting, SettingsService } from '../../../platform/settings/settings.service';
 import { ApprovalsNotify } from '../../approvals/ports';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { defaultScheduleFor } from '../../sales-orders/rules';
@@ -63,6 +64,12 @@ import { approvalFactsOf } from '../preview/preview-result';
 import { quotationRef } from '../preview/quotation-preview.service';
 import { PricingService } from '../pricing/pricing.service';
 import type { PricedVersion, PricingInput } from '../pricing/pricing.types';
+import {
+  detectTermsDeviation,
+  keepDetectedAt,
+  termPresetTextsOf,
+} from '../pricing/terms-deviation';
+import { assertNonStandardNote, readCustomerPaymentTermId } from '../pricing/terms-facts';
 import {
   buildApprovalSnapshot,
   contentSha256,
@@ -455,7 +462,27 @@ export class QuotationSubmitService {
         quotation.supplyType,
       ),
     );
-    const facts = approvalFactsOf(priced.facts);
+    const deviation = keepDetectedAt(
+      TermsDeviationSchema.nullable().parse(version.termsDeviation),
+      detectTermsDeviation({
+        paymentTermId: version.paymentTermId,
+        customerPaymentTermId: await readCustomerPaymentTermId(
+          tx,
+          scope,
+          quotation.customerPartyId,
+        ),
+        termsText: version.termsAndConditions ?? '',
+        termPresetTexts: termPresetTextsOf(
+          (await readSetting(tx, scope, 'quotation.term_presets')).value,
+        ),
+        now: i.now,
+      }),
+    );
+    assertNonStandardNote(version.nonStandardTerms, version.nonStandardTermsNote);
+    const facts = approvalFactsOf(priced.facts, {
+      nonStandardTerms: version.nonStandardTerms,
+      termsDeviation: deviation,
+    });
     const ownerUserId = quotation.ownerUserId ?? callerUserId;
     const sodUserIds = [...new Set([ownerUserId, callerUserId])];
 
@@ -499,8 +526,10 @@ export class QuotationSubmitService {
     // The content hash is taken from the rows as Postgres returns them, at full column scale (fx_rate '1.000000',
     // quantity and rates '8.0000'), because the subject's onDecided recomputes it from those rows; the in-memory
     // priced strings may be written at a shorter scale and would hash differently.
+    // The deviation is written here, while the version is still draft or returned (0860's trigger freezes it after).
     const repriced = await updateVersioned(tx, quotationVersions, version.id, i.expectedVersion, {
       ...priced.columns,
+      termsDeviation: deviation,
       updatedAt: i.now,
     });
     const classified = preserveLineClassification(priced.lines, storedLines);
@@ -512,6 +541,11 @@ export class QuotationSubmitService {
       customerName,
       quotationNumber: quotation.number,
       revisionNo: version.revisionNo,
+      terms: {
+        nonStandardTerms: version.nonStandardTerms,
+        nonStandardTermsNote: version.nonStandardTermsNote,
+        termsDeviation: deviation,
+      },
     });
     const snapshotHash = snapshotSha256(snapshot);
 
