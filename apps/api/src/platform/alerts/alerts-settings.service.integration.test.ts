@@ -120,3 +120,26 @@ describe('reading alert settings', () => {
     });
   });
 });
+describe('saving a sealed webhook', () => {
+  it('stores the webhook sealed and never returns it', async () => {
+    const scope = await newTenant();
+    const { service, guard } = build();
+    const answer = await service.updateSettings(scope, actor, { webhookUrl: `  ${WEBHOOK}  ` });
+
+    expect(answer.webhookSet).toBe(true);
+    expect(JSON.stringify(answer)).not.toContain('secret-token');
+    expect(JSON.stringify(answer)).not.toContain('discord.com');
+
+    const { value } = await stored(scope, 'alerts.discord_webhook');
+    expect(value).not.toContain('secret-token');
+    expect(testCipher.decrypt(Buffer.from(value, 'base64'), 'alerts.discord_webhook')).toBe(WEBHOOK);
+
+    const { rows } = await ownerPool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM audit.audit_events e WHERE e::text LIKE '%secret-token%'`,
+    );
+    expect(rows[0]?.n).toBe(0);
+
+    expect(guard).toHaveBeenCalledTimes(1);
+    expect(guard).toHaveBeenCalledWith(WEBHOOK);
+  });
+});
