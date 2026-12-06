@@ -42,6 +42,17 @@ describe('terms deviation', () => {
     );
     expect(normalizeTermsText('<p>Deposit due</p><p>Balance on delivery</p>')).toBe(words);
     expect(normalizeTermsText('Deposit due\nBalance on delivery')).toBe(words);
+    expect(
+      normalizeTermsText('<ul><li>Deposit due<ul><li>Balance on delivery</li></ul></li></ul>'),
+    ).toBe(words);
+    expect(normalizeTermsText('<ul><li><ul><li>Deposit due</li></ul></li></ul>')).toBe(
+      'deposit due',
+    );
+    // Numbers and hyphens the author typed are words, not list layout.
+    expect(normalizeTermsText('<p>1. Deposit due</p>')).not.toBe(
+      normalizeTermsText('<p>2. Deposit due</p>'),
+    );
+    expect(normalizeTermsText('<p>- 30 days</p>')).toBe('- 30 days');
   });
 
   it('T2 payment term differs only when the customer has one', () => {
