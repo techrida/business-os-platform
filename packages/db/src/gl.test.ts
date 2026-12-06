@@ -385,8 +385,8 @@ beforeAll(async () => {
   }
   await bosAdmin.end();
   owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  app = new Pool({ connectionString: testDb.appBypassUrl, max: 2 });
-  watcher = new Pool({ connectionString: testDb.appBypassUrl, max: 1 });
+  app = new Pool({ connectionString: testDb.appNoRlsUrl, max: 2 });
+  watcher = new Pool({ connectionString: testDb.appNoRlsUrl, max: 1 });
   rlsApp = new Pool({ connectionString: testDb.appUrl, max: 1 });
 });
 

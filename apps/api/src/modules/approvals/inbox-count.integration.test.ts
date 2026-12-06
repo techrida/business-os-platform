@@ -127,7 +127,7 @@ const whereOf = (sqlText: string) => sqlText.slice(sqlText.toLowerCase().indexOf
 beforeAll(async () => {
   testDb = await createTestDatabase();
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 4 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 4 });
   db = drizzle({ client: appPool });
   countingDb = drizzle({
     client: appPool,

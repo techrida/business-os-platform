@@ -77,7 +77,7 @@ let service: ApprovalsService;
 beforeAll(async () => {
   testDb = await createTestDatabase();
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 2 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 2 });
   db = drizzle({ client: appPool });
 
   const t = await createTenantWithEntity(ownerPool);
