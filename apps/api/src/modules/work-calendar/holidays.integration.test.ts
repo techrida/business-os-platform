@@ -149,4 +149,11 @@ describe('HolidaysService', () => {
       audience: 'female',
     });
   });
+
+  it('the year lists its holidays; an empty year is a draft at revision 0', async () => {
+    const year = await holidaysSvc.year(2083);
+    expect(year).toMatchObject({ bsYear: 2083, status: 'draft', revision: 0, publishedAt: null });
+    expect(year.holidays.map((h) => h.audience)).toEqual(['all', 'female']);
+    expect(await holidaysSvc.year(2084)).toEqual({ bsYear: 2084, status: 'draft', revision: 0, publishedAt: null, holidays: [] });
+  });
 });
