@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseAmend, parseReason, toScaled } from './forms';
+import { parseAmend, parseReason, parseTerms, toScaled } from './forms';
 
 const A = '22222222-2222-4222-8222-222222222222';
 const B = '33333333-3333-4333-8333-333333333333';
@@ -65,7 +65,9 @@ describe('parseAmend', () => {
     const r = parseAmend(same, current, 30);
     expect(r.ok).toBe(false);
     if (!r.ok)
-      expect(r.errors['lines']).toMatch(/change a quantity, a price or the payment terms/i);
+      expect(r.errors['lines']).toMatch(
+        /change a quantity, a price, the payment terms or the terms and conditions/i,
+      );
   });
 
   it('sends a change of the payment terms alone, with no line (F1-Q40)', () => {
@@ -185,5 +187,30 @@ describe('parseReason', () => {
     expect(parseReason('   ').ok).toBe(false);
     expect(parseReason('x'.repeat(501)).ok).toBe(false);
     expect(parseReason('x'.repeat(500)).ok).toBe(true);
+  });
+});
+
+describe('terms and conditions (S04)', () => {
+  it('sends a changed terms text and refuses one over 10,000 characters', () => {
+    const values = { reason: 'r', paymentTermsDays: '30', lines: {}, termsAndConditions: ' New ' };
+    const r = parseAmend(values, [], 30, 'Old');
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.body).toMatchObject({ termsText: 'New', lines: [] });
+
+    const unchanged = parseAmend({ ...values, termsAndConditions: 'Old' }, [], 30, 'Old');
+    expect(unchanged.ok).toBe(false);
+    if (!unchanged.ok) expect(unchanged.errors['lines']).toBeDefined();
+
+    const long = parseAmend({ ...values, termsAndConditions: 'x'.repeat(10001) }, [], 30, 'Old');
+    expect(long.ok).toBe(false);
+    if (!long.ok) expect(long.errors['termsText']).toMatch(/10,000 characters/);
+  });
+
+  it('reads the issue terms', () => {
+    expect(parseTerms('  a ')).toEqual({ ok: true, data: 'a' });
+    expect(parseTerms('x'.repeat(10001))).toEqual({
+      ok: false,
+      error: 'Keep the terms and conditions under 10,000 characters.',
+    });
   });
 });
