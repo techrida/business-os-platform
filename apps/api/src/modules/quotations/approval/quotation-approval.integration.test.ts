@@ -1385,9 +1385,9 @@ describe('quotation approval: render on commit (S3)', () => {
     await act(U.founder, 'founder', request!.id, 'approve');
     expect(renderQueue.add).toHaveBeenCalledTimes(1);
     expect(renderQueue.add).toHaveBeenCalledWith(
-      'quotation.render.one',
-      { ...scopeA, id: d.versionId },
-      { jobId: `quotation.render.one-${d.versionId}`, removeOnComplete: true, removeOnFail: true },
+      'document.render.one',
+      { kind: 'quotation', ...scopeA, id: d.versionId },
+      { jobId: `document.render.one-${d.versionId}`, removeOnComplete: true, removeOnFail: true },
     );
   });
 
