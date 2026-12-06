@@ -16,6 +16,7 @@ import {
   foreignIssuer,
   getOidcConfig,
   getOidcRedis,
+  IdleSignInError,
   LOGIN_COOKIE,
   LOGIN_COOKIE_MAX_AGE,
   LoginBindingError,
@@ -26,6 +27,7 @@ import {
   SIGNED_OUT_COOKIE,
   SIGNED_OUT_COOKIE_MAX_AGE,
   settleLogin,
+  SignInRejectedError,
   StaleSignInError,
 } from './oidc';
 import { __setRedisForTests } from './session';
@@ -702,6 +704,56 @@ describe('completeLogin after a freshSignIn login', () => {
 
   it('refuses an ID token without auth_time', async () => {
     await expect(forcedLogin(null)).rejects.toBeInstanceOf(StaleSignInError);
+  });
+});
+
+// X-C06. A login that did not ask for a fresh sign-in ("plain") must still come from a sign-in within the idle limit.
+const NOW = T0 / 1000;
+const IDLE_LOCATION = '/auth/login?prompt=login&returnTo=%2Forders';
+
+async function startLogin(
+  options: Parameters<typeof beginLogin>[0],
+  grant: { authTime?: number | null; id_token?: string } = {},
+) {
+  const { url, binding } = await beginLogin(options);
+  const state = url.searchParams.get('state') ?? '';
+  vi.mocked(client.authorizationCodeGrant).mockResolvedValueOnce(
+    grantResult({ access_token: 'at', expiresIn: 300, sub: 'u', ...grant }),
+  );
+  const finish = () =>
+    completeLogin(new URL(`https://app.test/auth/callback?code=a&state=${state}`), binding);
+  return { state, binding, finish };
+}
+
+describe('completeLogin: the idle rule (X-C06)', () => {
+  it.each([
+    [NOW - 3660, 'accepted'],
+    [NOW - 3661, 'refused'],
+    [null, 'refused'],
+  ] as const)('plain login: auth_time %s is %s', async (authTime, verdict) => {
+    const login = await startLogin({ returnTo: '/orders' }, { authTime, id_token: 'idt' });
+    if (verdict === 'accepted') {
+      await expect(login.finish()).resolves.toMatchObject({ sub: 'u' });
+      return;
+    }
+    const err = await login.finish().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(IdleSignInError);
+    expect((err as IdleSignInError).location).toBe(IDLE_LOCATION);
+    expect(checkSignIn).not.toHaveBeenCalled();
+  });
+
+  it('a twin of a refused idle sign-in follows the same redirect', async () => {
+    const login = await startLogin({ returnTo: '/orders' }, { authTime: NOW - 7200 });
+    await expect(login.finish()).rejects.toBeInstanceOf(IdleSignInError);
+    const stored = JSON.parse((await redis.get(`pt:oidc:redeem:${login.state}`)) ?? '{}') as {
+      signedIn?: boolean;
+      location?: string;
+    };
+    expect(stored).toMatchObject({ signedIn: false, location: IDLE_LOCATION });
+    await expect(awaitLoginOutcome(login.state, login.binding)).resolves.toEqual({
+      signedIn: false,
+      location: IDLE_LOCATION,
+    });
   });
 });
 
