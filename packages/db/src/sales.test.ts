@@ -249,7 +249,7 @@ beforeAll(async () => {
 
   const ownerUrl = testDb.ownerUrl;
   owner = new Pool({ connectionString: ownerUrl, max: 2 });
-  app = new Pool({ connectionString: testDb.appUrl, max: 4 });
+  app = new Pool({ connectionString: testDb.appBypassUrl, max: 4 });
 
   const legacy = mkdtempSync(join(tmpdir(), 'bos-billing-legacy-'));
   try {
