@@ -14,6 +14,8 @@ import { Redis } from 'ioredis';
 import * as client from 'openid-client';
 import { z } from 'zod';
 
+import { devToolsEnabled } from '@/dev/enabled';
+
 import { cookieName } from './cookie-name';
 import { getEnv } from './env';
 import { onClientError, safeReturnTo, VALKEY_CLIENT_OPTIONS, whenReady } from './session';
@@ -131,6 +133,8 @@ const PendingLoginSchema = z.object({
   bindingHash: z.string().regex(/^[0-9a-f]{64}$/),
   /** Set for `freshSignIn` logins: epoch seconds when the login began. The sign-in must be at least this recent. */
   reauthAfter: z.number().int().optional(),
+  /** Dev builds only: a dev persona switch, whose ZITADEL session has no factor check and so no auth_time. */
+  devAccountSwitch: z.literal(true).optional(),
 });
 
 /**
@@ -160,6 +164,34 @@ export class StaleSignInError extends Error {
     super('oidc: prompt=login came back without a fresh sign-in');
     this.name = 'StaleSignInError';
   }
+}
+
+/**
+ * A login that did not ask for a fresh sign-in came back with a sign-in older than the idle limit (or no auth_time),
+ * or with a first factor that old (X-C06). Not a failure: the browser goes to `location`, which asks ZITADEL for the
+ * password and comes back to the same page.
+ */
+export class IdleSignInError extends Error {
+  constructor(readonly location: string) {
+    super('oidc: the sign-in is older than the idle limit');
+    this.name = 'IdleSignInError';
+  }
+}
+
+/**
+ * The sign-in check failed closed (X-C06, R-20): no ID token, a bad token, another user's ZITADEL session, no readable
+ * first factor, ZITADEL refused, or the API call failed. The login is aborted; `reason` is logged, never shown.
+ */
+export class SignInRejectedError extends Error {
+  constructor(readonly reason: string) {
+    super('oidc: the sign-in check rejected the sign-in');
+    this.name = 'SignInRejectedError';
+  }
+}
+
+/** The path that restarts the login with `prompt=login`, back to `returnTo` (already passed through safeReturnTo). */
+export function idleSignInLocation(returnTo: string): string {
+  return `/auth/login?prompt=login&returnTo=${encodeURIComponent(returnTo)}`;
 }
 
 /**
@@ -300,6 +332,8 @@ export async function beginLogin(o: {
    * check, so no `auth_time`.
    */
   freshSignIn?: boolean;
+  /** The dev persona switcher only. Honoured only when devToolsEnabled(); skips the idle and password checks. */
+  devAccountSwitch?: true;
   returnTo: string;
 }): Promise<{ url: URL; binding: string }> {
   const env = getEnv();
@@ -314,11 +348,13 @@ export async function beginLogin(o: {
   const binding = randomBytes(LOGIN_BINDING_BYTES).toString('base64url');
   const bindingHash = sha256(binding).toString('hex');
   const reauthAfter = o.freshSignIn ? nowSeconds() : undefined;
+  // Checked again when read (redeem): a record from a dev build must not exempt anything in a production build.
+  const devAccountSwitch = o.devAccountSwitch === true && devToolsEnabled() ? true : undefined;
 
   const redis = await whenReady(getOidcRedis());
   await redis.set(
     oidcKey(state),
-    JSON.stringify({ codeVerifier, nonce, returnTo, bindingHash, reauthAfter }),
+    JSON.stringify({ codeVerifier, nonce, returnTo, bindingHash, reauthAfter, devAccountSwitch }),
     'EX',
     LOGIN_STATE_TTL_SECONDS,
   );
