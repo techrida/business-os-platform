@@ -155,5 +155,7 @@
   "0701_purchase_request_project_fk.sql": "b74e5fc73b44d765547c98e7d45adbf7432a6561f3f07e5a163a36ee89da933c",
   "0702_emergency_review_workflow_all.sql": "4ba8e999af377db91a8bdd0a4f47d5714f21b78af0a4e4af51fb46b95c89f7b3",
   "0715_catalog_categories_items.sql": "b9aacf9b9f3d201fdf9e25a06cb1c9e65b8b0cfa0a2c911c98f8543eae481fa6",
-  "0716_catalog_item_prices.sql": "0466c8abf0236d8536454758d28344696b106fd3fce7dad75960aa0021fc855e"
+  "0716_catalog_item_prices.sql": "0466c8abf0236d8536454758d28344696b106fd3fce7dad75960aa0021fc855e",
+  "0910_order_invoice_lines_catalog_item.sql": "70d415bb32f827a7c39b691c45f0bd5cd3849a167eea7f5db68bde2d6111e171",
+  "0911_sales_order_lines_freeze.sql": "95d7d0f179692a85c9a5ca14c05ffb640b6998261527cc8718f7311773ab90b8"
 }
