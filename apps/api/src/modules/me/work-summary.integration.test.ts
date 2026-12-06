@@ -148,7 +148,9 @@ async function insertEntry(
       'hours', ${hours}, ${hours}, true, 'Build', ${submitted ? 'submitted' : 'draft'},
       ${submitted ? sql`now()` : null}) RETURNING id`);
   if (status === 'returned' || status === 'rejected')
-    await exec(sql`UPDATE app.timesheet_entries SET status = ${status} WHERE id = ${id}::uuid`);
+    await exec(
+      sql`UPDATE app.timesheet_entries SET status = ${status}, decision_reason = 'Fix the hours' WHERE id = ${id}::uuid`,
+    );
 }
 
 function newSummary(): WorkSummaryService {
