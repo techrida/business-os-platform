@@ -3,6 +3,7 @@
 import { Inject, Module, type OnModuleInit } from '@nestjs/common';
 
 import { AuditModule } from '../../../../platform/audit/audit.module';
+import { ApprovalsModule } from '../../../approvals/approvals.module';
 import { DB, type Db } from '../../../../platform/db/db.module';
 import { DocumentsModule } from '../../../../platform/documents/documents.module';
 import { DocumentsService } from '../../../../platform/documents/documents.service';
@@ -13,7 +14,7 @@ import { PoAcknowledgementController } from './po-acknowledgement.controller';
 import { PoAcknowledgementService } from './po-acknowledgement.service';
 
 @Module({
-  imports: [DocumentsModule, AuditModule, NotifyModule],
+  imports: [DocumentsModule, AuditModule, NotifyModule, ApprovalsModule],
   controllers: [PoAcknowledgementController],
   providers: [PoAcknowledgementService, PurchaseOrdersCaller],
   exports: [PoAcknowledgementService],

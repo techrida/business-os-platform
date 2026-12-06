@@ -25,7 +25,6 @@ import {
 } from '@bos/db';
 import {
   ConflictException,
-  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -35,21 +34,34 @@ import {
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 
 import { AuditService } from '../../../../platform/audit/audit.service';
-import { can } from '../../../../platform/authz/can';
 import type { Principal } from '../../../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../../../platform/db/db.module';
 import { withIdempotency } from '../../../../platform/db/idempotency';
-import { READ_ONLY, systemActor, withTx, type TxScope } from '../../../../platform/db/tx';
+import {
+  type Actor,
+  READ_ONLY,
+  systemActor,
+  withTx,
+  type TxScope,
+} from '../../../../platform/db/tx';
 import {
   assertNotInfected,
   newestNonRejected,
 } from '../../../../platform/documents/documents.service';
 import { EventsService } from '../../../../platform/events/events.service';
 import { NotifyService } from '../../../../platform/notify/notify.service';
+import { ApprovalsService } from '../../../approvals/requests.service';
 import { assertVendorCapability, assertVendorCaller } from '../../../portal/vendor-portal.caller';
 import type { InboxCaller } from '../../../portal-vendor/inbox/portal-vendor-inbox.service';
-import { purchaseRequestRef } from '../../requests/purchase-requests.service';
-import { mayReadPo, requestFactsColumns, requestOf } from '../po-read-access';
+import {
+  approvesPo,
+  assertHoldsPoRead,
+  holdsPoRead,
+  mayReadPo,
+  type PoRequestFacts,
+  requestFactsColumns,
+  requestOf,
+} from '../po-read-access';
 import { PO_AUDIT_ENTITY } from '../purchase-order.rules';
 import { PurchaseOrdersCaller } from '../purchase-orders.caller';
 import {
@@ -100,6 +112,9 @@ export class PoAcknowledgementService {
     private readonly audit: AuditService,
     private readonly notify: NotifyService,
     private readonly caller: PurchaseOrdersCaller,
+    /** For approvesPo: a pending approval about the order opens its acknowledgement, as it opens the PO detail. */
+    @Inject(ApprovalsService)
+    private readonly approvals: { inbox(): Promise<readonly { requestId: string }[]> },
     // Optional and defaulted: a hand-built service (the tests) still publishes. EventsService holds no state.
     @Optional() private readonly events: EventsService = new EventsService(),
   ) {}
@@ -160,12 +175,37 @@ export class PoAcknowledgementService {
     return states;
   }
 
-  /** GET for staff: the PO page's read rule, or procurement.pr.read reaching the order's request (404 otherwise). */
+  /**
+   * GET for staff: exactly the PO detail's read rule (PurchaseOrdersService.get). A PO read grant that reaches the
+   * order, or an approval about it (approvesPo); otherwise 404, so nobody sees the note, names or proof id of an order
+   * they cannot open. A portal or inactive caller without a PO read grant is a 403, as on the PO detail.
+   */
   async getForStaff(purchaseOrderId: string): Promise<PoAcknowledgementView> {
     const { scope, actor, principal } = this.caller.current();
-    if (principal.orgKind !== 'staff' || principal.status !== 'active') {
-      throw new ForbiddenException({ code: 'forbidden', message: 'Forbidden' });
+    if (holdsPoRead(principal)) {
+      const view = await this.stateIfReadable(scope, actor, purchaseOrderId, (facts) =>
+        mayReadPo(principal, facts),
+      );
+      if (view !== undefined) return view;
+    } else if (principal.status !== 'active' || principal.orgKind !== 'staff') {
+      assertHoldsPoRead(principal);
     }
+    if (
+      await approvesPo(this.db, scope, principal, purchaseOrderId, () => this.approvals.inbox())
+    ) {
+      const view = await this.stateIfReadable(scope, actor, purchaseOrderId, () => true);
+      if (view !== undefined) return view;
+    }
+    throw staffNotFound();
+  }
+
+  /** The state of order `id` in the acting entity, or undefined when it is not there or `reads` refuses its request. */
+  private stateIfReadable(
+    scope: TxScope,
+    actor: Actor,
+    purchaseOrderId: string,
+    reads: (facts: PoRequestFacts) => boolean,
+  ): Promise<PoAcknowledgementView | undefined> {
     return withTx(
       this.db,
       scope,
@@ -183,13 +223,7 @@ export class PoAcknowledgementService {
             ),
           )
           .limit(1);
-        if (facts === undefined) throw staffNotFound();
-        if (
-          !mayReadPo(principal, facts) &&
-          !can(principal, 'procurement.pr.read', purchaseRequestRef(facts)).allowed
-        ) {
-          throw staffNotFound();
-        }
+        if (facts === undefined || !reads(facts)) return undefined;
         return this.stateIn(tx, scope, purchaseOrderId);
       },
       READ_ONLY,
