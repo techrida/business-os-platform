@@ -8,6 +8,15 @@ export const REQUESTED_PATH_HEADER = 'x-bos-requested-path';
 
 /** The page and query a visitor asked for, without the parts a client-side page change adds. */
 export function requestedPath(url: URL): string {
-  void url;
-  throw new Error('not implemented');
+  let path = url.pathname;
+  if (path.endsWith('.rsc')) {
+    path = path.slice(0, -4);
+    if (path === '/index' || path === '') path = '/';
+  }
+  const query = url.search
+    .replace(/^\?/, '')
+    .split('&')
+    .filter((piece) => piece !== '_rsc' && !piece.startsWith('_rsc='))
+    .join('&');
+  return query === '' ? path : `${path}?${query}`;
 }
