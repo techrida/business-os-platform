@@ -1401,6 +1401,13 @@
       "when": 1783000001925,
       "tag": "0925_contracts",
       "breakpoints": true
+    },
+    {
+      "idx": 960,
+      "version": "7",
+      "when": 1783000001960,
+      "tag": "0960_contract_version_route",
+      "breakpoints": true
     }
   ]
 }
