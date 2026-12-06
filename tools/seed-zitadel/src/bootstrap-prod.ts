@@ -45,6 +45,7 @@ import { ensureClientSecret } from './oidc-client-secret.js';
 import { ensureGrantTypes } from './oidc-grant-types.js';
 import {
   APP_NAME,
+  DEMO_STAFF_PERSONA_KEYS,
   EXTRA_CUSTOMERS,
   EXTRA_VENDORS,
   ORG_NAMES,
@@ -308,6 +309,7 @@ export async function assertNoDevPersonasInZitadel(
   }
   const usernames = [
     ...PERSONAS.map((p) => personaUsername(p.key)),
+    ...DEMO_STAFF_PERSONA_KEYS.map(personaUsername),
     LOADTEST_USER,
     LOADTEST_APPROVER_USER,
   ];
