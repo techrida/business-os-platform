@@ -390,7 +390,11 @@ export class StructureReadService {
         for (const kind of PEOPLE_GAP_KINDS) {
           const block = blocks[kind];
           for (const r of [...block.rows].sort(byName))
-            gaps.push({ kind, employee: employeeRefFor(principal, scope, r), detail: block.detail(r) });
+            gaps.push({
+              kind,
+              employee: employeeRefFor(principal, scope, r),
+              detail: block.detail(r),
+            });
         }
         return { gaps };
       },

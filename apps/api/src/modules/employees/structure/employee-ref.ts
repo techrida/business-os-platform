@@ -25,7 +25,11 @@ export function employeeRefFor(
   scope: TxScope,
   row: EmployeeRefRow,
 ): EmployeeRefDto {
-  const visible = can(viewer, 'employee.read', employeeResource({ ...scope, userId: row.userId })).allowed;
+  const visible = can(
+    viewer,
+    'employee.read',
+    employeeResource({ ...scope, userId: row.userId }),
+  ).allowed;
   return {
     id: row.id,
     employeeNo: visible ? row.employeeNo : '',
