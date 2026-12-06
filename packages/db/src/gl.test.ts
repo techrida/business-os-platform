@@ -515,4 +515,14 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
     );
     expect(rows[0]?.n).toBe(0);
   });
+
+  it('refuses a journal with one line', async () => {
+    const { scope, a } = await twoAccounts();
+    const error = (await post(scope, [dr(a, '100.00')]).catch((e: unknown) => e)) as {
+      code?: string;
+      constraint?: string;
+    };
+    expect(error.code).toBe('23514');
+    expect(['journals_has_lines_check', 'journal_lines_count_check']).toContain(error.constraint);
+  });
 });
