@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/lib/api';
 
 import { payoutFailure } from './failure';
+
+vi.mock('server-only', () => ({}));
 
 const refusal = (status: number, error: Record<string, string>) =>
   new ApiError(status, `failed with ${status}`, {
