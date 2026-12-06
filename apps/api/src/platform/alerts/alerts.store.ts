@@ -28,8 +28,18 @@ export function backupLastSuccessKey(kind: BackupKind): string {
   return `bos:ops:backup-last-success:${kind}`;
 }
 export const DATABASE_SIZE_SERIES = 'bos:ops:size:database';
+/** The last result infra/backup/restore-drill.sh published (one JSON line); written by the host, never by the apps. */
+export const RESTORE_DRILL_LAST_KEY = 'bos:ops:restore-drill:last';
 export function fileStoreSizeSeries(tenantId: string): string {
   return `t:${tenantId}:ops:size:files`;
+}
+
+export interface RestoreDrillLast {
+  result: 'pass' | 'fail';
+  /** Unix seconds when the drill finished. */
+  at: number;
+  /** The step that failed, or null on a pass. */
+  step: string | null;
 }
 
 @Injectable()
@@ -108,6 +118,11 @@ export class AlertsStore implements OnApplicationShutdown {
     if (raw === null) return null;
     const value = Number(raw);
     return Number.isFinite(value) && value > 0 ? Math.floor(value) : null;
+  }
+
+  /** The last result restore-drill.sh published, or null when there is none or it cannot be read. */
+  async restoreDrillLast(): Promise<RestoreDrillLast | null> {
+    throw new Error('not implemented');
   }
 
   /** Stores `bytes` as the sample of `day` (days since 1970-01-01 UTC) unless that day already has one. */
