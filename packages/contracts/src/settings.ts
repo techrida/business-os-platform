@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { SlaSpecSchema } from './approvals.js';
 import { PrintAddressSchema } from './addresses.js';
 import { NepalPanSchema } from './crm.js';
+import { ALERT_RULES } from './alerts.js';
 import {
   CompanyProfileInputSchema,
   DEFAULT_DOCUMENT_STYLE,
@@ -97,6 +98,33 @@ export const PROFILE_SETTING_DEFAULTS = {
   [K in keyof typeof PROFILE_SETTINGS]: z.infer<(typeof PROFILE_SETTINGS)[K]>;
 };
 
+/**
+ * Platform settings (P7), a block of their own so parallel edits merge cleanly. All five have one value per tenant
+ * (apps/api/src/platform/settings/tenant-wide-settings.ts).
+ */
+export const PLATFORM_SETTINGS = {
+  /** Base64 text of the sealed Discord webhook URL; '' means not set. No read route returns it. */
+  'alerts.discord_webhook': z.string().max(2000),
+  'alerts.bot_name': z.string().min(1).max(80),
+  /** Alert rules that are switched off. A rule not in the list is on. */
+  'alerts.muted_rules': z.array(z.enum(ALERT_RULES)),
+  /** Off: uploads are not virus scanned. Has no effect while DOCUMENTS_SCAN_MODE is off. */
+  'documents.scan_enabled': z.boolean(),
+  /** Upload budget of the tenant per day, in MB. */
+  'documents.upload_budget_mb_per_day': z.number().int().min(1).max(102400),
+} as const;
+
+/** Defaults: today's behaviour (D32). No `as const` here: it would make `[]` a readonly tuple that the array type refuses. */
+export const PLATFORM_SETTING_DEFAULTS = {
+  'alerts.discord_webhook': '',
+  'alerts.bot_name': 'Business OS',
+  'alerts.muted_rules': [],
+  'documents.scan_enabled': true,
+  'documents.upload_budget_mb_per_day': 2048,
+} satisfies {
+  [K in keyof typeof PLATFORM_SETTINGS]: z.infer<(typeof PLATFORM_SETTINGS)[K]>;
+};
+
 export const SETTINGS = {
   'tax.hs_code': HsCodePolicySchema,
   /** Used when a workflow spec leaves its `sla` out. */
@@ -148,6 +176,7 @@ export const SETTINGS = {
   ...P4_SETTINGS,
   ...DELIVERY_HOLD_SETTINGS,
   ...PROFILE_SETTINGS,
+  ...PLATFORM_SETTINGS,
 } as const;
 
 /** Defaults of the document and format keys. The API's SETTING_DEFAULTS spreads these in. */
@@ -217,6 +246,7 @@ export const SETTING_DEFAULTS: { readonly [K in SettingKey]: SettingValue<K> } =
   ...P4_SETTING_DEFAULTS,
   ...DELIVERY_HOLD_SETTING_DEFAULTS,
   ...PROFILE_SETTING_DEFAULTS,
+  ...PLATFORM_SETTING_DEFAULTS,
   ...DOCUMENT_SETTING_DEFAULTS,
 };
 export const SETTING_KEYS = Object.keys(SETTINGS) as SettingKey[];
