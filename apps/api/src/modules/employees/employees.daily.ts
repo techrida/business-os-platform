@@ -101,3 +101,5 @@ export function employeeRecordIncompleteStep(notify: NotifyService): PeopleDaily
     },
   };
 }
+
+export { employeeJobTitleStep } from './structure/job-title';

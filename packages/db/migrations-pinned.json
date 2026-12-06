@@ -156,6 +156,7 @@
   "0371_employees_backfill.sql": "cca4687e8bf85407ea8b1de25895bde21107ea6cc3a932ca5cdb5a43d773ebfa",
   "0372_people_ops_tables.sql": "2cd45345a89a88c2df0f3a284d578c06ccd10fbfb03ec9a191a9742c4e852ce9",
   "0375_work_calendar.sql": "061af69f9f0946863f06cae0eea30c71e29248dc5479c544b89e36f79eee5c9d",
+  "0380_people_structure.sql": "f5d4fe0561b016e044b235deff825e7e48fea1562f1b1239223a0f1000150431",
   "0520_gl_core.sql": "122d23404fc6db91e6914608af275e824f20d5755d760b3c1930306a66a4193b",
   "0521_gl_core_rules.sql": "b31e54a1829b59e63570b16873f9fc01cd5eea50223a570d20078c0525048d0a",
   "0700_purchase_request_attachments.sql": "06d898b10fc04f22add673ca9b5f45860a1a6accbc56208fb3a605673f162f54",

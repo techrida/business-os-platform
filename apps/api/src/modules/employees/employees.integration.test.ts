@@ -27,6 +27,8 @@ import type { Principal } from '../../platform/authz/principal';
 import type { Db } from '../../platform/db/db.module';
 import { systemActor, withTx, type TxScope } from '../../platform/db/tx';
 import { EmployeesService, type EmployeeRow } from './employees.service';
+import { ReportingLineService } from './structure/reporting-line.service';
+import { StructureReadService } from './structure/structure-read.service';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -87,7 +89,12 @@ beforeAll(async () => {
   scopeA2 = await createEntity(scopeA1.tenantId);
   hrUserId = (await createStaffUser(appPool, { ...scopeA1, idpOrgId })).userId;
 
-  service = new EmployeesService(db, caller, new AuditService(db));
+  service = new EmployeesService(
+    db,
+    caller,
+    new AuditService(db),
+    new StructureReadService(db, caller, new ReportingLineService()),
+  );
 });
 
 beforeEach(() => {
