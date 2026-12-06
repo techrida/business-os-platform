@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../platform/audit/audit.service';
 import type { Db } from '../../platform/db/db.module';
-import { systemActor, withTx, type TxScope } from '../../platform/db/tx';
+import { READ_ONLY, systemActor, withTx, type TxScope } from '../../platform/db/tx';
 import { EventsService } from '../../platform/events/events.service';
 import { NoopStockAvailabilityAdapter } from '../inventory/ports/noop-stock-availability.adapter';
 import type { CatalogueCaller } from './catalogue.caller';
@@ -167,5 +167,31 @@ describe('CATALOGUE_READ_PORT', () => {
     expect(await port.getItem(scopeB, ids.srv)).toBeNull();
     expect(await port.getItems(scopeB, [ids.cab, ids.srv])).toEqual([]);
     expect((await port.searchItems(scopeB, { limit: 10, offset: 0 })).total).toBe(0);
+  });
+
+  it("readInTx reads with the caller's transaction and the tenant filter", async () => {
+    const inA = <T>(fn: (reader: ReturnType<CatalogueItemsService['readInTx']>) => Promise<T>) =>
+      withTx(appDb, scopeA, systemActor('test'), (tx) => fn(port.readInTx(tx, scopeA)), READ_ONLY);
+
+    expect(await inA((reader) => reader.getItem(ids.srv, 'USD'))).toMatchObject({
+      code: 'SRV-01',
+      salePrice: { currency: 'USD', unitPrice: '10.00' },
+    });
+    // No exact hit for 'Himalayan', so only searchPage's fuzzy branch finds the typo'd name.
+    const fuzzy = await inA((reader) =>
+      reader.searchItems({ q: 'Himalayan', limit: 10, offset: 0 }),
+    );
+    expect(fuzzy.total).toBe(1);
+    expect(fuzzy.rows.map((r) => r.code)).toEqual(['HIM-01']);
+
+    expect(
+      await withTx(
+        appDb,
+        scopeB,
+        systemActor('test'),
+        (tx) => port.readInTx(tx, scopeB).getItem(ids.srv),
+        READ_ONLY,
+      ),
+    ).toBeNull();
   });
 });
