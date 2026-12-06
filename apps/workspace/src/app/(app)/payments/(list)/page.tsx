@@ -41,12 +41,12 @@ import {
 } from '@/lib/list-params';
 import { getGrants, hasGrant } from '@/lib/grants';
 
-import { ListPager } from '../invoices/_components/list-pager';
+import { ListPager } from '../../invoices/_components/list-pager';
 import layout from '@/components/p3/list.module.css';
 
-import { PaymentFilters } from './_components/payment-filters';
-import { methodLabel, paymentStatusMeta } from './_lib/status';
-import styles from './payments.module.css';
+import { PaymentFilters } from '../_components/payment-filters';
+import { methodLabel, paymentStatusMeta } from '../_lib/status';
+import styles from '../payments.module.css';
 
 export const metadata: Metadata = { title: 'Payments · Business OS' };
 export const dynamic = 'force-dynamic';
