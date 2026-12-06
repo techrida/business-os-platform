@@ -55,4 +55,9 @@ describe('reminder decision', () => {
     expect(kathmanduHour(new Date('2026-12-08T04:15:00Z'))).toBe(10);
     expect(kathmanduHour(new Date('2026-12-08T18:15:00Z'))).toBe(0);
   });
+
+  it('Saturday', () => {
+    expect(isSaturday('2026-12-12')).toBe(true);
+    expect(isSaturday('2026-12-08')).toBe(false);
+  });
 });
