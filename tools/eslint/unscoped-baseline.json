@@ -47,7 +47,6 @@
     "apps/api/src/modules/vendors/vendors.service.ts": 2,
     "apps/api/src/modules/verification/verification.service.ts": 3,
     "apps/api/src/platform/audit/audit.service.ts": 1,
-    "apps/api/src/platform/audit/seal.processor.ts": 2,
     "apps/api/src/platform/authz/role-cache.ts": 1,
     "apps/api/src/platform/documents/documents.service.ts": 7,
     "apps/api/src/platform/documents/scan.processor.ts": 5,
