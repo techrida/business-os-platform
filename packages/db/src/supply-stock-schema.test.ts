@@ -498,3 +498,37 @@ describe('reserved cannot pass the quantity, and reservations only release', () 
     );
   });
 });
+
+describe('the same movement key cannot post twice, with or without a batch', () => {
+  it('the same movement key cannot post twice, with or without a batch', async () => {
+    const w = await newWorld();
+    const dup = refused('23505', 'stock_movements_tenant_org_source_unique');
+    const line = randomUUID();
+    const plain = {
+      item: w.items.a,
+      type: 'receipt',
+      quantity: '1',
+      value: '10.00',
+      location: w.loc.main,
+      sourceLine: line,
+    };
+    const first = await insertMovement(w, plain);
+    await expect(insertMovement(w, plain)).rejects.toMatchObject(dup);
+
+    const batchId = await inTx(app, w.scope, async (c) => {
+      const { rows } = await c.query<{ id: string }>(
+        `INSERT INTO app.stock_batches (tenant_id, organization_id, item_id, batch_no)
+         VALUES ($1, $2, $3, 'B-1') RETURNING id`,
+        [w.scope.tenantId, w.scope.organizationId, w.items.batch],
+      );
+      return rows[0]?.id ?? '';
+    });
+    const batched = { ...plain, item: w.items.batch, batch: batchId, sourceLine: randomUUID() };
+    await insertMovement(w, batched);
+    await expect(insertMovement(w, batched)).rejects.toMatchObject(dup);
+
+    await expect(insertMovement(w, { ...plain, reverses: first.id })).resolves.toMatchObject({
+      id: expect.any(String),
+    });
+  });
+});
