@@ -30,7 +30,9 @@ import { can } from '../../../platform/authz/can';
 import { DB, type Db } from '../../../platform/db/db.module';
 import { withTx, type DbTransaction, type TxOptions, type TxScope } from '../../../platform/db/tx';
 import { EmployeesCaller } from '../employees.caller';
+import type { Principal } from '../../../platform/authz/principal';
 import { displayNameOf, employeeResource } from '../employees.rules';
+import { employeeRefFor } from './employee-ref';
 import { ReportingLineService } from './reporting-line.service';
 
 const READ_TX: TxOptions = { audit: 'lazy' };
@@ -41,21 +43,6 @@ export interface EmployeeStructureSummary {
   positionDepartmentName: string | null;
   manager: EmployeeRefDto | null;
 }
-
-interface RefRow {
-  id: string;
-  employeeNo: string;
-  legalName: string;
-  preferredName: string | null;
-  userId: string | null;
-}
-
-const refOf = (row: RefRow): EmployeeRefDto => ({
-  id: row.id,
-  employeeNo: row.employeeNo,
-  displayName: displayNameOf(row),
-  userId: row.userId,
-});
 
 const today = () => kathmanduDateString(new Date());
 
@@ -74,6 +61,7 @@ export class StructureReadService {
     scope: TxScope,
     employeeIds: readonly string[],
     day: string,
+    viewer: Principal,
   ): Promise<Map<string, EmployeeStructureSummary>> {
     const summaries = new Map<string, EmployeeStructureSummary>();
     if (employeeIds.length === 0) return summaries;
@@ -157,7 +145,7 @@ export class StructureReadService {
         positionTitle: p?.title ?? null,
         positionDepartmentId: p?.departmentId ?? null,
         positionDepartmentName: p?.departmentName ?? null,
-        manager: m ? refOf(m) : null,
+        manager: m ? employeeRefFor(viewer, scope, m) : null,
       });
     }
     return summaries;
@@ -168,6 +156,7 @@ export class StructureReadService {
     scope: TxScope,
     employeeId: string,
     day: string,
+    viewer: Principal,
   ): Promise<LineManagerDto> {
     const lm = await this.line.lineManagerFor(tx, scope, employeeId, day);
     let manager: EmployeeRefDto | null = null;
@@ -176,7 +165,7 @@ export class StructureReadService {
         .select(this.refColumns())
         .from(employees)
         .where(scoped(scope).where(employees, eq(employees.id, lm.managerEmployeeId)));
-      manager = row ? refOf(row) : null;
+      manager = row ? employeeRefFor(viewer, scope, row) : null;
     } else if (lm.source === 'department_head' && lm.userId !== null) {
       const [row] = await tx
         .select(this.refColumns())
@@ -188,7 +177,7 @@ export class StructureReadService {
           ),
         )
         .limit(1);
-      manager = row ? refOf(row) : null;
+      manager = row ? employeeRefFor(viewer, scope, row) : null;
     }
     return { userId: lm.userId, source: lm.source, manager, on: day };
   }
@@ -213,14 +202,14 @@ export class StructureReadService {
           .where(scoped(scope).where(employees, eq(employees.id, employeeId)));
         if (!row || !can(principal, 'employee.read', employeeResource(row)).allowed)
           throw new NotFoundException({ code: 'not_found', message: 'Employee not found' });
-        return await this.lineManagerDto(tx, scope, employeeId, on ?? today());
+        return await this.lineManagerDto(tx, scope, employeeId, on ?? today(), principal);
       },
       READ_TX,
     );
   }
 
   async structure(on: string | undefined): Promise<StructureDto> {
-    const { scope, actor } = this.caller.current();
+    const { scope, actor, principal } = this.caller.current();
     return withTx(
       this.db,
       scope,
@@ -237,6 +226,7 @@ export class StructureReadService {
           scope,
           people.map((p) => p.id),
           day,
+          principal,
         );
 
         const userIds = people.flatMap((p) => (p.userId === null ? [] : [p.userId]));
@@ -280,7 +270,7 @@ export class StructureReadService {
         const nodes: StructureNodeDto[] = people.map((p) => {
           const s = summaries.get(p.id);
           return {
-            employee: refOf(p),
+            employee: employeeRefFor(principal, scope, p),
             positionTitle: s?.positionTitle ?? null,
             departmentName:
               s?.positionDepartmentName ??
@@ -296,7 +286,7 @@ export class StructureReadService {
   }
 
   async gaps(): Promise<PeopleGapsDto> {
-    const { scope, actor } = this.caller.current();
+    const { scope, actor, principal } = this.caller.current();
     return withTx(
       this.db,
       scope,
@@ -343,6 +333,7 @@ export class StructureReadService {
           scope,
           live.map((r) => r.id),
           day,
+          principal,
         );
         const liveUsers = new Set(live.flatMap((r) => (r.userId === null ? [] : [r.userId])));
 
@@ -399,7 +390,7 @@ export class StructureReadService {
         for (const kind of PEOPLE_GAP_KINDS) {
           const block = blocks[kind];
           for (const r of [...block.rows].sort(byName))
-            gaps.push({ kind, employee: refOf(r), detail: block.detail(r) });
+            gaps.push({ kind, employee: employeeRefFor(principal, scope, r), detail: block.detail(r) });
         }
         return { gaps };
       },

@@ -2,7 +2,6 @@
 // database refuses overlapping rows and a functional row that closes a loop in the reporting line.
 import type {
   CreateManagerAssignmentBody,
-  EmployeeRefDto,
   EndAssignmentBody,
   ManagerAssignmentDto,
 } from '@bos/contracts';
@@ -15,8 +14,10 @@ import { DB, type Db } from '../../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../../platform/db/idempotency';
 import { withTx, type DbTransaction, type TxOptions, type TxScope } from '../../../platform/db/tx';
 import { EmployeesCaller } from '../employees.caller';
-import { displayNameOf, employeeResource } from '../employees.rules';
+import type { Principal } from '../../../platform/authz/principal';
+import { employeeResource } from '../employees.rules';
 import { EmployeesService } from '../employees.service';
+import { employeeRefFor } from './employee-ref';
 import { exitedEmployee } from './position-assignments.service';
 import { mapStructureDbError } from './structure.errors';
 
@@ -52,7 +53,7 @@ export class ManagerAssignmentsService {
           .where(scoped(scope).where(t, eq(t.employeeId, employeeId)))
           .orderBy(asc(t.kind), desc(t.effectiveFrom));
         const items: ManagerAssignmentDto[] = [];
-        for (const row of rows) items.push(await this.toManagerDto(tx, scope, row));
+        for (const row of rows) items.push(await this.toManagerDto(tx, scope, row, principal));
         return items;
       },
       READ_TX,
@@ -69,7 +70,7 @@ export class ManagerAssignmentsService {
         code: 'bad_request',
         message: 'A project row needs a project, a functional row none',
       });
-    const { scope, actor } = this.caller.current();
+    const { scope, actor, principal } = this.caller.current();
     try {
       return await withTx(this.db, scope, actor, async (tx) => {
         const done = await withIdempotency(
@@ -117,6 +118,7 @@ export class ManagerAssignmentsService {
           tx,
           scope,
           await this.findAssignment(tx, scope, employeeId, done.response.id, false),
+          principal,
         );
       });
     } catch (error) {
@@ -129,7 +131,7 @@ export class ManagerAssignmentsService {
     assignmentId: string,
     body: EndAssignmentBody,
   ): Promise<ManagerAssignmentDto> {
-    const { scope, actor } = this.caller.current();
+    const { scope, actor, principal } = this.caller.current();
     try {
       return await withTx(this.db, scope, actor, async (tx) => {
         await this.findAssignment(tx, scope, employeeId, assignmentId, true);
@@ -144,7 +146,7 @@ export class ManagerAssignmentsService {
             updatedAt: new Date(),
           },
         );
-        return await this.toManagerDto(tx, scope, updated);
+        return await this.toManagerDto(tx, scope, updated, principal);
       });
     } catch (error) {
       mapStructureDbError(error);
@@ -172,6 +174,7 @@ export class ManagerAssignmentsService {
     tx: DbTransaction,
     scope: TxScope,
     row: ManagerRow,
+    viewer: Principal,
   ): Promise<ManagerAssignmentDto> {
     const [m] = await tx
       .select({
@@ -183,12 +186,9 @@ export class ManagerAssignmentsService {
       })
       .from(employees)
       .where(scoped(scope).where(employees, eq(employees.id, row.managerEmployeeId)));
-    const manager: EmployeeRefDto = {
-      id: row.managerEmployeeId,
-      employeeNo: m?.employeeNo ?? '',
-      displayName: m ? displayNameOf(m) : '',
-      userId: m?.userId ?? null,
-    };
+    const manager = m
+      ? employeeRefFor(viewer, scope, m)
+      : { id: row.managerEmployeeId, employeeNo: '', displayName: '', userId: null };
     let projectName: string | null = null;
     if (row.projectId !== null) {
       const [p] = await tx

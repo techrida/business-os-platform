@@ -58,7 +58,7 @@ export class MyEmployeeController {
           ? await this.bank.listFor(tx, scope, row.id)
           : [];
         const today = kathmanduDateString(new Date());
-        const lineManager = await this.structure.lineManagerDto(tx, scope, row.id, today);
+        const lineManager = await this.structure.lineManagerDto(tx, scope, row.id, today, p);
         const directReportCount = (await this.line.directReportsOf(tx, scope, row.id, today))
           .length;
         return { employee, bankAccounts, lineManager, directReportCount };

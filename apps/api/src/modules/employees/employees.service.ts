@@ -214,6 +214,7 @@ export class EmployeesService {
         { tenantId: row.tenantId, organizationId: row.organizationId },
         [row.id],
         today,
+        principal,
       )
     ).get(row.id);
     const access = await this.departmentOf(tx, row);
@@ -400,6 +401,7 @@ export class EmployeesService {
           scope,
           rows.map((r) => r.id),
           today,
+          principal,
         );
         const items: EmployeeListItemDto[] = [];
         for (const row of rows) {
