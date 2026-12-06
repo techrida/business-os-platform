@@ -72,7 +72,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
 
   // @bos/pdf-viewer ships TypeScript source and a CSS file (no dist build), so Next compiles it.
-  transpilePackages: ['@bos/pdf-viewer'],
+  transpilePackages: ['@bos/bff-core', '@bos/pdf-viewer'],
 
   // `next build` type-checks only the app. The full tsconfig.json also covers e2e/ and the
   // test configs; the e2e specs import apps/workspace/e2e helpers, whose dependencies the
