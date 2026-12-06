@@ -18,7 +18,8 @@ const UploadStartSchema = z.object({
   uploadPath: z.string(),
 });
 
-const UPLOAD_PATH = /^\/v1\/payouts\/proof-files\/[0-9a-f-]{36}\/versions\/[0-9a-f-]{36}\/content$/i;
+const UPLOAD_PATH =
+  /^\/v1\/payouts\/proof-files\/[0-9a-f-]{36}\/versions\/[0-9a-f-]{36}\/content$/i;
 
 async function readBody(res: Response): Promise<unknown> {
   const text = await res.text();

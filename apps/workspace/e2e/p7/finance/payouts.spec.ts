@@ -31,7 +31,10 @@ async function recordPayment(page: Page, requestId: string, amount: string): Pro
   await page.getByRole('button', { name: 'Record payment', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Record payment' });
   await dialog.getByLabel('Reference', { exact: true }).fill(`E2E-${run}-${amount}`);
-  await dialog.getByLabel(/^Amount for /).first().fill(amount);
+  await dialog
+    .getByLabel(/^Amount for /)
+    .first()
+    .fill(amount);
   await dialog.getByLabel('Proof', { exact: true }).setInputFiles({
     name: `proof-${amount}.pdf`,
     mimeType: 'application/pdf',
@@ -163,9 +166,7 @@ test('E1 a bill is paid in two parts through recorded and confirmed payments', a
     await test.step('Finance confirms it from the recorded list; the request is part paid', async () => {
       await finance.goto('/payables/payouts?status=recorded');
       await expect(finance.getByRole('heading', { level: 1, name: 'Payments made' })).toBeVisible();
-      await expect(
-        finance.locator(`a[href="/payables/payouts/${first}"]`).first(),
-      ).toBeVisible();
+      await expect(finance.locator(`a[href="/payables/payouts/${first}"]`).first()).toBeVisible();
       await confirmPayment(finance, first);
       await finance.goto(`/payables/payment-requests/${requestId}`);
       await expect(finance.getByText('Partly paid', { exact: true }).first()).toBeVisible();

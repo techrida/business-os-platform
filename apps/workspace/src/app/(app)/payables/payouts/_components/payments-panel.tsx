@@ -27,9 +27,7 @@ export function PaymentsPanel(props: {
     );
   return (
     <Panel title="Payments">
-      <p>
-        {`Paid ${money(confirmedTotal(payouts))} of ${money(request.totalAmount)}`}
-      </p>
+      <p>{`Paid ${money(confirmedTotal(payouts))} of ${money(request.totalAmount)}`}</p>
       {request.closedShortAmount != null ? (
         <p>
           {`Closed short: ${money(request.closedShortAmount)}. ${request.closedShortReason ?? ''}`.trim()}

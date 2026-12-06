@@ -42,7 +42,7 @@ const account: CompanyBankAccount = {
   currency: 'NPR',
   status: 'active',
   retiredAt: null,
-} as CompanyBankAccount;
+};
 
 let mounted: Awaited<ReturnType<typeof mountForm>> | undefined;
 beforeEach(() => {
@@ -80,7 +80,10 @@ it('W8 the record dialog has its fields and refreshes instead of reloading', asy
     l.textContent?.trim(),
   );
   for (const label of ['Paid on', 'From account', 'Method', 'Reference', 'Amount', 'Proof'])
-    expect(labels.some((text) => text?.startsWith(label)), label).toBe(true);
+    expect(
+      labels.some((text) => text?.startsWith(label)),
+      label,
+    ).toBe(true);
   const amount = open!.querySelector<HTMLInputElement>(`input[name="amount.${LINE}"]`);
   expect(amount?.value).toBe('600.00');
   expect(open!.querySelector('input[type="file"]')?.getAttribute('accept')).toContain(

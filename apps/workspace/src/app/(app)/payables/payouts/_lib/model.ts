@@ -1,8 +1,4 @@
-import {
-  RecordPayoutBodySchema,
-  type PayoutStatus,
-  type RecordPayoutBody,
-} from '@bos/contracts';
+import { RecordPayoutBodySchema, type PayoutStatus, type RecordPayoutBody } from '@bos/contracts';
 import { Dec, formatKathmandu, postedAmount } from '@bos/locale';
 
 import type { BadgeTone } from '../../../procurement/orders/_lib/model';
@@ -76,7 +72,8 @@ export function readRecordPaymentForm(
     const [field, index] = issue.path;
     const line = typeof index === 'number' ? amounts[index] : undefined;
     if (field === 'lines' && line !== undefined) {
-      errors[`amount.${line.lineId}`] = 'Enter an amount above zero, with up to two decimal places.';
+      errors[`amount.${line.lineId}`] =
+        'Enter an amount above zero, with up to two decimal places.';
     } else if (typeof field === 'string') {
       errors[field] ??= FIELD_ERRORS[field] ?? 'Check this field.';
     }

@@ -11,7 +11,7 @@ vi.mock('@/lib/grants', () => ({
   getGrants: () => Promise.resolve(grants.live),
   hasGrant: (g: Map<string, string>, p: string) => g.has(p),
 }));
-const me = vi.hoisted(() => ({ id: '99999999-9999-4999-8999-999999999999' as string | null }));
+const me = vi.hoisted(() => ({ id: '99999999-9999-4999-8999-999999999999' }));
 vi.mock('@/lib/live-permissions', () => ({ getMeOrNull: () => Promise.resolve(me) }));
 const payoutsApi = vi.hoisted(() => ({ listPayouts: vi.fn(), getPayout: vi.fn() }));
 vi.mock('@/lib/api-payouts', () => payoutsApi);
@@ -148,7 +148,9 @@ beforeEach(() => {
 
 describe('payouts pages', () => {
   it('W5 the list shows its title, its empty state and the no-permission notice', async () => {
-    const list = textOf(renderToStaticMarkup(await ListPage({ searchParams: Promise.resolve({}) })));
+    const list = textOf(
+      renderToStaticMarkup(await ListPage({ searchParams: Promise.resolve({}) })),
+    );
     expect(list).toContain('Payments made');
     expect(list).toContain('No payments recorded yet.');
 

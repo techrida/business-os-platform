@@ -79,7 +79,10 @@ export async function recordPaymentAction(prev: ActionState, form: FormData): Pr
 type Command = 'confirm' | 'reject' | 'withdraw' | 'reverse';
 
 const COMMANDS: Record<Command, { permission: Permission; done: string }> = {
-  confirm: { permission: 'payables.payout.confirm', done: 'The payment was confirmed and numbered.' },
+  confirm: {
+    permission: 'payables.payout.confirm',
+    done: 'The payment was confirmed and numbered.',
+  },
   reject: { permission: 'payables.payout.confirm', done: 'The payment was rejected.' },
   withdraw: { permission: 'payables.payout.record', done: 'The payment was withdrawn.' },
   reverse: {
@@ -144,7 +147,12 @@ export async function closeShortAction(prev: ActionState, form: FormData): Promi
   if (!reason.ok) return { key, errors: { reason: reason.error } };
   const expectedVersion = Number(form.get('expectedVersion'));
   try {
-    await closeShortPaymentRequest(session, requestId, { expectedVersion, reason: reason.data }, key);
+    await closeShortPaymentRequest(
+      session,
+      requestId,
+      { expectedVersion, reason: reason.data },
+      key,
+    );
   } catch (err) {
     return refused(key, err);
   }

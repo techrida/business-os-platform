@@ -27,7 +27,10 @@ function sources(dir: string): string[] {
 
 it('W9 no payouts screen reloads the whole page', () => {
   const root = join(process.cwd(), 'src/app/(app)/payables');
-  const files = [...sources(join(root, 'payouts')), ...sources(join(root, 'payment-requests/[id]'))];
+  const files = [
+    ...sources(join(root, 'payouts')),
+    ...sources(join(root, 'payment-requests/[id]')),
+  ];
   const names = files.map((file) => relative(root, file).replaceAll('\\', '/'));
   // The walk reached the screens, so the rule below is not vacuous.
   expect(names).toEqual(

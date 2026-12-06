@@ -2,14 +2,7 @@
 
 import { PAYMENT_METHODS, type CompanyBankAccount } from '@bos/contracts';
 import { kathmanduDateString } from '@bos/locale';
-import {
-  useActionState,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 import {
   ActionDialog,
@@ -46,7 +39,11 @@ type Props = {
 export function RecordPaymentDialog(props: Props): ReactNode {
   const [generation, setGeneration] = useState(0);
   return (
-    <RecordPaymentForm key={generation} {...props} onDoneClosed={() => setGeneration((g) => g + 1)} />
+    <RecordPaymentForm
+      key={generation}
+      {...props}
+      onDoneClosed={() => setGeneration((g) => g + 1)}
+    />
   );
 }
 
@@ -56,14 +53,12 @@ export function RecordPaymentDialog(props: Props): ReactNode {
  */
 function DoneNote({ text, onGone }: { text: string; onGone: () => void }) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const gone = useRef(onGone);
-  gone.current = onGone;
   useEffect(() => {
     clearTimeout(timer.current);
     return () => {
-      timer.current = setTimeout(() => gone.current(), 0);
+      timer.current = setTimeout(onGone, 0);
     };
-  }, []);
+  }, [onGone]);
   return <p role="status">{text}</p>;
 }
 
@@ -74,10 +69,9 @@ function RecordPaymentForm({
   idempotencyKey,
   onDoneClosed,
 }: Props & { onDoneClosed: () => void }) {
-  const [state, formAction, pending] = useActionState<ActionState, FormData>(
-    recordPaymentAction,
-    { key: idempotencyKey },
-  );
+  const [state, formAction, pending] = useActionState<ActionState, FormData>(recordPaymentAction, {
+    key: idempotencyKey,
+  });
   const [proofs, setProofs] = useState<{ documentId: string; filename: string }[]>([]);
   const [uploading, setUploading] = useState(0);
   const [uploadProblems, setUploadProblems] = useState<string[]>([]);
@@ -101,7 +95,8 @@ function RecordPaymentForm({
     const room = MAX_PAYOUT_PROOFS - proofs.length;
     const found: string[] = [];
     const accepted = picked.slice(0, Math.max(room, 0));
-    if (picked.length > accepted.length) found.push(`You can add up to ${MAX_PAYOUT_PROOFS} files.`);
+    if (picked.length > accepted.length)
+      found.push(`You can add up to ${MAX_PAYOUT_PROOFS} files.`);
     for (const file of accepted) {
       const problem = proofProblem(file);
       if (problem !== null) {
@@ -162,7 +157,12 @@ function RecordPaymentForm({
             <input type="hidden" name="requestId" value={request.id} />
             <input type="hidden" name="idempotencyKey" value={state.key} />
             {proofs.map((p) => (
-              <input key={p.documentId} type="hidden" name="proofDocumentIds" value={p.documentId} />
+              <input
+                key={p.documentId}
+                type="hidden"
+                name="proofDocumentIds"
+                value={p.documentId}
+              />
             ))}
             {state.error ? (
               <Alert

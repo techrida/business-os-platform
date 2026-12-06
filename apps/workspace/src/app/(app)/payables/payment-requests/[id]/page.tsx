@@ -100,7 +100,9 @@ export default async function PaymentRequestPage({ params }: { params: Promise<{
   const byOpenItem = new Map(items.map((item) => [item.openItemId, item]));
   const lineLabel = (openItemId: string, index: number) => {
     const item = byOpenItem.get(openItemId);
-    const reference = item ? [item.billNumber, item.vendorInvoiceNo].filter(Boolean).join(' · ') : '';
+    const reference = item
+      ? [item.billNumber, item.vendorInvoiceNo].filter(Boolean).join(' · ')
+      : '';
     return reference || `Bill ${index + 1} of ${request.lines.length}`;
   };
   const payable =
