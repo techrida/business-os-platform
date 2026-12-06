@@ -71,6 +71,8 @@ describe('webhook rules', () => {
     expect(answerError(503, 'busy')).toBe('Receiver answered 503: busy');
     expect(answerError(500, '')).toBe('Receiver answered 500');
     expect(answerError(500, 'y'.repeat(5000))).toHaveLength(2048);
+    // Postgres text cannot hold a zero byte; a receiver's answer may carry one.
+    expect(answerError(502, 'bad\u0000gate')).toBe('Receiver answered 502: badgate');
   });
 
   it('U3 describes a failure without quoting the address', () => {

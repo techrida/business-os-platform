@@ -367,6 +367,9 @@ describe('WebhookDrainer', () => {
     const b = await dueDelivery(B, { secret: OTHER });
     await drainerWith().drainOnce();
     expect(post).toHaveBeenCalledTimes(2);
+    expect(
+      new Set(post.mock.calls.map((call) => received(call).headers['X-BOS-Delivery'])),
+    ).toEqual(new Set([a.id, b.id]));
     const t = Math.floor(T0.getTime() / 1000);
     for (const call of post.mock.calls) {
       const { body, headers } = received(call);
@@ -426,6 +429,27 @@ describe('WebhookDrainer', () => {
     });
     expect(notify.notifyRole).not.toHaveBeenCalled();
     expect(alerts.raise).not.toHaveBeenCalled();
+  });
+
+  it('D12 a waiting delivery of an event type the webhook dropped is ended, not sent', async () => {
+    const { subId, id } = await dueDelivery(A);
+    // After the fan-out the webhook stops listening to approval.decided (review finding: payload disclosure).
+    // approval.decided is the only subscribable type today; the database has no check on type names.
+    await withTx(db, A.scope, systemActor('webhooks-test'), async (tx) => {
+      await tx
+        .update(webhookSubscriptions)
+        .set({ eventTypes: ['webhook.test'] })
+        .where(eq(webhookSubscriptions.id, subId));
+    });
+    await drainerWith().drainOnce();
+    expect(post).not.toHaveBeenCalled();
+    expect(await rowOf(id)).toMatchObject({
+      status: 'dead',
+      last_error: 'The webhook stopped listening to this event type before this delivery was sent.',
+    });
+    expect(notify.notifyRole).not.toHaveBeenCalled();
+    expect(alerts.raise).not.toHaveBeenCalled();
+    expect((await subRowOf(subId)).consecutive_failures).toBe(0);
   });
 
   it("D11 a slow tenant does not age the next tenant's claims (R-75)", async () => {

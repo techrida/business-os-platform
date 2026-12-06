@@ -188,7 +188,7 @@ describe('WebhookFanout', () => {
     const sub = await addSub(A);
     await publish(A2.scope);
     await publish(B.scope);
-    await fanout.sweep(new Date());
+    await expect(fanout.sweep(new Date())).resolves.toMatchObject({ failedTenants: 0 });
     expect(await deliveriesOf(sub)).toEqual([]);
   });
 
@@ -216,7 +216,8 @@ describe('WebhookFanout', () => {
     const second = await addSub(A);
     await publish(A.scope);
     const t = new Date();
-    await Promise.all([fanout.sweep(t), fanout.sweep(t)]);
+    const runs = await Promise.all([fanout.sweep(t), fanout.sweep(t)]);
+    for (const run of runs) expect(run.failedTenants).toBe(0);
     expect(await deliveriesOf(first)).toHaveLength(1);
     expect(await deliveriesOf(second)).toHaveLength(1);
   });
