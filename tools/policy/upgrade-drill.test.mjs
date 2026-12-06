@@ -87,3 +87,12 @@ test('names every step of the error table', () => {
   // role-probe-absent, -nobypass, -nogrant and -correct are built from the state name.
   assert.ok(script.includes('STEP="role-probe-'));
 });
+
+test('the sink image is pinned and no drill container publishes a port', () => {
+  const images = compose.split('\n').filter((line) => /image:\s*(axllent\/mailpit|valkey\/valkey)/.test(line));
+  assert.equal(images.length, 2);
+  for (const line of images) assert.match(line, /@sha256:[0-9a-f]{64}/, line.trim());
+  for (const line of commands.filter((l) => /\b(docker|compose) run\b/.test(l))) {
+    assert.doesNotMatch(line, /\s-p\s|--publish/, line.trim());
+  }
+});
