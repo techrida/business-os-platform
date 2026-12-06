@@ -837,4 +837,19 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       posting.release();
     }
   });
+
+  it("accepts a line inserted after a savepoint in the journal's transaction", async () => {
+    const { scope, a, b } = await twoAccounts();
+    const header = { date: DATE, generation: 1 };
+    await expect(
+      inTx(app, scope, async (c) => {
+        const journal = await insertJournal(c, scope);
+        await c.query('SAVEPOINT lines');
+        await insertLine(c, scope, journal, 1, dr(a, '100.00'), header);
+        await insertLine(c, scope, journal, 2, cr(b, '100.00'), header);
+        await c.query('RELEASE SAVEPOINT lines');
+        return journal;
+      }),
+    ).resolves.toEqual(expect.any(String));
+  });
 });
