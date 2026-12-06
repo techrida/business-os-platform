@@ -242,6 +242,8 @@ test('first release: writes a deterministic bundle, images.txt and SHA256SUMS', 
 
   const notes = fs.readFileSync(path.join(stage, 'RELEASE.md'), 'utf8');
   assert.match(notes, /^# Business OS v0\.1\.0$/m);
+  assert.match(notes, /^- Security checklist \(OWASP ASVS Level 2\): not filled <!-- Release author: /m);
+  assert.match(notes, /asvs-v0\.1\.0\.md/);
   assert.match(notes, /^Destructive migrations: none$/m);
   assert.match(notes, /First release: all migrations\.\n\n- `0000_a\.sql`\n\n/);
   assert.doesNotMatch(notes, /_journal/);
