@@ -191,19 +191,19 @@ describe('Sidebar navigation', () => {
     mounted = await mountForm(
       <Sidebar user={user} permissions={saved(['ar.read', 'procurement.sourcing'], ['sales'])} />,
     );
-    expect(navLabels()).toEqual(expect.arrayContaining(['Receivables', 'Requests for quotation']));
+    expect(navLabels()).toEqual(expect.arrayContaining(['Receivables', 'RFQs']));
     await mounted.unmount();
     // The Founder holds every default; a saved list without settings or sourcing grants hides them.
     mounted = await mountForm(
       <Sidebar user={user} permissions={saved(['customer.read'], ['founder'])} />,
     );
     expect(navLabels()).not.toContain('Settings');
-    expect(navLabels()).not.toContain('Requests for quotation');
+    expect(navLabels()).not.toContain('RFQs');
     expect(navLabels()).toContain('Customers');
   });
 
   it('uses the role defaults only when /v1/me fails', async () => {
     mounted = await mountForm(<Sidebar user={user} permissions={saved(null, ['founder'])} />);
-    expect(navLabels()).toEqual(expect.arrayContaining(['Settings', 'Requests for quotation']));
+    expect(navLabels()).toEqual(expect.arrayContaining(['Settings', 'RFQs']));
   });
 });

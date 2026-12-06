@@ -121,7 +121,8 @@ export function visibleGroups(
         // A hub: shown when one of its tabs is, linked to the first; its own permission is not asked.
         const tabs = visibleTabs(item.id, grants);
         if (tabs.length === 0) return [];
-        return [{ ...item, href: tabs[0]?.href ?? item.href }];
+        // `owns` keeps only the tabs this person may open, so the menu search cannot find a hub by another tab.
+        return [{ ...item, href: tabs[0]?.href ?? item.href, owns: tabs.map((tab) => tab.href) }];
       }
       const allowed =
         item.permission === undefined ||
@@ -156,7 +157,13 @@ export function ownsPath(href: string, pathname: string): boolean {
   );
 }
 
-/** Filter already-authorized, built navigation by group or destination name. */
+/** The labels of a hub's tabs listed in its `owns` (after visibleGroups, the tabs the person may open). */
+const tabLabels = (item: NavItem): string[] =>
+  ALL_NAV_TABS.filter(
+    (tab) => tab.entry === item.id && (item.owns?.includes(tab.href) ?? false),
+  ).map((tab) => tab.label);
+
+/** Filter already-authorized, built navigation by group, destination or hub tab name. A tab match returns its hub. */
 export function searchNavGroups(groups: readonly NavGroup[], query: string): readonly NavGroup[] {
   const term = query.trim().toLowerCase();
   return groups
@@ -165,7 +172,9 @@ export function searchNavGroups(groups: readonly NavGroup[], query: string): rea
       items: group.items.filter(
         (item) =>
           isBuilt(item) &&
-          (group.label.toLowerCase().includes(term) || item.label.toLowerCase().includes(term)),
+          (group.label.toLowerCase().includes(term) ||
+            item.label.toLowerCase().includes(term) ||
+            tabLabels(item).some((label) => label.toLowerCase().includes(term))),
       ),
     }))
     .filter((group) => group.items.length > 0);
