@@ -349,3 +349,46 @@ describe('E5 an exit dated in the future waits; a past one exits at once; the lo
     ).toMatchObject({ status: 409, code: 'employee_status_invalid' });
   });
 });
+
+describe('E6 a login links to one live record and unlinks', () => {
+  it('refuses a portal login and another entity staff, links a staff login once, then unlinks it', async () => {
+    const party = await createParty(appPool, { tenantId: scopeA1.tenantId, kind: 'customer' });
+    const portal = (
+      await createPortalUser(appPool, { tenantId: scopeA1.tenantId, idpOrgId: party.idpOrgId })
+    ).userId;
+    const otherEntityStaff = (await createStaffUser(appPool, { ...scopeA2, idpOrgId })).userId;
+    const staff = (await createStaffUser(appPool, { ...scopeA1, idpOrgId })).userId;
+    const record = await insertEmployee(scopeA1);
+    const second = await insertEmployee(scopeA1);
+
+    for (const userId of [portal, otherEntityStaff]) {
+      expect(
+        await refusal(() =>
+          service.linkUser(record.id, { expectedVersion: record.version, userId }),
+        ),
+      ).toMatchObject({ status: 409, code: 'user_not_staff_of_entity' });
+    }
+
+    const linked = await service.linkUser(record.id, {
+      expectedVersion: record.version,
+      userId: staff,
+    });
+    expect(linked.userId).toBe(staff);
+    expect(await auditEvents(record.id, 'employee.user')).toEqual([
+      { action: 'employee.user.linked', meta: { userId: staff } },
+    ]);
+
+    expect(
+      await refusal(() =>
+        service.linkUser(second.id, { expectedVersion: second.version, userId: staff }),
+      ),
+    ).toMatchObject({ status: 409, code: 'user_already_linked' });
+
+    const unlinked = await service.unlinkUser(record.id, linked.version!);
+    expect(unlinked.userId).toBeNull();
+    expect((await auditEvents(record.id, 'employee.user')).map((e) => e.action)).toEqual([
+      'employee.user.linked',
+      'employee.user.unlinked',
+    ]);
+  });
+});
