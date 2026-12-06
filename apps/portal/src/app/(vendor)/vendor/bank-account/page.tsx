@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { notFound, redirect } from 'next/navigation';
 
 import pageStyles from '@/components/portal/page.module.css';
+import { PortalTabs } from '@/components/portal/portal-tabs';
+import { accountTabs } from '@/components/vendor/account-tabs';
 import { VendorNoAccess } from '@/components/vendor/vendor-no-access';
 import { getVendorOnboarding } from '@/lib/api.vendor';
 import { getSession } from '@/lib/session';
@@ -39,6 +41,7 @@ export default async function BankAccountPage() {
           use it.
         </p>
       </div>
+      <PortalTabs label="Account" tabs={accountTabs(onboarding.data.capability)} />
       <BankForm idempotencyKey={key} />
     </main>
   );
