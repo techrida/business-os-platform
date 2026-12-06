@@ -10,6 +10,8 @@ import { fail, ok, type ActionState } from '../../action-state';
 import { describeError } from '../../admin-errors';
 import { requireSection } from '../../guard';
 
+const BAD_MONTHS = 'Enter a whole number of months from 1 to 600, or leave it empty.';
+
 /** A text field's value; a missing field or a file reads as empty. */
 const text = (value: FormDataEntryValue | null): string => (typeof value === 'string' ? value : '');
 
@@ -24,12 +26,15 @@ export async function saveRetentionAction(
   const session = await requireSection('people.retention');
   const parsedClass = RetentionDataClassSchema.safeParse(formData.get('dataClass'));
   if (!parsedClass.success) return fail('Unknown data class.');
-  const rawMonths = text(formData.get('months')).trim();
+  // Only a months field that was sent and is empty clears the period; a post without one changes nothing.
+  const sentMonths = formData.get('months');
+  if (typeof sentMonths !== 'string') return fail(BAD_MONTHS);
+  const rawMonths = sentMonths.trim();
   let months: number | null = null;
   if (rawMonths !== '') {
     months = Number(rawMonths);
     if (!Number.isInteger(months) || months < 1 || months > 600) {
-      return fail('Enter a whole number of months from 1 to 600, or leave it empty.', {
+      return fail(BAD_MONTHS, {
         months: rawMonths,
       });
     }
