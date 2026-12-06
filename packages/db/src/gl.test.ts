@@ -25,7 +25,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { checkAudit } from './check-audit.js';
 import { checkRls, describeRlsViolations } from './check-rls.js';
 import { checkTenancy, describeViolations } from './check-tenancy.js';
-import { createTenantWithEntity } from './testing/fixtures.js';
+import { createStaffUser, createTenantWithEntity } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 const GL_TABLES = [
@@ -276,6 +276,43 @@ async function post(
 async function twoAccounts(): Promise<{ scope: Scope; a: string; b: string }> {
   const scope = await newScope();
   return { scope, a: await insertAccount(scope), b: await insertAccount(scope) };
+}
+
+/** A fresh tenant whose period Shrawan 2083 (2026-07-17 to 2026-08-16) is hard-closed, with books in `state`. */
+async function closedPeriod(
+  state: 'live' | 'trial',
+): Promise<{ scope: Scope; fiscalPeriodId: string }> {
+  const { tenantId, organizationId, idpOrgId } = await createTenantWithEntity(app);
+  const { userId } = await createStaffUser(app, { tenantId, organizationId, idpOrgId });
+  const scope = { tenantId, organizationId };
+  const fiscalPeriodId = await inTx(app, scope, async (c) => {
+    const year = firstId(
+      await c.query<{ id: string }>(
+        `INSERT INTO app.fiscal_years (tenant_id, organization_id, label, start_date, end_date)
+          VALUES ($1, $2, '2083/84', '2026-07-17', '2027-07-16') RETURNING id`,
+        [tenantId, organizationId],
+      ),
+    );
+    const period = firstId(
+      await c.query<{ id: string }>(
+        `INSERT INTO app.fiscal_periods (tenant_id, organization_id, fiscal_year_id, period_no, bs_year, bs_month,
+            name, start_date, end_date, status, soft_closed_at, soft_closed_by, hard_closed_at, hard_closed_by)
+          VALUES ($1, $2, $3, 1, 2083, 4, 'Shrawan 2083', '2026-07-17', '2026-08-16', 'hard_closed', now(), $4,
+            now(), $4)
+          RETURNING id`,
+        [tenantId, organizationId, year, userId],
+      ),
+    );
+    await c.query(
+      `INSERT INTO app.gl_books (tenant_id, organization_id, state, current_generation, opened_at, opened_by)
+        VALUES ($1, $2, $3, 1, now(), $4)
+        ON CONFLICT (tenant_id, organization_id) DO UPDATE SET state = EXCLUDED.state, current_generation = 1,
+          opened_at = EXCLUDED.opened_at, opened_by = EXCLUDED.opened_by`,
+      [tenantId, organizationId, state, userId],
+    );
+    return period;
+  });
+  return { scope, fiscalPeriodId };
 }
 
 beforeAll(async () => {
@@ -566,5 +603,14 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
         insertLine(c, scope, journal, 3, dr(a, '10.00'), { date: DATE, generation: 1 }),
       ),
     ).rejects.toMatchObject(check('journal_lines_same_transaction_check'));
+  });
+
+  it('refuses a journal in a hard-closed period of live books', async () => {
+    const { scope, fiscalPeriodId } = await closedPeriod('live');
+    const a = await insertAccount(scope);
+    const b = await insertAccount(scope);
+    await expect(
+      post(scope, [dr(a, '100.00'), cr(b, '100.00')], { date: '2026-07-20', fiscalPeriodId }),
+    ).rejects.toMatchObject(check('journals_period_guard_check'));
   });
 });
