@@ -50,6 +50,8 @@ let templateId = '';
 let versionId = '';
 /** Y1's cycle, opened in Y3. */
 let cycleId = '';
+/** The notices Y3's open sent (vitest clears mocks between tests). */
+let openNotices: Parameters<PerformanceWorld['notify']['notifyUser']>[1][] = [];
 
 const reviewsOf = async (id: string) =>
   withTx(
@@ -144,6 +146,7 @@ describe('performance cycles', () => {
     await w.setManager(w.e2.employeeId, w.m.employeeId, '2026-12-20');
     w.notify.notifyUser.mockClear();
     const opened = await w.cycles.open(cycleId, { expectedVersion: await versionOf(cycleId) });
+    openNotices = w.notify.notifyUser.mock.calls.map(([, n]) => n);
     expect(opened.status).toBe('self_review');
     expect(opened.openedAt).not.toBeNull();
     const reviews = await reviewsOf(cycleId);
@@ -161,7 +164,7 @@ describe('performance cycles', () => {
   });
 
   it('Y4 open tells each participant with a login', () => {
-    const calls = w.notify.notifyUser.mock.calls.map(([, n]) => n);
+    const calls = openNotices;
     expect(calls).toHaveLength(2);
     expect(calls.map((n) => n.userId).sort()).toEqual([w.e1.userId, w.e2.userId].sort());
     for (const n of calls) {
