@@ -136,6 +136,16 @@ describe('priceCreditNote', () => {
     });
   });
 
+  it("a credit note line keeps its original line's catalogue item", () => {
+    const item = '00000000-0000-4000-8000-0000000000c1';
+    const original = asOriginal(golden());
+    const lines = original.lines.map((l, i) => (i === 0 ? { ...l, catalogItemId: item } : l));
+    const note = priceCreditNote({ ...original, lines }, periods, [
+      { originalLineNo: 1, quantity: '1' },
+    ]);
+    expect(note.lines[0]?.catalogItemId).toBe(item);
+  });
+
   it('refuses a quantity above the original line and a line the original does not have', () => {
     const original = asOriginal(golden());
     expect(() =>

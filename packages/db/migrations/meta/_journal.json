@@ -1333,6 +1333,20 @@
       "breakpoints": true
     },
     {
+      "idx": 910,
+      "version": "7",
+      "when": 1783000001910,
+      "tag": "0910_order_invoice_lines_catalog_item",
+      "breakpoints": true
+    },
+    {
+      "idx": 911,
+      "version": "7",
+      "when": 1783000001911,
+      "tag": "0911_sales_order_lines_freeze",
+      "breakpoints": true
+    },
+    {
       "idx": 920,
       "version": "7",
       "when": 1783000001920,
