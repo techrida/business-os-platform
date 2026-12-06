@@ -326,3 +326,43 @@ describe('remove a contact (C31)', () => {
     expect(errorOf(edit.body).code).toBe('contact_removed');
   });
 });
+
+describe('reminder opt-out (C31)', () => {
+  it('sets the reminder opt-out with a reason, for a finance grant only', async () => {
+    const customer = await createCustomer();
+    as(a, 'finance');
+    const v = customer.version;
+
+    const noReason = await putOptOut(customer.id, { optOut: true, expectedVersion: v });
+    expect(noReason.status, JSON.stringify(noReason.body)).toBe(400);
+    expect(errorOf(noReason.body).code).toBe('opt_out_reason_required');
+
+    const set = await putOptOut(customer.id, {
+      optOut: true,
+      reason: 'Pays by standing order',
+      expectedVersion: v,
+    });
+    expect(set.status, JSON.stringify(set.body)).toBe(200);
+    expect(set.body).toEqual({
+      remindersOptOut: true,
+      remindersOptOutReason: 'Pays by standing order',
+    });
+
+    const detail = await request(baseUrl).get(`/v1/customers/${customer.id}`);
+    expect(detail.status, JSON.stringify(detail.body)).toBe(200);
+    expect(detail.body).toMatchObject({
+      remindersOptOut: true,
+      remindersOptOutReason: 'Pays by standing order',
+      can: { optOutReminders: true },
+    });
+    expect(await auditActions(customer.id)).toContain('customer.reminders_opt_out_changed');
+
+    const cleared = await putOptOut(customer.id, { optOut: false, expectedVersion: v + 1 });
+    expect(cleared.status, JSON.stringify(cleared.body)).toBe(200);
+    expect(cleared.body).toEqual({ remindersOptOut: false, remindersOptOutReason: null });
+
+    as(a, 'sales');
+    const sales = await putOptOut(customer.id, { optOut: false, expectedVersion: v + 2 });
+    expect(sales.status, JSON.stringify(sales.body)).toBe(403);
+  });
+});
