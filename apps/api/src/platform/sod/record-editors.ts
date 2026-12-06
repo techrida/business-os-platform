@@ -46,7 +46,13 @@ export const RecordEditors: {
           recordEditors.subjectId,
           recordEditors.userId,
         ],
-        set: { lastEditAt: now, editCount: sql`${recordEditors.editCount} + 1`, updatedAt: now },
+        // GREATEST keeps last_edit_at >= first_edit_at even when this server's clock is behind the one that
+        // noted the first edit; otherwise the CHECK would roll back the whole draft save.
+        set: {
+          lastEditAt: sql`GREATEST(${recordEditors.lastEditAt}, excluded.last_edit_at)`,
+          editCount: sql`${recordEditors.editCount} + 1`,
+          updatedAt: now,
+        },
       })
       .returning({ id: recordEditors.id, editCount: recordEditors.editCount });
     // Only a person's first edit of the version is a business event; repeats move the ignored columns only.
