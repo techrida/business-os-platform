@@ -7,6 +7,7 @@ import {
   EmployeeDtoSchema,
   ListEmployeesQuerySchema,
 } from './employees.js';
+import { MY_WORK_TILE_KEYS, MyEmployeeDtoSchema, WorkSummaryDtoSchema } from './me.js';
 
 describe('employee contracts', () => {
   it('C1 the create body refuses what HR must not save', () => {
@@ -86,5 +87,14 @@ describe('employee contracts', () => {
     expect(ListEmployeesQuerySchema.parse({ incomplete: 'true' }).incomplete).toBe('true');
     expect(ListEmployeesQuerySchema.safeParse({ incomplete: 'yes' }).success).toBe(false);
     expect(ListEmployeesQuerySchema.parse({})).toMatchObject({ limit: 50, offset: 0 });
+  });
+
+  it('C4 my record and the work summary parse with no employee', () => {
+    const myRecord = { employee: null, bankAccounts: [], lineManager: null, directReportCount: 0 };
+    expect(MyEmployeeDtoSchema.parse(myRecord)).toEqual(myRecord);
+    const summary = { employeeId: null, tiles: [], team: null };
+    expect(WorkSummaryDtoSchema.parse(summary)).toEqual(summary);
+    expect(MY_WORK_TILE_KEYS[0]).toBe('profile');
+    expect(MY_WORK_TILE_KEYS).toHaveLength(9);
   });
 });
