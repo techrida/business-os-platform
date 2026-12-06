@@ -684,6 +684,7 @@ describe('vendor portal allow-list DTOs', () => {
       },
     ],
     file: null,
+    acknowledgement: { versionNo: 2, state: 'awaiting', promisedOn: null, acknowledgedAt: null },
   };
   const bill = {
     id: id(21),
