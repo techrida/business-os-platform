@@ -315,4 +315,30 @@ describe('DocumentTemplatesService', () => {
       (await refusal(run((s) => s.publish(t.id, { expectedVersion: t.version }), inB))).status,
     ).toBe(404);
   });
+
+  it('defaultTemplate and snapshotOf', async () => {
+    const t = await published({ layout: 'tinted', name: 'Snapshot source' });
+    const d = await run((s) => s.setDefault(t.id, { expectedVersion: t.version }));
+    const service = makeService();
+    const [dto, snapshot] = await withTx(
+      db,
+      scopeA,
+      systemActor('test'),
+      async (tx) =>
+        [
+          await service.defaultTemplate(tx, scopeA, 'quotation', null),
+          await service.snapshotOf(tx, scopeA, t.id),
+        ] as const,
+      READ_ONLY,
+    );
+    expect(dto).toEqual(d);
+    expect(snapshot).toEqual({
+      templateId: t.id,
+      name: 'Snapshot source',
+      layout: 'tinted',
+      blocks: t.blocks,
+      signatureBlock: t.signatureBlock,
+      takenAt: NOW.toISOString(),
+    });
+  });
 });
