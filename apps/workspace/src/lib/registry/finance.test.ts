@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 
 import { FINANCE_NAV, FINANCE_NAV_TABS, FINANCE_SETTINGS } from './finance';
 
-// names/finance/ui.md 1a, 1b and 1c (F00): declared now, shown only when each owning unit ships its page.
+// names/finance/ui.md 1a, 1b and 1c (F00): declared now, shown only when each owning unit ships its page. The two
+// core.tax tabs (VAT return, TDS) are F21's and F20's, added once X-U02 creates the core.tax hub (R-72).
 const NAV_IDS = ['finance.bank', 'finance.ledger', 'finance.assets', 'finance.period-close'];
 const TAB_IDS = [
   'finance.payments.vendor',
@@ -11,8 +12,6 @@ const TAB_IDS = [
   'finance.payments.due',
   'finance.payments.aging',
   'finance.payments.batches',
-  'finance.tax.vat-return',
-  'finance.tax.tds',
   'finance.bank.accounts',
   'finance.bank.statements',
   'finance.bank.reconciliations',
