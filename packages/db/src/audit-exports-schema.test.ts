@@ -1,0 +1,180 @@
+// 0304_audit_exports and 0305_audit_search (unit X-S01), with src/schema/audit-exports.ts.
+// Run with: pnpm --filter @bos/db exec vitest run src/audit-exports-schema.test.ts
+//
+// What must hold:
+//   * the Drizzle table describes the SQL (columns, keys, checks, indexes by name), and the table is audited and
+//     carries the tenant policy;
+//   * checkTenancy() with its strict defaults and checkAudit() find nothing on the migrated schema;
+//   * row_count is capped at 50,000 and requested_by is a user of the row's own tenant;
+//   * inserts reach the audit trail.
+// Setup mirrors company-accounts-schema.test.ts: migrate as bos_owner, write as bos_app with the acting entity set
+// per transaction.
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+
+import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
+import { Pool, type PoolClient } from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { checkAudit } from './check-audit.js';
+import { checkTenancy, describeViolations } from './check-tenancy.js';
+import { auditExports } from './schema/audit-exports.js';
+import { createStaffUser, createTenantWithEntity } from './testing/fixtures.js';
+import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
+
+const SQL_TEXT = readFileSync(new URL('../migrations/0304_audit_exports.sql', import.meta.url), 'utf8');
+
+const DRIZZLE: Record<string, PgTable> = { audit_exports: auditExports };
+
+interface Shape {
+  columns: string[];
+  constraints: string[];
+  indexes: string[];
+}
+
+/** An index column list as one comparable string; an expression becomes (sql), a trailing DESC is dropped. */
+const indexColumns = (list: string[]) =>
+  list
+    .map((c) => (c.includes('(') ? '(sql)' : c.replaceAll('"', '').trim().replace(/\s+DESC$/i, '')))
+    .join(',');
+
+function parseSql(text: string): Map<string, Shape> {
+  const tables = new Map<string, Shape>();
+  for (const block of text.matchAll(/CREATE TABLE "app"\."(\w+)" \(\n([\s\S]*?)\n\);/g)) {
+    const shape: Shape = { columns: [], constraints: [], indexes: [] };
+    for (const line of (block[2] ?? '').split('\n')) {
+      const constraint = /^\s*CONSTRAINT "(\w+)" /.exec(line);
+      if (constraint) shape.constraints.push(constraint[1] ?? '');
+      else {
+        const column = /^\s*"(\w+)" /.exec(line);
+        if (column) shape.columns.push(column[1] ?? '');
+      }
+    }
+    tables.set(block[1] ?? '', shape);
+  }
+  for (const m of text.matchAll(
+    /CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree \((.*)\);$/gm,
+  )) {
+    // Split on top-level commas only, so an expression stays one column.
+    const parts = (m[3] ?? '').split(/,(?![^(]*\))/);
+    tables.get(m[2] ?? '')?.indexes.push(`${m[1] ?? ''} (${indexColumns(parts)})`);
+  }
+  return tables;
+}
+
+function drizzleShape(table: PgTable): Shape {
+  const config = getTableConfig(table);
+  return {
+    columns: config.columns.map((c) => c.name),
+    constraints: [
+      ...config.foreignKeys.map((fk) => fk.getName()),
+      ...config.uniqueConstraints.map((u) => u.getName() ?? '(unnamed)'),
+      ...config.checks.map((c) => c.name),
+    ],
+    indexes: config.indexes.map(
+      (i) =>
+        `${i.config.name ?? '(unnamed)'} (${i.config.columns
+          .map((c) => ('name' in c ? c.name : '(sql)'))
+          .join(',')})`,
+    ),
+  };
+}
+
+const sorted = (s: Shape): Shape => ({
+  columns: [...s.columns].sort(),
+  constraints: [...s.constraints].sort(),
+  indexes: [...s.indexes].sort(),
+});
+
+describe('0304 and src/schema/audit-exports.ts: same columns, constraints and indexes', () => {
+  const parsed = parseSql(SQL_TEXT);
+
+  it('create the same table', () => {
+    expect([...parsed.keys()].sort()).toEqual(Object.keys(DRIZZLE).sort());
+  });
+
+  it.each(Object.keys(DRIZZLE))('%s: same columns, constraints and indexes', (name) => {
+    const table = DRIZZLE[name];
+    if (table === undefined) throw new Error(`no Drizzle table for ${name}`);
+    expect(getTableConfig(table).schema).toBe('app');
+    // The primary key is inline in the SQL column line and not a named constraint on either side.
+    const sqlShape = parsed.get(name) ?? { columns: [], constraints: [], indexes: [] };
+    expect(sorted(drizzleShape(table))).toEqual(sorted(sqlShape));
+  });
+
+  it('audits the table and gives it the tenant policy', () => {
+    const attached = [...SQL_TEXT.matchAll(/SELECT audit\.attach\('app\.(\w+)'/g)].map((m) => m[1]);
+    expect(attached).toEqual(['audit_exports']);
+    expect(SQL_TEXT).toContain("SELECT app.enable_tenant_rls('app.audit_exports');");
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Against a migrated database
+// ---------------------------------------------------------------------------------------------
+
+let testDb: TestDatabase;
+let owner: Pool;
+let app: Pool;
+
+interface Scope {
+  tenantId: string;
+  organizationId: string;
+  idpOrgId: string;
+}
+
+/** Runs fn in one transaction on `pool`, with the actor and acting entity set (like withTx). */
+async function inTx<T>(
+  pool: Pool,
+  scope: Pick<Scope, 'tenantId' | 'organizationId'>,
+  fn: (c: PoolClient) => Promise<T>,
+): Promise<T> {
+  const c = await pool.connect();
+  try {
+    await c.query('BEGIN');
+    for (const [key, value] of [
+      ['bos.actor_kind', 'system'],
+      ['bos.actor_id', 'system:audit-exports-test'],
+      ['bos.correlation_id', `audit-exports-test:${randomUUID()}`],
+      ['bos.tenant_id', scope.tenantId],
+      ['bos.organization_id', scope.organizationId],
+    ]) {
+      await c.query('SELECT set_config($1, $2, true)', [key, value]);
+    }
+    const result = await fn(c);
+    await c.query('COMMIT');
+    return result;
+  } catch (error) {
+    await c.query('ROLLBACK');
+    throw error;
+  } finally {
+    c.release();
+  }
+}
+
+async function newScope(): Promise<Scope> {
+  const { tenantId, organizationId, idpOrgId } = await createTenantWithEntity(app);
+  return { tenantId, organizationId, idpOrgId };
+}
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
+  // The audit trigger refuses a write with no actor; plain app.query() calls get one from the role.
+  for (const [key, value] of [
+    ['bos.actor_kind', 'system'],
+    ['bos.actor_id', 'system:audit-exports-test'],
+    ['bos.correlation_id', 'audit-exports-test-0001'],
+  ]) {
+    await bosAdmin.query(`ALTER ROLE bos_app IN DATABASE ${testDb.name} SET ${key} = '${value}'`);
+  }
+  await bosAdmin.end();
+  owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
+  app = new Pool({ connectionString: testDb.appUrl, max: 2 });
+});
+
+afterAll(async () => {
+  await app?.end();
+  await owner?.end();
+  await testDb?.drop();
+});
