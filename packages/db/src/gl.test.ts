@@ -546,4 +546,15 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       ).rejects.toMatchObject(DENIED);
     }
   });
+
+  it('refuses them by trigger too, even for the owner (23514)', async () => {
+    const { scope, a, b } = await twoAccounts();
+    const journal = await post(scope, [dr(a, '100.00'), cr(b, '100.00')]);
+    await expect(
+      owner.query(`UPDATE app.journals SET memo = 'x' WHERE id = $1`, [journal]),
+    ).rejects.toMatchObject(check('journals_append_only'));
+    await expect(
+      owner.query('DELETE FROM app.journal_lines WHERE journal_id = $1', [journal]),
+    ).rejects.toMatchObject(check('journal_lines_append_only'));
+  });
 });
