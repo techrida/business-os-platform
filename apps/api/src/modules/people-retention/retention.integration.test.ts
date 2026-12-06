@@ -130,3 +130,51 @@ describe('the retention run with every period empty', () => {
     expect(await inTx(w, (tx) => w.service.isSet(tx, w.scope, 'checkin_photo'))).toBe(true);
   });
 });
+
+describe('the retention run with a period set', () => {
+  it('N3 a set period calls its handlers with the cut-off and records the count', async () => {
+    const w = await newWorld();
+    const handler = new FakeHandler('fake.photo', 'checkin_photo', 3);
+    w.service.registerHandler(handler);
+    await setRetention(db, w.scope, w.userId, 'checkin_photo', 6);
+    await run(w);
+    expect(handler.calls).toEqual(['2026-06-05']);
+    const rows = await runRows(w);
+    expect(rowOf(rows, 'checkin_photo')).toMatchObject({
+      outcome: 'purged',
+      retention_months: 6,
+      cut_off: '2026-06-05',
+      purged_count: 3,
+      detail: { 'fake.photo': 3 },
+    });
+    const others = rows.filter((r) => r.data_class !== 'checkin_photo');
+    expect(others).toHaveLength(5);
+    for (const r of others) expect(r.outcome).toBe('not_set');
+  });
+
+  it('N4 a second run on the same day changes nothing', async () => {
+    const w = await newWorld();
+    const handler = new FakeHandler('fake.photo', 'checkin_photo', 3);
+    w.service.registerHandler(handler);
+    await setRetention(db, w.scope, w.userId, 'checkin_photo', 6);
+    await run(w);
+    await run(w);
+    expect(await runRows(w)).toHaveLength(6);
+    expect(handler.calls).toHaveLength(1);
+    expect(await jobRunCount(w)).toBe(1);
+  });
+
+  it('N5 a set period with nothing due writes nothing_due', async () => {
+    const w = await newWorld();
+    w.service.registerHandler(new FakeHandler('fake.punches', 'raw_punches', 0));
+    await setRetention(db, w.scope, w.userId, 'raw_punches', 12);
+    await run(w);
+    expect(rowOf(await runRows(w), 'raw_punches')).toMatchObject({
+      outcome: 'nothing_due',
+      purged_count: 0,
+      retention_months: 12,
+      cut_off: '2025-12-05',
+      detail: { 'fake.punches': 0 },
+    });
+  });
+});
