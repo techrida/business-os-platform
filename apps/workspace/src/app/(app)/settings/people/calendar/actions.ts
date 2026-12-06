@@ -7,7 +7,12 @@ import { bsToAd } from '@bos/locale';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
-import { createHoliday, deleteHoliday, publishHolidayYear, putWeekendRule } from '@/lib/api-work-calendar';
+import {
+  createHoliday,
+  deleteHoliday,
+  publishHolidayYear,
+  putWeekendRule,
+} from '@/lib/api-work-calendar';
 
 import { describeError } from '../../admin-errors';
 import { fail, ok, type ActionState } from '../../action-state';
@@ -44,7 +49,10 @@ function keyOf(submitted: unknown): string {
 
 const ISO_DAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 
-export async function saveWeekendRuleAction(_previous: ActionState, formData: FormData): Promise<ActionState> {
+export async function saveWeekendRuleAction(
+  _previous: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
   const session = await requireSection('people.calendar');
   const weekendDays: number[] = [];
   const halfDays: number[] = [];
@@ -71,7 +79,10 @@ export async function saveWeekendRuleAction(_previous: ActionState, formData: Fo
   return ok('Weekend days saved.');
 }
 
-export async function createHolidayAction(_previous: ActionState, formData: FormData): Promise<ActionState> {
+export async function createHolidayAction(
+  _previous: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
   const session = await requireSection('people.calendar');
   const fields = {
     name: text(formData, 'name'),
@@ -85,7 +96,11 @@ export async function createHolidayAction(_previous: ActionState, formData: Form
   };
   let holidayDate: string;
   try {
-    holidayDate = bsToAd({ year: Number(fields.bsYear), month: Number(fields.bsMonth), day: Number(fields.bsDay) });
+    holidayDate = bsToAd({
+      year: Number(fields.bsYear),
+      month: Number(fields.bsMonth),
+      day: Number(fields.bsDay),
+    });
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
     return { ...fail(DATE_NOT_IN_MONTH, fields), fieldErrors: { bsDay: DATE_NOT_IN_MONTH } };
@@ -110,14 +125,18 @@ export async function createHolidayAction(_previous: ActionState, formData: Form
   try {
     await createHoliday(session, parsed.data, keyOf(formData.get('idempotencyKey')));
   } catch (error) {
-    if (statusOf(error) === 409) return { ...fail(HOLIDAY_EXISTS, fields), fieldErrors: { bsDay: HOLIDAY_EXISTS } };
+    if (statusOf(error) === 409)
+      return { ...fail(HOLIDAY_EXISTS, fields), fieldErrors: { bsDay: HOLIDAY_EXISTS } };
     return refused(error, 'add holidays', fields);
   }
   revalidatePath(PATH);
   return ok(`Added ${parsed.data.name}.`);
 }
 
-export async function deleteHolidayAction(id: string, expectedVersion: number): Promise<ActionState> {
+export async function deleteHolidayAction(
+  id: string,
+  expectedVersion: number,
+): Promise<ActionState> {
   const session = await requireSection('people.calendar');
   if (!z.guid().safeParse(id).success) return fail('Check the form and try again.');
   try {

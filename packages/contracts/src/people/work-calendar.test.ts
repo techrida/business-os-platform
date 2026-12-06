@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
-import { CreateHolidayBodySchema, HolidayYearDtoSchema, HolidayYearQuerySchema, WorkingDaysDtoSchema } from './work-calendar.js';
+import {
+  CreateHolidayBodySchema,
+  HolidayYearDtoSchema,
+  HolidayYearQuerySchema,
+  WorkingDaysDtoSchema,
+} from './work-calendar.js';
 
-const body = { holidayDate: '2026-12-08', name: 'Test Holiday', kind: 'public', audience: 'all', halfDay: false };
+const body = {
+  holidayDate: '2026-12-08',
+  name: 'Test Holiday',
+  kind: 'public',
+  audience: 'all',
+  halfDay: false,
+};
 
 describe('work calendar contracts', () => {
   it('the holiday body refuses an empty name, a bad kind and extra keys', () => {
@@ -17,7 +28,11 @@ describe('work calendar contracts', () => {
     expect(HolidayYearQuerySchema.safeParse({ bsYear: '2091' }).success).toBe(false);
   });
   it('working days and a holiday year parse', () => {
-    const counted = { days: '3.50', skipped: [{ date: '2026-12-08', kind: 'holiday', name: 'Test Holiday' }], unpublishedBsYears: [2083] };
+    const counted = {
+      days: '3.50',
+      skipped: [{ date: '2026-12-08', kind: 'holiday', name: 'Test Holiday' }],
+      unpublishedBsYears: [2083],
+    };
     expect(WorkingDaysDtoSchema.safeParse(counted).success).toBe(true);
     expect(WorkingDaysDtoSchema.safeParse({ ...counted, days: '3.555' }).success).toBe(false);
     const holiday = {
@@ -32,7 +47,13 @@ describe('work calendar contracts', () => {
       updatedAt: '2026-12-01T00:00:00.000Z',
       bs: '2083-08-22',
     };
-    const year = { bsYear: 2083, status: 'draft', revision: 0, publishedAt: null, holidays: [holiday] };
+    const year = {
+      bsYear: 2083,
+      status: 'draft',
+      revision: 0,
+      publishedAt: null,
+      holidays: [holiday],
+    };
     expect(HolidayYearDtoSchema.safeParse(year).success).toBe(true);
   });
 });

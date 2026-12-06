@@ -18,7 +18,12 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { startFakeClamd, type FakeClamd } from '../../src/platform/documents/fake-clamd';
 import { startApp, type TestApp } from './support/app';
-import { createIsolatedStaffOrg, seedApprovalsWorld, type ApprovalsWorld, type PersonaKey } from './support/fixtures';
+import {
+  createIsolatedStaffOrg,
+  seedApprovalsWorld,
+  type ApprovalsWorld,
+  type PersonaKey,
+} from './support/fixtures';
 
 const e2e = inject('e2e');
 
@@ -59,9 +64,16 @@ async function auth(key: PersonaKey): Promise<string> {
   return `Bearer ${await t.token(staff, { userId: persona.sub, roles: persona.tokenRoles })}`;
 }
 
-const show = (res: { status: number; body: unknown }): string => `${res.status} ${JSON.stringify(res.body)}`;
+const show = (res: { status: number; body: unknown }): string =>
+  `${res.status} ${JSON.stringify(res.body)}`;
 
-const holiday = { holidayDate: '2026-12-08', name: 'E2E Holiday', kind: 'public', audience: 'all', halfDay: false };
+const holiday = {
+  holidayDate: '2026-12-08',
+  name: 'E2E Holiday',
+  kind: 'public',
+  audience: 'all',
+  halfDay: false,
+};
 
 describe('work calendar routes', () => {
   it('the routes exist: add, publish, count', async () => {
@@ -75,20 +87,33 @@ describe('work calendar routes', () => {
     expect(created.status, show(created)).toBe(201);
     expect(HolidayDtoSchema.parse(created.body).bsYear).toBe(2083);
 
-    const published = await t.http().post('/v1/work-calendar/years/publish').set('authorization', founder).send({ bsYear: 2083 });
+    const published = await t
+      .http()
+      .post('/v1/work-calendar/years/publish')
+      .set('authorization', founder)
+      .send({ bsYear: 2083 });
     expect(published.status, show(published)).toBe(200);
-    expect(HolidayYearDtoSchema.parse(published.body)).toMatchObject({ status: 'published', revision: 1 });
+    expect(HolidayYearDtoSchema.parse(published.body)).toMatchObject({
+      status: 'published',
+      revision: 1,
+    });
 
     const counted = await t
       .http()
       .get('/v1/work-calendar/working-days?from=2026-12-06&to=2026-12-12')
       .set('authorization', founder);
     expect(counted.status, show(counted)).toBe(200);
-    expect(WorkingDaysDtoSchema.parse(counted.body)).toMatchObject({ days: '5.00', unpublishedBsYears: [] });
+    expect(WorkingDaysDtoSchema.parse(counted.body)).toMatchObject({
+      days: '5.00',
+      unpublishedBsYears: [],
+    });
   });
   it('reading is open to staff; managing needs calendar.manage', async () => {
     const sales = await auth('sales');
-    const read = await t.http().get('/v1/work-calendar/days?from=2026-12-06&to=2026-12-12').set('authorization', sales);
+    const read = await t
+      .http()
+      .get('/v1/work-calendar/days?from=2026-12-06&to=2026-12-12')
+      .set('authorization', sales);
     expect(read.status, show(read)).toBe(200);
     expect(() => CalendarDayDtoSchema.array().parse(read.body)).not.toThrow();
 

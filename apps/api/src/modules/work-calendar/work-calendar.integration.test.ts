@@ -53,7 +53,8 @@ const caller = {
 };
 
 const listener = { key: 'test', onCalendarChanged: vi.fn(async (..._args: unknown[]) => {}) };
-const changes = (): WorkCalendarChange[] => listener.onCalendarChanged.mock.calls.map((call) => call[2] as WorkCalendarChange);
+const changes = (): WorkCalendarChange[] =>
+  listener.onCalendarChanged.mock.calls.map((call) => call[2] as WorkCalendarChange);
 
 let calendar: WorkCalendarService;
 let holidaysSvc: HolidaysService;
@@ -130,7 +131,9 @@ describe('WorkCalendarService', () => {
     expect((await calendar.workingDays(week)).unpublishedBsYears).toEqual([2083]);
     await holidaysSvc.publish(2083);
     expect((await calendar.workingDays(week)).unpublishedBsYears).toEqual([]);
-    expect((await calendar.workingDays({ from: '2027-04-10', to: '2027-04-20' })).unpublishedBsYears).toEqual([2084]);
+    expect(
+      (await calendar.workingDays({ from: '2027-04-10', to: '2027-04-20' })).unpublishedBsYears,
+    ).toEqual([2084]);
   });
 
   describe('weekend rules over time', () => {
@@ -139,7 +142,11 @@ describe('WorkCalendarService', () => {
     it('the first save creates the calendar and confirms the weekend', async () => {
       scope = await newEntity();
       current.scope = scope;
-      const rules = await calendar.putWeekendRule({ effectiveFrom: '2026-12-01', weekendDays: [6], halfDays: [] });
+      const rules = await calendar.putWeekendRule({
+        effectiveFrom: '2026-12-01',
+        weekendDays: [6],
+        halfDays: [],
+      });
       expect(rules.map((r) => [r.effectiveFrom, r.effectiveTo, r.confirmed])).toEqual([
         ['2000-01-01', '2026-11-30', false],
         ['2026-12-01', null, true],
@@ -154,10 +161,16 @@ describe('WorkCalendarService', () => {
       const first = await calendar.putWeekendRule(body);
       expect(first).toHaveLength(3);
       expect(first[1]?.effectiveTo).toBe('2026-12-31');
-      expect(first[2]).toMatchObject({ effectiveFrom: '2027-01-01', effectiveTo: null, weekendDays: [6, 7] });
+      expect(first[2]).toMatchObject({
+        effectiveFrom: '2027-01-01',
+        effectiveTo: null,
+        weekendDays: [6, 7],
+      });
       const again = await calendar.putWeekendRule(body);
       expect(again).toEqual(first);
-      await expect(calendar.putWeekendRule({ ...body, effectiveFrom: '2026-12-15' })).rejects.toMatchObject({
+      await expect(
+        calendar.putWeekendRule({ ...body, effectiveFrom: '2026-12-15' }),
+      ).rejects.toMatchObject({
         status: 409,
         response: { code: 'conflict' },
       });
@@ -169,12 +182,24 @@ describe('WorkCalendarService', () => {
     const scope = await newEntity();
     current.scope = scope;
     await holidaysSvc.create(
-      { holidayDate: '2026-12-08', name: 'Women Day', kind: 'public', audience: 'female', halfDay: false },
+      {
+        holidayDate: '2026-12-08',
+        name: 'Women Day',
+        kind: 'public',
+        audience: 'female',
+        halfDay: false,
+      },
       randomUUID(),
     );
     const count = () =>
-      withTx(db, scope, systemActor('test'), (tx) =>
-        calendar.workingDaysBetween(tx, scope, '2026-12-06', '2026-12-12', { employeeId: randomUUID() }),
+      withTx(
+        db,
+        scope,
+        systemActor('test'),
+        (tx) =>
+          calendar.workingDaysBetween(tx, scope, '2026-12-06', '2026-12-12', {
+            employeeId: randomUUID(),
+          }),
         READ_TX,
       );
     await expect(count()).rejects.toMatchObject({ status: 400 });
@@ -186,12 +211,23 @@ describe('WorkCalendarService', () => {
     const a1 = await newEntity();
     current.scope = await newEntity();
     await holidaysSvc.create(
-      { holidayDate: '2026-12-08', name: 'Other Entity Day', kind: 'company', audience: 'all', halfDay: false },
+      {
+        holidayDate: '2026-12-08',
+        name: 'Other Entity Day',
+        kind: 'company',
+        audience: 'all',
+        halfDay: false,
+      },
       randomUUID(),
     );
     current.scope = a1;
     const days = await calendar.days({ from: '2026-12-06', to: '2026-12-12' });
-    expect(days.find((d) => d.date === '2026-12-08')).toMatchObject({ kind: 'workday', holidayName: null });
-    await expect(calendar.days({ from: '2026-01-01', to: '2027-03-01' })).rejects.toMatchObject({ status: 400 });
+    expect(days.find((d) => d.date === '2026-12-08')).toMatchObject({
+      kind: 'workday',
+      holidayName: null,
+    });
+    await expect(calendar.days({ from: '2026-01-01', to: '2027-03-01' })).rejects.toMatchObject({
+      status: 400,
+    });
   });
 });

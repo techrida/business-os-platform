@@ -35,8 +35,12 @@ vi.mock('@/lib/api-work-calendar', () => ({
 
 const { default: CalendarSettingsPage } = await import('./page');
 
-const render = async (searchParams: { year?: string; month?: string } = { year: '2083', month: '8' }) =>
-  renderToStaticMarkup((await CalendarSettingsPage({ searchParams: Promise.resolve(searchParams) })) as ReactElement);
+const render = async (
+  searchParams: { year?: string; month?: string } = { year: '2083', month: '8' },
+) =>
+  renderToStaticMarkup(
+    (await CalendarSettingsPage({ searchParams: Promise.resolve(searchParams) })) as ReactElement,
+  );
 const visible = (html: string) =>
   html
     .replace(/<[^>]*>/g, ' ')
@@ -75,7 +79,13 @@ const holiday = {
   updatedAt: '2026-12-01T00:00:00.000Z',
   bs: '2083-08-22',
 };
-const draft = (holidays: unknown[]) => ({ bsYear: 2083, status: 'draft', revision: 0, publishedAt: null, holidays });
+const draft = (holidays: unknown[]) => ({
+  bsYear: 2083,
+  status: 'draft',
+  revision: 0,
+  publishedAt: null,
+  holidays,
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -83,7 +93,13 @@ beforeEach(() => {
   api.listWeekendRules.mockResolvedValue([rule]);
   api.getHolidayYear.mockResolvedValue(draft([holiday]));
   api.getCalendarDays.mockResolvedValue([
-    { date: '2026-12-08', bs: '2083-08-22', kind: 'holiday', holidayName: 'Test Holiday', published: false },
+    {
+      date: '2026-12-08',
+      bs: '2083-08-22',
+      kind: 'holiday',
+      holidayName: 'Test Holiday',
+      published: false,
+    },
   ]);
 });
 
@@ -112,7 +128,9 @@ describe('Settings > People > Calendar and holidays', () => {
     api.getHolidayYear.mockResolvedValue(draft([]));
     expect(visible(await render())).toContain('No holidays in 2083 yet');
 
-    api.getHolidayYear.mockRejectedValue(new ApiError(403, 'GET /v1/work-calendar/holidays failed with 403', undefined));
+    api.getHolidayYear.mockRejectedValue(
+      new ApiError(403, 'GET /v1/work-calendar/holidays failed with 403', undefined),
+    );
     const html = await render();
     expect(visible(html)).toContain('view holidays');
     expect(html).toContain('aria-label="Weekend days"');

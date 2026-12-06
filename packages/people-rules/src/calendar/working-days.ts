@@ -19,12 +19,26 @@ export function nextDay(date: string): string {
 }
 
 /** The holiday of `date` that applies to a person of `gender`, or null. */
-export function holidayFor(date: string, holidays: readonly HolidayInput[], gender: string | null): HolidayInput | null {
-  return holidays.find((h) => h.date === date && (h.audience === 'all' || h.audience === gender)) ?? null;
+export function holidayFor(
+  date: string,
+  holidays: readonly HolidayInput[],
+  gender: string | null,
+): HolidayInput | null {
+  return (
+    holidays.find((h) => h.date === date && (h.audience === 'all' || h.audience === gender)) ?? null
+  );
 }
 
-export function classifyDay(date: string, rules: WeekendRule[], holidays: HolidayInput[], gender: string | null): DayKind {
-  const rule = rules.find((r) => r.effectiveFrom <= date && (r.effectiveTo === null || r.effectiveTo >= date)) ?? NO_RULE;
+export function classifyDay(
+  date: string,
+  rules: WeekendRule[],
+  holidays: HolidayInput[],
+  gender: string | null,
+): DayKind {
+  const rule =
+    rules.find(
+      (r) => r.effectiveFrom <= date && (r.effectiveTo === null || r.effectiveTo >= date),
+    ) ?? NO_RULE;
   const h = holidayFor(date, holidays, gender);
   if (h && !h.halfDay) return 'holiday';
   const wd = isoWeekdayOf(date);
@@ -54,11 +68,23 @@ export function countWorkingDays(input: {
     const kind = classifyDay(d, rules, holidays, gender);
     let value = countNonWorkingDays ? 2 : HALVES[kind];
     const part =
-      from === to ? (input.fromPart !== 'full' ? input.fromPart : input.toPart) : d === from ? input.fromPart : d === to ? input.toPart : 'full';
+      from === to
+        ? input.fromPart !== 'full'
+          ? input.fromPart
+          : input.toPart
+        : d === from
+          ? input.fromPart
+          : d === to
+            ? input.toPart
+            : 'full';
     if (part !== 'full') value = Math.min(value, 1);
     halves += value;
     if (!countNonWorkingDays && kind !== 'workday') {
-      skipped.push({ date: d, kind, name: kind === 'weekend' ? null : (holidayFor(d, holidays, gender)?.name ?? null) });
+      skipped.push({
+        date: d,
+        kind,
+        name: kind === 'weekend' ? null : (holidayFor(d, holidays, gender)?.name ?? null),
+      });
     }
   }
   return { days: (halves / 2).toFixed(2), skipped };

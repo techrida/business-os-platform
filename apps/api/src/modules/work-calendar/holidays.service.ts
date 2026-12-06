@@ -9,7 +9,13 @@ import {
   type UpdateHolidayBody,
 } from '@bos/contracts';
 import { holidayYears, holidays, scoped } from '@bos/db';
-import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { and, asc, eq, sql } from 'drizzle-orm';
 
 import { DB, type Db } from '../../platform/db/db.module';
@@ -45,9 +51,15 @@ function toHolidayDto(row: HolidayRow): HolidayDto {
 
 /** A unique violation on the date-and-audience key becomes 409 holiday_exists; anything else passes through. */
 function holidayExists(error: unknown): never {
-  const pg = ((error as { cause?: unknown }).cause ?? error) as { code?: string; constraint?: string };
+  const pg = ((error as { cause?: unknown }).cause ?? error) as {
+    code?: string;
+    constraint?: string;
+  };
   if (pg.code === '23505' && pg.constraint === DUPLICATE_CONSTRAINT) {
-    throw new ConflictException({ code: 'holiday_exists', message: 'There is already a holiday on this date for the same people' });
+    throw new ConflictException({
+      code: 'holiday_exists',
+      message: 'There is already a holiday on this date for the same people',
+    });
   }
   throw error;
 }
@@ -70,8 +82,10 @@ export class HolidaysService {
       actor,
       async (tx) => {
         const calendarId = await this.calendar.defaultCalendarId(tx, scope);
-        const year = calendarId === null ? null : await this.yearRow(tx, scope, calendarId, bsYear, false);
-        if (year === null) return { bsYear, status: 'draft', revision: 0, publishedAt: null, holidays: [] };
+        const year =
+          calendarId === null ? null : await this.yearRow(tx, scope, calendarId, bsYear, false);
+        if (year === null)
+          return { bsYear, status: 'draft', revision: 0, publishedAt: null, holidays: [] };
         return this.yearDto(tx, scope, year);
       },
       READ_TX,
@@ -85,7 +99,11 @@ export class HolidaysService {
       return await withTx(this.db, scope, actor, async (tx) => {
         const done = await withIdempotency(
           tx,
-          { command: 'holiday.create', key: idempotencyKey, body: { body, organizationId: scope.organizationId } },
+          {
+            command: 'holiday.create',
+            key: idempotencyKey,
+            body: { body, organizationId: scope.organizationId },
+          },
           async () => {
             const calendarId = await this.calendar.ensureDefaultCalendar(tx, scope);
             const year = await this.openYear(tx, scope, calendarId, bsYear);
@@ -154,16 +172,27 @@ export class HolidaysService {
       const row = await this.holidayRow(tx, scope, id);
       const parsed = DeleteHolidayQuerySchema.safeParse(query);
       if (!parsed.success) {
-        throw new BadRequestException({ code: 'bad_request', message: 'expectedVersion: send the version of the holiday you read' });
+        throw new BadRequestException({
+          code: 'bad_request',
+          message: 'expectedVersion: send the version of the holiday you read',
+        });
       }
       const { expectedVersion } = parsed.data;
       const year = await this.yearRow(tx, scope, row.calendarId, row.bsYear, true);
       const deleted = await tx
         .delete(holidays)
-        .where(scoped(scope).where(holidays, and(eq(holidays.id, id), eq(holidays.version, expectedVersion))))
+        .where(
+          scoped(scope).where(
+            holidays,
+            and(eq(holidays.id, id), eq(holidays.version, expectedVersion)),
+          ),
+        )
         .returning({ id: holidays.id });
       if (deleted.length === 0) {
-        throw new ConflictException({ code: 'conflict', message: 'This record was changed by someone else; reload it and try again' });
+        throw new ConflictException({
+          code: 'conflict',
+          message: 'This record was changed by someone else; reload it and try again',
+        });
       }
       if (year !== null) await this.afterChange(tx, scope, year, row.holidayDate, row.holidayDate);
     });
@@ -196,12 +225,21 @@ export class HolidaysService {
   // ------------------------------------------------------------------ private
 
   private async holidayRow(tx: DbTransaction, scope: TxScope, id: string): Promise<HolidayRow> {
-    const [row] = await tx.select().from(holidays).where(scoped(scope).where(holidays, eq(holidays.id, id)));
+    const [row] = await tx
+      .select()
+      .from(holidays)
+      .where(scoped(scope).where(holidays, eq(holidays.id, id)));
     if (row === undefined) throw notFound();
     return row;
   }
 
-  private async yearRow(tx: DbTransaction, scope: TxScope, calendarId: string, bsYear: number, lock: boolean): Promise<YearRow | null> {
+  private async yearRow(
+    tx: DbTransaction,
+    scope: TxScope,
+    calendarId: string,
+    bsYear: number,
+    lock: boolean,
+  ): Promise<YearRow | null> {
     const y = holidayYears;
     const query = tx
       .select()
@@ -212,7 +250,12 @@ export class HolidaysService {
   }
 
   /** The year row of the calendar, created as a draft at revision 0 when missing, and locked. */
-  private async openYear(tx: DbTransaction, scope: TxScope, calendarId: string, bsYear: number): Promise<YearRow> {
+  private async openYear(
+    tx: DbTransaction,
+    scope: TxScope,
+    calendarId: string,
+    bsYear: number,
+  ): Promise<YearRow> {
     const y = holidayYears;
     await tx
       .insert(y)
@@ -224,12 +267,22 @@ export class HolidaysService {
   }
 
   /** A published year moves one revision and tells the listeners the changed days; a draft year does neither. */
-  private async afterChange(tx: DbTransaction, scope: TxScope, year: YearRow, from: string, to: string): Promise<void> {
+  private async afterChange(
+    tx: DbTransaction,
+    scope: TxScope,
+    year: YearRow,
+    from: string,
+    to: string,
+  ): Promise<void> {
     if (year.status !== 'published') return;
     const y = holidayYears;
     await tx
       .update(y)
-      .set({ revision: sql`${y.revision} + 1`, version: sql`${y.version} + 1`, updatedAt: sql`now()` })
+      .set({
+        revision: sql`${y.revision} + 1`,
+        version: sql`${y.version} + 1`,
+        updatedAt: sql`now()`,
+      })
       .where(eq(y.id, year.id));
     await this.calendar.notifyChange(tx, scope, { kind: 'holiday', from, to });
   }
@@ -239,7 +292,9 @@ export class HolidaysService {
     const rows = await tx
       .select()
       .from(h)
-      .where(scoped(scope).where(h, and(eq(h.calendarId, year.calendarId), eq(h.bsYear, year.bsYear))))
+      .where(
+        scoped(scope).where(h, and(eq(h.calendarId, year.calendarId), eq(h.bsYear, year.bsYear))),
+      )
       .orderBy(asc(h.holidayDate), asc(h.audience));
     return {
       bsYear: year.bsYear,

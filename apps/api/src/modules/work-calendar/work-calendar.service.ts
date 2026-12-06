@@ -9,7 +9,14 @@ import type {
   WorkingDaysQuery,
 } from '@bos/contracts';
 import { holidayYears, holidays, scoped, workCalendars, workCalendarWeekendRules } from '@bos/db';
-import { classifyDay, countWorkingDays, holidayFor, nextDay, type HolidayInput, type WeekendRule } from '@bos/people-rules';
+import {
+  classifyDay,
+  countWorkingDays,
+  holidayFor,
+  nextDay,
+  type HolidayInput,
+  type WeekendRule,
+} from '@bos/people-rules';
 import { BadRequestException, ConflictException, Inject, Injectable } from '@nestjs/common';
 import { and, asc, between, eq, gte, isNull, lte, or, sql } from 'drizzle-orm';
 
@@ -80,7 +87,8 @@ function toRuleDto(row: RuleRow): WeekendRuleDto {
   };
 }
 
-const sameDays = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((day, i) => day === b[i]);
+const sameDays = (a: readonly number[], b: readonly number[]) =>
+  a.length === b.length && a.every((day, i) => day === b[i]);
 
 @Injectable()
 export class WorkCalendarService {
@@ -94,7 +102,13 @@ export class WorkCalendarService {
 
   // ------------------------------------------------------------------ for other units (the caller opens the tx)
 
-  async daysBetween(tx: DbTransaction, scope: TxScope, from: string, to: string, employeeId?: string): Promise<CalendarDay[]> {
+  async daysBetween(
+    tx: DbTransaction,
+    scope: TxScope,
+    from: string,
+    to: string,
+    employeeId?: string,
+  ): Promise<CalendarDay[]> {
     assertRange(from, to);
     const gender = await this.genderFor(tx, scope, employeeId);
     const inputs = await this.loadInputs(tx, scope, from, to);
@@ -115,7 +129,12 @@ export class WorkCalendarService {
     scope: TxScope,
     from: string,
     to: string,
-    options: { employeeId?: string; fromPart?: DayPart; toPart?: DayPart; countNonWorkingDays?: boolean } = {},
+    options: {
+      employeeId?: string;
+      fromPart?: DayPart;
+      toPart?: DayPart;
+      countNonWorkingDays?: boolean;
+    } = {},
   ): Promise<WorkingDayCount> {
     assertRange(from, to);
     const gender = await this.genderFor(tx, scope, options.employeeId);
@@ -148,7 +167,8 @@ export class WorkCalendarService {
       .returning({ id: workCalendars.id });
     if (created === undefined) {
       const winner = await this.defaultCalendarId(tx, scope);
-      if (winner === null) throw new Error('work calendar: the default calendar vanished after a conflict');
+      if (winner === null)
+        throw new Error('work calendar: the default calendar vanished after a conflict');
       return winner;
     }
     await tx.insert(workCalendarWeekendRules).values(
@@ -164,12 +184,14 @@ export class WorkCalendarService {
   }
 
   registerChangeListener(listener: WorkCalendarChangeListener): void {
-    if (this.listeners.has(listener.key)) throw new Error(`work calendar listener already registered: ${listener.key}`);
+    if (this.listeners.has(listener.key))
+      throw new Error(`work calendar listener already registered: ${listener.key}`);
     this.listeners.set(listener.key, listener);
   }
 
   registerGenderLookup(lookup: EmployeeGenderLookup): void {
-    if (this.genderLookup !== null) throw new Error('work calendar gender lookup already registered');
+    if (this.genderLookup !== null)
+      throw new Error('work calendar gender lookup already registered');
     this.genderLookup = lookup;
   }
 
@@ -194,7 +216,13 @@ export class WorkCalendarService {
 
   async days(query: CalendarRangeQuery): Promise<CalendarDayDto[]> {
     const { scope, actor } = this.caller.current();
-    const days = await withTx(this.db, scope, actor, (tx) => this.daysBetween(tx, scope, query.from, query.to), READ_TX);
+    const days = await withTx(
+      this.db,
+      scope,
+      actor,
+      (tx) => this.daysBetween(tx, scope, query.from, query.to),
+      READ_TX,
+    );
     return days.map((day) => ({ ...day, bs: bsLabelOf(day.date) }));
   }
 
@@ -204,7 +232,13 @@ export class WorkCalendarService {
     if (query.employeeId !== undefined) options.employeeId = query.employeeId;
     if (query.fromPart !== undefined) options.fromPart = query.fromPart;
     if (query.toPart !== undefined) options.toPart = query.toPart;
-    return withTx(this.db, scope, actor, (tx) => this.workingDaysBetween(tx, scope, query.from, query.to, options), READ_TX);
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      (tx) => this.workingDaysBetween(tx, scope, query.from, query.to, options),
+      READ_TX,
+    );
   }
 
   listWeekendRules(): Promise<WeekendRuleDto[]> {
@@ -215,7 +249,9 @@ export class WorkCalendarService {
       actor,
       async (tx) => {
         const calendarId = await this.defaultCalendarId(tx, scope);
-        return calendarId === null ? [] : (await this.rulesOf(tx, scope, calendarId)).map(toRuleDto);
+        return calendarId === null
+          ? []
+          : (await this.rulesOf(tx, scope, calendarId)).map(toRuleDto);
       },
       READ_TX,
     );
@@ -253,7 +289,11 @@ export class WorkCalendarService {
       const t = workCalendarWeekendRules;
       await tx
         .update(t)
-        .set({ effectiveTo: previousDay(body.effectiveFrom), version: sql`${t.version} + 1`, updatedAt: new Date() })
+        .set({
+          effectiveTo: previousDay(body.effectiveFrom),
+          version: sql`${t.version} + 1`,
+          updatedAt: new Date(),
+        })
         .where(scoped(scope).where(t, and(eq(t.calendarId, calendarId), isNull(t.effectiveTo))));
       await tx.insert(t).values(
         scoped(scope).values({
@@ -266,7 +306,11 @@ export class WorkCalendarService {
           createdBy: actor.id,
         }),
       );
-      await this.notifyChange(tx, scope, { kind: 'weekend_rule', from: body.effectiveFrom, to: null });
+      await this.notifyChange(tx, scope, {
+        kind: 'weekend_rule',
+        from: body.effectiveFrom,
+        to: null,
+      });
       return (await this.rulesOf(tx, scope, calendarId)).map(toRuleDto);
     });
   }
@@ -282,10 +326,20 @@ export class WorkCalendarService {
       .orderBy(asc(t.effectiveFrom));
   }
 
-  private async loadInputs(tx: DbTransaction, scope: TxScope, from: string, to: string): Promise<CalendarInputs> {
+  private async loadInputs(
+    tx: DbTransaction,
+    scope: TxScope,
+    from: string,
+    to: string,
+  ): Promise<CalendarInputs> {
     const calendarId = await this.defaultCalendarId(tx, scope);
     if (calendarId === null) {
-      return { calendarId: null, rules: [DEFAULT_WEEKEND_RULE], holidays: [], published: new Set() };
+      return {
+        calendarId: null,
+        rules: [DEFAULT_WEEKEND_RULE],
+        holidays: [],
+        published: new Set(),
+      };
     }
     const r = workCalendarWeekendRules;
     const ruleRows = await tx
@@ -294,14 +348,20 @@ export class WorkCalendarService {
       .where(
         scoped(scope).where(
           r,
-          and(eq(r.calendarId, calendarId), lte(r.effectiveFrom, to), or(isNull(r.effectiveTo), gte(r.effectiveTo, from))),
+          and(
+            eq(r.calendarId, calendarId),
+            lte(r.effectiveFrom, to),
+            or(isNull(r.effectiveTo), gte(r.effectiveTo, from)),
+          ),
         ),
       );
     const h = holidays;
     const holidayRows = await tx
       .select()
       .from(h)
-      .where(scoped(scope).where(h, and(eq(h.calendarId, calendarId), between(h.holidayDate, from, to))))
+      .where(
+        scoped(scope).where(h, and(eq(h.calendarId, calendarId), between(h.holidayDate, from, to))),
+      )
       .orderBy(asc(h.holidayDate), asc(h.audience));
     const y = holidayYears;
     const yearRows = await tx
@@ -310,7 +370,11 @@ export class WorkCalendarService {
       .where(
         scoped(scope).where(
           y,
-          and(eq(y.calendarId, calendarId), eq(y.status, 'published'), between(y.bsYear, bsYearOf(from), bsYearOf(to))),
+          and(
+            eq(y.calendarId, calendarId),
+            eq(y.status, 'published'),
+            between(y.bsYear, bsYearOf(from), bsYearOf(to)),
+          ),
         ),
       );
     return {
@@ -321,15 +385,27 @@ export class WorkCalendarService {
         weekendDays: row.weekendDays,
         halfDays: row.halfDays,
       })),
-      holidays: holidayRows.map((row) => ({ date: row.holidayDate, name: row.name, audience: row.audience, halfDay: row.halfDay })),
+      holidays: holidayRows.map((row) => ({
+        date: row.holidayDate,
+        name: row.name,
+        audience: row.audience,
+        halfDay: row.halfDay,
+      })),
       published: new Set(yearRows.map((row) => row.bsYear)),
     };
   }
 
-  private async genderFor(tx: DbTransaction, scope: TxScope, employeeId: string | undefined): Promise<string | null> {
+  private async genderFor(
+    tx: DbTransaction,
+    scope: TxScope,
+    employeeId: string | undefined,
+  ): Promise<string | null> {
     if (employeeId === undefined) return null;
     if (this.genderLookup === null) {
-      throw new BadRequestException({ code: 'bad_request', message: 'Counts for one employee are not available yet' });
+      throw new BadRequestException({
+        code: 'bad_request',
+        message: 'Counts for one employee are not available yet',
+      });
     }
     return this.genderLookup.genderOf(tx, scope, employeeId);
   }

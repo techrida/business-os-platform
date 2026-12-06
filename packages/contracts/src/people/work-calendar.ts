@@ -33,7 +33,11 @@ export const BS_CALENDAR_LAST_YEAR = 2090;
 /** The longest range one days or working-days call may ask for. */
 export const CALENDAR_MAX_RANGE_DAYS = 400;
 
-export const BsYearSchema = z.coerce.number().int().min(BS_CALENDAR_FIRST_YEAR).max(BS_CALENDAR_LAST_YEAR);
+export const BsYearSchema = z.coerce
+  .number()
+  .int()
+  .min(BS_CALENDAR_FIRST_YEAR)
+  .max(BS_CALENDAR_LAST_YEAR);
 
 export const CalendarRangeQuerySchema = z.strictObject({ from: peopleDate, to: peopleDate });
 export type CalendarRangeQuery = z.infer<typeof CalendarRangeQuerySchema>;
@@ -58,7 +62,9 @@ export type WorkingDaysQuery = z.infer<typeof WorkingDaysQuerySchema>;
 
 export const WorkingDaysDtoSchema = z.strictObject({
   days: PeopleQuantitySchema,
-  skipped: z.array(z.strictObject({ date: peopleDate, kind: CalendarDayKindSchema, name: z.string().nullable() })),
+  skipped: z.array(
+    z.strictObject({ date: peopleDate, kind: CalendarDayKindSchema, name: z.string().nullable() }),
+  ),
   unpublishedBsYears: z.array(z.number().int()),
 });
 export type WorkingDaysDto = z.infer<typeof WorkingDaysDtoSchema>;
@@ -106,7 +112,9 @@ export const UpdateHolidayBodySchema = z.strictObject({
 export type UpdateHolidayBody = z.infer<typeof UpdateHolidayBodySchema>;
 
 /** Query of `DELETE /v1/work-calendar/holidays/:id`. */
-export const DeleteHolidayQuerySchema = z.strictObject({ expectedVersion: z.coerce.number().int().min(1) });
+export const DeleteHolidayQuerySchema = z.strictObject({
+  expectedVersion: z.coerce.number().int().min(1),
+});
 export type DeleteHolidayQuery = z.infer<typeof DeleteHolidayQuerySchema>;
 
 /** Body of `POST /v1/work-calendar/years/publish` (R-78: a year is not a record, so it is not a path parameter). */

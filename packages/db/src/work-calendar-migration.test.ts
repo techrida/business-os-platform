@@ -59,14 +59,19 @@ async function insertEntity(tenantId: string): Promise<string> {
 }
 
 beforeAll(async () => {
-  const journal = JSON.parse(await readFile(join(MIGRATIONS_FOLDER, 'meta/_journal.json'), 'utf8')) as Journal;
+  const journal = JSON.parse(
+    await readFile(join(MIGRATIONS_FOLDER, 'meta/_journal.json'), 'utf8'),
+  ) as Journal;
   const index = journal.entries.findIndex((entry) => entry.tag === TAG);
   expect(index, `${TAG} is in the journal`).toBeGreaterThan(0);
 
   folder = await mkdtemp(join(tmpdir(), 'bos-before-0375-'));
   await mkdir(join(folder, 'meta'));
   const before = journal.entries.slice(0, index);
-  await writeFile(join(folder, 'meta/_journal.json'), JSON.stringify({ ...journal, entries: before }));
+  await writeFile(
+    join(folder, 'meta/_journal.json'),
+    JSON.stringify({ ...journal, entries: before }),
+  );
   for (const entry of before) {
     await copyFile(join(MIGRATIONS_FOLDER, `${entry.tag}.sql`), join(folder, `${entry.tag}.sql`));
   }
@@ -91,7 +96,12 @@ afterAll(async () => {
 
 describe('0375 seeds a default work calendar per entity', () => {
   it('each existing entity gets one unconfirmed Saturday calendar, audited by the migration', async () => {
-    const calendars = await pool.query<{ id: string; organization_id: string; name: string; is_default: boolean }>(
+    const calendars = await pool.query<{
+      id: string;
+      organization_id: string;
+      name: string;
+      is_default: boolean;
+    }>(
       `SELECT id, organization_id, name, is_default FROM app.work_calendars WHERE tenant_id = ANY($1::uuid[])`,
       [tenants],
     );
@@ -112,7 +122,9 @@ describe('0375 seeds a default work calendar per entity', () => {
          FROM app.work_calendar_weekend_rules WHERE tenant_id = ANY($1::uuid[])`,
       [tenants],
     );
-    expect(rules.rows.map((r) => r.calendar_id).sort()).toEqual(calendars.rows.map((r) => r.id).sort());
+    expect(rules.rows.map((r) => r.calendar_id).sort()).toEqual(
+      calendars.rows.map((r) => r.id).sort(),
+    );
     for (const rule of rules.rows) {
       expect(rule).toMatchObject({
         effective_from: '2000-01-01',

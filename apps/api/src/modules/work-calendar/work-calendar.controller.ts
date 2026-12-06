@@ -15,7 +15,20 @@ import {
   type WeekendRuleDto,
   type WorkingDaysDto,
 } from '@bos/contracts';
-import { Body, Controller, Delete, Get, Headers, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Headers,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 
 import { Can } from '../../platform/authz/decorators';
 import { parseOr400 } from '../approvals/approvals.controller';
@@ -62,14 +75,20 @@ export class WorkCalendarController {
 
   @Post('holidays')
   @Can('calendar.manage')
-  createHoliday(@Headers('idempotency-key') idempotencyKey: string | undefined, @Body() body: unknown): Promise<HolidayDto> {
+  createHoliday(
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Body() body: unknown,
+  ): Promise<HolidayDto> {
     const key = requireIdempotencyKey(idempotencyKey);
     return this.holidays.create(parseOr400(CreateHolidayBodySchema, body), key);
   }
 
   @Patch('holidays/:id')
   @Can('calendar.manage')
-  updateHoliday(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown): Promise<HolidayDto> {
+  updateHoliday(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+  ): Promise<HolidayDto> {
     return this.holidays.update(id, parseOr400(UpdateHolidayBodySchema, body));
   }
 

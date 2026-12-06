@@ -11,7 +11,8 @@ import styles from './month-grid.module.css';
 // attendance and the period calendar pass their own days, notes and badges. Dates are AD strings; the cell number is
 // the BS day.
 
-export type MonthGridTone = 'neutral' | 'info' | 'success' | 'warning' | 'pending' | 'error' | 'disabled';
+export type MonthGridTone =
+  'neutral' | 'info' | 'success' | 'warning' | 'pending' | 'error' | 'disabled';
 export interface MonthGridBadge {
   key: string;
   label: string;
@@ -42,7 +43,15 @@ function nextDay(date: string): string {
   return t.toISOString().slice(0, 10);
 }
 
-export function MonthGrid({ label, bsYear, bsMonth, days, prevHref, nextHref, onSelectRange }: MonthGridProps): React.JSX.Element {
+export function MonthGrid({
+  label,
+  bsYear,
+  bsMonth,
+  days,
+  prevHref,
+  nextHref,
+  onSelectRange,
+}: MonthGridProps): React.JSX.Element {
   const [pending, setPending] = useState<string | null>(null);
   const { start, end } = bsMonthRange(bsYear, bsMonth);
   const allDays: string[] = [];
@@ -116,7 +125,12 @@ export function MonthGrid({ label, bsYear, bsMonth, days, prevHref, nextHref, on
             return (
               <div key={date} className={styles.day} data-kind={kind}>
                 {onSelectRange ? (
-                  <button type="button" className={styles.pick} aria-pressed={date === pending} onClick={() => pick(date)}>
+                  <button
+                    type="button"
+                    className={styles.pick}
+                    aria-pressed={date === pending}
+                    onClick={() => pick(date)}
+                  >
                     {content}
                   </button>
                 ) : (

@@ -10,8 +10,13 @@ describe('work calendar rules', () => {
     expect(() => assertRange('2026-12-08', '2026-12-07')).toThrow(BadRequestException);
     expect(bsYearOf('2026-12-05')).toBe(2083);
     expect(() => bsYearOf('1900-01-01')).toThrow(BadRequestException);
-    expect(normalizeWeekendDays({ weekendDays: [6, 6, 7], halfDays: [] })).toEqual({ weekendDays: [6, 7], halfDays: [] });
-    expect(() => normalizeWeekendDays({ weekendDays: [6], halfDays: [6] })).toThrow(BadRequestException);
+    expect(normalizeWeekendDays({ weekendDays: [6, 6, 7], halfDays: [] })).toEqual({
+      weekendDays: [6, 7],
+      halfDays: [],
+    });
+    expect(() => normalizeWeekendDays({ weekendDays: [6], halfDays: [6] })).toThrow(
+      BadRequestException,
+    );
     expect(previousDay('2026-03-01')).toBe('2026-02-28');
   });
 });

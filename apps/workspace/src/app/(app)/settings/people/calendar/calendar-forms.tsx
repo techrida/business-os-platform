@@ -13,7 +13,12 @@ import { Tooltip } from '@/components/ui/tooltip';
 import styles from '../../_components/settings.module.css';
 import { IDLE, type ActionState } from '../../action-state';
 import { FormStatus } from '../../ui';
-import { createHolidayAction, deleteHolidayAction, publishHolidayYearAction, saveWeekendRuleAction } from './actions';
+import {
+  createHolidayAction,
+  deleteHolidayAction,
+  publishHolidayYearAction,
+  saveWeekendRuleAction,
+} from './actions';
 import local from './calendar.module.css';
 
 /** Sunday first, as the month grid draws the week. */
@@ -61,13 +66,19 @@ export function WeekendForm({
 }): React.JSX.Element {
   const [state, formAction, pending] = useActionState(saveWeekendRuleAction, IDLE);
   const errors = state.fieldErrors ?? {};
-  const choiceOf = (iso: number) => (weekendDays.includes(iso) ? 'weekend' : halfDays.includes(iso) ? 'half' : 'work');
+  const choiceOf = (iso: number) =>
+    weekendDays.includes(iso) ? 'weekend' : halfDays.includes(iso) ? 'half' : 'work';
   return (
     <form aria-label="Weekend days" action={formAction} className={styles.form}>
       {WEEK.map(({ iso, name }) => (
         <div key={iso} className={local.weekRow}>
           <span>{name}</span>
-          <RadioGroup name={`day${iso}`} aria-label={name} defaultValue={choiceOf(iso)} className={local.choices}>
+          <RadioGroup
+            name={`day${iso}`}
+            aria-label={name}
+            defaultValue={choiceOf(iso)}
+            className={local.choices}
+          >
             <Choice value="work" label="Working day" />
             <Choice value="weekend" label="Weekend" />
             <Choice value="half" label="Half day" />
@@ -75,7 +86,15 @@ export function WeekendForm({
         </div>
       ))}
       <Field label="Starts on" error={errors.effectiveFrom}>
-        {(control) => <Input type="date" name="effectiveFrom" defaultValue={defaultFrom} required {...control} />}
+        {(control) => (
+          <Input
+            type="date"
+            name="effectiveFrom"
+            defaultValue={defaultFrom}
+            required
+            {...control}
+          />
+        )}
       </Field>
       <div className={styles.actions}>
         <Button type="submit" disabled={pending}>
@@ -89,7 +108,13 @@ export function WeekendForm({
   );
 }
 
-export function AddHolidayForm({ bsYear, idempotencyKey }: { bsYear: number; idempotencyKey: string }): React.JSX.Element {
+export function AddHolidayForm({
+  bsYear,
+  idempotencyKey,
+}: {
+  bsYear: number;
+  idempotencyKey: string;
+}): React.JSX.Element {
   const [state, formAction, pending] = useActionState(createHolidayAction, IDLE);
   const key = useFormKey(idempotencyKey, state);
   const kept = state.status === 'error' ? (state.fields ?? {}) : {};
@@ -116,16 +141,32 @@ export function AddHolidayForm({ bsYear, idempotencyKey }: { bsYear: number; ide
       <input type="hidden" name="bsYear" value={bsYear} />
       <div className={styles.formRow}>
         <Field label="Name" error={errors.name}>
-          {(control) => <Input name="name" maxLength={160} required autoComplete="off" defaultValue={kept.name ?? ''} {...control} />}
+          {(control) => (
+            <Input
+              name="name"
+              maxLength={160}
+              required
+              autoComplete="off"
+              defaultValue={kept.name ?? ''}
+              {...control}
+            />
+          )}
         </Field>
         <Field label="Name in Nepali" optional>
-          {(control) => <Input name="nameNp" autoComplete="off" defaultValue={kept.nameNp ?? ''} {...control} />}
+          {(control) => (
+            <Input name="nameNp" autoComplete="off" defaultValue={kept.nameNp ?? ''} {...control} />
+          )}
         </Field>
       </div>
       <div className={styles.formRow}>
         <Field label="BS month">
           {(control) => (
-            <Select name="bsMonth" value={String(month)} onChange={(event) => setMonth(Number(event.target.value))} {...control}>
+            <Select
+              name="bsMonth"
+              value={String(month)}
+              onChange={(event) => setMonth(Number(event.target.value))}
+              {...control}
+            >
               {BS_MONTH_NAMES_EN.map((name, index) => (
                 <option key={name} value={index + 1}>
                   {name}
@@ -149,11 +190,21 @@ export function AddHolidayForm({ bsYear, idempotencyKey }: { bsYear: number; ide
         </Field>
       </div>
       {ad !== null ? <p className={local.ad}>AD {ad}</p> : null}
-      <RadioGroup name="kind" aria-label="Kind" defaultValue={kept.kind || 'public'} className={local.choices}>
+      <RadioGroup
+        name="kind"
+        aria-label="Kind"
+        defaultValue={kept.kind || 'public'}
+        className={local.choices}
+      >
         <Choice value="public" label="Public" />
         <Choice value="company" label="Company" />
       </RadioGroup>
-      <RadioGroup name="audience" aria-label="For" defaultValue={kept.audience || 'all'} className={local.choices}>
+      <RadioGroup
+        name="audience"
+        aria-label="For"
+        defaultValue={kept.audience || 'all'}
+        className={local.choices}
+      >
         <Choice value="all" label="Everyone" />
         <Choice value="female" label="Women" />
         <Choice value="male" label="Men" />
@@ -174,7 +225,15 @@ export function AddHolidayForm({ bsYear, idempotencyKey }: { bsYear: number; ide
   );
 }
 
-export function DeleteHolidayButton({ id, version, name }: { id: string; version: number; name: string }): React.JSX.Element {
+export function DeleteHolidayButton({
+  id,
+  version,
+  name,
+}: {
+  id: string;
+  version: number;
+  name: string;
+}): React.JSX.Element {
   const [, startTransition] = useTransition();
   return (
     <ConfirmDialog
@@ -201,7 +260,15 @@ export function DeleteHolidayButton({ id, version, name }: { id: string; version
   );
 }
 
-export function PublishYearButton({ bsYear, published, count }: { bsYear: number; published: boolean; count: number }): React.JSX.Element {
+export function PublishYearButton({
+  bsYear,
+  published,
+  count,
+}: {
+  bsYear: number;
+  published: boolean;
+  count: number;
+}): React.JSX.Element {
   const [, startTransition] = useTransition();
   if (count === 0) {
     // Button has no disabledReason; the Tooltip keeps the reason reachable, as Checkbox and Radio do.

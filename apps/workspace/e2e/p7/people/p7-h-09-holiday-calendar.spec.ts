@@ -9,7 +9,9 @@ import { fits } from '../../helpers/p5-project';
 import { chooseOption, selectByLabel } from '../../helpers/select';
 
 const randomLetters = (count: number) =>
-  Array.from({ length: count }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join('');
+  Array.from({ length: count }, () =>
+    String.fromCharCode(97 + Math.floor(Math.random() * 26)),
+  ).join('');
 
 test('enter and publish a BS year', async ({ browser, baseURL }) => {
   test.setTimeout(120_000);
@@ -21,7 +23,9 @@ test('enter and publish a BS year', async ({ browser, baseURL }) => {
   try {
     const { page } = founder;
     await page.goto('/settings/people/calendar?year=2089');
-    await expect(page.getByRole('heading', { level: 1, name: 'Calendar and holidays' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Calendar and holidays' }),
+    ).toBeVisible();
 
     const form = page.getByRole('form', { name: 'Add a holiday' });
     await form.getByLabel('Name', { exact: true }).fill(name);
@@ -32,7 +36,11 @@ test('enter and publish a BS year', async ({ browser, baseURL }) => {
     await expect(table.getByRole('row').filter({ hasText: name })).toBeVisible();
 
     await page.getByRole('button', { name: 'Publish year' }).click();
-    await page.getByRole('alertdialog').or(page.getByRole('dialog')).getByRole('button', { name: 'Publish' }).click();
+    await page
+      .getByRole('alertdialog')
+      .or(page.getByRole('dialog'))
+      .getByRole('button', { name: 'Publish' })
+      .click();
     await expect(page.getByText('Published', { exact: true })).toBeVisible();
     await expect(page.getByText(/^Revision \d+$/)).toBeVisible();
 
@@ -40,11 +48,17 @@ test('enter and publish a BS year', async ({ browser, baseURL }) => {
     await fits(page);
 
     await page.getByRole('button', { name: `Delete ${name}` }).click();
-    await page.getByRole('alertdialog').or(page.getByRole('dialog')).getByRole('button', { name: 'Delete' }).click();
+    await page
+      .getByRole('alertdialog')
+      .or(page.getByRole('dialog'))
+      .getByRole('button', { name: 'Delete' })
+      .click();
     await expect(table.getByRole('row').filter({ hasText: name })).toHaveCount(0);
 
     await sales.page.goto('/settings/people/calendar?year=2089');
-    await expect(sales.page.getByRole('heading', { level: 1, name: 'Calendar and holidays' })).toHaveCount(0);
+    await expect(
+      sales.page.getByRole('heading', { level: 1, name: 'Calendar and holidays' }),
+    ).toHaveCount(0);
   } finally {
     await founder.context.close();
     await sales.context.close();

@@ -43,7 +43,10 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
       return { id };
     },
     bodies: {
-      'PATCH /v1/work-calendar/holidays/:id': { expectedVersion: 1, holiday: { name: 'Cross tenant probe' } },
+      'PATCH /v1/work-calendar/holidays/:id': {
+        expectedVersion: 1,
+        holiday: { name: 'Cross tenant probe' },
+      },
     },
   },
 ];

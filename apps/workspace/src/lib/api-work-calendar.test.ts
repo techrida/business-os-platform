@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createHoliday, deleteHoliday, getCalendarDays, getHolidayYear, publishHolidayYear } from './api-work-calendar';
+import {
+  createHoliday,
+  deleteHoliday,
+  getCalendarDays,
+  getHolidayYear,
+  publishHolidayYear,
+} from './api-work-calendar';
 import { __resetEnvForTests } from './env';
 import type { Session } from './session';
 
@@ -22,7 +28,10 @@ const HOLIDAY_ID = '00000000-0000-4000-8000-0000000000aa';
 const fetchMock = vi.fn<typeof fetch>();
 
 function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
 }
 
 function call(index: number): { url: URL; method: string; headers: Headers; body: unknown } {
@@ -33,7 +42,8 @@ function call(index: number): { url: URL; method: string; headers: Headers; body
     url: new URL(href),
     method: requestInit.method ?? 'GET',
     headers: new Headers(requestInit.headers),
-    body: typeof requestInit.body === 'string' ? (JSON.parse(requestInit.body) as unknown) : undefined,
+    body:
+      typeof requestInit.body === 'string' ? (JSON.parse(requestInit.body) as unknown) : undefined,
   };
 }
 
@@ -85,24 +95,47 @@ describe('work calendar client', () => {
     fetchMock.mockResolvedValueOnce(json([])).mockResolvedValueOnce(json(year));
     await getCalendarDays(session, { from: '2026-12-06', to: '2026-12-12' });
     await getHolidayYear(session, 2083);
-    expect(`${call(0).url.pathname}${call(0).url.search}`).toBe('/v1/work-calendar/days?from=2026-12-06&to=2026-12-12');
-    expect(`${call(1).url.pathname}${call(1).url.search}`).toBe('/v1/work-calendar/holidays?bsYear=2083');
+    expect(`${call(0).url.pathname}${call(0).url.search}`).toBe(
+      '/v1/work-calendar/days?from=2026-12-06&to=2026-12-12',
+    );
+    expect(`${call(1).url.pathname}${call(1).url.search}`).toBe(
+      '/v1/work-calendar/holidays?bsYear=2083',
+    );
   });
 
   it('writes send the key, the method and the version', async () => {
     fetchMock
       .mockResolvedValueOnce(json(holiday, 201))
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
-      .mockResolvedValueOnce(json({ ...year, status: 'published', revision: 1, publishedAt: '2026-12-02T00:00:00.000Z' }));
-    const { id: _id, calendarId: _c, bsYear: _y, createdBy: _b, version: _v, createdAt: _ca, updatedAt: _u, bs: _bs, nameNp: _n, ...body } =
-      holiday;
+      .mockResolvedValueOnce(
+        json({
+          ...year,
+          status: 'published',
+          revision: 1,
+          publishedAt: '2026-12-02T00:00:00.000Z',
+        }),
+      );
+    const {
+      id: _id,
+      calendarId: _c,
+      bsYear: _y,
+      createdBy: _b,
+      version: _v,
+      createdAt: _ca,
+      updatedAt: _u,
+      bs: _bs,
+      nameNp: _n,
+      ...body
+    } = holiday;
     await createHoliday(session, { ...body, kind: 'public', audience: 'all' }, 'k1');
     await deleteHoliday(session, 'h1', 3);
     await publishHolidayYear(session, 2083);
     expect(call(0).method).toBe('POST');
     expect(call(0).headers.get('idempotency-key')).toBe('k1');
     expect(call(1).method).toBe('DELETE');
-    expect(`${call(1).url.pathname}${call(1).url.search}`).toBe('/v1/work-calendar/holidays/h1?expectedVersion=3');
+    expect(`${call(1).url.pathname}${call(1).url.search}`).toBe(
+      '/v1/work-calendar/holidays/h1?expectedVersion=3',
+    );
     expect(call(2).method).toBe('POST');
     expect(call(2).url.pathname).toBe('/v1/work-calendar/years/publish');
     expect(call(2).body).toEqual({ bsYear: 2083 });

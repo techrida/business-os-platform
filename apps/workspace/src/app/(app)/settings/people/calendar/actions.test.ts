@@ -18,7 +18,12 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/api-work-calendar', () => api);
 
-const { createHolidayAction, deleteHolidayAction, publishHolidayYearAction, saveWeekendRuleAction } = await import('./actions');
+const {
+  createHolidayAction,
+  deleteHolidayAction,
+  publishHolidayYearAction,
+  saveWeekendRuleAction,
+} = await import('./actions');
 const { DATE_NOT_IN_MONTH, HOLIDAY_EXISTS } = await import('./copy');
 const { IDLE } = await import('../../action-state');
 
@@ -30,9 +35,20 @@ const form = (values: Record<string, string>) => {
   for (const [key, value] of Object.entries(values)) data.set(key, value);
   return data;
 };
-const errorBody = (code: string, message: string) => ({ error: { code, message, correlationId: 'c1' } });
+const errorBody = (code: string, message: string) => ({
+  error: { code, message, correlationId: 'c1' },
+});
 const holidayForm = (over: Record<string, string> = {}) =>
-  form({ bsYear: '2083', bsMonth: '8', bsDay: '22', name: 'Test Holiday', kind: 'public', audience: 'all', idempotencyKey: KEY, ...over });
+  form({
+    bsYear: '2083',
+    bsMonth: '8',
+    bsDay: '22',
+    name: 'Test Holiday',
+    kind: 'public',
+    audience: 'all',
+    idempotencyKey: KEY,
+    ...over,
+  });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -44,10 +60,23 @@ describe('calendar actions', () => {
     api.putWeekendRule.mockResolvedValue([]);
     const state = await saveWeekendRuleAction(
       IDLE,
-      form({ day1: 'work', day2: 'work', day3: 'work', day4: 'work', day5: 'half', day6: 'weekend', day7: 'work', effectiveFrom: '2026-12-01' }),
+      form({
+        day1: 'work',
+        day2: 'work',
+        day3: 'work',
+        day4: 'work',
+        day5: 'half',
+        day6: 'weekend',
+        day7: 'work',
+        effectiveFrom: '2026-12-01',
+      }),
     );
     expect(guard.requireSection).toHaveBeenCalledWith('people.calendar');
-    expect(api.putWeekendRule).toHaveBeenCalledWith(session, { effectiveFrom: '2026-12-01', weekendDays: [6], halfDays: [5] });
+    expect(api.putWeekendRule).toHaveBeenCalledWith(session, {
+      effectiveFrom: '2026-12-01',
+      weekendDays: [6],
+      halfDays: [5],
+    });
     expect(state.status).toBe('ok');
     expect(cache.revalidatePath).toHaveBeenCalledWith('/settings/people/calendar');
   });
@@ -76,7 +105,11 @@ describe('calendar actions', () => {
     expect(api.createHoliday).not.toHaveBeenCalled();
 
     api.createHoliday.mockRejectedValue(
-      new ApiError(409, 'POST /v1/work-calendar/holidays failed with 409', errorBody('holiday_exists', 'exists')),
+      new ApiError(
+        409,
+        'POST /v1/work-calendar/holidays failed with 409',
+        errorBody('holiday_exists', 'exists'),
+      ),
     );
     const duplicate = await createHolidayAction(IDLE, holidayForm());
     expect(duplicate.fieldErrors?.bsDay).toBe(HOLIDAY_EXISTS);

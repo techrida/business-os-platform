@@ -17,7 +17,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { checkAudit } from './check-audit.js';
 import { checkRls, describeRlsViolations } from './check-rls.js';
 import { checkTenancy, describeViolations } from './check-tenancy.js';
-import { holidays, holidayYears, workCalendars, workCalendarWeekendRules } from './schema/work-calendar.js';
+import {
+  holidays,
+  holidayYears,
+  workCalendars,
+  workCalendarWeekendRules,
+} from './schema/work-calendar.js';
 import { createStaffUser, createTenantWithEntity } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
@@ -106,7 +111,9 @@ async function liveShape(table: string): Promise<Shape> {
   const constraintNames = new Set(constraints.rows.map((r) => r.name));
   return {
     columns: columns.rows.map((r) => r.name),
-    constraints: constraints.rows.filter((r) => ['f', 'u', 'c'].includes(r.type)).map((r) => r.name),
+    constraints: constraints.rows
+      .filter((r) => ['f', 'u', 'c'].includes(r.type))
+      .map((r) => r.name),
     // Indexes that back a constraint (the primary key, the unique keys, the EXCLUDE) are compared as constraints.
     indexes: indexes.rows.map((r) => r.name).filter((name) => !constraintNames.has(name)),
   };
@@ -230,9 +237,10 @@ describe('0375 and src/schema/work-calendar.ts', () => {
     });
     // Close the open rule so the next inserts reach the days check, not the EXCLUDE.
     await inTx(app, s, (c) =>
-      c.query(`UPDATE app.work_calendar_weekend_rules SET effective_to = DATE '2026-12-09' WHERE calendar_id = $1`, [
-        s.calendarId,
-      ]),
+      c.query(
+        `UPDATE app.work_calendar_weekend_rules SET effective_to = DATE '2026-12-09' WHERE calendar_id = $1`,
+        [s.calendarId],
+      ),
     );
     await expect(insertRule('2026-12-10', '{6}', '{6}')).rejects.toMatchObject({
       code: '23514',

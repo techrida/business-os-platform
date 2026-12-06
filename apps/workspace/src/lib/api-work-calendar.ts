@@ -25,7 +25,11 @@ import type { Session } from './session';
 // The workspace's client of `/v1/work-calendar` (P7 unit H09; US-509): weekend rules, holidays by BS year,
 // publishing a year, and working-day counts. The holiday create takes the Idempotency-Key the API requires.
 
-async function send(session: Session, path: string, init?: RequestInit): Promise<{ res: Response; body: unknown }> {
+async function send(
+  session: Session,
+  path: string,
+  init?: RequestInit,
+): Promise<{ res: Response; body: unknown }> {
   const res = await apiFetch(session, path, init);
   const text = await res.text();
   let body: unknown = text || undefined;
@@ -41,7 +45,12 @@ async function send(session: Session, path: string, init?: RequestInit): Promise
   return { res, body };
 }
 
-async function call<T>(session: Session, path: string, schema: z.ZodType<T>, init?: RequestInit): Promise<T> {
+async function call<T>(
+  session: Session,
+  path: string,
+  schema: z.ZodType<T>,
+  init?: RequestInit,
+): Promise<T> {
   const { body } = await send(session, path, init);
   const parsed = schema.safeParse(body);
   if (!parsed.success) {
@@ -79,7 +88,10 @@ function query(values: Readonly<Record<string, string | number | undefined>>): s
   return text === '' ? '' : `?${text}`;
 }
 
-export function getCalendarDays(session: Session, range: CalendarRangeQuery): Promise<CalendarDayDto[]> {
+export function getCalendarDays(
+  session: Session,
+  range: CalendarRangeQuery,
+): Promise<CalendarDayDto[]> {
   return call(session, `/v1/work-calendar/days${query(range)}`, z.array(CalendarDayDtoSchema));
 }
 
@@ -91,27 +103,64 @@ export function listWeekendRules(session: Session): Promise<WeekendRuleDto[]> {
   return call(session, '/v1/work-calendar/weekend-rules', z.array(WeekendRuleDtoSchema));
 }
 
-export function putWeekendRule(session: Session, body: PutWeekendRuleBody): Promise<WeekendRuleDto[]> {
-  return call(session, '/v1/work-calendar/weekend-rules', z.array(WeekendRuleDtoSchema), json('PUT', body));
+export function putWeekendRule(
+  session: Session,
+  body: PutWeekendRuleBody,
+): Promise<WeekendRuleDto[]> {
+  return call(
+    session,
+    '/v1/work-calendar/weekend-rules',
+    z.array(WeekendRuleDtoSchema),
+    json('PUT', body),
+  );
 }
 
 export function getHolidayYear(session: Session, bsYear: number): Promise<HolidayYearDto> {
   return call(session, `/v1/work-calendar/holidays${query({ bsYear })}`, HolidayYearDtoSchema);
 }
 
-export function createHoliday(session: Session, body: CreateHolidayBody, idempotencyKey: string): Promise<HolidayDto> {
-  return call(session, '/v1/work-calendar/holidays', HolidayDtoSchema, write('POST', idempotencyKey, body));
+export function createHoliday(
+  session: Session,
+  body: CreateHolidayBody,
+  idempotencyKey: string,
+): Promise<HolidayDto> {
+  return call(
+    session,
+    '/v1/work-calendar/holidays',
+    HolidayDtoSchema,
+    write('POST', idempotencyKey, body),
+  );
 }
 
-export function updateHoliday(session: Session, id: string, body: UpdateHolidayBody): Promise<HolidayDto> {
-  return call(session, `/v1/work-calendar/holidays/${seg(id)}`, HolidayDtoSchema, json('PATCH', body));
+export function updateHoliday(
+  session: Session,
+  id: string,
+  body: UpdateHolidayBody,
+): Promise<HolidayDto> {
+  return call(
+    session,
+    `/v1/work-calendar/holidays/${seg(id)}`,
+    HolidayDtoSchema,
+    json('PATCH', body),
+  );
 }
 
-export async function deleteHoliday(session: Session, id: string, expectedVersion: number): Promise<void> {
-  await send(session, `/v1/work-calendar/holidays/${seg(id)}${query({ expectedVersion })}`, { method: 'DELETE' });
+export async function deleteHoliday(
+  session: Session,
+  id: string,
+  expectedVersion: number,
+): Promise<void> {
+  await send(session, `/v1/work-calendar/holidays/${seg(id)}${query({ expectedVersion })}`, {
+    method: 'DELETE',
+  });
 }
 
 /** R-78: the year travels in the body, never in the path. */
 export function publishHolidayYear(session: Session, bsYear: number): Promise<HolidayYearDto> {
-  return call(session, '/v1/work-calendar/years/publish', HolidayYearDtoSchema, json('POST', { bsYear }));
+  return call(
+    session,
+    '/v1/work-calendar/years/publish',
+    HolidayYearDtoSchema,
+    json('POST', { bsYear }),
+  );
 }

@@ -22,14 +22,19 @@ const dayOf = (n: number) => {
   t.setUTCDate(t.getUTCDate() + n - 1);
   return t.toISOString().slice(0, 10);
 };
-const cell = (date: string) => mounted.container.querySelector(`time[datetime="${date}"]`)?.closest('[data-kind]');
+const cell = (date: string) =>
+  mounted.container.querySelector(`time[datetime="${date}"]`)?.closest('[data-kind]');
 
 describe('MonthGrid', () => {
   it('draws every day of the BS month after the right number of blanks', async () => {
     mounted = await mountForm(<MonthGrid label="Holidays" bsYear={2083} bsMonth={8} days={[]} />);
     expect(mounted.container.querySelectorAll('[data-kind]')).toHaveLength(daysInBsMonth(2083, 8));
-    expect(mounted.container.querySelectorAll('[aria-hidden="true"]')).toHaveLength(new Date(`${start}T00:00:00Z`).getUTCDay());
-    expect(mounted.container.querySelector('strong')?.textContent).toBe(`${BS_MONTH_NAMES_EN[7]} 2083`);
+    expect(mounted.container.querySelectorAll('[aria-hidden="true"]')).toHaveLength(
+      new Date(`${start}T00:00:00Z`).getUTCDay(),
+    );
+    expect(mounted.container.querySelector('strong')?.textContent).toBe(
+      `${BS_MONTH_NAMES_EN[7]} 2083`,
+    );
   });
 
   it('shades holidays and weekends and shows notes and badges', async () => {
@@ -49,12 +54,16 @@ describe('MonthGrid', () => {
     expect(cell(dayOf(3))?.getAttribute('data-kind')).toBe('weekend');
     expect(cell(dayOf(4))?.getAttribute('data-kind')).toBe('workday');
     expect(cell(dayOf(2))?.textContent).toContain('Test Holiday');
-    const link = [...mounted.container.querySelectorAll('a')].find((a) => a.textContent === 'On leave');
+    const link = [...mounted.container.querySelectorAll('a')].find(
+      (a) => a.textContent === 'On leave',
+    );
     expect(link?.getAttribute('href')).toBe('/x');
   });
 
   it('previous and next links appear only when given', async () => {
-    mounted = await mountForm(<MonthGrid label="Holidays" bsYear={2083} bsMonth={8} days={[]} prevHref="?month=7" />);
+    mounted = await mountForm(
+      <MonthGrid label="Holidays" bsYear={2083} bsMonth={8} days={[]} prevHref="?month=7" />,
+    );
     const texts = [...mounted.container.querySelectorAll('a')].map((a) => a.textContent);
     expect(texts).toContain('Previous month');
     expect(texts).not.toContain('Next month');
@@ -62,7 +71,15 @@ describe('MonthGrid', () => {
 
   it('two clicks pick a range in date order; Escape clears', async () => {
     const onSelectRange = vi.fn();
-    mounted = await mountForm(<MonthGrid label="Holidays" bsYear={2083} bsMonth={8} days={[]} onSelectRange={onSelectRange} />);
+    mounted = await mountForm(
+      <MonthGrid
+        label="Holidays"
+        bsYear={2083}
+        bsMonth={8}
+        days={[]}
+        onSelectRange={onSelectRange}
+      />,
+    );
     const button = (n: number) => cell(dayOf(n))?.querySelector('button') ?? null;
     await click(button(10));
     expect(button(10)?.getAttribute('aria-pressed')).toBe('true');

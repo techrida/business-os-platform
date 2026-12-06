@@ -6,7 +6,12 @@ import type { WeekendRule } from '@bos/people-rules';
 import { BadRequestException } from '@nestjs/common';
 
 /** The weekend of an entity that has no calendar row yet: Saturday, not confirmed (tables.md 10e). */
-export const DEFAULT_WEEKEND_RULE: WeekendRule = { effectiveFrom: '2000-01-01', effectiveTo: null, weekendDays: [6], halfDays: [] };
+export const DEFAULT_WEEKEND_RULE: WeekendRule = {
+  effectiveFrom: '2000-01-01',
+  effectiveTo: null,
+  weekendDays: [6],
+  halfDays: [],
+};
 export const DEFAULT_CALENDAR_NAME = 'Company calendar';
 
 const DAY_MS = 86_400_000;
@@ -17,7 +22,8 @@ function inBsRange<T>(convert: () => T): T {
   try {
     return convert();
   } catch (error) {
-    if (error instanceof RangeError) throw badRequest('Dates must fall between BS 2000 and BS 2090');
+    if (error instanceof RangeError)
+      throw badRequest('Dates must fall between BS 2000 and BS 2090');
     throw error;
   }
 }
@@ -39,7 +45,10 @@ export function bsYearOf(date: string): number {
 
 /** First and last AD day of a BS year. */
 export function bsYearBounds(bsYear: number): { start: string; end: string } {
-  return inBsRange(() => ({ start: bsMonthRange(bsYear, 1).start, end: bsMonthRange(bsYear, 12).end }));
+  return inBsRange(() => ({
+    start: bsMonthRange(bsYear, 1).start,
+    end: bsMonthRange(bsYear, 12).end,
+  }));
 }
 
 /** Number of days from `from` to `to`, both counted. */
@@ -50,7 +59,8 @@ export function daysInRange(from: string, to: string): number {
 /** 400 unless from <= to and the range holds at most CALENDAR_MAX_RANGE_DAYS days. */
 export function assertRange(from: string, to: string): void {
   if (from > to) throw badRequest('The start date must be on or before the end date');
-  if (daysInRange(from, to) > CALENDAR_MAX_RANGE_DAYS) throw badRequest('Choose a range of 400 days or fewer');
+  if (daysInRange(from, to) > CALENDAR_MAX_RANGE_DAYS)
+    throw badRequest('Choose a range of 400 days or fewer');
 }
 
 /** Sorted, without duplicates; 400 when a day is both a weekend day and a half day. */

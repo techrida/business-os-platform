@@ -53,7 +53,8 @@ const caller = {
 };
 
 const listener = { key: 'test', onCalendarChanged: vi.fn(async (..._args: unknown[]) => {}) };
-const changes = (): WorkCalendarChange[] => listener.onCalendarChanged.mock.calls.map((call) => call[2] as WorkCalendarChange);
+const changes = (): WorkCalendarChange[] =>
+  listener.onCalendarChanged.mock.calls.map((call) => call[2] as WorkCalendarChange);
 
 let calendar: WorkCalendarService;
 let holidaysSvc: HolidaysService;
@@ -98,7 +99,10 @@ afterAll(async () => {
   await testDb?.drop();
 });
 
-const holiday = (holidayDate: string, extra: Partial<CreateHolidayBody> = {}): CreateHolidayBody => ({
+const holiday = (
+  holidayDate: string,
+  extra: Partial<CreateHolidayBody> = {},
+): CreateHolidayBody => ({
   holidayDate,
   name: 'Test Holiday',
   kind: 'public',
@@ -125,7 +129,11 @@ describe('HolidaysService', () => {
     const first = await holidaysSvc.create(holiday('2026-12-08'), 'k1');
     const again = await holidaysSvc.create(holiday('2026-12-08'), 'k1');
     expect(() => HolidayDtoSchema.parse(first)).not.toThrow();
-    expect(first).toMatchObject({ holidayDate: '2026-12-08', bsYear: 2083, bs: formatBs(instantOf('2026-12-08'), 'YYYY-MM-DD') });
+    expect(first).toMatchObject({
+      holidayDate: '2026-12-08',
+      bsYear: 2083,
+      bs: formatBs(instantOf('2026-12-08'), 'YYYY-MM-DD'),
+    });
     expect(again.id).toBe(first.id);
     firstId = first.id;
     const { rows } = await ownerPool.query<{ n: string }>(
@@ -145,7 +153,9 @@ describe('HolidaysService', () => {
       status: 409,
       response: { code: 'holiday_exists' },
     });
-    await expect(holidaysSvc.create(holiday('2026-12-08', { audience: 'female' }), 'k3')).resolves.toMatchObject({
+    await expect(
+      holidaysSvc.create(holiday('2026-12-08', { audience: 'female' }), 'k3'),
+    ).resolves.toMatchObject({
       audience: 'female',
     });
   });
@@ -154,7 +164,13 @@ describe('HolidaysService', () => {
     const year = await holidaysSvc.year(2083);
     expect(year).toMatchObject({ bsYear: 2083, status: 'draft', revision: 0, publishedAt: null });
     expect(year.holidays.map((h) => h.audience)).toEqual(['all', 'female']);
-    expect(await holidaysSvc.year(2084)).toEqual({ bsYear: 2084, status: 'draft', revision: 0, publishedAt: null, holidays: [] });
+    expect(await holidaysSvc.year(2084)).toEqual({
+      bsYear: 2084,
+      status: 'draft',
+      revision: 0,
+      publishedAt: null,
+      holidays: [],
+    });
   });
 
   it('publishing a year sets it published at revision 1 and runs the listeners over the whole BS year', async () => {
@@ -170,7 +186,10 @@ describe('HolidaysService', () => {
   it('a change to a published year adds one to the revision and tells the listeners the day', async () => {
     const added = await holidaysSvc.create(holiday('2026-12-20', { name: 'Added Day' }), 'k4');
     expect((await holidaysSvc.year(2083)).revision).toBe(2);
-    const moved = await holidaysSvc.update(added.id, { expectedVersion: added.version, holiday: { holidayDate: '2026-12-21' } });
+    const moved = await holidaysSvc.update(added.id, {
+      expectedVersion: added.version,
+      holiday: { holidayDate: '2026-12-21' },
+    });
     expect(moved.holidayDate).toBe('2026-12-21');
     expect((await holidaysSvc.year(2083)).revision).toBe(3);
     await holidaysSvc.remove(added.id, { expectedVersion: moved.version });
@@ -189,12 +208,19 @@ describe('HolidaysService', () => {
   });
 
   it('stale versions, other entities and moves across BS years are refused', async () => {
-    await expect(holidaysSvc.update(firstId, { expectedVersion: 2, holiday: { name: 'Renamed' } })).rejects.toMatchObject({
+    await expect(
+      holidaysSvc.update(firstId, { expectedVersion: 2, holiday: { name: 'Renamed' } }),
+    ).rejects.toMatchObject({
       status: 409,
     });
-    await expect(holidaysSvc.remove(firstId, { expectedVersion: 2 })).rejects.toMatchObject({ status: 409, response: { code: 'conflict' } });
+    await expect(holidaysSvc.remove(firstId, { expectedVersion: 2 })).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'conflict' },
+    });
     current.scope = a2;
-    await expect(holidaysSvc.update(firstId, { expectedVersion: 1, holiday: { name: 'Renamed' } })).rejects.toMatchObject({
+    await expect(
+      holidaysSvc.update(firstId, { expectedVersion: 1, holiday: { name: 'Renamed' } }),
+    ).rejects.toMatchObject({
       status: 404,
     });
     current.scope = a1;
@@ -206,6 +232,9 @@ describe('HolidaysService', () => {
     current.scope = a2;
     await expect(holidaysSvc.remove(firstId, {})).rejects.toMatchObject({ status: 404 });
     current.scope = a1;
-    await expect(holidaysSvc.remove(firstId, {})).rejects.toMatchObject({ status: 400, response: { code: 'bad_request' } });
+    await expect(holidaysSvc.remove(firstId, {})).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'bad_request' },
+    });
   });
 });
