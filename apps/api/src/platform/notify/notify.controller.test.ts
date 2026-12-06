@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { ANY_AUTHENTICATED_KEY } from '../authz/decorators';
 import { NotifyController } from './notify.controller';
+import type { BadgeStreamService } from './badge-stream.service';
 import type { NotifyService } from './notify.service';
 
 const ID = '3f2b8c1e-9d4a-4e6b-8a57-1c2d3e4f5a6b';
@@ -16,13 +17,16 @@ function setup() {
     unreadCount: vi.fn().mockResolvedValue(3),
     markRead: vi.fn().mockResolvedValue(undefined),
   };
-  return { fake, controller: new NotifyController(fake as unknown as NotifyService) };
+  return {
+    fake,
+    controller: new NotifyController(fake as unknown as NotifyService, {} as BadgeStreamService),
+  };
 }
 
 describe('NotifyController', () => {
   it('marks every route @AnyAuthenticated', () => {
     const reflector = new Reflector();
-    for (const name of ['list', 'unreadCount', 'markRead'] as const) {
+    for (const name of ['list', 'unreadCount', 'markRead', 'stream'] as const) {
       const handler = NotifyController.prototype[name];
       expect(reflector.get(ANY_AUTHENTICATED_KEY, handler), name).toBe(true);
     }
