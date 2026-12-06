@@ -101,6 +101,7 @@ const source = (versionId: string, number = 'QT-2082-0042'): RenderSource => ({
   issuerLegalName: 'Techrida Pvt. Ltd.',
   documentStyle: null,
   templateSnapshot: null,
+  billingMode: 'schedule',
 });
 
 /** A snapshot as the version row would hold it. */

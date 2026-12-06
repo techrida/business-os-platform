@@ -34,6 +34,7 @@ import { documentTemplates } from './document-templates.js';
 import { documents } from './documents.js';
 import { departments, users } from './identity.js';
 import { appSchema, organizations, parties, tenants } from './platform.js';
+import type { SalesOrderBillingMode } from './sales.js';
 
 /** Postgres bytea as a Node Buffer (drizzle-orm 0.45 has no built-in bytea column). */
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({
@@ -134,6 +135,7 @@ export const QUOTATION_VERSION_UPDATABLE_COLUMNS = [
   'render_state',
   'render_attempts',
   'document_style',
+  'billing_mode',
   'template_snapshot',
   'superseded_by_version_id',
   'cancel_reason',
@@ -392,6 +394,8 @@ export const quotationVersions = appSchema.table(
     documentStyle: jsonb('document_style'),
     /** The TemplateSnapshot of @bos/contracts, captured with document_style at the first render (0865). */
     templateSnapshot: jsonb('template_snapshot'),
+    /** P7 C22: schedule, time_material or recurring; frozen once the version leaves draft (0880 trigger). */
+    billingMode: text('billing_mode').$type<SalesOrderBillingMode>().notNull().default('schedule'),
     supersedesVersionId: uuid('supersedes_version_id'),
     supersededByVersionId: uuid('superseded_by_version_id'),
     revisionReason: text('revision_reason'),
@@ -573,6 +577,10 @@ export const quotationVersions = appSchema.table(
     check(
       'quotation_versions_document_style_check',
       sql`${t.documentStyle} IS NULL OR jsonb_typeof(${t.documentStyle}) = 'object'`,
+    ),
+    check(
+      'quotation_versions_billing_mode_check',
+      sql`${t.billingMode} in ('schedule', 'time_material', 'recurring')`,
     ),
     check(
       'quotation_versions_template_snapshot_check',

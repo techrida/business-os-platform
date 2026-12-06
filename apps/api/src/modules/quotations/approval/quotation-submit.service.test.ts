@@ -105,6 +105,7 @@ const versionRow = (over: Partial<QuotationVersionRow> = {}): QuotationVersionRo
   renderState: 'none',
   documentStyle: null,
   templateSnapshot: null,
+  billingMode: 'schedule',
   renderAttempts: 0,
   supersedesVersionId: null,
   supersededByVersionId: null,

@@ -83,6 +83,15 @@ const TEMPLATE_SQL = TEMPLATE_FULL_SQL.split('\n')
   .filter((line) => line.startsWith('ALTER TABLE "app"."quotation_versions"'))
   .join('\n');
 
+/** 0880 (P7 C22) adds billing_mode to quotation_versions; only its quotation_versions statements are part of this shape. */
+const BILLING_MODE_SQL = readFileSync(
+  new URL('../migrations/0880_sales_billing_mode.sql', import.meta.url),
+  'utf8',
+)
+  .split('\n')
+  .filter((line) => line.startsWith('ALTER TABLE "app"."quotation_versions"'))
+  .join('\n');
+
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
 
 interface Shape {
@@ -230,7 +239,8 @@ ${DOCUMENT_STYLE_SQL}
 ${TERMS_SQL}
 ${DEPARTMENT_SQL}
 ${RENDER_ATTEMPTS_SQL}
-${TEMPLATE_SQL}`);
+${TEMPLATE_SQL}
+${BILLING_MODE_SQL}`);
   // 0045 writes its check unquoted (app.quotation_versions), which parseSql does not read. The Drizzle table
   // declares it, so name it here instead of leaving the shape test red.
   parsed
