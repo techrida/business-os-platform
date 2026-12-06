@@ -566,12 +566,13 @@ describe('QuotationSendService.send', () => {
     });
     const removed = await seedContact(f.customerPartyId, 'left@buyer.example');
     // A removed contact keeps its row (C31) but must not receive anything new.
-    await ownerPool.query(
-      `UPDATE app.customer_contacts
-          SET removed_at = now(),
-              removed_by = (SELECT id FROM app.users WHERE tenant_id = $2 ORDER BY id LIMIT 1)
-        WHERE id = $1`,
-      [removed, f.tenantId],
+    await withTx(db, scopeA, systemActor('test'), (tx) =>
+      tx.execute(
+        sql`UPDATE app.customer_contacts
+               SET removed_at = now(),
+                   removed_by = (SELECT id FROM app.users WHERE tenant_id = ${f.tenantId} ORDER BY id LIMIT 1)
+             WHERE id = ${removed}`,
+      ),
     );
 
     const error = await errorOf(

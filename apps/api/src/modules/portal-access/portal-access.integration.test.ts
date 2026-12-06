@@ -349,12 +349,11 @@ describe('POST /v1/customers/:id/portal-access', () => {
   it('answers 404 for a removed contact and grants nothing (C31)', async () => {
     const { customerId, contactId } = await newCustomer('approved');
     // A removed contact keeps its row (C31) but cannot become a portal admin.
-    await ownerPool.query(
-      `UPDATE app.customer_contacts
-          SET removed_at = now(),
-              removed_by = (SELECT id FROM app.users WHERE tenant_id = $2 ORDER BY id LIMIT 1)
-        WHERE id = $1`,
-      [contactId, scope.tenantId],
+    await withTx(db, scope, systemActor('test'), (tx) =>
+      tx.execute(
+        sql`UPDATE app.customer_contacts SET removed_at = now(), removed_by = ${founder}
+            WHERE id = ${contactId}`,
+      ),
     );
     const res = await grant(customerId, contactId);
     expect(res.status).toBe(404);
