@@ -194,4 +194,20 @@ describe('0371 one employee row per staff membership', () => {
       })),
     );
   });
+
+  let b2: { org: TenantWithEntity; userId: string };
+  seeds.push(async () => {
+    const org = await createTenantWithEntity(pool);
+    const userId = await insertLegacyUser(org, {
+      createdAt: '2025-06-02T10:00:00Z',
+      status: 'invited',
+    });
+    b2 = { org, userId };
+  });
+
+  it('B2 an invited login gets an onboarding record', async () => {
+    expect(await employeesOf(b2.org.organizationId)).toEqual([
+      expect.objectContaining({ employee_no: 'E-0001', user_id: b2.userId, status: 'onboarding' }),
+    ]);
+  });
 });
