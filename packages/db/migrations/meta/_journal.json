@@ -1081,6 +1081,13 @@
       "breakpoints": true
     },
     {
+      "idx": 872,
+      "version": "7",
+      "when": 1783000001872,
+      "tag": "0872_sales_default_schedule_by_kind",
+      "breakpoints": true
+    },
+    {
       "idx": 873,
       "version": "7",
       "when": 1783000001873,
