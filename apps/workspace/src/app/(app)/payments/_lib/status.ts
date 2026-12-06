@@ -2,7 +2,8 @@
 // offers. Pure data and functions with no React import, so the list, the detail and the tests share
 // them. Serves the NFR "the UI never shows data the contract does not promise": the filter accepts
 // only the contract's statuses, and the action gate mirrors the contract's PAYMENT_TRANSITIONS.
-import { PAYMENT_METHODS, PAYMENT_STATUSES, type PaymentStatus } from '@bos/contracts';
+import type { PaymentStatus } from '@bos/contracts';
+import { PAYMENT_METHODS, PAYMENT_STATUSES } from '@bos/contracts/constants';
 
 export type StatusTone = 'neutral' | 'info' | 'success' | 'warning' | 'error';
 

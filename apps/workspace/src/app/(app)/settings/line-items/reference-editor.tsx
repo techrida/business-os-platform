@@ -1,6 +1,6 @@
 'use client';
 import { useId, useState, type FormEvent } from 'react';
-import { formatHsCode } from '@bos/contracts';
+import { formatHsCode } from '@bos/contracts/constants';
 import type { loadCatalog } from '@/lib/api-master-data';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';

@@ -173,3 +173,6 @@ export * from './schema/invoice-holds.js';
 export * from './schema/invoice-reminders.js';
 export * from './schema/user-sign-ins.js';
 export * from './schema/report-views.js';
+
+// Webhooks (unit X-S04).
+export * from './schema/webhooks.js';

@@ -30,6 +30,7 @@ import {
 
 import { approvalRequests } from './approvals.js';
 import { customerContacts, customers, opportunities } from './crm.js';
+import { documentTemplates } from './document-templates.js';
 import { documents } from './documents.js';
 import { departments, users } from './identity.js';
 import { appSchema, organizations, parties, tenants } from './platform.js';
@@ -133,6 +134,7 @@ export const QUOTATION_VERSION_UPDATABLE_COLUMNS = [
   'render_state',
   'render_attempts',
   'document_style',
+  'template_snapshot',
   'superseded_by_version_id',
   'cancel_reason',
   'submitted_at',
@@ -332,7 +334,7 @@ export const quotationVersions = appSchema.table(
     /** Set exactly when status = 'rejected'. */
     rejectionSource: text('rejection_source', { enum: QUOTATION_REJECTION_SOURCES }),
     contactId: uuid('contact_id'),
-    /** No FK until the template table exists (plan unit N). */
+    /** A template id a client sent (document_templates; FK quotation_versions_template_fk, 0865). Not read at render: every version prints the entity default (R-64). */
     templateId: uuid('template_id'),
     currency: char('currency', { length: 3 }).notNull(),
     issueDate: date('issue_date', { mode: 'string' }).notNull(),
@@ -388,6 +390,8 @@ export const quotationVersions = appSchema.table(
      * render job at the first render and never changed after (quotation_versions_document_style_guard, 0046).
      */
     documentStyle: jsonb('document_style'),
+    /** The TemplateSnapshot of @bos/contracts, captured with document_style at the first render (0865). */
+    templateSnapshot: jsonb('template_snapshot'),
     supersedesVersionId: uuid('supersedes_version_id'),
     supersededByVersionId: uuid('superseded_by_version_id'),
     revisionReason: text('revision_reason'),
@@ -444,6 +448,15 @@ export const quotationVersions = appSchema.table(
         approvalRequests.tenantId,
         approvalRequests.organizationId,
         approvalRequests.id,
+      ],
+    }),
+    foreignKey({
+      name: 'quotation_versions_template_fk',
+      columns: [t.tenantId, t.organizationId, t.templateId],
+      foreignColumns: [
+        documentTemplates.tenantId,
+        documentTemplates.organizationId,
+        documentTemplates.id,
       ],
     }),
     foreignKey({
@@ -560,6 +573,10 @@ export const quotationVersions = appSchema.table(
     check(
       'quotation_versions_document_style_check',
       sql`${t.documentStyle} IS NULL OR jsonb_typeof(${t.documentStyle}) = 'object'`,
+    ),
+    check(
+      'quotation_versions_template_snapshot_check',
+      sql`${t.templateSnapshot} IS NULL OR jsonb_typeof(${t.templateSnapshot}) = 'object'`,
     ),
     check('quotation_versions_version_check', sql`${t.version} >= 1`),
   ],

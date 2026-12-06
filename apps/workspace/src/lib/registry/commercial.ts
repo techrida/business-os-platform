@@ -25,7 +25,7 @@ export const COMMERCIAL_NAV: readonly NavEntry[] = [
     label: 'Reports',
     href: '/reports',
     icon: 'trending-up',
-    phase: 'later',
+    phase: 'P7',
   },
 ];
 export const COMMERCIAL_NAV_TABS: readonly NavTabEntry[] = [

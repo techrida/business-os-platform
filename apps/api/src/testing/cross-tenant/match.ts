@@ -8,7 +8,24 @@ export interface SweepRoute {
 }
 
 export type CoverageRule =
-  'no_builder' | 'two_builders' | 'pending_and_built' | 'stale_pending' | 'stale_builder';
+  | 'no_builder'
+  | 'two_builders'
+  | 'pending_and_built'
+  | 'stale_pending'
+  | 'stale_builder'
+  | 'not_record_and_covered'
+  | 'stale_not_record';
+
+/**
+ * Families whose parameter is not a tenant record, with the reason. A family goes here only by a lead ruling
+ * (RESOLUTIONS-R3), when its parameter names a fixed code registry entry that every tenant has. Each entry names the
+ * integration test that proves tenant isolation.
+ */
+export const CROSS_TENANT_NOT_RECORDS: Readonly<Record<string, string>> = {
+  '/v1/reports':
+    'R-83: :key names a registered report, the same in every tenant; tenant isolation is proven by ' +
+    'reports.integration.test.ts "a caller of another tenant gets none of tenant A rows from any report"',
+};
 
 export interface CoverageProblem {
   rule: CoverageRule;
@@ -57,6 +74,7 @@ export function checkCoverage(
   routes: readonly SweepRoute[],
   builders: readonly CrossTenantBuilder[],
   pending: readonly string[],
+  notRecords: Readonly<Record<string, string>> = CROSS_TENANT_NOT_RECORDS,
 ): CoverageProblem[] {
   const addressable = routes.filter((r) => isAddressable(r.template));
   const live = new Set(addressable.map((r) => familyOf(r.template)));
@@ -67,10 +85,11 @@ export function checkCoverage(
     }
   }
   const pendingSet = new Set(pending);
+  const notRecordSet = new Set(Object.keys(notRecords));
   const problems: CoverageProblem[] = [];
 
   for (const family of sorted(live)) {
-    if (built.has(family) || pendingSet.has(family)) continue;
+    if (built.has(family) || pendingSet.has(family) || notRecordSet.has(family)) continue;
     const keys = addressable.filter((r) => familyOf(r.template) === family).map(routeKey);
     problems.push({
       rule: 'no_builder',
@@ -105,6 +124,22 @@ export function checkCoverage(
   for (const family of sorted(built.keys())) {
     if (!live.has(family)) {
       problems.push({ rule: 'stale_builder', family, detail: 'no route has this family' });
+    }
+  }
+  for (const family of sorted(notRecordSet)) {
+    if (built.has(family) || pendingSet.has(family)) {
+      problems.push({
+        rule: 'not_record_and_covered',
+        family,
+        detail: 'a family in CROSS_TENANT_NOT_RECORDS must have no builder and must not be pending',
+      });
+    }
+    if (!live.has(family)) {
+      problems.push({
+        rule: 'stale_not_record',
+        family,
+        detail: 'no route has this family; remove it from CROSS_TENANT_NOT_RECORDS',
+      });
     }
   }
   return problems;

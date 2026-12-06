@@ -70,6 +70,19 @@ const RENDER_ATTEMPTS_SQL = readFileSync(
   .filter((line) => line.startsWith('ALTER TABLE "app"."quotation_versions"'))
   .join('\n');
 
+/**
+ * 0865 adds the write-once template_snapshot column, its own guard trigger and the template_id foreign key (and
+ * creates document_templates, which is not a quotation table): only its quotation_versions statements are part of
+ * this shape.
+ */
+const TEMPLATE_FULL_SQL = readFileSync(
+  new URL('../migrations/0865_document_templates.sql', import.meta.url),
+  'utf8',
+);
+const TEMPLATE_SQL = TEMPLATE_FULL_SQL.split('\n')
+  .filter((line) => line.startsWith('ALTER TABLE "app"."quotation_versions"'))
+  .join('\n');
+
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
 
 interface Shape {
@@ -216,7 +229,8 @@ ${ACCEPTANCE_EVIDENCE_SQL}
 ${DOCUMENT_STYLE_SQL}
 ${TERMS_SQL}
 ${DEPARTMENT_SQL}
-${RENDER_ATTEMPTS_SQL}`);
+${RENDER_ATTEMPTS_SQL}
+${TEMPLATE_SQL}`);
   // 0045 writes its check unquoted (app.quotation_versions), which parseSql does not read. The Drizzle table
   // declares it, so name it here instead of leaving the shape test red.
   parsed
@@ -361,6 +375,27 @@ ${RENDER_ATTEMPTS_SQL}`);
     );
     expect(DOCUMENT_STYLE_SQL).toContain(
       `NEW."document_style" IS NOT NULL AND OLD."status" IN ('draft', 'returned')`,
+    );
+  });
+
+  it('0865 keeps template_snapshot out of the freeze list and guards it with its own write-once trigger', () => {
+    expect(QUOTATION_VERSION_UPDATABLE_COLUMNS).toContain('template_snapshot');
+    expect(QUOTATION_VERSION_MATERIAL_COLUMNS).not.toContain('template_snapshot');
+    expect(TEMPLATE_FULL_SQL).not.toMatch(
+      /CREATE (OR REPLACE )?FUNCTION "app"\."quotation_versions_guard"/,
+    );
+    expect(currentGuardBody()).not.toContain('template_snapshot');
+    expect(TEMPLATE_FULL_SQL).toContain(
+      `CREATE TRIGGER "quotation_versions_template_snapshot_guard" BEFORE INSERT OR UPDATE ON "app"."quotation_versions"`,
+    );
+    expect(TEMPLATE_FULL_SQL).toContain(
+      `NEW."template_snapshot" IS DISTINCT FROM OLD."template_snapshot"`,
+    );
+    expect(TEMPLATE_FULL_SQL).toContain(
+      `NEW."template_snapshot" IS NOT NULL AND OLD."status" IN ('draft', 'returned')`,
+    );
+    expect(parsed.get('quotation_versions')?.names.foreignKey).toContain(
+      'quotation_versions_template_fk (tenant_id,organization_id,template_id) -> document_templates(tenant_id,organization_id,id)',
     );
   });
 

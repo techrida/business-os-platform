@@ -1,6 +1,7 @@
 'use client';
 
-import { VENDOR_KINDS, type CountryCode, type VendorKind } from '@bos/contracts';
+import type { CountryCode, VendorKind } from '@bos/contracts';
+import { VENDOR_KINDS } from '@bos/contracts/constants';
 import { type ReactNode, useActionState, useEffect, useRef, useState } from 'react';
 
 import { AddressFields } from '@/components/ui/address-fields';

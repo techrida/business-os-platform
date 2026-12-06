@@ -1,0 +1,32 @@
+/* Settings > People > Calendar and holidays (P7 unit H09). */
+.weekRow {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--spacing-content-gap);
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-content-gap);
+}
+.choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--radius-xs);
+}
+.yearBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-content-gap);
+}
+.ad {
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+}
+@media (max-width: 720px) {
+  .weekRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

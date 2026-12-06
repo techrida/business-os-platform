@@ -105,7 +105,7 @@ export const PROFILE_SETTING_DEFAULTS = {
 };
 
 /**
- * Platform settings (P7), a block of their own so parallel edits merge cleanly. All five have one value per tenant
+ * Platform settings (P7), a block of their own so parallel edits merge cleanly. All of them have one value per tenant
  * (apps/api/src/platform/settings/tenant-wide-settings.ts).
  */
 export const PLATFORM_SETTINGS = {
@@ -114,6 +114,8 @@ export const PLATFORM_SETTINGS = {
   'alerts.bot_name': z.string().min(1).max(80),
   /** Alert rules that are switched off. A rule not in the list is on. */
   'alerts.muted_rules': z.array(z.enum(ALERT_RULES)),
+  /** Public https address of the alerts bot picture; '' means the organisation logo (RESOLUTIONS-R3 R-65). */
+  'alerts.bot_avatar_url': z.string().max(2000),
   /** Off: uploads are not virus scanned. Has no effect while DOCUMENTS_SCAN_MODE is off. */
   'documents.scan_enabled': z.boolean(),
   /** Upload budget of the tenant per day, in MB. */
@@ -125,6 +127,7 @@ export const PLATFORM_SETTING_DEFAULTS = {
   'alerts.discord_webhook': '',
   'alerts.bot_name': 'Business OS',
   'alerts.muted_rules': [],
+  'alerts.bot_avatar_url': '',
   'documents.scan_enabled': true,
   'documents.upload_budget_mb_per_day': 2048,
 } satisfies {
