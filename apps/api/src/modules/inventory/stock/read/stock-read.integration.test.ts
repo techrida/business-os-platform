@@ -276,6 +276,27 @@ describe('stock reads', () => {
     expect(inW1.rows[0]?.runningQuantity).toBe('12.0000');
   });
 
+  it('filters movements by type, date and source and hides value without the grant', async () => {
+    expect((await reads.listMovements(movementQuery({ movementType: ['delivery'] }))).rows).toHaveLength(1);
+    const tomorrow = kathmanduDay(new Date(Date.now() + 24 * 60 * 60 * 1000));
+    expect(await reads.listMovements(movementQuery({ from: tomorrow }))).toEqual({
+      rows: [],
+      total: 0,
+    });
+    expect((await reads.listMovements(movementQuery({ to: today() }))).total).toBe(5);
+    const receipts = await reads.listMovements(movementQuery({ sourceType: ['receipt'] }));
+    expect(receipts.total).toBe(4);
+
+    current.grants = READ;
+    const hidden = await reads.listMovements(movementQuery());
+    expect(hidden.rows.some((r) => 'valueNpr' in r)).toBe(false);
+
+    current.grants = COST;
+    const shown = await reads.listMovements(movementQuery());
+    expect(shown.rows[0]).toMatchObject({ movementType: 'delivery', valueNpr: '-200.00' });
+    expect(shown.rows.some((r) => 'runningQuantity' in r)).toBe(false);
+  });
+
   // Last in the file: it delivers all the routers, which the other tests' expectations do not include.
   it('filters by warehouse, location, category, search and stock on hand, and pages', async () => {
     expect((await reads.listStock(stockQuery({ warehouseId: [ids.w2] }))).rows).toHaveLength(1);
