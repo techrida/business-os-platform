@@ -10,6 +10,12 @@ test('a terms field shows its text at once and becomes editable, and the font lo
   baseURL,
 }) => {
   test.setTimeout(120_000);
+  // The new-quotation page shows the quote builder (and its terms field) only for an opportunity; without one it is an
+  // empty state. `another=1` starts a fresh quotation instead of resuming a draft left on it.
+  const opportunityId = process.env['E2E_OPPORTUNITY_ID'];
+  if (!opportunityId) {
+    throw new Error('Set E2E_OPPORTUNITY_ID to a seeded opportunity id (.github/qa/export-ids.sh).');
+  }
   const { context, page } = await signInAs(browser, baseURL ?? 'https://app.localhost', 'sales');
   try {
     await test.step('a phone-width window', async () => {
@@ -21,7 +27,7 @@ test('a terms field shows its text at once and becomes editable, and the font lo
       page.on('response', (response) => {
         if (new URL(response.url()).pathname.endsWith('.woff2')) fonts.push(response);
       });
-      await page.goto('/quotations/new');
+      await page.goto(`/quotations/new?opportunityId=${opportunityId}&another=1`);
       await page.waitForLoadState('load');
     });
 
