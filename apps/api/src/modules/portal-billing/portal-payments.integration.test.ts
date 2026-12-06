@@ -734,4 +734,19 @@ describe('payment decision notices (C18)', () => {
     expect(list[0]?.rejectionReason).toBeNull();
     expect(JSON.stringify(list)).not.toContain('Slip unreadable');
   });
+
+  it('a notice sent again for a rejection recorded before the switch carries no reason', async () => {
+    const w = await newWorld();
+    const { id } = await submitAs(w.me, bodyOf(await cleanProof(w.me)));
+    await rejectAs(w, id, 'Slip unreadable');
+    await switchNotices(w, true);
+    const result = await withTx(db, w.scope, seedActor, (tx) =>
+      notifyPaymentDecision(tx, w.scope, paymentNotify as unknown as NotifyService, {
+        paymentId: id,
+        decision: 'rejected',
+      }),
+    );
+    expect(result).toEqual({ reasonShared: false });
+    expect(paymentNotify.notifyEmail).not.toHaveBeenCalled();
+  });
 });
