@@ -2,11 +2,13 @@
 // unit C01). Whoever may read the comment's parent record may open its files; only the comment's author may add one,
 // while the comment is live, at most COMMENT_ATTACHMENTS_MAX. No system path (no allowsSystemActor): principal()
 // throws outside a request.
-import { COMMENT_DOCUMENT_OWNER_TYPE } from '@bos/contracts';
+import { COMMENT_ATTACHMENTS_MAX, COMMENT_DOCUMENT_OWNER_TYPE } from '@bos/contracts';
+import { documents } from '@bos/db';
+import { and, eq, isNull } from 'drizzle-orm';
 
-import type { ResourceRef } from '../../platform/authz/principal';
+import { principal, type ResourceRef } from '../../platform/authz/principal';
 import type { Db, DbTransaction } from '../../platform/db/db.module';
-import type { TxScope } from '../../platform/db/tx';
+import { READ_ONLY, systemActor, withTx, type TxScope } from '../../platform/db/tx';
 import type { DocumentOwnerPolicy } from '../../platform/documents/documents.ports';
 import type { CommentsService } from './comments.service';
 
@@ -18,13 +20,49 @@ export class CommentDocumentPolicy implements DocumentOwnerPolicy {
     private readonly comments: CommentsService,
   ) {}
 
-  resource(scope: TxScope, ownerId: string): Promise<ResourceRef | null> {
-    void [scope, ownerId, this.db, this.comments];
-    throw new Error('not implemented');
+  /**
+   * The caller is named as owner once they may read the comment's parent, so every reader of the parent passes the
+   * staff `documents.read` / `documents.upload` (`own`) check; who may add a file is narrowed in canAttach. Reads in
+   * its own short transaction: the tables carry the tenant row rule, and the documents service may call this from
+   * inside its upload transaction without handing that transaction over.
+   */
+  async resource(scope: TxScope, ownerId: string): Promise<ResourceRef | null> {
+    const p = principal();
+    const readable = await withTx(
+      this.db,
+      scope,
+      systemActor('record-comment-documents'),
+      async (tx) => {
+        const head = await this.comments.head(tx, scope, ownerId);
+        return head !== undefined && (await this.comments.canReadParent(tx, p, head));
+      },
+      READ_ONLY,
+    );
+    if (!readable) return null;
+    return {
+      tenantId: scope.tenantId,
+      organizationId: scope.organizationId,
+      ownerUserId: p.userId,
+      sodUserIds: [],
+    };
   }
 
-  canAttach(scope: TxScope, ownerId: string, tx?: DbTransaction): Promise<boolean> {
-    void [scope, ownerId, tx];
-    throw new Error('not implemented');
+  /** Only the author, on a live comment, below the file limit. The row lock queues two uploads to one comment. */
+  async canAttach(scope: TxScope, ownerId: string, tx?: DbTransaction): Promise<boolean> {
+    if (tx === undefined) return false;
+    const head = await this.comments.head(tx, scope, ownerId, { lock: true });
+    if (head === undefined || head.removedAt !== null) return false;
+    if (head.authorUserId !== principal().userId) return false;
+    const live = await tx.$count(
+      documents,
+      and(
+        eq(documents.tenantId, scope.tenantId),
+        eq(documents.organizationId, scope.organizationId),
+        eq(documents.ownerType, COMMENT_DOCUMENT_OWNER_TYPE),
+        eq(documents.ownerId, ownerId),
+        isNull(documents.removedAt),
+      ),
+    );
+    return live < COMMENT_ATTACHMENTS_MAX;
   }
 }
