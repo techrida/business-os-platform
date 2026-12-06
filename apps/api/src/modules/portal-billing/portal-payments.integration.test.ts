@@ -576,4 +576,20 @@ describe('GET /v1/portal/payments', () => {
 
     expect(await listAs(sameParty)).toEqual([]);
   });
+
+  it("pages the caller's payments with the total in X-Total-Count", async () => {
+    const w = await newWorld();
+    const first = await submitAs(w.me, bodyOf(await cleanProof(w.me), { amount: '100.00' }));
+    const second = await submitAs(w.me, bodyOf(await cleanProof(w.me), { amount: '200.00' }));
+    const third = await submitAs(w.me, bodyOf(await cleanProof(w.me), { amount: '300.00' }));
+    const res = { setHeader: vi.fn() };
+    const page1 = await asCaller(w.me, async () =>
+      payments.list({ limit: '2' }, res as unknown as Response),
+    );
+    expect(page1.map((p) => p.id)).toEqual([third.id, second.id]);
+    expect(res.setHeader).toHaveBeenCalledWith('X-Total-Count', '3');
+    const page2 = await listAs(w.me, { page: '2', limit: '2' });
+    expect(page2.map((p) => p.id)).toEqual([first.id]);
+    expect(await refusal(listAs(w.me, { offset: '0' }))).toMatch(/^400 /);
+  });
 });
