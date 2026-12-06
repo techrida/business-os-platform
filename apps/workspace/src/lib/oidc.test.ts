@@ -26,9 +26,11 @@ import {
   StaleSignInError,
 } from './oidc';
 import { __setRedisForTests } from './session';
+import { checkSignIn } from './api';
 
 vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({ cookies: vi.fn() }));
+vi.mock('./api', () => ({ checkSignIn: vi.fn() }));
 // Keep the real URL builders and PKCE helpers; stub only what talks to the network.
 vi.mock('openid-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('openid-client')>();
@@ -81,17 +83,21 @@ function grantResult<T extends GrantResult | RefreshResult = GrantResult>(fields
   id_token?: string;
   expiresIn?: number;
   sub?: string;
-  authTime?: number;
+  /** Absent: a sign-in made now (when claims() is called). null: the ID token has no auth_time. */
+  authTime?: number | null;
 }): T {
   const { expiresIn, sub, authTime, ...body } = fields;
+  const authTimeClaim = () =>
+    authTime === undefined ? Math.floor(Date.now() / 1000) : (authTime ?? undefined);
   return {
     ...body,
     token_type: 'bearer',
     expiresIn: () => expiresIn,
-    claims: () =>
-      sub === undefined
-        ? undefined
-        : { sub, ...(authTime !== undefined && { auth_time: authTime }) },
+    claims: () => {
+      if (sub === undefined) return undefined;
+      const authTimeNow = authTimeClaim();
+      return { sub, ...(authTimeNow !== undefined && { auth_time: authTimeNow }) };
+    },
   } as unknown as T;
 }
 
@@ -115,6 +121,7 @@ beforeEach(async () => {
   vi.mocked(client.discovery).mockReset().mockResolvedValue(config);
   vi.mocked(client.authorizationCodeGrant).mockReset();
   vi.mocked(client.refreshTokenGrant).mockReset();
+  vi.mocked(checkSignIn).mockReset().mockResolvedValue({ result: 'fresh' });
 });
 
 afterEach(() => {
@@ -641,7 +648,7 @@ describe('foreignIssuer', () => {
 describe('completeLogin after a freshSignIn login', () => {
   const NOW = T0 / 1000;
 
-  async function forcedLogin(authTime: number | undefined) {
+  async function forcedLogin(authTime: number | null) {
     const { url, binding } = await beginLogin({
       returnTo: '/',
       prompt: 'login',
@@ -654,7 +661,7 @@ describe('completeLogin after a freshSignIn login', () => {
         access_token: 'at',
         expiresIn: 300,
         sub: 'u',
-        ...(authTime !== undefined && { authTime }),
+        authTime,
       }),
     );
     return completeLogin(new URL(`https://app.test/auth/callback?code=a&state=${state}`), binding);
@@ -675,31 +682,7 @@ describe('completeLogin after a freshSignIn login', () => {
   });
 
   it('refuses an ID token without auth_time', async () => {
-    await expect(forcedLogin(undefined)).rejects.toBeInstanceOf(StaleSignInError);
-  });
-
-  // The dev persona switcher sends prompt=login without freshSignIn: its ZITADEL session has only a user check, so
-  // the ID token has no auth_time.
-  it('does not check auth_time on a prompt=login login that did not ask for a fresh sign-in', async () => {
-    const { url, binding } = await beginLogin({ returnTo: '/', prompt: 'login' });
-    const state = url.searchParams.get('state') ?? '';
-    vi.mocked(client.authorizationCodeGrant).mockResolvedValueOnce(
-      grantResult({ access_token: 'at', expiresIn: 300, sub: 'u' }),
-    );
-    await expect(
-      completeLogin(new URL(`https://app.test/auth/callback?code=a&state=${state}`), binding),
-    ).resolves.toMatchObject({ sub: 'u' });
-  });
-
-  it('does not check auth_time on a login that did not ask for a fresh sign-in', async () => {
-    const { url, binding } = await beginLogin({ returnTo: '/' });
-    const state = url.searchParams.get('state') ?? '';
-    vi.mocked(client.authorizationCodeGrant).mockResolvedValueOnce(
-      grantResult({ access_token: 'at', expiresIn: 300, sub: 'u', authTime: NOW - 86_000 }),
-    );
-    await expect(
-      completeLogin(new URL(`https://app.test/auth/callback?code=a&state=${state}`), binding),
-    ).resolves.toMatchObject({ sub: 'u' });
+    await expect(forcedLogin(null)).rejects.toBeInstanceOf(StaleSignInError);
   });
 });
 
