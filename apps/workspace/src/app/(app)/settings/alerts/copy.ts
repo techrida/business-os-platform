@@ -25,6 +25,8 @@ export const WEBHOOK_BOTH = 'Enter a new webhook or tick Remove, not both.';
 export const BOT_NAME_REQUIRED = 'Enter a bot name.';
 export const BOT_NAME_TOO_LONG = 'Use at most 80 characters.';
 export const CHECK_FIELDS = 'Check the highlighted fields.';
+/** The API's own 403 text when the Founder works in a subsidiary (ALERTS_MAIN_COMPANY in alerts-settings.service.ts). */
+export const MAIN_COMPANY_ONLY = 'Change this setting while working in the main company.';
 export const TEST_UNREACHABLE = 'Discord could not be reached. Try again in a moment.';
 // R-65
 export const DESTINATION_LABEL = 'Alerts go to';

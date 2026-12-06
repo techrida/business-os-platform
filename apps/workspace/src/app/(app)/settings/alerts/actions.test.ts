@@ -7,6 +7,7 @@ import { fail, ok } from '../action-state';
 import {
   AVATAR_FORMAT,
   CHECK_FIELDS,
+  MAIN_COMPANY_ONLY,
   SAVED,
   TEST_SENT,
   WEBHOOK_BOTH,
@@ -183,5 +184,23 @@ describe('the alert settings actions', () => {
       }),
     );
     await expect(sendTestAlertAction()).resolves.toEqual(fail('down'));
+  });
+
+  it('a subsidiary refusal shows its own sentence; any other 403 keeps the permission text', async () => {
+    const refusal = (message: string) =>
+      new ApiError(403, 'x', {
+        error: { code: 'forbidden', message, correlationId: 'c-1', reason: 'no_permission' },
+      });
+    const fields = { botName: 'Ops', botAvatarUrl: '', on: ALERT_RULES.join(','), removeWebhook: '' };
+
+    api.updateAlertSettings.mockRejectedValueOnce(refusal(MAIN_COMPANY_ONLY));
+    await expect(
+      saveAlertsAction(IDLE, form([['botName', 'Ops'], ...everyRule])),
+    ).resolves.toEqual(fail(MAIN_COMPANY_ONLY, fields));
+
+    api.updateAlertSettings.mockRejectedValueOnce(refusal('Some other refusal.'));
+    await expect(
+      saveAlertsAction(IDLE, form([['botName', 'Ops'], ...everyRule])),
+    ).resolves.toEqual(fail("You don't have permission to change alert settings.", fields));
   });
 });
