@@ -164,6 +164,7 @@
   "0710_vendor_delivery_notices.sql": "4c8c6cbfc67fbb5f59f477c44c80a69c6cfb35f0ea4461ca776d6f1c43f2f989",
   "0715_catalog_categories_items.sql": "b9aacf9b9f3d201fdf9e25a06cb1c9e65b8b0cfa0a2c911c98f8543eae481fa6",
   "0716_catalog_item_prices.sql": "0466c8abf0236d8536454758d28344696b106fd3fce7dad75960aa0021fc855e",
+  "0720_warehouses.sql": "3c764d64541a1847016d3a14a983be163d35bd769693677a53a6b68e4b4c1054",
   "0855_report_views_pipeline_quotations.sql": "6972e1c8043f316ca75d5021c7974d026ef1112870a795da6c3e79d54da37b60",
   "0865_document_templates.sql": "a2239d07c3abf906581755c9c620f5b01eda987f1ef6918c78f6407f2843f568",
   "0866_document_templates_default_rows.sql": "51773ca1d95252f4b3e6191b7f4938dca4160d51d8c93ace391dd0cc5a6b6899",
