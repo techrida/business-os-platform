@@ -1,3 +1,7 @@
+// "View history" on a record page: the audit log filtered to that record. A cross-lane contract
+// (names/platform/ui.md); lane pages pass their own permission check.
+import Link from 'next/link';
+
 export interface RecordHistoryLinkProps {
   /** The word the audit trail uses for the record (`audit.audit_events.entity_type`). */
   entityType: string;
@@ -7,6 +11,17 @@ export interface RecordHistoryLinkProps {
   className?: string;
 }
 
-export function RecordHistoryLink(_props: RecordHistoryLinkProps): React.JSX.Element | null {
-  throw new Error('not implemented');
+export function RecordHistoryLink({
+  entityType,
+  entityId,
+  can,
+  className,
+}: RecordHistoryLinkProps): React.JSX.Element | null {
+  if (!can('audit.read')) return null;
+  const href = `/settings/audit?${new URLSearchParams({ entityType, entityId }).toString()}`;
+  return (
+    <Link href={href} className={className}>
+      View history
+    </Link>
+  );
 }
