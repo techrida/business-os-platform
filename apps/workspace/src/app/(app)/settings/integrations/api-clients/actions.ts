@@ -20,17 +20,23 @@ const PATH = '/settings/integrations/api-clients';
 const Id = z.guid();
 const NameSchema = z.string().trim().min(1).max(API_CLIENT_NAME_MAX);
 
+/** A text field as typed; a file in its place counts as empty. */
+const text = (formData: FormData, name: string): string => {
+  const value = formData.get(name);
+  return typeof value === 'string' ? value : '';
+};
+
 export async function createApiClientAction(
   _previous: CreateApiClientState,
   formData: FormData,
 ): Promise<CreateApiClientState> {
   const session = await requireSection('api-clients');
-  const name = String(formData.get('name') ?? '');
-  const expiresIn = String(formData.get('expiresIn') ?? '');
+  const name = text(formData, 'name');
+  const expiresIn = text(formData, 'expiresIn');
   const allowed = new Set<string>(PUBLIC_API_PERMISSIONS.map((p) => p.key));
-  const permissionKeys = [...new Set(formData.getAll('permissionKeys').map(String))].filter((k) =>
-    allowed.has(k),
-  );
+  const permissionKeys = [
+    ...new Set(formData.getAll('permissionKeys').filter((k) => typeof k === 'string')),
+  ].filter((k) => allowed.has(k));
   const fields = { name, expiresIn };
 
   const fieldErrors: Record<string, string> = {};
