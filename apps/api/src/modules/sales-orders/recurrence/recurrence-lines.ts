@@ -20,8 +20,7 @@ export function periodLabel(
   periodEnd: string,
   calendar: RecurrenceCalendar,
 ): string {
-  const show = (day: string): string =>
-    calendar === 'bs' ? (bsLongOfDay(day) ?? day) : day;
+  const show = (day: string): string => (calendar === 'bs' ? (bsLongOfDay(day) ?? day) : day);
   return `Period ${n} (${show(periodStart)} to ${show(periodEnd)})`;
 }
 
