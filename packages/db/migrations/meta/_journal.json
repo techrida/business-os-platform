@@ -1065,6 +1065,13 @@
       "when": 1783000001702,
       "tag": "0702_emergency_review_workflow_all",
       "breakpoints": true
+    },
+    {
+      "idx": 870,
+      "version": "7",
+      "when": 1783000001870,
+      "tag": "0870_payment_intended_invoices",
+      "breakpoints": true
     }
   ]
 }
