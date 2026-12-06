@@ -202,7 +202,7 @@ let foreignIdpOrgId: string;
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  pool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  pool = new Pool({ connectionString: testDb.appBypassUrl, max: 8 });
   pool.on('error', () => undefined);
   db = drizzle({ client: pool });
 

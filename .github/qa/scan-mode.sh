@@ -45,7 +45,7 @@ stop worker
   export GOTENBERG_URL="${GOTENBERG_URL:-http://127.0.0.1:3300}" API_INTERNAL_URL="${API_INTERNAL_URL:-http://127.0.0.1:3001}"
   export BOS_DEV_LOGIN_RATE_LIMIT=200
   export ZITADEL_API_URL="${ZITADEL_API_URL:-https://auth.localhost}" BOS_DEV_IDENTITY_API_URL="${BOS_DEV_IDENTITY_API_URL:-https://auth.localhost}"
-  export DATABASE_URL="${DATABASE_URL/@postgres:/@127.0.0.1:}" VALKEY_URL="${VALKEY_URL/@valkey:/@127.0.0.1:}"
+  export DATABASE_URL="${DATABASE_URL/@postgres:/@127.0.0.1:}" VALKEY_URL="${VALKEY_URL/@valkey:/@127.0.0.1:}" DATABASE_SYSTEM_URL="${DATABASE_SYSTEM_URL/@postgres:/@127.0.0.1:}"
   mkdir -p .dev/files .dev/logs
   (set -a; source .dev/zitadel-api.env; set +a; exec env NODE_ENV=development DOCUMENTS_SCAN_MODE="$mode" node apps/api/dist/main.js >> .dev/logs/api.log 2>&1) & echo $! > .dev/api.pid
   (set -a; source .dev/zitadel-api.env; set +a; exec env NODE_ENV=development DOCUMENTS_SCAN_MODE="$mode" METRICS_PORT=3339 node apps/api/dist/worker.js >> .dev/logs/worker.log 2>&1) & echo $! > .dev/worker.pid
