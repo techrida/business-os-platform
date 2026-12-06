@@ -603,6 +603,8 @@ services:
       NODE_EXTRA_CA_CERTS: /certs/caddy-root.crt
       # Same P1 seams as api (see there): the worker scans files and sends mail.
       FILES_ROOT: /var/lib/bos/files
+      # Field-encryption keyring: the worker opens sealed settings with it (the alerts webhook). Same value as api.
+      FIELD_ENC_KEYS: ${FIELD_ENC_KEYS:?set FIELD_ENC_KEYS in .env (k1:<openssl rand -base64 32>)}
       # ClamAV is optional only when the operator explicitly disables virus scanning.
       DOCUMENTS_SCAN_MODE: ${DOCUMENTS_SCAN_MODE-clamav}
       CLAMD_HOST: clamav
