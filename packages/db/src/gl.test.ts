@@ -20,6 +20,7 @@
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { checkAudit } from './check-audit.js';
 import { checkTenancy, describeViolations } from './check-tenancy.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
@@ -69,5 +70,9 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
   it('passes checkTenancy() with the strict defaults', async () => {
     const violations = await checkTenancy(owner);
     expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  it('passes checkAudit()', async () => {
+    await expect(checkAudit(owner)).resolves.toEqual([]);
   });
 });
