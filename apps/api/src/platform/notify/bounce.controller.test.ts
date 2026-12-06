@@ -258,17 +258,20 @@ describe('POST /v1/hooks/postal: route policy', () => {
 
 /** The guard's contract in memory: a Set of bodies seen. */
 class MemoryReplayGuard extends PostalReplayGuard {
-  marks = new Map<string, 'pending' | 'done'>();
+  /** `pending:<token>` or `done`, as the Valkey key holds. */
+  marks = new Map<string, string>();
   forgotten = 0;
+  private next = 0;
 
   claim(rawBody: Buffer): Promise<PostalClaim> {
     const key = rawBody.toString('base64');
     const mark = this.marks.get(key);
     if (mark === undefined) {
-      this.marks.set(key, 'pending');
-      return Promise.resolve('first');
+      const token = `t${(this.next += 1)}`;
+      this.marks.set(key, 'pending:' + token);
+      return Promise.resolve({ kind: 'first', token });
     }
-    return Promise.resolve(mark === 'done' ? 'done' : 'busy');
+    return Promise.resolve(mark === 'done' ? { kind: 'done' } : { kind: 'busy' });
   }
 
   remember(rawBody: Buffer): Promise<void> {
@@ -276,15 +279,16 @@ class MemoryReplayGuard extends PostalReplayGuard {
     return Promise.resolve();
   }
 
-  forget(rawBody: Buffer): Promise<void> {
+  forget(rawBody: Buffer, token: string): Promise<void> {
     this.forgotten += 1;
-    this.marks.delete(rawBody.toString('base64'));
+    const key = rawBody.toString('base64');
+    if (this.marks.get(key) === 'pending:' + token) this.marks.delete(key);
     return Promise.resolve();
   }
 
-  /** The claim of a process that died mid-bounce lapsing. */
+  /** A claim lapsing (its process died or is still busy past the TTL). */
   lapse(rawBody: Buffer): void {
-    if (this.marks.get(rawBody.toString('base64')) === 'pending') {
+    if (this.marks.get(rawBody.toString('base64'))?.startsWith('pending:') === true) {
       this.marks.delete(rawBody.toString('base64'));
     }
   }
@@ -335,6 +339,20 @@ describe('POST /v1/hooks/postal: replay guard (notifications-email#2)', () => {
     guard.lapse(req.rawBody);
     await call(c, req);
     expect(store.marks).toHaveLength(1);
+    await call(c, req);
+    expect(store.marks).toHaveLength(1);
+  });
+
+  it('B5 a delivery that outlived its claim and then failed keeps the newer done mark (L3 re-review)', async () => {
+    const guard = new MemoryReplayGuard();
+    const c = guarded(guard);
+    const req = request(bounced());
+    const slow = await guard.claim(req.rawBody);
+    guard.lapse(req.rawBody);
+    await call(c, req); // Postal's retry is handled and marked done.
+    expect(store.marks).toHaveLength(1);
+    if (slow.kind !== 'first') throw new Error('expected a first claim');
+    await guard.forget(req.rawBody, slow.token); // the slow delivery fails late
     await call(c, req);
     expect(store.marks).toHaveLength(1);
   });

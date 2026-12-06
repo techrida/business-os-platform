@@ -3,7 +3,7 @@
 // kept for 7 days, so a process that dies mid-bounce lets Postal's retry through once the claim lapses. It fails open: with Valkey away the bounce
 // is acted on, because a replay is harmless (bounce.service.ts) and a lost bounce is not. The key has no tenant: one
 // Postal server serves the install (like the global sign-out mark).
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import { Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
 import { Redis, type RedisOptions } from 'ioredis';
@@ -22,17 +22,26 @@ export function postalReplayKey(rawBody: Buffer): string {
   return 'postal-hook:' + createHash('sha256').update(rawBody).digest('hex');
 }
 
-/** `first`: act on it. `done`: already handled, answer 204. `busy`: another delivery holds the claim, ask for a retry. */
-export type PostalClaim = 'first' | 'busy' | 'done';
+/**
+ * `first`: act on it, holding `token`. `done`: already handled, answer 204. `busy`: another delivery holds the claim,
+ * ask for a retry.
+ */
+export type PostalClaim = { kind: 'first'; token: string } | { kind: 'busy' } | { kind: 'done' };
 
 export abstract class PostalReplayGuard {
   /** Claims these exact bytes for POSTAL_CLAIM_TTL_SECONDS, unless they are claimed or handled already. */
   abstract claim(rawBody: Buffer): Promise<PostalClaim>;
   /** The bounce was handled: keep the mark for POSTAL_REPLAY_TTL_SECONDS. */
   abstract remember(rawBody: Buffer): Promise<void>;
-  /** Forgets the bytes, so Postal's retry after a failure is acted on. */
-  abstract forget(rawBody: Buffer): Promise<void>;
+  /**
+   * Drops this delivery's claim, so Postal's retry after a failure is acted on. Only the holder of `token` can: a
+   * delivery that outlived its claim never erases a newer claim or a `done` mark.
+   */
+  abstract forget(rawBody: Buffer, token: string): Promise<void>;
 }
+
+/** Deletes the key only while it still holds this delivery's claim. */
+const RELEASE_CLAIM = `if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0`;
 
 @Injectable()
 export class ValkeyPostalReplayGuard extends PostalReplayGuard implements OnApplicationShutdown {
@@ -72,13 +81,17 @@ export class ValkeyPostalReplayGuard extends PostalReplayGuard implements OnAppl
 
   async claim(rawBody: Buffer): Promise<PostalClaim> {
     const key = postalReplayKey(rawBody);
+    const token = randomUUID();
     try {
-      if ((await this.redis.set(key, 'pending', 'EX', POSTAL_CLAIM_TTL_SECONDS, 'NX')) === 'OK') {
-        return 'first';
+      if (
+        (await this.redis.set(key, 'pending:' + token, 'EX', POSTAL_CLAIM_TTL_SECONDS, 'NX')) ===
+        'OK'
+      ) {
+        return { kind: 'first', token };
       }
-      return (await this.redis.get(key)) === 'done' ? 'done' : 'busy';
+      return (await this.redis.get(key)) === 'done' ? { kind: 'done' } : { kind: 'busy' };
     } catch {
-      return 'first';
+      return { kind: 'first', token };
     }
   }
 
@@ -90,9 +103,9 @@ export class ValkeyPostalReplayGuard extends PostalReplayGuard implements OnAppl
     }
   }
 
-  async forget(rawBody: Buffer): Promise<void> {
+  async forget(rawBody: Buffer, token: string): Promise<void> {
     try {
-      await this.redis.del(postalReplayKey(rawBody));
+      await this.redis.eval(RELEASE_CLAIM, 1, postalReplayKey(rawBody), 'pending:' + token);
     } catch {
       // Valkey away: the key expires on its own.
     }

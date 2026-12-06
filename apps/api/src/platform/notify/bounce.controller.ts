@@ -75,22 +75,26 @@ export class BounceController {
 
     // The same signed bytes again: handled already answers 204 and does nothing; still being handled (or a process
     // died mid-bounce) answers 503, so Postal retries once the claim lapses.
-    const claim = this.replay === null ? 'first' : await this.replay.claim(req.rawBody);
-    if (claim === 'done') return;
-    if (claim === 'busy') throw new ServiceUnavailableException('Webhook is being handled');
+    const claim = this.replay === null ? null : await this.replay.claim(req.rawBody);
+    if (claim?.kind === 'done') return;
+    if (claim?.kind === 'busy') throw new ServiceUnavailableException('Webhook is being handled');
+    const rawBody = req.rawBody;
+    const release = async () => {
+      if (claim?.kind === 'first') await this.replay?.forget(rawBody, claim.token);
+    };
 
     let body: unknown;
     try {
       body = JSON.parse(req.rawBody.toString('utf8'));
     } catch {
-      await this.replay?.forget(req.rawBody);
+      await release();
       throw new BadRequestException('Webhook body is not JSON');
     }
     try {
       await this.bounces.handle(body);
     } catch (error) {
       // Not acted on: forget the bytes, so Postal's retry is.
-      await this.replay?.forget(req.rawBody);
+      await release();
       // Field names only: the body is attacker-shaped until the signature check above, and Postal's
       // payload carries addresses we never echo.
       if (error instanceof ZodError) throw new BadRequestException('Webhook body is not an event');
