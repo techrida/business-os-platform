@@ -240,6 +240,10 @@ export async function setItemStatusAction(
   if (!allowed('catalogue.write')) return fail(NO_WRITE);
   const parsed = Id.safeParse(id);
   if (!parsed.success) return fail('That item could not be found. Reload the page.');
+  // A server action's arguments come from the browser: the type does not hold at runtime, and `action` is a path part.
+  if (action !== 'retire' && action !== 'restore') {
+    return fail('That change is not available. Reload the page.');
+  }
   try {
     const row = await setCatalogItemStatus(
       session,

@@ -147,6 +147,13 @@ describe('item actions', () => {
     });
     expect(api.setCatalogItemStatus).toHaveBeenCalledWith(session, ID, 'retire', 4, KEY);
   });
+
+  it('refuses an action other than retire or restore without calling the API', async () => {
+    const fromBrowser: string = '../../admin';
+    const state = await setItemStatusAction(ID, fromBrowser as 'retire', 4, KEY);
+    expect(state.status).toBe('error');
+    expect(api.setCatalogItemStatus).not.toHaveBeenCalled();
+  });
 });
 
 describe('price action', () => {
