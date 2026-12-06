@@ -352,3 +352,37 @@ it('offers no rule for a document type that sends no facts', () => {
   expect(html).toContain('This document type sends no facts, so a rule cannot test anything yet.');
   expect(html).toMatch(/disabled=""[^>]*>Add rule</);
 });
+
+it('shows name, key and document type problems on their fields, not in the list', async () => {
+  mounted = await mountForm(
+    <WorkflowEditor
+      action={() => Promise.resolve(IDLE)}
+      mode="create"
+      documentType=""
+      initialSpec={undefined}
+      submitLabel="Create as draft"
+      groupKeys={[]}
+      users={null}
+    />,
+  );
+  const { container } = mounted;
+  await submit(container);
+  const text = container.textContent ?? '';
+  const count = (needle: string) => text.split(needle).length - 1;
+  expect(count('Enter a name.')).toBe(1);
+  expect(count('Choose a document type.')).toBe(1);
+  expect(count('Use lowercase letters, digits, _ . - (start with a letter, max 64).')).toBe(1);
+  const box = (label: string) => {
+    const labelEl = [...container.querySelectorAll('label')].find(
+      (l) => l.textContent?.trim() === label,
+    );
+    return labelEl ? container.querySelector(`#${CSS.escape(labelEl.htmlFor)}`) : null;
+  };
+  expect(box('Workflow name')?.getAttribute('aria-invalid')).toBe('true');
+  expect(box('Key')?.getAttribute('aria-invalid')).toBe('true');
+  const list = [...container.querySelectorAll('[role="alert"]')].find((a) =>
+    a.textContent?.includes('Fix these before saving:'),
+  );
+  const items = [...(list?.querySelectorAll('li') ?? [])].map((li) => li.textContent ?? '');
+  expect(items.filter((i) => i.startsWith('documentType'))).toEqual([]);
+});
