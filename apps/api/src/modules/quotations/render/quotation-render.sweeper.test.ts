@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import {
+  BUILT_IN_QUOTATION_TEMPLATE_ID,
   CreateDocumentBodySchema,
   DOCUMENT_SETTING_DEFAULTS,
   EMPTY_SNAPSHOT_COMPANY_PROFILE,
@@ -814,6 +815,21 @@ describe('the stale and orphan windows', () => {
       expect(again.store.templateFor).not.toHaveBeenCalled();
       expect(again.store.saveTemplateSnapshot).not.toHaveBeenCalled();
       expect(templateOption()).toEqual([companyDefault]);
+    });
+
+    it('falls back to the built-in template on the style layout', async () => {
+      vi.mocked(renderQuotationHtml).mockClear();
+      const c = candidate(1);
+      const { sweeper, settingValues, store, templates } = setup({ candidates: [c] });
+      settingValues['document.style'] = { layout: 'tinted', primaryColour: '#B45309' };
+      await expect(sweeper.sweep()).resolves.toMatchObject({ rendered: 1, failed: 0 });
+      expect(store.templateFor).toHaveBeenCalledTimes(1);
+      expect(store.saveTemplateSnapshot).toHaveBeenCalledTimes(1);
+      expect(templates.get(c.versionId)).toMatchObject({
+        templateId: BUILT_IN_QUOTATION_TEMPLATE_ID,
+        layout: 'tinted',
+      });
+      expect(templateOption()).toEqual([templates.get(c.versionId)]);
     });
   });
 });
