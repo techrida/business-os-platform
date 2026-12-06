@@ -60,7 +60,7 @@ const visible = (html: string) =>
     .replace(/<[^>]*>/g, ' ')
     .replace(/&#x27;/g, "'")
     .replace(/&amp;/g, '&')
-    .replace(/[\s  ]+/g, ' ');
+    .replace(/[\s\u00a0\u202f]+/g, ' ');
 const render = async (params: Record<string, string> = {}) =>
   renderToStaticMarkup(
     (await StockPage({ searchParams: Promise.resolve(params) })) as ReactElement,

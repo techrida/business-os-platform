@@ -24,7 +24,7 @@ const visible = (html: string) =>
     .replace(/<[^>]*>/g, ' ')
     .replace(/&#x27;/g, "'")
     .replace(/&amp;/g, '&')
-    .replace(/[\s  ]+/g, ' ');
+    .replace(/[\s\u00a0\u202f]+/g, ' ');
 const html = (element: ReactElement | null) =>
   element === null ? '' : renderToStaticMarkup(element);
 const zero = { onHand: '0.0000', reserved: '0.0000', available: '0.0000', onOrder: '0.0000' };
