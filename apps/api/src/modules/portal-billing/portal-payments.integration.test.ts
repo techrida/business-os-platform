@@ -724,4 +724,14 @@ describe('payment decision notices (C18)', () => {
       (await auditActionsOf(id)).filter((a) => a === 'payment.rejection_notified'),
     ).toHaveLength(1);
   });
+
+  it('a rejection recorded before the switch went on shows no reason after it is on', async () => {
+    const w = await newWorld();
+    const { id } = await submitAs(w.me, bodyOf(await cleanProof(w.me)));
+    await rejectAs(w, id, 'Slip unreadable');
+    await switchNotices(w, true);
+    const list = await listAs(w.me);
+    expect(list[0]?.rejectionReason).toBeNull();
+    expect(JSON.stringify(list)).not.toContain('Slip unreadable');
+  });
 });
