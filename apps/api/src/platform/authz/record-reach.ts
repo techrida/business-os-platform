@@ -54,6 +54,11 @@ export interface RecordReach {
    * `key` names a `parent` row the caller owns. Like `owner`, it counts for every permission on the table.
    */
   ownerVia?: OwnerVia;
+  /**
+   * The team reach (P7, H04): `own` (and so `department`) on `readPermission` also covers, read only, the records of
+   * the caller's direct reports today. Needs `readPermission`. Writes never get it.
+   */
+  managerVia?: ManagerVia;
 }
 
 /** "The owner of the parent row this record points at": see `RecordReach.ownerVia`. */
@@ -65,10 +70,18 @@ export interface OwnerVia {
   parentOwner: AnyPgColumn;
 }
 
+/** "This record belongs to an employee whose functional manager today is the caller": see `RecordReach.managerVia`. */
+export interface ManagerVia {
+  /** This table's column that holds the employee id (for `employees` itself: `employees.id`). */
+  employeeKey: AnyPgColumn;
+}
+
 /** What `can()` needs to know about a read permission, without a table at hand. */
 export interface ReadReach {
   creator: boolean;
   assignee: boolean;
+  /** Present (and true) only on a permission registered with `managerVia`, so existing values compare unchanged. */
+  manager?: true;
 }
 
 const REACH = new Map<object, RecordReach>();
@@ -132,10 +145,21 @@ export function ownedViaSql(table: ScopableTable, via: OwnerVia, userId: string)
   )`;
 }
 
+/**
+ * "`userId` is the functional manager today of this row's employee", correlated to the outer query's row of `table`.
+ * The SQL twin of H03's directReportsOf: same tenant and entity, kind functional, in force on `day` (both ends count),
+ * the report not exited. Aliases keep the inner employees rows apart from an outer `employees` row.
+ */
+export function managedViaSql(table: ScopableTable, via: ManagerVia, userId: string, day: string): SQL {
+  throw new Error('not implemented');
+}
+
 /** The people a record check must know about to agree with the list: see `ResourceRef.creatorUserId`. */
 export interface RecordReaders {
   creatorUserId: string | null;
   assigneeUserIds: readonly string[];
+  /** Users who are the functional manager today of the record's employee. Present only for a table with `managerVia`. */
+  managerUserIds?: readonly string[];
 }
 
 const NO_READERS: RecordReaders = Object.freeze({ creatorUserId: null, assigneeUserIds: [] });
