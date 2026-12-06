@@ -78,7 +78,7 @@ describe('People hub tabs', () => {
   });
 
   it("peopleHubTabs keeps only the hub's tabs", () => {
-    // Every declared tab is not ready yet, so the hubs show nothing until their pages ship.
+    // Only shipped tabs show; a hub shows its tabs once their pages ship.
     const all: [Permission, AccessScope][] = [
       ['leave.read', 'all'],
       ['attendance.read', 'all'],
@@ -86,7 +86,9 @@ describe('People hub tabs', () => {
       ['employee.directory.read', 'all'],
       ['performance.read', 'all'],
     ];
-    expect(peopleHubTabs('leave', viewer(all, 1))).toEqual([]);
+    expect(peopleHubTabs('leave', viewer(all, 1)).map((t) => t.id)).toEqual([
+      'people.leave.balances',
+    ]);
     expect(PEOPLE_HUB_TABS.filter((t) => t.hub === 'leave').map((t) => t.id)).toEqual([
       'people.leave.mine',
       'people.leave.team',
