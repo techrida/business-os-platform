@@ -40,7 +40,10 @@ let userId = '';
 let unitId = '';
 let categoryId = '';
 const service = new StockLedgerService(new NoopSerialRegisterAdapter());
-const places: Record<'main' | 'quarantine' | 'transit' | 'shelf' | 'otherWarehouse' | 'entityB', StockPlace> = {
+const places: Record<
+  'main' | 'quarantine' | 'transit' | 'shelf' | 'otherWarehouse' | 'entityB',
+  StockPlace
+> = {
   main: { warehouseId: '', locationId: '', batchId: null },
   quarantine: { warehouseId: '', locationId: '', batchId: null },
   transit: { warehouseId: '', locationId: '', batchId: null },
@@ -49,18 +52,26 @@ const places: Record<'main' | 'quarantine' | 'transit' | 'shelf' | 'otherWarehou
   entityB: { warehouseId: '', locationId: '', batchId: null },
 };
 
-const userActor = (): Actor => ({ kind: 'user', id: userId, correlationId: `test-${randomUUID()}` });
+const userActor = (): Actor => ({
+  kind: 'user',
+  id: userId,
+  correlationId: `test-${randomUUID()}`,
+});
 const run = <T>(fn: (tx: DbTransaction) => Promise<T>, scope: TxScope = scopeA): Promise<T> =>
   withTx(db, scope, userActor(), fn);
 const today = () => kathmanduDay(new Date());
-const doc = (sourceType: StockDocumentRef['sourceType'] = 'stock_adjustment'): StockDocumentRef => ({
+const doc = (
+  sourceType: StockDocumentRef['sourceType'] = 'stock_adjustment',
+): StockDocumentRef => ({
   sourceType,
   sourceId: randomUUID(),
   occurredOn: today(),
 });
 
 /** Status, code and message of an HTTP error; the message of any other error. */
-async function failure(promise: Promise<unknown>): Promise<{ status?: number; code?: string | undefined; message: string }> {
+async function failure(
+  promise: Promise<unknown>,
+): Promise<{ status?: number; code?: string | undefined; message: string }> {
   try {
     await promise;
   } catch (error) {
@@ -115,7 +126,12 @@ async function newPlace(scope: TxScope, warehouseCode: string, locations: [strin
 }
 
 /** Receives `quantity` units worth `valueNpr` at `place` in its own transaction. */
-function receive(itemId: string, quantity: string, valueNpr: string, place: StockPlace = places.main) {
+function receive(
+  itemId: string,
+  quantity: string,
+  valueNpr: string,
+  place: StockPlace = places.main,
+) {
   return run((tx) =>
     service.postIn(tx, scopeA, userActor(), doc('receipt'), [
       { sourceLineId: randomUUID(), movementType: 'receipt', itemId, place, quantity, valueNpr },
@@ -123,7 +139,12 @@ function receive(itemId: string, quantity: string, valueNpr: string, place: Stoc
   );
 }
 
-function issue(itemId: string, quantity: string, place: StockPlace = places.main, d = doc('stock_issue')) {
+function issue(
+  itemId: string,
+  quantity: string,
+  place: StockPlace = places.main,
+  d = doc('stock_issue'),
+) {
   return run((tx) =>
     service.postOut(tx, scopeA, userActor(), d, [
       { sourceLineId: randomUUID(), movementType: 'issue', itemId, place, quantity },
@@ -166,11 +187,15 @@ beforeAll(async () => {
   scopeA = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
   ({ userId } = await createStaffUser(appPool, { ...scopeA, idpOrgId: tenant.idpOrgId }));
   const entityB = randomUUID();
-  await withTx(db, { tenantId: tenant.tenantId, organizationId: entityB }, systemActor('test'), async (tx) =>
-    tx.execute(
-      sql`INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
+  await withTx(
+    db,
+    { tenantId: tenant.tenantId, organizationId: entityB },
+    systemActor('test'),
+    async (tx) =>
+      tx.execute(
+        sql`INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
           VALUES (${entityB}, ${tenant.tenantId}, ${entityB}, 'B', ${`B-${entityB}`}, 'B', false)`,
-    ),
+      ),
   );
   scopeB = { tenantId: tenant.tenantId, organizationId: entityB };
   unitId = await insertId(
@@ -205,18 +230,32 @@ describe('moving average', () => {
     await receive(item, '5', '650.00');
     const [delivery] = await run((tx) =>
       service.postOut(tx, scopeA, userActor(), doc('delivery_order'), [
-        { sourceLineId: randomUUID(), movementType: 'delivery', itemId: item, place: places.main, quantity: '4' },
+        {
+          sourceLineId: randomUUID(),
+          movementType: 'delivery',
+          itemId: item,
+          place: places.main,
+          quantity: '4',
+        },
       ]),
     );
     expect(delivery).toMatchObject({ valueNpr: '-440.00', quantity: '-4.0000', categoryId });
-    expect(await coverage(item)).toEqual({ itemId: item, onHand: '11.0000', poolValueNpr: '1210.00' });
+    expect(await coverage(item)).toEqual({
+      itemId: item,
+      onHand: '11.0000',
+      poolValueNpr: '1210.00',
+    });
   });
 });
 
 describe('every movement type', () => {
   it('posts every movement type with the right sign and value', async () => {
     const item = await newItem();
-    const inLine = (movementType: StockInLine['movementType'], quantity: string, valueNpr: string): StockInLine => ({
+    const inLine = (
+      movementType: StockInLine['movementType'],
+      quantity: string,
+      valueNpr: string,
+    ): StockInLine => ({
       sourceLineId: randomUUID(),
       movementType,
       itemId: item,
@@ -228,26 +267,52 @@ describe('every movement type', () => {
       movementType: StockOutLine['movementType'],
       quantity: string,
       extra: Partial<StockOutLine> = {},
-    ): StockOutLine => ({ sourceLineId: randomUUID(), movementType, itemId: item, place: places.main, quantity, ...extra });
+    ): StockOutLine => ({
+      sourceLineId: randomUUID(),
+      movementType,
+      itemId: item,
+      place: places.main,
+      quantity,
+      ...extra,
+    });
     const posted = await run(async (tx) => {
       const a = userActor();
-      const [receipt] = await service.postIn(tx, scopeA, a, doc('receipt'), [inLine('receipt', '10', '1000.00')]);
+      const [receipt] = await service.postIn(tx, scopeA, a, doc('receipt'), [
+        inLine('receipt', '10', '1000.00'),
+      ]);
       if (!receipt) throw new Error('no receipt');
       return [
         receipt,
         ...(await service.postOut(tx, scopeA, a, doc('receipt'), [
-          outLine('receipt_reversal', '1', { exactValueNpr: '100.00', reversesMovementId: receipt.movementId }),
+          outLine('receipt_reversal', '1', {
+            exactValueNpr: '100.00',
+            reversesMovementId: receipt.movementId,
+          }),
         ])),
-        ...(await service.postIn(tx, scopeA, a, doc('stock_return'), [inLine('customer_return', '1', '100.00')])),
+        ...(await service.postIn(tx, scopeA, a, doc('stock_return'), [
+          inLine('customer_return', '1', '100.00'),
+        ])),
         ...(await service.postOut(tx, scopeA, a, doc('stock_return'), [
           outLine('vendor_return', '1', { exactValueNpr: '100.00' }),
         ])),
         ...(await service.postOut(tx, scopeA, a, doc('stock_issue'), [outLine('issue', '2')])),
-        ...(await service.postIn(tx, scopeA, a, doc('stock_issue'), [inLine('issue_reversal', '1', '100.00')])),
-        ...(await service.postIn(tx, scopeA, a, doc('stock_adjustment'), [inLine('adjustment_in', '2', '200.00')])),
-        ...(await service.postOut(tx, scopeA, a, doc('stock_adjustment'), [outLine('adjustment_out', '1')])),
+        ...(await service.postIn(tx, scopeA, a, doc('stock_issue'), [
+          inLine('issue_reversal', '1', '100.00'),
+        ])),
+        ...(await service.postIn(tx, scopeA, a, doc('stock_adjustment'), [
+          inLine('adjustment_in', '2', '200.00'),
+        ])),
+        ...(await service.postOut(tx, scopeA, a, doc('stock_adjustment'), [
+          outLine('adjustment_out', '1'),
+        ])),
         ...(await service.move(tx, scopeA, a, doc('stock_transfer'), [
-          { sourceLineId: randomUUID(), itemId: item, from: places.main, to: places.shelf, quantity: '3' },
+          {
+            sourceLineId: randomUUID(),
+            itemId: item,
+            from: places.main,
+            to: places.shelf,
+            quantity: '3',
+          },
         ])),
         ...(await service.revalue(tx, scopeA, a, doc('vendor_bill'), [
           { sourceLineId: randomUUID(), itemId: item, deltaNpr: '10.00' },
@@ -256,7 +321,14 @@ describe('every movement type', () => {
     });
     const sign = (v: string) => Math.sign(Number(v));
     const IN = ['receipt', 'customer_return', 'issue_reversal', 'transfer_in', 'adjustment_in'];
-    const OUT = ['receipt_reversal', 'delivery', 'vendor_return', 'issue', 'transfer_out', 'adjustment_out'];
+    const OUT = [
+      'receipt_reversal',
+      'delivery',
+      'vendor_return',
+      'issue',
+      'transfer_out',
+      'adjustment_out',
+    ];
     expect(posted.map((p) => p.movementType)).toEqual([
       'receipt',
       'receipt_reversal',
@@ -275,11 +347,16 @@ describe('every movement type', () => {
       else if (OUT.includes(p.movementType)) expect(sign(p.quantity), p.movementType).toBe(-1);
       else expect(sign(p.quantity), p.movementType).toBe(0);
       if (p.movementType.startsWith('transfer_')) expect(p.valueNpr).toBe('0.00');
-      else if (p.movementType !== 'revaluation') expect([0, sign(p.quantity)]).toContain(sign(p.valueNpr));
+      else if (p.movementType !== 'revaluation')
+        expect([0, sign(p.quantity)]).toContain(sign(p.valueNpr));
     }
     const sum = (key: 'quantity' | 'valueNpr', digits: number) =>
       posted.reduce((t, p) => t.plus(p[key]), new Dec(0)).toFixed(digits);
-    expect(await coverage(item)).toEqual({ itemId: item, onHand: sum('quantity', 4), poolValueNpr: sum('valueNpr', 2) });
+    expect(await coverage(item)).toEqual({
+      itemId: item,
+      onHand: sum('quantity', 4),
+      poolValueNpr: sum('valueNpr', 2),
+    });
   });
 });
 
@@ -299,7 +376,13 @@ describe('repost', () => {
     const item = await newItem();
     await receive(item, '5', '500.00');
     const d = doc('delivery_order');
-    const line = { sourceLineId: randomUUID(), movementType: 'delivery' as const, itemId: item, place: places.main, quantity: '4' };
+    const line = {
+      sourceLineId: randomUUID(),
+      movementType: 'delivery' as const,
+      itemId: item,
+      place: places.main,
+      quantity: '4',
+    };
     const [first] = await run((tx) => service.postOut(tx, scopeA, userActor(), d, [line]));
     const [second] = await run((tx) => service.postOut(tx, scopeA, userActor(), d, [line]));
     expect(second?.movementId).toBe(first?.movementId);
@@ -317,12 +400,25 @@ describe('refusals', () => {
     const post = (itemId: string, ref = doc('receipt')) =>
       run((tx) =>
         service.postIn(tx, scopeA, userActor(), ref, [
-          { sourceLineId: randomUUID(), movementType: 'receipt', itemId, place: places.main, quantity: '1', valueNpr: '1.00' },
+          {
+            sourceLineId: randomUUID(),
+            movementType: 'receipt',
+            itemId,
+            place: places.main,
+            quantity: '1',
+            valueNpr: '1.00',
+          },
         ]),
       );
-    expect(await failure(post(item, d))).toMatchObject({ status: 422, code: 'stock_date_in_future' });
+    expect(await failure(post(item, d))).toMatchObject({
+      status: 422,
+      code: 'stock_date_in_future',
+    });
     expect(await failure(post(service_))).toMatchObject({ status: 422, code: 'item_not_stock' });
-    expect(await failure(post(randomUUID()))).toMatchObject({ status: 404, message: 'Item not found' });
+    expect(await failure(post(randomUUID()))).toMatchObject({
+      status: 404,
+      message: 'Item not found',
+    });
     expect(await movementCount(sql`item_id IN (${item}, ${service_})`)).toBe(0);
   });
 });
@@ -332,9 +428,13 @@ describe('available stock', () => {
     const item = await newItem();
     await receive(item, '5', '500.00');
     await run((tx) =>
-      service.reserve(tx, scopeA, userActor(), { sourceType: 'delivery_order', sourceId: randomUUID() }, [
-        { sourceLineId: randomUUID(), itemId: item, place: places.main, quantity: '2' },
-      ]),
+      service.reserve(
+        tx,
+        scopeA,
+        userActor(),
+        { sourceType: 'delivery_order', sourceId: randomUUID() },
+        [{ sourceLineId: randomUUID(), itemId: item, place: places.main, quantity: '2' }],
+      ),
     );
     const refused = await failure(issue(item, '4'));
     expect(refused).toMatchObject({ status: 409, code: 'stock_insufficient' });
@@ -349,7 +449,9 @@ describe('race', () => {
     const results = await Promise.allSettled([issue(item, '1'), issue(item, '1')]);
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
     const rejected = results.find((r) => r.status === 'rejected');
-    expect(await failure(Promise.reject(rejected?.reason))).toMatchObject({ code: 'stock_insufficient' });
+    expect(await failure(Promise.reject(rejected?.reason))).toMatchObject({
+      code: 'stock_insufficient',
+    });
     expect((await balance(item, places.main))?.quantity).toBe('0.0000');
   });
 });
@@ -360,13 +462,40 @@ describe('lock order', () => {
     const b = await newItem();
     await receive(a, '10', '100.00', places.main);
     await receive(b, '10', '100.00', places.shelf);
-    const lineA = () => ({ sourceLineId: randomUUID(), movementType: 'issue' as const, itemId: a, place: places.main, quantity: '1' });
-    const lineB = () => ({ sourceLineId: randomUUID(), movementType: 'issue' as const, itemId: b, place: places.shelf, quantity: '1' });
-    const results = await Promise.allSettled([
-      run((tx) => service.postOut(tx, scopeA, userActor(), doc('stock_issue'), [lineA(), lineB()])),
-      run((tx) => service.postOut(tx, scopeA, userActor(), doc('stock_issue'), [lineB(), lineA()])),
-    ]);
-    expect(results.map((r) => (r.status === 'rejected' ? String(r.reason) : 'ok'))).toEqual(['ok', 'ok']);
+    const lineA = () => ({
+      sourceLineId: randomUUID(),
+      movementType: 'issue' as const,
+      itemId: a,
+      place: places.main,
+      quantity: '1',
+    });
+    const lineB = () => ({
+      sourceLineId: randomUUID(),
+      movementType: 'issue' as const,
+      itemId: b,
+      place: places.shelf,
+      quantity: '1',
+    });
+    // 'lazy': the tenant audit lock waits for the first audited write, so the two calls reach the stock locks
+    // together; with the default it would serialize them and hide a wrong lock order.
+    const lazy = (lines: StockOutLine[]) =>
+      withTx(
+        db,
+        scopeA,
+        userActor(),
+        (tx) => service.postOut(tx, scopeA, userActor(), doc('stock_issue'), lines),
+        { audit: 'lazy' },
+      );
+    for (let round = 0; round < 4; round += 1) {
+      const results = await Promise.allSettled([
+        lazy([lineA(), lineB()]),
+        lazy([lineB(), lineA()]),
+      ]);
+      expect(results.map((r) => (r.status === 'rejected' ? String(r.reason) : 'ok'))).toEqual([
+        'ok',
+        'ok',
+      ]);
+    }
   });
 });
 
@@ -377,7 +506,13 @@ describe('move', () => {
     const before = await coverage(item);
     const rows = await run((tx) =>
       service.move(tx, scopeA, userActor(), doc('stock_transfer'), [
-        { sourceLineId: randomUUID(), itemId: item, from: places.main, to: places.shelf, quantity: '3' },
+        {
+          sourceLineId: randomUUID(),
+          itemId: item,
+          from: places.main,
+          to: places.shelf,
+          quantity: '3',
+        },
       ]),
     );
     expect(rows.map((r) => [r.movementType, r.quantity, r.valueNpr])).toEqual([
@@ -386,7 +521,10 @@ describe('move', () => {
     ]);
     expect((await balance(item, places.shelf))?.quantity).toBe('3.0000');
     expect(await coverage(item)).toEqual(before);
-    expect(await failure(issue(item, '2'))).toMatchObject({ status: 409, code: 'stock_insufficient' });
+    expect(await failure(issue(item, '2'))).toMatchObject({
+      status: 409,
+      code: 'stock_insufficient',
+    });
   });
 });
 
@@ -411,7 +549,10 @@ describe('reservations', () => {
         return Number(rows[0]?.n);
       });
     await reserve('3');
-    expect(await failure(issue(item, '3'))).toMatchObject({ status: 409, code: 'stock_insufficient' });
+    expect(await failure(issue(item, '3'))).toMatchObject({
+      status: 409,
+      code: 'stock_insufficient',
+    });
     await reserve('3');
     expect(await openRows()).toBe(1);
     expect(await failure(reserve('2'))).toMatchObject({ status: 409, code: 'conflict' });
@@ -419,9 +560,22 @@ describe('reservations', () => {
     expect((await balance(item, places.main))?.reserved).toBe('0.0000');
     await reserve('3');
     await run((tx) =>
-      service.postOut(tx, scopeA, userActor(), { ...doc('delivery_order'), sourceId: source.sourceId }, [
-        { sourceLineId: L1, movementType: 'delivery', itemId: item, place: places.main, quantity: '3', fromReservation: true },
-      ]),
+      service.postOut(
+        tx,
+        scopeA,
+        userActor(),
+        { ...doc('delivery_order'), sourceId: source.sourceId },
+        [
+          {
+            sourceLineId: L1,
+            movementType: 'delivery',
+            itemId: item,
+            place: places.main,
+            quantity: '3',
+            fromReservation: true,
+          },
+        ],
+      ),
     );
     expect(await openRows()).toBe(0);
     expect(await balance(item, places.main)).toEqual({ quantity: '2.0000', reserved: '0.0000' });
@@ -441,7 +595,11 @@ describe('revaluation', () => {
     expect(rows.map((r) => [r.movementType, r.quantity, r.valueNpr])).toEqual([
       ['revaluation', '0.0000', '12.00'],
     ]);
-    expect(await movementCount(sql`item_id = ${item} AND movement_type = 'revaluation' AND location_id IS NULL`)).toBe(1);
+    expect(
+      await movementCount(
+        sql`item_id = ${item} AND movement_type = 'revaluation' AND location_id IS NULL`,
+      ),
+    ).toBe(1);
     expect(await coverage(item)).toMatchObject({ onHand: '6.0000', poolValueNpr: '612.00' });
   });
 });
@@ -449,16 +607,24 @@ describe('revaluation', () => {
 describe('tracking', () => {
   it('checks batch and serial tracking', async () => {
     const batchItem = await newItem('batch');
-    expect(await failure(receive(batchItem, '1', '10.00'))).toMatchObject({ status: 422, code: 'batch_required' });
+    expect(await failure(receive(batchItem, '1', '10.00'))).toMatchObject({
+      status: 422,
+      code: 'batch_required',
+    });
     const input = { batchNo: 'B-1', expiryOn: null, manufacturedOn: null, vendorId: null };
     const batchId = await run((tx) => service.ensureBatch(tx, scopeA, batchItem, input));
-    expect(await run((tx) => service.ensureBatch(tx, scopeA, batchItem, { ...input, batchNo: ' B-1 ' }))).toBe(batchId);
+    expect(
+      await run((tx) => service.ensureBatch(tx, scopeA, batchItem, { ...input, batchNo: ' B-1 ' })),
+    ).toBe(batchId);
     const batchPlace = { ...places.main, batchId };
     await receive(batchItem, '2', '20.00', batchPlace);
     expect((await balance(batchItem, batchPlace))?.quantity).toBe('2.0000');
 
     const serialItem = await newItem('serial');
-    expect(await failure(receive(serialItem, '1', '10.00'))).toMatchObject({ status: 422, code: 'serials_required' });
+    expect(await failure(receive(serialItem, '1', '10.00'))).toMatchObject({
+      status: 422,
+      code: 'serials_required',
+    });
     const withSerials = run((tx) =>
       service.postIn(tx, scopeA, userActor(), doc('receipt'), [
         {
@@ -485,10 +651,19 @@ describe('actor', () => {
     const item = await newItem();
     const posted = withTx(db, scopeA, systemActor('test'), (tx) =>
       service.postIn(tx, scopeA, systemActor('test'), doc('receipt'), [
-        { sourceLineId: randomUUID(), movementType: 'receipt', itemId: item, place: places.main, quantity: '1', valueNpr: '1.00' },
+        {
+          sourceLineId: randomUUID(),
+          movementType: 'receipt',
+          itemId: item,
+          place: places.main,
+          quantity: '1',
+          valueNpr: '1.00',
+        },
       ]),
     );
-    expect(await failure(posted)).toEqual({ message: 'stock ledger: a stock movement needs a user actor' });
+    expect(await failure(posted)).toEqual({
+      message: 'stock ledger: a stock movement needs a user actor',
+    });
   });
 });
 
@@ -504,5 +679,120 @@ describe('scope', () => {
       status: 404,
       message: 'Location not found',
     });
+  });
+});
+
+describe('whole stock moves', () => {
+  it("moves an item's whole stock, also onward in the same call, and keeps its pool", async () => {
+    const item = await newItem();
+    await receive(item, '1', '100.00');
+    const before = await coverage(item);
+    await run((tx) =>
+      service.move(tx, scopeA, userActor(), doc('stock_transfer'), [
+        {
+          sourceLineId: randomUUID(),
+          itemId: item,
+          from: places.main,
+          to: places.shelf,
+          quantity: '1',
+        },
+        {
+          sourceLineId: randomUUID(),
+          itemId: item,
+          from: places.shelf,
+          to: places.quarantine,
+          quantity: '1',
+        },
+      ]),
+    );
+    expect((await balance(item, places.main))?.quantity).toBe('0.0000');
+    expect((await balance(item, places.shelf))?.quantity).toBe('0.0000');
+    expect((await balance(item, places.quarantine))?.quantity).toBe('1.0000');
+    expect(await coverage(item)).toEqual(before);
+  });
+});
+
+describe('repeated lines and serial allocation', () => {
+  it('refuses a line or serial listed twice and a revaluation not split over serial units', async () => {
+    const item = await newItem();
+    const serial = await newItem('serial');
+    const line = {
+      sourceLineId: randomUUID(),
+      movementType: 'receipt' as const,
+      itemId: item,
+      place: places.main,
+      quantity: '1',
+      valueNpr: '10.00',
+    };
+    expect(
+      await failure(
+        run((tx) => service.postIn(tx, scopeA, userActor(), doc('receipt'), [line, line])),
+      ),
+    ).toMatchObject({ message: 'stock ledger: a movement line is listed twice' });
+    const unit = randomUUID();
+    expect(
+      await failure(
+        run((tx) =>
+          service.postOut(tx, scopeA, userActor(), doc('stock_issue'), [
+            {
+              sourceLineId: randomUUID(),
+              movementType: 'issue',
+              itemId: serial,
+              place: places.main,
+              quantity: '2',
+              serialIds: [unit, unit],
+            },
+          ]),
+        ),
+      ),
+    ).toMatchObject({ message: 'stock ledger: a serial unit is listed twice' });
+    const revalue = (itemId: string, serialDeltas?: { serialId: string; deltaNpr: string }[]) =>
+      failure(
+        run((tx) =>
+          service.revalue(tx, scopeA, userActor(), doc('vendor_bill'), [
+            {
+              sourceLineId: randomUUID(),
+              itemId,
+              deltaNpr: '10.00',
+              ...(serialDeltas ? { serialDeltas } : {}),
+            },
+          ]),
+        ),
+      );
+    expect(await revalue(serial)).toMatchObject({
+      message: 'stock ledger: a serial item is revalued unit by unit',
+    });
+    expect(await revalue(item, [{ serialId: unit, deltaNpr: '10.00' }])).toMatchObject({
+      message: 'stock ledger: only a serial item takes serial deltas',
+    });
+  });
+});
+
+describe('retired places', () => {
+  it('refuses new stock at a retired location or a location of a retired warehouse', async () => {
+    const item = await newItem();
+    const [first, second] = await newPlace(scopeA, `WR-${randomUUID().slice(0, 4)}`, [
+      ['R1', 'storage'],
+      ['R2', 'storage'],
+    ]);
+    if (!first || !second) throw new Error('places not created');
+    await receive(item, '2', '20.00', second);
+    await run((tx) =>
+      tx.execute(
+        sql`UPDATE app.warehouse_locations SET status = 'retired'
+            WHERE tenant_id = ${scopeA.tenantId} AND id = ${first.locationId}`,
+      ),
+    );
+    const retired = { status: 409, code: 'invalid_transition' };
+    expect(await failure(receive(item, '1', '10.00', first))).toMatchObject(retired);
+    await run((tx) =>
+      tx.execute(
+        sql`UPDATE app.warehouses SET status = 'retired', retired_at = now()
+            WHERE tenant_id = ${scopeA.tenantId} AND id = ${second.warehouseId}`,
+      ),
+    );
+    expect(await failure(receive(item, '1', '10.00', second))).toMatchObject(retired);
+    // Stock already there can still leave.
+    expect(await issue(item, '2', second)).toHaveLength(1);
   });
 });
