@@ -265,3 +265,30 @@ describe('audit search functions check the transaction tenant (R-08)', () => {
     },
   );
 });
+
+describe('0305: bos_app may call the two search functions, PUBLIC may not, and the two indexes exist', () => {
+  it.each([
+    'audit.search_events(uuid, uuid, text, text, text, text, timestamptz, timestamptz, bigint, bigint, integer)',
+    'audit.list_actions(uuid, uuid)',
+  ])('%s: EXECUTE for bos_app, not for PUBLIC', async (signature) => {
+    const { rows } = await owner.query<{ app: boolean; pub: boolean }>(
+      `SELECT has_function_privilege('bos_app', $1, 'EXECUTE') AS app,
+              has_function_privilege('public', $1, 'EXECUTE') AS pub`,
+      [signature],
+    );
+    expect(rows[0]).toEqual({ app: true, pub: false });
+  });
+
+  it('creates both lookup indexes on audit.audit_events', async () => {
+    const { rows } = await owner.query<{ indexname: string; indexdef: string }>(
+      `SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = 'audit' AND tablename = 'audit_events'`,
+    );
+    const def = (name: string) => rows.find((r) => r.indexname === name)?.indexdef ?? '';
+    expect(def('audit_events_tenant_actor_occurred_idx')).toMatch(
+      /\(tenant_id, actor_id, occurred_at DESC\)$/,
+    );
+    expect(def('audit_events_tenant_action_occurred_idx')).toMatch(
+      /\(tenant_id, action, occurred_at DESC\)$/,
+    );
+  });
+});
