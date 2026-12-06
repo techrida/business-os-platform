@@ -49,6 +49,7 @@ import {
   ProposeBankForm,
 } from '../_components/panel-forms';
 import { CompanyLogoUpload } from '../../customers/_components/company-logo-upload';
+import { MakePrimaryForm } from '../_components/make-primary-form';
 import { vendorFailure } from '../_lib/failure';
 import {
   isEditable,
@@ -107,7 +108,15 @@ function PanelProblem({
   );
 }
 
-function ContactTable({ rows }: { rows: readonly VendorContact[] }) {
+function ContactTable({
+  rows,
+  vendorId,
+  mayWrite,
+}: {
+  rows: readonly VendorContact[];
+  vendorId: string;
+  mayWrite: boolean;
+}) {
   return (
     <Table caption="Contacts" minWidth={640}>
       <thead>
@@ -123,9 +132,19 @@ function ContactTable({ rows }: { rows: readonly VendorContact[] }) {
             <Td>
               <CellTitle
                 title={<span className={styles.long}>{c.name}</span>}
-                meta={c.isPrimary ? <Badge tone="info">Main contact</Badge> : null}
+                meta={c.isPrimary ? <Badge tone="info">Primary contact</Badge> : null}
                 note={c.role !== null ? <span className={styles.long}>{c.role}</span> : null}
               />
+              {/* Under the name, in the same cell, so the table keeps its columns at phone width. */}
+              {mayWrite && !c.isPrimary ? (
+                <MakePrimaryForm
+                  vendorId={vendorId}
+                  contactId={c.id}
+                  contactName={c.name}
+                  version={c.version}
+                  idempotencyKey={randomUUID()}
+                />
+              ) : null}
             </Td>
             <Td>
               {c.email !== null ? (
@@ -191,7 +210,7 @@ function Contacts({
       ) : (
         <>
           <CappedList items={result.value} limit={LIST_LIMIT} title="Contacts">
-            {(shown) => <ContactTable rows={shown} />}
+            {(shown) => <ContactTable rows={shown} vendorId={vendorId} mayWrite={mayWrite} />}
           </CappedList>
         </>
       )}
