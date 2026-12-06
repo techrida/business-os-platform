@@ -165,4 +165,10 @@ describe.sequential('the bos_system role', () => {
     expect((await probeSystemRole(testDb.systemUrl, testDb.ownerUrl)).ok).toBe(false);
     expect(await probeTableExists()).toBe(false);
   });
+
+  it('pendingTenantPolicyMigrations names only policies on tables that exist', async () => {
+    expect(await pendingTenantPolicyMigrations(testDb.ownerUrl, folder)).toEqual([
+      '9001_policy_existing.sql',
+    ]);
+  });
 });
