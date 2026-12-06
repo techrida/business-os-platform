@@ -629,4 +629,17 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       check('journal_lines_account_active_check'),
     );
   });
+
+  it("refuses a line dated outside the account's effective range", async () => {
+    const { scope, b } = await twoAccounts();
+    const later = await insertAccount(scope, { effectiveFrom: '2026-12-01' });
+    await expect(post(scope, [dr(later, '100.00'), cr(b, '100.00')])).rejects.toMatchObject(
+      check('journal_lines_account_effective_check'),
+    );
+    // effective_to is exclusive: an account ending on 2026-11-09 refuses a line dated 2026-11-09.
+    const ended = await insertAccount(scope, { effectiveTo: '2026-11-09' });
+    await expect(
+      post(scope, [dr(ended, '100.00'), cr(b, '100.00')], { date: '2026-11-09' }),
+    ).rejects.toMatchObject(check('journal_lines_account_effective_check'));
+  });
 });
