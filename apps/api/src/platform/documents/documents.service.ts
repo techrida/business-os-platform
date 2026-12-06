@@ -779,6 +779,17 @@ export class DocumentsService {
     }
   }
 
+  /**
+   * Retention (People): deletes the stored bytes of every version of a document for good, inside the caller's
+   * transaction. Keeps the document and version rows, their sha256 and the audit trail; marks the document removed
+   * when it was not. No owner-policy check: only retention handlers call it, as a system job. Answers true when a clean
+   * file was still stored (and is now deleted), false when there was nothing left to delete (already purged).
+   */
+  async purgeBytes(tx: DbTransaction, scope: TxScope, documentId: string): Promise<boolean> {
+    void [tx, scope, documentId];
+    throw new Error('not implemented');
+  }
+
   // -------------------------------------------------------------------------------------- receive
 
   /**
