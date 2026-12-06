@@ -27,6 +27,7 @@ import type { TxScope } from '../../../platform/db/tx';
 import type { NumberingService } from '../../../platform/settings/numbering.service';
 import type { ApprovalsService } from '../../approvals/requests.service';
 import { emergencyReviewDue, requestEmergencyReview } from '../receipts/emergency-review';
+import type { VendorNoticesService } from '../vendor-notices.service';
 import { derivePoStatus } from '../receipts/receipt.rules';
 import { PO_SERIES } from '../sourcing/sourcing.rules';
 import {
@@ -304,7 +305,7 @@ export async function insertVersion(
 export async function applyAmendment(
   tx: DbTransaction,
   scope: TxScope,
-  deps: { audit: AuditService; approvals: ApprovalsService },
+  deps: { audit: AuditService; approvals: ApprovalsService; vendorNotices?: VendorNoticesService },
   po: PoRow,
   p: AmendmentProposal,
   by: { approvalRequestId: string | null; createdBy: string; amendedBy: string; now: Date },
@@ -386,6 +387,7 @@ export async function applyAmendment(
       reason: p.reason,
     },
   });
+  await deps.vendorNotices?.purchaseOrderVersion(tx, scope, row, p.total);
   if (emergencyReviewDue(po.status, status)) {
     await requestEmergencyReview(tx, scope, deps, row, by.amendedBy);
   }
