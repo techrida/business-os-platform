@@ -45,4 +45,29 @@ describe('leave accrual', () => {
     expect(prorate(100, 0, 30)).toBe(0);
     expect(prorate(1800, 183, 365)).toBe(902);
   });
+
+  it('employed days and eligibility', () => {
+    const joiner = person({ joinDate: '2026-11-16' });
+    const noJoinDate = person({ joinDate: null });
+    const leaver = person({ joinDate: '2020-01-01', exitDate: '2026-11-10' });
+    expect(employedDays(joiner, '2026-11-01', '2026-11-30')).toBe(15);
+    expect(employedDays(noJoinDate, '2026-11-01', '2026-11-30')).toBe(30);
+    expect(employedDays(leaver, '2026-11-01', '2026-11-30')).toBe(10);
+
+    expect(isEligible({ genders: ['female'] }, person({ gender: 'male' }), '2026-11-30')).toBe(
+      false,
+    );
+    expect(
+      isEligible(
+        { employmentTypes: ['permanent'] },
+        person({ employmentType: 'contract' }),
+        '2026-11-30',
+      ),
+    ).toBe(false);
+    expect(isEligible({ minServiceDays: 90 }, noJoinDate, '2026-11-30')).toBe(false);
+    expect(
+      isEligible({ minServiceDays: 30 }, person({ joinDate: '2026-10-01' }), '2026-11-30'),
+    ).toBe(true);
+    expect(isEligible({}, person({ gender: null, employmentType: null }), '2026-11-30')).toBe(true);
+  });
 });
