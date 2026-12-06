@@ -12,7 +12,7 @@ export function QuotationClosed() {
       <EmptyState
         title="This quotation is no longer open"
         icon="file-text"
-        action={<LinkButton href="/">Your quotations</LinkButton>}
+        action={<LinkButton href="/quotations">Your quotations</LinkButton>}
       >
         The company has withdrawn it, so it can no longer be accepted. Contact them if you have a
         question.

@@ -23,6 +23,8 @@
 // Departure (X8, named in the PR): evidence here is any live, non-infected document of this entity, looser than
 // markBillable's assertEvidenceDocument owner rules, because the projects module files sign-off evidence under its
 // own records (milestones, UAT sessions), not under the order.
+// P7 C27: a plain order's delivery (trigger delivery_acknowledged, Supply's dispatch) names no project or milestone
+// and marks only the order's delivery line.
 // Finance gets a bell notice (role `finance`, link /sales-orders/:id); no invoice is drafted here. The notice rows are
 // written in the caller's tx; there is no e-mail, so no outbox nudge is needed after the commit.
 import { MarkBillableFromDeliverySchema, type MarkBillableFromDelivery } from '@bos/contracts';
@@ -118,8 +120,8 @@ function normalise(input: MarkBillableFromDelivery): MarkBillableFromDelivery {
   return {
     ...input,
     salesOrderId: input.salesOrderId.toLowerCase(),
-    projectId: input.projectId.toLowerCase(),
-    milestoneId: input.milestoneId.toLowerCase(),
+    projectId: input.projectId?.toLowerCase() ?? null,
+    milestoneId: input.milestoneId?.toLowerCase() ?? null,
     evidenceDocumentIds: input.evidenceDocumentIds.map((id) => id.toLowerCase()),
     waiverApprovalRequestId: input.waiverApprovalRequestId?.toLowerCase() ?? null,
     idempotencyKey: UUID_SHAPED.test(input.idempotencyKey)
@@ -211,7 +213,19 @@ export async function markBillableFromDelivery(
       `This schedule line is ${line.status}; only a planned line can be marked billable`,
     );
   }
-  await assertBillingMilestone(tx, scope, input, order.id, line.seq);
+  if (input.trigger === 'delivery_acknowledged') {
+    await assertPlainDeliveryLine(tx, scope, order.id, line);
+  } else {
+    // the contract's last refine: every trigger but delivery_acknowledged names both
+    await assertBillingMilestone(
+      tx,
+      scope,
+      input.projectId!,
+      input.milestoneId!,
+      order.id,
+      line.seq,
+    );
+  }
   await assertLiveCleanDocuments(tx, scope, input.evidenceDocumentIds);
   if (input.trigger === 'waiver_approved') {
     await assertApprovedWaiver(tx, scope, input);
@@ -326,7 +340,8 @@ async function keyRecordOf(
 async function assertBillingMilestone(
   tx: DbTransaction,
   scope: TxScope,
-  input: MarkBillableFromDelivery,
+  projectId: string,
+  milestoneId: string,
   orderId: string,
   seq: number,
 ): Promise<void> {
@@ -337,8 +352,8 @@ async function assertBillingMilestone(
       scoped(scope).where(
         projectMilestones,
         and(
-          eq(projectMilestones.id, input.milestoneId),
-          eq(projectMilestones.projectId, input.projectId),
+          eq(projectMilestones.id, milestoneId),
+          eq(projectMilestones.projectId, projectId),
           eq(projectMilestones.salesOrderId, orderId),
           eq(projectMilestones.salesOrderScheduleLineSeq, seq),
         ),
@@ -348,6 +363,43 @@ async function assertBillingMilestone(
     throw unprocessable(
       'milestone_not_linked',
       "The milestone is not this project's billing milestone on this schedule line",
+    );
+  }
+}
+
+/**
+ * A plain order's delivery (P7 C27): only the order's `delivery` line, and only when no project milestone bills that
+ * line (a project order is billed by its milestone's sign-off).
+ */
+async function assertPlainDeliveryLine(
+  tx: DbTransaction,
+  scope: TxScope,
+  orderId: string,
+  line: { seq: number; trigger: string },
+): Promise<void> {
+  if (line.trigger !== 'delivery') {
+    throw conflict(
+      'invalid_transition',
+      "Only the order's delivery line can be made billable by a delivery",
+    );
+  }
+  const [milestone] = await tx
+    .select({ id: projectMilestones.id })
+    .from(projectMilestones)
+    .where(
+      scoped(scope).where(
+        projectMilestones,
+        and(
+          eq(projectMilestones.salesOrderId, orderId),
+          eq(projectMilestones.salesOrderScheduleLineSeq, line.seq),
+        ),
+      ),
+    )
+    .limit(1);
+  if (milestone !== undefined) {
+    throw conflict(
+      'invalid_transition',
+      "This line is made billable by its project milestone's sign-off",
     );
   }
 }
@@ -403,6 +455,7 @@ async function assertApprovedWaiver(
   const refused = () =>
     unprocessable('waiver_not_approved', 'The waiver trigger needs an approved UAT waiver request');
   if (requestId === null) throw refused();
+  if (projectId === null || milestoneId === null) throw refused();
   const [request] = await tx
     .select({ id: approvalRequests.id })
     .from(approvalRequests)

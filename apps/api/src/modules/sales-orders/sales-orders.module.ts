@@ -3,6 +3,7 @@
 // LedgerModule (lock helper and open amounts for `deliveryReleased`) and NotifyModule (Finance's bell notice when a
 // delivery sign-off makes a line billable, P5); the database is global. Exports the service
 // so P4's delivery module and the invoicing units can call it. Only AppModule imports this module.
+// Exports DeliveryGate for Supply's dispatch (P7 C27).
 import { Module, type OnModuleInit } from '@nestjs/common';
 
 import { AuditModule } from '../../platform/audit/audit.module';
@@ -11,6 +12,7 @@ import { SettingsModule } from '../../platform/settings/settings.module';
 import { CommentsModule } from '../comments/comments.module';
 import { CommentsService } from '../comments/comments.service';
 import { LedgerModule } from '../ledger/ledger.module';
+import { DeliveryGate } from './delivery-gate';
 import { SalesOrdersCaller } from './sales-orders.caller';
 import { SalesOrdersController } from './sales-orders.controller';
 import { SalesOrdersService } from './sales-orders.service';
@@ -19,8 +21,8 @@ import { SalesOrderCommentSubject } from './sales-order.comment-subject';
 @Module({
   imports: [AuditModule, LedgerModule, NotifyModule, SettingsModule, CommentsModule],
   controllers: [SalesOrdersController],
-  providers: [SalesOrdersService, SalesOrdersCaller],
-  exports: [SalesOrdersService],
+  providers: [SalesOrdersService, SalesOrdersCaller, DeliveryGate],
+  exports: [SalesOrdersService, DeliveryGate],
 })
 export class SalesOrdersModule implements OnModuleInit {
   constructor(private readonly comments: CommentsService) {}

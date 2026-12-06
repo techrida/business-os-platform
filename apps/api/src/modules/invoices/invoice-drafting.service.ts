@@ -36,6 +36,7 @@ import {
 } from '@bos/contracts';
 import {
   billingScheduleLines,
+  catalogItems,
   customers,
   invoiceLines,
   invoicePrintLog,
@@ -46,7 +47,13 @@ import {
   scoped,
 } from '@bos/db';
 import { Dec } from '@bos/locale';
-import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { and, asc, count, desc, eq, gte, inArray, lte, ne, or, sql, type SQL } from 'drizzle-orm';
 
 import { AuditService } from '../../platform/audit/audit.service';
@@ -161,6 +168,37 @@ function settlementWhere(values: readonly SettlementStatus[], today: string): SQ
       WHERE b."tenant_id" = ${invoices.tenantId} AND b."organization_id" = ${invoices.organizationId}
         AND b."source_id" = ${invoices.id} AND b."source_type" = ${invoices.kind} AND ${any})`,
   ) as SQL;
+}
+
+/**
+ * Every catalogue item the lines name is in the tenant's catalogue (P7 C27): an unknown id is a 400
+ * `catalog_item_not_found` here, before the line's key (0910) would answer it with a 500. Manual invoices and debit
+ * notes take item ids from the client; a credit note copies its original line's.
+ */
+export async function assertCatalogItemsExist(
+  tx: DbTransaction,
+  scope: TxScope,
+  lines: readonly { catalogItemId: string | null }[],
+): Promise<void> {
+  // Lower-cased: the contract takes a uuid in either case, and Postgres matches both spellings to one row.
+  const itemIds = [
+    ...new Set(
+      lines
+        .map((l) => l.catalogItemId?.toLowerCase() ?? null)
+        .filter((id): id is string => id !== null),
+    ),
+  ];
+  if (itemIds.length === 0) return;
+  const found = await tx
+    .select({ id: catalogItems.id })
+    .from(catalogItems)
+    .where(and(eq(catalogItems.tenantId, scope.tenantId), inArray(catalogItems.id, itemIds)));
+  if (found.length < itemIds.length) {
+    throw new BadRequestException({
+      code: 'catalog_item_not_found',
+      message: 'The item was not found in the catalogue.',
+    });
+  }
 }
 
 @Injectable()
@@ -861,6 +899,7 @@ export class InvoiceDraftingService {
       currency: Currency;
     },
   ): Promise<string> {
+    await assertCatalogItemsExist(tx, scope, priced.lines);
     const owned = { tenantId: scope.tenantId, organizationId: scope.organizationId };
     const [row] = await tx
       .insert(invoices)
@@ -874,7 +913,7 @@ export class InvoiceDraftingService {
       .returning({ id: invoices.id });
     const invoiceId = row!.id;
     await tx.insert(invoiceLines).values(
-      priced.lines.map(({ catalogItemId: _catalogItemId, ...line }) => ({
+      priced.lines.map((line) => ({
         ...owned,
         invoiceId,
         ...line,

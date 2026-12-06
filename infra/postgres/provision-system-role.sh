@@ -71,6 +71,7 @@ GRANT SELECT ON app.idp_orgs TO bos_system;
 GRANT SELECT ON app.users TO bos_system;
 GRANT SELECT ON app.outbox TO bos_system;
 GRANT SELECT (id, tenant_id) ON app.document_versions TO bos_system;
+DO $$ BEGIN IF to_regclass('app.integration_connections') IS NOT NULL THEN GRANT SELECT (id, tenant_id, organization_id, adapter_key) ON app.integration_connections TO bos_system; END IF; END $$;
 -- Memberships are not reset above: a role bos_system belongs to would lend it that role's privileges. Refuse instead.
 DO $$
 DECLARE v_group text;

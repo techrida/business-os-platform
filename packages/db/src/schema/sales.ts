@@ -27,6 +27,7 @@ import { documents } from './documents.js';
 import { users } from './identity.js';
 import { appSchema, organizations, parties, tenants } from './platform.js';
 import { quotationVersions, taxCodes } from './quotations.js';
+import { catalogItems } from './supply-catalogue.js';
 
 export const SALES_ORDER_STATUSES = ['draft', 'confirmed', 'completed', 'cancelled'] as const;
 /** The statuses of sales_orders_one_live_per_quotation: at most one order per quotation is in one of these. */
@@ -216,6 +217,8 @@ export const salesOrderLines = appSchema.table(
     gross: money('gross').notNull(),
     discountAlloc: money('discount_alloc').notNull().default('0'),
     taxable: money('taxable').notNull(),
+    /** The catalogue item the line came from (P7 C27, 0910); null for a free-text line. */
+    catalogItemId: uuid('catalog_item_id'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -230,6 +233,12 @@ export const salesOrderLines = appSchema.table(
       sql`${t.hsCode} IS NULL OR ${t.supplyKind} IS NOT DISTINCT FROM 'goods'`,
     ),
     index('sales_order_lines_tenant_hs_code_idx').on(t.tenantId, t.hsCode),
+    index('sales_order_lines_tenant_catalog_item_idx').on(t.tenantId, t.catalogItemId),
+    foreignKey({
+      name: 'sales_order_lines_catalog_item_fk',
+      columns: [t.tenantId, t.catalogItemId],
+      foreignColumns: [catalogItems.tenantId, catalogItems.id],
+    }),
     unique('sales_order_lines_tenant_id_unique').on(t.tenantId, t.id),
     unique('sales_order_lines_tenant_org_order_line_no_unique').on(
       t.tenantId,

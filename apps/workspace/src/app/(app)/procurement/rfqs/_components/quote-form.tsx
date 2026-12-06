@@ -71,6 +71,7 @@ export function QuoteForm({
   enabledCurrencies,
   cancelHref,
   reloadHref,
+  revisesQuotationId,
 }: {
   action: (prev: RfqFormState, form: FormData) => Promise<RfqFormState>;
   /** A UUID the server made for this render. */
@@ -89,6 +90,8 @@ export function QuoteForm({
   enabledCurrencies: readonly Currency[];
   cancelHref: string;
   reloadHref: string;
+  /** The quotation this one revises; the action then records a revision instead of a new quotation. */
+  revisesQuotationId?: string;
 }) {
   const [state, formAction, pending] = useActionState<RfqFormState, FormData>(action, {
     key: idempotencyKey,
@@ -131,11 +134,19 @@ export function QuoteForm({
   return (
     <form ref={formRef} action={formAction} noValidate className={styles.form}>
       <PageHeader
-        title={mode === 'convert' ? 'Convert a vendor submission' : 'Enter a quotation'}
+        title={
+          revisesQuotationId !== undefined
+            ? 'Record a revised quotation'
+            : mode === 'convert'
+              ? 'Convert a vendor submission'
+              : 'Enter a quotation'
+        }
         description={
-          rfqNumber
-            ? `For ${rfqNumber}. A quotation is recorded for one invited vendor, once.`
-            : undefined
+          revisesQuotationId !== undefined
+            ? `The earlier quotation from ${vendors.map((v) => v.name).join(', ')} stays, read-only. Only this revision is compared.`
+            : rfqNumber
+              ? `For ${rfqNumber}. A quotation is recorded for one invited vendor, once.`
+              : undefined
         }
         actions={
           <ProcurementFormActions
@@ -157,6 +168,9 @@ export function QuoteForm({
       <input type="hidden" name="mode" value={mode} />
       {mode === 'convert' ? (
         <input type="hidden" name="submissionId" value={values.submissionId} />
+      ) : null}
+      {revisesQuotationId !== undefined ? (
+        <input type="hidden" name="revisesQuotationId" value={revisesQuotationId} />
       ) : null}
 
       {!hasTaxCodes ? (

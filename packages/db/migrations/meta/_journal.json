@@ -1011,6 +1011,20 @@
       "breakpoints": true
     },
     {
+      "idx": 308,
+      "version": "7",
+      "when": 1783000001308,
+      "tag": "0308_integration_connections",
+      "breakpoints": true
+    },
+    {
+      "idx": 309,
+      "version": "7",
+      "when": 1783000001309,
+      "tag": "0309_integration_calls",
+      "breakpoints": true
+    },
+    {
       "idx": 310,
       "version": "7",
       "when": 1783000001310,
@@ -1200,6 +1214,20 @@
       "breakpoints": true
     },
     {
+      "idx": 725,
+      "version": "7",
+      "when": 1783000001725,
+      "tag": "0725_rfq_attachments",
+      "breakpoints": true
+    },
+    {
+      "idx": 726,
+      "version": "7",
+      "when": 1783000001726,
+      "tag": "0726_vendor_quotation_revisions",
+      "breakpoints": true
+    },
+    {
       "idx": 730,
       "version": "7",
       "when": 1783000001730,
@@ -1309,6 +1337,20 @@
       "version": "7",
       "when": 1783000001905,
       "tag": "0905_customer_billing_contacts",
+      "breakpoints": true
+    },
+    {
+      "idx": 910,
+      "version": "7",
+      "when": 1783000001910,
+      "tag": "0910_order_invoice_lines_catalog_item",
+      "breakpoints": true
+    },
+    {
+      "idx": 911,
+      "version": "7",
+      "when": 1783000001911,
+      "tag": "0911_sales_order_lines_freeze",
       "breakpoints": true
     },
     {
