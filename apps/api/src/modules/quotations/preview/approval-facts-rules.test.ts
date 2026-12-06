@@ -120,7 +120,9 @@ const stepIds = (b: QuotationPreviewBody, spec = testSpec) =>
 
 describe('approval facts against the quotation route', () => {
   it('R1 facts carry discount amount, margin and terms', () => {
-    const priced = price(body());
+    // Every line costed, so the margin is known.
+    const b = body();
+    const priced = price({ ...b, lines: b.lines.map((l) => ({ unitCost: '20000.00', ...l })) });
     const facts = approvalFactsOf(priced.facts, NO_TERMS);
     expect(facts.discountAmountNpr).toBe(priced.facts.nprDiscountAmount);
     expect(typeof facts.marginPct).toBe('string');
@@ -166,7 +168,7 @@ describe('approval facts against the quotation route', () => {
       price(oneLine('100000.00', { unitCost: '85000.10' })).facts,
       NO_TERMS,
     );
-    expect(facts.marginPct).toBe('14.9990');
+    expect(facts.marginPct).toBe('14.9999');
     for (const step of placeSteps(testSpec, facts)) expect(step.reason).not.toContain('14.999');
   });
 });
