@@ -232,4 +232,16 @@ describe('0301_domain_events', () => {
     const still = await owner.query('SELECT type FROM app.domain_events WHERE id = $1', [id]);
     expect(still.rows).toEqual([{ type: 'approval.decided' }]);
   });
+
+  it('tenant B reads no event of tenant A and cannot write one for A', async () => {
+    // Two tenants made for this test, so the counts see only its own rows.
+    const a = await newScope();
+    const b = await newScope();
+    await inTx(app, a, (c) => insertEvent(c, a));
+    const count = (c: PoolClient) =>
+      c.query<{ n: number }>('SELECT count(*)::int AS n FROM app.domain_events');
+    await expect(inTx(app, b, count)).resolves.toMatchObject({ rows: [{ n: 0 }] });
+    await expect(inTx(app, b, (c) => insertEvent(c, a))).rejects.toMatchObject({ code: '42501' });
+    await expect(inTx(app, a, count)).resolves.toMatchObject({ rows: [{ n: 1 }] });
+  });
 });
