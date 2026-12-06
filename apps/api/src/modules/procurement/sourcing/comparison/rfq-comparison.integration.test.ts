@@ -385,4 +385,13 @@ describe('line comparison of an RFQ', () => {
     const [vendor] = (await comparisons.view(r.rfqId)).vendors;
     expect(vendor?.score).toBe('4.50');
   });
+
+  it('leaves scores out for a reader without procurement.sourcing', async () => {
+    const r = await rfqWithQuotes(['100000', '90000']);
+    await score(r.rfqId, r.quoteIds[0]!);
+    as(U.acct, 'accountant');
+    const view = RfqComparisonViewSchema.parse(await comparisons.view(r.rfqId));
+    expect(view.vendors).toHaveLength(2);
+    for (const v of view.vendors) expect('score' in v).toBe(false);
+  });
 });
