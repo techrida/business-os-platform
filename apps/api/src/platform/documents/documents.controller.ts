@@ -89,8 +89,12 @@ export class DocumentsController {
     return withTx(this.db, scope, actor, (tx) => this.docs.createFromRequest(tx, parsed.data));
   }
 
+  /** An upload screen opened: start the virus scanner now, so the first scan does not wait for it (X-C11). */
+  @Post('scanner/warm')
+  @HttpCode(204)
+  @Can('documents.upload')
   warmScanner(): void {
-    throw new Error('not implemented');
+    this.warmer.warm();
   }
 
   /**
