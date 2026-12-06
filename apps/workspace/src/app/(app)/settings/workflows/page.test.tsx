@@ -99,6 +99,7 @@ beforeEach(() => {
     expect(caller).toBe(session);
     const url = new URL(path, 'http://api.test');
     if (url.pathname === '/v1/admin/users') return Response.json({}, { status: 403 });
+    if (url.pathname === '/v1/admin/workflows/facts') return Response.json({ facts: {} });
     if (url.pathname.endsWith('/people')) {
       return Response.json(
         url.searchParams.has('after')
@@ -538,5 +539,55 @@ describe('publishVersionAction and the small-team rule (F1-Q11 a)', () => {
       message:
         'You are the only person who can publish this, so give a reason for publishing your own draft.',
     });
+  });
+});
+
+describe('the fact list (X-W02)', () => {
+  const memoWorkflow = {
+    id: group,
+    key: 'memo',
+    name: 'Memo review',
+    documentType: 'test_memo',
+    currentVersionId: null,
+    versions: [
+      {
+        ...version({
+          documentType: 'test_memo',
+          steps: [{ id: 'review', kind: 'role', role: 'finance', reason: 'Review' }],
+          rules: [
+            {
+              id: 'big',
+              when: { field: 'amountNpr', op: 'gt', value: '100' },
+              add: { id: 'founder', kind: 'role', role: 'founder', reason: 'Founder approves' },
+              reason: 'Large amounts',
+            },
+          ],
+        }),
+        createdBy: first,
+        createdByName: 'Sita Editor',
+        publishedBy: null,
+        savedByCaller: false,
+      },
+    ],
+  };
+  function answer(facts: Response) {
+    const respond = vi.mocked(apiFetch).getMockImplementation()!;
+    vi.mocked(apiFetch).mockImplementation((caller, path, init) => {
+      if (path === '/v1/admin/workflows') return Promise.resolve(Response.json([memoWorkflow]));
+      if (path === '/v1/admin/workflows/facts') return Promise.resolve(facts.clone());
+      return respond(caller, path, init);
+    });
+  }
+  const paths = () => vi.mocked(apiFetch).mock.calls.map(([, path]) => path);
+
+  it('loads the fact list and gives it to the editor', async () => {
+    answer(
+      Response.json({
+        facts: { test_memo: [{ key: 'amountNpr', label: 'Memo amount (NPR)', kind: 'money' }] },
+      }),
+    );
+    const html = renderToStaticMarkup(await WorkflowsPage());
+    expect(html).toContain('<option value="amountNpr" selected="">Memo amount (NPR)</option>');
+    expect(paths()).toContain('/v1/admin/workflows/facts');
   });
 });
