@@ -312,4 +312,16 @@ describe('field errors (X-W03)', () => {
       fieldErrors: { userId: 'Choose a person to add.' },
     });
   });
+
+  it('FE3 createWorkflowAction puts a bad key or empty name on its field', async () => {
+    const state = await createWorkflowAction(
+      IDLE,
+      form({ key: '9x', name: '', spec: specWith('100') }),
+    );
+    expect(state.fieldErrors).toEqual({
+      key: 'Use lowercase letters, digits, _ . - (start with a letter, max 64).',
+      name: 'Enter a name.',
+    });
+    expect(api.createWorkflow).not.toHaveBeenCalled();
+  });
 });
