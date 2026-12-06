@@ -205,6 +205,20 @@ describe('payments', () => {
     expect(await statusOf(listPortalPaymentsPage(session, { page: 1, limit: 25 }))).toBe(502);
   });
 
+  it('reads every page for the filtered list, at most ten', async () => {
+    const page = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({ ...row, id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}` }));
+    fetchMock.mockImplementation(() => Promise.resolve(counted(page(100), '150')));
+    fetchMock.mockResolvedValueOnce(counted(page(100), '150'));
+    fetchMock.mockResolvedValueOnce(counted(page(50), '150'));
+    expect(await listPortalPayments(session)).toHaveLength(150);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(() => Promise.resolve(counted(page(100), '5000')));
+    expect(await listPortalPayments(session)).toHaveLength(1000);
+    expect(fetchMock).toHaveBeenCalledTimes(10);
+  });
+
   it('never sends a customer id or any field outside the contract', async () => {
     const extra = { ...BODY, customerId: ID } as unknown as PortalSubmitPaymentBody;
     await expect(submitPortalPayment(session, extra, IDEM)).rejects.toThrow();
