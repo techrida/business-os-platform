@@ -23,6 +23,7 @@ const service = {
   removeSecurityKey: vi.fn(),
   removePasskey: vi.fn(),
   addKeyLink: vi.fn(),
+  signInCheck: vi.fn(),
 };
 let authTime: number | null;
 const verifier = {

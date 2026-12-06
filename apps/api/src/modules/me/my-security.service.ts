@@ -19,6 +19,7 @@ import {
   ChangeMyPasswordSchema,
   type MySecurity,
   MY_PROFILE_ERROR_CODES,
+  type SignInCheck,
   StartAuthenticatorAppSchema,
   VerifyAuthenticatorAppSchema,
 } from '@bos/contracts';
@@ -44,11 +45,13 @@ import { ctx } from '../../platform/tenancy/request-context';
 import { UsersStore } from '../../platform/users/users.store';
 import {
   LOGIN_V2_BASE_PATH,
+  type SessionFactors,
   type SignInPolicy,
   ZitadelAdminClient,
   ZitadelHttpError,
   ZitadelNotConfiguredError,
 } from '../../platform/users/zitadel-admin.client';
+import { judgeSignIn, zitadelFailureCheck } from './sign-in-check';
 import {
   busy,
   type NewRemoval,
@@ -166,6 +169,17 @@ export class MySecurityService {
    * step-up in the controller: the fresh sign-in also refreshes the sign-in host's own session, which that page reads
    * the person from.
    */
+  /** X-C06. Judges the caller's own ZITADEL session `sessionId`; ends it only when stale. Never throws for ZITADEL trouble. */
+  // eslint-disable-next-line @typescript-eslint/require-await -- skeleton
+  async signInCheck(sessionId: string, notBefore: number): Promise<SignInCheck> {
+    void sessionId;
+    void notBefore;
+    void judgeSignIn;
+    void zitadelFailureCheck;
+    void (null as SessionFactors | null);
+    throw new Error('not implemented');
+  }
+
   async addKeyLink(rawKind: string): Promise<AddKeyLink> {
     const c = this.caller();
     const parsed = AddKeyKindSchema.safeParse(rawKind);

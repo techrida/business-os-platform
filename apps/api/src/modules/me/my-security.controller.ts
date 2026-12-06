@@ -9,10 +9,18 @@
 //   DELETE /v1/me/security/security-keys/:id        -> 204                                    STEP-UP
 //   DELETE /v1/me/security/passkeys/:id             -> 204                                    STEP-UP
 //   POST   /v1/me/security/add-key/:kind            -> 200 AddKeyLink (passkey | security_key) STEP-UP
+//   POST   /v1/me/security/sign-in-check            -> 200 SignInCheck (X-C06: is the sign-in's first factor recent?)
 // Step-up is the approvals one: the BFF forwards the ID token in x-bos-id-token, and it must be the access token's
 // user's, from a sign-in within STEP_UP_MAX_AGE_SECONDS; otherwise 401 `step_up_required`.
-import type { AddKeyLink, AuthenticatorAppSetup, MySecurity } from '@bos/contracts';
 import {
+  type AddKeyLink,
+  type AuthenticatorAppSetup,
+  type MySecurity,
+  type SignInCheck,
+  SignInCheckRequestSchema,
+} from '@bos/contracts';
+import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -127,6 +135,27 @@ export class MySecurityController {
   ): Promise<AddKeyLink> {
     await this.stepUp(req, idToken);
     return this.security.addKeyLink(kind);
+  }
+
+  /**
+   * X-C06, during the BFF's OIDC callback: the ZITADEL session comes from the `sid` of the sign-in's own ID token,
+   * verified for the access token's user, so a caller can only ever check their own session.
+   */
+  @Post('sign-in-check')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  // eslint-disable-next-line @typescript-eslint/require-await -- skeleton
+  async signInCheck(
+    @Body() body: unknown,
+    @Req() req: AuthenticatedRequest,
+    @Headers(ID_TOKEN_HEADER) idToken?: string,
+  ): Promise<SignInCheck> {
+    void body;
+    void req;
+    void idToken;
+    void SignInCheckRequestSchema;
+    void BadRequestException;
+    throw new Error('not implemented');
   }
 
   private stepUp(req: AuthenticatedRequest, idToken: string | undefined): Promise<void> {
