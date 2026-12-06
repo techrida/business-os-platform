@@ -96,9 +96,6 @@ USER node
 # 3001 = API, 9464 = API metrics (internal network only), 9465 = worker metrics and /health.
 EXPOSE 3001 9464 9465
 
-# Healthcheck for the API. The worker (`node dist/worker.js`) and migrate job get their own
-# in compose: the worker's checks :9465/health, which this one does not.
-HEALTHCHECK --interval=10s --timeout=5s --start-period=15s --retries=10 \
-  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.API_PORT||3001)+'/health/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+# Health checks live in infra/compose/compose.yaml, one per service (api, worker); the migrate job needs none.
 
 CMD ["node", "dist/main.js"]

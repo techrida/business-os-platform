@@ -64,10 +64,7 @@ COPY --from=build --chown=node:node /repo/apps/portal/public ./apps/portal/publi
 USER node
 EXPOSE 3000
 
-# The slim image has no curl or wget, so use Node's own fetch. 127.0.0.1 (not localhost):
-# localhost may resolve to ::1 while the server listens on IPv4.
-HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=5 \
-    CMD ["node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+# Health checks live in infra/compose/compose.yaml, one per service.
 
 # Path not yet confirmed by a build: check `ls apps/portal/.next/standalone/apps/portal`.
 CMD ["node", "apps/portal/server.js"]
