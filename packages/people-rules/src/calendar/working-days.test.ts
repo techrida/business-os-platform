@@ -26,4 +26,9 @@ describe('countWorkingDays', () => {
     expect(result.skipped).toContainEqual({ date: '2026-12-08', kind: 'holiday', name: 'Constitution Day' });
     expect(classifyDay('2026-12-12', [saturday], holidays, null)).toBe('holiday');
   });
+  it("a women's holiday counts only for women", () => {
+    const holidays = [holiday('2026-12-09', 'Women Day', { audience: 'female' })];
+    const count = (gender: string | null) => countWorkingDays({ ...week, rules: [saturday], holidays, gender }).days;
+    expect([count('female'), count('male'), count(null)]).toEqual(['5.00', '6.00', '6.00']);
+  });
 });
