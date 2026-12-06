@@ -19,6 +19,8 @@ import {
   type PurchaseRequestDto,
 } from '@/lib/api-procurement';
 import { getApprovalRequest } from '@/lib/api-kernel';
+import { listPurchaseRequestAttachments } from '@/lib/api-pr-attachments';
+import { getProject } from '@/lib/api-projects';
 import { requireStaffSession } from '@/lib/bff';
 import { getNumberSystems } from '@/lib/display-settings';
 import { money, when } from '@/lib/kernel-format';
@@ -29,6 +31,7 @@ import { ApprovalTimeline } from '@/components/ui/approval/approval-timeline';
 import { PO_STATUS_LABEL, qtyText } from '../../orders/_lib/model';
 import layout from '../../procurement.module.css';
 import { CancelForm, SubmitForm } from '../_components/command-forms';
+import { PrFiles } from '../_components/pr-files';
 import { prFailure } from '../_lib/failure';
 import {
   approvalSummary,
@@ -163,7 +166,7 @@ function OrdersPanel({ orders }: { orders: readonly LinkedPurchaseOrder[] }) {
   );
 }
 
-function factsOf(pr: PurchaseRequestDto): Fact[] {
+function factsOf(pr: PurchaseRequestDto, projectName: string | null): Fact[] {
   return [
     { key: 'type', label: 'Type', value: REQUEST_TYPE_LABEL[pr.requestType] },
     { key: 'needed', label: 'Needed by', value: when(pr.requiredBy, 'date') },
@@ -193,7 +196,7 @@ function factsOf(pr: PurchaseRequestDto): Fact[] {
       label: 'Project',
       value:
         pr.projectId !== null ? (
-          <span className={styles.numeric}>Project name unavailable</span>
+          (projectName ?? <span className={styles.numeric}>Project name unavailable</span>)
         ) : (
           <span className={styles.quiet}>None</span>
         ),
@@ -271,11 +274,17 @@ export default async function PurchaseRequestPage({
     );
   }
 
-  const [approvalLoad, allowed] = await Promise.all([
+  const [approvalLoad, allowed, files, projectName] = await Promise.all([
     pr.approvalRequestId !== null
       ? loadApproval(session, pr.approvalRequestId)
       : Promise.resolve(null),
     getPermissionCheck(session),
+    listPurchaseRequestAttachments(session, pr.id).catch(() => null),
+    pr.projectId !== null
+      ? getProject(session, pr.projectId)
+          .then((p) => `${p.code} · ${p.name}`)
+          .catch(() => null)
+      : Promise.resolve(null),
   ]);
   const canCreate = allowed('procurement.pr.create');
   const canSourcing = allowed('procurement.sourcing');
@@ -357,7 +366,7 @@ export default async function PurchaseRequestPage({
 
       <div className={approvalLoad !== null ? layout.detailColumns : layout.stack}>
         <Panel title="Request details">
-          <FactList facts={factsOf(pr)} />
+          <FactList facts={factsOf(pr, projectName)} />
         </Panel>
         {approvalLoad !== null ? (
           <div className={layout.stack}>
@@ -365,6 +374,12 @@ export default async function PurchaseRequestPage({
           </div>
         ) : null}
       </div>
+
+      {files === null ? (
+        <Alert tone="error">The files could not be loaded. Reload the page.</Alert>
+      ) : (
+        <PrFiles prId={pr.id} files={files} readOnly={!canEdit} isEmergency={pr.isEmergency} />
+      )}
 
       {pr.purchaseOrders !== undefined && pr.purchaseOrders.length > 0 ? (
         <OrdersPanel orders={pr.purchaseOrders} />

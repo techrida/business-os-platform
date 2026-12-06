@@ -2,6 +2,7 @@ import { ErrorBodySchema } from '@bos/contracts';
 
 import { isIdempotencyInProgress } from '@/components/p2/quote-builder/failure';
 import { ApiError } from '@/lib/api';
+import { INFECTED_FILE } from '@/lib/infected-file';
 import { currencyNotEnabledText } from '@/lib/kernel-ui';
 
 /**
@@ -90,6 +91,16 @@ export function prFailure(err: unknown, op: PrOp): PrFailure {
       ...base,
       message:
         'We could not find that purchase request. It may have been removed, or it belongs to another requester.',
+      definite,
+    };
+  }
+  if (status === 409 && code === 'document_infected') {
+    return { ...base, message: message ?? INFECTED_FILE, definite };
+  }
+  if (status === 409 && code === 'approval_workflow_missing') {
+    return {
+      ...base,
+      message: message ?? 'The emergency review workflow is not set up. Ask an administrator.',
       definite,
     };
   }
