@@ -52,7 +52,7 @@ let report2 = '';
 let loneId = '';
 let employeesService: EmployeesService;
 let caller: EmployeesCaller;
-const inboxCount = vi.fn(async (): Promise<{ count: number }> => ({ count: 0 }));
+const inboxCount = vi.fn((): Promise<{ count: number }> => Promise.resolve({ count: 0 }));
 const approvals = { inboxCount } as unknown as ApprovalsService;
 
 const MY_GRANTS: [Permission, Scope][] = [
@@ -97,7 +97,11 @@ async function insertId(query: SQL): Promise<string> {
   return row.id;
 }
 
-async function insertEmployee(no: string, legalName: string, userId: string | null): Promise<string> {
+async function insertEmployee(
+  no: string,
+  legalName: string,
+  userId: string | null,
+): Promise<string> {
   const { tenantId, organizationId } = project.scope;
   return insertId(sql`INSERT INTO app.employees
       (tenant_id, organization_id, employee_no, legal_name, employment_type, user_id, created_by)
@@ -278,9 +282,12 @@ describe('the team block (P7, H10)', () => {
 
   it('away sources name only direct reports, first label wins, sorted by name', async () => {
     const summary = newSummary();
-    const source = (key: string, rows: { employeeId: string; label: string }[]): MyTeamAwaySource => ({
+    const source = (
+      key: string,
+      rows: { employeeId: string; label: string }[],
+    ): MyTeamAwaySource => ({
       key,
-      awayOn: async () => rows,
+      awayOn: () => Promise.resolve(rows),
     });
     // Registered out of key order: sources run sorted by key, so `a` labels first.
     summary.registerAwaySource(
@@ -291,9 +298,7 @@ describe('the team block (P7, H10)', () => {
     );
     summary.registerAwaySource({
       key: 'c',
-      awayOn: async () => {
-        throw new Error('source down');
-      },
+      awayOn: () => Promise.reject(new Error('source down')),
     });
     summary.registerAwaySource(
       source('a', [

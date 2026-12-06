@@ -10,7 +10,11 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { startFakeClamd, type FakeClamd } from '../../src/platform/documents/fake-clamd';
 import { startApp, type TestApp } from './support/app';
-import { createIsolatedStaffOrg, seedApprovalsWorld, type ApprovalsWorld } from './support/fixtures';
+import {
+  createIsolatedStaffOrg,
+  seedApprovalsWorld,
+  type ApprovalsWorld,
+} from './support/fixtures';
 
 const e2e = inject('e2e');
 

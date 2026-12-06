@@ -11,9 +11,9 @@ const ref = {
 
 describe('WorkSummaryDtoSchema (P7, H10)', () => {
   it('a work summary parses with a team block and with team null', () => {
-    expect(WorkSummaryDtoSchema.safeParse({ employeeId: null, tiles: [], team: null }).success).toBe(
-      true,
-    );
+    expect(
+      WorkSummaryDtoSchema.safeParse({ employeeId: null, tiles: [], team: null }).success,
+    ).toBe(true);
     const team = { awayToday: [{ employee: ref, label: 'On leave' }], approvalsWaiting: 2 };
     expect(WorkSummaryDtoSchema.safeParse({ employeeId: ref.id, tiles: [], team }).success).toBe(
       true,

@@ -116,7 +116,7 @@ beforeAll(async () => {
     new StructureReadService(db, caller, new ReportingLineService()),
   );
   const summary = new WorkSummaryService(db, new ReportingLineService(), {
-    inboxCount: async () => ({ count: 0 }),
+    inboxCount: () => Promise.resolve({ count: 0 }),
   } as unknown as ApprovalsService);
   summary.registerProvider(new EmployeeProfileTileProvider(db, caller, employeesService));
   myEmployee = new MyEmployeeController(
