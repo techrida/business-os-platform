@@ -556,3 +556,159 @@ describe('save rules', () => {
   });
 });
 
+describe('submit and approve a rule set', () => {
+  it('in setup books submit activates at once and retires the older set', async () => {
+    const w = await newWorld({ books: null });
+    const first = await seedRuleSet(w, STANDARD_RULES);
+    const second = await seedRuleSet(w, STANDARD_RULES, { status: 'draft' });
+    as(w, w.finance[0]!, 'finance');
+
+    const submitted = await controller.submit(second, key(), {
+      expectedVersion: 1,
+      effectiveFrom: '2026-08-01',
+    });
+    expect(submitted).toMatchObject({
+      id: second,
+      status: 'active',
+      effectiveFrom: '2026-08-01',
+      rowVersion: 2,
+    });
+    expect(submitted.activatedAt).not.toBeNull();
+    expect(submitted.submittedAt).not.toBeNull();
+    const older = await setRow(w, first);
+    expect(older.status).toBe('retired');
+    expect(older.retiredAt).not.toBeNull();
+    expect(await requestCount(w)).toBe(0);
+    expect(await auditActions(second)).toEqual(['gl.rule_set.activated', 'gl.rule_set.submitted']);
+  });
+
+  it('in trial books submit waits for a second Finance person; the rules are frozen', async () => {
+    const w = await newWorld();
+    await publishWorkflow(w);
+    const first = await seedRuleSet(w, STANDARD_RULES);
+    const second = await seedRuleSet(w, STANDARD_RULES, { status: 'draft' });
+    as(w, w.finance[0]!, 'finance');
+
+    const submitted = await controller.submit(second, key(), {
+      expectedVersion: 1,
+      effectiveFrom: '2026-08-01',
+    });
+    expect(submitted).toMatchObject({
+      status: 'pending_approval',
+      effectiveFrom: '2026-08-01',
+      rowVersion: 2,
+      activatedAt: null,
+    });
+    expect(submitted.approvalRequestId).not.toBeNull();
+    expect(submitted.submittedAt).not.toBeNull();
+    expect((await setRow(w, first)).status).toBe('active');
+
+    const refused = await httpErrorOf(() =>
+      controller.saveRules(second, key(), { expectedVersion: 2, rules: [] }),
+    );
+    expect(refused.getStatus()).toBe(409);
+    expect(bodyOf(refused)).toMatchObject({
+      code: 'rule_set_not_draft',
+      message: 'Rule set 2 is pending_approval; only a draft can change',
+    });
+    await expect(
+      ownerPool.query(
+        `INSERT INTO app.posting_rules (tenant_id, organization_id, rule_set_id, event_type, component_key,
+           line_no, side, account_source, role_key)
+         VALUES ($1, $2, $3, $4, $5, 1, 'credit', 'role', 'vat_output')`,
+        [w.scope.tenantId, w.scope.organizationId, second, TEST_EVENT, C3],
+      ),
+    ).rejects.toThrow(/posting rules of rule set/);
+  });
+
+  it('approval activates the set; a return puts it back to draft', async () => {
+    const w = await newWorld();
+    await publishWorkflow(w);
+    const first = await seedRuleSet(w, STANDARD_RULES);
+    const second = await seedRuleSet(w, STANDARD_RULES, { status: 'draft' });
+    const [submitter, approver] = w.finance as [string, string];
+
+    as(w, submitter, 'finance');
+    const pending = await controller.submit(second, key(), {
+      expectedVersion: 1,
+      effectiveFrom: '2026-08-01',
+    });
+    await decide(w, approver, pending.approvalRequestId!, 'approve');
+    const activated = await setRow(w, second);
+    expect(activated).toMatchObject({ status: 'active', effectiveFrom: '2026-08-01' });
+    expect(activated.activatedAt).not.toBeNull();
+    const retired = await setRow(w, first);
+    expect(retired.status).toBe('retired');
+    expect(retired.retiredAt).not.toBeNull();
+    expect(await auditActions(second)).toEqual(['gl.rule_set.activated', 'gl.rule_set.submitted']);
+
+    as(w, submitter, 'finance');
+    const copy = await controller.create(key(), { from: 'active' });
+    const resubmitted = await controller.submit(copy.id, key(), {
+      expectedVersion: 1,
+      effectiveFrom: '2026-09-01',
+    });
+    await decide(w, approver, resubmitted.approvalRequestId!, 'return');
+    const returned = await setRow(w, copy.id);
+    expect(returned).toMatchObject({
+      status: 'draft',
+      submittedAt: null,
+      effectiveFrom: '2026-09-01',
+      approvalRequestId: resubmitted.approvalRequestId,
+    });
+    expect((await setRow(w, second)).status).toBe('active');
+    expect(await auditActions(copy.id)).toEqual([
+      'gl.rule_set.created',
+      'gl.rule_set.returned',
+      'gl.rule_set.submitted',
+    ]);
+  });
+
+  it('submit refuses rules that do not balance a stored event of that type', async () => {
+    const w = await newWorld();
+    await publishWorkflow(w);
+    await recordV2(w, testEvent(w));
+    // The VAT line on the debit side: debits 126.00 against credits 100.00.
+    const draft = await seedRuleSet(
+      w,
+      [
+        roleRule(C1, 1, 'debit', 'ar_control'),
+        roleRule(C2, 1, 'credit', 'revenue_services'),
+        roleRule(C3, 1, 'debit', 'vat_output'),
+      ],
+      { status: 'draft' },
+    );
+    as(w, w.finance[0]!, 'finance');
+
+    const refused = await httpErrorOf(() =>
+      controller.submit(draft, key(), { expectedVersion: 1, effectiveFrom: '2026-08-01' }),
+    );
+    expect(refused.getStatus()).toBe(422);
+    expect(bodyOf(refused)).toEqual({
+      code: 'rule_set_unbalanced',
+      message: 'The rules do not balance for 1 event type(s)',
+      details: { eventTypes: TEST_EVENT },
+    });
+    expect((await setRow(w, draft)).status).toBe('draft');
+    expect(await requestCount(w)).toBe(0);
+  });
+
+  it('submit with nobody to approve answers NO_ELIGIBLE_APPROVER', async () => {
+    const w = await newWorld({ finance: 1 });
+    await publishWorkflow(w);
+    const draft = await seedRuleSet(w, STANDARD_RULES, { status: 'draft' });
+    as(w, w.finance[0]!, 'finance');
+
+    const refused = await httpErrorOf(() =>
+      controller.submit(draft, key(), { expectedVersion: 1, effectiveFrom: '2026-08-01' }),
+    );
+    expect(refused.getStatus()).toBe(422);
+    expect(bodyOf(refused)).toEqual({
+      code: 'NO_ELIGIBLE_APPROVER',
+      message: 'This rule set cannot be sent for approval: nobody can approve it',
+    });
+    expect(await setRow(w, draft)).toMatchObject({ status: 'draft', approvalRequestId: null });
+    expect(await requestCount(w)).toBe(0);
+  });
+});
+
