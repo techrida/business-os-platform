@@ -12,6 +12,7 @@ import type { Db } from '../db/db.module';
 import {
   AuditNewestFirstTooLargeError,
   AuditService,
+  AuditVerifyTooSlowError,
   NEWEST_FIRST_MAX_PAGES,
 } from './audit.service';
 
@@ -79,6 +80,22 @@ describe('AuditService.verifyChain limit', () => {
     expect(statements[0]?.sql).toContain(`set_config('statement_timeout'`);
     expect(statements[0]?.params).toContain('30000ms');
     expect(statements.at(-1)?.sql).toContain('audit.verify_chain');
+  });
+
+  it('verifyChain turns a statement timeout into AuditVerifyTooSlowError', async () => {
+    const timeout = Object.assign(new Error('canceling statement due to statement timeout'), {
+      code: '57014',
+    });
+    const slow = fakeDb([]);
+    slow.execute.mockResolvedValueOnce({ rows: [] }).mockRejectedValueOnce(timeout);
+    const error: unknown = await new AuditService(slow.db).verifyChain(TENANT, '2026-11').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AuditVerifyTooSlowError);
+    expect((error as Error).message).toMatch(/^Checking 2026-11 took longer than 30 seconds/);
+
+    const deadlock = Object.assign(new Error('deadlock detected'), { code: '40P01' });
+    const other = fakeDb([]);
+    other.execute.mockResolvedValueOnce({ rows: [] }).mockRejectedValueOnce(deadlock);
+    await expect(new AuditService(other.db).verifyChain(TENANT, '2026-11')).rejects.toBe(deadlock);
   });
 });
 
