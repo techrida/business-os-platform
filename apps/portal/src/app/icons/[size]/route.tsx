@@ -1,6 +1,6 @@
 import { ImageResponse } from 'next/og';
 
-import { PWA_ICON_SIZES, PWA_THEME_COLOR, type PwaIconSize } from '@/lib/pwa';
+import { PWA_ICON_SIZES, PWA_THEME_COLOR } from '@/lib/pwa';
 
 export const runtime = 'nodejs';
 
@@ -27,6 +27,6 @@ export async function GET(
     >
       <div style={{ width: '46%', height: '46%', borderRadius: '22%', background: '#ffffff' }} />
     </div>,
-    { width: px as PwaIconSize, height: px, headers: { 'cache-control': 'public, max-age=86400' } },
+    { width: px, height: px, headers: { 'cache-control': 'public, max-age=86400' } },
   );
 }

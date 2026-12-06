@@ -41,7 +41,7 @@ describe('InstallPrompt', () => {
         prompt,
         userChoice: Promise.resolve({ outcome: 'accepted', platform: 'web' }),
       });
-      await act(() => {
+      act(() => {
         window.dispatchEvent(event);
       });
       expect(event.defaultPrevented).toBe(true);
@@ -60,7 +60,7 @@ describe('InstallPrompt', () => {
     const view = await mountForm(<InstallPrompt />);
     try {
       const event = new Event('beforeinstallprompt', { cancelable: true });
-      await act(() => {
+      act(() => {
         window.dispatchEvent(event);
       });
       expect(event.defaultPrevented).toBe(false);

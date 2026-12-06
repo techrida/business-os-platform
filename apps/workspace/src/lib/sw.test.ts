@@ -39,39 +39,40 @@ function loadWorker(file: string) {
   const self = {
     location: new URL(ORIGIN),
     addEventListener: (type: string, fn: (event: unknown) => void) => handlers.set(type, fn),
-    skipWaiting: vi.fn(async () => {}),
-    clients: { claim: vi.fn(async () => {}) },
+    skipWaiting: vi.fn(() => Promise.resolve()),
+    clients: { claim: vi.fn(() => Promise.resolve()) },
   };
   const stores = new Map<string, Map<string, Response>>();
   const fetch = vi.fn<(input: string | { url: string }, init?: unknown) => Promise<Response>>();
   const caches = {
-    async open(name: string) {
+    open(name: string) {
       let store = stores.get(name);
       if (store === undefined) {
         store = new Map();
         stores.set(name, store);
       }
       const inner = store;
-      return {
-        async put(key: string | { url: string }, res: Response) {
+      return Promise.resolve({
+        put(key: string | { url: string }, res: Response) {
           inner.set(absolute(key), res);
+          return Promise.resolve();
         },
-        async match(key: string | { url: string }) {
-          return inner.get(absolute(key));
+        match(key: string | { url: string }) {
+          return Promise.resolve(inner.get(absolute(key)));
         },
         async addAll(urls: string[]) {
           for (const url of urls) inner.set(absolute(url), await fetch(url));
         },
-        async keys() {
-          return [...inner.keys()].map((url) => ({ url }));
+        keys() {
+          return Promise.resolve([...inner.keys()].map((url) => ({ url })));
         },
-      };
+      });
     },
-    async keys() {
-      return [...stores.keys()];
+    keys() {
+      return Promise.resolve([...stores.keys()]);
     },
-    async delete(name: string) {
-      return stores.delete(name);
+    delete(name: string) {
+      return Promise.resolve(stores.delete(name));
     },
   };
   vm.runInNewContext(source, { self, caches, fetch, URL, Response, Set, Promise, Error });
@@ -87,8 +88,10 @@ function loadWorker(file: string) {
     return event;
   }
   async function install(): Promise<void> {
-    fetch.mockImplementation(async (input) =>
-      absolute(input) === `${ORIGIN}offline` ? offlineFixture() : new Response('x'),
+    fetch.mockImplementation((input) =>
+      Promise.resolve(
+        absolute(input) === `${ORIGIN}offline` ? offlineFixture() : new Response('x'),
+      ),
     );
     const event = fire('install');
     await event.waitUntil.mock.calls[0]?.[0];
@@ -116,7 +119,7 @@ describe.each(WORKER_FILES)('service worker (%s)', (_app, file) => {
 
   it('S2 install fails when the offline page does not load', async () => {
     const worker = loadWorker(file);
-    worker.fetch.mockImplementation(async () => new Response('boom', { status: 500 }));
+    worker.fetch.mockImplementation(() => Promise.resolve(new Response('boom', { status: 500 })));
     const event = worker.fire('install');
     await expect(event.waitUntil.mock.calls[0]?.[0]).rejects.toThrow();
   });
