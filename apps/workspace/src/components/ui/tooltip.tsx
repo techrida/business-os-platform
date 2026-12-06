@@ -47,6 +47,12 @@ export interface TooltipProps extends Omit<HTMLAttributes<HTMLElement>, 'content
   side?: 'top' | 'right' | 'bottom' | 'left';
   /** Alignment along that side. Default `center`. */
   align?: 'start' | 'center' | 'end';
+  /**
+   * For a button whose only job is to show this hint (the info button of a field). A press (tap, click, Enter or
+   * Space) opens the bubble, the next press closes it; a press elsewhere, Escape or moving focus away also closes
+   * it. Hover and keyboard focus still open it as usual. Leave it off for buttons that do something.
+   */
+  openOnPress?: boolean;
 }
 
 /**
@@ -66,6 +72,7 @@ export function Tooltip({
   children,
   side = 'top',
   align = 'center',
+  openOnPress: _openOnPress = false,
   ...triggerProps
 }: TooltipProps) {
   const hasProvider = useContext(ProviderContext);

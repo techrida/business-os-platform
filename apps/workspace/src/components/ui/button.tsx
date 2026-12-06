@@ -1,5 +1,11 @@
 import Link from 'next/link';
-import type { AnchorHTMLAttributes, ComponentProps, ButtonHTMLAttributes, Ref } from 'react';
+import type {
+  AnchorHTMLAttributes,
+  ComponentProps,
+  ButtonHTMLAttributes,
+  ReactNode,
+  Ref,
+} from 'react';
 
 import styles from './button.module.css';
 import { linkKind } from './link-kind';
@@ -22,8 +28,18 @@ export function Button({
   size,
   className,
   type = 'button',
+  disabledReason: _disabledReason,
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & Look & { ref?: Ref<HTMLButtonElement> }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> &
+  Look & {
+    ref?: Ref<HTMLButtonElement>;
+    /**
+     * Blocks the button for now and says why in a tooltip. The button stays focusable and carries `aria-disabled`,
+     * so keyboard and screen-reader users reach the reason; its `onClick` and form submit do not run. Wins over
+     * `disabled`. Use `disabled` alone when no reason is worth giving.
+     */
+    disabledReason?: ReactNode;
+  }) {
   return <button type={type} className={classes({ variant, size }, className)} {...rest} />;
 }
 
