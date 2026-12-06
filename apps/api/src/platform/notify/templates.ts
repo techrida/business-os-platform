@@ -558,15 +558,54 @@ function parts(template: EmailTemplate, v: Record<string, string>): Parts {
         linkLabel: 'Open your review',
       };
     case 'procurement.rfq_invited':
-      throw new Error('not implemented');
+      return {
+        subject: `Request for quotation ${v.rfqNumber} from ${v.buyerName}`,
+        heading: 'You are invited to quote',
+        lines: [
+          `${v.buyerName} invites you to quote on request for quotation ${v.rfqNumber}. Quotes are due by ${formatCustomerDate(v.deadline ?? '')}.`,
+          'Nothing is attached to this email: sign in to the portal to see the request and its files.',
+        ],
+        linkLabel: 'View the request',
+      };
     case 'procurement.po_issued':
-      throw new Error('not implemented');
+      return {
+        subject: `Purchase order ${v.poNumber} from ${v.buyerName}`,
+        heading: 'You have a new purchase order',
+        lines: [
+          `${v.buyerName} issued purchase order ${v.poNumber} to you.`,
+          'Nothing is attached to this email: sign in to the portal to see the order and acknowledge it.',
+        ],
+        linkLabel: 'View the purchase order',
+      };
     case 'procurement.po_amended':
-      throw new Error('not implemented');
+      return {
+        subject: `Purchase order ${v.poNumber} was changed`,
+        heading: 'A purchase order was changed',
+        lines: [
+          `${v.buyerName} changed purchase order ${v.poNumber} (version ${v.versionNo}).`,
+          'Sign in to the portal to see what changed and acknowledge the new version.',
+        ],
+        linkLabel: 'View the purchase order',
+      };
     case 'procurement.po_ack_reminder':
-      throw new Error('not implemented');
+      return {
+        subject: `Please acknowledge purchase order ${v.poNumber}`,
+        heading: 'A purchase order is waiting for your answer',
+        lines: [
+          `${v.buyerName} issued purchase order ${v.poNumber} on ${formatCustomerDate(v.issuedOn ?? '')} and is waiting for your answer.`,
+          'Sign in to the portal to acknowledge it or say you cannot fulfil it.',
+        ],
+        linkLabel: 'Answer in the portal',
+      };
     case 'inventory.reorder':
-      throw new Error('not implemented');
+      return {
+        subject: `${v.itemCode} is at or below its minimum stock`,
+        heading: 'An item needs reordering',
+        lines: [
+          `${v.itemCode} ${v.itemName} has ${v.available} available in ${v.warehouseName}. Its minimum is ${v.minQuantity}.`,
+        ],
+        linkLabel: 'Open the reorder list',
+      };
   }
 }
 
