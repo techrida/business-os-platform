@@ -834,3 +834,28 @@ describe('closed period, live numbers and example rules', () => {
     });
   });
 });
+
+describe('an entity with periods needs a covering period', () => {
+  it.each(['trial', 'live'] as const)(
+    'an event no period covers becomes PERIOD_NOT_SET_UP once the entity has a period, on %s books',
+    async (state) => {
+      const w = await newWorld({ state, start: '2026-07-17' });
+      await seedRuleSet(w, STANDARD_RULES);
+      const eventId = await recordV2(w, testEvent(w));
+      await insertPeriod(w, { name: 'Shrawan 2083', start: '2026-07-17', end: '2026-08-16' });
+      expect(await poster.postOne(w.scope, eventId)).toBe('exception');
+      const [x, ...more] = await exceptionsOf(w, eventId);
+      expect(more).toEqual([]);
+      expect(x).toMatchObject({
+        status: 'open',
+        code: 'PERIOD_NOT_SET_UP',
+        detail: { eventType: TEST_EVENT, accountingDate: DATE },
+      });
+      expect(await journalsOf(w, eventId)).toEqual([]);
+      const notices = await financeNotices(w);
+      expect(notices.length).toBeGreaterThan(0);
+      for (const n of notices)
+        expect(n.body.endsWith('No accounting period covers 2026-08-17')).toBe(true);
+    },
+  );
+});
