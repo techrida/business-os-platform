@@ -5,6 +5,11 @@ import type { Job } from 'bullmq';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ApprovalsSlaProcessor, SLA_JOB } from './modules/approvals/sla.processor';
+import { LEGACY_LOGO_JOB, LegacyLogoMigrator } from './modules/images/legacy-logo.migrator';
+import {
+  PORTAL_LOGIN_POLICY_JOB,
+  PortalLoginPolicyReconciler,
+} from './modules/portal-access/portal-login-policy.reconciler';
 import { EVIDENCE_SWEEP_JOB, EvidenceSweepProcessor } from './modules/evidence/evidence-sweeper';
 import { INVOICE_RENDER_ONE_JOB } from './modules/invoices/render/invoice-render.nudge';
 import {
@@ -311,5 +316,52 @@ describe('users', () => {
       ['reconcile', b],
       ['reopenUnacceptedInvitesOnce', b],
     ]);
+  });
+});
+
+describe('start-up readers', () => {
+  it('L1 the legacy logo migration runs inside every tenant', async () => {
+    const { runner, jobs } = twoTenants();
+    const seen: TenantScopeDecision[] = [];
+    const migrator = new LegacyLogoMigrator(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      runner,
+    );
+    vi.spyOn(migrator, 'run').mockImplementation(async () => {
+      seen.push(resolveTenantScope());
+    });
+    migrator.onApplicationBootstrap();
+    await vi.waitFor(() => expect(seen).toHaveLength(2));
+    expect(seen).toEqual([
+      { kind: 'tenant', tenantId: A },
+      { kind: 'tenant', tenantId: B },
+    ]);
+    expect(jobs).toEqual([LEGACY_LOGO_JOB]);
+  });
+
+  it('L1 the portal login policy reconcile runs inside every tenant', async () => {
+    const { runner, jobs } = twoTenants();
+    const seen: TenantScopeDecision[] = [];
+    const reconciler = new PortalLoginPolicyReconciler(
+      {} as never,
+      (() => Promise.resolve()) as never,
+      {} as never,
+      {} as never,
+      runner,
+    );
+    vi.spyOn(reconciler, 'reconcile').mockImplementation(async () => {
+      seen.push(resolveTenantScope());
+      return { orgs: 0, created: 0, updated: 0, unchanged: 0, failed: 0 } as never;
+    });
+    reconciler.onApplicationBootstrap();
+    await vi.waitFor(() => expect(seen).toHaveLength(2));
+    expect(seen).toEqual([
+      { kind: 'tenant', tenantId: A },
+      { kind: 'tenant', tenantId: B },
+    ]);
+    expect(jobs).toEqual([PORTAL_LOGIN_POLICY_JOB]);
   });
 });
