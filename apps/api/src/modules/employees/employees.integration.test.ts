@@ -392,3 +392,46 @@ describe('E6 a login links to one live record and unlinks', () => {
     ]);
   });
 });
+
+describe('E7 a rehire creates a new record with the same login and keeps the old one', () => {
+  it('creates an onboarding successor linked to the login, once', async () => {
+    const user = (await createStaffUser(appPool, { ...scopeA1, idpOrgId })).userId;
+    const old = await insertEmployee(scopeA1, {
+      userId: user,
+      legalName: 'Ray Hire',
+      status: 'exited',
+      joinDate: '2020-01-01',
+      exitDate: '2025-06-30',
+      exitReason: 'Resigned',
+    });
+    const body = {
+      employeeNo: 'E-0200',
+      joinDate: '2026-12-01',
+      employmentType: 'permanent' as const,
+      linkUser: true,
+    };
+
+    const rehired = await service.rehire(old.id, body, randomUUID());
+    expect(rehired).toMatchObject({
+      status: 'onboarding',
+      previousEmployeeId: old.id,
+      userId: user,
+      legalName: 'Ray Hire',
+      employeeNo: 'E-0200',
+    });
+    expect(rehired.id).not.toBe(old.id);
+
+    const { rows } = await ownerPool.query<{ version: number; status: string }>(
+      'SELECT version, status FROM app.employees WHERE id = $1',
+      [old.id],
+    );
+    expect(rows[0]).toEqual({ version: old.version, status: 'exited' });
+    expect((await auditEvents(rehired.id, 'employee')).map((e) => e.action)).toContain(
+      'employee.rehired',
+    );
+
+    expect(
+      await refusal(() => service.rehire(old.id, { ...body, employeeNo: 'E-0201' }, randomUUID())),
+    ).toMatchObject({ status: 409, code: 'employee_status_invalid' });
+  });
+});
