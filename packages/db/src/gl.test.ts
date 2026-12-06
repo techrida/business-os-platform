@@ -284,14 +284,15 @@ async function twoAccounts(): Promise<{ scope: Scope; a: string; b: string }> {
   return { scope, a: await insertAccount(scope), b: await insertAccount(scope) };
 }
 
-/** A fresh tenant whose period Shrawan 2083 (2026-07-17 to 2026-08-16) is hard-closed, with books in `state`. */
+/** A fresh tenant whose period Shrawan 2083 (2026-07-17 to 2026-08-16) is hard-closed and Bhadra 2083 is open, with
+ * books in `state`. */
 async function closedPeriod(
   state: 'live' | 'trial',
-): Promise<{ scope: Scope; fiscalPeriodId: string }> {
+): Promise<{ scope: Scope; fiscalPeriodId: string; openPeriodId: string }> {
   const { tenantId, organizationId, idpOrgId } = await createTenantWithEntity(app);
   const { userId } = await createStaffUser(app, { tenantId, organizationId, idpOrgId });
   const scope = { tenantId, organizationId };
-  const fiscalPeriodId = await inTx(app, scope, async (c) => {
+  const ids = await inTx(app, scope, async (c) => {
     const year = firstId(
       await c.query<{ id: string }>(
         `INSERT INTO app.fiscal_years (tenant_id, organization_id, label, start_date, end_date)
@@ -316,9 +317,18 @@ async function closedPeriod(
           opened_at = EXCLUDED.opened_at, opened_by = EXCLUDED.opened_by`,
       [tenantId, organizationId, state, userId],
     );
-    return period;
+    const open = firstId(
+      await c.query<{ id: string }>(
+        `INSERT INTO app.fiscal_periods (tenant_id, organization_id, fiscal_year_id, period_no, bs_year, bs_month,
+            name, start_date, end_date)
+          VALUES ($1, $2, $3, 2, 2083, 5, 'Bhadra 2083', '2026-08-17', '2026-09-16')
+          RETURNING id`,
+        [tenantId, organizationId, year],
+      ),
+    );
+    return { period, open };
   });
-  return { scope, fiscalPeriodId };
+  return { scope, fiscalPeriodId: ids.period, openPeriodId: ids.open };
 }
 
 beforeAll(async () => {
@@ -769,5 +779,17 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
     await expect(
       post(scope, [dr(a, '100.00'), cr(b, '100.00')], { total: '1.00' }),
     ).rejects.toMatchObject(check('journal_lines_total_check'));
+  });
+
+  it("refuses a period id whose dates do not contain the journal's accounting date", async () => {
+    const { scope, openPeriodId } = await closedPeriod('live');
+    const a = await insertAccount(scope);
+    const b = await insertAccount(scope);
+    await expect(
+      post(scope, [dr(a, '100.00'), cr(b, '100.00')], {
+        date: '2026-07-20',
+        fiscalPeriodId: openPeriodId,
+      }),
+    ).rejects.toMatchObject(check('journals_fiscal_period_date_check'));
   });
 });
