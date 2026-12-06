@@ -792,4 +792,22 @@ describe('payment decision notices (C18)', () => {
     expect(input.dedupeKey).toBe(`payment.received.email:${on.id}`);
     expect(await auditActionsOf(on.id)).toContain('payment.received_notified');
   });
+
+  it('a staff-recorded payment tells its staff submitter in the app, never by customer email', async () => {
+    const w = await newWorld();
+    const staffPayment = await seedStaffPayment(w, w.party, await cleanProof(w.me), '750.00');
+    await switchNotices(w, true);
+    await rejectAs(w, staffPayment.id, 'Cheque bounced');
+    expect(paymentNotify.notifyUser).toHaveBeenCalledTimes(1);
+    expect(paymentNotify.notifyUser).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        userId: staffPayment.submittedBy,
+        title: `Payment ${'CHQ-77'} was rejected`,
+        link: `/payments/${staffPayment.id}`,
+        dedupeKey: `payment.rejected:${staffPayment.id}`,
+      }),
+    );
+    expect(paymentNotify.notifyEmail).not.toHaveBeenCalled();
+  });
 });
