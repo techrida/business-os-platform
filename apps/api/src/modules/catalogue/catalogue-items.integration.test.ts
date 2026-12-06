@@ -413,4 +413,24 @@ describe('items in categories', () => {
       ),
     ).toEqual({ status: 409, code: 'invalid_transition', message: 'That category is retired' });
   });
+
+  it('edits an item that sits in a retired category without moving it', async () => {
+    const categories = new CatalogueCategoriesService(db, caller, new AuditService(db));
+    const shelf = await categories.create({ code: 'SHELF', name: 'Shelf' }, randomUUID());
+    const item = await items.create(
+      { ...stockBody(a, 'SHELF-01'), categoryId: shelf.id },
+      randomUUID(),
+    );
+    await categories.update(
+      shelf.id,
+      { status: 'retired', expectedVersion: shelf.version },
+      randomUUID(),
+    );
+    const edited = await items.update(
+      item.id,
+      { name: 'Shelf item', categoryId: shelf.id, expectedVersion: item.version },
+      randomUUID(),
+    );
+    expect(edited).toMatchObject({ name: 'Shelf item', categoryId: shelf.id });
+  });
 });

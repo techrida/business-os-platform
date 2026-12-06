@@ -157,4 +157,28 @@ describe('item categories', () => {
     const active = await categories.list({ status: ['active'] });
     expect(active.some((c) => c.id === lap.id)).toBe(false);
   });
+
+  it('refuses a move it cannot prove loop-free within 50 parents', async () => {
+    const root = await categories.create({ code: 'DEEP-00', name: 'Deep root' }, randomUUID());
+    const deepest = await withTx(db, scopeA, systemActor('test'), async (tx) => {
+      let parent = root.id;
+      for (let n = 1; n <= 51; n += 1) {
+        const inserted = await tx.execute<{ id: string }>(
+          sql`INSERT INTO app.catalog_categories (tenant_id, code, name, parent_id)
+              VALUES (${scopeA.tenantId}, ${`DEEP-${n}`}, ${`Deep ${n}`}, ${parent}) RETURNING id`,
+        );
+        parent = inserted.rows[0]!.id;
+      }
+      return parent;
+    });
+    expect(
+      await refusal(() =>
+        categories.update(
+          root.id,
+          { parentId: deepest, expectedVersion: root.version },
+          randomUUID(),
+        ),
+      ),
+    ).toEqual({ status: 409, code: 'invalid_transition' });
+  });
 });
