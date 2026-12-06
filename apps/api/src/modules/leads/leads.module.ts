@@ -11,12 +11,15 @@ import { NotifyModule } from '../../platform/notify/notify.module';
 import { SettingsModule } from '../../platform/settings/settings.module';
 import { CommentsModule } from '../comments/comments.module';
 import { CommentsService } from '../comments/comments.service';
+import { SearchModule } from '../search/search.module';
+import { SearchService } from '../search/search.service';
 import { CustomersModule } from '../customers/customers.module';
 import { LeadConvertController } from './convert/lead-convert.controller';
 import { LeadConvertService } from './convert/lead-convert.service';
 import { LeadDuplicatesController } from './lead-duplicates.controller';
 import { LeadDuplicatesService } from './lead-duplicates.service';
 import { LeadCommentSubject } from './lead.comment-subject';
+import { LEAD_SEARCH } from './lead.search-provider';
 import { LeadsCaller } from './leads.caller';
 import { LeadsController } from './leads.controller';
 import { LeadsService } from './leads.service';
@@ -25,7 +28,14 @@ import { LeadLostReasonsService } from './lost-reasons.service';
 import { LeadIntakeService } from './lead-intake.service';
 
 @Module({
-  imports: [AuditModule, SettingsModule, CustomersModule, NotifyModule, CommentsModule],
+  imports: [
+    SearchModule,
+    AuditModule,
+    SettingsModule,
+    CustomersModule,
+    NotifyModule,
+    CommentsModule,
+  ],
   // LeadDuplicatesController first: its GET duplicates must register before LeadsController's GET ':id'.
   controllers: [
     LeadDuplicatesController,
@@ -44,9 +54,13 @@ import { LeadIntakeService } from './lead-intake.service';
   exports: [LeadsService, LeadLostReasonsService, LeadIntakeService],
 })
 export class LeadsModule implements OnModuleInit {
-  constructor(private readonly comments: CommentsService) {}
+  constructor(
+    private readonly comments: CommentsService,
+    private readonly search: SearchService,
+  ) {}
 
   onModuleInit(): void {
     this.comments.registerSubject(new LeadCommentSubject());
+    this.search.registerProvider(LEAD_SEARCH);
   }
 }
