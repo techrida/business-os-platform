@@ -292,14 +292,6 @@ export function toVersionDto(v: VersionRow): DocumentVersionDto {
   };
 }
 
-/** Version statuses whose bytes, if any, sit in quarantine: purgeBytes deletes them there. */
-const PURGEABLE_QUARANTINE: ReadonlySet<string> = new Set([
-  'quarantined',
-  'scan_failed',
-  'infected',
-  'rejected',
-]);
-
 @Injectable()
 export class DocumentsService {
   private readonly logger = new Logger(DocumentsService.name);
@@ -815,20 +807,19 @@ export class DocumentsService {
       .orderBy(asc(documentVersions.version));
 
     // Deleted before the commit, unlike cleanupRemoved: a rolled-back run finds no file next time and answers false.
+    // Both places for every version, whatever its status says: the scanner promotes a file to clean storage before
+    // it commits the clean verdict, so a version recorded as quarantined may already have a clean copy.
     let hadClean = false;
     for (const v of versions) {
-      if (v.status === 'clean') {
-        try {
-          const stream = await this.storage.openClean(v.storageKey);
-          stream.destroy();
-          hadClean = true;
-        } catch (error) {
-          if (!(error instanceof StoredFileNotFoundError)) throw error;
-        }
-        await this.storage.removeClean(v.storageKey);
-      } else if (PURGEABLE_QUARANTINE.has(v.status)) {
-        await this.storage.removeQuarantine(v.storageKey);
+      await this.storage.removeQuarantine(v.storageKey);
+      try {
+        const stream = await this.storage.openClean(v.storageKey);
+        stream.destroy();
+        hadClean = true;
+      } catch (error) {
+        if (!(error instanceof StoredFileNotFoundError)) throw error;
       }
+      await this.storage.removeClean(v.storageKey);
     }
 
     if (doc.removedAt === null) {
@@ -839,12 +830,17 @@ export class DocumentsService {
         .where(s.where(documents, eq(documents.id, documentId)));
     }
 
-    if (hadClean) {
+    // Also when this run found no clean file but is the one that removes the document: an earlier run may have
+    // deleted the bytes and then rolled back (its event with it), and the deletion still needs its audit event.
+    if (hadClean || doc.removedAt === null) {
       await this.audit.record(tx, {
         action: 'document.purged',
         entityType: 'document',
         entityId: documentId,
-        meta: { versions: versions.map((v) => ({ id: v.id, status: v.status })) },
+        meta: {
+          bytesFound: hadClean,
+          versions: versions.map((v) => ({ id: v.id, status: v.status })),
+        },
       });
     }
     return hadClean;
