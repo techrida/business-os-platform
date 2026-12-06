@@ -30,10 +30,9 @@ export const config = {
   matcher: [
     {
       // Pages only: not Next.js assets, the sign-in routes themselves, or API routes.
-      // Also not the sign-in route handlers (/auth/error is a page and gets a nonce) or the document previews,
-      // which stream PDF bytes and keep their own frame rule from next.config.ts.
-      source:
-        '/((?!_next/|api/|favicon.ico|auth/login|auth/callback|auth/logout|.*/document/preview).*)',
+      // Also not the two sign-in route handlers or the document previews, which stream PDF bytes and keep their own frame
+      // rule from next.config.ts. /auth/error and the /auth/logout confirmation page (it posts to the issuer) get a nonce.
+      source: '/((?!_next/|api/|favicon.ico|auth/login|auth/callback|.*/document/preview).*)',
       // Never a request with a body. Next buffers the body of a request the proxy runs for and cuts
       // it off at 10 MiB, which would truncate the uploads route handlers next to the pages accept.
       missing: [
