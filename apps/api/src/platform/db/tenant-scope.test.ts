@@ -53,3 +53,18 @@ describe('resolveTenantScope', () => {
     expect(decision).toEqual({ kind: 'pass' });
   });
 });
+
+describe('scopedBeginSql', () => {
+  it.each(['', 'x', "a'; DROP TABLE x; --", `${TENANT_A} `])(
+    'scopedBeginSql refuses anything but a uuid (%j)',
+    (value) => {
+      expect(() => scopedBeginSql(value)).toThrow('tenant scope is not a uuid');
+    },
+  );
+
+  it('scopedBeginSql gives the begin text for a uuid', () => {
+    expect(scopedBeginSql(TENANT_A)).toBe(
+      `BEGIN; SELECT set_config('bos.tenant_id', '${TENANT_A}', true)`,
+    );
+  });
+});
