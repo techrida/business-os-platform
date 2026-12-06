@@ -41,6 +41,7 @@ export const DRAFT_TTL_SECONDS = 30 * 86400;
 export const TOMBSTONE_TTL_SECONDS = 7 * 86400;
 
 const KEY_PREFIX = 'ws:memo-draft:';
+const INDEX_PREFIX = 'ws:memo-draft-index:';
 const NEW_SCOPE = 'new';
 
 export interface DraftOwner {
@@ -83,6 +84,15 @@ export function draftKey(owner: DraftOwner, scopeId: MemoDraftScopeId): string {
     .update(`${owner.orgId}\0${owner.sub}\0${scope}`)
     .digest('hex');
   return `${KEY_PREFIX}${digest}`;
+}
+
+/** The most working drafts one account keeps. A write past it drops the account's oldest drafts. */
+export const MAX_DRAFTS_PER_ACCOUNT = 50;
+
+/** The sorted set that lists one account's live drafts: member = draft key, score = time of its last write. */
+export function draftIndexKey(owner: DraftOwner): string {
+  const digest = createHash('sha256').update(`${owner.orgId}\0${owner.sub}`).digest('hex');
+  return `${INDEX_PREFIX}${digest}`;
 }
 
 function keyring(): Keyring {

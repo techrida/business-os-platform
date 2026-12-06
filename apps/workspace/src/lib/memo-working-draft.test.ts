@@ -8,6 +8,7 @@ import { __resetEnvForTests } from './env';
 import {
   DRAFT_TTL_SECONDS,
   DraftStoreUnavailableError,
+  draftIndexKey,
   draftKey,
   readDraft,
   TOMBSTONE_TTL_SECONDS,
@@ -274,5 +275,16 @@ describe('valkey failures', () => {
     await expect(tombstoneDraft(ALICE, null, null)).rejects.toBeInstanceOf(
       DraftStoreUnavailableError,
     );
+  });
+});
+
+describe('draft cap per account (U2-17)', () => {
+  it('derives the index key from org and subject only, and reveals neither', () => {
+    expect(draftIndexKey(ALICE)).toBe(
+      `ws:memo-draft-index:${createHash('sha256').update(`${ORG_A}\0alice`).digest('hex')}`,
+    );
+    expect(draftIndexKey(ALICE)).not.toContain('alice');
+    expect(draftIndexKey(ALICE)).not.toBe(draftIndexKey(BOB));
+    expect(draftIndexKey(ALICE)).not.toBe(draftIndexKey(ALICE_ORG_B));
   });
 });
