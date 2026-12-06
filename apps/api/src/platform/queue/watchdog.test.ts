@@ -42,4 +42,11 @@ describe('startWatchdog', () => {
       await watchdog.stop();
     }
   });
+
+  it('stop ends the helper thread', async () => {
+    const watchdog = startWatchdog(TEST_OPTIONS);
+    const exited = new Promise<number>((resolve) => watchdog.thread.once('exit', resolve));
+    await watchdog.stop();
+    await expect(exited).resolves.toBeTypeOf('number');
+  });
 });
