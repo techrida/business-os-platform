@@ -181,6 +181,17 @@ export const P7_PEOPLE_SETTING_DEFAULTS = {
   [K in keyof typeof P7_PEOPLE_SETTINGS]: z.infer<(typeof P7_PEOPLE_SETTINGS)[K]>;
 };
 
+/**
+ * Supply settings and outbound switches (P7 S00). A block of their own so parallel edits merge cleanly. None is in
+ * KEY_EDITORS or KEY_PREFIX_EDITORS (apps/api settings-access.ts), so only admin.settings.write changes them.
+ */
+export const P7_SUPPLY_SETTINGS = {} as const;
+
+/** Defaults of the Supply keys. SETTING_DEFAULTS spreads these, so the two cannot drift apart. */
+export const P7_SUPPLY_SETTING_DEFAULTS = {} as const satisfies {
+  [K in keyof typeof P7_SUPPLY_SETTINGS]: z.infer<(typeof P7_SUPPLY_SETTINGS)[K]>;
+};
+
 export const SETTINGS = {
   'tax.hs_code': HsCodePolicySchema,
   /** Used when a workflow spec leaves its `sla` out. */
@@ -234,6 +245,7 @@ export const SETTINGS = {
   ...PROFILE_SETTINGS,
   ...PLATFORM_SETTINGS,
   ...P7_PEOPLE_SETTINGS,
+  ...P7_SUPPLY_SETTINGS,
 } as const;
 
 /** Defaults of the document and format keys. The API's SETTING_DEFAULTS spreads these in. */
@@ -305,6 +317,7 @@ export const SETTING_DEFAULTS: { readonly [K in SettingKey]: SettingValue<K> } =
   ...PROFILE_SETTING_DEFAULTS,
   ...PLATFORM_SETTING_DEFAULTS,
   ...P7_PEOPLE_SETTING_DEFAULTS,
+  ...P7_SUPPLY_SETTING_DEFAULTS,
   ...DOCUMENT_SETTING_DEFAULTS,
 };
 export const SETTING_KEYS = Object.keys(SETTINGS) as SettingKey[];
