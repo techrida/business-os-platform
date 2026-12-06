@@ -53,38 +53,46 @@ export async function setUp(): Promise<Harness> {
   const tenant = await createTenantWithEntity(appPool);
   const scopeA = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
   const otherEntityId = randomUUID();
-  const h = { testDb, appPool, ownerPool, db, scopeA } as Harness;
   await exec(
-    h,
+    { db },
     scopeA,
     sql`INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
         VALUES (${otherEntityId}, ${scopeA.tenantId}, ${otherEntityId}, ${`E-${otherEntityId}`},
                 ${`E-${otherEntityId}`}, ${`E-${otherEntityId}`}, false)`,
   );
-  h.scopeB = { tenantId: scopeA.tenantId, organizationId: otherEntityId };
-  h.staffId = (
+  const staffId = (
     await createStaffUser(appPool, {
       ...scopeA,
       idpOrgId: tenant.idpOrgId,
       roleKeys: ['procurement'],
     })
   ).userId;
-  h.approverId = (
+  const approverId = (
     await createStaffUser(appPool, {
       ...scopeA,
       idpOrgId: tenant.idpOrgId,
       roleKeys: ['management'],
     })
   ).userId;
-  h.deptA = (await createDepartment(appPool, scopeA)).departmentId;
+  const deptA = (await createDepartment(appPool, scopeA)).departmentId;
   const { rows } = await exec(
-    h,
+    { db },
     scopeA,
     sql`INSERT INTO app.tax_codes (tenant_id, code, name, kind, rate_bp, creditable, effective_from)
         VALUES (${scopeA.tenantId}, 'VAT13', 'VAT 13%', 'vat', 1300, true, '2020-01-01') RETURNING id`,
   );
-  h.vatCode = (rows[0] as { id: string }).id;
-  return h;
+  return {
+    testDb,
+    appPool,
+    ownerPool,
+    db,
+    scopeA,
+    scopeB: { tenantId: scopeA.tenantId, organizationId: otherEntityId },
+    staffId,
+    approverId,
+    deptA,
+    vatCode: (rows[0] as { id: string }).id,
+  };
 }
 
 export async function tearDown(h: Harness | undefined): Promise<void> {
@@ -93,7 +101,7 @@ export async function tearDown(h: Harness | undefined): Promise<void> {
   await h?.testDb.drop();
 }
 
-export const exec = (h: Harness, scope: TxScope, q: ReturnType<typeof sql>) =>
+export const exec = (h: Pick<Harness, 'db'>, scope: TxScope, q: ReturnType<typeof sql>) =>
   withTx(h.db, scope, systemActor('test'), (tx) => tx.execute(q));
 
 export function notifyOf(h: Harness): NotifyService {
