@@ -66,6 +66,8 @@ export * as schema from './schema/platform.js';
 export * from './schema/audit.js';
 export * from './schema/identity.js';
 export * from './schema/config.js';
+export * from './schema/gl-periods.js';
+export * from './schema/gl-books.js';
 export * from './schema/documents.js';
 export * from './schema/notify.js';
 export * from './schema/approvals.js';
@@ -136,6 +138,7 @@ export * from './schema/attendance-periods.js';
 export * from './schema/payroll-inputs.js';
 export * from './schema/performance.js';
 export * from './schema/performance-reviews.js';
+export * from './schema/audit-exports.js';
 
 // P7 Supply (S00 creates the files; each Supply unit fills its own).
 export * from './schema/supply-pr-attachments.js';
