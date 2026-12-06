@@ -141,6 +141,25 @@ async function checkNoExtraGrant(owner: Queryable, failures: Failure[]): Promise
       failures.push({ check: 'no_extra_grant', detail: `${row.name}: SELECT is not on the list` });
     }
   }
+  // Column grants (pg_attribute.attacl) are never on the list: the role reads whole lookup tables, and writes nothing.
+  const columns = await owner.query<{ name: string; privilege: string }>(
+    `SELECT n.nspname || '.' || c.relname || '.' || a.attname AS name, x.privilege_type AS privilege
+       FROM pg_attribute a
+       JOIN pg_class c ON c.oid = a.attrelid
+       JOIN pg_namespace n ON n.oid = c.relnamespace
+      CROSS JOIN LATERAL aclexplode(a.attacl) x
+      WHERE a.attacl IS NOT NULL
+        AND n.nspname = ANY($1::text[])
+        AND x.grantee = (SELECT oid FROM pg_roles WHERE rolname = $2)
+      ORDER BY 1, 2`,
+    [GRANT_SCHEMAS, SYSTEM_ROLE_NAME],
+  );
+  for (const row of columns.rows) {
+    failures.push({
+      check: 'no_extra_grant',
+      detail: `${row.name}: column privilege ${row.privilege}`,
+    });
+  }
   if (publicGrants.length > 0) {
     // Visible, not silent (R-68): every role, bos_system included, can read these through PUBLIC.
     failures.push({
@@ -175,9 +194,12 @@ async function checkNoExtraGrant(owner: Queryable, failures: Failure[]): Promise
   }
 }
 
+/** Serializes the probe table between two runners (two migrate jobs, or migrate and probe-system-role). */
+const PROBE_TABLE_LOCK = "hashtext('bos:system-role-probe')";
+
 async function checkBypassRls(
   system: Queryable,
-  owner: Queryable,
+  ownerPool: Pool,
   failures: Failure[],
 ): Promise<void> {
   const attribute = await system.query<{ rolbypassrls: boolean }>(
@@ -190,6 +212,9 @@ async function checkBypassRls(
   // A real read through the standard tenant policy, written out because app.current_tenant_id() may not exist yet
   // on an install being upgraded. Created and dropped outside any migration transaction.
   const policy = "tenant_id = nullif(current_setting('bos.tenant_id', true), '')::uuid";
+  // One owner session for the whole table lifecycle, holding a session advisory lock.
+  const owner = await ownerPool.connect();
+  await owner.query(`SELECT pg_advisory_lock(${PROBE_TABLE_LOCK})`);
   try {
     try {
       await owner.query(`DROP TABLE IF EXISTS ${SYSTEM_ROLE_PROBE_TABLE}`);
@@ -237,7 +262,12 @@ async function checkBypassRls(
     }
     if (!refused) failures.push({ check: 'write_refused', detail: 'a write was not refused' });
   } finally {
-    await owner.query(`DROP TABLE IF EXISTS ${SYSTEM_ROLE_PROBE_TABLE}`);
+    try {
+      await owner.query(`DROP TABLE IF EXISTS ${SYSTEM_ROLE_PROBE_TABLE}`);
+    } finally {
+      await owner.query(`SELECT pg_advisory_unlock(${PROBE_TABLE_LOCK})`).catch(() => undefined);
+      owner.release();
+    }
   }
 }
 
