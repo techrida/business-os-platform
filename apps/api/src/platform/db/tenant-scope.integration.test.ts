@@ -101,4 +101,20 @@ describe('tenantScopedPool', () => {
     expect(cause).toBeInstanceOf(TenantScopeMissingError);
     expect((cause as TenantScopeMissingError).code).toBe('tenant_scope_missing');
   });
+
+  it('the tenant setting does not leak to the next statement', async () => {
+    const single = new Pool({ connectionString: testDb.appUrl, max: 1 });
+    try {
+      const db = drizzle({ client: tenantScopedPool(single) });
+      expect(notes(await inBoundRequest(tenantA, () => db.select().from(scopeSample)))).toEqual([
+        'row of A',
+      ]);
+      const { rows } = await single.query<{ t: string | null }>(
+        "SELECT current_setting('bos.tenant_id', true) AS t",
+      );
+      expect([null, '']).toContain(rows[0]!.t);
+    } finally {
+      await single.end();
+    }
+  });
 });
