@@ -47,6 +47,7 @@ import type { AuthzService } from '../../../platform/authz/authz.service';
 import { can } from '../../../platform/authz/can';
 import type { Principal } from '../../../platform/authz/principal';
 import { systemActor, withTx, type Actor, type TxScope } from '../../../platform/db/tx';
+import type { NotifyService } from '../../../platform/notify/notify.service';
 import { MoneyService } from '../../../platform/settings/money.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
 import type { CurrencyEnabledService } from '../../../platform/settings/currency-enabled';
@@ -452,6 +453,11 @@ beforeAll(async () => {
   );
   notes = new NoteDraftingService(db, authz, audit, caller, ledger, drafting, () => NOW);
   const fxSettings = { get: () => Promise.resolve(7) } as unknown as SettingsService;
+  const notifyStub = {
+    notifyUser: () => Promise.resolve(),
+    notifyEmail: () => Promise.resolve(),
+    nudge: () => Promise.resolve(),
+  } as unknown as NotifyService;
   payments = new PaymentsService(
     db,
     passAuthz,
@@ -459,6 +465,7 @@ beforeAll(async () => {
     new NumberingService(),
     audit,
     ledger,
+    notifyStub,
     () => NOW,
   );
   allocations = new AllocationsService(db, passAuthz, audit, ledger);

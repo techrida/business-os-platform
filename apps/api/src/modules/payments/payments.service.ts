@@ -75,6 +75,7 @@ import { updateVersioned, withIdempotency } from '../../platform/db/idempotency'
 import { withTx, type Actor, type TxScope, READ_ONLY } from '../../platform/db/tx';
 import { currentPrincipal } from '../../platform/tenancy/request-context';
 import { NO_LIMIT, searchPage, sumByCurrency } from '../../platform/list';
+import { NotifyService } from '../../platform/notify/notify.service';
 import { MoneyService } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import { LedgerService } from '../ledger/ledger.service';
@@ -227,6 +228,7 @@ export class PaymentsService {
     private readonly numbering: NumberingService,
     private readonly audit: AuditService,
     private readonly ledger: LedgerService,
+    private readonly notify: NotifyService,
     @Optional()
     @Inject(PAYMENTS_CLOCK)
     private readonly clock: () => Date = () => new Date(),

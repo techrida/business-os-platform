@@ -38,6 +38,7 @@ import { AuditService } from '../../platform/audit/audit.service';
 import type { AuthzService } from '../../platform/authz/authz.service';
 import { type Db } from '../../platform/db/db.module';
 import { type Actor, type TxScope, systemActor, withTx } from '../../platform/db/tx';
+import type { NotifyService } from '../../platform/notify/notify.service';
 import { MoneyService } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import type { SettingsService } from '../../platform/settings/settings.service';
@@ -261,6 +262,11 @@ beforeAll(async () => {
   const settings = { get: () => Promise.resolve(7) } as unknown as SettingsService;
   const authz = { assert: () => undefined } as unknown as AuthzService;
   audit = new AuditService(db);
+  const notifyStub = {
+    notifyUser: () => Promise.resolve(),
+    notifyEmail: () => Promise.resolve(),
+    nudge: () => Promise.resolve(),
+  } as unknown as NotifyService;
   payments = new PaymentsService(
     db,
     authz,
@@ -268,6 +274,7 @@ beforeAll(async () => {
     new NumberingService(),
     audit,
     ledger,
+    notifyStub,
     () => NOW,
   );
   allocations = new AllocationsService(db, authz, audit, ledger);

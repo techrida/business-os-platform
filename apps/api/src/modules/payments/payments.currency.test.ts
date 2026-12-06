@@ -11,6 +11,7 @@ import type { AuditService } from '../../platform/audit/audit.service';
 import type { AuthzService } from '../../platform/authz/authz.service';
 import type { Db } from '../../platform/db/db.module';
 import type { Actor, TxScope } from '../../platform/db/tx';
+import type { NotifyService } from '../../platform/notify/notify.service';
 import type { MoneyService } from '../../platform/settings/money.service';
 import type { NumberingService } from '../../platform/settings/numbering.service';
 import type { LedgerService } from '../ledger/ledger.service';
@@ -60,6 +61,11 @@ const body = (currency: 'NPR' | 'INR' | 'USD'): SubmitPaymentBody => ({
 });
 
 function build(authz: AuthzService = allow): PaymentsService {
+  const notifyStub = {
+    notifyUser: () => Promise.resolve(),
+    notifyEmail: () => Promise.resolve(),
+    nudge: () => Promise.resolve(),
+  } as unknown as NotifyService;
   return new PaymentsService(
     {} as unknown as Db,
     authz,
@@ -67,6 +73,7 @@ function build(authz: AuthzService = allow): PaymentsService {
     {} as NumberingService,
     {} as AuditService,
     {} as LedgerService,
+    notifyStub,
     () => new Date('2026-11-19T06:00:00Z'),
   );
 }

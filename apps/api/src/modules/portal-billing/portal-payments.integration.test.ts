@@ -51,6 +51,7 @@ import { startFakeClamd, type FakeClamd } from '../../platform/documents/fake-cl
 import { ScanProcessor } from '../../platform/documents/scan.processor';
 import { SignedLinks, type LinkStore } from '../../platform/documents/signed-link';
 import { DiskStorageAdapter } from '../../platform/documents/storage.adapter';
+import type { NotifyService } from '../../platform/notify/notify.service';
 import { MoneyService } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import type { SettingsService } from '../../platform/settings/settings.service';
@@ -109,6 +110,11 @@ let proofs: PortalPaymentProofsController;
 
 const queue = { add: vi.fn().mockResolvedValue({}) };
 const notify = { notifyUser: vi.fn().mockResolvedValue(undefined) };
+const paymentNotify = {
+  notifyUser: vi.fn().mockResolvedValue(undefined),
+  notifyEmail: vi.fn().mockResolvedValue(undefined),
+  nudge: vi.fn().mockResolvedValue(undefined),
+};
 const seedActor = systemActor('portal-payments-test-seed');
 
 interface World {
@@ -319,7 +325,16 @@ beforeAll(async () => {
   const numbering = new NumberingService();
   const ledger = new LedgerService();
   // The real decision for the portal path; the staff service only seeds rows.
-  const realPayments = new PaymentsService(db, authz, money, numbering, audit, ledger, () => NOW);
+  const realPayments = new PaymentsService(
+    db,
+    authz,
+    money,
+    numbering,
+    audit,
+    ledger,
+    paymentNotify as unknown as NotifyService,
+    () => NOW,
+  );
   staffPayments = new PaymentsService(
     db,
     { assert: () => undefined } as unknown as AuthzService,
@@ -327,6 +342,7 @@ beforeAll(async () => {
     numbering,
     audit,
     ledger,
+    paymentNotify as unknown as NotifyService,
     () => NOW,
   );
   payments = new PortalPaymentsController(
