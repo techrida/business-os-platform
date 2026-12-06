@@ -141,4 +141,14 @@ describe('AlertsService.raise', () => {
     expect(send).toHaveBeenCalledWith(WEBHOOK, { username: 'Ops Bot', content: '[outbox.dead] m' });
     expect(await metrics.registry.metrics()).toContain('alerts_sent_total{rule="outbox.dead"} 1');
   });
+
+  it('the same occurrence is sent once', async () => {
+    const a = await newTenant();
+    await storeWebhook(a, WEBHOOK);
+    const { service, send } = build();
+    const alert = { rule: 'outbox.dead', message: 'm', dedupeKey: 'd1' } as const;
+    expect(await service.raise(a, alert)).toEqual({ sent: true });
+    expect(await service.raise(a, alert)).toEqual({ sent: false });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
 });
