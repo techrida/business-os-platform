@@ -174,12 +174,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
             <Chips read={summaryRaw} selected={documentType} />
           </Suspense>
           <div className={styles.toolbar}>
-            <InboxFilters
-              key={documentType.join(',')}
-              documentType={documentType}
-              rows={state.rows}
-              decided={decided}
-            />
+            <InboxFilters documentType={documentType} rows={state.rows} decided={decided} />
             <ResultCount shown={items.length} total={total} noun="request" />
           </div>
           {items.length === 0 ? (
