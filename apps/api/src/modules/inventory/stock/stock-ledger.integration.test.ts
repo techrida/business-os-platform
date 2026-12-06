@@ -307,3 +307,22 @@ describe('repost', () => {
     expect(await movementCount(sql`source_line_id = ${line.sourceLineId}`)).toBe(1);
   });
 });
+
+describe('refusals', () => {
+  it('refuses a date after today, a non-stock item and an unknown item', async () => {
+    const item = await newItem();
+    const service_ = await newItem('none', 'service');
+    const tomorrow = kathmanduDay(new Date(Date.now() + 24 * 3600 * 1000));
+    const d = { ...doc('receipt'), occurredOn: tomorrow };
+    const post = (itemId: string, ref = doc('receipt')) =>
+      run((tx) =>
+        service.postIn(tx, scopeA, userActor(), ref, [
+          { sourceLineId: randomUUID(), movementType: 'receipt', itemId, place: places.main, quantity: '1', valueNpr: '1.00' },
+        ]),
+      );
+    expect(await failure(post(item, d))).toMatchObject({ status: 422, code: 'stock_date_in_future' });
+    expect(await failure(post(service_))).toMatchObject({ status: 422, code: 'item_not_stock' });
+    expect(await failure(post(randomUUID()))).toMatchObject({ status: 404, message: 'Item not found' });
+    expect(await movementCount(sql`item_id IN (${item}, ${service_})`)).toBe(0);
+  });
+});
