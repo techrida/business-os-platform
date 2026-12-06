@@ -37,6 +37,7 @@ const GL_TABLES = [
 ] as const;
 
 const DATE = '2026-11-09';
+const DENIED = { code: '42501' };
 const check = (constraint: string) => ({ code: '23514', constraint });
 const fk = (constraint: string) => ({ code: '23503', constraint });
 const dup = (constraint: string) => ({ code: '23505', constraint });
@@ -471,5 +472,35 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
     await expect(
       insertAccount({ tenantId: scope.tenantId, organizationId: entityB }, { code: 'CASH-1' }),
     ).resolves.toEqual(expect.any(String));
+  });
+
+  it('keeps a role row append-only and one row per role and date', async () => {
+    const { scope, a } = await twoAccounts();
+    const insertRole = () =>
+      inTx(app, scope, async (c) =>
+        firstId(
+          await c.query<{ id: string }>(
+            `INSERT INTO app.gl_account_roles (tenant_id, organization_id, role_key, gl_account_id, effective_from)
+              VALUES ($1, $2, 'cash', $3, '2026-07-17') RETURNING id`,
+            [scope.tenantId, scope.organizationId, a],
+          ),
+        ),
+      );
+    const role = await insertRole();
+    await expect(insertRole()).rejects.toMatchObject(
+      dup('gl_account_roles_tenant_org_role_from_unique'),
+    );
+    for (const sql of [
+      `UPDATE app.gl_account_roles SET effective_from = '2026-08-01' WHERE id = $1`,
+      'DELETE FROM app.gl_account_roles WHERE id = $1',
+    ]) {
+      await expect(
+        inTx(app, scope, (c) => c.query(sql, [role])),
+        sql,
+      ).rejects.toMatchObject(DENIED);
+    }
+    await expect(
+      owner.query('DELETE FROM app.gl_account_roles WHERE id = $1', [role]),
+    ).rejects.toMatchObject(check('gl_account_roles_append_only'));
   });
 });
