@@ -1601,3 +1601,23 @@ describe('render on commit (S3): each new version enqueues its render once it co
     expect(renderJobIds()).toEqual([]);
   });
 });
+
+// ------------------------------------------------------------------------------------------ vendor emails (S02)
+
+describe('vendor emails on a purchase order', () => {
+  it('the order detail says the issue email went out', async () => {
+    const vendorId = await vendor('approved', { accountIn: [scopeA, scopeB] });
+    await portalUserOf(vendorId);
+    const po = await draftPo({ vendorId });
+    await emailingPo.issue(po.id, randomUUID());
+
+    const detail = await emailingPo.get(po.id);
+    expect(detail.emailNotice).toMatchObject({
+      template: 'procurement.po_issued',
+      recipientCount: 1,
+      usedPrimaryContact: false,
+      switchedOff: false,
+    });
+    expect(detail.emailNotice!.sentAt).not.toBeNull();
+  });
+});
