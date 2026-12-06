@@ -30,6 +30,7 @@ import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
 import type { AuditService } from '../../platform/audit/audit.service';
 import type { Db, DbTransaction } from '../../platform/db/db.module';
 import { TenantRunner } from '../../platform/db/tenant-run';
+import { assertSweepSucceeded } from '../../platform/db/tenant-sweep';
 import { type Actor, systemActor, type TxScope } from '../../platform/db/tx';
 import {
   type ZitadelAdminClient,
@@ -103,9 +104,14 @@ export class PortalLoginPolicyReconciler implements OnApplicationBootstrap {
 
   /** Starts the run and returns at once: boot never waits for ZITADEL, and a failed run never crashes the worker. */
   onApplicationBootstrap(): void {
-    void this.reconcile().catch((error: unknown) => {
-      this.logger.error(`portal login policy reconcile failed: kind=${errorName(error)}`);
-    });
+    void this.tenants
+      .forEachTenant(PORTAL_LOGIN_POLICY_JOB, async () => {
+        await this.reconcile();
+      })
+      .then((result) => assertSweepSucceeded(PORTAL_LOGIN_POLICY_JOB, result))
+      .catch((error: unknown) => {
+        this.logger.error(`portal login policy reconcile failed: kind=${errorName(error)}`);
+      });
   }
 
   /** One run over every portal org. An org that fails is logged and left for the next boot; the rest go on. */
