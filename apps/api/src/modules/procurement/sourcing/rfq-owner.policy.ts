@@ -32,6 +32,11 @@ export class RfqOwnerPolicy implements DocumentOwnerPolicy {
   readonly ownerType = RFQ_OWNER_TYPE;
   readonly uploadPermission = 'procurement.sourcing' as const;
   readonly readPermission = 'procurement.sourcing' as const;
+  /**
+   * An RFQ's files change only on its own attachment routes: the generic remove and new-version routes would leave
+   * the attachment row naming a removed or replaced document, which the RFQ page could then not remove.
+   */
+  readonly ownRoutesOnly = true;
 
   constructor(private readonly load: RfqHeadLoader) {}
 
