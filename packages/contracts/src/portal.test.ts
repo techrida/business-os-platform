@@ -314,7 +314,7 @@ describe('AcceptQuotationBodySchema', () => {
   it('trims the typed name and needs the ticked box', () => {
     expect(
       AcceptQuotationBodySchema.safeParse({ acceptedByName: ' Jules ', confirm: true }).data,
-    ).toEqual({ acceptedByName: 'Jules', confirm: true });
+    ).toEqual({ acceptedByName: 'Jules', confirm: true, evidence: [] });
     expect(
       AcceptQuotationBodySchema.safeParse({ acceptedByName: 'Jules', confirm: false }).success,
     ).toBe(false);

@@ -1,5 +1,6 @@
 'use client';
 
+import type { EvidenceKind } from '@bos/contracts';
 import { useActionState, useEffect, useId, useRef, useState } from 'react';
 
 import {
@@ -11,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 
 import { Alert } from './alert';
+import { EvidenceUploadFields } from './evidence-upload-fields';
 import { Field, Input, Textarea } from './field';
 import styles from './quotation.module.css';
 import type { Respondability } from './quotation-status';
@@ -29,6 +31,7 @@ export function RespondPanel({
   rejectKey,
   summary,
   reloadHref,
+  evidenceNeeded,
 }: {
   quotationId: string;
   respondability: Respondability;
@@ -38,6 +41,8 @@ export function RespondPanel({
   /** What the customer is accepting, in words, e.g. "QT-2082-0042 Rev 2 for USD 3,390.00". */
   summary: string;
   reloadHref: string;
+  /** The kinds the company needs with the acceptance (C28); empty or absent: no documents group. */
+  evidenceNeeded?: readonly EvidenceKind[];
 }) {
   const reasonId = useId();
 
@@ -69,6 +74,7 @@ export function RespondPanel({
         idempotencyKey={acceptKey}
         summary={summary}
         reloadHref={reloadHref}
+        evidenceNeeded={evidenceNeeded ?? []}
       />
       <details>
         <summary>Reject this quotation</summary>
@@ -105,12 +111,15 @@ function AcceptForm({
   idempotencyKey,
   summary,
   reloadHref,
+  evidenceNeeded,
 }: {
   quotationId: string;
   idempotencyKey: string;
   summary: string;
   reloadHref: string;
+  evidenceNeeded: readonly EvidenceKind[];
 }) {
+  const [blocked, setBlocked] = useState(false);
   const [state, formAction, pending] = useActionState<RespondState, FormData>(acceptAction, {
     key: idempotencyKey,
   });
@@ -172,9 +181,23 @@ function AcceptForm({
         ) : null}
       </div>
 
+      {evidenceNeeded.length > 0 ? (
+        <EvidenceUploadFields
+          quotationId={quotationId}
+          kinds={evidenceNeeded}
+          error={state.evidenceError}
+          disabled={pending}
+          onBlockedChange={setBlocked}
+        />
+      ) : null}
+
       <div className={styles.buttons}>
-        <Button type="submit" disabled={pending}>
-          {pending ? 'Accepting…' : 'Accept quotation'}
+        <Button type="submit" disabled={pending || blocked}>
+          {pending
+            ? 'Accepting…'
+            : evidenceNeeded.length > 0
+              ? 'Accept and send'
+              : 'Accept quotation'}
         </Button>
       </div>
       <p className={styles.liveStatus} role="status">
