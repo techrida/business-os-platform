@@ -158,4 +158,11 @@ describe('0520_gl_core, 0521_gl_core_rules and src/schema/gl.ts', () => {
     );
     expect(attached.sort()).toEqual(Object.keys(DRIZZLE).sort());
   });
+
+  it('gives every table the tenant rule in its creating migration', () => {
+    const ruled = [...SQL_TEXT.matchAll(/SELECT app\.enable_tenant_rls\('app\.(\w+)'\);/g)].map(
+      (m) => m[1],
+    );
+    expect(ruled.sort()).toEqual(Object.keys(DRIZZLE).sort());
+  });
 });
