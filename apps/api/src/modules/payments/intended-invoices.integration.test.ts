@@ -329,4 +329,30 @@ describe('intended invoices (C18)', () => {
     expect(dto.intendedInvoices).toEqual(expected);
     expect((await service.get(h.scopeA, dto.id)).intendedInvoices).toEqual(expected);
   });
+
+  it('refuses an invoice of another customer with 400 intended_invoice_not_found and writes nothing', async () => {
+    const partyA = await customer();
+    const partyB = await customer();
+    const invB = await invoice(partyB, await confirmedOrder(partyB, '1000.00'), '300.00');
+    const before = await paymentsOf(partyA);
+    const refusal = await refusalOf(submit(partyA, [invB]));
+    expect(refusal.status).toBe(400);
+    expect(refusal.body).toMatchObject({
+      code: 'intended_invoice_not_found',
+      details: { invoiceIds: [invB] },
+    });
+    expect(await paymentsOf(partyA)).toEqual(before);
+    const named = await asSystem((tx) =>
+      tx
+        .select({ id: paymentIntendedInvoices.id })
+        .from(paymentIntendedInvoices)
+        .where(
+          and(
+            eq(paymentIntendedInvoices.tenantId, h.scopeA.tenantId),
+            eq(paymentIntendedInvoices.invoiceId, invB),
+          ),
+        ),
+    );
+    expect(named).toEqual([]);
+  });
 });
