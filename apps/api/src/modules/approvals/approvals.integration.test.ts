@@ -2848,3 +2848,52 @@ describe('PROD-U31: a hidden service user that holds the step role (the QA appro
     expect(first?.status).toBe('approved');
   });
 });
+
+describe('X-W01 draft preview', () => {
+  const accountantStep = {
+    id: 'accountant',
+    kind: 'role',
+    role: 'accountant',
+    reason: 'Accountant checks',
+  };
+  const managementStep = {
+    id: 'management',
+    kind: 'role',
+    role: 'management',
+    reason: 'Management approves',
+  };
+  const MANAGEMENT_WARNING = {
+    code: 'step_without_approver',
+    stepId: 'management',
+    message: 'No one can approve step "management" right now.',
+  };
+  const preview = (over: { documentType?: string; version?: number } = {}) =>
+    service.previewRoute(scope, {
+      documentType: 'xw01_doc',
+      facts: {},
+      sodUserIds: [U.requester],
+      ...over,
+    });
+
+  beforeAll(async () => {
+    me = U.founder;
+    resetRoles();
+    await admin.createWorkflow({
+      key: 'xw01_doc',
+      name: 'X-W01 preview',
+      spec: { documentType: 'xw01_doc', steps: [accountantStep] },
+    });
+    await publishSeconded('xw01_doc', 1);
+    await admin.addVersion('xw01_doc', {
+      documentType: 'xw01_doc',
+      steps: [accountantStep, managementStep],
+    });
+  });
+
+  it('plans the published version when no version is given', async () => {
+    me = U.founder;
+    const plan = await preview();
+    expect(plan.steps).toHaveLength(1);
+    expect(plan.warnings).toEqual([]);
+  });
+});
