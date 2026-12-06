@@ -75,12 +75,10 @@ let scopeB: TxScope;
 let approvals: ApprovalsService;
 let audit: AuditService;
 let service: PurchaseOrdersService;
-/** Vendor emails (S02) with a real NotifyService and the switch stub below; the setup's amendment subject holds it. */
+/** Vendor emails (S02) with a real NotifyService; the setup's amendment subject holds it. */
 let vendorNotices: VendorNoticesService;
 /** The service with in-app notices and vendor emails. */
 let emailingPo: PurchaseOrdersService;
-/** "Emails to vendors" as the settings stub of `vendorNotices` answers it; reset in beforeEach. */
-let vendorEmailsOn = true;
 let receiptsService: ReceiptsService;
 let deptA = '';
 let deptB = '';
@@ -155,6 +153,17 @@ const exec = (scope: TxScope, q: ReturnType<typeof sql>) =>
   withTx(db, scope, systemActor('test'), (tx) => tx.execute(q));
 const read = <T>(fn: (tx: DbTransaction) => Promise<T>) =>
   withTx(db, scopeA, systemActor('test'), fn);
+/** Writes the next version of "Emails to vendors" for entity A, as an administrator saving the switch would. */
+const setVendorEmails = (on: boolean) =>
+  exec(
+    scopeA,
+    sql`INSERT INTO app.settings (tenant_id, organization_id, key, version, value)
+        SELECT ${scopeA.tenantId}, ${scopeA.organizationId}, 'outbound.vendor_emails',
+               coalesce(max(version), 0) + 1, ${JSON.stringify(on)}::jsonb
+          FROM app.settings
+         WHERE tenant_id = ${scopeA.tenantId} AND organization_id = ${scopeA.organizationId}
+           AND key = 'outbound.vendor_emails'`,
+  );
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
@@ -219,10 +228,6 @@ beforeAll(async () => {
 
   approvals = new ApprovalsService(db, audit, notify, directory, caller, () => now);
   const renderNudge = new PurchaseOrderRenderNudge(renderQueue as unknown as Queue);
-  const emailSettings = {
-    get: (_s: unknown, key: string) =>
-      Promise.resolve(key === 'outbound.vendor_emails' ? vendorEmailsOn : 3),
-  } as never;
   vendorNotices = new VendorNoticesService(
     new NotifyService(
       db,
@@ -233,7 +238,6 @@ beforeAll(async () => {
       {} as UserDirectory,
       { add: vi.fn(() => Promise.resolve()) } as unknown as Queue,
     ),
-    emailSettings,
     audit,
   );
   approvals.registerSubject(
@@ -277,9 +281,10 @@ afterAll(async () => {
   await testDb?.drop();
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks();
-  vendorEmailsOn = true;
+  // Vendor emails on for each test; a test that needs them off writes the next version.
+  await setVendorEmails(true);
   resetRoles();
   current.scope = null;
   current.grants = null;
@@ -1666,7 +1671,7 @@ describe('vendor emails on a purchase order', () => {
   });
 
   it('with Emails to vendors switched off the order emails nobody, and the event is still published', async () => {
-    vendorEmailsOn = false;
+    await setVendorEmails(false);
     const vendorId = await vendor('approved', { accountIn: [scopeA, scopeB] });
     await portalUserOf(vendorId);
     const po = await draftPo({ vendorId });

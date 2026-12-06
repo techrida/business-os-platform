@@ -10,7 +10,6 @@ import type { Db, DbTransaction } from '../../platform/db/db.module';
 import type { TxScope } from '../../platform/db/tx';
 import { EventsService } from '../../platform/events/events.service';
 import { NotifyService } from '../../platform/notify/notify.service';
-import { SettingsService } from '../../platform/settings/settings.service';
 import { PO_AUDIT_ENTITY } from './orders/purchase-order.rules';
 import { RFQ_AUDIT_ENTITY } from './sourcing/sourcing.rules';
 import {
@@ -31,7 +30,6 @@ const poTemplateOf = (versionNo: number): PoEmailTemplate =>
 export class VendorNoticesService {
   constructor(
     private readonly notify: NotifyService,
-    private readonly settings: SettingsService,
     private readonly audit: AuditService,
     // Optional and defaulted: a hand-built service (the tests) still publishes. EventsService holds no state.
     @Optional() private readonly events: EventsService = new EventsService(),
@@ -44,7 +42,7 @@ export class VendorNoticesService {
     rfq: { id: string; number: string; deadline: Date },
     vendorIds: readonly string[],
   ): Promise<void> {
-    if (!(await vendorEmailsEnabled(this.settings, scope))) return;
+    if (!(await vendorEmailsEnabled(tx, scope))) return;
     const buyer = await this.buyerName(tx, scope);
     const deadline = kathmanduDeadline(rfq.deadline);
     const deadlineKey = rfq.deadline.toISOString();
@@ -98,7 +96,7 @@ export class VendorNoticesService {
         total,
       },
     });
-    if (!(await vendorEmailsEnabled(this.settings, scope))) return;
+    if (!(await vendorEmailsEnabled(tx, scope))) return;
     const template = poTemplateOf(po.currentVersion);
     const data: Record<string, string> = {
       poNumber: po.number,
@@ -136,7 +134,7 @@ export class VendorNoticesService {
     rfqId: string,
     vendorIds: readonly string[],
   ): Promise<Map<string, VendorEmailNotice>> {
-    const enabled = await vendorEmailsEnabled(this.settings, scope);
+    const enabled = await vendorEmailsEnabled(q, scope);
     const rows = await this.outboxRows(q, scope, 'procurement.rfq_invited', `rfq:${rfqId}:invited:`);
     const notices = new Map<string, VendorEmailNotice>();
     for (const vendorId of vendorIds) {
@@ -160,7 +158,7 @@ export class VendorNoticesService {
     poId: string,
     currentVersion: number,
   ): Promise<VendorEmailNotice> {
-    const enabled = await vendorEmailsEnabled(this.settings, scope);
+    const enabled = await vendorEmailsEnabled(q, scope);
     const template = poTemplateOf(currentVersion);
     const rows = await this.outboxRows(
       q,

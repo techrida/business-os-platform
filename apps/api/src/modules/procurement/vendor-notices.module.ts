@@ -3,11 +3,10 @@ import { Module } from '@nestjs/common';
 
 import { AuditModule } from '../../platform/audit/audit.module';
 import { NotifyModule } from '../../platform/notify/notify.module';
-import { SettingsModule } from '../../platform/settings/settings.module';
 import { VendorNoticesService } from './vendor-notices.service';
 
 @Module({
-  imports: [NotifyModule, SettingsModule, AuditModule],
+  imports: [NotifyModule, AuditModule],
   providers: [VendorNoticesService],
   exports: [VendorNoticesService],
 })

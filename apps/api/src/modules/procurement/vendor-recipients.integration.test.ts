@@ -17,7 +17,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { Db } from '../../platform/db/db.module';
 import { systemActor, withTx, type TxScope } from '../../platform/db/tx';
-import { SettingsService } from '../../platform/settings/settings.service';
 import { resolveVendorRecipients, vendorEmailsEnabled } from './vendor-recipients';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -109,11 +108,15 @@ describe('vendor email recipients', () => {
   });
 
   it('reads the switch, off by default', async () => {
-    expect(await vendorEmailsEnabled(new SettingsService(db), scopeA)).toBe(false);
+    expect(await vendorEmailsEnabled(db, scopeA)).toBe(false);
     await exec(
       sql`INSERT INTO app.settings (tenant_id, organization_id, key, version, value)
           VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, 'outbound.vendor_emails', 1, 'true'::jsonb)`,
     );
-    expect(await vendorEmailsEnabled(new SettingsService(db), scopeA)).toBe(true);
+    expect(await vendorEmailsEnabled(db, scopeA)).toBe(true);
+    // Inside a transaction too: callers read the switch through the transaction they already hold.
+    expect(
+      await withTx(db, scopeA, systemActor('test'), (tx) => vendorEmailsEnabled(tx, scopeA)),
+    ).toBe(true);
   });
 });

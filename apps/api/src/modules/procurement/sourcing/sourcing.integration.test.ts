@@ -69,8 +69,6 @@ let approvals: ApprovalsService;
 let service: SourcingService;
 /** The same service with vendor notices: a real NotifyService and the switch stub below. */
 let emailing: SourcingService;
-/** "Emails to vendors" as the settings stub of `emailing` answers it; reset in beforeEach. */
-let vendorEmailsOn = true;
 let deptA = '';
 let deptB = '';
 let vatCode = '';
@@ -131,6 +129,17 @@ const exec = (scope: TxScope, q: ReturnType<typeof sql>) =>
   withTx(db, scope, systemActor('test'), (tx) => tx.execute(q));
 const read = <T>(fn: (tx: DbTransaction) => Promise<T>) =>
   withTx(db, scopeA, systemActor('test'), fn);
+/** Writes the next version of "Emails to vendors" for entity A, as an administrator saving the switch would. */
+const setVendorEmails = (on: boolean) =>
+  exec(
+    scopeA,
+    sql`INSERT INTO app.settings (tenant_id, organization_id, key, version, value)
+        SELECT ${scopeA.tenantId}, ${scopeA.organizationId}, 'outbound.vendor_emails',
+               coalesce(max(version), 0) + 1, ${JSON.stringify(on)}::jsonb
+          FROM app.settings
+         WHERE tenant_id = ${scopeA.tenantId} AND organization_id = ${scopeA.organizationId}
+           AND key = 'outbound.vendor_emails'`,
+  );
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
@@ -202,10 +211,6 @@ beforeAll(async () => {
   );
   evidence = await evidenceFixture(db, caller.current);
 
-  const emailSettings = {
-    get: (_s: unknown, key: string) =>
-      Promise.resolve(key === 'outbound.vendor_emails' ? vendorEmailsOn : 3),
-  } as never;
   const notifyService = new NotifyService(
     db,
     {
@@ -221,11 +226,11 @@ beforeAll(async () => {
     audit,
     numbering,
     new MoneyService(db, {} as never),
-    emailSettings,
+    { get: () => Promise.resolve(3) } as never,
     caller,
     () => now,
     new CurrencyEnabledService(new SettingsService(db)),
-    new VendorNoticesService(notifyService, emailSettings, audit),
+    new VendorNoticesService(notifyService, audit),
   );
 });
 
@@ -236,9 +241,10 @@ afterAll(async () => {
   await testDb?.drop();
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks();
-  vendorEmailsOn = true;
+  // Vendor emails on for each test; a test that needs them off writes the next version.
+  await setVendorEmails(true);
   resetRoles();
   current.scope = null;
   as(U.proc, 'procurement');
@@ -1122,7 +1128,7 @@ describe('vendor emails on an RFQ', () => {
   });
 
   it('with Emails to vendors switched off nothing is emailed', async () => {
-    vendorEmailsOn = false;
+    await setVendorEmails(false);
     const pr = await deptApprovedPr();
     const v1 = await vendor('approved');
     const v3 = await vendor('approved');

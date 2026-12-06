@@ -3,9 +3,9 @@
 import { idpOrgs, users, vendorContacts } from '@bos/db';
 import { and, eq, isNotNull } from 'drizzle-orm';
 
-import type { DbTransaction } from '../../platform/db/db.module';
+import type { Db, DbTransaction } from '../../platform/db/db.module';
 import type { TxScope } from '../../platform/db/tx';
-import type { SettingsService } from '../../platform/settings/settings.service';
+import { readSetting } from '../../platform/settings/settings.service';
 
 export interface VendorRecipients {
   emails: string[];
@@ -58,11 +58,11 @@ export async function resolveVendorRecipients(
   return { emails: [], usedPrimaryContact: false };
 }
 
-/** "Emails to vendors" (`outbound.vendor_emails`, off by default) for the acting company. */
-export async function vendorEmailsEnabled(
-  settings: SettingsService,
-  scope: TxScope,
-): Promise<boolean> {
-  const value = await settings.get(scope, 'outbound.vendor_emails');
+/**
+ * "Emails to vendors" (`outbound.vendor_emails`, off by default) for the acting company, read through the caller's
+ * own transaction or handle: a caller that already holds a pooled connection never waits for a second one.
+ */
+export async function vendorEmailsEnabled(q: Db | DbTransaction, scope: TxScope): Promise<boolean> {
+  const { value } = await readSetting(q, scope, 'outbound.vendor_emails');
   return value === true;
 }
