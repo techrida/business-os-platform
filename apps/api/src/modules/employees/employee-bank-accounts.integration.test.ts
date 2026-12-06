@@ -167,3 +167,19 @@ describe('K2 a new primary account takes the flag from the old one', () => {
     expect((await service.list(employee.id)).find((a) => a.id === first.id)?.isPrimary).toBe(false);
   });
 });
+
+describe('K3 retire clears the flag; a retired account cannot become primary', () => {
+  it('retires the primary and refuses to make it primary again', async () => {
+    const employee = await insertEmployee();
+    const primary = await addAccount(employee.id, true);
+    await addAccount(employee.id, false, '9988 7766 5544');
+
+    const retired = await service.retire(employee.id, primary.id, primary.version);
+    expect(retired).toMatchObject({ status: 'retired', isPrimary: false });
+
+    await expect(
+      service.setPrimary(employee.id, primary.id, retired.version),
+    ).rejects.toMatchObject({ status: 409, response: { code: 'conflict' } });
+  });
+
+});
