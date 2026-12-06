@@ -15,6 +15,7 @@ export * from './pr-attachments.js';
 export * from './procurement-reports.js';
 export * from './receiving.js';
 export * from './reorder.js';
+export * from './report-table.js';
 export * from './returns.js';
 export * from './rfq-attachments.js';
 export * from './serials.js';
