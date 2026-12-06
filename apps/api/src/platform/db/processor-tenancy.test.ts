@@ -1,0 +1,77 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { describe, expect, it } from 'vitest';
+
+// Every BullMQ processor in apps/api/src runs its database work inside one tenant at a time: a sweep through
+// TenantRunner.forEachTenant, a payload job through runWithTenantScope(payload.tenantId). A bare statement outside
+// both is refused with tenant_scope_missing in the worker, so a processor file that enters neither fails here first.
+
+const SELF = resolve(fileURLToPath(import.meta.url));
+const SRC_DIR = resolve(fileURLToPath(new URL('../..', import.meta.url)));
+
+/** Processors that touch no database. Add one only with the lead's yes. */
+const NO_DATABASE_PROCESSORS: readonly string[] = ['platform/queue/system.processor.ts'];
+
+/**
+ * Processors whose service runs the tenant loop itself: processor file -> the file holding its forEachTenant and
+ * runInTenant calls. Add one only with the lead's yes.
+ */
+const SCOPED_IN_SERVICE: Readonly<Record<string, string>> = {
+  'platform/alerts/alerts.processor.ts': 'platform/alerts/alert-rules.ts',
+};
+
+function isTest(name: string): boolean {
+  return /\.(test|spec)\.ts$/.test(name);
+}
+
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir, { recursive: true, encoding: 'utf8' })
+    .filter((name) => name.endsWith('.ts') && !isTest(name))
+    .map((name) => resolve(join(dir, name)))
+    .filter((file) => file !== SELF);
+}
+
+function count(src: string, pattern: RegExp): number {
+  return src.match(pattern)?.length ?? 0;
+}
+
+interface ProcessorFile {
+  path: string;
+  processors: number;
+  entries: number;
+}
+
+function processorFiles(): ProcessorFile[] {
+  return sourceFiles(SRC_DIR)
+    .map((file) => {
+      const src = readFileSync(file, 'utf8');
+      return {
+        path: relative(SRC_DIR, file).split('\\').join('/'),
+        processors: count(src, /@Processor\(/g),
+        entries: count(src, /\b(?:forEachTenant|runWithTenantScope)\s*\(/g),
+      };
+    })
+    .filter((f) => f.processors > 0);
+}
+
+describe('processor tenancy', () => {
+  it('G8 every processor runs its work inside forEachTenant or runWithTenantScope', () => {
+    const files = processorFiles();
+    const paths = files.map((f) => f.path);
+    const offenders = files
+      .filter((f) => !NO_DATABASE_PROCESSORS.includes(f.path) && !(f.path in SCOPED_IN_SERVICE))
+      .filter((f) => f.entries < f.processors)
+      .map((f) => f.path);
+    expect(offenders).toEqual([]);
+    expect(files.length).toBeGreaterThanOrEqual(14);
+    for (const entry of NO_DATABASE_PROCESSORS) expect(paths).toContain(entry);
+    for (const [processor, service] of Object.entries(SCOPED_IN_SERVICE)) {
+      expect(paths).toContain(processor);
+      const src = readFileSync(join(SRC_DIR, service), 'utf8');
+      expect(count(src, /\bforEachTenant\s*\(/g), service).toBeGreaterThan(0);
+      expect(count(src, /\brunInTenant\s*\(/g), service).toBeGreaterThan(0);
+    }
+  });
+});

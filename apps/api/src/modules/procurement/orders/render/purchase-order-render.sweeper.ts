@@ -99,6 +99,9 @@ import {
   toPurchaseOrderRenderView,
   type PurchaseOrderViewInput,
 } from './purchase-order-view';
+import { TenantRunner } from '../../../../platform/db/tenant-run';
+import { runWithTenantScope } from '../../../../platform/db/tenant-scope';
+import { assertSweepSucceeded } from '../../../../platform/db/tenant-sweep';
 
 export { PO_RENDER_ONE_JOB, PO_RENDER_QUEUE } from './purchase-order-render.nudge';
 export const PO_RENDER_SWEEP_JOB = 'purchase-order.render.sweep';
@@ -737,18 +740,26 @@ export function drizzlePurchaseOrderRenderStore(db: Db): RenderStore {
 
 @Processor(PO_RENDER_QUEUE)
 export class PurchaseOrderRenderProcessor extends WorkerHost {
-  constructor(private readonly sweeper: PurchaseOrderRenderSweeper) {
+  constructor(
+    private readonly sweeper: PurchaseOrderRenderSweeper,
+    private readonly tenants: TenantRunner,
+  ) {
     super();
   }
 
   async process(job: Job): Promise<void> {
     if (job.name === PO_RENDER_SWEEP_JOB) {
-      await this.sweeper.sweep();
+      const result = await this.tenants.forEachTenant(PO_RENDER_SWEEP_JOB, async () => {
+        await this.sweeper.sweep();
+      });
+      assertSweepSucceeded(PO_RENDER_SWEEP_JOB, result);
       return;
     }
     if (job.name === PO_RENDER_ONE_JOB) {
       const { tenantId, organizationId, id } = RenderOneJobSchema.parse(job.data);
-      await this.sweeper.renderNow({ tenantId, organizationId }, id);
+      await runWithTenantScope(tenantId, () =>
+        this.sweeper.renderNow({ tenantId, organizationId }, id),
+      );
       return;
     }
     // A job name nobody handles is a bug; failing keeps it visible instead of silently dropping it.

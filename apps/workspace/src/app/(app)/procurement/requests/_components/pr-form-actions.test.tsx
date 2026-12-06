@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { fill, mountForm, submit } from '@/test/form-interactions';
+import { choose, mountForm, submit } from '@/test/form-interactions';
 import { createPrAction, updatePrAction } from '../actions';
 import { EMPTY_PR_VALUES } from '../_lib/forms';
 import { PrForm } from './pr-form';
@@ -37,6 +37,11 @@ it.each(['create', 'edit'] as const)(
     apiCall.mockRejectedValueOnce(new Error('API unavailable'));
     mounted = await mountForm(
       <PrForm
+        projects={[
+          { id: PROJECT, code: 'PRJ-1', name: 'Alpha' },
+          { id: NEXT_PROJECT, code: 'PRJ-2', name: 'Beta' },
+        ]}
+        projectsUnavailable={false}
         action={mode === 'create' ? createPrAction : updatePrAction}
         costCenters={[{ id: PROJECT, code: 'OPS', name: 'Operations', active: true }]}
         departments={[{ id: PROJECT, name: 'Operations' }]}
@@ -67,7 +72,7 @@ it.each(['create', 'edit'] as const)(
         reloadHref="/"
       />,
     );
-    await fill(mounted.container.querySelector('input[name="projectId"]'), NEXT_PROJECT);
+    await choose(mounted.container, 'projectId', 'PRJ-2 · Beta');
     await submit(mounted.container);
     if (mode === 'create') {
       expect(apiCall).toHaveBeenCalledExactlyOnceWith(

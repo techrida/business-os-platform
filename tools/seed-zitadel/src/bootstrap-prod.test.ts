@@ -38,6 +38,7 @@ import {
 import { DevDir, parseEnv, renderEnv, type DevFiles } from './outputs.js';
 import {
   APP_NAME,
+  DEMO_STAFF_PERSONA_KEYS,
   EXTRA_CUSTOMERS,
   EXTRA_VENDORS,
   ORG_NAMES,
@@ -652,6 +653,7 @@ describe('dev data guards', () => {
     personaUsername('sales'),
     LOADTEST_USER,
     'bos-loadtest-approver',
+    ...DEMO_STAFF_PERSONA_KEYS.map(personaUsername),
   ])('refuses when the dev user %s exists in the staff org', async (username) => {
     const { api, deps } = setup();
     api.preexisting(STAFF, username);
