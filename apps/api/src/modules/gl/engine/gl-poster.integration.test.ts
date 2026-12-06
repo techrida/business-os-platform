@@ -856,6 +856,27 @@ describe('reversals through a retired account', () => {
   });
 });
 
+describe('nothing to post closes an open exception', () => {
+  it('an event whose source comes back with no components turns its open exception into the ignored one', async () => {
+    const w = await newWorld();
+    await seedRuleSet(w, STANDARD_RULES);
+    loaderMode.set(w.scope.tenantId, 'null');
+    const eventId = await recordV1(w);
+    expect(await poster.postOne(w.scope, eventId)).toBe('exception');
+
+    loaderMode.set(w.scope.tenantId, 'empty');
+    expect(await poster.postOne(w.scope, eventId)).toBe('skipped');
+    const [x, ...more] = await exceptionsOf(w, eventId);
+    expect(more).toEqual([]);
+    expect(x).toMatchObject({
+      status: 'ignored_with_reason',
+      code: 'NO_RULE',
+      detail: { eventType: 'invoice_issued', nothingToPost: 'true' },
+    });
+    expect(x?.resolvedAt).not.toBeNull();
+  });
+});
+
 const BHADRA = { name: 'Bhadra 2083', start: '2026-08-17', end: '2026-09-16' };
 
 describe('closed period, live numbers and example rules', () => {
