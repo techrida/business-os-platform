@@ -396,6 +396,22 @@ describe('ownsPath', () => {
 });
 
 describe('searchNavGroups', () => {
+  it.each([
+    ['Bill inbox', 'purchasing', 'Bills'],
+    ['Verification', 'crm', 'Customers'],
+    ['Sales VAT', 'finance', 'Tax'],
+    ['Payment requests', 'finance', 'Payments'],
+  ])('finds a hub by the label of its tab %s', (query, groupId, hub) => {
+    const found = searchNavGroups(visibleGroups(false, () => true), query);
+    expect(found.find((g) => g.id === groupId)?.items.map((i) => i.label)).toContain(hub);
+  });
+
+  it('does not find a hub by a tab the person may not open', () => {
+    const billsOnly = visibleGroups(false, (p) => p === 'payables.bill.read');
+    expect(searchNavGroups(billsOnly, 'Bill inbox')).toEqual([]);
+    expect(searchNavGroups(billsOnly, 'Bills')[0]?.items.map((i) => i.label)).toEqual(['Bills']);
+  });
+
   it('searches group and page labels without surfacing unavailable destinations', () => {
     expect(searchNavGroups(visibleGroups(false), '  INBOX ')).toEqual([
       { id: 'work', label: 'Work', items: [expect.objectContaining({ href: '/inbox' })] },
