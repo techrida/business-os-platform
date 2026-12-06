@@ -16,8 +16,9 @@ export default async function UsersPage() {
   if (!session) redirect(LOGIN);
   if (session.orgKind !== 'customer') redirect('/no-access');
   const check = await portalGrantCheck(session);
+  // The role, because every user action still checks it, and the live grant whenever /v1/me sends one.
   const mayManage =
-    check === null ? session.roles.includes('customer_admin') : check('portal.users.manage');
+    session.roles.includes('customer_admin') && (check === null || check('portal.users.manage'));
   if (!mayManage) redirect('/no-access');
 
   const [users, display, me] = await Promise.all([

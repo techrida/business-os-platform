@@ -38,12 +38,11 @@ export default async function PortalLayout({ children }: { children: ReactNode }
     <div className={styles.shell}>
       <SessionWatch />
       <TopBar
-        /* The live grants decide; the role name only when /v1/me sends none (portalGrantCheck answers null). */
+        /* Users needs the role (the user actions still check it) and, when /v1/me sends them, the live grant. */
         links={visiblePortalLinks({
           isAdmin:
-            check === null
-              ? session.roles.includes('customer_admin')
-              : check('portal.users.manage'),
+            session.roles.includes('customer_admin') &&
+            (check === null || check('portal.users.manage')),
           // The link registry types its keys as strings (links.ts); each one is a permission key.
           can: check === null ? () => false : (permission) => check(permission as Permission),
         })}
