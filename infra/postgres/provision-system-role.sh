@@ -71,6 +71,17 @@ GRANT SELECT ON app.idp_orgs TO bos_system;
 GRANT SELECT ON app.users TO bos_system;
 GRANT SELECT ON app.outbox TO bos_system;
 GRANT SELECT ON app.document_versions TO bos_system;
+-- Memberships are not reset above: a role bos_system belongs to would lend it that role's privileges. Refuse instead.
+DO $$
+DECLARE v_group text;
+BEGIN
+  SELECT g.rolname INTO v_group FROM pg_auth_members m
+    JOIN pg_roles r ON r.oid = m.member JOIN pg_roles g ON g.oid = m.roleid
+   WHERE r.rolname = 'bos_system' LIMIT 1;
+  IF v_group IS NOT NULL THEN
+    RAISE EXCEPTION 'bos_system is a member of role %: remove the membership (REVOKE % FROM bos_system) and run again', v_group, v_group;
+  END IF;
+END $$;
 COMMIT;
 SQL
 
