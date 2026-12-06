@@ -222,4 +222,32 @@ describe('payment reminders: the log and the manual send (C25)', () => {
     const foreign = await issuedInvoice(h.scopeB, customerB, '500.00');
     await expect(list(foreign)).rejects.toBeInstanceOf(NotFoundException);
   });
+
+  it('a manual reminder sends one email and replays', async () => {
+    await setSetting('outbound.payment_reminders', true);
+    const customer = await h.seedCustomer();
+    await billingContact(customer, 'Riya Billing', 'riya@acme.test');
+    const invoice = await issuedInvoice(h.scopeA, customer, '45200.00');
+    await h.actAs(finance);
+    const key = randomUUID();
+    const dto = InvoiceReminderDtoSchema.parse(await send(invoice, {}, key));
+    expect(dto).toMatchObject({
+      stepKey: 'manual',
+      dueOn: '2026-12-08',
+      state: 'sent',
+      skipReason: null,
+      sentByName: 'Bina Finance',
+      overrideReason: null,
+      recipients: [{ name: 'Riya Billing', emailMasked: 'r***@acme.test' }],
+    });
+    const mails = await mailsTo('riya@acme.test');
+    expect(mails).toHaveLength(1);
+    expect(mails[0]?.dedupeKey).toBe(`invoice.reminder.manual:${dto.id}:riya@acme.test`);
+    const [row] = await rowsOf(invoice);
+    expect(row?.outboxId).toBe(mails[0]?.id);
+
+    expect(await send(invoice, {}, key)).toEqual(dto);
+    expect(await mailsTo('riya@acme.test')).toHaveLength(1);
+    expect(await rowsOf(invoice)).toHaveLength(1);
+  });
 });
