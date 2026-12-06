@@ -145,6 +145,7 @@
   "0307_webhook_deliveries.sql": "9c5b1d28bb6bee93906f850b90a6fdc9718d3221738d9a9203c47e391011bb35",
   "0310_api_clients.sql": "89e0d7b650f0b4666596a680060880abe114aa0a01ce7a531704feffb1a24492",
   "0311_idempotency_keys_retention.sql": "0c8cffe83252a51e039118c2c375c54538f1d85a5735a8397b77dac8ae89da40",
+  "0312_tenant_rls_kernel.sql": "377acfd237c67daccbbe08d9976bf686d65b958ba11c5ac81ca77b7177756b34",
   "0316_platform_founder_permissions.sql": "de88df90ae07225dd9cb718a9bfb7da4d2e1d05b468d65bfa7e9c976e8da8e2f",
   "0317_memo_workflow_name.sql": "6c4e9bd4e0cb216f502b7eb427ca5c7adb96aa420e736442f0cea2dbbf44c501",
   "0340_commercial_permission_grants.sql": "6ba80a3a1f285fa231f3404532338d297ce1de2c327393bf75aa63ab02802735",
@@ -162,6 +163,8 @@
   "0525_payouts.sql": "2cd93a00393e09d829fbb3bbb5bb76b30a5d4d1918fac2385c5d9781eb71f666",
   "0526_payment_request_paid_statuses.sql": "b15d0887960f08b335cf4d9f9946ffd6bdd9ba6cbd20433ac4daf21c679ad150",
   "0527_payment_request_bank_account_fk.sql": "376f4c619a0b1e7916ad23adc48ff18492ac5e970c6f3c946b10c3c80cb4b7fa",
+  "0545_posting_rules.sql": "25144f3c1386f762996759d016e34f7db7f69e43c2481c67f6b4083847e45751",
+  "0546_gl_rule_set_workflow.sql": "504143ce34cbbc6d5e3ebddc95be67dbbb9f97352aed0ea7fbb9223cf9744650",
   "0700_purchase_request_attachments.sql": "06d898b10fc04f22add673ca9b5f45860a1a6accbc56208fb3a605673f162f54",
   "0701_purchase_request_project_fk.sql": "b74e5fc73b44d765547c98e7d45adbf7432a6561f3f07e5a163a36ee89da933c",
   "0702_emergency_review_workflow_all.sql": "4ba8e999af377db91a8bdd0a4f47d5714f21b78af0a4e4af51fb46b95c89f7b3",
@@ -171,6 +174,7 @@
   "0716_catalog_item_prices.sql": "0466c8abf0236d8536454758d28344696b106fd3fce7dad75960aa0021fc855e",
   "0720_warehouses.sql": "3c764d64541a1847016d3a14a983be163d35bd769693677a53a6b68e4b4c1054",
   "0730_purchase_order_terms.sql": "d75711db90f7d970dc2d9aaef1a7a773709c500f10980b7191501442de2f1414",
+  "0850_record_comments.sql": "502fbf57057a6e4786226f46d8cc7e0d8aacd7a05e9da54723aa3c42a909c8c6",
   "0855_report_views_pipeline_quotations.sql": "6972e1c8043f316ca75d5021c7974d026ef1112870a795da6c3e79d54da37b60",
   "0860_quotation_terms_facts.sql": "a8c3bbb6c49f275118b365f3b40ecdbeb1566307642903cb0959dde4ff2102cb",
   "0861_quotation_route_extra_triggers.sql": "9c96606d1f8e9d87a7969d1617d65e526e20a252bd31fe2125021f8034ef05bf",
@@ -180,5 +184,6 @@
   "0871_quotation_payment_term_snapshot.sql": "a95c37662771f2b29d72801bff0f1db1f4604e36d75bd2d1c0da9b17d54c3eb6",
   "0872_sales_default_schedule_by_kind.sql": "13d13d138c3245da7f817bff520c7884bba6ade34ce798870707177ac2ef2700",
   "0873_payment_rejection_reason_shared.sql": "2f9b0dd25e4fc75509c4db2d79fd6de974a2cb0cdea1ff9a2b27622b48591ccd",
-  "0885_invoice_holds.sql": "8c156d966563e823232086fc382a7cd35b2ccf1b81c1a4d254b22a57535c880b"
+  "0885_invoice_holds.sql": "8c156d966563e823232086fc382a7cd35b2ccf1b81c1a4d254b22a57535c880b",
+  "0890_quotation_evidence_files.sql": "0b5c25714790dc2782331ecd79ebe812b742220de6fff95f6954fb48dc5f49cc"
 }

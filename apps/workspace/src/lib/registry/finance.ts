@@ -317,4 +317,6 @@ export const FINANCE_QUICK_ACTIONS: readonly QuickActionEntry[] = [
     order: 10,
   },
 ];
-export const FINANCE_INBOX_TYPES: readonly InboxTypeEntry[] = [];
+export const FINANCE_INBOX_TYPES: readonly InboxTypeEntry[] = [
+  { documentType: 'gl_rule_set', label: 'Posting rules', chip: 'Ledger' },
+];
