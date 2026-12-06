@@ -294,4 +294,35 @@ describe('0371 one employee row per staff membership', () => {
       'Unnamed staff member',
     ]);
   });
+
+  let b6: { org: TenantWithEntity; second: string; both: string; earlier: string };
+  seeds.push(async () => {
+    const org = await createTenantWithEntity(pool);
+    const second = randomUUID();
+    await writeAs(org.tenantId, second, (client) =>
+      client.query(
+        `INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
+         VALUES ($1, $2, $1, $3, $3, $3, false)`,
+        [second, org.tenantId, `E-${second}`],
+      ),
+    );
+    const earlier = await insertLegacyUser(org, {
+      createdAt: '2025-06-06T09:00:00Z',
+      memberships: [second],
+    });
+    const both = await insertLegacyUser(org, {
+      createdAt: '2025-06-06T10:00:00Z',
+      memberships: [org.organizationId, second],
+    });
+    b6 = { org, second, both, earlier };
+  });
+
+  it('B6 a login with two memberships gets one record in each entity', async () => {
+    const pick = (rows: EmployeeRow[]) => rows.map((r) => [r.employee_no, r.user_id]);
+    expect(pick(await employeesOf(b6.org.organizationId))).toEqual([['E-0001', b6.both]]);
+    expect(pick(await employeesOf(b6.second))).toEqual([
+      ['E-0001', b6.earlier],
+      ['E-0002', b6.both],
+    ]);
+  });
 });
