@@ -150,9 +150,10 @@ describe('0865_document_templates and src/schema/document-templates.ts', () => {
     );
     expect(SQL_TEXT).toContain("SELECT audit.attach('app.document_templates');");
     expect(SQL_TEXT).toContain("SELECT app.enable_tenant_rls('app.document_templates');");
-    const statuses = /CONSTRAINT "document_templates_status_check" CHECK \("status" IN \(([^)]*)\)\)/.exec(
-      SQL_TEXT,
-    );
+    const statuses =
+      /CONSTRAINT "document_templates_status_check" CHECK \("status" IN \(([^)]*)\)\)/.exec(
+        SQL_TEXT,
+      );
     expect([...(statuses?.[1] ?? '').matchAll(/'(\w+)'/g)].map((m) => m[1])).toEqual([
       ...DOCUMENT_TEMPLATE_STATUSES,
     ]);

@@ -18,10 +18,9 @@ import {
   type Permission,
   type Scope,
 } from '@bos/contracts';
-import { documentTemplates } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { HttpException } from '@nestjs/common';
-import { and, eq, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -359,7 +358,7 @@ describe('DocumentTemplatesService', () => {
       new PricingService(money),
       { assert: () => undefined } as unknown as AuthzService,
       audit,
-      caller as never,
+      caller,
       new CurrencyEnabledService(settings),
     );
     const draft = await create();

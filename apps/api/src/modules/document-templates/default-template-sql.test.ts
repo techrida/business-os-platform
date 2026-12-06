@@ -19,7 +19,9 @@ const MIGRATION = join(
 describe('0866 default template', () => {
   it('the migrated blocks and signature equal the built-in template', () => {
     const sql = readFileSync(MIGRATION, 'utf8');
-    const literals = [...sql.matchAll(/'(\[.*\]|\{.*\})'::jsonb/g)].map((m) => JSON.parse(m[1]!));
+    const literals = [...sql.matchAll(/'(\[.*\]|\{.*\})'::jsonb/g)].map(
+      (m) => JSON.parse(m[1]!) as unknown,
+    );
     expect(literals).toHaveLength(2);
     expect(literals[0]).toEqual(DEFAULT_QUOTATION_TEMPLATE_BLOCKS);
     expect(literals[1]).toEqual(DEFAULT_TEMPLATE_SIGNATURE_BLOCK);

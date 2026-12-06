@@ -30,7 +30,11 @@ export const QUOTATION_TEMPLATE_BLOCK_KEYS = [
   'payment_terms',
   'signature',
 ] as const;
-export const BODYLESS_BLOCK_KEYS: ReadonlySet<string> = new Set(['line_table', 'totals', 'signature']);
+export const BODYLESS_BLOCK_KEYS: ReadonlySet<string> = new Set([
+  'line_table',
+  'totals',
+  'signature',
+]);
 
 export const TemplateBlockSchema = z.strictObject({
   key: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
@@ -177,7 +181,10 @@ export const DEFAULT_TEMPLATE_SIGNATURE_BLOCK: TemplateSignatureBlock = {
 /** Stands in for a template row when an entity has none (an entity made after 0866). */
 export const BUILT_IN_QUOTATION_TEMPLATE_ID = '00000000-0000-4000-8000-000000000c11';
 
-export function builtInQuotationTemplate(layout: DocumentLayout, takenAt: string): TemplateSnapshot {
+export function builtInQuotationTemplate(
+  layout: DocumentLayout,
+  takenAt: string,
+): TemplateSnapshot {
   return {
     templateId: BUILT_IN_QUOTATION_TEMPLATE_ID,
     name: 'Standard quotation',

@@ -766,7 +766,9 @@ it('a template reorders, renames, hides and adds sections', () => {
   });
   expect(html.indexOf('Dear Sita Rai,')).toBeGreaterThan(-1);
   expect(html.indexOf('Dear Sita Rai,')).toBeLessThan(html.indexOf('<table class="items">'));
-  expect(html.indexOf('<h2>Work included</h2>')).toBeGreaterThan(html.indexOf('<h2>Exclusions</h2>'));
+  expect(html.indexOf('<h2>Work included</h2>')).toBeGreaterThan(
+    html.indexOf('<h2>Exclusions</h2>'),
+  );
   expect(html).not.toContain('<h2>Assumptions</h2>');
   expect(html).not.toContain('<h2>Scope</h2>');
   expect(html.match(/<section class="sign">/g)).toHaveLength(2);

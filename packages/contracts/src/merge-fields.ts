@@ -89,13 +89,22 @@ export const MERGE_FIELD_LABELS: Readonly<Record<string, { label: string; sample
   'quotation.discount': { label: 'Discount', sample: 'NPR 48,300.00' },
   'quotation.tax_summary': { label: 'Tax summary', sample: 'VAT 13%: NPR 1,19,301.00' },
   'quotation.total': { label: 'Total', sample: 'NPR 10,37,001.00' },
-  'quotation.total_in_words': { label: 'Total in words', sample: 'Ten lakh thirty-seven thousand one rupees only' },
+  'quotation.total_in_words': {
+    label: 'Total in words',
+    sample: 'Ten lakh thirty-seven thousand one rupees only',
+  },
   'quotation.scope': { label: 'Scope', sample: 'Supply and install the inventory system' },
   'quotation.assumptions': { label: 'Assumptions', sample: 'Site access is available' },
   'quotation.exclusions': { label: 'Exclusions', sample: 'Civil works' },
   'quotation.delivery_timeline': { label: 'Delivery timeline', sample: '6 weeks' },
-  'quotation.terms_and_conditions': { label: 'Terms and conditions', sample: 'Prices are valid for 15 days' },
-  'quotation.payment_schedule': { label: 'Payment schedule', sample: 'Advance 60%: NPR 6,22,200.60; Delivery 40%: NPR 4,14,800.40' },
+  'quotation.terms_and_conditions': {
+    label: 'Terms and conditions',
+    sample: 'Prices are valid for 15 days',
+  },
+  'quotation.payment_schedule': {
+    label: 'Payment schedule',
+    sample: 'Advance 60%: NPR 6,22,200.60; Delivery 40%: NPR 4,14,800.40',
+  },
   'quotation.payment_terms': { label: 'Payment terms', sample: 'Net 30' },
   'issuer.legal_name': { label: 'Our legal name', sample: 'Techrida Pvt. Ltd.' },
   'issuer.address': { label: 'Our address', sample: '1 Durbar Marg, Kathmandu, Nepal' },
@@ -110,10 +119,18 @@ export const MERGE_FIELD_LABELS: Readonly<Record<string, { label: string; sample
   'contract.effective_to_ad': { label: 'Ends (AD)', sample: '30 Nov 2027' },
   'contract.effective_to_bs': { label: 'Ends (BS)', sample: '15 Mangsir 2084 BS' },
   'contract.amount': { label: 'Contract amount', sample: 'NPR 10,37,001.00' },
-  'contract.amount_in_words': { label: 'Amount in words', sample: 'Ten lakh thirty-seven thousand one rupees only' },
-  'contract.currency': { label: 'Currency', sample: 'NPR' },};
+  'contract.amount_in_words': {
+    label: 'Amount in words',
+    sample: 'Ten lakh thirty-seven thousand one rupees only',
+  },
+  'contract.currency': { label: 'Currency', sample: 'NPR' },
+};
 
-export const MergeFieldSchema = z.object({ key: z.string(), label: z.string(), sample: z.string() });
+export const MergeFieldSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  sample: z.string(),
+});
 export type MergeField = z.infer<typeof MergeFieldSchema>;
 export const MergeFieldListSchema = z.object({
   documentType: DocumentTemplateTypeSchema,

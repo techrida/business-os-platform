@@ -78,8 +78,9 @@ async function inTx<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
 }
 
 async function seedEntity(c: PoolClient, code: Code): Promise<void> {
-  const tenant = (await c.query<{ id: string }>('INSERT INTO app.tenants DEFAULT VALUES RETURNING id'))
-    .rows[0]!.id;
+  const tenant = (
+    await c.query<{ id: string }>('INSERT INTO app.tenants DEFAULT VALUES RETURNING id')
+  ).rows[0]!.id;
   const org = await c.query<{ id: string }>(
     `INSERT INTO app.organizations (tenant_id, code, name, legal_name)
      VALUES ($1, $2, $2, $2 || ' Ltd') RETURNING id`,
@@ -88,7 +89,12 @@ async function seedEntity(c: PoolClient, code: Code): Promise<void> {
   entities[code] = { tenantId: tenant, organizationId: org.rows[0]!.id };
 }
 
-async function saveStyle(c: PoolClient, code: Code, version: number, layout: string): Promise<void> {
+async function saveStyle(
+  c: PoolClient,
+  code: Code,
+  version: number,
+  layout: string,
+): Promise<void> {
   await c.query(
     `INSERT INTO app.settings (tenant_id, organization_id, key, version, value)
      VALUES ($1, $2, 'document.style', $3, $4::jsonb)`,
@@ -113,7 +119,8 @@ async function readTemplates(): Promise<TemplateRow[]> {
 const rowsOf = (rows: TemplateRow[], code: Code) =>
   rows.filter(
     (r) =>
-      r.tenant_id === entities[code].tenantId && r.organization_id === entities[code].organizationId,
+      r.tenant_id === entities[code].tenantId &&
+      r.organization_id === entities[code].organizationId,
   );
 
 /** The statements of one migration file, as drizzle splits them. */
@@ -137,9 +144,15 @@ beforeAll(async () => {
   cutFolder = await mkdtemp(join(tmpdir(), 'bos-document-templates-'));
   await mkdir(join(cutFolder, 'meta'));
   const cut = journal.entries.slice(0, target);
-  await writeFile(join(cutFolder, 'meta/_journal.json'), JSON.stringify({ ...journal, entries: cut }));
+  await writeFile(
+    join(cutFolder, 'meta/_journal.json'),
+    JSON.stringify({ ...journal, entries: cut }),
+  );
   for (const entry of cut) {
-    await copyFile(join(MIGRATIONS_FOLDER, `${entry.tag}.sql`), join(cutFolder, `${entry.tag}.sql`));
+    await copyFile(
+      join(MIGRATIONS_FOLDER, `${entry.tag}.sql`),
+      join(cutFolder, `${entry.tag}.sql`),
+    );
   }
   await runMigrations(testDb.ownerUrl, cutFolder);
 

@@ -14,14 +14,19 @@ import {
 describe('merge fields', () => {
   it('lists unknown fields once each, in order', () => {
     expect(
-      unknownMergeFields('Dear {{customer.legal_name}}, {{foo.bar}} {{ foo.bar }} {{}}', 'quotation'),
+      unknownMergeFields(
+        'Dear {{customer.legal_name}}, {{foo.bar}} {{ foo.bar }} {{}}',
+        'quotation',
+      ),
     ).toEqual(['foo.bar', '']);
     expect(unknownMergeFields('{{contract.number}}', 'quotation')).toEqual(['contract.number']);
     expect(unknownMergeFields('{{contract.number}}', 'contract')).toEqual([]);
   });
 
   it('replaces known fields and empties unknown ones', () => {
-    expect(renderMerge('Hi {{ contact.name }}, {{x}}!', { 'contact.name': 'Sita' })).toBe('Hi Sita, !');
+    expect(renderMerge('Hi {{ contact.name }}, {{x}}!', { 'contact.name': 'Sita' })).toBe(
+      'Hi Sita, !',
+    );
     expect(renderMerge('No tokens here.', { 'contact.name': 'Sita' })).toBe('No tokens here.');
     expect(renderMerge('Open {{ only', {})).toBe('Open {{ only');
   });

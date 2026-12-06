@@ -85,7 +85,10 @@ export const documentTemplates = appSchema.table(
       columns: [t.tenantId, t.createdBy],
       foreignColumns: [users.tenantId, users.id],
     }),
-    check('document_templates_document_type_check', sql`${t.documentType} IN ('quotation', 'contract')`),
+    check(
+      'document_templates_document_type_check',
+      sql`${t.documentType} IN ('quotation', 'contract')`,
+    ),
     check(
       'document_templates_contract_type_check',
       sql`(${t.documentType} = 'contract') = (${t.contractType} IS NOT NULL)`,
