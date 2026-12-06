@@ -24,3 +24,9 @@ test('documents its arguments, modes and exit codes', () => {
   assert.ok(script.includes('{"result":"pass"'));
   assert.ok(script.includes('{"result":"fail"'));
 });
+
+test('every compose run of migrate or api has --no-deps', () => {
+  const runs = commands.filter((line) => /compose run\b.*\s(migrate|api)(\s|"|$)/.test(line));
+  assert.ok(runs.length > 0, 'the script runs migrate through compose run');
+  for (const line of runs) assert.ok(line.includes('--no-deps'), line.trim());
+});
