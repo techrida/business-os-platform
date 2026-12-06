@@ -139,6 +139,15 @@ describe('vendor answers', () => {
     expect(await rowsOf(po)).toEqual([]);
   });
 
+  it("I2b an order of another entity is 404 in this entity's session, as the portal read is", async () => {
+    const both = await vendor(h, [h.scopeA, h.scopeB]);
+    const user = (await portalUser(h, both)).userId;
+    const poB = await issuedPo(h, both.partyId, h.scopeB);
+    const e = await errorOf(answer(both, user, poB, { versionNo: 1, decision: 'acknowledged' }));
+    expect(e.status).toBe(404);
+    expect(await rowsOf(poB)).toEqual([]);
+  });
+
   it('I3 a stale version is 409', async () => {
     const po = await issuedPo(h, vendorA.partyId);
     await newVersion(h, po);
