@@ -396,7 +396,7 @@ export function WorkflowEditor({
             >
               {ROLE_KEYS.map((r) => (
                 <option key={r} value={r}>
-                  {r}
+                  {roleLabel(r)}
                 </option>
               ))}
             </Select>
@@ -594,7 +594,7 @@ export function WorkflowEditor({
                           .sort()
                           .map((type) => (
                             <option key={type} value={type}>
-                              {type}
+                              {workflowTypeLabel(type)}
                             </option>
                           ))}
                       </Select>
@@ -875,7 +875,7 @@ export function WorkflowEditor({
                   >
                     {ROLE_KEYS.map((r) => (
                       <option key={r} value={r}>
-                        {r}
+                        {roleLabel(r)}
                       </option>
                     ))}
                   </Select>

@@ -23,6 +23,7 @@ import {
   normalizeCondition,
   type ConditionIssue,
 } from './condition-form';
+import { roleLabel } from './labels';
 
 /** A workflow key: what the API accepts (apps/api/src/modules/approvals/admin-workflows.controller.ts:40-42). */
 export const WORKFLOW_KEY_PATTERN = /^[a-z][a-z0-9_.-]{0,63}$/;
@@ -360,14 +361,13 @@ export function describeStepTarget(
   groups: Record<string, string> = {},
 ): string {
   const fallback =
-    step.fallbackRoles?.join(', then ') ??
-    step.fallbackRole ??
-    DEFAULT_DEPARTMENT_HEAD_FALLBACK_ROLE;
+    step.fallbackRoles?.map((r) => roleLabel(r)).join(', then ') ??
+    roleLabel(step.fallbackRole ?? DEFAULT_DEPARTMENT_HEAD_FALLBACK_ROLE);
   if (step.kind === 'department_head') return `department head (falls back to ${fallback})`;
   if (step.kind === 'fact_user') {
     return `Person named by ${step.fact ?? '(missing)'} (falls back to ${fallback})`;
   }
   if (step.kind === 'user') return `Person: ${people[step.user ?? ''] ?? 'Name unavailable'}`;
   if (step.kind === 'group') return `Group: ${groups[step.group ?? ''] ?? 'Name unavailable'}`;
-  return `Role: ${step.role ?? '(missing)'}`;
+  return `Role: ${step.role === undefined ? '(missing)' : roleLabel(step.role)}`;
 }
