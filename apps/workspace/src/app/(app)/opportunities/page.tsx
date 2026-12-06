@@ -124,7 +124,7 @@ export default async function OpportunitiesPage({
   searchParams: Promise<RawParams>;
 }) {
   const session = await requireStaffSession(PATH);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
   const sp = await searchParams;
   const names = await ownerFilterNames(session, 'opportunities');
   const ownerOptions = [...names]
@@ -181,6 +181,7 @@ export default async function OpportunitiesPage({
     },
   );
 
+  const numberSystems = await numberSystemsRead;
   return (
     <Page>
       <PageHeader

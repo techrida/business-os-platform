@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/lib/api';
 
-import { listItem } from './_lib/fixtures';
+import { listItem } from '../_lib/fixtures';
 import PaymentsPage from './page';
 
 // `server-only` throws outside the react-server condition, which Vitest does not use.

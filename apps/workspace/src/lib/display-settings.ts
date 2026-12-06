@@ -11,6 +11,8 @@ import { cache } from 'react';
 import { z } from 'zod';
 
 import { call } from './api-procurement';
+import { readShell } from './api-shell';
+import { inRenderPass } from './render-pass';
 import { getSession, type Session } from './session';
 
 // The tenant's display settings: `format.number_systems` (one per currency: how digits are grouped
@@ -70,12 +72,23 @@ export async function loadNumberSystems(session: Session | null): Promise<Number
 
 /**
  * Server-side read for the current request, shared by the (app) layout and every page under it
- * (React `cache()` runs it once per request, so the number systems and the date format come from
- * one API call). Never throws.
+ * (React `cache()` runs it once per request). Inside a render it comes from the one `GET /v1/shell` of
+ * that pass; outside one, or against an API older than the shell route, from `GET /v1/settings/display`.
+ * Never throws.
  */
 export const getDisplaySettings = cache(async (): Promise<DisplaySettings> => {
   try {
-    return await loadDisplaySettings(await getSession());
+    const session = await getSession();
+    if (session === null) return defaults();
+    if (inRenderPass()) {
+      const read = await readShell(session.accessToken);
+      if (read.kind === 'ok') {
+        const parsed = DisplaySettingsSchema.safeParse(read.shell.display);
+        return parsed.success ? parsed.data : defaults();
+      }
+      if (read.kind === 'failed') return defaults();
+    }
+    return await loadDisplaySettings(session);
   } catch {
     return defaults();
   }

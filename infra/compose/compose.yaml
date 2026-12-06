@@ -106,6 +106,8 @@ configs:
     content: |
       global:
         scrape_interval: 15s
+      rule_files:
+        - /etc/prometheus/rules/*.yml
       scrape_configs:
         - job_name: bos-api
           static_configs:
@@ -113,6 +115,26 @@ configs:
         - job_name: bos-worker
           static_configs:
             - targets: ["worker:9465"]
+  # Overview series (follow-up perf#1): request rate, error share, response time, worker health, queues, outbox.
+  # Recording rules only. Alerts are evaluated by the worker job alerts.tick, not here.
+  prometheus_rules_yml:
+    content: |
+      groups:
+        - name: bos-overview
+          interval: 1m
+          rules:
+            - record: bos:http_requests:rate5m
+              expr: sum by (job) (rate(http_server_request_duration_seconds_count[5m]))
+            - record: bos:http_errors:ratio5m
+              expr: sum by (job) (rate(http_server_request_duration_seconds_count{status_class="5xx"}[5m])) / sum by (job) (rate(http_server_request_duration_seconds_count[5m]))
+            - record: bos:http_request_duration_seconds:p95_5m
+              expr: histogram_quantile(0.95, sum by (le, job) (rate(http_server_request_duration_seconds_bucket[5m])))
+            - record: bos:worker_heartbeat_age_seconds
+              expr: time() - worker_last_heartbeat_seconds{job="bos-worker"}
+            - record: bos:queue_jobs_waiting
+              expr: sum by (queue) (queue_jobs{state="waiting"})
+            - record: bos:outbox_rows_unsent
+              expr: sum(outbox_rows{status=~"pending|sending"})
 
 # Compose interpolates extension fields too, so this keeps `config` and `up` failing early without a Valkey password.
 # It lands in no container.
@@ -552,6 +574,8 @@ services:
       DOCS_LINK_SECRET: ${DOCS_LINK_SECRET:?set DOCS_LINK_SECRET in .env (32+ characters)}
       # Field-encryption keyring (vendor bank details): comma-separated kid:base64(32 bytes) entries.
       FIELD_ENC_KEYS: ${FIELD_ENC_KEYS:?set FIELD_ENC_KEYS in .env (k1:<openssl rand -base64 32>)}
+      # One global Discord webhook for operator alerts (R-65). Optional; a webhook set in Settings overrides it.
+      BOS_ALERTS_DISCORD_WEBHOOK_URL: ${BOS_ALERTS_DISCORD_WEBHOOK_URL:-}
       ZITADEL_API_URL: https://${AUTH_HOST:-auth.localhost} # through Caddy, trusted via NODE_EXTRA_CA_CERTS
       WORKSPACE_PUBLIC_URL: https://${APP_HOST:-app.localhost} # email links point at /inbox/<id> only
       PORTAL_PUBLIC_URL: https://${PORTAL_HOST:-portal.localhost} # customer email links point at the portal
@@ -607,6 +631,10 @@ services:
       NODE_EXTRA_CA_CERTS: /certs/caddy-root.crt
       # Same P1 seams as api (see there): the worker scans files and sends mail.
       FILES_ROOT: /var/lib/bos/files
+      # Field-encryption keyring: the worker opens sealed settings with it (the alerts webhook). Same value as api.
+      FIELD_ENC_KEYS: ${FIELD_ENC_KEYS:?set FIELD_ENC_KEYS in .env (k1:<openssl rand -base64 32>)}
+      # One global Discord webhook for operator alerts (R-65). Optional; a webhook set in Settings overrides it.
+      BOS_ALERTS_DISCORD_WEBHOOK_URL: ${BOS_ALERTS_DISCORD_WEBHOOK_URL:-}
       # ClamAV is optional only when the operator explicitly disables virus scanning.
       DOCUMENTS_SCAN_MODE: ${DOCUMENTS_SCAN_MODE-clamav}
       CLAMD_HOST: clamav
@@ -822,6 +850,8 @@ services:
     configs:
       - source: prometheus_yml
         target: /etc/prometheus/prometheus.yml
+      - source: prometheus_rules_yml
+        target: /etc/prometheus/rules/bos.yml
     networks: [backend]
     deploy:
       resources:

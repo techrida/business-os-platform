@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/panel';
 import { CellTitle, Table, Td, Th } from '@/components/ui/table';
 import { failureOf, listMemos } from '@/lib/api-kernel';
 import { requireStaffSession } from '@/lib/bff';
+import { getGrants, hasGrant } from '@/lib/grants';
 import { when } from '@/lib/kernel-format';
 import {
   activeFilterLabels,
@@ -77,25 +78,34 @@ export async function MemoList({ params }: { params: RawParams }) {
       { q, multi, single: {} },
       { status: { label: 'Status', format: statusLabel } },
     );
-    return hiding.length > 0 ? (
-      <EmptyState
-        title="No memos match"
-        action={
-          <LinkButton href={clearFiltersHref('/memos', params, MEMO_LIST_SPEC)} variant="secondary">
-            Clear filters
-          </LinkButton>
-        }
-      >
-        Nothing you can open matches {hiding.join(' · ')}.
-      </EmptyState>
-    ) : (
+    if (hiding.length > 0) {
+      return (
+        <EmptyState
+          title="No memos match"
+          action={
+            <LinkButton
+              href={clearFiltersHref('/memos', params, MEMO_LIST_SPEC)}
+              variant="secondary"
+            >
+              Clear filters
+            </LinkButton>
+          }
+        >
+          Nothing you can open matches {hiding.join(' · ')}.
+        </EmptyState>
+      );
+    }
+    const mayCreate = hasGrant(await getGrants(session), 'memo.create');
+    return (
       <EmptyState
         title="No memos yet"
         action={
-          <LinkButton href="/memos/new">
-            <PlusIcon />
-            New memo
-          </LinkButton>
+          mayCreate ? (
+            <LinkButton href="/memos/new">
+              <PlusIcon />
+              New memo
+            </LinkButton>
+          ) : undefined
         }
       >
         Memos you prepare, and ones your role can read, appear here.
