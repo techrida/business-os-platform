@@ -1,4 +1,4 @@
-// Policy test (PROD-U3): the X250 production memory profile and the image tags of compose.yaml + compose.prod.yaml.
+// Policy test (PROD-U3, X-G08): the X250 production memory profile, the image tags and the container hardening of compose.yaml + compose.prod.yaml.
 // Run: node --test tools/policy/prod-memory.test.mjs
 //
 // No dependencies, so it runs before `pnpm install`. The YAML reader below is a copy of the one in
@@ -474,4 +474,192 @@ test('the IPv4-mapped check catches every spelling of ::ffff:0:0/96', () => {
   for (const other of ['::/128', '::1/128', 'fc00::/7', 'fe80::/10', '10.0.0.0/8', 'localhost']) {
     assert.ok(!isIpv4MappedPrefix(other), other);
   }
+});
+
+// ---------------------------------------------------------------- hardening (X-G08)
+
+const repoFile = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
+
+const HARDENED_SERVICES = [
+  'postgres',
+  'backup-scheduler',
+  'valkey',
+  'valkey-oidc',
+  'zitadel-api',
+  'zitadel-login',
+  'caddy',
+  'clamav',
+  'migrate',
+  'api',
+  'worker',
+  'workspace',
+  'portal',
+  'gotenberg',
+  'restore-drill',
+  'prometheus',
+];
+
+/** The only capabilities a service adds back (U3-07); every other service adds none. */
+const CAP_ADD = {
+  postgres: ['CHOWN', 'DAC_OVERRIDE', 'FOWNER', 'SETGID', 'SETUID'],
+  'backup-scheduler': ['DAC_READ_SEARCH', 'SETGID', 'SETUID'],
+  valkey: ['CHOWN', 'SETGID', 'SETUID'],
+  'valkey-oidc': ['CHOWN', 'SETGID', 'SETUID'],
+  clamav: ['CHOWN', 'DAC_OVERRIDE', 'FOWNER', 'SETGID', 'SETUID'],
+  caddy: ['NET_BIND_SERVICE'],
+};
+
+const CADDY_IMAGE = 'bos/caddy:2.11-rl-5625512f';
+
+test('H1 every compose.yaml service drops all capabilities, cannot gain privileges and has a process cap', () => {
+  assert.equal(Object.keys(base.services).length, 16, 'a new service needs the hardening too');
+  for (const name of HARDENED_SERVICES) {
+    const svc = base.services[name];
+    assert.ok(svc, `service ${name}`);
+    assert.ok(svc.security_opt?.includes('no-new-privileges:true'), `${name} security_opt`);
+    assert.deepEqual(svc.cap_drop, ['ALL'], `${name} cap_drop`);
+    assert.equal(svc.pids_limit, name === 'gotenberg' ? '512' : '256', `${name} pids_limit`);
+  }
+});
+
+test('H2 only the listed services add capabilities, and only the listed ones', () => {
+  for (const name of HARDENED_SERVICES) {
+    assert.deepEqual(base.services[name].cap_add, CAP_ADD[name], `${name} cap_add`);
+  }
+  for (const file of [
+    'compose.yaml',
+    'compose.prod.yaml',
+    'compose.edge.yaml',
+    'compose.standalone.yaml',
+    'compose.dev.yaml',
+  ]) {
+    const text = raw(file);
+    for (const banned of ['SYS_ADMIN', 'NET_ADMIN', 'NET_RAW', 'SYS_PTRACE', 'privileged:']) {
+      assert.ok(!text.includes(banned), `${file} contains ${banned}`);
+    }
+    assert.doesNotMatch(text, /cap_add:\s*\[\s*ALL\s*\]/, `${file} adds ALL capabilities`);
+  }
+});
+
+test('H3 api, worker, workspace and portal run with a read-only root and a /tmp tmpfs', () => {
+  for (const name of ['api', 'worker', 'workspace', 'portal']) {
+    const svc = base.services[name];
+    assert.equal(svc.read_only, 'true', `${name} read_only`);
+    assert.ok(svc.tmpfs?.includes('/tmp:size=64m,mode=1777'), `${name} /tmp tmpfs`);
+  }
+  for (const app of ['workspace', 'portal']) {
+    assert.ok(
+      base.services[app].tmpfs.includes(`/app/apps/${app}/.next/cache:size=32m,mode=1777`),
+      `${app} .next/cache tmpfs`,
+    );
+  }
+});
+
+test('H4 caddy is built from infra/caddy, pinned by tag, and the Dockerfile pins both bases and the rate-limit module', () => {
+  const caddy = base.services.caddy;
+  assert.equal(caddy.image, CADDY_IMAGE);
+  assert.equal(caddy.build?.context, '../caddy');
+  const dockerfile = repoFile('infra/caddy/Dockerfile');
+  const froms = dockerfile.split('\n').filter((line) => /^FROM\s/.test(line));
+  assert.equal(froms.length, 2, 'two FROM lines');
+  for (const from of froms) assert.match(from, /@sha256:[0-9a-f]{64}/, from);
+  assert.ok(dockerfile.includes('--with github.com/mholt/caddy-ratelimit@v'), 'pinned module');
+});
+
+test('H5 caddy passes the three rate-limit settings with the Caddyfile defaults', () => {
+  const env = base.services.caddy.environment;
+  assert.equal(env.CADDY_LOGIN_RATE_EVENTS, '${CADDY_LOGIN_RATE_EVENTS:-30}');
+  assert.equal(env.CADDY_HOOKS_RATE_EVENTS, '${CADDY_HOOKS_RATE_EVENTS:-300}');
+  assert.equal(env.CADDY_PUBLIC_RATE_EVENTS, '${CADDY_PUBLIC_RATE_EVENTS:-120}');
+});
+
+test('H6 each app container signs in to Valkey as its own user', () => {
+  const s = base.services;
+  assert.equal(s.api.environment.VALKEY_URL, 'redis://bos-api:${VALKEY_API_PASSWORD}@valkey:6379');
+  assert.equal(
+    s.worker.environment.VALKEY_URL,
+    'redis://bos-worker:${VALKEY_WORKER_PASSWORD}@valkey:6379',
+  );
+  assert.equal(
+    s.workspace.environment.VALKEY_URL,
+    'redis://bos-workspace:${VALKEY_WORKSPACE_PASSWORD}@valkey:6379',
+  );
+  assert.equal(
+    s.workspace.environment.OIDC_STATE_VALKEY_URL,
+    'redis://bos-workspace:${VALKEY_WORKSPACE_PASSWORD}@valkey-oidc:6379',
+  );
+  assert.equal(
+    s.portal.environment.VALKEY_URL,
+    'redis://bos-portal:${VALKEY_PORTAL_PASSWORD}@valkey:6379',
+  );
+  assert.equal(
+    s.portal.environment.OIDC_STATE_VALKEY_URL,
+    'redis://bos-portal:${VALKEY_PORTAL_PASSWORD}@valkey-oidc:6379',
+  );
+  for (const [name, svc] of Object.entries(s)) {
+    for (const [key, val] of Object.entries(svc.environment ?? {})) {
+      assert.doesNotMatch(String(val), /redis:\/\/:/, `${name} ${key} uses the default user`);
+    }
+  }
+});
+
+test('H7 both Valkey servers start through the script with only the passwords they need', () => {
+  const startMount = (svc) =>
+    (svc.volumes ?? []).some(
+      (v) =>
+        typeof v === 'object' &&
+        v.type === 'bind' &&
+        v.source === '../valkey/valkey-start.sh' &&
+        v.target === '/opt/bos/valkey-start.sh' &&
+        v.read_only === 'true',
+    );
+  const valkey = base.services.valkey;
+  assert.deepEqual(valkey.command.slice(0, 4), [
+    'sh',
+    '/opt/bos/valkey-start.sh',
+    'main',
+    '--maxmemory',
+  ]);
+  assert.deepEqual(valkey.secrets, [
+    'valkey_password',
+    'valkey_api_password',
+    'valkey_worker_password',
+    'valkey_workspace_password',
+    'valkey_portal_password',
+  ]);
+  assert.ok(startMount(valkey), 'valkey mounts valkey-start.sh read-only');
+  const oidc = base.services['valkey-oidc'];
+  assert.deepEqual(oidc.command.slice(0, 4), [
+    'sh',
+    '/opt/bos/valkey-start.sh',
+    'oidc',
+    '--maxmemory',
+  ]);
+  assert.deepEqual(oidc.secrets, [
+    'valkey_password',
+    'valkey_workspace_password',
+    'valkey_portal_password',
+  ]);
+  assert.ok(startMount(oidc), 'valkey-oidc mounts valkey-start.sh read-only');
+  for (const [name, key] of [
+    ['valkey_api_password', 'VALKEY_API_PASSWORD'],
+    ['valkey_worker_password', 'VALKEY_WORKER_PASSWORD'],
+    ['valkey_workspace_password', 'VALKEY_WORKSPACE_PASSWORD'],
+    ['valkey_portal_password', 'VALKEY_PORTAL_PASSWORD'],
+  ]) {
+    assert.equal(base.secrets?.[name]?.environment, key, `top-level secret ${name}`);
+  }
+});
+
+test('H8 QA builds and publishes the same Caddy image compose names', () => {
+  const image = base.services.caddy.image;
+  assert.equal(image, CADDY_IMAGE);
+  const registry = repoFile('.github/qa/registry.sh');
+  const qaCache = repoFile('.github/actions/qa-cache/action.yml');
+  const vendor = repoFile('.github/qa/vendor-images.sh');
+  assert.ok(registry.includes(image), 'registry.sh pushes the Caddy image');
+  assert.ok(qaCache.includes(image), 'qa-cache builds and saves the Caddy image');
+  assert.ok(qaCache.includes("'infra/caddy/**'"), 'qa-cache keys on infra/caddy');
+  assert.ok(!vendor.includes('"caddy"'), 'vendor-images.sh no longer pulls stock caddy');
+  assert.ok(vendor.includes('== 6 ]]'), 'vendor-images.sh expects six images');
 });
