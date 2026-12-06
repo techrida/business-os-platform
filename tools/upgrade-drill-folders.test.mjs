@@ -133,3 +133,15 @@ test('a made-up entry follows the journal rule', () => {
   assert.equal(made.breakpoints, last.breakpoints);
   assert.equal(madeUpMigrations('agree').length, 2);
 });
+
+test('the command exits 2 on a usage error and 1 when a folder exists', () => {
+  const script = fileURLToPath(new URL('./upgrade-drill-folders.mjs', import.meta.url));
+  const run = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+  const out = join(mkdtempSync(join(tmpdir(), 'upgrade-drill-folders-cli-')), 'out');
+  assert.equal(run().status, 2);
+  assert.equal(run('--out', out, '--made-up', 'nope').status, 2);
+  assert.equal(run('--out', out, '--made-up', 'policy').status, 0);
+  const again = run('--out', out, '--made-up', 'policy');
+  assert.equal(again.status, 1);
+  assert.match(again.stderr, /^upgrade-drill-folders: /m);
+});
