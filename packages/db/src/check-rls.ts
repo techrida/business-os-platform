@@ -232,16 +232,24 @@ const SQL = `
 const normalise = (text: string | null): string | null =>
   text === null ? null : text.replace(/\s/g, '');
 
+/** The standard expression as PostgreSQL prints it, plain or with quote_all_identifiers on. Nothing else passes. */
+const expectedTexts = (column: string): ReadonlySet<string> =>
+  new Set([`(${column}=app.current_tenant_id())`, `("${column}"="app"."current_tenant_id"())`]);
+
 /** The name of the first check the one policy fails and the value found, or null when it is the standard policy. */
 function policyProblem(policy: Policy, column: string): string | null {
-  const expected = `(${column}=app.current_tenant_id())`;
+  const expected = expectedTexts(column);
+  const matches = (text: string | null): boolean => {
+    const normalised = normalise(text);
+    return normalised !== null && expected.has(normalised);
+  };
   const checks: [string, boolean, unknown][] = [
     ['name', policy.name === RLS_POLICY_NAME, policy.name],
     ['command', policy.cmd === '*', policy.cmd],
     ['permissive', policy.permissive, policy.permissive],
     ['roles', policy.roles === '{0}', policy.roles],
-    ['using', normalise(policy.using) === expected, policy.using],
-    ['check', normalise(policy.check) === expected, policy.check],
+    ['using', matches(policy.using), policy.using],
+    ['check', matches(policy.check), policy.check],
   ];
   const failed = checks.find(([, passes]) => !passes);
   return failed === undefined ? null : `${failed[0]}: ${String(failed[2])}`;
