@@ -7,7 +7,7 @@ import {
 } from '@bos/contracts';
 import Decimal from 'decimal.js';
 
-import { LedgerError } from './ledger.service';
+import { LedgerError } from './ledger-error';
 
 const AS_BUILT: ReadonlySet<string> = new Set(AS_BUILT_POSTING_EVENT_TYPES);
 

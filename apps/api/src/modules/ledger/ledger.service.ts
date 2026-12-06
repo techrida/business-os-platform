@@ -13,18 +13,13 @@ import {
   type POSTING_EVENT_SOURCE_TYPES,
 } from '@bos/db';
 import { PostingEventV2Schema, type PostingEventV2 } from '@bos/contracts';
-import {
-  BadRequestException,
-  HttpException,
-  HttpStatus,
-  Injectable,
-  Optional,
-} from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import Decimal from 'decimal.js';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 
 import type { Actor, DbTransaction, TxScope } from '../../platform/db/tx';
+import { LedgerError } from './ledger-error';
 import { type LockRank, type LockStep, LockOrderError, planLocks } from './lock-order';
 import { PeriodGuard, type PeriodGuardOptions } from './period-guard';
 import type { PostingEvent } from './posting-events';
@@ -35,38 +30,7 @@ export type OpenItemAllocation = typeof openItemAllocations.$inferSelect;
 export type PostingEventRow = typeof postingEvents.$inferSelect;
 export type PostingEventSourceType = (typeof POSTING_EVENT_SOURCE_TYPES)[number];
 
-/**
- * Domain error codes of the ledger. @bos/contracts has no code list for these yet, so they live here; the body is
- * `{ code, message, details? }` like the other domain errors (NO_ELIGIBLE_APPROVER).
- */
-export const LEDGER_ERROR_CODES = {
-  OVER_ALLOCATION: HttpStatus.CONFLICT,
-  MISMATCHED_ITEMS: HttpStatus.UNPROCESSABLE_ENTITY,
-  OPEN_ITEM_CONFLICT: HttpStatus.CONFLICT,
-  OPEN_ITEM_NOT_FOUND: HttpStatus.NOT_FOUND,
-  ALLOCATION_NOT_FOUND: HttpStatus.NOT_FOUND,
-  ALLOCATION_NOT_REVERSIBLE: HttpStatus.UNPROCESSABLE_ENTITY,
-  INVALID_AMOUNT: HttpStatus.UNPROCESSABLE_ENTITY,
-  REASON_REQUIRED: HttpStatus.UNPROCESSABLE_ENTITY,
-  posting_event_unknown: HttpStatus.UNPROCESSABLE_ENTITY,
-  posting_components_invalid: HttpStatus.UNPROCESSABLE_ENTITY,
-  posting_fx_invalid: HttpStatus.UNPROCESSABLE_ENTITY,
-  posting_already_reversed: HttpStatus.CONFLICT,
-  posting_original_missing: HttpStatus.NOT_FOUND,
-  PERIOD_CLOSED: HttpStatus.CONFLICT,
-  period_not_set_up: HttpStatus.UNPROCESSABLE_ENTITY,
-} as const;
-export type LedgerErrorCode = keyof typeof LEDGER_ERROR_CODES;
-
-export class LedgerError extends HttpException {
-  constructor(
-    readonly code: LedgerErrorCode,
-    message: string,
-    readonly details?: Record<string, string | number>,
-  ) {
-    super({ code, message, ...(details ? { details } : {}) }, LEDGER_ERROR_CODES[code]);
-  }
-}
+export { LEDGER_ERROR_CODES, LedgerError, type LedgerErrorCode } from './ledger-error';
 
 export interface OpenItemInput {
   side: OpenItem['side'];

@@ -5,7 +5,7 @@ import { Injectable } from '@nestjs/common';
 import { and, asc, eq, gte, lte } from 'drizzle-orm';
 
 import type { Actor, DbTransaction, TxScope } from '../../platform/db/tx';
-import { LedgerError } from './ledger.service';
+import { LedgerError } from './ledger-error';
 
 export interface PeriodDecision {
   /** The date to store; differs from the input only when the policy moved it. */
