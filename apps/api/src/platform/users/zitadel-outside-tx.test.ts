@@ -3219,10 +3219,14 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
         await expect(mirror.reconcile()).resolves.toMatchObject({ changed: 0 });
         // One lease attempt for the org, not one 3 s wait for each of the four users: every withFounderRemovalLease call
         // claims under a lease id of its own (identity-reconcile.ts:566), so the ids count the calls. Time is not checked.
-        const leaseIds = new Set(
-          claims.mock.calls.filter(([tenantId]) => tenantId === f.scope.tenantId).map(([, leaseId]) => leaseId),
+        const tenantClaims = claims.mock.calls.filter(
+          ([tenantId]) => tenantId === f.scope.tenantId,
         );
+        const leaseIds = new Set(tenantClaims.map(([, leaseId]) => leaseId));
         expect(leaseIds.size).toBe(1);
+        // A call that waits for the lease polls under the same id, so the statements are counted too: the pass gives up
+        // after one claim instead of polling for the 3 s default wait.
+        expect(tenantClaims).toHaveLength(1);
         expect(await store.findById(db, f.scope, f.userId)).toMatchObject({ status: 'active' });
       } finally {
         claims.mockRestore();
