@@ -159,4 +159,10 @@ describe.sequential('the bos_system role', () => {
       { check: 'connect', detail: 'DATABASE_SYSTEM_URL connects as another role' },
     ]);
   });
+
+  it('the probe leaves no table behind when a check fails', async () => {
+    await admin.query('ALTER ROLE bos_system NOBYPASSRLS');
+    expect((await probeSystemRole(testDb.systemUrl, testDb.ownerUrl)).ok).toBe(false);
+    expect(await probeTableExists()).toBe(false);
+  });
 });
