@@ -8,6 +8,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { forbidden, json, meAs, stubApiEnv, textOf } from '@/test/api-fetch-stub';
 
 vi.mock('server-only', () => ({}));
+// The delivery notices panel (S08) is an async Server Component with its own tests; renderToStaticMarkup cannot
+// wait for it, so it stands in as a marker that names the order it was mounted for.
+vi.mock('@/components/supply/delivery-notices-panel', () => ({
+  DeliveryNoticesPanel: ({ purchaseOrderId }: { purchaseOrderId: string }) => (
+    <div data-testid="delivery-notices-panel" data-po={purchaseOrderId} />
+  ),
+}));
 vi.mock('@/lib/bff', () => ({
   requireStaffSession: () => Promise.resolve({ accessToken: 'tok', roles: ['management'] }),
 }));

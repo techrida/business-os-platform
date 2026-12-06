@@ -414,6 +414,13 @@ export default async function RfqPage({
       <Panel
         title="Quotations"
         description="Cheapest first, by total in NPR. Every figure is the platform's."
+        actions={
+          grants.sourcing && quotations.length > 0 ? (
+            <LinkButton href={`${self}/compare`} variant="secondary">
+              Compare lines
+            </LinkButton>
+          ) : null
+        }
       >
         {comparison.value === undefined ? (
           <Degraded what="Quotations" problem={comparison.problem} retry={self} />

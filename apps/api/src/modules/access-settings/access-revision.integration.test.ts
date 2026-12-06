@@ -27,7 +27,7 @@ beforeAll(async () => {
   const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
   await bosAdmin.end();
 
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 4 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 4 });
   db = drizzle({ client: appPool });
 }, 120_000);
 

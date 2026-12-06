@@ -89,9 +89,8 @@ import { PurchaseOrderDocumentService } from './purchase-order-document.service'
 import {
   drizzlePurchaseOrderRenderStore,
   ORPHAN_AFTER_MS,
-  PO_RENDER_ONE_JOB,
-  PurchaseOrderRenderProcessor,
   PurchaseOrderRenderSweeper,
+  purchaseOrderRenderHandler,
   type RenderCandidate,
 } from './purchase-order-render.sweeper';
 import {
@@ -102,6 +101,9 @@ import {
 } from './purchase-order-version-owner.policy';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { fakeTenantRunner } from '../../../../platform/db/test/fake-tenant-runner';
+import { DOCUMENT_RENDER_ONE_JOB } from '../../../../platform/render/document-render.constants';
+import { DocumentRenderProcessor } from '../../../../platform/render/document-render.processor';
+import { DocumentRenderRegistry } from '../../../../platform/render/document-render.registry';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -207,7 +209,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  pool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  pool = new Pool({ connectionString: testDb.appBypassUrl, max: 8 });
   db = drizzle({ client: pool });
 
   const tenant = await createTenantWithEntity(pool);
@@ -1060,9 +1062,12 @@ describe('a render that keeps failing (R4c2: TR-Q4, F1-Q13)', () => {
   });
 });
 
-describe('render on commit (S3): the purchase-order.render.one job on the real tables', () => {
+describe('render on commit (S3): the document.render.one job for a purchase order on the real tables', () => {
   const jobFor = (po: IssuedPo) =>
-    ({ name: PO_RENDER_ONE_JOB, data: { ...po.scope, id: po.id } }) as unknown as Job;
+    ({
+      name: DOCUMENT_RENDER_ONE_JOB,
+      data: { kind: 'purchase_order', ...po.scope, id: po.id },
+    }) as unknown as Job;
 
   it("renders the order's due versions, then nothing on a second run, and leaves other orders alone", async () => {
     const po = await issuedPo();
@@ -1071,7 +1076,9 @@ describe('render on commit (S3): the purchase-order.render.one job on the real t
     const v1 = await candidateOf(po, 1);
     const v2 = await candidateOf(po, 2);
     const otherV1 = await candidateOf(other, 1);
-    const processor = new PurchaseOrderRenderProcessor(sweeper, fakeTenantRunner().runner);
+    const registry = new DocumentRenderRegistry();
+    registry.register(purchaseOrderRenderHandler(sweeper, fakeTenantRunner().runner));
+    const processor = new DocumentRenderProcessor(registry);
     gotenberg.requests.length = 0;
 
     await processor.process(jobFor(po));

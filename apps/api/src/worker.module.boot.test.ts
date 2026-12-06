@@ -27,11 +27,7 @@ import {
 } from './modules/quotations/expiry/quotation-expiry.sweeper';
 import { QuotationExpiryWorkerModule } from './modules/quotations/expiry/quotation-expiry.worker.module';
 import { QUOTATION_OWNER_TYPE } from './modules/quotations/quotation-owner.policy';
-import {
-  QuotationRenderProcessor,
-  QuotationRenderScheduler,
-  QuotationRenderSweeper,
-} from './modules/quotations/render/quotation-render.sweeper';
+import { QuotationRenderSweeper } from './modules/quotations/render/quotation-render.sweeper';
 import { QuotationRenderWorkerModule } from './modules/quotations/render/quotation-render.worker.module';
 import {
   PaymentPromiseProcessor,
@@ -40,6 +36,11 @@ import {
 } from './modules/receivables/promises/payment-promise.sweeper';
 import type { DocumentOwnerPolicy } from './platform/documents/documents.ports';
 import { DocumentsService } from './platform/documents/documents.service';
+import {
+  DocumentRenderProcessor,
+  DocumentRenderScheduler,
+} from './platform/render/document-render.processor';
+import { DocumentRenderRegistry } from './platform/render/document-render.registry';
 import { FollowUpDueWorkerModule } from './modules/activities/due-notice.worker.module';
 import { ContractSigningWorkerModule } from './modules/contracts/esign/contract-signing.worker.module';
 import { ContractRenderWorkerModule } from './modules/contracts/render/contract-render.worker.module';
@@ -92,15 +93,18 @@ describe('WorkerModule boot (DI graph)', () => {
     await moduleRef?.close();
   });
 
-  it('compiles and resolves the render sweeper, processor and scheduler', () => {
+  it('compiles and resolves the document render processor, scheduler and registry', () => {
     expect(moduleRef.get(QuotationRenderSweeper, { strict: false })).toBeInstanceOf(
       QuotationRenderSweeper,
     );
-    expect(moduleRef.get(QuotationRenderProcessor, { strict: false })).toBeInstanceOf(
-      QuotationRenderProcessor,
+    expect(moduleRef.get(DocumentRenderProcessor, { strict: false })).toBeInstanceOf(
+      DocumentRenderProcessor,
     );
-    expect(moduleRef.get(QuotationRenderScheduler, { strict: false })).toBeInstanceOf(
-      QuotationRenderScheduler,
+    expect(moduleRef.get(DocumentRenderScheduler, { strict: false })).toBeInstanceOf(
+      DocumentRenderScheduler,
+    );
+    expect(moduleRef.get(DocumentRenderRegistry, { strict: false })).toBeInstanceOf(
+      DocumentRenderRegistry,
     );
   });
 

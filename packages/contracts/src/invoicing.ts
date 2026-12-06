@@ -476,6 +476,8 @@ export const CustomerInvoiceViewSchema = z.strictObject({
     })
     .nullable()
     .optional(),
+  /** True while the invoice has an open hold (C24). Never says why. Optional for older answers; the API always sends it. */
+  underReview: z.boolean().optional(),
 });
 export type CustomerInvoiceView = z.infer<typeof CustomerInvoiceViewSchema>;
 
@@ -489,6 +491,8 @@ export const PortalInvoiceListItemSchema = z.strictObject({
   total: DecimalString,
   /** What is still owed, derived from allocations. */
   openAmount: DecimalString,
+  /** True while the invoice has an open hold (C24). Optional for older answers; the API always sends it. */
+  underReview: z.boolean().optional(),
 });
 export type PortalInvoiceListItem = z.infer<typeof PortalInvoiceListItemSchema>;
 

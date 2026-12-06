@@ -99,6 +99,7 @@ export async function previewQuoteAction(input: {
   const parsed = QuotationPreviewBodySchema.safeParse({
     currency: content.currency,
     ...(content.discount ? { discount: content.discount } : {}),
+    nonStandardTerms: content.nonStandardTerms ?? false,
     lines: content.lines,
   });
   if (!parsed.success) {

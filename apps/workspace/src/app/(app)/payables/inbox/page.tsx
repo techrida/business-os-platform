@@ -21,7 +21,7 @@ import { activeFilterLabels, clearFiltersHref, hrefWith, readList } from '@/lib/
 import { ListPager } from '../../invoices/_components/list-pager';
 import { RejectDialog } from '../_components/bill-actions';
 import { billFailure } from '../_lib/failure';
-import { amountText } from '../_lib/duplicates';
+import { amountText, HIDDEN_BILL_NOTICE } from '../_lib/duplicates';
 import { billGrants, fileStatusLabel } from '../_lib/model';
 import styles from '../payables.module.css';
 import { InboxFilters } from './inbox-filters';
@@ -181,6 +181,9 @@ export default async function BillInboxPage({
                             {' '}
                             <Badge tone="warning">Duplicate invoice number</Badge>
                           </>
+                        ) : null}
+                        {s.duplicates.some((d) => d.readable === false) ? (
+                          <span className={styles.rowNote}>{HIDDEN_BILL_NOTICE}</span>
                         ) : null}
                       </Td>
                       <Td nowrap>

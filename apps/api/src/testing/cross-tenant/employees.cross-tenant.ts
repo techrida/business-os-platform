@@ -105,6 +105,17 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
       'PUT /v1/employees/:id/identifiers/:kind': { value: '123456789' },
       'POST /v1/employees/:id/bank-accounts/:accountId/retire': VERSION_ONLY,
       'POST /v1/employees/:id/bank-accounts/:accountId/set-primary': VERSION_ONLY,
+      // P7 unit H03: valid bodies, so tenant B's 404 comes from the employee lookup, not the body check.
+      'POST /v1/employees/:id/positions': {
+        positionId: '00000000-0000-4000-8000-000000000002',
+        effectiveFrom: '2026-12-01',
+        isPrimary: true,
+      },
+      'POST /v1/employees/:id/managers': {
+        managerEmployeeId: '00000000-0000-4000-8000-000000000003',
+        kind: 'functional',
+        effectiveFrom: '2026-12-01',
+      },
     },
   },
 ];
