@@ -286,6 +286,41 @@ describe('contract render', () => {
     renderedVersionId = versionId;
   });
 
+  it('R5 a revise during the render keeps it; a claim taken over is left to the newer attempt', async () => {
+    // A revise moves the old version to superseded (still renderable) while its PDF is being made.
+    const revised = await seedVersion('approved');
+    pdf.htmlToPdf.mockImplementationOnce(async () => {
+      // In a tenant transaction: the audit trigger checks the tenant since 0312.
+      await withTx(db, scopeA, systemActor('test'), (tx) =>
+        tx.execute(
+          sql`UPDATE app.contract_versions SET status = 'superseded', updated_at = now() + interval '1 minute'
+               WHERE id = ${revised.versionId}`,
+        ),
+      );
+      return PDF;
+    });
+    expect((await sweeper.sweep()).rendered).toBe(1);
+    expect((await renderRow(revised.versionId)).render_state).toBe('rendered');
+
+    // Another worker takes the claim over while this one renders: this attempt writes nothing.
+    const takenOver = await seedVersion('approved');
+    pdf.htmlToPdf.mockImplementationOnce(async () => {
+      await withTx(db, scopeA, systemActor('test'), (tx) =>
+        tx.execute(
+          sql`UPDATE app.contract_versions SET render_claimed_at = now() + interval '1 hour'
+               WHERE id = ${takenOver.versionId}`,
+        ),
+      );
+      return PDF;
+    });
+    const result = await sweeper.sweep();
+    expect(result.rendered).toBe(0);
+    expect(result.failed).toBe(0);
+    const row = await renderRow(takenOver.versionId);
+    expect(row.render_state).toBe('pending');
+    expect(row.render_attempts).toBe(0);
+  });
+
   it('R2 a draft is not rendered and a rendered version is not rendered twice', async () => {
     const draft = await seedVersion('draft');
     const approved = await seedVersion('approved');

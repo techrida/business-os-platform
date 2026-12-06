@@ -129,7 +129,10 @@ export class ContractRenderSweeper {
             eq(contractVersions.renderState, 'none'),
             and(
               eq(contractVersions.renderState, 'pending'),
-              lt(contractVersions.updatedAt, new Date(now.getTime() - CONTRACT_RENDER_STALE_MS)),
+              lt(
+                contractVersions.renderClaimedAt,
+                new Date(now.getTime() - CONTRACT_RENDER_STALE_MS),
+              ),
             ),
             ...retryable,
           ),
@@ -155,9 +158,10 @@ export class ContractRenderSweeper {
       eq(contractVersions.organizationId, c.organizationId),
       eq(contractVersions.id, c.versionId),
     );
-    // The claim commits before the slow part, so other workers see `pending`. Its `updatedAt` is this attempt's
-    // token: completion and failure only write while the row still carries it, so a worker whose claim was taken
-    // over (or whose version moved on) never writes over the newer attempt. Taking over a stale `pending` row
+    // The claim commits before the slow part, so other workers see `pending`. `renderClaimedAt` is this attempt's
+    // token, which no other update touches (a revise moving the version to superseded keeps it): completion and
+    // failure only write while the row still carries it, so a worker whose claim was taken over never writes over
+    // the newer attempt. Taking over a stale `pending` row
     // re-checks the staleness in the same UPDATE, so two workers cannot both take it, and counts the abandoned
     // attempt, so a render that keeps killing its worker still stops at MAX_RENDER_ATTEMPTS.
     const reclaim = c.renderState === 'pending';
@@ -169,6 +173,7 @@ export class ContractRenderSweeper {
         .set({
           renderState: givenUp ? 'failed' : 'pending',
           renderAttempts: abandonedAttempts,
+          renderClaimedAt: now,
           updatedAt: now,
         })
         .where(
@@ -178,7 +183,10 @@ export class ContractRenderSweeper {
             eq(contractVersions.renderAttempts, c.renderAttempts),
             notInArray(contractVersions.status, [...NOT_RENDERABLE]),
             reclaim
-              ? lt(contractVersions.updatedAt, new Date(now.getTime() - CONTRACT_RENDER_STALE_MS))
+              ? lt(
+                  contractVersions.renderClaimedAt,
+                  new Date(now.getTime() - CONTRACT_RENDER_STALE_MS),
+                )
               : undefined,
           ),
         )
@@ -195,7 +203,7 @@ export class ContractRenderSweeper {
     });
     if (claimed.length !== 1) return 'skipped';
     if (givenUp) return 'failed';
-    // From here on, writes match this attempt's token: still pending, with the claim's own updatedAt.
+    // From here on, writes match this attempt's token: still pending, with the claim's own renderClaimedAt.
 
     try {
       const source = await this.tenants.runInTenant(
@@ -283,7 +291,7 @@ export class ContractRenderSweeper {
             and(
               own,
               eq(contractVersions.renderState, 'pending'),
-              eq(contractVersions.updatedAt, now),
+              eq(contractVersions.renderClaimedAt, now),
             ),
           )
           .returning({ id: contractVersions.id }),
@@ -297,8 +305,7 @@ export class ContractRenderSweeper {
       return 'rendered';
     } catch (error) {
       const kind = failureKind(error);
-      this.logger.warn(`contract render failed: version=${c.versionId} kind=${kind}`);
-      await this.tenants.runInTenant(scope, actor, async (tx) => {
+      const recorded = await this.tenants.runInTenant(scope, actor, async (tx) => {
         const [row] = await tx
           .update(contractVersions)
           .set({
@@ -310,7 +317,7 @@ export class ContractRenderSweeper {
             and(
               own,
               eq(contractVersions.renderState, 'pending'),
-              eq(contractVersions.updatedAt, now),
+              eq(contractVersions.renderClaimedAt, now),
             ),
           )
           .returning({ attempts: contractVersions.renderAttempts });
@@ -322,7 +329,14 @@ export class ContractRenderSweeper {
             meta: { kind, attempts: row.attempts },
           });
         }
+        return row !== undefined;
       });
+      if (!recorded) {
+        // The claim was taken over meanwhile: the newer attempt owns the outcome, so this one counts nothing.
+        this.logger.warn(`contract render claim lost: version=${c.versionId}`);
+        return 'skipped';
+      }
+      this.logger.warn(`contract render failed: version=${c.versionId} kind=${kind}`);
       return 'failed';
     }
   }
