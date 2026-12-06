@@ -232,6 +232,15 @@ run_node() {
     compose run --rm --no-deps -T -e DATABASE_MIGRATE_URL -e DATABASE_SYSTEM_URL "${mounts[@]}" migrate "$@"
 }
 
+# Node for a small JSON check: the host's in a checkout, the image's in a bundle (no Node on a production host).
+node_json() {
+  if [[ -z "$bundle" ]] && command -v node >/dev/null; then
+    node "$@"
+  else
+    docker run --rm -i --network none bos/api:dev node "$@"
+  fi
+}
+
 # Replaces every postgresql:// URL in a text, for printing.
 mask_urls() { sed -E 's#postgresql://[^[:space:]"]*#postgresql://***#g'; }
 
@@ -558,14 +567,6 @@ role_probe() {
   [[ "$MODE" != full ]] || psql_drill postgres <<<'GRANT CONNECT ON DATABASE bos TO bos_system'
 }
 
-# Node for a small JSON check: the host's in a checkout, the image's in a bundle (no Node on a production host).
-node_json() {
-  if [[ -z "$bundle" ]] && command -v node >/dev/null; then
-    node "$@"
-  else
-    docker run --rm -i --network none bos/api:dev node "$@"
-  fi
-}
 
 # ---- 8d. both orders ---------------------------------------------------------------------------------------------
 fingerprint() {
@@ -853,27 +854,47 @@ start_drill_api() {
 }
 
 # ---- 8f. smoke ---------------------------------------------------------------------------------------------------
-READY_JS="fetch('http://127.0.0.1:3001/health/ready').then((r) => r.json()).then((b) => process.exit(b?.details?.db?.status === 'up' && b?.details?.valkey?.status === 'up' ? 0 : 1)).catch(() => process.exit(1))"
-ME_JS="fetch('http://127.0.0.1:3001/v1/me').then((r) => console.log(r.status)).catch(() => console.log('none'))"
+# Readiness answers 503 by design (the test-only issuer never resolves, so jwks is down), and the API's error filter
+# replaces the 503 body, so the per-dependency result is read from the API's own health log line instead: the newest
+# "Health Check has failed! {...}" line printed after the poll must have db and valkey up and nothing but jwks down.
+STATUS_JS="fetch('http://127.0.0.1:3001' + process.argv[1]).then((r) => console.log(r.status)).catch(() => console.log('none'))"
+HEALTH_LOG_JS='
+const marker = "Health Check has failed! ";
+const lines = require("fs").readFileSync(0, "utf8").split("\n").filter((l) => l.includes(marker));
+const last = lines.at(-1);
+if (last === undefined) process.exit(1);
+let msg = last;
+try { msg = JSON.parse(last).msg ?? last; } catch {}
+let result;
+try { result = JSON.parse(msg.slice(msg.indexOf(marker) + marker.length)); } catch { process.exit(1); }
+const ok = result?.db?.status === "up" && result?.valkey?.status === "up" &&
+  Object.entries(result).every(([name, check]) => name === "jwks" || check?.status === "up");
+process.exit(ok ? 0 : 1);'
 
 smoke() {
   STEP=smoke
-  local ready="" status
+  local ready="" status since
   for _ in $(seq 1 60); do
-    if docker exec bos-upgrade-drill-api node -e "$READY_JS" 2>/dev/null; then
+    since=$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)
+    status=$(docker exec bos-upgrade-drill-api node -e "$STATUS_JS" /health/ready 2>/dev/null || echo none)
+    if [[ "$status" == 200 ]]; then
+      ready=1
+      break
+    fi
+    if [[ "$status" == 503 ]] && docker logs --since "$since" bos-upgrade-drill-api 2>&1 | node_json -e "$HEALTH_LOG_JS"; then
       ready=1
       break
     fi
     sleep 2
   done
-  status=$(docker exec bos-upgrade-drill-api node -e "$ME_JS" 2>/dev/null || echo none)
+  status=$(docker exec bos-upgrade-drill-api node -e "$STATUS_JS" /v1/me 2>/dev/null || echo none)
   if [[ -z "$ready" || "$status" != 401 ]]; then
     log "smoke failed: ready=${ready:-no}, /v1/me without a token answered $status"
     docker logs --tail 40 bos-upgrade-drill-api 2>&1 | mask_urls >&2 || true
     exit 1
   fi
   C_SMOKE=true
-  log "smoke passed: db and valkey up, /v1/me without a token is 401"
+  log "smoke passed: db and valkey up (jwks down by design), /v1/me without a token is 401"
 }
 
 scratch_writes() {
