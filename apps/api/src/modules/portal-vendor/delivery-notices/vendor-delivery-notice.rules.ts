@@ -26,10 +26,11 @@ export function noticeProblem(body: CreateVendorDeliveryNoticeBody, today: strin
   if (body.expectedOn !== undefined && body.expectedOn < body.dispatchedOn) {
     return 'The expected date cannot be before the dispatch date';
   }
-  const lineIds = (body.lines ?? []).map((l) => l.poLineId);
-  if (new Set(lineIds).size !== lineIds.length) return 'Each order line can appear once';
-  if (new Set(body.documentIds).size !== body.documentIds.length)
-    return 'Each file can appear once';
+  // Postgres reads a uuid in any case, so ids compare in lower case.
+  const unique = (ids: readonly string[]) =>
+    new Set(ids.map((id) => id.toLowerCase())).size === ids.length;
+  if (!unique((body.lines ?? []).map((l) => l.poLineId))) return 'Each order line can appear once';
+  if (!unique(body.documentIds)) return 'Each file can appear once';
   return null;
 }
 

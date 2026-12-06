@@ -147,18 +147,33 @@ export async function submitDeliveryNoticeAction(
   redirect('/vendor/deliveries?sent=1');
 }
 
+/** The lines of the chosen order, or why they could not be read. */
+export type OrderLinesResult =
+  { lines: VendorDeliveryOrderLines['lines'] } | { lines: []; error: string };
+
 /**
  * The open lines of one of the vendor's orders, for the form. Loaded without a navigation, so choosing an order keeps
- * what the vendor already typed and uploaded. An order that is not theirs or not open gives no lines.
+ * what the vendor already typed and uploaded. A failed read says so, so it never looks like an order with no lines.
  */
-export async function loadOrderLinesAction(
-  purchaseOrderId: string,
-): Promise<VendorDeliveryOrderLines['lines']> {
+export async function loadOrderLinesAction(purchaseOrderId: string): Promise<OrderLinesResult> {
   const session = await vendorSession(HERE);
-  if (!session || !UUID.test(purchaseOrderId)) return [];
+  if (!session) return { lines: [], error: NOT_A_VENDOR };
+  if (!UUID.test(purchaseOrderId)) {
+    return { lines: [], error: 'Choose one of your open purchase orders.' };
+  }
   try {
-    return (await getVendorDeliveryOrderLines(session, purchaseOrderId)).lines;
-  } catch {
-    return [];
+    return { lines: (await getVendorDeliveryOrderLines(session, purchaseOrderId)).lines };
+  } catch (err) {
+    const status = err instanceof ApiError ? err.status : 0;
+    if (status === 404 || status === 409) {
+      return { lines: [], error: 'This purchase order is not open for deliveries.' };
+    }
+    if (status === 403) {
+      return { lines: [], error: 'Your account cannot send delivery notices right now.' };
+    }
+    return {
+      lines: [],
+      error: 'We could not load the lines of this order. Choose it again to try once more.',
+    };
   }
 }

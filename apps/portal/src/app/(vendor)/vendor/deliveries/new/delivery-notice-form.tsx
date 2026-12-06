@@ -57,7 +57,10 @@ export function DeliveryNoticeForm({
   const [expectedOn, setExpectedOn] = useState('');
   const [order, setOrder] = useState(orderId);
   const [orderLines, setOrderLines] = useState(lines);
+  const [linesError, setLinesError] = useState<string | null>(null);
   const [loadingLines, startLoadingLines] = useTransition();
+  // Only the answer for the latest choice counts: an older one arriving late is dropped.
+  const linesRequest = useRef(0);
   const [quantities, setQuantities] = useState<Record<string, string>>({});
   const [slots, setSlots] = useState(1);
   const [documents, setDocuments] = useState<Record<number, string | null>>({});
@@ -79,9 +82,14 @@ export function DeliveryNoticeForm({
     setOrder(id);
     setQuantities({});
     setOrderLines([]);
+    setLinesError(null);
+    const request = ++linesRequest.current;
     if (id === '') return;
     startLoadingLines(async () => {
-      setOrderLines(await loadOrderLinesAction(id));
+      const result = await loadOrderLinesAction(id);
+      if (request !== linesRequest.current) return;
+      setOrderLines(result.lines);
+      setLinesError('error' in result ? result.error : null);
     });
   }
 
@@ -184,6 +192,7 @@ export function DeliveryNoticeForm({
           Loading the order lines...
         </p>
       ) : null}
+      {linesError ? <p role="alert">{linesError}</p> : null}
       {orderLines.length > 0 ? (
         <div className={vendorStyles.tableFrame}>
           <table className={vendorStyles.table}>
