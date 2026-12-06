@@ -46,8 +46,24 @@ describe('AuditExportButton', () => {
     );
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(fetchMock.mock.calls[0]?.[0]).toBe(HREF);
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: 'POST', credentials: 'same-origin' });
     expect(URL.createObjectURL).toHaveBeenCalledOnce();
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('says so when the file cannot be read', async () => {
+    const response = new Response('a,b\n', { headers: { 'content-type': 'text/csv' } });
+    vi.spyOn(response, 'blob').mockRejectedValue(new TypeError('network'));
+    fetchMock.mockResolvedValue(response);
+    const { container } = await mountForm(<AuditExportButton href={HREF} />);
+    await click(exportButton(container));
+    await vi.waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'The download did not start. Check your connection and try again.',
+        expect.anything(),
+      ),
+    );
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
   });
 
   it('shows the refusal text', async () => {
