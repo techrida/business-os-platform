@@ -9,6 +9,7 @@ import {
   approvalRequests,
   approvalSteps,
   delegations,
+  users,
   workflowDefinitions,
 } from '@bos/db';
 import { describe, expect, it } from 'vitest';
@@ -31,7 +32,10 @@ const spec = WorkflowSpecSchema.parse({
   rules: [],
 });
 
-/** A transaction that answers each table's select with a canned row and records every insert. */
+/**
+ * A transaction that answers each table's select with a canned row and records every insert. `users` answers the
+ * eligible-names snapshot that submit records.
+ */
 function fakeTx() {
   const inserts: { table: unknown; values: unknown }[] = [];
   const rowsFor = (table: unknown): unknown[] => {
@@ -39,6 +43,9 @@ function fakeTx() {
       return [{ definitionId: 'def-1', versionId: 'ver-1', spec, status: 'published' }];
     }
     if (table === delegations) return [];
+    if (table === users) {
+      return [{ id: APPROVER, displayName: 'Sita Sharma', avatarDocumentId: null }];
+    }
     if (table === approvalRequests) {
       return [{ documentType: 'quotation', requesterUserId: REQUESTER }];
     }

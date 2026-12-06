@@ -61,7 +61,7 @@
   "noTenant": {
     "apps/api/src/modules/activities/activities.service.ts": 2,
     "apps/api/src/modules/approvals/admin.service.ts": 5,
-    "apps/api/src/modules/approvals/requests.service.ts": 18,
+    "apps/api/src/modules/approvals/requests.service.ts": 17,
     "apps/api/src/modules/approvals/sla.processor.ts": 4,
     "apps/api/src/modules/company-accounts/company-accounts.service.ts": 2,
     "apps/api/src/modules/customers/customers.service.ts": 1,

@@ -17,6 +17,8 @@ need() {
 echo "BOS_E2E_P4=1" >> "$out"
 need BOS_E2E_PO_ID "$(q "select id from app.purchase_orders where number = 'PO-QA-1'")"
 need BOS_E2E_RFQ_PR_ID "$(q "select id from app.purchase_requests where number = 'PR-QA-3'")"
+# P7 S02 rfq-invite-email opens its RFQ from its own request (.github/qa/demo-data-p7.sql), not PR-QA-3.
+need BOS_E2E_S02_RFQ_PR_ID "$(q "select id from app.purchase_requests where number = 'PR-QA-S02'")"
 need BOS_E2E_BILL_ID "$(q "select id from app.vendor_bills where vendor_invoice_no = 'QA-INV-1'")"
 need BOS_E2E_DEPARTMENT_ID "$(q "select id from app.departments where status = 'active' and lower(btrim(name)) = 'operations' limit 1")"
 need BOS_E2E_COST_CENTER_ID "$(q "select id from app.cost_centers where code = 'OPERATIONS' limit 1")"
