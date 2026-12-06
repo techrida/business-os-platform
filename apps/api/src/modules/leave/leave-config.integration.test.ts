@@ -64,4 +64,11 @@ describe('LeaveConfigService', () => {
     world.current.scope = world.scopeA2;
     expect((await world.config.createType(body)).key).toBe('study');
   });
+
+  it('W3 saving or confirming a shipped type sets confirmed', async () => {
+    const id = await typeIdOf(world, world.scopeA1, 'sick');
+    expect((await world.config.getType(id)).confirmed).toBe(false);
+    const saved = await world.config.updateType(id, { expectedVersion: 1, type: {} });
+    expect(saved).toMatchObject({ confirmed: true, confirmedBy: world.userU1, version: 2 });
+  });
 });
