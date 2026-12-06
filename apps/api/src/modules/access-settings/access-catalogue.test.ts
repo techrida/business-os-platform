@@ -1,5 +1,5 @@
 // Pure unit tests for the Access Settings catalogue and plain-language summaries:
-// covers all 126 PERMISSIONS, all 14 ROLE_KEYS, all 9 areas, scope filtering rules (R2, R3),
+// covers every PERMISSIONS key (126 up to P5, then the P7 blocks), all 14 ROLE_KEYS, all 9 areas, scope filtering rules (R2, R3),
 // default-grant validity, and Spec section 9 plain-language vocabulary rules.
 import {
   ACCESS_SETTING_AREA_KEYS,
@@ -337,12 +337,16 @@ describe('access-summaries', () => {
 });
 
 // P5 (US-204 to US-219): the 46 permissions, the customer admin role, and the approval workflows 0224 seeds.
-const P5_PERMISSIONS = PERMISSIONS.slice(PERMISSIONS.indexOf('project.handover.read'));
+/** P5 is the block from `project.handover.read` to `portal.users.manage`; P7 lanes append their blocks after it. */
+const P5_PERMISSIONS = PERMISSIONS.slice(
+  PERMISSIONS.indexOf('project.handover.read'),
+  PERMISSIONS.indexOf('portal.users.manage') + 1,
+);
 
 describe('P5 access catalogue', () => {
-  it('adds exactly 46 permissions, each catalogued and grouped once', () => {
+  it('adds exactly 46 permissions after the first 80, each catalogued and grouped once', () => {
     expect(P5_PERMISSIONS).toHaveLength(46);
-    expect(PERMISSIONS).toHaveLength(80 + 46);
+    expect(PERMISSIONS.indexOf('project.handover.read')).toBe(80);
     for (const permission of P5_PERMISSIONS) {
       expect(PERMISSION_BY_KEY.has(permission), permission).toBe(true);
       expect(
@@ -549,3 +553,4 @@ describe('P5 approval workflows (0224 and 0227 seeds)', () => {
     expect(TIMESHEET_ENTRY_WORKFLOW_SPEC.distinctApprovers).toBe(true);
   });
 });
+
