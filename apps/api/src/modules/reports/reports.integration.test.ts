@@ -408,3 +408,20 @@ describe('totals and currencies', () => {
     expect(values(result)).toEqual(['NPR 100.00', 'USD 5.00']);
   });
 });
+
+describe('errors', () => {
+  it('unknown key, link key and bad grouping', async () => {
+    as(U.boss, roleGrants('management'), scopeA);
+    for (const key of ['nope', 'lost_deals']) {
+      expect(await failure(() => run(key))).toMatchObject({
+        status: 404,
+        code: 'report_not_found',
+      });
+    }
+    expect(await failure(() => run('pipeline', { groupBy: 'status' }))).toEqual({
+      status: 400,
+      code: 'invalid_group_by',
+      details: { allowed: ['stage', 'owner'] },
+    });
+  });
+});
