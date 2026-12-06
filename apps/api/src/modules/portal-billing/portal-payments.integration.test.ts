@@ -749,4 +749,28 @@ describe('payment decision notices (C18)', () => {
     expect(result).toEqual({ reasonShared: false });
     expect(paymentNotify.notifyEmail).not.toHaveBeenCalled();
   });
+
+  it('a notice sent again for a rejection recorded after the switch carries the reason', async () => {
+    const w = await newWorld();
+    await switchNotices(w, true);
+    const { id } = await submitAs(w.me, bodyOf(await cleanProof(w.me)));
+    await rejectAs(w, id, 'Slip unreadable');
+    paymentNotify.notifyEmail.mockClear();
+    const result = await withTx(db, w.scope, seedActor, (tx) =>
+      notifyPaymentDecision(tx, w.scope, paymentNotify as unknown as NotifyService, {
+        paymentId: id,
+        decision: 'rejected',
+      }),
+    );
+    expect(result).toEqual({ reasonShared: true });
+    expect(paymentNotify.notifyEmail).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        data: expect.objectContaining({ reason: 'Slip unreadable' }),
+        dedupeKey: `payment.rejected.email:${id}`,
+      }),
+    );
+    const [item] = await listAs(w.me);
+    expect(item?.rejectionReason).toBe('Slip unreadable');
+  });
 });
