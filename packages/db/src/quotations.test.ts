@@ -225,7 +225,7 @@ beforeAll(async () => {
   // bos_owner owns the database, so it may create the trusted btree_gist extension itself.
 
   owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  app = new Pool({ connectionString: testDb.appUrl, max: 2 });
+  app = new Pool({ connectionString: testDb.appBypassUrl, max: 2 });
 });
 
 afterAll(async () => {
