@@ -3,6 +3,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { APPROVAL_FACTS } from './approval-facts.js';
+import { CURRENCIES } from './money.js';
+import { PO_APPROVED_BANDS } from './procurement.js';
+import { BUDGET_KINDS } from './projects/budgets.js';
+import { CHANGE_REQUEST_PRICING } from './projects/change-requests.js';
 
 describe('APPROVAL_FACTS', () => {
   it.each(Object.entries(APPROVAL_FACTS))('keys are unique within each document type (%s)', (_, list) => {
@@ -19,5 +23,15 @@ describe('APPROVAL_FACTS', () => {
         expect(new Set(values).size, fact.key).toBe(values.length);
       }
     }
+  });
+
+  it.each([
+    ['po_amendment', 'approvedBand', PO_APPROVED_BANDS],
+    ['project_budget', 'budgetKind', BUDGET_KINDS],
+    ['change_request', 'pricing', CHANGE_REQUEST_PRICING],
+    ['tax_invoice', 'currency', CURRENCIES],
+  ] as const)('choice options match the values the submit sends (%s %s)', (type, key, expected) => {
+    const fact = (APPROVAL_FACTS[type] ?? []).find((f) => f.key === key);
+    expect((fact?.options ?? []).map((o) => o.value)).toEqual([...expected]);
   });
 });
