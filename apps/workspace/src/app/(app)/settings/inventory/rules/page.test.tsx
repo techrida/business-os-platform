@@ -1,4 +1,3 @@
-import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -49,7 +48,7 @@ function persona(token: string, roles: string[], ...permissions: string[]): void
   getSession.mockResolvedValue({ accessToken: token, orgKind: 'staff', roles } as Session);
 }
 
-const render = async () => renderToStaticMarkup((await StockRulesPage()) as ReactElement);
+const render = async () => renderToStaticMarkup(await StockRulesPage());
 
 beforeEach(() => {
   vi.clearAllMocks();

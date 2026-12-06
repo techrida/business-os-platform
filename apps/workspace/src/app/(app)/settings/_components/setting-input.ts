@@ -178,6 +178,27 @@ function parseTypedField(key: SettingKey, input: SettingFieldValue): SettingInpu
       const trimmed = input.value.trim();
       return validateAgainstSchema(key, trimmed === '' ? null : trimmed);
     }
+    case 'inventory.adjustment.management_npr': {
+      // Empty means Management approves every adjustment: the API stores it as null.
+      if (input.kind !== 'text') {
+        return {
+          ok: false,
+          message: 'Enter an amount of 0 or more with up to two decimal places.',
+        };
+      }
+      const trimmed = input.value.trim();
+      if (trimmed === '') return validateAgainstSchema(key, null);
+      const result = validateAgainstSchema(key, trimmed);
+      if (result.ok) return result;
+      return {
+        ok: false,
+        message: 'Enter an amount of 0 or more with up to two decimal places.',
+      };
+    }
+    case 'inventory.count.blind_default': {
+      if (input.kind !== 'boolean') return { ok: false, message: 'Choose on or off.' };
+      return validateAgainstSchema(key, input.value);
+    }
     default: {
       if (input.kind !== 'text') return { ok: false, message: 'Enter a valid value.' };
       return validateAgainstSchema(key, input.value.trim());

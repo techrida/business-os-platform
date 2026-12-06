@@ -185,7 +185,7 @@ export const SUPPLY_SETTINGS: readonly SettingsEntry[] = [
     icon: 'settings',
     description: 'Who approves stock adjustments and how counts are done.',
     permission: 'admin.settings.write',
-    ready: false,
+    ready: true,
     group: 'inventory',
     order: 30,
   },
