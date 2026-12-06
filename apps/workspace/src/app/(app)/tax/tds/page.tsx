@@ -45,7 +45,8 @@ export default async function TdsRegistersPage({
 }) {
   const session = await requireStaffSession('/tax/tds');
   const can = await getPermissionCheck(session);
-  const numberSystems = await getNumberSystems();
+  // Started now and awaited after the register read, so the two round trips overlap.
+  const numberSystemsRead = getNumberSystems();
   const params = await searchParams;
   const register: TdsRegister = params.register === 'withheld' ? 'withheld' : 'deducted';
   const from = typeof params.from === 'string' ? params.from : '';
@@ -91,6 +92,7 @@ export default async function TdsRegistersPage({
       error = failureOf(err).message;
     }
   }
+  const numberSystems = await numberSystemsRead;
   return hub(
     <>
       <TabNav
