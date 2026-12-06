@@ -180,6 +180,8 @@ test('readiness is judged from the API health log: db and valkey up, nothing but
     'other down',
   );
   assert.equal(judge(line({ valkey: up, jwks: jwksDown })), 1, 'db missing');
+  assert.equal(judge(line({ db: up, valkey: up, jwks: up })), 1, 'a 503 with jwks up');
+  assert.equal(judge(line({ db: up, valkey: up })), 1, 'jwks missing');
   assert.equal(judge('{"level":"info","msg":"started"}\n'), 1, 'no health line');
   assert.equal(
     judge('{"level":"error","msg":"Health Check has failed! {not json"}\n'),
