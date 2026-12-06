@@ -1,0 +1,209 @@
+// The weekly restore drill (X-G02): the scheduler's backup heartbeat, the timer installer, and the drill's flags,
+// results folder and Valkey publishing.
+// Real: infra/backup/backup-scheduler.sh, restore-drill.sh, install-drill-timer.sh, backup.sh, files-backup.sh and
+// scripts/bos-dc.sh, run in a bundle-shaped temp dir. Faked: docker, redis-cli, systemctl, pg_isready, gosu, sleep.
+// Run with: node --test tools/release/restore-drill-schedule.test.mjs
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+
+const REPO = path.join(import.meta.dirname, '..', '..');
+const COMPOSE_FILES = [
+  'compose.yaml',
+  'compose.prod.yaml',
+  'compose.edge.yaml',
+  'compose.release.yaml',
+];
+
+let root;
+let bundle;
+let fakeBin;
+let callDir;
+let toolDir;
+let envPath;
+
+function put(dir, rel, text, mode = 0o644) {
+  const p = path.join(dir, rel);
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, text);
+  fs.chmodSync(p, mode);
+}
+// The real script with its real mode, when it exists.
+function copyReal(rel, dir, destRel) {
+  const src = path.join(REPO, rel);
+  if (!fs.existsSync(src)) return;
+  put(dir, destRel, fs.readFileSync(src), fs.statSync(src).mode & 0o777);
+}
+
+before(() => {
+  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bos-restore-drill-schedule-')));
+  bundle = path.join(root, 'bos-release-v9.9.9');
+  for (const f of COMPOSE_FILES) put(bundle, `compose/${f}`, 'services: {}\n');
+  copyReal('infra/scripts/bos-dc.sh', bundle, 'scripts/bos-dc.sh');
+  for (const s of ['backup.sh', 'restore-drill.sh', 'files-backup.sh', 'install-drill-timer.sh'])
+    copyReal(`infra/backup/${s}`, bundle, `backup/${s}`);
+
+  envPath = path.join(root, 'etc', 'bos.env');
+  put(root, 'etc/bos.env', "POSTGRES_PASSWORD=x\nRESTIC_PASSWORD='synthetic'\n", 0o600);
+
+  fakeBin = path.join(root, 'bin');
+  callDir = path.join(root, 'calls');
+  toolDir = path.join(root, 'tools');
+  put(
+    fakeBin,
+    'docker',
+    [
+      '#!/usr/bin/env bash',
+      'if [ "$*" = "compose version --short" ]; then echo 2.24.4; exit 0; fi',
+      'n=$(ls "$FAKE_DOCKER_CALLS" | grep -c "^[0-9]*$")',
+      'printf "%s\\0" "$@" > "$FAKE_DOCKER_CALLS/$n"',
+      'has_exec=""; has_valkey=""; has_drill=""; inner=""; files=""',
+      'for a in "$@"; do',
+      '  [[ $a == exec ]] && has_exec=1',
+      '  [[ $a == valkey ]] && has_valkey=1',
+      '  [[ $a == restore-drill ]] && has_drill=1',
+      '  [[ $a == *"pgbackrest --stanza=bos"* ]] && inner=1',
+      '  [[ $a == *"restic --no-lock"* ]] && files=1',
+      '  [[ $a == --services && ${FAKE_NO_POSTGRES:-} != 1 ]] && echo postgres',
+      '  [[ $a == *clock_timestamp* ]] && echo "${FAKE_NOW:-2026-12-07 04:00:01.000000+00}"',
+      'done',
+      'if [[ -n $has_exec && -n $has_valkey ]]; then cat > "$FAKE_DOCKER_CALLS/stdin-$n"; echo OK; exit 0; fi',
+      'if [[ -n $inner && -n $has_drill ]]; then',
+      '  [[ -n ${FAKE_INNER_OUT:-} ]] && cat "$FAKE_INNER_OUT"',
+      '  exit "${FAKE_INNER_EXIT:-0}"',
+      'fi',
+      'if [[ -n $files && -n ${FAKE_FILES_OUT:-} ]]; then cat "$FAKE_FILES_OUT"; fi',
+      'exit 0',
+      '',
+    ].join('\n'),
+    0o755,
+  );
+  put(fakeBin, 'sleep', '#!/bin/sh\nexit 0\n', 0o755);
+});
+
+after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+// Fresh fake redis-cli and systemctl: each call writes its argv (NUL-separated) to one file; redis-cli also writes
+// whether REDISCLI_AUTH was set, and its value.
+function writeTools() {
+  fs.rmSync(toolDir, { recursive: true, force: true });
+  for (const name of ['redis-cli', 'systemctl']) {
+    put(
+      toolDir,
+      `bin/${name}`,
+      [
+        '#!/usr/bin/env bash',
+        `d="${toolDir}/${name}-calls"; mkdir -p "$d"`,
+        'n=$(ls "$d" | grep -c "^[0-9]*$")',
+        'printf "%s\\0" "$@" > "$d/$n"',
+        name === 'redis-cli'
+          ? 'printf "%s|%s" "${REDISCLI_AUTH+set}" "${REDISCLI_AUTH:-}" > "$d/auth-$n"; echo "${FAKE_REDIS_REPLY:-OK}"'
+          : 'exit 0',
+        '',
+      ].join('\n'),
+      0o755,
+    );
+  }
+}
+
+function toolCalls(name) {
+  const d = path.join(toolDir, `${name}-calls`);
+  if (!fs.existsSync(d)) return [];
+  return fs
+    .readdirSync(d)
+    .filter((f) => /^\d+$/.test(f))
+    .sort((a, b) => Number(a) - Number(b))
+    .map((f) => ({
+      argv: fs.readFileSync(path.join(d, f), 'utf8').split('\0').slice(0, -1),
+      auth: name === 'redis-cli' ? fs.readFileSync(path.join(d, `auth-${f}`), 'utf8') : null,
+    }));
+}
+
+// Runs a script with bash from an unrelated working directory. Returns the result, every recorded docker argv, and
+// the stdin of each docker call that had one recorded (by call index).
+function run(script, args, env = {}) {
+  fs.rmSync(callDir, { recursive: true, force: true });
+  fs.mkdirSync(callDir);
+  writeTools();
+  const r = spawnSync('bash', [script, ...args], {
+    cwd: os.tmpdir(),
+    encoding: 'utf8',
+    env: {
+      PATH: `${path.join(toolDir, 'bin')}:${fakeBin}:${process.env.PATH}`,
+      HOME: process.env.HOME ?? root,
+      FAKE_DOCKER_CALLS: callDir,
+      ...env,
+    },
+  });
+  const names = fs.readdirSync(callDir);
+  const calls = names
+    .filter((f) => /^\d+$/.test(f))
+    .sort((a, b) => Number(a) - Number(b))
+    .map((f) => fs.readFileSync(path.join(callDir, f), 'utf8').split('\0').slice(0, -1));
+  const stdin = {};
+  for (const f of names.filter((n) => n.startsWith('stdin-')))
+    stdin[Number(f.slice(6))] = fs.readFileSync(path.join(callDir, f), 'utf8');
+  return { ...r, calls, stdin };
+}
+
+const lastLine = (s) => s.trim().split('\n').at(-1);
+
+// ---- the scheduler's backup heartbeat (K1-K3) ------------------------------------------------------------------
+
+function scheduler(backupExit) {
+  const dir = path.join(root, `scheduler-${backupExit}`);
+  copyReal('infra/backup/backup-scheduler.sh', dir, 'scheduler.sh');
+  put(dir, 'pg_isready', '#!/bin/sh\nexit 0\n', 0o755);
+  put(dir, 'gosu', '#!/bin/sh\nshift\nexec "$@"\n', 0o755);
+  put(dir, 'backup.sh', `exit ${backupExit}\n`);
+  put(dir, 'files-backup.sh', 'echo "files:$1"\n');
+  put(dir, 'sleep', '#!/bin/sh\nkill -TERM "$PPID"\n', 0o755);
+  put(dir, 'valkey_password', 'pw-sentinel');
+  return dir;
+}
+
+function runScheduler(dir, env = {}) {
+  return run(path.join(dir, 'scheduler.sh'), [], {
+    PATH: `${path.join(toolDir, 'bin')}:${dir}:${process.env.PATH}`,
+    VALKEY_PASSWORD_FILE: path.join(dir, 'valkey_password'),
+    ...env,
+  });
+}
+
+test('the scheduler records each successful backup in Valkey, with the password kept off argv', () => {
+  const r = runScheduler(scheduler(0));
+  const calls = toolCalls('redis-cli');
+  assert.equal(calls.length, 2, r.stderr);
+  for (const [i, kind] of ['database', 'files'].entries()) {
+    const [h, host, set, key, value, ...rest] = calls[i].argv;
+    assert.deepEqual([h, host, set, key, rest], [
+      '-h',
+      'valkey',
+      'SET',
+      `bos:ops:backup-last-success:${kind}`,
+      [],
+    ]);
+    assert.match(value, /^\d+$/);
+    assert.equal(calls[i].auth, 'set|pw-sentinel');
+    assert.ok(!calls[i].argv.some((a) => a.includes('pw-sentinel')));
+  }
+  assert.match(r.stderr, /recorded the database backup time/);
+});
+
+test('a failed database backup records nothing for the database', () => {
+  const r = runScheduler(scheduler(1));
+  const calls = toolCalls('redis-cli');
+  assert.equal(calls.length, 1, r.stderr);
+  assert.equal(calls[0].argv[3], 'bos:ops:backup-last-success:files');
+  assert.match(r.stderr, /FAILED/);
+});
+
+test('a Valkey failure is a warning and the files backup still runs', () => {
+  const r = runScheduler(scheduler(0), { FAKE_REDIS_REPLY: '(error) NOAUTH' });
+  assert.match(r.stderr, /WARNING: could not record the database backup time/);
+  assert.match(r.stdout, /files:backup/);
+  assert.doesNotMatch(r.stderr, /NOAUTH/);
+});
