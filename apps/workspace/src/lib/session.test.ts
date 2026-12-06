@@ -131,7 +131,14 @@ describe('createSession', () => {
     const id = await createSession(BASE);
     expect(id).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(Buffer.from(id, 'base64url')).toHaveLength(32);
-    expect(await stored(id)).toEqual({ ...BASE, createdAt: T0_SECONDS, lastSeenAt: T0_SECONDS });
+    expect(await stored(id)).toEqual({
+      ...BASE,
+      createdAt: T0_SECONDS,
+      lastSeenAt: T0_SECONDS,
+      app: 'workspace',
+      ip: null,
+      userAgent: null,
+    });
     expect(await redis.ttl(keyFor(id))).toBe(IDLE_SECONDS);
   });
 
@@ -712,6 +719,39 @@ describe("sign-out mark (an admin ends all of a person's sessions)", () => {
     });
     await expect(getSession()).rejects.toBeInstanceOf(SessionUnavailableError);
     expect(await stored(id)).not.toBeNull();
+  });
+});
+
+describe('session index and revoke key (C08)', () => {
+  const INDEX = 'bos:sessions:user-1';
+  const sha256Hex = (value: string) => createHash('sha256').update(value).digest('hex');
+
+  it("sign-in stores app, ip and user agent and adds the session to the person's index", async () => {
+    const id = await createSession(BASE, { ip: '10.0.0.7', userAgent: 'x'.repeat(600) });
+    const record = await stored(id);
+    expect(record).toMatchObject({ app: 'workspace', ip: '10.0.0.7' });
+    expect(record?.userAgent).toHaveLength(500);
+    expect(await redis.smembers(INDEX)).toEqual([`workspace:${sha256Hex(id)}`]);
+    expect(await redis.ttl(INDEX)).toBe(86400);
+  });
+
+  it("drops this app's stale index members at sign-in and leaves the portal's alone", async () => {
+    await redis.sadd(INDEX, `workspace:${'f'.repeat(64)}`, `portal:${'e'.repeat(64)}`);
+    const id = await createSession(BASE);
+    expect((await redis.smembers(INDEX)).sort()).toEqual([
+      `portal:${'e'.repeat(64)}`,
+      `workspace:${sha256Hex(id)}`,
+    ]);
+  });
+
+  it('ends a session whose revoke key exists, on the next read, and deletes its record', async () => {
+    const other = await createSession(BASE);
+    const id = await signedIn();
+    await redis.set(`bos:sess-revoked:${sha256Hex(id)}`, '2026-11-08T12:00:00.000Z');
+    expect(await getSession()).toBeNull();
+    expect(await stored(id)).toBeNull();
+    jar.values.set(SESSION_COOKIE, other);
+    expect(await getSession()).not.toBeNull();
   });
 });
 
