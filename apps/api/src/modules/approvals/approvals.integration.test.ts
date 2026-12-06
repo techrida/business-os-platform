@@ -3243,4 +3243,16 @@ describe('X-W04 groups, delegations and eligible names', () => {
       await admin.revokeDelegation(delegation.id);
     }
   });
+
+  it('N2 a blocked submit stores its steps with nobody eligible', async () => {
+    me = U.founder;
+    roles.accountant = [];
+    const { requestId, status } = await submit();
+    expect(status).toBe('blocked');
+    const [row] = await db
+      .select({ s: approvalRequests.eligibleSnapshot })
+      .from(approvalRequests)
+      .where(eq(approvalRequests.id, requestId));
+    expect((row?.s as { steps: unknown[] } | null)?.steps[0]).toEqual({ seq: 1, eligible: [] });
+  });
 });
