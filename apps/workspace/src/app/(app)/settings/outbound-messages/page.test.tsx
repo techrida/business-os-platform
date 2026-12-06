@@ -65,9 +65,8 @@ const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&
 
 /** The `aria-checked` of the checkbox whose label reads `label`. */
 function checkedOf(html: string, label: string): string | undefined {
-  const forId = html.match(
-    new RegExp(`<label[^>]*for="([^"]+)"[^>]*>${escapeRegExp(label)}</label>`),
-  )?.[1];
+  const pattern = `<label[^>]*for="([^"]+)"[^>]*><button[^>]*>(?:(?!</button>).)*</button><input[^>]*/>${escapeRegExp(label)}</label>`;
+  const forId = html.match(new RegExp(pattern))?.[1];
   if (!forId) return undefined;
   const box = html.match(new RegExp(`<button[^>]*id="${escapeRegExp(forId)}"[^>]*>`))?.[0];
   return box?.match(/aria-checked="([^"]+)"/)?.[1];
