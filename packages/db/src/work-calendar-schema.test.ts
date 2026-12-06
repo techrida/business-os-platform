@@ -175,4 +175,42 @@ describe('0375 and src/schema/work-calendar.ts', () => {
     const rls = await checkRls(owner);
     expect(rls, describeRlsViolations(rls)).toEqual([]);
   });
+
+  it('one holiday per date and audience; one default calendar; one year row', async () => {
+    const s = await newCalendar();
+    const insertHoliday = (audience: string) =>
+      inTx(app, s, (c) =>
+        c.query(
+          `INSERT INTO app.holidays (tenant_id, organization_id, calendar_id, holiday_date, name, audience, bs_year, created_by)
+           VALUES ($1, $2, $3, DATE '2026-12-08', 'Test Holiday', $4, 2083, $5)`,
+          [s.tenantId, s.organizationId, s.calendarId, audience, s.userId],
+        ),
+      );
+    const insertYear = () =>
+      inTx(app, s, (c) =>
+        c.query(
+          `INSERT INTO app.holiday_years (tenant_id, organization_id, calendar_id, bs_year) VALUES ($1, $2, $3, 2083)`,
+          [s.tenantId, s.organizationId, s.calendarId],
+        ),
+      );
+    await insertHoliday('all');
+    await expect(insertHoliday('all')).rejects.toMatchObject({
+      code: '23505',
+      constraint: 'holidays_tenant_org_calendar_date_audience_unique',
+    });
+    await expect(insertHoliday('female')).resolves.toBeDefined();
+    await expect(
+      inTx(app, s, (c) =>
+        c.query(
+          `INSERT INTO app.work_calendars (tenant_id, organization_id, name, is_default) VALUES ($1, $2, 'Second', true)`,
+          [s.tenantId, s.organizationId],
+        ),
+      ),
+    ).rejects.toMatchObject({ code: '23505', constraint: 'work_calendars_one_default_per_entity' });
+    await insertYear();
+    await expect(insertYear()).rejects.toMatchObject({
+      code: '23505',
+      constraint: 'holiday_years_tenant_org_calendar_bs_year_unique',
+    });
+  });
 });
