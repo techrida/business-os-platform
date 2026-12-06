@@ -268,3 +268,36 @@ describe('E3 each field group is present only with its grant', () => {
     expect(dto).not.toHaveProperty('dateOfBirth');
   });
 });
+
+describe('E4 activate needs a join date; suspend, resume and wrong moves', () => {
+  it('moves onboarding to active to suspended and back, and refuses the rest', async () => {
+    const created = await service.create(minimalBody('E-0400'), randomUUID());
+    expect(
+      await refusal(() => service.activate(created.id, { expectedVersion: created.version! })),
+    ).toMatchObject({ status: 409, code: 'join_date_required' });
+
+    const dated = await service.update(created.id, {
+      expectedVersion: created.version!,
+      employee: { joinDate: '2026-12-01' },
+    });
+    const active = await service.activate(created.id, { expectedVersion: dated.version! });
+    expect(active.status).toBe('active');
+
+    expect(
+      (await refusal(() => service.suspend(created.id, { expectedVersion: active.version! })))
+        .status,
+    ).toBe(400);
+    const suspended = await service.suspend(created.id, {
+      expectedVersion: active.version!,
+      reason: 'Under review',
+    });
+    expect(suspended).toMatchObject({ status: 'suspended', suspendReason: 'Under review' });
+
+    const resumed = await service.resume(created.id, { expectedVersion: suspended.version! });
+    expect(resumed).toMatchObject({ status: 'active', suspendReason: null });
+
+    expect(
+      await refusal(() => service.resume(created.id, { expectedVersion: resumed.version! })),
+    ).toMatchObject({ status: 409, code: 'employee_status_invalid' });
+  });
+});
