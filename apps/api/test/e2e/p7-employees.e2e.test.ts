@@ -1,4 +1,4 @@
-// The employee record over the wire (P7 unit H02, tests X1 to X4): the real AppModule registers the routes, the token
+// The employee record over the wire (P7 unit H02, tests X1 to X5): the real AppModule registers the routes, the token
 // and route grants decide who may call them, an audit-only reader gets none of an employee's values back, and an
 // identity number needs a fresh sign-in (the ID token in `x-bos-id-token`, verified against the issuer's JWKS) to
 // set and to reveal.
@@ -205,5 +205,76 @@ describe('employee routes in the real app', () => {
       .set('x-bos-id-token', idToken);
     expect(reveal.status, show(reveal)).toBe(200);
     expect(reveal.body).toEqual({ value: '123456789' });
+  });
+
+  it('X5 a reveal without a fresh sign-in is refused and audits nothing', async () => {
+    const founder = await auth('founder');
+    const created = await createEmployee(founder);
+    const freshToken = await idTokenFor('founder');
+    const identifierPath = `/v1/employees/${created.id}/identifiers/pan`;
+    const set = await t
+      .http()
+      .put(identifierPath)
+      .set('authorization', founder)
+      .set('x-bos-id-token', freshToken)
+      .send({ value: '123456789' });
+    expect(set.status, show(set)).toBe(200);
+    const account = await t
+      .http()
+      .post(`/v1/employees/${created.id}/bank-accounts`)
+      .set('authorization', founder)
+      .set('idempotency-key', randomUUID())
+      .set('x-bos-id-token', freshToken)
+      .send({
+        bankName: 'Nabil Bank',
+        accountName: 'Anita Break',
+        accountNumber: '0012 3456 7890',
+        isPrimary: true,
+      });
+    expect(account.status, show(account)).toBe(201);
+    const accountId = (account.body as { id: string }).id;
+
+    // Signed in longer ago than the step-up window (300 s by default).
+    const staleToken = await t.issuer.mintIdToken({
+      sub: world.personas.founder.sub,
+      authTime: Math.floor(Date.now() / 1000) - 600,
+      audience: CLIENT_ID,
+    });
+    const reveals = [
+      { path: `${identifierPath}/reveal`, action: 'employee.identifier.revealed' },
+      {
+        path: `/v1/employees/${created.id}/bank-accounts/${accountId}/reveal`,
+        action: 'employee.bank.revealed',
+      },
+    ];
+    const revealEvents = async (action: string): Promise<number> => {
+      const res = await t
+        .http()
+        .get('/v1/audit')
+        .query({ action, limit: 500 })
+        .set('authorization', founder);
+      expect(res.status, show(res)).toBe(200);
+      return (res.body as { items: unknown[] }).items.length;
+    };
+
+    for (const { path, action } of reveals) {
+      const before = await revealEvents(action);
+      for (const idToken of [undefined, staleToken]) {
+        const req = t.http().post(path).set('authorization', founder);
+        const res = idToken === undefined ? await req : await req.set('x-bos-id-token', idToken);
+        expect(res.status, `${path} ${show(res)}`).toBe(401);
+        expect(ErrorBodySchema.parse(res.body).error.code).toBe('step_up_required');
+      }
+      expect(await revealEvents(action), path).toBe(before);
+
+      // The count moves on a real reveal, so the equality above is not vacuous.
+      const ok = await t
+        .http()
+        .post(path)
+        .set('authorization', founder)
+        .set('x-bos-id-token', freshToken);
+      expect(ok.status, show(ok)).toBe(200);
+      expect(await revealEvents(action), path).toBe(before + 1);
+    }
   });
 });
