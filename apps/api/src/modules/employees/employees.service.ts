@@ -2,26 +2,42 @@
 // with no login, keep their record when the login goes, and come back as a new record on rehire. Reads open a lazy
 // (read-only) transaction; every query names the tenant and the entity through scoped(). The lookups for other units
 // take the caller's transaction and never open their own.
-import type {
-  CreateEmployeeBody,
-  EmployeeDto,
-  EmployeeListItemDto,
-  EmployeeStatusMoveBody,
-  LinkEmployeeUserBody,
-  ListEmployeesQuery,
-  RecordEmployeeExitBody,
-  RehireEmployeeBody,
-  UpdateEmployeeBody,
-  UpdateEmployeePersonalBody,
+import {
+  EmergencyContactSchema,
+  EmployeeAddressSchema,
+  type CreateEmployeeBody,
+  type EmployeeDto,
+  type EmployeeListItemDto,
+  type EmployeeStatusMoveBody,
+  type LinkEmployeeUserBody,
+  type ListEmployeesQuery,
+  type RecordEmployeeExitBody,
+  type RehireEmployeeBody,
+  type UpdateEmployeeBody,
+  type UpdateEmployeePersonalBody,
 } from '@bos/contracts';
-import type { employees } from '@bos/db';
-import { Inject, Injectable } from '@nestjs/common';
+import {
+  departments,
+  employeeIdentifiers,
+  employees,
+  idpOrgs,
+  scoped,
+  userEntities,
+  users,
+} from '@bos/db';
+import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { and, asc, count, eq, exists, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
+import type { ZodType } from 'zod';
 
 import { AuditService } from '../../platform/audit/audit.service';
+import { can } from '../../platform/authz/can';
 import type { Principal } from '../../platform/authz/principal';
 import { DB, type Db } from '../../platform/db/db.module';
-import type { DbTransaction, TxOptions, TxScope } from '../../platform/db/tx';
+import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
+import { withTx, type DbTransaction, type TxOptions, type TxScope } from '../../platform/db/tx';
+import { escapeLike } from '../../platform/list';
 import { EmployeesCaller } from './employees.caller';
+import { displayNameOf, employeeResource } from './employees.rules';
 
 /** A read: never writes an audited row, so it does not take the tenant's audit lock (tx.ts:30-37). */
 const READ_TX: TxOptions = { audit: 'lazy' };
@@ -39,6 +55,42 @@ export interface EmployeeRef {
 }
 export type EmployeeRow = typeof employees.$inferSelect;
 
+const employeeNotFound = () =>
+  new NotFoundException({ code: 'not_found', message: 'Employee not found' });
+
+const ALREADY_LINKED = 'This login already belongs to another employee record';
+
+/** The keys of a partial body that were sent; a key sent as null stays (it writes NULL). */
+function sentKeys<T extends object>(body: T): { [K in keyof T]?: Exclude<T[K], undefined> } {
+  return Object.fromEntries(Object.entries(body).filter(([, value]) => value !== undefined)) as {
+    [K in keyof T]?: Exclude<T[K], undefined>;
+  };
+}
+
+/** A jsonb value parsed with its contract schema; a value that fails the parse reads as null. */
+function parsedOrNull<T>(schema: ZodType<T>, value: unknown): T | null {
+  if (value === null || value === undefined) return null;
+  const parsed = schema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+/** A 23505 on one of the two employee unique keys becomes its 409; anything else is rethrown. */
+async function mapUniqueViolation<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    const pg = (error as { cause?: { code?: string; constraint?: string } }).cause;
+    if (pg?.code === '23505' && pg.constraint === 'employees_tenant_org_employee_no_unique')
+      throw new ConflictException({
+        code: 'employee_no_taken',
+        message: 'This employee number is already used in this company',
+      });
+    if (pg?.code === '23505' && pg.constraint === 'employees_tenant_org_user_live_unique')
+      throw new ConflictException({ code: 'user_already_linked', message: ALREADY_LINKED });
+    throw error;
+  }
+}
+
 @Injectable()
 export class EmployeesService {
   constructor(
@@ -50,61 +102,332 @@ export class EmployeesService {
   // For other units and lanes (ledger api.md 4d): the caller opens the transaction.
 
   /** The live (not exited) record of a login in the entity, or null. */
-  employeeForUser(tx: DbTransaction, scope: TxScope, userId: string): Promise<EmployeeRef | null> {
-    throw new Error('not implemented');
+  async employeeForUser(
+    tx: DbTransaction,
+    scope: TxScope,
+    userId: string,
+  ): Promise<EmployeeRef | null> {
+    const [row] = await tx
+      .select()
+      .from(employees)
+      .where(
+        scoped(scope).where(
+          employees,
+          and(eq(employees.userId, userId), ne(employees.status, 'exited')),
+        ),
+      )
+      .limit(1);
+    return row ? this.toRef(row) : null;
   }
 
   /** As employeeForUser; 409 `no_employee_record` when there is none. */
-  requireEmployeeForUser(tx: DbTransaction, scope: TxScope, userId: string): Promise<EmployeeRef> {
-    throw new Error('not implemented');
+  async requireEmployeeForUser(
+    tx: DbTransaction,
+    scope: TxScope,
+    userId: string,
+  ): Promise<EmployeeRef> {
+    const ref = await this.employeeForUser(tx, scope, userId);
+    if (ref === null)
+      throw new ConflictException({
+        code: 'no_employee_record',
+        message: 'There is no employee record for this person in this company',
+      });
+    return ref;
   }
 
   /** The record by id; 404 when it is not in the entity. */
-  getEmployeeRef(tx: DbTransaction, scope: TxScope, employeeId: string): Promise<EmployeeRef> {
-    throw new Error('not implemented');
+  async getEmployeeRef(
+    tx: DbTransaction,
+    scope: TxScope,
+    employeeId: string,
+  ): Promise<EmployeeRef> {
+    const row = await this.findRow(tx, scope, employeeId, false);
+    if (row === null) throw employeeNotFound();
+    return this.toRef(row);
   }
 
   /** `SELECT ... FOR UPDATE` on the record (404 when missing): the per-employee mutex of the bank-account writes. */
-  lockEmployee(tx: DbTransaction, scope: TxScope, employeeId: string): Promise<void> {
-    throw new Error('not implemented');
+  async lockEmployee(tx: DbTransaction, scope: TxScope, employeeId: string): Promise<void> {
+    const row = await this.findRow(tx, scope, employeeId, true);
+    if (row === null) throw employeeNotFound();
   }
 
   // For this unit's controllers and the other two services.
 
-  findRow(
+  async findRow(
     tx: DbTransaction,
     scope: TxScope,
     employeeId: string,
     lock: boolean,
   ): Promise<EmployeeRow | null> {
-    throw new Error('not implemented');
+    const query = tx
+      .select()
+      .from(employees)
+      .where(scoped(scope).where(employees, eq(employees.id, employeeId)));
+    const [row] = lock ? await query.for('update') : await query;
+    return row ?? null;
   }
 
   /** The DTO with only the field groups the caller may read (absent, not null). */
-  toDto(tx: DbTransaction, principal: Principal, row: EmployeeRow): Promise<EmployeeDto> {
-    throw new Error('not implemented');
+  async toDto(tx: DbTransaction, principal: Principal, row: EmployeeRow): Promise<EmployeeDto> {
+    const ref = employeeResource(row);
+    const canRead = can(principal, 'employee.read', ref).allowed;
+    const canPersonal = can(principal, 'employee.personal.read', ref).allowed;
+    const canIds = can(principal, 'employee.identifier.read', ref).allowed;
+
+    const dto: EmployeeDto = {
+      id: row.id,
+      displayName: displayNameOf(row),
+      legalName: row.legalName,
+      preferredName: row.preferredName,
+      positionTitle: null,
+      ...(await this.departmentOf(tx, row)),
+      manager: null,
+    };
+    if (canRead) {
+      Object.assign(dto, {
+        employeeNo: row.employeeNo,
+        userId: row.userId,
+        workEmail: row.workEmail,
+        workPhone: row.workPhone,
+        employmentType: row.employmentType,
+        status: row.status,
+        joinDate: row.joinDate,
+        probationEndDate: row.probationEndDate,
+        confirmedOn: row.confirmedOn,
+        exitDate: row.exitDate,
+        exitReason: row.exitReason,
+        suspendReason: row.suspendReason,
+        recordComplete: row.recordComplete,
+        previousEmployeeId: row.previousEmployeeId,
+        loginActive: await this.loginActiveOf(tx, row),
+        departmentMismatch: false,
+        version: row.version,
+        updatedAt: row.updatedAt.toISOString(),
+      } satisfies Partial<EmployeeDto>);
+    }
+    if (canPersonal) {
+      Object.assign(dto, {
+        gender: row.gender,
+        dateOfBirth: row.dateOfBirth,
+        personalEmail: row.personalEmail,
+        personalPhone: row.personalPhone,
+        currentAddress: parsedOrNull(EmployeeAddressSchema, row.currentAddress),
+        permanentAddress: parsedOrNull(EmployeeAddressSchema, row.permanentAddress),
+        emergencyContact: parsedOrNull(EmergencyContactSchema, row.emergencyContact),
+        personalPurgedAt: row.personalPurgedAt?.toISOString() ?? null,
+      } satisfies Partial<EmployeeDto>);
+    }
+    if (canIds) {
+      const t = employeeIdentifiers;
+      const rows = await tx
+        .select({ kind: t.kind, last4: t.last4, purgedAt: t.purgedAt, updatedAt: t.updatedAt })
+        .from(t)
+        .where(
+          scoped({ tenantId: row.tenantId, organizationId: row.organizationId }).where(
+            t,
+            eq(t.employeeId, row.id),
+          ),
+        )
+        .orderBy(asc(t.kind));
+      dto.identifiers = rows.map((r) => ({
+        kind: r.kind,
+        last4: r.last4,
+        purged: r.purgedAt !== null,
+        updatedAt: r.updatedAt.toISOString(),
+      }));
+    }
+    return dto;
   }
 
   // Routes.
 
-  list(query: ListEmployeesQuery): Promise<{ items: EmployeeListItemDto[]; total: number }> {
-    throw new Error('not implemented');
+  async list(query: ListEmployeesQuery): Promise<{ items: EmployeeListItemDto[]; total: number }> {
+    const { scope, actor, principal } = this.caller.current();
+    // There are no positions or manager rows before H03; H03 replaces this.
+    if (query.positionId !== undefined || query.managerEmployeeId !== undefined)
+      return { items: [], total: 0 };
+
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const conditions: (SQL | undefined)[] = [];
+        const grant = principal.grants.get('employee.read');
+        if (grant === 'own')
+          conditions.push(
+            or(eq(employees.status, 'active'), eq(employees.userId, principal.userId)),
+          );
+        else if (grant !== 'all') conditions.push(eq(employees.status, 'active'));
+
+        if (query.q !== undefined) {
+          const p = `%${escapeLike(query.q)}%`;
+          conditions.push(
+            or(
+              ilike(employees.legalName, p),
+              ilike(employees.preferredName, p),
+              ilike(employees.employeeNo, p),
+            ),
+          );
+        }
+        if (query.status !== undefined && query.status.length > 0)
+          conditions.push(inArray(employees.status, query.status));
+        if (query.departmentId !== undefined)
+          conditions.push(
+            exists(
+              tx
+                .select({ one: sql`1` })
+                .from(userEntities)
+                .where(
+                  and(
+                    eq(userEntities.tenantId, employees.tenantId),
+                    eq(userEntities.organizationId, employees.organizationId),
+                    eq(userEntities.userId, employees.userId),
+                    eq(userEntities.departmentId, query.departmentId),
+                  ),
+                ),
+            ),
+          );
+        if (query.incomplete === 'true') conditions.push(eq(employees.recordComplete, false));
+
+        const where = scoped(scope).where(employees, and(...conditions));
+        const [counted] = await tx.select({ total: count() }).from(employees).where(where);
+        const rows = await tx
+          .select()
+          .from(employees)
+          .where(where)
+          .orderBy(asc(employees.legalName), asc(employees.id))
+          .limit(query.limit)
+          .offset(query.offset);
+
+        const items: EmployeeListItemDto[] = [];
+        for (const row of rows) {
+          const item: EmployeeListItemDto = {
+            id: row.id,
+            displayName: displayNameOf(row),
+            positionTitle: null,
+            ...(await this.departmentOf(tx, row)),
+            manager: null,
+          };
+          if (can(principal, 'employee.read', employeeResource(row)).allowed)
+            Object.assign(item, {
+              status: row.status,
+              employeeNo: row.employeeNo,
+              userId: row.userId,
+              recordComplete: row.recordComplete,
+            } satisfies Partial<EmployeeListItemDto>);
+          items.push(item);
+        }
+        return { items, total: counted?.total ?? 0 };
+      },
+      READ_TX,
+    );
   }
 
-  get(id: string): Promise<EmployeeDto> {
-    throw new Error('not implemented');
+  async get(id: string): Promise<EmployeeDto> {
+    const { scope, actor, principal } = this.caller.current();
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const row = await this.findRow(tx, scope, id, false);
+        if (row === null) throw employeeNotFound();
+        // A directory reader sees active people only.
+        if (
+          !can(principal, 'employee.read', employeeResource(row)).allowed &&
+          row.status !== 'active'
+        )
+          throw employeeNotFound();
+        return await this.toDto(tx, principal, row);
+      },
+      READ_TX,
+    );
   }
 
-  create(body: CreateEmployeeBody, idempotencyKey: string): Promise<EmployeeDto> {
-    throw new Error('not implemented');
+  /**
+   * The replay stores only the new id; the DTO is built after withIdempotency from a fresh read under the caller's
+   * current grants, on the first call and on a replay alike (review outcome 1).
+   */
+  async create(body: CreateEmployeeBody, idempotencyKey: string): Promise<EmployeeDto> {
+    const { scope, actor, principal } = this.caller.current();
+    return mapUniqueViolation(() =>
+      withTx(this.db, scope, actor, async (tx) => {
+        const done = await withIdempotency(
+          tx,
+          {
+            command: 'employee.create',
+            key: idempotencyKey,
+            body: { body, organizationId: scope.organizationId },
+          },
+          async () => {
+            const userId = body.userId ?? null;
+            if (userId !== null) await this.assertLinkable(tx, scope, userId, null);
+            const [row] = await tx
+              .insert(employees)
+              .values({
+                tenantId: scope.tenantId,
+                organizationId: scope.organizationId,
+                employeeNo: body.employeeNo,
+                legalName: body.legalName,
+                preferredName: body.preferredName ?? null,
+                workEmail: body.workEmail ?? null,
+                workPhone: body.workPhone ?? null,
+                employmentType: body.employmentType,
+                joinDate: body.joinDate ?? null,
+                probationEndDate: body.probationEndDate ?? null,
+                gender: body.gender ?? null,
+                userId,
+                status: 'onboarding',
+                recordComplete: false,
+                createdBy: actor.id,
+              })
+              .returning({ id: employees.id });
+            const id = row!.id;
+            if (userId !== null)
+              await this.audit.record(tx, {
+                action: 'employee.user.linked',
+                entityType: 'employees',
+                entityId: id,
+                meta: { userId },
+              });
+            return { status: 201, response: { id } };
+          },
+        );
+        return await this.dtoById(tx, scope, principal, done.response.id);
+      }),
+    );
   }
 
-  update(id: string, body: UpdateEmployeeBody): Promise<EmployeeDto> {
-    throw new Error('not implemented');
+  async update(id: string, body: UpdateEmployeeBody): Promise<EmployeeDto> {
+    const { scope, actor, principal } = this.caller.current();
+    return mapUniqueViolation(() =>
+      withTx(this.db, scope, actor, async (tx) => {
+        const row = await this.findRow(tx, scope, id, false);
+        if (row === null) throw employeeNotFound();
+        const updated = await updateVersioned(tx, employees, id, body.expectedVersion, {
+          ...sentKeys(body.employee),
+          updatedAt: new Date(),
+        });
+        return await this.toDto(tx, principal, updated);
+      }),
+    );
   }
 
-  updatePersonal(id: string, body: UpdateEmployeePersonalBody): Promise<EmployeeDto> {
-    throw new Error('not implemented');
+  async updatePersonal(id: string, body: UpdateEmployeePersonalBody): Promise<EmployeeDto> {
+    const { scope, actor, principal } = this.caller.current();
+    return withTx(this.db, scope, actor, async (tx) => {
+      const row = await this.findRow(tx, scope, id, false);
+      if (row === null) throw employeeNotFound();
+      if (!can(principal, 'employee.personal.write', employeeResource(row)).allowed)
+        throw employeeNotFound();
+      const updated = await updateVersioned(tx, employees, id, body.expectedVersion, {
+        ...sentKeys(body.personal),
+        updatedAt: new Date(),
+      });
+      return await this.toDto(tx, principal, updated);
+    });
   }
 
   activate(id: string, body: EmployeeStatusMoveBody): Promise<EmployeeDto> {
@@ -133,5 +456,106 @@ export class EmployeesService {
 
   unlinkUser(id: string, expectedVersion: number): Promise<EmployeeDto> {
     throw new Error('not implemented');
+  }
+
+  /** The fresh DTO of a row the transaction just wrote (404 when it is gone). */
+  private async dtoById(
+    tx: DbTransaction,
+    scope: TxScope,
+    principal: Principal,
+    id: string,
+  ): Promise<EmployeeDto> {
+    const row = await this.findRow(tx, scope, id, false);
+    if (row === null) throw employeeNotFound();
+    return await this.toDto(tx, principal, row);
+  }
+
+  /**
+   * 409 `user_not_staff_of_entity` unless the login is a visible staff member of the acting entity; 409
+   * `user_already_linked` when it is the login of another live record. The unique index decides a race.
+   */
+  private async assertLinkable(
+    tx: DbTransaction,
+    scope: TxScope,
+    userId: string,
+    employeeId: string | null,
+  ): Promise<void> {
+    const [membership] = await tx
+      .select({ kind: idpOrgs.kind, hiddenReason: users.hiddenReason })
+      .from(userEntities)
+      .innerJoin(
+        users,
+        and(eq(users.tenantId, userEntities.tenantId), eq(users.id, userEntities.userId)),
+      )
+      .innerJoin(idpOrgs, and(eq(idpOrgs.tenantId, users.tenantId), eq(idpOrgs.id, users.idpOrgId)))
+      .where(
+        and(
+          eq(userEntities.tenantId, scope.tenantId),
+          eq(userEntities.organizationId, scope.organizationId),
+          eq(userEntities.userId, userId),
+        ),
+      );
+    if (membership === undefined || membership.kind !== 'staff' || membership.hiddenReason !== null)
+      throw new ConflictException({
+        code: 'user_not_staff_of_entity',
+        message: 'This login is not a staff member of this company',
+      });
+    const live = await this.employeeForUser(tx, scope, userId);
+    if (live !== null && live.id !== employeeId)
+      throw new ConflictException({ code: 'user_already_linked', message: ALREADY_LINKED });
+  }
+
+  private toRef(row: EmployeeRow): EmployeeRef {
+    return {
+      id: row.id,
+      userId: row.userId,
+      employeeNo: row.employeeNo,
+      displayName: displayNameOf(row),
+      status: row.status,
+      employmentType: row.employmentType,
+      gender: row.gender,
+      joinDate: row.joinDate,
+      exitDate: row.exitDate,
+    };
+  }
+
+  /** The department of the record's login in its entity (left-joined for the name); both null with no login. */
+  private async departmentOf(
+    tx: DbTransaction,
+    row: EmployeeRow,
+  ): Promise<{ departmentId: string | null; departmentName: string | null }> {
+    if (row.userId === null) return { departmentId: null, departmentName: null };
+    const [membership] = await tx
+      .select({ departmentId: userEntities.departmentId, departmentName: departments.name })
+      .from(userEntities)
+      .leftJoin(
+        departments,
+        and(
+          eq(departments.tenantId, userEntities.tenantId),
+          eq(departments.organizationId, userEntities.organizationId),
+          eq(departments.id, userEntities.departmentId),
+        ),
+      )
+      .where(
+        and(
+          eq(userEntities.tenantId, row.tenantId),
+          eq(userEntities.organizationId, row.organizationId),
+          eq(userEntities.userId, row.userId),
+        ),
+      );
+    return {
+      departmentId: membership?.departmentId ?? null,
+      departmentName: membership?.departmentName ?? null,
+    };
+  }
+
+  /** Whether the record's login is active; null with no login. */
+  private async loginActiveOf(tx: DbTransaction, row: EmployeeRow): Promise<boolean | null> {
+    if (row.userId === null) return null;
+    const [user] = await tx
+      .select({ status: users.status })
+      .from(users)
+      .where(and(eq(users.tenantId, row.tenantId), eq(users.id, row.userId)));
+    return user ? user.status === 'active' : null;
   }
 }
