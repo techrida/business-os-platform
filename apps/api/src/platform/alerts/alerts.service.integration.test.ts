@@ -200,4 +200,24 @@ describe('AlertsService.raise', () => {
     ).resolves.toEqual({ sent: false });
     expect(noKeyring.send).not.toHaveBeenCalled();
   });
+
+  it("a caller in another entity of the tenant uses the tenant's webhook", async () => {
+    const a = await newTenant();
+    await storeWebhook(a, WEBHOOK);
+    const otherEntityId = randomUUID();
+    await withTx(db, a, systemActor('test'), (tx) =>
+      tx.execute(
+        sql`INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
+            VALUES (${otherEntityId}, ${a.tenantId}, ${otherEntityId}, ${`E-${otherEntityId}`},
+                    ${`E-${otherEntityId}`}, ${`E-${otherEntityId}`}, false)`,
+      ),
+    );
+    const { service } = build();
+    await expect(
+      service.raise(
+        { tenantId: a.tenantId, organizationId: otherEntityId },
+        { rule: 'outbox.dead', message: 'm', dedupeKey: 'd1' },
+      ),
+    ).resolves.toEqual({ sent: true });
+  });
 });
