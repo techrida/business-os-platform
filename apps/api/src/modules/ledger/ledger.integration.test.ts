@@ -463,19 +463,27 @@ describe('recordPosting', () => {
       components: [],
       reverses,
     });
+    // R-70 A: a reversal of another type than the original's reversedBy is refused and leaves the slot free.
+    const wrongType = v2({
+      eventType: 'finance.employee_refund.reversed',
+      sourceId: original.sourceId,
+      components: [],
+      reverses,
+    });
+    expect(await codeOf(record(w, wrongType))).toBe('posting_components_invalid');
     const first = await record(w, a);
     expect(first.created).toBe(true);
     expect(first.event.reversesEventId).toBe(stored.event.id);
     const replay = await record(w, a);
     expect(replay.created).toBe(false);
     expect(replay.event.id).toBe(first.event.id);
-    const b = v2({
-      eventType: 'finance.employee_refund.reversed',
-      sourceId: original.sourceId,
+    const second = v2({
+      eventType: 'finance.employee_payout.reversed',
+      sourceId: randomUUID(),
       components: [],
       reverses,
     });
-    expect(await codeOf(record(w, b))).toBe('posting_already_reversed');
+    expect(await codeOf(record(w, second))).toBe('posting_already_reversed');
   });
 
   it('refuses a reversal of an event that does not exist', async () => {
