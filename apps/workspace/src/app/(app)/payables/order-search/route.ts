@@ -1,5 +1,10 @@
+import { z } from 'zod';
+
+import { searchBillableOrders } from '@/lib/api-payables-orders';
 import { errorResponse, jsonResponse, routeSession } from '@/lib/bff';
 import { getGrants, hasGrant } from '@/lib/grants';
+
+import { PO_STATUS_LABEL } from '../../procurement/orders/_lib/model';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -13,6 +18,19 @@ export async function GET(req: Request): Promise<Response> {
   if (session instanceof Response) return session;
   if (!hasGrant(await getGrants(session), 'payables.bill.enter'))
     return jsonResponse({ error: { message: 'Your roles do not allow keying in bills.' } }, 403);
-  void req;
-  throw new Error('not implemented');
+  const { searchParams } = new URL(req.url);
+  const q = (searchParams.get('q') ?? '').trim().slice(0, 100);
+  const vendorId = searchParams.get('vendorId') ?? '';
+  if (q.length < 2 || !z.guid().safeParse(vendorId).success) return jsonResponse({ orders: [] });
+  try {
+    const rows = await searchBillableOrders(session, { vendorId, q });
+    return jsonResponse({
+      orders: rows.map((o) => ({
+        id: o.id,
+        label: `${o.number} · ${PO_STATUS_LABEL[o.status].text}`,
+      })),
+    });
+  } catch (err) {
+    return errorResponse(err);
+  }
 }
