@@ -112,4 +112,32 @@ describe('workflow save warnings', () => {
     const state = await saveDraftAction(IDLE, form({ key: 'test_memo', spec: specWith('100000') }));
     expect(state.message).toBe('Saved as draft version 2. It is not in use until you publish it.');
   });
+
+  it('a looped workflow is refused before the API is called', async () => {
+    const when = { field: 'amountNpr', op: 'gt', value: '1' };
+    const spec = JSON.stringify({
+      documentType: 'test_memo',
+      steps: [{ id: 'review', kind: 'role', role: 'finance', reason: 'Review' }],
+      rules: [
+        {
+          id: 'r1',
+          when,
+          add: { id: 'a', kind: 'role', role: 'finance', reason: 'A' },
+          position: { after: 'b' },
+          reason: 'A',
+        },
+        {
+          id: 'r2',
+          when,
+          add: { id: 'b', kind: 'role', role: 'finance', reason: 'B' },
+          position: { after: 'a' },
+          reason: 'B',
+        },
+      ],
+    });
+    const state = await saveDraftAction(IDLE, form({ key: 'test_memo', spec }));
+    expect(state.status).toBe('error');
+    expect(state.message).toContain('steps are placed after each other in a loop');
+    expect(api.addWorkflowVersion).not.toHaveBeenCalled();
+  });
 });
