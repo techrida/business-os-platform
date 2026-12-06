@@ -68,7 +68,9 @@ function parseSql(text: string): Map<string, Shape> {
   for (const m of text.matchAll(
     /CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree \(([^)]*)\)(?: WHERE .*)?;$/gm,
   )) {
-    tables.get(m[2] ?? '')?.indexes.push(`${m[1] ?? ''} (${indexColumns((m[3] ?? '').split(','))})`);
+    tables
+      .get(m[2] ?? '')
+      ?.indexes.push(`${m[1] ?? ''} (${indexColumns((m[3] ?? '').split(','))})`);
   }
   return tables;
 }
@@ -159,7 +161,14 @@ async function newWorld(): Promise<World> {
       one(
         `INSERT INTO app.catalog_items (tenant_id, code, name, item_type, tracking, unit_id, category_id)
          VALUES ($1, $2, $2, $3, $4, $5, $6) RETURNING id`,
-        [scope.tenantId, code, itemType, tracking, unitId, itemType === 'stock' ? categoryId : null],
+        [
+          scope.tenantId,
+          code,
+          itemType,
+          tracking,
+          unitId,
+          itemType === 'stock' ? categoryId : null,
+        ],
       );
     const items = {
       a: await item('A', 'stock', 'none'),
@@ -381,9 +390,10 @@ describe('the app cannot write balances or cost pools directly', () => {
       ['DELETE FROM app.stock_item_costs WHERE tenant_id = $1', [tenantId]],
     ];
     for (const [text, values] of statements) {
-      await expect(inTx(app, w.scope, (c) => c.query(text, values)), text).rejects.toMatchObject(
-        refused('42501'),
-      );
+      await expect(
+        inTx(app, w.scope, (c) => c.query(text, values)),
+        text,
+      ).rejects.toMatchObject(refused('42501'));
     }
     for (const table of ['stock_balances', 'stock_item_costs']) {
       await expect(
@@ -427,6 +437,27 @@ describe('a movement keeps the balance and the cost pool', () => {
       location: null,
     });
     expect((await balanceOf(w, w.items.a, w.loc.main))?.quantity).toBe('6.0000');
+    expect(await poolOf(w, w.items.a)).toMatchObject({ quantity: '6.0000', value_npr: '612.00' });
+    // Moving the whole pool to another place leaves the pool as it was (no empty pool with a value in between).
+    const line = randomUUID();
+    await insertMovement(w, {
+      item: w.items.a,
+      type: 'transfer_out',
+      quantity: '-6',
+      value: '0',
+      location: w.loc.main,
+      sourceLine: line,
+    });
+    await insertMovement(w, {
+      item: w.items.a,
+      type: 'transfer_in',
+      quantity: '6',
+      value: '0',
+      location: w.loc.shelf,
+      sourceLine: line,
+    });
+    expect((await balanceOf(w, w.items.a, w.loc.main))?.quantity).toBe('0.0000');
+    expect((await balanceOf(w, w.items.a, w.loc.shelf))?.quantity).toBe('6.0000');
     expect(await poolOf(w, w.items.a)).toMatchObject({ quantity: '6.0000', value_npr: '612.00' });
   });
 });
@@ -486,6 +517,24 @@ describe('reserved cannot pass the quantity, and reservations only release', () 
     );
     await expect(
       run('UPDATE app.stock_reservations SET quantity = 1 WHERE id = $1'),
+    ).rejects.toMatchObject(guard);
+    await expect(
+      run(
+        'UPDATE app.stock_reservations SET released_at = now(), id = gen_random_uuid() WHERE id = $1',
+      ),
+    ).rejects.toMatchObject(guard);
+    // A reservation starts open: one born released would hold stock it can never give back.
+    await expect(
+      inTx(app, w.scope, (c) =>
+        c.query(
+          `INSERT INTO app.stock_reservations (tenant_id, organization_id, source_type, source_id, source_line_id,
+             item_id, warehouse_id, location_id, quantity, reserved_by, released_at)
+           SELECT tenant_id, organization_id, source_type, gen_random_uuid(), gen_random_uuid(),
+             item_id, warehouse_id, location_id, 0.0001, reserved_by, now()
+           FROM app.stock_reservations WHERE id = $1`,
+          [id],
+        ),
+      ),
     ).rejects.toMatchObject(guard);
     await run('UPDATE app.stock_reservations SET released_at = now() WHERE id = $1');
     expect((await balanceOf(w, w.items.a, w.loc.main))?.reserved).toBe('0.0000');
@@ -547,7 +596,13 @@ describe('movement checks refuse a wrong sign, a valued transfer and a placed re
       insertMovement(w, { ...base, type: 'revaluation', quantity: '0', value: '5.00' }),
     ).rejects.toMatchObject(refused('23514', 'stock_movements_place_check'));
     await expect(
-      insertMovement(w, { ...base, location: null, type: 'revaluation', quantity: '1', value: '5.00' }),
+      insertMovement(w, {
+        ...base,
+        location: null,
+        type: 'revaluation',
+        quantity: '1',
+        value: '5.00',
+      }),
     ).rejects.toMatchObject(refused('23514', 'stock_movements_quantity_check'));
   });
 });
@@ -562,8 +617,7 @@ describe('an item with movements keeps its type, tracking and unit', () => {
       value: '10.00',
       location: w.loc.main,
     });
-    const update = (text: string, item: string) =>
-      inTx(app, w.scope, (c) => c.query(text, [item]));
+    const update = (text: string, item: string) => inTx(app, w.scope, (c) => c.query(text, [item]));
     await expect(
       update(`UPDATE app.catalog_items SET tracking = 'batch' WHERE id = $1`, w.items.a),
     ).rejects.toMatchObject(refused('23514', 'catalog_items_stock_guard'));
@@ -579,15 +633,21 @@ describe('an item with movements keeps its type, tracking and unit', () => {
 describe('balances and pools equal the sum of movements after a random sequence', () => {
   it('balances and pools equal the sum of movements after a random sequence', async () => {
     const w = await newWorld();
+    // A 32-bit LCG in integer arithmetic (a float product loses its low bits); the high bits are the random part.
     let s = 42;
-    const next = () => (s = (s * 1103515245 + 12345) % 2147483648);
+    const next = () => {
+      s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+      return s >>> 8;
+    };
+    const kinds = { delivery: 0, transfer: 0, fullTransfer: 0, revaluation: 0, receipt: 0 };
     const items = [w.items.a, w.items.b];
     const places = [w.loc.main, w.loc.shelf];
     // Whole units and whole paisa, so the expected pool is exact.
     const onHand = new Map<string, number>();
     const pool = new Map(items.map((i) => [i, { quantity: 0, paisa: 0 }]));
     const at = (item: string, loc: string) => onHand.get(`${item}|${loc}`) ?? 0;
-    const add = (item: string, loc: string, q: number) => onHand.set(`${item}|${loc}`, at(item, loc) + q);
+    const add = (item: string, loc: string, q: number) =>
+      onHand.set(`${item}|${loc}`, at(item, loc) + q);
     const npr = (paisa: number) => (paisa / 100).toFixed(2);
     await inTx(app, w.scope, async (c) => {
       for (let n = 0; n < 300; n += 1) {
@@ -598,26 +658,65 @@ describe('balances and pools equal the sum of movements after a random sequence'
         const kind = next() % 4;
         if (kind === 1 && at(item, loc) > 0) {
           const q = 1 + (next() % at(item, loc));
+          kinds.delivery += 1;
           const paisa = q === p.quantity ? p.paisa : Math.floor((p.paisa * q) / p.quantity);
-          await insertMovement(w, { item, type: 'delivery', quantity: String(-q), value: npr(-paisa), location: loc }, c);
+          await insertMovement(
+            w,
+            { item, type: 'delivery', quantity: String(-q), value: npr(-paisa), location: loc },
+            c,
+          );
           add(item, loc, -q);
           p.quantity -= q;
           p.paisa -= paisa;
         } else if (kind === 2 && at(item, loc) > 0) {
           const q = 1 + (next() % at(item, loc));
+          kinds.transfer += 1;
+          if (q === p.quantity) kinds.fullTransfer += 1;
           const line = randomUUID();
-          await insertMovement(w, { item, type: 'transfer_out', quantity: String(-q), value: '0', location: loc, sourceLine: line }, c);
-          await insertMovement(w, { item, type: 'transfer_in', quantity: String(q), value: '0', location: other, sourceLine: line }, c);
+          await insertMovement(
+            w,
+            {
+              item,
+              type: 'transfer_out',
+              quantity: String(-q),
+              value: '0',
+              location: loc,
+              sourceLine: line,
+            },
+            c,
+          );
+          await insertMovement(
+            w,
+            {
+              item,
+              type: 'transfer_in',
+              quantity: String(q),
+              value: '0',
+              location: other,
+              sourceLine: line,
+            },
+            c,
+          );
           add(item, loc, -q);
           add(item, other, q);
         } else if (kind === 3 && p.quantity > 0) {
           const paisa = 1 + (next() % 5000);
-          await insertMovement(w, { item, type: 'revaluation', quantity: '0', value: npr(paisa), location: null }, c);
+          kinds.revaluation += 1;
+          await insertMovement(
+            w,
+            { item, type: 'revaluation', quantity: '0', value: npr(paisa), location: null },
+            c,
+          );
           p.paisa += paisa;
         } else {
           const q = 1 + (next() % 20);
+          kinds.receipt += 1;
           const paisa = q * (100 + (next() % 50000));
-          await insertMovement(w, { item, type: 'receipt', quantity: String(q), value: npr(paisa), location: loc }, c);
+          await insertMovement(
+            w,
+            { item, type: 'receipt', quantity: String(q), value: npr(paisa), location: loc },
+            c,
+          );
           add(item, loc, q);
           p.quantity += q;
           p.paisa += paisa;
@@ -625,9 +724,18 @@ describe('balances and pools equal the sum of movements after a random sequence'
         pool.set(item, p);
       }
     });
+    // The sequence must exercise every kind, including a transfer of an item's whole pool.
+    for (const [kind, count] of Object.entries(kinds)) {
+      expect(count, kind).toBeGreaterThan(kind === 'fullTransfer' ? 0 : 20);
+    }
     const query = <T extends Record<string, unknown>>(text: string) =>
       inTx(app, w.scope, async (c) => (await c.query<T>(text, [w.scope.tenantId])).rows);
-    const balances = await query<{ item_id: string; location_id: string; quantity: string; summed: string }>(
+    const balances = await query<{
+      item_id: string;
+      location_id: string;
+      quantity: string;
+      summed: string;
+    }>(
       `SELECT b.item_id, b.location_id, b.quantity::text,
               (SELECT coalesce(sum(m.quantity), 0)::numeric(18, 4)::text FROM app.stock_movements m
                WHERE m.tenant_id = b.tenant_id AND m.organization_id = b.organization_id AND m.item_id = b.item_id
@@ -640,7 +748,13 @@ describe('balances and pools equal the sum of movements after a random sequence'
       expect(b.quantity, `${b.item_id} at ${b.location_id}`).toBe(b.summed);
       expect(Number(b.quantity)).toBe(at(b.item_id, b.location_id));
     }
-    const pools = await query<{ item_id: string; quantity: string; value_npr: string; q: string; v: string }>(
+    const pools = await query<{
+      item_id: string;
+      quantity: string;
+      value_npr: string;
+      q: string;
+      v: string;
+    }>(
       `SELECT k.item_id, k.quantity::text, k.value_npr::text,
               (SELECT sum(m.quantity)::numeric(18, 4)::text FROM app.stock_movements m
                WHERE m.tenant_id = k.tenant_id AND m.organization_id = k.organization_id AND m.item_id = k.item_id) AS q,
@@ -652,7 +766,10 @@ describe('balances and pools equal the sum of movements after a random sequence'
     for (const k of pools) {
       expect([k.quantity, k.value_npr], k.item_id).toEqual([k.q, k.v]);
       const expected = pool.get(k.item_id);
-      expect([Number(k.quantity), k.value_npr]).toEqual([expected?.quantity, npr(expected?.paisa ?? 0)]);
+      expect([Number(k.quantity), k.value_npr]).toEqual([
+        expected?.quantity,
+        npr(expected?.paisa ?? 0),
+      ]);
     }
   });
 });
@@ -677,8 +794,8 @@ describe('the movements of another tenant are not visible', () => {
     );
     expect(rows[0]?.n).toBe('0');
     // Tenant A's ids, written with tenant B's settings: the policy's WITH CHECK refuses the row.
-    await expect(
-      inTx(app, b.scope, (c) => insertMovement(a, receipt, c)),
-    ).rejects.toMatchObject(refused('42501'));
+    await expect(inTx(app, b.scope, (c) => insertMovement(a, receipt, c))).rejects.toMatchObject(
+      refused('42501'),
+    );
   });
 });
