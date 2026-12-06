@@ -201,3 +201,13 @@ it('blocks on the signer pill when nothing is being saved', async () => {
   await click(button(document.body, 'Submit for approval'));
   expect(mocks.submitMemoAction).not.toHaveBeenCalled();
 });
+
+it('keeps a file blocker while Done is saving', async () => {
+  mounted = await mountForm(
+    <Page save="saving" version={2} missing={['Scan running']} signerBlockers={['Eligible signers']} />,
+  );
+  expect(document.body.textContent).toContain('Scan running');
+  expect(document.body.textContent).not.toContain('Eligible signers');
+  await click(button(document.body, 'Submit for approval'));
+  expect(mocks.submitMemoAction).not.toHaveBeenCalled();
+});
