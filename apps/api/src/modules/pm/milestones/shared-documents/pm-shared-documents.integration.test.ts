@@ -547,4 +547,36 @@ describe('who may upload and read PM files (real authz)', () => {
     }
     await expect(read(outsider(), projectDocId)).rejects.toBeInstanceOf(ForbiddenException);
   });
+
+  // The two below hold `documents.*` on purpose (access#11): project files follow the project grants only.
+  it('a documents read or upload grant at Everything opens no project or work item file', async () => {
+    const p = pmPrincipalWithGrants(
+      [
+        ['documents.read', 'all'],
+        ['documents.upload', 'all'],
+      ],
+      { scope: a.scope, userId: a.outsiderUserId },
+    );
+    await expect(read(p, workItemDocId)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(read(p, projectDocId)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(upload(p, PM_WORK_ITEM_OWNER_TYPE, aWorkItemId)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    await expect(
+      upload(p, PROJECT_SHARED_DOCUMENT_OWNER_TYPE, a.projectId),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('documents.read at Everything plus the project grants still reads', async () => {
+    const p = pmPrincipalWithGrants(
+      [
+        ['documents.read', 'all'],
+        ['project.read', 'all'],
+        ['pm.work_item.read', 'all'],
+      ],
+      { scope: a.scope, userId: a.outsiderUserId },
+    );
+    await expect(read(p, workItemDocId)).resolves.toMatchObject({ id: workItemDocId });
+    await expect(read(p, projectDocId)).resolves.toMatchObject({ id: projectDocId });
+  });
 });
