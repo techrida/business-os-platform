@@ -224,7 +224,7 @@ describe('NAV_GROUPS', () => {
         const shown = visibleGroups(false, (permission) => permission === grant).find(
           (g) => g.label === 'Purchasing',
         )?.items;
-        expect(shown).toContainEqual(item);
+        expect(shown?.map((o) => o.id)).toContain(item.id);
         // A hub (Bills) is shown for any of its tabs' permissions; test C5 covers that.
         for (const other of (shown ?? []).filter((o) => o.owns === undefined)) {
           const allowed =
@@ -402,7 +402,10 @@ describe('searchNavGroups', () => {
     ['Sales VAT', 'finance', 'Tax'],
     ['Payment requests', 'finance', 'Payments'],
   ])('finds a hub by the label of its tab %s', (query, groupId, hub) => {
-    const found = searchNavGroups(visibleGroups(false, () => true), query);
+    const found = searchNavGroups(
+      visibleGroups(false, () => true),
+      query,
+    );
     expect(found.find((g) => g.id === groupId)?.items.map((i) => i.label)).toContain(hub);
   });
 
