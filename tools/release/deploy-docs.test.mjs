@@ -418,6 +418,11 @@ test('the secrets archive carries login-client.pat, and RELEASE.md says how to p
     /run --rm --no-deps -T --user 0 --cap-add CHOWN --entrypoint sh -v zitadel-bootstrap:\/restore zitadel-login/,
   );
   assert.match(restore, /chmod 0600 \/[^\s]*login-client\.pat/);
+  // After the chown to 1001, root with only CHOWN can no longer change the mode: chmod comes first.
+  assert.match(
+    restore,
+    /chmod 0600 \/[^\s]*login-client\.pat && chown 1001:1001 \/[^\s]*login-client\.pat/,
+  );
 });
 
 function freshHostRestore() {
