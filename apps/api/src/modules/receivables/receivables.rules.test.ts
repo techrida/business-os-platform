@@ -416,7 +416,18 @@ describe('aging groups', () => {
       ['B', 'USD', 0],
     ]);
   });
-  void promise;
+  it('keeps promise flags per project row', () => {
+    const report = agingReport(
+      [item(a, '10.00', { projectId: p1, projectName: 'Rollout' }), item(a, '20.00')],
+      '2026-11-09',
+      [promise(a, 'missed', 1, { projectId: p1 })],
+      'project',
+    );
+    expect(report.rows.map((r) => [r.projectId, r.promiseMissed, r.missedPromises])).toEqual([
+      [p1, true, 1],
+      [null, false, 0],
+    ]);
+  });
 });
 
 describe.each(['UTC', 'Asia/Kathmandu', 'America/New_York'])(
