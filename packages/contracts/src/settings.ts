@@ -181,6 +181,63 @@ export const P7_PEOPLE_SETTING_DEFAULTS = {
   [K in keyof typeof P7_PEOPLE_SETTINGS]: z.infer<(typeof P7_PEOPLE_SETTINGS)[K]>;
 };
 
+/**
+ * P7 Finance switches and targets (F00, names/finance/keys.md section 2). Per entity.
+ * - tax.vat_filing_enabled: off until the accountant approves the VAT month rule; filing answers 409 while off (F21).
+ * - payables.bank_file_format_confirmed: off until the bank confirms the bank file format (F14).
+ * - gl.period_close_target_days: days after a period ends by which it should be closed; 0 = no reminder (F25).
+ */
+export const FINANCE_SETTINGS = {
+  'tax.vat_filing_enabled': z.boolean(),
+  'payables.bank_file_format_confirmed': z.boolean(),
+  'gl.period_close_target_days': z.number().int().min(0).max(60),
+} as const;
+
+export const FINANCE_SETTING_DEFAULTS = {
+  'tax.vat_filing_enabled': false,
+  'payables.bank_file_format_confirmed': false,
+  'gl.period_close_target_days': 0,
+} as const satisfies {
+  [K in keyof typeof FINANCE_SETTINGS]: z.infer<(typeof FINANCE_SETTINGS)[K]>;
+};
+
+/**
+ * Supply settings and outbound switches (P7 S00). A block of their own so parallel edits merge cleanly. None is in
+ * KEY_EDITORS or KEY_PREFIX_EDITORS (apps/api settings-access.ts), so only admin.settings.write changes them.
+ */
+export const P7_SUPPLY_SETTINGS = {
+  /** Recommended NPR total at or below which one quote is enough; null = no exemption (B-13). Read by S06. */
+  'procurement.min_quotes.exempt_below_npr': NonNegativeDecimalString.nullable(),
+  /** Tax difference per bill line in NPR that the match accepts; '0' keeps the exact match. Read by S06. */
+  'procurement.match.tax_npr': NonNegativeDecimalString,
+  /** Terms and conditions copied to a new purchase order. Read by S04. */
+  'procurement.po_default_terms': z.string().max(10000),
+  /** Days after issue before the vendor is reminded to acknowledge a purchase order. Read by S07. */
+  'procurement.po_ack_reminder_days': z.number().int().min(1).max(60),
+  /** Adjustment value in NPR above which Management also approves; null = Management approves every one. Read by S32. */
+  'inventory.adjustment.management_npr': NonNegativeDecimalString.nullable(),
+  /** A new stock count hides the system quantity until it is submitted. Read by S33. */
+  'inventory.count.blind_default': z.boolean(),
+  /** Emails to vendors (RFQ invitation, PO issued and amended, acknowledgement reminder). Off: none is sent. */
+  'outbound.vendor_emails': z.boolean(),
+  /** The paid status of a bill shown in the vendor portal. Off: the status stops at Approved for payment. */
+  'outbound.vendor_payment_status': z.boolean(),
+} as const;
+
+/** Defaults of the Supply keys. SETTING_DEFAULTS spreads these, so the two cannot drift apart. */
+export const P7_SUPPLY_SETTING_DEFAULTS = {
+  'procurement.min_quotes.exempt_below_npr': null,
+  'procurement.match.tax_npr': '0',
+  'procurement.po_default_terms': '',
+  'procurement.po_ack_reminder_days': 3,
+  'inventory.adjustment.management_npr': null,
+  'inventory.count.blind_default': true,
+  'outbound.vendor_emails': false,
+  'outbound.vendor_payment_status': false,
+} as const satisfies {
+  [K in keyof typeof P7_SUPPLY_SETTINGS]: z.infer<(typeof P7_SUPPLY_SETTINGS)[K]>;
+};
+
 export const SETTINGS = {
   'tax.hs_code': HsCodePolicySchema,
   /** Used when a workflow spec leaves its `sla` out. */
@@ -234,6 +291,8 @@ export const SETTINGS = {
   ...PROFILE_SETTINGS,
   ...PLATFORM_SETTINGS,
   ...P7_PEOPLE_SETTINGS,
+  ...FINANCE_SETTINGS,
+  ...P7_SUPPLY_SETTINGS,
 } as const;
 
 /** Defaults of the document and format keys. The API's SETTING_DEFAULTS spreads these in. */
@@ -305,6 +364,8 @@ export const SETTING_DEFAULTS: { readonly [K in SettingKey]: SettingValue<K> } =
   ...PROFILE_SETTING_DEFAULTS,
   ...PLATFORM_SETTING_DEFAULTS,
   ...P7_PEOPLE_SETTING_DEFAULTS,
+  ...FINANCE_SETTING_DEFAULTS,
+  ...P7_SUPPLY_SETTING_DEFAULTS,
   ...DOCUMENT_SETTING_DEFAULTS,
 };
 export const SETTING_KEYS = Object.keys(SETTINGS) as SettingKey[];

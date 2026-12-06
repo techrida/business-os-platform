@@ -10,6 +10,12 @@ import { QuotationRenderWorkerModule } from './modules/quotations/render/quotati
 import { PaymentPromiseWorkerModule } from './modules/receivables/promises/payment-promise.worker.module';
 import { PartyImportExpiryWorkerModule } from './modules/party-imports/party-import-expiry.worker.module';
 import { VendorKycExpiryJobsModule } from './modules/vendors/vendor-kyc-expiry.worker.module';
+import { GlPostWorkerModule } from './modules/gl/engine/gl-post.worker.module';
+import { GlRebuildWorkerModule } from './modules/gl/books/gl-rebuild.worker.module';
+import { FinanceRemindersWorkerModule } from './modules/gl/close/finance-reminders.worker.module';
+import { BankStatementWorkerModule } from './modules/bank/statements/bank-statement.worker.module';
+import { PayrollWorkerModule } from './modules/payroll/runs/payroll.worker.module';
+import { PayslipRenderWorkerModule } from './modules/payroll/payslips/payslip-render.worker.module';
 import { AuditWorkerModule } from './platform/audit/audit.worker.module';
 import { ConfigModule } from './platform/config/config.module';
 import { DbModule } from './platform/db/db.module';
@@ -26,6 +32,11 @@ import { EmployeesWorkerModule } from './modules/employees/employees.worker.modu
 import { PeopleRetentionWorkerModule } from './modules/people-retention/people-retention.worker.module';
 import { AttendanceWorkerModule } from './modules/attendance/attendance.worker.module';
 import { PeopleJobsWorkerModule } from './modules/people-retention/people-jobs.worker.module';
+import { DeliveryNoteRenderWorkerModule } from './modules/inventory/deliveries/render/delivery-note-render.worker.module';
+import { InventoryPortsModule } from './modules/inventory/ports/inventory-ports.module';
+import { ReorderWorkerModule } from './modules/inventory/reorder/reorder.worker.module';
+import { StockReconcileWorkerModule } from './modules/inventory/stock/stock-reconcile.worker.module';
+import { PoAckReminderWorkerModule } from './modules/procurement/orders/acknowledgement/po-ack-reminder.worker.module';
 
 /**
  * The BullMQ worker: no HTTP router, no auth. The processor and the heartbeat schedule live
@@ -62,6 +73,19 @@ import { PeopleJobsWorkerModule } from './modules/people-retention/people-jobs.w
     PeopleRetentionWorkerModule,
     AttendanceWorkerModule,
     PeopleJobsWorkerModule,
+    // P7 Finance (F00): empty until each unit fills its worker module.
+    GlPostWorkerModule,
+    GlRebuildWorkerModule,
+    FinanceRemindersWorkerModule,
+    BankStatementWorkerModule,
+    PayrollWorkerModule,
+    PayslipRenderWorkerModule,
+    // P7 Supply (S00): the ports, and the worker modules each Supply unit fills.
+    InventoryPortsModule,
+    StockReconcileWorkerModule,
+    DeliveryNoteRenderWorkerModule,
+    ReorderWorkerModule,
+    PoAckReminderWorkerModule,
   ],
   providers: [SystemProcessor, HeartbeatScheduler, WorkerHealth],
 })

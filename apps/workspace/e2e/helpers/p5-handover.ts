@@ -24,7 +24,9 @@ export async function handOver(sales: Page, pm: Page, orderId: string) {
   ]) {
     await sales.getByLabel(label, { exact: true }).fill('Phase 5 delivery agreement: ' + label);
   }
+  await expect(sales.getByText('No supporting documents attached.', { exact: true })).toBeVisible();
   await sales.getByRole('button', { name: 'Attach', exact: true }).first().click();
+  await expect(sales.getByText('No supporting documents attached.', { exact: true })).toBeHidden();
   await sales.getByRole('button', { name: 'Save Draft' }).click();
   const submit = sales.getByRole('button', { name: 'Submit for PM Review' });
   await submit.click();

@@ -832,9 +832,11 @@ describe('privileges after 0008 (R16)', () => {
     );
     expect(rows.filter((r) => r.app).map((r) => r.proname)).toEqual([
       'entity_user_actors',
+      'list_actions',
       'read_events',
       'record',
       'seal',
+      'search_events',
       'tenants_with_rows',
       'verify_chain',
     ]);

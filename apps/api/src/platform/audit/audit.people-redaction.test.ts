@@ -101,7 +101,7 @@ beforeEach(() => {
       ]),
     }),
   );
-  controller = new AuditController(fakeAudit as unknown as AuditService);
+  controller = new AuditController(fakeAudit as unknown as AuditService, {} as never);
 });
 
 const typesOf = (items: AuditEventDto[]) => items.map((e) => e.entityType);

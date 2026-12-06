@@ -483,6 +483,31 @@ export const ACCESS_PERMISSION_GROUPS: readonly AccessPermissionGroup[] = [
       'procurement.sourcing',
       'procurement.po.issue',
       'procurement.receipt.confirm',
+      'procurement.report.read',
+    ],
+  },
+  {
+    key: 'catalogue',
+    label: 'Items',
+    permissions: ['catalogue.read', 'catalogue.write', 'catalogue.price.write'],
+  },
+  {
+    key: 'inventory',
+    label: 'Inventory',
+    permissions: [
+      'inventory.stock.read',
+      'inventory.cost.read',
+      'inventory.warehouse.manage',
+      'inventory.stock.move',
+      'inventory.delivery.prepare',
+      'inventory.delivery.dispatch',
+      'inventory.delivery.acknowledge',
+      'inventory.return.manage',
+      'inventory.adjustment.request',
+      'inventory.count.manage',
+      'inventory.count.enter',
+      'inventory.reorder.manage',
+      'inventory.report.read',
     ],
   },
   {
@@ -749,6 +774,66 @@ export const ACCESS_PERMISSION_GROUPS: readonly AccessPermissionGroup[] = [
       'payroll_input.manual.approve',
     ],
   },
+  // P7 Finance (F00).
+  {
+    key: 'payments_made',
+    label: 'Payments made',
+    permissions: ['ap.read', 'payables.payout.record', 'payables.payout.confirm'],
+  },
+  {
+    key: 'general_ledger',
+    label: 'Ledger',
+    permissions: [
+      'gl.account.read',
+      'gl.account.write',
+      'gl.rules.write',
+      'gl.journal.read',
+      'gl.report.read',
+      'gl.journal.prepare',
+      'gl.books.manage',
+      'gl.exception.resolve',
+      'gl.books.open',
+      'gl.period.close',
+      'gl.period.post_soft_closed',
+      'fx.revalue',
+    ],
+  },
+  {
+    key: 'bank',
+    label: 'Bank and cash',
+    permissions: [
+      'bank.read',
+      'bank.entry.record',
+      'bank.entry.confirm',
+      'bank.statement.import',
+      'bank.reconcile',
+    ],
+  },
+  {
+    key: 'tax_returns',
+    label: 'Tax returns',
+    permissions: ['tax.register.read', 'tax.return.prepare', 'tax.return.file'],
+  },
+  {
+    key: 'fixed_assets',
+    label: 'Fixed assets',
+    permissions: ['asset.read', 'asset.write', 'asset.depreciate'],
+  },
+  {
+    key: 'payroll',
+    label: 'Payroll',
+    permissions: [
+      'payroll.config.write',
+      'payroll.salary.read',
+      'payroll.salary.write',
+      'payroll.run.read',
+      'payroll.run.prepare',
+      'payroll.payslip.publish',
+      'payroll.payslip.read',
+      'payroll.report.read',
+      'payroll.payout.read',
+    ],
+  },
 ];
 
 const SOD_SET: ReadonlySet<Permission> = new Set(SOD_PERMISSIONS);
@@ -758,6 +843,8 @@ const RECORD_DEPT: AccessScope[] = ['own', 'department', 'all'];
 const RECORD_NO_DEPT: AccessScope[] = ['own', 'all'];
 const ON_OFF_STAFF: AccessScope[] = ['all'];
 const PORTAL_ONLY: AccessScope[] = ['customer_org'];
+/** P7 (F00): a person's own records only, never another person's (payroll.payslip.read). */
+const RECORD_OWN_ONLY: AccessScope[] = ['own'];
 
 function perm(
   key: Permission,
@@ -863,6 +950,42 @@ export const ACCESS_PERMISSION_CATALOGUE: readonly AccessPermissionInfo[] = [
   perm('procurement.sourcing', 'Run vendor sourcing and quotes', 'onOff', ON_OFF_STAFF, []),
   perm('procurement.po.issue', 'Issue purchase orders', 'onOff', ON_OFF_STAFF, []),
   perm('procurement.receipt.confirm', 'Confirm goods receipts', 'onOff', ON_OFF_STAFF, []),
+  perm('procurement.report.read', 'See procurement reports', 'onOff', ON_OFF_STAFF, []),
+  // Catalogue and inventory (P7 Supply)
+  perm('catalogue.read', 'See items and categories', 'onOff', ON_OFF_STAFF, []),
+  perm('catalogue.write', 'Create and edit items and categories', 'onOff', ON_OFF_STAFF, []),
+  perm('catalogue.price.write', 'Set item prices', 'onOff', ON_OFF_STAFF, []),
+  perm(
+    'inventory.stock.read',
+    'See stock, movements, serials and batches',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+  ),
+  perm('inventory.cost.read', 'See stock cost and value', 'onOff', ON_OFF_STAFF, []),
+  perm('inventory.warehouse.manage', 'Manage warehouses and locations', 'onOff', ON_OFF_STAFF, []),
+  perm(
+    'inventory.stock.move',
+    'Issue, transfer and receive returned stock',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+  ),
+  perm('inventory.delivery.prepare', 'Prepare delivery orders', 'onOff', ON_OFF_STAFF, []),
+  perm('inventory.delivery.dispatch', 'Dispatch delivery orders', 'onOff', ON_OFF_STAFF, []),
+  perm(
+    'inventory.delivery.acknowledge',
+    'Record that the customer received a delivery',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+  ),
+  perm('inventory.return.manage', 'Authorise and settle returns', 'onOff', ON_OFF_STAFF, []),
+  perm('inventory.adjustment.request', 'Request stock adjustments', 'onOff', ON_OFF_STAFF, []),
+  perm('inventory.count.manage', 'Start and review stock counts', 'onOff', ON_OFF_STAFF, []),
+  perm('inventory.count.enter', 'Enter stock counts', 'onOff', ON_OFF_STAFF, []),
+  perm('inventory.reorder.manage', 'Manage reorder rules', 'onOff', ON_OFF_STAFF, []),
+  perm('inventory.report.read', 'See inventory reports', 'onOff', ON_OFF_STAFF, []),
   // Payables
   perm('payables.bill.read', 'See vendor bills', 'record', RECORD_NO_DEPT, []),
   perm('payables.bill.enter', 'Enter vendor bills', 'onOff', ON_OFF_STAFF, []),
@@ -1381,6 +1504,48 @@ export const ACCESS_PERMISSION_CATALOGUE: readonly AccessPermissionInfo[] = [
   perm('payroll_input.lock', 'Lock payroll inputs', 'onOff', ON_OFF_STAFF, []),
   perm('payroll_input.manual.approve', 'Approve manual payroll inputs', 'onOff', ON_OFF_STAFF, []),
   perm('people.retention.manage', 'Set how long private data is kept', 'onOff', ON_OFF_STAFF, []),
+  // P7 Finance (F00, names/finance/keys.md 1a). Every key is a switch at Everything except own payslips.
+  perm('gl.account.read', 'See the chart of accounts', 'onOff', ON_OFF_STAFF, []),
+  perm('gl.account.write', 'Change the chart of accounts', 'onOff', ON_OFF_STAFF, []),
+  perm('gl.rules.write', 'Change posting rules', 'onOff', ON_OFF_STAFF, []),
+  perm('gl.journal.read', 'See journals and account ledgers', 'onOff', ON_OFF_STAFF, []),
+  perm('gl.report.read', 'See the trial balance and statements', 'onOff', ON_OFF_STAFF, []),
+  perm('gl.journal.prepare', 'Prepare manual journals', 'onOff', ON_OFF_STAFF, []),
+  perm('gl.books.manage', 'Start, rebuild and check the books', 'onOff', ON_OFF_STAFF, []),
+  perm('gl.exception.resolve', 'Retry or ignore posting exceptions', 'onOff', ON_OFF_STAFF, []),
+  perm('gl.books.open', 'Open the books', 'onOff', ON_OFF_STAFF, []),
+  perm('gl.period.close', 'Close and reopen accounting periods', 'onOff', ON_OFF_STAFF, []),
+  perm('gl.period.post_soft_closed', 'Post into a soft-closed period', 'onOff', ON_OFF_STAFF, []),
+  perm('ap.read', 'See payables aging', 'onOff', ON_OFF_STAFF, []),
+  perm('payables.payout.record', 'Record payments made', 'onOff', ON_OFF_STAFF, []),
+  perm('payables.payout.confirm', 'Confirm payments made', 'onOff', ON_OFF_STAFF, []),
+  perm('bank.read', 'See bank and cash accounts', 'onOff', ON_OFF_STAFF, []),
+  perm('bank.entry.record', 'Record bank entries', 'onOff', ON_OFF_STAFF, []),
+  perm('bank.entry.confirm', 'Confirm bank entries', 'onOff', ON_OFF_STAFF, []),
+  perm('bank.statement.import', 'Import bank statements', 'onOff', ON_OFF_STAFF, []),
+  perm('bank.reconcile', 'Reconcile bank accounts', 'onOff', ON_OFF_STAFF, []),
+  perm('tax.register.read', 'See TDS registers and VAT returns', 'onOff', ON_OFF_STAFF, []),
+  perm('tax.return.prepare', 'Prepare VAT returns', 'onOff', ON_OFF_STAFF, []),
+  perm('tax.return.file', 'File VAT returns and record tax payments', 'onOff', ON_OFF_STAFF, []),
+  perm('fx.revalue', 'Run currency revaluation', 'onOff', ON_OFF_STAFF, []),
+  perm('asset.read', 'See fixed assets', 'onOff', ON_OFF_STAFF, []),
+  perm('asset.write', 'Add and change fixed assets', 'onOff', ON_OFF_STAFF, []),
+  perm('asset.depreciate', 'Run depreciation', 'onOff', ON_OFF_STAFF, []),
+  perm('payroll.config.write', 'Change payroll components and tables', 'onOff', ON_OFF_STAFF, []),
+  perm('payroll.salary.read', 'See salaries', 'onOff', ON_OFF_STAFF, []),
+  perm('payroll.salary.write', 'Change salaries', 'onOff', ON_OFF_STAFF, []),
+  perm('payroll.run.read', 'See payroll runs', 'onOff', ON_OFF_STAFF, []),
+  perm('payroll.run.prepare', 'Prepare payroll runs', 'onOff', ON_OFF_STAFF, []),
+  perm('payroll.payslip.publish', 'Publish payslips', 'onOff', ON_OFF_STAFF, []),
+  perm('payroll.payslip.read', 'See own payslips', 'record', RECORD_OWN_ONLY, []),
+  perm('payroll.report.read', 'See payroll reports', 'onOff', ON_OFF_STAFF, []),
+  perm(
+    'payroll.payout.read',
+    'See salary payments and payroll bank accounts',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+  ),
 ];
 
 export const PERMISSION_BY_KEY: ReadonlyMap<Permission, AccessPermissionInfo> = new Map(
@@ -1417,6 +1582,31 @@ export const MAKER_CHECKER_CONFLICTS: readonly MakerCheckerConflictDef[] = [
     message: 'Entering vendor bills and requesting payments are normally kept separate.',
     actionText: 'enter a bill and request its payment',
     noun: 'bill',
+  },
+  // P7 Finance (F00).
+  {
+    permissions: ['payables.payout.record', 'payables.payout.confirm'],
+    message: 'Recording and confirming payments made are normally kept separate.',
+    actionText: 'record and confirm a payment made',
+    noun: 'payment',
+  },
+  {
+    permissions: ['bank.entry.record', 'bank.entry.confirm'],
+    message: 'Recording and confirming bank entries are normally kept separate.',
+    actionText: 'record and confirm a bank entry',
+    noun: 'bank entry',
+  },
+  {
+    permissions: ['payroll.run.prepare', 'payroll.payslip.publish'],
+    message: 'Preparing a payroll run and publishing its payslips are normally kept separate.',
+    actionText: 'prepare a run and publish its payslips',
+    noun: 'payroll run',
+  },
+  {
+    permissions: ['inventory.count.enter', 'inventory.count.manage'],
+    message: 'Entering and reviewing stock counts are normally kept separate.',
+    actionText: 'enter and review a stock count',
+    noun: 'stock count',
   },
 ];
 
