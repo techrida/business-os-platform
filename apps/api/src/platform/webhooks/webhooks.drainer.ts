@@ -283,11 +283,28 @@ export class WebhookDrainer {
                     eq(webhookDeliveries.tenantId, scope.tenantId),
                     inArray(webhookDeliveries.id, ids),
                     // The claim and this read are two statements: an edit between them that drops the type and
-                    // changes the URL must not send the dropped type to the new URL. Such a row is ended below
-                    // without a send (review fix).
+                    // changes the URL must not send the dropped type to the new URL. Step 3b ends such a row
+                    // (review fix).
                     sql`${domainEvents.type} = ANY (${webhookSubscriptions.eventTypes})`,
                   ),
                 );
+        // 3b. A claimed row with no detail had its type dropped between the claim and the read (the composite keys
+        // keep the webhook and the event). End it here, while this transaction holds its lock, as step 1c does: no
+        // send, no failure count, no notice. Settling it after the commit would leave it to the reclaim on a restart,
+        // and the reclaim of a last attempt counts a failure (review fix).
+        const detailIds = new Set(detailRows.map((d) => d.id));
+        const dropped = ids.filter((id) => !detailIds.has(id));
+        if (dropped.length > 0) {
+          await tx
+            .update(webhookDeliveries)
+            .set({ status: 'dead', claimedAt: null, lastError: WEBHOOK_TYPE_DROPPED_ERROR })
+            .where(
+              and(
+                eq(webhookDeliveries.tenantId, scope.tenantId),
+                inArray(webhookDeliveries.id, dropped),
+              ),
+            );
+        }
         // 4. The gauge.
         const statusRows = await tx
           .select({ status: webhookDeliveries.status, n: count() })
@@ -296,7 +313,7 @@ export class WebhookDrainer {
           .groupBy(webhookDeliveries.status);
         return {
           reclaimedDead: stuckDead,
-          claimed: claimedRows.rows,
+          claimed: claimedRows.rows.filter((r) => detailIds.has(r.id)),
           details: new Map(detailRows.map((d) => [d.id, d])),
           statusCounts: statusRows,
         };
@@ -343,12 +360,8 @@ export class WebhookDrainer {
         actor,
       };
       const detail = details.get(row.id);
-      if (detail === undefined) {
-        // The composite keys keep the webhook and the event, so a missing detail means the webhook dropped the event
-        // type between the claim and the read. End the row as step 1c does: no send, no failure count, no notice.
-        await this.settle(ref.id, () => this.markTypeDropped(ref));
-        continue;
-      }
+      // Step 3b ended every claimed row without a detail, inside the claim transaction.
+      if (detail === undefined) continue;
       const outcome = await this.attempt(row, detail);
       if (outcome.ok) {
         const responseStatus = outcome.responseStatus;
@@ -453,21 +466,6 @@ export class WebhookDrainer {
         );
       return true;
     });
-  }
-
-  private markTypeDropped(ref: DeliveryRef): Promise<boolean> {
-    return this.inRowTx(
-      ref,
-      async (tx) => {
-        const updated = await tx
-          .update(webhookDeliveries)
-          .set({ status: 'dead', claimedAt: null, lastError: WEBHOOK_TYPE_DROPPED_ERROR })
-          .where(and(eq(webhookDeliveries.tenantId, ref.tenantId), claimGuard(ref)))
-          .returning({ id: webhookDeliveries.id });
-        return updated.length > 0;
-      },
-      UNAUDITED_WRITE,
-    );
   }
 
   private markRetry(
