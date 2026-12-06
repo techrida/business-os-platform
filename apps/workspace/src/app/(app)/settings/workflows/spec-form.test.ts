@@ -1,6 +1,8 @@
 import { MEMO_APPROVER_DEFAULT_SPEC, WorkflowSpecSchema } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
+import * as SEEDS from '../../../../../../../tools/seed-zitadel/src/workflow-specs';
+
 import {
   describeCondition,
   describeStepTarget,
@@ -505,4 +507,16 @@ describe('a fact_user step (the timesheet Project Manager stage)', () => {
       'department head (falls back to operations_head, then management)',
     );
   });
+});
+
+describe('the seeded workflows (AC-3, AC-4)', () => {
+  it.each([...Object.entries(SEEDS), ['MEMO_APPROVER_DEFAULT_SPEC', MEMO_APPROVER_DEFAULT_SPEC]])(
+    'every seeded workflow opens in the builder and saves back identical (%s)',
+    (_name, raw) => {
+      const spec = WorkflowSpecSchema.parse(raw);
+      const converted = specToForm(spec);
+      if (!converted.ok) throw new Error(converted.reasons.join('; '));
+      expect(formToSpec(converted.form)).toEqual({ ok: true, spec });
+    },
+  );
 });
