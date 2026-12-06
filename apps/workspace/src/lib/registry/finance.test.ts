@@ -12,6 +12,7 @@ const TAB_IDS = [
   'finance.payments.due',
   'finance.payments.aging',
   'finance.payments.batches',
+  'finance.tax.tds',
   'finance.bank.accounts',
   'finance.bank.statements',
   'finance.bank.reconciliations',
@@ -42,8 +43,9 @@ describe('Finance registry rows (F00)', () => {
       expect(row.phase, row.id).toBe('later');
       expect(row.group, row.id).toBe('finance');
     }
+    // F20 shipped Tax > TDS; every other row waits for its unit.
     for (const row of [...FINANCE_NAV_TABS, ...FINANCE_SETTINGS])
-      expect(row.ready, row.id).toBe(false);
+      expect(row.ready, row.id).toBe(row.id === 'finance.tax.tds');
     for (const row of [...FINANCE_NAV, ...FINANCE_NAV_TABS]) expect(row.id).toMatch(/^finance\./);
     const hrefs = FINANCE_NAV_TABS.map((row) => row.href);
     expect(new Set(hrefs).size).toBe(hrefs.length);

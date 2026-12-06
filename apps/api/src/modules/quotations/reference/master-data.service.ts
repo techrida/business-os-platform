@@ -13,6 +13,7 @@ import {
   type UpdateSalesLineTitleBody,
   type AdminPaymentTerm,
   type AdminTaxCode,
+  type CancelTaxCodeChangeBody,
   type ChangeTaxCodeBody,
   type CreatePaymentTermBody,
   type CreateTaxCodeBody,
@@ -56,7 +57,9 @@ import { kathmanduDay } from './reference.types';
 import {
   type PeriodRefusal,
   planTaxCodeChange,
+  planTaxCodeChangeCancel,
   planTaxCodeRetire,
+  STALE_TAX_CODE_MESSAGE,
   summariseTaxCodes,
   type TaxCodePeriodRow,
 } from './tax-code-periods';
@@ -287,6 +290,68 @@ export class MasterDataService {
         return this.codeSummary(tx, scope.tenantId, code, today);
       });
     } catch (error) {
+      if (pgError(error).code === '23P01') {
+        throw new ConflictException({
+          code: 'conflict',
+          message: 'This tax code changed at the same time. Reload the page and try again.',
+        });
+      }
+      throw error;
+    }
+  }
+
+  /** 200 with the code, its scheduled change removed: the period before it is open-ended again (R-44). */
+  async cancelTaxCodeChange(code: string, body: CancelTaxCodeChangeBody): Promise<AdminTaxCode> {
+    this.caller.assertEditor();
+    const today = this.today();
+    const { scope, actor } = this.caller.current();
+    try {
+      return await withTx(this.db, scope, actor, async (tx) => {
+        const periods = await this.periods(tx, scope.tenantId, code, true);
+        const plan = planTaxCodeChangeCancel(periods, { ...body, today });
+        if (!plan.ok) throw refused(plan);
+        const removed = periods.find((p) => p.id === plan.remove.id)!;
+        // Delete first: tax_codes_no_overlap is not deferrable, so the earlier period reopens only after.
+        const deleted = await tx
+          .delete(taxCodes)
+          .where(
+            and(
+              eq(taxCodes.tenantId, scope.tenantId),
+              eq(taxCodes.id, plan.remove.id),
+              eq(taxCodes.version, plan.remove.version),
+            ),
+          )
+          .returning({ id: taxCodes.id });
+        if (deleted.length === 0) {
+          throw new ConflictException({ code: 'conflict', message: STALE_TAX_CODE_MESSAGE });
+        }
+        await updateVersioned(tx, taxCodes, plan.reopen.id, plan.reopen.version, {
+          effectiveTo: null,
+          updatedAt: new Date(),
+        });
+        await this.audit.record(tx, {
+          action: 'tax_code.change_cancelled',
+          entityType: 'tax_codes',
+          entityId: plan.remove.id,
+          before: {
+            code,
+            periodId: removed.id,
+            name: removed.name,
+            rateBp: removed.rateBp,
+            creditable: removed.creditable,
+            effectiveFrom: removed.effectiveFrom,
+          },
+          after: { code, reopenedPeriodId: plan.reopen.id, effectiveTo: null },
+        });
+        return this.codeSummary(tx, scope.tenantId, code, today);
+      });
+    } catch (error) {
+      if (pgError(error).code === '23503') {
+        throw new ConflictException({
+          code: 'conflict',
+          message: 'A document already uses the new rate, so the change cannot be cancelled.',
+        });
+      }
       if (pgError(error).code === '23P01') {
         throw new ConflictException({
           code: 'conflict',
