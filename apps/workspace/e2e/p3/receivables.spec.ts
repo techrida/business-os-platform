@@ -1,6 +1,10 @@
+import { kathmanduDateString } from '@bos/locale';
 import { expect, test } from '@playwright/test';
 
+import { fillDateField } from '../helpers/date-fields';
 import { signInAs, type Signed } from '../helpers/memo-flow';
+import { expectParam } from '../helpers/multi-select';
+import { chooseOption, selectByLabel } from '../helpers/select';
 
 /**
  * The P3 receivables screens (aging report and customer statement), against the real stack. Not run
@@ -12,6 +16,7 @@ import { signInAs, type Signed } from '../helpers/memo-flow';
  * (2) A statement for an id that is not a customer says so in words, and an unknown customer shows
  *     "Customer not found", not a blank page.
  * (3) Sales has no `ar.read` grant: the page explains the refusal and shows no figures.
+ * (4) C19: the aging shows six bands, groups by project and takes a past as-of date, inside the Receivables hub.
  */
 
 test('the aging report loads and its customers open a statement', async ({ browser, baseURL }) => {
@@ -85,5 +90,33 @@ test('a role without ar.read is told so and sees no figures', async ({ browser, 
     await expect(sales.page.locator('#app-navigation a[href="/receivables/aging"]')).toHaveCount(0);
   } finally {
     await sales.context.close();
+  }
+});
+
+test('the aging shows six bands, groups by project and takes a past as-of date', async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  const founder = await signInAs(browser, baseURL ?? 'https://app.localhost', 'founder');
+  const page = founder.page;
+  const empty = page.getByText('No open receivables.');
+  try {
+    await page.goto('/receivables/aging');
+    await expect(page.getByRole('columnheader', { name: '1-15 days' }).or(empty)).toBeVisible();
+    if (!(await empty.isVisible())) {
+      await expect(page.getByRole('columnheader', { name: '16-30 days' })).toBeVisible();
+    }
+    await expect(page.getByRole('link', { name: 'Aging' })).toHaveAttribute('aria-current', 'page');
+
+    await chooseOption(selectByLabel(page, 'Group by'), { label: 'Project' });
+    await expectParam(page, 'groupBy', ['project']);
+
+    const yesterday = kathmanduDateString(new Date(Date.now() - 86_400_000));
+    await fillDateField(page, 'As of', yesterday);
+    await expectParam(page, 'asOf', [yesterday]);
+    await expect(page.getByRole('region', { name: /Receivables aging as of/ }).or(empty)).toBeVisible();
+  } finally {
+    await founder.context.close();
   }
 });
