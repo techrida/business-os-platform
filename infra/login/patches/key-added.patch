@@ -1,0 +1,83 @@
+diff --git a/apps/login/locales/de.json b/apps/login/locales/de.json
+index 504be88..546a49f 100644
+--- a/apps/login/locales/de.json
++++ b/apps/login/locales/de.json
+@@ -522,5 +522,8 @@
+     "signInAgain": "Ihre letzte Anmeldung ist mehr als 5 Minuten her. Bestätigen Sie Ihre Identität und fahren Sie dann fort.",
+     "couldNotConfirm": "Die Anmeldung konnte nicht gestartet werden. Bitte versuchen Sie es erneut.",
+     "linkSignInAgain": "Zu Ihrer Sicherheit erfordert das Verknüpfen eines Kontos eine Anmeldung in den letzten 5 Minuten. Melden Sie sich erneut an und verknüpfen Sie es dann."
++  },
++  "bosKeyAdded": {
++    "securityKey": "Ihr Sicherheitsschlüssel ist hinzugefügt. Sie können diesen Tab schließen und zu Business OS zurückkehren."
+   }
+ }
+diff --git a/apps/login/locales/en.json b/apps/login/locales/en.json
+index d0a4f04..0f046e3 100644
+--- a/apps/login/locales/en.json
++++ b/apps/login/locales/en.json
+@@ -523,5 +523,8 @@
+     "signInAgain": "Your last sign-in was more than 5 minutes ago. Confirm it's you, then continue.",
+     "couldNotConfirm": "Could not start the sign-in. Please try again.",
+     "linkSignInAgain": "For your security, linking an account needs a sign-in from the last 5 minutes. Sign in again, then link it."
++  },
++  "bosKeyAdded": {
++    "securityKey": "Your security key is added. You can close this tab and go back to Business OS."
+   }
+ }
+diff --git a/apps/login/src/components/register-u2f.tsx b/apps/login/src/components/register-u2f.tsx
+index ae41231..0538f40 100644
+--- a/apps/login/src/components/register-u2f.tsx
++++ b/apps/login/src/components/register-u2f.tsx
+@@ -9,7 +9,7 @@ import { LoginSettings } from "@zitadel/proto/zitadel/settings/v2/login_settings
+ import { RegisterU2FResponse } from "@zitadel/proto/zitadel/user/v2/user_service_pb";
+ import { useRouter } from "next/navigation";
+ import { useState } from "react";
+-import { Alert } from "./alert";
++import { Alert, AlertType } from "./alert";
+ import { BackButton } from "./back-button";
+ import { Button, ButtonVariants } from "./button";
+ import { Spinner } from "./spinner";
+@@ -28,6 +28,7 @@ export function RegisterU2f({ loginName, sessionId, organization, requestId, che
+   const [error, setError] = useState<string>("");
+ 
+   const [loading, setLoading] = useState<boolean>(false);
++  const [added, setAdded] = useState<boolean>(false);
+ 
+   const router = useRouter();
+   const runAction = useSettledAction();
+@@ -167,23 +168,23 @@ export function RegisterU2f({ loginName, sessionId, organization, requestId, che
+           );
+ 
+           handleServerActionResponse(callbackResponse, router, setError);
+-        } else if (loginName) {
+-          const callbackResponse = await runAction(() =>
+-            completeFlowOrGetUrl(
+-              {
+-                loginName: loginName,
+-                organization: organization,
+-              },
+-              loginSettings?.defaultRedirectUri,
+-            ),
+-          );
+-
+-          handleServerActionResponse(callbackResponse, router, setError);
++        } else {
++          setAdded(true);
+         }
+       }
+     }
+   }
+ 
++  if (added) {
++    return (
++      <div className="bos-form-stack">
++        <Alert type={AlertType.INFO}>
++          <Translated i18nKey="securityKey" namespace="bosKeyAdded" />
++        </Alert>
++      </div>
++    );
++  }
++
+   return (
+     <>
+       <form className="bos-form-stack">
