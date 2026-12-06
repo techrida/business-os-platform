@@ -6,6 +6,7 @@
 // With DOCUMENTS_SCAN_MODE=off the deployment has no clamd: no ClamdClient exists, a job still queued from before the
 // switch finishes its version unscanned (finish-unscanned.ts, scan_engine 'none'), and the sweeper does the same for
 // versions left quarantined or scan_failed (scanner unreachable) instead of queueing scans that could never run.
+// The scanner runs on demand (infra/clamav/on-demand.sh): each scan wakes it and waits up to 2 minutes for it to start.
 //
 // Decision, infected files: the file is DELETED from quarantine, not kept. The row keeps the SHA-256 and the
 // signature name, which is the evidence anyone needs. Keeping live malware on the volume buys nothing and
@@ -175,6 +176,15 @@ export class ScanProcessor extends WorkerHost {
       // mark then failed) before clamd came back. A clamd verdict is only ever recorded for bytes clamd read, so
       // they are scanned where they now are.
       promoted = true;
+    }
+
+    if (!(await clamd.waitUntilReady())) {
+      this.logger.warn(
+        `scan of version ${v.id} waited for the scanner to start, final attempt=${finalAttempt}`,
+      );
+      if (!finalAttempt) return 'retry';
+      const applied = await this.markFailed(scope, v.id, 'the virus scanner did not start', true);
+      return applied ? 'scan_failed' : 'skipped';
     }
 
     const stream = promoted ? await this.storage.openClean(v.storageKey) : createReadStream(path);

@@ -185,7 +185,9 @@ const bullJob = (data: ScanJobData, attemptsMade: number) =>
     opts: { attempts: SCAN_JOB_OPTIONS.attempts },
   }) as unknown as Job<ScanJobData>;
 
-const clamdAt = (port: number) => new ClamdClient({ host: '127.0.0.1', port, timeoutMs: 2_000 });
+// startWaitMs 0: a closed port is a scanner that is down, not one that is still starting (X-C11 waits otherwise).
+const clamdAt = (port: number) =>
+  new ClamdClient({ host: '127.0.0.1', port, timeoutMs: 2_000, startWaitMs: 0 });
 /** No clamd in off mode: the processor gets none, so any scan call would throw a TypeError. */
 const offProcessor = () => new ScanProcessor(db, storage, null, audit, notify, 'off');
 const offSweeper = () =>
