@@ -12,7 +12,7 @@ import {
   vendors,
 } from '@bos/db';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 
 import { DB, type Db } from '../../../../platform/db/db.module';
 import { READ_ONLY, withTx } from '../../../../platform/db/tx';
@@ -85,6 +85,7 @@ export class RfqComparisonService {
             deliveryDays: vendorQuotations.deliveryDays,
             warranty: vendorQuotations.warranty,
             terms: vendorQuotations.terms,
+            revisionNo: vendorQuotations.revisionNo,
           })
           .from(vendorQuotations)
           .innerJoin(
@@ -94,12 +95,15 @@ export class RfqComparisonService {
               eq(vendors.id, vendorQuotations.vendorId),
             ),
           )
-          .where(scoped(scope).where(vendorQuotations, eq(vendorQuotations.rfqId, rfqId)));
+          .where(
+            scoped(scope).where(
+              vendorQuotations,
+              and(eq(vendorQuotations.rfqId, rfqId), isNull(vendorQuotations.supersededById)),
+            ),
+          );
         const quotations = quotationRows.map((q) => ({
           ...q,
           currency: CurrencySchema.parse(q.currency),
-          // Every quotation is revision 1 until quotation revisions exist (S03).
-          revisionNo: 1,
         }));
 
         const ids = quotations.map((q) => q.id);

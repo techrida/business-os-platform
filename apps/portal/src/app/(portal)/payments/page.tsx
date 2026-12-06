@@ -2,7 +2,9 @@ import { DEFAULT_ROWS, pageWindow } from '@bos/contracts';
 import { redirect } from 'next/navigation';
 
 import { Alert } from '@/components/portal/alert';
+import { BILLING_TABS } from '@/components/portal/billing-tabs';
 import styles from '@/components/portal/page.module.css';
+import { PortalTabs } from '@/components/portal/portal-tabs';
 import { LinkButton } from '@/components/ui/button';
 import { FilteredEmpty } from '@/components/portal/filtered-empty';
 import { ListFilters } from '@/components/portal/list-filters';
@@ -105,6 +107,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
           </div>
         ) : null}
       </div>
+      <PortalTabs label="Billing" tabs={BILLING_TABS} />
       {submitted === '1' ? (
         <Alert tone="success" role="status" className={styles.confirmation}>
           Thank you. We have your payment and proof. Our finance team will check it, and its status

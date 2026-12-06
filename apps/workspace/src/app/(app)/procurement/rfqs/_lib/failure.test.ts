@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/lib/api';
+import { INFECTED_FILE } from '@/lib/infected-file';
 
 vi.mock('server-only', () => ({}));
 
@@ -162,5 +163,18 @@ describe('evidence refusals on recording a quotation (round 5 P2)', () => {
     );
     expect(infected.message).toBe('A virus was found in this file.');
     expect(infected.reload).toBe(false);
+  });
+});
+
+describe('revisions and RFQ files (unit S03)', () => {
+  it('words a recommended quotation and an infected file plainly', () => {
+    const recommended = rfqFailure(err(409, 'quotation_recommended', ''), 'revise');
+    expect(recommended.message).toContain('recommended');
+    expect(recommended.reload).toBe(false);
+    const infected = rfqFailure(err(409, 'document_infected', ''), 'files');
+    expect(infected.message).toBe(INFECTED_FILE);
+    expect(infected.reload).toBe(false);
+    expect(rfqFailure(err(404), 'files').message).toMatch(/file/);
+    expect(rfqFailure(err(404), 'revise').message).toMatch(/quotation/);
   });
 });

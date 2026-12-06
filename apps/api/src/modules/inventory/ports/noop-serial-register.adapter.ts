@@ -5,6 +5,7 @@ import type { Actor, DbTransaction, TxScope } from '../../../platform/db/tx';
 import type {
   SerialChangeInput,
   SerialEnterInput,
+  SerialPlace,
   SerialRegisterPort,
   SerialUnit,
 } from './serial-register.port';
@@ -32,6 +33,15 @@ export class NoopSerialRegisterAdapter implements SerialRegisterPort {
     _scope: TxScope,
     _actor: Actor,
     _input: SerialChangeInput,
+  ): Promise<SerialUnit[]> {
+    return Promise.reject(notAvailable());
+  }
+
+  lockUnits(
+    _tx: DbTransaction,
+    _scope: TxScope,
+    _actor: Actor,
+    _input: { itemId: string; serialIds: string[]; at: SerialPlace | null },
   ): Promise<SerialUnit[]> {
     return Promise.reject(notAvailable());
   }

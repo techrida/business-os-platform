@@ -27,6 +27,8 @@ export const AUDIT_ALLOWLIST: readonly string[] = [
   'app.authz_versions',
   'app.domain_events',
   'app.webhook_deliveries',
+  // a call log; a retry is audited by audit.record (X-S06)
+  'app.integration_calls',
 ];
 
 export interface AuditOptions {

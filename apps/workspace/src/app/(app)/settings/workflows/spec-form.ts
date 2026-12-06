@@ -1,13 +1,14 @@
 // Converts between the workflow editor's form state and a WorkflowSpec. Serves the NFR "approvals are
-// auditable": whatever the form builds is validated with WorkflowWriteSpecSchema before it is sent, and a
-// spec the form cannot show faithfully (nested all/any, a field other than amountNpr or the two facts in
-// FactCondition) is never flattened: the editor falls back to raw JSON for it, so saving a draft never drops a rule.
+// auditable": whatever the form builds is validated with WorkflowWriteSpecSchema before it is sent. A condition
+// the rule builder cannot show is kept as JSON text in its rule ("advanced"), and a step the form cannot show
+// sends the whole spec to the JSON editor, so saving a draft never drops or changes a rule.
 import {
+  APPROVAL_FACTS,
   DEFAULT_DEPARTMENT_HEAD_FALLBACK_ROLE,
-  MONEY_LIMITS,
   ROLE_KEYS,
   SETTING_DEFAULTS,
   WorkflowWriteSpecSchema,
+  type ApprovalFact,
   type Condition,
   type RoleKey,
   type StepKind,
@@ -15,47 +16,43 @@ import {
   type WorkflowSpec,
 } from '@bos/contracts';
 
-import { withoutTrailingZeros } from '../format';
+import {
+  conditionFits,
+  conditionValueIssues,
+  newLeaf,
+  normalizeCondition,
+  type ConditionIssue,
+} from './condition-form';
 
-/** The one field the threshold rows can test. Other fields stay in the JSON editor. */
+/** The field of the placeholder condition a new rule gets when its document type sends no fact the builder can test. */
 export const THRESHOLD_FIELD = 'amountNpr';
-export const THRESHOLD_OPS = ['gt', 'gte', 'lt', 'lte', 'eq', 'neq'] as const;
-export type ThresholdOp = (typeof THRESHOLD_OPS)[number];
 
-export const OP_LABEL: Record<ThresholdOp, string> = {
-  gt: 'is greater than',
-  gte: 'is at least',
-  lt: 'is less than',
-  lte: 'is at most',
-  eq: 'equals',
-  neq: 'does not equal',
-};
+/** The most fallback roles a step may list (StepSpecSchema, packages/contracts/src/approvals.ts:77-84). */
+export const MAX_FALLBACK_ROLES = 4;
 
 export interface StepForm {
   id: string;
   kind: StepKind;
-  /** The role key, group key or user id, depending on `kind`; a department head's fallback role. */
+  /** The role key, group key or user id, depending on `kind`; a department head's single fallback role. '' for fact_user. */
   target: string;
+  /**
+   * department_head: set when the saved step lists `fallbackRoles` (then `target` is its first role); unset when it
+   * names one `fallbackRole`. fact_user: always set.
+   */
+  fallbackRoles?: RoleKey[] | undefined;
+  /** fact_user only: the request fact that names the approver. */
+  fact?: string | undefined;
   reason: string;
 }
 
-/**
- * A saved rule that tests a submit fact instead of the amount, in the one shape the form can write back exactly
- * (U23-Q4). The tax invoice route (migration 0110, F1-Q30) uses both: `fromSchedule` equal to a boolean (the invoice
- * was drafted from an approved billing schedule line) and `kind` equal to the document type (every request). New rules
- * are never facts: a submit that does not send the fact fails the condition, so only saved rules carry one.
- */
-export type FactCondition =
-  { field: 'fromSchedule'; value: boolean } | { field: 'kind'; value: string };
-
 export interface RuleForm {
   id: string;
-  /** For an amount rule; ignored when `fact` is set. */
-  op: ThresholdOp;
-  /** For an amount rule; ignored when `fact` is set. */
-  value: string;
-  /** Set when the rule tests a submit fact instead of the amount. */
-  fact?: FactCondition;
+  /** The condition the rule builder edits. Not used while `advancedWhen` is not null. */
+  when: Condition;
+  /** The condition as JSON text when the builder cannot show it ("advanced"); null when the builder shows `when`. */
+  advancedWhen: string | null;
+  /** Why the builder cannot show it; '' when `advancedWhen` is null. */
+  advancedReason: string;
   step: StepForm;
   /** Id of the step this one goes after; '' means at the end. */
   afterStepId: string;
@@ -88,16 +85,27 @@ export function emptyStep(taken: readonly string[]): StepForm {
   return { id: nextId('step', taken), kind: 'role', target: ROLE_KEYS[0], reason: '' };
 }
 
-export function emptyRule(taken: readonly string[], ruleCount: number): RuleForm {
+export function emptyRule(
+  taken: readonly string[],
+  ruleCount: number,
+  facts: readonly ApprovalFact[] = [],
+): RuleForm {
   const id = nextId(
     'rule',
     Array.from({ length: ruleCount }, (_, i) => `rule-${i + 1}`),
   );
   const stepId = taken.includes(`${id}-step`) ? nextId(`${id}-step`, taken) : `${id}-step`;
+  const leaf = newLeaf(facts);
+  const fallback: Condition = { field: THRESHOLD_FIELD, op: 'gt', value: '' };
   return {
     id,
-    op: 'gt',
-    value: '',
+    ...(leaf !== null
+      ? { when: leaf, advancedWhen: null, advancedReason: '' }
+      : {
+          when: fallback,
+          advancedWhen: JSON.stringify(fallback, null, 2),
+          advancedReason: 'This document type sends no facts the builder can test.',
+        }),
     step: { id: stepId, kind: 'role', target: 'management', reason: '' },
     afterStepId: '',
     reason: '',
@@ -125,16 +133,31 @@ export function emptySpecForm(
 }
 
 function stepToForm(step: StepSpec): StepForm | string {
-  // The form has no fields for a person named by a request fact or for an ordered fallback list.
-  if (step.kind === 'fact_user' || step.fallbackRoles !== undefined) {
-    return `step "${step.id}" routes through a request fact or a fallback list, which only the JSON can edit`;
-  }
   // A step that carries a field for another kind would lose it in the form.
   const stray: string[] = NAMED_KINDS.filter((k) => k !== step.kind && step[k] !== undefined);
   if (step.kind !== 'department_head' && step.fallbackRole !== undefined) {
     stray.push('fallbackRole');
   }
   if (stray.length > 0) return `step "${step.id}" also sets ${stray.join(', ')}`;
+  if (step.kind === 'fact_user') {
+    return {
+      id: step.id,
+      kind: 'fact_user',
+      target: '',
+      fallbackRoles: [...(step.fallbackRoles ?? [])],
+      fact: step.fact ?? '',
+      reason: step.reason,
+    };
+  }
+  if (step.kind === 'department_head' && step.fallbackRoles !== undefined) {
+    return {
+      id: step.id,
+      kind: step.kind,
+      target: step.fallbackRoles[0] ?? DEFAULT_DEPARTMENT_HEAD_FALLBACK_ROLE,
+      fallbackRoles: [...step.fallbackRoles],
+      reason: step.reason,
+    };
+  }
   const target =
     step.kind === 'department_head'
       ? (step.fallbackRole ?? DEFAULT_DEPARTMENT_HEAD_FALLBACK_ROLE)
@@ -142,28 +165,11 @@ function stepToForm(step: StepSpec): StepForm | string {
   return { id: step.id, kind: step.kind, target, reason: step.reason };
 }
 
-/** Null when `when` is not a single amountNpr comparison the form can show. */
-function thresholdOf(when: Condition): { op: ThresholdOp; value: string } | null {
-  if (!('field' in when) || when.field !== THRESHOLD_FIELD) return null;
-  if (when.op === 'in') return null;
-  if (typeof when.value !== 'string' && typeof when.value !== 'number') return null;
-  return { op: when.op, value: withoutTrailingZeros(String(when.value), MONEY_LIMITS.scale) };
-}
-
-/** Null unless `when` is exactly a FactCondition: `fromSchedule` eq a boolean, or `kind` eq a string. */
-function factOf(when: Condition): FactCondition | null {
-  if (!('field' in when) || when.op !== 'eq') return null;
-  if (when.field === 'fromSchedule' && typeof when.value === 'boolean') {
-    return { field: 'fromSchedule', value: when.value };
-  }
-  if (when.field === 'kind' && typeof when.value === 'string') {
-    return { field: 'kind', value: when.value };
-  }
-  return null;
-}
-
 /** Whether the spec fits the form without loss. If not, `reasons` says why (shown above the JSON). */
-export function specToForm(spec: WorkflowSpec): FormConversion {
+export function specToForm(
+  spec: WorkflowSpec,
+  facts: readonly ApprovalFact[] = APPROVAL_FACTS[spec.documentType] ?? [],
+): FormConversion {
   const reasons: string[] = [];
   const steps: StepForm[] = [];
   for (const s of spec.steps) {
@@ -174,24 +180,17 @@ export function specToForm(spec: WorkflowSpec): FormConversion {
 
   const rules: RuleForm[] = [];
   for (const r of spec.rules) {
-    const fact = factOf(r.when);
-    const threshold = fact ? { op: 'eq' as const, value: '' } : thresholdOf(r.when);
-    if (!threshold) {
-      reasons.push(
-        `rule "${r.id}" tests something other than a single ${THRESHOLD_FIELD} comparison`,
-      );
-      continue;
-    }
     const step = stepToForm(r.add);
     if (typeof step === 'string') {
       reasons.push(`rule "${r.id}": ${step}`);
       continue;
     }
+    const why = conditionFits(r.when, facts);
     rules.push({
       id: r.id,
-      op: threshold.op,
-      value: threshold.value,
-      ...(fact ? { fact } : {}),
+      when: why === null ? normalizeCondition(r.when, facts) : r.when,
+      advancedWhen: why === null ? null : JSON.stringify(r.when, null, 2),
+      advancedReason: why ?? '',
       step,
       afterStepId: r.position === 'end' ? '' : r.position.after,
       reason: r.reason,
@@ -213,7 +212,9 @@ export function specToForm(spec: WorkflowSpec): FormConversion {
   };
 }
 
-function formatIssues(issues: readonly { path: PropertyKey[]; message: string }[]): string[] {
+function formatIssues(
+  issues: readonly { path: readonly PropertyKey[]; message: string }[],
+): string[] {
   return issues.map((i) => {
     const where = i.path
       .map((p, n) => (typeof p === 'number' ? `[${p + 1}]` : n === 0 ? String(p) : `.${String(p)}`))
@@ -222,24 +223,51 @@ function formatIssues(issues: readonly { path: PropertyKey[]; message: string }[
   });
 }
 
-/** A department_head step names no person or group, only the role it falls back to. */
-const stepFromForm = (s: StepForm) => ({
-  id: s.id.trim(),
-  kind: s.kind,
-  [s.kind === 'department_head' ? 'fallbackRole' : s.kind]: s.target.trim(),
-  reason: s.reason.trim(),
-});
+/**
+ * The step object handed to the schema. A department_head step names no person or group, only the role or roles it
+ * falls back to; a fact_user step names its fact and its fallback roles.
+ */
+function stepFromForm(s: StepForm): Record<string, unknown> {
+  const id = s.id.trim();
+  const reason = s.reason.trim();
+  if (s.kind === 'department_head') {
+    return s.fallbackRoles !== undefined
+      ? { id, kind: s.kind, fallbackRoles: s.fallbackRoles, reason }
+      : { id, kind: s.kind, fallbackRole: s.target.trim(), reason };
+  }
+  if (s.kind === 'fact_user') {
+    return {
+      id,
+      kind: s.kind,
+      fact: (s.fact ?? '').trim(),
+      fallbackRoles: s.fallbackRoles ?? [],
+      reason,
+    };
+  }
+  return { id, kind: s.kind, [s.kind]: s.target.trim(), reason };
+}
 
 /** Builds the spec from the form and validates it; the issues are worded for the admin. */
-export function formToSpec(form: SpecForm): SpecBuild {
+export function formToSpec(
+  form: SpecForm,
+  facts: readonly ApprovalFact[] = APPROVAL_FACTS[form.documentType.trim()] ?? [],
+): SpecBuild {
+  const textIssues: string[] = [];
+  const whens: unknown[] = form.rules.map((r, i) => {
+    if (r.advancedWhen === null) return r.when;
+    try {
+      return JSON.parse(r.advancedWhen) as unknown;
+    } catch {
+      textIssues.push(`rules[${i + 1}].when: The advanced condition is not valid JSON.`);
+      return {};
+    }
+  });
   const draft = {
     documentType: form.documentType.trim(),
     steps: form.steps.map(stepFromForm),
-    rules: form.rules.map((r) => ({
+    rules: form.rules.map((r, i) => ({
       id: r.id.trim(),
-      when: r.fact
-        ? { field: r.fact.field, op: 'eq', value: r.fact.value }
-        : { field: THRESHOLD_FIELD, op: r.op, value: r.value.trim() },
+      when: whens[i],
       add: stepFromForm(r.step),
       position: r.afterStepId.trim() === '' ? 'end' : { after: r.afterStepId.trim() },
       reason: r.reason.trim(),
@@ -252,9 +280,19 @@ export function formToSpec(form: SpecForm): SpecBuild {
     },
   };
   const parsed = WorkflowWriteSpecSchema.safeParse(draft);
-  return parsed.success
-    ? { ok: true, spec: parsed.data }
-    : { ok: false, issues: formatIssues(parsed.error.issues) };
+  const valueIssues: ConditionIssue[] = form.rules.flatMap((r, i) =>
+    r.advancedWhen === null ? conditionValueIssues(r.when, facts, ['rules', i, 'when']) : [],
+  );
+  // The Set drops the duplicate an amountNpr value produces in both checks.
+  const issues = [
+    ...new Set([
+      ...textIssues,
+      ...(parsed.success ? [] : formatIssues(parsed.error.issues)),
+      ...formatIssues(valueIssues),
+    ]),
+  ];
+  if (issues.length > 0 || !parsed.success) return { ok: false, issues };
+  return { ok: true, spec: parsed.data };
 }
 
 /** The advanced editor: text in, validated spec out. */
