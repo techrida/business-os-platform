@@ -1,0 +1,52 @@
+// DocumentRenderProcessor routes the one queue's jobs to the registered document handlers; DocumentRenderScheduler
+// registers the one-minute sweep and removes the three old schedules. Real: the processor, scheduler and registry.
+// Faked: the handlers (spies) and the queues.
+import type { Job, Queue } from 'bullmq';
+import { describe, expect, it, vi } from 'vitest';
+
+import { DOCUMENT_RENDER_KINDS, type DocumentRenderKind } from './document-render.constants';
+import { DocumentRenderProcessor, DocumentRenderScheduler } from './document-render.processor';
+import { type DocumentRenderHandler, DocumentRenderRegistry } from './document-render.registry';
+
+const scope = {
+  tenantId: '00000000-0000-4000-8000-0000000000a1',
+  organizationId: '00000000-0000-4000-8000-0000000000b1',
+};
+const id = '00000000-0000-4000-8000-0000000000c1';
+
+function job(name: string, data?: unknown): Job {
+  return { name, data } as Job;
+}
+
+/** One spy handler per kind, registered; `calls` records sweeps in the order they ran. */
+function setup(failing?: DocumentRenderKind) {
+  const calls: DocumentRenderKind[] = [];
+  const registry = new DocumentRenderRegistry();
+  const handlers = Object.fromEntries(
+    DOCUMENT_RENDER_KINDS.map((kind) => {
+      const handler = {
+        kind,
+        sweep: vi.fn(() => {
+          calls.push(kind);
+          return kind === failing ? Promise.reject(new TypeError('boom')) : Promise.resolve();
+        }),
+        renderNow: vi.fn(() => Promise.resolve()),
+      } satisfies DocumentRenderHandler;
+      return [kind, handler];
+    }),
+  ) as Record<DocumentRenderKind, { sweep: ReturnType<typeof vi.fn>; renderNow: ReturnType<typeof vi.fn> }>;
+  // Registered out of order on purpose: the processor must still run them in kind order.
+  for (const kind of ['purchase_order', 'invoice', 'quotation'] as const) {
+    registry.register(handlers[kind] as unknown as DocumentRenderHandler);
+  }
+  return { processor: new DocumentRenderProcessor(registry), handlers, calls };
+}
+
+describe('DocumentRenderProcessor', () => {
+  it('runs every registered sweep for document.render.sweep', async () => {
+    const { processor, handlers, calls } = setup();
+    await processor.process(job('document.render.sweep'));
+    for (const kind of DOCUMENT_RENDER_KINDS) expect(handlers[kind].sweep).toHaveBeenCalledOnce();
+    expect(calls).toEqual(['quotation', 'invoice', 'purchase_order']);
+  });
+});
