@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SCANNER_WARM_URL, __resetScannerWarmForTests, useScannerWarm } from './use-scanner-warm';
 
+// src/test/vitest-setup.ts stubs this hook for every other test; this file tests the real one.
+vi.unmock('@/components/ui/use-scanner-warm');
+
 function Uploader() {
   useScannerWarm();
   return null;
