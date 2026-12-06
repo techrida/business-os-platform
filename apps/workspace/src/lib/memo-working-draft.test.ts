@@ -330,4 +330,13 @@ describe('draft cap per account (U2-17)', () => {
     expect((await readDraft(ALICE, scope(51))).values?.body).toBe('d51');
     expect(await redis.zcard(draftIndexKey(ALICE))).toBe(50);
   });
+
+  it('gives a tab that holds a dropped draft a conflict, not a silent overwrite', async () => {
+    useClock();
+    const revisions = await fill(1, 51);
+    const outcome = await writeDraft(ALICE, scope(1), revisions.get(1) ?? null, values('late'));
+    expect(outcome.ok).toBe(false);
+    if (outcome.ok) return;
+    expect(outcome.current.revision).toBeNull();
+  });
 });
