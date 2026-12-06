@@ -11,4 +11,9 @@ describe('work calendar contracts', () => {
     expect(CreateHolidayBodySchema.safeParse({ ...body, extra: true }).success).toBe(false);
     expect(CreateHolidayBodySchema.safeParse(body).success).toBe(true);
   });
+  it('the BS year query reads a string and keeps to 2000 to 2090', () => {
+    expect(HolidayYearQuerySchema.parse({ bsYear: '2083' })).toEqual({ bsYear: 2083 });
+    expect(HolidayYearQuerySchema.safeParse({ bsYear: '1999' }).success).toBe(false);
+    expect(HolidayYearQuerySchema.safeParse({ bsYear: '2091' }).success).toBe(false);
+  });
 });
