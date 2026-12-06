@@ -98,14 +98,15 @@ const REDEEMING = 'redeeming:';
 const MAX_TWINS_PER_STATE = 3;
 const waitingTwins = new Map<string, number>();
 /** Longer than a callback takes; short enough that a callback that died frees its twins quickly. */
-const REDEEM_MARKER_SECONDS = 30;
+const REDEEM_MARKER_SECONDS = 45;
 /** How long a finished callback's outcome waits for a twin that raced it. */
 const OUTCOME_SECONDS = 60;
 /**
  * How long a twin waits for the callback that claimed its state: past the winner's slowest healthy path (the
- * token request, then /v1/me with its 15 s header deadline), and inside REDEEM_MARKER_SECONDS.
+ * token request, the sign-in check and then /v1/me, each API call with its 15 s header deadline), and inside
+ * REDEEM_MARKER_SECONDS.
  */
-const TWIN_WAIT_MS = 25_000;
+const TWIN_WAIT_MS = 40_000;
 const TWIN_POLL_MS = 100;
 
 /**

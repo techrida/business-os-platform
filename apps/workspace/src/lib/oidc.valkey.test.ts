@@ -156,7 +156,7 @@ describe.skipIf(!enabled)('login-state claim on a real Valkey', () => {
     expect(await probe.get(`ws:oidc:redeem:${state}`)).toBe(
       `redeeming:${createHash('sha256').update(binding).digest('hex')}`,
     );
-    expect(await probe.ttl(`ws:oidc:redeem:${state}`)).toBeLessThanOrEqual(30);
+    expect(await probe.ttl(`ws:oidc:redeem:${state}`)).toBeLessThanOrEqual(45);
 
     __setOidcRedisForTests(probe);
     const twin = awaitLoginOutcome(state, binding);
