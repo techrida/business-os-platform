@@ -1,0 +1,90 @@
+import { APPROVAL_FACTS, type ApprovalFact, type Condition } from '@bos/contracts';
+import { describe, expect, it } from 'vitest';
+
+import {
+  changeLeafOp,
+  conditionFits,
+  conditionValueIssues,
+  defaultLeaf,
+  newLeaf,
+  normalizeCondition,
+  type ConditionLeaf,
+} from './condition-form';
+
+const QUOTE = APPROVAL_FACTS['quotation_version'] ?? [];
+const BILL = APPROVAL_FACTS['vendor_bill'] ?? [];
+const MEMO = APPROVAL_FACTS['test_memo'] ?? [];
+const TAX = APPROVAL_FACTS['tax_invoice'] ?? [];
+const TIMESHEET = APPROVAL_FACTS['timesheet_entry'] ?? [];
+
+const currencySentence = 'the fact "currency" is not in the fact list of this document type';
+const GUARD = 'Margin (%) can be missing. Add "Margin is known" equals Yes before it in the same "all of these" group.';
+const PATH = ['rules', 0, 'when'];
+
+describe('conditionFits', () => {
+  it.each<[string, Condition, readonly ApprovalFact[], string | null]>([
+    ['amount as text', { field: 'amountNpr', op: 'gt', value: '100000.00' }, MEMO, null],
+    ['amount as a number', { field: 'amountNpr', op: 'gte', value: 500 }, MEMO, null],
+    [
+      'an any group of amount and a yes-or-no fact',
+      {
+        any: [
+          { field: 'amountNpr', op: 'gt', value: '1' },
+          { field: 'discountApprovalRequired', op: 'eq', value: true },
+        ],
+      },
+      QUOTE,
+      null,
+    ],
+    ['a choice list', { field: 'band', op: 'in', value: ['management', 'founder'] }, BILL, null],
+    ['one choice', { field: 'band', op: 'eq', value: 'founder' }, BILL, null],
+    ['a yes-or-no fact with neq', { field: 'fromSchedule', op: 'neq', value: false }, TAX, null],
+    ['a fact the list lacks', { field: 'currency', op: 'eq', value: 'USD' }, MEMO, currencySentence],
+    [
+      'a yes-or-no fact compared with text',
+      { field: 'fromSchedule', op: 'eq', value: 'false' },
+      TAX,
+      'the value of "fromSchedule" is not yes or no',
+    ],
+    [
+      'a choice compared with a number',
+      { field: 'kind', op: 'eq', value: 1 },
+      TAX,
+      'the value of "kind" is not one of its choices',
+    ],
+    [
+      'a choice list with an unknown value',
+      { field: 'band', op: 'in', value: ['gold'] },
+      BILL,
+      'the value of "band" is not one of its choices',
+    ],
+    [
+      'a comparison the kind does not offer',
+      { field: 'fromSchedule', op: 'gt', value: true },
+      TAX,
+      'the comparison "gt" cannot be used with the fact "fromSchedule"',
+    ],
+    [
+      'a person fact',
+      { field: 'projectManagerUserId', op: 'eq', value: 'x' },
+      TIMESHEET,
+      'the fact "projectManagerUserId" names a person, which a condition cannot test in the builder',
+    ],
+    [
+      'a group with one leaf it cannot show',
+      {
+        all: [
+          { field: 'amountNpr', op: 'gt', value: '1' },
+          { field: 'currency', op: 'eq', value: 'USD' },
+        ],
+      },
+      MEMO,
+      currencySentence,
+    ],
+  ])(
+    'conditionFits accepts what the builder can show and names what it cannot (%s)',
+    (_, condition, facts, expected) => {
+      expect(conditionFits(condition, facts)).toBe(expected);
+    },
+  );
+});
