@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { Keyring } from './session-crypto';
+import { type Keyring, openSessionValue, sealSessionValue } from './session-crypto';
 
 /** How long a started sign-in may take; also the login cookie's Max-Age. */
 export const LOGIN_STATE_TTL_SECONDS = 600;
@@ -28,19 +28,50 @@ export const PendingLoginSchema = z.object({
 });
 export type PendingLogin = z.infer<typeof PendingLoginSchema>;
 
+const LoginCookieSchema = z.object({
+  v: z.literal(1),
+  entries: z.array(PendingLoginSchema).max(MAX_PENDING_LOGINS),
+});
+
 /** The AAD of a login cookie: a staff-app cookie never opens in the portal, nor as a session record. */
-export function loginCookieAad(_app: 'workspace' | 'portal'): string {
-  throw new Error('not implemented');
+export function loginCookieAad(app: 'workspace' | 'portal'): string {
+  return app === 'workspace' ? 'ws:login' : 'pt:login';
 }
 
-export function sealLoginCookie(_entries: readonly PendingLogin[], _aad: string, _ring: Keyring): string {
-  throw new Error('not implemented');
+export function sealLoginCookie(entries: readonly PendingLogin[], aad: string, ring: Keyring): string {
+  return sealSessionValue(JSON.stringify({ v: 1, entries }), aad, ring);
 }
 
-export function openLoginCookie(_value: string | undefined, _aad: string, _ring: Keyring, _now: number): PendingLogin[] {
-  throw new Error('not implemented');
+/** The live entries of a login cookie, oldest first. Anything that does not open, parse or match is no entry. */
+export function openLoginCookie(
+  value: string | undefined,
+  aad: string,
+  ring: Keyring,
+  now: number,
+): PendingLogin[] {
+  if (value === undefined || value === '') return [];
+  const plain = openSessionValue(value, aad, ring);
+  if (plain === null) return [];
+  let json: unknown;
+  try {
+    json = JSON.parse(plain);
+  } catch {
+    return [];
+  }
+  const parsed = LoginCookieSchema.safeParse(json);
+  if (!parsed.success) return [];
+  return parsed.data.entries.filter((e) => e.exp > now);
 }
 
-export function addPendingLogin(_existing: readonly PendingLogin[], _entry: PendingLogin): PendingLogin[] {
-  throw new Error('not implemented');
+/**
+ * The entries with `entry` added last: an entry of the same state is replaced, and the oldest are dropped past
+ * MAX_PENDING_LOGINS or MAX_LOGIN_PAYLOAD_BYTES. A lone entry too large to fit keeps its sign-in and returns to `/`.
+ */
+export function addPendingLogin(existing: readonly PendingLogin[], entry: PendingLogin): PendingLogin[] {
+  let list = [...existing.filter((e) => e.state !== entry.state), entry];
+  while (list.length > MAX_PENDING_LOGINS) list = list.slice(1);
+  const size = () => JSON.stringify({ v: 1, entries: list }).length;
+  while (size() > MAX_LOGIN_PAYLOAD_BYTES && list.length > 1) list = list.slice(1);
+  if (size() > MAX_LOGIN_PAYLOAD_BYTES) return [{ ...entry, returnTo: '/' }];
+  return list;
 }
