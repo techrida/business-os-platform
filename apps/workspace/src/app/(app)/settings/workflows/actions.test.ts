@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiError } from '@/lib/api';
+
 import { IDLE } from '../action-state';
 
 // The workflow Server Actions check the spec with the write contract before calling the API, so a threshold the
@@ -17,12 +19,21 @@ const api = vi.hoisted(() => ({
   deleteApprovalGroup: vi.fn(),
   publishWorkflowVersion: vi.fn(),
   removeApprovalGroupMember: vi.fn(),
+  restoreWorkflowVersion: vi.fn(),
   revokeDelegation: vi.fn(),
 }));
 vi.mock('@/lib/api-admin', () => api);
+const kernel = vi.hoisted(() => ({ previewRoute: vi.fn() }));
+vi.mock('@/lib/api-kernel', () => kernel);
 
-const { addMemberAction, createDelegationAction, createWorkflowAction, saveDraftAction } =
-  await import('./actions');
+const {
+  addMemberAction,
+  createDelegationAction,
+  createWorkflowAction,
+  restoreVersionAction,
+  saveDraftAction,
+  tryWorkflowAction,
+} = await import('./actions');
 
 const specWith = (value: string) =>
   JSON.stringify({
@@ -192,5 +203,22 @@ describe('delegations and group members (X-W04)', () => {
     );
     expect(backwards.message).toBe('The membership must end after it starts.');
     expect(api.addApprovalGroupMember).not.toHaveBeenCalled();
+  });
+});
+
+describe('restore and Try it (X-W03)', () => {
+  it('AR1 restoreVersionAction restores and says a second person publishes', async () => {
+    api.restoreWorkflowVersion.mockResolvedValue({ version: 4, warnings: [] });
+    const state = await restoreVersionAction(IDLE, form({ key: 'match_exception', version: '1' }));
+    expect(api.restoreWorkflowVersion).toHaveBeenCalledWith(
+      { accessToken: 't' },
+      'match_exception',
+      1,
+    );
+    expect(state).toEqual({
+      status: 'ok',
+      message:
+        'Restored version 1 as draft version 4. It is not in use until someone other than you publishes it.',
+    });
   });
 });
