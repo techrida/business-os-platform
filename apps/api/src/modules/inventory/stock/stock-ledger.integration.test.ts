@@ -326,3 +326,18 @@ describe('refusals', () => {
     expect(await movementCount(sql`item_id IN (${item}, ${service_})`)).toBe(0);
   });
 });
+
+describe('available stock', () => {
+  it('refuses more than the available stock', async () => {
+    const item = await newItem();
+    await receive(item, '5', '500.00');
+    await run((tx) =>
+      service.reserve(tx, scopeA, userActor(), { sourceType: 'delivery_order', sourceId: randomUUID() }, [
+        { sourceLineId: randomUUID(), itemId: item, place: places.main, quantity: '2' },
+      ]),
+    );
+    const refused = await failure(issue(item, '4'));
+    expect(refused).toMatchObject({ status: 409, code: 'stock_insufficient' });
+    expect(refused.message).toContain('3 available');
+  });
+});
