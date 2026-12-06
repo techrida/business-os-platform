@@ -11,6 +11,7 @@ import {
   type CustomerQuotationView,
   type DocumentLayout,
   type DocumentStyleSnapshot,
+  type TemplateSnapshot,
 } from '@bos/contracts';
 import { amountInWords } from '@bos/locale';
 import { describe, expect, it } from 'vitest';
@@ -736,4 +737,41 @@ it('the legacy fixture is unchanged with the built-in template', async () => {
       template: builtInQuotationTemplate('banded', '2026-11-19T00:00:00.000Z'),
     }),
   ).toMatchFileSnapshot('./fixtures/legacy-quotation.html');
+});
+
+it('a template reorders, renames, hides and adds sections', () => {
+  const builtIn = builtInQuotationTemplate('ledger', '2026-11-19T00:00:00.000Z');
+  const byKey = new Map(builtIn.blocks.map((b) => [b.key, b]));
+  const keep = (key: string) => byKey.get(key)!;
+  const template: TemplateSnapshot = {
+    ...builtIn,
+    blocks: [
+      { ...keep('intro'), body: 'Dear {{contact.name}},', shown: true },
+      keep('line_table'),
+      keep('totals'),
+      keep('exclusions'),
+      { ...keep('scope'), title: 'Work included' },
+      { ...keep('assumptions'), shown: false },
+      keep('delivery_timeline'),
+      keep('terms_conditions'),
+      keep('payment_schedule'),
+      keep('payment_terms'),
+      { ...keep('signature'), shown: true },
+    ],
+    signatureBlock: { ...builtIn.signatureBlock, showDate: true },
+  };
+  const html = renderQuotationHtml(sample('USD', { exclusions: 'No civil works' }), {
+    snapshot: snapshot('banded'),
+    template,
+  });
+  expect(html.indexOf('Dear Sita Rai,')).toBeGreaterThan(-1);
+  expect(html.indexOf('Dear Sita Rai,')).toBeLessThan(html.indexOf('<table class="items">'));
+  expect(html.indexOf('<h2>Work included</h2>')).toBeGreaterThan(html.indexOf('<h2>Exclusions</h2>'));
+  expect(html).not.toContain('<h2>Assumptions</h2>');
+  expect(html).not.toContain('<h2>Scope</h2>');
+  expect(html.match(/<section class="sign">/g)).toHaveLength(2);
+  expect(html).toContain('<p class="sign-for">Accepted by the customer</p>');
+  expect(html).toMatch(/Accepted by the customer[\s\S]*Himal Traders Pvt\. Ltd\./);
+  expect(html).toContain('<p class="sign-title">Date:</p>');
+  expect(html).toContain('<body class="layout-ledger"');
 });
