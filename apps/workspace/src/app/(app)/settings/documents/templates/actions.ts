@@ -88,6 +88,10 @@ export async function templateStepAction(
   const session = await requireSection('commercial.templates');
   const parsed = TemplateActionBodySchema.safeParse({ expectedVersion });
   if (!parsed.success) return { ok: false, message: INVALID };
+  // A server action's arguments come from the browser: the type does not hold at runtime, and `action` is a path part.
+  if (action !== 'publish' && action !== 'set-default' && action !== 'retire') {
+    return { ok: false, message: INVALID };
+  }
   try {
     const template = await documentTemplateAction(session, id, action, parsed.data.expectedVersion);
     revalidatePath('/settings/documents/templates');
