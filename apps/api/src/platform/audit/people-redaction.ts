@@ -7,6 +7,7 @@ import {
   type Permission,
 } from '@bos/contracts';
 
+import { can } from '../authz/can';
 import type { Principal } from '../authz/principal';
 
 export interface PeopleAuditRule {
@@ -102,11 +103,51 @@ export const APPROVAL_LINKED_ENTITY_TYPES: ReadonlySet<string> = new Set([
   'approval_request',
 ]);
 
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+/** The present images of an audited row: `before` then `after`, each only when it is an object. */
+function imagesOf(event: Pick<AuditEventDto, 'before' | 'after'>): Record<string, unknown>[] {
+  return [event.before, event.after].filter(isObject);
+}
+
+/** One entry per side of an approval-linked event that names a request: the request id, or `undefined` when missing. */
+function approvalRequestIdsOfEvent(
+  event: Pick<AuditEventDto, 'entityType' | 'entityId' | 'before' | 'after'>,
+): (string | undefined)[] {
+  if (event.entityType === 'approval_request') {
+    return [event.entityId !== '' ? event.entityId : undefined];
+  }
+  if (event.entityType === 'approval_steps' || event.entityType === 'approval_actions') {
+    const images = imagesOf(event);
+    if (images.length === 0) return [undefined];
+    return images.map((image) => {
+      const v = image['request_id'];
+      return typeof v === 'string' && v !== '' ? v : undefined;
+    });
+  }
+  return [];
+}
+
+function mayReadAll(p: Principal | undefined, permission: Permission): boolean {
+  if (p === undefined || p.orgKind !== 'staff') return false;
+  const decision = can(p, permission);
+  return decision.allowed && decision.scope === 'all';
+}
+
 /** The distinct approval request ids that the approval-linked events of `items` name in any present image, sorted. */
 export function approvalRequestIdsOf(
-  _items: readonly Pick<AuditEventDto, 'entityType' | 'entityId' | 'before' | 'after'>[],
+  items: readonly Pick<AuditEventDto, 'entityType' | 'entityId' | 'before' | 'after'>[],
 ): string[] {
-  throw new Error('not implemented');
+  const ids = new Set<string>();
+  for (const event of items) {
+    if (!APPROVAL_LINKED_ENTITY_TYPES.has(event.entityType)) continue;
+    for (const requestId of approvalRequestIdsOfEvent(event)) {
+      if (requestId !== undefined) ids.add(requestId);
+    }
+  }
+  return [...ids].sort((a, b) => a.localeCompare(b));
 }
 
 /**
@@ -115,28 +156,54 @@ export function approvalRequestIdsOf(
  * `undefined` when a present side cannot be classified: the event is then withheld from everyone (R3B-A06).
  */
 export function peopleRecordTypesOf(
-  _event: Pick<AuditEventDto, 'entityType' | 'entityId' | 'before' | 'after'>,
-  _approvalTypes: ApprovalDocumentTypes = NO_APPROVAL_DOCUMENT_TYPES,
+  event: Pick<AuditEventDto, 'entityType' | 'entityId' | 'before' | 'after'>,
+  approvalTypes: ApprovalDocumentTypes = NO_APPROVAL_DOCUMENT_TYPES,
 ): readonly string[] | undefined {
-  throw new Error('not implemented');
+  if (event.entityType === 'approval_requests') {
+    const images = imagesOf(event);
+    if (images.length === 0) return undefined;
+    const documentTypes = images.map((image) => image['document_type']);
+    if (!documentTypes.every((t): t is string => typeof t === 'string' && t !== '')) return undefined;
+    return [...new Set(documentTypes)];
+  }
+  if (APPROVAL_LINKED_ENTITY_TYPES.has(event.entityType)) {
+    const documentTypes = approvalRequestIdsOfEvent(event).map((requestId) =>
+      requestId === undefined ? undefined : approvalTypes.get(requestId),
+    );
+    if (!documentTypes.every((t): t is string => t !== undefined)) return undefined;
+    return [...new Set(documentTypes)];
+  }
+  return [event.entityType];
 }
 
 /** The filter with its rules and set passed in, so a test can use its own. */
 export function eventsVisibleUnder<E extends AuditEventDto>(
-  _rules: ReadonlyMap<string, PeopleAuditRule>,
-  _recordTypes: ReadonlySet<string>,
-  _principal: Principal | undefined,
-  _items: readonly E[],
-  _approvalTypes: ApprovalDocumentTypes = NO_APPROVAL_DOCUMENT_TYPES,
+  rules: ReadonlyMap<string, PeopleAuditRule>,
+  recordTypes: ReadonlySet<string>,
+  principal: Principal | undefined,
+  items: readonly E[],
+  approvalTypes: ApprovalDocumentTypes = NO_APPROVAL_DOCUMENT_TYPES,
 ): E[] {
-  throw new Error('not implemented');
+  return items.filter((event) => {
+    const recordTypesOfEvent = peopleRecordTypesOf(event, approvalTypes);
+    if (recordTypesOfEvent === undefined) return false;
+    return recordTypesOfEvent.every((type) => {
+      const rule = rules.get(type);
+      if (rule === undefined) return !recordTypes.has(type);
+      const { rowTest } = rule;
+      if (rowTest !== undefined && !imagesOf(event).some((image) => image[rowTest.column] === rowTest.value)) {
+        return true;
+      }
+      return mayReadAll(principal, rule.readPermission);
+    });
+  });
 }
 
 /** A page of events as `principal` may see it. Rows are removed, so a page can be shorter than the limit asked. */
 export function peopleEventsVisibleTo<E extends AuditEventDto>(
-  _principal: Principal | undefined,
-  _items: readonly E[],
-  _approvalTypes: ApprovalDocumentTypes = NO_APPROVAL_DOCUMENT_TYPES,
+  principal: Principal | undefined,
+  items: readonly E[],
+  approvalTypes: ApprovalDocumentTypes = NO_APPROVAL_DOCUMENT_TYPES,
 ): E[] {
-  throw new Error('not implemented');
+  return eventsVisibleUnder(PEOPLE_AUDIT_RULES, PEOPLE_AUDIT_RECORD_TYPES, principal, items, approvalTypes);
 }
