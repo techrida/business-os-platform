@@ -6,5 +6,8 @@ export function memberWindowText(member: {
   validFrom: string | null;
   validTo: string | null;
 }): string | null {
-  return null;
+  const { validFrom, validTo } = member;
+  if (validFrom === null) return validTo === null ? null : `Until ${formatInstant(validTo)}`;
+  if (validTo === null) return `From ${formatInstant(validFrom)}`;
+  return `From ${formatInstant(validFrom)} until ${formatInstant(validTo)}`;
 }

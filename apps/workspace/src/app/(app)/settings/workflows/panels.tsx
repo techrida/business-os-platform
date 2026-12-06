@@ -248,6 +248,17 @@ export function AddMemberForm({
           Add
         </Button>
       </div>
+      <div className={styles.formRow}>
+        <Field label="Member from" optional>
+          {(control) => <DateTimePicker {...control} name="validFrom" key={'from-' + saved} />}
+        </Field>
+        <Field label="Member until" optional>
+          {(control) => <DateTimePicker {...control} name="validTo" key={'until-' + saved} />}
+        </Field>
+      </div>
+      <p className={styles.hint}>
+        Optional. Nepal time. Outside these dates the person is not an approver.
+      </p>
       <FormStatus state={state} pending={pending} />
     </form>
   );
@@ -347,6 +358,18 @@ export function DelegationForm({
           )}
         </Field>
       </div>
+      <Field label="Reason">
+        {(control) => (
+          <Textarea
+            {...control}
+            name="reason"
+            required
+            maxLength={500}
+            rows={2}
+            defaultValue={kept.reason ?? ''}
+          />
+        )}
+      </Field>
       <p className={styles.hint}>
         Times are Nepal time (UTC+05:45). While it runs, the person taking over can act on steps
         that were meant for the person handing over.

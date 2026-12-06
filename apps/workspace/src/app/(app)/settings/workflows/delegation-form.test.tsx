@@ -67,6 +67,7 @@ it('posts the delegation times from the app picker and keeps them after a refuse
 
   await choose(container, 'fromUserId', 'Mina');
   await choose(container, 'toUserId', 'Ravi');
+  await typeInto(container.querySelector('textarea[name="reason"]'), 'Annual leave');
   await pickDate(container, 'startsAt', '2026-12-01T09:30');
   await pickDate(container, 'endsAt', '2026-11-30T17:00');
   await submit(container);
@@ -96,6 +97,7 @@ it('says which delegation time is missing and does not submit', async () => {
   const { container } = mounted;
   await choose(container, 'fromUserId', 'Mina');
   await choose(container, 'toUserId', 'Ravi');
+  await typeInto(container.querySelector('textarea[name="reason"]'), 'Annual leave');
   await pickDate(container, 'startsAt', '2026-12-01T09:30');
   await submit(container);
   expect(actions.createDelegationAction).not.toHaveBeenCalled();
