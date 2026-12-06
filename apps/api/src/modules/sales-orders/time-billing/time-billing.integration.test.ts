@@ -51,8 +51,10 @@ import { RecordOutcomeService } from '../../quotations/outcome/record-outcome.se
 import { PricingService } from '../../quotations/pricing/pricing.service';
 import type { SalesOrdersCaller } from '../sales-orders.caller';
 import { SalesOrdersService } from '../sales-orders.service';
+import { BillableTimeController } from './billable-time.controller';
 import { BillableTimeService } from './billable-time.service';
 import { lineAmount } from './rate-resolution';
+import { BillingRatesController } from './rates.controller';
 import { BillingRatesService } from './rates.service';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 
@@ -665,6 +667,25 @@ describe('project billing rates', () => {
     ).toEqual({ status: 400, code: 'not_a_project_member' });
     current.scope = scopeB;
     expect(await statusOf(rates.list(projectId))).toEqual({ status: 404, code: 'not_found' });
+  });
+
+  it('T17 another entity gets 404 from the routes before any check of a malformed body or query', async () => {
+    const { projectId, added } = await rateFixture();
+    current.scope = scopeB;
+    const ratesRoute = new BillingRatesController(rates);
+    const readRoute = new BillableTimeController(billable);
+    const malformed = { hourlyRate: 'lots' };
+    expect(await statusOf(ratesRoute.add(projectId, `add-${randomUUID()}`, malformed))).toEqual({
+      status: 404,
+      code: 'not_found',
+    });
+    expect(
+      await statusOf(ratesRoute.end(projectId, added.id, `end-${randomUUID()}`, malformed)),
+    ).toEqual({ status: 404, code: 'not_found' });
+    expect(await statusOf(readRoute.read(projectId, { to: 'soon' }))).toEqual({
+      status: 404,
+      code: 'not_found',
+    });
   });
 });
 
