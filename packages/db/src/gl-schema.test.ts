@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
 
+import * as api from './index.js';
 import {
   CASH_FLOW_TAGS,
   GL_ACCOUNT_STATUSES,
@@ -203,5 +204,21 @@ describe('0520_gl_core, 0521_gl_core_rules and src/schema/gl.ts', () => {
     expect(SQL_TEXT).toContain(
       '\tCONSTRAINT "journal_lines_amounts_check" CHECK (("debit_npr" > 0 AND "credit_npr" = 0) OR ("credit_npr" > 0 AND "debit_npr" = 0)),\n',
     );
+  });
+
+  it('exports the ledger core tables from the package and leaves later foreign keys out', () => {
+    expect(api.glAccounts).toBe(glAccounts);
+    expect(api.glAccountRoles).toBe(glAccountRoles);
+    expect(api.glAccountLinks).toBe(glAccountLinks);
+    expect(api.journals).toBe(journals);
+    expect(api.journalLines).toBe(journalLines);
+    for (const name of [
+      'journals_rule_set_fk',
+      'journal_lines_employee_fk',
+      'journal_lines_cash_account_fk',
+      'journal_lines_asset_fk',
+    ]) {
+      expect(SQL_TEXT).not.toContain(name);
+    }
   });
 });
