@@ -85,5 +85,6 @@ need_file() {
 need_file PORTAL_E2E_CUSTOMER_USER_STATE "$PWD/.dev/portal-customer.json"
 need_file PORTAL_E2E_CUSTOMER_ADMIN_STATE "$PWD/.dev/portal-customer-admin.json"
 need_file PORTAL_E2E_FOREIGN_CUSTOMER_STATE "$PWD/.dev/portal-foreign-customer.json"
+need_file PORTAL_E2E_VENDOR_STATE "$PWD/.dev/portal-vendor.json"
 p5fid() { node -p "require('./.dev/p5-fixture-ids.json')['$1'] || ''"; }
 need BOS_E2E_P5_PROJECT_ID "$(p5fid projectId)"
