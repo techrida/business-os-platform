@@ -20,6 +20,18 @@ const TENANT = '11111111-1111-4111-8111-111111111111';
 const dialect = new PgDialect();
 
 /**
+ * A transaction() for a fake Db: list reads inside withTx (R-07), whose first statement sets the bos.* settings. That
+ * statement is answered here, so `execute` sees only the reads, as it did on the plain pool.
+ */
+function txOf(execute: (query: SQL) => unknown) {
+  const isTxSettings = (query: SQL) => dialect.sqlToQuery(query).sql.includes("set_config('bos.actor_id'");
+  const tx = {
+    execute: (query: SQL) => (isTxSettings(query) ? Promise.resolve({ rows: [] }) : execute(query)),
+  };
+  return vi.fn((fn: (t: unknown) => Promise<unknown>) => fn(tx));
+}
+
+/**
  * A Db whose execute() answers with `rows` and remembers the SQL text it was given. Its transaction() hands the
  * same execute to the callback, so a read inside a transaction is seen too.
  */
@@ -28,7 +40,7 @@ function fakeDb(rows: unknown[]) {
   return {
     db: {
       execute,
-      transaction: vi.fn((fn: (tx: unknown) => Promise<unknown>) => fn({ execute })),
+      transaction: txOf(execute),
     } as unknown as Db,
     execute,
     sqlOf: () => dialect.sqlToQuery((execute.mock.calls[0] as [SQL])[0]),
@@ -181,7 +193,7 @@ describe('AuditService.list actor names', () => {
       .mockResolvedValueOnce({ rows: events })
       .mockResolvedValueOnce({ rows: users });
     const sqls = () => execute.mock.calls.map((c) => dialect.sqlToQuery(c[0] as SQL));
-    return { db: { execute } as unknown as Db, execute, sqls };
+    return { db: { execute, transaction: txOf(execute) } as unknown as Db, execute, sqls };
   }
 
   it('adds the display name of a seeded person, one batched tenant-scoped query for the whole page', async () => {
@@ -293,7 +305,7 @@ describe('AuditService.list order=desc', () => {
         rows: ids.map((id) => (idOnly ? { id: String(id) } : fullRow(id))),
       });
     });
-    return { db: { execute } as unknown as Db, execute };
+    return { db: { execute, transaction: txOf(execute) } as unknown as Db, execute };
   }
 
   it('returns the newest events, newest first, past several 500-row pages', async () => {
