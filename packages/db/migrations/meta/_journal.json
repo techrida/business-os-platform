@@ -1046,6 +1046,20 @@
       "breakpoints": true
     },
     {
+      "idx": 520,
+      "version": "7",
+      "when": 1783000001520,
+      "tag": "0520_gl_core",
+      "breakpoints": true
+    },
+    {
+      "idx": 521,
+      "version": "7",
+      "when": 1783000001521,
+      "tag": "0521_gl_core_rules",
+      "breakpoints": true
+    },
+    {
       "idx": 700,
       "version": "7",
       "when": 1783000001700,
