@@ -110,7 +110,7 @@ beforeAll(async () => {
   await bosAdmin.query('GRANT SELECT, INSERT ON app.it_payments TO bos_app');
   await bosAdmin.end();
 
-  pool = new Pool({ connectionString: testDb.appBypassUrl, max: 8 });
+  pool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   db = drizzle({ client: pool });
   const { tenantId, organizationId } = await createTenantWithEntity(pool);
   scope = { tenantId, organizationId };

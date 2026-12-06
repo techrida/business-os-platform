@@ -94,7 +94,7 @@ const exec = (q: ReturnType<typeof sql>, s: TxScope = scope) =>
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 8 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   db = drizzle({ client: appPool });
   const tenant = await createTenantWithEntity(appPool);

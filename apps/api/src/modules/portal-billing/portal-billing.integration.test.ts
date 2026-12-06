@@ -114,7 +114,7 @@ beforeAll(async () => {
   const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
   await bosAdmin.end();
 
-  pool = new Pool({ connectionString: testDb.appBypassUrl, max: 6 });
+  pool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 6 });
   db = drizzle({ client: pool });
 
   storageRoot = await mkdtemp(join(tmpdir(), 'bos-portal-billing-'));
