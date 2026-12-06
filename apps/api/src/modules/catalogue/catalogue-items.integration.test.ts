@@ -432,6 +432,13 @@ describe('items in categories', () => {
       randomUUID(),
     );
     expect(edited).toMatchObject({ name: 'Shelf item', categoryId: shelf.id });
+    // The same category id in capitals is still no move.
+    const again = await items.update(
+      item.id,
+      { name: 'Shelf item 2', categoryId: shelf.id.toUpperCase(), expectedVersion: edited.version },
+      randomUUID(),
+    );
+    expect(again).toMatchObject({ name: 'Shelf item 2', categoryId: shelf.id });
   });
 
   it('a replay shows the item with the grants the caller holds now', async () => {
