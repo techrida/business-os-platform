@@ -22,7 +22,7 @@ export const comparisonView: RfqComparisonView = {
       totalNpr: '214700.00',
       deliveryDays: 14,
       warranty: '2 years',
-      terms: '50% advance',
+      terms: '<p>50% advance</p>',
       score: '4.50',
       isRecommended: true,
     },

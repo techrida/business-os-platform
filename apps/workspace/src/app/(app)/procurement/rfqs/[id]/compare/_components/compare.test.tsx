@@ -32,6 +32,18 @@ describe('line comparison components', () => {
       expect(text).toContain(words);
     }
     expect(host.querySelector('caption')?.textContent).toBe('Line comparison');
+    // Each vendor owns four columns in vendor order: line 1 is lowest at the first vendor only, line 2 is
+    // quoted by the first vendor and not by the second.
+    const [line1, line2] = [...host.querySelectorAll('tbody tr')].map((tr) =>
+      [...tr.querySelectorAll('td')].map((td) => td.textContent ?? ''),
+    );
+    expect(line1).toHaveLength(9);
+    expect(line1?.[2]).toContain('Lowest');
+    expect(line1?.[3]).toMatch(/below \(10\.00%\)$/);
+    expect(line1?.[6]).not.toContain('Lowest');
+    expect(line1?.[8]).toMatch(/above \(3\.64%\)$/);
+    expect(line2).toHaveLength(6);
+    expect(line2?.[5]).toBe('Not quoted');
   });
 
   it('the summary rows show tax, warranty, terms and score, and no Score row without scores', () => {
@@ -53,6 +65,11 @@ describe('line comparison components', () => {
     expect(rowHeads(without)).not.toContain('Score');
     expect(diffText('-10000.00', '-10.00', ns)).toMatch(/below \(10\.00%\)$/);
     expect(diffText('0.00', '0.00', ns)).toBe('Same');
+    const terms = [...host.querySelectorAll('tbody tr')].find(
+      (tr) => tr.querySelector('th')?.textContent === 'Terms',
+    );
+    expect(terms?.textContent).toContain('50% advance');
+    expect(terms?.textContent).not.toContain('<p>');
   });
 
   it('the phone cards show one vendor per card', () => {
@@ -63,5 +80,8 @@ describe('line comparison components', () => {
       'Himal Traders',
     ]);
     expect(cards[1]?.textContent).toContain('Not quoted');
+    expect(cards[0]?.textContent).toContain('Lowest');
+    expect(cards[0]?.textContent).not.toContain('<p>');
+    expect(cards[1]?.textContent).not.toContain('Lowest');
   });
 });
