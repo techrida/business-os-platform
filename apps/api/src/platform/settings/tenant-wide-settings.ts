@@ -11,7 +11,14 @@ import type { Db, DbTransaction } from '../db/db.module';
 import type { TxScope } from '../db/tx';
 import { readSetting } from './settings.service';
 
-const TENANT_WIDE: ReadonlySet<SettingKey> = new Set<SettingKey>(['users.self_profile_edit']);
+const TENANT_WIDE: ReadonlySet<SettingKey> = new Set<SettingKey>([
+  'users.self_profile_edit',
+  'alerts.discord_webhook',
+  'alerts.bot_name',
+  'alerts.muted_rules',
+  'documents.scan_enabled',
+  'documents.upload_budget_mb_per_day',
+]);
 
 /** Where `key` is stored for a request acting in `scope`. */
 export async function settingScope(
