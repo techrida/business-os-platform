@@ -2,6 +2,7 @@ import 'server-only';
 
 import type { Permission } from '@bos/contracts';
 
+import { getMe } from './api';
 import type { Session } from './session';
 
 /**
@@ -10,7 +11,21 @@ import type { Session } from './session';
  * or leaving the decision to the API), so an outage hides nothing that worked before.
  */
 export async function portalGrantCheck(
-  _session: Pick<Session, 'accessToken'>,
+  session: Pick<Session, 'accessToken'>,
 ): Promise<((permission: Permission) => boolean) | null> {
-  throw new Error('not implemented');
+  let me;
+  try {
+    me = await getMe(session);
+  } catch (err) {
+    console.warn(
+      JSON.stringify({
+        event: 'portal.grants_read_failed',
+        error: err instanceof Error ? err.name : 'unknown',
+      }),
+    );
+    return null;
+  }
+  if (me.permissions === undefined) return null;
+  const held = new Set(me.permissions.map((g) => g.permission));
+  return (permission) => held.has(permission);
 }
