@@ -185,7 +185,7 @@ export function buildServices(
 } {
   const line = new ReportingLineService();
   const read = new StructureReadService(w.db, caller, line);
-  const employeesService = new EmployeesService(w.db, caller, new AuditService(w.db));
+  const employeesService = new EmployeesService(w.db, caller, new AuditService(w.db), read);
   return {
     line,
     read,

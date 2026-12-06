@@ -34,6 +34,8 @@ import { EmployeesService } from '../employees/employees.service';
 import { MyEmployeeController } from './my-employee.controller';
 import { WorkSummaryController } from './work-summary.controller';
 import { WorkSummaryService } from './work-summary.service';
+import { ReportingLineService } from '../employees/structure/reporting-line.service';
+import { StructureReadService } from '../employees/structure/structure-read.service';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -106,13 +108,15 @@ beforeAll(async () => {
   const audit = new AuditService(db);
   const cipher = new FieldCipher(new FieldKeyring('k1', 'k1', new Map([['k1', randomBytes(32)]])));
   const caller = new EmployeesCaller();
-  const employeesService = new EmployeesService(db, caller, audit);
+  const employeesService = new EmployeesService(db, caller, audit, new StructureReadService(db, caller, new ReportingLineService()));
   const summary = new WorkSummaryService();
   summary.registerProvider(new EmployeeProfileTileProvider(db, caller, employeesService));
   myEmployee = new MyEmployeeController(
     db,
     employeesService,
     new EmployeeBankAccountsService(db, caller, cipher, audit, employeesService),
+    new StructureReadService(db, caller, new ReportingLineService()),
+    new ReportingLineService(),
   );
   workSummary = new WorkSummaryController(db, summary, employeesService);
 
@@ -132,7 +136,12 @@ beforeAll(async () => {
     hrCaller,
     cipher,
     audit,
-    new EmployeesService(db, hrCaller, audit),
+    new EmployeesService(
+      db,
+      hrCaller,
+      audit,
+      new StructureReadService(db, hrCaller, new ReportingLineService()),
+    ),
   );
 });
 
