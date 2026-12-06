@@ -179,6 +179,51 @@ describe('GET /v1/audit cost figures (D29)', () => {
   });
 });
 
+// C09 (R-81): a quotation approval request's routing facts carry marginPct and marginKnown; the facts follow the same
+// permission as the snapshot.
+describe('GET /v1/audit quotation approval facts (C09)', () => {
+  const factsRequest = {
+    id: id(71),
+    document_type: 'quotation_version',
+    status: 'pending',
+    facts: {
+      amountNpr: '2240.00',
+      marginPct: '14.9990',
+      marginKnown: true,
+      nonStandardTerms: false,
+    },
+    snapshot: { nprTotal: '2240.00', currency: 'NPR' },
+  };
+  const otherFacts = { id: id(81), document_type: 'memo', facts: { marginPct: 'not a quotation' } };
+
+  beforeEach(() => {
+    seq = 0;
+    fakeAudit.list.mockResolvedValue([
+      event('approval_requests', null, factsRequest),
+      event('approval_requests', null, otherFacts),
+    ]);
+  });
+
+  it('removes marginPct and marginKnown from the facts, with the canonical text, without quotation.cost.read', async () => {
+    principal = staff(['audit.read']);
+    const [request, memo] = (await controller.list({})).items;
+    const after = request!.after as typeof factsRequest;
+    expect(after.facts).toEqual({ amountNpr: '2240.00', nonStandardTerms: false });
+    expect(after.snapshot).toEqual(factsRequest.snapshot);
+    expect(request!.canonical.after).toBeNull();
+    expect(JSON.stringify(request)).not.toContain('14.999');
+    expect(JSON.stringify(request)).not.toContain('marginKnown');
+    expect((memo!.after as typeof otherFacts).facts).toEqual(otherFacts.facts);
+  });
+
+  it('serves the facts as stored with quotation.cost.read', async () => {
+    principal = staff(['audit.read', 'quotation.cost.read']);
+    const [request] = (await controller.list({})).items;
+    expect((request!.after as typeof factsRequest).facts).toEqual(factsRequest.facts);
+    expect(request!.canonical.after).not.toBeNull();
+  });
+});
+
 // P5 labour cost (D-P5-07): rate cards need cost_rate.read, timesheet costs need timesheet.cost.read, each on its own.
 describe('GET /v1/audit labour cost figures (P5, carry-forward 4)', () => {
   const rateBefore = {

@@ -211,7 +211,7 @@ describe('seedKernelRows', () => {
       'tenant-1',
       'org-1',
       'test_memo',
-      'Test memo approval',
+      'Memo approval',
       'test_memo',
     ]);
 
@@ -288,15 +288,101 @@ describe('seedKernelRows: P2 quotation reference data', () => {
       any: [
         { field: 'amountNpr', op: 'gt', value: '100000' },
         { field: 'discountApprovalRequired', op: 'eq', value: true },
+        { field: 'nonStandardTerms', op: 'eq', value: true },
       ],
     });
     expect(spec.rules[0]?.add.reason).toBe(
-      'Management approval: above 1,00,000 NPR or a discount above 12% ({effectiveDiscountPct}%)',
+      'Management approval: above 1,00,000 NPR, a discount above 12% ({effectiveDiscountPct}%) or non-standard terms',
     );
     expect(spec.rules[1]?.when).toEqual({ field: 'amountNpr', op: 'gt', value: '1000000' });
     expect(spec.rules[1]?.add.reason).toBe(
       'Founder approval because the NPR amount exceeds 10,00,000',
     );
+  });
+
+  const migration0861 = () =>
+    readFileSync(
+      fileURLToPath(
+        new URL(
+          '../../../packages/db/migrations/0861_quotation_route_extra_triggers.sql',
+          import.meta.url,
+        ),
+      ),
+      'utf8',
+    );
+
+  it('D1 keeps the quotation spec word for word with migration 0861', () => {
+    const literal = /v_new jsonb := '([^']+)'::jsonb;/.exec(migration0861())?.[1];
+    expect(literal).toBeDefined();
+    expect(JSON.parse(literal ?? 'null')).toEqual(
+      JSON.parse(JSON.stringify(WorkflowSpecSchema.parse(QUOTATION_VERSION_WORKFLOW_SPEC))),
+    );
+  });
+
+  it("D2 matches 0861's old route to the v1 the seed published", () => {
+    const literal = /v_old jsonb := '([^']+)'::jsonb;/.exec(migration0861())?.[1];
+    expect(literal).toBeDefined();
+    const v1 = {
+      documentType: 'quotation_version',
+      steps: [
+        {
+          id: 'accountant',
+          kind: 'role',
+          role: 'accountant',
+          reason: 'Base route: accountant checks the quotation',
+        },
+        { id: 'finance', kind: 'role', role: 'finance', reason: 'Base route: finance approves' },
+      ],
+      rules: [
+        {
+          id: 'management',
+          when: {
+            any: [
+              { field: 'amountNpr', op: 'gt', value: '100000' },
+              { field: 'discountApprovalRequired', op: 'eq', value: true },
+            ],
+          },
+          add: {
+            id: 'management',
+            kind: 'role',
+            role: 'management',
+            reason:
+              'Management approval: above 1,00,000 NPR or a discount above 12% ({effectiveDiscountPct}%)',
+          },
+          position: 'end',
+          reason: 'Amount over NPR 1,00,000 or discount above 12%',
+        },
+        {
+          id: 'over-10-lakh',
+          when: { field: 'amountNpr', op: 'gt', value: '1000000' },
+          add: {
+            id: 'founder',
+            kind: 'role',
+            role: 'founder',
+            reason: 'Founder approval because the NPR amount exceeds 10,00,000',
+          },
+          position: 'end',
+          reason: 'Amount over NPR 10,00,000',
+        },
+      ],
+      distinctApprovers: true,
+      sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+    };
+    expect(JSON.parse(literal ?? 'null')).toEqual(
+      JSON.parse(JSON.stringify(WorkflowSpecSchema.parse(v1))),
+    );
+  });
+
+  it('D3 no quotation route reason shows the margin', () => {
+    const spec = WorkflowSpecSchema.parse(QUOTATION_VERSION_WORKFLOW_SPEC);
+    const reasons = [
+      ...spec.steps.map((s) => s.reason),
+      ...spec.rules.flatMap((r) => [r.reason, r.add.reason]),
+    ];
+    for (const reason of reasons) {
+      expect(reason).not.toContain('{marginPct');
+      expect(reason).not.toContain('{marginKnown');
+    }
   });
 
   it('seeds the quotation_version workflow for the entity as published v1', async () => {
@@ -1586,7 +1672,7 @@ describe('PgTenancyStore (R5, ADR 0027 section 11)', () => {
     expect(grant?.values[0]).toBe('tenant-uuid');
     const definitions = first.calls.filter((c) => c.text.includes('INTO app.workflow_definitions'));
     expect(definitions.map((c) => c.values)).toEqual([
-      ['tenant-uuid', 'org-uuid', 'test_memo', 'Test memo approval', 'test_memo'],
+      ['tenant-uuid', 'org-uuid', 'test_memo', 'Memo approval', 'test_memo'],
       [
         'tenant-uuid',
         'org-uuid',

@@ -1,6 +1,7 @@
 'use client';
 
-import { RATE_LIMITS, type Currency } from '@bos/contracts';
+import type { Currency } from '@bos/contracts';
+import { RATE_LIMITS } from '@bos/contracts/constants';
 import {
   canonicalAmount,
   fitsWhileTyping,

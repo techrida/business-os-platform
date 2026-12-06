@@ -22,7 +22,13 @@ import {
 } from './document-style.js';
 import { CurrencySchema, DecimalString } from './money.js';
 import { EVIDENCE_KINDS, NonNegativeDecimalString } from './quotations.js';
-import { DEFAULT_SALES_SCHEDULE, ScheduleTemplateSchema } from './sales.js';
+import {
+  DEFAULT_SALES_SCHEDULE,
+  DEFAULT_SALES_SCHEDULE_BY_KIND,
+  ScheduleByKindSchema,
+  ScheduleTemplateSchema,
+} from './sales.js';
+import { DEFAULT_REMINDER_RULES, ReminderRulesSchema } from './reminders.js';
 
 /**
  * Evidence an accepted quotation needs before Won: one evidence kind, or `both`, which means a contract AND a
@@ -99,7 +105,7 @@ export const PROFILE_SETTING_DEFAULTS = {
 };
 
 /**
- * Platform settings (P7), a block of their own so parallel edits merge cleanly. All five have one value per tenant
+ * Platform settings (P7), a block of their own so parallel edits merge cleanly. All of them have one value per tenant
  * (apps/api/src/platform/settings/tenant-wide-settings.ts).
  */
 export const PLATFORM_SETTINGS = {
@@ -108,6 +114,8 @@ export const PLATFORM_SETTINGS = {
   'alerts.bot_name': z.string().min(1).max(80),
   /** Alert rules that are switched off. A rule not in the list is on. */
   'alerts.muted_rules': z.array(z.enum(ALERT_RULES)),
+  /** Public https address of the alerts bot picture; '' means the organisation logo (RESOLUTIONS-R3 R-65). */
+  'alerts.bot_avatar_url': z.string().max(2000),
   /** Off: uploads are not virus scanned. Has no effect while DOCUMENTS_SCAN_MODE is off. */
   'documents.scan_enabled': z.boolean(),
   /** Upload budget of the tenant per day, in MB. */
@@ -119,6 +127,7 @@ export const PLATFORM_SETTING_DEFAULTS = {
   'alerts.discord_webhook': '',
   'alerts.bot_name': 'Business OS',
   'alerts.muted_rules': [],
+  'alerts.bot_avatar_url': '',
   'documents.scan_enabled': true,
   'documents.upload_budget_mb_per_day': 2048,
 } satisfies {
@@ -238,6 +247,46 @@ export const P7_SUPPLY_SETTING_DEFAULTS = {
   [K in keyof typeof P7_SUPPLY_SETTINGS]: z.infer<(typeof P7_SUPPLY_SETTINGS)[K]>;
 };
 
+/**
+ * Commercial P7 settings (C00, names/commercial/keys.md sections 2 and 3), a block of their own so parallel edits merge
+ * cleanly. The four `outbound.*` keys are the outbound switches of card A-19: off until an administrator turns one on.
+ */
+export const COMMERCIAL_P7_SETTINGS = {
+  /** Payment reminder steps, send hour and the Saturday rule (C25). */
+  'receivables.reminders': ReminderRulesSchema,
+  /** Draft the invoice of a dated billing line when it falls due (C20, C21). */
+  'billing.auto_draft_dated': z.boolean(),
+  /** Default billing split per supply type; `sales.default_schedule` stays declared and unread (C18). */
+  'sales.default_schedule_by_kind': ScheduleByKindSchema,
+  /** Days a signing request stays open (C16). */
+  'contracts.signing_expiry_days': z.number().int().min(1).max(90),
+  /** Users who may countersign for the company (C16). */
+  'contracts.signatories': z.array(z.guid()).max(20),
+  /** Outbound switch: payment reminder emails to customers (C25). */
+  'outbound.payment_reminders': z.boolean(),
+  /** Outbound switch: payment rejected and received notices, and the rejection reason in the portal (C18). */
+  'outbound.payment_notices': z.boolean(),
+  /** Outbound switch: the statement of account in the customer portal (C26). */
+  'outbound.customer_statement': z.boolean(),
+  /** Outbound switch: contract signing requests to customers (C16, card A-14). */
+  'outbound.contract_signing': z.boolean(),
+} as const;
+
+/** Defaults of the Commercial keys: today's behaviour, every outbound switch off (D32, card A-19). */
+export const COMMERCIAL_P7_SETTING_DEFAULTS = {
+  'receivables.reminders': DEFAULT_REMINDER_RULES,
+  'billing.auto_draft_dated': false,
+  'sales.default_schedule_by_kind': DEFAULT_SALES_SCHEDULE_BY_KIND,
+  'contracts.signing_expiry_days': 14,
+  'contracts.signatories': [],
+  'outbound.payment_reminders': false,
+  'outbound.payment_notices': false,
+  'outbound.customer_statement': false,
+  'outbound.contract_signing': false,
+} satisfies {
+  [K in keyof typeof COMMERCIAL_P7_SETTINGS]: z.infer<(typeof COMMERCIAL_P7_SETTINGS)[K]>;
+};
+
 export const SETTINGS = {
   'tax.hs_code': HsCodePolicySchema,
   /** Used when a workflow spec leaves its `sla` out. */
@@ -293,6 +342,7 @@ export const SETTINGS = {
   ...P7_PEOPLE_SETTINGS,
   ...FINANCE_SETTINGS,
   ...P7_SUPPLY_SETTINGS,
+  ...COMMERCIAL_P7_SETTINGS,
 } as const;
 
 /** Defaults of the document and format keys. The API's SETTING_DEFAULTS spreads these in. */
@@ -367,6 +417,7 @@ export const SETTING_DEFAULTS: { readonly [K in SettingKey]: SettingValue<K> } =
   ...FINANCE_SETTING_DEFAULTS,
   ...P7_SUPPLY_SETTING_DEFAULTS,
   ...DOCUMENT_SETTING_DEFAULTS,
+  ...COMMERCIAL_P7_SETTING_DEFAULTS,
 };
 export const SETTING_KEYS = Object.keys(SETTINGS) as SettingKey[];
 export const SettingKeySchema = z.enum(Object.keys(SETTINGS) as [SettingKey, ...SettingKey[]]);

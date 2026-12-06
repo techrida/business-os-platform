@@ -119,6 +119,30 @@ describe('parseSettingInput (typed SettingFieldValue)', () => {
     expect(emptyLabel.ok).toBe(false);
   });
 
+  it('parses the default schedule per sale kind and names the kind that does not add up', () => {
+    const goods = [{ label: 'Advance', percent: '100', trigger: 'advance' as const }];
+    const split = [
+      { label: 'Advance', percent: '60', trigger: 'advance' as const },
+      { label: 'Milestone', percent: '20', trigger: 'milestone' as const },
+      { label: 'Final', percent: '20', trigger: 'uat' as const },
+    ];
+    expect(
+      parseSettingInput('sales.default_schedule_by_kind', {
+        kind: 'scheduleByKind',
+        rows: { goods, service: split, mixed: split },
+      }),
+    ).toEqual({ ok: true, value: { goods, service: split, mixed: split } });
+
+    const short = parseSettingInput('sales.default_schedule_by_kind', {
+      kind: 'scheduleByKind',
+      rows: { goods, service: split.slice(0, 2), mixed: split },
+    });
+    expect(short.ok).toBe(false);
+    expect(short.ok === false && short.message).toMatch(
+      /^Services: Percentages must add up to 100%\./,
+    );
+  });
+
   it('rejects VAT with > 2 decimals and checks numeric ranges on typed inputs', () => {
     expect(parseSettingInput('tax.vat_rate', { kind: 'text', value: '13.25' })).toEqual({
       ok: true,

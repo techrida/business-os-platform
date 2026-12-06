@@ -171,6 +171,15 @@ const nextConfig: NextConfig = {
         destination: '/settings/departments/:path*',
         permanent: false,
       },
+      // The old Admin area. A config redirect keeps the query string, so /admin/users?status=active keeps its filter.
+      { source: '/admin', destination: '/settings', permanent: false },
+      { source: '/admin/access', destination: '/settings/access', permanent: false },
+      { source: '/admin/roles', destination: '/settings/access/roles', permanent: false },
+      { source: '/admin/settings', destination: '/settings', permanent: false },
+      { source: '/admin/users', destination: '/settings/users', permanent: false },
+      { source: '/admin/users/new', destination: '/settings/users/new', permanent: false },
+      { source: '/admin/workflows', destination: '/settings/workflows', permanent: false },
+      { source: '/admin/departments', destination: '/settings/departments', permanent: false },
     ]);
   },
 

@@ -14,6 +14,9 @@ import {
   QuantityString,
 } from './quotations.js';
 
+import { SALES_ORDER_STATUSES } from './constants/sales.js';
+export { SALES_ORDER_STATUSES } from './constants/sales.js';
+
 const isoDateTime = z.iso.datetime({ offset: true });
 const text = (max: number) => z.string().trim().min(1).max(max);
 
@@ -21,7 +24,6 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 // Statuses and triggers
 // ---------------------------------------------------------------------------------------------
 
-export const SALES_ORDER_STATUSES = ['draft', 'confirmed', 'completed', 'cancelled'] as const;
 export const SalesOrderStatusSchema = z.enum(SALES_ORDER_STATUSES);
 export type SalesOrderStatus = z.infer<typeof SalesOrderStatusSchema>;
 
@@ -83,6 +85,21 @@ export const DEFAULT_SALES_SCHEDULE: ScheduleTemplate = [
   { label: 'Milestone 20%', percent: '20', trigger: 'milestone' },
   { label: 'Final 20%', percent: '20', trigger: 'uat' },
 ];
+
+/** The default billing split per supply type of the order (settings key `sales.default_schedule_by_kind`, C18). */
+export const ScheduleByKindSchema = z.strictObject({
+  goods: ScheduleTemplateSchema,
+  service: ScheduleTemplateSchema,
+  mixed: ScheduleTemplateSchema,
+});
+export type ScheduleByKind = z.infer<typeof ScheduleByKindSchema>;
+
+/** Goods are paid in advance; service and mixed orders keep the 60/20/20 split. */
+export const DEFAULT_SALES_SCHEDULE_BY_KIND: ScheduleByKind = {
+  goods: [{ label: 'Advance 100%', percent: '100', trigger: 'advance' }],
+  service: DEFAULT_SALES_SCHEDULE,
+  mixed: DEFAULT_SALES_SCHEDULE,
+};
 
 // ---------------------------------------------------------------------------------------------
 // DTOs

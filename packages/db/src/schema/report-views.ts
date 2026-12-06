@@ -1,0 +1,40 @@
+// Drizzle views for migration 0855 (unit C03). Read only; the SQL is the source of truth (report-views-schema.test.ts).
+import { char, date, integer, numeric, text, uuid } from 'drizzle-orm/pg-core';
+
+import { LEAD_SOURCES, OPPORTUNITY_STAGES } from './crm.js';
+import { appSchema } from './platform.js';
+import { QUOTATION_STATUSES } from './quotations.js';
+
+export const rptPipeline = appSchema
+  .view('rpt_pipeline', {
+    tenantId: uuid('tenant_id').notNull(),
+    organizationId: uuid('organization_id').notNull(),
+    opportunityId: uuid('opportunity_id').notNull(),
+    stage: text('stage', { enum: OPPORTUNITY_STAGES }).notNull(),
+    ownerUserId: uuid('owner_user_id'),
+    departmentId: uuid('department_id'),
+    currency: char('currency', { length: 3 }).notNull(),
+    value: numeric('value', { precision: 18, scale: 2 }),
+    expectedCloseMonth: date('expected_close_month', { mode: 'string' }),
+    source: text('source', { enum: LEAD_SOURCES }),
+    daysInStage: integer('days_in_stage').notNull(),
+  })
+  .existing();
+
+export const rptQuotations = appSchema
+  .view('rpt_quotations', {
+    tenantId: uuid('tenant_id').notNull(),
+    organizationId: uuid('organization_id').notNull(),
+    quotationId: uuid('quotation_id').notNull(),
+    number: text('number').notNull(),
+    status: text('status', { enum: QUOTATION_STATUSES }).notNull(),
+    ownerUserId: uuid('owner_user_id'),
+    departmentId: uuid('department_id'),
+    currency: char('currency', { length: 3 }).notNull(),
+    total: numeric('total', { precision: 18, scale: 2 }).notNull(),
+    amountNpr: numeric('amount_npr', { precision: 18, scale: 2 }),
+    issueDate: date('issue_date', { mode: 'string' }).notNull(),
+    validUntil: date('valid_until', { mode: 'string' }).notNull(),
+    daysToExpiry: integer('days_to_expiry').notNull(),
+  })
+  .existing();

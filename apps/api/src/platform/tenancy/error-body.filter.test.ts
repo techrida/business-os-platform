@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 
-import { ErrorBodySchema } from '@bos/contracts';
+import { COMMERCIAL_ERROR_CODES, ErrorBodySchema } from '@bos/contracts';
 import {
   BadRequestException,
   ConflictException,
@@ -66,6 +66,12 @@ function filter(
 }
 
 describe('ErrorBodyFilter', () => {
+  it('labels every error body as JSON, even when the route already set another Content-Type', () => {
+    // POST /v1/document-templates/preview sets application/pdf before @Can runs in the tenancy interceptor; Express's
+    // res.json keeps a Content-Type that is already set, so the 403 body went out as a PDF that no client parsed.
+    const out = filter(new ForbiddenException({ code: 'forbidden', message: 'No' }));
+    expect(out.headers['Content-Type']).toBe('application/json; charset=utf-8');
+  });
   it.each([
     ['pm_only', pmOnly],
     ['not_assignee', notAssignee],
@@ -1030,6 +1036,9 @@ describe('database busy errors on the HTTP boundary', () => {
     ['40P01', 'deadlock detected', '1'],
     ['55P03', 'canceling statement due to lock timeout', '2'],
     ['57014', 'canceling statement due to statement timeout', '5'],
+    ['57P03', 'the database system is starting up', '5'],
+    ['53300', 'sorry, too many clients already', '5'],
+    ['ECONNREFUSED', 'connect ECONNREFUSED 10.0.0.5:5432', '5'],
   ])(
     'answers %s as a retryable 503 db_busy with Retry-After %s, also when drizzle wraps it',
     (code, message, retryAfter) => {
@@ -1046,6 +1055,16 @@ describe('database busy errors on the HTTP boundary', () => {
       }
     },
   );
+
+  it('answers the pool connect timeout as a retryable 503 db_busy with Retry-After 5', () => {
+    const out = filter(new Error('timeout exceeded when trying to connect'));
+    expect(out.status).toBe(503);
+    expect(out.headers['Retry-After']).toBe('5');
+    const parsed = ErrorBodySchema.parse(out.body);
+    expect(parsed.error.code).toBe('db_busy');
+    expect(parsed.error.message).toBe('Busy, please try again');
+    expect(parsed.error.details).toEqual({ retryAfterSeconds: 5 });
+  });
 
   it('logs a warning without the stack, not an error', () => {
     const warn = vi.mocked(Logger.prototype.warn);
@@ -1193,5 +1212,54 @@ describe('Supply error codes (P7)', () => {
     expect(body.error.message).toBe('Stock moved.');
     const wrongStatus = filter(new ConflictException({ code, message: 'x' }));
     expect(ErrorBodySchema.parse(wrongStatus.body).error.code).not.toBe(code);
+  });
+});
+
+describe('Commercial error codes (C00)', () => {
+  const PAIRS = Object.entries(COMMERCIAL_ERROR_CODES).flatMap(([code, { statuses }]) =>
+    statuses.map((status): [string, number] => [code, status]),
+  );
+
+  it.each(PAIRS)('keeps %s on its own status %i, with its message', (code, status) => {
+    const out = filter(new HttpException({ code, message: 'Said so' }, status));
+    expect(out.status).toBe(status);
+    expect(ErrorBodySchema.parse(out.body).error).toMatchObject({ code, message: 'Said so' });
+  });
+
+  it.each(PAIRS)('reads %s on another status as the plain code of that status', (code) => {
+    const out = filter(new HttpException({ code, message: 'Said so' }, 418));
+    expect(ErrorBodySchema.parse(out.body).error.code).toBe('bad_request');
+  });
+
+  it('passes the 400, 404, 429 and 503 codes and both statuses of template_not_published', () => {
+    for (const [code, status] of [
+      ['report_not_found', 404],
+      ['unknown_comment_subject', 400],
+      ['signing_code_locked', 429],
+      ['contract_pdf_unavailable', 503],
+      ['template_not_published', 400],
+      ['template_not_published', 409],
+    ] as const) {
+      const out = filter(new HttpException({ code, message: 'm' }, status));
+      expect(ErrorBodySchema.parse(out.body).error.code, `${code} ${status}`).toBe(code);
+    }
+  });
+
+  it('uses the contract message when the error carries none', () => {
+    const out = filter(new HttpException({ code: 'delivery_hold' }, 409));
+    expect(ErrorBodySchema.parse(out.body).error.message).toBe(
+      'Delivery is on hold for this order.',
+    );
+  });
+
+  it('passes the details of a Commercial code', () => {
+    const out = filter(
+      new ConflictException({
+        code: 'signing_not_ready',
+        message: 'm',
+        details: { missing: 'signatories' },
+      }),
+    );
+    expect(ErrorBodySchema.parse(out.body).error.details).toEqual({ missing: 'signatories' });
   });
 });

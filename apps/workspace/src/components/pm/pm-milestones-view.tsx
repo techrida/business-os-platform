@@ -18,6 +18,7 @@ import { FilePreviewDialog } from '@/components/ui/file-preview-dialog';
 import { PageHeader } from '@/components/ui/page';
 import { Panel } from '@/components/ui/panel';
 import { Tooltip } from '@/components/ui/tooltip';
+import { NAME_UNAVAILABLE } from '@/lib/pm-names';
 import * as client from './pm-client';
 import { PmDocumentUpload } from './pm-document-upload';
 import type {
@@ -515,11 +516,11 @@ function PortalComments({
             )?.displayName;
             const name =
               authorNames?.[comment.authorUserId] ??
-              (memberName && memberName !== comment.authorUserId.slice(0, 8)
+              (memberName && memberName !== NAME_UNAVAILABLE
                 ? memberName
                 : own
                   ? 'You'
-                  : 'Name unavailable');
+                  : NAME_UNAVAILABLE);
             return (
               <article className={styles.entry} key={comment.id}>
                 <div className={styles.row}>

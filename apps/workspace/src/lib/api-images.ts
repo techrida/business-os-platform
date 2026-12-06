@@ -9,15 +9,13 @@ import {
 
 import { ApiError, apiFetch } from './api';
 import type { Session } from './session';
+import { seg } from './api-call';
 
 /**
  * Server-only calls for record pictures (company logo, profile picture, customer and vendor logos; D33).
  * A picture is a document of an image owner type: `POST /v1/images/:ownerType/:ownerId` uploads it and points the
  * record at it in one call, `PUT` on the same path removes it, and reading goes through `GET /v1/images/:documentId`.
  */
-
-/** One path segment from a caller-supplied id: encoded, so `../` can never climb out of the route. */
-const seg = (id: string): string => encodeURIComponent(id);
 
 /**
  * A failure a route can show as is: `message` is written for the person uploading, `status` is the HTTP status

@@ -5,7 +5,7 @@
 // PDF_PREPARE_WITHIN_MS, the time within which every render sweeper either stores the PDF or gives up. A hidden tab is
 // not checked; it is checked as soon as it is shown again. When the time is up the screen stops by itself and offers
 // "Check again", which starts a fresh round: a backlog or a worker that died can take longer than the usual bound.
-import { PDF_PREPARE_WITHIN_MS } from '@bos/contracts';
+import { PDF_PREPARE_WITHIN_MS } from '@bos/contracts/constants';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 export const PREPARE_POLL_STEPS_MS = [1_000, 2_000, 4_000, 8_000, 15_000] as const;

@@ -1,5 +1,6 @@
 'use client';
-import { MEMO_MAX_RECOMMENDERS, type MemoApproverRule, type MemoDirectory } from '@bos/contracts';
+import type { MemoApproverRule, MemoDirectory } from '@bos/contracts';
+import { MEMO_MAX_RECOMMENDERS } from '@bos/contracts/constants';
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';

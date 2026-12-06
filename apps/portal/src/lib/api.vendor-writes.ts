@@ -37,7 +37,12 @@ import type { Session } from './session';
  */
 
 /** The uploads that carry a file. A bank change request has no document. */
-export const UPLOAD_KINDS = ['kyc-documents', 'bill-submissions', 'quotation-submissions'] as const;
+export const UPLOAD_KINDS = [
+  'kyc-documents',
+  'bill-submissions',
+  'quotation-submissions',
+  'delivery-notices',
+] as const;
 export type VendorUploadKind = (typeof UPLOAD_KINDS)[number];
 
 const UploadStartSchema = z.object({

@@ -23,7 +23,7 @@
     "apps/api/src/modules/portal-access/portal-company-users.store.ts": 2,
     "apps/api/src/modules/portal-billing/portal-billing.service.ts": 9,
     "apps/api/src/modules/portal-billing/portal-milestones.service.ts": 3,
-    "apps/api/src/modules/portal-billing/portal-payments.service.ts": 2,
+    "apps/api/src/modules/portal-billing/portal-payments.service.ts": 1,
     "apps/api/src/modules/portal-projects/portal-projects.service.ts": 1,
     "apps/api/src/modules/portal-vendor/inbox/portal-vendor-inbox.service.ts": 2,
     "apps/api/src/modules/portal-vendor/portal-vendor-rfq.store.ts": 3,
@@ -47,7 +47,6 @@
     "apps/api/src/modules/vendors/vendors.service.ts": 2,
     "apps/api/src/modules/verification/verification.service.ts": 3,
     "apps/api/src/platform/audit/audit.service.ts": 1,
-    "apps/api/src/platform/audit/seal.processor.ts": 2,
     "apps/api/src/platform/authz/role-cache.ts": 1,
     "apps/api/src/platform/documents/documents.service.ts": 7,
     "apps/api/src/platform/documents/scan.processor.ts": 5,
@@ -62,7 +61,7 @@
   "noTenant": {
     "apps/api/src/modules/activities/activities.service.ts": 2,
     "apps/api/src/modules/approvals/admin.service.ts": 5,
-    "apps/api/src/modules/approvals/requests.service.ts": 18,
+    "apps/api/src/modules/approvals/requests.service.ts": 17,
     "apps/api/src/modules/approvals/sla.processor.ts": 4,
     "apps/api/src/modules/company-accounts/company-accounts.service.ts": 2,
     "apps/api/src/modules/customers/customers.service.ts": 1,
@@ -82,7 +81,6 @@
     "apps/api/src/modules/portal-access/portal-login-policy.reconciler.ts": 1,
     "apps/api/src/modules/portal-billing/portal-billing.service.ts": 5,
     "apps/api/src/modules/portal-billing/portal-milestones.service.ts": 2,
-    "apps/api/src/modules/portal-billing/portal-payments.service.ts": 1,
     "apps/api/src/modules/portal-projects/portal-projects.customer.ts": 1,
     "apps/api/src/modules/procurement/orders/purchase-orders.service.ts": 5,
     "apps/api/src/modules/procurement/orders/render/purchase-order-render.sweeper.ts": 1,
@@ -107,6 +105,6 @@
     "apps/api/src/platform/notify/bounce.store.ts": 1,
     "apps/api/src/platform/notify/outbox.drainer.ts": 1,
     "apps/api/src/platform/tenancy/idp-org-resolver.ts": 1,
-    "apps/api/src/platform/users/users.store.ts": 3
+    "apps/api/src/platform/users/users.store.ts": 2
   }
 }

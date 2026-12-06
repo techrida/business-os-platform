@@ -1,4 +1,4 @@
-import { DEFAULT_ROWS, ROWS_OPTIONS } from '@bos/contracts';
+import { DEFAULT_ROWS, ROWS_OPTIONS } from '@bos/contracts/constants';
 
 import { ALL_INBOX_TYPES } from '@/lib/registry/assemble';
 

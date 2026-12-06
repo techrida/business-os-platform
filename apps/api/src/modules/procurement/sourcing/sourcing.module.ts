@@ -9,12 +9,13 @@ import { SettingsModule } from '../../../platform/settings/settings.module';
 import { ApprovalsModule } from '../../approvals/approvals.module';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { PurchaseRequestsCaller } from '../requests/purchase-requests.caller';
+import { VendorNoticesModule } from '../vendor-notices.module';
 import { PrCommitmentSubject } from './pr-commitment.subject';
 import { SourcingController } from './sourcing.controller';
 import { SourcingService } from './sourcing.service';
 
 @Module({
-  imports: [ApprovalsModule, AuditModule, SettingsModule],
+  imports: [ApprovalsModule, AuditModule, SettingsModule, VendorNoticesModule],
   controllers: [SourcingController],
   providers: [SourcingService, PurchaseRequestsCaller],
   exports: [SourcingService],

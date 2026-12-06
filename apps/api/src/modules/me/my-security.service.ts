@@ -19,6 +19,7 @@ import {
   ChangeMyPasswordSchema,
   type MySecurity,
   MY_PROFILE_ERROR_CODES,
+  type SignInCheck,
   StartAuthenticatorAppSchema,
   VerifyAuthenticatorAppSchema,
 } from '@bos/contracts';
@@ -44,11 +45,13 @@ import { ctx } from '../../platform/tenancy/request-context';
 import { UsersStore } from '../../platform/users/users.store';
 import {
   LOGIN_V2_BASE_PATH,
+  type SessionFactors,
   type SignInPolicy,
   ZitadelAdminClient,
   ZitadelHttpError,
   ZitadelNotConfiguredError,
 } from '../../platform/users/zitadel-admin.client';
+import { judgeSignIn, zitadelFailureCheck } from './sign-in-check';
 import {
   busy,
   type NewRemoval,
@@ -110,6 +113,8 @@ const unavailable = () =>
 const zitadelId = (error: unknown): string =>
   error instanceof ZitadelHttpError ? error.message : '';
 
+const errorName = (error: unknown): string => (error instanceof Error ? error.name : 'unknown');
+
 function parseOr400<S extends z.ZodType>(schema: S, body: unknown): z.infer<S> {
   const parsed = schema.safeParse(body ?? {});
   if (!parsed.success) {
@@ -159,6 +164,34 @@ export class MySecurityService {
         passkeysAllowed: policy.passkeysAllowed,
       },
     };
+  }
+
+  /** X-C06. Judges the caller's own ZITADEL session `sessionId`; ends it only when stale. Never throws for ZITADEL trouble. */
+  async signInCheck(sessionId: string, notBefore: number): Promise<SignInCheck> {
+    const { sub } = this.caller();
+    let factors: SessionFactors;
+    try {
+      factors = await this.zitadel.getSessionFactors(sessionId);
+    } catch (error) {
+      // The name only: a ZitadelHttpError message carries ZITADEL detail.
+      this.logger.warn({ event: 'me.sign_in_check_failed', error: errorName(error) });
+      return zitadelFailureCheck(error);
+    }
+    const verdict = judgeSignIn(factors, sub, notBefore);
+    if (verdict.reason === 'session_user_mismatch') {
+      // Not the caller's session: never end it.
+      this.logger.warn({ event: 'me.sign_in_check_mismatch' });
+      return verdict;
+    }
+    if (verdict.result === 'stale') {
+      // Ended so the next attempt must ask for the password, not only the one-time code.
+      try {
+        await this.zitadel.endSession(sessionId);
+      } catch (error) {
+        this.logger.warn({ event: 'me.sign_in_check_end_failed', error: errorName(error) });
+      }
+    }
+    return verdict;
   }
 
   /**

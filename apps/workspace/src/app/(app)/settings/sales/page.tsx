@@ -25,7 +25,7 @@ export default async function SalesSettingsPage() {
     loadFields(session, ['crm.default_lead_owner'], () => listDefaultLeadOwnerPeople(session)),
     loadFields(session, ['quotation.validity_days']),
     loadFields(session, ['sales.evidence_policy']),
-    loadFields(session, ['sales.default_schedule']),
+    loadFields(session, ['sales.default_schedule_by_kind']),
     loadFields(session, ['sales.delivery_hold.management_npr']),
   ]);
   const lostReasons = await section('view lost reasons', () => listLeadLostReasons(session));

@@ -282,6 +282,7 @@ it.each(MUTED)('muted: $name', async ({ row, can, slot: id, reason, label }) => 
   const button = view.container.querySelector<HTMLElement>(`[data-slot="${id}"] button`)!;
   expect(button.getAttribute('aria-disabled')).toBe('true');
   await act(async () => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
     button.focus();
     await vi.advanceTimersByTimeAsync(0);
   });
