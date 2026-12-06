@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiError } from '@/lib/api';
+
 import { IDLE } from '../action-state';
 
 // The workflow Server Actions check the spec with the write contract before calling the API, so a threshold the
@@ -17,12 +19,22 @@ const api = vi.hoisted(() => ({
   deleteApprovalGroup: vi.fn(),
   publishWorkflowVersion: vi.fn(),
   removeApprovalGroupMember: vi.fn(),
+  restoreWorkflowVersion: vi.fn(),
   revokeDelegation: vi.fn(),
 }));
 vi.mock('@/lib/api-admin', () => api);
+const kernel = vi.hoisted(() => ({ previewRoute: vi.fn() }));
+vi.mock('@/lib/api-kernel', () => kernel);
 
-const { addMemberAction, createDelegationAction, createWorkflowAction, saveDraftAction } =
-  await import('./actions');
+const {
+  addMemberAction,
+  createDelegationAction,
+  createGroupAction,
+  createWorkflowAction,
+  restoreVersionAction,
+  saveDraftAction,
+  tryWorkflowAction,
+} = await import('./actions');
 
 const specWith = (value: string) =>
   JSON.stringify({
@@ -192,5 +204,124 @@ describe('delegations and group members (X-W04)', () => {
     );
     expect(backwards.message).toBe('The membership must end after it starts.');
     expect(api.addApprovalGroupMember).not.toHaveBeenCalled();
+  });
+});
+
+describe('restore and Try it (X-W03)', () => {
+  it('AR1 restoreVersionAction restores and says a second person publishes', async () => {
+    api.restoreWorkflowVersion.mockResolvedValue({ version: 4, warnings: [] });
+    const state = await restoreVersionAction(IDLE, form({ key: 'match_exception', version: '1' }));
+    expect(api.restoreWorkflowVersion).toHaveBeenCalledWith(
+      { accessToken: 't' },
+      'match_exception',
+      1,
+    );
+    expect(state).toEqual({
+      status: 'ok',
+      message:
+        'Restored version 1 as draft version 4. It is not in use until someone other than you publishes it.',
+    });
+  });
+
+  it('AR2 restoreVersionAction passes the API refusal on in plain words', async () => {
+    const message = 'Version 1 is a draft. Only a published or retired version can be restored.';
+    api.restoreWorkflowVersion.mockRejectedValue(
+      new ApiError(409, 'conflict', { error: { code: 'conflict', message, correlationId: 'c1' } }),
+    );
+    const state = await restoreVersionAction(IDLE, form({ key: 'match_exception', version: '1' }));
+    expect(state).toEqual({ status: 'error', message });
+  });
+
+  it('AT1 tryWorkflowAction previews the version and the version in use without a requester', async () => {
+    const plan = {
+      steps: [
+        {
+          seq: 1,
+          kind: 'role',
+          roleKey: 'finance',
+          reason: 'Finance signs',
+          eligibleUserIds: ['u1'],
+          blocked: false,
+        },
+      ],
+      blocked: false,
+      warnings: [],
+    };
+    kernel.previewRoute.mockResolvedValue(plan);
+    const input = {
+      documentType: 'match_exception',
+      version: 3,
+      publishedVersion: 2,
+      facts: { amountNpr: '5000' },
+    };
+    const result = await tryWorkflowAction(input);
+    expect(kernel.previewRoute).toHaveBeenCalledTimes(2);
+    const sent = { documentType: 'match_exception', facts: { amountNpr: '5000' }, sodUserIds: [] };
+    expect(kernel.previewRoute).toHaveBeenNthCalledWith(
+      1,
+      { accessToken: 't' },
+      { ...sent, version: 3 },
+    );
+    expect(kernel.previewRoute).toHaveBeenNthCalledWith(
+      2,
+      { accessToken: 't' },
+      { ...sent, version: 2 },
+    );
+    expect(result).toEqual({
+      ok: true,
+      runs: [
+        { version: 3, inUse: false, plan },
+        { version: 2, inUse: true, plan },
+      ],
+    });
+
+    const same = await tryWorkflowAction({ ...input, publishedVersion: 3 });
+    expect(kernel.previewRoute).toHaveBeenCalledTimes(3);
+    expect(same).toEqual({ ok: true, runs: [{ version: 3, inUse: true, plan }] });
+  });
+
+  it('AT2 tryWorkflowAction refuses a malformed request without calling the API', async () => {
+    const result = await tryWorkflowAction({
+      documentType: '',
+      version: 0,
+      publishedVersion: null,
+      facts: {},
+    } as never);
+    expect(result).toEqual({ ok: false, message: 'Check the values and try again.' });
+    expect(kernel.previewRoute).not.toHaveBeenCalled();
+  });
+});
+
+describe('field errors (X-W03)', () => {
+  it('FE1 createGroupAction puts each problem on its field', async () => {
+    const state = await createGroupAction(IDLE, form({ key: 'Bad Key', name: ' ' }));
+    expect(state.status).toBe('error');
+    expect(state.fieldErrors).toEqual({
+      key: 'Use lowercase letters, digits, _ . - (start with a letter, max 64).',
+      name: 'Enter a name.',
+    });
+    expect(state.fields).toEqual({ key: 'Bad Key', name: ' ' });
+    expect(api.createApprovalGroup).not.toHaveBeenCalled();
+  });
+
+  it('FE2 addMemberAction puts "Choose a person to add." on the person field', async () => {
+    const state = await addMemberAction(IDLE, form({ groupId: 'g1', userId: '' }));
+    expect(state).toEqual({
+      status: 'error',
+      message: 'Choose a person to add.',
+      fieldErrors: { userId: 'Choose a person to add.' },
+    });
+  });
+
+  it('FE3 createWorkflowAction puts a bad key or empty name on its field', async () => {
+    const state = await createWorkflowAction(
+      IDLE,
+      form({ key: '9x', name: '', spec: specWith('100') }),
+    );
+    expect(state.fieldErrors).toEqual({
+      key: 'Use lowercase letters, digits, _ . - (start with a letter, max 64).',
+      name: 'Enter a name.',
+    });
+    expect(api.createWorkflow).not.toHaveBeenCalled();
   });
 });

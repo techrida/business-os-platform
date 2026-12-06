@@ -169,10 +169,11 @@ export function SoleEligiblePublishForm({
 export function CreateGroupForm() {
   const [state, formAction, pending] = useActionState(createGroupAction, IDLE);
   const kept = state.status === 'error' ? (state.fields ?? {}) : {};
+  const fieldErrors = state.status === 'error' ? (state.fieldErrors ?? {}) : {};
   return (
     <form noValidate action={formAction} className={styles.form}>
       <div className={styles.formRow}>
-        <Field label="Group name">
+        <Field label="Group name" error={fieldErrors.name}>
           {(control) => (
             <Input
               {...control}
@@ -183,7 +184,7 @@ export function CreateGroupForm() {
             />
           )}
         </Field>
-        <Field label="Key">
+        <Field label="Key" error={fieldErrors.key}>
           {(control) => (
             <Input
               {...control}
@@ -253,6 +254,7 @@ export function AddMemberForm({
             </>
           }
           users={users}
+          error={state.status === 'error' ? state.fieldErrors?.userId : undefined}
         />
         <Button type="submit" variant="secondary" disabled={pending || !users?.length}>
           Add
