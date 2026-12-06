@@ -67,7 +67,8 @@ const READ = 'integrations.api_clients.read';
 const WRITE = 'integrations.api_clients.write';
 
 const render = async () => renderToStaticMarkup((await ApiClientsPage()) as ReactElement);
-const text = (html: string) => html.replace(/<[^>]*>/g, ' ');
+// Tags out, and the apostrophe React escapes back in, so a sentence reads as on screen.
+const text = (html: string) => html.replace(/<[^>]*>/g, ' ').replaceAll('&#x27;', "'");
 const count = (html: string, needle: string) => html.split(needle).length - 1;
 
 beforeEach(() => {
