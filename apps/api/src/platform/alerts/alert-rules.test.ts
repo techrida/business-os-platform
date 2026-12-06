@@ -146,4 +146,17 @@ describe('evaluateRules', () => {
       ).toHaveLength(count);
     },
   );
+
+  it('storage.growth fires on the same test for stored files', () => {
+    const list = evaluateRules(
+      snapshot({ fileStoreSizeBytes: 2 * GIB, fileStoreSizeBytesWeekAgo: GIB }),
+    );
+    expect(list).toEqual([
+      {
+        rule: 'storage.growth',
+        dedupeKey: 'storage.growth:2027-03-10',
+        message: 'Stored files grew 100% in 7 days: 1.0 GiB to 2.0 GiB.',
+      },
+    ]);
+  });
 });
