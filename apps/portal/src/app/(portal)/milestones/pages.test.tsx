@@ -30,6 +30,7 @@ vi.mock('server-only', () => ({}));
 vi.mock('next/navigation', () => ({
   redirect: (to: string) => m.redirect(to),
   notFound: () => m.notFound(),
+  usePathname: () => '/milestones',
 }));
 vi.mock('@/lib/session', () => ({ getSession: m.getSession }));
 vi.mock('@/lib/api', async (original) => ({
