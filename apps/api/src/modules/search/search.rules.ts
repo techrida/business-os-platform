@@ -5,14 +5,14 @@ import { BadRequestException } from '@nestjs/common';
 import type { SearchProvider } from './search-provider';
 
 /** One row of the search statement. */
-export interface SearchRow {
+export type SearchRow = {
   type: string;
   id: string;
   title: string;
   subtitle: string | null;
   status: string | null;
   rank: number;
-}
+};
 
 export const searchTooShort = (): BadRequestException =>
   new BadRequestException({ code: 'search_too_short', message: 'Type at least 2 characters.' });
