@@ -48,7 +48,7 @@ import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
 
 import type { Principal } from '../../platform/authz/principal';
 import { DB, type Db } from '../../platform/db/db.module';
-import type { TxScope } from '../../platform/db/tx';
+import { READ_ONLY, systemActor, withTx, type TxScope } from '../../platform/db/tx';
 import { DocumentsService } from '../../platform/documents/documents.service';
 import { SettingsService } from '../../platform/settings/settings.service';
 import { firstPrintFormat } from '../invoices/invoice-mapping';
@@ -61,6 +61,7 @@ import {
 } from '../invoices/render/render-state';
 import { assertCustomerCaller, PortalCaller } from '../portal/portal.caller';
 import { exactMatch } from '../../platform/list';
+import { readOpenHoldInvoiceIds } from '../receivables/holds/open-holds';
 import { kathmanduDay, settlementRow } from '../receivables/receivables.rules';
 
 /** Injection token for a test clock; production falls back to the system time. */
@@ -207,6 +208,8 @@ export interface CustomerInvoiceExtras {
   sellerContact: SellerContact | null;
   /** The PDF could not be prepared (renderStateOf is `failed`). False when left out. */
   renderFailed?: boolean;
+  /** The invoice has an open hold (C24). False when left out. */
+  underReview?: boolean;
 }
 
 /** The invoice PDF as generatedPdfState sees it, and the customer `file` of its clean original (null otherwise). */
@@ -266,6 +269,7 @@ export function toCustomerInvoiceView(
     ...(extras.renderFailed === true ? { renderFailed: true } : {}),
     format: extras.format,
     sellerContact: extras.sellerContact,
+    underReview: extras.underReview === true,
   });
 }
 
@@ -310,6 +314,10 @@ export class PortalBillingService {
               page.map((r) => r.id),
             ),
           );
+    const held = await this.underReviewIds(
+      p,
+      rows.map((r) => r.invoiceId),
+    );
     const items = rows.map((r) =>
       PortalInvoiceListItemSchema.parse({
         id: r.invoiceId,
@@ -320,6 +328,7 @@ export class PortalBillingService {
         currency: r.currency,
         total: r.invoiceTotal,
         openAmount: toPortalSettlement(r, today).openAmount,
+        underReview: held.has(r.invoiceId),
       }),
     );
     return { rows: items, total };
@@ -358,10 +367,12 @@ export class PortalBillingService {
       )
       .limit(1);
     const sellerContact = toSellerContact(await this.settings.get(scopeOf(p), 'entity.profile'));
+    const held = await this.underReviewIds(p, [invoice.id]);
     return toCustomerInvoiceView(invoice, lines, taxSummary, pdf.file, {
       format: firstPrintFormat(original),
       sellerContact,
       renderFailed: renderStateOf(pdf.state) === 'failed',
+      underReview: held.has(invoice.id),
     });
   }
 
@@ -410,6 +421,22 @@ export class PortalBillingService {
     const p = this.caller.current();
     assertCustomerCaller(p);
     return p;
+  }
+
+  /**
+   * The ids of these invoices that have an open hold. invoice_holds has the tenant row rule from day one, so it is read
+   * inside a READ_ONLY transaction that sets the tenant; a plain this.db read would see no rows.
+   */
+  private async underReviewIds(p: Principal, invoiceIds: readonly string[]): Promise<Set<string>> {
+    if (invoiceIds.length === 0) return new Set();
+    const scope = scopeOf(p);
+    return withTx(
+      this.db,
+      scope,
+      systemActor('portal-invoice-read'),
+      (tx) => readOpenHoldInvoiceIds(tx, scope, invoiceIds),
+      READ_ONLY,
+    );
   }
 
   /**
