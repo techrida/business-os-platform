@@ -178,6 +178,10 @@ export class ShiftAssignmentsService {
         if (merged.effectiveTo !== null && merged.effectiveTo < merged.effectiveFrom) {
           throw badRequest(END_BEFORE_START);
         }
+        // An edit may not make a retired shift effective again (today or later); past corrections are allowed.
+        if (merged.effectiveTo === null || merged.effectiveTo >= kathmanduDay(this.clock())) {
+          await this.shifts.lockActiveShift(tx, scope, row.shiftId);
+        }
         const next = await updateVersioned(tx, shiftAssignments, id, body.expectedVersion, {
           ...merged,
           updatedAt: new Date(),

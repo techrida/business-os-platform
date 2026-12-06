@@ -8,6 +8,8 @@ import { type TxScope } from '../../../platform/db/tx';
 import { enqueueAttendanceRecalc } from '../../employees/attendance-recalc';
 import { addDays, daysFrom, SHIFTS_RECALC_LOOKBACK_DAYS } from './shifts.rules';
 
+const RECALC_CHUNK = 5000;
+
 type AssignmentRow = typeof shiftAssignments.$inferSelect;
 type Dates = Pick<AssignmentRow, 'employeeId' | 'effectiveFrom' | 'effectiveTo'>;
 
@@ -50,5 +52,10 @@ export async function queueRecalc(
   const pairs = employeeIds.flatMap((employeeId) =>
     [...days].map((workDate) => ({ employeeId, workDate })),
   );
-  return enqueueAttendanceRecalc(tx, scope, pairs, 'shift');
+  // Chunked: one statement holds at most 65,535 parameters.
+  let added = 0;
+  for (let i = 0; i < pairs.length; i += RECALC_CHUNK) {
+    added += await enqueueAttendanceRecalc(tx, scope, pairs.slice(i, i + RECALC_CHUNK), 'shift');
+  }
+  return added;
 }
