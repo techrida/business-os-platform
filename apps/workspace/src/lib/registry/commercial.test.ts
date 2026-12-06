@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  COMMERCIAL_INBOX_TYPES,
+  COMMERCIAL_NAV,
+  COMMERCIAL_NAV_TABS,
+  COMMERCIAL_QUICK_ACTIONS,
+  COMMERCIAL_SETTINGS,
+} from './commercial';
+
+describe('Commercial registry (C00)', () => {
+  it('declares Contracts and Reports with their final address, hidden until their pages ship', () => {
+    expect(COMMERCIAL_NAV).toEqual([
+      {
+        id: 'commercial.contracts',
+        group: 'crm',
+        order: 65,
+        label: 'Contracts',
+        href: '/contracts',
+        icon: 'file-text',
+        phase: 'later',
+        permission: 'contract.read',
+      },
+      {
+        id: 'commercial.reports',
+        group: 'insights',
+        order: 10,
+        label: 'Reports',
+        href: '/reports',
+        icon: 'trending-up',
+        phase: 'later',
+      },
+    ]);
+  });
+
+  it('declares the six hub tabs, only Aging ready', () => {
+    expect(COMMERCIAL_NAV_TABS).toEqual([
+      {
+        id: 'commercial.contracts.all',
+        entry: 'commercial.contracts',
+        label: 'All',
+        href: '/contracts',
+        order: 10,
+        permission: 'contract.read',
+        ready: false,
+      },
+      {
+        id: 'commercial.contracts.awaiting-signature',
+        entry: 'commercial.contracts',
+        label: 'Awaiting signature',
+        href: '/contracts?view=awaiting_signature',
+        order: 20,
+        permission: 'contract.read',
+        ready: false,
+      },
+      {
+        id: 'commercial.contracts.templates',
+        entry: 'commercial.contracts',
+        label: 'Templates',
+        href: '/settings/documents/templates?documentType=contract',
+        order: 30,
+        permission: 'templates.manage',
+        ready: false,
+      },
+      {
+        id: 'commercial.receivables.aging',
+        entry: 'core.receivables',
+        label: 'Aging',
+        href: '/receivables/aging',
+        order: 10,
+        permission: 'ar.read',
+        ready: true,
+      },
+      {
+        id: 'commercial.receivables.statements',
+        entry: 'core.receivables',
+        label: 'Statements',
+        href: '/receivables/statements',
+        order: 20,
+        permission: 'ar.read',
+        ready: false,
+      },
+      {
+        id: 'commercial.receivables.reminders',
+        entry: 'core.receivables',
+        label: 'Reminders',
+        href: '/receivables/reminders',
+        order: 30,
+        permission: ['settings.finance.write', 'admin.settings.write'],
+        ready: false,
+      },
+    ]);
+    expect(COMMERCIAL_NAV_TABS.filter((tab) => tab.ready).map((tab) => tab.id)).toEqual([
+      'commercial.receivables.aging',
+    ]);
+  });
+
+  it('declares the Templates settings section, not ready', () => {
+    expect(COMMERCIAL_SETTINGS).toEqual([
+      {
+        id: 'commercial.templates',
+        group: 'company-setup',
+        order: 25,
+        label: 'Templates',
+        href: '/settings/documents/templates',
+        icon: 'layout-template',
+        description: 'Wording and blocks of quotations and contracts.',
+        permission: 'templates.manage',
+        ready: false,
+      },
+    ]);
+  });
+
+  it('declares no quick action and no Inbox type yet', () => {
+    expect(COMMERCIAL_QUICK_ACTIONS).toHaveLength(0);
+    expect(COMMERCIAL_INBOX_TYPES).toHaveLength(0);
+  });
+});

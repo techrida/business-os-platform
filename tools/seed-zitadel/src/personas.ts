@@ -69,6 +69,14 @@ export type ExtraCustomerKey = ExtraCustomerSpec['key'];
 export type ExtraVendorKey = (typeof EXTRA_VENDORS)[number]['key'];
 export type ExtraVendorSpec = (typeof EXTRA_VENDORS)[number];
 
+/** An org only the demo seed creates (BOS_DEMO_SEED=1), each with one portal persona of the same key. */
+export interface DemoOrgSpec {
+  key: string;
+  kind: 'customer' | 'vendor';
+  orgName: string;
+  partyCode: string;
+}
+
 export interface PersonaSpec {
   /** Stable key, also the local part of the username. */
   key: string;
@@ -79,6 +87,8 @@ export interface PersonaSpec {
   /** A vendor of its own (EXTRA_VENDORS) instead of the shared Dev Vendor Co org. */
   vendorOrg?: ExtraVendorKey;
   customerOrg?: ExtraCustomerKey;
+  /** A demo org (DemoOrgSpec.key) instead of the shared org of its kind. */
+  demoOrg?: string;
 }
 
 export const PERSONAS: readonly PersonaSpec[] = [
@@ -222,7 +232,7 @@ export const PERSONAS: readonly PersonaSpec[] = [
 
 /** The key of the ZITADEL org a persona signs in under: its own org, else the org of its kind. */
 export const personaOrgKey = (persona: PersonaSpec): string =>
-  persona.customerOrg ?? persona.vendorOrg ?? persona.orgKind;
+  persona.demoOrg ?? persona.customerOrg ?? persona.vendorOrg ?? persona.orgKind;
 
 /** `.test` is reserved (RFC 2606), so these addresses can never reach a real mailbox. */
 export const personaUsername = (key: string): string => `${key}@dev.bos.test`;
