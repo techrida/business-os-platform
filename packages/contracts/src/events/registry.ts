@@ -24,16 +24,29 @@ export interface DomainEventDefinition {
   webhook: boolean;
 }
 
-/** Every registered event type, keyed by `type`. Built from the five lane files; nobody edits this file after Wave 0. */
-export const DOMAIN_EVENTS: Readonly<Record<string, DomainEventDefinition>> = {};
-/** The keys of DOMAIN_EVENTS, sorted A to Z. */
-export const DOMAIN_EVENT_TYPES: readonly string[] = [];
+const ALL: readonly DomainEventDefinition[] = [
+  ...PLATFORM_DOMAIN_EVENTS,
+  ...FINANCE_DOMAIN_EVENTS,
+  ...PEOPLE_DOMAIN_EVENTS,
+  ...SUPPLY_DOMAIN_EVENTS,
+  ...COMMERCIAL_DOMAIN_EVENTS,
+];
 
+/** Every registered event type, keyed by `type`. Built from the five lane files; nobody edits this file after Wave 0. */
+export const DOMAIN_EVENTS: Readonly<Record<string, DomainEventDefinition>> = Object.fromEntries(
+  ALL.map((definition) => [definition.type, definition]),
+);
+/** The keys of DOMAIN_EVENTS, sorted A to Z. */
+export const DOMAIN_EVENT_TYPES: readonly string[] = Object.keys(DOMAIN_EVENTS).sort();
+
+/** Own keys only: `'constructor'` and `'toString'` are not event types. */
 export function isDomainEventType(type: string): boolean {
-  throw new Error('not implemented');
+  return Object.hasOwn(DOMAIN_EVENTS, type);
 }
 
 /** The definition of a registered type. Throws `Error('Unknown domain event type: <type>')` for any other text. */
 export function domainEvent(type: string): DomainEventDefinition {
-  throw new Error('not implemented');
+  const definition = isDomainEventType(type) ? DOMAIN_EVENTS[type] : undefined;
+  if (definition === undefined) throw new Error('Unknown domain event type: ' + type);
+  return definition;
 }
