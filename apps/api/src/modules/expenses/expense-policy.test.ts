@@ -62,19 +62,21 @@ function prior(over: Partial<PriorLine>): PriorLine {
   };
 }
 
+/** The BS year and month of `day`. */
+function bsYearMonth(day: string): { year: number; month: number } {
+  const [year = '', month = ''] = bsMonthKey(day).split('-');
+  return { year: Number.parseInt(year, 10), month: Number.parseInt(month, 10) };
+}
+
 /** The AD start of the BS month after the one holding `day`. */
 function nextBsMonthStart(day: string): string {
-  const [year, month] = bsMonthKey(day)
-    .split('-')
-    .map((part) => Number.parseInt(part, 10));
+  const { year, month } = bsYearMonth(day);
   return month === 12 ? bsMonthRange(year + 1, 1).start : bsMonthRange(year, month + 1).start;
 }
 
 /** The AD start of the BS month holding `day`. */
 function bsMonthStart(day: string): string {
-  const [year, month] = bsMonthKey(day)
-    .split('-')
-    .map((part) => Number.parseInt(part, 10));
+  const { year, month } = bsYearMonth(day);
   return bsMonthRange(year, month).start;
 }
 
