@@ -407,6 +407,22 @@ export class GlPosterService {
       )
       .limit(1);
     if (ignored !== undefined) return 'skipped';
+    // Another attempt diagnosed the event after this one started: its exception is the newer truth, keep it.
+    const [open] = await tx
+      .select({ updatedAt: postingExceptions.updatedAt })
+      .from(postingExceptions)
+      .where(
+        scoped(scope).where(
+          postingExceptions,
+          and(
+            eq(postingExceptions.postingEventId, row.id),
+            eq(postingExceptions.generation, books.generation),
+            eq(postingExceptions.status, 'open'),
+          ),
+        ),
+      )
+      .limit(1);
+    if (open !== undefined && open.updatedAt > refused.attemptedAt) return 'exception';
     const event = row.schemaVersion === 2 ? PostingEventV2Schema.parse(row.payload) : null;
     return this.exception(
       tx,
