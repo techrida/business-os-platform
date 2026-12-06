@@ -17,6 +17,7 @@ import {
   PercentFourDecimals,
   QuantityString,
 } from './quotations.js';
+import { RecurrenceDtoSchema } from './recurrence.js';
 
 import { SALES_ORDER_STATUSES } from './constants/sales.js';
 export { SALES_ORDER_STATUSES } from './constants/sales.js';
@@ -294,6 +295,8 @@ export const SalesOrderDetailSchema = z.object({
   deliveryRelease: SalesOrderDeliveryReleaseSchema.nullable().optional(),
   /** Set on a draft order (F1-Q25), null once confirmed. */
   draft: SalesOrderDraftStateSchema.nullable().optional(),
+  /** P7 C21: the recurrence of a recurring order, else null. The API always sends it. */
+  recurrence: RecurrenceDtoSchema.nullable().optional(),
   /** The T&M budget; null for an order that is not `time_material`. The API always sends it. */
   timeBudget: TimeBudgetSchema.nullable().optional(),
   /**
