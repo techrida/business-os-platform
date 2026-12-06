@@ -246,8 +246,14 @@ async function refusal(
   throw new Error('expected the call to fail');
 }
 
-/** A 5,045,450.00 quotation accepted by Sales; acceptance drafts its order (F1-Q25). */
-async function acceptedQuotation(): Promise<QuotationDto> {
+/**
+ * A 5,045,450.00 quotation accepted by Sales; acceptance drafts its order (F1-Q25). `catalogItemId` goes on its one
+ * line; `beforeAccept` runs while the version is still a draft.
+ */
+async function acceptedQuotation(
+  catalogItemId?: string,
+  beforeAccept?: (versionId: string) => Promise<void>,
+): Promise<QuotationDto> {
   const held = { role: current.role, userId: current.userId };
   as('sales');
   const [deal] = await withTx(db, scopeA, systemActor('test'), (tx) =>
@@ -277,12 +283,14 @@ async function acceptedQuotation(): Promise<QuotationDto> {
           quantity: '1',
           unitPrice: '4465000.00',
           taxCodeId: f.taxCodeVat13Id,
+          ...(catalogItemId === undefined ? {} : { catalogItemId }),
         },
       ],
     },
     `create-${randomUUID()}`,
   );
   const versionId = q.currentVersionId;
+  await beforeAccept?.(versionId);
   await withTx(db, scopeA, systemActor('test'), async (tx) => {
     await tx.execute(
       sql`UPDATE app.quotation_versions
@@ -320,8 +328,8 @@ async function acceptedQuotation(): Promise<QuotationDto> {
 }
 
 /** A confirmed golden order, confirmed by the fixture's quotation owner (so they are its creator). */
-async function confirmedOrder(): Promise<string> {
-  const q = await acceptedQuotation();
+async function confirmedOrder(q?: QuotationDto): Promise<string> {
+  q ??= await acceptedQuotation();
   const held = { role: current.role, userId: current.userId };
   as('sales');
   const detail = await service.confirmFromQuotation(
@@ -543,5 +551,51 @@ describe('DeliveryGate credit terms (C27)', () => {
     await expect(dispatch(orderId)).resolves.toBeUndefined();
     await setCredit(new Dec(p.exposureWithOrder).minus('0.01').toFixed(2), 30, orderId);
     expect(await refusal(dispatch(orderId))).toMatchObject({ status: 409, code: 'delivery_hold' });
+  });
+});
+
+/** A catalogue item of the fixture's tenant (S20's NOT NULL columns). */
+async function seedItem(): Promise<string> {
+  const code = `U${randomUUID().slice(0, 8)}`;
+  return withTx(db, scopeA, systemActor('test'), async (tx) => {
+    const unit = await tx.execute<{ id: string }>(
+      sql`INSERT INTO app.sales_units (tenant_id, code) VALUES (${f.tenantId}, ${code}) RETURNING id`,
+    );
+    const item = await tx.execute<{ id: string }>(
+      sql`INSERT INTO app.catalog_items (tenant_id, code, name, item_type, unit_id)
+          VALUES (${f.tenantId}, ${`ITEM-${code}`}, 'Platform build', 'non_stock', ${unit.rows[0]!.id})
+          RETURNING id`,
+    );
+    return item.rows[0]!.id;
+  });
+}
+
+const lineItemOf = async (orderId: string) =>
+  (
+    await ownerPool.query<{ catalog_item_id: string | null }>(
+      'SELECT catalog_item_id FROM app.sales_order_lines WHERE sales_order_id = $1',
+      [orderId],
+    )
+  ).rows.map((r) => r.catalog_item_id);
+
+describe('catalogue item on order lines (C27)', () => {
+  it("an order line keeps its quotation line's catalogue item", async () => {
+    const item = await seedItem();
+    const orderId = await confirmedOrder(await acceptedQuotation(item));
+    expect((await detailOf(orderId)).lines[0]?.catalogItemId).toBe(item);
+    expect(await lineItemOf(orderId)).toEqual([item]);
+  });
+
+  it('an id that names no catalogue item is not copied', async () => {
+    const q = await acceptedQuotation(undefined, (versionId) =>
+      withTx(db, scopeA, systemActor('test'), async (tx) => {
+        await tx.execute(
+          sql`UPDATE app.quotation_lines SET catalog_item_id = gen_random_uuid() WHERE version_id = ${versionId}`,
+        );
+      }),
+    );
+    const orderId = await confirmedOrder(q);
+    expect((await detailOf(orderId)).lines[0]?.catalogItemId).toBeNull();
+    expect(await lineItemOf(orderId)).toEqual([null]);
   });
 });
