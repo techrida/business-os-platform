@@ -12,4 +12,11 @@ describe('dbBusyKindOf', () => {
       expect(dbBusyKindOf({ cause: coded(code) })).toBe('unreachable');
     },
   );
+
+  it("the pool's connect timeout is busy: unreachable, and waits 5 s", () => {
+    const timeout = new Error('timeout exceeded when trying to connect');
+    expect(dbBusyKindOf(timeout)).toBe('unreachable');
+    expect(dbBusyKindOf(new Error('wrapped', { cause: timeout }))).toBe('unreachable');
+    expect(DB_BUSY_RETRY_AFTER_SECONDS.unreachable).toBe(5);
+  });
 });
