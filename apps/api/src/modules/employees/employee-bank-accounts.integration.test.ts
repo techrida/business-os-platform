@@ -194,3 +194,18 @@ describe('K3 retire clears the flag; a retired account cannot become primary', (
     expect(await primaryOf(employee.id)).toBeNull();
   });
 });
+
+describe('K4 revealing an account number is audited', () => {
+  it('returns the open number and records employee.bank.revealed', async () => {
+    const employee = await insertEmployee();
+    const account = await addAccount(employee.id, true);
+    expect(await service.reveal(employee.id, account.id)).toEqual({ value: NUMBER });
+
+    const { rows } = await ownerPool.query<{ entity_type: string }>(
+      `SELECT entity_type FROM audit.audit_events
+        WHERE entity_id = $1 AND action = 'employee.bank.revealed'`,
+      [account.id],
+    );
+    expect(rows).toEqual([{ entity_type: 'employee_bank_accounts' }]);
+  });
+});
