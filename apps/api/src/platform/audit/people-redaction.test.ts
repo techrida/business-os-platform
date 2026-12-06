@@ -18,6 +18,7 @@ import {
   eventsVisibleUnder,
   PEOPLE_AUDIT_RECORD_TYPES,
   PEOPLE_AUDIT_RULES,
+  type PeopleAuditRule,
   peopleEventsVisibleTo,
 } from './people-redaction';
 
@@ -250,7 +251,7 @@ describe('people audit filter', () => {
   });
 
   it('a rowTest rule covers only matching rows', () => {
-    const rules = new Map([
+    const rules = new Map<string, PeopleAuditRule>([
       [
         'documents',
         {
