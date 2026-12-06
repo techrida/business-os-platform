@@ -707,3 +707,68 @@ describe('accounts, rounding and balance', () => {
 });
 
 const PAYOUT = 'finance.employee_payout.confirmed';
+
+describe('reversals', () => {
+  it('a reversal event posts the original journal with sides swapped, once', async () => {
+    const w = await newWorld();
+    await seedRuleSet(w, [
+      { ...roleRule('reimbursement', 1, 'debit', 'ar_control'), eventType: PAYOUT },
+      { ...roleRule('reimbursement', 2, 'credit', 'revenue_services'), eventType: PAYOUT },
+    ]);
+    const payoutId = randomUUID();
+    const original: PostingEventV2 = {
+      eventType: PAYOUT,
+      sourceType: 'employee_payout',
+      sourceId: payoutId,
+      accountingDate: DATE,
+      documentDate: DATE,
+      currency: 'NPR',
+      fxRate: '1',
+      components: [{ key: 'reimbursement', amount: '1500.00', amountNpr: '1500.00' }],
+    };
+    const originalId = await recordV2(w, original);
+    expect(await poster.postOne(w.scope, originalId)).toBe('posted');
+    const [first] = await journalsOf(w, originalId);
+
+    const reversalId = await recordV2(w, {
+      ...original,
+      eventType: 'finance.employee_payout.reversed',
+      accountingDate: '2026-08-20',
+      documentDate: '2026-08-20',
+      components: [],
+      reverses: { sourceType: 'employee_payout', sourceId: payoutId, eventType: PAYOUT },
+    });
+    expect(await poster.postOne(w.scope, reversalId)).toBe('posted');
+    const [reversal] = await journalsOf(w, reversalId);
+    expect(reversal).toMatchObject({
+      journalType: 'reversal',
+      reversesJournalId: first!.id,
+      accountingDate: '2026-08-20',
+      totalNpr: '1500.00',
+    });
+    const before = await linesOf(w, first!.id);
+    const after = await linesOf(w, reversal!.id);
+    expect(after.map((l) => [l.glAccountId, l.debitNpr, l.creditNpr])).toEqual(
+      before.map((l) => [l.glAccountId, l.creditNpr, l.debitNpr]),
+    );
+    expect(await poster.postOne(w.scope, reversalId)).toBe('skipped');
+
+    const unposted = await newWorld();
+    await seedRuleSet(unposted, []);
+    const orphanSource = randomUUID();
+    await recordV2(unposted, { ...original, sourceId: orphanSource });
+    const orphan = await recordV2(unposted, {
+      ...original,
+      sourceId: orphanSource,
+      eventType: 'finance.employee_payout.reversed',
+      components: [],
+      reverses: { sourceType: 'employee_payout', sourceId: orphanSource, eventType: PAYOUT },
+    });
+    expect(await poster.postOne(unposted.scope, orphan)).toBe('exception');
+    const [x] = await exceptionsOf(unposted, orphan);
+    expect(x?.code).toBe('SOURCE_MISSING');
+    expect(x?.detail.originalEventId).toMatch(/^[0-9a-f-]{36}$/);
+  });
+});
+
+const BHADRA = { name: 'Bhadra 2083', start: '2026-08-17', end: '2026-09-16' };
