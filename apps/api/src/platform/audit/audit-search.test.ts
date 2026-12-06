@@ -172,3 +172,23 @@ describe("never another tenant's or another entity's events", () => {
     expect(names).not.toContain('x.other_entity_only');
   });
 });
+
+describe('getEvent returns its own event, null otherwise', () => {
+  it('getEvent returns its own event, null otherwise', async () => {
+    const { scope, users } = await seed(1);
+    const [A] = users as [string];
+    const other = await seed(0);
+    await write(scope, userActor(A), { action: 'memo.submitted', entityType: 'memo', entityId: 'i4' });
+    await write(other.scope, systemActor('x-s01-test'), { action: 'memo.submitted', entityType: 'memo', entityId: 'i4' });
+    const [mine] = await service.list(scope, { entityType: 'memo', entityId: 'i4', limit: 1 });
+    const [theirs] = await service.list(other.scope, { entityType: 'memo', entityId: 'i4', limit: 1 });
+
+    const found = await service.getEvent(scope, mine!.id);
+    expect(found?.event.hash).toBe(mine!.hash);
+    expect(found?.event.id).toBe(mine!.id);
+    expect(found?.approvalTypes.size).toBe(0);
+    expect(await service.getEvent(scope, theirs!.id)).toBeNull();
+    const lastId = BigInt(theirs!.id) > BigInt(mine!.id) ? theirs!.id : mine!.id;
+    expect(await service.getEvent(scope, String(BigInt(lastId) + 1000n))).toBeNull();
+  });
+});
