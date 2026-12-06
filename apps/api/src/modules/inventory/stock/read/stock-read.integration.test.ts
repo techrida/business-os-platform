@@ -249,6 +249,33 @@ describe('stock reads', () => {
     expect(value('RTR', 'SHELF')).toBe('5000.00');
   });
 
+  it('lists movements newest first with document numbers and a running balance for one item', async () => {
+    const all = await reads.listMovements(movementQuery());
+    expect(all.total).toBe(5);
+    expect(all.rows).toHaveLength(5);
+    expect(all.rows[0]).toMatchObject({
+      movementType: 'delivery',
+      sourceType: 'delivery_order',
+      itemCode: 'CAB',
+      quantity: '-2.0000',
+      warehouseCode: 'W1',
+      locationCode: 'MAIN',
+      createdByName: userName,
+    });
+    expect(all.rows.every((r) => r.sourceNumber === null)).toBe(true);
+    expect(all.rows.some((r) => 'runningQuantity' in r)).toBe(false);
+
+    const cab = await reads.listMovements(movementQuery({ itemId: ids.cab }));
+    expect(cab.rows.map((r) => r.runningQuantity)).toEqual([
+      '15.0000',
+      '17.0000',
+      '14.0000',
+      '10.0000',
+    ]);
+    const inW1 = await reads.listMovements(movementQuery({ itemId: ids.cab, warehouseId: [ids.w1] }));
+    expect(inW1.rows[0]?.runningQuantity).toBe('12.0000');
+  });
+
   // Last in the file: it delivers all the routers, which the other tests' expectations do not include.
   it('filters by warehouse, location, category, search and stock on hand, and pages', async () => {
     expect((await reads.listStock(stockQuery({ warehouseId: [ids.w2] }))).rows).toHaveLength(1);
