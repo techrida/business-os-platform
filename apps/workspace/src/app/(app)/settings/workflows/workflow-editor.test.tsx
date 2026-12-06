@@ -295,3 +295,29 @@ it('marks a rule the builder cannot show as advanced and saves it unchanged', ()
   expect(html).not.toContain('JSON (advanced)');
   expect(html).toContain('&quot;field&quot;:&quot;x&quot;');
 });
+
+it('opens the timesheet route with its person step and fallback roles in the form', () => {
+  const html = renderSpec({
+    documentType: 'timesheet_entry',
+    steps: [
+      {
+        id: 'line_manager',
+        kind: 'department_head',
+        fallbackRoles: ['operations_head', 'management'],
+        reason: 'Line manager',
+      },
+      {
+        id: 'project_manager',
+        kind: 'fact_user',
+        fact: 'projectManagerUserId',
+        fallbackRoles: ['operations_head', 'management'],
+        reason: 'Project Manager',
+      },
+    ],
+    rules: [],
+  });
+  expect(html).not.toContain('JSON (advanced)');
+  expect(html).toContain('<option value="fact_user" selected="">A person named on the request</option>');
+  expect(html).toContain('<option value="projectManagerUserId" selected="">Project manager</option>');
+  expect(html).toContain('Fallback role 2');
+});
