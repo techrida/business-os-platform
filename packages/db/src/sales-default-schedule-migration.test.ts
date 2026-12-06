@@ -207,4 +207,8 @@ describe('0872_sales_default_schedule_by_kind on real Postgres', () => {
       value: { goods: FIFTY_FIFTY, service: FIFTY_FIFTY, mixed: FIFTY_FIFTY },
     });
   });
+
+  it('writes nothing for an entity that never saved the old key', () => {
+    expect(rowsOf(after, 'E2', NEW_KEY)).toHaveLength(0);
+  });
 });
