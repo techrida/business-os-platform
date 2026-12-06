@@ -7,6 +7,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AlertRuleEvaluator } from './platform/alerts/alert-rules';
 import { AlertsProcessor, AlertsScheduler } from './platform/alerts/alerts.processor';
 import { ApprovalsSlaProcessor, ApprovalsSlaScheduler } from './modules/approvals/sla.processor';
+import { EmployeesWorkerModule } from './modules/employees/employees.worker.module';
+import {
+  PeopleDailyProcessor,
+  PeopleDailyScheduler,
+} from './modules/employees/people-daily.processor';
 import { DeliveryNoteRenderWorkerModule } from './modules/inventory/deliveries/render/delivery-note-render.worker.module';
 import { NoopStockPostingAdapter } from './modules/inventory/ports/noop-stock-posting.adapter';
 import { STOCK_POSTING_PORT } from './modules/inventory/ports/stock-posting.port';
@@ -221,6 +226,18 @@ describe('WorkerModule boot (DI graph)', () => {
     expect(moduleRef.get(AlertRuleEvaluator, { strict: false })).toBeInstanceOf(AlertRuleEvaluator);
     expect(moduleRef.get(AlertsProcessor, { strict: false })).toBeInstanceOf(AlertsProcessor);
     expect(moduleRef.get(AlertsScheduler, { strict: false })).toBeInstanceOf(AlertsScheduler);
+  });
+
+  it('resolves the people.daily processor and scheduler', () => {
+    expect(moduleRef.get(PeopleDailyProcessor, { strict: false })).toBeInstanceOf(
+      PeopleDailyProcessor,
+    );
+    expect(moduleRef.get(PeopleDailyScheduler, { strict: false })).toBeInstanceOf(
+      PeopleDailyScheduler,
+    );
+    expect(moduleRef.get(EmployeesWorkerModule, { strict: false })).toBeInstanceOf(
+      EmployeesWorkerModule,
+    );
   });
 
   it('resolves the six empty Commercial worker modules', () => {
