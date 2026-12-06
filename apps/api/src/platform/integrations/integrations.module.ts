@@ -5,6 +5,7 @@ import { Module, type OnModuleInit } from '@nestjs/common';
 
 import { AuditModule } from '../audit/audit.module';
 import { AdapterRegistry } from './adapter-registry';
+import { echoAdapter } from './adapters/echo.adapter';
 import { InboundOwnerLookup } from './inbound-owner.lookup';
 import { IntegrationSecrets } from './integration-secrets';
 import { IntegrationsInboundController } from './integrations-inbound.controller';
@@ -23,7 +24,7 @@ export class IntegrationsCoreModule implements OnModuleInit {
 
   /** Registers echoAdapter. */
   onModuleInit(): void {
-    throw new Error('not implemented');
+    this.integrations.registerAdapter(echoAdapter);
   }
 }
 
