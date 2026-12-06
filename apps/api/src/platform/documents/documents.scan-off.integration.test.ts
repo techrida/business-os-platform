@@ -75,7 +75,7 @@ const sweepQueue = { getJobs: vi.fn().mockResolvedValue([]), add: vi.fn().mockRe
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  pool = new Pool({ connectionString: testDb.appBypassUrl, max: 8 });
+  pool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   db = drizzle({ client: pool });
   const { tenantId, organizationId } = await createTenantWithEntity(pool);
   current.scope = { tenantId, organizationId };
