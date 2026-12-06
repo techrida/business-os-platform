@@ -1,0 +1,61 @@
+import { PERMISSIONS } from '@bos/contracts';
+import { describe, expect, it } from 'vitest';
+
+import { FINANCE_NAV, FINANCE_NAV_TABS, FINANCE_SETTINGS } from './finance';
+
+// names/finance/ui.md 1a, 1b and 1c (F00): declared now, shown only when each owning unit ships its page. The two
+// core.tax tabs (VAT return, TDS) are F21's and F20's, added once X-U02 creates the core.tax hub (R-72).
+const NAV_IDS = ['finance.bank', 'finance.ledger', 'finance.assets', 'finance.period-close'];
+const TAB_IDS = [
+  'finance.payments.vendor',
+  'finance.payments.employee',
+  'finance.payments.due',
+  'finance.payments.aging',
+  'finance.payments.batches',
+  'finance.bank.accounts',
+  'finance.bank.statements',
+  'finance.bank.reconciliations',
+  'finance.bank.unassigned',
+  'finance.ledger.journals',
+  'finance.ledger.accounts',
+  'finance.ledger.trial-balance',
+  'finance.ledger.manual-journals',
+  'finance.ledger.statements',
+  'finance.ledger.books',
+  'finance.close.periods',
+  'finance.close.checklist',
+  'finance.close.revaluation',
+  'finance.payroll.runs',
+  'finance.payroll.payslips',
+  'finance.payroll.setup',
+  'finance.payroll.reports',
+  'finance.my-record.payslips',
+];
+const SETTINGS_IDS = ['books-defaults', 'posting-rules', 'report-layouts', 'stock-valuation'];
+
+describe('Finance registry rows (F00)', () => {
+  it('declares the Finance sidebar entries, tabs and settings sections, none shown yet', () => {
+    expect(FINANCE_NAV.map((row) => row.id)).toEqual(NAV_IDS);
+    expect(FINANCE_NAV_TABS.map((row) => row.id)).toEqual(TAB_IDS);
+    expect(FINANCE_SETTINGS.map((row) => row.id)).toEqual(SETTINGS_IDS);
+    for (const row of FINANCE_NAV) {
+      expect(row.phase, row.id).toBe('later');
+      expect(row.group, row.id).toBe('finance');
+    }
+    for (const row of [...FINANCE_NAV_TABS, ...FINANCE_SETTINGS])
+      expect(row.ready, row.id).toBe(false);
+    for (const row of [...FINANCE_NAV, ...FINANCE_NAV_TABS]) expect(row.id).toMatch(/^finance\./);
+    const hrefs = FINANCE_NAV_TABS.map((row) => row.href);
+    expect(new Set(hrefs).size).toBe(hrefs.length);
+  });
+
+  it('names only real permissions', () => {
+    const known = new Set<string>(PERMISSIONS);
+    for (const row of [...FINANCE_NAV, ...FINANCE_NAV_TABS, ...FINANCE_SETTINGS]) {
+      const permission = row.permission;
+      const names =
+        permission === undefined ? [] : typeof permission === 'string' ? [permission] : permission;
+      for (const name of names) expect(known.has(name), `${row.id} ${name}`).toBe(true);
+    }
+  });
+});
