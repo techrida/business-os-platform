@@ -55,6 +55,7 @@ let ownerPool: Pool;
 let db: Db;
 let scope: TxScope;
 let hrUserId = '';
+let idpOrgId = '';
 let moduleRef: TestingModule;
 let app: INestApplication;
 let baseUrl: string;
@@ -128,7 +129,8 @@ beforeAll(async () => {
   db = drizzle({ client: appPool });
   const tenant = await createTenantWithEntity(appPool);
   scope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
-  hrUserId = (await createStaffUser(appPool, { ...scope, idpOrgId: tenant.idpOrgId })).userId;
+  idpOrgId = tenant.idpOrgId;
+  hrUserId = (await createStaffUser(appPool, { ...scope, idpOrgId })).userId;
 
   // The real CryptoModule builds its cipher from AppConfig.FIELD_ENC_KEYS.
   @Global()
@@ -176,8 +178,8 @@ afterAll(async () => {
   await testDb?.drop();
 });
 
-/** An active employee row written straight to the table; returns its id. */
-async function insertEmployee(employeeNo: string): Promise<string> {
+/** An active employee row written straight to the table, linked to `userId` when given; returns its id. */
+async function insertEmployee(employeeNo: string, userId: string | null = null): Promise<string> {
   return withTx(db, scope, systemActor('test'), async (tx) => {
     const [row] = await tx
       .insert(employees)
@@ -189,6 +191,7 @@ async function insertEmployee(employeeNo: string): Promise<string> {
         employmentType: 'permanent',
         status: 'active',
         joinDate: '2026-01-05',
+        userId,
       })
       .returning({ id: employees.id });
     return row!.id;
@@ -234,8 +237,24 @@ describe('EmployeesModule', () => {
   });
 
   it('W4 the profile tile is registered on the work summary', async () => {
-    const id = await insertEmployee('E-0004');
+    const id = await insertEmployee('E-0004', hrUserId);
     const tiles = await moduleRef.get(WorkSummaryService).tilesFor(hrPrincipal(), id);
     expect(tiles[0]?.key).toBe('profile');
+  });
+
+  it("W4 the profile tile shows only the caller's own record, to a caller who may read it", async () => {
+    const otherUserId = (await createStaffUser(appPool, { ...scope, idpOrgId })).userId;
+    const othersRecord = await insertEmployee('E-0005', otherUserId);
+    const summary = moduleRef.get(WorkSummaryService);
+    expect(await summary.tilesFor(hrPrincipal(), othersRecord)).toEqual([]);
+
+    const noRead: Principal = {
+      ...hrPrincipal(),
+      userId: otherUserId,
+      grants: new Map([['employee.directory.read', 'all']]),
+    };
+    expect(await summary.tilesFor(noRead, othersRecord)).toEqual([]);
+    const ownRead: Principal = { ...noRead, grants: new Map([['employee.read', 'own']]) };
+    expect((await summary.tilesFor(ownRead, othersRecord))[0]?.key).toBe('profile');
   });
 });
