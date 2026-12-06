@@ -324,7 +324,7 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
   if (!isGuid(id)) notFound();
   const here = `/procurement/orders/${id}`;
   const session = await requireStaffSession(here);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
 
   let po: PurchaseOrder;
   try {
@@ -403,6 +403,7 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
     reloadHref: here,
   };
 
+  const numberSystems = await numberSystemsRead;
   const facts: Fact[] = [
     {
       key: 'vendor',

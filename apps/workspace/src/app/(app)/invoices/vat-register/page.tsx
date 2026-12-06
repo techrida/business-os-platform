@@ -42,7 +42,7 @@ export default async function SalesVatRegisterPage({
   const session = await requireStaffSession('/invoices/vat-register');
   const liveGrants = await getGrants(session);
   const can = (permission: string) => liveGrants.has(permission as Permission);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
   const params = await searchParams;
   const from = typeof params.from === 'string' ? params.from : '';
   const to = typeof params.to === 'string' ? params.to : '';
@@ -85,6 +85,7 @@ export default async function SalesVatRegisterPage({
       error = failureOf(err).message;
     }
   }
+  const numberSystems = await numberSystemsRead;
   return hub(
     <>
       <form noValidate method="get" action="/invoices/vat-register" className={styles.filter}>

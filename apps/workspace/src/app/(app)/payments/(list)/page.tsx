@@ -42,12 +42,12 @@ import {
 } from '@/lib/list-params';
 import { getGrants, hasGrant } from '@/lib/grants';
 
-import { ListPager } from '../invoices/_components/list-pager';
+import { ListPager } from '../../invoices/_components/list-pager';
 import layout from '@/components/p3/list.module.css';
 
-import { PaymentFilters } from './_components/payment-filters';
-import { methodLabel, paymentStatusMeta } from './_lib/status';
-import styles from './payments.module.css';
+import { PaymentFilters } from '../_components/payment-filters';
+import { methodLabel, paymentStatusMeta } from '../_lib/status';
+import styles from '../payments.module.css';
 
 export const metadata: Metadata = { title: 'Payments · Business OS' };
 export const dynamic = 'force-dynamic';
@@ -121,7 +121,7 @@ export default async function PaymentsPage({
   const session = await requireStaffSession(here);
   const liveGrants = await getGrants(session);
   const can = (permission: string) => liveGrants.has(permission as Permission);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
 
   let items: PaymentListItem[] | null = null;
   let total = 0;
@@ -163,6 +163,7 @@ export default async function PaymentsPage({
   );
   const clearHref = clearFiltersHref('/payments', raw, LIST);
 
+  const numberSystems = await numberSystemsRead;
   return (
     <HubLayout
       entryId="core.payments"

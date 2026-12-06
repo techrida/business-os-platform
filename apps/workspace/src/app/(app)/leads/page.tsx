@@ -89,7 +89,7 @@ const summaryStages = [
 
 export default async function LeadsPage({ searchParams }: { searchParams: Promise<RawParams> }) {
   const session = await requireStaffSession(PATH);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
   // Add lead only for people who may create one (TR-Q3); the API still checks crm.lead.write.
   const canCreate = (await getPermissionCheck(session))('crm.lead.write');
   const sp = await searchParams;
@@ -187,6 +187,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
     },
   );
 
+  const numberSystems = await numberSystemsRead;
   return (
     <Page>
       <PageHeader

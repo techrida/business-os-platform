@@ -1948,11 +1948,14 @@ function uploadPermissionsOf(policy: DocumentOwnerPolicy): readonly Permission[]
   return typeof own === 'string' ? [own] : own;
 }
 
-/** The permissions that authorise a staff read of this owner's files: `documents.read`, plus the owner's own. */
+/**
+ * The permissions that authorise a staff read of this owner's files: `documents.read` plus the owner's own, or the
+ * owner's own alone when `readPermissionOnly`.
+ */
 function readPermissionsOf(policy: DocumentOwnerPolicy): readonly Permission[] {
-  return policy.readPermission === undefined
-    ? ['documents.read']
-    : ['documents.read', policy.readPermission];
+  if (policy.readPermission === undefined) return ['documents.read'];
+  if (policy.readPermissionOnly === true) return [policy.readPermission];
+  return ['documents.read', policy.readPermission];
 }
 
 /**

@@ -54,7 +54,7 @@ export default async function PaymentRequestsPage({
   const session = await requireStaffSession(PATH);
   const liveGrants = await getGrants(session);
   const can = (permission: string) => liveGrants.has(permission as Permission);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
   // Live grants (GET /v1/me), not the role defaults: an admin may grant payment requests to any role, at any scope.
   const allowed = hasGrant(await getGrants(session), 'payables.payment.request');
   const hub = (children: ReactNode) => (
@@ -140,6 +140,7 @@ export default async function PaymentRequestsPage({
     },
   );
   const cards = await counts;
+  const numberSystems = await numberSystemsRead;
   return hub(
     <>
       {cards !== null ? (

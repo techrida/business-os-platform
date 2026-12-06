@@ -9,6 +9,7 @@ import {
   type PortalSettlement,
 } from '@/lib/api.billing';
 import { getPortalDisplay } from '@/lib/portal-display';
+import { portalGrantCheck } from '@/lib/portal-grants';
 import { getSession } from '@/lib/session';
 
 import { InvoiceView } from '../_components/invoice-view';
@@ -32,6 +33,8 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   if (!session) redirect(returnTo);
 
   const display = getPortalDisplay(session);
+  // Never inside the allSettled below: it never throws, and null (grants unknown) keeps the button as before.
+  const grants = portalGrantCheck(session);
   const [invoice, settlement] = await Promise.allSettled([
     getPortalInvoice(session, id),
     getPortalInvoiceSettlement(session, id),
@@ -46,13 +49,19 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   if (invoice.status === 'rejected') throw invoice.reason;
   const settled: PortalSettlement | null =
     settlement.status === 'fulfilled' ? settlement.value : null;
+  const check = await grants;
 
   return (
     <main className={styles.main}>
       <p className={styles.back}>
         <Link href="/invoices">← Your invoices</Link>
       </p>
-      <InvoiceView view={invoice.value} settlement={settled} display={await display} />
+      <InvoiceView
+        view={invoice.value}
+        settlement={settled}
+        display={await display}
+        canSubmitPayment={check === null || check('portal.payment.submit')}
+      />
     </main>
   );
 }

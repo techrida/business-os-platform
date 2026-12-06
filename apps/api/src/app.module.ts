@@ -49,6 +49,7 @@ import { AuthModule } from './platform/auth/auth.module';
 import { AuthzModule } from './platform/authz/authz.module';
 import { ConfigModule } from './platform/config/config.module';
 import { DbModule } from './platform/db/db.module';
+import { EventsModule } from './platform/events/events.module';
 import { DocumentsModule } from './platform/documents/documents.module';
 import { HealthModule } from './platform/health/health.module';
 import { NotifyHttpModule } from './platform/notify/notify.module';
@@ -73,6 +74,7 @@ import { UsersModule } from './platform/users/users.module';
     TenancyModule,
     ObsModule.forRoot({ service: 'api' }),
     DbModule,
+    EventsModule,
     QueueModule,
     AuthModule,
     HealthModule,

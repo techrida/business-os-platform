@@ -381,7 +381,7 @@ export default async function CustomerPage({
   if (!isGuid(id)) notFound();
   const here = `/customers/${id}`;
   const session = await requireStaffSession(here);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
   const flags = await searchParams;
 
   let customer: CustomerDetail;
@@ -508,6 +508,7 @@ export default async function CustomerPage({
     />
   );
 
+  const numberSystems = await numberSystemsRead;
   return (
     <Page>
       <Breadcrumb
