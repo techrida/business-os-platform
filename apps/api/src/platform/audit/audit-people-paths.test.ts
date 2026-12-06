@@ -1,0 +1,253 @@
+// Every audit read path returns rows only through the People and cost deny filters (unit X-S01; P7-PLAN 5e rows 1
+// and 2, RESOLUTIONS-R3 R-13 and R-39): the real AuditController over the real AuditService and a real database
+// (needs Docker). Audit rows are written for every People and payroll record type and for approval requests of a
+// People and a non-People document type; no employee table is needed.
+// Run with: pnpm --filter @bos/api exec vitest run src/platform/audit/audit-people-paths.test.ts
+import { randomUUID } from 'node:crypto';
+
+import { type AuditPageDto, PERMISSIONS, type Permission, type Scope } from '@bos/contracts';
+import { createStaffUser, createTenantWithEntity } from '@bos/db';
+import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { NotFoundException } from '@nestjs/common';
+import { sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import type { Principal } from '../authz/principal';
+import type { Db, DbTransaction } from '../db/db.module';
+import { systemActor, type TxScope, withTx } from '../db/tx';
+import { AuditController } from './audit.controller';
+import { type AuditRecordInput, AuditService } from './audit.service';
+import { PEOPLE_AUDIT_RECORD_TYPES, PEOPLE_AUDIT_RULES } from './people-redaction';
+
+let scopeNow: TxScope = { tenantId: '', organizationId: '' };
+let principalNow: Principal | undefined;
+vi.mock('../tenancy/request-context', () => ({
+  ctx: () => ({ ...scopeNow, correlationId: 'corr-p' }),
+  currentPrincipal: () => principalNow,
+}));
+
+let testDb: TestDatabase;
+let appPool: Pool;
+let db: Db;
+let service: AuditService;
+let controller: AuditController;
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  appPool = new Pool({ connectionString: testDb.appUrl, max: 5 });
+  db = drizzle({ client: appPool });
+  service = new AuditService(db);
+  controller = new AuditController(service, db);
+}, 180_000);
+
+afterAll(async () => {
+  await appPool?.end();
+  await testDb?.drop();
+});
+
+const types = [...PEOPLE_AUDIT_RECORD_TYPES].sort();
+const res = { set: vi.fn() };
+
+function staff(granted: Permission[], over: Partial<Principal> = {}): Principal {
+  return {
+    userId: randomUUID(),
+    zitadelUserId: 'z-me',
+    tenantId: randomUUID(),
+    organizationId: randomUUID(),
+    orgKind: 'staff',
+    partyId: null,
+    idpOrgId: randomUUID(),
+    roles: ['finance'],
+    departmentId: null,
+    status: 'active',
+    grants: new Map<Permission, Scope>(granted.map((p) => [p, 'all'])),
+    ...over,
+  };
+}
+const auditOnly = (userId: string) => staff(['audit.read', 'audit.export'], { userId, roles: [] });
+const founder = (userId: string) =>
+  staff([...PERMISSIONS] as Permission[], { roles: ['founder'], userId });
+
+const write = (s: TxScope, job: string, e: AuditRecordInput) =>
+  withTx(db, s, systemActor(job), (tx) => service.record(tx, e));
+
+/** A tenant, its default entity and one staff user (the requester of approval requests and of exports). */
+async function seedTenant(): Promise<{ scope: TxScope; u: string }> {
+  const tenant = await createTenantWithEntity(appPool);
+  const { userId } = await createStaffUser(appPool, { ...tenant, roleKeys: [] });
+  return { scope: { tenantId: tenant.tenantId, organizationId: tenant.organizationId }, u: userId };
+}
+
+/** One published workflow for `documentType`, then one approved request of that type (H01 T19's recipe). */
+async function insertRequest(tx: DbTransaction, scope: TxScope, documentType: string, requester: string) {
+  const d = await tx.execute<{ id: string }>(sql`INSERT INTO app.workflow_definitions
+      (tenant_id, organization_id, key, name, document_type)
+    VALUES (${scope.tenantId}, ${scope.organizationId}, ${documentType}, ${documentType}, ${documentType}) RETURNING id`);
+  const definitionId = d.rows[0]!.id;
+  const v = await tx.execute<{ id: string }>(sql`INSERT INTO app.workflow_versions
+      (tenant_id, organization_id, definition_id, version, status, spec, published_at)
+    VALUES (${scope.tenantId}, ${scope.organizationId}, ${definitionId}, 1, 'published',
+            ${JSON.stringify({ documentType, steps: [], rules: [] })}::jsonb, now()) RETURNING id`);
+  const versionId = v.rows[0]!.id;
+  await tx.execute(
+    sql`UPDATE app.workflow_definitions SET current_version_id = ${versionId} WHERE id = ${definitionId}`,
+  );
+  const request = await tx.execute<{ id: string }>(sql`INSERT INTO app.approval_requests
+      (tenant_id, organization_id, definition_id, workflow_version_id, document_type, document_id, document_number,
+       title, snapshot, snapshot_sha256, facts, requester_user_id, sod_user_ids, status, current_seq, decided_at)
+    VALUES (${scope.tenantId}, ${scope.organizationId}, ${definitionId}, ${versionId}, ${documentType},
+            ${randomUUID()}, 'XS01-P', 'X-S01', '{}'::jsonb, decode(repeat('00', 32), 'hex'), '{}'::jsonb,
+            ${requester}, ARRAY[]::uuid[], 'approved', 1, now())
+    RETURNING id`);
+  return request.rows[0]!.id;
+}
+
+/** The images of a People type event, with the rule's row-test column when the rule has one. */
+function typeImages(type: string): { before: Record<string, unknown>; after: Record<string, unknown> } {
+  const rowTest = PEOPLE_AUDIT_RULES.get(type)?.rowTest;
+  const extra = rowTest === undefined ? {} : { [rowTest.column]: rowTest.value };
+  return { before: { secret: `B-${type}`, ...extra }, after: { secret: `A-${type}`, ...extra } };
+}
+
+/** Follows nextCursor from `first` until it is null; returns every page. */
+async function follow(first: AuditPageDto, next: (cursor: string) => Promise<AuditPageDto>) {
+  const pages = [first];
+  while (pages.at(-1)!.nextCursor !== null) pages.push(await next(pages.at(-1)!.nextCursor!));
+  return pages;
+}
+
+describe('the four read paths and the deny filter', () => {
+  let u = '';
+  let scope: TxScope;
+  /** entity type and entity id of every seeded event, by entity id, with its audit id. */
+  const seeded = new Map<string, { entityType: string; entityId: string; id: string }>();
+  let LR = '';
+  let visibleIds: string[] = [];
+  let sensitiveIds: string[] = [];
+  let founderIds: string[] = [];
+  let nobodyIds: string[] = [];
+
+  beforeAll(async () => {
+    ({ scope, u } = await seedTenant());
+    const { LR: lr, QR } = await withTx(db, scope, systemActor('x-s01-test'), async (tx) => ({
+      LR: await insertRequest(tx, scope, 'leave_request', u),
+      QR: await insertRequest(tx, scope, 'quotation', u),
+    }));
+    LR = lr;
+    for (const type of types) {
+      await write(scope, 'x-s01-test', {
+        action: `${type}.update`,
+        entityType: type,
+        entityId: `p-${type}`,
+        ...typeImages(type),
+      });
+    }
+    const approvals: AuditRecordInput[] = [
+      {
+        action: 'approvals.submit',
+        entityType: 'approval_request',
+        entityId: LR,
+        after: { status: 'pending', documentType: 'leave_request', documentId: 'p-leave-1', steps: [] },
+      },
+      {
+        action: 'approval_actions.insert',
+        entityType: 'approval_actions',
+        entityId: 'p-approval-3',
+        after: { request_id: LR, comment: 'S-comment' },
+      },
+      {
+        action: 'approval_requests.insert',
+        entityType: 'approval_requests',
+        entityId: 'p-approval-2',
+        after: { document_type: 'leave_request', snapshot: { reason: 'S-snapshot' } },
+      },
+      {
+        action: 'approval_actions.insert',
+        entityType: 'approval_actions',
+        entityId: 'p-approval-orphan',
+        after: { request_id: randomUUID() },
+      },
+      {
+        action: 'approval_actions.insert',
+        entityType: 'approval_actions',
+        entityId: 'p-approval-q',
+        after: { request_id: QR },
+      },
+      { action: 'memo.submitted', entityType: 'memo', entityId: 'p-memo' },
+    ];
+    for (const e of approvals) await write(scope, 'x-s01-test', e);
+
+    const raw = await service.list(scope, { limit: 500 });
+    for (const e of raw) seeded.set(e.entityId, { entityType: e.entityType, entityId: e.entityId, id: e.id });
+    visibleIds = ['p-memo', 'p-approval-q'];
+    const ruled = types.filter((t) => PEOPLE_AUDIT_RULES.has(t)).map((t) => `p-${t}`);
+    const unruled = types.filter((t) => !PEOPLE_AUDIT_RULES.has(t)).map((t) => `p-${t}`);
+    founderIds = [...ruled, LR, 'p-approval-3', 'p-approval-2'];
+    nobodyIds = [...unruled, 'p-approval-orphan'];
+    sensitiveIds = [...founderIds, ...nobodyIds];
+    for (const id of [...visibleIds, ...sensitiveIds]) {
+      if (!seeded.has(id)) throw new Error(`seeded event ${id} not found`);
+    }
+  }, 180_000);
+
+  const entityIdsOf = (page: { items: { entityId: string }[] }) => page.items.map((e) => e.entityId);
+
+  it('an audit-only reader gets no People, payroll or approval row from list, detail, history or export', async () => {
+    scopeNow = scope;
+    principalNow = auditOnly(u);
+
+    const listed = entityIdsOf(await controller.list({ limit: '500' }));
+    for (const id of sensitiveIds) expect(listed, id).not.toContain(id);
+    for (const id of visibleIds) expect(listed, id).toContain(id);
+
+    for (const id of sensitiveIds) {
+      await expect(controller.event(seeded.get(id)!.id), id).rejects.toBeInstanceOf(NotFoundException);
+    }
+    for (const id of visibleIds) {
+      await expect(controller.event(seeded.get(id)!.id)).resolves.toMatchObject({ entityId: id });
+    }
+
+    for (const id of sensitiveIds) {
+      const { entityType, entityId } = seeded.get(id)!;
+      expect((await controller.history({ entityType, entityId })).items, id).toEqual([]);
+    }
+    const q = await controller.history({ entityType: 'approval_actions', entityId: 'p-approval-q' });
+    expect(entityIdsOf(q)).toEqual(['p-approval-q']);
+
+    const csv = await controller.export({}, res as never);
+    for (const id of visibleIds) expect(csv).toContain(`"${id}"`);
+    for (const id of sensitiveIds) expect(csv, id).not.toContain(`"${id}"`);
+    for (const text of ['A-', 'B-', 'S-snapshot', 'S-comment']) expect(csv).not.toContain(text);
+  });
+
+  it('the Founder gets the ruled and classified rows from the same four paths, never an unruled type or an unknown request', async () => {
+    scopeNow = scope;
+    principalNow = founder(u);
+
+    const listed = entityIdsOf(await controller.list({ limit: '500' }));
+    for (const id of [...founderIds, ...visibleIds]) expect(listed, id).toContain(id);
+    for (const id of nobodyIds) expect(listed, id).not.toContain(id);
+
+    for (const id of founderIds) {
+      await expect(controller.event(seeded.get(id)!.id), id).resolves.toMatchObject({ entityId: id });
+    }
+    for (const id of nobodyIds) {
+      await expect(controller.event(seeded.get(id)!.id), id).rejects.toBeInstanceOf(NotFoundException);
+    }
+
+    for (const id of founderIds) {
+      const { entityType, entityId } = seeded.get(id)!;
+      expect((await controller.history({ entityType, entityId })).items, id).toHaveLength(1);
+    }
+    for (const id of nobodyIds) {
+      const { entityType, entityId } = seeded.get(id)!;
+      expect((await controller.history({ entityType, entityId })).items, id).toEqual([]);
+    }
+
+    const csv = await controller.export({}, res as never);
+    for (const id of founderIds) expect(csv, id).toContain(`"${id}"`);
+    for (const id of nobodyIds) expect(csv, id).not.toContain(`"${id}"`);
+  });
+});
