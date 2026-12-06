@@ -187,6 +187,17 @@ test('with the timing specs left out, every shard count has no empty list and ea
   }
 });
 
+test('the workspace spec listing applies the timing rule', () => {
+  const source = readFileSync(new URL('../.github/qa/spec-counts.mjs', import.meta.url), 'utf8');
+  const listing = source.slice(
+    source.indexOf('export function listedWorkspaceSpecs'),
+    source.indexOf('function checkShardLists'),
+  );
+  assert.match(listing, /timingRuns\(\)/);
+  assert.match(listing, /withoutTiming\(/);
+  assert.doesNotMatch(listing, /return parseSpecFiles\(out\);/);
+});
+
 test('an unmeasured workspace spec enters the lightest shard', () => {
   const buckets = partition({ 'slow.spec.ts': 200 }, 2, ['slow.spec.ts', 'new.spec.ts']);
   assert.deepEqual(
