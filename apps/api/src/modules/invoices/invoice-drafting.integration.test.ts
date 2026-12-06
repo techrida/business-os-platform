@@ -933,6 +933,23 @@ describe('catalogue item on invoice lines (C27)', () => {
     expect(detail.lines[0]?.catalogItemId).toBe(item);
   });
 
+  it('accepts one item named in two letter cases on two lines', async () => {
+    const item = await seedItem();
+    const body = manualBody();
+    const line = body.lines[0]!;
+    const detail = await drafting.draftManual(
+      {
+        ...body,
+        lines: [
+          { ...line, catalogItemId: item.toUpperCase() },
+          { ...line, catalogItemId: item },
+        ],
+      },
+      key(),
+    );
+    expect(detail.lines.map((l) => l.catalogItemId)).toEqual([item, item]);
+  });
+
   it('refuses an item that is not in the catalogue', async () => {
     const count = async () =>
       (await ownerPool.query<{ n: number }>('SELECT count(*)::int AS n FROM app.invoices')).rows[0]!
