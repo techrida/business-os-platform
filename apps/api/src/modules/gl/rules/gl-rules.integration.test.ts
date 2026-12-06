@@ -491,3 +491,68 @@ describe('create a draft rule set', () => {
   });
 });
 
+describe('save rules', () => {
+  it('replaces every rule of the draft and raises the version', async () => {
+    const w = await newWorld();
+    as(w, w.finance[0]!, 'finance');
+    const draft = await controller.create(key(), { from: 'template' });
+
+    const saved = await controller.saveRules(draft.id, key(), {
+      expectedVersion: 1,
+      rules: [input(C1, 1, 'debit', 'ar_control'), input(C2, 1, 'credit', 'revenue_services')],
+    });
+    expect(saved).toMatchObject({ ruleCount: 2, rowVersion: 2 });
+    expect(saved.rules.map((r) => r.componentKey)).toEqual([C1, C2]);
+    expect(await rulesOf(w, draft.id)).toHaveLength(2);
+    expect(await auditActions(draft.id)).toEqual([
+      'gl.rule_set.created',
+      'gl.rule_set.rules_saved',
+    ]);
+
+    const replaced = await controller.saveRules(draft.id, key(), {
+      expectedVersion: 2,
+      rules: [input(C3, 1, 'credit', 'vat_output')],
+    });
+    expect(replaced).toMatchObject({ ruleCount: 1, rowVersion: 3 });
+    expect((await rulesOf(w, draft.id)).map((r) => r.componentKey)).toEqual([C3]);
+
+    const stale = await httpErrorOf(() =>
+      controller.saveRules(draft.id, key(), { expectedVersion: 1, rules: [] }),
+    );
+    expect(stale.getStatus()).toBe(409);
+    expect(bodyOf(stale)).toMatchObject({
+      code: 'conflict',
+      message: 'This rule set changed since you opened it',
+    });
+    expect(await rulesOf(w, draft.id)).toHaveLength(1);
+  });
+
+  it('refuses invalid rules with one detail per bad rule', async () => {
+    const w = await newWorld();
+    as(w, w.finance[0]!, 'finance');
+    const draft = await controller.create(key(), { from: 'template' });
+
+    const refused = await httpErrorOf(() =>
+      controller.saveRules(draft.id, key(), {
+        expectedVersion: 1,
+        rules: [
+          { ...input(C1, 1, 'debit', 'ar_control'), eventType: 'finance.no_such_event' },
+          { ...input(C2, 1, 'credit', 'revenue_services'), linkPurpose: 'bank' },
+          input(C3, 1, 'credit', 'vat_output'),
+        ],
+      }),
+    );
+    expect(refused.getStatus()).toBe(422);
+    expect(bodyOf(refused)).toEqual({
+      code: 'rule_invalid',
+      message: 'Some posting rules are not valid',
+      details: {
+        'rules.0': 'Unknown event type finance.no_such_event',
+        'rules.1': 'A role rule names one account role and nothing else',
+      },
+    });
+    expect((await setRow(w, draft.id)).rowVersion).toBe(1);
+    expect(await rulesOf(w, draft.id)).toHaveLength(0);
+  });
+});
+
