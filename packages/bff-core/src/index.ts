@@ -1,3 +1,4 @@
+export * from './oidc-client';
 export * from './return-to';
 export * from './session-crypto';
 export * from './session-store';
