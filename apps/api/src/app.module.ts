@@ -44,6 +44,11 @@ import { VendorBankModule } from './modules/vendors/bank/bank.module';
 import { PartyImportsModule } from './modules/party-imports/party-imports.module';
 import { VendorsModule } from './modules/vendors/vendors.module';
 import { VerificationModule } from './modules/verification/verification.module';
+import { CommentsModule } from './modules/comments/comments.module';
+import { ReportsModule } from './modules/reports/reports.module';
+import { SearchModule } from './modules/search/search.module';
+import { DocumentTemplatesModule } from './modules/document-templates/document-templates.module';
+import { ContractsModule } from './modules/contracts/contracts.module';
 import { AuditHttpModule } from './platform/audit/audit.module';
 import { AuthModule } from './platform/auth/auth.module';
 import { AuthzModule } from './platform/authz/authz.module';
@@ -132,6 +137,12 @@ import { UsersModule } from './platform/users/users.module';
     ImagesModule,
     // Round 5 P2: evidence uploaded in place on a sales order, vendor bill or RFQ.
     EvidenceModule,
+    // P7 Commercial (C00): empty until C01, C03, C06, C11 and C14 fill them.
+    CommentsModule,
+    ReportsModule,
+    SearchModule,
+    DocumentTemplatesModule,
+    ContractsModule,
   ],
 })
 export class AppModule {}

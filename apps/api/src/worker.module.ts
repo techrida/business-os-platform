@@ -19,6 +19,12 @@ import { ObsModule } from './platform/obs/obs.module';
 import { QueueModule } from './platform/queue/queue.module';
 import { HeartbeatScheduler, SystemProcessor } from './platform/queue/system.processor';
 import { UsersWorkerModule } from './platform/users/users.worker.module';
+import { BillingDatesWorkerModule } from './modules/sales-orders/billing-dates.worker.module';
+import { RemindersWorkerModule } from './modules/receivables/reminders/reminders.worker.module';
+import { ContractSigningWorkerModule } from './modules/contracts/esign/contract-signing.worker.module';
+import { SignInLogPruneWorkerModule } from './modules/me/sign-in-log-prune.worker.module';
+import { FollowUpDueWorkerModule } from './modules/activities/due-notice.worker.module';
+import { ContractRenderWorkerModule } from './modules/contracts/render/contract-render.worker.module';
 import { WorkerHealth } from './platform/queue/worker-health';
 
 /**
@@ -49,6 +55,13 @@ import { WorkerHealth } from './platform/queue/worker-health';
     VendorKycExpiryJobsModule,
     PaymentPromiseWorkerModule,
     PartyImportExpiryWorkerModule,
+    // P7 Commercial (C00): empty until C20, C25, C16, C08, C31 and C14 fill them.
+    BillingDatesWorkerModule,
+    RemindersWorkerModule,
+    ContractSigningWorkerModule,
+    SignInLogPruneWorkerModule,
+    FollowUpDueWorkerModule,
+    ContractRenderWorkerModule,
   ],
   providers: [SystemProcessor, HeartbeatScheduler, WorkerHealth],
 })
