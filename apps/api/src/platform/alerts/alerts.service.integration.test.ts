@@ -182,4 +182,22 @@ describe('AlertsService.raise', () => {
     await expect(service.raise(a, alert)).resolves.toEqual({ sent: false });
     await expect(service.raise(a, alert)).resolves.toEqual({ sent: true });
   });
+
+  it('a webhook that cannot be opened sends nothing and never throws', async () => {
+    const a = await newTenant();
+    await storeSetting(a, 'alerts.discord_webhook', 'not-sealed');
+    const sealedBad = build();
+    await expect(
+      sealedBad.service.raise(a, { rule: 'outbox.dead', message: 'm', dedupeKey: 'd1' }),
+    ).resolves.toEqual({ sent: false });
+    expect(sealedBad.send).not.toHaveBeenCalled();
+
+    const b = await newTenant();
+    await storeWebhook(b, WEBHOOK);
+    const noKeyring = build({});
+    await expect(
+      noKeyring.service.raise(b, { rule: 'outbox.dead', message: 'm', dedupeKey: 'd1' }),
+    ).resolves.toEqual({ sent: false });
+    expect(noKeyring.send).not.toHaveBeenCalled();
+  });
 });
