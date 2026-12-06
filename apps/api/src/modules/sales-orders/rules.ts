@@ -68,10 +68,10 @@ export function scheduleTemplateOf(
 
 /** The company default for a quotation without its own schedule, by sale kind; an unknown kind uses `mixed`. */
 export function defaultScheduleFor(
-  _byKind: ScheduleByKind,
-  _supplyType: 'goods' | 'service' | 'mixed' | null,
+  byKind: ScheduleByKind,
+  supplyType: 'goods' | 'service' | 'mixed' | null,
 ): ScheduleTemplate {
-  throw new Error('not implemented');
+  return byKind[supplyType ?? 'mixed'];
 }
 
 /**

@@ -49,6 +49,7 @@ import { withTx, type Actor, type TxScope } from '../../../platform/db/tx';
 import { SettingsService } from '../../../platform/settings/settings.service';
 import { ApprovalsNotify } from '../../approvals/ports';
 import { ApprovalsService } from '../../approvals/requests.service';
+import { defaultScheduleFor } from '../../sales-orders/rules';
 import { versionVisibleTo } from '../drafting/cost-visibility';
 import { paymentScheduleAmounts } from '../drafting/payment-schedule';
 import {
@@ -173,7 +174,7 @@ export function assertNoZeroInstalment(
   totals: { total: string; amountNpr: string },
   currency: string,
   paymentSchedule: unknown,
-  /** The company's default schedule (`sales.default_schedule`): what an order bills on when the quotation has none. */
+  /** The company's default schedule for the sale kind (`defaultScheduleFor`): what an order bills on when the quotation has none. */
   fallbackSchedule: readonly { label: string; percent: string }[] = [],
 ): void {
   const own = PaymentMilestoneSchema.array().parse(paymentSchedule);
@@ -448,7 +449,10 @@ export class QuotationSubmitService {
       priced.columns,
       version.currency,
       version.paymentSchedule,
-      await this.settings.get(scope, 'sales.default_schedule'),
+      defaultScheduleFor(
+        await this.settings.get(scope, 'sales.default_schedule_by_kind'),
+        quotation.supplyType,
+      ),
     );
     const facts = approvalFactsOf(priced.facts);
     const ownerUserId = quotation.ownerUserId ?? callerUserId;
