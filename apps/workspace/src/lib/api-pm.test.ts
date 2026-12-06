@@ -180,6 +180,17 @@ describe('PM client', () => {
     ]);
     expect(listUsers).toHaveBeenCalledWith(session, { limit: 200 });
   });
+  it('never names a listed user without a display name by an id', async () => {
+    vi.mocked(getMemoDirectory).mockRejectedValue(new ApiError(403, 'Denied'));
+    vi.mocked(listUsers).mockResolvedValue({
+      items: [{ id: other, displayName: null, department: null }],
+      nextAfter: null,
+    } as never);
+    const project = { team: [{ userId: other, projectRole: 'Member', joinedOn: '2026-12-01' }] };
+    expect((await pm.resolveProjectTeam(session, project, me))[0]?.displayName).toBe(
+      'Name unavailable',
+    );
+  });
   it('distinguishes missing billing schedule from upstream failure', async () => {
     vi.mocked(getSalesOrder)
       .mockRejectedValueOnce(new ApiError(403, 'Denied'))
