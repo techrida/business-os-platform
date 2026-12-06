@@ -42,4 +42,8 @@ describe('cross-tenant matching', () => {
     expect(isAddressable('/v1/admin/departments/:id')).toBe(true);
     expect(isAddressable('/v1/pm/projects/:projectId/cycles')).toBe(true);
   });
+
+  it('fillTemplate fills every parameter and encodes it', () => {
+    expect(fillTemplate('/v1/a/:id/b/:n', { id: 'x y', n: '7' })).toBe('/v1/a/x%20y/b/7');
+  });
 });
