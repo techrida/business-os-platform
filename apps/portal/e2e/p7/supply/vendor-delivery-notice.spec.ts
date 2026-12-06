@@ -14,7 +14,10 @@ if (storageState) test.use({ storageState, baseURL: base });
 
 test('a vendor sends a delivery notice with a challan and withdraws it', async ({ page }) => {
   expect(base, 'PORTAL_E2E_BASE_URL is set by .github/workflows/qa.yml').toBeTruthy();
-  expect(storageState, 'PORTAL_E2E_VENDOR_STATE is written by .github/qa/export-ids.sh').toBeTruthy();
+  expect(
+    storageState,
+    'PORTAL_E2E_VENDOR_STATE is written by .github/qa/export-ids.sh',
+  ).toBeTruthy();
 
   const reference = `CH-${Date.now().toString(36).toUpperCase()}`;
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kathmandu' }).format(new Date());
@@ -23,13 +26,14 @@ test('a vendor sends a delivery notice with a challan and withdraws it', async (
   await page.getByRole('link', { name: 'Tell us about a delivery' }).click();
   await page.waitForLoadState('networkidle');
 
+  // Typed before the order is chosen: choosing it must keep the value.
+  await page.getByLabel('Challan number').fill(reference);
   // The shared Select: open its trigger (the button beside the hidden field), pick by label.
   await page.locator('input[name="purchaseOrderId"]').locator('..').getByRole('button').click();
   await page.getByRole('option', { name: /PO-QA-1/ }).click();
-  await page.waitForURL(/[?&]po=/);
-  await page.waitForLoadState('networkidle');
+  await expect(page.getByRole('table', { name: 'What is on the way' })).toBeVisible();
+  await expect(page.getByLabel('Challan number')).toHaveValue(reference);
 
-  await page.getByLabel('Challan number').fill(reference);
   await fillDateField(page, 'Dispatch date', today);
   await page.getByLabel('Challan', { exact: true }).setInputFiles({
     name: 'challan.pdf',
@@ -45,7 +49,7 @@ test('a vendor sends a delivery notice with a challan and withdraws it', async (
   const row = page.getByRole('row').filter({ hasText: reference });
   await expect(row).toContainText('Sent');
 
-  await row.getByText('Withdraw', { exact: true }).click();
-  await row.getByRole('button', { name: 'Withdraw' }).click();
+  await row.locator('summary').click();
+  await row.locator('form').getByRole('button', { name: 'Withdraw', exact: true }).click();
   await expect(page.getByRole('row').filter({ hasText: reference })).toContainText('Withdrawn');
 });
