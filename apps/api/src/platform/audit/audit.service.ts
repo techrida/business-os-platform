@@ -9,17 +9,27 @@
 // The two readers take their scope as arguments and need no bos.* settings, so reads run on the plain pool
 // and work in the worker too (no request, no ctx()).
 import {
+  AUDIT_EXPORT_MAX_ROWS,
   type AuditEventDto,
   type AuditExportRequest,
   type ChainVerifyDto,
   ChainVerifyDtoSchema,
 } from '@bos/contracts';
+import { auditExports } from '@bos/db';
 import { Inject, Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 
-import { DB, type Db, type DbTransaction } from '../db/db.module';
+import { pgErrorCode } from '../db/busy';
+import { DB, type Db, type DbTransaction, inTransaction } from '../db/db.module';
 import type { Principal } from '../authz/principal';
 import { READ_ONLY, systemActor, type TxScope, withTx } from '../db/tx';
+import {
+  AUDIT_EXPORT_MAX_PAGES,
+  AUDIT_EXPORT_PAGE,
+  auditCsvLine,
+  auditCsvStart,
+} from './audit-export';
+import { visibleAuditEvents } from './audit-visibility';
 import { loadApprovalDocumentTypes } from './people-audit-approvals';
 import type { ApprovalDocumentTypes } from './people-redaction';
 
@@ -326,14 +336,71 @@ export class AuditService {
   }
 
   /** Writes the CSV of an export through `write`, then its audit_exports row and its audit.export event, on `tx`. */
-  exportCsv(
-    _tx: DbTransaction,
-    _scope: TxScope,
-    _request: AuditExportRequest,
-    _principal: Principal,
-    _write: (chunk: string) => void,
+  async exportCsv(
+    tx: DbTransaction,
+    scope: TxScope,
+    request: AuditExportRequest,
+    principal: Principal,
+    write: (chunk: string) => void,
   ): Promise<{ exportId: string; rowCount: number; truncated: boolean }> {
-    return Promise.reject(new Error('not implemented'));
+    write(auditCsvStart());
+    let cursor = AUDIT_ID_MAX;
+    let rowCount = 0;
+    let truncated = false;
+    // Every read is on `tx`, so each search runs under the transaction's statement limit and it is never idle.
+    pages: for (let page = 0; ; page += 1) {
+      if (page === AUDIT_EXPORT_MAX_PAGES) {
+        truncated = true;
+        break;
+      }
+      const rows = await this.readSearch(tx, scope, {
+        organizationId: scope.organizationId,
+        entityType: request.entityType ?? null,
+        entityId: request.entityId ?? null,
+        actorId: request.actorId ?? null,
+        action: request.action ?? null,
+        from: request.from === undefined ? null : new Date(request.from),
+        to: request.to === undefined ? null : new Date(request.to),
+        beforeId: cursor,
+        afterId: null,
+        limit: AUDIT_EXPORT_PAGE,
+      });
+      if (rows.length === 0) break;
+      const approvalTypes = await loadApprovalDocumentTypes(tx, scope, rows);
+      let lines = '';
+      for (const e of visibleAuditEvents(principal, rows, approvalTypes)) {
+        if (rowCount === AUDIT_EXPORT_MAX_ROWS) {
+          truncated = true;
+          if (lines !== '') write(lines);
+          break pages;
+        }
+        lines += auditCsvLine(e);
+        rowCount += 1;
+      }
+      if (lines !== '') write(lines);
+      const oldest = rows.at(-1);
+      if (rows.length < AUDIT_EXPORT_PAGE || oldest === undefined) break;
+      // The oldest raw row of the page, visible or not: withheld rows still move the scan on.
+      cursor = oldest.id;
+    }
+    const [row] = await tx
+      .insert(auditExports)
+      .values({
+        tenantId: scope.tenantId,
+        organizationId: scope.organizationId,
+        requestedBy: principal.userId,
+        filters: { ...request },
+        rowCount,
+      })
+      .returning({ id: auditExports.id });
+    if (row === undefined) throw new Error('audit_exports insert returned no row');
+    await this.record(tx, {
+      action: 'audit.export',
+      entityType: 'audit_export',
+      entityId: row.id,
+      after: { filters: request, rowCount, truncated },
+    });
+    return { exportId: row.id, rowCount, truncated };
   }
 
   /** Every read of this service that is not given a transaction and must see one (R-07): READ_ONLY, no tenant lock. */
@@ -496,10 +563,22 @@ export class AuditService {
   async verifyChain(tenantId: string, month: string): Promise<ChainVerifyDto> {
     // `reason` (why the chain failed) is read through to_jsonb(v) instead of by column name: that gives the
     // value once verify_chain returns it and NULL before, so this query does not depend on migration order.
-    const result = await this.db.execute<VerifyRow>(
-      sql`SELECT v.ok, v."rows", v.first_bad_seq, to_jsonb(v)->>'reason' AS reason
-            FROM audit.verify_chain(${tenantId}::uuid, ${`${month}-01`}::date) v`,
-    );
+    // Its own transaction and limit (audit#5): 30 s, under the API pool's 35 s client timeout, instead of the 15 s
+    // default; the tenant setting lets audit.verify_chain check it once X-T06 requires it (R-08). No withTx: the
+    // check writes nothing and needs no actor.
+    const result = await inTransaction(this.db, async (tx) => {
+      await tx.execute(
+        sql`SELECT set_config('statement_timeout', ${`${AUDIT_VERIFY_TIMEOUT_MS}ms`}, true), set_config('bos.tenant_id', ${tenantId}, true)`,
+      );
+      return tx.execute<VerifyRow>(
+        sql`SELECT v.ok, v."rows", v.first_bad_seq, to_jsonb(v)->>'reason' AS reason
+              FROM audit.verify_chain(${tenantId}::uuid, ${`${month}-01`}::date) v`,
+      );
+    }).catch((error: unknown) => {
+      // A cancelled check would be cancelled again: say so, rather than the db_busy "retry in 5 s".
+      if (pgErrorCode(error) === '57014') throw new AuditVerifyTooSlowError(month);
+      throw error;
+    });
     // verify_chain always returns exactly one row, even for a month with no events (ok, 0 rows).
     const row = result.rows[0];
     if (!row) throw new Error('audit.verify_chain returned no row');

@@ -20,16 +20,32 @@ export const AUDIT_CSV_HEADER = [
   'correlation_id',
 ] as const;
 
-export function csvCell(_value: string | null | undefined): string {
-  throw new Error('not implemented');
+export function csvCell(value: string | null | undefined): string {
+  let text = value ?? '';
+  if (/^[\t\r]/.test(text) || (!/^-?\d+(?:\.\d+)?$/.test(text) && /^\s*[=+@-]/.test(text)))
+    text = `'${text}`;
+  return `"${text.replaceAll('"', '""')}"`;
 }
 
 /** The byte-order mark, the header row and CRLF: the first chunk of every export. */
 export function auditCsvStart(): string {
-  throw new Error('not implemented');
+  return `${String.fromCodePoint(0xfeff)}${AUDIT_CSV_HEADER.map(csvCell).join(',')}\r\n`;
 }
 
 /** One event as one CSV line ending in CRLF, columns in AUDIT_CSV_HEADER order. */
-export function auditCsvLine(_e: AuditEventDto): string {
-  throw new Error('not implemented');
+export function auditCsvLine(e: AuditEventDto): string {
+  return `${[
+    e.id,
+    e.occurredAt,
+    e.actorKind,
+    e.actorId,
+    e.actorDisplayName ?? null,
+    e.action,
+    e.entityType,
+    e.entityId,
+    e.ip,
+    e.correlationId,
+  ]
+    .map(csvCell)
+    .join(',')}\r\n`;
 }
