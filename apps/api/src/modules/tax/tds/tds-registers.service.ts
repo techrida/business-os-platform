@@ -58,6 +58,199 @@ export class TdsRegistersService {
 
   /** One register for the range. Not READ_ONLY: an export writes an audit row in the same transaction. */
   register(register: TdsRegister, query: TdsRegisterQuery): Promise<TdsRegisterDto> {
-    throw new Error('not implemented');
+    const { scope, actor } = this.caller.current();
+    return withTx(this.db, scope, actor, async (tx) => {
+      const rows =
+        register === 'deducted' ? await deducted(tx, scope, query) : await withheld(tx, scope, query);
+      const totalBaseNpr = sum(rows.map((row) => row.baseNpr)).toFixed(2);
+      const totalTdsNpr = sum(rows.map((row) => row.tdsNpr)).toFixed(2);
+      const [example] = await tx
+        .select({ id: withholdingCodes.id })
+        .from(withholdingCodes)
+        .where(
+          and(eq(withholdingCodes.tenantId, scope.tenantId), eq(withholdingCodes.isExample, true)),
+        )
+        .limit(1);
+      if (query.export === '1') {
+        await this.audit.record(tx, {
+          action: 'tax.tds_register.exported',
+          entityType: 'withholding_codes',
+          entityId: `${register}:${query.from}:${query.to}`,
+          after: { register, from: query.from, to: query.to, rows: rows.length, totalTdsNpr },
+        });
+      }
+      return {
+        from: query.from,
+        to: query.to,
+        rows,
+        totalBaseNpr,
+        totalTdsNpr,
+        reviewed: example === undefined,
+      };
+    });
   }
+}
+
+/** One row per (bill, code) with TDS, by invoice date, document number and bill id. */
+async function deducted(
+  tx: DbTransaction,
+  scope: TxScope,
+  query: TdsRegisterQuery,
+): Promise<TdsRegisterRow[]> {
+  const filters: SQL[] = [
+    inArray(vendorBills.status, [...TDS_BILL_STATUSES]),
+    between(vendorBills.invoiceDate, query.from, query.to),
+    gt(vendorBillLines.tdsAmount, '0'),
+  ];
+  if (query.withholdingCodeId !== undefined)
+    filters.push(eq(vendorBillLines.withholdingCodeId, query.withholdingCodeId));
+  if (query.partyId !== undefined) filters.push(eq(vendorBills.vendorId, query.partyId));
+  const lines = await tx
+    .select({
+      billId: vendorBills.id,
+      kind: vendorBills.kind,
+      number: vendorBills.number,
+      vendorInvoiceNo: vendorBills.vendorInvoiceNo,
+      invoiceDate: vendorBills.invoiceDate,
+      currency: vendorBills.currency,
+      fxRate: vendorBills.fxRate,
+      vendorId: vendors.id,
+      legalName: vendors.legalName,
+      pan: vendors.pan,
+      netAmount: vendorBillLines.netAmount,
+      tdsAmount: vendorBillLines.tdsAmount,
+      code: withholdingCodes.code,
+      rateBp: withholdingCodes.rateBp,
+      codeId: withholdingCodes.id,
+    })
+    .from(vendorBillLines)
+    .innerJoin(
+      vendorBills,
+      and(
+        eq(vendorBills.tenantId, vendorBillLines.tenantId),
+        eq(vendorBills.organizationId, vendorBillLines.organizationId),
+        eq(vendorBills.id, vendorBillLines.vendorBillId),
+      ),
+    )
+    .innerJoin(
+      vendors,
+      and(eq(vendors.tenantId, vendorBills.tenantId), eq(vendors.id, vendorBills.vendorId)),
+    )
+    .innerJoin(
+      withholdingCodes,
+      and(
+        eq(withholdingCodes.tenantId, vendorBillLines.tenantId),
+        eq(withholdingCodes.id, vendorBillLines.withholdingCodeId),
+      ),
+    )
+    .where(scoped(scope).where(vendorBills, and(...filters)))
+    .orderBy(asc(vendorBillLines.vendorBillId), asc(vendorBillLines.lineNo));
+
+  const groups = new Map<string, { line: (typeof lines)[number]; net: Dec; tds: Dec }>();
+  for (const line of lines) {
+    const key = `${line.billId}:${line.codeId}`;
+    const group = groups.get(key);
+    if (group === undefined) {
+      groups.set(key, {
+        line,
+        net: parseDecimal(line.netAmount),
+        tds: parseDecimal(line.tdsAmount),
+      });
+    } else {
+      group.net = group.net.plus(parseDecimal(line.netAmount));
+      group.tds = group.tds.plus(parseDecimal(line.tdsAmount));
+    }
+  }
+  const rows = [...groups.values()].map(({ line, net, tds }): TdsRegisterRow => {
+    const sign = line.kind === 'vendor_credit_note' ? -1 : 1;
+    const rate = line.currency === 'NPR' ? undefined : line.fxRate;
+    return {
+      date: line.invoiceDate,
+      party: { id: line.vendorId, name: line.legalName },
+      pan: line.pan,
+      documentNumber: line.number ?? line.vendorInvoiceNo,
+      withholdingCode: line.code,
+      ratePercent: basisPointsToPercent(line.rateBp),
+      baseNpr: toNpr(net, line.currency, rate).times(sign).toFixed(2),
+      tdsNpr: toNpr(tds, line.currency, rate).times(sign).toFixed(2),
+      paidNpr: '0.00',
+      sourceType: 'vendor_bill',
+      sourceId: line.billId,
+    };
+  });
+  return rows.sort(
+    (a, b) =>
+      compare(a.date, b.date) ||
+      compare(a.documentNumber, b.documentNumber) ||
+      compare(a.sourceId, b.sourceId),
+  );
+}
+
+/** One row per verified receipt with TDS, by received date, number and id. */
+async function withheld(
+  tx: DbTransaction,
+  scope: TxScope,
+  query: TdsRegisterQuery,
+): Promise<TdsRegisterRow[]> {
+  const filters: SQL[] = [
+    eq(payments.status, 'verified'),
+    gt(payments.tdsWithheld, '0'),
+    between(payments.receivedOn, query.from, query.to),
+  ];
+  if (query.withholdingCodeId !== undefined)
+    filters.push(eq(payments.withholdingCodeId, query.withholdingCodeId));
+  if (query.partyId !== undefined) filters.push(eq(payments.customerPartyId, query.partyId));
+  const receipts = await tx
+    .select({
+      id: payments.id,
+      number: payments.number,
+      receivedOn: payments.receivedOn,
+      customerPartyId: payments.customerPartyId,
+      settlesNpr: payments.settlesNpr,
+      tdsNpr: payments.tdsNpr,
+      legalName: customers.legalName,
+      panVatNo: customers.panVatNo,
+      code: withholdingCodes.code,
+      rateBp: withholdingCodes.rateBp,
+    })
+    .from(payments)
+    .leftJoin(
+      customers,
+      and(eq(customers.tenantId, payments.tenantId), eq(customers.id, payments.customerPartyId)),
+    )
+    .leftJoin(
+      withholdingCodes,
+      and(
+        eq(withholdingCodes.tenantId, payments.tenantId),
+        eq(withholdingCodes.id, payments.withholdingCodeId),
+      ),
+    )
+    .where(scoped(scope).where(payments, and(...filters)))
+    .orderBy(asc(payments.receivedOn), asc(payments.number), asc(payments.id));
+  return receipts.map((r): TdsRegisterRow => {
+    if (r.tdsNpr === null || r.settlesNpr === null || r.customerPartyId === null) {
+      throw new Error(`verified payment ${r.id} has no NPR snapshot`);
+    }
+    return {
+      date: r.receivedOn,
+      party: { id: r.customerPartyId, name: r.legalName ?? '' },
+      pan: r.panVatNo ?? null,
+      documentNumber: r.number ?? '',
+      withholdingCode: r.code ?? '',
+      ratePercent: r.rateBp === null ? '' : basisPointsToPercent(r.rateBp),
+      baseNpr: parseDecimal(r.settlesNpr).toFixed(2),
+      tdsNpr: parseDecimal(r.tdsNpr).toFixed(2),
+      paidNpr: '0.00',
+      sourceType: 'payment',
+      sourceId: r.id,
+    };
+  });
+}
+
+function sum(values: readonly string[]): Dec {
+  return values.reduce((total, value) => total.plus(parseDecimal(value)), parseDecimal('0'));
+}
+
+function compare(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }
