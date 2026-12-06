@@ -3,7 +3,10 @@
 // the entity as well.
 import {
   type ContractType,
+  DEFAULT_TEMPLATE_SIGNATURE_BLOCK,
   type DocumentTemplateType,
+  type TemplateSignatureBlock,
+  TemplateSignatureBlockSchema,
   type TemplateSnapshot,
   TemplateSnapshotSchema,
 } from '@bos/contracts';
@@ -59,13 +62,22 @@ export async function defaultTemplateRow(
   return row;
 }
 
+/**
+ * The stored signature block over the defaults. The column defaults to '{}', so a row written without the block (raw
+ * SQL, a seed) has none of its fields, and a strict parse of it would turn every read of that template into a 500.
+ */
+export function signatureBlockOf(stored: unknown): TemplateSignatureBlock {
+  const fields = typeof stored === 'object' && stored !== null ? stored : {};
+  return TemplateSignatureBlockSchema.parse({ ...DEFAULT_TEMPLATE_SIGNATURE_BLOCK, ...fields });
+}
+
 export function snapshotFromRow(row: DocumentTemplateRow, takenAt: Date): TemplateSnapshot {
   return TemplateSnapshotSchema.parse({
     templateId: row.id,
     name: row.name,
     layout: row.layout,
     blocks: row.blocks,
-    signatureBlock: row.signatureBlock,
+    signatureBlock: signatureBlockOf(row.signatureBlock),
     takenAt: takenAt.toISOString(),
   });
 }
