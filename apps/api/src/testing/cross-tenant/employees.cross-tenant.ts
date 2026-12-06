@@ -1,8 +1,22 @@
 // Record builder of the cross-tenant suite for the employee routes (P7 unit H02): the record, its identity numbers
-// and its bank accounts. The account bytes are never decrypted on the paths the suite calls.
+// and its bank accounts. The identity number and the account are sealed with the app's own keyring, so each reveal
+// address names a real, revealable value and tenant B's 404 can only come from the tenant check.
 import { randomUUID } from 'node:crypto';
 
+import {
+  employeeBankAccountAad,
+  employeeIdentifierAad,
+} from '../../modules/employees/employees.rules';
+import { FieldKeyring } from '../../platform/config/config';
+import { FieldCipher } from '../../platform/crypto/field-cipher';
 import { inBuilderTx, type CrossTenantBuilder } from './builder';
+
+/** The cipher of the app under test: startApp sets FIELD_ENC_KEYS to one 'kid:base64' key before the builders run. */
+function appCipher(): FieldCipher {
+  const [kid, key] = (process.env.FIELD_ENC_KEYS ?? '').split(':');
+  if (kid === undefined || key === undefined) throw new Error('FIELD_ENC_KEYS is not set');
+  return new FieldCipher(new FieldKeyring(kid, kid, new Map([[kid, Buffer.from(key, 'base64')]])));
+}
 
 const VERSION_ONLY = { expectedVersion: 1 };
 
@@ -21,15 +35,35 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
         );
         const id = employee.rows[0]?.id;
         if (id === undefined) throw new Error('no employee was written');
-        const account = await client.query<{ id: string }>(
-          `INSERT INTO app.employee_bank_accounts
-             (tenant_id, organization_id, employee_id, bank_name, account_name, account_number_enc, last4, is_primary, created_by)
-           VALUES ($1, $2, $3, 'Cross tenant bank', 'Cross tenant probe', '\\x00'::bytea, '6789', true, $4)
-           RETURNING id`,
-          [scope.tenantId, scope.organizationId, id, ctx.userA],
+        const cipher = appCipher();
+        const identifierId = randomUUID();
+        await client.query(
+          `INSERT INTO app.employee_identifiers
+             (id, tenant_id, organization_id, employee_id, kind, value_enc, last4, updated_by)
+           VALUES ($1, $2, $3, $4, 'pan', $5, '6789', $6)`,
+          [
+            identifierId,
+            scope.tenantId,
+            scope.organizationId,
+            id,
+            cipher.encrypt('123456789', employeeIdentifierAad(identifierId)),
+            ctx.userA,
+          ],
         );
-        const accountId = account.rows[0]?.id;
-        if (accountId === undefined) throw new Error('no bank account was written');
+        const accountId = randomUUID();
+        await client.query(
+          `INSERT INTO app.employee_bank_accounts
+             (id, tenant_id, organization_id, employee_id, bank_name, account_name, account_number_enc, last4, is_primary, created_by)
+           VALUES ($1, $2, $3, $4, 'Cross tenant bank', 'Cross tenant probe', $5, '6789', true, $6)`,
+          [
+            accountId,
+            scope.tenantId,
+            scope.organizationId,
+            id,
+            cipher.encrypt('123456789', employeeBankAccountAad(accountId)),
+            ctx.userA,
+          ],
+        );
         return { id, kind: 'pan', accountId };
       });
     },
