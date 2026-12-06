@@ -38,17 +38,17 @@ export function displayNameOf(row: { legalName: string; preferredName: string | 
 }
 
 /**
- * The value as typed (trimmed) and its last four letters or digits. After NFKC (full-width digits become ASCII),
- * only A-Z, a-z, 0-9 and Devanagari digits count; every other character, invisible ones included, is dropped. Each
- * kept character is one UTF-16 unit, and dropping before upper-casing keeps one character one ('ß' never becomes
- * 'SS'). 400 under 5 of them: the last four would be the whole number, shown without step-up and kept in the audit
- * trail.
+ * The value as typed (trimmed) and its last four letters or digits. Only A-Z, a-z, 0-9, their full-width forms
+ * and Devanagari digits count; every other character, invisible ones and symbols such as '№' included, is dropped
+ * first. NFKC then folds the full-width forms to ASCII one for one, and each kept character upper-cases to one
+ * UTF-16 unit. 400 under 5 of them: the last four would be the whole number, shown without step-up and kept in the
+ * audit trail.
  */
 export function identifierLast4(raw: string): { value: string; last4: string } {
   const value = raw.trim();
   const compact = value
+    .replace(/[^0-9A-Za-z\u0966-\u096F\uFF10-\uFF19\uFF21-\uFF3A\uFF41-\uFF5A]+/g, '')
     .normalize('NFKC')
-    .replace(/[^0-9A-Za-z\u0966-\u096F]+/g, '')
     .toUpperCase();
   if (compact.length < 5) {
     throw new BadRequestException({
