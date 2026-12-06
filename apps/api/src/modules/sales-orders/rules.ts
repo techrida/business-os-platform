@@ -5,6 +5,7 @@
 import {
   PaymentMilestoneSchema,
   ScheduleTemplateSchema,
+  type ScheduleByKind,
   type ScheduleLineInput,
   type ScheduleLineStatus,
   type ScheduleTemplate,
@@ -37,8 +38,8 @@ export interface PlannedScheduleLine {
 }
 
 /**
- * The template the order is billed on: the accepted version's payment schedule, or `fallback` (the
- * `sales.default_schedule` setting) when the version has none. A quotation milestone has no trigger, so the first
+ * The template the order is billed on: the accepted version's payment schedule, or `fallback` (the company default
+ * for the quotation's sale kind, `defaultScheduleFor`) when the version has none. A quotation milestone has no trigger, so the first
  * becomes the advance, the last (when there are several) the UAT line and any in between a milestone.
  */
 export function scheduleTemplateOf(
@@ -63,6 +64,14 @@ export function scheduleTemplateOf(
     );
   }
   return template.data;
+}
+
+/** The company default for a quotation without its own schedule, by sale kind; an unknown kind uses `mixed`. */
+export function defaultScheduleFor(
+  _byKind: ScheduleByKind,
+  _supplyType: 'goods' | 'service' | 'mixed' | null,
+): ScheduleTemplate {
+  throw new Error('not implemented');
 }
 
 /**
