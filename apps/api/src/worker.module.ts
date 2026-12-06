@@ -10,6 +10,12 @@ import { QuotationRenderWorkerModule } from './modules/quotations/render/quotati
 import { PaymentPromiseWorkerModule } from './modules/receivables/promises/payment-promise.worker.module';
 import { PartyImportExpiryWorkerModule } from './modules/party-imports/party-import-expiry.worker.module';
 import { VendorKycExpiryJobsModule } from './modules/vendors/vendor-kyc-expiry.worker.module';
+import { GlPostWorkerModule } from './modules/gl/engine/gl-post.worker.module';
+import { GlRebuildWorkerModule } from './modules/gl/books/gl-rebuild.worker.module';
+import { FinanceRemindersWorkerModule } from './modules/gl/close/finance-reminders.worker.module';
+import { BankStatementWorkerModule } from './modules/bank/statements/bank-statement.worker.module';
+import { PayrollWorkerModule } from './modules/payroll/runs/payroll.worker.module';
+import { PayslipRenderWorkerModule } from './modules/payroll/payslips/payslip-render.worker.module';
 import { AuditWorkerModule } from './platform/audit/audit.worker.module';
 import { ConfigModule } from './platform/config/config.module';
 import { DbModule } from './platform/db/db.module';
@@ -62,6 +68,13 @@ import { PeopleJobsWorkerModule } from './modules/people-retention/people-jobs.w
     PeopleRetentionWorkerModule,
     AttendanceWorkerModule,
     PeopleJobsWorkerModule,
+    // P7 Finance (F00): empty until each unit fills its worker module.
+    GlPostWorkerModule,
+    GlRebuildWorkerModule,
+    FinanceRemindersWorkerModule,
+    BankStatementWorkerModule,
+    PayrollWorkerModule,
+    PayslipRenderWorkerModule,
   ],
   providers: [SystemProcessor, HeartbeatScheduler, WorkerHealth],
 })
