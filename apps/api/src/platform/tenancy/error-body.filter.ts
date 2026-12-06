@@ -1,10 +1,13 @@
 import {
   AccessWarningSchema,
+  COMMERCIAL_ERROR_CODES,
   ErrorBodySchema,
   ErrorReasonSchema,
   MY_PROFILE_ERROR_CODES,
   PEOPLE_ERROR_CODES,
+  isCommercialErrorCode,
   type AccessWarning,
+  type CommercialErrorCode,
   type PeopleErrorCode,
   type ErrorBody,
   type ErrorReason,
@@ -230,7 +233,9 @@ export type ErrorCode =
   // P7 People (H01): the lane's named codes (PEOPLE_ERROR_CODES), each only on its own status.
   | PeopleErrorCode
   // P7 Finance (F00): the lane's named codes, each bound to its status in finance-error-codes.ts.
-  | FinanceErrorCode;
+  | FinanceErrorCode
+  // P7 Commercial (C00): COMMERCIAL_ERROR_CODES, each on its own statuses.
+  | CommercialErrorCode;
 
 type MyProfileErrorCode = (typeof MY_PROFILE_ERROR_CODES)[keyof typeof MY_PROFILE_ERROR_CODES];
 
@@ -264,7 +269,7 @@ const PEOPLE_GENERIC_MESSAGES = Object.fromEntries(
   ]),
 ) as Record<PeopleErrorCode, string>;
 
-const GENERIC_MESSAGE: Record<ErrorCode, string> = {
+const GENERIC_MESSAGE: Record<Exclude<ErrorCode, CommercialErrorCode>, string> = {
   unauthenticated: 'Authentication required',
   step_up_required: 'Sign in again to continue',
   forbidden: 'Forbidden',
@@ -464,6 +469,12 @@ const GENERIC_MESSAGE: Record<ErrorCode, string> = {
   over_return: 'The return is more than the quantity that was moved',
   emergency_rationale_required: 'Say why this vendor was chosen for the emergency purchase',
 };
+
+/** The message shown when an error carries none: the Commercial codes keep theirs in the contract. */
+function genericMessage(code: ErrorCode): string {
+  if (isCommercialErrorCode(code)) return COMMERCIAL_ERROR_CODES[code].message;
+  return GENERIC_MESSAGE[code];
+}
 
 /** Pulls the text out of an HttpException body: a string, `{ message: string }` or `{ message: string[] }`. */
 function messageOf(exception: HttpException): string | undefined {
@@ -680,6 +691,19 @@ function peopleCodeOf(exception: HttpException): ErrorCode | undefined {
   if (typeof code !== 'string' || !Object.hasOwn(PEOPLE_ERROR_CODES, code)) return undefined;
   if (PEOPLE_ERROR_CODES[code as PeopleErrorCode] !== exception.getStatus()) return undefined;
   return code as PeopleErrorCode;
+}
+
+/**
+ * A Commercial code (P7, COMMERCIAL_ERROR_CODES) passes only with one of its own statuses, as the PDF codes do; on any
+ * other status the client sees the plain code of that status.
+ */
+function commercialCodeOf(exception: HttpException): ErrorCode | undefined {
+  const response = exception.getResponse();
+  if (typeof response !== 'object' || !('code' in response)) return undefined;
+  const { code } = response;
+  if (typeof code !== 'string' || !isCommercialErrorCode(code)) return undefined;
+  const statuses: readonly number[] = COMMERCIAL_ERROR_CODES[code].statuses;
+  return statuses.includes(exception.getStatus()) ? code : undefined;
 }
 
 function conflictCodeOf(exception: HttpException): ErrorCode | undefined {
@@ -1003,7 +1027,8 @@ export class ErrorBodyFilter implements ExceptionFilter {
         unprocessableCodeOf(exception) ??
         pdfStateCodeOf(exception) ??
         myProfileCodeOf(exception) ??
-        peopleCodeOf(exception);
+        peopleCodeOf(exception) ??
+        commercialCodeOf(exception);
       if (conflictCode !== undefined) details = detailsOf(exception);
       // A refused hand-over names its rule (`details.assignmentReason`) so the client can say why; nothing
       // else rides on a plain 400.
@@ -1043,7 +1068,7 @@ export class ErrorBodyFilter implements ExceptionFilter {
     const message =
       status >= 500 && status !== 503
         ? GENERIC_MESSAGE.internal
-        : (exposedMessage ?? GENERIC_MESSAGE[code]);
+        : (exposedMessage ?? genericMessage(code));
     const correlationId = this.correlationIdFor(req);
 
     if (busy !== undefined) {

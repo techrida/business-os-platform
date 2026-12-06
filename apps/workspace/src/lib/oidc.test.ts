@@ -16,6 +16,7 @@ import {
   foreignIssuer,
   getOidcConfig,
   getOidcRedis,
+  IdleSignInError,
   LOGIN_COOKIE,
   LOGIN_COOKIE_MAX_AGE,
   LoginBindingError,
@@ -23,12 +24,19 @@ import {
   OIDC_SCOPES,
   refreshTokens,
   settleLogin,
+  SignInRejectedError,
   StaleSignInError,
 } from './oidc';
 import { __setRedisForTests } from './session';
+import { ApiError, checkSignIn } from './api';
 
 vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({ cookies: vi.fn() }));
+// The real ApiError, so the tenancy-refusal check's `instanceof` runs as in production.
+vi.mock('./api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./api')>()),
+  checkSignIn: vi.fn(),
+}));
 // Keep the real URL builders and PKCE helpers; stub only what talks to the network.
 vi.mock('openid-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('openid-client')>();
@@ -81,17 +89,21 @@ function grantResult<T extends GrantResult | RefreshResult = GrantResult>(fields
   id_token?: string;
   expiresIn?: number;
   sub?: string;
-  authTime?: number;
+  /** Absent: a sign-in made now (when claims() is called). null: the ID token has no auth_time. */
+  authTime?: number | null;
 }): T {
   const { expiresIn, sub, authTime, ...body } = fields;
+  const authTimeClaim = () =>
+    authTime === undefined ? Math.floor(Date.now() / 1000) : (authTime ?? undefined);
   return {
     ...body,
     token_type: 'bearer',
     expiresIn: () => expiresIn,
-    claims: () =>
-      sub === undefined
-        ? undefined
-        : { sub, ...(authTime !== undefined && { auth_time: authTime }) },
+    claims: () => {
+      if (sub === undefined) return undefined;
+      const authTimeNow = authTimeClaim();
+      return { sub, ...(authTimeNow !== undefined && { auth_time: authTimeNow }) };
+    },
   } as unknown as T;
 }
 
@@ -115,6 +127,7 @@ beforeEach(async () => {
   vi.mocked(client.discovery).mockReset().mockResolvedValue(config);
   vi.mocked(client.authorizationCodeGrant).mockReset();
   vi.mocked(client.refreshTokenGrant).mockReset();
+  vi.mocked(checkSignIn).mockReset().mockResolvedValue({ result: 'fresh' });
 });
 
 afterEach(() => {
@@ -343,7 +356,7 @@ describe('completeLogin', () => {
   it('is single use: a replayed callback fails without a second code exchange', async () => {
     const { state, binding } = await startLogin();
     vi.mocked(client.authorizationCodeGrant).mockResolvedValue(
-      grantResult({ access_token: 'at', expiresIn: 300, sub: 'u' }),
+      grantResult({ access_token: 'at', id_token: 'idt', expiresIn: 300, sub: 'u' }),
     );
     const callback = new URL(`https://app.test/auth/callback?code=abc&state=${state}`);
 
@@ -399,7 +412,7 @@ describe('completeLogin', () => {
   it('completes when the login cookie matches the one set at /auth/login', async () => {
     const { state, binding } = await startLogin();
     vi.mocked(client.authorizationCodeGrant).mockResolvedValue(
-      grantResult({ access_token: 'at', expiresIn: 300, sub: 'u' }),
+      grantResult({ access_token: 'at', id_token: 'idt', expiresIn: 300, sub: 'u' }),
     );
     await expect(
       completeLogin(new URL(`https://app.test/auth/callback?code=abc&state=${state}`), binding),
@@ -467,7 +480,7 @@ describe('awaitLoginOutcome', () => {
     const state = url.searchParams.get('state') ?? '';
     const callback = new URL(`https://app.test/auth/callback?code=abc&state=${state}`);
     vi.mocked(client.authorizationCodeGrant).mockResolvedValue(
-      grantResult({ access_token: 'at', expiresIn: 300, sub: 'u' }),
+      grantResult({ access_token: 'at', id_token: 'idt', expiresIn: 300, sub: 'u' }),
     );
     await completeLogin(callback, binding);
     return { state, binding, callback };
@@ -641,7 +654,7 @@ describe('foreignIssuer', () => {
 describe('completeLogin after a freshSignIn login', () => {
   const NOW = T0 / 1000;
 
-  async function forcedLogin(authTime: number | undefined) {
+  async function forcedLogin(authTime: number | null) {
     const { url, binding } = await beginLogin({
       returnTo: '/',
       prompt: 'login',
@@ -652,9 +665,10 @@ describe('completeLogin after a freshSignIn login', () => {
     vi.mocked(client.authorizationCodeGrant).mockResolvedValueOnce(
       grantResult({
         access_token: 'at',
+        id_token: 'idt',
         expiresIn: 300,
         sub: 'u',
-        ...(authTime !== undefined && { authTime }),
+        authTime,
       }),
     );
     return completeLogin(new URL(`https://app.test/auth/callback?code=a&state=${state}`), binding);
@@ -675,31 +689,215 @@ describe('completeLogin after a freshSignIn login', () => {
   });
 
   it('refuses an ID token without auth_time', async () => {
-    await expect(forcedLogin(undefined)).rejects.toBeInstanceOf(StaleSignInError);
+    await expect(forcedLogin(null)).rejects.toBeInstanceOf(StaleSignInError);
+  });
+});
+
+// X-C06. A login that did not ask for a fresh sign-in ("plain") must still come from a sign-in within the idle limit.
+const NOW = T0 / 1000;
+const IDLE_LOCATION = '/auth/login?prompt=login&returnTo=%2Forders';
+
+async function startLogin(
+  options: Parameters<typeof beginLogin>[0],
+  grant: { authTime?: number | null; id_token?: string } = {},
+) {
+  const { url, binding } = await beginLogin(options);
+  const state = url.searchParams.get('state') ?? '';
+  vi.mocked(client.authorizationCodeGrant).mockResolvedValueOnce(
+    grantResult({ access_token: 'at', expiresIn: 300, sub: 'u', ...grant }),
+  );
+  const finish = () =>
+    completeLogin(new URL(`https://app.test/auth/callback?code=a&state=${state}`), binding);
+  return { state, binding, finish };
+}
+
+describe('completeLogin: the idle rule (X-C06)', () => {
+  it.each([
+    [NOW - 3660, 'accepted'],
+    [NOW - 3661, 'refused'],
+    [null, 'refused'],
+  ] as const)('plain login: auth_time %s is %s', async (authTime, verdict) => {
+    const login = await startLogin({ returnTo: '/orders' }, { authTime, id_token: 'idt' });
+    if (verdict === 'accepted') {
+      await expect(login.finish()).resolves.toMatchObject({ sub: 'u' });
+      return;
+    }
+    const err = await login.finish().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(IdleSignInError);
+    expect((err as IdleSignInError).location).toBe(IDLE_LOCATION);
+    expect(checkSignIn).not.toHaveBeenCalled();
   });
 
-  // The dev persona switcher sends prompt=login without freshSignIn: its ZITADEL session has only a user check, so
-  // the ID token has no auth_time.
-  it('does not check auth_time on a prompt=login login that did not ask for a fresh sign-in', async () => {
-    const { url, binding } = await beginLogin({ returnTo: '/', prompt: 'login' });
-    const state = url.searchParams.get('state') ?? '';
-    vi.mocked(client.authorizationCodeGrant).mockResolvedValueOnce(
-      grantResult({ access_token: 'at', expiresIn: 300, sub: 'u' }),
-    );
-    await expect(
-      completeLogin(new URL(`https://app.test/auth/callback?code=a&state=${state}`), binding),
-    ).resolves.toMatchObject({ sub: 'u' });
+  it('a twin of a refused idle sign-in follows the same redirect', async () => {
+    const login = await startLogin({ returnTo: '/orders' }, { authTime: NOW - 7200 });
+    await expect(login.finish()).rejects.toBeInstanceOf(IdleSignInError);
+    const stored = JSON.parse((await redis.get(`ws:oidc:redeem:${login.state}`)) ?? '{}') as {
+      signedIn?: boolean;
+      location?: string;
+    };
+    expect(stored).toMatchObject({ signedIn: false, location: IDLE_LOCATION });
+    await expect(awaitLoginOutcome(login.state, login.binding)).resolves.toEqual({
+      signedIn: false,
+      location: IDLE_LOCATION,
+    });
+  });
+});
+
+// The dev persona switcher sends prompt=login without freshSignIn: its ZITADEL session has only a user check, so the
+// ID token has no auth_time.
+describe('completeLogin: the dev account switch (X-C06)', () => {
+  const devSwitch = { prompt: 'login', returnTo: '/', devAccountSwitch: true } as const;
+
+  it('a dev account switch with dev tools on skips both checks', async () => {
+    vi.stubEnv('BOS_DEV_TOOLS', '1');
+    const login = await startLogin(devSwitch, { authTime: null });
+    await expect(login.finish()).resolves.toMatchObject({ sub: 'u' });
+    expect(checkSignIn).not.toHaveBeenCalled();
   });
 
-  it('does not check auth_time on a login that did not ask for a fresh sign-in', async () => {
-    const { url, binding } = await beginLogin({ returnTo: '/' });
-    const state = url.searchParams.get('state') ?? '';
-    vi.mocked(client.authorizationCodeGrant).mockResolvedValueOnce(
-      grantResult({ access_token: 'at', expiresIn: 300, sub: 'u', authTime: NOW - 86_000 }),
+  it('a dev account switch with dev tools off is an ordinary login', async () => {
+    const login = await startLogin(devSwitch, { authTime: null });
+    const pending = (await pendingLogin(login.state)) as Record<string, unknown> | null;
+    expect(pending).not.toBeNull();
+    expect(pending).not.toHaveProperty('devAccountSwitch');
+    await expect(login.finish()).rejects.toBeInstanceOf(IdleSignInError);
+  });
+});
+
+// A one-time code alone moves auth_time, so the API reads when the ZITADEL session's first factor was checked.
+describe('completeLogin: the password check (X-C06)', () => {
+  const fresh = { returnTo: '/', prompt: 'login', maxAge: 0, freshSignIn: true } as const;
+
+  it('sends the threshold to the sign-in check', async () => {
+    const plain = await startLogin(
+      { returnTo: '/orders' },
+      { authTime: NOW - 100, id_token: 'idt' },
     );
-    await expect(
-      completeLogin(new URL(`https://app.test/auth/callback?code=a&state=${state}`), binding),
-    ).resolves.toMatchObject({ sub: 'u' });
+    await plain.finish();
+    expect(checkSignIn).toHaveBeenLastCalledWith('at', 'idt', NOW - 3660);
+
+    const forced = await startLogin(fresh, { authTime: NOW + 5, id_token: 'idt' });
+    await forced.finish();
+    expect(checkSignIn).toHaveBeenLastCalledWith('at', 'idt', NOW - 60);
+  });
+
+  it.each([
+    ['plain login', { returnTo: '/orders' }, IdleSignInError],
+    ['fresh sign-in', fresh, StaleSignInError],
+  ] as const)('a stale first factor refuses: %s', async (_name, options, refusal) => {
+    vi.mocked(checkSignIn).mockResolvedValue({ result: 'stale' });
+    const login = await startLogin(options, { authTime: NOW, id_token: 'idt' });
+    await expect(login.finish()).rejects.toBeInstanceOf(refusal);
+  });
+
+  it('an unknown answer (identity server down) lets the sign-in through and logs', async () => {
+    vi.mocked(checkSignIn).mockResolvedValue({ result: 'unknown', reason: 'identity_server' });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const login = await startLogin({ returnTo: '/orders' }, { authTime: NOW, id_token: 'idt' });
+      await expect(login.finish()).resolves.toMatchObject({ sub: 'u' });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(String(warn.mock.calls[0]?.[0]))).toEqual({
+        event: 'auth.password_check_unknown',
+        reason: 'identity_server',
+      });
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('no ID token: no check, rejected', async () => {
+    const login = await startLogin({ returnTo: '/orders' }, { authTime: NOW });
+    const err = await login.finish().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(SignInRejectedError);
+    expect((err as SignInRejectedError).reason).toBe('no_id_token');
+    expect(checkSignIn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'another user',
+      () => Promise.resolve({ result: 'rejected', reason: 'session_user_mismatch' } as const),
+      'session_user_mismatch',
+    ],
+    [
+      'a bad ID token',
+      () => Promise.resolve({ result: 'rejected', reason: 'id_token_invalid' } as const),
+      'id_token_invalid',
+    ],
+    ['the API call failed', () => Promise.reject(new Error('down')), 'request_failed'],
+  ] as const)(
+    'a rejected or failed check aborts the sign-in: %s',
+    async (_name, answer, reason) => {
+      vi.mocked(checkSignIn).mockImplementation(answer);
+      const login = await startLogin(
+        { returnTo: '/orders' },
+        { authTime: NOW - 100, id_token: 'idt' },
+      );
+      const err = await login.finish().catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(SignInRejectedError);
+      expect((err as SignInRejectedError).reason).toBe(reason);
+      const stored = JSON.parse(
+        (await redis.get(`ws:oidc:redeem:${login.state}`)) ?? '{}',
+      ) as Record<string, unknown>;
+      expect(stored).toMatchObject({ signedIn: false });
+      expect(stored).not.toHaveProperty('location');
+    },
+  );
+});
+
+// Lead ruling on X-C06 Q1: the API's tenancy layer refuses a caller with no access (no role, not active, another
+// tenant) with 403 before any route runs. That sign-in must still reach /no-access, so the check is skipped for
+// exactly those refusals; the callback then requires /v1/me to refuse too.
+describe('completeLogin: a caller the API refuses access (X-C06 Q1)', () => {
+  /** The body the API's ErrorBodyFilter sends for every non-2xx answer (ErrorBodySchema). */
+  const apiError = (code: string, reason: string) => ({
+    error: { code, message: 'Forbidden', correlationId: 'corr-1', reason },
+  });
+
+  it.each(['no_permission', 'inactive_user'])(
+    'a tenancy 403 (%s) skips the password check and says so',
+    async (reason) => {
+      vi.mocked(checkSignIn).mockRejectedValue(
+        new ApiError(403, 'POST failed with 403', apiError('forbidden', reason)),
+      );
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      try {
+        const login = await startLogin({ returnTo: '/orders' }, { authTime: NOW, id_token: 'idt' });
+        await expect(login.finish()).resolves.toMatchObject({
+          sub: 'u',
+          passwordCheckSkipped: true,
+        });
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(JSON.parse(String(warn.mock.calls[0]?.[0]))).toEqual({
+          event: 'auth.password_check_skipped',
+          reason: 'no_access',
+        });
+      } finally {
+        warn.mockRestore();
+      }
+    },
+  );
+
+  it.each([
+    ['another 403 reason', new ApiError(403, 'x', apiError('forbidden', 'out_of_scope'))],
+    ['a 403 without a body', new ApiError(403, 'x')],
+    ['a 401', new ApiError(401, 'x', apiError('unauthenticated', 'no_permission'))],
+    [
+      'a 403 body without the error envelope',
+      new ApiError(403, 'x', { code: 'forbidden', reason: 'no_permission' }),
+    ],
+  ])('any other refusal is rejected: %s', async (_name, error) => {
+    vi.mocked(checkSignIn).mockRejectedValue(error);
+    const login = await startLogin({ returnTo: '/orders' }, { authTime: NOW, id_token: 'idt' });
+    const err = await login.finish().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(SignInRejectedError);
+    expect((err as SignInRejectedError).reason).toBe('request_failed');
+  });
+
+  it('a fresh login records no skip', async () => {
+    const login = await startLogin({ returnTo: '/orders' }, { authTime: NOW, id_token: 'idt' });
+    await expect(login.finish()).resolves.not.toHaveProperty('passwordCheckSkipped');
   });
 });
 
@@ -771,7 +969,7 @@ describe('OIDC state Valkey', () => {
       `ws:oidc:${state}`,
       `ws:oidc:redeem:${state}`,
       'redeeming:',
-      30,
+      45,
     );
     for (const spy of sessionCalls) expect(spy).not.toHaveBeenCalled();
   });

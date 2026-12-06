@@ -976,6 +976,13 @@
       "breakpoints": true
     },
     {
+      "idx": 303,
+      "version": "7",
+      "when": 1783000001303,
+      "tag": "0303_approval_groups_delegations",
+      "breakpoints": true
+    },
+    {
       "idx": 304,
       "version": "7",
       "when": 1783000001304,
@@ -1001,6 +1008,13 @@
       "version": "7",
       "when": 1783000001317,
       "tag": "0317_memo_workflow_name",
+      "breakpoints": true
+    },
+    {
+      "idx": 340,
+      "version": "7",
+      "when": 1783000001340,
+      "tag": "0340_commercial_permission_grants",
       "breakpoints": true
     },
     {
@@ -1050,6 +1064,48 @@
       "version": "7",
       "when": 1783000001372,
       "tag": "0372_people_ops_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 375,
+      "version": "7",
+      "when": 1783000001375,
+      "tag": "0375_work_calendar",
+      "breakpoints": true
+    },
+    {
+      "idx": 520,
+      "version": "7",
+      "when": 1783000001520,
+      "tag": "0520_gl_core",
+      "breakpoints": true
+    },
+    {
+      "idx": 521,
+      "version": "7",
+      "when": 1783000001521,
+      "tag": "0521_gl_core_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 700,
+      "version": "7",
+      "when": 1783000001700,
+      "tag": "0700_purchase_request_attachments",
+      "breakpoints": true
+    },
+    {
+      "idx": 701,
+      "version": "7",
+      "when": 1783000001701,
+      "tag": "0701_purchase_request_project_fk",
+      "breakpoints": true
+    },
+    {
+      "idx": 702,
+      "version": "7",
+      "when": 1783000001702,
+      "tag": "0702_emergency_review_workflow_all",
       "breakpoints": true
     }
   ]

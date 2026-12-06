@@ -7,7 +7,7 @@
 // compares their names. All eight tables are entity-owned: a FK into another entity-owned table is
 // (tenant_id, organization_id, x), a FK into a tenant-level table (users, tax_codes) is (tenant_id, x).
 // Not modelled here: the trigger purchase_request_lines_guard (it freezes the lines once the request leaves draft or
-// returned). purchase_requests.project_id has no FK (no project table yet).
+// returned). purchase_requests.project_id: the project is a real project of the same entity (migration 0701).
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -31,6 +31,7 @@ import { costCenters } from './cost-centers.js';
 import { documents } from './documents.js';
 import { departments, users } from './identity.js';
 import { appSchema, organizations, tenants } from './platform.js';
+import { projects } from './projects.js';
 import { taxCodes } from './quotations.js';
 import { vendorAccounts } from './vendors.js';
 
@@ -96,7 +97,7 @@ export const purchaseRequests = appSchema.table(
     requiredBy: date('required_by', { mode: 'string' }).notNull(),
     deliveryLocation: text('delivery_location'),
     budgetCode: text('budget_code').notNull(),
-    /** No FK: there is no project table yet. */
+    /** A project of the same entity (purchase_requests_project_fk, migration 0701). */
     projectId: uuid('project_id'),
     currency: char('currency', { length: 3 }).notNull().default('NPR'),
     /** The sum of the lines' `estimatedAmount` (the service sums; a CHECK cannot). */
@@ -127,6 +128,11 @@ export const purchaseRequests = appSchema.table(
       name: 'purchase_requests_department_fk',
       columns: [t.tenantId, t.organizationId, t.departmentId],
       foreignColumns: [departments.tenantId, departments.organizationId, departments.id],
+    }),
+    foreignKey({
+      name: 'purchase_requests_project_fk',
+      columns: [t.tenantId, t.organizationId, t.projectId],
+      foreignColumns: [projects.tenantId, projects.organizationId, projects.id],
     }),
     foreignKey({
       name: 'purchase_requests_cost_center_fk',

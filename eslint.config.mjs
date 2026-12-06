@@ -207,10 +207,14 @@ export default defineConfig([
     settings: { next: { rootDir: ['apps/workspace/', 'apps/portal/'] } },
   },
 
-  // UIP-BUILD-002: no browser-default hover tooltips (rules and reasons in tools/eslint/native-title-rule.mjs; header-action.tsx links its sr-only description on purpose).
+  // UIP-BUILD-002: no browser-default hover tooltips (rules and reasons in tools/eslint/native-title-rule.mjs; header-action.tsx links its sr-only description and reason-button.tsx its hidden reason on purpose).
   {
     files: WORKSPACE_FILES,
-    ignores: ['**/*.test.{ts,tsx}', 'apps/workspace/src/components/ui/header-action.tsx'],
+    ignores: [
+      '**/*.test.{ts,tsx}',
+      'apps/workspace/src/components/ui/header-action.tsx',
+      'apps/workspace/src/components/ui/reason-button.tsx',
+    ],
     rules: {
       // One entry: a later `no-restricted-syntax` config would replace this one, not add to it.
       'no-restricted-syntax': [...RESTRICTED_SYNTAX, NATIVE_INPUT_SELECTOR],

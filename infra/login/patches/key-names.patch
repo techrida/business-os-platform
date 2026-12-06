@@ -1,0 +1,45 @@
+diff --git a/apps/login/src/lib/actions/passkeys.ts b/apps/login/src/lib/actions/passkeys.ts
+index dbf869a..148c5a4 100644
+--- a/apps/login/src/lib/actions/passkeys.ts
++++ b/apps/login/src/lib/actions/passkeys.ts
+@@ -2,6 +2,7 @@
+ 
+ import { completeFlowOrGetUrl } from "@/lib/actions/flow";
+ import { updateOrCreateSession } from "@/lib/actions/session";
++import { defaultKeyName } from "@/lib/key-name";
+ import { getSessionCookieById } from "@/lib/server/cookies";
+ import { getSetupAuthorizationError } from "@/lib/server/enrollment-guard";
+ import { getPublicHost } from "@/lib/server/host";
+@@ -180,9 +181,7 @@ export async function verifyPasskeyRegistration(command: VerifyPasskeyCommand) {
+     const userAgentStructure = { headers: headersList };
+     const { browser, device, os } = userAgent(userAgentStructure);
+ 
+-    passkeyName = `${device.vendor ?? ""} ${device.model ?? ""}${
+-      device.vendor || device.model ? ", " : ""
+-    }${os.name}${os.name ? ", " : ""}${browser.name}`;
++    passkeyName = defaultKeyName({ browser, device, os });
+   }
+ 
+   let loginName: string | undefined;
+diff --git a/apps/login/src/lib/actions/u2f.ts b/apps/login/src/lib/actions/u2f.ts
+index a312060..2f458f5 100644
+--- a/apps/login/src/lib/actions/u2f.ts
++++ b/apps/login/src/lib/actions/u2f.ts
+@@ -1,5 +1,6 @@
+ "use server";
+ 
++import { defaultKeyName } from "@/lib/key-name";
+ import { getSessionCookieById } from "@/lib/server/cookies";
+ import { getSetupAuthorizationError } from "@/lib/server/enrollment-guard";
+ import { getPublicHost } from "@/lib/server/host";
+@@ -78,9 +79,7 @@ export async function verifyU2F(command: VerifyU2FCommand) {
+     const userAgentStructure = { headers: headersList };
+     const { browser, device, os } = userAgent(userAgentStructure);
+ 
+-    passkeyName = `${device.vendor ?? ""} ${device.model ?? ""}${
+-      device.vendor || device.model ? ", " : ""
+-    }${os.name}${os.name ? ", " : ""}${browser.name}`;
++    passkeyName = defaultKeyName({ browser, device, os });
+   }
+   const sessionCookie = await getSessionCookieById({
+     sessionId: command.sessionId,
