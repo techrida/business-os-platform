@@ -186,6 +186,21 @@ describe('GET /auth/login', () => {
     expect(res.headers.get('location')).toBe('https://idp.example/oauth/v2/authorize?state=abc');
   });
 
+  it('a second sign-in in the same browser reuses the login cookie it already holds', async () => {
+    await call();
+    expect(m.beginLogin.mock.calls[0]?.[0]).not.toHaveProperty('binding');
+
+    m.beginLogin.mockClear();
+    m.cookieSet.mockClear();
+    requestCookies.set(LOGIN_COOKIE, BINDING);
+    await call();
+    expect(m.beginLogin).toHaveBeenCalledWith(expect.objectContaining({ binding: BINDING }));
+    expect(m.cookieSet).toHaveBeenCalledWith(LOGIN_COOKIE, BINDING, {
+      ...LOGIN_COOKIE_ATTRS,
+      maxAge: 600,
+    });
+  });
+
   // CR-01: the callback only completes in the browser that holds this cookie.
   it('sets the __Host-bos_login binding cookie: HttpOnly, Secure, SameSite=Lax, Path=/, 10 minutes', async () => {
     const res = await call();
