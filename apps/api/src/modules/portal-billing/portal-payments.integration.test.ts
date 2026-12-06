@@ -702,4 +702,26 @@ describe('payment decision notices (C18)', () => {
     expect(item?.rejectionReason).toBeNull();
     expect(await auditActionsOf(id)).not.toContain('payment.rejection_notified');
   });
+
+  it('with the switch on, a rejection emails the reason and the portal shows it', async () => {
+    const w = await newWorld();
+    await switchNotices(w, true);
+    const { id } = await submitAs(w.me, bodyOf(await cleanProof(w.me)));
+    await rejectAs(w, id, 'Slip unreadable');
+    expect(paymentNotify.notifyEmail).toHaveBeenCalledTimes(1);
+    expect(paymentNotify.notifyEmail).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        toEmail: await emailOf(w.me.userId),
+        template: 'payment.rejected',
+        data: expect.objectContaining({ reason: 'Slip unreadable', linkPath: '/payments/' }),
+        dedupeKey: `payment.rejected.email:${id}`,
+      }),
+    );
+    const [item] = await listAs(w.me);
+    expect(item?.rejectionReason).toBe('Slip unreadable');
+    expect(
+      (await auditActionsOf(id)).filter((a) => a === 'payment.rejection_notified'),
+    ).toHaveLength(1);
+  });
 });
