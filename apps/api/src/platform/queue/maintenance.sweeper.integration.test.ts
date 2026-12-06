@@ -131,7 +131,7 @@ describe('MaintenanceSweeper.sweep', () => {
 
   it('each delete leaves an audit event without the stored response', async () => {
     const scope = await newScope();
-    const id = await insertKey(scope, 'secretive', daysAgo(8), { secret: 'x' });
+    const id = await insertKey(scope, 'with-response', daysAgo(8), { secret: 'x' });
 
     await sweeper.sweep(NOW);
 
