@@ -123,7 +123,7 @@ beforeAll(async () => {
   const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
   await bosAdmin.end();
 
-  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 5 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 5 });
   db = drizzle({ client: appPool });
 
   const tenant = await createTenantWithEntity(appPool);
