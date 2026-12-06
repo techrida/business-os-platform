@@ -35,6 +35,8 @@ export interface PlannedScheduleLine {
   amountNpr: string;
   /** An advance line is billable the moment the order is confirmed; every other line waits for its trigger. */
   status: Extract<ScheduleLineStatus, 'billable' | 'planned'>;
+  /** P7 C21: the day a dated (recurring) line falls due. */
+  plannedDate?: string;
 }
 
 /**

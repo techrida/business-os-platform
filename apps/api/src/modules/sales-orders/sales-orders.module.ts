@@ -5,6 +5,7 @@
 // so P4's delivery module and the invoicing units can call it. Only AppModule imports this module.
 // P7 C22 adds project billing rates and the billable-time read (time-billing/).
 // Exports DeliveryGate for Supply's dispatch (P7 C27).
+// P7 C21 adds recurring orders (recurrence/): set, renew and end.
 import { Module, type OnModuleInit } from '@nestjs/common';
 
 import { AuditModule } from '../../platform/audit/audit.module';
@@ -16,6 +17,9 @@ import { SearchModule } from '../search/search.module';
 import { SearchService } from '../search/search.service';
 import { LedgerModule } from '../ledger/ledger.module';
 import { DeliveryGate } from './delivery-gate';
+import { RecurrenceController } from './recurrence/recurrence.controller';
+import { RECURRENCE_CLOCK } from './recurrence/recurrence.errors';
+import { RecurrenceService } from './recurrence/recurrence.service';
 import { SalesOrdersCaller } from './sales-orders.caller';
 import { SalesOrdersController } from './sales-orders.controller';
 import { SalesOrdersService } from './sales-orders.service';
@@ -28,13 +32,20 @@ import { BillingRatesService } from './time-billing/rates.service';
 
 @Module({
   imports: [SearchModule, AuditModule, LedgerModule, NotifyModule, SettingsModule, CommentsModule],
-  controllers: [SalesOrdersController, BillingRatesController, BillableTimeController],
+  controllers: [
+    SalesOrdersController,
+    RecurrenceController,
+    BillingRatesController,
+    BillableTimeController,
+  ],
   providers: [
     SalesOrdersService,
     SalesOrdersCaller,
     DeliveryGate,
     BillingRatesService,
     BillableTimeService,
+    RecurrenceService,
+    { provide: RECURRENCE_CLOCK, useValue: () => new Date() },
   ],
   exports: [SalesOrdersService, DeliveryGate],
 })
