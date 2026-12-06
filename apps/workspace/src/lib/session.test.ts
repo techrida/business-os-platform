@@ -446,6 +446,18 @@ describe('getSession token refresh', () => {
     expect(refreshTokens).not.toHaveBeenCalled();
     expect(await stored(id)).toMatchObject({ accessToken: 'access-9' });
   });
+  it("a background read that refreshes the token keeps a concurrent request's activity", async () => {
+    const id = await signedIn({ accessExp: T0_SECONDS + 30 });
+    advance(600);
+    vi.mocked(refreshTokens).mockImplementation(async () => {
+      // A concurrent request slides the record while the tokens are being exchanged.
+      const record = { ...(await stored(id)), lastSeenAt: T0_SECONDS + 600 };
+      await redis.set(keyFor(id), sealSessionValue(JSON.stringify(record), keyFor(id), RING), 'EX', 3000);
+      return { accessToken: 'access-2', accessExp: FAR_FUTURE };
+    });
+    await getSession({ slide: false });
+    expect(await stored(id)).toMatchObject({ accessToken: 'access-2', lastSeenAt: T0_SECONDS + 600 });
+  });
 });
 
 // CR-03 and the demo logout: a store failure is not a sign-out. When the read cannot be answered
@@ -527,16 +539,16 @@ describe('getSession when Valkey errors', () => {
       refreshToken: 'refresh-2',
       accessExp: T0_SECONDS + 300,
     });
-    const realSet = redis.set.bind(redis) as unknown as (...args: unknown[]) => Promise<unknown>;
+    const realEval = redis.eval.bind(redis) as unknown as (...args: unknown[]) => Promise<unknown>;
     let writes = 0;
-    // The lock (NX) goes through; the first write of the refreshed record (XX) drops.
-    vi.spyOn(redis, 'set').mockImplementation((async (...args: unknown[]) => {
-      if (args.includes('XX') && writes++ === 0) throw new Error('Connection is closed.');
-      return realSet(...args);
-    }) as unknown as typeof redis.set);
+    // The lock and its release go through; the first write of the refreshed record drops.
+    vi.spyOn(redis, 'eval').mockImplementation((async (...args: unknown[]) => {
+      if (args[2] === keyFor(id) && writes++ === 0) throw new Error('Connection is closed.');
+      return realEval(...args);
+    }) as unknown as typeof redis.eval);
 
     await expect(getSession()).resolves.toMatchObject({ id, accessToken: 'access-2' });
-    vi.mocked(redis.set).mockRestore();
+    vi.mocked(redis.eval).mockRestore();
     expect(refreshTokens).toHaveBeenCalledTimes(1);
     // The spent refresh token is not left in the store.
     expect(await stored(id)).toMatchObject({ accessToken: 'access-2', refreshToken: 'refresh-2' });
