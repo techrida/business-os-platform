@@ -422,4 +422,22 @@ describe('cross-links on the aging', () => {
     expect(html).toContain('Rollout');
     expect(html).toContain('No project');
   });
+  it('marks a row on hold', async () => {
+    mocks.getAgingPage.mockResolvedValue(
+      page(
+        agingReport({
+          rows: [
+            agingRow({ hasOpenHold: true }),
+            agingRow({ customerId: OTHER_CUSTOMER_ID, customerName: 'Other Co' }),
+          ],
+        }),
+      ),
+    );
+    const html = await render();
+    const body = /<tbody>.*?<\/tbody>/s.exec(html)?.[0] ?? '';
+    expect(body.match(/Disputed \/ on hold/g)).toHaveLength(1);
+    const other = /<tr>(?:(?!<\/tr>).)*Other Co.*?<\/tr>/s.exec(body)?.[0] ?? '';
+    expect(other).not.toBe('');
+    expect(other).not.toContain('Disputed / on hold');
+  });
 });
