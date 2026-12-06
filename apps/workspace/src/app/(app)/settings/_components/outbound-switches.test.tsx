@@ -51,8 +51,8 @@ afterEach(async () => {
 describe('the outbound switches', () => {
   it.each(SWITCHES)('%s has its label and is a yes/no field', (key, label) => {
     expect(SETTING_COPY[key]).toMatchObject({ label, kind: 'boolean' });
-    expect(SETTING_COPY[key].help).toEqual(expect.any(String));
-    expect(SETTING_COPY[key].help?.length).toBeGreaterThan(0);
+    expect(SETTING_COPY[key]?.help).toEqual(expect.any(String));
+    expect(SETTING_COPY[key]?.help?.length).toBeGreaterThan(0);
   });
 
   it('the outbound messages section may write exactly the six switches', () => {
