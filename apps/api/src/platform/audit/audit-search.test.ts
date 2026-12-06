@@ -398,3 +398,23 @@ describe('a cell a spreadsheet would run as a formula gets an apostrophe', () =>
     expect(csv).toContain(`"'=1+2"`);
   });
 });
+
+describe('cost figures stay hidden in exports', () => {
+  it('cost figures stay hidden in exports', async () => {
+    const { scope, users } = await seed(1);
+    const [A] = users as [string];
+    await write(scope, userActor(A), {
+      action: 'quotation_lines.update',
+      entityType: 'quotation_lines',
+      entityId: 'q-1',
+      before: { unit_cost: '700.00' },
+      after: { unit_cost: '712.34' },
+    });
+    for (const p of [staff(['audit.export'], { userId: A }), founder(A)]) {
+      const { csv } = await exportOf(scope, A, { entityType: 'quotation_lines' }, p);
+      expect(csv).toContain('"q-1"');
+      expect(csv).not.toContain('700.00');
+      expect(csv).not.toContain('712.34');
+    }
+  });
+});
