@@ -418,7 +418,8 @@ export class CommentsService {
       tx,
     );
     const byDocument = new Map<string, typeof versions>();
-    for (const v of versions) byDocument.set(v.documentId, [...(byDocument.get(v.documentId) ?? []), v]);
+    for (const v of versions)
+      byDocument.set(v.documentId, [...(byDocument.get(v.documentId) ?? []), v]);
     return [...byDocument.values()]
       .map((list) => newestNonRejected(list))
       .filter((v) => v !== undefined && v.status === 'clean')

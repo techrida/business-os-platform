@@ -16,7 +16,12 @@ export class OpportunityCommentSubject implements CommentSubject {
     const rows = await tx
       .select({ id: opportunities.id })
       .from(opportunities)
-      .where(and(eq(opportunities.id, id), scopeWhereFor(principal, opportunities, 'crm.opportunity.read')))
+      .where(
+        and(
+          eq(opportunities.id, id),
+          scopeWhereFor(principal, opportunities, 'crm.opportunity.read'),
+        ),
+      )
       .limit(1);
     return rows.length === 1;
   }

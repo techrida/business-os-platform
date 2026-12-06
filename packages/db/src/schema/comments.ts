@@ -1,7 +1,16 @@
 // Drizzle tables for migration 0850_record_comments (unit C01): comments on business records and their mentions.
 // The SQL migration is the source of truth; comments-schema.test.ts compares the two. Entity-owned.
 import { sql } from 'drizzle-orm';
-import { check, foreignKey, index, integer, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import {
+  check,
+  foreignKey,
+  index,
+  integer,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 import { users } from './identity.js';
 import { appSchema, organizations, tenants } from './platform.js';
@@ -52,7 +61,10 @@ export const recordComments = appSchema.table(
       'record_comments_remove_reason_check',
       sql`${t.removeReason} IS NULL OR length(${t.removeReason}) BETWEEN 1 AND 1000`,
     ),
-    check('record_comments_removed_check', sql`(${t.removedAt} IS NULL) = (${t.removedBy} IS NULL)`),
+    check(
+      'record_comments_removed_check',
+      sql`(${t.removedAt} IS NULL) = (${t.removedBy} IS NULL)`,
+    ),
     check('record_comments_version_check', sql`${t.version} >= 1`),
     index('record_comments_subject_idx').on(
       t.tenantId,
@@ -79,7 +91,11 @@ export const recordCommentMentions = appSchema.table(
   (t) => [
     unique('record_comment_mentions_tenant_id_unique').on(t.tenantId, t.id),
     unique('record_comment_mentions_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),
-    unique('record_comment_mentions_tenant_comment_user_unique').on(t.tenantId, t.commentId, t.userId),
+    unique('record_comment_mentions_tenant_comment_user_unique').on(
+      t.tenantId,
+      t.commentId,
+      t.userId,
+    ),
     foreignKey({
       name: 'record_comment_mentions_tenant_org_fk',
       columns: [t.tenantId, t.organizationId],

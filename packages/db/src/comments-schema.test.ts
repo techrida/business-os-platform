@@ -205,9 +205,9 @@ describe('0850_record_comments and src/schema/comments.ts', () => {
     await expect(
       insertComment(scope, userId, { removedAt: new Date().toISOString() }),
     ).rejects.toMatchObject({ constraint: 'record_comments_removed_check' });
-    await expect(insertComment(scope, userId, { body: 'x'.repeat(10_001) })).rejects.toMatchObject(
-      { constraint: 'record_comments_body_check' },
-    );
+    await expect(insertComment(scope, userId, { body: 'x'.repeat(10_001) })).rejects.toMatchObject({
+      constraint: 'record_comments_body_check',
+    });
     const commentId = await insertComment(scope, userId);
     const mention = (c: PoolClient) =>
       c.query(
