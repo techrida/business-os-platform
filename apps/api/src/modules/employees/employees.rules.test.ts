@@ -73,10 +73,11 @@ describe('employees.rules', () => {
   it('R4 the last four of an identity number ignore spaces and hyphens', () => {
     expect(identifierLast4(' 12-01-74-12345 ')).toEqual({ value: '12-01-74-12345', last4: '2345' });
     expect(identifierLast4('ab-123')).toEqual({ value: 'ab-123', last4: 'B123' });
+    expect(identifierLast4('​12345/')).toEqual({ value: '​12345/', last4: '2345' });
   });
 
   it('R4 an identity number of 4 or fewer letters or digits is refused (its last four would be all of it)', () => {
-    for (const raw of ['ab1', '12-34', ' 1 2 3 4 ']) {
+    for (const raw of ['ab1', '12-34', ' 1 2 3 4 ', '​1234', '12.34/', '1 2⁠3‍4']) {
       const error = thrown(() => identifierLast4(raw));
       expect(error, raw).toBeInstanceOf(BadRequestException);
       expect((error as HttpException).getStatus()).toBe(400);
