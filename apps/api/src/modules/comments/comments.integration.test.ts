@@ -299,3 +299,40 @@ describe('list and add follow the parent record', () => {
     ).rejects.toMatchObject(expectHttp(400, 'unknown_comment_subject'));
   });
 });
+
+describe('mentions and notices', () => {
+  it('refuses a mention of someone who cannot read the record', async () => {
+    const before = await commentCount();
+    const refusal: unknown = await add({ mentionUserIds: [users.M, users.C] }).catch(
+      (e: unknown) => e,
+    );
+    expect(refusal).toMatchObject(expectHttp(400, 'mention_not_allowed'));
+    expect(refusal).toMatchObject({ response: { details: { userIds: [users.C] } } });
+    expect(await commentCount()).toBe(before);
+  });
+
+  it('notifies the owner and each mentioned colleague once', async () => {
+    const key = randomUUID();
+    const dto = await add({ mentionUserIds: [users.M, users.M, users.A] }, key);
+    expect(dto.mentions).toEqual([{ id: users.M, displayName: names.get(users.M) }]);
+    expect(await noticesOf(users.O, dto.id)).toEqual([
+      {
+        title: `New comment on ${leadLabel}`,
+        dedupe_key: `comment.added:${dto.id}:${users.O}`,
+        link: `/leads/${leadId}`,
+      },
+    ]);
+    expect(await noticesOf(users.M, dto.id)).toEqual([
+      {
+        title: `${names.get(users.A)} mentioned you on ${leadLabel}`,
+        dedupe_key: `comment.mentioned:${dto.id}:${users.M}`,
+        link: `/leads/${leadId}`,
+      },
+    ]);
+    expect(await noticesOf(users.A, dto.id)).toEqual([]);
+    const replay = await add({ mentionUserIds: [users.M, users.M, users.A] }, key);
+    expect(replay.id).toBe(dto.id);
+    expect(await noticesOf(users.O, dto.id)).toHaveLength(1);
+    expect(await noticesOf(users.M, dto.id)).toHaveLength(1);
+  });
+});
