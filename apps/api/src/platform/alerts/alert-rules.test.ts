@@ -143,7 +143,10 @@ describe('evaluateRules', () => {
     [
       'a failure 9 days old',
       { result: 'fail', at: NOW_SEC - 9 * 86_400, step: 'restore' },
-      [`restore_drill.failed:fail:${NOW_SEC - 9 * 86_400}`, 'restore_drill.failed:stale:2027-03-10'],
+      [
+        `restore_drill.failed:fail:${NOW_SEC - 9 * 86_400}`,
+        'restore_drill.failed:stale:2027-03-10',
+      ],
     ],
   ])(
     'restore_drill.failed fires once per failed run and when no drill finished for 8 days (%s)',

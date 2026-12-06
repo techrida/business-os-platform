@@ -179,13 +179,10 @@ test('the scheduler records each successful backup in Valkey, with the password 
   assert.equal(calls.length, 2, r.stderr);
   for (const [i, kind] of ['database', 'files'].entries()) {
     const [h, host, set, key, value, ...rest] = calls[i].argv;
-    assert.deepEqual([h, host, set, key, rest], [
-      '-h',
-      'valkey',
-      'SET',
-      `bos:ops:backup-last-success:${kind}`,
-      [],
-    ]);
+    assert.deepEqual(
+      [h, host, set, key, rest],
+      ['-h', 'valkey', 'SET', `bos:ops:backup-last-success:${kind}`, []],
+    );
     assert.match(value, /^\d+$/);
     assert.equal(calls[i].auth, 'set|pw-sentinel');
     assert.ok(!calls[i].argv.some((a) => a.includes('pw-sentinel')));
