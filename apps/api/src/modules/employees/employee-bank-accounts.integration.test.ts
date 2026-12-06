@@ -156,3 +156,14 @@ describe('K1 the first account is sealed, shown as last four and made primary', 
     expect(rows[0]!.account_number_enc.toString('utf8')).not.toContain(NUMBER);
   });
 });
+
+describe('K2 a new primary account takes the flag from the old one', () => {
+  it('leaves exactly one active primary, the new one', async () => {
+    const employee = await insertEmployee();
+    const first = await addAccount(employee.id, false);
+    const second = await addAccount(employee.id, true, '9988 7766 5544');
+    expect(second.isPrimary).toBe(true);
+    expect(await activePrimaries(employee.id)).toEqual([second.id]);
+    expect((await service.list(employee.id)).find((a) => a.id === first.id)?.isPrimary).toBe(false);
+  });
+});
