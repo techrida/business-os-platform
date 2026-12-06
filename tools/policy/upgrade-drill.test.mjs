@@ -239,7 +239,9 @@ test('Q11b a column-granted table loses any table-wide SELECT, in every mode', (
   const lines = script.split('\n');
   const grant = lines.findIndex((line) => line.includes('GRANT SELECT (%s) ON %s'));
   assert.ok(
-    lines[grant].includes('REVOKE SELECT ON %s FROM bos_system'),
+    lines[grant].indexOf('REVOKE SELECT ON %s FROM bos_system') >= 0 &&
+      lines[grant].indexOf('REVOKE SELECT ON %s FROM bos_system') <
+        lines[grant].indexOf('GRANT SELECT (%s) ON %s'),
     'the column grant line first revokes a table-wide SELECT left by an older provision',
   );
   assert.ok(
