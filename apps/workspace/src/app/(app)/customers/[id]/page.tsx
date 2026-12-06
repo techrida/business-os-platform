@@ -54,6 +54,7 @@ import { userNames } from '@/lib/business-labels';
 import { OpenCaseForm } from '../../verification/open-case-form';
 import { CompanyLogoUpload } from '../_components/company-logo-upload';
 
+import { ContactRowActions } from './contact-row-actions';
 import { CustomerFeedback } from './customer-feedback';
 import { kybBanner, kybStanding } from './verification-state';
 import styles from './customer.module.css';
@@ -153,6 +154,11 @@ function Contacts({
               <Th>Contact</Th>
               <Th>Job title</Th>
               <Th>Phone</Th>
+              {mayWrite ? (
+                <Th>
+                  <span className="sr-only">Actions</span>
+                </Th>
+              ) : null}
             </tr>
           </thead>
           <tbody>
@@ -180,7 +186,8 @@ function Contacts({
                     <div className={styles.contactTitle}>
                       {c.title !== null ? <span>{c.title}</span> : null}
                       {c.isPrimary ? <Badge tone="info">Main contact</Badge> : null}
-                      {c.title === null && !c.isPrimary ? (
+                      {c.receivesBilling ? <Badge tone="neutral">Billing contact</Badge> : null}
+                      {c.title === null && !c.isPrimary && !c.receivesBilling ? (
                         <span className={styles.quiet}>Not set</span>
                       ) : null}
                     </div>
@@ -194,6 +201,16 @@ function Contacts({
                       <span className={styles.quiet}>Not set</span>
                     )}
                   </Td>
+                  {mayWrite ? (
+                    <Td>
+                      <ContactRowActions
+                        contact={c}
+                        customerId={customerId}
+                        customerCountry={customerCountry}
+                        otherIsPrimary={hasPrimary && !c.isPrimary}
+                      />
+                    </Td>
+                  ) : null}
                 </tr>
               );
             })}
