@@ -382,4 +382,11 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       }),
     ).rejects.toMatchObject({ code: '23502' });
   });
+
+  it('refuses a line dated differently from its header even when the totals balance', async () => {
+    const { scope, a, b } = await twoAccounts();
+    await expect(
+      post(scope, [dr(a, '100.00'), { ...cr(b, '100.00'), date: '2026-11-10' }]),
+    ).rejects.toMatchObject(fk('journal_lines_journal_fk'));
+  });
 });
