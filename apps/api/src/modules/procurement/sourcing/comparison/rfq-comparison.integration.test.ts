@@ -401,4 +401,12 @@ describe('line comparison of an RFQ', () => {
     expect(vendors.find((v) => v.quotationId === c.quoteIds[1])?.isRecommended).toBe(true);
     expect(vendors.find((v) => v.quotationId === c.quoteIds[0])?.isRecommended).toBe(false);
   });
+
+  it("another entity's RFQ is not found", async () => {
+    const r = await rfqWithQuotes(['100000']);
+    current.scope = scopeB;
+    const e = await httpErrorOf(comparisons.view(r.rfqId));
+    expect(e.getStatus()).toBe(404);
+    expect(codeOf(e)).toBe('not_found');
+  });
 });
