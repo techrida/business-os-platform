@@ -309,3 +309,44 @@ describe('calls', () => {
     ).rejects.toThrow('idempotencyKey must be 1 to 200 characters');
   });
 });
+
+describe('test connection', () => {
+  it('T1 a passing test moves draft to active and is audited', async () => {
+    const a = await newTenant();
+    const c = await create(a);
+    await expect(service.testConnection(a.scope, actor, c.id)).resolves.toEqual({
+      ok: true,
+      error: null,
+      status: 'active',
+    });
+    const row = await ownerRow('integration_connections', c.id);
+    expect(row.last_ok_at).toBeInstanceOf(Date);
+    expect(row.status).toBe('active');
+    const tests = (await auditEvents(a.scope.tenantId, c.id)).filter(
+      (e) => e.action === 'integrations.connection.test',
+    );
+    expect(tests).toHaveLength(1);
+    expect(tests[0]?.after).toMatchObject({ ok: true, status: 'active' });
+  });
+
+  it('T2 a failing test keeps the status and records the error', async () => {
+    const a = await newTenant();
+    const c = await create(a, { config: { failTest: true } });
+    await expect(service.testConnection(a.scope, actor, c.id)).resolves.toEqual({
+      ok: false,
+      error: 'echo test was asked to fail',
+      status: 'draft',
+    });
+    const row = await ownerRow('integration_connections', c.id);
+    expect(row.last_error).toBe('echo test was asked to fail');
+    expect(row.status).toBe('draft');
+  });
+
+  it('T3 the adapter test runs with no transaction open', async () => {
+    const a = await newTenant();
+    const c = await create(a, { adapterKey: 'probe', credentials: undefined });
+    busyDuringTest = undefined;
+    await expect(service.testConnection(a.scope, actor, c.id)).resolves.toMatchObject({ ok: true });
+    expect(busyDuringTest).toBe(0);
+  });
+});
