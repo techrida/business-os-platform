@@ -291,4 +291,18 @@ describe('DocumentTemplatesService', () => {
     expect(r).toMatchObject({ status: 409, body: { code: 'template_not_draft' } });
     expect(await rowCount(t.id)).toBe(1);
   });
+
+  it('shows drafts only to template managers, and nothing to the portal', async () => {
+    const draft = await create();
+    const t = await published();
+    const sales = principalOf(scopeA, SALES);
+    const listed = await run((s) => s.list({}), sales);
+    expect(listed.map((x) => x.id)).toContain(t.id);
+    expect(listed.map((x) => x.id)).not.toContain(draft.id);
+    expect(listed.every((x) => x.status !== 'draft')).toBe(true);
+    expect((await refusal(run((s) => s.get(draft.id), sales))).status).toBe(404);
+    expect((await run((s) => s.list({}))).map((x) => x.id)).toContain(draft.id);
+    const portal = principalOf(scopeA, new Map(), 'customer');
+    expect((await refusal(run((s) => s.list({}), portal))).status).toBe(403);
+  });
 });
