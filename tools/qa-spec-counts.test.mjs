@@ -112,6 +112,21 @@ test('timing specs run only when QA_TIMING is exactly 1', () => {
     assert.equal(timingRuns(env), false, JSON.stringify(env));
 });
 
+test('withoutTiming drops the timing folder and nothing else', () => {
+  assert.deepEqual(
+    withoutTiming([
+      'timing/memo-approve-1.spec.ts',
+      'e2e/timing/record-payment-2.spec.ts',
+      'p3/payments.spec.ts',
+      'e2e/p2/quote-builder.spec.ts',
+      'p3/timing.spec.ts',
+      'timing-notes.spec.ts',
+    ]),
+    ['p3/payments.spec.ts', 'e2e/p2/quote-builder.spec.ts', 'p3/timing.spec.ts', 'timing-notes.spec.ts'],
+  );
+  assert.deepEqual(withoutTiming(new Set(['timing/a.spec.ts', 'b.spec.ts'])), ['b.spec.ts']);
+});
+
 test('the committed shard lists cover every dev-project spec file exactly once (offline, by the file system)', () => {
   const e2e = new URL('../apps/workspace/e2e/', import.meta.url);
   const all = [];
