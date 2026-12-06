@@ -1,6 +1,16 @@
 // Pure helpers and the default chart of the chart of accounts (P7 unit F04).
 // Run with: pnpm --filter @bos/api exec vitest run src/modules/gl/accounts/gl-accounts.rules.test.ts
-import { GL_ACCOUNT_ROLES, type GlAccountType, type GlConfigChangePayload } from '@bos/contracts';
+import {
+  GL_ACCOUNT_ROLES,
+  GL_CONFIG_CHANGE_KINDS,
+  GL_CONFIG_CHANGE_STATUSES,
+  type GlAccountType,
+  type GlConfigChangePayload,
+} from '@bos/contracts';
+import {
+  GL_CONFIG_CHANGE_KINDS as DB_GL_CONFIG_CHANGE_KINDS,
+  GL_CONFIG_CHANGE_STATUSES as DB_GL_CONFIG_CHANGE_STATUSES,
+} from '@bos/db';
 import { describe, expect, it } from 'vitest';
 
 import { GL_CONFIG_CHANGE_WORKFLOW_SPEC as SEED_GL_CONFIG_CHANGE_WORKFLOW_SPEC } from '../../../../../../tools/seed-zitadel/src/workflow-specs';
@@ -158,5 +168,12 @@ describe('default chart', () => {
 describe('chart change workflow', () => {
   it('the config change spec equals the seed copy', () => {
     expect(GL_CONFIG_CHANGE_WORKFLOW_SPEC).toStrictEqual(SEED_GL_CONFIG_CHANGE_WORKFLOW_SPEC);
+  });
+});
+
+describe('enum copies', () => {
+  it('the DB enum copies equal the contract enums', () => {
+    expect(DB_GL_CONFIG_CHANGE_KINDS).toEqual(GL_CONFIG_CHANGE_KINDS);
+    expect(DB_GL_CONFIG_CHANGE_STATUSES).toEqual(GL_CONFIG_CHANGE_STATUSES);
   });
 });
