@@ -145,3 +145,30 @@ describe('newest first with beforeId pages back without gaps or repeats', () => 
     expect(new Set(all).size).toBe(7);
   });
 });
+
+describe("never another tenant's or another entity's events", () => {
+  it("never another tenant's or another entity's events", async () => {
+    const { scope, users } = await seed(1);
+    const [A] = users as [string];
+    const other = await seed(0);
+    const secondEntity = randomUUID();
+    await withTx(db, scope, systemActor('x-s01-test'), (tx) =>
+      tx.execute(sql`INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
+        VALUES (${secondEntity}, ${scope.tenantId}, ${secondEntity}, ${`E-${secondEntity}`}, ${`E-${secondEntity}`},
+                ${`E-${secondEntity}`}, false)`),
+    );
+    const secondScope = { tenantId: scope.tenantId, organizationId: secondEntity };
+    await write(scope, userActor(A), { action: 'memo.submitted', entityType: 'memo', entityId: 'mine' });
+    await write(other.scope, userActor(A), { action: 'memo.submitted', entityType: 'memo', entityId: 'other-tenant' });
+    await write(other.scope, userActor(A), { action: 'x.other_tenant_only', entityType: 'memo', entityId: 'ot' });
+    await write(secondScope, userActor(A), { action: 'memo.submitted', entityType: 'memo', entityId: 'other-entity' });
+    await write(secondScope, userActor(A), { action: 'x.other_entity_only', entityType: 'memo', entityId: 'oe' });
+
+    const listed = await service.list(scope, { action: 'memo.submitted', limit: 500 });
+    expect(listed.map((e) => e.entityId)).toEqual(['mine']);
+    const names = await service.listActions(scope);
+    expect(names).toContain('memo.submitted');
+    expect(names).not.toContain('x.other_tenant_only');
+    expect(names).not.toContain('x.other_entity_only');
+  });
+});
