@@ -1070,3 +1070,24 @@ describe('the books lock and late commits', () => {
     }
   });
 });
+
+describe('unposted count', () => {
+  it('counts events with no journal in the current generation, inside the range, outside closed gates', async () => {
+    const w = await newWorld();
+    await seedRuleSet(w, STANDARD_RULES);
+    const posted = await recordV2(w, testEvent(w));
+    expect(await poster.postOne(w.scope, posted)).toBe('posted');
+    gateFrom.set(w.scope.tenantId, '2026-05-01');
+    await recordV2(w, peopleEvent(w, '2026-04-20'));
+    loaderMode.set(w.scope.tenantId, 'empty');
+    const ignored = await recordV1(w);
+    expect(await poster.postOne(w.scope, ignored)).toBe('skipped');
+    await recordV2(w, testEvent(w));
+
+    const count = (range?: { from: string; to: string }) =>
+      read(w, (tx) => poster.unpostedCount(tx, w.scope, range));
+    expect(await count()).toBe(1);
+    expect(await count({ from: '2026-08-01', to: '2026-08-31' })).toBe(1);
+    expect(await count({ from: '2026-09-01', to: '2026-09-30' })).toBe(0);
+  });
+});
