@@ -736,6 +736,7 @@ export class ApprovalsAdminService {
     startsAt: Date;
     endsAt: Date;
     documentType: string | null;
+    reason: string;
   }): Promise<{ id: string }> {
     if (b.fromUserId === b.toUserId)
       throw new BadRequestException('A user cannot delegate to themselves');

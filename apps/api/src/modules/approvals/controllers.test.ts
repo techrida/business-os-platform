@@ -439,6 +439,7 @@ describe('admin controllers', () => {
       toUserId: ID,
       startsAt: '2026-11-01T00:00:00Z',
       endsAt: '2026-11-02T00:00:00+05:45',
+      reason: 'Leave',
     });
     expect(admin.createDelegation).toHaveBeenCalledWith(
       expect.objectContaining({ documentType: null, startsAt: new Date('2026-11-01T00:00:00Z') }),

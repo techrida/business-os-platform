@@ -675,6 +675,7 @@ describe('purchase request: the decision', () => {
           startsAt: new Date(now.getTime() - 60_000),
           endsAt: new Date(now.getTime() + 60_000),
           documentType: 'purchase_request',
+          reason: 'Covering leave',
         }),
       );
     }

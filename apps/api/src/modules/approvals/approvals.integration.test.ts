@@ -342,6 +342,7 @@ describe('assignment people lookup', () => {
       startsAt: now,
       endsAt: new Date(now.getTime() + 3_600_000),
       documentType: null,
+      reason: 'Covering leave',
     });
     expect(delegation.id).toBeTruthy();
     await admin.revokeDelegation(delegation.id);
@@ -393,6 +394,7 @@ describe('PROD-U31: a hidden user (service user, first-instance admin) and the a
       startsAt: now,
       endsAt: new Date(now.getTime() + 3_600_000),
       documentType: null,
+      reason: 'Covering leave',
     });
     await admin.revokeDelegation(delegation.id);
     await admin.deleteGroup(group.id);
@@ -698,6 +700,7 @@ describe('act', () => {
       startsAt: new Date('2026-11-01T00:00:00Z'),
       endsAt: new Date('2026-11-10T00:00:00Z'),
       documentType: 'test_memo',
+      reason: 'Covering leave',
     });
     const { requestId } = await submit();
     const dto = await act(U.deputy, requestId, { action: 'approve', expectedVersion: 1 });
@@ -1212,6 +1215,7 @@ describe('admin: groups and delegations', () => {
       startsAt: new Date('2026-11-01T00:00:00Z'),
       endsAt: new Date('2026-11-02T00:00:00Z'),
       documentType: null,
+      reason: 'Covering leave',
     };
     expect(() =>
       admin.createDelegation({ fromUserId: U.acc, toUserId: U.acc, ...window }),
@@ -1261,6 +1265,7 @@ describe('P1 review fixes (FIX-A2)', () => {
     startsAt: new Date('2026-11-01T00:00:00Z'),
     endsAt: new Date('2026-11-30T00:00:00Z'),
     documentType: null,
+    reason: 'Covering leave',
   };
 
   it('R2: refuses a direct approver whose token no longer carries the step role', async () => {
@@ -1437,6 +1442,7 @@ describe('P1 review fixes (FIX-A2c)', () => {
   const window = {
     startsAt: new Date('2026-11-01T00:00:00Z'),
     endsAt: new Date('2026-11-30T00:00:00Z'),
+    reason: 'Covering leave',
   };
   // Accountant then finance, with distinctApprovers on and off. Own document types, so the test_memo
   // versions other tests publish do not change these routes.
@@ -2571,6 +2577,7 @@ describe('inbox count: the badge equals the list total for every kind of approve
       startsAt: new Date('2026-11-01T00:00:00Z'),
       endsAt: new Date('2026-11-10T00:00:00Z'),
       documentType: 'test_memo',
+      reason: 'Covering leave',
     });
     try {
       expect(await deltaAs(U.stranger, () => submit())).toBe(1);

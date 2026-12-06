@@ -55,6 +55,7 @@ const CreateDelegationSchema = z.strictObject({
   startsAt: z.iso.datetime({ offset: true }),
   endsAt: z.iso.datetime({ offset: true }),
   documentType: z.string().min(1).max(64).nullable().default(null),
+  reason: z.string().trim().min(1).max(500),
 });
 
 @Controller('v1/admin/workflows')
