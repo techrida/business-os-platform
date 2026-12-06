@@ -599,6 +599,24 @@ describe('the quote rule applied to an RFQ (S06)', () => {
       ),
     ).resolves.toBeDefined();
   });
+
+  it('keeps the emergency vendor rationale text out of the audit trail', async () => {
+    const scope = await newScope();
+    const rfqId = await insertRfq(scope, await insertPr(scope));
+    const text = `Only stockist ${randomUUID()}`;
+    await run(
+      scope.organizationId,
+      'UPDATE app.rfqs SET emergency_vendor_rationale = $2 WHERE id = $1',
+      [rfqId, text],
+    );
+    const { rows } = await owner.query<{ n: string }>(
+      `SELECT count(*) AS n FROM audit.audit_events
+        WHERE tenant_id = $1 AND entity_type = 'rfqs' AND entity_id = $2
+          AND (before::text LIKE '%' || $3 || '%' OR after::text LIKE '%' || $3 || '%')`,
+      [scope.tenantId, rfqId, text],
+    );
+    expect(rows[0]!.n).toBe('0');
+  });
 });
 
 describe('vendor quotations', () => {
