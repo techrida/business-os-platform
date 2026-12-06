@@ -361,4 +361,25 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       ]),
     ).rejects.toMatchObject(check('journal_lines_amounts_check'));
   });
+
+  it('refuses a line with both sides zero, both sides above zero, or a null side', async () => {
+    const { scope, a } = await twoAccounts();
+    await expect(post(scope, [{ accountId: a, debit: '0', credit: '0' }])).rejects.toMatchObject(
+      check('journal_lines_amounts_check'),
+    );
+    await expect(
+      post(scope, [{ accountId: a, debit: '100.00', credit: '100.00' }]),
+    ).rejects.toMatchObject(check('journal_lines_amounts_check'));
+    await expect(
+      inTx(app, scope, async (c) => {
+        const journal = await insertJournal(c, scope);
+        await c.query(
+          `INSERT INTO app.journal_lines (tenant_id, organization_id, journal_id, line_no, gl_account_id, debit_npr,
+              credit_npr, currency, amount, fx_rate, accounting_date, generation)
+            VALUES ($1, $2, $3, 1, $4, NULL, '100.00', 'NPR', '100.00', 1, $5, 1)`,
+          [scope.tenantId, scope.organizationId, journal, a, DATE],
+        );
+      }),
+    ).rejects.toMatchObject({ code: '23502' });
+  });
 });
