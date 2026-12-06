@@ -28,11 +28,15 @@ import {
   StaleSignInError,
 } from './oidc';
 import { __setRedisForTests } from './session';
-import { checkSignIn } from './api';
+import { ApiError, checkSignIn } from './api';
 
 vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({ cookies: vi.fn() }));
-vi.mock('./api', () => ({ checkSignIn: vi.fn() }));
+// The real ApiError, so the tenancy-refusal check's `instanceof` runs as in production.
+vi.mock('./api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./api')>()),
+  checkSignIn: vi.fn(),
+}));
 // Keep the real URL builders and PKCE helpers; stub only what talks to the network.
 vi.mock('openid-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('openid-client')>();
@@ -840,6 +844,55 @@ describe('completeLogin: the password check (X-C06)', () => {
       expect(stored).not.toHaveProperty('location');
     },
   );
+});
+
+// Lead ruling on X-C06 Q1: the API's tenancy layer refuses a caller with no access (no role, not active, another
+// tenant) with 403 before any route runs. That sign-in must still reach /no-access, so the check is skipped for
+// exactly those refusals; the callback then requires /v1/me to refuse too.
+describe('completeLogin: a caller the API refuses access (X-C06 Q1)', () => {
+  it.each(['no_permission', 'inactive_user'])(
+    'a tenancy 403 (%s) skips the password check and says so',
+    async (reason) => {
+      vi.mocked(checkSignIn).mockRejectedValue(
+        new ApiError(403, 'POST failed with 403', { code: 'forbidden', message: 'x', reason }),
+      );
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      try {
+        const login = await startLogin({ returnTo: '/orders' }, { authTime: NOW, id_token: 'idt' });
+        await expect(login.finish()).resolves.toMatchObject({
+          sub: 'u',
+          passwordCheckSkipped: true,
+        });
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(JSON.parse(String(warn.mock.calls[0]?.[0]))).toEqual({
+          event: 'auth.password_check_skipped',
+          reason: 'no_access',
+        });
+      } finally {
+        warn.mockRestore();
+      }
+    },
+  );
+
+  it.each([
+    [
+      'another 403 reason',
+      new ApiError(403, 'x', { code: 'forbidden', reason: 'step_up_required' }),
+    ],
+    ['a 403 without a body', new ApiError(403, 'x')],
+    ['a 401', new ApiError(401, 'x', { code: 'forbidden', reason: 'no_permission' })],
+  ])('any other refusal is rejected: %s', async (_name, error) => {
+    vi.mocked(checkSignIn).mockRejectedValue(error);
+    const login = await startLogin({ returnTo: '/orders' }, { authTime: NOW, id_token: 'idt' });
+    const err = await login.finish().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(SignInRejectedError);
+    expect((err as SignInRejectedError).reason).toBe('request_failed');
+  });
+
+  it('a fresh login records no skip', async () => {
+    const login = await startLogin({ returnTo: '/orders' }, { authTime: NOW, id_token: 'idt' });
+    await expect(login.finish()).resolves.not.toHaveProperty('passwordCheckSkipped');
+  });
 });
 
 describe('refreshTokens', () => {
