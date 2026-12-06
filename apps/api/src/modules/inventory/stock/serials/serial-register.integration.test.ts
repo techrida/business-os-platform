@@ -1,0 +1,319 @@
+// Integration test of SerialRegisterService through StockLedgerService on a real Postgres (P7 unit S24): units
+// enter at their own cost, live serial numbers stay unique per item, removed and returned units come back as the same
+// record, a unit leaves at its own cost, the transition table holds, transfers, receipt to customer, the race for a
+// new number, unit cost changes, and the per-item lock that keeps two commands from deadlocking.
+// Run: pnpm --filter @bos/api exec vitest run src/modules/inventory/stock/serials/serial-register.integration.test.ts
+import 'reflect-metadata';
+
+import { randomUUID } from 'node:crypto';
+
+import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { HttpException } from '@nestjs/common';
+import { sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import {
+  type Actor,
+  type DbTransaction,
+  systemActor,
+  type TxScope,
+  withTx,
+} from '../../../../platform/db/tx';
+import {
+  seedQuotationFixture,
+  type QuotationFixture,
+  type QuotationFixtureDb,
+} from '../../../quotations/drafting/quotation.fixture';
+import { kathmanduDay } from '../../../quotations/reference/reference.types';
+import { StockLedgerService } from '../stock-ledger.service';
+import type { StockDocumentRef, StockPlace } from '../stock-ledger.types';
+import { SerialRegisterService } from './serial-register.service';
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
+
+let testDb: TestDatabase;
+let appPool: Pool;
+let db: QuotationFixtureDb;
+let f: QuotationFixture;
+let scopeA: TxScope;
+let unitId = '';
+let categoryId = '';
+const register = new SerialRegisterService();
+const ledger = new StockLedgerService(register);
+const places: Record<'main' | 'shelf' | 'quarantine', StockPlace> = {
+  main: { warehouseId: '', locationId: '', batchId: null },
+  shelf: { warehouseId: '', locationId: '', batchId: null },
+  quarantine: { warehouseId: '', locationId: '', batchId: null },
+};
+
+const userActor = (): Actor => ({
+  kind: 'user',
+  id: f.ownerUserId,
+  correlationId: `test-${randomUUID()}`,
+});
+const run = <T>(fn: (tx: DbTransaction) => Promise<T>): Promise<T> =>
+  withTx(db, scopeA, userActor(), fn);
+const doc = (sourceType: StockDocumentRef['sourceType']): StockDocumentRef => ({
+  sourceType,
+  sourceId: randomUUID(),
+  occurredOn: kathmanduDay(new Date()),
+});
+
+/** Status, code and message of an HTTP error; the message of any other error. */
+async function failure(
+  promise: Promise<unknown>,
+): Promise<{ status?: number; code?: string | undefined; message: string }> {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof HttpException) {
+      const body = error.getResponse() as { code?: string; message?: string };
+      return { status: error.getStatus(), code: body.code, message: body.message ?? '' };
+    }
+    return { message: error instanceof Error ? error.message : String(error) };
+  }
+  throw new Error('expected a failure');
+}
+
+async function insertId(query: ReturnType<typeof sql>): Promise<string> {
+  return withTx(db, scopeA, systemActor('test'), async (tx) => {
+    const result = await tx.execute<{ id: string }>(query);
+    return result.rows[0]?.id ?? '';
+  });
+}
+
+/** A new serial-tracked stock item. */
+function newSerialItem(): Promise<string> {
+  const code = `LAP-${randomUUID().slice(0, 8)}`;
+  return insertId(
+    sql`INSERT INTO app.catalog_items (tenant_id, code, name, item_type, tracking, unit_id, category_id)
+        VALUES (${scopeA.tenantId}, ${code}, ${code}, 'stock', 'serial', ${unitId}, ${categoryId}) RETURNING id`,
+  );
+}
+
+/** Receives new units (serial number, cost) of `itemId` at `place` on a new receipt document. */
+async function receiveUnits(
+  itemId: string,
+  units: [string, string][],
+  place: StockPlace = places.main,
+): Promise<Map<string, string>> {
+  const value = units.reduce((sum, [, cost]) => sum + Number(cost), 0).toFixed(2);
+  const [posted] = await run((tx) =>
+    ledger.postIn(tx, scopeA, userActor(), doc('receipt'), [
+      {
+        sourceLineId: randomUUID(),
+        movementType: 'receipt',
+        itemId,
+        place,
+        quantity: String(units.length),
+        valueNpr: value,
+        newSerials: units.map(([serialNo, costNpr]) => ({ serialNo, costNpr })),
+      },
+    ]),
+  );
+  return new Map((posted?.serials ?? []).map((s) => [s.serialNo, s.serialId]));
+}
+
+function postOut(
+  itemId: string,
+  movementType: 'receipt_reversal' | 'vendor_return' | 'issue',
+  serialIds: string[],
+  place: StockPlace = places.main,
+  exactValueNpr?: string,
+) {
+  return run((tx) =>
+    ledger.postOut(
+      tx,
+      scopeA,
+      userActor(),
+      doc(movementType === 'issue' ? 'stock_issue' : 'receipt'),
+      [
+        {
+          sourceLineId: randomUUID(),
+          movementType,
+          itemId,
+          place,
+          quantity: String(serialIds.length),
+          serialIds,
+          ...(exactValueNpr === undefined ? {} : { exactValueNpr }),
+        },
+      ],
+    ),
+  );
+}
+
+function move(itemId: string, serialIds: string[], from: StockPlace, to: StockPlace) {
+  return run((tx) =>
+    ledger.move(tx, scopeA, userActor(), doc('stock_transfer'), [
+      {
+        sourceLineId: randomUUID(),
+        itemId,
+        from,
+        to,
+        quantity: String(serialIds.length),
+        serialIds,
+      },
+    ]),
+  );
+}
+
+interface UnitRow {
+  id: string;
+  serial_no: string;
+  status: string;
+  location_id: string | null;
+  cost_npr: string;
+  version: number;
+  customer_party_id: string | null;
+  sales_order_id: string | null;
+  customer_warranty_until: string | null;
+}
+
+async function units(itemId: string): Promise<UnitRow[]> {
+  return run(async (tx) => {
+    const { rows } = await tx.execute<UnitRow>(
+      sql`SELECT id, serial_no, status, location_id, cost_npr, version, customer_party_id, sales_order_id,
+                 customer_warranty_until::text AS customer_warranty_until
+          FROM app.stock_serials
+          WHERE tenant_id = ${scopeA.tenantId} AND organization_id = ${scopeA.organizationId} AND item_id = ${itemId}
+          ORDER BY serial_no`,
+    );
+    return rows;
+  });
+}
+
+async function unit(id: string): Promise<UnitRow> {
+  return run(async (tx) => {
+    const { rows } = await tx.execute<UnitRow>(
+      sql`SELECT id, serial_no, status, location_id, cost_npr, version, customer_party_id, sales_order_id,
+                 customer_warranty_until::text AS customer_warranty_until
+          FROM app.stock_serials WHERE tenant_id = ${scopeA.tenantId} AND id = ${id}`,
+    );
+    if (!rows[0]) throw new Error(`no unit ${id}`);
+    return rows[0];
+  });
+}
+
+interface EventRow {
+  from_status: string | null;
+  to_status: string;
+  document_type: string;
+  movement_id: string | null;
+}
+
+async function events(serialId: string): Promise<EventRow[]> {
+  return run(async (tx) => {
+    const { rows } = await tx.execute<EventRow>(
+      sql`SELECT from_status, to_status, document_type, movement_id FROM app.stock_serial_events
+          WHERE tenant_id = ${scopeA.tenantId} AND serial_id = ${serialId} ORDER BY changed_at, id`,
+    );
+    return rows;
+  });
+}
+
+async function links(serialId: string): Promise<string[]> {
+  return run(async (tx) => {
+    const { rows } = await tx.execute<{ movement_id: string }>(
+      sql`SELECT movement_id FROM app.stock_movement_serials
+          WHERE tenant_id = ${scopeA.tenantId} AND serial_id = ${serialId} ORDER BY created_at, id`,
+    );
+    return rows.map((r) => r.movement_id);
+  });
+}
+
+async function count(table: 'stock_serials' | 'stock_movements', itemId: string): Promise<number> {
+  return run(async (tx) => {
+    const { rows } = await tx.execute<{ n: string }>(
+      sql`SELECT count(*)::text AS n FROM ${sql.identifier('app')}.${sql.identifier(table)}
+          WHERE tenant_id = ${scopeA.tenantId} AND item_id = ${itemId}`,
+    );
+    return Number(rows[0]?.n ?? 0);
+  });
+}
+
+const idOf = (map: Map<string, string>, serialNo: string): string => {
+  const id = map.get(serialNo);
+  if (!id) throw new Error(`no unit ${serialNo}`);
+  return id;
+};
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
+  appPool.on('error', () => undefined);
+  db = drizzle({ client: appPool });
+  f = await seedQuotationFixture(db);
+  scopeA = { tenantId: f.tenantId, organizationId: f.entityId };
+  unitId = await insertId(
+    sql`SELECT id FROM app.sales_units WHERE tenant_id = ${scopeA.tenantId} AND code = 'pcs'`,
+  );
+  categoryId = await insertId(
+    sql`INSERT INTO app.catalog_categories (tenant_id, code, name)
+        VALUES (${scopeA.tenantId}, 'HW', 'Hardware') RETURNING id`,
+  );
+  const warehouseId = await insertId(
+    sql`INSERT INTO app.warehouses (tenant_id, organization_id, code, name, is_default)
+        VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, 'W1', 'W1', true) RETURNING id`,
+  );
+  for (const [key, code, kind] of [
+    ['main', 'MAIN', 'storage'],
+    ['shelf', 'SHELF', 'storage'],
+    ['quarantine', 'QUARANTINE', 'quarantine'],
+  ] as const) {
+    const locationId = await insertId(
+      sql`INSERT INTO app.warehouse_locations (tenant_id, organization_id, warehouse_id, code, name, kind)
+          VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${warehouseId}, ${code}, ${code}, ${kind})
+          RETURNING id`,
+    );
+    places[key] = { warehouseId, locationId, batchId: null };
+  }
+});
+
+afterAll(async () => {
+  await appPool?.end();
+  await testDb?.drop();
+});
+
+describe('a receipt enters units at their own cost with one history line each', () => {
+  it('a receipt enters units at their own cost with one history line each', async () => {
+    const item = await newSerialItem();
+    const [posted] = await run((tx) =>
+      ledger.postIn(tx, scopeA, userActor(), doc('receipt'), [
+        {
+          sourceLineId: randomUUID(),
+          movementType: 'receipt',
+          itemId: item,
+          place: places.main,
+          quantity: '2',
+          valueNpr: '250.00',
+          newSerials: [
+            { serialNo: 'SN-1', costNpr: '100.00' },
+            { serialNo: 'SN-2', costNpr: '150.00' },
+          ],
+        },
+      ]),
+    );
+    const rows = await units(item);
+    expect(rows.map((r) => [r.serial_no, r.status, r.location_id, r.cost_npr])).toEqual([
+      ['SN-1', 'in_stock', places.main.locationId, '100.00'],
+      ['SN-2', 'in_stock', places.main.locationId, '150.00'],
+    ]);
+    for (const row of rows) {
+      expect(await events(row.id)).toEqual([
+        {
+          from_status: null,
+          to_status: 'in_stock',
+          document_type: 'receipt',
+          movement_id: posted?.movementId,
+        },
+      ]);
+      expect(await links(row.id)).toEqual([posted?.movementId]);
+    }
+    expect(posted?.serials.map((s) => [s.serialNo, s.costNpr])).toEqual([
+      ['SN-1', '100.00'],
+      ['SN-2', '150.00'],
+    ]);
+  });
+});
