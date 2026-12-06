@@ -20,6 +20,7 @@
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { checkTenancy, describeViolations } from './check-tenancy.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 const GL_TABLES = [
@@ -63,5 +64,10 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       [[...GL_TABLES]],
     );
     expect(rows.filter((r) => r.oid === null).map((r) => r.name)).toEqual([]);
+  });
+
+  it('passes checkTenancy() with the strict defaults', async () => {
+    const violations = await checkTenancy(owner);
+    expect(violations, describeViolations(violations)).toEqual([]);
   });
 });
