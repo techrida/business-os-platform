@@ -76,4 +76,15 @@ describe('C18 payment contracts', () => {
       expect(schema.safeParse({ ...body, intendedInvoiceIds: ['x'] }).success).toBe(false);
     }
   });
+
+  it('the portal payment item has nine fields and a nullable rejection reason', () => {
+    expect(Object.keys(PortalPaymentListItemSchema.shape)).toHaveLength(9);
+    expect(PortalPaymentListItemSchema.safeParse(portalItem).success).toBe(true);
+    expect(
+      PortalPaymentListItemSchema.safeParse({ ...portalItem, rejectionReason: null }).success,
+    ).toBe(true);
+    const { rejectionReason: _dropped, ...withoutReason } = portalItem;
+    expect(PortalPaymentListItemSchema.safeParse(withoutReason).success).toBe(false);
+    expect(PortalPaymentListItemSchema.safeParse({ ...portalItem, extra: 1 }).success).toBe(false);
+  });
 });
