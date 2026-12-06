@@ -207,7 +207,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  pool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  pool = new Pool({ connectionString: testDb.appBypassUrl, max: 8 });
   db = drizzle({ client: pool });
 
   const tenant = await createTenantWithEntity(pool);
