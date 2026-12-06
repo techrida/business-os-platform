@@ -16,7 +16,7 @@ import {
   approvalRequests,
 } from '@bos/db';
 import Decimal from 'decimal.js';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 
 import type { AuditService } from '../../../platform/audit/audit.service';
 import type { Db, DbTransaction } from '../../../platform/db/db.module';
@@ -124,7 +124,11 @@ export async function vendorChangeQuotation(
     .where(
       scoped(scope).where(
         vendorQuotations,
-        and(eq(vendorQuotations.rfqId, po.rfqId), eq(vendorQuotations.vendorId, vendorId)),
+        and(
+          eq(vendorQuotations.rfqId, po.rfqId),
+          eq(vendorQuotations.vendorId, vendorId),
+          isNull(vendorQuotations.supersededById),
+        ),
       ),
     );
   if (quote === undefined) {
