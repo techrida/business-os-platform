@@ -72,4 +72,9 @@ describe('reminder decision', () => {
       { stepKey: 'on_due', dueOn: '2026-12-01', createTask: false },
     ]);
   });
+
+  it('masked email', () => {
+    expect(maskEmail('riya@acme.com')).toBe('r***@acme.com');
+    expect(maskEmail('x')).toBe('***');
+  });
 });
