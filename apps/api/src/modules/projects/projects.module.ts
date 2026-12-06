@@ -13,9 +13,12 @@ import { NotifyModule } from '../../platform/notify/notify.module';
 import { SettingsModule } from '../../platform/settings/settings.module';
 import { CommentsModule } from '../comments/comments.module';
 import { CommentsService } from '../comments/comments.service';
+import { SearchModule } from '../search/search.module';
+import { SearchService } from '../search/search.service';
 import { ApprovalsModule } from '../approvals/approvals.module';
 import { ApprovalsService } from '../approvals/requests.service';
 import { ProjectCommentSubject } from './project.comment-subject';
+import { PROJECT_SEARCH } from './project.search-provider';
 import { BudgetsController } from './budgets.controller';
 import { BudgetsService } from './budgets.service';
 import { HandoversController } from './handovers.controller';
@@ -27,7 +30,14 @@ import { ProjectsController } from './projects.controller';
 import { ProjectsLifecycleService } from './projects-lifecycle.service';
 
 @Module({
-  imports: [AuditModule, SettingsModule, NotifyModule, ApprovalsModule, CommentsModule],
+  imports: [
+    SearchModule,
+    AuditModule,
+    SettingsModule,
+    NotifyModule,
+    ApprovalsModule,
+    CommentsModule,
+  ],
   controllers: [HandoversController, ProjectsController, BudgetsController],
   providers: [ProjectsCaller, ProjectsLifecycleService, HandoversService, BudgetsService],
   exports: [ProjectsLifecycleService, HandoversService, BudgetsService],
@@ -38,6 +48,7 @@ export class ProjectsModule implements OnModuleInit {
     private readonly audit: AuditService,
     private readonly lifecycle: ProjectsLifecycleService,
     private readonly comments: CommentsService,
+    private readonly search: SearchService,
   ) {}
 
   /** The registry throws on a duplicate, so this runs once, when the module starts. */
@@ -45,5 +56,6 @@ export class ProjectsModule implements OnModuleInit {
     this.approvals.registerSubject(new ProjectBudgetSubject(this.lifecycle, this.audit));
     this.approvals.registerSubject(new ProjectCancellationSubject(this.lifecycle, this.audit));
     this.comments.registerSubject(new ProjectCommentSubject());
+    this.search.registerProvider(PROJECT_SEARCH);
   }
 }

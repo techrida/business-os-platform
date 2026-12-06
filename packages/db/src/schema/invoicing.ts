@@ -33,6 +33,7 @@ import { users } from './identity.js';
 import { appSchema, organizations, parties, tenants } from './platform.js';
 import { taxCodes } from './quotations.js';
 import { billingScheduleLines, salesOrders } from './sales.js';
+import { catalogItems } from './supply-catalogue.js';
 
 /** Postgres bytea as a Node Buffer (drizzle-orm 0.45 has no built-in bytea column). */
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({
@@ -304,6 +305,8 @@ export const invoiceLines = appSchema.table(
     taxable: money('taxable').notNull(),
     /** The original invoice line a credit-note line credits (0024); NULL on every other kind of line. */
     originalLineId: uuid('original_line_id'),
+    /** The catalogue item the line came from (P7 C27, 0910); null for a free-text or lump line. */
+    catalogItemId: uuid('catalog_item_id'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -345,6 +348,11 @@ export const invoiceLines = appSchema.table(
       name: 'invoice_lines_original_line_fk',
       columns: [t.tenantId, t.organizationId, t.originalLineId],
       foreignColumns: [t.tenantId, t.organizationId, t.id],
+    }),
+    foreignKey({
+      name: 'invoice_lines_catalog_item_fk',
+      columns: [t.tenantId, t.catalogItemId],
+      foreignColumns: [catalogItems.tenantId, catalogItems.id],
     }),
     index('invoice_lines_tenant_tax_code_idx').on(t.tenantId, t.taxCodeId),
     index('invoice_lines_tenant_original_line_idx').on(t.tenantId, t.originalLineId),

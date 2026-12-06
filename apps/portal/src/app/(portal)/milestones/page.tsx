@@ -4,6 +4,8 @@ import { Suspense } from 'react';
 
 import { Alert } from '@/components/portal/alert';
 import styles from '@/components/portal/page.module.css';
+import { PortalTabs } from '@/components/portal/portal-tabs';
+import { PROJECT_TABS } from '@/components/portal/project-tabs';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ApiError, getMe } from '@/lib/api';
 import {
@@ -85,6 +87,7 @@ export default async function MilestonesPage() {
       <header className={styles.head}>
         <h1 className={styles.title}>Your milestones</h1>
       </header>
+      <PortalTabs label="Projects" tabs={PROJECT_TABS} />
       {me === null && (
         <Alert tone="warning" role="status">
           We could not load your permissions, so this page is read-only. Reload the page to try

@@ -1,3 +1,4 @@
 {
-  "e2e/p7/finance/payouts.spec.ts": 150
+  "e2e/p7/finance/payouts.spec.ts": 150,
+  "e2e/p7/finance/tds.spec.ts": 60
 }

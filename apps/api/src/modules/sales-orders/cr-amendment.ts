@@ -426,6 +426,8 @@ async function increase(ctx: AmendContext, delta: Dec): Promise<StoredResult> {
   };
 
   await writeOrder(ctx, totals, newBase, newTax);
+  // 0911 freezes the lines of a confirmed order; the amendment is the one writer allowed to add one (P7 C27).
+  await tx.execute(sql`SELECT set_config('bos.order_amendment', 'on', true)`);
   await tx.insert(salesOrderLines).values({
     ...own,
     lineNo,
@@ -439,6 +441,8 @@ async function increase(ctx: AmendContext, delta: Dec): Promise<StoredResult> {
     discountAlloc: '0.00',
     taxable: money(delta),
   });
+  // Off again at once: nothing else in this transaction may change the order's lines.
+  await tx.execute(sql`SELECT set_config('bos.order_amendment', 'off', true)`);
   await tx.insert(billingScheduleLines).values({
     ...own,
     seq,

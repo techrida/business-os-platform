@@ -11,6 +11,8 @@ import {
   type AccessLevel,
   type AdminUsersQuery,
   AdminUsersPageSchema,
+  ApprovalFactsResponseSchema,
+  type ApprovalFactsResponse,
   AdminUsersSummarySchema,
   type DefaultLeadOwnerPeople,
   DefaultLeadOwnerPeopleSchema,
@@ -370,6 +372,11 @@ export function addFxRate(
 
 export function listWorkflows(session: Session): Promise<Workflow[]> {
   return requestParsed(session, 'GET', '/v1/admin/workflows', z.array(WorkflowSchema));
+}
+
+/** The facts each document type sends at submit, for the rule builder. */
+export function getWorkflowFacts(session: Session): Promise<ApprovalFactsResponse> {
+  return requestParsed(session, 'GET', '/v1/admin/workflows/facts', ApprovalFactsResponseSchema);
 }
 
 /** A new definition with version 1 as a draft. The body is strict: exactly key, name and spec. */

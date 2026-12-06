@@ -76,6 +76,15 @@ const RENDER_ATTEMPTS_SQL = readFileSync(
   .filter((line) => line.startsWith('ALTER TABLE "app"."quotation_versions"'))
   .join('\n');
 
+/** 0530 adds is_example and signoff_id (with its foreign key) to tax_codes; its withholding_codes lines are not ours. */
+const TAX_CODE_FLAGS_SQL = readFileSync(
+  new URL('../migrations/0530_tax_code_example_flags.sql', import.meta.url),
+  'utf8',
+)
+  .split('\n')
+  .filter((line) => line.startsWith('ALTER TABLE "app"."tax_codes"'))
+  .join('\n');
+
 /** 0860 (C09) adds the three terms-facts columns, their checks and their own freeze trigger. */
 const TERMS_FACTS_SQL = readFileSync(
   new URL('../migrations/0860_quotation_terms_facts.sql', import.meta.url),
@@ -241,6 +250,7 @@ ${DOCUMENT_STYLE_SQL}
 ${TERMS_SQL}
 ${DEPARTMENT_SQL}
 ${RENDER_ATTEMPTS_SQL}
+${TAX_CODE_FLAGS_SQL}
 ${TERMS_FACTS_SQL}
 ${TEMPLATE_SQL}
 ${PAYMENT_TERM_SNAPSHOT_SQL}`);
@@ -402,6 +412,17 @@ ${PAYMENT_TERM_SNAPSHOT_SQL}`);
     );
     expect(DOCUMENT_STYLE_SQL).toContain(
       `NEW."document_style" IS NOT NULL AND OLD."status" IN ('draft', 'returned')`,
+    );
+  });
+
+  it('adds is_example and signoff_id to tax_codes in 0530', () => {
+    expect(TAX_CODE_FLAGS_SQL).toContain(
+      'ALTER TABLE "app"."tax_codes" ADD CONSTRAINT "tax_codes_signoff_fk"',
+    );
+    const config = getTableConfig(taxCodes);
+    expect(config.foreignKeys.map((fk) => fk.getName())).toContain('tax_codes_signoff_fk');
+    expect(config.columns.map((c) => c.name)).toEqual(
+      expect.arrayContaining(['is_example', 'signoff_id']),
     );
   });
 

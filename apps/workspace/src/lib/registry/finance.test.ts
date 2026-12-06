@@ -12,6 +12,7 @@ const TAB_IDS = [
   'finance.payments.due',
   'finance.payments.aging',
   'finance.payments.batches',
+  'finance.tax.tds',
   'finance.bank.accounts',
   'finance.bank.statements',
   'finance.bank.reconciliations',
@@ -42,8 +43,8 @@ describe('Finance registry rows (F00)', () => {
       expect(row.phase, row.id).toBe('later');
       expect(row.group, row.id).toBe('finance');
     }
-    // Shipped since: Vendor payments (F11).
-    const shipped = new Set(['finance.payments.vendor']);
+    // Shipped since: Vendor payments (F11) and Tax > TDS (F20); every other row waits for its unit.
+    const shipped = new Set(['finance.payments.vendor', 'finance.tax.tds']);
     for (const row of [...FINANCE_NAV_TABS, ...FINANCE_SETTINGS])
       expect(row.ready, row.id).toBe(shipped.has(row.id));
     for (const row of [...FINANCE_NAV, ...FINANCE_NAV_TABS]) expect(row.id).toMatch(/^finance\./);

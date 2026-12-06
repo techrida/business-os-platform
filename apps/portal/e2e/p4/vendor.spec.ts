@@ -28,9 +28,9 @@ if (storageState) test.use({ storageState, baseURL: base });
 // label elsewhere, so this checks only what no vendor page should ever show.
 const INTERNAL = /\b(score|comparison|variance|ledger|cost centre|budget)\b/i;
 
-test('the vendor home shows the account status and the onboarding checklist', async ({ page }) => {
-  await page.goto('/vendor');
-  await expect(page.getByRole('heading', { level: 1, name: 'Your account' })).toBeVisible();
+test('the vendor account shows the status and the onboarding checklist', async ({ page }) => {
+  await page.goto('/vendor/account');
+  await expect(page.getByRole('heading', { level: 1, name: 'Account' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Onboarding checklist' })).toBeVisible();
   await expect(page.getByRole('banner')).toContainText('Vendor portal');
   expect(await page.locator('main').innerText()).not.toMatch(INTERNAL);
@@ -83,7 +83,7 @@ test.describe('a vendor still in onboarding', () => {
   test('sees onboarding only, and the orders page shows the no-access notice', async ({ page }) => {
     await page.goto('/vendor');
     const nav = page.getByRole('navigation', { name: 'Vendor portal' });
-    await expect(nav.getByRole('link', { name: 'Onboarding' })).toBeVisible();
+    await expect(nav.getByRole('link', { name: 'Home' })).toBeVisible();
     await expect(nav.getByRole('link', { name: 'Purchase orders' })).toHaveCount(0);
     await page.goto('/vendor/purchase-orders');
     await expect(

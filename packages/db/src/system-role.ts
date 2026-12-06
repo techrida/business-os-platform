@@ -28,6 +28,8 @@ export const SYSTEM_ROLE_SELECT_TABLES: readonly string[] = [
  */
 export const SYSTEM_ROLE_SELECT_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   'app.document_versions': ['id', 'tenant_id'],
+  // The inbound route finds which tenant and entity own a connection (InboundOwnerLookup, X-S06).
+  'app.integration_connections': ['id', 'tenant_id', 'organization_id', 'adapter_key'],
 };
 
 export type SystemRoleCheck =

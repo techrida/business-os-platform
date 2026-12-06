@@ -165,6 +165,15 @@
   line-height: var(--line-height-body-small);
 }
 
+/* A nested all/any group of the rule builder: indented, with a quiet rule on the left. */
+.conditionGroup {
+  display: grid;
+  gap: var(--spacing-content-gap);
+  min-width: 0;
+  padding-left: 16px;
+  border-left: var(--border-width-thin) solid var(--border-default);
+}
+
 .rowActions {
   display: flex;
   flex-wrap: wrap;

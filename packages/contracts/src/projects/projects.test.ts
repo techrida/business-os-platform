@@ -517,6 +517,41 @@ describe('milestones (D-P5-06, carry-forward 5)', () => {
       }).success,
     ).toBe(false);
   });
+
+  it("a plain order's delivery names no project or milestone", () => {
+    const base = {
+      salesOrderId: id(1),
+      scheduleLineSeq: 2,
+      projectId: id(2),
+      milestoneId: id(3),
+      idempotencyKey: 'ms-3-uat',
+    };
+    const plain = {
+      ...base,
+      projectId: null,
+      milestoneId: null,
+      trigger: 'delivery_acknowledged',
+      evidenceDocumentIds: [id(4)],
+      waiverApprovalRequestId: null,
+    };
+    expect(milestones.MarkBillableFromDeliverySchema.safeParse(plain).success).toBe(true);
+    expect(
+      milestones.MarkBillableFromDeliverySchema.safeParse({ ...plain, projectId: id(2) }).success,
+    ).toBe(false);
+    expect(
+      milestones.MarkBillableFromDeliverySchema.safeParse({
+        ...base,
+        milestoneId: null,
+        trigger: 'milestone_sign_off',
+        evidenceDocumentIds: [id(4)],
+        waiverApprovalRequestId: null,
+      }).success,
+    ).toBe(false);
+    expect(
+      milestones.MarkBillableFromDeliverySchema.safeParse({ ...plain, evidenceDocumentIds: [] })
+        .success,
+    ).toBe(false);
+  });
 });
 
 describe('timesheets and cost rates (D-P5-03, D-P5-07, D-P5-11)', () => {

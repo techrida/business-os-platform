@@ -16,6 +16,7 @@ import {
   recordQuotation,
   scoreQuotation,
 } from '@/lib/api-rfqs';
+import { removeRfqAttachment, reviseQuotation } from '@/lib/api-rfq-attachments';
 import { requireStaffSession } from '@/lib/bff';
 import { when } from '@/lib/kernel-format';
 import { getPermissionCheck } from '@/lib/live-permissions';
@@ -119,12 +120,15 @@ export async function recordQuotationAction(
   }
   const parsed = parseQuoteValues(quoteValuesFromForm(form));
   if (!parsed.ok) return { key, errors: parsed.errors };
+  const revises = text(form, 'revisesQuotationId');
+  const revise = parsed.mode === 'record' && isGuid(revises);
 
   try {
     if (parsed.mode === 'convert') await convertSubmission(session, rfqId, parsed.data, key);
+    else if (revise) await reviseQuotation(session, rfqId, revises, parsed.data, key);
     else await recordQuotation(session, rfqId, parsed.data, key);
   } catch (err) {
-    const f = rfqFailure(err, parsed.mode);
+    const f = rfqFailure(err, revise ? 'revise' : parsed.mode);
     return {
       key: keyAfter(f, key),
       errors: {},
@@ -134,7 +138,7 @@ export async function recordQuotationAction(
   }
   revalidatePath('/procurement/rfqs');
   revalidatePath(`/procurement/rfqs/${rfqId}`);
-  redirect(`/procurement/rfqs/${encodeURIComponent(rfqId)}?quoted=1`);
+  redirect(`/procurement/rfqs/${encodeURIComponent(rfqId)}?${revise ? 'revised' : 'quoted'}=1`);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -315,4 +319,35 @@ export async function extendDeadlineAction(
     count: prev.count + 1,
     saved: `Deadline extended to ${when(deadline)}. Invited vendors can send quotations until then.`,
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Files for vendors (unit S03)
+// ---------------------------------------------------------------------------------------------
+
+export interface RfqFileState {
+  key: string;
+  error?: string;
+  saved?: true;
+}
+
+/** Un-shares one file of an open RFQ. A file of the purchase request stays on the request. */
+export async function removeRfqFileAction(
+  prev: RfqFileState,
+  form: FormData,
+): Promise<RfqFileState> {
+  const rfqId = text(form, 'rfqId');
+  const attachmentId = text(form, 'attachmentId');
+  const key = keyOf(form);
+  if (!isGuid(rfqId) || !isGuid(attachmentId)) return { key: prev.key, error: INCOMPLETE };
+  const session = await requireStaffSession(`/procurement/rfqs/${rfqId}`);
+  if (!rfqGrants(await getPermissionCheck(session)).sourcing) return { key, error: NO_SOURCING };
+  try {
+    await removeRfqAttachment(session, rfqId, attachmentId, key);
+  } catch (err) {
+    const f = rfqFailure(err, 'files');
+    return { key: keyAfter(f, key), error: f.message };
+  }
+  revalidatePath(`/procurement/rfqs/${rfqId}`);
+  return { key: randomUUID(), saved: true };
 }
