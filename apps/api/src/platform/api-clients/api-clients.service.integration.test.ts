@@ -237,3 +237,64 @@ describe('create', () => {
   });
 });
 
+describe('revoke', () => {
+  it('S4 revoke closes the client, bumps access and deactivates the machine', async () => {
+    const w = await world();
+    const created = await w.service.create(w.scope, w.actor, randomUUID(), body());
+    const before = await authzVersion(w.scope.tenantId);
+
+    const revoked = await w.service.revokeCommand(
+      w.scope,
+      w.actor,
+      randomUUID(),
+      created.client.id,
+    );
+
+    expect(revoked.status).toBe('revoked');
+    expect(revoked.revokedAt).not.toBeNull();
+    const { rows } = await owner.query<{ status: string; revoked_by: string }>(
+      'SELECT status, revoked_by FROM app.api_clients WHERE id = $1',
+      [created.client.id],
+    );
+    expect(rows).toEqual([{ status: 'revoked', revoked_by: w.founderId }]);
+    expect(await authzVersion(w.scope.tenantId)).toBeGreaterThan(before);
+    expect(w.zitadel.deactivateUser).toHaveBeenCalledWith(w.machineId);
+    const { rows: audit } = await owner.query<{ n: string }>(
+      `SELECT count(*) AS n FROM audit.audit_events
+        WHERE tenant_id = $1 AND action = 'api_clients.revoke' AND entity_id = $2`,
+      [w.scope.tenantId, created.client.id],
+    );
+    expect(Number(audit[0]?.n)).toBe(1);
+  });
+
+  it("S5 revoking twice is 409; another company's client is 404", async () => {
+    const w = await world();
+    const created = await w.service.create(w.scope, w.actor, randomUUID(), body());
+    await w.service.revokeCommand(w.scope, w.actor, randomUUID(), created.client.id);
+
+    const twice = await rejection(
+      w.service.revokeCommand(w.scope, w.actor, randomUUID(), created.client.id),
+    );
+    expect(twice).toBeInstanceOf(ConflictException);
+    expect((twice as ConflictException).getResponse()).toMatchObject({
+      message: 'This API client is not active.',
+    });
+
+    const second = randomUUID();
+    await owner.query(
+      `INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
+       VALUES ($1, $2, $1, $3, $3, $3, false)`,
+      [second, w.scope.tenantId, `E-${second}`],
+    );
+    const foreign = await rejection(
+      w.service.revokeCommand(
+        { tenantId: w.scope.tenantId, organizationId: second },
+        w.actor,
+        randomUUID(),
+        created.client.id,
+      ),
+    );
+    expect(foreign).toBeInstanceOf(NotFoundException);
+  });
+});
+
