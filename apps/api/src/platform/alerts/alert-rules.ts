@@ -220,8 +220,116 @@ export class AlertRuleEvaluator {
   ) {}
 
   /** One run over every tenant. `now` is a parameter so tests need no waiting. */
-  tick(_now: Date = new Date()): Promise<AlertTickResult> {
-    throw new Error('not implemented');
+  async tick(now: Date = new Date()): Promise<AlertTickResult> {
+    const nowMs = now.getTime();
+    const nowSec = Math.floor(nowMs / 1000);
+    const today = Math.floor(nowSec / 86_400);
+
+    // The shared part, read once and outside any transaction.
+    const queues = await this.queueCounts.read(nowMs);
+    for (const q of queues) {
+      this.gauges.setQueueJobs(q.queue, 'waiting', q.waiting);
+      this.gauges.setQueueJobs(q.queue, 'active', q.active);
+      this.gauges.setQueueJobs(q.queue, 'delayed', q.delayed);
+      this.gauges.setQueueJobs(q.queue, 'failed', q.failed);
+    }
+    const backlogSince: Record<string, number> = {};
+    try {
+      for (const q of queues) {
+        if (q.waiting > QUEUE_BACKLOG_THRESHOLD)
+          backlogSince[q.queue] = await this.store.markSince('queue.backlog', q.queue, nowSec);
+        else await this.store.clearSince('queue.backlog', q.queue);
+      }
+    } catch {
+      this.logger.warn('alert store unavailable; queue backlog times not read');
+    }
+    const backupLastSuccessSeconds: Record<BackupKind, number | null> = {
+      database: null,
+      files: null,
+    };
+    for (const kind of BACKUP_KINDS) {
+      const value = await this.store.backupLastSuccess(kind).catch(() => null);
+      backupLastSuccessSeconds[kind] = value;
+      if (value !== null) this.gauges.setBackupLastSuccess(kind, value);
+    }
+    const lastHeartbeatSeconds = this.metrics.lastHeartbeatSeconds;
+
+    let occurrences = 0;
+    let sent = 0;
+    const outboxTotals: Record<OutboxStatus, number> = { pending: 0, sending: 0, sent: 0, dead: 0 };
+    let oldestMax = 0;
+    let filesTotal = 0;
+    /** The database size of the last tenant read; null when no tenant was read. */
+    const database: { bytes: number | null } = { bytes: null };
+
+    const result = await this.tenants.forEachTenant(ALERTS_JOB_PREFIX, async (scope, actor) => {
+      const reading = await this.tenants.runInTenant(
+        scope,
+        actor,
+        (tx) => readTenant(tx, scope.tenantId),
+        READ_ONLY,
+      );
+
+      // Size samples after the transaction, never inside it (no network call in a transaction).
+      let databaseWeekAgo: number | null = null;
+      let filesWeekAgo: number | null = null;
+      try {
+        const filesSeries = fileStoreSizeSeries(scope.tenantId);
+        await this.store.recordSizeSample(DATABASE_SIZE_SERIES, today, reading.databaseBytes);
+        await this.store.recordSizeSample(filesSeries, today, reading.fileBytes);
+        const from = today - GROWTH_WINDOW_DAYS - 6;
+        databaseWeekAgo = await this.store.sizeSampleOnOrAfter(DATABASE_SIZE_SERIES, from);
+        filesWeekAgo = await this.store.sizeSampleOnOrAfter(filesSeries, from);
+      } catch {
+        databaseWeekAgo = null;
+        filesWeekAgo = null;
+      }
+
+      const snapshot: OpsSnapshot = {
+        nowMs,
+        startedAtMs: this.startedAtMs,
+        lastHeartbeatSeconds,
+        queues,
+        backlogSince,
+        backupLastSuccessSeconds,
+        outbox: reading.outbox,
+        oldestPendingSeconds: reading.oldestPendingSeconds,
+        recentDead: reading.recentDead,
+        databaseSizeBytes: reading.databaseBytes,
+        databaseSizeBytesWeekAgo: databaseWeekAgo,
+        fileStoreSizeBytes: reading.fileBytes,
+        fileStoreSizeBytesWeekAgo: filesWeekAgo,
+      };
+      const list = evaluateRules(snapshot);
+      const report = monthlySizeReport(snapshot);
+      if (report !== null) list.push(report);
+
+      for (const occurrence of list) {
+        occurrences += 1;
+        const { sent: ok } = await this.alerts.raise(scope, {
+          ...occurrence,
+          correlationId: actor.correlationId,
+        });
+        if (ok) sent += 1;
+      }
+
+      for (const status of OUTBOX_STATUSES) outboxTotals[status] += reading.outbox[status];
+      oldestMax = Math.max(oldestMax, reading.oldestPendingSeconds ?? 0);
+      filesTotal += reading.fileBytes;
+      database.bytes = reading.databaseBytes;
+    });
+
+    for (const status of OUTBOX_STATUSES) this.gauges.setOutboxRows(status, outboxTotals[status]);
+    this.gauges.setOutboxOldestPendingSeconds(oldestMax);
+    this.gauges.setFileStoreSizeBytes(filesTotal);
+    if (database.bytes !== null) this.gauges.setDatabaseSizeBytes(database.bytes);
+
+    return {
+      tenants: result.tenants,
+      occurrences,
+      sent,
+      failedTenants: result.failed.length,
+    };
   }
 }
 
