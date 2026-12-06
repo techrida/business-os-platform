@@ -10,6 +10,7 @@ import {
 } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import { ErrorBodySchema } from '@bos/contracts';
 import { Redis } from 'ioredis';
 import * as client from 'openid-client';
 import { z } from 'zod';
@@ -200,15 +201,17 @@ export class SignInRejectedError extends Error {
 /** The API's tenancy-layer refusals: a caller with no role, not active, or of another tenant, refused before any route. */
 const TENANCY_REFUSALS: ReadonlySet<unknown> = new Set(['no_permission', 'inactive_user']);
 
-/** A 403 `forbidden` with one of TENANCY_REFUSALS: the same refusal /v1/me gives a caller with no access. */
+/**
+ * A 403 `forbidden` with one of TENANCY_REFUSALS, in the API's error envelope (ErrorBodySchema): the same refusal
+ * /v1/me gives a caller with no access.
+ */
 function isTenancyRefusal(err: unknown): boolean {
   if (!(err instanceof ApiError) || err.status !== 403) return false;
-  const body = err.body as { code?: unknown; reason?: unknown } | null | undefined;
+  const parsed = ErrorBodySchema.safeParse(err.body);
   return (
-    typeof body === 'object' &&
-    body !== null &&
-    body.code === 'forbidden' &&
-    TENANCY_REFUSALS.has(body.reason)
+    parsed.success &&
+    parsed.data.error.code === 'forbidden' &&
+    TENANCY_REFUSALS.has(parsed.data.error.reason)
   );
 }
 
