@@ -2,11 +2,12 @@
 // tamper-evident" (ADR 0020): once a UTC month has closed, each tenant's chain for that month is verified
 // and its tail (last seq + last hash) is written to audit.chain_seals by the SECURITY DEFINER function
 // audit.seal(). bos_app has no right on chain_seals, so the function is the only way in.
-import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
 import { type Job, Queue } from 'bullmq';
 import { sql } from 'drizzle-orm';
 
+import { SYSTEM_DB, type SystemDb } from '../db/system-db';
 import { TenantRunner } from '../db/tenant-run';
 
 export const AUDIT_QUEUE = 'audit';
@@ -50,7 +51,11 @@ export interface SealRunResult {
 export class SealProcessor extends WorkerHost {
   private readonly logger = new Logger(SealProcessor.name);
 
-  constructor(private readonly tenants: TenantRunner) {
+  constructor(
+    private readonly tenants: TenantRunner,
+    // Every tenant id, read past row-level security: a tenant forEachTenant cannot visit must still fail the job.
+    @Inject(SYSTEM_DB) private readonly systemDb: SystemDb,
+  ) {
     super();
   }
 

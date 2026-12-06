@@ -23,6 +23,7 @@ export const SYSTEM_DB_IMPORTERS = [
   'apps/api/src/platform/tenancy/idp-org-resolver.ts',
   'apps/api/src/platform/notify/bounce.store.ts',
   'apps/api/src/platform/documents/documents.service.ts',
+  'apps/api/src/platform/audit/seal.processor.ts',
 ];
 
 const DRIVER_MESSAGE =

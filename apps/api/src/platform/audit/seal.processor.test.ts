@@ -7,10 +7,20 @@ import { PgDialect } from 'drizzle-orm/pg-core';
 import { type Job, type Queue } from 'bullmq';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { SystemDb } from '../db/system-db';
 import { FAKE_SCOPE_A, FAKE_SCOPE_B, fakeTenantRunner } from '../db/test/fake-tenant-runner';
 import { AUDIT_SEAL_JOB, SealProcessor, SealScheduler, previousUtcMonth } from './seal.processor';
 
 const job = (name: string): Job => ({ name }) as Job;
+
+/** A SYSTEM_DB whose tenant list is `ids`. */
+function systemDbOf(ids: readonly string[]) {
+  return {
+    select: () => ({ from: () => Promise.resolve(ids.map((id) => ({ id }))) }),
+  } as unknown as SystemDb;
+}
+
+const BOTH = systemDbOf([FAKE_SCOPE_A.tenantId, FAKE_SCOPE_B.tenantId]);
 
 /** A runner over tenants A and B whose transaction answers audit.seal with `execute`. */
 function sealRunner(execute: ReturnType<typeof vi.fn>) {
@@ -39,7 +49,7 @@ describe('SealProcessor', () => {
     const execute = vi.fn().mockResolvedValue({ rows: [{ sealed: true, last_seq: '1' }] });
     const { runner, runs, jobs } = sealRunner(execute);
 
-    const result = await new SealProcessor(runner).process(job(AUDIT_SEAL_JOB));
+    const result = await new SealProcessor(runner, BOTH).process(job(AUDIT_SEAL_JOB));
 
     expect(result).toEqual({
       month: previousUtcMonth(new Date()),
@@ -65,7 +75,7 @@ describe('SealProcessor', () => {
     const execute = vi.fn().mockResolvedValue({ rows: [{ sealed: false, last_seq: null }] });
     const { runner } = sealRunner(execute);
 
-    const result = await new SealProcessor(runner).process(job(AUDIT_SEAL_JOB));
+    const result = await new SealProcessor(runner, BOTH).process(job(AUDIT_SEAL_JOB));
 
     expect(result).toMatchObject({ sealed: 0, alreadySealed: 2 });
   });
@@ -77,15 +87,27 @@ describe('SealProcessor', () => {
       .mockResolvedValue({ rows: [{ sealed: true, last_seq: '1' }] });
     const { runner } = sealRunner(execute);
 
-    await expect(new SealProcessor(runner).process(job(AUDIT_SEAL_JOB))).rejects.toThrow(
+    await expect(new SealProcessor(runner, BOTH).process(job(AUDIT_SEAL_JOB))).rejects.toThrow(
       /^audit seal \d{4}-\d{2}-01: 1 of 2 tenant\(s\) failed: 00000000-0000-4000-8000-00000000000a: chain broken$/,
+    );
+    expect(execute).toHaveBeenCalledTimes(2);
+  });
+
+  it('E5 a tenant forEachTenant cannot visit (no default entity) fails the job; the others still seal', async () => {
+    const execute = vi.fn().mockResolvedValue({ rows: [{ sealed: true, last_seq: '1' }] });
+    const { runner } = sealRunner(execute);
+    const orphan = '00000000-0000-4000-8000-00000000000c';
+    const all = systemDbOf([FAKE_SCOPE_A.tenantId, FAKE_SCOPE_B.tenantId, orphan]);
+
+    await expect(new SealProcessor(runner, all).process(job(AUDIT_SEAL_JOB))).rejects.toThrow(
+      /^audit seal \d{4}-\d{2}-01: 1 of 3 tenant\(s\) failed: 00000000-0000-4000-8000-00000000000c: tenant has no default entity$/,
     );
     expect(execute).toHaveBeenCalledTimes(2);
   });
 
   it('E4 an unknown job name fails', async () => {
     const { runner } = sealRunner(vi.fn());
-    await expect(new SealProcessor(runner).process(job('audit.other'))).rejects.toThrow(
+    await expect(new SealProcessor(runner, BOTH).process(job('audit.other'))).rejects.toThrow(
       'Unknown audit job: audit.other',
     );
   });
