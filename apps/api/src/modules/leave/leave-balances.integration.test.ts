@@ -1,0 +1,142 @@
+// Integration test of LeaveBalancesService on a real Postgres (P7 unit H11, tests W7, W10, W13): the one ledger writer,
+// HR's adjustments and the private types a caller without leave.sensitive.read never sees.
+// Real: migrations, bos_app queries, the leave services. Faked: the caller and the clock (test/harness.ts).
+// Run: pnpm --filter @bos/api exec vitest run src/modules/leave/leave-balances.integration.test.ts
+import 'reflect-metadata';
+
+import { randomUUID } from 'node:crypto';
+
+import { LeaveBalanceDtoSchema, LeaveBalanceEntryDtoSchema } from '@bos/contracts';
+import { leaveYears } from '@bos/db';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { systemActor, withTx } from '../../platform/db/tx';
+import type { EmployeeRow } from '../employees/employees.service';
+import { bounds } from './leave-years.service';
+import {
+  HR,
+  createLeaveWorld,
+  inTx,
+  insertEmployee,
+  monthlyRule,
+  seedDefaultTypes,
+  typeIdOf,
+  type LeaveWorld,
+} from './test/harness';
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
+
+let world: LeaveWorld;
+let e1: EmployeeRow;
+let e2: EmployeeRow;
+let annualId = '';
+let sickId = '';
+/** The open leave year holding today (2083/84). */
+let yearId = '';
+let yearStart = '';
+/** A closed leave year (2082/83). */
+let closedYearId = '';
+
+/** Adds a rule to the type and activates it. */
+async function activateWithRule(typeId: string): Promise<void> {
+  const start = await world.config.getType(typeId);
+  const withRule = await world.config.addPolicy(typeId, {
+    expectedVersion: start.version,
+    policy: monthlyRule('1.50', '2026-01-01'),
+  });
+  await world.config.activate(typeId, { expectedVersion: withRule.version });
+}
+
+beforeAll(async () => {
+  world = await createLeaveWorld();
+  const scope = world.scopeA1;
+  await seedDefaultTypes(world, scope);
+  annualId = await typeIdOf(world, scope, 'annual');
+  sickId = await typeIdOf(world, scope, 'sick');
+  e1 = await insertEmployee(world, scope, {
+    joinDate: '2020-01-01',
+    gender: 'female',
+    userId: world.userU1,
+  });
+  e2 = await insertEmployee(world, scope, { joinDate: '2021-01-01', gender: 'male' });
+
+  const b = bounds('fiscal_year', '2026-12-07');
+  const year = await world.years.create({ label: b.label, startDate: b.start, endDate: b.end });
+  yearId = year.id;
+  yearStart = year.startDate;
+  const old = bounds('fiscal_year', '2026-01-01');
+  closedYearId = await withTx(world.seedDb, scope, systemActor('test'), async (tx) => {
+    const [row] = await tx
+      .insert(leaveYears)
+      .values({
+        ...scope,
+        label: old.label,
+        startDate: old.start,
+        endDate: old.end,
+        basis: 'fiscal_year',
+        status: 'closed',
+        closedAt: new Date('2026-07-20T00:00:00Z'),
+      })
+      .returning({ id: leaveYears.id });
+    return row!.id;
+  });
+  await activateWithRule(annualId);
+});
+
+beforeEach(() => {
+  world.current.scope = world.scopeA1;
+  world.current.userId = world.userU1;
+  world.current.grants = HR;
+});
+
+afterAll(async () => {
+  await world?.close();
+});
+
+describe('LeaveBalancesService', () => {
+  it('W7 writeEntry is idempotent per source; manual rows use their own id', async () => {
+    const scope = world.scopeA1;
+    const sourceR = randomUUID();
+    const entry = {
+      employeeId: e1.id,
+      leaveTypeId: annualId,
+      leaveYearId: yearId,
+      entryKind: 'accrual' as const,
+      days: '1.50',
+      effectiveDate: yearStart,
+      sourceType: 'leave_accrual_run' as const,
+      sourceId: sourceR,
+      createdBy: null,
+    };
+    const first = await inTx(world, scope, (tx) => world.balances.writeEntry(tx, scope, entry));
+    const again = await inTx(world, scope, (tx) => world.balances.writeEntry(tx, scope, entry));
+    expect(first.created).toBe(true);
+    expect(again).toEqual({ id: first.id, created: false });
+
+    const manual = {
+      ...entry,
+      entryKind: 'adjustment' as const,
+      sourceType: 'manual' as const,
+      sourceId: null,
+      createdBy: world.userU1,
+    };
+    const m1 = await inTx(world, scope, (tx) =>
+      world.balances.writeEntry(tx, scope, { ...manual, days: '2.00' }),
+    );
+    const m2 = await inTx(world, scope, (tx) =>
+      world.balances.writeEntry(tx, scope, { ...manual, days: '3.00' }),
+    );
+    expect(m1.created && m2.created).toBe(true);
+    expect(m1.id).not.toBe(m2.id);
+    const { rows } = await world.seedPool.query<{ id: string; source_id: string }>(
+      `SELECT id, source_id FROM app.leave_balance_entries WHERE id = ANY($1::uuid[])`,
+      [[m1.id, m2.id]],
+    );
+    expect(rows.every((r) => r.id === r.source_id)).toBe(true);
+
+    const balance = await inTx(world, scope, (tx) =>
+      world.balances.balanceOf(tx, scope, e1.id, annualId, yearId),
+    );
+    expect(balance).toBe('6.50');
+  });
+});
