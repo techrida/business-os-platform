@@ -639,4 +639,48 @@ describe('recordPosting and the period of its accounting date', () => {
     expect(replay.created).toBe(false);
     expect(replay.accountingDate).toBe('2026-07-20');
   });
+
+  it.each(['none', 'setup', 'trial', 'live'] as const)(
+    'refuses a date no period covers once the entity has a period, in every books state (%s)',
+    async (state) => {
+      const w = await newWorld();
+      const { userId } = await periods(w, ['open', 'open']);
+      if (state !== 'none') await books(w, state, '2026-07-17', userId);
+      const e = v2({ accountingDate: '2026-09-17' });
+      const refused = record(w, e);
+      expect(await codeOf(refused)).toBe('period_not_set_up');
+      expect(await detailsOf(refused)).toEqual({ accountingDate: '2026-09-17' });
+      expect(await eventsOf(w, e.sourceId)).toEqual([]);
+      expect((await record(w, v2({ accountingDate: '2026-08-20' }))).created).toBe(true);
+    },
+  );
 });
+
+/** The entity's gl_books row in `state`; live books also get an opener (gl_books_live_check). */
+async function books(
+  w: World,
+  state: 'setup' | 'trial' | 'live',
+  booksStartDate: string,
+  userId: string,
+): Promise<void> {
+  await inTx(w, (tx) =>
+    tx.insert(glBooks).values({
+      ...w.scope,
+      state,
+      booksStartDate,
+      ...(state === 'live' ? { openedAt: new Date(), openedBy: userId } : {}),
+    }),
+  );
+}
+
+/** The posting events of the world's tenant with this source id. */
+async function eventsOf(w: World, sourceId: string) {
+  return inTx(w, (tx) =>
+    tx
+      .select()
+      .from(postingEvents)
+      .where(
+        and(eq(postingEvents.tenantId, w.scope.tenantId), eq(postingEvents.sourceId, sourceId)),
+      ),
+  );
+}
