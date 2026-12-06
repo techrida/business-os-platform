@@ -51,6 +51,12 @@ export const RfqDtoSchema = z.object({
   recommendedQuotationId: z.guid().nullable(),
   fewerThanThreeReason: z.string().nullable(),
   recommendationRationale: z.string().nullable(),
+  /** S06: what the quote rule applied at recommendation; null before. */
+  minQuotesApplied: z.number().int().nullable().optional(),
+  quoteExemptionNpr: money.nullable().optional(),
+  emergencyVendorRationale: z.string().nullable().optional(),
+  /** S06: the exemption amount in force now; sent by the RFQ detail read only. */
+  quoteExemptBelowNpr: money.nullable().optional(),
   commitmentApprovalRequestId: z.guid().nullable(),
   version: z.number().int().min(1),
 });
