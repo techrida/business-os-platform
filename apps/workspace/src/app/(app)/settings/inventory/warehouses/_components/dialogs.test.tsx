@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { click, mountForm } from '@/test/form-interactions';
+import { click, mountForm, settle, submit } from '@/test/form-interactions';
 
 vi.mock('server-only', () => ({}));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
@@ -91,5 +91,40 @@ describe('warehouse dialogs', () => {
     );
     expect(fixed.container.innerHTML).toBe('');
     await fixed.unmount();
+  });
+
+  it('keeps a multi-line address in Edit, and keeps "make default" ticked after a refused save', async () => {
+    const edit = await mountForm(
+      <WarehouseDialog
+        mode="edit"
+        warehouse={{
+          id: ID,
+          code: 'WH2',
+          name: 'Two',
+          address: { line: 'Building 1\nDock 2', city: 'Kathmandu', country: 'NP' },
+          isDefault: false,
+          version: 1,
+        }}
+      />,
+    );
+    await click(button('Edit'));
+    const line = document.querySelector('[name="line"]');
+    expect(line).toBeInstanceOf(HTMLTextAreaElement);
+    expect(new FormData(document.querySelector('form')!).get('line')).toBe('Building 1\nDock 2');
+    await edit.unmount();
+    document.body.innerHTML = '';
+
+    const create = await mountForm(<WarehouseDialog mode="create" />);
+    await click(button('Add warehouse'));
+    const box = () => document.querySelector('button[role="checkbox"]');
+    await click(box());
+    expect(box()?.getAttribute('aria-checked')).toBe('true');
+    // No code or name: the action refuses before calling the API, and React resets the form.
+    await submit(document.body);
+    await settle();
+    expect(document.body.textContent).toContain('Enter a code.');
+    expect(box()?.getAttribute('aria-checked')).toBe('true');
+    expect(new FormData(document.querySelector('form')!).get('isDefault')).toBe('on');
+    await create.unmount();
   });
 });

@@ -26,7 +26,7 @@ const {
   updateLocationAction,
   updateWarehouseAction,
 } = await import('./actions');
-const { DUPLICATE_WAREHOUSE_CODE } = await import('./copy');
+const { DUPLICATE_LOCATION_CODE, DUPLICATE_WAREHOUSE_CODE } = await import('./copy');
 const { IDLE } = await import('../../action-state');
 
 const ID = '11111111-1111-4111-8111-111111111111';
@@ -107,5 +107,39 @@ describe('warehouse settings actions', () => {
     for (const call of guard.requireSection.mock.calls) {
       expect(call[0]).toBe('inventory-warehouses');
     }
+  });
+
+  it('puts only a used code under the code field, not a warehouse retired meanwhile', async () => {
+    api.createWarehouseLocation.mockRejectedValue(
+      new ApiError(409, 'POST failed', {
+        error: {
+          code: 'invalid_transition',
+          message: 'This warehouse is retired',
+          correlationId: 'c',
+        },
+      }),
+    );
+    const retired = await createLocationAction(
+      IDLE,
+      form({ warehouseId: ID, code: 'S1', name: 'Shelf' }),
+    );
+    expect(retired.status).toBe('error');
+    expect(retired.fieldErrors?.code).toBeUndefined();
+    expect(retired.message).not.toBe(DUPLICATE_LOCATION_CODE);
+
+    api.createWarehouseLocation.mockRejectedValue(
+      new ApiError(409, 'POST failed', {
+        error: {
+          code: 'conflict',
+          message: 'A location with this code already exists in this warehouse',
+          correlationId: 'c',
+        },
+      }),
+    );
+    const used = await createLocationAction(
+      IDLE,
+      form({ warehouseId: ID, code: 'S1', name: 'Shelf' }),
+    );
+    expect(used.fieldErrors?.code).toBe(DUPLICATE_LOCATION_CODE);
   });
 });
