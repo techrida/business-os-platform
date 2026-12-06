@@ -64,7 +64,15 @@ export class ExpenseClaimsService {
     throw new Error('not implemented');
   }
 
-  submit(_id: string, _body: PeopleVersionBody, _idempotencyKey: string): Promise<ExpenseClaimDto> {
+  /**
+   * Finds the claim first (404 for one the caller cannot write, D10), then checks the key and parses the body, so a
+   * caller of another tenant learns nothing from a 400.
+   */
+  submit(
+    _id: string,
+    _rawBody: unknown,
+    _idempotencyKey: string | undefined,
+  ): Promise<ExpenseClaimDto> {
     throw new Error('not implemented');
   }
 
