@@ -378,4 +378,12 @@ describe('intended invoices (C18)', () => {
       });
     }
   });
+
+  it('refuses an invoice of another entity', async () => {
+    const party = await customer();
+    const other = await invoice(party, null, '300.00', { scope: h.scopeB });
+    const refusal = await refusalOf(submit(party, [other]));
+    expect(refusal.status).toBe(400);
+    expect(refusal.body).toMatchObject({ code: 'intended_invoice_not_found' });
+  });
 });
