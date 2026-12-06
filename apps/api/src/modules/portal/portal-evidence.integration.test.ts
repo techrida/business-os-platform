@@ -111,7 +111,7 @@ function first<T>(rows: T[]): T {
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  pool = new Pool({ connectionString: testDb.appBypassUrl, max: 8 });
+  pool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   pool.on('error', () => undefined);
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 1 });
   db = drizzle({ client: pool });

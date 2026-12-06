@@ -118,7 +118,7 @@ const key = (id: string) => ({ id, name: ` Linux, Chrome ${id}` });
 beforeAll(async () => {
   testDb = await createTestDatabase();
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 8 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   db = drizzle({ client: appPool });
   t = await createTenantWithEntity(appPool, { code: 'MS' });
   const { rows } = await ownerPool.query<{ zitadel_org_id: string }>(
