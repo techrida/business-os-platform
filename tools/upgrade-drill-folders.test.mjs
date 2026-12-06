@@ -64,3 +64,18 @@ test('insertSorted places an entry by its number and refuses a duplicate', () =>
   assert.equal(ENTRIES.length, 5);
   assert.throws(() => insertSorted(ENTRIES, entry('0240_c', 9)), /tag already in the journal: 0240_c/);
 });
+
+test('the real tree gives hotfix-first, p7-first and full', () => {
+  const { source, out } = fixture();
+  assert.deepEqual(writeFolders({ source, out }), ['hotfix-first', 'p7-first', 'full']);
+  const expected = {
+    'hotfix-first': ['0001_a', '0239_b', '0240_c'],
+    'p7-first': ['0001_a', '0239_b', '0300_d', '0301_e'],
+    full: TAGS,
+  };
+  for (const [name, tags] of Object.entries(expected)) {
+    const folder = join(out, name);
+    assert.deepEqual(tagsOf(folder), tags, name);
+    for (const tag of tags) assert.equal(sqlOf(folder, tag), sqlOf(source, tag), `${name}/${tag}`);
+  }
+});
