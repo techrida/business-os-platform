@@ -77,4 +77,12 @@ describe('leave accrual', () => {
     expect(capCredit(150, 1600, 1500)).toBe(0);
     expect(capCredit(150, 0, null)).toBe(150);
   });
+
+  it('carry-forward splits the balance at the cap', () => {
+    expect(carryForward(1200, 500)).toEqual({ carry: 500, expire: 700 });
+    expect(carryForward(300, 500)).toEqual({ carry: 300, expire: 0 });
+    expect(carryForward(1200, null)).toEqual({ carry: 1200, expire: 0 });
+    expect(carryForward(-100, 500)).toEqual({ carry: 0, expire: 0 });
+    expect(carryForward(1200, 0)).toEqual({ carry: 0, expire: 1200 });
+  });
 });
