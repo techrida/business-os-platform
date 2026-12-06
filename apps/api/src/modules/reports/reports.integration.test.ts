@@ -361,3 +361,50 @@ describe('filters', () => {
     ]);
   });
 });
+
+describe('totals and currencies', () => {
+  it('totals equal the deal list for the same filter', async () => {
+    const scope = await freshEntity();
+    for (const stage of [
+      'qualified',
+      'requirement_received',
+      'proposal_sent',
+      'negotiation',
+      'on_hold',
+    ] as const) {
+      await seedDeal(scope, { stage });
+    }
+    await seedDeal(scope, { stage: 'won' });
+    as(U.boss, roleGrants('management'), scope);
+
+    const listed = await withTx(
+      db,
+      scope,
+      systemActor('test'),
+      async (tx) =>
+        await tx.$count(
+          opportunities,
+          and(
+            eq(opportunities.tenantId, scope.tenantId),
+            eq(opportunities.organizationId, scope.organizationId),
+            notInArray(opportunities.stage, ['won', 'lost']),
+          ),
+        ),
+    );
+    expect(listed).toBe(5);
+    expect(totalCount(await run('pipeline'))).toBe(listed);
+  });
+
+  it('currencies are never summed', async () => {
+    const scope = await freshEntity();
+    await seedDeal(scope, { stage: 'negotiation', value: '100.00', currency: 'NPR' });
+    await seedDeal(scope, { stage: 'negotiation', value: '5.00', currency: 'USD' });
+    as(U.boss, roleGrants('management'), scope);
+
+    const result = await run('pipeline');
+    expect(result.rows).toHaveLength(2);
+    expect(result.series.map((s) => s.currency)).toEqual(['NPR', 'USD']);
+    expect(result.rows.some((row) => row.value === '105.00')).toBe(false);
+    expect(values(result)).toEqual(['NPR 100.00', 'USD 5.00']);
+  });
+});
