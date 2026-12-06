@@ -1,6 +1,8 @@
 import 'server-only';
 
 import {
+  WarehouseLocationViewSchema,
+  WarehouseViewSchema,
   type CreateWarehouseBody,
   type CreateWarehouseLocationBody,
   type UpdateWarehouseBody,
@@ -9,19 +11,27 @@ import {
   type WarehouseStatus,
   type WarehouseView,
 } from '@bos/contracts';
+import { z } from 'zod';
+
+import { call, jsonInit, seg } from './api-procurement';
 import type { Session } from './session';
+
+const PATH = '/v1/inventory/warehouses';
 
 /** `GET /v1/inventory/warehouses`: the entity's warehouses with their locations, the default first. */
 export function listWarehouses(
   session: Session,
   query: { status?: readonly WarehouseStatus[] },
 ): Promise<WarehouseView[]> {
-  throw new Error('not implemented');
+  const params = new URLSearchParams();
+  for (const status of query.status ?? []) params.append('status', status);
+  const text = params.toString();
+  return call(session, text === '' ? PATH : `${PATH}?${text}`, z.array(WarehouseViewSchema));
 }
 
 /** `GET /v1/inventory/warehouses/:id`: one warehouse and its locations. */
 export function getWarehouse(session: Session, id: string): Promise<WarehouseView> {
-  throw new Error('not implemented');
+  return call(session, `${PATH}/${seg(id)}`, WarehouseViewSchema);
 }
 
 /** `POST /v1/inventory/warehouses`: the new warehouse with MAIN, QUARANTINE and TRANSIT. */
@@ -30,7 +40,7 @@ export function createWarehouse(
   body: CreateWarehouseBody,
   idempotencyKey: string,
 ): Promise<WarehouseView> {
-  throw new Error('not implemented');
+  return call(session, PATH, WarehouseViewSchema, jsonInit('POST', body, idempotencyKey));
 }
 
 /** `PATCH /v1/inventory/warehouses/:id`: name, address, or made the default. */
@@ -40,7 +50,12 @@ export function updateWarehouse(
   body: UpdateWarehouseBody,
   idempotencyKey: string,
 ): Promise<WarehouseView> {
-  throw new Error('not implemented');
+  return call(
+    session,
+    `${PATH}/${seg(id)}`,
+    WarehouseViewSchema,
+    jsonInit('PATCH', body, idempotencyKey),
+  );
 }
 
 /** `POST /v1/inventory/warehouses/:id/retire`: no longer offered when stock is received or moved. */
@@ -50,7 +65,12 @@ export function retireWarehouse(
   expectedVersion: number,
   idempotencyKey: string,
 ): Promise<WarehouseView> {
-  throw new Error('not implemented');
+  return call(
+    session,
+    `${PATH}/${seg(id)}/retire`,
+    WarehouseViewSchema,
+    jsonInit('POST', { expectedVersion }, idempotencyKey),
+  );
 }
 
 /** `POST /v1/inventory/warehouses/:id/locations`: a new storage location. */
@@ -60,7 +80,12 @@ export function createWarehouseLocation(
   body: CreateWarehouseLocationBody,
   idempotencyKey: string,
 ): Promise<WarehouseLocationView> {
-  throw new Error('not implemented');
+  return call(
+    session,
+    `${PATH}/${seg(warehouseId)}/locations`,
+    WarehouseLocationViewSchema,
+    jsonInit('POST', body, idempotencyKey),
+  );
 }
 
 /** `PATCH /v1/inventory/warehouses/:id/locations/:locationId`: rename, retire or restore. */
@@ -71,5 +96,10 @@ export function updateWarehouseLocation(
   body: UpdateWarehouseLocationBody,
   idempotencyKey: string,
 ): Promise<WarehouseLocationView> {
-  throw new Error('not implemented');
+  return call(
+    session,
+    `${PATH}/${seg(warehouseId)}/locations/${seg(locationId)}`,
+    WarehouseLocationViewSchema,
+    jsonInit('PATCH', body, idempotencyKey),
+  );
 }
