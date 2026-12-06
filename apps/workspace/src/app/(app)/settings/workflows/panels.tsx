@@ -230,6 +230,16 @@ export function AddMemberForm({
 }) {
   const [state, formAction, pending] = useActionState(addMemberAction, IDLE);
   const saved = useSuccessCount(state);
+  // Controlled, so the form reset React runs after a refused add keeps the dates: an empty window means no limit,
+  // and a second click on a wiped form would add the member without one. Cleared after each success.
+  const [validFrom, setValidFrom] = useState('');
+  const [validTo, setValidTo] = useState('');
+  const [clearedAt, setClearedAt] = useState(saved);
+  if (clearedAt !== saved) {
+    setClearedAt(saved);
+    setValidFrom('');
+    setValidTo('');
+  }
   return (
     <form noValidate action={formAction} className={styles.form}>
       <input type="hidden" name="groupId" value={groupId} />
@@ -248,6 +258,26 @@ export function AddMemberForm({
           Add
         </Button>
       </div>
+      <div className={styles.formRow}>
+        <Field label="Member from" optional>
+          {(control) => (
+            <DateTimePicker
+              {...control}
+              name="validFrom"
+              value={validFrom}
+              onChange={setValidFrom}
+            />
+          )}
+        </Field>
+        <Field label="Member until" optional>
+          {(control) => (
+            <DateTimePicker {...control} name="validTo" value={validTo} onChange={setValidTo} />
+          )}
+        </Field>
+      </div>
+      <p className={styles.hint}>
+        Optional. Nepal time. Outside these dates the person is not an approver.
+      </p>
       <FormStatus state={state} pending={pending} />
     </form>
   );
@@ -347,6 +377,18 @@ export function DelegationForm({
           )}
         </Field>
       </div>
+      <Field label="Reason">
+        {(control) => (
+          <Textarea
+            {...control}
+            name="reason"
+            required
+            maxLength={500}
+            rows={2}
+            defaultValue={kept.reason ?? ''}
+          />
+        )}
+      </Field>
       <p className={styles.hint}>
         Times are Nepal time (UTC+05:45). While it runs, the person taking over can act on steps
         that were meant for the person handing over.

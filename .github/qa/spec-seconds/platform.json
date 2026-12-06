@@ -9,5 +9,6 @@
   "e2e/p7/platform/p7-fixtures.spec.ts": 15,
   "e2e/p7/platform/sample.spec.ts": 20,
   "e2e/p7/platform/sign-in-pages.spec.ts": 180,
-  "e2e/p7/platform/signed-in-reuse.spec.ts": 120
+  "e2e/p7/platform/signed-in-reuse.spec.ts": 120,
+  "e2e/p7/platform/tooltips.spec.ts": 60
 }

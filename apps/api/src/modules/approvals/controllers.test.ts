@@ -440,6 +440,7 @@ describe('admin controllers', () => {
       toUserId: ID,
       startsAt: '2026-11-01T00:00:00Z',
       endsAt: '2026-11-02T00:00:00+05:45',
+      reason: 'Leave',
     });
     expect(admin.createDelegation).toHaveBeenCalledWith(
       expect.objectContaining({ documentType: null, startsAt: new Date('2026-11-01T00:00:00Z') }),
@@ -452,6 +453,35 @@ describe('admin controllers', () => {
     expect(Reflect.getMetadata(CAN_KEY, AdminApprovalGroupsController.prototype.remove)).toBe(
       'approvals.groups.write',
     );
+  });
+
+  it('K1 passes the member window and the delegation reason, and refuses bad ones', async () => {
+    const g = new AdminApprovalGroupsController(admin as never);
+    await g.addMember(ID, { userId: ID, validFrom: '2026-11-10T09:00:00+05:45', validTo: null });
+    expect(admin.addMember).toHaveBeenLastCalledWith(ID, ID, {
+      validFrom: new Date('2026-11-10T09:00:00+05:45'),
+      validTo: null,
+    });
+    await g.addMember(ID, { userId: ID });
+    expect(admin.addMember).toHaveBeenLastCalledWith(ID, ID, { validFrom: null, validTo: null });
+    expect(() => g.addMember(ID, { userId: ID, validFrom: '2026-11-10' })).toThrow(
+      BadRequestException,
+    );
+
+    const d = new AdminDelegationsController(admin as never);
+    const body = {
+      fromUserId: ID,
+      toUserId: ID,
+      startsAt: '2026-11-01T00:00:00Z',
+      endsAt: '2026-11-02T00:00:00Z',
+    };
+    await d.create({ ...body, reason: '  Leave  ' });
+    expect(admin.createDelegation).toHaveBeenLastCalledWith(
+      expect.objectContaining({ reason: 'Leave' }),
+    );
+    expect(() => d.create(body)).toThrow(BadRequestException);
+    expect(() => d.create({ ...body, reason: '   ' })).toThrow(BadRequestException);
+    expect(() => d.create({ ...body, reason: 'x'.repeat(501) })).toThrow(BadRequestException);
   });
 });
 

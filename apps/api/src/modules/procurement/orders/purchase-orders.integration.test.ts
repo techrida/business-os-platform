@@ -1273,6 +1273,7 @@ describe('an approver opens the order they approve, read-only, the detail only (
       startsAt: new Date(now.getTime() - 3_600_000),
       endsAt: new Date(now.getTime() + 3_600_000),
       documentType: null,
+      reason: 'Covering leave',
     });
 
     // The deputy holds no role in the directory: only the delegation puts the review in their inbox.

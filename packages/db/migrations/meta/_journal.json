@@ -976,6 +976,13 @@
       "breakpoints": true
     },
     {
+      "idx": 303,
+      "version": "7",
+      "when": 1783000001303,
+      "tag": "0303_approval_groups_delegations",
+      "breakpoints": true
+    },
+    {
       "idx": 304,
       "version": "7",
       "when": 1783000001304,

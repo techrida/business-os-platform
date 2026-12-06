@@ -174,8 +174,22 @@ export async function addMemberAction(
   const groupId = text(formData, 'groupId');
   const userId = text(formData, 'userId').trim();
   if (groupId === '' || userId === '') return fail('Choose a person to add.');
+  const from = text(formData, 'validFrom');
+  const until = text(formData, 'validTo');
   try {
-    await addApprovalGroupMember(session, groupId, userId);
+    if (from === '' && until === '') {
+      await addApprovalGroupMember(session, groupId, userId);
+    } else {
+      const validFrom = from === '' ? null : kathmanduLocalToIso(from);
+      const validTo = until === '' ? null : kathmanduLocalToIso(until);
+      if ((from !== '' && validFrom === null) || (until !== '' && validTo === null)) {
+        return fail('Enter the dates as shown in the picker.');
+      }
+      if (validFrom !== null && validTo !== null && new Date(validTo) <= new Date(validFrom)) {
+        return fail('The membership must end after it starts.');
+      }
+      await addApprovalGroupMember(session, groupId, userId, { validFrom, validTo });
+    }
   } catch (error) {
     return fail(describeError(error, 'manage approval groups'));
   }
@@ -213,6 +227,7 @@ export async function createDelegationAction(
     startsAt: text(formData, 'startsAt'),
     endsAt: text(formData, 'endsAt'),
     documentType: text(formData, 'documentType').trim(),
+    reason: text(formData, 'reason').trim(),
   };
   if (fields.fromUserId === '' || fields.toUserId === '') {
     return fail('Choose who is handing over and who takes over.', fields);
@@ -220,6 +235,7 @@ export async function createDelegationAction(
   if (fields.fromUserId === fields.toUserId) {
     return fail('A person cannot delegate to themselves.', fields);
   }
+  if (fields.reason === '') return fail('Enter why the person is standing in.', fields);
   // The form has no zone; the API needs an offset. Admins type Nepal time.
   const startsAt = kathmanduLocalToIso(fields.startsAt);
   const endsAt = kathmanduLocalToIso(fields.endsAt);
@@ -235,6 +251,7 @@ export async function createDelegationAction(
       startsAt,
       endsAt,
       documentType: fields.documentType === '' ? null : fields.documentType,
+      reason: fields.reason,
     });
   } catch (error) {
     return fail(describeError(error, 'manage delegations'), fields);
