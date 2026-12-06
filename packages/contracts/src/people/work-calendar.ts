@@ -109,6 +109,10 @@ export type UpdateHolidayBody = z.infer<typeof UpdateHolidayBodySchema>;
 export const DeleteHolidayQuerySchema = z.strictObject({ expectedVersion: z.coerce.number().int().min(1) });
 export type DeleteHolidayQuery = z.infer<typeof DeleteHolidayQuerySchema>;
 
+/** Body of `POST /v1/work-calendar/years/publish` (R-78: a year is not a record, so it is not a path parameter). */
+export const PublishHolidayYearBodySchema = z.strictObject({ bsYear: BsYearSchema });
+export type PublishHolidayYearBody = z.infer<typeof PublishHolidayYearBodySchema>;
+
 export const HolidayDtoSchema = z.strictObject({
   id: peopleId,
   calendarId: peopleId,

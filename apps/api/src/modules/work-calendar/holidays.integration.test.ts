@@ -173,7 +173,7 @@ describe('HolidaysService', () => {
     const moved = await holidaysSvc.update(added.id, { expectedVersion: added.version, holiday: { holidayDate: '2026-12-21' } });
     expect(moved.holidayDate).toBe('2026-12-21');
     expect((await holidaysSvc.year(2083)).revision).toBe(3);
-    await holidaysSvc.remove(added.id, moved.version);
+    await holidaysSvc.remove(added.id, { expectedVersion: moved.version });
     expect((await holidaysSvc.year(2083)).revision).toBe(4);
     expect(changes()).toEqual([
       { kind: 'holiday', from: '2026-12-20', to: '2026-12-20' },
@@ -192,7 +192,7 @@ describe('HolidaysService', () => {
     await expect(holidaysSvc.update(firstId, { expectedVersion: 2, holiday: { name: 'Renamed' } })).rejects.toMatchObject({
       status: 409,
     });
-    await expect(holidaysSvc.remove(firstId, 2)).rejects.toMatchObject({ status: 409, response: { code: 'conflict' } });
+    await expect(holidaysSvc.remove(firstId, { expectedVersion: 2 })).rejects.toMatchObject({ status: 409, response: { code: 'conflict' } });
     current.scope = a2;
     await expect(holidaysSvc.update(firstId, { expectedVersion: 1, holiday: { name: 'Renamed' } })).rejects.toMatchObject({
       status: 404,

@@ -1,7 +1,13 @@
 // Holidays of the default work calendar, entered per BS year, and the publish state of each year (P7 unit H09). A
 // change to a published year adds one to its revision and runs the calendar's change listeners in the same
 // transaction; a change to a draft year does neither.
-import type { CreateHolidayBody, HolidayDto, HolidayYearDto, UpdateHolidayBody } from '@bos/contracts';
+import {
+  DeleteHolidayQuerySchema,
+  type CreateHolidayBody,
+  type HolidayDto,
+  type HolidayYearDto,
+  type UpdateHolidayBody,
+} from '@bos/contracts';
 import { holidayYears, holidays, scoped } from '@bos/db';
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, eq, sql } from 'drizzle-orm';
@@ -141,10 +147,16 @@ export class HolidaysService {
     }
   }
 
-  remove(id: string, expectedVersion: number): Promise<void> {
+  /** `query` is the route's raw query: the holiday is looked up first (404), then `expectedVersion` is read (400). */
+  remove(id: string, query: unknown): Promise<void> {
     const { scope, actor } = this.caller.current();
     return withTx(this.db, scope, actor, async (tx) => {
       const row = await this.holidayRow(tx, scope, id);
+      const parsed = DeleteHolidayQuerySchema.safeParse(query);
+      if (!parsed.success) {
+        throw new BadRequestException({ code: 'bad_request', message: 'expectedVersion: send the version of the holiday you read' });
+      }
+      const { expectedVersion } = parsed.data;
       const year = await this.yearRow(tx, scope, row.calendarId, row.bsYear, true);
       const deleted = await tx
         .delete(holidays)

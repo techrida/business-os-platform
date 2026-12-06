@@ -75,7 +75,7 @@ describe('work calendar routes', () => {
     expect(created.status, show(created)).toBe(201);
     expect(HolidayDtoSchema.parse(created.body).bsYear).toBe(2083);
 
-    const published = await t.http().post('/v1/work-calendar/years/2083/publish').set('authorization', founder);
+    const published = await t.http().post('/v1/work-calendar/years/publish').set('authorization', founder).send({ bsYear: 2083 });
     expect(published.status, show(published)).toBe(200);
     expect(HolidayYearDtoSchema.parse(published.body)).toMatchObject({ status: 'published', revision: 1 });
 

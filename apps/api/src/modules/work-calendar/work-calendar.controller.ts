@@ -2,11 +2,10 @@
 // here with the contracts of people/work-calendar.ts, every rule in the services. Reading needs calendar.read (every
 // staff role); weekend rules, holidays and publishing need calendar.manage.
 import {
-  BsYearSchema,
   CalendarRangeQuerySchema,
   CreateHolidayBodySchema,
-  DeleteHolidayQuerySchema,
   HolidayYearQuerySchema,
+  PublishHolidayYearBodySchema,
   PutWeekendRuleBodySchema,
   UpdateHolidayBodySchema,
   WorkingDaysQuerySchema,
@@ -74,17 +73,18 @@ export class WorkCalendarController {
     return this.holidays.update(id, parseOr400(UpdateHolidayBodySchema, body));
   }
 
+  /** The service reads the query after its tenant-scoped lookup, so another entity's id is 404 before a bad query is 400. */
   @Delete('holidays/:id')
   @HttpCode(204)
   @Can('calendar.manage')
   deleteHoliday(@Param('id', ParseUUIDPipe) id: string, @Query() query: unknown): Promise<void> {
-    return this.holidays.remove(id, parseOr400(DeleteHolidayQuerySchema, query).expectedVersion);
+    return this.holidays.remove(id, query);
   }
 
-  @Post('years/:bsYear/publish')
+  @Post('years/publish')
   @HttpCode(200)
   @Can('calendar.manage')
-  publishYear(@Param('bsYear') bsYear: string): Promise<HolidayYearDto> {
-    return this.holidays.publish(parseOr400(BsYearSchema, bsYear));
+  publishYear(@Body() body: unknown): Promise<HolidayYearDto> {
+    return this.holidays.publish(parseOr400(PublishHolidayYearBodySchema, body).bsYear);
   }
 }
