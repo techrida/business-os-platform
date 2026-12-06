@@ -206,6 +206,12 @@ async function insertJournal(
     ...input,
   };
   const eventId = j.eventId ?? (await insertEvent(c, scope));
+  // The journal names its event's source document (journals_source_match_check); an unknown event gets a fresh id.
+  const event = await c.query<{ source_id: string }>(
+    'SELECT source_id FROM app.posting_events WHERE id = $1',
+    [eventId],
+  );
+  const sourceId = event.rows[0]?.source_id ?? randomUUID();
   return firstId(
     await c.query<{ id: string }>(
       `INSERT INTO app.journals (tenant_id, organization_id, generation, posting_event_id, revision, fiscal_period_id,
@@ -214,7 +220,7 @@ async function insertJournal(
       [
         scope.tenantId,
         scope.organizationId,
-        randomUUID(),
+        sourceId,
         j.generation,
         eventId,
         j.revision,
@@ -392,6 +398,14 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       [journal],
     );
     expect(rows[0]?.n).toBe(2);
+    const matched = await owner.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM app.journals j
+         JOIN app.posting_events e
+           ON e.id = j.posting_event_id AND e.source_type = j.source_type AND e.source_id = j.source_id
+        WHERE j.id = $1`,
+      [journal],
+    );
+    expect(matched.rows[0]?.n).toBe(1);
   });
 
   it('refuses a journal without a posting event', async () => {
@@ -492,8 +506,9 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
         await c.query(
           `INSERT INTO app.journals (tenant_id, organization_id, generation, posting_event_id, accounting_date,
               document_date, journal_type, source_type, source_id, total_npr, number)
-            VALUES ($1, $2, 1, $3, $4, $4, 'system', 'tax_invoice', $5, '100.00', 'JV-2083/84-00001')`,
-          [scope.tenantId, scope.organizationId, eventId, DATE, randomUUID()],
+            SELECT $1, $2, 1, $3, $4, $4, 'system', e.source_type, e.source_id, '100.00', 'JV-2083/84-00001'
+              FROM app.posting_events e WHERE e.id = $3`,
+          [scope.tenantId, scope.organizationId, eventId, DATE],
         );
       }),
     ).rejects.toMatchObject(check('journals_number_complete_check'));
