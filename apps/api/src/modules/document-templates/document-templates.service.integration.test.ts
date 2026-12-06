@@ -305,4 +305,14 @@ describe('DocumentTemplatesService', () => {
     const portal = principalOf(scopeA, new Map(), 'customer');
     expect((await refusal(run((s) => s.list({}), portal))).status).toBe(403);
   });
+
+  it('another entity sees nothing', async () => {
+    const t = await published();
+    const inB = principalOf(scopeB, MANAGER);
+    expect((await run((s) => s.list({}), inB)).map((x) => x.id)).not.toContain(t.id);
+    expect((await refusal(run((s) => s.get(t.id), inB))).status).toBe(404);
+    expect(
+      (await refusal(run((s) => s.publish(t.id, { expectedVersion: t.version }), inB))).status,
+    ).toBe(404);
+  });
 });
