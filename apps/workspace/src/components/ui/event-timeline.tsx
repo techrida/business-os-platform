@@ -1,5 +1,10 @@
+// A record's events as a vertical list, newest first (plan ruling 12). Shared across lanes: the props are a
+// cross-lane contract (names/platform/ui.md), so they change only through the ledger.
+import { formatKathmandu } from '@bos/locale';
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 
+import styles from './event-timeline.module.css';
 import type { TimelineTone } from './status-timeline';
 
 export interface TimelineEvent {
@@ -28,6 +33,40 @@ export interface EventTimelineProps {
   className?: string;
 }
 
-export function EventTimeline(_props: EventTimelineProps): React.JSX.Element {
-  throw new Error('not implemented');
+function when(at: string): string {
+  const date = new Date(at);
+  return Number.isNaN(date.getTime()) ? at : formatKathmandu(date, 'datetime');
+}
+
+export function EventTimeline({
+  label,
+  events,
+  emptyText,
+  className,
+}: EventTimelineProps): React.JSX.Element {
+  if (events.length === 0) {
+    return (
+      <p className={[styles.empty, className].filter(Boolean).join(' ')}>
+        {emptyText ?? 'Nothing recorded yet.'}
+      </p>
+    );
+  }
+  return (
+    <ol className={[styles.list, className].filter(Boolean).join(' ')} aria-label={label}>
+      {events.map((event) => (
+        <li key={event.key} className={`${styles.event} ${styles[event.tone ?? 'muted']}`}>
+          <span className={styles.dot} aria-hidden="true" />
+          <span className={styles.title}>
+            {event.href ? <Link href={event.href}>{event.title}</Link> : event.title}
+          </span>
+          <span className={styles.meta}>
+            <time dateTime={event.at}>{when(event.at)}</time> · {event.actor ?? 'System'}
+          </span>
+          {event.detail === undefined ? null : (
+            <span className={styles.detail}>{event.detail}</span>
+          )}
+        </li>
+      ))}
+    </ol>
+  );
 }
