@@ -341,4 +341,46 @@ describe('DocumentTemplatesService', () => {
       takenAt: NOW.toISOString(),
     });
   });
+
+  it('a draft quotation may name only a published quotation template', async () => {
+    const caller = {
+      current: () => ({
+        scope: scopeA,
+        actor: { kind: 'user' as const, id: f.ownerUserId, correlationId: 'test-corr' },
+        principal: principalOf(scopeA, SALES),
+      }),
+    };
+    const money = {
+      toNprSnapshot: () => Promise.reject(new Error('NPR needs no rate')),
+    } as unknown as MoneyService;
+    const drafting = new DraftingService(
+      db,
+      new NumberingService(),
+      new PricingService(money),
+      { assert: () => undefined } as unknown as AuthzService,
+      audit,
+      caller as never,
+      new CurrencyEnabledService(settings),
+    );
+    const draft = await create();
+    const retired = await published();
+    await run((s) => s.retire(retired.id, { expectedVersion: retired.version }));
+    for (const templateId of [draft.id, retired.id]) {
+      const r = await refusal(drafting.create(goldenCreateBody(f, { templateId }), randomUUID()));
+      expect(r).toMatchObject({ status: 400, body: { code: 'template_not_published' } });
+    }
+    const ok = await published();
+    const created = await drafting.create(goldenCreateBody(f, { templateId: ok.id }), randomUUID());
+    const version = await withTx(
+      db,
+      scopeA,
+      systemActor('test'),
+      async (tx) =>
+        await tx.execute<{ template_id: string }>(
+          sql`SELECT template_id FROM app.quotation_versions WHERE id = ${created.currentVersionId}`,
+        ),
+      READ_ONLY,
+    );
+    expect(version.rows[0]?.template_id).toBe(ok.id);
+  });
 });
