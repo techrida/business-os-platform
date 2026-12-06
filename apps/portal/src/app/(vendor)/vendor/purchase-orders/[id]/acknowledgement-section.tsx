@@ -43,8 +43,11 @@ export function AcknowledgementSection({
         <p>You answered that you cannot fulfil version {a.versionNo}</p>
       ) : (
         <>
-          <p>{a.versionNo > 1 ? 'This order changed. Please answer again.' : 'Awaiting your answer'}</p>
-          {capability === 'full' && (view.status === 'issued' || view.status === 'partially_received') ? (
+          <p>
+            {a.versionNo > 1 ? 'This order changed. Please answer again.' : 'Awaiting your answer'}
+          </p>
+          {capability === 'full' &&
+          (view.status === 'issued' || view.status === 'partially_received') ? (
             <AcknowledgeForm
               purchaseOrderId={view.id}
               // The version whose terms this page shows: if a newer one was issued after the read, the API

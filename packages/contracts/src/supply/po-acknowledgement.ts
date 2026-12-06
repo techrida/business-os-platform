@@ -29,8 +29,10 @@ const answerFields = {
   note: text(1000).optional(),
 };
 
-const noteForCannotFulfil = (b: { decision: PoAcknowledgementDecision; note?: string | undefined }) =>
-  b.decision !== 'cannot_fulfil' || (b.note !== undefined && b.note !== '');
+const noteForCannotFulfil = (b: {
+  decision: PoAcknowledgementDecision;
+  note?: string | undefined;
+}) => b.decision !== 'cannot_fulfil' || (b.note !== undefined && b.note !== '');
 
 /** The vendor's answer from the portal. */
 export const AcknowledgePurchaseOrderBodySchema = z

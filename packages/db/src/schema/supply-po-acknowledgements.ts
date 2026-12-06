@@ -1,7 +1,16 @@
 // The vendor's answer to one purchase order version (0745, unit S07). Append-only: the trigger
 // purchase_order_acknowledgements_append_only refuses UPDATE and DELETE.
 import { sql } from 'drizzle-orm';
-import { check, date, foreignKey, integer, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import {
+  check,
+  date,
+  foreignKey,
+  integer,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 import { documents } from './documents.js';
 import { users } from './identity.js';
@@ -34,16 +43,62 @@ export const purchaseOrderAcknowledgements = appSchema.table(
   },
   (t) => [
     unique('purchase_order_acknowledgements_tenant_id_unique').on(t.tenantId, t.id),
-    unique('purchase_order_acknowledgements_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),
-    unique('purchase_order_acknowledgements_tenant_org_po_version_unique').on(t.tenantId, t.organizationId, t.purchaseOrderId, t.versionNo),
-    foreignKey({ name: 'purchase_order_acknowledgements_tenant_org_fk', columns: [t.tenantId, t.organizationId], foreignColumns: [organizations.tenantId, organizations.id] }),
-    foreignKey({ name: 'purchase_order_acknowledgements_version_fk', columns: [t.tenantId, t.organizationId, t.purchaseOrderId, t.versionNo], foreignColumns: [purchaseOrderVersions.tenantId, purchaseOrderVersions.organizationId, purchaseOrderVersions.purchaseOrderId, purchaseOrderVersions.version] }),
-    foreignKey({ name: 'purchase_order_acknowledgements_user_fk', columns: [t.tenantId, t.acknowledgedByUserId], foreignColumns: [users.tenantId, users.id] }),
-    foreignKey({ name: 'purchase_order_acknowledgements_staff_fk', columns: [t.tenantId, t.recordedByStaffId], foreignColumns: [users.tenantId, users.id] }),
-    foreignKey({ name: 'purchase_order_acknowledgements_evidence_fk', columns: [t.tenantId, t.organizationId, t.evidenceDocumentId], foreignColumns: [documents.tenantId, documents.organizationId, documents.id] }),
-    check('purchase_order_acknowledgements_decision_check', sql`${t.decision} in ('acknowledged', 'cannot_fulfil')`),
-    check('purchase_order_acknowledgements_actor_check', sql`(${t.acknowledgedByUserId} IS NULL) <> (${t.recordedByStaffId} IS NULL)`),
-    check('purchase_order_acknowledgements_staff_evidence_check', sql`${t.recordedByStaffId} IS NULL OR ${t.evidenceDocumentId} IS NOT NULL`),
-    check('purchase_order_acknowledgements_note_check', sql`${t.decision} <> 'cannot_fulfil' OR (${t.note} IS NOT NULL AND btrim(${t.note}) <> '')`),
+    unique('purchase_order_acknowledgements_tenant_org_id_unique').on(
+      t.tenantId,
+      t.organizationId,
+      t.id,
+    ),
+    unique('purchase_order_acknowledgements_tenant_org_po_version_unique').on(
+      t.tenantId,
+      t.organizationId,
+      t.purchaseOrderId,
+      t.versionNo,
+    ),
+    foreignKey({
+      name: 'purchase_order_acknowledgements_tenant_org_fk',
+      columns: [t.tenantId, t.organizationId],
+      foreignColumns: [organizations.tenantId, organizations.id],
+    }),
+    foreignKey({
+      name: 'purchase_order_acknowledgements_version_fk',
+      columns: [t.tenantId, t.organizationId, t.purchaseOrderId, t.versionNo],
+      foreignColumns: [
+        purchaseOrderVersions.tenantId,
+        purchaseOrderVersions.organizationId,
+        purchaseOrderVersions.purchaseOrderId,
+        purchaseOrderVersions.version,
+      ],
+    }),
+    foreignKey({
+      name: 'purchase_order_acknowledgements_user_fk',
+      columns: [t.tenantId, t.acknowledgedByUserId],
+      foreignColumns: [users.tenantId, users.id],
+    }),
+    foreignKey({
+      name: 'purchase_order_acknowledgements_staff_fk',
+      columns: [t.tenantId, t.recordedByStaffId],
+      foreignColumns: [users.tenantId, users.id],
+    }),
+    foreignKey({
+      name: 'purchase_order_acknowledgements_evidence_fk',
+      columns: [t.tenantId, t.organizationId, t.evidenceDocumentId],
+      foreignColumns: [documents.tenantId, documents.organizationId, documents.id],
+    }),
+    check(
+      'purchase_order_acknowledgements_decision_check',
+      sql`${t.decision} in ('acknowledged', 'cannot_fulfil')`,
+    ),
+    check(
+      'purchase_order_acknowledgements_actor_check',
+      sql`(${t.acknowledgedByUserId} IS NULL) <> (${t.recordedByStaffId} IS NULL)`,
+    ),
+    check(
+      'purchase_order_acknowledgements_staff_evidence_check',
+      sql`${t.recordedByStaffId} IS NULL OR ${t.evidenceDocumentId} IS NOT NULL`,
+    ),
+    check(
+      'purchase_order_acknowledgements_note_check',
+      sql`${t.decision} <> 'cannot_fulfil' OR (${t.note} IS NOT NULL AND btrim(${t.note}) <> '')`,
+    ),
   ],
 );

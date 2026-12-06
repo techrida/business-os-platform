@@ -12,14 +12,20 @@ describe('kycRefusal', () => {
   it('K1 names each KYC refusal', () => {
     expect(
       kycRefusal(
-        refused(409, 'conflict', 'This file was uploaded before the details changed. Upload it again.'),
+        refused(
+          409,
+          'conflict',
+          'This file was uploaded before the details changed. Upload it again.',
+        ),
       ),
     ).toEqual({
       fieldErrors: {
         file: 'This file was uploaded before your company details changed. Upload it again.',
       },
     });
-    expect(kycRefusal(refused(409, 'conflict', 'A case in status submitted cannot be changed'))).toEqual({
+    expect(
+      kycRefusal(refused(409, 'conflict', 'A case in status submitted cannot be changed')),
+    ).toEqual({
       error:
         'Your documents are being checked, so they cannot be changed now. We will tell you if anything else is needed.',
     });

@@ -104,15 +104,17 @@ describe('ackRefusal', () => {
     new ApiError(409, message, { error: { code, message } });
 
   it('a stale version and an already answered version get their own words', () => {
-    expect(
-      ackRefusal(refusal('version_superseded', 'A newer version exists.'), IDEM)?.error,
-    ).toBe('This order changed. Please answer again.');
+    expect(ackRefusal(refusal('version_superseded', 'A newer version exists.'), IDEM)?.error).toBe(
+      'This order changed. Please answer again.',
+    );
     expect(ackRefusal(refusal('version_superseded', 'A newer version exists.'), IDEM)?.reload).toBe(
       true,
     );
     expect(
-      ackRefusal(refusal('conflict', 'This purchase order version has already been answered.'), IDEM)
-        ?.error,
+      ackRefusal(
+        refusal('conflict', 'This purchase order version has already been answered.'),
+        IDEM,
+      )?.error,
     ).toMatch(/^This order version was already answered/);
     expect(
       ackRefusal(

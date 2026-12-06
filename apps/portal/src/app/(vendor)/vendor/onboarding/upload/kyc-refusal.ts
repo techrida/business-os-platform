@@ -32,7 +32,9 @@ export function kycRefusal(
   }
   if (err.status === 422 && codeOf(err) === 'unprocessable') {
     if (message.endsWith('needs validUntil')) {
-      return { fieldErrors: { validUntil: 'Enter the date this certificate expires: today or later.' } };
+      return {
+        fieldErrors: { validUntil: 'Enter the date this certificate expires: today or later.' },
+      };
     }
     if (message.includes('is not on the checklist')) {
       return {

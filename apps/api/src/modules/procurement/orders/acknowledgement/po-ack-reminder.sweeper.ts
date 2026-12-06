@@ -191,11 +191,16 @@ export class PoAckReminderSweeper {
       const [reminded] = await tx
         .select({ id: notifications.id })
         .from(notifications)
-        .where(and(eq(notifications.tenantId, scope.tenantId), eq(notifications.dedupeKey, dedupeKey)))
+        .where(
+          and(eq(notifications.tenantId, scope.tenantId), eq(notifications.dedupeKey, dedupeKey)),
+        )
         .limit(1);
       if (reminded !== undefined) return 'skipped';
       const [version] = await tx
-        .select({ createdBy: purchaseOrderVersions.createdBy, createdAt: purchaseOrderVersions.createdAt })
+        .select({
+          createdBy: purchaseOrderVersions.createdBy,
+          createdAt: purchaseOrderVersions.createdAt,
+        })
         .from(purchaseOrderVersions)
         .where(
           and(

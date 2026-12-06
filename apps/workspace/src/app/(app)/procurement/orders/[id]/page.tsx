@@ -60,7 +60,11 @@ export const metadata: Metadata = { title: 'Purchase order · Business OS' };
 export const dynamic = 'force-dynamic';
 
 /** Statuses whose current version still takes the vendor's answer (unit S07), as the API's rule. */
-const ACKNOWLEDGEABLE_STATUSES: readonly PoStatus[] = ['issued', 'partially_received', 'amendment_pending'];
+const ACKNOWLEDGEABLE_STATUSES: readonly PoStatus[] = [
+  'issued',
+  'partially_received',
+  'amendment_pending',
+];
 
 /**
  * A part of the order the API keeps from this reader: an approver who opens the order they approve sees its details

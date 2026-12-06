@@ -79,9 +79,10 @@ const rowsOf = async (poId: string) =>
 
 const poStatusOf = async (poId: string) =>
   (
-    await h.ownerPool.query<{ status: string }>('SELECT status FROM app.purchase_orders WHERE id = $1', [
-      poId,
-    ])
+    await h.ownerPool.query<{ status: string }>(
+      'SELECT status FROM app.purchase_orders WHERE id = $1',
+      [poId],
+    )
   ).rows[0]!.status;
 
 beforeAll(async () => {
@@ -131,7 +132,9 @@ describe('vendor answers', () => {
 
   it("I2 another vendor's PO is 404", async () => {
     const po = await issuedPo(h, vendorA.partyId);
-    const foreign = await errorOf(answer(vendorB, userB, po, { versionNo: 1, decision: 'acknowledged' }));
+    const foreign = await errorOf(
+      answer(vendorB, userB, po, { versionNo: 1, decision: 'acknowledged' }),
+    );
     const unknown = await errorOf(
       answer(vendorB, userB, randomUUID(), { versionNo: 1, decision: 'acknowledged' }),
     );

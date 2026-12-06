@@ -53,7 +53,8 @@ export async function acknowledgePurchaseOrderAction(
       const field = issue.path[0];
       if (field === 'note' || field === 'promisedOn') fieldErrors[field] = FIELD_ERRORS[field];
     }
-    if (Object.keys(fieldErrors).length === 0) return { key, error: 'Reload the page and try again.' };
+    if (Object.keys(fieldErrors).length === 0)
+      return { key, error: 'Reload the page and try again.' };
     return { key, fieldErrors };
   }
 

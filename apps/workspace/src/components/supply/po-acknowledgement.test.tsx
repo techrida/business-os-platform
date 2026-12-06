@@ -39,10 +39,7 @@ const view = {
   reminderSentAt: null,
 };
 
-const render = async (
-  can: (permission: string) => boolean,
-  answerable = true,
-): Promise<string> =>
+const render = async (can: (permission: string) => boolean, answerable = true): Promise<string> =>
   renderToStaticMarkup(await PoAcknowledgementPanel({ purchaseOrderId: PO, can, answerable }));
 
 beforeEach(() => {

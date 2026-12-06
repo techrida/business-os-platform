@@ -22,7 +22,9 @@ export default async function VendorHomePage() {
   if (result.kind === 'missing') notFound();
   // Only a vendor with full access can answer an order; a failed read just leaves the line out.
   const items =
-    result.data.capability === 'full' ? await listVendorPurchaseOrders(session).catch(() => []) : [];
+    result.data.capability === 'full'
+      ? await listVendorPurchaseOrders(session).catch(() => [])
+      : [];
   const poAwaitingAnswer = items.some(
     (i) =>
       i.acknowledgementState === 'awaiting' &&

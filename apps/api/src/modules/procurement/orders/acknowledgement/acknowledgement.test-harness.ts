@@ -63,10 +63,18 @@ export async function setUp(): Promise<Harness> {
   );
   h.scopeB = { tenantId: scopeA.tenantId, organizationId: otherEntityId };
   h.staffId = (
-    await createStaffUser(appPool, { ...scopeA, idpOrgId: tenant.idpOrgId, roleKeys: ['procurement'] })
+    await createStaffUser(appPool, {
+      ...scopeA,
+      idpOrgId: tenant.idpOrgId,
+      roleKeys: ['procurement'],
+    })
   ).userId;
   h.approverId = (
-    await createStaffUser(appPool, { ...scopeA, idpOrgId: tenant.idpOrgId, roleKeys: ['management'] })
+    await createStaffUser(appPool, {
+      ...scopeA,
+      idpOrgId: tenant.idpOrgId,
+      roleKeys: ['management'],
+    })
   ).userId;
   h.deptA = (await createDepartment(appPool, scopeA)).departmentId;
   const { rows } = await exec(
@@ -159,7 +167,10 @@ export async function vendor(h: Harness, accountIn: TxScope[] = [h.scopeA]): Pro
 }
 
 /** An active portal user of `v`; returns its id and email. */
-export async function portalUser(h: Harness, v: TestVendor): Promise<{ userId: string; email: string }> {
+export async function portalUser(
+  h: Harness,
+  v: TestVendor,
+): Promise<{ userId: string; email: string }> {
   const { userId } = await createPortalUser(h.appPool, {
     tenantId: h.scopeA.tenantId,
     idpOrgId: v.idpOrgId,
@@ -198,10 +209,15 @@ export function vendorPrincipal(
 
 let poSeq = 0;
 /** An issued PO of `vendorId` in `scope` (version 1 by the real insertVersion, created by the staff user). */
-export async function issuedPo(h: Harness, vendorId: string, scope: TxScope = h.scopeA): Promise<string> {
+export async function issuedPo(
+  h: Harness,
+  vendorId: string,
+  scope: TxScope = h.scopeA,
+): Promise<string> {
   const a = quotationLineAmounts('2', '50000.00', 1300);
   const prId = randomUUID();
-  const dept = scope === h.scopeA ? h.deptA : (await createDepartment(h.appPool, scope)).departmentId;
+  const dept =
+    scope === h.scopeA ? h.deptA : (await createDepartment(h.appPool, scope)).departmentId;
   await exec(
     h,
     scope,
@@ -268,7 +284,10 @@ async function writeVersion(
       .select()
       .from(purchaseOrderLines)
       .where(
-        and(eq(purchaseOrderLines.tenantId, scope.tenantId), eq(purchaseOrderLines.purchaseOrderId, id)),
+        and(
+          eq(purchaseOrderLines.tenantId, scope.tenantId),
+          eq(purchaseOrderLines.purchaseOrderId, id),
+        ),
       );
     await insertVersion(tx, scope, {
       po,
@@ -313,11 +332,14 @@ export async function documentFor(
 }
 
 /** The status and body of the HttpException `promise` rejects with. */
-export async function errorOf(promise: Promise<unknown>): Promise<{ status: number; body: unknown }> {
+export async function errorOf(
+  promise: Promise<unknown>,
+): Promise<{ status: number; body: unknown }> {
   try {
     await promise;
   } catch (error) {
-    if (error instanceof HttpException) return { status: error.getStatus(), body: error.getResponse() };
+    if (error instanceof HttpException)
+      return { status: error.getStatus(), body: error.getResponse() };
     throw error;
   }
   throw new Error('expected the call to fail');

@@ -1,9 +1,6 @@
 // Staff routes of the purchase order acknowledgement (unit S07): read the vendor's answer to the current version,
 // and record it for the vendor with a proof file.
-import {
-  RecordPoAcknowledgementBodySchema,
-  type PoAcknowledgementView,
-} from '@bos/contracts';
+import { RecordPoAcknowledgementBodySchema, type PoAcknowledgementView } from '@bos/contracts';
 import {
   Body,
   Controller,
@@ -41,6 +38,10 @@ export class PoAcknowledgementController {
     @Headers('idempotency-key') key: string | undefined,
   ): Promise<PoAcknowledgementView> {
     const idempotencyKey = requireIdempotencyKey(key);
-    return this.acks.record(id, parseOr400(RecordPoAcknowledgementBodySchema, body), idempotencyKey);
+    return this.acks.record(
+      id,
+      parseOr400(RecordPoAcknowledgementBodySchema, body),
+      idempotencyKey,
+    );
   }
 }

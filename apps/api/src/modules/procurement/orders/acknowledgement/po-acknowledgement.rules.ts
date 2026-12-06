@@ -18,21 +18,28 @@ export const REMINDABLE_PO_STATUSES: readonly PoStatus[] = ['issued', 'partially
 
 export const PO_ACK_OWNER_TYPE = 'purchase_order_acknowledgement';
 
-export const VERSION_SUPERSEDED_MESSAGE = 'This purchase order version is no longer the current one';
+export const VERSION_SUPERSEDED_MESSAGE =
+  'This purchase order version is no longer the current one';
 export const ALREADY_ANSWERED_MESSAGE = 'This purchase order version has already been answered.';
 export const NOT_ANSWERABLE_MESSAGE = 'This purchase order can no longer be answered.';
 export const PROOF_MISSING_MESSAGE = "Add a proof file of the vendor's answer, then try again.";
-export const PROOF_NOT_CLEAN_MESSAGE = 'The proof file is still being checked. Try again in a moment.';
+export const PROOF_NOT_CLEAN_MESSAGE =
+  'The proof file is still being checked. Try again in a moment.';
 
 export const reminderDedupeKey = (poId: string, versionNo: number): string =>
   `purchase_order:${poId}:ack_reminder:${versionNo}`;
-export const reminderEmailDedupeKey = (poId: string, versionNo: number, recipient: string): string =>
-  `purchase_order:${poId}:ack_reminder_email:${versionNo}:${recipient}`;
+export const reminderEmailDedupeKey = (
+  poId: string,
+  versionNo: number,
+  recipient: string,
+): string => `purchase_order:${poId}:ack_reminder_email:${versionNo}:${recipient}`;
 export const cannotFulfilDedupeKey = (poId: string, versionNo: number): string =>
   `purchase_order:${poId}:cannot_fulfil:${versionNo}`;
 
 /** The vendor's copy of the staff view. */
-export function toVendorAcknowledgement(view: PoAcknowledgementView): VendorPortalPoAcknowledgement {
+export function toVendorAcknowledgement(
+  view: PoAcknowledgementView,
+): VendorPortalPoAcknowledgement {
   return {
     versionNo: view.versionNo,
     state: view.state,

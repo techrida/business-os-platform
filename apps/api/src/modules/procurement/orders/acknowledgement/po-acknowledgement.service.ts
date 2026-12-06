@@ -40,7 +40,10 @@ import type { Principal } from '../../../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../../../platform/db/db.module';
 import { withIdempotency } from '../../../../platform/db/idempotency';
 import { READ_ONLY, systemActor, withTx, type TxScope } from '../../../../platform/db/tx';
-import { assertNotInfected, newestNonRejected } from '../../../../platform/documents/documents.service';
+import {
+  assertNotInfected,
+  newestNonRejected,
+} from '../../../../platform/documents/documents.service';
 import { EventsService } from '../../../../platform/events/events.service';
 import { NotifyService } from '../../../../platform/notify/notify.service';
 import { assertVendorCapability, assertVendorCaller } from '../../../portal/vendor-portal.caller';
@@ -244,7 +247,11 @@ export class PoAcknowledgementService {
       );
       return withIdempotency(
         tx,
-        { command: 'portal.vendor.po_acknowledge', key: idempotencyKey, body: { purchaseOrderId, ...body } },
+        {
+          command: 'portal.vendor.po_acknowledge',
+          key: idempotencyKey,
+          body: { purchaseOrderId, ...body },
+        },
         async () => {
           const po = await this.lockPo(tx, who.scope, purchaseOrderId, partyId);
           if (po === undefined || po.currentVersion === 0) throw new NotFoundException('Not found');
@@ -399,17 +406,26 @@ export class PoAcknowledgementService {
         ),
       );
     if (doc === undefined) {
-      throw new UnprocessableEntityException({ code: 'evidence_required', message: PROOF_MISSING_MESSAGE });
+      throw new UnprocessableEntityException({
+        code: 'evidence_required',
+        message: PROOF_MISSING_MESSAGE,
+      });
     }
     await assertNotInfected(tx, scope, [documentId]);
     const versions = await tx
       .select({ version: documentVersions.version, status: documentVersions.status })
       .from(documentVersions)
       .where(
-        and(eq(documentVersions.tenantId, scope.tenantId), eq(documentVersions.documentId, documentId)),
+        and(
+          eq(documentVersions.tenantId, scope.tenantId),
+          eq(documentVersions.documentId, documentId),
+        ),
       );
     if (newestNonRejected(versions)?.status !== 'clean') {
-      throw new UnprocessableEntityException({ code: 'evidence_required', message: PROOF_NOT_CLEAN_MESSAGE });
+      throw new UnprocessableEntityException({
+        code: 'evidence_required',
+        message: PROOF_NOT_CLEAN_MESSAGE,
+      });
     }
   }
 
@@ -457,7 +473,9 @@ export class PoAcknowledgementService {
     }
     await this.audit.record(tx, {
       action:
-        body.decision === 'acknowledged' ? 'procurement.po.acknowledged' : 'procurement.po.cannot_fulfil',
+        body.decision === 'acknowledged'
+          ? 'procurement.po.acknowledged'
+          : 'procurement.po.cannot_fulfil',
       entityType: PO_AUDIT_ENTITY,
       entityId: po.id,
       meta: {

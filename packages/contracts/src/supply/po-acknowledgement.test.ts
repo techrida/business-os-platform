@@ -49,9 +49,7 @@ describe('purchase order acknowledgement contracts', () => {
       acknowledgedAt: new Date('2026-11-10T06:00:00Z').toISOString(),
     };
     expect(VendorPortalPoAcknowledgementSchema.safeParse(ok).success).toBe(true);
-    expect(VendorPortalPoAcknowledgementSchema.safeParse({ ...ok, note: 'x' }).success).toBe(
-      false,
-    );
+    expect(VendorPortalPoAcknowledgementSchema.safeParse({ ...ok, note: 'x' }).success).toBe(false);
     expect(
       VendorPortalPoAcknowledgementSchema.safeParse({ ...ok, acknowledgedByName: 'x' }).success,
     ).toBe(false);

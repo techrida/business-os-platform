@@ -28,7 +28,11 @@ export function RecordAcknowledgementDialog(props: RecordAcknowledgementDialogPr
   return <RecordForm key={props.idempotencyKey} {...props} />;
 }
 
-function RecordForm({ purchaseOrderId, versionNo, idempotencyKey }: RecordAcknowledgementDialogProps) {
+function RecordForm({
+  purchaseOrderId,
+  versionNo,
+  idempotencyKey,
+}: RecordAcknowledgementDialogProps) {
   const [state, formAction, pending] = useActionState<RecordAckState, FormData>(
     recordAcknowledgementAction,
     { key: idempotencyKey },
@@ -146,7 +150,12 @@ function RecordForm({ purchaseOrderId, versionNo, idempotencyKey }: RecordAcknow
         </Field>
         <Field label="Promised date" optional error={state.fieldErrors?.promisedOn}>
           {(control) => (
-            <DatePicker name="promisedOn" value={promisedOn} onChange={setPromisedOn} {...control} />
+            <DatePicker
+              name="promisedOn"
+              value={promisedOn}
+              onChange={setPromisedOn}
+              {...control}
+            />
           )}
         </Field>
         <Field

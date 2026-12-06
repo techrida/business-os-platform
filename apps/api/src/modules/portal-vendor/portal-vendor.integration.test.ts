@@ -591,7 +591,10 @@ describe('vendor purchase order acknowledgement state (unit S07)', () => {
   it('I13 the vendor PO view and list carry the acknowledgement state', async () => {
     const vendorId = await vendor('approved');
     const po = await issuedPo(vendorId);
-    const { rows } = await exec(scopeA, sql`SELECT id FROM app.idp_orgs WHERE party_id = ${vendorId}`);
+    const { rows } = await exec(
+      scopeA,
+      sql`SELECT id FROM app.idp_orgs WHERE party_id = ${vendorId}`,
+    );
     const { userId } = await createPortalUser(appPool, {
       tenantId: scopeA.tenantId,
       idpOrgId: (rows[0] as { id: string }).id,

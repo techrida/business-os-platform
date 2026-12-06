@@ -42,7 +42,8 @@ const FIELD_ERRORS = {
 
 type AckField = keyof typeof FIELD_ERRORS;
 
-const isAckField = (k: unknown): k is AckField => typeof k === 'string' && Object.hasOwn(FIELD_ERRORS, k);
+const isAckField = (k: unknown): k is AckField =>
+  typeof k === 'string' && Object.hasOwn(FIELD_ERRORS, k);
 
 /** The words for a refusal of the record call, and whether the key is kept (the outcome is not known). */
 function refusal(err: unknown): { error: string; keepKey: boolean } {

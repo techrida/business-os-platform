@@ -241,11 +241,16 @@ describe('vendor portal mappers', () => {
   });
 
   it('builds the purchase order view with exactly the pinned keys from a snapshot full of internal fields', () => {
-    const view = toPurchaseOrderView(po(), new Map([[LINE_ID, '1.0000']]), {
-      documentId: DOC_ID,
-      filename: 'PO-1-v2.pdf',
-      sha256: SHA,
-    }, ANSWERED);
+    const view = toPurchaseOrderView(
+      po(),
+      new Map([[LINE_ID, '1.0000']]),
+      {
+        documentId: DOC_ID,
+        filename: 'PO-1-v2.pdf',
+        sha256: SHA,
+      },
+      ANSWERED,
+    );
     expect(view).toBeDefined();
     expect(sorted(valuePaths(view))).toEqual(PO_VIEW_KEYS);
     expect(forbiddenPortalKeys(view)).toEqual([]);
@@ -268,9 +273,12 @@ describe('vendor portal mappers', () => {
   it('hides a draft, and shows a pending amendment as its last issued version with the receipts status', () => {
     expect(toPurchaseOrderView(po('draft'), new Map(), null, ANSWERED)).toBeUndefined();
     expect(toPurchaseOrderListItem(po('draft'), new Map(), 'awaiting')).toBeUndefined();
-    expect(toPurchaseOrderView(po('amendment_pending'), new Map(), null, ANSWERED)?.status).toBe('issued');
+    expect(toPurchaseOrderView(po('amendment_pending'), new Map(), null, ANSWERED)?.status).toBe(
+      'issued',
+    );
     expect(
-      toPurchaseOrderView(po('amendment_pending'), new Map([[LINE_ID, '1.0000']]), null, ANSWERED)?.status,
+      toPurchaseOrderView(po('amendment_pending'), new Map([[LINE_ID, '1.0000']]), null, ANSWERED)
+        ?.status,
     ).toBe('partially_received');
   });
 
