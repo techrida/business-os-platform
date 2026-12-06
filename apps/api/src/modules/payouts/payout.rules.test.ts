@@ -47,11 +47,13 @@ function codeOf(fn: () => unknown): string | undefined {
 
 describe('payout money rules', () => {
   const own = requestLine();
+  const openItemLine: PayoutLineInput = {
+    sourceKind: 'open_item',
+    openItemId: own.openItemId,
+    amount: '1.00',
+  };
   it.each([
-    [
-      'an open_item line',
-      [{ sourceKind: 'open_item', openItemId: own.openItemId, amount: '1.00' }],
-    ],
+    ['an open_item line', [openItemLine]],
     ['a line of another request', [line(randomUUID(), '1.00')]],
     ['the same request line twice', [line(own.id, '1.00'), line(own.id, '2.00')]],
   ])('R1 checkPayoutLines refuses %s', (_name, lines) => {
