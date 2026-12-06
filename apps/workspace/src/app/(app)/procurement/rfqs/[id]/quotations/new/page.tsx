@@ -9,7 +9,7 @@ import { Alert } from '@/components/ui/alert';
 import { LinkButton } from '@/components/ui/button';
 import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
 import { getPurchaseRequest, type PurchaseRequestDto } from '@/lib/api-procurement';
-import { getRfq, listSubmissions, type RfqDto } from '@/lib/api-rfqs';
+import { getComparison, getRfq, listSubmissions, type RfqDto } from '@/lib/api-rfqs';
 import { listTaxCodes } from '@/lib/api-tax-codes';
 import { requireStaffSession } from '@/lib/bff';
 import { loadEnabledCurrencies } from '@/lib/enabled-currencies.server';
@@ -36,7 +36,7 @@ export default async function NewQuotationPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ submission?: string | string[] }>;
+  searchParams: Promise<{ submission?: string | string[]; revises?: string | string[] }>;
 }) {
   const { id } = await params;
   if (!isGuid(id)) notFound();
@@ -44,10 +44,13 @@ export default async function NewQuotationPage({
   const sp = await searchParams;
   const back = `/procurement/rfqs/${encodeURIComponent(id)}`;
   const submissionId = typeof sp.submission === 'string' ? sp.submission : '';
+  const revisesId = typeof sp.revises === 'string' && isGuid(sp.revises) ? sp.revises : '';
   const here =
     submissionId !== ''
       ? `${back}/quotations/new?submission=${encodeURIComponent(submissionId)}`
-      : `${back}/quotations/new`;
+      : revisesId !== ''
+        ? `${back}/quotations/new?revises=${encodeURIComponent(revisesId)}`
+        : `${back}/quotations/new`;
 
   let rfq: RfqDto;
   let pr: PurchaseRequestDto;
@@ -79,12 +82,18 @@ export default async function NewQuotationPage({
   }
 
   const convert = submissionId !== '';
+  const revise = !convert && revisesId !== '';
+  const title = convert
+    ? 'Convert a vendor submission'
+    : revise
+      ? 'Record a revised quotation'
+      : 'Enter a quotation';
   const crumbs = (
     <Breadcrumb
       items={[
         { label: 'Requests for quotation', href: '/procurement/rfqs' },
         { label: rfq.number, href: back },
-        { label: convert ? 'Convert a submission' : 'Enter a quotation' },
+        { label: convert ? 'Convert a submission' : title },
       ]}
     />
   );
@@ -92,7 +101,7 @@ export default async function NewQuotationPage({
     <>
       {crumbs}
       <PageHeader
-        title={convert ? 'Convert a vendor submission' : 'Enter a quotation'}
+        title={title}
         description={`For ${rfq.number}. A quotation is recorded for one invited vendor, once.`}
       />
     </>
@@ -135,6 +144,24 @@ export default async function NewQuotationPage({
       'The quotation deadline has passed',
       `Quotations closed on ${when(rfq.deadline)}. Extend the deadline on the RFQ to enter more.`,
     );
+  }
+
+  let vendors = rfq.vendors;
+  if (revise) {
+    let row;
+    try {
+      row = (await getComparison(session, id)).find((q) => q.id === revisesId);
+    } catch (err) {
+      return blocked('The quotations did not load', rfqFailure(err, 'load').message);
+    }
+    if (row === undefined || rfq.recommendedQuotationId === revisesId) {
+      return blocked(
+        'That quotation cannot be revised',
+        'Only the newest quotation of a vendor that is not recommended can be revised.',
+      );
+    }
+    const vendorId = row.vendorId;
+    vendors = rfq.vendors.filter((v) => v.id === vendorId);
   }
 
   let submission: SubmissionInfo | undefined;
@@ -184,8 +211,9 @@ export default async function NewQuotationPage({
         rfqId={rfq.id}
         rfqNumber={rfq.number}
         mode={convert ? 'convert' : 'record'}
-        vendors={rfq.vendors}
+        vendors={vendors}
         {...(submission !== undefined ? { submission } : {})}
+        {...(revise ? { revisesQuotationId: revisesId } : {})}
         prLines={pr.lines.map((l) => ({
           id: l.id,
           lineNo: l.lineNo,
