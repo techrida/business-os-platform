@@ -116,4 +116,18 @@ describe('evaluateRules', () => {
       count,
     );
   });
+
+  it.each([
+    ['both null', { database: null, files: null }, []],
+    ['database 26 h + 1 s old', { database: NOW_SEC - 26 * 3600 - 1, files: null }, ['backup.stale:database:2027-03-10']],
+    ['files exactly 26 h old', { database: null, files: NOW_SEC - 26 * 3600 }, []],
+  ] as const)(
+    'backup.stale fires per kind after 26 hours and never without a heartbeat (%s)',
+    (_label, backupLastSuccessSeconds, keys) => {
+      const list = evaluateRules(snapshot({ backupLastSuccessSeconds })).filter(
+        (o) => o.rule === 'backup.stale',
+      );
+      expect(list.map((o) => o.dedupeKey)).toEqual(keys);
+    },
+  );
 });
