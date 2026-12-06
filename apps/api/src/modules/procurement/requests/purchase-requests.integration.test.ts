@@ -54,6 +54,11 @@ import { ApprovalsAdminService } from '../../approvals/admin.service';
 import { asSecondPerson, SKIP_LIVE_PUBLISHER_CHECK } from '../../../../test/support/second-person';
 import type { ApprovalEmailTemplate } from '../../approvals/ports';
 import { ApprovalsService } from '../../approvals/requests.service';
+import { seedPmProject, type PmSeedScope } from '../../pm/testing/pm.fixture';
+import {
+  EMERGENCY_REVIEW_DOCUMENT_TYPE,
+  EMERGENCY_REVIEW_WORKFLOW_SPEC,
+} from '../receipts/emergency-review';
 import {
   PURCHASE_REQUEST_DOCUMENT_TYPE,
   PURCHASE_REQUEST_WORKFLOW_SPEC,
@@ -73,6 +78,8 @@ let appPool: Pool;
 let db: Db;
 let scopeA: TxScope;
 let scopeB: TxScope;
+/** Entity A with its staff IdP org, for the project fixture. */
+let pmScopeA: PmSeedScope;
 let approvals: ApprovalsService;
 let service: PurchaseRequestsService;
 /** The engine's live grants; a test that writes role_permissions rows calls forget() before and after. */
@@ -201,6 +208,7 @@ beforeAll(async () => {
   // One tenant, entity A (the acting one) and entity B.
   const tenant = await createTenantWithEntity(appPool);
   scopeA = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
+  pmScopeA = { ...scopeA, idpOrgId: tenant.idpOrgId };
   const otherEntityId = randomUUID();
   await withTx(db, scopeA, systemActor('test'), (tx) =>
     tx.execute(
@@ -251,6 +259,13 @@ beforeAll(async () => {
     spec: PURCHASE_REQUEST_WORKFLOW_SPEC,
   });
   await adminPublisher.publish(PURCHASE_REQUEST_DOCUMENT_TYPE, 1, SKIP_LIVE_PUBLISHER_CHECK);
+  // An emergency request is submitted only where the emergency review is published (unit S01).
+  await admin.createWorkflow({
+    key: EMERGENCY_REVIEW_DOCUMENT_TYPE,
+    name: 'Emergency purchase review',
+    spec: EMERGENCY_REVIEW_WORKFLOW_SPEC,
+  });
+  await adminPublisher.publish(EMERGENCY_REVIEW_DOCUMENT_TYPE, 1, SKIP_LIVE_PUBLISHER_CHECK);
 
   roleCache = new RoleCache(db);
   approvals = new ApprovalsService(db, audit, notify, directory, caller, () => now, roleCache);
@@ -374,9 +389,46 @@ async function act(
   }
 }
 
+/**
+ * A file of the request with one version in scan status `status`, linked as `kind`, written with SQL as an upload
+ * and a link leave it (unit S01). `scope` is the request's entity.
+ */
+async function attachFile(
+  prId: string,
+  kind: 'emergency_evidence' | 'other' = 'emergency_evidence',
+  status: 'clean' | 'quarantined' | 'infected' = 'clean',
+  scope: TxScope = scopeA,
+): Promise<string> {
+  return withTx(db, scope, systemActor('test'), async (tx) => {
+    const { rows } = await tx.execute(
+      sql`INSERT INTO app.documents (tenant_id, organization_id, owner_type, owner_id)
+          VALUES (${scope.tenantId}, ${scope.organizationId}, 'purchase_request', ${prId}) RETURNING id`,
+    );
+    const documentId = (rows[0] as { id: string }).id;
+    await tx.execute(
+      sql`INSERT INTO app.document_versions (tenant_id, organization_id, document_id, version, filename,
+            declared_mime, size_bytes, storage_key, status)
+          VALUES (${scope.tenantId}, ${scope.organizationId}, ${documentId}, 1, 'evidence.pdf',
+                  'application/pdf', 1024, ${`${scope.tenantId}/${randomUUID()}`}, ${status})`,
+    );
+    await tx.execute(
+      sql`INSERT INTO app.purchase_request_attachments
+            (tenant_id, organization_id, purchase_request_id, document_id, kind, added_by)
+          VALUES (${scope.tenantId}, ${scope.organizationId}, ${prId}, ${documentId}, ${kind},
+                  ${current.userId})`,
+    );
+    return documentId;
+  });
+}
+
+/** Clean emergency evidence on the request, so an emergency request may be submitted. */
+const attachEvidence = (prId: string, scope: TxScope = scopeA) =>
+  attachFile(prId, 'emergency_evidence', 'clean', scope);
+
 /** Drafts and submits a request, returning its id and its (only) approval request. */
 async function submitted(over: Partial<CreatePurchaseRequestBody> = {}) {
   const d = await draft(over);
+  if (over.isEmergency === true) await attachEvidence(d.id);
   const dto = await service.submit(d.id, undefined, randomUUID());
   const [request] = await requestsOf(d.id);
   return { id: d.id, dto, request: request! };
@@ -1192,5 +1244,70 @@ describe('department and cost-centre names on a request (I-27)', () => {
     expect(JSON.stringify(listed)).not.toContain(theirNames.departmentName);
     expect(JSON.stringify(listed)).not.toContain(theirNames.costCenterName);
     expect((await httpErrorOf(service.get(theirs.id))).getStatus()).toBe(404);
+  });
+});
+
+describe('project link', () => {
+  it('create keeps a project the requester can read', async () => {
+    const seeded = await seedPmProject(appPool, db, { scope: pmScopeA });
+    as(seeded.pmUserId, 'operations_officer');
+    const dto = await draft({ projectId: seeded.projectId });
+    expect(dto.projectId).toBe(seeded.projectId);
+  });
+
+  it('create refuses a project of another entity or one the requester cannot read', async () => {
+    const seeded = await seedPmProject(appPool, db, { scope: pmScopeA });
+    const elsewhere = await seedPmProject(appPool, db, {
+      scope: { ...scopeB, idpOrgId: pmScopeA.idpOrgId },
+    });
+    const refused = {
+      code: 'bad_request',
+      message: 'Choose a project you can see in this company, or leave it blank.',
+    };
+
+    as(seeded.pmUserId, 'operations_officer');
+    const other = await httpErrorOf(draft({ projectId: elsewhere.projectId }));
+    expect(other.getStatus()).toBe(400);
+    expect(other.getResponse()).toMatchObject(refused);
+
+    as(seeded.outsiderUserId, 'operations_officer');
+    const unreadable = await httpErrorOf(draft({ projectId: seeded.projectId }));
+    expect(unreadable.getStatus()).toBe(400);
+    expect(unreadable.getResponse()).toMatchObject(refused);
+  });
+
+  it('edit checks only a changed project', async () => {
+    const seeded = await seedPmProject(appPool, db, { scope: pmScopeA });
+    const elsewhere = await seedPmProject(appPool, db, {
+      scope: { ...scopeB, idpOrgId: pmScopeA.idpOrgId },
+    });
+    as(seeded.pmUserId, 'operations_officer');
+    const d = await draft({ projectId: seeded.projectId });
+
+    // The PM no longer reaches the project: someone else manages it and they left the team.
+    await withTx(db, scopeA, systemActor('test'), async (tx) => {
+      await tx.execute(
+        sql`UPDATE app.projects SET project_manager_user_id = ${seeded.memberUserIds[0]}
+            WHERE id = ${seeded.projectId}`,
+      );
+      await tx.execute(
+        sql`DELETE FROM app.project_team_members
+            WHERE project_id = ${seeded.projectId} AND user_id = ${seeded.pmUserId}`,
+      );
+    });
+
+    const kept = await service.update(
+      d.id,
+      body({ projectId: seeded.projectId, justification: 'Chairs, and two tables' }),
+      undefined,
+      randomUUID(),
+    );
+    expect(kept.projectId).toBe(seeded.projectId);
+
+    const moved = await httpErrorOf(
+      service.update(d.id, body({ projectId: elsewhere.projectId }), undefined, randomUUID()),
+    );
+    expect(moved.getStatus()).toBe(400);
+    expect(codeOf(moved)).toBe('bad_request');
   });
 });
