@@ -31,4 +31,15 @@ describe('startWatchdog', () => {
       await watchdog.stop();
     }
   });
+
+  it('stays quiet while the event loop turns', async () => {
+    const watchdog = startWatchdog(TEST_OPTIONS);
+    const seen = messages(watchdog);
+    try {
+      await sleep(800);
+      expect(seen).toEqual([]);
+    } finally {
+      await watchdog.stop();
+    }
+  });
 });
