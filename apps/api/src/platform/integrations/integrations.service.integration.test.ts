@@ -350,3 +350,44 @@ describe('test connection', () => {
     expect(busyDuringTest).toBe(0);
   });
 });
+
+describe('lists', () => {
+  it("L1 connections list only the caller's entity, credentials never included", async () => {
+    const a = await newTenant();
+    const b = await newTenant();
+    const mine = await create(a, { name: 'A one' });
+    await create(b, { name: 'B one' });
+    const items = await service.listConnections(a.scope);
+    expect(items.map((c) => c.id)).toEqual([mine.id]);
+    expect(JSON.stringify(items)).not.toContain(SECRET);
+    expect(service.listAdapters()).toEqual([
+      { key: 'echo', operations: ['echo'], hasInbound: true, hasCredentials: true },
+      { key: 'probe', operations: [], hasInbound: false, hasCredentials: false },
+    ]);
+  });
+
+  it('L2 calls page newest first with a total and filters', async () => {
+    const a = await newTenant();
+    const id = await activeConnection(a);
+    const other = await activeConnection(a);
+    const ids: string[] = [];
+    for (let i = 0; i < 30; i += 1) ids.push((await queue(a, id)).callId);
+    await queue(a, other);
+    await ownerPool.query(
+      `UPDATE app.integration_calls SET status = 'dead', finished_at = now() WHERE id = ANY($1::uuid[])`,
+      [ids.slice(0, 3)],
+    );
+    const page = await service.listCalls(a.scope, id, { limit: 25, offset: 0 });
+    expect(page.total).toBe(30);
+    expect(page.items).toHaveLength(25);
+    expect(page.items.every((c) => c.connectionId === id)).toBe(true);
+    expect(page.items[0]?.id).toBe(ids[29]);
+    const dead = await service.listCalls(a.scope, id, { limit: 25, offset: 0, status: 'dead' });
+    expect(dead.total).toBe(3);
+    expect(dead.items.every((c) => c.status === 'dead' && c.nextAttemptAt === null)).toBe(true);
+    const b = await newTenant();
+    await expect(service.listCalls(b.scope, id, { limit: 25, offset: 0 })).rejects.toMatchObject({
+      status: 404,
+    });
+  });
+});
