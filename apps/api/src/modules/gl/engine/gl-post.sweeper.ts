@@ -101,7 +101,7 @@ export class GlPostSweeper extends WorkerHost {
         const rows = await tx.execute<{ id: string }>(sql`
           WITH changed AS (
             SELECT greatest(
-              (SELECT max(activated_at) FROM app.posting_rule_sets WHERE ${s}),
+              (SELECT max(greatest(activated_at, updated_at)) FROM app.posting_rule_sets WHERE ${s}),
               (SELECT max(created_at) FROM app.gl_account_roles WHERE ${s}),
               (SELECT max(updated_at) FROM app.gl_account_links WHERE ${s}),
               (SELECT max(updated_at) FROM app.gl_accounts WHERE ${s})
