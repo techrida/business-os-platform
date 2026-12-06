@@ -95,6 +95,11 @@ export class PoAckReminderSweeper {
       `po ack reminder: ${result.reminded} reminded, ${result.skipped} skipped, ${result.failed} failed`,
     );
     assertSweepSucceeded(PO_ACK_REMINDER_SWEEP_JOB, tenantSweep);
+    // Every candidate had its try; a failed one fails the job so the queue retries it. The dedupe keys make the
+    // reminders already sent a no-op on the retry.
+    if (result.failed > 0) {
+      throw new Error(`${PO_ACK_REMINDER_SWEEP_JOB}: ${result.failed} reminder(s) failed`);
+    }
     return result;
   }
 
