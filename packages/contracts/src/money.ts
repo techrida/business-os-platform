@@ -2,7 +2,9 @@
 import { z } from 'zod';
 import { decimalPattern, MONEY_LIMITS, RATE_LIMITS } from './number-limits.js';
 
-export const CURRENCIES = ['NPR', 'INR', 'USD'] as const;
+import { CURRENCIES } from './constants/money.js';
+export { CURRENCIES } from './constants/money.js';
+
 export const CurrencySchema = z.enum(CURRENCIES);
 export type Currency = z.infer<typeof CurrencySchema>;
 

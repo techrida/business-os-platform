@@ -75,6 +75,7 @@ import { NO_LIMIT, type Reader, searchPage } from '../../../platform/list';
 import { withTx, type Actor, type TxScope, READ_ONLY } from '../../../platform/db/tx';
 import { CurrencyEnabledService } from '../../../platform/settings/currency-enabled';
 import { NumberingService } from '../../../platform/settings/numbering.service';
+import { assertQuotationTemplateUsable } from '../../document-templates/template-read';
 import { draftReachPrincipal } from '../../opportunities/quotation-draft-reach';
 import { quotationRef } from '../preview/quotation-preview.service';
 import { personNames } from '../../../platform/users/person-names';
@@ -392,6 +393,10 @@ export class DraftingService {
       .returning({ id: quotations.id });
     const quotationId = quotation!.id;
 
+    // Only a published quotation template of this entity; the FK alone would turn a bad id into a 500.
+    if (typeof body.templateId === 'string') {
+      await assertQuotationTemplateUsable(tx, scope, body.templateId);
+    }
     const [version] = await tx
       .insert(quotationVersions)
       .values({
@@ -888,6 +893,9 @@ export class DraftingService {
     }
     if (typeof patch.paymentTermId === 'string') {
       await this.assertPaymentTerm(tx, scope.tenantId, patch.paymentTermId);
+    }
+    if (typeof patch.templateId === 'string') {
+      await assertQuotationTemplateUsable(tx, scope, patch.templateId);
     }
 
     // A drafter who may not read costs keeps the stored cost of each line (the DTO the content was merged from is

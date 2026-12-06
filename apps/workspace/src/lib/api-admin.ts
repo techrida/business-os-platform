@@ -25,6 +25,7 @@ import { z } from 'zod';
 
 import { ApiError, apiFetch } from './api';
 import type { Session } from './session';
+import { readBody } from './api';
 
 // ---------------------------------------------------------------------------------------------
 // Response shapes (what the controllers actually return)
@@ -134,17 +135,6 @@ export type FxRateRow = z.infer<typeof FxRatesSchema>['items'][number];
 // ---------------------------------------------------------------------------------------------
 // Transport
 // ---------------------------------------------------------------------------------------------
-
-/** `readBody` in api.ts is private; an empty body (204) and a non-JSON body are both normal here. */
-async function readBody(res: Response): Promise<unknown> {
-  const text = await res.text();
-  if (text === '') return undefined;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-}
 
 async function request(
   session: Session,

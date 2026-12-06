@@ -8,13 +8,22 @@ import { AccessLevelSchema } from './access-model.js';
 import { RoleKeySchema } from './authz.js';
 import { multi, searchParam } from './list-query.js';
 
-export const DEPARTMENT_STATUSES = ['active', 'retired'] as const;
+import {
+  DEPARTMENT_STATUSES,
+  DEPARTMENT_NAME_MIN,
+  DEPARTMENT_NAME_MAX,
+  DEPARTMENT_JOB_TITLE_MAX,
+} from './constants/departments-admin.js';
+export {
+  DEPARTMENT_STATUSES,
+  DEPARTMENT_NAME_MIN,
+  DEPARTMENT_NAME_MAX,
+  DEPARTMENT_JOB_TITLE_MAX,
+} from './constants/departments-admin.js';
+
 export const DepartmentStatusSchema = z.enum(DEPARTMENT_STATUSES);
 export type DepartmentStatus = z.infer<typeof DepartmentStatusSchema>;
 
-export const DEPARTMENT_NAME_MIN = 2;
-export const DEPARTMENT_NAME_MAX = 60;
-export const DEPARTMENT_JOB_TITLE_MAX = 80;
 export const DEPARTMENT_NOTE_MAX = 280;
 export const DEPARTMENT_PEOPLE_MAX_CHANGES = 100;
 

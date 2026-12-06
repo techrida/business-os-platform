@@ -15,7 +15,8 @@ import {
 } from './crm-api';
 
 vi.mock('server-only', () => ({}));
-vi.mock('@/lib/api', () => ({
+vi.mock('@/lib/api', async (importOriginal) => ({
+  readBody: (await importOriginal<typeof import('@/lib/api')>()).readBody,
   apiFetch: vi.fn(),
   ApiError: class ApiError extends Error {
     constructor(
