@@ -19,9 +19,13 @@ const reads = vi.hoisted(() => ({
   getMe: vi.fn(),
   loadEnabledCurrencies: vi.fn(),
 }));
-vi.mock('@/components/p2/crm/crm-api', () => ({ listLeadCreateOwners: reads.listLeadCreateOwners }));
+vi.mock('@/components/p2/crm/crm-api', () => ({
+  listLeadCreateOwners: reads.listLeadCreateOwners,
+}));
 vi.mock('@/lib/api', () => ({ getMe: reads.getMe }));
-vi.mock('@/lib/enabled-currencies.server', () => ({ loadEnabledCurrencies: reads.loadEnabledCurrencies }));
+vi.mock('@/lib/enabled-currencies.server', () => ({
+  loadEnabledCurrencies: reads.loadEnabledCurrencies,
+}));
 vi.mock('../actions', () => ({ createLeadAction: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 

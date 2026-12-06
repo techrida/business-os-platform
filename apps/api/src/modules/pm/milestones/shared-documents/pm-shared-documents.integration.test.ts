@@ -562,9 +562,9 @@ describe('who may upload and read PM files (real authz)', () => {
     await expect(upload(p, PM_WORK_ITEM_OWNER_TYPE, aWorkItemId)).rejects.toBeInstanceOf(
       ForbiddenException,
     );
-    await expect(
-      upload(p, PROJECT_SHARED_DOCUMENT_OWNER_TYPE, a.projectId),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(upload(p, PROJECT_SHARED_DOCUMENT_OWNER_TYPE, a.projectId)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
   });
 
   it('documents.read at Everything plus the project grants still reads', async () => {

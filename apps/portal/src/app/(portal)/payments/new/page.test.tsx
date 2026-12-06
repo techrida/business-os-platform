@@ -75,7 +75,7 @@ describe('NewPaymentPage', () => {
   it('shows a notice and no form without portal.payment.submit', async () => {
     fetchMock.mockImplementation((url) =>
       Promise.resolve(
-        String(url).endsWith('/v1/me')
+        (url instanceof Request ? url.url : url.toString()).endsWith('/v1/me')
           ? json({
               userId: 'user-1',
               tenantId: '00000000-0000-4000-8000-000000000001',
