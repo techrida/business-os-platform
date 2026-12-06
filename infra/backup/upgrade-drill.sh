@@ -926,7 +926,9 @@ scratch_writes() {
   done
   [[ "$LOGO_DOC" =~ ^[0-9a-f-]{36}$ ]] || { log "the pending logo was not moved into a document within 60 s"; exit 1; }
   local version storage_key file_found job live
-  read -r version storage_key < <(psql_drill bos -F ' ' -v doc="$LOGO_DOC" <<<"select id, storage_key from app.document_versions where document_id = :'doc' order by version desc limit 1")
+  local row
+  row=$(psql_drill bos -F ' ' -v doc="$LOGO_DOC" <<<"select id, storage_key from app.document_versions where document_id = :'doc' order by version desc limit 1")
+  read -r version storage_key <<<"$row"
   [[ -n "${version:-}" && -n "${storage_key:-}" ]] || { log "the logo document has no version in the copy"; exit 1; }
   file_found=$(docker exec -e KEY="$storage_key" bos-upgrade-drill-api node -e "const fs = require('fs'); console.log(['quarantine', 'clean'].some((d) => fs.statSync('/var/lib/bos/files/' + d + '/' + process.env.KEY, { throwIfNoEntry: false })?.isFile()) ? 'yes' : 'no')")
   [[ "$file_found" == yes ]] || { log "the scratch files volume has no file for version $version"; exit 1; }
