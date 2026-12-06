@@ -163,4 +163,13 @@ describe('AlertsService.raise', () => {
     expect(send).not.toHaveBeenCalled();
     expect(claims.size).toBe(0);
   });
+
+  it('nothing is sent when no webhook is stored and none is in the environment', async () => {
+    const a = await newTenant();
+    const { service, send } = build();
+    expect(await service.raise(a, { rule: 'outbox.dead', message: 'm', dedupeKey: 'd1' })).toEqual({
+      sent: false,
+    });
+    expect(send).not.toHaveBeenCalled();
+  });
 });
