@@ -786,6 +786,8 @@ describe('reversals keep the original currency', () => {
       documentDate: DATE,
       currency: 'USD',
       fxRate: '130',
+      fxSource: 'NRB',
+      fxDate: DATE,
       components: [{ key: 'reimbursement', amount: '10.00', amountNpr: '1300.00' }],
     };
     const originalId = await recordV2(w, original);
@@ -795,6 +797,8 @@ describe('reversals keep the original currency', () => {
       eventType: 'finance.employee_payout.reversed',
       currency: 'NPR',
       fxRate: '1',
+      fxSource: null,
+      fxDate: null,
       components: [],
       reverses: { sourceType: 'employee_payout', sourceId: payoutId, eventType: PAYOUT },
     });
