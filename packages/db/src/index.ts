@@ -52,6 +52,7 @@ export {
   createPortalUser,
   createStaffUser,
   createTenantWithEntity,
+  createTwoTenants,
   type CompanyBankAccountRow,
   type ExpenseAccountRow,
   type FixturePool,
