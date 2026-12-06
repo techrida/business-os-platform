@@ -73,4 +73,14 @@ describe('resolvePublicHttpsUrl', () => {
       NON_PUBLIC,
     );
   });
+
+  it('refuses a name that does not resolve', async () => {
+    const failing = vi.fn<LookupAll>(() => Promise.reject(new Error('ENOTFOUND')));
+    await expect(resolvePublicHttpsUrl('https://nowhere.example/x', failing)).rejects.toThrow(
+      'outbound URL refused: the host did not resolve',
+    );
+    await expect(
+      resolvePublicHttpsUrl('https://nowhere.example/x', lookupGiving([])),
+    ).rejects.toThrow('outbound URL refused: the host did not resolve');
+  });
 });
