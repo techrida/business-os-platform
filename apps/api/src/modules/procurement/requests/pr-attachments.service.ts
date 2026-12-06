@@ -269,6 +269,8 @@ export class PurchaseRequestAttachmentsService {
   async remove(purchaseRequestId: string, attachmentId: string, idempotencyKey: string): Promise<void> {
     const { scope, actor } = this.caller.current();
     this.authz.assert('procurement.pr.create');
+    // The versions whose quarantined bytes go once the removal commits (none on a replayed key).
+    let unclean: Awaited<ReturnType<DocumentsService['removeInTransaction']>> = [];
     await withTx(this.db, scope, actor, async (tx) => {
       await withIdempotency(
         tx,
@@ -288,7 +290,7 @@ export class PurchaseRequestAttachmentsService {
                 eq(purchaseRequestAttachments.id, attachmentId),
               ),
             );
-          await this.documents.removeInTransaction(tx, scope, row.documentId);
+          unclean = await this.documents.removeInTransaction(tx, scope, row.documentId);
           await this.audit.record(tx, {
             action: 'procurement.pr.file_removed',
             entityType: PURCHASE_REQUEST_AUDIT_ENTITY,
@@ -299,6 +301,7 @@ export class PurchaseRequestAttachmentsService {
         },
       );
     });
+    await this.documents.cleanupRemoved(unclean);
   }
 
   /**
