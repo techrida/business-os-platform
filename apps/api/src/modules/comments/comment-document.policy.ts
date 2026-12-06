@@ -47,12 +47,22 @@ export class CommentDocumentPolicy implements DocumentOwnerPolicy {
     };
   }
 
-  /** Only the author, on a live comment, below the file limit. The row lock queues two uploads to one comment. */
-  async canAttach(scope: TxScope, ownerId: string, tx?: DbTransaction): Promise<boolean> {
+  /**
+   * Only the author, on a live comment, below the file limit. The row lock queues two uploads to one comment.
+   * `documentId` is set when the file already exists (receiving its bytes, a new version, a remove): it is already
+   * in the count, so the limit applies only to a new file.
+   */
+  async canAttach(
+    scope: TxScope,
+    ownerId: string,
+    tx?: DbTransaction,
+    documentId?: string,
+  ): Promise<boolean> {
     if (tx === undefined) return false;
     const head = await this.comments.head(tx, scope, ownerId, { lock: true });
     if (head === undefined || head.removedAt !== null) return false;
     if (head.authorUserId !== principal().userId) return false;
+    if (documentId !== undefined) return true;
     const live = await tx.$count(
       documents,
       and(
