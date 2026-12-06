@@ -30,7 +30,6 @@ import {
   Query,
   Req,
   Res,
-  UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 
@@ -78,12 +77,6 @@ export class PayoutsController {
     @Req() req: Request,
   ): Promise<DocumentVersionDto> {
     const length = parseContentLength(req.headers['content-length']);
-    if (req.readableEnded) {
-      // A body parser already consumed the stream: the client sent the file as application/json or a form.
-      throw new UnsupportedMediaTypeException(
-        'Send the file with its own Content-Type (for example application/pdf), not as JSON or a form',
-      );
-    }
     return this.payouts.receiveProofFile(docId, verId, req, length);
   }
 

@@ -44,6 +44,7 @@ import {
   NotFoundException,
   Optional,
   UnprocessableEntityException,
+  UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import {
   and,
@@ -350,6 +351,13 @@ export class PayoutsService {
       READ_ONLY,
     );
     if (found.length === 0) throw notFound('Document not found');
+    // Checked after the lookup, so an id of another tenant or entity is 404 whatever the request carries. A body
+    // parser already consumed the stream when the client sent the file as application/json or a form.
+    if (src.readableEnded) {
+      throw new UnsupportedMediaTypeException(
+        'Send the file with its own Content-Type (for example application/pdf), not as JSON or a form',
+      );
+    }
     return this.documents.receiveContent(versionId, src, contentLength, {
       documentId,
       who: { scope, actor },
