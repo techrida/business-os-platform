@@ -48,3 +48,11 @@ describe('AuditExportRequestSchema: every filter optional, instants need an offs
     expect(AUDIT_EXPORT_MAX_ROWS).toBe(50000);
   });
 });
+
+describe('AuditPageDtoSchema: items and a nullable cursor', () => {
+  it('needs the nextCursor key, null or a cursor', () => {
+    expect(AuditPageDtoSchema.safeParse({ items: [], nextCursor: null }).success).toBe(true);
+    expect(AuditPageDtoSchema.safeParse({ items: [], nextCursor: 'YTE6MTIz' }).success).toBe(true);
+    expect(AuditPageDtoSchema.safeParse({ items: [] }).success).toBe(false);
+  });
+});
