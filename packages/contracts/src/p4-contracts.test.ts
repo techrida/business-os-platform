@@ -598,6 +598,26 @@ describe('procurement DTOs', () => {
       RecommendQuotationBodySchema.safeParse({ vendorQuotationId: 'x', rationale: 'r' }).success,
     ).toBe(false);
   });
+
+  it('takes an optional emergency vendor rationale, trimmed and bounded', () => {
+    const body = { vendorQuotationId: id(5), rationale: 'Lowest total' };
+    const parsed = RecommendQuotationBodySchema.safeParse({
+      ...body,
+      emergencyVendorRationale: '  Only one with stock  ',
+    });
+    expect(parsed.success).toBe(true);
+    expect(parsed.success && parsed.data.emergencyVendorRationale).toBe('Only one with stock');
+    expect(
+      RecommendQuotationBodySchema.safeParse({ ...body, emergencyVendorRationale: '' }).success,
+    ).toBe(false);
+    expect(
+      RecommendQuotationBodySchema.safeParse({
+        ...body,
+        emergencyVendorRationale: 'x'.repeat(2001),
+      }).success,
+    ).toBe(false);
+    expect(RecommendQuotationBodySchema.safeParse(body).success).toBe(true);
+  });
 });
 
 describe('payables DTOs', () => {
