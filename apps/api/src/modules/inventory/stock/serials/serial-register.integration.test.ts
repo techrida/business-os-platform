@@ -418,3 +418,32 @@ describe('refuses a transition the table does not allow, and a unit at another p
     expect(await unit(idOf(ids, 'SN-1'))).toMatchObject({ status: 'in_stock' });
   });
 });
+describe('a transfer keeps the status and writes one line with the same from and to', () => {
+  it('a transfer keeps the status and writes one line with the same from and to', async () => {
+    const item = await newSerialItem();
+    const ids = await receiveUnits(item, [['SN-1', '100.00']]);
+    const sn1 = idOf(ids, 'SN-1');
+    const moved = await move(item, [sn1], places.main, places.shelf);
+    const transferIn = moved.find((m) => m.movementType === 'transfer_in');
+    expect(await unit(sn1)).toMatchObject({
+      status: 'in_stock',
+      location_id: places.shelf.locationId,
+    });
+    expect((await events(sn1)).at(-1)).toEqual({
+      from_status: 'in_stock',
+      to_status: 'in_stock',
+      document_type: 'stock_transfer',
+      movement_id: transferIn?.movementId,
+    });
+    await move(item, [sn1], places.shelf, places.quarantine);
+    expect(await unit(sn1)).toMatchObject({
+      status: 'quarantine',
+      location_id: places.quarantine.locationId,
+    });
+    await move(item, [sn1], places.quarantine, places.main);
+    expect(await unit(sn1)).toMatchObject({
+      status: 'in_stock',
+      location_id: places.main.locationId,
+    });
+  });
+});
