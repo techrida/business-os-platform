@@ -1151,6 +1151,13 @@
       "breakpoints": true
     },
     {
+      "idx": 536,
+      "version": "7",
+      "when": 1783000001536,
+      "tag": "0536_gl_config_change_workflow",
+      "breakpoints": true
+    },
+    {
       "idx": 545,
       "version": "7",
       "when": 1783000001545,
