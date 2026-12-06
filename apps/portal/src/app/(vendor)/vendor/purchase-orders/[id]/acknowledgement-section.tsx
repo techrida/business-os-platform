@@ -47,7 +47,9 @@ export function AcknowledgementSection({
           {capability === 'full' && (view.status === 'issued' || view.status === 'partially_received') ? (
             <AcknowledgeForm
               purchaseOrderId={view.id}
-              versionNo={a.versionNo}
+              // The version whose terms this page shows: if a newer one was issued after the read, the API
+              // refuses it as superseded instead of recording an answer to terms the vendor has not seen.
+              versionNo={view.version}
               idempotencyKey={idempotencyKey}
             />
           ) : null}
