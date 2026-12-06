@@ -50,3 +50,22 @@ describe('splitSerialCosts', () => {
     expect(() => splitSerialCosts(new Dec('100.00'), 0)).toThrow(RangeError);
   });
 });
+
+describe('splitByCoverage', () => {
+  it.each([
+    ['10.00', '5', '5', '10.00', '0.00'],
+    ['10.00', '5', '0', '0.00', '10.00'],
+    ['10.00', '3', '1', '3.33', '6.67'],
+    ['-10.00', '3', '1', '-3.33', '-6.67'],
+    ['10.00', '5', '7', '10.00', '0.00'],
+  ])(
+    'splits a bill variance by stock coverage: %s over %s billed, %s covered',
+    (variance, billed, covered, toStock, toPpv) => {
+      const split = splitByCoverage(new Dec(variance), new Dec(billed), new Dec(covered));
+      expect([moneyToString(split.toStockNpr), moneyToString(split.toPpvNpr)]).toEqual([
+        toStock,
+        toPpv,
+      ]);
+    },
+  );
+});
