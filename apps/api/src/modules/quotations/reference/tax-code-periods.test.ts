@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   planTaxCodeChange,
+  planTaxCodeChangeCancel,
   planTaxCodeRetire,
   STALE_TAX_CODE_MESSAGE,
   summariseTaxCodes,
@@ -294,5 +295,55 @@ describe('summariseTaxCodes', () => {
     const exempt = list[0]!;
     expect(exempt.current).toBeNull();
     expect(exempt.endsOn).toBe('2026-10-01');
+  });
+});
+
+/** "<status> <message>" of a refusal, or "ok" for a plan. */
+const refusal = (result: { ok: true } | { ok: false; status: number; message: string }): string =>
+  result.ok ? 'ok' : `${result.status} ${result.message}`;
+
+describe('planTaxCodeChangeCancel', () => {
+  const P1 = row({ id: ID(1), effectiveFrom: '2020-01-01', effectiveTo: '2026-08-01', version: 2 });
+  const P2 = row({ id: ID(2), effectiveFrom: '2026-08-01', rateBp: 1500, version: 1 });
+  const expected = { expectedPeriodId: ID(2), expectedVersion: 1 };
+
+  it('a scheduled change is cancelled only before it starts', () => {
+    expect(planTaxCodeChangeCancel([P1, P2], { ...expected, today: '2026-07-20' })).toEqual({
+      ok: true,
+      remove: { id: ID(2), version: 1 },
+      reopen: { id: ID(1), version: 2 },
+    });
+    expect(
+      planTaxCodeChangeCancel([P1, P2], {
+        ...expected,
+        expectedPeriodId: ID(1),
+        today: '2026-07-20',
+      }),
+    ).toEqual({ ok: false, status: 409, message: STALE_TAX_CODE_MESSAGE });
+    expect(
+      planTaxCodeChangeCancel([P1, P2], { ...expected, expectedVersion: 2, today: '2026-07-20' }),
+    ).toEqual({ ok: false, status: 409, message: STALE_TAX_CODE_MESSAGE });
+    expect(
+      refusal(planTaxCodeChangeCancel([P1, P2], { ...expected, today: '2026-08-01' })),
+    ).toMatch(/^409 .*already started/);
+    const retired = { ...P2, effectiveTo: '2026-12-01' };
+    expect(
+      refusal(planTaxCodeChangeCancel([P1, retired], { ...expected, today: '2026-07-20' })),
+    ).toMatch(/^409 .*retired from 2026-12-01/);
+    const onlyFuture = row({ id: ID(3), effectiveFrom: '2026-09-01' });
+    expect(
+      refusal(
+        planTaxCodeChangeCancel([onlyFuture], {
+          expectedPeriodId: ID(3),
+          expectedVersion: 1,
+          today: '2026-07-20',
+        }),
+      ),
+    ).toMatch(/^409 .*no earlier rate/);
+    expect(planTaxCodeChangeCancel([], { ...expected, today: '2026-07-20' })).toEqual({
+      ok: false,
+      status: 404,
+      message: 'Tax code not found',
+    });
   });
 });

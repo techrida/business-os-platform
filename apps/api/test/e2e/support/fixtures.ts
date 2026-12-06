@@ -11,6 +11,7 @@ import {
   userRoles,
   users,
 } from '@bos/db';
+import { TEST_OWNER_PASSWORD } from '@bos/db/testing';
 import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
@@ -18,6 +19,14 @@ import { Pool } from 'pg';
 import { seedKernelRows } from '../../../../../tools/seed-zitadel/src/db-seed';
 import { systemActor, withTx } from '../../../src/platform/db/tx';
 import type { E2eContext } from '../global-setup';
+
+/** The same database as `databaseUrl`, as the owner role (row-level security does not apply). Test-only. */
+export function ownerUrlOf(databaseUrl: string): string {
+  const url = new URL(databaseUrl);
+  url.username = 'bos_owner';
+  url.password = TEST_OWNER_PASSWORD;
+  return url.toString();
+}
 
 export type PersonaKey = 'sales' | 'accountant' | 'finance' | 'management' | 'founder';
 
@@ -35,7 +44,7 @@ export interface Persona {
 
 export interface ApprovalsWorld {
   personas: Record<PersonaKey, Persona>;
-  /** A bos_app pool for read-only assertions straight against the database. */
+  /** A bos_owner pool (row-level security does not apply) for assertions and test-only writes straight against the database. */
   pool: Pool;
   close(): Promise<void>;
 }
@@ -66,11 +75,11 @@ export async function seedApprovalsWorld(
    */
   idPrefix = 'e2e-approvals',
 ): Promise<ApprovalsWorld> {
-  const pool = new Pool({ connectionString: e2e.databaseUrl, max: 2 });
+  const seedPool = new Pool({ connectionString: e2e.databaseUrl, max: 2 });
   const scope = { tenantId: e2e.tenantId, organizationId: e2e.staff.organizationId };
 
   // seedKernelRows runs its own BEGIN/COMMIT, so it needs one dedicated connection, not the pool.
-  const client = await pool.connect();
+  const client = await seedPool.connect();
   try {
     await seedKernelRows(client, { ...scope, correlationId: 'e2e-approvals-seed' });
   } finally {
@@ -78,7 +87,7 @@ export async function seedApprovalsWorld(
   }
 
   const personas = {} as Record<PersonaKey, Persona>;
-  const db = drizzle({ client: pool });
+  const db = drizzle({ client: seedPool });
   await withTx(db, scope, systemActor('e2e-approvals-seed'), async (tx) => {
     for (const [key, roles] of Object.entries(PERSONAS) as [PersonaKey, typeof PERSONAS.sales][]) {
       const sub = `${idPrefix}-${key}`;
@@ -106,7 +115,9 @@ export async function seedApprovalsWorld(
       personas[key] = { sub, userId: row.id, email, ...roles };
     }
   });
+  await seedPool.end();
 
+  const pool = new Pool({ connectionString: ownerUrlOf(e2e.databaseUrl), max: 2 });
   return { personas, pool, close: () => pool.end() };
 }
 
@@ -123,10 +134,11 @@ export async function createIsolatedStaffOrg(
   // The same @bos/db fixture global-setup uses, as bos_app: it opens its own transaction and sets the
   // audit context in it.
   const pool = new Pool({ connectionString: e2e.databaseUrl, max: 1 });
+  const ownerPool = new Pool({ connectionString: ownerUrlOf(e2e.databaseUrl), max: 1 });
   try {
     const entity = await createTenantWithEntity(pool, { name: 'Techrida (e2e isolated entity)' });
     // The fixture mints a random ZITADEL org id; a token for this org must carry the stored one.
-    const { rows } = await pool.query<{ zitadel_org_id: string }>(
+    const { rows } = await ownerPool.query<{ zitadel_org_id: string }>(
       'SELECT zitadel_org_id FROM app.idp_orgs WHERE id = $1',
       [entity.idpOrgId],
     );
@@ -145,6 +157,7 @@ export async function createIsolatedStaffOrg(
     };
   } finally {
     await pool.end();
+    await ownerPool.end();
   }
 }
 
@@ -212,6 +225,7 @@ export async function seedPortalLogin(
   partyId: string,
 ): Promise<PortalLogin> {
   const pool = new Pool({ connectionString: e2e.databaseUrl, max: 1 });
+  const ownerPool = new Pool({ connectionString: ownerUrlOf(e2e.databaseUrl), max: 1 });
   try {
     const db = drizzle({ client: pool });
     const idp = await withTx(db, scope, systemActor('e2e-portal-login'), async (tx) => {
@@ -242,7 +256,7 @@ export async function seedPortalLogin(
     });
     const { userId } = await createPortalUser(pool, { tenantId: scope.tenantId, idpOrgId: idp.id });
     // createPortalUser mints a random ZITADEL id; the token must carry the stored one.
-    const { rows } = await pool.query<{ zitadel_user_id: string }>(
+    const { rows } = await ownerPool.query<{ zitadel_user_id: string }>(
       'SELECT zitadel_user_id FROM app.users WHERE id = $1',
       [userId],
     );
@@ -251,5 +265,6 @@ export async function seedPortalLogin(
     return { zitadelOrgId: idp.zitadelOrgId, idpOrgId: idp.id, sub, userId };
   } finally {
     await pool.end();
+    await ownerPool.end();
   }
 }

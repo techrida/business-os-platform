@@ -172,6 +172,7 @@ export function toQuotationVersionDto(parts: QuotationVersionParts): QuotationVe
     nonStandardTermsNote: v.nonStandardTermsNote,
     termsDeviation: TermsDeviationSchema.nullable().parse(v.termsDeviation),
     deliveryTimeline: v.deliveryTimeline,
+    billingMode: v.billingMode,
     paymentTermId: v.paymentTermId,
     paymentTermSnapshot:
       v.paymentTermSnapshot === null

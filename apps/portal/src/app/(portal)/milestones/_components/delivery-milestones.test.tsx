@@ -19,6 +19,7 @@ vi.mock('next/navigation', () => ({
   redirect: (url: string) => {
     throw new Error(url);
   },
+  usePathname: () => '/milestones',
 }));
 vi.mock('@/lib/api', async (original) => ({
   ...(await original<typeof import('@/lib/api')>()),

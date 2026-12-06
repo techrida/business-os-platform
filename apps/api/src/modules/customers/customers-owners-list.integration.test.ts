@@ -121,7 +121,7 @@ const authz = {
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 6 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 6 });
   db = drizzle({ client: appPool });
   realAuthz = new AuthzService(db, new RoleCache(db));
 

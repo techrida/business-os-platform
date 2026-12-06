@@ -174,7 +174,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   db = drizzle({ client: appPool });
 
   const tenant = await createTenantWithEntity(appPool);
@@ -749,10 +749,25 @@ describe('the paying bank account (round 5, P1)', () => {
     const bill = await approvedBill(v);
     const d = await draft(v, [{ openItemId: bill.openItemId, amount: '100.00' }]);
     const legacy = randomUUID();
-    await exec(
-      scopeA,
-      sql`UPDATE app.payment_requests SET from_bank_account_id = ${legacy} WHERE id = ${d.id}`,
-    );
+    // Since 0527 the key refuses an unknown account on write; such a row exists only from before it (NOT VALID), so
+    // make it as the old data was made: on the admin connection with the triggers (FK checks included) off.
+    const admin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
+    try {
+      const c = await admin.connect();
+      try {
+        await c.query('BEGIN');
+        await c.query(`SET LOCAL session_replication_role = replica`);
+        await c.query(`UPDATE app.payment_requests SET from_bank_account_id = $1 WHERE id = $2`, [
+          legacy,
+          d.id,
+        ]);
+        await c.query('COMMIT');
+      } finally {
+        c.release();
+      }
+    } finally {
+      await admin.end();
+    }
     roles.finance = [U.fin, U.fin2, U.fin3];
     const submitted = await service.submit(d.id, randomUUID());
     expect(submitted.status).toBe('pending_approval');

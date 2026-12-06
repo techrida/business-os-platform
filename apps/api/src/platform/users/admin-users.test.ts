@@ -2902,7 +2902,7 @@ describe('SqlUsersStore against migration 0013 (ADR 0027: tenant-scoped users)',
 
   beforeAll(async () => {
     testDb = await createTestDatabase();
-    appPool = new Pool({ connectionString: testDb.appUrl, max: 4 });
+    appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 4 });
     appPool.on('error', () => undefined);
     db = drizzle({ client: appPool });
     sqlStore = new SqlUsersStore(db);

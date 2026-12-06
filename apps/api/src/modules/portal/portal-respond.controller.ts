@@ -14,7 +14,9 @@ export class PortalRespondController {
   /**
    * 201 with `{id, status: 'accepted', decidedOn}`. 400 without an Idempotency-Key or with a bad body; 403 for a
    * caller that is not a customer with a party; 404 for a foreign, hidden or unknown id; 409 when the version was
-   * already answered, revised or expired; 422 when the entity's evidence policy wants more than a signed quote.
+   * already answered, revised or expired; 422 `invalid_evidence_document` or 409 `document_infected` for an evidence
+   * file that is not this version's or is infected (C28). The acceptance stands whatever the evidence policy; staff
+   * confirm the evidence (F1-Q28).
    */
   @Post(':id/accept')
   @Can('portal.quotation.respond')

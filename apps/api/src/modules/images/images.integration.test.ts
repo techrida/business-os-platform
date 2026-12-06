@@ -322,7 +322,7 @@ beforeAll(async () => {
   const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
   await bosAdmin.end();
 
-  pool = new Pool({ connectionString: testDb.appUrl, max: 12 });
+  pool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 12 });
   pool.on('error', () => undefined);
   db = drizzle({ client: pool });
   const audit = new AuditService(db);

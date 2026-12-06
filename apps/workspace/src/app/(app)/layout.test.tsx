@@ -58,6 +58,11 @@ vi.mock('@/lib/session', async (importOriginal) => ({
 }));
 // The path the proxy says was asked for (REQUESTED_PATH_HEADER); null when no proxy ran.
 let requestedPath: string | null = null;
+// The root layout calls connection() so every page renders per request; a test has no request scope.
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  connection: () => Promise.resolve(),
+}));
 vi.mock('next/headers', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/headers')>()),
   headers: () =>
@@ -119,8 +124,8 @@ beforeEach(() => {
 });
 
 describe('web vitals reporter placement', () => {
-  it('is not in the root layout, so signed-out pages send no beacons', () => {
-    const html = renderToStaticMarkup(RootLayout({ children: <p>login</p> }));
+  it('is not in the root layout, so signed-out pages send no beacons', async () => {
+    const html = renderToStaticMarkup(await RootLayout({ children: <p>login</p> }));
     expect(html).not.toContain('web-vitals');
   });
 

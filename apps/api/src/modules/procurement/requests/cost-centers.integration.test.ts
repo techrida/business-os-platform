@@ -96,7 +96,7 @@ beforeAll(async () => {
     rmSync(priorFolder, { recursive: true, force: true });
   }
 
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 4 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 4 });
   db = drizzle({ client: appPool });
 
   // One tenant, entity A (the acting one) and entity B.

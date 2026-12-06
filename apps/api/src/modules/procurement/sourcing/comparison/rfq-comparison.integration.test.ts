@@ -126,7 +126,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   db = drizzle({ client: appPool });
 
   const tenant = await createTenantWithEntity(appPool);
@@ -400,6 +400,30 @@ describe('line comparison of an RFQ', () => {
     const { vendors } = await comparisons.view(c.rfqId);
     expect(vendors.find((v) => v.quotationId === c.quoteIds[1])?.isRecommended).toBe(true);
     expect(vendors.find((v) => v.quotationId === c.quoteIds[0])?.isRecommended).toBe(false);
+  });
+
+  it('a superseded revision is left out of the comparison', async () => {
+    const pr = await deptApprovedPr();
+    const r = await rfqWithQuotes(['120000', '90000'], pr);
+    const { rows } = await exec(
+      scopeA,
+      sql`SELECT vendor_id FROM app.vendor_quotations WHERE id = ${r.quoteIds[0]}`,
+    );
+    const created = await service.reviseQuotation(
+      r.rfqId,
+      r.quoteIds[0]!,
+      {
+        vendorId: (rows[0] as { vendor_id: string }).vendor_id,
+        documentId: await quoteFile(r.rfqId),
+        currency: 'NPR',
+        lines: [{ prLineId: pr.lineId, quantity: '1', unitPrice: '80000', taxCodeId: vatCode }],
+      },
+      randomUUID(),
+    );
+    const { vendors } = await comparisons.view(r.rfqId);
+    expect(vendors).toHaveLength(2);
+    expect(vendors.find((v) => v.quotationId === created.id)?.revisionNo).toBe(2);
+    expect(vendors.map((v) => v.quotationId)).not.toContain(r.quoteIds[0]);
   });
 
   it("another entity's RFQ is not found", async () => {

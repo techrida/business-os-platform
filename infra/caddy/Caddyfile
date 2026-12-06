@@ -134,14 +134,17 @@
 		request_body {
 			max_size 1KB
 		}
+		# A client may not choose the page a layout sends it back to after sign-in: only the app's proxy sets this header.
 		reverse_proxy {$WORKSPACE_UPSTREAM:workspace:3000} {
 			header_up X-Request-Id {http.request.uuid}
+			header_up -X-Bos-Requested-Path
 			import node_upstream_anonymous
 		}
 	}
 
 	reverse_proxy {$WORKSPACE_UPSTREAM:workspace:3000} {
 		header_up X-Request-Id {http.request.uuid}
+		header_up -X-Bos-Requested-Path
 		# Expose the same correlation ID to the browser for QA flow timing.
 		header_down X-Request-Id {http.request.uuid}
 		import node_upstream
@@ -171,12 +174,14 @@
 		}
 		reverse_proxy {$PORTAL_UPSTREAM:portal:3000} {
 			header_up X-Request-Id {http.request.uuid}
+			header_up -X-Bos-Requested-Path
 			import node_upstream_anonymous
 		}
 	}
 
 	reverse_proxy {$PORTAL_UPSTREAM:portal:3000} {
 		header_up X-Request-Id {http.request.uuid}
+		header_up -X-Bos-Requested-Path
 		import node_upstream
 	}
 }

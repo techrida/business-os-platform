@@ -225,11 +225,15 @@ beforeAll(async () => {
     ['bos.correlation_id', 'invoicing-test-0001'],
   ]) {
     await bosAdmin.query(`ALTER ROLE bos_app IN DATABASE ${testDb.name} SET ${key} = '${value}'`);
+    // Role settings are not inherited: the bypass test role (X-T06) needs the same test actor.
+    await bosAdmin.query(
+      `ALTER ROLE bos_app_bypass IN DATABASE ${testDb.name} SET ${key} = '${value}'`,
+    );
   }
   await bosAdmin.end();
 
   owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  app = new Pool({ connectionString: testDb.appUrl, max: 4 });
+  app = new Pool({ connectionString: testDb.appNoRlsUrl, max: 4 });
 });
 
 afterAll(async () => {
@@ -378,7 +382,9 @@ describe('0021_invoices on a fresh database', () => {
   it('has no paid or amount_paid column anywhere in schema app (done check 8)', async () => {
     const { rows } = await owner.query(
       `SELECT table_name, column_name FROM information_schema.columns
-        WHERE table_schema = 'app' AND column_name LIKE '%paid%'`,
+        WHERE table_schema = 'app' AND column_name LIKE '%paid%'
+          -- The date a payment made left the bank (P7 F11 spec), not a stored paid amount or flag.
+          AND NOT (table_name = 'payouts' AND column_name = 'paid_on')`,
     );
     expect(rows).toEqual([]);
   });

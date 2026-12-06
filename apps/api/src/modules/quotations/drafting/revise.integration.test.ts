@@ -138,7 +138,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   db = drizzle({ client: appPool });
 
   f = await seedQuotationFixture(db);
@@ -444,6 +444,20 @@ describe('ReviseService.revise', () => {
       supersededByVersionId: null,
     });
     expect((await parentRow(q.id)).currentVersionId).toBe(q.currentVersionId);
+  });
+
+  it('Q5 a revision keeps the billing mode', async () => {
+    const q = await drafting.create(
+      { ...goldenCreateBody(f), billingMode: 'time_material' },
+      `create-${randomUUID()}`,
+    );
+    const expectedVersion = await advance(q.currentVersionId, 'sent');
+    const dto = await service.revise(
+      q.id,
+      { reason: REASON, expectedVersion },
+      `revise-${randomUUID()}`,
+    );
+    expect((await versionRow(dto.id)).billingMode).toBe('time_material');
   });
 
   it('revises a Sent version, which becomes Superseded', async () => {

@@ -1,6 +1,7 @@
 // Integration test of TenantRunner on a real Postgres: runInTenant opens the job's transaction in its tenant, and
 // forEachTenant calls a sweep once per tenant with that tenant's default legal entity. Real: migrations, the bos_app
-// role, withTx and a sample table with the tenant policy of migration 0300. Faked: nothing.
+// role, the bos_system role for the work list, withTx and a sample table with the tenant policy of migration 0300.
+// Faked: nothing.
 // Run: pnpm --filter @bos/api exec vitest run src/platform/db/tenant-run.integration.test.ts
 import 'reflect-metadata';
 
@@ -23,6 +24,7 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 let testDb: TestDatabase;
 let appPool: Pool;
 let ownerPool: Pool;
+let systemPool: Pool;
 let db: Db;
 let runner: TenantRunner;
 let scopeA: TxScope;
@@ -32,8 +34,10 @@ beforeAll(async () => {
   testDb = await createTestDatabase();
   appPool = new Pool({ connectionString: testDb.appUrl, max: 4 });
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 1 });
+  systemPool = new Pool({ connectionString: testDb.systemUrl, max: 1 });
   db = drizzle({ client: appPool });
-  runner = new TenantRunner(db);
+  // forEachTenant lists tenants on SYSTEM_DB, as the API wires it: under row-level security bos_app sees none (X-T06).
+  runner = new TenantRunner(db, drizzle({ client: systemPool }));
 
   const a = await createTenantWithEntity(appPool);
   const b = await createTenantWithEntity(appPool);
@@ -57,6 +61,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await appPool?.end();
   await ownerPool?.end();
+  await systemPool?.end();
   await testDb?.drop();
 });
 

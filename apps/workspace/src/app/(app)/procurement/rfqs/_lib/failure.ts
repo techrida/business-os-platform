@@ -18,7 +18,16 @@ import type { PrFailure } from '../../requests/_lib/failure';
  */
 
 export type RfqOp =
-  'load' | 'create' | 'record' | 'convert' | 'score' | 'recommend' | 'commit' | 'extend';
+  | 'load'
+  | 'create'
+  | 'record'
+  | 'convert'
+  | 'score'
+  | 'recommend'
+  | 'commit'
+  | 'extend'
+  | 'revise'
+  | 'files';
 export type RfqFailure = PrFailure;
 
 const DID_NOT_RESPOND = 'The platform did not respond. Nothing was lost; try again in a moment.';
@@ -55,6 +64,8 @@ const NOT_FOUND: Record<RfqOp, string> = {
   recommend: 'We could not find that RFQ.',
   commit: 'We could not find that RFQ.',
   extend: 'We could not find that RFQ.',
+  revise: 'We could not find that RFQ or the quotation to revise.',
+  files: 'We could not find that RFQ or that file.',
 };
 
 const STALE =
@@ -78,6 +89,8 @@ export function isRfqDeadlinePassed(err: unknown): boolean {
 const DEADLINE_PASSED: Partial<Record<RfqOp, string>> = {
   record:
     'The quotation deadline has passed, so this quotation was not recorded. Extend the deadline on the RFQ first if you still want to take it.',
+  revise:
+    'The quotation deadline has passed, so this revision was not recorded. Extend the deadline on the RFQ first if you still want to take it.',
   convert:
     'This submission was sent after the quotation deadline, so it was not converted. Extend the deadline past the time it was sent to take it.',
 };
@@ -121,6 +134,9 @@ export function rfqFailure(err: unknown, op: RfqOp): RfqFailure {
           'The quotation deadline has passed. Extend it on the RFQ to take more quotations.',
         definite,
       };
+    }
+    if (code === 'quotation_recommended') {
+      return { ...base, message: text ?? 'A recommended quotation cannot be replaced.', definite };
     }
     const infected = infectedFileMessage(err);
     if (infected !== undefined) return { ...base, message: infected, definite };

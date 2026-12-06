@@ -28,14 +28,12 @@ import { alias } from 'drizzle-orm/pg-core';
 
 import { can } from '../../../platform/authz/can';
 import { DB, type Db } from '../../../platform/db/db.module';
-import { withTx, type DbTransaction, type TxOptions, type TxScope } from '../../../platform/db/tx';
+import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../../platform/db/tx';
 import { EmployeesCaller } from '../employees.caller';
 import type { Principal } from '../../../platform/authz/principal';
 import { displayNameOf, employeeResource } from '../employees.rules';
 import { employeeRefFor } from './employee-ref';
 import { ReportingLineService } from './reporting-line.service';
-
-const READ_TX: TxOptions = { audit: 'lazy' };
 
 export interface EmployeeStructureSummary {
   positionTitle: string | null;
@@ -204,7 +202,7 @@ export class StructureReadService {
           throw new NotFoundException({ code: 'not_found', message: 'Employee not found' });
         return await this.lineManagerDto(tx, scope, employeeId, on ?? today(), principal);
       },
-      READ_TX,
+      READ_ONLY,
     );
   }
 
@@ -281,7 +279,7 @@ export class StructureReadService {
         });
         return { on: day, nodes };
       },
-      READ_TX,
+      READ_ONLY,
     );
   }
 
@@ -398,7 +396,7 @@ export class StructureReadService {
         }
         return { gaps };
       },
-      READ_TX,
+      READ_ONLY,
     );
   }
 

@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { evaluateRules, formatBytes, monthlySizeReport, type OpsSnapshot } from './alert-rules';
+import type { RestoreDrillLast } from './alerts.store';
 import type { QueueCounts } from './queue-counts';
 
 const NOW_MS = Date.parse('2027-03-10T12:00:00Z');
@@ -19,6 +20,7 @@ function snapshot(over: Partial<OpsSnapshot> = {}): OpsSnapshot {
     queues: [],
     backlogSince: {},
     backupLastSuccessSeconds: { database: null, files: null },
+    restoreDrillLast: null,
     outbox: { pending: 0, sending: 0, sent: 0, dead: 0 },
     oldestPendingSeconds: null,
     recentDead: [],
@@ -124,6 +126,45 @@ describe('evaluateRules', () => {
       rules(snapshot({ oldestPendingSeconds })).filter((r) => r === 'outbox.oldest'),
     ).toHaveLength(count);
   });
+
+  it.each<[string, RestoreDrillLast | null, string[]]>([
+    ['no drill ever published', null, []],
+    ['a pass 1 day old', { result: 'pass', at: NOW_SEC - 86_400, step: null }, []],
+    [
+      'a failure an hour ago',
+      { result: 'fail', at: NOW_SEC - 3600, step: 'restore' },
+      [`restore_drill.failed:fail:${NOW_SEC - 3600}`],
+    ],
+    [
+      'a pass 8 days + 1 s old',
+      { result: 'pass', at: NOW_SEC - 8 * 86_400 - 1, step: null },
+      ['restore_drill.failed:stale:2027-03-10'],
+    ],
+    [
+      'a failure 9 days old',
+      { result: 'fail', at: NOW_SEC - 9 * 86_400, step: 'restore' },
+      [
+        `restore_drill.failed:fail:${NOW_SEC - 9 * 86_400}`,
+        'restore_drill.failed:stale:2027-03-10',
+      ],
+    ],
+  ])(
+    'restore_drill.failed fires once per failed run and when no drill finished for 8 days (%s)',
+    (_label, restoreDrillLast, keys) => {
+      const list = evaluateRules(snapshot({ restoreDrillLast })).filter(
+        (o) => o.rule === 'restore_drill.failed',
+      );
+      expect(list.map((o) => o.dedupeKey)).toEqual(keys);
+      if (restoreDrillLast?.result === 'fail')
+        expect(list[0]?.message).toBe(
+          'The restore drill failed at step restore. Run backup/restore-drill.sh on the server to see why.',
+        );
+      if (restoreDrillLast?.at === NOW_SEC - 8 * 86_400 - 1)
+        expect(list[0]?.message).toBe(
+          'The last restore drill finished 8 days ago. It should run every week.',
+        );
+    },
+  );
 
   it.each([
     ['both null', { database: null, files: null }, []],

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 
+import { AddEvidencePanel } from '@/components/portal/add-evidence-panel';
 import { Alert } from '@/components/portal/alert';
 import styles from '@/components/portal/page.module.css';
 import { QuotationClosed } from '@/components/portal/quotation-closed';
@@ -27,6 +28,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RESPONDED: Record<string, string> = {
   accepted: 'Thank you. Your acceptance is recorded.',
   rejected: 'Your response is recorded. Thank you for letting us know.',
+  evidence: 'Thank you. We received your documents.',
 };
 
 const NO_RESPOND =
@@ -72,12 +74,16 @@ export default async function QuotationPage({
   const { responded } = await searchParams;
   // Only when the status agrees: the query string alone is not proof, and anyone can send the link.
   const confirmation =
-    typeof responded === 'string' && responded === view.status ? RESPONDED[responded] : undefined;
+    typeof responded === 'string' &&
+    (responded === view.status || (responded === 'evidence' && view.status === 'accepted'))
+      ? RESPONDED[responded]
+      : undefined;
+  const evidenceNeeded = view.evidenceNeeded ?? [];
 
   return (
     <main className={styles.main}>
       <p className={styles.back}>
-        <Link href="/">← Your quotations</Link>
+        <Link href="/quotations">← Your quotations</Link>
       </p>
       {confirmation ? (
         <Alert tone="success" role="status" className={styles.confirmation}>
@@ -86,6 +92,16 @@ export default async function QuotationPage({
       ) : null}
       {view.status === 'accepted' && view.afterAcceptance ? (
         <QuotationNextStep after={view.afterAcceptance} className={styles.confirmation} />
+      ) : null}
+      {view.status === 'accepted' &&
+      view.afterAcceptance?.status === 'pending' &&
+      evidenceNeeded.length > 0 ? (
+        <AddEvidencePanel
+          quotationId={view.id}
+          idempotencyKey={randomUUID()}
+          kinds={evidenceNeeded}
+          reloadHref={`/quotations/${view.id}`}
+        />
       ) : null}
       <QuotationView
         view={view}
@@ -98,6 +114,7 @@ export default async function QuotationPage({
             rejectKey={randomUUID()}
             summary={`${view.number} Rev ${view.revisionNo} for ${displayFormat(view.display).money(view.totals.total, view.currency)}`}
             reloadHref={`/quotations/${view.id}`}
+            evidenceNeeded={evidenceNeeded}
           />
         }
       />

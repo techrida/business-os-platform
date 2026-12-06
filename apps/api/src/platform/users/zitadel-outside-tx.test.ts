@@ -274,7 +274,7 @@ class RecordingZitadel {
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 16 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 16 });
   appPool.on('error', () => undefined);
   adminPool = new Pool({ connectionString: testDb.adminUrl, max: 2 });
   adminPool.on('error', () => undefined);

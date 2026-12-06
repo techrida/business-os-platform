@@ -1,5 +1,13 @@
-// Finance module of modules/tax/tds (P7). Created empty by F00 and listed in AppModule; F20 fills it.
+// TDS registers (P7 unit F20): deducted from vendors and withheld by customers, with an audited CSV export.
 import { Module } from '@nestjs/common';
 
-@Module({})
+import { AuditModule } from '../../../platform/audit/audit.module';
+import { TdsRegistersController } from './tds-registers.controller';
+import { TdsRegistersCaller, TdsRegistersService } from './tds-registers.service';
+
+@Module({
+  imports: [AuditModule],
+  controllers: [TdsRegistersController],
+  providers: [TdsRegistersService, TdsRegistersCaller],
+})
 export class TdsRegistersModule {}

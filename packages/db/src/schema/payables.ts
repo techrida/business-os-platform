@@ -8,7 +8,7 @@
 // into a tenant-level table (users, parties, tax_codes, withholding_codes, vendor_bank_accounts) is (tenant_id, x).
 // No paid or balance column anywhere (P4 done check 10): what is owed is open_item_balances (ledger.ts).
 // Not modelled here: the FK 0035 adds to vendor_accounts.default_withholding_code_id (vendors.ts mirrors 0032).
-// No FK (no table yet): vendor_bill_lines.account_id, cost_center_id, project_id; payment_requests.from_bank_account_id.
+// No FK (no table yet): vendor_bill_lines.account_id, cost_center_id, project_id.
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -28,6 +28,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { approvalRequests } from './approvals.js';
+import { companyBankAccounts } from './company-accounts.js';
 import { documents } from './documents.js';
 import { users } from './identity.js';
 import { openItems, withholdingCodes } from './ledger.js';
@@ -65,6 +66,8 @@ export const PAYMENT_REQUEST_STATUSES = [
   'draft',
   'pending_approval',
   'approved',
+  'partially_paid',
+  'paid',
   'rejected',
   'cancelled',
 ] as const;
@@ -655,7 +658,7 @@ export const paymentRequests = appSchema.table(
     purchaseOrderId: uuid('purchase_order_id'),
     currency: char('currency', { length: 3, enum: CURRENCIES }).notNull(),
     totalAmount: money('total_amount').notNull(),
-    /** The paying entity's bank account. No FK: no entity bank accounts table yet. */
+    /** The paying entity's bank account (payment_requests_from_bank_account_fk, 0527). */
     fromBankAccountId: uuid('from_bank_account_id').notNull(),
     vendorBankAccountId: uuid('vendor_bank_account_id').notNull(),
     bankLast4: text('bank_last4').notNull(),
@@ -663,6 +666,10 @@ export const paymentRequests = appSchema.table(
     requestedBy: uuid('requested_by').notNull(),
     approvalRequestId: uuid('approval_request_id'),
     cancelReason: text('cancel_reason'),
+    closedShortAmount: money('closed_short_amount'),
+    closedShortReason: text('closed_short_reason'),
+    closedShortBy: uuid('closed_short_by'),
+    closedShortAt: timestamp('closed_short_at', { withTimezone: true }),
     version: integer('version').notNull().default(1),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -719,11 +726,29 @@ export const paymentRequests = appSchema.table(
         approvalRequests.id,
       ],
     }),
+    foreignKey({
+      name: 'payment_requests_from_bank_account_fk',
+      columns: [t.tenantId, t.organizationId, t.fromBankAccountId],
+      foreignColumns: [
+        companyBankAccounts.tenantId,
+        companyBankAccounts.organizationId,
+        companyBankAccounts.id,
+      ],
+    }),
+    foreignKey({
+      name: 'payment_requests_closed_short_by_user_fk',
+      columns: [t.tenantId, t.closedShortBy],
+      foreignColumns: [users.tenantId, users.id],
+    }),
+    check(
+      'payment_requests_closed_short_check',
+      sql`(${t.closedShortAmount} IS NULL) = (${t.closedShortReason} IS NULL) AND (${t.closedShortAmount} IS NULL) = (${t.closedShortBy} IS NULL) AND (${t.closedShortAmount} IS NULL) = (${t.closedShortAt} IS NULL) AND (${t.closedShortAmount} IS NULL OR (${t.closedShortAmount} > 0 AND ${t.status} = 'paid'))`,
+    ),
     index('payment_requests_tenant_org_status_idx').on(t.tenantId, t.organizationId, t.status),
     index('payment_requests_tenant_org_vendor_idx').on(t.tenantId, t.organizationId, t.vendorId),
     check(
       'payment_requests_status_check',
-      sql`${t.status} in ('draft', 'pending_approval', 'approved', 'rejected', 'cancelled')`,
+      sql`${t.status} in ('draft', 'pending_approval', 'approved', 'partially_paid', 'paid', 'rejected', 'cancelled')`,
     ),
     check(
       'payment_requests_payment_type_check',
@@ -762,6 +787,7 @@ export const paymentRequestLines = appSchema.table(
     createdAt: createdAt(),
   },
   (t): PgTableExtraConfigValue[] => [
+    unique('payment_request_lines_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),
     unique('payment_request_lines_tenant_request_line_no_unique').on(
       t.tenantId,
       t.paymentRequestId,

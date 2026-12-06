@@ -221,7 +221,8 @@ services:
   # Scheduled backups: one incr a day, one full a week (infra/backup/backup-scheduler.sh). Same image as postgres
   # (it has pgbackrest). It reads the data directory (read-only) and talks to Postgres over the shared socket volume,
   # so `pgbackrest backup` runs here, not inside the database container. Same paths as in the postgres service, which
-  # pgbackrest.conf needs.
+  # pgbackrest.conf needs. It also writes the time of each successful backup to Valkey (the password file comes from the
+  # valkey_password secret).
   backup-scheduler:
     <<: *hardened
     # Reads the API's private uploads (owned by the app user) and drops to postgres with gosu for the database step.
@@ -235,9 +236,11 @@ services:
     command: ['/opt/backup/backup-scheduler.sh']
     # The files step reads private API uploads. The DB step drops to postgres with gosu.
     user: root
+    secrets: [valkey_password]
     environment:
       RESTIC_PASSWORD: ${RESTIC_PASSWORD:?set RESTIC_PASSWORD in .env}
       RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:-/repo}
+      BOS_VALKEY_HOST: valkey
       GOMAXPROCS: '1'
       GOMEMLIMIT: 55MiB
       RESTIC_PACK_SIZE: '4'
@@ -894,9 +897,13 @@ services:
     environment:
       # Same passphrase as the postgres service: the restore has to decrypt the repository.
       PGBACKREST_REPO1_CIPHER_PASS: ${PGBACKREST_REPO1_CIPHER_PASS:?set PGBACKREST_REPO1_CIPHER_PASS in .env (backups are encrypted)}
+      # restore-drill.sh --two-tenant restores the files repository (as root) to check each file's tenant.
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD:?set RESTIC_PASSWORD in .env}
+      RESTIC_REPOSITORY: /repo
     volumes:
       - pgbackrest-repo:/var/lib/pgbackrest:ro
       - pgdata-drill:/var/lib/postgresql/data
+      - files-restic-repo:/repo:ro
       - type: bind
         source: ../postgres/pgbackrest.conf
         target: /etc/pgbackrest/pgbackrest.conf
