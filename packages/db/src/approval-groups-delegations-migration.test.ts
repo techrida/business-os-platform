@@ -226,4 +226,17 @@ describe('0303 approval groups and delegations', () => {
       constraint: 'approval_group_members_valid_window_check',
     });
   });
+
+  it('D4 keeps the existing member and request rows as they were', async () => {
+    const member = await owner.query<{ valid_from: Date | null; valid_to: Date | null }>(
+      'SELECT valid_from, valid_to FROM app.approval_group_members WHERE id = $1',
+      [memberId],
+    );
+    expect(member.rows).toEqual([{ valid_from: null, valid_to: null }]);
+    const request = await owner.query<{ eligible_snapshot: unknown; snapshot: unknown }>(
+      'SELECT eligible_snapshot, snapshot FROM app.approval_requests WHERE id = $1',
+      [requestId],
+    );
+    expect(request.rows).toEqual([{ eligible_snapshot: null, snapshot: SNAPSHOT }]);
+  });
 });
