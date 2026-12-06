@@ -48,6 +48,11 @@ describe('AuditExportRequestSchema: every filter optional, instants need an offs
     expect(AuditExportRequestSchema.safeParse({ actorId: 'x'.repeat(201) }).success).toBe(false);
   });
 
+  it('refuses an unknown key instead of dropping it', () => {
+    expect(AuditExportRequestSchema.safeParse({ actor_id: 'u-1' }).success).toBe(false);
+    expect(AuditExportRequestSchema.safeParse({ actorId: 'u-1', extra: true }).success).toBe(false);
+  });
+
   it('caps an export at 50,000 rows', () => {
     expect(AUDIT_EXPORT_MAX_ROWS).toBe(50000);
   });
