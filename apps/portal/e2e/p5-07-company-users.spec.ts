@@ -25,7 +25,7 @@ async function expectCustomerSignedOut(browser: Browser) {
 
 /** Deactivating the customer user ends their sessions, so the later specs need a fresh saved sign-in. */
 async function saveFreshCustomerSignIn(browser: Browser) {
-  const { context, page } = await signInAs(browser, portal!, 'customer');
+  const { context, page } = await signInAs(browser, portal!, 'customer', { fresh: true });
   try {
     await page.waitForLoadState('networkidle');
     await expect(page).toHaveURL((url) => url.origin === new URL(portal!).origin);

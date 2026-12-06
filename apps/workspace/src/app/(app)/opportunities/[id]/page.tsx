@@ -432,7 +432,7 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
   const { id } = await params;
   if (!UUID.test(id)) notFound();
   const session = await requireStaffSession(`/opportunities/${id}`);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
 
   const [
     oppResult,
@@ -561,6 +561,7 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
       : { kind: 'new' };
   const quoteCtaVariant = primaryMove ? 'secondary' : 'primary';
 
+  const numberSystems = await numberSystemsRead;
   return (
     <Page>
       <div className={styles.intro}>

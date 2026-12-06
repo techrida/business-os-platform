@@ -419,6 +419,7 @@ services:
       ZITADEL_HOST_HEADER: ${AUTH_HOST:?set AUTH_HOST in .env}
       ZITADEL_ADMIN_PAT_FILE: /zitadel/admin/admin.pat
       DATABASE_MIGRATE_URL: postgresql://bos_owner:${BOS_DB_OWNER_PASSWORD}@postgres:5432/bos
+      DATABASE_SYSTEM_URL: postgresql://bos_system:${BOS_DB_SYSTEM_PASSWORD}@postgres:5432/bos
       BOS_RUNTIME_DIR: /runtime
       WORKSPACE_PUBLIC_URL: https://${APP_HOST:?set APP_HOST in .env}
       PORTAL_PUBLIC_URL: https://${PORTAL_HOST:?set PORTAL_HOST in .env}

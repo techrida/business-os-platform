@@ -35,7 +35,7 @@ export default async function PaymentRequestPage({ params }: { params: Promise<{
   const { id } = await params;
   if (!isGuid(id)) notFound();
   const session = await requireStaffSession(`/payables/payment-requests/${id}`);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
   // Live grants (GET /v1/me), as the links to a payment request are decided, not the role defaults: an
   // approver an admin granted payables.payment.request can open the request their inbox links to.
   const grants = await getGrants(session);
@@ -76,6 +76,7 @@ export default async function PaymentRequestPage({ params }: { params: Promise<{
   // The bill link shows only when the bill page would open for this person (their live grants).
   const canReadBill = hasGrant(grants, 'payables.bill.read');
   const status = PAYMENT_STATUS[request.status];
+  const numberSystems = await numberSystemsRead;
   return (
     <Page>
       <Breadcrumb

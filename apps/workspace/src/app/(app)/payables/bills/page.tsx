@@ -4,9 +4,11 @@ import {
   DEFAULT_ROWS,
   ROWS_OPTIONS,
   pageWindow,
+  type Permission,
 } from '@bos/contracts';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -14,7 +16,7 @@ import { LinkButton } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ResultCount } from '@/components/ui/filter-bar';
 import { Icon } from '@/components/ui/icon';
-import { Page, PageHeader } from '@/components/ui/page';
+import { HubDescription, HubLayout } from '@/components/ui/hub-layout';
 import { StatCard } from '@/components/ui/stat-card';
 import { Table, Td, Th } from '@/components/ui/table';
 import layout from '@/components/p3/list.module.css';
@@ -60,13 +62,17 @@ export default async function BillsPage({
 
   const session = await requireStaffSession(PATH);
 
-  const numberSystems = await getNumberSystems();
+  const liveGrants = await getGrants(session);
+  const can = (permission: string) => liveGrants.has(permission as Permission);
+  const numberSystemsRead = getNumberSystems();
   const grants = billGrants(await getGrants(session));
 
-  const header = (
-    <PageHeader
+  const hub = (children: ReactNode) => (
+    <HubLayout
+      entryId="core.bills"
       title="Bills"
-      description="Vendor invoices keyed in, matched against their purchase orders and receipts, and sent for approval."
+      activeHref="/payables/bills"
+      can={can}
       actions={
         grants.enter ? (
           <div className={styles.headActions}>
@@ -77,7 +83,13 @@ export default async function BillsPage({
           </div>
         ) : null
       }
-    />
+    >
+      <HubDescription>
+        Vendor invoices keyed in, matched against their purchase orders and receipts, and sent for
+        approval.
+      </HubDescription>
+      {children}
+    </HubLayout>
   );
 
   // The count cards: every bill this person may open, whatever the filters. A failed read hides them, not the table.
@@ -115,9 +127,8 @@ export default async function BillsPage({
     total = result.total;
   } catch (err) {
     const f = billFailure(err, 'load');
-    return (
-      <Page>
-        {header}
+    return hub(
+      <>
         <Alert
           tone={f.status === 403 ? 'info' : 'error'}
           role="alert"
@@ -128,7 +139,7 @@ export default async function BillsPage({
         >
           {f.message}
         </Alert>
-      </Page>
+      </>,
     );
   }
 
@@ -144,9 +155,9 @@ export default async function BillsPage({
   const cards = await counts;
   const payable = await requestable;
 
-  return (
-    <Page>
-      {header}
+  const numberSystems = await numberSystemsRead;
+  return hub(
+    <>
       {cards !== null ? (
         <section aria-label="Bill summary" className={styles.stats}>
           {cards.map((card) => (
@@ -285,6 +296,6 @@ export default async function BillsPage({
           </div>
         </>
       )}
-    </Page>
+    </>,
   );
 }

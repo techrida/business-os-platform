@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+import { AS_BUILT_POSTING_EVENT_TYPES, postingEventType } from '@bos/contracts';
 import { POSTING_EVENTS as SCHEMA_POSTING_EVENTS } from '@bos/db';
 import { describe, expect, it } from 'vitest';
 
@@ -59,5 +60,10 @@ describe('PostingEvent', () => {
     expect(isPostingEvent('invoice_issued')).toBe(true);
     expect(isPostingEvent('vendor_debit_note_issued')).toBe(true);
     expect(isPostingEvent('invoice_paid')).toBe(false);
+  });
+
+  it('names every as-built event in the registry as a Finance event', () => {
+    expect([...AS_BUILT_POSTING_EVENT_TYPES].sort()).toEqual([...POSTING_EVENTS].sort());
+    for (const name of POSTING_EVENTS) expect(postingEventType(name)?.owner).toBe('finance');
   });
 });

@@ -14,14 +14,29 @@ RUN npm ci --prefix /pnpm-bootstrap --ignore-scripts && ln -s /pnpm-bootstrap/no
 WORKDIR /repo
 ENV NEXT_TELEMETRY_DISABLED=1 CI=1
 
-# The whole context is copied (see .dockerignore) instead of only the package.json files:
-# a partial copy makes the frozen lockfile disagree with the workspaces that are present.
-COPY . .
+# 1. Manifests first: this layer (and the install below) is reused until a dependency changes.
+#    Every workspace manifest is copied, or the frozen lockfile would not match the workspace
+#    (tools/policy/docker-manifests.test.mjs checks the list).
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/api/package.json apps/api/package.json
+COPY apps/workspace/package.json apps/workspace/package.json
+COPY apps/portal/package.json apps/portal/package.json
+COPY packages/contracts/package.json packages/contracts/package.json
+COPY packages/db/package.json packages/db/package.json
+COPY packages/locale/package.json packages/locale/package.json
+COPY packages/money-rules/package.json packages/money-rules/package.json
+COPY packages/people-rules/package.json packages/people-rules/package.json
+COPY packages/pm-core/package.json packages/pm-core/package.json
+COPY packages/pdf-viewer/package.json packages/pdf-viewer/package.json
+COPY tools/seed-zitadel/package.json tools/seed-zitadel/package.json
 
 # `portal...` means the portal app and everything it depends on (@bos/contracts).
 # The cache mount keeps downloaded packages between builds; it is not part of the image.
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm install --frozen-lockfile --store-dir /pnpm/store --filter "@bos/portal..."
+
+# 2. Sources. .dockerignore keeps node_modules, dist and .next out of the context, so the install above is kept.
+COPY . .
 
 # Builds @bos/contracts first (its dist is what Next resolves), then `next build`.
 RUN pnpm --filter "@bos/portal..." build
@@ -31,10 +46,12 @@ RUN pnpm --filter "@bos/portal..." build
 RUN mkdir -p apps/portal/public
 
 
-FROM node:24-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9 AS runtime
+FROM gcr.io/distroless/nodejs24-debian12:latest@sha256:61f4f4341db81820c24ce771b83d202eb6452076f58628cd536cc7d94a10978b AS runtime
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
+    PATH=/nodejs/bin:/usr/local/bin:/usr/bin:/bin \
+    HOME=/tmp \
     # Docker sets HOSTNAME to the container id, and the standalone server binds to it.
     # Without this override it would not listen on the container's network interface.
     HOSTNAME=0.0.0.0
@@ -43,17 +60,15 @@ WORKDIR /app
 # With outputFileTracingRoot at the monorepo root, the standalone folder mirrors the repo:
 # server.js sits at apps/portal/server.js. Static files and public/ are not traced, so
 # they are copied into the same app folder.
-COPY --from=build --chown=node:node /repo/apps/portal/.next/standalone ./
-COPY --from=build --chown=node:node /repo/apps/portal/.next/static ./apps/portal/.next/static
-COPY --from=build --chown=node:node /repo/apps/portal/public ./apps/portal/public
+COPY --from=build --chown=1000:1000 /repo/apps/portal/.next/standalone ./
+COPY --from=build --chown=1000:1000 /repo/apps/portal/.next/static ./apps/portal/.next/static
+COPY --from=build --chown=1000:1000 /repo/apps/portal/public ./apps/portal/public
 
-USER node
+USER 1000:1000
 EXPOSE 3000
 
-# The slim image has no curl or wget, so use Node's own fetch. 127.0.0.1 (not localhost):
-# localhost may resolve to ::1 while the server listens on IPv4.
-HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=5 \
-    CMD ["node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+# Health checks live in infra/compose/compose.yaml, one per service.
 
 # Path not yet confirmed by a build: check `ls apps/portal/.next/standalone/apps/portal`.
+ENTRYPOINT []
 CMD ["node", "apps/portal/server.js"]

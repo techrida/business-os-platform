@@ -12,45 +12,25 @@ import {
   postingEvents,
   type POSTING_EVENT_SOURCE_TYPES,
 } from '@bos/db';
-import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import { PostingEventV2Schema, type PostingEventV2, postingEventType } from '@bos/contracts';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import Decimal from 'decimal.js';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 
 import type { Actor, DbTransaction, TxScope } from '../../platform/db/tx';
+import { LedgerError } from './ledger-error';
 import { type LockRank, type LockStep, LockOrderError, planLocks } from './lock-order';
+import { PeriodGuard, type PeriodGuardOptions } from './period-guard';
 import type { PostingEvent } from './posting-events';
+import { assertPostingFx, assertRegisteredPosting } from './posting-registry';
 
 export type OpenItem = typeof openItems.$inferSelect;
 export type OpenItemAllocation = typeof openItemAllocations.$inferSelect;
 export type PostingEventRow = typeof postingEvents.$inferSelect;
 export type PostingEventSourceType = (typeof POSTING_EVENT_SOURCE_TYPES)[number];
 
-/**
- * Domain error codes of the ledger. @bos/contracts has no code list for these yet, so they live here; the body is
- * `{ code, message, details? }` like the other domain errors (NO_ELIGIBLE_APPROVER).
- */
-export const LEDGER_ERROR_CODES = {
-  OVER_ALLOCATION: HttpStatus.CONFLICT,
-  MISMATCHED_ITEMS: HttpStatus.UNPROCESSABLE_ENTITY,
-  OPEN_ITEM_CONFLICT: HttpStatus.CONFLICT,
-  OPEN_ITEM_NOT_FOUND: HttpStatus.NOT_FOUND,
-  ALLOCATION_NOT_FOUND: HttpStatus.NOT_FOUND,
-  ALLOCATION_NOT_REVERSIBLE: HttpStatus.UNPROCESSABLE_ENTITY,
-  INVALID_AMOUNT: HttpStatus.UNPROCESSABLE_ENTITY,
-  REASON_REQUIRED: HttpStatus.UNPROCESSABLE_ENTITY,
-} as const;
-export type LedgerErrorCode = keyof typeof LEDGER_ERROR_CODES;
-
-export class LedgerError extends HttpException {
-  constructor(
-    readonly code: LedgerErrorCode,
-    message: string,
-    readonly details?: Record<string, string | number>,
-  ) {
-    super({ code, message, ...(details ? { details } : {}) }, LEDGER_ERROR_CODES[code]);
-  }
-}
+export { LEDGER_ERROR_CODES, LedgerError, type LedgerErrorCode } from './ledger-error';
 
 export interface OpenItemInput {
   side: OpenItem['side'];
@@ -119,6 +99,8 @@ function sameMoney(a: string, b: string): boolean {
 
 @Injectable()
 export class LedgerService {
+  constructor(@Optional() private readonly periods: PeriodGuard = new PeriodGuard()) {}
+
   /**
    * Opens the item a source document leaves owed. Idempotent per (source_type, source_id): a replay with the same
    * side, direction, party, currency and amount returns the existing row (`created: false`); a replay that differs
@@ -380,6 +362,163 @@ export class LedgerService {
       );
     if (!existing) throw new Error(`posting event ${input.event} conflicted but cannot be read`);
     return { event: existing, created: false };
+  }
+
+  /**
+   * Records a posting event (schema_version 2) once per (source_type, source_id, event). Checks the event against the
+   * registry of @bos/contracts and the period of its accounting date. A replay returns the stored row (created: false)
+   * without checking the period again. The stored accounting_date column, not payload.accountingDate, is the date
+   * the books use.
+   */
+  async recordPosting(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    event: PostingEventV2,
+    options: PeriodGuardOptions = {},
+  ): Promise<{ event: PostingEventRow; created: boolean; accountingDate: string }> {
+    const parsed = PostingEventV2Schema.safeParse(event);
+    if (!parsed.success) {
+      throw new BadRequestException(
+        parsed.error.issues
+          .map((i) => (i.path.length > 0 ? `${i.path.join('.')}: ${i.message}` : i.message))
+          .join('; '),
+      );
+    }
+    const input = parsed.data;
+    assertRegisteredPosting(input);
+    assertPostingFx(input);
+    // R-70 A: only the original's declared reversal type may reverse it. Checked before the replay
+    // lookup, so a replay that names an original of another type is refused too.
+    if (
+      input.reverses &&
+      postingEventType(input.reverses.eventType)?.reversedBy !== input.eventType
+    ) {
+      throw new LedgerError(
+        'posting_components_invalid',
+        `${input.eventType} does not reverse ${input.reverses.eventType}`,
+        { eventType: input.eventType },
+      );
+    }
+
+    const stored = async (): Promise<PostingEventRow | undefined> => {
+      const [row] = await tx
+        .select()
+        .from(postingEvents)
+        .where(
+          and(
+            eq(postingEvents.tenantId, scope.tenantId),
+            eq(postingEvents.organizationId, scope.organizationId),
+            eq(postingEvents.sourceType, input.sourceType),
+            eq(postingEvents.sourceId, input.sourceId),
+            eq(postingEvents.event, input.eventType),
+          ),
+        );
+      return row;
+    };
+    const replayed = await stored();
+    if (replayed) {
+      return {
+        event: replayed,
+        created: false,
+        accountingDate: replayed.accountingDate ?? input.accountingDate,
+      };
+    }
+
+    let reversesEventId: string | null = null;
+    if (input.reverses) {
+      const { reverses } = input;
+      const [original] = await tx
+        .select({ id: postingEvents.id })
+        .from(postingEvents)
+        .where(
+          and(
+            eq(postingEvents.tenantId, scope.tenantId),
+            eq(postingEvents.organizationId, scope.organizationId),
+            eq(postingEvents.sourceType, reverses.sourceType),
+            eq(postingEvents.sourceId, reverses.sourceId),
+            eq(postingEvents.event, reverses.eventType),
+          ),
+        );
+      if (!original) {
+        throw new LedgerError('posting_original_missing', 'the event to reverse was not found', {
+          eventType: reverses.eventType,
+          sourceId: reverses.sourceId,
+        });
+      }
+      const [reversal] = await tx
+        .select({ id: postingEvents.id })
+        .from(postingEvents)
+        .where(
+          and(
+            eq(postingEvents.tenantId, scope.tenantId),
+            eq(postingEvents.organizationId, scope.organizationId),
+            eq(postingEvents.reversesEventId, original.id),
+          ),
+        )
+        .limit(1);
+      if (reversal) {
+        throw new LedgerError('posting_already_reversed', 'this event is already reversed', {
+          originalEventId: original.id,
+        });
+      }
+      reversesEventId = original.id;
+    }
+
+    const decision = await this.periods.resolve(tx, scope, actor, input.accountingDate, options);
+
+    let inserted: PostingEventRow | undefined;
+    try {
+      [inserted] = await tx
+        .insert(postingEvents)
+        .values({
+          tenantId: scope.tenantId,
+          organizationId: scope.organizationId,
+          sourceType: input.sourceType,
+          sourceId: input.sourceId,
+          event: input.eventType,
+          payload: input,
+          createdBy: createdBy(actor),
+          schemaVersion: 2,
+          accountingDate: decision.accountingDate,
+          reversesEventId,
+        })
+        .onConflictDoNothing({
+          target: [
+            postingEvents.tenantId,
+            postingEvents.organizationId,
+            postingEvents.sourceType,
+            postingEvents.sourceId,
+            postingEvents.event,
+          ],
+        })
+        .returning();
+    } catch (error) {
+      const pg = (error as { cause?: { code?: string; constraint?: string } }).cause;
+      if (
+        reversesEventId !== null &&
+        pg?.code === '23505' &&
+        pg.constraint === 'posting_events_tenant_reverses_unique'
+      ) {
+        throw new LedgerError('posting_already_reversed', 'this event is already reversed', {
+          originalEventId: reversesEventId,
+        });
+      }
+      throw error;
+    }
+    if (inserted) {
+      return { event: inserted, created: true, accountingDate: decision.accountingDate };
+    }
+
+    const existing = await stored();
+    if (!existing) {
+      throw new Error(`posting event ${input.eventType} conflicted but cannot be read`);
+    }
+    return {
+      event: existing,
+      created: false,
+      accountingDate: existing.accountingDate ?? decision.accountingDate,
+    };
   }
 
   /** Open amount (decimal string) of each id found in this entity. An unknown id is absent, never 0. */
