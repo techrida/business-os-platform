@@ -345,7 +345,8 @@ function insertBillLine(
       options.poLineId ?? null,
       options.receiptLineId ?? null,
       options.lineNo ?? 1,
-      randomUUID(),
+      // No account: vendor_bill_lines_account_fk (0537) needs an expense account, and none is under test here.
+      null,
       String(q),
       (q * 100).toFixed(2),
       scope.taxCodeId,
