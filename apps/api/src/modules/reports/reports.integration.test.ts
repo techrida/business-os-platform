@@ -1,7 +1,7 @@
 // Integration tests of the reports hub (US-133, unit C03) on a real Postgres. Real: migrations, the reporting views,
 // queries as bos_app, ReportsService with the registrations of ReportsModule. Faked: the request context (caller).
-// Every test seeds its own legal entity, so one test's deals never reach another's totals; a deal of a second tenant
-// proves the tenant filter.
+// Every test seeds its own legal entity, so one test's deals never reach another's totals. Tenant B has one deal of
+// its own; a tenant-B caller of every report sees that deal and none of tenant A's rows (ruling R-83).
 // Run: pnpm --filter @bos/api exec vitest run src/modules/reports/reports.integration.test.ts
 import 'reflect-metadata';
 
@@ -48,6 +48,8 @@ let appPool: Pool;
 let db: Db;
 let reports: ReportsService;
 let scopeA: TenantScope;
+let scopeB: TenantScope;
+let ownerB = '';
 let idpA = '';
 let customerA = '';
 const U = { s1: '', s2: '', boss: '' };
@@ -232,11 +234,15 @@ beforeAll(async () => {
   U.boss = (await createStaffUser(appPool, { ...scopeA, idpOrgId: idpA })).userId;
   customerA = await seedCustomer(scopeA);
 
-  // A deal of another tenant: no report of tenant A may count it.
+  // Tenant B's own deal: no report of tenant A may count it, and it is all a tenant-B caller sees.
   const t2 = await createTenantWithEntity(appPool);
-  const scopeT2 = { tenantId: t2.tenantId, organizationId: t2.organizationId };
-  const ownerT2 = (await createStaffUser(appPool, { ...scopeT2, idpOrgId: t2.idpOrgId })).userId;
-  await seedDeal(scopeT2, { owner: ownerT2, customerId: await seedCustomer(scopeT2) });
+  scopeB = { tenantId: t2.tenantId, organizationId: t2.organizationId };
+  ownerB = (await createStaffUser(appPool, { ...scopeB, idpOrgId: t2.idpOrgId })).userId;
+  await seedDeal(scopeB, {
+    owner: ownerB,
+    value: '777.00',
+    customerId: await seedCustomer(scopeB),
+  });
 
   reports = new ReportsService(db, caller);
   new ReportsModule(reports).onModuleInit();
@@ -436,5 +442,35 @@ describe('errors', () => {
       code: 'invalid_group_by',
       details: { allowed: ['stage', 'owner'] },
     });
+  });
+});
+
+describe('tenants', () => {
+  it('a caller of another tenant gets none of tenant A rows from any report', async () => {
+    const scope = await freshEntity();
+    await seedDeal(scope, { stage: 'negotiation', value: '100.00' });
+    await seedQuotation(scope, { issueDate: '2026-11-01' });
+    as(U.boss, roleGrants('management'), scope);
+    expect(totalCount(await run('pipeline'))).toBe(2);
+    expect(totalCount(await run('quotations'))).toBe(1);
+
+    as(ownerB, roleGrants('management'), scopeB);
+    const keys = reports
+      .list()
+      .filter((item) => item.href === null)
+      .map((item) => item.key);
+    expect(keys.sort()).toEqual(['pipeline', 'quotations']);
+    const groupings: Record<string, readonly string[]> = {
+      pipeline: ['stage', 'owner'],
+      quotations: ['status', 'value'],
+    };
+    for (const key of keys) {
+      for (const groupBy of groupings[key] ?? []) {
+        const result = ReportResultSchema.parse(await run(key, { groupBy }));
+        const seen = result.rows.map((row) => `${row.currency} ${row.count}`);
+        expect(seen, `${key} by ${groupBy}`).toEqual(key === 'pipeline' ? ['NPR 1'] : []);
+      }
+    }
+    expect(values(await run('pipeline'))).toEqual(['NPR 777.00']);
   });
 });
