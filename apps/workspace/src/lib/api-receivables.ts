@@ -277,7 +277,11 @@ export async function getAgingPage(
   }
   const parsed = ArAgingReportSchema.safeParse(body);
   if (!parsed.success) {
-    throw new ApiError(502, 'GET /v1/receivables/aging returned an invalid body', parsed.error.issues);
+    throw new ApiError(
+      502,
+      'GET /v1/receivables/aging returned an invalid body',
+      parsed.error.issues,
+    );
   }
   const header = res.headers.get('x-total-count');
   const total = header !== null && /^\d+$/.test(header) ? Number(header) : Number.NaN;

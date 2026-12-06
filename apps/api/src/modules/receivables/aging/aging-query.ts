@@ -48,7 +48,9 @@ export async function readAgingItems(
     ...(read.isToday ? [] : [sql`AND oi.document_date <= ${read.asOf}::date`]),
     ...(read.customerId === undefined ? [] : [sql`AND oi.customer_party_id = ${read.customerId}`]),
     ...(read.currency === undefined ? [] : [sql`AND oi.currency = ${read.currency}`]),
-    ...(pattern === undefined ? [] : [sql`AND (pa.name ILIKE ${pattern} OR pr.name ILIKE ${pattern})`]),
+    ...(pattern === undefined
+      ? []
+      : [sql`AND (pa.name ILIKE ${pattern} OR pr.name ILIKE ${pattern})`]),
   ];
   const { rows } = await tx.execute<ItemRow>(sql`
     SELECT oi.customer_party_id AS "customerId",

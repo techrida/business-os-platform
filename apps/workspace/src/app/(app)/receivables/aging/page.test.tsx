@@ -35,13 +35,22 @@ vi.mock('@/components/p2/customers/api', () => ({ listCustomers: mocks.listCusto
 vi.mock('./aging-filters', () => ({ AgingFilters: () => null }));
 
 async function render(params: Record<string, string> = {}): Promise<string> {
-  return renderToStaticMarkup(await ReceivablesAgingPage({ searchParams: Promise.resolve(params) }));
+  return renderToStaticMarkup(
+    await ReceivablesAgingPage({ searchParams: Promise.resolve(params) }),
+  );
 }
 
 /** One page of the aging as the API call returns it. */
 const page = (report: unknown, total = 1) => ({ report, total });
 
-const ZERO = { current: '0.00', d1_15: '0.00', d16_30: '0.00', d31_60: '0.00', d61_90: '0.00', d91_plus: '0.00' };
+const ZERO = {
+  current: '0.00',
+  d1_15: '0.00',
+  d16_30: '0.00',
+  d31_60: '0.00',
+  d61_90: '0.00',
+  d91_plus: '0.00',
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -94,22 +103,24 @@ describe('receivables aging', () => {
   });
 
   it('shows a total card and a card per bucket, as server strings, per currency', async () => {
-    mocks.getAgingPage.mockResolvedValue(page(
-      agingReport({
-        totals: [
-          {
-            currency: 'NPR',
-            buckets: { ...ZERO, current: '123456.00', d16_30: '654321.00', d91_plus: '1.00' },
-            totalOpen: '888888.88',
-          },
-          {
-            currency: 'USD',
-            buckets: { ...ZERO, d31_60: '40.00', d61_90: '2.50' },
-            totalOpen: '99.99',
-          },
-        ],
-      }),
-    ));
+    mocks.getAgingPage.mockResolvedValue(
+      page(
+        agingReport({
+          totals: [
+            {
+              currency: 'NPR',
+              buckets: { ...ZERO, current: '123456.00', d16_30: '654321.00', d91_plus: '1.00' },
+              totalOpen: '888888.88',
+            },
+            {
+              currency: 'USD',
+              buckets: { ...ZERO, d31_60: '40.00', d61_90: '2.50' },
+              totalOpen: '99.99',
+            },
+          ],
+        }),
+      ),
+    );
     const html = await render();
     const card = (label: string, value: string) =>
       new RegExp(`${label}</dt><dd[^>]*><span[^>]*>${value.replace(/[.]/g, '\\.')}<`);
@@ -136,35 +147,39 @@ describe('receivables aging', () => {
   });
 
   it('does not add the rows of two customers into a total of its own', async () => {
-    mocks.getAgingPage.mockResolvedValue(page(
-      agingReport({
-        rows: [
-          agingRow({ totalOpen: '100.00' }),
-          agingRow({
-            customerId: OTHER_CUSTOMER_ID,
-            customerName: 'Second Co',
-            totalOpen: '200.00',
-          }),
-        ],
-        totals: [{ currency: 'NPR', buckets: ZERO, totalOpen: '777.00' }],
-      }),
-    ));
+    mocks.getAgingPage.mockResolvedValue(
+      page(
+        agingReport({
+          rows: [
+            agingRow({ totalOpen: '100.00' }),
+            agingRow({
+              customerId: OTHER_CUSTOMER_ID,
+              customerName: 'Second Co',
+              totalOpen: '200.00',
+            }),
+          ],
+          totals: [{ currency: 'NPR', buckets: ZERO, totalOpen: '777.00' }],
+        }),
+      ),
+    );
     const html = await render();
     expect(html).toContain('NPR 777.00');
     expect(html).not.toContain('NPR 300.00');
   });
 
   it('keeps rows in server order, one per customer and currency', async () => {
-    mocks.getAgingPage.mockResolvedValue(page(
-      agingReport({
-        rows: [
-          agingRow({ customerName: 'Zeta Traders', totalOpen: '5.00' }),
-          agingRow({ customerName: 'Zeta Traders', currency: 'USD', totalOpen: '6.00' }),
-          agingRow({ customerId: OTHER_CUSTOMER_ID, customerName: 'Alpha Traders' }),
-        ],
-        totals: [],
-      }),
-    ));
+    mocks.getAgingPage.mockResolvedValue(
+      page(
+        agingReport({
+          rows: [
+            agingRow({ customerName: 'Zeta Traders', totalOpen: '5.00' }),
+            agingRow({ customerName: 'Zeta Traders', currency: 'USD', totalOpen: '6.00' }),
+            agingRow({ customerId: OTHER_CUSTOMER_ID, customerName: 'Alpha Traders' }),
+          ],
+          totals: [],
+        }),
+      ),
+    );
     const html = await render();
     expect(html.indexOf('Zeta Traders')).toBeLessThan(html.indexOf('Alpha Traders'));
     expect(html).toContain('NPR 5.00');
@@ -173,15 +188,17 @@ describe('receivables aging', () => {
   });
 
   it('flags only the customer and currency with a missed promise to pay, with its date', async () => {
-    mocks.getAgingPage.mockResolvedValue(page(
-      agingReport({
-        rows: [
-          agingRow({ promiseMissed: true, promiseMissedOn: '2026-11-18' }),
-          agingRow({ customerId: OTHER_CUSTOMER_ID, customerName: 'Alpha Traders' }),
-        ],
-        totals: [],
-      }),
-    ));
+    mocks.getAgingPage.mockResolvedValue(
+      page(
+        agingReport({
+          rows: [
+            agingRow({ promiseMissed: true, promiseMissedOn: '2026-11-18' }),
+            agingRow({ customerId: OTHER_CUSTOMER_ID, customerName: 'Alpha Traders' }),
+          ],
+          totals: [],
+        }),
+      ),
+    );
     const html = await render();
     expect(html.match(/Missed promise to pay/g)).toHaveLength(1);
     expect(html).toMatch(/Himalayan Traders Pvt\. Ltd\.[\s\S]*Missed promise to pay: 18 Nov 2026/);
@@ -189,18 +206,20 @@ describe('receivables aging', () => {
   });
 
   it('links a missed promise to the invoice it was made on', async () => {
-    mocks.getAgingPage.mockResolvedValue(page(
-      agingReport({
-        rows: [
-          agingRow({
-            promiseMissed: true,
-            promiseMissedOn: '2026-11-18',
-            promiseMissedInvoice: { id: INVOICE_ID, number: 'INV-2083/84-00007' },
-          }),
-        ],
-        totals: [],
-      }),
-    ));
+    mocks.getAgingPage.mockResolvedValue(
+      page(
+        agingReport({
+          rows: [
+            agingRow({
+              promiseMissed: true,
+              promiseMissedOn: '2026-11-18',
+              promiseMissedInvoice: { id: INVOICE_ID, number: 'INV-2083/84-00007' },
+            }),
+          ],
+          totals: [],
+        }),
+      ),
+    );
     const html = await render();
     expect(html).toMatch(
       new RegExp(
@@ -211,18 +230,20 @@ describe('receivables aging', () => {
   });
 
   it('shows the open promise date with a link to its invoice, and no missed flag', async () => {
-    mocks.getAgingPage.mockResolvedValue(page(
-      agingReport({
-        rows: [
-          agingRow({
-            openPromiseDate: '2026-11-25',
-            openPromiseInvoice: { id: OTHER_INVOICE_ID, number: 'INV-2083/84-00009' },
-          }),
-          agingRow({ customerId: OTHER_CUSTOMER_ID, customerName: 'Alpha Traders' }),
-        ],
-        totals: [],
-      }),
-    ));
+    mocks.getAgingPage.mockResolvedValue(
+      page(
+        agingReport({
+          rows: [
+            agingRow({
+              openPromiseDate: '2026-11-25',
+              openPromiseInvoice: { id: OTHER_INVOICE_ID, number: 'INV-2083/84-00009' },
+            }),
+            agingRow({ customerId: OTHER_CUSTOMER_ID, customerName: 'Alpha Traders' }),
+          ],
+          totals: [],
+        }),
+      ),
+    );
     const html = await render();
     expect(html).toMatch(
       new RegExp(
@@ -235,20 +256,22 @@ describe('receivables aging', () => {
   });
 
   it('shows a missed and an open promise on one row, each linked to its own invoice', async () => {
-    mocks.getAgingPage.mockResolvedValue(page(
-      agingReport({
-        rows: [
-          agingRow({
-            promiseMissed: true,
-            promiseMissedOn: '2026-11-15',
-            promiseMissedInvoice: { id: INVOICE_ID, number: 'INV-2083/84-00007' },
-            openPromiseDate: '2026-11-20',
-            openPromiseInvoice: { id: OTHER_INVOICE_ID, number: 'INV-2083/84-00009' },
-          }),
-        ],
-        totals: [],
-      }),
-    ));
+    mocks.getAgingPage.mockResolvedValue(
+      page(
+        agingReport({
+          rows: [
+            agingRow({
+              promiseMissed: true,
+              promiseMissedOn: '2026-11-15',
+              promiseMissedInvoice: { id: INVOICE_ID, number: 'INV-2083/84-00007' },
+              openPromiseDate: '2026-11-20',
+              openPromiseInvoice: { id: OTHER_INVOICE_ID, number: 'INV-2083/84-00009' },
+            }),
+          ],
+          totals: [],
+        }),
+      ),
+    );
     const html = await render();
     expect(html).toContain(
       `Missed promise to pay: 15 Nov 2026 on <a href="/invoices/${INVOICE_ID}">INV-2083/84-00007</a>`,
@@ -335,9 +358,9 @@ describe('receivables aging', () => {
   });
 
   it('keeps a very long customer name inside a wrapping cell', async () => {
-    mocks.getAgingPage.mockResolvedValue(page(
-      agingReport({ rows: [agingRow({ customerName: 'N'.repeat(400) })] }),
-    ));
+    mocks.getAgingPage.mockResolvedValue(
+      page(agingReport({ rows: [agingRow({ customerName: 'N'.repeat(400) })] })),
+    );
     const html = await render();
     expect(html).toContain('N'.repeat(400));
     expect(html).toMatch(/class="[^"]*customer/);
@@ -347,17 +370,19 @@ describe('receivables aging', () => {
 describe('cross-links on the aging', () => {
   it('shows promise invoice numbers as text without invoice.read', async () => {
     mocks.getMe.mockResolvedValue(liveGrants('ar.read'));
-    mocks.getAgingPage.mockResolvedValue(page(
-      agingReport({
-        rows: [
-          agingRow({
-            openPromiseDate: '2026-11-25',
-            openPromiseInvoice: { id: OTHER_INVOICE_ID, number: 'INV-2083/84-00009' },
-          }),
-        ],
-        totals: [],
-      }),
-    ));
+    mocks.getAgingPage.mockResolvedValue(
+      page(
+        agingReport({
+          rows: [
+            agingRow({
+              openPromiseDate: '2026-11-25',
+              openPromiseInvoice: { id: OTHER_INVOICE_ID, number: 'INV-2083/84-00009' },
+            }),
+          ],
+          totals: [],
+        }),
+      ),
+    );
     const html = await render();
 
     expect(html).toContain('INV-2083/84-00009');

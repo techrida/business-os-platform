@@ -84,7 +84,14 @@ function AsOfDay({ value, max }: { value: string; max: string }) {
   );
 }
 
-function Controls({ groupBy, asOf, maxAsOf, customer, currency, customerOptions }: AgingFiltersProps) {
+function Controls({
+  groupBy,
+  asOf,
+  maxAsOf,
+  customer,
+  currency,
+  customerOptions,
+}: AgingFiltersProps) {
   const { setParam } = useFilterNavigation();
   return (
     <>

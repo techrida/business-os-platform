@@ -56,10 +56,18 @@ describe('aging contract', () => {
 
   it('defaults the aging query and refuses bad values', () => {
     expect(ArAgingQuerySchema.parse({})).toEqual({ groupBy: 'customer', page: 1, limit: 25 });
-    for (const bad of [{ limit: '101' }, { groupBy: 'month' }, { asOf: '2026-13-01' }, { rows: '25' }]) {
+    for (const bad of [
+      { limit: '101' },
+      { groupBy: 'month' },
+      { asOf: '2026-13-01' },
+      { rows: '25' },
+    ]) {
       expect(ArAgingQuerySchema.safeParse(bad).success).toBe(false);
     }
-    expect(ArAgingQuerySchema.parse({ page: '2', limit: '50' })).toMatchObject({ page: 2, limit: 50 });
+    expect(ArAgingQuerySchema.parse({ page: '2', limit: '50' })).toMatchObject({
+      page: 2,
+      limit: 50,
+    });
   });
 
   it('a row carries project, hold and missed-promise fields', () => {
@@ -70,4 +78,3 @@ describe('aging contract', () => {
     expect(ArAgingRowSchema.safeParse({ ...row, missedPromises: -1 }).success).toBe(false);
   });
 });
-

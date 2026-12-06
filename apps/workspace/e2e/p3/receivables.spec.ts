@@ -115,7 +115,9 @@ test('the aging shows six bands, groups by project and takes a past as-of date',
     const yesterday = kathmanduDateString(new Date(Date.now() - 86_400_000));
     await fillDateField(page, 'As of', yesterday);
     await expectParam(page, 'asOf', [yesterday]);
-    await expect(page.getByRole('region', { name: /Receivables aging as of/ }).or(empty)).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: /Receivables aging as of/ }).or(empty),
+    ).toBeVisible();
   } finally {
     await founder.context.close();
   }

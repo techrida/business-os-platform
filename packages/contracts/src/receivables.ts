@@ -56,7 +56,14 @@ export type PaymentChannel = z.infer<typeof PaymentChannelSchema>;
 export { SETTLEMENT_STATUSES, SettlementStatusSchema, type SettlementStatus } from './invoicing.js';
 
 /** Aging bands by days past due, counted from the Kathmandu as-of date. `current` is not yet due. */
-export const AGING_BUCKETS = ['current', 'd1_15', 'd16_30', 'd31_60', 'd61_90', 'd91_plus'] as const;
+export const AGING_BUCKETS = [
+  'current',
+  'd1_15',
+  'd16_30',
+  'd31_60',
+  'd61_90',
+  'd91_plus',
+] as const;
 export const AgingBucketSchema = z.enum(AGING_BUCKETS);
 export type AgingBucket = z.infer<typeof AgingBucketSchema>;
 

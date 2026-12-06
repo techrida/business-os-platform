@@ -5,11 +5,7 @@
 // - the aging moved to aging/aging.service.ts (C19);
 // - advance: a customer's unallocated credit on verified payments, per currency (A6: no cross-currency netting).
 // Reads only; the acting entity scopes every query, so another entity's rows never appear.
-import {
-  type Currency,
-  type CustomerAdvance,
-  type InvoiceSettlement,
-} from '@bos/contracts';
+import { type Currency, type CustomerAdvance, type InvoiceSettlement } from '@bos/contracts';
 import { invoices, openItemBalances, parties, payments } from '@bos/db';
 import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';

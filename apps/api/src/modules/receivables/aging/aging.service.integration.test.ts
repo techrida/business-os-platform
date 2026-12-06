@@ -226,7 +226,10 @@ describe('AgingService.report', () => {
   it('splits a customer by project with a No project group', async () => {
     const { party, o1 } = await customerWithTwoOrders();
     const projectId = await project(party, o1, 'Rollout');
-    const byProject = rowsOf((await aging.report(h.scopeA, query({ groupBy: 'project' }))).report, party);
+    const byProject = rowsOf(
+      (await aging.report(h.scopeA, query({ groupBy: 'project' }))).report,
+      party,
+    );
     expect(byProject.map((r) => [r.projectId, r.projectName, r.totalOpen])).toEqual([
       [projectId, 'Rollout', '150.00'],
       [null, null, '30.00'],
@@ -269,7 +272,9 @@ describe('AgingService.report', () => {
     );
     expect(refused).toBeInstanceOf(BadRequestException);
     expect((refused as BadRequestException).getStatus()).toBe(400);
-    expect((refused as BadRequestException).getResponse()).toMatchObject({ code: 'as_of_in_future' });
+    expect((refused as BadRequestException).getResponse()).toMatchObject({
+      code: 'as_of_in_future',
+    });
     const { report } = await aging.report(h.scopeA, query({ asOf: '2026-12-25' }));
     expect(report.asOf).toBe('2026-12-25');
   });
@@ -279,7 +284,9 @@ describe('AgingService.report', () => {
     const tag = `Paged${randomUUID().slice(0, 6)}`;
     const [p1, p2, p3] = [await customer(), await customer(), await customer()];
     await asSystem((tx) =>
-      tx.execute(sql`UPDATE app.parties SET name = ${tag} || ' ' || id::text WHERE id IN (${p1}, ${p2}, ${p3})`),
+      tx.execute(
+        sql`UPDATE app.parties SET name = ${tag} || ' ' || id::text WHERE id IN (${p1}, ${p2}, ${p3})`,
+      ),
     );
     const order = await confirmedOrder(p1, '70.00');
     await project(p1, order, 'Rollout');
@@ -298,7 +305,9 @@ describe('AgingService.report', () => {
     const usd = (await read({ q: tag, currency: 'USD' })).report;
     expect(usd.rows.map((r) => [r.customerId, r.currency])).toEqual([[p1, 'USD']]);
     const rollout = (await read({ groupBy: 'project', q: 'Rollo' })).report;
-    expect(rowsOf(rollout, p1).map((r) => [r.projectName, r.totalOpen])).toEqual([['Rollout', '70.00']]);
+    expect(rowsOf(rollout, p1).map((r) => [r.projectName, r.totalOpen])).toEqual([
+      ['Rollout', '70.00'],
+    ]);
     expect(rollout.rows.every((r) => r.projectName === 'Rollout')).toBe(true);
     expect((await read({ q: 'zzzz' })).report.rows).toEqual([]);
 
@@ -322,6 +331,8 @@ describe('AgingService.report', () => {
     // 18:20 UTC on the 24th is 00:05 on the 25th in Kathmandu.
     const edge = new AgingService(h.db, allow, () => new Date('2026-12-24T18:20:00Z'));
     expect((await edge.report(h.scopeA, query())).report.asOf).toBe('2026-12-25');
-    expect((await edge.report(h.scopeA, query({ asOf: '2026-12-25' }))).report.asOf).toBe('2026-12-25');
+    expect((await edge.report(h.scopeA, query({ asOf: '2026-12-25' }))).report.asOf).toBe(
+      '2026-12-25',
+    );
   });
 });

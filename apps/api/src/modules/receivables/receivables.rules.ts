@@ -10,12 +10,7 @@ import {
   type InvoiceSettlement,
 } from '@bos/contracts';
 import { kathmanduDate } from '@bos/locale';
-import {
-  Dec,
-  agingBucket,
-  settlementOf,
-  type AgingBucket as RuleBand,
-} from '@bos/money-rules';
+import { Dec, agingBucket, settlementOf, type AgingBucket as RuleBand } from '@bos/money-rules';
 
 const DAY_MS = 86_400_000;
 
