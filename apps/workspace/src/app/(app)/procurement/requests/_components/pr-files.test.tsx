@@ -38,7 +38,7 @@ afterEach(async () => {
 });
 
 const checkbox = (label: string) =>
-  Array.from(mounted.container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).find(
+  Array.from(mounted.container.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')).find(
     (el) => el.closest('label')?.textContent?.includes(label) ?? false,
   );
 const text = () => mounted.container.textContent ?? '';
@@ -54,7 +54,7 @@ it('read-only shows the marks as text and no controls', async () => {
     <PrFiles prId={PR} files={[file({ shareWithVendors: true })]} readOnly isEmergency={false} />,
   );
   expect(text()).toContain('Shared with vendors');
-  expect(mounted.container.querySelector('input[type="checkbox"]')).toBeNull();
+  expect(mounted.container.querySelector('[role="checkbox"]')).toBeNull();
   expect(text()).not.toContain('Remove');
   expect(text()).not.toContain('Attach file');
 });
