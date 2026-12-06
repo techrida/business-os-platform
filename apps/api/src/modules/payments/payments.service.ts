@@ -16,6 +16,7 @@ import { createHash } from 'node:crypto';
 
 import {
   type AllocationDto,
+  DEFAULT_ROWS,
   type MoneyTotals,
   type PaymentCapabilities,
   type PaymentChannel,
@@ -74,7 +75,7 @@ import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
 import { withTx, type Actor, type TxScope, READ_ONLY } from '../../platform/db/tx';
 import { currentPrincipal } from '../../platform/tenancy/request-context';
-import { NO_LIMIT, searchPage, sumByCurrency } from '../../platform/list';
+import { searchPage, sumByCurrency } from '../../platform/list';
 import { MoneyService } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import { LedgerService } from '../ledger/ledger.service';
@@ -252,7 +253,7 @@ export class PaymentsService {
       columns: SEARCH_COLUMNS,
       where: this.listWhere(scope, filter, true),
       orderBy: [desc(payments.createdAt), desc(payments.id)],
-      limit: filter.limit ?? NO_LIMIT,
+      limit: filter.limit ?? DEFAULT_ROWS,
       offset: filter.offset ?? 0,
       rows: (r, p) =>
         r

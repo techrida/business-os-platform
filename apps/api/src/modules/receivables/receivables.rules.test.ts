@@ -1,4 +1,9 @@
-import { type AgingBucket, ArAgingReportSchema, InvoiceSettlementSchema } from '@bos/contracts';
+import {
+  type AgingBucket,
+  type AgingGroupBy,
+  ArAgingReportSchema,
+  InvoiceSettlementSchema,
+} from '@bos/contracts';
 import { Dec } from '@bos/money-rules';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -381,6 +386,14 @@ describe('aging groups', () => {
       ['B', 'NPR'],
       ['A', 'USD'],
     ]);
+  });
+  it('refuses a groupBy outside customer, project and currency instead of calling an inherited method', () => {
+    const items = [item(a, '10.00'), item(b, '20.00')];
+    for (const groupBy of ['constructor', 'toString', 'unknown']) {
+      expect(() => agingReport(items, '2026-11-09', [], groupBy as AgingGroupBy)).toThrow(
+        `Unknown aging groupBy: ${groupBy}`,
+      );
+    }
   });
   it('puts each band edge in the right band', () => {
     const edges: [string, AgingBucket][] = [

@@ -87,9 +87,11 @@ describe('MonthGrid', () => {
     expect(onSelectRange).toHaveBeenCalledTimes(1);
     expect(onSelectRange).toHaveBeenCalledWith(dayOf(3), dayOf(10));
     await click(button(5));
-    await act(async () => {
-      button(5)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    });
+    await act(() =>
+      Promise.resolve(
+        button(5)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+      ),
+    );
     expect(button(5)?.getAttribute('aria-pressed')).toBe('false');
     await click(button(7));
     expect(onSelectRange).toHaveBeenCalledTimes(1);

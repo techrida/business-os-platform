@@ -99,7 +99,7 @@ export function setCatalogItemStatus(
 ): Promise<CatalogItemView> {
   return call(
     session,
-    `${ITEMS}/${seg(id)}/${action}`,
+    `${ITEMS}/${seg(id)}/${seg(action)}`,
     CatalogItemViewSchema,
     jsonInit('POST', { expectedVersion }, idempotencyKey),
   );

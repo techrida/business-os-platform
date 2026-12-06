@@ -20,11 +20,11 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 
 import { DB, type Db } from '../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
-import { withTx, type DbTransaction, type TxScope } from '../../platform/db/tx';
+import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../platform/db/tx';
 import { parseOr400 } from '../approvals/approvals.controller';
 import { WorkCalendarCaller } from './work-calendar.caller';
 import { bsLabelOf, bsYearBounds, bsYearOf } from './work-calendar.rules';
-import { READ_TX, WorkCalendarService } from './work-calendar.service';
+import { WorkCalendarService } from './work-calendar.service';
 
 type HolidayRow = typeof holidays.$inferSelect;
 type YearRow = typeof holidayYears.$inferSelect;
@@ -89,7 +89,7 @@ export class HolidaysService {
           return { bsYear, status: 'draft', revision: 0, publishedAt: null, holidays: [] };
         return this.yearDto(tx, scope, year);
       },
-      READ_TX,
+      READ_ONLY,
     );
   }
 
