@@ -340,3 +340,51 @@ describe('page: newest first, nextCursor while raw rows remain, and the cursor c
     expect(decodeAuditCursor('bm9wZQ')).toBeNull();
   });
 });
+
+describe('page and getEvent return the approval types of their own rows', () => {
+  /** One published workflow for `documentType`, then one approved request of that type (H01 T19's recipe). */
+  async function insertRequest(tx: DbTransaction, scope: TxScope, documentType: string, requester: string) {
+    const d = await tx.execute<{ id: string }>(sql`INSERT INTO app.workflow_definitions
+        (tenant_id, organization_id, key, name, document_type)
+      VALUES (${scope.tenantId}, ${scope.organizationId}, ${documentType}, ${documentType}, ${documentType}) RETURNING id`);
+    const definitionId = d.rows[0]!.id;
+    const v = await tx.execute<{ id: string }>(sql`INSERT INTO app.workflow_versions
+        (tenant_id, organization_id, definition_id, version, status, spec, published_at)
+      VALUES (${scope.tenantId}, ${scope.organizationId}, ${definitionId}, 1, 'published',
+              ${JSON.stringify({ documentType, steps: [], rules: [] })}::jsonb, now()) RETURNING id`);
+    const versionId = v.rows[0]!.id;
+    await tx.execute(
+      sql`UPDATE app.workflow_definitions SET current_version_id = ${versionId} WHERE id = ${definitionId}`,
+    );
+    const request = await tx.execute<{ id: string }>(sql`INSERT INTO app.approval_requests
+        (tenant_id, organization_id, definition_id, workflow_version_id, document_type, document_id, document_number,
+         title, snapshot, snapshot_sha256, facts, requester_user_id, sod_user_ids, status, current_seq, decided_at)
+      VALUES (${scope.tenantId}, ${scope.organizationId}, ${definitionId}, ${versionId}, ${documentType},
+              ${randomUUID()}, 'XS01-1', 'X-S01', '{}'::jsonb, decode(repeat('00', 32), 'hex'), '{}'::jsonb,
+              ${requester}, ARRAY[]::uuid[], 'approved', 1, now())
+      RETURNING id`);
+    return request.rows[0]!.id;
+  }
+
+  it('page and getEvent return the approval types of their own rows', async () => {
+    const { scope, users } = await seed(1);
+    const [A] = users as [string];
+    const LR = await withTx(db, scope, systemActor('x-s01-test'), (tx) =>
+      insertRequest(tx, scope, 'leave_request', A),
+    );
+    await write(scope, systemActor('x-s01-test'), {
+      action: 'approval_actions.insert',
+      entityType: 'approval_actions',
+      entityId: 'i12-a',
+      after: { request_id: LR },
+    });
+    await write(scope, systemActor('x-s01-test'), { action: 'memo.submitted', entityType: 'memo', entityId: 'i12' });
+
+    const approvals = await service.page(scope, { entityType: 'approval_actions', limit: 5 });
+    expect(approvals.approvalTypes).toEqual(new Map([[LR, 'leave_request']]));
+    const found = await service.getEvent(scope, approvals.items[0]!.id);
+    expect(found?.approvalTypes).toEqual(new Map([[LR, 'leave_request']]));
+    const memos = await service.page(scope, { entityType: 'memo', limit: 5 });
+    expect(memos.approvalTypes.size).toBe(0);
+  });
+});
