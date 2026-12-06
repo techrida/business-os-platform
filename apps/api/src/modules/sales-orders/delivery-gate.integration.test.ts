@@ -12,18 +12,21 @@ import { randomUUID } from 'node:crypto';
 import {
   DEFAULT_ROLE_PERMISSIONS,
   ErrorBodySchema,
+  SalesOrderDetailSchema,
   type Permission,
   type QuotationDto,
   type RoleKey,
+  type SalesOrderDetail,
   type Scope,
 } from '@bos/contracts';
 import { opportunities, quotationVersions, salesOrders } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { Dec } from '@bos/money-rules';
 import { ForbiddenException, HttpException, type ArgumentsHost } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../platform/audit/audit.service';
 import type { AuthzService } from '../../platform/authz/authz.service';
@@ -39,6 +42,7 @@ import { SettingsService } from '../../platform/settings/settings.service';
 import { ErrorBodyFilter } from '../../platform/tenancy/error-body.filter';
 import { LedgerService } from '../ledger/ledger.service';
 import { LeadLostReasonsService } from '../leads/lost-reasons.service';
+import { creditPosition } from '../opportunities/credit-hold';
 import { OpportunitiesService } from '../opportunities/opportunities.service';
 import { DraftingService } from '../quotations/drafting/drafting.service';
 import {
@@ -51,7 +55,7 @@ import {
 import { QuotationOutcomeService } from '../quotations/outcome/quotation-outcome.service';
 import { RecordOutcomeService } from '../quotations/outcome/record-outcome.service';
 import { PricingService } from '../quotations/pricing/pricing.service';
-import { DeliveryGate } from './delivery-gate';
+import { DeliveryGate, NOTHING_PENDING } from './delivery-gate';
 import { SalesOrdersService } from './sales-orders.service';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -329,8 +333,10 @@ async function confirmedOrder(): Promise<string> {
   return detail.order.id;
 }
 
+const parsed = (detail: SalesOrderDetail) => SalesOrderDetailSchema.parse(detail);
 const release = (orderId: string, reason = 'Customer collects on site today', key?: string) =>
   service.releaseDelivery(orderId, { reason }, key ?? `release-${randomUUID()}`);
+const detailOf = async (orderId: string) => parsed(await service.detail(orderId));
 
 /** Every test starts with no mirror roles and nobody locked in the tenant, so nobody else may release. */
 async function resetTeam(): Promise<void> {
@@ -348,6 +354,26 @@ const dispatch = (orderId: string, scope: TxScope = scopeA) =>
   withTx(db, scope, systemActor('dispatch-test'), (tx) =>
     gate.assertReleasable(tx, scope, orderId),
   );
+
+/** The customer's credit limit with entity A (null: none) and the order's agreed credit days. */
+async function setCredit(limit: string | null, creditDays: number, orderId: string): Promise<void> {
+  await withTx(db, scopeA, systemActor('test'), async (tx) => {
+    await tx.execute(
+      sql`INSERT INTO app.party_accounts (tenant_id, organization_id, party_id, credit_limit)
+          VALUES (${f.tenantId}, ${f.entityId}, ${f.customerPartyId}, ${limit})
+          ON CONFLICT (tenant_id, organization_id, party_id) DO UPDATE SET credit_limit = EXCLUDED.credit_limit`,
+    );
+    await tx.execute(
+      sql`UPDATE app.sales_orders SET credit_days = ${creditDays} WHERE id = ${orderId}`,
+    );
+  });
+}
+
+afterEach(async () => {
+  await ownerPool.query('UPDATE app.party_accounts SET credit_limit = NULL WHERE party_id = $1', [
+    f.customerPartyId,
+  ]);
+});
 
 const HELD = {
   held: true,
@@ -471,5 +497,49 @@ describe('DeliveryGate (C27)', () => {
       await t1;
     }
     expect(await t2).toMatchObject({ status: 409, code: 'delivery_hold' });
+  });
+});
+
+describe('DeliveryGate credit terms (C27)', () => {
+  it('releases an order on credit terms inside the limit', async () => {
+    const orderId = await confirmedOrder();
+    await setCredit('999999999999.00', 30, orderId);
+    await expect(dispatch(orderId)).resolves.toBeUndefined();
+    expect((await gate.status(scopeA, orderId)).kind).toBe('credit_terms');
+    as('finance', financeUser);
+    const detail = await detailOf(orderId);
+    expect(detail.deliveryReleased).toBe(true);
+    expect(detail.deliveryRelease?.kind).toBe('credit_terms');
+    expect(detail.can?.releaseDelivery).toBe(false);
+    expect(await refusal(release(orderId))).toMatchObject({
+      status: 409,
+      code: 'delivery_already_released',
+    });
+  });
+
+  it('holds an order over the limit, with no limit, or without credit days', async () => {
+    const orderId = await confirmedOrder();
+    for (const [limit, days] of [
+      ['1.00', 30],
+      [null, 30],
+      ['999999999999.00', 0],
+    ] as const) {
+      await setCredit(limit, days, orderId);
+      expect(await refusal(dispatch(orderId)), `${limit} ${days}`).toMatchObject({
+        status: 409,
+        code: 'delivery_hold',
+      });
+    }
+  });
+
+  it('the limit itself is inside it; one paisa less is over', async () => {
+    const orderId = await confirmedOrder();
+    const p = await withTx(db, scopeA, systemActor('test'), (tx) =>
+      creditPosition(tx, scopeA, f.customerPartyId, NOTHING_PENDING),
+    );
+    await setCredit(p.exposureWithOrder, 30, orderId);
+    await expect(dispatch(orderId)).resolves.toBeUndefined();
+    await setCredit(new Dec(p.exposureWithOrder).minus('0.01').toFixed(2), 30, orderId);
+    expect(await refusal(dispatch(orderId))).toMatchObject({ status: 409, code: 'delivery_hold' });
   });
 });
