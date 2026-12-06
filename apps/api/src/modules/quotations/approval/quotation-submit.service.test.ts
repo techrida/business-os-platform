@@ -450,6 +450,7 @@ describe('QuotationSubmitService.submit', () => {
       requesterUserId: OWNER,
       submittedByUserId: CALLER,
       sodUserIds: [OWNER, CALLER],
+      sodExemptedUserIds: [],
     });
 
     // The status UPDATE carries both hashes and the FX/NPR snapshot; the snapshot hash is the engine's.
