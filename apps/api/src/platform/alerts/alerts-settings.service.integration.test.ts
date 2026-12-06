@@ -31,6 +31,7 @@ import {
   ALERTS_TEST_CONTENT,
   ALERTS_TEST_NO_WEBHOOK,
   ALERTS_TEST_NOT_PUBLIC,
+  ALERTS_TEST_SERVER_NOT_PUBLIC,
   ALERTS_TEST_UNREACHABLE,
   ALERTS_WEBHOOK_FORMAT,
   ALERTS_WEBHOOK_NOT_PUBLIC,
@@ -402,5 +403,17 @@ describe('the server webhook', () => {
     expect(saved.webhookSource).toBe('settings');
     await expect(service.sendTest(scope, actor)).resolves.toEqual({ ok: true, error: null });
     expect(post.mock.calls[1]?.[1].href).toBe(WEBHOOK);
+  });
+
+  it('a refused server webhook is not called saved', async () => {
+    const scope = await newTenant();
+    const { service, guard } = build({
+      FIELD_ENC_KEYS: testCipherRing,
+      BOS_ALERTS_DISCORD_WEBHOOK_URL: 'https://10.0.0.9/api/webhooks/9/env-token',
+    });
+    guard.mockRejectedValue(new OutboundUrlRefusedError('outbound URL refused'));
+    const result = await service.sendTest(scope, actor);
+    expect(result).toEqual({ ok: false, error: ALERTS_TEST_SERVER_NOT_PUBLIC });
+    expect(result.error).not.toMatch(/saved/i);
   });
 });
