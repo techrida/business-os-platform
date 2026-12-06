@@ -187,4 +187,17 @@ describe('0303 approval groups and delegations', () => {
       },
     ]);
   });
+
+  it('D2 gives an existing delegation the reason Not recorded and leaves no default', async () => {
+    const { rows } = await owner.query<{ reason: string }>(
+      'SELECT reason FROM app.delegations WHERE id = $1',
+      [delegationId],
+    );
+    expect(rows).toEqual([{ reason: 'Not recorded' }]);
+    const column = await owner.query<{ column_default: string | null; is_nullable: string }>(
+      `SELECT column_default, is_nullable FROM information_schema.columns
+        WHERE table_schema = 'app' AND table_name = 'delegations' AND column_name = 'reason'`,
+    );
+    expect(column.rows).toEqual([{ column_default: null, is_nullable: 'NO' }]);
+  });
 });
