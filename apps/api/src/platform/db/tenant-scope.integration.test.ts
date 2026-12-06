@@ -117,4 +117,21 @@ describe('tenantScopedPool', () => {
       await single.end();
     }
   });
+
+  it('a transaction is not wrapped and stays on one connection', async () => {
+    const db = drizzle({ client: tenantScopedPool(pool) });
+    const seen = await inBoundRequest(tenantA, () =>
+      db.transaction(async (tx) => {
+        const read = async () =>
+          (
+            await tx.execute<{ pid: number; xid: string }>(
+              sql`SELECT pg_backend_pid() AS pid, txid_current()::text AS xid`,
+            )
+          ).rows[0]!;
+        return [await read(), await read()];
+      }),
+    );
+    expect(seen[0]!.pid).toBe(seen[1]!.pid);
+    expect(seen[0]!.xid).toBe(seen[1]!.xid);
+  });
 });
