@@ -167,4 +167,12 @@ describe('0375 and src/schema/work-calendar.ts', () => {
     );
     expect(rows).toEqual([{ type: 'x' }]);
   });
+
+  it('checkTenancy, checkAudit and checkRls find nothing', async () => {
+    const tenancy = await checkTenancy(owner);
+    expect(tenancy, describeViolations(tenancy)).toEqual([]);
+    await expect(checkAudit(owner)).resolves.toEqual([]);
+    const rls = await checkRls(owner);
+    expect(rls, describeRlsViolations(rls)).toEqual([]);
+  });
 });
