@@ -312,6 +312,35 @@ describe('cross-tenant suite', () => {
     }
   });
 
+  it('tenant B is refused on every covered route', async () => {
+    const mismatches: Mismatch[] = [];
+    let sent = 0;
+    for (const { file, builder } of builders) {
+      const params = await builder.build(ctx);
+      paramsOf.set(builder, params);
+      for (const route of routesOf(builder)) {
+        const path = fillTemplate(route.template, params);
+        const body = builder.bodies?.[routeKey(route)] ?? {};
+        const res = await sendAs(route, path, bearerB, body);
+        sent += 1;
+        const refused = res.status === 403 || res.status === 404;
+        if (!refused || !ErrorBodySchema.safeParse(res.body).success) {
+          mismatches.push({
+            route: routeKey(route),
+            file,
+            status: res.status,
+            code: codeOf(res.body),
+          });
+        }
+      }
+    }
+    console.log(
+      `cross-tenant: ${sent} routes of ${builders.length} builders refused tenant B; ` +
+        `${CROSS_TENANT_PENDING.length} families pending`,
+    );
+    expect(mismatches).toEqual([]);
+  }, 90_000);
+
   it('tenant A reaches its own record on the control route of every builder', async () => {
     const failures: (Mismatch | string)[] = [];
     for (const { file, builder } of builders) {
