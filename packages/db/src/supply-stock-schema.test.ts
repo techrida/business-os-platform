@@ -462,3 +462,39 @@ describe('stock never goes negative', () => {
     ).rejects.toMatchObject(short);
   });
 });
+
+describe('reserved cannot pass the quantity, and reservations only release', () => {
+  it('reserved cannot pass the quantity, and reservations only release', async () => {
+    const w = await newWorld();
+    await insertMovement(w, {
+      item: w.items.a,
+      type: 'receipt',
+      quantity: '6',
+      value: '600.00',
+      location: w.loc.main,
+    });
+    const line = randomUUID();
+    const id = await reserve(w, w.loc.main, '6', line);
+    expect((await balanceOf(w, w.items.a, w.loc.main))?.reserved).toBe('6.0000');
+    const over = refused('23514', 'stock_balances_reserved_check');
+    await expect(reserve(w, w.loc.main, '1')).rejects.toMatchObject(over);
+    await expect(reserve(w, w.loc.shelf, '1')).rejects.toMatchObject(over);
+    const guard = refused('23514', 'stock_reservations_guard');
+    const run = (text: string) => inTx(app, w.scope, (c) => c.query(text, [id]));
+    await expect(run('DELETE FROM app.stock_reservations WHERE id = $1')).rejects.toMatchObject(
+      guard,
+    );
+    await expect(
+      run('UPDATE app.stock_reservations SET quantity = 1 WHERE id = $1'),
+    ).rejects.toMatchObject(guard);
+    await run('UPDATE app.stock_reservations SET released_at = now() WHERE id = $1');
+    expect((await balanceOf(w, w.items.a, w.loc.main))?.reserved).toBe('0.0000');
+    await expect(
+      run('UPDATE app.stock_reservations SET released_at = now() WHERE id = $1'),
+    ).rejects.toMatchObject(guard);
+    await reserve(w, w.loc.main, '1', line);
+    await expect(reserve(w, w.loc.main, '1', line)).rejects.toMatchObject(
+      refused('23505', 'stock_reservations_tenant_org_source_line_open_unique'),
+    );
+  });
+});
