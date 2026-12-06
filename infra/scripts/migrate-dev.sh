@@ -9,3 +9,6 @@ export DATABASE_MIGRATE_URL="${DATABASE_MIGRATE_URL/@postgres:/@127.0.0.1:}"
 pnpm --filter @bos/contracts --filter @bos/db build >/dev/null
 node packages/db/dist/migrate.js
 DATABASE_MIGRATE_URL="$DATABASE_MIGRATE_URL" node packages/db/dist/check-tenancy.js
+# bos_system's lookup grants (X-T03): the API's sign-in reads go through DATABASE_SYSTEM_URL, and a table created by
+# a migration only gets its grant here. Idempotent.
+bash infra/postgres/provision-system-role.sh >/dev/null

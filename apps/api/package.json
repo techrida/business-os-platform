@@ -19,6 +19,7 @@
     "@bos/db": "workspace:*",
     "@bos/locale": "workspace:*",
     "@bos/money-rules": "workspace:*",
+    "@bos/people-rules": "workspace:*",
     "@bos/pm-core": "workspace:*",
     "@nestjs/bullmq": "catalog:",
     "@nestjs/common": "catalog:",

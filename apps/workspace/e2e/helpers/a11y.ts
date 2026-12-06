@@ -129,7 +129,7 @@ export async function collectRoutes(page: Page): Promise<string[]> {
 }
 
 function cell(text: string): string {
-  return text.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  return text.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 }
 
 /** The findings table: one row per finding, and one `none` row for each route with no finding. */

@@ -27,12 +27,30 @@ const STAFF_TEMPLATES = [
   'document.infected',
   'outbox.dead_letter',
 ] as const;
-const NEW_STAFF_TEMPLATES = ['quotation.accepted', 'crm.assigned', 'crm.follow_up_digest'] as const;
+const NEW_STAFF_TEMPLATES = [
+  'quotation.accepted',
+  'crm.assigned',
+  'crm.follow_up_digest',
+  'payroll.payslip_ready',
+] as const;
 const PORTAL_TEMPLATES = [
   'quotation.sent',
   'quotation.expiring',
   'quotation.expired',
   'portal.invite',
+] as const;
+const PEOPLE_TEMPLATES = [
+  'people.record.incomplete',
+  'people.document.expiring',
+  'people.calendar.republished',
+  'people.leave.cancel_requested',
+  'people.advance.settlement_due',
+  'people.advance.overdue',
+  'people.checkin.photo_missing',
+  'people.register.locked',
+  'people.review.phase_opened',
+  'people.review.reminder',
+  'people.review.released',
 ] as const;
 
 const LINK_PATH_OF: Record<EmailTemplate, string> = {
@@ -50,6 +68,18 @@ const LINK_PATH_OF: Record<EmailTemplate, string> = {
   'quotation.expiring': '/quotations/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
   'quotation.expired': '/quotations/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
   'portal.invite': '/sign-in/',
+  'people.record.incomplete': '/people/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'people.document.expiring': '/me/documents',
+  'people.calendar.republished': '/leave/admin',
+  'people.leave.cancel_requested': '/leave/requests/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'people.advance.settlement_due': '/expenses/advances/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'people.advance.overdue': '/expenses/advances/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'people.checkin.photo_missing': '/attendance/',
+  'people.register.locked': '/payroll-inputs/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'people.review.phase_opened': '/me/reviews',
+  'people.review.reminder': '/me/reviews',
+  'people.review.released': '/me/reviews',
+  'payroll.payslip_ready': '/me/payslips',
 };
 
 const baseOf = (template: EmailTemplate): string =>
@@ -74,6 +104,9 @@ const sample: Record<string, string> = {
   assignerName: 'Hari Gurung',
   dueCount: '4',
   overdueCount: '2',
+  employeeName: 'Rich Moneyworth',
+  actorName: 'Hari Gurung',
+  periodName: 'Shrawan 2083',
   linkPath: '/inbox/6f1c2a9e-1b7d-4c55-9a53-0d6f3e2b7a10',
 };
 
@@ -86,7 +119,7 @@ const varsFor = (template: EmailTemplate): Record<string, string> => ({
 describe('renderEmail', () => {
   it('knows every template these tests list, and no other', () => {
     expect([...EMAIL_TEMPLATES].sort()).toEqual(
-      [...STAFF_TEMPLATES, ...NEW_STAFF_TEMPLATES, ...PORTAL_TEMPLATES].sort(),
+      [...STAFF_TEMPLATES, ...NEW_STAFF_TEMPLATES, ...PORTAL_TEMPLATES, ...PEOPLE_TEMPLATES].sort(),
     );
   });
 
@@ -192,6 +225,17 @@ describe('renderEmail', () => {
     ['quotation.expiring', `${PORTAL}/quotations/`],
     ['quotation.expired', `${PORTAL}/quotations/`],
     ['portal.invite', `${PORTAL}/sign-in/`],
+    ['people.record.incomplete', `${WORKSPACE}/people/`],
+    ['people.document.expiring', `${WORKSPACE}/people/`],
+    ['people.calendar.republished', `${WORKSPACE}/leave/`],
+    ['people.leave.cancel_requested', `${WORKSPACE}/leave/`],
+    ['people.advance.settlement_due', `${WORKSPACE}/expenses/`],
+    ['people.advance.overdue', `${WORKSPACE}/expenses/`],
+    ['people.checkin.photo_missing', `${WORKSPACE}/attendance/`],
+    ['people.register.locked', `${WORKSPACE}/payroll-inputs/`],
+    ['people.review.phase_opened', `${WORKSPACE}/performance/`],
+    ['people.review.reminder', `${WORKSPACE}/performance/`],
+    ['people.review.released', `${WORKSPACE}/performance/`],
   ];
 
   it.each(DEFAULT_LINKS)(
@@ -204,6 +248,17 @@ describe('renderEmail', () => {
       expect(text).toContain(expectedLink);
     },
   );
+
+  it('a People notice carries no leave type, reason, amount, rating or coordinate', () => {
+    for (const template of PEOPLE_TEMPLATES) {
+      const { subject, text, html } = renderEmail(template, varsFor(template), opts);
+      for (const part of [subject, text, html]) {
+        for (const word of ['sick', 'reason', 'NPR', 'rating', 'latitude']) {
+          expect(part, `${template}: ${word}`).not.toContain(word);
+        }
+      }
+    }
+  });
 
   it('ignores variables the template does not list', () => {
     const { subject, text, html } = renderEmail(
@@ -359,6 +414,28 @@ describe('renderEmail', () => {
     expect(() =>
       renderEmail('portal.invite', { ...varsFor('portal.invite'), [key]: 'x' }, opts),
     ).toThrow(EmailTemplateError);
+  });
+
+  it('renders the payslip notice with the period and no amount', () => {
+    const { subject, text } = renderEmail(
+      'payroll.payslip_ready',
+      varsFor('payroll.payslip_ready'),
+      opts,
+    );
+    expect(subject).toBe('Your payslip is ready');
+    expect(text).toContain('Shrawan 2083');
+    expect(text).toContain('/me/payslips');
+    expect(text).not.toContain('NPR');
+    expect(() =>
+      renderEmail(
+        'payroll.payslip_ready',
+        {
+          ...varsFor('payroll.payslip_ready'),
+          linkPath: '/inbox/6f1c2a9e-1b7d-4c55-9a53-0d6f3e2b7a10',
+        },
+        opts,
+      ),
+    ).toThrow();
   });
 
   it('throws for an unknown template and a non-http workspace URL', () => {

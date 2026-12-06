@@ -79,6 +79,7 @@ describe('creditNoteNpr: property loop', () => {
   };
   const int = (lo: number, hi: number) => lo + Math.floor(rand() * (hi - lo + 1));
 
+  // 3000 random splits: about 1 s alone, 8.1 s seen on a loaded 4-core machine. The API default of 5 s is too tight.
   it('every random split: each step is positive, the steps add to the original NPR, and each running sum is the rounded share', () => {
     for (let n = 0; n < 3000; n++) {
       const totalCents = int(1, n % 10 === 0 ? 20_000_000 : 400);
@@ -108,5 +109,5 @@ describe('creditNoteNpr: property loop', () => {
         originalNpr.toFixed(2),
       );
     }
-  });
+  }, 30_000);
 });

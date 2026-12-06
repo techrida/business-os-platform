@@ -65,3 +65,47 @@ export const ChainVerifyDtoSchema = z.object({
   reason: z.string().nullable().optional(),
 });
 export type ChainVerifyDto = z.infer<typeof ChainVerifyDtoSchema>;
+
+/** The most rows one audit export writes (newest first); more matches set X-BOS-Export-Truncated. */
+export const AUDIT_EXPORT_MAX_ROWS = 50_000;
+
+const auditFilterText = z.string().min(1).max(200);
+/** An opaque paging cursor: send back the `nextCursor` of the previous page, unchanged. Never build one. */
+export const AuditCursorSchema = z.string().regex(/^[A-Za-z0-9_-]{1,40}$/);
+
+/** Query of `GET /v1/audit/history`: one record's events, newest first. */
+export const AuditHistoryQuerySchema = z.object({
+  entityType: auditFilterText,
+  entityId: auditFilterText,
+  /** The `nextCursor` of the previous page; the page holds older events. */
+  cursor: AuditCursorSchema.optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+export type AuditHistoryQuery = z.infer<typeof AuditHistoryQuerySchema>;
+
+/**
+ * One newest-first page of `GET /v1/audit` (with `order=desc`) and of `GET /v1/audit/history`. `nextCursor` is set
+ * while older events may remain, even when `items` is empty because every event of the page was withheld from the
+ * caller; null means there is nothing older. With `order=asc` the list answers `nextCursor: null` (it pages by
+ * `afterId`, as built).
+ */
+export const AuditPageDtoSchema = z.object({
+  items: z.array(AuditEventDtoSchema),
+  nextCursor: AuditCursorSchema.nullable(),
+});
+export type AuditPageDto = z.infer<typeof AuditPageDtoSchema>;
+
+/** Body of `POST /v1/audit/exports`. Every filter is optional; none means the whole acting entity. */
+export const AuditExportRequestSchema = z.object({
+  entityType: auditFilterText.optional(),
+  entityId: auditFilterText.optional(),
+  actorId: auditFilterText.optional(),
+  action: auditFilterText.optional(),
+  from: z.iso.datetime({ offset: true }).optional(),
+  to: z.iso.datetime({ offset: true }).optional(),
+});
+export type AuditExportRequest = z.infer<typeof AuditExportRequestSchema>;
+
+/** `GET /v1/audit/actions`: distinct action names of the caller's tenant and entity, sorted. */
+export const AuditActionsDtoSchema = z.object({ actions: z.array(z.string()) });
+export type AuditActionsDto = z.infer<typeof AuditActionsDtoSchema>;
