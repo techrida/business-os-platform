@@ -29,10 +29,9 @@ import {
   QUOTATION_EXPIRY_SWEEP_JOB,
   QuotationExpiryProcessor,
 } from './modules/quotations/expiry/quotation-expiry.sweeper';
-import { QUOTATION_RENDER_ONE_JOB } from './modules/quotations/render/quotation-render.nudge';
 import {
   QUOTATION_RENDER_SWEEP_JOB,
-  QuotationRenderProcessor,
+  quotationRenderHandler,
 } from './modules/quotations/render/quotation-render.sweeper';
 import {
   PAYMENT_PROMISE_SWEEP_JOB,
@@ -45,6 +44,16 @@ import {
 } from './platform/db/test/fake-tenant-runner';
 import type { TenantRunner } from './platform/db/tenant-run';
 import { OUTBOX_DRAIN_JOB } from './platform/notify/notify.constants';
+import {
+  DOCUMENT_RENDER_ONE_JOB,
+  DOCUMENT_RENDER_SWEEP_JOB,
+  type DocumentRenderKind,
+} from './platform/render/document-render.constants';
+import { DocumentRenderProcessor } from './platform/render/document-render.processor';
+import {
+  type DocumentRenderHandler,
+  DocumentRenderRegistry,
+} from './platform/render/document-render.registry';
 import { OutboxProcessor } from './platform/notify/outbox.processor';
 import {
   USERS_LOCK_EXPIRY_JOB,
@@ -79,6 +88,15 @@ interface Processing {
 
 type ProcessorClass = new (service: never, tenants: TenantRunner) => Processing;
 
+type RenderHandlerFor = (sweeper: never, tenants: TenantRunner) => DocumentRenderHandler;
+
+/** The shared document render processor with one document type's handler registered. */
+function renderProcessor(handlerFor: RenderHandlerFor, sweeper: unknown, tenants: TenantRunner) {
+  const registry = new DocumentRenderRegistry();
+  registry.register(handlerFor(sweeper as never, tenants));
+  return new DocumentRenderProcessor(registry);
+}
+
 describe('sweeps', () => {
   const rows: [string, ProcessorClass, string, string, unknown][] = [
     ['approvals', ApprovalsSlaProcessor, 'tick', SLA_JOB, undefined],
@@ -99,7 +117,6 @@ describe('sweeps', () => {
       undefined,
     ],
     ['quotation.expiry', QuotationExpiryProcessor, 'sweep', QUOTATION_EXPIRY_SWEEP_JOB, undefined],
-    ['quotation.render', QuotationRenderProcessor, 'sweep', QUOTATION_RENDER_SWEEP_JOB, undefined],
     ['payment-promise', PaymentPromiseProcessor, 'sweep', PAYMENT_PROMISE_SWEEP_JOB, undefined],
   ];
 
@@ -116,6 +133,32 @@ describe('sweeps', () => {
       };
       await new Processor(service as never, runner).process(job(name));
       expect(jobs).toEqual([name]);
+      expect(seen).toEqual([
+        { kind: 'tenant', tenantId: A },
+        { kind: 'tenant', tenantId: B },
+      ]);
+    },
+  );
+
+  // The render sweeps run as handlers of the shared document.render.sweep job; each still labels its forEachTenant
+  // run with its own old sweep name.
+  const renderSweepRows: [DocumentRenderKind, RenderHandlerFor, string][] = [
+    ['quotation', quotationRenderHandler, QUOTATION_RENDER_SWEEP_JOB],
+  ];
+
+  it.each(renderSweepRows)(
+    'G1 document.render %s: the sweep runs once in every tenant',
+    async (_kind, handlerFor, label) => {
+      const { runner, jobs } = twoTenants();
+      const seen: TenantScopeDecision[] = [];
+      const sweeper = {
+        sweep: vi.fn(() => {
+          seen.push(resolveTenantScope());
+          return Promise.resolve();
+        }),
+      };
+      await renderProcessor(handlerFor, sweeper, runner).process(job(DOCUMENT_RENDER_SWEEP_JOB));
+      expect(jobs).toEqual([label]);
       expect(seen).toEqual([
         { kind: 'tenant', tenantId: A },
         { kind: 'tenant', tenantId: B },
@@ -146,7 +189,6 @@ describe('payload jobs', () => {
   const renderRows: [string, ProcessorClass, string, string][] = [
     ['invoice.render one', InvoiceRenderProcessor, 'renderNow', INVOICE_RENDER_ONE_JOB],
     ['purchase-order.render one', PurchaseOrderRenderProcessor, 'renderNow', PO_RENDER_ONE_JOB],
-    ['quotation.render one', QuotationRenderProcessor, 'renderOne', QUOTATION_RENDER_ONE_JOB],
   ];
 
   it.each(renderRows)(
@@ -162,6 +204,29 @@ describe('payload jobs', () => {
       };
       await new Processor(service as never, runner).process(
         job(name, { tenantId: B, organizationId: B_ORG, id: ID }),
+      );
+      expect(seen).toEqual([{ kind: 'tenant', tenantId: B }]);
+      expect(jobs).toEqual([]);
+    },
+  );
+
+  const renderOneRows: [DocumentRenderKind, RenderHandlerFor, string][] = [
+    ['quotation', quotationRenderHandler, 'renderOne'],
+  ];
+
+  it.each(renderOneRows)(
+    "G3 document.render one %s: a payload job runs in the payload's tenant only",
+    async (kind, handlerFor, method) => {
+      const { runner, jobs } = twoTenants();
+      const seen: TenantScopeDecision[] = [];
+      const sweeper = {
+        [method]: vi.fn(() => {
+          seen.push(resolveTenantScope());
+          return Promise.resolve();
+        }),
+      };
+      await renderProcessor(handlerFor, sweeper, runner).process(
+        job(DOCUMENT_RENDER_ONE_JOB, { kind, tenantId: B, organizationId: B_ORG, id: ID }),
       );
       expect(seen).toEqual([{ kind: 'tenant', tenantId: B }]);
       expect(jobs).toEqual([]);

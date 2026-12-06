@@ -20,17 +20,13 @@ import {
   failureKind,
   ORPHAN_AFTER_MS,
   PENDING_STALE_MS,
-  QuotationRenderProcessor,
-  QuotationRenderScheduler,
   QuotationRenderSweeper,
-  SWEEP_EVERY_MS,
   type OrphanDocument,
   type RenderCandidate,
   type RenderSource,
   type RenderStore,
   type RunInTx,
 } from './quotation-render.sweeper';
-import { fakeTenantRunner } from '../../../platform/db/test/fake-tenant-runner';
 
 // The real renderer, watched: the snapshot it is handed is what these tests assert on.
 vi.mock('./quotation-html', async (importActual) => {
@@ -769,50 +765,5 @@ describe('the stale and orphan windows', () => {
     // The retry of a failure follows render-retry.ts (render-retry.test.ts).
     expect(PENDING_STALE_MS).toBe(10 * 60_000);
     expect(ORPHAN_AFTER_MS).toBe(60 * 60_000);
-  });
-});
-
-describe('QuotationRenderProcessor and scheduler', () => {
-  it('runs the sweep for its job and refuses a job nobody handles', async () => {
-    const sweep = vi.fn(() => Promise.resolve({} as never));
-    const processor = new QuotationRenderProcessor({ sweep } as never, fakeTenantRunner().runner);
-    await processor.process({ name: 'quotation.render.sweep' } as never);
-    expect(sweep).toHaveBeenCalledTimes(1);
-    await expect(processor.process({ name: 'other' } as never)).rejects.toThrow(
-      'Unknown quotation render job',
-    );
-  });
-
-  it('routes quotation.render.one to renderOne with the job data, and refuses data that is not ids', async () => {
-    const renderOne = vi.fn(() => Promise.resolve('rendered' as const));
-    const processor = new QuotationRenderProcessor(
-      { renderOne } as never,
-      fakeTenantRunner().runner,
-    );
-    const data = {
-      tenantId: '00000000-0000-4000-8000-0000000000a1',
-      organizationId: '00000000-0000-4000-8000-0000000000b1',
-      id: '00000000-0000-4000-8000-0000000000c1',
-    };
-    await processor.process({ name: 'quotation.render.one', data } as never);
-    expect(renderOne).toHaveBeenCalledWith({
-      tenantId: data.tenantId,
-      organizationId: data.organizationId,
-      versionId: data.id,
-    });
-    await expect(
-      processor.process({ name: 'quotation.render.one', data: { id: 'x' } } as never),
-    ).rejects.toThrow();
-    expect(renderOne).toHaveBeenCalledTimes(1);
-  });
-
-  it('registers one repeatable job, idempotently, through upsertJobScheduler', async () => {
-    const upsertJobScheduler = vi.fn(() => Promise.resolve());
-    await new QuotationRenderScheduler({ upsertJobScheduler } as never).onApplicationBootstrap();
-    expect(upsertJobScheduler).toHaveBeenCalledWith(
-      'quotation.render.sweep',
-      { every: SWEEP_EVERY_MS },
-      expect.objectContaining({ name: 'quotation.render.sweep' }),
-    );
   });
 });

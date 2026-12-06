@@ -25,7 +25,6 @@
 import { createHash } from 'node:crypto';
 
 import { defaultPortalDisplay, type DocumentStyleSnapshot } from '@bos/contracts';
-import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
 import {
   customerContacts,
   customers,
@@ -37,14 +36,7 @@ import {
   quotationTaxSummary,
   quotationVersions,
 } from '@bos/db';
-import {
-  HttpException,
-  Inject,
-  Injectable,
-  Logger,
-  type OnApplicationBootstrap,
-} from '@nestjs/common';
-import { type Job, Queue } from 'bullmq';
+import { HttpException, Inject, Injectable, Logger } from '@nestjs/common';
 import { and, asc, eq, isNull, lt, notExists, or, sql } from 'drizzle-orm';
 
 import type { AuditRecordInput } from '../../../platform/audit/audit.service';
@@ -75,15 +67,13 @@ import {
   parseStoredDocumentStyle,
 } from './issuer';
 import { renderQuotationHtml } from './quotation-html';
-import { QUOTATION_RENDER_ONE_JOB, QUOTATION_RENDER_QUEUE } from './quotation-render.nudge';
 import { filledVersion } from '../../invoices/render/render-failures';
-import { RenderOneJobSchema } from './render-nudge';
 import { MAX_RENDER_ATTEMPTS, nextRetryPauseMs, RENDER_GIVEN_UP_ACTION } from './render-retry';
-import { TenantRunner } from '../../../platform/db/tenant-run';
+import type { TenantRunner } from '../../../platform/db/tenant-run';
 import { runWithTenantScope } from '../../../platform/db/tenant-scope';
 import { assertSweepSucceeded } from '../../../platform/db/tenant-sweep';
+import type { DocumentRenderHandler } from '../../../platform/render/document-render.registry';
 
-export { QUOTATION_RENDER_ONE_JOB, QUOTATION_RENDER_QUEUE } from './quotation-render.nudge';
 export const QUOTATION_RENDER_SWEEP_JOB = 'quotation.render.sweep';
 export const SWEEP_EVERY_MS = 60_000;
 /** A version still `pending` after this long was claimed by a worker that died; that try counts as failed. */
@@ -775,45 +765,24 @@ export function drizzleRenderStore(db: Db): RenderStore {
   };
 }
 
-@Processor(QUOTATION_RENDER_QUEUE)
-export class QuotationRenderProcessor extends WorkerHost {
-  constructor(
-    private readonly sweeper: QuotationRenderSweeper,
-    private readonly tenants: TenantRunner,
-  ) {
-    super();
-  }
-
-  async process(job: Job): Promise<void> {
-    if (job.name === QUOTATION_RENDER_SWEEP_JOB) {
-      const result = await this.tenants.forEachTenant(QUOTATION_RENDER_SWEEP_JOB, async () => {
-        await this.sweeper.sweep();
+/** The quotation handler of the shared document render queue (DocumentRenderModule). */
+export function quotationRenderHandler(
+  sweeper: QuotationRenderSweeper,
+  tenants: TenantRunner,
+): DocumentRenderHandler {
+  return {
+    kind: 'quotation',
+    sweep: async () => {
+      const result = await tenants.forEachTenant(QUOTATION_RENDER_SWEEP_JOB, async () => {
+        await sweeper.sweep();
       });
       assertSweepSucceeded(QUOTATION_RENDER_SWEEP_JOB, result);
-      return;
-    }
-    if (job.name === QUOTATION_RENDER_ONE_JOB) {
-      const { tenantId, organizationId, id } = RenderOneJobSchema.parse(job.data);
+    },
+    renderNow: async (scope, id) => {
+      const { tenantId, organizationId } = scope;
       await runWithTenantScope(tenantId, () =>
-        this.sweeper.renderOne({ tenantId, organizationId, versionId: id }),
+        sweeper.renderOne({ tenantId, organizationId, versionId: id }),
       );
-      return;
-    }
-    // A job name nobody handles is a bug; failing keeps it visible instead of silently dropping it.
-    throw new Error(`Unknown quotation render job: ${job.name}`);
-  }
-}
-
-/** Registers the one-minute sweep. upsertJobScheduler is idempotent, so restarts never stack schedules. */
-@Injectable()
-export class QuotationRenderScheduler implements OnApplicationBootstrap {
-  constructor(@InjectQueue(QUOTATION_RENDER_QUEUE) private readonly queue: Queue) {}
-
-  async onApplicationBootstrap(): Promise<void> {
-    await this.queue.upsertJobScheduler(
-      QUOTATION_RENDER_SWEEP_JOB,
-      { every: SWEEP_EVERY_MS },
-      { name: QUOTATION_RENDER_SWEEP_JOB, opts: { removeOnComplete: 5, removeOnFail: 20 } },
-    );
-  }
+    },
+  };
 }
