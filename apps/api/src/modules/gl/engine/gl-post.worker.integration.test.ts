@@ -221,7 +221,7 @@ const sweep = () => sweeper.process({ name: 'gl.post.sweep' } as never);
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 10 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 10 });
   appPool.on('error', () => undefined);
   db = drizzle({ client: appPool });
   const tenants = new TenantRunner(db);

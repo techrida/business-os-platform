@@ -418,7 +418,7 @@ async function decide(
 beforeAll(async () => {
   testDb = await createTestDatabase();
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 10 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 10 });
   appPool.on('error', () => undefined);
   db = drizzle({ client: appPool });
   audit = new AuditService(db);
