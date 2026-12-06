@@ -37,7 +37,7 @@ type MinuteName =
 const TIME_PATTERN = '([01][0-9]|2[0-3]):[0-5][0-9]';
 
 export function ShiftForm({ shift, onDone }: ShiftFormProps): React.JSX.Element {
-  const [state, formAction] = useActionState<ActionState, FormData>(
+  const [state, formAction, pending] = useActionState<ActionState, FormData>(
     shift ? updateShiftAction : createShiftAction,
     IDLE,
   );
@@ -158,7 +158,7 @@ export function ShiftForm({ shift, onDone }: ShiftFormProps): React.JSX.Element 
         optional: true,
         hint: 'Leave empty to count no overtime.',
       })}
-      <FormStatus state={state} />
+      <FormStatus state={state} pending={pending} />
     </form>
   );
 }

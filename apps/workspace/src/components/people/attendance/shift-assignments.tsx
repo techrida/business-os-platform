@@ -48,7 +48,7 @@ export function AssignmentForm({
   employees,
   onDone,
 }: AssignmentFormProps): React.JSX.Element {
-  const [state, formAction] = useActionState<ActionState, FormData>(
+  const [state, formAction, pending] = useActionState<ActionState, FormData>(
     assignment ? updateShiftAssignmentAction : createShiftAssignmentAction,
     IDLE,
   );
@@ -160,7 +160,7 @@ export function AssignmentForm({
           />
         )}
       </Field>
-      <FormStatus state={state} />
+      <FormStatus state={state} pending={pending} />
     </form>
   );
 }
