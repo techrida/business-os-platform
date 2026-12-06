@@ -381,3 +381,59 @@ describe('only the author edits', () => {
     expect(await commentCount()).toBe(before + 1);
   });
 });
+
+describe('remove by author or moderator with a reason', () => {
+  it('the author removes without a reason', async () => {
+    const dto = await add({ mentionUserIds: [users.M] });
+    const removed = await service.remove(dto.id, { expectedVersion: 1 }, randomUUID());
+    expect(removed).toMatchObject({
+      body: null,
+      mentions: [],
+      canEdit: false,
+      canRemove: false,
+      removedByName: names.get(users.A),
+      version: 2,
+    });
+    expect(removed.removedAt).not.toBeNull();
+    expect(await auditOf(dto.id, 'record_comment.removed')).toEqual([
+      { before: null, after: { removedBy: users.A, reason: null, byModerator: false } },
+    ]);
+    await expect(
+      service.remove(dto.id, { expectedVersion: 2 }, randomUUID()),
+    ).rejects.toMatchObject(expectHttp(409, 'comment_removed'));
+    await expect(
+      service.edit(dto.id, { body: 'Back', mentionUserIds: [], expectedVersion: 2 }, randomUUID()),
+    ).rejects.toMatchObject(expectHttp(409, 'comment_removed'));
+    // The list keeps the removed comment, without its body.
+    const { rows } = await service.list({ subjectType: 'lead', subjectId: leadId, page: 1 });
+    expect(rows.find((r) => r.id === dto.id)).toMatchObject({ body: null, mentions: [] });
+  });
+
+  it("a moderator removes someone else's comment only with a reason", async () => {
+    const dto = await add();
+    as(users.M, ALL_LEADS, MODERATE);
+    await expect(
+      service.remove(dto.id, { expectedVersion: 1 }, randomUUID()),
+    ).rejects.toMatchObject(expectHttp(400, 'remove_reason_required'));
+    const removed = await service.remove(
+      dto.id,
+      { expectedVersion: 1, reason: 'Wrong customer' },
+      randomUUID(),
+    );
+    expect(removed).toMatchObject({ body: null, removedByName: names.get(users.M) });
+    expect(await auditOf(dto.id, 'record_comment.removed')).toEqual([
+      {
+        before: null,
+        after: { removedBy: users.M, reason: 'Wrong customer', byModerator: true },
+      },
+    ]);
+  });
+
+  it('a reader who is not author or moderator cannot remove', async () => {
+    const dto = await add();
+    as(users.B, ALL_LEADS);
+    await expect(
+      service.remove(dto.id, { expectedVersion: 1, reason: 'No' }, randomUUID()),
+    ).rejects.toMatchObject(expectHttp(403, 'forbidden'));
+  });
+});
