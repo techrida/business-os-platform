@@ -317,6 +317,18 @@ function contentChecks(c: ContentChecks, ctx: z.RefinementCtx): void {
       });
     }
   }
+  // A T&M order's schedule is its one time budget line, so a T&M quotation carries no milestones the order ignores.
+  if (
+    c.billingMode === 'time_material' &&
+    c.paymentSchedule != null &&
+    c.paymentSchedule.length > 0
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['paymentSchedule'],
+      message: 'a time and materials quotation has no payment milestones',
+    });
+  }
   // `recurring` needs the recurrence box of P7 C21; until it exists no version may choose it.
   if (c.billingMode === 'recurring') {
     ctx.addIssue({
