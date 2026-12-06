@@ -317,6 +317,12 @@ class SelfApprovalRefused extends Error {
   }
 }
 
+/** A planned step as a reader without approvals.requests.act sees it: no person it resolved to, no eligible names. */
+function withoutPeople(step: RoutePlan['steps'][number]): RoutePlan['steps'][number] {
+  const { userId: _hidden, ...rest } = step;
+  return { ...rest, eligibleUserIds: [] };
+}
+
 /** Freezes `value` and every object and array inside it; returns `value`. */
 function deepFreeze<T>(value: T): T {
   if (value === null || typeof value !== 'object') return value;
@@ -377,7 +383,7 @@ export class ApprovalsService {
     // Who can approve is the approvers' business: a requester (read only) sees the steps and whether
     // each is blocked, not the people. No resource is passed, so only the permission itself counts.
     if (can(this.caller.current().principal, 'approvals.requests.act').allowed) return plan;
-    return { ...plan, steps: plan.steps.map((s) => ({ ...s, eligibleUserIds: [] })) };
+    return { ...plan, steps: plan.steps.map(withoutPeople) };
   }
 
   /** POST /v1/approvals/preview: the plan of the published version, or of `version` when given, with its warnings. */
@@ -403,7 +409,7 @@ export class ApprovalsService {
       .filter((s) => s.eligibleUserIds.length === 0)
       .map((s) => stepWithoutApproverWarning(placed[s.seq - 1]!.spec.id));
     if (can(principal, 'approvals.requests.act').allowed) return { ...plan, warnings };
-    return { ...plan, steps: plan.steps.map((s) => ({ ...s, eligibleUserIds: [] })), warnings };
+    return { ...plan, steps: plan.steps.map(withoutPeople), warnings };
   }
 
   /** Save-time check: the role, group and user steps of `spec` that nobody can approve right now. */
