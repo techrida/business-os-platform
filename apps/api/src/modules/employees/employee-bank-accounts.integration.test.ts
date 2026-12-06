@@ -209,3 +209,23 @@ describe('K4 revealing an account number is audited', () => {
     expect(rows).toEqual([{ entity_type: 'employee_bank_accounts' }]);
   });
 });
+
+describe('K5 primaryAccountFor gives the open number of the active primary or null', () => {
+  it('opens the new primary and answers null for an employee with no account', async () => {
+    const employee = await insertEmployee();
+    await addAccount(employee.id, false);
+    const second = await addAccount(employee.id, true, '9988 7766 5544');
+
+    expect(await primaryOf(employee.id)).toEqual({
+      bankAccountId: second.id,
+      bankName: 'Nabil Bank',
+      branch: 'Thamel',
+      accountName: 'Anita Break',
+      accountNumber: '998877665544',
+      last4: '5544',
+    });
+
+    const without = await insertEmployee();
+    expect(await primaryOf(without.id)).toBeNull();
+  });
+});
