@@ -5,7 +5,7 @@
 // Run with: pnpm --filter @bos/db exec vitest run src/gl-schema.test.ts
 import { readFileSync } from 'node:fs';
 
-import { type PgTable } from 'drizzle-orm/pg-core';
+import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
 
 import { glAccountLinks, glAccountRoles, glAccounts, journalLines, journals } from './schema/gl.js';
@@ -94,6 +94,42 @@ function parseSql(text: string): Map<string, Shape> {
   return tables;
 }
 
+function drizzleShape(table: PgTable): Shape {
+  const config = getTableConfig(table);
+  return {
+    columns: config.columns.map((c) => c.name),
+    names: {
+      foreignKey: config.foreignKeys.map((fk) => {
+        const ref = fk.reference();
+        const parent = getTableConfig(ref.foreignTable).name;
+        const own = ref.columns.map((c) => c.name).join(',');
+        const theirs = ref.foreignColumns.map((c) => c.name).join(',');
+        return `${fk.getName()} (${own}) -> ${parent}(${theirs})`;
+      }),
+      unique: config.uniqueConstraints.map(
+        (u) => `${u.getName() ?? '(unnamed)'} (${u.columns.map((c) => c.name).join(',')})`,
+      ),
+      check: config.checks.map((c) => c.name),
+      index: config.indexes.map(
+        (i) =>
+          `${i.config.name ?? '(unnamed)'} (${i.config.columns
+            .map((c) => ('name' in c ? c.name : '(sql)'))
+            .join(',')})`,
+      ),
+    },
+  };
+}
+
+const sorted = (shape: Shape): Shape => ({
+  columns: [...shape.columns].sort(),
+  names: {
+    foreignKey: [...shape.names.foreignKey].sort(),
+    unique: [...shape.names.unique].sort(),
+    check: [...shape.names.check].sort(),
+    index: [...shape.names.index].sort(),
+  },
+});
+
 const DRIZZLE: Record<string, PgTable> = {
   gl_accounts: glAccounts,
   gl_account_roles: glAccountRoles,
@@ -107,5 +143,12 @@ describe('0520_gl_core, 0521_gl_core_rules and src/schema/gl.ts', () => {
 
   it('create the same five tables', () => {
     expect([...parsed.keys()].sort()).toEqual(Object.keys(DRIZZLE).sort());
+  });
+
+  it.each(Object.keys(DRIZZLE))('%s: same columns, keys, checks and indexes', (name) => {
+    const table = DRIZZLE[name];
+    if (table === undefined) throw new Error(`no Drizzle table for ${name}`);
+    expect(getTableConfig(table).schema).toBe('app');
+    expect(sorted(drizzleShape(table))).toEqual(sorted(parsed.get(name) ?? empty()));
   });
 });
