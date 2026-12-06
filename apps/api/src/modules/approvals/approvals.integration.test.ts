@@ -3098,3 +3098,40 @@ describe('X-W01 save-time checks', () => {
     expect(doc?.versions).toHaveLength(2);
   });
 });
+
+describe('X-W04 groups, delegations and eligible names', () => {
+  const T0 = new Date('2026-11-08T04:00:00Z');
+  const DAY = 86_400_000;
+  const at = (days: number) => new Date(T0.getTime() + days * DAY);
+  let g: { id: string };
+
+  beforeAll(async () => {
+    me = U.founder;
+    g = await admin.createGroup({ key: 'xw04-panel', name: 'X-W04 panel' });
+    await admin.createWorkflow({
+      key: 'xw04_doc',
+      name: 'X-W04 doc',
+      spec: {
+        documentType: 'xw04_doc',
+        steps: [{ id: 'panel', kind: 'group', group: 'xw04-panel', reason: 'Panel approves' }],
+      },
+    });
+    await publishSeconded('xw04_doc', 1);
+    service.registerSubject({ documentType: 'xw04_doc', onDecided });
+  });
+
+  it('G1 a group member counts only inside their window', async () => {
+    me = U.founder;
+    await admin.addMember(g.id, U.mgmt, { validFrom: at(1), validTo: at(3) });
+    const plan = () => service.preview(scope, 'xw04_doc', {}, [U.requester]);
+    now = T0;
+    expect((await plan()).blocked).toBe(true);
+    now = at(1);
+    expect((await plan()).steps[0]!.eligibleUserIds).toEqual([U.mgmt]);
+    now = at(2);
+    expect((await plan()).steps[0]!.eligibleUserIds).toEqual([U.mgmt]);
+    // The end is exclusive.
+    now = at(3);
+    expect((await plan()).blocked).toBe(true);
+  });
+});
