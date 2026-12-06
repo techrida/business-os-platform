@@ -97,6 +97,15 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     ready: false,
   },
   {
+    id: 'finance.tax.tds',
+    entry: 'core.tax',
+    label: 'TDS',
+    href: '/tax/tds',
+    order: 40,
+    permission: 'tax.register.read',
+    ready: true,
+  },
+  {
     id: 'finance.bank.accounts',
     entry: 'finance.bank',
     label: 'Accounts and transactions',
