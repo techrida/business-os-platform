@@ -590,6 +590,9 @@ describe('the per-transaction database timeouts', () => {
   });
 });
 
+/** The worker config's keyring and alerts webhook, read loosely until the worker config carries them. */
+type WorkerExtras = { FIELD_ENC_KEYS?: unknown; BOS_ALERTS_DISCORD_WEBHOOK_URL?: unknown };
+
 describe('FIELD_ENC_KEYS (the field-encryption keyring)', () => {
   const key1 = randomBytes(32).toString('base64');
   const key2 = randomBytes(32).toString('base64');
@@ -744,6 +747,15 @@ describe('FIELD_ENC_KEYS (the field-encryption keyring)', () => {
       'worker',
     );
     expect('FIELD_ENC_KEYS' in config).toBe(false);
+  });
+
+  it('the worker reads the keyring too', () => {
+    const config = loadCoreConfig(
+      { DATABASE_URL: base.DATABASE_URL, VALKEY_URL: base.VALKEY_URL, FIELD_ENC_KEYS: `k1:${key1}` },
+      'worker',
+    ) as unknown as WorkerExtras;
+    expect(config.FIELD_ENC_KEYS).toBeInstanceOf(FieldKeyring);
+    expect((config.FIELD_ENC_KEYS as FieldKeyring).activeKid).toBe('k1');
   });
 });
 
