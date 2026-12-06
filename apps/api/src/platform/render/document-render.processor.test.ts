@@ -49,4 +49,13 @@ describe('DocumentRenderProcessor', () => {
     for (const kind of DOCUMENT_RENDER_KINDS) expect(handlers[kind].sweep).toHaveBeenCalledOnce();
     expect(calls).toEqual(['quotation', 'invoice', 'purchase_order']);
   });
+
+  it('goes on after one sweep throws, then fails the job naming it', async () => {
+    const { processor, handlers } = setup('invoice');
+    await expect(processor.process(job('document.render.sweep'))).rejects.toThrow(
+      new Error('document render sweep failed for: invoice'),
+    );
+    expect(handlers.quotation.sweep).toHaveBeenCalledOnce();
+    expect(handlers.purchase_order.sweep).toHaveBeenCalledOnce();
+  });
 });
