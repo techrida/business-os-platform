@@ -31,4 +31,23 @@ describe('countWorkingDays', () => {
     const count = (gender: string | null) => countWorkingDays({ ...week, rules: [saturday], holidays, gender }).days;
     expect([count('female'), count('male'), count(null)]).toEqual(['5.00', '6.00', '6.00']);
   });
+  it('half days and half parts count as halves', () => {
+    const fridayHalf: WeekendRule = { ...saturday, halfDays: [5] };
+    const holidays = [holiday('2026-12-08', 'Half Holiday', { halfDay: true })];
+    const result = countWorkingDays({
+      from: '2026-12-07',
+      to: '2026-12-11',
+      fromPart: 'second_half',
+      toPart: 'full',
+      rules: [fridayHalf],
+      holidays,
+      gender: null,
+      countNonWorkingDays: false,
+    });
+    expect(result.days).toBe('3.50');
+    expect(result.skipped).toEqual([
+      { date: '2026-12-08', kind: 'half_day', name: 'Half Holiday' },
+      { date: '2026-12-11', kind: 'half_day', name: null },
+    ]);
+  });
 });
