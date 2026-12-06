@@ -19,6 +19,15 @@ describe('averageCostOut', () => {
     expect(() => out('15', '1650.00', '16')).toThrow(RangeError);
     expect(() => out('15', '1650.00', '0')).toThrow(RangeError);
   });
+  // Largest values the database holds: the product needs more digits than Dec's 34.
+  it('rounds once, exactly, at the largest stored values', () => {
+    expect(out('99999999999999.9997', '9999999999999999.98', '49999999999999.9998')).toBe(
+      '4999999999999999.98',
+    );
+    expect(out('99999999999999.9999', '5000000000000000.00', '99999999999999.9998')).toBe(
+      '4999999999999999.99',
+    );
+  });
 });
 
 describe('applyToPool', () => {
@@ -33,12 +42,8 @@ describe('applyToPool', () => {
     expect(show(b)).toEqual(['11', '1210.00']);
     const c = applyToPool(b, new Dec(0), new Dec('10.00'));
     expect(show(c)).toEqual(['11', '1220.00']);
-    expect(() => applyToPool(pool('1', '5.00'), new Dec(-1), new Dec('-4.00'))).toThrow(
-      RangeError,
-    );
-    expect(() => applyToPool(pool('1', '5.00'), new Dec(-2), new Dec('-5.00'))).toThrow(
-      RangeError,
-    );
+    expect(() => applyToPool(pool('1', '5.00'), new Dec(-1), new Dec('-4.00'))).toThrow(RangeError);
+    expect(() => applyToPool(pool('1', '5.00'), new Dec(-2), new Dec('-5.00'))).toThrow(RangeError);
   });
 });
 
@@ -68,4 +73,14 @@ describe('splitByCoverage', () => {
       ]);
     },
   );
+
+  it('rounds once, exactly, at the largest stored values', () => {
+    const split = splitByCoverage(
+      new Dec('5000000000000000.00'),
+      new Dec('99999999999999.9999'),
+      new Dec('99999999999999.9998'),
+    );
+    expect(moneyToString(split.toStockNpr)).toBe('4999999999999999.99');
+    expect(moneyToString(split.toPpvNpr)).toBe('0.01');
+  });
 });
