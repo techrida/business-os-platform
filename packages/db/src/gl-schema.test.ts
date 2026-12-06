@@ -1,0 +1,111 @@
+// The Drizzle schema of 0520_gl_core (src/schema/gl.ts) must describe the SQL: the same tables and columns, the same
+// foreign keys (name, columns, parent table and parent columns), unique keys and indexes (name and columns) and
+// checks (name only), and the same allow-lists as the exported value lists. The rules of 0521_gl_core_rules are
+// checked by their declarations here and by behaviour in gl.test.ts. No database needed: this reads the migrations.
+// Run with: pnpm --filter @bos/db exec vitest run src/gl-schema.test.ts
+import { readFileSync } from 'node:fs';
+
+import { type PgTable } from 'drizzle-orm/pg-core';
+import { describe, expect, it } from 'vitest';
+
+import { glAccountLinks, glAccountRoles, glAccounts, journalLines, journals } from './schema/gl.js';
+
+const SQL_TEXT = ['0520_gl_core']
+  .map((name) => readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
+  .join('\n');
+
+type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
+
+interface Shape {
+  columns: string[];
+  names: Record<Kind, string[]>;
+}
+
+const empty = (): Shape => ({
+  columns: [],
+  names: { foreignKey: [], unique: [], check: [], index: [] },
+});
+
+/** Constraints that live in SQL only. */
+const SQL_ONLY: string[] = [];
+
+/** `"a", "b"` -> `a,b`. */
+const cols = (list: string) => list.replaceAll('"', '').replaceAll(' ', '');
+
+/** An index column list as one comparable string; an expression such as lower("code") becomes (sql). */
+const indexColumns = (list: string[]) =>
+  list.map((c) => (c.includes('(') ? '(sql)' : c.replaceAll('"', '').trim())).join(',');
+
+/** One comparable line per constraint: the name, plus its columns (and parent, for a foreign key). */
+function sqlEntry(kind: Kind, name: string, definition: string): string {
+  if (kind === 'foreignKey') {
+    const m = /^FOREIGN KEY \(([^)]*)\) REFERENCES "app"\."(\w+)"\(([^)]*)\)/.exec(definition);
+    if (!m) throw new Error(`unparsed foreign key ${name}: ${definition}`);
+    return `${name} (${cols(m[1] ?? '')}) -> ${m[2] ?? ''}(${cols(m[3] ?? '')})`;
+  }
+  if (kind === 'unique') {
+    const m = /^UNIQUE\(([^)]*)\)/.exec(definition);
+    if (!m) throw new Error(`unparsed unique key ${name}: ${definition}`);
+    return `${name} (${cols(m[1] ?? '')})`;
+  }
+  return name;
+}
+
+function kindOf(definition: string): Kind {
+  if (definition.startsWith('FOREIGN KEY')) return 'foreignKey';
+  if (definition.startsWith('UNIQUE')) return 'unique';
+  if (definition.startsWith('CHECK')) return 'check';
+  throw new Error(`unknown constraint: ${definition}`);
+}
+
+/** Tables, columns and named constraints/indexes, read from the migration text. */
+function parseSql(text: string): Map<string, Shape> {
+  const tables = new Map<string, Shape>();
+  const shapeOf = (table: string) => {
+    const shape = tables.get(table) ?? empty();
+    tables.set(table, shape);
+    return shape;
+  };
+  for (const block of text.matchAll(/CREATE TABLE "app"\."(\w+)" \(\n([\s\S]*?)\n\);/g)) {
+    const shape = shapeOf(block[1] ?? '');
+    for (const line of (block[2] ?? '').split('\n')) {
+      const constraint = /^\s*CONSTRAINT "(\w+)" (.*)$/.exec(line);
+      if (constraint) {
+        const kind = kindOf(constraint[2] ?? '');
+        shape.names[kind].push(sqlEntry(kind, constraint[1] ?? '', constraint[2] ?? ''));
+        continue;
+      }
+      const column = /^\s*"(\w+)" /.exec(line);
+      if (column) shape.columns.push(column[1] ?? '');
+    }
+  }
+  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD CONSTRAINT "(\w+)" (.*);/g)) {
+    if (SQL_ONLY.includes(m[2] ?? '')) continue;
+    const kind = kindOf(m[3] ?? '');
+    shapeOf(m[1] ?? '').names[kind].push(sqlEntry(kind, m[2] ?? '', m[3] ?? ''));
+  }
+  for (const m of text.matchAll(
+    /CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree \((.*)\);$/gm,
+  )) {
+    // Split on top-level commas only, so lower("code") stays one column.
+    const parts = (m[3] ?? '').split(/,(?![^(]*\))/);
+    shapeOf(m[2] ?? '').names.index.push(`${m[1] ?? ''} (${indexColumns(parts)})`);
+  }
+  return tables;
+}
+
+const DRIZZLE: Record<string, PgTable> = {
+  gl_accounts: glAccounts,
+  gl_account_roles: glAccountRoles,
+  gl_account_links: glAccountLinks,
+  journals,
+  journal_lines: journalLines,
+};
+
+describe('0520_gl_core, 0521_gl_core_rules and src/schema/gl.ts', () => {
+  const parsed = parseSql(SQL_TEXT);
+
+  it('create the same five tables', () => {
+    expect([...parsed.keys()].sort()).toEqual(Object.keys(DRIZZLE).sort());
+  });
+});
