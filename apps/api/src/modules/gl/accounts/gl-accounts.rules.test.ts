@@ -3,8 +3,15 @@
 import { GL_ACCOUNT_ROLES, type GlAccountType, type GlConfigChangePayload } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
+import { GL_CONFIG_CHANGE_WORKFLOW_SPEC as SEED_GL_CONFIG_CHANGE_WORKFLOW_SPEC } from '../../../../../../tools/seed-zitadel/src/workflow-specs';
 import { DEFAULT_CHART } from './default-chart';
-import { balanceOf, configChangeSummary, depthOf, normalSideOf } from './gl-accounts.rules';
+import {
+  GL_CONFIG_CHANGE_WORKFLOW_SPEC,
+  balanceOf,
+  configChangeSummary,
+  depthOf,
+  normalSideOf,
+} from './gl-accounts.rules';
 
 const ACCOUNT = '5d1f9a0e-3c2b-4f7a-9e1d-2b3c4d5e6f70';
 
@@ -145,5 +152,11 @@ describe('default chart', () => {
       }
       if (row.isControl) expect(row.isPostable, row.code).toBe(true);
     }
+  });
+});
+
+describe('chart change workflow', () => {
+  it('the config change spec equals the seed copy', () => {
+    expect(GL_CONFIG_CHANGE_WORKFLOW_SPEC).toStrictEqual(SEED_GL_CONFIG_CHANGE_WORKFLOW_SPEC);
   });
 });
