@@ -11,13 +11,20 @@ import type { ListStockMovementsQuery, ListStockQuery } from '@bos/contracts';
 import { createStaffUser, createTenantWithEntity } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { NotFoundException } from '@nestjs/common';
+import { sql, type SQL } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Principal } from '../../../../platform/authz/principal';
 import type { Db } from '../../../../platform/db/db.module';
-import { type Actor, type DbTransaction, type TxScope, withTx } from '../../../../platform/db/tx';
+import {
+  type Actor,
+  type DbTransaction,
+  systemActor,
+  type TxScope,
+  withTx,
+} from '../../../../platform/db/tx';
 import { kathmanduDay } from '../../../quotations/reference/reference.types';
 import { NoopSerialRegisterAdapter } from '../../ports/noop-serial-register.adapter';
 import { StockLedgerService } from '../stock-ledger.service';
@@ -97,32 +104,34 @@ const movementQuery = (q: Partial<ListStockMovementsQuery> = {}): ListStockMovem
   ...q,
 });
 
-async function ownerId(text: string, values: unknown[]): Promise<string> {
-  const { rows } = await ownerPool.query<{ id: string }>(text, values);
-  return rows[0]?.id ?? '';
+/** Runs a fixture insert as the system (the audit triggers need an actor) and answers the new row's id. */
+async function fixtureId(query: SQL, scope: TxScope = scopeA): Promise<string> {
+  return withTx(db, scope, systemActor('test'), async (tx) => {
+    const result = await tx.execute<{ id: string }>(query);
+    return result.rows[0]?.id ?? '';
+  });
 }
 
 async function item(code: string, name: string, itemType: 'stock' | 'service'): Promise<string> {
-  return ownerId(
-    `INSERT INTO app.catalog_items (tenant_id, code, name, item_type, tracking, unit_id, category_id)
-     VALUES ($1, $2, $3, $4, 'none', $5, $6) RETURNING id`,
-    [scopeA.tenantId, code, name, itemType, ids.unit, itemType === 'stock' ? ids.category : null],
+  return fixtureId(
+    sql`INSERT INTO app.catalog_items (tenant_id, code, name, item_type, tracking, unit_id, category_id)
+        VALUES (${scopeA.tenantId}, ${code}, ${name}, ${itemType}, 'none', ${ids.unit},
+                ${itemType === 'stock' ? ids.category : null}) RETURNING id`,
   );
 }
 
 async function warehouse(code: string, name: string): Promise<string> {
-  return ownerId(
-    `INSERT INTO app.warehouses (tenant_id, organization_id, code, name, is_default)
-     VALUES ($1, $2, $3, $4, false) RETURNING id`,
-    [scopeA.tenantId, scopeA.organizationId, code, name],
+  return fixtureId(
+    sql`INSERT INTO app.warehouses (tenant_id, organization_id, code, name, is_default)
+        VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${code}, ${name}, false) RETURNING id`,
   );
 }
 
 async function location(warehouseId: string, code: string, kind: string): Promise<StockPlace> {
-  const locationId = await ownerId(
-    `INSERT INTO app.warehouse_locations (tenant_id, organization_id, warehouse_id, code, name, kind)
-     VALUES ($1, $2, $3, $4, $4, $5) RETURNING id`,
-    [scopeA.tenantId, scopeA.organizationId, warehouseId, code, kind],
+  const locationId = await fixtureId(
+    sql`INSERT INTO app.warehouse_locations (tenant_id, organization_id, warehouse_id, code, name, kind)
+        VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${warehouseId}, ${code}, ${code}, ${kind})
+        RETURNING id`,
   );
   return { warehouseId, locationId, batchId: null };
 }
@@ -130,7 +139,14 @@ async function location(warehouseId: string, code: string, kind: string): Promis
 function receive(itemId: string, quantity: string, valueNpr: string, at: StockPlace) {
   return post((tx) =>
     ledger.postIn(tx, scopeA, userActor(), doc('receipt'), [
-      { sourceLineId: randomUUID(), movementType: 'receipt', itemId, place: at, quantity, valueNpr },
+      {
+        sourceLineId: randomUUID(),
+        movementType: 'receipt',
+        itemId,
+        place: at,
+        quantity,
+        valueNpr,
+      },
     ]),
   );
 }
@@ -152,12 +168,12 @@ beforeAll(async () => {
   const tenant = await createTenantWithEntity(appPool);
   scopeA = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
   const entityB = randomUUID();
-  await ownerPool.query(
-    `INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
-     VALUES ($1, $2, $1, 'B', $3, 'B', false)`,
-    [entityB, scopeA.tenantId, `B-${entityB}`],
-  );
   scopeB = { tenantId: scopeA.tenantId, organizationId: entityB };
+  await fixtureId(
+    sql`INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
+        VALUES (${entityB}, ${scopeA.tenantId}, ${entityB}, 'B', ${`B-${entityB}`}, 'B', false)`,
+    scopeB,
+  );
   ({ userId } = await createStaffUser(appPool, { ...scopeA, idpOrgId: tenant.idpOrgId }));
   const { rows } = await ownerPool.query<{ display_name: string | null; email: string | null }>(
     'SELECT display_name, email FROM app.users WHERE id = $1',
@@ -165,13 +181,12 @@ beforeAll(async () => {
   );
   userName = rows[0]?.display_name ?? rows[0]?.email ?? 'Unknown user';
 
-  ids.unit = await ownerId(
-    `INSERT INTO app.sales_units (tenant_id, code) VALUES ($1, 'pcs') RETURNING id`,
-    [scopeA.tenantId],
+  ids.unit = await fixtureId(
+    sql`INSERT INTO app.sales_units (tenant_id, code) VALUES (${scopeA.tenantId}, 'pcs') RETURNING id`,
   );
-  ids.category = await ownerId(
-    `INSERT INTO app.catalog_categories (tenant_id, code, name) VALUES ($1, 'HW', 'Hardware') RETURNING id`,
-    [scopeA.tenantId],
+  ids.category = await fixtureId(
+    sql`INSERT INTO app.catalog_categories (tenant_id, code, name)
+        VALUES (${scopeA.tenantId}, 'HW', 'Hardware') RETURNING id`,
   );
   ids.cab = await item('CAB', 'Cable', 'stock');
   ids.rtr = await item('RTR', 'Router', 'stock');
@@ -232,7 +247,11 @@ describe('stock reads', () => {
       ['CAB', 'W2', 'MAIN', '3.0000', '0.0000', '3.0000'],
       ['RTR', 'W1', 'SHELF', '2.0000', '0.0000', '2.0000'],
     ]);
-    expect(rows[1]).toMatchObject({ locationKind: 'quarantine', unitCode: 'pcs', itemName: 'Cable' });
+    expect(rows[1]).toMatchObject({
+      locationKind: 'quarantine',
+      unitCode: 'pcs',
+      itemName: 'Cable',
+    });
   });
   it('shows value only with inventory.cost.read', async () => {
     current.grants = READ;
@@ -243,7 +262,8 @@ describe('stock reads', () => {
     const { rows } = await reads.listStock(stockQuery());
     const value = (code: string, location: string, warehouseCode = 'W1') =>
       rows.find(
-        (r) => r.itemCode === code && r.locationCode === location && r.warehouseCode === warehouseCode,
+        (r) =>
+          r.itemCode === code && r.locationCode === location && r.warehouseCode === warehouseCode,
       )?.valueNpr;
     expect(value('CAB', 'MAIN')).toBe('800.00');
     expect(value('RTR', 'SHELF')).toBe('5000.00');
@@ -272,12 +292,16 @@ describe('stock reads', () => {
       '14.0000',
       '10.0000',
     ]);
-    const inW1 = await reads.listMovements(movementQuery({ itemId: ids.cab, warehouseId: [ids.w1] }));
+    const inW1 = await reads.listMovements(
+      movementQuery({ itemId: ids.cab, warehouseId: [ids.w1] }),
+    );
     expect(inW1.rows[0]?.runningQuantity).toBe('12.0000');
   });
 
   it('filters movements by type, date and source and hides value without the grant', async () => {
-    expect((await reads.listMovements(movementQuery({ movementType: ['delivery'] }))).rows).toHaveLength(1);
+    expect(
+      (await reads.listMovements(movementQuery({ movementType: ['delivery'] }))).rows,
+    ).toHaveLength(1);
     const tomorrow = kathmanduDay(new Date(Date.now() + 24 * 60 * 60 * 1000));
     expect(await reads.listMovements(movementQuery({ from: tomorrow }))).toEqual({
       rows: [],
@@ -365,9 +389,9 @@ describe('stock reads', () => {
     expect(quarantine.rows.map((r) => r.locationCode)).toEqual(['QUARANTINE']);
     const search = await reads.listStock(stockQuery({ q: 'rout' }));
     expect(search.rows.map((r) => r.itemCode)).toEqual(['RTR']);
-    const emptyCategory = await ownerId(
-      `INSERT INTO app.catalog_categories (tenant_id, code, name) VALUES ($1, 'EMPTY', 'Empty') RETURNING id`,
-      [scopeA.tenantId],
+    const emptyCategory = await fixtureId(
+      sql`INSERT INTO app.catalog_categories (tenant_id, code, name)
+        VALUES (${scopeA.tenantId}, 'EMPTY', 'Empty') RETURNING id`,
     );
     const none = await reads.listStock(stockQuery({ categoryId: [emptyCategory] }));
     expect(none).toEqual({ rows: [], total: 0 });
