@@ -192,8 +192,11 @@ describe('0033_procurement_sourcing and src/schema/procurement.ts', () => {
   });
 
   it('audits every table it creates', () => {
-    const attached = [...SQL_TEXT.matchAll(/SELECT audit\.attach\('app\.(\w+)'/g)].map((m) => m[1]);
-    expect(attached.sort()).toEqual(Object.keys(DRIZZLE).sort());
+    // A table attached again with a redact list (rfqs, 0740) is still one audited table.
+    const attached = new Set(
+      [...SQL_TEXT.matchAll(/SELECT audit\.attach\('app\.(\w+)'/g)].map((m) => m[1]),
+    );
+    expect([...attached].sort()).toEqual(Object.keys(DRIZZLE).sort());
   });
 
   it('keeps the exported catalogues equal to the SQL allow-lists', () => {
