@@ -1395,3 +1395,73 @@ describe('own sign-in methods (PROD-U34; shapes from the bos-u34 spike at v4.20.
     await expect(client().preferredLoginName('u-1')).resolves.toBeNull();
   });
 });
+
+describe('session factors (X-C06)', () => {
+  it('reads the first-factor times of a session', async () => {
+    answers.push({
+      status: 200,
+      body: {
+        session: {
+          id: 's-1',
+          factors: {
+            user: { id: 'u-1', verifiedAt: '2026-12-05T10:00:00Z' },
+            password: { verifiedAt: '2026-12-05T10:00:05Z' },
+            webAuthN: { verifiedAt: '2026-12-05T10:00:09Z' },
+            totp: { verifiedAt: '2026-12-05T10:00:10Z' },
+          },
+        },
+      },
+    });
+
+    // A webAuthN check without userVerified is a security key as second factor, not a passkey sign-in.
+    await expect(client().getSessionFactors('s-1')).resolves.toEqual({
+      userId: 'u-1',
+      passwordAt: 1796464805,
+      passkeyAt: null,
+      identityProviderAt: null,
+    });
+    expect(calls).toEqual([
+      { path: '/zitadel.session.v2.SessionService/GetSession', body: { sessionId: 's-1' } },
+    ]);
+  });
+
+  it('reads a session without factors as all nulls', async () => {
+    answers.push({ status: 200, body: { session: { id: 's-1' } } });
+    await expect(client().getSessionFactors('s-1')).resolves.toEqual({
+      userId: null,
+      passwordAt: null,
+      passkeyAt: null,
+      identityProviderAt: null,
+    });
+  });
+
+  it('ends a session; an already ended one is fine', async () => {
+    await expect(client().endSession('s-1')).resolves.toBeUndefined();
+    expect(calls).toEqual([{ path: ZITADEL_ENDPOINTS.deleteSession, body: { sessionId: 's-1' } }]);
+
+    answers.push({ status: 404, body: { code: 'not_found', message: 'gone' } });
+    await expect(client().endSession('s-1')).resolves.toBeUndefined();
+
+    answers.push({ status: 500, body: { message: 'boom' } });
+    await expect(client().endSession('s-1')).rejects.toBeInstanceOf(ZitadelHttpError);
+  });
+
+  // R-20: the sign-in check treats a TypeError as ZITADEL unreachable (allowed); a refusal must stay a refusal.
+  it.each([
+    [403, 'a refusal'],
+    [500, 'a server error'],
+  ])('keeps the status of a %s answer whose body cannot be read (%s)', async (status) => {
+    vi.stubGlobal('fetch', () =>
+      Promise.resolve({
+        status,
+        ok: false,
+        text: () => Promise.reject(new TypeError('terminated')),
+      }),
+    );
+    const err = await client()
+      .getSessionFactors('s-1')
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ZitadelHttpError);
+    expect((err as ZitadelHttpError).status).toBe(status);
+  });
+});
