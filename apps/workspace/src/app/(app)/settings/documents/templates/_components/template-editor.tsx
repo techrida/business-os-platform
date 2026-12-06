@@ -86,6 +86,20 @@ export function TemplateEditor({
   const [leaveHref, setLeaveHref] = useState<string | null>(null);
   const leaving = useRef(false);
 
+  // Reload (router.refresh) and revalidation send the template again. A newer version than the one held here is
+  // someone else's save: take it, with its wording. The same or an older version changes nothing.
+  const [seen, setSeen] = useState(template);
+  if (template !== seen) {
+    setSeen(template);
+    if (template !== null && (current === null || template.version > current.version)) {
+      setCurrent(template);
+      setValues(initial);
+      setSaved(savedOf(initial));
+      setMessage(null);
+      setBadFields([]);
+    }
+  }
+
   const editable = mode === 'create' || current?.status === 'draft';
   const dirty = editable && (saved === null ? true : savedOf(values) !== saved);
   const locked = !editable || pending;
