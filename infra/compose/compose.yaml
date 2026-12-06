@@ -227,8 +227,9 @@ services:
     <<: *hardened
     # Reads the API's private uploads (owned by the app user) and drops to postgres with gosu for the database step.
     # DAC_OVERRIDE is a Docker default. Not the read-search capability: it also allows open_by_handle_at, a known way
-    # out of a container (tools/policy/prod-memory.test.mjs H2 bans it).
-    cap_add: [DAC_OVERRIDE, SETGID, SETUID]
+    # out of a container (tools/policy/prod-memory.test.mjs H2 bans it). CHOWN and FOWNER: the restore drill and
+    # files-backup.sh restore run restic here, and restic puts back each upload's owner and mode.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     profiles: [core]
     image: bos/postgres:16
     entrypoint: ['/bin/bash']
@@ -278,8 +279,9 @@ services:
 
   valkey:
     <<: *hardened
-    # The entrypoint runs as root, fixes /data's owner, then drops to the valkey user.
-    cap_add: [CHOWN, SETGID, SETUID]
+    # The entrypoint runs as root, fixes /data's owner, then drops to the valkey user. DAC_OVERRIDE: on a restart
+    # that walk enters appendonlydir, which is valkey's with mode 0700.
+    cap_add: [CHOWN, DAC_OVERRIDE, SETGID, SETUID]
     profiles: [core]
     image: valkey/valkey:9.1-alpine@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b
     secrets:
