@@ -74,10 +74,25 @@ describe('employees.rules', () => {
     expect(identifierLast4(' 12-01-74-12345 ')).toEqual({ value: '12-01-74-12345', last4: '2345' });
     expect(identifierLast4('ab-123')).toEqual({ value: 'ab-123', last4: 'B123' });
     expect(identifierLast4('​12345/')).toEqual({ value: '​12345/', last4: '2345' });
+    // Full-width digits fold to ASCII; Devanagari digits count as digits.
+    expect(identifierLast4('\uff11\uff12\uff13\uff14\uff15').last4).toBe('2345');
+    expect(identifierLast4('\u0967\u0968\u0969\u096a\u096b').last4).toBe(
+      '\u0968\u0969\u096a\u096b',
+    );
   });
 
   it('R4 an identity number of 4 or fewer letters or digits is refused (its last four would be all of it)', () => {
-    for (const raw of ['ab1', '12-34', ' 1 2 3 4 ', '​1234', '12.34/', '1 2⁠3‍4']) {
+    for (const raw of [
+      'ab1',
+      '12-34',
+      ' 1 2 3 4 ',
+      '​1234',
+      '12.34/',
+      '1 2⁠3‍4',
+      '\u31641234',
+      '123\u00df',
+      'A\u{10400}BCD',
+    ]) {
       const error = thrown(() => identifierLast4(raw));
       expect(error, raw).toBeInstanceOf(BadRequestException);
       expect((error as HttpException).getStatus()).toBe(400);
