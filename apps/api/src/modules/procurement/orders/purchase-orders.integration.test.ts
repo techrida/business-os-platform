@@ -1664,4 +1664,26 @@ describe('vendor emails on a purchase order', () => {
     ]);
     expect(amended[0]!.body_text).toContain(`/vendor/purchase-orders/${po.id}`);
   });
+
+  it('with Emails to vendors switched off the order emails nobody, and the event is still published', async () => {
+    vendorEmailsOn = false;
+    const vendorId = await vendor('approved', { accountIn: [scopeA, scopeB] });
+    await portalUserOf(vendorId);
+    const po = await draftPo({ vendorId });
+
+    await emailingPo.issue(po.id, randomUUID());
+
+    expect(await poOutboxOf(po.id)).toEqual([]);
+    const { rows } = await ownerPool.query<{ type: string; payload: { versionNo: number } }>(
+      'SELECT type, payload FROM app.domain_events WHERE entity_id = $1',
+      [po.id],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ type: 'purchase_order.issued', payload: { versionNo: 1 } });
+    expect((await emailingPo.get(po.id)).emailNotice).toMatchObject({
+      sentAt: null,
+      recipientCount: 0,
+      switchedOff: true,
+    });
+  });
 });
