@@ -554,7 +554,8 @@ services:
   clamav:
     <<: *hardened
     # The entrypoint runs as root, fixes the signature folder owner, then runs clamd and freshclam as clamav.
-    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    # KILL: the root supervisor stops clamd (user clamav) after the idle time (X-C11); signals stay in this container.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETUID]
     profiles: [files]
     # Pinned to the 1.5 line; the lead pulled it and it is ClamAV 1.5.4 (GPL-2.0, a separate service, not linked
     # into our code). `_base` ships no signatures: freshclam inside the container downloads them into clamav-db.
