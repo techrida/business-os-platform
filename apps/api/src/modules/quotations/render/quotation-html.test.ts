@@ -775,5 +775,6 @@ it('a template reorders, renames, hides and adds sections', () => {
   expect(html).toContain('<p class="sign-for">Accepted by the customer</p>');
   expect(html).toMatch(/Accepted by the customer[\s\S]*Himal Traders Pvt\. Ltd\./);
   expect(html).toContain('<p class="sign-title">Date:</p>');
-  expect(html).toContain('<body class="layout-ledger"');
+  // R-84: the template's own layout (ledger) gives way to the settings layout until C12.
+  expect(html).toContain('<body class="layout-banded"');
 });

@@ -802,12 +802,16 @@ describe('the stale and orphan windows', () => {
       const c = candidate(1);
       const first = setup({ candidates: [c] });
       vi.mocked(first.store.templateFor).mockResolvedValue(companyDefault);
+      first.settingValues['document.style'] = { layout: 'tinted', primaryColour: '#B45309' };
       await expect(first.sweeper.sweep()).resolves.toMatchObject({ rendered: 1, failed: 0 });
       expect(first.store.templateFor).toHaveBeenCalledTimes(1);
       expect(first.store.saveTemplateSnapshot).toHaveBeenCalledTimes(1);
       expect(first.templates.get(c.versionId)).toEqual(companyDefault);
       expect(templateOption()).toEqual([companyDefault]);
-      expect(templateOption()[0]?.layout).toBe('ledger');
+      // R-84: the Settings > Documents layout prints until C12 offers the layout in the editor.
+      const html = first.htmlToPdf.mock.calls[0]?.[0] ?? '';
+      expect(html).toContain('<body class="layout-tinted">');
+      expect(html).not.toContain('layout-ledger');
 
       // A later render of the same version reads the stored snapshot and asks for nothing.
       vi.mocked(renderQuotationHtml).mockClear();
