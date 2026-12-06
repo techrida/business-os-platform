@@ -3,7 +3,12 @@
 // Run with: pnpm --filter @bos/contracts exec vitest run src/billing-time.test.ts
 import { describe, expect, it } from 'vitest';
 
-import { AddBillingRateBodySchema, EndBillingRateBodySchema } from './billing-time.js';
+import {
+  AddBillingRateBodySchema,
+  DraftInvoiceFromTimeBodySchema,
+  EndBillingRateBodySchema,
+  InvoiceTimeAnnexRowSchema,
+} from './billing-time.js';
 import { QuotationVersionContentSchema, UpdateQuotationDraftBodySchema } from './quotations.js';
 import { SCHEDULE_TRIGGERS, ScheduleLineInputSchema } from './sales.js';
 
@@ -109,5 +114,27 @@ describe('billing-time contracts', () => {
     expect(
       QuotationVersionContentSchema.safeParse({ ...content, paymentSchedule: milestones }).success,
     ).toBe(true);
+  });
+
+  it('C23 K1 the draft body caps exclusions at 500 and defaults them', () => {
+    const base = { salesOrderId: USER, periodEnd: '2026-11-30' };
+    const ids = (n: number) =>
+      Array.from({ length: n }, (_, i) => `0b8f6a52-1f1c-4d55-9b0f-${String(i).padStart(12, '0')}`);
+    expect(
+      DraftInvoiceFromTimeBodySchema.safeParse({ ...base, excludedEntryIds: ids(501) }).success,
+    ).toBe(false);
+    expect(
+      DraftInvoiceFromTimeBodySchema.safeParse({ ...base, excludedEntryIds: ids(500) }).success,
+    ).toBe(true);
+    expect(DraftInvoiceFromTimeBodySchema.parse(base).excludedEntryIds).toEqual([]);
+  });
+
+  it('C23 K2 an annex row has no cost field', () => {
+    expect(InvoiceTimeAnnexRowSchema.keyof().options).toEqual([
+      'workDate',
+      'personName',
+      'hours',
+      'description',
+    ]);
   });
 });

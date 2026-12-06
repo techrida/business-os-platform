@@ -400,6 +400,15 @@ export type DebitNoteBody = z.infer<typeof DebitNoteBodySchema>;
 // Customer portal view (portal.invoice.read): issued documents only, a whitelist
 // ---------------------------------------------------------------------------------------------
 
+/** One row of a T&M invoice's time annex (P7 C23). Never a cost. */
+export const InvoiceTimeAnnexRowSchema = z.object({
+  workDate: isoDate,
+  personName: z.string(),
+  hours: z.string(),
+  description: z.string().nullable(),
+});
+export type InvoiceTimeAnnexRow = z.infer<typeof InvoiceTimeAnnexRowSchema>;
+
 /**
  * What the customer sees of one issued invoice. Strict on purpose: an extra key, such as a whole
  * internal invoice, fails to parse instead of leaking. It has no NPR value, FX rate, approval or editor
@@ -478,6 +487,8 @@ export const CustomerInvoiceViewSchema = z.strictObject({
     .optional(),
   /** True while the invoice has an open hold (C24). Never says why. Optional for older answers; the API always sends it. */
   underReview: z.boolean().optional(),
+  /** P7 C23: the hours behind a T&M invoice, oldest first; absent or empty otherwise. */
+  timeAnnex: z.array(InvoiceTimeAnnexRowSchema).optional(),
 });
 export type CustomerInvoiceView = z.infer<typeof CustomerInvoiceViewSchema>;
 
