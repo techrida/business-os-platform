@@ -548,3 +548,43 @@ describe('E10 the directory filters never match a field the caller cannot see', 
     expect(byNumber.total).toBe(1);
   });
 });
+
+describe('E11 a replay answers with the field groups of the grants held at replay time', () => {
+  const withoutPersonal = (): Grants =>
+    new Map([...HR].filter(([permission]) => permission !== 'employee.personal.read'));
+
+  it('a create replayed after the personal grant is removed has no personal group', async () => {
+    const key = randomUUID();
+    const first = await service.create(minimalBody('E-1100'), key);
+    expect(first).toHaveProperty('dateOfBirth');
+
+    current.grants = withoutPersonal();
+    const replay = await service.create(minimalBody('E-1100'), key);
+    expect(replay.id).toBe(first.id);
+    expect(replay).not.toHaveProperty('dateOfBirth');
+  });
+
+  it('a rehire replayed after the personal grant is removed has no personal group', async () => {
+    const old = await insertEmployee(scopeA1, {
+      legalName: 'Ray Replay',
+      status: 'exited',
+      joinDate: '2020-01-01',
+      exitDate: '2025-06-30',
+      exitReason: 'Resigned',
+    });
+    const body = {
+      employeeNo: 'E-1101',
+      joinDate: '2026-12-01',
+      employmentType: 'permanent' as const,
+      linkUser: false,
+    };
+    const key = randomUUID();
+    const first = await service.rehire(old.id, body, key);
+    expect(first).toHaveProperty('dateOfBirth');
+
+    current.grants = withoutPersonal();
+    const replay = await service.rehire(old.id, body, key);
+    expect(replay.id).toBe(first.id);
+    expect(replay).not.toHaveProperty('dateOfBirth');
+  });
+});
