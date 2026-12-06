@@ -13,6 +13,8 @@ import {
   AuditNewestFirstTooLargeError,
   AuditService,
   AuditVerifyTooSlowError,
+  decodeAuditCursor,
+  encodeAuditCursor,
   NEWEST_FIRST_MAX_PAGES,
 } from './audit.service';
 
@@ -415,5 +417,14 @@ describe('AuditService.listWithApprovalTypes (P7, H01; R-13)', () => {
     expect(result.approvalTypes.size).toBe(0);
     expect(tx.select).not.toHaveBeenCalled();
     expect(db.transaction).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('audit cursor: every bigint id, nothing above', () => {
+  it('round-trips the largest bigint and refuses one above it', () => {
+    expect(decodeAuditCursor(encodeAuditCursor('9223372036854775807'))).toBe('9223372036854775807');
+    expect(decodeAuditCursor(encodeAuditCursor('1000000000000000000'))).toBe('1000000000000000000');
+    expect(decodeAuditCursor(encodeAuditCursor('9223372036854775808'))).toBeNull();
+    expect(decodeAuditCursor(encodeAuditCursor('10000000000000000000'))).toBeNull();
   });
 });
