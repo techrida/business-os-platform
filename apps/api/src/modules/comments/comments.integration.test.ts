@@ -437,3 +437,47 @@ describe('remove by author or moderator with a reason', () => {
     ).rejects.toMatchObject(expectHttp(403, 'forbidden'));
   });
 });
+
+describe('attachments are uploaded to the comment and listed when clean', () => {
+  const canAttach = (commentId: string) =>
+    inRequest(() =>
+      withTx(db, scope, systemActor('test'), (tx) => policy.canAttach(scope, commentId, tx)),
+    );
+
+  it('the author attaches a file to a live comment, at most five', async () => {
+    const dto = await add();
+    expect(await canAttach(dto.id)).toBe(true);
+    expect(await inRequest(() => policy.resource(scope, dto.id))).toEqual({
+      ...scope,
+      ownerUserId: users.A,
+      sodUserIds: [],
+    });
+    as(users.B, ALL_LEADS);
+    expect(await canAttach(dto.id)).toBe(false);
+    as(users.B, ['crm.lead.read', 'own']);
+    expect(await inRequest(() => policy.resource(scope, dto.id))).toBeNull();
+
+    as(users.A, ALL_LEADS);
+    const full = await add();
+    for (let i = 0; i < 5; i += 1) await seedDocument(full.id);
+    expect(await canAttach(full.id)).toBe(false);
+
+    await service.remove(dto.id, { expectedVersion: 1 }, randomUUID());
+    expect(await canAttach(dto.id)).toBe(false);
+  });
+
+  it('a file that is not clean is never listed', async () => {
+    const dto = await add();
+    const clean = await documentWith(dto.id, 'clean', 'quote.pdf');
+    await documentWith(dto.id, 'infected', 'eicar.pdf');
+    const listed = async (): Promise<CommentDto | undefined> =>
+      (await service.list({ subjectType: 'lead', subjectId: leadId, page: 1 })).rows.find(
+        (r) => r.id === dto.id,
+      );
+    expect((await listed())?.attachments).toEqual([
+      { documentId: clean, filename: 'quote.pdf', sizeBytes: 1024 },
+    ]);
+    await service.remove(dto.id, { expectedVersion: 1 }, randomUUID());
+    expect((await listed())?.attachments).toEqual([]);
+  });
+});
