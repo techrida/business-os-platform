@@ -674,6 +674,71 @@ export const ACCESS_PERMISSION_GROUPS: readonly AccessPermissionGroup[] = [
     label: 'Acceptance testing',
     permissions: ['uat.read', 'uat.write', 'uat.submit', 'uat.waiver.request'],
   },
+  {
+    key: 'people_employees',
+    label: 'Employees',
+    permissions: [
+      'employee.directory.read',
+      'employee.read',
+      'employee.write',
+      'employee.personal.read',
+      'employee.personal.write',
+      'employee.identifier.read',
+      'employee.bank.read',
+      'employee.bank.write',
+      'employee.document.read',
+      'employee.document.restricted.read',
+      'employee.document.write',
+      'people.structure.manage',
+      'people.retention.manage',
+    ],
+  },
+  { key: 'people_calendar', label: 'Work calendar', permissions: ['calendar.read', 'calendar.manage'] },
+  {
+    key: 'people_leave',
+    label: 'Leave',
+    permissions: [
+      'leave.read',
+      'leave.sensitive.read',
+      'leave.request',
+      'leave.balance.adjust',
+      'leave.config.manage',
+    ],
+  },
+  {
+    key: 'people_expenses',
+    label: 'Expenses',
+    permissions: ['expense.read', 'expense.claim', 'expense.config.manage', 'expense.advance.recover'],
+  },
+  {
+    key: 'people_attendance',
+    label: 'Attendance',
+    permissions: [
+      'attendance.read',
+      'attendance.checkin',
+      'attendance.correct',
+      'attendance.location.read',
+      'attendance.raw.read',
+      'attendance.import',
+      'attendance.config.manage',
+      'attendance.period.lock',
+    ],
+  },
+  {
+    key: 'people_performance',
+    label: 'Performance',
+    permissions: ['performance.read', 'performance.respond', 'performance.manage'],
+  },
+  {
+    key: 'people_payroll_inputs',
+    label: 'Payroll inputs',
+    permissions: [
+      'payroll_input.read',
+      'payroll_input.prepare',
+      'payroll_input.lock',
+      'payroll_input.manual.approve',
+    ],
+  },
 ];
 
 const SOD_SET: ReadonlySet<Permission> = new Set(SOD_PERMISSIONS);
@@ -702,7 +767,7 @@ function perm(
   };
 }
 
-/** Catalogue entry for every permission in PERMISSIONS (80 before P5, 46 added by P5, then the P7 blocks). */
+/** Catalogue entry for every permission in PERMISSIONS. */
 export const ACCESS_PERMISSION_CATALOGUE: readonly AccessPermissionInfo[] = [
   // Leads
   perm('crm.lead.read', 'See leads', 'record', RECORD_CRM_READ, []),
@@ -1206,6 +1271,81 @@ export const ACCESS_PERMISSION_CATALOGUE: readonly AccessPermissionInfo[] = [
     ON_OFF_STAFF,
     [],
   ),
+  // P7 People (H01)
+  perm('employee.directory.read', 'See the staff directory', 'onOff', ON_OFF_STAFF, []),
+  perm('employee.read', 'See employee records', 'record', RECORD_NO_DEPT, []),
+  perm('employee.write', 'Create and edit employee records', 'onOff', ON_OFF_STAFF, []),
+  perm('employee.personal.read', 'See personal details of employees', 'record', RECORD_NO_DEPT, []),
+  perm('employee.personal.write', 'Edit personal details of employees', 'record', RECORD_NO_DEPT, []),
+  perm(
+    'employee.identifier.read',
+    'See identity numbers in full',
+    'record',
+    RECORD_NO_DEPT,
+    [],
+    'Reveals private data of other employees.',
+  ),
+  perm(
+    'employee.bank.read',
+    'See employee bank account numbers in full',
+    'record',
+    RECORD_NO_DEPT,
+    [],
+    'Reveals private data of other employees.',
+  ),
+  perm('employee.bank.write', 'Add and retire employee bank accounts', 'onOff', ON_OFF_STAFF, []),
+  perm('employee.document.read', 'See employee documents', 'record', RECORD_NO_DEPT, []),
+  perm(
+    'employee.document.restricted.read',
+    'See HR-only employee documents',
+    'onOff',
+    ON_OFF_STAFF,
+    [],
+    'Reveals private data of other employees.',
+  ),
+  perm('employee.document.write', 'Add and remove employee documents', 'onOff', ON_OFF_STAFF, []),
+  perm('people.structure.manage', 'Manage positions and reporting lines', 'onOff', ON_OFF_STAFF, []),
+  perm('calendar.read', 'See working days and holidays', 'onOff', ON_OFF_STAFF, []),
+  perm('calendar.manage', 'Manage weekends and holidays', 'onOff', ON_OFF_STAFF, []),
+  perm('leave.read', 'See leave requests and balances', 'record', RECORD_NO_DEPT, []),
+  perm(
+    'leave.sensitive.read',
+    'See private leave details',
+    'record',
+    RECORD_NO_DEPT,
+    [],
+    'Reveals private data of other employees.',
+  ),
+  perm('leave.request', 'Request leave', 'record', RECORD_NO_DEPT, []),
+  perm('leave.balance.adjust', 'Adjust leave balances', 'onOff', ON_OFF_STAFF, []),
+  perm('leave.config.manage', 'Manage leave types and leave years', 'onOff', ON_OFF_STAFF, []),
+  perm('expense.read', 'See expense claims and advances', 'record', RECORD_NO_DEPT, []),
+  perm('expense.claim', 'Claim expenses and request advances', 'record', RECORD_NO_DEPT, []),
+  perm('expense.config.manage', 'Manage expense categories and limits', 'onOff', ON_OFF_STAFF, []),
+  perm('expense.advance.recover', 'Recover unsettled advances', 'onOff', ON_OFF_STAFF, []),
+  perm('attendance.read', 'See attendance records', 'record', RECORD_NO_DEPT, []),
+  perm('attendance.checkin', 'Check in and out on the web', 'record', RECORD_NO_DEPT, []),
+  perm('attendance.correct', 'Request attendance corrections', 'record', RECORD_NO_DEPT, []),
+  perm(
+    'attendance.location.read',
+    'See check-in locations and photos',
+    'record',
+    RECORD_NO_DEPT,
+    [],
+    'Reveals private data of other employees.',
+  ),
+  perm('attendance.raw.read', 'See device punches and imports', 'onOff', ON_OFF_STAFF, []),
+  perm('attendance.import', 'Import attendance files', 'onOff', ON_OFF_STAFF, []),
+  perm('attendance.config.manage', 'Manage devices, shifts and check-in rules', 'onOff', ON_OFF_STAFF, []),
+  perm('attendance.period.lock', 'Lock attendance periods', 'onOff', ON_OFF_STAFF, []),
+  perm('performance.read', 'See performance reviews', 'record', RECORD_NO_DEPT, []),
+  perm('performance.respond', 'Write own review parts', 'record', RECORD_NO_DEPT, []),
+  perm('performance.manage', 'Run review cycles', 'onOff', ON_OFF_STAFF, []),
+  perm('payroll_input.read', 'See payroll inputs', 'onOff', ON_OFF_STAFF, []),
+  perm('payroll_input.prepare', 'Prepare payroll inputs', 'onOff', ON_OFF_STAFF, []),
+  perm('payroll_input.lock', 'Lock payroll inputs', 'onOff', ON_OFF_STAFF, []),
+  perm('payroll_input.manual.approve', 'Approve manual payroll inputs', 'onOff', ON_OFF_STAFF, []),
+  perm('people.retention.manage', 'Set how long private data is kept', 'onOff', ON_OFF_STAFF, []),
 ];
 
 export const PERMISSION_BY_KEY: ReadonlyMap<Permission, AccessPermissionInfo> = new Map(
