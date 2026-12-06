@@ -29,7 +29,8 @@ export function useSearch(
   text: string,
   options?: { types?: readonly string[] | undefined; runId?: number | undefined },
 ): SearchState {
-  const q = text.trim();
+  // The Route Handler cuts the text at 100 characters; cut it the same way so the reply's q matches.
+  const q = text.trim().slice(0, 100);
   const types = options?.types?.join(',');
   const runId = options?.runId;
   const [state, setState] = useState<SearchState>({ kind: 'idle' });
@@ -43,11 +44,16 @@ export function useSearch(
       setState({ kind: 'short' });
       return undefined;
     }
+    if (types === '') {
+      // A picker with no record types finds nothing; omitting `types` would search every type.
+      setState({ kind: 'ready', result: { q, groups: [] } });
+      return undefined;
+    }
     setState({ kind: 'loading', q });
     const controller = new AbortController();
     const timer = setTimeout(() => {
       const params = new URLSearchParams({ q });
-      if (types !== undefined && types !== '') params.set('types', types);
+      if (types !== undefined) params.set('types', types);
       fetch(`/api/search?${params.toString()}`, { signal: controller.signal })
         .then(async (res) => {
           const body: unknown = res.ok ? await res.json() : undefined;

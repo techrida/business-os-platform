@@ -27,10 +27,11 @@ function isTyping(target: EventTarget | null): boolean {
  * and Ctrl+K or Cmd+K focus it; Enter opens the first hit; Escape closes the panel and keeps the text.
  */
 export function GlobalSearch({ className }: { className?: string | undefined }) {
-  const [text, setText] = useState('');
-  const [open, setOpen] = useState(false);
+  // The menu filter is the box's text, so a sidebar link that clears the filter clears the box too.
+  const { navQuery: text, setNavQuery } = useShell();
+  const [panelOpen, setOpen] = useState(false);
+  const open = panelOpen && text.trim() !== '';
   const [runId, setRunId] = useState(0);
-  const { setNavQuery } = useShell();
   const state = useSearch(text, { runId });
   const router = useRouter();
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -38,10 +39,7 @@ export function GlobalSearch({ className }: { className?: string | undefined }) 
 
   function close(clear: boolean) {
     setOpen(false);
-    if (clear) {
-      setText('');
-      setNavQuery('');
-    }
+    if (clear) setNavQuery('');
   }
 
   useEffect(() => {
@@ -74,7 +72,15 @@ export function GlobalSearch({ className }: { className?: string | undefined }) 
   }
 
   return (
-    <div ref={rootRef} className={styles.root}>
+    <div
+      ref={rootRef}
+      className={styles.root}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !open) return;
+        setOpen(false);
+        inputRef.current?.focus();
+      }}
+    >
       <SearchInput
         ref={inputRef}
         aria-label="Search"
@@ -84,7 +90,6 @@ export function GlobalSearch({ className }: { className?: string | undefined }) 
         value={text}
         onChange={(event) => {
           const value = event.currentTarget.value;
-          setText(value);
           setNavQuery(value);
           setOpen(value.trim() !== '');
         }}
@@ -97,8 +102,6 @@ export function GlobalSearch({ className }: { className?: string | undefined }) 
             event.preventDefault();
             router.push(first.href);
             close(true);
-          } else if (event.key === 'Escape') {
-            setOpen(false);
           } else if (event.key === 'ArrowDown') {
             const link = rootRef.current?.querySelector<HTMLAnchorElement>(`#${RESULTS_ID} a`);
             if (link) {
