@@ -268,3 +268,71 @@ test('the installer enables the timer', () => {
     [['daemon-reload'], ['enable', '--now', 'bos-restore-drill.timer']],
   );
 });
+
+// ---- the drill's result: unchanged line, results folder, publishing (D1-D3, D8) ----------------------------------
+
+const drill = () => path.join(bundle, 'backup', 'restore-drill.sh');
+const runDrill = (args, env = {}) => run(drill(), args, { BOS_ENV_FILE: envPath, ...env });
+const PUBLISH = 'valkey-cli -x SET bos:ops:restore-drill:last';
+
+// The published value: stdin of the docker call that runs valkey-cli -x SET in the valkey container.
+function published(r) {
+  const i = r.calls.findIndex(
+    (a) =>
+      a.includes('exec') &&
+      a.includes('-T') &&
+      a.includes('valkey') &&
+      a.some((x) => x.includes(PUBLISH)),
+  );
+  assert.ok(i >= 0, 'the result was published to Valkey');
+  return r.stdin[i];
+}
+
+test('without flags the result line is unchanged and is published with its time', () => {
+  const r = runDrill([]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(lastLine(r.stdout), /^\{"result":"pass","rto_seconds":\d+\}$/);
+  assert.match(published(r), /^\{"result":"pass","rto_seconds":\d+,"at":\d+\}$/);
+});
+
+test('--results-dir keeps one file per run and only the newest 12', () => {
+  const res = path.join(root, 'res');
+  fs.mkdirSync(res, { recursive: true });
+  for (let i = 1; i <= 13; i += 1)
+    put(res, `restore-drill-20250101T0000${String(i).padStart(2, '0')}Z.json`, '{}\n');
+  const r = runDrill(['--results-dir', res]);
+  assert.equal(r.status, 0, r.stderr);
+  const files = fs
+    .readdirSync(res)
+    .filter((f) => /^restore-drill-.*\.json$/.test(f))
+    .sort();
+  assert.equal(files.length, 12);
+  assert.ok(!files.includes('restore-drill-20250101T000001Z.json'));
+  assert.ok(!files.includes('restore-drill-20250101T000002Z.json'));
+  const newest = fs.readFileSync(path.join(res, files.at(-1)), 'utf8');
+  assert.match(newest, /"result":"pass"/);
+  assert.match(newest, /"at":\d+/);
+});
+
+test('a failed drill reports, keeps and publishes the failure', () => {
+  const res = path.join(root, 'res3');
+  const r = runDrill(['--results-dir', res], { FAKE_NO_POSTGRES: '1' });
+  assert.notEqual(r.status, 0);
+  assert.equal(lastLine(r.stdout), '{"result":"fail","step":"postgres-running"}');
+  const kept = fs.readdirSync(res).filter((f) => /^restore-drill-.*\.json$/.test(f));
+  assert.equal(kept.length, 1);
+  for (const text of [fs.readFileSync(path.join(res, kept[0]), 'utf8'), published(r)]) {
+    assert.match(text, /"result":"fail"/);
+    assert.match(text, /"step":"postgres-running"/);
+    assert.match(text, /"at":\d+/);
+  }
+});
+
+test('an unknown flag or a relative results folder is refused before docker runs', () => {
+  for (const args of [['--nope'], ['--results-dir', 'rel']]) {
+    const r = runDrill(args);
+    assert.equal(r.status, 2, `${args.join(' ')}: ${r.stderr}`);
+    assert.doesNotMatch(r.stdout, /\{"result"/);
+    assert.equal(r.calls.length, 0);
+  }
+});
