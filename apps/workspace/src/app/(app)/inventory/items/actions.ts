@@ -161,8 +161,10 @@ function itemBody(
     isSold: fields.isSold === 'on',
     isPurchased: fields.isPurchased === 'on',
   };
-  for (const name of ['code', 'name', 'unitId'] as const) {
-    if (fields[name] !== '') body[name] = fields[name];
+  if (fields.code !== '') body.code = fields.code;
+  // Required on both forms: a blank one goes to the schema to be refused, never dropped (an edit would keep the old).
+  for (const name of ['name', 'unitId'] as const) {
+    if (fields[name] !== '' || mode === 'edit') body[name] = fields[name];
   }
   const optional = [...CLEARABLE, ...('standardCost' in fields ? ['standardCost' as const] : [])];
   for (const name of optional) {
