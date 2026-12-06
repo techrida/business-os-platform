@@ -47,3 +47,15 @@
   gap: 24px;
   min-width: 0;
 }
+
+.toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.toggles [aria-current='true'] {
+  font-weight: var(--font-weight-medium);
+  text-decoration: none;
+  color: var(--text-primary);
+}
