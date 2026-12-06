@@ -64,4 +64,13 @@ describe('countWorkingDays', () => {
     expect(result.days).toBe('6.00');
     expect(result.skipped.map((d) => d.date)).toEqual(['2026-12-12', '2026-12-13']);
   });
+  it('counting calendar days skips nothing; a reversed range throws', () => {
+    expect(countWorkingDays({ ...week, rules: [saturday], holidays: [], gender: null, countNonWorkingDays: true })).toEqual({
+      days: '7.00',
+      skipped: [],
+    });
+    expect(() =>
+      countWorkingDays({ ...week, from: '2026-12-08', to: '2026-12-07', rules: [saturday], holidays: [], gender: null }),
+    ).toThrow(RangeError);
+  });
 });
