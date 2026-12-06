@@ -11,6 +11,7 @@ import {
   similarity,
   type SearchColumn,
 } from '../../platform/list/search-page';
+import { customerVisibleWhere } from '../customers/customer-read-scope';
 
 export interface SearchProvider {
   type: string;
@@ -47,8 +48,9 @@ export function searchFragment(input: {
 }
 
 /**
- * The customer's legal name for a record that points at a customer: shown and searched only by a caller who may read
- * customers, as the opportunity list does. `join` is the LEFT JOIN to append to the provider's FROM.
+ * The customer's legal name for a record that points at a customer: shown and searched only for a customer the caller
+ * may read. The reach sits in the LEFT JOIN, so a readable record whose customer is out of reach still appears,
+ * without the name. `join` is the LEFT JOIN to append to the provider's FROM.
  */
 export function customerNameOf(
   principal: Principal,
@@ -56,7 +58,7 @@ export function customerNameOf(
 ): { join: SQL; name: SQL } | undefined {
   if (!principal.grants.has('customer.read')) return undefined;
   return {
-    join: sql` LEFT JOIN ${customers} ON ${customers.tenantId} = ${record.tenantId} AND ${customers.id} = ${record.customerId}`,
+    join: sql` LEFT JOIN ${customers} ON ${customers.tenantId} = ${record.tenantId} AND ${customers.id} = ${record.customerId} AND ${customerVisibleWhere(principal, customers)}`,
     name: sql`${customers.legalName}`,
   };
 }
