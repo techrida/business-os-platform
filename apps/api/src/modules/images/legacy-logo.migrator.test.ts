@@ -23,6 +23,7 @@ import {
   type LegacyLogoSettings,
   type LegacyLogoStore,
 } from './legacy-logo.migrator';
+import { fakeTenantRunner } from '../../platform/db/test/fake-tenant-runner';
 
 const TENANT = randomUUID();
 const ORG = randomUUID();
@@ -123,7 +124,13 @@ const documents = {
 let logs: string[];
 
 function migrator() {
-  return new LegacyLogoMigrator(db, documents, settings as unknown as LegacyLogoSettings, store);
+  return new LegacyLogoMigrator(
+    db,
+    documents,
+    settings as unknown as LegacyLogoSettings,
+    store,
+    fakeTenantRunner().runner,
+  );
 }
 
 beforeEach(() => {

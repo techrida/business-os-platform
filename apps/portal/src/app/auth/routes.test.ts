@@ -40,18 +40,36 @@ const { ApiError } = vi.hoisted(() => ({
 /** The request's cookies, as `cookies().get()` sees them. Reset per test. */
 let requestCookies = new Map<string, string>();
 
-const { LoginBindingError, LoginRetryLaterError, LoginStateExpiredError, StaleSignInError } =
-  vi.hoisted(() => ({
-    LoginBindingError: class extends Error {},
-    LoginRetryLaterError: class extends Error {},
-    LoginStateExpiredError: class extends Error {},
-    StaleSignInError: class extends Error {},
-  }));
-
-vi.mock('@/lib/oidc', () => ({
+const {
+  IdleSignInError,
   LoginBindingError,
   LoginRetryLaterError,
   LoginStateExpiredError,
+  SignInRejectedError,
+  StaleSignInError,
+} = vi.hoisted(() => ({
+  IdleSignInError: class extends Error {
+    constructor(readonly location: string) {
+      super('idle');
+    }
+  },
+  LoginBindingError: class extends Error {},
+  LoginRetryLaterError: class extends Error {},
+  LoginStateExpiredError: class extends Error {},
+  SignInRejectedError: class extends Error {
+    constructor(readonly reason: string) {
+      super('rejected');
+    }
+  },
+  StaleSignInError: class extends Error {},
+}));
+
+vi.mock('@/lib/oidc', () => ({
+  IdleSignInError,
+  LoginBindingError,
+  LoginRetryLaterError,
+  LoginStateExpiredError,
+  SignInRejectedError,
   StaleSignInError,
   // Pinned to the literal here and in oidc.test.ts, so a renamed constant fails one of them.
   LOGIN_COOKIE: '__Host-bos_portal_login',
@@ -723,6 +741,87 @@ describe('GET /auth/callback', () => {
     expect(error).toHaveBeenCalledTimes(1);
     expect(JSON.parse(String(error.mock.calls[0]?.[0]))).toMatchObject({
       event: 'auth.stale_sign_in',
+    });
+  });
+
+  // Lead ruling on X-C06 Q1: a skipped password check is only for a caller /v1/me also refuses.
+  it('a skipped password check still lands a refused caller on /no-access', async () => {
+    m.completeLogin.mockResolvedValue({
+      tokens,
+      sub: 'u',
+      returnTo: '/orders',
+      passwordCheckSkipped: true,
+    });
+    m.getMe.mockRejectedValue(new ApiError(403, 'GET /v1/me failed with 403'));
+    requestCookies.set(LOGIN_COOKIE, BINDING);
+
+    const res = await call('?code=c&state=s');
+
+    expect(res.headers.get('location')).toBe('https://portal.localhost/no-access');
+    expect(m.createSession).not.toHaveBeenCalled();
+  });
+
+  it('a skipped password check followed by a granted /v1/me never makes a session', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    m.completeLogin.mockResolvedValue({
+      tokens,
+      sub: 'u',
+      returnTo: '/orders',
+      passwordCheckSkipped: true,
+    });
+    m.getMe.mockResolvedValue(CUSTOMER_ME);
+    requestCookies.set(LOGIN_COOKIE, BINDING);
+
+    const res = await call('?code=c&state=s');
+
+    expect(res.headers.get('location')).toBe(
+      'https://portal.localhost/auth/error?code=callback_failed',
+    );
+    expect(m.createSession).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(error.mock.calls[0]?.[0]))).toMatchObject({
+      event: 'auth.password_check_skip_mismatch',
+    });
+  });
+
+  it('an idle sign-in goes back to the password page', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    m.completeLogin.mockRejectedValue(
+      new IdleSignInError('/auth/login?prompt=login&returnTo=%2Forders'),
+    );
+    requestCookies.set(LOGIN_COOKIE, BINDING);
+
+    const res = await call('?code=c&state=s');
+
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe(
+      'https://portal.localhost/auth/login?prompt=login&returnTo=%2Forders',
+    );
+    expect(m.createSession).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(warn.mock.calls[0]?.[0]))).toMatchObject({
+      event: 'auth.idle_sign_in',
+    });
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it('a rejected sign-in ends on the error page', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    m.completeLogin.mockRejectedValue(new SignInRejectedError('session_user_mismatch'));
+    requestCookies.set(LOGIN_COOKIE, BINDING);
+
+    const res = await call('?code=c&state=s');
+
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe(
+      'https://portal.localhost/auth/error?code=callback_failed',
+    );
+    expect(m.createSession).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(warn.mock.calls[0]?.[0]))).toMatchObject({
+      event: 'auth.sign_in_rejected',
+      reason: 'session_user_mismatch',
     });
   });
 

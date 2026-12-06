@@ -50,6 +50,8 @@ import type { AuditService } from '../../../platform/audit/audit.service';
 import type { Db, DbTransaction } from '../../../platform/db/db.module';
 import { type Actor, systemActor, type TxScope } from '../../../platform/db/tx';
 import type { NotifyService } from '../../../platform/notify/notify.service';
+import { TenantRunner } from '../../../platform/db/tenant-run';
+import { assertSweepSucceeded } from '../../../platform/db/tenant-sweep';
 
 export const QUOTATION_EXPIRY_QUEUE = 'quotation.expiry';
 export const QUOTATION_EXPIRY_SWEEP_JOB = 'quotation.expiry.sweep';
@@ -473,13 +475,19 @@ export function drizzleExpiryStore(db: Db): ExpiryStore {
 
 @Processor(QUOTATION_EXPIRY_QUEUE)
 export class QuotationExpiryProcessor extends WorkerHost {
-  constructor(private readonly sweeper: QuotationExpirySweeper) {
+  constructor(
+    private readonly sweeper: QuotationExpirySweeper,
+    private readonly tenants: TenantRunner,
+  ) {
     super();
   }
 
   async process(job: Job): Promise<void> {
     if (job.name === QUOTATION_EXPIRY_SWEEP_JOB) {
-      await this.sweeper.sweep();
+      const result = await this.tenants.forEachTenant(QUOTATION_EXPIRY_SWEEP_JOB, async () => {
+        await this.sweeper.sweep();
+      });
+      assertSweepSucceeded(QUOTATION_EXPIRY_SWEEP_JOB, result);
       return;
     }
     // A job name nobody handles is a bug; failing keeps it visible instead of silently dropping it.

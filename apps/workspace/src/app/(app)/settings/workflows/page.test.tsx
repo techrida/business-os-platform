@@ -138,6 +138,7 @@ it('enables named group and delegation assignments without general directory acc
           toUserId: second,
           startsAt: '2026-11-10T09:00',
           endsAt: '2026-11-11T09:00',
+          reason: 'Annual leave',
         }),
       )
     ).status,
@@ -411,7 +412,9 @@ describe('publishing needs a second person (F1-Q11)', () => {
         : respond(caller, path, init),
     );
   }
-  const workflowsPart = (html: string) => html.slice(html.indexOf('id="workflows"'));
+  // The workflows section only: the delegation form below it has a reason field of its own (X-W04).
+  const workflowsPart = (html: string) =>
+    html.slice(html.indexOf('id="workflows"'), html.indexOf('id="groups"'));
   const SOLE_HINT = 'You are the only person who can publish this; a reason is required.';
 
   it('lets a Management member publish a draft someone else saved, and shows only what they can use', async () => {

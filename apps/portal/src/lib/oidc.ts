@@ -10,13 +10,21 @@ import {
 } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import { ErrorBodySchema } from '@bos/contracts';
 import { Redis } from 'ioredis';
 import * as client from 'openid-client';
 import { z } from 'zod';
 
+import { ApiError, checkSignIn } from './api';
 import { portalCookieName } from './cookie-name';
 import { getEnv } from './env';
-import { onClientError, safeReturnTo, VALKEY_CLIENT_OPTIONS, whenReady } from './session';
+import {
+  IDLE_SECONDS,
+  onClientError,
+  safeReturnTo,
+  VALKEY_CLIENT_OPTIONS,
+  whenReady,
+} from './session';
 
 /**
  * Copied from apps/workspace/src/lib/oidc.ts (dedupe later); keys are `pt:oidc:`.
@@ -94,14 +102,15 @@ const REDEEMING = 'redeeming:';
 const MAX_TWINS_PER_STATE = 3;
 const waitingTwins = new Map<string, number>();
 /** Longer than a callback takes; short enough that a callback that died frees its twins quickly. */
-const REDEEM_MARKER_SECONDS = 30;
+const REDEEM_MARKER_SECONDS = 45;
 /** How long a finished callback's outcome waits for a twin that raced it. */
 const OUTCOME_SECONDS = 60;
 /**
- * How long a twin waits for the callback that claimed its state: past the winner's slowest healthy path (the
- * token request, then /v1/me with its 15 s header deadline), and inside REDEEM_MARKER_SECONDS.
+ * How long a twin waits for the callback that claimed its state: longer than a slow but healthy winner (the token
+ * request, the sign-in check, then /v1/me), and inside REDEEM_MARKER_SECONDS. Not every deadline: the token request
+ * may take 30 s and each API call 15 s. A twin that gives up starts the login over; it never accepts the code.
  */
-const TWIN_WAIT_MS = 25_000;
+const TWIN_WAIT_MS = 40_000;
 const TWIN_POLL_MS = 100;
 
 /**
@@ -154,6 +163,51 @@ export class StaleSignInError extends Error {
     super('oidc: prompt=login came back without a fresh sign-in');
     this.name = 'StaleSignInError';
   }
+}
+
+/**
+ * A login that did not ask for a fresh sign-in came back with a sign-in older than the idle limit (or no auth_time),
+ * or with a first factor that old (X-C06). Not a failure: the browser goes to `location`, which asks ZITADEL for the
+ * password and comes back to the same page.
+ */
+export class IdleSignInError extends Error {
+  constructor(readonly location: string) {
+    super('oidc: the sign-in is older than the idle limit');
+    this.name = 'IdleSignInError';
+  }
+}
+
+/**
+ * The sign-in check failed closed (X-C06, R-20): no ID token, a bad token, another user's ZITADEL session, no readable
+ * first factor, ZITADEL refused, or the API call failed. The login is aborted; `reason` is logged, never shown.
+ */
+export class SignInRejectedError extends Error {
+  constructor(readonly reason: string) {
+    super('oidc: the sign-in check rejected the sign-in');
+    this.name = 'SignInRejectedError';
+  }
+}
+
+/** The API's tenancy-layer refusals: a caller with no role, not active, or of another tenant, refused before any route. */
+const TENANCY_REFUSALS: ReadonlySet<unknown> = new Set(['no_permission', 'inactive_user']);
+
+/**
+ * A 403 `forbidden` with one of TENANCY_REFUSALS, in the API's error envelope (ErrorBodySchema): the same refusal
+ * /v1/me gives a caller with no access.
+ */
+function isTenancyRefusal(err: unknown): boolean {
+  if (!(err instanceof ApiError) || err.status !== 403) return false;
+  const parsed = ErrorBodySchema.safeParse(err.body);
+  return (
+    parsed.success &&
+    parsed.data.error.code === 'forbidden' &&
+    TENANCY_REFUSALS.has(parsed.data.error.reason)
+  );
+}
+
+/** The path that restarts the login with `prompt=login`, back to `returnTo` (already passed through safeReturnTo). */
+export function idleSignInLocation(returnTo: string): string {
+  return `/auth/login?prompt=login&returnTo=${encodeURIComponent(returnTo)}`;
 }
 
 /**
@@ -358,6 +412,8 @@ export async function completeLogin(
   tokens: OidcTokens;
   sub: string;
   returnTo: string;
+  /** The API refused this caller any access, so the password check did not run (see redeem). */
+  passwordCheckSkipped?: true;
 }> {
   const env = getEnv();
   // openid-client derives the `redirect_uri` it sends from this URL (minus the query), and the
@@ -402,7 +458,12 @@ export async function completeLogin(
     const record =
       err instanceof LoginBindingError
         ? redis.del(redeemKey(state))
-        : storeOutcome(state, { h: pending.bindingHash, signedIn: false });
+        : storeOutcome(state, {
+            h: pending.bindingHash,
+            signedIn: false,
+            // An idle sign-in is not a failure: its twin follows the same redirect to the password page.
+            ...(err instanceof IdleSignInError && { location: err.location }),
+          });
     await record.catch(() => undefined);
     throw err;
   }
@@ -413,7 +474,7 @@ async function redeem(
   state: string,
   pending: z.infer<typeof PendingLoginSchema>,
   bindingCookie: string | undefined,
-): Promise<{ tokens: OidcTokens; sub: string; returnTo: string }> {
+): Promise<{ tokens: OidcTokens; sub: string; returnTo: string; passwordCheckSkipped?: true }> {
   // CR-01: only the browser that started this login may finish it.
   if (!bindingMatches(bindingCookie, pending.bindingHash)) throw new LoginBindingError();
 
@@ -428,14 +489,45 @@ async function redeem(
   const claims = response.claims();
   const sub = claims?.sub;
   if (!sub) throw new Error('oidc: ID token has no subject');
-  if (pending.reauthAfter !== undefined) {
-    const authTime = claims?.auth_time;
-    if (typeof authTime !== 'number' || authTime < pending.reauthAfter - AUTH_TIME_SKEW_SECONDS) {
-      throw new StaleSignInError();
-    }
-  }
+  const returnTo = safeReturnTo(pending.returnTo);
+  const tokens = toTokens(response);
 
-  return { tokens: toTokens(response), sub, returnTo: safeReturnTo(pending.returnTo) };
+  // X-C06. A fresh sign-in must come from after the login began; any other login from within the idle limit.
+  const fresh = pending.reauthAfter !== undefined;
+  const notBefore =
+    pending.reauthAfter !== undefined
+      ? pending.reauthAfter - AUTH_TIME_SKEW_SECONDS
+      : nowSeconds() - IDLE_SECONDS - AUTH_TIME_SKEW_SECONDS;
+  // A plain login goes back for the password; a fresh one that still is not fresh is an error, so it cannot loop.
+  const refuse = (): Error =>
+    fresh ? new StaleSignInError() : new IdleSignInError(idleSignInLocation(returnTo));
+  const authTime = claims?.auth_time;
+  // Before the API call: an obviously idle sign-in needs no network round trip.
+  if (typeof authTime !== 'number' || authTime < notBefore) throw refuse();
+
+  // A one-time code alone moves auth_time, so the API reads when the first factor itself was checked.
+  if (tokens.idToken === undefined) throw new SignInRejectedError('no_id_token');
+  let check: { result: 'fresh' | 'stale' | 'rejected' | 'unknown'; reason?: string | undefined };
+  try {
+    check = await checkSignIn(tokens.accessToken, tokens.idToken, notBefore);
+  } catch (err) {
+    if (isTenancyRefusal(err)) {
+      // X-C06 Q1 (lead ruling): /v1/me refuses this caller too, so the callback shows /no-access without a session.
+      // The callback refuses the sign-in if /v1/me grants access after all.
+      console.warn(JSON.stringify({ event: 'auth.password_check_skipped', reason: 'no_access' }));
+      return { tokens, sub, returnTo, passwordCheckSkipped: true };
+    }
+    check = { result: 'rejected', reason: 'request_failed' };
+  }
+  if (check.result === 'stale') throw refuse();
+  // R-20: fail closed.
+  if (check.result === 'rejected') throw new SignInRejectedError(check.reason ?? 'none');
+  if (check.result === 'unknown') {
+    console.warn(
+      JSON.stringify({ event: 'auth.password_check_unknown', reason: check.reason ?? 'none' }),
+    );
+  }
+  return { tokens, sub, returnTo };
 }
 
 // ---------------------------------------------------------------------------------------------
