@@ -90,4 +90,22 @@ describe('renderTemplateBlocks', () => {
       },
     ]);
   });
+
+  it('mixed text is escaped and rich values become plain', () => {
+    const [block] = renderTemplateBlocks(
+      withBlocks([
+        {
+          key: 'intro',
+          title: '',
+          body: 'Dear {{customer.legal_name}}: {{quotation.scope}}',
+          shown: true,
+        },
+      ]),
+      { 'customer.legal_name': '<script>x</script> Ltd', 'quotation.scope': '<p>Install</p>' },
+    );
+    expect(block?.html).toContain('&lt;script&gt;');
+    expect(block?.html).toContain('Install');
+    expect(block?.html).not.toContain('<script>');
+    expect(block?.html).not.toContain('<p>Install</p>');
+  });
 });
