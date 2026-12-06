@@ -336,3 +336,25 @@ test('an unknown flag or a relative results folder is refused before docker runs
     assert.equal(r.calls.length, 0);
   }
 });
+
+// ---- --pitr (D4) -----------------------------------------------------------------------------------------------
+
+// The docker call that runs the INNER restore script in the restore-drill service.
+const innerCall = (r) =>
+  r.calls.find(
+    (a) => a.includes('restore-drill') && a.some((x) => x.includes('pgbackrest --stanza=bos')),
+  );
+
+test('--pitr writes two more rows around a target time and restores to that time', () => {
+  const r = runDrill(['--pitr']);
+  assert.equal(r.status, 0, r.stderr);
+  const inserts = r.calls.filter((a) =>
+    a.some((x) => x.includes('INSERT INTO ops.restore_canary')),
+  );
+  assert.equal(inserts.length, 3);
+  const inner = innerCall(r);
+  assert.ok(inner, 'the drill ran INNER');
+  assert.ok(inner.includes('PITR_TARGET=2026-12-07 04:00:01.000000+00'), inner.join(' '));
+  assert.ok(inner.at(-1).includes('--type=time'));
+  assert.match(lastLine(r.stdout), /^\{"result":"pass","rto_seconds":\d+,"pitr":true\}$/);
+});
