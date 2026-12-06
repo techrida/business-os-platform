@@ -34,6 +34,7 @@ import { DB, type Db } from '../../platform/db/db.module';
 import { systemActor, withTx } from '../../platform/db/tx';
 import { EVIDENCE_OWNER_TYPE } from '../../platform/documents/evidence-document';
 import { STORAGE_ADAPTER, type StorageAdapter } from '../../platform/documents/storage.adapter';
+import { TenantRunner } from '../../platform/db/tenant-run';
 
 export const EVIDENCE_SWEEP_QUEUE = 'evidence.sweep';
 export const EVIDENCE_SWEEP_JOB = 'evidence.sweep';
@@ -239,7 +240,10 @@ export class EvidenceSweeper {
 
 @Processor(EVIDENCE_SWEEP_QUEUE)
 export class EvidenceSweepProcessor extends WorkerHost {
-  constructor(private readonly sweeper: EvidenceSweeper) {
+  constructor(
+    private readonly sweeper: EvidenceSweeper,
+    private readonly tenants: TenantRunner,
+  ) {
     super();
   }
 

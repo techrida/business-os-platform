@@ -6,6 +6,7 @@ import { Injectable, Module, type OnApplicationBootstrap } from '@nestjs/common'
 import { type Job, Queue } from 'bullmq';
 
 import { VendorKycExpiryService, VendorsWorkerModule } from './vendor-kyc-expiry.service';
+import { TenantRunner } from '../../platform/db/tenant-run';
 
 export const VENDOR_KYC_EXPIRY_QUEUE = 'vendors.kyc-expiry';
 export const VENDOR_KYC_EXPIRY_JOB = 'vendors.kyc-expiry.run';
@@ -15,7 +16,10 @@ export const VENDOR_KYC_EXPIRY_TZ = 'Asia/Kathmandu';
 
 @Processor(VENDOR_KYC_EXPIRY_QUEUE)
 export class VendorKycExpiryProcessor extends WorkerHost {
-  constructor(private readonly expiry: VendorKycExpiryService) {
+  constructor(
+    private readonly expiry: VendorKycExpiryService,
+    private readonly tenants: TenantRunner,
+  ) {
     super();
   }
 

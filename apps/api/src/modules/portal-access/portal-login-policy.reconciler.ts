@@ -29,6 +29,7 @@ import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
 
 import type { AuditService } from '../../platform/audit/audit.service';
 import type { Db, DbTransaction } from '../../platform/db/db.module';
+import { TenantRunner } from '../../platform/db/tenant-run';
 import { type Actor, systemActor, type TxScope } from '../../platform/db/tx';
 import {
   type ZitadelAdminClient,
@@ -97,6 +98,7 @@ export class PortalLoginPolicyReconciler implements OnApplicationBootstrap {
     @Inject(LOGIN_POLICY_TX) private readonly runTx: RunInTx,
     @Inject(LOGIN_POLICY_AUDIT) private readonly audit: LoginPolicyAudit,
     @Inject(LOGIN_POLICY_ZITADEL) private readonly zitadel: LoginPolicyZitadel,
+    private readonly tenants: TenantRunner,
   ) {}
 
   /** Starts the run and returns at once: boot never waits for ZITADEL, and a failed run never crashes the worker. */

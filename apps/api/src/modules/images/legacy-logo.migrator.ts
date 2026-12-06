@@ -37,6 +37,7 @@ import {
 import { sql } from 'drizzle-orm';
 
 import { DB, type Db } from '../../platform/db/db.module';
+import { TenantRunner } from '../../platform/db/tenant-run';
 import { systemActor, withTx, type TxScope } from '../../platform/db/tx';
 import { DocumentsService } from '../../platform/documents/documents.service';
 import { SettingsService } from '../../platform/settings/settings.service';
@@ -128,6 +129,7 @@ export class LegacyLogoMigrator implements OnApplicationBootstrap {
     @Inject(DocumentsService) private readonly documents: LegacyLogoDocuments,
     @Inject(SettingsService) private readonly settings: LegacyLogoSettings,
     @Inject(LEGACY_LOGO_STORE) private readonly store: LegacyLogoStore,
+    private readonly tenants: TenantRunner,
   ) {}
 
   /** Starts the run and returns at once: boot never waits for it, and a failed run never crashes the API. */

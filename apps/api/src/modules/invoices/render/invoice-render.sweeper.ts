@@ -107,6 +107,7 @@ import {
   toInvoiceRenderView,
   type InvoiceViewInput,
 } from './invoice-view';
+import { TenantRunner } from '../../../platform/db/tenant-run';
 
 export { INVOICE_RENDER_ONE_JOB, INVOICE_RENDER_QUEUE } from './invoice-render.nudge';
 export const INVOICE_RENDER_SWEEP_JOB = 'invoice.render.sweep';
@@ -909,7 +910,10 @@ export function drizzleInvoiceRenderStore(db: Db): RenderStore {
 
 @Processor(INVOICE_RENDER_QUEUE)
 export class InvoiceRenderProcessor extends WorkerHost {
-  constructor(private readonly sweeper: InvoiceRenderSweeper) {
+  constructor(
+    private readonly sweeper: InvoiceRenderSweeper,
+    private readonly tenants: TenantRunner,
+  ) {
     super();
   }
 

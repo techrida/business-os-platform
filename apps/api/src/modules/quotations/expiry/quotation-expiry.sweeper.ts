@@ -50,6 +50,7 @@ import type { AuditService } from '../../../platform/audit/audit.service';
 import type { Db, DbTransaction } from '../../../platform/db/db.module';
 import { type Actor, systemActor, type TxScope } from '../../../platform/db/tx';
 import type { NotifyService } from '../../../platform/notify/notify.service';
+import { TenantRunner } from '../../../platform/db/tenant-run';
 
 export const QUOTATION_EXPIRY_QUEUE = 'quotation.expiry';
 export const QUOTATION_EXPIRY_SWEEP_JOB = 'quotation.expiry.sweep';
@@ -473,7 +474,10 @@ export function drizzleExpiryStore(db: Db): ExpiryStore {
 
 @Processor(QUOTATION_EXPIRY_QUEUE)
 export class QuotationExpiryProcessor extends WorkerHost {
-  constructor(private readonly sweeper: QuotationExpirySweeper) {
+  constructor(
+    private readonly sweeper: QuotationExpirySweeper,
+    private readonly tenants: TenantRunner,
+  ) {
     super();
   }
 

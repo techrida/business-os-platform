@@ -79,6 +79,7 @@ import { QUOTATION_RENDER_ONE_JOB, QUOTATION_RENDER_QUEUE } from './quotation-re
 import { filledVersion } from '../../invoices/render/render-failures';
 import { RenderOneJobSchema } from './render-nudge';
 import { MAX_RENDER_ATTEMPTS, nextRetryPauseMs, RENDER_GIVEN_UP_ACTION } from './render-retry';
+import { TenantRunner } from '../../../platform/db/tenant-run';
 
 export { QUOTATION_RENDER_ONE_JOB, QUOTATION_RENDER_QUEUE } from './quotation-render.nudge';
 export const QUOTATION_RENDER_SWEEP_JOB = 'quotation.render.sweep';
@@ -774,7 +775,10 @@ export function drizzleRenderStore(db: Db): RenderStore {
 
 @Processor(QUOTATION_RENDER_QUEUE)
 export class QuotationRenderProcessor extends WorkerHost {
-  constructor(private readonly sweeper: QuotationRenderSweeper) {
+  constructor(
+    private readonly sweeper: QuotationRenderSweeper,
+    private readonly tenants: TenantRunner,
+  ) {
     super();
   }
 

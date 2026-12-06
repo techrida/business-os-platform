@@ -7,6 +7,7 @@ import { type Job, Queue } from 'bullmq';
 
 import { OUTBOX_DRAIN_JOB, OUTBOX_QUEUE } from './notify.constants';
 import { OutboxDrainer } from './outbox.drainer';
+import { TenantRunner } from '../db/tenant-run';
 
 /** The backstop schedule. NotifyService.nudge() adds an extra job right after a commit for low latency. */
 export const OUTBOX_DRAIN_SCHEDULER_ID = 'outbox.drain.every-5s';
@@ -17,7 +18,10 @@ export const OUTBOX_DRAIN_EVERY_MS = 5000;
 export class OutboxProcessor extends WorkerHost {
   private readonly logger = new Logger(OutboxProcessor.name);
 
-  constructor(private readonly drainer: OutboxDrainer) {
+  constructor(
+    private readonly drainer: OutboxDrainer,
+    private readonly tenants: TenantRunner,
+  ) {
     super();
   }
 

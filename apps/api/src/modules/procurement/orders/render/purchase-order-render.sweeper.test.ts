@@ -19,6 +19,7 @@ import {
   type RenderStore,
 } from './purchase-order-render.sweeper';
 import { PurchaseOrderNotRenderableError } from './purchase-order-view';
+import { fakeTenantRunner } from '../../../../platform/db/test/fake-tenant-runner';
 
 const NOW = new Date('2026-11-09T06:00:00.000Z');
 const TX = { marker: 'tx' } as unknown as DbTransaction;
@@ -551,7 +552,10 @@ describe('PurchaseOrderRenderSweeper.renderNow and the purchase-order.render.one
 
   it('routes purchase-order.render.one to renderNow with the job data, refuses bad data and unknown jobs', async () => {
     const renderNow = vi.fn(() => Promise.resolve([]));
-    const processor = new PurchaseOrderRenderProcessor({ renderNow } as never);
+    const processor = new PurchaseOrderRenderProcessor(
+      { renderNow } as never,
+      fakeTenantRunner().runner,
+    );
     const data = {
       tenantId: '00000000-0000-4000-8000-0000000000a1',
       organizationId: '00000000-0000-4000-8000-0000000000b1',

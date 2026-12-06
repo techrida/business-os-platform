@@ -13,6 +13,7 @@ import { DB, type Db } from '../../platform/db/db.module';
 import { systemActor, withTx } from '../../platform/db/tx';
 import { APPROVALS_CLOCK, ApprovalsAudit, ApprovalsNotify, type Clock } from './ports';
 import { ApprovalsService, stepSpecOf } from './requests.service';
+import { TenantRunner } from '../../platform/db/tenant-run';
 
 export const APPROVALS_QUEUE = 'approvals';
 export const SLA_JOB = 'approvals.sla';
@@ -188,7 +189,10 @@ export class ApprovalsSlaService {
 
 @Processor(APPROVALS_QUEUE)
 export class ApprovalsSlaProcessor extends WorkerHost {
-  constructor(private readonly sla: ApprovalsSlaService) {
+  constructor(
+    private readonly sla: ApprovalsSlaService,
+    private readonly tenants: TenantRunner,
+  ) {
     super();
   }
 

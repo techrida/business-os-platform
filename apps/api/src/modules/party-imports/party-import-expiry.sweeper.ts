@@ -17,6 +17,7 @@ import { and, asc, eq, lt } from 'drizzle-orm';
 import { AuditService } from '../../platform/audit/audit.service';
 import { DB, type Db } from '../../platform/db/db.module';
 import { systemActor, withTx } from '../../platform/db/tx';
+import { TenantRunner } from '../../platform/db/tenant-run';
 
 export const PARTY_IMPORT_EXPIRY_QUEUE = 'party-import.expiry';
 export const PARTY_IMPORT_EXPIRY_SWEEP_JOB = 'party-import.expiry.sweep';
@@ -134,7 +135,10 @@ export class PartyImportExpirySweeper {
 
 @Processor(PARTY_IMPORT_EXPIRY_QUEUE)
 export class PartyImportExpiryProcessor extends WorkerHost {
-  constructor(private readonly sweeper: PartyImportExpirySweeper) {
+  constructor(
+    private readonly sweeper: PartyImportExpirySweeper,
+    private readonly tenants: TenantRunner,
+  ) {
     super();
   }
 

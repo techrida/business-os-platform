@@ -140,7 +140,7 @@ export class OutboxDrainer {
     private readonly notify?: DeadLetterNotifier,
   ) {}
 
-  async drainOnce(): Promise<DrainResult> {
+  async drainOnce(tenantId?: string): Promise<DrainResult> {
     const now = this.clock();
 
     // No bos.* settings here: app.outbox has no audit trigger (it is rewritten on every retry), so this

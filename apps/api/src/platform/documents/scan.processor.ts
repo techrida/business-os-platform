@@ -22,6 +22,7 @@ import type { Job, Queue } from 'bullmq';
 
 import type { DocumentsScanMode } from '../config/config';
 import { DB, type Db } from '../db/db.module';
+import { TenantRunner } from '../db/tenant-run';
 import { systemActor, withTx } from '../db/tx';
 import { ClamdClient } from './clamd.client';
 import {
@@ -463,6 +464,8 @@ export class ScanSweepProcessor extends WorkerHost {
     @Optional() @Inject(DOCS_SCAN_MODE) private readonly scanMode: DocumentsScanMode = 'clamav',
     // Needed only with the scan off, for the `document.scanned` audit of an unscanned finish.
     @Optional() @Inject(AUDIT_PORT) private readonly audit: AuditPort | null = null,
+    // Optional for the same reason; process() refuses to sweep without it (one pass per tenant).
+    @Optional() @Inject(TenantRunner) private readonly tenants: TenantRunner | null = null,
   ) {
     super();
     if (scanMode === 'off' && audit === null) {

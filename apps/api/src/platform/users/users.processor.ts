@@ -6,6 +6,7 @@ import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import { type Job, Queue } from 'bullmq';
 
+import { TenantRunner } from '../db/tenant-run';
 import { UserLocks } from './user-locks';
 import { UserMirror } from './user-mirror';
 import {
@@ -25,6 +26,7 @@ export class UsersProcessor extends WorkerHost {
   constructor(
     private readonly mirror: UserMirror,
     private readonly locks: UserLocks,
+    private readonly tenants: TenantRunner,
   ) {
     super();
   }

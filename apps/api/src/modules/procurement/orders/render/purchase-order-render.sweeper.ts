@@ -99,6 +99,7 @@ import {
   toPurchaseOrderRenderView,
   type PurchaseOrderViewInput,
 } from './purchase-order-view';
+import { TenantRunner } from '../../../../platform/db/tenant-run';
 
 export { PO_RENDER_ONE_JOB, PO_RENDER_QUEUE } from './purchase-order-render.nudge';
 export const PO_RENDER_SWEEP_JOB = 'purchase-order.render.sweep';
@@ -737,7 +738,10 @@ export function drizzlePurchaseOrderRenderStore(db: Db): RenderStore {
 
 @Processor(PO_RENDER_QUEUE)
 export class PurchaseOrderRenderProcessor extends WorkerHost {
-  constructor(private readonly sweeper: PurchaseOrderRenderSweeper) {
+  constructor(
+    private readonly sweeper: PurchaseOrderRenderSweeper,
+    private readonly tenants: TenantRunner,
+  ) {
     super();
   }
 
