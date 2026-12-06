@@ -143,3 +143,26 @@ test('grants are existence-aware and checked after migration', () => {
   assert.ok(script.includes('STEP=role-grants\n') || script.includes('STEP=role-grants;') || script.includes('STEP=role-grants '));
   assert.ok(script.includes('STEP=role-grants-final'));
 });
+
+test('readiness is judged from the API health log: db and valkey up, nothing but jwks down', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const code = script.match(/^HEALTH_LOG_JS='([\s\S]*?)'$/m);
+  assert.ok(code, 'HEALTH_LOG_JS is defined');
+  const line = (result) =>
+    JSON.stringify({ level: 'error', msg: `Health Check has failed! ${JSON.stringify(result)}` });
+  const up = { status: 'up' };
+  const jwksDown = { status: 'down', message: 'signing keys not loaded yet' };
+  const judge = (input) => spawnSync(process.execPath, ['-e', code[1]], { input, encoding: 'utf8' }).status;
+  assert.equal(judge(line({ db: up, valkey: up, jwks: jwksDown })), 0);
+  assert.equal(judge(`${line({ db: { status: 'down' }, valkey: up, jwks: jwksDown })}\n`), 1, 'db down');
+  assert.equal(judge(line({ db: up, valkey: { status: 'down' }, jwks: jwksDown })), 1, 'valkey down');
+  assert.equal(judge(line({ db: up, valkey: up, jwks: jwksDown, other: { status: 'down' } })), 1, 'other down');
+  assert.equal(judge(line({ valkey: up, jwks: jwksDown })), 1, 'db missing');
+  assert.equal(judge('{"level":"info","msg":"started"}\n'), 1, 'no health line');
+  assert.equal(judge('{"level":"error","msg":"Health Check has failed! {not json"}\n'), 1, 'bad JSON');
+  // The newest line decides.
+  assert.equal(
+    judge(`${line({ db: up, valkey: up, jwks: jwksDown })}\n${line({ db: { status: 'down' }, valkey: up })}\n`),
+    1,
+  );
+});
