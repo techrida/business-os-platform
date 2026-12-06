@@ -19,9 +19,31 @@ import { DocumentRenderRegistry } from './document-render.registry';
 @Processor(DOCUMENT_RENDER_QUEUE, { concurrency: DOCUMENT_RENDER_JOB_CONCURRENCY })
 export class DocumentRenderProcessor extends WorkerHost {
   private readonly log = new Logger(DocumentRenderProcessor.name);
+  /** The last job of each kind in this process; the next job of that kind starts after it. */
+  private readonly tails = new Map<DocumentRenderKind, Promise<void>>();
 
   constructor(private readonly registry: DocumentRenderRegistry) {
     super();
+  }
+
+  /**
+   * Runs fn after every earlier job of this kind has finished. The old per-type queues ran one job at a time; keeping
+   * that per kind means a document's sweep and its nudge never render it at once (two overlapping failures would
+   * count two retry attempts), while a nudge of one kind still starts during another kind's sweep.
+   */
+  private async oneAtATime<T>(kind: DocumentRenderKind, fn: () => Promise<T>): Promise<T> {
+    const previous = this.tails.get(kind) ?? Promise.resolve();
+    let release!: () => void;
+    const done = new Promise<void>((resolve) => (release = resolve));
+    const tail = previous.then(() => done);
+    this.tails.set(kind, tail);
+    await previous;
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (this.tails.get(kind) === tail) this.tails.delete(kind);
+    }
   }
 
   async process(job: Job): Promise<void> {
@@ -30,7 +52,7 @@ export class DocumentRenderProcessor extends WorkerHost {
       const failed: DocumentRenderKind[] = [];
       for (const handler of this.registry.registered()) {
         try {
-          await handler.sweep();
+          await this.oneAtATime(handler.kind, () => handler.sweep());
         } catch (error) {
           // The kind and the error's name only: a render error message can carry customer data.
           const name = error instanceof Error ? error.name : 'error';
@@ -47,7 +69,8 @@ export class DocumentRenderProcessor extends WorkerHost {
     }
     if (job.name === DOCUMENT_RENDER_ONE_JOB) {
       const { kind, tenantId, organizationId, id } = DocumentRenderJobSchema.parse(job.data);
-      await this.registry.get(kind).renderNow({ tenantId, organizationId }, id);
+      const handler = this.registry.get(kind);
+      await this.oneAtATime(kind, () => handler.renderNow({ tenantId, organizationId }, id));
       return;
     }
     throw new Error('Unknown document render job: ' + job.name);
