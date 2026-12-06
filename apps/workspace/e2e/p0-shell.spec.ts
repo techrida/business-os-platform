@@ -89,7 +89,7 @@ test('P0 shell keeps its fixed edges and exposes real session facts without hydr
 
   await test.step('menu search only returns destinations the user can open', async () => {
     const nav = page.getByRole('navigation', { name: 'Main', exact: true });
-    const search = page.getByRole('searchbox', { name: 'Search menu' });
+    const search = page.getByRole('searchbox', { name: 'Search', exact: true });
     await search.fill('Department');
     await expect(nav.getByText('No matching pages')).toBeVisible();
     await search.fill('Settings');
