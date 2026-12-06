@@ -124,7 +124,7 @@ export default async function RfqPage({
   const { id } = await params;
   if (!isGuid(id)) notFound();
   const session = await requireStaffSession(`/procurement/rfqs/${id}`);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
   const sp = await searchParams;
   const self = `/procurement/rfqs/${encodeURIComponent(id)}`;
 
@@ -185,6 +185,7 @@ export default async function RfqPage({
     allowed,
   );
 
+  const numberSystems = await numberSystemsRead;
   const facts: Fact[] = [
     {
       key: 'pr',

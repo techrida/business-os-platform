@@ -281,7 +281,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   if (!UUID.test(id)) notFound();
   const session = await requireStaffSession(`/leads/${id}`);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
 
   const [leadResult, plannedResult, loggedResult, historyResult, peopleResult] =
     await Promise.allSettled([
@@ -359,6 +359,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const reasonLabel = lead.lostReason?.label ?? lead.stageReason;
   const hasReasonDetail = Boolean(reasonLabel || lead.stageNote);
 
+  const numberSystems = await numberSystemsRead;
   return (
     <Page className={styles.detail}>
       <Breadcrumb items={[{ label: 'Leads', href: '/leads' }, { label: lead.number }]} />
