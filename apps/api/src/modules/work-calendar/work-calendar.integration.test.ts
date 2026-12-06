@@ -164,4 +164,21 @@ describe('WorkCalendarService', () => {
       expect(changes()).toEqual([{ kind: 'weekend_rule', from: '2027-01-01', to: null }]);
     });
   });
+
+  it('employee counts need a gender lookup; with one, audience holidays apply', async () => {
+    const scope = await newEntity();
+    current.scope = scope;
+    await holidaysSvc.create(
+      { holidayDate: '2026-12-08', name: 'Women Day', kind: 'public', audience: 'female', halfDay: false },
+      randomUUID(),
+    );
+    const count = () =>
+      withTx(db, scope, systemActor('test'), (tx) =>
+        calendar.workingDaysBetween(tx, scope, '2026-12-06', '2026-12-12', { employeeId: randomUUID() }),
+        READ_TX,
+      );
+    await expect(count()).rejects.toMatchObject({ status: 400 });
+    calendar.registerGenderLookup({ genderOf: async () => 'female' });
+    expect((await count()).days).toBe('5.00');
+  });
 });
