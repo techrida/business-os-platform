@@ -11,6 +11,7 @@
   "e2e/p7/platform/live-badge.spec.ts": 90,
   "e2e/p7/platform/memo-workflow-name.spec.ts": 45,
   "e2e/p7/platform/menu.spec.ts": 90,
+  "e2e/p7/platform/outbound-switches.spec.ts": 60,
   "e2e/p7/platform/p7-fixtures.spec.ts": 15,
   "e2e/p7/platform/pwa.spec.ts": 60,
   "e2e/p7/platform/sample.spec.ts": 20,
