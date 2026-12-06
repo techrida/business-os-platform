@@ -997,6 +997,27 @@
       "breakpoints": true
     },
     {
+      "idx": 306,
+      "version": "7",
+      "when": 1783000001306,
+      "tag": "0306_webhook_subscriptions",
+      "breakpoints": true
+    },
+    {
+      "idx": 307,
+      "version": "7",
+      "when": 1783000001307,
+      "tag": "0307_webhook_deliveries",
+      "breakpoints": true
+    },
+    {
+      "idx": 311,
+      "version": "7",
+      "when": 1783000001311,
+      "tag": "0311_idempotency_keys_retention",
+      "breakpoints": true
+    },
+    {
       "idx": 316,
       "version": "7",
       "when": 1783000001316,
@@ -1088,6 +1109,13 @@
       "breakpoints": true
     },
     {
+      "idx": 705,
+      "version": "7",
+      "when": 1783000001705,
+      "tag": "0705_vendor_contacts_primary_backfill",
+      "breakpoints": true
+    },
+    {
       "idx": 715,
       "version": "7",
       "when": 1783000001715,
@@ -1106,6 +1134,20 @@
       "version": "7",
       "when": 1783000001855,
       "tag": "0855_report_views_pipeline_quotations",
+      "breakpoints": true
+    },
+    {
+      "idx": 865,
+      "version": "7",
+      "when": 1783000001865,
+      "tag": "0865_document_templates",
+      "breakpoints": true
+    },
+    {
+      "idx": 866,
+      "version": "7",
+      "when": 1783000001866,
+      "tag": "0866_document_templates_default_rows",
       "breakpoints": true
     }
   ]

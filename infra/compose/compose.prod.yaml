@@ -248,6 +248,8 @@ services:
     pull_policy: never
   api:
     <<: *restart
+    # Docker's init takes PID 1, so Node is its child and the event loop watchdog's SIGKILL can end it (R-85).
+    init: true
     image: bos/api:${BOS_IMAGE_TAG:-dev}
     pull_policy: never
     deploy:
@@ -286,6 +288,8 @@ services:
       - *prod-ca-mount
   worker:
     <<: *restart
+    # Docker's init takes PID 1, so Node is its child and the event loop watchdog's SIGKILL can end it (R-85).
+    init: true
     image: bos/api:${BOS_IMAGE_TAG:-dev}
     pull_policy: never
     deploy:

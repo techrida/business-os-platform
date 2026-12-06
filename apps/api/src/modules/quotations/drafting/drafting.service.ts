@@ -19,6 +19,7 @@ import {
   canCancelQuotation,
   canReviseQuotation,
   type CreateQuotationBody,
+  DEFAULT_ROWS,
   type DocumentVersionStatus,
   isQuotationEditable,
   QUOTATION_REVISION_RULES,
@@ -71,10 +72,11 @@ import { AuthzService, scopeWhereFor } from '../../../platform/authz/authz.servi
 import { can, type Principal, type ResourceRef } from '../../../platform/authz/can';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../../platform/db/idempotency';
-import { NO_LIMIT, type Reader, searchPage } from '../../../platform/list';
+import { type Reader, searchPage } from '../../../platform/list';
 import { withTx, type Actor, type TxScope, READ_ONLY } from '../../../platform/db/tx';
 import { CurrencyEnabledService } from '../../../platform/settings/currency-enabled';
 import { NumberingService } from '../../../platform/settings/numbering.service';
+import { assertQuotationTemplateUsable } from '../../document-templates/template-read';
 import { draftReachPrincipal } from '../../opportunities/quotation-draft-reach';
 import { quotationRef } from '../preview/quotation-preview.service';
 import { personNames } from '../../../platform/users/person-names';
@@ -392,6 +394,10 @@ export class DraftingService {
       .returning({ id: quotations.id });
     const quotationId = quotation!.id;
 
+    // Only a published quotation template of this entity; the FK alone would turn a bad id into a 500.
+    if (typeof body.templateId === 'string') {
+      await assertQuotationTemplateUsable(tx, scope, body.templateId);
+    }
     const [version] = await tx
       .insert(quotationVersions)
       .values({
@@ -479,7 +485,7 @@ export class DraftingService {
   ): Promise<{ rows: QuotationListItem[]; total: number }> {
     const { scope, actor, principal } = this.caller.current();
     this.assertStaff(principal);
-    const { status, limit = NO_LIMIT, offset = 0 } = query;
+    const { status, limit = DEFAULT_ROWS, offset = 0 } = query;
     const where = and(
       scopeWhereFor(principal, quotations, 'quotation.read'),
       status?.length ? inArray(quotationVersions.status, status) : undefined,
@@ -888,6 +894,9 @@ export class DraftingService {
     }
     if (typeof patch.paymentTermId === 'string') {
       await this.assertPaymentTerm(tx, scope.tenantId, patch.paymentTermId);
+    }
+    if (typeof patch.templateId === 'string') {
+      await assertQuotationTemplateUsable(tx, scope, patch.templateId);
     }
 
     // A drafter who may not read costs keeps the stored cost of each line (the DTO the content was merged from is

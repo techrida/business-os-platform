@@ -141,6 +141,9 @@
   "0303_approval_groups_delegations.sql": "135dffbda0f4be0262b807b328b45abfa34c2d21dd3755054da7a7f93b0c7ea7",
   "0304_audit_exports.sql": "5bfe0ead6e68752294d76cdd1b2a4bd1a0b2c432a48ddbdb9141a541d4eb900d",
   "0305_audit_search.sql": "40bc5bbefde1c92db03e665262bab984d11262ef04240708cef4e70ef2796c31",
+  "0306_webhook_subscriptions.sql": "b1c73e7b9838789b6b44c6b67a76f69111f7789c8f525ca038775a881317ee71",
+  "0307_webhook_deliveries.sql": "9c5b1d28bb6bee93906f850b90a6fdc9718d3221738d9a9203c47e391011bb35",
+  "0311_idempotency_keys_retention.sql": "0c8cffe83252a51e039118c2c375c54538f1d85a5735a8397b77dac8ae89da40",
   "0316_platform_founder_permissions.sql": "de88df90ae07225dd9cb718a9bfb7da4d2e1d05b468d65bfa7e9c976e8da8e2f",
   "0317_memo_workflow_name.sql": "6c4e9bd4e0cb216f502b7eb427ca5c7adb96aa420e736442f0cea2dbbf44c501",
   "0340_commercial_permission_grants.sql": "6ba80a3a1f285fa231f3404532338d297ce1de2c327393bf75aa63ab02802735",
@@ -154,7 +157,10 @@
   "0700_purchase_request_attachments.sql": "06d898b10fc04f22add673ca9b5f45860a1a6accbc56208fb3a605673f162f54",
   "0701_purchase_request_project_fk.sql": "b74e5fc73b44d765547c98e7d45adbf7432a6561f3f07e5a163a36ee89da933c",
   "0702_emergency_review_workflow_all.sql": "4ba8e999af377db91a8bdd0a4f47d5714f21b78af0a4e4af51fb46b95c89f7b3",
+  "0705_vendor_contacts_primary_backfill.sql": "dc0cc16a0f03f81b367bb8108ae43abc8c7b6ee6cd3ca672ae562460edabda3b",
   "0715_catalog_categories_items.sql": "b9aacf9b9f3d201fdf9e25a06cb1c9e65b8b0cfa0a2c911c98f8543eae481fa6",
   "0716_catalog_item_prices.sql": "0466c8abf0236d8536454758d28344696b106fd3fce7dad75960aa0021fc855e",
-  "0855_report_views_pipeline_quotations.sql": "6972e1c8043f316ca75d5021c7974d026ef1112870a795da6c3e79d54da37b60"
+  "0855_report_views_pipeline_quotations.sql": "6972e1c8043f316ca75d5021c7974d026ef1112870a795da6c3e79d54da37b60",
+  "0865_document_templates.sql": "a2239d07c3abf906581755c9c620f5b01eda987f1ef6918c78f6407f2843f568",
+  "0866_document_templates_default_rows.sql": "51773ca1d95252f4b3e6191b7f4938dca4160d51d8c93ace391dd0cc5a6b6899"
 }

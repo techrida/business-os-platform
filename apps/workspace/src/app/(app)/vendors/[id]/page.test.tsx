@@ -37,6 +37,7 @@ vi.mock('../actions', () => ({
   decideBankAction: vi.fn(),
   grantPortalAction: vi.fn(),
   lifecycleAction: vi.fn(),
+  makePrimaryContactAction: vi.fn(),
   proposeBankAction: vi.fn(),
 }));
 const api = vi.hoisted(() => ({
@@ -230,5 +231,24 @@ describe('vendor detail: long lists are capped with View all', () => {
     const doc = await render();
     expect(doc.body.textContent).not.toContain('View all');
     expect(card(doc, 'Contacts')!.querySelectorAll('tbody tr')).toHaveLength(3);
+  });
+});
+
+describe('vendor detail: the primary contact', () => {
+  it('marks the primary contact and offers Make primary on the others to a writer', async () => {
+    api.listVendorContacts.mockResolvedValue([1, 2].map(contact));
+    const doc = await render();
+    const rows = [...card(doc, 'Contacts')!.querySelectorAll('tbody tr')];
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.textContent).toContain('Primary contact');
+    expect(rows[1]!.textContent).not.toContain('Primary contact');
+    expect(buttons(rows[0]!, 'Make primary')).toHaveLength(0);
+    expect(buttons(rows[1]!, 'Make primary')).toHaveLength(1);
+    expect(doc.body.textContent).not.toContain('Main contact');
+
+    session.roles = ['finance'];
+    const readerDoc = await render();
+    expect(readerDoc.body.textContent).toContain('Primary contact');
+    expect(buttons(readerDoc, 'Make primary')).toHaveLength(0);
   });
 });

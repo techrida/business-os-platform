@@ -24,7 +24,13 @@
 // integration test against a real database.
 import { createHash } from 'node:crypto';
 
-import { defaultPortalDisplay, type DocumentStyleSnapshot } from '@bos/contracts';
+import {
+  builtInQuotationTemplate,
+  defaultPortalDisplay,
+  type DocumentStyleSnapshot,
+  type TemplateSnapshot,
+  TemplateSnapshotSchema,
+} from '@bos/contracts';
 import {
   customerContacts,
   customers,
@@ -66,6 +72,7 @@ import {
   IssuerIncompleteError,
   parseStoredDocumentStyle,
 } from './issuer';
+import { quotationTemplateFor } from '../../document-templates/template-read';
 import { renderQuotationHtml } from './quotation-html';
 import { filledVersion } from '../../invoices/render/render-failures';
 import { MAX_RENDER_ATTEMPTS, nextRetryPauseMs, RENDER_GIVEN_UP_ACTION } from './render-retry';
@@ -109,6 +116,8 @@ export type RenderSource = Omit<CustomerViewInput, 'issuer' | 'renderedScanClean
   issuerLegalName: string;
   /** The version's stored `document_style` as read (unchecked); null until its first render captured it. */
   documentStyle: unknown;
+  /** Stored template_snapshot (unchecked); null until the first render. */
+  templateSnapshot: unknown;
 };
 
 export interface OrphanDocument {
@@ -144,6 +153,18 @@ export interface RenderStore {
     tx: DbTransaction,
     c: RenderCandidate,
     style: DocumentStyleSnapshot,
+  ): Promise<unknown>;
+  /** The snapshot to freeze: the entity default, else null (C11; R-64). */
+  templateFor(
+    tx: DbTransaction,
+    c: RenderCandidate,
+    takenAt: Date,
+  ): Promise<TemplateSnapshot | null>;
+  /** As saveDocumentStyle, for template_snapshot. */
+  saveTemplateSnapshot(
+    tx: DbTransaction,
+    c: RenderCandidate,
+    snapshot: TemplateSnapshot,
   ): Promise<unknown>;
   markRendered(
     tx: DbTransaction,
@@ -290,9 +311,15 @@ export class QuotationRenderSweeper {
     try {
       const source = await this.runTx(scope, actor, (tx) => this.store.load(tx, c), READ_ONLY);
       if (source === undefined) throw new RenderSourceMissingError();
-      const { issuerLegalName, documentStyle: storedStyle, ...rows } = source;
+      const {
+        issuerLegalName,
+        documentStyle: storedStyle,
+        templateSnapshot: storedTemplate,
+        ...rows
+      } = source;
       const issuer = await buildIssuer(this.settings, scope, issuerLegalName);
       const snapshot = await this.documentStyleOf(c, scope, actor, storedStyle);
+      const template = await this.templateSnapshotOf(c, scope, actor, storedTemplate, snapshot);
       // The `render` purpose lets the mapper draw an approved version (a customer cannot see one) as the
       // document that will be sent. The file field stays null: this PDF is not its own attachment. The renderer
       // formats from `snapshot`, never from the view's display, so the display is the default.
@@ -300,7 +327,7 @@ export class QuotationRenderSweeper {
         { ...rows, issuer, renderedScanClean: false, display: defaultPortalDisplay() },
         { purpose: 'render' },
       );
-      const bytes = await this.pdf.htmlToPdf(renderQuotationHtml(view, { snapshot }));
+      const bytes = await this.pdf.htmlToPdf(renderQuotationHtml(view, { snapshot, template }));
       const file = {
         filename: quotationPdfFilename(rows.quotation.number, rows.version.revisionNo),
         declaredMime: 'application/pdf',
@@ -405,6 +432,34 @@ export class QuotationRenderSweeper {
     // Nothing stored and nothing written: the claim was lost to another worker, like markRendered says.
     if (held === null || held === undefined) throw new Error('render claim was lost');
     return parseStoredDocumentStyle(held);
+  }
+
+  /**
+   * The template this version renders with, frozen like the style: one already stored is used as it is (checked
+   * again); otherwise the entity's default template, or the built-in one on the style's layout when the entity has
+   * none, is stored before the render. Read in a read-only transaction and saved in its own, so two racing workers
+   * both render with the one that won.
+   */
+  private async templateSnapshotOf(
+    c: RenderCandidate,
+    scope: TxScope,
+    actor: Actor,
+    stored: unknown,
+    style: DocumentStyleSnapshot,
+  ): Promise<TemplateSnapshot> {
+    if (stored !== null && stored !== undefined) return TemplateSnapshotSchema.parse(stored);
+    const built =
+      (await this.runTx(
+        scope,
+        actor,
+        (tx) => this.store.templateFor(tx, c, this.clock()),
+        READ_ONLY,
+      )) ?? builtInQuotationTemplate(style.style.layout, this.clock().toISOString());
+    const held = await this.runTx(scope, actor, (tx) =>
+      this.store.saveTemplateSnapshot(tx, c, built),
+    );
+    if (held === null || held === undefined) throw new Error('render claim was lost');
+    return TemplateSnapshotSchema.parse(held);
   }
 
   /** Generated documents that never got their bytes (the render crashed between the two steps) are soft-removed. */
@@ -526,6 +581,7 @@ export function drizzleRenderStore(db: Db): RenderStore {
       const [found] = await tx
         .select({
           documentStyle: quotationVersions.documentStyle,
+          templateSnapshot: quotationVersions.templateSnapshot,
           id: quotationVersions.id,
           quotationId: quotationVersions.quotationId,
           revisionNo: quotationVersions.revisionNo,
@@ -555,7 +611,7 @@ export function drizzleRenderStore(db: Db): RenderStore {
         .where(ownVersion(c))
         .limit(1);
       if (found === undefined) return undefined;
-      const { documentStyle, ...version } = found;
+      const { documentStyle, templateSnapshot, ...version } = found;
 
       const [quotation] = await tx
         .select({
@@ -665,6 +721,7 @@ export function drizzleRenderStore(db: Db): RenderStore {
         taxSummary,
         issuerLegalName: issuer.legalName,
         documentStyle,
+        templateSnapshot,
       };
     },
 
@@ -687,6 +744,34 @@ export function drizzleRenderStore(db: Db): RenderStore {
         .where(ownVersion(c))
         .limit(1);
       return row?.documentStyle ?? null;
+    },
+
+    templateFor(tx, c, takenAt) {
+      return quotationTemplateFor(
+        tx,
+        { tenantId: c.tenantId, organizationId: c.organizationId },
+        takenAt,
+      );
+    },
+
+    async saveTemplateSnapshot(tx, c, snapshot) {
+      // Written once, like the style (quotation_versions_template_snapshot_guard, 0865).
+      await tx
+        .update(quotationVersions)
+        .set({ templateSnapshot: snapshot })
+        .where(
+          and(
+            ownVersion(c),
+            eq(quotationVersions.renderState, 'pending'),
+            isNull(quotationVersions.templateSnapshot),
+          ),
+        );
+      const [row] = await tx
+        .select({ templateSnapshot: quotationVersions.templateSnapshot })
+        .from(quotationVersions)
+        .where(ownVersion(c))
+        .limit(1);
+      return row?.templateSnapshot ?? null;
     },
 
     async markRendered(tx, c, rendered, now) {
