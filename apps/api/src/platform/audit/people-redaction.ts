@@ -138,6 +138,11 @@ function imagesOf(event: Pick<AuditEventDto, 'before' | 'after'>): Record<string
   return [event.before, event.after].filter(isObject);
 }
 
+/** The present sides of an audited row: `before` then `after`, each when not null, whatever its shape. */
+function sidesOf(event: Pick<AuditEventDto, 'before' | 'after'>): unknown[] {
+  return [event.before, event.after].filter((v) => v !== null && v !== undefined);
+}
+
 /** One entry per side of an approval-linked event that names a request: the request id, or `undefined` when missing. */
 function approvalRequestIdsOfEvent(
   event: Pick<AuditEventDto, 'entityType' | 'entityId' | 'before' | 'after'>,
@@ -146,10 +151,11 @@ function approvalRequestIdsOfEvent(
     return [event.entityId !== '' ? event.entityId : undefined];
   }
   if (event.entityType === 'approval_steps' || event.entityType === 'approval_actions') {
-    const images = imagesOf(event);
-    if (images.length === 0) return [undefined];
-    return images.map((image) => {
-      const v = image['request_id'];
+    // A side that is not an object names no request: it stays unclassified and the event is withheld.
+    const sides = sidesOf(event);
+    if (sides.length === 0) return [undefined];
+    return sides.map((side) => {
+      const v = isObject(side) ? side['request_id'] : undefined;
       return typeof v === 'string' && v !== '' ? v : undefined;
     });
   }
@@ -186,9 +192,9 @@ export function peopleRecordTypesOf(
   approvalTypes: ApprovalDocumentTypes = NO_APPROVAL_DOCUMENT_TYPES,
 ): readonly string[] | undefined {
   if (event.entityType === 'approval_requests') {
-    const images = imagesOf(event);
-    if (images.length === 0) return undefined;
-    const documentTypes = images.map((image) => image['document_type']);
+    const sides = sidesOf(event);
+    if (sides.length === 0) return undefined;
+    const documentTypes = sides.map((side) => (isObject(side) ? side['document_type'] : undefined));
     if (!documentTypes.every((t): t is string => typeof t === 'string' && t !== ''))
       return undefined;
     return [...new Set(documentTypes)];
@@ -197,7 +203,7 @@ export function peopleRecordTypesOf(
     const documentTypes = approvalRequestIdsOfEvent(event).map((requestId) =>
       requestId === undefined ? undefined : approvalTypes.get(requestId),
     );
-    if (!documentTypes.every((t): t is string => t !== undefined)) return undefined;
+    if (!documentTypes.every((t): t is string => t !== undefined && t !== '')) return undefined;
     return [...new Set(documentTypes)];
   }
   return [event.entityType];
