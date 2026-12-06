@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 
 import { type ArAgingQuery, ArAgingQuerySchema, type ArAgingReport } from '@bos/contracts';
 import { opportunities, partyAccounts } from '@bos/db';
+import { BadRequestException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
@@ -259,5 +260,17 @@ describe('AgingService.report', () => {
     expect(await open('2026-11-25')).toEqual(['100.00']);
     // The invoice is dated 20 November: the day before has nothing.
     expect(await open('2026-11-19')).toEqual([]);
+  });
+
+  it('refuses an as-of date after today', async () => {
+    const refused = await aging.report(h.scopeA, query({ asOf: '2026-12-26' })).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(refused).toBeInstanceOf(BadRequestException);
+    expect((refused as BadRequestException).getStatus()).toBe(400);
+    expect((refused as BadRequestException).getResponse()).toMatchObject({ code: 'as_of_in_future' });
+    const { report } = await aging.report(h.scopeA, query({ asOf: '2026-12-25' }));
+    expect(report.asOf).toBe('2026-12-25');
   });
 });
