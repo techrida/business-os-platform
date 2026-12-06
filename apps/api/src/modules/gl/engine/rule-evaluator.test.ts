@@ -245,3 +245,44 @@ describe('any component set balances or fails once', () => {
     expect(Math.min(posted, failed, unbalanced)).toBeGreaterThan(0);
   });
 });
+
+describe('exception words', () => {
+  it('exception words', () => {
+    expect(exceptionReason('NO_RULE', { eventType: TEST_EVENT, componentKey: 'vat_input' })).toBe(
+      `No posting rule covers vat_input on ${TEST_EVENT}`,
+    );
+    expect(exceptionReason('NO_RULE', { eventType: TEST_EVENT, nothingToPost: 'true' })).toBe(
+      'Nothing to post',
+    );
+    expect(exceptionReason('NO_ACCOUNT', { roleKey: 'vat_output' })).toBe(
+      'The account role vat_output has no account on that date',
+    );
+    expect(
+      exceptionReason('NO_ACCOUNT', { linkPurpose: 'bank', ownerType: 'company_bank_account' }),
+    ).toBe('No bank account is linked for company_bank_account');
+    expect(exceptionReason('NO_ACCOUNT', { linkPurpose: 'bank' })).toBe(
+      'No bank account is linked for this line',
+    );
+    expect(exceptionReason('NO_ACCOUNT', { glAccountId: ACCOUNT_ID })).toBe(
+      'The account on the rule is missing or retired',
+    );
+    expect(exceptionReason('UNBALANCED', { differenceNpr: '0.10' })).toBe(
+      'Debits and credits differ by NPR 0.10',
+    );
+    expect(exceptionReason('PERIOD_CLOSED', { periodName: 'Shrawan 2083' })).toBe(
+      'Shrawan 2083 is hard closed',
+    );
+    expect(exceptionReason('PERIOD_NOT_SET_UP', { accountingDate: '2026-08-17' })).toBe(
+      'No accounting period covers 2026-08-17',
+    );
+    expect(exceptionReason('SOURCE_MISSING', { originalEventId: 'missing' })).toBe(
+      'The document it reverses has no journal yet',
+    );
+    expect(exceptionReason('SOURCE_MISSING', { eventType: 'invoice_issued' })).toBe(
+      'The source document could not be read',
+    );
+    expect(exceptionReason('EXAMPLE_CONFIG', { eventType: TEST_EVENT })).toBe(
+      'Example rules or accounts cannot post to live books',
+    );
+  });
+});
