@@ -25,7 +25,10 @@ describe('readShell', () => {
       '/v1/shell': {
         me: {
           ...finance,
-          permissions: [...(finance.permissions ?? []), { permission: 'future.thing', scope: 'all' }],
+          permissions: [
+            ...(finance.permissions ?? []),
+            { permission: 'future.thing', scope: 'all' },
+          ],
         },
         branding: { displayName: 'Acme', logo: null },
         display: null,
