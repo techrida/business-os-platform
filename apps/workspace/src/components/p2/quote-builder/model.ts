@@ -1,6 +1,7 @@
 // Pure rules shared by the client, server actions and tests. Milestone amounts depend on the
 // server's final total. Pricing itself stays on the server.
 import {
+  type SalesOrderBillingMode,
   type SupplyKind,
   type SupplyType,
   formatPaymentPercentUnits,
@@ -12,6 +13,8 @@ import {
 } from '@bos/contracts';
 import { allocatePaymentSchedule, Dec, plainAmount, roundPaymentShare } from '@bos/locale';
 import { z } from 'zod';
+
+import type { BuilderBillingMode } from './billing-mode-select';
 
 export type Currency = 'NPR' | 'INR' | 'USD';
 
@@ -78,6 +81,8 @@ export interface BuilderValues {
   exclusions: string;
   termsAndConditions: string;
   deliveryTimeline: string;
+  /** P7 C22: a T&M quotation keeps no milestones; its order bills approved hours up to the total. */
+  billingMode: BuilderBillingMode;
   discountMode: DiscountMode;
   discountValue: string;
   lines: LineValues[];
@@ -102,6 +107,7 @@ export function emptyValues(
     exclusions: '',
     termsAndConditions: '',
     deliveryTimeline: '',
+    billingMode: 'schedule',
     discountMode: 'none',
     discountValue: '',
     lines: [],
@@ -349,9 +355,11 @@ export function toContent(
     exclusions: opt(v.exclusions) ?? blank,
     termsAndConditions: opt(v.termsAndConditions) ?? blank,
     deliveryTimeline: opt(v.deliveryTimeline) ?? blank,
+    billingMode: v.billingMode,
     paymentTermId: opt(v.paymentTermId) ?? blank,
+    // A T&M order's schedule is its time budget line, so a T&M quotation keeps no milestones.
     paymentSchedule:
-      v.schedule.length > 0
+      v.billingMode !== 'time_material' && v.schedule.length > 0
         ? v.schedule.map((m) => ({
             label: m.label.trim(),
             percent: milestoneNumber(m.percent),
@@ -396,6 +404,7 @@ export interface VersionLike {
   exclusions: string | null;
   termsAndConditions: string | null;
   deliveryTimeline: string | null;
+  billingMode?: SalesOrderBillingMode | undefined;
   discount: { mode: 'pct' | 'amount'; value: string } | null;
   lines: readonly {
     kind?: SupplyKind | null;
@@ -428,6 +437,7 @@ export function valuesFromVersion(d: VersionLike): BuilderValues {
     exclusions: d.exclusions ?? '',
     termsAndConditions: d.termsAndConditions ?? '',
     deliveryTimeline: d.deliveryTimeline ?? '',
+    billingMode: d.billingMode === 'time_material' ? 'time_material' : 'schedule',
     discountMode: d.discount?.mode ?? 'none',
     discountValue: d.discount?.value ?? '',
     lines: d.lines.map((l, i) => ({

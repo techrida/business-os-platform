@@ -994,6 +994,8 @@ export function QuoteBuilder({
               </Field>
             </div>
             <ScheduleSection
+              billingMode={values.billingMode}
+              onBillingModeChange={set('billingMode')}
               milestones={values.schedule}
               currency={values.currency}
               total={pricedTotal}
