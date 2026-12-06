@@ -3216,8 +3216,11 @@ describe('X-W04 groups, delegations and eligible names', () => {
         expect.objectContaining({ userId, name: expect.any(String), via });
       const snapshot = dto.eligibleSnapshot;
       expect(snapshot?.capturedAt).toBe(T0.toISOString());
-      expect(snapshot?.steps.map((s) => s.seq)).toEqual([1, 2]);
-      const [first, second] = snapshot?.steps ?? [];
+      // test_memo is on version 2 by now ('a new published version affects only new requests'): accountant,
+      // finance, then management.
+      expect(snapshot?.steps.map((s) => s.seq)).toEqual([1, 2, 3]);
+      const [first, second, third] = snapshot?.steps ?? [];
+      expect(third?.eligible).toEqual([person(U.mgmt, 'role')]);
       expect(first?.eligible).toHaveLength(3);
       expect(first?.eligible).toEqual(
         expect.arrayContaining([
