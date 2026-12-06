@@ -79,6 +79,7 @@ export const CROSS_TENANT_PENDING: readonly string[] = [
   '/v1/portal/vendor/purchase-orders',
   '/v1/portal/vendor/quotation-submissions/files/:docId/versions',
   '/v1/portal/vendor/rfqs',
+  '/v1/portal/vendor/rfqs/:id/attachments',
   '/v1/procurement/purchase-orders',
   '/v1/procurement/purchase-orders/:id/versions',
   '/v1/procurement/purchase-requests',
