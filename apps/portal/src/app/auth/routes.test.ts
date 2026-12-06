@@ -744,6 +744,46 @@ describe('GET /auth/callback', () => {
     });
   });
 
+  // Lead ruling on X-C06 Q1: a skipped password check is only for a caller /v1/me also refuses.
+  it('a skipped password check still lands a refused caller on /no-access', async () => {
+    m.completeLogin.mockResolvedValue({
+      tokens,
+      sub: 'u',
+      returnTo: '/orders',
+      passwordCheckSkipped: true,
+    });
+    m.getMe.mockRejectedValue(new ApiError(403, 'GET /v1/me failed with 403'));
+    requestCookies.set(LOGIN_COOKIE, BINDING);
+
+    const res = await call('?code=c&state=s');
+
+    expect(res.headers.get('location')).toBe('https://portal.localhost/no-access');
+    expect(m.createSession).not.toHaveBeenCalled();
+  });
+
+  it('a skipped password check followed by a granted /v1/me never makes a session', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    m.completeLogin.mockResolvedValue({
+      tokens,
+      sub: 'u',
+      returnTo: '/orders',
+      passwordCheckSkipped: true,
+    });
+    m.getMe.mockResolvedValue(CUSTOMER_ME);
+    requestCookies.set(LOGIN_COOKIE, BINDING);
+
+    const res = await call('?code=c&state=s');
+
+    expect(res.headers.get('location')).toBe(
+      'https://portal.localhost/auth/error?code=callback_failed',
+    );
+    expect(m.createSession).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(error.mock.calls[0]?.[0]))).toMatchObject({
+      event: 'auth.password_check_skip_mismatch',
+    });
+  });
+
   it('an idle sign-in goes back to the password page', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
