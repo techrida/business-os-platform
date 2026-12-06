@@ -296,7 +296,10 @@ test('Phase 5 runs in order on one worker with scanning restored before UAT', ()
     /\(\s+trap "bash \.github\/qa\/scan-mode.sh clamav.*" EXIT\s+bash \.github\/qa\/scan-mode.sh off\s+BOS_E2E_P5_SCAN_OFF=1 portal "p5-scan-off-pass-\$pass" p5-10-\S+\s+\)\s+workspace "p5-uat-pass-\$pass" p5-11-/,
   );
   const scanMode = readFileSync(new URL('../.github/qa/scan-mode.sh', import.meta.url), 'utf8');
-  assert.match(scanMode, /WORKER_HEALTH_URL:-http:\/\/127\.0\.0\.1:3339\/health/);
+  // The readiness wait (API and worker health) is shared with up.sh in wait-ready.sh.
+  assert.match(scanMode, /bash \.github\/qa\/wait-ready\.sh "\$mode mode"/);
+  const waitReady = readFileSync(new URL('../.github/qa/wait-ready.sh', import.meta.url), 'utf8');
+  assert.match(waitReady, /WORKER_HEALTH_URL:-http:\/\/127\.0\.0\.1:3339\/health/);
   assert.match(scanMode, /did not exit after SIGKILL/);
 });
 

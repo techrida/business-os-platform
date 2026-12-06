@@ -12,6 +12,7 @@
 # A failed backup is logged loudly ("FAILED") and the loop carries on: the next slot retries. Watch the logs with
 #   docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/compose.dev.yaml logs backup-scheduler
 # BACKUP_HOUR_UTC (00-23, default 02) moves the slot.
+# After each successful step the time is written to Valkey (bos:ops:backup-last-success:<database|files>), which the alerts job reads (backup.stale).
 set -uo pipefail
 
 export BOS_BACKUP_IN_CONTAINER=1
@@ -21,16 +22,35 @@ HOUR="${BACKUP_HOUR_UTC:-02}"
 
 log() { echo "[backup-scheduler] $(date -u +%FT%TZ) $*" >&2; }
 
+VALKEY_HOST="${BOS_VALKEY_HOST:-valkey}"
+VALKEY_PASSWORD_FILE="${VALKEY_PASSWORD_FILE:-/run/secrets/valkey_password}"
+
+# Writes the time of a successful backup to Valkey. The password reaches redis-cli through the environment of that one
+# command, never argv. Its reply is never logged: it can echo the request. A failure here never fails the backup.
+record_backup_time() {
+  local now out
+  now="$(date -u +%s)"
+  out="$(REDISCLI_AUTH="$(cat "$VALKEY_PASSWORD_FILE" 2>/dev/null)" timeout 10 redis-cli -h "$VALKEY_HOST" SET "bos:ops:backup-last-success:$1" "$now" 2>&1)"
+  if [[ "$out" == OK ]]; then
+    log "recorded the $1 backup time"
+  else
+    log "WARNING: could not record the $1 backup time in Valkey (the backup itself is fine)"
+  fi
+  return 0
+}
+
 run_backup() {
   local type="$1"
   log "starting a $type backup"
   if gosu postgres bash "$HERE/backup.sh" "$type"; then
     log "$type backup OK"
+    record_backup_time database
   else
     log "FAILED: the $type backup did not finish (exit $?). Next attempt at the next slot."
   fi
   if bash "$HERE/files-backup.sh" backup; then
     log "files backup OK"
+    record_backup_time files
   else
     log "FAILED: files backup (exit $?). Next attempt at the next slot."
   fi

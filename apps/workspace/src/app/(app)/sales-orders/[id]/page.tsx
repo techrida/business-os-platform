@@ -15,6 +15,7 @@ import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
 import { FactList, Panel, type Fact } from '@/components/ui/panel';
 import { StatusTimeline, type TimelineTone } from '@/components/ui/status-timeline';
 import { Table, Td, Th } from '@/components/ui/table';
+import { RecordComments } from '@/components/ui/record-comments/record-comments';
 import { getSalesOrder } from '@/lib/api-billing';
 import { failureOf } from '@/lib/api-kernel';
 import { requireStaffSession } from '@/lib/bff';
@@ -35,8 +36,10 @@ import {
   scheduleLineStatusMeta,
   triggerLabel,
 } from '../_lib/status';
+import { BillingModeBadge } from './billing-mode-badge';
 import { ReleaseDelivery } from './release-delivery';
 import { releasedText } from './release-delivery-text';
+import { TimeBudgetCard } from './time-budget-card';
 
 export const metadata: Metadata = { title: 'Sales order · Business OS' };
 export const dynamic = 'force-dynamic';
@@ -443,7 +446,11 @@ export default async function SalesOrderPage({
       />
       <PageHeader
         title={<span className={detail.wrap}>{order.number ?? 'Draft sales order'}</span>}
-        status={<Badge tone={tone}>{label}</Badge>}
+        status={
+          <>
+            <Badge tone={tone}>{label}</Badge> <BillingModeBadge mode={order.billingMode} />
+          </>
+        }
         description={`Sales order · ${money(order.totals.total, order.currency, numberSystems)}`}
         actions={
           order.status === 'draft' && data.can?.confirm === true ? (
@@ -495,6 +502,13 @@ export default async function SalesOrderPage({
         </Panel>
         <Totals numberSystems={numberSystems} order={order} />
       </div>
+      {data.timeBudget ? (
+        <TimeBudgetCard
+          budget={data.timeBudget}
+          currency={order.currency}
+          numberSystems={numberSystems}
+        />
+      ) : null}
 
       <Schedule
         numberSystems={numberSystems}
@@ -508,6 +522,7 @@ export default async function SalesOrderPage({
         <Evidence items={data.evidence} />
         <NprSnapshot numberSystems={numberSystems} order={order} />
       </div>
+      <RecordComments subjectType="sales_order" subjectId={id} />
     </Page>
   );
 }

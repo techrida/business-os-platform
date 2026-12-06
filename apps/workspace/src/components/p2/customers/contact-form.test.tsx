@@ -320,3 +320,50 @@ it('submits from the dialog footer, keeping a refused draft and closing after a 
   expect(toast.success).toHaveBeenCalledWith('Contact added.');
   expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
+
+describe('editing a contact (C31)', () => {
+  const tick = (root: ParentNode, label: string) =>
+    [...root.querySelectorAll('label')]
+      .find((l) => l.textContent?.includes(label))
+      ?.querySelector<HTMLButtonElement>('button[role="checkbox"]') ?? null;
+
+  it('edits a contact: its values, Save changes, billing tick', async () => {
+    mounted = await mountForm(
+      <ContactForm
+        action={(prev) => Promise.resolve(prev)}
+        customerId={CUSTOMER}
+        idempotencyKey={KEY}
+        hasPrimary
+        requireEmail={false}
+        inDialog
+        open
+        onOpenChange={() => {}}
+        contact={{
+          id: '22222222-2222-4222-8222-222222222222',
+          customerId: CUSTOMER,
+          fullName: 'Sita Rai',
+          email: 'sita@x.example',
+          country: 'NP',
+          phones: [],
+          title: 'Accounts',
+          isPrimary: false,
+          receivesBilling: true,
+          removedAt: null,
+          version: 3,
+        }}
+      />,
+    );
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(dialog.textContent).toContain('Edit contact');
+    expect(dialog.querySelector<HTMLInputElement>('[name="title"]')?.value).toBe('Accounts');
+    expect(tick(dialog, 'Billing contact')?.getAttribute('aria-checked')).toBe('true');
+    expect(dialog.querySelector<HTMLInputElement>('input[name="expectedVersion"]')?.value).toBe(
+      '3',
+    );
+    expect(dialog.querySelector('footer button[type="submit"]')?.textContent).toBe('Save changes');
+    await mounted.unmount();
+
+    const root = await mount({});
+    expect(tick(root, 'Billing contact')?.getAttribute('aria-checked')).toBe('false');
+  });
+});

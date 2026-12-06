@@ -559,6 +559,36 @@ describe('QuotationSendService.send', () => {
     expect(await outboxRowsFor(versionId)).toHaveLength(0);
   });
 
+  it('refuses a removed contact with 400 and sends nothing (C31)', async () => {
+    const { quotationId, versionId, expectedVersion } = await quotationIn({
+      approved: true,
+      scan: 'clean',
+    });
+    const removed = await seedContact(f.customerPartyId, 'left@buyer.example');
+    // A removed contact keeps its row (C31) but must not receive anything new.
+    await withTx(db, scopeA, systemActor('test'), (tx) =>
+      tx.execute(
+        sql`UPDATE app.customer_contacts
+               SET removed_at = now(),
+                   removed_by = (SELECT id FROM app.users WHERE tenant_id = ${f.tenantId} ORDER BY id LIMIT 1)
+             WHERE id = ${removed}`,
+      ),
+    );
+
+    const error = await errorOf(
+      service.send(
+        quotationId,
+        versionId,
+        { recipientContactId: removed, expectedVersion },
+        `send-${randomUUID()}`,
+      ),
+    );
+
+    expect(error).toBeInstanceOf(BadRequestException);
+    expect((await versionRow(versionId)).status).toBe('approved');
+    expect(await outboxRowsFor(versionId)).toHaveLength(0);
+  });
+
   it('refuses a contact without an email with 400', async () => {
     const { quotationId, versionId, expectedVersion } = await quotationIn({
       approved: true,

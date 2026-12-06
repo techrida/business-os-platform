@@ -8,6 +8,7 @@ import {
   multi,
   ReleaseDeliveryBodySchema,
   searchParam,
+  SalesOrderBillingModeSchema,
   SalesOrderStatusSchema,
   type SalesOrderDetail,
   type SalesOrderListItem,
@@ -33,13 +34,14 @@ import { requireIdempotencyKey } from '../customers/customers.types';
 import { type SalesOrdersSummary, SalesOrdersService } from './sales-orders.service';
 
 /**
- * `GET /v1/sales-orders`. `status` and `customerId` may repeat; an unknown value, an unknown key or a repeated `q`
- * is a 400. One page: `limit` defaults to DEFAULT_ROWS and is at most MAX_ROWS.
+ * `GET /v1/sales-orders`. `status` and `customerId` may repeat; `billingMode` (P7 C22) may appear once; an unknown
+ * value, an unknown key or a repeated `q` or `billingMode` is a 400. One page: `limit` defaults to DEFAULT_ROWS and is at most MAX_ROWS.
  */
 export const ListSalesOrdersQuerySchema = z.strictObject({
   status: multi(SalesOrderStatusSchema),
   customerId: multi(z.guid()),
   quotationVersionId: z.guid().optional(),
+  billingMode: SalesOrderBillingModeSchema.optional(),
   q: searchParam,
   ...limitOffset(),
 });

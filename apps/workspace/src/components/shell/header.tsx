@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 
 import { accountLabel } from './account-label';
 import styles from './header.module.css';
-import { ShellNavSearch } from './shell-nav';
+import { GlobalSearch } from './global-search/global-search';
 import { MenuButton } from './shell-state';
 import { Tooltip } from '@/components/ui/tooltip';
 
@@ -20,7 +20,7 @@ export function Header({ roles, name }: { roles: readonly string[]; name: string
         </Tooltip>
       </div>
       <div className={styles.tools}>
-        <ShellNavSearch className={styles.search} />
+        <GlobalSearch className={styles.search} />
         <NotificationsBell />
         <div className={styles.who}>
           {/* POST, not a link: signing out changes state, so a crawler or prefetch must not trigger it. */}

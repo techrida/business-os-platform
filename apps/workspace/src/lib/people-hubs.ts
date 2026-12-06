@@ -209,7 +209,7 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 30,
     permission: 'performance.manage',
     scope: 'any',
-    ready: false,
+    ready: true,
   },
 ];
 

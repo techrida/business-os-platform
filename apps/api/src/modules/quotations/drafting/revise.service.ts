@@ -305,6 +305,7 @@ export class ReviseService {
         exclusions: old.exclusions,
         termsAndConditions: old.termsAndConditions,
         deliveryTimeline: old.deliveryTimeline,
+        billingMode: old.billingMode,
         paymentTermId: old.paymentTermId,
         paymentSchedule: old.paymentSchedule,
         discountMode: old.discountMode,

@@ -27,13 +27,13 @@ function viewer(grants: [Permission, AccessScope][], directReportCount = 0): Peo
   return { grants: new Map(grants), employeeId: 'e1', directReportCount };
 }
 
-// Tabs whose pages have shipped; each unit appends its own.
-const SHIPPED_TABS: readonly string[] = ['people.leave.balances'];
-
 const ids = (tabs: readonly PeopleHubTab[]) => tabs.map((t) => t.id);
 
+/** The tabs whose pages have shipped; every other tab stays not ready. */
+const SHIPPED_TABS: readonly string[] = ['people.performance.cycles', 'people.leave.balances'];
+
 describe('People hub tabs', () => {
-  it('declares every tab not ready', () => {
+  it('declares every tab not ready, except the shipped ones', () => {
     for (const t of [...PEOPLE_HUB_TABS, ...ATTENDANCE_ADMIN_LINKS])
       expect([t.id, t.ready]).toEqual([t.id, SHIPPED_TABS.includes(t.id)]);
   });

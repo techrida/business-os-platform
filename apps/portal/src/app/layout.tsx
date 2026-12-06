@@ -1,5 +1,6 @@
 import { BOS_LIGHT_ONLY } from '@bos/locale';
 import type { Metadata } from 'next';
+import { connection } from 'next/server';
 import type { ReactNode } from 'react';
 
 // Same order as apps/workspace: tokens, our overrides of them, the self-hosted font, then the
@@ -16,7 +17,9 @@ export const metadata: Metadata = {
   title: 'Customer portal - Business OS',
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  // Every page renders per request, so each load gets its own nonce (src/proxy.ts).
+  await connection();
   return (
     <html lang="en" data-theme={BOS_LIGHT_ONLY ? 'light' : undefined}>
       <body>
