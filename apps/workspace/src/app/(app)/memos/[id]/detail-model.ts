@@ -31,10 +31,10 @@ export interface SubmitBlockers {
 }
 
 export function submitBlockers(
-  _files: readonly Pick<AttachmentView, 'status'>[],
-  _routeBlocked: boolean,
+  files: readonly Pick<AttachmentView, 'status'>[],
+  routeBlocked: boolean,
 ): SubmitBlockers {
-  throw new Error('not implemented');
+  return { missing: submitMissing(files), signerBlockers: routeBlocked ? ['Eligible signers'] : [] };
 }
 
 const STAGE_TONE: Record<string, TimelineTone> = {
