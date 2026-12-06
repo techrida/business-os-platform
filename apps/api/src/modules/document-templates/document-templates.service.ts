@@ -20,7 +20,6 @@ import {
   TemplateActionBodySchema,
   type TemplateBlock,
   TemplateBlockSchema,
-  TemplateSignatureBlockSchema,
   type TemplateSnapshot,
   UpdateDocumentTemplateBodySchema,
   mergeFieldList,
@@ -60,8 +59,9 @@ import { renderQuotationHtml } from '../quotations/render/quotation-html';
 import { sampleQuotationView } from '../quotations/render/sample-view';
 import { parseOr400 } from '../approvals/approvals.controller';
 import {
-  type DocumentTemplateRow,
   defaultTemplateRow,
+  type DocumentTemplateRow,
+  signatureBlockOf,
   snapshotFromRow,
   templateRow,
 } from './template-read';
@@ -494,7 +494,7 @@ export class DocumentTemplatesService {
       status: row.status,
       layout: DocumentLayoutSchema.parse(row.layout),
       blocks: BlockListSchema.parse(row.blocks),
-      signatureBlock: TemplateSignatureBlockSchema.parse(row.signatureBlock),
+      signatureBlock: signatureBlockOf(row.signatureBlock),
       isDefault: row.isDefault,
       copiedFromId: row.copiedFromId,
       publishedAt: row.publishedAt?.toISOString() ?? null,

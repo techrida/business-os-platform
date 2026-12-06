@@ -34,6 +34,8 @@ regexes = [
   # The X-S04 webhook signing-secret fixture `'0123456789abcdef'.repeat(4)` in apps/api/src/platform/webhooks tests:
   # the hex digits in order, a made-up value that never signed anything real.
   '''0123456789abcdef''',
+  # A made-up idempotency key (a random v4 UUID) assigned to `KEY` in apps/portal/src/lib/api.vendor-delivery-notices.test.ts (S08).
+  '''3b241101-e2bb-4255-8caf-4136c566a962''',
 ]
 
 [[allowlists]]

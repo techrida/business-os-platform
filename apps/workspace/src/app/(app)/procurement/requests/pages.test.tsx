@@ -611,7 +611,8 @@ it('uses named departments and allows editing cost centre and project references
   expect(out).toContain('Current project');
   expect(out).not.toContain('Cost centre name unavailable');
   expect(out).not.toContain('Optional. Enter the project reference');
-  expect(out).toContain('Optional. Only projects you can see are listed.');
+  expect(out).toContain('Only projects you can see are listed.');
+  expect(out).not.toContain('Optional. Only projects');
   // The department is chosen by name; no raw-ID text input is offered.
   expect(out).not.toMatch(/<input(?![^>]*type="hidden")[^>]+name="departmentId"/);
   expect(out).not.toContain(`>${DEPT}<`);

@@ -261,6 +261,17 @@ describe('beginLogin', () => {
     expect(a.searchParams.get('code_challenge')).not.toBe(b.searchParams.get('code_challenge'));
   });
 
+  it('reuses a well-formed binding it is given and makes a fresh one for anything else', async () => {
+    const reused = await beginLogin({ returnTo: '/', binding: 'c'.repeat(43) });
+    expect(reused.binding).toBe('c'.repeat(43));
+    const pending = await pendingLogin(reused.url.searchParams.get('state') ?? '');
+    expect(pending?.bindingHash).toBe(sha256Hex('c'.repeat(43)));
+
+    const fresh = await beginLogin({ returnTo: '/', binding: 'short' });
+    expect(fresh.binding).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(fresh.binding).not.toBe('short');
+  });
+
   it('returns a fresh 32-byte browser binding and stores only its SHA-256', async () => {
     const a = await beginLogin({ returnTo: '/' });
     const b = await beginLogin({ returnTo: '/' });

@@ -80,7 +80,7 @@ export function documentTemplateAction(
 ): Promise<DocumentTemplateDto> {
   return call(
     session,
-    `${PATH}/${seg(id)}/${action}`,
+    `${PATH}/${seg(id)}/${seg(action)}`,
     DocumentTemplateDtoSchema,
     json('POST', { expectedVersion }),
   );

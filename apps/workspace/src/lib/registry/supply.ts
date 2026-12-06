@@ -152,7 +152,7 @@ export const SUPPLY_NAV_TABS: readonly NavTabEntry[] = [
     href: '/settings/inventory/warehouses',
     order: 20,
     permission: 'inventory.warehouse.manage',
-    ready: false,
+    ready: true,
   },
 ];
 export const SUPPLY_SETTINGS: readonly SettingsEntry[] = [
@@ -163,7 +163,7 @@ export const SUPPLY_SETTINGS: readonly SettingsEntry[] = [
     icon: 'building',
     description: 'Warehouses and the locations inside them.',
     permission: 'inventory.warehouse.manage',
-    ready: false,
+    ready: true,
     group: 'inventory',
     order: 10,
   },

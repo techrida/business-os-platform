@@ -115,10 +115,16 @@ export const PaymentDtoSchema = z
     verifiedBy: z.guid().nullable(),
     verifiedAt: isoDateTime.nullable(),
     rejectionReason: z.string().nullable(),
+    /** The customer may see the rejection reason (C18). */
+    rejectionReasonShared: z.boolean().default(false),
+    /** Switch outbound.payment_notices as it is now, for the reject dialog (C18). */
+    paymentNoticesOn: z.boolean().default(false),
     /** Receipt number RCPT-2083/84-00001, set when verified. */
     number: z.string().min(1).max(40).nullable(),
     fiscalYear: z.string().min(1).nullable(),
     proofDocumentIds: z.array(z.guid()),
+    /** Invoices the customer said this payment is for, by number (C18). */
+    intendedInvoices: z.array(z.object({ id: z.guid(), number: z.string().min(1) })).default([]),
     /** The credit not yet allocated to an invoice (the customer's advance), derived from allocations. */
     unallocatedAmount: NonNegativeDecimalString,
     can: PaymentCapabilitiesSchema.optional(),
@@ -131,6 +137,9 @@ export const PaymentDtoSchema = z
       ctx.addIssue({ code: 'custom', path: [path], message });
     if (p.status === 'rejected' && !p.rejectionReason) {
       fail('rejectionReason', 'a rejection needs a reason');
+    }
+    if (p.rejectionReasonShared && p.status !== 'rejected') {
+      fail('rejectionReasonShared', 'only a rejected payment shares its reason');
     }
     if ((p.status === 'verified' || p.status === 'reversed') !== (p.number !== null)) {
       fail('number', 'a receipt number exists exactly when the payment is verified or reversed');
@@ -157,8 +166,9 @@ export type PaymentListItem = z.infer<typeof PaymentListItemSchema>;
 
 /**
  * One of the customer's own payments as the portal shows it (`GET /v1/portal/payments`; plan U13). A strict whitelist
- * of eight fields: the staff DTOs carry the submitter, verifier, NPR value, withholding, rejection reason and version,
- * and none of them may reach a customer. `number` is the receipt number, set once Finance has verified the payment.
+ * of nine fields: the staff DTOs carry the submitter, verifier, NPR value, withholding and version, and none of them
+ * may reach a customer. `number` is the receipt number, set once Finance has verified the payment. `rejectionReason`
+ * is set only for a rejection recorded while outbound.payment_notices was on (C18); otherwise null.
  */
 export const PortalPaymentListItemSchema = z.strictObject({
   id: z.guid(),
@@ -169,6 +179,7 @@ export const PortalPaymentListItemSchema = z.strictObject({
   amount: DecimalString,
   receivedOn: isoDate,
   bankReference: z.string().nullable(),
+  rejectionReason: z.string().nullable(),
 });
 export type PortalPaymentListItem = z.infer<typeof PortalPaymentListItemSchema>;
 
@@ -303,6 +314,8 @@ const paymentFields = {
   bankReference: text(100).optional(),
   /** Proof is required: a payment without a bank slip or receipt cannot be verified. */
   proofDocumentIds: z.array(z.guid()).min(1).max(10),
+  /** Invoices the customer says this payment is for (C18): a hint for Finance, never an allocation. */
+  intendedInvoiceIds: z.array(z.guid()).max(50).default([]),
 };
 
 const withholdingChecks = (
