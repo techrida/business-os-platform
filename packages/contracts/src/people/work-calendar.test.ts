@@ -16,4 +16,23 @@ describe('work calendar contracts', () => {
     expect(HolidayYearQuerySchema.safeParse({ bsYear: '1999' }).success).toBe(false);
     expect(HolidayYearQuerySchema.safeParse({ bsYear: '2091' }).success).toBe(false);
   });
+  it('working days and a holiday year parse', () => {
+    const counted = { days: '3.50', skipped: [{ date: '2026-12-08', kind: 'holiday', name: 'Test Holiday' }], unpublishedBsYears: [2083] };
+    expect(WorkingDaysDtoSchema.safeParse(counted).success).toBe(true);
+    expect(WorkingDaysDtoSchema.safeParse({ ...counted, days: '3.555' }).success).toBe(false);
+    const holiday = {
+      ...body,
+      id: '00000000-0000-4000-8000-000000000001',
+      calendarId: '00000000-0000-4000-8000-000000000002',
+      nameNp: null,
+      bsYear: 2083,
+      createdBy: '00000000-0000-4000-8000-000000000003',
+      version: 1,
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+      bs: '2083-08-22',
+    };
+    const year = { bsYear: 2083, status: 'draft', revision: 0, publishedAt: null, holidays: [holiday] };
+    expect(HolidayYearDtoSchema.safeParse(year).success).toBe(true);
+  });
 });
