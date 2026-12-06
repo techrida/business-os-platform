@@ -2,7 +2,13 @@ import { Badge } from '@/components/ui/badge';
 import { money } from '@/lib/kernel-format';
 
 import css from '../compare.module.css';
-import { diffText, summaryRows, VendorName, type CompareProps } from './compare-lines';
+import {
+  diffText,
+  quantityNote,
+  summaryRows,
+  VendorName,
+  type CompareProps,
+} from './compare-lines';
 
 /** The phone layout: one card per vendor with its totals and terms, then each line it quoted. */
 export function CompareCards({ view, numberSystems }: CompareProps) {
@@ -43,6 +49,9 @@ export function CompareCards({ view, numberSystems }: CompareProps) {
                           </>
                         ) : null}
                       </span>
+                      {quantityNote(cell, line) === null ? null : (
+                        <span className={css.meta}>{quantityNote(cell, line)}</span>
+                      )}
                       <span className={css.meta}>
                         Against estimate{' '}
                         {diffText(

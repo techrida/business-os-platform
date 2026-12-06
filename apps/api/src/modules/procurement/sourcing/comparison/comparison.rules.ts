@@ -34,6 +34,7 @@ export interface ComparisonQuotation {
 export interface ComparisonQuotationLine {
   vendorQuotationId: string;
   prLineId: string;
+  quantity: string;
   unitPrice: string;
   gross: string;
 }
@@ -130,26 +131,37 @@ export function buildComparison(
           line:
             ql === undefined
               ? null
-              : { unitPrice: ql.unitPrice, lineTotalNpr: toNpr(ql.gross, v.fxRate) },
+              : {
+                  quantity: ql.quantity,
+                  unitPrice: ql.unitPrice,
+                  lineTotalNpr: toNpr(ql.gross, v.fxRate),
+                  // A quote for another quantity is not like for like: no Lowest mark and no percents.
+                  sameQuantity: parseDecimal(ql.quantity).eq(parseDecimal(l.quantity)),
+                },
         };
       });
       const lowest = lowestOf(
-        quoted.flatMap((c) => (c.line === null ? [] : [c.line.lineTotalNpr])),
+        quoted.flatMap((c) => (c.line?.sameQuantity ? [c.line.lineTotalNpr] : [])),
       );
       const cells = quoted.map(({ quotationId, line }): RfqComparisonCell => {
-        if (line === null || lowest === null) return notQuoted(quotationId);
+        if (line === null) return notQuoted(quotationId);
         const diffFromEstimateNpr = diffMoney(line.lineTotalNpr, estimatedAmountNpr);
-        const diffFromLowestNpr = diffMoney(line.lineTotalNpr, lowest);
+        const diffFromLowestNpr = lowest === null ? null : diffMoney(line.lineTotalNpr, lowest);
+        const comparable = line.sameQuantity && lowest !== null;
         return {
           quotationId,
           quoted: true,
+          quantity: line.quantity,
           unitPrice: line.unitPrice,
           lineTotalNpr: line.lineTotalNpr,
           diffFromEstimateNpr,
-          diffFromEstimatePct: percentOf(diffFromEstimateNpr, estimatedAmountNpr),
+          diffFromEstimatePct: line.sameQuantity
+            ? percentOf(diffFromEstimateNpr, estimatedAmountNpr)
+            : null,
           diffFromLowestNpr,
-          diffFromLowestPct: percentOf(diffFromLowestNpr, lowest),
-          isLowest: parseDecimal(line.lineTotalNpr).eq(parseDecimal(lowest)),
+          diffFromLowestPct:
+            comparable && diffFromLowestNpr !== null ? percentOf(diffFromLowestNpr, lowest) : null,
+          isLowest: comparable && parseDecimal(line.lineTotalNpr).eq(parseDecimal(lowest)),
         };
       });
       return {
@@ -171,6 +183,7 @@ function notQuoted(quotationId: string): RfqComparisonCell {
   return {
     quotationId,
     quoted: false,
+    quantity: null,
     unitPrice: null,
     lineTotalNpr: null,
     diffFromEstimateNpr: null,

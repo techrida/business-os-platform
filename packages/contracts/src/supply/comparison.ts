@@ -7,6 +7,8 @@ import { NonNegativeDecimalString, QuantityString } from '../quotations.js';
 export const RfqComparisonCellSchema = z.strictObject({
   quotationId: z.guid(),
   quoted: z.boolean(),
+  /** The quantity the vendor quoted; a cell whose quantity is not the request's has no Lowest mark and no percents. */
+  quantity: QuantityString.nullable(),
   /** In the quotation's currency. */
   unitPrice: NonNegativeDecimalString.nullable(),
   /** The line before tax, in NPR at the quotation's rate. */

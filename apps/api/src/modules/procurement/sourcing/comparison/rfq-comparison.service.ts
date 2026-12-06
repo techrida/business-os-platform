@@ -110,6 +110,7 @@ export class RfqComparisonService {
                 .select({
                   vendorQuotationId: vendorQuotationLines.vendorQuotationId,
                   prLineId: vendorQuotationLines.prLineId,
+                  quantity: vendorQuotationLines.quantity,
                   unitPrice: vendorQuotationLines.unitPrice,
                   gross: vendorQuotationLines.gross,
                 })

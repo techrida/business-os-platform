@@ -1,5 +1,10 @@
-import type { RfqComparisonVendor, RfqComparisonView } from '@bos/contracts';
-import type { NumberSystems } from '@bos/locale';
+import type {
+  RfqComparisonCell,
+  RfqComparisonLine,
+  RfqComparisonVendor,
+  RfqComparisonView,
+} from '@bos/contracts';
+import { Dec, type NumberSystems } from '@bos/locale';
 import type { ReactNode } from 'react';
 
 import { Badge } from '@/components/ui/badge';
@@ -7,6 +12,7 @@ import { RichText } from '@/components/ui/rich-text';
 import { Table, Td, Th } from '@/components/ui/table';
 import { money } from '@/lib/kernel-format';
 
+import { qtyText } from '../../../../orders/_lib/model';
 import css from '../compare.module.css';
 
 export interface CompareProps {
@@ -26,6 +32,12 @@ export function diffText(
   const amount = money(below ? npr.slice(1) : npr, 'NPR', numberSystems);
   const percent = pct === null ? '' : ` (${pct.replace(/^-/, '')}%)`;
   return `${amount} ${below ? 'below' : 'above'}${percent}`;
+}
+
+/** "Quantity differs: N" when the vendor quoted another quantity than the request line, else null. */
+export function quantityNote(cell: RfqComparisonCell, line: RfqComparisonLine): string | null {
+  if (cell.quantity === null || new Dec(cell.quantity).eq(new Dec(line.quantity))) return null;
+  return `Quantity differs: ${qtyText(cell.quantity)}`;
 }
 
 /** The summary rows under the lines, shared with the phone cards: label and text per vendor. */
@@ -115,6 +127,7 @@ export function CompareLines({ view, numberSystems }: CompareProps) {
                   unitPrice={money(cell.unitPrice ?? '', vendor.currency, numberSystems)}
                   lineTotal={money(cell.lineTotalNpr ?? '', 'NPR', numberSystems)}
                   isLowest={cell.isLowest}
+                  quantityNote={quantityNote(cell, line)}
                   againstEstimate={diffText(
                     cell.diffFromEstimateNpr,
                     cell.diffFromEstimatePct,
@@ -160,6 +173,7 @@ function QuotedCells(props: {
   unitPrice: string;
   lineTotal: string;
   isLowest: boolean;
+  quantityNote: string | null;
   againstEstimate: string;
   againstLowest: string;
 }) {
@@ -174,6 +188,9 @@ function QuotedCells(props: {
             <Badge tone="success">Lowest</Badge>
           </>
         ) : null}
+        {props.quantityNote === null ? null : (
+          <span className={css.meta}>{props.quantityNote}</span>
+        )}
       </Td>
       <Td align="end">{props.againstEstimate}</Td>
       <Td align="end">{props.againstLowest}</Td>
