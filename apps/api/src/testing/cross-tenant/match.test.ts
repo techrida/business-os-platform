@@ -60,4 +60,12 @@ describe('cross-tenant matching', () => {
     expect(problems[0]?.detail).toContain('GET /v1/a/:id');
     expect(problems[0]?.detail).toContain('POST /v1/a/:id/x');
   });
+
+  it('a built family and a pending family are both accepted', () => {
+    const routes = [route('GET /v1/a/:id'), route('PATCH /v1/b/:id')];
+    expect(checkCoverage(routes, [builder('/v1/a')], ['/v1/b'])).toEqual([]);
+    expect(checkCoverage([...routes, route('GET /v1/c')], [builder('/v1/a')], ['/v1/b'])).toEqual(
+      [],
+    );
+  });
 });
