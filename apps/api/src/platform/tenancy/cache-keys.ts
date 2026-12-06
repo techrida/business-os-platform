@@ -19,6 +19,16 @@ export const CACHE_KEY_INVENTORY: readonly {
     why: 'daily file store size samples of one tenant (apps/api/src/platform/alerts/alerts.store.ts)',
   },
   {
+    prefix: 't:<tenantId>:api-rl:',
+    tenantScoped: true,
+    why: 'per-minute and per-day request counts of one API client of one tenant (apps/api/src/platform/api-clients/request-limiter.ts)',
+  },
+  {
+    prefix: 't:<tenantId>:upload-mb:',
+    tenantScoped: true,
+    why: 'megabytes uploaded today by one tenant (apps/api/src/platform/api-clients/request-limiter.ts)',
+  },
+  {
     prefix: 'bos:ops:alert-since:',
     tenantScoped: false,
     why: 'when a server condition was first seen; describes the server and holds no tenant data',
