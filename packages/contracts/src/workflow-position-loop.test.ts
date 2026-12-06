@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+﻿import { describe, expect, it } from 'vitest';
 
 import {
   positionLoopOf,
@@ -8,7 +8,7 @@ import {
   WorkflowSpecSchema,
   WorkflowWriteSpecSchema,
   type WorkflowRule,
-} from './approvals';
+} from './approvals.js';
 
 /** A rule that adds step `id`, placed after step `after` (or at the end). */
 const rule = (id: string, after: string): WorkflowRule =>
