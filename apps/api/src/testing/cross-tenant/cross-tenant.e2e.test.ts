@@ -311,4 +311,28 @@ describe('cross-tenant suite', () => {
       }
     }
   });
+
+  it('tenant A reaches its own record on the control route of every builder', async () => {
+    const failures: (Mismatch | string)[] = [];
+    for (const { file, builder } of builders) {
+      const control = pickControlRoute(routesOf(builder));
+      if (control === undefined) {
+        failures.push(`no route for ${file}`);
+        continue;
+      }
+      const params = paramsOf.get(builder) ?? (await builder.build(ctx));
+      const path = fillTemplate(control.template, params);
+      const body = builder.bodies?.[routeKey(control)] ?? {};
+      const res = await sendAs(control, path, bearerA, body);
+      if (res.status < 200 || res.status > 299) {
+        failures.push({
+          route: routeKey(control),
+          file,
+          status: res.status,
+          code: codeOf(res.body),
+        });
+      }
+    }
+    expect(failures).toEqual([]);
+  });
 });
