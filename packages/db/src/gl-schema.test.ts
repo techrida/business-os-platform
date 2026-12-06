@@ -8,7 +8,18 @@ import { readFileSync } from 'node:fs';
 import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
 
-import { glAccountLinks, glAccountRoles, glAccounts, journalLines, journals } from './schema/gl.js';
+import {
+  CASH_FLOW_TAGS,
+  GL_ACCOUNT_STATUSES,
+  GL_ACCOUNT_TYPES,
+  GL_SIDES,
+  JOURNAL_TYPES,
+  glAccountLinks,
+  glAccountRoles,
+  glAccounts,
+  journalLines,
+  journals,
+} from './schema/gl.js';
 
 const SQL_TEXT = ['0520_gl_core']
   .map((name) => readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
@@ -138,6 +149,15 @@ const DRIZZLE: Record<string, PgTable> = {
   journal_lines: journalLines,
 };
 
+/** The quoted values of `"<column>" in ('a', 'b')` inside the named CHECK constraint. */
+function checkList(constraint: string, column: string): string[] {
+  const line = new RegExp(`CONSTRAINT "${constraint}" CHECK \\((.*)\\),?$`, 'm').exec(SQL_TEXT);
+  if (!line) throw new Error(`no CHECK ${constraint} in 0520`);
+  const list = new RegExp(`"${column}" in \\(([^)]*)\\)`).exec(line[1] ?? '');
+  if (!list) throw new Error(`no "${column}" in (...) in ${constraint}`);
+  return [...(list[1] ?? '').matchAll(/'(\w+)'/g)].map((m) => m[1] ?? '');
+}
+
 describe('0520_gl_core, 0521_gl_core_rules and src/schema/gl.ts', () => {
   const parsed = parseSql(SQL_TEXT);
 
@@ -164,5 +184,15 @@ describe('0520_gl_core, 0521_gl_core_rules and src/schema/gl.ts', () => {
       (m) => m[1],
     );
     expect(ruled.sort()).toEqual(Object.keys(DRIZZLE).sort());
+  });
+
+  it('keeps the SQL allow-lists equal to the exported lists', () => {
+    expect(checkList('gl_accounts_type_check', 'type')).toEqual([...GL_ACCOUNT_TYPES]);
+    expect(checkList('gl_accounts_normal_side_check', 'normal_side')).toEqual([...GL_SIDES]);
+    expect(checkList('gl_accounts_cash_flow_tag_check', 'cash_flow_tag')).toEqual([
+      ...CASH_FLOW_TAGS,
+    ]);
+    expect(checkList('gl_accounts_status_check', 'status')).toEqual([...GL_ACCOUNT_STATUSES]);
+    expect(checkList('journals_journal_type_check', 'journal_type')).toEqual([...JOURNAL_TYPES]);
   });
 });
