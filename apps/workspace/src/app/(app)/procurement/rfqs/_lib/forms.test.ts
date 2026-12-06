@@ -400,8 +400,11 @@ describe('recommendation', () => {
   });
 
   it('asks for the vendor rationale on an emergency request', () => {
-    const words = 'Say why this vendor was chosen for the emergency purchase, in up to 2000 characters.';
-    expect(parseRecommendValues(recommendValuesFromForm(form([...base, ['emergency', '1']])))).toEqual({
+    const words =
+      'Say why this vendor was chosen for the emergency purchase, in up to 2000 characters.';
+    expect(
+      parseRecommendValues(recommendValuesFromForm(form([...base, ['emergency', '1']]))),
+    ).toEqual({
       ok: false,
       errors: { emergencyVendorRationale: words },
     });

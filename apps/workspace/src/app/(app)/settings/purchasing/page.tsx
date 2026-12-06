@@ -48,8 +48,7 @@ export default async function PurchasingSettingsPage() {
     },
     {
       title: 'Acknowledgement reminder',
-      description:
-        'When an issued purchase order that the vendor has not acknowledged is chased.',
+      description: 'When an issued purchase order that the vendor has not acknowledged is chased.',
       result: reminder,
     },
     {

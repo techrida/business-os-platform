@@ -76,8 +76,10 @@ const schedule: FieldSpec = {
   isDefault: false,
 };
 
-const render = (fields: FieldSpec[], section: 'tax' | 'workflows' | 'sales' | 'purchasing' = 'tax') =>
-  renderToStaticMarkup(<SettingCard section={section} title="Settings" fields={fields} />);
+const render = (
+  fields: FieldSpec[],
+  section: 'tax' | 'workflows' | 'sales' | 'purchasing' = 'tax',
+) => renderToStaticMarkup(<SettingCard section={section} title="Settings" fields={fields} />);
 
 describe('SettingCard markup and typed controls', () => {
   it('draws neither undo nor reset icon when clean and at default', () => {

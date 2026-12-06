@@ -587,12 +587,16 @@ describe('the quote rule applied to an RFQ (S06)', () => {
       code: '23514',
       constraint: 'rfqs_emergency_vendor_rationale_check',
     });
-    await expect(update('emergency_vendor_rationale = $2', ['x'.repeat(2001)])).rejects.toMatchObject({
+    await expect(
+      update('emergency_vendor_rationale = $2', ['x'.repeat(2001)]),
+    ).rejects.toMatchObject({
       code: '23514',
       constraint: 'rfqs_emergency_vendor_rationale_check',
     });
     await expect(
-      update(`min_quotes_applied = 1, quote_exemption_npr = 1130.00, emergency_vendor_rationale = 'Flood'`),
+      update(
+        `min_quotes_applied = 1, quote_exemption_npr = 1130.00, emergency_vendor_rationale = 'Flood'`,
+      ),
     ).resolves.toBeDefined();
   });
 });
