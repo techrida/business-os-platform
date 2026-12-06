@@ -591,3 +591,54 @@ describe('adjusts unit costs and refuses a cost below zero', () => {
     expect(pool).toMatchObject({ onHand: '2.0000', poolValueNpr: '270.00' });
   });
 });
+// Lead ruling (2026-12-06): S22's ledger calls lockUnits once per line, so the register takes a per-item advisory lock
+// before any unit row. The transactions here skip the eager tenant lock (audit 'lazy'), which would otherwise
+// serialise them before the register is reached.
+describe('two commands lock units of one item in opposite orders without a deadlock', () => {
+  it('two commands lock units of one item in opposite orders without a deadlock', async () => {
+    const item = await newSerialItem();
+    const ids = await receiveUnits(item, [
+      ['SN-A', '10.00'],
+      ['SN-B', '10.00'],
+    ]);
+    const a = idOf(ids, 'SN-A');
+    const b = idOf(ids, 'SN-B');
+    const lock = (tx: DbTransaction, serialId: string) =>
+      register.lockUnits(tx, scopeA, userActor(), { itemId: item, serialIds: [serialId], at: null });
+    let firstHeld!: () => void;
+    const t1HoldsB = new Promise<void>((resolve) => (firstHeld = resolve));
+    let secondStarted!: () => void;
+    const t2Started = new Promise<void>((resolve) => (secondStarted = resolve));
+
+    const t1 = withTx(
+      db,
+      scopeA,
+      userActor(),
+      async (tx) => {
+        await lock(tx, b);
+        firstHeld();
+        await t2Started;
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        await lock(tx, a);
+      },
+      { audit: 'lazy' },
+    );
+    await Promise.race([t1HoldsB, t1]);
+    const t2 = withTx(
+      db,
+      scopeA,
+      userActor(),
+      async (tx) => {
+        secondStarted();
+        await lock(tx, a);
+        await lock(tx, b);
+      },
+      { audit: 'lazy' },
+    );
+    const results = await Promise.allSettled([t1, t2]);
+    expect(results.map((r) => (r.status === 'rejected' ? String(r.reason) : 'ok'))).toEqual([
+      'ok',
+      'ok',
+    ]);
+  });
+});
