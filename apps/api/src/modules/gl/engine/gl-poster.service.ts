@@ -48,11 +48,10 @@ export class GlPosterService {
     postingEventId: string,
   ): Promise<'posted' | 'exception' | 'skipped'> {
     const actor = systemActor(GL_POST_ACTOR_JOB);
-    const attemptedAt = new Date();
     try {
       // Default (eager) options: the tenant audit chain lock comes before every row lock below (R-77 amendment).
       return await this.tenants.runInTenant(scope, actor, (tx) =>
-        this.postInTx(tx, scope, postingEventId, attemptedAt),
+        this.postInTx(tx, scope, postingEventId),
       );
     } catch (error) {
       // A database rule refused the journal's rows and the posting rolled back. Record why in a new transaction, so
@@ -144,7 +143,6 @@ export class GlPosterService {
     tx: DbTransaction,
     scope: TxScope,
     postingEventId: string,
-    attemptedAt: Date,
   ): Promise<'posted' | 'exception' | 'skipped'> {
     await lockBooks(tx, scope, 'share');
     const books = await readBooks(tx, scope);
@@ -187,6 +185,9 @@ export class GlPosterService {
       )
       .limit(1);
     if (ignored !== undefined) return 'skipped';
+    // Taken under the event lock, so a refusal knows whether another poster rewrote the exception since.
+    const attemptedAt = new Date();
+    const seen = await this.openException(tx, scope, row.id, books.generation);
 
     let event: PostingEventV2;
     if (row.schemaVersion === 2) {
@@ -342,7 +343,7 @@ export class GlPosterService {
     } catch (error) {
       const refusal = refusalOf(error);
       if (refusal === undefined) throw error;
-      throw new JournalRefused(refusal, books.generation, attemptedAt);
+      throw new JournalRefused(refusal, books.generation, attemptedAt, seen);
     }
 
     await tx
@@ -407,22 +408,9 @@ export class GlPosterService {
       )
       .limit(1);
     if (ignored !== undefined) return 'skipped';
-    // Another attempt diagnosed the event after this one started: its exception is the newer truth, keep it.
-    const [open] = await tx
-      .select({ updatedAt: postingExceptions.updatedAt })
-      .from(postingExceptions)
-      .where(
-        scoped(scope).where(
-          postingExceptions,
-          and(
-            eq(postingExceptions.postingEventId, row.id),
-            eq(postingExceptions.generation, books.generation),
-            eq(postingExceptions.status, 'open'),
-          ),
-        ),
-      )
-      .limit(1);
-    if (open !== undefined && open.updatedAt > refused.attemptedAt) return 'exception';
+    // Another poster wrote the exception between this attempt's rollback and now: its diagnosis is newer, keep it.
+    const open = await this.openException(tx, scope, row.id, books.generation);
+    if (open !== undefined && !sameException(open, refused.seen)) return 'exception';
     const event = row.schemaVersion === 2 ? PostingEventV2Schema.parse(row.payload) : null;
     return this.exception(
       tx,
@@ -435,6 +423,33 @@ export class GlPosterService {
       // Dated at the attempt, so a rule or account change made since still makes the sweep retry the event.
       refused.attemptedAt,
     );
+  }
+
+  private async openException(
+    tx: DbTransaction,
+    scope: TxScope,
+    postingEventId: string,
+    generation: number,
+  ): Promise<SeenException | undefined> {
+    const [open] = await tx
+      .select({
+        id: postingExceptions.id,
+        attempts: postingExceptions.attempts,
+        updatedAt: postingExceptions.updatedAt,
+      })
+      .from(postingExceptions)
+      .where(
+        scoped(scope).where(
+          postingExceptions,
+          and(
+            eq(postingExceptions.postingEventId, postingEventId),
+            eq(postingExceptions.generation, generation),
+            eq(postingExceptions.status, 'open'),
+          ),
+        ),
+      )
+      .limit(1);
+    return open;
   }
 
   private async exception(
@@ -492,6 +507,8 @@ class JournalRefused extends Error {
     readonly refusal: Record<string, string>,
     readonly generation: number,
     readonly attemptedAt: Date,
+    /** The open exception this attempt saw under the event lock, if any. */
+    readonly seen: SeenException | undefined,
   ) {
     super(`journal refused by the database: ${refusal.constraint ?? refusal.sqlState ?? ''}`);
   }
@@ -520,3 +537,18 @@ function refusalOf(error: unknown): Record<string, string> | undefined {
 
 /** The day an event belongs to: its accounting date, or for an as-built event its creation day in Kathmandu. */
 const EVENT_DATE = sql`coalesce(pe.accounting_date, (pe.created_at AT TIME ZONE 'Asia/Kathmandu')::date)`;
+
+interface SeenException {
+  id: string;
+  attempts: number;
+  updatedAt: Date;
+}
+
+function sameException(open: SeenException, seen: SeenException | undefined): boolean {
+  return (
+    seen !== undefined &&
+    open.id === seen.id &&
+    open.attempts === seen.attempts &&
+    open.updatedAt.getTime() === seen.updatedAt.getTime()
+  );
+}
