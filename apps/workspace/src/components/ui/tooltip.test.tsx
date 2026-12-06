@@ -38,6 +38,24 @@ async function hover(el: Element) {
   });
 }
 
+/** A key press on the page; Tab and the arrows mark the next focus as keyboard navigation. */
+async function pressKey(key: string) {
+  await act(async () => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    await vi.advanceTimersByTimeAsync(0);
+  });
+}
+
+/** A mouse press somewhere on the page, as when a person clicks a dialog's close button. */
+async function pressPointer() {
+  await act(async () => {
+    document.body.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }),
+    );
+    await vi.advanceTimersByTimeAsync(0);
+  });
+}
+
 it('opens on hover only after the delay', async () => {
   await mountForm(
     <TooltipProvider>
@@ -60,6 +78,7 @@ it('opens at once on keyboard focus, links the bubble with aria-describedby, clo
     </Tooltip>,
   );
   const button = document.querySelector('button')!;
+  await pressKey('Tab');
   await act(async () => {
     button.focus();
     await vi.advanceTimersByTimeAsync(0);
@@ -86,6 +105,7 @@ it('explains an aria-disabled trigger, which stays focusable', async () => {
     </Tooltip>,
   );
   const button = document.querySelector('button')!;
+  await pressKey('Tab');
   await act(async () => {
     button.focus();
     await vi.advanceTimersByTimeAsync(0);
@@ -107,4 +127,50 @@ it('renders the child alone when there is no content', async () => {
   });
   expect(visible()).toBeNull();
   expect(button.getAttribute('aria-describedby')).toBeNull();
+});
+
+it('opens at once when Tab moves focus to the trigger', async () => {
+  await mountForm(
+    <Tooltip content="Export as PDF">
+      <button type="button">Export</button>
+    </Tooltip>,
+  );
+  const button = document.querySelector('button')!;
+  await pressKey('Tab');
+  await act(async () => {
+    button.focus();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(visible()?.textContent).toContain('Export as PDF');
+});
+
+it('does not open when focus comes back after a click elsewhere, as when a dialog closes', async () => {
+  await mountForm(
+    <Tooltip content="Export as PDF">
+      <button type="button">Export</button>
+    </Tooltip>,
+  );
+  const button = document.querySelector('button')!;
+  await pressPointer();
+  await act(async () => {
+    button.focus();
+    await vi.advanceTimersByTimeAsync(500);
+  });
+  expect(visible()).toBeNull();
+  expect(button.getAttribute('aria-describedby')).toBeNull();
+});
+
+it('does not open when focus comes back after Escape', async () => {
+  await mountForm(
+    <Tooltip content="Export as PDF">
+      <button type="button">Export</button>
+    </Tooltip>,
+  );
+  const button = document.querySelector('button')!;
+  await pressKey('Escape');
+  await act(async () => {
+    button.focus();
+    await vi.advanceTimersByTimeAsync(500);
+  });
+  expect(visible()).toBeNull();
 });
