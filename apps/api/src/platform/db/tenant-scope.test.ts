@@ -28,4 +28,12 @@ describe('resolveTenantScope', () => {
     });
     expect(decision).toEqual({ kind: 'tenant', tenantId: TENANT_B });
   });
+
+  it('a bound request gives its tenant', () => {
+    const decision = runWithRequestStore('corr-s2', () => {
+      bindIdentity(identity(TENANT_A));
+      return resolveTenantScope();
+    });
+    expect(decision).toEqual({ kind: 'tenant', tenantId: TENANT_A });
+  });
 });
