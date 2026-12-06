@@ -1,10 +1,14 @@
 // Expense policy (P7 unit H14): the receipt rule of each category and the dated spending limits. evaluatePolicy is
 // pure; ExpensePolicyService loads its inputs. Money is compared with Dec, never as numbers.
 import {
+  EXPENSE_POLICY_FLAGS,
   type ExpenseLimitBasis,
   type ExpenseLimitBreachAction,
   type ExpensePolicyFlag,
 } from '@bos/contracts';
+import { Dec } from '@bos/money-rules';
+
+import { bsMonthKey } from './expenses.rules';
 
 export interface PolicyLine {
   /** The line id, or `new-<index>` before insert. */
@@ -58,13 +62,95 @@ export interface PolicyResult {
   overLimitBlock: number[];
 }
 
+/** The fields a limit tests on a spend, current or prior. Role and department come from the subject. */
+interface Spend {
+  expenseDate: string;
+  categoryId: string;
+  projectId: string | null;
+}
+
+function inForce(limit: PolicyLimit, day: string): boolean {
+  return limit.effectiveFrom <= day && (limit.effectiveTo === null || limit.effectiveTo >= day);
+}
+
+function matchesSpend(limit: PolicyLimit, spend: Spend): boolean {
+  return (
+    inForce(limit, spend.expenseDate) &&
+    (limit.categoryId === null || limit.categoryId === spend.categoryId) &&
+    (limit.projectId === null || limit.projectId === spend.projectId)
+  );
+}
+
+function matchesSubject(limit: PolicyLimit, subject: PolicySubject): boolean {
+  return (
+    (limit.roleKey === null ||
+      (subject.roleKeys !== null && subject.roleKeys.includes(limit.roleKey))) &&
+    (limit.departmentId === null || limit.departmentId === subject.departmentId)
+  );
+}
+
+/** Whether `other` falls in the same bucket as `line` for the limit's basis (per_claim: every line). */
+function sameBucket(basis: ExpenseLimitBasis, line: Spend, other: Spend): boolean {
+  if (basis === 'per_day') return other.expenseDate === line.expenseDate;
+  if (basis === 'per_month') return bsMonthKey(other.expenseDate) === bsMonthKey(line.expenseDate);
+  return true;
+}
+
+function needsReceipt(category: PolicyCategory | undefined, amountNpr: string): boolean {
+  if (category === undefined || !category.receiptRequired) return false;
+  return !(
+    category.receiptExemptBelowNpr !== null && new Dec(amountNpr).lt(category.receiptExemptBelowNpr)
+  );
+}
+
 /** Pure. */
 export function evaluatePolicy(
-  _lines: readonly PolicyLine[],
-  _categories: ReadonlyMap<string, PolicyCategory>,
-  _limits: readonly PolicyLimit[],
-  _subject: PolicySubject,
-  _prior: PriorSpend,
+  lines: readonly PolicyLine[],
+  categories: ReadonlyMap<string, PolicyCategory>,
+  limits: readonly PolicyLimit[],
+  subject: PolicySubject,
+  prior: PriorSpend,
 ): PolicyResult {
-  throw new Error('not implemented');
+  const found = new Map<string, Set<ExpensePolicyFlag>>(lines.map((l) => [l.key, new Set()]));
+  const receiptMissing = new Set<number>();
+  const overLimitBlock = new Set<number>();
+
+  for (const line of lines) {
+    if (needsReceipt(categories.get(line.categoryId), line.amountNpr) && !line.hasReceipt) {
+      found.get(line.key)?.add('receipt_missing');
+      receiptMissing.add(line.lineNo);
+    }
+  }
+
+  for (const limit of limits) {
+    if (!matchesSubject(limit, subject)) continue;
+    const matched = lines.filter((l) => matchesSpend(limit, l));
+    const counted = limit.basis === 'per_claim' ? [] : prior.filter((p) => matchesSpend(limit, p));
+    for (const line of matched) {
+      const total = [...matched, ...counted]
+        .filter((other) => sameBucket(limit.basis, line, other))
+        .reduce((sum, other) => sum.plus(other.amountNpr), new Dec(0));
+      if (!total.gt(limit.limitNpr)) continue;
+      if (limit.onBreach === 'block') {
+        found.get(line.key)?.add('over_limit_block');
+        overLimitBlock.add(line.lineNo);
+      } else {
+        found.get(line.key)?.add('over_limit_escalate');
+      }
+    }
+  }
+
+  const flags = new Map<string, ExpensePolicyFlag[]>();
+  for (const [key, set] of found)
+    flags.set(
+      key,
+      EXPENSE_POLICY_FLAGS.filter((f) => set.has(f)),
+    );
+  const ascending = (values: Set<number>) => [...values].sort((a, b) => a - b);
+  return {
+    flags,
+    overPolicy: [...found.values()].some((set) => set.has('over_limit_escalate')),
+    receiptMissing: ascending(receiptMissing),
+    overLimitBlock: ascending(overLimitBlock),
+  };
 }

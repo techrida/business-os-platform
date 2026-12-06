@@ -1,12 +1,16 @@
 // Pure pieces of the expenses module (P7 unit H14): the claim states, FX maths in 2 places, BS month keys, the error
 // shapes and the DB-constraint-to-HTTP mapping. No I/O.
 import { type ExpenseClaimStatus } from '@bos/contracts';
+import { toBs } from '@bos/locale';
+import { Dec } from '@bos/money-rules';
 import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
+
+import { pgError } from '../invoices/invoice-support';
 
 export const EXPENSE_CLAIM_SERIES = 'EXP';
 export const EXPENSE_CLAIM_OWNER_TYPE = 'expense_claim';
@@ -38,23 +42,24 @@ export const forbidden = (message: string) =>
   new ForbiddenException({ code: 'forbidden', reason: 'no_permission', message });
 
 /** '2026-12-07' -> the instant 2026-12-07T00:00:00+05:45 (the rate date passed to toNprSnapshot). */
-export function kathmanduMidnight(_day: string): Date {
-  throw new Error('not implemented');
+export function kathmanduMidnight(day: string): Date {
+  return new Date(`${day}T00:00:00+05:45`);
 }
 
 /** amount x rate, rounded half-up to 2 places, as a 2-place string. */
-export function toNpr(_amount: string, _rate: string): string {
-  throw new Error('not implemented');
+export function toNpr(amount: string, rate: string): string {
+  return new Dec(amount).times(rate).toDecimalPlaces(2, Dec.ROUND_HALF_UP).toFixed(2);
 }
 
 /** Sum of 2-place strings, as a 2-place string ('0.00' for none). */
-export function sumMoney(_values: readonly string[]): string {
-  throw new Error('not implemented');
+export function sumMoney(values: readonly string[]): string {
+  return values.reduce((total, value) => total.plus(value), new Dec(0)).toFixed(2);
 }
 
 /** 'YYYY-MM' of the BS month that holds the AD day (via toBs of kathmanduMidnight(day)). */
-export function bsMonthKey(_day: string): string {
-  throw new Error('not implemented');
+export function bsMonthKey(day: string): string {
+  const b = toBs(kathmanduMidnight(day));
+  return `${b.year}-${String(b.month).padStart(2, '0')}`;
 }
 
 export const claimNotEditable = () =>
@@ -92,6 +97,12 @@ export const lineTooSmall = (lineNo: number) =>
 export const totalTooLarge = () => badRequest('The claim total is too large.');
 
 /** Maps a database error to the HTTP error of this module, or null. */
-export function expensesDbError(_error: unknown): Error | null {
-  throw new Error('not implemented');
+export function expensesDbError(error: unknown): Error | null {
+  const e = pgError(error);
+  if (e?.code === '23505' && e.constraint === 'expense_categories_tenant_org_active_name_unique') {
+    return categoryNameTaken();
+  }
+  if (e?.code === '23503') return badRequest('A linked record does not exist in this company.');
+  if (e?.code === '23514') return badRequest('The values break a rule of this record.');
+  return null;
 }
