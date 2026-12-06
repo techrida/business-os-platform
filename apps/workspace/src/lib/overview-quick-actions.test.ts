@@ -33,7 +33,7 @@ describe('quickActions', () => {
       'customer',
       'quotation',
       'memos',
-      'user',
+      'people.new-expense',
     ]);
     expect(quickActions((p) => p === 'p.platform.late').map((t) => t.key)).toEqual([
       'platform.late',
