@@ -29,13 +29,19 @@ import {
 } from './schema/payables.js';
 
 const BASE_SQL = readFileSync(new URL('../migrations/0035_payables.sql', import.meta.url), 'utf8');
-const SQL_TEXT =
-  BASE_SQL +
-  '\n' +
-  readFileSync(
-    new URL('../migrations/0038_discard_procurement_drafts.sql', import.meta.url),
-    'utf8',
-  );
+const migration = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
+/** 0525 creates the payout tables (payouts-schema.test.ts compares them); only its ALTERs touch these tables. */
+const PAYOUTS_ALTERS = migration('../migrations/0525_payouts.sql')
+  .split('\n')
+  .filter((line) => line.startsWith('ALTER TABLE '))
+  .join('\n');
+const SQL_TEXT = [
+  BASE_SQL,
+  migration('../migrations/0038_discard_procurement_drafts.sql'),
+  PAYOUTS_ALTERS,
+  migration('../migrations/0526_payment_request_paid_statuses.sql'),
+  migration('../migrations/0527_payment_request_bank_account_fk.sql'),
+].join('\n');
 
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
 
@@ -99,6 +105,9 @@ function parseCreated(text: string): Map<string, Shape> {
         (entry) => entry !== m[2] && !entry.startsWith(`${m[2]} (`),
       );
     }
+  }
+  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD COLUMN "(\w+)" /g)) {
+    tables.get(m[1] ?? '')?.columns.push(m[2] ?? '');
   }
   for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD CONSTRAINT "(\w+)" (.*);/g)) {
     const shape = tables.get(m[1] ?? '');

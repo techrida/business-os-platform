@@ -152,6 +152,17 @@ const exec = (scope: TxScope, q: ReturnType<typeof sql>) =>
 const read = <T>(fn: (tx: DbTransaction) => Promise<T>) =>
   withTx(db, scopeA, systemActor('test'), fn);
 
+/** A company bank account of the scope's entity: payment_requests.from_bank_account_id must name one (0527). */
+async function payingAccount(scope: TxScope): Promise<string> {
+  const id = randomUUID();
+  await exec(
+    scope,
+    sql`INSERT INTO app.company_bank_accounts (id, tenant_id, organization_id, name, bank_name, last4, currency)
+        VALUES (${id}, ${scope.tenantId}, ${scope.organizationId}, 'Operating account', 'Nabil Bank', '9876', 'NPR')`,
+  );
+  return id;
+}
+
 beforeAll(async () => {
   testDb = await createTestDatabase();
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
@@ -1330,7 +1341,7 @@ describe('changeVendor refusals', () => {
             purchase_order_id, currency, total_amount, from_bank_account_id, vendor_bank_account_id, bank_last4,
             requested_by)
           VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${existing}, 'advance', ${id}, 'NPR', 1000,
-                  ${randomUUID()}, ${bankAccountId}, '1234', ${U.proc})`,
+                  ${await payingAccount(scopeA)}, ${bankAccountId}, '1234', ${U.proc})`,
     );
     const before = await poRow(id);
 
@@ -1454,7 +1465,7 @@ describe('a reference added while the vendor change waits (FU9 follow-up)', () =
             purchase_order_id, currency, total_amount, from_bank_account_id, vendor_bank_account_id, bank_last4,
             requested_by)
           VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${oldVendor}, 'advance', ${draft.id}, 'NPR', 1000,
-                  ${randomUUID()}, ${(rows[0] as { id: string }).id}, '1234', ${U.proc})`,
+                  ${await payingAccount(scopeA)}, ${(rows[0] as { id: string }).id}, '1234', ${U.proc})`,
     );
     const before = await poRow(draft.id);
 
