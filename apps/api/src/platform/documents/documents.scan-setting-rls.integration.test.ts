@@ -1,7 +1,9 @@
 // R-55: both reads of the tenant's virus scanning switch (documents.scan_enabled) run under the tenant rule on
-// app.settings. The upload path and the scan job run on the bos_app pool with no request context, so a read on the
-// bare pool would see no settings row once the rule is on and answer the default (scan), scanning a tenant that
-// switched it off. This file turns the rule on in its own test database (unless a later unit already did).
+// app.settings. A read outside the tenant's scope would see no settings row and answer the default (scan), scanning a
+// tenant that switched it off. Queries run as bos_app through tenantScopedPool, as in production: the upload in a
+// request store bound as the tenancy interceptor does, the scan job in the processor's own tenant scope. Row-level
+// security on the kernel tables is on since X-T06 (migration 0312); the file turns it on for app.settings itself
+// only if that is ever missing.
 // Needs Docker. Run: pnpm --filter @bos/api exec vitest run src/platform/documents/documents.scan-setting-rls.integration.test.ts
 import 'reflect-metadata';
 
@@ -11,14 +13,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 
-import { createTenantWithEntity, settings } from '@bos/db';
+import type { Permission } from '@bos/contracts';
+import { createTenantWithEntity, settings, type TenantWithEntity } from '@bos/db';
 import type { Queue } from 'bullmq';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { Db } from '../db/db.module';
-import { systemActor, withTx, type Actor, type TxScope } from '../db/tx';
+import type { Principal } from '../authz/can';
+import { type Db, tenantScopedPool } from '../db/db.module';
+import { runWithTenantScope } from '../db/tenant-scope';
+import { requestTx, systemActor, withTx, type TxScope } from '../db/tx';
+import { bindIdentity, bindPrincipal, runWithRequestStore } from '../tenancy/request-context';
 import type { ClamdClient } from './clamd.client';
 import type { ScanJobData } from './documents.ports';
 import { DocumentsService } from './documents.service';
@@ -27,16 +33,6 @@ import { ScanProcessor } from './scan.processor';
 import { SignedLinks, type LinkStore } from './signed-link';
 import { DiskStorageAdapter } from './storage.adapter';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
-
-// requestTx() reads the HTTP request context, which does not exist here; everything else in tx.ts is real.
-const current = vi.hoisted((): { scope: TxScope; actor: Actor } => ({
-  scope: { tenantId: '', organizationId: '' },
-  actor: { kind: 'user', id: '', correlationId: 'test-correlation' },
-}));
-vi.mock('../db/tx', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../db/tx')>();
-  return { ...actual, requestTx: () => ({ scope: current.scope, actor: current.actor }) };
-});
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -55,7 +51,7 @@ let pool: Pool;
 let db: Db;
 let storageRoot: string;
 let storage: DiskStorageAdapter;
-let tenantA: TxScope;
+let tenantA: TenantWithEntity;
 /** A version of tenant A uploaded (and queued) while its scanning was still on. */
 let queuedBeforeSwitch: ScanJobData;
 
@@ -93,25 +89,61 @@ function service(): DocumentsService {
   return s;
 }
 
-async function upload(scope: TxScope) {
-  const actor: Actor = { kind: 'user', id: USER, correlationId: 'test-correlation' };
-  current.scope = scope;
-  current.actor = actor;
-  const docs = service();
-  const created = await withTx(db, scope, actor, (tx) =>
-    docs.create(tx, {
-      ownerType: 'test_memo',
-      ownerId: randomUUID(),
-      filename: 'invoice.pdf',
-      declaredMime: 'application/pdf',
-      sizeBytes: PDF().length,
-    }),
-  );
-  await docs.receiveContent(created.versionId, Readable.from([PDF()]), PDF().length, {
-    documentId: created.documentId,
-    who: { scope, actor },
+const scopeOf = (t: TenantWithEntity): TxScope => ({
+  tenantId: t.tenantId,
+  organizationId: t.organizationId,
+});
+
+/** Runs `fn` in a request store with a staff user of `t` bound, as the middleware and the interceptor do. */
+function inRequest<T>(t: TenantWithEntity, fn: () => T): T {
+  const p: Principal = {
+    userId: USER,
+    zitadelUserId: `zitadel-${USER}`,
+    tenantId: t.tenantId,
+    organizationId: t.organizationId,
+    orgKind: 'staff',
+    partyId: null,
+    idpOrgId: t.idpOrgId,
+    roles: [],
+    departmentId: null,
+    status: 'active',
+    grants: new Map<Permission, 'all'>([['documents.upload', 'all']]),
+  };
+  return runWithRequestStore('it-scan-setting-rls', () => {
+    bindIdentity({
+      tenantId: p.tenantId,
+      organizationId: p.organizationId,
+      orgKind: p.orgKind,
+      partyId: p.partyId,
+      idpOrgId: p.idpOrgId,
+      userId: p.zitadelUserId,
+      roles: p.roles,
+      departmentId: p.departmentId,
+      tokenExp: Math.floor(Date.now() / 1000) + 300,
+    });
+    bindPrincipal(p);
+    return fn();
   });
-  return created;
+}
+
+function upload(t: TenantWithEntity) {
+  return inRequest(t, async () => {
+    const { actor } = requestTx();
+    const docs = service();
+    const created = await withTx(db, scopeOf(t), actor, (tx) =>
+      docs.create(tx, {
+        ownerType: 'test_memo',
+        ownerId: randomUUID(),
+        filename: 'invoice.pdf',
+        declaredMime: 'application/pdf',
+        sizeBytes: PDF().length,
+      }),
+    );
+    await docs.receiveContent(created.versionId, Readable.from([PDF()]), PDF().length, {
+      documentId: created.documentId,
+    });
+    return created;
+  });
 }
 
 async function row(versionId: string) {
@@ -128,22 +160,24 @@ beforeAll(async () => {
   testDb = await createTestDatabase();
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   pool = new Pool({ connectionString: testDb.appUrl, max: 8 });
-  db = drizzle({ client: pool });
-  tenantA = await createTenantWithEntity(pool);
+  db = drizzle({ client: tenantScopedPool(pool) });
+  tenantA = await createTenantWithEntity(ownerPool);
   storageRoot = await mkdtemp(join(tmpdir(), 'bos-scan-setting-rls-'));
   storage = new DiskStorageAdapter(storageRoot);
 
   // Uploaded while scanning was on, so its scan job is queued (the version waits in quarantine).
   const before = await upload(tenantA);
   expect(queue.add).toHaveBeenCalledTimes(1);
-  queuedBeforeSwitch = { versionId: before.versionId, ...tenantA };
+  queuedBeforeSwitch = { versionId: before.versionId, ...scopeOf(tenantA) };
 
   // Tenant A switches scanning off (stored on its default company, as the settings screen does).
-  await withTx(db, tenantA, systemActor('test'), async (tx) => {
-    await tx
-      .insert(settings)
-      .values({ ...tenantA, key: 'documents.scan_enabled', version: 1, value: false });
-  });
+  await inRequest(tenantA, () =>
+    withTx(db, scopeOf(tenantA), systemActor('test'), async (tx) => {
+      await tx
+        .insert(settings)
+        .values({ ...scopeOf(tenantA), key: 'documents.scan_enabled', version: 1, value: false });
+    }),
+  );
 
   // The tenant rule on app.settings, unless a later unit (X-T06) already turned it on.
   const { rowCount } = await ownerPool.query(
@@ -174,7 +208,12 @@ describe('the scanning switch is read under the tenant rule on app.settings', ()
 
   it("the scan job reads the tenant's switch under the tenant rule", async () => {
     const processor = new ScanProcessor(db, storage, untouchableClamd, audit, notify);
-    expect(await processor.scanVersion(queuedBeforeSwitch, false)).toBe('clean');
+    // process() runs each job in its tenant's scope (X-T05); scanVersion is called here inside the same scope.
+    expect(
+      await runWithTenantScope(tenantA.tenantId, () =>
+        processor.scanVersion(queuedBeforeSwitch, false),
+      ),
+    ).toBe('clean');
     expect(await row(queuedBeforeSwitch.versionId)).toEqual({
       status: 'clean',
       scan_engine: UNSCANNED_ENGINE,

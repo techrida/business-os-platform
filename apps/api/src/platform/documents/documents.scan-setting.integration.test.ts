@@ -84,7 +84,8 @@ async function switchScanning(scope: TxScope, enabled: boolean): Promise<void> {
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  pool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  // Not a test of isolation: the role without row-level security, as the other upload tests here (X-T06).
+  pool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   db = drizzle({ client: pool });
   scanOn = await createTenantWithEntity(pool);
   scanOff = await createTenantWithEntity(pool);
