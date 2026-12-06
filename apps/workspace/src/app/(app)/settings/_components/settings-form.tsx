@@ -26,6 +26,8 @@ import {
   type SettingChangePayload,
 } from './actions';
 import {
+  SCHEDULE_KIND_LABEL,
+  SCHEDULE_KINDS,
   sameFieldValue,
   scheduleSummary,
   type FieldSpec,
@@ -364,6 +366,15 @@ export function SettingsForm({
           const summary = scheduleSummary(value.rows);
           if (summary.status === 'short' || summary.status === 'over') {
             blockedToast = `Billing schedule must total 100%. ${summary.actionText}.`;
+          }
+        }
+        if (field.key === 'sales.default_schedule_by_kind' && value.kind === 'scheduleByKind') {
+          for (const kind of SCHEDULE_KINDS) {
+            const summary = scheduleSummary(value.rows[kind]);
+            if (summary.status === 'short' || summary.status === 'over') {
+              blockedToast = `${SCHEDULE_KIND_LABEL[kind]} billing schedule must total 100%. ${summary.actionText}.`;
+              break;
+            }
           }
         }
       } else {
