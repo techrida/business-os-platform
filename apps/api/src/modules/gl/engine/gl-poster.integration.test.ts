@@ -1,0 +1,556 @@
+// The poster (P7 unit F06) on a real, migrated postgres (Testcontainers, needs Docker): a stored v2 posting event
+// becomes one balanced journal of the current generation, or one posting exception and a Finance notice. Run with:
+// pnpm --filter @bos/api exec vitest run src/modules/gl/engine/gl-poster.integration.test.ts
+//
+// Each test uses its own tenant. Events are recorded with LedgerService.recordPosting in withTx (committed), as a
+// money command does; the poster then runs in its own transaction, as the worker does.
+import { randomUUID } from 'node:crypto';
+
+import type { PostingComponent, PostingEventV2 } from '@bos/contracts';
+import {
+  createParty,
+  createStaffUser,
+  createTenantWithEntity,
+  glAccountRoles,
+  glAccounts,
+  glBooks,
+  journalLines,
+  journals,
+  postingEvents,
+  postingExceptions,
+  postingRuleSets,
+  postingRules,
+} from '@bos/db';
+import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import type { Queue } from 'bullmq';
+import { and, asc, eq, sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool, type PoolClient } from 'pg';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import type { CoreConfig } from '../../../platform/config/config';
+import type { Db } from '../../../platform/db/db.module';
+import { TenantRunner } from '../../../platform/db/tenant-run';
+import { type Actor, systemActor, type TxScope, withTx } from '../../../platform/db/tx';
+import { UserDirectory } from '../../../platform/authz/user-directory';
+import { NotifyService } from '../../../platform/notify/notify.service';
+import { NumberingService } from '../../../platform/settings/numbering.service';
+import { LedgerService } from '../../ledger/ledger.service';
+import { lockBooks } from './books-lock';
+import { GlPostSweeper } from './gl-post.sweeper';
+import { GlPosterService } from './gl-poster.service';
+import { JournalBuilder } from './journal-builder';
+import { PostingGateRegistry } from './posting-gate.registry';
+import { PostingLoaderRegistry } from './posting-loader.registry';
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
+
+/** The first Finance event type that is not as-built and has at least two components. */
+const TEST_EVENT = 'finance.vendor_credit_note.posted';
+const C1 = 'expense';
+const C2 = 'grni_clearing';
+const C3 = 'vat_input';
+const DATE = '2026-08-17';
+
+let testDb: TestDatabase;
+let appPool: Pool;
+let watcher: Pool;
+let db: Db;
+let tenants: TenantRunner;
+let loaders: PostingLoaderRegistry;
+let gates: PostingGateRegistry;
+let poster: GlPosterService;
+let sweeper: GlPostSweeper;
+const ledger = new LedgerService();
+const numbering = new NumberingService();
+const seed = systemActor('gl-poster-test');
+
+/** Finance members of the scope, read from the role tables the fixtures write. */
+class RoleTableDirectory extends UserDirectory {
+  resolve(): never {
+    throw new Error('not used');
+  }
+  emailOf(): Promise<string | null> {
+    return Promise.resolve(null);
+  }
+  async userIdsWithRole(
+    scope: TxScope,
+    role: string,
+    q?: Parameters<UserDirectory['userIdsWithRole']>[2],
+  ): Promise<string[]> {
+    const runner = q ?? db;
+    const { rows } = await runner.execute<{ user_id: string }>(sql`
+      SELECT ur.user_id FROM app.user_roles ur
+      JOIN app.user_entities ue ON ue.tenant_id = ur.tenant_id AND ue.user_id = ur.user_id
+      WHERE ur.tenant_id = ${scope.tenantId} AND ue.organization_id = ${scope.organizationId} AND ur.role_key = ${role}
+      ORDER BY ur.user_id`);
+    return rows.map((r) => r.user_id);
+  }
+}
+
+interface World {
+  scope: TxScope;
+  user: Actor;
+  finance: string[];
+  customer: string;
+  openItem: string;
+  accounts: { ar: string; revenue: string; vat: string; rounding: string };
+}
+
+const seedTx = <T>(w: { scope: TxScope }, fn: Parameters<typeof withTx<T>>[3]): Promise<T> =>
+  withTx(db, w.scope, seed, fn);
+
+async function seedBooks(
+  w: { scope: TxScope },
+  state: 'setup' | 'trial' | 'live' = 'trial',
+  generation = 1,
+  booksStartDate: string | null = null,
+  openedBy: string | null = null,
+): Promise<void> {
+  await seedTx(w, (tx) =>
+    tx.execute(sql`
+      INSERT INTO app.gl_books (tenant_id, organization_id, state, current_generation, books_start_date, opened_at,
+        opened_by)
+      VALUES (${w.scope.tenantId}, ${w.scope.organizationId}, ${state}, ${generation}, ${booksStartDate},
+        ${state === 'live' ? sql`now()` : null}, ${state === 'live' ? openedBy : null})`),
+  );
+}
+
+async function insertAccount(
+  w: { scope: TxScope },
+  code: string,
+  over: Partial<typeof glAccounts.$inferInsert> = {},
+): Promise<string> {
+  const [row] = await seedTx(w, (tx) =>
+    tx
+      .insert(glAccounts)
+      .values({
+        ...w.scope,
+        code,
+        name: `Account ${code}`,
+        type: 'asset',
+        normalSide: 'debit',
+        effectiveFrom: '2000-01-01',
+        ...over,
+      })
+      .returning({ id: glAccounts.id }),
+  );
+  return row!.id;
+}
+
+async function setRole(w: { scope: TxScope }, roleKey: string, glAccountId: string): Promise<void> {
+  await seedTx(w, (tx) =>
+    tx
+      .insert(glAccountRoles)
+      .values({ ...w.scope, roleKey, glAccountId, effectiveFrom: '2000-01-01' }),
+  );
+}
+
+/** Accounts 1100 AR control, 4000 Revenue, 2200 VAT output, 9999 Rounding, and their four roles. */
+async function seedAccounts(w: { scope: TxScope }): Promise<World['accounts']> {
+  const accounts = {
+    ar: await insertAccount(w, '1100', { isControl: true }),
+    revenue: await insertAccount(w, '4000', { type: 'income', normalSide: 'credit' }),
+    vat: await insertAccount(w, '2200', { type: 'liability', normalSide: 'credit' }),
+    rounding: await insertAccount(w, '9999', { type: 'expense' }),
+  };
+  await setRole(w, 'ar_control', accounts.ar);
+  await setRole(w, 'revenue_services', accounts.revenue);
+  await setRole(w, 'vat_output', accounts.vat);
+  await setRole(w, 'rounding', accounts.rounding);
+  return accounts;
+}
+
+type RuleInput = Omit<
+  typeof postingRules.$inferInsert,
+  'tenantId' | 'organizationId' | 'ruleSetId' | 'eventType' | 'accountSource'
+> & { eventType?: string; accountSource?: 'role' | 'link' | 'fixed' };
+
+const roleRule = (
+  componentKey: string,
+  lineNo: number,
+  side: 'debit' | 'credit',
+  roleKey: string,
+): RuleInput => ({
+  componentKey,
+  lineNo,
+  side,
+  roleKey,
+});
+
+/** The test event's rules: c1 debit ar_control, c2 credit revenue_services, c3 credit vat_output. */
+const STANDARD_RULES: RuleInput[] = [
+  { ...roleRule(C1, 1, 'debit', 'ar_control'), carryDimensions: ['party'] },
+  roleRule(C2, 1, 'credit', 'revenue_services'),
+  roleRule(C3, 1, 'credit', 'vat_output'),
+];
+
+let setVersion = 0;
+
+/** Inserted as draft with its rules, then moved to `status` (the frozen trigger allows that order). */
+async function seedRuleSet(
+  w: World,
+  rules: RuleInput[],
+  over: {
+    status?: 'draft' | 'active' | 'retired';
+    effectiveFrom?: string;
+    isExample?: boolean;
+  } = {},
+): Promise<string> {
+  const status = over.status ?? 'active';
+  setVersion += 1;
+  return seedTx(w, async (tx) => {
+    const [set] = await tx
+      .insert(postingRuleSets)
+      .values({
+        ...w.scope,
+        version: setVersion,
+        isExample: over.isExample ?? false,
+        createdBy: w.user.id,
+      })
+      .returning({ id: postingRuleSets.id });
+    if (rules.length > 0) {
+      await tx.insert(postingRules).values(
+        rules.map((r) => ({
+          ...w.scope,
+          ruleSetId: set!.id,
+          eventType: TEST_EVENT,
+          accountSource: 'role' as const,
+          ...r,
+        })),
+      );
+    }
+    if (status !== 'draft') {
+      await tx
+        .update(postingRuleSets)
+        .set({ status, effectiveFrom: over.effectiveFrom ?? '2000-01-01', activatedAt: new Date() })
+        .where(eq(postingRuleSets.id, set!.id));
+    }
+    return set!.id;
+  });
+}
+
+async function newWorld(
+  books: {
+    state?: 'setup' | 'trial' | 'live' | null;
+    generation?: number;
+    start?: string | null;
+  } = {},
+): Promise<World> {
+  const { tenantId, organizationId, idpOrgId } = await createTenantWithEntity(appPool);
+  const scope = { tenantId, organizationId };
+  const finance: string[] = [];
+  for (let i = 0; i < 2; i += 1) {
+    finance.push(
+      (
+        await createStaffUser(appPool, {
+          tenantId,
+          organizationId,
+          idpOrgId,
+          roleKeys: ['finance'],
+        })
+      ).userId,
+    );
+  }
+  const user: Actor = {
+    kind: 'user',
+    id: finance[0]!,
+    correlationId: `gl-poster-test:${randomUUID()}`,
+  };
+  const customer = (await createParty(appPool, { tenantId, organizationId, kind: 'customer' }))
+    .partyId;
+  const { item } = await withTx(db, scope, user, (tx) =>
+    ledger.openItem(tx, scope, user, {
+      side: 'receivable',
+      direction: 'debit',
+      partyId: customer,
+      sourceType: 'tax_invoice',
+      sourceId: randomUUID(),
+      currency: 'NPR',
+      amount: '113.00',
+      amountNpr: '113.00',
+      fxRate: '1',
+      documentDate: DATE,
+    }),
+  );
+  const partial = { scope };
+  if (books.state !== null) {
+    await seedBooks(
+      partial,
+      books.state ?? 'trial',
+      books.generation ?? 1,
+      books.start ?? null,
+      user.id,
+    );
+  }
+  const accounts = await seedAccounts(partial);
+  return { scope, user, finance, customer, openItem: item.id, accounts };
+}
+
+function testEvent(
+  w: World,
+  over: Partial<PostingEventV2> = {},
+  amounts = ['113.00', '100.00', '13.00'],
+): PostingEventV2 {
+  const [a1, a2, a3] = amounts;
+  const components: PostingComponent[] = [
+    { key: C1, amount: a1!, amountNpr: a1!, dims: { openItemId: w.openItem } },
+    { key: C2, amount: a2!, amountNpr: a2! },
+    { key: C3, amount: a3!, amountNpr: a3! },
+  ];
+  return {
+    eventType: TEST_EVENT,
+    sourceType: 'vendor_credit_note',
+    sourceId: randomUUID(),
+    accountingDate: DATE,
+    documentDate: DATE,
+    documentNumber: `VCN-${randomUUID().slice(0, 6)}`,
+    currency: 'NPR',
+    fxRate: '1',
+    party: { kind: 'customer', id: w.customer },
+    components,
+    ...over,
+  };
+}
+
+/** Records the event as a money command does (user actor, committed); returns the posting event id. */
+async function recordV2(w: World, event: PostingEventV2): Promise<string> {
+  const { event: row } = await withTx(db, w.scope, w.user, (tx) =>
+    ledger.recordPosting(tx, w.scope, w.user, event),
+  );
+  return row.id;
+}
+
+const read = <T>(w: { scope: TxScope }, fn: Parameters<typeof withTx<T>>[3]): Promise<T> =>
+  seedTx(w, fn);
+
+async function journalsOf(w: World, eventId: string) {
+  return read(w, (tx) =>
+    tx
+      .select()
+      .from(journals)
+      .where(and(eq(journals.tenantId, w.scope.tenantId), eq(journals.postingEventId, eventId))),
+  );
+}
+
+async function linesOf(w: World, journalId: string) {
+  return read(w, (tx) =>
+    tx
+      .select()
+      .from(journalLines)
+      .where(
+        and(eq(journalLines.tenantId, w.scope.tenantId), eq(journalLines.journalId, journalId)),
+      )
+      .orderBy(asc(journalLines.lineNo)),
+  );
+}
+
+async function exceptionsOf(w: World, eventId: string) {
+  return read(w, (tx) =>
+    tx
+      .select()
+      .from(postingExceptions)
+      .where(
+        and(
+          eq(postingExceptions.tenantId, w.scope.tenantId),
+          eq(postingExceptions.postingEventId, eventId),
+        ),
+      ),
+  );
+}
+
+async function noticesOf(w: World, dedupeKey: string) {
+  return read(w, async (tx) => {
+    const { rows } = await tx.execute<{
+      user_id: string;
+      title: string;
+      body: string;
+      link: string;
+    }>(sql`
+      SELECT user_id, title, body, link FROM app.notifications
+      WHERE tenant_id = ${w.scope.tenantId} AND dedupe_key = ${dedupeKey} ORDER BY user_id`);
+    return rows;
+  });
+}
+
+async function financeNotices(w: World) {
+  return read(w, async (tx) => {
+    const { rows } = await tx.execute<{ body: string; dedupe_key: string }>(sql`
+      SELECT body, dedupe_key FROM app.notifications
+      WHERE tenant_id = ${w.scope.tenantId} AND title = 'A document could not be posted'`);
+    return rows;
+  });
+}
+
+/** A fiscal year 2083/84 and one period of it. */
+async function insertPeriod(
+  w: World,
+  period: {
+    name: string;
+    start: string;
+    end: string;
+    status?: 'open' | 'soft_closed' | 'hard_closed';
+  },
+): Promise<string> {
+  return seedTx(w, async (tx) => {
+    const { rows: years } = await tx.execute<{ id: string }>(sql`
+      INSERT INTO app.fiscal_years (tenant_id, organization_id, label, start_date, end_date)
+      VALUES (${w.scope.tenantId}, ${w.scope.organizationId}, '2083/84', '2026-07-17',
+        '2027-07-16')
+      RETURNING id`);
+    const { rows } = await tx.execute<{ id: string }>(sql`
+      INSERT INTO app.fiscal_periods (tenant_id, organization_id, fiscal_year_id, period_no, bs_year, bs_month, name,
+        start_date, end_date)
+      VALUES (${w.scope.tenantId}, ${w.scope.organizationId}, ${years[0]!.id}, 1, 2083, 4, ${period.name},
+        ${period.start}, ${period.end})
+      RETURNING id`);
+    return rows[0]!.id;
+  });
+}
+
+async function setPeriodStatus(w: World, periodId: string, status: 'soft_closed' | 'hard_closed') {
+  await seedTx(w, (tx) =>
+    tx.execute(sql`
+      UPDATE app.fiscal_periods SET status = ${status}, soft_closed_at = now(), soft_closed_by = ${w.user.id},
+        hard_closed_at = ${status === 'hard_closed' ? sql`now()` : null},
+        hard_closed_by = ${status === 'hard_closed' ? w.user.id : null}
+      WHERE id = ${periodId}`),
+  );
+}
+
+/** A raw bos_app transaction with the tenant set and no audit chain lock (it takes only the locks a test names). */
+async function rawTx(w: { scope: TxScope }): Promise<{ client: PoolClient; pid: number }> {
+  const client = await appPool.connect();
+  await client.query('BEGIN');
+  for (const [key, value] of [
+    ['bos.actor_kind', 'system'],
+    ['bos.actor_id', 'system:gl-poster-test'],
+    ['bos.correlation_id', `gl-poster-test:${randomUUID()}`],
+    ['bos.tenant_id', w.scope.tenantId],
+    ['bos.organization_id', w.scope.organizationId],
+  ]) {
+    await client.query('SELECT set_config($1, $2, true)', [key, value]);
+  }
+  const { rows } = await client.query<{ pid: number }>('SELECT pg_backend_pid() AS pid');
+  return { client, pid: rows[0]!.pid };
+}
+
+/** Resolves once some session of this database waits on a lock held by `pid`. */
+async function waitUntilBlockedBy(pid: number): Promise<void> {
+  for (let i = 0; i < 400; i += 1) {
+    const { rows } = await watcher.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM pg_stat_activity
+        WHERE datname = current_database() AND $1 = ANY(pg_blocking_pids(pid))`,
+      [pid],
+    );
+    if ((rows[0]?.n ?? 0) > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  throw new Error(`no session is blocked by ${pid}`);
+}
+
+/** What the fake invoice_issued loader returns, per tenant: null (source gone) or an event with no components. */
+const loaderMode = new Map<string, 'null' | 'empty'>();
+/** The fake people gate's first posting date, per tenant; a tenant not listed has no people event posting yet. */
+const gateFrom = new Map<string, string | null>();
+
+async function recordV1(w: World): Promise<string> {
+  const { event } = await withTx(db, w.scope, w.user, (tx) =>
+    ledger.recordEvent(tx, w.scope, w.user, {
+      sourceType: 'tax_invoice',
+      sourceId: randomUUID(),
+      event: 'invoice_issued',
+    }),
+  );
+  return event.id;
+}
+
+/** A v2 event of the people lane, which the fake people gate holds back. */
+function peopleEvent(w: World, accountingDate = DATE): PostingEventV2 {
+  return {
+    eventType: 'people.expense_claim.approved',
+    sourceType: 'expense_claim',
+    sourceId: randomUUID(),
+    accountingDate,
+    documentDate: accountingDate,
+    currency: 'NPR',
+    fxRate: '1',
+    components: [{ key: 'expense', amount: '10.00', amountNpr: '10.00' }],
+  };
+}
+
+async function candidates(w: World): Promise<string[]> {
+  return sweeper.candidates(w.scope, seed);
+}
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  appPool = new Pool({ connectionString: testDb.appUrl, max: 10 });
+  appPool.on('error', () => undefined);
+  watcher = new Pool({ connectionString: testDb.appUrl, max: 1 });
+  db = drizzle({ client: appPool });
+  tenants = new TenantRunner(db);
+  loaders = new PostingLoaderRegistry();
+  gates = new PostingGateRegistry();
+  // The bell path reads neither the config nor the queue.
+  const notify = new NotifyService(db, {} as CoreConfig, new RoleTableDirectory(), {} as Queue);
+  loaders.register({
+    eventTypes: ['invoice_issued'],
+    load: (_tx, scope, row) =>
+      Promise.resolve(
+        loaderMode.get(scope.tenantId) === 'empty'
+          ? {
+              eventType: 'invoice_issued',
+              sourceType: row.sourceType,
+              sourceId: row.sourceId,
+              accountingDate: DATE,
+              documentDate: DATE,
+              currency: 'NPR',
+              fxRate: '1',
+              components: [],
+            }
+          : null,
+      ),
+  });
+  gates.register({
+    owner: 'people',
+    postsFrom: (_tx, scope) => Promise.resolve(gateFrom.get(scope.tenantId) ?? null),
+  });
+  poster = new GlPosterService(tenants, new JournalBuilder(), loaders, gates, numbering, notify);
+  sweeper = new GlPostSweeper(tenants, poster);
+}, 180_000);
+
+afterAll(async () => {
+  await watcher?.end();
+  await appPool?.end();
+  await testDb?.drop();
+});
+
+describe('an event becomes one journal', () => {
+  it('a registered v2 event with rules becomes one balanced journal in the current generation', async () => {
+    const w = await newWorld();
+    const setId = await seedRuleSet(w, STANDARD_RULES);
+    const eventId = await recordV2(w, testEvent(w));
+    expect(await poster.postOne(w.scope, eventId)).toBe('posted');
+
+    const [journal, ...more] = await journalsOf(w, eventId);
+    expect(more).toEqual([]);
+    expect(journal).toMatchObject({
+      generation: 1,
+      journalType: 'system',
+      ruleSetId: setId,
+      number: null,
+      totalNpr: '113.00',
+      accountingDate: DATE,
+      revision: 1,
+    });
+    const lines = await linesOf(w, journal!.id);
+    expect(lines.map((l) => [l.componentKey, l.glAccountId, l.debitNpr, l.creditNpr])).toEqual([
+      [C1, w.accounts.ar, '113.00', '0.00'],
+      [C2, w.accounts.revenue, '0.00', '100.00'],
+      [C3, w.accounts.vat, '0.00', '13.00'],
+    ]);
+    expect(lines[0]).toMatchObject({ customerPartyId: w.customer, openItemId: w.openItem });
+    expect(lines[1]).toMatchObject({ customerPartyId: null, openItemId: null });
+  });
+});
