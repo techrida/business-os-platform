@@ -45,7 +45,9 @@ export class EventsService {
     const row = result.rows[0];
     // A pooled connection reads an unset setting as '' after an earlier transaction, so '' counts as unset.
     if (!row?.tenant_id || !row.organization_id || !row.actor_id || !row.correlation_id) {
-      throw new Error('publish() needs a transaction opened with withTx (bos.tenant_id is not set)');
+      throw new Error(
+        'publish() needs a transaction opened with withTx (bos.tenant_id is not set)',
+      );
     }
     const actorKind = DOMAIN_EVENT_ACTOR_KINDS.find((kind) => kind === row.actor_kind);
     if (actorKind === undefined) {

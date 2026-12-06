@@ -210,7 +210,9 @@ describe('0301_domain_events', () => {
   });
 
   it('keeps the actor kind allow-list equal to the exported list', () => {
-    const m = /"domain_events_actor_kind_check" CHECK \("actor_kind" in \(([^)]*)\)\)/.exec(SQL_TEXT);
+    const m = /"domain_events_actor_kind_check" CHECK \("actor_kind" in \(([^)]*)\)\)/.exec(
+      SQL_TEXT,
+    );
     expect(m).not.toBeNull();
     const values = (m?.[1] ?? '').split(',').map((v) => v.trim().replaceAll("'", ''));
     expect(values).toEqual([...DOMAIN_EVENT_ACTOR_KINDS]);
@@ -255,9 +257,9 @@ describe('0301_domain_events', () => {
     await expect(
       inTx(app, A, (c) => insertEvent(c, A, { actor_kind: 'robot' })),
     ).rejects.toMatchObject({ code: '23514', constraint: 'domain_events_actor_kind_check' });
-    await expect(
-      inTx(app, A, (c) => insertEvent(c, A, { type_version: 0 })),
-    ).rejects.toMatchObject({ code: '23514', constraint: 'domain_events_type_version_check' });
+    await expect(inTx(app, A, (c) => insertEvent(c, A, { type_version: 0 }))).rejects.toMatchObject(
+      { code: '23514', constraint: 'domain_events_type_version_check' },
+    );
     await expect(
       inTx(app, A, (c) => insertEvent(c, A, { actor_kind: 'machine' })),
     ).resolves.toEqual(expect.any(String));
