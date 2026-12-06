@@ -87,7 +87,7 @@ import {
   type ListCustomersQuery,
 } from './customers.types';
 
-type CustomerRow = typeof customers.$inferSelect;
+export type CustomerRow = typeof customers.$inferSelect;
 type ContactRow = typeof customerContacts.$inferSelect;
 type PartyAccountRow = typeof partyAccounts.$inferSelect;
 type Q = Db | DbTransaction;
@@ -1061,6 +1061,7 @@ export class CustomersService {
         and(
           eq(customerContacts.tenantId, scope.tenantId),
           eq(customerContacts.customerId, customerId),
+          isNull(customerContacts.removedAt),
         ),
       )
       .orderBy(
@@ -1167,6 +1168,19 @@ export class CustomersService {
       }
       throw error;
     }
+  }
+
+  /**
+   * The live (not merged away) customer `customerId` of the caller's tenant, checked for `action` on the record, for
+   * a write another service makes on it (C31 contacts and reminder opt-out). 404 outside the caller's scope.
+   */
+  async writableCustomer(q: Q, customerId: string, action: Permission): Promise<CustomerRow> {
+    const { scope, principal } = this.caller.current();
+    this.assertStaff(principal);
+    const row = await this.find(q, scope.tenantId, customerId);
+    if (row === undefined || row.mergedIntoId !== null) throw customerNotFound();
+    this.assertVisible(action, row, principal);
+    return row;
   }
 
   // ------------------------------------------------------------------------------------------------ helpers
