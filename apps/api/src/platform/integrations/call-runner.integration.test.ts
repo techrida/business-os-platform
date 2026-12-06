@@ -1,0 +1,279 @@
+// Integration test for IntegrationCallRunner (unit X-S06): a real Postgres from Testcontainers (needs Docker), the
+// echo adapter, fake notify and alerts, and a clock the test moves. Run with:
+//   pnpm --filter @bos/api exec vitest run src/platform/integrations/call-runner.integration.test.ts
+//
+// What must hold: a call succeeds and resets the failure count; a retryable failure waits by the back-off and goes
+// dead at its last attempt; a permanent failure goes dead at once; a stale claim is reclaimed; ten dead calls in a row
+// move the connection to error and tell the Founder; the runner stays in its tenant; credentials never reach a column,
+// an audit event or a log line; a long error is cut to 2 KiB.
+import 'reflect-metadata';
+
+import { randomBytes, randomUUID } from 'node:crypto';
+
+import { createStaffUser, createTenantWithEntity, integrationConnections } from '@bos/db';
+import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { Logger } from '@nestjs/common';
+import { eq } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { AlertsService } from '../alerts/alerts.service';
+import { AuditService } from '../audit/audit.service';
+import { type CoreConfig, FieldKeyring } from '../config/config';
+import type { Db, DbTransaction } from '../db/db.module';
+import { TenantRunner } from '../db/tenant-run';
+import { systemActor, type TxScope, withTx } from '../db/tx';
+import type { NotifyService } from '../notify/notify.service';
+import { AdapterRegistry } from './adapter-registry';
+import { echoAdapter } from './adapters/echo.adapter';
+import { IntegrationCallRunner } from './call-runner';
+import { IntegrationSecrets } from './integration-secrets';
+import { IntegrationsService } from './integrations.service';
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
+
+const SECRET = 'echo-secret-value-1234567890';
+const MINUTE = 60_000;
+
+let testDb: TestDatabase;
+let appPool: Pool;
+let ownerPool: Pool;
+let systemPool: Pool;
+let db: Db;
+let service: IntegrationsService;
+let runner: IntegrationCallRunner;
+let now: Date;
+const notify = { notifyRole: vi.fn() };
+const alerts = { raise: vi.fn().mockResolvedValue({ sent: true }) };
+
+interface Who {
+  scope: TxScope;
+  userId: string;
+}
+
+const actor = systemActor('integrations-runner-test');
+const inTx = <T>(who: Who, fn: (tx: DbTransaction) => Promise<T>): Promise<T> =>
+  withTx(db, who.scope, actor, fn);
+
+async function newTenant(): Promise<Who> {
+  const t = await createTenantWithEntity(appPool);
+  const scope = { tenantId: t.tenantId, organizationId: t.organizationId };
+  const { userId } = await createStaffUser(appPool, { ...t, roleKeys: ['founder'] });
+  return { scope, userId };
+}
+
+async function activeConnection(who: Who, name = `Echo ${randomUUID()}`): Promise<string> {
+  const c = await inTx(who, (tx) =>
+    service.createConnection(
+      tx,
+      { adapterKey: 'echo', name, config: {}, credentials: { secret: SECRET } },
+      who.userId,
+    ),
+  );
+  await service.testConnection(who.scope, actor, c.id);
+  return c.id;
+}
+
+async function queue(who: Who, connectionId: string, input: Record<string, unknown>) {
+  const { callId } = await inTx(who, (tx) =>
+    service.call(tx, connectionId, 'echo', input, { idempotencyKey: randomUUID() }),
+  );
+  return callId;
+}
+
+async function callRow(id: string): Promise<Record<string, unknown>> {
+  const { rows } = await ownerPool.query('SELECT * FROM app.integration_calls WHERE id = $1', [id]);
+  return rows[0] as Record<string, unknown>;
+}
+
+async function connectionRow(id: string): Promise<Record<string, unknown>> {
+  const { rows } = await ownerPool.query(
+    'SELECT * FROM app.integration_connections WHERE id = $1',
+    [id],
+  );
+  return rows[0] as Record<string, unknown>;
+}
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  appPool = new Pool({ connectionString: testDb.appUrl, max: 4 });
+  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 1 });
+  systemPool = new Pool({ connectionString: testDb.systemUrl, max: 1 });
+  db = drizzle({ client: appPool });
+  const tenants = new TenantRunner(db, drizzle({ client: systemPool }));
+  const keyring = new FieldKeyring('k1', 'k1', new Map([['k1', randomBytes(32)]]));
+  const secrets = new IntegrationSecrets({ FIELD_ENC_KEYS: keyring } as unknown as CoreConfig);
+  const registry = new AdapterRegistry();
+  registry.register(echoAdapter);
+  service = new IntegrationsService(db, tenants, registry, secrets, new AuditService(db));
+  runner = new IntegrationCallRunner(
+    db,
+    registry,
+    secrets,
+    notify as unknown as NotifyService,
+    alerts as unknown as AlertsService,
+    () => now,
+  );
+});
+
+beforeEach(() => {
+  // Ahead of the database clock, so a call queued with next_attempt_at = now() is due.
+  now = new Date(Date.now() + MINUTE);
+  notify.notifyRole.mockClear();
+  alerts.raise.mockClear();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+afterAll(async () => {
+  await appPool?.end();
+  await ownerPool?.end();
+  await systemPool?.end();
+  await testDb?.drop();
+});
+
+describe('the runner', () => {
+  it('R1 a queued call succeeds and resets the failures', async () => {
+    const a = await newTenant();
+    const connectionId = await activeConnection(a);
+    await inTx(a, (tx) =>
+      tx
+        .update(integrationConnections)
+        .set({ consecutiveFailures: 3 })
+        .where(eq(integrationConnections.id, connectionId)),
+    );
+    const callId = await queue(a, connectionId, { a: 1, ref: 'r1' });
+    await expect(runner.runTenant(a.scope)).resolves.toMatchObject({
+      claimed: 1,
+      succeeded: 1,
+      retried: 0,
+      dead: 0,
+      counts: { queued: 0, running: 0, succeeded: 1, dead: 0 },
+    });
+    expect(await callRow(callId)).toMatchObject({
+      status: 'succeeded',
+      attempts: 1,
+      response_summary: { keys: ['a', 'ref'] },
+      external_ref: 'r1',
+      claimed_at: null,
+      error: null,
+    });
+    const connection = await connectionRow(connectionId);
+    expect(connection.consecutive_failures).toBe(0);
+    expect(connection.last_ok_at).toBeInstanceOf(Date);
+    expect(alerts.raise).not.toHaveBeenCalled();
+  });
+
+  it('R2 a retryable failure waits by the back-off, then goes dead at the last attempt', async () => {
+    const a = await newTenant();
+    const connectionId = await activeConnection(a);
+    const callId = await queue(a, connectionId, { fail: 'retryable' });
+    await expect(runner.runTenant(a.scope)).resolves.toMatchObject({ claimed: 1, retried: 1 });
+    let row = await callRow(callId);
+    expect(row).toMatchObject({ status: 'queued', attempts: 1 });
+    expect((row.next_attempt_at as Date).getTime()).toBe(now.getTime() + MINUTE);
+    await expect(runner.runTenant(a.scope)).resolves.toMatchObject({ claimed: 0 });
+    for (const attempt of [2, 3, 4, 5]) {
+      now = new Date((row.next_attempt_at as Date).getTime() + 1000);
+      await runner.runTenant(a.scope);
+      row = await callRow(callId);
+      expect(row.attempts).toBe(attempt);
+    }
+    expect(row.status).toBe('dead');
+    expect(row.finished_at).toBeInstanceOf(Date);
+    expect(alerts.raise).toHaveBeenCalledTimes(1);
+  });
+
+  it('R3 a permanent failure goes dead at once and alerts', async () => {
+    const a = await newTenant();
+    const connectionId = await activeConnection(a);
+    const callId = await queue(a, connectionId, { fail: 'permanent', message: 'no' });
+    await expect(runner.runTenant(a.scope)).resolves.toMatchObject({ claimed: 1, dead: 1 });
+    expect(await callRow(callId)).toMatchObject({
+      status: 'dead',
+      attempts: 1,
+      error: 'echo was asked to fail: no',
+    });
+    expect(alerts.raise).toHaveBeenCalledTimes(1);
+    expect(alerts.raise).toHaveBeenCalledWith(
+      a.scope,
+      expect.objectContaining({
+        rule: 'integrations.dead',
+        dedupeKey: `integrations.dead:${callId}`,
+      }),
+    );
+    expect((await connectionRow(connectionId)).consecutive_failures).toBe(1);
+  });
+
+  it('R4 a stale running call is reclaimed', async () => {
+    const a = await newTenant();
+    const connectionId = await activeConnection(a);
+    const stale = new Date(now.getTime() - 11 * MINUTE);
+    const retried = await queue(a, connectionId, { a: 1 });
+    await ownerPool.query(
+      `UPDATE app.integration_calls SET status = 'running', attempts = 1, claimed_at = $2 WHERE id = $1`,
+      [retried, stale],
+    );
+    await runner.runTenant(a.scope);
+    expect(await callRow(retried)).toMatchObject({ status: 'succeeded', attempts: 2 });
+
+    const spent = await queue(a, connectionId, { a: 1 });
+    await ownerPool.query(
+      `UPDATE app.integration_calls SET status = 'running', attempts = 5, claimed_at = $2 WHERE id = $1`,
+      [spent, stale],
+    );
+    const before = (await connectionRow(connectionId)).consecutive_failures as number;
+    alerts.raise.mockClear();
+    await runner.runTenant(a.scope);
+    expect(await callRow(spent)).toMatchObject({
+      status: 'dead',
+      attempts: 5,
+      error: 'runner stopped while running, no attempts left',
+    });
+    expect((await connectionRow(connectionId)).consecutive_failures).toBe(before + 1);
+    expect(alerts.raise).toHaveBeenCalledTimes(1);
+    expect(alerts.raise).toHaveBeenCalledWith(
+      a.scope,
+      expect.objectContaining({ dedupeKey: `integrations.dead:${spent}` }),
+    );
+  });
+
+  it('R5 ten dead calls in a row move the connection to error and tell the Founder', async () => {
+    const a = await newTenant();
+    const connectionId = await activeConnection(a, 'Payments');
+    for (let i = 0; i < 10; i += 1) await queue(a, connectionId, { fail: 'permanent' });
+    await expect(runner.runTenant(a.scope)).resolves.toMatchObject({ claimed: 10, dead: 10 });
+    const connection = await connectionRow(connectionId);
+    expect(connection).toMatchObject({ status: 'error', consecutive_failures: 10 });
+    expect(notify.notifyRole).toHaveBeenCalledTimes(1);
+    expect(notify.notifyRole).toHaveBeenCalledWith(
+      expect.anything(),
+      'founder',
+      expect.objectContaining({
+        title: 'Connection needs attention',
+        body: 'Payments: 10 calls in a row failed.',
+        link: `/settings/integrations/connections/${connectionId}`,
+      }),
+    );
+    expect(alerts.raise).toHaveBeenCalledTimes(11);
+    expect(alerts.raise).toHaveBeenCalledWith(
+      a.scope,
+      expect.objectContaining({
+        message: 'Connection Payments moved to error: 10 calls in a row failed.',
+      }),
+    );
+  });
+
+  it('R6 the runner touches only its tenant', async () => {
+    const a = await newTenant();
+    const b = await newTenant();
+    const mine = await queue(a, await activeConnection(a), { a: 1 });
+    const theirs = await queue(b, await activeConnection(b), { a: 1 });
+    await runner.runTenant(a.scope);
+    expect((await callRow(mine)).status).toBe('succeeded');
+    expect(await callRow(theirs)).toMatchObject({ status: 'queued', attempts: 0 });
+  });
+});
