@@ -83,7 +83,7 @@ async function capture(fn: () => Promise<unknown>): Promise<string[]> {
 beforeAll(async () => {
   testDb = await createTestDatabase();
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 4 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 4 });
   const db = drizzle({ client: appPool }) as QuotationFixtureDb;
   const countingDb = drizzle({
     client: appPool,
