@@ -413,7 +413,11 @@ FILES_EOF
 if [[ -n "$TWO_TENANT" ]]; then
   STEP="two-tenant-files"
   log "restoring the newest files snapshot and matching each file to its record"
-  compose run --rm -T -u root restore-drill -c "$FILES_INNER" >"$FILES_OUT"
+  # restic puts back each upload's owner (the API's user) and mode: root needs CHOWN and FOWNER for that, and
+  # DAC_OVERRIDE to read and remove the restored files. The same three backup-scheduler has for its restores; added
+  # for this one call only, so the service itself keeps no capability.
+  compose run --rm -T -u root --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER \
+    restore-drill -c "$FILES_INNER" >"$FILES_OUT"
   # Prints "bad <path> <folder>" for the first file outside its record's tenant folder or with other content, else
   # "ok <files> <orphans> <missing>".
   files_check=$(awk '
