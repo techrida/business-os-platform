@@ -178,3 +178,43 @@ describe('the retention run with a period set', () => {
     });
   });
 });
+
+describe('the retention run audit and retry', () => {
+  it('N6 writes one people.retention.run audit event per run row', async () => {
+    const w = await newWorld();
+    w.service.registerHandler(new FakeHandler('fake.photo', 'checkin_photo', 2));
+    await setRetention(db, w.scope, w.userId, 'checkin_photo', 6);
+    await run(w);
+    const { rows } = await ownerPool.query<{ meta: { dataClass: string; outcome: string } }>(
+      `SELECT meta FROM audit.audit_events
+        WHERE action = 'people.retention.run' AND tenant_id = $1 AND organization_id = $2`,
+      [w.scope.tenantId, w.scope.organizationId],
+    );
+    expect(rows).toHaveLength(6);
+    expect(rows.map((r) => r.meta.dataClass).sort()).toEqual([...RETENTION_DATA_CLASSES].sort());
+    expect(rows.find((r) => r.meta.dataClass === 'checkin_photo')?.meta.outcome).toBe('purged');
+  });
+
+  it('N7 a failing handler leaves no run rows and the next run tries again', async () => {
+    const w = await newWorld();
+    const failing: RetentionHandler = {
+      key: 'fake.failing',
+      dataClass: 'leave_evidence',
+      purge: () => Promise.reject(new Error('disk on fire')),
+    };
+    w.service.registerHandler(failing);
+    await setRetention(db, w.scope, w.userId, 'leave_evidence', 3);
+    await expect(run(w)).rejects.toThrow('disk on fire');
+    expect(await runRows(w)).toEqual([]);
+    expect(await jobRunCount(w)).toBe(0);
+
+    const retry = new RetentionService(new AuditService(db));
+    retry.registerHandler(new FakeHandler('fake.failing', 'leave_evidence', 1));
+    await inTx(w, (tx) => retry.runFor(tx, w.scope, RUN_DATE));
+    expect(rowOf(await runRows(w), 'leave_evidence')).toMatchObject({
+      outcome: 'purged',
+      purged_count: 1,
+    });
+    expect(await jobRunCount(w)).toBe(1);
+  });
+});
