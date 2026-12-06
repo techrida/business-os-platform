@@ -831,3 +831,15 @@ describe('changes wait for a second person', () => {
     expect(rows[0]!.n).toBe(0);
   });
 });
+
+describe('export', () => {
+  it('writes gl.account.exported when the list is read for export', async () => {
+    const w = await newWorld();
+    await create({ code: '1000', isPostable: false });
+    await create({ code: '1001' });
+    expect(await controller.list({ export: '1' })).toHaveLength(2);
+    expect(await auditCount(w, 'gl.account.exported', w.scope.organizationId)).toBe(1);
+    await controller.list({});
+    expect(await auditCount(w, 'gl.account.exported')).toBe(1);
+  });
+});
