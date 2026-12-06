@@ -28,6 +28,7 @@ import {
   purchaseRequests,
   rfqs,
   vendorComparisonScores,
+  vendorQuotationLines,
   vendorQuotationSubmissions,
   vendorQuotations,
 } from '@bos/db';
@@ -870,5 +871,119 @@ describe('a decided commitment (PrCommitmentSubject.onDecided)', () => {
     expect(e.getStatus()).toBe(409);
     expect(await posOf(pr.id)).toHaveLength(0);
     expect((await prRow(pr.id)).status).toBe('sourcing');
+  });
+});
+
+describe('quotation revisions', () => {
+  /** A revision of quotation `quoteId` of RFQ `rfqId`: one line at `net` + 13% VAT, a new evidence file. */
+  const revise = async (rfqId: string, quoteId: string, net: string, vendorId?: string) => {
+    const old = (await quotesOf(rfqId)).find((q) => q.id === quoteId)!;
+    const [line] = await read((tx) =>
+      tx
+        .select()
+        .from(vendorQuotationLines)
+        .where(eq(vendorQuotationLines.vendorQuotationId, quoteId)),
+    );
+    return service.reviseQuotation(
+      rfqId,
+      quoteId,
+      {
+        vendorId: vendorId ?? old.vendorId,
+        documentId: await evidence.upload('rfq', rfqId),
+        currency: 'NPR',
+        lines: [{ prLineId: line!.prLineId, quantity: '1', unitPrice: net, taxCodeId: vatCode }],
+      },
+      randomUUID(),
+    );
+  };
+  const codeOf = (e: HttpException) => (e.getResponse() as { code?: string }).code;
+
+  it('a revision keeps the old quotation read-only and becomes the live one', async () => {
+    const r = await rfqWithQuotes(['1000.00', '1100.00', '1200.00']);
+    const oldId = r.quoteIds[0]!;
+    const before = (await quotesOf(r.rfqId)).find((q) => q.id === oldId)!;
+    const oldLines = await read((tx) =>
+      tx
+        .select()
+        .from(vendorQuotationLines)
+        .where(eq(vendorQuotationLines.vendorQuotationId, oldId)),
+    );
+
+    const created = await revise(r.rfqId, oldId, '900.00');
+    expect(created.revisionNo).toBe(2);
+    expect(created.total).toBe('1017.00');
+
+    const rows = await quotesOf(r.rfqId);
+    const old = rows.find((q) => q.id === oldId)!;
+    expect(old.supersededById).toBe(created.id);
+    expect(old.total).toBe(before.total);
+    expect(rows.find((q) => q.id === created.id)!.revisionNo).toBe(2);
+    expect(
+      await read((tx) =>
+        tx
+          .select()
+          .from(vendorQuotationLines)
+          .where(eq(vendorQuotationLines.vendorQuotationId, oldId)),
+      ),
+    ).toEqual(oldLines);
+
+    const comparison = await service.comparison(r.rfqId);
+    expect(comparison).toHaveLength(3);
+    const vendorRow = comparison.find((c) => c.vendorId === before.vendorId)!;
+    expect(vendorRow.id).toBe(created.id);
+    expect(vendorRow.revisions).toEqual([
+      expect.objectContaining({ id: oldId, revisionNo: 1, supersededById: created.id }),
+    ]);
+    expect(await rfqActions(r.rfqId)).toContain('procurement.quotation.revised');
+  });
+
+  it('a recommended quotation cannot be superseded', async () => {
+    const r = await rfqWithQuotes(['1000.00', '1100.00', '1200.00']);
+    await recommend(r.rfqId, r.quoteIds[0]!);
+    const e = await httpErrorOf(revise(r.rfqId, r.quoteIds[0]!, '900.00'));
+    expect([e.getStatus(), codeOf(e)]).toEqual([409, 'quotation_recommended']);
+  });
+
+  it('a superseded quotation cannot be revised again', async () => {
+    const r = await rfqWithQuotes(['1000.00', '1100.00', '1200.00']);
+    await revise(r.rfqId, r.quoteIds[0]!, '900.00');
+    const e = await httpErrorOf(revise(r.rfqId, r.quoteIds[0]!, '800.00'));
+    expect([e.getStatus(), codeOf(e)]).toEqual([409, 'invalid_transition']);
+  });
+
+  it('a revision comes from the same vendor', async () => {
+    const r = await rfqWithQuotes(['1000.00', '1100.00', '1200.00']);
+    const other = (await quotesOf(r.rfqId)).find((q) => q.id === r.quoteIds[1])!.vendorId;
+    const e = await httpErrorOf(revise(r.rfqId, r.quoteIds[0]!, '900.00', other));
+    expect([e.getStatus(), codeOf(e)]).toEqual([400, 'bad_request']);
+  });
+
+  it('the list counts live quotations only', async () => {
+    const r = await rfqWithQuotes(['1000.00', '1100.00', '1200.00']);
+    await revise(r.rfqId, r.quoteIds[0]!, '900.00');
+    const { rows } = await service.listRfqs({ limit: 200, offset: 0 });
+    expect(rows.find((x) => x.id === r.rfqId)!.quotationCount).toBe(3);
+  });
+
+  it('a superseded revision cannot be recommended', async () => {
+    const r = await rfqWithQuotes(['1000.00', '1100.00', '1200.00']);
+    await revise(r.rfqId, r.quoteIds[0]!, '900.00');
+    const e = await httpErrorOf(recommend(r.rfqId, r.quoteIds[0]!));
+    expect(e.getStatus()).toBe(400);
+  });
+
+  it('a reopened RFQ past its deadline asks for a new deadline, then takes a revision', async () => {
+    const s = await submitted();
+    await decide(U.acct, 'accountant', s.requestId, 'return', 'Out of date');
+    await exec(
+      scopeA,
+      sql`UPDATE app.rfqs SET deadline = '2026-11-08T00:00:00Z' WHERE id = ${s.rfqId}`,
+    );
+    const late = await httpErrorOf(revise(s.rfqId, s.quoteIds[0]!, '900.00'));
+    expect([late.getStatus(), codeOf(late)]).toEqual([409, 'rfq_deadline_passed']);
+
+    await service.extendDeadline(s.rfqId, { deadline: '2026-11-30T10:00:00+05:45' }, randomUUID());
+    const created = await revise(s.rfqId, s.quoteIds[0]!, '900.00');
+    expect(created.revisionNo).toBe(2);
   });
 });
