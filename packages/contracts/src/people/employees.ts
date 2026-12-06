@@ -187,7 +187,7 @@ export const CreateEmployeeBankAccountBodySchema = z.strictObject({
   bankName: z.string().trim().min(1).max(160),
   branch: z.string().trim().min(1).max(160).nullable().optional(),
   accountName: z.string().trim().min(1).max(200),
-  accountNumber: z.string().trim().min(4).max(40),
+  accountNumber: z.string().trim().min(5).max(40),
   isPrimary: z.boolean(),
 });
 export type CreateEmployeeBankAccountBody = z.infer<typeof CreateEmployeeBankAccountBodySchema>;
