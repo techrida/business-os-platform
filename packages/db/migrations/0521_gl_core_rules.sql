@@ -196,9 +196,12 @@ DECLARE
 	v_account "app"."gl_accounts"%ROWTYPE;
 	v_journal_type text;
 BEGIN
+	-- Lock order: the account row (FOR SHARE) before the line is written. A guarded account UPDATE then waits for
+	-- this transaction and gl_accounts_guard sees the committed line. Writers that lock accounts keep this order.
 	SELECT * INTO v_account FROM "app"."gl_accounts"
 	 WHERE "tenant_id" = NEW."tenant_id" AND "organization_id" = NEW."organization_id"
-	   AND "id" = NEW."gl_account_id";
+	   AND "id" = NEW."gl_account_id"
+	   FOR SHARE;
 	IF NOT FOUND THEN
 		RAISE EXCEPTION 'journal_lines: account % not found in this entity', NEW."gl_account_id"
 			USING ERRCODE = 'foreign_key_violation', CONSTRAINT = 'journal_lines_gl_account_fk';
