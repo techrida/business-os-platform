@@ -45,4 +45,11 @@ describe('resolveTenantScope', () => {
   it('outside a request a statement passes', () => {
     expect(resolveTenantScope()).toEqual({ kind: 'pass' });
   });
+
+  it('runUnscoped passes even inside an unbound request', () => {
+    const decision = runWithRequestStore('corr-s5', () =>
+      runUnscoped('x', () => resolveTenantScope()),
+    );
+    expect(decision).toEqual({ kind: 'pass' });
+  });
 });
