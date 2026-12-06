@@ -83,4 +83,15 @@ describe('resolvePublicHttpsUrl', () => {
       resolvePublicHttpsUrl('https://nowhere.example/x', lookupGiving([])),
     ).rejects.toThrow('outbound URL refused: the host did not resolve');
   });
+
+  it('the error has the code and never repeats the URL', async () => {
+    const error: unknown = await resolvePublicHttpsUrl(
+      'https://user:pw@secret-host.example/token-123',
+      neverLookup(),
+    ).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(OutboundUrlRefusedError);
+    const refused = error as OutboundUrlRefusedError;
+    expect(refused.code).toBe('outbound_url_refused');
+    for (const part of ['secret-host', 'token-123', 'pw']) expect(refused.message).not.toContain(part);
+  });
 });
