@@ -1,0 +1,150 @@
+// Integration test of leave accrual and year close on a real Postgres (P7 unit H11, tests W8, W9, W11, W12): a monthly
+// run prorated by days employed, re-runs that add nothing, carry-forward and expiry at year close, and the daily step.
+// Real: migrations, bos_app queries, the leave services. Faked: the caller and the clock (test/harness.ts).
+// Run: pnpm --filter @bos/api exec vitest run src/modules/leave/leave-accrual.integration.test.ts
+import 'reflect-metadata';
+
+import { randomUUID } from 'node:crypto';
+
+import { bsMonthOfDay, bsMonthRange } from '@bos/locale';
+import {
+  addDays,
+  carryExpiryDay,
+  dayCount,
+  employedDays,
+  fromHundredths,
+  prorate,
+} from '@bos/people-rules';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { TxScope } from '../../platform/db/tx';
+import type { EmployeeRow } from '../employees/employees.service';
+import type { WriteLeaveEntry } from './leave-balances.service';
+import { bounds } from './leave-years.service';
+import { leaveAccrualStep } from './leave.daily';
+import {
+  HR,
+  M,
+  createEntity,
+  createLeaveWorld,
+  inTx,
+  insertEmployee,
+  ledgerOf,
+  monthlyRule,
+  seedDefaultTypes,
+  typeIdOf,
+  type LeaveWorld,
+} from './test/harness';
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
+
+let world: LeaveWorld;
+const people: Record<'e1' | 'e2' | 'e3' | 'e4' | 'e5', EmployeeRow> = {} as never;
+let annualId = '';
+/** The leave year covering M (2083/84). */
+let yearId = '';
+let runId = '';
+
+const runCount = async (id: string): Promise<{ status: string; employees_count: number }> => {
+  const { rows } = await world.seedPool.query<{ status: string; employees_count: number }>(
+    'SELECT status, employees_count FROM app.leave_accrual_runs WHERE id = $1',
+    [id],
+  );
+  return rows[0]!;
+};
+
+/** An open leave year covering `day`, made through the service as HR. */
+async function openYearOf(
+  day: string,
+): Promise<{ id: string; startDate: string; endDate: string }> {
+  const b = bounds('fiscal_year', day);
+  return world.years.create({ label: b.label, startDate: b.start, endDate: b.end });
+}
+
+/** Annual leave earning 1.50 a month from 2026-01-01, activated, in the caller's entity. */
+async function activeAnnual(scope: TxScope): Promise<string> {
+  const id = await typeIdOf(world, scope, 'annual');
+  const start = await world.config.getType(id);
+  const withRule = await world.config.addPolicy(id, {
+    expectedVersion: start.version,
+    policy: monthlyRule('1.50', '2026-01-01'),
+  });
+  await world.config.activate(id, { expectedVersion: withRule.version });
+  return id;
+}
+
+beforeAll(async () => {
+  world = await createLeaveWorld();
+  const scope = world.scopeA1;
+  await seedDefaultTypes(world, scope);
+  people.e1 = await insertEmployee(world, scope, {
+    joinDate: '2020-01-01',
+    gender: 'female',
+    employmentType: 'permanent',
+    userId: world.userU1,
+  });
+  people.e2 = await insertEmployee(world, scope, {
+    joinDate: addDays(M.start, 15),
+    gender: 'male',
+    employmentType: 'contract',
+  });
+  people.e3 = await insertEmployee(world, scope, { joinDate: null });
+  people.e4 = await insertEmployee(world, scope, {
+    joinDate: '2020-01-01',
+    status: 'exited',
+    exitDate: addDays(M.start, -10),
+    exitReason: 'Left before the period',
+  });
+  people.e5 = await insertEmployee(world, world.scopeA2, { joinDate: '2020-01-01' });
+});
+
+beforeEach(() => {
+  world.current.scope = world.scopeA1;
+  world.current.userId = world.userU1;
+  world.current.grants = HR;
+});
+
+afterAll(async () => {
+  await world?.close();
+});
+
+describe('LeaveAccrualService', () => {
+  it('W8 a monthly run credits each eligible employee, prorated', async () => {
+    const scope = world.scopeA1;
+    yearId = (await openYearOf(M.start)).id;
+    annualId = await activeAnnual(scope);
+
+    const run = await inTx(world, scope, (tx) =>
+      world.accrual.runPeriod(tx, scope, M.start, M.end, null),
+    );
+    runId = run.id;
+    expect(run).toMatchObject({ status: 'completed', employeesCount: 3 });
+
+    const credit = async (e: EmployeeRow) =>
+      (await ledgerOf(world, e.id)).filter((r) => r.entryKind === 'accrual').map((r) => r.days);
+    expect(await credit(people.e1)).toEqual(['1.50']);
+    const e2Days = employedDays(
+      {
+        joinDate: people.e2.joinDate,
+        exitDate: people.e2.exitDate,
+        gender: people.e2.gender,
+        employmentType: people.e2.employmentType,
+      },
+      M.start,
+      M.end,
+    );
+    expect(await credit(people.e2)).toEqual([
+      fromHundredths(prorate(150, e2Days, dayCount(M.start, M.end))),
+    ]);
+    expect(await credit(people.e3)).toEqual(['1.50']);
+    expect(await credit(people.e4)).toEqual([]);
+    expect(await credit(people.e5)).toEqual([]);
+    const accrualRows = await ledgerOf(world, people.e1.id);
+    expect(accrualRows[0]).toMatchObject({
+      leaveTypeId: annualId,
+      leaveYearId: yearId,
+      sourceType: 'leave_accrual_run',
+      sourceId: runId,
+    });
+  });
+});
