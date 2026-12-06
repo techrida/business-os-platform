@@ -26,6 +26,7 @@ const COST_READ: Permission = 'quotation.cost.read';
 const COST_RATE_READ: Permission = 'cost_rate.read';
 const TIMESHEET_COST_READ: Permission = 'timesheet.cost.read';
 const PROJECT_COST_READ: Permission = 'project.cost.read';
+const INVENTORY_COST_READ: Permission = 'inventory.cost.read';
 
 /** Same value as the approvals engine's quotation document type (QUOTATION_VERSION_DOCUMENT_TYPE). */
 const QUOTATION_DOCUMENT_TYPE = 'quotation_version';
@@ -73,6 +74,28 @@ export const COST_COLUMNS_BY_TABLE: ReadonlyMap<string, CostKeys> = new Map([
   [
     'project_change_requests',
     { permission: PROJECT_COST_READ, keys: ['internal_cost_impact_npr', 'margin_impact_pct'] },
+  ],
+  // P7 Supply: stock cost and value (names/supply/keys.md 3). The approval snapshot of a stock_adjustment is not
+  // filtered: its approvers must see the value.
+  ['catalog_items', { permission: INVENTORY_COST_READ, keys: ['standard_cost'] }],
+  ['stock_movements', { permission: INVENTORY_COST_READ, keys: ['value_npr'] }],
+  ['stock_item_costs', { permission: INVENTORY_COST_READ, keys: ['value_npr'] }],
+  ['stock_serials', { permission: INVENTORY_COST_READ, keys: ['cost_npr'] }],
+  ['receipt_lines', { permission: INVENTORY_COST_READ, keys: ['stock_value_npr'] }],
+  ['delivery_order_lines', { permission: INVENTORY_COST_READ, keys: ['cost_npr'] }],
+  ['stock_issue_lines', { permission: INVENTORY_COST_READ, keys: ['cost_npr'] }],
+  ['stock_adjustments', { permission: INVENTORY_COST_READ, keys: ['total_value_npr'] }],
+  [
+    'stock_adjustment_lines',
+    { permission: INVENTORY_COST_READ, keys: ['unit_value_npr', 'value_npr'] },
+  ],
+  ['stock_count_lines', { permission: INVENTORY_COST_READ, keys: ['variance_value_npr'] }],
+  [
+    'stock_return_lines',
+    {
+      permission: INVENTORY_COST_READ,
+      keys: ['value_npr', 'billed_value_npr', 'unbilled_value_npr'],
+    },
   ],
 ]);
 

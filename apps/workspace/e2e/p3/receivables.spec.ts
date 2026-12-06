@@ -82,7 +82,7 @@ test('a role without ar.read is told so and sees no figures', async ({ browser, 
     ).toBeVisible();
     await expect(sales.page.getByRole('table')).toHaveCount(0);
     await expect(sales.page.locator('a[href^="/receivables/customers/"]')).toHaveCount(0);
-    await expect(sales.page.getByRole('link', { name: 'Receivables', exact: true })).toHaveCount(0);
+    await expect(sales.page.locator('#app-navigation a[href="/receivables/aging"]')).toHaveCount(0);
   } finally {
     await sales.context.close();
   }

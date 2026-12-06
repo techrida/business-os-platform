@@ -59,7 +59,7 @@ for (const [key, file] of [
   test(`qa fixtures: portal sign-in state of ${key}`, async ({ browser }) => {
     test.setTimeout(180_000);
     const portal = process.env.PORTAL_E2E_BASE_URL ?? 'https://portal.localhost';
-    const { context, page } = await signInAs(browser, portal, key);
+    const { context, page } = await signInAs(browser, portal, key, { fresh: true });
     try {
       await page.waitForLoadState('networkidle');
       await expect(page).toHaveURL((url) => url.origin === new URL(portal).origin);

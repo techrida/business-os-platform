@@ -6,8 +6,18 @@
 // allocation race and the lock order only show up against a real database.
 import { randomUUID } from 'node:crypto';
 
-import { createParty, createTenantWithEntity, postingEvents } from '@bos/db';
-import { and, eq } from 'drizzle-orm';
+import { type FiscalPeriodStatus, type PostingEventV2 } from '@bos/contracts';
+import {
+  createParty,
+  createStaffUser,
+  createTenantWithEntity,
+  fiscalPeriods,
+  fiscalYears,
+  glBooks,
+  postingEvents,
+} from '@bos/db';
+import { BadRequestException } from '@nestjs/common';
+import { and, eq, inArray } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -16,6 +26,7 @@ import { type Db } from '../../platform/db/db.module';
 import { type TxScope, systemActor, withTx } from '../../platform/db/tx';
 import { LedgerError, LedgerService, type OpenItemInput } from './ledger.service';
 import { LockOrderError } from './lock-order';
+import { type PeriodGuardOptions } from './period-guard';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -28,6 +39,7 @@ const actor = systemActor('ledger-test');
 
 interface World {
   scope: TxScope;
+  idpOrgId: string;
   customer: string;
   otherCustomer: string;
   vendor: string;
@@ -35,12 +47,13 @@ interface World {
 
 /** Each test uses its own tenant, so no test sees another's rows. */
 async function newWorld(): Promise<World> {
-  const { tenantId, organizationId } = await createTenantWithEntity(appPool);
+  const { tenantId, organizationId, idpOrgId } = await createTenantWithEntity(appPool);
   const customer = await createParty(appPool, { tenantId, organizationId, kind: 'customer' });
   const otherCustomer = await createParty(appPool, { tenantId, organizationId, kind: 'customer' });
   const vendor = await createParty(appPool, { tenantId, organizationId, kind: 'vendor' });
   return {
     scope: { tenantId, organizationId },
+    idpOrgId,
     customer: customer.partyId,
     otherCustomer: otherCustomer.partyId,
     vendor: vendor.partyId,
@@ -383,3 +396,318 @@ describe('openAmounts and lockForMoneyCommand', () => {
     ).rejects.toBeInstanceOf(LockOrderError);
   });
 });
+
+/** A valid v2 event of Finance's employee payout type; override any field. */
+function v2(over: Partial<PostingEventV2> = {}): PostingEventV2 {
+  return {
+    eventType: 'finance.employee_payout.confirmed',
+    sourceType: 'employee_payout',
+    sourceId: randomUUID(),
+    accountingDate: '2026-11-09',
+    documentDate: '2026-11-09',
+    currency: 'NPR',
+    fxRate: '1',
+    components: [{ key: 'reimbursement', amount: '1500.00', amountNpr: '1500.00' }],
+    ...over,
+  };
+}
+
+async function record(w: World, event: PostingEventV2, options?: PeriodGuardOptions) {
+  return inTx(w, (tx) => ledger.recordPosting(tx, w.scope, actor, event, options));
+}
+
+describe('recordPosting', () => {
+  it('stores a v2 event once and replays it', async () => {
+    const w = await newWorld();
+    const e = v2();
+    const first = await record(w, e);
+    expect(first.created).toBe(true);
+    expect(first.event.schemaVersion).toBe(2);
+    expect(first.event.accountingDate).toBe('2026-11-09');
+    expect(first.event.payload).toEqual(e);
+    expect(first.event.event).toBe('finance.employee_payout.confirmed');
+    const replay = await record(w, e);
+    expect(replay.created).toBe(false);
+    expect(replay.event.id).toBe(first.event.id);
+  });
+
+  it('refuses what the registry refuses before writing anything', async () => {
+    const w = await newWorld();
+    expect(await codeOf(record(w, v2({ eventType: 'nothing.here' })))).toBe(
+      'posting_event_unknown',
+    );
+    expect(await codeOf(record(w, v2({ currency: 'NPR', fxRate: '2' })))).toBe(
+      'posting_fx_invalid',
+    );
+    await expect(
+      record(w, v2({ components: [{ key: 'reimbursement', amount: '0', amountNpr: '0' }] })),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    const rows = await inTx(w, (tx) =>
+      tx.select().from(postingEvents).where(eq(postingEvents.tenantId, w.scope.tenantId)),
+    );
+    expect(rows).toEqual([]);
+  });
+
+  it('records a reversal once and refuses a second reversal of the same event', async () => {
+    const w = await newWorld();
+    const original = v2();
+    const stored = await record(w, original);
+    const reverses = {
+      sourceType: 'employee_payout',
+      sourceId: original.sourceId,
+      eventType: 'finance.employee_payout.confirmed',
+    };
+    const a = v2({
+      eventType: 'finance.employee_payout.reversed',
+      sourceId: original.sourceId,
+      components: [],
+      reverses,
+    });
+    // R-70 A: a reversal of another type than the original's reversedBy is refused and leaves the slot free.
+    const wrongType = v2({
+      eventType: 'finance.employee_refund.reversed',
+      sourceId: original.sourceId,
+      components: [],
+      reverses,
+    });
+    expect(await codeOf(record(w, wrongType))).toBe('posting_components_invalid');
+    const first = await record(w, a);
+    expect(first.created).toBe(true);
+    expect(first.event.reversesEventId).toBe(stored.event.id);
+    const replay = await record(w, a);
+    expect(replay.created).toBe(false);
+    expect(replay.event.id).toBe(first.event.id);
+    // The same posting key that names an original of another reversal type is refused, not replayed.
+    const changedOriginal = {
+      ...a,
+      reverses: { ...reverses, eventType: 'finance.employee_refund.confirmed' },
+    };
+    expect(await codeOf(record(w, changedOriginal))).toBe('posting_components_invalid');
+    const second = v2({
+      eventType: 'finance.employee_payout.reversed',
+      sourceId: randomUUID(),
+      components: [],
+      reverses,
+    });
+    expect(await codeOf(record(w, second))).toBe('posting_already_reversed');
+  });
+
+  it('refuses a reversal of an event that does not exist', async () => {
+    const w = await newWorld();
+    const sourceId = randomUUID();
+    const reversal = v2({
+      eventType: 'finance.employee_payout.reversed',
+      sourceId,
+      components: [],
+      reverses: {
+        sourceType: 'employee_payout',
+        sourceId: randomUUID(),
+        eventType: 'finance.employee_payout.confirmed',
+      },
+    });
+    expect(await codeOf(record(w, reversal))).toBe('posting_original_missing');
+  });
+
+  it('still writes the ten as-built events with recordEvent', async () => {
+    const w = await newWorld();
+    const result = await inTx(w, (tx) =>
+      ledger.recordEvent(tx, w.scope, actor, {
+        sourceType: 'tax_invoice',
+        sourceId: randomUUID(),
+        event: 'invoice_issued',
+      }),
+    );
+    expect(result.created).toBe(true);
+    expect(result.event.schemaVersion).toBe(1);
+    expect(result.event.accountingDate).toBeNull();
+  });
+});
+
+/** A staff user, a fiscal year 2083/84 and its first two periods (Shrawan, Bhadra) with the given statuses. */
+async function periods(
+  w: World,
+  statuses: [FiscalPeriodStatus, FiscalPeriodStatus],
+): Promise<{ shrawanId: string; bhadraId: string; userId: string }> {
+  const { userId } = await createStaffUser(appPool, {
+    tenantId: w.scope.tenantId,
+    organizationId: w.scope.organizationId,
+    idpOrgId: w.idpOrgId,
+  });
+  const closing = (status: FiscalPeriodStatus) => ({
+    status,
+    ...(status === 'open' ? {} : { softClosedAt: new Date(), softClosedBy: userId }),
+    ...(status === 'hard_closed' ? { hardClosedAt: new Date(), hardClosedBy: userId } : {}),
+  });
+  return inTx(w, async (tx) => {
+    const [year] = await tx
+      .insert(fiscalYears)
+      .values({
+        ...w.scope,
+        label: '2083/84',
+        startDate: '2026-07-17',
+        endDate: '2027-07-16',
+      })
+      .returning({ id: fiscalYears.id });
+    const fiscalYearId = year?.id ?? '';
+    const [shrawan] = await tx
+      .insert(fiscalPeriods)
+      .values({
+        ...w.scope,
+        fiscalYearId,
+        periodNo: 1,
+        bsYear: 2083,
+        bsMonth: 4,
+        name: 'Shrawan 2083',
+        startDate: '2026-07-17',
+        endDate: '2026-08-16',
+        ...closing(statuses[0]),
+      })
+      .returning({ id: fiscalPeriods.id });
+    const [bhadra] = await tx
+      .insert(fiscalPeriods)
+      .values({
+        ...w.scope,
+        fiscalYearId,
+        periodNo: 2,
+        bsYear: 2083,
+        bsMonth: 5,
+        name: 'Bhadra 2083',
+        startDate: '2026-08-17',
+        endDate: '2026-09-16',
+        ...closing(statuses[1]),
+      })
+      .returning({ id: fiscalPeriods.id });
+    return { shrawanId: shrawan?.id ?? '', bhadraId: bhadra?.id ?? '', userId };
+  });
+}
+
+/** The entity's gl_books row with this late-date policy. */
+async function policy(w: World, p: 'refuse' | 'first_open_period'): Promise<void> {
+  await inTx(w, (tx) => tx.insert(glBooks).values({ ...w.scope, lateDatePolicy: p }));
+}
+
+/** The LedgerError details a promise rejects with. */
+async function detailsOf(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+    return 'resolved';
+  } catch (error) {
+    return error instanceof LedgerError ? error.details : `not a LedgerError: ${String(error)}`;
+  }
+}
+
+describe('recordPosting and the period of its accounting date', () => {
+  it('accepts any date when the entity has no periods', async () => {
+    const w = await newWorld();
+    const result = await record(w, v2({ accountingDate: '2020-01-01' }));
+    expect(result.created).toBe(true);
+    expect(result.accountingDate).toBe('2020-01-01');
+  });
+
+  it('accepts a date in an open period and moves a date in a closed period to the first open day', async () => {
+    const w = await newWorld();
+    await periods(w, ['hard_closed', 'open']);
+    expect((await record(w, v2({ accountingDate: '2026-08-20' }))).accountingDate).toBe(
+      '2026-08-20',
+    );
+    const moved = await record(w, v2({ accountingDate: '2026-07-20' }));
+    expect(moved.created).toBe(true);
+    expect(moved.accountingDate).toBe('2026-08-17');
+    expect(moved.event.accountingDate).toBe('2026-08-17');
+    expect(moved.event.payload.accountingDate).toBe('2026-07-20');
+  });
+
+  it('refuses a closed period under policy refuse, and when no period is open', async () => {
+    const w1 = await newWorld();
+    await periods(w1, ['soft_closed', 'open']);
+    await policy(w1, 'refuse');
+    const refused = record(w1, v2({ accountingDate: '2026-07-20' }));
+    expect(await codeOf(refused)).toBe('PERIOD_CLOSED');
+    expect(await detailsOf(refused)).toEqual({
+      periodName: 'Shrawan 2083',
+      accountingDate: '2026-07-20',
+    });
+    const w2 = await newWorld();
+    await periods(w2, ['hard_closed', 'hard_closed']);
+    expect(await codeOf(record(w2, v2({ accountingDate: '2026-07-20' })))).toBe('PERIOD_CLOSED');
+  });
+
+  it('replays a stored event after its period has closed', async () => {
+    const w = await newWorld();
+    const { shrawanId, bhadraId, userId } = await periods(w, ['open', 'open']);
+    const e = v2({ accountingDate: '2026-07-20' });
+    expect((await record(w, e)).created).toBe(true);
+    await inTx(w, (tx) =>
+      tx
+        .update(fiscalPeriods)
+        .set({
+          status: 'hard_closed',
+          softClosedAt: new Date(),
+          softClosedBy: userId,
+          hardClosedAt: new Date(),
+          hardClosedBy: userId,
+        })
+        .where(inArray(fiscalPeriods.id, [shrawanId, bhadraId])),
+    );
+    const replay = await record(w, e);
+    expect(replay.created).toBe(false);
+    expect(replay.accountingDate).toBe('2026-07-20');
+  });
+
+  it.each(['none', 'setup', 'trial', 'live'] as const)(
+    'refuses a date no period covers once the entity has a period, in every books state (%s)',
+    async (state) => {
+      const w = await newWorld();
+      const { userId } = await periods(w, ['open', 'open']);
+      if (state !== 'none') await books(w, state, '2026-07-17', userId);
+      const e = v2({ accountingDate: '2026-09-17' });
+      const refused = record(w, e);
+      expect(await codeOf(refused)).toBe('period_not_set_up');
+      expect(await detailsOf(refused)).toEqual({ accountingDate: '2026-09-17' });
+      expect(await eventsOf(w, e.sourceId)).toEqual([]);
+      expect((await record(w, v2({ accountingDate: '2026-08-20' }))).created).toBe(true);
+    },
+  );
+
+  it('refuses a date before the books start unless it is an opening entry on the day before', async () => {
+    const w = await newWorld();
+    const { userId } = await periods(w, ['open', 'open']);
+    await books(w, 'trial', '2026-07-17', userId);
+    expect(await codeOf(record(w, v2({ accountingDate: '2026-07-16' })))).toBe('period_not_set_up');
+    const opening = await record(w, v2({ accountingDate: '2026-07-16' }), { opening: true });
+    expect(opening.created).toBe(true);
+    expect(opening.accountingDate).toBe('2026-07-16');
+    expect(await codeOf(record(w, v2({ accountingDate: '2026-07-15' }), { opening: true }))).toBe(
+      'period_not_set_up',
+    );
+  });
+});
+
+/** The entity's gl_books row in `state`; live books also get an opener (gl_books_live_check). */
+async function books(
+  w: World,
+  state: 'setup' | 'trial' | 'live',
+  booksStartDate: string,
+  userId: string,
+): Promise<void> {
+  await inTx(w, (tx) =>
+    tx.insert(glBooks).values({
+      ...w.scope,
+      state,
+      booksStartDate,
+      ...(state === 'live' ? { openedAt: new Date(), openedBy: userId } : {}),
+    }),
+  );
+}
+
+/** The posting events of the world's tenant with this source id. */
+async function eventsOf(w: World, sourceId: string) {
+  return inTx(w, (tx) =>
+    tx
+      .select()
+      .from(postingEvents)
+      .where(
+        and(eq(postingEvents.tenantId, w.scope.tenantId), eq(postingEvents.sourceId, sourceId)),
+      ),
+  );
+}

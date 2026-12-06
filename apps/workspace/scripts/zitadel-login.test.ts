@@ -122,4 +122,13 @@ describe('fresh TOTP windows, remembered in a file across Playwright worker life
       String(Math.floor(Date.now() / 1000 / 30)),
     );
   });
+
+  it('claims a window once: a second claim of the same window by any worker is refused, a later window is free', async () => {
+    const { claimTotpWindow } = await import('../e2e/helpers/zitadel-login');
+    expect(claimTotpWindow(SECRET, 100)).toBe(true);
+    expect(claimTotpWindow(SECRET, 100)).toBe(false);
+    expect(claimTotpWindow(OTHER_SECRET, 100)).toBe(true);
+    expect(claimTotpWindow(SECRET, 101)).toBe(true);
+    expect(readdirSync(stateDir)).toHaveLength(2);
+  });
 });

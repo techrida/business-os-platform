@@ -54,6 +54,8 @@ before(() => {
   fs.chmodSync(path.join(repo, 'infra/scripts/make-prod-env.sh'), 0o755);
   write('infra/scripts/export-ca.sh', '#!/bin/sh\n');
   fs.chmodSync(path.join(repo, 'infra/scripts/export-ca.sh'), 0o755);
+  write('infra/postgres/provision-system-role.sh', '#!/bin/sh\n');
+  fs.chmodSync(path.join(repo, 'infra/postgres/provision-system-role.sh'), 0o755);
   // The real file with its real mode: the bundle must not depend on a chmod done here.
   if (fs.existsSync(REAL_BOS_DC)) {
     fs.copyFileSync(REAL_BOS_DC, path.join(repo, 'infra/scripts/bos-dc.sh'));

@@ -45,6 +45,8 @@ export const BUNDLE_SCRIPTS = Object.freeze([
   'scripts/bos-dc.sh',
   'scripts/export-ca.sh',
   'scripts/make-prod-env.sh',
+  // Gives the read-only role bos_system its grants; run after migrate (first install) and before deploy (upgrade).
+  'postgres/provision-system-role.sh',
 ]);
 
 const TAG_RE = /^v\d+\.\d+\.\d+$/;

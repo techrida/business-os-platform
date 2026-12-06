@@ -1,13 +1,20 @@
 import 'reflect-metadata';
 
 import { Test, type TestingModule } from '@nestjs/testing';
+import { ModulesContainer } from '@nestjs/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { AlertRuleEvaluator } from './platform/alerts/alert-rules';
 import { AlertsProcessor, AlertsScheduler } from './platform/alerts/alerts.processor';
 import { ApprovalsSlaProcessor, ApprovalsSlaScheduler } from './modules/approvals/sla.processor';
+import { DeliveryNoteRenderWorkerModule } from './modules/inventory/deliveries/render/delivery-note-render.worker.module';
+import { NoopStockPostingAdapter } from './modules/inventory/ports/noop-stock-posting.adapter';
+import { STOCK_POSTING_PORT } from './modules/inventory/ports/stock-posting.port';
+import { ReorderWorkerModule } from './modules/inventory/reorder/reorder.worker.module';
+import { StockReconcileWorkerModule } from './modules/inventory/stock/stock-reconcile.worker.module';
 import { PortalLoginPolicyReconciler } from './modules/portal-access/portal-login-policy.reconciler';
 import { PortalLoginPolicyWorkerModule } from './modules/portal-access/portal-login-policy.worker.module';
+import { PoAckReminderWorkerModule } from './modules/procurement/orders/acknowledgement/po-ack-reminder.worker.module';
 import {
   QuotationExpiryProcessor,
   QuotationExpiryScheduler,
@@ -165,6 +172,28 @@ describe('WorkerModule boot (DI graph)', () => {
     expect(() => {
       documents.registerOwner({ ownerType: QUOTATION_OWNER_TYPE } as DocumentOwnerPolicy);
     }).toThrow(`document owner type "${QUOTATION_OWNER_TYPE}" is already registered`);
+  });
+
+  it('resolves the Supply worker modules and the posting port', () => {
+    for (const module of [
+      StockReconcileWorkerModule,
+      DeliveryNoteRenderWorkerModule,
+      ReorderWorkerModule,
+      PoAckReminderWorkerModule,
+    ]) {
+      expect(moduleRef.get(module, { strict: false }), module.name).toBeDefined();
+    }
+    expect(moduleRef.get(STOCK_POSTING_PORT, { strict: false })).toBeInstanceOf(
+      NoopStockPostingAdapter,
+    );
+  });
+
+  // RESOLUTIONS-R3 R-10: no module the worker compiles, directly or through a global module, has controllers.
+  it('compiles no module with controllers', () => {
+    const withControllers = [...moduleRef.get(ModulesContainer, { strict: false }).values()]
+      .filter((m) => m.controllers.size > 0)
+      .map((m) => m.metatype.name);
+    expect(withControllers).toEqual([]);
   });
 
   it('compiles and resolves the alert evaluator, processor and scheduler', () => {
