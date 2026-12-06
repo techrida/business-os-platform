@@ -613,4 +613,12 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       post(scope, [dr(a, '100.00'), cr(b, '100.00')], { date: '2026-07-20', fiscalPeriodId }),
     ).rejects.toMatchObject(check('journals_period_guard_check'));
   });
+
+  it('refuses a line on an account that is not postable', async () => {
+    const { scope, b } = await twoAccounts();
+    const p = await insertAccount(scope, { isPostable: false });
+    await expect(post(scope, [dr(p, '100.00'), cr(b, '100.00')])).rejects.toMatchObject(
+      check('journal_lines_account_postable_check'),
+    );
+  });
 });
