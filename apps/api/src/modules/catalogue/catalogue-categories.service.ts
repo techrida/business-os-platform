@@ -125,10 +125,14 @@ export class CatalogueCategoriesService {
         200,
         async (tx, scope) => {
           const before = await this.lock(tx, scope, id);
-          if (typeof body.parentId === 'string') {
+          // The edit form resends the parent it shows; only a real move is checked.
+          if (
+            typeof body.parentId === 'string' &&
+            body.parentId.toLowerCase() !== before.parentId
+          ) {
             const parent = await this.lock(tx, scope, body.parentId);
             if (parent.status === 'retired') throw retiredCategory();
-            await this.refuseLoop(tx, scope, id, parent);
+            await this.refuseLoop(tx, scope, before.id, parent);
           }
           const statusChanged = body.status !== undefined && body.status !== before.status;
           const row = await updateVersioned(tx, catalogCategories, id, body.expectedVersion, {
