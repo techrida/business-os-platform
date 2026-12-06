@@ -49,9 +49,11 @@ import {
   personaUsername,
   renderPersonasFile,
   totpSecretsFromFile,
+  type DemoOrgSpec,
   type ExtraCustomerKey,
   type ExtraVendorKey,
   type PersonaEntry,
+  type PersonaSpec,
   type RoleKey,
 } from './personas.js';
 import { totpCode } from './totp.js';
@@ -262,6 +264,19 @@ export interface TenancyStore {
   ): Promise<number>;
 }
 
+/** The demo seed, loaded by `main` only when BOS_DEMO_SEED=1. runSeed never imports demo/ itself. */
+export interface DemoSeedHook {
+  orgs: readonly DemoOrgSpec[];
+  personas: readonly PersonaSpec[];
+  /** Users, grants, switches and lane rows of the demo seed. Runs after the kernel rows. */
+  seed(
+    staffZitadelOrgId: string,
+    correlationId: string,
+    people: readonly (DevPersona & { role: string })[],
+  ): Promise<void>;
+  close(): Promise<void>;
+}
+
 export interface SeedDeps {
   api: SeedApi;
   files: DevFiles;
@@ -283,6 +298,8 @@ export interface SeedDeps {
   configureDevMailpit?: boolean;
   perfStaff?: boolean;
   perfPlatform?: boolean;
+  /** BOS_DEMO_SEED=1 only: the demo orgs, people and rows. Absent: the dev seed exactly as before. */
+  demo?: DemoSeedHook;
 }
 
 export interface SeedResult {
