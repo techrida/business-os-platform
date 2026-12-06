@@ -2,5 +2,7 @@
 // Never import a module with controllers here; import a controller-free <Name>CoreModule (RESOLUTIONS-R3 R-10).
 import { Module } from '@nestjs/common';
 
-@Module({})
+import { PerformanceCoreModule } from '../performance/performance.core.module';
+
+@Module({ imports: [PerformanceCoreModule] })
 export class PeopleJobsWorkerModule {}
