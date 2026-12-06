@@ -240,3 +240,13 @@ describe('0395 and src/schema/expenses.ts', () => {
     }
   });
 });
+
+describe('expense tables on a migrated database', () => {
+  it('D2 checkTenancy, checkAudit and checkRls find nothing', async () => {
+    const tenancy = await checkTenancy(owner);
+    expect(tenancy, describeViolations(tenancy)).toEqual([]);
+    await expect(checkAudit(owner)).resolves.toEqual([]);
+    const rls = await checkRls(owner);
+    expect(rls, describeRlsViolations(rls)).toEqual([]);
+  });
+});
