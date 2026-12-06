@@ -60,7 +60,7 @@ export function AlertsForm({ settings }: { settings: AlertSettingsDto }) {
               {...control}
               name="webhookUrl"
               type="password"
-              autoComplete="off"
+              autoComplete="new-password"
               spellCheck={false}
               defaultValue=""
             />
