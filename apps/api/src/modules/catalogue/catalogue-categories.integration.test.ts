@@ -92,7 +92,9 @@ async function auditActions(entityId: string): Promise<string[]> {
 }
 
 /** The status and `code` of a refused call. */
-async function refusal(run: () => Promise<unknown>): Promise<{ status?: number; code?: string }> {
+async function refusal(
+  run: () => Promise<unknown>,
+): Promise<{ status: number | undefined; code: string | undefined }> {
   try {
     await run();
   } catch (error) {
