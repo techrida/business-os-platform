@@ -35,10 +35,11 @@ function errorMessage(error: unknown) {
     : message;
 }
 
+/** The typed text values, to refill the form. Built with fromEntries, so a field named `__proto__` stays a key. */
 function fieldsOf(formData: FormData): Record<string, string> {
-  const fields: Record<string, string> = {};
-  for (const [name, value] of formData) if (typeof value === 'string') fields[name] = value;
-  return fields;
+  return Object.fromEntries(
+    [...formData].filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
+  );
 }
 
 export async function savePersonalDetailsAction(
@@ -55,13 +56,14 @@ export async function savePersonalDetailsAction(
       fields: fieldsOf(formData),
     };
   }
-  const rawId = formData.get('employeeId');
-  const employeeId = typeof rawId === 'string' ? rawId : '';
   const expectedVersion = Number(formData.get('expectedVersion'));
   if (!Number.isInteger(expectedVersion) || expectedVersion < 1)
     return fail('Reload the page and try again.');
   try {
-    await updateEmployeePersonal(session, employeeId, {
+    const mine = await getMyEmployee(session);
+    if (mine.employee === null)
+      return fail('HR has not created your employee record yet.', fieldsOf(formData));
+    await updateEmployeePersonal(session, mine.employee.id, {
       expectedVersion,
       personal: parsed.personal,
     });

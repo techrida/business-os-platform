@@ -217,6 +217,8 @@ describe('customer detail address and contact phones', () => {
     phones: [],
     title: null,
     isPrimary: true,
+    receivesBilling: false,
+    removedAt: null,
     version: 1,
     ...over,
   });

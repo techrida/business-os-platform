@@ -463,8 +463,8 @@ async function seedWithholdingCodes(client: pg.ClientBase, scope: SeedScope): Pr
   let changed = 0;
   for (const w of WITHHOLDING_CODES) {
     const result = await client.query(
-      `INSERT INTO app.withholding_codes (tenant_id, code, name, applies_to, rate_bp, effective_from)
-       SELECT $1::uuid, $2, $3, 'both', 0, $4::date
+      `INSERT INTO app.withholding_codes (tenant_id, code, name, applies_to, rate_bp, effective_from, is_example)
+       SELECT $1::uuid, $2, $3, 'both', 0, $4::date, true
        WHERE NOT EXISTS (
          SELECT 1 FROM app.withholding_codes WHERE tenant_id = $1::uuid AND code = $2
        )`,

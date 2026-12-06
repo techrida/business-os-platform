@@ -34,6 +34,8 @@ import {
 import { StockReconcileWorkerModule } from './modules/inventory/stock/stock-reconcile.worker.module';
 import { PortalLoginPolicyReconciler } from './modules/portal-access/portal-login-policy.reconciler';
 import { PortalLoginPolicyWorkerModule } from './modules/portal-access/portal-login-policy.worker.module';
+import { PerformanceCyclesService } from './modules/performance/cycles.service';
+import { PerformanceCoreModule } from './modules/performance/performance.core.module';
 import { PoAckReminderWorkerModule } from './modules/procurement/orders/acknowledgement/po-ack-reminder.worker.module';
 import {
   QuotationExpiryProcessor,
@@ -297,6 +299,7 @@ describe('WorkerModule boot (DI graph)', () => {
       );
     }
   });
+
   // P7 S23 (R-12): the global ports module gives the worker the real availability adapter through the
   // controller-free AvailabilityCoreModule, never the stock read routes.
   it('resolves the real availability port in the worker without the stock read controllers', () => {
@@ -310,5 +313,12 @@ describe('WorkerModule boot (DI graph)', () => {
     const core = modules.find((m) => m.metatype === AvailabilityCoreModule);
     expect(core).toBeDefined();
     expect(core?.controllers.size).toBe(0);
+  });
+
+  it('the worker loads PerformanceCoreModule, not the performance routes', () => {
+    expect(moduleRef.get(PerformanceCoreModule, { strict: false })).toBeInstanceOf(
+      PerformanceCoreModule,
+    );
+    expect(() => moduleRef.get(PerformanceCyclesService, { strict: false })).toThrow();
   });
 });

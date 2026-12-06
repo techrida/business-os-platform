@@ -1130,6 +1130,13 @@
       "breakpoints": true
     },
     {
+      "idx": 430,
+      "version": "7",
+      "when": 1783000001430,
+      "tag": "0430_performance_templates_cycles",
+      "breakpoints": true
+    },
+    {
       "idx": 520,
       "version": "7",
       "when": 1783000001520,
@@ -1141,6 +1148,13 @@
       "version": "7",
       "when": 1783000001521,
       "tag": "0521_gl_core_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 530,
+      "version": "7",
+      "when": 1783000001530,
+      "tag": "0530_tax_code_example_flags",
       "breakpoints": true
     },
     {
@@ -1319,6 +1333,20 @@
       "breakpoints": true
     },
     {
+      "idx": 880,
+      "version": "7",
+      "when": 1783000001880,
+      "tag": "0880_sales_billing_mode",
+      "breakpoints": true
+    },
+    {
+      "idx": 881,
+      "version": "7",
+      "when": 1783000001881,
+      "tag": "0881_project_billing_rates",
+      "breakpoints": true
+    },
+    {
       "idx": 885,
       "version": "7",
       "when": 1783000001885,
@@ -1330,6 +1358,13 @@
       "version": "7",
       "when": 1783000001890,
       "tag": "0890_quotation_evidence_files",
+      "breakpoints": true
+    },
+    {
+      "idx": 905,
+      "version": "7",
+      "when": 1783000001905,
+      "tag": "0905_customer_billing_contacts",
       "breakpoints": true
     },
     {

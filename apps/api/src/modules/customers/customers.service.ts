@@ -87,7 +87,7 @@ import {
   type ListCustomersQuery,
 } from './customers.types';
 
-type CustomerRow = typeof customers.$inferSelect;
+export type CustomerRow = typeof customers.$inferSelect;
 type ContactRow = typeof customerContacts.$inferSelect;
 type PartyAccountRow = typeof partyAccounts.$inferSelect;
 type Q = Db | DbTransaction;
@@ -175,6 +175,8 @@ export function toContactDto(row: ContactRow, phones: PartyPhone[]): ContactDto 
     phones,
     title: row.title,
     isPrimary: row.isPrimary,
+    receivesBilling: row.receivesBilling,
+    removedAt: row.removedAt === null ? null : iso(row.removedAt),
     version: row.version,
   };
 }
@@ -217,6 +219,11 @@ export function customerCapabilities(
     creditLimit: staff && decide(p, 'customers.credit_limit.write', ref).allowed,
     owner: staff && decide(p, 'customers.owner.write', ref).allowed,
     paymentTerms: write,
+    // C31: who may stop automatic payment reminders, by the grants the reminder settings sit under.
+    optOutReminders:
+      staff &&
+      (decide(p, 'settings.finance.write', ref).allowed ||
+        decide(p, 'customers.credit_limit.write', ref).allowed),
   };
 }
 
@@ -521,6 +528,8 @@ export class CustomersService {
     const can = customerCapabilities(row, principal);
     return {
       ...dto,
+      remindersOptOut: row.remindersOptOut,
+      remindersOptOutReason: row.remindersOptOutReason,
       accounts,
       actingEntity,
       people,
@@ -611,7 +620,7 @@ export class CustomersService {
             tx,
             scope,
             customer.id,
-            { ...contact, isPrimary: true },
+            { ...contact, isPrimary: true, receivesBilling: false },
             now,
           );
           return { status: 201, response: customer };
@@ -1059,6 +1068,7 @@ export class CustomersService {
         and(
           eq(customerContacts.tenantId, scope.tenantId),
           eq(customerContacts.customerId, customerId),
+          isNull(customerContacts.removedAt),
         ),
       )
       .orderBy(
@@ -1125,6 +1135,7 @@ export class CustomersService {
             eq(customerContacts.tenantId, scope.tenantId),
             eq(customerContacts.customerId, customerId),
             isNotNull(customerContacts.emailNorm),
+            isNull(customerContacts.removedAt),
           ),
         )
         .limit(1);
@@ -1141,6 +1152,7 @@ export class CustomersService {
           country: body.country,
           title: body.title ?? null,
           isPrimary: body.isPrimary,
+          receivesBilling: body.receivesBilling,
           version: 1,
           createdAt: now,
           updatedAt: now,
@@ -1163,6 +1175,19 @@ export class CustomersService {
       }
       throw error;
     }
+  }
+
+  /**
+   * The live (not merged away) customer `customerId` of the caller's tenant, checked for `action` on the record, for
+   * a write another service makes on it (C31 contacts and reminder opt-out). 404 outside the caller's scope.
+   */
+  async writableCustomer(q: Q, customerId: string, action: Permission): Promise<CustomerRow> {
+    const { scope, principal } = this.caller.current();
+    this.assertStaff(principal);
+    const row = await this.find(q, scope.tenantId, customerId);
+    if (row === undefined || row.mergedIntoId !== null) throw customerNotFound();
+    this.assertVisible(action, row, principal);
+    return row;
   }
 
   // ------------------------------------------------------------------------------------------------ helpers

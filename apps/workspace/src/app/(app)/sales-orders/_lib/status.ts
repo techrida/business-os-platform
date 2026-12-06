@@ -69,6 +69,7 @@ const TRIGGER: Record<ScheduleTrigger, string> = {
   delivery: 'On delivery',
   date: 'On a set date',
   manual: 'When Accounts decides',
+  time: 'From approved hours, up to the budget',
 };
 
 export function triggerLabel(trigger: ScheduleTrigger): string {
@@ -120,7 +121,8 @@ export function lineAction(
   if (line.invoiceId !== null)
     return line.can?.openInvoice === true ? 'open_invoice' : 'show_invoice';
   if (orderStatus !== 'confirmed') return 'none';
-  if (line.status === 'planned' && line.trigger !== 'advance') {
+  // An advance needs no evidence, and a time line is billed from approved hours (C23), never marked billable.
+  if (line.status === 'planned' && line.trigger !== 'advance' && line.trigger !== 'time') {
     return can.mark ? 'mark_billable' : 'none';
   }
   if (line.status === 'billable') return can.draft ? 'draft_invoice' : 'none';

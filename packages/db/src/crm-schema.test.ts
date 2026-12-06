@@ -312,6 +312,15 @@ describe('0015_crm and src/schema/crm.ts', () => {
     readFileSync(new URL('../migrations/0199_lead_address.sql', import.meta.url), 'utf8'),
     vendorTables,
   );
+  // C31: 0905 adds the contact billing and removal columns, the customer opt-out and leads.source_key.
+  applyAlters(
+    parsed,
+    readFileSync(
+      new URL('../migrations/0905_customer_billing_contacts.sql', import.meta.url),
+      'utf8',
+    ),
+    vendorTables,
+  );
   const opportunityShape = parsed.get('opportunities');
   const sqlOnlyFks = opportunityShape?.names.foreignKey.filter((e) => e === overrideVersionFk);
   if (opportunityShape) {

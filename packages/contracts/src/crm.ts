@@ -196,6 +196,9 @@ export const CustomerDtoSchema = z.object({
   logoDocumentId: z.guid().nullable().optional(),
   /** Set when this record was merged into another; the target is the live one. */
   mergedIntoId: z.guid().nullable(),
+  /** C31: sent on the staff detail read (`GET /v1/customers/:id`) only. */
+  remindersOptOut: z.boolean().optional(),
+  remindersOptOutReason: z.string().nullable().optional(),
   version: z.number().int().min(1),
   createdAt: isoDateTime,
   updatedAt: isoDateTime,
@@ -256,6 +259,8 @@ export const CreateContactBodySchema = z.strictObject({
   ...personPartyFields,
   title: text(100).optional(),
   isPrimary: z.boolean().default(false),
+  /** C31: receives invoices and payment reminders. */
+  receivesBilling: z.boolean().default(false),
 });
 export type CreateContactBody = z.infer<typeof CreateContactBodySchema>;
 
@@ -269,9 +274,46 @@ export const ContactDtoSchema = z.object({
   phones: PartyPhonesSchema,
   title: z.string().nullable(),
   isPrimary: z.boolean(),
+  receivesBilling: z.boolean(),
+  /** Always null in the contact list (removed contacts are left out); set on a removed contact read elsewhere. */
+  removedAt: z.iso.datetime({ offset: true }).nullable(),
   version: z.number().int().min(1),
 });
 export type ContactDto = z.infer<typeof ContactDtoSchema>;
+
+/** `PATCH /v1/customers/:id/contacts/:contactId` (C31). Only the sent fields change; `phones` replaces the list. */
+export const UpdateContactBodySchema = z.strictObject({
+  fullName: text(200).optional(),
+  email: EmailSchema.optional(),
+  country: CountryCodeSchema.optional(),
+  phones: PartyPhonesSchema.optional(),
+  title: text(100).optional(),
+  isPrimary: z.boolean().optional(),
+  receivesBilling: z.boolean().optional(),
+  expectedVersion: z.number().int().min(1),
+});
+export type UpdateContactBody = z.infer<typeof UpdateContactBodySchema>;
+
+/** `POST /v1/customers/:id/contacts/:contactId/remove` (C31). */
+export const RemoveContactBodySchema = z.strictObject({
+  expectedVersion: z.number().int().min(1),
+});
+export type RemoveContactBody = z.infer<typeof RemoveContactBodySchema>;
+
+/** `PUT /v1/customers/:id/reminders-opt-out` (C31). `reason` is required when `optOut` is true (400 opt_out_reason_required). */
+export const SetRemindersOptOutBodySchema = z.strictObject({
+  optOut: z.boolean(),
+  reason: text(500).optional(),
+  /** The customer's version. */
+  expectedVersion: z.number().int().min(1),
+});
+export type SetRemindersOptOutBody = z.infer<typeof SetRemindersOptOutBodySchema>;
+
+export const RemindersOptOutDtoSchema = z.object({
+  remindersOptOut: z.boolean(),
+  remindersOptOutReason: z.string().nullable(),
+});
+export type RemindersOptOutDto = z.infer<typeof RemindersOptOutDtoSchema>;
 
 // ---------------------------------------------------------------------------------------------
 // Stage catalogue and transitions (A2 section 2.2)
