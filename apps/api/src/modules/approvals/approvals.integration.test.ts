@@ -3037,4 +3037,39 @@ describe('X-W01 save-time checks', () => {
     const created = await checked.createWorkflow({ key: 'xw01_save_d', name: 'Save D', spec });
     expect(created.warnings).toEqual([]);
   });
+
+  it('a looped spec is refused on create and on a new version, and nothing is stored', async () => {
+    me = U.founder;
+    const when = { field: 'amountNpr', op: 'gt', value: '1' };
+    const loop = [
+      {
+        id: 'r1',
+        when,
+        add: { id: 'a', kind: 'role', role: 'finance', reason: 'A' },
+        position: { after: 'b' },
+        reason: 'A',
+      },
+      {
+        id: 'r2',
+        when,
+        add: { id: 'b', kind: 'role', role: 'finance', reason: 'B' },
+        position: { after: 'a' },
+        reason: 'B',
+      },
+    ];
+    const create = admin.createWorkflow({
+      key: 'xw01_loop',
+      name: 'Loop',
+      spec: { documentType: 'xw01_loop', steps: [accountantStep], rules: loop },
+    });
+    await expect(create).rejects.toMatchObject({ status: 400 });
+    await expect(create).rejects.toThrow('loop');
+    expect((await admin.listWorkflows()).some((w) => w.key === 'xw01_loop')).toBe(false);
+
+    await expect(
+      admin.addVersion('xw01_doc', { documentType: 'xw01_doc', steps: [accountantStep], rules: loop }),
+    ).rejects.toMatchObject({ status: 400 });
+    const doc = (await admin.listWorkflows()).find((w) => w.key === 'xw01_doc');
+    expect(doc?.versions).toHaveLength(2);
+  });
 });
