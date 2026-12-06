@@ -352,7 +352,7 @@ describe('completeLogin', () => {
   it('is single use: a replayed callback fails without a second code exchange', async () => {
     const { state, binding } = await startLogin();
     vi.mocked(client.authorizationCodeGrant).mockResolvedValue(
-      grantResult({ access_token: 'at', expiresIn: 300, sub: 'u' }),
+      grantResult({ access_token: 'at', id_token: 'idt', expiresIn: 300, sub: 'u' }),
     );
     const callback = new URL(`https://app.test/auth/callback?code=abc&state=${state}`);
 
@@ -408,7 +408,7 @@ describe('completeLogin', () => {
   it('completes when the login cookie matches the one set at /auth/login', async () => {
     const { state, binding } = await startLogin();
     vi.mocked(client.authorizationCodeGrant).mockResolvedValue(
-      grantResult({ access_token: 'at', expiresIn: 300, sub: 'u' }),
+      grantResult({ access_token: 'at', id_token: 'idt', expiresIn: 300, sub: 'u' }),
     );
     await expect(
       completeLogin(new URL(`https://app.test/auth/callback?code=abc&state=${state}`), binding),
@@ -476,7 +476,7 @@ describe('awaitLoginOutcome', () => {
     const state = url.searchParams.get('state') ?? '';
     const callback = new URL(`https://app.test/auth/callback?code=abc&state=${state}`);
     vi.mocked(client.authorizationCodeGrant).mockResolvedValue(
-      grantResult({ access_token: 'at', expiresIn: 300, sub: 'u' }),
+      grantResult({ access_token: 'at', id_token: 'idt', expiresIn: 300, sub: 'u' }),
     );
     await completeLogin(callback, binding);
     return { state, binding, callback };
@@ -661,6 +661,7 @@ describe('completeLogin after a freshSignIn login', () => {
     vi.mocked(client.authorizationCodeGrant).mockResolvedValueOnce(
       grantResult({
         access_token: 'at',
+        id_token: 'idt',
         expiresIn: 300,
         sub: 'u',
         authTime,
