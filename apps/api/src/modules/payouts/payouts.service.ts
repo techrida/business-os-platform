@@ -278,28 +278,41 @@ export class PayoutsService {
 
   async createProofFile(
     body: PayoutProofFileBody,
+    idempotencyKey: string,
   ): Promise<{ documentId: string; versionId: string; uploadPath: string }> {
     const { scope, actor } = this.caller.current();
-    const created = await withTx(this.db, scope, actor, async (tx) => {
-      const [request] = await tx
-        .select({ status: paymentRequests.status })
-        .from(paymentRequests)
-        .where(scoped(scope).where(paymentRequests, eq(paymentRequests.id, body.paymentRequestId)));
-      if (request === undefined) throw notFound('Payment request not found');
-      if (!isPayable(request.status)) throw notPayable(request.status);
-      return this.documents.create(tx, {
-        ownerType: PAYOUT_OWNER_TYPE,
-        ownerId: body.paymentRequestId,
-        filename: body.filename,
-        declaredMime: body.declaredMime,
-        sizeBytes: body.sizeBytes,
-      });
+    return withTx(this.db, scope, actor, async (tx) => {
+      const done = await withIdempotency(
+        tx,
+        { command: 'payables.payout.proof_file', key: idempotencyKey, body },
+        async () => {
+          const [request] = await tx
+            .select({ status: paymentRequests.status })
+            .from(paymentRequests)
+            .where(
+              scoped(scope).where(paymentRequests, eq(paymentRequests.id, body.paymentRequestId)),
+            );
+          if (request === undefined) throw notFound('Payment request not found');
+          if (!isPayable(request.status)) throw notPayable(request.status);
+          const created = await this.documents.create(tx, {
+            ownerType: PAYOUT_OWNER_TYPE,
+            ownerId: body.paymentRequestId,
+            filename: body.filename,
+            declaredMime: body.declaredMime,
+            sizeBytes: body.sizeBytes,
+          });
+          return {
+            status: 201,
+            response: {
+              documentId: created.documentId,
+              versionId: created.versionId,
+              uploadPath: `/v1/payouts/proof-files/${created.documentId}/versions/${created.versionId}/content`,
+            },
+          };
+        },
+      );
+      return done.response;
     });
-    return {
-      documentId: created.documentId,
-      versionId: created.versionId,
-      uploadPath: `/v1/payouts/proof-files/${created.documentId}/versions/${created.versionId}/content`,
-    };
   }
 
   async receiveProofFile(
@@ -796,6 +809,13 @@ export class PayoutsService {
   ): Promise<void> {
     const createdBy = userOf(actor);
     const distinct = [...new Map(documentIds.map((d) => [d.toLowerCase(), d])).values()];
+    // The reuse rule reads other payouts' links and then inserts one; serialize it per document (sorted, so two
+    // commands linking the same documents never wait on each other in opposite orders).
+    for (const id of distinct.map((d) => d.toLowerCase()).sort()) {
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${`payout_proof:${scope.tenantId}:${id}`}, 0))`,
+      );
+    }
     for (const documentId of distinct) {
       const [doc] = await tx
         .select({ id: documents.id, ownerType: documents.ownerType, ownerId: documents.ownerId })
@@ -954,6 +974,16 @@ export class PayoutsService {
           'The exchange rate needs its source and date',
         );
       }
+      if (!parseDecimal(body.fxRate).gt(0)) {
+        throw new PayoutError('PAYOUT_LINES_INVALID', 'The exchange rate must be above zero');
+      }
+      // The ledger refuses an item worth 0.00 NPR, so a rate that rounds the payment to nothing is refused here.
+      if (!roundMoney(parseDecimal(amount).times(parseDecimal(body.fxRate))).gt(0)) {
+        throw new PayoutError(
+          'PAYOUT_LINES_INVALID',
+          'At this exchange rate the payment is worth less than NPR 0.01',
+        );
+      }
       fx = { fxRate: body.fxRate, fxSource: body.fxSource, fxDate: body.fxDate };
     }
     return { accountId, lines, amount, fx };
@@ -992,7 +1022,13 @@ export class PayoutsService {
     reference: string,
     excludePayoutId: string | null,
   ): Promise<void> {
-    if (bankReferenceKey(reference) === '') return;
+    const key = bankReferenceKey(reference);
+    if (key === '') return;
+    // Two records on different requests lock different request rows and only share the account, so the check and
+    // the insert are serialized per (account, reference key) for the rest of the transaction.
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${`payout_ref:${scope.tenantId}:${accountId.toLowerCase()}:${key}`}, 0))`,
+    );
     const [clash] = await tx
       .select({ id: payouts.id })
       .from(payouts)
@@ -1092,6 +1128,17 @@ export class PayoutsService {
     scope: TxScope,
     documentIds: readonly string[],
   ): Promise<boolean> {
+    // A removed document proves nothing, whatever its versions say.
+    const live = await tx
+      .select({ id: documents.id })
+      .from(documents)
+      .where(
+        and(
+          scoped(scope).where(documents, inArray(documents.id, [...documentIds])),
+          isNull(documents.removedAt),
+        ),
+      );
+    if (live.length !== new Set(documentIds).size) return false;
     const versions = await tx
       .select({
         documentId: documentVersions.documentId,

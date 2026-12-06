@@ -62,9 +62,11 @@ export class PayoutsController {
   @HttpCode(201)
   @Can('payables.payout.record')
   createProofFile(
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Body() body: unknown,
   ): Promise<{ documentId: string; versionId: string; uploadPath: string }> {
-    return this.payouts.createProofFile(parseOr400(PayoutProofFileBodySchema, body));
+    const key = requireIdempotencyKey(idempotencyKey);
+    return this.payouts.createProofFile(parseOr400(PayoutProofFileBodySchema, body), key);
   }
 
   /** The raw file bytes for a version from `proof-files`. Any id that is not a payout proof of this entity is 404. */
