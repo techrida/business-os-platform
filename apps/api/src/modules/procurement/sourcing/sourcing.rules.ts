@@ -170,7 +170,10 @@ export function quoteExemption(i: {
   recommendedTotalNpr: string;
   exemptBelowNpr: string | null;
 }): QuoteExemption {
-  throw new Error('not implemented');
+  if (i.exemptBelowNpr === null) return { minQuotesApplied: i.minQuotes, exemptionApplied: false };
+  const exempt = parseDecimal(i.recommendedTotalNpr).lte(parseDecimal(i.exemptBelowNpr));
+  if (!exempt) return { minQuotesApplied: i.minQuotes, exemptionApplied: false };
+  return { minQuotesApplied: Math.min(1, i.minQuotes), exemptionApplied: i.count < i.minQuotes };
 }
 
 /** US-404 (2): an emergency request needs a vendor rationale; true when it is missing. */
@@ -178,7 +181,10 @@ export function emergencyRationaleMissing(i: {
   isEmergency: boolean;
   emergencyVendorRationale: string | undefined;
 }): boolean {
-  throw new Error('not implemented');
+  return (
+    i.isEmergency &&
+    (i.emergencyVendorRationale === undefined || i.emergencyVendorRationale.trim() === '')
+  );
 }
 
 // ---------------------------------------------------------------------------------------------------------------
