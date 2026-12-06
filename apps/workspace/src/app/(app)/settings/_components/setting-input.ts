@@ -178,6 +178,7 @@ function parseTypedField(key: SettingKey, input: SettingFieldValue): SettingInpu
       return result;
     }
     case 'procurement.match.price_npr':
+    case 'procurement.match.tax_npr':
     case 'procurement.band.management_npr':
     case 'procurement.band.founder_npr':
     case 'sales.delivery_hold.management_npr': {
@@ -230,6 +231,43 @@ function parseTypedField(key: SettingKey, input: SettingFieldValue): SettingInpu
         ok: false,
         message: 'Enter an amount of 0 or more with up to two decimal places.',
       };
+    }
+    case 'procurement.min_quotes.exempt_below_npr': {
+      // Empty means no exemption: the API stores it as null.
+      if (input.kind !== 'text') {
+        return {
+          ok: false,
+          message: 'Enter an amount of 0 or more with up to two decimal places.',
+        };
+      }
+      const trimmed = input.value.trim();
+      if (trimmed === '') return validateAgainstSchema(key, null);
+      const result = validateAgainstSchema(key, trimmed);
+      if (result.ok) return result;
+      return {
+        ok: false,
+        message: 'Enter an amount of 0 or more with up to two decimal places.',
+      };
+    }
+    case 'procurement.po_ack_reminder_days': {
+      if (input.kind !== 'text')
+        return { ok: false, message: 'Enter a whole number of days, such as 3.' };
+      const parsed = parseWholeNumber(input.value, 'Enter a whole number of days, such as 3.');
+      if (!parsed.ok) return parsed;
+      if (parsed.value < 1 || parsed.value > 60) {
+        return { ok: false, message: 'Enter a whole number from 1 to 60.' };
+      }
+      return validateAgainstSchema(key, parsed.value);
+    }
+    case 'procurement.po_default_terms': {
+      if (input.kind !== 'text') {
+        return { ok: false, message: 'Enter the terms as text, up to 10,000 characters.' };
+      }
+      const trimmed = input.value.trim();
+      if (trimmed.length > 10000) {
+        return { ok: false, message: 'Enter the terms as text, up to 10,000 characters.' };
+      }
+      return validateAgainstSchema(key, trimmed);
     }
     case 'inventory.count.blind_default': {
       if (input.kind !== 'boolean') return { ok: false, message: 'Choose on or off.' };
