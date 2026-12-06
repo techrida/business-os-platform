@@ -461,7 +461,7 @@ describe('completeLogin', () => {
   });
 
   it('rejects a missing or malformed state before touching Redis', async () => {
-    const claim = vi.spyOn(redis, 'set');
+    const claim = vi.spyOn(redis, 'eval');
     await expect(
       completeLogin(new URL('https://app.test/auth/callback?code=abc'), 'b'),
     ).rejects.toThrow(/state/);
@@ -581,7 +581,7 @@ describe('awaitLoginOutcome', () => {
   it('tells a callback to retry when the claim cannot reach the login store', async () => {
     const { url, binding } = await beginLogin({ returnTo: '/orders' });
     const state = url.searchParams.get('state') ?? '';
-    vi.spyOn(redis, 'set').mockRejectedValueOnce(new Error('ECONNRESET'));
+    vi.spyOn(redis, 'eval').mockRejectedValueOnce(new Error('ECONNRESET'));
     await expect(
       completeLogin(new URL(`https://app.test/auth/callback?code=abc&state=${state}`), binding),
     ).rejects.toBeInstanceOf(LoginRetryLaterError);
@@ -1052,20 +1052,44 @@ describe('the sealed login cookie (X-C07)', () => {
     expect(client.authorizationCodeGrant).toHaveBeenCalledTimes(2);
   });
 
-  it('a claim that fails halfway leaves the state free for the retry', async () => {
+  it('a claim the store does not answer leaves the state free for the retry', async () => {
     const { url, binding } = await beginLogin({ returnTo: '/x' });
     const state = url.searchParams.get('state') ?? '';
     signedInGrant();
-    const set = vi.spyOn(redis, 'set');
-    // The `used` key is written, then the store drops before the in-progress marker.
-    set.mockImplementationOnce((key) => redis.setex(key, 600, '1'));
-    set.mockRejectedValueOnce(new Error('ECONNRESET'));
+    vi.spyOn(redis, 'eval').mockRejectedValueOnce(new Error('ECONNRESET'));
     await expect(completeLogin(callbackFor(state), binding)).rejects.toBeInstanceOf(
       LoginRetryLaterError,
     );
-    expect(await redis.exists(`ws:oidc:used:${state}`)).toBe(0);
-    set.mockRestore();
+    expect(await redis.keys('*')).toEqual([]);
     await expect(completeLogin(callbackFor(state), binding)).resolves.toMatchObject({ sub: 'u' });
+  });
+
+  it('two overlapping callbacks: the one refused always finds the in-progress marker', async () => {
+    const { url, binding } = await beginLogin({ returnTo: '/x' });
+    const state = url.searchParams.get('state') ?? '';
+    vi.mocked(client.authorizationCodeGrant).mockReturnValue(
+      new Promise<GrantResult>(() => undefined),
+    );
+    void completeLogin(callbackFor(state), binding);
+    const twin = await completeLogin(callbackFor(state), binding).catch((e: unknown) => e);
+    expect(twin).toBeInstanceOf(LoginStateExpiredError);
+    expect(await redis.get(`ws:oidc:redeem:${state}`)).toMatch(/^redeeming:/);
+    expect(client.authorizationCodeGrant).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not claim an entry that expired while the store was connecting', async () => {
+    const { url, binding } = await beginLogin({ returnTo: '/x' });
+    const state = url.searchParams.get('state') ?? '';
+    vi.setSystemTime(Date.now() + 599_000);
+    const ready = redis.status;
+    Object.assign(redis, { status: 'connecting' });
+    const pending = completeLogin(callbackFor(state), binding).catch((e: unknown) => e);
+    vi.setSystemTime(Date.now() + 2_000);
+    Object.assign(redis, { status: ready });
+    redis.emit('ready');
+    expect(await pending).toBeInstanceOf(LoginBindingError);
+    expect(await redis.keys('*')).toEqual([]);
+    expect(client.authorizationCodeGrant).not.toHaveBeenCalled();
   });
 
   // R-90 B-2: another tab reseals the cookie, so the twin may carry a newer cookie than its winner did.
@@ -1112,11 +1136,11 @@ describe('the sealed login cookie (X-C07)', () => {
     const cookie = binding as string;
     await completeLogin(callbackFor(states[0] as string), cookie);
     await completeLogin(callbackFor(states[1] as string), cookie);
-    const set = vi.spyOn(redis, 'set');
+    const claim = vi.spyOn(redis, 'eval');
     await expect(completeLogin(callbackFor(states[2] as string), cookie)).rejects.toBeInstanceOf(
       LoginRetryLaterError,
     );
-    expect(set).not.toHaveBeenCalled();
+    expect(claim).not.toHaveBeenCalled();
     expect(client.authorizationCodeGrant).toHaveBeenCalledTimes(2);
 
     vi.setSystemTime(Date.now() + 60_000);

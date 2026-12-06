@@ -70,6 +70,18 @@ export const LOGIN_CLAIMS_PER_MINUTE = 300;
 /** The in-progress marker: this prefix plus the SHA-256 of the sign-in's binding, so a foreign twin is refused at once. */
 const REDEEMING = 'redeeming:';
 /**
+ * Claims a state (R-90 B-1): `used:<state>` with `SET NX` for as long as the cookie entry lives, and in the same step
+ * the in-progress marker, so a twin that finds `used` always finds the marker or the outcome too. Returns 1 when this
+ * call claimed the state. A reply lost after the server ran it leaves the state claimed with no redeemer: the retry
+ * is told it is a twin, waits for the marker to expire, and the person starts the sign-in again.
+ */
+const CLAIM_SCRIPT = `if redis.call('SET', KEYS[1], '1', 'EX', ARGV[1], 'NX') then
+  redis.call('SET', KEYS[2], ARGV[2], 'EX', ARGV[3])
+  return 1
+end
+return 0`;
+
+/**
  * Twins of one state that may wait at once in this process. A double submit makes one; the cap keeps a flood of
  * repeats (each holding the right cookie, so from the real browser) from tying up the process for TWIN_WAIT_MS.
  */
@@ -515,7 +527,7 @@ export function createOidcClient(config: OidcClientConfig): OidcClient {
    * The pending login comes from the sealed LOGIN_COOKIE (`bindingCookie`, the value from the request): without a
    * live entry for the state this throws LoginBindingError before any token request or Valkey write (CR-01). The
    * state is then claimed with `SET NX` on the session Valkey, so it works once: `used:<state>` lives as long as
-   * the entry (R-90 B-1), and a twin or replay gets LoginStateExpiredError. The claim also leaves an in-progress
+   * the entry (R-90 B-1, CLAIM_SCRIPT), and a twin or replay gets LoginStateExpiredError. The claim also leaves an in-progress
    * marker that the caller replaces with the outcome (settleLogin); a failure here records one itself. One process
    * claims at most LOGIN_CLAIMS_PER_MINUTE states a minute (R-90 B-3). The code exchange then checks the PKCE
    * verifier, state and ID token nonce.
@@ -549,20 +561,23 @@ export function createOidcClient(config: OidcClientConfig): OidcClient {
     const redis = await whenReady(config.redis()).catch(() => {
       throw new LoginRetryLaterError();
     });
-    const used = await redis
-      .set(usedKey(state), '1', 'EX', Math.max(1, pending.exp - nowSeconds()), 'NX')
+    // The entry may have expired while the client connected: never claim past it.
+    const usedSeconds = pending.exp - nowSeconds();
+    if (usedSeconds <= 0) throw new LoginBindingError();
+    const claimed = await redis
+      .eval(
+        CLAIM_SCRIPT,
+        2,
+        usedKey(state),
+        redeemKey(state),
+        usedSeconds,
+        REDEEMING + bindingHash,
+        REDEEM_MARKER_SECONDS,
+      )
       .catch(() => {
         throw new LoginRetryLaterError();
       });
-    if (used !== 'OK') throw new LoginStateExpiredError();
-    const claimed = await redis
-      .set(redeemKey(state), REDEEMING + bindingHash, 'EX', REDEEM_MARKER_SECONDS, 'NX')
-      .catch(async () => {
-        // Free the state again, so the retry this answer asks for can claim it. Best effort.
-        await redis.del(usedKey(state)).catch(() => undefined);
-        throw new LoginRetryLaterError();
-      });
-    if (claimed !== 'OK') throw new LoginStateExpiredError();
+    if (claimed !== 1) throw new LoginStateExpiredError();
 
     try {
       return await redeem(callbackUrl, state, pending);

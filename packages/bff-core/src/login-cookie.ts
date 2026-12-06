@@ -6,7 +6,7 @@ import { type Keyring, openSessionValue, sealSessionValue } from './session-cryp
 export const LOGIN_STATE_TTL_SECONDS = 600;
 /** Sign-ins one browser may have in progress at once (one per tab, X-C34 auth-login#6); the oldest is dropped. */
 export const MAX_PENDING_LOGINS = 3;
-/** Largest JSON payload before sealing, so the cookie stays under the 4096-byte browser limit. */
+/** Largest JSON payload before sealing, in UTF-8 bytes, so the cookie stays under the 4096-byte browser limit. */
 export const MAX_LOGIN_PAYLOAD_BYTES = 2800;
 
 export const PendingLoginSchema = z.object({
@@ -77,7 +77,7 @@ export function addPendingLogin(
 ): PendingLogin[] {
   let list = [...existing.filter((e) => e.state !== entry.state), entry];
   while (list.length > MAX_PENDING_LOGINS) list = list.slice(1);
-  const size = () => JSON.stringify({ v: 1, entries: list }).length;
+  const size = () => Buffer.byteLength(JSON.stringify({ v: 1, entries: list }), 'utf8');
   while (size() > MAX_LOGIN_PAYLOAD_BYTES && list.length > 1) list = list.slice(1);
   if (size() > MAX_LOGIN_PAYLOAD_BYTES) return [{ ...entry, returnTo: '/' }];
   return list;

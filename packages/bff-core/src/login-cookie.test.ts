@@ -66,6 +66,18 @@ describe('login cookie', () => {
     );
     expect(list.at(-1)?.state).toBe(entry(3).state);
 
+    // Multibyte paths count in UTF-8 bytes: 1000 three-byte characters are 3000 bytes, past the limit.
+    const wide = addPendingLogin([], entry(8, { returnTo: '/' + '界'.repeat(1000) }));
+    expect(wide).toEqual([{ ...entry(8), returnTo: '/' }]);
+    const multi: PendingLogin[] = [1, 2, 3].reduce<PendingLogin[]>(
+      (list, n) => addPendingLogin(list, entry(n, { returnTo: '/' + '界'.repeat(400) })),
+      [],
+    );
+    expect(Buffer.byteLength(JSON.stringify({ v: 1, entries: multi }))).toBeLessThanOrEqual(
+      MAX_LOGIN_PAYLOAD_BYTES,
+    );
+    expect(sealLoginCookie(multi, 'ws:login', RING).length).toBeLessThanOrEqual(3900);
+
     const huge = entry(9, { returnTo: '/' + 'x'.repeat(2999) });
     expect(addPendingLogin([], huge)).toEqual([{ ...huge, returnTo: '/' }]);
 

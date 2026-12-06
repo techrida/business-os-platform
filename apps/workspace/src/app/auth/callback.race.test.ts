@@ -333,7 +333,7 @@ describe('GET /auth/callback, raced and repeated', () => {
     };
 
     // The login store is down for the claim, then back.
-    vi.spyOn(redis, 'set').mockRejectedValueOnce(new Error('ECONNRESET'));
+    vi.spyOn(redis, 'eval').mockRejectedValueOnce(new Error('ECONNRESET'));
     const first = await send();
     expect(first.status).toBe(503);
     expect(browser.get(LOGIN_COOKIE)).toBe(binding);
