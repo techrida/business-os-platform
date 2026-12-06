@@ -45,6 +45,9 @@ env:
   # A gate run (a kuu/release-* pull request into main) may use 14 shards; every other pull request, push and schedule 10.
   QA_SHARD_CEILING: ${{ inputs.shard_ceiling || (github.event_name == 'pull_request' && github.base_ref == 'main' && startsWith(github.head_ref, 'kuu/release-') && '14') || '10' }}
   NEXT_TELEMETRY_DISABLED: '1'
+  # Timing specs (apps/workspace/e2e/timing/) run only where their numbers are judged: a release pull request into
+  # main. Same condition as the step "Gate combined page and API timings". Read by .github/qa/spec-counts.mjs.
+  QA_TIMING: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' && startsWith(github.head_ref, 'kuu/release-') && '1' || '0' }}
 
 jobs:
   changes:
@@ -515,7 +518,8 @@ jobs:
         run: node .github/qa/approve-timing.mjs .dev/qa-approve-timings.jsonl >> "$GITHUB_STEP_SUMMARY"
 
       - uses: ./.github/actions/qa-timings
-        # Every pull request keeps its samples, so a unit can read its own timings; only release pull requests are gated.
+        # Every pull request keeps its samples. Unit pull requests run no timing specs (QA_TIMING), so theirs are few and
+        # are only reported; release pull requests are gated.
         if: github.event_name == 'pull_request'
         with:
           lane: ${{ matrix.mode }}-${{ matrix.id }}
@@ -561,10 +565,12 @@ jobs:
           pattern: qa-timings-*
           path: ${{ runner.temp }}/timings
 
-      # Report only: unit pull requests see their timings, and the speed checks stay on release pull requests.
+      # Report only. Unit pull requests run no timing specs (QA_TIMING), so the table holds only the few samples that
+      # functional specs record. The speed checks stay on release pull requests.
       - name: Report combined page and API timings
         if: github.event_name == 'pull_request' && !(github.base_ref == 'main' && startsWith(github.head_ref, 'kuu/release-')) && needs.workspace.result == 'success'
         run: |
+          echo "Timing specs (e2e/timing/) run only on release pull requests. The numbers below are not judged." >> "$GITHUB_STEP_SUMMARY"
           # One matching artifact downloads straight into timings/; several download into one folder each.
           cd "$RUNNER_TEMP/timings"
           find . -name page.jsonl -exec cat {} + > ../pages.jsonl
