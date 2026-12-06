@@ -193,3 +193,17 @@ describe('E1 an employee with no login is created, read and replayed', () => {
     expect(rows[0]!.n).toBe(1);
   });
 });
+
+describe('E2 a taken employee number answers 409 and is free in another entity', () => {
+  it('refuses E-0100 twice in A1 and accepts it in A2', async () => {
+    await service.create(minimalBody('E-0100'), randomUUID());
+    expect(await refusal(() => service.create(minimalBody('E-0100'), randomUUID()))).toMatchObject({
+      status: 409,
+      code: 'employee_no_taken',
+    });
+
+    current.scope = scopeA2;
+    const inA2 = await service.create(minimalBody('E-0100'), randomUUID());
+    expect(inA2.employeeNo).toBe('E-0100');
+  });
+});
