@@ -35,6 +35,8 @@ const STAFF_PAGES = [
   '/procurement/receipts',
   '/activities',
   '/verification',
+  '/customers/verification',
+  '/vendors/verification',
   '/payables/inbox',
   '/payables/vat-register',
   '/receivables/aging',
