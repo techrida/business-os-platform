@@ -208,4 +208,11 @@ describe('0301_domain_events', () => {
     expect(violations, describeViolations(violations)).toEqual([]);
     await expect(assertRls(owner)).resolves.toBeUndefined();
   });
+
+  it('keeps the actor kind allow-list equal to the exported list', () => {
+    const m = /"domain_events_actor_kind_check" CHECK \("actor_kind" in \(([^)]*)\)\)/.exec(SQL_TEXT);
+    expect(m).not.toBeNull();
+    const values = (m?.[1] ?? '').split(',').map((v) => v.trim().replaceAll("'", ''));
+    expect(values).toEqual([...DOMAIN_EVENT_ACTOR_KINDS]);
+  });
 });
