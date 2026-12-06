@@ -74,7 +74,6 @@ const conflict = (code: string, message: string) => new ConflictException({ code
 
 interface LockedPo {
   id: string;
-  organizationId: string;
   number: string;
   status: PoStatus;
   currentVersion: number;
@@ -249,12 +248,12 @@ export class PoAcknowledgementService {
         async () => {
           const po = await this.lockPo(tx, who.scope, purchaseOrderId, partyId);
           if (po === undefined || po.currentVersion === 0) throw new NotFoundException('Not found');
-          // The order's own entity, as the portal's PO reads use.
-          const poScope = { tenantId: who.scope.tenantId, organizationId: po.organizationId };
-          await this.answer(tx, poScope, po, body, { kind: 'vendor', userId: p.userId });
+          // The acting entity only, as the portal's PO reads (scopeWhereFor): the audit row, event and notice
+          // take their entity from the same transaction scope.
+          await this.answer(tx, who.scope, po, body, { kind: 'vendor', userId: p.userId });
           return {
             status: 201,
-            response: toVendorAcknowledgement(await this.stateIn(tx, poScope, po.id)),
+            response: toVendorAcknowledgement(await this.stateIn(tx, who.scope, po.id)),
           };
         },
       );
@@ -360,7 +359,6 @@ export class PoAcknowledgementService {
     const [po] = await tx
       .select({
         id: purchaseOrders.id,
-        organizationId: purchaseOrders.organizationId,
         number: purchaseOrders.number,
         status: purchaseOrders.status,
         currentVersion: purchaseOrders.currentVersion,
@@ -370,10 +368,9 @@ export class PoAcknowledgementService {
       .where(
         and(
           eq(purchaseOrders.tenantId, scope.tenantId),
+          eq(purchaseOrders.organizationId, scope.organizationId),
           eq(purchaseOrders.id, purchaseOrderId),
-          vendorPartyId === undefined
-            ? eq(purchaseOrders.organizationId, scope.organizationId)
-            : eq(purchaseOrders.vendorId, vendorPartyId),
+          ...(vendorPartyId === undefined ? [] : [eq(purchaseOrders.vendorId, vendorPartyId)]),
         ),
       )
       .for('update')
