@@ -37,4 +37,16 @@ describe('reminder decision', () => {
     expect(skip({ optedOut: true })).toEqual({ state: 'skipped', skipReason: 'opted_out' });
     expect(skip({ recipientCount: 0 })).toEqual({ state: 'skipped', skipReason: 'no_recipient' });
   });
+
+  it('stop rule order', () => {
+    const reason = (facts: Partial<ReminderFacts>) => {
+      const d = decideReminder({ ...clear, ...facts });
+      return d.state === 'skipped' ? d.skipReason : d.state;
+    };
+    expect(reason({ settled: true, openHold: true })).toBe('settled');
+    expect(reason({ newerStepDue: true, openHold: true })).toBe('superseded');
+    expect(reason({ openHold: true, switchOn: false })).toBe('on_hold');
+    expect(reason({ switchOn: false, optedOut: true })).toBe('switched_off');
+    expect(reason({ optedOut: true, recipientCount: 0 })).toBe('opted_out');
+  });
 });
