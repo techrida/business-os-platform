@@ -1,3 +1,5 @@
+import { DrizzleQueryError } from 'drizzle-orm/errors';
+
 /**
  * Postgres refusals that mean "the database was busy, try the same request again": a deadlock victim
  * (40P01), a lock wait longer than `lock_timeout` (55P03) or a statement that ran longer than
@@ -13,10 +15,9 @@ const BUSY_CODES: Readonly<Record<string, DbBusyKind>> = {
   '57014': 'statement_timeout',
   '57P03': 'unreachable',
   '53300': 'unreachable',
-  ECONNREFUSED: 'unreachable',
-  ENOTFOUND: 'unreachable',
-  EAI_AGAIN: 'unreachable',
 };
+
+const MAX_CAUSE_DEPTH = 5;
 
 /**
  * pg-pool's error when no connection was handed out within connectionTimeoutMillis (5 s,
@@ -24,7 +25,27 @@ const BUSY_CODES: Readonly<Record<string, DbBusyKind>> = {
  */
 const CONNECT_TIMEOUT_MESSAGE = 'timeout exceeded when trying to connect';
 
-const MAX_CAUSE_DEPTH = 5;
+/**
+ * Socket errors of a refused or unresolved database host. Any other client (fetch to ZITADEL, Valkey) fails with the
+ * same codes, so they count only from the database path: the error itself, or wrapped by drizzle alone (R-85).
+ */
+const UNREACHABLE_NETWORK_CODES: ReadonlySet<string> = new Set([
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+]);
+
+function isDatabaseNetworkError(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < MAX_CAUSE_DEPTH; depth += 1) {
+    if (typeof current !== 'object' || current === null) return false;
+    const { code } = current as { code?: unknown };
+    if (typeof code === 'string') return UNREACHABLE_NETWORK_CODES.has(code);
+    if (!(current instanceof DrizzleQueryError)) return false;
+    current = current.cause;
+  }
+  return false;
+}
 
 /** The SQLSTATE of a pg error, also when drizzle wraps it (`DrizzleQueryError.cause`). */
 export function pgErrorCode(error: unknown): string | undefined {
@@ -42,6 +63,7 @@ export function dbBusyKindOf(error: unknown): DbBusyKind | undefined {
   const code = pgErrorCode(error);
   const kind = code === undefined ? undefined : BUSY_CODES[code];
   if (kind !== undefined) return kind;
+  if (isDatabaseNetworkError(error)) return 'unreachable';
   let current: unknown = error;
   for (let depth = 0; depth < MAX_CAUSE_DEPTH; depth += 1) {
     if (typeof current !== 'object' || current === null) return undefined;
