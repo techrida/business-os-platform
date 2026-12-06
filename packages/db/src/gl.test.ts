@@ -642,4 +642,12 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       post(scope, [dr(ended, '100.00'), cr(b, '100.00')], { date: '2026-11-09' }),
     ).rejects.toMatchObject(check('journal_lines_account_effective_check'));
   });
+
+  it('refuses a manual journal line on a control account', async () => {
+    const { scope, b } = await twoAccounts();
+    const k = await insertAccount(scope, { isControl: true });
+    await expect(
+      post(scope, [dr(k, '100.00'), cr(b, '100.00')], { type: 'manual' }),
+    ).rejects.toMatchObject(check('journal_lines_control_account_check'));
+  });
 });
