@@ -50,7 +50,7 @@ export const PLATFORM_SETTINGS: readonly SettingsEntry[] = [
     icon: 'shield-check',
     description: 'Access for other systems that send data to Business OS.',
     permission: 'integrations.api_clients.read',
-    ready: false,
+    ready: true,
     group: 'integrations',
     order: 10,
   },
