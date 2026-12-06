@@ -827,7 +827,7 @@ describe('P3 exit: quote to cash over HTTP', () => {
     expect(statementOpen).toBe(expectedOpen);
     expect(open.map((r) => r.invoiceId)).toEqual([s.milestoneId]);
 
-    const res = await t.http().get('/v1/receivables/aging').set('authorization', finance);
+    const res = await t.http().get('/v1/receivables/aging?limit=100').set('authorization', finance);
     expect(res.status, show(res)).toBe(200);
     const aging = ArAgingReportSchema.parse(res.body);
     const row = aging.rows.find((r) => r.customerId === s.customerId && r.currency === 'NPR');

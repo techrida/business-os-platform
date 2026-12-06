@@ -83,6 +83,12 @@ function failed(err: unknown, key: string, returnTo: string): PaymentFormState {
         'Your payment is still being recorded. Wait a moment and press Submit again; it will only be recorded once.',
     };
   }
+  if (codeOf(err) === 'intended_invoice_not_found') {
+    return {
+      key: randomUUID(),
+      error: 'One of the invoices you ticked is no longer open. Reload the page and try again.',
+    };
+  }
   if (status >= 400 && status < 500) {
     return {
       key: randomUUID(),
@@ -122,6 +128,13 @@ export async function submitPaymentAction(
         .filter((v): v is string => typeof v === 'string' && UUID.test(v)),
     ),
   ];
+  const intendedInvoiceIds = [
+    ...new Set(
+      form
+        .getAll('intendedInvoiceId')
+        .filter((v): v is string => typeof v === 'string' && UUID.test(v)),
+    ),
+  ].slice(0, 50);
   const bankReference = text(form, 'bankReference').trim();
   const tds = normalizeAmount(text(form, 'tdsWithheld'));
   // A code left in the box after the tax was cleared is not sent: tax above zero with no code still errors in the
@@ -134,6 +147,7 @@ export async function submitPaymentAction(
     receivedOn: text(form, 'receivedOn'),
     tdsWithheld: tds === '' ? '0' : tds,
     proofDocumentIds,
+    intendedInvoiceIds,
     ...(bankReference === '' ? {} : { bankReference }),
     ...(withholdingCode === '' ? {} : { withholdingCode }),
   };

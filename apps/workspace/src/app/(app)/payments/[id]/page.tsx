@@ -404,6 +404,7 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
                 number={payment.number}
                 actions={actions}
                 keys={{ verify: randomUUID(), reject: randomUUID(), reverse: randomUUID() }}
+                noticesOn={payment.paymentNoticesOn}
               />
             </div>
           ) : null
@@ -433,6 +434,7 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
               items={openItems}
               idempotencyKey={randomUUID()}
               reloadHref={here}
+              intendedInvoices={payment.intendedInvoices}
             />
           ) : null}
         </div>

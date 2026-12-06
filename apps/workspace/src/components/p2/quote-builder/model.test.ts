@@ -260,6 +260,37 @@ describe('toContent', () => {
   });
 });
 
+describe('C09 non-standard terms', () => {
+  it('W3 terms facts round trip and clear on untick', () => {
+    const v = filled();
+    v.nonStandardTerms = true;
+    v.nonStandardTermsNote = ' Net 60 ';
+    expect(toContent(v)).toMatchObject({ nonStandardTerms: true, nonStandardTermsNote: 'Net 60' });
+    v.nonStandardTerms = false;
+    expect(toContent(v, 'update')).toMatchObject({
+      nonStandardTerms: false,
+      nonStandardTermsNote: null,
+    });
+    const back = valuesFromVersion({
+      contactId: null,
+      currency: 'NPR',
+      issueDate: '2026-11-08',
+      validUntil: '2026-12-08',
+      paymentTermId: null,
+      scope: null,
+      assumptions: null,
+      exclusions: null,
+      termsAndConditions: null,
+      deliveryTimeline: null,
+      discount: null,
+      lines: [],
+      paymentSchedule: [],
+    });
+    expect(back.nonStandardTerms).toBe(false);
+    expect(back.nonStandardTermsNote).toBe('');
+  });
+});
+
 describe('editing a saved quotation', () => {
   const CAT = '66666666-6666-4666-8666-666666666666';
   const version = (): VersionLike => ({

@@ -42,6 +42,7 @@ vi.mock('./actions', () => ({
   decideBankAction: vi.fn(),
   grantPortalAction: vi.fn(),
   lifecycleAction: vi.fn(),
+  makePrimaryContactAction: vi.fn(),
   proposeBankAction: vi.fn(),
   updateVendorAction: vi.fn(),
 }));

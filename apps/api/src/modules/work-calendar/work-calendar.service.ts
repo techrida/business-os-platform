@@ -21,7 +21,7 @@ import { BadRequestException, ConflictException, Inject, Injectable } from '@nes
 import { and, asc, between, eq, gte, isNull, lte, or, sql } from 'drizzle-orm';
 
 import { DB, type Db } from '../../platform/db/db.module';
-import { withTx, type DbTransaction, type TxOptions, type TxScope } from '../../platform/db/tx';
+import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../platform/db/tx';
 import { WorkCalendarCaller } from './work-calendar.caller';
 import {
   assertRange,
@@ -57,8 +57,6 @@ export interface WorkCalendarChangeListener {
 export interface EmployeeGenderLookup {
   genderOf(tx: DbTransaction, scope: TxScope, employeeId: string): Promise<string | null>;
 }
-
-export const READ_TX: TxOptions = { audit: 'lazy' };
 
 type DayPart = 'full' | 'first_half' | 'second_half';
 type RuleRow = typeof workCalendarWeekendRules.$inferSelect;
@@ -221,7 +219,7 @@ export class WorkCalendarService {
       scope,
       actor,
       (tx) => this.daysBetween(tx, scope, query.from, query.to),
-      READ_TX,
+      READ_ONLY,
     );
     return days.map((day) => ({ ...day, bs: bsLabelOf(day.date) }));
   }
@@ -237,7 +235,7 @@ export class WorkCalendarService {
       scope,
       actor,
       (tx) => this.workingDaysBetween(tx, scope, query.from, query.to, options),
-      READ_TX,
+      READ_ONLY,
     );
   }
 
@@ -253,7 +251,7 @@ export class WorkCalendarService {
           ? []
           : (await this.rulesOf(tx, scope, calendarId)).map(toRuleDto);
       },
-      READ_TX,
+      READ_ONLY,
     );
   }
 

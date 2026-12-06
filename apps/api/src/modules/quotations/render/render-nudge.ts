@@ -1,21 +1,13 @@
 // Render on commit (round 5, S3): the one job a command enqueues after its transaction commits, so a document's PDF
 // is rendered within seconds instead of waiting for the next one-minute sweep. Shared by the quotation, invoice and
-// purchase order render queues; each kind has its own thin nudge service (`*RenderNudge`) and its processor's
-// `*.render.one` handler. The sweep stays the safety net: a nudge that fails to enqueue, or a job that fails, is
+// purchase order nudges; each kind has its own thin nudge service (`*RenderNudge`), and all of them enqueue the
+// shared `document.render.one` job. The sweep stays the safety net: a nudge that fails to enqueue, or a job that fails, is
 // picked up by the next sweep, so neither is retried here.
 import type { Logger } from '@nestjs/common';
 import type { Queue } from 'bullmq';
-import { z } from 'zod';
 
 import { NUDGE_TIMEOUT_MS, nudgeWithin } from '../../../platform/queue/nudge-timeout';
-
-/** What a `*.render.one` job carries: the document's tenant, its acting entity and its id. */
-export const RenderOneJobSchema = z.strictObject({
-  tenantId: z.guid(),
-  organizationId: z.guid(),
-  id: z.guid(),
-});
-export type RenderOneJob = z.infer<typeof RenderOneJobSchema>;
+import type { DocumentRenderJob } from '../../../platform/render/document-render.constants';
 
 /**
  * Enqueues one render of `data.id` under `jobName`. Never throws: the request's business change already committed, and
@@ -29,7 +21,7 @@ export async function enqueueRenderOne(
   queue: Queue,
   log: Logger,
   jobName: string,
-  data: RenderOneJob,
+  data: DocumentRenderJob,
   key: string = data.id,
   timeoutMs: number = NUDGE_TIMEOUT_MS,
 ): Promise<void> {

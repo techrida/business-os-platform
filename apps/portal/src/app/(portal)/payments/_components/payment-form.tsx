@@ -7,7 +7,7 @@ import {
   PAYMENT_METHODS,
   type PaymentMethod,
 } from '@bos/contracts';
-import { DEFAULT_NUMBER_SYSTEMS, type NumberSystems } from '@bos/locale';
+import { DEFAULT_NUMBER_SYSTEMS, formatMoney, type NumberSystems } from '@bos/locale';
 import { type ComponentProps, useActionState, useEffect, useRef, useState } from 'react';
 
 import { type PaymentFormState, submitPaymentAction } from '@/app/(portal)/payments/actions';
@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { DecimalInput, MoneyInput } from '@/components/ui/number-input';
 import { Select } from '@/components/ui/select';
 
+import { type IntendedInvoiceOption, IntendedInvoicesField } from './intended-invoices-field';
 import styles from './payment-form.module.css';
 import { METHOD_LABEL } from './payment-status';
 import { MAX_PROOFS, PROOF_ACCEPT, proofProblem } from './proof-rules';
@@ -75,6 +76,7 @@ export function PaymentForm({
   defaultCurrency,
   enabledCurrencies,
   suggestedAmount,
+  openInvoices,
   numberSystems = DEFAULT_NUMBER_SYSTEMS,
 }: {
   /** A UUID the server generated for this render. */
@@ -89,6 +91,8 @@ export function PaymentForm({
   enabledCurrencies: readonly Currency[];
   /** The server's open amount for that invoice, or empty. */
   suggestedAmount: string;
+  /** The customer's open invoices, for the 'This payment is for' field. */
+  openInvoices?: readonly IntendedInvoiceOption[] | undefined;
   /** How the selling company groups digits, per currency (`PortalDisplay.numberSystems`). */
   numberSystems?: NumberSystems | undefined;
 }) {
@@ -320,6 +324,14 @@ export function PaymentForm({
           </Field>
         </div>
       </details>
+
+      <IntendedInvoicesField
+        options={openInvoices ?? []}
+        initialId={invoice?.id}
+        money={(amount, code) =>
+          formatMoney(amount, CURRENCIES.find((c) => c === code) ?? 'NPR', { numberSystems })
+        }
+      />
 
       <div>
         <Field
