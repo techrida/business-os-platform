@@ -378,7 +378,9 @@ describe('0021_invoices on a fresh database', () => {
   it('has no paid or amount_paid column anywhere in schema app (done check 8)', async () => {
     const { rows } = await owner.query(
       `SELECT table_name, column_name FROM information_schema.columns
-        WHERE table_schema = 'app' AND column_name LIKE '%paid%'`,
+        WHERE table_schema = 'app' AND column_name LIKE '%paid%'
+          -- The date a payment made left the bank (P7 F11 spec), not a stored paid amount or flag.
+          AND NOT (table_name = 'payouts' AND column_name = 'paid_on')`,
     );
     expect(rows).toEqual([]);
   });
