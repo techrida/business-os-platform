@@ -65,17 +65,13 @@ it('hides the JSON toggle for a new workflow and for a saved spec the form can s
 it('offers the JSON toggle for a saved spec the form cannot show (U23-Q4)', () => {
   const unshowable = {
     ...spec,
-    rules: [
+    steps: [
       {
-        id: 'multi',
-        when: {
-          all: [
-            { field: 'amountNpr', op: 'gt', value: '1' },
-            { field: 'x', op: 'eq', value: 'y' },
-          ],
-        },
-        add: { id: 'extra', kind: 'role', role: 'finance', reason: 'Extra' },
-        reason: 'Two fields',
+        id: 'head',
+        kind: 'department_head',
+        fallbackRole: 'operations_head',
+        role: 'finance',
+        reason: 'x',
       },
     ],
   };
@@ -111,11 +107,10 @@ it('opens the tax invoice route in the form without the JSON toggle (U23-Q4)', (
   expect(html).not.toContain('JSON (advanced)');
   expect(html).not.toContain('The form cannot show this spec');
   expect(html).toContain(
-    '<option value="false" selected="">is not from an approved billing schedule</option>',
+    '<option value="fromSchedule" selected="">From an approved billing schedule</option>',
   );
-  expect(html).toMatch(
-    /<input[^>]*readOnly=""[^>]*value="tax_invoice"|<input[^>]*value="tax_invoice"[^>]*readOnly=""/,
-  );
+  expect(html).toContain('<option value="false" selected="">No</option>');
+  expect(html).toContain('<option value="tax_invoice" selected="">Tax invoice</option>');
   // No amount field or amount wording on a fact rule.
   expect(html).not.toContain('>Amount<');
   expect(html).not.toContain('When amountNpr');
