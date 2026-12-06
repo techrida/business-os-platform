@@ -23,7 +23,8 @@ export interface ListenClient {
 }
 
 function checkedChannel(channel: string): string {
-  if (!CHANNEL_NAME.test(channel)) throw new Error('Refused a channel name that is not a plain identifier');
+  if (!CHANNEL_NAME.test(channel))
+    throw new Error('Refused a channel name that is not a plain identifier');
   return channel;
 }
 
@@ -32,7 +33,13 @@ function checkedChannel(channel: string): string {
  * The URL carries a password, so it is never logged or put in an error.
  */
 export function createListenClient(connectionString: string): ListenClient {
-  const client = new Client({ connectionString });
+  // TCP keepalive: a proxy or NAT that silently drops the idle socket then surfaces as an 'error' the caller can
+  // reconnect on, instead of a connection that looks open and delivers nothing.
+  const client = new Client({
+    connectionString,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10_000,
+  });
   return {
     connect: async () => {
       await client.connect();

@@ -58,6 +58,11 @@ export class BadgeStreamService implements OnModuleDestroy {
         c.on('end', () => this.drop(opened, 'connection ended'));
         await c.connect();
         await c.listen(BADGE_CHANNEL);
+        // The module shut down while this connected: close it, or the open socket keeps the process alive.
+        if (this.closed) {
+          await c.end().catch(() => undefined);
+          return;
+        }
         this.client = c;
         // An event may have been missed while there was no connection.
         for (const set of this.listeners.values()) callEach(set);
