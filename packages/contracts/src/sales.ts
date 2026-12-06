@@ -1,4 +1,8 @@
-import { LineClassificationDto, SupplyTypeSchema } from './sales-classification.js';
+import {
+  LineClassificationDto,
+  SalesOrderBillingModeSchema,
+  SupplyTypeSchema,
+} from './sales-classification.js';
 // Contracts for sales orders and their billing schedule (P3). Serves the NFR "amounts are exact":
 // money is numeric(18,2) strings. A sales order is the confirmed sale: a frozen copy of an accepted
 // quotation version plus a billing schedule whose live lines add up to the order total (plan A7).
@@ -27,7 +31,10 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 export const SalesOrderStatusSchema = z.enum(SALES_ORDER_STATUSES);
 export type SalesOrderStatus = z.infer<typeof SalesOrderStatusSchema>;
 
-/** What makes a schedule line billable. An `advance` line starts billable when the order is confirmed. */
+/**
+ * What makes a schedule line billable. An `advance` line starts billable when the order is confirmed; a `time` line
+ * is a T&M order's budget, drawn down by billed hours (P7 C22, C23).
+ */
 export const SCHEDULE_TRIGGERS = [
   'advance',
   'milestone',
@@ -35,6 +42,7 @@ export const SCHEDULE_TRIGGERS = [
   'delivery',
   'date',
   'manual',
+  'time',
 ] as const;
 export const ScheduleTriggerSchema = z.enum(SCHEDULE_TRIGGERS);
 export type ScheduleTrigger = z.infer<typeof ScheduleTriggerSchema>;
@@ -60,7 +68,8 @@ export const SALES_EVIDENCE_KINDS = ['contract', 'purchase_order', 'signed_quote
 export const ScheduleLineInputSchema = z.strictObject({
   label: text(100),
   percent: PercentFourDecimals,
-  trigger: ScheduleTriggerSchema,
+  // A template (the setting, a quotation schedule) never plans a time line: only a T&M order has one.
+  trigger: ScheduleTriggerSchema.exclude(['time']),
 });
 export type ScheduleLineInput = z.infer<typeof ScheduleLineInputSchema>;
 
@@ -173,6 +182,7 @@ export type SalesOrderEvidenceDto = z.infer<typeof SalesOrderEvidenceDtoSchema>;
 export const SalesOrderDtoSchema = z
   .object({
     supplyType: SupplyTypeSchema.nullish().default(null),
+    billingMode: SalesOrderBillingModeSchema.default('schedule'),
     id: z.guid(),
     number: z.string().min(1).max(40).nullable(),
     fiscalYear: z.string().min(1).nullable(),
@@ -203,6 +213,7 @@ export const SalesOrderListItemSchema = z.object({
   customerName: z.string().min(1),
   quotationNumber: z.string().min(1),
   status: SalesOrderStatusSchema,
+  billingMode: SalesOrderBillingModeSchema.default('schedule'),
   currency: CurrencySchema,
   total: DecimalString,
   confirmedAt: isoDateTime.nullable(),
@@ -251,6 +262,17 @@ export const DELIVERY_RELEASE_BLOCKERS = ['requester', 'amount', 'permission'] a
 /** The role keys that may release a delivery hold (money-rules `deliveryHoldReleaser`). */
 export const DELIVERY_RELEASER_ROLES = ['finance', 'management', 'founder'] as const;
 
+/**
+ * A T&M order's budget (P7 C22), from its `time` schedule lines: `left` is the planned budget line, `used` the lines
+ * already billed (billable, drafted or invoiced), `total` the two together. Cancelled lines count nowhere.
+ */
+export const TimeBudgetSchema = z.object({
+  total: DecimalString,
+  used: DecimalString,
+  left: DecimalString,
+});
+export type TimeBudget = z.infer<typeof TimeBudgetSchema>;
+
 export const SalesOrderDetailSchema = z.object({
   order: SalesOrderDtoSchema,
   lines: z.array(SalesOrderLineDtoSchema),
@@ -265,6 +287,8 @@ export const SalesOrderDetailSchema = z.object({
   deliveryRelease: SalesOrderDeliveryReleaseSchema.nullable().optional(),
   /** Set on a draft order (F1-Q25), null once confirmed. */
   draft: SalesOrderDraftStateSchema.nullable().optional(),
+  /** The T&M budget; null for an order that is not `time_material`. The API always sends it. */
+  timeBudget: TimeBudgetSchema.nullable().optional(),
   /**
    * What the caller may do on this order, from its live grants. `confirm`: a draft with nothing blocking it, and
    * `sales_order.confirm` (`POST /v1/sales-orders` with the order's `quotationVersionId`). `releaseDelivery`: a

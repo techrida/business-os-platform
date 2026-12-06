@@ -6,7 +6,7 @@ import {
   ROLE_KEYS,
   type Currency,
   type RoleKey,
-  type ScheduleTrigger,
+  type ScheduleLineInput,
 } from '@bos/contracts';
 import { useId, useRef, useState, type ReactNode } from 'react';
 
@@ -752,7 +752,7 @@ function ScheduleControl({
                   name={`v:${spec.key}:trigger:${index}`}
                   value={row.trigger}
                   onChange={(e) =>
-                    patch(index, { trigger: e.currentTarget.value as ScheduleTrigger })
+                    patch(index, { trigger: e.currentTarget.value as ScheduleLineInput['trigger'] })
                   }
                   {...inGroup(c, errorId, error)}
                 >

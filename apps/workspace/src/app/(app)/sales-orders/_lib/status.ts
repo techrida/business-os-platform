@@ -69,6 +69,7 @@ const TRIGGER: Record<ScheduleTrigger, string> = {
   delivery: 'On delivery',
   date: 'On a set date',
   manual: 'When Accounts decides',
+  time: 'From approved hours, up to the budget',
 };
 
 export function triggerLabel(trigger: ScheduleTrigger): string {
