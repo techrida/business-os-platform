@@ -368,5 +368,19 @@ describe('aging groups', () => {
     const sum = byProject.rows.reduce((acc, r) => acc.plus(r.totalOpen), new Dec(0));
     expect(sum.toFixed(2)).toBe(byCustomer.rows[0]?.totalOpen);
   });
+  it('sorts by currency first when grouped by currency', () => {
+    const report = agingReport(
+      [item(a, '10.00', { currency: 'USD' }), item(b, '20.00'), item(a, '30.00')],
+      '2026-11-09',
+      [],
+      'currency',
+    );
+    expect(report.groupBy).toBe('currency');
+    expect(report.rows.map((r) => [r.customerName, r.currency])).toEqual([
+      ['A', 'NPR'],
+      ['B', 'NPR'],
+      ['A', 'USD'],
+    ]);
+  });
   void promise;
 });
