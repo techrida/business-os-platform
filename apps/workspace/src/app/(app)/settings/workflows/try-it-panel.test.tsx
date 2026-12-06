@@ -112,3 +112,16 @@ it('tries the version and the version in use with the typed values', async () =>
   expect(text).toContain('Check before publishing:');
   expect(text).toContain('No one can approve step "fin" right now.');
 });
+
+it('shows the refusal the API gave', async () => {
+  actions.tryWorkflowAction.mockResolvedValue({
+    ok: false,
+    message: 'fact "isEmergency" is missing',
+  });
+  const { container, box, button } = await mountPanel();
+  await typeKeys(box('Total amount (NPR)'), '1');
+  await click(button('Try it'));
+  await settle();
+  const alert = container.querySelector('[role="alert"]');
+  expect(alert?.textContent).toContain('fact "isEmergency" is missing');
+});
