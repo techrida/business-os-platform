@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   ACCESS_TOKEN_LIFETIME,
   BOOTSTRAP_SA_USER,
+  CUSTOMER_ORG_ROLES,
   DEFAULT_ADMIN_USERNAME,
   DEFAULT_WEBHOOK_URL,
   finalizeBootstrap,
@@ -26,6 +27,7 @@ import {
   type TenancyStore,
 } from './index.js';
 import type { DevPersona } from './db-seed.js';
+import { DEMO_ORGS, DEMO_PERSONAS } from './demo/personas.js';
 import { type DevFiles, parseEnv } from './outputs.js';
 import {
   EXTRA_VENDORS,
@@ -1537,5 +1539,56 @@ describe('@bos/seed-zitadel', () => {
       expect(api.deactivated.has(adminId)).toBe(false);
       expect(api.mutations).toBe(0);
     });
+  });
+});
+
+describe('the demo seed hook (BOS_DEMO_SEED=1)', () => {
+  const demoHook = () => ({
+    orgs: DEMO_ORGS,
+    personas: DEMO_PERSONAS,
+    seed: vi.fn(
+      async (
+        _staffZitadelOrgId: string,
+        _correlationId: string,
+        _people: readonly (DevPersona & { role: string })[],
+      ) => undefined,
+    ),
+    close: vi.fn(async () => undefined),
+  });
+
+  it('with the demo hook: creates the demo orgs, grants them their portal roles, creates the ten people and hands the staff ones to the hook', async () => {
+    const { api, files, deps } = setup();
+    const hook = demoHook();
+
+    await runSeed({ ...deps, demo: hook });
+
+    const bookish = await api.findOrgByName('Bookish Traders Pvt Ltd');
+    const nuts = await api.findOrgByName('Nuts and Bolts Suppliers');
+    expect(bookish).toBeDefined();
+    expect(nuts).toBeDefined();
+    expect(api.grantRolesOf(bookish ?? '')).toEqual(CUSTOMER_ORG_ROLES);
+    expect(api.grantRolesOf(nuts ?? '')).toEqual(['vendor_user']);
+    expect(api.orgIdOfUser(personaUsername('vendor3'))).toBe(nuts);
+    const entries = personasOf(files);
+    expect(entries).toHaveLength(32);
+    const hrhead = entries.find((p) => p.key === 'hrhead');
+    expect(hrhead?.label).toBe('Holly Day');
+    expect(hrhead?.totpSecret).toMatch(/^[A-Z2-7]{32}$/);
+    expect(hook.seed).toHaveBeenCalledTimes(1);
+    const [staffOrg, , people] = hook.seed.mock.calls[0] ?? [];
+    expect(staffOrg).toBe(api.staffOrgId);
+    expect(people).toHaveLength(8);
+    expect(people?.find((p) => p.personaKey === 'hrhead')).toMatchObject({ role: 'hr' });
+
+    expect((await runSeed({ ...deps, demo: hook })).changes).toEqual([]);
+  });
+
+  it('without the demo hook nothing demo is created', async () => {
+    const { api, files, deps } = setup();
+
+    await runSeed(deps);
+
+    expect(await api.findOrgByName('Bookish Traders Pvt Ltd')).toBeUndefined();
+    expect(personasOf(files)).toHaveLength(22);
   });
 });
