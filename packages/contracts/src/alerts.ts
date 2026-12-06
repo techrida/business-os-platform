@@ -15,6 +15,7 @@ export const ALERT_RULES = [
   'storage.growth',
   // X-S04: a webhook delivery turned dead (raised by the delivery drainer).
   'webhooks.dead',
+  'integrations.dead',
   // X-G02: the weekly restore drill failed, or none finished for 8 days.
   'restore_drill.failed',
 ] as const;
@@ -35,6 +36,7 @@ export const ALERT_RULE_LABELS: Record<AlertRule, string> = {
   'database.growth': 'Fast database growth and the monthly size report',
   'storage.growth': 'Stored files are growing fast',
   'webhooks.dead': 'A webhook delivery failed every retry',
+  'integrations.dead': 'A call to a connected service failed every retry',
   'restore_drill.failed': 'The weekly restore drill failed or did not run',
 };
 

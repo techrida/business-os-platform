@@ -11,9 +11,9 @@ import type {
   WarehouseVersionBody,
   WarehouseView,
 } from '@bos/contracts';
-import { scoped, warehouseLocations, warehouses } from '@bos/db';
+import { scoped, stockBalances, warehouseLocations, warehouses } from '@bos/db';
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, sql, type SQL } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { DB, type Db } from '../../../platform/db/db.module';
@@ -191,6 +191,9 @@ export class WarehousesService {
           'The default warehouse cannot be retired. Make another warehouse the default first.',
         );
       }
+      if (await this.holdsStock(tx, scope, eq(stockBalances.warehouseId, id))) {
+        throw invalidTransition('This warehouse still holds stock');
+      }
       const now = new Date();
       const row = await updateVersioned(tx, warehouses, id, body.expectedVersion, {
         status: 'retired',
@@ -277,6 +280,12 @@ export class WarehousesService {
             if (body.status === 'active' && wh.status === 'retired') {
               throw invalidTransition(RETIRED);
             }
+            if (
+              body.status === 'retired' &&
+              (await this.holdsStock(tx, scope, eq(stockBalances.locationId, locationId)))
+            ) {
+              throw invalidTransition('This location still holds stock');
+            }
           }
           const set: Partial<typeof warehouseLocations.$inferInsert> = { updatedAt: new Date() };
           if (body.name !== undefined) set.name = body.name;
@@ -306,6 +315,23 @@ export class WarehousesService {
   }
 
   // -------------------------------------------------------------------------------------------
+
+  /** Whether any stock balance row of this entity matching `where` has a quantity above zero (S22 hand-off). */
+  private async holdsStock(tx: DbTransaction, scope: TxScope, where: SQL): Promise<boolean> {
+    const [row] = await tx
+      .select({ id: stockBalances.id })
+      .from(stockBalances)
+      .where(
+        and(
+          eq(stockBalances.tenantId, scope.tenantId),
+          eq(stockBalances.organizationId, scope.organizationId),
+          where,
+          gt(stockBalances.quantity, '0'),
+        ),
+      )
+      .limit(1);
+    return row !== undefined;
+  }
 
   /** A read in its own READ_ONLY transaction, with the tenant and entity set (R-07). */
   private read<T>(work: (tx: DbTransaction, scope: TxScope) => Promise<T>): Promise<T> {
