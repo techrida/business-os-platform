@@ -26,6 +26,12 @@ import {
 } from './modules/receivables/promises/payment-promise.sweeper';
 import type { DocumentOwnerPolicy } from './platform/documents/documents.ports';
 import { DocumentsService } from './platform/documents/documents.service';
+import { FollowUpDueWorkerModule } from './modules/activities/due-notice.worker.module';
+import { ContractSigningWorkerModule } from './modules/contracts/esign/contract-signing.worker.module';
+import { ContractRenderWorkerModule } from './modules/contracts/render/contract-render.worker.module';
+import { SignInLogPruneWorkerModule } from './modules/me/sign-in-log-prune.worker.module';
+import { RemindersWorkerModule } from './modules/receivables/reminders/reminders.worker.module';
+import { BillingDatesWorkerModule } from './modules/sales-orders/billing-dates.worker.module';
 import { OutboxDrainer } from './platform/notify/outbox.drainer';
 import { OutboxDrainScheduler, OutboxProcessor } from './platform/notify/outbox.processor';
 import {
@@ -163,5 +169,20 @@ describe('WorkerModule boot (DI graph)', () => {
     expect(() => {
       documents.registerOwner({ ownerType: QUOTATION_OWNER_TYPE } as DocumentOwnerPolicy);
     }).toThrow(`document owner type "${QUOTATION_OWNER_TYPE}" is already registered`);
+  });
+
+  it('resolves the six empty Commercial worker modules', () => {
+    for (const workerModule of [
+      BillingDatesWorkerModule,
+      RemindersWorkerModule,
+      ContractSigningWorkerModule,
+      SignInLogPruneWorkerModule,
+      FollowUpDueWorkerModule,
+      ContractRenderWorkerModule,
+    ]) {
+      expect(moduleRef.get(workerModule, { strict: false }), workerModule.name).toBeInstanceOf(
+        workerModule,
+      );
+    }
   });
 });
