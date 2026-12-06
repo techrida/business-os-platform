@@ -39,6 +39,8 @@ import {
   fakeTenantRunner,
 } from './platform/db/test/fake-tenant-runner';
 import type { TenantRunner } from './platform/db/tenant-run';
+import { OUTBOX_DRAIN_JOB } from './platform/notify/notify.constants';
+import { OutboxProcessor } from './platform/notify/outbox.processor';
 import {
   DOCS_SCAN_SWEEP_JOB,
   ScanProcessor,
@@ -224,5 +226,22 @@ describe('sweep sums', () => {
     await expect(sweeper.process(job(DOCS_SCAN_SWEEP_JOB))).rejects.toThrow(
       new Error('scan sweep needs TenantRunner'),
     );
+  });
+});
+
+describe('outbox', () => {
+  it("G5 the outbox drains each tenant with that tenant's id", async () => {
+    const { runner, jobs } = twoTenants();
+    const calls: [string | undefined, TenantScopeDecision][] = [];
+    const drainOnce = vi.fn(async (tenantId?: string) => {
+      calls.push([tenantId, resolveTenantScope()]);
+      return { claimed: 1, sent: 1, failed: 0, dead: 0 };
+    });
+    await new OutboxProcessor({ drainOnce } as never, runner).process(job(OUTBOX_DRAIN_JOB));
+    expect(calls).toEqual([
+      [A, { kind: 'tenant', tenantId: A }],
+      [B, { kind: 'tenant', tenantId: B }],
+    ]);
+    expect(jobs).toEqual([OUTBOX_DRAIN_JOB]);
   });
 });
