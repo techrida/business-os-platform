@@ -142,3 +142,20 @@ describe('I1 an identity number is stored sealed and shown as its last four', ()
     ]);
   });
 });
+
+describe('I2 revealing a number returns it and writes one audit event', () => {
+  it('returns the value and records employee.identifier.revealed once', async () => {
+    const employee = await insertEmployee();
+    await service.set(employee.id, 'pan', { value: '123456789' });
+    const stored = await storedIdentifier(employee.id, 'pan');
+
+    expect(await service.reveal(employee.id, 'pan')).toEqual({ value: '123456789' });
+
+    const { rows } = await ownerPool.query<{ entity_type: string; meta: unknown }>(
+      `SELECT entity_type, meta FROM audit.audit_events
+        WHERE entity_id = $1 AND action = 'employee.identifier.revealed'`,
+      [stored.id],
+    );
+    expect(rows).toEqual([{ entity_type: 'employee_identifiers', meta: { kind: 'pan' } }]);
+  });
+});
