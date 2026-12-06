@@ -10,7 +10,7 @@ import { trimQuantity } from './vendor-status';
 
 /**
  * One request for quotation as the vendor sees it. It reads only `VendorPortalRfqView` (a strict
- * allow-list: number, deadline and the lines to price), so there is no estimate, budget or other
+ * allow-list: number, deadline, the lines to price and the clean files the buyer shared), so there is no estimate, budget or other
  * vendor here to show. Once the deadline has passed the quotation link goes and a notice says why
  * (F1-Q47: the API refuses a late quotation). `now` comes from the page.
  */
@@ -73,6 +73,29 @@ export function RfqView({ view, now }: { view: VendorPortalRfqView; now: Date })
               </tbody>
             </table>
           </div>
+        )}
+      </section>
+
+      <section aria-labelledby="rfq-files-heading" className={styles.section}>
+        <h2 id="rfq-files-heading" className={styles.sectionTitle}>
+          Files from the buyer
+        </h2>
+        {view.files.length === 0 ? (
+          <p className={styles.muted}>No files were shared</p>
+        ) : (
+          <ul>
+            {view.files.map((f) => (
+              <li key={f.documentId}>
+                {f.filename}{' '}
+                <a
+                  href={`/vendor/rfqs/${view.id}/files/${f.documentId}`}
+                  aria-label={`Download ${f.filename}`}
+                >
+                  Download
+                </a>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
     </div>

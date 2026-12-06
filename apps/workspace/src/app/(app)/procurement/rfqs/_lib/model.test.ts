@@ -9,11 +9,13 @@ import {
   canExtendDeadline,
   canStartRfq,
   deadlinePassed,
+  reopenedPastDeadline,
   RFQ_STATUS_LABEL,
   RFQ_STATUS_NOTE,
   rfqGrants,
   submissionConvertibility,
   takesDecisions,
+  vendorEmailLine,
 } from './model';
 
 // `server-only` throws outside the react-server condition, which Vitest does not use.
@@ -144,5 +146,47 @@ describe('the quotation deadline (F1-Q47)', () => {
     for (const status of ['closed', 'recommended', 'cancelled'] as const) {
       expect(canExtendDeadline(status, SOURCING)).toBe(false);
     }
+  });
+});
+
+describe('a returned commitment reopens the RFQ (unit S03)', () => {
+  const now = new Date('2026-11-21T00:00:00.000Z');
+  const reopened = {
+    status: 'open' as const,
+    deadline: '2026-11-20T04:15:00.000Z',
+    commitmentApprovalRequestId: '77777777-7777-4777-8777-777777777777',
+  };
+  it('prompts to extend only a reopened RFQ whose deadline passed', () => {
+    expect(reopenedPastDeadline(reopened, now)).toBe(true);
+    expect(reopenedPastDeadline({ ...reopened, commitmentApprovalRequestId: null }, now)).toBe(
+      false,
+    );
+    expect(reopenedPastDeadline({ ...reopened, deadline: '2026-11-30T04:15:00.000Z' }, now)).toBe(
+      false,
+    );
+    expect(reopenedPastDeadline({ ...reopened, status: 'recommended' }, now)).toBe(false);
+  });
+});
+
+describe('the invitation email line under each vendor (unit S03)', () => {
+  const at = (s: string) => (s === '2026-11-09T04:00:00.000Z' ? 'D' : s);
+  const notice = {
+    sentAt: '2026-11-09T04:00:00.000Z',
+    usedPrimaryContact: false,
+    switchedOff: false,
+  };
+  it('says how each vendor was invited', () => {
+    expect(vendorEmailLine(null, at)).toBeNull();
+    expect(vendorEmailLine({ ...notice, usedPrimaryContact: true }, at)).toBe(
+      'Sent to the primary contact: this vendor has no portal user.',
+    );
+    expect(vendorEmailLine(notice, () => 'D')).toBe('Invited by email on D');
+    expect(vendorEmailLine(notice, at)).toBe('Invited by email on D');
+    expect(vendorEmailLine({ ...notice, sentAt: null, switchedOff: true }, at)).toBe(
+      'Emails to vendors are switched off.',
+    );
+    expect(vendorEmailLine({ ...notice, sentAt: null }, at)).toBe(
+      'No email was sent: this vendor has no portal user or contact email.',
+    );
   });
 });

@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import {
+  type RfqFileSource,
   type RfqLineSource,
   type RfqSource,
   toRfqListItem,
@@ -51,6 +52,10 @@ const sorted = (xs: string[]) => [...xs].sort();
 const RFQ_LIST_KEYS = ['deadline', 'id', 'number'];
 const RFQ_VIEW_KEYS = [
   'deadline',
+  'files',
+  'files.[].documentId',
+  'files.[].filename',
+  'files.[].sizeBytes',
   'id',
   'lines',
   'lines.[].description',
@@ -97,12 +102,44 @@ const prLines = [
   },
 ] as unknown as RfqLineSource[];
 
+/** Shared files as the store reads them: the owner columns must not reach the view. */
+const fileSources: RfqFileSource[] = [
+  {
+    documentId: '00000000-0000-4000-8000-0000000000f2',
+    ownerType: 'purchase_request',
+    ownerId: '00000000-0000-4000-8000-0000000000d2',
+    filename: 'spec.pdf',
+    sizeBytes: 2048,
+  },
+  {
+    documentId: '00000000-0000-4000-8000-0000000000f1',
+    ownerType: 'rfq',
+    ownerId: RFQ_ID,
+    filename: 'drawing.pdf',
+    sizeBytes: 1024,
+  },
+];
+
 describe('vendor portal RFQ DTO key sets (a new key fails here)', () => {
   it('pins the RFQ list item', () => {
     expect(sorted(keyPaths(VendorPortalRfqListItemSchema))).toEqual(RFQ_LIST_KEYS);
   });
   it('pins the RFQ view', () => {
     expect(sorted(keyPaths(VendorPortalRfqViewSchema))).toEqual(RFQ_VIEW_KEYS);
+  });
+  it('pins the shared file keys and names no internal field', () => {
+    const view = toRfqView(rfq, prLines, fileSources);
+    expect(view.files).toEqual([
+      { documentId: fileSources[1]!.documentId, filename: 'drawing.pdf', sizeBytes: 1024 },
+      { documentId: fileSources[0]!.documentId, filename: 'spec.pdf', sizeBytes: 2048 },
+    ]);
+    expect(forbiddenPortalKeys(view)).toEqual([]);
+    expect(() =>
+      VendorPortalRfqViewSchema.parse({
+        ...view,
+        files: [{ ...view.files[0], ownerType: 'rfq' }],
+      }),
+    ).toThrow();
   });
   it('names no internal field in any pinned key', () => {
     for (const keys of [RFQ_LIST_KEYS, RFQ_VIEW_KEYS]) {
@@ -115,7 +152,7 @@ describe('vendor portal RFQ DTO key sets (a new key fails here)', () => {
     expect(() =>
       VendorPortalRfqListItemSchema.parse({ ...item, estimatedTotal: '1.00' }),
     ).toThrow();
-    const view = toRfqView(rfq, prLines);
+    const view = toRfqView(rfq, prLines, fileSources);
     expect(() => VendorPortalRfqViewSchema.parse({ ...view, vendorIds: [] })).toThrow();
     expect(() =>
       VendorPortalRfqViewSchema.parse({
@@ -135,7 +172,7 @@ describe('vendor portal RFQ mappers', () => {
   });
 
   it('builds the view with exactly the pinned keys, lines in line order, without estimates', () => {
-    const view = toRfqView(rfq, prLines);
+    const view = toRfqView(rfq, prLines, fileSources);
     expect(sorted(valuePaths(view))).toEqual(RFQ_VIEW_KEYS);
     expect(forbiddenPortalKeys(view)).toEqual([]);
     expect(view.lines).toEqual([
