@@ -1,18 +1,40 @@
 import { MAX_UPLOAD_BYTES } from '@bos/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PortalPaymentListItem } from '@/lib/api.billing';
+import { session } from '@/lib/billing-test-support';
 
 import { PaymentList } from './payment-list';
 import { proofProblem } from './proof-rules';
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/session', () => ({ getSession: vi.fn() }));
-vi.mock('next/navigation', () => ({ redirect: vi.fn() }));
+vi.mock('next/navigation', () => ({
+  redirect: vi.fn(),
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  usePathname: () => '/payments',
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+vi.mock('next/link', () => ({
+  default: ({ href, children }: { href: string; children: React.ReactNode }) => (
+    <a href={href}>{children}</a>
+  ),
+}));
+const listPortalPaymentsPage = vi.fn<(...args: unknown[]) => unknown>();
+const listPortalPayments = vi.fn<(...args: unknown[]) => unknown>();
+vi.mock('@/lib/api.billing', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api.billing')>()),
+  listPortalPaymentsPage: (...args: unknown[]) => listPortalPaymentsPage(...args),
+  listPortalPayments: (...args: unknown[]) => listPortalPayments(...args),
+}));
+vi.mock('@/lib/portal-grants', () => ({ portalGrantCheck: () => Promise.resolve(null) }));
+vi.mock('@/lib/portal-display', () => ({ getPortalDisplay: () => Promise.resolve(undefined) }));
 
 const { PaymentForm } = await import('./payment-form');
+const { getSession } = await import('@/lib/session');
+const { default: PaymentsPage } = await import('../page');
 
 const KEY = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
 const INVOICE = { id: '1f8fad5b-d9cb-469f-a165-70867728950e', number: 'INV-2083/84-00001' };
@@ -26,6 +48,7 @@ const row = (over: Partial<PortalPaymentListItem> = {}): PortalPaymentListItem =
   amount: '2018180.00',
   receivedOn: '2026-11-09',
   bankReference: 'TXN-1',
+  rejectionReason: null,
   ...over,
 });
 
@@ -66,6 +89,19 @@ describe('PaymentList', () => {
     for (const word of ['verifiedBy', 'submittedBy', 'customerId', 'version']) {
       expect(html).not.toContain(word);
     }
+  });
+});
+
+describe('PaymentList rejection reason', () => {
+  it('shows the rejection reason only when the API sends one', () => {
+    const shared = renderToStaticMarkup(
+      <PaymentList items={[row({ status: 'rejected', rejectionReason: 'Slip unreadable' })]} />,
+    );
+    expect(shared).toContain('Rejection reason: Slip unreadable');
+    const hidden = renderToStaticMarkup(
+      <PaymentList items={[row({ status: 'rejected', rejectionReason: null })]} />,
+    );
+    expect(hidden).not.toContain('Rejection reason');
   });
 });
 
@@ -149,5 +185,31 @@ describe('proofProblem', () => {
     expect(proofProblem({ ...ok, size: MAX_UPLOAD_BYTES + 1 })).toMatch(/larger than 25 MB/);
     expect(proofProblem({ ...ok, name: '../slip.pdf' })).toMatch(/no usable name/);
     expect(proofProblem({ ...ok, name: ' ' })).toMatch(/no usable name/);
+  });
+});
+
+describe('PaymentsPage', () => {
+  beforeEach(() => {
+    vi.mocked(getSession).mockResolvedValue(session);
+    listPortalPaymentsPage.mockReset();
+    listPortalPayments.mockReset();
+  });
+
+  it('pages the unfiltered list', async () => {
+    listPortalPaymentsPage.mockResolvedValue({ items: [row()], total: 60 });
+    const html = renderToStaticMarkup(await PaymentsPage({ searchParams: Promise.resolve({}) }));
+    expect(html).toContain('Payment pages');
+    expect(html).toContain('href="/payments?page=2"');
+    expect(listPortalPayments).not.toHaveBeenCalled();
+  });
+
+  it('reads the whole list when a filter is set', async () => {
+    listPortalPayments.mockResolvedValue([row({ status: 'rejected' })]);
+    const html = renderToStaticMarkup(
+      await PaymentsPage({ searchParams: Promise.resolve({ status: 'rejected' }) }),
+    );
+    expect(listPortalPayments).toHaveBeenCalled();
+    expect(listPortalPaymentsPage).not.toHaveBeenCalled();
+    expect(html).not.toContain('Payment pages');
   });
 });

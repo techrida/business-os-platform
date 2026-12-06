@@ -1170,6 +1170,34 @@
       "when": 1783000001866,
       "tag": "0866_document_templates_default_rows",
       "breakpoints": true
+    },
+    {
+      "idx": 870,
+      "version": "7",
+      "when": 1783000001870,
+      "tag": "0870_payment_intended_invoices",
+      "breakpoints": true
+    },
+    {
+      "idx": 871,
+      "version": "7",
+      "when": 1783000001871,
+      "tag": "0871_quotation_payment_term_snapshot",
+      "breakpoints": true
+    },
+    {
+      "idx": 872,
+      "version": "7",
+      "when": 1783000001872,
+      "tag": "0872_sales_default_schedule_by_kind",
+      "breakpoints": true
+    },
+    {
+      "idx": 873,
+      "version": "7",
+      "when": 1783000001873,
+      "tag": "0873_payment_rejection_reason_shared",
+      "breakpoints": true
     }
   ]
 }

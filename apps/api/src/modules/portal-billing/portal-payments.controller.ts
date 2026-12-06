@@ -4,10 +4,16 @@
 // Permissions: the list needs `portal.invoice.read` (authz.ts has no separate payment read key, and the customer role
 // holds it at `customer_org`); the submit needs `portal.payment.submit`, which PaymentsService asserts again on the
 // caller's party. The service refuses any caller that is not a customer with a party (403).
-import { PortalSubmitPaymentBodySchema, type PortalPaymentListItem } from '@bos/contracts';
-import { Body, Controller, Get, Headers, Post } from '@nestjs/common';
+import {
+  PortalListQuerySchema,
+  PortalSubmitPaymentBodySchema,
+  type PortalPaymentListItem,
+} from '@bos/contracts';
+import { Body, Controller, Get, Headers, Post, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
 
 import { Can } from '../../platform/authz/decorators';
+import { setTotalCount } from '../../platform/list';
 import { parseOr400 } from '../approvals/approvals.controller';
 import { requireIdempotencyKey } from '../customers/customers.types';
 import { PortalPaymentsService } from './portal-payments.service';
@@ -16,11 +22,19 @@ import { PortalPaymentsService } from './portal-payments.service';
 export class PortalPaymentsController {
   constructor(private readonly payments: PortalPaymentsService) {}
 
-  /** 200 with the caller's own payments, newest first, as the strict portal whitelist. */
+  /**
+   * 200 with one page of the caller's own payments, newest first, as the strict portal whitelist; X-Total-Count is
+   * every payment of the caller. An unknown query key is a 400.
+   */
   @Get()
   @Can('portal.invoice.read')
-  list(): Promise<PortalPaymentListItem[]> {
-    return this.payments.list();
+  async list(
+    @Query() query: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<PortalPaymentListItem[]> {
+    const { rows, total } = await this.payments.list(parseOr400(PortalListQuerySchema, query));
+    setTotalCount(res, total);
+    return rows;
   }
 
   /**

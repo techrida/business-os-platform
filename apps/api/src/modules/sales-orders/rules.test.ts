@@ -1,10 +1,10 @@
 // Unit tests of the sales order rules (P3 unit U9): how a payment schedule becomes billing schedule lines.
 // Pure, so every split is pinned here; the service tests run the same rules against a real database.
 // Run: pnpm --filter @bos/api exec vitest run src/modules/sales-orders/rules.test.ts
-import { DEFAULT_SALES_SCHEDULE } from '@bos/contracts';
+import { DEFAULT_SALES_SCHEDULE, DEFAULT_SALES_SCHEDULE_BY_KIND } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { planSchedule, ScheduleRuleError, scheduleTemplateOf } from './rules';
+import { defaultScheduleFor, planSchedule, ScheduleRuleError, scheduleTemplateOf } from './rules';
 
 const TOTAL = '5045450.00';
 
@@ -120,5 +120,38 @@ describe('scheduleTemplateOf', () => {
     expect(() => scheduleTemplateOf({ nope: true }, DEFAULT_SALES_SCHEDULE)).toThrow(
       ScheduleRuleError,
     );
+  });
+});
+
+describe('defaultScheduleFor', () => {
+  it('a goods quotation defaults to 100% advance, a service one to 60/20/20', () => {
+    expect(defaultScheduleFor(DEFAULT_SALES_SCHEDULE_BY_KIND, 'goods')).toEqual([
+      { label: 'Advance 100%', percent: '100', trigger: 'advance' },
+    ]);
+    expect(defaultScheduleFor(DEFAULT_SALES_SCHEDULE_BY_KIND, 'service')).toEqual(
+      DEFAULT_SALES_SCHEDULE,
+    );
+    expect(defaultScheduleFor(DEFAULT_SALES_SCHEDULE_BY_KIND, 'mixed')).toEqual(
+      DEFAULT_SALES_SCHEDULE,
+    );
+    const lines = planSchedule(
+      scheduleTemplateOf([], defaultScheduleFor(DEFAULT_SALES_SCHEDULE_BY_KIND, 'goods')),
+      TOTAL,
+      TOTAL,
+    );
+    expect(lines.map((l) => l.amount)).toEqual([TOTAL]);
+  });
+
+  it('a quotation without a sale kind uses the mixed default', () => {
+    const a = [{ label: 'Advance 100%', percent: '100', trigger: 'advance' as const }];
+    const b = [
+      { label: 'Advance 50%', percent: '50', trigger: 'advance' as const },
+      { label: 'Final 50%', percent: '50', trigger: 'uat' as const },
+    ];
+    const c = [
+      { label: 'Advance 30%', percent: '30', trigger: 'advance' as const },
+      { label: 'Final 70%', percent: '70', trigger: 'uat' as const },
+    ];
+    expect(defaultScheduleFor({ goods: a, service: b, mixed: c }, null)).toBe(c);
   });
 });
