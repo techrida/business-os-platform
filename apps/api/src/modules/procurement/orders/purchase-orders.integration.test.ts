@@ -22,6 +22,7 @@ import {
   approvalSteps,
   createDepartment,
   createParty,
+  createPortalUser,
   createStaffUser,
   createTenantWithEntity,
   purchaseRequests,
@@ -34,11 +35,14 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../../platform/audit/audit.service';
+import type { UserDirectory } from '../../../platform/authz/user-directory';
+import type { CoreConfig } from '../../../platform/config/config';
 import type { AuthzService } from '../../../platform/authz/authz.service';
 import { can } from '../../../platform/authz/can';
 import type { Principal } from '../../../platform/authz/principal';
 import type { Db, DbTransaction } from '../../../platform/db/db.module';
 import { systemActor, withTx, type TxScope } from '../../../platform/db/tx';
+import { NotifyService } from '../../../platform/notify/notify.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
 import { ApprovalsAdminService } from '../../approvals/admin.service';
 import { asSecondPerson, SKIP_LIVE_PUBLISHER_CHECK } from '../../../../test/support/second-person';
@@ -50,6 +54,7 @@ import {
 } from '../receipts/emergency-review';
 import { ReceiptsService } from '../receipts/receipts.service';
 import { quotationLineAmounts } from '../sourcing/sourcing.rules';
+import { VendorNoticesService } from '../vendor-notices.service';
 import { PoAmendmentSubject } from './po-amendment.subject';
 import { PO_ISSUE_ACTION, PO_READ_ONLY_ACTIONS } from './po-read-access';
 import { PO_AMENDMENT_DOCUMENT_TYPE, PO_AMENDMENT_WORKFLOW_SPEC } from './purchase-order.rules';
@@ -70,6 +75,12 @@ let scopeB: TxScope;
 let approvals: ApprovalsService;
 let audit: AuditService;
 let service: PurchaseOrdersService;
+/** Vendor emails (S02) with a real NotifyService and the switch stub below; the setup's amendment subject holds it. */
+let vendorNotices: VendorNoticesService;
+/** The service with in-app notices and vendor emails. */
+let emailingPo: PurchaseOrdersService;
+/** "Emails to vendors" as the settings stub of `vendorNotices` answers it; reset in beforeEach. */
+let vendorEmailsOn = true;
 let receiptsService: ReceiptsService;
 let deptA = '';
 let deptB = '';
@@ -208,7 +219,26 @@ beforeAll(async () => {
 
   approvals = new ApprovalsService(db, audit, notify, directory, caller, () => now);
   const renderNudge = new PurchaseOrderRenderNudge(renderQueue as unknown as Queue);
-  approvals.registerSubject(new PoAmendmentSubject(audit, approvals, () => now, renderNudge));
+  const emailSettings = {
+    get: (_s: unknown, key: string) =>
+      Promise.resolve(key === 'outbound.vendor_emails' ? vendorEmailsOn : 3),
+  } as never;
+  vendorNotices = new VendorNoticesService(
+    new NotifyService(
+      db,
+      {
+        WORKSPACE_PUBLIC_URL: 'https://app.example.test',
+        PORTAL_PUBLIC_URL: 'https://portal.example.test',
+      } as CoreConfig,
+      {} as UserDirectory,
+      { add: vi.fn(() => Promise.resolve()) } as unknown as Queue,
+    ),
+    emailSettings,
+    audit,
+  );
+  approvals.registerSubject(
+    new PoAmendmentSubject(audit, approvals, () => now, renderNudge, vendorNotices),
+  );
   approvals.registerSubject(new EmergencyReviewSubject(audit, approvals));
   service = new PurchaseOrdersService(
     db,
@@ -218,6 +248,17 @@ beforeAll(async () => {
     () => now,
     undefined,
     renderNudge,
+  );
+  emailingPo = new PurchaseOrdersService(
+    db,
+    approvals,
+    audit,
+    caller,
+    () => now,
+    notify,
+    undefined,
+    new NumberingService(),
+    vendorNotices,
   );
   receiptsService = new ReceiptsService(
     db,
@@ -238,6 +279,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vendorEmailsOn = true;
   resetRoles();
   current.scope = null;
   current.grants = null;
@@ -348,6 +390,38 @@ async function draftPo(
                 'pcs', ${quantity}, ${unitPrice}, ${vatCode}, ${a.gross}, ${a.taxAmount}, ${a.lineTotal})`,
   );
   return { id, prId, lineId };
+}
+
+/** A portal user of the vendor (through its IdP org); returns its email. */
+async function portalUserOf(vendorId: string): Promise<string> {
+  const { rows } = await ownerPool.query<{ id: string }>(
+    'SELECT id FROM app.idp_orgs WHERE party_id = $1',
+    [vendorId],
+  );
+  const { userId } = await createPortalUser(appPool, {
+    tenantId: scopeA.tenantId,
+    idpOrgId: rows[0]!.id,
+  });
+  const user = await ownerPool.query<{ email: string }>('SELECT email FROM app.users WHERE id = $1', [
+    userId,
+  ]);
+  return user.rows[0]!.email;
+}
+
+interface PoOutboxRow {
+  to_email: string;
+  dedupe_key: string;
+  template: string;
+  body_text: string;
+}
+
+async function poOutboxOf(poId: string): Promise<PoOutboxRow[]> {
+  const { rows } = await ownerPool.query<PoOutboxRow>(
+    `SELECT to_email, dedupe_key, template, body_text FROM app.outbox
+      WHERE dedupe_key LIKE $1 ORDER BY dedupe_key`,
+    [`purchase_order:${poId}:issued_email:%`],
+  );
+  return rows;
 }
 
 async function issued(opts: Parameters<typeof draftPo>[0] = {}) {
@@ -482,13 +556,14 @@ describe('issue', () => {
     expect(await service.versions(po.id)).toHaveLength(1);
   });
 
-  it('tells the requester in the app that their order was issued, once, with no email', async () => {
-    const notifying = new PurchaseOrdersService(db, approvals, audit, caller, () => now, notify);
-    const po = await draftPo();
+  it("tells the requester in the app that their order was issued, once, and emails the vendor's portal user once", async () => {
+    const vendorId = await vendor('approved', { accountIn: [scopeA, scopeB] });
+    const email = await portalUserOf(vendorId);
+    const po = await draftPo({ vendorId });
     notify.notifyUser.mockClear();
     const key = randomUUID();
-    const dto = await notifying.issue(po.id, key);
-    await notifying.issue(po.id, key);
+    const dto = await emailingPo.issue(po.id, key);
+    await emailingPo.issue(po.id, key);
     expect(notify.notifyUser.mock.calls.map((c) => (c as unknown[])[1])).toEqual([
       {
         userId: U.req,
@@ -498,6 +573,11 @@ describe('issue', () => {
         dedupeKey: `purchase_order:${po.id}:issued`,
       },
     ]);
+    const rows = await poOutboxOf(po.id);
+    expect(rows.map((r) => [r.template, r.dedupe_key, r.to_email])).toEqual([
+      ['procurement.po_issued', `purchase_order:${po.id}:issued_email:1:user:${email}`, email],
+    ]);
+    expect(rows[0]!.body_text).toContain(`/vendor/purchase-orders/${po.id}`);
   });
 });
 
