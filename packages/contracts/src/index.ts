@@ -47,5 +47,8 @@ export * from './logo-contrast.js';
 export * from './settings-people.js';
 export * from './party-imports.js';
 export * from './projects/index.js';
+export * from './gl/index.js';
+export * from './finance/index.js';
+export * from './payroll/index.js';
 export * from './alerts.js';
 export * from './people/index.js';

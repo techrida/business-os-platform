@@ -2,6 +2,12 @@
 // Serves the NFR "authorization is deny-by-default": a route needs one of these strings or it is refused.
 import { z } from 'zod';
 
+/**
+ * P7 Finance permissions (F00), spread as one block at the end of PERMISSIONS.
+ * The payroll keys go to no role but the Founder (card A-11).
+ */
+export const FINANCE_P7_PERMISSIONS = [] as const;
+
 export const PERMISSIONS = [
   'admin.users.read',
   'admin.users.invite',
@@ -221,6 +227,8 @@ export const PERMISSIONS = [
   'payroll_input.lock',
   'payroll_input.manual.approve',
   'people.retention.manage',
+  // P7 Finance (F00): FINANCE_P7_PERMISSIONS, appended after the P5, Platform and People blocks.
+  ...FINANCE_P7_PERMISSIONS,
 ] as const;
 export const PermissionSchema = z.enum(PERMISSIONS);
 export type Permission = z.infer<typeof PermissionSchema>;
@@ -612,6 +620,17 @@ const peopleCalendarManageGrants: RoleGrants = { 'calendar.manage': 'all' };
 /** P7 People (H01): Finance owns expense categories, limits and bands. */
 const peopleExpenseConfigGrants: RoleGrants = { 'expense.config.manage': 'all' };
 
+/** P7 Finance keys the finance role holds by default (F00, finance/keys.md 1a). */
+const financeP7FinanceGrants: RoleGrants = {};
+/** P7 Finance keys the accountant role holds by default (F00, finance/keys.md 1a). */
+const financeP7AccountantGrants: RoleGrants = {};
+/** P7 Finance keys the management role holds by default (F00, finance/keys.md 1a). */
+const financeP7ManagementGrants: RoleGrants = {};
+/** P7 Finance keys the operations_head role holds by default (F00, finance/keys.md 1a). */
+const financeP7OperationsHeadGrants: RoleGrants = {};
+/** Every staff role but the Founder sees its own payslips (F00). The Founder holds every key at `all`. */
+const financeP7OwnPayslipGrants: RoleGrants = {};
+
 /**
  * What each role may do before an admin edits `app.role_permissions`. The seed copies this into
  * the table, so the table (not this constant) is the live truth at runtime.
@@ -636,6 +655,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...projectCostGrants,
     ...projectAdminGrants,
     ...peopleSelfServiceGrants,
+    ...financeP7ManagementGrants,
+    ...financeP7OwnPayslipGrants,
   },
   finance: {
     ...ownProfileGrants,
@@ -663,6 +684,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...peopleSelfServiceGrants,
     ...peopleCalendarManageGrants,
     ...peopleExpenseConfigGrants,
+    ...financeP7FinanceGrants,
+    ...financeP7OwnPayslipGrants,
   },
   accountant: {
     ...ownProfileGrants,
@@ -682,6 +705,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...projectReadAllGrants,
     ...changeRequestApplyGrants,
     ...peopleSelfServiceGrants,
+    ...financeP7AccountantGrants,
+    ...financeP7OwnPayslipGrants,
   },
   sales: {
     ...staffBaseGrants,
@@ -706,6 +731,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...projectMemberGrants,
     ...handoverPreparerGrants,
     ...peopleSelfServiceGrants,
+    ...financeP7OwnPayslipGrants,
   },
   // Marketing starts and works its own leads (create, read, qualify, hand off) and nothing else in sales: no
   // opportunity or quotation grant. Its customer read reaches only customers it owns (D55-6). Migration 0083
@@ -718,6 +744,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     'customer.read': 'own',
     ...projectMemberGrants,
     ...peopleSelfServiceGrants,
+    ...financeP7OwnPayslipGrants,
   },
   // Portal users see and answer only quotations naming their own party (`customer_org`). Staff roles
   // get no portal grant; founder holds every permission at `all` by construction.
@@ -748,6 +775,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     // Stage 2 of a timesheet is the Project Manager (D-P5-11), so PMO reads every timesheet.
     'timesheet.read': 'all',
     ...peopleSelfServiceGrants,
+    ...financeP7OwnPayslipGrants,
   },
   // D50: Operations does not work leads, so no lead or opportunity read.
   // D-P5-11: the Operations Head takes a timesheet step when the line manager and the Project Manager collide.
@@ -759,12 +787,37 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     'timesheet.read': 'all',
     ...peopleSelfServiceGrants,
     ...peopleCalendarManageGrants,
+    ...financeP7OperationsHeadGrants,
+    ...financeP7OwnPayslipGrants,
   },
-  procurement: { ...staffBaseGrants, ...p4ProcurementGrants, ...projectMemberGrants, ...peopleSelfServiceGrants },
-  warehouse: { ...staffBaseGrants, ...p4WarehouseGrants, ...projectMemberGrants, ...peopleSelfServiceGrants },
-  operations_officer: { ...staffBaseGrants, ...prRequesterGrants, ...projectMemberGrants, ...peopleSelfServiceGrants },
+  procurement: {
+    ...staffBaseGrants,
+    ...p4ProcurementGrants,
+    ...projectMemberGrants,
+    ...peopleSelfServiceGrants,
+    ...financeP7OwnPayslipGrants,
+  },
+  warehouse: {
+    ...staffBaseGrants,
+    ...p4WarehouseGrants,
+    ...projectMemberGrants,
+    ...peopleSelfServiceGrants,
+    ...financeP7OwnPayslipGrants,
+  },
+  operations_officer: {
+    ...staffBaseGrants,
+    ...prRequesterGrants,
+    ...projectMemberGrants,
+    ...peopleSelfServiceGrants,
+    ...financeP7OwnPayslipGrants,
+  },
   // P7 (H01): HR. Sensitive People grants at `all` are not defaults: Kuu names their holders (PEOPLE_PROPOSED_GRANTS).
-  hr: { ...staffBaseGrants, ...peopleSelfServiceGrants, ...peopleHrConfigGrants },
+  hr: {
+    ...staffBaseGrants,
+    ...peopleSelfServiceGrants,
+    ...peopleHrConfigGrants,
+    ...financeP7OwnPayslipGrants,
+  },
 };
 
 /** Permissions where the actor must not be someone who prepared the document (separation of duties). */
