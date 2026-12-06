@@ -48,7 +48,7 @@ export const ISSUED_AT = new Date('2026-11-10T06:00:00Z');
 export async function setUp(): Promise<Harness> {
   const testDb = await createTestDatabase();
   const ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  const appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 8 });
+  const appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   const db = drizzle({ client: appPool });
   const tenant = await createTenantWithEntity(appPool);
   const scopeA = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
