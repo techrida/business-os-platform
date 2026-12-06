@@ -248,6 +248,8 @@ services:
     pull_policy: never
   api:
     <<: *restart
+    # PID 1 ignores a SIGKILL it sends itself; the init forwards it, so the event loop watchdog can end the process (R-85).
+    init: true
     image: bos/api:${BOS_IMAGE_TAG:-dev}
     pull_policy: never
     deploy:
@@ -286,6 +288,8 @@ services:
       - *prod-ca-mount
   worker:
     <<: *restart
+    # PID 1 ignores a SIGKILL it sends itself; the init forwards it, so the event loop watchdog can end the process (R-85).
+    init: true
     image: bos/api:${BOS_IMAGE_TAG:-dev}
     pull_policy: never
     deploy:
