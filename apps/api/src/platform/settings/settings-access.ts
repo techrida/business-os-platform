@@ -6,6 +6,7 @@
 // - tax.*, numbering.*, the number series and the Terms page (term presets and the reset to the default term
 //   sets, stored as quotation.term_presets): Finance and Accountant (settings.finance.write).
 // - Everything else, including currency.enabled and fx.max_rate_age_days: admin.settings.write (the Founder).
+// - alerts.*: nobody here; Settings > Alerts has its own routes (admin.alerts.write).
 // admin.settings.write is accepted everywhere.
 import type { Permission, SettingKey } from '@bos/contracts';
 import { ForbiddenException } from '@nestjs/common';
@@ -32,6 +33,12 @@ const KEY_PREFIX_EDITORS: ReadonlyArray<readonly [prefix: string, editors: reado
   ];
 const KEY_EDITORS: Readonly<Partial<Record<SettingKey, readonly Permission[]>>> = {
   'quotation.term_presets': FINANCE_SETTINGS_EDITORS,
+  // Nobody: the alert settings move only through /v1/admin/alerts (admin.alerts.write), which seals the webhook
+  // and never returns it. The generic route would hand back the sealed text and store an unchecked address.
+  'alerts.discord_webhook': [],
+  'alerts.bot_name': [],
+  'alerts.muted_rules': [],
+  'alerts.bot_avatar_url': [],
 };
 
 /** Anyone who may edit at least one setting key through GET/PUT settings/:key. */
