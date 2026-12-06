@@ -187,4 +187,19 @@ describe('HolidaysService', () => {
     expect(await holidaysSvc.year(2084)).toMatchObject({ status: 'draft', revision: 0 });
     expect(listener.onCalendarChanged).not.toHaveBeenCalled();
   });
+
+  it('stale versions, other entities and moves across BS years are refused', async () => {
+    await expect(holidaysSvc.update(firstId, { expectedVersion: 2, holiday: { name: 'Renamed' } })).rejects.toMatchObject({
+      status: 409,
+    });
+    await expect(holidaysSvc.remove(firstId, 2)).rejects.toMatchObject({ status: 409, response: { code: 'conflict' } });
+    current.scope = a2;
+    await expect(holidaysSvc.update(firstId, { expectedVersion: 1, holiday: { name: 'Renamed' } })).rejects.toMatchObject({
+      status: 404,
+    });
+    current.scope = a1;
+    await expect(
+      holidaysSvc.update(firstId, { expectedVersion: 1, holiday: { holidayDate: '2027-05-01' } }),
+    ).rejects.toMatchObject({ status: 400 });
+  });
 });
