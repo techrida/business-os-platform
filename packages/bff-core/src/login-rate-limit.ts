@@ -1,3 +1,5 @@
+import { isIP } from 'node:net';
+
 export type RateLimitResult = { allowed: true } | { allowed: false; retryAfter: number };
 
 /** Clients one process tracks at once; past this, finished windows are dropped first, then the oldest client. */
@@ -20,8 +22,34 @@ export function createLoginRateLimiter(o: {
   /** Milliseconds, like Date.now; tests pass a fake clock. */
   now?: () => number;
 }): LoginRateLimiter {
-  void o;
-  throw new Error('not implemented');
+  const map = new Map<string, { count: number; windowEnds: number }>();
+  return {
+    hit(client, limit) {
+      const now = Math.floor((o.now ?? Date.now)() / 1000);
+      let entry = map.get(client);
+      if (entry && entry.windowEnds <= now) {
+        map.delete(client);
+        entry = undefined;
+      }
+      if (entry === undefined) {
+        if (map.size >= o.maxClients) {
+          for (const [key, value] of map) if (value.windowEnds <= now) map.delete(key);
+          if (map.size >= o.maxClients) {
+            const oldest = map.keys().next().value;
+            if (oldest !== undefined) map.delete(oldest);
+          }
+        }
+        entry = { count: 0, windowEnds: now + o.windowSeconds };
+        map.set(client, entry);
+      }
+      entry.count += 1;
+      if (entry.count <= limit) return { allowed: true };
+      return { allowed: false, retryAfter: Math.max(1, entry.windowEnds - now) };
+    },
+    reset() {
+      map.clear();
+    },
+  };
 }
 
 /**
@@ -38,6 +66,9 @@ export function createLoginRateLimiter(o: {
  * directly, so there the header is spoofable.
  */
 export function clientIp(headers: Headers): string {
-  void headers;
-  throw new Error('not implemented');
+  const forwarded = headers.get('x-forwarded-for')?.split(',').at(-1)?.trim();
+  if (forwarded && isIP(forwarded)) return forwarded;
+  const real = headers.get('x-real-ip')?.trim();
+  if (real && isIP(real)) return real;
+  return 'unknown';
 }

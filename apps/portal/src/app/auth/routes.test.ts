@@ -111,6 +111,7 @@ import { GET as callbackGET } from './callback/route';
 import { GET as loginGET } from './login/route';
 import { GET as logoutGET, POST as logoutPOST } from './logout/route';
 import { GET as healthzGET } from '../healthz/route';
+import { __resetLoginRateLimitForTests } from '@/lib/rate-limit';
 
 const ORIGIN = 'https://portal.localhost';
 const ACCESS = 'secret-access-token';
@@ -143,6 +144,7 @@ const redis = new RedisMock();
 
 beforeEach(async () => {
   vi.resetAllMocks();
+  __resetLoginRateLimitForTests();
   await redis.flushall(); // every login test shares one client IP bucket
   m.getOidcRedis.mockReturnValue(redis);
   // No twin outcome and no session unless a test says so.
