@@ -141,6 +141,9 @@ if [[ -n "$bundle" ]]; then
 else
   [[ -f .env ]] || { log ".env not found in $(pwd). Copy .env.example to .env first."; exit 1; }
 fi
+# INNER's stdout (its result lines) and the files check's output. on_exit removes both.
+INNER_OUT="$(mktemp)"
+FILES_OUT="$(mktemp)"
 
 # ---- 0. the runbook must list what a restore cannot recreate ------------------------------------------------------
 # A restore of the database alone cannot log anyone in without ZITADEL_MASTERKEY (it decrypts ZITADEL's data),
@@ -186,6 +189,14 @@ compose exec -T -u postgres postgres psql -v ON_ERROR_STOP=1 -q -d bos \
 # and the restore then also proves that the full + incr chain restores. If the repository is empty pgBackRest
 # promotes the incr to the first full by itself; that expires nothing. backup.sh runs stanza-create first, so this
 # also works on a stack that was never backed up.
+# ---- 1b. --two-tenant: files snapshot first ---------------------------------------------------------------------
+# Taken before the database backup, so every file a restored record points at is already in the snapshot.
+if [[ -n "$TWO_TENANT" ]]; then
+  STEP="files-snapshot"
+  log "taking a files snapshot before the database backup, so every restored file has its record"
+  bash "$script_dir/files-backup.sh" backup >&2
+fi
+
 STEP="backup"
 log "taking an incremental backup"
 bash "$script_dir/backup.sh" incr >&2
@@ -301,6 +312,67 @@ orgs=$(psql_q -d bos <<<"select count(*) from app.organizations")
 [ "$orgs" -gt 0 ] || { echo "CHECK FAILED: app.organizations is empty. Seed first (pnpm seed in dev, bootstrap-prod in production)." >&2; exit 1; }
 echo "[drill:check] app.organizations rows: $orgs" >&2
 
+# --two-tenant: for each tenant, under the runtime role bos_app with bos.tenant_id set (what the API does in every
+# request), every table under the tenant rule shows no row of another tenant. Then list every stored file's record.
+if [ "${TWO_TENANT:-}" = "1" ]; then
+  tenants=$(psql_q -d bos <<<"select id from app.tenants order by id")
+  n_tenants=$(printf '%s\n' "$tenants" | grep -c . || true)
+  if [ "$n_tenants" -lt 2 ]; then
+    echo "CHECK FAILED: the restored database holds fewer than two tenants" >&2; echo "failed two-tenant-data"; exit 1
+  fi
+  # The tenant column comes from the policy text: USING (<col> = app.current_tenant_id()).
+  policies=$(psql_q -d bos -F ' ' <<'SQL'
+SELECT format('%I.%I', schemaname, tablename),
+       (regexp_match(qual, '^\(([a-z_]+) = app\.current_tenant_id\(\)\)$'))[1]
+  FROM pg_policies
+ WHERE policyname = 'tenant_isolation'
+   AND has_table_privilege('bos_app', format('%I.%I', schemaname, tablename), 'SELECT')
+ ORDER BY 1;
+SQL
+)
+  tables=0; narrowed=0; skipped=0
+  while read -r tbl col; do
+    [ -n "$tbl" ] || continue
+    if [ -z "$col" ]; then
+      skipped=$((skipped + 1))
+      echo "[drill:check] WARNING: tenant column of $tbl not recognised; skipped" >&2
+      continue
+    fi
+    tables=$((tables + 1))
+    for t in $tenants; do
+      super=$(psql_q -d bos -v t="$t" <<<"select count(*) from $tbl where $col = :'t'::uuid")
+      # -q hides BEGIN, SET and COMMIT; \g /dev/null drops the set_config row. $tbl was quoted by format('%I.%I') and
+      # $col matched [a-z_]+, so pasting them is safe.
+      counts=$(psql_q -d bos -v t="$t" <<SQL
+BEGIN;
+SET LOCAL ROLE bos_app;
+SELECT set_config('bos.tenant_id', :'t', true) \g /dev/null
+SELECT count(*) FILTER (WHERE $col <> :'t'::uuid) || ' ' || count(*) FROM $tbl;
+COMMIT;
+SQL
+)
+      read -r other own <<<"$counts"
+      if [ "$other" != "0" ] || [ "$own" -gt "$super" ]; then
+        echo "CHECK FAILED: tenant $t can see $other row(s) of another tenant in $tbl" >&2; echo "failed two-tenant-isolation"; exit 1
+      fi
+      # Fewer own rows than the superuser sees: another policy narrows further. Counted, not a failure.
+      if [ "$own" -lt "$super" ]; then narrowed=$((narrowed + 1)); fi
+    done
+  done <<<"$policies"
+  if [ "$tables" -eq 0 ]; then
+    echo "CHECK FAILED: no table carries the tenant rule on the restored copy" >&2; echo "failed two-tenant-data"; exit 1
+  fi
+  echo "tenants $n_tenants"
+  echo "tables $tables"
+  echo "narrowed $narrowed"
+  echo "skipped $skipped"
+  psql_q -d bos -F ' ' <<'SQL'
+SELECT 'docrow', tenant_id, storage_key, coalesce(encode(sha256, 'hex'), '-')
+  FROM app.document_versions ORDER BY storage_key;
+SQL
+  echo "[drill:check] each of the $n_tenants tenants sees only its own rows in $tables tables" >&2
+fi
+
 pg_ctl -D "$PGDATA" -m fast -w stop >&2
 INNER_EOF
 )"
@@ -308,11 +380,71 @@ INNER_EOF
 STEP="restore"
 log "restoring and checking in a throwaway container"
 START_SECONDS=$SECONDS
-compose run --rm -T -e "CANARY_ID=$CANARY_ID" -e "CANARY_B=$CANARY_B" -e "CANARY_C=$CANARY_C" \
-  -e "PITR_TARGET=$PITR_TARGET" restore-drill -c "$INNER" >&2
+# INNER's stdout carries only result lines: summary lines, docrow lines, and "failed <step>" when a check fails.
+if ! compose run --rm -T -e "CANARY_ID=$CANARY_ID" -e "CANARY_B=$CANARY_B" -e "CANARY_C=$CANARY_C" \
+  -e "PITR_TARGET=$PITR_TARGET" -e "TWO_TENANT=$TWO_TENANT" restore-drill -c "$INNER" >"$INNER_OUT"; then
+  failed=$(awk '$1 == "failed" { print $2; exit }' "$INNER_OUT")
+  [[ -n "$failed" ]] && STEP="$failed"
+  grep -v '^docrow ' "$INNER_OUT" >&2 || true
+  exit 1
+fi
+grep -v '^docrow ' "$INNER_OUT" >&2 || true
 # RTO: the time from "start restoring into an empty disk" until the restored database answered correctly.
 RTO_SECONDS=$((SECONDS - START_SECONDS))
 log "restore verified in ${RTO_SECONDS}s"
+
+# ---- 4b. --two-tenant: each restored file sits in its own tenant's folder -------------------------------------------
+# The files repository is root's, so this runs as root (the database part keeps user postgres). restic --no-lock: the
+# repository is mounted read-only. The output is "file <sha256> <storage key>" per file, or "nosnapshot".
+FILES_INNER="$(cat <<'FILES_EOF'
+set -euo pipefail
+snap=$(restic --no-lock snapshots --host bos-files --tag bos-files --latest 1 --json)
+if [ "$snap" = "[]" ] || [ "$snap" = "null" ]; then echo nosnapshot; exit 0; fi
+S=$(mktemp -d)
+trap 'rm -rf "$S"' EXIT
+restic --no-lock restore latest --host bos-files --tag bos-files --target "$S" >&2
+cd "$S/data/clean"
+find . -type f -exec sha256sum {} + | while read -r hash file; do echo "file $hash ${file#./}"; done
+FILES_EOF
+)"
+if [[ -n "$TWO_TENANT" ]]; then
+  STEP="two-tenant-files"
+  log "restoring the newest files snapshot and matching each file to its record"
+  compose run --rm -T -u root restore-drill -c "$FILES_INNER" >"$FILES_OUT"
+  # Prints "bad <path> <folder>" for the first file outside its record's tenant folder or with other content, else
+  # "ok <files> <orphans> <missing>".
+  files_check=$(awk '
+    FNR == NR { if ($1 == "docrow") { tenant[$3] = $2; hash[$3] = $4; rows++ } next }
+    $0 == "nosnapshot" { nosnap = 1; next }
+    $1 == "file" {
+      files++
+      p = substr($0, length($1) + length($2) + 3)
+      if (!(p in tenant)) { orphans++; next }
+      seen[p] = 1
+      split(p, seg, "/")
+      if (seg[1] != tenant[p] || (hash[p] != "-" && hash[p] != $2)) { print "bad " p " " seg[1]; bad = 1; exit }
+    }
+    END {
+      if (bad) exit
+      if (nosnap) { print "nosnapshot 0 0 " rows + 0; exit }
+      missing = 0
+      for (k in tenant) if (!(k in seen)) missing++
+      print "ok " files + 0 " " orphans + 0 " " missing
+    }' "$INNER_OUT" "$FILES_OUT")
+  read -r verdict files orphans missing <<<"$files_check"
+  if [[ "$verdict" == bad ]]; then
+    log "CHECK FAILED: restored file $files does not belong to tenant $orphans in the restored database, or its content differs"
+    exit 1
+  fi
+  if [[ "$verdict" == nosnapshot ]]; then
+    log "WARNING: no files snapshot exists: the files part checked nothing"
+  fi
+  log "restored files: $files, each in its own tenant's folder; $orphans without a record; $missing records without a restored file"
+  inner_value() { awk -v k="$1" '$1 == k { print $2; exit }' "$INNER_OUT"; }
+  PASS_EXTRA="$PASS_EXTRA,\"twoTenant\":{\"tenants\":$(inner_value tenants),\"tables\":$(inner_value tables),\"files\":$files,\"orphans\":$orphans,\"missing\":$missing,\"narrowed\":$(inner_value narrowed)},\"singleTenantRestore\":\"not supported (X-T11 not built)\""
+  log "single-tenant restore is not supported (X-T11 is not built): this drill restores the whole server"
+  log "nothing was started on the restored copy (no api, no worker), so it could not send mail or webhooks"
+fi
 
 # ---- 5. clean up, then report -------------------------------------------------------------------------------------
 STEP="cleanup"
