@@ -36,4 +36,13 @@ describe('document template schemas', () => {
     expect(ok(body({ blocks: Array.from({ length: 41 }, (_, i) => block(`b${i}`)) }))).toBe(false);
     expect(ok(body({ blocks: [block('scope', 'x'.repeat(20001))] }))).toBe(false);
   });
+
+  it('the built-in template is valid and lists every quotation block key once', () => {
+    const snapshot = TemplateSnapshotSchema.parse(
+      builtInQuotationTemplate('ledger', '2026-11-19T00:00:00.000Z'),
+    );
+    expect(snapshot.layout).toBe('ledger');
+    expect(snapshot.blocks.map((b) => b.key)).toEqual([...QUOTATION_TEMPLATE_BLOCK_KEYS]);
+    for (const b of snapshot.blocks) expect(unknownMergeFields(b.body, 'quotation')).toEqual([]);
+  });
 });
