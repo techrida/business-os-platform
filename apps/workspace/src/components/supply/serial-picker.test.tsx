@@ -34,8 +34,9 @@ function Harness() {
   );
 }
 
-const boxes = (container: HTMLElement) =>
-  [...container.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')];
+const boxes = (container: HTMLElement) => [
+  ...container.querySelectorAll<HTMLButtonElement>('[role="checkbox"]'),
+];
 
 describe('chooses up to the count and posts the numbers', () => {
   it('chooses up to the count and posts the numbers', async () => {
@@ -73,9 +74,9 @@ describe('chooses up to the count and posts the numbers', () => {
       'You have chosen 2.',
     );
     expect(
-      [...container.querySelectorAll<HTMLInputElement>('input[type="hidden"][name="serialNos"]')].map(
-        (input) => input.value,
-      ),
+      [
+        ...container.querySelectorAll<HTMLInputElement>('input[type="hidden"][name="serialNos"]'),
+      ].map((input) => input.value),
     ).toEqual(['SN-1', 'SN-2']);
     expect(container.querySelector('[aria-live="polite"]')?.textContent).toBe('2 of 2 chosen');
 
