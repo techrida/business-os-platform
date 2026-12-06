@@ -212,4 +212,40 @@ describe("purge a document's stored bytes", () => {
     await expect(purge(foreign.documentId, otherScope)).rejects.toBeInstanceOf(NotFoundException);
     await expect(storage.openClean(foreign.storageKey)).resolves.toBeDefined();
   });
+
+  it('B5 deletes a clean copy the scanner promoted before its verdict committed', async () => {
+    const doc = await uploaded('quarantined');
+    await storage.promote(doc.storageKey);
+    expect((await versionOf(doc.versionId)).status).toBe('quarantined');
+
+    expect(await purge(doc.documentId)).toBe(true);
+
+    await expect(storage.openClean(doc.storageKey)).rejects.toBeInstanceOf(StoredFileNotFoundError);
+    expect(existsSync(storage.quarantinePath(doc.storageKey))).toBe(false);
+  });
+
+  it('B6 a purge rolled back after its delete still records document.purged on the retry', async () => {
+    const doc = await uploaded('clean');
+    await expect(
+      withTx(db, scope, actor, async (tx) => {
+        await service.purgeBytes(tx, scope, doc.documentId);
+        throw new Error('a later handler failed');
+      }),
+    ).rejects.toThrow('a later handler failed');
+    await expect(storage.openClean(doc.storageKey)).rejects.toBeInstanceOf(StoredFileNotFoundError);
+    expect(await removedAt(doc.documentId)).toBeNull();
+    audit.record.mockClear();
+
+    expect(await purge(doc.documentId)).toBe(false);
+
+    expect(await removedAt(doc.documentId)).not.toBeNull();
+    const calls = purgedCalls();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.[1]).toMatchObject({
+      entityId: doc.documentId,
+      meta: { bytesFound: false },
+    });
+    expect(await purge(doc.documentId)).toBe(false);
+    expect(purgedCalls()).toHaveLength(1);
+  });
 });
