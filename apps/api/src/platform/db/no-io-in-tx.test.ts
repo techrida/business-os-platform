@@ -371,6 +371,19 @@ class Fine {
       { hits: [], lazy: true, end: true },
     ]);
   });
+
+  it('N1 a network call inside a runInTenant callback is an offender', () => {
+    const src = [
+      'class X {',
+      '  async a() {',
+      "    return this.tenants.runInTenant(scope, actor, async (tx) => { await fetch('https://x.test'); });",
+      '  }',
+      '}',
+    ].join('\n');
+    const found = offenders('fixture.ts', src);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain('calls fetch(');
+  });
 });
 
 describe('a withTx that only reads passes READ_ONLY', () => {
