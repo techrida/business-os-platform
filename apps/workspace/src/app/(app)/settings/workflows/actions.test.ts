@@ -80,3 +80,20 @@ describe('workflow amount threshold', () => {
     );
   });
 });
+
+describe('workflow save warnings', () => {
+  const REVIEW_WARNING = {
+    code: 'step_without_approver',
+    stepId: 'review',
+    message: 'No one can approve step "review" right now.',
+  };
+
+  it('a saved draft shows the warnings the API sent', async () => {
+    api.addWorkflowVersion.mockResolvedValue({ version: 2, warnings: [REVIEW_WARNING] });
+    const state = await saveDraftAction(IDLE, form({ key: 'test_memo', spec: specWith('100000') }));
+    expect(state.status).toBe('ok');
+    expect(state.message).toBe(
+      'Saved as draft version 2. It is not in use until you publish it. Warning: No one can approve step "review" right now.',
+    );
+  });
+});
