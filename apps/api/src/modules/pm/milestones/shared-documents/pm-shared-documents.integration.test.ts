@@ -567,6 +567,20 @@ describe('who may upload and read PM files (real authz)', () => {
     );
   });
 
+  it("an assignee who may upload still reads their own item's files without pm.work_item.read", async () => {
+    const grants: [Permission, 'all' | 'own'][] = [
+      ['documents.read', 'all'],
+      ['pm.work_item.progress', 'own'],
+    ];
+    const assigned = pmPrincipalWithGrants(grants, { scope: a.scope, userId: a.memberUserIds[0] });
+    const notAssigned = pmPrincipalWithGrants(grants, {
+      scope: a.scope,
+      userId: a.memberUserIds[1],
+    });
+    await expect(read(assigned, workItemDocId)).resolves.toMatchObject({ id: workItemDocId });
+    await expect(read(notAssigned, workItemDocId)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
   it('documents.read at Everything plus the project grants still reads', async () => {
     const p = pmPrincipalWithGrants(
       [
