@@ -317,4 +317,17 @@ describe('payment reminders: the log and the manual send (C25)', () => {
     expect(await codeOf(send(invoice))).toBe('invoice_not_open');
     expect(await rowsOf(invoice)).toHaveLength(0);
   });
+
+  it('the sales role may not send', async () => {
+    await setSetting('outbound.payment_reminders', true);
+    const customer = await h.seedCustomer(sales);
+    await billingContact(customer, 'Sales Contact', 'sales@acme.test');
+    const invoice = await issuedInvoice(h.scopeA, customer, '1000.00');
+    await h.actAs(sales);
+    await expect(send(invoice)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      reminders.send(h.scopeA, systemActor('reminders-test'), invoice, {}, randomUUID()),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(await rowsOf(invoice)).toHaveLength(0);
+  });
 });
