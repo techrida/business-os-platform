@@ -59,6 +59,11 @@ ensure PGBACKREST_REPO1_CIPHER_PASS "$(r 32)"
 
 # Valkey password (CR-13). Hex only: it sits inside redis:// URLs.
 ensure VALKEY_PASSWORD "$(r 32)"
+# One Valkey password per app container (U3-07). Hex only: they sit in redis:// URLs.
+ensure VALKEY_API_PASSWORD "$(r 32)"
+ensure VALKEY_WORKER_PASSWORD "$(r 32)"
+ensure VALKEY_WORKSPACE_PASSWORD "$(r 32)"
+ensure VALKEY_PORTAL_PASSWORD "$(r 32)"
 # Host-side Valkey URL: add the password to the old passwordless default or to the .env.example placeholder.
 # Any other VALKEY_URL value is the operator's and stays as it is.
 valkey_pw=$(grep '^VALKEY_PASSWORD=' .env | head -n1 | cut -d= -f2-)
