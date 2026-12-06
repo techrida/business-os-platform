@@ -127,7 +127,7 @@ beforeAll(async () => {
   superuser = new Pool({ connectionString: testDb.adminUrl, max: 2 });
 
   owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  app = new Pool({ connectionString: testDb.appBypassUrl, max: 20 });
+  app = new Pool({ connectionString: testDb.appNoRlsUrl, max: 20 });
 });
 
 afterAll(async () => {
