@@ -1,4 +1,4 @@
-import { type InboxItemDto, pageWindow, ROWS_OPTIONS } from '@bos/contracts';
+import { type InboxItemDto, type InboxSummary, pageWindow, ROWS_OPTIONS } from '@bos/contracts';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense } from 'react';
@@ -16,6 +16,7 @@ import { requireStaffSession } from '@/lib/bff';
 import { getNumberSystems } from '@/lib/display-settings';
 import { documentNumberText, money, when } from '@/lib/kernel-format';
 import { activeFilterLabels, clearFiltersHref, readList, type RawParams } from '@/lib/list-params';
+import { ALL_INBOX_TYPES } from '@/lib/registry/assemble';
 
 import { EyeIcon } from '../memos/memo-icons';
 import { RowActionLink, RowActions } from '../memos/row-action-link';
@@ -23,7 +24,8 @@ import { INBOX_DENIED, inboxDenialMessage } from './denial';
 import { DecisionFeedback } from './decision-feedback';
 import { InboxFilters } from './inbox-filters';
 import { documentTypeLabel, INBOX_LIST } from './inbox-params';
-import { inboxSummaryCards } from './inbox-summary';
+import { inboxChips, inboxSummaryCards } from './inbox-summary';
+import { InboxTypeChips } from './inbox-type-chips';
 import styles from './inbox.module.css';
 
 export const metadata: Metadata = { title: 'Inbox · Business OS' };
@@ -82,6 +84,20 @@ async function Summary({ read }: { read: Promise<ReturnType<typeof inboxSummaryC
   ) : null;
 }
 
+async function Chips({
+  read,
+  selected,
+}: {
+  read: Promise<InboxSummary | null>;
+  selected: readonly string[];
+}) {
+  const summary = await read;
+  if (summary === null || summary.length === 0) return null;
+  const chips = inboxChips(summary, ALL_INBOX_TYPES);
+  const total = summary.reduce((n, b) => n + b.count, 0);
+  return <InboxTypeChips chips={chips} total={total} selected={selected} />;
+}
+
 export default async function InboxPage({ searchParams }: { searchParams: Promise<RawParams> }) {
   const session = await requireStaffSession(PATH);
   const sp = await searchParams;
@@ -101,7 +117,8 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
     offset: pageInfo.offset,
   });
   const numberSystemsRead = getNumberSystems();
-  const summaryRead = getInboxSummary(session).then(inboxSummaryCards, () => []);
+  const summaryRaw: Promise<InboxSummary | null> = getInboxSummary(session).catch(() => null);
+  const summaryRead = summaryRaw.then((s) => (s === null ? [] : inboxSummaryCards(s)));
   try {
     result = await firstRead;
     pageInfo = pageWindow(pageInfo.page, pageInfo.limit, result.total);
@@ -153,8 +170,16 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
           <Suspense fallback={null}>
             <Summary read={summaryRead} />
           </Suspense>
+          <Suspense fallback={null}>
+            <Chips read={summaryRaw} selected={documentType} />
+          </Suspense>
           <div className={styles.toolbar}>
-            <InboxFilters documentType={documentType} rows={state.rows} decided={decided} />
+            <InboxFilters
+              key={documentType.join(',')}
+              documentType={documentType}
+              rows={state.rows}
+              decided={decided}
+            />
             <ResultCount shown={items.length} total={total} noun="request" />
           </div>
           {items.length === 0 ? (

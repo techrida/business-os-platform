@@ -50,6 +50,31 @@ export interface InboxChip {
   documentTypes: string[];
 }
 
-export function inboxChips(_summary: InboxSummary, _types: readonly InboxTypeEntry[]): InboxChip[] {
-  return [];
+/**
+ * One chip per chip label of `types`, in registry order, counting every bucket of `summary`. A type the registry does
+ * not name gets a chip of its own labelled with the raw key, after the registry chips. Chips that count 0 are left out.
+ */
+export function inboxChips(summary: InboxSummary, types: readonly InboxTypeEntry[]): InboxChip[] {
+  const byType = new Map<string, number>();
+  for (const { documentType, count } of summary) {
+    byType.set(documentType, (byType.get(documentType) ?? 0) + count);
+  }
+  const chips: InboxChip[] = [];
+  for (const entry of types) {
+    let chip = chips.find((c) => c.chip === entry.chip);
+    if (chip === undefined) {
+      chip = { chip: entry.chip, count: 0, documentTypes: [] };
+      chips.push(chip);
+    }
+    chip.documentTypes.push(entry.documentType);
+    chip.count += byType.get(entry.documentType) ?? 0;
+  }
+  const named = new Set(types.map((entry) => entry.documentType));
+  for (const [documentType, count] of [...byType.entries()].sort(([a], [b]) =>
+    a.localeCompare(b),
+  )) {
+    if (!named.has(documentType))
+      chips.push({ chip: documentType, count, documentTypes: [documentType] });
+  }
+  return chips.filter((chip) => chip.count !== 0);
 }
