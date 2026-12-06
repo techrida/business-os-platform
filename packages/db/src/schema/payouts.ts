@@ -29,7 +29,13 @@ import { vendorAccounts } from './vendors.js';
 
 export const PAYOUT_PAYEE_KINDS = ['vendor'] as const;
 export const PAYOUT_METHODS = ['bank_transfer', 'qr', 'wire', 'cheque', 'cash'] as const;
-export const PAYOUT_STATUSES = ['recorded', 'confirmed', 'rejected', 'withdrawn', 'reversed'] as const;
+export const PAYOUT_STATUSES = [
+  'recorded',
+  'confirmed',
+  'rejected',
+  'withdrawn',
+  'reversed',
+] as const;
 export const PAYOUT_LINE_SOURCE_KINDS = ['payment_request_line', 'open_item'] as const;
 const PAYOUT_CURRENCIES = ['NPR', 'INR', 'USD'] as const;
 
@@ -76,7 +82,12 @@ export const payouts = appSchema.table(
   (t) => [
     unique('payouts_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),
     unique('payouts_tenant_org_number_unique').on(t.tenantId, t.organizationId, t.number),
-    unique('payouts_tenant_org_fy_seq_unique').on(t.tenantId, t.organizationId, t.fiscalYear, t.seq),
+    unique('payouts_tenant_org_fy_seq_unique').on(
+      t.tenantId,
+      t.organizationId,
+      t.fiscalYear,
+      t.seq,
+    ),
     foreignKey({
       name: 'payouts_tenant_org_fk',
       columns: [t.tenantId, t.organizationId],
@@ -85,12 +96,20 @@ export const payouts = appSchema.table(
     foreignKey({
       name: 'payouts_vendor_account_fk',
       columns: [t.tenantId, t.organizationId, t.vendorId],
-      foreignColumns: [vendorAccounts.tenantId, vendorAccounts.organizationId, vendorAccounts.vendorId],
+      foreignColumns: [
+        vendorAccounts.tenantId,
+        vendorAccounts.organizationId,
+        vendorAccounts.vendorId,
+      ],
     }),
     foreignKey({
       name: 'payouts_payment_request_fk',
       columns: [t.tenantId, t.organizationId, t.paymentRequestId],
-      foreignColumns: [paymentRequests.tenantId, paymentRequests.organizationId, paymentRequests.id],
+      foreignColumns: [
+        paymentRequests.tenantId,
+        paymentRequests.organizationId,
+        paymentRequests.id,
+      ],
     }),
     foreignKey({
       name: 'payouts_from_bank_account_fk',
@@ -117,10 +136,17 @@ export const payouts = appSchema.table(
       foreignColumns: [users.tenantId, users.id],
     }),
     index('payouts_tenant_org_status_idx').on(t.tenantId, t.organizationId, t.status),
-    index('payouts_tenant_org_payment_request_idx').on(t.tenantId, t.organizationId, t.paymentRequestId),
+    index('payouts_tenant_org_payment_request_idx').on(
+      t.tenantId,
+      t.organizationId,
+      t.paymentRequestId,
+    ),
     index('payouts_tenant_org_vendor_idx').on(t.tenantId, t.organizationId, t.vendorId),
     check('payouts_payee_kind_check', sql`${t.payeeKind} in ('vendor')`),
-    check('payouts_method_check', sql`${t.method} in ('bank_transfer', 'qr', 'wire', 'cheque', 'cash')`),
+    check(
+      'payouts_method_check',
+      sql`${t.method} in ('bank_transfer', 'qr', 'wire', 'cheque', 'cash')`,
+    ),
     check(
       'payouts_status_check',
       sql`${t.status} in ('recorded', 'confirmed', 'rejected', 'withdrawn', 'reversed')`,
@@ -230,7 +256,10 @@ export const payoutLines = appSchema.table(
       t.organizationId,
       t.paymentRequestLineId,
     ),
-    check('payout_lines_source_kind_check', sql`${t.sourceKind} in ('payment_request_line', 'open_item')`),
+    check(
+      'payout_lines_source_kind_check',
+      sql`${t.sourceKind} in ('payment_request_line', 'open_item')`,
+    ),
     check('payout_lines_line_no_check', sql`${t.lineNo} >= 1`),
     check('payout_lines_amount_check', sql`${t.amount} > 0`),
     check(

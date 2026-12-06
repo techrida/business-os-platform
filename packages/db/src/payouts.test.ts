@@ -333,9 +333,9 @@ describe('payout row rules', () => {
 
   it('D4 lines that do not add up fail at commit', async () => {
     const scope = await newScope();
-    await expect(insertPayout(scope, { amount: '400.00', lines: ['300.00'] })).rejects.toMatchObject(
-      CHECK('payout_lines_sum_check'),
-    );
+    await expect(
+      insertPayout(scope, { amount: '400.00', lines: ['300.00'] }),
+    ).rejects.toMatchObject(CHECK('payout_lines_sum_check'));
     const { count } = await run<{ count: string }>(
       scope,
       'SELECT count(*)::text AS count FROM app.payouts WHERE payment_request_id = $1',
@@ -417,7 +417,9 @@ describe('payout lifecycle triggers and privileges', () => {
     ).resolves.toEqual({ id });
     // Reversed is final: no column may change afterwards.
     await expect(
-      run(scope, `UPDATE app.payouts SET reversal_reason = 'Other' WHERE id = $1 RETURNING id`, [id]),
+      run(scope, `UPDATE app.payouts SET reversal_reason = 'Other' WHERE id = $1 RETURNING id`, [
+        id,
+      ]),
     ).rejects.toMatchObject(CHECK('payouts_frozen_check'));
   });
 
@@ -503,9 +505,9 @@ describe('payment request status and bank account keys', () => {
 
   it('D15 a new paying account must be a company bank account', async () => {
     const scope = await newScope();
-    await expect(
-      insertRequest(scope, { fromBankAccountId: randomUUID() }),
-    ).rejects.toMatchObject(FK('payment_requests_from_bank_account_fk'));
+    await expect(insertRequest(scope, { fromBankAccountId: randomUUID() })).rejects.toMatchObject(
+      FK('payment_requests_from_bank_account_fk'),
+    );
   });
 
   it('D16 the new tables are tenant-isolated and audited', async () => {

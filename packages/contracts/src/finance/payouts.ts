@@ -11,7 +11,13 @@ const date = z.iso.date();
 const instant = z.iso.datetime({ offset: true });
 const text = (max: number) => z.string().trim().min(1).max(max);
 
-export const PAYOUT_STATUSES = ['recorded', 'confirmed', 'rejected', 'withdrawn', 'reversed'] as const;
+export const PAYOUT_STATUSES = [
+  'recorded',
+  'confirmed',
+  'rejected',
+  'withdrawn',
+  'reversed',
+] as const;
 export const PayoutStatusSchema = z.enum(PAYOUT_STATUSES);
 export type PayoutStatus = z.infer<typeof PayoutStatusSchema>;
 
