@@ -1,7 +1,9 @@
+// The audit log's URL: filters as Kathmandu days (SET/format.ts) and the API's opaque page cursor (R-39). Pure and
+// server-safe, so the page, the export route and the tests read the URL the same way.
 import type { AuditExportRequest } from '@bos/contracts';
 
 import type { AuditListFilters } from '@/lib/api-audit';
-import type { RawParams } from '@/lib/list-params';
+import { type RawParams, readList } from '@/lib/list-params';
 
 export const AUDIT_PATH = '/settings/audit';
 /** Rows asked for per page. Whether an older page exists comes from the API's `nextCursor`, not from a count (R-39). */
@@ -35,19 +37,54 @@ export interface AuditUrlFilters {
   cursor?: string;
 }
 
-export function readAuditFilters(_params: RawParams): AuditUrlFilters {
-  throw new Error('not implemented');
+const CURSOR = /^[A-Za-z0-9_-]{1,40}$/;
+const KATHMANDU_OFFSET = '+05:45';
+const FILTER_KEYS = ['from', 'to', 'actorId', 'action', 'entityType', 'entityId'] as const;
+
+export function readAuditFilters(params: RawParams): AuditUrlFilters {
+  const { single } = readList(params, AUDIT_FILTER_SPEC);
+  const filters: AuditUrlFilters = {};
+  for (const key of FILTER_KEYS) {
+    const value = single[key];
+    if (value !== undefined) filters[key] = value;
+  }
+  const rawCursor = params.cursor;
+  const cursor = Array.isArray(rawCursor) ? rawCursor[0] : rawCursor;
+  if (cursor !== undefined && CURSOR.test(cursor)) filters.cursor = cursor;
+  if (filters.from !== undefined && filters.to !== undefined && filters.from > filters.to) {
+    delete filters.from;
+    delete filters.to;
+  }
+  return filters;
 }
 
-export function toListFilters(_filters: AuditUrlFilters): AuditListFilters {
-  throw new Error('not implemented');
+/** The filters as the API takes them: days become Kathmandu instants, `to` up to the day's last millisecond. */
+export function toExportRequest(filters: AuditUrlFilters): AuditExportRequest {
+  const request: AuditExportRequest = {};
+  if (filters.from !== undefined) request.from = `${filters.from}T00:00:00${KATHMANDU_OFFSET}`;
+  if (filters.to !== undefined) request.to = `${filters.to}T23:59:59.999${KATHMANDU_OFFSET}`;
+  for (const key of ['actorId', 'action', 'entityType', 'entityId'] as const) {
+    const value = filters[key];
+    if (value !== undefined) request[key] = value;
+  }
+  return request;
 }
 
-export function toExportRequest(_filters: AuditUrlFilters): AuditExportRequest {
-  throw new Error('not implemented');
+export function toListFilters(filters: AuditUrlFilters): AuditListFilters {
+  return {
+    ...toExportRequest(filters),
+    ...(filters.cursor === undefined ? {} : { cursor: filters.cursor }),
+    limit: AUDIT_PAGE_SIZE,
+  };
 }
 
 /** `/settings/audit/export?...` with the same filters, no cursor. */
-export function exportHref(_filters: AuditUrlFilters): string {
-  throw new Error('not implemented');
+export function exportHref(filters: AuditUrlFilters): string {
+  const params = new URLSearchParams();
+  for (const key of FILTER_KEYS) {
+    const value = filters[key];
+    if (value !== undefined) params.set(key, value);
+  }
+  const query = params.toString();
+  return query ? `${AUDIT_PATH}/export?${query}` : `${AUDIT_PATH}/export`;
 }
