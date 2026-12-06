@@ -10,6 +10,7 @@ import { ManagerAssignmentDtoSchema, PositionAssignmentDtoSchema } from '@bos/co
 import { createParty } from '@bos/db';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { drizzle } from 'drizzle-orm/node-postgres';
 
 import {
   addDepartment,
@@ -54,7 +55,7 @@ async function addProject(name: string): Promise<string> {
 }
 
 beforeAll(async () => {
-  w = await createStructureWorld();
+  w = await createStructureWorld(drizzle);
 });
 
 afterAll(async () => {

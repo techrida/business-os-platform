@@ -9,6 +9,7 @@ import { randomBytes } from 'node:crypto';
 import { MyEmployeeDtoSchema, type Permission, type Scope } from '@bos/contracts';
 import { kathmanduDateString } from '@bos/locale';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { drizzle } from 'drizzle-orm/node-postgres';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import type { Principal } from '../../../platform/authz/principal';
@@ -45,7 +46,7 @@ const today = () => kathmanduDateString(new Date());
 const hr = () => buildServices(w, fakeCaller(w, HR_GRANTS));
 
 beforeAll(async () => {
-  w = await createStructureWorld();
+  w = await createStructureWorld(drizzle);
 });
 
 afterAll(async () => {
@@ -211,9 +212,7 @@ describe('employee reads', () => {
     expect(listed.items[0]?.manager).toEqual(hidden);
     const chart = await directoryOnly.read.structure(undefined);
     expect(chart.nodes.find((n) => n.employee.id === m.employeeId)?.employee).toEqual(hidden);
-    expect(
-      JSON.stringify(chart.nodes.map((n) => n.employee)).includes(m.userId!),
-    ).toBe(false);
+    expect(JSON.stringify(chart.nodes.map((n) => n.employee)).includes(m.userId!)).toBe(false);
 
     // An own grant reaches the caller's own ref only.
     const ownChart = await own.read.structure(undefined);

@@ -10,6 +10,7 @@ import { kathmanduDateString } from '@bos/locale';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { drizzle } from 'drizzle-orm/node-postgres';
 
 import {
   addDays,
@@ -33,7 +34,7 @@ const today = () => kathmanduDateString(new Date());
 const positions = () => buildServices(w, fakeCaller(w, HR_GRANTS)).positions;
 
 beforeAll(async () => {
-  w = await createStructureWorld();
+  w = await createStructureWorld(drizzle);
 });
 
 afterAll(async () => {

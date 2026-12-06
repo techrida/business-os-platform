@@ -3,9 +3,10 @@
 // /managers, /line-manager) fall in the '/v1/employees' family of employees.cross-tenant.ts.
 import { randomUUID } from 'node:crypto';
 
-import type { PoolClient } from 'pg';
-
 import { inBuilderTx, type CrossTenantBuilder, type CrossTenantContext } from './builder';
+
+/** The client inBuilderTx hands its callback (this file may not import pg: eslint.config.mjs). */
+type PoolClient = Parameters<Parameters<typeof inBuilderTx>[2]>[0];
 
 const END_BODY = { expectedVersion: 1, effectiveTo: '2026-12-31' };
 

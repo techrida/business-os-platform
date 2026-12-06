@@ -6,6 +6,7 @@ import 'reflect-metadata';
 import { StructureDtoSchema, type PeopleGapDto } from '@bos/contracts';
 import { kathmanduDateString } from '@bos/locale';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { drizzle } from 'drizzle-orm/node-postgres';
 
 import { CAN_KEY } from '../../../platform/authz/decorators';
 import { PeopleStructureController } from './people-structure.controller';
@@ -37,7 +38,7 @@ const kindsOf = (gaps: PeopleGapDto[], employeeId: string) =>
   gaps.filter((g) => g.employee?.id === employeeId).map((g) => g.kind);
 
 beforeAll(async () => {
-  w = await createStructureWorld();
+  w = await createStructureWorld(drizzle);
 });
 
 afterAll(async () => {

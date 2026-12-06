@@ -4,6 +4,7 @@
 import 'reflect-metadata';
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { drizzle } from 'drizzle-orm/node-postgres';
 
 import { ReportingLineService } from './reporting-line.service';
 import {
@@ -31,7 +32,7 @@ const lineManagerFor = (employeeId: string, day = DAY) =>
   inTx(w, (tx) => line.lineManagerFor(tx, w.scope, employeeId, day));
 
 beforeAll(async () => {
-  w = await createStructureWorld();
+  w = await createStructureWorld(drizzle);
 });
 
 afterAll(async () => {

@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { Permission, Scope } from '@bos/contracts';
 import {
+  createDb,
   createDepartment,
   createStaffUser,
   createTenantWithEntity,
@@ -13,11 +14,10 @@ import {
   employees,
   positions,
   scoped,
+  type DbHandle,
 } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { eq, sql, type SQL } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
 
 import { AuditService } from '../../../../platform/audit/audit.service';
 import type { Principal } from '../../../../platform/authz/principal';
@@ -33,8 +33,8 @@ import { StructureReadService } from '../structure-read.service';
 
 export interface StructureWorld {
   testDb: TestDatabase;
-  appPool: Pool;
-  ownerPool: Pool;
+  appPool: DbHandle['pool'];
+  ownerPool: DbHandle['pool'];
   db: Db;
   scope: TxScope;
   idpOrgId: string;
@@ -48,11 +48,17 @@ export const HR_GRANTS = new Map<string, Scope>([
   ['people.structure.manage', 'all'],
 ]);
 
-export async function createStructureWorld(): Promise<StructureWorld> {
+/**
+ * Drizzle comes in from the test file: a *.test.ts may import the driver, this helper may not (eslint.config.mjs
+ * D32, as in leads/test/harness.ts). The pools come from createDb of @bos/db.
+ */
+export type Drizzle = (options: { client: never }) => Db;
+
+export async function createStructureWorld(drizzle: Drizzle): Promise<StructureWorld> {
   const testDb = await createTestDatabase();
-  const appPool = new Pool({ connectionString: testDb.appUrl, max: 4 });
-  const ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  const db = drizzle({ client: appPool });
+  const { pool: appPool } = createDb(testDb.appUrl, { max: 4 });
+  const { pool: ownerPool } = createDb(testDb.ownerUrl, { max: 2 });
+  const db = drizzle({ client: appPool as never });
   const tenant = await createTenantWithEntity(appPool);
   const scope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
   const hrUserId = (await createStaffUser(appPool, { ...scope, idpOrgId: tenant.idpOrgId })).userId;

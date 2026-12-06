@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { kathmanduDateString } from '@bos/locale';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { drizzle } from 'drizzle-orm/node-postgres';
 
 import { employeeJobTitleStep } from '../employees.daily';
 import { syncJobTitle } from './job-title';
@@ -41,7 +42,7 @@ async function jobTitleOf(userId: string): Promise<string | null> {
 }
 
 beforeAll(async () => {
-  w = await createStructureWorld();
+  w = await createStructureWorld(drizzle);
 });
 
 afterAll(async () => {
