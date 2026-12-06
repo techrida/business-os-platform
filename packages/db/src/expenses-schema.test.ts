@@ -250,3 +250,40 @@ describe('expense tables on a migrated database', () => {
     expect(rls, describeRlsViolations(rls)).toEqual([]);
   });
 });
+
+describe('expense claim rules', () => {
+  it('D3 claim amounts and lines keep their rules', async () => {
+    const s = await seed();
+    await expect(claim(s, { total_npr: '100.00', reimbursable_npr: '200.00' })).rejects.toMatchObject(
+      { code: '23514', constraint: 'expense_claims_amounts_check' },
+    );
+    await expect(
+      claim(s, { total_npr: '100.00', reimbursable_npr: '100.00', payable_npr: '50.00' }),
+    ).rejects.toMatchObject({ code: '23514', constraint: 'expense_claims_amounts_check' });
+
+    const categoryId = await category(s);
+    const claimId = await claim(s);
+    await expect(line(s, claimId, categoryId, { currency: 'EUR' })).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'expense_claim_lines_currency_check',
+    });
+    await expect(
+      line(s, claimId, categoryId, { payment_method: 'company_paid', reimbursable: true }),
+    ).rejects.toMatchObject({ code: '23514', constraint: 'expense_claim_lines_company_paid_check' });
+    await expect(line(s, claimId, categoryId, { tax_amount: '150.00' })).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'expense_claim_lines_amount_check',
+    });
+    await line(s, claimId, categoryId);
+    await expect(line(s, claimId, categoryId)).rejects.toMatchObject({
+      code: '23505',
+      constraint: 'expense_claim_lines_tenant_org_claim_line_no_unique',
+    });
+
+    await category(s, { name: ' travel ' });
+    await expect(category(s, { name: 'Travel' })).rejects.toMatchObject({
+      code: '23505',
+      constraint: 'expense_categories_tenant_org_active_name_unique',
+    });
+  });
+});
