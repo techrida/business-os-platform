@@ -78,6 +78,7 @@ import { EventsService } from '../../platform/events/events.service';
 import { canonicalSha256 } from '../../platform/hashing/canonical-json';
 import { exactMatch } from '../../platform/list';
 import { nameIn, personNameMap, personNames } from '../../platform/users/person-names';
+import { soleFounderOf } from '../../platform/sod/sole-founder';
 import {
   ASSIGNABLE_SEQ,
   assigneeOf,
@@ -189,6 +190,11 @@ export interface SubmitInput {
   /** Who pressed submit, when not the requester (someone submitting on their behalf). Defaults to the requester. */
   submittedByUserId?: string;
   sodUserIds: string[];
+  /**
+   * Preparers the subject took off `sodUserIds` under R-66 (the entity's sole present Founder). Stored apart, so
+   * act() checks the sole-Founder rule again when one of them decides, and refuses them if it no longer holds.
+   */
+  sodExemptedUserIds?: string[];
   /** Proposed printed signers, checked against the authoritative plan inside the submit transaction. */
   proposedApproverIds?: string[];
   /**
@@ -582,6 +588,7 @@ export class ApprovalsService {
           eligibleSnapshot,
           requesterUserId: i.requesterUserId,
           sodUserIds: [...new Set(i.sodUserIds)],
+          sodExemptedUserIds: [...new Set(i.sodExemptedUserIds ?? [])],
           status,
           blockReason: plan.blockReason ?? null,
           currentSeq: 1,
@@ -837,6 +844,23 @@ export class ApprovalsService {
       }
       if (sod.has(userId) || (who.onBehalfOf !== null && sod.has(who.onBehalfOf))) {
         throw new SelfApprovalRefused(current.seq, who.onBehalfOf);
+      }
+      // R-91: a preparer exempted under R-66 may decide only while they are still the entity's sole present
+      // Founder, read now, in this transaction. Otherwise they are refused like any other preparer.
+      const exempted = new Set(request.sodExemptedUserIds);
+      const preparer = exempted.has(userId)
+        ? userId
+        : who.onBehalfOf !== null && exempted.has(who.onBehalfOf)
+          ? who.onBehalfOf
+          : null;
+      if (preparer !== null) {
+        const sole = await soleFounderOf(tx, {
+          tenantId: request.tenantId,
+          organizationId: request.organizationId,
+        });
+        if (sole?.toLowerCase() !== preparer.toLowerCase()) {
+          throw new SelfApprovalRefused(current.seq, who.onBehalfOf);
+        }
       }
       if (earlier.has(userId) || (who.onBehalfOf !== null && earlier.has(who.onBehalfOf))) {
         throw forbidden(

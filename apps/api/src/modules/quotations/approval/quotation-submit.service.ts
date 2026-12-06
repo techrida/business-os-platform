@@ -488,11 +488,11 @@ export class QuotationSubmitService {
     const ownerUserId = quotation.ownerUserId ?? callerUserId;
     // US-129 (C10): everyone whose save changed this version's content is barred from approving it too.
     const editorIds = await RecordEditors.userIds(tx, scope, 'quotation_version', version.id);
-    // R-66: in an entity whose only present member is the Founder, the Founder may approve it.
-    const sodUserIds = withoutSoleFounder(
-      [...new Set([ownerUserId, callerUserId, ...editorIds])],
-      await soleFounderOf(tx, scope),
-    );
+    const preparers = [...new Set([ownerUserId, callerUserId, ...editorIds])];
+    // R-66: in an entity whose only present member is the Founder, the Founder may approve it. The engine keeps
+    // the exempted preparer apart and checks the rule again when they decide (R-91).
+    const sodUserIds = withoutSoleFounder(preparers, await soleFounderOf(tx, scope));
+    const sodExemptedUserIds = preparers.filter((id) => !sodUserIds.includes(id));
 
     // First, before any write: a route with a blocked step is refused instead of opening a stuck request.
     const plan = await this.approvals.preview(
@@ -585,6 +585,7 @@ export class QuotationSubmitService {
       requesterUserId: ownerUserId,
       submittedByUserId: callerUserId,
       sodUserIds,
+      sodExemptedUserIds,
       ...(i.approverUserId === undefined ? {} : { assigneeUserId: i.approverUserId }),
     });
     if (request.status === 'blocked') {
