@@ -37,6 +37,24 @@ const SQL_0227 = readFileSync(
 /** The P5 block of PERMISSIONS: from the first to the last P5 permission. P7 lanes append their keys after it. */
 const FIRST_P5_PERMISSION = 'project.handover.read';
 const LAST_P5_PERMISSION = 'portal.users.manage';
+/** Commercial's P7 permissions (C00) are granted by 0340, not 0224. */
+const COMMERCIAL_P7_PERMISSIONS: ReadonlySet<string> = new Set([
+  'comments.moderate',
+  'reports.commercial.read',
+  'reports.export',
+  'templates.manage',
+  'contract.read',
+  'contract.draft',
+  'contract.submit',
+  'contract.send',
+  'contract.sign',
+  'contract.terminate',
+  'portal.contract.read',
+  'portal.contract.sign',
+  'project.billing_rates.manage',
+  'receivables.hold.manage',
+  'receivables.reminder.send',
+]);
 
 function sqlGrants(): string[] {
   const block =
@@ -70,6 +88,7 @@ describe('migration 0224 against the seed', () => {
     const expected: string[] = [];
     for (const [role, grants] of Object.entries(DEFAULT_ROLE_PERMISSIONS)) {
       for (const [permission, scope] of Object.entries(grants as Record<string, string>)) {
+        if (COMMERCIAL_P7_PERMISSIONS.has(permission)) continue;
         // customer_admin's own picture came later, with the other portal roles' (0239).
         if (permission === 'profile.avatar.write' && role === 'customer_admin') continue;
         if (p5.has(permission) || role === 'customer_admin') {

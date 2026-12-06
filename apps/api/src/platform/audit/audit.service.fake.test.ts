@@ -12,18 +12,42 @@ import type { Db } from '../db/db.module';
 import {
   AuditNewestFirstTooLargeError,
   AuditService,
+  AuditVerifyTooSlowError,
+  decodeAuditCursor,
+  encodeAuditCursor,
   NEWEST_FIRST_MAX_PAGES,
 } from './audit.service';
 
 const TENANT = '11111111-1111-4111-8111-111111111111';
 const dialect = new PgDialect();
 
-/** A Db whose execute() answers with `rows` and remembers the SQL text it was given. */
+/**
+ * A transaction() for a fake Db: list reads inside withTx (R-07), whose first statement sets the bos.* settings. That
+ * statement is answered here, so `execute` sees only the reads, as it did on the plain pool.
+ */
+function txOf(execute: (query: SQL) => unknown) {
+  const isTxSettings = (query: SQL) =>
+    dialect.sqlToQuery(query).sql.includes("set_config('bos.actor_id'");
+  const tx = {
+    execute: (query: SQL) => (isTxSettings(query) ? Promise.resolve({ rows: [] }) : execute(query)),
+  };
+  return vi.fn((fn: (t: unknown) => Promise<unknown>) => fn(tx));
+}
+
+/**
+ * A Db whose execute() answers with `rows` and remembers the SQL text it was given. Its transaction() hands the
+ * same execute to the callback, so a read inside a transaction is seen too.
+ */
 function fakeDb(rows: unknown[]) {
   const execute = vi.fn().mockResolvedValue({ rows });
   return {
-    db: { execute } as unknown as Db,
+    db: {
+      execute,
+      transaction: txOf(execute),
+    } as unknown as Db,
+    execute,
     sqlOf: () => dialect.sqlToQuery((execute.mock.calls[0] as [SQL])[0]),
+    lastSqlOf: () => dialect.sqlToQuery((execute.mock.calls.at(-1) as [SQL])[0]),
   };
 }
 
@@ -56,9 +80,48 @@ describe('AuditService.verifyChain reason', () => {
   });
 
   it('reads reason without naming the column, so it also runs before verify_chain has it', async () => {
-    const { db, sqlOf } = fakeDb([{ ok: true, rows: '0', first_bad_seq: null, reason: null }]);
+    const { db, lastSqlOf } = fakeDb([{ ok: true, rows: '0', first_bad_seq: null, reason: null }]);
     await new AuditService(db).verifyChain(TENANT, '2026-11');
-    expect(sqlOf().sql).toContain(`to_jsonb(v)->>'reason'`);
+    expect(lastSqlOf().sql).toContain(`to_jsonb(v)->>'reason'`);
+  });
+});
+
+describe('AuditService.verifyChain limit', () => {
+  it('verifyChain sets its own 30-second limit in the same transaction before checking', async () => {
+    const { db, execute } = fakeDb([{ ok: true, rows: '0', first_bad_seq: null, reason: null }]);
+    await new AuditService(db).verifyChain(TENANT, '2026-11');
+    expect(db.transaction).toHaveBeenCalledTimes(1);
+    const statements = execute.mock.calls.map((c) => dialect.sqlToQuery(c[0] as SQL));
+    expect(statements[0]?.sql).toContain(`set_config('statement_timeout'`);
+    expect(statements[0]?.params).toContain(30000);
+    expect(statements.at(-1)?.sql).toContain('audit.verify_chain');
+  });
+
+  it("verifyChain never raises the session's own statement limit", async () => {
+    const { db, execute } = fakeDb([{ ok: true, rows: '0', first_bad_seq: null, reason: null }]);
+    await new AuditService(db).verifyChain(TENANT, '2026-11');
+    const first = dialect.sqlToQuery(execute.mock.calls[0]?.[0] as SQL).sql;
+    expect(first).toMatch(
+      /least\(.*nullif\(\(SELECT setting::int FROM pg_settings WHERE name = 'statement_timeout'\), 0\)\)/,
+    );
+  });
+
+  it('verifyChain turns a statement timeout into AuditVerifyTooSlowError', async () => {
+    const timeout = Object.assign(new Error('canceling statement due to statement timeout'), {
+      code: '57014',
+    });
+    const slow = fakeDb([]);
+    slow.execute.mockResolvedValueOnce({ rows: [] }).mockRejectedValueOnce(timeout);
+    const error: unknown = await new AuditService(slow.db)
+      .verifyChain(TENANT, '2026-11')
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AuditVerifyTooSlowError);
+    expect((error as Error).message).toMatch(/^Checking 2026-11 took longer than 30 seconds/);
+
+    const deadlock = Object.assign(new Error('deadlock detected'), { code: '40P01' });
+    const other = fakeDb([]);
+    other.execute.mockResolvedValueOnce({ rows: [] }).mockRejectedValueOnce(deadlock);
+    await expect(new AuditService(other.db).verifyChain(TENANT, '2026-11')).rejects.toBe(deadlock);
   });
 });
 
@@ -144,7 +207,7 @@ describe('AuditService.list actor names', () => {
       .mockResolvedValueOnce({ rows: events })
       .mockResolvedValueOnce({ rows: users });
     const sqls = () => execute.mock.calls.map((c) => dialect.sqlToQuery(c[0] as SQL));
-    return { db: { execute } as unknown as Db, execute, sqls };
+    return { db: { execute, transaction: txOf(execute) } as unknown as Db, execute, sqls };
   }
 
   it('adds the display name of a seeded person, one batched tenant-scoped query for the whole page', async () => {
@@ -256,7 +319,7 @@ describe('AuditService.list order=desc', () => {
         rows: ids.map((id) => (idOnly ? { id: String(id) } : fullRow(id))),
       });
     });
-    return { db: { execute } as unknown as Db, execute };
+    return { db: { execute, transaction: txOf(execute) } as unknown as Db, execute };
   }
 
   it('returns the newest events, newest first, past several 500-row pages', async () => {
@@ -286,5 +349,82 @@ describe('AuditService.list order=desc', () => {
       new AuditService(db).list(scope, { limit: 50, order: 'desc' }),
     ).rejects.toBeInstanceOf(AuditNewestFirstTooLargeError);
     expect(execute).toHaveBeenCalledTimes(NEWEST_FIRST_MAX_PAGES);
+  });
+});
+
+describe('AuditService.listWithApprovalTypes (P7, H01; R-13)', () => {
+  const R1 = '55555555-5555-4555-8555-555555555555';
+  const scope = { tenantId: TENANT, organizationId: TENANT };
+  const row = {
+    id: '1',
+    tenant_id: TENANT,
+    organization_id: TENANT,
+    chain_month: '2026-11-01',
+    seq: '1',
+    occurred_at: '2026-11-08T10:00:00.000001Z',
+    actor_kind: 'system',
+    actor_id: 'system:test',
+    action: 'x.y',
+    entity_type: 'approval_steps',
+    entity_id: '1',
+    before: null,
+    after: { request_id: R1 },
+    meta: null,
+    before_text: null,
+    after_text: `{"request_id": "${R1}"}`,
+    meta_text: null,
+    ip: null,
+    user_agent: null,
+    correlation_id: 'c',
+    prev_hash: Buffer.from('00', 'hex'),
+    hash: Buffer.from('ab', 'hex'),
+  };
+
+  /** A Db whose transaction hands out `tx`; the pool's own execute must not be used. */
+  function fakeTxDb(rows: unknown[]) {
+    const tx = {
+      execute: vi.fn().mockResolvedValue({ rows }),
+      select: vi.fn(() => ({
+        from: () => ({ where: () => Promise.resolve([{ id: R1, documentType: 'quotation' }]) }),
+      })),
+    };
+    const db = {
+      execute: vi.fn(),
+      transaction: vi.fn((fn: (t: unknown) => Promise<unknown>) => fn(tx)),
+    };
+    return { tx, db };
+  }
+
+  it('reads the page and its approval types on the same read-only transaction', async () => {
+    const { tx, db } = fakeTxDb([row]);
+    const result = await new AuditService(db as unknown as Db).listWithApprovalTypes(scope, {
+      limit: 10,
+    });
+    expect(result.items.map((e) => e.entityType)).toEqual(['approval_steps']);
+    expect(result.approvalTypes).toEqual(new Map([[R1, 'quotation']]));
+    expect(db.transaction).toHaveBeenCalledTimes(1);
+    expect(db.execute).not.toHaveBeenCalled();
+    // The withTx settings statement, then the page read; the approval lookup on the same handle.
+    expect(tx.execute).toHaveBeenCalledTimes(2);
+    expect(tx.select).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs no approval query for a page without approval-linked rows', async () => {
+    const { tx, db } = fakeTxDb([{ ...row, entity_type: 'memo' }]);
+    const result = await new AuditService(db as unknown as Db).listWithApprovalTypes(scope, {
+      limit: 10,
+    });
+    expect(result.approvalTypes.size).toBe(0);
+    expect(tx.select).not.toHaveBeenCalled();
+    expect(db.transaction).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('audit cursor: every bigint id, nothing above', () => {
+  it('round-trips the largest bigint and refuses one above it', () => {
+    expect(decodeAuditCursor(encodeAuditCursor('9223372036854775807'))).toBe('9223372036854775807');
+    expect(decodeAuditCursor(encodeAuditCursor('1000000000000000000'))).toBe('1000000000000000000');
+    expect(decodeAuditCursor(encodeAuditCursor('9223372036854775808'))).toBeNull();
+    expect(decodeAuditCursor(encodeAuditCursor('10000000000000000000'))).toBeNull();
   });
 });

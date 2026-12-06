@@ -227,3 +227,11 @@ it('opens for a role an admin granted the register, and refuses an Accountant wh
   expect(await render()).toContain('Your roles do not include the sales VAT register.');
   expect(api.getSalesVatRegister).not.toHaveBeenCalled();
 });
+
+it('draws the Tax hub tabs', async () => {
+  session.roles = ['founder'];
+  const html = await render();
+  const strip = html.match(/<nav[^>]*aria-label="Sales VAT register"[^>]*>(.*?)<\/nav>/)?.[1] ?? '';
+  expect(strip).toMatch(/<a(?=[^>]*aria-current="page")[^>]*>Sales VAT<\/a>/);
+  expect(strip).toMatch(/<a(?=[^>]*href="\/payables\/vat-register")[^>]*>Purchase VAT<\/a>/);
+});

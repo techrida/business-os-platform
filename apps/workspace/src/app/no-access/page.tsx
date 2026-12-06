@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 
 import { NoticeCard } from '@/components/shell/notice-card';
-import { Button } from '@/components/ui/button';
+import { Button, LinkButton } from '@/components/ui/button';
 import { CenteredPage } from '@/components/ui/centered-page';
 import { getFooterLinks } from '@/lib/env';
 import { getSession } from '@/lib/session';
@@ -24,9 +24,17 @@ export default async function NoAccessPage() {
         footerLinks={getFooterLinks()}
         title="You don't have access yet"
         actions={
-          <form noValidate method="post" action="/auth/logout">
-            <Button type="submit">Sign out</Button>
-          </form>
+          <>
+            {/* A plain link on purpose: /auth/login is a route handler. prompt=login opens the sign-in name step. */}
+            <LinkButton href="/auth/login?prompt=login">
+              Sign in with a different account
+            </LinkButton>
+            <form noValidate method="post" action="/auth/logout">
+              <Button type="submit" variant="secondary">
+                Sign out
+              </Button>
+            </form>
+          </>
         }
       >
         <p>
