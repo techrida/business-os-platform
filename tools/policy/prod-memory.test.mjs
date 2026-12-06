@@ -518,7 +518,14 @@ test('H1 every compose.yaml service drops all capabilities, cannot gain privileg
     assert.ok(svc, `service ${name}`);
     assert.ok(svc.security_opt?.includes('no-new-privileges:true'), `${name} security_opt`);
     assert.deepEqual(svc.cap_drop, ['ALL'], `${name} cap_drop`);
-    assert.equal(svc.pids_limit, name === 'gotenberg' ? '512' : '256', `${name} pids_limit`);
+    // The process cap sits next to the memory limit: compose refuses pids_limit on a service with deploy limits.
+    const pids = name === 'gotenberg' ? '512' : '256';
+    assert.equal(svc.deploy?.resources?.limits?.pids, pids, `${name} deploy.resources.limits.pids`);
+    const prodPids = prod.services?.[name]?.deploy?.resources?.limits?.pids;
+    assert.ok(prodPids === undefined || prodPids === pids, `${name} prod pids`);
+  }
+  for (const file of ['compose.yaml', 'compose.prod.yaml', 'compose.dev.yaml']) {
+    assert.doesNotMatch(raw(file), /^\s*pids_limit:/m, `${file} uses pids_limit`);
   }
 });
 
