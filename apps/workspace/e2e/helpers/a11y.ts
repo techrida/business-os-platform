@@ -34,7 +34,20 @@ export const A11Y_PAGE_WAIT_MS = 15_000;
 
 /** Runs axe on the page as it is now. Never throws because of a finding. */
 export async function scanPage(page: Page, route: string): Promise<A11yFinding[]> {
-  throw new Error('not implemented');
+  let builder = new AxeBuilder({ page }).withTags([...A11Y_TAGS]);
+  for (const selector of A11Y_EXCLUDE) {
+    builder = builder.exclude(selector);
+  }
+  const results = await builder.analyze();
+  return results.violations.map((v) => ({
+    route,
+    rule: v.id,
+    impact: v.impact ?? 'unknown',
+    help: v.help,
+    helpUrl: v.helpUrl,
+    nodes: v.nodes.length,
+    firstTarget: v.nodes[0] ? v.nodes[0].target.map(String).join(' ') : '',
+  }));
 }
 
 /**
@@ -42,21 +55,105 @@ export async function scanPage(page: Page, route: string): Promise<A11yFinding[]
  * `tabHrefs`: the raw `href` of every link inside a `<nav>` of the page body (hub tabs, `TabNav`).
  */
 export async function sweepRoute(page: Page, route: string): Promise<{ findings: A11yFinding[]; tabHrefs: string[] }> {
-  throw new Error('not implemented');
+  try {
+    await page.goto(route);
+    await page
+      .locator('main#main:not([aria-busy="true"])')
+      .first()
+      .waitFor({ state: 'visible', timeout: A11Y_PAGE_WAIT_MS });
+    const findings = await scanPage(page, route);
+    const tabHrefs = await page
+      .locator('main#main nav a[href]')
+      .evaluateAll((links) => links.map((a) => a.getAttribute('href') ?? ''));
+    return { findings, tabHrefs };
+  } catch (error) {
+    const message = String(error instanceof Error ? error.message : error);
+    return {
+      findings: [
+        {
+          route,
+          rule: 'page-did-not-load',
+          impact: 'unknown',
+          help: message.split('\n')[0] ?? '',
+          helpUrl: '',
+          nodes: 0,
+          firstTarget: '',
+        },
+      ],
+      tabHrefs: [],
+    };
+  }
 }
 
 /** A link target as a route to sweep, or null when it is not a page a person reads. */
 export function normalizeRoute(href: string): string | null {
-  throw new Error('not implemented');
+  const route = href.split(/[?#]/)[0] ?? '';
+  if (
+    !route.startsWith('/') ||
+    route.startsWith('//') ||
+    A11Y_SKIP_PREFIXES.some((prefix) => route.startsWith(prefix)) ||
+    route.endsWith('/export')
+  ) {
+    return null;
+  }
+  return route;
 }
 
 /** Every page the signed-in person can reach from the sidebar and the Settings landing page. */
 export async function collectRoutes(page: Page): Promise<string[]> {
-  throw new Error('not implemented');
+  await page.goto('/');
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  await nav.waitFor({ state: 'visible' });
+  const navHrefs = await nav
+    .locator('a[href]')
+    .evaluateAll((links) => links.map((a) => a.getAttribute('href') ?? ''));
+  await page.goto('/settings');
+  const list = page.getByRole('list', { name: 'Settings sections' });
+  await list.waitFor({ state: 'visible' });
+  const settingsHrefs = await list
+    .locator('a[href]')
+    .evaluateAll((links) => links.map((a) => a.getAttribute('href') ?? ''));
+  const routes = ['/settings', ...navHrefs, ...settingsHrefs]
+    .map(normalizeRoute)
+    .filter((route): route is string => route !== null);
+  return [...new Set(routes)].sort();
 }
 
+function cell(text: string): string {
+  return text.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+}
 
 /** The findings table: one row per finding, and one `none` row for each route with no finding. */
 export function findingsMarkdown(routes: readonly string[], findings: readonly A11yFinding[]): string {
-  throw new Error('not implemented');
+  const counts = A11Y_IMPACT_ORDER.map((impact) => `${impact} ${findings.filter((f) => f.impact === impact).length}`);
+  const lines = [
+    '# Accessibility sweep (report only)',
+    '',
+    'Rules: axe-core WCAG 2.1 A and AA (tags wcag2a, wcag2aa, wcag21a, wcag21aa).',
+    `Routes scanned: ${routes.length}. Findings: ${findings.length} (${counts.join(', ')}).`,
+    '',
+    '| Route | Rule | Impact | Elements | First element | Help |',
+    '|---|---|---|---|---|---|',
+  ];
+  for (const route of routes) {
+    const ofRoute = findings
+      .filter((f) => f.route === route)
+      .sort(
+        (a, b) =>
+          A11Y_IMPACT_ORDER.indexOf(a.impact) - A11Y_IMPACT_ORDER.indexOf(b.impact) ||
+          a.rule.localeCompare(b.rule),
+      );
+    if (ofRoute.length === 0) {
+      lines.push(`| ${cell(route)} | none | - | 0 | - | - |`);
+      continue;
+    }
+    for (const f of ofRoute) {
+      const first = f.firstTarget === '' ? '-' : `\`${f.firstTarget}\``;
+      const help = f.helpUrl === '' ? f.help : `[${f.help}](${f.helpUrl})`;
+      lines.push(
+        `| ${[route, f.rule, f.impact, String(f.nodes), first, help].map(cell).join(' | ')} |`,
+      );
+    }
+  }
+  return `${lines.join('\n')}\n`;
 }
