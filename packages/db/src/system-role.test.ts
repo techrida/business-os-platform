@@ -80,6 +80,7 @@ afterEach(async () => {
   await admin.query('GRANT SELECT ON app.idp_orgs TO bos_system');
   await admin.query('REVOKE ALL ON app.customers FROM bos_system');
   await admin.query('REVOKE INSERT ON app.outbox FROM bos_system');
+  await admin.query('GRANT USAGE ON SCHEMA app TO bos_system');
 });
 
 afterAll(async () => {
@@ -173,5 +174,17 @@ describe('the bos_system role', () => {
     expect(await pendingTenantPolicyMigrations(testDb.ownerUrl, folder)).toEqual([
       '9001_policy_existing.sql',
     ]);
+  });
+
+  it('a role without USAGE on schema app is rejected, not thrown', async () => {
+    // A fresh volume before provision-system-role.sh: init-dbs.sh made the role, nothing granted it the schema.
+    await admin.query('REVOKE USAGE ON SCHEMA app FROM bos_system');
+    const result = await probeSystemRole(testDb.systemUrl, testDb.ownerUrl);
+    expect(result.ok).toBe(false);
+    expect(result.failures).toContainEqual({
+      check: 'select_grants',
+      detail: 'schema app: USAGE is missing',
+    });
+    expect(await probeTableExists()).toBe(false);
   });
 });
