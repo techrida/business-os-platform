@@ -508,3 +508,127 @@ describe('evidence uploads (C28)', () => {
     expect((await create(customer, sent.versionId)).status).toBe(409);
   });
 });
+describe('accept with evidence (C28)', () => {
+  it('accepts with a purchase order under the purchase_order policy; evidence waits for staff', async () => {
+    notify.notifyRole.mockClear();
+    const w = await seedWorld();
+    await setPolicy(w, 'purchase_order');
+    const customer = await portalCustomer(w);
+    const sent = await seedQuotation(w, w.partyP, 'sent');
+    const doc = await uploadAs(customer, sent.versionId);
+    await scan(doc);
+
+    const answer = await respondFor(customer).accept(sent.versionId, key(), {
+      ...SIGNED,
+      evidence: [
+        { kind: 'purchase_order', documentIds: [doc], reference: 'PO-77', date: '2026-12-01' },
+      ],
+    });
+    expect(answer).toMatchObject({ id: sent.versionId, status: 'accepted' });
+    const state = await withTx(
+      db,
+      w.scopeA,
+      seedActor(),
+      (tx) => readEvidenceState(tx, w.scopeA, sent.versionId),
+      READ_ONLY,
+    );
+    expect(state?.status).toBe('pending');
+    expect([...(state?.kinds ?? [])].sort()).toEqual(['purchase_order', 'signed_quote']);
+    expect(state?.documentIds).toContain(doc);
+    expect(await fileRows(w, sent.versionId)).toMatchObject([
+      { documentId: doc, kind: 'purchase_order', reference: 'PO-77', evidenceDate: '2026-12-01' },
+    ]);
+    expect(notify.notifyRole).toHaveBeenCalledWith(
+      expect.anything(),
+      'finance',
+      expect.objectContaining({
+        dedupeKey: `quotation.po_uploaded:${sent.versionId}:${doc}`,
+        title: expect.stringMatching(/uploaded a file for quotation QT-/) as string,
+        link: `/quotations/${sent.quotationId}`,
+      }),
+    );
+  });
+
+  it('accepts without the files the policy wants (as built) and says what is still needed', async () => {
+    const w = await seedWorld();
+    await setPolicy(w, 'purchase_order');
+    const customer = await portalCustomer(w);
+    const sent = await seedQuotation(w, w.partyP, 'sent');
+
+    await expect(respondFor(customer).accept(sent.versionId, key(), SIGNED)).resolves.toMatchObject(
+      {
+        status: 'accepted',
+      },
+    );
+    const view = await serviceFor(customer).get(sent.versionId);
+    expect(view.afterAcceptance).toEqual({ status: 'pending', needs: ['purchase_order'] });
+  });
+
+  it('refuses a file of another quotation with 422 invalid_evidence_document and writes nothing', async () => {
+    const w = await seedWorld();
+    const customer = await portalCustomer(w);
+    const sent = await seedQuotation(w, w.partyP, 'sent');
+    const other = await seedQuotation(w, w.partyP, 'sent');
+    const foreign = await uploadAs(customer, other.versionId);
+    await scan(foreign);
+
+    expect(
+      await failure(
+        respondFor(customer).accept(sent.versionId, key(), {
+          ...SIGNED,
+          evidence: [{ kind: 'purchase_order', documentIds: [foreign] }],
+        }),
+      ),
+    ).toEqual({ status: 422, code: 'invalid_evidence_document' });
+    expect(await acceptanceCount(sent.versionId)).toBe(0);
+    expect(await fileRows(w, sent.versionId)).toEqual([]);
+  });
+
+  it('refuses an infected file with 409 document_infected; also accepts a file still scanning', async () => {
+    const w = await seedWorld();
+    const customer = await portalCustomer(w);
+    const sent = await seedQuotation(w, w.partyP, 'sent');
+    const infected = await uploadAs(customer, sent.versionId, INFECTED_PDF());
+    expect(await scan(infected)).toBe('infected');
+
+    const withFile = (documentId: string) => ({
+      ...SIGNED,
+      evidence: [{ kind: 'purchase_order' as const, documentIds: [documentId] }],
+    });
+    expect(
+      await failure(respondFor(customer).accept(sent.versionId, key(), withFile(infected))),
+    ).toEqual({ status: 409, code: 'document_infected' });
+    expect(await acceptanceCount(sent.versionId)).toBe(0);
+    expect(await fileRows(w, sent.versionId)).toEqual([]);
+
+    // The server takes a file still being scanned; the portal form waits for clean itself (AC-8).
+    const scanning = await uploadAs(customer, sent.versionId);
+    await expect(
+      respondFor(customer).accept(sent.versionId, key(), withFile(scanning)),
+    ).resolves.toMatchObject({ status: 'accepted' });
+    expect(await fileRows(w, sent.versionId)).toMatchObject([{ documentId: scanning }]);
+  });
+
+  it('needs portal.document.upload only when evidence is sent', async () => {
+    const w = await seedWorld();
+    const customer = await portalCustomer(w);
+    const sent = await seedQuotation(w, w.partyP, 'sent');
+    const doc = await uploadAs(customer, sent.versionId);
+    await scan(doc);
+    const noUpload = respondFor(withoutUpload(customer));
+
+    expect(
+      await failure(
+        noUpload.accept(sent.versionId, key(), {
+          ...SIGNED,
+          evidence: [{ kind: 'purchase_order', documentIds: [doc] }],
+        }),
+      ),
+    ).toEqual({ status: 403, code: 'forbidden' });
+    expect(await acceptanceCount(sent.versionId)).toBe(0);
+    expect(await fileRows(w, sent.versionId)).toEqual([]);
+    await expect(noUpload.accept(sent.versionId, key(), SIGNED)).resolves.toMatchObject({
+      status: 'accepted',
+    });
+  });
+});
