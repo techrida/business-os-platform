@@ -287,3 +287,30 @@ describe('expense claim rules', () => {
     });
   });
 });
+
+describe('expense receipts', () => {
+  it('D4 deleting a line deletes its receipts', async () => {
+    const s = await seed();
+    const claimId = await claim(s);
+    const lineId = await line(s, claimId, await category(s));
+    const documentId = await insertRow(s.scope, 'app.documents', {
+      owner_type: 'expense_claim',
+      owner_id: claimId,
+    });
+    const receiptId = await insertRow(s.scope, 'app.expense_claim_receipts', {
+      line_id: lineId,
+      document_id: documentId,
+    });
+
+    await inTx(app, s.scope, (c) =>
+      c.query('DELETE FROM app.expense_claim_lines WHERE id = $1', [lineId]),
+    );
+
+    const receipts = await owner.query('SELECT 1 FROM app.expense_claim_receipts WHERE id = $1', [
+      receiptId,
+    ]);
+    expect(receipts.rowCount).toBe(0);
+    const docs = await owner.query('SELECT 1 FROM app.documents WHERE id = $1', [documentId]);
+    expect(docs.rowCount).toBe(1);
+  });
+});
