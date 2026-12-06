@@ -8,7 +8,11 @@ import {
 } from '@bos/contracts';
 import { z } from 'zod';
 
+import { call, jsonInit, seg } from './api-call';
 import type { Session } from './session';
+
+// Settings > Integrations > API clients (X-S09) on the routes of X-S08. The token passes through in the create
+// answer only: nothing here logs it.
 
 export const ApiClientSchema: z.ZodType<ApiClientDto> = z.object({
   id: z.guid(),
@@ -23,6 +27,8 @@ export const ApiClientSchema: z.ZodType<ApiClientDto> = z.object({
   revokedAt: z.string().nullable(),
 });
 
+const ApiClientListSchema = z.object({ items: z.array(ApiClientSchema) });
+
 export const ApiClientCreatedSchema: z.ZodType<ApiClientCreatedDto> = z.object({
   client: ApiClientSchema,
   clientId: z.string().min(1),
@@ -31,29 +37,33 @@ export const ApiClientCreatedSchema: z.ZodType<ApiClientCreatedDto> = z.object({
   scope: z.string().min(1),
 });
 
-export function listApiClients(session: Session): Promise<ApiClientDto[]> {
-  void session;
-  throw new Error('not implemented');
+/** `GET /v1/api-clients` (needs `integrations.api_clients.read`): every client of the company, unpaged. */
+export async function listApiClients(session: Session): Promise<ApiClientDto[]> {
+  return (await call(session, '/v1/api-clients', ApiClientListSchema)).items;
 }
 
+/** `POST /v1/api-clients` (needs `.write`): the only answer that carries the token. */
 export function createApiClient(
   session: Session,
   body: CreateApiClientBody,
   idempotencyKey: string,
 ): Promise<ApiClientCreatedDto> {
-  void session;
-  void body;
-  void idempotencyKey;
-  throw new Error('not implemented');
+  return call(
+    session,
+    '/v1/api-clients',
+    ApiClientCreatedSchema,
+    jsonInit('POST', body, idempotencyKey),
+  );
 }
 
+/** `POST /v1/api-clients/:id/revoke` (needs `.write`): no body. */
 export function revokeApiClient(
   session: Session,
   id: string,
   idempotencyKey: string,
 ): Promise<ApiClientDto> {
-  void session;
-  void id;
-  void idempotencyKey;
-  throw new Error('not implemented');
+  return call(session, '/v1/api-clients/' + seg(id) + '/revoke', ApiClientSchema, {
+    method: 'POST',
+    headers: { 'idempotency-key': idempotencyKey },
+  });
 }
