@@ -57,6 +57,7 @@ import { RoleCache } from '../../platform/authz/role-cache';
 import { UserDirectory } from '../../platform/authz/user-directory';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { withTx, type Actor, type TxScope } from '../../platform/db/tx';
+import { EventsService } from '../../platform/events/events.service';
 import { canonicalSha256 } from '../../platform/hashing/canonical-json';
 import { exactMatch } from '../../platform/list';
 import { nameIn, personNameMap, personNames } from '../../platform/users/person-names';
@@ -298,6 +299,8 @@ export class ApprovalsService {
     // Optional and last: the worker process (SLA tick) has no AuthzModule, and a hand-built service keeps working.
     // Either way the fallback reads the same live rows, only without the shared cache.
     @Optional() private readonly roleCache: RoleCache = new RoleCache(db),
+    // Optional and last, like roleCache: a hand-built service (the tests) and the worker keep working. EventsService holds no state.
+    @Optional() private readonly events: EventsService = new EventsService(),
   ) {}
 
   /**
@@ -894,6 +897,17 @@ export class ApprovalsService {
         });
         // 7. Tell the document. Same transaction: if it fails, the decision rolls back too.
         await this.subjectOf(request.documentType).onDecided(tx, request.documentId, outcome);
+        // 7b. Tell outside systems (domain event). Same transaction: it commits or rolls back with the decision.
+        await this.events.publish(tx, {
+          type: 'approval.decided',
+          entityId: requestId,
+          payload: {
+            requestId,
+            documentType: request.documentType,
+            documentId: request.documentId,
+            outcome,
+          },
+        });
         decision = {
           documentType: request.documentType,
           documentId: request.documentId,
