@@ -1,10 +1,13 @@
 import { createHash } from 'node:crypto';
 
 import {
+  BUILT_IN_QUOTATION_TEMPLATE_ID,
   CreateDocumentBodySchema,
   DOCUMENT_SETTING_DEFAULTS,
   EMPTY_SNAPSHOT_COMPANY_PROFILE,
   type DocumentStyleSnapshot,
+  builtInQuotationTemplate,
+  type TemplateSnapshot,
 } from '@bos/contracts';
 import { BadRequestException } from '@nestjs/common';
 
@@ -97,6 +100,7 @@ const source = (versionId: string, number = 'QT-2082-0042'): RenderSource => ({
   taxSummary: [{ label: 'VAT', rate: '13.0000', base: '1000.00', tax: '130.00' }],
   issuerLegalName: 'Techrida Pvt. Ltd.',
   documentStyle: null,
+  templateSnapshot: null,
 });
 
 /** A snapshot as the version row would hold it. */
@@ -137,11 +141,15 @@ function setup(
     attemptsAfterFailure?: number;
     /** Claims left by a worker that died, as the store finds them; default none. */
     abandoned?: RenderCandidate[];
+    /** The `template_snapshot` the version row already holds, by version id: set by an earlier render. */
+    templates?: Record<string, unknown>;
   } = {},
 ) {
   const calls: string[] = [];
   // The version rows' document_style: a stateful stand-in for the column, written once like the real store.
   const styles = new Map<string, unknown>(Object.entries(opts.styles ?? {}));
+  // The version rows' template_snapshot, written once like the style.
+  const templates = new Map<string, unknown>(Object.entries(opts.templates ?? {}));
   const claimed = opts.claims ?? {};
   const store: RenderStore = {
     candidates: vi.fn((now: Date, limit: number) => {
@@ -169,6 +177,7 @@ function setup(
       return Promise.resolve({
         ...source(c.versionId, opts.number),
         documentStyle: styles.get(c.versionId) ?? null,
+        templateSnapshot: templates.get(c.versionId) ?? null,
       });
     }),
     saveDocumentStyle: vi.fn(
@@ -176,6 +185,13 @@ function setup(
         calls.push(`style:${c.versionId}`);
         if (!styles.has(c.versionId)) styles.set(c.versionId, style);
         return Promise.resolve(styles.get(c.versionId));
+      },
+    ),
+    templateFor: vi.fn().mockResolvedValue(null),
+    saveTemplateSnapshot: vi.fn(
+      (_tx: DbTransaction, c: RenderCandidate, snapshot: TemplateSnapshot) => {
+        if (!templates.has(c.versionId)) templates.set(c.versionId, snapshot);
+        return Promise.resolve(templates.get(c.versionId));
       },
     ),
     markRendered: vi.fn((_tx: DbTransaction, c: RenderCandidate) => {
@@ -270,6 +286,7 @@ function setup(
     txs,
     settingValues,
     styles,
+    templates,
     logos,
     resolveLogo,
   };
@@ -500,7 +517,7 @@ describe('QuotationRenderSweeper', () => {
 
   describe('the document style frozen with the version', () => {
     const htmlOptions = () =>
-      vi.mocked(renderQuotationHtml).mock.calls.map((call) => call[1] as { snapshot: unknown });
+      vi.mocked(renderQuotationHtml).mock.calls.map((call) => ({ snapshot: call[1]?.snapshot }));
 
     it('captures the style from settings at the first render, stores it, and renders with it', async () => {
       vi.mocked(renderQuotationHtml).mockClear();
@@ -769,6 +786,56 @@ describe('the stale and orphan windows', () => {
     // The retry of a failure follows render-retry.ts (render-retry.test.ts).
     expect(PENDING_STALE_MS).toBe(10 * 60_000);
     expect(ORPHAN_AFTER_MS).toBe(60 * 60_000);
+  });
+
+  describe('the template frozen with the version (C11)', () => {
+    const templateOption = () =>
+      vi.mocked(renderQuotationHtml).mock.calls.map((call) => call[1]?.template);
+    const companyDefault: TemplateSnapshot = {
+      ...builtInQuotationTemplate('ledger', '2026-11-01T05:00:00.000Z'),
+      templateId: '00000000-0000-4000-8000-0000000000d1',
+      name: 'Company default',
+    };
+
+    it('freezes the template once and renders with it', async () => {
+      vi.mocked(renderQuotationHtml).mockClear();
+      const c = candidate(1);
+      const first = setup({ candidates: [c] });
+      vi.mocked(first.store.templateFor).mockResolvedValue(companyDefault);
+      first.settingValues['document.style'] = { layout: 'tinted', primaryColour: '#B45309' };
+      await expect(first.sweeper.sweep()).resolves.toMatchObject({ rendered: 1, failed: 0 });
+      expect(first.store.templateFor).toHaveBeenCalledTimes(1);
+      expect(first.store.saveTemplateSnapshot).toHaveBeenCalledTimes(1);
+      expect(first.templates.get(c.versionId)).toEqual(companyDefault);
+      expect(templateOption()).toEqual([companyDefault]);
+      // R-84: the Settings > Documents layout prints until C12 offers the layout in the editor.
+      const html = first.htmlToPdf.mock.calls[0]?.[0] ?? '';
+      expect(html).toContain('<body class="layout-tinted">');
+      expect(html).not.toContain('layout-ledger');
+
+      // A later render of the same version reads the stored snapshot and asks for nothing.
+      vi.mocked(renderQuotationHtml).mockClear();
+      const again = setup({ candidates: [c], templates: { [c.versionId]: companyDefault } });
+      await expect(again.sweeper.sweep()).resolves.toMatchObject({ rendered: 1, failed: 0 });
+      expect(again.store.templateFor).not.toHaveBeenCalled();
+      expect(again.store.saveTemplateSnapshot).not.toHaveBeenCalled();
+      expect(templateOption()).toEqual([companyDefault]);
+    });
+
+    it('falls back to the built-in template on the style layout', async () => {
+      vi.mocked(renderQuotationHtml).mockClear();
+      const c = candidate(1);
+      const { sweeper, settingValues, store, templates } = setup({ candidates: [c] });
+      settingValues['document.style'] = { layout: 'tinted', primaryColour: '#B45309' };
+      await expect(sweeper.sweep()).resolves.toMatchObject({ rendered: 1, failed: 0 });
+      expect(store.templateFor).toHaveBeenCalledTimes(1);
+      expect(store.saveTemplateSnapshot).toHaveBeenCalledTimes(1);
+      expect(templates.get(c.versionId)).toMatchObject({
+        templateId: BUILT_IN_QUOTATION_TEMPLATE_ID,
+        layout: 'tinted',
+      });
+      expect(templateOption()).toEqual([templates.get(c.versionId)]);
+    });
   });
 });
 
