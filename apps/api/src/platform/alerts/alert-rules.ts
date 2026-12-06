@@ -13,7 +13,12 @@ import { workerHealth } from '../queue/worker-health';
 import { ALERTS_JOB_PREFIX, BACKUP_KINDS, type BackupKind } from './alerts.constants';
 import { OpsGauges } from './alerts.metrics';
 import { AlertsService } from './alerts.service';
-import { AlertsStore, DATABASE_SIZE_SERIES, fileStoreSizeSeries } from './alerts.store';
+import {
+  AlertsStore,
+  DATABASE_SIZE_SERIES,
+  fileStoreSizeSeries,
+  type RestoreDrillLast,
+} from './alerts.store';
 import {
   QUEUE_COUNTS_SOURCE,
   QUEUE_FAILED_WINDOW_SECONDS,
@@ -28,6 +33,8 @@ export const OUTBOX_OLDEST_PENDING_SECONDS = 900;
 /** A dead row counts as "just died" while its last scheduled attempt is younger than this. */
 export const OUTBOX_DEAD_LOOKBACK_SECONDS = 7_200;
 export const BACKUP_STALE_SECONDS = 26 * 3_600;
+/** A drill runs weekly; one that has not finished for this long counts as missing. */
+export const RESTORE_DRILL_STALE_SECONDS = 8 * 86_400;
 export const GROWTH_WINDOW_DAYS = 7;
 export const GROWTH_RATIO = 1.2;
 /** Growth is not judged below this size a week ago: a small base grows 20% from a few uploads. */
@@ -52,6 +59,8 @@ export interface OpsSnapshot {
   /** queue name -> unix seconds since when its waiting count has been above the threshold. Absent when it is not. */
   backlogSince: Readonly<Record<string, number>>;
   backupLastSuccessSeconds: Readonly<Record<BackupKind, number | null>>;
+  /** The last result restore-drill.sh published; null when none was ever published. */
+  restoreDrillLast: RestoreDrillLast | null;
   outbox: Readonly<Record<OutboxStatus, number>>;
   oldestPendingSeconds: number | null;
   recentDead: readonly { id: string; template: string; resendCount: number }[];
@@ -292,6 +301,7 @@ export class AlertRuleEvaluator {
         queues,
         backlogSince,
         backupLastSuccessSeconds,
+        restoreDrillLast: null,
         outbox: reading.outbox,
         oldestPendingSeconds: reading.oldestPendingSeconds,
         recentDead: reading.recentDead,
