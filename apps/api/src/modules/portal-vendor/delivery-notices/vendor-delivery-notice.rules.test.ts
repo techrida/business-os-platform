@@ -47,6 +47,13 @@ describe('vendor delivery notice rules', () => {
     expect(
       noticeProblem({ ...body, documentIds: [body.documentIds[0]!, body.documentIds[0]!] }, TODAY),
     ).toBe('Each file can appear once');
+    // Postgres reads a uuid in any case, so the same id in upper case is the same file.
+    expect(
+      noticeProblem(
+        { ...body, documentIds: [body.documentIds[0]!, body.documentIds[0]!.toUpperCase()] },
+        TODAY,
+      ),
+    ).toBe('Each file can appear once');
     expect(
       noticeProblem(
         { ...body, expectedOn: TODAY, lines: [{ poLineId: LINE, quantity: '1' }] },

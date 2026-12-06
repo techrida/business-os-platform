@@ -39,7 +39,8 @@ vi.mock('@/lib/api.vendor-delivery-notices', () => ({
 }));
 
 const { default: DeliveriesPage } = await import('./page');
-const { submitDeliveryNoticeAction } = await import('./new/actions');
+const { loadOrderLinesAction, submitDeliveryNoticeAction } = await import('./new/actions');
+const { ApiError } = await import('@/lib/api');
 const { VendorNav } = await import('@/components/vendor/vendor-nav');
 
 const notice = (id: string, status: 'submitted' | 'received', vendorReference: string) => ({
@@ -126,5 +127,17 @@ describe('vendor deliveries pages', () => {
     expect(hrefs(renderToStaticMarkup(<VendorNav capability="read_only" />))).not.toContain(
       '/vendor/deliveries',
     );
+  });
+
+  it('a failed line lookup says so, and never looks like an order with no lines', async () => {
+    m.getVendorDeliveryOrderLines.mockRejectedValueOnce(new ApiError(503, 'down', undefined));
+    const failed = await loadOrderLinesAction(PO);
+    expect(failed.lines).toEqual([]);
+    expect('error' in failed && failed.error).toBe(
+      'We could not load the lines of this order. Choose it again to try once more.',
+    );
+
+    m.getVendorDeliveryOrderLines.mockResolvedValueOnce({ purchaseOrderId: PO, lines: [] });
+    expect(await loadOrderLinesAction(PO)).toEqual({ lines: [] });
   });
 });
