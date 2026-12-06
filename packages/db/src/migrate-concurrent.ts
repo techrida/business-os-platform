@@ -78,15 +78,44 @@ export function readConcurrentIndexes(folder: string): ConcurrentIndex[] {
  * Runs each index file outside any transaction, under a session advisory lock, with a session lock timeout. Drops an
  * invalid index of the same name first. Returns how many files ran.
  */
-export function runConcurrentIndexes(
+export async function runConcurrentIndexes(
   pool: Pool,
   folder: string,
   lockTimeoutMs: number,
 ): Promise<number> {
-  void pool;
-  void folder;
-  void lockTimeoutMs;
-  return Promise.reject(new Error('not implemented'));
+  const indexes = readConcurrentIndexes(folder);
+  if (indexes.length === 0) return 0;
+  const client = await pool.connect();
+  try {
+    // Session level: there is no transaction to scope it. The finally below resets it before the client goes back.
+    await client.query("SELECT set_config('lock_timeout', $1, false)", [`${lockTimeoutMs}ms`]);
+    await client.query('SELECT pg_advisory_lock(hashtext($1))', [CONCURRENT_LOCK_KEY]);
+    for (const index of indexes) {
+      try {
+        const { rows } = await client.query<{ indisvalid: boolean }>(
+          'SELECT i.indisvalid FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = $1 AND c.relname = $2',
+          [index.schema, index.name],
+        );
+        // A failed concurrent build leaves an invalid index that IF NOT EXISTS would skip forever.
+        // Both names passed the strict patterns above, so they are safe to place in the text.
+        if (rows[0]?.indisvalid === false) {
+          await client.query(`DROP INDEX CONCURRENTLY IF EXISTS ${index.schema}.${index.name}`);
+        }
+        await client.query(index.sql);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'unknown error';
+        throw new Error(`concurrent index ${index.file} failed: ${message}`);
+      }
+    }
+    return indexes.length;
+  } finally {
+    // Best effort: a broken connection drops its session lock and setting on its own.
+    await client
+      .query('SELECT pg_advisory_unlock(hashtext($1))', [CONCURRENT_LOCK_KEY])
+      .catch(() => undefined);
+    await client.query('RESET lock_timeout').catch(() => undefined);
+    client.release();
+  }
 }
 
 /**
