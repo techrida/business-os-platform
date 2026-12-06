@@ -556,4 +556,27 @@ describe('who may', () => {
     );
     expect(context?.documents.map((d) => d.documentId)).toEqual([clean.documentId]);
   });
+
+  it('R-54 the approval context returns the record under RLS for its tenant and nothing for another', async () => {
+    const prId = await emergencyDraft();
+    await requests.submit(prId, undefined, randomUUID());
+    const head: Principal = {
+      ...principalNow(),
+      userId: U.head,
+      zitadelUserId: `z-${U.head}`,
+      departmentId: dept,
+      level: 'head',
+      grants: new Map<Permission, AccessScope>([['procurement.pr.read', 'department']]),
+    };
+    const scopedDb = drizzle({ client: tenantScopedPool(appPool) });
+    // ApprovalsService.contextOf turns a failed read into "no context", so a thrown read counts as nothing. The
+    // subject keeps scope A's own tenant filter; only the tenant set on the connection changes, so an empty answer
+    // comes from the database's policy, not from the query's WHERE.
+    const contextWithTenantSet = (tenantId: string) =>
+      runWithTenantScope(tenantId, () =>
+        new PurchaseRequestSubject().context(scopedDb, scopeA, { documentId: prId }, head),
+      ).catch(() => null);
+    expect(await contextWithTenantSet(scopeA.tenantId)).not.toBeNull();
+    expect(await contextWithTenantSet(randomUUID())).toBeNull();
+  });
 });
