@@ -960,6 +960,13 @@
       "when": 1783000000185,
       "tag": "0239_portal_avatar_permission",
       "breakpoints": true
+    },
+    {
+      "idx": 300,
+      "version": "7",
+      "when": 1783000001300,
+      "tag": "0300_tenant_rls_helpers",
+      "breakpoints": true
     }
   ]
 }

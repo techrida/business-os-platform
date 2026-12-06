@@ -25,6 +25,15 @@ export {
   type TenancyViolation,
 } from './check-tenancy.js';
 export {
+  RLS_PENDING,
+  RLS_POLICY_NAME,
+  assertRls,
+  checkRls,
+  describeRlsViolations,
+  type RlsOptions,
+  type RlsViolation,
+} from './check-rls.js';
+export {
   scoped,
   type CounterpartyKind,
   type CounterpartyTable,
