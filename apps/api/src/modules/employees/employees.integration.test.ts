@@ -138,7 +138,7 @@ async function insertEmployee(
 /** Status, code and message of a refused call. */
 async function refusal(
   run: () => Promise<unknown>,
-): Promise<{ status: number; code?: string; message?: string }> {
+): Promise<{ status: number; code?: string | undefined; message?: string | undefined }> {
   try {
     await run();
   } catch (error) {
