@@ -257,6 +257,12 @@ async function post(
   });
 }
 
+/** A fresh tenant with two plain accounts `a` and `b`. */
+async function twoAccounts(): Promise<{ scope: Scope; a: string; b: string }> {
+  const scope = await newScope();
+  return { scope, a: await insertAccount(scope), b: await insertAccount(scope) };
+}
+
 beforeAll(async () => {
   testDb = await createTestDatabase();
   const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
@@ -324,5 +330,15 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       });
     expect(await count(scopeB)).toBe(0);
     expect(await count(scopeA)).toBe(1);
+  });
+
+  it('posts a balanced journal of two lines', async () => {
+    const { scope, a, b } = await twoAccounts();
+    const journal = await post(scope, [dr(a, '100.00'), cr(b, '100.00')]);
+    const { rows } = await owner.query<{ n: number }>(
+      'SELECT count(*)::int AS n FROM app.journal_lines WHERE journal_id = $1',
+      [journal],
+    );
+    expect(rows[0]?.n).toBe(2);
   });
 });
