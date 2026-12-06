@@ -418,7 +418,8 @@ async function decide(
 beforeAll(async () => {
   testDb = await createTestDatabase();
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 10 });
+  // The no-RLS test role: the services read outside a request here, where row-level security shows no row (X-T06).
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 10 });
   appPool.on('error', () => undefined);
   db = drizzle({ client: appPool });
   audit = new AuditService(db);

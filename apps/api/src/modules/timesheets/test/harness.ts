@@ -116,7 +116,8 @@ const grantsOf = (role: RoleKey, overrides: GrantOverrides = {}) => {
 
 export async function setUp(connect: Connect): Promise<Harness> {
   const testDb = await createTestDatabase();
-  const { pool: appPool, db, end } = connect(testDb.appBypassUrl);
+  // The no-RLS test role: the tests read and seed outside a request, where row-level security shows no row (X-T06).
+  const { pool: appPool, db, end } = connect(testDb.appNoRlsUrl);
   const tenant = await createTenantWithEntity(appPool);
   const scope: TxScope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
 

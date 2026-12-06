@@ -46,6 +46,7 @@ const DATE = '2026-08-17';
 
 let testDb: TestDatabase;
 let appPool: Pool;
+let systemPool: Pool;
 let db: Db;
 let sweeper: GlPostSweeper;
 const ledger = new LedgerService();
@@ -221,10 +222,12 @@ const sweep = () => sweeper.process({ name: 'gl.post.sweep' } as never);
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 10 });
+  appPool = new Pool({ connectionString: testDb.appUrl, max: 10 });
   appPool.on('error', () => undefined);
   db = drizzle({ client: appPool });
-  const tenants = new TenantRunner(db);
+  systemPool = new Pool({ connectionString: testDb.systemUrl, max: 1 });
+  // forEachTenant lists tenants on SYSTEM_DB, as the API wires it: under row-level security bos_app sees none (X-T06).
+  const tenants = new TenantRunner(db, drizzle({ client: systemPool }));
   const notify = new NotifyService(db, {} as CoreConfig, new NoDirectory(), {} as Queue);
   const poster = new GlPosterService(
     tenants,
@@ -239,6 +242,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await appPool?.end();
+  await systemPool?.end();
   await testDb?.drop();
 });
 
