@@ -107,6 +107,9 @@ describe('ackRefusal', () => {
     expect(
       ackRefusal(refusal('version_superseded', 'A newer version exists.'), IDEM)?.error,
     ).toBe('This order changed. Please answer again.');
+    expect(ackRefusal(refusal('version_superseded', 'A newer version exists.'), IDEM)?.reload).toBe(
+      true,
+    );
     expect(
       ackRefusal(refusal('conflict', 'This purchase order version has already been answered.'), IDEM)
         ?.error,
