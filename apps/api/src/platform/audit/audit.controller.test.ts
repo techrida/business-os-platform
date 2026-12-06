@@ -7,7 +7,6 @@
 import {
   type AuditEventDto,
   AuditEventDtoSchema,
-  PERMISSIONS,
   type Permission,
   type Scope,
 } from '@bos/contracts';
@@ -359,5 +358,32 @@ describe('POST /v1/audit/exports: one lazy transaction, CSV headers, truncated f
       BadRequestException,
     );
     expect(fakeAudit.exportCsv).not.toHaveBeenCalled();
+  });
+});
+
+describe('the three read routes filter with the approval types read with their rows', () => {
+  const R1 = '00000000-0000-4000-8000-000000000011';
+  const step = (): AuditEventDto => ({ ...event('approval_steps'), after: { request_id: R1 } });
+
+  it('shows an approval step whose request type is known and allowed, on list, history and detail', async () => {
+    principalNow = staff(['audit.read']);
+    const s = step();
+    const approvalTypes = new Map([[R1, 'quotation']]);
+    fakeAudit.page.mockResolvedValue({ items: [s], nextCursor: null, approvalTypes });
+    await expect(controller.list({ order: 'desc' })).resolves.toEqual({ items: [s], nextCursor: null });
+    await expect(
+      controller.history({ entityType: 'approval_steps', entityId: 's1' }),
+    ).resolves.toEqual({ items: [s], nextCursor: null });
+    fakeAudit.getEvent.mockResolvedValue({ event: s, approvalTypes });
+    await expect(controller.event('7')).resolves.toEqual(s);
+  });
+
+  it('withholds the step when the service read no type for its request', async () => {
+    principalNow = staff(['audit.read']);
+    const s = step();
+    fakeAudit.page.mockResolvedValue({ items: [s], nextCursor: null, approvalTypes: new Map() });
+    await expect(controller.list({ order: 'desc' })).resolves.toEqual({ items: [], nextCursor: null });
+    fakeAudit.getEvent.mockResolvedValue({ event: s, approvalTypes: new Map() });
+    await expect(controller.event('7')).rejects.toBeInstanceOf(NotFoundException);
   });
 });
