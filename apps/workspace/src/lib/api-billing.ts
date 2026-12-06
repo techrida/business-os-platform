@@ -47,6 +47,8 @@ import { infectedFileMessage } from './infected-file';
 import { readMoneyTotals } from './money-totals';
 import { currencyNotEnabledText } from './kernel-ui';
 import type { Session } from './session';
+import { readBody } from './api';
+import { seg } from './api-call';
 
 /**
  * Typed calls from the workspace to the P3 sales-order and invoice endpoints, plus the words for
@@ -75,19 +77,6 @@ import type { Session } from './session';
 
 /** The Idempotency-Key the next try sends: kept after an unknown outcome or the in-progress 409, new after a final answer. */
 export const keyAfterFailure = nextKey;
-
-async function readBody(res: Response): Promise<unknown> {
-  const text = await res.text();
-  if (text === '') return undefined;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-}
-
-/** One path segment from a caller-supplied id: encoded, so `../` can never climb out of the route. */
-const seg = (id: string): string => encodeURIComponent(id);
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9-]{8,64}$/;

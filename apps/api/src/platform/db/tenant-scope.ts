@@ -45,7 +45,8 @@ export function resolveTenantScope(): TenantScopeDecision {
   }
   if (tenantId !== undefined) return { kind: 'tenant', tenantId };
   if (currentCorrelationId() !== undefined) return { kind: 'missing' };
-  return { kind: 'pass' }; // X-T05 changes this branch to 'missing'.
+  // The worker, start-up code and scripts must name a tenant (runWithTenantScope) or a reason (runUnscoped).
+  return { kind: 'missing' };
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

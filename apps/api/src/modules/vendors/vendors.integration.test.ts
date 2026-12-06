@@ -139,7 +139,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 6 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 6 });
   db = drizzle({ client: appPool });
 
   const tenant = await createTenantWithEntity(appPool);
@@ -1111,6 +1111,64 @@ describe('contacts', () => {
     expect((await api().delete(`/v1/vendors/${other.id}/contacts/${a.body.id}`)).status).toBe(404);
     expect((await api().delete(`/v1/vendors/${v.id}/contacts/${a.body.id}`)).status).toBe(204);
     expect((await api().get(`/v1/vendors/${v.id}/contacts`)).body).toHaveLength(1);
+  });
+});
+
+describe('primary contact', () => {
+  const primaryChanges = (vendorId: string) =>
+    rowOf<{ before: unknown; after: unknown; meta: unknown }>(
+      `SELECT before, after, meta FROM audit.audit_events
+        WHERE tenant_id = $1 AND entity_type = 'vendor' AND entity_id = $2
+          AND action = 'vendor.contact.primary_changed'
+        ORDER BY occurred_at`,
+      [tenantId, vendorId],
+    );
+
+  it('making another contact primary is audited', async () => {
+    const v = await newVendor();
+    as('procurement', 'procurement');
+    const a = await post(`/v1/vendors/${v.id}/contacts`, { name: 'Sita Rai', country: 'NP' });
+    const b = await post(`/v1/vendors/${v.id}/contacts`, { name: 'Ram Karki', country: 'NP' });
+    expect(a.body.isPrimary).toBe(true);
+
+    const swap = await api()
+      .patch(`/v1/vendors/${v.id}/contacts/${b.body.id}`)
+      .send({ expectedVersion: 1, isPrimary: true });
+    expect(swap.status, JSON.stringify(swap.body)).toBe(200);
+
+    expect(await primaryChanges(v.id)).toEqual([
+      {
+        before: { contactId: a.body.id },
+        after: { contactId: b.body.id },
+        meta: { reason: 'made_primary' },
+      },
+    ]);
+  });
+
+  it('deleting the primary contact makes the oldest remaining one primary', async () => {
+    const v = await newVendor();
+    as('procurement', 'procurement');
+    const first = await post(`/v1/vendors/${v.id}/contacts`, { name: 'First', country: 'NP' });
+    const second = await post(`/v1/vendors/${v.id}/contacts`, { name: 'Second', country: 'NP' });
+    await post(`/v1/vendors/${v.id}/contacts`, { name: 'Third', country: 'NP' });
+    expect(first.body.isPrimary).toBe(true);
+
+    expect((await api().delete(`/v1/vendors/${v.id}/contacts/${first.body.id}`)).status).toBe(204);
+
+    const list = await api().get(`/v1/vendors/${v.id}/contacts`);
+    expect(
+      list.body.map((c: { name: string; isPrimary: boolean }) => [c.name, c.isPrimary]),
+    ).toEqual([
+      ['Second', true],
+      ['Third', false],
+    ]);
+    expect(await primaryChanges(v.id)).toEqual([
+      {
+        before: { contactId: first.body.id },
+        after: { contactId: second.body.id },
+        meta: { reason: 'primary_deleted' },
+      },
+    ]);
   });
 });
 

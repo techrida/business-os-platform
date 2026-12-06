@@ -52,6 +52,7 @@ describe('VendorNav links', () => {
       '/vendor',
       '/vendor/purchase-orders',
       '/vendor/bills',
+      '/vendor/deliveries',
       '/vendor/rfqs',
       '/vendor/bank-account',
     ]);

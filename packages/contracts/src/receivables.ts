@@ -5,8 +5,12 @@
 import { z } from 'zod';
 
 import { InvoiceKindSchema, SettlementStatusSchema } from './invoicing.js';
+import { DEFAULT_ROWS, MAX_ROWS } from './list-query.js';
 import { CurrencySchema, DecimalString, NprSnapshotSchema } from './money.js';
 import { NonNegativeDecimalString } from './quotations.js';
+
+import { PAYMENT_STATUSES, PAYMENT_METHODS } from './constants/receivables.js';
+export { PAYMENT_STATUSES, PAYMENT_METHODS } from './constants/receivables.js';
 
 const isoDateTime = z.iso.datetime({ offset: true });
 const isoDate = z.iso.date();
@@ -24,13 +28,6 @@ export type PositiveDecimalString = z.infer<typeof PositiveDecimalString>;
 // Statuses and vocabularies
 // ---------------------------------------------------------------------------------------------
 
-export const PAYMENT_STATUSES = [
-  'submitted',
-  'verified',
-  'rejected',
-  'withdrawn',
-  'reversed',
-] as const;
 export const PaymentStatusSchema = z.enum(PAYMENT_STATUSES);
 export type PaymentStatus = z.infer<typeof PaymentStatusSchema>;
 
@@ -43,7 +40,6 @@ export const PAYMENT_TRANSITIONS: Readonly<Record<PaymentStatus, readonly Paymen
   reversed: [],
 };
 
-export const PAYMENT_METHODS = ['bank_transfer', 'qr', 'wire', 'cheque', 'cash'] as const;
 export const PaymentMethodSchema = z.enum(PAYMENT_METHODS);
 export type PaymentMethod = z.infer<typeof PaymentMethodSchema>;
 
@@ -54,10 +50,34 @@ export type PaymentChannel = z.infer<typeof PaymentChannelSchema>;
 // The settlement states live in invoicing.ts (an invoice list row carries one); re-exported here, where they began.
 export { SETTLEMENT_STATUSES, SettlementStatusSchema, type SettlementStatus } from './invoicing.js';
 
-/** Aging buckets by days past due, counted from Kathmandu "today". `current` is not yet due. */
-export const AGING_BUCKETS = ['current', 'd1_30', 'd31_60', 'd61_90', 'd91_plus'] as const;
+/** Aging bands by days past due, counted from the Kathmandu as-of date. `current` is not yet due. */
+export const AGING_BUCKETS = [
+  'current',
+  'd1_15',
+  'd16_30',
+  'd31_60',
+  'd61_90',
+  'd91_plus',
+] as const;
 export const AgingBucketSchema = z.enum(AGING_BUCKETS);
 export type AgingBucket = z.infer<typeof AgingBucketSchema>;
+
+/** How the aging rows are grouped. `currency` gives the customer rows, sorted by currency first. */
+export const AGING_GROUP_BY = ['customer', 'project', 'currency'] as const;
+export const AgingGroupBySchema = z.enum(AGING_GROUP_BY);
+export type AgingGroupBy = z.infer<typeof AgingGroupBySchema>;
+
+/** `GET /v1/receivables/aging` query. `asOf` defaults to the Kathmandu today; a later day is 400 `as_of_in_future`. */
+export const ArAgingQuerySchema = z.strictObject({
+  groupBy: AgingGroupBySchema.default('customer'),
+  asOf: isoDate.optional(),
+  q: z.string().trim().max(100).optional(),
+  customer: z.guid().optional(),
+  currency: CurrencySchema.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(MAX_ROWS).default(DEFAULT_ROWS),
+});
+export type ArAgingQuery = z.infer<typeof ArAgingQuerySchema>;
 
 // ---------------------------------------------------------------------------------------------
 // DTOs
@@ -95,10 +115,16 @@ export const PaymentDtoSchema = z
     verifiedBy: z.guid().nullable(),
     verifiedAt: isoDateTime.nullable(),
     rejectionReason: z.string().nullable(),
+    /** The customer may see the rejection reason (C18). */
+    rejectionReasonShared: z.boolean().default(false),
+    /** Switch outbound.payment_notices as it is now, for the reject dialog (C18). */
+    paymentNoticesOn: z.boolean().default(false),
     /** Receipt number RCPT-2083/84-00001, set when verified. */
     number: z.string().min(1).max(40).nullable(),
     fiscalYear: z.string().min(1).nullable(),
     proofDocumentIds: z.array(z.guid()),
+    /** Invoices the customer said this payment is for, by number (C18). */
+    intendedInvoices: z.array(z.object({ id: z.guid(), number: z.string().min(1) })).default([]),
     /** The credit not yet allocated to an invoice (the customer's advance), derived from allocations. */
     unallocatedAmount: NonNegativeDecimalString,
     can: PaymentCapabilitiesSchema.optional(),
@@ -111,6 +137,9 @@ export const PaymentDtoSchema = z
       ctx.addIssue({ code: 'custom', path: [path], message });
     if (p.status === 'rejected' && !p.rejectionReason) {
       fail('rejectionReason', 'a rejection needs a reason');
+    }
+    if (p.rejectionReasonShared && p.status !== 'rejected') {
+      fail('rejectionReasonShared', 'only a rejected payment shares its reason');
     }
     if ((p.status === 'verified' || p.status === 'reversed') !== (p.number !== null)) {
       fail('number', 'a receipt number exists exactly when the payment is verified or reversed');
@@ -137,8 +166,9 @@ export type PaymentListItem = z.infer<typeof PaymentListItemSchema>;
 
 /**
  * One of the customer's own payments as the portal shows it (`GET /v1/portal/payments`; plan U13). A strict whitelist
- * of eight fields: the staff DTOs carry the submitter, verifier, NPR value, withholding, rejection reason and version,
- * and none of them may reach a customer. `number` is the receipt number, set once Finance has verified the payment.
+ * of nine fields: the staff DTOs carry the submitter, verifier, NPR value, withholding and version, and none of them
+ * may reach a customer. `number` is the receipt number, set once Finance has verified the payment. `rejectionReason`
+ * is set only for a rejection recorded while outbound.payment_notices was on (C18); otherwise null.
  */
 export const PortalPaymentListItemSchema = z.strictObject({
   id: z.guid(),
@@ -149,6 +179,7 @@ export const PortalPaymentListItemSchema = z.strictObject({
   amount: DecimalString,
   receivedOn: isoDate,
   bankReference: z.string().nullable(),
+  rejectionReason: z.string().nullable(),
 });
 export type PortalPaymentListItem = z.infer<typeof PortalPaymentListItemSchema>;
 
@@ -217,7 +248,8 @@ export type CustomerAdvance = z.infer<typeof CustomerAdvanceSchema>;
 
 const AgingBucketsSchema = z.strictObject({
   current: DecimalString,
-  d1_30: DecimalString,
+  d1_15: DecimalString,
+  d16_30: DecimalString,
   d31_60: DecimalString,
   d61_90: DecimalString,
   d91_plus: DecimalString,
@@ -247,12 +279,20 @@ export const ArAgingRowSchema = z.object({
    */
   openPromiseDate: isoDate.nullable(),
   openPromiseInvoice: AgingInvoiceRefSchema.nullable(),
+  /** The project of the invoices in this row; both null for the "No project" group and outside `groupBy=project`. */
+  projectId: z.guid().nullable(),
+  projectName: z.string().min(1).nullable(),
+  /** True when an invoice in this row has an open hold (filled by C24; false until then). */
+  hasOpenHold: z.boolean(),
+  /** How many missed promises to pay are on this row's still-open invoices. */
+  missedPromises: z.number().int().min(0),
 });
 export type ArAgingRow = z.infer<typeof ArAgingRowSchema>;
 
 /** The aging report as of one Kathmandu date. Currencies are never added together. */
 export const ArAgingReportSchema = z.object({
   asOf: isoDate,
+  groupBy: AgingGroupBySchema,
   rows: z.array(ArAgingRowSchema),
   totals: z.array(
     z.object({ currency: CurrencySchema, buckets: AgingBucketsSchema, totalOpen: DecimalString }),
@@ -274,6 +314,8 @@ const paymentFields = {
   bankReference: text(100).optional(),
   /** Proof is required: a payment without a bank slip or receipt cannot be verified. */
   proofDocumentIds: z.array(z.guid()).min(1).max(10),
+  /** Invoices the customer says this payment is for (C18): a hint for Finance, never an allocation. */
+  intendedInvoiceIds: z.array(z.guid()).max(50).default([]),
 };
 
 const withholdingChecks = (

@@ -52,6 +52,17 @@ describe('the payables purchase order pickers', () => {
     expect(service.forPaymentRequest).toHaveBeenCalledWith({ vendorId: VENDOR, limit: 100 });
   });
 
+  it('passes the order-number search to the service and drops a one-letter search', async () => {
+    const { service, controller } = setup();
+    await controller.billable({ vendorId: VENDOR, q: ' PO-7 ' });
+    expect(service.billable).toHaveBeenLastCalledWith({ vendorId: VENDOR, q: 'PO-7', limit: 100 });
+    await controller.billable({ q: 'P' });
+    const query = service.billable.mock.lastCall?.[0] as { q?: string } | undefined;
+    expect(query).toBeDefined();
+    expect(query?.q).toBeUndefined();
+    expect(() => controller.billable({ q: 'x'.repeat(101) })).toThrow(BadRequestException);
+  });
+
   it('is a 400 for a vendor that is not an id, a limit out of range or an unknown key', () => {
     const { service, controller } = setup();
     expect(() => controller.billable({ vendorId: 'nope' })).toThrow(BadRequestException);

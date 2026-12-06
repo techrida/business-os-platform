@@ -40,6 +40,8 @@ export interface Principal {
    * level rows of the membership's level (RoleCache.grantsFor).
    */
   grants: ReadonlyMap<Permission, AccessScope>;
+  /** Set for an API client: what it may do comes from its api_clients row, never from roles (X-S08). */
+  machine?: { apiClientId: string; permissionKeys: readonly Permission[] };
 }
 
 /**

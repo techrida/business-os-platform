@@ -105,6 +105,12 @@ describe('defaultText', () => {
     expect(defaultText('entity.pan_vat_no')).toBe('none');
   });
 
+  it('describes the default schedule per sale kind', () => {
+    expect(defaultText('sales.default_schedule_by_kind')).toMatch(
+      /^Goods: Advance 100%; Services: Advance 60%/,
+    );
+  });
+
   it('keeps a long default short enough for a tooltip', () => {
     for (const key of SETTING_KEYS) expect(defaultText(key).length, key).toBeLessThanOrEqual(90);
   });

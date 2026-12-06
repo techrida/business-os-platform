@@ -308,4 +308,6 @@ export const FINANCE_SETTINGS: readonly SettingsEntry[] = [
 ];
 
 export const FINANCE_QUICK_ACTIONS: readonly QuickActionEntry[] = [];
-export const FINANCE_INBOX_TYPES: readonly InboxTypeEntry[] = [];
+export const FINANCE_INBOX_TYPES: readonly InboxTypeEntry[] = [
+  { documentType: 'gl_rule_set', label: 'Posting rules', chip: 'Ledger' },
+];

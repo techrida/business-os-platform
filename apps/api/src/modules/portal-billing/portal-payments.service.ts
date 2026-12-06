@@ -9,9 +9,11 @@
 // - a submit outside the default entity is refused with the same 403 as a non-customer, so no payment lands in an
 //   entity the list would never show;
 // - the answers are built field by field and parsed with the strict PortalPaymentListItemSchema: the staff PaymentDto
-//   (submitter, verifier, NPR value, withholding, rejection reason, version) never reaches the customer.
+//   (submitter, verifier, NPR value, withholding, version) never reaches the customer; the rejection reason is shown
+//   only when the reject stamped it shared (C18, outbound.payment_notices).
 import {
   PortalPaymentListItemSchema,
+  type PortalListQuery,
   type PortalPaymentListItem,
   type PortalSubmitPaymentBody,
 } from '@bos/contracts';
@@ -21,7 +23,7 @@ import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
 
 import type { Principal } from '../../platform/authz/principal';
 import { DB, type Db } from '../../platform/db/db.module';
-import type { TxScope } from '../../platform/db/tx';
+import { READ_ONLY, withTx, type TxScope } from '../../platform/db/tx';
 import { PaymentsService } from '../payments/payments.service';
 import { assertCustomerCaller, PortalCaller, PortalTxActor } from '../portal/portal.caller';
 
@@ -35,6 +37,8 @@ export function toPortalPayment(p: {
   amount: string;
   receivedOn: string;
   bankReference: string | null;
+  rejectionReason: string | null;
+  rejectionReasonShared: boolean;
 }): PortalPaymentListItem {
   return PortalPaymentListItemSchema.parse({
     id: p.id,
@@ -45,6 +49,7 @@ export function toPortalPayment(p: {
     amount: p.amount,
     receivedOn: p.receivedOn,
     bankReference: p.bankReference,
+    rejectionReason: p.rejectionReasonShared ? p.rejectionReason : null,
   });
 }
 
@@ -57,24 +62,43 @@ export class PortalPaymentsService {
     private readonly staffPayments: PaymentsService,
   ) {}
 
-  /** The caller's own payments, newest first. Empty outside the tenant's default entity. */
-  async list(): Promise<PortalPaymentListItem[]> {
+  /**
+   * One page of the caller's own payments, newest first, and the number of all of them. Empty outside the tenant's
+   * default entity. Both reads run in one read-only tenant transaction (R-07).
+   */
+  async list(query: PortalListQuery): Promise<{ rows: PortalPaymentListItem[]; total: number }> {
     const p = this.customer();
-    const rows = await this.db
-      .select({
-        id: payments.id,
-        status: payments.status,
-        number: payments.number,
-        method: payments.method,
-        currency: payments.currency,
-        amount: payments.amount,
-        receivedOn: payments.receivedOn,
-        bankReference: payments.bankReference,
-      })
-      .from(payments)
-      .where(visibleTo(p))
-      .orderBy(desc(payments.createdAt), desc(payments.id));
-    return rows.map(toPortalPayment);
+    return withTx(
+      this.db,
+      scopeOf(p),
+      this.txActor.current(),
+      async (tx) => {
+        const rows = await tx
+          .select({
+            id: payments.id,
+            status: payments.status,
+            number: payments.number,
+            method: payments.method,
+            currency: payments.currency,
+            amount: payments.amount,
+            receivedOn: payments.receivedOn,
+            bankReference: payments.bankReference,
+            rejectionReason: payments.rejectionReason,
+            rejectionReasonShared: payments.rejectionReasonShared,
+          })
+          .from(payments)
+          .where(and(eq(payments.tenantId, p.tenantId), visibleTo(p)))
+          .orderBy(desc(payments.createdAt), desc(payments.id))
+          .limit(query.limit)
+          .offset((query.page - 1) * query.limit);
+        const [count] = await tx
+          .select({ n: sql<number>`count(*)::int` })
+          .from(payments)
+          .where(and(eq(payments.tenantId, p.tenantId), visibleTo(p)));
+        return { rows: rows.map(toPortalPayment), total: count?.n ?? 0 };
+      },
+      READ_ONLY,
+    );
   }
 
   /**

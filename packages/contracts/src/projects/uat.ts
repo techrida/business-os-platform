@@ -7,6 +7,8 @@ import { z } from 'zod';
 import { DecimalString } from '../money.js';
 import { P5ExpectedVersionSchema, P5ReasonSchema, p5DateTime, p5Id } from './common.js';
 
+export { hasBlockingObservation } from '../constants/projects-uat.js';
+
 export const UAT_SESSION_STATUSES = [
   'draft',
   'sent_to_customer',
@@ -66,24 +68,6 @@ export const UatObservationDtoSchema = z.strictObject({
   createdAt: p5DateTime,
 });
 export type UatObservationDto = z.infer<typeof UatObservationDtoSchema>;
-
-/**
- * Whether any critical observation still blocks closure and billing: one that is open, or marked waived without
- * naming the approval of its waiver. The database lets an observation be waived only by an approved waiver of its
- * session that lists it (uat_observations_waiver), so a waived row read from it always names one.
- */
-export function hasBlockingObservation(
-  observations: readonly Pick<
-    UatObservationDto,
-    'severity' | 'status' | 'waiverApprovalRequestId'
-  >[],
-): boolean {
-  return observations.some(
-    (o) =>
-      o.severity === 'critical' &&
-      (o.status === 'open' || (o.status === 'waived' && o.waiverApprovalRequestId === null)),
-  );
-}
 
 /**
  * The customer's sign-off (US-215): accept, accept with observations, or reject. Rejecting or accepting with

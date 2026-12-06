@@ -106,10 +106,12 @@ interface Verify {
 
 /** audit.verify_chain as bos_app, for the current UTC month unless a month is given. */
 async function verify(tenantId: string, month?: string): Promise<Verify> {
-  const { rows } = await app.query<Verify>(
-    `SELECT ok, "rows", first_bad_seq
-       FROM audit.verify_chain($1, coalesce($2::date, (now() AT TIME ZONE 'UTC')::date))`,
-    [tenantId, month ?? null],
+  const { rows } = await inTx(app, { 'bos.tenant_id': tenantId }, (c) =>
+    c.query<Verify>(
+      `SELECT ok, "rows", first_bad_seq
+         FROM audit.verify_chain($1, coalesce($2::date, (now() AT TIME ZONE 'UTC')::date))`,
+      [tenantId, month ?? null],
+    ),
   );
   const result = rows[0];
   if (result === undefined) throw new Error('verify_chain returned no row');
@@ -125,7 +127,7 @@ beforeAll(async () => {
   superuser = new Pool({ connectionString: testDb.adminUrl, max: 2 });
 
   owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  app = new Pool({ connectionString: testDb.appUrl, max: 20 });
+  app = new Pool({ connectionString: testDb.appBypassUrl, max: 20 });
 });
 
 afterAll(async () => {
@@ -173,9 +175,11 @@ describe('privileges', () => {
     const id = await record(scope, 'approval.approved', { step: 1 });
     expect(id).toMatch(/^\d+$/);
 
-    const { rows } = await app.query<{ id: string; action: string; after: unknown }>(
-      'SELECT id, action, after FROM audit.read_events($1, $2, $3, $4, NULL, NULL, NULL, 10)',
-      [scope.tenantId, scope.organizationId, 'test', 'entity-1'],
+    const { rows } = await inTx(app, settingsFor(scope), (c) =>
+      c.query<{ id: string; action: string; after: unknown }>(
+        'SELECT id, action, after FROM audit.read_events($1, $2, $3, $4, NULL, NULL, NULL, 10)',
+        [scope.tenantId, scope.organizationId, 'test', 'entity-1'],
+      ),
     );
     expect(rows).toEqual([{ id, action: 'approval.approved', after: { step: 1 } }]);
   });
@@ -409,12 +413,11 @@ describe('seal', () => {
     last_seq: string | null;
   }
 
-  /** audit.seal as bos_app (proves the GRANT). It writes no event, so it needs no bos.* settings. */
+  /** audit.seal as bos_app (proves the GRANT), in a transaction that sets the tenant (R-08). It writes no event. */
   async function seal(tenantId: string, month: string): Promise<SealResult> {
-    const { rows } = await app.query<SealResult>('SELECT * FROM audit.seal($1, $2::date)', [
-      tenantId,
-      month,
-    ]);
+    const { rows } = await inTx(app, { 'bos.tenant_id': tenantId }, (c) =>
+      c.query<SealResult>('SELECT * FROM audit.seal($1, $2::date)', [tenantId, month]),
+    );
     const result = rows[0];
     if (result === undefined) throw new Error('audit.seal returned no row');
     return result;
@@ -455,7 +458,8 @@ describe('seal', () => {
     const last = events[1];
 
     // The job's work list includes the tenant for that month.
-    const { rows: tenants } = await app.query<{ t: string }>(
+    // The work list is owner-only since X-T06 (R-08).
+    const { rows: tenants } = await owner.query<{ t: string }>(
       'SELECT t FROM audit.tenants_with_rows($1::date) AS t',
       [month],
     );
@@ -518,10 +522,12 @@ describe('audit hardening (0008)', () => {
 
   /** verify_chain with the reason column 0008 added, as bos_app. */
   async function verifyFull(tenantId: string, month?: string): Promise<VerifyFull> {
-    const { rows } = await app.query<VerifyFull>(
-      `SELECT ok, "rows", first_bad_seq, reason
-         FROM audit.verify_chain($1, coalesce($2::date, (now() AT TIME ZONE 'UTC')::date))`,
-      [tenantId, month ?? null],
+    const { rows } = await inTx(app, { 'bos.tenant_id': tenantId }, (c) =>
+      c.query<VerifyFull>(
+        `SELECT ok, "rows", first_bad_seq, reason
+           FROM audit.verify_chain($1, coalesce($2::date, (now() AT TIME ZONE 'UTC')::date))`,
+        [tenantId, month ?? null],
+      ),
     );
     const result = rows[0];
     if (result === undefined) throw new Error('verify_chain returned no row');
@@ -549,7 +555,9 @@ describe('audit hardening (0008)', () => {
   }
 
   const sealAsApp = (tenantId: string, month: string) =>
-    app.query('SELECT * FROM audit.seal($1, $2::date)', [tenantId, month]);
+    inTx(app, { 'bos.tenant_id': tenantId }, (c) =>
+      c.query('SELECT * FROM audit.seal($1, $2::date)', [tenantId, month]),
+    );
 
   it('R4: never forks a month: a late owner append after a newer month lands in the newest month', async () => {
     const scope = newScope();
@@ -777,27 +785,29 @@ describe('privileges after 0008 (R16)', () => {
     }
   });
 
-  it('R16: still lets bos_app call each of the five intended audit functions', async () => {
+  it('R16: still lets bos_app call each intended audit function', async () => {
     const scope = newScope();
     await expect(record(scope)).resolves.toMatch(/^\d+$/);
     await expect(
-      app.query('SELECT id FROM audit.read_events($1, NULL, NULL, NULL, NULL, NULL, NULL, 10)', [
-        scope.tenantId,
-      ]),
+      inTx(app, settingsFor(scope), (c) =>
+        c.query('SELECT id FROM audit.read_events($1, NULL, NULL, NULL, NULL, NULL, NULL, 10)', [
+          scope.tenantId,
+        ]),
+      ),
     ).resolves.toMatchObject({ rowCount: 1 });
     await expect(
-      app.query(`SELECT ok FROM audit.verify_chain($1, (now() AT TIME ZONE 'UTC')::date)`, [
-        scope.tenantId,
-      ]),
+      inTx(app, settingsFor(scope), (c) =>
+        c.query(`SELECT ok FROM audit.verify_chain($1, (now() AT TIME ZONE 'UTC')::date)`, [
+          scope.tenantId,
+        ]),
+      ),
     ).resolves.toMatchObject({ rows: [{ ok: true }] });
     // A closed month with no rows: nothing to seal, and nothing written.
     await expect(
-      app.query(`SELECT sealed FROM audit.seal($1, date '2020-01-01')`, [scope.tenantId]),
+      inTx(app, settingsFor(scope), (c) =>
+        c.query(`SELECT sealed FROM audit.seal($1, date '2020-01-01')`, [scope.tenantId]),
+      ),
     ).resolves.toMatchObject({ rows: [{ sealed: false }] });
-    const { rows: tenants } = await app.query<{ t: string }>(
-      `SELECT t FROM audit.tenants_with_rows((now() AT TIME ZONE 'UTC')::date) AS t`,
-    );
-    expect(tenants.map((r) => r.t)).toContain(scope.tenantId);
   });
 
   it('reads distinct user actors for the transaction tenant, organization, entity and actions', async () => {
@@ -837,7 +847,6 @@ describe('privileges after 0008 (R16)', () => {
       'record',
       'seal',
       'search_events',
-      'tenants_with_rows',
       'verify_chain',
     ]);
     expect(rows.filter((r) => r.public)).toEqual([]);

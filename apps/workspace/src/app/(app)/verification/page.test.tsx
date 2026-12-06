@@ -103,3 +103,15 @@ it('names customer and vendor cases from the list, without reading any customer'
   expect(text).not.toContain(CUSTOMER_PARTY);
   expect(text).not.toContain(VENDOR_PARTY);
 });
+
+// payables#2 (guard): the count line says how many cases match in all (the list's total), not the page's length.
+it('shows how many cases match in all, not how many this page holds', async () => {
+  mocks.listVerificationCasePage.mockResolvedValue({
+    items: [kase({ n: 1 }), kase({ n: 2 })],
+    total: 61,
+  });
+  expect((await render()).replace(/<[^>]*>/g, ' ')).toContain('Showing 2 of 61 cases');
+
+  mocks.listVerificationCasePage.mockResolvedValue({ items: [kase({ n: 1 })], total: 1 });
+  expect((await render()).replace(/<[^>]*>/g, ' ')).toContain('1 case');
+});

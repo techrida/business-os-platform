@@ -829,6 +829,32 @@ describe('inbox', () => {
     api.listBillSubmissionsPage.mockRejectedValue(apiError(403, 'forbidden'));
     expect(await inbox()).toContain('You cannot open the inbox');
   });
+
+  it('says a bill exists without its details when the caller may not open it', async () => {
+    const hiddenBill = {
+      kind: 'bill',
+      id: BILL,
+      number: null,
+      vendorInvoiceNo: 'INV-001',
+      status: 'hidden',
+      amount: null,
+      currency: null,
+      at: '2026-11-08T05:45:00.000Z',
+      readable: false,
+    };
+    const notice = 'A vendor bill has arrived. Your roles do not include opening it.';
+    api.listBillSubmissionsPage.mockResolvedValue(
+      page([{ ...submission, duplicates: [hiddenBill] }]),
+    );
+    const out = await inbox();
+    expect(out).toContain('Duplicate invoice number');
+    expect(out).toContain(notice);
+
+    api.listBillSubmissionsPage.mockResolvedValue(
+      page([{ ...submission, duplicates: [{ ...hiddenBill, readable: true }] }]),
+    );
+    expect(await inbox()).not.toContain(notice);
+  });
 });
 
 describe('bill-entry withholding registry', () => {

@@ -240,7 +240,8 @@ export default async function NewBillPage({
           </p>
         ) : orders.length >= ORDER_PICKER_LIMIT ? (
           <p className={styles.note}>
-            Showing the newest {ORDER_PICKER_LIMIT} purchase orders that can be billed.
+            Showing the newest {ORDER_PICKER_LIMIT} purchase orders that can be billed. Type an
+            order number to find an older one.
           </p>
         ) : null}
       </>
@@ -281,6 +282,8 @@ export default async function NewBillPage({
             // More vendors than the page lists: the picker asks the server as the user types.
             searchVendors: vendorCount > 100,
             orders,
+            // The list stopped at the limit: the order picker asks the server as the user types.
+            searchOrders: orders.length >= ORDER_PICKER_LIMIT,
             // The invoice date starts at today in Kathmandu (the tenant's calendar), and stays editable.
             today: todayInKathmandu(),
             ...(standaloneOrder

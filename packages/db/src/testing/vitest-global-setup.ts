@@ -8,12 +8,13 @@ import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import { Pool } from 'pg';
 
 import { runMigrations } from '../migrate.js';
-import { SYSTEM_ROLE_SELECT_TABLES } from '../system-role.js';
+import { SYSTEM_ROLE_SELECT_COLUMNS, SYSTEM_ROLE_SELECT_TABLES } from '../system-role.js';
 
 import {
   ENV_PG_URI,
   ENV_TEMPLATE_BASE,
   ENV_TEMPLATE_MIGRATED,
+  TEST_APP_BYPASS_PASSWORD,
   TEST_APP_PASSWORD,
   TEST_OWNER_PASSWORD,
   TEST_SYSTEM_PASSWORD,
@@ -53,6 +54,11 @@ export default async function setup(): Promise<() => Promise<void>> {
     try {
       await admin.query(`CREATE ROLE bos_owner LOGIN PASSWORD '${TEST_OWNER_PASSWORD}'`);
       await admin.query(`CREATE ROLE bos_app LOGIN PASSWORD '${TEST_APP_PASSWORD}'`);
+      // Test-only: the app role's rights without row-level security, for integration tests that call services
+      // outside a request (section 15 item 2 of the X-T06 spec). Never created outside the test cluster.
+      await admin.query(
+        `CREATE ROLE bos_app_bypass LOGIN BYPASSRLS PASSWORD '${TEST_APP_BYPASS_PASSWORD}' IN ROLE bos_app`,
+      );
       await admin.query(
         `CREATE ROLE bos_system LOGIN BYPASSRLS PASSWORD '${TEST_SYSTEM_PASSWORD}'`,
       );
@@ -96,6 +102,9 @@ export default async function setup(): Promise<() => Promise<void>> {
       await migratedAdmin.query('GRANT USAGE ON SCHEMA app TO bos_system');
       for (const table of SYSTEM_ROLE_SELECT_TABLES) {
         await migratedAdmin.query(`GRANT SELECT ON ${table} TO bos_system`);
+      }
+      for (const [table, columns] of Object.entries(SYSTEM_ROLE_SELECT_COLUMNS)) {
+        await migratedAdmin.query(`GRANT SELECT (${columns.join(', ')}) ON ${table} TO bos_system`);
       }
     } finally {
       await migratedAdmin.end();

@@ -22,6 +22,7 @@ import {
   approvalSteps,
   createDepartment,
   createParty,
+  createPortalUser,
   createStaffUser,
   createTenantWithEntity,
   purchaseRequests,
@@ -34,11 +35,14 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../../platform/audit/audit.service';
+import type { UserDirectory } from '../../../platform/authz/user-directory';
+import type { CoreConfig } from '../../../platform/config/config';
 import type { AuthzService } from '../../../platform/authz/authz.service';
 import { can } from '../../../platform/authz/can';
 import type { Principal } from '../../../platform/authz/principal';
 import type { Db, DbTransaction } from '../../../platform/db/db.module';
 import { systemActor, withTx, type TxScope } from '../../../platform/db/tx';
+import { NotifyService } from '../../../platform/notify/notify.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
 import { ApprovalsAdminService } from '../../approvals/admin.service';
 import { asSecondPerson, SKIP_LIVE_PUBLISHER_CHECK } from '../../../../test/support/second-person';
@@ -50,6 +54,7 @@ import {
 } from '../receipts/emergency-review';
 import { ReceiptsService } from '../receipts/receipts.service';
 import { quotationLineAmounts } from '../sourcing/sourcing.rules';
+import { VendorNoticesService } from '../vendor-notices.service';
 import { PoAmendmentSubject } from './po-amendment.subject';
 import { PO_ISSUE_ACTION, PO_READ_ONLY_ACTIONS } from './po-read-access';
 import { PO_AMENDMENT_DOCUMENT_TYPE, PO_AMENDMENT_WORKFLOW_SPEC } from './purchase-order.rules';
@@ -70,6 +75,10 @@ let scopeB: TxScope;
 let approvals: ApprovalsService;
 let audit: AuditService;
 let service: PurchaseOrdersService;
+/** Vendor emails (S02) with a real NotifyService; the setup's amendment subject holds it. */
+let vendorNotices: VendorNoticesService;
+/** The service with in-app notices and vendor emails. */
+let emailingPo: PurchaseOrdersService;
 let receiptsService: ReceiptsService;
 let deptA = '';
 let deptB = '';
@@ -144,6 +153,17 @@ const exec = (scope: TxScope, q: ReturnType<typeof sql>) =>
   withTx(db, scope, systemActor('test'), (tx) => tx.execute(q));
 const read = <T>(fn: (tx: DbTransaction) => Promise<T>) =>
   withTx(db, scopeA, systemActor('test'), fn);
+/** Writes the next version of "Emails to vendors" for entity A, as an administrator saving the switch would. */
+const setVendorEmails = (on: boolean) =>
+  exec(
+    scopeA,
+    sql`INSERT INTO app.settings (tenant_id, organization_id, key, version, value)
+        SELECT ${scopeA.tenantId}, ${scopeA.organizationId}, 'outbound.vendor_emails',
+               coalesce(max(version), 0) + 1, ${JSON.stringify(on)}::jsonb
+          FROM app.settings
+         WHERE tenant_id = ${scopeA.tenantId} AND organization_id = ${scopeA.organizationId}
+           AND key = 'outbound.vendor_emails'`,
+  );
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
@@ -153,7 +173,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 8 });
   db = drizzle({ client: appPool });
 
   const tenant = await createTenantWithEntity(appPool);
@@ -208,7 +228,21 @@ beforeAll(async () => {
 
   approvals = new ApprovalsService(db, audit, notify, directory, caller, () => now);
   const renderNudge = new PurchaseOrderRenderNudge(renderQueue as unknown as Queue);
-  approvals.registerSubject(new PoAmendmentSubject(audit, approvals, () => now, renderNudge));
+  vendorNotices = new VendorNoticesService(
+    new NotifyService(
+      db,
+      {
+        WORKSPACE_PUBLIC_URL: 'https://app.example.test',
+        PORTAL_PUBLIC_URL: 'https://portal.example.test',
+      } as CoreConfig,
+      {} as UserDirectory,
+      { add: vi.fn(() => Promise.resolve()) } as unknown as Queue,
+    ),
+    audit,
+  );
+  approvals.registerSubject(
+    new PoAmendmentSubject(audit, approvals, () => now, renderNudge, vendorNotices),
+  );
   approvals.registerSubject(new EmergencyReviewSubject(audit, approvals));
   service = new PurchaseOrdersService(
     db,
@@ -218,6 +252,17 @@ beforeAll(async () => {
     () => now,
     undefined,
     renderNudge,
+  );
+  emailingPo = new PurchaseOrdersService(
+    db,
+    approvals,
+    audit,
+    caller,
+    () => now,
+    notify,
+    undefined,
+    new NumberingService(),
+    vendorNotices,
   );
   receiptsService = new ReceiptsService(
     db,
@@ -236,8 +281,10 @@ afterAll(async () => {
   await testDb?.drop();
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks();
+  // Vendor emails on for each test; a test that needs them off writes the next version.
+  await setVendorEmails(true);
   resetRoles();
   current.scope = null;
   current.grants = null;
@@ -348,6 +395,39 @@ async function draftPo(
                 'pcs', ${quantity}, ${unitPrice}, ${vatCode}, ${a.gross}, ${a.taxAmount}, ${a.lineTotal})`,
   );
   return { id, prId, lineId };
+}
+
+/** A portal user of the vendor (through its IdP org); returns its email. */
+async function portalUserOf(vendorId: string): Promise<string> {
+  const { rows } = await ownerPool.query<{ id: string }>(
+    'SELECT id FROM app.idp_orgs WHERE party_id = $1',
+    [vendorId],
+  );
+  const { userId } = await createPortalUser(appPool, {
+    tenantId: scopeA.tenantId,
+    idpOrgId: rows[0]!.id,
+  });
+  const user = await ownerPool.query<{ email: string }>(
+    'SELECT email FROM app.users WHERE id = $1',
+    [userId],
+  );
+  return user.rows[0]!.email;
+}
+
+interface PoOutboxRow {
+  to_email: string;
+  dedupe_key: string;
+  template: string;
+  body_text: string;
+}
+
+async function poOutboxOf(poId: string): Promise<PoOutboxRow[]> {
+  const { rows } = await ownerPool.query<PoOutboxRow>(
+    `SELECT to_email, dedupe_key, template, body_text FROM app.outbox
+      WHERE dedupe_key LIKE $1 ORDER BY dedupe_key`,
+    [`purchase_order:${poId}:issued_email:%`],
+  );
+  return rows;
 }
 
 async function issued(opts: Parameters<typeof draftPo>[0] = {}) {
@@ -482,13 +562,14 @@ describe('issue', () => {
     expect(await service.versions(po.id)).toHaveLength(1);
   });
 
-  it('tells the requester in the app that their order was issued, once, with no email', async () => {
-    const notifying = new PurchaseOrdersService(db, approvals, audit, caller, () => now, notify);
-    const po = await draftPo();
+  it("tells the requester in the app that their order was issued, once, and emails the vendor's portal user once", async () => {
+    const vendorId = await vendor('approved', { accountIn: [scopeA, scopeB] });
+    const email = await portalUserOf(vendorId);
+    const po = await draftPo({ vendorId });
     notify.notifyUser.mockClear();
     const key = randomUUID();
-    const dto = await notifying.issue(po.id, key);
-    await notifying.issue(po.id, key);
+    const dto = await emailingPo.issue(po.id, key);
+    await emailingPo.issue(po.id, key);
     expect(notify.notifyUser.mock.calls.map((c) => (c as unknown[])[1])).toEqual([
       {
         userId: U.req,
@@ -498,6 +579,11 @@ describe('issue', () => {
         dedupeKey: `purchase_order:${po.id}:issued`,
       },
     ]);
+    const rows = await poOutboxOf(po.id);
+    expect(rows.map((r) => [r.template, r.dedupe_key, r.to_email])).toEqual([
+      ['procurement.po_issued', `purchase_order:${po.id}:issued_email:1:user:${email}`, email],
+    ]);
+    expect(rows[0]!.body_text).toContain(`/vendor/purchase-orders/${po.id}`);
   });
 });
 
@@ -871,6 +957,100 @@ describe('review of an emergency purchase after receipt (F1-Q41)', () => {
 });
 
 // ---------------------------------------------------------------------------------------- versions
+
+describe('terms and conditions, and the remaining value (S04)', () => {
+  const termsOfVersion = async (poId: string, version: number) => {
+    const v = (await service.versions(poId)).find((x) => x.version === version);
+    return (v?.snapshot as { purchaseOrder?: { termsText?: unknown } } | undefined)?.purchaseOrder
+      ?.termsText;
+  };
+
+  it('issues with the terms given and freezes them in version 1', async () => {
+    const po = await draftPo();
+    await service.issue(po.id, randomUUID(), { termsText: '  Deliver to Teku.  ' });
+    expect((await service.get(po.id)).termsText).toBe('Deliver to Teku.');
+    expect(await termsOfVersion(po.id, 1)).toBe('Deliver to Teku.');
+  });
+
+  it('prefills a draft with the default terms and issues with them', async () => {
+    const withDefaults = new PurchaseOrdersService(
+      db,
+      approvals,
+      audit,
+      caller,
+      () => now,
+      undefined,
+      undefined,
+      new NumberingService(),
+      undefined,
+      {
+        get: (_s: TxScope, k: string) =>
+          Promise.resolve(k === 'procurement.po_default_terms' ? 'Standard terms' : undefined),
+      } as never,
+    );
+    const draft = await draftPo();
+    expect((await withDefaults.get(draft.id)).termsText).toBe('Standard terms');
+    await withDefaults.issue(draft.id, randomUUID());
+    expect(await termsOfVersion(draft.id, 1)).toBe('Standard terms');
+    const other = await draftPo();
+    expect((await service.get(other.id)).termsText).toBeNull();
+  });
+
+  it('sends a change of the terms text alone for approval and writes it on approval', async () => {
+    const po = await issued();
+    const r = await service.amend(
+      po.id,
+      { reason, lines: [], termsText: 'New terms' },
+      randomUUID(),
+    );
+    expect(r.outcome).toBe('pending_approval');
+    expect((await approvals.get(r.approvalRequestId!)).snapshot).toMatchObject({
+      approvalReasons: ['terms_text_change'],
+    });
+    await decide(U.acct, 'accountant', r.approvalRequestId!);
+    await decide(U.fin, 'finance', r.approvalRequestId!);
+    expect(await service.get(po.id)).toMatchObject({ currentVersion: 2, termsText: 'New terms' });
+    expect(await termsOfVersion(po.id, 2)).toBe('New terms');
+
+    const same = await httpErrorOf(
+      service.amend(po.id, { reason, lines: [], termsText: 'New terms' }, randomUUID()),
+    );
+    expect(same.getStatus()).toBe(422);
+    expect(codeOf(same)).toBe('PO_AMENDMENT_INVALID');
+  });
+
+  it('keeps the terms when an amendment does not name them', async () => {
+    const po = await draftPo();
+    await service.issue(po.id, randomUUID(), { termsText: 'Keep me' });
+    const r = await service.amend(
+      po.id,
+      { reason, lines: [{ poLineId: po.lineId, unitPrice: '70000.00' }] },
+      randomUUID(),
+    );
+    expect(r.outcome).toBe('applied');
+    expect(await termsOfVersion(po.id, 2)).toBe('Keep me');
+  });
+
+  it('shows the remaining value after a part receipt and after a short-close', async () => {
+    const po = await issued({ quantity: '5', unitPrice: '100.00' });
+    expect((await service.get(po.id)).remaining).toEqual({
+      currency: 'NPR',
+      orderedTotal: '565.00',
+      receivedValue: '0.00',
+      remainingValue: '565.00',
+    });
+    await receive(po, '2');
+    expect((await service.get(po.id)).remaining).toMatchObject({
+      receivedValue: '226.00',
+      remainingValue: '339.00',
+    });
+    await service.shortClose(po.id, { reason: 'Vendor out of stock' }, randomUUID());
+    expect((await service.get(po.id)).remaining).toMatchObject({
+      receivedValue: '226.00',
+      remainingValue: '0.00',
+    });
+  });
+});
 
 describe('versions are immutable', () => {
   it('refuses UPDATE and DELETE of a version row', async () => {
@@ -1273,6 +1453,7 @@ describe('an approver opens the order they approve, read-only, the detail only (
       startsAt: new Date(now.getTime() - 3_600_000),
       endsAt: new Date(now.getTime() + 3_600_000),
       documentType: null,
+      reason: 'Covering leave',
     });
 
     // The deputy holds no role in the directory: only the delegation puts the review in their inbox.
@@ -1465,16 +1646,16 @@ describe("names on an amendment's approval (U18 #3)", () => {
 // ---------------------------------------------------------------------------------------- render on commit (S3)
 
 describe('render on commit (S3): each new version enqueues its render once it commits', () => {
-  it('issue enqueues one purchase-order.render.one job for version 1, keyed by the order and version', async () => {
+  it('issue enqueues one document.render.one job for version 1, keyed by the order and version', async () => {
     const po = await draftPo();
     renderQueue.add.mockClear();
     await service.issue(po.id, randomUUID());
     expect(renderQueue.add).toHaveBeenCalledTimes(1);
     expect(renderQueue.add).toHaveBeenCalledWith(
-      'purchase-order.render.one',
-      { ...scopeA, id: po.id },
+      'document.render.one',
+      { kind: 'purchase_order', ...scopeA, id: po.id },
       {
-        jobId: `purchase-order.render.one-${po.id}-v1`,
+        jobId: `document.render.one-${po.id}-v1`,
         removeOnComplete: true,
         removeOnFail: true,
       },
@@ -1489,7 +1670,7 @@ describe('render on commit (S3): each new version enqueues its render once it co
       { reason, lines: [{ poLineId: po.lineId, unitPrice: '71681.42' }] },
       randomUUID(),
     );
-    expect(renderJobIds()).toEqual([`purchase-order.render.one-${po.id}-v2`]);
+    expect(renderJobIds()).toEqual([`document.render.one-${po.id}-v2`]);
   });
 
   it('an amendment waiting for approval enqueues nothing until the last approval commits', async () => {
@@ -1505,7 +1686,7 @@ describe('render on commit (S3): each new version enqueues its render once it co
     await decide(U.fin, 'finance', requestId);
     expect(renderJobIds()).toEqual([]);
     await decide(U.mgmt, 'management', requestId);
-    expect(renderJobIds()).toEqual([`purchase-order.render.one-${po.id}-v2`]);
+    expect(renderJobIds()).toEqual([`document.render.one-${po.id}-v2`]);
   });
 
   it('a rejected amendment enqueues nothing', async () => {
@@ -1519,5 +1700,95 @@ describe('render on commit (S3): each new version enqueues its render once it co
     expect(r.outcome).toBe('pending_approval');
     await decide(U.acct, 'accountant', r.approvalRequestId!, 'reject');
     expect(renderJobIds()).toEqual([]);
+  });
+});
+
+// ------------------------------------------------------------------------------------------ vendor emails (S02)
+
+describe('vendor emails on a purchase order', () => {
+  it('the order detail says the issue email went out', async () => {
+    const vendorId = await vendor('approved', { accountIn: [scopeA, scopeB] });
+    await portalUserOf(vendorId);
+    const po = await draftPo({ vendorId });
+    await emailingPo.issue(po.id, randomUUID());
+
+    const detail = await emailingPo.get(po.id);
+    expect(detail.emailNotice).toMatchObject({
+      template: 'procurement.po_issued',
+      recipientCount: 1,
+      usedPrimaryContact: false,
+      switchedOff: false,
+    });
+    expect(detail.emailNotice!.sentAt).not.toBeNull();
+  });
+
+  it('an amendment applied at once emails version 2', async () => {
+    const vendorId = await vendor('approved', { accountIn: [scopeA, scopeB] });
+    const email = await portalUserOf(vendorId);
+    const po = await draftPo({ vendorId });
+    await emailingPo.issue(po.id, randomUUID());
+
+    const r = await emailingPo.amend(
+      po.id,
+      { reason, lines: [{ poLineId: po.lineId, unitPrice: '71681.42' }] },
+      randomUUID(),
+    );
+
+    expect(r.outcome).toBe('applied');
+    const amended = (await poOutboxOf(po.id)).filter(
+      (x) => x.template === 'procurement.po_amended',
+    );
+    expect(amended.map((x) => x.dedupe_key)).toEqual([
+      `purchase_order:${po.id}:issued_email:2:user:${email}`,
+    ]);
+  });
+
+  it('an approved amendment emails the approved version', async () => {
+    const vendorId = await vendor('approved', { accountIn: [scopeA, scopeB] });
+    const email = await portalUserOf(vendorId);
+    const po = await draftPo({ vendorId });
+    await emailingPo.issue(po.id, randomUUID());
+    const r = await emailingPo.amend(
+      po.id,
+      { reason, lines: [{ poLineId: po.lineId, unitPrice: '87610.62' }] },
+      randomUUID(),
+    );
+    expect(r.outcome).toBe('pending_approval');
+    expect(
+      (await poOutboxOf(po.id)).filter((x) => x.template === 'procurement.po_amended'),
+    ).toEqual([]);
+
+    await decide(U.acct, 'accountant', r.approvalRequestId!);
+    await decide(U.fin, 'finance', r.approvalRequestId!);
+
+    const amended = (await poOutboxOf(po.id)).filter(
+      (x) => x.template === 'procurement.po_amended',
+    );
+    expect(amended.map((x) => x.dedupe_key)).toEqual([
+      `purchase_order:${po.id}:issued_email:2:user:${email}`,
+    ]);
+    expect(amended[0]!.body_text).toContain(`/vendor/purchase-orders/${po.id}`);
+  });
+
+  it('with Emails to vendors switched off the order emails nobody, and the event is still published', async () => {
+    await setVendorEmails(false);
+    const vendorId = await vendor('approved', { accountIn: [scopeA, scopeB] });
+    await portalUserOf(vendorId);
+    const po = await draftPo({ vendorId });
+
+    await emailingPo.issue(po.id, randomUUID());
+
+    expect(await poOutboxOf(po.id)).toEqual([]);
+    const { rows } = await ownerPool.query<{ type: string; payload: { versionNo: number } }>(
+      'SELECT type, payload FROM app.domain_events WHERE entity_id = $1',
+      [po.id],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ type: 'purchase_order.issued', payload: { versionNo: 1 } });
+    expect((await emailingPo.get(po.id)).emailNotice).toMatchObject({
+      sentAt: null,
+      recipientCount: 0,
+      switchedOff: true,
+    });
   });
 });

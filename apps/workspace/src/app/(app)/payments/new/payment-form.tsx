@@ -1,12 +1,7 @@
 'use client';
 
-import {
-  CURRENCIES,
-  type Currency,
-  MONEY_LIMITS,
-  PAYMENT_METHODS,
-  type PaymentMethod,
-} from '@bos/contracts';
+import type { Currency, PaymentMethod } from '@bos/contracts';
+import { CURRENCIES, MONEY_LIMITS, PAYMENT_METHODS } from '@bos/contracts/constants';
 import { amountInWords, Dec, postedAmount } from '@bos/locale';
 import {
   type FormEvent,

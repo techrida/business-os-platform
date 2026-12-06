@@ -8,6 +8,8 @@ import '@/styles/tokens.css';
 import '@/styles/token-overrides.css';
 import '@fontsource-variable/outfit';
 import '@/styles/globals.css';
+// The same file the font's @font-face rule loads; the bundler gives its URL, so the preload and the CSS fetch match.
+import outfitLatin from '@fontsource-variable/outfit/files/outfit-latin-wght-normal.woff2';
 
 import { WorkspaceToaster } from '@/components/ui/toast';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -21,6 +23,16 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" data-theme={BOS_LIGHT_ONLY ? 'light' : undefined}>
+      <head>
+        {/* Start the Latin font with the HTML instead of after the stylesheet is parsed. */}
+        <link
+          rel="preload"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
+          href={outfitLatin}
+        />
+      </head>
       <body>
         <TooltipProvider>{children}</TooltipProvider>
         <WorkspaceToaster />

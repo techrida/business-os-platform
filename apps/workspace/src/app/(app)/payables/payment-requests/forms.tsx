@@ -1,6 +1,7 @@
 'use client';
 
-import { CURRENCIES, type CompanyBankAccount, type Currency } from '@bos/contracts';
+import type { CompanyBankAccount, Currency } from '@bos/contracts';
+import { CURRENCIES } from '@bos/contracts/constants';
 import { amountInWords } from '@bos/locale';
 import Link from 'next/link';
 import { useActionState, useEffect, useId, useRef, useState } from 'react';

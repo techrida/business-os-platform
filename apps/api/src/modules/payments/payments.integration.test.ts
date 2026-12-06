@@ -38,6 +38,7 @@ import type { Principal } from '../../platform/authz/can';
 import type { AuthzService } from '../../platform/authz/authz.service';
 import { type Db } from '../../platform/db/db.module';
 import { type Actor, type TxScope, systemActor, withTx } from '../../platform/db/tx';
+import type { NotifyService } from '../../platform/notify/notify.service';
 import { MoneyService } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import type { SettingsService } from '../../platform/settings/settings.service';
@@ -132,6 +133,7 @@ async function submit(w: World, over: Partial<SubmitPaymentBody> = {}) {
     method: 'bank_transfer',
     receivedOn: '2026-11-08',
     proofDocumentIds: over.proofDocumentIds ?? [await proof(w)],
+    intendedInvoiceIds: [],
     ...over,
   };
   return service.submit(w.scope, w.recorder, body, 'staff', randomUUID());
@@ -193,11 +195,16 @@ beforeAll(async () => {
   const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
   await bosAdmin.end();
 
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 12 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 12 });
   appPool.on('error', () => undefined);
   db = drizzle({ client: appPool });
   const settings = { get: () => Promise.resolve(7) } as unknown as SettingsService;
   const authz = { assert: () => undefined } as unknown as AuthzService;
+  const notifyStub = {
+    notifyUser: () => Promise.resolve(),
+    notifyEmail: () => Promise.resolve(),
+    nudge: () => Promise.resolve(),
+  } as unknown as NotifyService;
   service = new PaymentsService(
     db,
     authz,
@@ -205,6 +212,7 @@ beforeAll(async () => {
     new NumberingService(),
     new AuditService(db),
     ledger,
+    notifyStub,
     () => NOW,
   );
 }, 180_000);
@@ -562,6 +570,7 @@ describe('replayed answers carry the current caller’s can flags', () => {
       method: 'bank_transfer',
       receivedOn: '2026-11-08',
       proofDocumentIds: [await proof(w)],
+      intendedInvoiceIds: [],
     };
     const key = randomUUID();
     const record = () => service.submit(w.scope, w.recorder, body, 'staff', key);

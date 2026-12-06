@@ -9,6 +9,12 @@ import { formatPartyPhoneForPrint, PhoneLabelSchema, phoneProblem } from './phon
 import { CURRENCIES, type Currency } from './money.js';
 import { richTextSchema } from './rich-text.js';
 
+export {
+  DOCUMENT_LAYOUT_LABELS,
+  DEFAULT_NUMBER_SYSTEMS,
+  TERM_PRESET_KIND_LABELS,
+} from './constants/document-style.js';
+
 const text = (max: number) => z.string().trim().min(1).max(max);
 
 // ---------------------------------------------------------------------------------------------
@@ -19,14 +25,6 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 export const DOCUMENT_LAYOUTS = ['banded', 'duo-cards', 'ledger', 'side-labels', 'tinted'] as const;
 export const DocumentLayoutSchema = z.enum(DOCUMENT_LAYOUTS);
 export type DocumentLayout = z.infer<typeof DocumentLayoutSchema>;
-
-export const DOCUMENT_LAYOUT_LABELS: Record<DocumentLayout, { name: string; hint: string }> = {
-  banded: { name: 'Banded', hint: 'Colour band across the top, details beside the client' },
-  'duo-cards': { name: 'Two cards', hint: 'From and To in side-by-side cards' },
-  ledger: { name: 'Ledger', hint: 'Bordered table with boxed totals' },
-  'side-labels': { name: 'Side labels', hint: 'Labelled blocks down the left edge' },
-  tinted: { name: 'Tinted header', hint: 'Soft tinted header and totals' },
-};
 
 export const HexColourSchema = z
   .string()
@@ -162,13 +160,6 @@ export const NumberSystemsSchema = z.strictObject(
   >,
 );
 export type NumberSystemsSetting = z.infer<typeof NumberSystemsSchema>;
-
-/** NPR and INR write lakh/crore; USD writes thousand/million: what the app did before the setting existed. */
-export const DEFAULT_NUMBER_SYSTEMS: NumberSystemsSetting = {
-  NPR: 'south_asian',
-  INR: 'south_asian',
-  USD: 'international',
-};
 
 /** The date patterns for customer-facing documents. Mirrors `CustomerDateFormat` in @bos/locale. */
 export const DATE_FORMAT_VALUES = [
@@ -432,15 +423,6 @@ export const TERM_PRESET_KINDS = [
 ] as const;
 export const TermPresetKindSchema = z.enum(TERM_PRESET_KINDS);
 export type TermPresetKind = z.infer<typeof TermPresetKindSchema>;
-
-export const TERM_PRESET_KIND_LABELS: Record<TermPresetKind, string> = {
-  payment_terms: 'Payment terms',
-  terms_conditions: 'Terms and conditions',
-  scope: 'Scope',
-  assumptions: 'Assumptions',
-  exclusions: 'Exclusions',
-  delivery_timeline: 'Delivery timeline',
-};
 
 export const TermPresetSchema = z.strictObject({
   id: z.guid(),

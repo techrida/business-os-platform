@@ -6,7 +6,6 @@
 import {
   AllocatePaymentBodySchema,
   type AllocationDto,
-  type ArAgingReport,
   CurrencySchema,
   type CustomerAdvance,
   DeallocateBodySchema,
@@ -101,13 +100,6 @@ export class ReceivablesController {
     private readonly receivables: ReceivablesService,
     private readonly caller: ReceivablesCaller,
   ) {}
-
-  /** 200 with the aging report of the acting entity as of Kathmandu today. */
-  @Get('aging')
-  @Can('ar.read')
-  aging(): Promise<ArAgingReport> {
-    return this.receivables.aging(this.caller.current().scope);
-  }
 
   /** 200 with the customer's issued invoices and debit notes; `?open=true` and `?currency=` narrow it (400 if bad). */
   @Get('customers/:id/statement')
