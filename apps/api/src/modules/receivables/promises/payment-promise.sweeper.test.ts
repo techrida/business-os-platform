@@ -14,6 +14,7 @@ import {
   type PromiseStore,
   type RunInTx,
 } from './payment-promise.sweeper';
+import { fakeTenantRunner } from '../../../platform/db/test/fake-tenant-runner';
 
 const TX = { marker: 'tx' } as unknown as DbTransaction;
 /** 2026-11-20 12:00 in Kathmandu is 06:15 UTC. */
@@ -258,7 +259,10 @@ describe('PaymentPromiseSweeper', () => {
 describe('PaymentPromiseProcessor', () => {
   it('runs the sweep for its job and refuses an unknown one', async () => {
     const sweep = vi.fn(() => Promise.resolve({ missed: 0, kept: 0, skipped: 0, failed: 0 }));
-    const processor = new PaymentPromiseProcessor({ sweep } as unknown as PaymentPromiseSweeper);
+    const processor = new PaymentPromiseProcessor(
+      { sweep } as unknown as PaymentPromiseSweeper,
+      fakeTenantRunner().runner,
+    );
     await processor.process({ name: 'payment-promise.sweep' } as never);
     expect(sweep).toHaveBeenCalledTimes(1);
     await expect(processor.process({ name: 'other' } as never)).rejects.toThrow(/Unknown/);

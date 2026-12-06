@@ -86,6 +86,9 @@ import { QUOTATION_RENDER_ONE_JOB, QUOTATION_RENDER_QUEUE } from './quotation-re
 import { filledVersion } from '../../invoices/render/render-failures';
 import { RenderOneJobSchema } from './render-nudge';
 import { MAX_RENDER_ATTEMPTS, nextRetryPauseMs, RENDER_GIVEN_UP_ACTION } from './render-retry';
+import { TenantRunner } from '../../../platform/db/tenant-run';
+import { runWithTenantScope } from '../../../platform/db/tenant-scope';
+import { assertSweepSucceeded } from '../../../platform/db/tenant-sweep';
 
 export { QUOTATION_RENDER_ONE_JOB, QUOTATION_RENDER_QUEUE } from './quotation-render.nudge';
 export const QUOTATION_RENDER_SWEEP_JOB = 'quotation.render.sweep';
@@ -859,18 +862,26 @@ export function drizzleRenderStore(db: Db): RenderStore {
 
 @Processor(QUOTATION_RENDER_QUEUE)
 export class QuotationRenderProcessor extends WorkerHost {
-  constructor(private readonly sweeper: QuotationRenderSweeper) {
+  constructor(
+    private readonly sweeper: QuotationRenderSweeper,
+    private readonly tenants: TenantRunner,
+  ) {
     super();
   }
 
   async process(job: Job): Promise<void> {
     if (job.name === QUOTATION_RENDER_SWEEP_JOB) {
-      await this.sweeper.sweep();
+      const result = await this.tenants.forEachTenant(QUOTATION_RENDER_SWEEP_JOB, async () => {
+        await this.sweeper.sweep();
+      });
+      assertSweepSucceeded(QUOTATION_RENDER_SWEEP_JOB, result);
       return;
     }
     if (job.name === QUOTATION_RENDER_ONE_JOB) {
       const { tenantId, organizationId, id } = RenderOneJobSchema.parse(job.data);
-      await this.sweeper.renderOne({ tenantId, organizationId, versionId: id });
+      await runWithTenantScope(tenantId, () =>
+        this.sweeper.renderOne({ tenantId, organizationId, versionId: id }),
+      );
       return;
     }
     // A job name nobody handles is a bug; failing keeps it visible instead of silently dropping it.
