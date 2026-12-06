@@ -165,7 +165,7 @@ async function nameAudits(id: string) {
 beforeAll(async () => {
   testDb = await createTestDatabase();
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 6 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 6 });
   db = drizzle({ client: appPool });
   t = await createTenantWithEntity(appPool, { code: 'MP' });
   service = new MyProfileService(

@@ -151,7 +151,7 @@ const directory = {
 beforeAll(async () => {
   testDb = await createTestDatabase();
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 8 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   rlsPool = new Pool({ connectionString: testDb.appUrl, max: 2 });
   db = drizzle({ client: appPool });
 
