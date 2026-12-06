@@ -251,3 +251,14 @@ describe('customer statement', () => {
     expect(html).toMatch(/class="[^"]*wrap/);
   });
 });
+
+describe('cross-links on the customer statement', () => {
+  it('lists invoice numbers as text and hides View payments without invoice.read and payment.read', async () => {
+    mocks.getMe.mockResolvedValue(liveGrants('ar.read'));
+    const html = await render();
+
+    expect(html).toContain('INV-2083/84-00007');
+    expect(html).not.toContain('href="/invoices/');
+    expect(html).not.toContain('View payments');
+  });
+});
