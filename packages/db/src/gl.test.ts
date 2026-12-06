@@ -37,6 +37,7 @@ const GL_TABLES = [
 ] as const;
 
 const DATE = '2026-11-09';
+const fk = (constraint: string) => ({ code: '23503', constraint });
 
 let testDb: TestDatabase;
 let owner: Pool;
@@ -340,5 +341,12 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       [journal],
     );
     expect(rows[0]?.n).toBe(2);
+  });
+
+  it('refuses a journal without a posting event', async () => {
+    const scope = await newScope();
+    await expect(
+      inTx(app, scope, (c) => insertJournal(c, scope, { eventId: randomUUID() })),
+    ).rejects.toMatchObject(fk('journals_posting_event_fk'));
   });
 });
