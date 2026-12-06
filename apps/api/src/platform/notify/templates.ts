@@ -46,6 +46,8 @@ export const EMAIL_TEMPLATES = [
   'people.review.phase_opened',
   'people.review.reminder',
   'people.review.released',
+  // P7 Finance (F00, sent by F31): staff only, links to the workspace. No amount and no attachment.
+  'payroll.payslip_ready',
 ] as const;
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
 
@@ -86,6 +88,7 @@ export const EMAIL_TEMPLATE_VARS = {
   'people.review.phase_opened': ['actorName', 'linkPath'],
   'people.review.reminder': ['linkPath'],
   'people.review.released': ['actorName', 'linkPath'],
+  'payroll.payslip_ready': ['periodName', 'linkPath'],
 } as const satisfies Record<EmailTemplate, readonly string[]>;
 
 export type EmailVars = Readonly<Record<string, string | undefined>>;
@@ -226,6 +229,8 @@ const TEMPLATE_LINKS: Record<
     areas: ['performance', 'me'],
     fallback: '/performance/',
   },
+  // The person's own payslips; the email never names an amount.
+  'payroll.payslip_ready': { base: 'workspace', areas: ['me'], fallback: '/me/payslips' },
 };
 
 const WORKSPACE_AREAS = [
@@ -517,6 +522,13 @@ function parts(template: EmailTemplate, v: Record<string, string>): Parts {
         heading: 'Your performance review was released',
         lines: [`${v.actorName} released your performance review.`],
         linkLabel: 'Open your review',
+      };
+    case 'payroll.payslip_ready':
+      return {
+        subject: 'Your payslip is ready',
+        heading: 'Your payslip is ready',
+        lines: [`Your payslip for ${v.periodName} is ready.`],
+        linkLabel: 'Open your payslips',
       };
   }
 }

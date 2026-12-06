@@ -833,3 +833,222 @@ export const TIMESHEET_ENTRY_WORKFLOW_SPEC_V2: unknown = {
   distinctApprovers: true,
   sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'operations_head' } },
 };
+
+/** Copy of the gl_config_change workflow (F00, finance/keys.md section 5). Its publish migration copies it word for word. */
+export const GL_CONFIG_CHANGE_WORKFLOW_SPEC: unknown = {
+  documentType: 'gl_config_change',
+  steps: [
+    {
+      id: 'finance',
+      kind: 'role',
+      role: 'finance',
+      reason: 'Finance approves every change to the chart of accounts, its account roles and links',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
+/** Copy of the gl_rule_set workflow (F00, finance/keys.md section 5). Its publish migration copies it word for word. */
+export const GL_RULE_SET_WORKFLOW_SPEC: unknown = {
+  documentType: 'gl_rule_set',
+  steps: [
+    {
+      id: 'finance',
+      kind: 'role',
+      role: 'finance',
+      reason: 'Finance approves a new set of posting rules before it becomes active',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
+/** Copy of the gl_period_reopen workflow (F00, finance/keys.md section 5). Its publish migration copies it word for word. */
+export const GL_PERIOD_REOPEN_WORKFLOW_SPEC: unknown = {
+  documentType: 'gl_period_reopen',
+  steps: [
+    {
+      id: 'founder',
+      kind: 'role',
+      role: 'founder',
+      reason: 'The Founder approves reopening a closed accounting period',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
+/** Copy of the gl_manual_journal workflow (F00, finance/keys.md section 5). Its publish migration copies it word for word. */
+export const GL_MANUAL_JOURNAL_WORKFLOW_SPEC: unknown = {
+  documentType: 'gl_manual_journal',
+  steps: [
+    {
+      id: 'finance',
+      kind: 'role',
+      role: 'finance',
+      reason: 'Base route: Finance approves every manual journal',
+    },
+  ],
+  rules: [
+    {
+      id: 'management',
+      when: { field: 'amountNpr', op: 'gt', value: '100000.00' },
+      add: {
+        id: 'management',
+        kind: 'role',
+        role: 'management',
+        reason: 'Management approval because the manual journal exceeds NPR 100,000.00',
+      },
+      position: 'end',
+      reason: 'Manual journal of NPR {amountNpr} is above NPR 100,000.00',
+    },
+    {
+      id: 'founder',
+      when: { field: 'amountNpr', op: 'gt', value: '1000000.00' },
+      add: {
+        id: 'founder',
+        kind: 'role',
+        role: 'founder',
+        reason: 'Founder approval because the manual journal exceeds NPR 1,000,000.00',
+      },
+      position: 'end',
+      reason: 'Manual journal of NPR {amountNpr} is above NPR 1,000,000.00',
+    },
+  ],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
+/** Copy of the bank_reconciliation workflow (F00, finance/keys.md section 5). Its publish migration copies it word for word. */
+export const BANK_RECONCILIATION_WORKFLOW_SPEC: unknown = {
+  documentType: 'bank_reconciliation',
+  steps: [
+    {
+      id: 'finance',
+      kind: 'role',
+      role: 'finance',
+      reason: 'Finance approves a bank reconciliation another person prepared',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
+/** Copy of the fx_rate_correction workflow (F00, finance/keys.md section 5). Its publish migration copies it word for word. */
+export const FX_RATE_CORRECTION_WORKFLOW_SPEC: unknown = {
+  documentType: 'fx_rate_correction',
+  steps: [
+    {
+      id: 'finance',
+      kind: 'role',
+      role: 'finance',
+      reason: 'Finance approves a correction of a saved exchange rate',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
+/** Copy of the fx_revaluation workflow (F00, finance/keys.md section 5). Its publish migration copies it word for word. */
+export const FX_REVALUATION_WORKFLOW_SPEC: unknown = {
+  documentType: 'fx_revaluation',
+  steps: [
+    {
+      id: 'finance',
+      kind: 'role',
+      role: 'finance',
+      reason: 'Finance approves a currency revaluation before it is posted',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
+/** Copy of the asset_depreciation_run workflow (F00, finance/keys.md section 5). Its publish migration copies it word for word. */
+export const ASSET_DEPRECIATION_RUN_WORKFLOW_SPEC: unknown = {
+  documentType: 'asset_depreciation_run',
+  steps: [
+    {
+      id: 'finance',
+      kind: 'role',
+      role: 'finance',
+      reason: 'Finance approves a depreciation run before it is posted',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
+/** Copy of the asset_disposal workflow (F00, finance/keys.md section 5). Its publish migration copies it word for word. */
+export const ASSET_DISPOSAL_WORKFLOW_SPEC: unknown = {
+  documentType: 'asset_disposal',
+  steps: [
+    {
+      id: 'finance',
+      kind: 'role',
+      role: 'finance',
+      reason: 'Finance checks the disposal of a fixed asset',
+    },
+    {
+      id: 'management',
+      kind: 'role',
+      role: 'management',
+      reason: 'Management approves the disposal of a fixed asset',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
+/** Copy of the employee_salary_change workflow (F00, finance/keys.md section 5). Its publish migration copies it word for word. */
+export const EMPLOYEE_SALARY_CHANGE_WORKFLOW_SPEC: unknown = {
+  documentType: 'employee_salary_change',
+  steps: [
+    {
+      id: 'finance',
+      kind: 'role',
+      role: 'finance',
+      reason: 'Finance checks a salary change',
+    },
+    {
+      id: 'founder',
+      kind: 'role',
+      role: 'founder',
+      reason: 'The Founder approves a salary change',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};
+
+/** Copy of the payroll_run workflow (F00, finance/keys.md section 5). Its publish migration copies it word for word. */
+export const PAYROLL_RUN_WORKFLOW_SPEC: unknown = {
+  documentType: 'payroll_run',
+  steps: [
+    {
+      id: 'finance',
+      kind: 'role',
+      role: 'finance',
+      reason: 'Finance checks the payroll run',
+    },
+    {
+      id: 'founder',
+      kind: 'role',
+      role: 'founder',
+      reason: 'The Founder approves the payroll run',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};

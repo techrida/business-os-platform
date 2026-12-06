@@ -983,6 +983,13 @@
       "breakpoints": true
     },
     {
+      "idx": 345,
+      "version": "7",
+      "when": 1783000001345,
+      "tag": "0345_finance_permissions",
+      "breakpoints": true
+    },
+    {
       "idx": 355,
       "version": "7",
       "when": 1783000001355,
