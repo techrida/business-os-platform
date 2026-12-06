@@ -83,4 +83,15 @@ describe('EventsService.publish', () => {
     });
     expect(rows[0]?.occurred_at).toBeInstanceOf(Date);
   });
+
+  it('the event rolls back with its transaction', async () => {
+    const entityId = randomUUID();
+    await expect(
+      withTx(db, scopeA, actor, async (tx) => {
+        await events.publish(tx, { type: 'approval.decided', entityId, payload: validPayload() });
+        throw new Error('boom');
+      }),
+    ).rejects.toThrow('boom');
+    expect(await rowsFor(entityId)).toEqual([]);
+  });
 });
