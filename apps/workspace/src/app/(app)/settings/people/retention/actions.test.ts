@@ -85,6 +85,13 @@ describe('saveRetentionAction', () => {
       form({ dataClass: 'salary', months: '6', expectedVersion: '' }),
     );
     expect(unknown).toEqual({ status: 'error', message: 'Unknown data class.' });
+    const noField = new FormData();
+    noField.set('dataClass', 'checkin_photo');
+    noField.set('expectedVersion', '2');
+    expect(await saveRetentionAction(IDLE, noField)).toEqual({
+      status: 'error',
+      message: BAD_MONTHS,
+    });
     expect(admin.putSetting).not.toHaveBeenCalled();
   });
 
