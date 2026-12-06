@@ -8,7 +8,7 @@ import {
   type ExpenseCategoryDto,
   type ExpenseLimitDto,
 } from '@bos/contracts';
-import { useActionState, useEffect, useState } from 'react';
+import { useActionState, useEffect, useRef, useState } from 'react';
 
 import {
   EXPENSE_LIMIT_BASIS_LABELS,
@@ -50,10 +50,13 @@ export interface BandValue {
   version: number | null;
 }
 
-/** Calls `onDone` once per successful save. */
+/** Calls `onDone` once per successful save, however often the caller hands a new `onDone`. */
 function useDone(state: ActionState, onDone: (() => void) | undefined) {
+  const handled = useRef<ActionState | null>(null);
   useEffect(() => {
-    if (state.status === 'ok') onDone?.();
+    if (state.status !== 'ok' || handled.current === state) return;
+    handled.current = state;
+    onDone?.();
   }, [state, onDone]);
 }
 

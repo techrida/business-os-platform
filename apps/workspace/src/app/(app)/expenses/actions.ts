@@ -60,8 +60,8 @@ export async function createClaimDraftAction(input: {
   });
   if (!parsed.success) return refused(NEED_HEADER);
   try {
+    // No revalidate here: the draft is made while the person is still filling the form.
     const claim = await createExpenseClaim(session, parsed.data);
-    revalidatePath(PATH);
     return { ok: true, claim };
   } catch (error) {
     if (codeOf(error) === 'no_employee_record')
