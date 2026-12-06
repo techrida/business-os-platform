@@ -358,3 +358,73 @@ test('--pitr writes two more rows around a target time and restores to that time
   assert.ok(inner.at(-1).includes('--type=time'));
   assert.match(lastLine(r.stdout), /^\{"result":"pass","rto_seconds":\d+,"pitr":true\}$/);
 });
+
+// ---- --two-tenant (D5-D7, D9) ----------------------------------------------------------------------------------
+
+const T1 = '11111111-1111-4111-8111-111111111111';
+const T2 = '22222222-2222-4222-8222-222222222222';
+const V1 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const V2 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+function fakeOut(name, lines) {
+  const p = path.join(root, name);
+  fs.writeFileSync(p, `${lines.join('\n')}\n`);
+  return p;
+}
+
+const SUMMARY = ['tenants 2', 'tables 3', 'narrowed 0', 'skipped 0'];
+
+test('--two-tenant snapshots files first and reports the two tenants', () => {
+  const r = runDrill(['--two-tenant'], {
+    FAKE_INNER_OUT: fakeOut('inner-d5', [
+      ...SUMMARY,
+      `docrow ${T1} ${T1}/${V1} aa11`,
+      `docrow ${T2} ${T2}/${V2} bb22`,
+    ]),
+    FAKE_FILES_OUT: fakeOut('files-d5', [`file aa11 ${T1}/${V1}`, `file bb22 ${T2}/${V2}`]),
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const snapshot = r.calls.findIndex((a) => a.join(' ').includes('backup /data/clean'));
+  const incr = r.calls.findIndex((a) => a.includes('--type=incr'));
+  assert.ok(snapshot >= 0 && incr > snapshot, `files snapshot ${snapshot} before incr ${incr}`);
+  assert.ok(innerCall(r).includes('TWO_TENANT=1'));
+  const files = r.calls.find(
+    (a) => a.includes('restore-drill') && a.some((x) => x.includes('restic --no-lock')),
+  );
+  assert.ok(files, 'the drill restored the files repository');
+  const u = files.indexOf('-u');
+  assert.ok(u > 0 && files[u + 1] === 'root', files.join(' '));
+  assert.ok(
+    lastLine(r.stdout).endsWith(
+      ',"twoTenant":{"tenants":2,"tables":3,"files":2,"orphans":0,"missing":0,"narrowed":0},"singleTenantRestore":"not supported (X-T11 not built)"}',
+    ),
+    r.stdout,
+  );
+});
+
+test("a restored file in the wrong tenant's folder fails the drill", () => {
+  const r = runDrill(['--two-tenant'], {
+    FAKE_INNER_OUT: fakeOut('inner-d6', [...SUMMARY, `docrow ${T1} ${T2}/${V1} aa11`]),
+    FAKE_FILES_OUT: fakeOut('files-d6', [`file aa11 ${T2}/${V1}`]),
+  });
+  assert.notEqual(r.status, 0);
+  assert.equal(lastLine(r.stdout), '{"result":"fail","step":"two-tenant-files"}');
+});
+
+test("a tenant that can see another tenant's rows fails the drill", () => {
+  const r = runDrill(['--two-tenant'], {
+    FAKE_INNER_OUT: fakeOut('inner-d7', ['failed two-tenant-isolation']),
+    FAKE_INNER_EXIT: '1',
+  });
+  assert.notEqual(r.status, 0);
+  assert.equal(lastLine(r.stdout), '{"result":"fail","step":"two-tenant-isolation"}');
+});
+
+test('--two-tenant with no table under the tenant rule fails', () => {
+  const r = runDrill(['--two-tenant'], {
+    FAKE_INNER_OUT: fakeOut('inner-d9', ['failed two-tenant-data']),
+    FAKE_INNER_EXIT: '1',
+  });
+  assert.notEqual(r.status, 0);
+  assert.equal(lastLine(r.stdout), '{"result":"fail","step":"two-tenant-data"}');
+});
