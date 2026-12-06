@@ -295,6 +295,11 @@ export class PurchaseOrderRenderSweeper {
       const address = SETTINGS['entity.address'].safeParse(
         await this.settings.get(scope, 'entity.address'),
       );
+      // The buyer's phones, email and signatory print from the profile as it is now. An invalid or unset profile
+      // prints no contact and the default title; it never fails the render.
+      const profile = SETTINGS['entity.profile'].safeParse(
+        await this.settings.get(scope, 'entity.profile'),
+      );
       const view = toPurchaseOrderRenderView({
         ...rows,
         buyer: {
@@ -302,6 +307,14 @@ export class PurchaseOrderRenderSweeper {
           panVatNo: pan.success ? pan.data : null,
           country: address.success && address.data !== null ? address.data.country : null,
         },
+        profile: profile.success
+          ? {
+              phonesE164: profile.data.phones.map((p) => p.e164),
+              email: profile.data.email,
+              signatoryName: profile.data.signatoryName,
+              signatoryTitle: profile.data.signatoryTitle,
+            }
+          : undefined,
       });
       // What this render prints with, frozen into the one PDF it stores. A referenced logo that cannot be read
       // fails the render (it retries later) rather than storing a logo-less PO for good.
