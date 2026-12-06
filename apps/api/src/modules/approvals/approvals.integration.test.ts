@@ -1565,6 +1565,43 @@ describe('P1 review fixes (FIX-A2c)', () => {
       await admin.revokeDelegation(viaFin.id);
     }
   });
+  // R-91: this entity has many present members, so no one is its sole Founder and an exemption has lapsed.
+  it.each([
+    ['the exempted preparer', 'first'],
+    ['the other approver', 'second'],
+  ])(
+    'R-91: a lapsed exemption refuses the preparer, and their delegate acts for the other approver (%s delegation %s)',
+    async (_who, order) => {
+      roles.accountant = [U.acc, U.both];
+      me = U.founder;
+      const from = order === 'first' ? [U.acc, U.both] : [U.both, U.acc];
+      const delegations = [];
+      for (const fromUserId of from) {
+        delegations.push(
+          await admin.createDelegation({
+            fromUserId,
+            toUserId: U.deputy,
+            ...window,
+            documentType: 'r12_off',
+          }),
+        );
+      }
+      try {
+        const { requestId } = await submit({
+          documentType: 'r12_off',
+          sodExemptedUserIds: [U.acc],
+        });
+        await expect(
+          act(U.acc, requestId, { action: 'approve', expectedVersion: 1 }),
+        ).rejects.toMatchObject({ status: 403, response: { reason: 'separation_of_duties' } });
+        const dto = await act(U.deputy, requestId, { action: 'approve', expectedVersion: 1 });
+        expect(dto.steps[0]).toMatchObject({ decidedBy: U.deputy, decidedOnBehalfOf: U.both });
+      } finally {
+        me = U.founder;
+        for (const d of delegations) await admin.revokeDelegation(d.id);
+      }
+    },
+  );
 });
 
 describe('ADR 0027: role steps use the roles of the request entity', () => {

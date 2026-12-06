@@ -1,6 +1,7 @@
 {
   "e2e/p7/platform/a11y.spec.ts": 300,
   "e2e/p7/platform/alerts.spec.ts": 75,
+  "e2e/p7/platform/api-clients.spec.ts": 90,
   "e2e/p7/platform/audit-log.spec.ts": 120,
   "e2e/p7/platform/cost-centres.spec.ts": 60,
   "e2e/p7/platform/demo-people.spec.ts": 40,
