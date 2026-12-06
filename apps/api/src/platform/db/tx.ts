@@ -15,7 +15,7 @@ import { txObserver, txTimeouts } from './tx-settings';
 export type { Db, DbTransaction };
 
 export interface Actor {
-  kind: 'user' | 'system' | 'zitadel' | 'seed';
+  kind: 'user' | 'system' | 'zitadel' | 'seed' | 'machine';
   id: string;
   ip?: string | null;
   userAgent?: string | null;
@@ -138,16 +138,17 @@ export async function withTx<T>(
 }
 
 /**
- * Scope and actor of the current HTTP request. HTTP only: it reads ctx(), which throws in the
+ * Scope and actor of the current HTTP request (kind 'machine' for an API client). HTTP only: it reads ctx(), which throws in the
  * worker. The actor id is the internal `app.users` uuid (principal().userId), not the ZITADEL `sub`.
  */
 export function requestTx(): { scope: TxScope; actor: Actor } {
   const c = ctx();
+  const p = principal();
   return {
     scope: { tenantId: c.tenantId, organizationId: c.organizationId },
     actor: {
-      kind: 'user',
-      id: principal().userId,
+      kind: p.machine === undefined ? 'user' : 'machine',
+      id: p.userId,
       ip: c.ip,
       userAgent: c.userAgent,
       correlationId: c.correlationId,

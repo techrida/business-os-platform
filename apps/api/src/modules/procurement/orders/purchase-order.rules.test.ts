@@ -12,7 +12,9 @@ import {
   PO_VENDOR_CHANGE_NOT_DRAFT,
   amendLines,
   amendmentApprovalReasons,
+  remainingValue,
   shortCloseCancelled,
+  termsOrNull,
   vendorChangeRefusal,
   versionTotals,
   type PoLineState,
@@ -44,6 +46,8 @@ describe('amendmentApprovalReasons (F1-Q40)', () => {
       nextTotal,
       currentTermsDays: 30,
       nextTermsDays,
+      currentTermsText: null,
+      nextTermsText: null,
     });
 
   it('re-runs approvals when the total rises, even inside the same band', () => {
@@ -61,6 +65,86 @@ describe('amendmentApprovalReasons (F1-Q40)', () => {
   it('only audits a total that stays or falls with the same terms', () => {
     expect(at('90000.00')).toEqual([]);
     expect(at('1.00')).toEqual([]);
+  });
+});
+
+describe('amendmentApprovalReasons: terms and conditions (D35)', () => {
+  const at = (currentTermsText: string | null, nextTermsText: string | null) =>
+    amendmentApprovalReasons({
+      currentTotal: '100.00',
+      nextTotal: '100.00',
+      currentTermsDays: 30,
+      nextTermsDays: 30,
+      currentTermsText,
+      nextTermsText,
+    });
+
+  it('asks for approval when the terms text changes', () => {
+    expect(at('A', 'B')).toEqual(['terms_text_change']);
+    expect(at('A', 'A')).toEqual([]);
+    expect(at(null, 'B')).toEqual(['terms_text_change']);
+  });
+});
+
+describe('termsOrNull', () => {
+  it('stores empty terms as null', () => {
+    expect(termsOrNull('  ')).toBeNull();
+    expect(termsOrNull(undefined)).toBeNull();
+    expect(termsOrNull(null)).toBeNull();
+    expect(termsOrNull(' Net 30 ')).toBe('Net 30');
+    // A browser posts textarea line breaks as CRLF: stored as LF, so the same text compares equal.
+    expect(termsOrNull('Net 30\r\nDeliver to Teku')).toBe('Net 30\nDeliver to Teku');
+  });
+});
+
+describe('remainingValue', () => {
+  const five = {
+    orderedQuantity: '5.0000',
+    cancelledQuantity: '0.0000',
+    lineTotal: '565.00',
+    receivedQuantity: '2.0000',
+  };
+  it.each([
+    ['a part receipt', [five], ['565.00', '226.00', '339.00']],
+    [
+      'the rest cancelled',
+      [{ ...five, cancelledQuantity: '3.0000' }],
+      ['565.00', '226.00', '0.00'],
+    ],
+    ['all received', [{ ...five, receivedQuantity: '5.0000' }], ['565.00', '565.00', '0.00']],
+    [
+      'a unit value that does not divide evenly',
+      [
+        {
+          orderedQuantity: '3.0000',
+          cancelledQuantity: '0.0000',
+          lineTotal: '100.00',
+          receivedQuantity: '1.0000',
+        },
+      ],
+      ['100.00', '33.33', '66.67'],
+    ],
+    [
+      'received above ordered',
+      [{ ...five, receivedQuantity: '7.0000' }],
+      ['565.00', '565.00', '0.00'],
+    ],
+    [
+      'a zero-quantity line',
+      [
+        five,
+        { ...five, orderedQuantity: '0.0000', lineTotal: '10.00', receivedQuantity: '0.0000' },
+      ],
+      ['575.00', '226.00', '339.00'],
+    ],
+    ['no lines', [], ['0.00', '0.00', '0.00']],
+  ] as const)('values what is received and what is still open: %s', (_name, lines, expected) => {
+    expect(remainingValue('NPR', lines)).toEqual({
+      currency: 'NPR',
+      orderedTotal: expected[0],
+      receivedValue: expected[1],
+      remainingValue: expected[2],
+    });
   });
 });
 

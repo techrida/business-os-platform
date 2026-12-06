@@ -1011,10 +1011,24 @@
       "breakpoints": true
     },
     {
+      "idx": 310,
+      "version": "7",
+      "when": 1783000001310,
+      "tag": "0310_api_clients",
+      "breakpoints": true
+    },
+    {
       "idx": 311,
       "version": "7",
       "when": 1783000001311,
       "tag": "0311_idempotency_keys_retention",
+      "breakpoints": true
+    },
+    {
+      "idx": 312,
+      "version": "7",
+      "when": 1783000001312,
+      "tag": "0312_tenant_rls_kernel",
       "breakpoints": true
     },
     {
@@ -1169,6 +1183,13 @@
       "version": "7",
       "when": 1783000001720,
       "tag": "0720_warehouses",
+      "breakpoints": true
+    },
+    {
+      "idx": 730,
+      "version": "7",
+      "when": 1783000001730,
+      "tag": "0730_purchase_order_terms",
       "breakpoints": true
     },
     {

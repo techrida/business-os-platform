@@ -13,18 +13,23 @@ import {
 import {
   BadRequestException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Inject,
   Injectable,
+  Optional,
   type CallHandler,
   type ExecutionContext,
   type NestInterceptor,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import type { Response } from 'express';
 import type { Observable } from 'rxjs';
 
 import type { AuthIdentity, AuthenticatedRequest } from '../auth/claims';
+import { ApiClientDirectory, type MachineClient } from '../authz/api-client-directory';
 import { can } from '../authz/can';
-import { ANY_AUTHENTICATED_KEY, CAN_KEY } from '../authz/decorators';
+import { ANY_AUTHENTICATED_KEY, CAN_KEY, PUBLIC_API_KEY } from '../authz/decorators';
 import type { DenyReason, Principal } from '../authz/principal';
 import { RoleCache } from '../authz/role-cache';
 import { type EntityMembership, type ResolvedUser, UserDirectory } from '../authz/user-directory';
@@ -188,11 +193,19 @@ function effectiveRoles(
  * enough on its own: if ZITADEL self-registration is on, anyone could join that org. Customer and
  * vendor principals are scoped to their own org and keep working without a role. The check counts
  * the roles of the caller's own org only (`rolesInOrg`), the same list the principal carries.
+ *
+ * A staff token whose user is an API client takes the machine path instead (X-S08): its api_clients row, @PublicApi
+ * routes only, its request limits.
  */
 @Injectable()
 export class TenancyInterceptor implements NestInterceptor {
   /** Insertion-ordered, so the first key is the oldest entry when the cap is reached. */
   private readonly users = new Map<string, UserCacheEntry>();
+  /** The API client of each tenant and ZITADEL user (null: none), under the same TTL, cap and epoch as `users`. */
+  private readonly machines = new Map<
+    string,
+    { client: MachineClient | null; expiresAt: number; epoch: string }
+  >();
 
   constructor(
     private readonly idpOrgs: IdpOrgResolver,
@@ -200,6 +213,9 @@ export class TenancyInterceptor implements NestInterceptor {
     private readonly directory: UserDirectory,
     private readonly roleCache: RoleCache,
     @Inject(CLOCK) private readonly now: Clock,
+    @Optional()
+    @Inject(ApiClientDirectory)
+    private readonly apiClients: ApiClientDirectory | null = null,
   ) {}
 
   async intercept(context: ExecutionContext, next: CallHandler): Promise<Observable<unknown>> {
@@ -214,19 +230,23 @@ export class TenancyInterceptor implements NestInterceptor {
 
     const idp = await this.idpOrgs.resolve(auth.zitadelOrgId);
     const tokenRoles = rolesInOrg(auth, idp.kind);
-    // Effective roles are a subset of the token roles, so a staff token with none is refused here,
-    // before any user lookup (CR-02).
+    // One `authz_versions` read per request (U20a2-Q10): the grants below and the user and API client caches'
+    // epoch all come from this confirmed view, so a removed grant, role, level or client is refused on the next
+    // request. The reads run before bindIdentity, so their bare statements get the tenant from this scope.
+    const access = await runWithTenantScope(idp.tenantId, () =>
+      this.roleCache.current(idp.tenantId),
+    );
+    if (idp.kind === 'staff' && this.apiClients !== null) {
+      const client = await this.machineClientOf(auth.userId, idp, access.epoch);
+      if (client !== null) return this.interceptMachine(context, next, req, auth, idp, client);
+    }
+    // A staff token with no role is refused here, before any user lookup (CR-02). An API client was handled above.
     if (idp.kind === 'staff' && tokenRoles.length === 0) throw noRole();
     const requested = requestedEntity(req);
 
-    // One `authz_versions` read per request (U20a2-Q10): the grants below and the user cache's epoch both
-    // come from this confirmed view, so a removed grant, role or level is refused on the next request.
-    // Both reads run before bindIdentity, so their bare statements get the tenant from this scope.
-    const { access, user } = await runWithTenantScope(idp.tenantId, async () => {
-      const access = await this.roleCache.current(idp.tenantId);
-      const user = await this.resolveUser(auth.userId, idp.tenantId, idp.idpOrgId, access.epoch);
-      return { access, user };
-    });
+    const user = await runWithTenantScope(idp.tenantId, () =>
+      this.resolveUser(auth.userId, idp.tenantId, idp.idpOrgId, access.epoch),
+    );
     // The directory finds the row by ZITADEL id alone, and a cached answer is keyed by tenant only,
     // so the row may live in another tenant or IdP org than the token resolved to. Acting as that
     // row here would cross the boundary, so refuse before any principal exists (review R26).
@@ -307,6 +327,118 @@ export class TenancyInterceptor implements NestInterceptor {
 
     // Deny by default: a protected route nobody marked is a bug, and refusing it is the safe side.
     throw forbidden('no_permission');
+  }
+
+  /**
+   * The API client of this staff token's user, reused like `resolveUser`'s answer: 60 s per tenant and ZITADEL user
+   * while the role cache epoch is unchanged. Revoke, expiry and create bump that epoch, so every instance asks again
+   * on the next request. A "no client" answer is cached too.
+   */
+  private async machineClientOf(
+    zitadelUserId: string,
+    idp: ResolvedIdpOrg,
+    epoch: string,
+  ): Promise<MachineClient | null> {
+    const key = `${idp.tenantId}:${zitadelUserId}`;
+    const cached = this.machines.get(key);
+    if (cached !== undefined && cached.expiresAt > this.now() && cached.epoch === epoch) {
+      return cached.client;
+    }
+    // The lookup filters on the tenant only; the company just opens the tenant's transaction.
+    const scope = {
+      tenantId: idp.tenantId,
+      organizationId: idp.defaultEntityId ?? idp.entityIds[0] ?? '',
+    };
+    if (scope.organizationId === '') return null;
+    const client = await this.apiClients!.findByZitadelUserId(scope, zitadelUserId);
+
+    this.machines.delete(key);
+    if (this.machines.size >= USER_CACHE_MAX) {
+      const oldest = this.machines.keys().next();
+      if (oldest.done !== true) this.machines.delete(oldest.value);
+    }
+    this.machines.set(key, { client, expiresAt: this.now() + USER_CACHE_TTL_MS, epoch });
+    return client;
+  }
+
+  /**
+   * The machine path: what an API client may do comes from its row, never from roles or memberships. It acts in its
+   * own company only, on @PublicApi routes only, within its request limits.
+   */
+  private async interceptMachine(
+    context: ExecutionContext,
+    next: CallHandler,
+    req: AuthenticatedRequest,
+    auth: AuthIdentity,
+    idp: ResolvedIdpOrg,
+    client: MachineClient,
+  ): Promise<Observable<unknown>> {
+    if (
+      client.status !== 'active' ||
+      (client.expiresAt !== null && client.expiresAt.getTime() <= this.now())
+    ) {
+      throw forbidden('inactive_user');
+    }
+    const requested = requestedEntity(req);
+    if (requested !== undefined && requested !== client.organizationId.toLowerCase()) {
+      throw forbidden('entity_not_permitted');
+    }
+    const limit = await this.apiClients!.hit(idp.tenantId, client);
+    if (!limit.allowed) {
+      context
+        .switchToHttp()
+        .getResponse<Response>()
+        .setHeader('Retry-After', String(limit.retryAfter));
+      throw new HttpException('Too many requests', HttpStatus.TOO_MANY_REQUESTS);
+    }
+    bindIdentity({
+      tenantId: idp.tenantId,
+      organizationId: client.organizationId,
+      orgKind: 'staff',
+      partyId: null,
+      idpOrgId: idp.idpOrgId,
+      userId: auth.userId,
+      roles: [],
+      departmentId: null,
+      tokenExp: auth.tokenExp,
+    });
+    const principal: Principal = {
+      userId: client.userId,
+      zitadelUserId: auth.userId,
+      tenantId: idp.tenantId,
+      organizationId: client.organizationId,
+      orgKind: 'staff',
+      partyId: null,
+      idpOrgId: idp.idpOrgId,
+      roles: [],
+      departmentId: null,
+      level: 'staff',
+      status: 'active',
+      grants: new Map(),
+      machine: {
+        apiClientId: client.id,
+        permissionKeys: client.permissionKeys as readonly Permission[],
+      },
+    };
+    bindPrincipal(principal);
+    this.enforceMachine(context, principal);
+    this.apiClients!.recordUse(
+      { tenantId: idp.tenantId, organizationId: client.organizationId },
+      client.id,
+    );
+    return next.handle();
+  }
+
+  /** A machine may call only a route marked @PublicApi() that also names its permission with @Can. */
+  private enforceMachine(context: ExecutionContext, principal: Principal): void {
+    const targets = [context.getHandler(), context.getClass()];
+    if (this.reflector.getAllAndOverride<boolean | undefined>(PUBLIC_API_KEY, targets) !== true) {
+      throw forbidden('no_permission');
+    }
+    const action = this.reflector.getAllAndOverride<Permission | undefined>(CAN_KEY, targets);
+    if (action === undefined) throw forbidden('no_permission');
+    const decision = can(principal, action);
+    if (!decision.allowed) throw forbidden(decision.reason);
   }
 
   /**
