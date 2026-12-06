@@ -222,6 +222,11 @@ const PLACEHOLDER = /(?:\b(NPR|INR|USD) )?\{([A-Za-z_]\w*(?:\.\w+)*)\}(%)?/g;
 const DECIMAL_TEXT = /^-?\d+(\.\d+)?$/;
 /** D22: a percentage is shown with at most four decimals. */
 const PERCENT_SCALE = 4;
+/**
+ * Facts a reason never shows (R-81): the quotation margin is cost data behind `quotation.cost.read`, and a reason is
+ * shown to every approver and kept in the audit trail. Their placeholders stay literal.
+ */
+const HIDDEN_REASON_FACTS: ReadonlySet<string> = new Set(['marginPct', 'marginKnown']);
 
 /**
  * How an amount in a reason groups its digits (U15b-Q7). Western grouping for every currency, so a filled
@@ -251,6 +256,7 @@ const REASON_NUMBER_SYSTEMS: NumberSystems = {
  *   written scale ("12.50" stays "12.50") and a number never turns into an exponent ("1e21").
  * - One pass over the template, so a fact value containing `{other}` is not expanded again. The text
  *   is plain, so nothing is escaped.
+ * - `{marginPct}` and `{marginKnown}` stay literal (HIDDEN_REASON_FACTS, R-81).
  */
 function fillReason(template: string, facts: Record<string, unknown>): string {
   return template.replace(
@@ -263,6 +269,7 @@ function fillReason(template: string, facts: Record<string, unknown>): string {
     ) => {
       const prefix = currency === undefined ? '' : `${currency} `;
       const suffix = percentSign ?? '';
+      if (HIDDEN_REASON_FACTS.has(path.split('.')[0] ?? '')) return literal;
       let current: unknown = facts;
       for (const part of path.split('.')) {
         if (current === null || typeof current !== 'object') return literal;
