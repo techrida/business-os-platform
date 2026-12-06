@@ -227,3 +227,104 @@ describe('saving a webhook without a keyring', () => {
     });
   });
 });
+describe('the test alert', () => {
+  type Built = ReturnType<typeof build>;
+  const outcomes: Array<
+    [
+      name: string,
+      arrange: (scope: TxScope, built: Built) => Promise<void>,
+      expected: { ok: boolean; error: string | null },
+      check?: (scope: TxScope, built: Built) => Promise<void>,
+    ]
+  > = [
+    [
+      'no webhook',
+      () => Promise.resolve(),
+      { ok: false, error: ALERTS_TEST_NO_WEBHOOK },
+      (_scope, { post }) => {
+        expect(post).not.toHaveBeenCalled();
+        return Promise.resolve();
+      },
+    ],
+    [
+      'delivered, even with every rule muted',
+      async (scope, { service }) => {
+        await service.updateSettings(scope, actor, {
+          webhookUrl: WEBHOOK,
+          mutedRules: [...ALERT_RULES],
+        });
+      },
+      { ok: true, error: null },
+      async (scope, { post }) => {
+        expect(post).toHaveBeenCalledTimes(1);
+        const body = postedBody(post);
+        expect(body.username).toBe(`${await orgName(scope)} OS Bot`);
+        expect(body.content).toBe(ALERTS_TEST_CONTENT);
+        expect(body).not.toHaveProperty('avatar_url');
+      },
+    ],
+    [
+      'Discord answers 404',
+      async (scope, { service, post }) => {
+        await service.updateSettings(scope, actor, { webhookUrl: WEBHOOK });
+        post.mockResolvedValue({ status: 404, bodyText: 'Unknown Webhook' });
+      },
+      { ok: false, error: 'Discord answered 404.' },
+    ],
+    [
+      'the call times out',
+      async (scope, { service, post }) => {
+        await service.updateSettings(scope, actor, { webhookUrl: WEBHOOK });
+        post.mockRejectedValue(new OutboundCallError('outbound call timed out'));
+      },
+      { ok: false, error: ALERTS_TEST_UNREACHABLE },
+    ],
+    [
+      'the address is no longer public',
+      async (scope, { service, guard }) => {
+        await service.updateSettings(scope, actor, { webhookUrl: WEBHOOK });
+        guard.mockRejectedValue(new OutboundUrlRefusedError('outbound URL refused'));
+      },
+      { ok: false, error: ALERTS_TEST_NOT_PUBLIC },
+    ],
+    [
+      'the stored value cannot be opened',
+      async (scope) => {
+        await withTx(db, scope, actor, (tx) =>
+          new SettingsService(db).set(
+            tx,
+            'alerts.discord_webhook',
+            Buffer.from('v1:zz:a:b:c').toString('base64'),
+          ),
+        );
+      },
+      { ok: false, error: ALERTS_TEST_CANNOT_OPEN },
+    ],
+  ];
+
+  it.each(outcomes)(
+    'the test alert reports each outcome and writes one audit row per press: %s',
+    async (_name, arrange, expected, check) => {
+      const scope = await newTenant();
+      const built = build();
+      await arrange(scope, built);
+
+      await expect(built.service.sendTest(scope, actor)).resolves.toEqual(expected);
+      await check?.(scope, built);
+
+      const { rows } = await ownerPool.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM audit.audit_events
+          WHERE tenant_id = $1 AND action = 'alerts.test' AND entity_type = 'alert_settings'
+            AND entity_id::text = $1`,
+        [scope.tenantId],
+      );
+      expect(rows[0]?.n).toBe(1);
+      const leaks = await ownerPool.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM audit.audit_events e
+          WHERE e.tenant_id = $1 AND e::text LIKE '%secret-token%'`,
+        [scope.tenantId],
+      );
+      expect(leaks.rows[0]?.n).toBe(0);
+    },
+  );
+});
