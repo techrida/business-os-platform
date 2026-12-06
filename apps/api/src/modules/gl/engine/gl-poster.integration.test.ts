@@ -1220,3 +1220,48 @@ describe('rule set in force on a date', () => {
     expect((await journalsOf(w, august))[0]?.ruleSetId).toBe(set2);
   });
 });
+
+describe('database refusals become one exception', () => {
+  it('a carried project of no row of this entity is POSTING_REFUSED_BY_DATABASE, once, with a notice', async () => {
+    const w = await newWorld();
+    await seedRuleSet(w, [
+      STANDARD_RULES[0]!,
+      { ...roleRule(C2, 1, 'credit', 'revenue_services'), carryDimensions: ['projectId'] },
+      STANDARD_RULES[2]!,
+    ]);
+    const event = testEvent(w);
+    event.components[1] = { ...event.components[1]!, dims: { projectId: randomUUID() } };
+    const eventId = await recordV2(w, event);
+    expect(await poster.postOne(w.scope, eventId)).toBe('exception');
+    expect(await journalsOf(w, eventId)).toEqual([]);
+    const [x, ...more] = await exceptionsOf(w, eventId);
+    expect(more).toEqual([]);
+    expect(x).toMatchObject({
+      status: 'open',
+      code: 'POSTING_REFUSED_BY_DATABASE',
+      detail: { sqlState: '23503', constraint: 'journal_lines_project_fk' },
+    });
+    expect(await noticesOf(w, `gl.exception:${x!.id}`)).toHaveLength(w.finance.length);
+    expect(await poster.postOne(w.scope, eventId)).toBe('exception');
+    expect((await exceptionsOf(w, eventId))[0]?.attempts).toBe(2);
+  });
+
+  it("a journal total past the column's size is POSTING_REFUSED_BY_DATABASE", async () => {
+    const w = await newWorld();
+    const both = (key: string): RuleInput[] => [
+      roleRule(key, 1, 'debit', 'revenue_services'),
+      roleRule(key, 2, 'credit', 'vat_output'),
+    ];
+    await seedRuleSet(w, [...both(C1), ...both(C2), ...both(C3)]);
+    const big = '6000000000000000.00';
+    const event = testEvent(w, {}, [big, big, '13.00']);
+    event.components[0] = { key: C1, amount: big, amountNpr: big };
+    const eventId = await recordV2(w, event);
+    expect(await poster.postOne(w.scope, eventId)).toBe('exception');
+    expect(await journalsOf(w, eventId)).toEqual([]);
+    expect((await exceptionsOf(w, eventId))[0]).toMatchObject({
+      code: 'POSTING_REFUSED_BY_DATABASE',
+      detail: { sqlState: '22003' },
+    });
+  });
+});
