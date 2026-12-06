@@ -36,6 +36,11 @@ import { PortalLoginPolicyReconciler } from './modules/portal-access/portal-logi
 import { PortalLoginPolicyWorkerModule } from './modules/portal-access/portal-login-policy.worker.module';
 import { PerformanceCyclesService } from './modules/performance/cycles.service';
 import { PerformanceCoreModule } from './modules/performance/performance.core.module';
+import {
+  PoAckReminderProcessor,
+  PoAckReminderScheduler,
+  PoAckReminderSweeper,
+} from './modules/procurement/orders/acknowledgement/po-ack-reminder.sweeper';
 import { PoAckReminderWorkerModule } from './modules/procurement/orders/acknowledgement/po-ack-reminder.worker.module';
 import {
   QuotationExpiryProcessor,
@@ -122,6 +127,21 @@ describe('WorkerModule boot (DI graph)', () => {
     );
     expect(moduleRef.get(DocumentRenderRegistry, { strict: false })).toBeInstanceOf(
       DocumentRenderRegistry,
+    );
+  });
+
+  it('resolves the PO acknowledgement reminder sweeper, processor and scheduler', () => {
+    expect(moduleRef.get(PoAckReminderSweeper, { strict: false })).toBeInstanceOf(
+      PoAckReminderSweeper,
+    );
+    expect(moduleRef.get(PoAckReminderProcessor, { strict: false })).toBeInstanceOf(
+      PoAckReminderProcessor,
+    );
+    expect(moduleRef.get(PoAckReminderScheduler, { strict: false })).toBeInstanceOf(
+      PoAckReminderScheduler,
+    );
+    expect(moduleRef.get(PoAckReminderWorkerModule, { strict: false })).toBeInstanceOf(
+      PoAckReminderWorkerModule,
     );
   });
 

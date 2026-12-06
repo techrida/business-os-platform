@@ -262,6 +262,36 @@ export const SETTING_COPY: Partial<Record<SettingKey, SettingCopyEntry>> = {
     help: 'Applies to staff and portal users. When off, someone without a picture can add one once, and only an admin can change names and pictures.',
     kind: 'boolean',
   },
+  'outbound.payment_reminders': {
+    label: 'Payment reminders to customers',
+    help: 'When on, customers get email reminders for unpaid invoices. When off, no reminder email is sent; follow-up tasks are still created.',
+    kind: 'boolean',
+  },
+  'outbound.payment_notices': {
+    label: 'Payment notices and the rejection reason',
+    help: 'When on, a customer is emailed when their payment is received or rejected, with the reason for a rejection. When off, no notice is sent and the portal shows no reason.',
+    kind: 'boolean',
+  },
+  'outbound.customer_statement': {
+    label: 'Statement in the customer portal',
+    help: 'When on, customers can download their statement of account in the portal. When off, only staff can make it.',
+    kind: 'boolean',
+  },
+  'outbound.contract_signing': {
+    label: 'Contract signing requests',
+    help: 'When on, customers can be asked to sign a contract in the portal. It needs at least one signatory and a contract template with confirmed wording. When off, a contract is signed only by uploading a signed copy.',
+    kind: 'boolean',
+  },
+  'outbound.vendor_emails': {
+    label: 'Emails to vendors',
+    help: 'When on, vendors are emailed when they are invited to quote, when a purchase order is issued or changed, and to remind them to acknowledge it. When off, vendors see these only in the portal.',
+    kind: 'boolean',
+  },
+  'outbound.vendor_payment_status': {
+    label: 'Payment status in the vendor portal',
+    help: 'When on, vendors see in the portal that a bill was paid, when, and the reference. When off, a bill stops at Approved for payment.',
+    kind: 'boolean',
+  },
   'inventory.adjustment.management_npr': {
     label: 'Management also approves above (NPR)',
     help: 'Leave empty and Management approves every adjustment.',

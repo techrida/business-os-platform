@@ -203,6 +203,12 @@ function parseTypedField(key: SettingKey, input: SettingFieldValue): SettingInpu
       const result = validateAgainstSchema(key, trimmed);
       return result.ok ? result : { ok: false, message: 'Choose a person from the list.' };
     }
+    case 'outbound.payment_reminders':
+    case 'outbound.payment_notices':
+    case 'outbound.customer_statement':
+    case 'outbound.contract_signing':
+    case 'outbound.vendor_emails':
+    case 'outbound.vendor_payment_status':
     case 'users.self_profile_edit': {
       if (input.kind !== 'boolean') return { ok: false, message: 'Choose on or off.' };
       return validateAgainstSchema(key, input.value);
