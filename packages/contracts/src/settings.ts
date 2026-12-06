@@ -187,9 +187,17 @@ export const P7_PEOPLE_SETTING_DEFAULTS = {
  * - payables.bank_file_format_confirmed: off until the bank confirms the bank file format (F14).
  * - gl.period_close_target_days: days after a period ends by which it should be closed; 0 = no reminder (F25).
  */
-export const FINANCE_SETTINGS = {} as const;
+export const FINANCE_SETTINGS = {
+  'tax.vat_filing_enabled': z.boolean(),
+  'payables.bank_file_format_confirmed': z.boolean(),
+  'gl.period_close_target_days': z.number().int().min(0).max(60),
+} as const;
 
-export const FINANCE_SETTING_DEFAULTS = {} as const satisfies {
+export const FINANCE_SETTING_DEFAULTS = {
+  'tax.vat_filing_enabled': false,
+  'payables.bank_file_format_confirmed': false,
+  'gl.period_close_target_days': 0,
+} as const satisfies {
   [K in keyof typeof FINANCE_SETTINGS]: z.infer<(typeof FINANCE_SETTINGS)[K]>;
 };
 
