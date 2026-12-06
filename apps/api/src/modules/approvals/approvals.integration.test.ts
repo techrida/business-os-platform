@@ -3491,4 +3491,21 @@ describe('X-W03 restore a workflow version', () => {
       meta: { restoredFrom: 1 },
     });
   });
+
+  it('refuses an unknown workflow, an unknown version and a draft', async () => {
+    me = U.founder;
+    await admin.createWorkflow({
+      key: 'restore_me_2',
+      name: 'Restore two',
+      spec: specFor('restore_me_2'),
+    });
+
+    await expect(admin.restoreVersion('nope_restore', 1)).rejects.toMatchObject({ status: 404 });
+    await expect(admin.restoreVersion('restore_me_2', 9)).rejects.toMatchObject({ status: 404 });
+    await expect(admin.restoreVersion('restore_me_2', 1)).rejects.toMatchObject({
+      status: 409,
+      message: 'Version 1 is a draft. Only a published or retired version can be restored.',
+    });
+    expect(await versionsOf('restore_me_2')).toHaveLength(1);
+  });
 });
