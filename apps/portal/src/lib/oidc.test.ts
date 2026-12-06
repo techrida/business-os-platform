@@ -806,6 +806,37 @@ describe('completeLogin: the password check (X-C06)', () => {
     expect((err as SignInRejectedError).reason).toBe('no_id_token');
     expect(checkSignIn).not.toHaveBeenCalled();
   });
+
+  it.each([
+    [
+      'another user',
+      () => Promise.resolve({ result: 'rejected', reason: 'session_user_mismatch' } as const),
+      'session_user_mismatch',
+    ],
+    [
+      'a bad ID token',
+      () => Promise.resolve({ result: 'rejected', reason: 'id_token_invalid' } as const),
+      'id_token_invalid',
+    ],
+    ['the API call failed', () => Promise.reject(new Error('down')), 'request_failed'],
+  ] as const)(
+    'a rejected or failed check aborts the sign-in: %s',
+    async (_name, answer, reason) => {
+      vi.mocked(checkSignIn).mockImplementation(answer);
+      const login = await startLogin(
+        { returnTo: '/orders' },
+        { authTime: NOW - 100, id_token: 'idt' },
+      );
+      const err = await login.finish().catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(SignInRejectedError);
+      expect((err as SignInRejectedError).reason).toBe(reason);
+      const stored = JSON.parse(
+        (await redis.get(`pt:oidc:redeem:${login.state}`)) ?? '{}',
+      ) as Record<string, unknown>;
+      expect(stored).toMatchObject({ signedIn: false });
+      expect(stored).not.toHaveProperty('location');
+    },
+  );
 });
 
 describe('refreshTokens', () => {
