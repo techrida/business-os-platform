@@ -3190,7 +3190,9 @@ describe('X-W01 save-time checks', () => {
       checked.createWorkflow({ key: 'xw01_save_e', name: 'Save E', spec }),
     ).rejects.toMatchObject({
       status: 400,
-      message: expect.stringContaining('steps.0.user: Choose a person by their user id.'),
+      message: expect.stringContaining(
+        'steps.0.user: Choose a person by their user id.',
+      ) as unknown,
     });
     expect((await checked.listWorkflows()).some((w) => w.key === 'xw01_save_e')).toBe(false);
   });

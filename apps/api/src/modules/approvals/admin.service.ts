@@ -433,6 +433,7 @@ export class ApprovalsAdminService {
               .from(workflowVersions)
               .where(
                 and(
+                  eq(workflowVersions.tenantId, scope.tenantId),
                   eq(workflowVersions.definitionId, def.id),
                   eq(workflowVersions.version, version),
                 ),
