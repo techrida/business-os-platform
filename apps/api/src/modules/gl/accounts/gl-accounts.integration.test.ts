@@ -32,7 +32,7 @@ import { HttpException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Response } from 'express';
-import { Pool } from 'pg';
+import { Pool, type PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { asSecondPerson, SKIP_LIVE_PUBLISHER_CHECK } from '../../../../test/support/second-person';
@@ -169,13 +169,39 @@ async function setBooks(
   generation = 1,
 ): Promise<void> {
   const live = state === 'live';
-  await ownerPool.query(
-    `INSERT INTO app.gl_books (tenant_id, organization_id, state, opened_at, opened_by, current_generation)
+  await asSystem(w, (c) =>
+    c.query(
+      `INSERT INTO app.gl_books (tenant_id, organization_id, state, opened_at, opened_by, current_generation)
      VALUES ($1, $2, $3, CASE WHEN $4 THEN now() END, CASE WHEN $4 THEN $5::uuid END, $6)
      ON CONFLICT (tenant_id, organization_id) DO UPDATE
        SET state = EXCLUDED.state, opened_at = EXCLUDED.opened_at, opened_by = EXCLUDED.opened_by`,
-    [w.scope.tenantId, w.scope.organizationId, state, live, w.finance1, generation],
+      [w.scope.tenantId, w.scope.organizationId, state, live, w.finance1, generation],
+    ),
   );
+}
+
+/** Runs `work` in one owner transaction with the session settings the audit trigger reads. */
+async function asSystem(w: World, work: (c: PoolClient) => Promise<unknown>): Promise<void> {
+  const c = await ownerPool.connect();
+  try {
+    await c.query('BEGIN');
+    for (const [k, v] of Object.entries({
+      'bos.tenant_id': w.scope.tenantId,
+      'bos.organization_id': w.scope.organizationId,
+      'bos.actor_kind': 'system',
+      'bos.actor_id': 'system:gl-accounts-test',
+      'bos.correlation_id': randomUUID(),
+    })) {
+      await c.query('SELECT set_config($1, $2, true)', [k, v]);
+    }
+    await work(c);
+    await c.query('COMMIT');
+  } catch (error) {
+    await c.query('ROLLBACK');
+    throw error;
+  } finally {
+    c.release();
+  }
 }
 
 /** One balanced journal (an event, a header, two lines) against `accountId` and `otherId`, as the owner. */
@@ -230,8 +256,13 @@ async function postLine(w: World, accountId: string, otherId: string): Promise<v
 function response(): Response & { code: number } {
   const res = {
     code: 200,
+    headers: {} as Record<string, string>,
     status(code: number) {
       res.code = code;
+      return res;
+    },
+    setHeader(name: string, value: string) {
+      res.headers[name.toLowerCase()] = value;
       return res;
     },
   };
@@ -278,7 +309,7 @@ const bodyOf = (e: HttpException) =>
 async function auditCount(w: World, action: string, entityId?: string): Promise<number> {
   const { rows } = await ownerPool.query<{ n: number }>(
     `SELECT count(*)::int AS n FROM audit.audit_events
-      WHERE tenant_id = $1 AND action = $2 AND ($3::uuid IS NULL OR entity_id = $3::uuid)`,
+      WHERE tenant_id = $1 AND action = $2 AND ($3::text IS NULL OR entity_id = $3::text)`,
     [w.scope.tenantId, action, entityId ?? null],
   );
   return rows[0]!.n;
