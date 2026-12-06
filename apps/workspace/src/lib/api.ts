@@ -204,12 +204,27 @@ export async function getMe(session: Pick<Session, 'accessToken'>): Promise<MeRe
  * `POST /v1/me/security/sign-in-check` during the OIDC callback, before any session exists (X-C06). Throws ApiError
  * on a refusal or a body that breaks the contract; the caller treats every throw as a rejection (R-20).
  */
-// eslint-disable-next-line @typescript-eslint/require-await -- skeleton
 export async function checkSignIn(
   accessToken: string,
   idToken: string,
   notBefore: number,
 ): Promise<SignInCheck> {
-  void [accessToken, idToken, notBefore, SignInCheckSchema];
-  throw new Error('not implemented');
+  const res = await authedFetch(accessToken, '/v1/me/security/sign-in-check', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-bos-id-token': idToken },
+    body: JSON.stringify({ notBefore }),
+  });
+  const body = await readBody(res);
+  if (!res.ok) {
+    throw new ApiError(
+      res.status,
+      `POST /v1/me/security/sign-in-check failed with ${res.status}`,
+      body,
+    );
+  }
+  const parsed = SignInCheckSchema.safeParse(body);
+  if (!parsed.success) {
+    throw new ApiError(502, 'POST /v1/me/security/sign-in-check returned an invalid body');
+  }
+  return parsed.data;
 }

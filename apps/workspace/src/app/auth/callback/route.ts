@@ -6,6 +6,7 @@ import {
   awaitLoginOutcome,
   completeLogin,
   foreignIssuer,
+  IdleSignInError,
   LOGIN_COOKIE,
   LOGIN_COOKIE_MAX_AGE,
   LoginBindingError,
@@ -16,6 +17,7 @@ import {
   SIGNED_IN_COOKIE,
   SIGNED_IN_COOKIE_MAX_AGE,
   SIGNED_OUT_COOKIE,
+  SignInRejectedError,
   StaleSignInError,
 } from '@/lib/oidc';
 import {
@@ -169,6 +171,24 @@ export async function GET(req: Request): Promise<Response> {
       return alreadyUsed(jar, callbackUrl, binding);
     }
     if (err instanceof LoginRetryLaterError) return retryLater(jar, binding);
+    // X-C06: not a failure; the browser goes back for the password and returns to the same page.
+    if (err instanceof IdleSignInError) {
+      console.warn(
+        JSON.stringify({ event: 'auth.idle_sign_in', correlationId: crypto.randomUUID() }),
+      );
+      return redirectTo(err.location);
+    }
+    // X-C06, R-20: the sign-in check failed closed. The reason is logged, never shown.
+    if (err instanceof SignInRejectedError) {
+      console.warn(
+        JSON.stringify({
+          event: 'auth.sign_in_rejected',
+          reason: err.reason,
+          correlationId: crypto.randomUUID(),
+        }),
+      );
+      return redirectTo(CALLBACK_FAILED);
+    }
     // A refused stale sign-in gets its own event: a ZITADEL clock running behind ours would look like this too.
     logFailure(err instanceof StaleSignInError ? 'auth.stale_sign_in' : 'auth.callback_failed');
     return redirectTo(CALLBACK_FAILED);
