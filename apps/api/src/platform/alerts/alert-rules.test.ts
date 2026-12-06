@@ -77,4 +77,18 @@ describe('evaluateRules', () => {
     expect(list[0]?.dedupeKey).toBe('queue.failed:documents.scan:j2');
     expect(list[0]?.message).toContain('2 failed');
   });
+
+  it.each([
+    ['last heartbeat 59 s ago', NOW_SEC - 59, NOW_MS - 3_600_000, 0],
+    ['last heartbeat 60 s ago', NOW_SEC - 60, NOW_MS - 3_600_000, 1],
+    ['never, started 30 s ago', 0, NOW_MS - 30_000, 0],
+    ['never, started 61 s ago', 0, NOW_MS - 61_000, 1],
+  ])(
+    'worker.heartbeat fires after the stale window, with a grace period for a new worker (%s)',
+    (_label, lastHeartbeatSeconds, startedAtMs, count) => {
+      expect(
+        rules(snapshot({ lastHeartbeatSeconds, startedAtMs })).filter((r) => r === 'worker.heartbeat'),
+      ).toHaveLength(count);
+    },
+  );
 });
