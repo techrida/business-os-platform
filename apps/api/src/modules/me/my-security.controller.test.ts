@@ -26,10 +26,11 @@ const service = {
   signInCheck: vi.fn(),
 };
 let authTime: number | null;
+let sid: string | undefined;
 const verifier = {
   verifyIdToken: vi.fn((_token: string, sub: string) =>
     sub === SUB && authTime !== null
-      ? Promise.resolve({ auth_time: authTime })
+      ? Promise.resolve({ auth_time: authTime, sid })
       : Promise.reject(new Error('bad token')),
   ),
 };
@@ -53,6 +54,7 @@ beforeEach(() => {
   for (const fn of Object.values(service)) fn.mockReset().mockResolvedValue(undefined);
   verifier.verifyIdToken.mockClear();
   authTime = Math.floor(Date.now() / 1000) - 10;
+  sid = 's-1';
 });
 
 const STEP_UP_ROUTES = [
@@ -130,5 +132,58 @@ describe('caching', () => {
         value: 'no-store',
       });
     }
+  });
+});
+
+describe('sign-in check (X-C06)', () => {
+  it("judges the session named by the ID token's sid", async () => {
+    service.signInCheck.mockResolvedValue({ result: 'fresh' });
+    await expect(controller.signInCheck({ notBefore: 1000 }, req, TOKEN)).resolves.toEqual({
+      result: 'fresh',
+    });
+    expect(verifier.verifyIdToken).toHaveBeenCalledWith(TOKEN, SUB);
+    expect(service.signInCheck).toHaveBeenCalledWith('s-1', 1000);
+  });
+
+  it('without an ID token: rejected, no check', async () => {
+    await expect(controller.signInCheck({ notBefore: 1000 }, req, undefined)).resolves.toEqual({
+      result: 'rejected',
+      reason: 'no_id_token',
+    });
+    expect(service.signInCheck).not.toHaveBeenCalled();
+  });
+
+  it('an ID token that fails verification: rejected, no check', async () => {
+    authTime = null;
+    await expect(controller.signInCheck({ notBefore: 1000 }, req, TOKEN)).resolves.toEqual({
+      result: 'rejected',
+      reason: 'id_token_invalid',
+    });
+    expect(service.signInCheck).not.toHaveBeenCalled();
+  });
+
+  it('an ID token without sid: rejected, no check', async () => {
+    sid = undefined;
+    await expect(controller.signInCheck({ notBefore: 1000 }, req, TOKEN)).resolves.toEqual({
+      result: 'rejected',
+      reason: 'no_session_id',
+    });
+    expect(service.signInCheck).not.toHaveBeenCalled();
+  });
+
+  it('a body without an integer notBefore is a 400', async () => {
+    expect(await status(controller.signInCheck({ notBefore: 'x' }, req, TOKEN))).toBe(
+      '400 bad_request',
+    );
+    expect(service.signInCheck).not.toHaveBeenCalled();
+  });
+
+  it('a request without a user id: rejected, no check', async () => {
+    const anonymous = { auth: {} } as unknown as AuthenticatedRequest;
+    await expect(controller.signInCheck({ notBefore: 1000 }, anonymous, TOKEN)).resolves.toEqual({
+      result: 'rejected',
+      reason: 'id_token_invalid',
+    });
+    expect(service.signInCheck).not.toHaveBeenCalled();
   });
 });
