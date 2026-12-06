@@ -3036,6 +3036,26 @@ describe('X-W01 draft preview', () => {
     expect(read.warnings).toEqual([MANAGEMENT_WARNING]);
     expect(read.steps.every((s) => s.eligibleUserIds.length === 0)).toBe(true);
   });
+
+  it('plans a stored draft whose user step names no user id as blocked, not a server error', async () => {
+    me = U.founder;
+    resetRoles();
+    const spec = {
+      documentType: 'xw01_bad_user',
+      steps: [{ id: 'named', kind: 'user', user: U.fin, reason: 'Named person' }],
+    };
+    const saved = await admin.createWorkflow({ key: 'xw01_bad_user', name: 'Bad user', spec });
+    // Saved before the write schema checked user ids: the stored text is not a uuid.
+    await withTx(db, scope, systemActor('test-seed'), (tx) =>
+      tx.execute(
+        sql`UPDATE app.workflow_versions SET spec = jsonb_set(spec, '{steps,0,user}', '"not-a-user-id"') WHERE id = ${saved.id}`,
+      ),
+    );
+    const plan = await preview({ documentType: 'xw01_bad_user', version: 1 });
+    expect(plan.blocked).toBe(true);
+    expect(plan.steps[0]?.eligibleUserIds).toEqual([]);
+    expect(plan.warnings?.map((w) => w.stepId)).toEqual(['named']);
+  });
 });
 describe('X-W01 save-time checks', () => {
   const accountantStep = {
@@ -3127,7 +3147,7 @@ describe('X-W01 save-time checks', () => {
     expect(created.warnings).toEqual([]);
   });
 
-  it('a save warns about a user step whose user is not a user id, and still saves', async () => {
+  it('a save refuses a user step whose user is not a user id, and stores nothing', async () => {
     me = U.founder;
     const spec = {
       documentType: 'xw01_save_e',
@@ -3136,9 +3156,13 @@ describe('X-W01 save-time checks', () => {
         { id: 'active', kind: 'user', user: U.fin, reason: 'Active person' },
       ],
     };
-    const created = await checked.createWorkflow({ key: 'xw01_save_e', name: 'Save E', spec });
-    expect(created.version).toBe(1);
-    expect(created.warnings?.map((w) => w.stepId)).toEqual(['typo']);
+    await expect(
+      checked.createWorkflow({ key: 'xw01_save_e', name: 'Save E', spec }),
+    ).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringContaining('steps.0.user: Choose a person by their user id.'),
+    });
+    expect((await checked.listWorkflows()).some((w) => w.key === 'xw01_save_e')).toBe(false);
   });
 
   it('a looped spec is refused on create and on a new version, and nothing is stored', async () => {

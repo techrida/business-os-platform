@@ -165,13 +165,16 @@ describe('specToForm and formToSpec', () => {
       ...seedSpec,
       steps: [
         { id: 'g', kind: 'group', group: 'ops', reason: 'x' },
-        { id: 'u', kind: 'user', user: 'abc', reason: 'y' },
+        { id: 'u', kind: 'user', user: '11111111-1111-4111-8111-111111111111', reason: 'y' },
       ],
       rules: [],
     });
     const converted = specToForm(spec);
     if (!converted.ok) throw new Error('should convert');
-    expect(converted.form.steps.map((s) => s.target)).toEqual(['ops', 'abc']);
+    expect(converted.form.steps.map((s) => s.target)).toEqual([
+      'ops',
+      '11111111-1111-4111-8111-111111111111',
+    ]);
     expect(formToSpec(converted.form)).toEqual({ ok: true, spec });
   });
 
