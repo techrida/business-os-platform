@@ -124,4 +124,14 @@ describe('EventsService.publish', () => {
       expect(await rowsFor(entityId)).toEqual([]);
     },
   );
+
+  it('refuses a transaction that was not opened with withTx', async () => {
+    const entityId = randomUUID();
+    await expect(
+      db.transaction((tx) =>
+        events.publish(tx, { type: 'approval.decided', entityId, payload: validPayload() }),
+      ),
+    ).rejects.toThrow('needs a transaction opened with withTx');
+    expect(await rowsFor(entityId)).toEqual([]);
+  });
 });
