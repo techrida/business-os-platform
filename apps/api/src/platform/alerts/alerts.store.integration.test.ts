@@ -41,4 +41,11 @@ describe('AlertsStore against a real Valkey', () => {
     await store.releaseOccurrence(a, 'retry');
     expect(await store.claimOccurrence(a, 'retry')).toBe(true);
   });
+
+  it('markSince keeps the first time until it is cleared', async () => {
+    expect(await store.markSince('queue.backlog', 'outbox', 100)).toBe(100);
+    expect(await store.markSince('queue.backlog', 'outbox', 160)).toBe(100);
+    await store.clearSince('queue.backlog', 'outbox');
+    expect(await store.markSince('queue.backlog', 'outbox', 200)).toBe(200);
+  });
 });
