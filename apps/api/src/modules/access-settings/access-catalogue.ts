@@ -28,7 +28,7 @@ import {
 
 export type RoleCatalogueEntry = Omit<AccessRoleInfo, 'peopleCount'>;
 
-/** All fourteen fixed roles in display order (Founder first, staff roles, then portal roles). */
+/** All fixed roles in display order (Founder first, staff roles, then portal roles). */
 export const ACCESS_ROLE_CATALOGUE: readonly RoleCatalogueEntry[] = [
   {
     key: 'founder',
@@ -106,6 +106,13 @@ export const ACCESS_ROLE_CATALOGUE: readonly RoleCatalogueEntry[] = [
     key: 'operations_officer',
     label: 'Operations Officer',
     description: 'Raises purchase requests and handles day-to-day operations.',
+    kind: 'staff',
+    locked: false,
+  },
+  {
+    key: 'hr',
+    label: 'HR',
+    description: 'Keeps employee records, leave, attendance and reviews.',
     kind: 'staff',
     locked: false,
   },

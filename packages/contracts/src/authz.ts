@@ -209,6 +209,9 @@ export const ROLE_KEYS = [
   // P5 (D-P5-13): the customer's own administrator. Manages their company's portal users (through ZITADEL),
   // approves change requests and signs off UAT. `customer_user` views, uploads and submits change requests.
   'customer_admin',
+  // P7 (H01, E5-D2): Human Resources. Keeps employee records, leave, attendance and reviews. Its sensitive grants
+  // are given by Kuu on production (card A-11), never by a migration.
+  'hr',
 ] as const;
 export const RoleKeySchema = z.enum(ROLE_KEYS);
 export type RoleKey = z.infer<typeof RoleKeySchema>;
@@ -671,6 +674,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
   procurement: { ...staffBaseGrants, ...p4ProcurementGrants, ...projectMemberGrants },
   warehouse: { ...staffBaseGrants, ...p4WarehouseGrants, ...projectMemberGrants },
   operations_officer: { ...staffBaseGrants, ...prRequesterGrants, ...projectMemberGrants },
+  // P7 (H01): HR. Sensitive People grants at `all` are not defaults: Kuu names their holders (PEOPLE_PROPOSED_GRANTS).
+  hr: { ...staffBaseGrants },
 };
 
 /** Permissions where the actor must not be someone who prepared the document (separation of duties). */
