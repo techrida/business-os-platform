@@ -3,7 +3,8 @@ import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ShellCountsProvider } from '@/components/shell/shell-counts';
+// The unit-test DOM has no EventSource, so the counts arrive by the shell's fallback poll (POLL_MS).
+import { POLL_MS, ShellCountsProvider } from '@/components/shell/shell-counts';
 
 // Record where the bell sends a signed-out person (jsdom cannot report the URL of a navigation).
 const sentTo = vi.hoisted(() => [] as string[]);
@@ -170,14 +171,14 @@ describe('NotificationsBell in the shell', () => {
     expect(motion.kick).not.toHaveBeenCalled();
 
     unread = 1;
-    await tick(15_000);
+    await tick(POLL_MS);
     expect(label()).toBe('Notifications, 1 unread');
     expect(announced()).toBe('1 unread notification');
     expect(motion.popDot).toHaveBeenCalledTimes(1);
     expect(motion.kick).toHaveBeenCalledTimes(1);
 
     // It reads only the shell's one counts route: no poll of its own.
-    await tick(15_000);
+    await tick(POLL_MS);
     await act(() => Promise.resolve(window.dispatchEvent(new Event('focus'))));
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(
       expect.arrayContaining(['/api/shell/counts']),
@@ -190,9 +191,9 @@ describe('NotificationsBell in the shell', () => {
     await mount(inShell());
     expect(label()).toBe('Notifications, 3 unread');
 
-    await tick(15_000);
+    await tick(POLL_MS);
     unread = 2;
-    await tick(15_000);
+    await tick(POLL_MS);
     expect(label()).toBe('Notifications, 2 unread');
     expect(announced()).toBe('');
     expect(motion.kick).not.toHaveBeenCalled();
@@ -217,7 +218,7 @@ describe('NotificationsBell in the shell', () => {
     expect(navigations).toHaveLength(0);
 
     unread = 'signed-out';
-    await tick(15_000);
+    await tick(POLL_MS);
     expect(navigations).toHaveLength(1);
     // /auth/login makes it ask for the password again (routes.test.ts covers that).
     expect(sentTo).toHaveLength(1);
@@ -263,8 +264,8 @@ describe('NotificationsBell after Mark all read', () => {
 
     // The marks are still on the wire. A poll now would read 2 unread and look like a rise: none is made.
     const readsBefore = fetchMock.mock.calls.filter(([url]) => url === '/api/shell/counts').length;
-    await tick(15_000);
-    await tick(15_000);
+    await tick(POLL_MS);
+    await tick(POLL_MS);
     expect(fetchMock.mock.calls.filter(([url]) => url === '/api/shell/counts')).toHaveLength(
       readsBefore,
     );

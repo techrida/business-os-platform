@@ -74,6 +74,13 @@ export interface SerialRegisterPort {
     actor: Actor,
     input: SerialChangeInput,
   ): Promise<SerialUnit[]>;
+  /** Locks the units (ascending id, FOR UPDATE) and returns them; every id must be a unit of `itemId` in this entity and, when `at` is given, sit at that location and batch (else 409 `serial_not_available`). Called by StockLedgerService before it posts, so the lock order stays balance, serial, cost. */
+  lockUnits(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    input: { itemId: string; serialIds: string[]; at: SerialPlace | null },
+  ): Promise<SerialUnit[]>;
   adjustCost(
     tx: DbTransaction,
     scope: TxScope,
