@@ -58,6 +58,7 @@ let procId = '';
 let approverId = '';
 let service: SourcingService;
 let files: RfqAttachmentsService;
+let documents: DocumentsService;
 
 const grantsOf = (role: RoleKey) =>
   new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role])) as Map<Permission, Scope>;
@@ -125,7 +126,7 @@ beforeAll(async () => {
     caller,
     () => now,
   );
-  const documents = new DocumentsService(
+  documents = new DocumentsService(
     db,
     {} as StorageAdapter,
     new SignedLinks('an-integration-test-secret-of-32-plus-chars', {
@@ -322,6 +323,17 @@ describe('sharing', () => {
   it('refuses the same file twice', async () => {
     const e = await httpErrorOf(files.link(rfqId, { documentId: rfqFile }, randomUUID()));
     expect([e.getStatus(), codeOf(e)]).toEqual([409, 'conflict']);
+  });
+
+  it('the generic file routes cannot remove an RFQ file', async () => {
+    const who = {
+      scope: scopeA,
+      actor: { kind: 'user' as const, id: procId, correlationId: randomUUID() },
+    };
+    const e = await httpErrorOf(documents.remove(rfqFile, { who }));
+    expect([e.getStatus(), codeOf(e)]).toEqual([409, 'conflict']);
+    expect(await removedAt(rfqFile)).toBeNull();
+    expect((await files.list(rfqId)).map((f) => f.documentId)).toEqual([rfqFile]);
   });
 
   it('removing an RFQ file removes the document', async () => {
