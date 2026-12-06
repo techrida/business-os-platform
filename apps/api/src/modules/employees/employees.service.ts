@@ -25,7 +25,14 @@ import {
   userEntities,
   users,
 } from '@bos/db';
-import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { kathmanduDateString } from '@bos/locale';
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { and, asc, count, eq, exists, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { ZodType } from 'zod';
 
@@ -37,7 +44,13 @@ import { updateVersioned, withIdempotency } from '../../platform/db/idempotency'
 import { withTx, type DbTransaction, type TxOptions, type TxScope } from '../../platform/db/tx';
 import { escapeLike } from '../../platform/list';
 import { EmployeesCaller } from './employees.caller';
-import { displayNameOf, employeeResource } from './employees.rules';
+import {
+  assertStatusMove,
+  displayNameOf,
+  employeeResource,
+  statusAfterExit,
+  type EmployeeStatusMove,
+} from './employees.rules';
 
 /** A read: never writes an audited row, so it does not take the tenant's audit lock (tx.ts:30-37). */
 const READ_TX: TxOptions = { audit: 'lazy' };
@@ -431,31 +444,191 @@ export class EmployeesService {
   }
 
   activate(id: string, body: EmployeeStatusMoveBody): Promise<EmployeeDto> {
-    throw new Error('not implemented');
+    return this.statusMove(id, body.expectedVersion, 'activate', (row) => {
+      if (row.joinDate === null)
+        throw new ConflictException({
+          code: 'join_date_required',
+          message: 'Set the join date before activating this employee',
+        });
+      return { status: 'active' };
+    });
   }
 
   suspend(id: string, body: EmployeeStatusMoveBody): Promise<EmployeeDto> {
-    throw new Error('not implemented');
+    const reason = body.reason;
+    if (reason === undefined)
+      throw new BadRequestException({
+        code: 'bad_request',
+        message: 'A reason is required to suspend an employee',
+      });
+    return this.statusMove(id, body.expectedVersion, 'suspend', () => ({
+      status: 'suspended',
+      suspendReason: reason,
+    }));
   }
 
   resume(id: string, body: EmployeeStatusMoveBody): Promise<EmployeeDto> {
-    throw new Error('not implemented');
+    return this.statusMove(id, body.expectedVersion, 'resume', () => ({
+      status: 'active',
+      suspendReason: null,
+    }));
   }
 
+  /** An exit dated before today (Kathmandu) exits at once; a later one waits for the daily job. The login is untouched. */
   recordExit(id: string, body: RecordEmployeeExitBody): Promise<EmployeeDto> {
-    throw new Error('not implemented');
+    return this.statusMove(id, body.expectedVersion, 'exit', () => ({
+      exitDate: body.exitDate,
+      exitReason: body.exitReason,
+      ...(statusAfterExit(body.exitDate, kathmanduDateString(new Date())) === 'exited'
+        ? { status: 'exited' as const }
+        : {}),
+    }));
   }
 
-  rehire(id: string, body: RehireEmployeeBody, idempotencyKey: string): Promise<EmployeeDto> {
-    throw new Error('not implemented');
+  /** A new onboarding record copying the old one's names and contacts; the old row is not changed. */
+  async rehire(id: string, body: RehireEmployeeBody, idempotencyKey: string): Promise<EmployeeDto> {
+    const { scope, actor, principal } = this.caller.current();
+    return mapUniqueViolation(() =>
+      withTx(this.db, scope, actor, async (tx) => {
+        const done = await withIdempotency(
+          tx,
+          {
+            command: 'employee.rehire',
+            key: idempotencyKey,
+            body: { id, body, organizationId: scope.organizationId },
+          },
+          async () => {
+            const old = await this.findRow(tx, scope, id, true);
+            if (old === null) throw employeeNotFound();
+            assertStatusMove('rehire', old.status);
+            const [successor] = await tx
+              .select({ id: employees.id })
+              .from(employees)
+              .where(scoped(scope).where(employees, eq(employees.previousEmployeeId, id)))
+              .limit(1);
+            if (successor !== undefined)
+              throw new ConflictException({
+                code: 'employee_status_invalid',
+                message: `This employee cannot be moved from ${old.status} that way`,
+              });
+            const userId = body.linkUser ? old.userId : null;
+            if (userId !== null) await this.assertLinkable(tx, scope, userId, null);
+            const [row] = await tx
+              .insert(employees)
+              .values({
+                tenantId: scope.tenantId,
+                organizationId: scope.organizationId,
+                employeeNo: body.employeeNo,
+                joinDate: body.joinDate,
+                employmentType: body.employmentType,
+                userId,
+                legalName: old.legalName,
+                preferredName: old.preferredName,
+                workEmail: old.workEmail,
+                workPhone: old.workPhone,
+                gender: old.gender,
+                previousEmployeeId: old.id,
+                status: 'onboarding',
+                recordComplete: false,
+                createdBy: actor.id,
+              })
+              .returning({ id: employees.id });
+            const newId = row!.id;
+            await this.audit.record(tx, {
+              action: 'employee.rehired',
+              entityType: 'employees',
+              entityId: newId,
+              meta: { previousEmployeeId: old.id },
+            });
+            if (userId !== null)
+              await this.audit.record(tx, {
+                action: 'employee.user.linked',
+                entityType: 'employees',
+                entityId: newId,
+                meta: { userId },
+              });
+            return { status: 201, response: { id: newId } };
+          },
+        );
+        return await this.dtoById(tx, scope, principal, done.response.id);
+      }),
+    );
   }
 
-  linkUser(id: string, body: LinkEmployeeUserBody): Promise<EmployeeDto> {
-    throw new Error('not implemented');
+  async linkUser(id: string, body: LinkEmployeeUserBody): Promise<EmployeeDto> {
+    const { scope, actor, principal } = this.caller.current();
+    return mapUniqueViolation(() =>
+      withTx(this.db, scope, actor, async (tx) => {
+        const row = await this.findRow(tx, scope, id, true);
+        if (row === null) throw employeeNotFound();
+        if (row.status === 'exited')
+          throw new ConflictException({
+            code: 'employee_status_invalid',
+            message: `This employee cannot be moved from ${row.status} that way`,
+          });
+        if (row.userId === body.userId) return await this.toDto(tx, principal, row);
+        if (row.userId !== null)
+          throw new ConflictException({
+            code: 'user_already_linked',
+            message: 'This employee already has a login; unlink it first',
+          });
+        await this.assertLinkable(tx, scope, body.userId, id);
+        const updated = await updateVersioned(tx, employees, id, body.expectedVersion, {
+          userId: body.userId,
+          updatedAt: new Date(),
+        });
+        await this.audit.record(tx, {
+          action: 'employee.user.linked',
+          entityType: 'employees',
+          entityId: id,
+          meta: { userId: body.userId },
+        });
+        return await this.toDto(tx, principal, updated);
+      }),
+    );
   }
 
-  unlinkUser(id: string, expectedVersion: number): Promise<EmployeeDto> {
-    throw new Error('not implemented');
+  async unlinkUser(id: string, expectedVersion: number): Promise<EmployeeDto> {
+    const { scope, actor, principal } = this.caller.current();
+    return withTx(this.db, scope, actor, async (tx) => {
+      const row = await this.findRow(tx, scope, id, true);
+      if (row === null) throw employeeNotFound();
+      if (row.userId === null) return await this.toDto(tx, principal, row);
+      const updated = await updateVersioned(tx, employees, id, expectedVersion, {
+        userId: null,
+        updatedAt: new Date(),
+      });
+      await this.audit.record(tx, {
+        action: 'employee.user.unlinked',
+        entityType: 'employees',
+        entityId: id,
+        meta: { userId: row.userId },
+      });
+      return await this.toDto(tx, principal, updated);
+    });
+  }
+
+  /**
+   * A status move: lock the row, check the move may start from its status, then write with the client's version.
+   * The lock makes the check and the write atomic; the version gives the stale-edit 409. The row trigger audits it.
+   */
+  private statusMove(
+    id: string,
+    expectedVersion: number,
+    move: EmployeeStatusMove,
+    change: (row: EmployeeRow) => Partial<typeof employees.$inferInsert>,
+  ): Promise<EmployeeDto> {
+    const { scope, actor, principal } = this.caller.current();
+    return withTx(this.db, scope, actor, async (tx) => {
+      const row = await this.findRow(tx, scope, id, true);
+      if (row === null) throw employeeNotFound();
+      assertStatusMove(move, row.status);
+      const updated = await updateVersioned(tx, employees, id, expectedVersion, {
+        ...change(row),
+        updatedAt: new Date(),
+      });
+      return await this.toDto(tx, principal, updated);
+    });
   }
 
   /** The fresh DTO of a row the transaction just wrote (404 when it is gone). */
