@@ -185,4 +185,14 @@ describe('price action', () => {
     });
     expect(api.addCatalogItemPrice).not.toHaveBeenCalled();
   });
+
+  it('refuses a blank name on an edit instead of keeping the old one', async () => {
+    const { code: _code, ...editForm } = serviceForm;
+    const state = await updateItemAction(
+      IDLE,
+      form({ ...editForm, id: ID, expectedVersion: '2', name: '  ' }),
+    );
+    expect(state.fieldErrors?.name).toBe('Enter a name.');
+    expect(api.updateCatalogItem).not.toHaveBeenCalled();
+  });
 });
