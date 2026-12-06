@@ -214,4 +214,15 @@ describe('DocumentTemplatesService', () => {
     );
     expect(rows).toBe(0);
   });
+
+  it('refuses an unknown block key and a body on a fixed block for a quotation', async () => {
+    const cover = await refusal(
+      create({ blocks: [{ key: 'cover', title: 'Cover', body: '', shown: true }] }),
+    );
+    expect(cover.status).toBe(400);
+    const totals = await refusal(
+      create({ blocks: [{ key: 'totals', title: 'Totals', body: 'x', shown: true }] }),
+    );
+    expect(totals.status).toBe(400);
+  });
 });
