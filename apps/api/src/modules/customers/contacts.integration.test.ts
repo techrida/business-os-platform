@@ -258,4 +258,21 @@ describe('edit a contact (C31)', () => {
       [main.id, false],
     ]);
   });
+
+  it('keeps the main contact: no removal, no un-marking (409 last_primary_contact)', async () => {
+    const { customer, main } = await customerWithTwo();
+    const removed = await removeContact(customer.id, main.id, { expectedVersion: 1 });
+    expect(removed.status, JSON.stringify(removed.body)).toBe(409);
+    expect(errorOf(removed.body).code).toBe('last_primary_contact');
+
+    const unmarked = await patchContact(customer.id, main.id, {
+      expectedVersion: 1,
+      isPrimary: false,
+    });
+    expect(unmarked.status, JSON.stringify(unmarked.body)).toBe(409);
+    expect(errorOf(unmarked.body).code).toBe('last_primary_contact');
+
+    const after = (await listContacts(customer.id)).find((c) => c.id === main.id);
+    expect(after).toEqual(main);
+  });
 });
