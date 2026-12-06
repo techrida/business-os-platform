@@ -8,7 +8,7 @@ import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import { Pool } from 'pg';
 
 import { runMigrations } from '../migrate.js';
-import { SYSTEM_ROLE_SELECT_TABLES } from '../system-role.js';
+import { SYSTEM_ROLE_SELECT_COLUMNS, SYSTEM_ROLE_SELECT_TABLES } from '../system-role.js';
 
 import {
   ENV_PG_URI,
@@ -102,6 +102,9 @@ export default async function setup(): Promise<() => Promise<void>> {
       await migratedAdmin.query('GRANT USAGE ON SCHEMA app TO bos_system');
       for (const table of SYSTEM_ROLE_SELECT_TABLES) {
         await migratedAdmin.query(`GRANT SELECT ON ${table} TO bos_system`);
+      }
+      for (const [table, columns] of Object.entries(SYSTEM_ROLE_SELECT_COLUMNS)) {
+        await migratedAdmin.query(`GRANT SELECT (${columns.join(', ')}) ON ${table} TO bos_system`);
       }
     } finally {
       await migratedAdmin.end();

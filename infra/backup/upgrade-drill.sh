@@ -431,6 +431,11 @@ INNER_EOF
   [[ ${#GRANT_TABLES[@]} -gt 0 ]] || { log "the image printed no grant manifest"; exit 1; }
   FIRST_GRANT_TABLE=${GRANT_TABLES[0]}
   log "grant manifest: ${GRANT_TABLES[*]}"
+  # Tables bos_system reads only some columns of (R-09), one line "<schema.table> <col>,<col>".
+  local columns
+  columns=$(run_node bos "" node -e "import('/app/node_modules/@bos/db/dist/system-role.js').then((m) => console.log(Object.entries(m.SYSTEM_ROLE_SELECT_COLUMNS).map(([t, c]) => t + ' ' + c.join(',')).join('\n')))")
+  mapfile -t GRANT_COLUMNS < <(printf '%s\n' "$columns" | sed '/^$/d')
+  log "column grant manifest: ${GRANT_COLUMNS[*]}"
 }
 
 # clone <name>: a database made from bos_baseline, which nothing else connects to.
@@ -453,13 +458,23 @@ SQL
 }
 
 grant_system_role() {
-  local db=$1 table sql
+  local db=$1 table sql line cols
   for table in "${GRANT_TABLES[@]}"; do
     [[ "$table" =~ ^[a-z_]+\.[a-z0-9_]+$ ]] || { STEP=role-grants; log "bad grant manifest name: $table"; exit 1; }
+  done
+  for line in "${GRANT_COLUMNS[@]}"; do
+    [[ "$line" =~ ^[a-z_]+\.[a-z0-9_]+\ [a-z0-9_]+(,[a-z0-9_]+)*$ ]] || { STEP=role-grants; log "bad column grant manifest line: $line"; exit 1; }
   done
   sql="BEGIN;"$'\n'"GRANT CONNECT ON DATABASE $db TO bos_system;"$'\n'"GRANT USAGE ON SCHEMA app TO bos_system;"$'\n'
   for table in "${GRANT_TABLES[@]}"; do
     sql+=$(printf "DO \$\$ BEGIN IF to_regclass('%s') IS NOT NULL THEN EXECUTE format('GRANT SELECT ON %%s TO bos_system', '%s'); END IF; END \$\$;" "$table" "$table")$'\n'
+  done
+  for line in "${GRANT_COLUMNS[@]}"; do
+    table=${line%% *}
+    cols=${line#* }
+    cols=${cols//,/, }
+    # Both values passed the manifest pattern above, so they hold no quote.
+    sql+="DO \$\$ BEGIN IF to_regclass('$table') IS NOT NULL THEN EXECUTE format('GRANT SELECT (%s) ON %s TO bos_system', '$cols', '$table'); END IF; END \$\$;"$'\n'
   done
   sql+="COMMIT;"
   psql_drill "$db" <<<"$sql"
@@ -483,6 +498,14 @@ check_grant_manifest() {
   for table in "${GRANT_TABLES[@]}"; do
     state=$(psql_drill "$db" -v t="$table" <<<"select (to_regclass(:'t') is not null) || ':' || (case when to_regclass(:'t') is null then false else has_table_privilege('bos_system', :'t', 'SELECT') end)")
     [[ "$state" == true:true ]] || { log "after migration: $table is absent or bos_system lacks SELECT on it ($state)"; exit 1; }
+  done
+  local line column
+  for line in "${GRANT_COLUMNS[@]}"; do
+    table=${line%% *}
+    for column in $(tr ',' ' ' <<<"${line#* }"); do
+      state=$(psql_drill "$db" -v t="$table" -v c="$column" <<<"select (to_regclass(:'t') is not null) || ':' || (case when to_regclass(:'t') is null then false else has_column_privilege('bos_system', :'t', :'c', 'SELECT') end)")
+      [[ "$state" == true:true ]] || { STEP=role-grants-final; log "after migration: $table.$column is absent or bos_system lacks SELECT on it ($state)"; exit 1; }
+    done
   done
   for table in "${ABSENT_BEFORE[@]}"; do
     log "grant added after migration: $table"
