@@ -5,6 +5,7 @@
 import { z } from 'zod';
 
 import { InvoiceKindSchema, SettlementStatusSchema } from './invoicing.js';
+import { DEFAULT_ROWS, MAX_ROWS } from './list-query.js';
 import { CurrencySchema, DecimalString, NprSnapshotSchema } from './money.js';
 import { NonNegativeDecimalString } from './quotations.js';
 
@@ -49,10 +50,34 @@ export type PaymentChannel = z.infer<typeof PaymentChannelSchema>;
 // The settlement states live in invoicing.ts (an invoice list row carries one); re-exported here, where they began.
 export { SETTLEMENT_STATUSES, SettlementStatusSchema, type SettlementStatus } from './invoicing.js';
 
-/** Aging buckets by days past due, counted from Kathmandu "today". `current` is not yet due. */
-export const AGING_BUCKETS = ['current', 'd1_30', 'd31_60', 'd61_90', 'd91_plus'] as const;
+/** Aging bands by days past due, counted from the Kathmandu as-of date. `current` is not yet due. */
+export const AGING_BUCKETS = [
+  'current',
+  'd1_15',
+  'd16_30',
+  'd31_60',
+  'd61_90',
+  'd91_plus',
+] as const;
 export const AgingBucketSchema = z.enum(AGING_BUCKETS);
 export type AgingBucket = z.infer<typeof AgingBucketSchema>;
+
+/** How the aging rows are grouped. `currency` gives the customer rows, sorted by currency first. */
+export const AGING_GROUP_BY = ['customer', 'project', 'currency'] as const;
+export const AgingGroupBySchema = z.enum(AGING_GROUP_BY);
+export type AgingGroupBy = z.infer<typeof AgingGroupBySchema>;
+
+/** `GET /v1/receivables/aging` query. `asOf` defaults to the Kathmandu today; a later day is 400 `as_of_in_future`. */
+export const ArAgingQuerySchema = z.strictObject({
+  groupBy: AgingGroupBySchema.default('customer'),
+  asOf: isoDate.optional(),
+  q: z.string().trim().max(100).optional(),
+  customer: z.guid().optional(),
+  currency: CurrencySchema.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(MAX_ROWS).default(DEFAULT_ROWS),
+});
+export type ArAgingQuery = z.infer<typeof ArAgingQuerySchema>;
 
 // ---------------------------------------------------------------------------------------------
 // DTOs
@@ -212,7 +237,8 @@ export type CustomerAdvance = z.infer<typeof CustomerAdvanceSchema>;
 
 const AgingBucketsSchema = z.strictObject({
   current: DecimalString,
-  d1_30: DecimalString,
+  d1_15: DecimalString,
+  d16_30: DecimalString,
   d31_60: DecimalString,
   d61_90: DecimalString,
   d91_plus: DecimalString,
@@ -242,12 +268,20 @@ export const ArAgingRowSchema = z.object({
    */
   openPromiseDate: isoDate.nullable(),
   openPromiseInvoice: AgingInvoiceRefSchema.nullable(),
+  /** The project of the invoices in this row; both null for the "No project" group and outside `groupBy=project`. */
+  projectId: z.guid().nullable(),
+  projectName: z.string().min(1).nullable(),
+  /** True when an invoice in this row has an open hold (filled by C24; false until then). */
+  hasOpenHold: z.boolean(),
+  /** How many missed promises to pay are on this row's still-open invoices. */
+  missedPromises: z.number().int().min(0),
 });
 export type ArAgingRow = z.infer<typeof ArAgingRowSchema>;
 
 /** The aging report as of one Kathmandu date. Currencies are never added together. */
 export const ArAgingReportSchema = z.object({
   asOf: isoDate,
+  groupBy: AgingGroupBySchema,
   rows: z.array(ArAgingRowSchema),
   totals: z.array(
     z.object({ currency: CurrencySchema, buckets: AgingBucketsSchema, totalOpen: DecimalString }),
