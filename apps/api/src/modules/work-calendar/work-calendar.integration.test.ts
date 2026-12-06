@@ -147,5 +147,21 @@ describe('WorkCalendarService', () => {
       expect(rules[1]?.createdBy).toBe(actingUserId);
       expect(() => rules.map((r) => WeekendRuleDtoSchema.parse(r))).not.toThrow();
     });
+
+    it('a new weekend starts on its date and the old one ends the day before; a retry changes nothing; an earlier date is refused', async () => {
+      current.scope = scope;
+      const body = { effectiveFrom: '2027-01-01', weekendDays: [6, 7], halfDays: [] };
+      const first = await calendar.putWeekendRule(body);
+      expect(first).toHaveLength(3);
+      expect(first[1]?.effectiveTo).toBe('2026-12-31');
+      expect(first[2]).toMatchObject({ effectiveFrom: '2027-01-01', effectiveTo: null, weekendDays: [6, 7] });
+      const again = await calendar.putWeekendRule(body);
+      expect(again).toEqual(first);
+      await expect(calendar.putWeekendRule({ ...body, effectiveFrom: '2026-12-15' })).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'conflict' },
+      });
+      expect(changes()).toEqual([{ kind: 'weekend_rule', from: '2027-01-01', to: null }]);
+    });
   });
 });
