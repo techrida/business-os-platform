@@ -117,7 +117,7 @@ beforeAll(async () => {
   };
   service = new SourcingService(
     db,
-    new ApprovalsService(db, audit, notify as never, directory as never, caller, () => now),
+    new ApprovalsService(db, audit, notify, directory, caller, () => now),
     audit,
     new NumberingService(),
     new MoneyService(db, {} as never),
@@ -136,7 +136,7 @@ beforeAll(async () => {
     audit,
   );
   documents.registerOwner(new RfqOwnerPolicy(drizzleRfqHeadLoader(db)));
-  files = new RfqAttachmentsService(db, audit, documents, caller as never);
+  files = new RfqAttachmentsService(db, audit, documents, caller);
 });
 
 afterAll(async () => {

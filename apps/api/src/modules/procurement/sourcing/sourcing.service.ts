@@ -56,6 +56,7 @@ import { SettingsService } from '../../../platform/settings/settings.service';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { PurchaseRequestsCaller } from '../requests/purchase-requests.caller';
 import { VendorNoticesService } from '../vendor-notices.service';
+import { copySharedRequestFiles } from './rfq-attachments.service';
 import {
   DEFAULT_MIN_QUOTES,
   PR_COMMITMENT_DOCUMENT_TYPE,
@@ -255,6 +256,12 @@ export class SourcingService {
               vendorId,
               invitedBy: principal.userId,
             })),
+          );
+          await copySharedRequestFiles(
+            tx,
+            scope,
+            { rfqId: rfq!.id, purchaseRequestId: pr.id, addedBy: principal.userId },
+            this.audit,
           );
           await this.setPrStatus(tx, scope, pr.id, 'dept_approved', 'sourcing', now);
           await this.audit.record(tx, {
