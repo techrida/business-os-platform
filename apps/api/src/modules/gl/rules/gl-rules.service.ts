@@ -456,8 +456,44 @@ export class GlRulesService {
 
   // ===== preview ==============================================================================================
 
-  previewFor(_body: PostingPreviewBody): Promise<PostingPreviewDto> {
-    throw new Error('not implemented');
+  async previewFor(body: PostingPreviewBody): Promise<PostingPreviewDto> {
+    const { scope, actor } = this.caller.current();
+    const options = body.ruleSetId === undefined ? {} : { ruleSetId: body.ruleSetId };
+    let result: PostingPreview;
+    if (body.event !== undefined) {
+      result = await this.preview.previewPosting(scope, body.event, options);
+    } else {
+      const loaded = await withTx(
+        this.db,
+        scope,
+        actor,
+        async (tx) => {
+          const [row] = await tx
+            .select()
+            .from(postingEvents)
+            .where(scoped(scope).where(postingEvents, eq(postingEvents.id, body.postingEventId!)));
+          if (row === undefined) {
+            throw new GlRuleError('posting_original_missing', 'Posting event not found');
+          }
+          return { row, event: await this.eventOf(tx, scope, row) };
+        },
+        READ_ONLY,
+      );
+      if (loaded.event === 'no_loader') {
+        result = {
+          ok: false,
+          code: 'SOURCE_MISSING',
+          detail: { eventType: loaded.row.event, loader: 'none' },
+        };
+      } else if (loaded.event === null) {
+        result = { ok: false, code: 'SOURCE_MISSING', detail: { eventType: loaded.row.event } };
+      } else {
+        result = await this.preview.previewPosting(scope, loaded.event, options);
+      }
+    }
+    if (result.ok) return result;
+    const words = Object.fromEntries(Object.entries(result.detail).map(([k, v]) => [k, String(v)]));
+    return { ...result, reason: exceptionReason(result.code, words) };
   }
 
   // ===== helpers ==============================================================================================
