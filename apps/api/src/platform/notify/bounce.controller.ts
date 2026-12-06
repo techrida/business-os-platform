@@ -16,6 +16,7 @@ import {
   Post,
   type RawBodyRequest,
   Req,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import type { KeyObject } from 'node:crypto';
@@ -72,8 +73,11 @@ export class BounceController {
       throw new UnauthorizedException('Invalid webhook signature');
     }
 
-    // The same signed bytes a second time (a replay) answer 204 and do nothing.
-    if (this.replay !== null && !(await this.replay.firstSeen(req.rawBody))) return;
+    // The same signed bytes again: handled already answers 204 and does nothing; still being handled (or a process
+    // died mid-bounce) answers 503, so Postal retries once the claim lapses.
+    const claim = this.replay === null ? 'first' : await this.replay.claim(req.rawBody);
+    if (claim === 'done') return;
+    if (claim === 'busy') throw new ServiceUnavailableException('Webhook is being handled');
 
     let body: unknown;
     try {
@@ -92,5 +96,6 @@ export class BounceController {
       if (error instanceof ZodError) throw new BadRequestException('Webhook body is not an event');
       throw error;
     }
+    await this.replay?.remember(req.rawBody);
   }
 }

@@ -1,5 +1,6 @@
 // Refuses a replayed Postal bounce webhook (notifications-email#2). Postal signs the body only, so a captured request
-// verifies again; the guard remembers the exact bytes for 7 days in Valkey. It fails open: with Valkey away the bounce
+// verifies again. A first delivery takes a short claim on the exact bytes; only a handled bounce turns it into a mark
+// kept for 7 days, so a process that dies mid-bounce lets Postal's retry through once the claim lapses. It fails open: with Valkey away the bounce
 // is acted on, because a replay is harmless (bounce.service.ts) and a lost bounce is not. The key has no tenant: one
 // Postal server serves the install (like the global sign-out mark).
 import { createHash } from 'node:crypto';
@@ -11,6 +12,8 @@ import { CoreConfig } from '../config/config';
 import { redisOptionsFromUrl } from '../queue/redis-options';
 
 export const POSTAL_REPLAY_TTL_SECONDS = 604_800;
+/** How long a claim on bytes being handled lasts; after a crash, Postal's retry is acted on once it lapses. */
+export const POSTAL_CLAIM_TTL_SECONDS = 300;
 /** Valkey must answer within this, or the bounce goes through (fail open). */
 const POSTAL_REPLAY_TIMEOUT_MS = 2_000;
 
@@ -19,9 +22,14 @@ export function postalReplayKey(rawBody: Buffer): string {
   return 'postal-hook:' + createHash('sha256').update(rawBody).digest('hex');
 }
 
+/** `first`: act on it. `done`: already handled, answer 204. `busy`: another delivery holds the claim, ask for a retry. */
+export type PostalClaim = 'first' | 'busy' | 'done';
+
 export abstract class PostalReplayGuard {
-  /** True the first time these exact bytes arrive (within the TTL). */
-  abstract firstSeen(rawBody: Buffer): Promise<boolean>;
+  /** Claims these exact bytes for POSTAL_CLAIM_TTL_SECONDS, unless they are claimed or handled already. */
+  abstract claim(rawBody: Buffer): Promise<PostalClaim>;
+  /** The bounce was handled: keep the mark for POSTAL_REPLAY_TTL_SECONDS. */
+  abstract remember(rawBody: Buffer): Promise<void>;
   /** Forgets the bytes, so Postal's retry after a failure is acted on. */
   abstract forget(rawBody: Buffer): Promise<void>;
 }
@@ -62,18 +70,23 @@ export class ValkeyPostalReplayGuard extends PostalReplayGuard implements OnAppl
     });
   }
 
-  async firstSeen(rawBody: Buffer): Promise<boolean> {
+  async claim(rawBody: Buffer): Promise<PostalClaim> {
+    const key = postalReplayKey(rawBody);
     try {
-      const reply = await this.redis.set(
-        postalReplayKey(rawBody),
-        '1',
-        'EX',
-        POSTAL_REPLAY_TTL_SECONDS,
-        'NX',
-      );
-      return reply === 'OK';
+      if ((await this.redis.set(key, 'pending', 'EX', POSTAL_CLAIM_TTL_SECONDS, 'NX')) === 'OK') {
+        return 'first';
+      }
+      return (await this.redis.get(key)) === 'done' ? 'done' : 'busy';
     } catch {
-      return true;
+      return 'first';
+    }
+  }
+
+  async remember(rawBody: Buffer): Promise<void> {
+    try {
+      await this.redis.set(postalReplayKey(rawBody), 'done', 'EX', POSTAL_REPLAY_TTL_SECONDS);
+    } catch {
+      // Valkey away: the claim lapses and a replay is acted on again, which is harmless.
     }
   }
 

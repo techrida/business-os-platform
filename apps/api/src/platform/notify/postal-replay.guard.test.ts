@@ -15,7 +15,8 @@ describe('PostalReplayGuard', () => {
     } as unknown as CoreConfig);
     try {
       const started = Date.now();
-      await expect(guard.firstSeen(Buffer.from('a'))).resolves.toBe(true);
+      await expect(guard.claim(Buffer.from('a'))).resolves.toBe('first');
+      await expect(guard.remember(Buffer.from('a'))).resolves.toBeUndefined();
       expect(Date.now() - started).toBeLessThan(5_000);
       await expect(guard.forget(Buffer.from('a'))).resolves.toBeUndefined();
     } finally {

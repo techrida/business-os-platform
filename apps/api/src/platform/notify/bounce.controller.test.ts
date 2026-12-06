@@ -2,7 +2,11 @@ import 'reflect-metadata';
 
 import { generateKeyPairSync, sign as rsaSign } from 'node:crypto';
 
-import { BadRequestException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -16,7 +20,7 @@ import {
   type BounceMark,
   verifyPostalSignature,
 } from './bounce.service';
-import { PostalReplayGuard } from './postal-replay.guard';
+import { type PostalClaim, PostalReplayGuard } from './postal-replay.guard';
 
 // Postal signs each webhook body with its server's RSA key: X-Postal-Signature is base64 RSA-SHA1 (legacy) and
 // X-Postal-Signature-256 base64 RSA-SHA256 (postalserver/postal lib/postal/http.rb and lib/postal/signer.rb).
@@ -254,20 +258,35 @@ describe('POST /v1/hooks/postal: route policy', () => {
 
 /** The guard's contract in memory: a Set of bodies seen. */
 class MemoryReplayGuard extends PostalReplayGuard {
-  seen = new Set<string>();
+  marks = new Map<string, 'pending' | 'done'>();
   forgotten = 0;
 
-  firstSeen(rawBody: Buffer): Promise<boolean> {
+  claim(rawBody: Buffer): Promise<PostalClaim> {
     const key = rawBody.toString('base64');
-    if (this.seen.has(key)) return Promise.resolve(false);
-    this.seen.add(key);
-    return Promise.resolve(true);
+    const mark = this.marks.get(key);
+    if (mark === undefined) {
+      this.marks.set(key, 'pending');
+      return Promise.resolve('first');
+    }
+    return Promise.resolve(mark === 'done' ? 'done' : 'busy');
+  }
+
+  remember(rawBody: Buffer): Promise<void> {
+    this.marks.set(rawBody.toString('base64'), 'done');
+    return Promise.resolve();
   }
 
   forget(rawBody: Buffer): Promise<void> {
     this.forgotten += 1;
-    this.seen.delete(rawBody.toString('base64'));
+    this.marks.delete(rawBody.toString('base64'));
     return Promise.resolve();
+  }
+
+  /** The claim of a process that died mid-bounce lapsing. */
+  lapse(rawBody: Buffer): void {
+    if (this.marks.get(rawBody.toString('base64')) === 'pending') {
+      this.marks.delete(rawBody.toString('base64'));
+    }
   }
 }
 
@@ -303,5 +322,20 @@ describe('POST /v1/hooks/postal: replay guard (notifications-email#2)', () => {
     const notJson = request('not json');
     await expect(call(c, notJson)).rejects.toBeInstanceOf(BadRequestException);
     expect(guard.forgotten).toBe(2);
+  });
+
+  it('B4 a bounce whose process died mid-way is retried, not dropped (L3 review)', async () => {
+    const guard = new MemoryReplayGuard();
+    const c = guarded(guard);
+    const req = request(bounced());
+    // A delivery claimed the bytes and its process died before the bounce was recorded.
+    await guard.claim(req.rawBody);
+    await expect(call(c, req)).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(store.marks).toHaveLength(0);
+    guard.lapse(req.rawBody);
+    await call(c, req);
+    expect(store.marks).toHaveLength(1);
+    await call(c, req);
+    expect(store.marks).toHaveLength(1);
   });
 });
