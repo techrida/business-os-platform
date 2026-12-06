@@ -502,7 +502,8 @@ const HARDENED_SERVICES = [
 /** The only capabilities a service adds back (U3-07); every other service adds none. */
 const CAP_ADD = {
   postgres: ['CHOWN', 'DAC_OVERRIDE', 'FOWNER', 'SETGID', 'SETUID'],
-  'backup-scheduler': ['DAC_READ_SEARCH', 'SETGID', 'SETUID'],
+  // DAC_OVERRIDE (a Docker default), never DAC_READ_SEARCH: that one opens open_by_handle_at, a known escape.
+  'backup-scheduler': ['DAC_OVERRIDE', 'SETGID', 'SETUID'],
   valkey: ['CHOWN', 'SETGID', 'SETUID'],
   'valkey-oidc': ['CHOWN', 'SETGID', 'SETUID'],
   clamav: ['CHOWN', 'DAC_OVERRIDE', 'FOWNER', 'SETGID', 'SETUID'],
@@ -541,7 +542,14 @@ test('H2 only the listed services add capabilities, and only the listed ones', (
     'compose.dev.yaml',
   ]) {
     const text = raw(file);
-    for (const banned of ['SYS_ADMIN', 'NET_ADMIN', 'NET_RAW', 'SYS_PTRACE', 'privileged:']) {
+    for (const banned of [
+      'SYS_ADMIN',
+      'NET_ADMIN',
+      'NET_RAW',
+      'SYS_PTRACE',
+      'DAC_READ_SEARCH',
+      'privileged:',
+    ]) {
       assert.ok(!text.includes(banned), `${file} contains ${banned}`);
     }
     assert.doesNotMatch(text, /cap_add:\s*\[\s*ALL\s*\]/, `${file} adds ALL capabilities`);
