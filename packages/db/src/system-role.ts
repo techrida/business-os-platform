@@ -142,22 +142,24 @@ async function checkNoExtraGrant(owner: Queryable, failures: Failure[]): Promise
     }
   }
   // Column grants (pg_attribute.attacl) are never on the list: the role reads whole lookup tables, and writes nothing.
-  const columns = await owner.query<{ name: string; privilege: string }>(
-    `SELECT n.nspname || '.' || c.relname || '.' || a.attname AS name, x.privilege_type AS privilege
+  const columns = await owner.query<{ name: string; privilege: string; via: string }>(
+    `SELECT n.nspname || '.' || c.relname || '.' || a.attname AS name, x.privilege_type AS privilege,
+            CASE WHEN x.grantee = 0 THEN ' (to PUBLIC)' ELSE '' END AS via
        FROM pg_attribute a
        JOIN pg_class c ON c.oid = a.attrelid
        JOIN pg_namespace n ON n.oid = c.relnamespace
       CROSS JOIN LATERAL aclexplode(a.attacl) x
       WHERE a.attacl IS NOT NULL
         AND n.nspname = ANY($1::text[])
-        AND x.grantee = (SELECT oid FROM pg_roles WHERE rolname = $2)
+        AND (x.grantee = (SELECT oid FROM pg_roles WHERE rolname = $2)
+             OR (x.grantee = 0 AND n.nspname = ANY($3::text[])))
       ORDER BY 1, 2`,
-    [GRANT_SCHEMAS, SYSTEM_ROLE_NAME],
+    [GRANT_SCHEMAS, SYSTEM_ROLE_NAME, TENANT_DATA_SCHEMAS],
   );
   for (const row of columns.rows) {
     failures.push({
       check: 'no_extra_grant',
-      detail: `${row.name}: column privilege ${row.privilege}`,
+      detail: `${row.name}: column privilege ${row.privilege}${row.via}`,
     });
   }
   if (publicGrants.length > 0) {
@@ -214,8 +216,10 @@ async function checkBypassRls(
   const policy = "tenant_id = nullif(current_setting('bos.tenant_id', true), '')::uuid";
   // One owner session for the whole table lifecycle, holding a session advisory lock.
   const owner = await ownerPool.connect();
-  await owner.query(`SELECT pg_advisory_lock(${PROBE_TABLE_LOCK})`);
+  let locked = false;
   try {
+    await owner.query(`SELECT pg_advisory_lock(${PROBE_TABLE_LOCK})`);
+    locked = true;
     try {
       await owner.query(`DROP TABLE IF EXISTS ${SYSTEM_ROLE_PROBE_TABLE}`);
       await owner.query(
@@ -262,11 +266,18 @@ async function checkBypassRls(
     }
     if (!refused) failures.push({ check: 'write_refused', detail: 'a write was not refused' });
   } finally {
+    // Without the lock the table may be another runner's: never drop it then. A session whose lock state is not
+    // known for sure (lock or unlock failed) is destroyed rather than handed back to the pool.
+    let clean = locked;
     try {
-      await owner.query(`DROP TABLE IF EXISTS ${SYSTEM_ROLE_PROBE_TABLE}`);
+      if (locked) await owner.query(`DROP TABLE IF EXISTS ${SYSTEM_ROLE_PROBE_TABLE}`);
     } finally {
-      await owner.query(`SELECT pg_advisory_unlock(${PROBE_TABLE_LOCK})`).catch(() => undefined);
-      owner.release();
+      if (locked) {
+        await owner.query(`SELECT pg_advisory_unlock(${PROBE_TABLE_LOCK})`).catch(() => {
+          clean = false;
+        });
+      }
+      owner.release(!clean);
     }
   }
 }
