@@ -159,4 +159,11 @@ describe('evaluateRules', () => {
       },
     ]);
   });
+
+  it('the monthly size report appears on the first UTC day only', () => {
+    const first = monthlySizeReport(snapshot({ nowMs: Date.parse('2027-02-01T00:00:30Z') }));
+    expect(first?.rule).toBe('database.growth');
+    expect(first?.dedupeKey).toBe('growth.report:2027-02');
+    expect(monthlySizeReport(snapshot({ nowMs: Date.parse('2027-02-02T00:00:30Z') }))).toBeNull();
+  });
 });
