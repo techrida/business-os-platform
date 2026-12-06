@@ -1,9 +1,12 @@
 import {
   AccessWarningSchema,
+  COMMERCIAL_ERROR_CODES,
   ErrorBodySchema,
   ErrorReasonSchema,
   MY_PROFILE_ERROR_CODES,
+  isCommercialErrorCode,
   type AccessWarning,
+  type CommercialErrorCode,
   type ErrorBody,
   type ErrorReason,
 } from '@bos/contracts';
@@ -203,7 +206,9 @@ export type ErrorCode =
   | 'db_busy'
   | 'internal'
   // PROD-U34: the caller's own profile and sign-in methods (MY_PROFILE_ERROR_CODES, any 4xx).
-  | MyProfileErrorCode;
+  | MyProfileErrorCode
+  // P7 Commercial (C00): COMMERCIAL_ERROR_CODES, each on its own statuses.
+  | CommercialErrorCode;
 
 type MyProfileErrorCode = (typeof MY_PROFILE_ERROR_CODES)[keyof typeof MY_PROFILE_ERROR_CODES];
 
@@ -229,7 +234,7 @@ export function codeForStatus(status: number): ErrorCode {
   }
 }
 
-const GENERIC_MESSAGE: Record<ErrorCode, string> = {
+const GENERIC_MESSAGE: Record<Exclude<ErrorCode, CommercialErrorCode>, string> = {
   unauthenticated: 'Authentication required',
   step_up_required: 'Sign in again to continue',
   forbidden: 'Forbidden',
@@ -412,6 +417,12 @@ const GENERIC_MESSAGE: Record<ErrorCode, string> = {
   change_in_progress:
     'Another change to your sign-in methods is still running. Try again in a moment.',
 };
+
+/** The message shown when an error carries none: the Commercial codes keep theirs in the contract. */
+function genericMessage(code: ErrorCode): string {
+  if (isCommercialErrorCode(code)) return COMMERCIAL_ERROR_CODES[code].message;
+  return GENERIC_MESSAGE[code];
+}
 
 /** Pulls the text out of an HttpException body: a string, `{ message: string }` or `{ message: string[] }`. */
 function messageOf(exception: HttpException): string | undefined {
@@ -606,6 +617,14 @@ function myProfileCodeOf(exception: HttpException): ErrorCode | undefined {
   const response = exception.getResponse();
   if (typeof response !== 'object' || !('code' in response)) return undefined;
   return MY_PROFILE_CODES.find((code) => code === response.code);
+}
+
+/**
+ * A Commercial code (P7, COMMERCIAL_ERROR_CODES) passes only with one of its own statuses, as the PDF codes do; on any
+ * other status the client sees the plain code of that status.
+ */
+function commercialCodeOf(_exception: HttpException): ErrorCode | undefined {
+  return undefined;
 }
 
 function conflictCodeOf(exception: HttpException): ErrorCode | undefined {
@@ -919,7 +938,8 @@ export class ErrorBodyFilter implements ExceptionFilter {
         conflictCodeOf(exception) ??
         unprocessableCodeOf(exception) ??
         pdfStateCodeOf(exception) ??
-        myProfileCodeOf(exception);
+        myProfileCodeOf(exception) ??
+        commercialCodeOf(exception);
       if (conflictCode !== undefined) details = detailsOf(exception);
       // A refused hand-over names its rule (`details.assignmentReason`) so the client can say why; nothing
       // else rides on a plain 400.
@@ -959,7 +979,7 @@ export class ErrorBodyFilter implements ExceptionFilter {
     const message =
       status >= 500 && status !== 503
         ? GENERIC_MESSAGE.internal
-        : (exposedMessage ?? GENERIC_MESSAGE[code]);
+        : (exposedMessage ?? genericMessage(code));
     const correlationId = this.correlationIdFor(req);
 
     if (busy !== undefined) {
