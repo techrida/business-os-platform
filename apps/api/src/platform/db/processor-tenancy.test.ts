@@ -15,11 +15,16 @@ const SRC_DIR = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const NO_DATABASE_PROCESSORS: readonly string[] = ['platform/queue/system.processor.ts'];
 
 /**
- * Processors whose service runs the tenant loop itself: processor file -> the file holding its forEachTenant and
- * runInTenant calls. Add one only with the lead's yes.
+ * Processors whose services run the tenant loop themselves: processor file -> the files holding its forEachTenant and
+ * runInTenant calls, each of which must have both. Add one only with the lead's yes.
  */
-const SCOPED_IN_SERVICE: Readonly<Record<string, string>> = {
-  'platform/alerts/alerts.processor.ts': 'platform/alerts/alert-rules.ts',
+const SCOPED_IN_SERVICE: Readonly<Record<string, readonly string[]>> = {
+  'platform/alerts/alerts.processor.ts': ['platform/alerts/alert-rules.ts'],
+  // Fan-out and deliver each sweep tenants in their own service (unit X-S04).
+  'platform/webhooks/webhooks.processor.ts': [
+    'platform/webhooks/webhooks.fanout.ts',
+    'platform/webhooks/webhooks.drainer.ts',
+  ],
 };
 
 function isTest(name: string): boolean {
@@ -67,11 +72,13 @@ describe('processor tenancy', () => {
     expect(offenders).toEqual([]);
     expect(files.length).toBeGreaterThanOrEqual(14);
     for (const entry of NO_DATABASE_PROCESSORS) expect(paths).toContain(entry);
-    for (const [processor, service] of Object.entries(SCOPED_IN_SERVICE)) {
+    for (const [processor, services] of Object.entries(SCOPED_IN_SERVICE)) {
       expect(paths).toContain(processor);
-      const src = readFileSync(join(SRC_DIR, service), 'utf8');
-      expect(count(src, /\bforEachTenant\s*\(/g), service).toBeGreaterThan(0);
-      expect(count(src, /\brunInTenant\s*\(/g), service).toBeGreaterThan(0);
+      for (const service of services) {
+        const src = readFileSync(join(SRC_DIR, service), 'utf8');
+        expect(count(src, /\bforEachTenant\s*\(/g), service).toBeGreaterThan(0);
+        expect(count(src, /\brunInTenant\s*\(/g), service).toBeGreaterThan(0);
+      }
     }
   });
 });

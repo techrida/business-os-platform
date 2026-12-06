@@ -393,6 +393,8 @@ export const ApprovalContextSchema = z.object({
   fields: z.array(ApprovalContextFieldSchema),
   documents: z.array(ApprovalContextDocumentSchema),
   href: z.string().nullable(),
+  /** Other pages of the record (an RFQ's line comparison), each only when this reader could open it. */
+  links: z.array(z.object({ label: z.string(), href: z.string() })).optional(),
 });
 export type ApprovalContext = z.infer<typeof ApprovalContextSchema>;
 

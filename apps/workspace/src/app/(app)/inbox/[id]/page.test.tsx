@@ -405,6 +405,25 @@ describe('the current record on the approval page (U18 #2)', () => {
     expect(html).toContain(`href="/payables/bills/${BILL}"`);
   });
 
+  it('lists the other pages the API links, such as the line comparison of an RFQ', async () => {
+    const RFQ_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    serve({
+      ...request,
+      documentType: 'pr_commitment',
+      context: {
+        ...context(null),
+        title: 'RFQ RFQ-0001',
+        links: [{ label: 'Compare lines', href: `/procurement/rfqs/${RFQ_ID}/compare` }],
+      },
+    });
+    const html = renderToStaticMarkup(
+      await InboxDetailPage({ params: Promise.resolve({ id: RID }) }),
+    );
+    expect(html).toMatch(
+      new RegExp(`<a href="/procurement/rfqs/${RFQ_ID}/compare"[^>]*>Compare lines</a>`),
+    );
+  });
+
   it('leaves the panel out when the API sends no context', async () => {
     const html = renderToStaticMarkup(
       await InboxDetailPage({ params: Promise.resolve({ id: RID }) }),
