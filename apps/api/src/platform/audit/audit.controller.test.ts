@@ -19,11 +19,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Principal } from '../authz/principal';
 import { AuditController } from './audit.controller';
-import {
-  type AuditService,
-  AuditVerifyTooSlowError,
-  encodeAuditCursor,
-} from './audit.service';
+import { type AuditService, AuditVerifyTooSlowError, encodeAuditCursor } from './audit.service';
 import { PEOPLE_AUDIT_RECORD_TYPES } from './people-redaction';
 
 const caller = { tenantId: 't-caller', organizationId: 'o-caller' };
@@ -249,10 +245,13 @@ describe('GET /v1/audit: actorId, action and an opaque cursor', () => {
 });
 
 describe('GET /v1/audit/events/:id: 400 for a bad id, 404 when missing or withheld', () => {
-  it.each(['abc', '1'.repeat(19)])('answers 400 for %j, before touching the service', async (id) => {
-    await expect(controller.event(id)).rejects.toBeInstanceOf(BadRequestException);
-    expect(fakeAudit.getEvent).not.toHaveBeenCalled();
-  });
+  it.each(['abc', '1'.repeat(19)])(
+    'answers 400 for %j, before touching the service',
+    async (id) => {
+      await expect(controller.event(id)).rejects.toBeInstanceOf(BadRequestException);
+      expect(fakeAudit.getEvent).not.toHaveBeenCalled();
+    },
+  );
 
   it('answers 404 when the event is missing or withheld, and returns a visible one', async () => {
     fakeAudit.getEvent.mockResolvedValue(null);
@@ -284,7 +283,11 @@ describe('GET /v1/audit/history: newest first, default 25, record required, curs
 
   it('passes the decoded cursor as beforeId, and treats an empty cursor as not given', async () => {
     fakeAudit.page.mockResolvedValue({ items: [], nextCursor: null, approvalTypes: new Map() });
-    await controller.history({ entityType: 'memo', entityId: 'm1', cursor: encodeAuditCursor('50') });
+    await controller.history({
+      entityType: 'memo',
+      entityId: 'm1',
+      cursor: encodeAuditCursor('50'),
+    });
     expect(fakeAudit.page).toHaveBeenLastCalledWith(caller, {
       entityType: 'memo',
       entityId: 'm1',
@@ -314,7 +317,13 @@ describe('POST /v1/audit/exports: one lazy transaction, CSV headers, truncated f
 
   function exportWrites(truncated: boolean) {
     fakeAudit.exportCsv.mockImplementation(
-      (_tx: unknown, _scope: unknown, _request: unknown, _p: unknown, write: (c: string) => void) => {
+      (
+        _tx: unknown,
+        _scope: unknown,
+        _request: unknown,
+        _p: unknown,
+        write: (c: string) => void,
+      ) => {
         write('a,');
         write('b\r\n');
         return Promise.resolve({ exportId: 'x', rowCount: 1, truncated });
@@ -370,7 +379,10 @@ describe('the three read routes filter with the approval types read with their r
     const s = step();
     const approvalTypes = new Map([[R1, 'quotation']]);
     fakeAudit.page.mockResolvedValue({ items: [s], nextCursor: null, approvalTypes });
-    await expect(controller.list({ order: 'desc' })).resolves.toEqual({ items: [s], nextCursor: null });
+    await expect(controller.list({ order: 'desc' })).resolves.toEqual({
+      items: [s],
+      nextCursor: null,
+    });
     await expect(
       controller.history({ entityType: 'approval_steps', entityId: 's1' }),
     ).resolves.toEqual({ items: [s], nextCursor: null });
@@ -382,7 +394,10 @@ describe('the three read routes filter with the approval types read with their r
     principalNow = staff(['audit.read']);
     const s = step();
     fakeAudit.page.mockResolvedValue({ items: [s], nextCursor: null, approvalTypes: new Map() });
-    await expect(controller.list({ order: 'desc' })).resolves.toEqual({ items: [], nextCursor: null });
+    await expect(controller.list({ order: 'desc' })).resolves.toEqual({
+      items: [],
+      nextCursor: null,
+    });
     fakeAudit.getEvent.mockResolvedValue({ event: s, approvalTypes: new Map() });
     await expect(controller.event('7')).rejects.toBeInstanceOf(NotFoundException);
   });

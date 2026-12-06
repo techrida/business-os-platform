@@ -299,7 +299,8 @@ export class AuditService {
     const items = rows.slice(0, q.limit);
     const last = items.at(-1);
     // From the raw scan, before any deny filter: a page whose rows are all withheld still leads on (R-39).
-    const nextCursor = rows.length === scan && last !== undefined ? encodeAuditCursor(last.id) : null;
+    const nextCursor =
+      rows.length === scan && last !== undefined ? encodeAuditCursor(last.id) : null;
     return { items, nextCursor, approvalTypes };
   }
 

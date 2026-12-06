@@ -134,10 +134,14 @@ export class AuditController {
       .listWithApprovalTypes(scope, q)
       .catch((err: unknown) => {
         // Too many matches to find the newest: the caller narrows the filter, it is not a server fault.
-        if (err instanceof AuditNewestFirstTooLargeError) throw new BadRequestException(err.message);
+        if (err instanceof AuditNewestFirstTooLargeError)
+          throw new BadRequestException(err.message);
         throw err;
       });
-    return { items: visibleAuditEvents(currentPrincipal(), items, approvalTypes), nextCursor: null };
+    return {
+      items: visibleAuditEvents(currentPrincipal(), items, approvalTypes),
+      nextCursor: null,
+    };
   }
 
   /** One event; a missing, foreign or withheld one is the same 404. */
@@ -148,7 +152,9 @@ export class AuditController {
     const { tenantId, organizationId } = ctx();
     const found = await this.audit.getEvent({ tenantId, organizationId }, id);
     const [visible] =
-      found === null ? [] : visibleAuditEvents(currentPrincipal(), [found.event], found.approvalTypes);
+      found === null
+        ? []
+        : visibleAuditEvents(currentPrincipal(), [found.event], found.approvalTypes);
     if (visible === undefined) throw new NotFoundException('Audit event not found');
     return visible;
   }
@@ -189,10 +195,7 @@ export class AuditController {
   @Post('exports')
   @HttpCode(200)
   @Can('audit.export')
-  async export(
-    @Body() body: unknown,
-    @Res({ passthrough: true }) res: Response,
-  ): Promise<string> {
+  async export(@Body() body: unknown, @Res({ passthrough: true }) res: Response): Promise<string> {
     const request = parse(AuditExportRequestSchema, body ?? {}, 'body');
     const { scope, actor } = requestTx();
     const caller = principal();
@@ -225,7 +228,8 @@ export class AuditController {
     const { month } = parse(VerifyQuery, query, 'query');
     return this.audit.verifyChain(ctx().tenantId, month).catch((err: unknown) => {
       // The check was cancelled by its own limit: an honest 503 without Retry-After, since retrying cannot help.
-      if (err instanceof AuditVerifyTooSlowError) throw new ServiceUnavailableException(err.message);
+      if (err instanceof AuditVerifyTooSlowError)
+        throw new ServiceUnavailableException(err.message);
       throw err;
     });
   }

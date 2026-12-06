@@ -22,7 +22,10 @@ import { auditExports } from './schema/audit-exports.js';
 import { createStaffUser, createTenantWithEntity } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
-const SQL_TEXT = readFileSync(new URL('../migrations/0304_audit_exports.sql', import.meta.url), 'utf8');
+const SQL_TEXT = readFileSync(
+  new URL('../migrations/0304_audit_exports.sql', import.meta.url),
+  'utf8',
+);
 
 const DRIZZLE: Record<string, PgTable> = { audit_exports: auditExports };
 
@@ -35,7 +38,14 @@ interface Shape {
 /** An index column list as one comparable string; an expression becomes (sql), a trailing DESC is dropped. */
 const indexColumns = (list: string[]) =>
   list
-    .map((c) => (c.includes('(') ? '(sql)' : c.replaceAll('"', '').trim().replace(/\s+DESC$/i, '')))
+    .map((c) =>
+      c.includes('(')
+        ? '(sql)'
+        : c
+            .replaceAll('"', '')
+            .trim()
+            .replace(/\s+DESC$/i, ''),
+    )
     .join(',');
 
 function parseSql(text: string): Map<string, Shape> {

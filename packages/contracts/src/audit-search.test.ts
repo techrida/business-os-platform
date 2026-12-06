@@ -17,7 +17,9 @@ describe('AuditHistoryQuerySchema: defaults and bounds', () => {
 
   it('takes limit 100 and a cursor', () => {
     expect(AuditHistoryQuerySchema.parse({ ...record, limit: '100' }).limit).toBe(100);
-    expect(AuditHistoryQuerySchema.parse({ ...record, cursor: 'YTE6MTIz' }).cursor).toBe('YTE6MTIz');
+    expect(AuditHistoryQuerySchema.parse({ ...record, cursor: 'YTE6MTIz' }).cursor).toBe(
+      'YTE6MTIz',
+    );
   });
 
   it.each([
@@ -36,7 +38,9 @@ describe('AuditHistoryQuerySchema: defaults and bounds', () => {
 describe('AuditExportRequestSchema: every filter optional, instants need an offset', () => {
   it('parses an empty body and an instant with an offset', () => {
     expect(AuditExportRequestSchema.parse({})).toEqual({});
-    expect(AuditExportRequestSchema.safeParse({ from: '2026-11-01T00:00:00+05:45' }).success).toBe(true);
+    expect(AuditExportRequestSchema.safeParse({ from: '2026-11-01T00:00:00+05:45' }).success).toBe(
+      true,
+    );
   });
 
   it('refuses a bare date and a 201-character actor id', () => {

@@ -81,7 +81,12 @@ async function seedTenant(): Promise<{ scope: TxScope; u: string }> {
 }
 
 /** One published workflow for `documentType`, then one approved request of that type (H01 T19's recipe). */
-async function insertRequest(tx: DbTransaction, scope: TxScope, documentType: string, requester: string) {
+async function insertRequest(
+  tx: DbTransaction,
+  scope: TxScope,
+  documentType: string,
+  requester: string,
+) {
   const d = await tx.execute<{ id: string }>(sql`INSERT INTO app.workflow_definitions
       (tenant_id, organization_id, key, name, document_type)
     VALUES (${scope.tenantId}, ${scope.organizationId}, ${documentType}, ${documentType}, ${documentType}) RETURNING id`);
@@ -105,7 +110,10 @@ async function insertRequest(tx: DbTransaction, scope: TxScope, documentType: st
 }
 
 /** The images of a People type event, with the rule's row-test column when the rule has one. */
-function typeImages(type: string): { before: Record<string, unknown>; after: Record<string, unknown> } {
+function typeImages(type: string): {
+  before: Record<string, unknown>;
+  after: Record<string, unknown>;
+} {
   const rowTest = PEOPLE_AUDIT_RULES.get(type)?.rowTest;
   const extra = rowTest === undefined ? {} : { [rowTest.column]: rowTest.value };
   return { before: { secret: `B-${type}`, ...extra }, after: { secret: `A-${type}`, ...extra } };
@@ -152,7 +160,12 @@ describe('the four read paths and the deny filter', () => {
         action: 'approvals.submit',
         entityType: 'approval_request',
         entityId: LR,
-        after: { status: 'pending', documentType: 'leave_request', documentId: 'p-leave-1', steps: [] },
+        after: {
+          status: 'pending',
+          documentType: 'leave_request',
+          documentId: 'p-leave-1',
+          steps: [],
+        },
       },
       {
         action: 'approval_actions.insert',
@@ -183,7 +196,8 @@ describe('the four read paths and the deny filter', () => {
     for (const e of approvals) await write(scope, 'x-s01-test', e);
 
     const raw = await service.list(scope, { limit: 500 });
-    for (const e of raw) seeded.set(e.entityId, { entityType: e.entityType, entityId: e.entityId, id: e.id });
+    for (const e of raw)
+      seeded.set(e.entityId, { entityType: e.entityType, entityId: e.entityId, id: e.id });
     visibleIds = ['p-memo', 'p-approval-q'];
     const ruled = types.filter((t) => PEOPLE_AUDIT_RULES.has(t)).map((t) => `p-${t}`);
     const unruled = types.filter((t) => !PEOPLE_AUDIT_RULES.has(t)).map((t) => `p-${t}`);
@@ -195,7 +209,8 @@ describe('the four read paths and the deny filter', () => {
     }
   }, 180_000);
 
-  const entityIdsOf = (page: { items: { entityId: string }[] }) => page.items.map((e) => e.entityId);
+  const entityIdsOf = (page: { items: { entityId: string }[] }) =>
+    page.items.map((e) => e.entityId);
 
   it('an audit-only reader gets no People, payroll or approval row from list, detail, history or export', async () => {
     scopeNow = scope;
@@ -206,7 +221,9 @@ describe('the four read paths and the deny filter', () => {
     for (const id of visibleIds) expect(listed, id).toContain(id);
 
     for (const id of sensitiveIds) {
-      await expect(controller.event(seeded.get(id)!.id), id).rejects.toBeInstanceOf(NotFoundException);
+      await expect(controller.event(seeded.get(id)!.id), id).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
     }
     for (const id of visibleIds) {
       await expect(controller.event(seeded.get(id)!.id)).resolves.toMatchObject({ entityId: id });
@@ -216,7 +233,10 @@ describe('the four read paths and the deny filter', () => {
       const { entityType, entityId } = seeded.get(id)!;
       expect((await controller.history({ entityType, entityId })).items, id).toEqual([]);
     }
-    const q = await controller.history({ entityType: 'approval_actions', entityId: 'p-approval-q' });
+    const q = await controller.history({
+      entityType: 'approval_actions',
+      entityId: 'p-approval-q',
+    });
     expect(entityIdsOf(q)).toEqual(['p-approval-q']);
 
     const csv = await controller.export({}, res as never);
@@ -234,10 +254,14 @@ describe('the four read paths and the deny filter', () => {
     for (const id of nobodyIds) expect(listed, id).not.toContain(id);
 
     for (const id of founderIds) {
-      await expect(controller.event(seeded.get(id)!.id), id).resolves.toMatchObject({ entityId: id });
+      await expect(controller.event(seeded.get(id)!.id), id).resolves.toMatchObject({
+        entityId: id,
+      });
     }
     for (const id of nobodyIds) {
-      await expect(controller.event(seeded.get(id)!.id), id).rejects.toBeInstanceOf(NotFoundException);
+      await expect(controller.event(seeded.get(id)!.id), id).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
     }
 
     for (const id of founderIds) {
@@ -266,9 +290,11 @@ describe('newest-first paging across withheld rows (R-39)', () => {
   it('a withheld row at the page boundary does not end the list', async () => {
     const { scope, u } = await seedTenant();
     const job = 'x-s01-p3';
-    for (const v of ['v1', 'v2', 'v3', 'v4']) await write(scope, job, { action: 'memo.p3', entityType: 'memo', entityId: v });
+    for (const v of ['v1', 'v2', 'v3', 'v4'])
+      await write(scope, job, { action: 'memo.p3', entityType: 'memo', entityId: v });
     await write(scope, job, withheld('p3'));
-    for (const v of ['v5', 'v6']) await write(scope, job, { action: 'memo.p3', entityType: 'memo', entityId: v });
+    for (const v of ['v5', 'v6'])
+      await write(scope, job, { action: 'memo.p3', entityType: 'memo', entityId: v });
     scopeNow = scope;
     principalNow = auditOnly(u);
 
@@ -277,7 +303,11 @@ describe('newest-first paging across withheld rows (R-39)', () => {
     expect(first.items.map((e) => e.entityId)).toEqual(['v6', 'v5']);
     expect(first.nextCursor).not.toBeNull();
     const pages = await follow(first, (cursor) => controller.list({ ...query, cursor }));
-    expect(pages.map((p) => p.items.map((e) => e.entityId))).toEqual([['v6', 'v5'], ['v4', 'v3', 'v2'], ['v1']]);
+    expect(pages.map((p) => p.items.map((e) => e.entityId))).toEqual([
+      ['v6', 'v5'],
+      ['v4', 'v3', 'v2'],
+      ['v1'],
+    ]);
     expect(pages.at(-1)!.nextCursor).toBeNull();
   });
 
@@ -305,9 +335,17 @@ describe('newest-first paging across withheld rows (R-39)', () => {
       L5: await insertRequest(tx, scope, 'leave_request', u),
     }));
     const record = { entityType: 'approval_actions', entityId: 'p5-a' };
-    await write(scope, 'x-s01-p5', { action: 'approval_actions.insert', ...record, after: { request_id: Q5 } });
+    await write(scope, 'x-s01-p5', {
+      action: 'approval_actions.insert',
+      ...record,
+      after: { request_id: Q5 },
+    });
     for (let i = 0; i < 3; i += 1) {
-      await write(scope, 'x-s01-p5', { action: 'approval_actions.insert', ...record, after: { request_id: L5 } });
+      await write(scope, 'x-s01-p5', {
+        action: 'approval_actions.insert',
+        ...record,
+        after: { request_id: L5 },
+      });
     }
     scopeNow = scope;
 

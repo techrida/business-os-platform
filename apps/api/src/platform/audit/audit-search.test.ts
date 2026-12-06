@@ -49,7 +49,9 @@ const scopeOf = (t: TenantWithEntity): TxScope => ({
 });
 
 /** A tenant with its default entity and `n` staff users. */
-async function seed(n: number): Promise<{ tenant: TenantWithEntity; scope: TxScope; users: string[] }> {
+async function seed(
+  n: number,
+): Promise<{ tenant: TenantWithEntity; scope: TxScope; users: string[] }> {
   const tenant = await createTenantWithEntity(appPool);
   const users: string[] = [];
   for (let i = 0; i < n; i += 1) {
@@ -103,7 +105,11 @@ describe('search by person and by action, forward pages', () => {
       await write(scope, userActor(A), { action, entityType: 'memo', entityId: 'i1' });
     }
     for (let i = 0; i < 2; i += 1) {
-      await write(scope, userActor(B), { action: 'memo.submitted', entityType: 'memo', entityId: 'i1' });
+      await write(scope, userActor(B), {
+        action: 'memo.submitted',
+        entityType: 'memo',
+        entityId: 'i1',
+      });
     }
     const byA = await service.list(scope, { actorId: A, limit: 10 });
     expect(byA).toHaveLength(4);
@@ -132,13 +138,27 @@ describe('newest first with beforeId pages back without gaps or repeats', () => 
     const { scope, users } = await seed(1);
     const [A] = users as [string];
     for (let i = 1; i <= 7; i += 1) {
-      await write(scope, userActor(A), { action: `memo.e${i}`, entityType: 'memo', entityId: 'i2' });
+      await write(scope, userActor(A), {
+        action: `memo.e${i}`,
+        entityType: 'memo',
+        entityId: 'i2',
+      });
     }
     const p1 = await service.list(scope, { actorId: A, order: 'desc', limit: 3 });
     expect(actions(p1)).toEqual(['memo.e7', 'memo.e6', 'memo.e5']);
-    const p2 = await service.list(scope, { actorId: A, order: 'desc', beforeId: p1[2]!.id, limit: 3 });
+    const p2 = await service.list(scope, {
+      actorId: A,
+      order: 'desc',
+      beforeId: p1[2]!.id,
+      limit: 3,
+    });
     expect(actions(p2)).toEqual(['memo.e4', 'memo.e3', 'memo.e2']);
-    const p3 = await service.list(scope, { actorId: A, order: 'desc', beforeId: p2[2]!.id, limit: 3 });
+    const p3 = await service.list(scope, {
+      actorId: A,
+      order: 'desc',
+      beforeId: p2[2]!.id,
+      limit: 3,
+    });
     expect(actions(p3)).toEqual(['memo.e1']);
     for (const page of [p1, p2, p3]) expect(descending(page)).toBe(true);
     const all = [...p1, ...p2, ...p3].map((e) => e.id);
@@ -158,11 +178,31 @@ describe("never another tenant's or another entity's events", () => {
                 ${`E-${secondEntity}`}, false)`),
     );
     const secondScope = { tenantId: scope.tenantId, organizationId: secondEntity };
-    await write(scope, userActor(A), { action: 'memo.submitted', entityType: 'memo', entityId: 'mine' });
-    await write(other.scope, userActor(A), { action: 'memo.submitted', entityType: 'memo', entityId: 'other-tenant' });
-    await write(other.scope, userActor(A), { action: 'x.other_tenant_only', entityType: 'memo', entityId: 'ot' });
-    await write(secondScope, userActor(A), { action: 'memo.submitted', entityType: 'memo', entityId: 'other-entity' });
-    await write(secondScope, userActor(A), { action: 'x.other_entity_only', entityType: 'memo', entityId: 'oe' });
+    await write(scope, userActor(A), {
+      action: 'memo.submitted',
+      entityType: 'memo',
+      entityId: 'mine',
+    });
+    await write(other.scope, userActor(A), {
+      action: 'memo.submitted',
+      entityType: 'memo',
+      entityId: 'other-tenant',
+    });
+    await write(other.scope, userActor(A), {
+      action: 'x.other_tenant_only',
+      entityType: 'memo',
+      entityId: 'ot',
+    });
+    await write(secondScope, userActor(A), {
+      action: 'memo.submitted',
+      entityType: 'memo',
+      entityId: 'other-entity',
+    });
+    await write(secondScope, userActor(A), {
+      action: 'x.other_entity_only',
+      entityType: 'memo',
+      entityId: 'oe',
+    });
 
     const listed = await service.list(scope, { action: 'memo.submitted', limit: 500 });
     expect(listed.map((e) => e.entityId)).toEqual(['mine']);
@@ -178,10 +218,22 @@ describe('getEvent returns its own event, null otherwise', () => {
     const { scope, users } = await seed(1);
     const [A] = users as [string];
     const other = await seed(0);
-    await write(scope, userActor(A), { action: 'memo.submitted', entityType: 'memo', entityId: 'i4' });
-    await write(other.scope, systemActor('x-s01-test'), { action: 'memo.submitted', entityType: 'memo', entityId: 'i4' });
+    await write(scope, userActor(A), {
+      action: 'memo.submitted',
+      entityType: 'memo',
+      entityId: 'i4',
+    });
+    await write(other.scope, systemActor('x-s01-test'), {
+      action: 'memo.submitted',
+      entityType: 'memo',
+      entityId: 'i4',
+    });
     const [mine] = await service.list(scope, { entityType: 'memo', entityId: 'i4', limit: 1 });
-    const [theirs] = await service.list(other.scope, { entityType: 'memo', entityId: 'i4', limit: 1 });
+    const [theirs] = await service.list(other.scope, {
+      entityType: 'memo',
+      entityId: 'i4',
+      limit: 1,
+    });
 
     const found = await service.getEvent(scope, mine!.id);
     expect(found?.event.hash).toBe(mine!.hash);
@@ -257,23 +309,47 @@ describe('an export writes the CSV newest first and leaves an audit_exports row 
       { entityType: 'memo', entityId: 'x' },
       staff(['audit.export'], { userId: A }),
     );
-    expect(csv.startsWith('\uFEFF"id","occurred_at","actor_kind","actor_id","actor_name","action","entity_type","entity_id","ip","correlation_id"\r\n')).toBe(true);
+    expect(
+      csv.startsWith(
+        '\uFEFF"id","occurred_at","actor_kind","actor_id","actor_name","action","entity_type","entity_id","ip","correlation_id"\r\n',
+      ),
+    ).toBe(true);
     const lines = csv.split('\r\n').slice(1, -1);
-    expect(lines.map((l) => /"(memo\.x\d)"/.exec(l)?.[1])).toEqual(['memo.x3', 'memo.x2', 'memo.x1']);
+    expect(lines.map((l) => /"(memo\.x\d)"/.exec(l)?.[1])).toEqual([
+      'memo.x3',
+      'memo.x2',
+      'memo.x1',
+    ]);
     expect(result).toMatchObject({ rowCount: 3, truncated: false });
-    expect(result.exportId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    expect(result.exportId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    );
 
-    const row = await withTx(db, scope, systemActor('x-s01-test'), (tx: DbTransaction) =>
-      tx.execute<{ row_count: number; requested_by: string; filters: unknown }>(
-        sql`SELECT row_count, requested_by, filters FROM app.audit_exports WHERE id = ${result.exportId}`,
-      ), READ_ONLY);
+    const row = await withTx(
+      db,
+      scope,
+      systemActor('x-s01-test'),
+      (tx: DbTransaction) =>
+        tx.execute<{ row_count: number; requested_by: string; filters: unknown }>(
+          sql`SELECT row_count, requested_by, filters FROM app.audit_exports WHERE id = ${result.exportId}`,
+        ),
+      READ_ONLY,
+    );
     expect(row.rows).toEqual([
       { row_count: 3, requested_by: A, filters: { entityType: 'memo', entityId: 'x' } },
     ]);
-    const exported = await service.list(scope, { entityType: 'audit_export', entityId: result.exportId, limit: 5 });
+    const exported = await service.list(scope, {
+      entityType: 'audit_export',
+      entityId: result.exportId,
+      limit: 5,
+    });
     expect(exported.map((e) => e.action)).toEqual(['audit.export']);
     expect(exported[0]?.after).toMatchObject({ rowCount: 3, truncated: false });
-    const inserted = await service.list(scope, { entityType: 'audit_exports', entityId: result.exportId, limit: 5 });
+    const inserted = await service.list(scope, {
+      entityType: 'audit_exports',
+      entityId: result.exportId,
+      limit: 5,
+    });
     expect(inserted.map((e) => e.action)).toEqual(['audit_exports.insert']);
   });
 });
@@ -299,14 +375,23 @@ describe('an export stops at 50,000 rows and says it was truncated', () => {
       staff(['audit.export'], { userId: A }),
     );
     const exported = performance.now();
-    console.log(`I8: seeding 50,001 events took ${Math.round(seeded - started)} ms, the export ${Math.round(exported - seeded)} ms`);
+    console.log(
+      `I8: seeding 50,001 events took ${Math.round(seeded - started)} ms, the export ${Math.round(exported - seeded)} ms`,
+    );
     expect(result).toMatchObject({ rowCount: 50_000, truncated: true });
     const parts = csv.split('\r\n');
     expect(parts).toHaveLength(50_002);
     expect(parts[1]).toContain('"bulk","50001"');
-    const row = await withTx(db, scope, systemActor('x-s01-test'), (tx) =>
-      tx.execute<{ row_count: number }>(sql`SELECT row_count FROM app.audit_exports WHERE id = ${result.exportId}`),
-      READ_ONLY);
+    const row = await withTx(
+      db,
+      scope,
+      systemActor('x-s01-test'),
+      (tx) =>
+        tx.execute<{ row_count: number }>(
+          sql`SELECT row_count FROM app.audit_exports WHERE id = ${result.exportId}`,
+        ),
+      READ_ONLY,
+    );
     expect(row.rows[0]?.row_count).toBe(50_000);
   });
 });
@@ -316,23 +401,43 @@ describe('page: newest first, nextCursor while raw rows remain, and the cursor c
     const { scope, users } = await seed(2);
     const [A, B] = users as [string, string];
     for (let i = 1; i <= 5; i += 1) {
-      await write(scope, userActor(A), { action: `memo.p${i}`, entityType: 'memo', entityId: 'i11' });
+      await write(scope, userActor(A), {
+        action: `memo.p${i}`,
+        entityType: 'memo',
+        entityId: 'i11',
+      });
     }
     const p1 = await service.page(scope, { actorId: A, limit: 2 });
     expect(actions(p1.items)).toEqual(['memo.p5', 'memo.p4']);
     expect(p1.nextCursor).not.toBeNull();
-    const p2 = await service.page(scope, { actorId: A, limit: 2, beforeId: decodeAuditCursor(p1.nextCursor!)! });
+    const p2 = await service.page(scope, {
+      actorId: A,
+      limit: 2,
+      beforeId: decodeAuditCursor(p1.nextCursor!)!,
+    });
     expect(actions(p2.items)).toEqual(['memo.p3', 'memo.p2']);
     expect(p2.nextCursor).not.toBeNull();
-    const p3 = await service.page(scope, { actorId: A, limit: 2, beforeId: decodeAuditCursor(p2.nextCursor!)! });
+    const p3 = await service.page(scope, {
+      actorId: A,
+      limit: 2,
+      beforeId: decodeAuditCursor(p2.nextCursor!)!,
+    });
     expect(actions(p3.items)).toEqual(['memo.p1']);
     expect(p3.nextCursor).toBeNull();
 
     for (let i = 1; i <= 4; i += 1) {
-      await write(scope, userActor(B), { action: `memo.b${i}`, entityType: 'memo', entityId: 'i11' });
+      await write(scope, userActor(B), {
+        action: `memo.b${i}`,
+        entityType: 'memo',
+        entityId: 'i11',
+      });
     }
     const b1 = await service.page(scope, { actorId: B, limit: 2 });
-    const b2 = await service.page(scope, { actorId: B, limit: 2, beforeId: decodeAuditCursor(b1.nextCursor!)! });
+    const b2 = await service.page(scope, {
+      actorId: B,
+      limit: 2,
+      beforeId: decodeAuditCursor(b1.nextCursor!)!,
+    });
     expect(actions(b2.items)).toEqual(['memo.b2', 'memo.b1']);
     expect(b2.nextCursor).toBeNull();
 
@@ -343,7 +448,12 @@ describe('page: newest first, nextCursor while raw rows remain, and the cursor c
 
 describe('page and getEvent return the approval types of their own rows', () => {
   /** One published workflow for `documentType`, then one approved request of that type (H01 T19's recipe). */
-  async function insertRequest(tx: DbTransaction, scope: TxScope, documentType: string, requester: string) {
+  async function insertRequest(
+    tx: DbTransaction,
+    scope: TxScope,
+    documentType: string,
+    requester: string,
+  ) {
     const d = await tx.execute<{ id: string }>(sql`INSERT INTO app.workflow_definitions
         (tenant_id, organization_id, key, name, document_type)
       VALUES (${scope.tenantId}, ${scope.organizationId}, ${documentType}, ${documentType}, ${documentType}) RETURNING id`);
@@ -378,7 +488,11 @@ describe('page and getEvent return the approval types of their own rows', () => 
       entityId: 'i12-a',
       after: { request_id: LR },
     });
-    await write(scope, systemActor('x-s01-test'), { action: 'memo.submitted', entityType: 'memo', entityId: 'i12' });
+    await write(scope, systemActor('x-s01-test'), {
+      action: 'memo.submitted',
+      entityType: 'memo',
+      entityId: 'i12',
+    });
 
     const approvals = await service.page(scope, { entityType: 'approval_actions', limit: 5 });
     expect(approvals.approvalTypes).toEqual(new Map([[LR, 'leave_request']]));
@@ -393,8 +507,17 @@ describe('a cell a spreadsheet would run as a formula gets an apostrophe', () =>
   it('a cell a spreadsheet would run as a formula gets an apostrophe', async () => {
     const { scope, users } = await seed(1);
     const [A] = users as [string];
-    await write(scope, userActor(A), { action: 'memo.formula', entityType: 'memo', entityId: '=1+2' });
-    const { csv } = await exportOf(scope, A, { action: 'memo.formula' }, staff(['audit.export'], { userId: A }));
+    await write(scope, userActor(A), {
+      action: 'memo.formula',
+      entityType: 'memo',
+      entityId: '=1+2',
+    });
+    const { csv } = await exportOf(
+      scope,
+      A,
+      { action: 'memo.formula' },
+      staff(['audit.export'], { userId: A }),
+    );
     expect(csv).toContain(`"'=1+2"`);
   });
 });
