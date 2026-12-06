@@ -13,12 +13,14 @@ const ROOT = resolve(fileURLToPath(new URL('../../../../../', import.meta.url)))
 
 /** Every file that talks to Valkey, from the repository root, and the key prefixes it writes or reads. */
 const KEY_FILES: Record<string, readonly string[]> = {
+  'apps/api/src/platform/notify/postal-replay.guard.ts': ['postal-hook:'],
   'apps/api/src/platform/alerts/alerts.store.ts': [
     't:<tenantId>:alert:',
     't:<tenantId>:ops:size:',
     'bos:ops:alert-since:',
     'bos:ops:backup-last-success:',
     'bos:ops:size:database',
+    'bos:ops:restore-drill:last',
   ],
   'apps/api/src/platform/api-clients/request-limiter.ts': [
     't:<tenantId>:api-rl:',

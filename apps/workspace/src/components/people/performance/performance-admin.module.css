@@ -1,0 +1,20 @@
+/* Performance templates and review cycles (P7 unit H24), on the shared tokens only. */
+.section {
+  display: grid;
+  gap: var(--spacing-content-gap);
+  min-width: 0;
+  padding: var(--spacing-content-gap);
+  border: var(--border-width-thin) solid var(--card-border);
+  border-radius: var(--radius-xl);
+  background: var(--card-bg);
+  color: var(--card-text);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--spacing-content-gap);
+}
+.muted {
+  color: var(--text-secondary);
+}

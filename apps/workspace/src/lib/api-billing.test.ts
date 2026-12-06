@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from './api';
 import {
+  addBillingRate,
   confirmSalesOrder,
   createCreditNote,
   createDebitNote,
@@ -556,5 +557,40 @@ describe('keyAfterFailure (the Idempotency-Key the next try sends)', () => {
     const next = keyAfterFailure(refusal(409, 'SCHEDULE_LINE_TAKEN'), KEY);
     expect(next).not.toBe(KEY);
     expect(next).toMatch(/^[A-Za-z0-9-]{8,64}$/);
+  });
+});
+
+describe('T&M billing client (P7 C22)', () => {
+  const RATE = '77777777-7777-4777-8777-777777777777';
+  const rateDto = {
+    id: RATE,
+    userId: null,
+    personName: null,
+    roleLabel: null,
+    currency: 'NPR',
+    hourlyRate: '1500.000000',
+    effectiveFrom: '2026-12-01',
+    effectiveTo: null,
+    endReason: null,
+    version: 1,
+  };
+
+  it('U6 addBillingRate posts with the idempotency key and parses the DTO', async () => {
+    mocks.apiFetch.mockImplementation(() => answer(201, rateDto));
+    const body = {
+      userId: null,
+      roleLabel: null,
+      currency: 'NPR' as const,
+      hourlyRate: '1500',
+      effectiveFrom: '2026-12-01',
+    };
+    const added = await addBillingRate(session, ID, body, KEY);
+    expect(added).toEqual(rateDto);
+    const [, path, init] = lastCall();
+    expect(path).toBe(`/v1/projects/${ID}/billing-rates`);
+    expect(init.method).toBe('POST');
+    const headers = init.headers as Record<string, string>;
+    expect(headers['idempotency-key']).toBe(KEY);
+    expect(JSON.parse(init.body as string)).toEqual(body);
   });
 });

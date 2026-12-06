@@ -25,6 +25,7 @@ import { LeadsController } from './leads.controller';
 import { LeadsService } from './leads.service';
 import { LeadLostReasonsController } from './lost-reasons.controller';
 import { LeadLostReasonsService } from './lost-reasons.service';
+import { LeadIntakeService } from './lead-intake.service';
 
 @Module({
   imports: [
@@ -48,8 +49,9 @@ import { LeadLostReasonsService } from './lost-reasons.service';
     LeadConvertService,
     LeadsCaller,
     LeadDuplicatesService,
+    LeadIntakeService,
   ],
-  exports: [LeadsService, LeadLostReasonsService],
+  exports: [LeadsService, LeadLostReasonsService, LeadIntakeService],
 })
 export class LeadsModule implements OnModuleInit {
   constructor(

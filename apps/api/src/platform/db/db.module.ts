@@ -298,9 +298,13 @@ export class TenantRunner {
           guardClientErrors(pool);
           return pool;
         }
-        if (config.NODE_ENV === 'production') throw new Error('DATABASE_SYSTEM_URL is not set');
-        // Tests and a host-run dev API: the system reads run as bos_app with no tenant, today's behaviour, and
-        // read no rows once a table has a policy (X-T06 sets the key in every harness).
+        // Without bos_system the cross-tenant reads run as bos_app with no tenant and find no rows under row-level
+        // security, so sign-in, the sweeps and the user mirror would quietly see nothing. Unit tests compile modules
+        // without a database role; a dev may opt in by name. Every launcher (compose, QA, e2e, .env) sets the URL.
+        const fallback =
+          config.NODE_ENV === 'test' ||
+          (config.NODE_ENV === 'development' && config.DATABASE_SYSTEM_FALLBACK === 'app');
+        if (!fallback) throw new Error('DATABASE_SYSTEM_URL is not set');
         return appPool;
       },
     },

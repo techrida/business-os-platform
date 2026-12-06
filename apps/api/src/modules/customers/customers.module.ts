@@ -11,6 +11,8 @@ import { CommentsService } from '../comments/comments.service';
 import { SearchModule } from '../search/search.module';
 import { SearchService } from '../search/search.service';
 import { VerificationModule } from '../verification/verification.module';
+import { CustomerContactsController } from './contacts.controller';
+import { CustomerContactsService } from './contacts.service';
 import { CustomerCommentSubject } from './customer.comment-subject';
 import { CUSTOMER_SEARCH } from './customer.search-provider';
 import { CustomersCaller } from './customers.caller';
@@ -19,8 +21,8 @@ import { CustomersService } from './customers.service';
 
 @Module({
   imports: [SearchModule, SettingsModule, AuditModule, VerificationModule, CommentsModule],
-  controllers: [CustomersController],
-  providers: [CustomersService, CustomersCaller],
+  controllers: [CustomersController, CustomerContactsController],
+  providers: [CustomersService, CustomersCaller, CustomerContactsService],
   // Exported for lead conversion (C2a), which creates a customer and its contact inside its own transaction.
   exports: [CustomersService],
 })

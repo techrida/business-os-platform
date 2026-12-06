@@ -12,7 +12,7 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import { CoreConfig } from '../config/config';
-import { DbModule, TenantRunner } from './db.module';
+import { DbModule, PG_POOL, TenantRunner } from './db.module';
 import { SYSTEM_DB, SYSTEM_POOL, type SystemDb } from './system-db';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -24,8 +24,9 @@ let tenantB: string;
 
 /** DbModule with a hand-built config: only the keys the module reads. */
 async function compileDbModule(env: {
-  NODE_ENV: 'test' | 'production';
+  NODE_ENV: 'development' | 'test' | 'production';
   DATABASE_SYSTEM_URL?: string;
+  DATABASE_SYSTEM_FALLBACK?: 'app';
 }): Promise<TestingModule> {
   const config = {
     ...env,
@@ -113,9 +114,30 @@ describe('SYSTEM_DB', () => {
     await expect(compileDbModule({ NODE_ENV: 'production' })).rejects.toThrow(
       'DATABASE_SYSTEM_URL is not set',
     );
+    await expect(
+      compileDbModule({ NODE_ENV: 'production', DATABASE_SYSTEM_FALLBACK: 'app' }),
+    ).rejects.toThrow('DATABASE_SYSTEM_URL is not set');
     const moduleRef = await compileDbModule({ NODE_ENV: 'test' });
     try {
       expect(moduleRef.get(SYSTEM_DB)).toBeDefined();
+    } finally {
+      await moduleRef.close();
+    }
+  });
+
+  it('a dev or QA process refuses to start without DATABASE_SYSTEM_URL: its cross-tenant reads would find no rows', async () => {
+    await expect(compileDbModule({ NODE_ENV: 'development' })).rejects.toThrow(
+      'DATABASE_SYSTEM_URL is not set',
+    );
+  });
+
+  it('DATABASE_SYSTEM_FALLBACK=app opts a dev process into the app pool', async () => {
+    const moduleRef = await compileDbModule({
+      NODE_ENV: 'development',
+      DATABASE_SYSTEM_FALLBACK: 'app',
+    });
+    try {
+      expect(moduleRef.get(SYSTEM_POOL)).toBe(moduleRef.get(PG_POOL));
     } finally {
       await moduleRef.close();
     }
