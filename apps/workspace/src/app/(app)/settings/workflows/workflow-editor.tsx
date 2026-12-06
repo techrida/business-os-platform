@@ -49,6 +49,7 @@ import {
 import { memberOptions, type UserOption } from './user-field';
 import { roleLabel, workflowTypeLabel } from './labels';
 import { Checkbox } from '@/components/ui/checkbox';
+import { ConfirmDialog } from '@/components/ui/dialog';
 
 type SlaDefaults = Parameters<typeof emptySpecForm>[1];
 
@@ -185,6 +186,8 @@ export function WorkflowEditor({
   const [name, setName] = useState('');
   const [issues, setIssues] = useState<string[]>([]);
   const [headErrors, setHeadErrors] = useState<Partial<Record<HeadField, string>>>({});
+  // A new document type the admin picked while rules exist: it waits for them to confirm removing the rules.
+  const [pendingType, setPendingType] = useState<string | null>(null);
   const headError = (field: HeadField): string | undefined =>
     headErrors[field] ?? (state.status === 'error' ? state.fieldErrors?.[field] : undefined);
 
@@ -585,6 +588,10 @@ export function WorkflowEditor({
                         {...control}
                         value={form.documentType}
                         onChange={(e) => {
+                          if (form.rules.length > 0) {
+                            setPendingType(e.target.value);
+                            return;
+                          }
                           patch({ documentType: e.target.value, rules: [] });
                           setHeadErrors(({ documentType: _drop, ...rest }) => rest);
                         }}
@@ -613,6 +620,20 @@ export function WorkflowEditor({
                     )
                   }
                 </Field>
+                <ConfirmDialog
+                  open={pendingType !== null}
+                  onOpenChange={(open) => {
+                    if (!open) setPendingType(null);
+                  }}
+                  title="Change the document type?"
+                  description="The rules use this document type's facts, so changing it removes them."
+                  confirmLabel="Change and remove rules"
+                  destructive
+                  onConfirm={() => {
+                    if (pendingType !== null) patch({ documentType: pendingType, rules: [] });
+                    setHeadErrors(({ documentType: _drop, ...rest }) => rest);
+                  }}
+                />
                 <label className={`${styles.check} ${SPAN}`}>
                   <Checkbox
                     className={styles.checkBox}
