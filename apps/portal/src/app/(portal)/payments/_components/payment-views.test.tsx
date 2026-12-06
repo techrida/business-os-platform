@@ -26,6 +26,7 @@ const row = (over: Partial<PortalPaymentListItem> = {}): PortalPaymentListItem =
   amount: '2018180.00',
   receivedOn: '2026-11-09',
   bankReference: 'TXN-1',
+  rejectionReason: null,
   ...over,
 });
 
@@ -66,6 +67,19 @@ describe('PaymentList', () => {
     for (const word of ['verifiedBy', 'submittedBy', 'customerId', 'version']) {
       expect(html).not.toContain(word);
     }
+  });
+});
+
+describe('PaymentList rejection reason', () => {
+  it('shows the rejection reason only when the API sends one', () => {
+    const shared = renderToStaticMarkup(
+      <PaymentList items={[row({ status: 'rejected', rejectionReason: 'Slip unreadable' })]} />,
+    );
+    expect(shared).toContain('Rejection reason: Slip unreadable');
+    const hidden = renderToStaticMarkup(
+      <PaymentList items={[row({ status: 'rejected', rejectionReason: null })]} />,
+    );
+    expect(hidden).not.toContain('Rejection reason');
   });
 });
 
