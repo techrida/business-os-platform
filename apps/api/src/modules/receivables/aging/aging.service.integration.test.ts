@@ -221,4 +221,16 @@ describe('AgingService.report', () => {
     );
     expect(report.totals.find((t) => t.currency === 'NPR')?.totalOpen).toBe(sum.rows[0]?.total);
   });
+
+  it('splits a customer by project with a No project group', async () => {
+    const { party, o1 } = await customerWithTwoOrders();
+    const projectId = await project(party, o1, 'Rollout');
+    const byProject = rowsOf((await aging.report(h.scopeA, query({ groupBy: 'project' }))).report, party);
+    expect(byProject.map((r) => [r.projectId, r.projectName, r.totalOpen])).toEqual([
+      [projectId, 'Rollout', '150.00'],
+      [null, null, '30.00'],
+    ]);
+    const byCustomer = rowsOf((await aging.report(h.scopeA, query())).report, party);
+    expect(byCustomer.map((r) => [r.projectId, r.totalOpen])).toEqual([[null, '180.00']]);
+  });
 });
