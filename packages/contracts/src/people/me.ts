@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { peopleId } from './common.js';
 import { EmployeeBankAccountDtoSchema, EmployeeDtoSchema } from './employees.js';
+import { LineManagerDtoSchema } from './structure.js';
 
 export const MY_WORK_TILE_KEYS = [
   'profile',
@@ -21,8 +22,7 @@ export type MyWorkTileKey = z.infer<typeof MyWorkTileKeySchema>;
 export const MyEmployeeDtoSchema = z.strictObject({
   employee: EmployeeDtoSchema.nullable(),
   bankAccounts: z.array(EmployeeBankAccountDtoSchema),
-  /** Always null until unit H03 replaces this with `LineManagerDtoSchema.nullable()`. */
-  lineManager: z.null(),
+  lineManager: LineManagerDtoSchema.nullable(),
   directReportCount: z.number().int().min(0),
 });
 export type MyEmployeeDto = z.infer<typeof MyEmployeeDtoSchema>;

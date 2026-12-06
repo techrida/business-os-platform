@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { click, mountForm } from '@/test/form-interactions';
 
 import { describeQuoteFailure } from './failure';
-import { emptyValues, type BuilderValues, type Currency } from './model';
+import { emptyValues, newLine, type BuilderValues, type Currency, type LineValues } from './model';
 import { QuoteBuilder, type BuilderTarget } from './quote-builder';
 
 const mocks = vi.hoisted(() => ({
@@ -68,6 +68,7 @@ async function mountBuilder(opts: {
   legacyEligible?: boolean;
   currency: Currency;
   enabled: readonly Currency[];
+  lines?: LineValues[];
 }) {
   const initial: BuilderValues = emptyValues({
     currency: opts.currency,
@@ -75,6 +76,7 @@ async function mountBuilder(opts: {
     validUntil: '2026-12-04',
   });
   initial.supplyType = opts.legacyEligible === undefined ? 'service' : '';
+  if (opts.lines) initial.lines = opts.lines;
   mounted = await mountForm(
     <QuoteBuilder
       classificationEligible={opts.legacyEligible}
@@ -204,6 +206,22 @@ describe('saving a new quotation moves to its editor once (TR-Q8)', () => {
     expect(mocks.replace).toHaveBeenCalledWith(`/quotations/${Q}/edit?saved=1`);
     expect(mocks.push).not.toHaveBeenCalled();
     expect(mocks.error).not.toHaveBeenCalled();
+  });
+
+  it('asks for the route preview again after a save (C09: the saved terms deviation feeds the route)', async () => {
+    mocks.saveDraftAction.mockResolvedValue({ ok: true, version: 5 });
+    const container = await mountBuilder({
+      target: EDIT,
+      currency: 'NPR',
+      enabled: ['NPR'],
+      lines: [
+        { ...newLine('l1'), description: 'Work', uom: 'job', quantity: '1', unitPrice: '100.00' },
+      ],
+    });
+    await vi.waitFor(() => expect(mocks.previewQuoteAction).toHaveBeenCalledTimes(1));
+    await click(saveButton(container));
+    expect(mocks.saveDraftAction).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(mocks.previewQuoteAction).toHaveBeenCalledTimes(2));
   });
 
   it('stays on the page after saving an existing draft', async () => {

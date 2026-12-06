@@ -101,11 +101,15 @@ describe('previewResultOf', () => {
 describe('approvalFactsOf', () => {
   it('passes the amount, the unrounded discount percentage and the exact discount flag', () => {
     const priced = price(body({ discount: { mode: 'amount', value: '37333.33' } }));
-    const facts = approvalFactsOf(priced.facts);
+    const facts = approvalFactsOf(priced.facts, { nonStandardTerms: false, termsDeviation: null });
     expect(facts).toEqual({
       amountNpr: priced.facts.amountNpr,
       effectiveDiscountPct: priced.facts.effectiveDiscountPct,
       discountApprovalRequired: true,
+      discountAmountNpr: priced.facts.nprDiscountAmount,
+      marginPct: priced.facts.marginPct,
+      marginKnown: false,
+      nonStandardTerms: false,
     });
     expect(typeof facts.amountNpr).toBe('string');
     expect(typeof facts.effectiveDiscountPct).toBe('string');
@@ -128,6 +132,7 @@ describe('approvalFactsOf', () => {
           ],
           discount: { mode: 'pct', value },
         }).facts,
+        { nonStandardTerms: false, termsDeviation: null },
       );
     expect(exact('12').discountApprovalRequired).toBe(false);
     expect(exact('12.0100').discountApprovalRequired).toBe(true);

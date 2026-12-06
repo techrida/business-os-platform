@@ -278,6 +278,32 @@ describe('PurchaseOrderRenderSweeper.renderOne', () => {
     expect(f.pdf.htmlToPdf.mock.calls[0]?.[0]).not.toContain('PAN/VAT');
   });
 
+  it('prints the signatory and contact of the company profile', async () => {
+    const f = fixture({
+      profile: {
+        displayName: null,
+        phones: [{ country: 'NP', e164: '+97714123456' }],
+        email: 'buy@techrida.com',
+        website: null,
+        panVatNo: null,
+        signatoryName: 'Sita Sharma',
+        signatoryTitle: 'Director',
+        logoDocumentId: null,
+        logoOnDarkDocumentId: null,
+        logoOnLightDocumentId: null,
+      },
+    });
+    await expect(f.sweeper.renderOne(candidate(1))).resolves.toBe('rendered');
+    const html: unknown = f.pdf.htmlToPdf.mock.calls[0]?.[0];
+    expect(html).toContain('Sita Sharma');
+    expect(html).toContain('Director');
+    expect(html).toContain('Email buy@techrida.com');
+
+    const bare = fixture();
+    await expect(bare.sweeper.renderOne(candidate(1))).resolves.toBe('rendered');
+    expect(bare.pdf.htmlToPdf.mock.calls[0]?.[0]).toContain('Authorised signatory');
+  });
+
   it('skips when a racing render already stored a document: no second file', async () => {
     const f = fixture({ hasDocument: true });
     await expect(f.sweeper.renderOne(candidate(1))).resolves.toBe('skipped');
