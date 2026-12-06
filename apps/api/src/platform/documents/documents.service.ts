@@ -72,6 +72,8 @@ import { z } from 'zod';
 
 import type { DocumentsScanMode } from '../config/config';
 import { DB, type Db, type DbTransaction } from '../db/db.module';
+import { SYSTEM_DB, type SystemDb } from '../db/system-db';
+import { runUnscoped, runWithTenantScope } from '../db/tenant-scope';
 import { readDefaultEntityProfile } from '../settings/company-branding';
 import { READ_ONLY, withTx, requestTx, type Actor, type TxScope } from '../db/tx';
 import type { Principal, ResourceRef } from '../authz/can';
@@ -305,6 +307,8 @@ export class DocumentsService {
     @Optional()
     @Inject(DOCS_SCAN_MODE)
     private readonly scanMode: DocumentsScanMode = 'clamav',
+    // Optional too: absent (hand-built tests) means the signed-link lookup reads through DB.
+    @Optional() @Inject(SYSTEM_DB) private readonly systemDb?: SystemDb,
   ) {}
 
   /** A module that owns records with attachments registers how to authorize them (U8: 'test_memo'). */
@@ -1379,12 +1383,27 @@ export class DocumentsService {
         throw new UnauthorizedException('Invalid or expired download link');
       throw error;
     }
-    const [found] = await this.db
-      .select({ v: documentVersions })
-      .from(documentVersions)
-      .innerJoin(documents, eq(documents.id, documentVersions.documentId))
-      .where(and(eq(documentVersions.id, versionId), isNull(documents.removedAt)))
-      .limit(1);
+    // The link names only the version: its tenant comes from SYSTEM_DB, then the file is read in that tenant.
+    const [owner] = await runUnscoped(
+      'signed link: tenant of a version',
+      async () =>
+        await (this.systemDb ?? this.db)
+          .select({ tenantId: documentVersions.tenantId })
+          .from(documentVersions)
+          .where(eq(documentVersions.id, versionId))
+          .limit(1),
+    );
+    if (owner === undefined) throw new NotFoundException('File not found');
+    const [found] = await runWithTenantScope(
+      owner.tenantId,
+      async () =>
+        await this.db
+          .select({ v: documentVersions })
+          .from(documentVersions)
+          .innerJoin(documents, eq(documents.id, documentVersions.documentId))
+          .where(and(eq(documentVersions.id, versionId), isNull(documents.removedAt)))
+          .limit(1),
+    );
     const v = found?.v;
     // The status and the removal are checked again here, not only when the link was issued.
     if (v === undefined || v.status !== 'clean') throw new NotFoundException('File not found');
@@ -1487,61 +1506,64 @@ export class DocumentsService {
    */
   async openPublicLogo(tenantId: string, ifNoneMatch?: string): Promise<ImageHandle> {
     if (!Id.safeParse(tenantId).success) throw new NotFoundException(IMAGE_NOT_FOUND);
-    const entity = await readDefaultEntityProfile(this.db, tenantId);
-    if (entity === null) throw new NotFoundException(IMAGE_NOT_FOUND);
-    const profile = CompanyProfileSchema.safeParse(entity.profile);
-    const documentId = profile.success ? profile.data.logoDocumentId : null;
-    if (documentId === null) throw new NotFoundException(IMAGE_NOT_FOUND);
-    const [row] = await this.db
-      .select({
-        ownerType: documents.ownerType,
-        tenantId: documents.tenantId,
-        organizationId: documents.organizationId,
-        removedAt: documents.removedAt,
-        version: documentVersions,
-      })
-      .from(documents)
-      .innerJoin(documentVersions, eq(documentVersions.documentId, documents.id))
-      .where(
-        and(
-          eq(documents.tenantId, tenantId),
-          eq(documentVersions.tenantId, tenantId),
-          eq(documentVersions.organizationId, entity.organizationId),
-          eq(documents.id, documentId),
-          eq(documents.ownerType, 'entity_logo'),
-          isNull(documents.removedAt),
-        ),
-      )
-      .orderBy(desc(documentVersions.version))
-      .limit(1);
-    // The query already filters; the same rules again here, so a query change cannot widen what is served.
-    if (
-      row === undefined ||
-      row.tenantId !== tenantId ||
-      row.organizationId !== entity.organizationId ||
-      row.ownerType !== 'entity_logo' ||
-      row.removedAt !== null ||
-      row.version.status !== 'clean' ||
-      row.version.detectedMime === null ||
-      !(IMAGE_MIME as readonly string[]).includes(row.version.detectedMime)
-    ) {
-      throw new NotFoundException(IMAGE_NOT_FOUND);
-    }
-    if (etagMatches(ifNoneMatch, row.version.id))
-      return { notModified: true, etag: row.version.id };
-    try {
-      const stream = await this.storage.openClean(row.version.storageKey);
-      return {
-        notModified: false,
-        stream,
-        mime: row.version.detectedMime,
-        size: row.version.sizeBytes,
-        etag: row.version.id,
-      };
-    } catch (error) {
-      if (error instanceof StoredFileNotFoundError) throw new NotFoundException(IMAGE_NOT_FOUND);
-      throw error;
-    }
+    // A public route: no identity is bound, so the tenant of the address is the scope of every read below.
+    return runWithTenantScope(tenantId, async () => {
+      const entity = await readDefaultEntityProfile(this.db, tenantId);
+      if (entity === null) throw new NotFoundException(IMAGE_NOT_FOUND);
+      const profile = CompanyProfileSchema.safeParse(entity.profile);
+      const documentId = profile.success ? profile.data.logoDocumentId : null;
+      if (documentId === null) throw new NotFoundException(IMAGE_NOT_FOUND);
+      const [row] = await this.db
+        .select({
+          ownerType: documents.ownerType,
+          tenantId: documents.tenantId,
+          organizationId: documents.organizationId,
+          removedAt: documents.removedAt,
+          version: documentVersions,
+        })
+        .from(documents)
+        .innerJoin(documentVersions, eq(documentVersions.documentId, documents.id))
+        .where(
+          and(
+            eq(documents.tenantId, tenantId),
+            eq(documentVersions.tenantId, tenantId),
+            eq(documentVersions.organizationId, entity.organizationId),
+            eq(documents.id, documentId),
+            eq(documents.ownerType, 'entity_logo'),
+            isNull(documents.removedAt),
+          ),
+        )
+        .orderBy(desc(documentVersions.version))
+        .limit(1);
+      // The query already filters; the same rules again here, so a query change cannot widen what is served.
+      if (
+        row === undefined ||
+        row.tenantId !== tenantId ||
+        row.organizationId !== entity.organizationId ||
+        row.ownerType !== 'entity_logo' ||
+        row.removedAt !== null ||
+        row.version.status !== 'clean' ||
+        row.version.detectedMime === null ||
+        !(IMAGE_MIME as readonly string[]).includes(row.version.detectedMime)
+      ) {
+        throw new NotFoundException(IMAGE_NOT_FOUND);
+      }
+      if (etagMatches(ifNoneMatch, row.version.id))
+        return { notModified: true, etag: row.version.id };
+      try {
+        const stream = await this.storage.openClean(row.version.storageKey);
+        return {
+          notModified: false,
+          stream,
+          mime: row.version.detectedMime,
+          size: row.version.sizeBytes,
+          etag: row.version.id,
+        };
+      } catch (error) {
+        if (error instanceof StoredFileNotFoundError) throw new NotFoundException(IMAGE_NOT_FOUND);
+        throw error;
+      }
+    });
   }
 
   /** Signs a link to one version. Fails closed: no secret means no links, never an unsigned one. */
