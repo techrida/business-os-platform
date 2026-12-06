@@ -108,3 +108,15 @@ test('made-up agree and differ add the same two tags with different hotfix text'
   assert.notEqual(texts.agree, texts.differ);
   assert.match(texts.differ, /drill_made_up_roles/);
 });
+
+test('made-up policy writes one folder with the policy migration last', () => {
+  const { source, out } = fixture();
+  assert.deepEqual(writeFolders({ source, out, madeUp: 'policy' }), ['policy']);
+  const folder = join(out, 'policy');
+  assert.deepEqual(tagsOf(folder), [...TAGS, '0339_drill_made_up_tenant_policy']);
+  assert.equal(
+    sqlOf(folder, '0339_drill_made_up_tenant_policy').trim(),
+    "SELECT app.enable_tenant_rls('app.drill_made_up_policy_target');",
+  );
+  assert.equal(existsSync(join(out, 'full')), false);
+});
