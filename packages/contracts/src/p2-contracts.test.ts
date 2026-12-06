@@ -200,7 +200,7 @@ describe('P2 permissions', () => {
     });
   });
 
-  it('gives customer_user only portal grants, at its own company, and its own picture (P3 adds the invoice and payment ones, P5 projects)', () => {
+  it('gives customer_user only portal grants, at its own company, and its own picture (P3 adds the invoice and payment ones, P5 projects, P7 contracts)', () => {
     expect(DEFAULT_ROLE_PERMISSIONS.customer_user).toEqual({
       'portal.quotation.read': 'customer_org',
       'portal.quotation.respond': 'customer_org',
@@ -210,6 +210,7 @@ describe('P2 permissions', () => {
       'portal.project.comment': 'customer_org',
       'portal.document.upload': 'customer_org',
       'portal.change_request.submit': 'customer_org',
+      'portal.contract.read': 'customer_org',
       'profile.avatar.write': 'own',
     });
   });

@@ -8,6 +8,8 @@
 # sending a made-up leftmost entry. The result is {client_ip}, which every reverse_proxy below sends upstream as the
 # whole X-Forwarded-For: the apps behind (Express `trust proxy = 1`, the Next.js clientIp()) see exactly one address.
 {
+	# rate_limit is a third-party handler (infra/caddy/Dockerfile): it needs a place in the handler order.
+	order rate_limit before basic_auth
 	servers {
 		trusted_proxies static {$CADDY_TRUSTED_PROXIES:127.0.0.1/8 ::1/128}
 		trusted_proxies_strict
@@ -44,9 +46,7 @@
 # no session, so they get tight limits. A GET has no body, so a body over 1 KB is junk; a dial over 3 s or an answer
 # that has not started within 8 s is cut (the app's own proxy gives up after 5 s). Same retry and keepalive settings as
 # node_upstream (a second `transport` block cannot be imported next to it, so they are repeated here).
-# Rate limiting is NOT done here: it needs the third-party caddy-ratelimit module, which the stock caddy image
-# (infra/compose/compose.yaml) does not contain. Adding it means building a custom image; until then the 5-minute
-# public cache on the logo and the proxy timeout are the limits.
+# The rate limit for these paths is the rate_limit zone in each site (120 a minute per address by default).
 (node_upstream_anonymous) {
 	header_up X-Forwarded-For {client_ip}
 	lb_retries 1
@@ -67,6 +67,20 @@
 # ZITADEL: API (gRPC, Connect, OIDC) on h2c plus the Login V2 UI, same routing as ZITADEL's official compose.
 {$AUTH_HOST:auth.localhost} {
 	import site_tls
+
+	# Sign-in form posts per client address (U3-07). Each sign-in is 2 to 5 posts; an office behind one address
+	# shares the budget, so the default is 30 a minute (CADDY_LOGIN_RATE_EVENTS).
+	rate_limit {
+		zone auth_login {
+			match {
+				method POST
+				path /ui/v2/login /ui/v2/login/*
+			}
+			key {client_ip}
+			events {$CADDY_LOGIN_RATE_EVENTS:30}
+			window 1m
+		}
+	}
 
 	# "/" opens the login UI
 	@root path /
@@ -104,6 +118,18 @@
 {$APP_HOST:app.localhost} {
 	import site_tls
 
+	# Anonymous logo requests per client address (U3-07).
+	rate_limit {
+		zone app_logo {
+			match {
+				path /brand/logo/*
+			}
+			key {client_ip}
+			events {$CADDY_PUBLIC_RATE_EVENTS:120}
+			window 1m
+		}
+	}
+
 	handle /brand/logo/* {
 		request_body {
 			max_size 1KB
@@ -127,6 +153,18 @@
 {$PORTAL_HOST:portal.localhost} {
 	import site_tls
 
+	# Anonymous logo requests per client address (U3-07).
+	rate_limit {
+		zone portal_logo {
+			match {
+				path /brand/logo/*
+			}
+			key {client_ip}
+			events {$CADDY_PUBLIC_RATE_EVENTS:120}
+			window 1m
+		}
+	}
+
 	handle /brand/logo/* {
 		request_body {
 			max_size 1KB
@@ -146,6 +184,27 @@
 # API. /metrics is never served here (metrics live on an internal port).
 {$API_HOST:api.localhost} {
 	import site_tls
+
+	# Webhooks (Postal) and anonymous logo requests per client address (U3-07). ZITADEL calls the API directly,
+	# not through Caddy.
+	rate_limit {
+		zone api_hooks {
+			match {
+				path /v1/hooks/*
+			}
+			key {client_ip}
+			events {$CADDY_HOOKS_RATE_EVENTS:300}
+			window 1m
+		}
+		zone api_public {
+			match {
+				path /v1/public/*
+			}
+			key {client_ip}
+			events {$CADDY_PUBLIC_RATE_EVENTS:120}
+			window 1m
+		}
+	}
 
 	# Prod only: compose.prod.yaml mounts infra/caddy/api-restricted.caddy here, which answers 404 for every path
 	# outside callers do not need. Dev mounts nothing, so dev routing stays open.

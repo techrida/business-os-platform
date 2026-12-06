@@ -131,7 +131,7 @@ export async function switchDevelopmentAccount(
 ): Promise<{ callback: URL; binding: string }> {
   if (!(await developmentAccounts()).some((account) => account.id === id))
     throw new Error('Unavailable account');
-  const { url, binding } = await beginLogin({ prompt: 'login', returnTo });
+  const { url, binding } = await beginLogin({ prompt: 'login', returnTo, devAccountSwitch: true });
   let target = url;
   let requestId: string | null = null;
   for (let hop = 0; hop < 6; hop++) {

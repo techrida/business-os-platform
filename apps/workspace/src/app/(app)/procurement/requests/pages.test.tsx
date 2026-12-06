@@ -32,7 +32,14 @@ vi.mock('./actions', () => ({
   updatePrAction: vi.fn(),
   submitPrAction: vi.fn(),
   cancelPrAction: vi.fn(),
+  updatePrFileAction: vi.fn(),
+  removePrFileAction: vi.fn(),
 }));
+// Unit S01: the request page lists the files, and the forms offer the projects the person can see.
+const files = vi.hoisted(() => ({ listPurchaseRequestAttachments: vi.fn() }));
+vi.mock('@/lib/api-pr-attachments', () => files);
+const projects = vi.hoisted(() => ({ listProjects: vi.fn(), getProject: vi.fn() }));
+vi.mock('@/lib/api-projects', () => projects);
 const api = vi.hoisted(() => ({
   listPurchaseRequestsPage: vi.fn(),
   getPurchaseRequest: vi.fn(),
@@ -143,6 +150,9 @@ beforeEach(() => {
   session.roles = ['procurement'];
   me.getMe.mockImplementation(() => Promise.resolve(meOfRoles(session.roles)));
   currencies.loadEnabledCurrencies.mockResolvedValue(['NPR', 'INR', 'USD']);
+  files.listPurchaseRequestAttachments.mockResolvedValue([]);
+  projects.listProjects.mockResolvedValue({ items: [], total: 0 });
+  projects.getProject.mockRejectedValue(new Error('unavailable'));
   api.listDepartments.mockResolvedValue([{ id: DEPT, name: 'Operations' }]);
   api.listCostCenters.mockResolvedValue([
     { id: DEPT, code: 'GENERAL', name: 'General', active: true },
@@ -595,12 +605,13 @@ it('uses named departments and allows editing cost centre and project references
   expect(costCentre!.root).not.toContain('data-disabled');
   expect(costCentre!.field).not.toContain('disabled');
   expect(costCentre!.trigger).not.toMatch(/<button[^>]*disabled/);
+  // Unit S01: the project is picked from the projects the person can see; a current project missing from that
+  // list stays chosen under a placeholder name, and no free-text reference is offered.
   expect(out).toContain(`name="projectId"`);
-  expect(out).not.toContain('type="hidden" name="projectId"');
+  expect(out).toContain('Current project');
   expect(out).not.toContain('Cost centre name unavailable');
-  // Optional sits beside the label (UIP-FORM-008); the hint and the "(optional)" label text are gone.
   expect(out).not.toContain('Optional. Enter the project reference');
-  expect(out).toMatch(/Project<\/label><span[^>]*>Optional<\/span>/);
+  expect(out).toContain('Optional. Only projects you can see are listed.');
   // The department is chosen by name; no raw-ID text input is offered.
   expect(out).not.toMatch(/<input(?![^>]*type="hidden")[^>]+name="departmentId"/);
   expect(out).not.toContain(`>${DEPT}<`);

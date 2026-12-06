@@ -1,13 +1,20 @@
 import 'reflect-metadata';
 
 import { Test, type TestingModule } from '@nestjs/testing';
+import { ModulesContainer } from '@nestjs/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { AlertRuleEvaluator } from './platform/alerts/alert-rules';
 import { AlertsProcessor, AlertsScheduler } from './platform/alerts/alerts.processor';
 import { ApprovalsSlaProcessor, ApprovalsSlaScheduler } from './modules/approvals/sla.processor';
+import { DeliveryNoteRenderWorkerModule } from './modules/inventory/deliveries/render/delivery-note-render.worker.module';
+import { NoopStockPostingAdapter } from './modules/inventory/ports/noop-stock-posting.adapter';
+import { STOCK_POSTING_PORT } from './modules/inventory/ports/stock-posting.port';
+import { ReorderWorkerModule } from './modules/inventory/reorder/reorder.worker.module';
+import { StockReconcileWorkerModule } from './modules/inventory/stock/stock-reconcile.worker.module';
 import { PortalLoginPolicyReconciler } from './modules/portal-access/portal-login-policy.reconciler';
 import { PortalLoginPolicyWorkerModule } from './modules/portal-access/portal-login-policy.worker.module';
+import { PoAckReminderWorkerModule } from './modules/procurement/orders/acknowledgement/po-ack-reminder.worker.module';
 import {
   QuotationExpiryProcessor,
   QuotationExpiryScheduler,
@@ -28,6 +35,12 @@ import {
 } from './modules/receivables/promises/payment-promise.sweeper';
 import type { DocumentOwnerPolicy } from './platform/documents/documents.ports';
 import { DocumentsService } from './platform/documents/documents.service';
+import { FollowUpDueWorkerModule } from './modules/activities/due-notice.worker.module';
+import { ContractSigningWorkerModule } from './modules/contracts/esign/contract-signing.worker.module';
+import { ContractRenderWorkerModule } from './modules/contracts/render/contract-render.worker.module';
+import { SignInLogPruneWorkerModule } from './modules/me/sign-in-log-prune.worker.module';
+import { RemindersWorkerModule } from './modules/receivables/reminders/reminders.worker.module';
+import { BillingDatesWorkerModule } from './modules/sales-orders/billing-dates.worker.module';
 import { OutboxDrainer } from './platform/notify/outbox.drainer';
 import { OutboxDrainScheduler, OutboxProcessor } from './platform/notify/outbox.processor';
 import {
@@ -167,9 +180,46 @@ describe('WorkerModule boot (DI graph)', () => {
     }).toThrow(`document owner type "${QUOTATION_OWNER_TYPE}" is already registered`);
   });
 
+  it('resolves the Supply worker modules and the posting port', () => {
+    for (const module of [
+      StockReconcileWorkerModule,
+      DeliveryNoteRenderWorkerModule,
+      ReorderWorkerModule,
+      PoAckReminderWorkerModule,
+    ]) {
+      expect(moduleRef.get(module, { strict: false }), module.name).toBeDefined();
+    }
+    expect(moduleRef.get(STOCK_POSTING_PORT, { strict: false })).toBeInstanceOf(
+      NoopStockPostingAdapter,
+    );
+  });
+
+  // RESOLUTIONS-R3 R-10: no module the worker compiles, directly or through a global module, has controllers.
+  it('compiles no module with controllers', () => {
+    const withControllers = [...moduleRef.get(ModulesContainer, { strict: false }).values()]
+      .filter((m) => m.controllers.size > 0)
+      .map((m) => m.metatype.name);
+    expect(withControllers).toEqual([]);
+  });
+
   it('compiles and resolves the alert evaluator, processor and scheduler', () => {
     expect(moduleRef.get(AlertRuleEvaluator, { strict: false })).toBeInstanceOf(AlertRuleEvaluator);
     expect(moduleRef.get(AlertsProcessor, { strict: false })).toBeInstanceOf(AlertsProcessor);
     expect(moduleRef.get(AlertsScheduler, { strict: false })).toBeInstanceOf(AlertsScheduler);
+  });
+
+  it('resolves the six empty Commercial worker modules', () => {
+    for (const workerModule of [
+      BillingDatesWorkerModule,
+      RemindersWorkerModule,
+      ContractSigningWorkerModule,
+      SignInLogPruneWorkerModule,
+      FollowUpDueWorkerModule,
+      ContractRenderWorkerModule,
+    ]) {
+      expect(moduleRef.get(workerModule, { strict: false }), workerModule.name).toBeInstanceOf(
+        workerModule,
+      );
+    }
   });
 });

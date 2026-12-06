@@ -7,6 +7,7 @@ import {
   awaitLoginOutcome,
   completeLogin,
   foreignIssuer,
+  IdleSignInError,
   LOGIN_COOKIE,
   LOGIN_COOKIE_MAX_AGE,
   LoginBindingError,
@@ -17,6 +18,7 @@ import {
   SIGNED_IN_COOKIE,
   SIGNED_IN_COOKIE_MAX_AGE,
   SIGNED_OUT_COOKIE,
+  SignInRejectedError,
   StaleSignInError,
 } from '@/lib/oidc';
 import {
@@ -170,6 +172,24 @@ export async function GET(req: Request): Promise<Response> {
       return alreadyUsed(jar, callbackUrl, binding);
     }
     if (err instanceof LoginRetryLaterError) return retryLater(jar, binding);
+    // X-C06: not a failure; the browser goes back for the password and returns to the same page.
+    if (err instanceof IdleSignInError) {
+      console.warn(
+        JSON.stringify({ event: 'auth.idle_sign_in', correlationId: crypto.randomUUID() }),
+      );
+      return redirectTo(err.location);
+    }
+    // X-C06, R-20: the sign-in check failed closed. The reason is logged, never shown.
+    if (err instanceof SignInRejectedError) {
+      console.warn(
+        JSON.stringify({
+          event: 'auth.sign_in_rejected',
+          reason: err.reason,
+          correlationId: crypto.randomUUID(),
+        }),
+      );
+      return redirectTo(CALLBACK_FAILED);
+    }
     // A refused stale sign-in gets its own event: a ZITADEL clock running behind ours would look like this too.
     logFailure(err instanceof StaleSignInError ? 'auth.stale_sign_in' : 'auth.callback_failed');
     return redirectTo(CALLBACK_FAILED);
@@ -196,7 +216,7 @@ export async function GET(req: Request): Promise<Response> {
 /** What the redeeming callback does once ZITADEL has signed the browser in. Never throws. */
 async function signIn(
   jar: CookieJar,
-  { tokens, sub, returnTo }: Awaited<ReturnType<typeof completeLogin>>,
+  { tokens, sub, returnTo, passwordCheckSkipped }: Awaited<ReturnType<typeof completeLogin>>,
 ): Promise<LoginOutcome> {
   try {
     // Fixation and leftovers: the login succeeded at the identity provider, so the record this browser held
@@ -205,6 +225,12 @@ async function signIn(
     await destroyPreviousSession(jar.get(SESSION_COOKIE)?.value);
     // The API is the authority on org and roles, not the token claims.
     const me = await getMe({ accessToken: tokens.accessToken });
+    // X-C06 Q1: the password check was skipped because the API refused this caller; granting access now is a
+    // mismatch, and a skipped check must never end in a session.
+    if (passwordCheckSkipped === true) {
+      logFailure('auth.password_check_skip_mismatch');
+      return { signedIn: true };
+    }
     // Deny by default: only a customer or vendor user whose IdP org maps to a party (ADR 0027)
     // gets a portal session. Everyone else did sign in at ZITADEL, so they get a page that says
     // where to go, and its Sign out ends the ZITADEL session as /no-access does below.

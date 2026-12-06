@@ -7,6 +7,7 @@ import { Alert } from '@/components/ui/alert';
 import { LinkButton } from '@/components/ui/button';
 import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
 import { listCostCenters, listDepartments } from '@/lib/api-procurement';
+import { listProjects } from '@/lib/api-projects';
 import { requireStaffSession } from '@/lib/bff';
 import { loadEnabledCurrencies } from '@/lib/enabled-currencies.server';
 import { getGrants } from '@/lib/grants';
@@ -14,6 +15,7 @@ import { getGrants } from '@/lib/grants';
 import layout from '../../procurement.module.css';
 import { createPrAction } from '../actions';
 import { PrForm } from '../_components/pr-form';
+import type { ProjectOption } from '../_components/project-field';
 import { EMPTY_PR_VALUES } from '../_lib/forms';
 import { prFailure } from '../_lib/failure';
 import { prGrants } from '../_lib/model';
@@ -21,11 +23,31 @@ import { prGrants } from '../_lib/model';
 export const metadata: Metadata = { title: 'New purchase request · Business OS' };
 export const dynamic = 'force-dynamic';
 
+/** The projects a request may name (unit S01): open ones the person can see, as picker options. */
+async function loadProjectOptions(
+  session: Awaited<ReturnType<typeof requireStaffSession>>,
+): Promise<{ projects: ProjectOption[]; projectsUnavailable: boolean }> {
+  try {
+    const { items } = await listProjects(session, { limit: 100 });
+    return {
+      projects: items
+        .filter((p) => p.status !== 'completed' && p.status !== 'cancelled')
+        .map((p) => ({ id: p.id, code: p.code, name: p.name })),
+      projectsUnavailable: false,
+    };
+  } catch {
+    return { projects: [], projectsUnavailable: true };
+  }
+}
+
 export default async function NewPurchaseRequestPage() {
   const session = await requireStaffSession('/procurement/requests/new');
   const allowed = prGrants(await getGrants(session)).create;
   const departments = allowed ? await listDepartments(session).catch(() => []) : [];
   const enabledCurrencies = allowed ? await loadEnabledCurrencies(session) : [];
+  const { projects, projectsUnavailable } = allowed
+    ? await loadProjectOptions(session)
+    : { projects: [], projectsUnavailable: false };
   let costCenters: Awaited<ReturnType<typeof listCostCenters>> = [];
   if (allowed) {
     try {
@@ -59,6 +81,8 @@ export default async function NewPurchaseRequestPage() {
           departments={departments}
           costCenters={costCenters}
           enabledCurrencies={enabledCurrencies}
+          projects={projects}
+          projectsUnavailable={projectsUnavailable}
           action={createPrAction}
           initial={EMPTY_PR_VALUES}
           mode="create"
