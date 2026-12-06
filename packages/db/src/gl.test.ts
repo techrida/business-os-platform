@@ -530,4 +530,20 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
     const scope = await newScope();
     await expect(post(scope, [])).rejects.toMatchObject(check('journals_has_lines_check'));
   });
+
+  it('refuses UPDATE and DELETE of journals and journal_lines to bos_app (42501)', async () => {
+    const { scope, a, b } = await twoAccounts();
+    const journal = await post(scope, [dr(a, '100.00'), cr(b, '100.00')]);
+    for (const sql of [
+      `UPDATE app.journals SET memo = 'x' WHERE id = $1`,
+      'DELETE FROM app.journals WHERE id = $1',
+      `UPDATE app.journal_lines SET memo = 'x' WHERE journal_id = $1`,
+      'DELETE FROM app.journal_lines WHERE journal_id = $1',
+    ]) {
+      await expect(
+        inTx(app, scope, (c) => c.query(sql, [journal])),
+        sql,
+      ).rejects.toMatchObject(DENIED);
+    }
+  });
 });
