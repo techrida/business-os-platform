@@ -21,6 +21,10 @@ describe('ALERT_RULES', () => {
     expect(new Set(ALERT_RULES).size).toBe(ALERT_RULES.length);
     for (const rule of ALERT_RULES) expect(rule).toMatch(/^[a-z_]+\.[a-z_]+$/);
   });
+
+  it('lists restore_drill.failed once', () => {
+    expect(ALERT_RULES.filter((r) => r === 'restore_drill.failed')).toHaveLength(1);
+  });
 });
 
 describe('Alert settings contract (X-G05)', () => {
