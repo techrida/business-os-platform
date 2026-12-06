@@ -1,6 +1,15 @@
 import type { ApprovalRequestDto } from '@bos/contracts';
 
+import { DecisionForm } from '@/app/(app)/inbox/[id]/decision-form';
+import { approvalSummary } from '@/app/(app)/procurement/requests/_lib/model';
+import { Alert } from '@/components/ui/alert';
 import { Panel } from '@/components/ui/panel';
+import { documentNumberText, when } from '@/lib/kernel-format';
+
+import { ApprovalActions } from './approval/approval-actions';
+import { ApprovalTimeline } from './approval/approval-timeline';
+import { waitingOn } from './approval/approval-waiting';
+import styles from './record-approval-panel.module.css';
 
 export interface RecordApprovalPanelProps {
   /**
@@ -25,5 +34,52 @@ export interface RecordApprovalPanelProps {
  * own path, as the Inbox detail page does.
  */
 export function RecordApprovalPanel(props: RecordApprovalPanelProps): React.JSX.Element {
-  return <Panel title={props.title ?? 'Approval'} />;
+  const heading = props.title ?? 'Approval';
+  const { approval } = props;
+  if (approval === null) {
+    return (
+      <Panel title={heading}>
+        <p className={styles.note}>Not submitted for approval yet.</p>
+      </Panel>
+    );
+  }
+  if (approval === 'failed') {
+    return (
+      <Panel title={heading}>
+        <Alert tone="error" role="alert">
+          Approval details could not be loaded.
+        </Alert>
+      </Panel>
+    );
+  }
+  const description =
+    approval.status === 'pending'
+      ? `Waiting for a decision${waitingOn(approval.steps, approval.people)}.`
+      : approvalSummary(
+          approval.status,
+          approval.decidedAt !== null ? when(approval.decidedAt) : null,
+        );
+  const { idempotencyKey, reloadHref } = props;
+  const decide = props.canDecide && approval.status === 'pending';
+  return (
+    <Panel title={heading} description={description}>
+      {approval.steps.length === 0 ? (
+        <p className={styles.note}>No approval steps were planned.</p>
+      ) : (
+        <ApprovalTimeline steps={approval.steps} />
+      )}
+      <ApprovalActions actions={approval.actions} people={approval.people} />
+      {decide && idempotencyKey !== undefined && reloadHref !== undefined ? (
+        <div className={styles.decide}>
+          <DecisionForm
+            requestId={approval.requestId}
+            documentNumber={documentNumberText(approval.documentNumber)}
+            version={approval.version}
+            idempotencyKey={idempotencyKey}
+            reloadHref={reloadHref}
+          />
+        </div>
+      ) : null}
+    </Panel>
+  );
 }
