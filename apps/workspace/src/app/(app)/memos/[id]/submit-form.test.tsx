@@ -184,3 +184,13 @@ it('lets Submit wait for Done when only a signer pill stands, then submits the s
   expect(sent.get('expectedVersion')).toBe('3');
   expect(mocks.toastError).not.toHaveBeenCalled();
 });
+
+it('drops the waiting Submit with a message when the saved memo still has a signer who cannot approve', async () => {
+  const render = await live(<Page save="saving" version={2} signerBlockers={['Eligible signers']} />);
+  await confirmSubmit();
+  await render(<Page save="saved" version={3} signerBlockers={['Eligible signers']} />);
+  expect(mocks.submitMemoAction).not.toHaveBeenCalled();
+  expect(mocks.toastError.mock.calls.at(-1)?.[0]).toBe('Not submitted');
+  expect(lastToast()).toContain('still cannot approve');
+  expect(button(document.body, 'Submit for approval')).toBeTruthy();
+});
