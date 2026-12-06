@@ -4,6 +4,7 @@ import {
   formatPartyPhoneForPrint,
   pageWindow,
   type CustomerDto,
+  type Permission,
 } from '@bos/contracts';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -21,7 +22,7 @@ import { Badge } from '@/components/ui/badge';
 import { LinkButton } from '@/components/ui/button';
 import { ResultCount } from '@/components/ui/filter-bar';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Page, PageHeader } from '@/components/ui/page';
+import { HubDescription, HubLayout } from '@/components/ui/hub-layout';
 import { Pagination } from '@/components/ui/pagination';
 import { RowMenu } from '@/components/ui/row-menu';
 import { StatCard } from '@/components/ui/stat-card';
@@ -162,6 +163,8 @@ export default async function CustomersPage({
   searchParams: Promise<RawParams>;
 }) {
   const session = await requireStaffSession('/customers');
+  const liveGrants = await getGrants(session);
+  const can = (permission: string) => liveGrants.has(permission as Permission);
   const params = await searchParams;
   const state = readList(params, LIST);
   const { q, page, rows: pageSize } = state;
@@ -226,12 +229,16 @@ export default async function CustomersPage({
   const clearHref = clearFiltersHref('/customers', params, LIST);
 
   return (
-    <Page>
-      <PageHeader
-        title="Organizations"
-        description="Manage companies and customer relationships across legal entities."
-        actions={addButton}
-      />
+    <HubLayout
+      entryId="core.customers"
+      title="Organizations"
+      activeHref="/customers"
+      can={can}
+      actions={addButton}
+    >
+      <HubDescription>
+        Manage companies and customer relationships across legal entities.
+      </HubDescription>
 
       {counts !== null ? (
         <section className={styles.stats} aria-label="Organizations by relationship">
@@ -366,6 +373,6 @@ export default async function CustomersPage({
           </div>
         </>
       ) : null}
-    </Page>
+    </HubLayout>
   );
 }
