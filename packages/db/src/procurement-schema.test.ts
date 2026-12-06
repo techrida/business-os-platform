@@ -33,6 +33,7 @@ const SQL_TEXT = [
   '0222_vendor_quotation_line_description',
   '0701_purchase_request_project_fk',
   '0726_vendor_quotation_revisions',
+  '0740_rfq_quote_exemption',
 ]
   .map((name) => readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
   .join('\n');

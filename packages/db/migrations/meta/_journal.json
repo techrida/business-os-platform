@@ -1249,6 +1249,13 @@
       "breakpoints": true
     },
     {
+      "idx": 740,
+      "version": "7",
+      "when": 1783000001740,
+      "tag": "0740_rfq_quote_exemption",
+      "breakpoints": true
+    },
+    {
       "idx": 850,
       "version": "7",
       "when": 1783000001850,
