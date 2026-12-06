@@ -83,4 +83,23 @@ describe('SYSTEM_DB', () => {
       await moduleRef.close();
     }
   });
+
+  it('forEachTenant lists tenants through SYSTEM_DB', async () => {
+    const systemPool = new Pool({ connectionString: testDb.systemUrl, max: 1 });
+    const brokenPool = new Pool({ connectionString: testDb.appUrl, max: 1 });
+    vi.spyOn(brokenPool, 'query').mockRejectedValue(new Error('the app pool must not be read'));
+    try {
+      const runner = new TenantRunner(drizzle({ client: brokenPool }) as Db, drizzle({ client: systemPool }));
+      const seen: string[] = [];
+      const result = await runner.forEachTenant('t', (scope) => {
+        seen.push(scope.tenantId);
+        return Promise.resolve();
+      });
+      expect(seen).toEqual(expect.arrayContaining([tenantA, tenantB]));
+      expect(result.failed).toEqual([]);
+    } finally {
+      await systemPool.end();
+      await brokenPool.end();
+    }
+  });
 });
