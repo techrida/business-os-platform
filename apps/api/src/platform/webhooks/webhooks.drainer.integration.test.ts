@@ -434,7 +434,7 @@ describe('WebhookDrainer', () => {
   it('D12 a waiting delivery of an event type the webhook dropped is ended, not sent', async () => {
     const { subId, id } = await dueDelivery(A);
     // After the fan-out the webhook stops listening to approval.decided (review finding: payload disclosure).
-    // approval.decided is the only subscribable type today; the database has no check on type names.
+    // webhook.test is not subscribable, so the webhook lists none of the event's types; the database allows it.
     await withTx(db, A.scope, systemActor('webhooks-test'), async (tx) => {
       await tx
         .update(webhookSubscriptions)
@@ -450,6 +450,40 @@ describe('WebhookDrainer', () => {
     expect(notify.notifyRole).not.toHaveBeenCalled();
     expect(alerts.raise).not.toHaveBeenCalled();
     expect((await subRowOf(subId)).consecutive_failures).toBe(0);
+  });
+
+  it('D13 a type dropped between the claim and the read ends the row without a failure', async () => {
+    // A trigger drops the type inside the claim statement, so the detail read that follows sees the edit.
+    await ownerPool.query(`
+      CREATE FUNCTION app.x_s04_test_drop_type() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF OLD.status = 'pending' AND NEW.status = 'sending' THEN
+          UPDATE app.webhook_subscriptions SET event_types = ARRAY['webhook.test']
+          WHERE tenant_id = NEW.tenant_id AND id = NEW.subscription_id;
+        END IF;
+        RETURN NEW;
+      END $$`);
+    await ownerPool.query(`
+      CREATE TRIGGER x_s04_test_drop_type AFTER UPDATE ON app.webhook_deliveries
+      FOR EACH ROW EXECUTE FUNCTION app.x_s04_test_drop_type()`);
+    try {
+      // The last attempt of a webhook one failure away from being switched off.
+      const { subId, id } = await dueDelivery(A, { consecutiveFailures: 19 }, { attempts: 4 });
+      await drainerWith().drainOnce();
+      expect(post).not.toHaveBeenCalled();
+      expect(await rowOf(id)).toMatchObject({
+        status: 'dead',
+        claimed_at: null,
+        last_error:
+          'The webhook stopped listening to this event type before this delivery was sent.',
+      });
+      expect(await subRowOf(subId)).toMatchObject({ status: 'active', consecutive_failures: 19 });
+      expect(notify.notifyRole).not.toHaveBeenCalled();
+      expect(alerts.raise).not.toHaveBeenCalled();
+    } finally {
+      await ownerPool.query('DROP TRIGGER x_s04_test_drop_type ON app.webhook_deliveries');
+      await ownerPool.query('DROP FUNCTION app.x_s04_test_drop_type()');
+    }
   });
 
   it("D11 a slow tenant does not age the next tenant's claims (R-75)", async () => {
