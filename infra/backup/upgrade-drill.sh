@@ -377,9 +377,10 @@ restore_copy() {
   compose exec -T -u postgres postgres pgbackrest --stanza=bos check >&2
 
   STEP=restore
-  CLEAN_NEEDED=1
   log "emptying the drill volume"
   wipe_drill_volume
+  # Only now does this run own the volume's contents; a refused wipe above leaves nothing for the EXIT trap to delete.
+  CLEAN_NEEDED=1
   # One detached container restores and then runs the copy until the EXIT trap removes it. archive_mode=off: the copy
   # must never push WAL into the live repository. It listens on its networks (the backend network of the original
   # stack, for run_node, and later the drill network) under the name bos-upgrade-drill-pg.
