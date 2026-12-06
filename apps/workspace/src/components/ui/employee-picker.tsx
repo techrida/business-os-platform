@@ -1,5 +1,8 @@
 'use client';
 
+import { useMemo, useState } from 'react';
+
+import { Combobox } from './combobox';
 import type { ComboboxOption } from './combobox-model';
 
 /**
@@ -36,10 +39,77 @@ export interface EmployeePickerProps {
   className?: string;
 }
 
+/** One option per employee: the name, then the number and position (muted); the number also finds them. */
 export function employeeComboboxOptions(employees: readonly EmployeeOption[]): ComboboxOption[] {
-  throw new Error('not implemented');
+  return employees.map((e) => ({
+    id: e.id,
+    label: e.name,
+    description: e.positionTitle ? `${e.employeeNo} · ${e.positionTitle}` : e.employeeNo,
+    searchText: e.employeeNo,
+    ...(e.disabled === undefined ? {} : { disabled: e.disabled }),
+    ...(e.disabledReason === undefined ? {} : { disabledReason: e.disabledReason }),
+  }));
 }
 
-export function EmployeePicker(props: EmployeePickerProps): React.JSX.Element {
-  throw new Error('not implemented');
+export function EmployeePicker({
+  label,
+  labelledBy,
+  describedBy,
+  name,
+  employees,
+  value,
+  defaultValue = '',
+  onChange,
+  current,
+  placeholder = 'Search by name or number',
+  emptyText = 'No employees yet.',
+  noMatchText = 'No employee matches.',
+  required,
+  invalid,
+  disabled,
+  className,
+}: EmployeePickerProps): React.JSX.Element {
+  const [ownValue, setOwnValue] = useState(defaultValue);
+  const [open, setOpen] = useState(false);
+  const chosen = value ?? ownValue;
+  const options = useMemo(() => {
+    const listed = employeeComboboxOptions(employees);
+    if (current === undefined || employees.some((e) => e.id === current.id)) return listed;
+    // Kept so the saved employee still reads by name; disabled so it is not offered as a new choice.
+    return [
+      {
+        id: current.id,
+        label: current.name,
+        description: current.employeeNo ?? undefined,
+        disabled: true,
+        disabledReason: 'Cannot be chosen again',
+      },
+      ...listed,
+    ];
+  }, [employees, current]);
+  return (
+    <Combobox
+      {...(label === undefined ? {} : { label })}
+      {...(labelledBy === undefined ? {} : { labelledBy })}
+      describedBy={describedBy}
+      options={options}
+      value={chosen}
+      onChange={(id) => {
+        setOwnValue(id);
+        onChange?.(id);
+      }}
+      open={open}
+      onOpenChange={setOpen}
+      placeholder={placeholder}
+      groupThreshold={Infinity}
+      emptyText={emptyText}
+      noMatchText={noMatchText}
+      showDescriptionWhenClosed
+      {...(name === undefined ? {} : { name })}
+      {...(required ? { required } : {})}
+      {...(invalid ? { invalid } : {})}
+      {...(disabled ? { disabled } : {})}
+      {...(className ? { className } : {})}
+    />
+  );
 }
