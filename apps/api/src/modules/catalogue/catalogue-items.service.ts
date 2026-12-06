@@ -27,7 +27,7 @@ import { can } from '../../platform/authz/can';
 import type { Principal } from '../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
-import { READ_ONLY, withTx, type TxScope } from '../../platform/db/tx';
+import { READ_ONLY, systemActor, withTx, type TxScope } from '../../platform/db/tx';
 import { EventsService } from '../../platform/events/events.service';
 import { searchPage, type Reader } from '../../platform/list/search-page';
 import {
@@ -37,7 +37,13 @@ import {
 import { listTaxCodesEffectiveOn } from '../quotations/pricing/tax-codes.resolver';
 import { kathmanduDay } from '../quotations/reference/reference.types';
 import { CatalogueCaller } from './catalogue.caller';
-import { checkItemShape, ITEM_AUDIT_ENTITY, priceInForce, type ItemRow } from './catalogue.rules';
+import {
+  checkItemShape,
+  ITEM_AUDIT_ENTITY,
+  kindOf,
+  priceInForce,
+  type ItemRow,
+} from './catalogue.rules';
 import type {
   CatalogItemSearch,
   CatalogueReadPort,
@@ -301,27 +307,56 @@ export class CatalogueItemsService implements CatalogueReadPort {
     );
   }
 
-  getItem(_scope: TxScope, _itemId: string, _currency?: Currency): Promise<CatalogItemRead | null> {
-    throw new Error('not implemented');
+  getItem(scope: TxScope, itemId: string, currency?: Currency): Promise<CatalogItemRead | null> {
+    return this.readPort(scope, (reader) => reader.getItem(itemId, currency));
   }
 
   getItems(
-    _scope: TxScope,
-    _itemIds: readonly string[],
-    _currency?: Currency,
+    scope: TxScope,
+    itemIds: readonly string[],
+    currency?: Currency,
   ): Promise<CatalogItemRead[]> {
-    throw new Error('not implemented');
+    return this.readPort(scope, (reader) => reader.getItems(itemIds, currency));
   }
 
   searchItems(
-    _scope: TxScope,
-    _search: CatalogItemSearch,
+    scope: TxScope,
+    search: CatalogItemSearch,
   ): Promise<{ rows: CatalogItemRead[]; total: number }> {
-    throw new Error('not implemented');
+    return this.readPort(scope, (reader) => reader.searchItems(search));
   }
 
-  readInTx(_tx: DbTransaction, _scope: TxScope): CatalogueTxReader {
-    throw new Error('not implemented');
+  /** The port's reads on the caller's transaction, each filtered to `scope.tenantId`. Opens no transaction. */
+  readInTx(tx: DbTransaction, scope: TxScope): CatalogueTxReader {
+    const reads = async (
+      where: SQL,
+      currency: Currency | undefined,
+    ): Promise<CatalogItemRead[]> => {
+      const rows = await this.baseSelect(tx, scope.tenantId, where);
+      return this.toReads(tx, scope.tenantId, rows, currency);
+    };
+    return {
+      getItem: async (itemId, currency) =>
+        (await reads(eq(catalogItems.id, itemId), currency))[0] ?? null,
+      getItems: async (itemIds, currency) =>
+        itemIds.length === 0 ? [] : reads(inArray(catalogItems.id, [...itemIds]), currency),
+      searchItems: async (search) => {
+        const t = catalogItems;
+        const { rows, total } = await this.page(tx, scope.tenantId, {
+          q: search.q,
+          columns: [t.code, t.name],
+          where: and(
+            eq(t.tenantId, scope.tenantId),
+            search.status === undefined ? undefined : eq(t.status, search.status),
+            search.isSold === undefined ? undefined : eq(t.isSold, search.isSold),
+            search.isPurchased === undefined ? undefined : eq(t.isPurchased, search.isPurchased),
+          ),
+          limit: search.limit,
+          offset: search.offset,
+        });
+        return { rows: await this.toReads(tx, scope.tenantId, rows, search.currency), total };
+      },
+    };
   }
 
   // -------------------------------------------------------------------------------------------
@@ -396,6 +431,54 @@ export class CatalogueItemsService implements CatalogueReadPort {
       .for('update');
     if (!row) throw itemNotFound();
     return row;
+  }
+
+  /**
+   * A scope-only port read in its own READ_ONLY transaction. Other lanes and the worker call the port with no
+   * catalogue request, so the transaction is labelled with a system actor, never the request caller.
+   */
+  private readPort<T>(scope: TxScope, fn: (reader: CatalogueTxReader) => Promise<T>): Promise<T> {
+    return withTx(
+      this.db,
+      scope,
+      systemActor('catalogue.read_port'),
+      (tx) => fn(this.readInTx(tx, scope)),
+      READ_ONLY,
+    );
+  }
+
+  private async toReads(
+    tx: DbTransaction,
+    tenantId: string,
+    rows: readonly JoinedRow[],
+    currency: Currency | undefined,
+  ): Promise<CatalogItemRead[]> {
+    const prices = await this.pricesOf(
+      tx,
+      tenantId,
+      rows.map((r) => r.item.id),
+    );
+    const day = kathmanduDay(new Date());
+    return rows.map(({ item, unitCode }) => ({
+      id: item.id,
+      code: item.code,
+      name: item.name,
+      kind: kindOf(item.itemType),
+      itemType: item.itemType,
+      tracking: item.tracking,
+      unitId: item.unitId,
+      unitCode,
+      defaultTaxCodeId: item.defaultTaxCodeId,
+      hsCode: item.hsCode,
+      salePrice: priceInForce(
+        prices.filter((p) => p.itemId === item.id),
+        currency ?? 'NPR',
+        day,
+      ),
+      unitCostNpr: unitCostOf(item),
+      warrantyMonths: item.warrantyMonths,
+      status: item.status,
+    }));
   }
 
   /** Items with their unit code and category name, always filtered to `tenantId` and `where`. */
