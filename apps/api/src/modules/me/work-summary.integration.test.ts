@@ -324,6 +324,36 @@ describe('the team block (P7, H10)', () => {
   });
 });
 
+describe('the team block rechecks its inputs (P7, H10 review)', () => {
+  it("the team block is null when the employee id is not the caller's own live record", async () => {
+    inboxCount.mockResolvedValue({ count: 3 });
+    const p = principalOf(other);
+    const summary = newSummary();
+    expect(await asCaller(p, () => summary.teamFor(p, managerId))).toBeNull();
+    expect(inboxCount).not.toHaveBeenCalled();
+  });
+
+  it('a source whose statement fails does not stop the next source', async () => {
+    const summary = newSummary();
+    summary.registerAwaySource({
+      key: 'a',
+      awayOn: async (tx) => {
+        await tx.execute(sql`SELECT 1 / 0`);
+        return [];
+      },
+    });
+    summary.registerAwaySource({
+      key: 'b',
+      awayOn: () => Promise.resolve([{ employeeId: report2, label: 'Absent' }]),
+    });
+    const p = principalOf(me);
+    const team = await asCaller(p, () => summary.teamFor(p, managerId));
+    expect(team?.awayToday.map((row) => [row.employee.id, row.label])).toEqual([
+      [report2, 'Absent'],
+    ]);
+  });
+});
+
 describe('the work summary route (P7, H10)', () => {
   it('the controller returns tiles in order and the team block', async () => {
     inboxCount.mockResolvedValue({ count: 1 });
