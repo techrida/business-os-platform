@@ -590,9 +590,6 @@ describe('the per-transaction database timeouts', () => {
   });
 });
 
-/** The worker config's keyring and alerts webhook, read loosely until the worker config carries them. */
-type WorkerExtras = { FIELD_ENC_KEYS?: unknown; BOS_ALERTS_DISCORD_WEBHOOK_URL?: unknown };
-
 describe('FIELD_ENC_KEYS (the field-encryption keyring)', () => {
   const key1 = randomBytes(32).toString('base64');
   const key2 = randomBytes(32).toString('base64');
@@ -761,13 +758,9 @@ describe('FIELD_ENC_KEYS (the field-encryption keyring)', () => {
 
   it('the worker reads the global alerts webhook, blank as unset, https only', () => {
     const worker = { DATABASE_URL: base.DATABASE_URL, VALKEY_URL: base.VALKEY_URL };
-    const read = (value: string): unknown =>
-      (
-        loadCoreConfig(
-          { ...worker, BOS_ALERTS_DISCORD_WEBHOOK_URL: value },
-          'worker',
-        ) as unknown as WorkerExtras
-      ).BOS_ALERTS_DISCORD_WEBHOOK_URL;
+    const read = (value: string): string | undefined =>
+      loadCoreConfig({ ...worker, BOS_ALERTS_DISCORD_WEBHOOK_URL: value }, 'worker')
+        .BOS_ALERTS_DISCORD_WEBHOOK_URL;
     expect(read('https://discord.example/api/webhooks/9/env-token')).toBe(
       'https://discord.example/api/webhooks/9/env-token',
     );

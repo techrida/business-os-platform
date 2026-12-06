@@ -124,6 +124,11 @@ const coreShape = (service: ServiceName) => ({
   FIELD_ENC_KEYS: blankAsUnset,
   FIELD_ENC_ACTIVE_KID: blankAsUnset,
   FIELD_ENC_FP_KID: blankAsUnset,
+  // One global Discord webhook for operator alerts (RESOLUTIONS-R3 R-65). A webhook stored in Settings
+  // (alerts.discord_webhook) overrides it. It holds a secret token: never log it.
+  BOS_ALERTS_DISCORD_WEBHOOK_URL: blankAsUnset.pipe(
+    z.string().max(2000).refine(urlWithProtocol(['https:']), 'must be an https URL').optional(),
+  ),
 });
 
 /** The compose service name; applied outside production only. */
@@ -649,6 +654,8 @@ export abstract class CoreConfig {
    * sends nothing.
    */
   abstract readonly FIELD_ENC_KEYS?: FieldKeyring | undefined;
+  /** Global Discord webhook for operator alerts; a stored alerts.discord_webhook overrides it. Secret: never log. */
+  abstract readonly BOS_ALERTS_DISCORD_WEBHOOK_URL?: string | undefined;
 }
 
 /** The API's config: the core plus its port and the OIDC settings. */
