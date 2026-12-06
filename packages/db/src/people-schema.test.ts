@@ -213,4 +213,17 @@ describe('employee tables on a migrated database', () => {
     const rls = await checkRls(owner);
     expect(rls, describeRlsViolations(rls)).toEqual([]);
   });
+
+  it('D3 an employee number is unique per entity and free in another', async () => {
+    const a1 = await newScope();
+    await insertEmployee(a1, { employee_no: 'E-0001' });
+    await expect(insertEmployee(a1, { employee_no: 'E-0001' })).rejects.toMatchObject({
+      code: '23505',
+      constraint: 'employees_tenant_org_employee_no_unique',
+    });
+    const a2 = await insertEntity(a1);
+    await expect(insertEmployee(a2, { employee_no: 'E-0001' })).resolves.toEqual(
+      expect.any(String),
+    );
+  });
 });
