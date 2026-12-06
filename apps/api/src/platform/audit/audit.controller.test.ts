@@ -4,18 +4,84 @@
 // The controller's job is validation and scope: a malformed query is a 400 before the service is touched, and
 // the tenant always comes from ctx(), never from the query string. The SQL side is covered by
 // audit.service.test.ts.
-import { BadRequestException } from '@nestjs/common';
+import {
+  type AuditEventDto,
+  AuditEventDtoSchema,
+  PERMISSIONS,
+  type Permission,
+  type Scope,
+} from '@bos/contracts';
+import {
+  BadRequestException,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { Principal } from '../authz/principal';
 import { AuditController } from './audit.controller';
-import { AuditNewestFirstTooLargeError, type AuditService } from './audit.service';
+import {
+  AuditNewestFirstTooLargeError,
+  type AuditService,
+  AuditVerifyTooSlowError,
+  encodeAuditCursor,
+} from './audit.service';
+import { PEOPLE_AUDIT_RECORD_TYPES } from './people-redaction';
 
 const caller = { tenantId: 't-caller', organizationId: 'o-caller' };
 
+let principalNow: Principal | undefined;
 vi.mock('../tenancy/request-context', () => ({
-  ctx: () => caller,
-  currentPrincipal: () => undefined,
+  ctx: () => ({ ...caller, correlationId: 'corr-k' }),
+  currentPrincipal: () => principalNow,
 }));
+
+function staff(granted: Permission[], over: Partial<Principal> = {}): Principal {
+  return {
+    userId: '00000000-0000-4000-8000-000000000003',
+    zitadelUserId: 'z-me',
+    tenantId: '00000000-0000-4000-8000-000000000001',
+    organizationId: '00000000-0000-4000-8000-000000000002',
+    orgKind: 'staff',
+    partyId: null,
+    idpOrgId: '00000000-0000-4000-8000-000000000009',
+    roles: ['finance'],
+    departmentId: null,
+    status: 'active',
+    grants: new Map<Permission, Scope>(granted.map((p) => [p, 'all'])),
+    ...over,
+  };
+}
+
+let seq = 0;
+/** An event as AuditService returns it. */
+function event(entityType: string): AuditEventDto {
+  seq += 1;
+  return AuditEventDtoSchema.parse({
+    id: String(seq),
+    tenantId: '00000000-0000-4000-8000-000000000001',
+    organizationId: '00000000-0000-4000-8000-000000000002',
+    chainMonth: '2026-11-01',
+    seq,
+    occurredAt: '2026-11-19T10:00:00.000000Z',
+    actorKind: 'user',
+    actorId: '00000000-0000-4000-8000-000000000003',
+    action: `${entityType}.update`,
+    entityType,
+    entityId: `e-${seq}`,
+    before: null,
+    after: null,
+    meta: null,
+    canonical: { before: null, after: null, meta: null },
+    ip: null,
+    userAgent: null,
+    correlationId: 'corr-1',
+    prevHash: '00'.repeat(32),
+    hash: 'ab'.repeat(32),
+  });
+}
+
+const PEOPLE_TYPE = [...PEOPLE_AUDIT_RECORD_TYPES][0] ?? '';
 
 const list = vi.fn();
 /** GET v1/audit reads through listWithApprovalTypes (P7, H01; R-13); it wraps `list`, so the tests keep stubbing `list`. */
@@ -26,6 +92,10 @@ const fakeAudit = {
     approvalTypes: new Map<string, string>(),
   }),
   verifyChain: vi.fn(),
+  page: vi.fn(),
+  getEvent: vi.fn(),
+  listActions: vi.fn(),
+  exportCsv: vi.fn(),
 };
 /** The pool the export opens its transaction on; every statement answers no rows. */
 const fakeTx = { execute: vi.fn().mockResolvedValue({ rows: [] }) };
@@ -34,6 +104,9 @@ let controller: AuditController;
 
 beforeEach(() => {
   vi.resetAllMocks();
+  principalNow = undefined;
+  fakeTx.execute.mockResolvedValue({ rows: [] });
+  fakeDb.transaction.mockImplementation((fn: (tx: unknown) => Promise<unknown>) => fn(fakeTx));
   controller = new AuditController(fakeAudit as unknown as AuditService, fakeDb as never);
 });
 
@@ -54,6 +127,16 @@ describe('GET /v1/audit/verify', () => {
     fakeAudit.verifyChain.mockResolvedValue({ ok: true });
     await controller.verify({ month: '2025-07', tenantId: 't-someone-else' });
     expect(fakeAudit.verifyChain).toHaveBeenCalledWith('t-caller', '2025-07');
+  });
+
+  it('GET /v1/audit/verify answers 503 with the honest message when the check is too slow', async () => {
+    fakeAudit.verifyChain.mockRejectedValue(new AuditVerifyTooSlowError('2026-11'));
+    const error: unknown = await controller.verify({ month: '2026-11' }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ServiceUnavailableException);
+    expect((error as ServiceUnavailableException).getStatus()).toBe(503);
+    expect((error as ServiceUnavailableException).message).toBe(
+      'Checking 2026-11 took longer than 30 seconds, so it was stopped. Trying again will not help. The monthly seal job checks each closed month on the worker; ask support for its result.',
+    );
   });
 });
 
