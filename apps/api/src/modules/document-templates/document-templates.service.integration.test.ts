@@ -383,7 +383,7 @@ describe('DocumentTemplatesService', () => {
     expect(version.rows[0]?.template_id).toBe(ok.id);
   });
 
-  it('preview answers a PDF, 503 without the PDF service or for a contract, 400 for an unknown field', async () => {
+  it('preview answers a PDF, 503 without the PDF service, 400 for an unknown field', async () => {
     const preview = {
       documentType: 'quotation' as const,
       contractType: null,
@@ -409,18 +409,6 @@ describe('DocumentTemplatesService', () => {
       body: { code: 'template_preview_unavailable' },
     });
 
-    const contract = await refusal(
-      run((s) =>
-        s.preview({
-          ...preview,
-          documentType: 'contract',
-          contractType: 'nda',
-          blocks: [{ key: 'intro', title: '', body: '', shown: true }],
-        }),
-      ),
-    );
-    expect(contract).toMatchObject({ status: 503, body: { code: 'template_preview_unavailable' } });
-
     const unknown = await refusal(
       run((s) =>
         s.preview({
@@ -430,5 +418,25 @@ describe('DocumentTemplatesService', () => {
       ),
     );
     expect(unknown).toMatchObject({ status: 400, body: { code: 'unknown_merge_field' } });
+  });
+
+  it('P9 a contract preview returns a PDF', async () => {
+    pdf.htmlToPdf.mockReset();
+    pdf.htmlToPdf.mockResolvedValue(Buffer.from('%PDF-1.4'));
+    const bytes = await run((s) =>
+      s.preview({
+        documentType: 'contract',
+        contractType: 'nda',
+        layout: 'ledger',
+        blocks: [
+          { key: 'parties', title: 'Parties', body: 'With {{customer.legal_name}}.', shown: true },
+        ],
+        signatureBlock: DEFAULT_TEMPLATE_SIGNATURE_BLOCK,
+      }),
+    );
+    expect(bytes.toString()).toBe('%PDF-1.4');
+    const html = pdf.htmlToPdf.mock.calls[0]?.[0] ?? '';
+    expect(html).toContain('Sample');
+    expect(html).toContain('With Himal Traders Pvt. Ltd..');
   });
 });

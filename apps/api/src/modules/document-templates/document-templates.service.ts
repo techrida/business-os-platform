@@ -13,6 +13,8 @@ import {
   type DocumentTemplateDto,
   type DocumentTemplateType,
   DocumentLayoutSchema,
+  MERGE_FIELDS,
+  MERGE_FIELD_LABELS,
   type ListDocumentTemplatesQuery,
   type MergeFieldList,
   type PreviewDocumentTemplateBody,
@@ -59,6 +61,8 @@ import { buildDocumentStyleSnapshot } from '../quotations/render/issuer';
 import { renderQuotationHtml } from '../quotations/render/quotation-html';
 import { sampleQuotationView } from '../quotations/render/sample-view';
 import { parseOr400 } from '../approvals/approvals.controller';
+import { clausesFromTemplate } from '../contracts/contract-clauses';
+import { renderContractHtml } from '../contracts/render/contract-html';
 import {
   type DocumentTemplateRow,
   defaultTemplateRow,
@@ -371,15 +375,23 @@ export class DocumentTemplatesService {
   }
 
   /**
-   * The template drawn on the sample quotation as a PDF, with the entity's style, profile and number system but no
-   * uploaded logo. 503 without a PDF service, when it fails, and for a contract template (until C14).
+   * The template drawn as a PDF. A quotation template is drawn on the sample quotation with the entity's style, profile
+   * and number system but no uploaded logo; a contract template is drawn with each merge field's sample value and a
+   * "Sample" mark. 503 without a PDF service and when it fails.
    */
   async preview(body: PreviewDocumentTemplateBody): Promise<Buffer> {
     this.authz.assert('templates.manage');
     this.checkBlocks(body.documentType, body.blocks);
-    if (body.documentType === 'contract' || this.pdf === null) throw previewUnavailable();
+    if (this.pdf === null) throw previewUnavailable();
     const { scope } = requestTx();
     const now = this.clock();
+    if (body.documentType === 'contract') {
+      try {
+        return await this.pdf.htmlToPdf(contractPreviewHtml(body, now));
+      } catch {
+        throw previewUnavailable();
+      }
+    }
     try {
       const snapshot = await buildDocumentStyleSnapshot(this.settings, scope, now);
       const html = renderQuotationHtml(sampleQuotationView(), {
@@ -506,4 +518,32 @@ export class DocumentTemplatesService {
       updatedAt: row.updatedAt.toISOString(),
     }));
   }
+}
+
+/** A contract template drawn with each merge field's sample value. */
+function contractPreviewHtml(body: PreviewDocumentTemplateBody, now: Date): string {
+  const values = Object.fromEntries(
+    MERGE_FIELDS.contract.map((k) => [k, MERGE_FIELD_LABELS[k]?.sample ?? '']),
+  );
+  const clauses = clausesFromTemplate(
+    {
+      templateId: '00000000-0000-0000-0000-000000000000',
+      name: 'Preview',
+      layout: body.layout,
+      blocks: body.blocks,
+      signatureBlock: body.signatureBlock,
+      takenAt: now.toISOString(),
+    },
+    values,
+  );
+  return renderContractHtml({
+    number: values['contract.number'] ?? '',
+    title: values['contract.title'] ?? '',
+    versionNo: 1,
+    issuerLegalName: values['issuer.legal_name'] ?? '',
+    customerLegalName: values['customer.legal_name'] ?? '',
+    clauses,
+    signature: body.signatureBlock,
+    sample: true,
+  });
 }
