@@ -1401,7 +1401,13 @@ export class DocumentsService {
           .select({ v: documentVersions })
           .from(documentVersions)
           .innerJoin(documents, eq(documents.id, documentVersions.documentId))
-          .where(and(eq(documentVersions.id, versionId), isNull(documents.removedAt)))
+          .where(
+            and(
+              eq(documentVersions.id, versionId),
+              eq(documentVersions.tenantId, owner.tenantId),
+              isNull(documents.removedAt),
+            ),
+          )
           .limit(1),
     );
     const v = found?.v;
