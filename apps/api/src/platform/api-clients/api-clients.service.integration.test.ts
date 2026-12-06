@@ -14,6 +14,7 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -22,7 +23,7 @@ import { AuditService } from '../audit/audit.service';
 import type { AppConfig } from '../config/config';
 import type { Db } from '../db/db.module';
 import { TenantRunner } from '../db/tenant-run';
-import type { Actor, TxScope } from '../db/tx';
+import { type Actor, type TxScope, withTx } from '../db/tx';
 import { SqlUsersStore } from '../users/users.store';
 import type { ZitadelAdminClient } from '../users/zitadel-admin.client';
 import { ApiClientsService } from './api-clients.service';
@@ -124,11 +125,11 @@ const ruleOf = (e: unknown) =>
   ((e as HttpException).getResponse() as { details: { rule: string } }).details.rule;
 
 async function authzVersion(tenantId: string): Promise<number> {
-  const { rows } = await owner.query<{ version: number }>(
+  const { rows } = await owner.query<{ version: string }>(
     'SELECT version FROM app.authz_versions WHERE tenant_id = $1',
     [tenantId],
   );
-  return rows[0]?.version ?? 0;
+  return Number(rows[0]?.version ?? 0);
 }
 
 describe('create', () => {
@@ -281,10 +282,11 @@ describe('revoke', () => {
     });
 
     const second = randomUUID();
-    await owner.query(
-      `INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
-       VALUES ($1, $2, $1, $3, $3, $3, false)`,
-      [second, w.scope.tenantId, `E-${second}`],
+    await withTx(db, w.scope, w.actor, (tx) =>
+      tx.execute(
+        sql`INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
+            VALUES (${second}, ${w.scope.tenantId}, ${second}, ${`E-${second}`}, ${`E-${second}`}, ${`E-${second}`}, false)`,
+      ),
     );
     const foreign = await rejection(
       w.service.revokeCommand(
