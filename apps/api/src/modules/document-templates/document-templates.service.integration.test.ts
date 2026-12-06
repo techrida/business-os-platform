@@ -341,6 +341,38 @@ describe('DocumentTemplatesService', () => {
     });
   });
 
+  it('reads a template stored without a signature block, or with part of one, over the defaults', async () => {
+    // The column defaults to '{}', so a row written without the block (raw SQL, a seed) has none of its fields.
+    const insert = async (signatureBlock?: string) => {
+      const { rows } = await ownerPool.query<{ id: string }>(
+        signatureBlock === undefined
+          ? `INSERT INTO app.document_templates (tenant_id, organization_id, document_type, name, layout)
+             VALUES ($1, $2, 'quotation', 'Stored without a signature block', 'banded') RETURNING id`
+          : `INSERT INTO app.document_templates (tenant_id, organization_id, document_type, name, layout, signature_block)
+             VALUES ($1, $2, 'quotation', 'Stored with part of a signature block', 'banded', $3::jsonb) RETURNING id`,
+        signatureBlock === undefined
+          ? [f.tenantId, f.entityId]
+          : [f.tenantId, f.entityId, signatureBlock],
+      );
+      return rows[0]!.id;
+    };
+    const bare = await insert();
+    const partial = await insert('{"showStamp": true}');
+    expect((await run((s) => s.get(bare))).signatureBlock).toEqual(DEFAULT_TEMPLATE_SIGNATURE_BLOCK);
+    expect((await run((s) => s.get(partial))).signatureBlock).toEqual({
+      ...DEFAULT_TEMPLATE_SIGNATURE_BLOCK,
+      showStamp: true,
+    });
+    const snapshot = await withTx(
+      db,
+      scopeA,
+      systemActor('test'),
+      (tx) => makeService().snapshotOf(tx, scopeA, bare),
+      READ_ONLY,
+    );
+    expect(snapshot.signatureBlock).toEqual(DEFAULT_TEMPLATE_SIGNATURE_BLOCK);
+  });
+
   it('a draft quotation may name only a published quotation template', async () => {
     const caller = {
       current: () => ({
