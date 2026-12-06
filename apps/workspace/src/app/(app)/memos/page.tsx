@@ -5,6 +5,7 @@ import { LinkButton } from '@/components/ui/button';
 import { Page, PageHeader } from '@/components/ui/page';
 import { Skeleton } from '@/components/ui/panel';
 import { requireStaffSession } from '@/lib/bff';
+import { getGrants, hasGrant } from '@/lib/grants';
 import { readList, type RawParams } from '@/lib/list-params';
 
 import { MemoFilters } from './memo-filters';
@@ -20,7 +21,8 @@ export const dynamic = 'force-dynamic';
 type SearchParams = Promise<RawParams>;
 
 export default async function MemosPage({ searchParams }: { searchParams: SearchParams }) {
-  await requireStaffSession('/memos');
+  const session = await requireStaffSession('/memos');
+  const mayCreate = hasGrant(await getGrants(session), 'memo.create');
   const params = await searchParams;
   const { q, multi } = readList(params, MEMO_LIST_SPEC);
   const cursor = cursorOf(params);
@@ -30,10 +32,12 @@ export default async function MemosPage({ searchParams }: { searchParams: Search
         title="Memos"
         description="Create memos, continue drafts and track approvals."
         actions={
-          <LinkButton href="/memos/new" size="large">
-            <PlusIcon />
-            New memo
-          </LinkButton>
+          mayCreate ? (
+            <LinkButton href="/memos/new" size="large">
+              <PlusIcon />
+              New memo
+            </LinkButton>
+          ) : undefined
         }
       />
       <Suspense

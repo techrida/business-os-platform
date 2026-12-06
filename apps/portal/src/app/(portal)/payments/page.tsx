@@ -11,6 +11,7 @@ import { listPortalPayments } from '@/lib/api.billing';
 import { matchesSelection, matchesText } from '@/lib/list-filter';
 import { activeFilterLabels, clearFiltersHref, readList, type RawParams } from '@/lib/list-params';
 import { getPortalDisplay } from '@/lib/portal-display';
+import { portalGrantCheck } from '@/lib/portal-grants';
 import { getSession } from '@/lib/session';
 
 import {
@@ -33,6 +34,8 @@ const HERE = '/payments';
 export default async function PaymentsPage({ searchParams }: { searchParams: Promise<RawParams> }) {
   const session = await getSession();
   if (!session) redirect(LOGIN);
+  const check = await portalGrantCheck(session);
+  const maySubmit = check === null || check('portal.payment.submit');
 
   const display = getPortalDisplay(session);
   let items;
@@ -60,11 +63,13 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
         <p className={styles.lede}>
           Payments you have sent us, and where each one stands with our finance team.
         </p>
-        <div>
-          <LinkButton size="small" href="/payments/new">
-            Submit a payment
-          </LinkButton>
-        </div>
+        {maySubmit ? (
+          <div>
+            <LinkButton size="small" href="/payments/new">
+              Submit a payment
+            </LinkButton>
+          </div>
+        ) : null}
       </div>
       {submitted === '1' ? (
         <Alert tone="success" role="status" className={styles.confirmation}>
@@ -76,7 +81,9 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
         <EmptyState
           title="No payments yet"
           icon="credit-card"
-          action={<LinkButton href="/payments/new">Submit a payment</LinkButton>}
+          action={
+            maySubmit ? <LinkButton href="/payments/new">Submit a payment</LinkButton> : undefined
+          }
         >
           When you send us a payment, upload your bank slip here so we can match it to your invoice.
         </EmptyState>
