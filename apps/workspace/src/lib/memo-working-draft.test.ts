@@ -311,4 +311,13 @@ describe('draft cap per account (U2-17)', () => {
     expect((await readDraft(ALICE, scope(51))).values?.body).toBe('d51');
     expect((await readDraft(BOB, scope(1))).values?.body).toBe('bob');
   });
+
+  it('counts a rewritten draft as fresh', async () => {
+    useClock();
+    const revisions = await fill(1, 50);
+    await must(writeDraft(ALICE, scope(1), revisions.get(1) ?? null, values('d1 again')));
+    await fill(51, 51);
+    expect((await readDraft(ALICE, scope(1))).values?.body).toBe('d1 again');
+    expect((await readDraft(ALICE, scope(2))).values).toBeNull();
+  });
 });
