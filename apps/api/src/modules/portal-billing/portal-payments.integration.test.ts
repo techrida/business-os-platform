@@ -12,7 +12,7 @@
 //
 // It pins: a submit lands a `submitted` payment on channel `portal` for the caller's party only, and the strict body
 // schema refuses a `customerId`; a proof uploaded by customer A and submitted by customer B is a 422 `invalid_proof`;
-// the list shows only the caller's payments, newest first, as the eight-field whitelist with no staff field; a staff
+// the list shows only the caller's payments, newest first, as the nine-field whitelist with no staff field; a staff
 // principal and a caller acting in a non-default entity are refused.
 import 'reflect-metadata';
 
@@ -29,12 +29,18 @@ import {
   type Scope,
   type SubmitPaymentBody,
 } from '@bos/contracts';
-import { createParty, createPortalUser, createTenantWithEntity } from '@bos/db';
+import {
+  createParty,
+  createPortalUser,
+  createStaffUser,
+  createTenantWithEntity,
+  settings,
+} from '@bos/db';
 import { HttpException } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -51,6 +57,7 @@ import { startFakeClamd, type FakeClamd } from '../../platform/documents/fake-cl
 import { ScanProcessor } from '../../platform/documents/scan.processor';
 import { SignedLinks, type LinkStore } from '../../platform/documents/signed-link';
 import { DiskStorageAdapter } from '../../platform/documents/storage.adapter';
+import type { NotifyService } from '../../platform/notify/notify.service';
 import { MoneyService } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import type { SettingsService } from '../../platform/settings/settings.service';
@@ -66,6 +73,7 @@ import {
   drizzleCustomerPartyLoader,
   PaymentIntakeOwnerPolicy,
 } from '../payments/payment-owner.policy';
+import { notifyPaymentDecision } from '../payments/notify-decision';
 import { PaymentsService } from '../payments/payments.service';
 import { PortalCaller, PortalTxActor } from '../portal/portal.caller';
 import { PortalPaymentsController } from './portal-payments.controller';
@@ -79,7 +87,7 @@ const NOW = new Date('2026-11-09T06:00:00Z');
 
 const PDF = () => Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n');
 
-/** The eight keys of the portal whitelist, sorted. */
+/** The nine keys of the portal whitelist, sorted. */
 const WHITELIST = [
   'amount',
   'bankReference',
@@ -88,6 +96,7 @@ const WHITELIST = [
   'method',
   'number',
   'receivedOn',
+  'rejectionReason',
   'status',
 ];
 
@@ -109,6 +118,11 @@ let proofs: PortalPaymentProofsController;
 
 const queue = { add: vi.fn().mockResolvedValue({}) };
 const notify = { notifyUser: vi.fn().mockResolvedValue(undefined) };
+const paymentNotify = {
+  notifyUser: vi.fn().mockResolvedValue(undefined),
+  notifyEmail: vi.fn().mockResolvedValue(undefined),
+  nudge: vi.fn().mockResolvedValue(undefined),
+};
 const seedActor = systemActor('portal-payments-test-seed');
 
 interface World {
@@ -122,6 +136,8 @@ interface World {
   /** Another customer of the same tenant, with its own portal user. */
   stranger: Principal;
   strangerParty: string;
+  /** A staff user of the default entity who decides payments. */
+  staff: string;
 }
 
 function customerPrincipal(
@@ -149,7 +165,7 @@ function customerPrincipal(
 }
 
 async function newWorld(): Promise<World> {
-  const { tenantId, organizationId } = await createTenantWithEntity(pool);
+  const { tenantId, organizationId, idpOrgId } = await createTenantWithEntity(pool);
   const scope = { tenantId, organizationId };
   const entityB = randomUUID();
   await withTx(db, scope, seedActor, (tx) =>
@@ -162,6 +178,7 @@ async function newWorld(): Promise<World> {
   const theirs = await createParty(pool, { tenantId, kind: 'customer' });
   const meUser = await createPortalUser(pool, { tenantId, idpOrgId: mine.idpOrgId });
   const strangerUser = await createPortalUser(pool, { tenantId, idpOrgId: theirs.idpOrgId });
+  const staff = await createStaffUser(pool, { tenantId, organizationId, idpOrgId });
   return {
     scope,
     entityB,
@@ -169,6 +186,7 @@ async function newWorld(): Promise<World> {
     party: mine.partyId,
     stranger: customerPrincipal(scope, strangerUser.userId, theirs.partyId, theirs.idpOrgId),
     strangerParty: theirs.partyId,
+    staff: staff.userId,
   };
 }
 
@@ -238,6 +256,7 @@ const bodyOf = (
   receivedOn: '2026-11-08',
   bankReference: 'TXN-1001',
   proofDocumentIds: [documentId],
+  intendedInvoiceIds: [],
   ...extra,
 });
 
@@ -245,7 +264,8 @@ const submitAs = (p: Principal, body: unknown, key: string = randomUUID()) =>
   // async: a handler that throws before it returns a promise (the 400s) must still reject, as Nest turns it into a response.
   asCaller(p, async () => payments.submit(key, body));
 
-const listAs = (p: Principal) => asCaller(p, async () => payments.list());
+const listAs = (p: Principal, query: Record<string, string> = {}) =>
+  asCaller(p, async () => payments.list(query, { setHeader: vi.fn() } as unknown as Response));
 
 /** A payment the staff recorded for `party` (channel staff), seeded through a PaymentsService with a no-op authz. */
 async function seedStaffPayment(w: World, party: string, documentId: string, amount: string) {
@@ -258,9 +278,91 @@ async function seedStaffPayment(w: World, party: string, documentId: string, amo
     receivedOn: '2026-11-07',
     bankReference: 'CHQ-77',
     proofDocumentIds: [documentId],
+    intendedInvoiceIds: [],
   };
   const actor = { kind: 'user' as const, id: w.me.userId, correlationId: `it-${randomUUID()}` };
   return staffPayments.submit(w.scope, actor, body, 'staff', randomUUID());
+}
+
+/** Turns outbound.payment_notices on or off for the world's entity (the next settings version). */
+async function switchNotices(w: World, on: boolean): Promise<void> {
+  await withTx(db, w.scope, seedActor, async (tx) => {
+    const { rows } = await tx.execute<{ next: number }>(sql`
+      SELECT coalesce(max(version), 0) + 1 AS next FROM app.settings
+       WHERE tenant_id = ${w.scope.tenantId} AND organization_id = ${w.scope.organizationId}
+         AND key = 'outbound.payment_notices'`);
+    await tx.insert(settings).values({
+      ...w.scope,
+      key: 'outbound.payment_notices',
+      version: rows[0]!.next,
+      value: on,
+    });
+  });
+}
+
+const staffActor = (w: World) => ({
+  kind: 'user' as const,
+  id: w.staff,
+  correlationId: `it-${randomUUID()}`,
+});
+
+async function versionOf(paymentId: string): Promise<number> {
+  const { rows } = await pool.query<{ version: number }>(
+    'SELECT version FROM app.payments WHERE id = $1',
+    [paymentId],
+  );
+  return rows[0]!.version;
+}
+
+/** Finance rejects the payment with `reason` at its current version. */
+async function rejectAs(w: World, paymentId: string, reason: string, key: string = randomUUID()) {
+  return staffPayments.reject(
+    w.scope,
+    staffActor(w),
+    paymentId,
+    { expectedVersion: await versionOf(paymentId), reason },
+    key,
+  );
+}
+
+async function verifyAs(w: World, paymentId: string) {
+  return staffPayments.verify(
+    w.scope,
+    staffActor(w),
+    paymentId,
+    { expectedVersion: await versionOf(paymentId) },
+    randomUUID(),
+  );
+}
+
+async function sharedOf(paymentId: string): Promise<boolean> {
+  const { rows } = await pool.query<{ shared: boolean }>(
+    'SELECT rejection_reason_shared AS shared FROM app.payments WHERE id = $1',
+    [paymentId],
+  );
+  return rows[0]!.shared;
+}
+
+async function emailOf(userId: string): Promise<string> {
+  const { rows } = await pool.query<{ email: string }>(
+    'SELECT email FROM app.users WHERE id = $1',
+    [userId],
+  );
+  return rows[0]!.email;
+}
+
+/** The audit actions recorded on one payment, read as the owner (bos_app cannot read the audit schema). */
+async function auditActionsOf(paymentId: string): Promise<string[]> {
+  const owner = new Pool({ connectionString: testDb.ownerUrl, max: 1 });
+  try {
+    const { rows } = await owner.query<{ action: string; entity_type: string }>(
+      'SELECT action, entity_type FROM audit.audit_events WHERE entity_id = $1 ORDER BY id',
+      [paymentId],
+    );
+    return rows.filter((r) => r.entity_type === 'payments').map((r) => r.action);
+  } finally {
+    await owner.end();
+  }
 }
 
 async function paymentRows(tenantId: string) {
@@ -319,7 +421,16 @@ beforeAll(async () => {
   const numbering = new NumberingService();
   const ledger = new LedgerService();
   // The real decision for the portal path; the staff service only seeds rows.
-  const realPayments = new PaymentsService(db, authz, money, numbering, audit, ledger, () => NOW);
+  const realPayments = new PaymentsService(
+    db,
+    authz,
+    money,
+    numbering,
+    audit,
+    ledger,
+    paymentNotify as unknown as NotifyService,
+    () => NOW,
+  );
   staffPayments = new PaymentsService(
     db,
     { assert: () => undefined } as unknown as AuthzService,
@@ -327,6 +438,7 @@ beforeAll(async () => {
     numbering,
     audit,
     ledger,
+    paymentNotify as unknown as NotifyService,
     () => NOW,
   );
   payments = new PortalPaymentsController(
@@ -505,7 +617,7 @@ describe('POST /v1/portal/payments', () => {
 });
 
 describe('GET /v1/portal/payments', () => {
-  it("lists only the caller's payments, newest first, as the eight-field whitelist", async () => {
+  it("lists only the caller's payments, newest first, as the nine-field whitelist", async () => {
     const w = await newWorld();
     const mine1 = await submitAs(w.me, bodyOf(await cleanProof(w.me), { amount: '600.00' }));
     const theirs = await submitAs(
@@ -515,7 +627,7 @@ describe('GET /v1/portal/payments', () => {
     // A payment staff recorded for the caller, and one of the stranger's.
     const staffMine = await seedStaffPayment(w, w.party, await cleanProof(w.me), '750.00');
     await seedStaffPayment(w, w.strangerParty, await cleanProof(w.stranger), '888.00');
-    // Staff-only fields: a rejection with its reason (the portal has no field for it).
+    // A rejection whose reason is not shared: the portal item carries no reason (C18 shares it only when stamped).
     await withTx(db, w.scope, seedActor, (tx) =>
       tx.execute(sql`
         UPDATE app.payments SET status = 'rejected', rejection_reason = 'Blurry slip, resend'
@@ -557,5 +669,163 @@ describe('GET /v1/portal/payments', () => {
     const sameParty: Principal = { ...w.me, partyId: other.party };
 
     expect(await listAs(sameParty)).toEqual([]);
+  });
+
+  it("pages the caller's payments with the total in X-Total-Count", async () => {
+    const w = await newWorld();
+    const first = await submitAs(w.me, bodyOf(await cleanProof(w.me), { amount: '100.00' }));
+    const second = await submitAs(w.me, bodyOf(await cleanProof(w.me), { amount: '200.00' }));
+    const third = await submitAs(w.me, bodyOf(await cleanProof(w.me), { amount: '300.00' }));
+    const res = { setHeader: vi.fn() };
+    const page1 = await asCaller(w.me, async () =>
+      payments.list({ limit: '2' }, res as unknown as Response),
+    );
+    expect(page1.map((p) => p.id)).toEqual([third.id, second.id]);
+    expect(res.setHeader).toHaveBeenCalledWith('X-Total-Count', '3');
+    const page2 = await listAs(w.me, { page: '2', limit: '2' });
+    expect(page2.map((p) => p.id)).toEqual([first.id]);
+    expect(await refusal(listAs(w.me, { offset: '0' }))).toMatch(/^400 /);
+  });
+});
+
+describe('payment decision notices (C18)', () => {
+  beforeEach(() => {
+    paymentNotify.notifyUser.mockClear();
+    paymentNotify.notifyEmail.mockClear();
+    paymentNotify.nudge.mockClear();
+  });
+
+  it('with the switch off, a rejection sends no customer notice and shows no reason', async () => {
+    const w = await newWorld();
+    const { id } = await submitAs(w.me, bodyOf(await cleanProof(w.me)));
+    await rejectAs(w, id, 'Slip unreadable');
+    expect(paymentNotify.notifyEmail).not.toHaveBeenCalled();
+    expect(await sharedOf(id)).toBe(false);
+    const [item] = await listAs(w.me);
+    expect(item?.rejectionReason).toBeNull();
+    expect(await auditActionsOf(id)).not.toContain('payment.rejection_notified');
+  });
+
+  it('with the switch on, a rejection emails the reason and the portal shows it', async () => {
+    const w = await newWorld();
+    await switchNotices(w, true);
+    const { id } = await submitAs(w.me, bodyOf(await cleanProof(w.me)));
+    await rejectAs(w, id, 'Slip unreadable');
+    expect(paymentNotify.notifyEmail).toHaveBeenCalledTimes(1);
+    expect(paymentNotify.notifyEmail).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        toEmail: await emailOf(w.me.userId),
+        template: 'payment.rejected',
+        data: expect.objectContaining({
+          reason: 'Slip unreadable',
+          linkPath: '/payments/',
+        }) as unknown,
+        dedupeKey: `payment.rejected.email:${id}`,
+      }),
+    );
+    const [item] = await listAs(w.me);
+    expect(item?.rejectionReason).toBe('Slip unreadable');
+    expect(
+      (await auditActionsOf(id)).filter((a) => a === 'payment.rejection_notified'),
+    ).toHaveLength(1);
+  });
+
+  it('a rejection recorded before the switch went on shows no reason after it is on', async () => {
+    const w = await newWorld();
+    const { id } = await submitAs(w.me, bodyOf(await cleanProof(w.me)));
+    await rejectAs(w, id, 'Slip unreadable');
+    await switchNotices(w, true);
+    const list = await listAs(w.me);
+    expect(list[0]?.rejectionReason).toBeNull();
+    expect(JSON.stringify(list)).not.toContain('Slip unreadable');
+  });
+
+  it('a notice sent again for a rejection recorded before the switch carries no reason', async () => {
+    const w = await newWorld();
+    const { id } = await submitAs(w.me, bodyOf(await cleanProof(w.me)));
+    await rejectAs(w, id, 'Slip unreadable');
+    await switchNotices(w, true);
+    const result = await withTx(db, w.scope, seedActor, (tx) =>
+      notifyPaymentDecision(tx, w.scope, paymentNotify as unknown as NotifyService, {
+        paymentId: id,
+        decision: 'rejected',
+      }),
+    );
+    expect(result).toEqual({ reasonShared: false });
+    expect(paymentNotify.notifyEmail).not.toHaveBeenCalled();
+  });
+
+  it('a notice sent again for a rejection recorded after the switch carries the reason', async () => {
+    const w = await newWorld();
+    await switchNotices(w, true);
+    const { id } = await submitAs(w.me, bodyOf(await cleanProof(w.me)));
+    await rejectAs(w, id, 'Slip unreadable');
+    paymentNotify.notifyEmail.mockClear();
+    const result = await withTx(db, w.scope, seedActor, (tx) =>
+      notifyPaymentDecision(tx, w.scope, paymentNotify as unknown as NotifyService, {
+        paymentId: id,
+        decision: 'rejected',
+      }),
+    );
+    expect(result).toEqual({ reasonShared: true });
+    expect(paymentNotify.notifyEmail).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        data: expect.objectContaining({ reason: 'Slip unreadable' }) as unknown,
+        dedupeKey: `payment.rejected.email:${id}`,
+      }),
+    );
+    const [item] = await listAs(w.me);
+    expect(item?.rejectionReason).toBe('Slip unreadable');
+  });
+
+  it('with the switch on, a verified portal payment emails payment.received; off, nothing', async () => {
+    const w = await newWorld();
+    const off = await submitAs(w.me, bodyOf(await cleanProof(w.me)));
+    await verifyAs(w, off.id);
+    expect(paymentNotify.notifyEmail).not.toHaveBeenCalled();
+    await switchNotices(w, true);
+    const on = await submitAs(w.me, bodyOf(await cleanProof(w.me), { bankReference: 'TXN-1002' }));
+    await verifyAs(w, on.id);
+    expect(paymentNotify.notifyEmail).toHaveBeenCalledTimes(1);
+    const [, input] = paymentNotify.notifyEmail.mock.calls[0] as [
+      unknown,
+      { template: string; data: Record<string, string>; dedupeKey: string },
+    ];
+    expect(input.template).toBe('payment.received');
+    expect(input.data).not.toHaveProperty('reason');
+    expect(input.dedupeKey).toBe(`payment.received.email:${on.id}`);
+    expect(await auditActionsOf(on.id)).toContain('payment.received_notified');
+  });
+
+  it('a staff-recorded payment tells its staff submitter in the app, never by customer email', async () => {
+    const w = await newWorld();
+    const staffPayment = await seedStaffPayment(w, w.party, await cleanProof(w.me), '750.00');
+    await switchNotices(w, true);
+    await rejectAs(w, staffPayment.id, 'Cheque bounced');
+    expect(paymentNotify.notifyUser).toHaveBeenCalledTimes(1);
+    expect(paymentNotify.notifyUser).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        userId: staffPayment.submittedBy,
+        title: `Payment ${'CHQ-77'} was rejected`,
+        link: `/payments/${staffPayment.id}`,
+        dedupeKey: `payment.rejected:${staffPayment.id}`,
+      }),
+    );
+    expect(paymentNotify.notifyEmail).not.toHaveBeenCalled();
+  });
+
+  it('replaying the reject with the same Idempotency-Key sends nothing more', async () => {
+    const w = await newWorld();
+    await switchNotices(w, true);
+    const { id } = await submitAs(w.me, bodyOf(await cleanProof(w.me)));
+    const key = randomUUID();
+    const version = await versionOf(id);
+    const body = { expectedVersion: version, reason: 'Slip unreadable' };
+    await staffPayments.reject(w.scope, staffActor(w), id, body, key);
+    await staffPayments.reject(w.scope, staffActor(w), id, body, key);
+    expect(paymentNotify.notifyEmail).toHaveBeenCalledTimes(1);
   });
 });

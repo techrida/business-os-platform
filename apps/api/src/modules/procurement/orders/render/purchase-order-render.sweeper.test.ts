@@ -11,7 +11,6 @@ import type { RenderSettings, RunInTx } from '../../../quotations/render/quotati
 import {
   failureKind,
   ORPHAN_AFTER_MS,
-  PurchaseOrderRenderProcessor,
   PurchaseOrderRenderSweeper,
   RenderSourceMissingError,
   type RenderCandidate,
@@ -19,7 +18,6 @@ import {
   type RenderStore,
 } from './purchase-order-render.sweeper';
 import { PurchaseOrderNotRenderableError } from './purchase-order-view';
-import { fakeTenantRunner } from '../../../../platform/db/test/fake-tenant-runner';
 
 const NOW = new Date('2026-11-09T06:00:00.000Z');
 const TX = { marker: 'tx' } as unknown as DbTransaction;
@@ -530,7 +528,7 @@ describe('PurchaseOrderRenderSweeper: the company logo', () => {
   });
 });
 
-describe('PurchaseOrderRenderSweeper.renderNow and the purchase-order.render.one job (render on commit)', () => {
+describe('PurchaseOrderRenderSweeper.renderNow, the render a document.render.one job asks for (render on commit)', () => {
   const SCOPE = { tenantId: 'tenant-1', organizationId: 'org-1' };
 
   it("renders each of the order's due versions, asking the store by the candidate rule", async () => {
@@ -548,31 +546,6 @@ describe('PurchaseOrderRenderSweeper.renderNow and the purchase-order.render.one
     expect(f.store.load).not.toHaveBeenCalled();
     expect(f.pdf.htmlToPdf).not.toHaveBeenCalled();
     expect(f.store.recordFailure).not.toHaveBeenCalled();
-  });
-
-  it('routes purchase-order.render.one to renderNow with the job data, refuses bad data and unknown jobs', async () => {
-    const renderNow = vi.fn(() => Promise.resolve([]));
-    const processor = new PurchaseOrderRenderProcessor(
-      { renderNow } as never,
-      fakeTenantRunner().runner,
-    );
-    const data = {
-      tenantId: '00000000-0000-4000-8000-0000000000a1',
-      organizationId: '00000000-0000-4000-8000-0000000000b1',
-      id: '00000000-0000-4000-8000-0000000000c1',
-    };
-    await processor.process({ name: 'purchase-order.render.one', data } as never);
-    expect(renderNow).toHaveBeenCalledWith(
-      { tenantId: data.tenantId, organizationId: data.organizationId },
-      data.id,
-    );
-    await expect(
-      processor.process({ name: 'purchase-order.render.one', data: { id: 'x' } } as never),
-    ).rejects.toThrow();
-    expect(renderNow).toHaveBeenCalledTimes(1);
-    await expect(processor.process({ name: 'other' } as never)).rejects.toThrow(
-      'Unknown purchase order render job',
-    );
   });
 });
 

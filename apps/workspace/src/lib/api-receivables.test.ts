@@ -199,6 +199,7 @@ describe('payment commands', () => {
         method: 'cheque',
         receivedOn: '2026-11-05',
         proofDocumentIds: ['55555555-5555-4555-8555-555555555555'],
+        intendedInvoiceIds: [],
       },
       KEY,
     );

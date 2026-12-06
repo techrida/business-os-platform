@@ -8,7 +8,8 @@ import { expect, it } from 'vitest';
 const ALLOWED = new Set([
   'app/(app)/projects/[id]/_components/plan-editor.tsx',
   'components/pm/pm-document-upload.tsx',
-  'components/ui/rich-text-editor.tsx',
+  // The toolbar moved here from rich-text-editor.tsx when the editor became its own chunk (X-C24).
+  'components/ui/rich-text-editor-core.tsx',
 ]);
 
 const ROOT = join(__dirname, '..', '..');

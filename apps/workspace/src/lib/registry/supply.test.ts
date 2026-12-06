@@ -43,7 +43,7 @@ describe('Supply registry (S00)', () => {
     }
   });
 
-  it('declares the twelve tabs, none ready yet', () => {
+  it('declares the twelve tabs, Items (S20) and Warehouses (S21) ready', () => {
     const tab = (
       id: string,
       entry: string,
@@ -150,6 +150,7 @@ describe('Supply registry (S00)', () => {
         '/settings/inventory/warehouses',
         20,
         'inventory.warehouse.manage',
+        true,
       ),
     ]);
     const entries = new Set(SUPPLY_NAV.map((e) => e.id));
@@ -165,7 +166,7 @@ describe('Supply registry (S00)', () => {
         icon: 'building',
         description: 'Warehouses and the locations inside them.',
         permission: 'inventory.warehouse.manage',
-        ready: false,
+        ready: true,
         group: 'inventory',
         order: 10,
       },

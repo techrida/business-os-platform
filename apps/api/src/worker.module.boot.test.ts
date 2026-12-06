@@ -7,6 +7,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AlertRuleEvaluator } from './platform/alerts/alert-rules';
 import { AlertsProcessor, AlertsScheduler } from './platform/alerts/alerts.processor';
 import { ApprovalsSlaProcessor, ApprovalsSlaScheduler } from './modules/approvals/sla.processor';
+import { EmployeesWorkerModule } from './modules/employees/employees.worker.module';
+import {
+  PeopleDailyProcessor,
+  PeopleDailyScheduler,
+} from './modules/employees/people-daily.processor';
 import { DeliveryNoteRenderWorkerModule } from './modules/inventory/deliveries/render/delivery-note-render.worker.module';
 import { NoopStockPostingAdapter } from './modules/inventory/ports/noop-stock-posting.adapter';
 import { STOCK_POSTING_PORT } from './modules/inventory/ports/stock-posting.port';
@@ -22,11 +27,7 @@ import {
 } from './modules/quotations/expiry/quotation-expiry.sweeper';
 import { QuotationExpiryWorkerModule } from './modules/quotations/expiry/quotation-expiry.worker.module';
 import { QUOTATION_OWNER_TYPE } from './modules/quotations/quotation-owner.policy';
-import {
-  QuotationRenderProcessor,
-  QuotationRenderScheduler,
-  QuotationRenderSweeper,
-} from './modules/quotations/render/quotation-render.sweeper';
+import { QuotationRenderSweeper } from './modules/quotations/render/quotation-render.sweeper';
 import { QuotationRenderWorkerModule } from './modules/quotations/render/quotation-render.worker.module';
 import {
   PaymentPromiseProcessor,
@@ -35,6 +36,11 @@ import {
 } from './modules/receivables/promises/payment-promise.sweeper';
 import type { DocumentOwnerPolicy } from './platform/documents/documents.ports';
 import { DocumentsService } from './platform/documents/documents.service';
+import {
+  DocumentRenderProcessor,
+  DocumentRenderScheduler,
+} from './platform/render/document-render.processor';
+import { DocumentRenderRegistry } from './platform/render/document-render.registry';
 import { FollowUpDueWorkerModule } from './modules/activities/due-notice.worker.module';
 import { ContractSigningWorkerModule } from './modules/contracts/esign/contract-signing.worker.module';
 import { ContractRenderWorkerModule } from './modules/contracts/render/contract-render.worker.module';
@@ -87,15 +93,18 @@ describe('WorkerModule boot (DI graph)', () => {
     await moduleRef?.close();
   });
 
-  it('compiles and resolves the render sweeper, processor and scheduler', () => {
+  it('compiles and resolves the document render processor, scheduler and registry', () => {
     expect(moduleRef.get(QuotationRenderSweeper, { strict: false })).toBeInstanceOf(
       QuotationRenderSweeper,
     );
-    expect(moduleRef.get(QuotationRenderProcessor, { strict: false })).toBeInstanceOf(
-      QuotationRenderProcessor,
+    expect(moduleRef.get(DocumentRenderProcessor, { strict: false })).toBeInstanceOf(
+      DocumentRenderProcessor,
     );
-    expect(moduleRef.get(QuotationRenderScheduler, { strict: false })).toBeInstanceOf(
-      QuotationRenderScheduler,
+    expect(moduleRef.get(DocumentRenderScheduler, { strict: false })).toBeInstanceOf(
+      DocumentRenderScheduler,
+    );
+    expect(moduleRef.get(DocumentRenderRegistry, { strict: false })).toBeInstanceOf(
+      DocumentRenderRegistry,
     );
   });
 
@@ -221,6 +230,18 @@ describe('WorkerModule boot (DI graph)', () => {
     expect(moduleRef.get(AlertRuleEvaluator, { strict: false })).toBeInstanceOf(AlertRuleEvaluator);
     expect(moduleRef.get(AlertsProcessor, { strict: false })).toBeInstanceOf(AlertsProcessor);
     expect(moduleRef.get(AlertsScheduler, { strict: false })).toBeInstanceOf(AlertsScheduler);
+  });
+
+  it('resolves the people.daily processor and scheduler', () => {
+    expect(moduleRef.get(PeopleDailyProcessor, { strict: false })).toBeInstanceOf(
+      PeopleDailyProcessor,
+    );
+    expect(moduleRef.get(PeopleDailyScheduler, { strict: false })).toBeInstanceOf(
+      PeopleDailyScheduler,
+    );
+    expect(moduleRef.get(EmployeesWorkerModule, { strict: false })).toBeInstanceOf(
+      EmployeesWorkerModule,
+    );
   });
 
   it('resolves the six empty Commercial worker modules', () => {

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage } from 'node:http';
 import { Writable } from 'node:stream';
 
@@ -6,7 +7,10 @@ import { pinoHttp, type Options as PinoHttpOptions } from 'pino-http';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 
+import { assertLogCarriesTenant } from '../../testing/isolation/checks';
 import type { CoreConfig } from '../config/config';
+import { runWithTenantScope } from '../db/tenant-scope';
+import { bindIdentity, runWithRequestStore } from '../tenancy/request-context';
 import { buildLoggerParams, describeErrorForLog, serializeLoggedRequest } from './logger';
 
 type ExpressLikeRequest = IncomingMessage & {
@@ -161,5 +165,59 @@ describe('database error values in logs', () => {
     const wrapped = new Error(`outer: ${queryError.message}`);
     expect(JSON.stringify(describeErrorForLog(wrapped))).not.toContain('secret@example.com');
     expect(describeErrorForLog('plain')).toEqual({ message: 'plain', stack: undefined });
+  });
+});
+
+describe('tenant in log lines', () => {
+  /** The one output line whose text contains `marker`. */
+  const lineWith = (output: string, marker: string): string => {
+    const line = output.split('\n').find((l) => l.includes(marker));
+    if (line === undefined) throw new Error(`no log line contains ${marker}: ${output}`);
+    return line;
+  };
+
+  it('the request completed line carries the tenant of the request', async () => {
+    const tenantId = randomUUID();
+    const lines: string[] = [];
+    const sink = new Writable({
+      write(chunk: Buffer, _enc, cb) {
+        lines.push(chunk.toString());
+        cb();
+      },
+    });
+    const params = buildLoggerParams({ LOG_LEVEL: 'info' } as unknown as CoreConfig, 'api');
+    const log = pinoHttp(params.pinoHttp as PinoHttpOptions, sink);
+    const server = createServer((req, res) => {
+      runWithRequestStore('corr-tenant-1', () => {
+        log(req, res);
+        bindIdentity({
+          tenantId,
+          organizationId: randomUUID(),
+          orgKind: 'staff',
+          partyId: null,
+          idpOrgId: randomUUID(),
+          userId: 'z-user',
+          roles: [],
+          departmentId: null,
+          tokenExp: 9999999999,
+        });
+        res.end('ok');
+      });
+    });
+    await request(server).get('/v1/leads');
+    assertLogCarriesTenant(lineWith(lines.join(''), '"msg":"request completed"'), tenantId);
+  });
+
+  it('a line written outside any tenant has no tenantId', () => {
+    const { logger, output } = buildLogger();
+    logger.info('outside');
+    expect(JSON.parse(lineWith(output(), '"msg":"outside"'))).not.toHaveProperty('tenantId');
+  });
+
+  it('a line written inside a tenant scope carries that tenant', () => {
+    const tenantId = randomUUID();
+    const { logger, output } = buildLogger();
+    runWithTenantScope(tenantId, () => logger.info('inside'));
+    assertLogCarriesTenant(lineWith(output(), '"msg":"inside"'), tenantId);
   });
 });

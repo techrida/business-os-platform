@@ -19,6 +19,7 @@ const AREAS: readonly Area[] = [
   { label: 'Onboarding', href: '/vendor', exact: true },
   { label: 'Purchase orders', href: '/vendor/purchase-orders', exact: false },
   { label: 'Bills', href: '/vendor/bills', exact: false },
+  { label: 'Deliveries', href: '/vendor/deliveries', exact: false, fullOnly: true },
   { label: 'RFQs', href: '/vendor/rfqs', exact: false, fullOnly: true },
   { label: 'Bank account', href: '/vendor/bank-account', exact: false, fullOnly: true },
 ];

@@ -18,10 +18,12 @@ import { Readable } from 'node:stream';
 import {
   CreditHoldDtoSchema,
   DEFAULT_ROLE_PERMISSIONS,
+  DEFAULT_SALES_SCHEDULE,
   OpportunityDtoSchema,
   QuotationEvidenceDtoSchema,
   SalesOrderDetailSchema,
   SalesOrderListItemSchema,
+  SETTING_DEFAULTS,
   type EvidencePolicy,
   type Permission,
   type QuotationDto,
@@ -2265,6 +2267,18 @@ it('carries classification through acceptance, the schedule invoice and its cred
     () => NOW,
   );
   const notes = new NoteDraftingService(db, auth, audit, caller, ledger, invoicing, () => NOW);
+  // Every sale kind bills the same schedule here (C18 made goods default to 100% advance), so the totals compare.
+  const sameSchedule = {
+    goods: DEFAULT_SALES_SCHEDULE,
+    service: DEFAULT_SALES_SCHEDULE,
+    mixed: DEFAULT_SALES_SCHEDULE,
+  };
+  await withTx(
+    db,
+    scopeA,
+    userActor(),
+    async (tx) => await settings.set(tx, 'sales.default_schedule_by_kind', sameSchedule),
+  );
   const totals = [];
   for (const supplyType of [null, 'mixed', 'goods'] as const) {
     current.grants = grantsOf('sales');
@@ -2420,6 +2434,17 @@ it('carries classification through acceptance, the schedule invoice and its cred
     expect(debit.invoice.supplyType).toBe(supplyType);
   }
   expect(new Set(totals).size).toBe(1);
+  await withTx(
+    db,
+    scopeA,
+    userActor(),
+    async (tx) =>
+      await settings.set(
+        tx,
+        'sales.default_schedule_by_kind',
+        SETTING_DEFAULTS['sales.default_schedule_by_kind'],
+      ),
+  );
 });
 
 describe('confirm and a draft of the advance line at once (lock order)', () => {

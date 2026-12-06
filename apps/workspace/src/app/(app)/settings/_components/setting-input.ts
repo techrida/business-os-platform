@@ -5,13 +5,21 @@ import {
   PercentFourDecimals,
   SETTINGS,
   ScheduleTriggerSchema,
+  type ScheduleTemplate,
   type SettingKey,
 } from '@bos/contracts';
 import type { z } from 'zod';
 
 import { isDefaultValue } from '@/components/settings/default-value';
 
-import { scheduleSummary, type SettingFieldValue } from './setting-fields';
+import {
+  SCHEDULE_KIND_LABEL,
+  SCHEDULE_KINDS,
+  scheduleSummary,
+  type ScheduleKind,
+  type ScheduleRowValue,
+  type SettingFieldValue,
+} from './setting-fields';
 
 export type SettingInput = { ok: true; value: unknown } | { ok: false; message: string };
 
@@ -28,6 +36,46 @@ function parseWholeNumber(
   const trimmed = raw.trim();
   if (!WHOLE_NUMBER.test(trimmed)) return { ok: false, message };
   return { ok: true, value: Number(trimmed) };
+}
+
+/** Checks one billing schedule's rows and serialises them (trimmed), or says what is wrong. */
+function scheduleRows(
+  rows: readonly ScheduleRowValue[],
+): { ok: true; rows: ScheduleTemplate } | { ok: false; message: string } {
+  if (rows.length === 0) return { ok: false, message: 'Add at least one billing row.' };
+  if (rows.length > 12) return { ok: false, message: 'Use at most 12 billing rows.' };
+  for (const row of rows) {
+    const label = row.label.trim();
+    if (label === '') return { ok: false, message: 'Enter a label for every row.' };
+    if (label.length > 100) {
+      return { ok: false, message: 'Each row label must be 100 characters or fewer.' };
+    }
+    const pct = row.percent.trim();
+    if (!PercentFourDecimals.safeParse(pct).success) {
+      return { ok: false, message: 'Enter a percentage from 0 to 100 for every row.' };
+    }
+    if (!ScheduleTriggerSchema.safeParse(row.trigger).success) {
+      return { ok: false, message: 'Choose a valid billing trigger for every row.' };
+    }
+  }
+  const summary = scheduleSummary(rows);
+  if (summary.status === 'short' || summary.status === 'over') {
+    return {
+      ok: false,
+      message: `Percentages must add up to 100%. ${summary.actionText}.`,
+    };
+  }
+  if (summary.status === 'invalid') {
+    return { ok: false, message: 'Enter a percentage from 0 to 100 for every row.' };
+  }
+  return {
+    ok: true,
+    rows: rows.map((row) => ({
+      label: row.label.trim(),
+      percent: row.percent.trim(),
+      trigger: row.trigger,
+    })),
+  };
 }
 
 function parseTypedField(key: SettingKey, input: SettingFieldValue): SettingInput {
@@ -68,38 +116,26 @@ function parseTypedField(key: SettingKey, input: SettingFieldValue): SettingInpu
     case 'sales.default_schedule': {
       if (input.kind !== 'schedule')
         return { ok: false, message: 'Enter a valid billing schedule.' };
-      if (input.rows.length === 0) return { ok: false, message: 'Add at least one billing row.' };
-      if (input.rows.length > 12) return { ok: false, message: 'Use at most 12 billing rows.' };
-      for (const row of input.rows) {
-        const label = row.label.trim();
-        if (label === '') return { ok: false, message: 'Enter a label for every row.' };
-        if (label.length > 100) {
-          return { ok: false, message: 'Each row label must be 100 characters or fewer.' };
+      const result = scheduleRows(input.rows);
+      if (!result.ok) return result;
+      return validateAgainstSchema(key, result.rows);
+    }
+    case 'sales.default_schedule_by_kind': {
+      if (input.kind !== 'scheduleByKind')
+        return { ok: false, message: 'Enter a valid billing schedule.' };
+      const out: Partial<Record<ScheduleKind, ScheduleTemplate>> = {};
+      for (const kind of SCHEDULE_KINDS) {
+        const result = scheduleRows(input.rows[kind]);
+        if (!result.ok) {
+          return { ok: false, message: `${SCHEDULE_KIND_LABEL[kind]}: ${result.message}` };
         }
-        const pct = row.percent.trim();
-        if (!PercentFourDecimals.safeParse(pct).success) {
-          return { ok: false, message: 'Enter a percentage from 0 to 100 for every row.' };
-        }
-        if (!ScheduleTriggerSchema.safeParse(row.trigger).success) {
-          return { ok: false, message: 'Choose a valid billing trigger for every row.' };
-        }
+        out[kind] = result.rows;
       }
-      const summary = scheduleSummary(input.rows);
-      if (summary.status === 'short' || summary.status === 'over') {
-        return {
-          ok: false,
-          message: `Percentages must add up to 100%. ${summary.actionText}.`,
-        };
-      }
-      if (summary.status === 'invalid') {
-        return { ok: false, message: 'Enter a percentage from 0 to 100 for every row.' };
-      }
-      const serialised = input.rows.map((row) => ({
-        label: row.label.trim(),
-        percent: row.percent.trim(),
-        trigger: row.trigger,
-      }));
-      return validateAgainstSchema(key, serialised);
+      return validateAgainstSchema(key, {
+        goods: out.goods,
+        service: out.service,
+        mixed: out.mixed,
+      });
     }
     case 'fx.max_rate_age_days':
     case 'quotation.validity_days': {
@@ -214,6 +250,7 @@ function parseRawStrings(key: SettingKey, raw: readonly string[]): SettingInput 
       break;
     case 'approvals.sla_defaults':
     case 'sales.default_schedule':
+    case 'sales.default_schedule_by_kind':
       try {
         value = JSON.parse(raw[0] ?? '') as unknown;
       } catch {
