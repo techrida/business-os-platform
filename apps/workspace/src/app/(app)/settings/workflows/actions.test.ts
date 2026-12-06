@@ -278,4 +278,15 @@ describe('restore and Try it (X-W03)', () => {
     expect(kernel.previewRoute).toHaveBeenCalledTimes(3);
     expect(same).toEqual({ ok: true, runs: [{ version: 3, inUse: true, plan }] });
   });
+
+  it('AT2 tryWorkflowAction refuses a malformed request without calling the API', async () => {
+    const result = await tryWorkflowAction({
+      documentType: '',
+      version: 0,
+      publishedVersion: null,
+      facts: {},
+    } as never);
+    expect(result).toEqual({ ok: false, message: 'Check the values and try again.' });
+    expect(kernel.previewRoute).not.toHaveBeenCalled();
+  });
 });
