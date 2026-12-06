@@ -39,4 +39,15 @@ describe('DiscordSender', () => {
     await expect(s.send(WEBHOOK, { username: 'Business OS', content: 'hi' })).rejects.toBe(refusal);
     expect(post).not.toHaveBeenCalled();
   });
+
+  it('a status outside 200 to 299 is an error without the answer body', async () => {
+    const { sender: s } = sender(
+      () => Promise.resolve({ status: 404, bodyText: 'Unknown Webhook secret-token' }),
+    );
+    const error: unknown = await s
+      .send(WEBHOOK, { username: 'Business OS', content: 'hi' })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(DiscordSendError);
+    expect((error as Error).message).toBe('Discord answered 404');
+  });
 });
