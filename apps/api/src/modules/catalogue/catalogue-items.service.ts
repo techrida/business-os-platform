@@ -682,7 +682,7 @@ export class CatalogueItemsService implements CatalogueReadPort {
       categoryName: row.categoryName,
       status: item.status,
       salePrice: priceInForce(own, 'NPR', kathmanduDay(new Date())),
-      availableQuantity: item.itemType === 'stock' ? (available.get(item.id) ?? null) : null,
+      availableQuantity: item.itemType === 'stock' ? (available.get(item.id) ?? '0.0000') : null,
     };
   }
 
