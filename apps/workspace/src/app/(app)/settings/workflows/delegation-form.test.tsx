@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { choose, mountForm, pickDate, submit } from '@/test/form-interactions';
@@ -34,6 +35,16 @@ afterEach(async () => {
   document.body.innerHTML = '';
   vi.clearAllMocks();
 });
+
+/** Types into a textarea the way React sees it (the shared `fill` helper takes inputs and selects only). */
+async function typeInto(element: Element | null, value: string) {
+  if (!(element instanceof HTMLTextAreaElement)) throw new Error('Missing textarea');
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(element, value);
+  await act(() => {
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+    return Promise.resolve();
+  });
+}
 
 const hidden = (name: string) =>
   mounted!.container.querySelector<HTMLInputElement>(`input[type="hidden"][name="${name}"]`)?.value;
@@ -90,4 +101,21 @@ it('says which delegation time is missing and does not submit', async () => {
   expect(actions.createDelegationAction).not.toHaveBeenCalled();
   expect(container.textContent).toContain('Enter the end time.');
   expect(container.textContent).not.toContain('Enter the start time.');
+});
+
+it('W3 the delegation form posts the reason', async () => {
+  actions.createDelegationAction.mockResolvedValue({ status: 'ok', message: 'Delegation created.' });
+  mounted = await mountForm(<DelegationForm users={USERS} documentTypes={[]} />);
+  const { container } = mounted;
+  await choose(container, 'fromUserId', 'Mina');
+  await choose(container, 'toUserId', 'Ravi');
+  await pickDate(container, 'startsAt', '2026-12-01T09:30');
+  await pickDate(container, 'endsAt', '2026-12-02T09:30');
+  await typeInto(container.querySelector('textarea[name="reason"]'), 'Annual leave');
+  await submit(container);
+
+  expect(actions.createDelegationAction).toHaveBeenCalledOnce();
+  expect(actions.createDelegationAction.mock.calls[0]![1].get('reason')).toBe('Annual leave');
+  const labels = [...container.querySelectorAll('label')].map((l) => l.textContent?.trim());
+  expect(labels).toContain('Reason');
 });

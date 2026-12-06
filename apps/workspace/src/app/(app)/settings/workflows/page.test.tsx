@@ -138,6 +138,7 @@ it('enables named group and delegation assignments without general directory acc
           toUserId: second,
           startsAt: '2026-11-10T09:00',
           endsAt: '2026-11-11T09:00',
+          reason: 'Annual leave',
         }),
       )
     ).status,
