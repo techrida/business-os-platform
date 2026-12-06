@@ -997,6 +997,20 @@
       "breakpoints": true
     },
     {
+      "idx": 317,
+      "version": "7",
+      "when": 1783000001317,
+      "tag": "0317_memo_workflow_name",
+      "breakpoints": true
+    },
+    {
+      "idx": 340,
+      "version": "7",
+      "when": 1783000001340,
+      "tag": "0340_commercial_permission_grants",
+      "breakpoints": true
+    },
+    {
       "idx": 345,
       "version": "7",
       "when": 1783000001345,
@@ -1015,6 +1029,13 @@
       "version": "7",
       "when": 1783000001355,
       "tag": "0355_people_role_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 360,
+      "version": "7",
+      "when": 1783000001360,
+      "tag": "0360_supply_permissions",
       "breakpoints": true
     }
   ]

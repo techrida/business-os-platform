@@ -265,6 +265,41 @@ export const PERMISSIONS = [
   'people.retention.manage',
   // P7 Finance (F00): FINANCE_P7_PERMISSIONS, appended after the P5, Platform and People blocks.
   ...FINANCE_P7_PERMISSIONS,
+  // P7 Supply (S00): catalogue, inventory, procurement reports.
+  'catalogue.read',
+  'catalogue.write',
+  'catalogue.price.write',
+  'inventory.stock.read',
+  'inventory.cost.read',
+  'inventory.warehouse.manage',
+  'inventory.stock.move',
+  'inventory.delivery.prepare',
+  'inventory.delivery.dispatch',
+  'inventory.delivery.acknowledge',
+  'inventory.return.manage',
+  'inventory.adjustment.request',
+  'inventory.count.manage',
+  'inventory.count.enter',
+  'inventory.reorder.manage',
+  'inventory.report.read',
+  'procurement.report.read',
+  // Commercial P7 (C00, names/commercial/keys.md section 1): comments, reports, document templates, contracts,
+  // project billing rates, receivables holds and reminders, and contracts in the customer portal.
+  'comments.moderate',
+  'reports.commercial.read',
+  'reports.export',
+  'templates.manage',
+  'contract.read',
+  'contract.draft',
+  'contract.submit',
+  'contract.send',
+  'contract.sign',
+  'contract.terminate',
+  'portal.contract.read',
+  'portal.contract.sign',
+  'project.billing_rates.manage',
+  'receivables.hold.manage',
+  'receivables.reminder.send',
 ] as const;
 export const PermissionSchema = z.enum(PERMISSIONS);
 export type Permission = z.infer<typeof PermissionSchema>;
@@ -480,6 +515,86 @@ const p4ProcurementGrants: RoleGrants = {
   'verification.read': 'all',
 };
 const p4WarehouseGrants: RoleGrants = { 'procurement.receipt.confirm': 'all' };
+/** P7 Supply default grants (names/supply/keys.md 1.2). Migration 0360 seeds the same pairs. No role gains approvals.requests.act. */
+const p7SupplyManagementGrants: RoleGrants = {
+  'catalogue.read': 'all',
+  'catalogue.price.write': 'all',
+  'inventory.stock.read': 'all',
+  'inventory.cost.read': 'all',
+  'inventory.report.read': 'all',
+  'procurement.report.read': 'all',
+};
+const p7SupplyFinanceGrants: RoleGrants = {
+  'catalogue.read': 'all',
+  'catalogue.write': 'all',
+  'catalogue.price.write': 'all',
+  'inventory.stock.read': 'all',
+  'inventory.cost.read': 'all',
+  'inventory.report.read': 'all',
+  'procurement.report.read': 'all',
+};
+const p7SupplyAccountantGrants: RoleGrants = {
+  'catalogue.read': 'all',
+  'catalogue.write': 'all',
+  'inventory.stock.read': 'all',
+  'inventory.cost.read': 'all',
+  'inventory.adjustment.request': 'all',
+  'inventory.count.manage': 'all',
+  'inventory.report.read': 'all',
+  'procurement.report.read': 'all',
+};
+const p7SupplySalesGrants: RoleGrants = {
+  'catalogue.read': 'all',
+  'inventory.stock.read': 'all',
+  'inventory.return.manage': 'all',
+};
+const p7SupplyMarketingGrants: RoleGrants = {
+  'catalogue.read': 'all',
+};
+const p7SupplyPmoGrants: RoleGrants = {
+  'catalogue.read': 'all',
+  'inventory.stock.read': 'all',
+  'inventory.delivery.prepare': 'all',
+  'inventory.delivery.acknowledge': 'all',
+  'inventory.return.manage': 'all',
+};
+const p7SupplyOperationsHeadGrants: RoleGrants = {
+  'catalogue.read': 'all',
+  'inventory.stock.read': 'all',
+  'inventory.cost.read': 'all',
+  'inventory.warehouse.manage': 'all',
+  'inventory.count.manage': 'all',
+  'inventory.report.read': 'all',
+  'procurement.report.read': 'all',
+};
+const p7SupplyProcurementGrants: RoleGrants = {
+  'catalogue.read': 'all',
+  'catalogue.write': 'all',
+  'inventory.stock.read': 'all',
+  'inventory.return.manage': 'all',
+  'inventory.reorder.manage': 'all',
+  'inventory.report.read': 'all',
+  'procurement.report.read': 'all',
+};
+const p7SupplyWarehouseGrants: RoleGrants = {
+  'catalogue.read': 'all',
+  'inventory.stock.read': 'all',
+  'inventory.stock.move': 'all',
+  'inventory.delivery.prepare': 'all',
+  'inventory.delivery.dispatch': 'all',
+  'inventory.delivery.acknowledge': 'all',
+  'inventory.count.enter': 'all',
+  'inventory.reorder.manage': 'all',
+  'inventory.report.read': 'all',
+};
+const p7SupplyOperationsOfficerGrants: RoleGrants = {
+  'catalogue.read': 'all',
+  'inventory.stock.read': 'all',
+  'inventory.delivery.prepare': 'all',
+};
+const p7SupplyHrGrants: RoleGrants = {
+  'catalogue.read': 'all',
+};
 /** K1: Finance and Accountant read the sales VAT register; the Founder holds every permission. Migration 0175 seeds rows. */
 const salesVatRegisterGrants: RoleGrants = { 'vat.sales.read': 'all' };
 const p4AccountantGrants: RoleGrants = {
@@ -617,6 +732,55 @@ const customerPortalBaseGrants: RoleGrants = {
   'portal.payment.submit': 'customer_org',
 };
 
+/** Commercial P7 grants (C00, names/commercial/keys.md section 1; card A-23). One constant per role. */
+const p7CommercialManagementGrants: RoleGrants = {
+  'comments.moderate': 'all',
+  'reports.commercial.read': 'all',
+  'reports.export': 'all',
+  // no 'templates.manage': only the Founder picks document templates (RESOLUTIONS-R3 R-64)
+  'contract.read': 'all',
+  'contract.draft': 'all',
+  'contract.submit': 'all',
+  'contract.send': 'all',
+  'contract.sign': 'all',
+  'contract.terminate': 'all',
+  'project.billing_rates.manage': 'all',
+};
+const p7CommercialFinanceGrants: RoleGrants = {
+  'reports.commercial.read': 'all',
+  'reports.export': 'all',
+  'contract.read': 'all',
+  'project.billing_rates.manage': 'all',
+  'receivables.hold.manage': 'all',
+  'receivables.reminder.send': 'all',
+};
+const p7CommercialAccountantGrants: RoleGrants = {
+  'reports.commercial.read': 'all',
+  'contract.read': 'all',
+  'receivables.hold.manage': 'all',
+  'receivables.reminder.send': 'all',
+};
+const p7CommercialSalesGrants: RoleGrants = {
+  'reports.commercial.read': 'own',
+  'contract.read': 'own',
+  'contract.draft': 'own',
+  'contract.submit': 'own',
+  'contract.send': 'own',
+};
+const p7CommercialMarketingGrants: RoleGrants = { 'reports.commercial.read': 'own' };
+const p7CommercialPmoGrants: RoleGrants = {
+  'contract.read': 'all',
+  'contract.draft': 'all',
+  'contract.submit': 'all',
+  'contract.send': 'all',
+};
+const p7CommercialOperationsHeadGrants: RoleGrants = { 'contract.read': 'all' };
+const p7CommercialCustomerUserGrants: RoleGrants = { 'portal.contract.read': 'customer_org' };
+const p7CommercialCustomerAdminGrants: RoleGrants = {
+  'portal.contract.read': 'customer_org',
+  'portal.contract.sign': 'customer_org',
+};
+
 /**
  * P7 People (H01): what every staff member does for themselves. `own` reaches only the person's own employee
  * record; the directory and the work calendar are open to every staff member.
@@ -745,6 +909,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...peopleSelfServiceGrants,
     ...financeP7ManagementGrants,
     ...financeP7OwnPayslipGrants,
+    ...p7SupplyManagementGrants,
+    ...p7CommercialManagementGrants,
   },
   finance: {
     ...ownProfileGrants,
@@ -774,6 +940,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...peopleExpenseConfigGrants,
     ...financeP7FinanceGrants,
     ...financeP7OwnPayslipGrants,
+    ...p7SupplyFinanceGrants,
+    ...p7CommercialFinanceGrants,
   },
   accountant: {
     ...ownProfileGrants,
@@ -795,6 +963,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...peopleSelfServiceGrants,
     ...financeP7AccountantGrants,
     ...financeP7OwnPayslipGrants,
+    ...p7SupplyAccountantGrants,
+    ...p7CommercialAccountantGrants,
   },
   sales: {
     ...staffBaseGrants,
@@ -820,6 +990,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...handoverPreparerGrants,
     ...peopleSelfServiceGrants,
     ...financeP7OwnPayslipGrants,
+    ...p7SupplySalesGrants,
+    ...p7CommercialSalesGrants,
   },
   // Marketing starts and works its own leads (create, read, qualify, hand off) and nothing else in sales: no
   // opportunity or quotation grant. Its customer read reaches only customers it owns (D55-6). Migration 0083
@@ -833,16 +1005,24 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...projectMemberGrants,
     ...peopleSelfServiceGrants,
     ...financeP7OwnPayslipGrants,
+    ...p7SupplyMarketingGrants,
+    ...p7CommercialMarketingGrants,
   },
   // Portal users see and answer only quotations naming their own party (`customer_org`). Staff roles
   // get no portal grant; founder holds every permission at `all` by construction.
-  customer_user: { ...customerPortalBaseGrants, ...portalProjectUserGrants, ...ownProfileGrants },
+  customer_user: {
+    ...customerPortalBaseGrants,
+    ...portalProjectUserGrants,
+    ...ownProfileGrants,
+    ...p7CommercialCustomerUserGrants,
+  },
   // D-P5-13: everything a customer user holds, plus approving change requests, signing off UAT and managing users.
   customer_admin: {
     ...customerPortalBaseGrants,
     ...portalProjectUserGrants,
     ...portalProjectAdminGrants,
     ...ownProfileGrants,
+    ...p7CommercialCustomerAdminGrants,
   },
   vendor_user: { ...p4VendorUserGrants, ...ownProfileGrants },
   pmo: {
@@ -864,6 +1044,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     'timesheet.read': 'all',
     ...peopleSelfServiceGrants,
     ...financeP7OwnPayslipGrants,
+    ...p7SupplyPmoGrants,
+    ...p7CommercialPmoGrants,
   },
   // D50: Operations does not work leads, so no lead or opportunity read.
   // D-P5-11: the Operations Head takes a timesheet step when the line manager and the Project Manager collide.
@@ -877,6 +1059,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...peopleCalendarManageGrants,
     ...financeP7OperationsHeadGrants,
     ...financeP7OwnPayslipGrants,
+    ...p7SupplyOperationsHeadGrants,
+    ...p7CommercialOperationsHeadGrants,
   },
   procurement: {
     ...staffBaseGrants,
@@ -884,6 +1068,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...projectMemberGrants,
     ...peopleSelfServiceGrants,
     ...financeP7OwnPayslipGrants,
+    ...p7SupplyProcurementGrants,
   },
   warehouse: {
     ...staffBaseGrants,
@@ -891,6 +1076,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...projectMemberGrants,
     ...peopleSelfServiceGrants,
     ...financeP7OwnPayslipGrants,
+    ...p7SupplyWarehouseGrants,
   },
   operations_officer: {
     ...staffBaseGrants,
@@ -898,6 +1084,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...projectMemberGrants,
     ...peopleSelfServiceGrants,
     ...financeP7OwnPayslipGrants,
+    ...p7SupplyOperationsOfficerGrants,
   },
   // P7 (H01): HR. Sensitive People grants at `all` are not defaults: Kuu names their holders (PEOPLE_PROPOSED_GRANTS).
   hr: {
@@ -905,6 +1092,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...peopleSelfServiceGrants,
     ...peopleHrConfigGrants,
     ...financeP7OwnPayslipGrants,
+    ...p7SupplyHrGrants,
   },
 };
 

@@ -22,3 +22,4 @@ export * from './match.js';
 export * from './withholding.js';
 export * from './bands.js';
 export * from './delivery-hold.js';
+export * from './stock-cost.js';

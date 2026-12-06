@@ -1,0 +1,83 @@
+// The seam StockLedgerService uses for serial-tracked units (P7). S24 binds the real register; until then the
+// default adapter refuses every call with 409 serial_not_available.
+import type { Actor, DbTransaction, TxScope } from '../../../platform/db/tx';
+
+/** Local copy of the serial statuses until S24 exports StockSerialStatus from @bos/contracts. */
+type StockSerialStatus =
+  | 'in_stock'
+  | 'reserved'
+  | 'delivered'
+  | 'issued'
+  | 'quarantine'
+  | 'scrapped'
+  | 'returned_to_vendor'
+  | 'removed';
+
+export const SERIAL_REGISTER_PORT = Symbol('INVENTORY_SERIAL_REGISTER_PORT');
+
+export interface SerialDocumentRef {
+  documentType:
+    | 'receipt'
+    | 'delivery_order'
+    | 'stock_issue'
+    | 'stock_transfer'
+    | 'stock_return'
+    | 'stock_adjustment';
+  documentId: string;
+}
+export interface SerialPlace {
+  warehouseId: string;
+  locationId: string;
+  batchId: string | null;
+}
+export interface SerialEnterInput {
+  itemId: string;
+  place: SerialPlace;
+  toStatus: 'in_stock' | 'quarantine';
+  units: { serialNo: string; costNpr: string }[];
+  receiptLineId: string | null;
+  vendorId: string | null;
+  vendorWarrantyUntil: string | null;
+  movementId: string;
+  document: SerialDocumentRef;
+}
+export interface SerialChangeInput {
+  itemId: string;
+  serialIds: string[];
+  toStatus: StockSerialStatus;
+  place: SerialPlace | null;
+  movementId: string | null;
+  document: SerialDocumentRef;
+  delivery?: {
+    customerPartyId: string;
+    salesOrderId: string;
+    projectId: string | null;
+    deliveryOrderLineId: string;
+    customerWarrantyUntil: string | null;
+  };
+}
+export interface SerialUnit {
+  serialId: string;
+  serialNo: string;
+  costNpr: string;
+}
+export interface SerialRegisterPort {
+  enter(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    input: SerialEnterInput,
+  ): Promise<SerialUnit[]>;
+  change(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    input: SerialChangeInput,
+  ): Promise<SerialUnit[]>;
+  adjustCost(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    input: { serialId: string; deltaNpr: string }[],
+  ): Promise<void>;
+}
