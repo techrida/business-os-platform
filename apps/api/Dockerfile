@@ -52,7 +52,8 @@ RUN pnpm --filter @bos/contracts --filter @bos/db --filter @bos/locale --filter 
  && find apps/api/dist \( -name '*.test.js*' -o -name '*.map' \
       -o -name 'users.fakes.js*' -o -name 'harness.js*' -o -name 'quotation.fixture.js*' \
       -o -name 'invoice-test-rows.js*' -o -name 'fake-clamd.js*' -o -name 'evidence.fixture.js*' \
-      -o -name 'probe-clamd.js*' -o -name 'pm.fixture.js*' -o -name 'pm-documents.seed.js*' \) -delete
+      -o -name 'probe-clamd.js*' -o -name 'pm.fixture.js*' -o -name 'pm-documents.seed.js*' \
+      -o -name '*.cross-tenant.js*' -o -path 'apps/api/dist/testing/*' \) -delete
 
 # 3. Production dependencies only. `--legacy` because pnpm 11's default deploy needs
 #    `injectWorkspacePackages: true` in pnpm-workspace.yaml (a root file this image does not own).
@@ -63,7 +64,8 @@ RUN --mount=type=cache,id=bos-pnpm-store,target=/pnpm-store \
 # The first one fails the build when a test double, fixture or source map is still in dist (a new test-support
 # file needs its name in the delete above).
 RUN test -z "$(find apps/api/dist \( -name '*.map' -o -name '*fake*' -o -name '*fixture*' -o -name 'harness.js*' \
-      -o -name '*-test-rows.js*' -o -name 'probe-clamd.js*' -o -name '*.seed.js*' -o -name '*.test.js*' \))" \
+      -o -name '*-test-rows.js*' -o -name 'probe-clamd.js*' -o -name '*.seed.js*' -o -name '*.test.js*' \
+      -o -name '*.cross-tenant.js*' \))" \
  && test -f apps/api/dist/main.js \
  && test -f apps/api/dist/worker.js \
  && test -f /out/node_modules/@bos/db/dist/index.js \
