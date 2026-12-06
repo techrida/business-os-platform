@@ -14,6 +14,8 @@ export const IMAGE_MAP = Object.freeze({
   'bos/zitadel-login': 'zitadel-login',
   // bootstrap-prod's one-shot ZITADEL bootstrap (tools/seed-zitadel), so production needs no repo checkout.
   'bos/seed-zitadel': 'seed-zitadel',
+  // The edge proxy with the rate limiter (infra/caddy/Dockerfile).
+  'bos/caddy': 'caddy',
 });
 
 // The prod set is every service in the merged compose model except these dev-only tools.

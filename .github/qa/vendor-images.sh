@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 mapfile -t images < <(docker compose -f infra/compose/compose.yaml -f infra/compose/compose.dev.yaml --profile '*' config --no-interpolate --format json |
-  jq -er '.services | .["zitadel-api","valkey","caddy","clamav","gotenberg","mailpit","seed-zitadel"].image' | sort -u)
-[[ ${#images[@]} == 7 ]]
+  jq -er '.services | .["zitadel-api","valkey","clamav","gotenberg","mailpit","seed-zitadel"].image' | sort -u)
+[[ ${#images[@]} == 6 ]]
 tags=()
 for ref in "${images[@]}"; do
   [[ "$ref" == *@sha256:* ]]
