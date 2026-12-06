@@ -3,6 +3,7 @@
 // Run with: pnpm --filter @bos/contracts test
 import { describe, expect, it } from 'vitest';
 
+import * as root from '../index.js';
 import { PostingEventV2Schema } from './event.js';
 import { FINANCE_POSTING_EVENTS } from './events-finance.js';
 import { PEOPLE_POSTING_EVENTS } from './events-people.js';
@@ -14,7 +15,22 @@ import {
   postingEventType,
 } from './registry.js';
 import { GL_ACCOUNT_ROLE_KEYS, GL_ACCOUNT_ROLES } from './account-roles.js';
-import { GL_ACCOUNT_TYPES } from './books.js';
+import {
+  ADVISER_SIGNOFF_AREAS,
+  AdviserSignoffAreaSchema,
+  FISCAL_PERIOD_STATUSES,
+  FISCAL_YEAR_STATUSES,
+  FiscalPeriodStatusSchema,
+  FiscalYearStatusSchema,
+  GL_ACCOUNT_TYPES,
+  GL_BOOKS_STATES,
+  GL_SIDES,
+  GlAccountTypeSchema,
+  GlBooksStateSchema,
+  GlSideSchema,
+  LATE_DATE_POLICIES,
+  LateDatePolicySchema,
+} from './books.js';
 import { GL_LINK_OWNERS } from './link-owners.js';
 
 const valid = {
@@ -181,5 +197,63 @@ describe('account roles and link owners', () => {
       'gl_account',
     ]);
     expect(GL_LINK_OWNERS.find((o) => o.ownerType === 'catalog_category')?.lane).toBe('supply');
+  });
+});
+
+describe('books lists and barrel', () => {
+  it.each([
+    ['FISCAL_YEAR_STATUSES', FISCAL_YEAR_STATUSES, FiscalYearStatusSchema, ['open', 'closed']],
+    [
+      'FISCAL_PERIOD_STATUSES',
+      FISCAL_PERIOD_STATUSES,
+      FiscalPeriodStatusSchema,
+      ['open', 'soft_closed', 'hard_closed'],
+    ],
+    ['GL_BOOKS_STATES', GL_BOOKS_STATES, GlBooksStateSchema, ['setup', 'trial', 'live']],
+    [
+      'LATE_DATE_POLICIES',
+      LATE_DATE_POLICIES,
+      LateDatePolicySchema,
+      ['refuse', 'first_open_period'],
+    ],
+    [
+      'ADVISER_SIGNOFF_AREAS',
+      ADVISER_SIGNOFF_AREAS,
+      AdviserSignoffAreaSchema,
+      [
+        'chart',
+        'posting_rules',
+        'vat',
+        'tds',
+        'fx',
+        'depreciation',
+        'payroll',
+        'statements',
+        'opening_balances',
+      ],
+    ],
+    [
+      'GL_ACCOUNT_TYPES',
+      GL_ACCOUNT_TYPES,
+      GlAccountTypeSchema,
+      ['asset', 'liability', 'equity', 'income', 'expense'],
+    ],
+    ['GL_SIDES', GL_SIDES, GlSideSchema, ['debit', 'credit']],
+  ] as const)(
+    'pins the books value lists and their schemas: %s',
+    (_name, list, schema, literal) => {
+      expect([...list]).toEqual(literal);
+      for (const value of list) expect(schema.safeParse(value).success).toBe(true);
+      expect(schema.safeParse('other').success).toBe(false);
+    },
+  );
+
+  it('exports the posting contract from the package root', () => {
+    expect(root.POSTING_EVENT_TYPES).toBe(POSTING_EVENT_TYPES);
+    expect(root.PostingEventV2Schema).toBe(PostingEventV2Schema);
+    expect(root.GL_ACCOUNT_ROLES).toBe(GL_ACCOUNT_ROLES);
+    expect(root.GL_LINK_OWNERS).toBe(GL_LINK_OWNERS);
+    expect(root.LATE_DATE_POLICIES).toBe(LATE_DATE_POLICIES);
+    expect(root.postingEventType).toBe(postingEventType);
   });
 });
