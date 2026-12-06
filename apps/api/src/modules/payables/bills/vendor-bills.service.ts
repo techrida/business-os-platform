@@ -1539,6 +1539,7 @@ export class VendorBillsService {
       qtyPct: await this.settings.get(scope, 'procurement.match.qty_pct'),
       pricePct: await this.settings.get(scope, 'procurement.match.price_pct'),
       priceNpr: await this.settings.get(scope, 'procurement.match.price_npr'),
+      taxNpr: await this.settings.get(scope, 'procurement.match.tax_npr'),
     };
   }
 
