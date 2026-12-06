@@ -213,4 +213,39 @@ describe('ZitadelAdminClient on the internal route (ZITADEL_HOST_HEADER set)', (
     expect((error as Error).message).toMatch(/timed out after 10 s/);
     expect((error as Error).message).not.toContain(PAT);
   });
+
+  // X-C06, R-20: the sign-in check reads a network or deadline error as "ZITADEL unreachable" and lets the sign-in
+  // through, so a refusal whose headers arrived must stay a refusal when its body breaks off.
+  it('keeps the status of a refusal whose body breaks off', async () => {
+    reply = (res) => {
+      res.writeHead(403, { 'content-type': 'application/json', 'content-length': '1000' });
+      res.write('{"code":"permission');
+      setTimeout(() => res.socket?.destroy(), 10);
+    };
+    const error = await client()
+      .getSessionFactors('s-1')
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ZitadelHttpError);
+    expect(error).toMatchObject({ status: 403 });
+  });
+
+  it('keeps the status of a refusal whose body never finishes', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let started!: () => void;
+    const bodyStarted = new Promise<void>((resolve) => (started = resolve));
+    reply = (res) => {
+      res.writeHead(403, { 'content-type': 'application/json' });
+      res.write('{"code":"permission', () => started());
+    };
+
+    const outcome = client()
+      .getSessionFactors('s-1')
+      .catch((e: unknown) => e);
+    await bodyStarted;
+    await vi.waitFor(() => undefined);
+    vi.advanceTimersByTime(10_000);
+    const error = await outcome;
+    expect(error).toBeInstanceOf(ZitadelHttpError);
+    expect(error).toMatchObject({ status: 403 });
+  });
 });
