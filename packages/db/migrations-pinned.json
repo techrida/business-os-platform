@@ -184,5 +184,7 @@
   "0872_sales_default_schedule_by_kind.sql": "13d13d138c3245da7f817bff520c7884bba6ade34ce798870707177ac2ef2700",
   "0873_payment_rejection_reason_shared.sql": "2f9b0dd25e4fc75509c4db2d79fd6de974a2cb0cdea1ff9a2b27622b48591ccd",
   "0885_invoice_holds.sql": "8c156d966563e823232086fc382a7cd35b2ccf1b81c1a4d254b22a57535c880b",
-  "0890_quotation_evidence_files.sql": "0b5c25714790dc2782331ecd79ebe812b742220de6fff95f6954fb48dc5f49cc"
+  "0890_quotation_evidence_files.sql": "0b5c25714790dc2782331ecd79ebe812b742220de6fff95f6954fb48dc5f49cc",
+  "0920_record_editors.sql": "0a54a86b7c38be049bceddf9cde7724410ea5901c31bcd6ceb55346600b01f6a",
+  "0921_approval_sod_exempted.sql": "6d70d418599dd4fa3a6a7dcce9a08ec89b7079c4ee87c9bf9225b58990a3b23e"
 }

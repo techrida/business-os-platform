@@ -1303,6 +1303,20 @@
       "when": 1783000001890,
       "tag": "0890_quotation_evidence_files",
       "breakpoints": true
+    },
+    {
+      "idx": 920,
+      "version": "7",
+      "when": 1783000001920,
+      "tag": "0920_record_editors",
+      "breakpoints": true
+    },
+    {
+      "idx": 921,
+      "version": "7",
+      "when": 1783000001921,
+      "tag": "0921_approval_sod_exempted",
+      "breakpoints": true
     }
   ]
 }
