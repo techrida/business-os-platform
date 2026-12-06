@@ -1100,6 +1100,13 @@
       "when": 1783000001716,
       "tag": "0716_catalog_item_prices",
       "breakpoints": true
+    },
+    {
+      "idx": 855,
+      "version": "7",
+      "when": 1783000001855,
+      "tag": "0855_report_views_pipeline_quotations",
+      "breakpoints": true
     }
   ]
 }
