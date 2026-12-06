@@ -223,13 +223,20 @@ export const SalesOrderDraftStateSchema = z.object({
 });
 export type SalesOrderDraftState = z.infer<typeof SalesOrderDraftStateSchema>;
 
-export const DELIVERY_RELEASE_KINDS = ['advance_paid', 'no_advance', 'override'] as const;
+export const DELIVERY_RELEASE_KINDS = [
+  'advance_paid',
+  'no_advance',
+  'override',
+  'credit_terms',
+] as const;
 
 /**
  * Why the order's delivery is released (F1-Q32). `advance_paid`: the advance invoice has an open amount of 0 (plan
  * A14); the other fields are null. `no_advance`: the order has no advance line to wait for, so nothing holds its
  * delivery; the other fields are null. `override`: someone released the hold before the advance was paid, with a reason
  * (`POST /v1/sales-orders/:id/delivery-release`). A release recorded before the advance was paid stays `override`.
+ * `credit_terms` (P7 C27): the order was agreed on credit terms (credit days above 0) and the customer is inside its
+ * credit limit now; the other fields are null.
  */
 export const SalesOrderDeliveryReleaseSchema = z.object({
   kind: z.enum(DELIVERY_RELEASE_KINDS),

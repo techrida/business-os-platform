@@ -118,8 +118,8 @@ function normalise(input: MarkBillableFromDelivery): MarkBillableFromDelivery {
   return {
     ...input,
     salesOrderId: input.salesOrderId.toLowerCase(),
-    projectId: input.projectId.toLowerCase(),
-    milestoneId: input.milestoneId.toLowerCase(),
+    projectId: input.projectId?.toLowerCase() ?? null,
+    milestoneId: input.milestoneId?.toLowerCase() ?? null,
     evidenceDocumentIds: input.evidenceDocumentIds.map((id) => id.toLowerCase()),
     waiverApprovalRequestId: input.waiverApprovalRequestId?.toLowerCase() ?? null,
     idempotencyKey: UUID_SHAPED.test(input.idempotencyKey)
@@ -211,7 +211,8 @@ export async function markBillableFromDelivery(
       `This schedule line is ${line.status}; only a planned line can be marked billable`,
     );
   }
-  await assertBillingMilestone(tx, scope, input, order.id, line.seq);
+  // the contract's last refine: every trigger but delivery_acknowledged names both
+  await assertBillingMilestone(tx, scope, input.projectId!, input.milestoneId!, order.id, line.seq);
   await assertLiveCleanDocuments(tx, scope, input.evidenceDocumentIds);
   if (input.trigger === 'waiver_approved') {
     await assertApprovedWaiver(tx, scope, input);
@@ -326,7 +327,8 @@ async function keyRecordOf(
 async function assertBillingMilestone(
   tx: DbTransaction,
   scope: TxScope,
-  input: MarkBillableFromDelivery,
+  projectId: string,
+  milestoneId: string,
   orderId: string,
   seq: number,
 ): Promise<void> {
@@ -337,8 +339,8 @@ async function assertBillingMilestone(
       scoped(scope).where(
         projectMilestones,
         and(
-          eq(projectMilestones.id, input.milestoneId),
-          eq(projectMilestones.projectId, input.projectId),
+          eq(projectMilestones.id, milestoneId),
+          eq(projectMilestones.projectId, projectId),
           eq(projectMilestones.salesOrderId, orderId),
           eq(projectMilestones.salesOrderScheduleLineSeq, seq),
         ),
@@ -403,6 +405,7 @@ async function assertApprovedWaiver(
   const refused = () =>
     unprocessable('waiver_not_approved', 'The waiver trigger needs an approved UAT waiver request');
   if (requestId === null) throw refused();
+  if (projectId === null || milestoneId === null) throw refused();
   const [request] = await tx
     .select({ id: approvalRequests.id })
     .from(approvalRequests)
