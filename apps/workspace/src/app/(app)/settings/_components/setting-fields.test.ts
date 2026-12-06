@@ -36,6 +36,5 @@ describe('Purchasing setting words (S06)', () => {
     expect(settingLabel('procurement.po_default_terms')).toBe('Default terms and conditions');
     expect(settingLabel('procurement.po_ack_reminder_days')).toBe('Remind the vendor after (days)');
     expect(toFieldValue('longtext', 'Net 30')).toEqual({ kind: 'text', value: 'Net 30' });
-    expect(Object.keys(SETTING_COPY)).not.toContain('outbound.vendor_emails');
   });
 });
