@@ -47,8 +47,10 @@ export const PRIVILEGED_IDLE_SECONDS = 900;
 export const PRIVILEGED_ABSOLUTE_SECONDS = 43200;
 
 /** The idle and absolute limits of a session with these roles. */
-export function limitsFor(_roles: readonly string[]): { idle: number; absolute: number } {
-  throw new Error('not implemented');
+export function limitsFor(roles: readonly string[]): { idle: number; absolute: number } {
+  return roles.some((role) => PRIVILEGED_ROLES.includes(role))
+    ? { idle: PRIVILEGED_IDLE_SECONDS, absolute: PRIVILEGED_ABSOLUTE_SECONDS }
+    : { idle: IDLE_SECONDS, absolute: ABSOLUTE_SECONDS };
 }
 
 /**
@@ -289,13 +291,15 @@ function unseal(id: string, raw: string): StoredSession | null {
 
 /** Seconds the key may live: whichever of the idle and absolute limits comes first. */
 function ttlFor(record: StoredSession, now: number): number {
-  const idleLeft = IDLE_SECONDS - (now - record.lastSeenAt);
-  const absoluteLeft = ABSOLUTE_SECONDS - (now - record.createdAt);
+  const { idle, absolute } = limitsFor(record.roles);
+  const idleLeft = idle - (now - record.lastSeenAt);
+  const absoluteLeft = absolute - (now - record.createdAt);
   return Math.min(idleLeft, absoluteLeft);
 }
 
 function isExpired(record: StoredSession, now: number): boolean {
-  return now - record.lastSeenAt >= IDLE_SECONDS || now - record.createdAt >= ABSOLUTE_SECONDS;
+  const { idle, absolute } = limitsFor(record.roles);
+  return now - record.lastSeenAt >= idle || now - record.createdAt >= absolute;
 }
 
 // ---------------------------------------------------------------------------------------------
