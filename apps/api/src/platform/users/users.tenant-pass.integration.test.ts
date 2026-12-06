@@ -11,7 +11,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import type { Db } from '../db/db.module';
+import { type Db, tenantScopedPool } from '../db/db.module';
 import { runWithTenantScope } from '../db/tenant-scope';
 import { UserMirror } from './user-mirror';
 import type { UsersSyncData } from './users.constants';
@@ -22,6 +22,8 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
 let testDb: TestDatabase;
 let pool: Pool;
+/** Owner pool (row-level security does not apply) for the test's own read-backs and seeding lookups. */
+let ownerPool: Pool;
 let db: Db;
 let store: SqlUsersStore;
 let a: TenantWithEntity;
@@ -30,7 +32,7 @@ let b: TenantWithEntity;
 const seeded: Record<string, { zitadelOrgId: string; listed: string; hidden: string[] }> = {};
 
 async function zitadelIdOf(userId: string): Promise<string> {
-  const { rows } = await pool.query<{ z: string }>(
+  const { rows } = await ownerPool.query<{ z: string }>(
     'SELECT zitadel_user_id AS z FROM app.users WHERE id = $1',
     [userId],
   );
@@ -38,7 +40,7 @@ async function zitadelIdOf(userId: string): Promise<string> {
 }
 
 async function statusOf(zitadelUserId: string): Promise<string> {
-  const { rows } = await pool.query<{ status: string }>(
+  const { rows } = await ownerPool.query<{ status: string }>(
     'SELECT status FROM app.users WHERE zitadel_user_id = $1',
     [zitadelUserId],
   );
@@ -48,11 +50,13 @@ async function statusOf(zitadelUserId: string): Promise<string> {
 beforeAll(async () => {
   testDb = await createTestDatabase();
   pool = new Pool({ connectionString: testDb.appUrl, max: 4 });
-  db = drizzle({ client: pool });
+  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
+  // As the API wires DB (X-T03): each statement runs in the tenant of the pass, so the tenant policies apply (X-T06).
+  db = drizzle({ client: tenantScopedPool(pool) });
   store = new SqlUsersStore(db);
   ({ a, b } = await createTwoTenants(pool));
   for (const t of [a, b]) {
-    const { rows } = await pool.query<{ z: string }>(
+    const { rows } = await ownerPool.query<{ z: string }>(
       'SELECT zitadel_org_id AS z FROM app.idp_orgs WHERE id = $1',
       [t.idpOrgId],
     );
@@ -71,6 +75,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await pool?.end();
+  await ownerPool?.end();
   await testDb?.drop();
 });
 
