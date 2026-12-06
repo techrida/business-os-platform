@@ -562,6 +562,7 @@ describe('accept with evidence (C28)', () => {
     );
     const view = await serviceFor(customer).get(sent.versionId);
     expect(view.afterAcceptance).toEqual({ status: 'pending', needs: ['purchase_order'] });
+    expect(view.evidenceNeeded).toEqual(['purchase_order']);
   });
 
   it('refuses a file of another quotation with 422 invalid_evidence_document and writes nothing', async () => {
@@ -630,5 +631,123 @@ describe('accept with evidence (C28)', () => {
     await expect(noUpload.accept(sent.versionId, key(), SIGNED)).resolves.toMatchObject({
       status: 'accepted',
     });
+  });
+});
+describe('evidence after acceptance and the view (C28)', () => {
+  it('adds a missing purchase order after accepting, audits it, notifies once, replays a retried key', async () => {
+    const w = await seedWorld();
+    await setPolicy(w, 'purchase_order');
+    const customer = await portalCustomer(w);
+    const sent = await seedQuotation(w, w.partyP, 'sent');
+    await respondFor(customer).accept(sent.versionId, key(), SIGNED);
+    const doc = await uploadAs(customer, sent.versionId);
+    await scan(doc);
+    notify.nudge.mockClear();
+
+    const service = evidenceFor(customer);
+    const KEY = key();
+    const body = { evidence: [{ kind: 'purchase_order', documentIds: [doc] }] };
+    const expected = {
+      evidenceUploaded: [{ kind: 'purchase_order', reference: null, confirmed: false }],
+      evidenceNeeded: [],
+    };
+    await expect(service.add(sent.versionId, KEY, body)).resolves.toMatchObject(expected);
+    await expect(service.add(sent.versionId, KEY, body)).resolves.toMatchObject(expected);
+    expect(await fileRows(w, sent.versionId)).toHaveLength(1);
+    const { rows } = await ownerPool.query<{ entity_type: string }>(
+      `SELECT entity_type FROM audit.audit_events
+        WHERE tenant_id = $1 AND entity_id = $2 AND action = 'quotation.evidence_uploaded'`,
+      [w.tenantId, sent.versionId],
+    );
+    expect(rows).toEqual([{ entity_type: 'quotation_versions' }]);
+    expect(notify.nudge).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses adding on a sent version and after staff confirmed', async () => {
+    const w = await seedWorld();
+    const customer = await portalCustomer(w);
+    const sent = await seedQuotation(w, w.partyP, 'sent');
+    const body = { evidence: [{ kind: 'purchase_order', documentIds: [randomUUID()] }] };
+
+    expect(await failure(evidenceFor(customer).add(sent.versionId, key(), body))).toEqual({
+      status: 409,
+      code: 'quotation_not_accepted',
+    });
+
+    await respondFor(customer).accept(sent.versionId, key(), SIGNED);
+    const { userId: staffId } = await createStaffUser(pool, {
+      tenantId: w.tenantId,
+      organizationId: w.entityA,
+      idpOrgId: w.staffIdpOrgId,
+    });
+    await withTx(
+      db,
+      w.scopeA,
+      { kind: 'user', id: staffId, correlationId: `staff-${randomUUID()}` },
+      (tx) =>
+        outcomes.confirmEvidence(tx, {
+          quotationId: sent.quotationId,
+          versionId: sent.versionId,
+          actorUserId: staffId,
+          evidenceKinds: ['signed_quote'],
+          evidenceDocumentIds: [],
+        }),
+    );
+    expect(await failure(evidenceFor(customer).add(sent.versionId, key(), body))).toEqual({
+      status: 409,
+      code: 'evidence_already_confirmed',
+    });
+  });
+
+  it('the add route also needs portal.document.upload', async () => {
+    const w = await seedWorld();
+    const customer = await portalCustomer(w);
+    const sent = await seedQuotation(w, w.partyP, 'sent');
+    await respondFor(customer).accept(sent.versionId, key(), SIGNED);
+    const doc = await uploadAs(customer, sent.versionId);
+    await scan(doc);
+
+    expect(
+      await failure(
+        evidenceFor(withoutUpload(customer)).add(sent.versionId, key(), {
+          evidence: [{ kind: 'purchase_order', documentIds: [doc] }],
+        }),
+      ),
+    ).toEqual({ status: 403, code: 'forbidden' });
+    expect(await fileRows(w, sent.versionId)).toEqual([]);
+  });
+
+  it('the view of a sent version lists what the policy needs beyond the signed quote', async () => {
+    const w = await seedWorld();
+    const customer = await portalCustomer(w);
+    const sent = await seedQuotation(w, w.partyP, 'sent');
+
+    await setPolicy(w, 'both');
+    const both = await serviceFor(customer).get(sent.versionId);
+    expect(both.evidenceNeeded).toEqual(['contract', 'purchase_order']);
+    expect(both.contractToSign).toBeNull();
+    await setPolicy(w, 'signed_quote');
+    expect((await serviceFor(customer).get(sent.versionId)).evidenceNeeded).toEqual([]);
+  });
+
+  it('a file row cannot be changed', async () => {
+    const w = await seedWorld();
+    const customer = await portalCustomer(w);
+    const sent = await seedQuotation(w, w.partyP, 'sent');
+    const doc = await uploadAs(customer, sent.versionId);
+    await scan(doc);
+    await respondFor(customer).accept(sent.versionId, key(), {
+      ...SIGNED,
+      evidence: [{ kind: 'purchase_order', documentIds: [doc], reference: 'PO-1' }],
+    });
+
+    await expect(
+      withTx(db, w.scopeA, seedActor(), (tx) =>
+        tx.execute(
+          sql`UPDATE app.quotation_evidence_files SET reference = 'X' WHERE version_id = ${sent.versionId}::uuid`,
+        ),
+      ),
+    ).rejects.toThrow();
+    expect(await fileRows(w, sent.versionId)).toMatchObject([{ reference: 'PO-1' }]);
   });
 });
