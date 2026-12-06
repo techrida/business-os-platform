@@ -3,10 +3,10 @@
 // transaction; a change to a draft year does neither.
 import {
   DeleteHolidayQuerySchema,
+  UpdateHolidayBodySchema,
   type CreateHolidayBody,
   type HolidayDto,
   type HolidayYearDto,
-  type UpdateHolidayBody,
 } from '@bos/contracts';
 import { holidayYears, holidays, scoped } from '@bos/db';
 import {
@@ -21,6 +21,7 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 import { DB, type Db } from '../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
 import { withTx, type DbTransaction, type TxScope } from '../../platform/db/tx';
+import { parseOr400 } from '../approvals/approvals.controller';
 import { WorkCalendarCaller } from './work-calendar.caller';
 import { bsLabelOf, bsYearBounds, bsYearOf } from './work-calendar.rules';
 import { READ_TX, WorkCalendarService } from './work-calendar.service';
@@ -134,11 +135,13 @@ export class HolidaysService {
     }
   }
 
-  async update(id: string, body: UpdateHolidayBody): Promise<HolidayDto> {
+  /** `input` is the route's raw body: the holiday is looked up first (404), then the body is read (400). */
+  async update(id: string, input: unknown): Promise<HolidayDto> {
     const { scope, actor } = this.caller.current();
     try {
       return await withTx(this.db, scope, actor, async (tx) => {
         const row = await this.holidayRow(tx, scope, id);
+        const body = parseOr400(UpdateHolidayBodySchema, input);
         const newDate = body.holiday.holidayDate ?? row.holidayDate;
         if (bsYearOf(newDate) !== row.bsYear) {
           throw new BadRequestException({

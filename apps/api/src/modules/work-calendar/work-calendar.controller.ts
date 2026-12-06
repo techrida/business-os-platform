@@ -7,7 +7,6 @@ import {
   HolidayYearQuerySchema,
   PublishHolidayYearBodySchema,
   PutWeekendRuleBodySchema,
-  UpdateHolidayBodySchema,
   WorkingDaysQuerySchema,
   type CalendarDayDto,
   type HolidayDto,
@@ -83,13 +82,14 @@ export class WorkCalendarController {
     return this.holidays.create(parseOr400(CreateHolidayBodySchema, body), key);
   }
 
+  /** The service reads the body after its tenant-scoped lookup, so another entity's id is 404 before a bad body is 400. */
   @Patch('holidays/:id')
   @Can('calendar.manage')
   updateHoliday(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: unknown,
   ): Promise<HolidayDto> {
-    return this.holidays.update(id, parseOr400(UpdateHolidayBodySchema, body));
+    return this.holidays.update(id, body);
   }
 
   /** The service reads the query after its tenant-scoped lookup, so another entity's id is 404 before a bad query is 400. */
