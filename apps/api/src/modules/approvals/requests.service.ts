@@ -2133,7 +2133,7 @@ export class ApprovalsService {
       }
       return this.loadDto(tx, scope, requestId);
     });
-    return requestVisibleTo(principal, result);
+    return eligibleNamesVisibleTo(principal, requestVisibleTo(principal, result));
   }
 
   /** P1-PLAN 6.2 "Blocked": whoever may fix role assignments (admin.roles.write) is told. */
