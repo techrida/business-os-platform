@@ -186,4 +186,14 @@ describe('approval.decided', () => {
       outcome: 'rejected',
     });
   });
+
+  it('a step approval that does not finish the request publishes nothing; the final approval publishes approved', async () => {
+    const { requestId } = await submit();
+    await act(U.acc, requestId, { action: 'approve', expectedVersion: 1 });
+    expect(await eventsFor(requestId)).toEqual([]);
+    await act(U.fin, requestId, { action: 'approve', expectedVersion: 2 });
+    const rows = await eventsFor(requestId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.payload).toMatchObject({ outcome: 'approved' });
+  });
 });
