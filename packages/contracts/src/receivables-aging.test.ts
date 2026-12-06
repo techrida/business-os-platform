@@ -53,4 +53,12 @@ describe('aging contract', () => {
       ArAgingReportSchema.safeParse({ ...report, rows: [{ ...row, buckets: fiveBands }] }).success,
     ).toBe(false);
   });
+
+  it('defaults the aging query and refuses bad values', () => {
+    expect(ArAgingQuerySchema.parse({})).toEqual({ groupBy: 'customer', page: 1, limit: 25 });
+    for (const bad of [{ limit: '101' }, { groupBy: 'month' }, { asOf: '2026-13-01' }, { rows: '25' }]) {
+      expect(ArAgingQuerySchema.safeParse(bad).success).toBe(false);
+    }
+    expect(ArAgingQuerySchema.parse({ page: '2', limit: '50' })).toMatchObject({ page: 2, limit: 50 });
+  });
 });
