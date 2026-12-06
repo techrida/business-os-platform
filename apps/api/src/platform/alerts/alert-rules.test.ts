@@ -166,4 +166,13 @@ describe('evaluateRules', () => {
     expect(first?.dedupeKey).toBe('growth.report:2027-02');
     expect(monthlySizeReport(snapshot({ nowMs: Date.parse('2027-02-02T00:00:30Z') }))).toBeNull();
   });
+
+  it.each([
+    [900, '900 B'],
+    [12288, '12.0 KiB'],
+    [335544320, '320.0 MiB'],
+    [1610612736, '1.5 GiB'],
+  ])('formatBytes prints binary units with one decimal (%i)', (bytes, text) => {
+    expect(formatBytes(bytes)).toBe(text);
+  });
 });
