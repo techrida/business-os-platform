@@ -45,10 +45,12 @@ RUN pnpm --filter "@bos/portal..." build
 RUN mkdir -p apps/portal/public
 
 
-FROM node:24-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9 AS runtime
+FROM gcr.io/distroless/nodejs24-debian12:latest@sha256:61f4f4341db81820c24ce771b83d202eb6452076f58628cd536cc7d94a10978b AS runtime
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
+    PATH=/nodejs/bin:/usr/local/bin:/usr/bin:/bin \
+    HOME=/tmp \
     # Docker sets HOSTNAME to the container id, and the standalone server binds to it.
     # Without this override it would not listen on the container's network interface.
     HOSTNAME=0.0.0.0
@@ -57,14 +59,15 @@ WORKDIR /app
 # With outputFileTracingRoot at the monorepo root, the standalone folder mirrors the repo:
 # server.js sits at apps/portal/server.js. Static files and public/ are not traced, so
 # they are copied into the same app folder.
-COPY --from=build --chown=node:node /repo/apps/portal/.next/standalone ./
-COPY --from=build --chown=node:node /repo/apps/portal/.next/static ./apps/portal/.next/static
-COPY --from=build --chown=node:node /repo/apps/portal/public ./apps/portal/public
+COPY --from=build --chown=1000:1000 /repo/apps/portal/.next/standalone ./
+COPY --from=build --chown=1000:1000 /repo/apps/portal/.next/static ./apps/portal/.next/static
+COPY --from=build --chown=1000:1000 /repo/apps/portal/public ./apps/portal/public
 
-USER node
+USER 1000:1000
 EXPOSE 3000
 
 # Health checks live in infra/compose/compose.yaml, one per service.
 
 # Path not yet confirmed by a build: check `ls apps/portal/.next/standalone/apps/portal`.
+ENTRYPOINT []
 CMD ["node", "apps/portal/server.js"]
