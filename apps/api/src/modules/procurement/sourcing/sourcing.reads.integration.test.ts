@@ -599,7 +599,8 @@ describe('invited vendor names (no vendor directory read)', () => {
     as(U.proc, 'procurement');
     const { rfqId } = await rfqWithQuotes(['1000.00']);
     const rfq = await service.getRfq(rfqId);
-    for (const v of rfq.vendors) expect(keysOf(v)).toEqual(['id', 'name']);
+    // S02: emailNotice is the vendor's invitation email (null on a service built without vendor notices), no directory data.
+    for (const v of rfq.vendors) expect(keysOf(v)).toEqual(['emailNotice', 'id', 'name']);
     const [row] = await service.comparison(rfqId);
     expect(keysOf(row!)).toEqual(
       [
