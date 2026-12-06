@@ -3,7 +3,7 @@
 // row that starts later is copied by the people.daily step on its day. A person with no position keeps the title
 // set by hand in Settings > Departments, and ending a position does not clear it.
 import { employeePositionAssignments, employees, positions, scoped, userEntities } from '@bos/db';
-import { and, eq, gte, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, eq, gte, isNull, lte, ne, or, sql } from 'drizzle-orm';
 
 import type { DbTransaction, TxScope } from '../../../platform/db/tx';
 import type { PeopleDailyStep } from '../people-daily.service';
@@ -18,7 +18,13 @@ export async function syncJobTitle(
   const [employee] = await tx
     .select({ userId: employees.userId })
     .from(employees)
-    .where(scoped(scope).where(employees, eq(employees.id, employeeId)));
+    // Only the live record speaks for the login: after a rehire the exited record keeps the same user_id.
+    .where(
+      scoped(scope).where(
+        employees,
+        and(eq(employees.id, employeeId), ne(employees.status, 'exited')),
+      ),
+    );
   const userId = employee?.userId ?? null;
   if (userId === null) return 0;
 
