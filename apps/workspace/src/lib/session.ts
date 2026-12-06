@@ -614,6 +614,42 @@ async function resolveRecord(
 }
 
 /**
+ * Stores a refreshed record only over the value it was built from (CAS). When a concurrent request changed the
+ * record meanwhile (a slide), the newer `lastSeenAt` is kept and the write is tried again; a deleted record (logout)
+ * is never brought back. The provider has already rotated the refresh token, so a dropped connection is retried once.
+ */
+async function writeRefreshed(
+  client: Redis,
+  id: string,
+  expectedRaw: string,
+  updated: StoredSession,
+  now: number,
+): Promise<StoredSession | null> {
+  let expected = expectedRaw;
+  let next = updated;
+  const casWrite = async (): Promise<unknown> => {
+    const args = [sessionKey(id), expected, seal(id, next), String(ttlFor(next, now))] as const;
+    try {
+      return await client.eval(CAS_SCRIPT, 1, ...args);
+    } catch {
+      return await (await whenReady(client)).eval(CAS_SCRIPT, 1, ...args);
+    }
+  };
+  for (let attempt = 0; attempt < REFRESH_WRITE_ATTEMPTS; attempt++) {
+    if ((await casWrite()) === 'OK') return next;
+    const currentRaw = await client.get(sessionKey(id));
+    if (currentRaw === null) return null;
+    const current = unseal(id, currentRaw);
+    if (!current || isExpired(current, now)) return null;
+    next = toRecord({ ...next, lastSeenAt: Math.max(next.lastSeenAt, current.lastSeenAt) });
+    expected = currentRaw;
+  }
+  // Last resort, as before CAS: XX, so a concurrent logout is still not undone.
+  const written = await client.set(sessionKey(id), seal(id, next), 'EX', ttlFor(next, now), 'XX');
+  return written === 'OK' ? next : null;
+}
+
+/**
  * ZITADEL rotates refresh tokens, so two requests refreshing at once would spend the same token
  * twice and the loser would destroy a valid session. One request takes a short lock and
  * refreshes. The others keep using the current access token while it is still valid.
@@ -678,20 +714,8 @@ async function refreshUnderLock(
       // A background read that happens to refresh the token must not renew the idle timer.
       lastSeenAt: slide ? now : latest.lastSeenAt,
     });
-    // XX: only if the session still exists, so a concurrent logout is not undone. We hold the
-    // lock and the newest tokens, so overwriting a concurrent slide is correct here.
-    const sealed = seal(id, updated);
-    const ttl = ttlFor(updated, now);
-    let written: string | null;
-    try {
-      written = await client.set(sessionKey(id), sealed, 'EX', ttl, 'XX');
-    } catch {
-      // The provider has already rotated the refresh token, so losing this write would sign the
-      // user out at the next refresh. Retry once after a reconnect: the same value, still under
-      // the lock, and XX so a concurrent logout is still not undone.
-      written = await (await whenReady(client)).set(sessionKey(id), sealed, 'EX', ttl, 'XX');
-    }
-    return written === 'OK' ? updated : null;
+    // `latest` was parsed from latestRaw, so it is not null here.
+    return await writeRefreshed(client, id, latestRaw as string, updated, now);
   } finally {
     // Best effort: the lock expires by itself after REFRESH_LOCK_MS, and a failed unlock must not
     // turn a stored refresh into an error.
