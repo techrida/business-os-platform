@@ -72,7 +72,17 @@ export function EvidenceUploadFields({
   const [drafts, setDrafts] = useState<EvidenceDraft[]>(() =>
     kinds.map((kind) => ({ kind, files: [], reference: '', date: '' })),
   );
-  const [uploading, setUploading] = useState(false);
+  // One flag per kind: each upload field reports its own busy state, so one finishing never unblocks another.
+  const [busyKinds, setBusyKinds] = useState<ReadonlySet<EvidenceKind>>(() => new Set());
+  const uploading = busyKinds.size > 0;
+  const setBusy = (kind: EvidenceKind, busy: boolean) =>
+    setBusyKinds((current) => {
+      if (current.has(kind) === busy) return current;
+      const next = new Set(current);
+      if (busy) next.add(kind);
+      else next.delete(kind);
+      return next;
+    });
 
   useEffect(() => {
     onBlockedChange(evidenceBlocked(drafts, uploading));
@@ -100,7 +110,7 @@ export function EvidenceUploadFields({
             accept="application/pdf,image/png,image/jpeg"
             files={d.files}
             onChange={(files) => update(d.kind, { files })}
-            onBusyChange={setUploading}
+            onBusyChange={(busy) => setBusy(d.kind, busy)}
             disabled={disabled === true}
           />
           <Field label="Number" optional>
