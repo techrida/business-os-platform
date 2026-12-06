@@ -121,7 +121,10 @@ describe('kernel tables under row-level security (0312)', () => {
         'SELECT polname, pg_get_expr(polqual, polrelid) AS qual, pg_get_expr(polwithcheck, polrelid) AS chk FROM pg_policy WHERE polrelid = $1::regclass',
         [table],
       );
-      expect(policies.map((p) => p.polname), table).toEqual(['tenant_isolation']);
+      expect(
+        policies.map((p) => p.polname),
+        table,
+      ).toEqual(['tenant_isolation']);
       const [policy] = policies;
       for (const expr of [policy?.qual, policy?.chk]) {
         expect(expr, table).toContain(column);
@@ -133,12 +136,24 @@ describe('kernel tables under row-level security (0312)', () => {
   it("K2 with tenant A set, the app role sees only A's tenant, entity and IdP org", async () => {
     const both = [a.tenantId, b.tenantId];
     const seen = await asTenant(a, async (c) => ({
-      tenants: ids((await c.query('SELECT id FROM app.tenants WHERE id = ANY($1)', [both])).rows),
+      tenants: ids(
+        (await c.query<{ id: string }>('SELECT id FROM app.tenants WHERE id = ANY($1)', [both]))
+          .rows,
+      ),
       organizations: ids(
-        (await c.query('SELECT id FROM app.organizations WHERE tenant_id = ANY($1)', [both])).rows,
+        (
+          await c.query<{ id: string }>(
+            'SELECT id FROM app.organizations WHERE tenant_id = ANY($1)',
+            [both],
+          )
+        ).rows,
       ),
       idpOrgs: ids(
-        (await c.query('SELECT id FROM app.idp_orgs WHERE tenant_id = ANY($1)', [both])).rows,
+        (
+          await c.query<{ id: string }>('SELECT id FROM app.idp_orgs WHERE tenant_id = ANY($1)', [
+            both,
+          ])
+        ).rows,
       ),
     }));
     expect(seen).toEqual({

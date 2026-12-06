@@ -58,8 +58,7 @@ async function inTx<T>(
 }
 
 const READ = 'SELECT id FROM audit.read_events($1, NULL, NULL, NULL, NULL, NULL, NULL, 10)';
-const VERIFY =
-  "SELECT ok, \"rows\" FROM audit.verify_chain($1, (now() AT TIME ZONE 'UTC')::date)";
+const VERIFY = 'SELECT ok, "rows" FROM audit.verify_chain($1, (now() AT TIME ZONE \'UTC\')::date)';
 const SEAL = "SELECT sealed FROM audit.seal($1, date '2020-01-01')";
 const GUARD = /bos\.tenant_id is not set or is not the tenant asked for/;
 const GUARDED = [
@@ -110,22 +109,27 @@ describe('audit routines check the tenant (R-08)', () => {
   });
 
   it.each(GUARDED)('G4 %s refuses another tenant', async (_name, q) => {
-    await expect(
-      inTx(app, settingsFor(B), (c) => c.query(q, [A.tenantId])),
-    ).rejects.toMatchObject(refused);
-  });
-
-  it.each(GUARDED)('G5 %s refuses a null tenant argument even with a tenant set', async (_name, q) => {
-    await expect(inTx(app, settingsFor(A), (c) => c.query(q, [null]))).rejects.toMatchObject(
+    await expect(inTx(app, settingsFor(B), (c) => c.query(q, [A.tenantId]))).rejects.toMatchObject(
       refused,
     );
   });
+
+  it.each(GUARDED)(
+    'G5 %s refuses a null tenant argument even with a tenant set',
+    async (_name, q) => {
+      await expect(inTx(app, settingsFor(A), (c) => c.query(q, [null]))).rejects.toMatchObject(
+        refused,
+      );
+    },
+  );
 
   it('G6 the app role cannot enumerate tenants', async () => {
     const q = "SELECT t FROM audit.tenants_with_rows((now() AT TIME ZONE 'UTC')::date) AS t";
     await expect(app.query(q)).rejects.toMatchObject({
       code: '42501',
-      message: expect.stringContaining('permission denied for function tenants_with_rows') as unknown,
+      message: expect.stringContaining(
+        'permission denied for function tenants_with_rows',
+      ) as unknown,
     });
     const { rows } = await owner.query<{ t: string }>(q);
     expect(rows.map((r) => r.t)).toContain(A.tenantId);

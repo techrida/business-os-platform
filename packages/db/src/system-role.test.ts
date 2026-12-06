@@ -215,9 +215,9 @@ describe('the bos_system role', () => {
       await expect(
         system.query('SELECT id, tenant_id FROM app.document_versions LIMIT 1'),
       ).resolves.toBeDefined();
-      await expect(system.query('SELECT * FROM app.document_versions LIMIT 1')).rejects.toMatchObject(
-        { code: '42501' },
-      );
+      await expect(
+        system.query('SELECT * FROM app.document_versions LIMIT 1'),
+      ).rejects.toMatchObject({ code: '42501' });
     } finally {
       await system.end();
     }

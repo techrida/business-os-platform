@@ -20,7 +20,10 @@ test('Q12 the dev and QA bring-up provision bos_system after migrate', () => {
   const app = read('infra/scripts/app-up.sh').split('\n');
   const appUp = app.findIndex((line) => line.includes('--profile app up'));
   assert.ok(appUp >= 0, 'app-up.sh starts the app profile (its one-shot migrate service)');
-  assert.ok(provisionLine('infra/scripts/app-up.sh', app) > appUp, 'app-up.sh provisions after migrate');
+  assert.ok(
+    provisionLine('infra/scripts/app-up.sh', app) > appUp,
+    'app-up.sh provisions after migrate',
+  );
 
   const qa = read('.github/qa/up.sh').split('\n');
   const migrate = qa.findIndex((line) => line.trim() === 'bash infra/scripts/migrate-dev.sh');

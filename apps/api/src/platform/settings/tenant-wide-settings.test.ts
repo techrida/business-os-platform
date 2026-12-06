@@ -32,7 +32,11 @@ describe('settingScope', () => {
     // to the request's own company would let a subsidiary pass every "main company only" check.
     q.execute.mockResolvedValue({ rows: [] });
     await expect(
-      settingScope(q as unknown as Db, { tenantId: 't-1', organizationId: 'o-sub' }, 'alerts.bot_name'),
+      settingScope(
+        q as unknown as Db,
+        { tenantId: 't-1', organizationId: 'o-sub' },
+        'alerts.bot_name',
+      ),
     ).rejects.toMatchObject({
       status: 403,
       response: { code: 'forbidden', reason: 'no_permission' },
