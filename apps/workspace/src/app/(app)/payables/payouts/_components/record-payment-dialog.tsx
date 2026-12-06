@@ -1,6 +1,7 @@
 'use client';
 
-import { PAYMENT_METHODS, type CompanyBankAccount } from '@bos/contracts';
+import type { CompanyBankAccount } from '@bos/contracts';
+import { PAYMENT_METHODS } from '@bos/contracts/constants';
 import { kathmanduDateString } from '@bos/locale';
 import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
