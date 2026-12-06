@@ -17,10 +17,10 @@ import type { Session } from '@/lib/session';
 
 import styles from '../../../payments/payments.module.css';
 
-type Proof = { documentId: string; file: FileView | null };
+export type Proof = { documentId: string; file: FileView | null };
 
 /** Each proof is read on its own, so one missing file does not hide the others. */
-async function loadProofs(session: Session, ids: readonly string[]): Promise<Proof[]> {
+export async function loadProofs(session: Session, ids: readonly string[]): Promise<Proof[]> {
   return Promise.all(
     ids.map(async (documentId): Promise<Proof> => {
       try {
@@ -32,12 +32,8 @@ async function loadProofs(session: Session, ids: readonly string[]): Promise<Pro
   );
 }
 
-/** The proof files of a payout, with their scan status; a clean file opens in a preview. */
-export async function ProofList(props: {
-  session: Session;
-  proofDocumentIds: readonly string[];
-}): Promise<ReactNode> {
-  const proofs = await loadProofs(props.session, props.proofDocumentIds);
+/** The proof files of a payout (read by `loadProofs`), with their scan status; a clean file opens in a preview. */
+export function ProofList({ proofs }: { proofs: readonly Proof[] }): ReactNode {
   return (
     <Panel title="Proof">
       {proofs.length === 0 ? (

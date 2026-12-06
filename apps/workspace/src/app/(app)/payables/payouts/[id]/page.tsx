@@ -15,7 +15,7 @@ import { getMeOrNull } from '@/lib/live-permissions';
 
 import { PayoutActions } from '../_components/payout-actions';
 import { PayoutDetail } from '../_components/payout-detail';
-import { ProofList } from '../_components/proof-list';
+import { loadProofs, ProofList } from '../_components/proof-list';
 import { payoutFailure } from '../_lib/failure';
 import { PAYOUT_STATUS } from '../_lib/model';
 
@@ -53,14 +53,19 @@ export default async function PayoutPage({ params }: { params: Promise<{ id: str
     );
   }
   // `recordedBy` is the app user id, which `/v1/me` names `id` (the session holds only the identity provider's `sub`).
-  const me = await getMeOrNull(session.accessToken);
+  const [me, proofs] = await Promise.all([
+    getMeOrNull(session.accessToken),
+    loadProofs(session, payout.proofDocumentIds),
+  ]);
   const isRecorder = me?.id != null && me.id === payout.recordedBy;
   const title = payout.number ?? 'Recorded payment';
   const status = PAYOUT_STATUS[payout.status];
   const numberSystems = await numberSystemsRead;
   return (
     <Page>
-      <Breadcrumb items={[{ label: 'Payments made', href: '/payables/payouts' }, { label: title }]} />
+      <Breadcrumb
+        items={[{ label: 'Payments made', href: '/payables/payouts' }, { label: title }]}
+      />
       <PageHeader
         title={title}
         status={<Badge tone={status.tone}>{status.text}</Badge>}
@@ -80,7 +85,7 @@ export default async function PayoutPage({ params }: { params: Promise<{ id: str
         }
       />
       <PayoutDetail payout={payout} numberSystems={numberSystems} />
-      <ProofList session={session} proofDocumentIds={payout.proofDocumentIds} />
+      <ProofList proofs={proofs} />
     </Page>
   );
 }
