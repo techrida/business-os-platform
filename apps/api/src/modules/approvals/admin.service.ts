@@ -97,6 +97,9 @@ class PublishRefused extends Error {
   }
 }
 
+/** The largest version number the int4 `workflow_versions.version` column holds. */
+const MAX_VERSION = 2_147_483_647;
+
 const PUBLISH_REFUSAL_MESSAGE: Record<PublishRefusal, string> = {
   own_draft:
     'You saved this version, so another Management member must publish it. A workflow decides who approves money, so it needs a second person.',
@@ -417,8 +420,44 @@ export class ApprovalsAdminService {
    * A new draft whose spec is a copy of version `version` (published or retired). The copy is checked with today's
    * write rules. Requests already submitted keep their own version; nothing changes until the draft is published.
    */
-  restoreVersion(_key: string, _version: number): Promise<WorkflowVersionDto> {
-    return Promise.reject(new Error('not implemented'));
+  async restoreVersion(key: string, version: number): Promise<WorkflowVersionDto> {
+    return this.write(async (tx, scope, userId) => {
+      // First: the row lock numbers two restores (or a restore and a save) one after the other.
+      const def = await this.definition(tx, scope, key);
+      // Above the int4 column's range no version can exist; asking Postgres would be a 22003 error, a 500.
+      const [source] =
+        version > MAX_VERSION
+          ? []
+          : await tx
+              .select()
+              .from(workflowVersions)
+              .where(
+                and(
+                  eq(workflowVersions.definitionId, def.id),
+                  eq(workflowVersions.version, version),
+                ),
+              );
+      if (source === undefined) {
+        throw new NotFoundException(`Workflow "${key}" has no version ${version}`);
+      }
+      if (source.status === 'draft') {
+        throw new ConflictException(
+          `Version ${version} is a draft. Only a published or retired version can be restored.`,
+        );
+      }
+      // Today's write rules, no sla defaults: a stored spec already holds its own sla.
+      const spec = parseSpec(source.spec);
+      const v = await this.insertNextDraft(tx, scope, def.id, spec, userId);
+      await this.audit.record(tx, {
+        action: 'approvals.workflow.restore',
+        entityType: 'workflow_version',
+        entityId: v.id,
+        after: { key, version: v.version },
+        meta: { restoredFrom: version },
+      });
+      const warnings = (await this.approvals?.specWarnings(tx, scope, spec)) ?? [];
+      return { ...versionDto(v, userId), warnings };
+    });
   }
 
   /**
