@@ -234,6 +234,21 @@ describe('stock reads', () => {
     ]);
     expect(rows[1]).toMatchObject({ locationKind: 'quarantine', unitCode: 'pcs', itemName: 'Cable' });
   });
+  it('shows value only with inventory.cost.read', async () => {
+    current.grants = READ;
+    const hidden = await reads.listStock(stockQuery());
+    expect(hidden.rows.some((r) => 'valueNpr' in r)).toBe(false);
+
+    current.grants = COST;
+    const { rows } = await reads.listStock(stockQuery());
+    const value = (code: string, location: string, warehouseCode = 'W1') =>
+      rows.find(
+        (r) => r.itemCode === code && r.locationCode === location && r.warehouseCode === warehouseCode,
+      )?.valueNpr;
+    expect(value('CAB', 'MAIN')).toBe('800.00');
+    expect(value('RTR', 'SHELF')).toBe('5000.00');
+  });
+
   // Last in the file: it delivers all the routers, which the other tests' expectations do not include.
   it('filters by warehouse, location, category, search and stock on hand, and pages', async () => {
     expect((await reads.listStock(stockQuery({ warehouseId: [ids.w2] }))).rows).toHaveLength(1);
