@@ -317,11 +317,16 @@ export function makeVendorContactPrimary(
   expectedVersion: number,
 ): Promise<VendorContact> {
   // The route takes no Idempotency-Key: the expected version keeps a repeat from doing anything twice.
-  return call(session, `/v1/vendors/${seg(vendorId)}/contacts/${seg(contactId)}`, VendorContactSchema, {
-    method: 'PATCH',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ expectedVersion, isPrimary: true }),
-  });
+  return call(
+    session,
+    `/v1/vendors/${seg(vendorId)}/contacts/${seg(contactId)}`,
+    VendorContactSchema,
+    {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ expectedVersion, isPrimary: true }),
+    },
+  );
 }
 
 /** `GET /v1/vendors/:id/accounts`: the vendor's terms with the acting legal entity. */

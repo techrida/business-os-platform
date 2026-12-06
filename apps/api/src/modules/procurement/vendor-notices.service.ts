@@ -135,7 +135,12 @@ export class VendorNoticesService {
     vendorIds: readonly string[],
   ): Promise<Map<string, VendorEmailNotice>> {
     const enabled = await vendorEmailsEnabled(q, scope);
-    const rows = await this.outboxRows(q, scope, 'procurement.rfq_invited', `rfq:${rfqId}:invited:`);
+    const rows = await this.outboxRows(
+      q,
+      scope,
+      'procurement.rfq_invited',
+      `rfq:${rfqId}:invited:`,
+    );
     const notices = new Map<string, VendorEmailNotice>();
     for (const vendorId of vendorIds) {
       const prefix = `rfq:${rfqId}:invited:${vendorId}:`;

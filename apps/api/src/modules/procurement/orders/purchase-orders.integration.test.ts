@@ -407,9 +407,10 @@ async function portalUserOf(vendorId: string): Promise<string> {
     tenantId: scopeA.tenantId,
     idpOrgId: rows[0]!.id,
   });
-  const user = await ownerPool.query<{ email: string }>('SELECT email FROM app.users WHERE id = $1', [
-    userId,
-  ]);
+  const user = await ownerPool.query<{ email: string }>(
+    'SELECT email FROM app.users WHERE id = $1',
+    [userId],
+  );
   return user.rows[0]!.email;
 }
 
@@ -1639,7 +1640,9 @@ describe('vendor emails on a purchase order', () => {
     );
 
     expect(r.outcome).toBe('applied');
-    const amended = (await poOutboxOf(po.id)).filter((x) => x.template === 'procurement.po_amended');
+    const amended = (await poOutboxOf(po.id)).filter(
+      (x) => x.template === 'procurement.po_amended',
+    );
     expect(amended.map((x) => x.dedupe_key)).toEqual([
       `purchase_order:${po.id}:issued_email:2:user:${email}`,
     ]);
@@ -1656,14 +1659,16 @@ describe('vendor emails on a purchase order', () => {
       randomUUID(),
     );
     expect(r.outcome).toBe('pending_approval');
-    expect((await poOutboxOf(po.id)).filter((x) => x.template === 'procurement.po_amended')).toEqual(
-      [],
-    );
+    expect(
+      (await poOutboxOf(po.id)).filter((x) => x.template === 'procurement.po_amended'),
+    ).toEqual([]);
 
     await decide(U.acct, 'accountant', r.approvalRequestId!);
     await decide(U.fin, 'finance', r.approvalRequestId!);
 
-    const amended = (await poOutboxOf(po.id)).filter((x) => x.template === 'procurement.po_amended');
+    const amended = (await poOutboxOf(po.id)).filter(
+      (x) => x.template === 'procurement.po_amended',
+    );
     expect(amended.map((x) => x.dedupe_key)).toEqual([
       `purchase_order:${po.id}:issued_email:2:user:${email}`,
     ]);

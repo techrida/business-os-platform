@@ -3,12 +3,7 @@
 // Run: pnpm --filter @bos/api exec vitest run src/modules/procurement/vendor-recipients.integration.test.ts
 import 'reflect-metadata';
 
-import {
-  createParty,
-  createPortalUser,
-  createStaffUser,
-  createTenantWithEntity,
-} from '@bos/db';
+import { createParty, createPortalUser, createStaffUser, createTenantWithEntity } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';

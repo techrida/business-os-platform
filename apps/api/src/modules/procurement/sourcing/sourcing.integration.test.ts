@@ -985,9 +985,10 @@ async function portalUserOf(vendorId: string, status = 'active'): Promise<string
   if (status !== 'active') {
     await exec(scopeA, sql`UPDATE app.users SET status = ${status} WHERE id = ${userId}`);
   }
-  const user = await ownerPool.query<{ email: string }>('SELECT email FROM app.users WHERE id = $1', [
-    userId,
-  ]);
+  const user = await ownerPool.query<{ email: string }>(
+    'SELECT email FROM app.users WHERE id = $1',
+    [userId],
+  );
   return user.rows[0]!.email;
 }
 
@@ -1123,7 +1124,10 @@ describe('vendor emails on an RFQ', () => {
     expect(rows).toHaveLength(4);
     expect(rows.filter((r) => r.dedupe_key.includes(`:${later.toISOString()}:`))).toHaveLength(2);
     const read = await emailing.getRfq(rfq.id);
-    expect(read.vendors[0]!.emailNotice).toMatchObject({ recipientCount: 2, usedPrimaryContact: false });
+    expect(read.vendors[0]!.emailNotice).toMatchObject({
+      recipientCount: 2,
+      usedPrimaryContact: false,
+    });
     expect(read.vendors[0]!.emailNotice!.sentAt).not.toBeNull();
   });
 
