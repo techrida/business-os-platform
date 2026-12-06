@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest';
+
+import type { CoreConfig } from '../config/config';
+import { EventLoopWatchdog, type RunningWatchdog, startWatchdog } from './watchdog';
+
+// Only 'message' mode here: a kill-mode helper would end the test runner during the busy-wait (W4 starts one in
+// production mode and stops it before any blocking code runs).
+const TEST_OPTIONS = { beatMs: 10, checkMs: 100, strikes: 3, onStuck: 'message' } as const;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function messages(watchdog: RunningWatchdog): unknown[] {
+  const seen: unknown[] = [];
+  watchdog.thread.on('message', (message) => seen.push(message));
+  return seen;
+}
+
+describe('startWatchdog', () => {
+  it('reports a stuck event loop', async () => {
+    const watchdog = startWatchdog(TEST_OPTIONS);
+    const seen = messages(watchdog);
+    try {
+      await sleep(200);
+      const end = Date.now() + 800;
+      while (Date.now() < end) {
+        // Blocks the event loop: no beat, while the helper thread keeps looking.
+      }
+      for (let waited = 0; waited < 1_000 && !seen.includes('stuck'); waited += 50) await sleep(50);
+      expect(seen).toContain('stuck');
+    } finally {
+      await watchdog.stop();
+    }
+  });
+});
