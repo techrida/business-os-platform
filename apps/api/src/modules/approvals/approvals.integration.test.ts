@@ -3195,4 +3195,52 @@ describe('X-W04 groups, delegations and eligible names', () => {
       await admin.revokeDelegation(id);
     }
   });
+
+  it('N1 submit stores the names eligible per step, with how', async () => {
+    me = U.founder;
+    resetRoles();
+    const delegation = await admin.createDelegation({
+      fromUserId: U.acc,
+      toUserId: U.deputy,
+      startsAt: T0,
+      endsAt: at(1),
+      documentType: 'test_memo',
+      reason: 'Annual leave',
+    });
+    try {
+      const { requestId } = await submit();
+      me = U.founder;
+      const dto = await service.get(requestId);
+      const person = (userId: string, via: string) =>
+        expect.objectContaining({ userId, name: expect.any(String), via });
+      const snapshot = dto.eligibleSnapshot;
+      expect(snapshot?.capturedAt).toBe(T0.toISOString());
+      expect(snapshot?.steps.map((s) => s.seq)).toEqual([1, 2]);
+      const [first, second] = snapshot?.steps ?? [];
+      expect(first?.eligible).toHaveLength(3);
+      expect(first?.eligible).toEqual(
+        expect.arrayContaining([
+          person(U.acc, 'role'),
+          person(U.both, 'role'),
+          person(U.deputy, 'delegation'),
+        ]),
+      );
+      expect(second?.eligible).toHaveLength(2);
+      expect(second?.eligible).toEqual(
+        expect.arrayContaining([person(U.fin, 'role'), person(U.both, 'role')]),
+      );
+      for (const step of snapshot?.steps ?? []) {
+        for (const e of step.eligible) expect(e.name.length).toBeGreaterThan(0);
+      }
+      expect(second?.eligible.find((e) => e.userId === U.fin)?.name).toBe('Unnamed user');
+
+      me = U.requester;
+      grants = new Map<Permission, Scope>([['approvals.requests.read', 'all']]);
+      expect((await service.get(requestId)).eligibleSnapshot).toBeNull();
+    } finally {
+      me = U.founder;
+      grants = allGrants;
+      await admin.revokeDelegation(delegation.id);
+    }
+  });
 });
