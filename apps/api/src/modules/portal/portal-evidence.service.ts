@@ -11,23 +11,33 @@
 import type { Readable } from 'node:stream';
 
 import {
+  PortalAddEvidenceBodySchema,
   PortalEvidenceUploadStatusSchema,
   type CreateDocumentBody,
   type CustomerQuotationView,
   type DocumentVersionDto,
   type PortalEvidenceUploadStatus,
 } from '@bos/contracts';
-import { documents, documentVersions, scoped } from '@bos/db';
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { documents, documentVersions, quotations, quotationVersions, scoped } from '@bos/db';
+import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, desc, eq, isNull } from 'drizzle-orm';
 
 import { AuditService } from '../../platform/audit/audit.service';
 import type { Principal } from '../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
+import { withIdempotency } from '../../platform/db/idempotency';
 import { READ_ONLY, withTx, type TxScope } from '../../platform/db/tx';
 import { DocumentsService, toVersionDto } from '../../platform/documents/documents.service';
-import { EVIDENCE_OWNER_TYPE } from '../../platform/documents/evidence-document';
+import {
+  assertEvidenceDocument,
+  EVIDENCE_OWNER_TYPE,
+} from '../../platform/documents/evidence-document';
 import { NotifyService } from '../../platform/notify/notify.service';
+import { parseOr400 } from '../approvals/approvals.controller';
+import { requireIdempotencyKey } from '../customers/customers.types';
+import { readEvidenceState } from '../quotations/outcome/evidence-state';
+import { insertPortalEvidenceFiles } from '../quotations/outcome/portal-evidence-files';
+import { assertMayUpload, notifyEvidenceUploaded } from './portal-evidence.shared';
 import { notAnswerable } from './portal-respond.service';
 import { assertCustomerCaller, PortalCaller, PortalTxActor } from './portal.caller';
 import {
@@ -43,6 +53,11 @@ import {
 } from './portal.store';
 
 const notFound = () => new NotFoundException({ code: 'not_found', message: 'Quotation not found' });
+const notAccepted = () =>
+  new ConflictException({
+    code: 'quotation_not_accepted',
+    message: 'This quotation is not accepted yet',
+  });
 
 @Injectable()
 export class PortalEvidenceService {
@@ -170,12 +185,78 @@ export class PortalEvidenceService {
   }
 
   /** `POST :id/evidence`: a missing document after the acceptance, until staff confirm. 201 with the view. */
-  add(
-    _versionId: string,
-    _idempotencyKey: string | undefined,
-    _body: unknown,
+  async add(
+    versionId: string,
+    idempotencyKey: string | undefined,
+    body: unknown,
   ): Promise<CustomerQuotationView> {
-    throw new Error('not implemented');
+    const p = this.gate();
+    const key = requireIdempotencyKey(idempotencyKey);
+    const parsed = parseOr400(PortalAddEvidenceBodySchema, body);
+    assertMayUpload(p);
+    const scope = scopeOf(p);
+    const done = await withTx(this.db, scope, this.txActor.current(), (tx) =>
+      withIdempotency(
+        tx,
+        { command: 'portal.quotation.evidence', key, body: { id: versionId, ...parsed } },
+        async () => {
+          const head = await this.visibleHead(tx, p, versionId);
+          if (head.status !== 'accepted') throw notAccepted();
+          // The lock order of the outcome core's lockVersion, so this add is ordered against a staff confirmEvidence.
+          await tx
+            .select({ id: quotations.id })
+            .from(quotations)
+            .where(scoped(scope).where(quotations, eq(quotations.id, head.quotationId)))
+            .for('update');
+          await tx
+            .select({ id: quotationVersions.id })
+            .from(quotationVersions)
+            .where(scoped(scope).where(quotationVersions, eq(quotationVersions.id, versionId)))
+            .for('update');
+          const state = await readEvidenceState(tx, scope, versionId);
+          if (state === undefined) throw notAccepted();
+          if (state.status === 'confirmed') {
+            throw new ConflictException({
+              code: 'evidence_already_confirmed',
+              message: 'The evidence of this acceptance is already confirmed',
+            });
+          }
+          const documentIds = parsed.evidence.flatMap((e) => e.documentIds);
+          for (const id of documentIds) await assertEvidenceDocument(tx, scope, id, versionId);
+          await insertPortalEvidenceFiles(tx, scope, {
+            versionId,
+            uploadedBy: p.userId,
+            evidence: parsed.evidence,
+          });
+          await this.audit.record(tx, {
+            action: 'quotation.evidence_uploaded',
+            entityType: 'quotation_versions',
+            entityId: versionId,
+            before: null,
+            after: {
+              quotationId: head.quotationId,
+              evidence: parsed.evidence.map((e) => ({
+                kind: e.kind,
+                documentIds: e.documentIds,
+                reference: e.reference ?? null,
+                date: e.date ?? null,
+              })),
+            },
+          });
+          await notifyEvidenceUploaded(tx, this.notify, scope, {
+            versionId,
+            quotationId: head.quotationId,
+            number: head.number,
+            documentIds,
+          });
+          return { status: 201, response: { id: versionId } };
+        },
+      ),
+    );
+    // The notices were queued in the transaction; wake the drainer now that it committed.
+    if (!done.replayed) await this.notify.nudge();
+    // A fresh read, so a replay also answers today's view.
+    return this.portal.get(versionId);
   }
 
   /** The caller, checked before anything else: a customer principal with a party, or 403. */
