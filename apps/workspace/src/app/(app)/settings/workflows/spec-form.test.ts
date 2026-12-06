@@ -9,6 +9,7 @@ import {
   emptyRule,
   emptySpecForm,
   formToSpec,
+  headIssues,
   parseSpecJson,
   specToForm,
 } from './spec-form';
@@ -651,4 +652,24 @@ describe('advanced conditions and person steps', () => {
     if (!converted.ok) return;
     expect(formToSpec(converted.form)).toEqual({ ok: true, spec });
   });
+});
+
+describe('headIssues', () => {
+  it.each([
+    [
+      { mode: 'create' as const, name: '', key: '', documentType: '' },
+      {
+        name: 'Enter a name.',
+        key: 'Use lowercase letters, digits, _ . - (start with a letter, max 64).',
+        documentType: 'Choose a document type.',
+      },
+    ],
+    [{ mode: 'create' as const, name: 'Memo', key: 'memo', documentType: 'test_memo' }, {}],
+    [{ mode: 'version' as const, name: '', key: '', documentType: 'test_memo' }, {}],
+  ])(
+    'headIssues names the empty name, a bad key and a missing document type: %j',
+    (row, expected) => {
+      expect(headIssues(row)).toEqual(expected);
+    },
+  );
 });
