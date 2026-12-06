@@ -67,7 +67,11 @@ export function createShift(session: Session, body: CreateShiftBody): Promise<Sh
   return call(session, '/v1/attendance/shifts', ShiftDtoSchema, json('POST', body));
 }
 
-export function updateShift(session: Session, id: string, body: UpdateShiftBody): Promise<ShiftDto> {
+export function updateShift(
+  session: Session,
+  id: string,
+  body: UpdateShiftBody,
+): Promise<ShiftDto> {
   return call(session, `/v1/attendance/shifts/${seg(id)}`, ShiftDtoSchema, json('PATCH', body));
 }
 

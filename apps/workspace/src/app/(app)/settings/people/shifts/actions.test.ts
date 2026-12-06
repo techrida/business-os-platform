@@ -18,9 +18,8 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/api-attendance-shifts', () => api);
 
-const { createShiftAction, createShiftAssignmentAction, retireShiftAction } = await import(
-  './actions'
-);
+const { createShiftAction, createShiftAssignmentAction, retireShiftAction } =
+  await import('./actions');
 const { IDLE } = await import('../../action-state');
 
 const ID = '11111111-1111-4111-8111-111111111111';

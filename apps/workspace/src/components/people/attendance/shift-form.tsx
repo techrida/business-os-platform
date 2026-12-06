@@ -50,7 +50,9 @@ export function ShiftForm({ shift, onDone }: ShiftFormProps): React.JSX.Element 
   const text = (name: string, own: string | undefined, fallback: string): string =>
     kept[name] ?? own ?? fallback;
   const minutes = (name: MinuteName, fallback: string): string =>
-    kept[name] ?? (shift?.[name] === undefined || shift[name] === null ? undefined : String(shift[name])) ?? fallback;
+    kept[name] ??
+    (shift?.[name] === undefined || shift[name] === null ? undefined : String(shift[name])) ??
+    fallback;
 
   const minuteField = (
     name: MinuteName,

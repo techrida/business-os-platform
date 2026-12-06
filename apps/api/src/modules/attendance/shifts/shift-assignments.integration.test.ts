@@ -187,7 +187,12 @@ describe('shift assignments', () => {
       effectiveFrom: '2027-03-15',
     });
     await expect(
-      assignments.create({ employeeId: e1, shiftId: s.id, weekdays: [1], effectiveFrom: '2027-03-15' }),
+      assignments.create({
+        employeeId: e1,
+        shiftId: s.id,
+        weekdays: [1],
+        effectiveFrom: '2027-03-15',
+      }),
     ).rejects.toMatchObject(refused('assignment_overlap'));
     const tuesday = await assignments.create({
       employeeId: e1,
@@ -231,7 +236,11 @@ describe('shift assignments', () => {
   });
 
   it("A4 shiftOn reads the person's own shift, else the entity default, else nothing", async () => {
-    const d = await shifts.create({ ...day(unique('Default')), startTime: '08:00', endTime: '16:00' });
+    const d = await shifts.create({
+      ...day(unique('Default')),
+      startTime: '08:00',
+      endTime: '16:00',
+    });
     const n = await shifts.create({ ...day(unique('Own')), startTime: '10:00', endTime: '18:00' });
     await assignments.create({
       employeeId: null,
@@ -309,7 +318,10 @@ describe('shift assignments', () => {
       effectiveTo: '2026-12-07',
     });
     await emptyQueue();
-    await assignments.update(row.id, { expectedVersion: 1, assignment: { effectiveFrom: '2026-12-04' } });
+    await assignments.update(row.id, {
+      expectedVersion: 1,
+      assignment: { effectiveFrom: '2026-12-04' },
+    });
     expect(await queued(e2)).toEqual(['04', '05', '06', '07'].map((d) => `2026-12-${d}:shift`));
     await emptyQueue();
     await shifts.update(s.id, { expectedVersion: 1, shift: { graceInMinutes: 15 } });

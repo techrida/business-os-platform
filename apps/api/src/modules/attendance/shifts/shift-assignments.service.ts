@@ -72,7 +72,11 @@ export class ShiftAssignmentsService {
   ) {}
 
   /** Rows with the shift name and the employee, defaults first, newest start first. */
-  private async select(tx: DbTransaction, scope: TxScope, extra?: SQL): Promise<AssignmentJoined[]> {
+  private async select(
+    tx: DbTransaction,
+    scope: TxScope,
+    extra?: SQL,
+  ): Promise<AssignmentJoined[]> {
     return await tx
       .select({
         a: shiftAssignments,

@@ -39,7 +39,10 @@ test('create a shift and assign it to everyone', async ({ browser, baseURL }) =>
     await shiftDialog.getByRole('button', { name: 'Save' }).click();
     const shifts = page.getByRole('table', { name: 'Shifts' });
     await expect(
-      shifts.getByRole('row').filter({ hasText: name }).filter({ hasText: '22:00–06:00 (next day)' }),
+      shifts
+        .getByRole('row')
+        .filter({ hasText: name })
+        .filter({ hasText: '22:00–06:00 (next day)' }),
     ).toBeVisible();
 
     await page.getByRole('button', { name: 'Assign shift' }).click();

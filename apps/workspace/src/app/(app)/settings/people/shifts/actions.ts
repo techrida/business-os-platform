@@ -65,7 +65,8 @@ function shiftIssues(issues: z.ZodError['issues'], fields: Record<string, string
     const key = String(issue.path[0] ?? '');
     if (key === '' || fieldErrors[key]) continue;
     if (key === 'name') fieldErrors[key] = 'Enter a name of up to 120 characters.';
-    else if (key === 'startTime' || key === 'endTime') fieldErrors[key] = 'Enter a time like 09:00.';
+    else if (key === 'startTime' || key === 'endTime')
+      fieldErrors[key] = 'Enter a time like 09:00.';
     else if (MINUTE_FIELDS.includes(key)) fieldErrors[key] = 'Enter whole minutes from 0 to 1440.';
   }
   return { ...fail('Check the highlighted fields.', fields), fieldErrors };

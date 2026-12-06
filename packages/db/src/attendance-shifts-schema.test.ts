@@ -234,7 +234,9 @@ describe('shifts and shift_assignments (0400)', () => {
       code: '23514',
       constraint: 'shifts_times_check',
     });
-    await expect(insertShift(w, { start: '22:00', end: '06:00', crosses: false })).rejects.toMatchObject({
+    await expect(
+      insertShift(w, { start: '22:00', end: '06:00', crosses: false }),
+    ).rejects.toMatchObject({
       code: '23514',
       constraint: 'shifts_times_check',
     });

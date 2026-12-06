@@ -1,10 +1,7 @@
 // C1: the shift bodies refuse bad times, empty weekdays and extra keys (P7 unit H19).
 import { describe, expect, it } from 'vitest';
 
-import {
-  CreateShiftAssignmentBodySchema,
-  CreateShiftBodySchema,
-} from './attendance-shifts.js';
+import { CreateShiftAssignmentBodySchema, CreateShiftBodySchema } from './attendance-shifts.js';
 
 const day = (name: string) => ({
   name,

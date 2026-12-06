@@ -278,7 +278,11 @@ export class ShiftsService {
     return row;
   }
 
-  private async assignmentsQueue(tx: DbTransaction, scope: TxScope, shiftId: string): Promise<void> {
+  private async assignmentsQueue(
+    tx: DbTransaction,
+    scope: TxScope,
+    shiftId: string,
+  ): Promise<void> {
     const rows = await tx
       .select()
       .from(shiftAssignments)

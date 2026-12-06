@@ -56,8 +56,8 @@ export default async function ShiftsSettingsPage(): Promise<React.JSX.Element> {
           <SectionError message={shifts.message} />
         ) : shifts.data.length === 0 ? (
           <EmptyState title="No shifts yet" headingLevel={3}>
-            Create the first shift. Until a person has a shift, attendance shows &quot;No shift&quot;
-            for their days.
+            Create the first shift. Until a person has a shift, attendance shows &quot;No
+            shift&quot; for their days.
           </EmptyState>
         ) : (
           <Table caption="Shifts">
@@ -86,7 +86,9 @@ export default async function ShiftsSettingsPage(): Promise<React.JSX.Element> {
                   <Td>{formatMinutes(s.fullDayMinutes)}</Td>
                   <Td>{formatMinutes(s.halfDayMinutes)}</Td>
                   <Td>
-                    {s.overtimeAfterMinutes === null ? 'None' : formatMinutes(s.overtimeAfterMinutes)}
+                    {s.overtimeAfterMinutes === null
+                      ? 'None'
+                      : formatMinutes(s.overtimeAfterMinutes)}
                   </Td>
                   <Td>
                     <Badge tone={s.status === 'active' ? 'success' : 'neutral'}>

@@ -126,7 +126,12 @@ export function AssignmentForm({
           const id = `${ASSIGNMENT_FORM_ID}-day-${iso}`;
           return (
             <span key={iso} className={styles.weekday}>
-              <Checkbox id={id} name="weekdays" value={String(iso)} defaultChecked={ticked.includes(iso)} />
+              <Checkbox
+                id={id}
+                name="weekdays"
+                value={String(iso)}
+                defaultChecked={ticked.includes(iso)}
+              />
               <label htmlFor={id}>{WEEKDAY_LABELS[iso]}</label>
             </span>
           );

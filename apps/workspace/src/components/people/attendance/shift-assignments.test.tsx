@@ -76,11 +76,13 @@ describe('ShiftAssignments', () => {
     await mounted.unmount();
 
     mounted = await mountForm(<ShiftAssignments assignments={[]} shifts={[]} employees={[]} />);
-    const assign = [...mounted.container.querySelectorAll('button')].find(
-      (b) => b.textContent?.includes('Assign shift'),
+    const assign = [...mounted.container.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Assign shift'),
     );
     expect(assign, mounted.container.innerHTML).toBeDefined();
-    expect(assign?.getAttribute('aria-disabled') === 'true' || assign?.disabled === true).toBe(true);
+    expect(assign?.getAttribute('aria-disabled') === 'true' || assign?.disabled === true).toBe(
+      true,
+    );
     expect(mounted.container.textContent).toContain('No one has a shift yet');
   });
 });
