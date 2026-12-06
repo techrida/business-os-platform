@@ -178,7 +178,7 @@ export default async function CustomerStatementPage({
   const { id } = await params;
   const here = `/receivables/customers/${id}`;
   const session = await requireStaffSession(here);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
 
   // A person without ar.read is told so without the page fetching anything for them.
   // The live grants decide (Settings > Access), not the role defaults.
@@ -232,6 +232,7 @@ export default async function CustomerStatementPage({
   const [advance, customer] = await Promise.all([advanceRequest, customerRequest]);
   const customerName = customer?.legalName ?? 'Customer details unavailable';
 
+  const numberSystems = await numberSystemsRead;
   return (
     <Page>
       <Breadcrumb items={[{ label: 'Receivables', href: AGING }, { label: customerName }]} />

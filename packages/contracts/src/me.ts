@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { AccessLevelSchema, AccessScopeSchema } from './access-model.js';
 import { PermissionSchema } from './authz.js';
+import { BrandingSchema } from './images.js';
 
 /** Same shape the API accepts for `x-request-id` (see the API correlation middleware). */
 export const CorrelationIdSchema = z.string().regex(/^[A-Za-z0-9-]{8,64}$/);
@@ -87,3 +88,15 @@ export function dropUnknownGrants(body: unknown): { body: unknown; dropped: stri
     ? { body, dropped }
     : { body: { ...body, permissions: kept }, dropped };
 }
+
+/**
+ * Response body of `GET /v1/shell`: what the signed-in workspace frame needs, in one read.
+ * `display` is the body of `GET /v1/settings/display` for an active staff caller and null for anyone else; the
+ * reader checks its shape, so a display field added later never fails the whole read.
+ */
+export const ShellResponseSchema = z.object({
+  me: MeResponseSchema,
+  branding: BrandingSchema,
+  display: z.unknown(),
+});
+export type ShellResponse = z.infer<typeof ShellResponseSchema>;

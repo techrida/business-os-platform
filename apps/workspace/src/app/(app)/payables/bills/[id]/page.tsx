@@ -225,7 +225,7 @@ export default async function BillPage({
   const justCreated = searchParams !== undefined && (await searchParams).created === '1';
   const here = `/payables/bills/${id}`;
   const session = await requireStaffSession(here);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
 
   let bill: VendorBill;
   try {
@@ -330,6 +330,7 @@ export default async function BillPage({
         ),
     },
   ];
+  const numberSystems = await numberSystemsRead;
   const totals: Fact[] = [
     { key: 'net', label: 'Net', value: poMoney(bill.netTotal, bill.currency, numberSystems) },
     { key: 'vat', label: 'VAT', value: poMoney(bill.vatTotal, bill.currency, numberSystems) },

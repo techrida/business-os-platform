@@ -45,7 +45,7 @@ const ACTIVITY_SUBJECT_READS = [
 
 export default async function OverviewPage() {
   const session = await requireStaffSession('/');
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
   // Every read stands alone: one that fails or is refused leaves out its own card, never shows a zero.
   const [
     inbox,
@@ -93,6 +93,7 @@ export default async function OverviewPage() {
       ? customers.value.total
       : null;
 
+  const numberSystems = await numberSystemsRead;
   return (
     <Page>
       <PageHeader

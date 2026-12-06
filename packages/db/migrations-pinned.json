@@ -137,6 +137,7 @@
   "0238_verification_case_withdrawn.sql": "5e43ef198fcff164a17c63a0ab8f20c5ebc28bbc2ce96511d27fb356a219fec9",
   "0239_portal_avatar_permission.sql": "840eb35267fbb1a45a4f62d367c13542b2b296775fb9950c09acaabe2cc2913e",
   "0300_tenant_rls_helpers.sql": "8f764f8b3b20c2db73d6075e9fd87fc466e8f8e514d6a0c2270b91891eba0bc5",
+  "0301_domain_events.sql": "bcc4cecd2be067d42926ef638aa658051832cbca15b73e8aca1b768ad499faf1",
   "0316_platform_founder_permissions.sql": "de88df90ae07225dd9cb718a9bfb7da4d2e1d05b468d65bfa7e9c976e8da8e2f",
   "0355_people_role_grants.sql": "ac83c2653b44b1d87751dadb1b74d4d0a9144bbd9f7cdbd1051d85758e9fbef3"
 }
