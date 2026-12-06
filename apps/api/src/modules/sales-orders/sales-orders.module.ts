@@ -20,6 +20,7 @@ import { SalesOrdersCaller } from './sales-orders.caller';
 import { SalesOrdersController } from './sales-orders.controller';
 import { SalesOrdersService } from './sales-orders.service';
 import { SalesOrderCommentSubject } from './sales-order.comment-subject';
+import { SALES_ORDER_SEARCH } from './sales-order.search-provider';
 import { BillableTimeController } from './time-billing/billable-time.controller';
 import { BillableTimeService } from './time-billing/billable-time.service';
 import { BillingRatesController } from './time-billing/rates.controller';
