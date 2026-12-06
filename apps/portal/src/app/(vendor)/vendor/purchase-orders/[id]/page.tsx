@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 
@@ -10,6 +12,8 @@ import { getSession } from '@/lib/session';
 
 import { isUuid, loadVendor } from '../../load';
 
+import { AcknowledgementSection } from './acknowledgement-section';
+
 export const dynamic = 'force-dynamic';
 
 /**
@@ -19,8 +23,15 @@ export const dynamic = 'force-dynamic';
  * the onboarding view like the bills page: if that read fails the link is hidden and the order
  * still shows.
  */
-export default async function PurchaseOrderPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function PurchaseOrderPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ answered?: string | string[] }>;
+}) {
   const { id } = await params;
+  const { answered } = await searchParams;
   if (!isUuid(id)) notFound();
   const here = `/vendor/purchase-orders/${id}`;
 
@@ -44,6 +55,14 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
         <Link href="/vendor/purchase-orders">← Your purchase orders</Link>
       </p>
       <PurchaseOrderView view={result.data} display={await display} capability={capability} />
+      <AcknowledgementSection
+        view={result.data}
+        capability={capability}
+        display={await display}
+        idempotencyKey={randomUUID()}
+        answered={answered === '1'}
+      />
     </main>
   );
 }
+
