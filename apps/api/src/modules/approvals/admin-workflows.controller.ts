@@ -108,7 +108,12 @@ export class AdminWorkflowsController {
   @Get('facts')
   @Can('approvals.definitions.read')
   facts(): ApprovalFactsResponse {
-    throw new Error('not implemented');
+    // A copy, so each read-only list becomes the plain array the response type names.
+    return {
+      facts: Object.fromEntries(
+        Object.entries(APPROVAL_FACTS).map(([documentType, list]) => [documentType, [...list]]),
+      ),
+    };
   }
 
   @Get()
