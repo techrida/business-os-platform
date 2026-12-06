@@ -200,4 +200,8 @@ describe('0866_document_templates_default_rows on real Postgres', () => {
     expect(e4).toHaveLength(1);
     expect(e4[0]).toMatchObject({ name: 'Own default', layout: 'ledger', is_default: true });
   });
+
+  it('is idempotent', () => {
+    expect(again).toHaveLength(after.length);
+  });
 });
