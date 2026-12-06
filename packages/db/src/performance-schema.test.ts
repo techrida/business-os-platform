@@ -243,4 +243,36 @@ describe('performance tables (0430)', () => {
     const rls = await checkRls(owner);
     expect(rls, describeRlsViolations(rls)).toEqual([]);
   });
+
+  it('D3 a published version cannot be changed or deleted', async () => {
+    const w = await newWorld();
+    const versionId = await insertVersion(w, await insertTemplate(w));
+    const update = (c: PoolClient) =>
+      c.query(`UPDATE app.performance_template_versions SET spec = $2 WHERE id = $1`, [
+        versionId,
+        JSON.stringify({ ...SPEC, goalsEnabled: false }),
+      ]);
+    await expect(inTx(w.scope, update)).resolves.toBeDefined();
+    await expect(
+      inTx(w.scope, (c) =>
+        c.query(
+          `UPDATE app.performance_template_versions
+              SET status = 'published', published_at = now(), published_by = $2 WHERE id = $1`,
+          [versionId, w.userId],
+        ),
+      ),
+    ).resolves.toBeDefined();
+    const immutable = { code: '23514', constraint: 'performance_template_versions_immutable_check' };
+    await expect(inTx(w.scope, update)).rejects.toMatchObject(immutable);
+    await expect(
+      inTx(w.scope, (c) =>
+        c.query(`DELETE FROM app.performance_template_versions WHERE id = $1`, [versionId]),
+      ),
+    ).rejects.toMatchObject(immutable);
+    await expect(inTx(w.scope, update, owner)).rejects.toMatchObject(immutable);
+    const { rows } = await owner.query<{ allowed: boolean }>(
+      `SELECT has_function_privilege('public', 'app.performance_template_versions_guard()', 'execute') AS allowed`,
+    );
+    expect(rows[0]?.allowed).toBe(false);
+  });
 });
