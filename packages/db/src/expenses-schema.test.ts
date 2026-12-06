@@ -254,9 +254,9 @@ describe('expense tables on a migrated database', () => {
 describe('expense claim rules', () => {
   it('D3 claim amounts and lines keep their rules', async () => {
     const s = await seed();
-    await expect(claim(s, { total_npr: '100.00', reimbursable_npr: '200.00' })).rejects.toMatchObject(
-      { code: '23514', constraint: 'expense_claims_amounts_check' },
-    );
+    await expect(
+      claim(s, { total_npr: '100.00', reimbursable_npr: '200.00' }),
+    ).rejects.toMatchObject({ code: '23514', constraint: 'expense_claims_amounts_check' });
     await expect(
       claim(s, { total_npr: '100.00', reimbursable_npr: '100.00', payable_npr: '50.00' }),
     ).rejects.toMatchObject({ code: '23514', constraint: 'expense_claims_amounts_check' });
@@ -269,7 +269,10 @@ describe('expense claim rules', () => {
     });
     await expect(
       line(s, claimId, categoryId, { payment_method: 'company_paid', reimbursable: true }),
-    ).rejects.toMatchObject({ code: '23514', constraint: 'expense_claim_lines_company_paid_check' });
+    ).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'expense_claim_lines_company_paid_check',
+    });
     await expect(line(s, claimId, categoryId, { tax_amount: '150.00' })).rejects.toMatchObject({
       code: '23514',
       constraint: 'expense_claim_lines_amount_check',
