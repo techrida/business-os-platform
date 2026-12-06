@@ -150,6 +150,37 @@ export function quoteCountVerdict(i: {
   };
 }
 
+/** The audit action written when the three-quote exemption let a recommendation through (S06). */
+export const QUOTE_EXEMPTION_ACTION = 'procurement.rfq.quote_exemption_applied';
+
+export interface QuoteExemption {
+  /** The quote minimum to apply: 1 when the recommended total is within the exemption, else `minQuotes`. */
+  minQuotesApplied: number;
+  /** True when the exemption is what lets this recommendation through (fewer quotes than `minQuotes`). */
+  exemptionApplied: boolean;
+}
+
+/**
+ * US-405 (4), SUP-D5: a recommended total in NPR at or below `exemptBelowNpr` needs one quotation only.
+ * `exemptBelowNpr` null means no exemption. Pure; the amounts are decimal strings.
+ */
+export function quoteExemption(i: {
+  count: number;
+  minQuotes: number;
+  recommendedTotalNpr: string;
+  exemptBelowNpr: string | null;
+}): QuoteExemption {
+  throw new Error('not implemented');
+}
+
+/** US-404 (2): an emergency request needs a vendor rationale; true when it is missing. */
+export function emergencyRationaleMissing(i: {
+  isEmergency: boolean;
+  emergencyVendorRationale: string | undefined;
+}): boolean {
+  throw new Error('not implemented');
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Quotation deadline (F1-Q47)
 // ---------------------------------------------------------------------------------------------------------------
