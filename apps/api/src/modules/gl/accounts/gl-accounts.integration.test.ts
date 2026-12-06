@@ -724,3 +724,110 @@ describe('roles and links', () => {
     });
   });
 });
+
+describe('changes wait for a second person', () => {
+  it('stores a change and applies it when another Finance person approves', async () => {
+    const w = await newWorld();
+    notify.notifyUser.mockClear();
+    const change = await pendingCreate(w);
+    expect(change).toMatchObject({
+      kind: 'account_create',
+      status: 'pending_approval',
+      summary: 'Add account 1500 Fixed assets',
+      requestedBy: w.finance1,
+      appliedAt: null,
+      version: 1,
+    });
+    expect(change.approvalRequestId).not.toBeNull();
+    expect(await count(w, 'gl_accounts')).toBe(0);
+    expect(await auditCount(w, 'gl.config_change.requested', change.id)).toBe(1);
+    const listed = await controller.listChanges({ status: 'pending_approval' }, response());
+    expect(listed.map((c) => c.id)).toEqual([change.id]);
+
+    await decide(w, w.finance2!, change.approvalRequestId!, 'approve');
+    expect(await count(w, 'gl_accounts')).toBe(1);
+    const row = await changeRow(change.id);
+    expect(row.status).toBe('applied');
+    expect(row.applied_at).not.toBeNull();
+    expect(await auditCount(w, 'gl.config_change.applied', change.id)).toBe(1);
+    const notices = notify.notifyUser.mock.calls
+      .map((call) => (call as unknown[])[1] as { userId: string; title: string; dedupeKey: string })
+      .filter((n) => n.dedupeKey === `gl.config_change:${change.id}:decided`);
+    expect(notices).toEqual([
+      expect.objectContaining({
+        userId: w.finance1,
+        title: 'Chart change approved',
+        link: '/accounting/accounts',
+      }),
+    ]);
+  });
+
+  it('does not let the requester approve their own change', async () => {
+    const w = await newWorld();
+    const change = await pendingCreate(w);
+    const refused = await httpErrorOf(() =>
+      decide(w, w.finance1, change.approvalRequestId!, 'approve'),
+    );
+    expect(refused.getStatus()).toBe(403);
+    expect((await changeRow(change.id)).status).toBe('pending_approval');
+    expect(await count(w, 'gl_accounts')).toBe(0);
+  });
+
+  it('rejects a change without applying it', async () => {
+    const w = await newWorld();
+    notify.notifyUser.mockClear();
+    const change = await pendingCreate(w);
+    await decide(w, w.finance2!, change.approvalRequestId!, 'reject');
+    expect((await changeRow(change.id)).status).toBe('rejected');
+    expect(await count(w, 'gl_accounts')).toBe(0);
+    const titles = notify.notifyUser.mock.calls
+      .map((call) => (call as unknown[])[1] as { title: string; dedupeKey: string })
+      .filter((n) => n.dedupeKey === `gl.config_change:${change.id}:decided`)
+      .map((n) => n.title);
+    expect(titles).toEqual(['Chart change rejected']);
+  });
+
+  it('lets only the requester withdraw a pending change', async () => {
+    const w = await newWorld();
+    const change = await pendingCreate(w);
+    as(w, w.finance2!);
+    const refused = await httpErrorOf(() =>
+      controller.withdraw(change.id, key(), { expectedVersion: 1 }),
+    );
+    expect(refused.getStatus()).toBe(403);
+    expect(bodyOf(refused)).toMatchObject({ code: 'forbidden', reason: 'not_requester' });
+
+    as(w, w.finance1);
+    const withdrawn = await controller.withdraw(change.id, key(), { expectedVersion: 1 });
+    expect(withdrawn).toMatchObject({ status: 'withdrawn', version: 2 });
+    const { rows } = await ownerPool.query<{ status: string }>(
+      'SELECT status FROM app.approval_requests WHERE id = $1',
+      [change.approvalRequestId],
+    );
+    expect(rows[0]?.status).toBe('cancelled');
+  });
+
+  it('refuses a change no other person can approve and writes nothing', async () => {
+    const w = await newWorld({ onlyFinance1: true });
+    await setBooks(w, 'live');
+    as(w, w.finance1);
+    const replayKey = key();
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const refused = await httpErrorOf(() =>
+        controller.create(replayKey, account({ code: '1500' }), response()),
+      );
+      expect(refused.getStatus()).toBe(422);
+      expect(bodyOf(refused)).toMatchObject({
+        code: 'NO_ELIGIBLE_APPROVER',
+        message: 'This change cannot be sent for approval: no other Finance person can approve it',
+      });
+    }
+    expect(await count(w, 'gl_config_changes')).toBe(0);
+    expect(await count(w, 'gl_accounts')).toBe(0);
+    const { rows } = await ownerPool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM app.idempotency_keys WHERE tenant_id = $1 AND command = 'gl_account.create'`,
+      [w.scope.tenantId],
+    );
+    expect(rows[0]!.n).toBe(0);
+  });
+});
