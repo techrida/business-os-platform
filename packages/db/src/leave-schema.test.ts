@@ -275,3 +275,44 @@ describe('D3 the ledger refuses updates, deletes and wrong signs', () => {
     });
   });
 });
+
+describe('D4 rules and years cannot overlap; dates and keys are checked', () => {
+  it('refuses overlapping rules and years, a bad key, an empty year and a closed year with no close time', async () => {
+    const s = await newEntity();
+    const insertRule = (from: string) =>
+      inTx(app, s, (c) =>
+        c.query(
+          `INSERT INTO app.leave_type_policies (tenant_id, organization_id, leave_type_id, effective_from, created_by)
+           VALUES ($1, $2, $3, $4::date, $5)`,
+          [s.tenantId, s.organizationId, s.typeId, from, s.userId],
+        ),
+      );
+    await insertRule('2026-01-01');
+    await expect(insertRule('2026-06-01')).rejects.toMatchObject({
+      code: '23P01',
+      constraint: 'leave_type_policies_no_overlap',
+    });
+
+    await insertYear(s, '2082/83', '2025-07-17', '2026-07-16');
+    await expect(insertYear(s, '2083/84', '2026-07-16', '2027-07-16')).rejects.toMatchObject({
+      code: '23P01',
+      constraint: 'leave_years_no_overlap',
+    });
+
+    await expect(
+      inTx(app, s, (c) =>
+        c.query(
+          `INSERT INTO app.leave_types (tenant_id, organization_id, key, name) VALUES ($1, $2, 'Annual', 'Annual')`,
+          [s.tenantId, s.organizationId],
+        ),
+      ),
+    ).rejects.toMatchObject({ code: '23514', constraint: 'leave_types_key_check' });
+    await expect(insertYear(s, 'empty', '2030-01-01', '2030-01-01')).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'leave_years_dates_check',
+    });
+    await expect(
+      insertYear(s, 'closed', '2031-01-01', '2031-12-31', { status: 'closed' }),
+    ).rejects.toMatchObject({ code: '23514', constraint: 'leave_years_closed_check' });
+  });
+});
