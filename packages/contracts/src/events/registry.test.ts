@@ -26,4 +26,14 @@ describe('domain event registry', () => {
     expect(DOMAIN_EVENT_TYPES).toHaveLength(ALL.length);
     for (const d of ALL) expect(DOMAIN_EVENTS[d.type]).toBe(d);
   });
+
+  it('names every type as entity.verb in lower case', () => {
+    for (const d of ALL) {
+      expect(d.type).toMatch(/^[a-z][a-z_]*(\.[a-z][a-z_]*)+$/);
+      expect(Number.isInteger(d.version) && d.version >= 1, d.type).toBe(true);
+      expect(d.description, d.type).not.toBe('');
+      expect(d.entityType, d.type).not.toBe('');
+    }
+    expect(DOMAIN_EVENT_TYPES).toContain('approval.decided');
+  });
 });
