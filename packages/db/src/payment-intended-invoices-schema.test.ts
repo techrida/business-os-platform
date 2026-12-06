@@ -155,8 +155,8 @@ describe('0870_payment_intended_invoices and src/schema/payment-intended-invoice
       'payment_intended_invoices_tenant_org_invoice_idx (tenant_id,organization_id,invoice_id)',
     ]);
     expect(SQL_TEXT).toContain("SELECT audit.attach('app.payment_intended_invoices');");
-    expect(SQL_TEXT.trimEnd().endsWith("SELECT app.enable_tenant_rls('app.payment_intended_invoices');")).toBe(
-      true,
-    );
+    expect(
+      SQL_TEXT.trimEnd().endsWith("SELECT app.enable_tenant_rls('app.payment_intended_invoices');"),
+    ).toBe(true);
   });
 });

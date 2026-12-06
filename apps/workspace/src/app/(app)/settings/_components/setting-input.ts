@@ -131,7 +131,11 @@ function parseTypedField(key: SettingKey, input: SettingFieldValue): SettingInpu
         }
         out[kind] = result.rows;
       }
-      return validateAgainstSchema(key, { goods: out.goods, service: out.service, mixed: out.mixed });
+      return validateAgainstSchema(key, {
+        goods: out.goods,
+        service: out.service,
+        mixed: out.mixed,
+      });
     }
     case 'fx.max_rate_age_days':
     case 'quotation.validity_days': {

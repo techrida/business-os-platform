@@ -945,7 +945,12 @@ describe('quotation approval: payment term snapshot (C18)', () => {
     const [term] = await read((tx) =>
       tx
         .insert(paymentTerms)
-        .values({ tenantId: f.tenantId, code: `NET15-${randomUUID().slice(0, 8)}`, name: 'Net 15', netDays: 15 })
+        .values({
+          tenantId: f.tenantId,
+          code: `NET15-${randomUUID().slice(0, 8)}`,
+          name: 'Net 15',
+          netDays: 15,
+        })
         .returning({ id: paymentTerms.id, code: paymentTerms.code }),
     );
     const created = await drafting.create(
@@ -980,7 +985,10 @@ describe('quotation approval: payment term snapshot (C18)', () => {
   it('submit freezes the payment term on the version', async () => {
     const d = await draftWithTerm();
     const [term] = await read((tx) =>
-      tx.select({ code: paymentTerms.code }).from(paymentTerms).where(eq(paymentTerms.id, d.termId)),
+      tx
+        .select({ code: paymentTerms.code })
+        .from(paymentTerms)
+        .where(eq(paymentTerms.id, d.termId)),
     );
     const expected = { id: d.termId, code: term!.code, name: 'Net 15', netDays: 15 };
     const dto = await submit(d, d.rowVersion);

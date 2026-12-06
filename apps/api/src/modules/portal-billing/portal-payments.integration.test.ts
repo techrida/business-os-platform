@@ -344,9 +344,10 @@ async function sharedOf(paymentId: string): Promise<boolean> {
 }
 
 async function emailOf(userId: string): Promise<string> {
-  const { rows } = await pool.query<{ email: string }>('SELECT email FROM app.users WHERE id = $1', [
-    userId,
-  ]);
+  const { rows } = await pool.query<{ email: string }>(
+    'SELECT email FROM app.users WHERE id = $1',
+    [userId],
+  );
   return rows[0]!.email;
 }
 
@@ -716,7 +717,10 @@ describe('payment decision notices (C18)', () => {
       expect.objectContaining({
         toEmail: await emailOf(w.me.userId),
         template: 'payment.rejected',
-        data: expect.objectContaining({ reason: 'Slip unreadable', linkPath: '/payments/' }),
+        data: expect.objectContaining({
+          reason: 'Slip unreadable',
+          linkPath: '/payments/',
+        }) as unknown,
         dedupeKey: `payment.rejected.email:${id}`,
       }),
     );
@@ -768,7 +772,7 @@ describe('payment decision notices (C18)', () => {
     expect(paymentNotify.notifyEmail).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
-        data: expect.objectContaining({ reason: 'Slip unreadable' }),
+        data: expect.objectContaining({ reason: 'Slip unreadable' }) as unknown,
         dedupeKey: `payment.rejected.email:${id}`,
       }),
     );

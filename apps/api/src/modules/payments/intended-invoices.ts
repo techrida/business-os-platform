@@ -95,7 +95,5 @@ export async function intendedInvoicesOf(
       ),
     )
     .orderBy(asc(invoices.number));
-  return rows
-    .map((r) => ({ id: r.id, number: r.number ?? '' }))
-    .filter((r) => r.number !== '');
+  return rows.map((r) => ({ id: r.id, number: r.number ?? '' })).filter((r) => r.number !== '');
 }

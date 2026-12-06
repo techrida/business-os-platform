@@ -149,7 +149,10 @@ describe('submitPaymentAction submit', () => {
     for (const v of [inv1, inv1, 'not-a-uuid']) ticked.append('intendedInvoiceId', v);
     fetchMock.mockResolvedValueOnce(json({ id: ID }, 201));
     await redirectOf(submitPaymentAction({ key: IDEM }, ticked));
-    expect(JSON.parse(callOf(fetchMock).init.body as string).intendedInvoiceIds).toEqual([inv1]);
+    const sentBody = JSON.parse(callOf(fetchMock).init.body as string) as {
+      intendedInvoiceIds: unknown;
+    };
+    expect(sentBody.intendedInvoiceIds).toEqual([inv1]);
     fetchMock.mockResolvedValueOnce(
       json({ error: { code: 'intended_invoice_not_found', details: { invoiceIds: [inv1] } } }, 400),
     );

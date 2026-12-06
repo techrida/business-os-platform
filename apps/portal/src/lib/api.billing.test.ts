@@ -208,7 +208,10 @@ describe('payments', () => {
 
   it('reads every page for the filtered list, at most ten', async () => {
     const page = (n: number) =>
-      Array.from({ length: n }, (_, i) => ({ ...row, id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}` }));
+      Array.from({ length: n }, (_, i) => ({
+        ...row,
+        id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+      }));
     fetchMock.mockResolvedValueOnce(counted(page(100), '150'));
     fetchMock.mockResolvedValueOnce(counted(page(50), '150'));
     expect(await listPortalPayments(session)).toHaveLength(150);

@@ -95,8 +95,9 @@ async function inTx<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
 }
 
 async function seedEntity(c: PoolClient, code: keyof typeof entities): Promise<void> {
-  const tenant = (await c.query<{ id: string }>('INSERT INTO app.tenants DEFAULT VALUES RETURNING id'))
-    .rows[0]!.id;
+  const tenant = (
+    await c.query<{ id: string }>('INSERT INTO app.tenants DEFAULT VALUES RETURNING id')
+  ).rows[0]!.id;
   const org = await c.query<{ id: string }>(
     `INSERT INTO app.organizations (tenant_id, code, name, legal_name)
      VALUES ($1, $2, $2, $2 || ' Ltd') RETURNING id`,

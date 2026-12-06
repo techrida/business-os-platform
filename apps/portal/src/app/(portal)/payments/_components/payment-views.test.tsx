@@ -17,8 +17,8 @@ vi.mock('next/link', () => ({
     <a href={href}>{children}</a>
   ),
 }));
-const listPortalPaymentsPage = vi.fn();
-const listPortalPayments = vi.fn();
+const listPortalPaymentsPage = vi.fn<(...args: unknown[]) => unknown>();
+const listPortalPayments = vi.fn<(...args: unknown[]) => unknown>();
 vi.mock('@/lib/api.billing', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api.billing')>()),
   listPortalPaymentsPage: (...args: unknown[]) => listPortalPaymentsPage(...args),
@@ -192,9 +192,7 @@ describe('PaymentsPage', () => {
 
   it('pages the unfiltered list', async () => {
     listPortalPaymentsPage.mockResolvedValue({ items: [row()], total: 60 });
-    const html = renderToStaticMarkup(
-      await PaymentsPage({ searchParams: Promise.resolve({}) }),
-    );
+    const html = renderToStaticMarkup(await PaymentsPage({ searchParams: Promise.resolve({}) }));
     expect(html).toContain('Payment pages');
     expect(html).toContain('href="/payments?page=2"');
     expect(listPortalPayments).not.toHaveBeenCalled();

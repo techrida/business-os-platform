@@ -292,7 +292,9 @@ const paymentsOf = (customerId: string) =>
     tx
       .select({ id: payments.id })
       .from(payments)
-      .where(and(eq(payments.tenantId, h.scopeA.tenantId), eq(payments.customerPartyId, customerId))),
+      .where(
+        and(eq(payments.tenantId, h.scopeA.tenantId), eq(payments.customerPartyId, customerId)),
+      ),
   );
 
 const intendedRows = (paymentId: string) =>

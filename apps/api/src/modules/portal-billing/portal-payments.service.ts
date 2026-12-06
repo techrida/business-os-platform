@@ -66,9 +66,7 @@ export class PortalPaymentsService {
    * One page of the caller's own payments, newest first, and the number of all of them. Empty outside the tenant's
    * default entity. Both reads run in one read-only tenant transaction (R-07).
    */
-  async list(
-    query: PortalListQuery,
-  ): Promise<{ rows: PortalPaymentListItem[]; total: number }> {
+  async list(query: PortalListQuery): Promise<{ rows: PortalPaymentListItem[]; total: number }> {
     const p = this.customer();
     return withTx(
       this.db,

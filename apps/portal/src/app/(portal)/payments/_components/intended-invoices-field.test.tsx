@@ -35,8 +35,18 @@ afterEach(async () => {
 });
 
 const OPTIONS: IntendedInvoiceOption[] = [
-  { id: '11111111-1111-4111-8111-111111111111', number: 'INV-1', currency: 'NPR', openAmount: '100.00' },
-  { id: '22222222-2222-4222-8222-222222222222', number: 'INV-2', currency: 'NPR', openAmount: '250.00' },
+  {
+    id: '11111111-1111-4111-8111-111111111111',
+    number: 'INV-1',
+    currency: 'NPR',
+    openAmount: '100.00',
+  },
+  {
+    id: '22222222-2222-4222-8222-222222222222',
+    number: 'INV-2',
+    currency: 'NPR',
+    openAmount: '250.00',
+  },
 ];
 const money = (amount: string, currency: string) => `${currency} ${amount}`;
 

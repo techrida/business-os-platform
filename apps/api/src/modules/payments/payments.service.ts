@@ -816,7 +816,10 @@ export class PaymentsService {
       before: { status: row.status },
       after: { status: updated.status, number: updated.number, openItemId: item.id },
     });
-    await notifyPaymentDecision(tx, scope, this.notify, { paymentId: row.id, decision: 'verified' });
+    await notifyPaymentDecision(tx, scope, this.notify, {
+      paymentId: row.id,
+      decision: 'verified',
+    });
     return this.toDto(tx, scope, updated);
   }
 

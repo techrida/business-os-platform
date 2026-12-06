@@ -108,7 +108,10 @@ describe('C18 payment contracts', () => {
 
   it('portal list query defaults to page 1 of 25 and refuses bad values', () => {
     expect(PortalListQuerySchema.parse({})).toEqual({ page: 1, limit: 25 });
-    expect(PortalListQuerySchema.parse({ page: '2', limit: '100' })).toEqual({ page: 2, limit: 100 });
+    expect(PortalListQuerySchema.parse({ page: '2', limit: '100' })).toEqual({
+      page: 2,
+      limit: 100,
+    });
     expect(PortalListQuerySchema.safeParse({ limit: '101' }).success).toBe(false);
     expect(PortalListQuerySchema.safeParse({ page: '0' }).success).toBe(false);
     expect(PortalListQuerySchema.safeParse({ offset: '0' }).success).toBe(false);
