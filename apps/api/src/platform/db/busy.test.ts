@@ -19,4 +19,12 @@ describe('dbBusyKindOf', () => {
     expect(dbBusyKindOf(new Error('wrapped', { cause: timeout }))).toBe('unreachable');
     expect(DB_BUSY_RETRY_AFTER_SECONDS.unreachable).toBe(5);
   });
+
+  it.each(['57P01', '08006', '08003', 'ECONNRESET'])(
+    'a connection lost mid-transaction is not busy (%s)',
+    (code) => {
+      // The commit may have happened; "try again" could run a write twice.
+      expect(dbBusyKindOf(coded(code))).toBeUndefined();
+    },
+  );
 });
