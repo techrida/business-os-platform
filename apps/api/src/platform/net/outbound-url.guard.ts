@@ -41,6 +41,13 @@ BLOCKED.addAddress('::1', 'ipv6');
 BLOCKED.addSubnet('fc00::', 7, 'ipv6');
 BLOCKED.addSubnet('fe80::', 10, 'ipv6');
 BLOCKED.addSubnet('ff00::', 8, 'ipv6');
+// IPv6 forms that carry or reach an IPv4 address (IPv4-compatible, NAT64, 6to4), the old site-local range, and the
+// documentation range: none is a public host a webhook may live on.
+BLOCKED.addSubnet('::', 96, 'ipv6');
+BLOCKED.addSubnet('64:ff9b::', 96, 'ipv6');
+BLOCKED.addSubnet('2002::', 16, 'ipv6');
+BLOCKED.addSubnet('fec0::', 10, 'ipv6');
+BLOCKED.addSubnet('2001:db8::', 32, 'ipv6');
 
 /** True for an IP address (no brackets) inside one of the non-public ranges. False for anything else. */
 export function isNonPublicAddress(address: string): boolean {
@@ -81,7 +88,8 @@ export async function resolvePublicHttpsUrl(
   const [first] = list;
   if (first === undefined) throw refused('the host did not resolve');
   // One private address refuses the whole name: a resolver that answers with several could hand out either.
-  if (list.some((entry) => isNonPublicAddress(entry.address)))
+  // An answer that is not an IP address is refused too: fail closed.
+  if (list.some((entry) => isIP(entry.address) === 0 || isNonPublicAddress(entry.address)))
     throw refused('the host resolves to a non-public address');
   return { hostname, address: first.address };
 }
