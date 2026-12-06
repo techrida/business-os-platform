@@ -55,3 +55,19 @@ describe('RemoveContactDialog (C31)', () => {
     expect(blocked(removeButton())).toBe(false);
   });
 });
+
+describe('RemindersOptOutSwitch (C31)', () => {
+  it('the opt-out form asks for a reason only when ticked', async () => {
+    mounted = await mountForm(
+      <RemindersOptOutSwitch customerId={CUSTOMER} customerVersion={2} optOut={false} reason={null} />,
+    );
+    const root = mounted.container;
+    expect(root.querySelector('[name="reason"]')).toBeNull();
+    const box = [...root.querySelectorAll('label')]
+      .find((l) => l.textContent?.includes('Do not send automatic reminders'))
+      ?.querySelector('button[role="checkbox"]');
+    await click(box ?? null);
+    expect(root.querySelector('[name="reason"]')).not.toBeNull();
+    expect(root.textContent).toContain('Reason');
+  });
+});
