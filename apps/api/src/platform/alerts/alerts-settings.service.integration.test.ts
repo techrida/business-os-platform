@@ -78,7 +78,7 @@ async function orgName(scope: TxScope): Promise<string> {
   return rows[0]?.name ?? '';
 }
 
-function stored(scope: TxScope, key: SettingKey) {
+function stored<K extends SettingKey>(scope: TxScope, key: K) {
   return withTx(db, scope, actor, (tx) => readSettingAt(tx, scope, key));
 }
 
