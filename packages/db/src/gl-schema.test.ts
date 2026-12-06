@@ -242,4 +242,16 @@ describe('0520_gl_core, 0521_gl_core_rules and src/schema/gl.ts', () => {
       /CREATE CONSTRAINT TRIGGER "journals_has_lines" AFTER INSERT ON "app"\."journals"\nDEFERRABLE INITIALLY DEFERRED\n/,
     );
   });
+
+  it('declares each rule trigger of 0521 and no SECURITY DEFINER', () => {
+    for (const name of [
+      'gl_accounts_guard',
+      'journals_period_guard',
+      'journal_lines_same_transaction',
+      'journal_lines_account_match',
+    ]) {
+      expect(SQL_TEXT).toContain(`CREATE TRIGGER "${name}"`);
+    }
+    expect(SQL_TEXT).not.toContain('SECURITY DEFINER');
+  });
 });
