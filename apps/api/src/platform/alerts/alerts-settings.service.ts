@@ -50,6 +50,9 @@ export const ALERTS_TEST_CANNOT_OPEN =
   'The saved webhook cannot be opened. Enter it again and save.';
 export const ALERTS_TEST_NOT_PUBLIC =
   'The saved webhook address does not lead to a public server over https. Enter another one.';
+/** The test went to the server's BOS_ALERTS_DISCORD_WEBHOOK_URL (nothing is saved here) and the guard refused it. */
+export const ALERTS_TEST_SERVER_NOT_PUBLIC =
+  'The webhook set on the server does not lead to a public server over https. Save a webhook here to use instead.';
 export const ALERTS_TEST_UNREACHABLE = 'Discord could not be reached. Try again in a moment.';
 export const ALERTS_TEST_CONTENT =
   'Test alert from Business OS. If you can read this, alerts reach this channel.';
@@ -220,7 +223,7 @@ export class AlertSettingsService {
         });
       } catch (caught) {
         if (caught instanceof OutboundUrlRefusedError) {
-          error = ALERTS_TEST_NOT_PUBLIC;
+          error = sealed === '' ? ALERTS_TEST_SERVER_NOT_PUBLIC : ALERTS_TEST_NOT_PUBLIC;
         } else if (
           caught instanceof DiscordSendError &&
           caught.message.startsWith(DISCORD_ANSWERED)
