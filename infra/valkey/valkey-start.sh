@@ -55,7 +55,8 @@ fi
 # INFO: ioredis sends it for its ready check, and it is in @dangerous. SCRIPT FLUSH and KILL and FUNCTION take no key,
 # so a key pattern cannot keep one app from wiping another's loaded scripts. SCRIPT DEBUG SYNC blocks the whole server.
 # SCAN, RANDOMKEY and DBSIZE show every app's key names or count; no app needs them (BullMQ pages with HSCAN and SSCAN).
-rights='nocommands +@all -@dangerous +info -script|flush -script|kill -script|debug -function -scan -randomkey -dbsize'
+# CLIENT TRACKING (broadcast mode) sends other apps' changed key names, PUBSUB lists every channel; no app uses either.
+rights='nocommands +@all -@dangerous +info -script|flush -script|kill -script|debug -function -scan -randomkey -dbsize -client|tracking -pubsub'
 conf=$(
   printf '%s\n' "requirepass $pw"
   if [ "$role" = main ]; then
