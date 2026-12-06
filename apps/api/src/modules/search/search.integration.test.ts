@@ -288,3 +288,24 @@ describe('reach and permissions', () => {
     ]);
   });
 });
+
+describe('minimum length and staff only', () => {
+  it('under two characters is refused', async () => {
+    expect(await refusal(() => controller.search({ q: 'a' }))).toEqual({
+      status: 400,
+      code: 'search_too_short',
+    });
+    expect(await refusal(() => controller.search({ q: ' a ' }))).toEqual({
+      status: 400,
+      code: 'search_too_short',
+    });
+  });
+
+  it('a portal user is refused', async () => {
+    acting.orgKind = 'customer';
+    expect(await refusal(() => service.search({ q: 'acme', limit: 5 }))).toEqual({
+      status: 403,
+      code: 'forbidden',
+    });
+  });
+});
