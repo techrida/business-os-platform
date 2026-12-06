@@ -288,3 +288,67 @@ describe('AuditService.list order=desc', () => {
     expect(execute).toHaveBeenCalledTimes(NEWEST_FIRST_MAX_PAGES);
   });
 });
+
+describe('AuditService.listWithApprovalTypes (P7, H01; R-13)', () => {
+  const R1 = '55555555-5555-4555-8555-555555555555';
+  const scope = { tenantId: TENANT, organizationId: TENANT };
+  const row = {
+    id: '1',
+    tenant_id: TENANT,
+    organization_id: TENANT,
+    chain_month: '2026-11-01',
+    seq: '1',
+    occurred_at: '2026-11-08T10:00:00.000001Z',
+    actor_kind: 'system',
+    actor_id: 'system:test',
+    action: 'x.y',
+    entity_type: 'approval_steps',
+    entity_id: '1',
+    before: null,
+    after: { request_id: R1 },
+    meta: null,
+    before_text: null,
+    after_text: `{"request_id": "${R1}"}`,
+    meta_text: null,
+    ip: null,
+    user_agent: null,
+    correlation_id: 'c',
+    prev_hash: Buffer.from('00', 'hex'),
+    hash: Buffer.from('ab', 'hex'),
+  };
+
+  /** A Db whose transaction hands out `tx`; the pool's own execute must not be used. */
+  function fakeTxDb(rows: unknown[]) {
+    const tx = {
+      execute: vi.fn().mockResolvedValue({ rows }),
+      select: vi.fn(() => ({
+        from: () => ({ where: () => Promise.resolve([{ id: R1, documentType: 'quotation' }]) }),
+      })),
+    };
+    const db = {
+      execute: vi.fn(),
+      transaction: vi.fn((fn: (t: unknown) => Promise<unknown>) => fn(tx)),
+    };
+    return { tx, db };
+  }
+
+  it('reads the page and its approval types on the same read-only transaction', async () => {
+    const { tx, db } = fakeTxDb([row]);
+    const result = await new AuditService(db as unknown as Db).listWithApprovalTypes(scope, { limit: 10 });
+    expect(result.items.map((e) => e.entityType)).toEqual(['approval_steps']);
+    expect(result.approvalTypes).toEqual(new Map([[R1, 'quotation']]));
+    expect(db.transaction).toHaveBeenCalledTimes(1);
+    expect(db.execute).not.toHaveBeenCalled();
+    // The withTx settings statement, then the page read; the approval lookup on the same handle.
+    expect(tx.execute).toHaveBeenCalledTimes(2);
+    expect(tx.select).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs no approval query for a page without approval-linked rows', async () => {
+    const { tx, db } = fakeTxDb([{ ...row, entity_type: 'memo' }]);
+    const result = await new AuditService(db as unknown as Db).listWithApprovalTypes(scope, { limit: 10 });
+    expect(result.approvalTypes.size).toBe(0);
+    expect(tx.select).not.toHaveBeenCalled();
+    expect(db.transaction).toHaveBeenCalledTimes(1);
+  });
+});

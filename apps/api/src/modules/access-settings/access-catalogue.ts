@@ -23,6 +23,7 @@ import {
   type RoleKey,
   SOD_PERMISSIONS,
   type StaffAssignmentRule,
+  type StepSpec,
   type WorkflowSpec,
 } from '@bos/contracts';
 
@@ -1602,6 +1603,12 @@ export const CHANGE_REQUEST_DOCUMENT_TYPE = 'change_request';
 export const UAT_WAIVER_DOCUMENT_TYPE = 'uat_waiver';
 export const PROJECT_CANCELLATION_DOCUMENT_TYPE = 'project_cancellation';
 export const TIMESHEET_ENTRY_DOCUMENT_TYPE = 'timesheet_entry';
+// P7 People (H01; plan names/people/keys.md section 8). Each subject file imports these; none declares them again.
+export const LEAVE_REQUEST_DOCUMENT_TYPE = 'leave_request';
+export const ATTENDANCE_CORRECTION_DOCUMENT_TYPE = 'attendance_correction';
+export const EXPENSE_CLAIM_DOCUMENT_TYPE = 'expense_claim';
+export const TRAVEL_ADVANCE_DOCUMENT_TYPE = 'travel_advance';
+export const PAYROLL_PERIOD_REOPEN_DOCUMENT_TYPE = 'payroll_period_reopen';
 
 const MANAGEMENT_ABOVE = P5_MANAGEMENT_THRESHOLD_NPR;
 const FOUNDER_ABOVE = P5_FOUNDER_THRESHOLD_NPR;
@@ -1806,6 +1813,188 @@ export const P5_WORKFLOW_SEEDS: readonly P5WorkflowSeed[] = [
     key: TIMESHEET_ENTRY_DOCUMENT_TYPE,
     name: 'Timesheet entry',
     spec: TIMESHEET_ENTRY_WORKFLOW_SPEC,
+  },
+];
+
+/**
+ * P7 People: the first step of every People route. The approver is the employee's line manager from the reporting
+ * line (the `lineManagerUserId` fact, H03); with none, or when it is an SoD person, the Operations Head, then
+ * Management.
+ */
+export const PEOPLE_LINE_MANAGER_STEP: StepSpec = {
+  id: 'line_manager',
+  kind: 'fact_user',
+  fact: 'lineManagerUserId',
+  fallbackRoles: ['operations_head', 'management'],
+  reason: 'Line manager approval',
+};
+
+const PEOPLE_SLA: WorkflowSpec['sla'] = {
+  remindAfterHours: 24,
+  escalateAfterHours: 72,
+  escalateTo: { role: 'management' },
+};
+
+/** Leave request (H12, migration 0436). Facts: lineManagerUserId, days, paid. */
+export const LEAVE_REQUEST_WORKFLOW_SPEC: WorkflowSpec = {
+  documentType: LEAVE_REQUEST_DOCUMENT_TYPE,
+  steps: [
+    PEOPLE_LINE_MANAGER_STEP,
+    { id: 'hr', kind: 'role', role: 'hr', reason: 'HR checks the balance and the leave rules' },
+  ],
+  rules: [],
+  distinctApprovers: false,
+  sla: PEOPLE_SLA,
+};
+
+/** Attendance correction (H22, migration 0466). Facts: lineManagerUserId, lockedPeriod. */
+export const ATTENDANCE_CORRECTION_WORKFLOW_SPEC: WorkflowSpec = {
+  documentType: ATTENDANCE_CORRECTION_DOCUMENT_TYPE,
+  steps: [
+    PEOPLE_LINE_MANAGER_STEP,
+    { id: 'hr', kind: 'role', role: 'hr', reason: 'HR applies the correction' },
+  ],
+  rules: [
+    {
+      id: 'management',
+      when: { field: 'lockedPeriod', op: 'eq', value: true },
+      add: {
+        id: 'management',
+        kind: 'role',
+        role: 'management',
+        reason: 'Management approval because the attendance period is locked',
+      },
+      position: 'end',
+      reason: 'The correction is for a locked attendance period',
+    },
+  ],
+  distinctApprovers: false,
+  sla: PEOPLE_SLA,
+};
+
+/** The two band rules shared by expense claims and travel advances. Facts: band (bandFor), overPolicy. */
+const PEOPLE_EXPENSE_BAND_RULES: WorkflowSpec['rules'] = [
+  {
+    id: 'management',
+    when: {
+      any: [
+        { field: 'band', op: 'in', value: ['management', 'founder'] },
+        { field: 'overPolicy', op: 'eq', value: true },
+      ],
+    },
+    add: {
+      id: 'management',
+      kind: 'role',
+      role: 'management',
+      reason:
+        'Management approval because the amount is above the Management band or over a policy limit',
+    },
+    position: 'end',
+    reason: 'NPR {amountNpr} is above the Management band, or a line is over a policy limit',
+  },
+  {
+    id: 'founder',
+    when: { field: 'band', op: 'eq', value: 'founder' },
+    add: {
+      id: 'founder',
+      kind: 'role',
+      role: 'founder',
+      reason: 'Founder approval because the amount is above the Founder band',
+    },
+    position: 'end',
+    reason: 'NPR {amountNpr} is above the Founder band',
+  },
+];
+
+/** Expense claim (H15, migration 0441). Facts: lineManagerUserId, amountNpr, band, overPolicy. */
+export const EXPENSE_CLAIM_WORKFLOW_SPEC: WorkflowSpec = {
+  documentType: EXPENSE_CLAIM_DOCUMENT_TYPE,
+  steps: [
+    PEOPLE_LINE_MANAGER_STEP,
+    { id: 'accountant', kind: 'role', role: 'accountant', reason: 'The Accountant checks the receipts' },
+    { id: 'finance', kind: 'role', role: 'finance', reason: 'Finance accepts the payable' },
+  ],
+  rules: PEOPLE_EXPENSE_BAND_RULES,
+  distinctApprovers: true,
+  sla: PEOPLE_SLA,
+};
+
+/** Travel advance (H16, migration 0451). Facts: lineManagerUserId, amountNpr, band, overPolicy. */
+export const TRAVEL_ADVANCE_WORKFLOW_SPEC: WorkflowSpec = {
+  documentType: TRAVEL_ADVANCE_DOCUMENT_TYPE,
+  steps: [
+    PEOPLE_LINE_MANAGER_STEP,
+    { id: 'accountant', kind: 'role', role: 'accountant', reason: 'The Accountant checks the request' },
+    { id: 'finance', kind: 'role', role: 'finance', reason: 'Finance accepts the advance' },
+  ],
+  rules: PEOPLE_EXPENSE_BAND_RULES,
+  distinctApprovers: true,
+  sla: PEOPLE_SLA,
+};
+
+/** Payroll period reopening (H22, migration 0466). Fact: scope. */
+export const PAYROLL_PERIOD_REOPEN_WORKFLOW_SPEC: WorkflowSpec = {
+  documentType: PAYROLL_PERIOD_REOPEN_DOCUMENT_TYPE,
+  steps: [
+    {
+      id: 'finance',
+      kind: 'role',
+      role: 'finance',
+      reason: 'Finance confirms the payroll run has not used the register',
+    },
+    {
+      id: 'management',
+      kind: 'role',
+      role: 'management',
+      reason: 'Management approves reopening a locked period',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: PEOPLE_SLA,
+};
+
+/**
+ * Version 2 of the timesheet route (H08, migration 0415, only where the published spec still equals version 1):
+ * stage 1 is the employee's line manager from the reporting line instead of the department head.
+ */
+export const TIMESHEET_ENTRY_WORKFLOW_SPEC_V2: WorkflowSpec = {
+  documentType: TIMESHEET_ENTRY_DOCUMENT_TYPE,
+  steps: [
+    {
+      id: 'line_manager',
+      kind: 'fact_user',
+      fact: 'lineManagerUserId',
+      fallbackRoles: ['operations_head', 'management'],
+      reason: 'Line manager approval: the reporting line of the employee',
+    },
+    {
+      id: 'project_manager',
+      kind: 'fact_user',
+      fact: 'projectManagerUserId',
+      fallbackRoles: ['operations_head', 'management'],
+      reason: 'Project Manager approval of time logged on the project',
+    },
+  ],
+  rules: [],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'operations_head' } },
+};
+
+/** The People workflows a migration seeds per entity (each published by the unit named on its spec). */
+export const P7_PEOPLE_WORKFLOW_SEEDS: readonly P5WorkflowSeed[] = [
+  { key: LEAVE_REQUEST_DOCUMENT_TYPE, name: 'Leave request', spec: LEAVE_REQUEST_WORKFLOW_SPEC },
+  {
+    key: ATTENDANCE_CORRECTION_DOCUMENT_TYPE,
+    name: 'Attendance correction',
+    spec: ATTENDANCE_CORRECTION_WORKFLOW_SPEC,
+  },
+  { key: EXPENSE_CLAIM_DOCUMENT_TYPE, name: 'Expense claim', spec: EXPENSE_CLAIM_WORKFLOW_SPEC },
+  { key: TRAVEL_ADVANCE_DOCUMENT_TYPE, name: 'Travel advance', spec: TRAVEL_ADVANCE_WORKFLOW_SPEC },
+  {
+    key: PAYROLL_PERIOD_REOPEN_DOCUMENT_TYPE,
+    name: 'Payroll period reopening',
+    spec: PAYROLL_PERIOD_REOPEN_WORKFLOW_SPEC,
   },
 ];
 
