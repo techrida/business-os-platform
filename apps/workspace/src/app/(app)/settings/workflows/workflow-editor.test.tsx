@@ -321,3 +321,24 @@ it('opens the timesheet route with its person step and fallback roles in the for
   expect(html).toContain('<option value="projectManagerUserId" selected="">Project manager</option>');
   expect(html).toContain('Fallback role 2');
 });
+
+it('adds a condition to a rule and posts an all group', async () => {
+  const { container, posted } = await mountEditor(amountRoute);
+  await click(
+    [...container.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Add condition')) ??
+      null,
+  );
+  const label = [...container.querySelectorAll('label')].filter(
+    (l) => l.textContent?.trim() === 'Amount',
+  )[1];
+  const input = label ? container.querySelector(`#${CSS.escape(label.htmlFor)}`) : null;
+  if (!(input instanceof HTMLInputElement)) throw new Error('Missing the second Amount box');
+  await selectAll(input);
+  await typeKeys(input, '5000');
+  expect(posted().rules[0]!.when).toEqual({
+    all: [
+      { field: 'amountNpr', op: 'gt', value: '100' },
+      { field: 'amountNpr', op: 'gt', value: '5000' },
+    ],
+  });
+});
