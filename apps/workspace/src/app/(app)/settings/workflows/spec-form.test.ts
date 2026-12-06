@@ -583,4 +583,43 @@ describe('advanced conditions and person steps', () => {
       issues: ['rules[1].when.value: Enter an amount with up to two decimal places.'],
     });
   });
+
+  it('a person step and an ordered fallback list round-trip, also as a rule step', () => {
+    const spec = WorkflowSpecSchema.parse({
+      documentType: 'timesheet_entry',
+      steps: [
+        {
+          id: 'head',
+          kind: 'department_head',
+          fallbackRoles: ['operations_head', 'management'],
+          reason: 'Head',
+        },
+      ],
+      rules: [
+        {
+          id: 'big',
+          when: { field: 'hours', op: 'gt', value: '40' },
+          add: {
+            id: 'pm',
+            kind: 'fact_user',
+            fact: 'projectManagerUserId',
+            fallbackRoles: ['management'],
+            reason: 'PM',
+          },
+          reason: 'Long week',
+        },
+      ],
+    });
+    const converted = specToForm(spec);
+    if (!converted.ok) throw new Error(converted.reasons.join('; '));
+    expect(converted.form.steps[0]).toEqual({
+      id: 'head',
+      kind: 'department_head',
+      target: 'operations_head',
+      fallbackRoles: ['operations_head', 'management'],
+      reason: 'Head',
+    });
+    expect(converted.form.rules[0]!.step.fact).toBe('projectManagerUserId');
+    expect(formToSpec(converted.form)).toEqual({ ok: true, spec });
+  });
 });
