@@ -149,7 +149,11 @@ describe('StockReconcileSweeper', () => {
     const tampered = await spied.sweep(FIXED);
     expect(tampered.mismatches).toBeGreaterThanOrEqual(1);
     expect(await mismatchAudits()).toContainEqual({
-      meta: expect.objectContaining({ expected: '3.0000', found: '4.0000', kind: 'quantity' }),
+      meta: expect.objectContaining({
+        expected: '3.0000',
+        found: '4.0000',
+        kind: 'quantity',
+      }) as Record<string, unknown>,
     });
     expect(notifyRole).toHaveBeenCalledWith(
       expect.anything(),

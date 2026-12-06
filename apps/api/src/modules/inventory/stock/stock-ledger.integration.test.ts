@@ -449,7 +449,9 @@ describe('race', () => {
     const results = await Promise.allSettled([issue(item, '1'), issue(item, '1')]);
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
     const rejected = results.find((r) => r.status === 'rejected');
-    expect(await failure(Promise.reject(rejected?.reason))).toMatchObject({
+    const reason: unknown = rejected?.reason;
+    const error = reason instanceof Error ? reason : new Error(String(reason));
+    expect(await failure(Promise.reject(error))).toMatchObject({
       code: 'stock_insufficient',
     });
     expect((await balance(item, places.main))?.quantity).toBe('0.0000');

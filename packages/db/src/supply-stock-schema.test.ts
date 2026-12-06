@@ -577,7 +577,7 @@ describe('the same movement key cannot post twice, with or without a batch', () 
     await expect(insertMovement(w, batched)).rejects.toMatchObject(dup);
 
     await expect(insertMovement(w, { ...plain, reverses: first.id })).resolves.toMatchObject({
-      id: expect.any(String),
+      id: expect.any(String) as string,
     });
   });
 });
