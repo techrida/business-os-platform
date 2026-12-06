@@ -23,7 +23,12 @@ import { AlertRuleEvaluator } from './alert-rules';
 import { ALERTS_TICK_EVERY_MS } from './alerts.constants';
 import { AlertsMetrics, OpsGauges } from './alerts.metrics';
 import { AlertsService } from './alerts.service';
-import { type AlertsStore, DATABASE_SIZE_SERIES, fileStoreSizeSeries } from './alerts.store';
+import {
+  type AlertsStore,
+  DATABASE_SIZE_SERIES,
+  fileStoreSizeSeries,
+  type RestoreDrillLast,
+} from './alerts.store';
 import type { DiscordSender } from './discord.sender';
 import type { QueueCounts, QueueCountsSource } from './queue-counts';
 
@@ -32,6 +37,7 @@ function fakeStore() {
   const claims = new Set<string>();
   const since = new Map<string, number>();
   const samples = new Map<string, Map<number, number>>();
+  const drill: { last: RestoreDrillLast | null } = { last: null };
   const store = {
     claimOccurrence: (tenantId: string, key: string) => {
       const k = `${tenantId}:${key}`;
@@ -53,7 +59,7 @@ function fakeStore() {
       return Promise.resolve();
     },
     backupLastSuccess: () => Promise.resolve(null),
-    restoreDrillLast: () => Promise.resolve(null),
+    restoreDrillLast: () => Promise.resolve(drill.last),
     recordSizeSample: (series: string, day: number, bytes: number) => {
       const days = samples.get(series) ?? new Map<number, number>();
       if (!days.has(day)) days.set(day, bytes);
@@ -70,7 +76,7 @@ function fakeStore() {
     },
     onApplicationShutdown: () => undefined,
   };
-  return { since, samples, store: store as unknown as AlertsStore };
+  return { since, samples, drill, store: store as unknown as AlertsStore };
 }
 
 /** A fixed tick time that is never the first of a month, so the monthly size report stays out of the counts. */
@@ -204,6 +210,26 @@ describe('AlertRuleEvaluator.tick', () => {
     );
     const second = await tick(NOW);
     expect(second.sent).toBe(0);
+  });
+
+  it('a failed drill result alerts on the next tick', async () => {
+    const a = await newTenant();
+    const url = await storeWebhook(a);
+    const at = Math.floor(NOW.getTime() / 1000) - 60;
+    shared.drill.last = { result: 'fail', at, step: 'restore' };
+    try {
+      const { tick, sentTo } = build();
+      await tick(NOW);
+      const drillSends = sentTo(url).filter((call) =>
+        call[1].content.startsWith('[restore_drill.failed]'),
+      );
+      expect(drillSends).toHaveLength(1);
+      expect(drillSends[0]?.[1].content).toMatch(
+        /^\[restore_drill\.failed\] The restore drill failed at step restore/,
+      );
+    } finally {
+      shared.drill.last = null;
+    }
   });
 
   it('each tenant hears only about its own emails', async () => {
