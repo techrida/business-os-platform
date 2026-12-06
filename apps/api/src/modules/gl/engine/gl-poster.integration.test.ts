@@ -627,3 +627,83 @@ describe('replay posts once', () => {
     expect(await journalsOf(w, fresh)).toHaveLength(1);
   });
 });
+
+describe('accounts, rounding and balance', () => {
+  it('a difference within tolerance posts a rounding line; beyond it is UNBALANCED', async () => {
+    const w = await newWorld();
+    await seedRuleSet(w, STANDARD_RULES);
+    const within = await recordV2(w, testEvent(w, {}, ['113.03', '100.00', '13.00']));
+    expect(await poster.postOne(w.scope, within)).toBe('posted');
+    const [journal] = await journalsOf(w, within);
+    expect(journal?.totalNpr).toBe('113.03');
+    const lines = await linesOf(w, journal!.id);
+    expect(lines.at(-1)).toMatchObject({
+      glAccountId: w.accounts.rounding,
+      componentKey: 'rounding',
+      amount: '0.00',
+      debitNpr: '0.00',
+      creditNpr: '0.03',
+    });
+
+    const beyond = await recordV2(w, testEvent(w, {}, ['113.10', '100.00', '13.00']));
+    expect(await poster.postOne(w.scope, beyond)).toBe('exception');
+    expect((await exceptionsOf(w, beyond))[0]).toMatchObject({
+      code: 'UNBALANCED',
+      detail: { eventType: TEST_EVENT, differenceNpr: '0.10' },
+    });
+  });
+
+  it('a role with no account, a missing link and a retired account are NO_ACCOUNT', async () => {
+    const noRole = await newWorld();
+    await seedRuleSet(noRole, [
+      ...STANDARD_RULES.slice(0, 2),
+      roleRule(C3, 1, 'credit', 'vat_input'),
+    ]);
+    const e1 = await recordV2(noRole, testEvent(noRole));
+    expect(await poster.postOne(noRole.scope, e1)).toBe('exception');
+    expect((await exceptionsOf(noRole, e1))[0]?.detail).toMatchObject({
+      componentKey: C3,
+      roleKey: 'vat_input',
+    });
+
+    const noLink = await newWorld();
+    await seedRuleSet(noLink, [
+      ...STANDARD_RULES.slice(0, 2),
+      { componentKey: C3, lineNo: 1, side: 'credit', accountSource: 'link', linkPurpose: 'bank' },
+    ]);
+    const bank = randomUUID();
+    const linked = testEvent(noLink);
+    linked.components[2] = {
+      ...linked.components[2]!,
+      link: { ownerType: 'company_bank_account', ownerId: bank },
+    };
+    const e2 = await recordV2(noLink, linked);
+    expect(await poster.postOne(noLink.scope, e2)).toBe('exception');
+    expect((await exceptionsOf(noLink, e2))[0]?.detail).toMatchObject({
+      componentKey: C3,
+      linkPurpose: 'bank',
+      ownerType: 'company_bank_account',
+      ownerId: bank,
+    });
+
+    const retired = await newWorld();
+    const old = await insertAccount(retired, '2300', {
+      type: 'liability',
+      normalSide: 'credit',
+      status: 'retired',
+      retiredAt: new Date(),
+    });
+    await seedRuleSet(retired, [
+      ...STANDARD_RULES.slice(0, 2),
+      { componentKey: C3, lineNo: 1, side: 'credit', accountSource: 'fixed', glAccountId: old },
+    ]);
+    const e3 = await recordV2(retired, testEvent(retired));
+    expect(await poster.postOne(retired.scope, e3)).toBe('exception');
+    expect((await exceptionsOf(retired, e3))[0]?.detail).toMatchObject({
+      componentKey: C3,
+      glAccountId: old,
+    });
+  });
+});
+
+const PAYOUT = 'finance.employee_payout.confirmed';
