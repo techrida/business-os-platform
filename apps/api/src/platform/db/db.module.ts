@@ -73,9 +73,12 @@ export function tenantScopedPool(pool: Pool): Pool {
   });
 }
 
+/** pg's query has many overloads; the proxy forwards drizzle's arguments unchanged. */
+type AnyQuery = (...args: unknown[]) => Promise<unknown>;
+
 async function scopedQuery(pool: Pool, args: unknown[]): Promise<unknown> {
   const decision = resolveTenantScope();
-  if (decision.kind === 'pass') return Reflect.apply(pool.query, pool, args) as Promise<unknown>;
+  if (decision.kind === 'pass') return (pool.query.bind(pool) as AnyQuery)(...args);
   if (decision.kind === 'missing') throw new TenantScopeMissingError();
   // Built before a connection is taken, so a bad id takes none.
   const begin = scopedBeginSql(decision.tenantId);
@@ -83,7 +86,7 @@ async function scopedQuery(pool: Pool, args: unknown[]): Promise<unknown> {
   let failed = false;
   try {
     await client.query(begin);
-    const result: unknown = await Reflect.apply(client.query, client, args);
+    const result: unknown = await (client.query.bind(client) as AnyQuery)(...args);
     await client.query('COMMIT');
     return result;
   } catch (error) {

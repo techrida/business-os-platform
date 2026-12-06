@@ -9,10 +9,10 @@ import { Global, Module } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import { CoreConfig } from '../config/config';
-import { DbModule, type Db, TenantRunner } from './db.module';
+import { DbModule, TenantRunner } from './db.module';
 import { SYSTEM_DB, SYSTEM_POOL, type SystemDb } from './system-db';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -78,12 +78,10 @@ describe('SYSTEM_DB', () => {
       await expect(
         pool.query('INSERT INTO app.tenants (id) VALUES (gen_random_uuid())'),
       ).rejects.toMatchObject({ code: '42501' });
-      const systemDb = moduleRef.get<SystemDb>(SYSTEM_DB);
-      // Read-only by type too: never called, only compiled.
-      const writeAttempt = () =>
-        // @ts-expect-error SystemDb has no insert
-        systemDb.insert(tenants);
-      expect(typeof writeAttempt).toBe('function');
+      // Read-only by type too.
+      expectTypeOf<SystemDb>().not.toHaveProperty('insert');
+      expectTypeOf<SystemDb>().not.toHaveProperty('update');
+      expectTypeOf<SystemDb>().not.toHaveProperty('delete');
     } finally {
       await moduleRef.close();
     }
@@ -95,7 +93,7 @@ describe('SYSTEM_DB', () => {
     vi.spyOn(brokenPool, 'query').mockRejectedValue(new Error('the app pool must not be read'));
     try {
       const runner = new TenantRunner(
-        drizzle({ client: brokenPool }) as Db,
+        drizzle({ client: brokenPool }),
         drizzle({ client: systemPool }),
       );
       const seen: string[] = [];

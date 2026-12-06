@@ -167,12 +167,12 @@ describe('tenantScopedPool', () => {
       const connect = counted.connect.bind(counted) as () => Promise<PoolClient>;
       vi.spyOn(counted, 'connect').mockImplementation((async () => {
         const client = await connect();
-        const query = client.query.bind(client) as (...args: unknown[]) => unknown;
-        vi.spyOn(client, 'query').mockImplementation(((...args: unknown[]) => {
+        const query: (...args: unknown[]) => unknown = client.query.bind(client);
+        vi.spyOn(client, 'query').mockImplementation((...args: unknown[]) => {
           const first = args[0];
           texts.push(typeof first === 'string' ? first : (first as { text: string }).text);
           return query(...args);
-        }) as never);
+        });
         return client;
       }) as never);
       const db = drizzle({ client: tenantScopedPool(counted) });
