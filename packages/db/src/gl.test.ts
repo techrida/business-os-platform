@@ -39,6 +39,7 @@ const GL_TABLES = [
 const DATE = '2026-11-09';
 const check = (constraint: string) => ({ code: '23514', constraint });
 const fk = (constraint: string) => ({ code: '23503', constraint });
+const dup = (constraint: string) => ({ code: '23505', constraint });
 
 let testDb: TestDatabase;
 let owner: Pool;
@@ -415,5 +416,16 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
     await expect(post(scope, [dr(a, '100.00'), cr(x, '100.00')])).rejects.toMatchObject(
       fk('journal_lines_gl_account_fk'),
     );
+  });
+
+  it('refuses a second journal for the same event, generation and revision, and accepts revision 2', async () => {
+    const { scope, a, b } = await twoAccounts();
+    const eventId = await inTx(app, scope, (c) => insertEvent(c, scope));
+    const lines = [dr(a, '100.00'), cr(b, '100.00')];
+    await expect(post(scope, lines, { eventId })).resolves.toEqual(expect.any(String));
+    await expect(post(scope, lines, { eventId })).rejects.toMatchObject(
+      dup('journals_tenant_org_event_generation_revision_unique'),
+    );
+    await expect(post(scope, lines, { eventId, revision: 2 })).resolves.toEqual(expect.any(String));
   });
 });
