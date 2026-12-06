@@ -1,6 +1,6 @@
 // Demo rows of the People lane (P7). H10 adds the employee records of three demo people and a functional manager
-// line, so "My work" and "My record" have data on a test stack. Each later People unit adds the demo rows of its own
-// tables. Never imported by the production bootstrap.
+// line (recorded by the demo HR head), so "My work" and "My record" have data on a test stack. Each later People
+// unit adds the demo rows of its own tables. Never imported by the production bootstrap.
 import { withDemoTx, type DemoSeedContext } from './context.js';
 
 /** Persona key, employee number, legal name (the punny demo names of X-U08). */
@@ -27,7 +27,9 @@ export async function seedDemoPeople(ctx: DemoSeedContext): Promise<void> {
     legalName,
     userId: userOf(ctx, key),
   }));
-  const founder = userOf(ctx, 'founder');
+  // The demo HR head records the manager lines. Not the founder: the dev seed gives the founder no app.users row
+  // (the API creates it at first sign-in), so on a fresh stack it is not there yet.
+  const recordedBy = userOf(ctx, 'hrhead');
   const manager = userOf(ctx, 'linemanager');
   const reports = DEMO_REPORTS.map((key) => userOf(ctx, key));
 
@@ -53,7 +55,7 @@ export async function seedDemoPeople(ctx: DemoSeedContext): Promise<void> {
          WHERE e.tenant_id = $1 AND e.organization_id = $2 AND e.user_id = $4 AND e.status <> 'exited'
            AND NOT EXISTS (SELECT 1 FROM app.employee_manager_assignments a
              WHERE a.tenant_id = $1 AND a.organization_id = $2 AND a.employee_id = e.id AND a.kind = 'functional')`,
-        [ctx.tenantId, ctx.organizationId, founder, report, manager],
+        [ctx.tenantId, ctx.organizationId, recordedBy, report, manager],
       );
     }
   });

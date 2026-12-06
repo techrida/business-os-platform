@@ -65,7 +65,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, notExists, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, notExists, sql, type SQL } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { AuthzService, scopeWhereFor } from '../../../platform/authz/authz.service';
@@ -218,6 +218,7 @@ function contentOf(v: QuotationVersionDto): Record<string, unknown> {
     exclusions: v.exclusions,
     termsAndConditions: v.termsAndConditions,
     deliveryTimeline: v.deliveryTimeline,
+    billingMode: v.billingMode,
     paymentTermId: v.paymentTermId,
     nonStandardTerms: v.nonStandardTerms,
     nonStandardTermsNote: v.nonStandardTermsNote,
@@ -436,6 +437,7 @@ export class DraftingService {
         exclusions: body.exclusions ?? null,
         termsAndConditions: body.termsAndConditions ?? null,
         deliveryTimeline: body.deliveryTimeline ?? null,
+        billingMode: body.billingMode ?? 'schedule',
         paymentTermId: body.paymentTermId ?? null,
         paymentSchedule: body.paymentSchedule ?? [],
         discountMode: body.discount?.mode ?? null,
@@ -728,6 +730,8 @@ export class DraftingService {
             and(
               eq(customerContacts.tenantId, quotation.tenantId),
               eq(customerContacts.customerId, customerPartyId),
+              // C31: a removed contact keeps its row for history but takes nothing new.
+              isNull(customerContacts.removedAt),
             ),
           )
           .orderBy(asc(customerContacts.fullName), asc(customerContacts.id));
@@ -991,6 +995,7 @@ export class DraftingService {
       exclusions: content.exclusions ?? null,
       termsAndConditions: content.termsAndConditions ?? null,
       deliveryTimeline: content.deliveryTimeline ?? null,
+      billingMode: content.billingMode ?? 'schedule',
       paymentTermId: content.paymentTermId ?? null,
       paymentSchedule: content.paymentSchedule ?? [],
       discountMode: content.discount?.mode ?? null,

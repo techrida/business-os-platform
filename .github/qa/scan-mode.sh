@@ -51,28 +51,4 @@ stop worker
   (set -a; source .dev/zitadel-api.env; set +a; exec env NODE_ENV=development DOCUMENTS_SCAN_MODE="$mode" METRICS_PORT=3339 node apps/api/dist/worker.js >> .dev/logs/worker.log 2>&1) & echo $! > .dev/worker.pid
 )
 
-read -r api_pid < .dev/api.pid
-read -r worker_pid < .dev/worker.pid
-deadline=$((SECONDS + 180))
-while ((SECONDS < deadline)); do
-  if ! kill -0 "$api_pid" 2>/dev/null; then
-    echo "API process ($api_pid) exited while starting in $mode mode" >&2
-    tail -50 .dev/logs/api.log >&2 || true
-    exit 1
-  fi
-  if ! kill -0 "$worker_pid" 2>/dev/null; then
-    echo "Worker process ($worker_pid) exited while starting in $mode mode" >&2
-    tail -50 .dev/logs/worker.log >&2 || true
-    exit 1
-  fi
-  api_code=$(curl --max-time "$((deadline - SECONDS + 1))" -s -o /dev/null -w '%{http_code}' --cacert .dev/caddy-root.crt "${API_HEALTH_URL:-https://api.localhost/health/ready}" || true)
-  worker_code=$(curl --max-time "$((deadline - SECONDS + 1))" -s -o /dev/null -w '%{http_code}' "${WORKER_HEALTH_URL:-http://127.0.0.1:3339/health}" || true)
-  if [[ $api_code == 200 && $worker_code == 200 ]]; then
-    exit 0
-  fi
-  sleep 3
-done
-echo "API/worker readiness timed out in $mode mode (api=${api_code:-none}, worker=${worker_code:-none})" >&2
-tail -50 .dev/logs/api.log >&2 || true
-tail -50 .dev/logs/worker.log >&2 || true
-exit 1
+bash .github/qa/wait-ready.sh "$mode mode"

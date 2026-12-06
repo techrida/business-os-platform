@@ -121,10 +121,14 @@ export const TRIGGER_LABEL: Record<ScheduleTrigger, string> = {
   delivery: 'On delivery',
   date: 'On a date',
   manual: 'Manual',
+  time: 'From approved hours',
 };
 
 export const TRIGGER_OPTIONS: readonly { value: ScheduleTrigger; label: string }[] =
-  SCHEDULE_TRIGGERS.map((value) => ({ value, label: TRIGGER_LABEL[value] }));
+  SCHEDULE_TRIGGERS.filter((value) => value !== 'time').map((value) => ({
+    value,
+    label: TRIGGER_LABEL[value],
+  }));
 
 export interface SettingCopyEntry {
   label: string;

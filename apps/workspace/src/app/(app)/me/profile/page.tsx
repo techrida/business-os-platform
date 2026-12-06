@@ -123,7 +123,6 @@ export default async function MyRecordPage(): Promise<React.JSX.Element> {
           actions={
             !purged && typeof e.version === 'number' && can('employee.personal.write') ? (
               <PersonalDetailsForm
-                employeeId={e.id}
                 version={e.version}
                 initial={{
                   gender: e.gender ?? null,

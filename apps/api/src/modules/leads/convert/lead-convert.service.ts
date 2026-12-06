@@ -408,14 +408,16 @@ export class LeadConvertService {
     leadId: string,
     contact: Extract<ConvertLeadBody['contact'], { mode: 'create' }>['contact'],
   ): Promise<CreateContactBody> {
-    if (contact.phones !== undefined) return { ...contact, phones: contact.phones };
+    if (contact.phones !== undefined) {
+      return { ...contact, phones: contact.phones, receivesBilling: false };
+    }
     const phones: PartyPhoneInput[] = (await loadPhonesOfLead(tx, scope, leadId)).map((phone) => ({
       country: phone.country,
       e164: phone.e164,
       label: phone.label ?? null,
       isPrimary: phone.isPrimary,
     }));
-    return { ...contact, phones };
+    return { ...contact, phones, receivesBilling: false };
   }
 
   /** 409 `duplicate_pan_vat`, whatever the override says: the unique index would refuse the insert anyway. */
