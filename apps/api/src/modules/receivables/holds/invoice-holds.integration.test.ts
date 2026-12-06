@@ -353,7 +353,9 @@ describe('opening a hold', () => {
     await h.actAs(finance);
     const inv = await issuedInvoice(h.scopeA, customerId, '1000.00');
     const before = await invoiceRow(inv);
-    await open(inv, { kind: 'dispute', reason: 'Quantity is wrong' });
+    const dto = await open(inv, { kind: 'dispute', reason: 'Quantity is wrong' });
+    expect(await invoiceRow(inv)).toEqual(before);
+    await resolve(dto.id, { resolution: 'Customer agreed', expectedVersion: 1 });
     expect(await invoiceRow(inv)).toEqual(before);
   });
 
@@ -428,3 +430,99 @@ describe('opening a hold', () => {
   });
 });
 
+describe('resolving a hold', () => {
+  it('resolves with a note; the list shows who resolved it', async () => {
+    await h.actAs(finance);
+    const inv = await issuedInvoice(h.scopeA, customerId, '1000.00');
+    const opened = await open(inv, { kind: 'dispute', reason: 'Quantity is wrong' });
+    const done = await resolve(opened.id, { resolution: 'Credit note issued', expectedVersion: 1 });
+    expect(done).toMatchObject({
+      id: opened.id,
+      status: 'resolved',
+      version: 2,
+      resolvedByName: 'Bina Finance',
+      resolution: 'Credit note issued',
+    });
+    expect(done.resolvedAt).not.toBeNull();
+    expect(await list(inv)).toEqual([done]);
+    expect((await h.auditOf(opened.id)).map((e) => e.action)).toContain('invoice_hold.resolved');
+  });
+
+  it('refuses resolving twice', async () => {
+    await h.actAs(finance);
+    const inv = await issuedInvoice(h.scopeA, customerId, '1000.00');
+    const opened = await open(inv, { kind: 'on_hold', reason: 'Waiting for the PO' });
+    await resolve(opened.id, { resolution: 'PO arrived', expectedVersion: 1 });
+    const twice = await refusal(resolve(opened.id, { resolution: 'Again', expectedVersion: 2 }));
+    expect(twice).toBeInstanceOf(ConflictException);
+    expect(codeOf(twice)).toBe('invoice_hold_resolved');
+  });
+
+  it('refuses a stale version', async () => {
+    await h.actAs(finance);
+    const inv = await issuedInvoice(h.scopeA, customerId, '1000.00');
+    const opened = await open(inv, { kind: 'on_hold', reason: 'Waiting for the PO' });
+    const stale = await refusal(
+      resolve(opened.id, { resolution: 'PO arrived', expectedVersion: 5 }),
+    );
+    expect(stale).toBeInstanceOf(ConflictException);
+    expect(codeOf(stale)).not.toBe('invoice_hold_resolved');
+    expect(await openHoldCount(inv)).toBe(1);
+  });
+
+  it('lets a new hold open after the last one is resolved', async () => {
+    await h.actAs(finance);
+    const inv = await issuedInvoice(h.scopeA, customerId, '1000.00');
+    const first = await open(inv, { kind: 'on_hold', reason: 'Waiting for the PO' });
+    await resolve(first.id, { resolution: 'PO arrived', expectedVersion: 1 });
+    const second = await open(inv, { kind: 'dispute', reason: 'Wrong rate' });
+    expect((await list(inv)).map((x) => x.id)).toEqual([second.id, first.id]);
+  });
+
+  it("refuses an unknown hold, another entity's hold and a role without the grant", async () => {
+    await h.actAs(finance);
+    await expect(
+      resolve(randomUUID(), { resolution: 'Unknown', expectedVersion: 1 }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    const other = await issuedInvoice(h.scopeB, customerId, '1000.00');
+    const [foreign] = await withTx(h.db, h.scopeB, system, (tx) =>
+      tx
+        .insert(invoiceHolds)
+        .values({
+          ...h.scopeB,
+          invoiceId: other,
+          kind: 'on_hold',
+          reason: 'Entity B hold',
+          openedBy: finance,
+        })
+        .returning({ id: invoiceHolds.id }),
+    );
+    await expect(
+      resolve(foreign!.id, { resolution: 'Elsewhere', expectedVersion: 1 }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    const inv = await issuedInvoice(h.scopeA, customerId, '1000.00');
+    const opened = await open(inv, { kind: 'on_hold', reason: 'Waiting for the PO' });
+    h.as('salesA', 'sales');
+    await expect(
+      resolve(opened.id, { resolution: 'Sales', expectedVersion: 1 }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('notifies Finance and the order owner when resolved', async () => {
+    await h.actAs(finance);
+    const party = await customer();
+    const inv = await orderInvoice(party, await confirmedOrder(party, '500.00'), '500.00');
+    const opened = await open(inv, { kind: 'dispute', reason: 'Wrong rate' });
+    await resolve(opened.id, { resolution: 'Rate corrected', expectedVersion: 1 });
+    const notices = await noticesOf(`invoice.hold_resolved:${opened.id}`);
+    const users = notices.map((n) => n.userId);
+    expect(count(users, finance)).toBe(1);
+    expect(count(users, h.users.salesA)).toBe(1);
+    expect(notices[0]).toMatchObject({
+      title: `The hold on invoice INV-${inv.slice(0, 8)} was resolved`,
+      link: `/invoices/${inv}`,
+    });
+  });
+});
