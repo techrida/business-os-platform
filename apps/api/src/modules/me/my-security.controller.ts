@@ -144,18 +144,33 @@ export class MySecurityController {
   @Post('sign-in-check')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
-  // eslint-disable-next-line @typescript-eslint/require-await -- skeleton
   async signInCheck(
     @Body() body: unknown,
     @Req() req: AuthenticatedRequest,
     @Headers(ID_TOKEN_HEADER) idToken?: string,
   ): Promise<SignInCheck> {
-    void body;
-    void req;
-    void idToken;
-    void SignInCheckRequestSchema;
-    void BadRequestException;
-    throw new Error('not implemented');
+    const parsed = SignInCheckRequestSchema.safeParse(body ?? {});
+    if (!parsed.success) {
+      throw new BadRequestException({
+        code: 'bad_request',
+        message: parsed.error.issues[0]?.message ?? 'Bad request',
+      });
+    }
+    if (!idToken) return { result: 'rejected', reason: 'no_id_token' };
+    const sub = req.auth?.userId;
+    if (!sub) return { result: 'rejected', reason: 'id_token_invalid' };
+    let payload;
+    try {
+      // How recent `auth_time` is was already checked by the BFF.
+      payload = await this.verifier.verifyIdToken(idToken, sub);
+    } catch {
+      return { result: 'rejected', reason: 'id_token_invalid' };
+    }
+    const sid = payload.sid;
+    if (typeof sid !== 'string' || sid.length === 0) {
+      return { result: 'rejected', reason: 'no_session_id' };
+    }
+    return this.security.signInCheck(sid, parsed.data.notBefore);
   }
 
   private stepUp(req: AuthenticatedRequest, idToken: string | undefined): Promise<void> {

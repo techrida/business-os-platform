@@ -113,6 +113,8 @@ const unavailable = () =>
 const zitadelId = (error: unknown): string =>
   error instanceof ZitadelHttpError ? error.message : '';
 
+const errorName = (error: unknown): string => (error instanceof Error ? error.name : 'unknown');
+
 function parseOr400<S extends z.ZodType>(schema: S, body: unknown): z.infer<S> {
   const parsed = schema.safeParse(body ?? {});
   if (!parsed.success) {
@@ -170,14 +172,31 @@ export class MySecurityService {
    * the person from.
    */
   /** X-C06. Judges the caller's own ZITADEL session `sessionId`; ends it only when stale. Never throws for ZITADEL trouble. */
-  // eslint-disable-next-line @typescript-eslint/require-await -- skeleton
   async signInCheck(sessionId: string, notBefore: number): Promise<SignInCheck> {
-    void sessionId;
-    void notBefore;
-    void judgeSignIn;
-    void zitadelFailureCheck;
-    void (null as SessionFactors | null);
-    throw new Error('not implemented');
+    const { sub } = this.caller();
+    let factors: SessionFactors;
+    try {
+      factors = await this.zitadel.getSessionFactors(sessionId);
+    } catch (error) {
+      // The name only: a ZitadelHttpError message carries ZITADEL detail.
+      this.logger.warn({ event: 'me.sign_in_check_failed', error: errorName(error) });
+      return zitadelFailureCheck(error);
+    }
+    const verdict = judgeSignIn(factors, sub, notBefore);
+    if (verdict.reason === 'session_user_mismatch') {
+      // Not the caller's session: never end it.
+      this.logger.warn({ event: 'me.sign_in_check_mismatch' });
+      return verdict;
+    }
+    if (verdict.result === 'stale') {
+      // Ended so the next attempt must ask for the password, not only the one-time code.
+      try {
+        await this.zitadel.endSession(sessionId);
+      } catch (error) {
+        this.logger.warn({ event: 'me.sign_in_check_end_failed', error: errorName(error) });
+      }
+    }
+    return verdict;
   }
 
   async addKeyLink(rawKind: string): Promise<AddKeyLink> {
