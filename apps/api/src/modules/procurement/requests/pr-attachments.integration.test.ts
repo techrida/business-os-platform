@@ -377,3 +377,34 @@ describe('linking a file', () => {
     });
   });
 });
+
+describe('after submit', () => {
+  it('a submitted request refuses add, change and remove', async () => {
+    const prId = await draft();
+    const documentId = await uploadedDoc(prId);
+    const view = await link(prId, documentId);
+    await requests.submit(prId, undefined, randomUUID());
+
+    const refusals = [
+      await httpErrorOf(link(prId, await uploadedDoc(prId))),
+      await httpErrorOf(service.update(prId, view.id, { shareWithVendors: true }, randomUUID())),
+      await httpErrorOf(service.remove(prId, view.id, randomUUID())),
+    ];
+    for (const error of refusals) {
+      expect(error.getStatus()).toBe(409);
+      expect(error.getResponse()).toMatchObject({
+        code: 'invalid_transition',
+        message: 'Files can be changed only while the request is a draft or returned.',
+      });
+    }
+  });
+
+  it('a returned request takes files again', async () => {
+    const prId = await draft();
+    await withTx(db, scopeA, systemActor('test'), (tx) =>
+      tx.execute(sql`UPDATE app.purchase_requests SET status = 'returned' WHERE id = ${prId}`),
+    );
+    const view = await link(prId, await uploadedDoc(prId));
+    expect(view.kind).toBe('other');
+  });
+});
