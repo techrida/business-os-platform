@@ -5,7 +5,7 @@
 // virus scan, and remove it before saving. The file is owned by the record the form acts on
 // (`/api/evidence/:kind/:ownerId`), and the form posts its document id in a hidden field.
 
-import { ALLOWED_MIME, MAX_UPLOAD_BYTES } from '@bos/contracts';
+import { ALLOWED_MIME, MAX_UPLOAD_BYTES } from '@bos/contracts/constants';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 import type { FileView } from '@/components/p2/crm/verification-file';

@@ -17,3 +17,7 @@ export const VitalsSchema = z.object({
   id: z.string().min(1).max(100),
 });
 export type Vitals = z.infer<typeof VitalsSchema>;
+
+/** Body of `POST /telemetry/vitals` (workspace only): the page's samples sent together. The API still takes one sample. */
+export const VitalsBatchSchema = z.array(VitalsSchema).min(1).max(5);
+export type VitalsBatch = z.infer<typeof VitalsBatchSchema>;
