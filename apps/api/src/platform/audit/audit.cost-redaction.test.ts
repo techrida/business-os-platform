@@ -124,7 +124,7 @@ function page() {
 beforeEach(() => {
   vi.resetAllMocks();
   fakeAudit.list.mockResolvedValue(page());
-  controller = new AuditController(fakeAudit as unknown as AuditService);
+  controller = new AuditController(fakeAudit as unknown as AuditService, {} as never);
 });
 
 describe('GET /v1/audit cost figures (D29)', () => {
