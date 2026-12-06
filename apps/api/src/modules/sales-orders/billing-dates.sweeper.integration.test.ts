@@ -477,4 +477,32 @@ describe('BillingDatesSweeper.sweep', () => {
     expect((await lineRow(manual.id)).status).toBe('planned');
     expect((await lineRow(manual.id)).trigger).toBe(manual.trigger);
   });
+
+  it('drafts the invoice when billing.auto_draft_dated is on', async () => {
+    await withTx(db, scopeA, systemActor('test'), (tx) =>
+      settings.set(tx, 'billing.auto_draft_dated', true),
+    );
+    try {
+      const orderId = await confirmedOrderId();
+      const lineId = await makeDated(orderId, 2, '2026-12-04');
+
+      const result = await sweeper.sweep();
+
+      const line = await lineRow(lineId);
+      expect(line.status).toBe('drafted');
+      expect(line.invoiceId).not.toBeNull();
+      const [invoice] = await db.select().from(invoices).where(eq(invoices.id, line.invoiceId!));
+      expect(invoice).toMatchObject({
+        status: 'draft',
+        kind: 'tax_invoice',
+        scheduleLineId: lineId,
+        createdBy: null,
+      });
+      expect(result.drafted).toBeGreaterThanOrEqual(1);
+    } finally {
+      await withTx(db, scopeA, systemActor('test'), (tx) =>
+        settings.set(tx, 'billing.auto_draft_dated', false),
+      );
+    }
+  });
 });
