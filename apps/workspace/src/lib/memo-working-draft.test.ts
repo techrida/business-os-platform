@@ -279,6 +279,20 @@ describe('valkey failures', () => {
 });
 
 describe('draft cap per account (U2-17)', () => {
+  let tick = 1_800_000_000_000;
+  const scope = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const useClock = () => {
+    tick = 1_800_000_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => tick++);
+  };
+  const fill = async (from: number, to: number) => {
+    const revisions = new Map<number, string | null>();
+    for (let n = from; n <= to; n++) {
+      revisions.set(n, (await must(writeDraft(ALICE, scope(n), null, values(`d${n}`)))).revision);
+    }
+    return revisions;
+  };
+
   it('derives the index key from org and subject only, and reveals neither', () => {
     expect(draftIndexKey(ALICE)).toBe(
       `ws:memo-draft-index:${createHash('sha256').update(`${ORG_A}\0alice`).digest('hex')}`,
@@ -286,5 +300,15 @@ describe('draft cap per account (U2-17)', () => {
     expect(draftIndexKey(ALICE)).not.toContain('alice');
     expect(draftIndexKey(ALICE)).not.toBe(draftIndexKey(BOB));
     expect(draftIndexKey(ALICE)).not.toBe(draftIndexKey(ALICE_ORG_B));
+  });
+
+  it('keeps 50 drafts for one account: the 51st write drops the oldest (U2-17)', async () => {
+    useClock();
+    await must(writeDraft(BOB, scope(1), null, values('bob')));
+    await fill(1, 51);
+    expect((await redis.keys('ws:memo-draft:*')).length).toBe(51);
+    expect((await readDraft(ALICE, scope(1))).revision).toBeNull();
+    expect((await readDraft(ALICE, scope(51))).values?.body).toBe('d51');
+    expect((await readDraft(BOB, scope(1))).values?.body).toBe('bob');
   });
 });
