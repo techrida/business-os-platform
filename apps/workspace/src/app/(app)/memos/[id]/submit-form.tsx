@@ -26,10 +26,13 @@ export function SubmitForm({
   memoId,
   version,
   missing,
+  signerBlockers = [],
 }: {
   memoId: string;
   version: number;
   missing: readonly string[];
+  /** Pills the edit form's Done can clear ("Eligible signers"). They do not block while Done is saving. */
+  signerBlockers?: readonly string[];
 }) {
   const form = useRef<HTMLFormElement>(null);
   const reviewNeeded = useMemoReviewNeeded();
@@ -72,7 +75,10 @@ export function SubmitForm({
   const saving = save === 'saving';
   const busy = pending || queued;
   // While Done is saving, the changes are on their way into the memo: Submit waits for them instead of blocking.
-  const blockers = reviewNeeded && !saving ? [UNSAVED_CHANGES_PILL, ...missing] : missing;
+  const blockers =
+    reviewNeeded && !saving
+      ? [UNSAVED_CHANGES_PILL, ...missing, ...signerBlockers]
+      : [...missing, ...signerBlockers];
 
   return (
     <>
