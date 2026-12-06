@@ -289,3 +289,34 @@ describe('0701 project link', () => {
     ).toEqual({ code: '23503', constraint: 'purchase_requests_project_fk' });
   });
 });
+
+describe('0702 emergency review for every entity', () => {
+  it('publishes v1 where the entity has a purchase request workflow and no review', async () => {
+    const { rows } = await pool.query<{
+      id: string;
+      version: number;
+      status: string;
+    }>(
+      `SELECT wd.id, wv.version, wv.status FROM app.workflow_definitions wd
+         JOIN app.workflow_versions wv ON wv.id = wd.current_version_id
+        WHERE wd.tenant_id = $1 AND wd.organization_id = $2 AND wd.key = 'emergency_review'`,
+      [org.tenantId, org.organizationId],
+    );
+    expect(rows).toEqual([{ id: expect.any(String), version: 1, status: 'published' }]);
+
+    const audit = await pool.query<{ actor_id: string }>(
+      `SELECT actor_id FROM audit.audit_events
+        WHERE entity_type = 'workflow_definitions' AND action = 'workflow_definitions.insert'
+          AND entity_id::text = $1`,
+      [rows[0]!.id],
+    );
+    expect(audit.rows).toEqual([{ actor_id: 'system:migration-0702' }]);
+  });
+
+  it('running 0702 again changes nothing', async () => {
+    const before = await reviewDefinitions();
+    expect(before).toBe(1);
+    await runAgain();
+    expect(await reviewDefinitions()).toBe(before);
+  });
+});
