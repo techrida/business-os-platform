@@ -329,6 +329,8 @@ export function QuoteBuilder({
 
   const previewKey = JSON.stringify([
     attempt,
+    // A save can change the terms deviation the server stored, which feeds the route.
+    rowVersion,
     pricedIssueDate,
     values.issueDate,
     values.currency,
