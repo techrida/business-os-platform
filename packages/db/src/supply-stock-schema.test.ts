@@ -656,3 +656,29 @@ describe('balances and pools equal the sum of movements after a random sequence'
     }
   });
 });
+
+describe('the movements of another tenant are not visible', () => {
+  it('the movements of another tenant are not visible', async () => {
+    const a = await newWorld();
+    const b = await newWorld();
+    const receipt = {
+      item: a.items.a,
+      type: 'receipt',
+      quantity: '1',
+      value: '10.00',
+      location: a.loc.main,
+    };
+    await insertMovement(a, receipt);
+    const { rows } = await inTx(app, b.scope, (c) =>
+      c.query<{ n: string }>(
+        'SELECT count(*)::text AS n FROM app.stock_movements WHERE tenant_id = $1',
+        [a.scope.tenantId],
+      ),
+    );
+    expect(rows[0]?.n).toBe('0');
+    // Tenant A's ids, written with tenant B's settings: the policy's WITH CHECK refuses the row.
+    await expect(
+      inTx(app, b.scope, (c) => insertMovement(a, receipt, c)),
+    ).rejects.toMatchObject(refused('42501'));
+  });
+});
