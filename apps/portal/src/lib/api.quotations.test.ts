@@ -139,13 +139,22 @@ describe('getPortalQuotationLink and openSignedFile', () => {
 describe('accept and reject', () => {
   it('POSTs the accept body with the Idempotency-Key and ignores the response body', async () => {
     fetchMock.mockResolvedValue(json({ anything: true }));
-    await acceptPortalQuotation(session, ID, { acceptedByName: 'Jules', confirm: true }, IDEM);
+    await acceptPortalQuotation(
+      session,
+      ID,
+      { acceptedByName: 'Jules', confirm: true, evidence: [] },
+      IDEM,
+    );
     const { url, init, headers } = lastCall();
     expect(url).toBe(`http://api:3001/v1/portal/quotations/${ID}/accept`);
     expect(init.method).toBe('POST');
     expect(headers.get('idempotency-key')).toBe(IDEM);
     expect(headers.get('content-type')).toBe('application/json');
-    expect(JSON.parse(init.body as string)).toEqual({ acceptedByName: 'Jules', confirm: true });
+    expect(JSON.parse(init.body as string)).toEqual({
+      acceptedByName: 'Jules',
+      confirm: true,
+      evidence: [],
+    });
   });
 
   it('POSTs the reject comment, and throws ApiError with the status on a 409', async () => {
@@ -163,7 +172,7 @@ describe('accept and reject', () => {
   it('body schemas: a name and confirm=true to accept, a comment to reject, nothing else', () => {
     expect(
       AcceptQuotationBodySchema.safeParse({ acceptedByName: ' Jules ', confirm: true }).data,
-    ).toEqual({ acceptedByName: 'Jules', confirm: true });
+    ).toEqual({ acceptedByName: 'Jules', confirm: true, evidence: [] });
     expect(
       AcceptQuotationBodySchema.safeParse({ acceptedByName: 'Jules', confirm: false }).success,
     ).toBe(false);

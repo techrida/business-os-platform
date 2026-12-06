@@ -39,7 +39,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   // Ten connections, so the 50-way test queues on the pool as well as on the row lock.
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 10 });
+  appPool = new Pool({ connectionString: testDb.appBypassUrl, max: 10 });
   db = drizzle({ client: appPool });
 
   // Seed a tenant with its default legal entity (ADR 0027) through the shared fixture.

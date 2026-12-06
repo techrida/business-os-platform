@@ -84,10 +84,28 @@ beforeEach(() => {
 });
 
 describe('issueAction', () => {
+  it('issues with the terms typed in the dialog', async () => {
+    api.issuePurchaseOrder.mockResolvedValue({ ...currentOrder, number: 'PO-1' });
+    await issueAction(prev, form({ ...base, expectedVersion: '2', termsText: 'Deliver to Teku' }));
+    expect(api.issuePurchaseOrder).toHaveBeenCalledWith(
+      expect.anything(),
+      PO,
+      KEY,
+      2,
+      'Deliver to Teku',
+    );
+  });
+
   it('sends the form key to the API and says it is done', async () => {
     api.issuePurchaseOrder.mockResolvedValue({ ...currentOrder, number: 'PO-1' });
     const out = await issueAction(prev, form(base));
-    expect(api.issuePurchaseOrder).toHaveBeenCalledWith(expect.anything(), PO, KEY);
+    expect(api.issuePurchaseOrder).toHaveBeenCalledWith(
+      expect.anything(),
+      PO,
+      KEY,
+      undefined,
+      undefined,
+    );
     expect(out.done).toMatch(/issued/i);
     expect(out.error).toBeUndefined();
   });
@@ -96,7 +114,7 @@ describe('issueAction', () => {
     api.issuePurchaseOrder.mockResolvedValue({ ...currentOrder, number: 'PO-1' });
     const out = await issueAction(prev, form({ ...base, expectedVersion: '3' }));
     // Old code dropped the field: the API could not tell an edited order from the one reviewed.
-    expect(api.issuePurchaseOrder).toHaveBeenCalledWith(expect.anything(), PO, KEY, 3);
+    expect(api.issuePurchaseOrder).toHaveBeenCalledWith(expect.anything(), PO, KEY, 3, undefined);
     expect(out.done).toMatch(/issued/i);
   });
 

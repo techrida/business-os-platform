@@ -244,12 +244,16 @@ beforeAll(async () => {
     ['bos.correlation_id', 'sales-test-0001'],
   ]) {
     await bosAdmin.query(`ALTER ROLE bos_app IN DATABASE ${testDb.name} SET ${key} = '${value}'`);
+    // Role settings are not inherited: the bypass test role (X-T06) needs the same test actor.
+    await bosAdmin.query(
+      `ALTER ROLE bos_app_bypass IN DATABASE ${testDb.name} SET ${key} = '${value}'`,
+    );
   }
   await bosAdmin.end();
 
   const ownerUrl = testDb.ownerUrl;
   owner = new Pool({ connectionString: ownerUrl, max: 2 });
-  app = new Pool({ connectionString: testDb.appUrl, max: 4 });
+  app = new Pool({ connectionString: testDb.appBypassUrl, max: 4 });
 
   const legacy = mkdtempSync(join(tmpdir(), 'bos-billing-legacy-'));
   try {

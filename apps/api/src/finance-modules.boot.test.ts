@@ -40,7 +40,7 @@ import { WithholdingCodesModule } from './modules/tax/withholding/withholding-co
 
 // The 32 Finance modules (F00) are empty until each Finance unit fills its own; this compiles the real AppModule
 // (as app.lost-wiring.test.ts does: no init(), no connection, the URLs point at a closed port) and asks for each.
-const FINANCE_MODULES: readonly (readonly [string, new () => object])[] = [
+const FINANCE_MODULES: readonly (readonly [string, new (...args: never[]) => object])[] = [
   ['GlAccountsModule', GlAccountsModule],
   ['GlPeriodsModule', GlPeriodsModule],
   ['GlRulesModule', GlRulesModule],
