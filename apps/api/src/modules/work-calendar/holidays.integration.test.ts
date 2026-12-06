@@ -166,4 +166,19 @@ describe('HolidaysService', () => {
       { kind: 'holiday', from: bsMonthRange(2083, 1).start, to: bsMonthRange(2083, 12).end },
     ]);
   });
+
+  it('a change to a published year adds one to the revision and tells the listeners the day', async () => {
+    const added = await holidaysSvc.create(holiday('2026-12-20', { name: 'Added Day' }), 'k4');
+    expect((await holidaysSvc.year(2083)).revision).toBe(2);
+    const moved = await holidaysSvc.update(added.id, { expectedVersion: added.version, holiday: { holidayDate: '2026-12-21' } });
+    expect(moved.holidayDate).toBe('2026-12-21');
+    expect((await holidaysSvc.year(2083)).revision).toBe(3);
+    await holidaysSvc.remove(added.id, moved.version);
+    expect((await holidaysSvc.year(2083)).revision).toBe(4);
+    expect(changes()).toEqual([
+      { kind: 'holiday', from: '2026-12-20', to: '2026-12-20' },
+      { kind: 'holiday', from: '2026-12-20', to: '2026-12-21' },
+      { kind: 'holiday', from: '2026-12-21', to: '2026-12-21' },
+    ]);
+  });
 });
