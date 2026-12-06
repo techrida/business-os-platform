@@ -1456,7 +1456,8 @@ function sendWithHostHeader(
         ),
       REQUEST_TIMEOUT_MS,
     );
-    req.on('error', (error) => fail(unreachable(path, url, error)));
+    // Node may report a broken socket here even after the headers arrived: the same rule as a body error.
+    req.on('error', (error) => failBody(unreachable(path, url, error)));
     req.end(init.body);
   });
 }
