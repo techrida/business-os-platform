@@ -2,13 +2,11 @@
 // tamper-evident" (ADR 0020): once a UTC month has closed, each tenant's chain for that month is verified
 // and its tail (last seq + last hash) is written to audit.chain_seals by the SECURITY DEFINER function
 // audit.seal(). bos_app has no right on chain_seals, so the function is the only way in.
-import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
-import { tenants } from '@bos/db';
 import { type Job, Queue } from 'bullmq';
 import { sql } from 'drizzle-orm';
 
-import { SYSTEM_DB, type SystemDb } from '../db/system-db';
 import { TenantRunner } from '../db/tenant-run';
 
 export const AUDIT_QUEUE = 'audit';
@@ -52,11 +50,7 @@ export interface SealRunResult {
 export class SealProcessor extends WorkerHost {
   private readonly logger = new Logger(SealProcessor.name);
 
-  constructor(
-    private readonly tenants: TenantRunner,
-    // Every tenant id, read past row-level security: a tenant forEachTenant cannot visit must still fail the job.
-    @Inject(SYSTEM_DB) private readonly systemDb: SystemDb,
-  ) {
+  constructor(private readonly tenants: TenantRunner) {
     super();
   }
 
@@ -68,12 +62,8 @@ export class SealProcessor extends WorkerHost {
     const month = previousUtcMonth(new Date());
     let sealed = 0;
     let alreadySealed = 0;
-    // Read before the sweep: a tenant created mid-run is then visited but never reported missing.
-    const all = await this.systemDb.select({ id: tenants.id }).from(tenants);
-    const visited = new Set<string>();
 
     const result = await this.tenants.forEachTenant('audit-seal', async (scope, actor) => {
-      visited.add(scope.tenantId);
       // Sealing hashes a whole month of the tenant's chain: slow on purpose, so 2 minutes, not the 15 s default.
       // (Under the worker pool's 125 s client-side query_timeout, see TxOptions.statementTimeoutMs.)
       const r = await this.tenants.runInTenant(
@@ -90,9 +80,10 @@ export class SealProcessor extends WorkerHost {
     });
 
     // forEachTenant visits only tenants with a default entity; any other tenant's month would stay unsealed silently.
-    const missing = all
-      .filter((t) => !visited.has(t.id))
-      .map((t) => ({ tenantId: t.id, message: 'tenant has no default entity' }));
+    const missing = result.missing.map((tenantId) => ({
+      tenantId,
+      message: 'tenant has no default entity',
+    }));
     const failed = [...result.failed, ...missing];
     const count = result.tenants + missing.length;
     this.logger.log(

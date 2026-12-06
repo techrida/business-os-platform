@@ -159,6 +159,7 @@ describe('TenantRunner', () => {
     expect(result).toEqual({
       tenants: expected.length,
       failed: [{ tenantId: failing, message: 'the first tenant broke' }],
+      missing: [],
     });
     expect(logged).toHaveBeenCalledWith(
       `t: tenant ${failing} failed: the first tenant broke`,
