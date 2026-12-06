@@ -111,6 +111,7 @@ describe('ShellNav inbox badge', () => {
   it('reads the count again when the page changes, so the badge does not go stale', async () => {
     fetchMock.mockImplementation(answer(3));
     await render(3);
+    expect(countReads()).toBe(0);
     expect(inboxBadge()).toBe('3');
 
     // Two requests were decided elsewhere; the person moves to another page. The layout persists,
@@ -120,6 +121,8 @@ describe('ShellNav inbox badge', () => {
     await render(3);
 
     expect(countReads()).toBe(1);
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/api/shell/counts');
+    // The layout prop still says 3: only the read on the page change can show 1.
     expect(inboxBadge()).toBe('1');
   });
 
@@ -129,9 +132,12 @@ describe('ShellNav inbox badge', () => {
     const before = countReads();
 
     fetchMock.mockImplementation(answer(5));
+    expect(inboxBadge()).toBe('2');
+    expect(countReads()).toBe(before);
     await focusWindow();
 
     expect(countReads()).toBe(before + 1);
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/api/shell/counts');
     expect(inboxBadge()).toBe('5');
   });
 
