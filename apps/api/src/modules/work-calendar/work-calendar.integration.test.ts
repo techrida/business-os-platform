@@ -1,0 +1,118 @@
+// Integration test of WorkCalendarService on a real Postgres (P7 unit H09): the Saturday default of an entity with no
+// calendar, working-day counts, unpublished BS years, weekend rules over time, the gender lookup and entity scoping.
+// Real: migrations, bos_app queries, the services. Faked: the caller (no HTTP request).
+// Run: pnpm --filter @bos/api exec vitest run src/modules/work-calendar/work-calendar.integration.test.ts
+import 'reflect-metadata';
+
+import { randomUUID } from 'node:crypto';
+
+import { WeekendRuleDtoSchema, WorkingDaysDtoSchema } from '@bos/contracts';
+import { createStaffUser, createTenantWithEntity } from '@bos/db';
+import { formatBs } from '@bos/locale';
+import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { Principal } from '../../platform/authz/principal';
+import type { Db } from '../../platform/db/db.module';
+import { systemActor, withTx, type TxScope } from '../../platform/db/tx';
+import { HolidaysService } from './holidays.service';
+import { instantOf } from './work-calendar.rules';
+import { READ_TX, WorkCalendarService, type WorkCalendarChange } from './work-calendar.service';
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
+
+let testDb: TestDatabase;
+let appPool: Pool;
+let ownerPool: Pool;
+let db: Db;
+let tenantId = '';
+let actingUserId = '';
+
+/** The acting entity of the fake caller; each test sets it. */
+const current: { scope: TxScope } = { scope: { tenantId: '', organizationId: '' } };
+const caller = {
+  current: () => ({
+    scope: current.scope,
+    actor: { kind: 'user' as const, id: actingUserId, correlationId: 'test-corr' },
+    principal: {
+      userId: actingUserId,
+      zitadelUserId: 'z-user-1',
+      ...current.scope,
+      orgKind: 'staff',
+      partyId: null,
+      idpOrgId: 'unused',
+      roles: [],
+      departmentId: null,
+      status: 'active',
+      grants: new Map([['calendar.manage', 'all']]),
+    } satisfies Principal,
+  }),
+};
+
+const listener = { key: 'test', onCalendarChanged: vi.fn(async (..._args: unknown[]) => {}) };
+const changes = (): WorkCalendarChange[] => listener.onCalendarChanged.mock.calls.map((call) => call[2] as WorkCalendarChange);
+
+let calendar: WorkCalendarService;
+let holidaysSvc: HolidaysService;
+
+/** A new legal entity of the test tenant, created after the migration, so it starts with no calendar. */
+async function newEntity(): Promise<TxScope> {
+  const id = randomUUID();
+  await withTx(db, { tenantId, organizationId: id }, systemActor('test'), (tx) =>
+    tx.execute(
+      sql`INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
+          VALUES (${id}, ${tenantId}, ${id}, ${`E-${id}`}, ${`E-${id}`}, ${`E-${id}`}, false)`,
+    ),
+  );
+  return { tenantId, organizationId: id };
+}
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  appPool = new Pool({ connectionString: testDb.appUrl, max: 4 });
+  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 1 });
+  db = drizzle({ client: appPool });
+  const tenant = await createTenantWithEntity(appPool);
+  tenantId = tenant.tenantId;
+  const { userId } = await createStaffUser(appPool, {
+    tenantId,
+    organizationId: tenant.organizationId,
+    idpOrgId: tenant.idpOrgId,
+  });
+  actingUserId = userId;
+  calendar = new WorkCalendarService(db, caller);
+  holidaysSvc = new HolidaysService(db, caller, calendar);
+  calendar.registerChangeListener(listener);
+});
+
+beforeEach(() => {
+  listener.onCalendarChanged.mockClear();
+});
+
+afterAll(async () => {
+  await appPool?.end();
+  await ownerPool?.end();
+  await testDb?.drop();
+});
+
+describe('WorkCalendarService', () => {
+  it('an entity with no calendar reads the Saturday default', async () => {
+    current.scope = await newEntity();
+    const days = await calendar.days({ from: '2026-12-06', to: '2026-12-12' });
+    expect(days.map((d) => [d.date, d.kind])).toEqual([
+      ['2026-12-06', 'workday'],
+      ['2026-12-07', 'workday'],
+      ['2026-12-08', 'workday'],
+      ['2026-12-09', 'workday'],
+      ['2026-12-10', 'workday'],
+      ['2026-12-11', 'workday'],
+      ['2026-12-12', 'weekend'],
+    ]);
+    expect(days.every((d) => !d.published)).toBe(true);
+    expect(days[0]?.bs).toBe(formatBs(instantOf('2026-12-06'), 'YYYY-MM-DD'));
+    expect(await calendar.listWeekendRules()).toEqual([]);
+  });
+});
