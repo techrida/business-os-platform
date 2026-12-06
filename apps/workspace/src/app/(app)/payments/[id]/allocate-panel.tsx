@@ -41,11 +41,22 @@ const amountOf = (value: string | undefined): Dec =>
 
 /** The intended invoices' amounts, in the customer's order, each at most its open amount and what is left. */
 export function prefill(
-  _items: readonly InvoiceSettlement[],
-  _intended: readonly { id: string }[],
-  _remaining: string,
+  items: readonly InvoiceSettlement[],
+  intended: readonly { id: string }[],
+  remaining: string,
 ): Record<string, string> {
-  return {};
+  let left = amountOf(remaining);
+  const out: Record<string, string> = {};
+  for (const i of intended) {
+    if (!left.gt(0)) break;
+    const item = items.find((candidate) => candidate.invoiceId === i.id);
+    if (item === undefined) continue;
+    const open = new Dec(item.openAmount);
+    const amount = open.lt(left) ? open : left;
+    out[item.invoiceId] = amount.toFixed(2);
+    left = left.minus(amount);
+  }
+  return out;
 }
 
 /**
@@ -64,6 +75,7 @@ export function AllocatePanel({
   items,
   idempotencyKey,
   reloadHref,
+  intendedInvoices,
 }: AllocatePanelProps) {
   const numberSystems = useNumberSystems();
   return (
@@ -87,6 +99,11 @@ export function AllocatePanel({
             },
           ]}
         />
+        {intendedInvoices.length > 0 ? (
+          <Alert tone="info" role="status">
+            The customer said this pays: {intendedInvoices.map((i) => i.number).join(', ')}
+          </Alert>
+        ) : null}
         {items === null ? (
           <Alert
             tone="warning"
@@ -108,6 +125,7 @@ export function AllocatePanel({
             items={items}
             idempotencyKey={idempotencyKey}
             reloadHref={reloadHref}
+            intendedInvoices={intendedInvoices}
           />
         )}
       </div>
@@ -122,16 +140,19 @@ function AllocateForm({
   items,
   idempotencyKey,
   reloadHref,
+  intendedInvoices,
 }: Pick<
   AllocatePanelProps,
-  'paymentId' | 'currency' | 'remaining' | 'idempotencyKey' | 'reloadHref'
+  'paymentId' | 'currency' | 'remaining' | 'idempotencyKey' | 'reloadHref' | 'intendedInvoices'
 > & {
   items: readonly InvoiceSettlement[];
 }) {
   const numberSystems = useNumberSystems();
   // Controlled: React 19 resets uncontrolled fields after every action, which would wipe what the
   // person typed when the API refuses. Cleared once an allocation is accepted.
-  const [amounts, setAmounts] = useState<Record<string, string>>({});
+  const [amounts, setAmounts] = useState<Record<string, string>>(() =>
+    prefill(items, intendedInvoices, remaining),
+  );
   const [state, formAction, pending] = useActionState<AllocateState, FormData>(
     async (prev, form) => {
       const next = await allocateAction(prev, form);

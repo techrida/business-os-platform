@@ -18,7 +18,14 @@ export interface ReviewDialogsProps {
   noticesOn: boolean;
 }
 
-export function ReviewDialogs({ paymentId, version, number, actions, keys }: ReviewDialogsProps) {
+export function ReviewDialogs({
+  paymentId,
+  version,
+  number,
+  actions,
+  keys,
+  noticesOn,
+}: ReviewDialogsProps) {
   const [rejectReason, setRejectReason] = useState('');
   const [reverseReason, setReverseReason] = useState('');
   const reloadHref = `/payments/${encodeURIComponent(paymentId)}`;
@@ -68,6 +75,7 @@ export function ReviewDialogs({ paymentId, version, number, actions, keys }: Rev
                 onChange={setRejectReason}
                 error={state.errors?.reason}
               />
+              {noticesOn ? <p>The customer will see this reason.</p> : null}
             </>
           )}
         </TransactionFormDialog>
