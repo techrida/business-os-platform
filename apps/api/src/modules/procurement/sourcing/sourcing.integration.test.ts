@@ -916,6 +916,9 @@ describe('three-quote exemption and emergency rationale (S06)', () => {
     const r = await rfqWithQuotes(['1000.00']);
     expect((await exemptService('5000.00').getRfq(r.rfqId)).quoteExemptBelowNpr).toBe('5000.00');
     expect((await exemptService(null).getRfq(r.rfqId)).quoteExemptBelowNpr).toBeNull();
+    expect((await service.getRfq(r.rfqId)).isEmergency).toBe(false);
+    const em = await rfqWithQuotes(['1000.00'], await deptApprovedPr({ emergency: true }));
+    expect((await service.getRfq(em.rfqId)).isEmergency).toBe(true);
     const ok = await exemptService('5000.00').recommend(
       r.rfqId,
       { vendorQuotationId: r.quoteIds[0]!, rationale: 'Only quote' },
