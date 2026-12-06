@@ -151,4 +151,16 @@ describe('AlertsService.raise', () => {
     expect(await service.raise(a, alert)).toEqual({ sent: false });
     expect(send).toHaveBeenCalledTimes(1);
   });
+
+  it('a muted rule is not sent and takes no claim', async () => {
+    const a = await newTenant();
+    await storeWebhook(a, WEBHOOK);
+    await storeSetting(a, 'alerts.muted_rules', ['outbox.dead']);
+    const { service, send, claims } = build();
+    expect(await service.raise(a, { rule: 'outbox.dead', message: 'm', dedupeKey: 'd1' })).toEqual({
+      sent: false,
+    });
+    expect(send).not.toHaveBeenCalled();
+    expect(claims.size).toBe(0);
+  });
 });
