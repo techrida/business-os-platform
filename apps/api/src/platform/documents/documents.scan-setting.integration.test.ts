@@ -35,6 +35,19 @@ vi.mock('../db/tx', async (importOriginal) => {
   return { ...actual, requestTx: () => ({ scope: current.scope, actor: current.actor }) };
 });
 
+// Lets a test make the read of the switch fail, as a database timeout would. Everything else is real.
+const settingRead = vi.hoisted(() => ({ fail: false }));
+vi.mock('../settings/tenant-wide-settings', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../settings/tenant-wide-settings')>();
+  return {
+    ...actual,
+    readSettingAt: ((...args: Parameters<typeof actual.readSettingAt>) =>
+      settingRead.fail
+        ? Promise.reject(new Error('settings read timed out'))
+        : actual.readSettingAt(...args)) as typeof actual.readSettingAt,
+  };
+});
+
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
 const USER = randomUUID();
@@ -87,6 +100,7 @@ afterAll(async () => {
 });
 
 beforeEach(() => {
+  settingRead.fail = false;
   authz.assert.mockReset();
   audit.record.mockClear();
   queue.add.mockReset().mockResolvedValue({});
@@ -183,5 +197,15 @@ describe('the tenant switch decides whether an upload is scanned', () => {
     const b = await upload(service, scanOn);
     expect(queue.add).toHaveBeenCalledTimes(1);
     expect((await row(b.versionId)).status).toBe('quarantined');
+  });
+
+  // Review of PR 262: the bytes are already stored when the switch is read. A failed read must not fail the upload
+  // (the workspace would then delete the stored file): the upload is scanned, and the worker reads the switch again.
+  it('a failed read of the switch scans the upload and keeps the file', async () => {
+    settingRead.fail = true;
+    const u = await upload(serviceIn('clamav'), scanOff);
+    expect(queue.add).toHaveBeenCalledTimes(1);
+    expect((await row(u.versionId)).status).toBe('quarantined');
+    expect(u.dto).toMatchObject({ status: 'quarantined' });
   });
 });

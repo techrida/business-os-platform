@@ -245,6 +245,19 @@ async function pongServerOn(port: number): Promise<void> {
   await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve));
 }
 
+/** A clamd still loading: it accepts PING and answers PONG only after `delayMs`. */
+async function slowPongServer(delayMs: number): Promise<{ port: number }> {
+  const server = createServer((socket) => {
+    socket.on('error', () => undefined);
+    socket.on('data', (data: Buffer) => {
+      if (data.includes(0)) setTimeout(() => socket.end('PONG '), delayMs);
+    });
+  });
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return { port: (server.address() as AddressInfo).port };
+}
+
 describe('ClamdClient on demand', () => {
   it('wake connects to the wake port; false when nothing listens', async () => {
     const listener = await wakeListener();
@@ -294,5 +307,20 @@ describe('ClamdClient on demand', () => {
     expect(ready).toBe(false);
     expect(waited).toBeGreaterThanOrEqual(600);
     expect(waited).toBeLessThanOrEqual(1_500);
+  });
+
+  // Review of PR 262: the start wait is a deadline, not a minimum. A PING still waiting does not run past it.
+  it('waitUntilReady gives up at startWaitMs even while a PING is still waiting for its answer', async () => {
+    const slow = await slowPongServer(600);
+    const started = Date.now();
+    const ready = await new ClamdClient({
+      host: '127.0.0.1',
+      port: slow.port,
+      wakePort: await freePort(),
+      timeoutMs: 5_000,
+      startWaitMs: 150,
+    }).waitUntilReady(50);
+    expect(ready).toBe(false);
+    expect(Date.now() - started).toBeLessThan(500);
   });
 });

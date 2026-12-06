@@ -646,7 +646,7 @@ describe('the scanner runs on demand', () => {
         order.push('scan');
         return Promise.resolve({ verdict: 'clean', ms: 1 });
       }),
-      version: async () => 'ClamAV test',
+      version: () => Promise.resolve('ClamAV test'),
     };
     expect(await processorFor(clamd as unknown as ClamdClient).scanVersion(s.job, false)).toBe(
       'clean',
@@ -663,7 +663,7 @@ describe('the scanner runs on demand', () => {
     const clamd = {
       waitUntilReady: vi.fn().mockResolvedValue(false),
       scan,
-      version: async () => 'ClamAV test',
+      version: () => Promise.resolve('ClamAV test'),
     } as unknown as ClamdClient;
     vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
