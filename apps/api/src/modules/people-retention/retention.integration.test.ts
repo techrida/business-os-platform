@@ -218,3 +218,50 @@ describe('the retention run audit and retry', () => {
     expect(await jobRunCount(w)).toBe(1);
   });
 });
+
+describe('the retention status reads', () => {
+  it('N8 status lists six classes with months, version and the last run; runs are listed newest first', async () => {
+    const w = await newWorld();
+    w.service.registerHandler(new FakeHandler('fake.photo', 'checkin_photo', 3));
+    await setRetention(db, w.scope, w.userId, 'checkin_photo', 6);
+    await run(w, '2026-12-04');
+    await run(w);
+
+    const status = RetentionStatusDtoSchema.parse(
+      await inTx(w, (tx) => w.service.status(tx, w.scope)),
+    );
+    expect(status.classes.map((c) => c.dataClass)).toEqual([...RETENTION_DATA_CLASSES]);
+    const photo = status.classes.find((c) => c.dataClass === 'checkin_photo');
+    expect(photo).toMatchObject({ months: 6, version: 1 });
+    expect(photo?.lastRun).toMatchObject({ runDate: RUN_DATE, outcome: 'nothing_due' });
+    const punches = status.classes.find((c) => c.dataClass === 'raw_punches');
+    expect(punches).toMatchObject({ months: null, version: null });
+    expect(punches?.lastRun).toMatchObject({ runDate: RUN_DATE, outcome: 'not_set' });
+
+    const all = await inTx(w, (tx) => w.service.listRuns(tx, w.scope, { limit: 50, offset: 0 }));
+    expect(all.total).toBe(12);
+    expect(all.items).toHaveLength(12);
+    expect(all.items[0]?.runDate).toBe(RUN_DATE);
+    expect(all.items[11]?.runDate).toBe('2026-12-04');
+    expect(all.items.slice(0, 6).map((r) => r.dataClass)).toEqual(
+      [...RETENTION_DATA_CLASSES].sort(),
+    );
+    const page = await inTx(w, (tx) => w.service.listRuns(tx, w.scope, { limit: 2, offset: 6 }));
+    expect(page.total).toBe(12);
+    expect(page.items.map((r) => r.runDate)).toEqual(['2026-12-04', '2026-12-04']);
+    const purged = all.items.find((r) => r.outcome === 'purged');
+    expect(purged).toMatchObject({
+      runDate: '2026-12-04',
+      dataClass: 'checkin_photo',
+      purgedCount: 3,
+    });
+  });
+
+  it('N9 registering the same handler key twice throws', async () => {
+    const w = await newWorld();
+    w.service.registerHandler(new FakeHandler('fake.photo', 'checkin_photo', 1));
+    expect(() =>
+      w.service.registerHandler(new FakeHandler('fake.photo', 'checkin_location', 1)),
+    ).toThrow('retention handler already registered: fake.photo');
+  });
+});
