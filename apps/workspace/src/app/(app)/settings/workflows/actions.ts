@@ -23,7 +23,7 @@ import { fail, ok, type ActionState } from '../action-state';
 import { kathmanduLocalToIso } from '../format';
 import { requireSection } from '../guard';
 import { parseSpecJson, WORKFLOW_KEY_MESSAGE, WORKFLOW_KEY_PATTERN } from './spec-form';
-import type { TryItRequest, TryItResult } from './try-it';
+import type { TryItRequest, TryItResult, TryItRun } from './try-it';
 
 // Server Actions for the workflows page: definitions and versions, approval groups, delegations.
 // Each one re-checks the session (it is its own request) and maps API errors to plain sentences.
@@ -138,19 +138,56 @@ export async function restoreVersionAction(
   _previous: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  void _previous;
-  void formData;
-  void restoreWorkflowVersion;
-  throw new Error('not implemented');
+  const session = await requireSection('workflows');
+  const key = KEY.safeParse(text(formData, 'key'));
+  const version = z.coerce.number().int().positive().safeParse(text(formData, 'version'));
+  if (!key.success || !version.success) return fail('Missing workflow version.');
+
+  let restored;
+  try {
+    restored = await restoreWorkflowVersion(session, key.data, version.data);
+  } catch (error) {
+    return fail(describeError(error, 'edit workflows'));
+  }
+  revalidatePath(PATH);
+  return ok(
+    `Restored version ${version.data} as draft version ${restored.version}. It is not in use until someone other than you publishes it.${warningText(restored.warnings)}`,
+  );
 }
+
+const TryItRequestSchema = z.strictObject({
+  documentType: z.string().min(1).max(64),
+  version: z.number().int().positive(),
+  publishedVersion: z.number().int().positive().nullable(),
+  facts: z.record(z.string().max(64), z.union([z.string().max(64), z.boolean()])),
+});
 
 /** Try it: the routes a saved version and the version in use would plan for made-up facts. Saves nothing. */
 export async function tryWorkflowAction(input: TryItRequest): Promise<TryItResult> {
-  void input;
-  void previewRoute;
-  void WORKFLOW_KEY_MESSAGE;
-  void WORKFLOW_KEY_PATTERN;
-  throw new Error('not implemented');
+  const session = await requireSection('workflows');
+  const request = TryItRequestSchema.safeParse(input);
+  if (!request.success) return { ok: false, message: 'Check the values and try again.' };
+  const parsed = request.data;
+  const versions = [parsed.version];
+  if (parsed.publishedVersion !== null && parsed.publishedVersion !== parsed.version) {
+    versions.push(parsed.publishedVersion);
+  }
+
+  const runs: TryItRun[] = [];
+  try {
+    for (const v of versions) {
+      const plan = await previewRoute(session, {
+        documentType: parsed.documentType,
+        facts: parsed.facts,
+        sodUserIds: [],
+        version: v,
+      });
+      runs.push({ version: v, inUse: v === parsed.publishedVersion, plan });
+    }
+  } catch (error) {
+    return { ok: false, message: describeError(error, 'try workflows') };
+  }
+  return { ok: true, runs };
 }
 
 // ---- approval groups -------------------------------------------------------------------------------
