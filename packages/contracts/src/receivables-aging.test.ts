@@ -61,4 +61,13 @@ describe('aging contract', () => {
     }
     expect(ArAgingQuerySchema.parse({ page: '2', limit: '50' })).toMatchObject({ page: 2, limit: 50 });
   });
+
+  it('a row carries project, hold and missed-promise fields', () => {
+    const { projectId: _projectId, ...withoutProject } = row;
+    expect(ArAgingRowSchema.safeParse(withoutProject).success).toBe(false);
+    expect(ArAgingRowSchema.safeParse(row).success).toBe(true);
+    expect(ArAgingReportSchema.safeParse({ ...report, groupBy: 'project' }).success).toBe(true);
+    expect(ArAgingRowSchema.safeParse({ ...row, missedPromises: -1 }).success).toBe(false);
+  });
 });
+
