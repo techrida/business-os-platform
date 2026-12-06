@@ -672,4 +672,15 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
       ).rejects.toMatchObject(check('gl_accounts_frozen'));
     }
   });
+
+  it('refuses making an account postable while it has child accounts', async () => {
+    const scope = await newScope();
+    const parent = await insertAccount(scope, { isPostable: false });
+    await insertAccount(scope, { parentId: parent });
+    await expect(
+      inTx(app, scope, (c) =>
+        c.query('UPDATE app.gl_accounts SET is_postable = true WHERE id = $1', [parent]),
+      ),
+    ).rejects.toMatchObject(check('gl_accounts_parent_not_postable'));
+  });
 });
