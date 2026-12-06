@@ -20,7 +20,9 @@ export const QUEUED_SUBMIT_TIMEOUT_MS = 20_000;
  *
  * Done then Submit (R2-019): while the edit form's Done is still saving, a confirmed Submit waits. It goes ahead once
  * the saved memo is on the page (so it sends the new version), and is dropped with a message if the save was refused
- * or never finished. It never fails silently.
+ * or never finished. It never fails silently. A signer pill (`signerBlockers`) does not block while Done is saving,
+ * because Done may fix the signers; if the saved memo still has a signer who cannot approve, the waiting Submit is
+ * dropped with a message.
  */
 export function SubmitForm({
   memoId,
@@ -46,10 +48,10 @@ export function SubmitForm({
 
   // A waiting Submit settles during render when the save's outcome arrives (no effect-driven state); the effect
   // below then acts once per outcome.
-  const [outcome, setOutcome] = useState<{ kind: 'saved' | 'failed' } | null>(null);
+  const [outcome, setOutcome] = useState<{ kind: 'saved' | 'failed' | 'blocked' } | null>(null);
   if (queued && (save === 'saved' || save === 'failed')) {
     setQueued(false);
-    setOutcome({ kind: save });
+    setOutcome({ kind: save === 'saved' && signerBlockers.length > 0 ? 'blocked' : save });
   }
   useEffect(() => {
     if (outcome?.kind === 'saved') form.current?.requestSubmit();
@@ -57,6 +59,11 @@ export function SubmitForm({
       toast.error('Not submitted', {
         description:
           'Your changes were not saved, so the memo was not submitted. Fix them, press Done, then submit.',
+      });
+    } else if (outcome?.kind === 'blocked') {
+      toast.error('Not submitted', {
+        description:
+          'Your changes were saved, but a signer still cannot approve this memo. Choose different people, press Done, then submit.',
       });
     }
   }, [outcome]);
@@ -75,8 +82,10 @@ export function SubmitForm({
   const saving = save === 'saving';
   const busy = pending || queued;
   // While Done is saving, the changes are on their way into the memo: Submit waits for them instead of blocking.
-  const blockers =
-    reviewNeeded && !saving
+  // A file problem still blocks, because Done cannot cure it.
+  const blockers = saving
+    ? missing
+    : reviewNeeded
       ? [UNSAVED_CHANGES_PILL, ...missing, ...signerBlockers]
       : [...missing, ...signerBlockers];
 
