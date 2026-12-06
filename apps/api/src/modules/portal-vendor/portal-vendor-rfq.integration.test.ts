@@ -297,6 +297,7 @@ describe('vendor portal RFQ isolation (PV3, done check 13)', () => {
         { lineNo: 1, description: 'Switch', uom: 'pcs', quantity: '2.0000' },
         { lineNo: 2, description: 'Cable', uom: 'm', quantity: '50.0000' },
       ],
+      files: [],
     });
     expect(JSON.stringify(view)).not.toMatch(/1500|4500|7501|IT-2083|Cat6/);
   });
@@ -334,6 +335,94 @@ describe('vendor portal RFQ isolation (PV3, done check 13)', () => {
     expect((await service.listRfqs()).map((r) => r.id)).toEqual([otherEntityRfq]);
     expect((await service.getRfq(otherEntityRfq)).lines).toHaveLength(2);
     expect((await errorOf(service.getRfq(openRfq))).status).toBe(404);
+  });
+});
+
+/** A document of `ownerType` on `ownerId` with one version in `status`. */
+async function cleanDoc(
+  ownerType: string,
+  ownerId: string,
+  status = 'clean',
+  filename = 'spec.pdf',
+): Promise<string> {
+  const { rows } = await exec(
+    scopeA,
+    sql`INSERT INTO app.documents (tenant_id, organization_id, owner_type, owner_id)
+        VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${ownerType}, ${ownerId}) RETURNING id`,
+  );
+  const documentId = (rows[0] as { id: string }).id;
+  await exec(
+    scopeA,
+    sql`INSERT INTO app.document_versions (tenant_id, organization_id, document_id, version, filename,
+          declared_mime, size_bytes, storage_key, status)
+        VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${documentId}, 1, ${filename},
+                'application/pdf', 2048, ${`${scopeA.tenantId}/${randomUUID()}`}, ${status})`,
+  );
+  return documentId;
+}
+
+/** Shares `documentId` on the RFQ. */
+async function share(rfqId: string, documentId: string): Promise<void> {
+  await exec(
+    scopeA,
+    sql`INSERT INTO app.rfq_attachments (tenant_id, organization_id, rfq_id, document_id, added_by)
+        VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${rfqId}, ${documentId}, ${staffId})`,
+  );
+}
+
+describe('shared files', () => {
+  let invited: string;
+  let uninvited: string;
+  let rfqId: string;
+  let clean: string;
+  let scanning: string;
+  let infected: string;
+  let unshared: string;
+
+  beforeAll(async () => {
+    invited = await vendor('approved');
+    uninvited = await vendor('approved');
+    rfqId = await rfq([invited]);
+    clean = await cleanDoc('rfq', rfqId, 'clean', 'drawing.pdf');
+    scanning = await cleanDoc('rfq', rfqId, 'quarantined');
+    infected = await cleanDoc('rfq', rfqId, 'infected');
+    unshared = await cleanDoc('rfq', rfqId, 'clean', 'internal.pdf');
+    for (const id of [clean, scanning, infected]) await share(rfqId, id);
+  });
+
+  it('lists the clean shared files of an open RFQ to an invited vendor', async () => {
+    asVendor(invited);
+    const { files } = await service.getRfq(rfqId);
+    expect(files).toEqual([{ documentId: clean, filename: 'drawing.pdf', sizeBytes: 2048 }]);
+    expect(Object.keys(files[0]!).sort()).toEqual(['documentId', 'filename', 'sizeBytes']);
+  });
+
+  it('gives an invited vendor a link to a clean shared file', async () => {
+    asVendor(invited);
+    const link = await service.fileLink(rfqId, clean);
+    expect(link.url.startsWith('/v1/files/')).toBe(true);
+  });
+
+  it('answers the one 404 to an uninvited vendor', async () => {
+    asVendor(invited);
+    const notVisible = await errorOf(service.getRfq(randomUUID()));
+    asVendor(uninvited);
+    const e = await errorOf(service.fileLink(rfqId, clean));
+    expect(e.status).toBe(404);
+    expect(e).toEqual(notVisible);
+  });
+
+  it('answers 404 for a file that is scanning, infected or not shared on this RFQ', async () => {
+    asVendor(invited);
+    for (const id of [scanning, infected, unshared]) {
+      expect((await errorOf(service.fileLink(rfqId, id))).status).toBe(404);
+    }
+  });
+
+  it('answers 404 once the RFQ is closed', async () => {
+    await exec(scopeA, sql`UPDATE app.rfqs SET status = 'closed' WHERE id = ${rfqId}`);
+    asVendor(invited);
+    expect((await errorOf(service.fileLink(rfqId, clean))).status).toBe(404);
   });
 });
 
