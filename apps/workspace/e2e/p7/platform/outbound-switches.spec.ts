@@ -11,7 +11,10 @@ test('the Founder turns an outbound switch on and back', async ({ browser, baseU
   const app = baseURL ?? 'https://app.localhost';
   const founder = await signInAs(browser, app, 'founder');
   const { page } = founder;
-  const heading = page.getByRole('heading', { level: 1, name: 'Messages to customers and vendors' });
+  const heading = page.getByRole('heading', {
+    level: 1,
+    name: 'Messages to customers and vendors',
+  });
   const box = page.getByRole('checkbox', { name: 'Statement in the customer portal' });
   let before: string | null = null;
   const opposite = () => (before === 'true' ? 'false' : 'true');
