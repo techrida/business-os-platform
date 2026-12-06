@@ -29,6 +29,7 @@ const BODY: PortalSubmitPaymentBody = {
   method: 'bank_transfer',
   receivedOn: '2026-11-09',
   proofDocumentIds: ['2f8fad5b-d9cb-469f-a165-70867728950e'],
+  intendedInvoiceIds: [],
 };
 
 beforeEach(() => {
@@ -171,10 +172,10 @@ describe('payments', () => {
   };
 
   it('lists the customer payments and refuses a staff field', async () => {
-    fetchMock.mockResolvedValueOnce(json([row]));
+    fetchMock.mockResolvedValueOnce(counted([row], '1'));
     expect(await listPortalPayments(session)).toEqual([row]);
-    expect(callOf(fetchMock).url).toBe('http://api:3001/v1/portal/payments');
-    fetchMock.mockResolvedValueOnce(json([{ ...row, verifiedBy: ID, npr: null }]));
+    expect(callOf(fetchMock).url).toBe('http://api:3001/v1/portal/payments?page=1&limit=100');
+    fetchMock.mockResolvedValueOnce(counted([{ ...row, verifiedBy: ID, npr: null }], '1'));
     expect(await statusOf(listPortalPayments(session))).toBe(502);
   });
 
@@ -208,7 +209,6 @@ describe('payments', () => {
   it('reads every page for the filtered list, at most ten', async () => {
     const page = (n: number) =>
       Array.from({ length: n }, (_, i) => ({ ...row, id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}` }));
-    fetchMock.mockImplementation(() => Promise.resolve(counted(page(100), '150')));
     fetchMock.mockResolvedValueOnce(counted(page(100), '150'));
     fetchMock.mockResolvedValueOnce(counted(page(50), '150'));
     expect(await listPortalPayments(session)).toHaveLength(150);
