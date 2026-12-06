@@ -503,8 +503,10 @@ const HARDENED_SERVICES = [
 const CAP_ADD = {
   postgres: ['CHOWN', 'DAC_OVERRIDE', 'FOWNER', 'SETGID', 'SETUID'],
   // DAC_OVERRIDE (a Docker default), never DAC_READ_SEARCH: that one opens open_by_handle_at, a known escape.
-  'backup-scheduler': ['DAC_OVERRIDE', 'SETGID', 'SETUID'],
-  valkey: ['CHOWN', 'SETGID', 'SETUID'],
+  // CHOWN and FOWNER: restic restores the uploads' owner and mode (the restore drill runs here).
+  'backup-scheduler': ['CHOWN', 'DAC_OVERRIDE', 'FOWNER', 'SETGID', 'SETUID'],
+  // DAC_OVERRIDE: on a restart the entrypoint walks /data as root, and appendonlydir is valkey's with mode 0700.
+  valkey: ['CHOWN', 'DAC_OVERRIDE', 'SETGID', 'SETUID'],
   'valkey-oidc': ['CHOWN', 'SETGID', 'SETUID'],
   clamav: ['CHOWN', 'DAC_OVERRIDE', 'FOWNER', 'SETGID', 'SETUID'],
   caddy: ['NET_BIND_SERVICE'],

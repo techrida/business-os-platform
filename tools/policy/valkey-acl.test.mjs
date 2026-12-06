@@ -45,15 +45,15 @@ function dryRun(role, overrides) {
 const v = VALUES;
 const MAIN_LINES = [
   `requirepass ${v.valkey_password}`,
-  `user bos-api on resetpass >${v.valkey_api_password} resetkeys ~bull:* ~bos:* ~t:* ~dl:* resetchannels &bull:* &bos:* nocommands +@all -@dangerous +info`,
-  `user bos-worker on resetpass >${v.valkey_worker_password} resetkeys ~bull:* ~bos:* ~t:* ~dl:* resetchannels &bull:* &bos:* nocommands +@all -@dangerous +info`,
-  `user bos-workspace on resetpass >${v.valkey_workspace_password} resetkeys ~ws:* ~bos:sessions:* ~bos:sess-revoked:* %R~bos:sign-out:* %R~bos:valkey-instance resetchannels nocommands +@all -@dangerous +info`,
-  `user bos-portal on resetpass >${v.valkey_portal_password} resetkeys ~pt:* ~bos:sessions:* ~bos:sess-revoked:* %R~bos:sign-out:* %R~bos:valkey-instance resetchannels nocommands +@all -@dangerous +info`,
+  `user bos-api on resetpass >${v.valkey_api_password} resetkeys ~bull:* ~bos:* ~t:* ~dl:* resetchannels &bull:* &bos:* nocommands +@all -@dangerous +info -script|flush -script|kill -function`,
+  `user bos-worker on resetpass >${v.valkey_worker_password} resetkeys ~bull:* ~bos:* ~t:* ~dl:* resetchannels &bull:* &bos:* nocommands +@all -@dangerous +info -script|flush -script|kill -function`,
+  `user bos-workspace on resetpass >${v.valkey_workspace_password} resetkeys ~ws:* ~bos:sessions:* ~bos:sess-revoked:* %R~bos:sign-out:* %R~bos:valkey-instance resetchannels nocommands +@all -@dangerous +info -script|flush -script|kill -function`,
+  `user bos-portal on resetpass >${v.valkey_portal_password} resetkeys ~pt:* ~bos:sessions:* ~bos:sess-revoked:* %R~bos:sign-out:* %R~bos:valkey-instance resetchannels nocommands +@all -@dangerous +info -script|flush -script|kill -function`,
 ];
 const OIDC_LINES = [
   `requirepass ${v.valkey_password}`,
-  `user bos-workspace on resetpass >${v.valkey_workspace_password} resetkeys ~ws:* resetchannels nocommands +@all -@dangerous +info`,
-  `user bos-portal on resetpass >${v.valkey_portal_password} resetkeys ~pt:* resetchannels nocommands +@all -@dangerous +info`,
+  `user bos-workspace on resetpass >${v.valkey_workspace_password} resetkeys ~ws:* resetchannels nocommands +@all -@dangerous +info -script|flush -script|kill -function`,
+  `user bos-portal on resetpass >${v.valkey_portal_password} resetkeys ~pt:* resetchannels nocommands +@all -@dangerous +info -script|flush -script|kill -function`,
 ];
 
 const lines = (out) => out.split('\n').filter((l) => l !== '');
@@ -139,8 +139,8 @@ function cli(name, { user = 'default', password = PASSWORD_OF[user] } = {}, ...a
 /** ACL DRYRUN as the default user: what <user> may do, without doing it. */
 const dry = (name, user, ...command) => cli(name, {}, 'ACL', 'DRYRUN', user, ...command);
 
-function startValkey(role, dir) {
-  const name = `bos-acl-test-${role}-${process.pid}`;
+function startValkey(role, dir, { suffix = role, flags = [], serverFlags = [] } = {}) {
+  const name = `bos-acl-test-${suffix}-${process.pid}`;
   const r = spawnSync(
     'docker',
     [
@@ -151,6 +151,7 @@ function startValkey(role, dir) {
       name,
       '--network',
       'none',
+      ...flags,
       '-v',
       `${dir}:/run/secrets:ro`,
       '-v',
@@ -159,6 +160,7 @@ function startValkey(role, dir) {
       'sh',
       '/opt/bos/valkey-start.sh',
       role,
+      ...serverFlags,
     ],
     { encoding: 'utf8' },
   );
@@ -231,6 +233,19 @@ describe(
           /no permissions/i,
           `${user} CONFIG`,
         );
+        // Keyless commands that reach every app's state: the key patterns cannot stop them.
+        for (const command of [
+          ['SCRIPT', 'FLUSH'],
+          ['SCRIPT', 'KILL'],
+          ['FUNCTION', 'FLUSH'],
+          ['FUNCTION', 'DELETE', 'lib'],
+        ]) {
+          assert.match(
+            dry(main, user, ...command),
+            /no permissions/i,
+            `${user} ${command.join(' ')}`,
+          );
+        }
       }
     });
 
@@ -251,5 +266,51 @@ describe(
       assert.match(wrong, /WRONGPASS/);
       assert.equal(cli(main, {}, 'PING'), 'PONG');
     });
+  },
+);
+
+/** The cap_add list of one compose.yaml service, as `docker run` flags. */
+function composeCapFlags(service) {
+  const text = readFileSync(join(repo, 'infra/compose/compose.yaml'), 'utf8');
+  const start = text.indexOf(`\n  ${service}:\n`);
+  const end = text.slice(start + 1).search(/\n {2}[a-z][a-z0-9-]*:\n/);
+  const block = text.slice(start, start + 1 + end);
+  const caps = /^\s*cap_add:\s*\[([^\]]*)\]/m
+    .exec(block)?.[1]
+    .split(',')
+    .map((c) => c.trim());
+  assert.ok(caps?.length, `cap_add of ${service}`);
+  return [
+    '--security-opt',
+    'no-new-privileges:true',
+    '--cap-drop',
+    'ALL',
+    ...caps.flatMap((c) => ['--cap-add', c]),
+  ];
+}
+
+test(
+  'A7 main Valkey starts again on its own append-only data with the compose capabilities',
+  { skip: !hasDocker && 'docker is not available' },
+  () => {
+    // The image's entrypoint walks /data as root before it drops to valkey; appendonlydir is valkey's and 0700.
+    const volume = `bos-acl-test-aof-${process.pid}`;
+    const dir = secretsDir();
+    const flags = [...composeCapFlags('valkey'), '-v', `${volume}:/data`];
+    // As compose runs main Valkey (append-only), with every write synced so a stop keeps it.
+    const serverFlags = ['--appendonly', 'yes', '--appendfsync', 'always'];
+    let name;
+    try {
+      assert.equal(spawnSync('docker', ['volume', 'create', volume]).status, 0);
+      name = startValkey('main', dir, { suffix: 'aof1', flags, serverFlags });
+      assert.equal(cli(name, {}, 'SET', 'kept', 'yes'), 'OK');
+      spawnSync('docker', ['stop', name]);
+      name = startValkey('main', dir, { suffix: 'aof2', flags, serverFlags });
+      assert.equal(cli(name, {}, 'GET', 'kept'), 'yes');
+    } finally {
+      if (name) spawnSync('docker', ['rm', '-f', name]);
+      spawnSync('docker', ['volume', 'rm', '-f', volume]);
+      rmSync(dir, { recursive: true, force: true });
+    }
   },
 );
