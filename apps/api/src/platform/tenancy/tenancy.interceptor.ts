@@ -28,6 +28,7 @@ import { ANY_AUTHENTICATED_KEY, CAN_KEY } from '../authz/decorators';
 import type { DenyReason, Principal } from '../authz/principal';
 import { RoleCache } from '../authz/role-cache';
 import { type EntityMembership, type ResolvedUser, UserDirectory } from '../authz/user-directory';
+import { runWithTenantScope } from '../db/tenant-scope';
 import { requestTx } from '../db/tx';
 import { CLOCK, type Clock, IdpOrgResolver, type ResolvedIdpOrg } from './idp-org-resolver';
 import { bindIdentity, bindPrincipal } from './request-context';
@@ -218,8 +219,12 @@ export class TenancyInterceptor implements NestInterceptor {
 
     // One `authz_versions` read per request (U20a2-Q10): the grants below and the user cache's epoch both
     // come from this confirmed view, so a removed grant, role or level is refused on the next request.
-    const access = await this.roleCache.current(idp.tenantId);
-    const user = await this.resolveUser(auth.userId, idp.tenantId, idp.idpOrgId, access.epoch);
+    // Both reads run before bindIdentity, so their bare statements get the tenant from this scope.
+    const { access, user } = await runWithTenantScope(idp.tenantId, async () => {
+      const access = await this.roleCache.current(idp.tenantId);
+      const user = await this.resolveUser(auth.userId, idp.tenantId, idp.idpOrgId, access.epoch);
+      return { access, user };
+    });
     // The directory finds the row by ZITADEL id alone, and a cached answer is keyed by tenant only,
     // so the row may live in another tenant or IdP org than the token resolved to. Acting as that
     // row here would cross the boundary, so refuse before any principal exists (review R26).
