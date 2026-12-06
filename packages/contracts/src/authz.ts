@@ -221,6 +221,24 @@ export const PERMISSIONS = [
   'payroll_input.lock',
   'payroll_input.manual.approve',
   'people.retention.manage',
+  // P7 Supply (S00): catalogue, inventory, procurement reports.
+  'catalogue.read',
+  'catalogue.write',
+  'catalogue.price.write',
+  'inventory.stock.read',
+  'inventory.cost.read',
+  'inventory.warehouse.manage',
+  'inventory.stock.move',
+  'inventory.delivery.prepare',
+  'inventory.delivery.dispatch',
+  'inventory.delivery.acknowledge',
+  'inventory.return.manage',
+  'inventory.adjustment.request',
+  'inventory.count.manage',
+  'inventory.count.enter',
+  'inventory.reorder.manage',
+  'inventory.report.read',
+  'procurement.report.read',
 ] as const;
 export const PermissionSchema = z.enum(PERMISSIONS);
 export type Permission = z.infer<typeof PermissionSchema>;
@@ -436,6 +454,86 @@ const p4ProcurementGrants: RoleGrants = {
   'verification.read': 'all',
 };
 const p4WarehouseGrants: RoleGrants = { 'procurement.receipt.confirm': 'all' };
+/** P7 Supply default grants (names/supply/keys.md 1.2). Migration 0360 seeds the same pairs. No role gains approvals.requests.act. */
+const p7SupplyManagementGrants: RoleGrants = {
+  'catalogue.read': 'all',
+  'catalogue.price.write': 'all',
+  'inventory.stock.read': 'all',
+  'inventory.cost.read': 'all',
+  'inventory.report.read': 'all',
+  'procurement.report.read': 'all',
+};
+const p7SupplyFinanceGrants: RoleGrants = {
+  'catalogue.read': 'all',
+  'catalogue.write': 'all',
+  'catalogue.price.write': 'all',
+  'inventory.stock.read': 'all',
+  'inventory.cost.read': 'all',
+  'inventory.report.read': 'all',
+  'procurement.report.read': 'all',
+};
+const p7SupplyAccountantGrants: RoleGrants = {
+  'catalogue.read': 'all',
+  'catalogue.write': 'all',
+  'inventory.stock.read': 'all',
+  'inventory.cost.read': 'all',
+  'inventory.adjustment.request': 'all',
+  'inventory.count.manage': 'all',
+  'inventory.report.read': 'all',
+  'procurement.report.read': 'all',
+};
+const p7SupplySalesGrants: RoleGrants = {
+  'catalogue.read': 'all',
+  'inventory.stock.read': 'all',
+  'inventory.return.manage': 'all',
+};
+const p7SupplyMarketingGrants: RoleGrants = {
+  'catalogue.read': 'all',
+};
+const p7SupplyPmoGrants: RoleGrants = {
+  'catalogue.read': 'all',
+  'inventory.stock.read': 'all',
+  'inventory.delivery.prepare': 'all',
+  'inventory.delivery.acknowledge': 'all',
+  'inventory.return.manage': 'all',
+};
+const p7SupplyOperationsHeadGrants: RoleGrants = {
+  'catalogue.read': 'all',
+  'inventory.stock.read': 'all',
+  'inventory.cost.read': 'all',
+  'inventory.warehouse.manage': 'all',
+  'inventory.count.manage': 'all',
+  'inventory.report.read': 'all',
+  'procurement.report.read': 'all',
+};
+const p7SupplyProcurementGrants: RoleGrants = {
+  'catalogue.read': 'all',
+  'catalogue.write': 'all',
+  'inventory.stock.read': 'all',
+  'inventory.return.manage': 'all',
+  'inventory.reorder.manage': 'all',
+  'inventory.report.read': 'all',
+  'procurement.report.read': 'all',
+};
+const p7SupplyWarehouseGrants: RoleGrants = {
+  'catalogue.read': 'all',
+  'inventory.stock.read': 'all',
+  'inventory.stock.move': 'all',
+  'inventory.delivery.prepare': 'all',
+  'inventory.delivery.dispatch': 'all',
+  'inventory.delivery.acknowledge': 'all',
+  'inventory.count.enter': 'all',
+  'inventory.reorder.manage': 'all',
+  'inventory.report.read': 'all',
+};
+const p7SupplyOperationsOfficerGrants: RoleGrants = {
+  'catalogue.read': 'all',
+  'inventory.stock.read': 'all',
+  'inventory.delivery.prepare': 'all',
+};
+const p7SupplyHrGrants: RoleGrants = {
+  'catalogue.read': 'all',
+};
 /** K1: Finance and Accountant read the sales VAT register; the Founder holds every permission. Migration 0175 seeds rows. */
 const salesVatRegisterGrants: RoleGrants = { 'vat.sales.read': 'all' };
 const p4AccountantGrants: RoleGrants = {
@@ -636,6 +734,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...projectCostGrants,
     ...projectAdminGrants,
     ...peopleSelfServiceGrants,
+    ...p7SupplyManagementGrants,
   },
   finance: {
     ...ownProfileGrants,
@@ -663,6 +762,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...peopleSelfServiceGrants,
     ...peopleCalendarManageGrants,
     ...peopleExpenseConfigGrants,
+    ...p7SupplyFinanceGrants,
   },
   accountant: {
     ...ownProfileGrants,
@@ -682,6 +782,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...projectReadAllGrants,
     ...changeRequestApplyGrants,
     ...peopleSelfServiceGrants,
+    ...p7SupplyAccountantGrants,
   },
   sales: {
     ...staffBaseGrants,
@@ -706,6 +807,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     ...projectMemberGrants,
     ...handoverPreparerGrants,
     ...peopleSelfServiceGrants,
+    ...p7SupplySalesGrants,
   },
   // Marketing starts and works its own leads (create, read, qualify, hand off) and nothing else in sales: no
   // opportunity or quotation grant. Its customer read reaches only customers it owns (D55-6). Migration 0083
@@ -718,6 +820,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     'customer.read': 'own',
     ...projectMemberGrants,
     ...peopleSelfServiceGrants,
+    ...p7SupplyMarketingGrants,
   },
   // Portal users see and answer only quotations naming their own party (`customer_org`). Staff roles
   // get no portal grant; founder holds every permission at `all` by construction.
@@ -748,6 +851,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     // Stage 2 of a timesheet is the Project Manager (D-P5-11), so PMO reads every timesheet.
     'timesheet.read': 'all',
     ...peopleSelfServiceGrants,
+    ...p7SupplyPmoGrants,
   },
   // D50: Operations does not work leads, so no lead or opportunity read.
   // D-P5-11: the Operations Head takes a timesheet step when the line manager and the Project Manager collide.
@@ -759,12 +863,36 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleKey, RoleGrants> = {
     'timesheet.read': 'all',
     ...peopleSelfServiceGrants,
     ...peopleCalendarManageGrants,
+    ...p7SupplyOperationsHeadGrants,
   },
-  procurement: { ...staffBaseGrants, ...p4ProcurementGrants, ...projectMemberGrants, ...peopleSelfServiceGrants },
-  warehouse: { ...staffBaseGrants, ...p4WarehouseGrants, ...projectMemberGrants, ...peopleSelfServiceGrants },
-  operations_officer: { ...staffBaseGrants, ...prRequesterGrants, ...projectMemberGrants, ...peopleSelfServiceGrants },
+  procurement: {
+    ...staffBaseGrants,
+    ...p4ProcurementGrants,
+    ...projectMemberGrants,
+    ...peopleSelfServiceGrants,
+    ...p7SupplyProcurementGrants,
+  },
+  warehouse: {
+    ...staffBaseGrants,
+    ...p4WarehouseGrants,
+    ...projectMemberGrants,
+    ...peopleSelfServiceGrants,
+    ...p7SupplyWarehouseGrants,
+  },
+  operations_officer: {
+    ...staffBaseGrants,
+    ...prRequesterGrants,
+    ...projectMemberGrants,
+    ...peopleSelfServiceGrants,
+    ...p7SupplyOperationsOfficerGrants,
+  },
   // P7 (H01): HR. Sensitive People grants at `all` are not defaults: Kuu names their holders (PEOPLE_PROPOSED_GRANTS).
-  hr: { ...staffBaseGrants, ...peopleSelfServiceGrants, ...peopleHrConfigGrants },
+  hr: {
+    ...staffBaseGrants,
+    ...peopleSelfServiceGrants,
+    ...peopleHrConfigGrants,
+    ...p7SupplyHrGrants,
+  },
 };
 
 /** Permissions where the actor must not be someone who prepared the document (separation of duties). */
