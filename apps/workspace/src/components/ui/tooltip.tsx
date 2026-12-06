@@ -173,6 +173,11 @@ export interface TooltipProps extends Omit<HTMLAttributes<HTMLElement>, 'content
    * it. Hover and keyboard focus still open it as usual. Leave it off for buttons that do something.
    */
   openOnPress?: boolean;
+  /**
+   * The trigger already carries this text as its own description (`aria-describedby`), as a blocked button does with
+   * its reason. The bubble is then not linked as well, so a screen reader reads the text once.
+   */
+  describedElsewhere?: boolean;
 }
 
 /**
@@ -194,6 +199,7 @@ export function Tooltip({
   side = 'top',
   align = 'center',
   openOnPress = false,
+  describedElsewhere = false,
   ...triggerProps
 }: TooltipProps) {
   const hasProvider = useContext(ProviderContext);
@@ -207,7 +213,9 @@ export function Tooltip({
   const duplicate =
     typeof content === 'string' &&
     (content === childProps['aria-label'] || content === childProps.children);
-  const child = <TriggerSlot dropDescription={duplicate}>{children}</TriggerSlot>;
+  const child = (
+    <TriggerSlot dropDescription={duplicate || describedElsewhere}>{children}</TriggerSlot>
+  );
   const rootProps = empty
     ? { open: false }
     : openOnPress
