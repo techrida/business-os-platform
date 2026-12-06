@@ -12,7 +12,7 @@ import {
   postingEvents,
   type POSTING_EVENT_SOURCE_TYPES,
 } from '@bos/db';
-import { PostingEventV2Schema, type PostingEventV2 } from '@bos/contracts';
+import { PostingEventV2Schema, type PostingEventV2, postingEventType } from '@bos/contracts';
 import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import Decimal from 'decimal.js';
 import { and, eq, inArray, sql } from 'drizzle-orm';
@@ -433,6 +433,14 @@ export class LedgerService {
           eventType: reverses.eventType,
           sourceId: reverses.sourceId,
         });
+      }
+      // R-70 A: only the original's declared reversal type may take its one reversal slot.
+      if (postingEventType(reverses.eventType)?.reversedBy !== input.eventType) {
+        throw new LedgerError(
+          'posting_components_invalid',
+          `${input.eventType} does not reverse ${reverses.eventType}`,
+          { eventType: input.eventType },
+        );
       }
       const [reversal] = await tx
         .select({ id: postingEvents.id })
