@@ -7,6 +7,7 @@
 import {
   AddBillingRateBodySchema,
   EndBillingRateBodySchema,
+  type AddBillingRateBody,
   type BillingRateDto,
 } from '@bos/contracts';
 import { projectBillingRates, projectTeamMembers, projects, scoped } from '@bos/db';
@@ -115,16 +116,16 @@ export class BillingRatesService {
     const { scope, actor, principal } = this.caller.current();
     try {
       return await withTx(this.db, scope, actor, async (tx) => {
+        // The scoped lookup comes first: another entity's id is 404 whatever the body says. The key then guards the
+        // parsed command, as every other idempotent write does.
+        await projectOf(tx, scope, projectId);
+        const body = parseOr400(AddBillingRateBodySchema, rawBody);
         const done = await withIdempotency(
           tx,
-          {
-            command: 'project.billing_rate.add',
-            key: idempotencyKey,
-            body: { projectId, body: rawBody },
-          },
+          { command: 'project.billing_rate.add', key: idempotencyKey, body: { projectId, body } },
           async () => ({
             status: 201,
-            response: await this.addInTx(tx, scope, principal.userId, projectId, rawBody),
+            response: await this.addInTx(tx, scope, principal.userId, projectId, body),
           }),
         );
         return done.response;
@@ -139,11 +140,9 @@ export class BillingRatesService {
     scope: TxScope,
     userId: string,
     projectId: string,
-    rawBody: unknown,
+    body: AddBillingRateBody,
   ): Promise<BillingRateDto> {
     const project = await projectOf(tx, scope, projectId);
-    // Parsed after the scoped lookup: another entity's id is 404 whatever the body says.
-    const body = parseOr400(AddBillingRateBodySchema, rawBody);
     await tx
       .select({ id: projects.id })
       .from(projects)
@@ -227,30 +226,32 @@ export class BillingRatesService {
   ): Promise<BillingRateDto> {
     const { scope, actor } = this.caller.current();
     return withTx(this.db, scope, actor, async (tx) => {
+      // The scoped lookups come first: a rate of another project or entity is 404 whatever the body says.
+      const rateOfProject = and(
+        eq(projectBillingRates.id, rateId),
+        eq(projectBillingRates.projectId, projectId),
+      );
+      await projectOf(tx, scope, projectId);
+      const [exists] = await tx
+        .select({ id: projectBillingRates.id })
+        .from(projectBillingRates)
+        .where(scoped(scope).where(projectBillingRates, rateOfProject));
+      if (exists === undefined) throw notFound('Billing rate');
+      const body = parseOr400(EndBillingRateBodySchema, rawBody);
       const done = await withIdempotency(
         tx,
         {
           command: 'project.billing_rate.end',
           key: idempotencyKey,
-          body: { projectId, rateId, body: rawBody },
+          body: { projectId, rateId, body },
         },
         async () => {
-          await projectOf(tx, scope, projectId);
           const [row] = await tx
             .select()
             .from(projectBillingRates)
-            .where(
-              scoped(scope).where(
-                projectBillingRates,
-                and(
-                  eq(projectBillingRates.id, rateId),
-                  eq(projectBillingRates.projectId, projectId),
-                ),
-              ),
-            )
+            .where(scoped(scope).where(projectBillingRates, rateOfProject))
             .for('update');
           if (row === undefined) throw notFound('Billing rate');
-          const body = parseOr400(EndBillingRateBodySchema, rawBody);
           if (row.version !== body.expectedVersion) {
             throw new ConflictException({
               code: 'conflict',
