@@ -165,11 +165,11 @@ export class IntegrationCallRunner {
     for (const row of claimed) {
       const rowScope = { tenantId: scope.tenantId, organizationId: row.organization_id };
       try {
-        const ran = await this.run(rowScope, actor, row, now);
-        if (ran === null) continue; // no longer ours: the reclaim or dead sweep of another runner has it
-        const { outcome, connection } = ran;
+        const claim = await this.renewClaim(rowScope, actor, row, now);
+        if (claim === null) continue; // no longer ours: the reclaim or dead sweep of another runner has it
+        const { outcome, connection } = await this.run(rowScope, actor, row);
         const finished = await withTx(this.db, rowScope, actor, (tx) =>
-          this.finish(tx, rowScope, row, now, outcome),
+          this.finish(tx, rowScope, row, claim, now, outcome),
         );
         if (finished === null) continue; // another runner reclaimed the call
         if (outcome.kind === 'succeeded') result.succeeded += 1;
@@ -271,25 +271,24 @@ export class IntegrationCallRunner {
   }
 
   /**
-   * Step 2 for one call: check the claim is still this runner's, load the connection, then run the adapter with no
-   * transaction open. Null when the claim is no longer ours (it went stale while earlier calls of the batch ran, or
-   * another runner reclaimed it or marked it dead): the call is not sent.
+   * Just before a call is sent: renews this runner's claim, so the lease covers the send and not the earlier calls of
+   * the batch. Null when the row is no longer ours (another runner reclaimed it or marked it dead): it is not sent.
    */
-  private async run(
+  private async renewClaim(
     rowScope: TxScope,
     actor: Actor,
     row: ClaimedRow,
     claimedAt: Date,
-  ): Promise<{ outcome: Outcome; connection: ConnectionRow | undefined } | null> {
-    if (this.clock().getTime() - claimedAt.getTime() >= STALE_CLAIM_MIN * 60_000) return null;
-    const loaded = await withTx(
+  ): Promise<Date | null> {
+    const fresh = this.clock();
+    const renewed = await withTx(
       this.db,
       rowScope,
       actor,
-      async (tx) => {
-        const [mine] = await tx
-          .select({ id: integrationCalls.id })
-          .from(integrationCalls)
+      async (tx) =>
+        await tx
+          .update(integrationCalls)
+          .set({ claimedAt: fresh })
           .where(
             and(
               scoped(rowScope).where(integrationCalls, eq(integrationCalls.id, row.id)),
@@ -298,24 +297,37 @@ export class IntegrationCallRunner {
               eq(integrationCalls.claimedAt, claimedAt),
             ),
           )
-          .limit(1);
-        if (mine === undefined) return null;
-        const [connection] = await tx
-          .select()
-          .from(integrationConnections)
-          .where(
-            scoped(rowScope).where(
-              integrationConnections,
-              eq(integrationConnections.id, row.connection_id),
-            ),
-          )
-          .limit(1);
-        return { connection };
-      },
+          .returning({ id: integrationCalls.id }),
+      UNAUDITED_WRITE,
+    );
+    return renewed.length === 0 ? null : fresh;
+  }
+
+  /** Step 2 for one call: load its connection, then run the adapter with no transaction open. */
+  private async run(
+    rowScope: TxScope,
+    actor: Actor,
+    row: ClaimedRow,
+  ): Promise<{ outcome: Outcome; connection: ConnectionRow | undefined }> {
+    const connection = await withTx(
+      this.db,
+      rowScope,
+      actor,
+      async (tx) =>
+        (
+          await tx
+            .select()
+            .from(integrationConnections)
+            .where(
+              scoped(rowScope).where(
+                integrationConnections,
+                eq(integrationConnections.id, row.connection_id),
+              ),
+            )
+            .limit(1)
+        )[0],
       READ_ONLY,
     );
-    if (loaded === null) return null;
-    const { connection } = loaded;
     if (connection === undefined || connection.status === 'disabled') {
       return { outcome: { kind: 'dead', message: 'Connection is disabled.' }, connection };
     }
@@ -356,9 +368,9 @@ export class IntegrationCallRunner {
       };
     }
 
-    // Credentials, and the longer strings of the sealed input, never reach the staff-readable error.
+    // Credentials, and every string of 4+ characters in the sealed input, never reach the staff-readable error.
     const credentialStrings = secretStringsOf(ctx.credentials);
-    const hidden = [...credentialStrings, ...secretStringsOf(input).filter((s) => s.length >= 8)];
+    const hidden = [...credentialStrings, ...secretStringsOf(input)];
     let answer: { output: unknown; externalRef?: string };
     try {
       answer = await op.run(ctx, input);
@@ -402,6 +414,7 @@ export class IntegrationCallRunner {
     tx: DbTransaction,
     rowScope: TxScope,
     row: ClaimedRow,
+    claimedAt: Date,
     now: Date,
     outcome: Outcome,
   ): Promise<{ name: string | null; wentToError: boolean } | null> {
@@ -409,7 +422,7 @@ export class IntegrationCallRunner {
       scoped(rowScope).where(integrationCalls, eq(integrationCalls.id, row.id)),
       eq(integrationCalls.status, 'running'),
       eq(integrationCalls.attempts, row.attempts),
-      eq(integrationCalls.claimedAt, now),
+      eq(integrationCalls.claimedAt, claimedAt),
     );
     const set: Partial<typeof integrationCalls.$inferInsert> =
       outcome.kind === 'succeeded'

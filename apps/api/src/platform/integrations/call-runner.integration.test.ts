@@ -393,6 +393,32 @@ describe('the runner', () => {
     expect((await callRow(other!)).status).toBe('dead');
   });
 
+  it('R10 a call whose batch outlived the lease still runs once, under a renewed claim (L3 re-review)', async () => {
+    const a = await newTenant();
+    const connectionId = await recorderConnection(a);
+    const both = [
+      await queueOp(a, connectionId, 'record', {}),
+      await queueOp(a, connectionId, 'record', {}),
+    ];
+    seenCallIds.length = 0;
+    const claimedAt = now;
+    // The first call takes longer than the lease; nobody reclaimed the second meanwhile.
+    onRecord = () => {
+      onRecord = undefined;
+      now = new Date(claimedAt.getTime() + 11 * MINUTE);
+      return Promise.resolve();
+    };
+    try {
+      await expect(runner.runTenant(a.scope)).resolves.toMatchObject({ claimed: 2, retried: 2 });
+    } finally {
+      onRecord = undefined;
+    }
+    expect([...seenCallIds].sort()).toEqual([...both].sort());
+    for (const id of both) {
+      expect(await callRow(id)).toMatchObject({ status: 'queued', attempts: 1 });
+    }
+  });
+
   it('R6 the runner touches only its tenant', async () => {
     const a = await newTenant();
     const b = await newTenant();
@@ -434,7 +460,7 @@ describe('credentials stay out', () => {
 
     // A provider error quoting the sealed input back keeps the input out (L3 review).
     const rec = await recorderConnection(a);
-    const leakCall = await queueOp(a, rec, 'leak', { token: 'private-input-token-42' });
+    const leakCall = await queueOp(a, rec, 'leak', { token: '482913' });
     await runner.runTenant(a.scope);
     const leakRow = await callRow(leakCall);
     expect(leakRow.error).toBe('provider said: bad token [redacted]');
