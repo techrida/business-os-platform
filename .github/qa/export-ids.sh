@@ -58,6 +58,7 @@ need BOS_E2E_QUOTATION_REVISABLE "$(fid quotationRevisable)"
 need BOS_E2E_QUOTATION_APPROVED "$(fid quotationApproved)"
 echo "BOS_E2E_QUOTATION_CONTACT=customer@dev.bos.test" >> "$out"
 need PORTAL_E2E_SENT_ID "$(versions_of "$(fid quotationPortalSent)")"
+need PORTAL_E2E_PO_SENT_ID "$(versions_of "$(fid quotationPortalPoSent)")"
 need PORTAL_E2E_FOREIGN_ID "$(versions_of "$(fid quotationDraft)")"
 
 # The draft payment request of e2e/p4/qa-fixtures-payables.spec.ts (verified vendor account, approved and posted bill).

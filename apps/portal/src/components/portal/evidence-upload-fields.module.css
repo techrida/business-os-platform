@@ -1,0 +1,44 @@
+/* The documents group of the accept form (C28). Sizes and colours copy quotation.module.css. */
+.group {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  padding: 0;
+  font-size: 18px;
+  letter-spacing: var(--letter-spacing-tight);
+  line-height: 28px;
+}
+
+.hint {
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.kind {
+  display: grid;
+  gap: 12px;
+}
+
+.kindTitle {
+  font-size: var(--font-size-body);
+  font-weight: 600;
+}
+
+.error {
+  color: var(--error-700);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.status {
+  min-height: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+}

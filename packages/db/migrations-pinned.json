@@ -171,6 +171,7 @@
   "0716_catalog_item_prices.sql": "0466c8abf0236d8536454758d28344696b106fd3fce7dad75960aa0021fc855e",
   "0720_warehouses.sql": "3c764d64541a1847016d3a14a983be163d35bd769693677a53a6b68e4b4c1054",
   "0730_purchase_order_terms.sql": "d75711db90f7d970dc2d9aaef1a7a773709c500f10980b7191501442de2f1414",
+  "0850_record_comments.sql": "502fbf57057a6e4786226f46d8cc7e0d8aacd7a05e9da54723aa3c42a909c8c6",
   "0855_report_views_pipeline_quotations.sql": "6972e1c8043f316ca75d5021c7974d026ef1112870a795da6c3e79d54da37b60",
   "0860_quotation_terms_facts.sql": "a8c3bbb6c49f275118b365f3b40ecdbeb1566307642903cb0959dde4ff2102cb",
   "0861_quotation_route_extra_triggers.sql": "9c96606d1f8e9d87a7969d1617d65e526e20a252bd31fe2125021f8034ef05bf",
@@ -181,5 +182,6 @@
   "0872_sales_default_schedule_by_kind.sql": "13d13d138c3245da7f817bff520c7884bba6ade34ce798870707177ac2ef2700",
   "0873_payment_rejection_reason_shared.sql": "2f9b0dd25e4fc75509c4db2d79fd6de974a2cb0cdea1ff9a2b27622b48591ccd",
   "0885_invoice_holds.sql": "8c156d966563e823232086fc382a7cd35b2ccf1b81c1a4d254b22a57535c880b",
+  "0890_quotation_evidence_files.sql": "0b5c25714790dc2782331ecd79ebe812b742220de6fff95f6954fb48dc5f49cc",
   "0925_contracts.sql": "69e5d1b7a7bf56f942d80bb70e5f5e73d7efbb2a8361bfad3c65865ddf37d53a"
 }

@@ -1,0 +1,73 @@
+# Train check: the whole-repo checks after every merge into the P7 train branch (kuu/p7-train).
+#
+# Unit pull requests run only their changed files (unit-check.yml); this catches what two merged units break together.
+# One job on one standard runner. Runs queue instead of cancelling: at about five merges an hour a cancelled run would
+# never finish, and GitHub keeps one run going plus the newest one waiting. Actions are pinned as in ci.yml.
+name: train-check
+
+on:
+  push:
+    branches: [kuu/p7-train]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: train-check
+  cancel-in-progress: false
+
+env:
+  CI: 'true'
+  NEXT_TELEMETRY_DISABLED: '1'
+
+jobs:
+  train-check:
+    name: train check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11.29.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install (lockfile must match every package.json)
+        run: pnpm install --frozen-lockfile
+
+      - name: Format check
+        run: pnpm format:check
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Lint (zero warnings allowed)
+        run: pnpm lint
+
+      - name: Workspace guard tests
+        run: >-
+          pnpm --filter @bos/workspace exec vitest run
+          src/test/forms-no-validate.test.ts
+          src/components/ui/form-rules.test.ts
+          src/components/ui/tooltip-disabled-child.test.ts
+          src/lint/
+
+      - name: API guard tests
+        run: >-
+          pnpm --filter @bos/api exec vitest run
+          src/platform/db/get-transactions.test.ts
+          src/platform/db/processor-tenancy.test.ts
+
+      - name: Container images are pinned by digest
+        run: node infra/scripts/check-image-pins.mjs
+
+      - name: Public-repo check
+        run: node --test "tools/*.test.mjs" "tools/policy/*.test.mjs" "tools/release/*.test.mjs" "infra/*.test.mjs" "infra/scripts/*.test.mjs" ".github/qa/*.test.mjs" "perf/k6/*.test.mjs" && node tools/check-public-repo.mjs

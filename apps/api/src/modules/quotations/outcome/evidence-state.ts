@@ -4,13 +4,14 @@
 // - a portal acceptance is recorded whatever the policy and stays pending until a staff member records the
 //   evidence they hold (quotation_evidence_confirmations, migration 0107).
 // The evidence the version stands on is the confirmation's kinds once there is one, else the acceptance's; its
-// files are both rows' files.
+// files are both rows' files plus the files the customer uploaded in the portal (0890, C28).
 import { type EvidenceKind, type EvidenceStatus } from '@bos/contracts';
 import { quotationAcceptances, quotationEvidenceConfirmations, scoped } from '@bos/db';
 import { and, eq } from 'drizzle-orm';
 
 import { type DbTransaction } from '../../../platform/db/db.module';
 import { type TxScope } from '../../../platform/db/tx';
+import { readPortalEvidenceFiles } from './portal-evidence-files';
 
 export type AcceptanceRow = typeof quotationAcceptances.$inferSelect;
 export type EvidenceConfirmationRow = typeof quotationEvidenceConfirmations.$inferSelect;
@@ -21,7 +22,7 @@ export interface EvidenceState {
   status: EvidenceStatus;
   /** The kinds the version's evidence stands on now. */
   kinds: EvidenceKind[];
-  /** The evidence files of the acceptance and the confirmation, distinct, in that order. */
+  /** The evidence files of the acceptance, the confirmation and the portal uploads, distinct, in that order. */
   documentIds: string[];
 }
 
@@ -38,6 +39,7 @@ export function evidenceStatusOf(
 export function evidenceStateOf(
   acceptance: AcceptanceRow,
   confirmation: EvidenceConfirmationRow | null,
+  portalDocumentIds: readonly string[] = [],
 ): EvidenceState {
   return {
     acceptance,
@@ -45,7 +47,11 @@ export function evidenceStateOf(
     status: evidenceStatusOf(acceptance, confirmation),
     kinds: [...(confirmation?.evidenceKinds ?? acceptance.evidenceKinds)],
     documentIds: [
-      ...new Set([...acceptance.evidenceDocumentIds, ...(confirmation?.evidenceDocumentIds ?? [])]),
+      ...new Set([
+        ...acceptance.evidenceDocumentIds,
+        ...(confirmation?.evidenceDocumentIds ?? []),
+        ...portalDocumentIds,
+      ]),
     ],
   };
 }
@@ -78,5 +84,10 @@ export async function readEvidenceState(
         eq(quotationEvidenceConfirmations.versionId, versionId),
       ),
     );
-  return evidenceStateOf(acceptance, confirmation ?? null);
+  const portal = await readPortalEvidenceFiles(tx, scope, versionId);
+  return evidenceStateOf(
+    acceptance,
+    confirmation ?? null,
+    portal.map((f) => f.documentId),
+  );
 }
