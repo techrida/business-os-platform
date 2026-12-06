@@ -24,8 +24,7 @@ vi.mock('./core', () => ({
 }));
 
 const { loadPortalTodos, PORTAL_TODO_SOURCES } = await import('./sources');
-const { CORE_PORTAL_TODOS: REAL_CORE } =
-  await vi.importActual<typeof import('./core')>('./core');
+const { CORE_PORTAL_TODOS: REAL_CORE } = await vi.importActual<typeof import('./core')>('./core');
 
 const session = { orgKind: 'customer' } as Session;
 
@@ -52,7 +51,13 @@ describe('portal to-do loader', () => {
     for (const id of ids) expect(id).toMatch(/^core\./);
     expect(new Set(ids).size).toBe(ids.length);
     // The other lanes are empty, so the registry is the core list (mocked here) and nothing else.
-    expect(PORTAL_TODO_SOURCES.map((s) => s.id)).toEqual(['one', 'admin', 'vendor', 'broken', 'two']);
+    expect(PORTAL_TODO_SOURCES.map((s) => s.id)).toEqual([
+      'one',
+      'admin',
+      'vendor',
+      'broken',
+      'two',
+    ]);
   });
 
   it('audience and admin filter', async () => {

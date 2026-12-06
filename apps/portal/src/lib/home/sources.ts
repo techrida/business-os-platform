@@ -32,6 +32,8 @@ export async function loadPortalTodos(
       ? result.value.map((item) => ({ ...item, id: `${sources[k]?.id ?? ''}:${item.id}` }))
       : [],
   );
-  const dated = items.filter((i) => i.dueOn).sort((a, b) => (a.dueOn ?? '').localeCompare(b.dueOn ?? ''));
+  const dated = items
+    .filter((i) => i.dueOn)
+    .sort((a, b) => (a.dueOn ?? '').localeCompare(b.dueOn ?? ''));
   return [...dated, ...items.filter((i) => !i.dueOn)];
 }

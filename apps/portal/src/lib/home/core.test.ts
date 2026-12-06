@@ -143,7 +143,13 @@ describe('core portal to-do sources', () => {
       project('b', 'Beta', 'completed'),
     ]);
     m.listPortalChangeRequests.mockResolvedValue([
-      { id: 'cr-1', number: 'CR-1', status: 'awaiting_your_approval', amount: '1500.00', currency: 'NPR' },
+      {
+        id: 'cr-1',
+        number: 'CR-1',
+        status: 'awaiting_your_approval',
+        amount: '1500.00',
+        currency: 'NPR',
+      },
       { id: 'cr-2', number: 'CR-2', status: 'approved', amount: null, currency: null },
     ]);
     const items = await source('core.change-requests-to-approve').load(session);
