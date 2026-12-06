@@ -1,14 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
-import type { SalesVatRegister } from '@bos/contracts';
+import type { SalesVatRegister, Permission } from '@bos/contracts';
+import type { ReactNode } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { Button, LinkButton } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Field } from '@/components/ui/field';
-import { Page, PageHeader } from '@/components/ui/page';
+import { HubDescription, HubLayout } from '@/components/ui/hub-layout';
 import { Panel } from '@/components/ui/panel';
 import { StatCard } from '@/components/ui/stat-card';
 import { Table, Td, Th } from '@/components/ui/table';
@@ -39,6 +40,8 @@ export default async function SalesVatRegisterPage({
   searchParams: Promise<{ from?: string | string[]; to?: string | string[] }>;
 }) {
   const session = await requireStaffSession('/invoices/vat-register');
+  const liveGrants = await getGrants(session);
+  const can = (permission: string) => liveGrants.has(permission as Permission);
   const numberSystems = await getNumberSystems();
   const params = await searchParams;
   const from = typeof params.from === 'string' ? params.from : '';
@@ -47,21 +50,31 @@ export default async function SalesVatRegisterPage({
   const submitted = params.from !== undefined || params.to !== undefined;
   const fromError = submitted && from === '' ? 'Choose the start date.' : undefined;
   const toError = submitted && to === '' ? 'Choose the end date.' : undefined;
-  const header = (
-    <PageHeader
+  const hub = (children: ReactNode) => (
+    <HubLayout
+      entryId="core.tax"
       title="Sales VAT register"
-      description="VAT charged on issued tax invoices, with credit notes as negative rows and debit notes as positive rows, by issue date. Drafts, proformas and discarded documents are excluded. Totals are kept per currency, and every row also shows its NPR equivalent at the rate frozen at issue, with one NPR total across currencies for the filing. Dates below use the AD calendar; each result includes its BS date."
-    />
+      activeHref="/invoices/vat-register"
+      can={can}
+    >
+      <HubDescription>
+        VAT charged on issued tax invoices, with credit notes as negative rows and debit notes as
+        positive rows, by issue date. Drafts, proformas and discarded documents are excluded. Totals
+        are kept per currency, and every row also shows its NPR equivalent at the rate frozen at
+        issue, with one NPR total across currencies for the filing. Dates below use the AD calendar;
+        each result includes its BS date.
+      </HubDescription>
+      {children}
+    </HubLayout>
   );
   // Live grants (GET /v1/me), not the role defaults: an admin may grant the register to any role.
   if (!hasGrant(await getGrants(session), 'vat.sales.read'))
-    return (
-      <Page>
-        {header}
+    return hub(
+      <>
         <Alert tone="info" role="alert">
           Your roles do not include the sales VAT register.
         </Alert>
-      </Page>
+      </>,
     );
   let register: SalesVatRegister | undefined;
   let error: string | undefined;
@@ -72,9 +85,8 @@ export default async function SalesVatRegisterPage({
       error = failureOf(err).message;
     }
   }
-  return (
-    <Page>
-      {header}
+  return hub(
+    <>
       <form noValidate method="get" action="/invoices/vat-register" className={styles.filter}>
         <Field label="From (AD)" error={fromError}>
           {(control) => <DatePicker name="from" defaultValue={from} required {...control} />}
@@ -233,6 +245,6 @@ export default async function SalesVatRegisterPage({
           The register and its CSV use the same server totals.
         </EmptyState>
       ) : null}
-    </Page>
+    </>,
   );
 }
