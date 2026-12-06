@@ -144,5 +144,8 @@
   "0345_finance_permissions.sql": "6a77bd908ed38a28e122fb49d88d04f10e797d3b4f4df86a1cfccecb63f9c321",
   "0350_posting_contract.sql": "d2e472eb9acb0a7c09654763c91ebc5ce507243aba520e5a679061eb52195610",
   "0355_people_role_grants.sql": "ac83c2653b44b1d87751dadb1b74d4d0a9144bbd9f7cdbd1051d85758e9fbef3",
-  "0360_supply_permissions.sql": "402f3fc6020e60a8343c5acefe5d9cf5633cb1fd502712393006f71453adc530"
+  "0360_supply_permissions.sql": "402f3fc6020e60a8343c5acefe5d9cf5633cb1fd502712393006f71453adc530",
+  "0525_payouts.sql": "2cd93a00393e09d829fbb3bbb5bb76b30a5d4d1918fac2385c5d9781eb71f666",
+  "0526_payment_request_paid_statuses.sql": "b15d0887960f08b335cf4d9f9946ffd6bdd9ba6cbd20433ac4daf21c679ad150",
+  "0527_payment_request_bank_account_fk.sql": "376f4c619a0b1e7916ad23adc48ff18492ac5e970c6f3c946b10c3c80cb4b7fa"
 }
