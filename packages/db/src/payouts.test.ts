@@ -476,3 +476,51 @@ describe('payout lifecycle triggers and privileges', () => {
     ).rejects.toMatchObject({ code: '42501' });
   });
 });
+
+describe('payment request status and bank account keys', () => {
+  it('D14 payment requests take partially_paid and paid, and closed short only when paid', async () => {
+    const scope = await newScope();
+    for (const status of ['partially_paid', 'paid']) {
+      await expect(
+        run(scope, 'UPDATE app.payment_requests SET status = $2 WHERE id = $1 RETURNING id', [
+          scope.requestId,
+          status,
+        ]),
+      ).resolves.toEqual({ id: scope.requestId });
+    }
+    const approved = await insertRequest(scope, { status: 'approved' });
+    await expect(
+      run(
+        scope,
+        `UPDATE app.payment_requests
+            SET closed_short_amount = 600.00, closed_short_reason = 'Vendor waived the rest', closed_short_by = $2,
+                closed_short_at = now()
+          WHERE id = $1 RETURNING id`,
+        [approved, scope.confirmer],
+      ),
+    ).rejects.toMatchObject(CHECK('payment_requests_closed_short_check'));
+  });
+
+  it('D15 a new paying account must be a company bank account', async () => {
+    const scope = await newScope();
+    await expect(
+      insertRequest(scope, { fromBankAccountId: randomUUID() }),
+    ).rejects.toMatchObject(FK('payment_requests_from_bank_account_fk'));
+  });
+
+  it('D16 the new tables are tenant-isolated and audited', async () => {
+    const named = (table: string) => PAYOUT_TABLES.some((t) => table === `app.${t}` || table === t);
+    const rls = (await checkRls(owner)).filter((v) => named(v.table));
+    expect(rls, describeRlsViolations(rls)).toEqual([]);
+    const tenancy = await checkTenancy(owner);
+    expect(tenancy, describeViolations(tenancy)).toEqual([]);
+    await expect(checkAudit(owner)).resolves.toEqual([]);
+    const { rows } = await owner.query<{ tablename: string }>(
+      `SELECT tablename FROM pg_policies
+        WHERE schemaname = 'app' AND policyname = 'tenant_isolation' AND tablename = ANY($1::text[])
+        ORDER BY tablename`,
+      [[...PAYOUT_TABLES]],
+    );
+    expect(rows.map((r) => r.tablename)).toEqual([...PAYOUT_TABLES].sort());
+  });
+});
