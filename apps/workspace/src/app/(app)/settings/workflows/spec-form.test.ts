@@ -550,3 +550,15 @@ describe('the seeded workflows (AC-3, AC-4)', () => {
     },
   );
 });
+
+describe('advanced conditions and person steps', () => {
+  it('an advanced condition with broken JSON is refused with a plain sentence', () => {
+    const converted = specToForm(seedSpec);
+    if (!converted.ok) throw new Error('should convert');
+    converted.form.rules[0]!.advancedWhen = '{';
+    const built = formToSpec(converted.form);
+    expect(built.ok).toBe(false);
+    if (built.ok) return;
+    expect(built.issues).toContain('rules[1].when: The advanced condition is not valid JSON.');
+  });
+});
