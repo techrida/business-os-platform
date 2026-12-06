@@ -65,6 +65,8 @@ const caller = {
   }),
 };
 const clock = () => now;
+/** When true, the subject's onDecided throws: the decision and its event must both roll back. */
+let failOnDecided = false;
 
 let testDb: TestDatabase;
 let ownerPool: Pool;
@@ -107,7 +109,8 @@ beforeAll(async () => {
   const admin = new ApprovalsAdminService(db, audit, caller, clock);
   service.registerSubject({
     documentType: 'test_memo',
-    onDecided: () => Promise.resolve(undefined),
+    onDecided: () =>
+      failOnDecided ? Promise.reject(new Error('subject down')) : Promise.resolve(undefined),
     link: (_tx, documentId) => `/memos/${documentId}`,
   });
   // Saved by the founder, published by management (a second person).
@@ -204,5 +207,23 @@ describe('approval.decided', () => {
     await act(U.acc, requestId, body, key);
     await act(U.acc, requestId, body, key);
     expect(await eventsFor(requestId)).toHaveLength(1);
+  });
+
+  it('a decision whose subject fails rolls back with its event', async () => {
+    const { requestId } = await submit();
+    failOnDecided = true;
+    try {
+      await expect(
+        act(U.acc, requestId, { action: 'reject', comment: 'No budget', expectedVersion: 1 }),
+      ).rejects.toThrow('subject down');
+    } finally {
+      failOnDecided = false;
+    }
+    expect(await eventsFor(requestId)).toEqual([]);
+    const request = await ownerPool.query<{ status: string; version: number }>(
+      'SELECT status, version FROM app.approval_requests WHERE id = $1',
+      [requestId],
+    );
+    expect(request.rows).toEqual([{ status: 'pending', version: 1 }]);
   });
 });
