@@ -512,9 +512,117 @@ node_json() {
   fi
 }
 
+# ---- 8d. both orders ---------------------------------------------------------------------------------------------
+fingerprint() {
+  psql_drill "$1" <<'SQL'
+\echo ## columns
+SELECT table_schema, table_name, column_name, data_type, udt_name, is_nullable, column_default, character_maximum_length, numeric_precision, numeric_scale, is_generated, generation_expression
+  FROM information_schema.columns WHERE table_schema IN ('app', 'audit', 'ops')
+ ORDER BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12;
+\echo ## constraints
+SELECT n.nspname, c.relname, k.conname, k.contype, pg_get_constraintdef(k.oid)
+  FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+ WHERE n.nspname IN ('app', 'audit', 'ops')
+ ORDER BY 1, 2, 3, 4, 5;
+\echo ## indexes
+SELECT schemaname, tablename, indexname, indexdef FROM pg_indexes WHERE schemaname IN ('app', 'audit', 'ops')
+ ORDER BY 1, 2, 3, 4;
+\echo ## functions
+SELECT n.nspname, p.proname, pg_get_function_identity_arguments(p.oid), md5(pg_get_functiondef(p.oid)), p.prosecdef
+  FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+ WHERE n.nspname IN ('app', 'audit', 'ops') AND p.prokind IN ('f', 'p')
+ ORDER BY 1, 2, 3, 4, 5;
+\echo ## triggers
+SELECT n.nspname, c.relname, t.tgname, pg_get_triggerdef(t.oid)
+  FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+ WHERE NOT t.tgisinternal AND n.nspname IN ('app', 'audit', 'ops')
+ ORDER BY 1, 2, 3, 4;
+\echo ## views
+SELECT schemaname, viewname, md5(definition) FROM pg_views WHERE schemaname IN ('app', 'audit', 'ops')
+ ORDER BY 1, 2, 3;
+\echo ## table-grants
+SELECT table_schema, table_name, grantee, privilege_type FROM information_schema.role_table_grants
+ WHERE table_schema IN ('app', 'audit', 'ops')
+ ORDER BY 1, 2, 3, 4;
+\echo ## routine-grants
+SELECT routine_schema, routine_name, grantee, privilege_type FROM information_schema.role_routine_grants
+ WHERE routine_schema IN ('app', 'audit', 'ops')
+ ORDER BY 1, 2, 3, 4;
+\echo ## row-security
+SELECT n.nspname, c.relname, c.relrowsecurity, c.relforcerowsecurity
+  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+ WHERE c.relkind IN ('r', 'p') AND n.nspname IN ('app', 'audit', 'ops')
+ ORDER BY 1, 2, 3, 4;
+\echo ## policies
+SELECT schemaname, tablename, policyname, permissive, roles::text, cmd, qual, with_check FROM pg_policies
+ WHERE schemaname IN ('app', 'audit', 'ops')
+ ORDER BY 1, 2, 3, 4, 5, 6, 7, 8;
+\echo ## row-counts
+SELECT format('SELECT %L, %L, count(*) FROM %I.%I', table_schema, table_name, table_schema, table_name)
+  FROM information_schema.tables
+ WHERE table_schema IN ('app', 'ops') AND table_type = 'BASE TABLE'
+ ORDER BY table_schema, table_name \gexec
+\echo ## row-content
+SELECT CASE WHEN cols.list IS NULL
+         THEN format('SELECT %L, %L, %L', t.table_schema, t.table_name, 'no-comparable-column')
+         ELSE format(
+           'SELECT %L, %L, coalesce(md5(string_agg(r.h, %L ORDER BY r.h)), %L) FROM (SELECT md5(concat_ws(%L, %s)) AS h FROM %I.%I) r',
+           t.table_schema, t.table_name, '', 'empty', '|', cols.list, t.table_schema, t.table_name)
+       END
+  FROM information_schema.tables t
+  LEFT JOIN LATERAL (
+    SELECT string_agg(format('coalesce(%I::text, %L)', c.column_name, '\N'), ', ' ORDER BY c.column_name) AS list
+      FROM information_schema.columns c
+     WHERE c.table_schema = t.table_schema AND c.table_name = t.table_name
+       AND c.data_type NOT IN ('uuid', 'timestamp with time zone', 'timestamp without time zone')
+  ) cols ON true
+ WHERE t.table_schema = 'app' AND t.table_type = 'BASE TABLE'
+ ORDER BY t.table_schema, t.table_name \gexec
+SQL
+}
+
 both_orders() {
-  [[ "$MODE" == full ]] || { log "mode both-orders is not built yet"; exit 1; }
-  C_BOTH=null
+  STEP=both-orders-input
+  if [[ -n "$MADE_UP" ]]; then
+    node tools/upgrade-drill-folders.mjs --out "$TMP" --made-up "$MADE_UP" >&2
+  elif [[ -n "$bundle" ]] || ! compgen -G 'packages/db/migrations/02[4-9][0-9]_*.sql' >/dev/null; then
+    if [[ "$MODE" == both-orders ]]; then
+      log "no migration numbered 0240 to 0299 and no --made-up: nothing to compare"
+      exit 1
+    fi
+    C_BOTH=null
+    log "no hotfix migration: both-orders check not applicable"
+    return 0
+  else
+    node tools/upgrade-drill-folders.mjs --out "$TMP" >&2
+  fi
+  clone bos_order_a
+  clone bos_order_b
+  if system_role_exists; then
+    psql_drill postgres <<<'GRANT CONNECT ON DATABASE bos_order_a TO bos_system'
+    psql_drill postgres <<<'GRANT CONNECT ON DATABASE bos_order_b TO bos_system'
+  fi
+
+  STEP=both-orders-apply
+  log "order A (the order production sees): hotfix-first, then full"
+  run_node bos_order_a "$TMP/hotfix-first" 2>&1 | mask_urls >&2
+  run_node bos_order_a "$TMP/full" 2>&1 | mask_urls >&2
+  log "order B (the order a long-lived P7 database sees): p7-first, then full"
+  run_node bos_order_b "$TMP/p7-first" 2>&1 | mask_urls >&2
+  run_node bos_order_b "$TMP/full" 2>&1 | mask_urls >&2
+
+  STEP=both-orders-compare
+  fingerprint bos_order_a >"$TMP/order-a.txt"
+  fingerprint bos_order_b >"$TMP/order-b.txt"
+  if diff -u "$TMP/order-a.txt" "$TMP/order-b.txt" >"$TMP/both-orders.diff"; then
+    C_BOTH=true
+    log "both orders give the same database"
+  else
+    cp "$TMP/both-orders.diff" "$OUT/upgrade-drill-wave${WAVE}-both-orders.diff"
+    log "the two orders differ (first 200 lines; full diff in $OUT/upgrade-drill-wave${WAVE}-both-orders.diff):"
+    head -n 200 "$TMP/both-orders.diff" >&2
+    exit 1
+  fi
 }
 
 # ---- 8e. the real upgrade of the copy, the three checks --------------------------------------------------------------
