@@ -25,7 +25,8 @@ const SCOPED_IN_SERVICE: Readonly<Record<string, readonly string[]>> = {
   'platform/webhooks/webhooks.processor.ts': [
     'platform/webhooks/webhooks.fanout.ts',
     'platform/webhooks/webhooks.drainer.ts',
-  ], // One handler per document kind (X-C10): its sweep runs forEachTenant, its render-now runWithTenantScope.
+  ],
+  // One handler per document kind (X-C10): its sweep runs forEachTenant, its render-now runWithTenantScope.
   'platform/render/document-render.processor.ts': [
     'modules/invoices/render/invoice-render.sweeper.ts',
     'modules/procurement/orders/render/purchase-order-render.sweeper.ts',
