@@ -1401,6 +1401,13 @@
       "when": 1783000001925,
       "tag": "0925_contracts",
       "breakpoints": true
+    },
+    {
+      "idx": 930,
+      "version": "7",
+      "when": 1783000001930,
+      "tag": "0930_sales_order_recurrences",
+      "breakpoints": true
     }
   ]
 }
