@@ -178,3 +178,28 @@ describe('I3 the reveal reaches only what the grant reaches', () => {
     });
   });
 });
+
+describe('I4 a sealed value copied to another row does not open', () => {
+  it('refuses to open row 1 ciphertext under row 2 id', async () => {
+    const first = await insertEmployee();
+    const second = await insertEmployee();
+    await service.set(first.id, 'pan', { value: '123456789' });
+    await service.set(second.id, 'pan', { value: '987654321' });
+    const copied = await storedIdentifier(first.id, 'pan');
+
+    await withTx(db, scope, systemActor('test'), async (tx) => {
+      await tx
+        .update(employeeIdentifiers)
+        .set({ valueEnc: copied.value_enc })
+        .where(
+          and(
+            eq(employeeIdentifiers.tenantId, scope.tenantId),
+            eq(employeeIdentifiers.organizationId, scope.organizationId),
+            eq(employeeIdentifiers.employeeId, second.id),
+          ),
+        );
+    });
+
+    await expect(service.reveal(second.id, 'pan')).rejects.toBeInstanceOf(FieldCipherError);
+  });
+});
