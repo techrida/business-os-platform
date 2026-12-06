@@ -212,16 +212,18 @@ async function insertJournal(
   };
   const eventId = j.eventId ?? (await insertEvent(c, scope));
   // The journal names its event's source document (journals_source_match_check); an unknown event gets a fresh id.
-  const event = await c.query<{ source_id: string }>(
-    'SELECT source_id FROM app.posting_events WHERE id = $1',
-    [eventId],
+  const event = await c.query<{ source_type: string; source_id: string }>(
+    `SELECT source_type, source_id FROM app.posting_events
+      WHERE tenant_id = $1 AND organization_id = $2 AND id = $3`,
+    [scope.tenantId, scope.organizationId, eventId],
   );
+  const sourceType = event.rows[0]?.source_type ?? 'tax_invoice';
   const sourceId = event.rows[0]?.source_id ?? randomUUID();
   return firstId(
     await c.query<{ id: string }>(
       `INSERT INTO app.journals (tenant_id, organization_id, generation, posting_event_id, revision, fiscal_period_id,
           accounting_date, document_date, journal_type, reverses_journal_id, source_type, source_id, total_npr)
-        VALUES ($1, $2, $4, $5, $6, $7, $8, $8, $9, $10, 'tax_invoice', $3, $11) RETURNING id`,
+        VALUES ($1, $2, $4, $5, $6, $7, $8, $8, $9, $10, $12, $3, $11) RETURNING id`,
       [
         scope.tenantId,
         scope.organizationId,
@@ -234,6 +236,7 @@ async function insertJournal(
         j.type,
         j.reversesJournalId,
         j.total,
+        sourceType,
       ],
     ),
   );
@@ -754,12 +757,12 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
 
   it('refuses NaN in a debit, credit, amount, FX rate or journal total', async () => {
     const { scope, a, b } = await twoAccounts();
-    await expect(post(scope, [dr(a, 'NaN'), cr(b, 'NaN')])).rejects.toMatchObject(
-      check('journal_lines_finite_check'),
-    );
-    for (const [amount, fxRate] of [
-      ['NaN', '1'],
-      ['100.00', 'NaN'],
+    // One NaN field per line, every other field finite, so each column is refused on its own.
+    for (const [debit, credit, amount, fxRate] of [
+      ['NaN', '0', '100.00', '1'],
+      ['0', 'NaN', '100.00', '1'],
+      ['100.00', '0', 'NaN', '1'],
+      ['100.00', '0', '100.00', 'NaN'],
     ]) {
       await expect(
         inTx(app, scope, async (c) => {
@@ -767,11 +770,11 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
           await c.query(
             `INSERT INTO app.journal_lines (tenant_id, organization_id, journal_id, line_no, gl_account_id, debit_npr,
                 credit_npr, currency, amount, fx_rate, accounting_date, generation)
-              VALUES ($1, $2, $3, 1, $4, '100.00', '0', 'NPR', $5, $6, $7, 1)`,
-            [scope.tenantId, scope.organizationId, journal, a, amount, fxRate, DATE],
+              VALUES ($1, $2, $3, 1, $4, $5, $6, 'NPR', $7, $8, $9, 1)`,
+            [scope.tenantId, scope.organizationId, journal, a, debit, credit, amount, fxRate, DATE],
           );
         }),
-        `amount ${amount}, fx_rate ${fxRate}`,
+        `debit ${debit}, credit ${credit}, amount ${amount}, fx_rate ${fxRate}`,
       ).rejects.toMatchObject(check('journal_lines_finite_check'));
     }
     await expect(
@@ -855,16 +858,24 @@ describe('0520_gl_core and 0521_gl_core_rules on a migrated database', () => {
 
   it("refuses a journal whose source differs from its posting event's", async () => {
     const scope = await newScope();
-    await expect(
-      inTx(app, scope, async (c) => {
-        const eventId = await insertEvent(c, scope);
-        await c.query(
-          `INSERT INTO app.journals (tenant_id, organization_id, generation, posting_event_id, accounting_date,
-              document_date, journal_type, source_type, source_id, total_npr)
-            VALUES ($1, $2, 1, $3, $4, $4, 'system', 'tax_invoice', $5, '100.00')`,
-          [scope.tenantId, scope.organizationId, eventId, DATE, randomUUID()],
-        );
-      }),
-    ).rejects.toMatchObject(check('journals_source_match_check'));
+    // The event is ('tax_invoice', its own source_id): a different id, or the same id under another type, is refused.
+    for (const [sourceType, sameId] of [
+      ['tax_invoice', false],
+      ['payment', true],
+    ] as const) {
+      await expect(
+        inTx(app, scope, async (c) => {
+          const eventId = await insertEvent(c, scope);
+          await c.query(
+            `INSERT INTO app.journals (tenant_id, organization_id, generation, posting_event_id, accounting_date,
+                document_date, journal_type, source_type, source_id, total_npr)
+              SELECT $1, $2, 1, $3, $4, $4, 'system', $5, CASE WHEN $6 THEN e.source_id ELSE $7 END, '100.00'
+                FROM app.posting_events e WHERE e.id = $3`,
+            [scope.tenantId, scope.organizationId, eventId, DATE, sourceType, sameId, randomUUID()],
+          );
+        }),
+        `${sourceType}, same id ${String(sameId)}`,
+      ).rejects.toMatchObject(check('journals_source_match_check'));
+    }
   });
 });
