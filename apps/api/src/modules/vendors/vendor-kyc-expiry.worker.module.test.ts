@@ -8,11 +8,15 @@ import {
   VendorKycExpiryProcessor,
   VendorKycExpiryScheduler,
 } from './vendor-kyc-expiry.worker.module';
+import { fakeTenantRunner } from '../../platform/db/test/fake-tenant-runner';
 
 describe('VendorKycExpiryProcessor', () => {
   it('runs the expiry check for the run job and refuses any other job name', async () => {
     const expiry = { run: vi.fn().mockResolvedValue({ suspended: ['v1'] }) };
-    const processor = new VendorKycExpiryProcessor(expiry as unknown as VendorKycExpiryService);
+    const processor = new VendorKycExpiryProcessor(
+      expiry as unknown as VendorKycExpiryService,
+      fakeTenantRunner().runner,
+    );
     await expect(processor.process({ name: VENDOR_KYC_EXPIRY_JOB } as never)).resolves.toEqual({
       suspended: ['v1'],
     });

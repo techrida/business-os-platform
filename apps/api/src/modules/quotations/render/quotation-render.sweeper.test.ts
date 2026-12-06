@@ -30,6 +30,7 @@ import {
   type RenderStore,
   type RunInTx,
 } from './quotation-render.sweeper';
+import { fakeTenantRunner } from '../../../platform/db/test/fake-tenant-runner';
 
 // The real renderer, watched: the snapshot it is handed is what these tests assert on.
 vi.mock('./quotation-html', async (importActual) => {
@@ -774,7 +775,7 @@ describe('the stale and orphan windows', () => {
 describe('QuotationRenderProcessor and scheduler', () => {
   it('runs the sweep for its job and refuses a job nobody handles', async () => {
     const sweep = vi.fn(() => Promise.resolve({} as never));
-    const processor = new QuotationRenderProcessor({ sweep } as never);
+    const processor = new QuotationRenderProcessor({ sweep } as never, fakeTenantRunner().runner);
     await processor.process({ name: 'quotation.render.sweep' } as never);
     expect(sweep).toHaveBeenCalledTimes(1);
     await expect(processor.process({ name: 'other' } as never)).rejects.toThrow(
@@ -784,7 +785,10 @@ describe('QuotationRenderProcessor and scheduler', () => {
 
   it('routes quotation.render.one to renderOne with the job data, and refuses data that is not ids', async () => {
     const renderOne = vi.fn(() => Promise.resolve('rendered' as const));
-    const processor = new QuotationRenderProcessor({ renderOne } as never);
+    const processor = new QuotationRenderProcessor(
+      { renderOne } as never,
+      fakeTenantRunner().runner,
+    );
     const data = {
       tenantId: '00000000-0000-4000-8000-0000000000a1',
       organizationId: '00000000-0000-4000-8000-0000000000b1',
