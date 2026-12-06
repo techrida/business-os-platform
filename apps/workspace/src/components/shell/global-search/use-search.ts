@@ -33,23 +33,13 @@ export function useSearch(
   const q = text.trim().slice(0, 100);
   const types = options?.types?.join(',');
   const runId = options?.runId;
-  const [state, setState] = useState<SearchState>({ kind: 'idle' });
+  const key = `${runId ?? 0}|${types ?? '*'}|${q}`;
+  // A picker with no record types finds nothing; omitting `types` would search every type.
+  const fetches = q.length >= 2 && types !== '';
+  const [settled, setSettled] = useState<{ key: string; state: SearchState } | null>(null);
 
   useEffect(() => {
-    if (q === '') {
-      setState({ kind: 'idle' });
-      return undefined;
-    }
-    if (q.length < 2) {
-      setState({ kind: 'short' });
-      return undefined;
-    }
-    if (types === '') {
-      // A picker with no record types finds nothing; omitting `types` would search every type.
-      setState({ kind: 'ready', result: { q, groups: [] } });
-      return undefined;
-    }
-    setState({ kind: 'loading', q });
+    if (!fetches) return undefined;
     const controller = new AbortController();
     const timer = setTimeout(() => {
       const params = new URLSearchParams({ q });
@@ -59,20 +49,25 @@ export function useSearch(
           const body: unknown = res.ok ? await res.json() : undefined;
           if (controller.signal.aborted) return;
           if (!isResult(body)) {
-            setState({ kind: 'error', message: UNAVAILABLE });
+            setSettled({ key, state: { kind: 'error', message: UNAVAILABLE } });
           } else if (body.q === q) {
-            setState({ kind: 'ready', result: body });
+            setSettled({ key, state: { kind: 'ready', result: body } });
           }
         })
         .catch(() => {
-          if (!controller.signal.aborted) setState({ kind: 'error', message: UNAVAILABLE });
+          if (!controller.signal.aborted) {
+            setSettled({ key, state: { kind: 'error', message: UNAVAILABLE } });
+          }
         });
     }, WAIT_MS);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [q, types, runId]);
+  }, [fetches, key, q, types]);
 
-  return state;
+  if (q === '') return { kind: 'idle' };
+  if (q.length < 2) return { kind: 'short' };
+  if (!fetches) return { kind: 'ready', result: { q, groups: [] } };
+  return settled?.key === key ? settled.state : { kind: 'loading', q };
 }
