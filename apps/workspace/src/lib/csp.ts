@@ -13,15 +13,41 @@ export interface CspOptions {
 }
 
 export function buildContentSecurityPolicy(options: CspOptions): string {
-  void options;
-  throw new Error('not implemented');
+  let scriptSrc = "script-src 'self'";
+  if (options.nonce !== null) scriptSrc += ` 'nonce-${options.nonce}' 'strict-dynamic'`;
+  if (options.dev) scriptSrc += " 'unsafe-eval'";
+  let formAction = "form-action 'self'";
+  if (options.issuerOrigin !== null) formAction += ` ${options.issuerOrigin}`;
+  return [
+    "default-src 'self'",
+    scriptSrc,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    // The PDF viewer's pdf.js worker is a bundled same-origin asset. No blob: and no CDN.
+    "worker-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    formAction,
+    `frame-ancestors ${options.frameAncestors}`,
+  ].join('; ');
 }
 
 export function issuerOriginOf(value: string | undefined): string | null {
-  void value;
-  throw new Error('not implemented');
+  if (value === undefined || value === '') return null;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:') return null;
+  return url.origin;
 }
 
 export function newNonce(): string {
-  throw new Error('not implemented');
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Buffer.from(bytes).toString('base64');
 }
