@@ -19,6 +19,7 @@ const KEY_FILES: Record<string, readonly string[]> = {
     'bos:ops:alert-since:',
     'bos:ops:backup-last-success:',
     'bos:ops:size:database',
+    'bos:ops:restore-drill:last',
   ],
   'apps/api/src/platform/api-clients/request-limiter.ts': [
     't:<tenantId>:api-rl:',
