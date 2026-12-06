@@ -34,3 +34,9 @@ test('every compose run of migrate or api has --no-deps', () => {
 test('never builds a URL on the live database host', () => {
   assert.equal(script.includes('@postgres:'), false);
 });
+
+test('passes database URLs through the environment, never as a value on a command line', () => {
+  for (const form of ['-e DATABASE_MIGRATE_URL=', '-e DATABASE_URL=', '-e DATABASE_SYSTEM_URL=']) {
+    assert.equal(script.includes(form), false, form);
+  }
+});
