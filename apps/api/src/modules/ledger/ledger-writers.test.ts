@@ -134,7 +134,37 @@ describe('only modules/gl/engine writes journals and journal_lines', () => {
       ),
     ).toEqual([]);
   }, 30_000);
+
+  it('would catch a journal offender', () => {
+    const offenders = [
+      'tx.insert(journals).values(row)',
+      'tx\n  .insert(\n    journalLines,\n  )',
+      'tx.update(journals).set({})',
+      'tx.delete(journalLines)',
+      'sql`INSERT INTO app.journal_lines (id) VALUES (${id})`',
+      'UPDATE "app"."journals" SET memo = $1',
+      'delete from journal_lines where id = $1',
+    ];
+    for (const sample of offenders) {
+      expect(findJournalWritesIn(sample), sample).toBeGreaterThan(0);
+    }
+    const fine = [
+      'tx.select().from(journals)',
+      'tx.insert(manualJournals)',
+      'tx.insert(manualJournalLines)',
+      'tx.insert(journalsArchive)',
+      'INSERT INTO app.manual_journals (id) VALUES ($1)',
+      'SELECT * FROM app.journal_lines',
+    ];
+    for (const sample of fine) {
+      expect(findJournalWritesIn(sample), sample).toBe(0);
+    }
+  });
 });
+
+function findJournalWritesIn(text: string): number {
+  return [...text.matchAll(JOURNAL_DRIZZLE_WRITE), ...text.matchAll(JOURNAL_SQL_WRITE)].length;
+}
 
 describe('only modules/ledger and modules/gl write the period, books and sign-off tables', () => {
   const files = sourceFiles(SRC_DIR);
