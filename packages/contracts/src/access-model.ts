@@ -354,6 +354,7 @@ export const TARGET_LEAD_ACCESS: Readonly<Record<RoleKey, Record<AccessLevel, Ac
   procurement: forEveryLevel(NO_ACCESS),
   warehouse: forEveryLevel(NO_ACCESS),
   operations_officer: forEveryLevel(NO_ACCESS),
+  hr: forEveryLevel(NO_ACCESS),
   customer_user: forEveryLevel(NO_ACCESS),
   customer_admin: forEveryLevel(NO_ACCESS),
   vendor_user: forEveryLevel(NO_ACCESS),
