@@ -60,11 +60,12 @@ export class GlRulesController {
   @Put('rule-sets/:id/rules')
   @HttpCode(200)
   @Can('gl.rules.write')
-  saveRules(
+  async saveRules(
     @Param('id', ParseUUIDPipe) id: string,
     @Headers('idempotency-key') key: string | undefined,
     @Body() raw: unknown,
   ): Promise<PostingRuleSetDetailDto> {
+    await this.rules.get(id); // R-78: another tenant's id is 404 before its body is read
     const body = parseOr400(SaveRulesBodySchema, raw);
     return this.rules.saveRules(id, body, requireIdempotencyKey(key));
   }
@@ -73,11 +74,12 @@ export class GlRulesController {
   @Post('rule-sets/:id/submit')
   @HttpCode(200)
   @Can('gl.rules.write')
-  submit(
+  async submit(
     @Param('id', ParseUUIDPipe) id: string,
     @Headers('idempotency-key') key: string | undefined,
     @Body() raw: unknown,
   ): Promise<PostingRuleSetDto> {
+    await this.rules.get(id); // R-78: another tenant's id is 404 before its body is read
     const body = parseOr400(SubmitRuleSetBodySchema, raw);
     return this.rules.submit(id, body, requireIdempotencyKey(key));
   }
