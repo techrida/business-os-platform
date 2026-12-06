@@ -988,6 +988,13 @@
       "when": 1783000001355,
       "tag": "0355_people_role_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 360,
+      "version": "7",
+      "when": 1783000001360,
+      "tag": "0360_supply_permissions",
+      "breakpoints": true
     }
   ]
 }
