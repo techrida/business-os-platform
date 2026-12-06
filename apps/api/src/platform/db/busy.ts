@@ -45,7 +45,8 @@ export function dbBusyKindOf(error: unknown): DbBusyKind | undefined {
   let current: unknown = error;
   for (let depth = 0; depth < MAX_CAUSE_DEPTH; depth += 1) {
     if (typeof current !== 'object' || current === null) return undefined;
-    if (current instanceof Error && current.message === CONNECT_TIMEOUT_MESSAGE) return 'unreachable';
+    if (current instanceof Error && current.message === CONNECT_TIMEOUT_MESSAGE)
+      return 'unreachable';
     current = (current as { cause?: unknown }).cause;
   }
   return undefined;
