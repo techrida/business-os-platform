@@ -90,4 +90,22 @@ describe('RuleBuilder', () => {
     const html = render(MEMO, { all: [{ all: [{ all: [leaf] }] }] });
     expect(html.match(/>Add group</g)).toHaveLength(2);
   });
+
+  it('a choice tested with "is one of" shows one tick-box per choice', async () => {
+    const spy = vi.fn();
+    mounted = await mountForm(
+      <Harness
+        start={{ field: 'band', op: 'in', value: ['management', 'founder'] }}
+        facts={BILL}
+        spy={spy}
+      />,
+    );
+    const html = mounted.container.innerHTML;
+    for (const text of ['Values', 'None', 'Management', 'Founder']) expect(html).toContain(text);
+    const founder = [...mounted.container.querySelectorAll('label')].find(
+      (l) => l.textContent?.trim() === 'Founder',
+    );
+    await click(founder?.querySelector('[role="checkbox"], input[type="checkbox"], button') ?? null);
+    expect(spy).toHaveBeenLastCalledWith({ field: 'band', op: 'in', value: ['management'] });
+  });
 });
