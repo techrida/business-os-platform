@@ -55,4 +55,13 @@ describe('countWorkingDays', () => {
     expect(countWorkingDays({ ...day, fromPart: 'first_half', toPart: 'full' }).days).toBe('0.50');
     expect(countWorkingDays({ ...day, fromPart: 'full', toPart: 'second_half' }).days).toBe('0.50');
   });
+  it('the rule in force on each day applies', () => {
+    const rules: WeekendRule[] = [
+      { effectiveFrom: '2000-01-01', effectiveTo: '2026-12-09', weekendDays: [6], halfDays: [] },
+      { effectiveFrom: '2026-12-10', effectiveTo: null, weekendDays: [6, 7], halfDays: [] },
+    ];
+    const result = countWorkingDays({ ...week, to: '2026-12-13', rules, holidays: [], gender: null });
+    expect(result.days).toBe('6.00');
+    expect(result.skipped.map((d) => d.date)).toEqual(['2026-12-12', '2026-12-13']);
+  });
 });
