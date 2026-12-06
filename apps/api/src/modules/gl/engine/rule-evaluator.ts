@@ -173,10 +173,17 @@ export function renderMemo(
   component: PostingComponent,
 ): string | null {
   if (template === null) return null;
+  const values: Record<string, string> = {
+    documentNumber: event.documentNumber ?? '',
+    sourceType: event.sourceType,
+    componentKey: component.key,
+  };
+  // One pass with a callback: a value is never read as a replacement pattern or filled in again.
   const text = template
-    .replaceAll('{documentNumber}', event.documentNumber ?? '')
-    .replaceAll('{sourceType}', event.sourceType)
-    .replaceAll('{componentKey}', component.key)
+    .replace(
+      /\{(documentNumber|sourceType|componentKey)\}/g,
+      (_match, key: string) => values[key] ?? '',
+    )
     .trim();
   return text === '' ? null : text;
 }
