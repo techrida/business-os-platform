@@ -302,12 +302,13 @@ async function openTx(scope: Scope): Promise<PoolClient> {
   return c;
 }
 
-/** Resolves once a bos_app session waits on a lock inside a statement that starts with `prefix`. */
+/** Resolves once a bos_app session of this test database waits on a lock inside a statement that starts with `prefix`. */
 async function waitUntilBlocked(prefix: string): Promise<void> {
   for (let i = 0; i < 400; i += 1) {
     const { rows } = await watcher.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM pg_stat_activity
-        WHERE usename = current_user AND wait_event_type = 'Lock' AND query LIKE $1`,
+        WHERE datname = current_database() AND usename = current_user AND wait_event_type = 'Lock'
+          AND query LIKE $1`,
       [`${prefix}%`],
     );
     if ((rows[0]?.n ?? 0) > 0) return;
