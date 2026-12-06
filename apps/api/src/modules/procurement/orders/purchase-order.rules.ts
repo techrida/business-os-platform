@@ -11,6 +11,7 @@ import {
   searchParam,
   ShortClosePurchaseOrderBodySchema,
   type PoApprovedBand,
+  type PoRemainingValue,
   type PoStatus,
 } from '@bos/contracts';
 import Decimal from 'decimal.js';
@@ -111,11 +112,11 @@ export interface AmendmentFacts extends Record<string, unknown> {
 // ---------------------------------------------------------------------------------------------------------------
 
 /** Why an amendment goes to the approval route. */
-export type AmendmentApprovalReason = 'value_rises' | 'terms_change';
+export type AmendmentApprovalReason = 'value_rises' | 'terms_change' | 'terms_text_change';
 
 /**
  * F1-Q40 (Kuu, 2026-11-20): an amendment is approved first when the order's total incl. VAT rises above its current
- * total, or its payment terms change. Any other change (a lower total, the same total) is applied at once and only
+ * total, or its payment terms or its terms and conditions change (D35). Any other change (a lower total, the same total) is applied at once and only
  * audited. Both totals are in the order's currency at its own rate, so comparing them is comparing NPR values. The
  * purchase order has no delivery terms of its own; a vendor change is not an amendment (no vendor field).
  */
@@ -124,10 +125,13 @@ export function amendmentApprovalReasons(i: {
   nextTotal: string;
   currentTermsDays: number;
   nextTermsDays: number;
+  currentTermsText: string | null;
+  nextTermsText: string | null;
 }): AmendmentApprovalReason[] {
   const reasons: AmendmentApprovalReason[] = [];
   if (new Decimal(i.nextTotal).greaterThan(i.currentTotal)) reasons.push('value_rises');
   if (i.nextTermsDays !== i.currentTermsDays) reasons.push('terms_change');
+  if (i.nextTermsText !== i.currentTermsText) reasons.push('terms_text_change');
   return reasons;
 }
 
@@ -145,6 +149,49 @@ export function versionTotals(
   const total = sumMoney(lineTotals);
   const totalNpr = money(new Decimal(total).times(fxRate));
   return { total, totalNpr, band: poBandOf(totalNpr) };
+}
+
+/** Stored form of a terms text: trimmed, and null when empty. */
+export function termsOrNull(text: string | null | undefined): string | null {
+  if (text === null || text === undefined) return null;
+  const t = text.trim();
+  return t === '' ? null : t;
+}
+
+export interface RemainingLine {
+  orderedQuantity: string;
+  cancelledQuantity: string;
+  lineTotal: string;
+  /** Confirmed receipts net of reversals (Received.confirmed). */
+  receivedQuantity: string;
+}
+
+/**
+ * What is still to be received, in the order's currency. Each line is valued at lineTotal / orderedQuantity (tax
+ * included). received = min(max(received, 0), ordered); open = max(ordered - cancelled - received, 0). Sums are
+ * rounded once, to 2 places, half up. orderedTotal is the sum of line totals, so a short-closed order has
+ * orderedTotal > receivedValue + remainingValue.
+ */
+export function remainingValue(currency: string, lines: readonly RemainingLine[]): PoRemainingValue {
+  let ordered = new Decimal(0);
+  let received = new Decimal(0);
+  let remaining = new Decimal(0);
+  for (const l of lines) {
+    const q = new Decimal(l.orderedQuantity);
+    ordered = ordered.plus(l.lineTotal);
+    if (q.isZero()) continue;
+    const unit = new Decimal(l.lineTotal).div(q);
+    const got = Decimal.min(Decimal.max(l.receivedQuantity, 0), q);
+    const open = Decimal.max(q.minus(l.cancelledQuantity).minus(got), 0);
+    received = received.plus(got.times(unit));
+    remaining = remaining.plus(open.times(unit));
+  }
+  return {
+    currency: currency as PoRemainingValue['currency'],
+    orderedTotal: money(ordered),
+    receivedValue: money(received),
+    remainingValue: money(remaining),
+  };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
