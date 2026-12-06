@@ -57,6 +57,7 @@ it('submits the version the page showed with the issue', async () => {
       purchaseOrderId={PO}
       number="PO-2082-0001"
       version={3}
+      termsText={null}
       idempotencyKey={KEY}
       reloadHref={`/procurement/orders/${PO}`}
     />,
@@ -67,7 +68,37 @@ it('submits the version the page showed with the issue', async () => {
     expect(seen?.value).toBe('3');
     await click(document.querySelector<HTMLButtonElement>('footer button[type="submit"]'));
     // Old code sent no version: the API issued whatever the order had become.
-    expect(api.issuePurchaseOrder).toHaveBeenCalledExactlyOnceWith(expect.anything(), PO, KEY, 3);
+    // The terms box is on the form; left empty, it issues with no terms.
+    expect(api.issuePurchaseOrder).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      PO,
+      KEY,
+      3,
+      '',
+    );
+  } finally {
+    await mounted.unmount();
+  }
+});
+
+it('shows the terms box prefilled in the issue dialog', async () => {
+  const mounted = await mountForm(
+    <IssueDialog
+      purchaseOrderId={PO}
+      number="PO-2082-0001"
+      version={3}
+      termsText="Standard terms"
+      idempotencyKey={KEY}
+      reloadHref={`/procurement/orders/${PO}`}
+    />,
+  );
+  try {
+    await click(mounted.container.querySelector('button'));
+    const box = Array.from(document.querySelectorAll<HTMLTextAreaElement>('textarea')).find(
+      (t) => document.querySelector(`label[for="${t.id}"]`)?.textContent?.includes('Terms and conditions'),
+    );
+    expect(box?.name).toBe('termsText');
+    expect(box?.value).toBe('Standard terms');
   } finally {
     await mounted.unmount();
   }
@@ -108,6 +139,7 @@ it('amends through formatted quantity, money and whole-day terms boxes that post
       reloadHref={`/procurement/orders/${PO}`}
       currency="NPR"
       paymentTermsDays={30}
+      termsText={null}
       lines={[
         {
           id: LINE,
@@ -193,6 +225,7 @@ it('starts the amend price from a stored 100000.000 without the extra zeros and 
       reloadHref={`/procurement/orders/${PO}`}
       currency="NPR"
       paymentTermsDays={30}
+      termsText={null}
       lines={[
         {
           id: LINE,
