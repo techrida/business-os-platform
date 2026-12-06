@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, Select } from '@/components/ui/field';
+import { MemberPicker } from '@/components/ui/member-picker';
 import { toast } from '@/components/ui/toast';
 import { CURRENCY_NAME } from '@/lib/enabled-currencies';
 
@@ -108,19 +109,17 @@ export function AddRateDialog({
         <div className={styles.formGrid}>
           <Field label="Person or role" error={errors.userId}>
             {(control) => (
-              <Select
-                {...control}
+              <MemberPicker
+                labelledBy={control['aria-labelledby']}
+                describedBy={control['aria-describedby']}
                 name="userId"
+                people={people}
                 value={userId}
-                onChange={(event) => setUserId(event.currentTarget.value)}
-              >
-                <option value="">Anyone on the project</option>
-                {people.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </Select>
+                onChange={setUserId}
+                placeholder="Anyone on the project"
+                invalid={errors.userId !== undefined}
+                disabled={pending}
+              />
             )}
           </Field>
           <Field label="Role" optional error={errors.roleLabel}>
