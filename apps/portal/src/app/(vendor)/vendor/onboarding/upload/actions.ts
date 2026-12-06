@@ -1,5 +1,7 @@
 'use server';
 
+import { randomUUID } from 'node:crypto';
+
 import { checklistKeyNeedsExpiry, VendorKycDocumentSubmissionBodySchema } from '@bos/contracts';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
@@ -16,6 +18,8 @@ import {
   UUID,
   vendorSession,
 } from '../../_upload/action-kit';
+
+import { kycRefusal } from './kyc-refusal';
 
 /**
  * Put an uploaded file on a KYC checklist item, for the vendor. The form carries an
@@ -83,6 +87,8 @@ export async function submitKycDocumentAction(
   try {
     await submitVendorKycDocument(session, parsed.data, key);
   } catch (err) {
+    const refusal = kycRefusal(err);
+    if (refusal) return { key: randomUUID(), ...refusal };
     return failed<KycField>(err, key, HERE, {
       noun: 'document',
       forbidden:
