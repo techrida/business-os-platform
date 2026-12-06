@@ -55,8 +55,10 @@ import { updateVersioned, withIdempotency } from '../../platform/db/idempotency'
 import { withTx, type TxScope } from '../../platform/db/tx';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import { SettingsService } from '../../platform/settings/settings.service';
+import { customerVisibleWhere } from '../customers/customer-read-scope';
 import { DocumentTemplatesService } from '../document-templates/document-templates.service';
 import { templateRow } from '../document-templates/template-read';
+import { termNameFor } from '../quotations/approval/payment-term-snapshot';
 import { paymentScheduleAmounts } from '../quotations/drafting/payment-schedule';
 import {
   buildDocumentStyleSnapshot,
@@ -120,6 +122,7 @@ interface QuotationSource {
   scope: string | null;
   paymentSchedule: unknown;
   paymentTermId: string | null;
+  paymentTermSnapshot: unknown;
   currency: 'NPR' | 'INR' | 'USD';
   total: string;
   amountNpr: string | null;
@@ -181,7 +184,17 @@ export class ContractDraftingService {
         addressCity: customers.addressCity,
       })
       .from(customers)
-      .where(and(eq(customers.tenantId, scope.tenantId), eq(customers.id, customerPartyId)))
+      .where(
+        and(
+          eq(customers.tenantId, scope.tenantId),
+          eq(customers.id, customerPartyId),
+          // A blank contract names its customer directly, so the caller must be able to see that customer. A
+          // commercial one takes the customer of a quotation the caller already reached in scope.
+          commercial
+            ? undefined
+            : customerVisibleWhere(p, customers, 'customer.read', scope.tenantId),
+        ),
+      )
       .limit(1);
     if (customer === undefined) throw contractNotFound('Customer not found');
 
@@ -316,6 +329,7 @@ export class ContractDraftingService {
         scope: quotationVersions.scope,
         paymentSchedule: quotationVersions.paymentSchedule,
         paymentTermId: quotationVersions.paymentTermId,
+        paymentTermSnapshot: quotationVersions.paymentTermSnapshot,
         currency: quotationVersions.currency,
         total: quotationVersions.total,
         amountNpr: quotationVersions.amountNpr,
@@ -452,7 +466,12 @@ export class ContractDraftingService {
                     })}`,
                 )
                 .join('; '),
-              paymentTerms: await this.paymentTermName(tx, scope, q.paymentTermId),
+              paymentTerms: await this.paymentTermName(
+                tx,
+                scope,
+                q.paymentTermId,
+                q.paymentTermSnapshot,
+              ),
               currency: q.currency,
               total: q.total,
             },
@@ -486,7 +505,12 @@ export class ContractDraftingService {
     tx: DbTransaction,
     scope: TxScope,
     paymentTermId: string | null,
+    snapshot: unknown,
   ): Promise<string> {
+    // The term frozen on the accepted version wins (0871), so a term renamed after acceptance cannot change the
+    // contract's wording without an approval. Versions accepted before 0871 fall back to the live term.
+    const frozen = termNameFor(snapshot, null);
+    if (frozen !== null) return frozen.name;
     if (paymentTermId === null) return '';
     const [row] = await tx
       .select({ name: paymentTerms.name })

@@ -188,7 +188,8 @@ beforeAll(async () => {
   scopeB = { tenantId: f.tenantId, organizationId: f.otherEntityId };
   current.scope = scopeA;
   current.userId = f.ownerUserId;
-  otherUserId = await seedOtherStaffUser(db, f);
+  // Through the owner pool: users has row-level security since 0312, and this read runs outside any tenant.
+  otherUserId = await seedOtherStaffUser(drizzle({ client: ownerPool }), f);
 
   audit = new AuditService(db);
   const settings = new SettingsService(db);
@@ -849,6 +850,18 @@ describe('edit and freeze', () => {
     );
     expect(deletion).toEqual({ code: '23514', constraint: 'contract_versions_frozen_check' });
   });
+
+  it('the database refuses moving a decided version back to an editable status', async () => {
+    const approved = await approvedContract();
+    const versionId = approved.currentVersion.id;
+
+    for (const status of ['draft', 'returned']) {
+      const error = await sqlError(
+        sql`UPDATE app.contract_versions SET status = ${status} WHERE id = ${versionId}`,
+      );
+      expect(error).toEqual({ code: '23514', constraint: 'contract_versions_frozen_check' });
+    }
+  });
 });
 
 describe('submit', () => {
@@ -1036,5 +1049,17 @@ describe('scope', () => {
     current.userId = f.ownerUserId;
     expect((await detail(contract.id)).id).toBe(contract.id);
     expect(await listed()).toContain(contract.id);
+  });
+
+  it("a blank contract for a customer outside the caller's customer scope is 404", async () => {
+    // customer.read on own customers only: the fixture customer has no owner, so it is out of reach.
+    current.grants = new Map(grantsOf('management'));
+    current.grants.set('customer.read', 'own');
+    try {
+      const refused = await refusal(createNda());
+      expect(refused.status).toBe(404);
+    } finally {
+      current.grants = grantsOf('management');
+    }
   });
 });
