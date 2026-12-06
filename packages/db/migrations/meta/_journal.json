@@ -1149,6 +1149,13 @@
       "when": 1783000001866,
       "tag": "0866_document_templates_default_rows",
       "breakpoints": true
+    },
+    {
+      "idx": 885,
+      "version": "7",
+      "when": 1783000001885,
+      "tag": "0885_invoice_holds",
+      "breakpoints": true
     }
   ]
 }
