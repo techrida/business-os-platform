@@ -374,4 +374,16 @@ describe('payment reminders sweep (C25)', () => {
     expect(await mailsTo('promise@one.test')).toHaveLength(0);
     expect(await callsOf(customer)).toHaveLength(0);
   });
+  it('must not send while a payment proof waits', async () => {
+    const { customer, invoice } = await fixture('proof@one.test', true);
+    await submittedPayment(customer);
+    await sweeperAt(NOW).sweep();
+    expect(await remindersOf(invoice)).toMatchObject([
+      { stepKey: 'before_3', skipReason: 'superseded' },
+      { stepKey: 'after_1', skipReason: 'superseded' },
+      { stepKey: 'after_7', state: 'skipped', skipReason: 'proof_pending' },
+    ]);
+    expect(await mailsTo('proof@one.test')).toHaveLength(0);
+    expect(await callsOf(customer)).toHaveLength(0);
+  });
 });
