@@ -128,7 +128,7 @@ const userActor = (userId: string): Actor => ({ kind: 'user', id: userId, correl
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 6 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 6 });
   db = drizzle({ client: appPool });
 
   const t1 = await createTenantWithEntity(appPool);

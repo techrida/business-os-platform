@@ -35,6 +35,7 @@ import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { scopeWhereFor } from '../../platform/authz/authz.service';
 import { can } from '../../platform/authz/can';
 import { DB, type Db, inTransaction, type DbTransaction } from '../../platform/db/db.module';
+import { resolveTenantScope } from '../../platform/db/tenant-scope';
 import { escapeLike, FUZZY_WORD_SIMILARITY } from '../../platform/list';
 import { customerVisibleWhere } from '../customers/customer-read-scope';
 import { customerRef } from '../customers/customers.service';
@@ -137,11 +138,18 @@ export class LeadDuplicatesService {
   }
 
   private lookup(probe: DuplicateProbe): Promise<LeadDuplicateMatch[]> {
+    const decision = resolveTenantScope();
     return inTransaction(this.db, async (tx) => {
-      // searchPage's typo tolerance, transaction-local.
-      await tx.execute(
-        sql`SELECT set_config('pg_trgm.word_similarity_threshold', ${FUZZY_WORD_SIMILARITY}, true)`,
-      );
+      // searchPage's typo tolerance, transaction-local. The transaction comes from connect(), which the tenant pool does not wrap: set the tenant here too (one round trip).
+      if (decision.kind === 'tenant') {
+        await tx.execute(
+          sql`SELECT set_config('pg_trgm.word_similarity_threshold', ${FUZZY_WORD_SIMILARITY}, true), set_config('bos.tenant_id', ${decision.tenantId}, true)`,
+        );
+      } else {
+        await tx.execute(
+          sql`SELECT set_config('pg_trgm.word_similarity_threshold', ${FUZZY_WORD_SIMILARITY}, true)`,
+        );
+      }
       const found = [...(await this.customers(tx, probe)), ...(await this.leads(tx, probe))];
       // More fields matched first; customers before leads on a tie (the record a lead would convert into).
       return found
