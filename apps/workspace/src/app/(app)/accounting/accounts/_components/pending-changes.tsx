@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import type { GlConfigChangeDto } from '@bos/contracts';
 
-import { Panel } from '@/components/ui/panel';
+import { FactList, Panel } from '@/components/ui/panel';
 import { RecordApprovalPanel } from '@/components/ui/record-approval-panel';
 import type { RecordApproval } from '@/lib/record-approval.server';
+import { snapshotEntries } from '@/lib/kernel-format';
 
 import { WithdrawButton } from './withdraw-button';
 import styles from '../accounts.module.css';
@@ -28,13 +29,39 @@ export function PendingChanges({ changes, selectedId, approval, canWrite }: Pend
             <WithdrawButton id={change.id} version={change.version} keySeed={randomUUID()} />
           )}
           {selectedId === change.id && approval && (
-            <RecordApprovalPanel
-              approval={approval.approval}
-              canDecide={approval.canDecide}
-              idempotencyKey={randomUUID()}
-              reloadHref={`/accounting/accounts?change=${change.id}`}
-              title="Approval"
-            />
+            <>
+              {approval.approval && approval.approval !== 'failed' && (
+                <Panel title="Proposed change" headingLevel={3}>
+                  <FactList
+                    facts={snapshotEntries(
+                      change.payload,
+                      new Map(
+                        (approval.approval.references ?? []).map((ref) => [
+                          ref.id.toLowerCase(),
+                          ref.name,
+                        ]),
+                      ),
+                    ).map((row) => ({
+                      key: row.key,
+                      label: row.label,
+                      value: row.block ? (
+                        <pre className={styles.proposal}>{row.value}</pre>
+                      ) : (
+                        row.value
+                      ),
+                      wide: row.block,
+                    }))}
+                  />
+                </Panel>
+              )}
+              <RecordApprovalPanel
+                approval={approval.approval}
+                canDecide={approval.canDecide}
+                idempotencyKey={randomUUID()}
+                reloadHref={`/accounting/accounts?change=${change.id}`}
+                title="Approval"
+              />
+            </>
           )}
         </div>
       ))}

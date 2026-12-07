@@ -29,3 +29,8 @@
     width: 100%;
   }
 }
+
+.proposal {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
