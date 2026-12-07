@@ -861,3 +861,65 @@ it('overlapping release retries return normally and record one release', async (
     'in_stock',
   ]);
 });
+
+it('revaluation replay returns its original movement even if the serial leaves while it waits', async () => {
+  const item = await newSerialItem();
+  const ids = await receiveUnits(item, [
+    ['SN-1', '10.00'],
+    ['SN-2', '20.00'],
+  ]);
+  const sn = idOf(ids, 'SN-1');
+  const document = doc('stock_adjustment');
+  const line = {
+    sourceLineId: randomUUID(),
+    itemId: item,
+    deltaNpr: '5.00',
+    serialDeltas: [{ serialId: sn, deltaNpr: '5.00' }],
+  };
+  const revalue = (tx: DbTransaction) => ledger.revalue(tx, scopeA, userActor(), document, [line]);
+  let posted!: () => void;
+  const firstPosted = new Promise<void>((resolve) => (posted = resolve));
+  let commit!: () => void;
+  const allowCommit = new Promise<void>((resolve) => (commit = resolve));
+  const first = withTx(
+    db,
+    scopeA,
+    userActor(),
+    async (tx) => {
+      const result = await revalue(tx);
+      posted();
+      await allowCommit;
+      return result;
+    },
+    { audit: 'lazy' },
+  );
+  await Promise.race([firstPosted, first]);
+  const issue = withTx(
+    db,
+    scopeA,
+    userActor(),
+    (tx) =>
+      ledger.postOut(tx, scopeA, userActor(), doc('stock_issue'), [
+        {
+          sourceLineId: randomUUID(),
+          itemId: item,
+          movementType: 'issue',
+          place: places.main,
+          quantity: '1',
+          serialIds: [sn],
+        },
+      ]),
+    { audit: 'lazy' },
+  );
+  // Queue the issue ahead of the replay on the serial-item lock.
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const replay = withTx(db, scopeA, userActor(), revalue, { audit: 'lazy' });
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  commit();
+  const results = await Promise.allSettled([first, issue, replay]);
+  expect(results.map((result) => result.status)).toEqual(['fulfilled', 'fulfilled', 'fulfilled']);
+  expect(await replay).toEqual(await first);
+  expect(await unit(sn)).toMatchObject({ status: 'issued', cost_npr: '15.00' });
+  const [pool] = await run((tx) => ledger.coverage(tx, scopeA, [item]));
+  expect(pool).toMatchObject({ onHand: '1.0000', poolValueNpr: '20.00' });
+});
