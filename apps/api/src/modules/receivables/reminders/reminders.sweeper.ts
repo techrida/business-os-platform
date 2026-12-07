@@ -345,19 +345,17 @@ export class RemindersSweeper {
           const activityId = randomUUID();
           const subject = `Collect payment for ${row.invoice.number ?? ''}`;
           const body = `Reminder step: ${row.step.stepKey}. The invoice was due on ${row.candidate.dueDate}.`;
-          await tx
-            .insert(activities)
-            .values({
-              id: activityId,
-              ...scope,
-              kind: 'collection_call',
-              subject,
-              body,
-              customerId: customerPartyId,
-              dueAt: day.now,
-              assigneeUserId,
-              createdByUserId: null,
-            });
+          await tx.insert(activities).values({
+            id: activityId,
+            ...scope,
+            kind: 'collection_call',
+            subject,
+            body,
+            customerId: customerPartyId,
+            dueAt: day.now,
+            assigneeUserId,
+            createdByUserId: null,
+          });
           await this.audit.record(tx, {
             action: 'activity.scheduled',
             entityType: 'activities',

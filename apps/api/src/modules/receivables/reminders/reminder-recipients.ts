@@ -68,7 +68,6 @@ export async function readReminderRecipients(
           .from(users)
           .innerJoin(
             idpOrgs,
-            organizations,
             and(eq(idpOrgs.id, users.idpOrgId), eq(idpOrgs.tenantId, users.tenantId)),
           )
           .innerJoin(
