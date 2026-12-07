@@ -926,3 +926,21 @@ describe('the creator of a note may not issue it (TR-Q12f)', () => {
     expect(result.kind).toBe('issued');
   });
 });
+
+describe('catalogue item on debit note lines (C27)', () => {
+  it('refuses an item that is not in the catalogue', async () => {
+    const original = await issuedInvoice();
+    as(U.fin, 'finance');
+    const body = debitBody(original);
+    const refused = await notes
+      .draftDebitNote(
+        { ...body, lines: [{ ...body.lines[0]!, catalogItemId: randomUUID() }] },
+        key(),
+      )
+      .catch((e: unknown) => e);
+    expect(statusOf(refused)).toBe(400);
+    expect((refused as HttpException).getResponse()).toMatchObject({
+      code: 'catalog_item_not_found',
+    });
+  });
+});

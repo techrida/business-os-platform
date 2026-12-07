@@ -3,6 +3,7 @@
 import { Module } from '@nestjs/common';
 
 import { ExpensesCoreModule } from '../expenses/expenses.core.module';
+import { PerformanceCoreModule } from '../performance/performance.core.module';
 
-@Module({ imports: [ExpensesCoreModule] })
+@Module({ imports: [ExpensesCoreModule, PerformanceCoreModule] })
 export class PeopleJobsWorkerModule {}

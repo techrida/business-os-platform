@@ -78,6 +78,7 @@ import { EventsService } from '../../platform/events/events.service';
 import { canonicalSha256 } from '../../platform/hashing/canonical-json';
 import { exactMatch } from '../../platform/list';
 import { nameIn, personNameMap, personNames } from '../../platform/users/person-names';
+import { soleFounderOf } from '../../platform/sod/sole-founder';
 import {
   ASSIGNABLE_SEQ,
   assigneeOf,
@@ -189,6 +190,11 @@ export interface SubmitInput {
   /** Who pressed submit, when not the requester (someone submitting on their behalf). Defaults to the requester. */
   submittedByUserId?: string;
   sodUserIds: string[];
+  /**
+   * Preparers the subject took off `sodUserIds` under R-66 (the entity's sole present Founder). Stored apart, so
+   * act() checks the sole-Founder rule again when one of them decides, and refuses them if it no longer holds.
+   */
+  sodExemptedUserIds?: string[];
   /** Proposed printed signers, checked against the authoritative plan inside the submit transaction. */
   proposedApproverIds?: string[];
   /**
@@ -582,6 +588,7 @@ export class ApprovalsService {
           eligibleSnapshot,
           requesterUserId: i.requesterUserId,
           sodUserIds: [...new Set(i.sodUserIds)],
+          sodExemptedUserIds: [...new Set(i.sodExemptedUserIds ?? [])],
           status,
           blockReason: plan.blockReason ?? null,
           currentSeq: 1,
@@ -800,7 +807,20 @@ export class ApprovalsService {
       ) {
         throw forbidden('out_of_scope', 'You are not an approver for the active step');
       }
-      const sod = new Set(request.sodUserIds);
+      // R-91: a preparer exempted under R-66 may decide only while they are still the entity's sole present
+      // Founder, read now, in this transaction. Once that lapses they count as SoD people again, so the delegate
+      // lookup below skips them and the SoD refusal applies.
+      const sole =
+        request.sodExemptedUserIds.length === 0
+          ? null
+          : await soleFounderOf(tx, {
+              tenantId: request.tenantId,
+              organizationId: request.organizationId,
+            });
+      const lapsed = request.sodExemptedUserIds.filter(
+        (id) => id.toLowerCase() !== sole?.toLowerCase(),
+      );
+      const sod = new Set([...request.sodUserIds, ...lapsed]);
       const earlier = spec.distinctApprovers
         ? earlierDeciders(decisionsOf(steps), current.seq)
         : new Set<string>();

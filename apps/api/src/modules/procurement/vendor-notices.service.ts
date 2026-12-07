@@ -10,7 +10,9 @@ import type { Db, DbTransaction } from '../../platform/db/db.module';
 import type { TxScope } from '../../platform/db/tx';
 import { EventsService } from '../../platform/events/events.service';
 import { NotifyService } from '../../platform/notify/notify.service';
+import { reminderEmailDedupeKey } from './orders/acknowledgement/po-acknowledgement.rules';
 import { PO_AUDIT_ENTITY } from './orders/purchase-order.rules';
+import { kathmanduDay } from '../quotations/reference/reference.types';
 import { RFQ_AUDIT_ENTITY } from './sourcing/sourcing.rules';
 import {
   kathmanduDeadline,
@@ -125,6 +127,38 @@ export class VendorNoticesService {
         usedPrimaryContact: r.usedPrimaryContact,
       },
     });
+  }
+
+  /** The acknowledgement reminder of one PO version to the vendor's recipients. Returns the number of emails written (0 with the switch off). */
+  async purchaseOrderAckReminder(
+    tx: DbTransaction,
+    scope: TxScope,
+    po: { id: string; number: string; vendorId: string; versionNo: number },
+    issuedAt: Date,
+    emailsOn: boolean,
+  ): Promise<number> {
+    // The caller reads the switch: this method reads no setting.
+    if (!emailsOn) return 0;
+    const buyer = await this.buyerName(tx, scope);
+    const r = await resolveVendorRecipients(tx, scope, po.vendorId);
+    for (const email of r.emails) {
+      await this.notify.notifyEmail(tx, {
+        toEmail: email,
+        template: 'procurement.po_ack_reminder',
+        data: {
+          poNumber: po.number,
+          buyerName: buyer,
+          issuedOn: kathmanduDay(issuedAt),
+          linkPath: `/vendor/purchase-orders/${po.id}`,
+        },
+        dedupeKey: reminderEmailDedupeKey(
+          po.id,
+          po.versionNo,
+          recipientKey(email, r.usedPrimaryContact),
+        ),
+      });
+    }
+    return r.emails.length;
   }
 
   /** The RFQ invitation notice of each vendor, by vendor id. */

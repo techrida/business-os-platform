@@ -77,8 +77,8 @@ async function demoTenant(): Promise<DemoTenant> {
       person('hrstaff', 'hr', 'Rhea Cruiter'),
       person('procurement', 'procurement', 'Dev Procurement'),
       person('management', 'management', 'Dev Management'),
-      // seedDemoPeople (H10) gives these three employee records and a manager line, written by the founder.
-      person('founder', 'founder', 'Dev Founder'),
+      // seedDemoPeople (H10) gives these three employee records. No founder: the real seed has no app.users row for
+      // the founder at this point (the API creates it at first sign-in), so the demo seed must not need one.
       person('employee', 'operations_officer', 'Anita Break'),
       person('employee2', 'operations_officer', 'Tim Sheet'),
       person('linemanager', 'operations_officer', 'Manny Jer'),
@@ -137,7 +137,6 @@ describe('demo seed on Postgres', () => {
       expect([...users.keys()].sort()).toEqual([
         'employee',
         'employee2',
-        'founder',
         'hrhead',
         'hrstaff',
         'linemanager',

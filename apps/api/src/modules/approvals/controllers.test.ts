@@ -3,6 +3,7 @@
 // approvals.integration.test.ts.
 import 'reflect-metadata';
 
+import { APPROVAL_FACTS, ApprovalFactsResponseSchema } from '@bos/contracts';
 import { BadRequestException, Logger } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -421,6 +422,16 @@ describe('admin controllers', () => {
     );
     expect(Reflect.getMetadata(CAN_KEY, AdminWorkflowsController.prototype.publish)).toBe(
       'approvals.definitions.publish',
+    );
+  });
+
+  it('serves the fact list to a workflow reader', () => {
+    const c = new AdminWorkflowsController(admin as never, {} as never, {} as never);
+    const body = c.facts();
+    expect(body.facts).toEqual(APPROVAL_FACTS);
+    expect(ApprovalFactsResponseSchema.safeParse(body).success).toBe(true);
+    expect(Reflect.getMetadata(CAN_KEY, AdminWorkflowsController.prototype.facts)).toBe(
+      'approvals.definitions.read',
     );
   });
 

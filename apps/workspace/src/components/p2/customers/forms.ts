@@ -412,6 +412,8 @@ export interface ContactValues {
   /** The person's country (it may differ from the company's). */
   country: string;
   isPrimary: boolean;
+  /** C31: receives invoices and payment reminders. */
+  receivesBilling: boolean;
 }
 export type ContactField = 'fullName' | 'title' | 'email' | 'country';
 export type ContactErrors = FieldErrors<ContactField> & PhoneErrors;
@@ -422,6 +424,7 @@ export const EMPTY_CONTACT_VALUES: ContactValues = {
   email: '',
   country: DEFAULT_COUNTRY,
   isPrimary: false,
+  receivesBilling: false,
 };
 
 const CONTACT_REQUIRED: Partial<Record<ContactField, string>> = {
@@ -475,6 +478,7 @@ function parseContactFields(raw: ContactValues, phones: readonly PhoneRow[]): Co
     country: values.country,
     phones: phonesBody(phones),
     isPrimary: raw.isPrimary,
+    receivesBilling: raw.receivesBilling,
   });
   if (parsed.success) return { ok: true, data: parsed.data };
   const errors: ContactErrors = {};

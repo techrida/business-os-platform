@@ -5,7 +5,7 @@ export default function Loading() {
   return (
     <main className={styles.main} aria-busy="true">
       <div className={styles.head}>
-        <h1 className={styles.title}>Your quotations</h1>
+        <h1 className={styles.title}>Home</h1>
         <p className={styles.lede} role="status">
           Loading…
         </p>

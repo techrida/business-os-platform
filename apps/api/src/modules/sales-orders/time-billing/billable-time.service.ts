@@ -1,0 +1,209 @@
+// BillableTimeService (P7 C22): for the project of a T&M order, every approved, billable timesheet entry up to a date,
+// grouped by person and the rate each would bill at (resolveBillingRate), plus the entries that cannot be billed and
+// the order's time budget. Read-only. No cost figure leaves the query: of the entry's cost columns only
+// cost_currency (the rate card's currency) is read, for the currency rule, and it is never returned (AC-5). Runs in
+// withTx because project_billing_rates has the tenant RLS rule. Until C23 nothing is billed, so "unbilled" is every
+// approved billable entry; C23 excludes entries linked in invoice_time_entries here.
+import {
+  type BillableTimeDto,
+  type BillableTimeGroup,
+  BillableTimeQuerySchema,
+} from '@bos/contracts';
+import {
+  billingScheduleLines,
+  projectBillingRates,
+  projects,
+  salesOrders,
+  scoped,
+  timesheetEntries,
+} from '@bos/db';
+import { Dec } from '@bos/locale';
+import { Inject, Injectable } from '@nestjs/common';
+import { and, asc, eq, lte } from 'drizzle-orm';
+
+import { DB, type Db } from '../../../platform/db/db.module';
+import { parseOr400 } from '../../approvals/approvals.controller';
+import { READ_ONLY, withTx } from '../../../platform/db/tx';
+import { personNames } from '../../../platform/users/person-names';
+import { SalesOrdersCaller } from '../sales-orders.caller';
+import { lineAmount, resolveBillingRate } from './rate-resolution';
+import { timeBudgetOf } from './time-budget';
+import { notATimeMaterialOrder, notFound } from './time-billing.errors';
+
+interface GroupTotals {
+  group: BillableTimeGroup;
+  hours: Dec;
+  amount: Dec;
+}
+
+@Injectable()
+export class BillableTimeService {
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly caller: SalesOrdersCaller,
+  ) {}
+
+  /** 404 outside the entity, before the query is checked (400); 409 `not_a_time_material_order` when the project has no order or a non-T&M one. */
+  read(projectId: string, rawQuery: unknown): Promise<BillableTimeDto> {
+    const { scope, actor } = this.caller.current();
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const [project] = await tx
+          .select({ id: projects.id, salesOrderId: projects.salesOrderId })
+          .from(projects)
+          .where(scoped(scope).where(projects, eq(projects.id, projectId)));
+        if (project === undefined) throw notFound('Project');
+        // Parsed after the scoped lookup: another entity's id is 404 whatever the query says.
+        const query = parseOr400(BillableTimeQuerySchema, rawQuery);
+        if (project.salesOrderId === null) throw notATimeMaterialOrder();
+        const [order] = await tx
+          .select()
+          .from(salesOrders)
+          .where(scoped(scope).where(salesOrders, eq(salesOrders.id, project.salesOrderId)));
+        if (order === undefined || order.billingMode !== 'time_material') {
+          throw notATimeMaterialOrder();
+        }
+
+        const [entries, rates, schedule] = await Promise.all([
+          tx
+            .select({
+              id: timesheetEntries.id,
+              userId: timesheetEntries.userId,
+              workDate: timesheetEntries.workDate,
+              hours: timesheetEntries.hours,
+              description: timesheetEntries.description,
+              costCurrency: timesheetEntries.costCurrency,
+              frozenBillableRate: timesheetEntries.frozenBillableRate,
+            })
+            .from(timesheetEntries)
+            .where(
+              scoped(scope).where(
+                timesheetEntries,
+                and(
+                  eq(timesheetEntries.projectId, projectId),
+                  eq(timesheetEntries.status, 'approved'),
+                  eq(timesheetEntries.billable, true),
+                  lte(timesheetEntries.workDate, query.to),
+                ),
+              ),
+            )
+            .orderBy(asc(timesheetEntries.workDate), asc(timesheetEntries.id)),
+          tx
+            .select()
+            .from(projectBillingRates)
+            .where(
+              scoped(scope).where(
+                projectBillingRates,
+                eq(projectBillingRates.projectId, projectId),
+              ),
+            ),
+          tx
+            .select({
+              trigger: billingScheduleLines.trigger,
+              status: billingScheduleLines.status,
+              amount: billingScheduleLines.amount,
+            })
+            .from(billingScheduleLines)
+            .where(
+              scoped(scope).where(
+                billingScheduleLines,
+                eq(billingScheduleLines.salesOrderId, order.id),
+              ),
+            ),
+        ]);
+
+        const names = new Map(
+          (
+            await personNames(
+              tx,
+              scope.tenantId,
+              entries.map((e) => e.userId),
+            )
+          ).map((n) => [n.userId, n.name]),
+        );
+        const projectRates = rates.map((r) => ({
+          userId: r.userId,
+          currency: r.currency,
+          hourlyRate: r.hourlyRate,
+          effectiveFrom: r.effectiveFrom,
+          effectiveTo: r.effectiveTo,
+          roleLabel: r.roleLabel,
+        }));
+
+        const groups = new Map<string, GroupTotals>();
+        const cannotBill: BillableTimeDto['cannotBill'] = [];
+        for (const e of entries) {
+          const personName = names.get(e.userId) ?? 'Unnamed user';
+          const resolved = resolveBillingRate({
+            orderCurrency: order.currency,
+            workDate: e.workDate,
+            userId: e.userId,
+            projectRates,
+            frozenBillableRate: e.frozenBillableRate,
+            frozenRateCurrency: e.costCurrency,
+          });
+          if ('cannotBill' in resolved) {
+            cannotBill.push({
+              entryId: e.id,
+              personName,
+              workDate: e.workDate,
+              hours: e.hours,
+              reason: resolved.cannotBill,
+            });
+            continue;
+          }
+          const key = `${e.userId}|${resolved.rate}|${resolved.source}|${resolved.roleLabel ?? ''}`;
+          const totals = groups.get(key) ?? {
+            group: {
+              userId: e.userId,
+              personName,
+              roleLabel: resolved.roleLabel,
+              rate: resolved.rate,
+              rateSource: resolved.source,
+              hours: '0.00',
+              amount: '0.00',
+              entries: [],
+            },
+            hours: new Dec(0),
+            amount: new Dec(0),
+          };
+          totals.group.entries.push({
+            id: e.id,
+            workDate: e.workDate,
+            hours: e.hours,
+            description: e.description,
+          });
+          totals.hours = totals.hours.plus(e.hours);
+          totals.amount = totals.amount.plus(lineAmount(e.hours, resolved.rate));
+          groups.set(key, totals);
+        }
+
+        const sorted = [...groups.values()]
+          .map(({ group, hours, amount }) => ({
+            ...group,
+            hours: hours.toFixed(2),
+            amount: amount.toFixed(2),
+          }))
+          .sort(
+            (a, b) =>
+              a.personName.localeCompare(b.personName) || new Dec(a.rate).cmp(new Dec(b.rate)),
+          );
+        const total = sorted.reduce((sum, g) => sum.plus(g.amount), new Dec(0));
+        return {
+          projectId,
+          salesOrderId: order.id,
+          currency: order.currency,
+          to: query.to,
+          groups: sorted,
+          cannotBill,
+          budget: timeBudgetOf(schedule),
+          total: total.toFixed(2),
+        };
+      },
+      READ_ONLY,
+    );
+  }
+}

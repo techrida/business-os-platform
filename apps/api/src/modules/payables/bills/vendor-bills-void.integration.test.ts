@@ -152,6 +152,17 @@ const exec = (scope: TxScope, q: ReturnType<typeof sql>) =>
 const read = <T>(fn: (tx: DbTransaction) => Promise<T>) =>
   withTx(db, scopeA, systemActor('test'), fn);
 
+/** A company bank account of the scope's entity: payment_requests.from_bank_account_id must name one (0527). */
+async function payingAccount(scope: TxScope): Promise<string> {
+  const id = randomUUID();
+  await exec(
+    scope,
+    sql`INSERT INTO app.company_bank_accounts (id, tenant_id, organization_id, name, bank_name, last4, currency)
+        VALUES (${id}, ${scope.tenantId}, ${scope.organizationId}, 'Operating account', 'Nabil Bank', '9876', 'NPR')`,
+  );
+  return id;
+}
+
 beforeAll(async () => {
   testDb = await createTestDatabase();
   const admin0 = new Pool({ connectionString: testDb.adminUrl, max: 1 });
@@ -474,7 +485,7 @@ async function requestOn(
           total_amount, from_bank_account_id, vendor_bank_account_id, bank_last4, status, requested_by,
           cancel_reason)
         VALUES (${requestId}, ${scopeA.tenantId}, ${scopeA.organizationId}, ${bill.vendorPartyId}, 'settlement',
-                'NPR', ${bill.payableTotal}, ${randomUUID()}, ${bankId}, '1234', ${status}, ${U.acct},
+                'NPR', ${bill.payableTotal}, ${await payingAccount(scopeA)}, ${bankId}, '1234', ${status}, ${U.acct},
                 ${status === 'cancelled' ? 'Changed our mind' : null})`,
   );
   await exec(

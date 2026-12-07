@@ -388,8 +388,10 @@ export const rfqVendors = appSchema.table(
 // ---------------------------------------------------------------------------------------------------------------
 
 /**
- * A quotation of an invited vendor, one per vendor per RFQ. `purchaseRequestId` must be the RFQ's own (the FK
- * to rfqs runs through it). `totalNpr` is the NPR snapshot of `total` at `fxRate`.
+ * A quotation of an invited vendor. A revision is a new row (revision_no + 1); the row it replaces gets
+ * superseded_by_id and stays read-only. One live row (superseded_by_id null) per vendor per RFQ (migration 0726).
+ * purchaseRequestId must be the RFQ's own (the FK to rfqs runs through it). totalNpr is the NPR snapshot of total
+ * at fxRate.
  */
 export const vendorQuotations = appSchema.table(
   'vendor_quotations',
@@ -418,6 +420,10 @@ export const vendorQuotations = appSchema.table(
     /** The vendor's quotation file: a kernel document of the same entity. */
     documentId: uuid('document_id').notNull(),
     recordedBy: uuid('recorded_by').notNull(),
+    /** 1 for the first quotation of the vendor on the RFQ, +1 for each revision (migration 0726). */
+    revisionNo: integer('revision_no').notNull().default(1),
+    /** The revision that replaced this one; null while this row is the live one. */
+    supersededById: uuid('superseded_by_id'),
     version: integer('version').notNull().default(1),
     ...timestamps,
   },
@@ -442,12 +448,22 @@ export const vendorQuotations = appSchema.table(
       t.vendorId,
       t.id,
     ),
-    unique('vendor_quotations_tenant_org_rfq_vendor_unique').on(
+    unique('vendor_quotations_tenant_org_rfq_vendor_revision_unique').on(
       t.tenantId,
       t.organizationId,
       t.rfqId,
       t.vendorId,
+      t.revisionNo,
     ),
+    // One live quotation per vendor per RFQ; PostgreSQL has no partial unique constraint, so this is an index.
+    uniqueIndex('vendor_quotations_tenant_org_rfq_vendor_live_unique')
+      .on(t.tenantId, t.organizationId, t.rfqId, t.vendorId)
+      .where(sql`${t.supersededById} IS NULL`),
+    foreignKey({
+      name: 'vendor_quotations_superseded_by_fk',
+      columns: [t.tenantId, t.organizationId, t.rfqId, t.supersededById],
+      foreignColumns: [t.tenantId, t.organizationId, t.rfqId, t.id],
+    }),
     foreignKey({
       name: 'vendor_quotations_tenant_org_fk',
       columns: [t.tenantId, t.organizationId],
@@ -496,6 +512,7 @@ export const vendorQuotations = appSchema.table(
     ),
     check('vendor_quotations_delivery_days_check', sql`${t.deliveryDays} >= 0`),
     check('vendor_quotations_version_check', sql`${t.version} >= 1`),
+    check('vendor_quotations_revision_no_check', sql`${t.revisionNo} >= 1`),
   ],
 );
 

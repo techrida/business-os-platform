@@ -115,7 +115,7 @@ describe('Settings one-page shell layout', () => {
   });
 
   it('hides the sub-tab strip when a person lacks permission for the requested section', async () => {
-    getMe.mockResolvedValue(live('admin.settings.write'));
+    getMe.mockResolvedValue(live('settings.finance.write'));
     const html = await renderLayout('/settings/users', ['sales']);
 
     expect(html).toContain('<nav aria-label="Settings"');
@@ -156,8 +156,8 @@ describe('Settings section index redirects', () => {
 
   it('falls back to the first allowed sub-tab elsewhere when the requested section is denied', async () => {
     getSession.mockResolvedValue(staffSession(['sales']));
-    getMe.mockResolvedValue(live('admin.settings.write'));
-    await expect(OrganisationSectionPage()).rejects.toThrow('REDIRECT:/settings/company');
+    getMe.mockResolvedValue(live('settings.finance.write'));
+    await expect(OrganisationSectionPage()).rejects.toThrow('REDIRECT:/settings/terms');
   });
 
   it('sends a person with no settings grants to /settings/denied', async () => {

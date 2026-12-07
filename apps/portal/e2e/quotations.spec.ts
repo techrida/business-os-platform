@@ -29,7 +29,7 @@ const FORBIDDEN = /\b(cost|margin|rate|markup)\b/i;
 test('lists the customer quotations with number, status, total and valid-until', async ({
   page,
 }) => {
-  await page.goto('/');
+  await page.goto('/quotations');
   await expect(page.getByRole('heading', { level: 1, name: 'Your quotations' })).toBeVisible();
   const table = page.getByRole('table', { name: 'Your quotations' });
   const empty = page.getByRole('heading', { name: 'No quotations yet' });

@@ -97,6 +97,7 @@ function versionRowOf(priced: PricedVersion, extra: Partial<VersionRow> = {}): V
     nonStandardTermsNote: null,
     termsDeviation: null,
     templateSnapshot: null,
+    billingMode: 'schedule',
     paymentTermSnapshot: null,
     renderAttempts: 0,
     id: '11111111-1111-4111-8111-111111111111',
@@ -246,6 +247,20 @@ describe('materialFieldsOf and the content hash', () => {
   const priced = calcVersion1(golden());
   const material = (row: VersionRow = versionRowOf(priced), p: PricedVersion = priced) =>
     materialFieldsOf(row, p.lines, p.taxSummary);
+
+  it('H1 a schedule version hashes to the pinned bytes', () => {
+    expect(
+      contentSha256(material(versionRowOf(priced, { billingMode: 'schedule' }))).toString('hex'),
+    ).toBe('880195ac5b89d8d4612fc3ea3c3c12baf244405bba1b483627b34ea9148e6ce8');
+  });
+
+  it('H2 a time and materials version hashes differently', () => {
+    const schedule = contentSha256(material(versionRowOf(priced, { billingMode: 'schedule' })));
+    const timeMaterial = contentSha256(
+      material(versionRowOf(priced, { billingMode: 'time_material' })),
+    );
+    expect(timeMaterial.equals(schedule)).toBe(false);
+  });
 
   it('hashes the same input to the same 32 bytes', () => {
     const a = contentSha256(material());

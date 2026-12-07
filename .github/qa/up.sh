@@ -86,12 +86,9 @@ mkdir -p .dev/files .dev/logs
 # zitadel-api.env (provisioner token, signing key) is loaded inside these two subshells only: the web apps below never see it.
 (set -a; source .dev/zitadel-api.env; set +a; exec env NODE_ENV=development DOCUMENTS_SCAN_MODE=clamav node apps/api/dist/main.js >> .dev/logs/api.log 2>&1) & echo $! > .dev/api.pid
 (set -a; source .dev/zitadel-api.env; set +a; exec env NODE_ENV=development DOCUMENTS_SCAN_MODE=clamav METRICS_PORT=3339 node apps/api/dist/worker.js >> .dev/logs/worker.log 2>&1) & echo $! > .dev/worker.pid
-for i in $(seq 1 60); do
-  [ "$(curl -s -o /dev/null -w '%{http_code}' --cacert .dev/caddy-root.crt https://api.localhost/health/ready || true)" = 200 ] && break
-  sleep 3
-done
-curl -sf --cacert .dev/caddy-root.crt https://api.localhost/health/ready >/dev/null || { tail -50 .dev/logs/api.log; exit 1; }
-lap "api ready"
+# The worker too: nothing else in this script or the specs notices a worker that died at boot (its health on :3339).
+bash .github/qa/wait-ready.sh "qa up" || exit 1
+lap "api and worker ready"
 
 if [[ ${1:-} != restore || $(cat .dev/qa-build-revision) != "$GITHUB_SHA" ]]; then
   (cd apps/workspace && BOS_BUILD_PROFILE=dev NODE_ENV=production node node_modules/next/dist/bin/next build > ../../.dev/logs/workspace-build.log 2>&1) &

@@ -611,6 +611,8 @@ describe('invited vendor names (no vendor directory read)', () => {
         'fxRate',
         'id',
         'lines',
+        'revisionNo',
+        'revisions',
         'rfqId',
         'scores',
         'subtotal',

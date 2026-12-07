@@ -224,6 +224,40 @@ describe('GET /v1/audit quotation approval facts (C09)', () => {
   });
 });
 
+describe('GET /v1/audit approval eligible snapshot (X-W04 review)', () => {
+  const eligibleRequest = {
+    id: id(72),
+    document_type: 'memo',
+    status: 'pending',
+    facts: { amountNpr: '100.00' },
+    eligible_snapshot: { steps: [{ stepId: 'finance', names: ['Mina'] }] },
+  };
+
+  beforeEach(() => {
+    seq = 0;
+    fakeAudit.list.mockResolvedValue([event('approval_requests', null, eligibleRequest)]);
+  });
+
+  it('removes eligible_snapshot, with the canonical text, without approvals.requests.act', async () => {
+    principal = staff(['audit.read']);
+    const [request] = (await controller.list({})).items;
+    const after = request!.after as Record<string, unknown>;
+    expect(after).not.toHaveProperty('eligible_snapshot');
+    expect(after.facts).toEqual(eligibleRequest.facts);
+    expect(request!.canonical.after).toBeNull();
+    expect(JSON.stringify(request)).not.toContain('Mina');
+  });
+
+  it('serves eligible_snapshot as stored with approvals.requests.act', async () => {
+    principal = staff(['audit.read', 'approvals.requests.act']);
+    const [request] = (await controller.list({})).items;
+    expect((request!.after as typeof eligibleRequest).eligible_snapshot).toEqual(
+      eligibleRequest.eligible_snapshot,
+    );
+    expect(request!.canonical.after).not.toBeNull();
+  });
+});
+
 // P5 labour cost (D-P5-07): rate cards need cost_rate.read, timesheet costs need timesheet.cost.read, each on its own.
 describe('GET /v1/audit labour cost figures (P5, carry-forward 4)', () => {
   const rateBefore = {
