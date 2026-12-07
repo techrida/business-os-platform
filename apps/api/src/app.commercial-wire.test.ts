@@ -6,6 +6,8 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { CommentsModule } from './modules/comments/comments.module';
+import { ContractApprovalService } from './modules/contracts/approval/contract-approval.service';
+import { CONTRACT_APPROVAL } from './modules/contracts/contract-approval.port';
 import { ContractsModule } from './modules/contracts/contracts.module';
 import { DocumentTemplatesModule } from './modules/document-templates/document-templates.module';
 import { ReportsModule } from './modules/reports/reports.module';
@@ -51,5 +53,11 @@ describe('AppModule: the Commercial modules are wired', () => {
         commercialModule.name,
       ).toBeInstanceOf(commercialModule);
     }
+  });
+
+  it('W1 binds the contract approval port', () => {
+    expect(moduleRef.get(CONTRACT_APPROVAL, { strict: false })).toBeInstanceOf(
+      ContractApprovalService,
+    );
   });
 });

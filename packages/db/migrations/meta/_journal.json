@@ -1527,6 +1527,13 @@
       "when": 1783000001940,
       "tag": "0940_invoice_reminders",
       "breakpoints": true
+    },
+    {
+      "idx": 960,
+      "version": "7",
+      "when": 1783000001960,
+      "tag": "0960_contract_version_route",
+      "breakpoints": true
     }
   ]
 }

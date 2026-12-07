@@ -226,6 +226,11 @@ export const contractVersions = appSchema.table(
       .notNull()
       .default(sql`'{}'::jsonb`),
     clausesEdited: boolean('clauses_edited').notNull().default(false),
+    /** Remembers a title/effective-date edit even if a later clause-only save restores the template text. */
+    mergedValuesEdited: boolean('merged_values_edited').notNull().default(false),
+    submittedTitle: text('submitted_title'),
+    submittedCustomerName: text('submitted_customer_name'),
+    submittedIssuerName: text('submitted_issuer_name'),
     changeReason: text('change_reason'),
     currency: char('currency', { length: 3, enum: ['NPR', 'INR', 'USD'] }),
     amount: numeric('amount', { precision: 18, scale: 2 }),
