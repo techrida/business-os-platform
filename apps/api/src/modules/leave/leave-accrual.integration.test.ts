@@ -6,6 +6,7 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
+import { leaveYears, scoped } from '@bos/db';
 import { bsMonthOfDay, bsMonthRange } from '@bos/locale';
 import {
   addDays,
@@ -16,6 +17,7 @@ import {
   prorate,
 } from '@bos/people-rules';
 import { createTestDatabase } from '@bos/db/testing';
+import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -386,10 +388,12 @@ describe('LeaveAccrualService', () => {
     const year = await openYearOf('2025-07-16');
     const next = await openYearOf('2026-07-16');
     // Fixture for a historical out-of-order closure made before R-92.
-    await world.seedPool.query(
-      "UPDATE app.leave_years SET status = 'closed', closed_at = now() WHERE id = $1",
-      [next.id],
-    );
+    await inTx(world, scope, async (tx) => {
+      await tx
+        .update(leaveYears)
+        .set({ status: 'closed', closedAt: new Date() })
+        .where(scoped(scope).where(leaveYears, eq(leaveYears.id, next.id)));
+    });
     await expect(world.years.close(year.id, { expectedVersion: 1 })).rejects.toMatchObject({
       status: 409,
     });
