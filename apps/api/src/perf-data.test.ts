@@ -41,6 +41,8 @@ it('creates valid scoped data, resumes without duplicates and cleans only the pe
   // Only the external virus scanner is substituted. Upload bytes, promotion, state transitions and audit are real.
   vi.spyOn(clamd, 'scan').mockResolvedValue({ verdict: 'clean', ms: 1 });
   vi.spyOn(clamd, 'version').mockResolvedValue('test scanner');
+  // The scanner is on demand (X-C11); this stands in for one that is already running.
+  vi.spyOn(clamd, 'waitUntilReady').mockResolvedValue(true);
   const sizes = {
     waitingPerApprover: 2,
     leads: 3,

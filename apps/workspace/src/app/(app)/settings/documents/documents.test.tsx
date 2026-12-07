@@ -35,6 +35,22 @@ vi.mock('@/lib/api', async (importOriginal) => ({
   apiFetch: (session: unknown, path: string, init?: RequestInit) => apiFetch(session, path, init),
 }));
 
+// Tests may take away admin.settings.write (null: the real check decides, as for every other permission).
+const granted = vi.hoisted((): { settingsWrite: boolean | null } => ({ settingsWrite: null }));
+vi.mock('@/lib/live-permissions', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/live-permissions')>();
+  return {
+    ...actual,
+    getPermissionCheck: async (session: Session) => {
+      const real = await actual.getPermissionCheck(session);
+      return (permission: Parameters<typeof real>[0]) =>
+        permission === 'admin.settings.write' && granted.settingsWrite !== null
+          ? granted.settingsWrite
+          : real(permission);
+    },
+  };
+});
+
 const { default: DocumentsPage } = await import('./page');
 const { saveDocumentStyleAction, previewsAction } = await import('./actions');
 const { loadPreviews } = await import('./previews');
@@ -53,6 +69,7 @@ const sentLayouts = () =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  granted.settingsWrite = null;
   getSession.mockReset().mockResolvedValue(session(['founder']));
   getSetting.mockReset().mockResolvedValue({
     key: 'document.style',
@@ -253,5 +270,30 @@ describe('previewsAction', () => {
     for (const [, , init] of apiFetch.mock.calls) {
       expect(JSON.parse(bodyOf(init))).toMatchObject({ primaryColour: '#0f766e' });
     }
+  });
+});
+
+describe('the Virus scanning card (X-C11)', () => {
+  it('an admin sees the Virus scanning switch', async () => {
+    granted.settingsWrite = true;
+    getSetting.mockImplementation((_session: unknown, key: string) =>
+      Promise.resolve(
+        key === 'documents.scan_enabled'
+          ? { key, value: true, version: 1 }
+          : { key, value: { layout: 'ledger', primaryColour: '#0f766e' }, version: 2 },
+      ),
+    );
+    const html = renderToStaticMarkup((await DocumentsPage()) as ReactElement);
+    expect(html).toContain('Virus scanning');
+    expect(html).toContain('Scan uploaded files for viruses');
+    expect(html).toMatch(/role="checkbox"[^>]*aria-checked="true"/);
+  });
+
+  it('without admin.settings.write the card is not shown and the setting is not read', async () => {
+    // Document templates itself needs admin.settings.write (lib/registry/core.ts), so without it the page sends the
+    // person elsewhere before anything renders.
+    granted.settingsWrite = false;
+    await expect(DocumentsPage()).rejects.toThrow(/^REDIRECT:/);
+    expect(getSetting).not.toHaveBeenCalledWith(expect.anything(), 'documents.scan_enabled');
   });
 });

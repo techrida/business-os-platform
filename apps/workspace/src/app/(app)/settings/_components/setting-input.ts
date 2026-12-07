@@ -213,6 +213,10 @@ function parseTypedField(key: SettingKey, input: SettingFieldValue): SettingInpu
       if (input.kind !== 'boolean') return { ok: false, message: 'Choose on or off.' };
       return validateAgainstSchema(key, input.value);
     }
+    case 'documents.scan_enabled': {
+      if (input.kind !== 'boolean') return { ok: false, message: 'Choose on or off.' };
+      return validateAgainstSchema(key, input.value);
+    }
     case 'entity.pan_vat_no': {
       if (input.kind !== 'text') return { ok: false, message: 'Enter a valid PAN or VAT number.' };
       const trimmed = input.value.trim();
