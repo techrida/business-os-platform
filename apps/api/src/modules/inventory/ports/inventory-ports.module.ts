@@ -6,9 +6,10 @@ import { forwardRef, Global, Module } from '@nestjs/common';
 
 import { AvailabilityCoreModule } from '../stock/read/availability.core.module';
 import { StockAvailabilityAdapter } from '../stock/read/stock-availability.adapter';
+import { SerialRegisterService } from '../stock/serials/serial-register.service';
+import { SerialsCoreModule } from '../stock/serials/serials.core.module';
 import { StockModule } from '../stock/stock.module';
 import { LedgerStockPostingAdapter } from '../stock/stock-posting.adapter';
-import { NoopSerialRegisterAdapter } from './noop-serial-register.adapter';
 import { NoopStockReceivingAdapter } from './noop-stock-receiving.adapter';
 import { SERIAL_REGISTER_PORT } from './serial-register.port';
 import { STOCK_AVAILABILITY_PORT } from './stock-availability.port';
@@ -17,11 +18,11 @@ import { STOCK_RECEIVING_PORT } from './stock-receiving.port';
 
 @Global()
 @Module({
-  imports: [forwardRef(() => StockModule), AvailabilityCoreModule],
+  imports: [forwardRef(() => StockModule), AvailabilityCoreModule, SerialsCoreModule],
   providers: [
     { provide: STOCK_RECEIVING_PORT, useClass: NoopStockReceivingAdapter },
     { provide: STOCK_POSTING_PORT, useExisting: LedgerStockPostingAdapter },
-    { provide: SERIAL_REGISTER_PORT, useClass: NoopSerialRegisterAdapter },
+    { provide: SERIAL_REGISTER_PORT, useExisting: SerialRegisterService },
     { provide: STOCK_AVAILABILITY_PORT, useExisting: StockAvailabilityAdapter },
   ],
   exports: [

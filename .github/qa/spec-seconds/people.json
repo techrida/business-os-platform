@@ -1,5 +1,7 @@
 {
   "e2e/p7/people/p7-h-05-retention.spec.ts": 30,
   "e2e/p7/people/p7-h-09-holiday-calendar.spec.ts": 40,
-  "e2e/p7/people/p7-h-10-my-work.spec.ts": 60
+  "e2e/p7/people/p7-h-10-my-work.spec.ts": 60,
+  "e2e/p7/people/p7-h-11-leave-setup.spec.ts": 90,
+  "e2e/p7/people/p7-h-19-shifts.spec.ts": 40
 }

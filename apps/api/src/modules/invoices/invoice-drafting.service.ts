@@ -49,6 +49,7 @@ import {
 import { Dec } from '@bos/locale';
 import {
   BadRequestException,
+  forwardRef,
   Inject,
   Injectable,
   NotFoundException,
@@ -90,6 +91,7 @@ import {
   scheduleLineNotFound,
   scheduleLineTaken,
 } from './invoice-support';
+import { TimeDraftingService } from './time-drafting/time-drafting.service';
 
 const AUDIT_ENTITY = 'invoices';
 const G4_INDEX = 'invoices_one_live_tax_invoice_per_schedule_line';
@@ -211,6 +213,11 @@ export class InvoiceDraftingService {
     private readonly ledger: LedgerService,
     private readonly currencies: CurrencyEnabledService,
     @Optional() @Inject(INVOICE_CLOCK) private readonly clock: () => Date = () => new Date(),
+    // P7 C23: releases a T&M invoice's time entries on discard. Optional: the worker module builds this service
+    // without it, and an invoice that bills no time never needs it.
+    @Optional()
+    @Inject(forwardRef(() => TimeDraftingService))
+    private readonly timeDrafting?: TimeDraftingService,
   ) {}
 
   // -------------------------------------------------------------------------------------------------- reads
@@ -495,6 +502,17 @@ export class InvoiceDraftingService {
       if (pg?.code === '23505' && pg.constraint === G4_INDEX) throw scheduleLineTaken();
       throw error;
     }
+  }
+
+  /** Inserts a priced draft invoice in the caller's transaction (P7 C23 time drafts). Same rows and audit as every draft. */
+  async insertDraftInTx(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    priced: PricedInvoice,
+    head: Parameters<InvoiceDraftingService['insertInvoice']>[4],
+  ): Promise<string> {
+    return this.insertInvoice(tx, scope, actor, priced, head);
   }
 
   /**
@@ -849,7 +867,12 @@ export class InvoiceDraftingService {
     if (!canTransitionInvoice(invoice.kind, invoice.status, 'discarded')) {
       throw conflict(`A ${invoice.status} ${invoice.kind.replace('_', ' ')} cannot be discarded`);
     }
-    if (invoice.scheduleLineId !== null) {
+    // A T&M invoice frees its time entries and cancels its draw-down line (P7 C23): this runs before the
+    // "line back to billable" update below, which would refuse the cancelled draw-down line.
+    const released = this.timeDrafting
+      ? await this.timeDrafting.releaseTimeEntries(tx, scope, invoice.id, 'draft_discarded')
+      : 0;
+    if (invoice.scheduleLineId !== null && released === 0) {
       // One UPDATE: billing_schedule_lines_invoice_check ties invoice_id to the drafted and invoiced statuses.
       await tx
         .update(billingScheduleLines)
@@ -990,7 +1013,7 @@ export class InvoiceDraftingService {
 }
 
 /** Runs pure pricing and answers a RangeError (an out-of-range discount, an unknown code) as 400, never 500. */
-function rangeAs400<T>(fn: () => T): T {
+export function rangeAs400<T>(fn: () => T): T {
   try {
     return fn();
   } catch (error) {

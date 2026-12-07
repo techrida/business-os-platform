@@ -242,6 +242,36 @@ export function InvoiceView({
             </table>
           </div>
 
+          {!!view.timeAnnex?.length && (
+            <section aria-label="Time annex">
+              <h2>Time annex</h2>
+              <div className={styles.itemsFrame}>
+                <table className={styles.items}>
+                  <thead>
+                    <tr>
+                      <th scope="col">Date</th>
+                      <th scope="col">Person</th>
+                      <th scope="col" className={styles.num}>
+                        Hours
+                      </th>
+                      <th scope="col">Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {view.timeAnnex.map((row, index) => (
+                      <tr key={`${row.workDate}-${row.personName}-${index}`}>
+                        <td>{formatDay(row.workDate)}</td>
+                        <td>{row.personName}</td>
+                        <td className={styles.num}>{row.hours}</td>
+                        <td className={styles.description}>{row.description ?? '?'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
           <div className={styles.summary}>
             <div className={styles.due}>
               <p className={styles.dueLabel}>{wording.balance}</p>

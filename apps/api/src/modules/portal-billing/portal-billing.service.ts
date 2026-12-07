@@ -22,6 +22,7 @@ import {
   type DocumentFormatSnapshot,
   type DocumentVersionDto,
   type InvoiceSettlement,
+  type InvoiceTimeAnnexRow,
   type PortalInvoiceListItem,
   type SignedLinkDto,
 } from '@bos/contracts';
@@ -52,6 +53,7 @@ import { READ_ONLY, systemActor, withTx, type TxScope } from '../../platform/db/
 import { DocumentsService } from '../../platform/documents/documents.service';
 import { SettingsService } from '../../platform/settings/settings.service';
 import { firstPrintFormat } from '../invoices/invoice-mapping';
+import { timeAnnexOf } from '../invoices/time-drafting/time-annex';
 import { INVOICE_OWNER_TYPE } from '../invoices/invoice-owner.policy';
 import { renderGivenUp } from '../invoices/render/render-failures';
 import {
@@ -210,6 +212,7 @@ export interface CustomerInvoiceExtras {
   renderFailed?: boolean;
   /** The invoice has an open hold (C24). False when left out. */
   underReview?: boolean;
+  timeAnnex?: readonly InvoiceTimeAnnexRow[];
 }
 
 /** The invoice PDF as generatedPdfState sees it, and the customer `file` of its clean original (null otherwise). */
@@ -266,6 +269,7 @@ export function toCustomerInvoiceView(
       tax: t.tax,
     })),
     file,
+    ...(extras.timeAnnex?.length ? { timeAnnex: extras.timeAnnex } : {}),
     ...(extras.renderFailed === true ? { renderFailed: true } : {}),
     format: extras.format,
     sellerContact: extras.sellerContact,
@@ -368,7 +372,16 @@ export class PortalBillingService {
       .limit(1);
     const sellerContact = toSellerContact(await this.settings.get(scopeOf(p), 'entity.profile'));
     const held = await this.underReviewIds(p, [invoice.id]);
+    const scope = scopeOf(p);
+    const timeAnnex = await withTx(
+      this.db,
+      scope,
+      systemActor('portal-time-annex-read'),
+      (tx) => timeAnnexOf(tx, scope, invoice.id, true),
+      READ_ONLY,
+    );
     return toCustomerInvoiceView(invoice, lines, taxSummary, pdf.file, {
+      timeAnnex,
       format: firstPrintFormat(original),
       sellerContact,
       renderFailed: renderStateOf(pdf.state) === 'failed',

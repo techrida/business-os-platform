@@ -157,7 +157,7 @@ export const PEOPLE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'bookmark',
     description: 'Leave types, their rules and the leave year.',
     permission: 'leave.config.manage',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.shifts',
@@ -168,7 +168,7 @@ export const PEOPLE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'repeat',
     description: 'Working hours and who works them.',
     permission: 'attendance.config.manage',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.attendance-setup',

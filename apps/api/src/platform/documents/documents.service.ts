@@ -75,6 +75,7 @@ import { DB, type Db, type DbTransaction } from '../db/db.module';
 import { SYSTEM_DB, type SystemDb } from '../db/system-db';
 import { runUnscoped, runWithTenantScope } from '../db/tenant-scope';
 import { readDefaultEntityProfile } from '../settings/company-branding';
+import { readSettingAt } from '../settings/tenant-wide-settings';
 import { READ_ONLY, withTx, requestTx, type Actor, type TxScope } from '../db/tx';
 import type { Principal, ResourceRef } from '../authz/can';
 import {
@@ -1038,8 +1039,11 @@ export class DocumentsService {
     // Step 5 for a generated file (D28): no scan. Promote, then mark clean.
     if (flags.skipScan) return this.finishGenerated(who, updated);
 
-    // Step 5 with DOCUMENTS_SCAN_MODE=off: no scanner in this deployment. Nothing is queued and clamd is never asked.
-    if (this.scanMode === 'off') return this.finishWithScanOff(who, updated);
+    // Step 5 with no scanner in this deployment (DOCUMENTS_SCAN_MODE=off) or with the tenant's scanning switched off:
+    // nothing is queued and clamd is never asked. The deployment switch is tested first, so it never reads the setting.
+    if (this.scanMode === 'off' || !(await this.scanEnabled(who))) {
+      return this.finishWithScanOff(who, updated);
+    }
 
     // Step 5: queue the scan AFTER the commit, so the worker always finds the row.
     const job: ScanJobData = {
@@ -1077,6 +1081,28 @@ export class DocumentsService {
       throw new ScanQueueDeferredError(toVersionDto(updated));
     }
     return toVersionDto(updated);
+  }
+
+  /** The tenant's switch (Settings > Document templates), read in the tenant's transaction (R-55). */
+  private async scanEnabled(who: { scope: TxScope; actor: Actor }): Promise<boolean> {
+    try {
+      const setting = await withTx(
+        this.db,
+        who.scope,
+        who.actor,
+        (tx) => readSettingAt(tx, who.scope, 'documents.scan_enabled'),
+        READ_ONLY,
+      );
+      // Only an explicit false skips the scan: anything unexpected in the stored value keeps scanning.
+      return setting.value !== false;
+    } catch (error) {
+      // The bytes are already stored. Failing here would fail the upload, and the caller would delete the stored
+      // file; scanning instead keeps it, and the scan job reads the switch again.
+      this.logger.warn(
+        `documents.scan_enabled could not be read (${error instanceof Error ? error.message : String(error)}); scanning the upload`,
+      );
+      return true;
+    }
   }
 
   /**

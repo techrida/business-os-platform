@@ -28,6 +28,7 @@ import {
   PeopleRetentionScheduler,
 } from './modules/people-retention/retention.processor';
 import { DeliveryNoteRenderWorkerModule } from './modules/inventory/deliveries/render/delivery-note-render.worker.module';
+import { SERIAL_REGISTER_PORT } from './modules/inventory/ports/serial-register.port';
 import { STOCK_AVAILABILITY_PORT } from './modules/inventory/ports/stock-availability.port';
 import { STOCK_POSTING_PORT } from './modules/inventory/ports/stock-posting.port';
 import { ReorderWorkerModule } from './modules/inventory/reorder/reorder.worker.module';
@@ -35,6 +36,8 @@ import { AvailabilityCoreModule } from './modules/inventory/stock/read/availabil
 import { ItemAvailabilityController } from './modules/inventory/stock/read/item-availability.controller';
 import { StockAvailabilityAdapter } from './modules/inventory/stock/read/stock-availability.adapter';
 import { StockReadController } from './modules/inventory/stock/read/stock-read.controller';
+import { SerialRegisterService } from './modules/inventory/stock/serials/serial-register.service';
+import { SerialsCoreModule } from './modules/inventory/stock/serials/serials.core.module';
 import { LedgerStockPostingAdapter } from './modules/inventory/stock/stock-posting.adapter';
 import {
   StockReconcileProcessor,
@@ -374,5 +377,21 @@ describe('WorkerModule boot (DI graph)', () => {
       PerformanceCoreModule,
     );
     expect(() => moduleRef.get(PerformanceCyclesService, { strict: false })).toThrow();
+  });
+
+  // P7 S24 (R-12): the global ports module imports only the controller-free SerialsCoreModule.
+  it('resolves the real serial register port in the worker without the serial or batch controllers', () => {
+    expect(moduleRef.get(SERIAL_REGISTER_PORT, { strict: false })).toBeInstanceOf(
+      SerialRegisterService,
+    );
+    const compiled = [...moduleRef.get(ModulesContainer, { strict: false }).values()];
+    const controllers = compiled.flatMap((m) =>
+      [...m.controllers.keys()].map((token) => (typeof token === 'function' ? token.name : '')),
+    );
+    expect(controllers).not.toContain('SerialsController');
+    expect(controllers).not.toContain('BatchesController');
+    const core = compiled.find((m) => m.metatype === SerialsCoreModule);
+    expect(core).toBeDefined();
+    expect(core?.controllers.size).toBe(0);
   });
 });

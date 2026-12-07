@@ -12,7 +12,7 @@ import {
 const P7_NAV = ['people.my-record'];
 const READY_TABS = ['people.my-record.work', 'people.my-record.details'];
 // People settings sections their unit has turned on; each later unit appends its id.
-const READY_SETTINGS = ['people.retention'];
+const READY_SETTINGS = ['people.retention', 'people.leave-types'];
 
 describe('People menu registry (P7, H01)', () => {
   it('declares the seven People sidebar entries, hidden until their unit turns them on', () => {
@@ -31,11 +31,12 @@ describe('People menu registry (P7, H01)', () => {
     }
   });
 
-  it('declares the People tabs and settings sections not ready, except the shipped settings (H09, H24), READY_TABS and READY_SETTINGS', () => {
+  it('declares the People tabs and settings sections not ready, except the shipped settings (H09, H19, H24), READY_TABS and READY_SETTINGS', () => {
     expect(PEOPLE_NAV_TABS).toHaveLength(5);
     expect(PEOPLE_SETTINGS).toHaveLength(9);
     const ready = new Set([
       'people.calendar',
+      'people.shifts',
       'people.performance-templates',
       ...READY_TABS,
       ...READY_SETTINGS,

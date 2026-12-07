@@ -325,31 +325,10 @@
       "breakpoints": true
     },
     {
-      "idx": 59,
-      "version": "7",
-      "when": 1783000000053,
-      "tag": "0053_user_avatar",
-      "breakpoints": true
-    },
-    {
-      "idx": 60,
-      "version": "7",
-      "when": 1783000000054,
-      "tag": "0054_party_logos",
-      "breakpoints": true
-    },
-    {
       "idx": 46,
       "version": "7",
       "when": 1783000000055,
       "tag": "0055_quotation_cost_read_permission",
-      "breakpoints": true
-    },
-    {
-      "idx": 61,
-      "version": "7",
-      "when": 1783000000058,
-      "tag": "0058_legacy_company_logo",
       "breakpoints": true
     },
     {
@@ -437,10 +416,59 @@
       "breakpoints": true
     },
     {
+      "idx": 59,
+      "version": "7",
+      "when": 1783000000053,
+      "tag": "0053_user_avatar",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1783000000054,
+      "tag": "0054_party_logos",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1783000000058,
+      "tag": "0058_legacy_company_logo",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1783000000090,
+      "tag": "0090_opportunity_lost_reason",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1783000000091,
+      "tag": "0091_opportunity_lost_reason_data",
+      "breakpoints": true
+    },
+    {
       "idx": 64,
       "version": "7",
       "when": 1783000000083,
       "tag": "0083_marketing_role",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1783000000088,
+      "tag": "0088_access_phase2_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1783000000089,
+      "tag": "0089_follow_ups_to_current_owner",
       "breakpoints": true
     },
     {
@@ -462,34 +490,6 @@
       "version": "7",
       "when": 1783000000086,
       "tag": "0086_departments_admin",
-      "breakpoints": true
-    },
-    {
-      "idx": 65,
-      "version": "7",
-      "when": 1783000000088,
-      "tag": "0088_access_phase2_grants",
-      "breakpoints": true
-    },
-    {
-      "idx": 66,
-      "version": "7",
-      "when": 1783000000089,
-      "tag": "0089_follow_ups_to_current_owner",
-      "breakpoints": true
-    },
-    {
-      "idx": 62,
-      "version": "7",
-      "when": 1783000000090,
-      "tag": "0090_opportunity_lost_reason",
-      "breakpoints": true
-    },
-    {
-      "idx": 63,
-      "version": "7",
-      "when": 1783000000091,
-      "tag": "0091_opportunity_lost_reason_data",
       "breakpoints": true
     },
     {
@@ -1137,6 +1137,27 @@
       "breakpoints": true
     },
     {
+      "idx": 390,
+      "version": "7",
+      "when": 1783000001390,
+      "tag": "0390_leave_setup",
+      "breakpoints": true
+    },
+    {
+      "idx": 391,
+      "version": "7",
+      "when": 1783000001391,
+      "tag": "0391_leave_types_seed",
+      "breakpoints": true
+    },
+    {
+      "idx": 400,
+      "version": "7",
+      "when": 1783000001400,
+      "tag": "0400_shifts",
+      "breakpoints": true
+    },
+    {
       "idx": 415,
       "version": "7",
       "when": 1783000001415,
@@ -1312,6 +1333,13 @@
       "breakpoints": true
     },
     {
+      "idx": 750,
+      "version": "7",
+      "when": 1783000001750,
+      "tag": "0750_stock_serials",
+      "breakpoints": true
+    },
+    {
       "idx": 850,
       "version": "7",
       "when": 1783000001850,
@@ -1449,6 +1477,13 @@
       "version": "7",
       "when": 1783000001925,
       "tag": "0925_contracts",
+      "breakpoints": true
+    },
+    {
+      "idx": 935,
+      "version": "7",
+      "when": 1783000001935,
+      "tag": "0935_invoice_time_entries",
       "breakpoints": true
     },
     {
