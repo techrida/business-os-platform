@@ -44,6 +44,7 @@ import { buildLink, renderEmail, type EmailTemplate } from '../notify/templates'
 import { ErrorBodyFilter } from '../tenancy/error-body.filter';
 import { ClamdClient } from './clamd.client';
 import { DocumentsController } from './documents.controller';
+import { ScannerWarmer } from './scanner-warmer';
 import { DocumentsService } from './documents.service';
 import { FilesController } from './files.controller';
 import { SignedLinks, type LinkStore } from './signed-link';
@@ -167,6 +168,8 @@ beforeAll(async () => {
     providers: [
       { provide: DocumentsService, useValue: service },
       { provide: DB, useValue: db },
+      // No scanner in these tests: the warm-up route does nothing (X-C11).
+      { provide: ScannerWarmer, useValue: new ScannerWarmer(null) },
     ],
   }).compile();
   // rawBody: true as in main.ts, and configureApp() as in production: the body-parser setup is what is under test.
