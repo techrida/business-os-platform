@@ -43,6 +43,6 @@ CREATE UNIQUE INDEX "invoice_reminders_one_auto_step_idx" ON "app"."invoice_remi
 --> statement-breakpoint
 CREATE INDEX "invoice_reminders_tenant_org_invoice_idx" ON "app"."invoice_reminders" USING btree ("tenant_id", "organization_id", "invoice_id", "created_at");
 --> statement-breakpoint
-SELECT audit.attach('app.invoice_reminders');
+SELECT audit.attach('app.invoice_reminders', ARRAY['recipients', 'override_reason']);
 --> statement-breakpoint
 SELECT app.enable_tenant_rls('app.invoice_reminders');

@@ -7,6 +7,7 @@ import {
   customerContacts,
   customers,
   idpOrgs,
+  organizations,
   paymentPromises,
   payments,
   userRoles,
@@ -44,7 +45,21 @@ export async function readReminderRecipients(
         isNotNull(customerContacts.emailNorm),
       ),
     );
-  const roleKeys = await roles.rolesGranting(scope.tenantId, 'portal.invoice.read');
+  // The portal invoice filter allows only the tenant's default entity (portal-billing.visibleTo).
+  const [defaultEntity] = await tx
+    .select({ id: organizations.id })
+    .from(organizations)
+    .where(
+      and(
+        eq(organizations.tenantId, scope.tenantId),
+        eq(organizations.id, scope.organizationId),
+        eq(organizations.isDefault, true),
+      ),
+    );
+  const roleKeys =
+    defaultEntity === undefined
+      ? []
+      : await roles.rolesGranting(scope.tenantId, 'portal.invoice.read');
   const portalUsers =
     roleKeys.length === 0
       ? []
@@ -53,6 +68,7 @@ export async function readReminderRecipients(
           .from(users)
           .innerJoin(
             idpOrgs,
+            organizations,
             and(eq(idpOrgs.id, users.idpOrgId), eq(idpOrgs.tenantId, users.tenantId)),
           )
           .innerJoin(
@@ -75,12 +91,23 @@ export async function readReminderRecipients(
     if (!byEmail.has(r.emailNorm)) byEmail.set(r.emailNorm, r);
   };
   for (const c of contacts) {
-    if (c.emailNorm !== null) add({ name: c.name, email: c.emailNorm, emailNorm: c.emailNorm });
+    if (c.emailNorm !== null) {
+      const name = c.name.toLowerCase().includes(c.emailNorm.toLowerCase())
+        ? 'Billing contact'
+        : c.name;
+      add({ name, email: c.emailNorm, emailNorm: c.emailNorm });
+    }
   }
   for (const u of portalUsers) {
     if (u.email === null) continue;
     const emailNorm = u.email.trim().toLowerCase();
-    add({ name: u.name ?? emailNorm, email: u.email, emailNorm });
+    // IdP sync can leave the display name empty or equal to the email. Never copy an address into the masked log.
+    const name = u.name?.trim();
+    add({
+      name: !name || name.toLowerCase().includes(emailNorm) ? 'Portal user' : name,
+      email: u.email,
+      emailNorm,
+    });
   }
   return [...byEmail.values()].sort((a, b) =>
     a.emailNorm < b.emailNorm ? -1 : a.emailNorm > b.emailNorm ? 1 : 0,
