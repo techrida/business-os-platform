@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 
 import { type ContractClause, TemplateSnapshotSchema } from '@bos/contracts';
-import { contracts, contractVersions, customers, organizations } from '@bos/db';
+import { contracts, contractVersions } from '@bos/db';
 import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, Optional } from '@nestjs/common';
 import { type Job, Queue } from 'bullmq';
@@ -216,9 +216,15 @@ export class ContractRenderSweeper {
               clauses: contractVersions.clauses,
               templateSnapshot: contractVersions.templateSnapshot,
               number: contracts.number,
-              title: contracts.title,
-              customerLegalName: customers.legalName,
-              issuerLegalName: organizations.legalName,
+              title: sql<
+                string | null
+              >`coalesce(${contractVersions.submittedTitle}, ${contractVersions.mergedValues}->>'contract.title')`,
+              customerLegalName: sql<
+                string | null
+              >`coalesce(${contractVersions.submittedCustomerName}, ${contractVersions.mergedValues}->>'customer.legal_name')`,
+              issuerLegalName: sql<
+                string | null
+              >`coalesce(${contractVersions.submittedIssuerName}, ${contractVersions.mergedValues}->>'issuer.legal_name')`,
             })
             .from(contractVersions)
             .innerJoin(
@@ -229,27 +235,20 @@ export class ContractRenderSweeper {
                 eq(contracts.id, contractVersions.contractId),
               ),
             )
-            .innerJoin(
-              customers,
-              and(
-                eq(customers.tenantId, contracts.tenantId),
-                eq(customers.id, contracts.customerPartyId),
-              ),
-            )
-            .innerJoin(
-              organizations,
-              and(
-                eq(organizations.tenantId, contracts.tenantId),
-                eq(organizations.id, contracts.organizationId),
-              ),
-            )
             .where(own)
             .limit(1);
           return row;
         },
         READ_ONLY,
       );
-      if (source === undefined) throw new Error('contract version has no renderable rows');
+      if (
+        source === undefined ||
+        source.title === null ||
+        source.customerLegalName === null ||
+        source.issuerLegalName === null
+      ) {
+        throw new Error('contract version has no submitted title or party labels');
+      }
       const snapshot = TemplateSnapshotSchema.parse(source.templateSnapshot);
       const html = renderContractHtml({
         number: source.number,

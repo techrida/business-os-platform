@@ -638,12 +638,17 @@ describe('contract approval: submit', () => {
   it('a merged-value edit requires approval even after another unchanged clause save', async () => {
     const draft = await fixedPriceContract();
     const edited = await run(() =>
-      drafting.update(draft.id, draft.currentVersion.id, {
-        clauses: draft.currentVersion.clauses,
-        expectedVersion: draft.currentVersion.version,
-        title: 'Changed title',
-        effectiveFrom: '2026-12-01',
-      }, `edit-${randomUUID()}`),
+      drafting.update(
+        draft.id,
+        draft.currentVersion.id,
+        {
+          clauses: draft.currentVersion.clauses,
+          expectedVersion: draft.currentVersion.version,
+          title: 'Changed title',
+          effectiveFrom: '2026-12-01',
+        },
+        `edit-${randomUUID()}`,
+      ),
     );
     expect(edited.currentVersion.clausesEdited).toBe(true);
     const saved = await editClauses(edited, edited.currentVersion.clauses);

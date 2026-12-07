@@ -566,7 +566,6 @@ export class ContractDraftingService {
             TemplateSnapshotSchema.parse(version.templateSnapshot),
             values,
           );
-          const clausesEdited = !clausesEqual(merged, generated);
 
           const effectiveFrom =
             body.effectiveFrom === undefined ? contract.effectiveFrom : body.effectiveFrom;
@@ -576,9 +575,18 @@ export class ContractDraftingService {
             throw new BadRequestException('effectiveTo: the end is before the start');
           }
 
+          // A title/date edit changes the agreed wording even if the clause fields themselves did not change.
+          const mergedValuesEdited =
+            version.mergedValuesEdited ||
+            (body.title !== undefined && body.title !== contract.title) ||
+            effectiveFrom !== contract.effectiveFrom ||
+            effectiveTo !== contract.effectiveTo;
+          const clausesEdited = mergedValuesEdited || !clausesEqual(merged, generated);
+
           await updateVersioned(tx, contractVersions, version.id, body.expectedVersion, {
             clauses: merged,
             clausesEdited,
+            mergedValuesEdited,
             // A new text needs a new PDF: the old render is of the text that was returned.
             renderState: 'none',
             renderAttempts: 0,
@@ -738,6 +746,7 @@ export class ContractDraftingService {
                 clauses: current.clauses,
                 mergedValues: current.mergedValues,
                 clausesEdited: current.clausesEdited,
+                mergedValuesEdited: current.mergedValuesEdited,
                 changeReason: body.reason,
                 currency: current.currency,
                 amount: current.amount,

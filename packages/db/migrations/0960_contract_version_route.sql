@@ -53,3 +53,78 @@ BEGIN
 	RAISE NOTICE '0960: contract_version workflow added for % entities', v_added;
 END
 $$;
+--> statement-breakpoint
+-- C14 hand-off: keep exactly the title and party labels that existed when this version was submitted.
+ALTER TABLE "app"."contract_versions" ADD COLUMN IF NOT EXISTS "submitted_title" text;
+--> statement-breakpoint
+ALTER TABLE "app"."contract_versions" ADD COLUMN IF NOT EXISTS "submitted_customer_name" text;
+--> statement-breakpoint
+ALTER TABLE "app"."contract_versions" ADD COLUMN IF NOT EXISTS "submitted_issuer_name" text;
+--> statement-breakpoint
+ALTER TABLE "app"."contract_versions" ADD COLUMN IF NOT EXISTS "merged_values_edited" boolean NOT NULL DEFAULT false;
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION "app"."contract_versions_guard"() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, app, pg_temp
+AS $$
+BEGIN
+	IF TG_OP = 'INSERT' THEN
+		IF NEW."status" <> 'draft' THEN
+			RAISE EXCEPTION 'contract version % must be created as draft, not %', NEW."id", NEW."status"
+				USING ERRCODE = 'check_violation', CONSTRAINT = 'contract_versions_insert_draft_check';
+		END IF;
+		RETURN NEW;
+	END IF;
+	IF TG_OP = 'DELETE' THEN
+		IF OLD."status" NOT IN ('draft', 'returned') THEN
+			RAISE EXCEPTION 'contract version % is % and cannot be deleted', OLD."id", OLD."status"
+				USING ERRCODE = 'check_violation', CONSTRAINT = 'contract_versions_frozen_check';
+		END IF;
+		RETURN OLD;
+	END IF;
+	IF OLD."status" IN ('draft', 'returned') THEN
+		IF NEW."status" IN ('pending_approval', 'approved') THEN
+			SELECT c."title", customer."legal_name", issuer."legal_name"
+				INTO STRICT NEW."submitted_title", NEW."submitted_customer_name", NEW."submitted_issuer_name"
+				FROM "app"."contracts" c
+				JOIN "app"."customers" customer
+					ON customer."tenant_id" = c."tenant_id" AND customer."id" = c."customer_party_id"
+				JOIN "app"."organizations" issuer
+					ON issuer."tenant_id" = c."tenant_id" AND issuer."id" = c."organization_id"
+				WHERE c."tenant_id" = NEW."tenant_id"
+					AND c."organization_id" = NEW."organization_id" AND c."id" = NEW."contract_id";
+		END IF;
+		RETURN NEW;
+	END IF;
+	-- A decided version never becomes editable again, directly or through a fresh approval: only a version in
+	-- approval may be returned, and only an editable one (handled above) may enter approval.
+	IF NEW."status" IS DISTINCT FROM OLD."status" AND (
+		NEW."status" IN ('draft', 'pending_approval')
+		OR (NEW."status" = 'returned' AND OLD."status" <> 'pending_approval')
+	) THEN
+		RAISE EXCEPTION 'contract version % is % and cannot become % again', OLD."id", OLD."status", NEW."status"
+			USING ERRCODE = 'check_violation', CONSTRAINT = 'contract_versions_frozen_check';
+	END IF;
+	IF OLD."contract_id" IS DISTINCT FROM NEW."contract_id"
+		OR OLD."version_no" IS DISTINCT FROM NEW."version_no"
+		OR OLD."quotation_version_id" IS DISTINCT FROM NEW."quotation_version_id"
+		OR OLD."template_id" IS DISTINCT FROM NEW."template_id"
+		OR OLD."template_snapshot" IS DISTINCT FROM NEW."template_snapshot"
+		OR OLD."clauses" IS DISTINCT FROM NEW."clauses"
+		OR OLD."merged_values" IS DISTINCT FROM NEW."merged_values"
+		OR OLD."clauses_edited" IS DISTINCT FROM NEW."clauses_edited"
+		OR OLD."merged_values_edited" IS DISTINCT FROM NEW."merged_values_edited"
+		OR OLD."submitted_title" IS DISTINCT FROM NEW."submitted_title"
+		OR OLD."submitted_customer_name" IS DISTINCT FROM NEW."submitted_customer_name"
+		OR OLD."submitted_issuer_name" IS DISTINCT FROM NEW."submitted_issuer_name"
+		OR OLD."change_reason" IS DISTINCT FROM NEW."change_reason"
+		OR OLD."currency" IS DISTINCT FROM NEW."currency"
+		OR OLD."amount" IS DISTINCT FROM NEW."amount"
+		OR OLD."amount_npr" IS DISTINCT FROM NEW."amount_npr"
+		OR OLD."content_sha256" IS DISTINCT FROM NEW."content_sha256" THEN
+		RAISE EXCEPTION 'contract version %: the content is frozen once the version leaves draft', OLD."id"
+			USING ERRCODE = 'check_violation', CONSTRAINT = 'contract_versions_frozen_check';
+	END IF;
+	RETURN NEW;
+END;
+$$;
