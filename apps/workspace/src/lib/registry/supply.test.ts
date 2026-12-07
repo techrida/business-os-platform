@@ -44,7 +44,7 @@ describe('Supply registry (S00)', () => {
     }
   });
 
-  it('declares the twelve tabs, Items (S20), Warehouses (S21), On hand and Movements (S23) ready', () => {
+  it('declares the twelve tabs and S20–S24 screens ready', () => {
     const tab = (
       id: string,
       entry: string,
@@ -80,6 +80,7 @@ describe('Supply registry (S00)', () => {
         '/inventory/serials',
         30,
         'inventory.stock.read',
+        true,
       ),
       tab(
         'supply.stock.reorder',

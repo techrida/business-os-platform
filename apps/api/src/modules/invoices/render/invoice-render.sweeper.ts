@@ -38,6 +38,7 @@
 // deleted with the print row's insert; each sweep writes any print row that is still owed from it.
 //
 // The tests drive the sweeper through a RenderStore fake; the drizzle store below is checked by the integration test.
+import { timeAnnexOf } from '../time-drafting/time-annex';
 import {
   DEFAULT_DATE_FORMAT,
   DEFAULT_NUMBER_SYSTEMS,
@@ -739,6 +740,7 @@ export function drizzleInvoiceRenderStore(db: Db): RenderStore {
         invoice,
         lines,
         taxSummary,
+        timeAnnex: await timeAnnexOf(tx, c, c.invoiceId, true),
         nextPrintNo: (last?.printNo ?? 0) + 1,
         originalFormat: original?.renderFormat ?? null,
       };

@@ -161,6 +161,8 @@
   "0375_work_calendar.sql": "061af69f9f0946863f06cae0eea30c71e29248dc5479c544b89e36f79eee5c9d",
   "0380_people_structure.sql": "f5d4fe0561b016e044b235deff825e7e48fea1562f1b1239223a0f1000150431",
   "0385_retention_runs.sql": "8563ab1c1d41890311f41b13faa000c0b7747523055ba1817c8031b9cf0104d9",
+  "0390_leave_setup.sql": "0f152b370a604ef82e2c655e1f5d6abe2308e79928896fa9828492cee946b6e4",
+  "0391_leave_types_seed.sql": "e1eeb353749da4cc3b367c2b9ab431c5200f868421c6ea2d7dac0f922d6bd209",
   "0400_shifts.sql": "8bc934bec5310099a19cda15a4a8053fb85826ffd1fcbe991c4b4b2ddb831694",
   "0415_timesheet_reporting_line.sql": "9165d2632899e4f7c4f1b8bdfdbcd989676a9723a5b24c4689b2933a42ebbd75",
   "0430_performance_templates_cycles.sql": "75899ccfa01b2d5386b937072972274766d7de2dc938038b13663d30b45d298b",
@@ -187,6 +189,7 @@
   "0736_stock_balances.sql": "0e732f37f2e432d4f5807ac742667bfb4495b299cdd297e5a66fad17c885d62c",
   "0740_rfq_quote_exemption.sql": "3cdcc66b2f10f29e58e924d8a0142fb78c4631b7552f65481eb28f2da81485ea",
   "0745_purchase_order_acknowledgements.sql": "67f5b53ff5cf740388357990ddf17fbae2682e55f5ed422c1570a08aa301262d",
+  "0750_stock_serials.sql": "9e4f483105cfc2be26a26f2ee3b9e3b8571eaae4c66a1d1e11a1e8c2d344bd29",
   "0850_record_comments.sql": "502fbf57057a6e4786226f46d8cc7e0d8aacd7a05e9da54723aa3c42a909c8c6",
   "0855_report_views_pipeline_quotations.sql": "6972e1c8043f316ca75d5021c7974d026ef1112870a795da6c3e79d54da37b60",
   "0860_quotation_terms_facts.sql": "a8c3bbb6c49f275118b365f3b40ecdbeb1566307642903cb0959dde4ff2102cb",
@@ -207,5 +210,6 @@
   "0920_record_editors.sql": "0a54a86b7c38be049bceddf9cde7724410ea5901c31bcd6ceb55346600b01f6a",
   "0921_approval_sod_exempted.sql": "6d70d418599dd4fa3a6a7dcce9a08ec89b7079c4ee87c9bf9225b58990a3b23e",
   "0925_contracts.sql": "68e8143ba319282f4f541dbfdcbcd7e6d7fb0a804de6ad79722449181f9cdfd2",
-  "0930_sales_order_recurrences.sql": "710c9980f7da990c990d74e44e3735cd5b1079d5d9ad6b0ca8747859c3afd980"
+  "0930_sales_order_recurrences.sql": "710c9980f7da990c990d74e44e3735cd5b1079d5d9ad6b0ca8747859c3afd980",
+  "0935_invoice_time_entries.sql": "c70f70e642897218573c707f3829dd1789465bc33aab49d961bbfde99a233cfb"
 }
