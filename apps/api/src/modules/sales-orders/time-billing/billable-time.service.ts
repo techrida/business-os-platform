@@ -20,7 +20,7 @@ import {
 } from '@bos/db';
 import { Dec } from '@bos/locale';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, isNull, lte, notExists, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, lte, notExists, sql } from 'drizzle-orm';
 
 import { DB, type Db } from '../../../platform/db/db.module';
 import { parseOr400 } from '../../approvals/approvals.controller';
@@ -70,11 +70,19 @@ export class BillableTimeService {
           throw notATimeMaterialOrder();
         }
 
+        // The draft covers the whole order, not just its entry project. Keep the requested project id for
+        // context, but read all its sibling projects and use each entry's own project's rate.
+        const orderProjects = await tx
+          .select({ id: projects.id })
+          .from(projects)
+          .where(scoped(scope).where(projects, eq(projects.salesOrderId, order.id)));
+        const projectIds = orderProjects.map((p) => p.id);
         const [entries, rates, schedule] = await Promise.all([
           tx
             .select({
               id: timesheetEntries.id,
               userId: timesheetEntries.userId,
+              projectId: timesheetEntries.projectId,
               workDate: timesheetEntries.workDate,
               hours: timesheetEntries.hours,
               description: timesheetEntries.description,
@@ -86,7 +94,7 @@ export class BillableTimeService {
               scoped(scope).where(
                 timesheetEntries,
                 and(
-                  eq(timesheetEntries.projectId, projectId),
+                  inArray(timesheetEntries.projectId, projectIds),
                   eq(timesheetEntries.status, 'approved'),
                   eq(timesheetEntries.billable, true),
                   lte(timesheetEntries.workDate, query.to),
@@ -114,7 +122,7 @@ export class BillableTimeService {
             .where(
               scoped(scope).where(
                 projectBillingRates,
-                eq(projectBillingRates.projectId, projectId),
+                inArray(projectBillingRates.projectId, projectIds),
               ),
             ),
           tx
@@ -142,6 +150,7 @@ export class BillableTimeService {
           ).map((n) => [n.userId, n.name]),
         );
         const projectRates = rates.map((r) => ({
+          projectId: r.projectId,
           userId: r.userId,
           currency: r.currency,
           hourlyRate: r.hourlyRate,
@@ -158,7 +167,7 @@ export class BillableTimeService {
             orderCurrency: order.currency,
             workDate: e.workDate,
             userId: e.userId,
-            projectRates,
+            projectRates: projectRates.filter((r) => r.projectId === e.projectId),
             frozenBillableRate: e.frozenBillableRate,
             frozenRateCurrency: e.costCurrency,
           });
