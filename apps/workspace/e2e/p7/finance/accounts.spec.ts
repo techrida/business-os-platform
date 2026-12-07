@@ -17,6 +17,9 @@ test('finance loads the default chart, sees Example on every row and the links v
     const empty = page.getByRole('heading', {
       name: 'No accounts yet. Load the default chart or add the first account.',
     });
+    const table = page.getByRole('table', { name: 'Chart of accounts' });
+    // The loading skeleton has the same page heading; wait for the resolved chart before choosing a branch.
+    await expect(empty.or(table)).toBeVisible();
     if (await empty.isVisible()) {
       await page.getByRole('button', { name: 'Load default chart', exact: true }).click();
       await page
@@ -24,7 +27,6 @@ test('finance loads the default chart, sees Example on every row and the links v
         .getByRole('button', { name: 'Load default chart', exact: true })
         .click();
     }
-    const table = page.getByRole('table', { name: 'Chart of accounts' });
     await expect(
       table
         .getByRole('row')

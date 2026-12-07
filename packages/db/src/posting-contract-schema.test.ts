@@ -3,7 +3,7 @@
 //
 // What must hold:
 //   * the Drizzle tables describe the SQL (columns, constraints, indexes by name); every new table is audited and
-//     has the tenant rule, and posting_events gets no tenant rule here;
+//     has the tenant rule, and posting_events gets no tenant rule here (0314 adds it);
 //   * checkTenancy(), checkAudit() and checkRls() find nothing on the migrated schema;
 //   * years and periods of one entity never overlap, and their close timestamps follow the status;
 //   * gl_books only moves forward and is never deleted; adviser_signoffs is append-only;
