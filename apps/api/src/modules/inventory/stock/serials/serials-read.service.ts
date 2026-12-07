@@ -175,8 +175,13 @@ export class SerialsReadService {
       scope,
       actor,
       async (tx) => {
-        const rows = await withSerialJoins(tx.select(LIST_COLUMNS).from(stockSerials).$dynamic())
-          .where(scoped(scope).where(stockSerials, and(...filters)))
+        const rows = await withSerialJoins(
+          tx
+            .select(LIST_COLUMNS)
+            .from(stockSerials)
+            .where(scoped(scope).where(stockSerials, and(...filters)))
+            .$dynamic(),
+        )
           .orderBy(
             asc(sql`lower(${catalogItems.code})`),
             asc(sql`lower(${stockSerials.serialNo})`),
@@ -225,6 +230,7 @@ export class SerialsReadService {
               projectId: stockSerials.projectId,
             })
             .from(stockSerials)
+            .where(scoped(scope).where(stockSerials, eq(stockSerials.id, id)))
             .$dynamic(),
         )
           .leftJoin(
@@ -246,8 +252,7 @@ export class SerialsReadService {
           .leftJoin(
             vendors,
             and(eq(vendors.tenantId, stockSerials.tenantId), eq(vendors.id, stockSerials.vendorId)),
-          )
-          .where(scoped(scope).where(stockSerials, eq(stockSerials.id, id)));
+          );
         if (!found) {
           throw new NotFoundException({ code: 'not_found', message: 'Serial number not found' });
         }
