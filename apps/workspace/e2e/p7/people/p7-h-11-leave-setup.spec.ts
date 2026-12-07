@@ -56,9 +56,12 @@ test('configure a type, run accrual', async ({ browser, baseURL }) => {
       await rule.getByRole('button', { name: 'Save' }).click();
       await expect(rule).toHaveCount(0);
       const rules = page.getByRole('table', { name: 'Rules' });
-      await expect(rules.getByText('Not confirmed')).toBeVisible();
-      await rules.getByRole('button', { name: 'Confirm' }).click();
-      await expect(rules.getByText('Confirmed', { exact: true })).toBeVisible();
+      const addedRule = rules
+        .getByRole('row')
+        .filter({ has: page.getByText('Not confirmed', { exact: true }) });
+      await expect(addedRule).toHaveCount(1);
+      await addedRule.getByRole('button', { name: 'Confirm' }).click();
+      await expect(rules.getByRole('cell', { name: 'Confirmed', exact: true })).toBeVisible();
       await page.getByRole('button', { name: 'Activate' }).click();
       await expect(page.getByText('Active', { exact: true })).toBeVisible();
     });
@@ -75,8 +78,15 @@ test('configure a type, run accrual', async ({ browser, baseURL }) => {
       await page.goto('/leave/admin');
       await expect(page.getByRole('heading', { level: 1, name: 'Leave' })).toBeVisible();
       const table = page.getByRole('table', { name: 'Leave balances' });
-      await expect(table.getByRole('columnheader', { name: typeName })).toBeVisible();
-      await expect(table.getByRole('cell', { name: '1.5 days' }).first()).toBeVisible();
+      const header = table.getByRole('columnheader', { name: typeName, exact: true });
+      await expect(header).toBeVisible();
+      const column = await header.evaluate((cell: HTMLTableCellElement) => cell.cellIndex + 1);
+      await expect(
+        table
+          .locator(`tbody tr > td:nth-child(${column})`)
+          .filter({ hasText: /^1\.5 days$/ })
+          .first(),
+      ).toBeVisible();
       await captureBoth(page, `h11-leave-setup-${process.env.GITHUB_SHA?.slice(0, 7) ?? 'local'}`);
       await page.setViewportSize({ width: 390, height: 844 });
       await fits(page);
