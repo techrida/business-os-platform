@@ -4,7 +4,7 @@
 // stack: each run adds one bill with a new invoice number.
 import { expect, test } from '@playwright/test';
 
-import { signInAs, type Signed } from '../../helpers/memo-flow';
+import { inboxRow, signInAs, type Signed } from '../../helpers/memo-flow';
 import { minimalPdf } from '../../helpers/pdf-fixture';
 import { chooseOption, selectByLabel } from '../../helpers/select';
 
@@ -47,7 +47,8 @@ test('a bill outside the tolerance goes to Finance as a match exception', async 
 
     await page.goto(`/payables/bills/new?po=${orderId}`);
     await page.waitForLoadState('networkidle');
-    await page.locator('input[name="vendorInvoiceNo"]').fill(`S06-INV-${Date.now()}`);
+    const invoiceNumber = `S06-INV-${Date.now()}`;
+    await page.locator('input[name="vendorInvoiceNo"]').fill(invoiceNumber);
     await page.locator('input[type="file"]').setInputFiles({
       name: 'invoice.pdf',
       mimeType: 'application/pdf',
@@ -70,11 +71,18 @@ test('a bill outside the tolerance goes to Finance as a match exception', async 
       .getByLabel('Reason for the exception')
       .fill('Billed before the goods arrived (P7 S06 check)');
     await exception.getByRole('button', { name: 'Send to Finance' }).click();
-    await expect(
-      page.getByText(
-        'The match exception was sent to Finance. Finance decides it in the approvals inbox.',
-      ),
-    ).toBeVisible();
+    // The action refreshes the page and unmounts its dialog. Assert the saved
+    // status instead of a transient success notice owned by that dialog.
+    await expect(page.getByText('Exception pending', { exact: true })).toBeVisible();
+    await expect(exception).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Request match exception' })).toHaveCount(0);
+
+    // Prove the actual routing, not just the requester's success notice.
+    const finance = await signInAs(browser, appBase, 'finance');
+    opened.push(finance);
+    const title = `Match exception for invoice ${invoiceNumber}`;
+    await finance.page.goto(`/inbox?q=${encodeURIComponent(title)}`);
+    await expect(inboxRow(finance.page, title)).toBeVisible({ timeout: 30_000 });
   } finally {
     await Promise.all(opened.map((s) => s.context.close()));
   }
