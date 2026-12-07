@@ -478,9 +478,22 @@ describe('Under review (C24)', () => {
   });
 });
 
-
 it('shows the approved time annex with the customer invoice', () => {
-  const html = renderToStaticMarkup(<InvoiceView view={sampleInvoice({timeAnnex: [{workDate: '2026-11-01', personName: 'Asha', hours: '1.25', description: 'Implementation'}]})} settlement={null} />);
+  const html = renderToStaticMarkup(
+    <InvoiceView
+      view={sampleInvoice({
+        timeAnnex: [
+          {
+            workDate: '2026-11-01',
+            personName: 'Asha',
+            hours: '1.25',
+            description: 'Implementation',
+          },
+        ],
+      })}
+      settlement={null}
+    />,
+  );
   expect(html).toContain('Time annex');
   expect(html).toContain('Asha');
   expect(html).toContain('Implementation');

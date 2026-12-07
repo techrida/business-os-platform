@@ -318,15 +318,24 @@ it('leaves uncoded lines blank on a mixed document', () => {
   expect(html.match(/<td><\/td>/g)).toHaveLength(2);
 });
 
-
 it('prints a time annex only when rows exist, escaping descriptions', () => {
   const plain = renderInvoiceHtml(sample());
   expect(plain).not.toContain('Time annex');
   expect(renderInvoiceHtml(sample({ timeAnnex: [] }))).toBe(plain);
-  const html = renderInvoiceHtml(sample({ timeAnnex: [
-    { workDate: '2026-11-01', personName: 'Asha', hours: '1.25', description: '<script>bad</script>' },
-    { workDate: '2026-11-02', personName: 'Bikash', hours: '2.00', description: null },
-  ] }), { dateFormat: 'yyyy-MM-dd' });
+  const html = renderInvoiceHtml(
+    sample({
+      timeAnnex: [
+        {
+          workDate: '2026-11-01',
+          personName: 'Asha',
+          hours: '1.25',
+          description: '<script>bad</script>',
+        },
+        { workDate: '2026-11-02', personName: 'Bikash', hours: '2.00', description: null },
+      ],
+    }),
+    { dateFormat: 'yyyy-MM-dd' },
+  );
   expect(html).toContain('Time annex');
   expect(html).toContain('2026-11-01');
   expect(html).toContain('2026-11-02');
