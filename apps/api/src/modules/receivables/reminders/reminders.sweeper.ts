@@ -22,7 +22,7 @@ import { formatMoney, kathmanduDateString } from '@bos/locale';
 import { Dec } from '@bos/money-rules';
 import { Inject, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import { type Job, Queue } from 'bullmq';
-import { and, asc, eq, gt, inArray, isNotNull, lte, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, like, lte, ne, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { RoleCache } from '../../../platform/authz/role-cache';
@@ -72,6 +72,7 @@ export interface ReminderDay {
   today: string;
   now: Date;
   rules: ReminderRules;
+  /** Gate snapshot only: the customer transaction must read the switch again (R-96). */
   switchOn: boolean;
 }
 
@@ -176,49 +177,55 @@ export class RemindersSweeper {
   ): Promise<ReminderCandidate[]> {
     const offsets = rules.steps.map((s) => s.offsetDays);
     const lastDueDate = shiftDay(today, -Math.min(...offsets));
-    const rows = await tx
-      .select({
-        invoiceId: openItemBalances.sourceId,
-        customerPartyId: openItemBalances.customerPartyId,
-        dueDate: openItemBalances.dueDate,
-      })
-      .from(openItemBalances)
-      .innerJoin(
-        invoices,
-        and(
-          eq(invoices.tenantId, openItemBalances.tenantId),
-          eq(invoices.organizationId, openItemBalances.organizationId),
-          eq(invoices.id, openItemBalances.sourceId),
-        ),
-      )
-      .where(
-        and(
-          eq(openItemBalances.tenantId, scope.tenantId),
-          eq(openItemBalances.organizationId, scope.organizationId),
-          eq(openItemBalances.side, 'receivable'),
-          eq(openItemBalances.direction, 'debit'),
-          inArray(openItemBalances.sourceType, ['tax_invoice', 'debit_note']),
-          gt(openItemBalances.openAmount, '0'),
-          isNotNull(openItemBalances.customerPartyId),
-          isNotNull(openItemBalances.dueDate),
-          lte(openItemBalances.dueDate, lastDueDate),
-          eq(invoices.status, 'issued'),
-          sql`EXISTS (
+    const select = (customerId?: string) =>
+      tx
+        .select({
+          invoiceId: openItemBalances.sourceId,
+          customerPartyId: openItemBalances.customerPartyId,
+          dueDate: openItemBalances.dueDate,
+        })
+        .from(openItemBalances)
+        .innerJoin(
+          invoices,
+          and(
+            eq(invoices.tenantId, openItemBalances.tenantId),
+            eq(invoices.organizationId, openItemBalances.organizationId),
+            eq(invoices.id, openItemBalances.sourceId),
+          ),
+        )
+        .where(
+          and(
+            eq(openItemBalances.tenantId, scope.tenantId),
+            eq(openItemBalances.organizationId, scope.organizationId),
+            customerId === undefined ? undefined : eq(openItemBalances.customerPartyId, customerId),
+            eq(openItemBalances.side, 'receivable'),
+            eq(openItemBalances.direction, 'debit'),
+            inArray(openItemBalances.sourceType, ['tax_invoice', 'debit_note']),
+            gt(openItemBalances.openAmount, '0'),
+            isNotNull(openItemBalances.customerPartyId),
+            isNotNull(openItemBalances.dueDate),
+            lte(openItemBalances.dueDate, lastDueDate),
+            eq(invoices.status, 'issued'),
+            sql`EXISTS (
           SELECT 1 FROM unnest(${sql.param(offsets)}::int[]) AS o(days)
            WHERE ${openItemBalances.dueDate} + o.days <= ${today}::date
              AND ${openItemBalances.dueDate} + o.days > coalesce((
                    SELECT max(r.due_on) FROM app.invoice_reminders r
                     WHERE r.tenant_id = ${scope.tenantId}::uuid AND r.organization_id = ${scope.organizationId}::uuid
                       AND r.invoice_id = ${openItemBalances.sourceId} AND r.step_key <> 'manual'), '-infinity'::date))`,
-        ),
-      )
-      .orderBy(asc(openItemBalances.customerPartyId), asc(openItemBalances.sourceId))
-      .limit(REMINDERS_BATCH + 1);
-    if (rows.length > REMINDERS_BATCH) {
-      rows.pop();
-      const last = rows[rows.length - 1]?.customerPartyId;
-      if (rows[0]?.customerPartyId !== last) {
-        while (rows[rows.length - 1]?.customerPartyId === last) rows.pop();
+          ),
+        )
+        .orderBy(asc(openItemBalances.customerPartyId), asc(openItemBalances.sourceId));
+    let rows = await select().limit(REMINDERS_BATCH + 1);
+    const boundary = rows[REMINDERS_BATCH];
+    if (boundary !== undefined) {
+      const customerId = boundary.customerPartyId;
+      if (customerId !== null && rows[0]?.customerPartyId === customerId) {
+        // R-96: the first customer alone exceeds the normal limit. Include the full balance in its one email.
+        rows = await select(customerId);
+      } else {
+        rows = rows.slice(0, REMINDERS_BATCH);
+        while (rows[rows.length - 1]?.customerPartyId === customerId) rows.pop();
       }
     }
     return rows.flatMap((r) =>
@@ -237,6 +244,21 @@ export class RemindersSweeper {
     candidates: readonly ReminderCandidate[],
   ): Promise<Omit<RemindersSweepResult, 'failed' | 'tenants'>> {
     return this.tenants.runInTenant(scope, actor, async (tx) => {
+      // R-96: runInTenant takes the tenant audit-chain lock first. Settings writes take the same lock
+      // (withTx in SettingsController), so this read and the outbox insert serialize with switch-off.
+      const switchOn = (await readSetting(tx, scope, 'outbound.payment_reminders')).value === true;
+      const dailyPrefix = `invoice.reminder:${customerPartyId}:${day.today}:`;
+      const [alreadyMailed] = await tx
+        .select({ id: outbox.id })
+        .from(outbox)
+        .where(
+          and(
+            eq(outbox.tenantId, scope.tenantId),
+            eq(outbox.organizationId, scope.organizationId),
+            like(outbox.dedupeKey, `${dailyPrefix}%`),
+          ),
+        )
+        .limit(1);
       const ids = candidates.map((c) => c.invoiceId);
       const locked = await tx
         .select({ id: invoices.id, number: invoices.number, currency: invoices.currency })
@@ -308,7 +330,7 @@ export class RemindersSweeper {
           continue;
         }
         const input = {
-          switchOn: day.switchOn,
+          switchOn,
           settled: false,
           openHold: facts.openHoldIds.has(invoice.id),
           openPromise: facts.openPromiseIds.has(invoice.id),
@@ -316,6 +338,10 @@ export class RemindersSweeper {
           optedOut: facts.optedOut,
           recipientCount: recipients.length,
         };
+        const decision = decideReminder({ ...input, newerStepDue: false });
+        // The per-customer/day email already exists. No row or task may claim the later invoice
+        // was included: keep it undecided until the next permitted day. Other stop rules still log.
+        if (decision.state === 'sent' && alreadyMailed !== undefined) continue;
         for (const step of due.slice(0, -1)) {
           if (!decided.has(`${invoice.id}:${step.stepKey}`))
             planned.push({
@@ -327,7 +353,6 @@ export class RemindersSweeper {
               task: false,
             });
         }
-        const decision = decideReminder({ ...input, newerStepDue: false });
         const task =
           latest.createTask &&
           (decision.state === 'sent' ||
@@ -380,8 +405,7 @@ export class RemindersSweeper {
       }
       const sentRows = planned.filter((r) => r.decision.state === 'sent');
       let outboxId: string | null = null;
-      const dedupeOf = (emailNorm: string) =>
-        `invoice.reminder:${customerPartyId}:${day.today}:${emailNorm}`;
+      const dedupeOf = (emailNorm: string) => dailyPrefix + emailNorm;
       if (sentRows.length) {
         const sums = new Map<(typeof locked)[number]['currency'], Dec>();
         for (const row of sentRows)
@@ -421,6 +445,7 @@ export class RemindersSweeper {
             .limit(1);
           outboxId = mail?.id ?? null;
         }
+        if (outboxId === null) throw new Error('receivables-reminders: missing queued email');
       }
       const rows = await tx
         .insert(invoiceReminders)
