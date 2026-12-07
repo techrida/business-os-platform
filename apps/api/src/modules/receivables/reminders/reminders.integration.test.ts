@@ -429,4 +429,12 @@ describe('payment reminders sweep (C25)', () => {
     expect(await mailsTo('sw@off.test')).toHaveLength(0);
     expect(await callsOf(customer)).toHaveLength(1);
   });
+  it('two workers decide a step once', async () => {
+    const { customer, invoice } = await fixture('race@one.test');
+    const results = await Promise.all([sweeperAt(NOW).sweep(), sweeperAt(NOW).sweep()]);
+    expect(results.reduce((n, r) => n + r.sent, 0)).toBe(1);
+    expect(await remindersOf(invoice)).toHaveLength(3);
+    expect(await mailsTo('race@one.test')).toHaveLength(1);
+    expect(await callsOf(customer)).toHaveLength(1);
+  });
 });
