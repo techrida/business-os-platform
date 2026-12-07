@@ -203,17 +203,15 @@ async function portalUser(customerId: string, email: string, displayName: string
       .where(and(eq(idpOrgs.tenantId, h.tenantId), eq(idpOrgs.partyId, customerId)));
     if (!org) throw new Error('Missing customer portal organization');
     const id = randomUUID();
-    await tx
-      .insert(users)
-      .values({
-        id,
-        tenantId: h.tenantId,
-        idpOrgId: org.id,
-        zitadelUserId: randomUUID(),
-        email,
-        displayName,
-        status: 'active',
-      });
+    await tx.insert(users).values({
+      id,
+      tenantId: h.tenantId,
+      idpOrgId: org.id,
+      zitadelUserId: randomUUID(),
+      email,
+      displayName,
+      status: 'active',
+    });
     await tx
       .insert(userRoles)
       .values({ tenantId: h.tenantId, userId: id, roleKey: 'customer_user' });
@@ -414,4 +412,25 @@ it('does not send a second-entity invoice to a portal-only recipient', async () 
   await h.actAs(finance, 'B');
   expect(await codeOf(send(invoice))).toBe('no_reminder_recipient');
   expect(await mailsTo('second-entity@portal.test')).toHaveLength(0);
+});
+
+it('keeps an old email-shaped contact name out of reminder history after the address changes', async () => {
+  await setSetting('outbound.payment_reminders', true);
+  const customer = await h.seedCustomer();
+  await billingContact(customer, 'Former address: old@billing.test', 'old@billing.test');
+  await withTx(h.db, h.scopeA, system, async (tx) => {
+    await tx
+      .update(customerContacts)
+      .set({ emailNorm: 'new@billing.test' })
+      .where(
+        and(eq(customerContacts.tenantId, h.tenantId), eq(customerContacts.customerId, customer)),
+      );
+  });
+  const invoice = await issuedInvoice(h.scopeA, customer, '1000.00');
+  await h.actAs(finance);
+  const result = await send(invoice);
+  expect(result.recipients).toEqual([
+    { name: 'Billing contact', emailMasked: 'n***@billing.test' },
+  ]);
+  expect(JSON.stringify(await rowsOf(invoice))).not.toContain('old@billing.test');
 });
