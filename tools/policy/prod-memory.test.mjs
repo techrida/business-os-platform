@@ -511,7 +511,9 @@ const CAP_ADD = {
   'backup-scheduler': ['CHOWN', 'DAC_OVERRIDE', 'FOWNER', 'SETGID', 'SETUID'],
   // DAC_OVERRIDE: on a restart the entrypoint walks /data as root, and appendonlydir is valkey's with mode 0700.
   valkey: ['CHOWN', 'DAC_OVERRIDE', 'SETGID', 'SETUID'],
-  clamav: ['CHOWN', 'DAC_OVERRIDE', 'FOWNER', 'SETGID', 'SETUID'],
+  // KILL (X-C11): the root supervisor stops clamd, which runs as the clamav user, after the idle time. Without it
+  // kill answers EPERM, the supervisor takes clamd for dead and clamd is never stopped. Signals stay in the container.
+  clamav: ['CHOWN', 'DAC_OVERRIDE', 'FOWNER', 'KILL', 'SETGID', 'SETUID'],
   caddy: ['NET_BIND_SERVICE'],
 };
 

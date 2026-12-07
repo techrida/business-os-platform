@@ -507,14 +507,18 @@ services:
   clamav:
     <<: *hardened
     # The entrypoint runs as root, fixes the signature folder owner, then runs clamd and freshclam as clamav.
-    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    # KILL: the root supervisor stops clamd (user clamav) after the idle time (X-C11); signals stay in this container.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETUID]
     profiles: [files]
     # Pinned to the 1.5 line; the lead pulled it and it is ClamAV 1.5.4 (GPL-2.0, a separate service, not linked
     # into our code). `_base` ships no signatures: freshclam inside the container downloads them into clamav-db.
     image: clamav/clamav:1.5_base@sha256:58168cd4f48a118c7d20b76da8ffce97e579b84ed7e6d1e977c6e22b1e989c5a
+    # The supervisor is the main process (X-C11): clamd runs only while uploads happen. init reaps its children.
+    entrypoint: ['/bin/sh', '/bos/on-demand.sh']
+    init: true
     environment:
-      CLAMAV_NO_FRESHCLAMD: 'false' # keep the signature updater running (freshclam.conf: Checks 2 = twice a day)
-      CLAMAV_NO_MILTERD: 'true' # mail-filter daemon, not needed
+      # Seconds without an upload screen or a scan before clamd stops and frees its memory; 0 keeps it running.
+      BOS_SCANNER_IDLE_SECONDS: ${BOS_SCANNER_IDLE_SECONDS:-600}
     volumes:
       - clamav-db:/var/lib/clamav
       # Mounted read-only over the image defaults. Long syntax + create_host_path false, as for the pgBackRest
@@ -531,18 +535,31 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - type: bind
+        source: ../clamav/on-demand.sh
+        target: /bos/on-demand.sh
+        read_only: true
+        bind:
+          create_host_path: false
     healthcheck:
       # PING over TCP, as the image's clamdcheck.sh does, but to 127.0.0.1: clamdcheck.sh asks `localhost`,
       # which resolves to ::1 in this image while clamd listens on 0.0.0.0 only, so it reported a healthy clamd
       # as unhealthy. clamd only starts answering after the signatures are loaded, so the first start
       # (download ~300 MB, then load) is slow: start_period 300s keeps retries from counting against it.
-      test: ['CMD-SHELL', 'test "$(echo PING | nc -w 5 127.0.0.1 3310)" = PONG']
+      # Healthy while the supervisor runs and clamd either answers PING or was stopped on purpose (idle). At the first
+      # start clamd must load the signatures before the container counts as healthy, as before.
+      test:
+        [
+          'CMD-SHELL',
+          'kill -0 "$(cat /tmp/bos-scanner.pid)" && { [ "$(cat /tmp/bos-scanner.state)" = idle ] || test "$(echo PING | nc -w 5 127.0.0.1 3310)" = PONG; }',
+        ]
       interval: 30s
       timeout: 10s
       retries: 5
       start_period: 300s
     # No published port here. `backend` is internal (no route out) and carries api and worker's scan traffic to
-    # clamav:3310; `egress` is the route out for freshclam (database.clamav.net). Not on `edge`.
+    # clamav:3310 and clamav:3311 (wake-ups); `egress` is the route out for freshclam (database.clamav.net). Not on
+    # `edge`.
     networks: [backend, egress]
     deploy:
       resources:
