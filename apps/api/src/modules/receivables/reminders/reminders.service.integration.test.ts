@@ -10,7 +10,16 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 
 import { InvoiceReminderDtoSchema, type SendReminderBody } from '@bos/contracts';
-import { customerContacts, invoiceHolds, invoiceReminders, outbox } from '@bos/db';
+import {
+  customerContacts,
+  idpOrgs,
+  invoiceHolds,
+  invoiceReminders,
+  outbox,
+  userEntities,
+  userRoles,
+  users,
+} from '@bos/db';
 import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import { and, eq, sql } from 'drizzle-orm';
@@ -186,6 +195,31 @@ const codeOf = async (p: Promise<unknown>) => {
   return ((error as ConflictException).getResponse() as { code: string }).code;
 };
 
+async function portalUser(customerId: string, email: string, displayName: string | null) {
+  await withTx(h.db, h.scopeA, system, async (tx) => {
+    const [org] = await tx
+      .select({ id: idpOrgs.id })
+      .from(idpOrgs)
+      .where(and(eq(idpOrgs.tenantId, h.tenantId), eq(idpOrgs.partyId, customerId)));
+    if (!org) throw new Error('Missing customer portal organization');
+    const id = randomUUID();
+    await tx
+      .insert(users)
+      .values({
+        id,
+        tenantId: h.tenantId,
+        idpOrgId: org.id,
+        zitadelUserId: randomUUID(),
+        email,
+        displayName,
+        status: 'active',
+      });
+    await tx
+      .insert(userRoles)
+      .values({ tenantId: h.tenantId, userId: id, roleKey: 'customer_user' });
+  });
+}
+
 beforeAll(async () => {
   h = await startHarness({ Pool, drizzle });
   const config = {
@@ -345,4 +379,39 @@ describe('payment reminders: the log and the manual send (C25)', () => {
     await setSetting('outbound.payment_reminders', true);
     expect((await reminders.preview(scope, actor)).switchOn).toBe(true);
   });
+});
+
+it('keeps an unnamed portal recipient masked in the log and audit', async () => {
+  await setSetting('outbound.payment_reminders', true);
+  const customer = await h.seedCustomer();
+  await portalUser(customer, 'unnamed@portal.test', null);
+  const invoice = await issuedInvoice(h.scopeA, customer, '1000.00');
+  await openHold(invoice);
+  await h.actAs(finance);
+  const result = await send(invoice, { overrideReason: 'Customer asked after delivery' });
+  expect(result.recipients).toEqual([{ name: 'Portal user', emailMasked: 'u***@portal.test' }]);
+  expect((await list(invoice))[0]?.recipients).toEqual(result.recipients);
+  expect(await rowsOf(invoice)).toMatchObject([{ recipients: result.recipients }]);
+  const audit = await h.ownerPool.query(
+    'SELECT "after" FROM audit.audit_events WHERE tenant_id=$1 AND entity_id=$2',
+    [h.tenantId, result.id],
+  );
+  const auditText = JSON.stringify(audit.rows);
+  expect(auditText).not.toContain('unnamed@portal.test');
+  expect(auditText).not.toContain('Customer asked after delivery');
+});
+
+it('does not send a second-entity invoice to a portal-only recipient', async () => {
+  const customer = await h.seedCustomer();
+  await portalUser(customer, 'second-entity@portal.test', 'Portal user');
+  await withTx(h.db, h.scopeB, system, async (tx) => {
+    await tx.insert(userEntities).values({ ...h.scopeB, userId: finance });
+    await tx.execute(
+      sql`INSERT INTO app.settings(tenant_id,organization_id,key,version,value) VALUES(${h.tenantId},${h.scopeB.organizationId},'outbound.payment_reminders',1,'true'::jsonb)`,
+    );
+  });
+  const invoice = await issuedInvoice(h.scopeB, customer, '1000.00');
+  await h.actAs(finance, 'B');
+  expect(await codeOf(send(invoice))).toBe('no_reminder_recipient');
+  expect(await mailsTo('second-entity@portal.test')).toHaveLength(0);
 });
