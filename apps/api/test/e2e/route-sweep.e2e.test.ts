@@ -48,6 +48,7 @@ const EXPECTED_PUBLIC = [
   'GET /v1/public/logo/:tenantId',
   'POST /v1/hooks/postal',
   'POST /v1/hooks/zitadel',
+  'POST /v1/integrations/inbound/:adapterKey/:connectionId',
 ];
 
 /** Staff role names (every ROLE_KEY except the portal roles). */
@@ -204,7 +205,7 @@ describe('route sweep: discovery and markers', () => {
     );
   });
 
-  it('exposes exactly the six public routes (five self-authenticating, plus the anonymous logo)', () => {
+  it('exposes exactly the seven public routes (six self-authenticating, plus the anonymous logo)', () => {
     const open = routes
       .filter((r) => r.kind === 'public')
       .map(label)

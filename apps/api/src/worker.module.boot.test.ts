@@ -10,6 +10,11 @@ import {
   ApiClientsExpiryScheduler,
   ApiClientsExpirySweeper,
 } from './platform/api-clients/api-clients-expiry.sweeper';
+import { IntegrationCallRunner } from './platform/integrations/call-runner';
+import {
+  IntegrationsProcessor,
+  IntegrationsScheduler,
+} from './platform/integrations/integrations.processor';
 import { AlertsProcessor, AlertsScheduler } from './platform/alerts/alerts.processor';
 import { ApprovalsSlaProcessor, ApprovalsSlaScheduler } from './modules/approvals/sla.processor';
 import { EmployeeFileRetentionHandler } from './modules/employees/employees.retention';
@@ -162,6 +167,18 @@ describe('WorkerModule boot (DI graph)', () => {
     );
     expect(moduleRef.get(ApiClientsExpiryScheduler, { strict: false })).toBeInstanceOf(
       ApiClientsExpiryScheduler,
+    );
+  });
+
+  it('resolves the integrations job', () => {
+    expect(moduleRef.get(IntegrationCallRunner, { strict: false })).toBeInstanceOf(
+      IntegrationCallRunner,
+    );
+    expect(moduleRef.get(IntegrationsProcessor, { strict: false })).toBeInstanceOf(
+      IntegrationsProcessor,
+    );
+    expect(moduleRef.get(IntegrationsScheduler, { strict: false })).toBeInstanceOf(
+      IntegrationsScheduler,
     );
   });
 
