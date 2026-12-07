@@ -476,6 +476,20 @@ describe('expense claims', () => {
     });
   });
 
+  it('rejects a conversion beyond the claim storage limit as a money validation error', async () => {
+    const claim = await draft('Too large');
+    const result = await refusal(
+      claims.putLines(claim.id, {
+        expectedVersion: claim.version,
+        lines: [line({ currency: 'USD', amount: '9999999999999999.99' })],
+      }),
+    );
+    expect(result).toEqual({
+      status: 400,
+      body: { code: 'bad_request', message: 'The claim total is too large.' },
+    });
+  });
+
   it('W8b an infected receipt is refused on save', async () => {
     const claim = await draft('Infected receipt');
     const infected = await attachReceipt(claim.id, 'infected');
