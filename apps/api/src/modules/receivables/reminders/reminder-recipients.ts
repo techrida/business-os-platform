@@ -26,6 +26,12 @@ export interface ReminderRecipient {
   emailNorm: string;
 }
 
+/** Imported names can be an old email address even after a contact's current email changes. */
+function safeRecipientName(name: string | null, fallback: string): string {
+  const trimmed = name?.trim();
+  return !trimmed || /\S@\S/.test(trimmed) ? fallback : trimmed;
+}
+
 /** Billing contacts of the customer and its active portal users who may read invoices, one per lower-cased email. */
 export async function readReminderRecipients(
   tx: DbTransaction,
@@ -91,9 +97,7 @@ export async function readReminderRecipients(
   };
   for (const c of contacts) {
     if (c.emailNorm !== null) {
-      const name = c.name.toLowerCase().includes(c.emailNorm.toLowerCase())
-        ? 'Billing contact'
-        : c.name;
+      const name = safeRecipientName(c.name, 'Billing contact');
       add({ name, email: c.emailNorm, emailNorm: c.emailNorm });
     }
   }
@@ -101,12 +105,7 @@ export async function readReminderRecipients(
     if (u.email === null) continue;
     const emailNorm = u.email.trim().toLowerCase();
     // IdP sync can leave the display name empty or equal to the email. Never copy an address into the masked log.
-    const name = u.name?.trim();
-    add({
-      name: !name || name.toLowerCase().includes(emailNorm) ? 'Portal user' : name,
-      email: u.email,
-      emailNorm,
-    });
+    add({ name: safeRecipientName(u.name, 'Portal user'), email: u.email, emailNorm });
   }
   return [...byEmail.values()].sort((a, b) =>
     a.emailNorm < b.emailNorm ? -1 : a.emailNorm > b.emailNorm ? 1 : 0,

@@ -133,35 +133,44 @@ export class RemindersSweeper {
           gate.holiday
         )
           return;
-        const candidates = await this.tenants.runInTenant(
-          scope,
-          actor,
-          (tx) => this.candidates(tx, scope, today, gate.rules),
-          READ_ONLY,
-        );
-        const groups = new Map<string, ReminderCandidate[]>();
-        for (const c of candidates) {
-          const group = groups.get(c.customerPartyId) ?? [];
-          group.push(c);
-          groups.set(c.customerPartyId, group);
-        }
-        for (const [customerPartyId, group] of groups) {
-          try {
-            const r = await this.remindCustomer(
-              scope,
-              actor,
-              { today, now, rules: gate.rules, switchOn: gate.switchOn },
-              customerPartyId,
-              group,
-            );
-            result.sent += r.sent;
-            result.skipped += r.skipped;
-            result.tasks += r.tasks;
-          } catch (error) {
-            result.failed++;
-            this.logger.warn(
-              `receivables-reminders: customer failed: customer=${customerPartyId} kind=${error instanceof Error ? error.name : 'error'}`,
-            );
+        let remaining = REMINDERS_BATCH;
+        let afterCustomerId: string | undefined;
+        while (remaining > 0) {
+          const candidates = await this.tenants.runInTenant(
+            scope,
+            actor,
+            (tx) => this.candidates(tx, scope, today, gate.rules, afterCustomerId, remaining),
+            READ_ONLY,
+          );
+          if (candidates.length === 0) break;
+          const groups = new Map<string, ReminderCandidate[]>();
+          for (const c of candidates) {
+            const group = groups.get(c.customerPartyId) ?? [];
+            group.push(c);
+            groups.set(c.customerPartyId, group);
+          }
+          for (const [customerPartyId, group] of groups) {
+            // Fully deferred groups spend no decision budget. Advance even if the group failed,
+            // so it cannot prevent later customers from being processed in this run.
+            afterCustomerId = customerPartyId;
+            try {
+              const r = await this.remindCustomer(
+                scope,
+                actor,
+                { today, now, rules: gate.rules, switchOn: gate.switchOn },
+                customerPartyId,
+                group,
+              );
+              result.sent += r.sent;
+              result.skipped += r.skipped;
+              result.tasks += r.tasks;
+              if (r.sent + r.skipped > 0) remaining -= group.length;
+            } catch (error) {
+              result.failed++;
+              this.logger.warn(
+                `receivables-reminders: customer failed: customer=${customerPartyId} kind=${error instanceof Error ? error.name : 'error'}`,
+              );
+            }
           }
         }
       },
@@ -174,6 +183,8 @@ export class RemindersSweeper {
     scope: TxScope,
     today: string,
     rules: ReminderRules,
+    afterCustomerId: string | undefined,
+    limit: number,
   ): Promise<ReminderCandidate[]> {
     const offsets = rules.steps.map((s) => s.offsetDays);
     const lastDueDate = shiftDay(today, -Math.min(...offsets));
@@ -198,6 +209,9 @@ export class RemindersSweeper {
             eq(openItemBalances.tenantId, scope.tenantId),
             eq(openItemBalances.organizationId, scope.organizationId),
             customerId === undefined ? undefined : eq(openItemBalances.customerPartyId, customerId),
+            afterCustomerId === undefined
+              ? undefined
+              : gt(openItemBalances.customerPartyId, afterCustomerId),
             eq(openItemBalances.side, 'receivable'),
             eq(openItemBalances.direction, 'debit'),
             inArray(openItemBalances.sourceType, ['tax_invoice', 'debit_note']),
@@ -216,15 +230,16 @@ export class RemindersSweeper {
           ),
         )
         .orderBy(asc(openItemBalances.customerPartyId), asc(openItemBalances.sourceId));
-    let rows = await select().limit(REMINDERS_BATCH + 1);
-    const boundary = rows[REMINDERS_BATCH];
+    let rows = await select().limit(limit + 1);
+    const boundary = rows[limit];
     if (boundary !== undefined) {
       const customerId = boundary.customerPartyId;
       if (customerId !== null && rows[0]?.customerPartyId === customerId) {
         // R-96: the first customer alone exceeds the normal limit. Include the full balance in its one email.
+        if (limit < REMINDERS_BATCH) return [];
         rows = await select(customerId);
       } else {
-        rows = rows.slice(0, REMINDERS_BATCH);
+        rows = rows.slice(0, limit);
         while (rows[rows.length - 1]?.customerPartyId === customerId) rows.pop();
       }
     }
@@ -447,49 +462,57 @@ export class RemindersSweeper {
         }
         if (outboxId === null) throw new Error('receivables-reminders: missing queued email');
       }
-      const rows = await tx
-        .insert(invoiceReminders)
-        .values(
-          planned.map((r) => ({
-            ...scope,
-            invoiceId: r.invoice.id,
-            stepKey: r.step.stepKey,
-            dueOn: r.step.dueOn,
-            state: r.decision.state,
-            skipReason: r.decision.state === 'skipped' ? r.decision.skipReason : null,
-            outboxId: r.decision.state === 'sent' ? outboxId : null,
-            recipients:
-              r.decision.state === 'sent'
-                ? recipients.map((x) => ({ name: x.name, emailMasked: maskEmail(x.email) }))
-                : [],
-            sentBy: null,
-            overrideReason: null,
-            collectionActivityId: r.activityId ?? null,
-          })),
-        )
-        .onConflictDoNothing()
-        .returning({
-          id: invoiceReminders.id,
-          invoiceId: invoiceReminders.invoiceId,
-          stepKey: invoiceReminders.stepKey,
-          state: invoiceReminders.state,
-          skipReason: invoiceReminders.skipReason,
-        });
-      if (rows.length !== planned.length)
-        throw new Error('receivables-reminders: step already decided');
-      for (const row of rows)
-        await this.audit.record(tx, {
-          action: row.state === 'sent' ? 'invoice_reminder.sent' : 'invoice_reminder.skipped',
-          entityType: 'invoice_reminders',
-          entityId: row.id,
-          after: {
-            invoiceId: row.invoiceId,
-            stepKey: row.stepKey,
-            state: row.state,
-            skipReason: row.skipReason ?? null,
-          },
-        });
-      return { sent: sentRows.length, skipped: rows.length - sentRows.length, tasks: tasks.length };
+      const values = planned.map((r) => ({
+        ...scope,
+        invoiceId: r.invoice.id,
+        stepKey: r.step.stepKey,
+        dueOn: r.step.dueOn,
+        state: r.decision.state,
+        skipReason: r.decision.state === 'skipped' ? r.decision.skipReason : null,
+        outboxId: r.decision.state === 'sent' ? outboxId : null,
+        recipients:
+          r.decision.state === 'sent'
+            ? recipients.map((x) => ({ name: x.name, emailMasked: maskEmail(x.email) }))
+            : [],
+        sentBy: null,
+        overrideReason: null,
+        collectionActivityId: r.activityId ?? null,
+      }));
+      // A whole customer can exceed Postgres's bind-parameter limit (up to 8 decisions per invoice).
+      // Bounded statements share this transaction; a short insert rolls back every email, task and row.
+      for (let i = 0; i < values.length; i += REMINDERS_BATCH) {
+        const batch = values.slice(i, i + REMINDERS_BATCH);
+        const rows = await tx
+          .insert(invoiceReminders)
+          .values(batch)
+          .onConflictDoNothing()
+          .returning({
+            id: invoiceReminders.id,
+            invoiceId: invoiceReminders.invoiceId,
+            stepKey: invoiceReminders.stepKey,
+            state: invoiceReminders.state,
+            skipReason: invoiceReminders.skipReason,
+          });
+        if (rows.length !== batch.length)
+          throw new Error('receivables-reminders: step already decided');
+        for (const row of rows)
+          await this.audit.record(tx, {
+            action: row.state === 'sent' ? 'invoice_reminder.sent' : 'invoice_reminder.skipped',
+            entityType: 'invoice_reminders',
+            entityId: row.id,
+            after: {
+              invoiceId: row.invoiceId,
+              stepKey: row.stepKey,
+              state: row.state,
+              skipReason: row.skipReason ?? null,
+            },
+          });
+      }
+      return {
+        sent: sentRows.length,
+        skipped: planned.length - sentRows.length,
+        tasks: tasks.length,
+      };
     });
   }
 }
