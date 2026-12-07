@@ -32,9 +32,18 @@ test('a bill outside the tolerance goes to Finance as a match exception', async 
       await issue.click();
       const dialog = page.getByRole('dialog');
       await dialog.getByRole('button', { name: 'Issue purchase order' }).click();
-      await expect(dialog.getByText(/^The purchase order was issued\./)).toBeVisible();
-      await page.keyboard.press('Escape');
+      // Issuing re-renders the detail page, removing the trigger and its dialog.
+      await expect(issue).toHaveCount(0, { timeout: 30_000 });
+      await expect(dialog).toBeHidden();
     }
+
+    await expect(
+      page
+        .getByRole('heading', { level: 1 })
+        .locator('xpath=..')
+        .getByText('Issued', { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: 'First issue' })).toBeVisible();
 
     await page.goto(`/payables/bills/new?po=${orderId}`);
     await page.waitForLoadState('networkidle');
