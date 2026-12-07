@@ -65,7 +65,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, notExists, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, notExists, sql, type SQL } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { AuthzService, scopeWhereFor } from '../../../platform/authz/authz.service';
@@ -77,8 +77,10 @@ import { withTx, type Actor, type TxScope, READ_ONLY } from '../../../platform/d
 import { CurrencyEnabledService } from '../../../platform/settings/currency-enabled';
 import { readSetting } from '../../../platform/settings/settings.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
+import { RecordEditors } from '../../../platform/sod/record-editors';
 import { assertQuotationTemplateUsable } from '../../document-templates/template-read';
 import { draftReachPrincipal } from '../../opportunities/quotation-draft-reach';
+import { contentSha256, materialFieldsOf } from '../approval/quotation-approval-snapshot';
 import { quotationRef } from '../preview/quotation-preview.service';
 import { personNames } from '../../../platform/users/person-names';
 import { PricingService } from '../pricing/pricing.service';
@@ -216,6 +218,8 @@ function contentOf(v: QuotationVersionDto): Record<string, unknown> {
     exclusions: v.exclusions,
     termsAndConditions: v.termsAndConditions,
     deliveryTimeline: v.deliveryTimeline,
+    billingMode: v.billingMode,
+    recurrence: v.recurrence ?? null,
     paymentTermId: v.paymentTermId,
     nonStandardTerms: v.nonStandardTerms,
     nonStandardTermsNote: v.nonStandardTermsNote,
@@ -434,6 +438,8 @@ export class DraftingService {
         exclusions: body.exclusions ?? null,
         termsAndConditions: body.termsAndConditions ?? null,
         deliveryTimeline: body.deliveryTimeline ?? null,
+        billingMode: body.billingMode ?? 'schedule',
+        recurrence: body.recurrence ?? null,
         paymentTermId: body.paymentTermId ?? null,
         paymentSchedule: body.paymentSchedule ?? [],
         discountMode: body.discount?.mode ?? null,
@@ -462,6 +468,8 @@ export class DraftingService {
         .insert(quotationTaxSummary)
         .values(priced.taxSummary.map((row) => ({ ...owned, versionId, ...row })));
     }
+    // US-129: a new version has no earlier content, so its creator is always an editor.
+    await RecordEditors.note(tx, scope, 'quotation_version', versionId, principal.userId);
 
     const [row] = await tx
       .update(quotations)
@@ -724,6 +732,8 @@ export class DraftingService {
             and(
               eq(customerContacts.tenantId, quotation.tenantId),
               eq(customerContacts.customerId, customerPartyId),
+              // C31: a removed contact keeps its row for history but takes nothing new.
+              isNull(customerContacts.removedAt),
             ),
           )
           .orderBy(asc(customerContacts.fullName), asc(customerContacts.id));
@@ -897,6 +907,7 @@ export class DraftingService {
       throw badRequest('attachmentDocumentIds are not supported yet');
     }
     const [parts] = await this.withParts(tx, scope.tenantId, [version]);
+    const before = contentSha256(materialFieldsOf(version, parts!.lines, parts!.taxSummary));
     const saved = toQuotationVersionDto({ ...parts!, quotation });
     const parsed = QuotationVersionContentSchema.safeParse(
       mergeDraftPatch(contentOf(saved), patch),
@@ -986,6 +997,8 @@ export class DraftingService {
       exclusions: content.exclusions ?? null,
       termsAndConditions: content.termsAndConditions ?? null,
       deliveryTimeline: content.deliveryTimeline ?? null,
+      billingMode: content.billingMode ?? 'schedule',
+      recurrence: content.billingMode === 'recurring' ? (content.recurrence ?? null) : null,
       paymentTermId: content.paymentTermId ?? null,
       paymentSchedule: content.paymentSchedule ?? [],
       discountMode: content.discount?.mode ?? null,
@@ -996,6 +1009,13 @@ export class DraftingService {
       ...priced.columns,
       updatedAt: this.clock(),
     });
+    // US-129: a save that changed a material field makes the saver an editor. Both hashes are of rows read back from
+    // Postgres: the in-memory priced values can be at a shorter scale and would hash differently.
+    const [stored] = await this.withParts(tx, scope.tenantId, [updated]);
+    const after = contentSha256(materialFieldsOf(updated, stored!.lines, stored!.taxSummary));
+    if (!before.equals(after)) {
+      await RecordEditors.note(tx, scope, 'quotation_version', versionId, principal.userId);
+    }
 
     await this.audit.record(tx, {
       action: 'quotation.draft_updated',

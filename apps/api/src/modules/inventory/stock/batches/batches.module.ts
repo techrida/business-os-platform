@@ -1,5 +1,13 @@
-// Batches (P7 Supply). Empty until S24 fills it.
+// Batches (P7 unit S24): the batch list.
 import { Module } from '@nestjs/common';
 
-@Module({})
+import { SerialsModule } from '../serials/serials.module';
+import { BatchesController } from './batches.controller';
+import { BatchesReadService } from './batches-read.service';
+
+@Module({
+  imports: [SerialsModule],
+  controllers: [BatchesController],
+  providers: [BatchesReadService],
+})
 export class BatchesModule {}

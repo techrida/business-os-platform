@@ -30,6 +30,8 @@ import { AuthzService } from '../../../platform/authz/authz.service';
 import { type ResourceRef } from '../../../platform/authz/can';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { withTx, type TxScope, READ_ONLY } from '../../../platform/db/tx';
+import { RecordEditors } from '../../../platform/sod/record-editors';
+import { soleFounderOf, withoutSoleFounder } from '../../../platform/sod/sole-founder';
 import { selectableUser } from '../../../platform/users/selectable';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { QUOTATION_OWNER_TYPE } from '../quotation-owner.policy';
@@ -107,11 +109,17 @@ export class QuotationPreviewService {
           scope,
           toPricingInput(body, head.issueDate),
         );
-        const people = [head.ref.ownerUserId, principal.userId];
+        const editors = await RecordEditors.userIds(tx, scope, 'quotation_version', versionId);
+        const people = withoutSoleFounder(
+          [head.ref.ownerUserId, principal.userId, ...editors].filter(
+            (id): id is string => typeof id === 'string',
+          ),
+          await soleFounderOf(tx, scope),
+        );
         return {
           priced,
           head,
-          sodUserIds: [...new Set(people.filter((id): id is string => typeof id === 'string'))],
+          sodUserIds: [...new Set(people)],
         };
       },
       READ_ONLY,

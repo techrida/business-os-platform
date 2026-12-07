@@ -34,7 +34,8 @@ export type FieldKind =
   | 'sla'
   | 'schedule'
   | 'scheduleByKind'
-  | 'boolean';
+  | 'boolean'
+  | 'longtext';
 
 export interface SlaFieldValue {
   remindAfterHours: string;
@@ -120,10 +121,14 @@ export const TRIGGER_LABEL: Record<ScheduleTrigger, string> = {
   delivery: 'On delivery',
   date: 'On a date',
   manual: 'Manual',
+  time: 'From approved hours',
 };
 
 export const TRIGGER_OPTIONS: readonly { value: ScheduleTrigger; label: string }[] =
-  SCHEDULE_TRIGGERS.map((value) => ({ value, label: TRIGGER_LABEL[value] }));
+  SCHEDULE_TRIGGERS.filter((value) => value !== 'time').map((value) => ({
+    value,
+    label: TRIGGER_LABEL[value],
+  }));
 
 export interface SettingCopyEntry {
   label: string;
@@ -229,9 +234,67 @@ export const SETTING_COPY: Partial<Record<SettingKey, SettingCopyEntry>> = {
     kind: 'money',
     numberBounds: { min: 0, step: '0.01' },
   },
+  'procurement.min_quotes.exempt_below_npr': {
+    label: 'One quote is enough at or below (NPR)',
+    help: 'Leave empty for no exemption.',
+    kind: 'money',
+    numberBounds: { min: 0, step: '0.01' },
+  },
+  'procurement.match.tax_npr': {
+    label: 'Tax difference allowed per line (NPR)',
+    help: 'How far the VAT on a bill line may differ from the VAT at the purchase order’s tax code. 0 means it must match to the paisa.',
+    kind: 'money',
+    numberBounds: { min: 0, step: '0.01' },
+  },
+  'procurement.po_default_terms': {
+    label: 'Default terms and conditions',
+    help: 'Copied onto each new purchase order, where it can be changed before the order is issued. Up to 10,000 characters.',
+    kind: 'longtext',
+  },
+  'procurement.po_ack_reminder_days': {
+    label: 'Remind the vendor after (days)',
+    help: 'Days after a purchase order is issued. A whole number from 1 to 60.',
+    kind: 'integer',
+    numberBounds: { min: 1, max: 60, step: '1' },
+  },
   'users.self_profile_edit': {
     label: 'Allow people to change their picture and name',
     help: 'Applies to staff and portal users. When off, someone without a picture can add one once, and only an admin can change names and pictures.',
+    kind: 'boolean',
+  },
+  'documents.scan_enabled': {
+    label: 'Scan uploaded files for viruses',
+    help: 'When off, new uploads are stored without a scan and show "Not scanned". Files already scanned keep their result. A server with no virus scanner never scans, whatever this says.',
+    kind: 'boolean',
+  },
+  'outbound.payment_reminders': {
+    label: 'Payment reminders to customers',
+    help: 'When on, customers get email reminders for unpaid invoices. When off, no reminder email is sent; follow-up tasks are still created.',
+    kind: 'boolean',
+  },
+  'outbound.payment_notices': {
+    label: 'Payment notices and the rejection reason',
+    help: 'When on, a customer is emailed when their payment is received or rejected, with the reason for a rejection. When off, no notice is sent and the portal shows no reason.',
+    kind: 'boolean',
+  },
+  'outbound.customer_statement': {
+    label: 'Statement in the customer portal',
+    help: 'When on, customers can download their statement of account in the portal. When off, only staff can make it.',
+    kind: 'boolean',
+  },
+  'outbound.contract_signing': {
+    label: 'Contract signing requests',
+    help: 'When on, customers can be asked to sign a contract in the portal. It needs at least one signatory and a contract template with confirmed wording. When off, a contract is signed only by uploading a signed copy.',
+    kind: 'boolean',
+  },
+  'outbound.vendor_emails': {
+    label: 'Emails to vendors',
+    help: 'When on, vendors are emailed when they are invited to quote, when a purchase order is issued or changed, and to remind them to acknowledge it. When off, vendors see these only in the portal.',
+    kind: 'boolean',
+  },
+  'outbound.vendor_payment_status': {
+    label: 'Payment status in the vendor portal',
+    help: 'When on, vendors see in the portal that a bill was paid, when, and the reference. When off, a bill stops at Approved for payment.',
     kind: 'boolean',
   },
   'inventory.adjustment.management_npr': {
@@ -353,7 +416,8 @@ export function toFieldValue(kind: FieldKind, value: unknown): SettingFieldValue
     case 'money':
     case 'prefix':
     case 'select':
-    case 'person': {
+    case 'person':
+    case 'longtext': {
       if (value === null || value === undefined) return { kind: 'text', value: '' };
       if (typeof value === 'string') return { kind: 'text', value };
       if (typeof value === 'number') return { kind: 'text', value: String(value) };

@@ -16,10 +16,12 @@ import { FinanceRemindersWorkerModule } from './modules/gl/close/finance-reminde
 import { BankStatementWorkerModule } from './modules/bank/statements/bank-statement.worker.module';
 import { PayrollWorkerModule } from './modules/payroll/runs/payroll.worker.module';
 import { PayslipRenderWorkerModule } from './modules/payroll/payslips/payslip-render.worker.module';
+import { ApiClientsWorkerModule } from './platform/api-clients/api-clients.worker.module';
 import { AuditWorkerModule } from './platform/audit/audit.worker.module';
 import { ConfigModule } from './platform/config/config.module';
 import { DbModule } from './platform/db/db.module';
 import { EventsModule } from './platform/events/events.module';
+import { IntegrationsWorkerModule } from './platform/integrations/integrations.worker.module';
 import { DocumentsWorkerModule } from './platform/documents/documents.worker.module';
 import { AlertsWorkerModule } from './platform/alerts/alerts.worker.module';
 import { NotifyWorkerModule } from './platform/notify/notify.worker.module';
@@ -67,6 +69,10 @@ import { PoAckReminderWorkerModule } from './modules/procurement/orders/acknowle
     NotifyWorkerModule,
     AlertsWorkerModule,
     UsersWorkerModule,
+    // P7 X-S08: marks API clients expired when their expiry passes.
+    ApiClientsWorkerModule,
+    // P7 X-S06: runs queued integration calls.
+    IntegrationsWorkerModule,
     ApprovalsWorkerModule,
     QuotationRenderWorkerModule,
     PurchaseOrderRenderWorkerModule,

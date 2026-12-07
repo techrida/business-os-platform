@@ -932,3 +932,73 @@ describe('SalesOrdersService.markBillableFromDelivery', () => {
     expect(deliveryNotices()).toHaveLength(0);
   });
 });
+
+describe('plain order delivery (C27)', () => {
+  /** Turns schedule line `seq` of `orderId` into the order's delivery line. */
+  const deliveryLine = (orderId: string, seq = 2) =>
+    withTx(db, scopeA, systemActor('test'), (tx) =>
+      tx.execute(
+        sql`UPDATE app.billing_schedule_lines SET trigger = 'delivery' WHERE sales_order_id = ${orderId} AND seq = ${seq}`,
+      ),
+    );
+  const plain = (orderId: string, doc: string, key = `deliv-${randomUUID()}`) =>
+    input(orderId, {
+      projectId: null,
+      milestoneId: null,
+      trigger: 'delivery_acknowledged',
+      evidenceDocumentIds: [doc],
+      idempotencyKey: key,
+    });
+
+  it("makes a plain order's delivery line billable from a signed delivery note", async () => {
+    const orderId = await confirmedOrderId();
+    await deliveryLine(orderId);
+    const doc = await seedDocument(scopeA, 'clean');
+    expect(await markFromDelivery(plain(orderId, doc))).toEqual({
+      salesOrderId: orderId,
+      scheduleLineSeq: 2,
+      status: 'billable',
+      replayed: false,
+    });
+    expect((await lineBySeq(orderId, 2)).status).toBe('billable');
+    const audits = await auditRows(orderId);
+    expect(audits).toHaveLength(1);
+    expect(audits[0]).toMatchObject({
+      meta: { trigger: 'delivery_acknowledged', projectId: null, milestoneId: null },
+    });
+    expect(deliveryNotices()).toHaveLength(1);
+  });
+
+  it('refuses a line that is not the delivery line', async () => {
+    const orderId = await confirmedOrderId();
+    const doc = await seedDocument(scopeA, 'clean');
+    const before = await lineBySeq(orderId, 2);
+    expect(await statusOf(markFromDelivery(plain(orderId, doc)))).toEqual({
+      status: 409,
+      code: 'invalid_transition',
+    });
+    expect(await lineBySeq(orderId, 2)).toEqual(before);
+  });
+
+  it('refuses a delivery line a project milestone bills', async () => {
+    const orderId = await confirmedOrderId();
+    await deliveryLine(orderId);
+    await seedBillingMilestone(orderId, 2);
+    const doc = await seedDocument(scopeA, 'clean');
+    expect(await statusOf(markFromDelivery(plain(orderId, doc)))).toEqual({
+      status: 409,
+      code: 'invalid_transition',
+    });
+    expect((await lineBySeq(orderId, 2)).status).toBe('planned');
+  });
+
+  it('replays the same key once', async () => {
+    const orderId = await confirmedOrderId();
+    await deliveryLine(orderId);
+    const doc = await seedDocument(scopeA, 'clean');
+    const body = plain(orderId, doc);
+    expect((await markFromDelivery(body)).replayed).toBe(false);
+    expect((await markFromDelivery(body)).replayed).toBe(true);
+    expect(await auditRows(orderId)).toHaveLength(1);
+  });
+});

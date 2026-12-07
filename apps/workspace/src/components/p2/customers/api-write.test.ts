@@ -59,6 +59,8 @@ const contact = {
   phones: [{ country: 'NP', e164: '+9779812345678', label: 'mobile', isPrimary: true }],
   title: 'Purchase manager',
   isPrimary: true,
+  receivesBilling: false,
+  removedAt: null,
   version: 1,
 };
 
@@ -200,6 +202,7 @@ describe('contacts', () => {
         country: 'NP',
         phones: [{ country: 'NP', e164: '+9779812345678', isPrimary: true }],
         isPrimary: true,
+        receivesBilling: false,
       },
       'key-abcdef12',
     );

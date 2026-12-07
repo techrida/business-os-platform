@@ -32,8 +32,10 @@ import { approvalRequests } from './approvals.js';
 import { customerContacts, customers, opportunities } from './crm.js';
 import { documentTemplates } from './document-templates.js';
 import { documents } from './documents.js';
+import { adviserSignoffs } from './gl-books.js';
 import { departments, users } from './identity.js';
 import { appSchema, organizations, parties, tenants } from './platform.js';
+import type { SalesOrderBillingMode } from './sales.js';
 
 /** Postgres bytea as a Node Buffer (drizzle-orm 0.45 has no built-in bytea column). */
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({
@@ -138,6 +140,8 @@ export const QUOTATION_VERSION_UPDATABLE_COLUMNS = [
   'render_state',
   'render_attempts',
   'document_style',
+  'billing_mode',
+  'recurrence',
   'template_snapshot',
   'payment_term_snapshot',
   'superseded_by_version_id',
@@ -185,11 +189,20 @@ export const taxCodes = appSchema.table(
     effectiveFrom: date('effective_from', { mode: 'string' }).notNull(),
     /** Exclusive. */
     effectiveTo: date('effective_to', { mode: 'string' }),
+    /** True until an accountant's sign-off covers the row. */
+    isExample: boolean('is_example').notNull().default(false),
+    /** The sign-off that cleared isExample (written by P7 unit F08). */
+    signoffId: uuid('signoff_id'),
     version: integer('version').notNull().default(1),
     ...timestamps,
   },
   (t) => [
     unique('tax_codes_tenant_id_unique').on(t.tenantId, t.id),
+    foreignKey({
+      name: 'tax_codes_signoff_fk',
+      columns: [t.tenantId, t.signoffId],
+      foreignColumns: [adviserSignoffs.tenantId, adviserSignoffs.id],
+    }),
     check('tax_codes_kind_check', sql`${t.kind} in ('vat', 'exempt', 'zero', 'reverse_charge')`),
     check('tax_codes_rate_bp_check', sql`${t.rateBp} BETWEEN 0 AND 10000`),
     check('tax_codes_rate_kind_check', sql`(${t.kind} IN ('exempt', 'zero')) = (${t.rateBp} = 0)`),
@@ -405,6 +418,10 @@ export const quotationVersions = appSchema.table(
     templateSnapshot: jsonb('template_snapshot'),
     /** The payment term as it was at submit (PaymentTermSnapshot of @bos/contracts), frozen after (0871). */
     paymentTermSnapshot: jsonb('payment_term_snapshot'),
+    /** P7 C22: schedule, time_material or recurring; frozen once the version leaves draft (0880 trigger). */
+    billingMode: text('billing_mode').$type<SalesOrderBillingMode>().notNull().default('schedule'),
+    /** P7 C21: the RecurrenceInput of @bos/contracts; present exactly when billingMode is 'recurring'; frozen by 0930. */
+    recurrence: jsonb('recurrence'),
     supersedesVersionId: uuid('supersedes_version_id'),
     supersededByVersionId: uuid('superseded_by_version_id'),
     revisionReason: text('revision_reason'),
@@ -594,6 +611,14 @@ export const quotationVersions = appSchema.table(
     check(
       'quotation_versions_terms_deviation_check',
       sql`${t.termsDeviation} IS NULL OR jsonb_typeof(${t.termsDeviation}) = 'object'`,
+    ),
+    check(
+      'quotation_versions_billing_mode_check',
+      sql`${t.billingMode} in ('schedule', 'time_material', 'recurring')`,
+    ),
+    check(
+      'quotation_versions_recurrence_check',
+      sql`(${t.billingMode} = 'recurring') = (${t.recurrence} IS NOT NULL)`,
     ),
     check(
       'quotation_versions_template_snapshot_check',

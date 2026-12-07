@@ -1195,6 +1195,7 @@ describe('SalesOrdersService.list and detail', () => {
       customerName: 'Acme Pvt. Ltd.',
       quotationNumber: quoteRow?.number,
       status: 'confirmed',
+      billingMode: 'schedule',
       currency: 'NPR',
       total: GOLDEN_TOTAL,
       confirmedAt: NOW.toISOString(),
@@ -2146,6 +2147,8 @@ describe('SalesOrdersService.detail held invoices (audit #7)', () => {
     expect(asSales.schedule[1]!.invoice).toBeNull();
     expect(asSales.schedule[1]!.can).toEqual({ openInvoice: false });
     expect(asSales.can).toEqual({
+      renewRecurrence: false,
+      endRecurrence: false,
       markBillable: false,
       draftInvoice: false,
       confirm: false,
@@ -2165,6 +2168,8 @@ describe('SalesOrdersService.detail held invoices (audit #7)', () => {
     const asAccountant = parsed(await service.detail(detail.order.id));
     expect(asAccountant.schedule[0]!.can).toEqual({ openInvoice: true });
     expect(asAccountant.can).toEqual({
+      renewRecurrence: false,
+      endRecurrence: false,
       markBillable: true,
       draftInvoice: true,
       confirm: false,
@@ -2179,6 +2184,8 @@ describe('SalesOrdersService.detail held invoices (audit #7)', () => {
     const asEditedSales = parsed(await service.detail(detail.order.id));
     expect(asEditedSales.schedule[0]!.can).toEqual({ openInvoice: true });
     expect(asEditedSales.can).toEqual({
+      renewRecurrence: false,
+      endRecurrence: false,
       markBillable: false,
       draftInvoice: false,
       confirm: false,

@@ -12,6 +12,7 @@
     "start:dev": "nest start --watch",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
+    "test:compiled-boot": "node --test test/compiled-boot/*.test.cjs",
     "test:e2e": "vitest run --config vitest.e2e.config.ts"
   },
   "dependencies": {

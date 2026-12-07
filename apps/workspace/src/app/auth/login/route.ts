@@ -41,7 +41,7 @@ function parseLoginHint(raw: string | null): string | undefined {
 }
 
 export async function GET(req: Request): Promise<Response> {
-  // CR-03: before beginLogin, so a blocked request writes no OIDC state to Valkey and no cookie.
+  // CR-03: before beginLogin, so a blocked request gets no login cookie.
   const limit = await checkLoginRateLimit(req);
   if (!limit.allowed) {
     // Without this a 429 leaves no server trace. Only the delay: no client IP, no session id.

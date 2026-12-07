@@ -32,6 +32,7 @@ import { withTx, type DbTransaction, type TxScope, READ_ONLY } from '../../platf
 import { readTxContext } from '../../platform/documents/tx-context';
 import { nameIn, personNameMap } from '../../platform/users/person-names';
 import { searchPage } from '../../platform/list';
+import { customerVisibleWhere } from '../customers/customer-read-scope';
 import { LeadLostReasonsService, lostReasonRefs } from '../leads/lost-reasons.service';
 import { creditPosition, overrideCovers } from './credit-hold';
 import { orderHistoryOf } from './opportunity-orders';
@@ -107,10 +108,13 @@ export class OpportunitiesService {
     if (q.owner !== undefined && q.owner.length > 0) {
       filters.push(inArray(opportunities.ownerUserId, q.owner));
     }
-    // The search also matches the customer's name, so the count runs over the same join as the rows.
+    // The search also matches the customer's name, so the count runs over the same join as the rows. The join only
+    // finds a customer the caller may read: a deal whose customer is out of reach stays listed, but its customer's
+    // name is NULL and never matches the search.
     const customerOf = and(
       eq(customers.tenantId, opportunities.tenantId),
       eq(customers.id, opportunities.customerId),
+      customerVisibleWhere(principal, customers, 'customer.read', scope.tenantId),
     );
     const { rows, total } = await searchPage(this.db, {
       q: q.q,
@@ -126,7 +130,7 @@ export class OpportunitiesService {
         tx
           .select({ opportunity: opportunities })
           .from(opportunities)
-          .innerJoin(customers, customerOf)
+          .leftJoin(customers, customerOf)
           .where(p.where)
           .orderBy(...p.orderBy)
           .limit(p.limit)
@@ -135,7 +139,7 @@ export class OpportunitiesService {
         const [row] = await tx
           .select({ n: sql<number>`count(*)::int` })
           .from(opportunities)
-          .innerJoin(customers, customerOf)
+          .leftJoin(customers, customerOf)
           .where(where);
         return row?.n ?? 0;
       },

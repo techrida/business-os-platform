@@ -5,20 +5,55 @@ import { ModulesContainer } from '@nestjs/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { AlertRuleEvaluator } from './platform/alerts/alert-rules';
+import {
+  ApiClientsExpiryProcessor,
+  ApiClientsExpiryScheduler,
+  ApiClientsExpirySweeper,
+} from './platform/api-clients/api-clients-expiry.sweeper';
+import { IntegrationCallRunner } from './platform/integrations/call-runner';
+import {
+  IntegrationsProcessor,
+  IntegrationsScheduler,
+} from './platform/integrations/integrations.processor';
 import { AlertsProcessor, AlertsScheduler } from './platform/alerts/alerts.processor';
 import { ApprovalsSlaProcessor, ApprovalsSlaScheduler } from './modules/approvals/sla.processor';
+import { EmployeeFileRetentionHandler } from './modules/employees/employees.retention';
 import { EmployeesWorkerModule } from './modules/employees/employees.worker.module';
 import {
   PeopleDailyProcessor,
   PeopleDailyScheduler,
 } from './modules/employees/people-daily.processor';
+import {
+  PeopleRetentionProcessor,
+  PeopleRetentionScheduler,
+} from './modules/people-retention/retention.processor';
 import { DeliveryNoteRenderWorkerModule } from './modules/inventory/deliveries/render/delivery-note-render.worker.module';
-import { NoopStockPostingAdapter } from './modules/inventory/ports/noop-stock-posting.adapter';
+import { SERIAL_REGISTER_PORT } from './modules/inventory/ports/serial-register.port';
+import { STOCK_AVAILABILITY_PORT } from './modules/inventory/ports/stock-availability.port';
 import { STOCK_POSTING_PORT } from './modules/inventory/ports/stock-posting.port';
 import { ReorderWorkerModule } from './modules/inventory/reorder/reorder.worker.module';
+import { AvailabilityCoreModule } from './modules/inventory/stock/read/availability.core.module';
+import { ItemAvailabilityController } from './modules/inventory/stock/read/item-availability.controller';
+import { StockAvailabilityAdapter } from './modules/inventory/stock/read/stock-availability.adapter';
+import { StockReadController } from './modules/inventory/stock/read/stock-read.controller';
+import { SerialRegisterService } from './modules/inventory/stock/serials/serial-register.service';
+import { SerialsCoreModule } from './modules/inventory/stock/serials/serials.core.module';
+import { LedgerStockPostingAdapter } from './modules/inventory/stock/stock-posting.adapter';
+import {
+  StockReconcileProcessor,
+  StockReconcileScheduler,
+  StockReconcileSweeper,
+} from './modules/inventory/stock/stock-reconcile.sweeper';
 import { StockReconcileWorkerModule } from './modules/inventory/stock/stock-reconcile.worker.module';
 import { PortalLoginPolicyReconciler } from './modules/portal-access/portal-login-policy.reconciler';
 import { PortalLoginPolicyWorkerModule } from './modules/portal-access/portal-login-policy.worker.module';
+import { PerformanceCyclesService } from './modules/performance/cycles.service';
+import { PerformanceCoreModule } from './modules/performance/performance.core.module';
+import {
+  PoAckReminderProcessor,
+  PoAckReminderScheduler,
+  PoAckReminderSweeper,
+} from './modules/procurement/orders/acknowledgement/po-ack-reminder.sweeper';
 import { PoAckReminderWorkerModule } from './modules/procurement/orders/acknowledgement/po-ack-reminder.worker.module';
 import {
   QuotationExpiryProcessor,
@@ -105,6 +140,45 @@ describe('WorkerModule boot (DI graph)', () => {
     );
     expect(moduleRef.get(DocumentRenderRegistry, { strict: false })).toBeInstanceOf(
       DocumentRenderRegistry,
+    );
+  });
+
+  it('resolves the PO acknowledgement reminder sweeper, processor and scheduler', () => {
+    expect(moduleRef.get(PoAckReminderSweeper, { strict: false })).toBeInstanceOf(
+      PoAckReminderSweeper,
+    );
+    expect(moduleRef.get(PoAckReminderProcessor, { strict: false })).toBeInstanceOf(
+      PoAckReminderProcessor,
+    );
+    expect(moduleRef.get(PoAckReminderScheduler, { strict: false })).toBeInstanceOf(
+      PoAckReminderScheduler,
+    );
+    expect(moduleRef.get(PoAckReminderWorkerModule, { strict: false })).toBeInstanceOf(
+      PoAckReminderWorkerModule,
+    );
+  });
+
+  it('resolves the api-clients expiry job', () => {
+    expect(moduleRef.get(ApiClientsExpirySweeper, { strict: false })).toBeInstanceOf(
+      ApiClientsExpirySweeper,
+    );
+    expect(moduleRef.get(ApiClientsExpiryProcessor, { strict: false })).toBeInstanceOf(
+      ApiClientsExpiryProcessor,
+    );
+    expect(moduleRef.get(ApiClientsExpiryScheduler, { strict: false })).toBeInstanceOf(
+      ApiClientsExpiryScheduler,
+    );
+  });
+
+  it('resolves the integrations job', () => {
+    expect(moduleRef.get(IntegrationCallRunner, { strict: false })).toBeInstanceOf(
+      IntegrationCallRunner,
+    );
+    expect(moduleRef.get(IntegrationsProcessor, { strict: false })).toBeInstanceOf(
+      IntegrationsProcessor,
+    );
+    expect(moduleRef.get(IntegrationsScheduler, { strict: false })).toBeInstanceOf(
+      IntegrationsScheduler,
     );
   });
 
@@ -214,7 +288,19 @@ describe('WorkerModule boot (DI graph)', () => {
       expect(moduleRef.get(module, { strict: false }), module.name).toBeDefined();
     }
     expect(moduleRef.get(STOCK_POSTING_PORT, { strict: false })).toBeInstanceOf(
-      NoopStockPostingAdapter,
+      LedgerStockPostingAdapter,
+    );
+  });
+
+  it('resolves the stock reconcile sweeper, processor and scheduler', () => {
+    expect(moduleRef.get(StockReconcileSweeper, { strict: false })).toBeInstanceOf(
+      StockReconcileSweeper,
+    );
+    expect(moduleRef.get(StockReconcileProcessor, { strict: false })).toBeInstanceOf(
+      StockReconcileProcessor,
+    );
+    expect(moduleRef.get(StockReconcileScheduler, { strict: false })).toBeInstanceOf(
+      StockReconcileScheduler,
     );
   });
 
@@ -257,5 +343,55 @@ describe('WorkerModule boot (DI graph)', () => {
         workerModule,
       );
     }
+  });
+
+  // P7 S23 (R-12): the global ports module gives the worker the real availability adapter through the
+  // controller-free AvailabilityCoreModule, never the stock read routes.
+  it('resolves the real availability port in the worker without the stock read controllers', () => {
+    expect(moduleRef.get(STOCK_AVAILABILITY_PORT, { strict: false })).toBeInstanceOf(
+      StockAvailabilityAdapter,
+    );
+    const modules = [...moduleRef.get(ModulesContainer, { strict: false }).values()];
+    const controllers = modules.flatMap((m) => [...m.controllers.keys()]);
+    expect(controllers).not.toContain(StockReadController);
+    expect(controllers).not.toContain(ItemAvailabilityController);
+    const core = modules.find((m) => m.metatype === AvailabilityCoreModule);
+    expect(core).toBeDefined();
+    expect(core?.controllers.size).toBe(0);
+  });
+
+  it('resolves the people.retention processor and scheduler', () => {
+    expect(moduleRef.get(PeopleRetentionProcessor, { strict: false })).toBeInstanceOf(
+      PeopleRetentionProcessor,
+    );
+    expect(moduleRef.get(PeopleRetentionScheduler, { strict: false })).toBeInstanceOf(
+      PeopleRetentionScheduler,
+    );
+    expect(moduleRef.get(EmployeeFileRetentionHandler, { strict: false })).toBeInstanceOf(
+      EmployeeFileRetentionHandler,
+    );
+  });
+
+  it('the worker loads PerformanceCoreModule, not the performance routes', () => {
+    expect(moduleRef.get(PerformanceCoreModule, { strict: false })).toBeInstanceOf(
+      PerformanceCoreModule,
+    );
+    expect(() => moduleRef.get(PerformanceCyclesService, { strict: false })).toThrow();
+  });
+
+  // P7 S24 (R-12): the global ports module imports only the controller-free SerialsCoreModule.
+  it('resolves the real serial register port in the worker without the serial or batch controllers', () => {
+    expect(moduleRef.get(SERIAL_REGISTER_PORT, { strict: false })).toBeInstanceOf(
+      SerialRegisterService,
+    );
+    const compiled = [...moduleRef.get(ModulesContainer, { strict: false }).values()];
+    const controllers = compiled.flatMap((m) =>
+      [...m.controllers.keys()].map((token) => (typeof token === 'function' ? token.name : '')),
+    );
+    expect(controllers).not.toContain('SerialsController');
+    expect(controllers).not.toContain('BatchesController');
+    const core = compiled.find((m) => m.metatype === SerialsCoreModule);
+    expect(core).toBeDefined();
+    expect(core?.controllers.size).toBe(0);
   });
 });

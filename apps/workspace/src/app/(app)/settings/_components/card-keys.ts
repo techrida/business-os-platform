@@ -30,6 +30,15 @@ export const CARD_KEYS = {
   'inventory-rules': ['inventory.adjustment.management_npr', 'inventory.count.blind_default'],
   workflows: ['approvals.sla_defaults'],
   users: ['users.self_profile_edit'],
+  documents: ['documents.scan_enabled'],
+  'outbound-messages': [
+    'outbound.payment_reminders',
+    'outbound.payment_notices',
+    'outbound.customer_statement',
+    'outbound.contract_signing',
+    'outbound.vendor_emails',
+    'outbound.vendor_payment_status',
+  ],
 } as const satisfies Record<string, readonly SettingKey[]>;
 
 /**

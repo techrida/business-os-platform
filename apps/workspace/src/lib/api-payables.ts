@@ -13,6 +13,7 @@ import {
   PaymentRequestStatusSchema,
   PaymentTypeSchema,
   type BillStatus,
+  type CloseShortBody,
   type PaymentRequestStatus,
   type RequestPaymentBody,
   type RequestMatchExceptionBody,
@@ -401,6 +402,10 @@ export const PaymentRequestListSchema = z.object({
 });
 export const PaymentRequestSchema = z.object({
   ...paymentFields,
+  // Set once the unpaid remainder of a part-paid request is closed (F11). Nullish, not only nullable: an API from
+  // before F11 sends neither field, and its requests must still open.
+  closedShortAmount: Text.nullish(),
+  closedShortReason: Text.nullish(),
   lines: z.array(
     z.object({
       id: z.guid(),
@@ -414,7 +419,11 @@ export type PaymentRequest = z.infer<typeof PaymentRequestSchema>;
 /** The request page's read: the vendor's name and whether the caller may open the vendor (live grants). */
 export const PaymentRequestDetailSchema = PaymentRequestSchema.extend({
   vendorName: Text.nullable(),
-  can: z.object({ readVendor: z.boolean() }),
+  can: z.object({
+    readVendor: z.boolean(),
+    manageRequest: z.boolean().default(false),
+    closeShort: z.boolean().default(false),
+  }),
 });
 export type PaymentRequestDetail = z.infer<typeof PaymentRequestDetailSchema>;
 export type PaymentRequestListItem = z.infer<typeof PaymentRequestListSchema>;
@@ -508,6 +517,21 @@ export function cancelPaymentRequest(
     `${REQUESTS}/${seg(id)}/cancel`,
     PaymentRequestSchema,
     post(key, { reason }),
+  );
+}
+
+/** Closes the unpaid remainder of a part-paid request (`payables.payout.confirm`); the bill keeps its open amount. */
+export function closeShortPaymentRequest(
+  session: Session,
+  id: string,
+  body: CloseShortBody,
+  key: string,
+): Promise<PaymentRequestDetail> {
+  return call(
+    session,
+    `${REQUESTS}/${seg(id)}/close-short`,
+    PaymentRequestDetailSchema,
+    post(key, body),
   );
 }
 

@@ -1052,3 +1052,41 @@ export const PAYROLL_RUN_WORKFLOW_SPEC: unknown = {
   distinctApprovers: true,
   sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
 };
+
+/**
+ * v1 of the contract approval route (P7 unit C15). Owned by this tool, not copied from the API: migration 0960 seeds
+ * the same spec for entities that existed before it, and db-seed.test.ts keeps the two equal. `amountKnown` guards
+ * `amountNpr`, which is null for NDA, SLA and partnership contracts.
+ */
+export const CONTRACT_VERSION_WORKFLOW_SPEC: unknown = {
+  documentType: 'contract_version',
+  steps: [
+    {
+      id: 'management',
+      kind: 'role',
+      role: 'management',
+      reason: 'Base route: Management approves the contract',
+    },
+  ],
+  rules: [
+    {
+      id: 'over-10-lakh',
+      when: {
+        all: [
+          { field: 'amountKnown', op: 'eq', value: true },
+          { field: 'amountNpr', op: 'gt', value: '1000000' },
+        ],
+      },
+      add: {
+        id: 'founder',
+        kind: 'role',
+        role: 'founder',
+        reason: 'Founder approval because the contract value exceeds NPR 10,00,000',
+      },
+      position: 'end',
+      reason: 'Contract value over NPR 10,00,000',
+    },
+  ],
+  distinctApprovers: true,
+  sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
+};

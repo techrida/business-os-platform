@@ -25,6 +25,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { checkAudit } from './check-audit.js';
 import { checkTenancy, describeViolations } from './check-tenancy.js';
 import {
+  createCompanyBankAccount,
   createCostCenter,
   createDepartment,
   createParty,
@@ -345,7 +346,8 @@ function insertBillLine(
       options.poLineId ?? null,
       options.receiptLineId ?? null,
       options.lineNo ?? 1,
-      randomUUID(),
+      // No account: vendor_bill_lines_account_fk (0537) needs an expense account, and none is under test here.
+      null,
       String(q),
       (q * 100).toFixed(2),
       scope.taxCodeId,
@@ -616,6 +618,7 @@ describe('payment_request_lines', () => {
        RETURNING id`,
       [scope.tenantId, vendorId, scope.userId, scope.otherUserId, evidence],
     );
+    const { id: payingAccountId } = await createCompanyBankAccount(app, scope);
     const seq = nextSeq();
     const requestId = await insertReturningId(
       scope.organizationId,
@@ -629,7 +632,7 @@ describe('payment_request_lines', () => {
         `PAY-${seq}`,
         seq,
         vendorId,
-        randomUUID(),
+        payingAccountId,
         bankId,
         scope.userId,
       ],

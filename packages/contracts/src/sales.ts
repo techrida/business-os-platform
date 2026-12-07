@@ -1,4 +1,8 @@
-import { LineClassificationDto, SupplyTypeSchema } from './sales-classification.js';
+import {
+  LineClassificationDto,
+  SalesOrderBillingModeSchema,
+  SupplyTypeSchema,
+} from './sales-classification.js';
 // Contracts for sales orders and their billing schedule (P3). Serves the NFR "amounts are exact":
 // money is numeric(18,2) strings. A sales order is the confirmed sale: a frozen copy of an accepted
 // quotation version plus a billing schedule whose live lines add up to the order total (plan A7).
@@ -13,6 +17,7 @@ import {
   PercentFourDecimals,
   QuantityString,
 } from './quotations.js';
+import { RecurrenceDtoSchema } from './recurrence.js';
 
 import { SALES_ORDER_STATUSES } from './constants/sales.js';
 export { SALES_ORDER_STATUSES } from './constants/sales.js';
@@ -27,7 +32,10 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 export const SalesOrderStatusSchema = z.enum(SALES_ORDER_STATUSES);
 export type SalesOrderStatus = z.infer<typeof SalesOrderStatusSchema>;
 
-/** What makes a schedule line billable. An `advance` line starts billable when the order is confirmed. */
+/**
+ * What makes a schedule line billable. An `advance` line starts billable when the order is confirmed; a `time` line
+ * is a T&M order's budget, drawn down by billed hours (P7 C22, C23).
+ */
 export const SCHEDULE_TRIGGERS = [
   'advance',
   'milestone',
@@ -35,6 +43,7 @@ export const SCHEDULE_TRIGGERS = [
   'delivery',
   'date',
   'manual',
+  'time',
 ] as const;
 export const ScheduleTriggerSchema = z.enum(SCHEDULE_TRIGGERS);
 export type ScheduleTrigger = z.infer<typeof ScheduleTriggerSchema>;
@@ -60,7 +69,8 @@ export const SALES_EVIDENCE_KINDS = ['contract', 'purchase_order', 'signed_quote
 export const ScheduleLineInputSchema = z.strictObject({
   label: text(100),
   percent: PercentFourDecimals,
-  trigger: ScheduleTriggerSchema,
+  // A template (the setting, a quotation schedule) never plans a time line: only a T&M order has one.
+  trigger: ScheduleTriggerSchema.exclude(['time']),
 });
 export type ScheduleLineInput = z.infer<typeof ScheduleLineInputSchema>;
 
@@ -173,6 +183,7 @@ export type SalesOrderEvidenceDto = z.infer<typeof SalesOrderEvidenceDtoSchema>;
 export const SalesOrderDtoSchema = z
   .object({
     supplyType: SupplyTypeSchema.nullish().default(null),
+    billingMode: SalesOrderBillingModeSchema.default('schedule'),
     id: z.guid(),
     number: z.string().min(1).max(40).nullable(),
     fiscalYear: z.string().min(1).nullable(),
@@ -203,6 +214,7 @@ export const SalesOrderListItemSchema = z.object({
   customerName: z.string().min(1),
   quotationNumber: z.string().min(1),
   status: SalesOrderStatusSchema,
+  billingMode: SalesOrderBillingModeSchema.default('schedule'),
   currency: CurrencySchema,
   total: DecimalString,
   confirmedAt: isoDateTime.nullable(),
@@ -225,13 +237,20 @@ export const SalesOrderDraftStateSchema = z.object({
 });
 export type SalesOrderDraftState = z.infer<typeof SalesOrderDraftStateSchema>;
 
-export const DELIVERY_RELEASE_KINDS = ['advance_paid', 'no_advance', 'override'] as const;
+export const DELIVERY_RELEASE_KINDS = [
+  'advance_paid',
+  'no_advance',
+  'override',
+  'credit_terms',
+] as const;
 
 /**
  * Why the order's delivery is released (F1-Q32). `advance_paid`: the advance invoice has an open amount of 0 (plan
  * A14); the other fields are null. `no_advance`: the order has no advance line to wait for, so nothing holds its
  * delivery; the other fields are null. `override`: someone released the hold before the advance was paid, with a reason
  * (`POST /v1/sales-orders/:id/delivery-release`). A release recorded before the advance was paid stays `override`.
+ * `credit_terms` (P7 C27): the order was agreed on credit terms (credit days above 0) and the customer is inside its
+ * credit limit now; the other fields are null.
  */
 export const SalesOrderDeliveryReleaseSchema = z.object({
   kind: z.enum(DELIVERY_RELEASE_KINDS),
@@ -251,6 +270,17 @@ export const DELIVERY_RELEASE_BLOCKERS = ['requester', 'amount', 'permission'] a
 /** The role keys that may release a delivery hold (money-rules `deliveryHoldReleaser`). */
 export const DELIVERY_RELEASER_ROLES = ['finance', 'management', 'founder'] as const;
 
+/**
+ * A T&M order's budget (P7 C22), from its `time` schedule lines: `left` is the planned budget line, `used` the lines
+ * already billed (billable, drafted or invoiced), `total` the two together. Cancelled lines count nowhere.
+ */
+export const TimeBudgetSchema = z.object({
+  total: DecimalString,
+  used: DecimalString,
+  left: DecimalString,
+});
+export type TimeBudget = z.infer<typeof TimeBudgetSchema>;
+
 export const SalesOrderDetailSchema = z.object({
   order: SalesOrderDtoSchema,
   lines: z.array(SalesOrderLineDtoSchema),
@@ -265,6 +295,10 @@ export const SalesOrderDetailSchema = z.object({
   deliveryRelease: SalesOrderDeliveryReleaseSchema.nullable().optional(),
   /** Set on a draft order (F1-Q25), null once confirmed. */
   draft: SalesOrderDraftStateSchema.nullable().optional(),
+  /** P7 C21: the recurrence of a recurring order, else null. The API always sends it. */
+  recurrence: RecurrenceDtoSchema.nullable().optional(),
+  /** The T&M budget; null for an order that is not `time_material`. The API always sends it. */
+  timeBudget: TimeBudgetSchema.nullable().optional(),
   /**
    * What the caller may do on this order, from its live grants. `confirm`: a draft with nothing blocking it, and
    * `sales_order.confirm` (`POST /v1/sales-orders` with the order's `quotationVersionId`). `releaseDelivery`: a
@@ -282,6 +316,8 @@ export const SalesOrderDetailSchema = z.object({
       markBillable: z.boolean(),
       draftInvoice: z.boolean(),
       confirm: z.boolean().optional(),
+      renewRecurrence: z.boolean().optional(),
+      endRecurrence: z.boolean().optional(),
       releaseDelivery: z.boolean().optional(),
       releaseDeliveryBlockedBy: z.enum(DELIVERY_RELEASE_BLOCKERS).nullable().optional(),
       releaseDeliveryAllowedRoles: z.array(z.enum(DELIVERY_RELEASER_ROLES)).optional(),

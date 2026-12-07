@@ -33,6 +33,7 @@ import {
   PR_COMMITMENT_WORKFLOW_SPEC,
   PURCHASE_REQUEST_WORKFLOW_SPEC,
   TIMESHEET_ENTRY_WORKFLOW_SPEC,
+  TIMESHEET_ENTRY_WORKFLOW_SPEC_V2,
   VENDOR_BILL_WORKFLOW_SPEC,
   ASSET_DEPRECIATION_RUN_WORKFLOW_SPEC,
   ASSET_DISPOSAL_WORKFLOW_SPEC,
@@ -45,6 +46,7 @@ import {
   GL_PERIOD_REOPEN_WORKFLOW_SPEC,
   GL_RULE_SET_WORKFLOW_SPEC,
   PAYROLL_RUN_WORKFLOW_SPEC,
+  CONTRACT_VERSION_WORKFLOW_SPEC,
 } from './workflow-specs.js';
 
 // The P4 and P5 specs live in `workflow-specs.ts` (word-for-word copies; a test in apps/api pins them to the API's).
@@ -61,6 +63,7 @@ export {
   PR_COMMITMENT_WORKFLOW_SPEC,
   PURCHASE_REQUEST_WORKFLOW_SPEC,
   TIMESHEET_ENTRY_WORKFLOW_SPEC,
+  TIMESHEET_ENTRY_WORKFLOW_SPEC_V2,
   VENDOR_BILL_WORKFLOW_SPEC,
 };
 
@@ -463,8 +466,8 @@ async function seedWithholdingCodes(client: pg.ClientBase, scope: SeedScope): Pr
   let changed = 0;
   for (const w of WITHHOLDING_CODES) {
     const result = await client.query(
-      `INSERT INTO app.withholding_codes (tenant_id, code, name, applies_to, rate_bp, effective_from)
-       SELECT $1::uuid, $2, $3, 'both', 0, $4::date
+      `INSERT INTO app.withholding_codes (tenant_id, code, name, applies_to, rate_bp, effective_from, is_example)
+       SELECT $1::uuid, $2, $3, 'both', 0, $4::date, true
        WHERE NOT EXISTS (
          SELECT 1 FROM app.withholding_codes WHERE tenant_id = $1::uuid AND code = $2
        )`,
@@ -1221,7 +1224,8 @@ export async function seedKernelRows(
   const changeRequestSpec = WorkflowSpecSchema.parse(CHANGE_REQUEST_WORKFLOW_SPEC);
   const uatWaiverSpec = WorkflowSpecSchema.parse(UAT_WAIVER_WORKFLOW_SPEC);
   const projectCancellationSpec = WorkflowSpecSchema.parse(PROJECT_CANCELLATION_WORKFLOW_SPEC);
-  const timesheetEntrySpec = WorkflowSpecSchema.parse(TIMESHEET_ENTRY_WORKFLOW_SPEC);
+  const timesheetEntrySpec = WorkflowSpecSchema.parse(TIMESHEET_ENTRY_WORKFLOW_SPEC_V2);
+  const contractVersionSpec = WorkflowSpecSchema.parse(CONTRACT_VERSION_WORKFLOW_SPEC);
   const glConfigChangeSpec = WorkflowSpecSchema.parse(GL_CONFIG_CHANGE_WORKFLOW_SPEC);
   const glRuleSetSpec = WorkflowSpecSchema.parse(GL_RULE_SET_WORKFLOW_SPEC);
   const glPeriodReopenSpec = WorkflowSpecSchema.parse(GL_PERIOD_REOPEN_WORKFLOW_SPEC);
@@ -1251,6 +1255,13 @@ export async function seedKernelRows(
       name: 'Quotation version approval',
       documentType: 'quotation_version',
       spec: quotationSpec,
+    });
+    // P7 C15: contract approval (Management; Founder above NPR 10,00,000). Migration 0960 holds the same spec.
+    changed += await seedWorkflow(client, scope, {
+      key: 'contract_version',
+      name: 'Contract approval',
+      documentType: 'contract_version',
+      spec: contractVersionSpec,
     });
     // P4: the PR route ends at the department head (AD10); the commitment route runs on the recommended quote.
     changed += await seedWorkflow(client, scope, {
@@ -1387,7 +1398,7 @@ export async function seedKernelRows(
       documentType: 'project_cancellation',
       spec: projectCancellationSpec,
     });
-    // P5-U5: line manager, then Project Manager. Migration 0227 adds the same v1 to entities that existed before it.
+    // P5-U5, P7 H08: line manager from the reporting line, then Project Manager. Migration 0227 added v1 to entities that existed before it, and 0415 moved those still on v1 to this route.
     changed += await seedWorkflow(client, scope, {
       key: 'timesheet_entry',
       name: 'Timesheet entry',

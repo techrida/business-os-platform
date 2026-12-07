@@ -19,6 +19,8 @@ need BOS_E2E_PO_ID "$(q "select id from app.purchase_orders where number = 'PO-Q
 need BOS_E2E_RFQ_PR_ID "$(q "select id from app.purchase_requests where number = 'PR-QA-3'")"
 # P7 S02 rfq-invite-email opens its RFQ from its own request (.github/qa/demo-data-p7.sql), not PR-QA-3.
 need BOS_E2E_S02_RFQ_PR_ID "$(q "select id from app.purchase_requests where number = 'PR-QA-S02'")"
+# P7 S03 rfq-files-revisions opens its RFQ from its own request PR-QA-S03 (.github/qa/demo-data-p7.sql).
+need BOS_E2E_S03_RFQ_PR_ID "$(q "select id from app.purchase_requests where number = 'PR-QA-S03'")"
 need BOS_E2E_BILL_ID "$(q "select id from app.vendor_bills where vendor_invoice_no = 'QA-INV-1'")"
 need BOS_E2E_DEPARTMENT_ID "$(q "select id from app.departments where status = 'active' and lower(btrim(name)) = 'operations' limit 1")"
 need BOS_E2E_COST_CENTER_ID "$(q "select id from app.cost_centers where code = 'OPERATIONS' limit 1")"
@@ -92,3 +94,6 @@ need_file PORTAL_E2E_FOREIGN_CUSTOMER_STATE "$PWD/.dev/portal-foreign-customer.j
 need_file PORTAL_E2E_VENDOR_STATE "$PWD/.dev/portal-vendor.json"
 p5fid() { node -p "require('./.dev/p5-fixture-ids.json')['$1'] || ''"; }
 need BOS_E2E_P5_PROJECT_ID "$(p5fid projectId)"
+
+# C23 uses its own approved time; the milestone order stays available for P5.
+need BOS_E2E_C23_ORDER_ID "$(q "select id from app.sales_orders where number = 'SO-QA-C23'")"

@@ -9,11 +9,11 @@ import { Panel } from '@/components/ui/panel';
 import { Table, Td, Th } from '@/components/ui/table';
 import {
   getApprovalSlaDefaults,
+  getWorkflowFacts,
   listApprovalGroups,
   listDelegations,
   listApprovalPeople,
   listWorkflows,
-  type WorkflowVersion,
 } from '@/lib/api-admin';
 
 import { userNames } from '@/lib/business-labels';
@@ -31,32 +31,18 @@ import { Notice, SectionError } from '../ui';
 import {
   createWorkflowAction,
   deleteGroupAction,
-  publishVersionAction,
   removeMemberAction,
   revokeDelegationAction,
   saveDraftAction,
 } from './actions';
-import {
-  AddMemberForm,
-  ActionButton,
-  CreateGroupForm,
-  DelegationForm,
-  SoleEligiblePublishForm,
-} from './panels';
+import { workflowTypeLabel } from './labels';
+import { AddMemberForm, ActionButton, CreateGroupForm, DelegationForm } from './panels';
 import { memberWindowText } from './member-window';
-import { SpecSummary } from './spec-summary';
+import { TryItPanel } from './try-it-panel';
 import type { UserOption } from './user-field';
+import { VersionHistory } from './version-history';
 import { WorkflowEditor } from './workflow-editor';
 import styles from './workflows.module.css';
-
-const STATUS: Record<
-  WorkflowVersion['status'],
-  { tone: 'warning' | 'success' | 'neutral'; label: string }
-> = {
-  draft: { tone: 'warning', label: 'Draft' },
-  published: { tone: 'success', label: 'Published' },
-  retired: { tone: 'neutral', label: 'Retired' },
-};
 
 /**
  * An initials avatar, the name, and the email under it. The avatar is decoration; its colour is
@@ -98,19 +84,6 @@ function SectionHead({ id, title, children }: { id: string; title: string; child
 /** A section the viewer's grants do not open: not fetched, and not shown. */
 const NOT_GRANTED = { ok: false as const, message: '' };
 
-/**
- * What the Action cell of a draft says. Publishing needs a second person (F1-Q11): a Management member other than
- * whoever saved the draft. The API enforces it; this only explains it instead of offering a button that fails.
- */
-function draftPublishBlock(v: WorkflowVersion, canPublish: boolean): string | null {
-  if (v.createdBy === null) {
-    return 'Saved before publishing needed a second person. Save it again as a new draft to publish it.';
-  }
-  if (v.savedByCaller) return 'You saved this draft, so another Management member publishes it.';
-  if (!canPublish) return 'Waiting for a Management member other than its editor to publish it.';
-  return null;
-}
-
 export default async function WorkflowsPage() {
   const session = await requireSection('workflows');
   const can = await getPermissionCheck(session);
@@ -118,6 +91,10 @@ export default async function WorkflowsPage() {
   const canPublish = can('approvals.definitions.publish');
   const canGroups = can('approvals.groups.write');
   const canDelegations = can('approvals.delegations.write');
+  const canTry =
+    can('approvals.definitions.read') &&
+    can('approvals.requests.read') &&
+    can('approvals.requests.act');
   const granted = <T,>(allowed: boolean, load: () => Promise<Section<T>>): Promise<Section<T>> =>
     allowed ? load() : Promise.resolve(NOT_GRANTED);
 
@@ -132,6 +109,7 @@ export default async function WorkflowsPage() {
     directoryNames,
     timing,
     savedSla,
+    factList,
   ] = await Promise.all([
     section('view workflows', () => listWorkflows(session)),
     granted(canGroups, () => section('manage approval groups', () => listApprovalGroups(session))),
@@ -151,6 +129,9 @@ export default async function WorkflowsPage() {
     granted(canEdit, () =>
       section('view the default reminder times', () => getApprovalSlaDefaults(session)),
     ),
+    granted(canEdit || canTry, () =>
+      section('load the fact list', () => getWorkflowFacts(session)),
+    ),
   ]);
 
   // A new workflow starts from the saved default times. A read that failed, or a stored value this
@@ -159,6 +140,7 @@ export default async function WorkflowsPage() {
   const slaDefaults = parsedSla?.success
     ? parsedSla.data
     : SETTING_DEFAULTS['approvals.sla_defaults'];
+  const facts = factList.ok ? factList.data.facts : {};
 
   const options = (people: typeof users): UserOption[] | null =>
     people.ok
@@ -185,6 +167,12 @@ export default async function WorkflowsPage() {
   const optionOf = (id: string): UserOption | undefined => peopleOptions.find((u) => u.id === id);
   const labelOf = (id: string): string =>
     optionOf(id)?.label ?? directoryNames.get(id) ?? 'Name unavailable';
+  const peopleMap: Record<string, string> = Object.fromEntries([
+    ...directoryNames,
+    ...peopleOptions.map((u) => [u.id, u.label] as const),
+  ]);
+  const groupsByKey = Object.fromEntries(groups.ok ? groups.data.map((g) => [g.key, g.name]) : []);
+  const groupsById = Object.fromEntries(groups.ok ? groups.data.map((g) => [g.id, g.name]) : []);
   const personOf = (id: string) => {
     const option = optionOf(id);
     return option
@@ -204,7 +192,7 @@ export default async function WorkflowsPage() {
     <Page className={adminStyles.page}>
       <BackToSettings />
       <PageHeader
-        title="Workflows"
+        title="Approval workflows"
         description="Manage approval routes, groups and delegations. Submitted requests keep the workflow version they started with."
       />
 
@@ -246,6 +234,7 @@ export default async function WorkflowsPage() {
           A workflow decides who approves money, so it takes two people: one saves a draft, and a
           Management member other than that person publishes it.
         </SectionHead>
+        {canEdit && !factList.ok ? <SectionError message={factList.message} /> : null}
 
         {!workflows.ok ? (
           <SectionError message={workflows.message} />
@@ -260,150 +249,99 @@ export default async function WorkflowsPage() {
                 {workflows.data.map((wf) => {
                   const latest = wf.versions.at(-1);
                   const current = wf.versions.find((v) => v.id === wf.currentVersionId);
-                  const versionsDesc = [...wf.versions].reverse();
+                  const draft = [...wf.versions].reverse().find((v) => v.status === 'draft');
+                  const tryVersion = draft?.version ?? current?.version ?? latest?.version;
                   return (
                     <li key={wf.id}>
-                      <article className={styles.workflow} aria-labelledby={`wf-${wf.id}`}>
-                        <div className={styles.workflowHead}>
-                          <h3 id={`wf-${wf.id}`} className={styles.workflowTitle}>
-                            {wf.name}
-                          </h3>
-                          <span className={styles.workflowMeta}>
-                            <span className={styles.mono}>{wf.key}</span> for{' '}
-                            <span className={styles.mono}>{wf.documentType}</span>
+                      <details className={styles.disclosure}>
+                        <summary>
+                          <Icon name="chevron-right" size={16} className={styles.chevron} />
+                          <span>{wf.name}</span>
+                          <span className={styles.summaryMeta}>
+                            <span>{workflowTypeLabel(wf.documentType)}</span>
+                            <span>
+                              {current ? `In use: version ${current.version}` : 'Not in use yet'}
+                            </span>
+                            {draft ? <Badge tone="warning">Draft waiting</Badge> : null}
                           </span>
+                        </summary>
+                        <div className={styles.disclosureBody}>
+                          <article className={styles.workflow} aria-labelledby={`wf-${wf.id}`}>
+                            <h3 id={`wf-${wf.id}`} className={styles.workflowTitle}>
+                              {wf.name}
+                            </h3>
+                            <p className={styles.inUse}>
+                              {current
+                                ? `In use: version ${current.version}.`
+                                : 'Not in use yet: publish a draft to start using this workflow.'}
+                            </p>
+
+                            <VersionHistory
+                              workflowKey={wf.key}
+                              workflowName={wf.name}
+                              versions={wf.versions}
+                              canRestore={canEdit}
+                              canPublish={canPublish}
+                              people={peopleMap}
+                              groups={groupsByKey}
+                            />
+
+                            {canEdit ? (
+                              <details className={styles.disclosure}>
+                                <summary>
+                                  <Icon name="chevron-right" size={16} className={styles.chevron} />
+                                  <span>
+                                    Edit as a new draft
+                                    <span className="sr-only"> of {wf.name}</span>
+                                  </span>
+                                </summary>
+                                <div className={styles.disclosureBody}>
+                                  <p className={styles.hint}>
+                                    Starts from version {latest?.version ?? '-'}. Saving adds
+                                    version {(latest?.version ?? 0) + 1} as a draft; it changes
+                                    nothing until you publish it.
+                                  </p>
+                                  <WorkflowEditor
+                                    action={saveDraftAction}
+                                    mode="version"
+                                    workflowKey={wf.key}
+                                    documentType={wf.documentType}
+                                    sourceVersion={latest?.version}
+                                    initialSpec={latest?.spec}
+                                    submitLabel={`Save as draft version ${(latest?.version ?? 0) + 1}`}
+                                    groupKeys={groupKeys}
+                                    users={userOptions}
+                                    facts={facts}
+                                  />
+                                </div>
+                              </details>
+                            ) : null}
+
+                            {canTry && tryVersion !== undefined ? (
+                              <details className={styles.disclosure}>
+                                <summary>
+                                  <Icon name="chevron-right" size={16} className={styles.chevron} />
+                                  <span>
+                                    Try it<span className="sr-only"> on {wf.name}</span>
+                                  </span>
+                                </summary>
+                                <div className={styles.disclosureBody}>
+                                  <TryItPanel
+                                    key={`${tryVersion}:${current?.version ?? 0}`}
+                                    workflowKey={wf.key}
+                                    documentType={wf.documentType}
+                                    version={tryVersion}
+                                    publishedVersion={current?.version ?? null}
+                                    facts={facts[wf.documentType] ?? []}
+                                    people={peopleMap}
+                                    groupNames={groupsById}
+                                  />
+                                </div>
+                              </details>
+                            ) : null}
+                          </article>
                         </div>
-                        <p className={styles.inUse}>
-                          {current
-                            ? `In use: version ${current.version}.`
-                            : 'Not in use yet: publish a draft to start using this workflow.'}
-                        </p>
-
-                        <Table
-                          caption={`Versions of ${wf.name}`}
-                          className={adminStyles.local ?? ''}
-                          minWidth={520}
-                        >
-                          <thead>
-                            <tr>
-                              <Th>Version</Th>
-                              <Th>Status</Th>
-                              <Th>Published</Th>
-                              <Th>Action</Th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {versionsDesc.map((v) => (
-                              <tr key={v.id}>
-                                <Th scope="row" className={adminStyles.rowHead}>
-                                  <span className={styles.versionName}>Version {v.version}</span>
-                                  {v.createdBy ? (
-                                    <span className={styles.hint}>
-                                      Saved by {v.createdByName ?? labelOf(v.createdBy)}
-                                    </span>
-                                  ) : null}
-                                  <details className={styles.specToggle}>
-                                    <summary>
-                                      View spec
-                                      <span className="sr-only"> of version {v.version}</span>
-                                    </summary>
-                                    <div className={styles.specBody}>
-                                      <SpecSummary
-                                        spec={v.spec}
-                                        people={Object.fromEntries([
-                                          ...directoryNames,
-                                          ...peopleOptions.map((u) => [u.id, u.label] as const),
-                                        ])}
-                                        groups={Object.fromEntries(
-                                          groups.ok ? groups.data.map((g) => [g.key, g.name]) : [],
-                                        )}
-                                      />
-                                    </div>
-                                  </details>
-                                </Th>
-                                <Td>
-                                  <Badge tone={STATUS[v.status].tone}>
-                                    {STATUS[v.status].label}
-                                  </Badge>
-                                  {v.status !== 'draft' ? (
-                                    <span className={`${styles.hint} ${styles.readOnly}`}>
-                                      Read-only
-                                    </span>
-                                  ) : null}
-                                </Td>
-                                <Td>
-                                  {v.publishedAt ? (
-                                    <time dateTime={v.publishedAt}>
-                                      {formatInstant(v.publishedAt)}
-                                    </time>
-                                  ) : (
-                                    <span className={styles.muted}>Not published</span>
-                                  )}
-                                </Td>
-                                <Td>
-                                  {v.status === 'draft' &&
-                                  canPublish &&
-                                  v.savedByCaller &&
-                                  v.publishSoleEligible ? (
-                                    <SoleEligiblePublishForm
-                                      action={publishVersionAction}
-                                      fields={{ key: wf.key, version: String(v.version) }}
-                                      hiddenLabel={`version ${v.version} of ${wf.name}`}
-                                    />
-                                  ) : v.status === 'draft' && draftPublishBlock(v, canPublish) ? (
-                                    <span className={styles.hint}>
-                                      {draftPublishBlock(v, canPublish)}
-                                    </span>
-                                  ) : v.status === 'draft' ? (
-                                    <ActionButton
-                                      action={publishVersionAction}
-                                      fields={{ key: wf.key, version: String(v.version) }}
-                                      label="Publish"
-                                      hiddenLabel={`version ${v.version} of ${wf.name}`}
-                                      variant="primary"
-                                      confirmText="New requests will use this version, and the version in use will be retired."
-                                    />
-                                  ) : (
-                                    <span className={styles.muted}>
-                                      <span aria-hidden="true">-</span>
-                                      <span className="sr-only">No action available</span>
-                                    </span>
-                                  )}
-                                </Td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </Table>
-
-                        {canEdit ? (
-                          <details className={styles.disclosure}>
-                            <summary>
-                              <Icon name="chevron-right" size={16} className={styles.chevron} />
-                              <span>
-                                Edit as a new draft
-                                <span className="sr-only"> of {wf.name}</span>
-                              </span>
-                            </summary>
-                            <div className={styles.disclosureBody}>
-                              <p className={styles.hint}>
-                                Starts from version {latest?.version ?? '-'}. Saving adds version{' '}
-                                {(latest?.version ?? 0) + 1} as a draft; it changes nothing until
-                                you publish it.
-                              </p>
-                              <WorkflowEditor
-                                action={saveDraftAction}
-                                mode="version"
-                                workflowKey={wf.key}
-                                documentType={wf.documentType}
-                                initialSpec={latest?.spec}
-                                submitLabel={`Save as draft version ${(latest?.version ?? 0) + 1}`}
-                                groupKeys={groupKeys}
-                                users={userOptions}
-                              />
-                            </div>
-                          </details>
-                        ) : null}
-                      </article>
+                      </details>
                     </li>
                   );
                 })}
@@ -428,6 +366,7 @@ export default async function WorkflowsPage() {
                     groupKeys={groupKeys}
                     users={userOptions}
                     slaDefaults={slaDefaults}
+                    facts={facts}
                   />
                 </div>
               </details>
@@ -567,7 +506,11 @@ export default async function WorkflowsPage() {
                           </time>
                         </Td>
                         <Td>
-                          {d.documentType ?? <span className={styles.muted}>All documents</span>}
+                          {d.documentType === null ? (
+                            <span className={styles.muted}>All documents</span>
+                          ) : (
+                            workflowTypeLabel(d.documentType)
+                          )}
                         </Td>
                         <Td>{d.reason}</Td>
                         <Td>

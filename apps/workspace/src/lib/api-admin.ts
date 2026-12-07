@@ -11,6 +11,8 @@ import {
   type AccessLevel,
   type AdminUsersQuery,
   AdminUsersPageSchema,
+  ApprovalFactsResponseSchema,
+  type ApprovalFactsResponse,
   AdminUsersSummarySchema,
   type DefaultLeadOwnerPeople,
   DefaultLeadOwnerPeopleSchema,
@@ -372,6 +374,11 @@ export function listWorkflows(session: Session): Promise<Workflow[]> {
   return requestParsed(session, 'GET', '/v1/admin/workflows', z.array(WorkflowSchema));
 }
 
+/** The facts each document type sends at submit, for the rule builder. */
+export function getWorkflowFacts(session: Session): Promise<ApprovalFactsResponse> {
+  return requestParsed(session, 'GET', '/v1/admin/workflows/facts', ApprovalFactsResponseSchema);
+}
+
 /** A new definition with version 1 as a draft. The body is strict: exactly key, name and spec. */
 export function createWorkflow(
   session: Session,
@@ -415,6 +422,20 @@ export function publishWorkflowVersion(
     `/v1/admin/workflows/${seg(key)}/versions/${seg(version)}/publish`,
     WorkflowVersionSchema,
     reason === undefined ? undefined : { reason },
+  );
+}
+
+/** Copies version `version` into a new draft (the next version number). Publishing it still needs a second person. */
+export function restoreWorkflowVersion(
+  session: Session,
+  key: string,
+  version: number,
+): Promise<WorkflowVersion> {
+  return requestParsed(
+    session,
+    'POST',
+    `/v1/admin/workflows/${seg(key)}/versions/${seg(version)}/restore`,
+    WorkflowVersionSchema,
   );
 }
 

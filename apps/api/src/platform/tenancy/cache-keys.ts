@@ -39,6 +39,16 @@ export const CACHE_KEY_INVENTORY: readonly {
     why: 'time of the last good backup of the whole server; holds no tenant data',
   },
   {
+    prefix: 'bos:ops:restore-drill:last',
+    tenantScoped: false,
+    why: 'the last restore drill result of this server; holds no tenant data',
+  },
+  {
+    prefix: 'postal-hook:',
+    tenantScoped: false,
+    why: 'replay claim of one signed Postal webhook body (sha256 of the bytes); holds no tenant data',
+  },
+  {
     prefix: 'bos:ops:size:database',
     tenantScoped: false,
     why: 'daily size samples of the whole database; describes the server and holds no tenant data',
@@ -52,6 +62,16 @@ export const CACHE_KEY_INVENTORY: readonly {
     prefix: 'bos:sign-out:',
     tenantScoped: false,
     why: 'sign-out mark keyed by the identity provider user id, which is unique across all tenants',
+  },
+  {
+    prefix: 'bos:sessions:',
+    tenantScoped: false,
+    why: 'session index keyed by the identity provider user id, which is unique across all tenants',
+  },
+  {
+    prefix: 'bos:sess-revoked:',
+    tenantScoped: false,
+    why: 'single-session revocation marker keyed by the hash of its random session id',
   },
   {
     prefix: 'dl:',
@@ -69,19 +89,14 @@ export const CACHE_KEY_INVENTORY: readonly {
     why: 'workspace session keyed by a hash of its random session id; the value names its own tenant',
   },
   {
-    prefix: 'ws:oidc:',
+    prefix: 'ws:oidc:used:',
     tenantScoped: false,
-    why: 'workspace sign-in state keyed by a random state value, before any tenant is known',
+    why: 'workspace sign-in used-state marker keyed by a random state value, before any tenant is known',
   },
   {
     prefix: 'ws:oidc:redeem:',
     tenantScoped: false,
     why: 'workspace sign-in state redemption keyed by a random state value, before any tenant is known',
-  },
-  {
-    prefix: 'ws:rl:login:',
-    tenantScoped: false,
-    why: 'workspace sign-in rate limit per client address, before any tenant is known',
   },
   {
     prefix: 'ws:memo-draft:',
@@ -99,18 +114,13 @@ export const CACHE_KEY_INVENTORY: readonly {
     why: 'portal session keyed by a hash of its random session id; the value names its own tenant',
   },
   {
-    prefix: 'pt:oidc:',
+    prefix: 'pt:oidc:used:',
     tenantScoped: false,
-    why: 'portal sign-in state keyed by a random state value, before any tenant is known',
+    why: 'portal sign-in used-state marker keyed by a random state value, before any tenant is known',
   },
   {
     prefix: 'pt:oidc:redeem:',
     tenantScoped: false,
     why: 'portal sign-in state redemption keyed by a random state value, before any tenant is known',
-  },
-  {
-    prefix: 'pt:rl:login:',
-    tenantScoped: false,
-    why: 'portal sign-in rate limit per client address, before any tenant is known',
   },
 ];

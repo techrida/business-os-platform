@@ -1565,6 +1565,43 @@ describe('P1 review fixes (FIX-A2c)', () => {
       await admin.revokeDelegation(viaFin.id);
     }
   });
+  // R-91: this entity has many present members, so no one is its sole Founder and an exemption has lapsed.
+  it.each([
+    ['the exempted preparer', 'first'],
+    ['the other approver', 'second'],
+  ])(
+    'R-91: a lapsed exemption refuses the preparer, and their delegate acts for the other approver (%s delegation %s)',
+    async (_who, order) => {
+      roles.accountant = [U.acc, U.both];
+      me = U.founder;
+      const from = order === 'first' ? [U.acc, U.both] : [U.both, U.acc];
+      const delegations = [];
+      for (const fromUserId of from) {
+        delegations.push(
+          await admin.createDelegation({
+            fromUserId,
+            toUserId: U.deputy,
+            ...window,
+            documentType: 'r12_off',
+          }),
+        );
+      }
+      try {
+        const { requestId } = await submit({
+          documentType: 'r12_off',
+          sodExemptedUserIds: [U.acc],
+        });
+        await expect(
+          act(U.acc, requestId, { action: 'approve', expectedVersion: 1 }),
+        ).rejects.toMatchObject({ status: 403, response: { reason: 'separation_of_duties' } });
+        const dto = await act(U.deputy, requestId, { action: 'approve', expectedVersion: 1 });
+        expect(dto.steps[0]).toMatchObject({ decidedBy: U.deputy, decidedOnBehalfOf: U.both });
+      } finally {
+        me = U.founder;
+        for (const d of delegations) await admin.revokeDelegation(d.id);
+      }
+    },
+  );
 });
 
 describe('ADR 0027: role steps use the roles of the request entity', () => {
@@ -2999,6 +3036,56 @@ describe('X-W01 draft preview', () => {
     expect(read.warnings).toEqual([MANAGEMENT_WARNING]);
     expect(read.steps.every((s) => s.eligibleUserIds.length === 0)).toBe(true);
   });
+
+  it('names the person of a planned step only to callers who may act', async () => {
+    me = U.founder;
+    resetRoles();
+    const spec = {
+      documentType: 'xw01_named',
+      steps: [{ id: 'named', kind: 'user', user: U.fin, reason: 'Named person' }],
+    };
+    await admin.createWorkflow({ key: 'xw01_named', name: 'Named', spec });
+    await publishSeconded('xw01_named', 1);
+    const both = () =>
+      Promise.all([
+        service.preview(scope, 'xw01_named', {}, [U.requester]),
+        preview({ documentType: 'xw01_named', version: 1 }),
+      ]);
+
+    me = U.requester;
+    grants = new Map<Permission, Scope>([
+      ['approvals.requests.read', 'all'],
+      ['approvals.definitions.read', 'all'],
+    ]);
+    for (const plan of await both()) {
+      expect(plan.steps).toHaveLength(1);
+      expect(plan.steps[0]).not.toHaveProperty('userId');
+      expect(plan.steps[0]?.eligibleUserIds).toEqual([]);
+    }
+
+    grants = allGrants;
+    for (const plan of await both()) expect(plan.steps[0]?.userId).toBe(U.fin);
+  });
+
+  it('plans a stored draft whose user step names no user id as blocked, not a server error', async () => {
+    me = U.founder;
+    resetRoles();
+    const spec = {
+      documentType: 'xw01_bad_user',
+      steps: [{ id: 'named', kind: 'user', user: U.fin, reason: 'Named person' }],
+    };
+    const saved = await admin.createWorkflow({ key: 'xw01_bad_user', name: 'Bad user', spec });
+    // Saved before the write schema checked user ids: the stored text is not a uuid.
+    await withTx(db, scope, systemActor('test-seed'), (tx) =>
+      tx.execute(
+        sql`UPDATE app.workflow_versions SET spec = jsonb_set(spec, '{steps,0,user}', '"not-a-user-id"') WHERE id = ${saved.id}`,
+      ),
+    );
+    const plan = await preview({ documentType: 'xw01_bad_user', version: 1 });
+    expect(plan.blocked).toBe(true);
+    expect(plan.steps[0]?.eligibleUserIds).toEqual([]);
+    expect(plan.warnings?.map((w) => w.stepId)).toEqual(['named']);
+  });
 });
 describe('X-W01 save-time checks', () => {
   const accountantStep = {
@@ -3090,7 +3177,7 @@ describe('X-W01 save-time checks', () => {
     expect(created.warnings).toEqual([]);
   });
 
-  it('a save warns about a user step whose user is not a user id, and still saves', async () => {
+  it('a save refuses a user step whose user is not a user id, and stores nothing', async () => {
     me = U.founder;
     const spec = {
       documentType: 'xw01_save_e',
@@ -3099,9 +3186,15 @@ describe('X-W01 save-time checks', () => {
         { id: 'active', kind: 'user', user: U.fin, reason: 'Active person' },
       ],
     };
-    const created = await checked.createWorkflow({ key: 'xw01_save_e', name: 'Save E', spec });
-    expect(created.version).toBe(1);
-    expect(created.warnings?.map((w) => w.stepId)).toEqual(['typo']);
+    await expect(
+      checked.createWorkflow({ key: 'xw01_save_e', name: 'Save E', spec }),
+    ).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringContaining(
+        'steps.0.user: Choose a person by their user id.',
+      ) as unknown,
+    });
+    expect((await checked.listWorkflows()).some((w) => w.key === 'xw01_save_e')).toBe(false);
   });
 
   it('a looped spec is refused on create and on a new version, and nothing is stored', async () => {
@@ -3342,5 +3435,103 @@ describe('X-W04 groups, delegations and eligible names', () => {
     } finally {
       grants = allGrants;
     }
+  });
+});
+
+describe('X-W03 restore a workflow version', () => {
+  const specFor = (documentType: string) => ({
+    documentType,
+    steps: [{ id: 'fin', kind: 'role', role: 'finance', reason: 'Finance signs' }],
+  });
+  const specBFor = (documentType: string) => ({
+    ...specFor(documentType),
+    steps: [{ id: 'mgmt', kind: 'role', role: 'management', reason: 'Management signs' }],
+  });
+  const versionsOf = async (key: string) =>
+    (await admin.listWorkflows()).find((w) => w.key === key)?.versions ?? [];
+  /** Version 1 published then retired by version 2, each published by Management. */
+  const twoPublished = async (key: string, name: string) => {
+    me = U.founder;
+    await admin.createWorkflow({ key, name, spec: specFor(key) });
+    me = U.mgmt;
+    await admin.publish(key, 1, SKIP_LIVE_PUBLISHER_CHECK);
+    me = U.founder;
+    await admin.addVersion(key, specBFor(key));
+    me = U.mgmt;
+    await admin.publish(key, 2, SKIP_LIVE_PUBLISHER_CHECK);
+    me = U.founder;
+  };
+
+  it('restores a retired version as the next draft, audited with its source', async () => {
+    await twoPublished('restore_me_1', 'Restore one');
+    audit.record.mockClear();
+
+    const restored = await admin.restoreVersion('restore_me_1', 1);
+
+    expect(restored).toMatchObject({
+      version: 3,
+      status: 'draft',
+      createdBy: U.founder,
+      savedByCaller: true,
+    });
+    expect(Array.isArray(restored.warnings)).toBe(true);
+    const versions = await versionsOf('restore_me_1');
+    expect(restored.spec).toEqual(versions.find((v) => v.version === 1)?.spec);
+    expect(versions.map((v) => [v.version, v.status])).toEqual([
+      [1, 'retired'],
+      [2, 'published'],
+      [3, 'draft'],
+    ]);
+    const entries = (audit.record.mock.calls as unknown as [unknown, { action: string }][]).map(
+      ([, entry]) => entry,
+    );
+    expect(entries.find((e) => e.action === 'approvals.workflow.restore')).toEqual({
+      action: 'approvals.workflow.restore',
+      entityType: 'workflow_version',
+      entityId: restored.id,
+      after: { key: 'restore_me_1', version: 3 },
+      meta: { restoredFrom: 1 },
+    });
+  });
+
+  it('refuses an unknown workflow, an unknown version and a draft', async () => {
+    me = U.founder;
+    await admin.createWorkflow({
+      key: 'restore_me_2',
+      name: 'Restore two',
+      spec: specFor('restore_me_2'),
+    });
+
+    await expect(admin.restoreVersion('nope_restore', 1)).rejects.toMatchObject({ status: 404 });
+    await expect(admin.restoreVersion('restore_me_2', 9)).rejects.toMatchObject({ status: 404 });
+    await expect(admin.restoreVersion('restore_me_2', 2147483648)).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(admin.restoreVersion('restore_me_2', -2147483649)).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(admin.restoreVersion('restore_me_2', 1)).rejects.toMatchObject({
+      status: 409,
+      message: 'Version 1 is a draft. Only a published or retired version can be restored.',
+    });
+    expect(await versionsOf('restore_me_2')).toHaveLength(1);
+  });
+
+  it('a restored draft still needs a second person to publish', async () => {
+    await twoPublished('restore_me_3', 'Restore three');
+    await admin.restoreVersion('restore_me_3', 1);
+
+    await expect(admin.publish('restore_me_3', 3, SKIP_LIVE_PUBLISHER_CHECK)).rejects.toMatchObject(
+      { status: 403, response: { reason: 'separation_of_duties' } },
+    );
+    me = U.mgmt;
+    await expect(
+      admin.publish('restore_me_3', 3, SKIP_LIVE_PUBLISHER_CHECK),
+    ).resolves.toMatchObject({ status: 'published', createdBy: U.founder, publishedBy: U.mgmt });
+    expect((await versionsOf('restore_me_3')).map((v) => [v.version, v.status])).toEqual([
+      [1, 'retired'],
+      [2, 'retired'],
+      [3, 'published'],
+    ]);
   });
 });

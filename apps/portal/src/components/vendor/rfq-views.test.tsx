@@ -98,4 +98,26 @@ describe('RfqView', () => {
     expect(html).not.toContain('<table');
     expect(text(html)).toContain('No items are listed on this request yet');
   });
+
+  it('lists the files from the buyer with a download link each', () => {
+    const DOC = '7b0e2a4c-5d1f-4e8a-9c3b-2f6d8a1e4c90';
+    const html = renderToStaticMarkup(
+      <RfqView
+        view={sampleRfq({ files: [{ documentId: DOC, filename: 'spec.pdf', sizeBytes: 2048 }] })}
+        now={BEFORE_DEADLINE}
+      />,
+    );
+    expect(html).toMatch(/<h2[^>]*>Files from the buyer<\/h2>/);
+    expect(text(html)).toContain('spec.pdf');
+    const link = html.match(/<a [^>]*aria-label="Download spec.pdf"[^>]*>([^<]*)<\/a>/);
+    expect(link?.[1]).toBe('Download');
+    expect(link?.[0]).toContain(`href="/vendor/rfqs/${RFQ_ID}/files/${DOC}"`);
+  });
+
+  it('says when no file was shared', () => {
+    const html = renderToStaticMarkup(
+      <RfqView view={sampleRfq({ files: [] })} now={BEFORE_DEADLINE} />,
+    );
+    expect(text(html)).toContain('No files were shared');
+  });
 });

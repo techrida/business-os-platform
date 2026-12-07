@@ -2,7 +2,11 @@
 // and delegations. Thin: bodies are validated here (specs with WorkflowSpecSchema, inside the service),
 // the rules live in ApprovalsAdminService. Serves the NFR "authorization is deny-by-default": every
 // route names the permission it needs.
-import { PublishWorkflowVersionBodySchema } from '@bos/contracts';
+import {
+  APPROVAL_FACTS,
+  PublishWorkflowVersionBodySchema,
+  type ApprovalFactsResponse,
+} from '@bos/contracts';
 import {
   Body,
   Controller,
@@ -100,6 +104,18 @@ export class AdminWorkflowsController {
     return this.admin.listAssignmentPeople(parseOr400(PeopleQuery, query));
   }
 
+  /** The facts each document type sends at submit, for the rule builder. Static: the same for every tenant. */
+  @Get('facts')
+  @Can('approvals.definitions.read')
+  facts(): ApprovalFactsResponse {
+    // A copy, so each read-only list becomes the plain array the response type names.
+    return {
+      facts: Object.fromEntries(
+        Object.entries(APPROVAL_FACTS).map(([documentType, list]) => [documentType, [...list]]),
+      ),
+    };
+  }
+
   @Get()
   @Can('approvals.definitions.read')
   list(): Promise<WorkflowDto[]> {
@@ -135,6 +151,19 @@ export class AdminWorkflowsController {
     // No body is the usual second-person publish; `reason` is for the small-team rule (F1-Q11 a).
     const b = parseOr400(PublishWorkflowVersionBodySchema, body ?? {});
     return this.admin.publish(key, v, this.livePublisher, b);
+  }
+
+  /**
+   * 201 with the new draft: a copy of version `v`'s spec as the next version number. Publishing it still needs a
+   * second person (POST :key/versions/:v/publish).
+   */
+  @Post(':key/versions/:v/restore')
+  @Can('approvals.definitions.write')
+  restore(
+    @Param('key') key: string,
+    @Param('v', ParseIntPipe) v: number,
+  ): Promise<WorkflowVersionDto> {
+    return this.admin.restoreVersion(key, v);
   }
 }
 

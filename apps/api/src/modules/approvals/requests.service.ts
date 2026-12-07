@@ -78,6 +78,7 @@ import { EventsService } from '../../platform/events/events.service';
 import { canonicalSha256 } from '../../platform/hashing/canonical-json';
 import { exactMatch } from '../../platform/list';
 import { nameIn, personNameMap, personNames } from '../../platform/users/person-names';
+import { soleFounderOf } from '../../platform/sod/sole-founder';
 import {
   ASSIGNABLE_SEQ,
   assigneeOf,
@@ -189,6 +190,11 @@ export interface SubmitInput {
   /** Who pressed submit, when not the requester (someone submitting on their behalf). Defaults to the requester. */
   submittedByUserId?: string;
   sodUserIds: string[];
+  /**
+   * Preparers the subject took off `sodUserIds` under R-66 (the entity's sole present Founder). Stored apart, so
+   * act() checks the sole-Founder rule again when one of them decides, and refuses them if it no longer holds.
+   */
+  sodExemptedUserIds?: string[];
   /** Proposed printed signers, checked against the authoritative plan inside the submit transaction. */
   proposedApproverIds?: string[];
   /**
@@ -311,6 +317,12 @@ class SelfApprovalRefused extends Error {
   }
 }
 
+/** A planned step as a reader without approvals.requests.act sees it: no person it resolved to, no eligible names. */
+function withoutPeople(step: RoutePlan['steps'][number]): RoutePlan['steps'][number] {
+  const { userId: _hidden, ...rest } = step;
+  return { ...rest, eligibleUserIds: [] };
+}
+
 /** Freezes `value` and every object and array inside it; returns `value`. */
 function deepFreeze<T>(value: T): T {
   if (value === null || typeof value !== 'object') return value;
@@ -371,7 +383,7 @@ export class ApprovalsService {
     // Who can approve is the approvers' business: a requester (read only) sees the steps and whether
     // each is blocked, not the people. No resource is passed, so only the permission itself counts.
     if (can(this.caller.current().principal, 'approvals.requests.act').allowed) return plan;
-    return { ...plan, steps: plan.steps.map((s) => ({ ...s, eligibleUserIds: [] })) };
+    return { ...plan, steps: plan.steps.map(withoutPeople) };
   }
 
   /** POST /v1/approvals/preview: the plan of the published version, or of `version` when given, with its warnings. */
@@ -397,13 +409,13 @@ export class ApprovalsService {
       .filter((s) => s.eligibleUserIds.length === 0)
       .map((s) => stepWithoutApproverWarning(placed[s.seq - 1]!.spec.id));
     if (can(principal, 'approvals.requests.act').allowed) return { ...plan, warnings };
-    return { ...plan, steps: plan.steps.map((s) => ({ ...s, eligibleUserIds: [] })), warnings };
+    return { ...plan, steps: plan.steps.map(withoutPeople), warnings };
   }
 
   /** Save-time check: the role, group and user steps of `spec` that nobody can approve right now. */
   async specWarnings(q: Q, scope: TxScope, spec: WorkflowSpec): Promise<WorkflowSaveWarning[]> {
-    // The write schema accepts any text as a user step's user; one that is not a uuid names nobody, and is kept out
-    // of the user lookup, whose uuid column would refuse it and fail the whole save.
+    // Specs saved before user-id validation may still contain a non-uuid user. Such a step names nobody,
+    // so keep it out of the directory lookup.
     const notAUser = (s: StepSpec) =>
       s.kind === 'user' && s.user !== undefined && !UUID_TEXT.test(s.user);
     const data = await this.loadDirectory(q, scope, {
@@ -582,6 +594,7 @@ export class ApprovalsService {
           eligibleSnapshot,
           requesterUserId: i.requesterUserId,
           sodUserIds: [...new Set(i.sodUserIds)],
+          sodExemptedUserIds: [...new Set(i.sodExemptedUserIds ?? [])],
           status,
           blockReason: plan.blockReason ?? null,
           currentSeq: 1,
@@ -800,7 +813,20 @@ export class ApprovalsService {
       ) {
         throw forbidden('out_of_scope', 'You are not an approver for the active step');
       }
-      const sod = new Set(request.sodUserIds);
+      // R-91: a preparer exempted under R-66 may decide only while they are still the entity's sole present
+      // Founder, read now, in this transaction. Once that lapses they count as SoD people again, so the delegate
+      // lookup below skips them and the SoD refusal applies.
+      const sole =
+        request.sodExemptedUserIds.length === 0
+          ? null
+          : await soleFounderOf(tx, {
+              tenantId: request.tenantId,
+              organizationId: request.organizationId,
+            });
+      const lapsed = request.sodExemptedUserIds.filter(
+        (id) => id.toLowerCase() !== sole?.toLowerCase(),
+      );
+      const sod = new Set([...request.sodUserIds, ...lapsed]);
       const earlier = spec.distinctApprovers
         ? earlierDeciders(decisionsOf(steps), current.seq)
         : new Set<string>();
@@ -2373,9 +2399,12 @@ export class ApprovalsService {
     // (factUserIds, which lists only uuid-shaped values), and a fact that names no user must escalate, not
     // pass as an unrestricted user id.
     const restricted = named.length > 0 || all.some((s) => s.kind === 'fact_user');
+    // Only uuid-shaped ids reach the uuid column (22P02 otherwise): a draft saved before the write schema checked
+    // user ids may name a person by other text. That person is never active, so their step blocks.
+    const lookedUp = named.filter((id) => UUID_TEXT.test(id));
     const activeUserIds = !restricted
       ? undefined
-      : new Set(named.length === 0 ? [] : await this.activeUserIds(q, scope, named));
+      : new Set(lookedUp.length === 0 ? [] : await this.activeUserIds(q, scope, lookedUp));
     return {
       roleMembers,
       groups,

@@ -2,53 +2,33 @@
 // The scan itself runs in the worker (documents.worker.module.ts), so the API never consumes jobs.
 // Serves NFR Security: ClamAV is deliberately NOT part of /health/ready (the API must stay up for
 // everything except uploads when the scanner is down), so nothing here registers a readiness check.
-import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 
-import { AuditModule } from '../audit/audit.module';
-import { AuditService } from '../audit/audit.service';
-import { AuthzModule } from '../authz/authz.module';
-import { AuthzService } from '../authz/authz.service';
 import { AppConfig } from '../config/config';
+import { SCANNER_WAKE_PORT } from './clamd.client';
 import { DocumentsController } from './documents.controller';
-import { AUDIT_PORT, AUTHZ_PORT, DOCS_SCAN_MODE, DOCS_SCAN_QUEUE } from './documents.ports';
-import { DocumentsService } from './documents.service';
+import { DocumentsCoreModule } from './documents.core.module';
 import { FilesController } from './files.controller';
-import { SignedLinks } from './signed-link';
-import { DiskStorageAdapter, STORAGE_ADAPTER } from './storage.adapter';
-import { ValkeyLinkStore } from './valkey-link-store';
+import { ScannerWarmer } from './scanner-warmer';
 
 @Module({
-  imports: [AuthzModule, AuditModule, BullModule.registerQueue({ name: DOCS_SCAN_QUEUE })],
+  // P7 (H05, RESOLUTIONS-R3 R-11): the service and its providers live in DocumentsCoreModule, which the worker imports too.
+  imports: [DocumentsCoreModule],
   controllers: [DocumentsController, FilesController],
   providers: [
+    // POST /v1/documents/scanner/warm (X-C11). Only the API warms the scanner, so it lives here, not in the core module.
     {
-      provide: STORAGE_ADAPTER,
+      provide: ScannerWarmer,
       inject: [AppConfig],
-      useFactory: (config: AppConfig) => new DiskStorageAdapter(config.FILES_ROOT),
+      useFactory: (config: AppConfig) =>
+        new ScannerWarmer(
+          config.DOCUMENTS_SCAN_MODE === 'off'
+            ? null
+            : { host: config.CLAMD_HOST, port: SCANNER_WAKE_PORT },
+        ),
     },
-    {
-      provide: ValkeyLinkStore,
-      inject: [AppConfig],
-      useFactory: (config: AppConfig) => new ValkeyLinkStore(config.VALKEY_URL),
-    },
-    {
-      provide: SignedLinks,
-      inject: [AppConfig, ValkeyLinkStore],
-      // DOCS_LINK_SECRET may be undefined outside production: SignedLinks then refuses to issue or accept.
-      useFactory: (config: AppConfig, store: ValkeyLinkStore) =>
-        new SignedLinks(config.DOCS_LINK_SECRET, store),
-    },
-    {
-      provide: DOCS_SCAN_MODE,
-      inject: [AppConfig],
-      useFactory: (c: AppConfig) => c.DOCUMENTS_SCAN_MODE,
-    },
-    { provide: AUTHZ_PORT, useExisting: AuthzService },
-    { provide: AUDIT_PORT, useExisting: AuditService },
-    DocumentsService,
   ],
   // Other modules (U8) inject DocumentsService to register their owner policy and to call allClean().
-  exports: [DocumentsService],
+  exports: [DocumentsCoreModule],
 })
 export class DocumentsModule {}

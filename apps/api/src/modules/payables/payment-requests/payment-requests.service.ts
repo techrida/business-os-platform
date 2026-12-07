@@ -22,6 +22,7 @@ import { randomUUID } from 'node:crypto';
 
 import {
   WorkflowSpecSchema,
+  type CloseShortBody,
   type MoneyTotals,
   type PaymentRequestStatus,
   type RequestPaymentBody,
@@ -32,6 +33,8 @@ import {
   openItems,
   paymentRequestLines,
   paymentRequests,
+  payoutLines,
+  payouts,
   purchaseOrders,
   scoped,
   vendorAccounts,
@@ -42,13 +45,14 @@ import {
 import { moneyToString, parseDecimal } from '@bos/money-rules';
 import {
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
   Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, isNull, ne, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, ne, or, type SQL, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { scopeWhereFor } from '../../../platform/authz/authz.service';
@@ -72,6 +76,7 @@ import {
   allPoMatchedOf,
   amountNprOf,
   canCancel,
+  canCloseShort,
   exceedsOpen,
   paymentRequestFactsOf,
   repeatedOpenItem,
@@ -87,10 +92,17 @@ export const PAYMENT_REQUESTS_CLOCK = Symbol('PAYMENT_REQUESTS_CLOCK');
 
 /**
  * The requests `p` may see and act on: every request of the acting entity on an `all` grant, only their own on an
- * `own` or `department` one. One permission covers reading and acting, so a request outside it is a 404 everywhere.
+ * `own` or `department` one. The request-write permission also covers the list; detail reads have a separate R-99 check.
  */
 const visibleTo = (p: Principal): SQL =>
   scopeWhereFor(p, paymentRequests, 'payables.payment.request');
+
+/** R-99: a payout recorder or confirmer may read the request they pay, without any request-write grant. */
+const DETAIL_PERMISSIONS = [
+  'payables.payment.request',
+  'payables.payout.record',
+  'payables.payout.confirm',
+] as const;
 
 type RequestRow = typeof paymentRequests.$inferSelect;
 type LineRow = typeof paymentRequestLines.$inferSelect;
@@ -118,6 +130,8 @@ export interface PaymentRequestDto {
   requestedBy: string;
   approvalRequestId: string | null;
   cancelReason: string | null;
+  closedShortAmount: string | null;
+  closedShortReason: string | null;
   version: number;
   lines: PaymentRequestLineDto[];
 }
@@ -135,8 +149,8 @@ export interface PaymentRequestListRowDto extends Omit<PaymentRequestDto, 'lines
 export interface PaymentRequestDetailDto extends PaymentRequestDto {
   /** The vendor's legal name, and nothing else of the vendor record. */
   vendorName: string | null;
-  /** From the caller's live grants: `readVendor` is false when the vendor page would refuse them. */
-  can: { readVendor: boolean };
+  /** Live record-level reach: reading through a payout grant does not confer request-write access. */
+  can: { readVendor: boolean; manageRequest: boolean; closeShort: boolean };
 }
 
 export interface PaymentRequestItemDto {
@@ -188,6 +202,8 @@ function toDto(row: RequestRow, lines: readonly LineRow[]): PaymentRequestDto {
     requestedBy: row.requestedBy,
     approvalRequestId: row.approvalRequestId,
     cancelReason: row.cancelReason,
+    closedShortAmount: row.closedShortAmount,
+    closedShortReason: row.closedShortReason,
     version: row.version,
     lines: lines.map((l) => ({
       id: l.id,
@@ -415,29 +431,62 @@ export class PaymentRequestsService {
   /** 404 outside the acting entity or the caller's reach. */
   async get(id: string): Promise<PaymentRequestDetailDto> {
     const { scope, actor, principal } = this.caller.current();
+    if (
+      principal.orgKind !== 'staff' ||
+      !DETAIL_PERMISSIONS.some((permission) => can(principal, permission).allowed)
+    ) {
+      throw new ForbiddenException({
+        code: 'forbidden',
+        message: 'Your roles do not include payment requests.',
+      });
+    }
+    // Only the detail read uses the union. Each branch retains its own grant scope and the query below also
+    // checks the acting entity. List, create, submit and cancel still require payables.payment.request.
+    const visible = or(
+      ...DETAIL_PERMISSIONS.map((permission) =>
+        scopeWhereFor(principal, paymentRequests, permission),
+      ),
+    )!;
     return withTx(
       this.db,
       scope,
       actor,
-      async (tx) => {
-        const dto = await this.dto(tx, scope, id, visibleTo(principal));
-        const [vendor] = await tx
-          .select()
-          .from(vendors)
-          .where(and(eq(vendors.tenantId, scope.tenantId), eq(vendors.id, dto.vendorPartyId)));
-        return {
-          ...dto,
-          vendorName: vendor?.legalName ?? null,
-          can: {
-            readVendor:
-              vendor !== undefined &&
-              principal.orgKind === 'staff' &&
-              can(principal, 'vendor.read', vendorRef(vendor, principal)).allowed,
-          },
-        };
-      },
+      async (tx) => await this.detailOn(tx, scope, principal, id, visible),
       READ_ONLY,
     );
+  }
+
+  /** The page's read of one request on `tx`; `get` and closeShort share it. */
+  private async detailOn(
+    tx: DbTransaction,
+    scope: TxScope,
+    principal: Principal,
+    id: string,
+    visible?: SQL,
+  ): Promise<PaymentRequestDetailDto> {
+    const dto = await this.dto(tx, scope, id, visible);
+    const [vendor] = await tx
+      .select()
+      .from(vendors)
+      .where(and(eq(vendors.tenantId, scope.tenantId), eq(vendors.id, dto.vendorPartyId)));
+    return {
+      ...dto,
+      vendorName: vendor?.legalName ?? null,
+      can: {
+        readVendor:
+          vendor !== undefined &&
+          principal.orgKind === 'staff' &&
+          can(principal, 'vendor.read', vendorRef(vendor, principal)).allowed,
+        manageRequest: can(principal, 'payables.payment.request', {
+          ...scope,
+          ownerUserId: dto.requestedBy,
+        }).allowed,
+        closeShort: can(principal, 'payables.payout.confirm', {
+          ...scope,
+          ownerUserId: dto.requestedBy,
+        }).allowed,
+      },
+    };
   }
 
   // ------------------------------------------------------------------------------------------------- create
@@ -766,6 +815,104 @@ export class PaymentRequestsService {
     });
   }
 
+  // -------------------------------------------------------------------------------------------- close short
+
+  /**
+   * Closes the unpaid remainder of a part-paid request (P7 F11): status `paid` with the remainder recorded. The bills
+   * keep their open amounts. 404 outside the caller's `payables.payout.confirm` reach; 409 PAYMENT_REQUEST_NOT_PAYABLE,
+   * PAYOUT_PENDING or conflict (stale version).
+   */
+  async closeShort(
+    id: string,
+    body: CloseShortBody,
+    idempotencyKey: string,
+  ): Promise<PaymentRequestDetailDto> {
+    const { scope, actor, principal } = this.caller.current();
+    const now = this.clock();
+    return withTx(this.db, scope, actor, async (tx) => {
+      const done = await withIdempotency(
+        tx,
+        {
+          command: 'payables.payment_request.close_short',
+          key: idempotencyKey,
+          body: { id, ...body },
+        },
+        async () => {
+          const request = await this.lockRequest(
+            tx,
+            scope,
+            id,
+            scopeWhereFor(principal, paymentRequests, 'payables.payout.confirm'),
+          );
+          if (!canCloseShort(request.status)) {
+            throw new ConflictException({
+              code: 'PAYMENT_REQUEST_NOT_PAYABLE',
+              message: 'Only a part-paid request can be closed short',
+            });
+          }
+          if (request.version !== body.expectedVersion) {
+            throw conflict(
+              'conflict',
+              'This payment request was changed by someone else; reload it and try again',
+            );
+          }
+          const [pending] = await tx
+            .select({ id: payouts.id })
+            .from(payouts)
+            .where(
+              scoped(scope).where(
+                payouts,
+                and(eq(payouts.paymentRequestId, request.id), eq(payouts.status, 'recorded')),
+              ),
+            )
+            .limit(1);
+          if (pending !== undefined) {
+            throw conflict(
+              'PAYOUT_PENDING',
+              'Confirm, reject or withdraw the recorded payment first',
+            );
+          }
+          const [paid] = await tx
+            .select({ sum: sql<string>`coalesce(sum(${payouts.amount}), 0)::text` })
+            .from(payouts)
+            .where(
+              scoped(scope).where(
+                payouts,
+                and(eq(payouts.paymentRequestId, request.id), eq(payouts.status, 'confirmed')),
+              ),
+            );
+          const short = moneyToString(
+            parseDecimal(request.totalAmount).minus(parseDecimal(paid?.sum ?? '0')),
+          );
+          await tx
+            .update(paymentRequests)
+            .set({
+              status: 'paid',
+              closedShortAmount: short,
+              closedShortReason: body.reason,
+              closedShortBy: principal.userId,
+              closedShortAt: now,
+              version: sql`${paymentRequests.version} + 1`,
+              updatedAt: now,
+            })
+            .where(scoped(scope).where(paymentRequests, eq(paymentRequests.id, request.id)));
+          await this.audit.record(tx, {
+            action: 'payables.payment_request.closed_short',
+            entityType: PAYMENT_REQUEST_AUDIT_ENTITY,
+            entityId: request.id,
+            before: { status: request.status },
+            after: { status: 'paid', closedShortAmount: short, reason: body.reason },
+          });
+          return {
+            status: 200,
+            response: await this.detailOn(tx, scope, principal, request.id),
+          };
+        },
+      );
+      return done.response;
+    });
+  }
+
   // ------------------------------------------------------------------------------------------------- helpers
 
   /**
@@ -839,7 +986,10 @@ export class PaymentRequestsService {
     });
   }
 
-  /** What the other pending or approved requests of this entity ask of each item. */
+  /**
+   * What the other pending, approved or part-paid requests of this entity still ask of each item: each line's amount
+   * less what confirmed payouts paid on it.
+   */
   private async claims(
     tx: DbTransaction,
     scope: TxScope,
@@ -847,10 +997,27 @@ export class PaymentRequestsService {
     requestId: string | null,
   ): Promise<Map<string, string>> {
     if (ids.length === 0) return new Map();
+    const paid = tx
+      .select({
+        paymentRequestLineId: payoutLines.paymentRequestLineId,
+        amount: sql<string>`sum(${payoutLines.amount})`.as('paid_amount'),
+      })
+      .from(payoutLines)
+      .innerJoin(
+        payouts,
+        and(
+          eq(payouts.tenantId, payoutLines.tenantId),
+          eq(payouts.organizationId, payoutLines.organizationId),
+          eq(payouts.id, payoutLines.payoutId),
+        ),
+      )
+      .where(scoped(scope).where(payouts, eq(payouts.status, 'confirmed')))
+      .groupBy(payoutLines.paymentRequestLineId)
+      .as('paid');
     const rows = await tx
       .select({
         openItemId: paymentRequestLines.openItemId,
-        claimed: sql<string>`sum(${paymentRequestLines.amount})::text`,
+        claimed: sql<string>`sum(${paymentRequestLines.amount} - coalesce(${paid.amount}, 0))::text`,
       })
       .from(paymentRequestLines)
       .innerJoin(
@@ -861,6 +1028,7 @@ export class PaymentRequestsService {
           eq(paymentRequests.id, paymentRequestLines.paymentRequestId),
         ),
       )
+      .leftJoin(paid, eq(paid.paymentRequestLineId, paymentRequestLines.id))
       .where(
         scoped(scope).where(
           paymentRequestLines,

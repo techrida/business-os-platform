@@ -1,6 +1,3 @@
-import { createRequire } from 'node:module';
-
-import type { Redis } from 'ioredis';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The libs are mocked: these tests cover what the route handlers decide (what they pass on,
@@ -20,7 +17,6 @@ const m = vi.hoisted(() => ({
   peekSession: vi.fn(),
   destroySession: vi.fn(),
   safeReturnTo: vi.fn(),
-  getOidcRedis: vi.fn(),
   cookies: vi.fn(),
   cookieSet: vi.fn(),
 }));
@@ -84,8 +80,6 @@ vi.mock('@/lib/oidc', () => ({
   foreignIssuer: m.foreignIssuer,
   settleLogin: m.settleLogin,
   endSessionUrl: m.endSessionUrl,
-  // The login rate limiter (CR-03) runs for real against an in-memory Valkey.
-  getOidcRedis: m.getOidcRedis,
 }));
 vi.mock('next/headers', () => ({ cookies: m.cookies }));
 vi.mock('@/lib/api', () => ({ ApiError, getMe: m.getMe }));
@@ -111,6 +105,7 @@ import { GET as callbackGET } from './callback/route';
 import { GET as loginGET } from './login/route';
 import { GET as logoutGET, POST as logoutPOST } from './logout/route';
 import { GET as healthzGET } from '../healthz/route';
+import { __resetLoginRateLimitForTests } from '@/lib/rate-limit';
 
 const ORIGIN = 'https://app.localhost';
 const ACCESS = 'secret-access-token';
@@ -134,14 +129,9 @@ const signedOutWrites = (): [unknown, number | undefined][] =>
     .filter((c) => c[0] === SIGNED_OUT_COOKIE)
     .map((c) => [c[1], (c[2] as { maxAge?: number }).maxAge]);
 
-// Loaded through require, as in session.test.ts: ioredis-mock has no reachable types.
-const RedisMock = createRequire(import.meta.url)('ioredis-mock') as new () => Redis;
-const redis = new RedisMock();
-
-beforeEach(async () => {
+beforeEach(() => {
   vi.resetAllMocks();
-  await redis.flushall(); // every login test shares one client IP bucket
-  m.getOidcRedis.mockReturnValue(redis);
+  __resetLoginRateLimitForTests();
   // No twin outcome and no session unless a test says so.
   m.awaitLoginOutcome.mockResolvedValue(null);
   m.foreignIssuer.mockResolvedValue(false);
@@ -322,7 +312,7 @@ describe('GET /auth/login', () => {
   // CR-03: each login stores OIDC state in Valkey, which runs noeviction. Unlimited logins fill
   // it and then every session write fails.
   describe('rate limit', () => {
-    // Fake only Date (ioredis-mock needs real timers), so the window TTL cannot tick to 59.
+    // Fake only Date, so the window cannot tick to 59 s left.
     beforeEach(() => {
       vi.useFakeTimers({ toFake: ['Date'] });
     });
@@ -878,6 +868,26 @@ describe('/auth/logout', () => {
     expect(res.status).toBe(403);
     expect(m.destroySession).not.toHaveBeenCalled();
     expect(m.clearSessionCookie).not.toHaveBeenCalled();
+  });
+
+  it('L1 sign-out redirects ask the browser to clear caches and storage, not cookies', async () => {
+    m.endSessionUrl.mockResolvedValue(new URL(END_SESSION));
+
+    requestCookies.set(SESSION_COOKIE, SESSION_ID);
+    m.peekSession.mockResolvedValue({ idToken: ID_TOKEN });
+    const withHint = await post({ origin: ORIGIN });
+    expect(withHint.headers.get('clear-site-data')).toBe('"cache", "storage"');
+
+    m.peekSession.mockResolvedValue(null);
+    const noSession = await post({ origin: ORIGIN });
+    expect(noSession.headers.get('clear-site-data')).toBe('"cache", "storage"');
+  });
+
+  it('L2 a refused sign-out and the confirm page clear nothing', async () => {
+    const refused = await post();
+    expect(refused.status).toBe(403);
+    expect(refused.headers.get('clear-site-data')).toBeNull();
+    expect(logoutGET().headers.get('clear-site-data')).toBeNull();
   });
 
   // Without id_token_hint ZITADEL's end_session does not end the user's ZITADEL session, so the

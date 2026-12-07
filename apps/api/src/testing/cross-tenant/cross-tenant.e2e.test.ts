@@ -309,6 +309,52 @@ describe('cross-tenant suite', () => {
     }
   });
 
+  it('R-99: an accountant can read a payment request but cannot create, submit or cancel one', async () => {
+    const builder = builders.find((b) => b.builder.families.includes('/v1/payouts'))!.builder;
+    const params = await builder.build(ctx);
+    const { rows } = await ownerPool.query<{ payment_request_id: string }>(
+      'SELECT payment_request_id FROM app.payouts WHERE id = $1',
+      [params.id],
+    );
+    const requestId = rows[0]!.payment_request_id;
+    const path = `/v1/payables/payment-requests/${requestId}`;
+    const staffOf = async (tenant: typeof ctx.tenantA, role: 'accountant' | 'sales') => {
+      const { userId } = await createStaffUser(ownerPool, { ...tenant, roleKeys: [role] });
+      const { rows: users } = await ownerPool.query<{ zitadel_user_id: string }>(
+        'SELECT zitadel_user_id FROM app.users WHERE id = $1',
+        [userId],
+      );
+      const { rows: orgs } = await ownerPool.query<{ zitadel_org_id: string }>(
+        'SELECT zitadel_org_id FROM app.idp_orgs WHERE id = $1',
+        [tenant.idpOrgId],
+      );
+      return (
+        'Bearer ' +
+        (await t.token(
+          { zitadelOrgId: orgs[0]!.zitadel_org_id },
+          { userId: users[0]!.zitadel_user_id, roles: [role] },
+        ))
+      );
+    };
+    const own = await staffOf(ctx.tenantA, 'accountant');
+    const foreign = await staffOf(ctx.tenantB, 'accountant');
+    const unrelated = await staffOf(ctx.tenantA, 'sales');
+    const read = await t.http().get(path).set('authorization', own);
+    expect(read.status, JSON.stringify(read.body)).toBe(200);
+    expect(read.body).toMatchObject({ id: requestId, status: 'approved' });
+    expect((await t.http().get(path).set('authorization', foreign)).status).toBe(404);
+    expect((await t.http().get(path).set('authorization', unrelated)).status).toBe(403);
+    for (const write of ['/v1/payables/payment-requests', `${path}/submit`, `${path}/cancel`]) {
+      const response = await t
+        .http()
+        .post(write)
+        .set('authorization', own)
+        .set('idempotency-key', randomUUID())
+        .send({});
+      expect(response.status, write).toBe(403);
+    }
+  });
+
   it('every addressable route has a builder or is pending', () => {
     const found = builders.map((b) => b.builder);
     console.log(

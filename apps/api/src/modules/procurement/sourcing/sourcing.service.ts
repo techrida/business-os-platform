@@ -7,9 +7,12 @@
 // - "no double effects" and "no lost updates": every write runs in withIdempotency and locks its row FOR UPDATE;
 // - "one legal entity at a time": every read and write is scoped(); another entity's RFQ is a 404.
 import {
+  CurrencySchema,
   WorkflowSpecSchema,
   type ListRfqsQuery,
+  type QuotationRevisionView,
   type RecommendQuotationBody,
+  type ReviseVendorQuotationBody,
   type RfqListItem,
   type RfqSubmissionItem,
   type VendorEmailNotice,
@@ -44,7 +47,7 @@ import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { AuditService } from '../../../platform/audit/audit.service';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { withIdempotency } from '../../../platform/db/idempotency';
-import { withTx, type TxScope } from '../../../platform/db/tx';
+import { READ_ONLY, withTx, type TxScope } from '../../../platform/db/tx';
 import { assertNotInfected } from '../../../platform/documents/documents.service';
 import { assertEvidenceDocument } from '../../../platform/documents/evidence-document';
 import { CurrencyEnabledService } from '../../../platform/settings/currency-enabled';
@@ -55,19 +58,23 @@ import { SettingsService } from '../../../platform/settings/settings.service';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { PurchaseRequestsCaller } from '../requests/purchase-requests.caller';
 import { VendorNoticesService } from '../vendor-notices.service';
+import { copySharedRequestFiles } from './rfq-attachments.service';
 import {
   DEFAULT_MIN_QUOTES,
   PR_COMMITMENT_DOCUMENT_TYPE,
+  QUOTE_EXEMPTION_ACTION,
   RFQ_AUDIT_ENTITY,
   RFQ_DEADLINE_PASSED,
   RFQ_DEADLINE_PASSED_MESSAGE,
   RFQ_SERIES,
   commitmentFactsOf,
+  emergencyRationaleMissing,
   extendDeadlineVerdict,
   isLateQuotation,
   poBandOf,
   quotationLineAmounts,
   quoteCountVerdict,
+  quoteExemption,
   sumMoney,
   type ConvertSubmissionBody,
   type CreateRfqBody,
@@ -111,6 +118,22 @@ export interface RfqDto {
   recommendedQuotationId: string | null;
   fewerThanThreeReason: string | null;
   recommendationRationale: string | null;
+  /** S06: the quote minimum applied when it was recommended; null before, and for RFQs recommended before S06. */
+  minQuotesApplied: number | null;
+  /** S06: the exemption amount that let fewer quotations through; null when it did not apply. */
+  quoteExemptionNpr: string | null;
+  /** S06: why this vendor was chosen for an emergency purchase request. */
+  emergencyVendorRationale: string | null;
+  /**
+   * S06: the three-quote exemption amount in force now (`procurement.min_quotes.exempt_below_npr`), for the
+   * recommend form's note. Only on `GET /v1/procurement/rfqs/:id`; absent from every other response.
+   */
+  quoteExemptBelowNpr?: string | null;
+  /**
+   * S06: whether the purchase request is an emergency, so the recommend form can ask for the vendor rationale
+   * without a purchase-request read. Only on `GET /v1/procurement/rfqs/:id`.
+   */
+  isEmergency?: boolean;
   commitmentApprovalRequestId: string | null;
   version: number;
 }
@@ -135,6 +158,8 @@ export interface QuotationDto {
   totalNpr: string;
   deliveryDays: number | null;
   documentId: string;
+  /** 1, or n for the n-th revision of the vendor's quotation. */
+  revisionNo: number;
 }
 
 /** One line of a quotation as the vendor quoted it; `lineNo` is its request line's number. */
@@ -160,6 +185,8 @@ export interface ComparisonRow extends QuotationDto {
   /** The mean of the quotation's scores (two places), or null when nobody scored it yet. */
   averageScore: string | null;
   scores: { criterion: string; score: string; comment: string | null }[];
+  /** Older revisions of this vendor's quotation, newest first; empty when none. */
+  revisions: QuotationRevisionView[];
 }
 
 const toQuotationDto = (q: QuotationRow): QuotationDto => ({
@@ -174,6 +201,7 @@ const toQuotationDto = (q: QuotationRow): QuotationDto => ({
   totalNpr: q.totalNpr,
   deliveryDays: q.deliveryDays,
   documentId: q.documentId,
+  revisionNo: q.revisionNo,
 });
 
 @Injectable()
@@ -255,6 +283,12 @@ export class SourcingService {
               invitedBy: principal.userId,
             })),
           );
+          await copySharedRequestFiles(
+            tx,
+            scope,
+            { rfqId: rfq!.id, purchaseRequestId: pr.id, addedBy: principal.userId },
+            this.audit,
+          );
           await this.setPrStatus(tx, scope, pr.id, 'dept_approved', 'sourcing', now);
           await this.audit.record(tx, {
             action: 'procurement.rfq.created',
@@ -332,7 +366,12 @@ export class SourcingService {
     const quoted = await this.db
       .select({ rfqId: vendorQuotations.rfqId, n: sql<number>`count(*)::int` })
       .from(vendorQuotations)
-      .where(scoped(scope).where(vendorQuotations, inArray(vendorQuotations.rfqId, ids)))
+      .where(
+        scoped(scope).where(
+          vendorQuotations,
+          and(inArray(vendorQuotations.rfqId, ids), isNull(vendorQuotations.supersededById)),
+        ),
+      )
       .groupBy(vendorQuotations.rfqId);
     const invitedBy = new Map(invited.map((r) => [r.rfqId, r.n]));
     const quotedBy = new Map(quoted.map((r) => [r.rfqId, r.n]));
@@ -411,9 +450,13 @@ export class SourcingService {
 
   /** One RFQ with its invited vendors; 404 outside the acting entity. */
   async getRfq(id: string): Promise<RfqDto> {
-    const { scope } = this.caller.current();
+    const { scope, actor } = this.caller.current();
     const rfq = await this.findRfq(this.db, scope, id);
-    return this.toRfqDto(rfq, await this.invitedOf(this.db, scope, id));
+    return {
+      ...this.toRfqDto(rfq, await this.invitedOf(this.db, scope, id)),
+      quoteExemptBelowNpr: await this.exemptBelowNpr(scope),
+      isEmergency: await this.isEmergencyRequest(scope, actor, rfq.purchaseRequestId),
+    };
   }
 
   /**
@@ -589,6 +632,99 @@ export class SourcingService {
     });
   }
 
+  /**
+   * Records a revised quotation of the same vendor on an open RFQ before its deadline: a new row with revision_no + 1;
+   * the old one keeps its lines and totals and points at the new one. 409 quotation_recommended for the recommended
+   * quotation, invalid_transition for a superseded one or an RFQ that is not open.
+   */
+  async reviseQuotation(
+    rfqId: string,
+    quotationId: string,
+    body: ReviseVendorQuotationBody,
+    idempotencyKey: string,
+  ): Promise<QuotationDto> {
+    const { scope, actor } = this.caller.current();
+    return withTx(this.db, scope, actor, async (tx) => {
+      const done = await withIdempotency(
+        tx,
+        {
+          command: 'procurement.quotation.revise',
+          key: idempotencyKey,
+          body: { rfqId, quotationId, body },
+        },
+        async () => {
+          const rfq = await this.findRfq(tx, scope, rfqId, true);
+          const [old] = await tx
+            .select()
+            .from(vendorQuotations)
+            .where(
+              scoped(scope).where(
+                vendorQuotations,
+                and(eq(vendorQuotations.id, quotationId), eq(vendorQuotations.rfqId, rfqId)),
+              ),
+            )
+            .for('update');
+          if (old === undefined) throw notFound('Quotation');
+          if (rfq.recommendedQuotationId === old.id) {
+            throw conflict(
+              'A recommended quotation cannot be replaced. Return the commitment or recommend another quotation first.',
+              'quotation_recommended',
+            );
+          }
+          if (old.supersededById !== null) {
+            throw conflict(
+              'This quotation was already revised. Revise its newest revision.',
+              'invalid_transition',
+            );
+          }
+          if (rfq.status !== 'open') {
+            throw conflict(`A ${rfq.status} RFQ takes no revised quotation.`, 'invalid_transition');
+          }
+          if (body.vendorId !== old.vendorId) {
+            throw badRequest('A revision must come from the same vendor.');
+          }
+          // Park the old row on itself so the live index is free; it is pointed at the new row below.
+          await tx
+            .update(vendorQuotations)
+            .set({
+              supersededById: old.id,
+              version: sql`${vendorQuotations.version} + 1`,
+              updatedAt: this.clock(),
+            })
+            .where(eq(vendorQuotations.id, old.id));
+          const created = await this.insertQuotation(
+            tx,
+            scope,
+            rfqId,
+            body,
+            body.vendorId,
+            body.documentId,
+            this.clock(),
+            { staffEvidence: true, revisionNo: old.revisionNo + 1 },
+          );
+          await tx
+            .update(vendorQuotations)
+            .set({ supersededById: created.id })
+            .where(eq(vendorQuotations.id, old.id));
+          await this.audit.record(tx, {
+            action: 'procurement.quotation.revised',
+            entityType: RFQ_AUDIT_ENTITY,
+            entityId: rfqId,
+            before: { quotationId: old.id, revisionNo: old.revisionNo },
+            after: {
+              quotationId: created.id,
+              revisionNo: created.revisionNo,
+              total: created.total,
+              totalNpr: created.totalNpr,
+            },
+          });
+          return { status: 201, response: created };
+        },
+      );
+      return done.response;
+    });
+  }
+
   /** Writes (or replaces) the caller's scores of one quotation of the RFQ. */
   async scoreQuotation(
     rfqId: string,
@@ -608,16 +744,24 @@ export class SourcingService {
         },
         async () => {
           await this.findRfq(tx, scope, rfqId);
+          // FOR SHARE: a revision locks this row FOR UPDATE, so a score never lands on a quotation being replaced.
           const [q] = await tx
-            .select({ id: vendorQuotations.id })
+            .select({ id: vendorQuotations.id, supersededById: vendorQuotations.supersededById })
             .from(vendorQuotations)
             .where(
               scoped(scope).where(
                 vendorQuotations,
                 and(eq(vendorQuotations.id, quotationId), eq(vendorQuotations.rfqId, rfqId)),
               ),
-            );
+            )
+            .for('share');
           if (q === undefined) throw notFound('Quotation');
+          if (q.supersededById !== null) {
+            throw conflict(
+              'This quotation was replaced by a revision. Score its newest revision.',
+              'invalid_transition',
+            );
+          }
           for (const s of body.scores) {
             await tx
               .insert(vendorComparisonScores)
@@ -665,7 +809,12 @@ export class SourcingService {
         ),
       )
       .where(scoped(scope).where(vendorQuotations, eq(vendorQuotations.rfqId, rfqId)));
-    const quotes = rows.map((r) => r.quote);
+    // One read for the live quotations and their older revisions (superseded_by_id set), newest first.
+    const older = rows
+      .map((r) => r.quote)
+      .filter((q) => q.supersededById !== null)
+      .sort((a, b) => b.revisionNo - a.revisionNo);
+    const quotes = rows.map((r) => r.quote).filter((q) => q.supersededById === null);
     const nameOf = new Map(rows.map((r) => [r.quote.id, r.vendorName]));
     const scores =
       quotes.length === 0
@@ -746,6 +895,16 @@ export class SourcingService {
           vendorName: nameOf.get(q.id) ?? '',
           averageScore: avg,
           scores: own.map((s) => ({ criterion: s.criterion, score: s.score, comment: s.comment })),
+          revisions: older
+            .filter((r) => r.vendorId === q.vendorId)
+            .map((r) => ({
+              id: r.id,
+              revisionNo: r.revisionNo,
+              supersededById: r.supersededById,
+              recordedAt: r.createdAt.toISOString(),
+              total: r.total,
+              currency: CurrencySchema.parse(r.currency),
+            })),
         };
       })
       .sort((a, b) => Number(a.totalNpr) - Number(b.totalNpr));
@@ -767,6 +926,7 @@ export class SourcingService {
     const { scope, actor } = this.caller.current();
     const now = this.clock();
     const minQuotes = await this.minQuotes(scope);
+    const exemptBelowNpr = await this.exemptBelowNpr(scope);
     return withTx(this.db, scope, actor, async (tx) => {
       const done = await withIdempotency(
         tx,
@@ -778,15 +938,38 @@ export class SourcingService {
           }
           const pr = await this.prOf(tx, scope, rfq.purchaseRequestId);
           const quotes = await tx
-            .select({ id: vendorQuotations.id })
+            .select({ id: vendorQuotations.id, totalNpr: vendorQuotations.totalNpr })
             .from(vendorQuotations)
-            .where(scoped(scope).where(vendorQuotations, eq(vendorQuotations.rfqId, rfqId)));
+            .where(
+              scoped(scope).where(
+                vendorQuotations,
+                and(eq(vendorQuotations.rfqId, rfqId), isNull(vendorQuotations.supersededById)),
+              ),
+            );
           if (!quotes.some((q) => q.id === body.vendorQuotationId)) {
             throw badRequest('The recommended quotation is not one of this RFQ');
           }
-          const verdict = quoteCountVerdict({
+          const recommended = quotes.find((q) => q.id === body.vendorQuotationId)!;
+          if (
+            emergencyRationaleMissing({
+              isEmergency: pr.isEmergency,
+              emergencyVendorRationale: body.emergencyVendorRationale,
+            })
+          ) {
+            throw new UnprocessableEntityException({
+              code: 'emergency_rationale_required',
+              message: 'Say why this vendor was chosen for the emergency purchase',
+            });
+          }
+          const exemption = quoteExemption({
             count: quotes.length,
             minQuotes,
+            recommendedTotalNpr: recommended.totalNpr,
+            exemptBelowNpr,
+          });
+          const verdict = quoteCountVerdict({
+            count: quotes.length,
+            minQuotes: exemption.minQuotesApplied,
             fewerThanThreeReason: body.fewerThanThreeReason,
             isEmergency: pr.isEmergency,
             emergencyReason: pr.emergencyReason,
@@ -813,6 +996,9 @@ export class SourcingService {
               recommendedQuotationId: body.vendorQuotationId,
               recommendationRationale: body.rationale,
               fewerThanThreeReason: verdict.fewerThanThreeReason,
+              minQuotesApplied: exemption.minQuotesApplied,
+              quoteExemptionNpr: exemption.exemptionApplied ? exemptBelowNpr : null,
+              emergencyVendorRationale: body.emergencyVendorRationale ?? null,
               version: sql`${rfqs.version} + 1`,
               updatedAt: now,
             })
@@ -828,8 +1014,19 @@ export class SourcingService {
               recommendedQuotationId: body.vendorQuotationId,
               quoteCount: quotes.length,
               fewerThanThreeReason: verdict.fewerThanThreeReason,
+              minQuotesApplied: exemption.minQuotesApplied,
+              hasEmergencyVendorRationale: body.emergencyVendorRationale !== undefined,
             },
           });
+          if (exemption.exemptionApplied) {
+            await this.audit.record(tx, {
+              action: QUOTE_EXEMPTION_ACTION,
+              entityType: RFQ_AUDIT_ENTITY,
+              entityId: rfqId,
+              after: { minQuotesApplied: exemption.minQuotesApplied, quoteCount: quotes.length },
+              meta: { exemptionNpr: exemptBelowNpr },
+            });
+          }
           return {
             status: 200,
             response: this.toRfqDto(row!, await this.invitedOf(tx, scope, rfqId)),
@@ -968,7 +1165,7 @@ export class SourcingService {
     vendorId: string,
     documentId: string,
     arrivedAt: Date,
-    opts: { staffEvidence?: boolean } = {},
+    opts: { staffEvidence?: boolean; revisionNo?: number } = {},
   ): Promise<QuotationDto> {
     const { principal } = this.caller.current();
     const now = this.clock();
@@ -1062,6 +1259,7 @@ export class SourcingService {
           terms: body.terms ?? null,
           documentId,
           recordedBy: principal.userId,
+          revisionNo: opts.revisionNo ?? 1,
         })
         .returning()) as [QuotationRow];
     } catch (error) {
@@ -1150,6 +1348,33 @@ export class SourcingService {
   private async minQuotes(scope: TxScope): Promise<number> {
     const value = await this.settings.get(scope, 'procurement.min_quotes');
     return typeof value === 'number' ? value : DEFAULT_MIN_QUOTES;
+  }
+
+  /** S06: whether the RFQ's purchase request is an emergency (a plain read; `prOf` locks the row). */
+  private async isEmergencyRequest(
+    scope: TxScope,
+    actor: Parameters<typeof withTx>[2],
+    purchaseRequestId: string,
+  ): Promise<boolean> {
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const [pr] = await tx
+          .select({ isEmergency: purchaseRequests.isEmergency })
+          .from(purchaseRequests)
+          .where(scoped(scope).where(purchaseRequests, eq(purchaseRequests.id, purchaseRequestId)));
+        return pr?.isEmergency === true;
+      },
+      READ_ONLY,
+    );
+  }
+
+  /** S06: `procurement.min_quotes.exempt_below_npr`, or null when unset or not a decimal string. */
+  private async exemptBelowNpr(scope: TxScope): Promise<string | null> {
+    const value = await this.settings.get(scope, 'procurement.min_quotes.exempt_below_npr');
+    return typeof value === 'string' ? value : null;
   }
 
   private async findRfq(
@@ -1249,6 +1474,9 @@ export class SourcingService {
       recommendedQuotationId: r.recommendedQuotationId,
       fewerThanThreeReason: r.fewerThanThreeReason,
       recommendationRationale: r.recommendationRationale,
+      minQuotesApplied: r.minQuotesApplied,
+      quoteExemptionNpr: r.quoteExemptionNpr,
+      emergencyVendorRationale: r.emergencyVendorRationale,
       commitmentApprovalRequestId: r.commitmentApprovalRequestId,
       version: r.version,
     };

@@ -1,5 +1,7 @@
 import {
   LineClassificationDto,
+  SalesOrderBillingModeSchema,
+  type SalesOrderBillingMode,
   SupplyTypeSchema,
   UnitCodeSchema,
   LineClassificationInput,
@@ -16,6 +18,7 @@ import { DocumentVersionStatusSchema } from './documents.js';
 import { limitOffset, multi, searchParam } from './list-query.js';
 import { CurrencySchema, DecimalString, NprSnapshotSchema, RateString } from './money.js';
 import { decimalPattern, PERCENT_LIMITS, QUANTITY_LIMITS } from './number-limits.js';
+import { RecurrenceInputSchema, type RecurrenceInput } from './recurrence.js';
 import { richTextSchema } from './rich-text.js';
 
 import { QUOTATION_STATUSES, trimPercent } from './constants/quotations.js';
@@ -280,6 +283,10 @@ const contentObject = z.strictObject({
   exclusions: richTextSchema(10000).optional(),
   termsAndConditions: richTextSchema(10000).optional(),
   deliveryTimeline: richTextSchema(2000).optional(),
+  /** P7 C22. Absent on create means `schedule`; absent on a partial update keeps the saved mode. No default here. */
+  billingMode: SalesOrderBillingModeSchema.optional(),
+  /** P7 C21. Present exactly when billingMode is 'recurring'. Absent on a partial update keeps the saved value. */
+  recurrence: RecurrenceInputSchema.nullable().optional(),
   paymentTermId: z.guid().optional(),
   paymentSchedule: z.array(PaymentMilestoneSchema).max(12).optional(),
   discount: DiscountSchema.optional(),
@@ -295,6 +302,8 @@ type ContentChecks = {
   issueDate?: string | undefined;
   validUntil?: string | undefined;
   paymentSchedule?: { percent: string }[] | null | undefined;
+  billingMode?: SalesOrderBillingMode | undefined;
+  recurrence?: RecurrenceInput | null | undefined;
 };
 
 /** ISO dates sort as text, so a plain comparison is exact. A schedule, when present, adds up to 100%. */
@@ -311,6 +320,41 @@ function contentChecks(c: ContentChecks, ctx: z.RefinementCtx): void {
         message: 'milestones must add up to 100%',
       });
     }
+  }
+  // A T&M order's schedule is its one time budget line, so a T&M quotation carries no milestones the order ignores.
+  if (
+    (c.billingMode === 'time_material' || c.billingMode === 'recurring') &&
+    c.paymentSchedule != null &&
+    c.paymentSchedule.length > 0
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['paymentSchedule'],
+      message:
+        c.billingMode === 'recurring'
+          ? 'a recurring quotation has no payment milestones'
+          : 'a time and materials quotation has no payment milestones',
+    });
+  }
+  // P7 C21: a recurring version carries its recurrence box, and only a recurring version does.
+  if (c.billingMode === 'recurring' && (c.recurrence === undefined || c.recurrence === null)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['recurrence'],
+      message: 'a recurring quotation needs its billing periods',
+    });
+  }
+  if (
+    c.billingMode !== undefined &&
+    c.billingMode !== 'recurring' &&
+    c.recurrence !== undefined &&
+    c.recurrence !== null
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['recurrence'],
+      message: 'only a recurring quotation has billing periods',
+    });
   }
 }
 
@@ -536,6 +580,10 @@ export const QuotationVersionDtoSchema = z
     nonStandardTermsNote: z.string().nullable(),
     termsDeviation: TermsDeviationSchema.nullable(),
     deliveryTimeline: z.string().nullable(),
+    /** P7 C22. The API always sends it; optional so a reader built before C22 still parses. */
+    billingMode: SalesOrderBillingModeSchema.optional(),
+    /** P7 C21. The API always sends it. */
+    recurrence: RecurrenceInputSchema.nullable().optional(),
     paymentTermId: z.guid().nullable(),
     /** The payment term frozen at submit; null for a draft and for versions submitted before 0871. */
     paymentTermSnapshot: PaymentTermSnapshotSchema.nullable().default(null),

@@ -9,8 +9,10 @@ import {
 } from './people';
 
 // Ids later People units have turned on; each unit appends its own (H10 hand-off).
-const P7_NAV = ['people.my-record'];
+const P7_NAV = ['people.my-record', 'people.expenses'];
 const READY_TABS = ['people.my-record.work', 'people.my-record.details'];
+// People settings sections their unit has turned on; each later unit appends its id.
+const READY_SETTINGS = ['people.retention', 'people.leave-types', 'people.expense-setup'];
 
 describe('People menu registry (P7, H01)', () => {
   it('declares the seven People sidebar entries, hidden until their unit turns them on', () => {
@@ -29,14 +31,23 @@ describe('People menu registry (P7, H01)', () => {
     }
   });
 
-  it('declares the People tabs and settings sections not ready, except the calendar settings (H09) and READY_TABS', () => {
+  it('declares the People tabs and settings sections not ready, except the shipped settings (H09, H19, H24), READY_TABS and READY_SETTINGS', () => {
     expect(PEOPLE_NAV_TABS).toHaveLength(5);
     expect(PEOPLE_SETTINGS).toHaveLength(9);
-    const ready = new Set(['people.calendar', ...READY_TABS]);
+    const ready = new Set([
+      'people.calendar',
+      'people.shifts',
+      'people.performance-templates',
+      ...READY_TABS,
+      ...READY_SETTINGS,
+    ]);
     for (const entry of [...PEOPLE_NAV_TABS, ...PEOPLE_SETTINGS]) {
       expect([entry.id, entry.ready]).toEqual([entry.id, ready.has(entry.id)]);
     }
-    expect(PEOPLE_QUICK_ACTIONS).toEqual([]);
+    for (const id of READY_SETTINGS) {
+      expect([id, PEOPLE_SETTINGS.find((s) => s.id === id)?.ready]).toEqual([id, true]);
+    }
+    expect(PEOPLE_QUICK_ACTIONS.map((a) => a.key)).toEqual(['people.new-expense']);
     expect(PEOPLE_INBOX_TYPES).toEqual([]);
   });
 

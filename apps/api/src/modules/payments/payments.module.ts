@@ -13,8 +13,11 @@ import { NotifyModule } from '../../platform/notify/notify.module';
 import { SettingsModule } from '../../platform/settings/settings.module';
 import { CommentsModule } from '../comments/comments.module';
 import { CommentsService } from '../comments/comments.service';
+import { SearchModule } from '../search/search.module';
+import { SearchService } from '../search/search.service';
 import { LedgerModule } from '../ledger/ledger.module';
 import { PaymentCommentSubject } from './payment.comment-subject';
+import { PAYMENT_SEARCH } from './payment.search-provider';
 import {
   drizzleCustomerPartyLoader,
   drizzlePaymentHeadLoader,
@@ -27,6 +30,7 @@ import { PaymentsService } from './payments.service';
 
 @Module({
   imports: [
+    SearchModule,
     AuditModule,
     DocumentsModule,
     LedgerModule,
@@ -43,6 +47,7 @@ export class PaymentsModule implements OnModuleInit {
     @Inject(DB) private readonly db: Db,
     private readonly documents: DocumentsService,
     private readonly comments: CommentsService,
+    private readonly search: SearchService,
   ) {}
 
   /** The registry throws on a duplicate owner type, so this runs once, when the module starts. */
@@ -50,5 +55,6 @@ export class PaymentsModule implements OnModuleInit {
     this.documents.registerOwner(new PaymentOwnerPolicy(drizzlePaymentHeadLoader(this.db)));
     this.documents.registerOwner(new PaymentIntakeOwnerPolicy(drizzleCustomerPartyLoader(this.db)));
     this.comments.registerSubject(new PaymentCommentSubject());
+    this.search.registerProvider(PAYMENT_SEARCH);
   }
 }

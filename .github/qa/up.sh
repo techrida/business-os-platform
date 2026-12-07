@@ -19,13 +19,15 @@ end
 
 step "containers (core + files), images build in the background"
 if [[ ${1:-} == restore ]]; then bash .github/qa/snapshot.sh restore; fi
-dc --profile core --profile files up -d --no-deps postgres valkey valkey-oidc mailpit zitadel-api clamav > .dev/compose-up.log 2>&1 &
+dc --profile core --profile files up -d --no-deps postgres valkey mailpit zitadel-api clamav > .dev/compose-up.log 2>&1 &
 echo $! > .dev/compose-up.pid
 end
 
 step "build workspace packages"
 if [[ ${1:-} != restore || $(cat .dev/qa-build-revision) != "$GITHUB_SHA" ]]; then
   pnpm -r --filter '@bos/api...' --filter '@bos/workspace^...' --filter '@bos/portal^...' --filter '@bos/seed-zitadel...' --if-present build
+  # Catch CommonJS import cycles and missing Nest providers before migrating/seeding the stack.
+  pnpm --filter @bos/api test:compiled-boot
 fi
 lap "packages built"
 end
@@ -33,7 +35,7 @@ end
 step "wait for containers"
 wait "$(cat .dev/compose-up.pid)" || { cat .dev/compose-up.log; exit 1; }
 # Login image and Caddy start once zitadel-api is healthy (depends_on); gotenberg is in the app profile.
-dc --profile core --profile files --profile app up -d --wait --wait-timeout 600 --no-recreate postgres valkey valkey-oidc mailpit zitadel-api zitadel-login caddy clamav gotenberg
+dc --profile core --profile files --profile app up -d --wait --wait-timeout 600 --no-recreate postgres valkey mailpit zitadel-api zitadel-login caddy clamav gotenberg
 dc ps
 lap "containers healthy"
 end
@@ -86,12 +88,9 @@ mkdir -p .dev/files .dev/logs
 # zitadel-api.env (provisioner token, signing key) is loaded inside these two subshells only: the web apps below never see it.
 (set -a; source .dev/zitadel-api.env; set +a; exec env NODE_ENV=development DOCUMENTS_SCAN_MODE=clamav node apps/api/dist/main.js >> .dev/logs/api.log 2>&1) & echo $! > .dev/api.pid
 (set -a; source .dev/zitadel-api.env; set +a; exec env NODE_ENV=development DOCUMENTS_SCAN_MODE=clamav METRICS_PORT=3339 node apps/api/dist/worker.js >> .dev/logs/worker.log 2>&1) & echo $! > .dev/worker.pid
-for i in $(seq 1 60); do
-  [ "$(curl -s -o /dev/null -w '%{http_code}' --cacert .dev/caddy-root.crt https://api.localhost/health/ready || true)" = 200 ] && break
-  sleep 3
-done
-curl -sf --cacert .dev/caddy-root.crt https://api.localhost/health/ready >/dev/null || { tail -50 .dev/logs/api.log; exit 1; }
-lap "api ready"
+# The worker too: nothing else in this script or the specs notices a worker that died at boot (its health on :3339).
+bash .github/qa/wait-ready.sh "qa up" || exit 1
+lap "api and worker ready"
 
 if [[ ${1:-} != restore || $(cat .dev/qa-build-revision) != "$GITHUB_SHA" ]]; then
   (cd apps/workspace && BOS_BUILD_PROFILE=dev NODE_ENV=production node node_modules/next/dist/bin/next build > ../../.dev/logs/workspace-build.log 2>&1) &

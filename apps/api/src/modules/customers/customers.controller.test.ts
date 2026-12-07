@@ -187,7 +187,12 @@ describe('POST /v1/customers/:id/contacts', () => {
       ],
     };
     await controller.createContact(ID, 'k1', contact);
-    expect(service.createContact).toHaveBeenCalledWith(ID, { ...contact, isPrimary: false }, 'k1');
+    expect(service.createContact).toHaveBeenCalledWith(
+      ID,
+      // C31: the parser fills the billing flag's default.
+      { ...contact, isPrimary: false, receivesBilling: false },
+      'k1',
+    );
   });
 
   it('is a 400 without a country, or with two primary numbers, before the service is called', () => {

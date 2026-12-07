@@ -31,6 +31,10 @@ const POSTING_CONTRACT_SQL = readFileSync(
   new URL('../migrations/0350_posting_contract.sql', import.meta.url),
   'utf8',
 );
+const TAX_CODE_FLAGS_SQL = readFileSync(
+  new URL('../migrations/0530_tax_code_example_flags.sql', import.meta.url),
+  'utf8',
+);
 
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
 
@@ -201,6 +205,7 @@ function viewColumns(): string[] {
 describe('0019_open_items and src/schema/ledger.ts', () => {
   const parsed = parseSql(SQL_TEXT);
   applyAlters(parsed, POSTING_CONTRACT_SQL);
+  applyAlters(parsed, TAX_CODE_FLAGS_SQL);
 
   it('create the same four tables', () => {
     expect([...parsed.keys()].sort()).toEqual(Object.keys(DRIZZLE).sort());
@@ -305,6 +310,17 @@ describe('0019_open_items and src/schema/ledger.ts', () => {
     expect(checks).toContain('posting_events_accounting_date_check');
     expect(config.columns.map((c) => c.name)).toEqual(
       expect.arrayContaining(['schema_version', 'accounting_date', 'reverses_event_id']),
+    );
+  });
+
+  it('adds is_example and signoff_id to withholding_codes in 0530', () => {
+    expect(TAX_CODE_FLAGS_SQL).toContain(
+      'ALTER TABLE "app"."withholding_codes" ADD CONSTRAINT "withholding_codes_signoff_fk"',
+    );
+    const config = getTableConfig(withholdingCodes);
+    expect(config.foreignKeys.map((fk) => fk.getName())).toContain('withholding_codes_signoff_fk');
+    expect(config.columns.map((c) => c.name)).toEqual(
+      expect.arrayContaining(['is_example', 'signoff_id']),
     );
   });
 });

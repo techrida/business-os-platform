@@ -76,6 +76,15 @@ const RENDER_ATTEMPTS_SQL = readFileSync(
   .filter((line) => line.startsWith('ALTER TABLE "app"."quotation_versions"'))
   .join('\n');
 
+/** 0530 adds is_example and signoff_id (with its foreign key) to tax_codes; its withholding_codes lines are not ours. */
+const TAX_CODE_FLAGS_SQL = readFileSync(
+  new URL('../migrations/0530_tax_code_example_flags.sql', import.meta.url),
+  'utf8',
+)
+  .split('\n')
+  .filter((line) => line.startsWith('ALTER TABLE "app"."tax_codes"'))
+  .join('\n');
+
 /** 0860 (C09) adds the three terms-facts columns, their checks and their own freeze trigger. */
 const TERMS_FACTS_SQL = readFileSync(
   new URL('../migrations/0860_quotation_terms_facts.sql', import.meta.url),
@@ -91,6 +100,24 @@ const TEMPLATE_FULL_SQL = readFileSync(
   'utf8',
 );
 const TEMPLATE_SQL = TEMPLATE_FULL_SQL.split('\n')
+  .filter((line) => line.startsWith('ALTER TABLE "app"."quotation_versions"'))
+  .join('\n');
+
+/** 0880 (P7 C22) adds billing_mode to quotation_versions; only its quotation_versions statements are part of this shape. */
+const BILLING_MODE_SQL = readFileSync(
+  new URL('../migrations/0880_sales_billing_mode.sql', import.meta.url),
+  'utf8',
+)
+  .split('\n')
+  .filter((line) => line.startsWith('ALTER TABLE "app"."quotation_versions"'))
+  .join('\n');
+
+/** 0930 (P7 C21) adds recurrence to quotation_versions; only its quotation_versions statements are part of this shape. */
+const RECURRENCE_FULL_SQL = readFileSync(
+  new URL('../migrations/0930_sales_order_recurrences.sql', import.meta.url),
+  'utf8',
+);
+const RECURRENCE_SQL = RECURRENCE_FULL_SQL.split('\n')
   .filter((line) => line.startsWith('ALTER TABLE "app"."quotation_versions"'))
   .join('\n');
 
@@ -241,9 +268,12 @@ ${DOCUMENT_STYLE_SQL}
 ${TERMS_SQL}
 ${DEPARTMENT_SQL}
 ${RENDER_ATTEMPTS_SQL}
+${TAX_CODE_FLAGS_SQL}
 ${TERMS_FACTS_SQL}
 ${TEMPLATE_SQL}
-${PAYMENT_TERM_SNAPSHOT_SQL}`);
+${PAYMENT_TERM_SNAPSHOT_SQL}
+${BILLING_MODE_SQL}
+${RECURRENCE_SQL}`);
   // 0045 writes its check unquoted (app.quotation_versions), which parseSql does not read. The Drizzle table
   // declares it, so name it here instead of leaving the shape test red.
   parsed
@@ -402,6 +432,43 @@ ${PAYMENT_TERM_SNAPSHOT_SQL}`);
     );
     expect(DOCUMENT_STYLE_SQL).toContain(
       `NEW."document_style" IS NOT NULL AND OLD."status" IN ('draft', 'returned')`,
+    );
+  });
+
+  it('0930 keeps recurrence out of the freeze list and guards it with its own trigger', () => {
+    expect(QUOTATION_VERSION_UPDATABLE_COLUMNS).toContain('recurrence');
+    expect(QUOTATION_VERSION_MATERIAL_COLUMNS).not.toContain('recurrence');
+    expect(currentGuardBody()).not.toContain('recurrence');
+    expect(RECURRENCE_SQL).toContain(
+      'ALTER TABLE "app"."quotation_versions" ADD COLUMN "recurrence" jsonb;',
+    );
+    // Nullable, no default: every existing version keeps recurrence NULL (and billing_mode is not 'recurring').
+    expect(RECURRENCE_SQL).not.toMatch(/"recurrence" jsonb (NOT NULL|DEFAULT)/);
+    expect(RECURRENCE_SQL).toContain(
+      `CONSTRAINT "quotation_versions_recurrence_check" CHECK (("billing_mode" = 'recurring') = ("recurrence" IS NOT NULL));`,
+    );
+    // The main guard is untouched: 0930 neither redefines it nor drops its trigger.
+    expect(RECURRENCE_FULL_SQL).not.toMatch(
+      /(CREATE OR REPLACE|DROP) (FUNCTION|TRIGGER) "?(app"\.")?quotation_versions_guard/,
+    );
+    expect(RECURRENCE_FULL_SQL).toContain(
+      'CREATE TRIGGER "quotation_versions_recurrence_guard" BEFORE UPDATE ON "app"."quotation_versions"',
+    );
+    expect(RECURRENCE_FULL_SQL).toContain(`NEW."recurrence" IS DISTINCT FROM OLD."recurrence"`);
+    expect(RECURRENCE_FULL_SQL).toContain(`IF OLD."status" IN ('draft', 'returned') THEN`);
+    expect(RECURRENCE_FULL_SQL).toContain(
+      `CONSTRAINT = 'quotation_versions_recurrence_frozen_check'`,
+    );
+  });
+
+  it('adds is_example and signoff_id to tax_codes in 0530', () => {
+    expect(TAX_CODE_FLAGS_SQL).toContain(
+      'ALTER TABLE "app"."tax_codes" ADD CONSTRAINT "tax_codes_signoff_fk"',
+    );
+    const config = getTableConfig(taxCodes);
+    expect(config.foreignKeys.map((fk) => fk.getName())).toContain('tax_codes_signoff_fk');
+    expect(config.columns.map((c) => c.name)).toEqual(
+      expect.arrayContaining(['is_example', 'signoff_id']),
     );
   });
 

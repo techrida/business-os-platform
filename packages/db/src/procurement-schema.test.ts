@@ -32,6 +32,8 @@ const SQL_TEXT = [
   '0037_cost_centers',
   '0222_vendor_quotation_line_description',
   '0701_purchase_request_project_fk',
+  '0726_vendor_quotation_revisions',
+  '0740_rfq_quote_exemption',
 ]
   .map((name) => readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
   .join('\n');
@@ -96,6 +98,15 @@ function parseSql(text: string): Map<string, Shape> {
   }
   for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)"\s+ADD COLUMN "(\w+)" /g)) {
     shapeOf(m[1] ?? '').columns.push(m[2] ?? '');
+  }
+  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" DROP CONSTRAINT "(\w+)";/g)) {
+    const shape = tables.get(m[1] ?? '');
+    if (!shape) continue;
+    for (const kind of ['foreignKey', 'unique', 'check', 'index'] as const) {
+      shape.names[kind] = shape.names[kind].filter(
+        (entry) => entry !== m[2] && !entry.startsWith(`${m[2]} (`),
+      );
+    }
   }
   for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)"\s+ADD CONSTRAINT "(\w+)" (.*);/g)) {
     const kind = kindOf(m[3] ?? '');
@@ -181,8 +192,11 @@ describe('0033_procurement_sourcing and src/schema/procurement.ts', () => {
   });
 
   it('audits every table it creates', () => {
-    const attached = [...SQL_TEXT.matchAll(/SELECT audit\.attach\('app\.(\w+)'/g)].map((m) => m[1]);
-    expect(attached.sort()).toEqual(Object.keys(DRIZZLE).sort());
+    // A table attached again with a redact list (rfqs, 0740) is still one audited table.
+    const attached = new Set(
+      [...SQL_TEXT.matchAll(/SELECT audit\.attach\('app\.(\w+)'/g)].map((m) => m[1]),
+    );
+    expect([...attached].sort()).toEqual(Object.keys(DRIZZLE).sort());
   });
 
   it('keeps the exported catalogues equal to the SQL allow-lists', () => {

@@ -1,5 +1,6 @@
 import { WorkflowSpecSchema } from '@bos/contracts';
 
+import { roleLabel } from './labels';
 import { describeCondition, describeStepTarget } from './spec-form';
 import styles from './workflows.module.css';
 
@@ -59,8 +60,8 @@ export function SpecSummary({
         {s.distinctApprovers
           ? 'One person cannot approve two steps of the same request.'
           : 'The same person may approve more than one step.'}{' '}
-        Reminder after {s.sla.remindAfterHours} h, escalation to {s.sla.escalateTo.role} after{' '}
-        {s.sla.escalateAfterHours} h.
+        Reminder after {s.sla.remindAfterHours} h, escalation to {roleLabel(s.sla.escalateTo.role)}{' '}
+        after {s.sla.escalateAfterHours} h.
       </p>
     </div>
   );

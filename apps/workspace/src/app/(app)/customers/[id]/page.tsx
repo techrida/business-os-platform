@@ -45,6 +45,7 @@ import { Breadcrumb, Page } from '@/components/ui/page';
 import { FactList, Panel, type Fact } from '@/components/ui/panel';
 import { Table, Td, Th } from '@/components/ui/table';
 import { Tab, TabList, TabPanel, Tabs } from '@/components/ui/tabs';
+import { RecordComments } from '@/components/ui/record-comments/record-comments';
 import { failureOf } from '@/lib/api-kernel';
 import { requireStaffSession } from '@/lib/bff';
 import { getNumberSystems } from '@/lib/display-settings';
@@ -54,7 +55,9 @@ import { userNames } from '@/lib/business-labels';
 import { OpenCaseForm } from '../../verification/open-case-form';
 import { CompanyLogoUpload } from '../_components/company-logo-upload';
 
+import { ContactRowActions } from './contact-row-actions';
 import { CustomerFeedback } from './customer-feedback';
+import { RemindersOptOutSwitch } from './reminders-opt-out-switch';
 import { kybBanner, kybStanding } from './verification-state';
 import styles from './customer.module.css';
 
@@ -153,6 +156,11 @@ function Contacts({
               <Th>Contact</Th>
               <Th>Job title</Th>
               <Th>Phone</Th>
+              {mayWrite ? (
+                <Th>
+                  <span className="sr-only">Actions</span>
+                </Th>
+              ) : null}
             </tr>
           </thead>
           <tbody>
@@ -180,7 +188,8 @@ function Contacts({
                     <div className={styles.contactTitle}>
                       {c.title !== null ? <span>{c.title}</span> : null}
                       {c.isPrimary ? <Badge tone="info">Main contact</Badge> : null}
-                      {c.title === null && !c.isPrimary ? (
+                      {c.receivesBilling ? <Badge tone="neutral">Billing contact</Badge> : null}
+                      {c.title === null && !c.isPrimary && !c.receivesBilling ? (
                         <span className={styles.quiet}>Not set</span>
                       ) : null}
                     </div>
@@ -194,6 +203,16 @@ function Contacts({
                       <span className={styles.quiet}>Not set</span>
                     )}
                   </Td>
+                  {mayWrite ? (
+                    <Td>
+                      <ContactRowActions
+                        contact={c}
+                        customerId={customerId}
+                        customerCountry={customerCountry}
+                        otherIsPrimary={hasPrimary && !c.isPrimary}
+                      />
+                    </Td>
+                  ) : null}
                 </tr>
               );
             })}
@@ -605,6 +624,16 @@ export default async function CustomerPage({
                   )
                 }
               />
+              {can.optOutReminders === true && !merged ? (
+                <RemindersOptOutSwitch
+                  customerId={customer.id}
+                  customerVersion={customer.version}
+                  optOut={customer.remindersOptOut ?? false}
+                  reason={customer.remindersOptOutReason ?? null}
+                />
+              ) : customer.remindersOptOut === true ? (
+                <p>{`Automatic reminders are off: ${customer.remindersOptOutReason ?? ''}`}</p>
+              ) : null}
             </TabPanel>
           </div>
           <div className={styles.verification}>
@@ -646,6 +675,7 @@ export default async function CustomerPage({
           </div>
         </div>
       </Tabs>
+      <RecordComments subjectType="customer" subjectId={id} />
     </Page>
   );
 }

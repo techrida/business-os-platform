@@ -12,7 +12,15 @@ import type {
   ListCatalogItemsQuery,
   UpdateCatalogItemBody,
 } from '@bos/contracts';
-import { catalogCategories, catalogItemPrices, catalogItems, salesUnits, taxCodes } from '@bos/db';
+import {
+  catalogCategories,
+  catalogItemPrices,
+  catalogItems,
+  salesUnits,
+  stockItemCosts,
+  taxCodes,
+} from '@bos/db';
+import { Dec, roundMoney } from '@bos/money-rules';
 import {
   ConflictException,
   ForbiddenException,
@@ -108,9 +116,9 @@ function priceView(row: PriceRow): CatalogItemView['prices'][number] {
   };
 }
 
-/** NPR cost of one unit: the standard cost for non-stock items and services; stock costs arrive with S22. */
-const unitCostOf = (item: ItemRow): string | null =>
-  item.itemType === 'stock' ? null : item.standardCost;
+/** NPR cost of one unit: the stock pool's average for stock items, the standard cost for the rest. */
+const unitCostOf = (item: ItemRow, unitCost: string | null): string | null =>
+  item.itemType === 'stock' ? unitCost : item.standardCost;
 
 type FullItemView = CatalogItemView & { standardCost: string | null; unitCostNpr: string | null };
 
@@ -168,7 +176,7 @@ export class CatalogueItemsService implements CatalogueReadPort {
           scope.tenantId,
           rows.map((r) => r.item.id),
         );
-        const available = await this.availableOf(scope, rows);
+        const available = await this.availableOf(tx, scope, rows);
         return {
           rows: rows.map((row) => this.toListItem(row, prices, available)),
           total,
@@ -382,7 +390,7 @@ export class CatalogueItemsService implements CatalogueReadPort {
       currency: Currency | undefined,
     ): Promise<CatalogItemRead[]> => {
       const rows = await this.baseSelect(tx, scope.tenantId, where);
-      return this.toReads(tx, scope.tenantId, rows, currency);
+      return this.toReads(tx, scope, rows, currency);
     };
     return {
       getItem: async (itemId, currency) =>
@@ -403,7 +411,7 @@ export class CatalogueItemsService implements CatalogueReadPort {
           limit: search.limit,
           offset: search.offset,
         });
-        return { rows: await this.toReads(tx, scope.tenantId, rows, search.currency), total };
+        return { rows: await this.toReads(tx, scope, rows, search.currency), total };
       },
     };
   }
@@ -501,14 +509,19 @@ export class CatalogueItemsService implements CatalogueReadPort {
 
   private async toReads(
     tx: DbTransaction,
-    tenantId: string,
+    scope: TxScope,
     rows: readonly JoinedRow[],
     currency: Currency | undefined,
   ): Promise<CatalogItemRead[]> {
     const prices = await this.pricesOf(
       tx,
-      tenantId,
+      scope.tenantId,
       rows.map((r) => r.item.id),
+    );
+    const costs = await this.unitCosts(
+      tx,
+      scope,
+      rows.filter((r) => r.item.itemType === 'stock').map((r) => r.item.id),
     );
     const day = kathmanduDay(new Date());
     return rows.map(({ item, unitCode }) => ({
@@ -527,7 +540,7 @@ export class CatalogueItemsService implements CatalogueReadPort {
         currency ?? 'NPR',
         day,
       ),
-      unitCostNpr: unitCostOf(item),
+      unitCostNpr: unitCostOf(item, costs.get(item.id) ?? null),
       warrantyMonths: item.warrantyMonths,
       status: item.status,
     }));
@@ -601,12 +614,13 @@ export class CatalogueItemsService implements CatalogueReadPort {
 
   /** Available quantity by item id, for the stock items among `rows`. */
   private async availableOf(
+    tx: DbTransaction,
     scope: TxScope,
     rows: readonly JoinedRow[],
   ): Promise<Map<string, string>> {
     const stockIds = rows.filter((r) => r.item.itemType === 'stock').map((r) => r.item.id);
     if (stockIds.length === 0) return new Map();
-    const found = await this.availability.forItems(scope, stockIds);
+    const found = await this.availability.forItems(scope, stockIds, undefined, tx);
     return new Map(found.map((a) => [a.itemId, a.available]));
   }
 
@@ -614,8 +628,40 @@ export class CatalogueItemsService implements CatalogueReadPort {
     const [row] = await this.baseSelect(tx, scope.tenantId, eq(catalogItems.id, id));
     if (!row) throw itemNotFound();
     const prices = await this.pricesOf(tx, scope.tenantId, [id]);
-    const available = await this.availableOf(scope, [row]);
-    return this.toFullView(row, prices, available);
+    const available = await this.availableOf(tx, scope, [row]);
+    const costs = await this.unitCosts(tx, scope, row.item.itemType === 'stock' ? [id] : []);
+    return this.toFullView(row, prices, available, costs.get(id) ?? null);
+  }
+
+  /** Average NPR cost of one unit per stock item, from its entity's cost pool; items with no stock are left out. */
+  private async unitCosts(
+    reader: Reader,
+    scope: TxScope,
+    itemIds: readonly string[],
+  ): Promise<Map<string, string>> {
+    if (itemIds.length === 0) return new Map();
+    const pools = await reader
+      .select({
+        itemId: stockItemCosts.itemId,
+        quantity: stockItemCosts.quantity,
+        valueNpr: stockItemCosts.valueNpr,
+      })
+      .from(stockItemCosts)
+      .where(
+        and(
+          eq(stockItemCosts.tenantId, scope.tenantId),
+          eq(stockItemCosts.organizationId, scope.organizationId),
+          inArray(stockItemCosts.itemId, [...itemIds]),
+        ),
+      );
+    const costs = new Map<string, string>();
+    for (const pool of pools) {
+      const quantity = new Dec(pool.quantity);
+      if (quantity.gt(0)) {
+        costs.set(pool.itemId, roundMoney(new Dec(pool.valueNpr).div(quantity)).toFixed(2));
+      }
+    }
+    return costs;
   }
 
   private toListItem(
@@ -637,7 +683,7 @@ export class CatalogueItemsService implements CatalogueReadPort {
       categoryName: row.categoryName,
       status: item.status,
       salePrice: priceInForce(own, 'NPR', kathmanduDay(new Date())),
-      availableQuantity: item.itemType === 'stock' ? (available.get(item.id) ?? null) : null,
+      availableQuantity: item.itemType === 'stock' ? (available.get(item.id) ?? '0.0000') : null,
     };
   }
 
@@ -646,6 +692,7 @@ export class CatalogueItemsService implements CatalogueReadPort {
     row: JoinedRow,
     prices: readonly PriceRow[],
     available: ReadonlyMap<string, string>,
+    unitCost: string | null,
   ): FullItemView {
     const { item } = row;
     const active = item.status === 'active';
@@ -660,7 +707,7 @@ export class CatalogueItemsService implements CatalogueReadPort {
       isSold: item.isSold,
       isPurchased: item.isPurchased,
       standardCost: item.standardCost,
-      unitCostNpr: unitCostOf(item),
+      unitCostNpr: unitCostOf(item, unitCost),
       version: item.version,
       retiredAt: item.retiredAt === null ? null : item.retiredAt.toISOString(),
       prices: prices.filter((p) => p.itemId === item.id).map(priceView),
