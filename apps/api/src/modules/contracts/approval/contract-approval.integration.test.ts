@@ -50,7 +50,6 @@ import {
   bindPrincipal,
   runWithRequestStore,
 } from '../../../platform/tenancy/request-context';
-import type { UserDirectory } from '../../../platform/authz/user-directory';
 import { ApprovalsAdminService } from '../../approvals/admin.service';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { DocumentTemplatesService } from '../../document-templates/document-templates.service';
@@ -182,7 +181,7 @@ beforeAll(async () => {
   appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
   noRlsPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 2 });
   db = drizzle({ client: appPool });
-  dbNoRls = drizzle({ client: noRlsPool }) as unknown as Db;
+  dbNoRls = drizzle({ client: noRlsPool });
 
   f = await seedQuotationFixture(db);
   scopeA = { tenantId: f.tenantId, organizationId: f.entityId };
@@ -230,7 +229,7 @@ beforeAll(async () => {
       WORKSPACE_PUBLIC_URL: 'https://app.example.test',
       PORTAL_PUBLIC_URL: 'https://portal.example.test',
     } as CoreConfig,
-    directory as unknown as UserDirectory,
+    directory,
     { add: vi.fn(() => Promise.resolve()) } as unknown as Queue,
   );
   approvals = new ApprovalsService(dbNoRls, audit, notify, directory, caller, () => NOW);
@@ -627,11 +626,9 @@ describe('contract approval: submit', () => {
       'SELECT submitted_title, submitted_customer_name, submitted_issuer_name FROM app.contract_versions WHERE id = $1',
       [draft.currentVersion.id],
     );
-    expect(rows[0]).toEqual({
-      submitted_title: draft.title,
-      submitted_customer_name: draft.customer.name,
-      submitted_issuer_name: expect.any(String),
-    });
+    expect(rows[0]!.submitted_title).toBe(draft.title);
+    expect(rows[0]!.submitted_customer_name).toBe(draft.customer.name);
+    expect(typeof rows[0]!.submitted_issuer_name).toBe('string');
     expect(rows[0]!.submitted_issuer_name).not.toBe('');
   });
 

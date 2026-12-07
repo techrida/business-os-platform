@@ -10,13 +10,19 @@ const mocks = vi.hoisted(() => ({
   allowed: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
-vi.mock('@/lib/bff', () => ({ requireStaffSession: async () => ({}) }));
-vi.mock('@/lib/live-permissions', () => ({ getPermissionCheck: async () => mocks.allowed }));
+vi.mock('@/lib/bff', () => ({ requireStaffSession: () => Promise.resolve({}) }));
+vi.mock('@/lib/live-permissions', () => ({
+  getPermissionCheck: () => Promise.resolve(mocks.allowed),
+}));
 vi.mock('@/lib/api-contracts', () => ({ listContracts: mocks.listContracts }));
-vi.mock('@/lib/display-settings', () => ({ getNumberSystems: async () => DEFAULT_NUMBER_SYSTEMS }));
-vi.mock('@/components/p2/quotations/api', () => ({ listQuotations: async () => [] }));
-vi.mock('@/components/p2/customers/api', () => ({ listCustomers: async () => ({ items: [] }) }));
-vi.mock('@/lib/api-templates', () => ({ listDocumentTemplates: async () => [] }));
+vi.mock('@/lib/display-settings', () => ({
+  getNumberSystems: () => Promise.resolve(DEFAULT_NUMBER_SYSTEMS),
+}));
+vi.mock('@/components/p2/quotations/api', () => ({ listQuotations: () => Promise.resolve([]) }));
+vi.mock('@/components/p2/customers/api', () => ({
+  listCustomers: () => Promise.resolve({ items: [] }),
+}));
+vi.mock('@/lib/api-templates', () => ({ listDocumentTemplates: () => Promise.resolve([]) }));
 vi.mock('./actions', () => ({ createContractAction: vi.fn() }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),

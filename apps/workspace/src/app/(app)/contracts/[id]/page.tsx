@@ -17,6 +17,7 @@ import { loadRecordApproval } from '@/lib/record-approval.server';
 
 import { ClauseEditor } from '../_components/clause-editor';
 import { ContractActions } from '../_components/contract-actions';
+import { ContractEditorGuard } from '../_components/contract-editor-guard';
 import { ContractHeader } from '../_components/contract-header';
 import { ContractPdf } from '../_components/contract-pdf';
 import styles from '../_components/contracts.module.css';
@@ -47,54 +48,56 @@ export default async function ContractPage({
   ]);
   const version = contract.currentVersion;
   return (
-    <Page className={styles.stack}>
-      <Breadcrumb
-        items={[{ label: 'Contracts', href: '/contracts' }, { label: contract.number }]}
-      />
-      {query.created === '1' ? (
-        <Alert tone="success" role="status">
-          Contract created.
-        </Alert>
-      ) : null}
-      {query.saved === '1' ? (
-        <Alert tone="success" role="status">
-          Saved.
-        </Alert>
-      ) : null}
-      <ContractHeader
-        contract={contract}
-        numberSystems={numberSystems}
-        actions={<ContractActions contract={contract} idempotencyKey={randomUUID()} />}
-      />
-      {version.approvalRequestId !== null ? (
-        <RecordApprovalPanel
-          approval={approval.approval}
-          canDecide={approval.canDecide}
-          idempotencyKey={randomUUID()}
-          reloadHref={`/contracts/${id}`}
+    <ContractEditorGuard key={version.id}>
+      <Page className={styles.stack}>
+        <Breadcrumb
+          items={[{ label: 'Contracts', href: '/contracts' }, { label: contract.number }]}
         />
-      ) : null}
-      <Panel title="Clauses">
-        <ClauseEditor
-          key={version.id}
-          contractId={id}
-          version={version}
-          editable={contract.can.edit}
-          idempotencyKey={randomUUID()}
+        {query.created === '1' ? (
+          <Alert tone="success" role="status">
+            Contract created.
+          </Alert>
+        ) : null}
+        {query.saved === '1' ? (
+          <Alert tone="success" role="status">
+            Saved.
+          </Alert>
+        ) : null}
+        <ContractHeader
+          contract={contract}
+          numberSystems={numberSystems}
+          actions={<ContractActions contract={contract} idempotencyKey={randomUUID()} />}
         />
-      </Panel>
-      <Panel title="Document">
-        <ContractPdf
-          contractId={id}
-          number={contract.number}
-          version={version}
-          retry={allowed('contract.draft')}
-        />
-      </Panel>
-      <Panel title="Versions">
-        <VersionList versions={contract.versions} currentId={version.id} />
-      </Panel>
-      <RecordComments subjectType="contract" subjectId={id} />
-    </Page>
+        {version.approvalRequestId !== null ? (
+          <RecordApprovalPanel
+            approval={approval.approval}
+            canDecide={approval.canDecide}
+            idempotencyKey={randomUUID()}
+            reloadHref={`/contracts/${id}`}
+          />
+        ) : null}
+        <Panel title="Clauses">
+          <ClauseEditor
+            key={version.id}
+            contractId={id}
+            version={version}
+            editable={contract.can.edit}
+            idempotencyKey={randomUUID()}
+          />
+        </Panel>
+        <Panel title="Document">
+          <ContractPdf
+            contractId={id}
+            number={contract.number}
+            version={version}
+            retry={allowed('contract.draft')}
+          />
+        </Panel>
+        <Panel title="Versions">
+          <VersionList versions={contract.versions} currentId={version.id} />
+        </Panel>
+        <RecordComments subjectType="contract" subjectId={id} />
+      </Page>
+    </ContractEditorGuard>
   );
 }

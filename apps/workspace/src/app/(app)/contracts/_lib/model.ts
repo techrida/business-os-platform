@@ -165,7 +165,7 @@ export function contractFailure(
         return { message: 'This template is for another kind of document.', field: 'templateId' };
       case 'unknown_merge_field':
         return {
-          message: `The text uses a field that does not exist: ${String(details?.fields ?? '')}.`,
+          message: `The text uses a field that does not exist: ${typeof details?.fields === 'string' ? details.fields : ''}.`,
         };
       default:
         return { message: 'Some of the details are not valid. Check them and try again.' };
@@ -188,10 +188,12 @@ export function clausesFromForm(form: FormData): { key: string; title: string; b
   for (let i = 0; i < MAX_CLAUSES; i += 1) {
     const key = form.get(`clauses.${i}.key`);
     if (typeof key !== 'string') break;
+    const title = form.get(`clauses.${i}.title`);
+    const body = form.get(`clauses.${i}.body`);
     clauses.push({
       key,
-      title: String(form.get(`clauses.${i}.title`) ?? ''),
-      body: String(form.get(`clauses.${i}.body`) ?? ''),
+      title: typeof title === 'string' ? title : '',
+      body: typeof body === 'string' ? body : '',
     });
   }
   return clauses;

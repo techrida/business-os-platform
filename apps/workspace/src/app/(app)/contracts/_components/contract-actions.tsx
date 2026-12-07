@@ -1,7 +1,7 @@
 'use client';
 
 import type { ContractDto } from '@bos/contracts';
-import { useActionState, useRef } from 'react';
+import { useActionState, useEffect, useRef } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,7 @@ import {
   submitContractAction,
   type ContractActionState,
 } from '../[id]/actions';
+import { useContractEditorGuard } from './contract-editor-guard';
 import styles from './contracts.module.css';
 import { ReviseDialog } from './revise-dialog';
 import { TerminateDialog } from './terminate-dialog';
@@ -28,6 +29,10 @@ export function ContractActions({
   idempotencyKey: string;
 }) {
   const { can, currentVersion: version } = contract;
+  const { editorBlocked } = useContractEditorGuard();
+  const blockedReason = editorBlocked
+    ? 'Save the clauses before changing the contract.'
+    : undefined;
   return (
     <div className={styles.actions}>
       <SubmitForm
@@ -38,7 +43,11 @@ export function ContractActions({
         expectedVersion={version.version}
         idempotencyKey={idempotencyKey}
       />
-      {can.revise ? (
+      {can.revise && editorBlocked ? (
+        <Button variant="secondary" disabledReason={blockedReason}>
+          Revise
+        </Button>
+      ) : can.revise ? (
         <ReviseDialog
           contractId={contract.id}
           number={contract.number}
@@ -54,7 +63,11 @@ export function ContractActions({
           idempotencyKey={idempotencyKey}
         />
       ) : null}
-      {can.terminate ? (
+      {can.terminate && editorBlocked ? (
+        <Button variant="secondary" disabledReason={blockedReason}>
+          Terminate
+        </Button>
+      ) : can.terminate ? (
         <TerminateDialog
           contractId={contract.id}
           number={contract.number}
@@ -84,17 +97,33 @@ function SubmitForm({
     submitContractAction,
     { key: idempotencyKey },
   );
+  const { editorBlocked, setActionPending } = useContractEditorGuard();
+  useEffect(() => {
+    setActionPending(pending);
+  }, [pending, setActionPending]);
+  useEffect(() => () => setActionPending(false), [setActionPending]);
   // Retain the response when revalidation removes the Submit capability.
   if (!canSubmit && !state.saved && !state.error) return null;
   return (
-    <form noValidate action={formAction}>
+    <form
+      noValidate
+      action={formAction}
+      onSubmit={(e) => {
+        if (editorBlocked) e.preventDefault();
+      }}
+    >
       {canSubmit ? (
         <>
           <input type="hidden" name="contractId" value={contractId} />
           <input type="hidden" name="versionId" value={versionId} />
           <input type="hidden" name="expectedVersion" value={expectedVersion} />
           <input type="hidden" name="idempotencyKey" value={state.key} />
-          <Button type="submit" disabled={pending} aria-busy={pending || undefined}>
+          <Button
+            type="submit"
+            disabled={pending}
+            disabledReason={editorBlocked ? 'Save the clauses before submitting.' : undefined}
+            aria-busy={pending || undefined}
+          >
             {pending ? 'Submitting…' : 'Submit'}
           </Button>
         </>
@@ -122,6 +151,7 @@ function DiscardDraft({ contractId, versionId, expectedVersion, idempotencyKey }
     discardContractAction,
     { key: idempotencyKey },
   );
+  const { editorBlocked } = useContractEditorGuard();
   const formRef = useRef<HTMLFormElement>(null);
   return (
     <form noValidate ref={formRef} action={formAction}>
@@ -131,7 +161,11 @@ function DiscardDraft({ contractId, versionId, expectedVersion, idempotencyKey }
       <input type="hidden" name="idempotencyKey" value={state.key} />
       <ConfirmDialog
         trigger={
-          <Button variant="secondary" disabled={pending}>
+          <Button
+            variant="secondary"
+            disabled={pending}
+            disabledReason={editorBlocked ? 'Save the clauses before discarding.' : undefined}
+          >
             Discard draft
           </Button>
         }
@@ -140,7 +174,7 @@ function DiscardDraft({ contractId, versionId, expectedVersion, idempotencyKey }
         confirmLabel="Discard draft"
         destructive
         onConfirm={() => {
-          formRef.current?.requestSubmit();
+          if (!editorBlocked) formRef.current?.requestSubmit();
         }}
       />
       {state.error ? (

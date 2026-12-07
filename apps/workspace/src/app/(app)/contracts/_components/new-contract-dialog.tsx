@@ -1,6 +1,7 @@
 'use client';
 
 import type { ContractType } from '@bos/contracts';
+import Link from 'next/link';
 import { useActionState, useId, useState } from 'react';
 
 import { CONTRACT_TYPE_LABELS } from '@/app/(app)/settings/documents/templates/_components/labels';
@@ -69,7 +70,7 @@ export function NewContractDialog(props: NewContractDialogProps) {
             <Alert
               tone="error"
               role="alert"
-              actions={state.reload ? <a href="/contracts">Reload</a> : null}
+              actions={state.reload ? <Link href="/contracts">Reload</Link> : null}
             >
               {state.error ?? state.errors.form}
             </Alert>

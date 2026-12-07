@@ -54,6 +54,7 @@ test('sales creates and edits an NDA and management approves it', async ({ brows
       .getByLabel('Text', { exact: true })
       .first()
       .fill("Each party keeps the other's information confidential for five years.");
+    await expect(page.getByRole('button', { name: 'Submit', exact: true })).toBeDisabled();
     await clauses.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Submit', exact: true }).click();

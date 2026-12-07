@@ -123,22 +123,6 @@ async function seedWorkflow(
 }
 
 /** The migration's statements, run again in one transaction as the migrator runs them. */
-async function rerun0110(pool: Pool): Promise<void> {
-  const statements = readFileSync(SQL_FILE, 'utf8').split('--> statement-breakpoint');
-  const c = await pool.connect();
-  try {
-    await c.query('BEGIN');
-    for (const statement of statements) await c.query(statement);
-    await c.query('COMMIT');
-  } catch (error) {
-    await c.query('ROLLBACK');
-    throw error;
-  } finally {
-    c.release();
-  }
-}
-
-/** The migration's statements, run again in one transaction as the migrator runs them. */
 async function rerun0960(pool: Pool): Promise<void> {
   const statements = readFileSync(SQL_FILE, 'utf8').split('--> statement-breakpoint');
   const c = await pool.connect();

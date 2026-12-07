@@ -9,12 +9,16 @@ import ContractPage from './page';
 
 const mocks = vi.hoisted(() => ({ getContract: vi.fn(), notFound: vi.fn() }));
 vi.mock('server-only', () => ({}));
-vi.mock('@/lib/bff', () => ({ requireStaffSession: async () => ({}) }));
-vi.mock('@/lib/live-permissions', () => ({ getPermissionCheck: async () => () => true }));
+vi.mock('@/lib/bff', () => ({ requireStaffSession: () => Promise.resolve({}) }));
+vi.mock('@/lib/live-permissions', () => ({
+  getPermissionCheck: () => Promise.resolve(() => true),
+}));
 vi.mock('@/lib/api-contracts', () => ({ getContract: mocks.getContract }));
-vi.mock('@/lib/display-settings', () => ({ getNumberSystems: async () => DEFAULT_NUMBER_SYSTEMS }));
+vi.mock('@/lib/display-settings', () => ({
+  getNumberSystems: () => Promise.resolve(DEFAULT_NUMBER_SYSTEMS),
+}));
 vi.mock('@/lib/record-approval.server', () => ({
-  loadRecordApproval: async () => ({ approval: 'failed', canDecide: false }),
+  loadRecordApproval: () => Promise.resolve({ approval: 'failed', canDecide: false }),
 }));
 vi.mock('@/components/ui/record-comments/record-comments', () => ({
   RecordComments: ({ subjectType, subjectId }: { subjectType: string; subjectId: string }) => (

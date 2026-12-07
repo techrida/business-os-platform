@@ -1,13 +1,14 @@
 'use client';
 
 import type { ContractVersionDto } from '@bos/contracts';
-import { useActionState, useId, useRef, useState } from 'react';
+import { useActionState, useEffect, useId, useRef, useState } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Textarea } from '@/components/ui/field';
 
 import { saveClausesAction, type ContractActionState } from '../[id]/actions';
+import { useContractEditorGuard } from './contract-editor-guard';
 import styles from './contracts.module.css';
 
 export interface ClauseEditorProps {
@@ -51,17 +52,45 @@ function ClauseForm({ contractId, version, idempotencyKey }: ClauseEditorProps) 
   const [clauses, setClauses] = useState(() =>
     version.clauses.map((c) => ({ key: c.key, title: c.title, body: c.body })),
   );
+  const { actionPending, setEditorBlocked } = useContractEditorGuard();
+  const lastSavedKey = useRef<string | null>(null);
+  const originalVersion = useRef(version.version);
+  // Revalidation returns the canonical text after the save (including resolved merge fields).
+  useEffect(() => {
+    if (
+      state.saved &&
+      state.key !== lastSavedKey.current &&
+      version.version !== originalVersion.current &&
+      !pending
+    ) {
+      lastSavedKey.current = state.key;
+      originalVersion.current = version.version;
+      setClauses(version.clauses.map((c) => ({ key: c.key, title: c.title, body: c.body })));
+    }
+  }, [state, version, pending]);
+  const dirty = JSON.stringify(clauses) !== JSON.stringify(version.clauses);
+  useEffect(() => {
+    setEditorBlocked(dirty || pending);
+  }, [dirty, pending, setEditorBlocked]);
+  useEffect(() => () => setEditorBlocked(false), [setEditorBlocked]);
   const summaryRef = useRef<HTMLDivElement>(null);
   const change = (index: number, patch: { title?: string; body?: string }) =>
     setClauses((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
 
   return (
-    <form noValidate id={formId} action={formAction}>
+    <form
+      noValidate
+      id={formId}
+      action={formAction}
+      onSubmit={(e) => {
+        if (actionPending) e.preventDefault();
+      }}
+    >
       <input type="hidden" name="contractId" value={contractId} />
       <input type="hidden" name="versionId" value={version.id} />
-      <input type="hidden" name="expectedVersion" value={version.version} />
+      <input type="hidden" name="expectedVersion" value={originalVersion.current} />
       <input type="hidden" name="idempotencyKey" value={state.key} />
-      <fieldset className={styles.form} disabled={pending}>
+      <fieldset className={styles.form} disabled={pending || actionPending}>
         {state.error ? (
           <Alert
             ref={summaryRef}
@@ -102,7 +131,11 @@ function ClauseForm({ contractId, version, idempotencyKey }: ClauseEditorProps) 
           </div>
         ))}
         <div className={styles.footer}>
-          <Button type="submit" disabled={pending} aria-busy={pending || undefined}>
+          <Button
+            type="submit"
+            disabled={pending || actionPending}
+            aria-busy={pending || undefined}
+          >
             {pending ? 'Saving…' : 'Save'}
           </Button>
           {state.saved ? (
