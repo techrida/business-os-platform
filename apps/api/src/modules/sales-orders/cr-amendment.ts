@@ -52,6 +52,7 @@ import type { Actor, TxScope } from '../../platform/db/tx';
 import { canonicalSha256 } from '../../platform/hashing/canonical-json';
 import { loadTaxCodePeriods } from '../quotations/pricing/tax-codes.resolver';
 import type { DeliveryBillingDeps } from './delivery-billing';
+import { TIME_BUDGET_LABEL } from './time-billing/time-budget';
 
 /** The per-order audit action every application writes (the business record, meta {changeRequestId, mode, ...}). */
 const AUDIT_ACTION = 'sales_order.cr_amended';
@@ -443,27 +444,66 @@ async function increase(ctx: AmendContext, delta: Dec): Promise<StoredResult> {
   });
   // Off again at once: nothing else in this transaction may change the order's lines.
   await tx.execute(sql`SELECT set_config('bos.order_amendment', 'off', true)`);
-  await tx.insert(billingScheduleLines).values({
-    ...own,
-    seq,
-    label: input.label,
-    trigger: 'manual',
-    percent: null,
-    amount: money(inclusive),
-    amountNpr: money(nprOf(order, inclusive)),
-    status: 'planned',
-  });
+  // A T&M order has no milestones to add to: the change request raises the time budget instead (P7 C23), and
+  // a manual line would never lift the cap.
+  const budget =
+    order.billingMode === 'time_material'
+      ? lines
+          .filter((l) => l.trigger === 'time' && l.label === TIME_BUDGET_LABEL)
+          .sort((a, b) => a.seq - b.seq)[0]
+      : undefined;
+  if (order.billingMode === 'time_material' && budget === undefined) {
+    throw new Error(`T&M order ${order.id} has no time budget line`);
+  }
+  let scheduleLineSeq = seq;
+  if (budget !== undefined) {
+    scheduleLineSeq = budget.seq;
+    const planned = budget.status === 'planned';
+    await tx
+      .update(billingScheduleLines)
+      .set({
+        ...(planned ? {} : { status: 'planned' as const }),
+        amount: money(planned ? new Dec(budget.amount).plus(inclusive) : inclusive),
+        amountNpr: money(
+          planned
+            ? new Dec(budget.amountNpr).plus(nprOf(order, inclusive))
+            : nprOf(order, inclusive),
+        ),
+        version: budget.version + 1,
+        updatedAt: ctx.deps.clock(),
+      })
+      .where(
+        scoped(scope).where(
+          billingScheduleLines,
+          and(
+            eq(billingScheduleLines.id, budget.id),
+            eq(billingScheduleLines.version, budget.version),
+          ),
+        ),
+      );
+  } else {
+    await tx.insert(billingScheduleLines).values({
+      ...own,
+      seq,
+      label: input.label,
+      trigger: 'manual',
+      percent: null,
+      amount: money(inclusive),
+      amountNpr: money(nprOf(order, inclusive)),
+      status: 'planned',
+    });
+  }
   const result: StoredResult = {
     mode: 'appended',
     salesOrderId: order.id,
-    scheduleLineSeq: seq,
+    scheduleLineSeq,
     salesOrderLineNo: lineNo,
   };
   await audit(ctx, result, {
     totals,
     newBase,
     newTax,
-    extra: { salesOrderLineNo: lineNo, scheduleLineSeq: seq, amount: money(inclusive) },
+    extra: { salesOrderLineNo: lineNo, scheduleLineSeq, amount: money(inclusive) },
   });
   return result;
 }
