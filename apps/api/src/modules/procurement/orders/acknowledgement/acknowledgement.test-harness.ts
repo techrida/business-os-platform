@@ -105,8 +105,9 @@ export async function tearDown(h: Harness | undefined): Promise<void> {
   await h?.testDb.drop();
 }
 
-export const exec = (h: Pick<Harness, 'db'>, scope: TxScope, q: ReturnType<typeof sql>) =>
-  withTx(h.db, scope, systemActor('test'), (tx) => tx.execute(q));
+export function exec(h: Pick<Harness, 'db'>, scope: TxScope, q: ReturnType<typeof sql>) {
+  return withTx(h.db, scope, systemActor('test'), (tx) => tx.execute(q));
+}
 
 export function notifyOf(h: Harness): NotifyService {
   return new NotifyService(

@@ -21,7 +21,32 @@ const one = (poPrice: string, billPrice: string): MatchLineInput =>
 
 describe('evaluateLine (AD6 defaults: qty 0%, price min(2%, NPR 500), tax exact)', () => {
   it('uses the AD6 defaults', () => {
-    expect(DEFAULT_MATCH_TOLERANCE).toEqual({ qtyPct: '0', pricePct: '2', priceNpr: '500' });
+    expect(DEFAULT_MATCH_TOLERANCE).toEqual({
+      qtyPct: '0',
+      pricePct: '2',
+      priceNpr: '500',
+      taxNpr: '0',
+    });
+  });
+
+  it('accepts a tax difference up to taxNpr in either direction', () => {
+    const tol = { ...DEFAULT_MATCH_TOLERANCE, taxNpr: '1.00' };
+    expect(evaluateLine(line({ billTax: '1301.00' }), tol).taxWithin).toBe(true);
+    expect(evaluateLine(line({ billTax: '1299.00' }), tol).taxWithin).toBe(true);
+    expect(evaluateLine(line({ billTax: '1301.01' }), tol).taxWithin).toBe(false);
+    expect(evaluateLine(line({ billTax: '1298.99' }), tol).taxWithin).toBe(false);
+    expect(evaluateLine(line({ billTax: '1301.00' }), tol).taxVariance.toFixed(2)).toBe('1.00');
+  });
+
+  it("keeps today's exact tax match by default and when taxNpr is absent", () => {
+    expect(evaluateLine(line({ billTax: '1300.01' })).taxWithin).toBe(false);
+    expect(
+      evaluateLine(line({ billTax: '1300.01' }), { qtyPct: '0', pricePct: '2', priceNpr: '500' })
+        .taxWithin,
+    ).toBe(false);
+    expect(() => evaluateLine(line(), { ...DEFAULT_MATCH_TOLERANCE, taxNpr: '-1' })).toThrow(
+      RangeError,
+    );
   });
 
   it('passes a bill that equals the order and the receipt', () => {

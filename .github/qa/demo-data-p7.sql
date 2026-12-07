@@ -89,6 +89,31 @@ INSERT INTO app.purchase_order_lines (tenant_id, organization_id, purchase_order
     JOIN app.purchase_orders np ON np.organization_id = src.organization_id AND np.number = 'PO-QA-P7-S04'
    WHERE NOT EXISTS (SELECT 1 FROM app.purchase_order_lines x WHERE x.purchase_order_id = np.id);
 
+-- S06: bill-variance-exception's own draft order PO-QA-P7-S06, a copy of PO-QA-1 (same request, vendor, currency, terms,
+-- totals, rate and band; no RFQ or quotation link) with copies of its lines. The spec issues it once and bills it with no
+-- receipt, so the bill is a quantity variance. PO-QA-1 itself is never changed.
+SELECT set_config('bos.actor_id', 'p7-qa-fixture-supply', true);
+INSERT INTO app.purchase_orders (tenant_id, organization_id, number, number_seq, fiscal_year, purchase_request_id, rfq_id,
+                                 vendor_quotation_id, vendor_id, currency, payment_terms_days, approved_total, fx_rate,
+                                 approved_total_npr, approved_band, created_by)
+  SELECT po.tenant_id, po.organization_id, 'PO-QA-P7-S06',
+         (SELECT max(o.number_seq) + 1 FROM app.purchase_orders o
+           WHERE o.organization_id = po.organization_id AND o.fiscal_year = po.fiscal_year),
+         po.fiscal_year, po.purchase_request_id, NULL, NULL, po.vendor_id, po.currency, po.payment_terms_days,
+         po.approved_total, po.fx_rate, po.approved_total_npr, po.approved_band, po.created_by
+    FROM app.purchase_orders po
+   WHERE po.number = 'PO-QA-1'
+     AND NOT EXISTS (SELECT 1 FROM app.purchase_orders WHERE number = 'PO-QA-P7-S06');
+INSERT INTO app.purchase_order_lines (tenant_id, organization_id, purchase_order_id, purchase_request_id, line_no, pr_line_id,
+                                      kind, description, uom, ordered_quantity, cancelled_quantity, unit_price, tax_code_id,
+                                      gross, tax_amount, line_total, requires_serials)
+  SELECT l.tenant_id, l.organization_id, np.id, l.purchase_request_id, l.line_no, l.pr_line_id, l.kind, l.description,
+         l.uom, l.ordered_quantity, 0, l.unit_price, l.tax_code_id, l.gross, l.tax_amount, l.line_total, l.requires_serials
+    FROM app.purchase_order_lines l
+    JOIN app.purchase_orders src ON src.id = l.purchase_order_id AND src.number = 'PO-QA-1'
+    JOIN app.purchase_orders np ON np.organization_id = src.organization_id AND np.number = 'PO-QA-P7-S06'
+   WHERE NOT EXISTS (SELECT 1 FROM app.purchase_order_lines x WHERE x.purchase_order_id = np.id);
+
 -- S03: rfq-files-revisions' own department-approved request PR-QA-S03 (opening an RFQ uses a request up, so it shares
 -- none with the p4 or S02 specs; export-ids.sh exports it as BOS_E2E_S03_RFQ_PR_ID). The spec invites Dev Vendor Co.
 DO $s03$

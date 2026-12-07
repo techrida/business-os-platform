@@ -569,6 +569,56 @@ describe('an RFQ invites only vendors with an account in its entity', () => {
   });
 });
 
+describe('the quote rule applied to an RFQ (S06)', () => {
+  it('refuses a negative minimum, a negative exemption and a blank emergency rationale (23514)', async () => {
+    const scope = await newScope();
+    const rfqId = await insertRfq(scope, await insertPr(scope));
+    const update = (set: string, values: unknown[] = []) =>
+      run(scope.organizationId, `UPDATE app.rfqs SET ${set} WHERE id = $1`, [rfqId, ...values]);
+    await expect(update('min_quotes_applied = -1')).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'rfqs_min_quotes_applied_check',
+    });
+    await expect(update('quote_exemption_npr = -0.01')).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'rfqs_quote_exemption_npr_check',
+    });
+    await expect(update(`emergency_vendor_rationale = '  '`)).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'rfqs_emergency_vendor_rationale_check',
+    });
+    await expect(
+      update('emergency_vendor_rationale = $2', ['x'.repeat(2001)]),
+    ).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'rfqs_emergency_vendor_rationale_check',
+    });
+    await expect(
+      update(
+        `min_quotes_applied = 1, quote_exemption_npr = 1130.00, emergency_vendor_rationale = 'Flood'`,
+      ),
+    ).resolves.toBeDefined();
+  });
+
+  it('keeps the emergency vendor rationale text out of the audit trail', async () => {
+    const scope = await newScope();
+    const rfqId = await insertRfq(scope, await insertPr(scope));
+    const text = `Only stockist ${randomUUID()}`;
+    await run(
+      scope.organizationId,
+      'UPDATE app.rfqs SET emergency_vendor_rationale = $2 WHERE id = $1',
+      [rfqId, text],
+    );
+    const { rows } = await owner.query<{ n: string }>(
+      `SELECT count(*) AS n FROM audit.audit_events
+        WHERE tenant_id = $1 AND entity_type = 'rfqs' AND entity_id = $2
+          AND (before::text LIKE '%' || $3 || '%' OR after::text LIKE '%' || $3 || '%')`,
+      [scope.tenantId, rfqId, text],
+    );
+    expect(rows[0]!.n).toBe('0');
+  });
+});
+
 describe('vendor quotations', () => {
   it('refuses a quotation from a vendor that was not invited (23503)', async () => {
     const scope = await newScope();

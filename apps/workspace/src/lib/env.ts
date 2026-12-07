@@ -17,8 +17,6 @@ export interface WorkspaceEnv {
   WORKSPACE_PUBLIC_URL: string;
   API_INTERNAL_URL: string;
   VALKEY_URL: string;
-  /** Login state (state, nonce, PKCE verifier) lives on its own Valkey so it cannot fill the session one. */
-  OIDC_STATE_VALKEY_URL: string;
   /** AES-256-GCM key for session records at rest: base64 of exactly 32 bytes. */
   SESSION_ENC_KEY: string;
   /** Written into every stored session value, so a rotated key can be told apart. */
@@ -28,6 +26,11 @@ export interface WorkspaceEnv {
    * traffic shares one Caddy client IP. Accepted only on a `localhost` / `*.localhost` public URL.
    */
   BOS_DEV_LOGIN_RATE_LIMIT?: number | undefined;
+  /**
+   * States this process may claim in a minute across all sign-in callbacks (R-90 B-3). Default
+   * LOGIN_CLAIMS_PER_MINUTE (300).
+   */
+  BOS_LOGIN_CLAIMS_PER_MINUTE?: number | undefined;
 }
 
 const nonEmpty = z.string().trim().min(1, 'is required');
@@ -100,11 +103,11 @@ const EnvSchema = z
     /** Container-to-container URL of the API, so plain http is allowed. */
     API_INTERNAL_URL: httpUrl,
     VALKEY_URL: redisUrl,
-    OIDC_STATE_VALKEY_URL: redisUrl.optional(),
     SESSION_ENC_KEY: encryptionKey,
     SESSION_ENC_KEY_ID: keyId.default('k1'),
     /** Not gated on NODE_ENV: the compose `app` profile is a production build on `*.localhost`. */
     BOS_DEV_LOGIN_RATE_LIMIT: z.coerce.number().int().min(21).max(10_000).optional(),
+    BOS_LOGIN_CLAIMS_PER_MINUTE: z.coerce.number().int().min(1).max(100_000).optional(),
   })
   .superRefine((env, ctx) => {
     if (env.BOS_DEV_LOGIN_RATE_LIMIT !== undefined && !isLocalhostUrl(env.WORKSPACE_PUBLIC_URL)) {
@@ -157,8 +160,7 @@ export function getEnv(): WorkspaceEnv {
       .join('; ');
     throw new Error(`Invalid workspace environment: ${problems}`);
   }
-  const { OIDC_STATE_VALKEY_URL, ...rest } = parsed.data;
-  cached = { ...rest, OIDC_STATE_VALKEY_URL: OIDC_STATE_VALKEY_URL ?? rest.VALKEY_URL };
+  cached = parsed.data;
   return cached;
 }
 
