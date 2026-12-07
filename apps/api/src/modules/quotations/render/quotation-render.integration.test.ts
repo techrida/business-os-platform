@@ -440,6 +440,38 @@ async function templateSnapshotOf(versionId: string): Promise<{ templateId: stri
 // ------------------------------------------------------------------------------------------- tests
 
 describe('quotation render candidates', () => {
+  it('a tenant sweep leaves other tenants’ quotations and orphans untouched', async () => {
+    const scope = await newScope();
+    const other = await newScope();
+    const own = await seedVersion(scope);
+    const foreign = await seedVersion(other);
+    const foreignStale = await seedVersion(other, {
+      renderState: 'pending',
+      idleMs: PENDING_STALE_MS + 60_000,
+    });
+    const foreignOwner = await seedVersion(other, { renderState: 'pending', idleMs: 0 });
+    const foreignOrphan = await createOrphan(
+      other,
+      foreignOwner.versionId,
+      ORPHAN_AFTER_MS + 60_000,
+    );
+
+    const result = await sweeper.sweep(scope.tenantId);
+
+    expect(result).toMatchObject({ rendered: 1, failed: 0, orphansRemoved: 0 });
+    expect((await versionRow(own.versionId)).render_state).toBe('rendered');
+    expect((await versionRow(foreign.versionId)).render_state).toBe('none');
+    expect(await versionRow(foreignStale.versionId)).toMatchObject({
+      render_state: 'pending',
+      render_attempts: 0,
+    });
+    expect(
+      first(
+        (await documentRows(foreignOwner.versionId)).filter((d) => d.document_id === foreignOrphan),
+      ).removed_at,
+    ).toBeNull();
+  });
+
   it('picks approved versions that need a render and nothing else', async () => {
     const scope = await newScope();
     const fresh = await seedVersion(scope);
