@@ -1579,19 +1579,51 @@ describe('a template memo routes through exactly the people the author named', (
     expect([Number(row.amount), Number(row.amountNpr), Number(row.fxRate)]).toEqual([0, 0, 1]);
   });
 
-  it('shows a preview that equals the submitted route', async () => {
+  it('shows the submitted route in previews, hiding resolved people from a reader who cannot act', async () => {
     const { id } = await createTemplateMemo([ops.a, ops.b], ops.c);
-    const preview = RoutePlanSchema.parse((await routeOf(id)).body);
-    expect(preview.blocked).toBe(false);
-    const { requestId } = (await submitMemo(id)).body as { requestId: string };
+    const salesResponse = await routeOf(id);
+    expect(salesResponse.status).toBe(200);
+    const salesPreview = RoutePlanSchema.parse(salesResponse.body);
+    expect(salesPreview.blocked).toBe(false);
+    for (const step of salesPreview.steps) {
+      expect(step).not.toHaveProperty('userId');
+      expect(step.eligibleUserIds).toEqual([]);
+    }
+
+    const submitted = await submitMemo(id);
+    expect(submitted.status).toBe(200);
+    const { requestId } = submitted.body as { requestId: string };
     const steps = await stepRows(requestId);
-    const shape = (s: {
-      seq: number;
-      kind: string;
-      userId?: string | null | undefined;
-      reason: string;
-    }) => ({ seq: s.seq, kind: s.kind, userId: s.userId ?? null, reason: s.reason });
-    expect(preview.steps.map(shape)).toEqual(steps.map(shape));
+    const shape = (s: { seq: number; kind: string; reason: string }) => ({
+      seq: s.seq,
+      kind: s.kind,
+      reason: s.reason,
+    });
+    expect(salesPreview.steps.map(shape)).toEqual(steps.map(shape));
+
+    // Preview needs memo.update, which is owner-scoped. The Founder previews a separate memo
+    // with the same signers, then submits it as its owner.
+    as(U.founder, 'founder');
+    const founderMemo = await createTemplateMemo([ops.a, ops.b], ops.c);
+    const founderResponse = await routeOf(founderMemo.id);
+    expect(founderResponse.status).toBe(200);
+    const founderPreview = RoutePlanSchema.parse(founderResponse.body);
+    expect(founderPreview.blocked).toBe(false);
+    expect(founderPreview.steps.map((step) => step.eligibleUserIds)).toEqual([
+      [ops.a],
+      [ops.b],
+      [ops.c],
+    ]);
+    const founderSubmitted = await submitMemo(founderMemo.id);
+    expect(founderSubmitted.status).toBe(200);
+    const founderSteps = await stepRows((founderSubmitted.body as { requestId: string }).requestId);
+    const fullShape = (
+      s: Parameters<typeof shape>[0] & { userId?: string | null | undefined },
+    ) => ({
+      ...shape(s),
+      userId: s.userId ?? null,
+    });
+    expect(founderPreview.steps.map(fullShape)).toEqual(founderSteps.map(fullShape));
   });
 
   it('refuses to submit when the author who owns the memo is named as a signer', async () => {

@@ -303,6 +303,18 @@ describe('ApprovalsController', () => {
     }
   });
 
+  it('refuses a version above the largest stored version number with 400', async () => {
+    const { controller, service } = approvalsController();
+    await controller.preview({ documentType: 'test_memo', facts: {}, version: 2147483647 });
+    expect(service.previewRoute).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ version: 2147483647 }),
+    );
+    expect(() =>
+      controller.preview({ documentType: 'test_memo', facts: {}, version: 2147483648 }),
+    ).toThrow(BadRequestException);
+  });
+
   it('delegates inbox, get and reroute', async () => {
     const { controller, service } = approvalsController();
     await controller.inbox({}, res());
@@ -390,6 +402,7 @@ describe('admin controllers', () => {
     createWorkflow: vi.fn(() => Promise.resolve({})),
     addVersion: vi.fn(() => Promise.resolve({})),
     publish: vi.fn(() => Promise.resolve({})),
+    restoreVersion: vi.fn(() => Promise.resolve({})),
     listGroups: vi.fn(() => Promise.resolve([])),
     createGroup: vi.fn(() => Promise.resolve({ id: ID })),
     deleteGroup: vi.fn(() => Promise.resolve(undefined)),
@@ -422,6 +435,15 @@ describe('admin controllers', () => {
     );
     expect(Reflect.getMetadata(CAN_KEY, AdminWorkflowsController.prototype.publish)).toBe(
       'approvals.definitions.publish',
+    );
+  });
+
+  it('passes the restore route on with the version number', async () => {
+    const c = new AdminWorkflowsController(admin as never, {} as never, {} as never);
+    await c.restore('test_memo', 1);
+    expect(admin.restoreVersion).toHaveBeenCalledWith('test_memo', 1);
+    expect(Reflect.getMetadata(CAN_KEY, AdminWorkflowsController.prototype.restore)).toBe(
+      'approvals.definitions.write',
     );
   });
 

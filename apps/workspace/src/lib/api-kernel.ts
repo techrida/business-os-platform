@@ -215,6 +215,19 @@ export function actOnApproval(
   );
 }
 
+/** `POST /v1/approvals/preview`: the route a document would take, with each step's reason; `version` tries a saved draft or published version. */
+export function previewRoute(
+  session: Session,
+  input: {
+    documentType: string;
+    facts: Record<string, unknown>;
+    sodUserIds?: string[];
+    version?: number | undefined;
+  },
+): Promise<RoutePlan> {
+  return call(session, '/v1/approvals/preview', RoutePlanSchema, json('POST', input));
+}
+
 // ---------------------------------------------------------------------------------------------
 // Test memos
 // ---------------------------------------------------------------------------------------------
