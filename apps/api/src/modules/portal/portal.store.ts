@@ -300,6 +300,7 @@ export class DrizzlePortalQuotationStore implements PortalQuotationStore {
           exclusions: quotationVersions.exclusions,
           termsAndConditions: quotationVersions.termsAndConditions,
           deliveryTimeline: quotationVersions.deliveryTimeline,
+          billingMode: quotationVersions.billingMode,
           paymentSchedule: quotationVersions.paymentSchedule,
           subtotal: quotationVersions.subtotal,
           discountAmount: quotationVersions.discountAmount,

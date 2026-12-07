@@ -323,14 +323,17 @@ function contentChecks(c: ContentChecks, ctx: z.RefinementCtx): void {
   }
   // A T&M order's schedule is its one time budget line, so a T&M quotation carries no milestones the order ignores.
   if (
-    c.billingMode === 'time_material' &&
+    (c.billingMode === 'time_material' || c.billingMode === 'recurring') &&
     c.paymentSchedule != null &&
     c.paymentSchedule.length > 0
   ) {
     ctx.addIssue({
       code: 'custom',
       path: ['paymentSchedule'],
-      message: 'a time and materials quotation has no payment milestones',
+      message:
+        c.billingMode === 'recurring'
+          ? 'a recurring quotation has no payment milestones'
+          : 'a time and materials quotation has no payment milestones',
     });
   }
   // P7 C21: a recurring version carries its recurrence box, and only a recurring version does.
