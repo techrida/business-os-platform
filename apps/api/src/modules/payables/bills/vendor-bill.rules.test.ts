@@ -96,6 +96,14 @@ describe('matchLine (check 6, AD6 defaults)', () => {
     expect(matchLine({ ...f, billVat: '1300.01' }, DEFAULT_MATCH_TOLERANCE).taxWithin).toBe(false);
     expect(matchLine({ ...f, poRateBp: 0 }, DEFAULT_MATCH_TOLERANCE).taxWithin).toBe(false);
   });
+  it('passes the tax tolerance through to the match', () => {
+    const f = facts();
+    expect(
+      matchLine({ ...f, billVat: '1300.01' }, { ...DEFAULT_MATCH_TOLERANCE, taxNpr: '0.01' })
+        .taxWithin,
+    ).toBe(true);
+    expect(matchLine({ ...f, billVat: '1300.01' }, DEFAULT_MATCH_TOLERANCE).taxWithin).toBe(false);
+  });
 });
 
 describe('status moves', () => {

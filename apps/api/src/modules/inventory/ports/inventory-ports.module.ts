@@ -2,11 +2,14 @@
 // catalogue, reorder) injects a port without importing this module. A unit that ships a real adapter replaces only
 // its own provider line here (named exception, section 16 of plan/units/S00.md).
 // WorkerModule imports this module, so `imports` may hold only controller-free core modules, never an HTTP module.
-import { Global, Module } from '@nestjs/common';
+import { forwardRef, Global, Module } from '@nestjs/common';
 
-import { NoopSerialRegisterAdapter } from './noop-serial-register.adapter';
-import { NoopStockAvailabilityAdapter } from './noop-stock-availability.adapter';
-import { NoopStockPostingAdapter } from './noop-stock-posting.adapter';
+import { AvailabilityCoreModule } from '../stock/read/availability.core.module';
+import { StockAvailabilityAdapter } from '../stock/read/stock-availability.adapter';
+import { SerialRegisterService } from '../stock/serials/serial-register.service';
+import { SerialsCoreModule } from '../stock/serials/serials.core.module';
+import { StockModule } from '../stock/stock.module';
+import { LedgerStockPostingAdapter } from '../stock/stock-posting.adapter';
 import { NoopStockReceivingAdapter } from './noop-stock-receiving.adapter';
 import { SERIAL_REGISTER_PORT } from './serial-register.port';
 import { STOCK_AVAILABILITY_PORT } from './stock-availability.port';
@@ -15,11 +18,12 @@ import { STOCK_RECEIVING_PORT } from './stock-receiving.port';
 
 @Global()
 @Module({
+  imports: [forwardRef(() => StockModule), AvailabilityCoreModule, SerialsCoreModule],
   providers: [
     { provide: STOCK_RECEIVING_PORT, useClass: NoopStockReceivingAdapter },
-    { provide: STOCK_POSTING_PORT, useClass: NoopStockPostingAdapter },
-    { provide: SERIAL_REGISTER_PORT, useClass: NoopSerialRegisterAdapter },
-    { provide: STOCK_AVAILABILITY_PORT, useClass: NoopStockAvailabilityAdapter },
+    { provide: STOCK_POSTING_PORT, useExisting: LedgerStockPostingAdapter },
+    { provide: SERIAL_REGISTER_PORT, useExisting: SerialRegisterService },
+    { provide: STOCK_AVAILABILITY_PORT, useExisting: StockAvailabilityAdapter },
   ],
   exports: [
     STOCK_RECEIVING_PORT,

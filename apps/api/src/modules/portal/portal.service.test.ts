@@ -79,6 +79,7 @@ function sourceOf(s: Seed): PortalViewSource {
   return {
     version: {
       id: s.versionId,
+      billingMode: 'schedule',
       revisionNo: s.revisionNo,
       status: s.status,
       rejectionSource: s.rejectionSource ?? null,
@@ -214,6 +215,7 @@ function fakeStore(seeds: Seed[]) {
             },
       );
     }),
+    loadEvidenceFiles: () => Promise.resolve([]),
   };
   return store;
 }

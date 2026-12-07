@@ -143,10 +143,15 @@ it('GET handlers only open unlocked transactions outside the first-use lost-reas
       if (!ts.isCallExpression(node)) return;
       const target = checker.getResolvedSignature(node)?.declaration;
       if (!target || !ts.isFunctionLike(target)) return;
-      if (
-        target.name?.getText() !== 'withTx' ||
-        !target.getSourceFile().fileName.endsWith('/db/tx.ts')
-      ) {
+      const targetFile = target.getSourceFile().fileName;
+      // TenantRunner.runInTenant forwards its options to withTx, so its caller makes the choice.
+      const optionsAt =
+        target.name?.getText() === 'withTx' && targetFile.endsWith('/db/tx.ts')
+          ? 4
+          : target.name?.getText() === 'runInTenant' && targetFile.endsWith('/db/db.module.ts')
+            ? 3
+            : undefined;
+      if (optionsAt === undefined) {
         follow(target);
         return;
       }
@@ -157,7 +162,7 @@ it('GET handlers only open unlocked transactions outside the first-use lost-reas
       ) {
         return;
       }
-      const options = node.arguments[4];
+      const options = node.arguments[optionsAt];
       const readOnly =
         options?.getText() === 'READ_ONLY' ||
         (options &&

@@ -2,7 +2,7 @@
 
 import { validateSalesLines } from '@/lib/sales-line-validation';
 import type { SalesLineOptions } from '@bos/contracts';
-import type { TermPreset } from '@bos/contracts';
+import type { TermPreset, TermsDeviation } from '@bos/contracts';
 import { Dec, formatMoney } from '@bos/locale';
 import { unstable_rethrow, useRouter } from 'next/navigation';
 import {
@@ -35,7 +35,9 @@ import { ApprovalPanel, ApprovalSteps } from './approval-panel';
 import type { FailureKind } from './failure';
 import { leaveAction } from './leave-link';
 import { LinesSection } from './lines-section';
+import { NonStandardTermsBox } from './non-standard-terms-box';
 import {
+  billedMilestones,
   currencyChoiceText,
   currencyProblem,
   newMilestone,
@@ -189,6 +191,7 @@ export function QuoteBuilder({
   enabledCurrencies,
   idempotencyKey,
   savedNotice = false,
+  termsDeviation = null,
 }: {
   target: BuilderTarget;
   classificationEligible?: boolean | undefined;
@@ -223,6 +226,8 @@ export function QuoteBuilder({
   /** Made once per page render on the server; the actions hand back the key the next try uses. */
   idempotencyKey: string;
   savedNotice?: boolean;
+  /** C09: what the server detected on the saved draft's terms; null when nothing (or a new quotation). */
+  termsDeviation?: TermsDeviation | null;
 }) {
   const router = useRouter();
   const [values, setValues] = useState<BuilderValues>(initial);
@@ -325,10 +330,13 @@ export function QuoteBuilder({
 
   const previewKey = JSON.stringify([
     attempt,
+    // A save can change the terms deviation the server stored, which feeds the route.
+    rowVersion,
     pricedIssueDate,
     values.issueDate,
     values.currency,
     values.supplyType,
+    values.nonStandardTerms,
     values.discountMode,
     // Blur pads `100` to `100.00`; the same amount must not look like a new price request.
     values.discountValue.includes('.')
@@ -512,13 +520,13 @@ export function QuoteBuilder({
   }
 
   function checkSchedule() {
-    const problem = scheduleMessage(scheduleState(values.schedule));
+    const problem = scheduleMessage(scheduleState(billedMilestones(values)));
     if (problem) {
       setScheduleAttempted(true);
       toast.error(problem, { id: 'quotation-schedule-error' });
       return false;
     }
-    if (hasAmountError) {
+    if (hasAmountError && values.billingMode === 'schedule') {
       toast.error('Correct the milestone amount before continuing.', {
         id: 'quotation-schedule-error',
       });
@@ -536,8 +544,16 @@ export function QuoteBuilder({
     return true;
   }
 
+  /** C09: a ticked box needs its note; the API refuses it with 400 non_standard_terms_note_required. */
+  function nonStandardNoteMissing() {
+    if (!values.nonStandardTerms || values.nonStandardTermsNote.trim() !== '') return false;
+    setErrors({ nonStandardTermsNote: 'Write what is different.' });
+    return true;
+  }
+
   async function save() {
     if (supplyTypeMissing()) return;
+    if (nonStandardNoteMissing()) return;
     const classificationErrors = validateSalesLines(values.lines, values.supplyType, options);
     if (Object.keys(classificationErrors).length) {
       setErrors(classificationErrors);
@@ -593,6 +609,7 @@ export function QuoteBuilder({
   }
 
   async function submit() {
+    if (nonStandardNoteMissing()) return;
     if (target.mode !== 'edit' || busy) return;
     setBusy('submit');
     setStale(false);
@@ -994,6 +1011,10 @@ export function QuoteBuilder({
               </Field>
             </div>
             <ScheduleSection
+              billingMode={values.billingMode}
+              onBillingModeChange={set('billingMode')}
+              recurrence={values.recurrence}
+              onRecurrenceChange={(recurrence) => edit((v) => ({ ...v, recurrence }))}
               milestones={values.schedule}
               currency={values.currency}
               total={pricedTotal}
@@ -1139,6 +1160,15 @@ export function QuoteBuilder({
                 />
               )}
             </Field>
+            <NonStandardTermsBox
+              checked={values.nonStandardTerms}
+              note={values.nonStandardTermsNote}
+              onCheckedChange={set('nonStandardTerms')}
+              onNoteChange={set('nonStandardTermsNote')}
+              deviation={termsDeviation ?? null}
+              noteError={errors['nonStandardTermsNote']}
+              disabled={busy !== null}
+            />
           </div>
         </Panel>
 

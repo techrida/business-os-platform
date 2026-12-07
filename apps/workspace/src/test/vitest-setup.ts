@@ -14,6 +14,10 @@ vi.mock('next/navigation', async (importOriginal) => ({
   }),
 }));
 
+// Every upload control warms the virus scanner when it mounts (X-C11): one POST to /api/documents/scanner/warm. Tests
+// that count a component's own requests would see it, so it is off here; use-scanner-warm.test.tsx tests the real hook.
+vi.mock('@/components/ui/use-scanner-warm', () => ({ useScannerWarm: () => undefined }));
+
 // jsdom does not implement layout geometry on Range/Text/Element. ProseMirror/Tiptap calls
 // getClientRects() and getBoundingClientRect() on Range, Text, and Element nodes when
 // scrolling selections into view; stubbing missing methods keeps jsdom tests from throwing

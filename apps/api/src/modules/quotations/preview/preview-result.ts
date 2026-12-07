@@ -1,9 +1,16 @@
 // The pure part of the quotation preview: the request body becomes a PricingInput, and the priced version becomes the
 // PreviewResult of @bos/contracts (the shape the workspace parses). No database and no clock, so unit tests feed it
 // the real priceQuotation output. Serves the NFR "amounts are exact": every figure stays the string pricing made.
-import type { NprSnapshot, PreviewResult, QuotationPreviewBody, RoutePlan } from '@bos/contracts';
+import type {
+  NprSnapshot,
+  PreviewResult,
+  QuotationPreviewBody,
+  RoutePlan,
+  TermsDeviation,
+} from '@bos/contracts';
 
 import type { PricedVersion, PricingInput, QuoteFacts } from '../pricing/pricing.types';
+import { nonStandardTermsFact } from '../pricing/terms-deviation';
 
 /**
  * The body the workspace sends carries currency, lines and the discount, and no issue date. A body without a
@@ -28,20 +35,41 @@ export function toPricingInput(body: QuotationPreviewBody, issueDate: string): P
   };
 }
 
+/** A `type`, not an `interface`, so it fits the `Record<string, unknown>` facts of ApprovalsService.preview. */
+export type QuotationApprovalFacts = {
+  amountNpr: string;
+  effectiveDiscountPct: string;
+  discountApprovalRequired: boolean;
+  discountAmountNpr: string;
+  marginPct: string | null;
+  marginKnown: boolean;
+  nonStandardTerms: boolean;
+};
+
 /**
  * The facts the approval workflow rules read, as the router compares them (decimal.js on strings, never floats):
  * `amountNpr` (D02, the grand total in NPR, strict greater-than) and `effectiveDiscountPct` unrounded, plus the exact
  * strictly-above-12% flag, so a rule never depends on the rounded 4-decimal text.
+ * C09 adds `discountAmountNpr` (the NPR discount), `marginPct` (4 dp, as stored and shown), `marginKnown` and
+ * `nonStandardTerms` (ticked, or a detected deviation). A margin below -999.9999 is every cost known and the worst
+ * margin, so it reads as '-1000' and any floor fires. `evaluate` throws on a null fact
+ * (apps/api/src/modules/approvals/conditions.ts), so a margin rule must be written
+ * `{ all: [{ field: 'marginKnown', op: 'eq', value: true }, { field: 'marginPct', op: 'lt', value: '<floor>' }] }`.
  */
-export function approvalFactsOf(facts: QuoteFacts): {
-  amountNpr: string;
-  effectiveDiscountPct: string;
-  discountApprovalRequired: boolean;
-} {
+export function approvalFactsOf(
+  facts: QuoteFacts,
+  terms: { nonStandardTerms: boolean; termsDeviation: TermsDeviation | null },
+): QuotationApprovalFacts {
+  const margin = facts.marginOutOfRange
+    ? { marginPct: '-1000', marginKnown: true }
+    : { marginPct: facts.marginPct, marginKnown: facts.marginPct !== null };
   return {
     amountNpr: facts.amountNpr,
     effectiveDiscountPct: facts.effectiveDiscountPct,
     discountApprovalRequired: facts.discountApprovalRequired,
+    discountAmountNpr: facts.nprDiscountAmount,
+    ...margin,
+    nonStandardTerms: nonStandardTermsFact(terms.nonStandardTerms, terms.termsDeviation),
   };
 }
 

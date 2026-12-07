@@ -87,6 +87,13 @@ describe('NotifyService.nudge', () => {
   });
 });
 
+/** An insert result that can be awaited as is or read back with `.returning()` (X-C17 reads the bell row's id). */
+function withReturning() {
+  return Object.assign(Promise.resolve(), {
+    returning: () => Promise.resolve([{ id: 'notification-1' }]),
+  });
+}
+
 describe('NotifyService.notifyUser email links', () => {
   /** A transaction that answers the scope query and records what the outbox insert receives. */
   function fakeTx() {
@@ -102,7 +109,8 @@ describe('NotifyService.notifyUser email links', () => {
         return {
           values: (row: Record<string, unknown>) => {
             if (isOutbox) outboxRows.push(row);
-            return { onConflictDoNothing: () => Promise.resolve() };
+            // The bell insert reads back the new row's id (X-C17: only a new row announces a badge change).
+            return { onConflictDoNothing: () => withReturning() };
           },
         };
       }),
@@ -241,7 +249,7 @@ describe('NotifyService: the signing code never reaches the outbox (C00, LEAD-RU
       insert: vi.fn((table: unknown) => {
         inserts.push(table);
         return {
-          values: () => ({ onConflictDoNothing: () => Promise.resolve() }),
+          values: () => ({ onConflictDoNothing: () => withReturning() }),
         };
       }),
     };

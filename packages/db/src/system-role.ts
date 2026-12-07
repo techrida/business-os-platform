@@ -1,7 +1,7 @@
 // The read-only role `bos_system`: it skips row-level security and may only read the few tables a cross-tenant
 // lookup needs (which tenant a sign-in belongs to, which tenants have work). infra/postgres/provision-system-role.sh
-// grants exactly SYSTEM_ROLE_SELECT_TABLES; probeSystemRole proves the role on the connection the app will use, and
-// the migrate entry runs it before any tenant-policy migration.
+// grants exactly SYSTEM_ROLE_SELECT_TABLES and the columns of SYSTEM_ROLE_SELECT_COLUMNS; probeSystemRole proves the
+// role on the connection the app will use, and the migrate entry runs it before any tenant-policy migration.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,8 +20,17 @@ export const SYSTEM_ROLE_SELECT_TABLES: readonly string[] = [
   'app.idp_orgs',
   'app.users',
   'app.outbox',
-  'app.document_versions',
 ];
+
+/**
+ * Tables bos_system reads only some columns of: name to the columns (RESOLUTIONS-R3 R-09). The signed download link
+ * (DocumentsService.openDownload) finds the tenant of a version by its id and needs nothing else.
+ */
+export const SYSTEM_ROLE_SELECT_COLUMNS: Readonly<Record<string, readonly string[]>> = {
+  'app.document_versions': ['id', 'tenant_id'],
+  // The inbound route finds which tenant and entity own a connection (InboundOwnerLookup, X-S06).
+  'app.integration_connections': ['id', 'tenant_id', 'organization_id', 'adapter_key'],
+};
 
 export type SystemRoleCheck =
   'connect' | 'select_grants' | 'bypass_rls' | 'write_refused' | 'no_extra_grant';
@@ -100,6 +109,22 @@ async function checkSelectGrants(system: Queryable, failures: Failure[]): Promis
       failures.push({ check: 'select_grants', detail: `${name}: SELECT is missing` });
     }
   }
+  for (const [name, columns] of Object.entries(SYSTEM_ROLE_SELECT_COLUMNS)) {
+    const { rows } = await system.query<{ present: boolean }>(
+      'SELECT to_regclass($1) IS NOT NULL AS present',
+      [name],
+    );
+    if (!rows[0]!.present) continue;
+    for (const column of columns) {
+      const granted = await system.query<{ granted: boolean }>(
+        `SELECT has_column_privilege(current_user, $1, $2, 'SELECT') AS granted`,
+        [name, column],
+      );
+      if (!granted.rows[0]!.granted) {
+        failures.push({ check: 'select_grants', detail: `${name}.${column}: SELECT is missing` });
+      }
+    }
+  }
 }
 
 async function checkNoExtraGrant(owner: Queryable, failures: Failure[]): Promise<void> {
@@ -141,9 +166,17 @@ async function checkNoExtraGrant(owner: Queryable, failures: Failure[]): Promise
       failures.push({ check: 'no_extra_grant', detail: `${row.name}: SELECT is not on the list` });
     }
   }
-  // Column grants (pg_attribute.attacl) are never on the list: the role reads whole lookup tables, and writes nothing.
-  const columns = await owner.query<{ name: string; privilege: string; via: string }>(
-    `SELECT n.nspname || '.' || c.relname || '.' || a.attname AS name, x.privilege_type AS privilege,
+  // Column grants (pg_attribute.attacl): only a SELECT on a column of SYSTEM_ROLE_SELECT_COLUMNS, made to bos_system
+  // itself, is on the list (R-09). Every other column privilege, and any made to PUBLIC, is reported.
+  const columns = await owner.query<{
+    relation: string;
+    column_name: string;
+    name: string;
+    privilege: string;
+    via: string;
+  }>(
+    `SELECT n.nspname || '.' || c.relname AS relation, a.attname AS column_name,
+            n.nspname || '.' || c.relname || '.' || a.attname AS name, x.privilege_type AS privilege,
             CASE WHEN x.grantee = 0 THEN ' (to PUBLIC)' ELSE '' END AS via
        FROM pg_attribute a
        JOIN pg_class c ON c.oid = a.attrelid
@@ -157,6 +190,11 @@ async function checkNoExtraGrant(owner: Queryable, failures: Failure[]): Promise
     [GRANT_SCHEMAS, SYSTEM_ROLE_NAME, TENANT_DATA_SCHEMAS],
   );
   for (const row of columns.rows) {
+    const listed =
+      row.via === '' &&
+      row.privilege === 'SELECT' &&
+      (SYSTEM_ROLE_SELECT_COLUMNS[row.relation] ?? []).includes(row.column_name);
+    if (listed) continue;
     failures.push({
       check: 'no_extra_grant',
       detail: `${row.name}: column privilege ${row.privilege}${row.via}`,

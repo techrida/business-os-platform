@@ -50,6 +50,7 @@ export type CustomerViewVersion = Pick<
   | 'exclusions'
   | 'termsAndConditions'
   | 'deliveryTimeline'
+  | 'billingMode'
   | 'paymentSchedule'
   | 'subtotal'
   | 'discountAmount'
@@ -168,7 +169,9 @@ export function toCustomerQuotationView(
   // The same split the staff API makes (D36), so the portal and the PDF never differ from the workspace.
   const schedule = paymentScheduleAmounts(
     version.total,
-    PaymentMilestoneSchema.array().parse(version.paymentSchedule),
+    version.billingMode === 'recurring'
+      ? []
+      : PaymentMilestoneSchema.array().parse(version.paymentSchedule),
   );
 
   const file =

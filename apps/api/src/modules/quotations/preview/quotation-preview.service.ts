@@ -13,6 +13,8 @@ import {
   type Permission,
   type PreviewResult,
   type QuotationPreviewBody,
+  type TermsDeviation,
+  TermsDeviationSchema,
 } from '@bos/contracts';
 import { idpOrgs, quotations, quotationVersions, scoped, userEntities, users } from '@bos/db';
 import {
@@ -28,6 +30,8 @@ import { AuthzService } from '../../../platform/authz/authz.service';
 import { type ResourceRef } from '../../../platform/authz/can';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { withTx, type TxScope, READ_ONLY } from '../../../platform/db/tx';
+import { RecordEditors } from '../../../platform/sod/record-editors';
+import { soleFounderOf, withoutSoleFounder } from '../../../platform/sod/sole-founder';
 import { selectableUser } from '../../../platform/users/selectable';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { QUOTATION_OWNER_TYPE } from '../quotation-owner.policy';
@@ -43,6 +47,8 @@ interface VersionHead {
   status: typeof quotationVersions.$inferSelect.status;
   issueDate: string;
   ref: ResourceRef;
+  nonStandardTerms: boolean;
+  termsDeviation: TermsDeviation | null;
 }
 
 /**
@@ -85,7 +91,7 @@ export class QuotationPreviewService {
   ): Promise<PreviewResult> {
     const { scope, actor, principal } = this.caller.current();
 
-    const { priced, sodUserIds } = await withTx(
+    const { priced, head, sodUserIds } = await withTx(
       this.db,
       scope,
       actor,
@@ -103,17 +109,27 @@ export class QuotationPreviewService {
           scope,
           toPricingInput(body, head.issueDate),
         );
-        const people = [head.ref.ownerUserId, principal.userId];
+        const editors = await RecordEditors.userIds(tx, scope, 'quotation_version', versionId);
+        const people = withoutSoleFounder(
+          [head.ref.ownerUserId, principal.userId, ...editors].filter(
+            (id): id is string => typeof id === 'string',
+          ),
+          await soleFounderOf(tx, scope),
+        );
         return {
           priced,
-          sodUserIds: [...new Set(people.filter((id): id is string => typeof id === 'string'))],
+          head,
+          sodUserIds: [...new Set(people)],
         };
       },
       READ_ONLY,
     );
 
     // Read after the pricing transaction, on the committed workflow; it writes nothing either.
-    const facts = approvalFactsOf(priced.facts);
+    const facts = approvalFactsOf(priced.facts, {
+      nonStandardTerms: body.nonStandardTerms ?? head.nonStandardTerms,
+      termsDeviation: head.termsDeviation,
+    });
     const route = await this.approvals.preview(scope, QUOTATION_OWNER_TYPE, facts, sodUserIds);
     // Who the author may name for the first step of THIS quotation (never the author or the caller). Not
     // redacted like the route: choosing one is the point. A lookup failure leaves the choice out.
@@ -229,6 +245,8 @@ export class QuotationPreviewService {
       .select({
         status: quotationVersions.status,
         issueDate: quotationVersions.issueDate,
+        nonStandardTerms: quotationVersions.nonStandardTerms,
+        termsDeviation: quotationVersions.termsDeviation,
         tenantId: quotationVersions.tenantId,
         organizationId: quotationVersions.organizationId,
         ownerUserId: quotations.ownerUserId,
@@ -252,7 +270,13 @@ export class QuotationPreviewService {
       )
       .limit(1);
     if (row === undefined) throw notFound();
-    return { status: row.status, issueDate: row.issueDate, ref: quotationRef(row) };
+    return {
+      status: row.status,
+      issueDate: row.issueDate,
+      ref: quotationRef(row),
+      nonStandardTerms: row.nonStandardTerms,
+      termsDeviation: TermsDeviationSchema.nullable().parse(row.termsDeviation),
+    };
   }
 
   /**

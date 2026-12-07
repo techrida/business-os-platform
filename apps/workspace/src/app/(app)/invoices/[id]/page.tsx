@@ -10,7 +10,9 @@ import { Badge } from '@/components/ui/badge';
 import { LinkButton } from '@/components/ui/button';
 import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
 import { FactList, Panel, type Fact } from '@/components/ui/panel';
+import { RecordComments } from '@/components/ui/record-comments/record-comments';
 import { getInvoice } from '@/lib/api-billing';
+import { invoiceRemindersOf } from '@/lib/api-receivables';
 import { failureOf } from '@/lib/api-kernel';
 import { listTaxCodes } from '@/lib/api-tax-codes';
 import { requireStaffSession } from '@/lib/bff';
@@ -32,7 +34,10 @@ import { PromiseCard } from '../_components/promise-card';
 import { invoiceGates, recordPaymentHref } from '../_lib/gates';
 import { approvalWords, kindMeta } from '../_lib/meta';
 import { settlementMeta } from '../../receivables/_lib/settlement';
+import { HoldCard } from './hold-card';
+import { invoiceHoldsOf } from './holds-api';
 import { invoicePromisesOf } from './promises-api';
+import { RemindersCard } from './reminders-card';
 
 export const metadata: Metadata = { title: 'Invoice · Business OS' };
 export const dynamic = 'force-dynamic';
@@ -204,12 +209,14 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
   const kind = kindMeta(invoice.kind).label;
   // Only a debit note needs the tax codes, and only the people who may write one are shown the button.
   // A list that fails to load degrades the dialog (it says so); it never fails the page.
-  const [options, taxCodes, approval, promises] = await Promise.all([
+  const [options, taxCodes, approval, promises, holds, reminders] = await Promise.all([
     gates.notes ? listSalesLineOptions(session).catch(() => null) : null,
     gates.notes ? listTaxCodes(session).catch((): null => null) : Promise.resolve(null),
     // The approval's own read, as this person; a refused or failed read leaves the panel out.
     loadApproval(session, invoice.approvalRequestId),
     invoicePromisesOf(session, invoice, can),
+    invoiceHoldsOf(session, invoice, can),
+    invoiceRemindersOf(session, invoice, can('ar.read')),
   ]);
   const settlement = settlementOf(detail);
   const payment = settlement === null ? null : settlementMeta(settlement.settlement);
@@ -275,12 +282,32 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
       <div className={styles.columns}>
         <div className={styles.detailMain}>
           {/* What can be done on the invoice sits above it; a section the role cannot use is left out, not disabled. */}
-          {promises || gates.notes ? (
+          {promises || holds || reminders || gates.notes ? (
             <div className={styles.actionRow} data-slot="invoice-action-row">
+              {holds ? (
+                <HoldCard
+                  invoiceId={invoice.id}
+                  currency={invoice.currency}
+                  holds={holds}
+                  canManage={can('receivables.hold.manage')}
+                  dateFormat={format.dateFormat}
+                  numberSystems={numberSystems}
+                  reloadHref={path}
+                />
+              ) : null}
               {promises ? (
                 <PromiseCard
                   invoiceId={invoice.id}
                   promises={promises}
+                  dateFormat={format.dateFormat}
+                  reloadHref={path}
+                />
+              ) : null}
+              {reminders ? (
+                <RemindersCard
+                  invoiceId={invoice.id}
+                  reminders={reminders}
+                  canSend={can('receivables.reminder.send')}
                   dateFormat={format.dateFormat}
                   reloadHref={path}
                 />
@@ -338,6 +365,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
           ) : null}
         </div>
       </div>
+      <RecordComments subjectType="invoice" subjectId={id} />
     </Page>
   );
 }

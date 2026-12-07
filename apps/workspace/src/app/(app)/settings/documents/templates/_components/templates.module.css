@@ -1,0 +1,119 @@
+/* Template library and editor. Shared tokens only (src/styles/tokens.css). */
+
+.library,
+.editor,
+.blocks,
+.blockList,
+.blockSet,
+.signature {
+  display: grid;
+  gap: var(--spacing-content-gap);
+  min-width: 0;
+}
+
+.editor {
+  gap: var(--spacing-section);
+}
+
+.badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.muted {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-small);
+}
+
+.section {
+  display: grid;
+  gap: var(--spacing-content-gap);
+}
+
+.sectionTitle {
+  margin: 0;
+  padding: 0;
+  font-size: var(--font-size-h3);
+  font-weight: var(--font-weight-semibold);
+}
+
+.blockList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.block {
+  min-width: 0;
+  padding: var(--spacing-content-gap);
+  border: var(--border-width-thin) solid var(--border-default);
+  border-radius: var(--radius-lg);
+}
+
+.blockSet,
+.signature {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.blockLegend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.bodyRow {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.bodyRow > :first-child {
+  justify-self: stretch;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.blockActions,
+.addRow,
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+
+.fieldList {
+  display: grid;
+  gap: 4px;
+  margin: var(--spacing-content-gap) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fieldOption {
+  display: grid;
+  width: 100%;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.fieldOption:hover,
+.fieldOption:focus-visible {
+  background: var(--button-ghost-bg-hover);
+}

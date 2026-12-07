@@ -37,7 +37,7 @@ export const PEOPLE_NAV: readonly NavEntry[] = [
     href: '/expenses',
     icon: 'receipt',
     permission: 'expense.read',
-    phase: 'later',
+    phase: 'P7',
   },
   {
     id: 'people.my-record',
@@ -46,7 +46,7 @@ export const PEOPLE_NAV: readonly NavEntry[] = [
     label: 'My record',
     href: '/me',
     icon: 'file-text',
-    phase: 'later',
+    phase: 'P7',
   },
   {
     id: 'people.employees',
@@ -86,7 +86,7 @@ export const PEOPLE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/me',
     order: 10,
     permission: 'employee.directory.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.my-record.details',
@@ -95,7 +95,7 @@ export const PEOPLE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/me/profile',
     order: 15,
     permission: 'employee.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.my-record.documents',
@@ -146,7 +146,7 @@ export const PEOPLE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'calendar-days',
     description: 'Weekend days and the holiday list of each year.',
     permission: 'calendar.manage',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.leave-types',
@@ -157,7 +157,7 @@ export const PEOPLE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'bookmark',
     description: 'Leave types, their rules and the leave year.',
     permission: 'leave.config.manage',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.shifts',
@@ -168,7 +168,7 @@ export const PEOPLE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'repeat',
     description: 'Working hours and who works them.',
     permission: 'attendance.config.manage',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.attendance-setup',
@@ -190,7 +190,7 @@ export const PEOPLE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'receipt',
     description: 'Categories, limits and approval bands.',
     permission: 'expense.config.manage',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.performance-templates',
@@ -201,7 +201,7 @@ export const PEOPLE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'layout-template',
     description: 'The questions of a review.',
     permission: 'performance.manage',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.retention',
@@ -212,7 +212,7 @@ export const PEOPLE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'shield-check',
     description: 'How long private data is kept.',
     permission: 'people.retention.manage',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.go-live',
@@ -226,5 +226,14 @@ export const PEOPLE_SETTINGS: readonly SettingsEntry[] = [
     ready: false,
   },
 ];
-export const PEOPLE_QUICK_ACTIONS: readonly QuickActionEntry[] = [];
+export const PEOPLE_QUICK_ACTIONS: readonly QuickActionEntry[] = [
+  {
+    key: 'people.new-expense',
+    label: 'New expense',
+    href: '/expenses/claims/new',
+    icon: 'receipt',
+    permission: 'expense.claim',
+    order: 40,
+  },
+];
 export const PEOPLE_INBOX_TYPES: readonly InboxTypeEntry[] = [];

@@ -27,6 +27,13 @@ const isPersonList = (el: { tag: string; text: string }) =>
   POSTS_PERSON.test(el.text) ||
   (el.tag === 'Combobox' && PERSON_WORD.test(el.text));
 
+// An employee record (employees.id, which may have no login) is chosen with EmployeePicker, never a plain Select
+// or a raw Combobox: a control that posts `employeeId` or `<something>EmployeeId`.
+const POSTS_EMPLOYEE = /\bname=(?:"|'|\{[`'"])[^"'`}$]*(?:employeeId|EmployeeId)["'`]/;
+const EMPLOYEE_ALLOWED: Record<string, string> = {
+  'apps/workspace/src/components/ui/employee-picker.tsx': 'the picker itself wraps the Combobox',
+};
+
 function sources(dir: string): string[] {
   const found: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -63,6 +70,7 @@ export function selectElements(source: string): { tag: string; text: string; lin
 /** Selects that mention a person word without choosing a person, each with the reason. */
 const ALLOWED: Record<string, string> = {
   'apps/workspace/src/components/ui/member-picker.tsx': 'the picker itself wraps the Combobox',
+  'apps/workspace/src/components/ui/employee-picker.tsx': 'the employee picker wraps the Combobox',
 };
 
 const offenders = ['apps/workspace/src', 'apps/portal/src']
@@ -75,6 +83,19 @@ const offenders = ['apps/workspace/src', 'apps/portal/src']
       .map(
         (el) =>
           `${file}:${el.line} renders a person list through <${el.tag}>; use MemberPicker (BOS-UI-001)`,
+      ),
+  );
+
+const employeeOffenders = ['apps/workspace/src', 'apps/portal/src']
+  .flatMap((dir) => sources(join(repo, dir)))
+  .map((file) => relative(repo, file).split(sep).join('/'))
+  .filter((file) => !(file in EMPLOYEE_ALLOWED))
+  .flatMap((file) =>
+    selectElements(readFileSync(join(repo, file), 'utf8'))
+      .filter((el) => POSTS_EMPLOYEE.test(el.text))
+      .map(
+        (el) =>
+          `${file}:${el.line} renders an employee list through <${el.tag}>; use EmployeePicker`,
       ),
   );
 
@@ -104,4 +125,16 @@ it('recognises a person list in a plain Select (the guard fails on the old lead-
   expect(selectElements(fine).filter(isPersonList)).toHaveLength(0);
   const raw = `<Combobox options={headOptions} placeholder="Search people" />`;
   expect(selectElements(raw).filter(isPersonList)).toHaveLength(1);
+});
+
+it('no employee list is rendered through a plain Select or a raw Combobox', () => {
+  expect(employeeOffenders).toEqual([]);
+});
+
+it('recognises a control that posts an employee id', () => {
+  const posts = (source: string) =>
+    selectElements(source).filter((el) => POSTS_EMPLOYEE.test(el.text));
+  expect(posts(`<Select name="employeeId" options={o} />`)).toHaveLength(1);
+  expect(posts(`<Combobox name="managerEmployeeId" options={o} />`)).toHaveLength(1);
+  expect(posts(`<Select name="status" />`)).toHaveLength(0);
 });

@@ -174,7 +174,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   db = drizzle({ client: appPool });
 
   const tenant = await createTenantWithEntity(appPool);
@@ -757,6 +757,19 @@ describe('match (check 6, AD6 defaults from settings)', () => {
     });
   });
 
+  it('matches two partial bills on one PO line and holds a third that bills more than arrived', async () => {
+    const po = await receivedPo('10', '1000.00', '10');
+    const b1 = await billFor(po, '4', '1000.00');
+    expect(b1.status).toBe('matching');
+    expect(b1.matchStatus).toBe('matched');
+    const b2 = await billFor(po, '6', '1000.00');
+    expect(b2.matchStatus).toBe('matched');
+    expect(b2.lines[0]!.match).toMatchObject({ quantityVariance: '0.0000' });
+    const b3 = await billFor(po, '1', '1000.00');
+    expect(b3.status).toBe('variance');
+    expect(b3.lines[0]!.match).toMatchObject({ quantityVariance: '1.0000' });
+  });
+
   it('refuses a match exception whose evidence file the scan found infected (TR-Q12e)', async () => {
     const po = await receivedPo('1', '10000.00', '1');
     const bill = await billFor(po, '1', '11000.00');
@@ -932,6 +945,8 @@ describe('invoice documents', () => {
         db,
         storage,
         {
+          // The scanner is on demand (X-C11): the processor waits for it before scanning.
+          waitUntilReady: () => Promise.resolve(true),
           scan: async (stream: Readable) => {
             for await (const _chunk of stream) {
               /* consume the file */
@@ -1007,6 +1022,8 @@ describe('invoice documents', () => {
         db,
         storage,
         {
+          // The scanner is on demand (X-C11): the processor waits for it before scanning.
+          waitUntilReady: () => Promise.resolve(true),
           scan: async (stream: Readable) => {
             for await (const _chunk of stream) {
               /* consume the file */
@@ -1526,6 +1543,27 @@ describe('purchase order pickers', () => {
     expect(await pickers.billable({ vendorId: po.vendorId, limit: 200 })).toEqual([]);
     as(U.fin, 'finance');
     expect(await pickers.forPaymentRequest({ vendorId: po.vendorId, limit: 200 })).toEqual([]);
+  });
+
+  it('finds an order beyond the limit by its number', async () => {
+    const a = await receivedPo('1', '100.00', '1');
+    const b = await receivedPo('1', '100.00', '1');
+    as(U.acct, 'accountant');
+    const first = await pickers.billable({ limit: 1 });
+    expect(first).toHaveLength(1);
+    // An order outside the first page of one.
+    const target = first[0]!.id === a.id ? b : a;
+    const [row] = await pickers.billable({ vendorId: target.vendorId, limit: 100 });
+    const number = row!.number;
+
+    const found = await pickers.billable({ q: number, limit: 200 });
+    expect(ids(found)).toContain(target.id);
+    // The search runs before the limit: a page of one still finds an order whose number matches.
+    const [one, ...rest] = await pickers.billable({ q: number, limit: 1 });
+    expect(rest).toEqual([]);
+    expect(one?.number.toLowerCase()).toContain(number.toLowerCase());
+    for (const r of found) expect(r.number.toLowerCase()).toContain(number.toLowerCase());
+    expect(await pickers.billable({ q: 'ZZ-NO-SUCH', limit: 200 })).toEqual([]);
   });
 });
 

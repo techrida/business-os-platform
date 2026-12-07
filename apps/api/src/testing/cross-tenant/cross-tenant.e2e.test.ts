@@ -22,7 +22,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { createTwoTenants } from '../../../../../packages/db/src/testing/fixtures';
 import { seedKernelRows } from '../../../../../tools/seed-zitadel/src/db-seed';
-import { startApp, type TestApp } from '../../../test/e2e/support/app';
+import { CLIENT_ID, startApp, type TestApp } from '../../../test/e2e/support/app';
 import { IS_PUBLIC_KEY } from '../../platform/auth/public.decorator';
 import { ANY_AUTHENTICATED_KEY, CAN_KEY } from '../../platform/authz/decorators';
 import type { CrossTenantBuilder, CrossTenantContext } from './builder';
@@ -68,6 +68,8 @@ let routes: RouteInfo[];
 let builders: { file: string; builder: CrossTenantBuilder }[];
 let bearerA: string;
 let bearerB: string;
+/** The ZITADEL user id behind each bearer, so every request can carry a fresh ID token of the same user (step-up). */
+const subOf = new Map<string, string>();
 
 function listRoutes(): RouteInfo[] {
   const discovery = t.app.get(DiscoveryService);
@@ -137,7 +139,15 @@ async function loadBuilders(): Promise<{ file: string; builder: CrossTenantBuild
   return found;
 }
 
-function sendAs(route: SweepRoute, path: string, authorization: string, body: unknown) {
+async function sendAs(route: SweepRoute, path: string, authorization: string, body: unknown) {
+  const sub = subOf.get(authorization);
+  if (sub === undefined) throw new Error('cross-tenant: no user for this bearer');
+  // Minted per request: a long run never sends a stale sign-in.
+  const idToken = await t.issuer.mintIdToken({
+    sub,
+    authTime: Math.floor(Date.now() / 1000) - 10,
+    audience: CLIENT_ID,
+  });
   const http = t.http();
   const req =
     route.method === 'GET'
@@ -149,11 +159,14 @@ function sendAs(route: SweepRoute, path: string, authorization: string, body: un
           : route.method === 'PATCH'
             ? http.patch(path).send(body as object)
             : route.method === 'DELETE'
-              ? http.delete(path)
+              ? http.delete(path).query(body as object)
               : undefined;
   if (req === undefined)
     throw new Error(`cross-tenant suite cannot send ${route.method} yet; extend sendAs()`);
-  return req.set('idempotency-key', randomUUID()).set('authorization', authorization);
+  return await req
+    .set('idempotency-key', randomUUID())
+    .set('authorization', authorization)
+    .set('x-bos-id-token', idToken);
 }
 
 const sweepRoutes = (): SweepRoute[] =>
@@ -241,6 +254,9 @@ beforeAll(async () => {
       { userId: zitadelUserOf(userB), roles: ['founder'] },
     ));
 
+  subOf.set(bearerA, zitadelUserOf(userA));
+  subOf.set(bearerB, zitadelUserOf(userB));
+
   routes = listRoutes();
   builders = await loadBuilders();
 });
@@ -290,6 +306,52 @@ describe('cross-tenant suite', () => {
       expect(me.status, JSON.stringify(me.body)).toBe(200);
       const list = await t.http().get('/v1/admin/departments').set('authorization', bearer);
       expect(list.status, JSON.stringify(list.body)).toBe(200);
+    }
+  });
+
+  it('R-99: an accountant can read a payment request but cannot create, submit or cancel one', async () => {
+    const builder = builders.find((b) => b.builder.families.includes('/v1/payouts'))!.builder;
+    const params = await builder.build(ctx);
+    const { rows } = await ownerPool.query<{ payment_request_id: string }>(
+      'SELECT payment_request_id FROM app.payouts WHERE id = $1',
+      [params.id],
+    );
+    const requestId = rows[0]!.payment_request_id;
+    const path = `/v1/payables/payment-requests/${requestId}`;
+    const staffOf = async (tenant: typeof ctx.tenantA, role: 'accountant' | 'sales') => {
+      const { userId } = await createStaffUser(ownerPool, { ...tenant, roleKeys: [role] });
+      const { rows: users } = await ownerPool.query<{ zitadel_user_id: string }>(
+        'SELECT zitadel_user_id FROM app.users WHERE id = $1',
+        [userId],
+      );
+      const { rows: orgs } = await ownerPool.query<{ zitadel_org_id: string }>(
+        'SELECT zitadel_org_id FROM app.idp_orgs WHERE id = $1',
+        [tenant.idpOrgId],
+      );
+      return (
+        'Bearer ' +
+        (await t.token(
+          { zitadelOrgId: orgs[0]!.zitadel_org_id },
+          { userId: users[0]!.zitadel_user_id, roles: [role] },
+        ))
+      );
+    };
+    const own = await staffOf(ctx.tenantA, 'accountant');
+    const foreign = await staffOf(ctx.tenantB, 'accountant');
+    const unrelated = await staffOf(ctx.tenantA, 'sales');
+    const read = await t.http().get(path).set('authorization', own);
+    expect(read.status, JSON.stringify(read.body)).toBe(200);
+    expect(read.body).toMatchObject({ id: requestId, status: 'approved' });
+    expect((await t.http().get(path).set('authorization', foreign)).status).toBe(404);
+    expect((await t.http().get(path).set('authorization', unrelated)).status).toBe(403);
+    for (const write of ['/v1/payables/payment-requests', `${path}/submit`, `${path}/cancel`]) {
+      const response = await t
+        .http()
+        .post(write)
+        .set('authorization', own)
+        .set('idempotency-key', randomUUID())
+        .send({});
+      expect(response.status, write).toBe(403);
     }
   });
 

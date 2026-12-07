@@ -28,6 +28,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AuditService } from '../../platform/audit/audit.service';
 import type { Principal } from '../../platform/authz/principal';
 import type { Db } from '../../platform/db/db.module';
 import { systemActor, withTx } from '../../platform/db/tx';
@@ -189,7 +190,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 4 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 4 });
   db = drizzle({ client: appPool });
 
   // The tenant with its default entity (scope), a second entity (scopeB) and a staff user with a
@@ -342,6 +343,7 @@ describe('assignment people lookup', () => {
       startsAt: now,
       endsAt: new Date(now.getTime() + 3_600_000),
       documentType: null,
+      reason: 'Covering leave',
     });
     expect(delegation.id).toBeTruthy();
     await admin.revokeDelegation(delegation.id);
@@ -393,6 +395,7 @@ describe('PROD-U31: a hidden user (service user, first-instance admin) and the a
       startsAt: now,
       endsAt: new Date(now.getTime() + 3_600_000),
       documentType: null,
+      reason: 'Covering leave',
     });
     await admin.revokeDelegation(delegation.id);
     await admin.deleteGroup(group.id);
@@ -698,6 +701,7 @@ describe('act', () => {
       startsAt: new Date('2026-11-01T00:00:00Z'),
       endsAt: new Date('2026-11-10T00:00:00Z'),
       documentType: 'test_memo',
+      reason: 'Covering leave',
     });
     const { requestId } = await submit();
     const dto = await act(U.deputy, requestId, { action: 'approve', expectedVersion: 1 });
@@ -1212,6 +1216,7 @@ describe('admin: groups and delegations', () => {
       startsAt: new Date('2026-11-01T00:00:00Z'),
       endsAt: new Date('2026-11-02T00:00:00Z'),
       documentType: null,
+      reason: 'Covering leave',
     };
     expect(() =>
       admin.createDelegation({ fromUserId: U.acc, toUserId: U.acc, ...window }),
@@ -1261,6 +1266,7 @@ describe('P1 review fixes (FIX-A2)', () => {
     startsAt: new Date('2026-11-01T00:00:00Z'),
     endsAt: new Date('2026-11-30T00:00:00Z'),
     documentType: null,
+    reason: 'Covering leave',
   };
 
   it('R2: refuses a direct approver whose token no longer carries the step role', async () => {
@@ -1437,6 +1443,7 @@ describe('P1 review fixes (FIX-A2c)', () => {
   const window = {
     startsAt: new Date('2026-11-01T00:00:00Z'),
     endsAt: new Date('2026-11-30T00:00:00Z'),
+    reason: 'Covering leave',
   };
   // Accountant then finance, with distinctApprovers on and off. Own document types, so the test_memo
   // versions other tests publish do not change these routes.
@@ -1558,6 +1565,43 @@ describe('P1 review fixes (FIX-A2c)', () => {
       await admin.revokeDelegation(viaFin.id);
     }
   });
+  // R-91: this entity has many present members, so no one is its sole Founder and an exemption has lapsed.
+  it.each([
+    ['the exempted preparer', 'first'],
+    ['the other approver', 'second'],
+  ])(
+    'R-91: a lapsed exemption refuses the preparer, and their delegate acts for the other approver (%s delegation %s)',
+    async (_who, order) => {
+      roles.accountant = [U.acc, U.both];
+      me = U.founder;
+      const from = order === 'first' ? [U.acc, U.both] : [U.both, U.acc];
+      const delegations = [];
+      for (const fromUserId of from) {
+        delegations.push(
+          await admin.createDelegation({
+            fromUserId,
+            toUserId: U.deputy,
+            ...window,
+            documentType: 'r12_off',
+          }),
+        );
+      }
+      try {
+        const { requestId } = await submit({
+          documentType: 'r12_off',
+          sodExemptedUserIds: [U.acc],
+        });
+        await expect(
+          act(U.acc, requestId, { action: 'approve', expectedVersion: 1 }),
+        ).rejects.toMatchObject({ status: 403, response: { reason: 'separation_of_duties' } });
+        const dto = await act(U.deputy, requestId, { action: 'approve', expectedVersion: 1 });
+        expect(dto.steps[0]).toMatchObject({ decidedBy: U.deputy, decidedOnBehalfOf: U.both });
+      } finally {
+        me = U.founder;
+        for (const d of delegations) await admin.revokeDelegation(d.id);
+      }
+    },
+  );
 });
 
 describe('ADR 0027: role steps use the roles of the request entity', () => {
@@ -2615,6 +2659,7 @@ describe('inbox count: the badge equals the list total for every kind of approve
       startsAt: new Date('2026-11-01T00:00:00Z'),
       endsAt: new Date('2026-11-10T00:00:00Z'),
       documentType: 'test_memo',
+      reason: 'Covering leave',
     });
     try {
       expect(await deltaAs(U.stranger, () => submit())).toBe(1);
@@ -2991,6 +3036,56 @@ describe('X-W01 draft preview', () => {
     expect(read.warnings).toEqual([MANAGEMENT_WARNING]);
     expect(read.steps.every((s) => s.eligibleUserIds.length === 0)).toBe(true);
   });
+
+  it('names the person of a planned step only to callers who may act', async () => {
+    me = U.founder;
+    resetRoles();
+    const spec = {
+      documentType: 'xw01_named',
+      steps: [{ id: 'named', kind: 'user', user: U.fin, reason: 'Named person' }],
+    };
+    await admin.createWorkflow({ key: 'xw01_named', name: 'Named', spec });
+    await publishSeconded('xw01_named', 1);
+    const both = () =>
+      Promise.all([
+        service.preview(scope, 'xw01_named', {}, [U.requester]),
+        preview({ documentType: 'xw01_named', version: 1 }),
+      ]);
+
+    me = U.requester;
+    grants = new Map<Permission, Scope>([
+      ['approvals.requests.read', 'all'],
+      ['approvals.definitions.read', 'all'],
+    ]);
+    for (const plan of await both()) {
+      expect(plan.steps).toHaveLength(1);
+      expect(plan.steps[0]).not.toHaveProperty('userId');
+      expect(plan.steps[0]?.eligibleUserIds).toEqual([]);
+    }
+
+    grants = allGrants;
+    for (const plan of await both()) expect(plan.steps[0]?.userId).toBe(U.fin);
+  });
+
+  it('plans a stored draft whose user step names no user id as blocked, not a server error', async () => {
+    me = U.founder;
+    resetRoles();
+    const spec = {
+      documentType: 'xw01_bad_user',
+      steps: [{ id: 'named', kind: 'user', user: U.fin, reason: 'Named person' }],
+    };
+    const saved = await admin.createWorkflow({ key: 'xw01_bad_user', name: 'Bad user', spec });
+    // Saved before the write schema checked user ids: the stored text is not a uuid.
+    await withTx(db, scope, systemActor('test-seed'), (tx) =>
+      tx.execute(
+        sql`UPDATE app.workflow_versions SET spec = jsonb_set(spec, '{steps,0,user}', '"not-a-user-id"') WHERE id = ${saved.id}`,
+      ),
+    );
+    const plan = await preview({ documentType: 'xw01_bad_user', version: 1 });
+    expect(plan.blocked).toBe(true);
+    expect(plan.steps[0]?.eligibleUserIds).toEqual([]);
+    expect(plan.warnings?.map((w) => w.stepId)).toEqual(['named']);
+  });
 });
 describe('X-W01 save-time checks', () => {
   const accountantStep = {
@@ -3082,7 +3177,7 @@ describe('X-W01 save-time checks', () => {
     expect(created.warnings).toEqual([]);
   });
 
-  it('a save warns about a user step whose user is not a user id, and still saves', async () => {
+  it('a save refuses a user step whose user is not a user id, and stores nothing', async () => {
     me = U.founder;
     const spec = {
       documentType: 'xw01_save_e',
@@ -3091,9 +3186,15 @@ describe('X-W01 save-time checks', () => {
         { id: 'active', kind: 'user', user: U.fin, reason: 'Active person' },
       ],
     };
-    const created = await checked.createWorkflow({ key: 'xw01_save_e', name: 'Save E', spec });
-    expect(created.version).toBe(1);
-    expect(created.warnings?.map((w) => w.stepId)).toEqual(['typo']);
+    await expect(
+      checked.createWorkflow({ key: 'xw01_save_e', name: 'Save E', spec }),
+    ).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringContaining(
+        'steps.0.user: Choose a person by their user id.',
+      ) as unknown,
+    });
+    expect((await checked.listWorkflows()).some((w) => w.key === 'xw01_save_e')).toBe(false);
   });
 
   it('a looped spec is refused on create and on a new version, and nothing is stored', async () => {
@@ -3133,5 +3234,304 @@ describe('X-W01 save-time checks', () => {
     ).rejects.toMatchObject({ status: 400 });
     const doc = (await admin.listWorkflows()).find((w) => w.key === 'xw01_doc');
     expect(doc?.versions).toHaveLength(2);
+  });
+});
+
+describe('X-W04 groups, delegations and eligible names', () => {
+  const T0 = new Date('2026-11-08T04:00:00Z');
+  const DAY = 86_400_000;
+  const at = (days: number) => new Date(T0.getTime() + days * DAY);
+  let g: { id: string };
+
+  beforeAll(async () => {
+    me = U.founder;
+    g = await admin.createGroup({ key: 'xw04-panel', name: 'X-W04 panel' });
+    await admin.createWorkflow({
+      key: 'xw04_doc',
+      name: 'X-W04 doc',
+      spec: {
+        documentType: 'xw04_doc',
+        steps: [{ id: 'panel', kind: 'group', group: 'xw04-panel', reason: 'Panel approves' }],
+      },
+    });
+    await publishSeconded('xw04_doc', 1);
+    service.registerSubject({ documentType: 'xw04_doc', onDecided });
+  });
+
+  it('G1 a group member counts only inside their window', async () => {
+    me = U.founder;
+    await admin.addMember(g.id, U.mgmt, { validFrom: at(1), validTo: at(3) });
+    const plan = () => service.preview(scope, 'xw04_doc', {}, [U.requester]);
+    now = T0;
+    expect((await plan()).blocked).toBe(true);
+    now = at(1);
+    expect((await plan()).steps[0]!.eligibleUserIds).toEqual([U.mgmt]);
+    now = at(2);
+    expect((await plan()).steps[0]!.eligibleUserIds).toEqual([U.mgmt]);
+    // The end is exclusive.
+    now = at(3);
+    expect((await plan()).blocked).toBe(true);
+  });
+
+  it('G2 a member whose window ends cannot act on a request submitted inside it', async () => {
+    me = U.founder;
+    await admin.addMember(g.id, U.mgmt, { validFrom: null, validTo: at(1) });
+    now = T0;
+    const { requestId, status } = await submit({ documentType: 'xw04_doc' });
+    expect(status).toBe('pending');
+    now = at(2);
+    await expect(
+      act(U.mgmt, requestId, { action: 'approve', expectedVersion: 1 }),
+    ).rejects.toMatchObject({ status: 403, response: { reason: 'out_of_scope' } });
+  });
+
+  it('G3 lists, replaces and validates a member window', async () => {
+    me = U.founder;
+    const h = await admin.createGroup({ key: 'xw04-list', name: 'X-W04 list' });
+    const listed = async () => (await admin.listGroups()).find((group) => group.id === h.id);
+    await admin.addMember(h.id, U.fin, { validFrom: at(1), validTo: null });
+    expect(await listed()).toMatchObject({
+      members: [{ userId: U.fin, validFrom: at(1).toISOString(), validTo: null }],
+      memberUserIds: [U.fin],
+    });
+    // Adding the member again replaces their window: still one row.
+    await admin.addMember(h.id, U.fin);
+    expect(await listed()).toMatchObject({
+      members: [{ userId: U.fin, validFrom: null, validTo: null }],
+      memberUserIds: [U.fin],
+    });
+    expect(() => admin.addMember(h.id, U.fin, { validFrom: at(2), validTo: at(1) })).toThrow(
+      'The membership must end after it starts',
+    );
+    expect(() => admin.addMember(h.id, U.fin, { validFrom: at(1), validTo: at(1) })).toThrow(
+      'The membership must end after it starts',
+    );
+  });
+
+  it('R1 a delegation keeps its reason and lists it', async () => {
+    me = U.founder;
+    const { id } = await admin.createDelegation({
+      fromUserId: U.fin,
+      toUserId: U.deputy,
+      startsAt: T0,
+      endsAt: at(1),
+      documentType: null,
+      reason: 'Annual leave',
+    });
+    try {
+      expect((await admin.listDelegations()).find((d) => d.id === id)).toMatchObject({
+        reason: 'Annual leave',
+      });
+      expect(audit.record).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          action: 'approvals.delegation.create',
+          after: expect.objectContaining({ reason: 'Annual leave' }) as unknown,
+        }),
+      );
+    } finally {
+      await admin.revokeDelegation(id);
+    }
+  });
+
+  it('N1 submit stores the names eligible per step, with how', async () => {
+    me = U.founder;
+    resetRoles();
+    const delegation = await admin.createDelegation({
+      fromUserId: U.acc,
+      toUserId: U.deputy,
+      startsAt: T0,
+      endsAt: at(1),
+      documentType: 'test_memo',
+      reason: 'Annual leave',
+    });
+    try {
+      const { requestId } = await submit();
+      me = U.founder;
+      const dto = await service.get(requestId);
+      const person = (userId: string, via: string): unknown =>
+        expect.objectContaining({ userId, name: expect.any(String) as unknown, via });
+      const snapshot = dto.eligibleSnapshot;
+      expect(snapshot?.capturedAt).toBe(T0.toISOString());
+      // One entry per planned step. In file order test_memo is on version 2 by now ('a new published version affects
+      // only new requests'), which adds a management step after accountant and finance.
+      expect(snapshot?.steps.map((s) => s.seq)).toEqual(dto.steps.map((s) => s.seq));
+      const [first, second, third] = snapshot?.steps ?? [];
+      if (third !== undefined) expect(third.eligible).toEqual([person(U.mgmt, 'role')]);
+      expect(first?.eligible).toHaveLength(3);
+      expect(first?.eligible).toEqual(
+        expect.arrayContaining([
+          person(U.acc, 'role'),
+          person(U.both, 'role'),
+          person(U.deputy, 'delegation'),
+        ]),
+      );
+      expect(second?.eligible).toHaveLength(2);
+      expect(second?.eligible).toEqual(
+        expect.arrayContaining([person(U.fin, 'role'), person(U.both, 'role')]),
+      );
+      for (const step of snapshot?.steps ?? []) {
+        for (const e of step.eligible) expect(e.name.length).toBeGreaterThan(0);
+      }
+      expect(second?.eligible.find((e) => e.userId === U.fin)?.name).toBe('Unnamed user');
+
+      me = U.requester;
+      grants = new Map<Permission, Scope>([['approvals.requests.read', 'all']]);
+      expect((await service.get(requestId)).eligibleSnapshot).toBeNull();
+    } finally {
+      me = U.founder;
+      grants = allGrants;
+      await admin.revokeDelegation(delegation.id);
+    }
+  });
+
+  it('N2 a blocked submit stores its steps with nobody eligible', async () => {
+    me = U.founder;
+    roles.accountant = [];
+    const { requestId, status } = await submit();
+    expect(status).toBe('blocked');
+    const [row] = await db
+      .select({ s: approvalRequests.eligibleSnapshot })
+      .from(approvalRequests)
+      .where(eq(approvalRequests.id, requestId));
+    expect((row?.s as { steps: unknown[] } | null)?.steps[0]).toEqual({ seq: 1, eligible: [] });
+  });
+
+  it('A1 a refused self-approval leaves a lasting audit row', async () => {
+    me = U.founder;
+    // The real audit service: the harness mock keeps a call even when its transaction rolls back.
+    const audited = new ApprovalsService(db, new AuditService(db), notify, users, caller, clock);
+    audited.registerSubject({ documentType: 'test_memo', onDecided });
+    const { requestId } = await submit({ requesterUserId: U.acc, sodUserIds: [U.acc] });
+    me = U.acc;
+    await expect(
+      audited.act(requestId, { action: 'approve', expectedVersion: 1 }, randomUUID()),
+    ).rejects.toMatchObject({
+      status: 403,
+      response: {
+        reason: 'separation_of_duties',
+        message: 'You prepared this document, so you cannot approve it',
+      },
+    });
+    const { rows } = await ownerPool.query<{ actor_id: string; after: unknown }>(
+      `SELECT actor_id, after FROM audit.audit_events
+        WHERE entity_type = 'approval_request' AND entity_id = $1 AND action = 'approvals.act.self_refused'`,
+      [requestId],
+    );
+    expect(rows).toEqual([
+      { actor_id: U.acc, after: { seq: 1, action: 'approve', userId: U.acc, onBehalfOf: null } },
+    ]);
+    me = U.founder;
+    expect(await service.get(requestId)).toMatchObject({ status: 'pending', version: 1 });
+  });
+
+  it('N3 reroute hides the eligible names from a caller without approvals.requests.act', async () => {
+    me = U.founder;
+    const { requestId } = await submit();
+    expect((await service.reroute(requestId)).eligibleSnapshot).not.toBeNull();
+    grants = new Map<Permission, Scope>([['approvals.requests.reroute', 'all']]);
+    try {
+      expect((await service.reroute(requestId)).eligibleSnapshot).toBeNull();
+    } finally {
+      grants = allGrants;
+    }
+  });
+});
+
+describe('X-W03 restore a workflow version', () => {
+  const specFor = (documentType: string) => ({
+    documentType,
+    steps: [{ id: 'fin', kind: 'role', role: 'finance', reason: 'Finance signs' }],
+  });
+  const specBFor = (documentType: string) => ({
+    ...specFor(documentType),
+    steps: [{ id: 'mgmt', kind: 'role', role: 'management', reason: 'Management signs' }],
+  });
+  const versionsOf = async (key: string) =>
+    (await admin.listWorkflows()).find((w) => w.key === key)?.versions ?? [];
+  /** Version 1 published then retired by version 2, each published by Management. */
+  const twoPublished = async (key: string, name: string) => {
+    me = U.founder;
+    await admin.createWorkflow({ key, name, spec: specFor(key) });
+    me = U.mgmt;
+    await admin.publish(key, 1, SKIP_LIVE_PUBLISHER_CHECK);
+    me = U.founder;
+    await admin.addVersion(key, specBFor(key));
+    me = U.mgmt;
+    await admin.publish(key, 2, SKIP_LIVE_PUBLISHER_CHECK);
+    me = U.founder;
+  };
+
+  it('restores a retired version as the next draft, audited with its source', async () => {
+    await twoPublished('restore_me_1', 'Restore one');
+    audit.record.mockClear();
+
+    const restored = await admin.restoreVersion('restore_me_1', 1);
+
+    expect(restored).toMatchObject({
+      version: 3,
+      status: 'draft',
+      createdBy: U.founder,
+      savedByCaller: true,
+    });
+    expect(Array.isArray(restored.warnings)).toBe(true);
+    const versions = await versionsOf('restore_me_1');
+    expect(restored.spec).toEqual(versions.find((v) => v.version === 1)?.spec);
+    expect(versions.map((v) => [v.version, v.status])).toEqual([
+      [1, 'retired'],
+      [2, 'published'],
+      [3, 'draft'],
+    ]);
+    const entries = (audit.record.mock.calls as unknown as [unknown, { action: string }][]).map(
+      ([, entry]) => entry,
+    );
+    expect(entries.find((e) => e.action === 'approvals.workflow.restore')).toEqual({
+      action: 'approvals.workflow.restore',
+      entityType: 'workflow_version',
+      entityId: restored.id,
+      after: { key: 'restore_me_1', version: 3 },
+      meta: { restoredFrom: 1 },
+    });
+  });
+
+  it('refuses an unknown workflow, an unknown version and a draft', async () => {
+    me = U.founder;
+    await admin.createWorkflow({
+      key: 'restore_me_2',
+      name: 'Restore two',
+      spec: specFor('restore_me_2'),
+    });
+
+    await expect(admin.restoreVersion('nope_restore', 1)).rejects.toMatchObject({ status: 404 });
+    await expect(admin.restoreVersion('restore_me_2', 9)).rejects.toMatchObject({ status: 404 });
+    await expect(admin.restoreVersion('restore_me_2', 2147483648)).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(admin.restoreVersion('restore_me_2', -2147483649)).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(admin.restoreVersion('restore_me_2', 1)).rejects.toMatchObject({
+      status: 409,
+      message: 'Version 1 is a draft. Only a published or retired version can be restored.',
+    });
+    expect(await versionsOf('restore_me_2')).toHaveLength(1);
+  });
+
+  it('a restored draft still needs a second person to publish', async () => {
+    await twoPublished('restore_me_3', 'Restore three');
+    await admin.restoreVersion('restore_me_3', 1);
+
+    await expect(admin.publish('restore_me_3', 3, SKIP_LIVE_PUBLISHER_CHECK)).rejects.toMatchObject(
+      { status: 403, response: { reason: 'separation_of_duties' } },
+    );
+    me = U.mgmt;
+    await expect(
+      admin.publish('restore_me_3', 3, SKIP_LIVE_PUBLISHER_CHECK),
+    ).resolves.toMatchObject({ status: 'published', createdBy: U.founder, publishedBy: U.mgmt });
+    expect((await versionsOf('restore_me_3')).map((v) => [v.version, v.status])).toEqual([
+      [1, 'retired'],
+      [2, 'retired'],
+      [3, 'published'],
+    ]);
   });
 });

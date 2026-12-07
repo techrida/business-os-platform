@@ -2,7 +2,11 @@
 // and delegations. Thin: bodies are validated here (specs with WorkflowSpecSchema, inside the service),
 // the rules live in ApprovalsAdminService. Serves the NFR "authorization is deny-by-default": every
 // route names the permission it needs.
-import { PublishWorkflowVersionBodySchema } from '@bos/contracts';
+import {
+  APPROVAL_FACTS,
+  PublishWorkflowVersionBodySchema,
+  type ApprovalFactsResponse,
+} from '@bos/contracts';
 import {
   Body,
   Controller,
@@ -48,13 +52,18 @@ const CreateWorkflowSchema = z.strictObject({
 });
 const AddVersionSchema = z.strictObject({ spec: z.unknown() });
 const CreateGroupSchema = z.strictObject({ key: KEY, name: z.string().trim().min(1).max(200) });
-const AddMemberSchema = z.strictObject({ userId: z.uuid() });
+const AddMemberSchema = z.strictObject({
+  userId: z.uuid(),
+  validFrom: z.iso.datetime({ offset: true }).nullable().default(null),
+  validTo: z.iso.datetime({ offset: true }).nullable().default(null),
+});
 const CreateDelegationSchema = z.strictObject({
   fromUserId: z.uuid(),
   toUserId: z.uuid(),
   startsAt: z.iso.datetime({ offset: true }),
   endsAt: z.iso.datetime({ offset: true }),
   documentType: z.string().min(1).max(64).nullable().default(null),
+  reason: z.string().trim().min(1).max(500),
 });
 
 @Controller('v1/admin/workflows')
@@ -95,6 +104,18 @@ export class AdminWorkflowsController {
     return this.admin.listAssignmentPeople(parseOr400(PeopleQuery, query));
   }
 
+  /** The facts each document type sends at submit, for the rule builder. Static: the same for every tenant. */
+  @Get('facts')
+  @Can('approvals.definitions.read')
+  facts(): ApprovalFactsResponse {
+    // A copy, so each read-only list becomes the plain array the response type names.
+    return {
+      facts: Object.fromEntries(
+        Object.entries(APPROVAL_FACTS).map(([documentType, list]) => [documentType, [...list]]),
+      ),
+    };
+  }
+
   @Get()
   @Can('approvals.definitions.read')
   list(): Promise<WorkflowDto[]> {
@@ -131,6 +152,19 @@ export class AdminWorkflowsController {
     const b = parseOr400(PublishWorkflowVersionBodySchema, body ?? {});
     return this.admin.publish(key, v, this.livePublisher, b);
   }
+
+  /**
+   * 201 with the new draft: a copy of version `v`'s spec as the next version number. Publishing it still needs a
+   * second person (POST :key/versions/:v/publish).
+   */
+  @Post(':key/versions/:v/restore')
+  @Can('approvals.definitions.write')
+  restore(
+    @Param('key') key: string,
+    @Param('v', ParseIntPipe) v: number,
+  ): Promise<WorkflowVersionDto> {
+    return this.admin.restoreVersion(key, v);
+  }
 }
 
 @Controller('v1/admin/approval-groups')
@@ -166,7 +200,11 @@ export class AdminApprovalGroupsController {
   @HttpCode(204)
   @Can('approvals.groups.write')
   addMember(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown): Promise<void> {
-    return this.admin.addMember(id, parseOr400(AddMemberSchema, body).userId);
+    const b = parseOr400(AddMemberSchema, body);
+    return this.admin.addMember(id, b.userId, {
+      validFrom: b.validFrom === null ? null : new Date(b.validFrom),
+      validTo: b.validTo === null ? null : new Date(b.validTo),
+    });
   }
 
   @Delete(':id/members/:userId')

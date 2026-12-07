@@ -20,7 +20,7 @@ import {
   Injectable,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 
 import { AuditService } from '../../platform/audit/audit.service';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
@@ -126,6 +126,8 @@ export class SqlPortalAccessStore extends PortalAccessStore implements VendorPor
           eq(customerContacts.tenantId, tenantId),
           eq(customerContacts.customerId, customerId),
           eq(customerContacts.id, contactId),
+          // C31: a removed contact keeps its row for history but takes nothing new.
+          isNull(customerContacts.removedAt),
         ),
       );
     const [kyb] = await this.db

@@ -81,6 +81,8 @@ import { ReportsModule } from './modules/reports/reports.module';
 import { SearchModule } from './modules/search/search.module';
 import { DocumentTemplatesModule } from './modules/document-templates/document-templates.module';
 import { ContractsModule } from './modules/contracts/contracts.module';
+import { AlertsHttpModule } from './platform/alerts/alerts.http.module';
+import { ApiClientsModule } from './platform/api-clients/api-clients.module';
 import { AuditHttpModule } from './platform/audit/audit.module';
 import { AuthModule } from './platform/auth/auth.module';
 import { AuthzModule } from './platform/authz/authz.module';
@@ -89,6 +91,7 @@ import { DbModule } from './platform/db/db.module';
 import { EventsModule } from './platform/events/events.module';
 import { DocumentsModule } from './platform/documents/documents.module';
 import { HealthModule } from './platform/health/health.module';
+import { IntegrationsModule } from './platform/integrations/integrations.module';
 import { NotifyHttpModule } from './platform/notify/notify.module';
 import { ObsModule } from './platform/obs/obs.module';
 import { QueueModule } from './platform/queue/queue.module';
@@ -141,6 +144,11 @@ import { VendorHistoryModule } from './modules/vendors/history/vendor-history.mo
     SettingsHttpModule,
     DocumentsModule,
     NotifyHttpModule,
+    AlertsHttpModule,
+    // P7 X-S08: API clients (machine users, request limits); global, so the tenancy interceptor finds its port.
+    ApiClientsModule,
+    // P7 X-S06: the integrations frame (connections, calls, the inbound hook).
+    IntegrationsModule,
     UsersModule,
     AccessSettingsModule,
     DepartmentsAdminModule,

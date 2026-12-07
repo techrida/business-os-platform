@@ -1,10 +1,11 @@
 'use client';
 
 import {
+  APPROVAL_FACTS,
   DEFAULT_DEPARTMENT_HEAD_FALLBACK_ROLE,
   ROLE_KEYS,
   WorkflowSpecSchema,
-  workflowAmountIssue,
+  type ApprovalFact,
   type RoleKey,
   type StepKind,
 } from '@bos/contracts';
@@ -22,30 +23,33 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { MemberPicker } from '@/components/ui/member-picker';
-import { DecimalInput, MoneyInput } from '@/components/ui/number-input';
+import { DecimalInput } from '@/components/ui/number-input';
 import { SuggestInput } from '@/components/ui/suggest-input';
 
 import { IDLE, type ActionState } from '../action-state';
 import adminStyles from '../admin.module.css';
 import { FormStatus } from '../ui';
+import { builderFacts, newLeaf, personFacts } from './condition-form';
 import styles from './editor.module.css';
+import { FallbackRoles } from './fallback-roles';
+import { RuleBuilder } from './rule-builder';
 import {
-  OP_LABEL,
-  THRESHOLD_FIELD,
-  THRESHOLD_OPS,
   emptyRule,
   emptySpecForm,
   emptyStep,
   formToSpec,
+  headIssues,
   parseSpecJson,
   specToForm,
+  type HeadField,
   type RuleForm,
   type SpecForm,
   type StepForm,
-  type ThresholdOp,
 } from './spec-form';
 import { memberOptions, type UserOption } from './user-field';
+import { roleLabel, workflowTypeLabel } from './labels';
 import { Checkbox } from '@/components/ui/checkbox';
+import { ConfirmDialog } from '@/components/ui/dialog';
 
 type SlaDefaults = Parameters<typeof emptySpecForm>[1];
 
@@ -70,7 +74,12 @@ const HOURS_DIGITS = 9;
 const pretty = (value: unknown): string => JSON.stringify(value, null, 2);
 
 /** Opens in form mode when the spec fits the form without loss, otherwise in JSON mode with the reasons. */
-function initialState(spec: unknown, documentType: string, sla: SlaDefaults | undefined): Initial {
+function initialState(
+  spec: unknown,
+  documentType: string,
+  sla: SlaDefaults | undefined,
+  facts: Readonly<Record<string, readonly ApprovalFact[]>>,
+): Initial {
   if (spec === undefined) {
     return { mode: 'form', form: emptySpecForm(documentType, sla), json: '', notes: [] };
   }
@@ -85,7 +94,7 @@ function initialState(spec: unknown, documentType: string, sla: SlaDefaults | un
       ],
     };
   }
-  const converted = specToForm(parsed.data);
+  const converted = specToForm(parsed.data, facts[parsed.data.documentType] ?? []);
   if (converted.ok) {
     return { mode: 'form', form: converted.form, json: pretty(parsed.data), notes: [] };
   }
@@ -132,9 +141,9 @@ function Section({
 }
 
 /**
- * Edits a workflow spec as a form (steps with a role, group, user or department head, plus amountNpr threshold rules
- * and the saved fact rules FactCondition describes)
- * or as raw JSON for anything the form cannot show. A spec the form cannot represent opens in JSON
+ * Edits a workflow spec as a form: steps (a role, group, person, department head, or a person named on the request,
+ * with fallback roles) and rules whose conditions are built from the document type's facts.
+ * Raw JSON is for anything the form cannot show. A spec the form cannot represent opens in JSON
  * mode, so nothing is dropped silently. The page decides what saving means: creating a workflow, or
  * adding the next draft version.
  */
@@ -142,16 +151,19 @@ export function WorkflowEditor({
   action,
   mode,
   workflowKey,
+  sourceVersion,
   documentType,
   initialSpec,
   submitLabel,
   groupKeys,
   users,
   slaDefaults,
+  facts = APPROVAL_FACTS,
 }: {
   action: ServerAction;
   mode: 'create' | 'version';
   workflowKey?: string;
+  sourceVersion?: number | undefined;
   documentType: string;
   initialSpec: unknown;
   submitLabel: string;
@@ -159,12 +171,18 @@ export function WorkflowEditor({
   users: readonly UserOption[] | null;
   /** The saved default reminder and escalation times a new form starts from; the built-in default when omitted. */
   slaDefaults?: SlaDefaults;
+  /** The fact list per document type (GET /v1/admin/workflows/facts); the built-in list when omitted. */
+  facts?: Readonly<Record<string, readonly ApprovalFact[]>>;
 }) {
   const viewLabelId = useId();
   const [state, formAction, pending] = useActionState(action, IDLE);
-  const [initial] = useState(() => initialState(initialSpec, documentType, slaDefaults));
+  const [loadedVersion, setLoadedVersion] = useState(sourceVersion);
+  const [initial, setInitial] = useState(() =>
+    initialState(initialSpec, documentType, slaDefaults, facts),
+  );
   const [view, setView] = useState<'form' | 'json'>(initial.mode);
   const [form, setForm] = useState<SpecForm>(initial.form);
+  const docFacts = facts[form.documentType] ?? [];
   const [json, setJson] = useState(initial.json);
   const [notes, setNotes] = useState<string[]>(initial.notes);
   // Until a rule builder exists, raw JSON is offered only for a saved spec the form cannot show (Kuu, U23-Q4).
@@ -172,6 +190,12 @@ export function WorkflowEditor({
   const [key, setKey] = useState('');
   const [name, setName] = useState('');
   const [issues, setIssues] = useState<string[]>([]);
+  const [headErrors, setHeadErrors] = useState<Partial<Record<HeadField, string>>>({});
+  // A new document type the admin picked while rules exist: it waits for them to confirm removing the rules.
+  const [pendingType, setPendingType] = useState<string | null>(null);
+  const [confirmReload, setConfirmReload] = useState(false);
+  const headError = (field: HeadField): string | undefined =>
+    headErrors[field] ?? (state.status === 'error' ? state.fieldErrors?.[field] : undefined);
 
   const formRef = useRef<HTMLFormElement>(null);
   const issuesRef = useRef<HTMLDivElement>(null);
@@ -179,8 +203,36 @@ export function WorkflowEditor({
   // (or gone). The handler names the data-focus targets to try, in order, once the new rows render.
   const pendingFocus = useRef<string[] | null>(null);
 
-  const built = view === 'form' ? formToSpec(form) : parseSpecJson(json);
+  const built = view === 'form' ? formToSpec(form, docFacts) : parseSpecJson(json);
   const lockedType = mode === 'version';
+  const stale = lockedType && loadedVersion !== sourceVersion;
+
+  function matches(source: Initial) {
+    return (
+      view === source.mode &&
+      (view === 'form'
+        ? JSON.stringify(form) === JSON.stringify(source.form)
+        : json === source.json)
+    );
+  }
+
+  function loadVersion(next: Initial) {
+    setLoadedVersion(sourceVersion);
+    setInitial(next);
+    setForm(next.form);
+    setView(next.mode);
+    setJson(next.json);
+    setNotes(next.notes);
+    setIssues([]);
+    setHeadErrors({});
+  }
+
+  // The server can refresh the source while this editor stays mounted (save or restore).
+  // Adopt the new source immediately only if there are no edits to lose.
+  if (stale) {
+    const next = initialState(initialSpec, documentType, slaDefaults, facts);
+    if (matches(initial) || matches(next)) loadVersion(next);
+  }
 
   const patch = (next: Partial<SpecForm>) => setForm((f) => ({ ...f, ...next }));
   const takenIds = [...form.steps.map((s) => s.id), ...form.rules.map((r) => r.step.id)];
@@ -239,11 +291,11 @@ export function WorkflowEditor({
   };
   const addRule = () => {
     pendingFocus.current = [`rule-${form.rules.length}-id`];
-    patch({ rules: [...form.rules, emptyRule(takenIds, form.rules.length)] });
+    patch({ rules: [...form.rules, emptyRule(takenIds, form.rules.length, docFacts)] });
   };
 
   function switchToJson() {
-    const out = formToSpec(form);
+    const out = formToSpec(form, docFacts);
     if (!out.ok) {
       setIssues(out.issues);
       return;
@@ -259,7 +311,7 @@ export function WorkflowEditor({
       setIssues(out.issues);
       return;
     }
-    const converted = specToForm(out.spec);
+    const converted = specToForm(out.spec, facts[out.spec.documentType] ?? []);
     if (!converted.ok) {
       setIssues([]);
       setNotes(converted.reasons);
@@ -273,40 +325,111 @@ export function WorkflowEditor({
 
   // Catch mistakes here so the admin sees them next to the form; the Server Action checks again.
   function onSubmit(event: FormEvent<HTMLFormElement>) {
-    if (!built.ok) {
+    if (stale) {
       event.preventDefault();
-      setIssues(built.issues);
-    } else {
-      setIssues([]);
+      return;
+    }
+    // In JSON view the spec text carries the type and there is no document type field.
+    const head = headIssues({
+      mode,
+      name,
+      key,
+      documentType: view === 'form' ? form.documentType : 'json',
+    });
+    const prefix = 'documentType: ';
+    const typeIssue =
+      view === 'form' && !built.ok ? built.issues.find((i) => i.startsWith(prefix)) : undefined;
+    // A type the API would refuse for another reason (too long, say) still gets its message on the field.
+    if (typeIssue !== undefined && head.documentType === undefined) {
+      head.documentType = typeIssue.slice(prefix.length);
+    }
+    const specIssues = built.ok
+      ? []
+      : view === 'form'
+        ? built.issues.filter((i) => !i.startsWith(prefix))
+        : built.issues;
+    setHeadErrors(head);
+    setIssues(specIssues);
+    if (Object.keys(head).length > 0 || !built.ok) event.preventDefault();
+    if (Object.keys(head).length > 0 && specIssues.length === 0) {
+      requestAnimationFrame(() =>
+        formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
+      );
     }
   }
 
-  const changeKind = (current: StepForm, kind: StepKind): Partial<StepForm> => ({
-    kind,
-    target:
-      kind === 'department_head'
-        ? DEFAULT_DEPARTMENT_HEAD_FALLBACK_ROLE
-        : kind === 'role'
-          ? current.kind === 'role'
-            ? current.target
-            : ROLE_KEYS[0]
-          : '',
-  });
+  const changeKind = (current: StepForm, kind: StepKind): Partial<StepForm> => {
+    switch (kind) {
+      case 'department_head':
+        return {
+          kind,
+          target: DEFAULT_DEPARTMENT_HEAD_FALLBACK_ROLE,
+          fallbackRoles: undefined,
+          fact: undefined,
+        };
+      case 'fact_user':
+        return {
+          kind,
+          target: '',
+          fact: personFacts(docFacts)[0]?.key ?? '',
+          fallbackRoles: ['management'],
+        };
+      case 'role':
+        return {
+          kind,
+          target: current.kind === 'role' ? current.target : ROLE_KEYS[0],
+          fallbackRoles: undefined,
+          fact: undefined,
+        };
+      case 'group':
+      case 'user':
+        return { kind, target: '', fallbackRoles: undefined, fact: undefined };
+    }
+  };
 
   /** The control for a step's role, group or person, depending on its kind. */
   const stepTarget = (step: StepForm, change: (n: Partial<StepForm>) => void) => {
-    const label =
-      step.kind === 'role'
-        ? 'Role'
-        : step.kind === 'department_head'
-          ? 'If there is no head, use role'
-          : step.kind === 'group'
-            ? 'Group'
-            : 'Person';
+    if (step.kind === 'department_head') {
+      return (
+        <FallbackRoles
+          title="If there is no head, use these roles in order"
+          roles={step.fallbackRoles ?? [step.target as RoleKey]}
+          onChange={(roles) => change(setFallbacks(step, roles))}
+        />
+      );
+    }
+    if (step.kind === 'fact_user') {
+      const personFields = personFacts(docFacts);
+      const fact = step.fact ?? '';
+      return (
+        <>
+          <Field label="Approver comes from">
+            {(control) => (
+              <Select {...control} value={fact} onChange={(e) => change({ fact: e.target.value })}>
+                {personFields.map((f) => (
+                  <option key={f.key} value={f.key}>
+                    {f.label}
+                  </option>
+                ))}
+                {fact !== '' && !personFields.some((f) => f.key === fact) ? (
+                  <option value={fact}>{fact} (not in the fact list)</option>
+                ) : null}
+              </Select>
+            )}
+          </Field>
+          <FallbackRoles
+            title="If that person cannot approve, use these roles in order"
+            roles={step.fallbackRoles ?? []}
+            onChange={(roles) => change({ fallbackRoles: roles })}
+          />
+        </>
+      );
+    }
+    const label = step.kind === 'role' ? 'Role' : step.kind === 'group' ? 'Group' : 'Person';
     return (
       <Field label={label}>
         {(control) =>
-          step.kind === 'role' || step.kind === 'department_head' ? (
+          step.kind === 'role' ? (
             <Select
               {...control}
               value={step.target}
@@ -314,7 +437,7 @@ export function WorkflowEditor({
             >
               {ROLE_KEYS.map((r) => (
                 <option key={r} value={r}>
-                  {r}
+                  {roleLabel(r)}
                 </option>
               ))}
             </Select>
@@ -377,6 +500,9 @@ export function WorkflowEditor({
             <option value="group">A group</option>
             <option value="user">One person</option>
             <option value="department_head">Department head</option>
+            {personFacts(docFacts).length > 0 || step.kind === 'fact_user' ? (
+              <option value="fact_user">A person named on the request</option>
+            ) : null}
           </Select>
         )}
       </Field>
@@ -408,6 +534,28 @@ export function WorkflowEditor({
     >
       {workflowKey ? <input type="hidden" name="key" value={workflowKey} /> : null}
       <input type="hidden" name="spec" value={built.ok ? JSON.stringify(built.spec) : ''} />
+
+      {stale ? (
+        <Alert tone="warning" role="alert" title="A newer draft is available.">
+          Your unsaved edits are kept here. Load version {sourceVersion} before saving a new draft.
+          <ConfirmDialog
+            open={confirmReload}
+            onOpenChange={setConfirmReload}
+            trigger={
+              <Button variant="secondary" size="small" onClick={() => setConfirmReload(true)}>
+                Load latest version
+              </Button>
+            }
+            title="Discard unsaved edits?"
+            description={`Load version ${sourceVersion} instead of the edits in this form.`}
+            confirmLabel="Discard edits"
+            destructive
+            onConfirm={() =>
+              loadVersion(initialState(initialSpec, documentType, slaDefaults, facts))
+            }
+          />
+        </Alert>
+      ) : null}
 
       {jsonAvailable ? (
         <div className={styles.toolbar}>
@@ -453,7 +601,7 @@ export function WorkflowEditor({
           <div className={styles.grid}>
             {mode === 'create' ? (
               <>
-                <Field label="Workflow name">
+                <Field label="Workflow name" error={headError('name')}>
                   {(control) => (
                     <Input
                       {...control}
@@ -461,11 +609,14 @@ export function WorkflowEditor({
                       value={name}
                       required
                       autoComplete="off"
-                      onChange={(e) => setName(e.target.value)}
+                      onChange={(e) => {
+                        setName(e.target.value);
+                        setHeadErrors(({ name: _drop, ...rest }) => rest);
+                      }}
                     />
                   )}
                 </Field>
-                <Field label="Key" hint="Cannot be changed later.">
+                <Field label="Key" hint="Cannot be changed later." error={headError('key')}>
                   {(control) => (
                     <Input
                       {...control}
@@ -475,7 +626,10 @@ export function WorkflowEditor({
                       autoComplete="off"
                       pattern="[a-z][a-z0-9_.\-]{0,63}"
                       placeholder="invoice-approval"
-                      onChange={(e) => setKey(e.target.value)}
+                      onChange={(e) => {
+                        setKey(e.target.value);
+                        setHeadErrors(({ key: _drop, ...rest }) => rest);
+                      }}
                     />
                   )}
                 </Field>
@@ -486,18 +640,60 @@ export function WorkflowEditor({
                 <Field
                   label="Document type"
                   hint={lockedType ? 'Fixed for this workflow.' : undefined}
+                  error={headError('documentType')}
                 >
-                  {(control) => (
-                    <Input
-                      {...control}
-                      value={form.documentType}
-                      readOnly={lockedType}
-                      required
-                      autoComplete="off"
-                      onChange={(e) => patch({ documentType: e.target.value })}
-                    />
-                  )}
+                  {(control) =>
+                    mode === 'create' ? (
+                      <Select
+                        {...control}
+                        value={form.documentType}
+                        onChange={(e) => {
+                          if (form.rules.length > 0) {
+                            setPendingType(e.target.value);
+                            return;
+                          }
+                          patch({ documentType: e.target.value, rules: [] });
+                          setHeadErrors(({ documentType: _drop, ...rest }) => rest);
+                        }}
+                      >
+                        <option value="">Choose a document type</option>
+                        {Object.keys(facts)
+                          .sort()
+                          .map((type) => (
+                            <option key={type} value={type}>
+                              {workflowTypeLabel(type)}
+                            </option>
+                          ))}
+                      </Select>
+                    ) : (
+                      <Input
+                        {...control}
+                        value={form.documentType}
+                        readOnly={lockedType}
+                        required
+                        autoComplete="off"
+                        onChange={(e) => {
+                          patch({ documentType: e.target.value });
+                          setHeadErrors(({ documentType: _drop, ...rest }) => rest);
+                        }}
+                      />
+                    )
+                  }
                 </Field>
+                <ConfirmDialog
+                  open={pendingType !== null}
+                  onOpenChange={(open) => {
+                    if (!open) setPendingType(null);
+                  }}
+                  title="Change the document type?"
+                  description="The rules use this document type's facts, so changing it removes them."
+                  confirmLabel="Change and remove rules"
+                  destructive
+                  onConfirm={() => {
+                    if (pendingType !== null) patch({ documentType: pendingType, rules: [] });
+                    setHeadErrors(({ documentType: _drop, ...rest }) => rest);
+                  }}
+                />
                 <label className={`${styles.check} ${SPAN}`}>
                   <Checkbox
                     className={styles.checkBox}
@@ -588,9 +784,9 @@ export function WorkflowEditor({
             label="The conditions"
             title="Rules"
             hint={
-              jsonAvailable
-                ? 'A rule adds one more step when its condition is met. A new rule tests the amount in NPR. More complex conditions (several fields, lists) can be written in the JSON editor.'
-                : 'A rule adds one more step when its condition is met. A new rule tests the amount in NPR.'
+              builderFacts(docFacts).length > 0
+                ? 'A rule adds one more step when its condition is met. Build the condition from the facts this document type sends.'
+                : 'This document type sends no facts, so a rule cannot test anything yet.'
             }
           >
             <div className={styles.rows}>
@@ -613,73 +809,58 @@ export function WorkflowEditor({
                           />
                         )}
                       </Field>
-                      {rule.fact?.field === 'fromSchedule' ? (
-                        <Field label="When the invoice">
-                          {(control) => (
-                            <Select
-                              {...control}
-                              value={String(rule.fact?.value === true)}
-                              onChange={(e) =>
-                                updateRule(i, {
-                                  fact: { field: 'fromSchedule', value: e.target.value === 'true' },
-                                })
-                              }
-                            >
-                              <option value="false">
-                                is not from an approved billing schedule
-                              </option>
-                              <option value="true">is from an approved billing schedule</option>
-                            </Select>
-                          )}
-                        </Field>
-                      ) : rule.fact?.field === 'kind' ? (
-                        <Field
-                          label="When the document type is"
-                          hint="Matches every request of this type."
+                    </div>
+                    {rule.advancedWhen === null ? (
+                      <RuleBuilder
+                        documentType={form.documentType}
+                        facts={docFacts}
+                        value={rule.when}
+                        onChange={(when) => updateRule(i, { when })}
+                      />
+                    ) : (
+                      <>
+                        <Alert
+                          tone="info"
+                          title="Advanced: the builder cannot show this condition, so it is edited as text."
                         >
-                          {(control) => (
-                            <Input {...control} value={String(rule.fact?.value ?? '')} readOnly />
-                          )}
-                        </Field>
-                      ) : (
-                        <>
-                          <Field label={`When ${THRESHOLD_FIELD}`}>
+                          <p>{rule.advancedReason}</p>
+                        </Alert>
+                        <div className={styles.grid}>
+                          <Field label="Condition (advanced)" className={SPAN}>
                             {(control) => (
-                              <Select
+                              <Textarea
                                 {...control}
-                                value={rule.op}
-                                onChange={(e) =>
-                                  updateRule(i, { op: e.target.value as ThresholdOp })
-                                }
-                              >
-                                {THRESHOLD_OPS.map((op) => (
-                                  <option key={op} value={op}>
-                                    {OP_LABEL[op]}
-                                  </option>
-                                ))}
-                              </Select>
-                            )}
-                          </Field>
-                          <Field
-                            label="Amount"
-                            error={
-                              issues.length > 0
-                                ? (workflowAmountIssue(rule.value.trim()) ?? undefined)
-                                : undefined
-                            }
-                          >
-                            {(control) => (
-                              <MoneyInput
-                                {...control}
-                                currency="NPR"
-                                value={rule.value}
-                                onValueChange={(value) => updateRule(i, { value })}
+                                className={styles.json}
+                                rows={8}
+                                spellCheck={false}
+                                value={rule.advancedWhen ?? ''}
+                                onChange={(e) => updateRule(i, { advancedWhen: e.target.value })}
                               />
                             )}
                           </Field>
-                        </>
-                      )}
-                    </div>
+                        </div>
+                        {newLeaf(docFacts) !== null ? (
+                          <div className={styles.addRow}>
+                            <Button
+                              size="small"
+                              variant="secondary"
+                              onClick={() => {
+                                const leaf = newLeaf(docFacts);
+                                if (leaf !== null) {
+                                  updateRule(i, {
+                                    when: leaf,
+                                    advancedWhen: null,
+                                    advancedReason: '',
+                                  });
+                                }
+                              }}
+                            >
+                              Replace with a builder condition
+                            </Button>
+                          </div>
+                        ) : null}
+                      </>
+                    )}
                     <RuleStepGroup title="Then add this step">
                       {stepFields(rule.step, (n) => updateRuleStep(i, n))}
                     </RuleStepGroup>
@@ -730,7 +911,13 @@ export function WorkflowEditor({
               ))}
             </div>
             <div className={styles.addRow}>
-              <Button size="small" variant="secondary" data-focus="add-rule" onClick={addRule}>
+              <Button
+                size="small"
+                variant="secondary"
+                data-focus="add-rule"
+                disabled={builderFacts(docFacts).length === 0}
+                onClick={addRule}
+              >
                 Add rule
               </Button>
             </div>
@@ -769,7 +956,7 @@ export function WorkflowEditor({
                   >
                     {ROLE_KEYS.map((r) => (
                       <option key={r} value={r}>
-                        {r}
+                        {roleLabel(r)}
                       </option>
                     ))}
                   </Select>
@@ -797,7 +984,7 @@ export function WorkflowEditor({
       ) : null}
 
       <div className={styles.submit}>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" disabled={pending || stale}>
           {submitLabel}
         </Button>
         <div>
@@ -806,6 +993,18 @@ export function WorkflowEditor({
       </div>
     </form>
   );
+}
+
+/**
+ * The fallback change of a department_head step. A saved single `fallbackRole` stays written as `fallbackRole` until
+ * the admin adds a second role.
+ */
+function setFallbacks(step: StepForm, roles: RoleKey[]): Partial<StepForm> {
+  const [only] = roles;
+  if (step.fallbackRoles === undefined && roles.length === 1 && only !== undefined) {
+    return { target: only };
+  }
+  return { fallbackRoles: roles, target: roles[0] ?? DEFAULT_DEPARTMENT_HEAD_FALLBACK_ROLE };
 }
 
 /** "Then add this step" inside a rule: a named group so its controls are announced together. */

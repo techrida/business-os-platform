@@ -12,27 +12,25 @@ import {
   deleteApprovalGroup,
   publishWorkflowVersion,
   removeApprovalGroupMember,
+  restoreWorkflowVersion,
   revokeDelegation,
 } from '@/lib/api-admin';
 import { apiReasonOf } from '@/lib/api-code';
+import { previewRoute } from '@/lib/api-kernel';
 
 import { describeError } from '../admin-errors';
 import { fail, ok, type ActionState } from '../action-state';
 import { kathmanduLocalToIso } from '../format';
 import { requireSection } from '../guard';
-import { parseSpecJson } from './spec-form';
+import { parseSpecJson, WORKFLOW_KEY_MESSAGE, WORKFLOW_KEY_PATTERN } from './spec-form';
+import type { TryItRequest, TryItResult, TryItRun } from './try-it';
 
 // Server Actions for the workflows page: definitions and versions, approval groups, delegations.
 // Each one re-checks the session (it is its own request) and maps API errors to plain sentences.
 // Writes use the `approvals.*` permissions, so a 403 here names the thing the user tried to do.
 
 const PATH = '/settings/workflows';
-const KEY = z
-  .string()
-  .regex(
-    /^[a-z][a-z0-9_.-]{0,63}$/,
-    'Use lowercase letters, digits, _ . - (start with a letter, max 64).',
-  );
+const KEY = z.string().regex(WORKFLOW_KEY_PATTERN, WORKFLOW_KEY_MESSAGE);
 const NAME = z.string().trim().min(1, 'Enter a name.').max(200);
 
 const text = (formData: FormData, name: string): string => {
@@ -42,6 +40,18 @@ const text = (formData: FormData, name: string): string => {
 
 function invalid(issues: readonly string[]): string {
   return `The workflow is not valid:\n${issues.map((i) => `- ${i}`).join('\n')}`;
+}
+
+/** The first zod message per top-level field, for `ActionState.fieldErrors`. */
+function fieldErrorsOf(
+  issues: readonly { path: PropertyKey[]; message: string }[],
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const issue of issues) {
+    const name = String(issue.path[0] ?? '');
+    if (name !== '' && !(name in out)) out[name] = issue.message;
+  }
+  return out;
 }
 
 // ---- workflows -------------------------------------------------------------------------------------
@@ -61,7 +71,13 @@ export async function createWorkflowAction(
     key: text(formData, 'key').trim(),
     name: text(formData, 'name'),
   });
-  if (!head.success) return fail(head.error.issues[0]?.message ?? 'Check the key and name.');
+  if (!head.success) {
+    return {
+      status: 'error',
+      message: head.error.issues[0]?.message ?? 'Check the key and name.',
+      fieldErrors: fieldErrorsOf(head.error.issues),
+    };
+  }
   const spec = parseSpecJson(text(formData, 'spec'));
   if (!spec.ok) return fail(invalid(spec.issues));
 
@@ -130,6 +146,63 @@ export async function publishVersionAction(
   return ok(`Version ${version.data} is published.`);
 }
 
+/** Copies an older version into a new draft. A second person publishes it, as for any draft. */
+export async function restoreVersionAction(
+  _previous: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const session = await requireSection('workflows');
+  const key = KEY.safeParse(text(formData, 'key'));
+  const version = z.coerce.number().int().positive().safeParse(text(formData, 'version'));
+  if (!key.success || !version.success) return fail('Missing workflow version.');
+
+  let restored;
+  try {
+    restored = await restoreWorkflowVersion(session, key.data, version.data);
+  } catch (error) {
+    return fail(describeError(error, 'edit workflows'));
+  }
+  revalidatePath(PATH);
+  return ok(
+    `Restored version ${version.data} as draft version ${restored.version}. It is not in use until someone other than you publishes it.${warningText(restored.warnings)}`,
+  );
+}
+
+const TryItRequestSchema = z.strictObject({
+  documentType: z.string().min(1).max(64),
+  version: z.number().int().positive(),
+  publishedVersion: z.number().int().positive().nullable(),
+  facts: z.record(z.string().max(64), z.union([z.string().max(64), z.boolean()])),
+});
+
+/** Try it: the routes a saved version and the version in use would plan for made-up facts. Saves nothing. */
+export async function tryWorkflowAction(input: TryItRequest): Promise<TryItResult> {
+  const session = await requireSection('workflows');
+  const request = TryItRequestSchema.safeParse(input);
+  if (!request.success) return { ok: false, message: 'Check the values and try again.' };
+  const parsed = request.data;
+  const versions = [parsed.version];
+  if (parsed.publishedVersion !== null && parsed.publishedVersion !== parsed.version) {
+    versions.push(parsed.publishedVersion);
+  }
+
+  const runs: TryItRun[] = [];
+  try {
+    for (const v of versions) {
+      const plan = await previewRoute(session, {
+        documentType: parsed.documentType,
+        facts: parsed.facts,
+        sodUserIds: [],
+        version: v,
+      });
+      runs.push({ version: v, inUse: v === parsed.publishedVersion, plan });
+    }
+  } catch (error) {
+    return { ok: false, message: describeError(error, 'try workflows') };
+  }
+  return { ok: true, runs };
+}
+
 // ---- approval groups -------------------------------------------------------------------------------
 
 export async function createGroupAction(
@@ -139,7 +212,14 @@ export async function createGroupAction(
   const session = await requireSection('workflows');
   const fields = { key: text(formData, 'key').trim(), name: text(formData, 'name') };
   const parsed = z.object({ key: KEY, name: NAME }).safeParse(fields);
-  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Check the form.', fields);
+  if (!parsed.success) {
+    return {
+      status: 'error',
+      message: parsed.error.issues[0]?.message ?? 'Check the form.',
+      fields,
+      fieldErrors: fieldErrorsOf(parsed.error.issues),
+    };
+  }
 
   try {
     await createApprovalGroup(session, parsed.data);
@@ -173,9 +253,30 @@ export async function addMemberAction(
   const session = await requireSection('workflows');
   const groupId = text(formData, 'groupId');
   const userId = text(formData, 'userId').trim();
-  if (groupId === '' || userId === '') return fail('Choose a person to add.');
+  if (groupId === '') return fail('Choose a person to add.');
+  if (userId === '') {
+    return {
+      status: 'error',
+      message: 'Choose a person to add.',
+      fieldErrors: { userId: 'Choose a person to add.' },
+    };
+  }
+  const from = text(formData, 'validFrom');
+  const until = text(formData, 'validTo');
   try {
-    await addApprovalGroupMember(session, groupId, userId);
+    if (from === '' && until === '') {
+      await addApprovalGroupMember(session, groupId, userId);
+    } else {
+      const validFrom = from === '' ? null : kathmanduLocalToIso(from);
+      const validTo = until === '' ? null : kathmanduLocalToIso(until);
+      if ((from !== '' && validFrom === null) || (until !== '' && validTo === null)) {
+        return fail('Enter the dates as shown in the picker.');
+      }
+      if (validFrom !== null && validTo !== null && new Date(validTo) <= new Date(validFrom)) {
+        return fail('The membership must end after it starts.');
+      }
+      await addApprovalGroupMember(session, groupId, userId, { validFrom, validTo });
+    }
   } catch (error) {
     return fail(describeError(error, 'manage approval groups'));
   }
@@ -213,6 +314,7 @@ export async function createDelegationAction(
     startsAt: text(formData, 'startsAt'),
     endsAt: text(formData, 'endsAt'),
     documentType: text(formData, 'documentType').trim(),
+    reason: text(formData, 'reason').trim(),
   };
   if (fields.fromUserId === '' || fields.toUserId === '') {
     return fail('Choose who is handing over and who takes over.', fields);
@@ -220,6 +322,7 @@ export async function createDelegationAction(
   if (fields.fromUserId === fields.toUserId) {
     return fail('A person cannot delegate to themselves.', fields);
   }
+  if (fields.reason === '') return fail('Enter why the person is standing in.', fields);
   // The form has no zone; the API needs an offset. Admins type Nepal time.
   const startsAt = kathmanduLocalToIso(fields.startsAt);
   const endsAt = kathmanduLocalToIso(fields.endsAt);
@@ -235,6 +338,7 @@ export async function createDelegationAction(
       startsAt,
       endsAt,
       documentType: fields.documentType === '' ? null : fields.documentType,
+      reason: fields.reason,
     });
   } catch (error) {
     return fail(describeError(error, 'manage delegations'), fields);

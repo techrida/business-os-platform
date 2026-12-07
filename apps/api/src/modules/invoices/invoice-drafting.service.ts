@@ -22,6 +22,7 @@ import {
   type CreateManualInvoiceBody,
   type CreateProformaBody,
   type Currency,
+  DEFAULT_ROWS,
   type Discount,
   type EditInvoiceDueDateBody,
   type InvoiceDetail,
@@ -35,6 +36,7 @@ import {
 } from '@bos/contracts';
 import {
   billingScheduleLines,
+  catalogItems,
   customers,
   invoiceLines,
   invoicePrintLog,
@@ -45,7 +47,14 @@ import {
   scoped,
 } from '@bos/db';
 import { Dec } from '@bos/locale';
-import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import {
+  BadRequestException,
+  forwardRef,
+  Inject,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { and, asc, count, desc, eq, gte, inArray, lte, ne, or, sql, type SQL } from 'drizzle-orm';
 
 import { AuditService } from '../../platform/audit/audit.service';
@@ -53,7 +62,7 @@ import { AuthzService, scopeWhereFor } from '../../platform/authz/authz.service'
 import type { Principal } from '../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
-import { NO_LIMIT, searchPage, sumByCurrency } from '../../platform/list';
+import { searchPage, sumByCurrency } from '../../platform/list';
 import { withTx, type Actor, type TxScope, READ_ONLY } from '../../platform/db/tx';
 import { CurrencyEnabledService } from '../../platform/settings/currency-enabled';
 import { LedgerService } from '../ledger/ledger.service';
@@ -82,6 +91,7 @@ import {
   scheduleLineNotFound,
   scheduleLineTaken,
 } from './invoice-support';
+import { TimeDraftingService } from './time-drafting/time-drafting.service';
 
 const AUDIT_ENTITY = 'invoices';
 const G4_INDEX = 'invoices_one_live_tax_invoice_per_schedule_line';
@@ -162,6 +172,37 @@ function settlementWhere(values: readonly SettlementStatus[], today: string): SQ
   ) as SQL;
 }
 
+/**
+ * Every catalogue item the lines name is in the tenant's catalogue (P7 C27): an unknown id is a 400
+ * `catalog_item_not_found` here, before the line's key (0910) would answer it with a 500. Manual invoices and debit
+ * notes take item ids from the client; a credit note copies its original line's.
+ */
+export async function assertCatalogItemsExist(
+  tx: DbTransaction,
+  scope: TxScope,
+  lines: readonly { catalogItemId: string | null }[],
+): Promise<void> {
+  // Lower-cased: the contract takes a uuid in either case, and Postgres matches both spellings to one row.
+  const itemIds = [
+    ...new Set(
+      lines
+        .map((l) => l.catalogItemId?.toLowerCase() ?? null)
+        .filter((id): id is string => id !== null),
+    ),
+  ];
+  if (itemIds.length === 0) return;
+  const found = await tx
+    .select({ id: catalogItems.id })
+    .from(catalogItems)
+    .where(and(eq(catalogItems.tenantId, scope.tenantId), inArray(catalogItems.id, itemIds)));
+  if (found.length < itemIds.length) {
+    throw new BadRequestException({
+      code: 'catalog_item_not_found',
+      message: 'The item was not found in the catalogue.',
+    });
+  }
+}
+
 @Injectable()
 export class InvoiceDraftingService {
   constructor(
@@ -172,6 +213,12 @@ export class InvoiceDraftingService {
     private readonly ledger: LedgerService,
     private readonly currencies: CurrencyEnabledService,
     @Optional() @Inject(INVOICE_CLOCK) private readonly clock: () => Date = () => new Date(),
+    // P7 C23: releases a T&M invoice's time entries on discard. Optional: the worker module builds this service
+    // without it, and an invoice that bills no time never needs it.
+    // A structural type keeps emitted constructor metadata from eagerly reading the circular class.
+    @Optional()
+    @Inject(forwardRef(() => TimeDraftingService))
+    private readonly timeDrafting?: Pick<TimeDraftingService, 'releaseTimeEntries'>,
   ) {}
 
   // -------------------------------------------------------------------------------------------------- reads
@@ -198,7 +245,7 @@ export class InvoiceDraftingService {
           columns: SEARCH_COLUMNS,
           where: and(visible, this.filterWhere(filter, today, true)),
           orderBy: [desc(invoices.createdAt), desc(invoices.id)],
-          limit: filter.limit ?? NO_LIMIT,
+          limit: filter.limit ?? DEFAULT_ROWS,
           offset: filter.offset ?? 0,
           rows: (r, p) =>
             r
@@ -456,6 +503,31 @@ export class InvoiceDraftingService {
       if (pg?.code === '23505' && pg.constraint === G4_INDEX) throw scheduleLineTaken();
       throw error;
     }
+  }
+
+  /** Inserts a priced draft invoice in the caller's transaction (P7 C23 time drafts). Same rows and audit as every draft. */
+  async insertDraftInTx(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    priced: PricedInvoice,
+    head: Parameters<InvoiceDraftingService['insertInvoice']>[4],
+  ): Promise<string> {
+    return this.insertInvoice(tx, scope, actor, priced, head);
+  }
+
+  /**
+   * The draft of a billable schedule line, made by a job in the job's own transaction (no caller, no permission check:
+   * the job is the system). Same rules and errors as draftFromSchedule. Used by the billing-dates job (C20).
+   */
+  async draftFromScheduleAsSystem(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    scheduleLineId: string,
+  ): Promise<{ invoiceId: string }> {
+    const detail = await this.fromScheduleInTx(tx, scope, actor, { scheduleLineId }, this.clock());
+    return { invoiceId: detail.invoice.id };
   }
 
   /**
@@ -796,7 +868,12 @@ export class InvoiceDraftingService {
     if (!canTransitionInvoice(invoice.kind, invoice.status, 'discarded')) {
       throw conflict(`A ${invoice.status} ${invoice.kind.replace('_', ' ')} cannot be discarded`);
     }
-    if (invoice.scheduleLineId !== null) {
+    // A T&M invoice frees its time entries and cancels its draw-down line (P7 C23): this runs before the
+    // "line back to billable" update below, which would refuse the cancelled draw-down line.
+    const released = this.timeDrafting
+      ? await this.timeDrafting.releaseTimeEntries(tx, scope, invoice.id, 'draft_discarded')
+      : 0;
+    if (invoice.scheduleLineId !== null && released === 0) {
       // One UPDATE: billing_schedule_lines_invoice_check ties invoice_id to the drafted and invoiced statuses.
       await tx
         .update(billingScheduleLines)
@@ -846,6 +923,7 @@ export class InvoiceDraftingService {
       currency: Currency;
     },
   ): Promise<string> {
+    await assertCatalogItemsExist(tx, scope, priced.lines);
     const owned = { tenantId: scope.tenantId, organizationId: scope.organizationId };
     const [row] = await tx
       .insert(invoices)
@@ -859,7 +937,7 @@ export class InvoiceDraftingService {
       .returning({ id: invoices.id });
     const invoiceId = row!.id;
     await tx.insert(invoiceLines).values(
-      priced.lines.map(({ catalogItemId: _catalogItemId, ...line }) => ({
+      priced.lines.map((line) => ({
         ...owned,
         invoiceId,
         ...line,
@@ -936,7 +1014,7 @@ export class InvoiceDraftingService {
 }
 
 /** Runs pure pricing and answers a RangeError (an out-of-range discount, an unknown code) as 400, never 500. */
-function rangeAs400<T>(fn: () => T): T {
+export function rangeAs400<T>(fn: () => T): T {
   try {
     return fn();
   } catch (error) {

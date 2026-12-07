@@ -14,6 +14,7 @@ import {
   allocatePayment,
   deallocate,
   getAging,
+  getAgingPage,
   getCustomerAdvance,
   getCustomerStatement,
   getPayment,
@@ -198,6 +199,7 @@ describe('payment commands', () => {
         method: 'cheque',
         receivedOn: '2026-11-05',
         proofDocumentIds: ['55555555-5555-4555-8555-555555555555'],
+        intendedInvoiceIds: [],
       },
       KEY,
     );
@@ -239,11 +241,36 @@ describe('payment commands', () => {
 describe('receivable reads', () => {
   it('reads the aging report with the server date', async () => {
     mocks.apiFetch.mockImplementation(() =>
-      answer(200, { asOf: '2026-11-09', rows: [], totals: [] }),
+      answer(200, { asOf: '2026-11-09', groupBy: 'customer', rows: [], totals: [] }),
     );
     const report = await getAging(session);
     expect(last()[1]).toBe('/v1/receivables/aging');
     expect(report.asOf).toBe('2026-11-09');
+  });
+
+  it('reads one aging page with its total', async () => {
+    const report = { asOf: '2026-11-01', groupBy: 'project', rows: [], totals: [] };
+    mocks.apiFetch.mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify(report), { status: 200, headers: { 'x-total-count': '7' } }),
+      ),
+    );
+    const page = await getAgingPage(session, {
+      groupBy: 'project',
+      asOf: '2026-11-01',
+      customer: CUSTOMER_ID,
+      currency: 'NPR',
+      q: 'acme',
+      page: 2,
+      limit: 50,
+    });
+    expect(last()[1]).toBe(
+      `/v1/receivables/aging?groupBy=project&asOf=2026-11-01&q=acme&customer=${CUSTOMER_ID}&currency=NPR&page=2&limit=50`,
+    );
+    expect(page.total).toBe(7);
+    expect(page.report.groupBy).toBe('project');
+    mocks.apiFetch.mockImplementation(() => answer(200, report));
+    await expect(getAgingPage(session)).rejects.toMatchObject({ status: 502 });
   });
 
   it('reads a statement and the advance of one customer', async () => {

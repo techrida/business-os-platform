@@ -21,23 +21,20 @@ test('docs about the running stack name only the ZITADEL release compose.yaml pi
   }
 });
 
-/** The doc comment directly above `export async function <name>` in a file. */
-function docComment(path, name) {
-  const src = read(path);
-  const at = src.indexOf(`\nexport async function ${name}(`);
-  assert.ok(at >= 0, `${path} exports ${name}`);
-  const start = src.lastIndexOf('/**', at);
-  const block = src.slice(start, at);
-  assert.match(block, /^\/\*\*[^]*\*\/$/, `${path}: ${name} has a doc comment directly above it`);
-  return block;
-}
-
-test('the portal and workspace end-session URL builders carry the same doc comment', () => {
-  // Both send id_token_hint when they have one; a comment saying otherwise misleads the next change.
-  assert.equal(
-    docComment('apps/portal/src/lib/oidc.ts', 'endSessionUrl'),
-    docComment('apps/workspace/src/lib/oidc.ts', 'endSessionUrl'),
-  );
+test('the portal and workspace use the same documented end-session URL builder', () => {
+  // The shared implementation is the single source of truth for the logout behavior.
+  const shared = read('packages/bff-core/src/oidc-client.ts');
+  const block = /\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s+async function endSessionUrl\(/.exec(
+    shared,
+  )?.[1];
+  assert.ok(block, 'the shared endSessionUrl has a doc comment directly above it');
+  assert.match(block, /idTokenHint/);
+  for (const app of ['portal', 'workspace']) {
+    const src = read(`apps/${app}/src/lib/oidc.ts`);
+    assert.match(src, /import \{ createOidcClient \} from '@bos\/bff-core'/);
+    assert.match(src, /const client = createOidcClient\(/);
+    assert.match(src, /export const \{[^}]*\bendSessionUrl\b[^}]*\} = client;/);
+  }
 });
 
 test('getting-started lists every package pnpm build compiles, each after the packages it depends on', () => {

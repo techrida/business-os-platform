@@ -45,6 +45,24 @@ vi.mock('../../../platform/db/idempotency', () => ({
   withIdempotency: vi.fn(),
   updateVersioned: vi.fn(),
 }));
+// C09: the terms-deviation reads go to the database; here the customer has no agreed term and no saved sets exist.
+vi.mock('../pricing/terms-facts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../pricing/terms-facts')>()),
+  readCustomerPaymentTermId: vi.fn(() => Promise.resolve(null)),
+}));
+// C10: the editors of the version and the sole-Founder check read the database; here nobody else edited the draft and
+// the entity has more than one member.
+vi.mock('../../../platform/sod/record-editors', () => ({
+  RecordEditors: { userIds: vi.fn(() => Promise.resolve([])), note: vi.fn() },
+}));
+vi.mock('../../../platform/sod/sole-founder', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../platform/sod/sole-founder')>()),
+  soleFounderOf: vi.fn(() => Promise.resolve(null)),
+}));
+vi.mock('../../../platform/settings/settings.service', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../platform/settings/settings.service')>()),
+  readSetting: vi.fn(() => Promise.resolve({ value: [] })),
+}));
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const TENANT = id(1);
@@ -58,6 +76,16 @@ const CALLER = id(51);
 const REQUEST = id(60);
 const NOW = new Date('2026-11-09T06:00:00.000Z');
 const T0 = new Date('2026-11-01T08:00:00.000Z');
+/** The routing facts of the fixture: no line is costed, so the margin is unknown (C09). */
+const FACTS = {
+  amountNpr: '1039.60',
+  effectiveDiscountPct: '8',
+  discountApprovalRequired: false,
+  discountAmountNpr: '80.00',
+  marginPct: null,
+  marginKnown: false,
+  nonStandardTerms: false,
+};
 const SCOPE = { tenantId: TENANT, organizationId: ORG };
 const ACTOR = { kind: 'user' as const, id: CALLER };
 
@@ -104,6 +132,13 @@ const versionRow = (over: Partial<QuotationVersionRow> = {}): QuotationVersionRo
   renderedSha256: null,
   renderState: 'none',
   documentStyle: null,
+  recurrence: null,
+  nonStandardTerms: false,
+  nonStandardTermsNote: null,
+  termsDeviation: null,
+  templateSnapshot: null,
+  billingMode: 'schedule',
+  paymentTermSnapshot: null,
   renderAttempts: 0,
   supersedesVersionId: null,
   supersededByVersionId: null,
@@ -338,12 +373,10 @@ describe('QuotationSubmitService.submit', () => {
       status: 422,
       response: { code: 'NO_ELIGIBLE_APPROVER' },
     });
-    expect(approvals.preview).toHaveBeenCalledWith(
-      SCOPE,
-      'quotation_version',
-      { amountNpr: '1039.60', effectiveDiscountPct: '8', discountApprovalRequired: false },
-      [OWNER, CALLER],
-    );
+    expect(approvals.preview).toHaveBeenCalledWith(SCOPE, 'quotation_version', FACTS, [
+      OWNER,
+      CALLER,
+    ]);
     expect(updateVersioned).not.toHaveBeenCalled();
     expect(store.replacePriced).not.toHaveBeenCalled();
     expect(store.appendHistory).not.toHaveBeenCalled();
@@ -407,6 +440,7 @@ describe('QuotationSubmitService.submit', () => {
       customerName: 'Himal Traders Pvt Ltd',
       quotationNumber: 'QT-2082/83-00042',
       revisionNo: 1,
+      terms: { nonStandardTerms: false, nonStandardTermsNote: null, termsDeviation: null },
     });
     expect(input).toEqual({
       documentType: 'quotation_version',
@@ -414,10 +448,11 @@ describe('QuotationSubmitService.submit', () => {
       documentNumber: 'QT-2082/83-00042',
       title: 'Quotation QT-2082/83-00042 revision 1',
       snapshot,
-      facts: { amountNpr: '1039.60', effectiveDiscountPct: '8', discountApprovalRequired: false },
+      facts: FACTS,
       requesterUserId: OWNER,
       submittedByUserId: CALLER,
       sodUserIds: [OWNER, CALLER],
+      sodExemptedUserIds: [],
     });
 
     // The status UPDATE carries both hashes and the FX/NPR snapshot; the snapshot hash is the engine's.
@@ -693,6 +728,108 @@ describe('QuotationSubmitService.submit: an instalment that is 0.00 only once co
     });
     expect(store.replacePriced).not.toHaveBeenCalled();
     expect(approvals.preview).not.toHaveBeenCalled();
+  });
+
+  const onePeriod = {
+    frequency: 'monthly',
+    calendar: 'ad',
+    billTiming: 'advance',
+    periodAmount: '0.02',
+    termPeriods: 1,
+    firstPeriodStart: '2026-11-09',
+    renewalMode: 'notify',
+    renewalNoticeDays: 30,
+  } as const;
+
+  it('submits a two-paisa single recurring period using its actual schedule', async () => {
+    const { service, pricing, approvals } = setup(
+      head({
+        currency: 'NPR',
+        paymentSchedule: [],
+        billingMode: 'recurring',
+        recurrence: onePeriod,
+      }),
+    );
+    const priced = pricedInr();
+    pricing.priceVersion.mockResolvedValue({
+      ...priced,
+      columns: { ...priced.columns, total: '0.02', taxableAmount: '0.02', amountNpr: '0.02' },
+    });
+    fakeUpdateVersioned(versionRow());
+    expect(await service.submit(QID, VID, BODY, 'recurring-submit')).toMatchObject({
+      status: 'submitted',
+    });
+    expect(approvals.submit).toHaveBeenCalledOnce();
+  });
+
+  it('refuses a saved recurring draft with stale milestones before approving it', async () => {
+    const { service, approvals } = setup(
+      head({
+        billingMode: 'recurring',
+        recurrence: onePeriod,
+        paymentSchedule: [{ label: 'Advance', percent: '100' }],
+      }),
+    );
+    await expect(service.submit(QID, VID, BODY, 'stale-milestones')).rejects.toMatchObject({
+      response: { code: 'bad_request' },
+    });
+    expect(approvals.submit).not.toHaveBeenCalled();
+  });
+
+  it('checks the converted recurring period amount before opening approval', async () => {
+    const { service, pricing, approvals } = setup(
+      head({
+        currency: 'USD',
+        paymentSchedule: [],
+        billingMode: 'recurring',
+        recurrence: { ...onePeriod, termPeriods: 2 },
+      }),
+    );
+    const priced = pricedInr();
+    pricing.priceVersion.mockResolvedValue({
+      ...priced,
+      columns: { ...priced.columns, total: '0.04', taxableAmount: '0.04', amountNpr: '0.01' },
+    });
+    await expect(service.submit(QID, VID, BODY, 'zero-period')).rejects.toMatchObject({
+      response: {
+        code: 'PAYMENT_INSTALMENT_ZERO',
+        details: { label: 'Period 1', converted: true },
+      },
+    });
+    expect(approvals.submit).not.toHaveBeenCalled();
+  });
+
+  it('checks a T&M quotation against its one time budget line, not the fixed instalments (C22)', async () => {
+    // INR 0.04 splits into quarters that are 0.00 in NPR, but the T&M order bills it as one line: positive in both.
+    const tm = head({ currency: 'INR', paymentSchedule: [], billingMode: 'time_material' });
+    const positive = setup(tm);
+    fakeUpdateVersioned(versionRow());
+    positive.pricing.priceVersion.mockResolvedValue(pricedInr());
+    const codeOf = (error: unknown) =>
+      error instanceof UnprocessableEntityException
+        ? (error.getResponse() as { code?: unknown }).code
+        : undefined;
+    expect(
+      codeOf(await positive.service.submit(QID, VID, BODY, 'key-1').catch((e: unknown) => e)),
+    ).not.toBe('PAYMENT_INSTALMENT_ZERO');
+
+    // A zero T&M total would make an order with an empty budget, so the submit refuses it.
+    const zero = setup(tm);
+    fakeUpdateVersioned(versionRow());
+    const priced = pricedInr();
+    zero.pricing.priceVersion.mockResolvedValue({
+      ...priced,
+      columns: { ...priced.columns, total: '0.00', amountNpr: '0.00' },
+    });
+    const error: unknown = await zero.service
+      .submit(QID, VID, BODY, 'key-2')
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(UnprocessableEntityException);
+    expect((error as UnprocessableEntityException).getResponse()).toMatchObject({
+      code: 'PAYMENT_INSTALMENT_ZERO',
+      details: { label: 'Unbilled time budget' },
+    });
+    expect(zero.store.replacePriced).not.toHaveBeenCalled();
   });
 
   it('splits the company default schedule in NPR too when the quotation has none', () => {

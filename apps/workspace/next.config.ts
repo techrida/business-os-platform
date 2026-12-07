@@ -25,24 +25,12 @@ if (scratchDistDir !== undefined && !/^\.next-[a-z0-9-]{1,40}$/.test(scratchDist
 // workspace packages (@bos/contracts) outside apps/workspace, so tracing must start higher up.
 const monorepoRoot = path.join(__dirname, '../..');
 
-// 'unsafe-inline' is needed because the App Router injects inline scripts (hydration data)
-// and this app has no per-request nonce yet. 'unsafe-eval' is only for React's dev tooling.
-// Form posts may only go to this app and to the identity provider. Chrome applies form-action to the redirect that
-// follows a form POST, so "Sign out" (POST /auth/logout, answered with a redirect to the issuer's end_session) needs
-// the issuer origin in the list. headers() is resolved at build time: a build that has OIDC_ISSUER set (compose.yaml
-// gives it to the app containers at run time only) names the exact origin; a build without it allows any https:
-// origin, which still blocks forms that post to http:, data: or javascript: targets.
-const issuerOrigin = (() => {
-  try {
-    return new URL(process.env.OIDC_ISSUER ?? '').origin;
-  } catch {
-    return 'https:';
-  }
-})();
-const formAction = `form-action 'self' ${issuerOrigin}`;
+// Pages get their policy, with a per-request nonce and the run-time issuer, from src/proxy.ts. This fixed policy
+// covers only responses the proxy does not see (files, API routes, sign-in route handlers, previews, requests with
+// a body), so it allows no inline script and posts only to this app. 'unsafe-eval' is not needed there.
 const contentSecurityDirectives = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
+  "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
   "font-src 'self'",
@@ -51,7 +39,7 @@ const contentSecurityDirectives = [
   "worker-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",
-  formAction,
+  "form-action 'self'",
 ];
 const contentSecurityPolicy = [...contentSecurityDirectives, "frame-ancestors 'none'"].join('; ');
 const filePreviewPolicy = [...contentSecurityDirectives, "frame-ancestors 'self'"].join('; ');
@@ -81,7 +69,7 @@ const nextConfig: NextConfig = {
   typescript: { tsconfigPath: 'tsconfig.build.json' },
 
   // Next transpiles both workspace packages; @bos/pdf-viewer ships TypeScript source and CSS without a dist build.
-  transpilePackages: ['@bos/pdf-viewer', '@bos/pm-core'],
+  transpilePackages: ['@bos/bff-core', '@bos/pdf-viewer', '@bos/pm-core'],
 
   // The memo PDF (src/lib/memo-pdf.ts) uses pdfkit, which reads its own data files at runtime, so it stays an
   // external package instead of being bundled. The fonts it embeds are read from assets/fonts at request time,
@@ -171,6 +159,15 @@ const nextConfig: NextConfig = {
         destination: '/settings/departments/:path*',
         permanent: false,
       },
+      // The old Admin area. A config redirect keeps the query string, so /admin/users?status=active keeps its filter.
+      { source: '/admin', destination: '/settings', permanent: false },
+      { source: '/admin/access', destination: '/settings/access', permanent: false },
+      { source: '/admin/roles', destination: '/settings/access/roles', permanent: false },
+      { source: '/admin/settings', destination: '/settings', permanent: false },
+      { source: '/admin/users', destination: '/settings/users', permanent: false },
+      { source: '/admin/users/new', destination: '/settings/users/new', permanent: false },
+      { source: '/admin/workflows', destination: '/settings/workflows', permanent: false },
+      { source: '/admin/departments', destination: '/settings/departments', permanent: false },
     ]);
   },
 

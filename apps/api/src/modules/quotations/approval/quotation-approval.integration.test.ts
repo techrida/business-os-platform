@@ -30,6 +30,7 @@ import {
   createStaffUser,
   createTenantWithEntity,
   idempotencyKeys,
+  paymentTerms,
   quotationLines,
   quotationStatusHistory,
   quotationTaxSummary,
@@ -239,7 +240,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   db = drizzle({ client: appPool });
 
   f = await seedQuotationFixture(db);
@@ -933,6 +934,90 @@ describe('quotation approval: terms and conditions', () => {
   });
 });
 
+describe('quotation approval: payment term snapshot (C18)', () => {
+  /** A tenant payment term and a draft of entity A that names it. */
+  async function draftWithTerm(): Promise<{
+    termId: string;
+    quotationId: string;
+    versionId: string;
+    rowVersion: number;
+  }> {
+    const [term] = await read((tx) =>
+      tx
+        .insert(paymentTerms)
+        .values({
+          tenantId: f.tenantId,
+          code: `NET15-${randomUUID().slice(0, 8)}`,
+          name: 'Net 15',
+          netDays: 15,
+        })
+        .returning({ id: paymentTerms.id, code: paymentTerms.code }),
+    );
+    const created = await drafting.create(
+      {
+        supplyType: 'service',
+        opportunityId: f.opportunityId,
+        currency: 'NPR',
+        issueDate: GOLDEN_ISSUE_DATE,
+        validUntil: '2026-12-09',
+        paymentTermId: term!.id,
+        lines: [
+          {
+            description: 'Implementation',
+            uom: 'job',
+            quantity: '1',
+            unitPrice: '50000.00',
+            taxCodeId: f.taxCodeVat13Id,
+          },
+        ],
+      },
+      randomUUID(),
+    );
+    const version = await drafting.getVersion(created.id, created.currentVersionId);
+    return {
+      termId: term!.id,
+      quotationId: created.id,
+      versionId: created.currentVersionId,
+      rowVersion: version.version,
+    };
+  }
+
+  it('submit freezes the payment term on the version', async () => {
+    const d = await draftWithTerm();
+    const [term] = await read((tx) =>
+      tx
+        .select({ code: paymentTerms.code })
+        .from(paymentTerms)
+        .where(eq(paymentTerms.id, d.termId)),
+    );
+    const expected = { id: d.termId, code: term!.code, name: 'Net 15', netDays: 15 };
+    const dto = await submit(d, d.rowVersion);
+    expect((await versionRow(d.versionId)).paymentTermSnapshot).toEqual(expected);
+    expect(dto.paymentTermSnapshot).toEqual(expected);
+    await read((tx) =>
+      tx.update(paymentTerms).set({ name: 'Net 15 days' }).where(eq(paymentTerms.id, d.termId)),
+    );
+    expect((await versionRow(d.versionId)).paymentTermSnapshot).toEqual(expected);
+  });
+
+  it('refuses to change the payment term snapshot of a submitted version', async () => {
+    const d = await draftWithTerm();
+    await submit(d, d.rowVersion);
+    const error = await read((tx) =>
+      tx.execute(
+        sql`UPDATE app.quotation_versions SET payment_term_snapshot = '{}'::jsonb WHERE id = ${d.versionId}`,
+      ),
+    ).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(pgErrorOf(error)).toEqual({
+      code: '23514',
+      constraint: 'quotation_versions_payment_term_snapshot_frozen_check',
+    });
+  });
+});
+
 describe('quotation approval: tamper after submit', () => {
   it('the freeze trigger refuses a line price change on a submitted version', async () => {
     const d = await draft('50000.00');
@@ -1385,9 +1470,9 @@ describe('quotation approval: render on commit (S3)', () => {
     await act(U.founder, 'founder', request!.id, 'approve');
     expect(renderQueue.add).toHaveBeenCalledTimes(1);
     expect(renderQueue.add).toHaveBeenCalledWith(
-      'quotation.render.one',
-      { ...scopeA, id: d.versionId },
-      { jobId: `quotation.render.one-${d.versionId}`, removeOnComplete: true, removeOnFail: true },
+      'document.render.one',
+      { kind: 'quotation', ...scopeA, id: d.versionId },
+      { jobId: `document.render.one-${d.versionId}`, removeOnComplete: true, removeOnFail: true },
     );
   });
 

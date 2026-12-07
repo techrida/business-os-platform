@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import type { CrossTenantBuilder } from './builder';
 import {
   checkCoverage,
+  CROSS_TENANT_NOT_RECORDS,
   familyOf,
   fillTemplate,
   isAddressable,
@@ -54,7 +55,7 @@ describe('cross-tenant matching', () => {
   });
 
   it('a family with no builder and not pending is a problem', () => {
-    const problems = checkCoverage([route('GET /v1/a/:id'), route('POST /v1/a/:id/x')], [], []);
+    const problems = checkCoverage([route('GET /v1/a/:id'), route('POST /v1/a/:id/x')], [], [], {});
     expect(problems).toHaveLength(1);
     expect(problems[0]).toMatchObject({ rule: 'no_builder', family: '/v1/a' });
     expect(problems[0]?.detail).toContain('GET /v1/a/:id');
@@ -63,10 +64,41 @@ describe('cross-tenant matching', () => {
 
   it('a built family and a pending family are both accepted', () => {
     const routes = [route('GET /v1/a/:id'), route('PATCH /v1/b/:id')];
-    expect(checkCoverage(routes, [builder('/v1/a')], ['/v1/b'])).toEqual([]);
-    expect(checkCoverage([...routes, route('GET /v1/c')], [builder('/v1/a')], ['/v1/b'])).toEqual(
+    expect(checkCoverage(routes, [builder('/v1/a')], ['/v1/b'], {})).toEqual([]);
+    expect(
+      checkCoverage([...routes, route('GET /v1/c')], [builder('/v1/a')], ['/v1/b'], {}),
+    ).toEqual([]);
+  });
+
+  it('a family whose parameter is not a record is covered by its ruling alone', () => {
+    const routes = [route('GET /v1/a/:id'), route('GET /v1/r/:key')];
+    expect(checkCoverage(routes, [builder('/v1/a')], [], { '/v1/r': 'R-0: a code key' })).toEqual(
       [],
     );
+  });
+
+  it.each([
+    ['with a builder', [builder('/v1/a'), builder('/v1/r')], [], 'not_record_and_covered', '/v1/r'],
+    ['while pending', [builder('/v1/a')], ['/v1/r'], 'not_record_and_covered', '/v1/r'],
+  ] as const)('a family not a record is a problem %s', (_name, builders, pending, rule, family) => {
+    const problems = checkCoverage(
+      [route('GET /v1/a/:id'), route('GET /v1/r/:key')],
+      builders,
+      pending,
+      { '/v1/r': 'R-0: a code key' },
+    );
+    expect(problems).toContainEqual(expect.objectContaining({ rule, family }));
+  });
+
+  it('a family not a record with no route is stale', () => {
+    expect(
+      checkCoverage([route('GET /v1/a/:id')], [builder('/v1/a')], [], { '/v1/z': 'R-0: gone' }),
+    ).toEqual([expect.objectContaining({ rule: 'stale_not_record', family: '/v1/z' })]);
+  });
+
+  it('the shipped list names a ruling for each family', () => {
+    for (const reason of Object.values(CROSS_TENANT_NOT_RECORDS))
+      expect(reason).toMatch(/^R-\d+: /);
   });
 
   it.each([
@@ -87,7 +119,7 @@ describe('cross-tenant matching', () => {
       '/v1/a',
     ],
   ] as const)('the pending list can only shrink: %s', (_name, builders, pending, rule, family) => {
-    expect(checkCoverage([route('GET /v1/a/:id')], builders, pending)).toEqual([
+    expect(checkCoverage([route('GET /v1/a/:id')], builders, pending, {})).toEqual([
       expect.objectContaining({ rule, family }),
     ]);
   });

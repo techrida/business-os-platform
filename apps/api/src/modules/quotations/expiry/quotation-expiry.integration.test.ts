@@ -85,7 +85,7 @@ beforeAll(async () => {
   const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
   await bosAdmin.end();
 
-  pool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  pool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   db = drizzle({ client: pool });
   audit = new AuditService(db);
   // The bell path never reads the config, directory or queue; the expiring-soon email renders its link from the

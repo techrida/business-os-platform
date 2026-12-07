@@ -18,4 +18,13 @@ export const PLATFORM_DOMAIN_EVENTS: readonly DomainEventDefinition[] = [
     }),
     webhook: true,
   },
+  {
+    type: 'webhook.test',
+    version: 1,
+    owner: 'platform',
+    entityType: 'webhook_subscription',
+    description: 'A test delivery an administrator sent to one webhook. Never stored.',
+    payload: z.strictObject({ message: z.literal('Test delivery from Business OS') }),
+    webhook: false,
+  },
 ];

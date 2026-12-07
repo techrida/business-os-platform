@@ -28,7 +28,14 @@ import {
   PortalInvoiceListItemSchema,
   SignedLinkDtoSchema,
 } from '@bos/contracts';
-import { createParty, createPortalUser, createTenantWithEntity, invoicePrintLog } from '@bos/db';
+import {
+  createParty,
+  createPortalUser,
+  createStaffUser,
+  createTenantWithEntity,
+  invoiceHolds,
+  invoicePrintLog,
+} from '@bos/db';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { Queue } from 'bullmq';
@@ -41,7 +48,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { configureApp } from '../../app.setup';
 import type { Principal } from '../../platform/authz/principal';
-import type { Db } from '../../platform/db/db.module';
+import { tenantScopedPool, type Db } from '../../platform/db/db.module';
+import { runWithTenantScope } from '../../platform/db/tenant-scope';
 import { systemActor, withTx, type TxScope } from '../../platform/db/tx';
 import { DocumentsService, type GeneratedFile } from '../../platform/documents/documents.service';
 import { SignedLinks, type LinkStore } from '../../platform/documents/signed-link';
@@ -107,7 +115,7 @@ beforeAll(async () => {
   const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
   await bosAdmin.end();
 
-  pool = new Pool({ connectionString: testDb.appUrl, max: 6 });
+  pool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 6 });
   db = drizzle({ client: pool });
 
   storageRoot = await mkdtemp(join(tmpdir(), 'bos-portal-billing-'));
@@ -156,10 +164,12 @@ interface World {
   /** Another customer of the same tenant. */
   partyQ: string;
   taxCodeId: string;
+  /** The staff IdP org of the tenant, for a staff user of its own. */
+  idpOrgId: string;
 }
 
 async function seedWorld(): Promise<World> {
-  const { tenantId, organizationId: entityA } = await createTenantWithEntity(pool);
+  const { tenantId, organizationId: entityA, idpOrgId } = await createTenantWithEntity(pool);
   const scopeA: TxScope = { tenantId, organizationId: entityA };
   const entityB = randomUUID();
   await withTx(db, scopeA, seedActor, (tx) =>
@@ -185,7 +195,15 @@ async function seedWorld(): Promise<World> {
       VALUES (${tenantId}::uuid, 'VAT13', 'VAT 13%', 'vat', 1300, true, '2026-01-01') RETURNING id`);
     return first(taxCode.rows).id;
   });
-  return { tenantId, entityA, entityB, partyP: parties[0]!, partyQ: parties[1]!, taxCodeId };
+  return {
+    tenantId,
+    entityA,
+    entityB,
+    partyP: parties[0]!,
+    partyQ: parties[1]!,
+    taxCodeId,
+    idpOrgId,
+  };
 }
 
 type SeedStatus = 'draft' | 'submitted' | 'returned' | 'approved' | 'discarded' | 'issued';
@@ -747,4 +765,131 @@ describe('portal invoice reads over HTTP on a real database', () => {
     const res = await get('/v1/portal/invoices');
     expect(res.status).toBe(403);
   });
+});
+
+describe('invoices on hold (C24)', () => {
+  it('lists and shows an invoice with an open hold as under review, without its reason', async () => {
+    const w = await seedWorld();
+    const scopeA: TxScope = { tenantId: w.tenantId, organizationId: w.entityA };
+    const held = await seedInvoice(w, w.entityA, w.partyP, 'issued');
+    const plain = await seedInvoice(w, w.entityA, w.partyP, 'issued');
+    const { userId } = await createStaffUser(pool, {
+      tenantId: w.tenantId,
+      organizationId: w.entityA,
+      idpOrgId: w.idpOrgId,
+    });
+    const [hold] = await withTx(db, scopeA, seedActor, (tx) =>
+      tx
+        .insert(invoiceHolds)
+        .values({
+          ...scopeA,
+          invoiceId: held,
+          kind: 'dispute',
+          reason: 'Secret internal dispute note',
+          amountDisputed: '100.00',
+          openedBy: userId,
+        })
+        .returning({ id: invoiceHolds.id }),
+    );
+    current = customerOf(w, w.partyP);
+
+    const flags = async () => {
+      const res = await get('/v1/portal/invoices');
+      expect(res.status, res.text).toBe(200);
+      return {
+        text: res.text,
+        byId: new Map(
+          z
+            .array(PortalInvoiceListItemSchema)
+            .parse(res.body)
+            .map((i) => [i.id, i.underReview]),
+        ),
+      };
+    };
+    const list = await flags();
+    expect(list.byId.get(held)).toBe(true);
+    expect(list.byId.get(plain)).toBe(false);
+
+    const one = await get(`/v1/portal/invoices/${held}`);
+    expect(one.status, one.text).toBe(200);
+    expect(CustomerInvoiceViewSchema.parse(one.body).underReview).toBe(true);
+    for (const text of [list.text, one.text]) {
+      expect(text).not.toContain('Secret internal dispute note');
+      expect(text).not.toContain('dispute');
+      expect(text).not.toContain('on_hold');
+    }
+
+    await withTx(db, scopeA, seedActor, (tx) =>
+      tx.execute(sql`
+        UPDATE app.invoice_holds
+           SET status = 'resolved', resolved_by = ${userId}, resolved_at = now(), resolution = 'Agreed'
+         WHERE id = ${hold!.id}`),
+    );
+    expect((await flags()).byId.get(held)).toBe(false);
+  });
+});
+
+it('P2 reads the time annex under the tenant rule only for a visible issued invoice', async () => {
+  const w = await seedWorld();
+  const scope = { tenantId: w.tenantId, organizationId: w.entityA };
+  const invoiceId = await seedInvoice(w, w.entityA, w.partyP, 'issued');
+  const plain = await seedInvoice(w, w.entityA, w.partyP, 'issued');
+  const staff = async () =>
+    (await createStaffUser(pool, { ...scope, idpOrgId: w.idpOrgId })).userId;
+  const [person, manager, approver] = await Promise.all([staff(), staff(), staff()]);
+  const projectId = randomUUID();
+  const entryId = randomUUID();
+  const owner = new Pool({ connectionString: testDb.ownerUrl });
+  const appPool = new Pool({ connectionString: testDb.appUrl });
+  try {
+    const ownerDb = drizzle({ client: owner });
+    await withTx(ownerDb, scope, seedActor, async (tx) => {
+      await tx.execute(
+        sql`INSERT INTO app.projects (id, tenant_id, organization_id, code, name, origin, type, customer_party_id, project_manager_user_id, manual_reason) VALUES (${projectId}, ${w.tenantId}, ${w.entityA}, ${`PRJ-${projectId.slice(0, 8)}`}, 'Time annex test', 'manual', 'software', ${w.partyP}, ${manager}, 'Fixture')`,
+      );
+      await tx.execute(
+        sql`INSERT INTO app.employee_cost_rates (tenant_id, organization_id, user_id, effective_from, currency, hourly_rate, billable_hourly_rate) VALUES (${w.tenantId}, ${w.entityA}, ${person}, '2026-01-01', 'NPR', 500, 1000)`,
+      );
+      await tx.execute(
+        sql`INSERT INTO app.timesheet_entries (id, tenant_id, organization_id, user_id, project_id, work_date, unit, quantity, hours, billable, description) VALUES (${entryId}, ${w.tenantId}, ${w.entityA}, ${person}, ${projectId}, '2026-11-01', 'hours', 1.25, 1.25, true, 'Implementation')`,
+      );
+      await tx.execute(
+        sql`UPDATE app.timesheet_entries SET status = 'submitted', submitted_at = now() WHERE id = ${entryId}`,
+      );
+      await tx.execute(
+        sql`UPDATE app.timesheet_entries SET status = 'line_manager_approved', line_manager_approved_at = now(), line_manager_approved_by = ${manager} WHERE id = ${entryId}`,
+      );
+      await tx.execute(
+        sql`UPDATE app.timesheet_entries SET status = 'approved', approved_at = now(), approved_by = ${approver}, cost_rate_id = (SELECT id FROM app.employee_cost_rates WHERE tenant_id = ${w.tenantId} AND user_id = ${person}), frozen_cost_rate = 500, cost_currency = 'NPR', computed_cost = 625, frozen_billable_rate = 1000, computed_billable_amount = 1250 WHERE id = ${entryId}`,
+      );
+      await tx.execute(
+        sql`INSERT INTO app.invoice_time_entries (tenant_id, organization_id, invoice_id, invoice_line_id, timesheet_entry_id, person_name, hours, rate, rate_source, amount) SELECT ${w.tenantId}, ${w.entityA}, ${invoiceId}, id, ${entryId}, 'QA Time Staff', 1.25, 1000, 'rate_card', 1250 FROM app.invoice_lines WHERE invoice_id = ${invoiceId} AND line_no = 1`,
+      );
+    });
+    current = customerOf(w, w.partyP);
+    const service = new PortalBillingService(
+      caller,
+      drizzle({ client: tenantScopedPool(appPool) }),
+      documents,
+      settings,
+      () => NOW,
+    );
+    expect((await runWithTenantScope(w.tenantId, () => service.get(invoiceId))).timeAnnex).toEqual([
+      expect.objectContaining({
+        workDate: '2026-11-01',
+        hours: '1.25',
+        description: 'Implementation',
+      }),
+    ]);
+    expect(
+      (await runWithTenantScope(w.tenantId, () => service.get(plain))).timeAnnex,
+    ).toBeUndefined();
+    current = customerOf(w, w.partyQ);
+    await expect(
+      runWithTenantScope(w.tenantId, () => service.get(invoiceId)),
+    ).rejects.toMatchObject({ status: 404 });
+  } finally {
+    await owner.end();
+    await appPool.end();
+  }
 });

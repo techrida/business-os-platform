@@ -1,6 +1,12 @@
 import 'server-only';
 
 import {
+  type AddBillingRateBody,
+  type BillableTimeDto,
+  BillableTimeDtoSchema,
+  type BillingRateDto,
+  BillingRateDtoSchema,
+  type EndBillingRateBody,
   type MoneyTotals,
   type ConfirmSalesOrderBody,
   type CreateManualInvoiceBody,
@@ -47,6 +53,8 @@ import { infectedFileMessage } from './infected-file';
 import { readMoneyTotals } from './money-totals';
 import { currencyNotEnabledText } from './kernel-ui';
 import type { Session } from './session';
+import { readBody } from './api';
+import { seg } from './api-call';
 
 /**
  * Typed calls from the workspace to the P3 sales-order and invoice endpoints, plus the words for
@@ -71,23 +79,13 @@ import type { Session } from './session';
  *   POST /v1/invoices/:id/{submit,discard,issue}           issue answers IssueInvoiceResult
  *   POST /v1/credit-notes, POST /v1/debit-notes            answer InvoiceDetail
  *   GET  /v1/invoices/:id/document                         signed PDF link (issued only)
+ *   GET  /v1/projects/:id/billing-rates                    BillingRateDto[] (P7 C22)
+ *   POST /v1/projects/:id/billing-rates[/:rateId/end]      answer BillingRateDto
+ *   GET  /v1/projects/:id/billable-time?to=                BillableTimeDto
  */
 
 /** The Idempotency-Key the next try sends: kept after an unknown outcome or the in-progress 409, new after a final answer. */
 export const keyAfterFailure = nextKey;
-
-async function readBody(res: Response): Promise<unknown> {
-  const text = await res.text();
-  if (text === '') return undefined;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-}
-
-/** One path segment from a caller-supplied id: encoded, so `../` can never climb out of the route. */
-const seg = (id: string): string => encodeURIComponent(id);
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9-]{8,64}$/;
@@ -641,5 +639,64 @@ export function getSalesVatRegister(
     session,
     `/v1/invoices/vat-register?${new URLSearchParams(period)}`,
     SalesVatRegisterSchema,
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// T&M billing (P7 C22): a project's agreed billing rates and the billable-time read
+// ---------------------------------------------------------------------------------------------
+
+/** The project's billing rates, newest start first. */
+export function listBillingRates(session: Session, projectId: string): Promise<BillingRateDto[]> {
+  return get(
+    session,
+    `/v1/projects/${seg(projectId)}/billing-rates`,
+    z.array(BillingRateDtoSchema),
+  );
+}
+
+/** A new open-ended rate. 409 `billing_rate_overlap` when the person already has one on those dates. */
+export function addBillingRate(
+  session: Session,
+  projectId: string,
+  body: AddBillingRateBody,
+  key: string,
+): Promise<BillingRateDto> {
+  return command(
+    session,
+    `/v1/projects/${seg(projectId)}/billing-rates`,
+    body,
+    key,
+    BillingRateDtoSchema,
+  );
+}
+
+/** Ends an open rate on `effectiveTo` (inclusive). */
+export function endBillingRate(
+  session: Session,
+  projectId: string,
+  rateId: string,
+  body: EndBillingRateBody,
+  key: string,
+): Promise<BillingRateDto> {
+  return command(
+    session,
+    `/v1/projects/${seg(projectId)}/billing-rates/${seg(rateId)}/end`,
+    body,
+    key,
+    BillingRateDtoSchema,
+  );
+}
+
+/** Approved billable hours of a T&M project up to `to`, with the rate each would bill at (C23's Bill time dialog). */
+export function getBillableTime(
+  session: Session,
+  projectId: string,
+  to: string,
+): Promise<BillableTimeDto> {
+  return get(
+    session,
+    `/v1/projects/${seg(projectId)}/billable-time${queryOf([['to', to]])}`,
+    BillableTimeDtoSchema,
   );
 }

@@ -18,6 +18,7 @@ import {
   type ExpiryStore,
   type RunInTx,
 } from './quotation-expiry.sweeper';
+import { fakeTenantRunner } from '../../../platform/db/test/fake-tenant-runner';
 
 const TX = { marker: 'tx' } as unknown as DbTransaction;
 /** 2026-11-09 12:00 in Kathmandu is 06:15 UTC. */
@@ -367,7 +368,10 @@ describe('QuotationExpirySweeper expiring-soon notice', () => {
 describe('QuotationExpiryProcessor', () => {
   it('runs a sweep for the sweep job and refuses any other job name', async () => {
     const sweeper = { sweep: vi.fn().mockResolvedValue({ expired: 0, skipped: 0, failed: 0 }) };
-    const processor = new QuotationExpiryProcessor(sweeper as unknown as QuotationExpirySweeper);
+    const processor = new QuotationExpiryProcessor(
+      sweeper as unknown as QuotationExpirySweeper,
+      fakeTenantRunner().runner,
+    );
     await processor.process({ name: 'quotation.expiry.sweep' } as never);
     expect(sweeper.sweep).toHaveBeenCalledTimes(1);
     await expect(processor.process({ name: 'something.else' } as never)).rejects.toThrow(

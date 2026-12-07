@@ -15,6 +15,9 @@ import { CurrencySchema, DecimalString, NprSnapshotSchema, RateString } from './
 import { decimalPattern } from './number-limits.js';
 import { DiscountSchema, NonNegativeDecimalString, QuantityString } from './quotations.js';
 
+import { INVOICE_KINDS, INVOICE_STATUSES, SETTLEMENT_STATUSES } from './constants/invoicing.js';
+export { INVOICE_KINDS, INVOICE_STATUSES, SETTLEMENT_STATUSES } from './constants/invoicing.js';
+
 const isoDateTime = z.iso.datetime({ offset: true });
 const isoDate = z.iso.date();
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -25,18 +28,9 @@ const expectedVersion = z.number().int().min(1);
 // Kinds, statuses and transitions
 // ---------------------------------------------------------------------------------------------
 
-export const INVOICE_KINDS = ['tax_invoice', 'proforma', 'credit_note', 'debit_note'] as const;
 export const InvoiceKindSchema = z.enum(INVOICE_KINDS);
 export type InvoiceKind = z.infer<typeof InvoiceKindSchema>;
 
-export const INVOICE_STATUSES = [
-  'draft',
-  'submitted',
-  'returned',
-  'approved',
-  'issued',
-  'discarded',
-] as const;
 export const InvoiceStatusSchema = z.enum(INVOICE_STATUSES);
 export type InvoiceStatus = z.infer<typeof InvoiceStatusSchema>;
 
@@ -193,17 +187,6 @@ export const InvoiceDtoSchema = z
   });
 export type InvoiceDto = z.infer<typeof InvoiceDtoSchema>;
 
-/**
- * The derived state of one invoice, from its allocations, credit notes and due date. These are values
- * of a computed status, not stored columns. `settlementOf` in money-rules produces them.
- */
-export const SETTLEMENT_STATUSES = [
-  'unpaid',
-  'partly_paid',
-  'paid',
-  'overdue',
-  'credited',
-] as const;
 export const SettlementStatusSchema = z.enum(SETTLEMENT_STATUSES);
 export type SettlementStatus = z.infer<typeof SettlementStatusSchema>;
 
@@ -417,6 +400,15 @@ export type DebitNoteBody = z.infer<typeof DebitNoteBodySchema>;
 // Customer portal view (portal.invoice.read): issued documents only, a whitelist
 // ---------------------------------------------------------------------------------------------
 
+/** One row of a T&M invoice's time annex (P7 C23). Never a cost. */
+export const InvoiceTimeAnnexRowSchema = z.object({
+  workDate: isoDate,
+  personName: z.string(),
+  hours: z.string(),
+  description: z.string().nullable(),
+});
+export type InvoiceTimeAnnexRow = z.infer<typeof InvoiceTimeAnnexRowSchema>;
+
 /**
  * What the customer sees of one issued invoice. Strict on purpose: an extra key, such as a whole
  * internal invoice, fails to parse instead of leaking. It has no NPR value, FX rate, approval or editor
@@ -493,6 +485,10 @@ export const CustomerInvoiceViewSchema = z.strictObject({
     })
     .nullable()
     .optional(),
+  /** True while the invoice has an open hold (C24). Never says why. Optional for older answers; the API always sends it. */
+  underReview: z.boolean().optional(),
+  /** P7 C23: the hours behind a T&M invoice, oldest first; absent or empty otherwise. */
+  timeAnnex: z.array(InvoiceTimeAnnexRowSchema).optional(),
 });
 export type CustomerInvoiceView = z.infer<typeof CustomerInvoiceViewSchema>;
 
@@ -506,6 +502,8 @@ export const PortalInvoiceListItemSchema = z.strictObject({
   total: DecimalString,
   /** What is still owed, derived from allocations. */
   openAmount: DecimalString,
+  /** True while the invoice has an open hold (C24). Optional for older answers; the API always sends it. */
+  underReview: z.boolean().optional(),
 });
 export type PortalInvoiceListItem = z.infer<typeof PortalInvoiceListItemSchema>;
 

@@ -16,6 +16,9 @@
 // database. `canonical` is the exact text the hash covers, so it cannot be shown without the figures it holds: a side
 // that lost a key has its canonical text withheld (null). Re-hashing such a row outside the API needs the permission.
 //
+// The same filter withholds app.approval_requests.eligible_snapshot (who was eligible per step, migration 0303) from a
+// caller without `approvals.requests.act`, as the approval request DTO does (X-W04 review).
+//
 // Table and permission names are spelled out here so the platform audit module does not load quotation or P5 code.
 import type { AuditEventDto, Permission } from '@bos/contracts';
 
@@ -27,6 +30,7 @@ const COST_RATE_READ: Permission = 'cost_rate.read';
 const TIMESHEET_COST_READ: Permission = 'timesheet.cost.read';
 const PROJECT_COST_READ: Permission = 'project.cost.read';
 const INVENTORY_COST_READ: Permission = 'inventory.cost.read';
+const APPROVALS_ACT: Permission = 'approvals.requests.act';
 
 /** Same value as the approvals engine's quotation document type (QUOTATION_VERSION_DOCUMENT_TYPE). */
 const QUOTATION_DOCUMENT_TYPE = 'quotation_version';
@@ -112,13 +116,23 @@ export const SNAPSHOT_COST_KEYS_BY_DOCUMENT_TYPE: ReadonlyMap<string, CostKeys> 
   ],
 ]);
 
-/** Every permission that guards some cost figure in the trail. */
+/** Keys of a quotation approval request's routing facts that reveal the margin (C09), behind `quotation.cost.read`. */
+const QUOTATION_FACT_COST_KEYS: readonly string[] = ['marginPct', 'marginKnown'];
+
+/**
+ * The column of app.approval_requests that names who was eligible per step at submit (migration 0303). Not a cost
+ * figure, but it leaves the trail on the same terms: only for a caller who may act on approval requests.
+ */
+const ELIGIBLE_SNAPSHOT_KEYS: readonly string[] = ['eligible_snapshot'];
+
+/** Every permission that guards some figure in the trail. */
 const COST_PERMISSIONS: readonly Permission[] = [
-  ...new Set(
-    [...COST_COLUMNS_BY_TABLE.values(), ...SNAPSHOT_COST_KEYS_BY_DOCUMENT_TYPE.values()].map(
+  ...new Set([
+    ...[...COST_COLUMNS_BY_TABLE.values(), ...SNAPSHOT_COST_KEYS_BY_DOCUMENT_TYPE.values()].map(
       (entry) => entry.permission,
     ),
-  ),
+    APPROVALS_ACT,
+  ]),
 ];
 
 /** May `p` see the figures `permission` guards? Same rule as the record reads: an active staff user with the grant. */
@@ -158,6 +172,7 @@ function sideWithoutCost(
     return table.keys.some((key) => key in side) ? without(side, table.keys) : side;
   }
   if (entityType === 'approval_requests' && typeof side.document_type === 'string') {
+    let out = side;
     const snapshotKeys = SNAPSHOT_COST_KEYS_BY_DOCUMENT_TYPE.get(side.document_type);
     const snapshot = side.snapshot;
     if (
@@ -166,8 +181,22 @@ function sideWithoutCost(
       isObject(snapshot) &&
       snapshotKeys.keys.some((key) => key in snapshot)
     ) {
-      return { ...side, snapshot: without(snapshot, snapshotKeys.keys) };
+      out = { ...out, snapshot: without(snapshot, snapshotKeys.keys) };
     }
+    // C09 (R-81): a quotation request's routing facts carry the margin too.
+    const facts = side.facts;
+    if (
+      side.document_type === QUOTATION_DOCUMENT_TYPE &&
+      !allowed.has(COST_READ) &&
+      isObject(facts) &&
+      QUOTATION_FACT_COST_KEYS.some((key) => key in facts)
+    ) {
+      out = { ...out, facts: without(facts, QUOTATION_FACT_COST_KEYS) };
+    }
+    if (!allowed.has(APPROVALS_ACT) && ELIGIBLE_SNAPSHOT_KEYS.some((key) => key in out)) {
+      out = without(out, ELIGIBLE_SNAPSHOT_KEYS);
+    }
+    return out;
   }
   return side;
 }

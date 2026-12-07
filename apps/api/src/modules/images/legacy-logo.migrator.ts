@@ -37,6 +37,8 @@ import {
 import { sql } from 'drizzle-orm';
 
 import { DB, type Db } from '../../platform/db/db.module';
+import { TenantRunner } from '../../platform/db/tenant-run';
+import { assertSweepSucceeded } from '../../platform/db/tenant-sweep';
 import { systemActor, withTx, type TxScope } from '../../platform/db/tx';
 import { DocumentsService } from '../../platform/documents/documents.service';
 import { SettingsService } from '../../platform/settings/settings.service';
@@ -128,13 +130,19 @@ export class LegacyLogoMigrator implements OnApplicationBootstrap {
     @Inject(DocumentsService) private readonly documents: LegacyLogoDocuments,
     @Inject(SettingsService) private readonly settings: LegacyLogoSettings,
     @Inject(LEGACY_LOGO_STORE) private readonly store: LegacyLogoStore,
+    private readonly tenants: TenantRunner,
   ) {}
 
   /** Starts the run and returns at once: boot never waits for it, and a failed run never crashes the API. */
   onApplicationBootstrap(): void {
-    void this.run().catch((error: unknown) => {
-      this.logger.error(`legacy logo migration failed: kind=${reasonOf(error)}`);
-    });
+    void this.tenants
+      .forEachTenant(LEGACY_LOGO_JOB, async () => {
+        await this.run();
+      })
+      .then((result) => assertSweepSucceeded(LEGACY_LOGO_JOB, result))
+      .catch((error: unknown) => {
+        this.logger.error(`legacy logo migration failed: kind=${reasonOf(error)}`);
+      });
   }
 
   /** One pass over every entity with a legacy logo. Never throws: the scan failing is logged as the run's failure. */

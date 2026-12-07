@@ -38,19 +38,22 @@ const STAFF_PAGES = [
   '/customers/verification',
   '/vendors/verification',
   '/settings/cost-centres',
+  '/settings/audit',
+  '/settings/alerts',
   '/payables/inbox',
   '/payables/vat-register',
   '/receivables/aging',
+  '/settings/integrations/api-clients',
 ] as const;
 
-const VENDOR_PORTAL_PAGES = ['/vendor'] as const;
+const VENDOR_PORTAL_PAGES = ['/vendor', '/vendor/account'] as const;
 /** Lists of the vendor portal, checked at the tablet width only. */
 const VENDOR_PORTAL_TABLET_PAGES = [
   '/vendor/purchase-orders',
   '/vendor/bills',
   '/vendor/rfqs',
 ] as const;
-const CUSTOMER_PORTAL_PAGES = ['/', '/invoices'] as const;
+const CUSTOMER_PORTAL_PAGES = ['/', '/quotations', '/invoices', '/payments'] as const;
 
 interface Overflow {
   scrollWidth: number;

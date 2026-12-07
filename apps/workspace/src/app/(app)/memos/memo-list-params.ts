@@ -1,5 +1,5 @@
 // What the Memos list reads from its URL. No client code here, so the page and the toolbar share one definition.
-import { MEMO_STATUSES } from '@bos/contracts';
+import { MEMO_STATUSES } from '@bos/contracts/constants';
 
 import { safeCursor } from '@/lib/memo-list-view';
 import { type ListSpec, type RawParams } from '@/lib/list-params';

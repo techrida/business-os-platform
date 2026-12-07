@@ -446,3 +446,56 @@ it('labels each HS cell in the responsive invoice layout', () => {
   );
   expect(html).toMatch(/<td><span[^>]*>HS code<\/span>/);
 });
+
+describe('Under review (C24)', () => {
+  it('the list marks an invoice under review', () => {
+    const html = renderToStaticMarkup(
+      <InvoiceList
+        items={[
+          sampleListItem({ underReview: true }),
+          sampleListItem({
+            id: '22222222-2222-4222-8222-222222222222',
+            number: 'INV-2083/84-00002',
+          }),
+        ]}
+      />,
+    );
+    expect(html.match(/Under review/g)).toHaveLength(1);
+    expect(forbiddenIn(html)).toEqual([]);
+  });
+
+  it('the invoice page says under review beside the payment status', () => {
+    const statusOf = (html: string) =>
+      /aria-label="Payment status"[\s\S]*?<\/section>/.exec(html)?.[0] ?? '';
+    const held = renderToStaticMarkup(
+      <InvoiceView view={sampleInvoice({ underReview: true })} settlement={sampleSettlement()} />,
+    );
+    expect(statusOf(held)).toContain('Under review');
+    const plain = renderToStaticMarkup(
+      <InvoiceView view={sampleInvoice()} settlement={sampleSettlement()} />,
+    );
+    expect(plain).not.toContain('Under review');
+  });
+});
+
+it('shows the approved time annex with the customer invoice', () => {
+  const html = renderToStaticMarkup(
+    <InvoiceView
+      view={sampleInvoice({
+        timeAnnex: [
+          {
+            workDate: '2026-11-01',
+            personName: 'Asha',
+            hours: '1.25',
+            description: 'Implementation',
+          },
+        ],
+      })}
+      settlement={null}
+    />,
+  );
+  expect(html).toContain('Time annex');
+  expect(html).toContain('Asha');
+  expect(html).toContain('Implementation');
+  expect(html).toContain('1.25');
+});

@@ -18,6 +18,8 @@ import {
   p5Id,
 } from './common.js';
 
+export { timesheetEntryEditable } from '../constants/projects-timesheets.js';
+
 /** D-P5-03: the default length of a full working day, in hours. A half day is half of it. */
 export const DEFAULT_WORKDAY_HOURS = '8.0' as const;
 
@@ -59,11 +61,6 @@ export const TIMESHEET_STATUSES = [
 ] as const;
 export const TimesheetStatusSchema = z.enum(TIMESHEET_STATUSES);
 export type TimesheetStatus = z.infer<typeof TimesheetStatusSchema>;
-
-/** A submitted entry is locked until it is returned or rejected (US-210). */
-export function timesheetEntryEditable(status: TimesheetStatus): boolean {
-  return status === 'draft' || status === 'returned';
-}
 
 /** Hours or days, positive, at most two decimals; a day count is a multiple of a half. */
 const QuantitySchema = z.string().regex(/^\d{1,3}(\.\d{1,2})?$/);
@@ -220,9 +217,14 @@ export const TimesheetEntryDtoSchema = z.strictObject({
 });
 export type TimesheetEntryDto = z.infer<typeof TimesheetEntryDtoSchema>;
 
-/** The `timesheet_entry` workflow's facts. `departmentId` routes stage 1 to the head; `projectManagerUserId` stage 2. */
+/**
+ * The `timesheet_entry` workflow's facts. `departmentId` routes stage 1 of version 1 (department head);
+ * `lineManagerUserId` routes stage 1 of version 2 (the reporting line, P7 H08; null when nobody qualifies, so the
+ * step falls back to its roles); `projectManagerUserId` routes stage 2.
+ */
 export const TimesheetApprovalFactsSchema = z.strictObject({
   departmentId: p5Id.nullable(),
+  lineManagerUserId: p5Id.nullable(),
   projectManagerUserId: p5Id,
   projectId: p5Id,
   hours: z.string(),

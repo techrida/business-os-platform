@@ -448,5 +448,31 @@
       "poor": 80
     },
     "source": "k6"
+  },
+  "search-items": {
+    "class": "list/search",
+    "page": {
+      "good": 400,
+      "gate": 500,
+      "poor": 1000
+    },
+    "backend": {
+      "good": 300,
+      "poor": 600
+    },
+    "source": "k6"
+  },
+  "list-stock": {
+    "class": "list/search",
+    "page": {
+      "good": 400,
+      "gate": 500,
+      "poor": 1000
+    },
+    "backend": {
+      "good": 300,
+      "poor": 600
+    },
+    "source": "k6"
   }
 }

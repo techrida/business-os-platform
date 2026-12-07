@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
-export const SUPPLY_TYPES = ['goods', 'service', 'mixed'] as const;
+import { SUPPLY_TYPES } from './constants/sales-classification.js';
+export { SUPPLY_TYPES, formatHsCode } from './constants/sales-classification.js';
+
 export const SUPPLY_KINDS = ['goods', 'service'] as const;
 export const SupplyTypeSchema = z.enum(SUPPLY_TYPES);
 export const SupplyKindSchema = z.enum(SUPPLY_KINDS);
@@ -11,11 +13,6 @@ export const HsCodeInputSchema = z
   .string()
   .transform((code) => code.replace(/[. ]/g, ''))
   .pipe(z.string().regex(/^\d{4,10}$/));
-export function formatHsCode(digits: string): string {
-  return [digits.slice(0, 4), digits.slice(4, 6), digits.slice(6, 8), digits.slice(8)]
-    .filter(Boolean)
-    .join('.');
-}
 export const HsCodePolicySchema = z.strictObject({ mode: z.enum(['off', 'optional', 'required']) });
 export const LineClassificationIssueSchema = z.object({
   lineNo: z.number().int().positive(),
@@ -32,3 +29,12 @@ export const LineClassificationDto = {
   hsCode: z.string().nullish().default(null),
   hsDescription: z.string().nullish().default(null),
 };
+
+/**
+ * How a sales order (and the quotation it comes from) is billed, P7 C22: fixed schedule slices, approved hours
+ * (`time_material`, capped by the order total) or every period (`recurring`, C21). Declared here, not in sales.ts:
+ * quotations.ts needs it and sales.ts imports quotations.ts, so sales.ts would be a load cycle.
+ */
+export const SALES_ORDER_BILLING_MODES = ['schedule', 'time_material', 'recurring'] as const;
+export const SalesOrderBillingModeSchema = z.enum(SALES_ORDER_BILLING_MODES);
+export type SalesOrderBillingMode = z.infer<typeof SalesOrderBillingModeSchema>;

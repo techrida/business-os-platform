@@ -40,6 +40,19 @@ export interface ContactFormState {
   primaryTaken?: string;
 }
 
+/** What the remove-contact action hands back (C31). `done` closes the dialog. */
+export interface RemoveContactState {
+  error?: string;
+  done?: boolean;
+}
+
+/** What the reminder opt-out action hands back (C31). */
+export interface OptOutState {
+  error?: string;
+  errors?: { reason?: string };
+  saved?: string;
+}
+
 export type { ContactValues, CustomerValues };
 
 /** What the invite-portal-admin action hands back. `savedCount` rises on each success and closes the dialog. */

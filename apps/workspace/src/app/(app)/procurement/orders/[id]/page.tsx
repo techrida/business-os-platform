@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto';
 
-import { trimPercent } from '@bos/contracts';
+import { type PoStatus, trimPercent } from '@bos/contracts';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { NumberSystems } from '@bos/locale';
 
 import { isGuid } from '@/components/p2/customers/format';
+import { DeliveryNoticesPanel } from '@/components/supply/delivery-notices-panel';
+import { PoAcknowledgementPanel } from '@/components/supply/po-acknowledgement-panel';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { LinkButton } from '@/components/ui/button';
@@ -27,6 +29,7 @@ import {
 import { requireStaffSession } from '@/lib/bff';
 import { getNumberSystems } from '@/lib/display-settings';
 import { getGrants } from '@/lib/grants';
+import { getPermissionCheck } from '@/lib/live-permissions';
 import { when } from '@/lib/kernel-format';
 
 import { ApprovalHistory, loadApproval } from '../../../payables/_components/approval-history';
@@ -51,9 +54,17 @@ import {
 } from '../_lib/model';
 import styles from '../orders.module.css';
 import { receiveAction } from './receive-action';
+import { TermsPanel } from './terms-panel';
 
 export const metadata: Metadata = { title: 'Purchase order · Business OS' };
 export const dynamic = 'force-dynamic';
+
+/** Statuses whose current version still takes the vendor's answer (unit S07), as the API's rule. */
+const ACKNOWLEDGEABLE_STATUSES: readonly PoStatus[] = [
+  'issued',
+  'partially_received',
+  'amendment_pending',
+];
 
 /**
  * A part of the order the API keeps from this reader: an approver who opens the order they approve sees its details
@@ -366,6 +377,7 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
 
   const approval = await loadApproval(session, approvalRequestOf(po, versions));
   const grants = poGrants(await getGrants(session));
+  const allowed = await getPermissionCheck(session);
   const can = orderActions(po.status, grants);
   // Only a draft changes vendor (F1-Q40 a), so only a draft the person may issue asks for the approved vendors.
   // The current vendor is left out: the API refuses a change to the same vendor.
@@ -440,6 +452,19 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
       label: 'Payment terms',
       value: <span className={styles.numeric}>{po.paymentTermsDays} days</span>,
     },
+    ...(po.remaining !== undefined && po.status !== 'draft'
+      ? [
+          {
+            key: 'remaining',
+            label: 'Remaining value',
+            value: (
+              <span className={styles.numeric}>
+                {poMoney(po.remaining.remainingValue, po.remaining.currency, numberSystems)}
+              </span>
+            ),
+          },
+        ]
+      : []),
     { key: 'currency', label: 'Currency', value: `${po.currency} (rate ${po.fxRate})` },
     {
       key: 'advance',
@@ -493,6 +518,7 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
                   idempotencyKey={randomUUID()}
                   currency={po.currency}
                   paymentTermsDays={po.paymentTermsDays}
+                  termsText={po.termsText ?? null}
                   lines={po.lines.map((l) => ({
                     id: l.id,
                     lineNo: l.lineNo,
@@ -537,7 +563,12 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
                 </LinkButton>
               ) : null}
               {can.issue && !po.pendingVendorChange ? (
-                <IssueDialog {...common} version={po.version} idempotencyKey={randomUUID()} />
+                <IssueDialog
+                  {...common}
+                  version={po.version}
+                  termsText={po.termsText ?? null}
+                  idempotencyKey={randomUUID()}
+                />
               ) : null}
             </div>
           }
@@ -564,6 +595,20 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
         </Panel>
         <Panel as="aside" title="Linked records" className={layout.linkedRecords}>
           <FactList facts={facts.filter((fact) => fact.key === 'vendor')} />
+          {po.replacesPoId && po.replacesPoNumber ? (
+            <p>
+              <Link href={`/procurement/orders/${encodeURIComponent(po.replacesPoId)}`}>
+                {`Replaces ${po.replacesPoNumber}`}
+              </Link>
+            </p>
+          ) : null}
+          {po.replacedByPoId && po.replacedByPoNumber ? (
+            <p>
+              <Link href={`/procurement/orders/${encodeURIComponent(po.replacedByPoId)}`}>
+                {`Replaced by ${po.replacedByPoNumber}`}
+              </Link>
+            </p>
+          ) : null}
           {can.cancel ? (
             <p className={styles.note}>
               Need a different vendor? {VENDOR_CHANGE_NOT_DRAFT}: use Cancel and recreate.
@@ -571,10 +616,17 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
           ) : null}
         </Panel>
       </div>
+      <TermsPanel termsText={po.termsText ?? null} draft={po.status === 'draft'} />
 
       {approval ? <ApprovalHistory approval={approval} /> : null}
 
       <Lines numberSystems={numberSystems} po={po} progress={progress} />
+      <DeliveryNoticesPanel purchaseOrderId={po.id} can={allowed} />
+      <PoAcknowledgementPanel
+        purchaseOrderId={po.id}
+        can={allowed}
+        answerable={ACKNOWLEDGEABLE_STATUSES.includes(po.status)}
+      />
       {closedToReader(versions) ? null : (
         <Versions
           numberSystems={numberSystems}

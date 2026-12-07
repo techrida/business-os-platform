@@ -71,6 +71,7 @@ import { OpportunityOwnerField } from './opportunity-owner-field';
 import styles from './detail.module.css';
 import { OwnerCell } from '../../leads/lead-cells';
 import { Tooltip } from '@/components/ui/tooltip';
+import { RecordComments } from '@/components/ui/record-comments/record-comments';
 
 export const metadata: Metadata = { title: 'Opportunity · Business OS' };
 export const dynamic = 'force-dynamic';
@@ -838,6 +839,7 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
           />
         )}
       </OpportunityActivities>
+      <RecordComments subjectType="opportunity" subjectId={id} />
     </Page>
   );
 }

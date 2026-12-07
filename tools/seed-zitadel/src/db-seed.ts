@@ -14,7 +14,7 @@ import {
 } from '@bos/contracts';
 import type pg from 'pg';
 
-import { EXTRA_VENDORS, PERSONAS, personaUsername, type ExtraVendorSpec } from './personas.js';
+import { EXTRA_VENDORS, PERSONAS, personaUsername } from './personas.js';
 import {
   DEV_CUSTOMER_NAME_NORM,
   DEV_FOREIGN_CUSTOMER_NAME,
@@ -33,6 +33,7 @@ import {
   PR_COMMITMENT_WORKFLOW_SPEC,
   PURCHASE_REQUEST_WORKFLOW_SPEC,
   TIMESHEET_ENTRY_WORKFLOW_SPEC,
+  TIMESHEET_ENTRY_WORKFLOW_SPEC_V2,
   VENDOR_BILL_WORKFLOW_SPEC,
   ASSET_DEPRECIATION_RUN_WORKFLOW_SPEC,
   ASSET_DISPOSAL_WORKFLOW_SPEC,
@@ -45,6 +46,7 @@ import {
   GL_PERIOD_REOPEN_WORKFLOW_SPEC,
   GL_RULE_SET_WORKFLOW_SPEC,
   PAYROLL_RUN_WORKFLOW_SPEC,
+  CONTRACT_VERSION_WORKFLOW_SPEC,
 } from './workflow-specs.js';
 
 // The P4 and P5 specs live in `workflow-specs.ts` (word-for-word copies; a test in apps/api pins them to the API's).
@@ -61,6 +63,7 @@ export {
   PR_COMMITMENT_WORKFLOW_SPEC,
   PURCHASE_REQUEST_WORKFLOW_SPEC,
   TIMESHEET_ENTRY_WORKFLOW_SPEC,
+  TIMESHEET_ENTRY_WORKFLOW_SPEC_V2,
   VENDOR_BILL_WORKFLOW_SPEC,
 };
 
@@ -131,10 +134,12 @@ export const TEST_MEMO_WORKFLOW_SPEC: unknown = {
 };
 
 /**
- * v1 of the quotation approval route (P2). Per entity, like every workflow (ADR 0027). The facts come
- * from the quotation preview and submit: `amountNpr` (grand total in NPR, a decimal string),
- * `discountApprovalRequired` (the exact strictly-above-12% flag) and `effectiveDiscountPct` (only
- * shown in the reason). The conditions engine compares booleans with `===`, so `eq true` is safe.
+ * The quotation approval route (P2, with C09's non-standard terms). Per entity, like every workflow (ADR 0027).
+ * The facts come from the quotation preview and submit: `amountNpr` (grand total in NPR, a decimal string),
+ * `discountApprovalRequired` (the exact strictly-above-12% flag), `nonStandardTerms` (C09: the author ticked
+ * "Non-standard terms" or the server detected a deviation) and `effectiveDiscountPct` (only shown in the reason).
+ * The conditions engine compares booleans with `===`, so `eq true` is safe. Kept word for word with `v_new` of
+ * migration 0861 by a test.
  */
 export const QUOTATION_VERSION_WORKFLOW_SPEC: unknown = {
   documentType: 'quotation_version',
@@ -154,6 +159,7 @@ export const QUOTATION_VERSION_WORKFLOW_SPEC: unknown = {
         any: [
           { field: 'amountNpr', op: 'gt', value: '100000' },
           { field: 'discountApprovalRequired', op: 'eq', value: true },
+          { field: 'nonStandardTerms', op: 'eq', value: true },
         ],
       },
       add: {
@@ -161,10 +167,10 @@ export const QUOTATION_VERSION_WORKFLOW_SPEC: unknown = {
         kind: 'role',
         role: 'management',
         reason:
-          'Management approval: above 1,00,000 NPR or a discount above 12% ({effectiveDiscountPct}%)',
+          'Management approval: above 1,00,000 NPR, a discount above 12% ({effectiveDiscountPct}%) or non-standard terms',
       },
       position: 'end',
-      reason: 'Amount over NPR 1,00,000 or discount above 12%',
+      reason: 'Amount over NPR 1,00,000, discount above 12% or terms are non-standard',
     },
     {
       id: 'over-10-lakh',
@@ -460,8 +466,8 @@ async function seedWithholdingCodes(client: pg.ClientBase, scope: SeedScope): Pr
   let changed = 0;
   for (const w of WITHHOLDING_CODES) {
     const result = await client.query(
-      `INSERT INTO app.withholding_codes (tenant_id, code, name, applies_to, rate_bp, effective_from)
-       SELECT $1::uuid, $2, $3, 'both', 0, $4::date
+      `INSERT INTO app.withholding_codes (tenant_id, code, name, applies_to, rate_bp, effective_from, is_example)
+       SELECT $1::uuid, $2, $3, 'both', 0, $4::date, true
        WHERE NOT EXISTS (
          SELECT 1 FROM app.withholding_codes WHERE tenant_id = $1::uuid AND code = $2
        )`,
@@ -943,7 +949,7 @@ async function refuseHeldPan(
 export async function seedExtraVendor(
   client: pg.ClientBase,
   scope: SeedScope,
-  vendor: ExtraVendorSpec,
+  vendor: { partyCode: string; pan: string; status: 'approved' | 'pending_kyc' },
   creatorId: string,
   approverId: string,
 ): Promise<number> {
@@ -1218,7 +1224,8 @@ export async function seedKernelRows(
   const changeRequestSpec = WorkflowSpecSchema.parse(CHANGE_REQUEST_WORKFLOW_SPEC);
   const uatWaiverSpec = WorkflowSpecSchema.parse(UAT_WAIVER_WORKFLOW_SPEC);
   const projectCancellationSpec = WorkflowSpecSchema.parse(PROJECT_CANCELLATION_WORKFLOW_SPEC);
-  const timesheetEntrySpec = WorkflowSpecSchema.parse(TIMESHEET_ENTRY_WORKFLOW_SPEC);
+  const timesheetEntrySpec = WorkflowSpecSchema.parse(TIMESHEET_ENTRY_WORKFLOW_SPEC_V2);
+  const contractVersionSpec = WorkflowSpecSchema.parse(CONTRACT_VERSION_WORKFLOW_SPEC);
   const glConfigChangeSpec = WorkflowSpecSchema.parse(GL_CONFIG_CHANGE_WORKFLOW_SPEC);
   const glRuleSetSpec = WorkflowSpecSchema.parse(GL_RULE_SET_WORKFLOW_SPEC);
   const glPeriodReopenSpec = WorkflowSpecSchema.parse(GL_PERIOD_REOPEN_WORKFLOW_SPEC);
@@ -1248,6 +1255,13 @@ export async function seedKernelRows(
       name: 'Quotation version approval',
       documentType: 'quotation_version',
       spec: quotationSpec,
+    });
+    // P7 C15: contract approval (Management; Founder above NPR 10,00,000). Migration 0960 holds the same spec.
+    changed += await seedWorkflow(client, scope, {
+      key: 'contract_version',
+      name: 'Contract approval',
+      documentType: 'contract_version',
+      spec: contractVersionSpec,
     });
     // P4: the PR route ends at the department head (AD10); the commitment route runs on the recommended quote.
     changed += await seedWorkflow(client, scope, {
@@ -1384,7 +1398,7 @@ export async function seedKernelRows(
       documentType: 'project_cancellation',
       spec: projectCancellationSpec,
     });
-    // P5-U5: line manager, then Project Manager. Migration 0227 adds the same v1 to entities that existed before it.
+    // P5-U5, P7 H08: line manager from the reporting line, then Project Manager. Migration 0227 added v1 to entities that existed before it, and 0415 moved those still on v1 to this route.
     changed += await seedWorkflow(client, scope, {
       key: 'timesheet_entry',
       name: 'Timesheet entry',

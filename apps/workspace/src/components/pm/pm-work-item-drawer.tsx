@@ -1,7 +1,8 @@
 'use client';
 
 import * as Drawer from '@radix-ui/react-dialog';
-import { PM_PRIORITIES, PM_RELATION_TYPES, type UpdatePmWorkItemBody } from '@bos/contracts';
+import type { UpdatePmWorkItemBody } from '@bos/contracts';
+import { PM_PRIORITIES, PM_RELATION_TYPES } from '@bos/contracts/constants';
 import {
   useCallback,
   useEffect,

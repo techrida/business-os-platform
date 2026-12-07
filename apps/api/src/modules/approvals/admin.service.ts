@@ -3,6 +3,7 @@
 // as a draft, publishing freezes it (the DB trigger refuses later edits), and a new version affects
 // only requests submitted after it is published, because each request keeps its own version id.
 import {
+  LINE_MANAGER_FACT,
   MEMO_APPROVER_DOCUMENT_TYPE,
   WorkflowWriteSpecSchema,
   type WorkflowSaveWarning,
@@ -97,6 +98,9 @@ class PublishRefused extends Error {
   }
 }
 
+/** The largest version number the int4 `workflow_versions.version` column holds. */
+const MAX_VERSION = 2_147_483_647;
+
 const PUBLISH_REFUSAL_MESSAGE: Record<PublishRefusal, string> = {
   own_draft:
     'You saved this version, so another Management member must publish it. A workflow decides who approves money, so it needs a second person.',
@@ -110,6 +114,12 @@ export interface WorkflowDto {
   documentType: string;
   currentVersionId: string | null;
   versions: WorkflowVersionDto[];
+}
+
+/** When a group member counts: [validFrom, validTo); null = open on that side (X-W04). */
+export interface MemberWindow {
+  validFrom: Date | null;
+  validTo: Date | null;
 }
 
 @Injectable()
@@ -367,31 +377,88 @@ export class ApprovalsAdminService {
       if (spec.documentType !== def.documentType) {
         throw new BadRequestException(`spec.documentType must stay "${def.documentType}"`);
       }
-      const [last] = await tx
-        .select({ version: workflowVersions.version })
-        .from(workflowVersions)
-        .where(eq(workflowVersions.definitionId, def.id))
-        .orderBy(desc(workflowVersions.version))
-        .limit(1);
-      const [v] = await tx
-        .insert(workflowVersions)
-        .values({
-          ...scope,
-          definitionId: def.id,
-          version: (last?.version ?? 0) + 1,
-          status: 'draft',
-          spec,
-          createdBy: userId,
-        })
-        .returning();
+      const v = await this.insertNextDraft(tx, scope, def.id, spec, userId);
       await this.audit.record(tx, {
         action: 'approvals.workflow.version',
         entityType: 'workflow_version',
-        entityId: v!.id,
-        after: { key, version: v!.version },
+        entityId: v.id,
+        after: { key, version: v.version },
       });
       const warnings = (await this.approvals?.specWarnings(tx, scope, spec)) ?? [];
-      return { ...versionDto(v!, userId), warnings };
+      return { ...versionDto(v, userId), warnings };
+    });
+  }
+
+  /** Inserts `spec` as the next version number of definition `definitionId`, as a draft saved by `userId`. */
+  private async insertNextDraft(
+    tx: DbTransaction,
+    scope: TxScope,
+    definitionId: string,
+    spec: WorkflowSpec,
+    userId: string,
+  ): Promise<typeof workflowVersions.$inferSelect> {
+    const [last] = await tx
+      .select({ version: workflowVersions.version })
+      .from(workflowVersions)
+      .where(eq(workflowVersions.definitionId, definitionId))
+      .orderBy(desc(workflowVersions.version))
+      .limit(1);
+    const [v] = await tx
+      .insert(workflowVersions)
+      .values({
+        ...scope,
+        definitionId,
+        version: (last?.version ?? 0) + 1,
+        status: 'draft',
+        spec,
+        createdBy: userId,
+      })
+      .returning();
+    return v!;
+  }
+
+  /**
+   * A new draft whose spec is a copy of version `version` (published or retired). The copy is checked with today's
+   * write rules. Requests already submitted keep their own version; nothing changes until the draft is published.
+   */
+  async restoreVersion(key: string, version: number): Promise<WorkflowVersionDto> {
+    return this.write(async (tx, scope, userId) => {
+      // First: the row lock numbers two restores (or a restore and a save) one after the other.
+      const def = await this.definition(tx, scope, key);
+      // Versions are positive int4 values; out-of-range values cannot exist.
+      const [source] =
+        version < 1 || version > MAX_VERSION
+          ? []
+          : await tx
+              .select()
+              .from(workflowVersions)
+              .where(
+                and(
+                  eq(workflowVersions.tenantId, scope.tenantId),
+                  eq(workflowVersions.definitionId, def.id),
+                  eq(workflowVersions.version, version),
+                ),
+              );
+      if (source === undefined) {
+        throw new NotFoundException(`Workflow "${key}" has no version ${version}`);
+      }
+      if (source.status === 'draft') {
+        throw new ConflictException(
+          `Version ${version} is a draft. Only a published or retired version can be restored.`,
+        );
+      }
+      // Today's write rules, no sla defaults: a stored spec already holds its own sla.
+      const spec = parseSpec(source.spec);
+      const v = await this.insertNextDraft(tx, scope, def.id, spec, userId);
+      await this.audit.record(tx, {
+        action: 'approvals.workflow.restore',
+        entityType: 'workflow_version',
+        entityId: v.id,
+        after: { key, version: v.version },
+        meta: { restoredFrom: version },
+      });
+      const warnings = (await this.approvals?.specWarnings(tx, scope, spec)) ?? [];
+      return { ...versionDto(v, userId), warnings };
     });
   }
 
@@ -589,7 +656,12 @@ export class ApprovalsAdminService {
       )
       .orderBy(asc(approvalGroups.key));
     const members = await this.db
-      .select({ groupId: approvalGroupMembers.groupId, userId: approvalGroupMembers.userId })
+      .select({
+        groupId: approvalGroupMembers.groupId,
+        userId: approvalGroupMembers.userId,
+        validFrom: approvalGroupMembers.validFrom,
+        validTo: approvalGroupMembers.validTo,
+      })
       .from(approvalGroupMembers)
       .where(
         and(
@@ -602,6 +674,13 @@ export class ApprovalsAdminService {
       key: g.key,
       name: g.name,
       memberUserIds: members.filter((m) => m.groupId === g.id).map((m) => m.userId),
+      members: members
+        .filter((m) => m.groupId === g.id)
+        .map((m) => ({
+          userId: m.userId,
+          validFrom: m.validFrom?.toISOString() ?? null,
+          validTo: m.validTo?.toISOString() ?? null,
+        })),
     }));
   }
 
@@ -642,7 +721,17 @@ export class ApprovalsAdminService {
     });
   }
 
-  addMember(groupId: string, userId: string): Promise<void> {
+  addMember(
+    groupId: string,
+    userId: string,
+    window: MemberWindow = { validFrom: null, validTo: null },
+  ): Promise<void> {
+    if (
+      window.validFrom !== null &&
+      window.validTo !== null &&
+      window.validTo.getTime() <= window.validFrom.getTime()
+    )
+      throw new BadRequestException('The membership must end after it starts');
     return this.write(async (tx, scope) => {
       const [g] = await tx
         .select({ id: approvalGroups.id })
@@ -658,13 +747,24 @@ export class ApprovalsAdminService {
       await this.assertActiveUsers(tx, scope, [userId]);
       await tx
         .insert(approvalGroupMembers)
-        .values({ ...scope, groupId, userId })
-        .onConflictDoNothing();
+        .values({ ...scope, groupId, userId, validFrom: window.validFrom, validTo: window.validTo })
+        .onConflictDoUpdate({
+          target: [
+            approvalGroupMembers.tenantId,
+            approvalGroupMembers.groupId,
+            approvalGroupMembers.userId,
+          ],
+          set: { validFrom: window.validFrom, validTo: window.validTo },
+        });
       await this.audit.record(tx, {
         action: 'approvals.group.add_member',
         entityType: 'approval_group',
         entityId: groupId,
-        after: { userId },
+        after: {
+          userId,
+          validFrom: window.validFrom?.toISOString() ?? null,
+          validTo: window.validTo?.toISOString() ?? null,
+        },
       });
     });
   }
@@ -727,6 +827,7 @@ export class ApprovalsAdminService {
       startsAt: d.startsAt.toISOString(),
       endsAt: d.endsAt.toISOString(),
       documentType: d.documentType,
+      reason: d.reason,
     }));
   }
 
@@ -736,6 +837,7 @@ export class ApprovalsAdminService {
     startsAt: Date;
     endsAt: Date;
     documentType: string | null;
+    reason: string;
   }): Promise<{ id: string }> {
     if (b.fromUserId === b.toUserId)
       throw new BadRequestException('A user cannot delegate to themselves');
@@ -794,28 +896,35 @@ function parseSpec(input: unknown): WorkflowSpec {
 }
 
 /**
- * The timesheet entry workflow (D-P5-11) is the line manager, then the Project Manager, two different people, and
- * the timesheet module records each stage by those step ids (onStepDecided). So it has exactly the steps
- * `line_manager` (department_head) and `project_manager` (fact_user on projectManagerUserId), in that order, each
- * with fallback roles, distinctApprovers on and no rules. Reasons, fallback roles and the SLA stay editable.
+ * The timesheet entry workflow (D-P5-11, P7 H08) is the line manager, then the Project Manager, two different people,
+ * and the timesheet module records each stage by those step ids (onStepDecided). So it has exactly the steps
+ * `line_manager` and `project_manager`, in that order, each with fallback roles, distinctApprovers on and no rules.
+ * `line_manager` is the department head (version 1) or the person the lineManagerUserId fact names (version 2, the
+ * reporting line). `project_manager` is fact_user on projectManagerUserId. Reasons, fallback roles and the SLA stay
+ * editable.
  */
 function assertTimesheetEntryShape(spec: WorkflowSpec): void {
   if (spec.documentType !== TIMESHEET_ENTRY_DOCUMENT_TYPE) return;
   const [line, pm] = spec.steps;
+  const lineOk =
+    line?.id === 'line_manager' &&
+    !!line.fallbackRoles?.length &&
+    (line.kind === 'department_head' ||
+      (line.kind === 'fact_user' && line.fact === LINE_MANAGER_FACT));
+  const pmOk =
+    pm?.id === 'project_manager' &&
+    pm.kind === 'fact_user' &&
+    pm.fact === 'projectManagerUserId' &&
+    !!pm.fallbackRoles?.length;
   if (
     spec.steps.length !== 2 ||
     spec.rules.length !== 0 ||
     !spec.distinctApprovers ||
-    line?.id !== 'line_manager' ||
-    line.kind !== 'department_head' ||
-    !line.fallbackRoles?.length ||
-    pm?.id !== 'project_manager' ||
-    pm.kind !== 'fact_user' ||
-    pm.fact !== 'projectManagerUserId' ||
-    !pm.fallbackRoles?.length
+    !lineOk ||
+    !pmOk
   ) {
     throw new BadRequestException(
-      'The timesheet entry workflow has exactly two steps, line_manager (department_head) then project_manager (fact_user on projectManagerUserId), each with fallbackRoles, distinctApprovers on and no rules.',
+      'The timesheet entry workflow has exactly two steps, line_manager (the department head, or a person named by the lineManagerUserId fact) then project_manager (fact_user on projectManagerUserId), each with fallbackRoles, distinctApprovers on and no rules.',
     );
   }
 }

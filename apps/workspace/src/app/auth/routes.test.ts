@@ -1,6 +1,3 @@
-import { createRequire } from 'node:module';
-
-import type { Redis } from 'ioredis';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The libs are mocked: these tests cover what the route handlers decide (what they pass on,
@@ -20,7 +17,6 @@ const m = vi.hoisted(() => ({
   peekSession: vi.fn(),
   destroySession: vi.fn(),
   safeReturnTo: vi.fn(),
-  getOidcRedis: vi.fn(),
   cookies: vi.fn(),
   cookieSet: vi.fn(),
 }));
@@ -40,18 +36,36 @@ const { ApiError } = vi.hoisted(() => ({
 /** The request's cookies, as `cookies().get()` sees them. Reset per test. */
 let requestCookies = new Map<string, string>();
 
-const { LoginBindingError, LoginRetryLaterError, LoginStateExpiredError, StaleSignInError } =
-  vi.hoisted(() => ({
-    LoginBindingError: class extends Error {},
-    LoginRetryLaterError: class extends Error {},
-    LoginStateExpiredError: class extends Error {},
-    StaleSignInError: class extends Error {},
-  }));
-
-vi.mock('@/lib/oidc', () => ({
+const {
+  IdleSignInError,
   LoginBindingError,
   LoginRetryLaterError,
   LoginStateExpiredError,
+  SignInRejectedError,
+  StaleSignInError,
+} = vi.hoisted(() => ({
+  IdleSignInError: class extends Error {
+    constructor(readonly location: string) {
+      super('idle');
+    }
+  },
+  LoginBindingError: class extends Error {},
+  LoginRetryLaterError: class extends Error {},
+  LoginStateExpiredError: class extends Error {},
+  SignInRejectedError: class extends Error {
+    constructor(readonly reason: string) {
+      super('rejected');
+    }
+  },
+  StaleSignInError: class extends Error {},
+}));
+
+vi.mock('@/lib/oidc', () => ({
+  IdleSignInError,
+  LoginBindingError,
+  LoginRetryLaterError,
+  LoginStateExpiredError,
+  SignInRejectedError,
   StaleSignInError,
   // Pinned to the literal here and in oidc.test.ts, so a renamed constant fails one of them.
   LOGIN_COOKIE: '__Host-bos_login',
@@ -66,8 +80,6 @@ vi.mock('@/lib/oidc', () => ({
   foreignIssuer: m.foreignIssuer,
   settleLogin: m.settleLogin,
   endSessionUrl: m.endSessionUrl,
-  // The login rate limiter (CR-03) runs for real against an in-memory Valkey.
-  getOidcRedis: m.getOidcRedis,
 }));
 vi.mock('next/headers', () => ({ cookies: m.cookies }));
 vi.mock('@/lib/api', () => ({ ApiError, getMe: m.getMe }));
@@ -93,6 +105,7 @@ import { GET as callbackGET } from './callback/route';
 import { GET as loginGET } from './login/route';
 import { GET as logoutGET, POST as logoutPOST } from './logout/route';
 import { GET as healthzGET } from '../healthz/route';
+import { __resetLoginRateLimitForTests } from '@/lib/rate-limit';
 
 const ORIGIN = 'https://app.localhost';
 const ACCESS = 'secret-access-token';
@@ -116,14 +129,9 @@ const signedOutWrites = (): [unknown, number | undefined][] =>
     .filter((c) => c[0] === SIGNED_OUT_COOKIE)
     .map((c) => [c[1], (c[2] as { maxAge?: number }).maxAge]);
 
-// Loaded through require, as in session.test.ts: ioredis-mock has no reachable types.
-const RedisMock = createRequire(import.meta.url)('ioredis-mock') as new () => Redis;
-const redis = new RedisMock();
-
-beforeEach(async () => {
+beforeEach(() => {
   vi.resetAllMocks();
-  await redis.flushall(); // every login test shares one client IP bucket
-  m.getOidcRedis.mockReturnValue(redis);
+  __resetLoginRateLimitForTests();
   // No twin outcome and no session unless a test says so.
   m.awaitLoginOutcome.mockResolvedValue(null);
   m.foreignIssuer.mockResolvedValue(false);
@@ -166,6 +174,21 @@ describe('GET /auth/login', () => {
     const res = await call();
     expect(res.status).toBe(303);
     expect(res.headers.get('location')).toBe('https://idp.example/oauth/v2/authorize?state=abc');
+  });
+
+  it('a second sign-in in the same browser reuses the login cookie it already holds', async () => {
+    await call();
+    expect(m.beginLogin.mock.calls[0]?.[0]).not.toHaveProperty('binding');
+
+    m.beginLogin.mockClear();
+    m.cookieSet.mockClear();
+    requestCookies.set(LOGIN_COOKIE, BINDING);
+    await call();
+    expect(m.beginLogin).toHaveBeenCalledWith(expect.objectContaining({ binding: BINDING }));
+    expect(m.cookieSet).toHaveBeenCalledWith(LOGIN_COOKIE, BINDING, {
+      ...LOGIN_COOKIE_ATTRS,
+      maxAge: 600,
+    });
   });
 
   // CR-01: the callback only completes in the browser that holds this cookie.
@@ -289,7 +312,7 @@ describe('GET /auth/login', () => {
   // CR-03: each login stores OIDC state in Valkey, which runs noeviction. Unlimited logins fill
   // it and then every session write fails.
   describe('rate limit', () => {
-    // Fake only Date (ioredis-mock needs real timers), so the window TTL cannot tick to 59.
+    // Fake only Date, so the window cannot tick to 59 s left.
     beforeEach(() => {
       vi.useFakeTimers({ toFake: ['Date'] });
     });
@@ -356,6 +379,24 @@ describe('GET /auth/callback', () => {
     accessExp: 1_900_000_000,
   };
 
+  it('passes the client address and browser to the new session', async () => {
+    m.completeLogin.mockResolvedValue({ tokens, sub: 'user-1', returnTo: '/' });
+    m.getMe.mockResolvedValue({ organizationId: 'org-1', orgKind: 'staff', roles: ['admin'] });
+    m.createSession.mockResolvedValue('sid-1');
+    requestCookies.set(LOGIN_COOKIE, BINDING);
+
+    await callbackGET(
+      new Request('http://0.0.0.0:3000/auth/callback?code=c&state=s', {
+        headers: { 'x-forwarded-for': '203.0.113.9', 'user-agent': 'Mozilla/5.0 test' },
+      }),
+    );
+
+    expect(m.createSession.mock.calls[0]?.[1]).toEqual({
+      ip: '203.0.113.9',
+      userAgent: 'Mozilla/5.0 test',
+    });
+  });
+
   it('builds the session from /v1/me plus tokens, sets the cookie and redirects with 303', async () => {
     m.completeLogin.mockResolvedValue({ tokens, sub: 'user-1', returnTo: '/orders' });
     m.getMe.mockResolvedValue({ organizationId: 'org-1', orgKind: 'staff', roles: ['admin'] });
@@ -365,13 +406,16 @@ describe('GET /auth/callback', () => {
     const res = await call('?code=c&state=s');
 
     expect(m.getMe).toHaveBeenCalledWith({ accessToken: ACCESS });
-    expect(m.createSession).toHaveBeenCalledWith({
-      sub: 'user-1',
-      orgId: 'org-1',
-      orgKind: 'staff',
-      roles: ['admin'],
-      ...tokens,
-    });
+    expect(m.createSession).toHaveBeenCalledWith(
+      {
+        sub: 'user-1',
+        orgId: 'org-1',
+        orgKind: 'staff',
+        roles: ['admin'],
+        ...tokens,
+      },
+      { ip: null, userAgent: null },
+    );
     expect(m.setSessionCookie).toHaveBeenCalledWith('sid-1');
     expect(res.status).toBe(303);
     expect(res.headers.get('location')).toBe('https://app.localhost/orders');
@@ -669,6 +713,87 @@ describe('GET /auth/callback', () => {
     });
   });
 
+  // Lead ruling on X-C06 Q1: a skipped password check is only for a caller /v1/me also refuses.
+  it('a skipped password check still lands a refused caller on /no-access', async () => {
+    m.completeLogin.mockResolvedValue({
+      tokens,
+      sub: 'u',
+      returnTo: '/orders',
+      passwordCheckSkipped: true,
+    });
+    m.getMe.mockRejectedValue(new ApiError(403, 'GET /v1/me failed with 403'));
+    requestCookies.set(LOGIN_COOKIE, BINDING);
+
+    const res = await call('?code=c&state=s');
+
+    expect(res.headers.get('location')).toBe('https://app.localhost/no-access');
+    expect(m.createSession).not.toHaveBeenCalled();
+  });
+
+  it('a skipped password check followed by a granted /v1/me never makes a session', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    m.completeLogin.mockResolvedValue({
+      tokens,
+      sub: 'u',
+      returnTo: '/orders',
+      passwordCheckSkipped: true,
+    });
+    m.getMe.mockResolvedValue({ organizationId: 'org-1', orgKind: 'staff', roles: ['admin'] });
+    requestCookies.set(LOGIN_COOKIE, BINDING);
+
+    const res = await call('?code=c&state=s');
+
+    expect(res.headers.get('location')).toBe(
+      'https://app.localhost/auth/error?code=callback_failed',
+    );
+    expect(m.createSession).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(error.mock.calls[0]?.[0]))).toMatchObject({
+      event: 'auth.password_check_skip_mismatch',
+    });
+  });
+
+  it('an idle sign-in goes back to the password page', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    m.completeLogin.mockRejectedValue(
+      new IdleSignInError('/auth/login?prompt=login&returnTo=%2Forders'),
+    );
+    requestCookies.set(LOGIN_COOKIE, BINDING);
+
+    const res = await call('?code=c&state=s');
+
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe(
+      'https://app.localhost/auth/login?prompt=login&returnTo=%2Forders',
+    );
+    expect(m.createSession).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(warn.mock.calls[0]?.[0]))).toMatchObject({
+      event: 'auth.idle_sign_in',
+    });
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it('a rejected sign-in ends on the error page', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    m.completeLogin.mockRejectedValue(new SignInRejectedError('session_user_mismatch'));
+    requestCookies.set(LOGIN_COOKIE, BINDING);
+
+    const res = await call('?code=c&state=s');
+
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe(
+      'https://app.localhost/auth/error?code=callback_failed',
+    );
+    expect(m.createSession).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(warn.mock.calls[0]?.[0]))).toMatchObject({
+      event: 'auth.sign_in_rejected',
+      reason: 'session_user_mismatch',
+    });
+  });
+
   it('also fails closed when the state is missing or already used', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     m.completeLogin.mockRejectedValue(new Error('state not found'));
@@ -743,6 +868,26 @@ describe('/auth/logout', () => {
     expect(res.status).toBe(403);
     expect(m.destroySession).not.toHaveBeenCalled();
     expect(m.clearSessionCookie).not.toHaveBeenCalled();
+  });
+
+  it('L1 sign-out redirects ask the browser to clear caches and storage, not cookies', async () => {
+    m.endSessionUrl.mockResolvedValue(new URL(END_SESSION));
+
+    requestCookies.set(SESSION_COOKIE, SESSION_ID);
+    m.peekSession.mockResolvedValue({ idToken: ID_TOKEN });
+    const withHint = await post({ origin: ORIGIN });
+    expect(withHint.headers.get('clear-site-data')).toBe('"cache", "storage"');
+
+    m.peekSession.mockResolvedValue(null);
+    const noSession = await post({ origin: ORIGIN });
+    expect(noSession.headers.get('clear-site-data')).toBe('"cache", "storage"');
+  });
+
+  it('L2 a refused sign-out and the confirm page clear nothing', async () => {
+    const refused = await post();
+    expect(refused.status).toBe(403);
+    expect(refused.headers.get('clear-site-data')).toBeNull();
+    expect(logoutGET().headers.get('clear-site-data')).toBeNull();
   });
 
   // Without id_token_hint ZITADEL's end_session does not end the user's ZITADEL session, so the

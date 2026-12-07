@@ -64,7 +64,7 @@ beforeAll(async () => {
        version integer NOT NULL DEFAULT 1)`,
   );
 
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 10 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 10 });
   // An idle client that Postgres drops during teardown (57P01) emits 'error' on the pool; unhandled,
   // vitest counts it as a failure. The app's pool ignores it the same way.
   appPool.on('error', () => undefined);

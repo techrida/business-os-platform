@@ -13,6 +13,7 @@ import {
   PaymentRequestStatusSchema,
   PaymentTypeSchema,
   type BillStatus,
+  type CloseShortBody,
   type PaymentRequestStatus,
   type RequestPaymentBody,
   type RequestMatchExceptionBody,
@@ -21,10 +22,11 @@ import {
 } from '@bos/contracts';
 import { z } from 'zod';
 
-import { ApiError, apiFetch } from './api';
+import { ApiError, apiFetch, readBody } from './api';
 import { callList, listQuery } from './api-procurement';
 import { readMoneyTotals } from './money-totals';
 import type { Session } from './session';
+import { call, seg } from './api-call';
 
 /**
  * Typed calls from the workspace BFF to the payables routes: vendor bills (`/v1/payables/bills`) and
@@ -145,6 +147,8 @@ export const BillSubmissionSchema = z.object({
         amount: Text.nullable(),
         currency: Text.nullable(),
         at: Text,
+        /** False when the caller may not open this bill: only "a bill exists" is shown. Older APIs leave it out. */
+        readable: z.boolean().default(true),
       }),
     )
     .default([]),
@@ -158,37 +162,6 @@ export const RejectedSubmissionSchema = z.object({
   rejectionReason: Text,
 });
 export type RejectedSubmission = z.infer<typeof RejectedSubmissionSchema>;
-
-async function readBody(res: Response): Promise<unknown> {
-  const text = await res.text();
-  if (text === '') return undefined;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-}
-
-/** One path segment from a caller-supplied id: encoded, so `../` can never climb out of the route. */
-const seg = (id: string): string => encodeURIComponent(id);
-
-async function call<T>(
-  session: Session,
-  path: string,
-  schema: z.ZodType<T>,
-  init?: RequestInit,
-): Promise<T> {
-  const res = await apiFetch(session, path, init);
-  const body = await readBody(res);
-  const label = `${init?.method ?? 'GET'} ${path.split('?')[0] ?? path}`;
-  if (!res.ok) throw new ApiError(res.status, `${label} failed with ${res.status}`, body);
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    // 502: the upstream answered, but not with the shape the contract promises.
-    throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
-  }
-  return parsed.data;
-}
 
 function post(key: string, body?: unknown): RequestInit {
   return body === undefined
@@ -429,6 +402,10 @@ export const PaymentRequestListSchema = z.object({
 });
 export const PaymentRequestSchema = z.object({
   ...paymentFields,
+  // Set once the unpaid remainder of a part-paid request is closed (F11). Nullish, not only nullable: an API from
+  // before F11 sends neither field, and its requests must still open.
+  closedShortAmount: Text.nullish(),
+  closedShortReason: Text.nullish(),
   lines: z.array(
     z.object({
       id: z.guid(),
@@ -442,7 +419,11 @@ export type PaymentRequest = z.infer<typeof PaymentRequestSchema>;
 /** The request page's read: the vendor's name and whether the caller may open the vendor (live grants). */
 export const PaymentRequestDetailSchema = PaymentRequestSchema.extend({
   vendorName: Text.nullable(),
-  can: z.object({ readVendor: z.boolean() }),
+  can: z.object({
+    readVendor: z.boolean(),
+    manageRequest: z.boolean().default(false),
+    closeShort: z.boolean().default(false),
+  }),
 });
 export type PaymentRequestDetail = z.infer<typeof PaymentRequestDetailSchema>;
 export type PaymentRequestListItem = z.infer<typeof PaymentRequestListSchema>;
@@ -536,6 +517,21 @@ export function cancelPaymentRequest(
     `${REQUESTS}/${seg(id)}/cancel`,
     PaymentRequestSchema,
     post(key, { reason }),
+  );
+}
+
+/** Closes the unpaid remainder of a part-paid request (`payables.payout.confirm`); the bill keeps its open amount. */
+export function closeShortPaymentRequest(
+  session: Session,
+  id: string,
+  body: CloseShortBody,
+  key: string,
+): Promise<PaymentRequestDetail> {
+  return call(
+    session,
+    `${REQUESTS}/${seg(id)}/close-short`,
+    PaymentRequestDetailSchema,
+    post(key, body),
   );
 }
 

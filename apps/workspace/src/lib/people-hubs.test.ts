@@ -29,10 +29,17 @@ function viewer(grants: [Permission, AccessScope][], directReportCount = 0): Peo
 
 const ids = (tabs: readonly PeopleHubTab[]) => tabs.map((t) => t.id);
 
+/** The tabs whose pages have shipped; every other tab stays not ready. */
+const SHIPPED_TABS: readonly string[] = [
+  'people.performance.cycles',
+  'people.leave.balances',
+  'people.expenses.mine',
+];
+
 describe('People hub tabs', () => {
-  it('declares every tab not ready', () => {
+  it('declares every tab not ready, except the shipped ones', () => {
     for (const t of [...PEOPLE_HUB_TABS, ...ATTENDANCE_ADMIN_LINKS])
-      expect([t.id, t.ready]).toEqual([t.id, false]);
+      expect([t.id, t.ready]).toEqual([t.id, SHIPPED_TABS.includes(t.id)]);
   });
 
   it('gives every tab a unique id', () => {
@@ -78,7 +85,7 @@ describe('People hub tabs', () => {
   });
 
   it("peopleHubTabs keeps only the hub's tabs", () => {
-    // Every declared tab is not ready yet, so the hubs show nothing until their pages ship.
+    // Only shipped tabs show; a hub shows its tabs once their pages ship.
     const all: [Permission, AccessScope][] = [
       ['leave.read', 'all'],
       ['attendance.read', 'all'],
@@ -86,7 +93,9 @@ describe('People hub tabs', () => {
       ['employee.directory.read', 'all'],
       ['performance.read', 'all'],
     ];
-    expect(peopleHubTabs('leave', viewer(all, 1))).toEqual([]);
+    expect(peopleHubTabs('leave', viewer(all, 1)).map((t) => t.id)).toEqual([
+      'people.leave.balances',
+    ]);
     expect(PEOPLE_HUB_TABS.filter((t) => t.hub === 'leave').map((t) => t.id)).toEqual([
       'people.leave.mine',
       'people.leave.team',

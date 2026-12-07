@@ -28,7 +28,7 @@ import { DiscordSendError, type DiscordSender } from './discord.sender';
 const WEBHOOK = 'https://discord.example/api/webhooks/1/secret-token';
 const ENV_WEBHOOK = 'https://discord.example/api/webhooks/9/env-token';
 
-/** The eight AlertsStore methods over in-memory maps. */
+/** The nine AlertsStore methods over in-memory maps. */
 function fakeStore() {
   const claims = new Set<string>();
   const since = new Map<string, number>();
@@ -54,6 +54,7 @@ function fakeStore() {
       return Promise.resolve();
     },
     backupLastSuccess: () => Promise.resolve(null),
+    restoreDrillLast: () => Promise.resolve(null),
     recordSizeSample: (series: string, day: number, bytes: number) => {
       const days = samples.get(series) ?? new Map<number, number>();
       if (!days.has(day)) days.set(day, bytes);
@@ -301,5 +302,14 @@ describe('AlertsService.raise', () => {
     expect(error.mock.calls.map((call) => String(call[0])).join('\n')).not.toContain(
       'FIELD_ENC_KEYS',
     );
+  });
+
+  it('an alert carries the saved bot picture', async () => {
+    const a = await newTenant();
+    await storeWebhook(a, WEBHOOK);
+    await storeSetting(a, 'alerts.bot_avatar_url', 'https://cdn.example/bot.png');
+    const { service, send } = build();
+    await service.raise(a, { rule: 'outbox.dead', message: 'm', dedupeKey: 'd14' });
+    expect(send.mock.calls[0]?.[1].avatarUrl).toBe('https://cdn.example/bot.png');
   });
 });

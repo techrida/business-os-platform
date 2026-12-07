@@ -3,6 +3,7 @@
 // approvals.integration.test.ts.
 import 'reflect-metadata';
 
+import { APPROVAL_FACTS, ApprovalFactsResponseSchema } from '@bos/contracts';
 import { BadRequestException, Logger } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -24,6 +25,7 @@ import {
   SLA_EVERY_MS,
   SLA_JOB,
 } from './sla.processor';
+import { fakeTenantRunner } from '../../platform/db/test/fake-tenant-runner';
 
 const ID = '3f1c2a52-9a7e-4c41-8f6e-2b1a1d0c9e11';
 
@@ -301,6 +303,18 @@ describe('ApprovalsController', () => {
     }
   });
 
+  it('refuses a version above the largest stored version number with 400', async () => {
+    const { controller, service } = approvalsController();
+    await controller.preview({ documentType: 'test_memo', facts: {}, version: 2147483647 });
+    expect(service.previewRoute).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ version: 2147483647 }),
+    );
+    expect(() =>
+      controller.preview({ documentType: 'test_memo', facts: {}, version: 2147483648 }),
+    ).toThrow(BadRequestException);
+  });
+
   it('delegates inbox, get and reroute', async () => {
     const { controller, service } = approvalsController();
     await controller.inbox({}, res());
@@ -388,6 +402,7 @@ describe('admin controllers', () => {
     createWorkflow: vi.fn(() => Promise.resolve({})),
     addVersion: vi.fn(() => Promise.resolve({})),
     publish: vi.fn(() => Promise.resolve({})),
+    restoreVersion: vi.fn(() => Promise.resolve({})),
     listGroups: vi.fn(() => Promise.resolve([])),
     createGroup: vi.fn(() => Promise.resolve({ id: ID })),
     deleteGroup: vi.fn(() => Promise.resolve(undefined)),
@@ -423,6 +438,25 @@ describe('admin controllers', () => {
     );
   });
 
+  it('passes the restore route on with the version number', async () => {
+    const c = new AdminWorkflowsController(admin as never, {} as never, {} as never);
+    await c.restore('test_memo', 1);
+    expect(admin.restoreVersion).toHaveBeenCalledWith('test_memo', 1);
+    expect(Reflect.getMetadata(CAN_KEY, AdminWorkflowsController.prototype.restore)).toBe(
+      'approvals.definitions.write',
+    );
+  });
+
+  it('serves the fact list to a workflow reader', () => {
+    const c = new AdminWorkflowsController(admin as never, {} as never, {} as never);
+    const body = c.facts();
+    expect(body.facts).toEqual(APPROVAL_FACTS);
+    expect(ApprovalFactsResponseSchema.safeParse(body).success).toBe(true);
+    expect(Reflect.getMetadata(CAN_KEY, AdminWorkflowsController.prototype.facts)).toBe(
+      'approvals.definitions.read',
+    );
+  });
+
   it('validates group and delegation bodies and passes them on', async () => {
     const g = new AdminApprovalGroupsController(admin as never);
     await g.list();
@@ -439,6 +473,7 @@ describe('admin controllers', () => {
       toUserId: ID,
       startsAt: '2026-11-01T00:00:00Z',
       endsAt: '2026-11-02T00:00:00+05:45',
+      reason: 'Leave',
     });
     expect(admin.createDelegation).toHaveBeenCalledWith(
       expect.objectContaining({ documentType: null, startsAt: new Date('2026-11-01T00:00:00Z') }),
@@ -452,12 +487,41 @@ describe('admin controllers', () => {
       'approvals.groups.write',
     );
   });
+
+  it('K1 passes the member window and the delegation reason, and refuses bad ones', async () => {
+    const g = new AdminApprovalGroupsController(admin as never);
+    await g.addMember(ID, { userId: ID, validFrom: '2026-11-10T09:00:00+05:45', validTo: null });
+    expect(admin.addMember).toHaveBeenLastCalledWith(ID, ID, {
+      validFrom: new Date('2026-11-10T09:00:00+05:45'),
+      validTo: null,
+    });
+    await g.addMember(ID, { userId: ID });
+    expect(admin.addMember).toHaveBeenLastCalledWith(ID, ID, { validFrom: null, validTo: null });
+    expect(() => g.addMember(ID, { userId: ID, validFrom: '2026-11-10' })).toThrow(
+      BadRequestException,
+    );
+
+    const d = new AdminDelegationsController(admin as never);
+    const body = {
+      fromUserId: ID,
+      toUserId: ID,
+      startsAt: '2026-11-01T00:00:00Z',
+      endsAt: '2026-11-02T00:00:00Z',
+    };
+    await d.create({ ...body, reason: '  Leave  ' });
+    expect(admin.createDelegation).toHaveBeenLastCalledWith(
+      expect.objectContaining({ reason: 'Leave' }),
+    );
+    expect(() => d.create(body)).toThrow(BadRequestException);
+    expect(() => d.create({ ...body, reason: '   ' })).toThrow(BadRequestException);
+    expect(() => d.create({ ...body, reason: 'x'.repeat(501) })).toThrow(BadRequestException);
+  });
 });
 
 describe('SLA processor', () => {
   it('runs the tick for approvals.sla and fails on unknown jobs', async () => {
     const sla = { tick: vi.fn(() => Promise.resolve({ reminded: 0, escalated: 0 })) };
-    const processor = new ApprovalsSlaProcessor(sla as never);
+    const processor = new ApprovalsSlaProcessor(sla as never, fakeTenantRunner().runner);
     await processor.process({ name: SLA_JOB } as never);
     expect(sla.tick).toHaveBeenCalledTimes(1);
     await expect(processor.process({ name: 'approvals.other' } as never)).rejects.toThrow(

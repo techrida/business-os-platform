@@ -1,7 +1,7 @@
 'use client';
 
 import type { DocumentLayout } from '@bos/contracts';
-import { DOCUMENT_LAYOUT_LABELS } from '@bos/contracts';
+import { DOCUMENT_LAYOUT_LABELS } from '@bos/contracts/constants';
 import { useEffect, useRef, useState } from 'react';
 
 import styles from './document-style-form.module.css';

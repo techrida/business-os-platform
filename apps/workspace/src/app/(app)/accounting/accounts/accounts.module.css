@@ -1,0 +1,36 @@
+.inline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.stack {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.stack > * {
+  min-width: 0;
+}
+.formEnd {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.change {
+  display: grid;
+  gap: 8px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--border-default);
+}
+@media (max-width: 600px) {
+  .formEnd > * {
+    width: 100%;
+  }
+}
+
+.proposal {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

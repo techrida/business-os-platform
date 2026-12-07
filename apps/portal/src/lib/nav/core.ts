@@ -1,12 +1,13 @@
-// The customer portal links that existed before the link registry.
+// Platform's customer portal links. Only Platform units edit this file.
 import type { PortalNavLink } from './types';
 
 export const CORE_PORTAL_LINKS: readonly PortalNavLink[] = [
+  { id: 'core.home', label: 'Home', href: '/', owns: ['/'], order: 5, ready: true },
   {
     id: 'core.quotations',
     label: 'Quotations',
-    href: '/',
-    owns: ['/', '/quotations'],
+    href: '/quotations',
+    owns: ['/quotations'],
     order: 10,
     ready: true,
   },
@@ -14,32 +15,16 @@ export const CORE_PORTAL_LINKS: readonly PortalNavLink[] = [
     id: 'core.projects',
     label: 'Projects',
     href: '/projects',
-    owns: ['/projects'],
-    order: 20,
+    owns: ['/projects', '/milestones'],
+    order: 70,
     ready: true,
   },
   {
-    id: 'core.milestones',
-    label: 'Milestones',
-    href: '/milestones',
-    owns: ['/milestones'],
-    order: 30,
-    ready: true,
-  },
-  {
-    id: 'core.invoices',
-    label: 'Invoices',
+    id: 'core.billing',
+    label: 'Billing',
     href: '/invoices',
-    owns: ['/invoices'],
-    order: 40,
-    ready: true,
-  },
-  {
-    id: 'core.payments',
-    label: 'Payments',
-    href: '/payments',
-    owns: ['/payments'],
-    order: 50,
+    owns: ['/invoices', '/payments', '/statement'],
+    order: 80,
     ready: true,
   },
   {

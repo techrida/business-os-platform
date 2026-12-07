@@ -46,6 +46,7 @@ import {
 import { ApprovalsAdminService } from '../../approvals/admin.service';
 import type { ApprovalEmailTemplate } from '../../approvals/ports';
 import { ApprovalsService } from '../../approvals/requests.service';
+import { ReportingLineService } from '../../employees/structure/reporting-line.service';
 import { CostRatesService } from '../cost-rates.service';
 import { TimesheetEntriesService } from '../timesheet-entries.service';
 import { TimesheetEntrySubject } from '../timesheet-entry.subject';
@@ -116,7 +117,8 @@ const grantsOf = (role: RoleKey, overrides: GrantOverrides = {}) => {
 
 export async function setUp(connect: Connect): Promise<Harness> {
   const testDb = await createTestDatabase();
-  const { pool: appPool, db, end } = connect(testDb.appUrl);
+  // The no-RLS test role: the tests read and seed outside a request, where row-level security shows no row (X-T06).
+  const { pool: appPool, db, end } = connect(testDb.appNoRlsUrl);
   const tenant = await createTenantWithEntity(appPool);
   const scope: TxScope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
 
@@ -237,7 +239,14 @@ export async function setUp(connect: Connect): Promise<Harness> {
   );
   approvals.registerSubject(new TimesheetEntrySubject());
   const rates = new CostRatesService(db, audit, caller, () => NOW);
-  const entries = new TimesheetEntriesService(db, approvals, audit, caller, () => NOW);
+  const entries = new TimesheetEntriesService(
+    db,
+    approvals,
+    audit,
+    caller,
+    new ReportingLineService(),
+    () => NOW,
+  );
 
   return {
     testDb,

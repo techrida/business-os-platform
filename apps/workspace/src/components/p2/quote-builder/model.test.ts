@@ -2,6 +2,7 @@ import { CreateQuotationBodySchema, UpdateQuotationDraftBodySchema } from '@bos/
 import { describe, expect, it } from 'vitest';
 
 import {
+  billedMilestones,
   defaultDates,
   discountAboveThreshold,
   emptyValues,
@@ -260,6 +261,37 @@ describe('toContent', () => {
   });
 });
 
+describe('C09 non-standard terms', () => {
+  it('W3 terms facts round trip and clear on untick', () => {
+    const v = filled();
+    v.nonStandardTerms = true;
+    v.nonStandardTermsNote = ' Net 60 ';
+    expect(toContent(v)).toMatchObject({ nonStandardTerms: true, nonStandardTermsNote: 'Net 60' });
+    v.nonStandardTerms = false;
+    expect(toContent(v, 'update')).toMatchObject({
+      nonStandardTerms: false,
+      nonStandardTermsNote: null,
+    });
+    const back = valuesFromVersion({
+      contactId: null,
+      currency: 'NPR',
+      issueDate: '2026-11-08',
+      validUntil: '2026-12-08',
+      paymentTermId: null,
+      scope: null,
+      assumptions: null,
+      exclusions: null,
+      termsAndConditions: null,
+      deliveryTimeline: null,
+      discount: null,
+      lines: [],
+      paymentSchedule: [],
+    });
+    expect(back.nonStandardTerms).toBe(false);
+    expect(back.nonStandardTermsNote).toBe('');
+  });
+});
+
 describe('editing a saved quotation', () => {
   const CAT = '66666666-6666-4666-8666-666666666666';
   const version = (): VersionLike => ({
@@ -492,5 +524,30 @@ describe('defaultDates', () => {
       issueDate: '2026-12-01',
       validUntil: '2026-12-31',
     });
+  });
+});
+
+describe('billing mode (C22)', () => {
+  it('U3 toContent sends the billing mode and drops milestones for T&M', () => {
+    const v = filled();
+    v.billingMode = 'time_material';
+    v.schedule = [m('a', '40'), m('b', '60')];
+    const c = toContent(v, 'update');
+    expect(c.billingMode).toBe('time_material');
+    expect(c.paymentSchedule).toBeNull();
+    expect(valuesFromVersion({ ...versionWith(null), billingMode: undefined }).billingMode).toBe(
+      'schedule',
+    );
+  });
+});
+
+describe('billing mode and the schedule checks (C22)', () => {
+  it('ignores hidden milestones once the quotation is time and materials', () => {
+    const v = filled();
+    v.schedule = [m('a', '40')];
+    expect(submitBlocker(v, { dirty: false })).not.toBeNull();
+    v.billingMode = 'time_material';
+    expect(submitBlocker(v, { dirty: false })).toBeNull();
+    expect(scheduleState(billedMilestones(v))).toEqual({ kind: 'empty' });
   });
 });

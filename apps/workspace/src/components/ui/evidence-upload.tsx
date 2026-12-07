@@ -5,7 +5,7 @@
 // virus scan, and remove it before saving. The file is owned by the record the form acts on
 // (`/api/evidence/:kind/:ownerId`), and the form posts its document id in a hidden field.
 
-import { ALLOWED_MIME, MAX_UPLOAD_BYTES } from '@bos/contracts';
+import { ALLOWED_MIME, MAX_UPLOAD_BYTES } from '@bos/contracts/constants';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 import type { FileView } from '@/components/p2/crm/verification-file';
@@ -18,6 +18,7 @@ import { Button } from './button';
 import { Icon } from './icon';
 import { SendInterrupted, sendFile, type SendingFile } from './send-file';
 import { useDocumentScan } from './use-document-scan';
+import { useScannerWarm } from './use-scanner-warm';
 import styles from './evidence-upload.module.css';
 
 const ACCEPT = ALLOWED_MIME.join(',');
@@ -99,6 +100,7 @@ export function EvidenceUpload({
   disabled = false,
   className,
 }: EvidenceUploadProps) {
+  useScannerWarm();
   const ids = useId();
   const titleId = `${ids}-title`;
   const hintId = `${ids}-hint`;
@@ -226,7 +228,7 @@ export function EvidenceUpload({
     status === 'infected' ? INFECTED_FILE : status === 'rejected' ? REJECTED : null;
   const shownProblem = problem ?? fileProblem ?? error ?? null;
   const percent = progress === null ? 0 : Math.round(progress.fraction * 100);
-  const scanText = file ? scanLabel(file.status) : null;
+  const scanText = file ? scanLabel(file.status, file.scannedAt) : null;
   const describedBy =
     [hint ? hintId : undefined, shownProblem ? problemId : undefined].filter(Boolean).join(' ') ||
     undefined;

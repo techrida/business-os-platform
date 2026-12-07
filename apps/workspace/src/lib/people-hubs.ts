@@ -109,7 +109,7 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 40,
     permission: 'leave.read',
     scope: 'all',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.expenses.mine',
@@ -119,7 +119,7 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 10,
     permission: 'expense.read',
     scope: 'any',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.expenses.advances',
@@ -209,7 +209,7 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 30,
     permission: 'performance.manage',
     scope: 'any',
-    ready: false,
+    ready: true,
   },
 ];
 

@@ -1,5 +1,13 @@
 import { Module } from '@nestjs/common';
 
-/** Search across records. Created empty by C00 so unit C06 adds no line to app.module.ts; C06 fills it. */
-@Module({})
+import { SearchCaller } from './search.caller';
+import { SearchController } from './search.controller';
+import { SearchService } from './search.service';
+
+/** The global search. Record modules import it and register their provider in onModuleInit. */
+@Module({
+  controllers: [SearchController],
+  providers: [SearchService, SearchCaller],
+  exports: [SearchService],
+})
 export class SearchModule {}

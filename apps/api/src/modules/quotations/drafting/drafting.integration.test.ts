@@ -22,6 +22,7 @@ import {
   type RoleKey,
   type Scope,
   MAX_QUOTATION_ROWS,
+  DEFAULT_ROWS,
 } from '@bos/contracts';
 import Decimal from 'decimal.js';
 import {
@@ -148,7 +149,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   db = drizzle({ client: appPool });
 
   f = await seedQuotationFixture(db);
@@ -1339,7 +1340,7 @@ describe('DraftingService.list filters and total', () => {
     expect(past.rows).toEqual([]);
   });
 
-  it('returns every match when no limit is given, however many there are', async () => {
+  it('returns DEFAULT_ROWS (25) when no limit is given, with the total of every match', async () => {
     const c = await seedCustomerWithOpportunity('Every Row Pvt. Ltd.');
     const created: string[] = [];
     for (let i = 0; i < 51; i += 1) {
@@ -1349,9 +1350,10 @@ describe('DraftingService.list filters and total', () => {
       );
       created.push(q.id);
     }
-    // More rows than any page default, so a hidden cap would drop the oldest one.
-    const every = await service.list({ customerId: [c.customerId] });
-    expect(every.total).toBe(51);
+    // An internal caller that sends no limit gets one page of DEFAULT_ROWS, not the whole table (perf#6).
+    const defaulted = await service.list({ customerId: [c.customerId] });
+    expect([defaulted.rows.length, defaulted.total]).toEqual([DEFAULT_ROWS, 51]);
+    const every = await service.list({ customerId: [c.customerId], limit: 100 });
     expect(every.rows.map((q) => q.id).sort()).toEqual([...created].sort());
     const page = await service.list({ customerId: [c.customerId], limit: 50 });
     expect([page.rows.length, page.total]).toEqual([50, 51]);
@@ -2239,5 +2241,78 @@ describe('DraftingService.create on a Lost deal', () => {
     });
     expect(await statusOf(draft)).toBe(409);
     expect(await quotationCount(dealId)).toBe(0);
+  });
+});
+
+// ------------------------------------------------------------------------------------ billing mode (C22)
+
+describe('billing mode (C22)', () => {
+  const tmBody = () => ({ ...smallBody(), billingMode: 'time_material' as const });
+  const modeOf = async (quotationId: string, versionId: string) =>
+    (await service.getVersion(quotationId, versionId)).billingMode;
+
+  it('Q1 a new quotation is schedule unless it says time and materials', async () => {
+    const plain = await service.create(smallBody(), 'c22-mode-plain');
+    expect(await modeOf(plain.id, plain.currentVersionId)).toBe('schedule');
+    const tm = await service.create(tmBody(), 'c22-mode-tm');
+    expect(await modeOf(tm.id, tm.currentVersionId)).toBe('time_material');
+  });
+
+  it('Q2 a partial update keeps the saved billing mode', async () => {
+    const created = await service.create(tmBody(), 'c22-mode-partial');
+    await service.updateDraft(created.id, created.currentVersionId, {
+      expectedVersion: await rowVersionOf(created.id, created.currentVersionId),
+      scope: 'Changed',
+    });
+    expect(await modeOf(created.id, created.currentVersionId)).toBe('time_material');
+  });
+
+  it("Q3 an update may switch a draft's mode", async () => {
+    const created = await service.create(tmBody(), 'c22-mode-switch');
+    await service.updateDraft(created.id, created.currentVersionId, {
+      expectedVersion: await rowVersionOf(created.id, created.currentVersionId),
+      billingMode: 'schedule',
+    });
+    expect(await modeOf(created.id, created.currentVersionId)).toBe('schedule');
+  });
+
+  it('Q4 the mode is frozen once the version is sent', async () => {
+    const created = await service.create(tmBody(), 'c22-mode-frozen');
+    const versionId = created.currentVersionId;
+    await withTx(db, scopeA, systemActor('test'), async (tx) => {
+      await tx.execute(
+        sql`UPDATE app.quotation_versions
+               SET status = 'submitted', submitted_at = now(), version = version + 1,
+                   content_sha256 = sha256('content'::bytea), snapshot_sha256 = sha256('snapshot'::bytea)
+             WHERE id = ${versionId}`,
+      );
+      await tx.execute(
+        sql`UPDATE app.quotation_versions SET status = 'approved', approved_at = now(), version = version + 1
+             WHERE id = ${versionId}`,
+      );
+      await tx.execute(
+        sql`UPDATE app.quotation_versions SET status = 'sent', sent_at = now(), version = version + 1
+             WHERE id = ${versionId}`,
+      );
+    });
+    let refusal: { code?: unknown; constraint?: unknown } | undefined;
+    try {
+      await withTx(db, scopeA, systemActor('test'), (tx) =>
+        tx.execute(
+          sql`UPDATE app.quotation_versions SET billing_mode = 'schedule' WHERE id = ${versionId}`,
+        ),
+      );
+    } catch (error) {
+      let current: unknown = error;
+      for (let depth = 0; depth < 5 && refusal === undefined; depth += 1) {
+        const e = current as { code?: unknown; constraint?: unknown; cause?: unknown };
+        if (typeof e?.code === 'string' && /^[0-9A-Z]{5}$/.test(e.code)) refusal = e;
+        current = e?.cause;
+      }
+    }
+    expect(refusal).toMatchObject({
+      code: '23514',
+      constraint: 'quotation_versions_billing_mode_frozen_check',
+    });
   });
 });

@@ -5,17 +5,21 @@
 // No `link` hook: the approval.decided email allows only the inbox, memos and quotations areas, so the requester
 // is sent to the request in the inbox. Registered by PurchaseRequestsModule in the API only.
 import type { ApprovalContext } from '@bos/contracts';
-import { purchaseRequests, scoped } from '@bos/db';
+import { purchaseRequestAttachments, purchaseRequests, scoped } from '@bos/db';
 import { ConflictException, Logger } from '@nestjs/common';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 
 import type { Principal } from '../../../platform/authz/principal';
 import type { Db, DbTransaction } from '../../../platform/db/db.module';
 import type { TxScope } from '../../../platform/db/tx';
 import { readTxContext } from '../../../platform/documents/tx-context';
-import { fact, hrefFor } from '../../approvals/context';
+import { fact, hrefFor, readableDocuments } from '../../approvals/context';
 import type { ApprovalSubject } from '../../approvals/requests.service';
 import { idAt, procurementReferenceNames } from '../reference-names';
+import {
+  drizzlePurchaseRequestHeadLoader,
+  PurchaseRequestOwnerPolicy,
+} from './purchase-request-owner.policy';
 import { purchaseRequestRef } from './purchase-requests.service';
 import { PR_STATUS_AFTER_DECISION, PURCHASE_REQUEST_DOCUMENT_TYPE } from './purchase-request.rules';
 
@@ -38,7 +42,8 @@ export class PurchaseRequestSubject implements ApprovalSubject {
   }
 
   /**
-   * The request as it stands now. A request has no files of its own. Its page is linked only when the reader's
+   * The request as it stands now. A request's files are listed for whoever may read them (`documents.read` or
+   * `procurement.pr.read` on the request). Its page is linked only when the reader's
    * `procurement.pr.read` reaches it (the same ref the request routes check); a head without that read sees no link.
    */
   async context(
@@ -60,6 +65,16 @@ export class PurchaseRequestSubject implements ApprovalSubject {
         })
       ).map((n) => [n.id, n.name]),
     );
+    const files = await q
+      .select({ documentId: purchaseRequestAttachments.documentId })
+      .from(purchaseRequestAttachments)
+      .where(
+        scoped(scope).where(
+          purchaseRequestAttachments,
+          eq(purchaseRequestAttachments.purchaseRequestId, pr.id),
+        ),
+      )
+      .orderBy(asc(purchaseRequestAttachments.createdAt));
     return {
       title: `Purchase request ${pr.number ?? ''}`.trim(),
       fields: [
@@ -70,7 +85,13 @@ export class PurchaseRequestSubject implements ApprovalSubject {
         ...fact.money('estimatedTotal', 'Estimated total', pr.estimatedTotal, pr.currency),
         ...fact.status(pr.status),
       ],
-      documents: [],
+      documents: await readableDocuments(
+        q,
+        scope,
+        viewer,
+        files.map((f) => f.documentId),
+        [new PurchaseRequestOwnerPolicy(drizzlePurchaseRequestHeadLoader(q))],
+      ),
       href: hrefFor(
         viewer,
         `/procurement/requests/${pr.id}`,

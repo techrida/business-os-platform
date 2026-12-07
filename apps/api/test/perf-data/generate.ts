@@ -11,6 +11,7 @@ import { AuditService } from '../../src/platform/audit/audit.service';
 import { AuthzService } from '../../src/platform/authz/authz.service';
 import { RoleCache } from '../../src/platform/authz/role-cache';
 import { type Principal } from '../../src/platform/authz/principal';
+import type { NotifyService } from '../../src/platform/notify/notify.service';
 import {
   bindIdentity,
   bindPrincipal,
@@ -191,7 +192,21 @@ export async function generate(
     settings,
   );
   memos.onModuleInit();
-  const payments = new PaymentsService(db, authz, money, numbering, audit, ledger, clock);
+  const notifyStub = {
+    notifyUser: () => Promise.resolve(),
+    notifyEmail: () => Promise.resolve(),
+    nudge: () => Promise.resolve(),
+  } as unknown as NotifyService;
+  const payments = new PaymentsService(
+    db,
+    authz,
+    money,
+    numbering,
+    audit,
+    ledger,
+    notifyStub,
+    clock,
+  );
   const bills = new VendorBillsService(
     db,
     approvals,
@@ -473,6 +488,7 @@ export async function generate(
           receivedOn: anchor.toISOString().slice(0, 10),
           bankReference: reference,
           proofDocumentIds: [doc],
+          intendedInvoiceIds: [],
         },
         'staff',
         perfId(key),

@@ -1,0 +1,84 @@
+/* MonthGrid (P7 unit H09): one BS month as a seven-column grid; the rules come from pm-calendar-view.module.css. */
+.view {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-content-gap);
+  color: var(--text-primary);
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-content-gap);
+}
+.toolbar > strong {
+  margin-right: auto;
+}
+/* Below 720 px the grid scrolls sideways here; nothing is hidden. */
+.scroll {
+  overflow-x: auto;
+  border: var(--border-width-thin) solid var(--border-default);
+  border-radius: var(--radius-lg);
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  min-width: 42rem;
+  gap: var(--border-width-thin);
+  background: var(--border-default);
+}
+.weekday,
+.day {
+  padding: calc(var(--spacing-content-gap) / 2);
+}
+.weekday {
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+}
+.day {
+  background: var(--surface-default);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--radius-xs);
+  min-height: 6rem;
+}
+.day time {
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+}
+.day time[aria-current='date'] {
+  font-weight: var(--font-weight-bold);
+  color: var(--action-primary);
+}
+.blank {
+  background: var(--surface-subtle);
+}
+.day[data-kind='weekend'] {
+  background: var(--surface-subtle);
+}
+.day[data-kind='holiday'] {
+  background: var(--interactive-selected);
+}
+.ad,
+.note {
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+}
+.pick {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--radius-xs);
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  text-align: start;
+  color: inherit;
+  cursor: pointer;
+}
+.pick[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 var(--border-width-medium) var(--border-focus);
+}

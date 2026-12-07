@@ -22,6 +22,7 @@ import {
 } from '@bos/contracts';
 import { billingScheduleLines, invoices } from '@bos/db';
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   HttpException,
@@ -221,7 +222,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   db = drizzle({ client: appPool });
 
   f = await seedQuotationFixture(db);
@@ -903,4 +904,65 @@ it('defaults an authored manual invoice to mixed', async () => {
   expect(InvoiceDetailSchema.parse(replay).invoice.supplyType).toBeNull();
   expect(draft.invoice.supplyType).toBe('mixed');
   expect(draft.lines[0]?.kind).toBe('service');
+});
+
+/** A catalogue item of the fixture's tenant (S20's NOT NULL columns). */
+async function seedItem(): Promise<string> {
+  const code = `U${randomUUID().slice(0, 8)}`;
+  return withTx(db, scopeA, systemActor('test'), async (tx) => {
+    const unit = await tx.execute<{ id: string }>(
+      sql`INSERT INTO app.sales_units (tenant_id, code) VALUES (${f.tenantId}, ${code}) RETURNING id`,
+    );
+    const item = await tx.execute<{ id: string }>(
+      sql`INSERT INTO app.catalog_items (tenant_id, code, name, item_type, unit_id)
+          VALUES (${f.tenantId}, ${`ITEM-${code}`}, 'Implementation', 'service', ${unit.rows[0]!.id})
+          RETURNING id`,
+    );
+    return item.rows[0]!.id;
+  });
+}
+
+describe('catalogue item on invoice lines (C27)', () => {
+  it('a manual invoice line keeps its catalogue item', async () => {
+    const item = await seedItem();
+    const body = manualBody();
+    const detail = await drafting.draftManual(
+      { ...body, lines: [{ ...body.lines[0]!, catalogItemId: item }] },
+      key(),
+    );
+    expect(detail.lines[0]?.catalogItemId).toBe(item);
+  });
+
+  it('accepts one item named in two letter cases on two lines', async () => {
+    const item = await seedItem();
+    const body = manualBody();
+    const line = body.lines[0]!;
+    const detail = await drafting.draftManual(
+      {
+        ...body,
+        lines: [
+          { ...line, catalogItemId: item.toUpperCase() },
+          { ...line, catalogItemId: item },
+        ],
+      },
+      key(),
+    );
+    expect(detail.lines.map((l) => l.catalogItemId)).toEqual([item, item]);
+  });
+
+  it('refuses an item that is not in the catalogue', async () => {
+    const count = async () =>
+      (await ownerPool.query<{ n: number }>('SELECT count(*)::int AS n FROM app.invoices')).rows[0]!
+        .n;
+    const before = await count();
+    const body = manualBody();
+    const refused = await drafting
+      .draftManual({ ...body, lines: [{ ...body.lines[0]!, catalogItemId: randomUUID() }] }, key())
+      .catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(BadRequestException);
+    expect((refused as BadRequestException).getResponse()).toMatchObject({
+      code: 'catalog_item_not_found',
+    });
+    expect(await count()).toBe(before);
+  });
 });

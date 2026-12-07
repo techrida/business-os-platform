@@ -1,6 +1,7 @@
 'use client';
 
-import { PR_REQUEST_TYPES, type CostCenter, type Currency } from '@bos/contracts';
+import type { CostCenter, Currency } from '@bos/contracts';
+import { PR_REQUEST_TYPES } from '@bos/contracts/constants';
 import { useActionState, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { Alert } from '@/components/ui/alert';
@@ -19,6 +20,7 @@ import type { PrFormState } from '../_lib/state';
 import { ProcurementFormActions } from '../../form-actions';
 import styles from '../requests.module.css';
 import lines from './pr-lines.module.css';
+import { ProjectField, type ProjectOption } from './project-field';
 import { Checkbox } from '@/components/ui/checkbox';
 
 const WIDE = styles.wide ?? '';
@@ -63,6 +65,8 @@ export function PrForm({
   reloadHref,
   costCenters,
   enabledCurrencies,
+  projects,
+  projectsUnavailable,
 }: {
   action: (prev: PrFormState, form: FormData) => Promise<PrFormState>;
   departments: { id: string; name: string }[];
@@ -82,6 +86,10 @@ export function PrForm({
    * edited request keeps its own currency in the list even after it was switched off.
    */
   enabledCurrencies: readonly Currency[];
+  /** The projects the person can see (unit S01), already filtered by the page. */
+  projects: ProjectOption[];
+  /** True when the project list could not be loaded: the field keeps the current project. */
+  projectsUnavailable: boolean;
 }) {
   const [state, formAction, pending] = useActionState<PrFormState, FormData>(action, {
     key: idempotencyKey,
@@ -300,19 +308,13 @@ export function PrForm({
               />
             )}
           </Field>
-          <Field label="Project" optional error={err.projectId}>
-            {(control) => (
-              <Input
-                name="projectId"
-                placeholder="PRJ-014"
-                value={values.projectId}
-                onChange={set('projectId')}
-                autoComplete="off"
-                spellCheck={false}
-                {...control}
-              />
-            )}
-          </Field>
+          <ProjectField
+            name="projectId"
+            defaultValue={values.projectId}
+            options={projects}
+            unavailable={projectsUnavailable}
+            error={err.projectId}
+          />
           <Field
             label="Why is this needed?"
             hint="The department head reads this when deciding."

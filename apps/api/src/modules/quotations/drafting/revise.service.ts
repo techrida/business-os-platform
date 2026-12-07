@@ -25,6 +25,7 @@ import {
   type QuotationStatus,
   type QuotationVersionDto,
   type ReviseQuotationBody,
+  TermsDeviationSchema,
 } from '@bos/contracts';
 import {
   approvalRequests,
@@ -51,10 +52,17 @@ import { AuthzService } from '../../../platform/authz/authz.service';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { withIdempotency } from '../../../platform/db/idempotency';
 import { withTx, type Actor, type TxScope } from '../../../platform/db/tx';
-import { SettingsService } from '../../../platform/settings/settings.service';
+import { readSetting, SettingsService } from '../../../platform/settings/settings.service';
+import { RecordEditors } from '../../../platform/sod/record-editors';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { PricingService } from '../pricing/pricing.service';
 import type { PricingInput } from '../pricing/pricing.types';
+import {
+  detectTermsDeviation,
+  keepDetectedAt,
+  termPresetTextsOf,
+} from '../pricing/terms-deviation';
+import { readCustomerPaymentTermId } from '../pricing/terms-facts';
 import { quotationRef } from '../preview/quotation-preview.service';
 import { kathmanduDay } from '../reference/reference.types';
 import { versionVisibleTo } from './cost-visibility';
@@ -265,6 +273,21 @@ export class ReviseService {
       scope,
       revisedPricingInput(old, lines, issueDate),
     );
+    const deviation = keepDetectedAt(
+      TermsDeviationSchema.nullable().parse(old.termsDeviation),
+      detectTermsDeviation({
+        paymentTermId: old.paymentTermId,
+        customerPaymentTermId:
+          quotation.customerPartyId === null
+            ? null
+            : await readCustomerPaymentTermId(tx, scope, quotation.customerPartyId),
+        termsText: old.termsAndConditions ?? '',
+        termPresetTexts: termPresetTextsOf(
+          (await readSetting(tx, scope, 'quotation.term_presets')).value,
+        ),
+        now,
+      }),
+    );
     const [inserted] = await tx
       .insert(quotationVersions)
       .values({
@@ -282,10 +305,15 @@ export class ReviseService {
         exclusions: old.exclusions,
         termsAndConditions: old.termsAndConditions,
         deliveryTimeline: old.deliveryTimeline,
+        billingMode: old.billingMode,
+        recurrence: old.recurrence,
         paymentTermId: old.paymentTermId,
-        paymentSchedule: old.paymentSchedule,
+        paymentSchedule: old.billingMode === 'recurring' ? [] : old.paymentSchedule,
         discountMode: old.discountMode,
         discountInput: old.discountInput,
+        nonStandardTerms: old.nonStandardTerms,
+        nonStandardTermsNote: old.nonStandardTermsNote,
+        termsDeviation: deviation,
         ...priced.columns,
         supersedesVersionId: old.id,
         revisionReason: reason,
@@ -311,6 +339,9 @@ export class ReviseService {
             .insert(quotationTaxSummary)
             .values(priced.taxSummary.map((row) => ({ ...owned, versionId: newId, ...row })))
             .returning();
+    // US-129: the reviser creates the new version, so they are its first editor (the old version's are not copied).
+    if (actor.kind === 'user')
+      await RecordEditors.note(tx, scope, 'quotation_version', newId, actor.id);
 
     // (4) The old version points forward. Not a frozen column, so a Rejected or Expired version takes it too.
     await this.updateOld(

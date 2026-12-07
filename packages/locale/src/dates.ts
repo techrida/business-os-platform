@@ -121,6 +121,60 @@ export function bsLongOfDay(isoDate: string): string | null {
   }
 }
 
+const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function padDay(y: number, m: number, d: number): string {
+  const pad = (n: number, width: number) => String(n).padStart(width, '0');
+  return `${pad(y, 4)}-${pad(m, 2)}-${pad(d, 2)}`;
+}
+
+function parseIsoDay(isoDate: string): { y: number; m: number; d: number } {
+  const match = ISO_DAY.exec(isoDate);
+  if (!match) throw new RangeError(`not a date: ${isoDate}`);
+  return { y: Number(match[1]), m: Number(match[2]), d: Number(match[3]) };
+}
+
+/**
+ * `isoDate` (YYYY-MM-DD) moved by `months` whole months in the BS or AD calendar. The day of month is kept; when the
+ * target month is shorter, the month's last day is used. Throws RangeError outside BS 2000-2090 for 'bs'.
+ */
+export function addMonthsToDay(isoDate: string, months: number, calendar: 'bs' | 'ad'): string {
+  const { y, m, d } = parseIsoDay(isoDate);
+  if (calendar === 'ad') {
+    const total = y * 12 + (m - 1) + months;
+    const ty = Math.floor(total / 12);
+    const tm = (((total % 12) + 12) % 12) + 1;
+    const last = new Date(Date.UTC(ty, tm, 0)).getUTCDate();
+    return padDay(ty, tm, Math.min(d, last));
+  }
+  const bs = toBs(new Date(`${isoDate}T12:00:00+05:45`));
+  const total = bs.year * 12 + (bs.month - 1) + months;
+  const by = Math.floor(total / 12);
+  const bm0 = ((total % 12) + 12) % 12;
+  // A day below 29 exists in every BS month, so it is tried once; a later day steps down to 29.
+  for (let day = bs.day; day >= Math.min(bs.day, 29); day -= 1) {
+    let nd: NepaliDate;
+    try {
+      nd = new NepaliDate(by, bm0, day);
+    } catch {
+      throw new RangeError(BS_RANGE_ERROR);
+    }
+    // The library rolls a day the month lacks into the next month: keep the first day it reads back unchanged.
+    if (nd.getMonth() === bm0 && nd.getDate() === day) {
+      const js = nd.toJsDate();
+      return padDay(js.getFullYear(), js.getMonth() + 1, js.getDate());
+    }
+  }
+  throw new RangeError(BS_RANGE_ERROR);
+}
+
+/** `isoDate` moved by `days` calendar days (negative goes back). */
+export function addDaysToDay(isoDate: string, days: number): string {
+  const { y, m, d } = parseIsoDay(isoDate);
+  const moved = new Date(Date.UTC(y, m - 1, d + days));
+  return padDay(moved.getUTCFullYear(), moved.getUTCMonth() + 1, moved.getUTCDate());
+}
+
 /**
  * Nepali fiscal year, e.g. `2082/83`. It runs from Shrawan 1 (BS month 4) to the end of Asar (month 3 of the next BS year).
  */

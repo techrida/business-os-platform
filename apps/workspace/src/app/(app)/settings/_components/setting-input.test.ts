@@ -119,6 +119,30 @@ describe('parseSettingInput (typed SettingFieldValue)', () => {
     expect(emptyLabel.ok).toBe(false);
   });
 
+  it('parses the default schedule per sale kind and names the kind that does not add up', () => {
+    const goods = [{ label: 'Advance', percent: '100', trigger: 'advance' as const }];
+    const split = [
+      { label: 'Advance', percent: '60', trigger: 'advance' as const },
+      { label: 'Milestone', percent: '20', trigger: 'milestone' as const },
+      { label: 'Final', percent: '20', trigger: 'uat' as const },
+    ];
+    expect(
+      parseSettingInput('sales.default_schedule_by_kind', {
+        kind: 'scheduleByKind',
+        rows: { goods, service: split, mixed: split },
+      }),
+    ).toEqual({ ok: true, value: { goods, service: split, mixed: split } });
+
+    const short = parseSettingInput('sales.default_schedule_by_kind', {
+      kind: 'scheduleByKind',
+      rows: { goods, service: split.slice(0, 2), mixed: split },
+    });
+    expect(short.ok).toBe(false);
+    expect(short.ok === false && short.message).toMatch(
+      /^Services: Percentages must add up to 100%\./,
+    );
+  });
+
   it('rejects VAT with > 2 decimals and checks numeric ranges on typed inputs', () => {
     expect(parseSettingInput('tax.vat_rate', { kind: 'text', value: '13.25' })).toEqual({
       ok: true,
@@ -316,5 +340,33 @@ describe('parseSettingInput: the selling entity', () => {
 
   it('shows an unset value as an empty field, not the word null', () => {
     expect(settingValueText(null)).toBe('');
+  });
+});
+
+describe('parseSettingInput: the S06 Purchasing keys', () => {
+  const text = (value: string) => ({ kind: 'text' as const, value });
+  const money = 'Enter an amount of 0 or more with up to two decimal places.';
+  it('parses the exemption, tax tolerance, reminder days and terms', () => {
+    const exempt = 'procurement.min_quotes.exempt_below_npr';
+    expect(parseSettingInput(exempt, text(''))).toEqual({ ok: true, value: null });
+    expect(parseSettingInput(exempt, text(' 50000.00 '))).toEqual({ ok: true, value: '50000.00' });
+    expect(parseSettingInput(exempt, text('-1'))).toEqual({ ok: false, message: money });
+    expect(parseSettingInput(exempt, text('1.001'))).toEqual({ ok: false, message: money });
+    expect(isFieldAtDefault(exempt, text(''))).toBe(true);
+    expect(parseSettingInput('procurement.match.tax_npr', text('0.50'))).toEqual({
+      ok: true,
+      value: '0.50',
+    });
+    expect(parseSettingInput('procurement.match.tax_npr', text('')).ok).toBe(false);
+    const days = 'procurement.po_ack_reminder_days';
+    expect(parseSettingInput(days, text(' 5 '))).toEqual({ ok: true, value: 5 });
+    for (const bad of ['0', '61', '2.5']) expect(parseSettingInput(days, text(bad)).ok).toBe(false);
+    const terms = 'procurement.po_default_terms';
+    expect(parseSettingInput(terms, text('  Net 30  '))).toEqual({ ok: true, value: 'Net 30' });
+    expect(parseSettingInput(terms, text(''))).toEqual({ ok: true, value: '' });
+    expect(parseSettingInput(terms, text('x'.repeat(10001)))).toEqual({
+      ok: false,
+      message: 'Enter the terms as text, up to 10,000 characters.',
+    });
   });
 });

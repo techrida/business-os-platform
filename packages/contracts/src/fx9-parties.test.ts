@@ -50,6 +50,8 @@ describe('contacts carry a country and several phones (FX9)', () => {
       phones: [npMobile, usWork],
       title: null,
       isPrimary: true,
+      receivesBilling: false,
+      removedAt: null,
       version: 1,
     };
     const parsed = ContactDtoSchema.parse(dto);
@@ -70,6 +72,8 @@ describe('contacts carry a country and several phones (FX9)', () => {
       phones,
       title: null,
       isPrimary: true,
+      receivesBilling: false,
+      removedAt: null,
       version: 1,
     };
     expect(ContactDtoSchema.safeParse(dto).success).toBe(false);

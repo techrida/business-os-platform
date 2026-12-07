@@ -25,6 +25,8 @@ vi.mock('../actions', () => ({
   updatePrAction: vi.fn(),
   submitPrAction: vi.fn(),
   cancelPrAction: vi.fn(),
+  updatePrFileAction: vi.fn(),
+  removePrFileAction: vi.fn(),
 }));
 
 const { default: DetailPage } = await import('./page');

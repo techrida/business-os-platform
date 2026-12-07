@@ -7,8 +7,11 @@ import { Module, type OnModuleInit } from '@nestjs/common';
 
 import { AuditModule } from '../../../platform/audit/audit.module';
 import { AuditService } from '../../../platform/audit/audit.service';
+import { SettingsModule } from '../../../platform/settings/settings.module';
 import { ApprovalsModule } from '../../approvals/approvals.module';
 import { ApprovalsService } from '../../approvals/requests.service';
+import { VendorNoticesModule } from '../vendor-notices.module';
+import { VendorNoticesService } from '../vendor-notices.service';
 import { PoAmendmentSubject } from './po-amendment.subject';
 import { PoVendorChangeSubject } from './po-vendor-change.subject';
 import { PurchaseOrdersCaller } from './purchase-orders.caller';
@@ -20,7 +23,13 @@ import {
 } from './render/purchase-order-render.nudge';
 
 @Module({
-  imports: [ApprovalsModule, AuditModule, PurchaseOrderRenderNudgeModule],
+  imports: [
+    ApprovalsModule,
+    AuditModule,
+    PurchaseOrderRenderNudgeModule,
+    SettingsModule,
+    VendorNoticesModule,
+  ],
   controllers: [PurchaseOrdersController],
   providers: [PurchaseOrdersService, PurchaseOrdersCaller],
   exports: [PurchaseOrdersService],
@@ -30,12 +39,19 @@ export class PurchaseOrdersModule implements OnModuleInit {
     private readonly approvals: ApprovalsService,
     private readonly audit: AuditService,
     private readonly renderNudge: PurchaseOrderRenderNudge,
+    private readonly vendorNotices: VendorNoticesService,
   ) {}
 
   /** The registry throws on a duplicate, so this runs once, when the module starts. */
   onModuleInit(): void {
     this.approvals.registerSubject(
-      new PoAmendmentSubject(this.audit, this.approvals, undefined, this.renderNudge),
+      new PoAmendmentSubject(
+        this.audit,
+        this.approvals,
+        undefined,
+        this.renderNudge,
+        this.vendorNotices,
+      ),
     );
     this.approvals.registerSubject(new PoVendorChangeSubject(this.audit, this.approvals));
   }
