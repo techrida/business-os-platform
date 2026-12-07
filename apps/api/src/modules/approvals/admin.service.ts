@@ -424,9 +424,9 @@ export class ApprovalsAdminService {
     return this.write(async (tx, scope, userId) => {
       // First: the row lock numbers two restores (or a restore and a save) one after the other.
       const def = await this.definition(tx, scope, key);
-      // Above the int4 column's range no version can exist; asking Postgres would be a 22003 error, a 500.
+      // Versions are positive int4 values; out-of-range values cannot exist.
       const [source] =
-        version > MAX_VERSION
+        version < 1 || version > MAX_VERSION
           ? []
           : await tx
               .select()
