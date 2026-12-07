@@ -36,7 +36,7 @@ import {
   or,
   sql,
 } from 'drizzle-orm';
-import type { z } from 'zod';
+import { ZodError, type z } from 'zod';
 import { scopeWhereFor } from '../../platform/authz/authz.service';
 import { can } from '../../platform/authz/can';
 import type { Principal } from '../../platform/authz/principal';
@@ -359,12 +359,23 @@ export class ExpenseClaimsService {
     line: Pick<ExpenseClaimLineInput, 'amount' | 'currency' | 'expenseDate'>,
     lineNo: number,
   ) {
-    const snap = await this.money.toNprSnapshot(
-      tx,
-      scope,
-      { amount: line.amount, currency: line.currency },
-      kathmanduMidnight(line.expenseDate),
-    );
+    const snap = await this.money
+      .toNprSnapshot(
+        tx,
+        scope,
+        { amount: line.amount, currency: line.currency },
+        kathmanduMidnight(line.expenseDate),
+      )
+      .catch((error: unknown) => {
+        // The snapshot contract refuses an NPR amount outside numeric(18,2) before it reaches totals().
+        if (
+          error instanceof ZodError &&
+          error.issues.length === 1 &&
+          error.issues[0]?.path[0] === 'amountNpr'
+        )
+          throw totalTooLarge();
+        throw error;
+      });
     if (new Dec(snap.amountNpr).isZero()) throw lineTooSmall(lineNo);
     return {
       fxRate: snap.rate,
