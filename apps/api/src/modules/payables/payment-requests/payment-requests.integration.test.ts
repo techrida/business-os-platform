@@ -974,7 +974,10 @@ describe('entity wall', () => {
     const d = await draft(v, [{ openItemId: bill.openItemId, amount: '100.00' }]);
     as(U.acct, 'accountant');
     expect(grantsOf('accountant').has('payables.payment.request')).toBe(false);
-    expect((await service.get(d.id)).id).toBe(d.id);
+    expect(await service.get(d.id)).toMatchObject({ id: d.id, can: { manageRequest: false } });
+    current.grants = grantsOf('accountant');
+    current.grants.set('payables.payment.request', 'own');
+    expect(await service.get(d.id)).toMatchObject({ id: d.id, can: { manageRequest: false } });
     expect((await httpErrorOf(service.submit(d.id, randomUUID()))).getStatus()).toBe(404);
     expect(
       (await httpErrorOf(service.cancel(d.id, { reason: 'x' }, randomUUID()))).getStatus(),

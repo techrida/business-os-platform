@@ -57,7 +57,7 @@ vi.mock('@/lib/api-payables', () => ({
     cancelReason: null,
     lines: [{ id: 'line-id', lineNo: 1, openItemId: 'open-item-id', amount: '100.00' }],
     vendorName: 'Himal Supplies Pvt Ltd',
-    can: { readVendor: true },
+    can: { readVendor: true, manageRequest: true },
   }),
 }));
 
@@ -85,7 +85,10 @@ it('shows product labels while preserving the vendor link and payment references
 
 it('names the vendor without a link for a caller the vendor page would refuse (U18 #15)', async () => {
   const base = await getPaymentRequest({} as never, '11111111-1111-4111-8111-111111111111');
-  vi.mocked(getPaymentRequest).mockResolvedValueOnce({ ...base, can: { readVendor: false } });
+  vi.mocked(getPaymentRequest).mockResolvedValueOnce({
+    ...base,
+    can: { ...base.can, readVendor: false },
+  });
   const html = await render();
   const text = html.replace(/<[^>]*>/g, '');
   expect(text).toContain('Himal Supplies Pvt Ltd');
@@ -126,15 +129,27 @@ it('R-99: the Accountant can open an approved request and record a payment witho
     ...base,
     status: 'approved',
     paymentType: 'settlement',
+    can: { ...base.can, manageRequest: false },
   });
   const html = await render();
   expect(html).toContain('PAY-0042');
   expect(html).toContain('Record payment');
   expect(html).not.toContain('request-command:');
   // The same read-only access cannot offer submit or cancel on a draft.
+  vi.mocked(getPaymentRequest).mockResolvedValueOnce({
+    ...base,
+    can: { ...base.can, manageRequest: false },
+  });
   const draft = await render();
   expect(draft).toContain('PAY-0042');
   expect(draft).not.toContain('request-command:');
+  // A narrower request grant still cannot act on a draft reached only through the payout grant.
+  grants.live.set('payables.payment.request', 'own');
+  vi.mocked(getPaymentRequest).mockResolvedValueOnce({
+    ...base,
+    can: { ...base.can, manageRequest: false },
+  });
+  expect(await render()).not.toContain('request-command:');
   grants.live = new Map([['payables.payment.request', 'all']]);
   expect(await render()).toContain('request-command:submit');
 });

@@ -125,7 +125,7 @@ const request = {
   version: 4,
   lines: [{ id: LINE, lineNo: 1, openItemId: REQUEST, amount: '1000.00' }],
   vendorName: 'Himal Supplies',
-  can: { readVendor: true },
+  can: { readVendor: true, manageRequest: true },
 };
 
 const parsePage = (html: string) => new DOMParser().parseFromString(html, 'text/html');
