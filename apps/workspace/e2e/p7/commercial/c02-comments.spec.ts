@@ -19,8 +19,7 @@ test('a comment with a mention and a file reaches the mentioned colleague', asyn
     await page.goto('/leads');
     const lead = page
       .getByRole('main')
-      .locator('a[href^="/leads/"]')
-      .filter({ hasNot: page.locator('[href="/leads/new"]') })
+      .locator('a[href^="/leads/"]:not([href="/leads/new"])')
       .first();
     await expect(lead).toBeVisible();
     await lead.click();
@@ -29,38 +28,45 @@ test('a comment with a mention and a file reaches the mentioned colleague', asyn
     const panel = page.getByRole('region', { name: 'Comments' });
     await expect(panel).toBeVisible();
     const box = panel.getByRole('textbox', { name: 'Comment' });
-    await box.pressSequentially('Please check @');
+    const stamp = Date.now();
+    const body = `Please check ${stamp} @Dev Management`;
+    await box.pressSequentially(`Please check ${stamp} @`);
     await panel.getByRole('combobox', { name: 'Mention someone' }).waitFor();
-    await page.getByRole('option', { name: /Dev Management/ }).click();
+    await page.getByRole('option', { name: 'Dev Management General', exact: true }).click();
+    const filename = `c02-note-${stamp}.pdf`;
     await panel.locator('input[type="file"]').setInputFiles({
-      name: 'c02-note.pdf',
+      name: filename,
       mimeType: 'application/pdf',
       buffer: minimalPdf('C02 comment attachment'),
     });
-    await expect(panel.getByText('c02-note.pdf')).toBeVisible();
+    await expect(panel.getByRole('button', { name: `Remove ${filename}` })).toBeVisible();
     await panel.getByRole('button', { name: 'Add comment', exact: true }).click();
-    await expect(panel.getByText('Please check @Dev Management').first()).toBeVisible();
-
-    const item = panel
-      .getByRole('listitem')
-      .filter({ hasText: 'Please check @Dev Management' })
-      .last();
+    const item = panel.locator('ol > li').filter({ has: page.getByText(body, { exact: true }) });
+    await expect(item).toBeVisible();
+    // Only clean uploads appear on a saved comment; reload while the scanner works.
+    await expect(async () => {
+      await page.reload();
+      await expect(item.getByRole('link', { name: `Download ${filename}` })).toBeVisible({
+        timeout: 3_000,
+      });
+    }).toPass({ timeout: 90_000 });
     await item.getByRole('button', { name: 'Edit', exact: true }).click();
-    await panel
-      .getByRole('textbox', { name: 'Comment' })
-      .first()
-      .fill('Please check this @Dev Management');
+    // In edit mode the old comment text is the textarea value, not list-item text.
+    const edited = `Please check this ${stamp} @Dev Management`;
+    await panel.locator('ol > li').getByRole('textbox', { name: 'Comment' }).fill(edited);
     await panel.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(
-      panel.getByRole('listitem').filter({ hasText: 'Please check this @Dev Management' }).last(),
+      panel.locator('ol > li').filter({ has: page.getByText(edited, { exact: true }) }),
     ).toContainText('edited');
 
     const other = management.page;
     await other.goto('/');
     await other.getByRole('button', { name: /^Notifications/ }).click();
-    await expect(other.getByRole('region', { name: 'Notifications panel' })).toContainText(
-      'Dev Founder mentioned you on',
-    );
+    const notice = other
+      .getByRole('region', { name: 'Notifications panel' })
+      .getByRole('listitem')
+      .filter({ hasText: `Please check ${stamp}` });
+    await expect(notice).toContainText('Dev Founder mentioned you on');
 
     await page.setViewportSize({ width: 390, height: 844 });
     await fits(page);

@@ -6,6 +6,15 @@ import { InvoiceDraftingService } from '../invoice-drafting.service';
 import { CreditNoteIssueService } from '../notes/credit-note-issue.service';
 import { TimeDraftingService } from './time-drafting.service';
 
+it('does not read circular service classes through eager constructor metadata', () => {
+  // forwardRef defers the injection token, but SWC's CommonJS build evaluates
+  // design:paramtypes immediately, before the other service has initialized.
+  const draftingTypes: unknown = Reflect.getMetadata('design:paramtypes', InvoiceDraftingService);
+  const timeTypes: unknown = Reflect.getMetadata('design:paramtypes', TimeDraftingService);
+  expect(draftingTypes).toHaveProperty('7', Object);
+  expect(timeTypes).toHaveProperty('5', Object);
+});
+
 it('B1 the invoices module resolves the time drafting service in both callers', async () => {
   Object.assign(process.env, {
     NODE_ENV: 'test',
@@ -23,10 +32,9 @@ it('B1 the invoices module resolves the time drafting service in both callers', 
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
   try {
     const timeDrafting = moduleRef.get(TimeDraftingService, { strict: false });
-    expect(moduleRef.get(InvoiceDraftingService, { strict: false })).toHaveProperty(
-      'timeDrafting',
-      timeDrafting,
-    );
+    const drafting = moduleRef.get(InvoiceDraftingService, { strict: false });
+    expect(drafting).toHaveProperty('timeDrafting', timeDrafting);
+    expect(timeDrafting).toHaveProperty('drafting', drafting);
     expect(moduleRef.get(CreditNoteIssueService, { strict: false })).toHaveProperty(
       'timeDrafting',
       timeDrafting,
