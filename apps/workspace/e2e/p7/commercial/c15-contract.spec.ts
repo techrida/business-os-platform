@@ -11,9 +11,11 @@ async function captureContract(page: Page, name: string) {
   try {
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 844 });
+      // The shared navigation drawer animates closed when switching from desktop to phone.
+      if (width === 390) await expect(page.locator('#app-sidebar')).not.toBeVisible();
       await fits(page);
       await test.info().attach(`${name}-${width}`, {
-        body: await page.screenshot(),
+        body: await page.screenshot({ animations: 'disabled' }),
         contentType: 'image/png',
       });
     }
