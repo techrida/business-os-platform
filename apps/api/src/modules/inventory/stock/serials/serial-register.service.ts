@@ -13,6 +13,7 @@ import {
 import {
   receiptLines,
   receipts,
+  scoped,
   stockMovementSerials,
   stockSerialEvents,
   stockSerials,
@@ -138,7 +139,7 @@ export class SerialRegisterService implements SerialRegisterPort {
           version: sql`${stockSerials.version} + 1`,
           updatedAt: new Date(),
         })
-        .where(this.byId(scope, row.id))
+        .where(scoped(scope).where(stockSerials, eq(stockSerials.id, row.id)))
         .returning();
       if (!reopened) throw programmingError('a locked unit disappeared');
       entered.set(unit.serialNo.toLowerCase(), { row: reopened, fromStatus: row.status });
@@ -253,7 +254,7 @@ export class SerialRegisterService implements SerialRegisterPort {
           version: sql`${stockSerials.version} + 1`,
           updatedAt: new Date(),
         })
-        .where(this.byId(scope, id))
+        .where(scoped(scope).where(stockSerials, eq(stockSerials.id, id)))
         .returning();
       if (!row) throw programmingError('a locked unit disappeared');
       changed.push(row);
@@ -363,7 +364,7 @@ export class SerialRegisterService implements SerialRegisterPort {
           version: sql`${stockSerials.version} + 1`,
           updatedAt: new Date(),
         })
-        .where(this.byId(scope, id));
+        .where(scoped(scope).where(stockSerials, eq(stockSerials.id, id)));
     }
   }
 
@@ -408,14 +409,6 @@ export class SerialRegisterService implements SerialRegisterPort {
     return row;
   }
 
-  private byId(scope: TxScope, id: string) {
-    return and(
-      eq(stockSerials.tenantId, scope.tenantId),
-      eq(stockSerials.organizationId, scope.organizationId),
-      eq(stockSerials.id, id),
-    );
-  }
-
   private async receiptNumberOf(
     tx: DbTransaction,
     scope: TxScope,
@@ -427,6 +420,7 @@ export class SerialRegisterService implements SerialRegisterPort {
       .from(receiptLines)
       .innerJoin(
         receipts,
+        scoped,
         and(
           eq(receipts.tenantId, receiptLines.tenantId),
           eq(receipts.organizationId, receiptLines.organizationId),

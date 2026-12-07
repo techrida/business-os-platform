@@ -50,7 +50,7 @@ const visible = (html: string) =>
     .replace(/<[^>]*>/g, ' ')
     .replace(/&#x27;/g, "'")
     .replace(/&amp;/g, '&')
-    .replace(/[\s  ]+/g, ' ');
+    .replace(/\s+/g, ' ');
 const renderList = async (params: Record<string, string> = {}) =>
   visible(
     renderToStaticMarkup(

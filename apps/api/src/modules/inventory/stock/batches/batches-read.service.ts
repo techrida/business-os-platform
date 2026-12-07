@@ -1,7 +1,7 @@
 // The batch list (P7 unit S24): every batch of the acting entity with the quantity it has in stock, soonest expiry
 // first.
 import type { ListStockBatchesQuery, StockBatchListItem } from '@bos/contracts';
-import { catalogItems, stockBatches, vendors } from '@bos/db';
+import { catalogItems, scoped, stockBatches, vendors } from '@bos/db';
 import { Dec } from '@bos/money-rules';
 import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, count, eq, ilike, lte, or, type SQL, sql } from 'drizzle-orm';
@@ -20,10 +20,7 @@ export class BatchesReadService {
 
   list(query: ListStockBatchesQuery): Promise<{ rows: StockBatchListItem[]; total: number }> {
     const { scope, actor } = this.caller.current();
-    const filters: SQL[] = [
-      eq(stockBatches.tenantId, scope.tenantId),
-      eq(stockBatches.organizationId, scope.organizationId),
-    ];
+    const filters: SQL[] = [];
     if (query.q) {
       const pattern = `%${escapeLike(query.q)}%`;
       filters.push(
@@ -36,7 +33,6 @@ export class BatchesReadService {
     }
     if (query.itemId) filters.push(eq(stockBatches.itemId, query.itemId));
     if (query.expiringBefore) filters.push(lte(stockBatches.expiryOn, query.expiringBefore));
-    const where = and(...filters);
     const itemJoin = and(
       eq(catalogItems.tenantId, stockBatches.tenantId),
       eq(catalogItems.id, stockBatches.itemId),
@@ -64,7 +60,7 @@ export class BatchesReadService {
             vendors,
             and(eq(vendors.tenantId, stockBatches.tenantId), eq(vendors.id, stockBatches.vendorId)),
           )
-          .where(where)
+          .where(scoped(scope).where(stockBatches, and(...filters)))
           .orderBy(
             sql`${stockBatches.expiryOn} asc nulls last`,
             asc(sql`lower(${catalogItems.code})`),
@@ -76,7 +72,7 @@ export class BatchesReadService {
           .select({ total: count() })
           .from(stockBatches)
           .innerJoin(catalogItems, itemJoin)
-          .where(where);
+          .where(scoped(scope).where(stockBatches, and(...filters)));
         return {
           rows: rows.map((row) => ({ ...row, quantity: new Dec(row.quantity).toFixed(4) })),
           total: totals?.total ?? 0,

@@ -1,11 +1,6 @@
 // Reads of the serial register (P7 unit S24): the unit list with filters and paging, and one unit with its history.
 // Cost appears only with inventory.cost.read (the key is left out, not null).
-import type {
-  ListStockSerialsQuery,
-  StockMovementSourceType,
-  StockSerialListItem,
-  StockSerialView,
-} from '@bos/contracts';
+import type { ListStockSerialsQuery, StockSerialListItem, StockSerialView } from '@bos/contracts';
 import {
   catalogItems,
   parties,
@@ -13,6 +8,7 @@ import {
   receiptLines,
   receipts,
   salesOrders,
+  scoped,
   stockBatches,
   stockSerialEvents,
   stockSerials,
@@ -27,7 +23,7 @@ import type { PgSelect } from 'drizzle-orm/pg-core';
 
 import { can } from '../../../../platform/authz/can';
 import { DB, type Db } from '../../../../platform/db/db.module';
-import { READ_ONLY, type TxScope, withTx } from '../../../../platform/db/tx';
+import { READ_ONLY, withTx } from '../../../../platform/db/tx';
 import { escapeLike } from '../../../customers/customers.normalize';
 import { kathmanduDay } from '../../../quotations/reference/reference.types';
 import { sourceNumbers } from '../source-numbers';
@@ -135,13 +131,6 @@ function toListItem(row: ListRow, showCost: boolean): StockSerialListItem {
   return showCost ? { ...rest, costNpr } : rest;
 }
 
-function entityOf(scope: TxScope): SQL {
-  return and(
-    eq(stockSerials.tenantId, scope.tenantId),
-    eq(stockSerials.organizationId, scope.organizationId),
-  ) as SQL;
-}
-
 @Injectable()
 export class SerialsReadService {
   constructor(
@@ -152,7 +141,7 @@ export class SerialsReadService {
   list(query: ListStockSerialsQuery): Promise<{ rows: StockSerialListItem[]; total: number }> {
     const { scope, actor, principal } = this.caller.current();
     const showCost = can(principal, 'inventory.cost.read').allowed;
-    const filters: SQL[] = [entityOf(scope)];
+    const filters: SQL[] = [];
     if (query.q) {
       const pattern = `%${escapeLike(query.q)}%`;
       filters.push(
@@ -181,14 +170,13 @@ export class SerialsReadService {
         sql`coalesce(${stockSerials.customerWarrantyUntil}, ${stockSerials.vendorWarrantyUntil}) between ${today} and ${query.warrantyEndsBy}`,
       );
     }
-    const where = and(...filters);
     return withTx(
       this.db,
       scope,
       actor,
       async (tx) => {
         const rows = await withSerialJoins(tx.select(LIST_COLUMNS).from(stockSerials).$dynamic())
-          .where(where)
+          .where(scoped(scope).where(stockSerials, and(...filters)))
           .orderBy(
             asc(sql`lower(${catalogItems.code})`),
             asc(sql`lower(${stockSerials.serialNo})`),
@@ -206,9 +194,9 @@ export class SerialsReadService {
               eq(catalogItems.id, stockSerials.itemId),
             ),
           )
-          .where(where);
+          .where(scoped(scope).where(stockSerials, and(...filters)));
         return {
-          rows: rows.map((row) => toListItem(row as ListRow, showCost)),
+          rows: rows.map((row) => toListItem(row, showCost)),
           total: totals?.total ?? 0,
         };
       },
@@ -259,7 +247,7 @@ export class SerialsReadService {
             vendors,
             and(eq(vendors.tenantId, stockSerials.tenantId), eq(vendors.id, stockSerials.vendorId)),
           )
-          .where(and(entityOf(scope), eq(stockSerials.id, id)));
+          .where(scoped(scope).where(stockSerials, eq(stockSerials.id, id)));
         if (!found) {
           throw new NotFoundException({ code: 'not_found', message: 'Serial number not found' });
         }
@@ -295,7 +283,7 @@ export class SerialsReadService {
           tx,
           scope,
           events.map((e) => ({
-            sourceType: e.documentType as StockMovementSourceType,
+            sourceType: e.documentType,
             sourceId: e.documentId,
           })),
         );

@@ -22,7 +22,11 @@ interface SerialOption {
 const SHOWN = 200;
 
 /** Ticks up to `count` in-stock units of an item at a location; one hidden input per chosen number posts them. */
-export function SerialPicker({
+export function SerialPicker(props: SerialPickerProps) {
+  return <SerialPickerForPlace key={JSON.stringify([props.itemId, props.locationId])} {...props} />;
+}
+
+function SerialPickerForPlace({
   name,
   itemId,
   locationId,
@@ -38,8 +42,6 @@ export function SerialPicker({
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
-    setFailed(false);
     const location = locationId ? `&locationId=${encodeURIComponent(locationId)}` : '';
     fetch(`/inventory/serial-search?itemId=${encodeURIComponent(itemId)}${location}`, {
       cache: 'no-store',
@@ -48,6 +50,7 @@ export function SerialPicker({
       .then(async (res) => {
         if (!res.ok) throw new Error(`serial search failed with ${res.status}`);
         const body = (await res.json()) as { serials: SerialOption[] };
+        if (controller.signal.aborted) return;
         setOptions(body.serials);
         setLoading(false);
       })
