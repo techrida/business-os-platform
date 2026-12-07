@@ -17,8 +17,7 @@ const VALID = {
   SESSION_ENC_KEY: KEY_32,
 } as const;
 
-type Name =
-  keyof typeof VALID | 'SESSION_ENC_KEY_ID' | 'OIDC_STATE_VALKEY_URL' | 'BOS_DEV_LOGIN_RATE_LIMIT';
+type Name = keyof typeof VALID | 'SESSION_ENC_KEY_ID' | 'BOS_DEV_LOGIN_RATE_LIMIT';
 
 function stubAll(overrides: Partial<Record<Name, string | undefined>> = {}) {
   for (const [name, value] of Object.entries({ ...VALID, ...overrides })) {
@@ -35,21 +34,17 @@ describe('getEnv', () => {
     __resetEnvForTests();
   });
 
-  it('returns the validated values, with defaults for the key id and the OIDC state Valkey', () => {
+  it('returns the validated values, with a default for the key id', () => {
     stubAll();
     expect(getEnv()).toEqual({
       ...VALID,
       SESSION_ENC_KEY_ID: 'k1',
-      OIDC_STATE_VALKEY_URL: VALID.VALKEY_URL,
     });
   });
 
-  it('takes an explicit key id and a dedicated OIDC state Valkey', () => {
-    stubAll({ SESSION_ENC_KEY_ID: 'k2', OIDC_STATE_VALKEY_URL: 'redis://:pw@valkey-oidc:6379' });
-    expect(getEnv()).toMatchObject({
-      SESSION_ENC_KEY_ID: 'k2',
-      OIDC_STATE_VALKEY_URL: 'redis://:pw@valkey-oidc:6379',
-    });
+  it('takes an explicit key id', () => {
+    stubAll({ SESSION_ENC_KEY_ID: 'k2' });
+    expect(getEnv()).toMatchObject({ SESSION_ENC_KEY_ID: 'k2' });
   });
 
   it('validates once and caches the result', () => {
@@ -140,11 +135,6 @@ describe('getEnv', () => {
   it('rejects a key id that could break the stored value format', () => {
     stubAll({ SESSION_ENC_KEY_ID: 'k.1' });
     expect(() => getEnv()).toThrow(/SESSION_ENC_KEY_ID/);
-  });
-
-  it('requires a redis URL for the OIDC state Valkey', () => {
-    stubAll({ OIDC_STATE_VALKEY_URL: 'http://valkey-oidc:6379' });
-    expect(() => getEnv()).toThrow(/OIDC_STATE_VALKEY_URL must be a redis/);
   });
 
   describe('BOS_DEV_LOGIN_RATE_LIMIT', () => {

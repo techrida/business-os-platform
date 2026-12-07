@@ -69,7 +69,7 @@ const nextConfig: NextConfig = {
   typescript: { tsconfigPath: 'tsconfig.build.json' },
 
   // Next transpiles both workspace packages; @bos/pdf-viewer ships TypeScript source and CSS without a dist build.
-  transpilePackages: ['@bos/pdf-viewer', '@bos/pm-core'],
+  transpilePackages: ['@bos/bff-core', '@bos/pdf-viewer', '@bos/pm-core'],
 
   // The memo PDF (src/lib/memo-pdf.ts) uses pdfkit, which reads its own data files at runtime, so it stays an
   // external package instead of being bundled. The fonts it embeds are read from assets/fonts at request time,
