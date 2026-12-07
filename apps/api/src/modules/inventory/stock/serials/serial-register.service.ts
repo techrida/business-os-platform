@@ -420,7 +420,6 @@ export class SerialRegisterService implements SerialRegisterPort {
       .from(receiptLines)
       .innerJoin(
         receipts,
-        scoped,
         and(
           eq(receipts.tenantId, receiptLines.tenantId),
           eq(receipts.organizationId, receiptLines.organizationId),
