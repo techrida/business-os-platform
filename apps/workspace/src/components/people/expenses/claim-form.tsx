@@ -55,6 +55,9 @@ function draftOf(line: ExpenseClaimLineDto): ClaimLineDraft {
     currency: lineCurrency(line.currency),
     amount: line.amount,
     taxAmount: line.taxAmount,
+    description: line.description,
+    costCenterId: line.costCenterId,
+    projectId: line.projectId,
     receiptDocumentIds: [...line.receiptDocumentIds],
     amountNpr: line.amountNpr,
     policyFlags: [...line.policyFlags],
@@ -86,7 +89,10 @@ function inputOf(line: ClaimLineDraft): ExpenseClaimLineInput {
     paymentMethod: line.paymentMethod,
     currency: line.currency,
     amount: line.amount,
-    taxAmount: '0',
+    taxAmount: line.taxAmount,
+    ...(line.description !== undefined ? { description: line.description } : {}),
+    ...(line.costCenterId !== undefined ? { costCenterId: line.costCenterId } : {}),
+    ...(line.projectId !== undefined ? { projectId: line.projectId } : {}),
     receiptDocumentIds: line.receiptDocumentIds,
   };
 }

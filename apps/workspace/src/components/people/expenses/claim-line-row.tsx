@@ -32,6 +32,9 @@ export interface ClaimLineDraft {
   currency: 'NPR' | 'INR' | 'USD';
   amount: string;
   taxAmount: string;
+  description?: string | null;
+  costCenterId?: string | null;
+  projectId?: string | null;
   receiptDocumentIds: string[];
   amountNpr?: string | undefined;
   policyFlags?: ExpensePolicyFlag[] | undefined;
