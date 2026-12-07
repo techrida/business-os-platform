@@ -867,7 +867,12 @@ export class InvoiceDraftingService {
     if (!canTransitionInvoice(invoice.kind, invoice.status, 'discarded')) {
       throw conflict(`A ${invoice.status} ${invoice.kind.replace('_', ' ')} cannot be discarded`);
     }
-    if (invoice.scheduleLineId !== null) {
+    // A T&M invoice frees its time entries and cancels its draw-down line (P7 C23): this runs before the
+    // "line back to billable" update below, which would refuse the cancelled draw-down line.
+    const released = this.timeDrafting
+      ? await this.timeDrafting.releaseTimeEntries(tx, scope, invoice.id, 'draft_discarded')
+      : 0;
+    if (invoice.scheduleLineId !== null && released === 0) {
       // One UPDATE: billing_schedule_lines_invoice_check ties invoice_id to the drafted and invoiced statuses.
       await tx
         .update(billingScheduleLines)
@@ -1008,7 +1013,7 @@ export class InvoiceDraftingService {
 }
 
 /** Runs pure pricing and answers a RangeError (an out-of-range discount, an unknown code) as 400, never 500. */
-function rangeAs400<T>(fn: () => T): T {
+export function rangeAs400<T>(fn: () => T): T {
   try {
     return fn();
   } catch (error) {
