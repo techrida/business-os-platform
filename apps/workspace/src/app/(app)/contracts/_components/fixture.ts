@@ -70,7 +70,12 @@ export function contractOf(
     ownerName: 'Sam Sales',
     currentVersion,
     versions: [
-      { id: currentVersion.id, versionNo: 2, status: 'draft', createdAt: '2026-12-02T10:00:00.000Z' },
+      {
+        id: currentVersion.id,
+        versionNo: 2,
+        status: 'draft',
+        createdAt: '2026-12-02T10:00:00.000Z',
+      },
       {
         id: '55555555-5555-4555-8555-555555555555',
         versionNo: 1,
