@@ -126,6 +126,10 @@ export class LeaveAccrualService {
         ),
       );
 
+    // R-92: expire carry due by the credit date before measuring the balance cap.
+    // An upfront credit belongs to the first day; a monthly credit to the last day.
+    await this.years.expireCarried(tx, scope, month ? end : start, year.id);
+
     // 6. The credits.
     const periodDays = dayCount(start, end);
     for (const { id: typeId, policy } of earning) {
