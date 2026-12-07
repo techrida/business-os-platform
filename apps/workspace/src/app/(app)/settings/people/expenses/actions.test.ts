@@ -110,17 +110,15 @@ describe('expense setup actions', () => {
           writable: true,
         }),
       );
-      api.putSetting
-        .mockResolvedValueOnce({ version: 2 })
-        .mockRejectedValueOnce(
-          new ApiError(409, 'stale', {
-            error: {
-              code: 'stale_setting',
-              message: 'Reload to see current value.',
-              correlationId: 'c1',
-            },
-          }),
-        );
+      api.putSetting.mockResolvedValueOnce({ version: 2 }).mockRejectedValueOnce(
+        new ApiError(409, 'stale', {
+          error: {
+            code: 'stale_setting',
+            message: 'Reload to see current value.',
+            correlationId: 'c1',
+          },
+        }),
+      );
       const result = await saveBandsAction(
         IDLE,
         form({ management, founder, managementVersion: '1', founderVersion: '1' }),
