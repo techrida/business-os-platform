@@ -386,4 +386,16 @@ describe('payment reminders sweep (C25)', () => {
     expect(await mailsTo('proof@one.test')).toHaveLength(0);
     expect(await callsOf(customer)).toHaveLength(0);
   });
+  it('must not send after opt-out, but makes the task', async () => {
+    const { customer, invoice } = await fixture('opt@one.test', true);
+    await optOut(customer);
+    await sweeperAt(NOW).sweep();
+    expect(await remindersOf(invoice)).toMatchObject([
+      { stepKey: 'before_3', skipReason: 'superseded' },
+      { stepKey: 'after_1', skipReason: 'superseded' },
+      { stepKey: 'after_7', state: 'skipped', skipReason: 'opted_out' },
+    ]);
+    expect(await mailsTo('opt@one.test')).toHaveLength(0);
+    expect(await callsOf(customer)).toHaveLength(1);
+  });
 });
