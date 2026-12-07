@@ -49,7 +49,7 @@ let fetchMock: FetchMock;
 let blocking: Mock<(blocking: boolean) => void>;
 let mounted: Awaited<ReturnType<typeof mountForm>> | undefined;
 
-function staged(status = 'quarantined') {
+function staged(status = 'quarantined', extra: { scannedAt?: string | null } = {}) {
   return {
     documentId: DOC,
     versionId: VERSION,
@@ -57,6 +57,7 @@ function staged(status = 'quarantined') {
     sizeBytes: 2048,
     mimeType: 'application/pdf',
     status,
+    ...extra,
   };
 }
 
@@ -322,5 +323,34 @@ describe('EvidenceUpload', () => {
     expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBe(
       'Upload the document that shows this step was done.',
     );
+  });
+});
+
+describe('EvidenceUpload and files stored without a scan (X-C11)', () => {
+  it('a file stored without a scan says Not scanned', async () => {
+    mounted = await mountForm(inForm());
+    await choose(pdf());
+    await answer(201, staged('clean', { scannedAt: null }));
+    expect(document.body.textContent).toContain('Not scanned');
+    expect(document.body.textContent).not.toContain('Checks passed');
+  });
+
+  it('a scanned file that was polled from Scanning to clean says Checks passed', async () => {
+    fetchMock.mockImplementation((url) =>
+      Promise.resolve(
+        url.includes('?')
+          ? Response.json(staged('clean', { scannedAt: '2026-12-05T10:00:00.000Z' }))
+          : new Response(null, { status: 204 }),
+      ),
+    );
+    mounted = await mountForm(inForm());
+    await choose(pdf());
+    await answer(201, staged('quarantined', { scannedAt: null }));
+    expect(document.body.textContent).toContain('Scanning');
+    // The first poll runs 500 ms after the upload.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 700)));
+    await settle();
+    expect(document.body.textContent).toContain('Checks passed');
+    expect(document.body.textContent).not.toContain('Not scanned');
   });
 });

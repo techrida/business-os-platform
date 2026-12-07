@@ -11,8 +11,13 @@ import { DocumentStyleForm } from '@/components/settings/documents/document-styl
 import { ResetToDefaultButton } from '@/components/settings/reset-to-default';
 import { Page, PageHeader } from '@/components/ui/page';
 import { getSetting } from '@/lib/api-admin';
+import { getPermissionCheck } from '@/lib/live-permissions';
+import type { Session } from '@/lib/session';
 
 import { BackToSettings } from '../_components/back-link';
+import { loadFields } from '../_components/load-fields';
+import { SettingCard } from '../_components/setting-card';
+import { SettingsForm } from '../_components/settings-form';
 import styles from '../_components/settings.module.css';
 import admin from '../admin.module.css';
 import { requireSection } from '../guard';
@@ -30,21 +35,13 @@ const DEFAULT_STYLE_TEXT = `${DOCUMENT_LAYOUT_LABELS[DEFAULT_DOCUMENT_STYLE.layo
 
 export default async function DocumentsSettingsPage() {
   const session = await requireSection('documents');
-  const loaded = await section('view the document style', async () => {
-    const current = await getSetting(session, 'document.style');
-    // A stored value this screen cannot read falls back to the built-in default, as the API does.
-    const parsed = DocumentStyleSchema.safeParse(current.value);
-    const style = parsed.success ? parsed.data : DEFAULT_DOCUMENT_STYLE;
-    // loadPreviews never rejects: a layout that cannot be drawn becomes a placeholder card.
-    return {
-      style,
-      // A stored value this screen cannot read is not the default: the undo icon stays available.
-      isDefault: isDefaultValue('document.style', current.value),
-      // Sent back with a reset, so a screen that is out of date cannot overwrite a newer save.
-      version: current.version,
-      previews: await loadPreviews(session, style.primaryColour),
-    };
-  });
+  const can = await getPermissionCheck(session);
+  // Whether uploads are scanned is a company setting: only a settings writer reads or changes it (X-C11).
+  const canChangeScan = can('admin.settings.write');
+  const [loaded, scanFields] = await Promise.all([
+    loadStyle(session),
+    canChangeScan ? loadFields(session, ['documents.scan_enabled']) : Promise.resolve(null),
+  ]);
 
   return (
     <Page className={admin.page}>
@@ -77,6 +74,39 @@ export default async function DocumentsSettingsPage() {
           <SectionError message={loaded.message} />
         )}
       </div>
+      {scanFields === null ? null : (
+        <div className={`${styles.column} ${styles.narrow}`}>
+          {scanFields.ok ? (
+            <SettingsForm section="documents" fields={scanFields.data}>
+              <SettingCard
+                title="Virus scanning"
+                description="Check every uploaded file for viruses before anyone can open it."
+                fields={scanFields.data}
+              />
+            </SettingsForm>
+          ) : (
+            <SectionError message={scanFields.message} />
+          )}
+        </div>
+      )}
     </Page>
   );
+}
+
+function loadStyle(session: Session) {
+  return section('view the document style', async () => {
+    const current = await getSetting(session, 'document.style');
+    // A stored value this screen cannot read falls back to the built-in default, as the API does.
+    const parsed = DocumentStyleSchema.safeParse(current.value);
+    const style = parsed.success ? parsed.data : DEFAULT_DOCUMENT_STYLE;
+    // loadPreviews never rejects: a layout that cannot be drawn becomes a placeholder card.
+    return {
+      style,
+      // A stored value this screen cannot read is not the default: the undo icon stays available.
+      isDefault: isDefaultValue('document.style', current.value),
+      // Sent back with a reset, so a screen that is out of date cannot overwrite a newer save.
+      version: current.version,
+      previews: await loadPreviews(session, style.primaryColour),
+    };
+  });
 }

@@ -255,6 +255,8 @@ it.each([403, 404])('hydrates clean files alongside a document returning %i', as
         filename: 'plan.pdf',
         sizeBytes: 3,
         status: 'clean',
+        // The scan time passes through (X-C11), so a file stored without a scan can say "Not scanned".
+        scannedAt: null,
         mimeType: 'application/pdf',
         declaredMime: 'application/pdf',
       },
