@@ -417,4 +417,16 @@ describe('payment reminders sweep (C25)', () => {
     ).toHaveLength(0);
     expect(await callsOf(customer)).toHaveLength(1);
   });
+  it('switched off: no email, rows skipped, task still made', async () => {
+    const { customer, invoice } = await fixture('sw@off.test', false);
+
+    await sweeperAt(NOW).sweep();
+    expect(await remindersOf(invoice)).toMatchObject([
+      { stepKey: 'before_3', skipReason: 'superseded' },
+      { stepKey: 'after_1', skipReason: 'superseded' },
+      { stepKey: 'after_7', state: 'skipped', skipReason: 'switched_off' },
+    ]);
+    expect(await mailsTo('sw@off.test')).toHaveLength(0);
+    expect(await callsOf(customer)).toHaveLength(1);
+  });
 });
