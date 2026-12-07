@@ -50,6 +50,7 @@ import {
   PR_COMMITMENT_WORKFLOW_SPEC,
   PURCHASE_REQUEST_WORKFLOW_SPEC,
   TIMESHEET_ENTRY_WORKFLOW_SPEC,
+  TIMESHEET_ENTRY_WORKFLOW_SPEC_V2,
   VENDOR_BILL_WORKFLOW_SPEC,
 } from './workflow-specs.js';
 
@@ -669,7 +670,7 @@ describe('seedKernelRows: P4 purchasing', () => {
     ]);
   });
 
-  it('seeds the timesheet workflow: line manager, then the Project Manager (D-P5-11)', async () => {
+  it('seeds the timesheet workflow: the reporting line, then the Project Manager (D-P5-11, H08)', async () => {
     const { client, calls } = fakeClient(firstRun);
     await seedKernelRows(client, scope);
     expect(definitionOf(calls, 'timesheet_entry')?.values).toEqual([
@@ -680,8 +681,8 @@ describe('seedKernelRows: P4 purchasing', () => {
       'timesheet_entry',
     ]);
     const stored = specOf(calls, 'timesheet_entry');
-    expect(stored).toEqual(WorkflowSpecSchema.parse(TIMESHEET_ENTRY_WORKFLOW_SPEC));
-    expect(stored).toEqual(TIMESHEET_ENTRY_WORKFLOW_SPEC);
+    expect(stored).toEqual(WorkflowSpecSchema.parse(TIMESHEET_ENTRY_WORKFLOW_SPEC_V2));
+    expect(stored).toEqual(TIMESHEET_ENTRY_WORKFLOW_SPEC_V2);
   });
 
   it('seeds the Memo approver workflow: the department head, else the Founder (F1-Q9)', async () => {
@@ -2152,5 +2153,34 @@ describe('company bank and expense account dev seed', () => {
     expect([...keys].filter((k) => k.startsWith('expense|'))).toHaveLength(7);
 
     expect(await seedKernelRows(fakeClient(withLookups(stateful)).client, scope, personas)).toBe(0);
+  });
+});
+
+describe('migration 0415 against the seed', () => {
+  const migration = () =>
+    readFileSync(
+      fileURLToPath(
+        new URL(
+          '../../../packages/db/migrations/0415_timesheet_reporting_line.sql',
+          import.meta.url,
+        ),
+      ),
+      'utf8',
+    );
+
+  it('P1 keeps the version 2 timesheet spec word for word with migration 0415', () => {
+    const literal = /v_new jsonb := \$v_new\$([\s\S]*?)\$v_new\$::jsonb;/.exec(migration())?.[1];
+    expect(literal).toBeDefined();
+    expect(JSON.parse(literal ?? 'null')).toEqual(
+      JSON.parse(JSON.stringify(WorkflowSpecSchema.parse(TIMESHEET_ENTRY_WORKFLOW_SPEC_V2))),
+    );
+  });
+
+  it("P2 matches migration 0415's old route to the version 1 the seed and 0227 published", () => {
+    const literal = /v_old jsonb := \$v_old\$([\s\S]*?)\$v_old\$::jsonb;/.exec(migration())?.[1];
+    expect(literal).toBeDefined();
+    expect(JSON.parse(literal ?? 'null')).toEqual(
+      JSON.parse(JSON.stringify(WorkflowSpecSchema.parse(TIMESHEET_ENTRY_WORKFLOW_SPEC))),
+    );
   });
 });
