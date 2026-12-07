@@ -50,7 +50,7 @@ export class GlAccountMapService {
     private readonly audit: AuditService,
     private readonly linkOwners: GlLinkOwnerRegistry,
     @Inject(forwardRef(() => GlConfigChangesService))
-    private readonly changes: GlConfigChangesService,
+    private readonly changes: Pick<GlConfigChangesService, 'route'>,
   ) {}
 
   listRoles(): Promise<GlAccountRoleDto[]> {

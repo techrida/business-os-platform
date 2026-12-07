@@ -26,6 +26,8 @@ end
 step "build workspace packages"
 if [[ ${1:-} != restore || $(cat .dev/qa-build-revision) != "$GITHUB_SHA" ]]; then
   pnpm -r --filter '@bos/api...' --filter '@bos/workspace^...' --filter '@bos/portal^...' --filter '@bos/seed-zitadel...' --if-present build
+  # Catch CommonJS import cycles and missing Nest providers before migrating/seeding the stack.
+  pnpm --filter @bos/api test:compiled-boot
 fi
 lap "packages built"
 end
