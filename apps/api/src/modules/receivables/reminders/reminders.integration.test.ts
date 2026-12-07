@@ -17,7 +17,7 @@ import {
   users,
 } from '@bos/db';
 import type { Queue } from 'bullmq';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, like, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -189,15 +189,13 @@ const callsOf = (customer: string) =>
 
 const openPromise = (invoiceId: string) =>
   withTx(h.db, h.scopeA, system, (tx) =>
-    tx
-      .insert(paymentPromises)
-      .values({
-        ...h.scopeA,
-        invoiceId,
-        promisedDate: '2026-12-20',
-        status: 'open',
-        recordedByUserId: finance,
-      }),
+    tx.insert(paymentPromises).values({
+      ...h.scopeA,
+      invoiceId,
+      promisedDate: '2026-12-20',
+      status: 'open',
+      recordedByUserId: finance,
+    }),
   );
 
 async function submittedPayment(customerId: string, amount = '1000.00') {
@@ -205,29 +203,25 @@ async function submittedPayment(customerId: string, amount = '1000.00') {
   const versionId = randomUUID();
   const actor = { kind: 'user' as const, id: finance, correlationId: randomUUID() };
   await withTx(h.db, h.scopeA, actor, async (tx) => {
-    await tx
-      .insert(documents)
-      .values({
-        id: documentId,
-        ...h.scopeA,
-        ownerType: PAYMENT_INTAKE_OWNER_TYPE,
-        ownerId: customerId,
-        createdBy: finance,
-      });
-    await tx
-      .insert(documentVersions)
-      .values({
-        id: versionId,
-        ...h.scopeA,
-        documentId,
-        version: 1,
-        filename: 'slip.pdf',
-        declaredMime: 'application/pdf',
-        sizeBytes: 1000,
-        storageKey: `${h.tenantId}/${versionId}`,
-        status: 'clean',
-        uploadedBy: finance,
-      });
+    await tx.insert(documents).values({
+      id: documentId,
+      ...h.scopeA,
+      ownerType: PAYMENT_INTAKE_OWNER_TYPE,
+      ownerId: customerId,
+      createdBy: finance,
+    });
+    await tx.insert(documentVersions).values({
+      id: versionId,
+      ...h.scopeA,
+      documentId,
+      version: 1,
+      filename: 'slip.pdf',
+      declaredMime: 'application/pdf',
+      sizeBytes: 1000,
+      storageKey: `${h.tenantId}/${versionId}`,
+      status: 'clean',
+      uploadedBy: finance,
+    });
   });
   return (
     await payments.submit(
@@ -412,7 +406,7 @@ describe('payment reminders sweep (C25)', () => {
         tx
           .select()
           .from(outbox)
-          .where(eq(outbox.dedupeKey, `invoice.reminder:${customer}:2026-12-08:`)),
+          .where(like(outbox.dedupeKey, `invoice.reminder:${customer}:2026-12-08:%`)),
       ),
     ).toHaveLength(0);
     expect(await callsOf(customer)).toHaveLength(1);
@@ -472,29 +466,22 @@ describe('payment reminders sweep (C25)', () => {
       [other, 'other@Acme.test'],
     ] as const) {
       await withTx(h.db, h.scopeA, system, async (tx) => {
-        const org = randomUUID(),
-          user = randomUUID();
-        await tx
-          .insert(idpOrgs)
-          .values({
-            id: org,
-            tenantId: h.tenantId,
-            zitadelOrgId: randomUUID(),
-            kind: 'customer',
-            partyId,
-            name: 'Acme portal',
-          });
-        await tx
-          .insert(users)
-          .values({
-            id: user,
-            tenantId: h.tenantId,
-            idpOrgId: org,
-            zitadelUserId: randomUUID(),
-            email,
-            displayName: 'Paul Portal',
-            status: 'active',
-          });
+        const user = randomUUID();
+        // createParty already creates the customer IdP organization.
+        const [org] = await tx
+          .select({ id: idpOrgs.id })
+          .from(idpOrgs)
+          .where(and(eq(idpOrgs.tenantId, h.tenantId), eq(idpOrgs.partyId, partyId)));
+        if (!org) throw new Error('Missing customer IdP organization');
+        await tx.insert(users).values({
+          id: user,
+          tenantId: h.tenantId,
+          idpOrgId: org.id,
+          zitadelUserId: randomUUID(),
+          email,
+          displayName: 'Paul Portal',
+          status: 'active',
+        });
         await tx
           .insert(userRoles)
           .values({ tenantId: h.tenantId, userId: user, roleKey: 'customer_user' });
