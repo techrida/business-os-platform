@@ -1,4 +1,10 @@
-import type { ExpenseAccount, ExpenseCategoryDto, ExpenseLimitDto } from '@bos/contracts';
+import {
+  DecimalString,
+  type ExpenseAccount,
+  type ExpenseCategoryDto,
+  type ExpenseLimitDto,
+} from '@bos/contracts';
+import { Dec } from '@bos/locale';
 import type { Metadata } from 'next';
 
 import {
@@ -6,6 +12,7 @@ import {
   EXPENSE_LIMIT_BREACH_LABELS,
   nprText,
 } from '@/components/people/labels/expenses';
+import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Page, PageHeader } from '@/components/ui/page';
@@ -158,6 +165,15 @@ export default async function ExpenseSetupPage() {
     ? departments.data.items.map((d) => ({ id: d.id, name: d.name }))
     : [];
 
+  const savedManagement = management.ok
+    ? DecimalString.safeParse(management.data.value).data
+    : undefined;
+  const savedFounder = founder.ok ? DecimalString.safeParse(founder.data.value).data : undefined;
+  const inverted =
+    savedManagement !== undefined &&
+    savedFounder !== undefined &&
+    new Dec(savedFounder).lt(savedManagement);
+
   return (
     <Page className={admin.page}>
       <BackToSettings />
@@ -204,6 +220,12 @@ export default async function ExpenseSetupPage() {
         </Panel>
 
         <Panel title="Approval bands">
+          {inverted ? (
+            <Alert tone="warning">
+              The saved approval bands are inverted. Claims will require Founder approval once
+              approvals are switched on. Correct the thresholds below.
+            </Alert>
+          ) : null}
           {!management.ok ? (
             <SectionError message={management.message} />
           ) : !founder.ok ? (
