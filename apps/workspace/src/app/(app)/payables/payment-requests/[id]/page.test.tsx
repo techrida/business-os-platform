@@ -16,7 +16,15 @@ vi.mock('@/lib/grants', () => ({
   getGrants: () => Promise.resolve(grants.live),
   hasGrant: (g: Map<string, string>, p: string) => g.has(p),
 }));
-vi.mock('../forms', () => ({ PaymentRequestCommand: () => null }));
+vi.mock('../forms', () => ({
+  PaymentRequestCommand: ({ operation }: { operation: string }) => (
+    <span>{`request-command:${operation}`}</span>
+  ),
+}));
+vi.mock('@/lib/api-payouts', () => ({
+  listPayouts: () => Promise.resolve({ items: [], total: 0 }),
+  getPayout: vi.fn(),
+}));
 // The company's bank accounts, retired ones included; the request pays from the first (now retired).
 const PAYING = '33333333-3333-4333-8333-333333333333';
 const banks = vi.hoisted(() => ({ listCompanyBankAccounts: vi.fn() }));
@@ -107,6 +115,28 @@ it('refuses a Management approver without that grant, before reading the request
   expect(text).not.toContain('PAY-0042');
   expect(text).not.toContain('Himal Supplies');
   expect(getPaymentRequest).not.toHaveBeenCalled();
+});
+
+it('R-99: the Accountant can open an approved request and record a payment without the request-write grant', async () => {
+  grants.live = new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS.accountant));
+  expect(grants.live.has('payables.payment.request')).toBe(false);
+  expect(grants.live.has('payables.payout.record')).toBe(true);
+  const base = await getPaymentRequest({} as never, '11111111-1111-4111-8111-111111111111');
+  vi.mocked(getPaymentRequest).mockResolvedValueOnce({
+    ...base,
+    status: 'approved',
+    paymentType: 'settlement',
+  });
+  const html = await render();
+  expect(html).toContain('PAY-0042');
+  expect(html).toContain('Record payment');
+  expect(html).not.toContain('request-command:');
+  // The same read-only access cannot offer submit or cancel on a draft.
+  const draft = await render();
+  expect(draft).toContain('PAY-0042');
+  expect(draft).not.toContain('request-command:');
+  grants.live = new Map([['payables.payment.request', 'all']]);
+  expect(await render()).toContain('request-command:submit');
 });
 
 it('heads an unnumbered request by its status: a submitted one is no longer a draft (U15b-Q5)', async () => {

@@ -559,8 +559,11 @@ async function expectReconciled(bill: Bill, w: World = A): Promise<void> {
 // ---------------------------------------------------------------------------------------- record and update
 
 describe('record and update', () => {
-  it('I1 an accountant records a part payment', async () => {
+  it('I1 an accountant reads the approved request and records a part payment', async () => {
     const { bill, req } = await payable();
+    expect(grantsOf('accountant').has('payables.payment.request')).toBe(false);
+    const request = await requestsAs(U.acct, 'accountant').get(req.requestId);
+    expect(request).toMatchObject({ id: req.requestId, status: 'approved' });
     const p = await proof(req.requestId);
 
     const recorded = await payoutsAs(U.acct, 'accountant').record(
