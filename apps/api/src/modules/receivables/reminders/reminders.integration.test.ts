@@ -536,34 +536,6 @@ it('leaves a newly due invoice undecided after the customer was already emailed 
   expect(await callsOf(customer)).toHaveLength(2);
 });
 
-it('includes the full balance of an oversized customer in one daily email', async () => {
-  const email = 'large-customer@one.test';
-  const { customer, invoice } = await fixture(email);
-  await setSetting('receivables.reminders', {
-    steps: [{ offsetDays: 1, createTask: false }],
-    sendHour: 10,
-    skipSaturday: true,
-  });
-  const ids = [invoice];
-  try {
-    for (let i = 0; i < 500; i++) ids.push(await issuedInvoice(h.scopeA, customer, '1000.00'));
-    await sweeperAt(NOW).sweep();
-    const first = await mailsTo(email);
-    expect(first).toHaveLength(1);
-    expect(first[0]?.bodyText).toContain('Number of invoices: 501.');
-    expect(first[0]?.bodyText).toContain('Amount due: NPR 5,01,000.00');
-    await sweeperAt(NOW).sweep();
-    expect(await mailsTo(email)).toHaveLength(1);
-    const rows = await withTx(h.db, h.scopeA, system, (tx) =>
-      tx.select().from(invoiceReminders).where(inArray(invoiceReminders.invoiceId, ids)),
-    );
-    expect(rows).toHaveLength(501);
-    expect(rows.every((r) => r.state === 'sent' && r.outboxId === first[0]?.id)).toBe(true);
-  } finally {
-    await setSetting('receivables.reminders', DEFAULT_REMINDER_RULES);
-  }
-}, 120_000);
-
 it('writes a complete oversized decision set above PostgreSQL parameter limit atomically', async () => {
   const email = 'oversized-decisions@one.test';
   const { customer, invoice } = await fixture(email);
@@ -587,6 +559,34 @@ it('writes a complete oversized decision set above PostgreSQL parameter limit at
     const sent = rows.filter((r) => r.state === 'sent');
     expect(sent).toHaveLength(700);
     expect(sent.every((r) => r.outboxId === mail[0]?.id)).toBe(true);
+  } finally {
+    await setSetting('receivables.reminders', DEFAULT_REMINDER_RULES);
+  }
+}, 120_000);
+
+it('includes the full balance of an oversized customer in one daily email', async () => {
+  const email = 'large-customer@one.test';
+  const { customer, invoice } = await fixture(email);
+  await setSetting('receivables.reminders', {
+    steps: [{ offsetDays: 1, createTask: false }],
+    sendHour: 10,
+    skipSaturday: true,
+  });
+  const ids = [invoice];
+  try {
+    for (let i = 0; i < 500; i++) ids.push(await issuedInvoice(h.scopeA, customer, '1000.00'));
+    await sweeperAt(NOW).sweep();
+    const first = await mailsTo(email);
+    expect(first).toHaveLength(1);
+    expect(first[0]?.bodyText).toContain('Number of invoices: 501.');
+    expect(first[0]?.bodyText).toContain('Amount due: NPR 5,01,000.00');
+    await sweeperAt(NOW).sweep();
+    expect(await mailsTo(email)).toHaveLength(1);
+    const rows = await withTx(h.db, h.scopeA, system, (tx) =>
+      tx.select().from(invoiceReminders).where(inArray(invoiceReminders.invoiceId, ids)),
+    );
+    expect(rows).toHaveLength(501);
+    expect(rows.every((r) => r.state === 'sent' && r.outboxId === first[0]?.id)).toBe(true);
   } finally {
     await setSetting('receivables.reminders', DEFAULT_REMINDER_RULES);
   }
