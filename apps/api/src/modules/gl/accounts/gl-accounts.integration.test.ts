@@ -687,6 +687,28 @@ describe('roles and links', () => {
     expect(accountsNow.find((a) => a.code === '1110')?.roles).toEqual([]);
   });
 
+  it('rejects conflicting assignments for one role and effective date without writing either', async () => {
+    await newWorld();
+    const first = await create({ code: '1110' });
+    const second = await create({ code: '1111' });
+    const assignments = [first, second].map((account) => ({
+      roleKey: 'ar_control',
+      glAccountId: account.id,
+      effectiveFrom: '2026-01-01',
+    }));
+    const error = await httpErrorOf(() =>
+      controller.setRoles(key(), { roles: assignments }, response()),
+    );
+    expect(error.getStatus()).toBe(409);
+    expect(
+      (await controller.listRoles()).find((role) => role.roleKey === 'ar_control')?.account,
+    ).toBeNull();
+    await controller.setRoles(key(), { roles: [assignments[0], assignments[0]] }, response());
+    expect(
+      (await controller.listRoles()).find((role) => role.roleKey === 'ar_control')?.account?.id,
+    ).toBe(first.id);
+  });
+
   it('links an expense account, removes the link with null, and refuses an unknown purpose or owner', async () => {
     const w = await newWorld();
     const e = await createExpenseAccount(appPool, { ...w.scope, code: 'TRV', name: 'Travel' });
