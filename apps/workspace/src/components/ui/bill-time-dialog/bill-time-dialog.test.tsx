@@ -116,3 +116,14 @@ it('U3 warns before going over the budget and enables submit after deselection',
     'entry-b',
   );
 });
+
+it('keeps a nonempty first idempotency key as selections change', async () => {
+  await open(dto);
+  const key = () => document.querySelector<HTMLInputElement>('input[name="idempotencyKey"]')!.value;
+  const first = key();
+  expect(first).toMatch(/^[0-9a-f-]{36}$/);
+  await act(() =>
+    Promise.resolve(document.querySelectorAll<HTMLElement>('[role="checkbox"]')[1]!.click()),
+  );
+  expect(key()).toBe(first);
+});
