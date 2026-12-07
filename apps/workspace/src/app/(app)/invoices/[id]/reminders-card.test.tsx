@@ -53,3 +53,12 @@ it('shows the log with labels', () => {
   ])
     expect(html).toContain(text);
 });
+
+it('empty log, no send button without permission', () => {
+  const html = render([], false);
+  expect(html).toContain('No reminders yet.');
+  expect(html).not.toContain('Send reminder now');
+  expect(stepLabel('manual')).toBe('By hand');
+  expect(stepLabel('on_due')).toBe('On the due date');
+  expect(stepLabel('before_1')).toBe('1 day before due');
+});
