@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { act, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
@@ -454,4 +454,53 @@ it('asks before a document type change removes the rules; cancel keeps them, no 
   expect(dialog()).toBeNull();
   expect(typeTrigger().textContent).toContain(workflowTypeLabel('match_exception'));
   expect(ruleCount()).toBe(0);
+});
+
+it('loads a restored version into a pristine editor, but preserves unsaved edits until confirmed', async () => {
+  function RefreshableEditor() {
+    const [version, setVersion] = useState(2);
+    return (
+      <>
+        <button type="button" onClick={() => setVersion((v) => v + 1)}>
+          Refresh version
+        </button>
+        <WorkflowEditor
+          action={() => Promise.resolve(IDLE)}
+          mode="version"
+          documentType="test_memo"
+          sourceVersion={version}
+          initialSpec={withThreshold(String(version * 100))}
+          submitLabel="Save"
+          groupKeys={[]}
+          users={null}
+        />
+      </>
+    );
+  }
+  mounted = await mountForm(<RefreshableEditor />);
+  const { container } = mounted;
+  const button = (title: string) =>
+    [...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === title) ?? null;
+  const amount = () => {
+    const label = [...container.querySelectorAll('label')].find(
+      (l) => l.textContent?.trim() === 'Amount',
+    );
+    const input = label ? container.querySelector(`#${CSS.escape(label.htmlFor)}`) : null;
+    if (!(input instanceof HTMLInputElement)) throw new Error('Missing amount');
+    return input;
+  };
+  await click(button('Refresh version'));
+  expect(amount().value).toBe('300.00');
+  await selectAll(amount());
+  await typeKeys(amount(), '900');
+  await click(button('Refresh version'));
+  expect(amount().value).toBe('900.00');
+  expect(button('Save')).toHaveProperty('disabled', true);
+  await click(button('Load latest version'));
+  const confirm = [...document.querySelectorAll('button')].find(
+    (b) => b.textContent?.trim() === 'Discard edits',
+  );
+  await click(confirm ?? null);
+  expect(amount().value).toBe('400.00');
+  expect(button('Save')).toHaveProperty('disabled', false);
 });
