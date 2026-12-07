@@ -21,6 +21,8 @@ import {
   type PortalUatSession,
   type UatSessionDto,
   type InvoiceDetail,
+  type BillableTimeDto,
+  type DraftFromTimeResult,
   type PortalCompanyUser,
   ChainVerifyDtoSchema,
   PortalProjectSummarySchema,
@@ -1216,6 +1218,82 @@ describe('P5 projects and delivery lifecycle', () => {
         );
       });
     }
+  });
+
+  it('11. Finance drafts a T&M invoice from approved time; the same hours cannot be billed again', async () => {
+    const { tenantId, organizationId } = scope;
+    const person = people.employee!.userId;
+    const tmProjectId = randomUUID();
+    const tmOrder = await tx(async (db) => {
+      const one = async (q: ReturnType<typeof sql>) =>
+        (await db.execute<{ id: string }>(q)).rows[0]!.id;
+      const opp = await one(
+        sql`INSERT INTO app.opportunities (tenant_id,organization_id,number,name,customer_id) VALUES (${tenantId},${organizationId},${'DEAL-TM-' + tag},'Time and materials',${customer}) RETURNING id`,
+      );
+      const quote = await one(
+        sql`INSERT INTO app.quotations (tenant_id,organization_id,number,customer_party_id,opportunity_id,owner_user_id) VALUES (${tenantId},${organizationId},${'QT-TM-' + tag},${customer},${opp},${people.sales!.userId}) RETURNING id`,
+      );
+      const revision = await one(
+        sql`INSERT INTO app.quotation_versions (tenant_id,organization_id,quotation_id,revision_no,currency,issue_date,valid_until,billing_mode) VALUES (${tenantId},${organizationId},${quote},1,'NPR',${day},${plannedEnd},'time_material') RETURNING id`,
+      );
+      const order = await one(
+        sql`INSERT INTO app.sales_orders (tenant_id,organization_id,customer_party_id,quotation_id,quotation_version_id,currency,subtotal,discount_amount,taxable_amount,tax_amount,total,fx_rate,amount_npr,credit_days,billing_mode) VALUES (${tenantId},${organizationId},${customer},${quote},${revision},'NPR',100000,0,100000,13000,113000,1,113000,30,'time_material') RETURNING id`,
+      );
+      await db.execute(
+        sql`INSERT INTO app.sales_order_tax_summary (tenant_id,organization_id,sales_order_id,tax_code_id,label,rate,base,tax) SELECT ${tenantId},${organizationId},${order},id,'VAT 13%',13,100000,13000 FROM app.tax_codes WHERE tenant_id=${tenantId} AND code='VAT13'`,
+      );
+      await db.execute(
+        sql`INSERT INTO app.billing_schedule_lines (tenant_id,organization_id,sales_order_id,seq,label,"trigger",amount,amount_npr,status) VALUES (${tenantId},${organizationId},${order},1,'Unbilled time budget','time',113000,113000,'planned')`,
+      );
+      await db.execute(
+        sql`UPDATE app.sales_orders SET status='confirmed',number='SO-2083/84-00002',seq=2,fiscal_year='2083/84',confirmed_at=now(),version=version+1 WHERE id=${order}`,
+      );
+      await db.execute(
+        sql`INSERT INTO app.projects (id,tenant_id,organization_id,code,name,origin,type,customer_party_id,project_manager_user_id,manual_reason,sales_order_id) VALUES (${tmProjectId},${tenantId},${organizationId},${'PRJ-TM-' + tag},'Time and materials','manual','software',${customer},${people.pm!.userId},'Separate test fixture',${order})`,
+      );
+      await db.execute(
+        sql`INSERT INTO app.project_team_members (tenant_id,organization_id,project_id,user_id,project_role) VALUES (${tenantId},${organizationId},${tmProjectId},${person},'Engineer')`,
+      );
+      await db.execute(
+        sql`INSERT INTO app.project_billing_rates (tenant_id,organization_id,project_id,user_id,currency,hourly_rate,effective_from,created_by) VALUES (${tenantId},${organizationId},${tmProjectId},${person},'NPR',1500,${day},${people.sales!.userId})`,
+      );
+      // The P5 flow already proved the real approvals in step 3. Copy the resulting frozen cost values into two
+      // independent entries on the T&M order, following the same status transitions, so the original schedule stays intact.
+      const approved = (
+        await db.execute<{ id: string }>(
+          sql`SELECT id FROM app.timesheet_entries WHERE tenant_id=${tenantId} AND organization_id=${organizationId} AND project_id=${project.id} AND status='approved' AND user_id=${person} ORDER BY id LIMIT 2`,
+        )
+      ).rows;
+      expect(approved).toHaveLength(2);
+      for (const old of approved) {
+        const id = await one(
+          sql`INSERT INTO app.timesheet_entries (tenant_id,organization_id,user_id,project_id,work_date,unit,quantity,workday_hours,hours,billable,description) SELECT tenant_id,organization_id,user_id,${tmProjectId},work_date,unit,quantity,workday_hours,hours,billable,description FROM app.timesheet_entries WHERE id=${old.id} RETURNING id`,
+        );
+        await db.execute(
+          sql`UPDATE app.timesheet_entries SET status='submitted',submitted_at=now() WHERE id=${id}`,
+        );
+        await db.execute(
+          sql`UPDATE app.timesheet_entries SET status='line_manager_approved',line_manager_approved_at=now(),line_manager_approved_by=${people.head!.userId} WHERE id=${id}`,
+        );
+        await db.execute(
+          sql`UPDATE app.timesheet_entries e SET status='approved',approved_at=now(),approved_by=${people.pm!.userId},cost_rate_id=old.cost_rate_id,cost_currency=old.cost_currency,frozen_cost_rate=old.frozen_cost_rate,computed_cost=old.computed_cost,frozen_billable_rate=old.frozen_billable_rate,computed_billable_amount=old.computed_billable_amount FROM app.timesheet_entries old WHERE e.id=${id} AND old.id=${old.id}`,
+        );
+      }
+      return order;
+    });
+    const read = `/v1/projects/${tmProjectId}/billable-time?to=${day}`;
+    expect(
+      (await get<BillableTimeDto>(read, 'finance')).groups.flatMap((group) => group.entries),
+    ).toHaveLength(2);
+    const body = { salesOrderId: tmOrder, periodEnd: day, excludedEntryIds: [] };
+    const draft = await post<DraftFromTimeResult>('/v1/invoices/drafts/from-time', 'finance', body);
+    expect(
+      (await get<InvoiceDetail>(`/v1/invoices/${draft.invoiceId}`, 'finance')).invoice.status,
+    ).toBe('draft');
+    expect(await post('/v1/invoices/drafts/from-time', 'finance', body, 409)).toMatchObject({
+      error: { code: 'no_billable_time' },
+    });
+    expect((await get<BillableTimeDto>(read, 'finance')).groups).toEqual([]);
   });
 
   it('10. Audit chain verifies after the lifecycle', async () => {

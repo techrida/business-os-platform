@@ -5,6 +5,7 @@
   "e2e/p7/commercial/c09-extra-approval.spec.ts": 60,
   "e2e/p7/commercial/c12-templates.spec.ts": 90,
   "e2e/p7/commercial/c22-billing-rates.spec.ts": 30,
+  "e2e/p7/commercial/c23-bill-time.spec.ts": 45,
   "e2e/p7/commercial/c24-invoice-hold.spec.ts": 25,
   "e2e/p7/commercial/c25-reminders.spec.ts": 40,
   "e2e/p7/commercial/c27-order-delivery.spec.ts": 20

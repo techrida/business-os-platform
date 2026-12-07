@@ -384,7 +384,9 @@ describe('0021_invoices on a fresh database', () => {
       `SELECT table_name, column_name FROM information_schema.columns
         WHERE table_schema = 'app' AND column_name LIKE '%paid%'
           -- The date a payment made left the bank (P7 F11 spec), not a stored paid amount or flag.
-          AND NOT (table_name = 'payouts' AND column_name = 'paid_on')`,
+          AND NOT (table_name = 'payouts' AND column_name = 'paid_on')
+          -- H11: paid-vs-unpaid leave kind, not invoice payment state.
+          AND NOT (table_name = 'leave_types' AND column_name = 'paid')`,
     );
     expect(rows).toEqual([]);
   });
