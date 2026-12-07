@@ -5,22 +5,23 @@ import type { Redis } from 'ioredis';
 import * as client from 'openid-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { __resetEnvForTests } from './env';
+import { type Keyring, loginCookieAad, openLoginCookie, sealLoginCookie } from '@bos/bff-core';
+
+import { __resetEnvForTests, getEnv } from './env';
 import {
   __resetOidcForTests,
-  __setOidcRedisForTests,
   awaitLoginOutcome,
   beginLogin,
   completeLogin,
   endSessionUrl,
   foreignIssuer,
   getOidcConfig,
-  getOidcRedis,
   IdleSignInError,
   LOGIN_COOKIE,
   LOGIN_COOKIE_MAX_AGE,
   LoginBindingError,
   LoginRetryLaterError,
+  LoginStateExpiredError,
   OIDC_SCOPES,
   refreshTokens,
   SIGNED_IN_COOKIE,
@@ -63,7 +64,6 @@ const ENV = {
   PORTAL_PUBLIC_URL: 'https://app.test',
   API_INTERNAL_URL: 'http://api:3001',
   VALKEY_URL: 'redis://valkey.test:6379',
-  OIDC_STATE_VALKEY_URL: 'redis://valkey-oidc.test:6380',
   SESSION_ENC_KEY: Buffer.alloc(32, 3).toString('base64'),
 };
 
@@ -110,10 +110,8 @@ function grantResult<T extends GrantResult | RefreshResult = GrantResult>(fields
   } as unknown as T;
 }
 
-/** The OIDC state client. */
+/** The session client, which also holds the claim marker and outcome of each callback. */
 let redis: Redis;
-/** The session client: login state must never land here (CR-03). */
-let sessionRedis: Redis;
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -123,10 +121,7 @@ beforeEach(async () => {
   __resetOidcForTests();
   redis = new RedisMock();
   await redis.flushall();
-  __setOidcRedisForTests(redis);
-  // ioredis-mock instances share data, so separation is asserted with spies on this one.
-  sessionRedis = new RedisMock();
-  __setRedisForTests(sessionRedis);
+  __setRedisForTests(redis);
   vi.mocked(client.discovery).mockReset().mockResolvedValue(config);
   vi.mocked(client.authorizationCodeGrant).mockReset();
   vi.mocked(client.refreshTokenGrant).mockReset();
@@ -134,23 +129,28 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  __setOidcRedisForTests(undefined);
   __setRedisForTests(undefined);
   vi.useRealTimers();
   vi.unstubAllEnvs();
 });
 
-async function pendingLogin(state: string) {
-  const raw = await redis.get(`pt:oidc:${state}`);
-  return raw === null
-    ? null
-    : (JSON.parse(raw) as {
-        codeVerifier: string;
-        nonce: string;
-        returnTo: string;
-        bindingHash: string;
-      });
+/** The key ring the sign-in client seals the login cookie with, built from the test env as the store does. */
+function ring(): Keyring {
+  const env = getEnv();
+  return {
+    currentId: env.SESSION_ENC_KEY_ID,
+    keys: new Map([[env.SESSION_ENC_KEY_ID, Buffer.from(env.SESSION_ENC_KEY, 'base64')]]),
+  };
 }
+
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+
+/** The pending sign-in for `state` in a login cookie value, or undefined. */
+const pendingLogin = (binding: string, state: string) =>
+  openLoginCookie(binding, 'pt:login', ring(), nowSeconds()).find((e) => e.state === state);
+
+const callbackFor = (state: string) =>
+  new URL(`https://app.test/auth/callback?code=abc&state=${state}`);
 
 const sha256Hex = (v: string) => createHash('sha256').update(v).digest('hex');
 
@@ -239,7 +239,7 @@ describe('getOidcConfig', () => {
 
 describe('beginLogin', () => {
   it('builds a PKCE S256 authorization URL and stores the login state for 10 minutes', async () => {
-    const { url } = await beginLogin({
+    const { url, binding } = await beginLogin({
       loginHint: 'ada@bos.test',
       prompt: 'login',
       returnTo: '/orders',
@@ -258,8 +258,8 @@ describe('beginLogin', () => {
     expect(p.get('prompt')).toBe('login');
 
     const state = p.get('state') ?? '';
-    const pending = await pendingLogin(state);
-    expect(pending).not.toBeNull();
+    const pending = pendingLogin(binding, state);
+    expect(pending).toBeDefined();
     expect(pending?.returnTo).toBe('/orders');
     expect(p.get('nonce')).toBe(pending?.nonce);
     expect(p.get('code_challenge')).toBe(
@@ -267,9 +267,7 @@ describe('beginLogin', () => {
     );
     // The verifier never leaves the server.
     expect(url.href).not.toContain(pending?.codeVerifier);
-    const ttl = await redis.ttl(`pt:oidc:${state}`);
-    expect(ttl).toBeGreaterThan(590);
-    expect(ttl).toBeLessThanOrEqual(600);
+    expect((pending?.exp ?? 0) - nowSeconds()).toBe(600);
   });
 
   it('uses a fresh state, nonce and verifier per login', async () => {
@@ -281,29 +279,45 @@ describe('beginLogin', () => {
   });
 
   it('reuses a well-formed binding it is given and makes a fresh one for anything else', async () => {
-    const reused = await beginLogin({ returnTo: '/', binding: 'c'.repeat(43) });
-    expect(reused.binding).toBe('c'.repeat(43));
-    const pending = await pendingLogin(reused.url.searchParams.get('state') ?? '');
-    expect(pending?.bindingHash).toBe(sha256Hex('c'.repeat(43)));
+    const first = await beginLogin({ returnTo: '/a' });
+    const firstState = first.url.searchParams.get('state') ?? '';
+    const reused = await beginLogin({ returnTo: '/b', binding: first.binding });
+    const reusedState = reused.url.searchParams.get('state') ?? '';
+    expect(pendingLogin(reused.binding, firstState)?.returnTo).toBe('/a');
+    expect(pendingLogin(reused.binding, reusedState)?.returnTo).toBe('/b');
 
-    const fresh = await beginLogin({ returnTo: '/', binding: 'short' });
-    expect(fresh.binding).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    expect(fresh.binding).not.toBe('short');
+    // Well formed but not sealed by this server: only the new entry.
+    const fresh = await beginLogin({ returnTo: '/c', binding: 'c'.repeat(43) });
+    const freshState = fresh.url.searchParams.get('state') ?? '';
+    expect(openLoginCookie(fresh.binding, 'pt:login', ring(), nowSeconds())).toEqual([
+      expect.objectContaining({ state: freshState, returnTo: '/c' }),
+    ]);
   });
 
   it('returns a fresh 32-byte browser binding and stores only its SHA-256', async () => {
     const a = await beginLogin({ returnTo: '/' });
     const b = await beginLogin({ returnTo: '/' });
-    expect(a.binding).toMatch(/^[A-Za-z0-9_-]{43}$/); // 32 bytes, base64url, no padding
-    expect(Buffer.from(a.binding, 'base64url')).toHaveLength(32);
-    expect(a.binding).not.toBe(b.binding);
+    const stateA = a.url.searchParams.get('state') ?? '';
+    const bindA = pendingLogin(a.binding, stateA)?.b ?? '';
+    const bindB = pendingLogin(b.binding, b.url.searchParams.get('state') ?? '')?.b ?? '';
+    expect(bindA).toMatch(/^[A-Za-z0-9_-]{43}$/); // 32 bytes, base64url, no padding
+    expect(Buffer.from(bindA, 'base64url')).toHaveLength(32);
+    expect(bindA).not.toBe(bindB);
+    // Neither the binding nor its hash goes to the IdP.
+    expect(a.url.href).not.toContain(bindA);
+    expect(a.url.href).not.toContain(sha256Hex(bindA));
 
-    const pending = await pendingLogin(a.url.searchParams.get('state') ?? '');
-    expect(pending?.bindingHash).toBe(sha256Hex(a.binding));
-    // Neither the binding nor its hash goes to the IdP, and Valkey never sees the raw value.
-    expect(a.url.href).not.toContain(a.binding);
-    expect(a.url.href).not.toContain(sha256Hex(a.binding));
-    expect(JSON.stringify(pending)).not.toContain(a.binding);
+    // Valkey sees only the hash, in the claim marker.
+    vi.mocked(client.authorizationCodeGrant).mockReturnValue(
+      new Promise<GrantResult>(() => undefined),
+    );
+    void completeLogin(callbackFor(stateA), a.binding);
+    await vi.waitFor(async () => {
+      expect(await redis.get(`pt:oidc:redeem:${stateA}`)).toContain(sha256Hex(bindA));
+    });
+    for (const key of await redis.keys('*')) {
+      expect(await redis.get(key)).not.toContain(bindA);
+    }
   });
 
   it('sends max_age for step-up (K7) and omits it by default', async () => {
@@ -319,13 +333,13 @@ describe('beginLogin', () => {
   });
 
   it('sanitises returnTo again and drops unknown prompts and missing hints', async () => {
-    const { url } = await beginLogin({
+    const { url, binding } = await beginLogin({
       returnTo: '//evil.example',
       prompt: 'bogus' as 'login',
     });
     expect(url.searchParams.has('prompt')).toBe(false);
     expect(url.searchParams.has('login_hint')).toBe(false);
-    expect((await pendingLogin(url.searchParams.get('state') ?? ''))?.returnTo).toBe('/');
+    expect(pendingLogin(binding, url.searchParams.get('state') ?? '')?.returnTo).toBe('/');
   });
 });
 
@@ -333,7 +347,7 @@ describe('completeLogin', () => {
   async function startLogin(returnTo = '/orders') {
     const { url, binding } = await beginLogin({ returnTo });
     const state = url.searchParams.get('state') ?? '';
-    const pending = await pendingLogin(state);
+    const pending = pendingLogin(binding, state);
     return { state, pending, binding };
   }
 
@@ -380,7 +394,8 @@ describe('completeLogin', () => {
       await expect(completeLogin(new URL(bad), binding)).rejects.toThrow(/OIDC_REDIRECT_URI/);
     }
     expect(client.authorizationCodeGrant).not.toHaveBeenCalled();
-    expect(await redis.exists(`pt:oidc:${state}`)).toBe(1);
+    expect(await redis.exists(`pt:oidc:redeem:${state}`)).toBe(0);
+    expect(pendingLogin(binding, state)).toBeDefined();
   });
 
   it('is single use: a replayed callback fails without a second code exchange', async () => {
@@ -391,7 +406,7 @@ describe('completeLogin', () => {
     const callback = new URL(`https://app.test/auth/callback?code=abc&state=${state}`);
 
     await completeLogin(callback, binding);
-    expect(await redis.exists(`pt:oidc:${state}`)).toBe(0);
+    expect(await redis.exists(`pt:oidc:redeem:${state}`)).toBe(1);
     await expect(completeLogin(callback, binding)).rejects.toThrow(/already used/);
     expect(client.authorizationCodeGrant).toHaveBeenCalledTimes(1);
   });
@@ -406,16 +421,20 @@ describe('completeLogin', () => {
 
   // CR-01: without the binding, anyone could send a victim their own callback link and sign
   // the victim into the attacker's account (login CSRF). PKCE does not bind the browser.
-  it('refuses a callback without the login cookie, before any token request, and burns the state', async () => {
+  it('refuses a callback without the login cookie, before any token request, and writes nothing', async () => {
     const { state, binding } = await startLogin();
     const callback = new URL(`https://app.test/auth/callback?code=abc&state=${state}`);
 
     const err = await completeLogin(callback, undefined).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(LoginBindingError);
     expect(client.authorizationCodeGrant).not.toHaveBeenCalled();
-    expect(await redis.exists(`pt:oidc:${state}`)).toBe(0);
-    // The state is gone, so even the right cookie cannot finish this login afterwards.
-    await expect(completeLogin(callback, binding)).rejects.toThrow(/already used/);
+    expect(await redis.keys('*')).toEqual([]);
+    // Nothing was claimed, so the browser that holds the cookie can still finish its sign-in.
+    vi.mocked(client.authorizationCodeGrant).mockResolvedValue(
+      grantResult({ access_token: 'at', id_token: 'idt', expiresIn: 300, sub: 'u' }),
+    );
+    await expect(completeLogin(callback, binding)).resolves.toMatchObject({ sub: 'u' });
+    vi.mocked(client.authorizationCodeGrant).mockClear();
 
     const other = await startLogin();
     await expect(
@@ -434,7 +453,7 @@ describe('completeLogin', () => {
         wrong,
       ).catch((e: unknown) => e);
       expect(err).toBeInstanceOf(LoginBindingError);
-      expect(await redis.exists(`pt:oidc:${state}`)).toBe(0);
+      expect(await redis.exists(`pt:oidc:redeem:${state}`)).toBe(0);
     }
     expect(client.authorizationCodeGrant).not.toHaveBeenCalled();
   });
@@ -450,25 +469,13 @@ describe('completeLogin', () => {
     expect(client.authorizationCodeGrant).toHaveBeenCalledTimes(1);
   });
 
-  it('treats a stored login without a binding hash as corrupt', async () => {
-    const state = 'z'.repeat(43);
-    await redis.set(
-      `pt:oidc:${state}`,
-      JSON.stringify({ codeVerifier: 'v'.repeat(43), nonce: 'n', returnTo: '/' }),
-    );
-    await expect(
-      completeLogin(new URL(`https://app.test/auth/callback?code=abc&state=${state}`), 'b'),
-    ).rejects.toThrow(/corrupt/);
-    expect(client.authorizationCodeGrant).not.toHaveBeenCalled();
-  });
-
   it('rejects an unknown state', async () => {
     await expect(
       completeLogin(
         new URL(`https://app.test/auth/callback?code=abc&state=${'x'.repeat(43)}`),
-        'b',
+        (await beginLogin({ returnTo: '/' })).binding,
       ),
-    ).rejects.toThrow(/unknown/);
+    ).rejects.toBeInstanceOf(LoginBindingError);
     expect(client.authorizationCodeGrant).not.toHaveBeenCalled();
   });
 
@@ -951,50 +958,208 @@ describe('endSessionUrl', () => {
   });
 });
 
-// CR-03: login state lives on its own Valkey, so anonymous logins cannot fill the session server.
-describe('OIDC state Valkey', () => {
-  it('stores and consumes login state on the OIDC client, never on the session client', async () => {
-    const sessionCalls = [
-      vi.spyOn(sessionRedis, 'set'),
-      vi.spyOn(sessionRedis, 'get'),
-      vi.spyOn(sessionRedis, 'getdel'),
-      vi.spyOn(sessionRedis, 'eval'),
-    ];
-    const oidcSet = vi.spyOn(redis, 'set');
-    const oidcEval = vi.spyOn(redis, 'eval');
+// X-C07: the pending sign-in travels in the sealed LOGIN_COOKIE; Valkey holds only each callback's claim and outcome.
+describe('the sealed login cookie (X-C07)', () => {
+  const signedInGrant = () =>
+    vi
+      .mocked(client.authorizationCodeGrant)
+      .mockResolvedValue(
+        grantResult({ access_token: 'at', id_token: 'idt', expiresIn: 300, sub: 'u' }),
+      );
 
-    const { url } = await beginLogin({ returnTo: '/' });
-    const state = url.searchParams.get('state') as string;
-    expect(oidcSet).toHaveBeenCalledWith(`pt:oidc:${state}`, expect.any(String), 'EX', 600);
+  it('beginLogin writes nothing to Valkey and returns a sealed cookie holding the state', async () => {
+    const { url, binding } = await beginLogin({ returnTo: '/x' });
+    const state = url.searchParams.get('state') ?? '';
+    expect(await redis.keys('*')).toEqual([]);
+    expect(openLoginCookie(binding, 'pt:login', ring(), nowSeconds())).toEqual([
+      expect.objectContaining({ state, returnTo: '/x', exp: nowSeconds() + 600 }),
+    ]);
 
-    await completeLogin(
-      new URL(`https://app.test/auth/callback?code=c&state=${state}`),
-      'not-the-binding',
-    ).catch(() => undefined);
-    expect(oidcEval).toHaveBeenCalledWith(
-      expect.any(String),
-      2,
-      `pt:oidc:${state}`,
-      `pt:oidc:redeem:${state}`,
-      'redeeming:',
-      45,
-    );
-    for (const spy of sessionCalls) expect(spy).not.toHaveBeenCalled();
+    const second = await beginLogin({ returnTo: '/y', binding });
+    expect(
+      openLoginCookie(second.binding, 'pt:login', ring(), nowSeconds()).map((e) => e.state),
+    ).toEqual([state, second.url.searchParams.get('state')]);
+    expect(await redis.keys('*')).toEqual([]);
   });
 
-  it('connects to OIDC_STATE_VALKEY_URL and fails fast in an outage', () => {
-    __setOidcRedisForTests(undefined);
-    const client = getOidcRedis();
-    try {
-      expect(client.options).toMatchObject({
-        host: 'valkey-oidc.test',
-        port: 6380,
-        commandTimeout: 1000,
-        enableOfflineQueue: false,
-        maxRetriesPerRequest: 1,
-      });
-    } finally {
-      client.disconnect();
+  it("completeLogin refuses a callback without the browser's cookie before any token request", async () => {
+    const { url, binding } = await beginLogin({ returnTo: '/x' });
+    const state = url.searchParams.get('state') ?? '';
+    const entry = pendingLogin(binding, state);
+    if (entry === undefined) throw new Error('no entry');
+
+    const otherState = sealLoginCookie(
+      [{ ...entry, state: 'o'.repeat(43) }],
+      loginCookieAad('portal'),
+      ring(),
+    );
+    const workspaceAad = sealLoginCookie([entry], loginCookieAad('workspace'), ring());
+    for (const cookie of [undefined, otherState, workspaceAad]) {
+      await expect(completeLogin(callbackFor(state), cookie)).rejects.toBeInstanceOf(
+        LoginBindingError,
+      );
     }
+    expect(client.authorizationCodeGrant).not.toHaveBeenCalled();
+    expect(await redis.keys('*')).toEqual([]);
+  });
+
+  it('a second callback for the same state is a twin, and finds the outcome', async () => {
+    const { url, binding } = await beginLogin({ returnTo: '/x' });
+    const state = url.searchParams.get('state') ?? '';
+    signedInGrant();
+
+    await expect(completeLogin(callbackFor(state), binding)).resolves.toMatchObject({ sub: 'u' });
+    await expect(completeLogin(callbackFor(state), binding)).rejects.toBeInstanceOf(
+      LoginStateExpiredError,
+    );
+    await settleLogin(state, binding, { signedIn: true, location: '/x' });
+    expect(await awaitLoginOutcome(state, binding)).toEqual({ signedIn: true, location: '/x' });
+    const ttl = await redis.ttl(`pt:oidc:redeem:${state}`);
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(60);
+  });
+
+  // R-90 B-1: the state is used once for as long as its cookie entry lives, not just while the marker does.
+  it('refuses a replay after the outcome expires, and a twin after the claim marker expires', async () => {
+    const done = await beginLogin({ returnTo: '/x' });
+    const doneState = done.url.searchParams.get('state') ?? '';
+    signedInGrant();
+    await completeLogin(callbackFor(doneState), done.binding);
+    await settleLogin(doneState, done.binding, { signedIn: true, location: '/x' });
+    vi.setSystemTime(Date.now() + 61_000);
+    await expect(completeLogin(callbackFor(doneState), done.binding)).rejects.toBeInstanceOf(
+      LoginStateExpiredError,
+    );
+    expect(client.authorizationCodeGrant).toHaveBeenCalledTimes(1);
+
+    const slow = await beginLogin({ returnTo: '/x' });
+    const slowState = slow.url.searchParams.get('state') ?? '';
+    vi.mocked(client.authorizationCodeGrant).mockReturnValue(
+      new Promise<GrantResult>(() => undefined),
+    );
+    void completeLogin(callbackFor(slowState), slow.binding);
+    await vi.waitFor(async () => {
+      expect(await redis.exists(`pt:oidc:redeem:${slowState}`)).toBe(1);
+    });
+    vi.setSystemTime(Date.now() + 46_000);
+    expect(await redis.exists(`pt:oidc:redeem:${slowState}`)).toBe(0);
+    await expect(completeLogin(callbackFor(slowState), slow.binding)).rejects.toBeInstanceOf(
+      LoginStateExpiredError,
+    );
+    expect(client.authorizationCodeGrant).toHaveBeenCalledTimes(2);
+  });
+
+  it('a claim the store does not answer leaves the state free for the retry', async () => {
+    const { url, binding } = await beginLogin({ returnTo: '/x' });
+    const state = url.searchParams.get('state') ?? '';
+    signedInGrant();
+    vi.spyOn(redis, 'eval').mockRejectedValueOnce(new Error('ECONNRESET'));
+    await expect(completeLogin(callbackFor(state), binding)).rejects.toBeInstanceOf(
+      LoginRetryLaterError,
+    );
+    expect(await redis.keys('*')).toEqual([]);
+    await expect(completeLogin(callbackFor(state), binding)).resolves.toMatchObject({ sub: 'u' });
+  });
+
+  it('two overlapping callbacks: the one refused always finds the in-progress marker', async () => {
+    const { url, binding } = await beginLogin({ returnTo: '/x' });
+    const state = url.searchParams.get('state') ?? '';
+    vi.mocked(client.authorizationCodeGrant).mockReturnValue(
+      new Promise<GrantResult>(() => undefined),
+    );
+    // After every write, whoever sees `used` must also see the marker: never a claim a twin would read as a miss.
+    const markerWhenUsed: (string | null)[] = [];
+    const check = async () => {
+      if ((await redis.exists(`pt:oidc:used:${state}`)) === 1) {
+        markerWhenUsed.push(await redis.get(`pt:oidc:redeem:${state}`));
+      }
+    };
+    for (const method of ['set', 'eval'] as const) {
+      const real = redis[method].bind(redis) as (...args: unknown[]) => Promise<unknown>;
+      vi.spyOn(redis, method).mockImplementation((...args: unknown[]) =>
+        real(...args).then(async (reply) => {
+          await check();
+          return reply;
+        }),
+      );
+    }
+    void completeLogin(callbackFor(state), binding);
+    const twin = await completeLogin(callbackFor(state), binding).catch((e: unknown) => e);
+    expect(twin).toBeInstanceOf(LoginStateExpiredError);
+    expect(markerWhenUsed.length).toBeGreaterThan(0);
+    for (const marker of markerWhenUsed) expect(marker).toMatch(/^redeeming:/);
+    expect(client.authorizationCodeGrant).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not claim an entry that expired while the store was connecting', async () => {
+    const { url, binding } = await beginLogin({ returnTo: '/x' });
+    const state = url.searchParams.get('state') ?? '';
+    vi.setSystemTime(Date.now() + 599_000);
+    const ready = redis.status;
+    Object.assign(redis, { status: 'connecting' });
+    const pending = completeLogin(callbackFor(state), binding).catch((e: unknown) => e);
+    vi.setSystemTime(Date.now() + 2_000);
+    Object.assign(redis, { status: ready });
+    redis.emit('ready');
+    expect(await pending).toBeInstanceOf(LoginBindingError);
+    expect(await redis.keys('*')).toEqual([]);
+    expect(client.authorizationCodeGrant).not.toHaveBeenCalled();
+  });
+
+  // R-90 B-2: another tab reseals the cookie, so the twin may carry a newer cookie than its winner did.
+  it("a twin with the browser's newer cookie still finds the outcome, session included", async () => {
+    const tabA = await beginLogin({ returnTo: '/a' });
+    const stateA = tabA.url.searchParams.get('state') ?? '';
+    const tabB = await beginLogin({ returnTo: '/b', binding: tabA.binding });
+    signedInGrant();
+
+    await completeLogin(callbackFor(stateA), tabA.binding);
+    await settleLogin(stateA, tabA.binding, {
+      signedIn: true,
+      location: '/a',
+      sessionId: 's'.repeat(43),
+    });
+    expect(await awaitLoginOutcome(stateA, tabB.binding)).toEqual({
+      signedIn: true,
+      location: '/a',
+      sessionId: 's'.repeat(43),
+    });
+    // A cookie without this sign-in's entry gets nothing, and reads no Valkey.
+    const get = vi.spyOn(redis, 'get');
+    const other = await beginLogin({ returnTo: '/' });
+    expect(await awaitLoginOutcome(stateA, other.binding)).toBeNull();
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  // R-90 B-3: one process claims at most BOS_LOGIN_CLAIMS_PER_MINUTE states a minute, before any Valkey write.
+  it('caps the claims a process makes in a minute and tells the rest to retry', async () => {
+    vi.stubEnv('BOS_LOGIN_CLAIMS_PER_MINUTE', '2');
+    __resetEnvForTests();
+    __resetOidcForTests();
+    signedInGrant();
+    let binding: string | undefined;
+    const states: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const started = await beginLogin({
+        returnTo: '/',
+        ...(binding !== undefined && { binding }),
+      });
+      binding = started.binding;
+      states.push(started.url.searchParams.get('state') ?? '');
+    }
+    const cookie = binding as string;
+    await completeLogin(callbackFor(states[0] as string), cookie);
+    await completeLogin(callbackFor(states[1] as string), cookie);
+    const claim = vi.spyOn(redis, 'eval');
+    await expect(completeLogin(callbackFor(states[2] as string), cookie)).rejects.toBeInstanceOf(
+      LoginRetryLaterError,
+    );
+    expect(claim).not.toHaveBeenCalled();
+    expect(client.authorizationCodeGrant).toHaveBeenCalledTimes(2);
+
+    vi.setSystemTime(Date.now() + 60_000);
+    await expect(completeLogin(callbackFor(states[2] as string), cookie)).resolves.toMatchObject({
+      sub: 'u',
+    });
   });
 });
