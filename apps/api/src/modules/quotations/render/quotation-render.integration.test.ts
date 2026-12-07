@@ -516,13 +516,19 @@ describe('quotation render candidates', () => {
     const rendered = await seedVersion(scope);
     expect(await sweeper.renderOne(rendered)).toBe('rendered');
 
-    const picked = (await store.candidates(new Date(), 1_000)).map((c) => c.versionId);
+    const picked = (await store.candidates(new Date(), 1_000, scope.tenantId)).map(
+      (c) => c.versionId,
+    );
 
     expect(picked).toContain(fresh.versionId);
     expect(picked).toContain(failedLongAgo.versionId);
     expect(picked).toContain(failedTwiceLongAgo.versionId);
     // A dead worker's claim is not taken again as it is: the sweep first counts it as a failed try (below).
-    const abandoned = await store.abandoned(new Date(Date.now() - PENDING_STALE_MS), 1_000);
+    const abandoned = await store.abandoned(
+      new Date(Date.now() - PENDING_STALE_MS),
+      1_000,
+      scope.tenantId,
+    );
     expect(abandoned.map((c) => c.versionId)).toContain(pendingStale.versionId);
     expect(abandoned.map((c) => c.versionId)).not.toContain(pendingRecently.versionId);
     for (const never of [
@@ -595,12 +601,12 @@ describe('quotation render', () => {
     const scope = await newScope();
     const v = await seedVersion(scope);
 
-    await sweeper.sweep();
+    await sweeper.sweep(scope.tenantId);
     expect((await versionRow(v.versionId)).render_state).toBe('rendered');
     const requestsAfterFirst = gotenberg.requests.length;
     expect(await documentRows(v.versionId)).toHaveLength(1);
 
-    await sweeper.sweep();
+    await sweeper.sweep(scope.tenantId);
     expect(await documentRows(v.versionId)).toHaveLength(1);
     expect(gotenberg.requests).toHaveLength(requestsAfterFirst);
   });
@@ -698,11 +704,15 @@ describe('a render that keeps failing (R4c2: TR-Q4, F1-Q13)', () => {
       expect(await sweeper.renderOne(v)).toBe('failed');
       const row = await versionRow(v.versionId);
       expect(row).toMatchObject({ render_state: 'failed', render_attempts: n });
-      const ids = (await store.candidates(new Date(), 1_000)).map((c) => c.versionId);
+      const ids = (await store.candidates(new Date(), 1_000, scope.tenantId)).map(
+        (c) => c.versionId,
+      );
       // Held back during its pause; due after it while tries are left.
       expect(ids).not.toContain(v.versionId);
       await waitOutPause(scope, v.versionId);
-      const due = (await store.candidates(new Date(), 1_000)).map((c) => c.versionId);
+      const due = (await store.candidates(new Date(), 1_000, scope.tenantId)).map(
+        (c) => c.versionId,
+      );
       if (n < MAX_RENDER_ATTEMPTS) {
         expect(due).toContain(v.versionId);
         expect(await actions(scope, row.quotation_id)).toEqual([]);
@@ -737,7 +747,7 @@ describe('a render that keeps failing (R4c2: TR-Q4, F1-Q13)', () => {
       idleMs: PENDING_STALE_MS - 60_000,
     });
 
-    const result = await sweeper.sweep();
+    const result = await sweeper.sweep(scope.tenantId);
     expect(result.failures).toEqual(
       expect.arrayContaining([
         { versionId: lastTry.versionId, kind: 'abandoned' },
@@ -762,7 +772,7 @@ describe('a render that keeps failing (R4c2: TR-Q4, F1-Q13)', () => {
     // The given-up one is never taken again; the other is retried after its pause.
     await waitOutPause(scope, lastTry.versionId);
     await waitOutPause(scope, firstTry.versionId);
-    const due = (await store.candidates(new Date(), 1_000)).map((c) => c.versionId);
+    const due = (await store.candidates(new Date(), 1_000, scope.tenantId)).map((c) => c.versionId);
     expect(due).not.toContain(lastTry.versionId);
     expect(due).toContain(firstTry.versionId);
     expect(await sweeper.renderOne(lastTry)).toBe('skipped');
@@ -794,7 +804,7 @@ describe('orphan generated documents', () => {
     const oldDoc = await createOrphan(scope, oldOwner.versionId, ORPHAN_AFTER_MS + 5 * 60_000);
     const youngDoc = await createOrphan(scope, youngOwner.versionId, ORPHAN_AFTER_MS - 30 * 60_000);
 
-    const result = await sweeper.sweep();
+    const result = await sweeper.sweep(scope.tenantId);
 
     expect(result.orphansRemoved).toBeGreaterThanOrEqual(1);
     const removedAt = async (versionId: string, documentId: string) =>
@@ -816,7 +826,7 @@ describe('orphan generated documents', () => {
       }
     });
 
-    await sweeper.sweep();
+    await sweeper.sweep(scope.tenantId);
 
     const [removed] = (await documentRows(owner.versionId)).filter((d) => d.document_id === doc);
     expect(removed?.removed_at).not.toBeNull();
