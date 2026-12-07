@@ -55,18 +55,20 @@ afterEach(() => {
 });
 async function open(data: BillableTimeDto) {
   vi.mocked(loadBillableTimeAction).mockResolvedValue({ data });
-  await act(async () =>
-    root.render(
-      <BillTimeDialog
-        salesOrderId="order"
-        projectId="project"
-        currency="NPR"
-        numberSystems={DEFAULT_NUMBER_SYSTEMS}
-        today="2026-11-30"
-      />,
+  await act(() =>
+    Promise.resolve(
+      root.render(
+        <BillTimeDialog
+          salesOrderId="order"
+          projectId="project"
+          currency="NPR"
+          numberSystems={DEFAULT_NUMBER_SYSTEMS}
+          today="2026-11-30"
+        />,
+      ),
     ),
   );
-  await act(async () => container.querySelector('button')!.click());
+  await act(() => Promise.resolve(container.querySelector('button')!.click()));
 }
 const submit = () =>
   [...document.querySelectorAll('button')].find((b) => b.textContent === 'Create draft invoice')!;
@@ -105,7 +107,9 @@ it('U3 warns before going over the budget and enables submit after deselection',
   await open({ ...dto, budget: { total: '2000.00', used: '0.00', left: '2000.00' } });
   expect(document.body.textContent).toContain('over the budget. Raise a change request first.');
   expect(submit().disabled).toBe(true);
-  await act(async () => document.querySelectorAll<HTMLElement>('[role="checkbox"]')[1]!.click());
+  await act(() =>
+    Promise.resolve(document.querySelectorAll<HTMLElement>('[role="checkbox"]')[1]!.click()),
+  );
   expect(document.body.textContent).toContain('Budget left after this invoice');
   expect(submit().disabled).toBe(false);
   expect(document.querySelector<HTMLInputElement>('input[name="excludedEntryIds"]')?.value).toBe(

@@ -735,9 +735,8 @@ describe('an entry is billed once', () => {
       if (r.status === 'rejected') {
         expect(r.reason).toBeInstanceOf(HttpException);
         expect((r.reason as HttpException).getStatus()).toBe(409);
-        expect((r.reason as HttpException).getResponse()).toMatchObject({
-          code: expect.stringMatching(/^(no_billable_time|time_entry_already_billed)$/),
-        });
+        const response = (r.reason as HttpException).getResponse() as { code: string };
+        expect(['no_billable_time', 'time_entry_already_billed']).toContain(response.code);
       }
     }
     const { rows } = await ownerPool.query<{ n: string; live: string }>(
