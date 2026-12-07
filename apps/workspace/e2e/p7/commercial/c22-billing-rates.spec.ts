@@ -72,7 +72,9 @@ test('E1 finance adds a project billing rate and sees it listed', async ({ brows
 
     await page.getByRole('button', { name: 'Add rate', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Add rate' });
-    await expect(dialog.getByText('Anyone on the project')).toBeVisible();
+    const person = dialog.getByRole('combobox', { name: 'Person or role' });
+    await expect(person).toHaveAttribute('placeholder', 'Anyone on the project');
+    await expect(person).toHaveValue('');
     await dialog.getByLabel('Hourly rate', { exact: true }).fill('1500');
     await typeDate(dialog.getByRole('group', { name: 'From', exact: true }), [year!, month!, day!]);
     await dialog.getByRole('button', { name: 'Add rate', exact: true }).click();
