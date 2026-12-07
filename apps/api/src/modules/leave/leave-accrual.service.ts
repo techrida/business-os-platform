@@ -4,6 +4,7 @@
 import { type LeaveAccrualRunDto, type RunLeaveAccrualBody } from '@bos/contracts';
 import { employees, leaveAccrualRuns, leaveBalanceEntries, leaveTypes, scoped } from '@bos/db';
 import {
+  addDays,
   capCredit,
   dayCount,
   employedDays,
@@ -74,6 +75,9 @@ export class LeaveAccrualService {
     const year = await this.years.findYear(tx, scope, end);
     if (year === null) throw conflict('Open the leave year of this period first.');
     if (year.status === 'closed') throw conflict('The leave year of this period is closed.');
+    const previous = await this.years.findYear(tx, scope, addDays(year.startDate, -1));
+    if (previous?.status === 'open')
+      throw conflict('Close the preceding leave year before running accrual for this year.');
 
     // 2. The run row; a second run of the same period waits on its lock here.
     const r = leaveAccrualRuns;
