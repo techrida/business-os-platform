@@ -30,6 +30,7 @@ import { kathmanduDay } from '../../../quotations/reference/reference.types';
 import { StockLedgerService } from '../stock-ledger.service';
 import type { StockDocumentRef, StockPlace } from '../stock-ledger.types';
 import { SerialRegisterService } from './serial-register.service';
+import { serialItemLockKey } from './serial.rules';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -677,6 +678,27 @@ describe('two commands lock units of one item in opposite orders without a deadl
 });
 
 describe('operation-specific serial eligibility', () => {
+  it('holds the serial item lock before posting a fresh receipt movement', async () => {
+    const item = await newSerialItem();
+    const enter = register.enter.bind(register);
+    const spy = vi.spyOn(register, 'enter').mockImplementationOnce(async (...args) => {
+      // The ledger has already written the movement (and therefore holds its cost lock).
+      // Another transaction must not be able to acquire the serial lock at this point.
+      const { rows } = await appPool.query<{ acquired: boolean }>(
+        'SELECT pg_try_advisory_xact_lock(hashtextextended($1::text, 0)) AS acquired',
+        [serialItemLockKey(scopeA, item)],
+      );
+      expect(rows[0]?.acquired).toBe(false);
+      return enter(...args);
+    });
+    try {
+      await receiveUnits(item, [['SN-LOCK', '10.00']]);
+      expect(spy).toHaveBeenCalledOnce();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('does not move a reserved unit using another unit’s available quantity', async () => {
     const item = await newSerialItem();
     const ids = await receiveUnits(item, [
