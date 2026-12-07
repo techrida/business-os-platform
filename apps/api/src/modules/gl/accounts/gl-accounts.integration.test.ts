@@ -1008,6 +1008,16 @@ describe('changes wait for a second person', () => {
 });
 
 describe('export', () => {
+  it('POST export returns the filtered chart and records one audit row', async () => {
+    const w = await newWorld();
+    await create({ code: '1000', isPostable: false });
+    await create({ code: '1001' });
+    expect(await controller.export({ postable: 'true' })).toHaveLength(1);
+    expect(await auditCount(w, 'gl.account.exported', w.scope.organizationId)).toBe(1);
+    expect(await controller.list({})).toHaveLength(2);
+    expect(await auditCount(w, 'gl.account.exported')).toBe(1);
+  });
+
   it('GET is read-only and refuses the old export query flag', async () => {
     const w = await newWorld();
     await create({ code: '1000', isPostable: false });

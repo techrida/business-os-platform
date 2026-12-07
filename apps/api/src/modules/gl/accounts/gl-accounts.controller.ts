@@ -1,6 +1,6 @@
 // REST routes of the chart of accounts, account roles, account links and chart changes under /v1/gl (P7 unit F04).
 // Thin: parsing here, the rules in the services. Reads need gl.account.read, writes gl.account.write; every write
-// takes an Idempotency-Key. A write answers 200/201 when it applied and 202 with the stored change from trial on.
+// takes an Idempotency-Key (except the audited export). A write answers 200/201 when it applied and 202 with the stored change from trial on.
 import {
   CreateGlAccountBodySchema,
   GlAccountLinkListQuerySchema,
@@ -23,6 +23,7 @@ import {
   Controller,
   Get,
   Headers,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -60,6 +61,14 @@ export class GlAccountsController {
   @Can('gl.account.read')
   list(@Query() raw: unknown): Promise<GlAccountDto[]> {
     return this.accounts.list(parseOr400(GlAccountListQuerySchema, raw));
+  }
+
+  /** 200 with the chart for CSV; records gl.account.exported (R-97). */
+  @Post('accounts/export')
+  @HttpCode(200)
+  @Can('gl.account.read')
+  export(@Body() raw: unknown): Promise<GlAccountDto[]> {
+    return this.accounts.export(parseOr400(GlAccountListQuerySchema, raw ?? {}));
   }
 
   /** 201 with the account, or 202 with the change. 409 gl_account_code_taken; 422 gl_account_parent_invalid. */

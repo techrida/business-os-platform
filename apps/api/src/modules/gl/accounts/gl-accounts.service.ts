@@ -166,29 +166,42 @@ export class GlAccountsService {
     @Inject(forwardRef(() => GlAccountMapService)) private readonly map: GlAccountMapService,
   ) {}
 
-  /** Every account of the entity in tree order, filtered in memory; `export=1` records the export. */
+  /** Every account of the entity in tree order, filtered in memory. The GET only reads. */
   async list(query: GlAccountListQuery): Promise<GlAccountDto[]> {
     const { scope, actor } = this.caller.current();
-    const all = await withTx(this.db, scope, actor, (tx) => this.dtos(tx, scope), READ_ONLY);
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => this.filterAccounts(await this.dtos(tx, scope), query),
+      READ_ONLY,
+    );
+  }
+
+  /** Audited chart export (R-97): the rows and their audit entry are in the same write transaction. */
+  async export(query: GlAccountListQuery): Promise<GlAccountDto[]> {
+    const { scope, actor } = this.caller.current();
+    return withTx(this.db, scope, actor, async (tx) => {
+      const rows = this.filterAccounts(await this.dtos(tx, scope), query);
+      await this.audit.record(tx, {
+        action: 'gl.account.exported',
+        entityType: 'gl_accounts',
+        entityId: scope.organizationId,
+        meta: { rows: rows.length },
+      });
+      return rows;
+    });
+  }
+
+  private filterAccounts(all: GlAccountDto[], query: GlAccountListQuery): GlAccountDto[] {
     const q = query.q?.toLowerCase();
-    const rows = all.filter(
+    return all.filter(
       (a) =>
         (query.type === undefined || a.type === query.type) &&
         (query.status === undefined || a.status === query.status) &&
         (query.postable === undefined || a.isPostable === (query.postable === 'true')) &&
         (q === undefined || a.code.toLowerCase().includes(q) || a.name.toLowerCase().includes(q)),
     );
-    if (query.export === '1') {
-      await withTx(this.db, scope, actor, (tx) =>
-        this.audit.record(tx, {
-          action: 'gl.account.exported',
-          entityType: 'gl_accounts',
-          entityId: scope.organizationId,
-          meta: { rows: rows.length },
-        }),
-      );
-    }
-    return rows;
   }
 
   create(body: CreateGlAccountBody, key: string): Promise<GlWriteResult<GlAccountDto>> {

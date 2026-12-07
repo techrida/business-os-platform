@@ -64,7 +64,6 @@ export const GlAccountListQuerySchema = z.strictObject({
   status: GlAccountStatusSchema.optional(),
   q: searchParam.optional(),
   postable: z.enum(['true', 'false']).optional(),
-  export: z.literal('1').optional(),
 });
 export type GlAccountListQuery = z.infer<typeof GlAccountListQuerySchema>;
 
