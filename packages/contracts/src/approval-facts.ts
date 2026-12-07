@@ -186,6 +186,27 @@ export const APPROVAL_FACTS: Readonly<Record<string, readonly ApprovalFact[]>> =
     { key: 'projectManagerUserId', label: 'Project manager', kind: 'user' },
     { key: 'lineManagerUserId', label: 'Line manager', kind: 'user' },
   ],
+  contract_version: [
+    { key: 'amountNpr', label: 'Contract value (NPR)', kind: 'money' },
+    { key: 'amountKnown', label: 'Contract value is known', kind: 'boolean' },
+    { key: 'clausesEdited', label: 'Clauses changed from the template', kind: 'boolean' },
+    {
+      key: 'contractType',
+      label: 'Contract type',
+      kind: 'choice',
+      options: [
+        { value: 'fixed_price', label: 'Fixed price' },
+        { value: 'time_material', label: 'Time and materials' },
+        { value: 'retainer_amc', label: 'Retainer / AMC' },
+        { value: 'subscription', label: 'Subscription' },
+        { value: 'hardware_sale', label: 'Hardware sale' },
+        { value: 'nda', label: 'NDA' },
+        { value: 'sla', label: 'SLA' },
+        { value: 'partnership', label: 'Partnership' },
+      ],
+    },
+    { key: 'hasApprovedQuotation', label: 'From an accepted quotation', kind: 'boolean' },
+  ],
   gl_config_change: [
     {
       key: 'kind',

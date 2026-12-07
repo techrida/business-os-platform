@@ -40,6 +40,7 @@ import { PgTenancyStore, SEED_PARTIES, tenancySeed } from './index.js';
 import { EXTRA_VENDORS } from './personas.js';
 import {
   CHANGE_REQUEST_WORKFLOW_SPEC,
+  CONTRACT_VERSION_WORKFLOW_SPEC,
   MATCH_EXCEPTION_WORKFLOW_SPEC,
   PAYMENT_REQUEST_WORKFLOW_SPEC,
   PROJECT_BUDGET_WORKFLOW_SPEC,
@@ -140,10 +141,10 @@ describe('seedKernelRows', () => {
       index('INTO app.authz_versions'),
     );
     expect(index('INTO app.fx_rates')).toBeGreaterThan(index('INTO app.workflow_versions'));
-    // grants + authz bump + 30 x (definition + version + current_version_id) + fx peg
+    // grants + authz bump + 31 x (definition + version + current_version_id) + fx peg
     // + 3 tax codes + 2 payment terms + 2 withholding codes + 3 cost centres. No bank or expense accounts: those
     // are dev rows and come only with the personas.
-    expect(changed).toBe(grantCount + 1 + 30 * 3 + 1 + 3 + 2 + 2 + 3 + 2);
+    expect(changed).toBe(grantCount + 1 + 31 * 3 + 1 + 3 + 2 + 2 + 3 + 2);
   });
 
   it('rolls back and rethrows when a statement fails', async () => {
@@ -398,7 +399,7 @@ describe('seedKernelRows: P2 quotation reference data', () => {
       'quotation_version',
     ]);
     const versions = calls.filter((c) => c.text.includes('INTO app.workflow_versions'));
-    expect(versions).toHaveLength(30);
+    expect(versions).toHaveLength(31);
     const quotation = versions.find((c) => {
       const spec = JSON.parse(String(c.values[3])) as { documentType: string };
       return spec.documentType === 'quotation_version';
@@ -474,7 +475,7 @@ describe('seedKernelRows: P2 quotation reference data', () => {
     // 3 tax codes + 2 payment terms + 30 definitions (version rows share def-1 here, so 1 key)
     expect([...keys].filter((k) => k.startsWith('tax|'))).toHaveLength(3);
     expect([...keys].filter((k) => k.startsWith('term|'))).toHaveLength(2);
-    expect([...keys].filter((k) => k.startsWith('def|'))).toHaveLength(30);
+    expect([...keys].filter((k) => k.startsWith('def|'))).toHaveLength(31);
 
     const second = fakeClient(stateful);
     expect(await seedKernelRows(second.client, scope)).toBe(0);
@@ -639,6 +640,7 @@ describe('seedKernelRows: P4 purchasing', () => {
     expect(keys).toEqual([
       'test_memo',
       'quotation_version',
+      'contract_version',
       'purchase_request',
       'pr_commitment',
       'po_amendment',
@@ -1681,6 +1683,7 @@ describe('PgTenancyStore (R5, ADR 0027 section 11)', () => {
         'Quotation version approval',
         'quotation_version',
       ],
+      ['tenant-uuid', 'org-uuid', 'contract_version', 'Contract approval', 'contract_version'],
       [
         'tenant-uuid',
         'org-uuid',
@@ -1894,6 +1897,20 @@ describe('seedKernelRows: P3 invoice approval workflows and grants', () => {
     expect(literal).toBeDefined();
     expect(JSON.parse(literal ?? 'null')).toEqual(
       JSON.parse(JSON.stringify(WorkflowSpecSchema.parse(TAX_INVOICE_WORKFLOW_SPEC))),
+    );
+  });
+
+  it('S1 keeps the contract spec word for word with migration 0960', () => {
+    const migration = readFileSync(
+      fileURLToPath(
+        new URL('../../../packages/db/migrations/0960_contract_version_route.sql', import.meta.url),
+      ),
+      'utf8',
+    );
+    const literal = /v_spec jsonb := '([^']+)'::jsonb;/.exec(migration)?.[1];
+    expect(literal).toBeDefined();
+    expect(JSON.parse(literal ?? 'null')).toEqual(
+      JSON.parse(JSON.stringify(WorkflowSpecSchema.parse(CONTRACT_VERSION_WORKFLOW_SPEC))),
     );
   });
 
