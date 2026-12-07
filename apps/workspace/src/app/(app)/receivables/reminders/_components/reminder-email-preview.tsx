@@ -1,6 +1,6 @@
 import type { ReminderPreview } from '@bos/contracts';
 import { Panel } from '@/components/ui/panel';
-import styles from '../reminders.module.css';
+import styles from './reminders.module.css';
 
 export function ReminderEmailPreview({ preview }: { preview: ReminderPreview | null }) {
   return (

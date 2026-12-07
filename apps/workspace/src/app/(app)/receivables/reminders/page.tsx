@@ -11,7 +11,7 @@ import { getPermissionCheck } from '@/lib/live-permissions';
 
 import { ReminderEmailPreview } from './_components/reminder-email-preview';
 import { ReminderRulesForm } from './_components/reminder-rules-form';
-import styles from './reminders.module.css';
+import styles from './_components/reminders.module.css';
 
 export const metadata: Metadata = { title: 'Reminders' };
 const HERE = '/receivables/reminders';

@@ -13,7 +13,7 @@ import { Select } from '@/components/ui/select';
 import { toast } from '@/components/ui/toast';
 
 import { saveReminderRulesAction } from '../actions';
-import styles from '../reminders.module.css';
+import styles from './reminders.module.css';
 
 interface EditableStep {
   id: number;
@@ -125,6 +125,7 @@ export function ReminderRulesForm({
           {(control) => (
             <Select
               {...control}
+              name="sendHour"
               options={hours}
               value={String(sendHour)}
               onChange={(e) => setSendHour(Number(e.target.value))}
