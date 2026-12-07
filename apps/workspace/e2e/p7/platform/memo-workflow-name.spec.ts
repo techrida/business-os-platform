@@ -12,7 +12,7 @@ test('Settings > Workflows calls the memo route "Memo approval"', async ({ brows
   const { context, page } = await signInAs(browser, baseURL!, 'founder');
   try {
     await page.goto('/settings/workflows');
-    await expect(page.getByText('Memo approval', { exact: true })).toBeVisible();
+    await expect(page.locator('summary').getByText('Memo approval', { exact: true })).toBeVisible();
     await expect(page.getByText('Test memo approval')).toHaveCount(0);
 
     await page.setViewportSize({ width: 1280, height: 844 });
