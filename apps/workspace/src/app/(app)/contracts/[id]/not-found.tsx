@@ -1,4 +1,4 @@
-﻿import { EmptyState } from '@/components/ui/empty-state';
+import { EmptyState } from '@/components/ui/empty-state';
 import { LinkButton } from '@/components/ui/button';
 import { Page } from '@/components/ui/page';
 

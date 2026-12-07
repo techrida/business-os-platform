@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import type { ContractType } from '@bos/contracts';
 import { useActionState, useId, useState } from 'react';

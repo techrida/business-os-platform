@@ -30,14 +30,14 @@ export function ContractActions({
   const { can, currentVersion: version } = contract;
   return (
     <div className={styles.actions}>
-      {can.submit ? (
-        <SubmitForm
-          contractId={contract.id}
-          versionId={version.id}
-          expectedVersion={version.version}
-          idempotencyKey={idempotencyKey}
-        />
-      ) : null}
+      <SubmitForm
+        key={version.id}
+        canSubmit={can.submit}
+        contractId={contract.id}
+        versionId={version.id}
+        expectedVersion={version.version}
+        idempotencyKey={idempotencyKey}
+      />
       {can.revise ? (
         <ReviseDialog
           contractId={contract.id}
@@ -73,20 +73,32 @@ interface RowProps {
   idempotencyKey: string;
 }
 
-function SubmitForm({ contractId, versionId, expectedVersion, idempotencyKey }: RowProps) {
+function SubmitForm({
+  contractId,
+  versionId,
+  expectedVersion,
+  idempotencyKey,
+  canSubmit,
+}: RowProps & { canSubmit: boolean }) {
   const [state, formAction, pending] = useActionState<ContractActionState, FormData>(
     submitContractAction,
     { key: idempotencyKey },
   );
+  // Retain the response when revalidation removes the Submit capability.
+  if (!canSubmit && !state.saved && !state.error) return null;
   return (
     <form noValidate action={formAction}>
-      <input type="hidden" name="contractId" value={contractId} />
-      <input type="hidden" name="versionId" value={versionId} />
-      <input type="hidden" name="expectedVersion" value={expectedVersion} />
-      <input type="hidden" name="idempotencyKey" value={state.key} />
-      <Button type="submit" disabled={pending} aria-busy={pending || undefined}>
-        {pending ? 'Submittingâ€¦' : 'Submit'}
-      </Button>
+      {canSubmit ? (
+        <>
+          <input type="hidden" name="contractId" value={contractId} />
+          <input type="hidden" name="versionId" value={versionId} />
+          <input type="hidden" name="expectedVersion" value={expectedVersion} />
+          <input type="hidden" name="idempotencyKey" value={state.key} />
+          <Button type="submit" disabled={pending} aria-busy={pending || undefined}>
+            {pending ? 'Submitting…' : 'Submit'}
+          </Button>
+        </>
+      ) : null}
       {state.saved ? (
         <p className={styles.status} role="status">
           {state.saved}

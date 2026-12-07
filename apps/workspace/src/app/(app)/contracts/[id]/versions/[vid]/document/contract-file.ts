@@ -1,4 +1,4 @@
-﻿import { fetchSignedLink, signedFileResponse } from '@/lib/signed-file-route';
+import { fetchSignedLink, signedFileResponse } from '@/lib/signed-file-route';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

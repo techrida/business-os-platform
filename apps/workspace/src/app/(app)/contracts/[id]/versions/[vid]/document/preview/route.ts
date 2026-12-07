@@ -1,4 +1,4 @@
-﻿import { contractFileResponse } from '../contract-file';
+import { contractFileResponse } from '../contract-file';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

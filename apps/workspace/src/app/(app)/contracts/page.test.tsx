@@ -1,4 +1,4 @@
-﻿import type { ContractListItem } from '@bos/contracts';
+import type { ContractListItem } from '@bos/contracts';
 import { DEFAULT_NUMBER_SYSTEMS } from '@bos/locale';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, expect, it, vi } from 'vitest';

@@ -1,4 +1,4 @@
-﻿import { pdfRetryResponse } from '@/lib/pdf-retry-route';
+import { pdfRetryResponse } from '@/lib/pdf-retry-route';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

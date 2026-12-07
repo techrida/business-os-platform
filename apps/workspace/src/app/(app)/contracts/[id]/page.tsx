@@ -1,4 +1,4 @@
-﻿import { randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';

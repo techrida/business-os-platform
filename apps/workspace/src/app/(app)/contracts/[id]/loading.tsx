@@ -1,4 +1,4 @@
-﻿import { Card } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Page, PageHeader } from '@/components/ui/page';
 import { Skeleton } from '@/components/ui/panel';
 

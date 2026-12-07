@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { CONTRACT_TYPE_LABELS } from '@/app/(app)/settings/documents/templates/_components/labels';
 import { FilterBar, useFilterNavigation } from '@/components/ui/filter-bar';
