@@ -84,6 +84,10 @@ it('W8 the record dialog has its fields and refreshes instead of reloading', asy
       labels.some((text) => text?.startsWith(label)),
       label,
     ).toBe(true);
+  // The date picker still posts paidOn as an ISO date, defaulting to today.
+  expect(open!.querySelector<HTMLInputElement>('input[name="paidOn"]')?.value).toMatch(
+    /^\d{4}-\d{2}-\d{2}$/,
+  );
   const amount = open!.querySelector<HTMLInputElement>(`input[name="amount.${LINE}"]`);
   expect(amount?.value).toBe('600.00');
   expect(open!.querySelector('input[type="file"]')?.getAttribute('accept')).toContain(

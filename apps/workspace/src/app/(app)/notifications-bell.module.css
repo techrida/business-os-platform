@@ -29,6 +29,14 @@
   background: var(--interactive-pressed);
 }
 
+/* Touch screens: the bell is a 44px target like every other control there. */
+@media (pointer: coarse) {
+  .button {
+    width: 44px;
+    height: 44px;
+  }
+}
+
 /* The bell icon (18px, Lucide drawing) in two layers. Both pivot at the top of the dome,
    (12, 2.5) on the 24 grid; bell-ring.ts animates their transforms. */
 .bell {

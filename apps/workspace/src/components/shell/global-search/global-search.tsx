@@ -77,6 +77,8 @@ export function GlobalSearch({ className }: { className?: string | undefined }) 
       className={styles.root}
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || !open) return;
+        // Chromium's default for Escape in a search input empties it; the text must stay.
+        event.preventDefault();
         setOpen(false);
         inputRef.current?.focus();
       }}

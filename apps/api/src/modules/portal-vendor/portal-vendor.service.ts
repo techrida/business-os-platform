@@ -30,6 +30,8 @@ import {
   VendorPortalCaller,
   type VendorPortalNeed,
 } from '../portal/vendor-portal.caller';
+import { PoAcknowledgementService } from '../procurement/orders/acknowledgement/po-acknowledgement.service';
+import { toVendorAcknowledgement } from '../procurement/orders/acknowledgement/po-acknowledgement.rules';
 import { kathmanduDay } from '../quotations/reference/reference.types';
 import { type PoRecord, VENDOR_PORTAL_STORE, type VendorPortalStore } from './portal-vendor.store';
 import {
@@ -55,6 +57,7 @@ export class VendorPortalService {
     @Inject(VENDOR_PORTAL_STORE) private readonly store: VendorPortalStore,
     private readonly documents: DocumentsService,
     @Inject(VENDOR_PORTAL_CLOCK) private readonly clock: () => Date,
+    private readonly acks: PoAcknowledgementService,
   ) {}
 
   /** The caller's onboarding status and KYB checklist. Open to every vendor with a record, pending_kyc included. */
@@ -69,13 +72,22 @@ export class VendorPortalService {
   async listPurchaseOrders(): Promise<VendorPortalPurchaseOrderListItem[]> {
     const { p } = await this.access('read');
     const items: VendorPortalPurchaseOrderListItem[] = [];
-    for (const po of await this.store.listPurchaseOrders(p)) {
+    const rows = await this.store.listPurchaseOrders(p);
+    const states = await this.acks.statesFor(
+      p.tenantId,
+      rows.map((po) => ({
+        id: po.id,
+        organizationId: po.organizationId,
+        currentVersion: po.version.version,
+      })),
+    );
+    for (const po of rows) {
       // Receipts matter to the list only for a pending amendment, whose status they give.
       const received =
         po.status === 'amendment_pending'
           ? await this.store.confirmedReceipts(scopeOf(po), po.id)
           : new Map<string, string>();
-      const item = toPurchaseOrderListItem(po, received);
+      const item = toPurchaseOrderListItem(po, received, states.get(po.id) ?? 'awaiting');
       if (item !== undefined) items.push(item);
     }
     return items;
@@ -87,7 +99,8 @@ export class VendorPortalService {
     const po = await this.store.loadPurchaseOrder(p, id);
     if (po === undefined) throw notFound();
     const received = await this.store.confirmedReceipts(scopeOf(po), po.id);
-    const view = toPurchaseOrderView(po, received, await this.cleanFile(po));
+    const ack = toVendorAcknowledgement(await this.acks.stateFor(scopeOf(po), po.id));
+    const view = toPurchaseOrderView(po, received, await this.cleanFile(po), ack);
     if (view === undefined) throw notFound();
     return view;
   }
@@ -102,7 +115,7 @@ export class VendorPortalService {
     const po = await this.store.loadPurchaseOrder(p, id);
     if (po === undefined) throw notFound();
     const received = await this.store.confirmedReceipts(scopeOf(po), po.id);
-    if (toPurchaseOrderListItem(po, received) === undefined) throw notFound();
+    if (toPurchaseOrderListItem(po, received, 'awaiting') === undefined) throw notFound();
     const file = await this.cleanFile(po);
     if (file === null) throw notFound();
     try {
