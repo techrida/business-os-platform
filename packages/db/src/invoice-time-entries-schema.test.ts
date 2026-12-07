@@ -151,7 +151,7 @@ describe('0935_invoice_time_entries and src/schema/invoice-time-entries.ts', () 
   });
 
   it('requires the display name snapshot for historical annexes', () => {
-    expect(SQL_TEXT).toContain('\"person_name\" text NOT NULL');
+    expect(SQL_TEXT).toContain('"person_name" text NOT NULL');
     expect(invoiceTimeEntries.personName.notNull).toBe(true);
   });
 
