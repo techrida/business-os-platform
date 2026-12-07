@@ -1,0 +1,328 @@
+import 'reflect-metadata';
+
+import { randomUUID } from 'node:crypto';
+
+import { DEFAULT_REMINDER_RULES } from '@bos/contracts';
+import {
+  activities,
+  customerContacts,
+  documents,
+  documentVersions,
+  idpOrgs,
+  invoiceHolds,
+  invoiceReminders,
+  outbox,
+  paymentPromises,
+  userRoles,
+  users,
+} from '@bos/db';
+import type { Queue } from 'bullmq';
+import { and, asc, eq, sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { AuditService } from '../../../platform/audit/audit.service';
+import type { AuthzService } from '../../../platform/authz/authz.service';
+import type { UserDirectory } from '../../../platform/authz/user-directory';
+import type { CoreConfig } from '../../../platform/config/config';
+import { systemActor, withTx, type TxScope, type DbTransaction } from '../../../platform/db/tx';
+import { NotifyService } from '../../../platform/notify/notify.service';
+import { startHarness, WORKSPACE_URL, type Harness } from '../../leads/test/harness';
+import { LedgerService } from '../../ledger/ledger.service';
+import { TenantRunner } from '../../../platform/db/tenant-run';
+import { MoneyService } from '../../../platform/settings/money.service';
+import { NumberingService } from '../../../platform/settings/numbering.service';
+import type { SettingsService } from '../../../platform/settings/settings.service';
+import { PAYMENT_INTAKE_OWNER_TYPE } from '../../payments/payment-owner.policy';
+import { PaymentsService } from '../../payments/payments.service';
+import { AllocationsService } from '../allocations.service';
+import { RemindersSweeper, type ReminderCalendar } from './reminders.sweeper';
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
+
+/** 11:45 in Kathmandu on 2026-12-08. */
+const NOW = '2026-12-08T06:00:00Z';
+
+let h: Harness;
+let notify: NotifyService;
+let payments: PaymentsService;
+let allocations: AllocationsService;
+let finance: string;
+let verifier: string;
+const ledger = new LedgerService();
+const system = systemActor('reminders-service-test');
+let nextSeq = 1;
+
+/** An issued NPR tax invoice of `total` for `customerId` in `scope`, with its debit open item (due 2026-12-01). */
+async function issuedInvoice(scope: TxScope, customerId: string, total: string): Promise<string> {
+  return withTx(h.db, scope, system, async (tx) => {
+    const inserted = await tx.execute<{ id: string }>(
+      sql`INSERT INTO app.invoices
+            (tenant_id, organization_id, kind, customer_party_id, manual_reason, currency, subtotal,
+             discount_amount, taxable_vat_amount, tax_amount, total)
+          VALUES (${scope.tenantId}, ${scope.organizationId}, 'tax_invoice', ${customerId}, 'One-off sale', 'NPR',
+                  ${total}, 0, ${total}, 0, ${total})
+          RETURNING id`,
+    );
+    const id = inserted.rows[0]?.id;
+    if (id === undefined) throw new Error('invoice insert returned no row');
+    const seq = nextSeq++;
+    await tx.execute(
+      sql`UPDATE app.invoices
+             SET status = 'issued', number = ${`INV-2083/84-${String(seq).padStart(5, '0')}`}, seq = ${seq},
+                 fiscal_year = '2083/84', issue_date = '2026-11-01', issue_date_bs = '2083-07-15',
+                 due_date = '2026-12-01', fx_rate = 1, amount_npr = total,
+                 seller_snapshot = '{"name": "Techrida Pvt. Ltd."}', buyer_snapshot = '{"name": "Acme"}',
+                 content_hash = decode(repeat('ab', 32), 'hex'), issued_at = now()
+           WHERE id = ${id}`,
+    );
+    await ledger.openItem(tx, scope, system, {
+      side: 'receivable',
+      direction: 'debit',
+      partyId: customerId,
+      sourceType: 'tax_invoice',
+      sourceId: id,
+      currency: 'NPR',
+      amount: total,
+      amountNpr: total,
+      fxRate: '1',
+      documentDate: '2026-11-01',
+      dueDate: '2026-12-01',
+    });
+    return id;
+  });
+}
+
+/** A new settings row version for `key` in entity A. */
+const setSetting = (key: string, value: unknown) =>
+  withTx(h.db, h.scopeA, system, (tx) =>
+    tx.execute(
+      sql`INSERT INTO app.settings (tenant_id, organization_id, key, version, value)
+          SELECT ${h.tenantId}::uuid, ${h.scopeA.organizationId}::uuid, ${key}, coalesce(max(version), 0) + 1,
+                 ${JSON.stringify(value)}::jsonb
+            FROM app.settings
+           WHERE tenant_id = ${h.tenantId}::uuid AND organization_id = ${h.scopeA.organizationId}::uuid
+             AND key = ${key}`,
+    ),
+  );
+
+const billingContact = (customerId: string, name: string, email: string, extra = {}) =>
+  withTx(h.db, h.scopeA, system, (tx) =>
+    tx.insert(customerContacts).values({
+      tenantId: h.tenantId,
+      customerId,
+      fullName: name,
+      emailNorm: email,
+      receivesBilling: true,
+      ...extra,
+    }),
+  );
+
+const openHold = (invoiceId: string) =>
+  withTx(h.db, h.scopeA, system, (tx) =>
+    tx.insert(invoiceHolds).values({
+      tenantId: h.tenantId,
+      organizationId: h.scopeA.organizationId,
+      invoiceId,
+      kind: 'dispute',
+      reason: 'Wrong quantity',
+      openedBy: finance,
+    }),
+  );
+
+const optOut = (customerId: string) =>
+  withTx(h.db, h.scopeA, system, (tx) =>
+    tx.execute(
+      sql`UPDATE app.customers SET reminders_opt_out = true, reminders_opt_out_reason = 'Pays by standing order'
+           WHERE id = ${customerId}`,
+    ),
+  );
+
+const remindersOf = (invoiceId: string) =>
+  withTx(h.db, h.scopeA, system, (tx) =>
+    tx
+      .select()
+      .from(invoiceReminders)
+      .where(
+        and(eq(invoiceReminders.tenantId, h.tenantId), eq(invoiceReminders.invoiceId, invoiceId)),
+      )
+      .orderBy(asc(invoiceReminders.dueOn), asc(invoiceReminders.stepKey)),
+  );
+
+const mailsTo = (email: string) =>
+  withTx(h.db, h.scopeA, system, (tx) =>
+    tx
+      .select()
+      .from(outbox)
+      .where(
+        and(
+          eq(outbox.tenantId, h.tenantId),
+          eq(outbox.template, 'invoice.reminder'),
+          eq(outbox.toEmail, email),
+        ),
+      ),
+  );
+
+const calendar: ReminderCalendar = {
+  daysBetween: vi.fn(async (_tx: DbTransaction, _scope: TxScope, from: string) => [
+    { date: from, kind: 'workday', holidayName: null, published: true },
+  ]),
+};
+const sweeperAt = (iso: string, cal = calendar) =>
+  new RemindersSweeper(
+    new TenantRunner(h.db),
+    new AuditService(h.db),
+    notify,
+    h.roleCache,
+    cal,
+    () => new Date(iso),
+  );
+
+const callsOf = (customer: string) =>
+  withTx(h.db, h.scopeA, system, (tx) =>
+    tx
+      .select()
+      .from(activities)
+      .where(and(eq(activities.customerId, customer), eq(activities.kind, 'collection_call'))),
+  );
+
+const openPromise = (invoiceId: string) =>
+  withTx(h.db, h.scopeA, system, (tx) =>
+    tx
+      .insert(paymentPromises)
+      .values({
+        ...h.scopeA,
+        invoiceId,
+        promisedDate: '2026-12-20',
+        status: 'open',
+        recordedByUserId: finance,
+      }),
+  );
+
+async function submittedPayment(customerId: string, amount = '1000.00') {
+  const documentId = randomUUID();
+  const versionId = randomUUID();
+  const actor = { kind: 'user' as const, id: finance, correlationId: randomUUID() };
+  await withTx(h.db, h.scopeA, actor, async (tx) => {
+    await tx
+      .insert(documents)
+      .values({
+        id: documentId,
+        ...h.scopeA,
+        ownerType: PAYMENT_INTAKE_OWNER_TYPE,
+        ownerId: customerId,
+        createdBy: finance,
+      });
+    await tx
+      .insert(documentVersions)
+      .values({
+        id: versionId,
+        ...h.scopeA,
+        documentId,
+        version: 1,
+        filename: 'slip.pdf',
+        declaredMime: 'application/pdf',
+        sizeBytes: 1000,
+        storageKey: `${h.tenantId}/${versionId}`,
+        status: 'clean',
+        uploadedBy: finance,
+      });
+  });
+  return (
+    await payments.submit(
+      h.scopeA,
+      actor,
+      {
+        customerId,
+        currency: 'NPR',
+        amount,
+        tdsWithheld: '0.00',
+        method: 'bank_transfer',
+        receivedOn: '2026-11-08',
+        proofDocumentIds: [documentId],
+        intendedInvoiceIds: [],
+      },
+      'staff',
+      randomUUID(),
+    )
+  ).id;
+}
+
+async function payInFull(invoiceId: string, customerId: string, amount: string) {
+  const payment = await submittedPayment(customerId, amount);
+  const actor = { kind: 'user' as const, id: verifier, correlationId: randomUUID() };
+  await payments.verify(h.scopeA, actor, payment, { expectedVersion: 1 }, randomUUID());
+  await allocations.allocate(
+    h.scopeA,
+    actor,
+    payment,
+    { lines: [{ invoiceId, amount }] },
+    randomUUID(),
+  );
+}
+
+async function fixture(email?: string, switchOn = true) {
+  await setSetting('outbound.payment_reminders', switchOn);
+  const customer = await h.seedCustomer();
+  if (email !== undefined) await billingContact(customer, 'Billing', email);
+  const invoice = await issuedInvoice(h.scopeA, customer, '1000.00');
+  return { customer, invoice };
+}
+
+beforeAll(async () => {
+  h = await startHarness({ Pool, drizzle });
+  const config = {
+    WORKSPACE_PUBLIC_URL: WORKSPACE_URL,
+    PORTAL_PUBLIC_URL: 'https://portal.example.test',
+  } as CoreConfig;
+  notify = new NotifyService(
+    h.db,
+    config,
+    {} as UserDirectory,
+    { add: async () => undefined } as unknown as Queue,
+  );
+  finance = await h.member({ roles: ['finance'], displayName: 'Bina Finance' });
+  verifier = await h.member({ roles: ['accountant'], displayName: 'Verifier' });
+  const audit = new AuditService(h.db);
+  const authz = { assert: () => undefined } as unknown as AuthzService;
+  const settings = { get: () => Promise.resolve(7) } as unknown as SettingsService;
+  payments = new PaymentsService(
+    h.db,
+    authz,
+    new MoneyService(h.db, settings),
+    new NumberingService(),
+    audit,
+    ledger,
+    h.notify,
+    () => new Date(NOW),
+  );
+  allocations = new AllocationsService(h.db, authz, audit, ledger);
+});
+
+afterAll(async () => {
+  await h?.stop();
+});
+
+describe('payment reminders sweep (C25)', () => {
+  it('with rules on, an overdue invoice gets one reminder: the latest step', async () => {
+    const { customer, invoice } = await fixture('ana@one.test');
+    const result = await sweeperAt(NOW).sweep();
+    expect(result.failed).toBe(0);
+    expect(result.tenants.failed).toEqual([]);
+    const rows = await remindersOf(invoice);
+    expect(rows).toMatchObject([
+      { stepKey: 'before_3', state: 'skipped', skipReason: 'superseded' },
+      { stepKey: 'after_1', state: 'skipped', skipReason: 'superseded' },
+      { stepKey: 'after_7', state: 'sent', skipReason: null },
+    ]);
+    const mails = await mailsTo('ana@one.test');
+    expect(mails).toHaveLength(1);
+    expect(mails[0]?.dedupeKey).toBe(`invoice.reminder:${customer}:2026-12-08:ana@one.test`);
+    const calls = await callsOf(customer);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.assigneeUserId).toBe(finance);
+    expect(rows[2]?.outboxId).toBe(mails[0]?.id);
+    expect(rows[2]?.collectionActivityId).toBe(calls[0]?.id);
+  });
+});
