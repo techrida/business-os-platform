@@ -4,6 +4,7 @@ import { ApiError } from '@/lib/api';
 
 import {
   discardContractAction,
+  reviseContractAction,
   saveClausesAction,
   submitContractAction,
   terminateContractAction,
@@ -68,6 +69,18 @@ beforeEach(() => {
 });
 
 describe('contract page actions', () => {
+  it('declares every exported server action async for the Next.js build', () => {
+    for (const action of [
+      saveClausesAction,
+      submitContractAction,
+      discardContractAction,
+      reviseContractAction,
+      terminateContractAction,
+    ]) {
+      expect(action.constructor.name).toBe('AsyncFunction');
+    }
+  });
+
   it('W4 actions check input, call the API once and say what happened', async () => {
     // Missing expectedVersion: the API is not called and the page is told to reload.
     const bad = await saveClausesAction(prev, form({ ...base, expectedVersion: '', ...clauses }));
