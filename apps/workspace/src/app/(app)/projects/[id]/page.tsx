@@ -2,6 +2,10 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireStaffSession } from '@/lib/bff';
 import { getProject } from '@/lib/api-projects';
+import { getSalesOrder } from '@/lib/api-billing';
+import { getNumberSystems } from '@/lib/display-settings';
+import { BillTimeDialog } from '@/components/ui/bill-time-dialog/bill-time-dialog';
+import { kathmanduToday } from '@/components/p2/quotations/expiry';
 import { getGrants, hasGrant } from '@/lib/grants';
 import { getMeOrNull } from '@/lib/live-permissions';
 import { ApiError } from '@/lib/api';
@@ -26,6 +30,14 @@ export default async function ProjectOverview({ params }: { params: Promise<{ id
     getMeOrNull(session.accessToken),
     projectPeople(session).catch(() => null),
   ]);
+  const order = project.salesOrderId
+    ? await getSalesOrder(session, project.salesOrderId).catch(() => null)
+    : null;
+  const billTime =
+    order?.order.billingMode === 'time_material' &&
+    order.order.status === 'confirmed' &&
+    order.can?.draftInvoice === true;
+  const numberSystems = billTime ? await getNumberSystems() : undefined;
   const write = hasGrant(grants, 'project.write');
   const facts: Fact[] = [
     {
@@ -78,6 +90,15 @@ export default async function ProjectOverview({ params }: { params: Promise<{ id
       <Panel title="Key Facts & Financials">
         <FactList facts={facts} />
       </Panel>
+      {billTime && numberSystems && (
+        <BillTimeDialog
+          salesOrderId={order.order.id}
+          projectId={project.id}
+          currency={order.order.currency}
+          numberSystems={numberSystems}
+          today={kathmanduToday()}
+        />
+      )}
       <PlanEditor key={project.version} project={project} mayWrite={write} people={people ?? []} />
       <RecordComments subjectType="project" subjectId={id} />
     </div>

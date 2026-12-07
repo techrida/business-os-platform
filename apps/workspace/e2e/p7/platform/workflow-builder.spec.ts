@@ -17,6 +17,7 @@ test('workflow builder: a saved rule opens as fact rows and saves a new conditio
     const card = page.locator('article', {
       has: page.getByRole('heading', { level: 3, name: 'Purchase request approval' }),
     });
+    await page.locator('summary', { hasText: 'Purchase request approval' }).first().click();
     await card.getByText('Edit as a new draft').click();
     const rule = card.getByRole('group', { name: 'Rule 1' });
     // The Select trigger is a button; its hidden native option also holds the text (trap 10).
@@ -41,6 +42,7 @@ test('workflow builder: a saved rule opens as fact rows and saves a new conditio
     await expect(row.getByRole('cell', { name: 'Draft', exact: true })).toBeVisible();
 
     await page.reload();
+    await page.locator('summary', { hasText: 'Purchase request approval' }).first().click();
     await expect(row.getByRole('cell', { name: 'Draft', exact: true })).toBeVisible();
     await row.getByText('View spec').click();
     await expect(row.getByText('(isEmergency = true and amountNpr > 500000)')).toBeVisible();

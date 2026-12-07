@@ -28,16 +28,19 @@ export function UserField({
   label,
   users,
   defaultValue = '',
+  error,
 }: {
   name: string;
   label: ReactNode;
   users: readonly UserOption[] | null;
   defaultValue?: string;
+  error?: string | undefined;
 }) {
   const available = users ?? [];
   return (
     <Field
       label={label}
+      error={error}
       hint={
         users === null
           ? 'People could not be loaded. Reload or ask an administrator for access.'

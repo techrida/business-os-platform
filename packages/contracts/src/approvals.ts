@@ -221,6 +221,10 @@ export function positionLoopOf(rules: readonly WorkflowRule[], index: number): s
 const MARGIN_PLACEHOLDER = /\{(?:marginPct|marginKnown)(?:\.\w+)*\}/;
 export const WORKFLOW_REASON_MARGIN_ERROR = "This reason can't show the margin.";
 
+/** A user step's `user` is a user id: the route preview reads it against a uuid column. Any case, any version. */
+const USER_ID_TEXT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const WORKFLOW_USER_ID_ERROR = 'Choose a person by their user id.';
+
 export const WorkflowWriteSpecSchema = WorkflowSpecSchema.superRefine((spec, ctx) => {
   function checkAmount(condition: Condition, path: (string | number)[]): void {
     if ('all' in condition) {
@@ -245,6 +249,13 @@ export const WorkflowWriteSpecSchema = WorkflowSpecSchema.superRefine((spec, ctx
     checkReason(rule.reason, ['rules', i, 'reason']);
     checkReason(rule.add.reason, ['rules', i, 'add', 'reason']);
   });
+  const checkUser = (step: StepSpec, path: (string | number)[]): void => {
+    if (step.kind === 'user' && step.user !== undefined && !USER_ID_TEXT.test(step.user)) {
+      ctx.addIssue({ code: 'custom', path: [...path, 'user'], message: WORKFLOW_USER_ID_ERROR });
+    }
+  };
+  spec.steps.forEach((step, i) => checkUser(step, ['steps', i]));
+  spec.rules.forEach((rule, i) => checkUser(rule.add, ['rules', i, 'add']));
   spec.rules.forEach((_rule, i) => {
     const loop = positionLoopOf(spec.rules, i);
     if (loop !== null) {

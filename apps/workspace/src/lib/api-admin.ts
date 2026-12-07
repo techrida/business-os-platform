@@ -425,6 +425,20 @@ export function publishWorkflowVersion(
   );
 }
 
+/** Copies version `version` into a new draft (the next version number). Publishing it still needs a second person. */
+export function restoreWorkflowVersion(
+  session: Session,
+  key: string,
+  version: number,
+): Promise<WorkflowVersion> {
+  return requestParsed(
+    session,
+    'POST',
+    `/v1/admin/workflows/${seg(key)}/versions/${seg(version)}/restore`,
+    WorkflowVersionSchema,
+  );
+}
+
 // ---------------------------------------------------------------------------------------------
 // Approval groups
 // ---------------------------------------------------------------------------------------------

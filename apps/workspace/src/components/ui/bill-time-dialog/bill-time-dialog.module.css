@@ -1,0 +1,29 @@
+﻿.form {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.table th,
+.table td {
+  text-align: start;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--border-default);
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-body-small);
+}
+.table th:not(:first-child),
+.table td:not(:first-child) {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline-start: 8px;
+}

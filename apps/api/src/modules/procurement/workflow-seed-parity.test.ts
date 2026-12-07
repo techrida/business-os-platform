@@ -1,7 +1,7 @@
-// The dev seed (tools/seed-zitadel) cannot import apps/api, so it holds word-for-word copies of the six
-// workflow specs the API publishes (three procurement ones through ApprovalsAdminService, the two vendor
-// bill ones and the payment request one). This test is the drift alarm: if either side changes alone, it fails. The copies live in a small
-// import-free module of the tool.
+// The dev seed (tools/seed-zitadel) cannot import apps/api, so it holds word-for-word copies of the workflow specs
+// the API publishes: the four procurement ones, emergency review, the two vendor bill ones, the payment request one,
+// and the five P5 ones in P5_WORKFLOW_SEEDS. This test is the drift alarm: if either side changes alone, it fails.
+// The copies live in a small import-free module of the tool.
 import { GL_RULE_SET_DOCUMENT_TYPE, WorkflowSpecSchema } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 

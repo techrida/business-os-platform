@@ -9,6 +9,7 @@ import {
   emptyRule,
   emptySpecForm,
   formToSpec,
+  headIssues,
   parseSpecJson,
   specToForm,
 } from './spec-form';
@@ -165,13 +166,16 @@ describe('specToForm and formToSpec', () => {
       ...seedSpec,
       steps: [
         { id: 'g', kind: 'group', group: 'ops', reason: 'x' },
-        { id: 'u', kind: 'user', user: 'abc', reason: 'y' },
+        { id: 'u', kind: 'user', user: '11111111-1111-4111-8111-111111111111', reason: 'y' },
       ],
       rules: [],
     });
     const converted = specToForm(spec);
     if (!converted.ok) throw new Error('should convert');
-    expect(converted.form.steps.map((s) => s.target)).toEqual(['ops', 'abc']);
+    expect(converted.form.steps.map((s) => s.target)).toEqual([
+      'ops',
+      '11111111-1111-4111-8111-111111111111',
+    ]);
     expect(formToSpec(converted.form)).toEqual({ ok: true, spec });
   });
 
@@ -256,7 +260,7 @@ describe('specToForm and formToSpec', () => {
         fallbackRole: 'management',
         reason: 'x',
       }),
-    ).toBe('department head (falls back to management)');
+    ).toBe('department head (falls back to Management)');
   });
 });
 
@@ -346,9 +350,9 @@ describe('describeStepTarget', () => {
   it('keeps the incoming role label alongside the department-head fallback label', () => {
     expect(
       describeStepTarget({ id: 'review', kind: 'role', role: 'finance', reason: 'Review' }),
-    ).toBe('Role: finance');
+    ).toBe('Role: Finance');
     expect(describeStepTarget({ id: 'head', kind: 'department_head', reason: 'Review' })).toBe(
-      'department head (falls back to operations_head)',
+      'department head (falls back to Operations Head)',
     );
   });
 });
@@ -537,10 +541,10 @@ describe('a fact_user step (the timesheet Project Manager stage)', () => {
 
   it('names the fact and the fallback order in the summary', () => {
     expect(describeStepTarget(spec.steps[1]!)).toBe(
-      'Person named by projectManagerUserId (falls back to operations_head, then management)',
+      'Person named by projectManagerUserId (falls back to Operations Head, then Management)',
     );
     expect(describeStepTarget(spec.steps[0]!)).toBe(
-      'department head (falls back to operations_head, then management)',
+      'department head (falls back to Operations Head, then Management)',
     );
   });
 });
@@ -648,4 +652,24 @@ describe('advanced conditions and person steps', () => {
     if (!converted.ok) return;
     expect(formToSpec(converted.form)).toEqual({ ok: true, spec });
   });
+});
+
+describe('headIssues', () => {
+  it.each([
+    [
+      { mode: 'create' as const, name: '', key: '', documentType: '' },
+      {
+        name: 'Enter a name.',
+        key: 'Use lowercase letters, digits, _ . - (start with a letter, max 64).',
+        documentType: 'Choose a document type.',
+      },
+    ],
+    [{ mode: 'create' as const, name: 'Memo', key: 'memo', documentType: 'test_memo' }, {}],
+    [{ mode: 'version' as const, name: '', key: '', documentType: 'test_memo' }, {}],
+  ])(
+    'headIssues names the empty name, a bad key and a missing document type: %j',
+    (row, expected) => {
+      expect(headIssues(row)).toEqual(expected);
+    },
+  );
 });

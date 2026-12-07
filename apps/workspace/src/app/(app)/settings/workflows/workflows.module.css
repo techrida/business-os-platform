@@ -61,7 +61,7 @@
 .list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 24px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -78,35 +78,15 @@
 /* ---- one workflow ----------------------------------------------------------------------------- */
 
 .workflow {
-  padding: clamp(16px, 2vw, 24px);
-  border: 1px solid var(--card-border);
-  border-radius: var(--radius-xl);
-  background: var(--card-bg);
-  box-shadow: var(--shadow-section);
   grid-template-columns: minmax(0, 1fr);
   display: grid;
-  gap: 12px;
+  gap: 16px;
   min-width: 0;
-}
-
-.workflowHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 4px 16px;
 }
 
 .workflowTitle {
   font-size: var(--font-size-body-large);
   line-height: var(--line-height-body-large);
-  overflow-wrap: anywhere;
-}
-
-.workflowMeta {
-  color: var(--text-secondary);
-  font-size: var(--font-size-body-small);
-  line-height: var(--line-height-body-small);
   overflow-wrap: anywhere;
 }
 
@@ -220,6 +200,7 @@
 
 .disclosure > summary {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-height: 48px;
@@ -257,6 +238,32 @@
   .chevron {
     transition: transform 120ms ease-out;
   }
+}
+
+/* The facts of one workflow row: type, version in use, draft badge. Wraps under the name on a phone. */
+.summaryMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-inline-start: auto;
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-small);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-body-small);
+}
+
+/* Try it: the tried version and the version in use side by side, one column on a phone. */
+.tryRuns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 16px;
+}
+
+.tryRun {
+  display: grid;
+  gap: 8px;
+  align-content: start;
 }
 
 .disclosureBody {
