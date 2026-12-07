@@ -616,6 +616,41 @@ describe('contract approval: submit', () => {
     expect(await requestsOf(contract.currentVersion.id)).toEqual([]);
   });
 
+  it('submitting captures the version title and both legal names', async () => {
+    const draft = await fixedPriceContract();
+    await submit(draft);
+    const { rows } = await ownerPool.query<{
+      submitted_title: string;
+      submitted_customer_name: string;
+      submitted_issuer_name: string;
+    }>(
+      'SELECT submitted_title, submitted_customer_name, submitted_issuer_name FROM app.contract_versions WHERE id = $1',
+      [draft.currentVersion.id],
+    );
+    expect(rows[0]).toEqual({
+      submitted_title: draft.title,
+      submitted_customer_name: draft.customer.name,
+      submitted_issuer_name: expect.any(String),
+    });
+    expect(rows[0]!.submitted_issuer_name).not.toBe('');
+  });
+
+  it('a merged-value edit requires approval even after another unchanged clause save', async () => {
+    const draft = await fixedPriceContract();
+    const edited = await run(() =>
+      drafting.update(draft.id, draft.currentVersion.id, {
+        clauses: draft.currentVersion.clauses,
+        expectedVersion: draft.currentVersion.version,
+        title: 'Changed title',
+        effectiveFrom: '2026-12-01',
+      }, `edit-${randomUUID()}`),
+    );
+    expect(edited.currentVersion.clausesEdited).toBe(true);
+    const saved = await editClauses(edited, edited.currentVersion.clauses);
+    expect(saved.currentVersion.clausesEdited).toBe(true);
+    const submitted = await submit(saved);
+    expect(submitted.currentVersion.status).toBe('pending_approval');
+  });
   it('I2 an edited clause opens a Management request with the contract facts', async () => {
     const { contract, requestId } = await pendingContract();
     expect(contract.currentVersion.status).toBe('pending_approval');
