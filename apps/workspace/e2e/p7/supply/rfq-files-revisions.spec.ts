@@ -7,26 +7,28 @@ import { expect, test, type Page } from '@playwright/test';
 import { fillDateField } from '../../helpers/date-fields';
 import { signInAs, type Signed } from '../../helpers/memo-flow';
 import { minimalPdf } from '../../helpers/pdf-fixture';
+import { chooseOption, selectByLabel } from '../../helpers/select';
 
 const PR_ID = process.env.BOS_E2E_S03_RFQ_PR_ID ?? '';
 const VENDOR = 'Dev Vendor Co';
 
 /** Fills the quotation form for the one request line and saves it; the scanner must pass the file first. */
 async function recordQuotation(page: Page, unitPrice: string, filename: string) {
-  await page.getByLabel('Quotation document').setInputFiles({
-    name: filename,
-    mimeType: 'application/pdf',
-    buffer: minimalPdf(`S03 ${filename}`),
-  });
+  await page
+    .getByRole('group', { name: 'Quotation document' })
+    .locator('input[type="file"]')
+    .setInputFiles({
+      name: filename,
+      mimeType: 'application/pdf',
+      buffer: minimalPdf(`S03 ${filename}`),
+    });
   await expect(page.getByText(filename)).toBeVisible({ timeout: 90_000 });
   await page
     .getByLabel(/Unit price/)
     .first()
     .fill(unitPrice);
-  await page
-    .getByLabel(/Tax code/)
-    .first()
-    .selectOption({ index: 1 });
+  // The required select omits its empty placeholder from the visible options.
+  await chooseOption(selectByLabel(page, /Tax code/).first(), { index: 0 });
   const save = page.getByRole('button', { name: 'Record quotation' });
   await expect(save).toBeEnabled({ timeout: 90_000 });
   await save.click();
