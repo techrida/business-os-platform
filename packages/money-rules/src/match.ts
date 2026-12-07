@@ -15,13 +15,19 @@ export interface MatchTolerance {
   pricePct: string;
   /** `procurement.match.price_npr`: the price allowance cap per line; the lower of the two applies. */
   priceNpr: string;
+  /**
+   * `procurement.match.tax_npr` (S06): the tax difference per line in NPR the match accepts, in either direction.
+   * Absent means '0': the two tax amounts must be equal to the paisa.
+   */
+  taxNpr?: string;
 }
 
-/** AD6: quantity 0% over, price within 2% or NPR 500 per line (whichever is lower). */
+/** AD6: quantity 0% over, price within 2% or NPR 500 per line (whichever is lower), tax exact (SUP-D6). */
 export const DEFAULT_MATCH_TOLERANCE: MatchTolerance = {
   qtyPct: '0',
   pricePct: '2',
   priceNpr: '500',
+  taxNpr: '0',
 };
 
 export interface MatchLineInput {
@@ -64,7 +70,7 @@ function nonNegative(value: DecimalInput, name: string): Dec {
  * - quantity: billed may not exceed received by more than `qtyPct` (0% by default);
  * - price: the line amount (price x billed quantity) may differ from the PO's by at most
  *   min(`pricePct` of the PO line amount, `priceNpr`), in either direction;
- * - tax: the two tax amounts must be equal to the paisa.
+ * - tax: the two tax amounts may differ by at most `taxNpr` (0 by default: equal to the paisa).
  */
 export function evaluateLine(
   input: MatchLineInput,
@@ -73,6 +79,7 @@ export function evaluateLine(
   const qtyPct = nonNegative(tolerance.qtyPct, 'Quantity tolerance');
   const pricePct = nonNegative(tolerance.pricePct, 'Price tolerance percent');
   const priceCap = nonNegative(tolerance.priceNpr, 'Price tolerance cap');
+  const taxCap = nonNegative(tolerance.taxNpr ?? '0', 'Tax tolerance');
 
   const orderedQty = nonNegative(input.orderedQty, 'Ordered quantity');
   const receivedQty = nonNegative(input.receivedQty, 'Received quantity');
@@ -93,7 +100,7 @@ export function evaluateLine(
   const priceWithin = priceVariance.abs().lte(priceAllowed);
 
   const taxVariance = billTax.minus(poTax);
-  const taxWithin = taxVariance.isZero();
+  const taxWithin = taxVariance.abs().lte(taxCap);
 
   return {
     qtyVariance,

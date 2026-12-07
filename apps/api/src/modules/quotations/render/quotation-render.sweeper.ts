@@ -130,9 +130,9 @@ export interface OrphanDocument {
 /** The sweeper's database access, as a port. `tx` is the transaction `RENDER_TX` opened for the version's scope. */
 export interface RenderStore {
   /** Approved versions that need a render now, oldest first. */
-  candidates(now: Date, limit: number): Promise<RenderCandidate[]>;
+  candidates(now: Date, limit: number, tenantId: string): Promise<RenderCandidate[]>;
   /** Approved versions still `pending` since before `staleBefore`: the worker that claimed them died. */
-  abandoned(staleBefore: Date, limit: number): Promise<RenderCandidate[]>;
+  abandoned(staleBefore: Date, limit: number, tenantId: string): Promise<RenderCandidate[]>;
   /**
    * Records a dead worker's try as failed, like markFailed: only a version still `pending` since before `staleBefore`
    * becomes `failed`, with one more failed attempt, so a live claim is never touched and two workers count it once.
@@ -182,7 +182,7 @@ export interface RenderStore {
     c: RenderCandidate,
     now: Date,
   ): Promise<{ attempts: number; quotationId: string } | undefined>;
-  orphans(cutoff: Date, limit: number): Promise<OrphanDocument[]>;
+  orphans(cutoff: Date, limit: number, tenantId: string): Promise<OrphanDocument[]>;
   /** Soft-removes the orphan if it is still live and still has no bytes; false when there was nothing to remove. */
   removeOrphan(tx: DbTransaction, o: OrphanDocument, now: Date): Promise<boolean>;
 }
@@ -264,8 +264,8 @@ export class QuotationRenderSweeper {
     @Inject(RENDER_AUDIT) private readonly audit: RenderAudit,
   ) {}
 
-  /** One pass over every tenant: render what is due, then clean up what crashed renders left behind. */
-  async sweep(): Promise<SweepResult> {
+  /** One pass for the named tenant: render what is due, then clean up what crashed renders left behind. */
+  async sweep(tenantId: string): Promise<SweepResult> {
     const result: SweepResult = {
       rendered: 0,
       failed: 0,
@@ -274,20 +274,20 @@ export class QuotationRenderSweeper {
       failures: [],
     };
     // First count the tries of workers that died mid-render, so those versions go through the same pauses and limit.
-    for (const c of await this.store.abandoned(this.staleBefore(), ABANDONED_BATCH)) {
+    for (const c of await this.store.abandoned(this.staleBefore(), ABANDONED_BATCH, tenantId)) {
       if (await this.recordAbandoned(c)) {
         result.failed += 1;
         result.failures.push({ versionId: c.versionId, kind: ABANDONED_KIND });
       }
     }
-    const candidates = await this.store.candidates(this.clock(), BATCH);
+    const candidates = await this.store.candidates(this.clock(), BATCH, tenantId);
     // One at a time: Chromium is the scarce resource, and a version's failure must not touch the next one.
     for (const c of candidates) {
       const { outcome, kind } = await this.attempt(c);
       result[outcome] += 1;
       if (kind !== undefined) result.failures.push({ versionId: c.versionId, kind });
     }
-    result.orphansRemoved = await this.removeOrphans();
+    result.orphansRemoved = await this.removeOrphans(tenantId);
     return result;
   }
 
@@ -464,11 +464,12 @@ export class QuotationRenderSweeper {
   }
 
   /** Generated documents that never got their bytes (the render crashed between the two steps) are soft-removed. */
-  private async removeOrphans(): Promise<number> {
+  private async removeOrphans(tenantId: string): Promise<number> {
     const now = this.clock();
     const orphans = await this.store.orphans(
       new Date(now.getTime() - ORPHAN_AFTER_MS),
       ORPHAN_BATCH,
+      tenantId,
     );
     let removed = 0;
     for (const o of orphans) {
@@ -527,7 +528,7 @@ export function drizzleRenderStore(db: Db): RenderStore {
     );
 
   return {
-    async candidates(now, limit) {
+    async candidates(now, limit, tenantId) {
       return db
         .select({
           tenantId: quotationVersions.tenantId,
@@ -535,12 +536,18 @@ export function drizzleRenderStore(db: Db): RenderStore {
           versionId: quotationVersions.id,
         })
         .from(quotationVersions)
-        .where(and(eq(quotationVersions.status, 'approved'), needsRender(now)))
+        .where(
+          and(
+            eq(quotationVersions.tenantId, tenantId),
+            eq(quotationVersions.status, 'approved'),
+            needsRender(now),
+          ),
+        )
         .orderBy(asc(quotationVersions.updatedAt))
         .limit(limit);
     },
 
-    async abandoned(staleBefore, limit) {
+    async abandoned(staleBefore, limit, tenantId) {
       return db
         .select({
           tenantId: quotationVersions.tenantId,
@@ -548,7 +555,7 @@ export function drizzleRenderStore(db: Db): RenderStore {
           versionId: quotationVersions.id,
         })
         .from(quotationVersions)
-        .where(abandonedSince(staleBefore))
+        .where(and(eq(quotationVersions.tenantId, tenantId), abandonedSince(staleBefore)))
         .orderBy(asc(quotationVersions.updatedAt))
         .limit(limit);
     },
@@ -809,7 +816,7 @@ export function drizzleRenderStore(db: Db): RenderStore {
       return row;
     },
 
-    async orphans(cutoff, limit) {
+    async orphans(cutoff, limit, tenantId) {
       return db
         .select({
           tenantId: documents.tenantId,
@@ -819,6 +826,7 @@ export function drizzleRenderStore(db: Db): RenderStore {
         .from(documents)
         .where(
           and(
+            eq(documents.tenantId, tenantId),
             eq(documents.ownerType, QUOTATION_OWNER_TYPE),
             isNull(documents.removedAt),
             lt(documents.createdAt, cutoff),
@@ -861,8 +869,8 @@ export function quotationRenderHandler(
   return {
     kind: 'quotation',
     sweep: async () => {
-      const result = await tenants.forEachTenant(QUOTATION_RENDER_SWEEP_JOB, async () => {
-        await sweeper.sweep();
+      const result = await tenants.forEachTenant(QUOTATION_RENDER_SWEEP_JOB, async (scope) => {
+        await sweeper.sweep(scope.tenantId);
       });
       assertSweepSucceeded(QUOTATION_RENDER_SWEEP_JOB, result);
     },
