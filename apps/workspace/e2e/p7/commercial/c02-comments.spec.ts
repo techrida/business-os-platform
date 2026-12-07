@@ -19,8 +19,7 @@ test('a comment with a mention and a file reaches the mentioned colleague', asyn
     await page.goto('/leads');
     const lead = page
       .getByRole('main')
-      .locator('a[href^="/leads/"]')
-      .filter({ hasNot: page.locator('[href="/leads/new"]') })
+      .locator('a[href^="/leads/"]:not([href="/leads/new"])')
       .first();
     await expect(lead).toBeVisible();
     await lead.click();
@@ -46,9 +45,10 @@ test('a comment with a mention and a file reaches the mentioned colleague', asyn
       .filter({ hasText: 'Please check @Dev Management' })
       .last();
     await item.getByRole('button', { name: 'Edit', exact: true }).click();
+    // In edit mode the old comment text is the textarea value, not list-item text.
     await panel
+      .locator('ol > li')
       .getByRole('textbox', { name: 'Comment' })
-      .first()
       .fill('Please check this @Dev Management');
     await panel.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(
