@@ -8,6 +8,7 @@ import { and, eq } from 'drizzle-orm';
 import type { DbTransaction } from '../../../platform/db/db.module';
 import type { Actor, TxScope } from '../../../platform/db/tx';
 import { RecordEditors } from '../../../platform/sod/record-editors';
+import { soleFounderOf, withoutSoleFounder } from '../../../platform/sod/sole-founder';
 import { ApprovalsService } from '../../approvals/requests.service';
 import type { ContractApprovalFacts, ContractApprovalPort } from '../contract-approval.port';
 import { CONTRACT_VERSION_DOCUMENT_TYPE } from './contract-version.subject';
@@ -84,7 +85,11 @@ export class ContractApprovalService implements ContractApprovalPort {
     if (row === undefined) throw new Error(`contract version ${input.versionId} not found`);
 
     const editors = await RecordEditors.userIds(tx, scope, 'contract_version', input.versionId);
-    const sodUserIds = [...new Set([...input.sodUserIds, ...editors])];
+    const preparers = [...new Set([...input.sodUserIds, ...editors])];
+    // R-66/R-91: use the platform's existing sole-Founder rule. The engine rechecks it at decision time;
+    // the seeded Management/Founder route itself stays unchanged (R-93).
+    const sodUserIds = withoutSoleFounder(preparers, await soleFounderOf(tx, scope));
+    const sodExemptedUserIds = preparers.filter((id) => !sodUserIds.includes(id));
     // amountKnown guards amountNpr: the engine throws on a null fact, and NDA, SLA and partnership have no value.
     const facts = {
       amountNpr: input.facts.amountNpr,
@@ -120,6 +125,7 @@ export class ContractApprovalService implements ContractApprovalPort {
       requesterUserId: row.ownerUserId,
       ...(actor.kind === 'user' ? { submittedByUserId: actor.id } : {}),
       sodUserIds,
+      sodExemptedUserIds,
     });
     if (request.status === 'blocked') {
       // The throw rolls back C14's whole submit: the version stays a draft (or returned) and the request goes too.

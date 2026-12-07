@@ -191,17 +191,17 @@ beforeAll(async () => {
     'SELECT idp_org_id FROM app.users WHERE id = $1',
     [f.ownerUserId],
   );
-  const staff = async (roleKey: RoleKey) =>
+  const staff = async (...roleKeys: RoleKey[]) =>
     (
       await createStaffUser(db.$client, {
         ...scopeA,
         idpOrgId: rows[0]!.idp_org_id,
-        roleKeys: [roleKey],
+        roleKeys,
       })
     ).userId;
   U.m1 = await staff('management');
   U.m2 = await staff('management');
-  U.founder = await staff('founder');
+  U.founder = await staff('founder', 'management');
   U.admin = await staff('founder');
   resetRoles();
 
@@ -823,6 +823,50 @@ describe('contract approval: editors', () => {
     expect(request!.status).toBe('approved');
   });
 
+  it('uses the existing sole-Founder policy for a Founder who also holds Management', async () => {
+    as(U.founder, 'founder');
+    const draft = await ndaContract();
+    const others = await withTx(
+      db,
+      scopeA,
+      systemActor('test'),
+      async (tx) =>
+        (
+          await tx.execute<{ id: string }>(
+            sql`UPDATE app.users SET status = 'inactive'
+              WHERE tenant_id = ${scopeA.tenantId} AND id <> ${U.founder} AND status = 'active'
+              RETURNING id`,
+          )
+        ).rows,
+    );
+    try {
+      roles.management = [U.founder];
+      const submitted = await submit(draft);
+      expect(submitted.currentVersion.status).toBe('pending_approval');
+      const requestId = submitted.currentVersion.approvalRequestId!;
+      expect(await stepRolesOf(requestId)).toEqual(['management']);
+      const { rows } = await ownerPool.query<{
+        sod_user_ids: string[];
+        sod_exempted_user_ids: string[];
+      }>('SELECT sod_user_ids, sod_exempted_user_ids FROM app.approval_requests WHERE id = $1', [
+        requestId,
+      ]);
+      expect(rows[0]!.sod_user_ids).toEqual([]);
+      expect(rows[0]!.sod_exempted_user_ids).toEqual([U.founder]);
+      await act(U.founder, 'management', requestId, 'approve');
+      expect((await versionRow(draft.currentVersion.id)).status).toBe('approved');
+    } finally {
+      await withTx(db, scopeA, systemActor('test'), async (tx) => {
+        for (const other of others) {
+          await tx.execute(
+            sql`UPDATE app.users SET status = 'active' WHERE tenant_id = ${scopeA.tenantId} AND id = ${other.id}`,
+          );
+        }
+      });
+      resetRoles();
+      as(f.ownerUserId, 'sales');
+    }
+  });
   it('I13 saving clauses records the editor', async () => {
     const draft = await fixedPriceContract();
     as(U.m1, 'management');
