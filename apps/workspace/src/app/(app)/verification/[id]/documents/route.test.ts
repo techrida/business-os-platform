@@ -66,6 +66,8 @@ const projection = {
   sizeBytes: 7,
   mimeType: 'application/pdf',
   status: 'quarantined',
+  // The version has not been scanned yet (X-C11 passes the scan time through, so "Not scanned" can be told apart).
+  scannedAt: null,
 };
 const document = {
   id: DOC,

@@ -32,6 +32,7 @@ import { VendorBankEvidenceService } from '../../modules/vendors/bank/bank-evide
 import type { Principal } from '../authz/principal';
 import { DB } from '../db/db.module';
 import { DocumentsController } from '../documents/documents.controller';
+import { ScannerWarmer } from '../documents/scanner-warmer';
 import { DocumentsService } from '../documents/documents.service';
 import { ScanQueueDeferredError } from '../documents/scan-queue-deferred.error';
 import { ErrorBodyFilter } from './error-body.filter';
@@ -250,6 +251,8 @@ describe('ScanQueueDeferredError over HTTP', () => {
       providers: [
         { provide: DocumentsService, useValue: documents },
         { provide: DB, useValue: {} },
+        // No scanner in these tests: the warm-up route does nothing (X-C11).
+        { provide: ScannerWarmer, useValue: new ScannerWarmer(null) },
         { provide: EvidenceDocumentsService, useValue: evidence },
         { provide: BillDocumentsService, useValue: bills },
         { provide: PaymentProofsService, useValue: proofs },
