@@ -166,7 +166,7 @@ const mailsTo = (email: string) =>
 
 const calendar: ReminderCalendar = {
   daysBetween: vi.fn(async (_tx: DbTransaction, _scope: TxScope, from: string) => [
-    { date: from, kind: 'workday', holidayName: null, published: true },
+    { date: from, kind: 'workday' as const, holidayName: null, published: true },
   ]),
 };
 const sweeperAt = (iso: string, cal = calendar) =>
