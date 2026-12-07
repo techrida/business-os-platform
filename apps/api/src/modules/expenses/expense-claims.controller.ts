@@ -1,6 +1,8 @@
 // Expense claim routes (P7 unit H14): create, edit, lines, preview, submit, cancel, list and read. Each handler parses
 // its input and makes one service call; the service checks the record (404 for a claim the caller cannot reach).
 import {
+  CreateExpenseClaimBodySchema,
+  ListExpenseClaimsQuerySchema,
   type ExpenseClaimDto,
   type ExpenseClaimListItemDto,
   type ExpenseClaimPreviewDto,
@@ -21,6 +23,8 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 
+import { parseOr400 } from '../approvals/approvals.controller';
+import { setTotalCount } from '../../platform/list/total-count';
 import { Can } from '../../platform/authz/decorators';
 import { ExpenseClaimsService } from './expense-claims.service';
 
@@ -30,68 +34,64 @@ export class ExpenseClaimsController {
 
   @Post()
   @Can('expense.claim')
-  create(@Body() _body: unknown): Promise<ExpenseClaimDto> {
-    throw new Error('not implemented');
+  create(@Body() body: unknown): Promise<ExpenseClaimDto> {
+    return this.claims.create(parseOr400(CreateExpenseClaimBodySchema, body));
   }
 
   @Get()
   @Can('expense.read')
-  list(
-    @Query() _query: unknown,
-    @Res({ passthrough: true }) _res: Response,
+  async list(
+    @Query() query: unknown,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<ExpenseClaimListItemDto[]> {
-    throw new Error('not implemented');
+    const result = await this.claims.list(parseOr400(ListExpenseClaimsQuerySchema, query));
+    setTotalCount(res, result.total);
+    return result.items;
   }
 
   @Get(':id')
   @Can('expense.read')
-  get(@Param('id', ParseUUIDPipe) _id: string): Promise<ExpenseClaimDto> {
-    throw new Error('not implemented');
+  get(@Param('id', ParseUUIDPipe) id: string): Promise<ExpenseClaimDto> {
+    return this.claims.get(id);
   }
 
   @Patch(':id')
   @Can('expense.claim')
-  update(
-    @Param('id', ParseUUIDPipe) _id: string,
-    @Body() _body: unknown,
-  ): Promise<ExpenseClaimDto> {
-    throw new Error('not implemented');
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown): Promise<ExpenseClaimDto> {
+    return this.claims.update(id, body);
   }
 
   @Put(':id/lines')
   @Can('expense.claim')
   putLines(
-    @Param('id', ParseUUIDPipe) _id: string,
-    @Body() _body: unknown,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
   ): Promise<ExpenseClaimDto> {
-    throw new Error('not implemented');
+    return this.claims.putLines(id, body);
   }
 
   @Post(':id/preview')
   @HttpCode(200)
   @Can('expense.read')
-  preview(@Param('id', ParseUUIDPipe) _id: string): Promise<ExpenseClaimPreviewDto> {
-    throw new Error('not implemented');
+  preview(@Param('id', ParseUUIDPipe) id: string): Promise<ExpenseClaimPreviewDto> {
+    return this.claims.preview(id);
   }
 
   @Post(':id/submit')
   @HttpCode(200)
   @Can('expense.claim')
   submit(
-    @Headers('idempotency-key') _key: string | undefined,
-    @Param('id', ParseUUIDPipe) _id: string,
-    @Body() _body: unknown,
+    @Headers('idempotency-key') key: string | undefined,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
   ): Promise<ExpenseClaimDto> {
-    throw new Error('not implemented');
+    return this.claims.submit(id, body, key);
   }
 
   @Post(':id/cancel')
   @HttpCode(200)
   @Can('expense.claim')
-  cancel(
-    @Param('id', ParseUUIDPipe) _id: string,
-    @Body() _body: unknown,
-  ): Promise<ExpenseClaimDto> {
-    throw new Error('not implemented');
+  cancel(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown): Promise<ExpenseClaimDto> {
+    return this.claims.cancel(id, body);
   }
 }
