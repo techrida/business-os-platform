@@ -312,6 +312,7 @@ export class TimeDraftingService {
 
     // 9. The budget.
     const total = new Dec(priced.columns.total);
+    if (total.lte(0)) throw noBillableTime();
     if (total.gt(budgetLeft)) {
       throw budgetExceeded(total.minus(budgetLeft).toFixed(2), order.currency);
     }
