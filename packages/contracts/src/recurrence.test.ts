@@ -2,6 +2,7 @@
 // Run with: pnpm --filter @bos/contracts exec vitest run src/recurrence.test.ts
 import { describe, expect, it } from 'vitest';
 
+import { UpdateQuotationVersionBodySchema } from './quotations.js';
 import { RecurrenceInputSchema, RecurrencePeriodSchema } from './recurrence.js';
 import { SCHEDULE_LINE_STATUSES } from './sales.js';
 
@@ -25,6 +26,18 @@ describe('recurrence contracts', () => {
     const parsed = RecurrenceInputSchema.parse(valid);
     expect(parsed.renewalMode).toBe('notify');
     expect(parsed.renewalNoticeDays).toBe(30);
+  });
+
+  it('refuses payment milestones alongside recurring periods', () => {
+    const body = { expectedVersion: 1, billingMode: 'recurring', recurrence: valid };
+    expect(
+      UpdateQuotationVersionBodySchema.safeParse({ ...body, paymentSchedule: [] }).success,
+    ).toBe(true);
+    const result = UpdateQuotationVersionBodySchema.safeParse({
+      ...body,
+      paymentSchedule: [{ label: 'Advance', percent: '100' }],
+    });
+    expect(result.error?.issues.map((issue) => issue.path)).toContainEqual(['paymentSchedule']);
   });
 
   it('K3 period statuses equal the schedule line statuses', () => {

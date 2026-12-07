@@ -53,6 +53,7 @@ const source = (versionId: string, number = 'QT-2082-0042'): RenderSource => ({
   version: {
     id: versionId,
     revisionNo: 2,
+    billingMode: 'schedule',
     status: 'approved',
     rejectionSource: null,
     currency: 'NPR',
