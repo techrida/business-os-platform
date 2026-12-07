@@ -401,6 +401,78 @@ describe('LeaveAccrualService', () => {
     expect((await world.years.list()).find((y) => y.id === year.id)?.status).toBe('open');
   });
 
+  it('settles each overdue predecessor before crediting its successor under a cap', async () => {
+    const scope = await createEntity(world.seedDb, world.scopeA1.tenantId);
+    world.current.scope = scope;
+    await seedDefaultTypes(world, scope);
+    const employee = await insertEmployee(world, scope, { joinDate: '2020-01-01' });
+    const old = await openYearOf('2025-07-16');
+    const middle = await openYearOf('2026-07-16');
+    await openYearOf('2026-07-17');
+    const typeId = await typeIdOf(world, scope, 'annual');
+    const type = await world.config.getType(typeId);
+    const ruled = await world.config.addPolicy(typeId, {
+      expectedVersion: type.version,
+      policy: monthlyRule('1.50', '2024-01-01', {
+        maxBalanceDays: '10.00',
+        carryForwardCapDays: '10.00',
+      }),
+    });
+    await world.config.activate(typeId, { expectedVersion: ruled.version });
+    await inTx(world, scope, (tx) =>
+      world.balances.writeEntry(tx, scope, {
+        employeeId: employee.id,
+        leaveTypeId: typeId,
+        leaveYearId: old.id,
+        entryKind: 'opening',
+        days: '10.00',
+        effectiveDate: old.startDate,
+        sourceType: 'manual',
+        sourceId: null,
+        createdBy: world.userU1,
+      }),
+    );
+    const accrual = leaveAccrualStep(world.config, world.accrual, world.years);
+    const close = leaveYearCloseStep(world.years);
+    await inTx(world, scope, async (tx) => {
+      await accrual.run(tx, scope, '2026-07-17');
+      await close.run(tx, scope, '2026-07-17');
+    });
+    const ledger = await ledgerOf(world, employee.id);
+    expect(ledger.filter((row) => row.leaveYearId === middle.id)).toMatchObject([
+      { entryKind: 'carry_forward', days: '10.00' },
+    ]);
+    expect((await world.years.list()).find((y) => y.id === middle.id)?.status).toBe('closed');
+  });
+
+  it('rejects unsupported new year dates and keeps daily accrual working with a legacy year', async () => {
+    const scope = await createEntity(world.seedDb, world.scopeA1.tenantId);
+    world.current.scope = scope;
+    await expect(
+      world.years.create({ label: 'Unsupported', startDate: '1800-01-01', endDate: '1800-12-31' }),
+    ).rejects.toMatchObject({ status: 400 });
+    await inTx(world, scope, async (tx) => {
+      await tx.insert(leaveYears).values({
+        ...scope,
+        label: 'Legacy',
+        startDate: '1800-01-01',
+        endDate: '1800-12-31',
+        basis: 'fiscal_year',
+      });
+    });
+    await seedDefaultTypes(world, scope);
+    await insertEmployee(world, scope, { joinDate: '2020-01-01' });
+    await openYearOf(M.start);
+    await activeAnnual(scope);
+    const accrual = leaveAccrualStep(world.config, world.accrual, world.years);
+    const close = leaveYearCloseStep(world.years);
+    const day = addDays(M.end, 1);
+    await inTx(world, scope, async (tx) => {
+      expect(await accrual.run(tx, scope, day)).toBe(1);
+      await close.run(tx, scope, day);
+    });
+  });
+
   it("W12 the daily step runs a month with no completed run, never creates a year, and makes a new entity's types", async () => {
     // A fresh entity with W8's year and rule and no run for M yet.
     const a3 = await createEntity(world.seedDb, world.scopeA1.tenantId);
