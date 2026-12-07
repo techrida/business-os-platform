@@ -818,3 +818,46 @@ describe('operation-specific serial eligibility', () => {
     expect(pool).toMatchObject({ onHand: '1.0000', poolValueNpr: '20.00' });
   });
 });
+
+it('overlapping release retries return normally and record one release', async () => {
+  const item = await newSerialItem();
+  const ids = await receiveUnits(item, [['SN-HELD', '10.00']]);
+  const sn = idOf(ids, 'SN-HELD');
+  const source = { sourceType: 'delivery_order' as const, sourceId: randomUUID() };
+  const lineId = randomUUID();
+  await run((tx) =>
+    ledger.reserve(tx, scopeA, userActor(), source, [
+      { sourceLineId: lineId, itemId: item, place: places.main, quantity: '1', serialIds: [sn] },
+    ]),
+  );
+  const release = (tx: DbTransaction) =>
+    ledger.release(tx, scopeA, userActor(), source, [{ sourceLineId: lineId, serialIds: [sn] }]);
+  let released!: () => void;
+  const firstReleased = new Promise<void>((resolve) => (released = resolve));
+  let commit!: () => void;
+  const allowCommit = new Promise<void>((resolve) => (commit = resolve));
+  const first = withTx(
+    db,
+    scopeA,
+    userActor(),
+    async (tx) => {
+      await release(tx);
+      released();
+      await allowCommit;
+    },
+    { audit: 'lazy' },
+  );
+  await Promise.race([firstReleased, first]);
+  const retry = withTx(db, scopeA, userActor(), release, { audit: 'lazy' });
+  // First transaction still holds the balance lock, so the retry sees the original open reservation.
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  commit();
+  const results = await Promise.allSettled([first, retry]);
+  expect(results.map((result) => result.status)).toEqual(['fulfilled', 'fulfilled']);
+  expect(await unit(sn)).toMatchObject({ status: 'in_stock' });
+  expect((await events(sn)).map((event) => event.to_status)).toEqual([
+    'in_stock',
+    'reserved',
+    'in_stock',
+  ]);
+});
