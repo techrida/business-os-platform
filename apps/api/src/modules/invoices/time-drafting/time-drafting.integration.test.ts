@@ -312,11 +312,18 @@ async function refusalOf(promise: Promise<unknown>): Promise<Refusal> {
 
 let soSeq = 0;
 /** A confirmed NPR T&M order of `preVat` at VAT 13% with its one planned budget line (the whole total). */
-async function tmOrder(preVat = '100000.00'): Promise<string> {
+async function tmOrder(
+  preVat = '100000.00',
+  options: { currency?: 'NPR' | 'INR'; fxRate?: string; vat?: boolean } = {},
+): Promise<string> {
   soSeq += 1;
   const pre = new Dec(preVat);
-  const tax = pre.mul('0.13').toDecimalPlaces(2);
+  const currency = options.currency ?? 'NPR';
+  const fxRate = options.fxRate ?? '1';
+  const vat = options.vat ?? true;
+  const tax = vat ? pre.mul('0.13').toDecimalPlaces(2) : new Dec(0);
   const total = pre.plus(tax).toFixed(2);
+  const totalNpr = new Dec(total).mul(fxRate).toFixed(2);
   return withTx(db, scopeA, systemActor('c23-fixture'), async (tx) => {
     const one = async (q: ReturnType<typeof sql>) =>
       (await tx.execute<{ id: string }>(q)).rows[0]!.id;
@@ -327,23 +334,23 @@ async function tmOrder(preVat = '100000.00'): Promise<string> {
     );
     const versionId = await one(
       sql`INSERT INTO app.quotation_versions (tenant_id, organization_id, quotation_id, revision_no, currency, issue_date, valid_until, billing_mode)
-          VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${quotationId}, 1, 'NPR', '2026-11-09', '2026-12-09', 'time_material') RETURNING id`,
+          VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${quotationId}, 1, ${currency}, '2026-11-09', '2026-12-09', 'time_material') RETURNING id`,
     );
     const orderId = await one(
       sql`INSERT INTO app.sales_orders (tenant_id, organization_id, number, seq, fiscal_year, customer_party_id,
             quotation_id, quotation_version_id, status, currency, subtotal, discount_amount, taxable_amount, tax_amount,
-            total, fx_rate, amount_npr, credit_days, confirmed_at, billing_mode)
+            total, fx_rate, fx_source, fx_date, amount_npr, credit_days, confirmed_at, billing_mode)
           VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${`SO-2083/84-${String(900 + soSeq).padStart(5, '0')}`}, ${900 + soSeq},
-            '2083/84', ${f.customerPartyId}, ${quotationId}, ${versionId}, 'confirmed', 'NPR', ${pre.toFixed(2)}, 0,
-            ${pre.toFixed(2)}, ${tax.toFixed(2)}, ${total}, 1, ${total}, 30, now(), 'time_material') RETURNING id`,
+            '2083/84', ${f.customerPartyId}, ${quotationId}, ${versionId}, 'confirmed', ${currency}, ${pre.toFixed(2)}, 0,
+            ${pre.toFixed(2)}, ${tax.toFixed(2)}, ${total}, ${fxRate}, ${currency === 'NPR' ? null : 'nrb'}, ${currency === 'NPR' ? null : '2026-11-09'}, ${totalNpr}, 30, now(), 'time_material') RETURNING id`,
     );
     await tx.execute(
       sql`INSERT INTO app.sales_order_tax_summary (tenant_id, organization_id, sales_order_id, tax_code_id, label, rate, base, tax)
-          VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${orderId}, ${f.taxCodeVat13Id}, 'VAT 13%', 13, ${pre.toFixed(2)}, ${tax.toFixed(2)})`,
+          VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${orderId}, ${vat ? f.taxCodeVat13Id : f.taxCodeExemptId}, ${vat ? 'VAT 13%' : 'Exempt'}, ${vat ? 13 : 0}, ${pre.toFixed(2)}, ${tax.toFixed(2)})`,
     );
     await tx.execute(
       sql`INSERT INTO app.billing_schedule_lines (tenant_id, organization_id, sales_order_id, seq, label, "trigger", percent, amount, amount_npr, status)
-          VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${orderId}, 1, 'Unbilled time budget', 'time', 100, ${total}, ${total}, 'planned')`,
+          VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${orderId}, 1, 'Unbilled time budget', 'time', 100, ${total}, ${totalNpr}, 'planned')`,
     );
     return orderId;
   });
@@ -1042,4 +1049,110 @@ it('the separate C23 QA fixture can run twice and leaves exactly two approved bi
     [tenant.tenantId],
   );
   expect(rows[0]?.n).toBe('2');
+});
+
+it('T18 successive INR drafts preserve the remaining positive NPR budget and restore exact stored NPR on discard', async () => {
+  const orderId = await tmOrder('50.06', { currency: 'INR', fxRate: '1.6', vat: false });
+  const person = await newStaff();
+  const projectId = await projectFor(orderId, [person]);
+  const rateId = await cardRate(person, '10.01', 'INR');
+  let lastInvoiceId = '';
+  for (let i = 0; i < 5; i++) {
+    await approvedEntry({
+      projectId,
+      userId: person,
+      rateId,
+      workDate: PERIOD_END,
+      hours: '1.00',
+      billableRate: '10.01',
+      currency: 'INR',
+    });
+    lastInvoiceId = (await fromTime(orderId)).invoiceId;
+  }
+  const after = await scheduleOf(orderId);
+  expect(after.find((r) => r.label === 'Unbilled time budget')).toMatchObject({
+    amount: '0.01',
+    amountNpr: '0.02',
+    status: 'planned',
+  });
+  expect(
+    after
+      .filter((r) => r.status !== 'cancelled')
+      .reduce((sum, r) => sum.plus(r.amountNpr), new Dec(0))
+      .toFixed(2),
+  ).toBe('80.10');
+  const last = after.find((r) => r.invoiceId === lastInvoiceId)!;
+  await drafting.discard(
+    lastInvoiceId,
+    { expectedVersion: (await invoiceRow(lastInvoiceId)).version, reason: 'Restore exact budget' },
+    key(),
+  );
+  const restored = await scheduleOf(orderId);
+  expect(restored.find((r) => r.label === 'Unbilled time budget')).toMatchObject({
+    amount: '10.02',
+    amountNpr: new Dec(last.amountNpr).plus('0.02').toFixed(2),
+    status: 'planned',
+  });
+  expect(
+    restored
+      .filter((r) => r.status !== 'cancelled')
+      .reduce((sum, r) => sum.plus(r.amountNpr), new Dec(0))
+      .toFixed(2),
+  ).toBe('80.10');
+  await sumCheckHolds(orderId);
+});
+
+it('T19 fully credited time does not count against a reduction of the restored budget', async () => {
+  const { orderId } = await standardCase('25500.00');
+  const { invoiceId } = await fromTime(orderId);
+  await forceApproved(invoiceId);
+  await issueAs(invoiceId);
+  const lines = await db
+    .select()
+    .from(invoiceLines)
+    .where(eq(invoiceLines.invoiceId, invoiceId))
+    .orderBy(asc(invoiceLines.lineNo));
+  as(U.fin, 'finance');
+  const note = await notes.draftCreditNote(
+    {
+      originalInvoiceId: invoiceId,
+      reason: 'Billed in error',
+      lines: lines.map((l) => ({ originalLineNo: l.lineNo, quantity: l.quantity })),
+    },
+    key(),
+  );
+  await forceApproved(note.invoice.id);
+  await issueAs(note.invoice.id, U.fin2);
+  const actor = systemActor('c23-cr-reduce');
+  const result = await withTx(db, scopeA, actor, (tx) =>
+    salesOrders.applyChangeRequestAmendment(tx, scopeA, actor, {
+      salesOrderId: orderId,
+      changeRequestId: randomUUID(),
+      priceDelta: '-1000.00',
+      priceDeltaNpr: '-1000.00',
+      label: 'Reduce budget',
+    }),
+  );
+  expect(result).toMatchObject({ mode: 'reduced_planned_lines' });
+  expect((await scheduleOf(orderId)).find((r) => r.label === 'Unbilled time budget')).toMatchObject(
+    { amount: '27685.00', status: 'planned' },
+  );
+  await sumCheckHolds(orderId);
+});
+
+it('T20 a selection whose total rounds to zero creates no draw-down', async () => {
+  const orderId = await tmOrder();
+  const person = await newStaff();
+  const projectId = await projectFor(orderId, [person]);
+  const rateId = await cardRate(person, '0.01');
+  await approvedEntry({
+    projectId,
+    userId: person,
+    rateId,
+    workDate: PERIOD_END,
+    hours: '0.01',
+    billableRate: '0.01',
+  });
+  expect(await refusalOf(fromTime(orderId))).toMatchObject({ code: 'no_billable_time' });
+  expect(await scheduleOf(orderId)).toHaveLength(1);
 });
