@@ -1,17 +1,8 @@
 // The seam StockLedgerService uses for serial-tracked units (P7). S24 binds the real register; until then the
 // default adapter refuses every call with 409 serial_not_available.
-import type { Actor, DbTransaction, TxScope } from '../../../platform/db/tx';
+import type { StockSerialStatus } from '@bos/contracts';
 
-/** Local copy of the serial statuses until S24 exports StockSerialStatus from @bos/contracts. */
-type StockSerialStatus =
-  | 'in_stock'
-  | 'reserved'
-  | 'delivered'
-  | 'issued'
-  | 'quarantine'
-  | 'scrapped'
-  | 'returned_to_vendor'
-  | 'removed';
+import type { Actor, DbTransaction, TxScope } from '../../../platform/db/tx';
 
 export const SERIAL_REGISTER_PORT = Symbol('INVENTORY_SERIAL_REGISTER_PORT');
 
@@ -61,6 +52,13 @@ export interface SerialUnit {
   serialNo: string;
   costNpr: string;
 }
+export interface SerialLockInput {
+  itemId: string;
+  serialIds: string[];
+  at: SerialPlace | null;
+  /** Operation-specific starting states, in addition to the general transition map. */
+  allowedStatuses?: readonly StockSerialStatus[];
+}
 export interface SerialRegisterPort {
   enter(
     tx: DbTransaction,
@@ -74,12 +72,12 @@ export interface SerialRegisterPort {
     actor: Actor,
     input: SerialChangeInput,
   ): Promise<SerialUnit[]>;
-  /** Locks the units (ascending id, FOR UPDATE) and returns them; every id must be a unit of `itemId` in this entity and, when `at` is given, sit at that location and batch (else 409 `serial_not_available`). Called by StockLedgerService before it posts, so the lock order stays balance, serial, cost. */
+  /** Locks the units (ascending id, FOR UPDATE) and returns them; every id must be a unit of `itemId` in this entity and, when `at` is given, sit at that location and batch (else 409 `serial_not_available`). An empty serial list locks the item for a fresh receipt. Called by StockLedgerService before it posts, so the lock order stays balance, serial, cost. */
   lockUnits(
     tx: DbTransaction,
     scope: TxScope,
     actor: Actor,
-    input: { itemId: string; serialIds: string[]; at: SerialPlace | null },
+    input: SerialLockInput,
   ): Promise<SerialUnit[]>;
   adjustCost(
     tx: DbTransaction,
