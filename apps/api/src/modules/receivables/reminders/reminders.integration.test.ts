@@ -464,4 +464,47 @@ describe('payment reminders sweep (C25)', () => {
     await sweeperAt(NOW).sweep();
     expect(await remindersOf(invoice)).toHaveLength(3);
   });
+  it('emails active portal users who may read invoices', async () => {
+    const { customer, invoice } = await fixture();
+    const other = await h.seedCustomer();
+    for (const [partyId, email] of [
+      [customer, 'Paul@Acme.test'],
+      [other, 'other@Acme.test'],
+    ] as const) {
+      await withTx(h.db, h.scopeA, system, async (tx) => {
+        const org = randomUUID(),
+          user = randomUUID();
+        await tx
+          .insert(idpOrgs)
+          .values({
+            id: org,
+            tenantId: h.tenantId,
+            zitadelOrgId: randomUUID(),
+            kind: 'customer',
+            partyId,
+            name: 'Acme portal',
+          });
+        await tx
+          .insert(users)
+          .values({
+            id: user,
+            tenantId: h.tenantId,
+            idpOrgId: org,
+            zitadelUserId: randomUUID(),
+            email,
+            displayName: 'Paul Portal',
+            status: 'active',
+          });
+        await tx
+          .insert(userRoles)
+          .values({ tenantId: h.tenantId, userId: user, roleKey: 'customer_user' });
+      });
+    }
+    await sweeperAt(NOW).sweep();
+    expect(await mailsTo('Paul@Acme.test')).toHaveLength(1);
+    expect(await mailsTo('other@Acme.test')).toHaveLength(0);
+    expect((await remindersOf(invoice))[2]?.recipients).toEqual([
+      { name: 'Paul Portal', emailMasked: 'P***@Acme.test' },
+    ]);
+  });
 });
