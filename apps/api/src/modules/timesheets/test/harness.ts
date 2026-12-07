@@ -46,6 +46,7 @@ import {
 import { ApprovalsAdminService } from '../../approvals/admin.service';
 import type { ApprovalEmailTemplate } from '../../approvals/ports';
 import { ApprovalsService } from '../../approvals/requests.service';
+import { ReportingLineService } from '../../employees/structure/reporting-line.service';
 import { CostRatesService } from '../cost-rates.service';
 import { TimesheetEntriesService } from '../timesheet-entries.service';
 import { TimesheetEntrySubject } from '../timesheet-entry.subject';
@@ -238,7 +239,14 @@ export async function setUp(connect: Connect): Promise<Harness> {
   );
   approvals.registerSubject(new TimesheetEntrySubject());
   const rates = new CostRatesService(db, audit, caller, () => NOW);
-  const entries = new TimesheetEntriesService(db, approvals, audit, caller, () => NOW);
+  const entries = new TimesheetEntriesService(
+    db,
+    approvals,
+    audit,
+    caller,
+    new ReportingLineService(),
+    () => NOW,
+  );
 
   return {
     testDb,

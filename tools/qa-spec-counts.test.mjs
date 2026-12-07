@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import {
   checkLists,
   decide,
+  filterCounts,
   parseSpecFiles,
   parseTotal,
   skipPattern,
@@ -34,6 +35,46 @@ test('a filter that matches no test in either suite fails', () => {
 test('a filter that matches in one suite only passes (the other step is meant to be empty)', () => {
   assert.equal(decide({ filter: 'p4/list-filters', wsTotal: 5, portalTotal: 0 }).ok, true);
   assert.equal(decide({ filter: 'journey-11', wsTotal: 0, portalTotal: 3 }).ok, true);
+});
+
+/**
+ * A stand-in for `pnpm exec playwright test --list`: `matches` maps an app folder to its matching test count. Like
+ * Playwright, it exits 1 ("No tests found") on a filter that matches nothing, unless --pass-with-no-tests is given.
+ */
+function fakePlaywright(matches) {
+  return (_cmd, args, { cwd }) => {
+    const n = matches[cwd.split('/').at(-1)];
+    if (n === 0 && !args.includes('--pass-with-no-tests')) {
+      throw Object.assign(new Error('Command failed: playwright test --list'), { status: 1 });
+    }
+    return `Listing tests:\nTotal: ${n} tests in ${n} files\n`;
+  };
+}
+
+const counts = (matches) =>
+  filterCounts(
+    { root: '/repo/', filter: 'some-spec', skip: 'x', repeat: 1 },
+    fakePlaywright(matches),
+  );
+
+test('a filter matching only workspace specs counts the portal as 0 and passes', () => {
+  const c = counts({ workspace: 4, portal: 0 });
+  assert.deepEqual([c.wsTotal, c.portalTotal, c.verdict.ok], [4, 0, true]);
+});
+
+test('a filter matching only portal specs counts the workspace as 0 and passes', () => {
+  const c = counts({ workspace: 0, portal: 2 });
+  assert.deepEqual([c.wsTotal, c.portalTotal, c.verdict.ok], [0, 2, true]);
+});
+
+test('a filter matching no test in either app fails instead of throwing', () => {
+  const c = counts({ workspace: 0, portal: 0 });
+  assert.deepEqual([c.wsTotal, c.portalTotal, c.verdict.ok], [0, 0, false]);
+});
+
+test('a filter matching tests in both apps passes', () => {
+  const c = counts({ workspace: 3, portal: 1 });
+  assert.deepEqual([c.wsTotal, c.portalTotal, c.verdict.ok], [3, 1, true]);
 });
 
 test('no filter never fails here', () => {

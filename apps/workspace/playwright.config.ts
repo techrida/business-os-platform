@@ -11,6 +11,7 @@ import { devCaLaunchArgs } from './e2e/helpers/dev-ca';
  *   session? Runs against the running stack (Caddy, ZITADEL, API, Workspace). The Workspace behind
  *   `BASE_URL` may be `next dev` or the prod-like `app` compose profile; both work.
  * - `p7`: the P7 specs under e2e/p7/<module>/. Same stack and same settings as `dev`.
+ * - `phone`, `tablet`: the phone pass (apps/workspace/e2e/p7/platform/phone-daily.spec.ts) at 390 and 834 px on a touch screen.
  * - `prod`: is the persona switcher absent from a production build, and is the signed-in shell's
  *   LCP under 1.5 s?
  *   - `BASE_URL` unset: Playwright starts `next start -p 3100` (build first). Enough for the 404
@@ -53,7 +54,12 @@ const startsProdServer = appOrigin === undefined && selected.includes('prod');
 
 // Pins are only needed for projects that are actually selected, so `e2e:prod` without the stack
 // (the CI job) never tries to reach ZITADEL.
-const wantsDev = selected.length === 0 || selected.includes('dev') || selected.includes('p7');
+const wantsDev =
+  selected.length === 0 ||
+  selected.includes('dev') ||
+  selected.includes('p7') ||
+  selected.includes('phone') ||
+  selected.includes('tablet');
 const wantsHttpsProd = selected.length === 0 || selected.includes('prod');
 const tlsOrigins = [
   ...(wantsDev ? [devBaseURL, authOrigin] : []),
@@ -130,7 +136,35 @@ export default defineConfig({
       // P7 specs: one folder per module, each spec makes its own records and runs in any order.
       name: 'p7',
       testMatch: ['p7/**/*.spec.ts'],
+      // The phone pass runs only at phone and tablet width (projects below).
+      testIgnore: ['p7/platform/phone-daily.spec.ts'],
       use: { ...common, baseURL: devBaseURL },
+    },
+    {
+      // Phone width on a touch screen (X-M02): the daily actions. Only the phone pass spec runs here.
+      name: 'phone',
+      testMatch: ['p7/platform/phone-daily.spec.ts'],
+      use: {
+        ...common,
+        baseURL: devBaseURL,
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 3,
+        isMobile: true,
+        hasTouch: true,
+      },
+    },
+    {
+      // Tablet width on a touch screen (X-M02).
+      name: 'tablet',
+      testMatch: ['p7/platform/phone-daily.spec.ts'],
+      use: {
+        ...common,
+        baseURL: devBaseURL,
+        viewport: { width: 834, height: 1112 },
+        deviceScaleFactor: 2,
+        isMobile: true,
+        hasTouch: true,
+      },
     },
     {
       // The shell's real CSS and components in a hermetic page; needs no stack.

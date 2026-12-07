@@ -408,6 +408,10 @@ export interface RecommendValues {
   rationale: string;
   /** Needed only when the RFQ has fewer quotations than the company's minimum. */
   fewerThanThreeReason: string;
+  /** S06: needed only when the purchase request is an emergency. */
+  emergencyVendorRationale: string;
+  /** S06: the form says the request is an emergency (hidden field `emergency` = `1`). */
+  emergency: boolean;
 }
 
 export function recommendValuesFromForm(form: FormData): RecommendValues {
@@ -415,6 +419,8 @@ export function recommendValuesFromForm(form: FormData): RecommendValues {
     vendorQuotationId: str(form, 'vendorQuotationId'),
     rationale: str(form, 'rationale'),
     fewerThanThreeReason: str(form, 'fewerThanThreeReason'),
+    emergencyVendorRationale: str(form, 'emergencyVendorRationale'),
+    emergency: str(form, 'emergency') === '1',
   };
 }
 
@@ -422,6 +428,8 @@ const RECOMMEND_WORDS: Record<string, string> = {
   vendorQuotationId: 'Choose the quotation you recommend.',
   rationale: 'Say why this quotation is the right one, in up to 2000 characters.',
   fewerThanThreeReason: 'The reason can be up to 1000 characters.',
+  emergencyVendorRationale:
+    'Say why this vendor was chosen for the emergency purchase, in up to 2000 characters.',
 };
 
 export type ParsedRecommend =
@@ -429,16 +437,29 @@ export type ParsedRecommend =
 
 export function parseRecommendValues(input: RecommendValues): ParsedRecommend {
   const reason = trim(input.fewerThanThreeReason);
+  const emergencyWhy = trim(input.emergencyVendorRationale);
   const parsed = RecommendQuotationBodySchema.safeParse({
     vendorQuotationId: trim(input.vendorQuotationId),
     rationale: trim(input.rationale),
     ...(reason !== '' ? { fewerThanThreeReason: reason } : {}),
+    ...(emergencyWhy !== '' ? { emergencyVendorRationale: emergencyWhy } : {}),
   });
-  if (parsed.success) return { ok: true, data: parsed.data };
+  if (parsed.success) {
+    if (input.emergency && emergencyWhy === '') {
+      return {
+        ok: false,
+        errors: { emergencyVendorRationale: RECOMMEND_WORDS.emergencyVendorRationale! },
+      };
+    }
+    return { ok: true, data: parsed.data };
+  }
   const errors: FieldErrors = {};
   for (const issue of parsed.error.issues) {
     const head = issue.path[0];
     if (typeof head === 'string') errors[head] ??= RECOMMEND_WORDS[head] ?? issue.message;
+  }
+  if (input.emergency && emergencyWhy === '') {
+    errors.emergencyVendorRationale ??= RECOMMEND_WORDS.emergencyVendorRationale!;
   }
   if (Object.keys(errors).length === 0) errors.form = 'Check the form and try again.';
   return { ok: false, errors };
