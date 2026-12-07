@@ -29,10 +29,13 @@ function viewer(grants: [Permission, AccessScope][], directReportCount = 0): Peo
 
 const ids = (tabs: readonly PeopleHubTab[]) => tabs.map((t) => t.id);
 
+/** The tabs whose pages have shipped; every other tab stays not ready. */
+const SHIPPED_TABS: readonly string[] = ['people.performance.cycles'];
+
 describe('People hub tabs', () => {
-  it('declares every tab not ready', () => {
+  it('declares every tab not ready, except the shipped ones', () => {
     for (const t of [...PEOPLE_HUB_TABS, ...ATTENDANCE_ADMIN_LINKS])
-      expect([t.id, t.ready]).toEqual([t.id, false]);
+      expect([t.id, t.ready]).toEqual([t.id, SHIPPED_TABS.includes(t.id)]);
   });
 
   it('gives every tab a unique id', () => {
@@ -78,7 +81,7 @@ describe('People hub tabs', () => {
   });
 
   it("peopleHubTabs keeps only the hub's tabs", () => {
-    // Every declared tab is not ready yet, so the hubs show nothing until their pages ship.
+    // No leave tab has shipped yet, so the leave hub shows nothing until its pages do.
     const all: [Permission, AccessScope][] = [
       ['leave.read', 'all'],
       ['attendance.read', 'all'],

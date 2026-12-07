@@ -182,7 +182,7 @@ export function BankForm({
         <Button type="submit" disabled={pending}>
           {pending ? 'Sending…' : 'Request change'}
         </Button>
-        <Link href="/vendor">Cancel</Link>
+        <Link href="/vendor/account">Cancel</Link>
       </div>
       <p className={quotation.liveStatus} role="status">
         {pending ? 'Sending your request' : ''}

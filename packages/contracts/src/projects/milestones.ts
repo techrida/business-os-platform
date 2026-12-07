@@ -88,16 +88,23 @@ export const MilestoneDtoSchema = z.strictObject({
 export type MilestoneDto = z.infer<typeof MilestoneDtoSchema>;
 
 /**
- * What the projects module hands SalesOrdersService.markBillableFromDelivery() (D-P5-06): the schedule line, the
- * signed evidence, and what triggered it. The sales-order side locks the order row and is idempotent on the key.
+ * What another module hands SalesOrdersService.markBillableFromDelivery() (D-P5-06; P7 C27): the schedule line, the
+ * signed evidence, and what triggered it. A project sign-off or waiver names its project and milestone. A plain order's
+ * delivery (`delivery_acknowledged`, Supply's dispatch) names neither, and only marks the order's `delivery` line.
+ * The sales-order side locks the order row and is idempotent on the key.
  */
 export const MarkBillableFromDeliverySchema = z
   .strictObject({
     salesOrderId: p5Id,
     scheduleLineSeq: z.number().int().min(1),
-    projectId: p5Id,
-    milestoneId: p5Id,
-    trigger: z.enum(['uat_sign_off', 'milestone_sign_off', 'waiver_approved']),
+    projectId: p5Id.nullable(),
+    milestoneId: p5Id.nullable(),
+    trigger: z.enum([
+      'uat_sign_off',
+      'milestone_sign_off',
+      'waiver_approved',
+      'delivery_acknowledged',
+    ]),
     /** The signed acceptance evidence (UAT sign-off, signed delivery note) or the approved waiver's request. */
     evidenceDocumentIds: z.array(p5Id),
     waiverApprovalRequestId: p5Id.nullable(),
@@ -110,5 +117,16 @@ export const MarkBillableFromDeliverySchema = z
   .refine((b) => b.trigger === 'waiver_approved' || b.evidenceDocumentIds.length > 0, {
     path: ['evidenceDocumentIds'],
     message: 'A sign-off needs its signed evidence',
-  });
+  })
+  .refine(
+    (b) =>
+      b.trigger === 'delivery_acknowledged'
+        ? b.projectId === null && b.milestoneId === null
+        : b.projectId !== null && b.milestoneId !== null,
+    {
+      path: ['projectId'],
+      message:
+        'A delivery acknowledgement names no project or milestone; every other trigger names both',
+    },
+  );
 export type MarkBillableFromDelivery = z.infer<typeof MarkBillableFromDeliverySchema>;

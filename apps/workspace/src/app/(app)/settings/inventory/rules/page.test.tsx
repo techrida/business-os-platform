@@ -139,7 +139,7 @@ describe('saving the Stock rules', () => {
     expect(admin.putSetting).toHaveBeenCalledWith(expect.anything(), BLIND, false, 2);
   });
 
-  it('lets this page write only its two keys, and no page write the vendor switches', () => {
+  it('lets this page write only its two keys, and only the outbound messages page write the vendor switches', () => {
     const cardKeys = CARD_KEYS as Readonly<Record<string, readonly string[]>>;
     expect(cardKeys['inventory-rules']).toEqual([AMOUNT, BLIND]);
     expect(cardKeys.purchasing).toEqual(
@@ -150,7 +150,8 @@ describe('saving the Stock rules', () => {
         'procurement.po_ack_reminder_days',
       ]),
     );
-    for (const keys of Object.values(cardKeys)) {
+    for (const [section, keys] of Object.entries(cardKeys)) {
+      if (section === 'outbound-messages') continue;
       expect(keys).not.toContain('outbound.vendor_emails');
       expect(keys).not.toContain('outbound.vendor_payment_status');
     }

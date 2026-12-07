@@ -29,3 +29,12 @@ export const LineClassificationDto = {
   hsCode: z.string().nullish().default(null),
   hsDescription: z.string().nullish().default(null),
 };
+
+/**
+ * How a sales order (and the quotation it comes from) is billed, P7 C22: fixed schedule slices, approved hours
+ * (`time_material`, capped by the order total) or every period (`recurring`, C21). Declared here, not in sales.ts:
+ * quotations.ts needs it and sales.ts imports quotations.ts, so sales.ts would be a load cycle.
+ */
+export const SALES_ORDER_BILLING_MODES = ['schedule', 'time_material', 'recurring'] as const;
+export const SalesOrderBillingModeSchema = z.enum(SALES_ORDER_BILLING_MODES);
+export type SalesOrderBillingMode = z.infer<typeof SalesOrderBillingModeSchema>;

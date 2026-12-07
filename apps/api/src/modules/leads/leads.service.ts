@@ -135,7 +135,7 @@ const byName = (a: LeadOwnerOption, b: LeadOwnerOption): number =>
  * Searchable text of a lead: what the table shows plus what a salesperson types from an inbound email or call. Every
  * number of the lead is in `phones_search` (lead-phones.ts), so a call from its second number finds it too.
  */
-const SEARCH_COLUMNS = [
+export const SEARCH_COLUMNS = [
   leads.title,
   leads.number,
   leads.companyName,

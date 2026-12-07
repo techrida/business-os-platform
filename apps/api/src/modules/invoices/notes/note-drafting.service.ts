@@ -38,7 +38,7 @@ import { withIdempotency } from '../../../platform/db/idempotency';
 import { withTx, type Actor, type TxScope } from '../../../platform/db/tx';
 import { LedgerService } from '../../ledger/ledger.service';
 import { loadTaxCodePeriods } from '../../quotations/pricing/tax-codes.resolver';
-import { InvoiceDraftingService } from '../invoice-drafting.service';
+import { assertCatalogItemsExist, InvoiceDraftingService } from '../invoice-drafting.service';
 import {
   priceInvoice,
   type InvoiceColumns,
@@ -332,7 +332,7 @@ export function priceCreditNote(
     const discountAlloc = Dec.min(nonNegative(discount), gross);
     return {
       lineNo: i + 1,
-      catalogItemId: null,
+      catalogItemId: src.catalogItemId,
       description: src.description,
       supplyKind: src.supplyKind,
       hsCode: src.hsCode,
@@ -629,6 +629,7 @@ export class NoteDraftingService {
   ): Promise<string> {
     if (original.customerPartyId === null)
       throw new Error(`invoice ${original.id} has no customer`);
+    await assertCatalogItemsExist(tx, scope, priced.lines);
     const owned = { tenantId: scope.tenantId, organizationId: scope.organizationId };
     const [row] = await tx
       .insert(invoices)
@@ -650,7 +651,7 @@ export class NoteDraftingService {
     const invoiceId = row!.id;
     const lines: readonly (PricedInvoiceLine & { originalLineId?: string })[] = priced.lines;
     await tx.insert(invoiceLines).values(
-      lines.map(({ catalogItemId: _catalogItemId, originalLineId, ...line }) => ({
+      lines.map(({ originalLineId, ...line }) => ({
         ...owned,
         invoiceId,
         ...line,

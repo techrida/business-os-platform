@@ -25,6 +25,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { checkAudit } from './check-audit.js';
 import { checkTenancy, describeViolations } from './check-tenancy.js';
 import {
+  createCompanyBankAccount,
   createCostCenter,
   createDepartment,
   createParty,
@@ -617,6 +618,7 @@ describe('payment_request_lines', () => {
        RETURNING id`,
       [scope.tenantId, vendorId, scope.userId, scope.otherUserId, evidence],
     );
+    const { id: payingAccountId } = await createCompanyBankAccount(app, scope);
     const seq = nextSeq();
     const requestId = await insertReturningId(
       scope.organizationId,
@@ -630,7 +632,7 @@ describe('payment_request_lines', () => {
         `PAY-${seq}`,
         seq,
         vendorId,
-        randomUUID(),
+        payingAccountId,
         bankId,
         scope.userId,
       ],

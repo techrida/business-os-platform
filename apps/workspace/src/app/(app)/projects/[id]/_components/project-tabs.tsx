@@ -11,9 +11,10 @@ const tabs = [
   ['UAT', '/uat'],
   ['Closure', '/closure'],
 ] as const;
-export function ProjectTabs({ id }: { id: string }) {
+export function ProjectTabs({ id, showBillingRates }: { id: string; showBillingRates: boolean }) {
   const pathname = usePathname();
-  const items = tabs.map(([label, suffix]) => ({ label, href: `/projects/${id}${suffix}` }));
+  const shown = showBillingRates ? [...tabs, ['Billing rates', '/billing-rates'] as const] : tabs;
+  const items = shown.map(([label, suffix]) => ({ label, href: `/projects/${id}${suffix}` }));
   const active = [...items]
     .reverse()
     .find(

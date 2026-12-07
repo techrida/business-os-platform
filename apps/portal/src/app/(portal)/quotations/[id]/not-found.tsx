@@ -15,7 +15,7 @@ export default function QuotationNotFound() {
       <EmptyState
         title="We could not find that quotation"
         icon="file-text"
-        action={<LinkButton href="/">Your quotations</LinkButton>}
+        action={<LinkButton href="/quotations">Your quotations</LinkButton>}
       >
         Check the link you followed, or open your quotations to find it.
       </EmptyState>

@@ -205,9 +205,9 @@ describe('sections and paths', () => {
     expect(firstAllowedInGroup('organisation', (p) => p === 'approvals.groups.write')?.href).toBe(
       '/settings/workflows',
     );
-    expect(
-      firstAllowedInGroup('organisation', (p) => p === 'admin.settings.write'),
-    ).toBeUndefined();
+    expect(firstAllowedInGroup('organisation', (p) => p === 'admin.settings.write')?.href).toBe(
+      '/settings/outbound-messages',
+    );
     expect(firstAllowedInGroup('organisation', undefined)).toBeUndefined();
     expect(settingsGroup('organisation').href).toBe('/settings/organisation');
   });
