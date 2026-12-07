@@ -2,6 +2,7 @@
 // line-manager answer, the structure chart and the gaps list. It never writes: a department mismatch is shown, never
 // applied (lead default PPL-L15). It does not inject EmployeesService (EmployeesService injects this class).
 import {
+  LINE_MANAGER_FACT,
   PEOPLE_GAP_KINDS,
   type EmployeeRefDto,
   type LineManagerDto,
@@ -10,6 +11,7 @@ import {
   type PeopleGapsDto,
   type StructureDto,
   type StructureNodeDto,
+  WorkflowSpecSchema,
 } from '@bos/contracts';
 import {
   departments,
@@ -20,6 +22,8 @@ import {
   scoped,
   userEntities,
   users,
+  workflowDefinitions,
+  workflowVersions,
 } from '@bos/db';
 import { kathmanduDateString } from '@bos/locale';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
@@ -32,6 +36,7 @@ import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../../pl
 import { EmployeesCaller } from '../employees.caller';
 import type { Principal } from '../../../platform/authz/principal';
 import { displayNameOf, employeeResource } from '../employees.rules';
+import { TIMESHEET_ENTRY_DOCUMENT_TYPE } from '../../access-settings/access-catalogue';
 import { employeeRefFor } from './employee-ref';
 import { ReportingLineService } from './reporting-line.service';
 
@@ -380,7 +385,7 @@ export class StructureReadService {
             rows: live.filter((r) => r.loginStatus === 'inactive' && r.lockReason === null),
             detail: () => 'The login is deactivated',
           },
-          // Filled by H08 once its timesheet route seed exists.
+          // Not about a person: H08 adds its one entity-level row after the loop below.
           timesheet_route_edited: { rows: [], detail: () => '' },
         };
 
@@ -394,10 +399,41 @@ export class StructureReadService {
               detail: block.detail(r),
             });
         }
+        if (await this.timesheetRouteEdited(tx, scope))
+          gaps.push({
+            kind: 'timesheet_route_edited',
+            employee: null,
+            detail: 'The timesheet route was edited by hand',
+          });
         return { gaps };
       },
       READ_ONLY,
     );
+  }
+
+  /**
+   * True when stage 1 of the entity's current published timesheet route is not the reporting line (fact_user on
+   * lineManagerUserId): the route was edited by hand (H08, migration 0415). A route with no current version, or one
+   * that does not parse, is no gap; a change only to reasons, fallback roles or the SLA is none either.
+   */
+  private async timesheetRouteEdited(tx: DbTransaction, scope: TxScope): Promise<boolean> {
+    const [row] = await tx
+      .select({ spec: workflowVersions.spec, status: workflowVersions.status })
+      .from(workflowDefinitions)
+      .innerJoin(workflowVersions, eq(workflowVersions.id, workflowDefinitions.currentVersionId))
+      .where(
+        and(
+          eq(workflowDefinitions.tenantId, scope.tenantId),
+          eq(workflowDefinitions.organizationId, scope.organizationId),
+          eq(workflowDefinitions.documentType, TIMESHEET_ENTRY_DOCUMENT_TYPE),
+        ),
+      )
+      .limit(1);
+    if (row === undefined || row.status !== 'published') return false;
+    const parsed = WorkflowSpecSchema.safeParse(row.spec);
+    if (!parsed.success) return false;
+    const stage1 = parsed.data.steps.find((step) => step.id === 'line_manager');
+    return stage1?.kind !== 'fact_user' || stage1.fact !== LINE_MANAGER_FACT;
   }
 
   private refColumns() {

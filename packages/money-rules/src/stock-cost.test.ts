@@ -83,4 +83,11 @@ describe('splitByCoverage', () => {
     expect(moneyToString(split.toStockNpr)).toBe('4999999999999999.99');
     expect(moneyToString(split.toPpvNpr)).toBe('0.01');
   });
+
+  it('refuses a billed quantity of zero or below', () => {
+    expect(() => splitByCoverage(new Dec('10.00'), new Dec(0), new Dec(0))).toThrow(
+      'The billed quantity must be above zero.',
+    );
+    expect(() => splitByCoverage(new Dec('10.00'), new Dec(-1), new Dec(0))).toThrow(RangeError);
+  });
 });

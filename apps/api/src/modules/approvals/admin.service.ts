@@ -3,6 +3,7 @@
 // as a draft, publishing freezes it (the DB trigger refuses later edits), and a new version affects
 // only requests submitted after it is published, because each request keeps its own version id.
 import {
+  LINE_MANAGER_FACT,
   MEMO_APPROVER_DOCUMENT_TYPE,
   WorkflowWriteSpecSchema,
   type WorkflowSaveWarning,
@@ -895,28 +896,35 @@ function parseSpec(input: unknown): WorkflowSpec {
 }
 
 /**
- * The timesheet entry workflow (D-P5-11) is the line manager, then the Project Manager, two different people, and
- * the timesheet module records each stage by those step ids (onStepDecided). So it has exactly the steps
- * `line_manager` (department_head) and `project_manager` (fact_user on projectManagerUserId), in that order, each
- * with fallback roles, distinctApprovers on and no rules. Reasons, fallback roles and the SLA stay editable.
+ * The timesheet entry workflow (D-P5-11, P7 H08) is the line manager, then the Project Manager, two different people,
+ * and the timesheet module records each stage by those step ids (onStepDecided). So it has exactly the steps
+ * `line_manager` and `project_manager`, in that order, each with fallback roles, distinctApprovers on and no rules.
+ * `line_manager` is the department head (version 1) or the person the lineManagerUserId fact names (version 2, the
+ * reporting line). `project_manager` is fact_user on projectManagerUserId. Reasons, fallback roles and the SLA stay
+ * editable.
  */
 function assertTimesheetEntryShape(spec: WorkflowSpec): void {
   if (spec.documentType !== TIMESHEET_ENTRY_DOCUMENT_TYPE) return;
   const [line, pm] = spec.steps;
+  const lineOk =
+    line?.id === 'line_manager' &&
+    !!line.fallbackRoles?.length &&
+    (line.kind === 'department_head' ||
+      (line.kind === 'fact_user' && line.fact === LINE_MANAGER_FACT));
+  const pmOk =
+    pm?.id === 'project_manager' &&
+    pm.kind === 'fact_user' &&
+    pm.fact === 'projectManagerUserId' &&
+    !!pm.fallbackRoles?.length;
   if (
     spec.steps.length !== 2 ||
     spec.rules.length !== 0 ||
     !spec.distinctApprovers ||
-    line?.id !== 'line_manager' ||
-    line.kind !== 'department_head' ||
-    !line.fallbackRoles?.length ||
-    pm?.id !== 'project_manager' ||
-    pm.kind !== 'fact_user' ||
-    pm.fact !== 'projectManagerUserId' ||
-    !pm.fallbackRoles?.length
+    !lineOk ||
+    !pmOk
   ) {
     throw new BadRequestException(
-      'The timesheet entry workflow has exactly two steps, line_manager (department_head) then project_manager (fact_user on projectManagerUserId), each with fallbackRoles, distinctApprovers on and no rules.',
+      'The timesheet entry workflow has exactly two steps, line_manager (the department head, or a person named by the lineManagerUserId fact) then project_manager (fact_user on projectManagerUserId), each with fallbackRoles, distinctApprovers on and no rules.',
     );
   }
 }
