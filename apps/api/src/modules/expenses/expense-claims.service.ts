@@ -450,7 +450,6 @@ export class ExpenseClaimsService {
           overPolicy: result.overPolicy,
           updatedAt: new Date(),
         });
-        const where = s.where(expenseClaimLines, eq(expenseClaimLines.claimId, id));
         // Explicitly remove receipt links before removed lines (FK cascade also covers them).
         await tx.delete(expenseClaimReceipts).where(
           s.where(
@@ -463,12 +462,20 @@ export class ExpenseClaimsService {
         );
         await tx
           .delete(expenseClaimLines)
-          .where(and(where, keep.size ? notInArray(expenseClaimLines.id, [...keep]) : undefined));
+          .where(
+            s.where(
+              expenseClaimLines,
+              and(
+                eq(expenseClaimLines.claimId, id),
+                keep.size ? notInArray(expenseClaimLines.id, [...keep]) : undefined,
+              ),
+            ),
+          );
         if (keep.size)
           await tx
             .update(expenseClaimLines)
             .set({ lineNo: sql`${expenseClaimLines.lineNo}+1000` })
-            .where(where);
+            .where(s.where(expenseClaimLines, eq(expenseClaimLines.claimId, id)));
         for (const line of converted) {
           const data = {
             ...line.data,

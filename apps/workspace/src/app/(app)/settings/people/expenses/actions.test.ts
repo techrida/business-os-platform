@@ -124,7 +124,16 @@ describe('expense setup actions', () => {
         form({ management, founder, managementVersion: '1', founderVersion: '1' }),
       );
       expect(result.status).toBe('error');
-      expect(api.putSetting.mock.calls.map((call) => call[1])).toEqual(keys);
+      expect(api.putSetting).toHaveBeenCalledTimes(2);
+      for (const [index, key] of keys.entries()) {
+        expect(api.putSetting).toHaveBeenNthCalledWith(
+          index + 1,
+          session,
+          key,
+          key === 'expense.band.management_npr' ? management : founder,
+          1,
+        );
+      }
     },
   );
 
