@@ -47,6 +47,7 @@ interface Opened {
   order: OrderRow;
   row: TaxRow;
   taxCode: TaxCode;
+  taxPeriodIds: string[];
   lines: LineRow[];
   lockedIds: ReadonlySet<string>;
 }
@@ -125,7 +126,7 @@ async function open(
       scoped(scope).where(billingScheduleLines, eq(billingScheduleLines.salesOrderId, orderId)),
     )
     .orderBy(asc(billingScheduleLines.seq));
-  return { order, row, taxCode, lines, lockedIds };
+  return { order, row, taxCode, taxPeriodIds: periods.map((p) => p.id), lines, lockedIds };
 }
 
 /** The tax summary row and the order's money columns after the move, the order under its version. */
@@ -256,7 +257,7 @@ export async function cancelRecurrenceLines(
       'Ending would leave nothing on the order; cancel the order instead.',
     );
   }
-  const billed = await billedOnCode(tx, scope, order.id, row.taxCodeId);
+  const billed = await billedOnCode(tx, scope, order.id, opened.taxPeriodIds);
   const baseLeft = new Dec(row.base).minus(billed.base);
   const taxLeft = new Dec(row.tax).minus(billed.tax);
   const unbilledRetained = retained.minus(billed.base).minus(billed.tax);
