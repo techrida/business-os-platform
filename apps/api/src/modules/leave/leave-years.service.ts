@@ -127,13 +127,15 @@ export class LeaveYearsService {
     let written = 0;
     for (const row of ended) {
       const next = await this.findYear(tx, scope, addDays(row.endDate, 1));
-      // Stop at the oldest blocked year: later years must not close before it.
+      // Close a contiguous chain in order; a gap must not block an unrelated chain.
+      const previous = await this.findYear(tx, scope, addDays(row.startDate, -1));
       if (
+        previous?.status === 'open' ||
         next === null ||
         next.status !== 'open' ||
         (await this.finalAccrualOutstanding(tx, scope, row))
       )
-        break;
+        continue;
       written += await this.expireCarried(tx, scope, row.endDate, row.id);
       written += await this.closeOne(tx, scope, row, next, null);
       await tx
@@ -303,17 +305,8 @@ export class LeaveYearsService {
           throw conflict(
             'Open the next leave year first, so unused days have a year to carry into.',
           );
-        const [earlier] = await tx
-          .select({ id: leaveYears.id })
-          .from(leaveYears)
-          .where(
-            scoped(scope).where(
-              leaveYears,
-              and(eq(leaveYears.status, 'open'), lt(leaveYears.startDate, row.startDate)),
-            ),
-          )
-          .limit(1);
-        if (earlier !== undefined) throw conflict('Close the earlier leave years first.');
+        const previous = await this.findYear(tx, scope, addDays(row.startDate, -1));
+        if (previous?.status === 'open') throw conflict('Close the preceding leave year first.');
         if (await this.finalAccrualOutstanding(tx, scope, row))
           throw conflict('Complete the final monthly accrual before closing this leave year.');
         await this.expireCarried(tx, scope, row.endDate, row.id);

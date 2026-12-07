@@ -20,6 +20,9 @@ import type { LeaveConfigService } from './leave-config.service';
 import type { LeaveYearsService } from './leave-years.service';
 
 const logger = new Logger('LeaveDaily');
+// Both steps run for one entity/day in the same transaction. Record early carry/expiry
+// writes under the year-close step, not as accrual runs. Failed transactions leave no job detail.
+const earlyClosureWrites = new WeakMap<DbTransaction, number>();
 
 export function leaveAccrualStep(
   config: LeaveConfigService,
@@ -52,6 +55,7 @@ export function leaveAccrualStep(
     run: async (tx, scope, day) => {
       await config.ensureDefaultLeaveTypes(tx, scope);
       let runs = 0;
+      let closedWrites = 0;
 
       // Retry final monthly periods of ended open years first, even when that BS month is no longer the previous one.
       const ended = await tx
@@ -77,7 +81,7 @@ export function leaveAccrualStep(
         }
         // Settle carry before the successor's cap is calculated. The year-close step
         // still sweeps any remaining closures and due expiries.
-        await years.closeEnded(tx, scope, day);
+        closedWrites += await years.closeEnded(tx, scope, day);
       }
 
       // The BS month before `day`, unless already completed or attempted above.
@@ -104,6 +108,7 @@ export function leaveAccrualStep(
       )
         runs += await runInSavepoint(tx, scope, y.startDate, y.endDate);
 
+      earlyClosureWrites.set(tx, closedWrites);
       return runs;
     },
   };
@@ -113,7 +118,14 @@ export function leaveYearCloseStep(years: LeaveYearsService): PeopleDailyStep {
   return {
     key: 'leave.year_close',
     order: 60,
-    run: async (tx, scope, day) =>
-      (await years.closeEnded(tx, scope, day)) + (await years.expireCarried(tx, scope, day)),
+    run: async (tx, scope, day) => {
+      const early = earlyClosureWrites.get(tx) ?? 0;
+      earlyClosureWrites.delete(tx);
+      return (
+        early +
+        (await years.closeEnded(tx, scope, day)) +
+        (await years.expireCarried(tx, scope, day))
+      );
+    },
   };
 }
