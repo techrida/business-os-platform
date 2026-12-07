@@ -14,15 +14,20 @@ const VENDOR = 'Dev Vendor Co';
 
 /** Fills the quotation form for the one request line and saves it; the scanner must pass the file first. */
 async function recordQuotation(page: Page, unitPrice: string, filename: string) {
-  await page
-    .getByRole('group', { name: 'Quotation document' })
-    .locator('input[type="file"]')
-    .setInputFiles({
-      name: filename,
-      mimeType: 'application/pdf',
-      buffer: minimalPdf(`S03 ${filename}`),
-    });
-  await expect(page.getByText(filename)).toBeVisible({ timeout: 90_000 });
+  // The vendor picker starts empty, including when recording a revision.
+  const vendor = page.getByRole('combobox', { name: 'Vendor', exact: true });
+  await vendor.click();
+  await page.getByRole('option', { name: VENDOR, exact: true }).click();
+  await expect(vendor).toHaveValue(VENDOR);
+  const document = page.getByRole('group', { name: 'Quotation document' });
+  await document.locator('input[type="file"]').setInputFiles({
+    name: filename,
+    mimeType: 'application/pdf',
+    buffer: minimalPdf(`S03 ${filename}`),
+  });
+  // The progress message and its live announcement both contain the filename.
+  // Wait for the completed upload's file chip, not either progress message.
+  await expect(document.getByText(filename, { exact: true })).toBeVisible({ timeout: 90_000 });
   await page
     .getByLabel(/Unit price/)
     .first()
