@@ -257,6 +257,14 @@ export class LeaveYearsService {
     if (body.endDate <= body.startDate)
       throw badRequest('The last day must be after the first day.');
     try {
+      bsMonthOfDay(body.startDate);
+      bsMonthOfDay(body.endDate);
+    } catch (error) {
+      if (error instanceof RangeError)
+        throw badRequest('This date is outside the supported calendar.');
+      throw error;
+    }
+    try {
       return await withTx(this.db, scope, actor, async (tx) => {
         const basis = (await readSetting(tx, scope, 'people.leave.year_basis')).value;
         const [row] = await tx

@@ -3,6 +3,7 @@
 // back the entity's whole daily run.
 import { leaveYears, scoped } from '@bos/db';
 import { bsMonthOfDay, bsMonthRange } from '@bos/locale';
+import { addDays } from '@bos/people-rules';
 import { Logger } from '@nestjs/common';
 import { and, asc, eq, lt } from 'drizzle-orm';
 
@@ -64,12 +65,19 @@ export function leaveAccrualStep(
         )
         .orderBy(asc(leaveYears.startDate));
       const attempted = new Set<string>();
+      const predecessorOpen = async (year: { startDate: string }): Promise<boolean> =>
+        (await years.findYear(tx, scope, addDays(year.startDate, -1)))?.status === 'open';
       for (const year of ended) {
-        const period = finalMonthlyPeriod(year);
+        const current = await years.findYear(tx, scope, year.endDate);
+        if (current?.status !== 'open' || (await predecessorOpen(current))) continue;
+        const period = finalMonthlyPeriod(current);
         if (period !== null && (await monthlyAccrualOutstanding(tx, scope, config, period))) {
           attempted.add(period.end);
           runs += await runInSavepoint(tx, scope, period.start, period.end);
         }
+        // Settle carry before the successor's cap is calculated. The year-close step
+        // still sweeps any remaining closures and due expiries.
+        await years.closeEnded(tx, scope, day);
       }
 
       // The BS month before `day`, unless already completed or attempted above.
@@ -79,6 +87,7 @@ export function leaveAccrualStep(
       if (
         monthYear !== null &&
         monthYear.status === 'open' &&
+        !(await predecessorOpen(monthYear)) &&
         !attempted.has(prev.end) &&
         (await monthlyAccrualOutstanding(tx, scope, config, prev))
       )
@@ -89,6 +98,7 @@ export function leaveAccrualStep(
       if (
         y !== null &&
         y.status === 'open' &&
+        !(await predecessorOpen(y)) &&
         (await anyEarning(tx, scope, config, 'upfront_yearly', y.endDate)) &&
         !(await completed(tx, scope, y.startDate, y.endDate))
       )

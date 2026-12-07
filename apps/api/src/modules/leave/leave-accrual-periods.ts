@@ -51,15 +51,22 @@ export function finalMonthlyPeriod(year: {
   startDate: string;
   endDate: string;
 }): { start: string; end: string } | null {
-  const { bsYear, bsMonth } = bsMonthOfDay(year.endDate);
-  const month = bsMonthRange(bsYear, bsMonth);
-  const last =
-    month.end <= year.endDate
-      ? month
-      : bsMonth === 1
-        ? bsMonthRange(bsYear - 1, 12)
-        : bsMonthRange(bsYear, bsMonth - 1);
-  return last.end >= year.startDate ? last : null;
+  try {
+    const { bsYear, bsMonth } = bsMonthOfDay(year.endDate);
+    const month = bsMonthRange(bsYear, bsMonth);
+    const last =
+      month.end <= year.endDate
+        ? month
+        : bsMonth === 1
+          ? bsMonthRange(bsYear - 1, 12)
+          : bsMonthRange(bsYear, bsMonth - 1);
+    return last.end >= year.startDate ? last : null;
+  } catch (error) {
+    // Records saved before date validation may predate the supported BS calendar.
+    // No supported final monthly period exists for such a year.
+    if (error instanceof RangeError) return null;
+    throw error;
+  }
 }
 
 export async function monthlyAccrualOutstanding(
