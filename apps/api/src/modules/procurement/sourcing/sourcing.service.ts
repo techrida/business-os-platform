@@ -47,7 +47,7 @@ import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { AuditService } from '../../../platform/audit/audit.service';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { withIdempotency } from '../../../platform/db/idempotency';
-import { withTx, type TxScope } from '../../../platform/db/tx';
+import { READ_ONLY, withTx, type TxScope } from '../../../platform/db/tx';
 import { assertNotInfected } from '../../../platform/documents/documents.service';
 import { assertEvidenceDocument } from '../../../platform/documents/evidence-document';
 import { CurrencyEnabledService } from '../../../platform/settings/currency-enabled';
@@ -62,16 +62,19 @@ import { copySharedRequestFiles } from './rfq-attachments.service';
 import {
   DEFAULT_MIN_QUOTES,
   PR_COMMITMENT_DOCUMENT_TYPE,
+  QUOTE_EXEMPTION_ACTION,
   RFQ_AUDIT_ENTITY,
   RFQ_DEADLINE_PASSED,
   RFQ_DEADLINE_PASSED_MESSAGE,
   RFQ_SERIES,
   commitmentFactsOf,
+  emergencyRationaleMissing,
   extendDeadlineVerdict,
   isLateQuotation,
   poBandOf,
   quotationLineAmounts,
   quoteCountVerdict,
+  quoteExemption,
   sumMoney,
   type ConvertSubmissionBody,
   type CreateRfqBody,
@@ -115,6 +118,22 @@ export interface RfqDto {
   recommendedQuotationId: string | null;
   fewerThanThreeReason: string | null;
   recommendationRationale: string | null;
+  /** S06: the quote minimum applied when it was recommended; null before, and for RFQs recommended before S06. */
+  minQuotesApplied: number | null;
+  /** S06: the exemption amount that let fewer quotations through; null when it did not apply. */
+  quoteExemptionNpr: string | null;
+  /** S06: why this vendor was chosen for an emergency purchase request. */
+  emergencyVendorRationale: string | null;
+  /**
+   * S06: the three-quote exemption amount in force now (`procurement.min_quotes.exempt_below_npr`), for the
+   * recommend form's note. Only on `GET /v1/procurement/rfqs/:id`; absent from every other response.
+   */
+  quoteExemptBelowNpr?: string | null;
+  /**
+   * S06: whether the purchase request is an emergency, so the recommend form can ask for the vendor rationale
+   * without a purchase-request read. Only on `GET /v1/procurement/rfqs/:id`.
+   */
+  isEmergency?: boolean;
   commitmentApprovalRequestId: string | null;
   version: number;
 }
@@ -431,9 +450,13 @@ export class SourcingService {
 
   /** One RFQ with its invited vendors; 404 outside the acting entity. */
   async getRfq(id: string): Promise<RfqDto> {
-    const { scope } = this.caller.current();
+    const { scope, actor } = this.caller.current();
     const rfq = await this.findRfq(this.db, scope, id);
-    return this.toRfqDto(rfq, await this.invitedOf(this.db, scope, id));
+    return {
+      ...this.toRfqDto(rfq, await this.invitedOf(this.db, scope, id)),
+      quoteExemptBelowNpr: await this.exemptBelowNpr(scope),
+      isEmergency: await this.isEmergencyRequest(scope, actor, rfq.purchaseRequestId),
+    };
   }
 
   /**
@@ -903,6 +926,7 @@ export class SourcingService {
     const { scope, actor } = this.caller.current();
     const now = this.clock();
     const minQuotes = await this.minQuotes(scope);
+    const exemptBelowNpr = await this.exemptBelowNpr(scope);
     return withTx(this.db, scope, actor, async (tx) => {
       const done = await withIdempotency(
         tx,
@@ -914,7 +938,7 @@ export class SourcingService {
           }
           const pr = await this.prOf(tx, scope, rfq.purchaseRequestId);
           const quotes = await tx
-            .select({ id: vendorQuotations.id })
+            .select({ id: vendorQuotations.id, totalNpr: vendorQuotations.totalNpr })
             .from(vendorQuotations)
             .where(
               scoped(scope).where(
@@ -925,9 +949,27 @@ export class SourcingService {
           if (!quotes.some((q) => q.id === body.vendorQuotationId)) {
             throw badRequest('The recommended quotation is not one of this RFQ');
           }
-          const verdict = quoteCountVerdict({
+          const recommended = quotes.find((q) => q.id === body.vendorQuotationId)!;
+          if (
+            emergencyRationaleMissing({
+              isEmergency: pr.isEmergency,
+              emergencyVendorRationale: body.emergencyVendorRationale,
+            })
+          ) {
+            throw new UnprocessableEntityException({
+              code: 'emergency_rationale_required',
+              message: 'Say why this vendor was chosen for the emergency purchase',
+            });
+          }
+          const exemption = quoteExemption({
             count: quotes.length,
             minQuotes,
+            recommendedTotalNpr: recommended.totalNpr,
+            exemptBelowNpr,
+          });
+          const verdict = quoteCountVerdict({
+            count: quotes.length,
+            minQuotes: exemption.minQuotesApplied,
             fewerThanThreeReason: body.fewerThanThreeReason,
             isEmergency: pr.isEmergency,
             emergencyReason: pr.emergencyReason,
@@ -954,6 +996,9 @@ export class SourcingService {
               recommendedQuotationId: body.vendorQuotationId,
               recommendationRationale: body.rationale,
               fewerThanThreeReason: verdict.fewerThanThreeReason,
+              minQuotesApplied: exemption.minQuotesApplied,
+              quoteExemptionNpr: exemption.exemptionApplied ? exemptBelowNpr : null,
+              emergencyVendorRationale: body.emergencyVendorRationale ?? null,
               version: sql`${rfqs.version} + 1`,
               updatedAt: now,
             })
@@ -969,8 +1014,19 @@ export class SourcingService {
               recommendedQuotationId: body.vendorQuotationId,
               quoteCount: quotes.length,
               fewerThanThreeReason: verdict.fewerThanThreeReason,
+              minQuotesApplied: exemption.minQuotesApplied,
+              hasEmergencyVendorRationale: body.emergencyVendorRationale !== undefined,
             },
           });
+          if (exemption.exemptionApplied) {
+            await this.audit.record(tx, {
+              action: QUOTE_EXEMPTION_ACTION,
+              entityType: RFQ_AUDIT_ENTITY,
+              entityId: rfqId,
+              after: { minQuotesApplied: exemption.minQuotesApplied, quoteCount: quotes.length },
+              meta: { exemptionNpr: exemptBelowNpr },
+            });
+          }
           return {
             status: 200,
             response: this.toRfqDto(row!, await this.invitedOf(tx, scope, rfqId)),
@@ -1294,6 +1350,33 @@ export class SourcingService {
     return typeof value === 'number' ? value : DEFAULT_MIN_QUOTES;
   }
 
+  /** S06: whether the RFQ's purchase request is an emergency (a plain read; `prOf` locks the row). */
+  private async isEmergencyRequest(
+    scope: TxScope,
+    actor: Parameters<typeof withTx>[2],
+    purchaseRequestId: string,
+  ): Promise<boolean> {
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const [pr] = await tx
+          .select({ isEmergency: purchaseRequests.isEmergency })
+          .from(purchaseRequests)
+          .where(scoped(scope).where(purchaseRequests, eq(purchaseRequests.id, purchaseRequestId)));
+        return pr?.isEmergency === true;
+      },
+      READ_ONLY,
+    );
+  }
+
+  /** S06: `procurement.min_quotes.exempt_below_npr`, or null when unset or not a decimal string. */
+  private async exemptBelowNpr(scope: TxScope): Promise<string | null> {
+    const value = await this.settings.get(scope, 'procurement.min_quotes.exempt_below_npr');
+    return typeof value === 'string' ? value : null;
+  }
+
   private async findRfq(
     q: Pick<Db, 'select'>,
     scope: TxScope,
@@ -1391,6 +1474,9 @@ export class SourcingService {
       recommendedQuotationId: r.recommendedQuotationId,
       fewerThanThreeReason: r.fewerThanThreeReason,
       recommendationRationale: r.recommendationRationale,
+      minQuotesApplied: r.minQuotesApplied,
+      quoteExemptionNpr: r.quoteExemptionNpr,
+      emergencyVendorRationale: r.emergencyVendorRationale,
       commitmentApprovalRequestId: r.commitmentApprovalRequestId,
       version: r.version,
     };

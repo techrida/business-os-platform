@@ -6,7 +6,7 @@ import * as client from 'openid-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __resetEnvForTests } from '@/lib/env';
-import { __resetOidcForTests, __setOidcRedisForTests, beginLogin } from '@/lib/oidc';
+import { __resetOidcForTests, beginLogin } from '@/lib/oidc';
 import { __setRedisForTests, createSession } from '@/lib/session';
 
 import { GET as callbackGET } from './callback/route';
@@ -65,7 +65,6 @@ const ENV = {
   WORKSPACE_PUBLIC_URL: ORIGIN,
   API_INTERNAL_URL: 'http://api:3001',
   VALKEY_URL: 'redis://valkey.test:6379',
-  OIDC_STATE_VALKEY_URL: 'redis://valkey-oidc.test:6380',
   SESSION_ENC_KEY: Buffer.alloc(32, 9).toString('base64'),
   SESSION_ENC_KEY_ID: 'k1',
 };
@@ -105,7 +104,6 @@ beforeEach(async () => {
   __resetOidcForTests();
   redis = new RedisMock();
   await redis.flushall();
-  __setOidcRedisForTests(redis);
   __setRedisForTests(redis);
   vi.mocked(client.discovery).mockReset().mockResolvedValue(config);
   vi.mocked(client.authorizationCodeGrant).mockReset().mockResolvedValue(grant());
@@ -113,7 +111,6 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  __setOidcRedisForTests(undefined);
   __setRedisForTests(undefined);
   vi.unstubAllEnvs();
 });
@@ -169,7 +166,7 @@ describe('GET /auth/callback, raced and repeated', () => {
     expect(b.writes.get(SESSION_COOKIE)).toBe(sessionId);
     expect(b.writes.get(SIGNED_IN_COOKIE)).toBe('1');
     expect(await sessionRecords()).toHaveLength(1);
-    // The raw session id never sits in the login-state Valkey.
+    // The raw session id never sits in the claim or outcome keys.
     const stored = await Promise.all((await redis.keys('ws:oidc:*')).map((k) => redis.get(k)));
     expect(stored.join('\n')).not.toContain(sessionId);
   });

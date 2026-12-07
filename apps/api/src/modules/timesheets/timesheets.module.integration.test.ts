@@ -55,6 +55,8 @@ import { systemActor, withTx } from '../../platform/db/tx';
 import { ErrorBodyFilter } from '../../platform/tenancy/error-body.filter';
 import { ApprovalsModule } from '../approvals/approvals.module';
 import { ApprovalsService } from '../approvals/requests.service';
+import { EmployeesCoreModule } from '../employees/employees.core.module';
+import { ReportingLineService } from '../employees/structure/reporting-line.service';
 import { CostRatesService } from './cost-rates.service';
 import { newProject, requestVersion, setUp, submittedEntry, type Harness } from './test/harness';
 import { TimesheetEntriesService } from './timesheet-entries.service';
@@ -134,11 +136,20 @@ beforeAll(async () => {
   @Module({ providers: [{ provide: JwtVerifier, useValue: fakeVerifier }], exports: [JwtVerifier] })
   class TestAuthModule {}
 
+  // EmployeesCoreModule imports NotifyModule, which registers a queue: the line manager lookup is all that is used.
+  @Module({
+    providers: [{ provide: ReportingLineService, useValue: new ReportingLineService() }],
+    exports: [ReportingLineService],
+  })
+  class TestEmployeesCoreModule {}
+
   const moduleRef = await Test.createTestingModule({ imports: [TestDbModule, TimesheetsModule] })
     .overrideModule(ApprovalsModule)
     .useModule(TestApprovalsModule)
     .overrideModule(AuthModule)
     .useModule(TestAuthModule)
+    .overrideModule(EmployeesCoreModule)
+    .useModule(TestEmployeesCoreModule)
     .overrideProvider(TimesheetsCaller)
     .useValue(h.caller)
     .compile();

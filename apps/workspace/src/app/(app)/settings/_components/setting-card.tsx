@@ -11,7 +11,7 @@ import {
 import { useId, useRef, useState, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { Field, Input, Select, type FieldControlProps } from '@/components/ui/field';
+import { Field, Input, Select, Textarea, type FieldControlProps } from '@/components/ui/field';
 import { Icon } from '@/components/ui/icon';
 import { MemberPicker } from '@/components/ui/member-picker';
 import { DecimalInput, PercentInput } from '@/components/ui/number-input';
@@ -400,6 +400,23 @@ function Control({
               }
               autoComplete="off"
               spellCheck={false}
+              {...control}
+            />
+          )}
+        </Field>
+      );
+    }
+    case 'longtext': {
+      const textValue = value.kind === 'text' ? value.value : '';
+      return (
+        <Field label={spec.label} hint={spec.help} error={error}>
+          {(control) => (
+            <Textarea
+              name={`v:${spec.key}`}
+              value={textValue}
+              onChange={(e) => onChange({ kind: 'text', value: e.currentTarget.value })}
+              rows={8}
+              maxLength={10000}
               {...control}
             />
           )}

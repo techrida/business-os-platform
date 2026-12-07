@@ -221,12 +221,16 @@ export type CreatePurchaseRequestBody = z.infer<typeof CreatePurchaseRequestBody
 
 /**
  * Recommend one quotation. With fewer quotes than `procurement.min_quotes`, the service refuses unless
- * `fewerThanThreeReason` is present (AD13); the count lives in settings, so this schema cannot check it.
+ * `fewerThanThreeReason` is present (AD13) or the recommended total is at or below
+ * `procurement.min_quotes.exempt_below_npr` (S06). An emergency purchase request needs
+ * `emergencyVendorRationale` (S06, 422 `emergency_rationale_required`). The counts and amounts live in
+ * settings, so this schema cannot check them.
  */
 export const RecommendQuotationBodySchema = z.strictObject({
   vendorQuotationId: z.guid(),
   rationale: text(2000),
   fewerThanThreeReason: text(1000).optional(),
+  emergencyVendorRationale: text(2000).optional(),
 });
 export type RecommendQuotationBody = z.infer<typeof RecommendQuotationBodySchema>;
 

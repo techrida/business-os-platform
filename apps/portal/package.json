@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@bos/contracts": "workspace:*",
+    "@bos/bff-core": "workspace:*",
     "@bos/locale": "workspace:*",
     "@bos/pdf-viewer": "workspace:*",
     "@fontsource-variable/outfit": "catalog:",
