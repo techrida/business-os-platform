@@ -26,6 +26,7 @@ export function BillTimeDialog({
   today: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [firstKey, setFirstKey] = useState('');
   const [periodEnd, setPeriodEnd] = useState(today);
   const [data, setData] = useState<BillableTimeDto>();
   const [loadError, setLoadError] = useState<string>();
@@ -82,7 +83,12 @@ export function BillTimeDialog({
   const shortBy = submittedSelection === selection ? state.shortBy : undefined;
   const over = shortBy ?? (remaining?.lt(0) ? remaining.abs().toFixed(2) : undefined);
   const blocked =
-    loading || pending || selectedCount === 0 || over !== undefined || excluded.size > 500;
+    loading ||
+    pending ||
+    !firstKey ||
+    selectedCount === 0 ||
+    over !== undefined ||
+    excluded.size > 500;
   return (
     <Dialog
       title="Bill time"
@@ -91,7 +97,10 @@ export function BillTimeDialog({
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (next) load(periodEnd);
+        if (next) {
+          if (!firstKey) setFirstKey(crypto.randomUUID());
+          load(periodEnd);
+        }
       }}
       trigger={<Button variant="secondary">Bill time</Button>}
       locked={pending}
@@ -117,7 +126,7 @@ export function BillTimeDialog({
         className={styles.form}
       >
         <input type="hidden" name="salesOrderId" value={salesOrderId} />
-        <input type="hidden" name="idempotencyKey" value={state.key} />
+        <input type="hidden" name="idempotencyKey" value={state.key || firstKey} />
         {[...excluded].map((id) => (
           <input key={id} type="hidden" name="excludedEntryIds" value={id} />
         ))}
