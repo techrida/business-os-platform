@@ -286,7 +286,7 @@ describe('restore and Try it (X-W03)', () => {
       version: 0,
       publishedVersion: null,
       facts: {},
-    } as never);
+    });
     expect(result).toEqual({ ok: false, message: 'Check the values and try again.' });
     expect(kernel.previewRoute).not.toHaveBeenCalled();
   });
