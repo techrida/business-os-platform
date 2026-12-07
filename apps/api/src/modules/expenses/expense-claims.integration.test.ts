@@ -419,8 +419,8 @@ describe('expense claims', () => {
       claims.putLines(submitted.id, { expectedVersion: submitted.version, lines: [] }),
       claims.submit(submitted.id, { expectedVersion: submitted.version }, randomUUID()),
     ];
-    for (const attempt of attempts) {
-      const r = await refusal(attempt);
+    const results = await Promise.all(attempts.map(refusal));
+    for (const r of results) {
       expect(r.status).toBe(409);
       expect(codeOf(r)).toBe('expense_claim_not_editable');
     }
