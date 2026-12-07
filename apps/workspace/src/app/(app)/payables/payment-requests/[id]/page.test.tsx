@@ -57,7 +57,7 @@ vi.mock('@/lib/api-payables', () => ({
     cancelReason: null,
     lines: [{ id: 'line-id', lineNo: 1, openItemId: 'open-item-id', amount: '100.00' }],
     vendorName: 'Himal Supplies Pvt Ltd',
-    can: { readVendor: true, manageRequest: true },
+    can: { readVendor: true, manageRequest: true, closeShort: true },
   }),
 }));
 

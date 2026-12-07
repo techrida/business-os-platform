@@ -125,7 +125,10 @@ export default async function PaymentRequestPage({ params }: { params: Promise<{
       />
     ) : null;
   const closeShortDialog =
-    request.status === 'partially_paid' && mayConfirm && payouts !== null ? (
+    request.status === 'partially_paid' &&
+    mayConfirm &&
+    request.can.closeShort &&
+    payouts !== null ? (
       <CloseShortDialog
         key={`${id}:${request.version}`}
         requestId={id}

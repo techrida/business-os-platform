@@ -150,7 +150,7 @@ export interface PaymentRequestDetailDto extends PaymentRequestDto {
   /** The vendor's legal name, and nothing else of the vendor record. */
   vendorName: string | null;
   /** Live record-level reach: reading through a payout grant does not confer request-write access. */
-  can: { readVendor: boolean; manageRequest: boolean };
+  can: { readVendor: boolean; manageRequest: boolean; closeShort: boolean };
 }
 
 export interface PaymentRequestItemDto {
@@ -478,6 +478,10 @@ export class PaymentRequestsService {
           principal.orgKind === 'staff' &&
           can(principal, 'vendor.read', vendorRef(vendor, principal)).allowed,
         manageRequest: can(principal, 'payables.payment.request', {
+          ...scope,
+          ownerUserId: dto.requestedBy,
+        }).allowed,
+        closeShort: can(principal, 'payables.payout.confirm', {
           ...scope,
           ownerUserId: dto.requestedBy,
         }).allowed,

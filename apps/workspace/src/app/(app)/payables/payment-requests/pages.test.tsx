@@ -106,7 +106,7 @@ const record = {
   version: 1,
   lines: [{ id, lineNo: 1, openItemId: id, amount: '111500.00' }],
   vendorName: 'Himal Supplies',
-  can: { readVendor: true, manageRequest: true },
+  can: { readVendor: true, manageRequest: true, closeShort: true },
 };
 
 beforeEach(() => {
