@@ -9,6 +9,7 @@
 # Allowed (a caller outside the platform needs these):
 #   /v1/hooks/postal     Postal bounce webhook
 #   /v1/hooks/zitadel    ZITADEL actions webhook
+#   POST /v1/integrations/inbound/:adapterKey/:connectionId    signed integration webhook
 #   /v1/public/*         anonymous logo paths
 #   /v1/files/*          signed file links in emails
 #   /health/live         external uptime probe (/health/ready stays internal)
@@ -16,7 +17,13 @@
 #
 # Caddy matches on the cleaned path (dot segments and doubled slashes resolved), so /v1/public/../me is judged as
 # /v1/me and refused.
-@api_denied not path /v1/hooks/postal /v1/hooks/zitadel /v1/public/* /v1/files/* /health/live
+@api_denied {
+	not path /v1/hooks/postal /v1/hooks/zitadel /v1/public/* /v1/files/* /health/live
+	not {
+		method POST
+		path_regexp ^/v1/integrations/inbound/[a-z][a-z0-9_]{0,63}/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$
+	}
+}
 handle @api_denied {
 	respond 404
 }

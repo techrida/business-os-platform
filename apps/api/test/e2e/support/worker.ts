@@ -32,14 +32,14 @@ export async function startWorker(): Promise<TestWorker> {
 /** Runs `fn` once per tenant, each time inside that tenant's scope, as a sweep job does. Fails when any tenant failed. */
 export async function inEveryTenant<T>(
   app: INestApplicationContext,
-  fn: () => Promise<T>,
+  fn: (tenantId: string) => Promise<T>,
 ): Promise<T[]> {
   // Dynamic for the same reason as WorkerModule above: the module graph reads process.env.
   const { TenantRunner } = await import('../../../src/platform/db/tenant-run');
   const { assertSweepSucceeded } = await import('../../../src/platform/db/tenant-sweep');
   const results: T[] = [];
-  const sweep = await app.get(TenantRunner).forEachTenant('e2e', async () => {
-    results.push(await fn());
+  const sweep = await app.get(TenantRunner).forEachTenant('e2e', async (scope) => {
+    results.push(await fn(scope.tenantId));
   });
   assertSweepSucceeded('e2e', sweep);
   return results;

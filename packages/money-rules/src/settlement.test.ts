@@ -84,6 +84,13 @@ describe('settlementOf', () => {
     );
   });
 
+  it('refuses an amount with more than 2 decimals', () => {
+    const base = { total: d('100.00'), dueDate: due, today: before, credited: d('0') };
+    expect(() => settlementOf({ ...base, openAmount: d('10.001') })).toThrow(
+      'The open amount has more than 2 decimals.',
+    );
+  });
+
   it('property: an open invoice is overdue exactly when its aging bucket is not current', () => {
     fc.assert(
       fc.property(
