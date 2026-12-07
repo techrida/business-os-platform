@@ -5,7 +5,13 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
 
 import { DB, type Db } from '../../../../platform/db/db.module';
-import { READ_ONLY, systemActor, withTx, type TxScope } from '../../../../platform/db/tx';
+import {
+  READ_ONLY,
+  systemActor,
+  withTx,
+  type DbTransaction,
+  type TxScope,
+} from '../../../../platform/db/tx';
 import type { ItemAvailability, StockAvailabilityPort } from '../../ports/stock-availability.port';
 
 @Injectable()
@@ -16,6 +22,7 @@ export class StockAvailabilityAdapter implements StockAvailabilityPort {
     scope: TxScope,
     itemIds: readonly string[],
     warehouseId?: string,
+    tx?: DbTransaction,
   ): Promise<ItemAvailability[]> {
     if (itemIds.length === 0) return [];
     const where: SQL[] = [
@@ -26,30 +33,27 @@ export class StockAvailabilityAdapter implements StockAvailabilityPort {
     ];
     if (warehouseId !== undefined) where.push(eq(stockBalances.warehouseId, warehouseId));
 
-    const sums = await withTx(
-      this.db,
-      scope,
-      systemActor('stock-availability'),
-      async (tx) =>
-        await tx
-          .select({
-            itemId: stockBalances.itemId,
-            onHand: sql<string>`sum(${stockBalances.quantity})`,
-            reserved: sql<string>`sum(${stockBalances.reserved})`,
-          })
-          .from(stockBalances)
-          .innerJoin(
-            warehouseLocations,
-            and(
-              eq(warehouseLocations.tenantId, scope.tenantId),
-              eq(warehouseLocations.organizationId, scope.organizationId),
-              eq(warehouseLocations.id, stockBalances.locationId),
-            ),
-          )
-          .where(and(...where))
-          .groupBy(stockBalances.itemId),
-      READ_ONLY,
-    );
+    const read = async (reader: DbTransaction) =>
+      await reader
+        .select({
+          itemId: stockBalances.itemId,
+          onHand: sql<string>`sum(${stockBalances.quantity})`,
+          reserved: sql<string>`sum(${stockBalances.reserved})`,
+        })
+        .from(stockBalances)
+        .innerJoin(
+          warehouseLocations,
+          and(
+            eq(warehouseLocations.tenantId, scope.tenantId),
+            eq(warehouseLocations.organizationId, scope.organizationId),
+            eq(warehouseLocations.id, stockBalances.locationId),
+          ),
+        )
+        .where(and(...where))
+        .groupBy(stockBalances.itemId);
+    const sums = tx
+      ? await read(tx)
+      : await withTx(this.db, scope, systemActor('stock-availability'), read, READ_ONLY);
     return sums.map((s) => ({
       itemId: s.itemId,
       onHand: new Dec(s.onHand).toFixed(4),

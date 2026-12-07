@@ -176,7 +176,7 @@ export class CatalogueItemsService implements CatalogueReadPort {
           scope.tenantId,
           rows.map((r) => r.item.id),
         );
-        const available = await this.availableOf(scope, rows);
+        const available = await this.availableOf(tx, scope, rows);
         return {
           rows: rows.map((row) => this.toListItem(row, prices, available)),
           total,
@@ -614,12 +614,13 @@ export class CatalogueItemsService implements CatalogueReadPort {
 
   /** Available quantity by item id, for the stock items among `rows`. */
   private async availableOf(
+    tx: DbTransaction,
     scope: TxScope,
     rows: readonly JoinedRow[],
   ): Promise<Map<string, string>> {
     const stockIds = rows.filter((r) => r.item.itemType === 'stock').map((r) => r.item.id);
     if (stockIds.length === 0) return new Map();
-    const found = await this.availability.forItems(scope, stockIds);
+    const found = await this.availability.forItems(scope, stockIds, undefined, tx);
     return new Map(found.map((a) => [a.itemId, a.available]));
   }
 
@@ -627,7 +628,7 @@ export class CatalogueItemsService implements CatalogueReadPort {
     const [row] = await this.baseSelect(tx, scope.tenantId, eq(catalogItems.id, id));
     if (!row) throw itemNotFound();
     const prices = await this.pricesOf(tx, scope.tenantId, [id]);
-    const available = await this.availableOf(scope, [row]);
+    const available = await this.availableOf(tx, scope, [row]);
     const costs = await this.unitCosts(tx, scope, row.item.itemType === 'stock' ? [id] : []);
     return this.toFullView(row, prices, available, costs.get(id) ?? null);
   }
