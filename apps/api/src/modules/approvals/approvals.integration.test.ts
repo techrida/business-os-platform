@@ -3507,6 +3507,9 @@ describe('X-W03 restore a workflow version', () => {
     await expect(admin.restoreVersion('restore_me_2', 2147483648)).rejects.toMatchObject({
       status: 404,
     });
+    await expect(admin.restoreVersion('restore_me_2', -2147483649)).rejects.toMatchObject({
+      status: 404,
+    });
     await expect(admin.restoreVersion('restore_me_2', 1)).rejects.toMatchObject({
       status: 409,
       message: 'Version 1 is a draft. Only a published or retired version can be restored.',
