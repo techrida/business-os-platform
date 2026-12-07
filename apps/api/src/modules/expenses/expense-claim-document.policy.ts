@@ -5,10 +5,10 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import type { ResourceRef } from '../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
-import type { TxScope } from '../../platform/db/tx';
+import { requestTx, withTx, READ_ONLY, type TxScope } from '../../platform/db/tx';
 import type { DocumentOwnerPolicy } from '../../platform/documents/documents.ports';
 import { ExpenseClaimsService } from './expense-claims.service';
-import { EXPENSE_CLAIM_OWNER_TYPE, EXPENSE_RECEIPT_MIME } from './expenses.rules';
+import { EXPENSE_CLAIM_OWNER_TYPE, EXPENSE_RECEIPT_MIME, EXPENSE_EDITABLE } from './expenses.rules';
 
 @Injectable()
 export class ExpenseClaimDocumentPolicy implements DocumentOwnerPolicy {
@@ -23,15 +23,26 @@ export class ExpenseClaimDocumentPolicy implements DocumentOwnerPolicy {
     private readonly claims: ExpenseClaimsService,
   ) {}
 
-  resource(_scope: TxScope, _ownerId: string): Promise<ResourceRef | null> {
-    throw new Error('not implemented');
+  private head(scope: TxScope, ownerId: string, tx?: DbTransaction) {
+    return tx
+      ? this.claims.loadHead(tx, scope, ownerId, 'share')
+      : withTx(
+          this.db,
+          scope,
+          requestTx().actor,
+          async (t) => this.claims.loadHead(t, scope, ownerId, null),
+          READ_ONLY,
+        );
   }
-
-  canAttach(_scope: TxScope, _ownerId: string, _tx?: DbTransaction): Promise<boolean> {
-    throw new Error('not implemented');
+  async resource(scope: TxScope, ownerId: string): Promise<ResourceRef | null> {
+    const h = await this.head(scope, ownerId);
+    return h ? { ...scope, ownerUserId: h.employeeUserId ?? undefined } : null;
   }
-
+  async canAttach(scope: TxScope, ownerId: string, tx?: DbTransaction): Promise<boolean> {
+    const h = await this.head(scope, ownerId, tx);
+    return h !== null && EXPENSE_EDITABLE.includes(h.row.status);
+  }
   allowsSystemActor(): Promise<boolean> {
-    throw new Error('not implemented');
+    return Promise.resolve(false);
   }
 }

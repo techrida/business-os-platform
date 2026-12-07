@@ -6,12 +6,24 @@ import {
   type ExpenseLimitBreachAction,
   type ExpensePolicyFlag,
 } from '@bos/contracts';
+import {
+  employees,
+  expenseCategories,
+  expenseClaims,
+  expenseClaimLines,
+  expensePolicyLimits,
+  scoped,
+  userEntities,
+  userRoles,
+} from '@bos/db';
+import { bsMonthRange, toBs } from '@bos/locale';
+import { and, eq, gte, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import { Dec } from '@bos/money-rules';
 import { Inject, Injectable } from '@nestjs/common';
 
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import type { TxScope } from '../../platform/db/tx';
-import { bsMonthKey } from './expenses.rules';
+import { bsMonthKey, EXPENSE_COUNTED, kathmanduMidnight } from './expenses.rules';
 
 export interface PolicyLine {
   /** The line id, or `new-<index>` before insert. */
@@ -167,19 +179,103 @@ export interface PolicyClaim {
 
 @Injectable()
 export class ExpensePolicyService {
-  constructor(@Inject(DB) private readonly db: Db) {}
+  constructor(@Inject(DB) _db: Db) {}
 
   /**
    * Loads the categories, the limits in force on any line's date, the employee's effective role keys and department,
    * and the employee's counted spend on other claims in the lines' BS months; then evaluatePolicy. Runs in the
    * caller's transaction, so it never opens one and stays worker-safe.
    */
-  evaluate(
-    _tx: DbTransaction,
-    _scope: TxScope,
-    _claim: PolicyClaim,
-    _lines: readonly PolicyLine[],
+  async evaluate(
+    tx: DbTransaction,
+    scope: TxScope,
+    claim: PolicyClaim,
+    lines: readonly PolicyLine[],
   ): Promise<PolicyResult> {
-    throw new Error('not implemented');
+    if (!lines.length)
+      return evaluatePolicy([], new Map(), [], { roleKeys: [], departmentId: null }, []);
+    const s = scoped(scope);
+    const dates = lines.map((l) => l.expenseDate).sort();
+    const min = dates[0]!;
+    const max = dates[dates.length - 1]!;
+    const categories = await tx
+      .select()
+      .from(expenseCategories)
+      .where(
+        s.where(
+          expenseCategories,
+          inArray(expenseCategories.id, [...new Set(lines.map((l) => l.categoryId))]),
+        ),
+      );
+    const limits = await tx
+      .select()
+      .from(expensePolicyLimits)
+      .where(
+        s.where(
+          expensePolicyLimits,
+          and(
+            lte(expensePolicyLimits.effectiveFrom, max),
+            or(isNull(expensePolicyLimits.effectiveTo), gte(expensePolicyLimits.effectiveTo, min)),
+          ),
+        ),
+      );
+    const [employee] = await tx
+      .select({ userId: employees.userId })
+      .from(employees)
+      .where(s.where(employees, eq(employees.id, claim.employeeId)));
+    let subject: PolicySubject = { roleKeys: [], departmentId: null };
+    if (employee?.userId) {
+      const [membership] = await tx
+        .select()
+        .from(userEntities)
+        .where(s.where(userEntities, eq(userEntities.userId, employee.userId)));
+      if (membership) {
+        const roles = await tx
+          .select({ roleKey: userRoles.roleKey })
+          .from(userRoles)
+          .where(
+            and(eq(userRoles.tenantId, scope.tenantId), eq(userRoles.userId, employee.userId)),
+          );
+        subject = {
+          roleKeys: roles
+            .map((r) => r.roleKey)
+            .filter((r) => membership.roleKeys === null || membership.roleKeys.includes(r)),
+          departmentId: membership.departmentId,
+        };
+      }
+    }
+    const first = toBs(kathmanduMidnight(min));
+    const last = toBs(kathmanduMidnight(max));
+    const prior = await tx
+      .select({
+        expenseDate: expenseClaimLines.expenseDate,
+        categoryId: expenseClaimLines.categoryId,
+        projectId: sql<
+          string | null
+        >`coalesce(${expenseClaimLines.projectId}, ${expenseClaims.projectId})`,
+        amountNpr: expenseClaimLines.amountNpr,
+      })
+      .from(expenseClaimLines)
+      .innerJoin(
+        expenseClaims,
+        and(
+          eq(expenseClaims.id, expenseClaimLines.claimId),
+          eq(expenseClaims.tenantId, expenseClaimLines.tenantId),
+          eq(expenseClaims.organizationId, expenseClaimLines.organizationId),
+        ),
+      )
+      .where(
+        s.where(
+          expenseClaims,
+          and(
+            eq(expenseClaims.employeeId, claim.employeeId),
+            ne(expenseClaims.id, claim.id),
+            inArray(expenseClaims.status, EXPENSE_COUNTED),
+            gte(expenseClaimLines.expenseDate, bsMonthRange(first.year, first.month).start),
+            lte(expenseClaimLines.expenseDate, bsMonthRange(last.year, last.month).end),
+          ),
+        ),
+      );
+    return evaluatePolicy(lines, new Map(categories.map((c) => [c.id, c])), limits, subject, prior);
   }
 }

@@ -1,38 +1,139 @@
-// Expense claims (P7 unit H14): the header, the lines with their dated FX conversion, the receipts, the policy flags,
-// submit and cancel. H15 adds the approval route; H16 the advance. Every read of the five tables runs in withTx.
+// The expense claim lifecycle. All record reads and writes use the caller's tenant transaction.
 import {
   type CreateExpenseClaimBody,
   type ExpenseClaimDto,
+  type ExpenseClaimLineDto,
   type ExpenseClaimListItemDto,
   type ExpenseClaimPreviewDto,
   type ListExpenseClaimsQuery,
-  type PeopleVersionBodySchema,
-  type PutExpenseClaimLinesBody,
-  type UpdateExpenseClaimBody,
+  type ExpenseClaimLineInput,
+  PeopleVersionBodySchema,
+  PutExpenseClaimLinesBodySchema,
+  UpdateExpenseClaimBodySchema,
 } from '@bos/contracts';
-import { expenseClaims } from '@bos/db';
+import {
+  costCenters,
+  employees,
+  expenseCategories,
+  expenseClaims,
+  expenseClaimLines,
+  expenseClaimReceipts,
+  scoped,
+} from '@bos/db';
+import { Dec } from '@bos/money-rules';
 import { Inject, Injectable, Optional } from '@nestjs/common';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  lt,
+  notInArray,
+  or,
+  sql,
+} from 'drizzle-orm';
 import type { z } from 'zod';
-
+import { scopeWhereFor } from '../../platform/authz/authz.service';
+import { can } from '../../platform/authz/can';
+import type { Principal } from '../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
-import type { TxScope } from '../../platform/db/tx';
-import { DocumentsService } from '../../platform/documents/documents.service';
-import { MoneyService } from '../../platform/settings/money.service';
+import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
+import { type TxScope, withTx, READ_ONLY } from '../../platform/db/tx';
+import {
+  assertNotInfected,
+  DocumentsService,
+  newestNonRejected,
+} from '../../platform/documents/documents.service';
+import { MoneyService, shiftDay } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
+import { parseOr400 } from '../approvals/approvals.controller';
+import { requireIdempotencyKey } from '../customers/customers.types';
+import { displayNameOf } from '../employees/employees.rules';
 import { EmployeesService } from '../employees/employees.service';
-import { ExpensePolicyService } from './expense-policy';
+import { ExpensePolicyService, type PolicyLine, type PolicyResult } from './expense-policy';
 import { ExpensesCaller } from './expenses.caller';
+import {
+  badRequest,
+  claimEmpty,
+  claimNotEditable,
+  claimStatusInvalid,
+  EXPENSE_CANCELLABLE,
+  EXPENSE_CLAIM_OWNER_TYPE,
+  EXPENSE_CLAIM_SERIES,
+  EXPENSE_EDITABLE,
+  expensesDbError,
+  forbidden,
+  kathmanduMidnight,
+  lineTooSmall,
+  MAX_NPR,
+  notFound,
+  overLimit,
+  receiptRequired,
+  sumMoney,
+  totalTooLarge,
+} from './expenses.rules';
 
-/** Injection token for a test clock (pattern cost-rates.service.ts:56-57). */
 export const EXPENSES_CLOCK = Symbol('EXPENSES_CLOCK');
-
-/** `{ expectedVersion }` (contracts export the schema only). */
 export type PeopleVersionBody = z.infer<typeof PeopleVersionBodySchema>;
-
 export type ClaimRow = typeof expenseClaims.$inferSelect;
 export interface ClaimHead {
   row: ClaimRow;
   employeeUserId: string | null;
+}
+type LineRow = typeof expenseClaimLines.$inferSelect;
+
+function ref(scope: TxScope, head: ClaimHead) {
+  return { ...scope, ownerUserId: head.employeeUserId ?? undefined };
+}
+function editable(head: ClaimHead) {
+  if (!EXPENSE_EDITABLE.includes(head.row.status)) throw claimNotEditable();
+}
+function totals(row: ClaimRow, lines: readonly { amountNpr: string; reimbursable: boolean }[]) {
+  const totalNpr = sumMoney(lines.map((l) => l.amountNpr));
+  if (new Dec(totalNpr).gt(MAX_NPR)) throw totalTooLarge();
+  const reimbursableNpr = sumMoney(lines.filter((l) => l.reimbursable).map((l) => l.amountNpr));
+  return {
+    totalNpr,
+    reimbursableNpr,
+    payableNpr: new Dec(reimbursableNpr).minus(row.advanceAppliedNpr).toFixed(2),
+  };
+}
+function policyLine(
+  line: Pick<LineRow, 'expenseDate' | 'categoryId' | 'projectId' | 'amountNpr' | 'lineNo'>,
+  key: string,
+  projectId: string | null,
+  hasReceipt: boolean,
+): PolicyLine {
+  return {
+    key,
+    lineNo: line.lineNo,
+    expenseDate: line.expenseDate,
+    categoryId: line.categoryId,
+    projectId: line.projectId ?? projectId,
+    amountNpr: line.amountNpr,
+    hasReceipt,
+  };
+}
+function listItem(row: ClaimRow, employee: ExpenseClaimDto['employee']): ExpenseClaimListItemDto {
+  return {
+    id: row.id,
+    number: row.number,
+    employee,
+    purpose: row.purpose,
+    totalNpr: row.totalNpr,
+    payableNpr: row.payableNpr,
+    status: row.status,
+    overPolicy: row.overPolicy,
+    submittedAt: row.submittedAt?.toISOString() ?? null,
+    version: row.version,
+  };
+}
+function message(error: ReturnType<typeof receiptRequired>): string {
+  return (error.getResponse() as { message: string }).message;
 }
 
 @Injectable()
@@ -48,60 +149,548 @@ export class ExpenseClaimsService {
     @Optional() @Inject(EXPENSES_CLOCK) private readonly clock: () => Date = () => new Date(),
   ) {}
 
-  create(_body: CreateExpenseClaimBody): Promise<ExpenseClaimDto> {
-    throw new Error('not implemented');
+  private async writable(tx: DbTransaction, scope: TxScope, principal: Principal, id: string) {
+    const head = await this.loadHead(tx, scope, id, 'update');
+    if (!head || !can(principal, 'expense.claim', ref(scope, head)).allowed)
+      throw notFound('Expense claim');
+    return head;
+  }
+  private async readable(tx: DbTransaction, scope: TxScope, principal: Principal, id: string) {
+    const head = await this.loadHead(tx, scope, id, null);
+    if (!head || !can(principal, 'expense.read', ref(scope, head)).allowed)
+      throw notFound('Expense claim');
+    return head;
+  }
+  private async costCenter(tx: DbTransaction, scope: TxScope, id: string) {
+    const [row] = await tx
+      .select({ active: costCenters.active })
+      .from(costCenters)
+      .where(scoped(scope).where(costCenters, eq(costCenters.id, id)));
+    if (!row?.active) throw badRequest('Choose an active cost centre.');
   }
 
-  update(_id: string, _body: UpdateExpenseClaimBody): Promise<ExpenseClaimDto> {
-    throw new Error('not implemented');
+  async loadHead(
+    tx: DbTransaction,
+    scope: TxScope,
+    id: string,
+    lock: 'update' | 'share' | null,
+  ): Promise<ClaimHead | null> {
+    const where = scoped(scope).where(expenseClaims, eq(expenseClaims.id, id));
+    if (lock) {
+      const [locked] = await tx
+        .select({ id: expenseClaims.id })
+        .from(expenseClaims)
+        .where(where)
+        .for(lock);
+      if (!locked) return null;
+    }
+    const [head] = await tx
+      .select({ row: expenseClaims, employeeUserId: employees.userId })
+      .from(expenseClaims)
+      .innerJoin(
+        employees,
+        and(
+          eq(employees.id, expenseClaims.employeeId),
+          eq(employees.tenantId, expenseClaims.tenantId),
+          eq(employees.organizationId, expenseClaims.organizationId),
+        ),
+      )
+      .where(where);
+    return head ?? null;
   }
 
-  putLines(_id: string, _body: PutExpenseClaimLinesBody): Promise<ExpenseClaimDto> {
-    throw new Error('not implemented');
+  private async lines(
+    tx: DbTransaction,
+    scope: TxScope,
+    id: string,
+  ): Promise<ExpenseClaimLineDto[]> {
+    const s = scoped(scope);
+    const rows = await tx
+      .select({ row: expenseClaimLines, categoryName: expenseCategories.name })
+      .from(expenseClaimLines)
+      .innerJoin(
+        expenseCategories,
+        and(
+          eq(expenseCategories.id, expenseClaimLines.categoryId),
+          eq(expenseCategories.tenantId, expenseClaimLines.tenantId),
+          eq(expenseCategories.organizationId, expenseClaimLines.organizationId),
+        ),
+      )
+      .where(s.where(expenseClaimLines, eq(expenseClaimLines.claimId, id)))
+      .orderBy(asc(expenseClaimLines.lineNo));
+    const receipts = rows.length
+      ? await tx
+          .select({
+            lineId: expenseClaimReceipts.lineId,
+            documentId: expenseClaimReceipts.documentId,
+          })
+          .from(expenseClaimReceipts)
+          .where(
+            s.where(
+              expenseClaimReceipts,
+              inArray(
+                expenseClaimReceipts.lineId,
+                rows.map((r) => r.row.id),
+              ),
+            ),
+          )
+          .orderBy(asc(expenseClaimReceipts.createdAt))
+      : [];
+    return rows.map(({ row, categoryName }) => {
+      const { tenantId: _tenant, organizationId: _org, ...data } = row;
+      return {
+        ...data,
+        categoryName,
+        receiptDocumentIds: receipts.filter((r) => r.lineId === row.id).map((r) => r.documentId),
+        createdAt: row.createdAt.toISOString(),
+        updatedAt: row.updatedAt.toISOString(),
+      };
+    });
   }
 
-  preview(_id: string): Promise<ExpenseClaimPreviewDto> {
-    throw new Error('not implemented');
+  async toDto(tx: DbTransaction, scope: TxScope, row: ClaimRow): Promise<ExpenseClaimDto> {
+    const employee = await this.employees.getEmployeeRef(tx, scope, row.employeeId);
+    const { tenantId: _tenant, organizationId: _org, ...data } = row;
+    return {
+      ...data,
+      employee: {
+        id: employee.id,
+        employeeNo: employee.employeeNo,
+        displayName: employee.displayName,
+        userId: employee.userId,
+      },
+      lines: await this.lines(tx, scope, row.id),
+      advanceNumber: null,
+      handoffStatus: null,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+      submittedAt: row.submittedAt?.toISOString() ?? null,
+      approvedAt: row.approvedAt?.toISOString() ?? null,
+      paidAt: row.paidAt?.toISOString() ?? null,
+    };
   }
 
-  /**
-   * Finds the claim first (404 for one the caller cannot write, D10), then checks the key and parses the body, so a
-   * caller of another tenant learns nothing from a 400.
-   */
-  submit(
-    _id: string,
-    _rawBody: unknown,
-    _idempotencyKey: string | undefined,
+  async create(body: CreateExpenseClaimBody): Promise<ExpenseClaimDto> {
+    const { scope, actor, principal } = this.caller.current();
+    try {
+      return await withTx(this.db, scope, actor, async (tx) => {
+        const employee = body.employeeId
+          ? await this.employees.getEmployeeRef(tx, scope, body.employeeId)
+          : await this.employees.requireEmployeeForUser(tx, scope, principal.userId);
+        if (
+          !can(principal, 'expense.claim', { ...scope, ownerUserId: employee.userId ?? undefined })
+            .allowed
+        )
+          throw notFound('Employee');
+        await this.costCenter(tx, scope, body.costCenterId);
+        const number = await this.numbering.next(tx, EXPENSE_CLAIM_SERIES, this.clock());
+        const [row] = await tx
+          .insert(expenseClaims)
+          .values({
+            ...scope,
+            number,
+            employeeId: employee.id,
+            purpose: body.purpose,
+            costCenterId: body.costCenterId,
+            projectId: body.projectId ?? null,
+            filedBy: principal.userId,
+          })
+          .returning();
+        return this.toDto(tx, scope, row!);
+      });
+    } catch (error) {
+      throw expensesDbError(error) ?? error;
+    }
+  }
+
+  private async setFlags(
+    tx: DbTransaction,
+    scope: TxScope,
+    lines: readonly ExpenseClaimLineDto[],
+    result: PolicyResult,
+  ) {
+    for (const line of lines)
+      await tx
+        .update(expenseClaimLines)
+        .set({ policyFlags: result.flags.get(line.id) ?? [], updatedAt: new Date() })
+        .where(scoped(scope).where(expenseClaimLines, eq(expenseClaimLines.id, line.id)));
+  }
+
+  async update(id: string, rawBody: unknown): Promise<ExpenseClaimDto> {
+    const { scope, actor, principal } = this.caller.current();
+    try {
+      return await withTx(this.db, scope, actor, async (tx) => {
+        const head = await this.writable(tx, scope, principal, id);
+        const body = parseOr400(UpdateExpenseClaimBodySchema, rawBody);
+        editable(head);
+        if (body.claim.costCenterId !== undefined)
+          await this.costCenter(tx, scope, body.claim.costCenterId);
+        const changes = { ...body.claim, updatedAt: new Date() };
+        if (body.claim.projectId !== undefined && body.claim.projectId !== head.row.projectId) {
+          const projectId = body.claim.projectId;
+          const lines = await this.lines(tx, scope, id);
+          const result = await this.policy.evaluate(
+            tx,
+            scope,
+            { ...head.row, projectId },
+            lines.map((l) => policyLine(l, l.id, projectId, l.receiptDocumentIds.length > 0)),
+          );
+          const next = await updateVersioned(tx, expenseClaims, id, body.expectedVersion, {
+            ...changes,
+            overPolicy: result.overPolicy,
+          });
+          await this.setFlags(tx, scope, lines, result);
+          return this.toDto(tx, scope, next);
+        }
+        return this.toDto(
+          tx,
+          scope,
+          await updateVersioned(tx, expenseClaims, id, body.expectedVersion, changes),
+        );
+      });
+    } catch (error) {
+      throw expensesDbError(error) ?? error;
+    }
+  }
+
+  private async fx(
+    tx: DbTransaction,
+    scope: TxScope,
+    line: Pick<ExpenseClaimLineInput, 'amount' | 'currency' | 'expenseDate'>,
+    lineNo: number,
+  ) {
+    const snap = await this.money.toNprSnapshot(
+      tx,
+      scope,
+      { amount: line.amount, currency: line.currency },
+      kathmanduMidnight(line.expenseDate),
+    );
+    if (new Dec(snap.amountNpr).isZero()) throw lineTooSmall(lineNo);
+    return {
+      fxRate: snap.rate,
+      fxRateDate: snap.rateDate,
+      fxRateSource: snap.rateSource,
+      amountNpr: snap.amountNpr,
+    };
+  }
+
+  async putLines(id: string, rawBody: unknown): Promise<ExpenseClaimDto> {
+    const { scope, actor, principal } = this.caller.current();
+    try {
+      return await withTx(this.db, scope, actor, async (tx) => {
+        const head = await this.writable(tx, scope, principal, id);
+        const body = parseOr400(PutExpenseClaimLinesBodySchema, rawBody);
+        editable(head);
+        const s = scoped(scope);
+        const old = await this.lines(tx, scope, id);
+        const keep = new Set<string>();
+        const categoryIds = [...new Set(body.lines.map((l) => l.categoryId))];
+        const categories = categoryIds.length
+          ? await tx
+              .select()
+              .from(expenseCategories)
+              .where(s.where(expenseCategories, inArray(expenseCategories.id, categoryIds)))
+          : [];
+        const docs = await this.documents.listForOwner(scope, EXPENSE_CLAIM_OWNER_TYPE, id, tx);
+        const known = new Set(docs.map((d) => d.documentId));
+        const converted = [];
+        for (const [index, line] of body.lines.entries()) {
+          const before = old.find((l) => l.id === line.id);
+          if (line.id) {
+            if (!before || keep.has(line.id))
+              throw badRequest('A line does not belong to this claim.');
+            keep.add(line.id);
+          }
+          const category = categories.find((c) => c.id === line.categoryId);
+          if (!category || (category.status !== 'active' && before?.categoryId !== line.categoryId))
+            throw badRequest('Choose an active category.');
+          if (line.receiptDocumentIds.some((d) => !known.has(d)))
+            throw badRequest('A receipt does not belong to this claim.');
+          await assertNotInfected(tx, scope, line.receiptDocumentIds);
+          const lineNo = index + 1;
+          const { id: lineId, receiptDocumentIds, ...input } = line;
+          converted.push({
+            lineId,
+            receiptDocumentIds: [...new Set(receiptDocumentIds)],
+            key: lineId ?? `new-${index}`,
+            data: {
+              ...input,
+              merchant: input.merchant ?? null,
+              description: input.description ?? null,
+              costCenterId: input.costCenterId ?? null,
+              projectId: input.projectId ?? null,
+              lineNo,
+              ...(await this.fx(tx, scope, line, lineNo)),
+              reimbursable: line.paymentMethod !== 'company_paid',
+            },
+          });
+        }
+        const result = await this.policy.evaluate(
+          tx,
+          scope,
+          head.row,
+          converted.map((l) =>
+            policyLine(l.data, l.key, head.row.projectId, l.receiptDocumentIds.length > 0),
+          ),
+        );
+        const next = await updateVersioned(tx, expenseClaims, id, body.expectedVersion, {
+          ...totals(
+            head.row,
+            converted.map((l) => l.data),
+          ),
+          overPolicy: result.overPolicy,
+          updatedAt: new Date(),
+        });
+        const where = s.where(expenseClaimLines, eq(expenseClaimLines.claimId, id));
+        // Explicitly remove receipt links before removed lines (FK cascade also covers them).
+        await tx.delete(expenseClaimReceipts).where(
+          s.where(
+            expenseClaimReceipts,
+            inArray(
+              expenseClaimReceipts.lineId,
+              old.map((l) => l.id),
+            ),
+          ),
+        );
+        await tx
+          .delete(expenseClaimLines)
+          .where(and(where, keep.size ? notInArray(expenseClaimLines.id, [...keep]) : undefined));
+        if (keep.size)
+          await tx
+            .update(expenseClaimLines)
+            .set({ lineNo: sql`${expenseClaimLines.lineNo}+1000` })
+            .where(where);
+        for (const line of converted) {
+          const data = {
+            ...line.data,
+            policyFlags: result.flags.get(line.key) ?? [],
+            updatedAt: new Date(),
+          };
+          let lineId = line.lineId;
+          if (lineId)
+            await tx
+              .update(expenseClaimLines)
+              .set(data)
+              .where(s.where(expenseClaimLines, eq(expenseClaimLines.id, lineId)));
+          else {
+            const [inserted] = await tx
+              .insert(expenseClaimLines)
+              .values({ ...scope, claimId: id, ...data })
+              .returning({ id: expenseClaimLines.id });
+            lineId = inserted!.id;
+          }
+          if (line.receiptDocumentIds.length)
+            await tx
+              .insert(expenseClaimReceipts)
+              .values(
+                line.receiptDocumentIds.map((documentId) => ({ ...scope, lineId, documentId })),
+              );
+        }
+        return this.toDto(tx, scope, next);
+      });
+    } catch (error) {
+      throw expensesDbError(error) ?? error;
+    }
+  }
+
+  preview(id: string): Promise<ExpenseClaimPreviewDto> {
+    const { scope, actor, principal } = this.caller.current();
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const head = await this.readable(tx, scope, principal, id);
+        const lines = await this.lines(tx, scope, id);
+        const result = await this.policy.evaluate(
+          tx,
+          scope,
+          head.row,
+          lines.map((l) =>
+            policyLine(l, l.id, head.row.projectId, l.receiptDocumentIds.length > 0),
+          ),
+        );
+        const blockers: string[] = [];
+        if (!lines.length) blockers.push(message(claimEmpty()));
+        if (result.receiptMissing.length)
+          blockers.push(message(receiptRequired(result.receiptMissing)));
+        if (result.overLimitBlock.length) blockers.push(message(overLimit(result.overLimitBlock)));
+        return {
+          totalNpr: head.row.totalNpr,
+          reimbursableNpr: head.row.reimbursableNpr,
+          overPolicy: result.overPolicy,
+          lines: lines.map((l) => ({
+            lineId: l.id,
+            amountNpr: l.amountNpr,
+            policyFlags: result.flags.get(l.id) ?? [],
+          })),
+          blockers,
+        };
+      },
+      READ_ONLY,
+    );
+  }
+
+  async submit(
+    id: string,
+    rawBody: unknown,
+    idempotencyKey: string | undefined,
   ): Promise<ExpenseClaimDto> {
-    throw new Error('not implemented');
+    const { scope, actor, principal } = this.caller.current();
+    try {
+      return await withTx(this.db, scope, actor, async (tx) => {
+        const head = await this.writable(tx, scope, principal, id);
+        const key = requireIdempotencyKey(idempotencyKey);
+        const body = parseOr400(PeopleVersionBodySchema, rawBody);
+        const done = await withIdempotency(
+          tx,
+          { command: 'expenses.claim.submit', key, body: { id, ...body } },
+          async () => {
+            editable(head);
+            const lines = await this.lines(tx, scope, id);
+            if (!lines.length) throw claimEmpty();
+            const docs = await this.documents.listForOwner(scope, EXPENSE_CLAIM_OWNER_TYPE, id, tx);
+            await assertNotInfected(
+              tx,
+              scope,
+              lines.flatMap((l) => l.receiptDocumentIds),
+            );
+            const clean = (docId: string) =>
+              newestNonRejected(docs.filter((d) => d.documentId === docId))?.status === 'clean';
+            const refreshed = [];
+            for (const line of lines)
+              refreshed.push({ ...line, ...(await this.fx(tx, scope, line, line.lineNo)) });
+            const result = await this.policy.evaluate(
+              tx,
+              scope,
+              head.row,
+              refreshed.map((l) =>
+                policyLine(l, l.id, head.row.projectId, l.receiptDocumentIds.some(clean)),
+              ),
+            );
+            if (result.receiptMissing.length) throw receiptRequired(result.receiptMissing);
+            if (result.overLimitBlock.length) throw overLimit(result.overLimitBlock);
+            const amounts = totals(head.row, refreshed);
+            for (const line of refreshed)
+              await tx
+                .update(expenseClaimLines)
+                .set({
+                  fxRate: line.fxRate,
+                  fxRateDate: line.fxRateDate,
+                  fxRateSource: line.fxRateSource,
+                  amountNpr: line.amountNpr,
+                  policyFlags: result.flags.get(line.id) ?? [],
+                  updatedAt: new Date(),
+                })
+                .where(scoped(scope).where(expenseClaimLines, eq(expenseClaimLines.id, line.id)));
+            const next = await updateVersioned(tx, expenseClaims, id, body.expectedVersion, {
+              ...amounts,
+              status: 'submitted',
+              submittedAt: this.clock(),
+              overPolicy: result.overPolicy,
+              updatedAt: new Date(),
+            });
+            return { status: 200, response: await this.toDto(tx, scope, next) };
+          },
+        );
+        return done.response;
+      });
+    } catch (error) {
+      throw expensesDbError(error) ?? error;
+    }
   }
 
-  cancel(_id: string, _body: PeopleVersionBody): Promise<ExpenseClaimDto> {
-    throw new Error('not implemented');
+  async cancel(id: string, rawBody: unknown): Promise<ExpenseClaimDto> {
+    const { scope, actor, principal } = this.caller.current();
+    try {
+      return await withTx(this.db, scope, actor, async (tx) => {
+        const head = await this.writable(tx, scope, principal, id);
+        const body = parseOr400(PeopleVersionBodySchema, rawBody);
+        if (!EXPENSE_CANCELLABLE.includes(head.row.status)) throw claimStatusInvalid();
+        return this.toDto(
+          tx,
+          scope,
+          await updateVersioned(tx, expenseClaims, id, body.expectedVersion, {
+            status: 'cancelled',
+            updatedAt: new Date(),
+          }),
+        );
+      });
+    } catch (error) {
+      throw expensesDbError(error) ?? error;
+    }
   }
 
   list(
-    _query: ListExpenseClaimsQuery,
+    query: ListExpenseClaimsQuery,
   ): Promise<{ items: ExpenseClaimListItemDto[]; total: number }> {
-    throw new Error('not implemented');
+    const { scope, actor, principal } = this.caller.current();
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const view = query.view ?? 'mine';
+        if (view === 'team') return { items: [], total: 0 };
+        let employeeId = query.employeeId;
+        if (view === 'mine') {
+          const me = await this.employees.employeeForUser(tx, scope, principal.userId);
+          if (!me) return { items: [], total: 0 };
+          employeeId = me.id;
+        } else if (principal.grants.get('expense.read') !== 'all') throw forbidden('Forbidden');
+        const like = query.q ? '%' + query.q.replace(/[\\%_]/g, '\\$&') + '%' : undefined;
+        const where = and(
+          scopeWhereFor(principal, expenseClaims, 'expense.read'),
+          employeeId ? eq(expenseClaims.employeeId, employeeId) : undefined,
+          query.status?.length ? inArray(expenseClaims.status, query.status) : undefined,
+          query.from ? gte(expenseClaims.createdAt, kathmanduMidnight(query.from)) : undefined,
+          query.to
+            ? lt(expenseClaims.createdAt, kathmanduMidnight(shiftDay(query.to, 1)))
+            : undefined,
+          like
+            ? or(ilike(expenseClaims.number, like), ilike(expenseClaims.purpose, like))
+            : undefined,
+        );
+        const rows = await tx
+          .select({ row: expenseClaims, emp: employees })
+          .from(expenseClaims)
+          .innerJoin(
+            employees,
+            and(
+              eq(employees.id, expenseClaims.employeeId),
+              eq(employees.tenantId, expenseClaims.tenantId),
+              eq(employees.organizationId, expenseClaims.organizationId),
+            ),
+          )
+          .where(where)
+          .orderBy(desc(expenseClaims.createdAt), desc(expenseClaims.id))
+          .limit(query.limit)
+          .offset(query.offset);
+        const [total] = await tx.select({ total: count() }).from(expenseClaims).where(where);
+        return {
+          items: rows.map(({ row, emp }) =>
+            listItem(row, {
+              id: emp.id,
+              employeeNo: emp.employeeNo,
+              userId: emp.userId,
+              displayName: displayNameOf(emp),
+            }),
+          ),
+          total: total?.total ?? 0,
+        };
+      },
+      READ_ONLY,
+    );
   }
 
-  get(_id: string): Promise<ExpenseClaimDto> {
-    throw new Error('not implemented');
-  }
-
-  /** For the document policy and for H15. Locks the claim row alone, then reads it with its employee's login. */
-  loadHead(
-    _tx: DbTransaction,
-    _scope: TxScope,
-    _id: string,
-    _lock: 'update' | 'share' | null,
-  ): Promise<ClaimHead | null> {
-    throw new Error('not implemented');
-  }
-
-  /** For H15. */
-  toDto(_tx: DbTransaction, _scope: TxScope, _row: ClaimRow): Promise<ExpenseClaimDto> {
-    throw new Error('not implemented');
+  get(id: string): Promise<ExpenseClaimDto> {
+    const { scope, actor, principal } = this.caller.current();
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => this.toDto(tx, scope, (await this.readable(tx, scope, principal, id)).row),
+      READ_ONLY,
+    );
   }
 }
