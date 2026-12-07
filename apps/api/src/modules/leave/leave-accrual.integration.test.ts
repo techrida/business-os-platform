@@ -435,6 +435,13 @@ describe('LeaveAccrualService', () => {
         createdBy: world.userU1,
       }),
     );
+    const finalMonth = bsMonthOfDay(middle.endDate);
+    const period = bsMonthRange(finalMonth.bsYear, finalMonth.bsMonth);
+    await expect(
+      world.accrual.run({ periodStart: period.start, periodEnd: period.end }),
+    ).rejects.toMatchObject({
+      status: 409,
+    });
     const accrual = leaveAccrualStep(world.config, world.accrual, world.years);
     const close = leaveYearCloseStep(world.years);
     await inTx(world, scope, async (tx) => {
