@@ -119,7 +119,17 @@ export class GlAccountMapService {
   }
 
   async checkRoles(tx: DbTransaction, scope: TxScope, body: SetGlAccountRolesBody): Promise<void> {
+    const assignments = new Map<string, string>();
     for (const entry of body.roles) {
+      const assignmentKey = `${entry.roleKey}:${entry.effectiveFrom}`;
+      const previous = assignments.get(assignmentKey);
+      if (previous !== undefined && previous !== entry.glAccountId) {
+        throw new ConflictException({
+          code: 'conflict',
+          message: 'Choose only one account per role and effective date',
+        });
+      }
+      assignments.set(assignmentKey, entry.glAccountId);
       const def = GL_ACCOUNT_ROLES.find((r) => r.key === entry.roleKey)!;
       const account = await this.account(tx, scope, entry.glAccountId);
       if (account.status !== 'active' || !account.isPostable) throw notPostable(account.code);
