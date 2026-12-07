@@ -8,6 +8,7 @@ import {
   PaymentMilestoneSchema,
   PaymentTermSnapshotSchema,
   TemplateSnapshotSchema,
+  RecurrenceInputSchema,
   TermsDeviationSchema,
   type DocumentVersionStatus,
   type Discount,
@@ -173,6 +174,7 @@ export function toQuotationVersionDto(parts: QuotationVersionParts): QuotationVe
     termsDeviation: TermsDeviationSchema.nullable().parse(v.termsDeviation),
     deliveryTimeline: v.deliveryTimeline,
     billingMode: v.billingMode,
+    recurrence: RecurrenceInputSchema.nullable().parse(v.recurrence),
     paymentTermId: v.paymentTermId,
     paymentTermSnapshot:
       v.paymentTermSnapshot === null

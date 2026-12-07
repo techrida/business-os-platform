@@ -371,7 +371,7 @@ export function pickTaxRow(rows: readonly TaxRow[], taxCodeId: string | undefine
 }
 
 /** The order's money columns after moving its taxable base by `base` and its tax by `tax` (both signed). */
-function movedTotals(order: OrderRow, base: Dec, tax: Dec) {
+export function movedTotals(order: OrderRow, base: Dec, tax: Dec) {
   const subtotal = new Dec(order.subtotal).plus(base);
   const taxable = new Dec(order.taxableAmount).plus(base);
   const taxAmount = new Dec(order.taxAmount).plus(tax);
@@ -696,7 +696,7 @@ function nprOf(order: OrderRow, amount: Dec): Dec {
 }
 
 /** What the order's live (not discarded) tax invoices already took on one tax code, as draftFromSchedule reads it. */
-async function billedOnCode(
+export async function billedOnCode(
   tx: DbTransaction,
   scope: TxScope,
   orderId: string,

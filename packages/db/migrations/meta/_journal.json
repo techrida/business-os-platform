@@ -1508,6 +1508,13 @@
       "breakpoints": true
     },
     {
+      "idx": 930,
+      "version": "7",
+      "when": 1783000001930,
+      "tag": "0930_sales_order_recurrences",
+      "breakpoints": true
+    },
+    {
       "idx": 935,
       "version": "7",
       "when": 1783000001935,

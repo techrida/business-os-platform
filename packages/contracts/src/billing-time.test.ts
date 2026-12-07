@@ -1,5 +1,5 @@
 // T&M billing contracts (P7 C22): the rate bodies, the template's refusal of a `time` line, and the quotation's
-// billing mode (no `recurring` before C21; an absent mode stays absent on a partial update).
+// billing mode (`recurring` needs its recurrence box; an absent mode stays absent on a partial update).
 // Run with: pnpm --filter @bos/contracts exec vitest run src/billing-time.test.ts
 import { describe, expect, it } from 'vitest';
 
@@ -52,7 +52,7 @@ describe('billing-time contracts', () => {
     ).toBe(true);
   });
 
-  it('K4 a quotation may not choose recurring yet and keeps an absent mode absent', () => {
+  it('K4 a recurring quotation needs its recurrence and an absent mode stays absent', () => {
     const content = {
       currency: 'NPR',
       issueDate: '2026-11-08',
@@ -72,7 +72,21 @@ describe('billing-time contracts', () => {
       billingMode: 'recurring',
     });
     expect(recurring.success).toBe(false);
-    expect(recurring.error?.issues.map((i) => i.path.join('.'))).toContain('billingMode');
+    expect(recurring.error?.issues.map((i) => i.path.join('.'))).toContain('recurrence');
+    expect(
+      QuotationVersionContentSchema.safeParse({
+        ...content,
+        billingMode: 'recurring',
+        recurrence: {
+          frequency: 'monthly',
+          calendar: 'ad',
+          billTiming: 'advance',
+          periodAmount: '100.00',
+          termPeriods: 12,
+          firstPeriodStart: '2026-12-01',
+        },
+      }).success,
+    ).toBe(true);
     expect(
       QuotationVersionContentSchema.safeParse({ ...content, billingMode: 'time_material' }).success,
     ).toBe(true);

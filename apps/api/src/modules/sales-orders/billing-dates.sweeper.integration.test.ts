@@ -15,10 +15,17 @@ import {
   DEFAULT_ROLE_PERMISSIONS,
   type Permission,
   type QuotationDto,
+  type RecurrenceInput,
   type RoleKey,
   type Scope,
 } from '@bos/contracts';
-import { billingScheduleLines, invoices, opportunities, salesOrders } from '@bos/db';
+import {
+  billingScheduleLines,
+  invoices,
+  opportunities,
+  salesOrderRecurrences,
+  salesOrders,
+} from '@bos/db';
 import { ForbiddenException } from '@nestjs/common';
 import { asc, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -231,7 +238,7 @@ async function seedOpportunity(): Promise<string> {
 }
 
 /** A 5,045,450.00 quotation accepted by staff with a signed quote, in `current.scope`: its order has the 60/20/20 schedule. */
-async function acceptedQuotation(): Promise<QuotationDto> {
+async function acceptedQuotation(recurrence?: RecurrenceInput): Promise<QuotationDto> {
   const opportunityId = await seedOpportunity();
   const q = await drafting.create(
     {
@@ -240,12 +247,13 @@ async function acceptedQuotation(): Promise<QuotationDto> {
       currency: 'NPR',
       issueDate: GOLDEN_ISSUE_DATE,
       validUntil: '2026-12-09',
+      ...(recurrence === undefined ? {} : { billingMode: 'recurring' as const, recurrence }),
       lines: [
         {
           description: 'Platform build',
           uom: 'lot',
           quantity: '1',
-          unitPrice: '4465000.00',
+          unitPrice: recurrence?.periodAmount ?? '4465000.00',
           taxCodeId: f.taxCodeVat13Id,
         },
       ],
@@ -289,8 +297,8 @@ async function acceptedQuotation(): Promise<QuotationDto> {
 }
 
 /** A confirmed order (Accountant confirms); its seq 1 advance line is billable, seq 2 and 3 are planned. */
-async function confirmedOrderId(): Promise<string> {
-  const q = await acceptedQuotation();
+async function confirmedOrderId(recurrence?: RecurrenceInput): Promise<string> {
+  const q = await acceptedQuotation(recurrence);
   current.grants = grantsOf('accountant');
   const detail = await service.confirmFromQuotation(
     { quotationVersionId: q.currentVersionId, evidenceDocumentIds: [] },
@@ -507,5 +515,39 @@ describe('BillingDatesSweeper.sweep', () => {
         settings.set(tx, 'billing.auto_draft_dated', false),
       );
     }
+  });
+  it('T15 sends the renewal notices in each entity', async () => {
+    current.scope = scopeB;
+    const orderId = await confirmedOrderId({
+      frequency: 'monthly',
+      calendar: 'ad',
+      billTiming: 'advance',
+      periodAmount: '100000.00',
+      termPeriods: 1,
+      firstPeriodStart: '2027-01-15',
+      renewalMode: 'notify',
+      renewalNoticeDays: 30,
+    });
+    current.scope = scopeA;
+    // The last period starts 2027-01-15, so the notice is due 30 days before: 2026-12-16 in Kathmandu.
+    clockNow = new Date('2026-12-16T06:00:00Z');
+
+    await sweeper.sweep();
+
+    const [rec] = await db
+      .select()
+      .from(salesOrderRecurrences)
+      .where(eq(salesOrderRecurrences.salesOrderId, orderId));
+    expect(rec!.renewalNotifiedAt).not.toBeNull();
+    const finance = (
+      notify.notifyRole.mock.calls as unknown as [
+        unknown,
+        string,
+        { dedupeKey: string; link: string },
+      ][]
+    ).filter(([, , n]) => n.dedupeKey === `recurrence.renewal_due:${rec!.id}:2027-01-15:finance`);
+    expect(finance).toHaveLength(1);
+    expect(finance[0]![1]).toBe('finance');
+    expect(finance[0]![2].link).toBe(`/sales-orders/${orderId}`);
   });
 });

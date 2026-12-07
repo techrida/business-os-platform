@@ -214,6 +214,7 @@
   "0920_record_editors.sql": "0a54a86b7c38be049bceddf9cde7724410ea5901c31bcd6ceb55346600b01f6a",
   "0921_approval_sod_exempted.sql": "6d70d418599dd4fa3a6a7dcce9a08ec89b7079c4ee87c9bf9225b58990a3b23e",
   "0925_contracts.sql": "68e8143ba319282f4f541dbfdcbcd7e6d7fb0a804de6ad79722449181f9cdfd2",
+  "0930_sales_order_recurrences.sql": "710c9980f7da990c990d74e44e3735cd5b1079d5d9ad6b0ca8747859c3afd980",
   "0935_invoice_time_entries.sql": "c70f70e642897218573c707f3829dd1789465bc33aab49d961bbfde99a233cfb",
   "0940_invoice_reminders.sql": "c29e0eec0bea03e3a5191df7d5e0bd235d3c87a017a8068882e0794f4360277e",
   "0960_contract_version_route.sql": "e7f7fcdbf465c4a420c46bce0863431b25747e9a4f758409c18a4af67a28c001"
