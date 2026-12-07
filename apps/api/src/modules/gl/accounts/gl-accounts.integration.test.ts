@@ -926,8 +926,8 @@ describe('changes wait for a second person', () => {
     expect(approval.snapshot).toMatchObject({
       kind: 'links_set',
       payload: change.payload,
-      references: expect.arrayContaining(references),
     });
+    expect(approval.snapshot).toHaveProperty('references', expect.arrayContaining(references));
     expect(approval.references).toEqual(expect.arrayContaining(references));
     await asSystem(w, (c) =>
       c.query('UPDATE app.gl_accounts SET name = $1 WHERE id = $2', ['Renamed', a.id]),
