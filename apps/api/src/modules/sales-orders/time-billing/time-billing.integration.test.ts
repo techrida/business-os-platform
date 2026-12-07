@@ -845,6 +845,7 @@ describe('billable-time read', () => {
           'salesOrderId',
           'to',
           'total',
+          'totalWithTax',
         ].sort(),
       );
     }
