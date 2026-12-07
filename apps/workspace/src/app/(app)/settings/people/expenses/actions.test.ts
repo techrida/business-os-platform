@@ -15,6 +15,7 @@ const api = vi.hoisted(() => ({
   createExpenseLimit: vi.fn(),
   updateExpenseLimit: vi.fn(),
   putSetting: vi.fn(),
+  getSetting: vi.fn(),
 }));
 vi.mock('@/lib/api-expenses', () => ({
   createExpenseCategory: api.createExpenseCategory,
@@ -22,7 +23,7 @@ vi.mock('@/lib/api-expenses', () => ({
   createExpenseLimit: api.createExpenseLimit,
   updateExpenseLimit: api.updateExpenseLimit,
 }));
-vi.mock('@/lib/api-admin', () => ({ putSetting: api.putSetting }));
+vi.mock('@/lib/api-admin', () => ({ putSetting: api.putSetting, getSetting: api.getSetting }));
 
 const { createCategoryAction, saveBandsAction } = await import('./actions');
 const { IDLE } = await import('../../action-state');
@@ -79,6 +80,75 @@ describe('expense setup actions', () => {
       status: 'error',
       message: 'The Founder amount must be at least the Management amount.',
     });
+    expect(api.putSetting).not.toHaveBeenCalled();
+  });
+  it.each([
+    [
+      'raise both',
+      '200000',
+      '300000',
+      '400000',
+      '500000',
+      ['expense.band.founder_npr', 'expense.band.management_npr'],
+    ],
+    [
+      'lower both',
+      '400000',
+      '500000',
+      '200000',
+      '300000',
+      ['expense.band.management_npr', 'expense.band.founder_npr'],
+    ],
+  ] as const)(
+    'keeps the bands ordered when there is a partial write: %s',
+    async (_label, oldManagement, oldFounder, management, founder, keys) => {
+      api.getSetting.mockImplementation((_session: Session, key: string) =>
+        Promise.resolve({
+          key,
+          value: key === 'expense.band.management_npr' ? oldManagement : oldFounder,
+          version: 1,
+          writable: true,
+        }),
+      );
+      api.putSetting
+        .mockResolvedValueOnce({ version: 2 })
+        .mockRejectedValueOnce(
+          new ApiError(409, 'stale', {
+            error: {
+              code: 'stale_setting',
+              message: 'Reload to see current value.',
+              correlationId: 'c1',
+            },
+          }),
+        );
+      const result = await saveBandsAction(
+        IDLE,
+        form({ management, founder, managementVersion: '1', founderVersion: '1' }),
+      );
+      expect(result.status).toBe('error');
+      expect(api.putSetting.mock.calls.map((call) => call[1])).toEqual(keys);
+    },
+  );
+
+  it('checks both saved versions before changing either band', async () => {
+    api.getSetting.mockImplementation((_session: Session, key: string) =>
+      Promise.resolve({
+        key,
+        value: key === 'expense.band.management_npr' ? '100000' : '1000000',
+        version: key === 'expense.band.management_npr' ? 1 : 2,
+        writable: true,
+      }),
+    );
+    const result = await saveBandsAction(
+      IDLE,
+      form({
+        management: '200000',
+        founder: '300000',
+        managementVersion: '1',
+        founderVersion: '1',
+      }),
+    );
+    expect(result).toMatchObject({ status: 'error', stale: true });
     expect(api.putSetting).not.toHaveBeenCalled();
   });
 });
