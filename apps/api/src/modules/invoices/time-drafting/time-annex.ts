@@ -5,7 +5,6 @@ import { and, asc, eq, isNull } from 'drizzle-orm';
 
 import type { DbTransaction } from '../../../platform/db/db.module';
 import type { TxScope } from '../../../platform/db/tx';
-import { personNames } from '../../../platform/users/person-names';
 
 /**
  * The annex rows of one invoice: its unreleased links joined to their entries, oldest first. Empty when none.
@@ -21,7 +20,7 @@ export async function timeAnnexOf(
   const rows = await tx
     .select({
       workDate: timesheetEntries.workDate,
-      userId: timesheetEntries.userId,
+      personName: invoiceTimeEntries.personName,
       hours: invoiceTimeEntries.hours,
       description: timesheetEntries.description,
     })
@@ -43,19 +42,9 @@ export async function timeAnnexOf(
       ),
     )
     .orderBy(asc(timesheetEntries.workDate), asc(timesheetEntries.id));
-  if (rows.length === 0) return [];
-  const names = new Map(
-    (
-      await personNames(
-        tx,
-        scope.tenantId,
-        rows.map((r) => r.userId),
-      )
-    ).map((n) => [n.userId, n.name]),
-  );
   return rows.map((r) => ({
     workDate: r.workDate,
-    personName: names.get(r.userId) ?? 'Unnamed user',
+    personName: r.personName,
     hours: r.hours,
     description: r.description.trim() === '' ? null : r.description,
   }));

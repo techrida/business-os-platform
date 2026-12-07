@@ -30,6 +30,7 @@ export const invoiceTimeEntries = appSchema.table(
     invoiceId: uuid('invoice_id').notNull(),
     invoiceLineId: uuid('invoice_line_id').notNull(),
     timesheetEntryId: uuid('timesheet_entry_id').notNull(),
+    personName: text('person_name').notNull(),
     hours: numeric('hours', { precision: 5, scale: 2 }).notNull(),
     rate: numeric('rate', { precision: 18, scale: 6 }).notNull(),
     rateSource: text('rate_source', { enum: INVOICE_TIME_RATE_SOURCES }).notNull(),
@@ -66,6 +67,7 @@ export const invoiceTimeEntries = appSchema.table(
         timesheetEntries.id,
       ],
     }),
+    check('invoice_time_entries_person_name_check', sql`length(btrim(${t.personName})) > 0`),
     check('invoice_time_entries_hours_check', sql`${t.hours} > 0`),
     check('invoice_time_entries_rate_check', sql`${t.rate} > 0`),
     check(

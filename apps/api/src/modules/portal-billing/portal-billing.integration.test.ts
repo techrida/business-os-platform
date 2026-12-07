@@ -863,7 +863,7 @@ it('P2 reads the time annex under the tenant rule only for a visible issued invo
         sql`UPDATE app.timesheet_entries SET status = 'approved', approved_at = now(), approved_by = ${approver}, cost_rate_id = (SELECT id FROM app.employee_cost_rates WHERE tenant_id = ${w.tenantId} AND user_id = ${person}), frozen_cost_rate = 500, cost_currency = 'NPR', computed_cost = 625, frozen_billable_rate = 1000, computed_billable_amount = 1250 WHERE id = ${entryId}`,
       );
       await tx.execute(
-        sql`INSERT INTO app.invoice_time_entries (tenant_id, organization_id, invoice_id, invoice_line_id, timesheet_entry_id, hours, rate, rate_source, amount) SELECT ${w.tenantId}, ${w.entityA}, ${invoiceId}, id, ${entryId}, 1.25, 1000, 'rate_card', 1250 FROM app.invoice_lines WHERE invoice_id = ${invoiceId} AND line_no = 1`,
+        sql`INSERT INTO app.invoice_time_entries (tenant_id, organization_id, invoice_id, invoice_line_id, timesheet_entry_id, person_name, hours, rate, rate_source, amount) SELECT ${w.tenantId}, ${w.entityA}, ${invoiceId}, id, ${entryId}, 'QA Time Staff', 1.25, 1000, 'rate_card', 1250 FROM app.invoice_lines WHERE invoice_id = ${invoiceId} AND line_no = 1`,
       );
     });
     current = customerOf(w, w.partyP);

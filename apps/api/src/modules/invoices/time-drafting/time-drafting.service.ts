@@ -347,6 +347,7 @@ export class TimeDraftingService {
           invoiceId,
           invoiceLineId: lineIds[i]!.id,
           timesheetEntryId: entry.id,
+          personName: names.get(g.userId) ?? 'Unnamed user',
           hours: entry.hours,
           rate: g.rate,
           rateSource: g.source,
