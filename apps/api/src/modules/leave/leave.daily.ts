@@ -1,58 +1,24 @@
 // The two leave steps of the people.daily job (P7 unit H11). They take tx, scope and day from PeopleDailyService and
 // read no clock and no request store, so they stay worker-safe. They never throw for a business reason: a throw rolls
 // back the entity's whole daily run.
-import { leaveAccrualRuns, leaveTypes, scoped } from '@bos/db';
+import { leaveYears, scoped } from '@bos/db';
 import { bsMonthOfDay, bsMonthRange } from '@bos/locale';
 import { Logger } from '@nestjs/common';
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq, lt } from 'drizzle-orm';
 
 import type { DbTransaction, TxScope } from '../../platform/db/tx';
 import type { PeopleDailyStep } from '../employees/people-daily.service';
+import {
+  anyEarning,
+  completed,
+  finalMonthlyPeriod,
+  monthlyAccrualOutstanding,
+} from './leave-accrual-periods';
 import type { LeaveAccrualService } from './leave-accrual.service';
 import type { LeaveConfigService } from './leave-config.service';
 import type { LeaveYearsService } from './leave-years.service';
 
 const logger = new Logger('LeaveDaily');
-
-/** True when an active type has a rule in force on `day` that earns days by `method`. */
-async function anyEarning(
-  tx: DbTransaction,
-  scope: TxScope,
-  config: LeaveConfigService,
-  method: 'monthly' | 'upfront_yearly',
-  day: string,
-): Promise<boolean> {
-  const types = await tx
-    .select({ id: leaveTypes.id })
-    .from(leaveTypes)
-    .where(scoped(scope).where(leaveTypes, eq(leaveTypes.status, 'active')));
-  for (const type of types) {
-    const p = await config.policyInForce(tx, scope, type.id, day);
-    if (p !== null && p.accrualMethod === method && p.accrualDays !== null) return true;
-  }
-  return false;
-}
-
-/** True when a completed run of exactly [start, end] exists. */
-async function completed(
-  tx: DbTransaction,
-  scope: TxScope,
-  start: string,
-  end: string,
-): Promise<boolean> {
-  const r = leaveAccrualRuns;
-  const [row] = await tx
-    .select({ id: r.id })
-    .from(r)
-    .where(
-      scoped(scope).where(
-        r,
-        and(eq(r.periodStart, start), eq(r.periodEnd, end), eq(r.status, 'completed')),
-      ),
-    )
-    .limit(1);
-  return row !== undefined;
-}
 
 export function leaveAccrualStep(
   config: LeaveConfigService,
@@ -86,15 +52,35 @@ export function leaveAccrualStep(
       await config.ensureDefaultLeaveTypes(tx, scope);
       let runs = 0;
 
-      // The BS month before `day`, unless it already has a completed run.
+      // Retry final monthly periods of ended open years first, even when that BS month is no longer the previous one.
+      const ended = await tx
+        .select()
+        .from(leaveYears)
+        .where(
+          scoped(scope).where(
+            leaveYears,
+            and(eq(leaveYears.status, 'open'), lt(leaveYears.endDate, day)),
+          ),
+        )
+        .orderBy(asc(leaveYears.startDate));
+      const attempted = new Set<string>();
+      for (const year of ended) {
+        const period = finalMonthlyPeriod(year);
+        if (period !== null && (await monthlyAccrualOutstanding(tx, scope, config, period))) {
+          attempted.add(period.end);
+          runs += await runInSavepoint(tx, scope, period.start, period.end);
+        }
+      }
+
+      // The BS month before `day`, unless already completed or attempted above.
       const { bsYear, bsMonth } = bsMonthOfDay(day);
       const prev = bsMonth === 1 ? bsMonthRange(bsYear - 1, 12) : bsMonthRange(bsYear, bsMonth - 1);
       const monthYear = await years.findYear(tx, scope, prev.end);
       if (
         monthYear !== null &&
         monthYear.status === 'open' &&
-        (await anyEarning(tx, scope, config, 'monthly', prev.end)) &&
-        !(await completed(tx, scope, prev.start, prev.end))
+        !attempted.has(prev.end) &&
+        (await monthlyAccrualOutstanding(tx, scope, config, prev))
       )
         runs += await runInSavepoint(tx, scope, prev.start, prev.end);
 

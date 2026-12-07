@@ -20,6 +20,7 @@ import { updateVersioned } from '../../platform/db/idempotency';
 import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../platform/db/tx';
 import { readSetting } from '../../platform/settings/settings.service';
 import { kathmanduDay } from '../invoices/invoice-support';
+import { finalMonthlyPeriod, monthlyAccrualOutstanding } from './leave-accrual-periods';
 import { LeaveBalancesService } from './leave-balances.service';
 import { LEAVE_CLOCK, LeaveConfigService, type PeopleVersionBody } from './leave-config.service';
 import { LeaveCaller } from './leave.caller';
@@ -126,7 +127,14 @@ export class LeaveYearsService {
     let written = 0;
     for (const row of ended) {
       const next = await this.findYear(tx, scope, addDays(row.endDate, 1));
-      if (next === null) continue;
+      // Stop at the oldest blocked year: later years must not close before it.
+      if (
+        next === null ||
+        next.status !== 'open' ||
+        (await this.finalAccrualOutstanding(tx, scope, row))
+      )
+        break;
+      written += await this.expireCarried(tx, scope, row.endDate, row.id);
       written += await this.closeOne(tx, scope, row, next, null);
       await tx
         .update(y)
@@ -143,7 +151,12 @@ export class LeaveYearsService {
   }
 
   /** Expires carried days still unused on their expiry day (carried days are used first); returns rows written. */
-  async expireCarried(tx: DbTransaction, scope: TxScope, day: string): Promise<number> {
+  async expireCarried(
+    tx: DbTransaction,
+    scope: TxScope,
+    day: string,
+    yearId?: string,
+  ): Promise<number> {
     const e = leaveBalanceEntries;
     const y = leaveYears;
     const carried = await tx
@@ -157,7 +170,16 @@ export class LeaveYearsService {
           eq(y.id, e.leaveYearId),
         ),
       )
-      .where(scoped(scope).where(e, and(eq(e.entryKind, 'carry_forward'), eq(y.status, 'open'))))
+      .where(
+        scoped(scope).where(
+          e,
+          and(
+            eq(e.entryKind, 'carry_forward'),
+            eq(y.status, 'open'),
+            yearId === undefined ? undefined : eq(y.id, yearId),
+          ),
+        ),
+      )
       .orderBy(asc(e.createdAt), asc(e.id));
     let written = 0;
     for (const { entry, year } of carried) {
@@ -269,10 +291,24 @@ export class LeaveYearsService {
         if (row.endDate >= today)
           throw conflict('A leave year can be closed only after its last day.');
         const next = await this.findYear(tx, scope, addDays(row.endDate, 1));
-        if (next === null)
+        if (next === null || next.status !== 'open')
           throw conflict(
             'Open the next leave year first, so unused days have a year to carry into.',
           );
+        const [earlier] = await tx
+          .select({ id: leaveYears.id })
+          .from(leaveYears)
+          .where(
+            scoped(scope).where(
+              leaveYears,
+              and(eq(leaveYears.status, 'open'), lt(leaveYears.startDate, row.startDate)),
+            ),
+          )
+          .limit(1);
+        if (earlier !== undefined) throw conflict('Close the earlier leave years first.');
+        if (await this.finalAccrualOutstanding(tx, scope, row))
+          throw conflict('Complete the final monthly accrual before closing this leave year.');
+        await this.expireCarried(tx, scope, row.endDate, row.id);
         await this.closeOne(tx, scope, row, next, principal.userId);
         const closed = await updateVersioned(tx, leaveYears, id, body.expectedVersion, {
           status: 'closed',
@@ -288,6 +324,15 @@ export class LeaveYearsService {
   }
 
   // Helpers.
+
+  private async finalAccrualOutstanding(
+    tx: DbTransaction,
+    scope: TxScope,
+    year: LeaveYearRow,
+  ): Promise<boolean> {
+    const period = finalMonthlyPeriod(year);
+    return period !== null && (await monthlyAccrualOutstanding(tx, scope, this.config, period));
+  }
 
   /** Carries each (employee, type) balance of `year` into `next` up to the cap, and expires the rest. */
   private async closeOne(
