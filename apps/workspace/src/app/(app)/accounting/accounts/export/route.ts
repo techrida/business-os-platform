@@ -1,4 +1,4 @@
-import { listGlAccounts } from '@/lib/api-gl';
+import { exportGlAccounts } from '@/lib/api-gl';
 import { errorResponse, jsonResponse, routeSession } from '@/lib/bff';
 import { csvDocument } from '@/lib/csv';
 import { getGrants, hasGrant } from '@/lib/grants';
@@ -14,7 +14,7 @@ export async function GET(): Promise<Response> {
       403,
     );
   try {
-    const accounts = await listGlAccounts(session, { export: '1' });
+    const accounts = await exportGlAccounts(session);
     const codes = new Map(accounts.map((account) => [account.id, account.code]));
     const yesNo = (value: boolean) => (value ? 'Yes' : 'No');
     const rows = [

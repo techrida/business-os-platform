@@ -3,7 +3,7 @@ import type { Session } from '@/lib/session';
 
 vi.mock('server-only', () => ({}));
 const auth = vi.hoisted(() => ({ getSession: vi.fn() }));
-const api = vi.hoisted(() => ({ listGlAccounts: vi.fn() }));
+const api = vi.hoisted(() => ({ exportGlAccounts: vi.fn() }));
 const grants = vi.hoisted(() => ({ live: new Map<string, string>() }));
 vi.mock('@/lib/session', () => auth);
 vi.mock('@/lib/api-gl', () => api);
@@ -27,7 +27,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   auth.getSession.mockResolvedValue(session);
   grants.live = new Map([['gl.account.read', 'all']]);
-  api.listGlAccounts.mockResolvedValue([
+  api.exportGlAccounts.mockResolvedValue([
     {
       id: 'heading',
       code: '1000',
@@ -62,7 +62,7 @@ it('answers a CSV of the chart', async () => {
   expect(response.headers.get('content-disposition')).toBe(
     'attachment; filename="chart-of-accounts.csv"',
   );
-  expect(api.listGlAccounts).toHaveBeenCalledExactlyOnceWith(session, { export: '1' });
+  expect(api.exportGlAccounts).toHaveBeenCalledExactlyOnceWith(session);
   expect(await response.text()).toBe(
     '"Code","Name","Type","Parent code","Postable","Control","Currency","Status","Example","Balance (NPR)"\r\n' +
       '"1000","Assets","asset","","No","No","NPR","active","Yes","12.00"\r\n' +
@@ -76,5 +76,5 @@ it('answers 403 without the read grant', async () => {
   expect(await response.json()).toEqual({
     error: { message: 'Your roles do not include the chart of accounts.' },
   });
-  expect(api.listGlAccounts).not.toHaveBeenCalled();
+  expect(api.exportGlAccounts).not.toHaveBeenCalled();
 });

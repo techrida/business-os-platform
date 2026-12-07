@@ -58,6 +58,17 @@ export function listGlAccounts(
 ): Promise<GlAccountDto[]> {
   return call(session, listQuery(ROOT + '/accounts', query), z.array(GlAccountDtoSchema));
 }
+/** Export is a POST because the API records an audit row. */
+export function exportGlAccounts(
+  session: Session,
+  query: Partial<GlAccountListQuery> = {},
+): Promise<GlAccountDto[]> {
+  return call(session, ROOT + '/accounts/export', z.array(GlAccountDtoSchema), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(query),
+  });
+}
 export function createGlAccount(
   session: Session,
   body: CreateGlAccountBody,
