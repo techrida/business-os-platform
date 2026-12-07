@@ -163,14 +163,7 @@ beforeAll(async () => {
     ),
     new MoneyService(db, new SettingsService(db)),
     new NumberingService(),
-    new DocumentsService(
-      db,
-      unused,
-      unused,
-      unused,
-      unused,
-      audit,
-    ),
+    new DocumentsService(db, unused, unused, unused, unused, audit),
     new ExpensePolicyService(db),
     () => new Date('2026-12-07T06:00:00Z'),
   );
@@ -229,4 +222,8 @@ describe('receipts of an expense claim', () => {
       body: { code: 'bad_request', message: 'A receipt does not belong to this claim.' },
     });
   });
+});
+
+it.skip('Management and Finance can upload receipts to their own claims (lead follow-up: documents.upload own in peopleSelfServiceGrants)', () => {
+  // H14 lead ruling: the self-service grant lands in a separate wire.
 });

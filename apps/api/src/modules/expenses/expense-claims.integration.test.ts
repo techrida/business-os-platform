@@ -5,6 +5,7 @@
 // Tests run in order: W8 adds a newer USD rate, which the earlier W5 and W6 must not see.
 // Run: pnpm --filter @bos/api exec vitest run src/modules/expenses/expense-claims.integration.test.ts
 import 'reflect-metadata';
+import './expenses.reach';
 
 import { randomUUID } from 'node:crypto';
 
@@ -257,14 +258,7 @@ beforeAll(async () => {
     new StructureReadService(db, employeesCaller, new ReportingLineService()),
   );
   const unused = {} as never;
-  const documents = new DocumentsService(
-    db,
-    unused,
-    unused,
-    unused,
-    unused,
-    audit,
-  );
+  const documents = new DocumentsService(db, unused, unused, unused, unused, audit);
   claims = new ExpenseClaimsService(
     db,
     caller,
