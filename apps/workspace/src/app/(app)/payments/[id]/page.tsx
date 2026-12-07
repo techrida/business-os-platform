@@ -82,7 +82,7 @@ function ProofList({ proofs }: { proofs: Proof[] }) {
             </li>
           );
         }
-        const scan = scanLabel(file.status);
+        const scan = scanLabel(file.status, file.scannedAt);
         return (
           <li key={documentId} className={styles.file}>
             {file.status === 'clean' ? (

@@ -57,11 +57,11 @@ export function CheckMark({ animate = false }: { animate?: boolean }) {
 }
 
 function ScanBadge({ file, animate }: { file: FileView; animate: boolean }) {
-  const scan = scanLabel(file.status);
+  const scan = scanLabel(file.status, file.scannedAt);
   return (
     <Badge tone={SCAN_TONE[scan.tone]} role="status">
       <span className={styles.scanBadge}>
-        {file.status === 'clean' ? (
+        {file.status === 'clean' && file.scannedAt !== null ? (
           <>
             <CheckMark animate={animate} /> Checks passed
           </>
