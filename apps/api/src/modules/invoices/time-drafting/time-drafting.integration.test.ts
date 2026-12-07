@@ -8,6 +8,8 @@
 import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 import {
   DEFAULT_ROLE_PERMISSIONS,
@@ -21,6 +23,8 @@ import {
   approvalSteps,
   billingScheduleLines,
   createStaffUser,
+  createTenantWithEntity,
+  createParty,
   invoiceLines,
   invoices,
   invoiceTimeEntries,
@@ -996,4 +1000,46 @@ it('T17 the read includes sibling-project hours at their own rates, exactly as t
   );
   expect(links.find((l) => l.timesheetEntryId === entryId)?.amount).toBe('1800.00');
   expect((await invoiceRow(invoiceId)).total).toBe(preview.totalWithTax);
+});
+
+it('the separate C23 QA fixture can run twice and leaves exactly two approved billable hours entries', async () => {
+  const tenant = await createTenantWithEntity(ownerPool, { name: 'Techrida Pvt. Ltd.' });
+  const scope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
+  const { partyId } = await createParty(ownerPool, {
+    tenantId: tenant.tenantId,
+    kind: 'customer',
+    code: 'CUST-DEV',
+  });
+  for (const [email, role] of [
+    ['founder@dev.bos.test', 'founder'],
+    ['management@dev.bos.test', 'management'],
+    ['employee2@dev.bos.test', 'employee'],
+  ] as const) {
+    const { userId } = await createStaffUser(ownerPool, { ...tenant, roleKeys: [role] });
+    await withTx(db, scope, systemActor('qa-fixture-test'), (tx) =>
+      tx.execute(sql`UPDATE app.users SET email=${email} WHERE id=${userId}`),
+    );
+  }
+  await withTx(db, scope, systemActor('qa-fixture-test'), async (tx) => {
+    await tx.execute(
+      sql`INSERT INTO app.customers (id,tenant_id,number,legal_name,name_norm,country,address_line,address_city) VALUES (${partyId},${tenant.tenantId},'CUS-QA-C23','QA Customer','qa customer','NP','Fixture address','Kathmandu')`,
+    );
+    await tx.execute(
+      sql`INSERT INTO app.tax_codes (tenant_id,code,name,kind,rate_bp,creditable,effective_from) VALUES (${tenant.tenantId},'VAT13','VAT 13%','vat',1300,true,'2020-01-01')`,
+    );
+  });
+  const script = readFileSync(resolve(process.cwd(), '../../.github/qa/demo-data-p7.sql'), 'utf8');
+  const start = script.indexOf(
+    "SELECT set_config('bos.actor_id', 'p7-qa-fixture-time-invoice', true);",
+  );
+  const end = script.indexOf('$c23$;', start) + '$c23$;'.length;
+  expect(start).toBeGreaterThan(-1);
+  const setup = script.slice(script.indexOf('BEGIN;'), script.indexOf('-- platform'));
+  for (let pass = 0; pass < 2; pass++)
+    await ownerPool.query(`${setup}\n${script.slice(start, end)}\nCOMMIT;`);
+  const { rows } = await ownerPool.query<{ n: string }>(
+    `SELECT count(*)::text AS n FROM app.timesheet_entries e JOIN app.projects p ON p.id=e.project_id JOIN app.sales_orders o ON o.id=p.sales_order_id WHERE o.tenant_id=$1 AND o.number='SO-QA-C23' AND e.status='approved' AND e.billable`,
+    [tenant.tenantId],
+  );
+  expect(rows[0]?.n).toBe('2');
 });
