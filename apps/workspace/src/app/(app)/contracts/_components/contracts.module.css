@@ -1,0 +1,93 @@
+/* Contract pages: the cards stack in one column, the forms and the clause list share one rhythm. */
+.stack {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+
+.header {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.form {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.status {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-body-small);
+}
+
+.note {
+  margin: 0 0 16px;
+  color: var(--text-secondary);
+}
+
+.clauses {
+  display: grid;
+  gap: 20px;
+  margin: 0;
+  padding: 0 0 0 24px;
+}
+
+.clauseTitle {
+  margin: 0 0 4px;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+}
+
+.clauseBody {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.clauseFields {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border-subtle, var(--border));
+  border-radius: 8px;
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.secondary {
+  display: block;
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-small);
+}
+
+.pdfWords {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
