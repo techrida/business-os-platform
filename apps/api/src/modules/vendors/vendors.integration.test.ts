@@ -1559,6 +1559,48 @@ describe('discard a vendor that never finished KYB (PROD-U39)', () => {
     expect(await vendorStatus(v.id)).toBe('draft');
   });
 
+  it('refuses to discard a vendor referenced by a returned stock serial, keeping the history', async () => {
+    const v = await pendingKyc();
+    const tag = `XT${randomUUID().slice(0, 8).toUpperCase()}`;
+    const serialId = await ownerTx(async (client) => {
+      const one = async (text: string, values: unknown[]) =>
+        (await client.query<{ id: string }>(text, values)).rows[0]!.id;
+      const unitId = await one(
+        `INSERT INTO app.sales_units (tenant_id, code) VALUES ($1, $2) RETURNING id`,
+        [tenantId, tag.toLowerCase()],
+      );
+      const categoryId = await one(
+        `INSERT INTO app.catalog_categories (tenant_id, code, name) VALUES ($1, $2, 'Serial history') RETURNING id`,
+        [tenantId, tag],
+      );
+      const itemId = await one(
+        `INSERT INTO app.catalog_items (tenant_id, code, name, item_type, tracking, unit_id, category_id)
+         VALUES ($1, $2, 'Serial history', 'stock', 'serial', $3, $4) RETURNING id`,
+        [tenantId, tag, unitId, categoryId],
+      );
+      return one(
+        `INSERT INTO app.stock_serials (tenant_id, organization_id, item_id, serial_no, status, cost_npr, vendor_id)
+         VALUES ($1, $2, $3, $4, 'returned_to_vendor', '100.00', $5) RETURNING id`,
+        [tenantId, orgA, itemId, `SN-${tag}`, v.id],
+      );
+    });
+
+    const caseBefore = await caseOf(v.id);
+    const res = await discard(v.id);
+    expect(res.status, JSON.stringify(res.body)).toBe(409);
+    expect(res.body.error.code).toBe('vendor_has_records');
+    expect(res.body.error.message).toContain('stock serials');
+    expect(await vendorStatus(v.id)).toBe('pending_kyc');
+    expect(await caseOf(v.id)).toEqual(caseBefore);
+    expect(await auditRows(v.id, 'vendor.archived')).toEqual([]);
+    expect(
+      await rowOf<{ status: string; vendor_id: string }>(
+        'SELECT status, vendor_id FROM app.stock_serials WHERE id = $1',
+        [serialId],
+      ),
+    ).toEqual([{ status: 'returned_to_vendor', vendor_id: v.id }]);
+  });
+
   it('still refuses to archive a vendor under review: it is blocked first', async () => {
     const v = await newVendor();
     await toUnderReview(v);
