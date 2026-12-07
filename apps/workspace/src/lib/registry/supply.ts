@@ -13,7 +13,7 @@ export const SUPPLY_NAV: readonly NavEntry[] = [
     label: 'Stock',
     href: '/inventory/stock',
     icon: 'layers',
-    phase: 'later',
+    phase: 'P7',
     group: 'inventory',
     order: 10,
   },
@@ -53,7 +53,7 @@ export const SUPPLY_NAV_TABS: readonly NavTabEntry[] = [
     href: '/inventory/stock',
     order: 10,
     permission: 'inventory.stock.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'supply.stock.movements',
@@ -62,7 +62,7 @@ export const SUPPLY_NAV_TABS: readonly NavTabEntry[] = [
     href: '/inventory/movements',
     order: 20,
     permission: 'inventory.stock.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'supply.stock.serials',
