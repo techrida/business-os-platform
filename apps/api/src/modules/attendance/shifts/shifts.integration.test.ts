@@ -97,13 +97,13 @@ beforeAll(async () => {
   userId = (await createStaffUser(appPool, { ...scopeA1, idpOrgId: tenant.idpOrgId })).userId;
   e1 = await insertEmployee(scopeA1, 'W-1');
   e2 = await insertEmployee(scopeA1, 'W-2');
-  shifts = new ShiftsService(db, caller as never, clock);
+  shifts = new ShiftsService(db, caller, clock);
   // The assignments service is only used here to give a shift an open assignment; employees are read through it.
   assignments = new ShiftAssignmentsService(
     db,
-    caller as never,
+    caller,
     shifts,
-    { getEmployeeRef: async () => ({}) } as never,
+    { getEmployeeRef: () => Promise.resolve({}) } as never,
     clock,
   );
 });

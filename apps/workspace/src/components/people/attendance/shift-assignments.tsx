@@ -2,7 +2,7 @@
 
 import type { ShiftAssignmentDto, ShiftDto } from '@bos/contracts';
 import { kathmanduDateString } from '@bos/locale';
-import { useActionState, useEffect, useState } from 'react';
+import { useActionState, useEffect, useState, useSyncExternalStore } from 'react';
 
 import {
   createShiftAssignmentAction,
@@ -27,6 +27,10 @@ export const ASSIGNMENT_FORM_ID = 'shift-assignment-form';
 
 /** Sunday to Friday: Saturday is the weekend. */
 const DEFAULT_DAYS: readonly number[] = [7, 1, 2, 3, 4, 5];
+
+const noSubscription = () => () => {};
+const readToday = () => kathmanduDateString(new Date());
+const readTodayOnServer = () => '';
 
 export interface ShiftAssignmentsProps {
   assignments: readonly ShiftAssignmentDto[];
@@ -63,8 +67,7 @@ export function AssignmentForm({
       ? kept.weekdays.split(',').filter(Boolean).map(Number)
       : (assignment?.weekdays ?? DEFAULT_DAYS);
   // The browser's own day, computed after mount so the server and client markup agree.
-  const [today, setToday] = useState('');
-  useEffect(() => setToday(kathmanduDateString(new Date())), []);
+  const today = useSyncExternalStore(noSubscription, readToday, readTodayOnServer);
 
   return (
     <form

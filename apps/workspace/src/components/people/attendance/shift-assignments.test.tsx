@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import type { ShiftAssignmentDto, ShiftDto } from '@bos/contracts';
+import { kathmanduDateString } from '@bos/locale';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { mountForm } from '@/test/form-interactions';
@@ -13,7 +14,7 @@ vi.mock('@/app/(app)/settings/people/shifts/actions', () => ({
 }));
 vi.mock('@/components/ui/toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-const { ShiftAssignments } = await import('./shift-assignments');
+const { AssignmentForm, ShiftAssignments } = await import('./shift-assignments');
 
 let mounted: Awaited<ReturnType<typeof mountForm>>;
 beforeEach(() => {
@@ -65,6 +66,12 @@ const everyone: ShiftAssignmentDto = {
 };
 
 describe('ShiftAssignments', () => {
+  it('prefills the browser Kathmandu day in a new assignment', async () => {
+    mounted = await mountForm(<AssignmentForm shifts={[shift]} employees={[]} />);
+    const form = mounted.container.querySelector('form')!;
+    expect(new FormData(form).get('effectiveFrom')).toBe(kathmanduDateString(new Date()));
+  });
+
   it('G2 the list names the default, the days and an open end; no shift disables Assign shift', async () => {
     mounted = await mountForm(
       <ShiftAssignments assignments={[everyone]} shifts={[shift]} employees={[]} />,

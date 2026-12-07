@@ -44,7 +44,7 @@ const night: ShiftDto = {
 };
 
 const value = (root: HTMLElement, name: string) =>
-  (root.querySelector(`[name="${name}"]`) as HTMLInputElement | null)?.value;
+  root.querySelector<HTMLInputElement>(`[name="${name}"]`)?.value;
 
 describe('ShiftForm', () => {
   it('G1 a new shift prefills 480 minutes as a marked default; an edit shows the shift', async () => {

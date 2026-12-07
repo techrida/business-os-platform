@@ -133,16 +133,16 @@ beforeAll(async () => {
   e4 = await insertEmployee(scopeA2, 'A-4');
 
   const audit = new AuditService(db);
-  shifts = new ShiftsService(db, caller as never, clock);
+  shifts = new ShiftsService(db, caller, clock);
   assignments = new ShiftAssignmentsService(
     db,
-    caller as never,
+    caller,
     shifts,
     new EmployeesService(
       db,
-      caller as never,
+      caller,
       audit,
-      new StructureReadService(db, caller as never, new ReportingLineService()),
+      new StructureReadService(db, caller, new ReportingLineService()),
     ),
     clock,
   );
