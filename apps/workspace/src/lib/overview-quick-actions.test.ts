@@ -29,11 +29,11 @@ describe('quickActions', () => {
     const all = quickActions(() => true);
     expect(all.map((t) => t.key)).toEqual([
       'platform.first',
+      'finance.record-payment',
       'lead',
       'customer',
       'quotation',
       'memos',
-      'user',
     ]);
     expect(quickActions((p) => p === 'p.platform.late').map((t) => t.key)).toEqual([
       'platform.late',

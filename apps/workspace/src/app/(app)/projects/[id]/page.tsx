@@ -7,6 +7,7 @@ import { getMeOrNull } from '@/lib/live-permissions';
 import { ApiError } from '@/lib/api';
 import { Panel, FactList, type Fact } from '@/components/ui/panel';
 import { Alert } from '@/components/ui/alert';
+import { RecordComments } from '@/components/ui/record-comments/record-comments';
 import { projectPeople } from '../_lib/directory';
 import { money } from '@/lib/kernel-format';
 import { Lifecycle } from './_components/lifecycle';
@@ -78,6 +79,7 @@ export default async function ProjectOverview({ params }: { params: Promise<{ id
         <FactList facts={facts} />
       </Panel>
       <PlanEditor key={project.version} project={project} mayWrite={write} people={people ?? []} />
+      <RecordComments subjectType="project" subjectId={id} />
     </div>
   );
 }

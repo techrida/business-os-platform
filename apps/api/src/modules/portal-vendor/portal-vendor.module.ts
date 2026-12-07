@@ -5,6 +5,7 @@ import { Module } from '@nestjs/common';
 
 import { DocumentsModule } from '../../platform/documents/documents.module';
 import { VendorPortalCaller } from '../portal/vendor-portal.caller';
+import { PoAcknowledgementModule } from '../procurement/orders/acknowledgement/po-acknowledgement.module';
 import { VendorPortalRfqController } from './portal-vendor-rfq.controller';
 import { VendorPortalRfqService } from './portal-vendor-rfq.service';
 import { DrizzleVendorPortalRfqStore, VENDOR_PORTAL_RFQ_STORE } from './portal-vendor-rfq.store';
@@ -13,7 +14,7 @@ import { VENDOR_PORTAL_CLOCK, VendorPortalService } from './portal-vendor.servic
 import { DrizzleVendorPortalStore, VENDOR_PORTAL_STORE } from './portal-vendor.store';
 
 @Module({
-  imports: [DocumentsModule],
+  imports: [DocumentsModule, PoAcknowledgementModule],
   controllers: [VendorPortalController, VendorPortalRfqController],
   providers: [
     VendorPortalService,

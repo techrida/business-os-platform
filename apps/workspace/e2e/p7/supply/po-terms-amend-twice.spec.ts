@@ -35,9 +35,12 @@ test('issues a purchase order with terms and amends it twice', async ({ browser,
         .getByRole('textbox', { name: 'Terms and conditions' })
         .fill('Deliver to the Teku warehouse.');
       await dialog.getByRole('button', { name: 'Issue purchase order' }).click();
-      await expect(dialog.getByText('The purchase order was issued.')).toBeVisible();
-      await page.keyboard.press('Escape');
+      // The action's reply re-renders the page as issued. The Issue button goes, and its dialog with it, so the
+      // dialog's done text is never on screen (as in p4/qa-fixtures.spec.ts).
+      await expect(issue).toHaveCount(0, { timeout: 30_000 });
+      await expect(dialog).toBeHidden();
     }
+    await expect(page.getByText('Deliver to the Teku warehouse.')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Terms and conditions' })).toBeVisible();
 
     for (const n of [1, 2]) {
