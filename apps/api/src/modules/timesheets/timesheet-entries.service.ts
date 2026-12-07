@@ -53,6 +53,7 @@ import type { TxScope } from '../../platform/db/tx';
 import { TIMESHEET_ENTRY_DOCUMENT_TYPE } from '../access-settings/access-catalogue';
 import { needsStepUp } from '../approvals/approvals.controller';
 import { ApprovalsService } from '../approvals/requests.service';
+import { ReportingLineService } from '../employees/structure/reporting-line.service';
 import { TIMESHEETS_CLOCK, assertGranted, workdayHoursOf } from './cost-rates.service';
 import { TimesheetsCaller } from './timesheets.caller';
 import {
@@ -157,6 +158,7 @@ export class TimesheetEntriesService {
     private readonly approvals: ApprovalsService,
     private readonly audit: AuditService,
     private readonly caller: TimesheetsCaller,
+    private readonly reportingLine: ReportingLineService,
     @Optional()
     @Inject(TIMESHEETS_CLOCK)
     private readonly clock: () => Date = () => new Date(),
@@ -411,8 +413,16 @@ export class TimesheetEntriesService {
       .from(userEntities)
       .where(scoped(scope).where(userEntities, eq(userEntities.userId, entry.userId)))
       .limit(1);
+    // The line manager on the day the work was done: the functional manager with a login, else the department head.
+    const line = await this.reportingLine.lineManagerForUser(
+      tx,
+      scope,
+      entry.userId,
+      entry.workDate,
+    );
     const facts: TimesheetApprovalFacts = {
       departmentId: membership?.departmentId ?? null,
+      lineManagerUserId: line.userId,
       projectManagerUserId: project.projectManagerUserId,
       projectId: project.id,
       hours: entry.hours,

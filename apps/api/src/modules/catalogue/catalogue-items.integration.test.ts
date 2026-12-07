@@ -183,7 +183,7 @@ describe('items', () => {
       status: 'active',
       version: 1,
       salePrice: null,
-      availableQuantity: null,
+      availableQuantity: '0.0000',
       can: { edit: true, price: true, retire: true, restore: false },
     });
     const replay = await items.create(stockBody(a, 'LAP-01'), key);

@@ -11,11 +11,13 @@ import {
   RFQ_DEADLINE_PASSED,
   RFQ_DEADLINE_PASSED_MESSAGE,
   commitmentFactsOf,
+  emergencyRationaleMissing,
   extendDeadlineVerdict,
   isLateQuotation,
   poBandOf,
   quotationLineAmounts,
   quoteCountVerdict,
+  quoteExemption,
 } from './sourcing.rules';
 
 const spec = WorkflowSpecSchema.parse(PR_COMMITMENT_WORKFLOW_SPEC);
@@ -141,6 +143,57 @@ describe('quoteCountVerdict (AD13, AD12)', () => {
   it('no quotation is refused even in an emergency', () => {
     expect(
       quoteCountVerdict({ ...base, count: 0, isEmergency: true, emergencyReason: 'x' }).ok,
+    ).toBe(false);
+  });
+});
+
+describe('quoteExemption (US-405 (4), SUP-D5)', () => {
+  const at = { count: 1, minQuotes: 3, recommendedTotalNpr: '1130.00', exemptBelowNpr: '1130.00' };
+  it.each([
+    ['at the amount', at, { minQuotesApplied: 1, exemptionApplied: true }],
+    [
+      'one paisa above the amount',
+      { ...at, recommendedTotalNpr: '1130.01' },
+      { minQuotesApplied: 3, exemptionApplied: false },
+    ],
+    [
+      'no exemption set',
+      { ...at, exemptBelowNpr: null },
+      { minQuotesApplied: 3, exemptionApplied: false },
+    ],
+    [
+      'three quotes at the amount',
+      { ...at, count: 3 },
+      { minQuotesApplied: 1, exemptionApplied: false },
+    ],
+    [
+      'a minimum of one already',
+      { ...at, minQuotes: 1 },
+      { minQuotesApplied: 1, exemptionApplied: false },
+    ],
+    [
+      'an amount of zero and a zero total',
+      { ...at, exemptBelowNpr: '0', recommendedTotalNpr: '0.00' },
+      { minQuotesApplied: 1, exemptionApplied: true },
+    ],
+  ])('%s', (_name, input, expected) => {
+    expect(quoteExemption(input)).toEqual(expected);
+  });
+});
+
+describe('emergencyRationaleMissing (US-404 (2))', () => {
+  it('needs a vendor rationale only on an emergency request', () => {
+    expect(
+      emergencyRationaleMissing({ isEmergency: true, emergencyVendorRationale: undefined }),
+    ).toBe(true);
+    expect(emergencyRationaleMissing({ isEmergency: true, emergencyVendorRationale: '  ' })).toBe(
+      true,
+    );
+    expect(
+      emergencyRationaleMissing({ isEmergency: true, emergencyVendorRationale: 'Only stockist' }),
+    ).toBe(false);
+    expect(
+      emergencyRationaleMissing({ isEmergency: false, emergencyVendorRationale: undefined }),
     ).toBe(false);
   });
 });
