@@ -127,3 +127,24 @@ it('keeps a nonempty first idempotency key as selections change', async () => {
   );
   expect(key()).toBe(first);
 });
+
+it('a one-paisa proration difference cannot disable a selection that exactly fits the budget', async () => {
+  await open({
+    ...dto,
+    total: '100.04',
+    totalWithTax: '113.05',
+    budget: { total: '56.53', used: '0.00', left: '56.53' },
+    groups: dto.groups.map((g, i) => ({
+      ...g,
+      rate: i === 0 ? '50.03' : '50.01',
+      amount: i === 0 ? '50.03' : '50.01',
+      hours: '1.00',
+      entries: [{ ...g.entries[0]!, hours: '1.00' }],
+    })),
+  });
+  expect(submit().disabled).toBe(true);
+  await act(() =>
+    Promise.resolve(document.querySelectorAll<HTMLElement>('[role="checkbox"]')[1]!.click()),
+  );
+  expect(submit().disabled).toBe(false);
+});
