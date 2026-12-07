@@ -19,6 +19,12 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
       });
       const id = randomUUID();
       const rateId = await inBuilderTx(ctx, scope, async (client) => {
+        // The project's customer FK points at app.customers, whose id is the party's.
+        await client.query(
+          `INSERT INTO app.customers (id, tenant_id, number, legal_name, name_norm, address_line, address_city)
+           VALUES ($1, $2, $3, 'Cross tenant probe', 'cross tenant probe', 'Durbar Marg 1', 'Kathmandu')`,
+          [partyId, scope.tenantId, `CUS-${partyId.slice(0, 8)}`],
+        );
         await client.query(
           `INSERT INTO app.projects
              (id, tenant_id, organization_id, code, name, origin, type, customer_party_id, project_manager_user_id,
