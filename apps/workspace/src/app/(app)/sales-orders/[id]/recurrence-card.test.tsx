@@ -57,14 +57,15 @@ const recurrence = (over: Partial<RecurrenceDto> = {}): RecurrenceDto => ({
   ...over,
 });
 
-const render = (r: RecurrenceDto, canChange: boolean) =>
+const render = (r: RecurrenceDto, canRenew: boolean, canEnd = canRenew) =>
   renderToStaticMarkup(
     <RecurrenceCard
       recurrence={r}
       salesOrderId={ID}
       currency="NPR"
       numberSystems={DEFAULT_NUMBER_SYSTEMS}
-      canChange={canChange}
+      canRenew={canRenew}
+      canEnd={canEnd}
       idempotencyKeys={KEYS}
       reloadHref={`/sales-orders/${ID}`}
     />,
@@ -87,6 +88,9 @@ describe('RecurrenceCard', () => {
     expect(allowed).toContain('Renew');
     expect(allowed).toContain('End recurrence');
     expect(textOf(render(recurrence(), false))).not.toContain('End recurrence');
+    const endOnly = textOf(render(recurrence({ renewalMode: 'none' }), false, true));
+    expect(endOnly).not.toContain('Renew');
+    expect(endOnly).toContain('End recurrence');
     const ended = textOf(render(recurrence({ status: 'ended', endReason: 'Customer left' }), true));
     expect(ended).not.toContain('End recurrence');
     expect(ended).toContain('Customer left');
