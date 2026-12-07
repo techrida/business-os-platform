@@ -12,7 +12,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
 import { CATEGORY_NAME_TAKEN } from '@/components/people/labels/expenses';
-import { putSetting } from '@/lib/api-admin';
+import { getSetting, putSetting } from '@/lib/api-admin';
 import {
   createExpenseCategory,
   createExpenseLimit,
@@ -247,14 +247,44 @@ export async function saveBandsAction(
     return fail('The Founder amount must be at least the Management amount.', fields);
   }
   try {
-    for (const band of BANDS) {
-      const versionText = text(formData, `${band.field}Version`);
-      const version = versionText === '' ? null : Version.parse(versionText);
-      const savedValue = text(formData, `${band.field}Saved`);
+    // Read the actual saved values (rather than the browser's hidden fields) and check both
+    // versions before either write. A paired atomic settings endpoint is a follow-up.
+    const current = await Promise.all(BANDS.map((band) => getSetting(session, band.key)));
+    const [savedManagement, savedFounder] = current;
+    if (!savedManagement || !savedFounder) throw new Error('Both approval bands are required.');
+    const oldManagement = Amount.parse(savedManagement.value);
+    const oldFounder = Amount.parse(savedFounder.value);
+    const versions = BANDS.map((band) => {
+      const raw = text(formData, `${band.field}Version`);
+      return raw === '' ? null : Version.parse(raw);
+    });
+    if (current.some((saved, index) => saved.version !== versions[index])) {
+      return {
+        ...fail('An approval band changed. Reload to see the current values.', fields),
+        stale: true,
+      };
+    }
+    const founderFirstIsSafe = new Dec(founder.data).gte(oldManagement);
+    const managementFirstIsSafe = new Dec(management.data).lte(oldFounder);
+    if (!founderFirstIsSafe && !managementFirstIsSafe) {
+      return fail(
+        'The saved bands are inverted. First raise Founder to the saved Management amount or lower Management to the saved Founder amount.',
+        fields,
+      );
+    }
+    // Raising: increase the higher threshold first. Lowering: decrease the lower one first.
+    // If the other write fails, the intermediate state is still ordered (or repairs an already inverted pair).
+    const founderFirst =
+      founderFirstIsSafe && (!managementFirstIsSafe || new Dec(founder.data).gte(oldFounder));
+    const order = founderFirst ? ([1, 0] as const) : ([0, 1] as const);
+    for (const i of order) {
+      const band = BANDS[i];
+      const saved = i === 0 ? savedManagement : savedFounder;
+      const savedValue = i === 0 ? oldManagement : oldFounder;
       const value = fields[band.field];
       // A default (no stored version) is saved even unchanged: saving it is how Finance confirms it.
-      if (version !== null && savedValue !== '' && new Dec(savedValue).equals(value)) continue;
-      await putSetting(session, band.key, value, version);
+      if (saved.version !== null && new Dec(savedValue).equals(value)) continue;
+      await putSetting(session, band.key, value, saved.version);
     }
   } catch (error) {
     return refused(error, 'change the approval bands', fields);

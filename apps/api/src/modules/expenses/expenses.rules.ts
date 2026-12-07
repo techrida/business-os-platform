@@ -2,7 +2,7 @@
 // shapes and the DB-constraint-to-HTTP mapping. No I/O.
 import { type ExpenseClaimStatus } from '@bos/contracts';
 import { toBs } from '@bos/locale';
-import { Dec } from '@bos/money-rules';
+import { bandFor, Dec, type ApprovalBand, type BandThresholds } from '@bos/money-rules';
 import {
   BadRequestException,
   ConflictException,
@@ -44,6 +44,13 @@ export const forbidden = (message: string) =>
 /** '2026-12-07' -> the instant 2026-12-07T00:00:00+05:45 (the rate date passed to toNprSnapshot). */
 export function kathmanduMidnight(day: string): Date {
   return new Date(`${day}T00:00:00+05:45`);
+}
+
+/** H15 approvals must use this reader: a partially saved or externally inverted band pair
+ * requests the highest approval instead of throwing or weakening the route. */
+export function expenseBandFor(amountNpr: string, bands: BandThresholds): ApprovalBand {
+  if (new Dec(bands.founderNpr).lt(bands.managementNpr)) return 'founder';
+  return bandFor(new Dec(amountNpr), bands);
 }
 
 /** amount x rate, rounded half-up to 2 places, as a 2-place string. */
