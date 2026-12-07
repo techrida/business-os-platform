@@ -308,7 +308,7 @@ export class ReviseService {
         billingMode: old.billingMode,
         recurrence: old.recurrence,
         paymentTermId: old.paymentTermId,
-        paymentSchedule: old.paymentSchedule,
+        paymentSchedule: old.billingMode === 'recurring' ? [] : old.paymentSchedule,
         discountMode: old.discountMode,
         discountInput: old.discountInput,
         nonStandardTerms: old.nonStandardTerms,

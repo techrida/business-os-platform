@@ -53,9 +53,14 @@ export function generatePeriodLines(input: RecurrenceInput): GeneratedPeriod[] {
   return periods;
 }
 
+/** The first period share, rounded down so the last period can take the remainder. */
+export function recurringPeriodShare(total: string, count: number): Dec {
+  return new Dec(total).div(count).toDecimalPlaces(2, Dec.ROUND_DOWN);
+}
+
 /** `total` split into `count` VAT-inclusive amounts: each is total/count rounded down to the paisa, the last takes the rest. */
 export function splitLastTakesRest(total: string, count: number): string[] {
-  const share = new Dec(total).div(count).toDecimalPlaces(2, Dec.ROUND_DOWN);
+  const share = recurringPeriodShare(total, count);
   if (share.isZero()) throw new Error('amount too small to split');
   const last = new Dec(total).minus(share.times(count - 1));
   return [...Array.from({ length: count - 1 }, () => share.toFixed(2)), last.toFixed(2)];

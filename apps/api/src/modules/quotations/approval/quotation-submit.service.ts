@@ -15,6 +15,7 @@ import {
   CurrencySchema,
   isQuotationEditable,
   PaymentMilestoneSchema,
+  RecurrenceInputSchema,
   type Discount,
   type Permission,
   type QuotationVersionDto,
@@ -30,7 +31,9 @@ import {
   quotationVersions,
   scoped,
 } from '@bos/db';
+import { Dec } from '@bos/money-rules';
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Inject,
@@ -52,6 +55,8 @@ import { RecordEditors } from '../../../platform/sod/record-editors';
 import { soleFounderOf, withoutSoleFounder } from '../../../platform/sod/sole-founder';
 import { ApprovalsNotify } from '../../approvals/ports';
 import { ApprovalsService } from '../../approvals/requests.service';
+import { recurrenceRequired, totalMismatch } from '../../sales-orders/recurrence/recurrence.errors';
+import { recurringPeriodShare } from '../../sales-orders/recurrence/recurrence-lines';
 import { defaultScheduleFor } from '../../sales-orders/rules';
 import { TIME_BUDGET_LABEL } from '../../sales-orders/time-billing/time-budget';
 import { versionVisibleTo } from '../drafting/cost-visibility';
@@ -457,7 +462,31 @@ export class QuotationSubmitService {
     // FR-4: refused before any write, like a blocked route.
     // A quotation without its own schedule bills on the company default, so that is split too. A T&M quotation's
     // order bills one time budget line of the whole total instead (C22): that one line must not be 0.00.
-    if (version.billingMode === 'time_material') {
+    if (version.billingMode === 'recurring') {
+      const parsed = RecurrenceInputSchema.safeParse(version.recurrence);
+      if (!parsed.success) throw recurrenceRequired();
+      if (Array.isArray(version.paymentSchedule) && version.paymentSchedule.length > 0) {
+        throw new BadRequestException({
+          code: 'bad_request',
+          message: 'Remove payment milestones before submitting this recurring quotation.',
+        });
+      }
+      const { periodAmount, termPeriods } = parsed.data;
+      const expectedBase = new Dec(periodAmount).times(termPeriods);
+      if (!expectedBase.eq(priced.columns.taxableAmount)) {
+        throw totalMismatch(expectedBase.toFixed(2), priced.columns.taxableAmount);
+      }
+      const { total, amountNpr } = priced.columns;
+      const zeroInCurrency = recurringPeriodShare(total, termPeriods).lte(0);
+      if (zeroInCurrency || recurringPeriodShare(amountNpr, termPeriods).lte(0)) {
+        const converted = !zeroInCurrency;
+        throw new UnprocessableEntityException({
+          code: 'PAYMENT_INSTALMENT_ZERO',
+          message: `A recurring period would be 0.00 in ${converted ? 'NPR' : version.currency}. Reduce the number of periods or raise the total.`,
+          details: { label: 'Period 1', total, amountNpr, converted },
+        });
+      }
+    } else if (version.billingMode === 'time_material') {
       assertNoZeroInstalment(priced.columns, version.currency, [
         { label: TIME_BUDGET_LABEL, percent: '100' },
       ]);
