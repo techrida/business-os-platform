@@ -215,9 +215,10 @@ export class InvoiceDraftingService {
     @Optional() @Inject(INVOICE_CLOCK) private readonly clock: () => Date = () => new Date(),
     // P7 C23: releases a T&M invoice's time entries on discard. Optional: the worker module builds this service
     // without it, and an invoice that bills no time never needs it.
+    // A structural type keeps emitted constructor metadata from eagerly reading the circular class.
     @Optional()
     @Inject(forwardRef(() => TimeDraftingService))
-    private readonly timeDrafting?: TimeDraftingService,
+    private readonly timeDrafting?: Pick<TimeDraftingService, 'releaseTimeEntries'>,
   ) {}
 
   // -------------------------------------------------------------------------------------------------- reads

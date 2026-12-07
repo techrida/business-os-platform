@@ -104,8 +104,9 @@ export class TimeDraftingService {
     private readonly audit: AuditService,
     private readonly caller: InvoiceCaller,
     private readonly ledger: LedgerService,
+    // The explicit forwardRef supplies the token without a circular class read in constructor metadata.
     @Inject(forwardRef(() => InvoiceDraftingService))
-    private readonly drafting: InvoiceDraftingService,
+    private readonly drafting: Pick<InvoiceDraftingService, 'insertDraftInTx'>,
     @Optional() @Inject(INVOICE_CLOCK) private readonly clock: () => Date = () => new Date(),
   ) {}
 
