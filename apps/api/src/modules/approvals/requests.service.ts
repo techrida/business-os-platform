@@ -414,8 +414,8 @@ export class ApprovalsService {
 
   /** Save-time check: the role, group and user steps of `spec` that nobody can approve right now. */
   async specWarnings(q: Q, scope: TxScope, spec: WorkflowSpec): Promise<WorkflowSaveWarning[]> {
-    // The write schema accepts any text as a user step's user; one that is not a uuid names nobody, and is kept out
-    // of the user lookup, whose uuid column would refuse it and fail the whole save.
+    // Specs saved before user-id validation may still contain a non-uuid user. Such a step names nobody,
+    // so keep it out of the directory lookup.
     const notAUser = (s: StepSpec) =>
       s.kind === 'user' && s.user !== undefined && !UUID_TEXT.test(s.user);
     const data = await this.loadDirectory(q, scope, {
