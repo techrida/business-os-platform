@@ -168,7 +168,7 @@ export const PEOPLE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'repeat',
     description: 'Working hours and who works them.',
     permission: 'attendance.config.manage',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.attendance-setup',

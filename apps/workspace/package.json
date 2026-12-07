@@ -20,6 +20,7 @@
     "@atlaskit/pragmatic-drag-and-drop-auto-scroll": "catalog:",
     "@atlaskit/pragmatic-drag-and-drop-hitbox": "catalog:",
     "@bos/contracts": "workspace:*",
+    "@bos/bff-core": "workspace:*",
     "@bos/locale": "workspace:*",
     "@bos/pdf-viewer": "workspace:*",
     "@bos/pm-core": "workspace:*",

@@ -83,7 +83,7 @@ In production (`infra/compose/compose.prod.yaml`), Caddy mounts `infra/caddy/aut
 
 Both `apps/workspace` and `apps/portal` run as OIDC confidential/PKCE clients using `openid-client`:
 
-- OIDC login state (`state`, `nonce`, PKCE verifier) lives in a dedicated `valkey-oidc` container capped at 32 MiB with `volatile-ttl` and no disk persistence, preventing login floods from filling the main queue and session store.
+- OIDC login state (`state`, `nonce`, PKCE verifier) lives in a sealed, 10-minute `__Host-` cookie in the browser that started the sign-in (AES-256-GCM with the session key), so starting sign-ins stores nothing on the server. The login rate limit is kept in each app process.
 - Authenticated sessions are stored encrypted in the primary `valkey` instance (`noeviction`, AOF enabled). Workspace uses `SESSION_ENC_KEY` (key ID `k1`) and Portal uses `PORTAL_SESSION_ENC_KEY` (key ID `p1`), so a portal session can never be read as a staff session.
 - The browser never handles raw API bearer tokens directly in client storage. Server routes and Server Actions attach credentials when calling `API_INTERNAL_URL`.
 
