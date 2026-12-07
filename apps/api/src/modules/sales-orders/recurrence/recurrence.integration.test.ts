@@ -125,7 +125,8 @@ const authz = {
   },
 };
 const money = {
-  toNprSnapshot: async () => ({ rate: '1.6', rateSource: 'NRB peg', rateDate: GOLDEN_ISSUE_DATE }),
+  toNprSnapshot: () =>
+    Promise.resolve({ rate: '1.6', rateSource: 'NRB peg', rateDate: GOLDEN_ISSUE_DATE }),
 } as unknown as MoneyService;
 const notify = {
   notifyUser: vi.fn(() => Promise.resolve()),
@@ -645,11 +646,11 @@ describe('end', () => {
       clockNow = noonOf(POUSH_2083);
       await sweeper.sweep();
       const first = (await lineRows(id))[0]!;
-      if (drafted) {
-        await tenants.runInTenant(scopeA, systemActor('test'), (tx) =>
-          invoiceDrafting.draftFromScheduleAsSystem(tx, scopeA, systemActor('test'), first.id),
-        );
-      }
+      const invoice = drafted
+        ? await tenants.runInTenant(scopeA, systemActor('test'), (tx) =>
+            invoiceDrafting.draftFromScheduleAsSystem(tx, scopeA, systemActor('test'), first.id),
+          )
+        : null;
       const actor = systemActor('test');
       const amended = await withTx(db, scopeA, actor, (tx) =>
         service.applyChangeRequestAmendment(tx, scopeA, actor, {
@@ -670,7 +671,7 @@ describe('end', () => {
       });
       expect((await lineRows(id))[0]).toMatchObject({
         amount: first.amount,
-        invoiceId: drafted ? expect.any(String) : null,
+        invoiceId: invoice?.invoiceId ?? null,
       });
     },
   );
