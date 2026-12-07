@@ -36,7 +36,11 @@ const JOURNAL_SQL_WRITE =
   /\b(?:insert\s+into|update|delete\s+from)\s+(?:"?app"?\s*\.\s*)?"?(?:journals|journal_lines)\b/gi;
 
 function isTest(name: string): boolean {
-  return /\.(test|spec)\.ts$/.test(name);
+  // Cross-tenant builders are test fixtures loaded by the cross-tenant e2e suite, not production writers.
+  return (
+    /\.(test|spec)\.ts$/.test(name) ||
+    /(?:^|\/)testing\/cross-tenant\/[^/]+\.cross-tenant\.ts$/.test(name.replaceAll('\\', '/'))
+  );
 }
 
 function sourceFiles(dir: string): string[] {
@@ -83,6 +87,8 @@ describe('only modules/ledger writes the subledger tables', () => {
     expect(files).toContain(join(SRC_DIR, 'platform/db/tx.ts'));
     expect(files).toContain(join(LEDGER_DIR, 'ledger.service.ts'));
     expect(files.some((file) => isTest(file))).toBe(false);
+    expect(files).not.toContain(join(SRC_DIR, 'testing/cross-tenant/payouts.cross-tenant.ts'));
+    expect(isTest('modules/payables/payouts.cross-tenant.ts')).toBe(false);
   });
 
   // Reads every file under src: longer than the 5 s default on a loaded machine.
