@@ -350,4 +350,16 @@ describe('payment reminders sweep (C25)', () => {
     expect(await mailsTo('paid@one.test')).toHaveLength(0);
     expect(await callsOf(customer)).toHaveLength(0);
   });
+  it('with rules on, a disputed invoice gets no reminder', async () => {
+    const { customer, invoice } = await fixture('hold@one.test', true);
+    await openHold(invoice);
+    await sweeperAt(NOW).sweep();
+    expect(await remindersOf(invoice)).toMatchObject([
+      { stepKey: 'before_3', skipReason: 'superseded' },
+      { stepKey: 'after_1', skipReason: 'superseded' },
+      { stepKey: 'after_7', state: 'skipped', skipReason: 'on_hold' },
+    ]);
+    expect(await mailsTo('hold@one.test')).toHaveLength(0);
+    expect(await callsOf(customer)).toHaveLength(0);
+  });
 });
