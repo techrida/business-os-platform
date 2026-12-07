@@ -2,8 +2,8 @@
 // grouped by person and the rate each would bill at (resolveBillingRate), plus the entries that cannot be billed and
 // the order's time budget. Read-only. No cost figure leaves the query: of the entry's cost columns only
 // cost_currency (the rate card's currency) is read, for the currency rule, and it is never returned (AC-5). Runs in
-// withTx because project_billing_rates has the tenant RLS rule. Until C23 nothing is billed, so "unbilled" is every
-// approved billable entry; C23 excludes entries linked in invoice_time_entries here.
+// withTx because project_billing_rates has the tenant RLS rule. Entries linked on a live invoice (invoice_time_entries,
+// C23) are billed and left out.
 import {
   type BillableTimeDto,
   type BillableTimeGroup,
@@ -11,6 +11,7 @@ import {
 } from '@bos/contracts';
 import {
   billingScheduleLines,
+  invoiceTimeEntries,
   projectBillingRates,
   projects,
   salesOrders,
@@ -18,13 +19,17 @@ import {
   timesheetEntries,
 } from '@bos/db';
 import { Dec } from '@bos/locale';
-import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, lte } from 'drizzle-orm';
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import { resolveTaxCode } from '@bos/money-rules';
+import { and, asc, eq, inArray, isNull, lte, notExists, sql } from 'drizzle-orm';
 
 import { DB, type Db } from '../../../platform/db/db.module';
 import { parseOr400 } from '../../approvals/approvals.controller';
 import { READ_ONLY, withTx } from '../../../platform/db/tx';
 import { personNames } from '../../../platform/users/person-names';
+import { bucketVat } from '../cr-amendment';
+import { INVOICE_CLOCK, kathmanduDay } from '../../invoices/invoice-support';
+import { loadOrderTax } from './order-tax';
 import { SalesOrdersCaller } from '../sales-orders.caller';
 import { lineAmount, resolveBillingRate } from './rate-resolution';
 import { timeBudgetOf } from './time-budget';
@@ -41,6 +46,7 @@ export class BillableTimeService {
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly caller: SalesOrdersCaller,
+    @Optional() @Inject(INVOICE_CLOCK) private readonly clock: () => Date = () => new Date(),
   ) {}
 
   /** 404 outside the entity, before the query is checked (400); 409 `not_a_time_material_order` when the project has no order or a non-T&M one. */
@@ -67,11 +73,19 @@ export class BillableTimeService {
           throw notATimeMaterialOrder();
         }
 
+        // The draft covers the whole order, not just its entry project. Keep the requested project id for
+        // context, but read all its sibling projects and use each entry's own project's rate.
+        const orderProjects = await tx
+          .select({ id: projects.id })
+          .from(projects)
+          .where(scoped(scope).where(projects, eq(projects.salesOrderId, order.id)));
+        const projectIds = orderProjects.map((p) => p.id);
         const [entries, rates, schedule] = await Promise.all([
           tx
             .select({
               id: timesheetEntries.id,
               userId: timesheetEntries.userId,
+              projectId: timesheetEntries.projectId,
               workDate: timesheetEntries.workDate,
               hours: timesheetEntries.hours,
               description: timesheetEntries.description,
@@ -83,10 +97,24 @@ export class BillableTimeService {
               scoped(scope).where(
                 timesheetEntries,
                 and(
-                  eq(timesheetEntries.projectId, projectId),
+                  inArray(timesheetEntries.projectId, projectIds),
                   eq(timesheetEntries.status, 'approved'),
                   eq(timesheetEntries.billable, true),
                   lte(timesheetEntries.workDate, query.to),
+                  // P7 C23: an entry on a live invoice is billed; a released one is free again.
+                  notExists(
+                    tx
+                      .select({ one: sql`1` })
+                      .from(invoiceTimeEntries)
+                      .where(
+                        and(
+                          eq(invoiceTimeEntries.tenantId, timesheetEntries.tenantId),
+                          eq(invoiceTimeEntries.organizationId, timesheetEntries.organizationId),
+                          eq(invoiceTimeEntries.timesheetEntryId, timesheetEntries.id),
+                          isNull(invoiceTimeEntries.releasedAt),
+                        ),
+                      ),
+                  ),
                 ),
               ),
             )
@@ -97,7 +125,7 @@ export class BillableTimeService {
             .where(
               scoped(scope).where(
                 projectBillingRates,
-                eq(projectBillingRates.projectId, projectId),
+                inArray(projectBillingRates.projectId, projectIds),
               ),
             ),
           tx
@@ -125,6 +153,7 @@ export class BillableTimeService {
           ).map((n) => [n.userId, n.name]),
         );
         const projectRates = rates.map((r) => ({
+          projectId: r.projectId,
           userId: r.userId,
           currency: r.currency,
           hourlyRate: r.hourlyRate,
@@ -141,7 +170,7 @@ export class BillableTimeService {
             orderCurrency: order.currency,
             workDate: e.workDate,
             userId: e.userId,
-            projectRates,
+            projectRates: projectRates.filter((r) => r.projectId === e.projectId),
             frozenBillableRate: e.frozenBillableRate,
             frozenRateCurrency: e.costCurrency,
           });
@@ -192,6 +221,13 @@ export class BillableTimeService {
               a.personName.localeCompare(b.personName) || new Dec(a.rate).cmp(new Dec(b.rate)),
           );
         const total = sorted.reduce((sum, g) => sum.plus(g.amount), new Dec(0));
+        // The order's VAT on the total, so the dialog can compare it with the VAT-inclusive budget. Absent when the
+        // order has several tax codes (drafting refuses those with 422 anyway).
+        const taxCode = await loadOrderTax(tx, scope, order.id)
+          .then(({ code, periods }) => resolveTaxCode(periods, code, kathmanduDay(this.clock())))
+          .catch(() => undefined);
+        const totalWithTax =
+          taxCode === undefined ? undefined : total.plus(bucketVat(total, taxCode)).toFixed(2);
         return {
           projectId,
           salesOrderId: order.id,
@@ -201,6 +237,9 @@ export class BillableTimeService {
           cannotBill,
           budget: timeBudgetOf(schedule),
           total: total.toFixed(2),
+          ...(totalWithTax === undefined || taxCode === undefined
+            ? {}
+            : { totalWithTax, tax: { kind: taxCode.kind, rateBp: taxCode.rateBp } }),
         };
       },
       READ_ONLY,

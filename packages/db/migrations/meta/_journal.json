@@ -1478,6 +1478,13 @@
       "when": 1783000001925,
       "tag": "0925_contracts",
       "breakpoints": true
+    },
+    {
+      "idx": 935,
+      "version": "7",
+      "when": 1783000001935,
+      "tag": "0935_invoice_time_entries",
+      "breakpoints": true
     }
   ]
 }
