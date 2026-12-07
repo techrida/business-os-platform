@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { CurrencySchema, DecimalString, RateString } from './money.js';
 import { TimeBudgetSchema } from './sales.js';
+import { TaxCodeKindSchema } from './quotations.js';
 
 const isoDate = z.iso.date();
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -103,6 +104,10 @@ export const BillableTimeDtoSchema = z.object({
   total: DecimalString,
   /** P7 C23: `total` plus the order's VAT on it; what the budget line would lose if every group is billed. */
   totalWithTax: DecimalString.optional(),
+  /** The effective tax period for a draft today. Absent when the order cannot be priced with one code. */
+  tax: z
+    .strictObject({ kind: TaxCodeKindSchema, rateBp: z.number().int().min(0).max(10000) })
+    .optional(),
 });
 export type BillableTimeDto = z.infer<typeof BillableTimeDtoSchema>;
 

@@ -44,7 +44,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, asc, eq, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
 
 import type { DbTransaction } from '../../platform/db/db.module';
 import { updateVersioned } from '../../platform/db/idempotency';
@@ -688,6 +688,8 @@ async function billedOnCode(
         eq(invoices.salesOrderId, orderId),
         eq(invoices.kind, 'tax_invoice'),
         ne(invoices.status, 'discarded'),
+        // A full credit releases the schedule line and restores the unbilled budget.
+        isNull(invoices.creditedInFullAt),
         eq(invoiceTaxSummary.taxCodeId, taxCodeId),
       ),
     );

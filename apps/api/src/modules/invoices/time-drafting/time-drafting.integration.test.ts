@@ -269,7 +269,7 @@ beforeAll(async () => {
     () => NOW,
   );
   notes = new NoteDraftingService(db, authz, audit, caller, ledger, drafting, () => NOW);
-  billable = new BillableTimeService(db, caller);
+  billable = new BillableTimeService(db, caller, () => NOW);
   salesOrders = new SalesOrdersService(
     db,
     new SettingsService(db),
@@ -1155,4 +1155,37 @@ it('T20 a selection whose total rounds to zero creates no draw-down', async () =
   });
   expect(await refusalOf(fromTime(orderId))).toMatchObject({ code: 'no_billable_time' });
   expect(await scheduleOf(orderId)).toHaveLength(1);
+});
+
+it('T21 the preview and draft use the tax period effective on the same Kathmandu day', async () => {
+  const orderId = await tmOrder();
+  const person = await newStaff();
+  const projectId = await projectFor(orderId, [person]);
+  const rateId = await cardRate(person, '105.00');
+  await approvedEntry({
+    projectId,
+    userId: person,
+    rateId,
+    workDate: PERIOD_END,
+    hours: '1.00',
+    billableRate: '105.00',
+  });
+  // The confirmed order keeps the original 13% tax row. Price the new draft at 5%, effective the day before NOW.
+  await withTx(db, scopeA, systemActor('c23-tax-period-fixture'), async (tx) => {
+    await tx.execute(
+      sql`UPDATE app.tax_codes SET effective_to='2026-11-08' WHERE id=${f.taxCodeVat13Id}`,
+    );
+    await tx.execute(
+      sql`INSERT INTO app.tax_codes (tenant_id,code,name,kind,rate_bp,creditable,effective_from) VALUES (${scopeA.tenantId},'VAT13','VAT 5%','vat',500,true,'2026-11-08')`,
+    );
+  });
+  as(U.acc, 'accountant');
+  const preview = await billable.read(projectId, { to: PERIOD_END });
+  expect(preview).toMatchObject({
+    total: '105.00',
+    totalWithTax: '110.25',
+    tax: { kind: 'vat', rateBp: 500 },
+  });
+  const { invoiceId } = await fromTime(orderId);
+  expect((await invoiceRow(invoiceId)).total).toBe('110.25');
 });

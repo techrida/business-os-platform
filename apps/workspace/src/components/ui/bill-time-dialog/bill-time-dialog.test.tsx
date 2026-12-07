@@ -16,6 +16,7 @@ const dto: BillableTimeDto = {
   budget: { total: '10000.00', used: '0.00', left: '10000.00' },
   total: '3000.00',
   totalWithTax: '3390.00',
+  tax: { kind: 'vat', rateBp: 1300 },
   groups: [
     {
       userId: 'a',

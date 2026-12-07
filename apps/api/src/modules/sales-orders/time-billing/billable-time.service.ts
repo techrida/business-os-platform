@@ -19,7 +19,8 @@ import {
   timesheetEntries,
 } from '@bos/db';
 import { Dec } from '@bos/locale';
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import { resolveTaxCode } from '@bos/money-rules';
 import { and, asc, eq, inArray, isNull, lte, notExists, sql } from 'drizzle-orm';
 
 import { DB, type Db } from '../../../platform/db/db.module';
@@ -27,6 +28,7 @@ import { parseOr400 } from '../../approvals/approvals.controller';
 import { READ_ONLY, withTx } from '../../../platform/db/tx';
 import { personNames } from '../../../platform/users/person-names';
 import { bucketVat } from '../cr-amendment';
+import { INVOICE_CLOCK, kathmanduDay } from '../../invoices/invoice-support';
 import { loadOrderTax } from './order-tax';
 import { SalesOrdersCaller } from '../sales-orders.caller';
 import { lineAmount, resolveBillingRate } from './rate-resolution';
@@ -44,6 +46,7 @@ export class BillableTimeService {
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly caller: SalesOrdersCaller,
+    @Optional() @Inject(INVOICE_CLOCK) private readonly clock: () => Date = () => new Date(),
   ) {}
 
   /** 404 outside the entity, before the query is checked (400); 409 `not_a_time_material_order` when the project has no order or a non-T&M one. */
@@ -220,10 +223,11 @@ export class BillableTimeService {
         const total = sorted.reduce((sum, g) => sum.plus(g.amount), new Dec(0));
         // The order's VAT on the total, so the dialog can compare it with the VAT-inclusive budget. Absent when the
         // order has several tax codes (drafting refuses those with 422 anyway).
-        const totalWithTax = await loadOrderTax(tx, scope, order.id).then(
-          ({ taxCode }) => total.plus(bucketVat(total, taxCode)).toFixed(2),
-          () => undefined,
-        );
+        const taxCode = await loadOrderTax(tx, scope, order.id)
+          .then(({ code, periods }) => resolveTaxCode(periods, code, kathmanduDay(this.clock())))
+          .catch(() => undefined);
+        const totalWithTax =
+          taxCode === undefined ? undefined : total.plus(bucketVat(total, taxCode)).toFixed(2);
         return {
           projectId,
           salesOrderId: order.id,
@@ -233,7 +237,9 @@ export class BillableTimeService {
           cannotBill,
           budget: timeBudgetOf(schedule),
           total: total.toFixed(2),
-          ...(totalWithTax === undefined ? {} : { totalWithTax }),
+          ...(totalWithTax === undefined || taxCode === undefined
+            ? {}
+            : { totalWithTax, tax: { kind: taxCode.kind, rateBp: taxCode.rateBp } }),
         };
       },
       READ_ONLY,

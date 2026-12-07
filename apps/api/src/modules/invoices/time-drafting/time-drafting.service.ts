@@ -40,7 +40,6 @@ import { withTx, type Actor, type TxScope } from '../../../platform/db/tx';
 import { personNames } from '../../../platform/users/person-names';
 import { lumpLine } from '../../sales-classification/classification';
 import { LedgerService } from '../../ledger/ledger.service';
-import { loadTaxCodePeriods } from '../../quotations/pricing/tax-codes.resolver';
 import { lineAmount, resolveBillingRate } from '../../sales-orders/time-billing/rate-resolution';
 import { loadOrderTax } from '../../sales-orders/time-billing/order-tax';
 import { TIME_BUDGET_LABEL } from '../../sales-orders/time-billing/time-budget';
@@ -288,8 +287,7 @@ export class TimeDraftingService {
     );
 
     // 7. Tax: the order's single code.
-    const { taxCodeId } = await loadOrderTax(tx, scope, order.id);
-    const periods = await loadTaxCodePeriods(tx, scope.tenantId, [taxCodeId]);
+    const { taxCodeId, periods } = await loadOrderTax(tx, scope, order.id);
 
     // 8. Price: one line per group, quantity 1 at the group's summed amount.
     const priced = rangeAs400(() =>
@@ -359,9 +357,23 @@ export class TimeDraftingService {
 
     // 13-14. The budget line gives the invoice total to a draw-down line.
     const takesAll = live.status === 'planned' && total.eq(live.amount);
-    const totalNpr = takesAll
-      ? new Dec(live.amountNpr)
-      : amountNpr({ total, currency: order.currency, fxRate: order.fxRate });
+    // Allocate the rounded remainder, not a rounded independent conversion on each draw. A prior release
+    // or amendment can leave a rounding paisa in the live budget, so cap the split to its actual balance.
+    const liveNpr = new Dec(live.amountNpr);
+    const remaining = budgetLeft.minus(total);
+    if (!takesAll && liveNpr.lt('0.02')) {
+      throw conflict('The time budget cannot be split at the order exchange rate.');
+    }
+    const remainingNpr = takesAll
+      ? new Dec(0)
+      : Dec.min(
+          liveNpr.minus('0.01'),
+          Dec.max(
+            '0.01',
+            amountNpr({ total: remaining, currency: order.currency, fxRate: order.fxRate }),
+          ),
+        );
+    const totalNpr = liveNpr.minus(remainingNpr);
     const own = billingScheduleLines;
     const moved = await tx
       .update(billingScheduleLines)
@@ -369,8 +381,8 @@ export class TimeDraftingService {
         takesAll
           ? { status: 'cancelled' as const, version: live.version + 1, updatedAt: now }
           : {
-              amount: new Dec(live.amount).minus(total).toFixed(2),
-              amountNpr: new Dec(live.amountNpr).minus(totalNpr).toFixed(2),
+              amount: remaining.toFixed(2),
+              amountNpr: remainingNpr.toFixed(2),
               version: live.version + 1,
               updatedAt: now,
             },

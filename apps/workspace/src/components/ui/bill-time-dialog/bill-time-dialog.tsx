@@ -74,11 +74,14 @@ export function BillTimeDialog({
       ),
     new Dec(0),
   );
+  // VAT is rounded once on the selected subtotal, at the same effective rate as the API preview.
+  const selectedVat =
+    data?.tax?.kind === 'vat'
+      ? selectedPreVat.mul(data.tax.rateBp).div(10000).toDecimalPlaces(2)
+      : new Dec(0);
   const remaining =
-    data?.totalWithTax !== undefined && new Dec(data.total).gt(0)
-      ? new Dec(data.budget.left).minus(
-          new Dec(data.totalWithTax).times(selectedPreVat).div(data.total).toDecimalPlaces(2),
-        )
+    data?.tax !== undefined
+      ? new Dec(data.budget.left).minus(selectedPreVat.plus(selectedVat))
       : undefined;
   const shortBy = submittedSelection === selection ? state.shortBy : undefined;
   const over = shortBy ?? (remaining?.lt(0) ? remaining.abs().toFixed(2) : undefined);
@@ -169,7 +172,7 @@ export function BillTimeDialog({
                 </thead>
                 <tbody>
                   {groups.map((g) => (
-                    <Fragment key={`${g.userId}-${g.rate}-${g.rateSource}`}>
+                    <Fragment key={`${g.userId}-${g.rate}-${g.rateSource}-${g.roleLabel ?? ''}`}>
                       <tr>
                         <td>{g.personName}</td>
                         <td>{g.hours}</td>
