@@ -23,7 +23,8 @@ export function RecurrenceCard({
   salesOrderId,
   currency,
   numberSystems,
-  canChange,
+  canRenew,
+  canEnd,
   idempotencyKeys,
   reloadHref,
 }: {
@@ -31,7 +32,8 @@ export function RecurrenceCard({
   salesOrderId: string;
   currency: Currency;
   numberSystems: NumberSystems;
-  canChange: boolean;
+  canRenew: boolean;
+  canEnd: boolean;
   /** Two UUIDs the server generated for this render, one per action. */
   idempotencyKeys: { renew: string; end: string };
   reloadHref: string;
@@ -41,20 +43,24 @@ export function RecurrenceCard({
     <Panel
       title="Recurring billing"
       actions={
-        canChange && !ended ? (
+        !ended ? (
           <>
-            <RenewDialog
-              salesOrderId={salesOrderId}
-              expectedVersion={recurrence.version}
-              idempotencyKey={idempotencyKeys.renew}
-              reloadHref={reloadHref}
-            />
-            <EndRecurrenceDialog
-              salesOrderId={salesOrderId}
-              expectedVersion={recurrence.version}
-              idempotencyKey={idempotencyKeys.end}
-              reloadHref={reloadHref}
-            />
+            {canRenew && (
+              <RenewDialog
+                salesOrderId={salesOrderId}
+                expectedVersion={recurrence.version}
+                idempotencyKey={idempotencyKeys.renew}
+                reloadHref={reloadHref}
+              />
+            )}
+            {canEnd && (
+              <EndRecurrenceDialog
+                salesOrderId={salesOrderId}
+                expectedVersion={recurrence.version}
+                idempotencyKey={idempotencyKeys.end}
+                reloadHref={reloadHref}
+              />
+            )}
           </>
         ) : null
       }

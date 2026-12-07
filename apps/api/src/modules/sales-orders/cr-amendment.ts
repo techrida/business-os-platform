@@ -624,7 +624,7 @@ function nprOf(order: OrderRow, amount: Dec): Dec {
 }
 
 /** What the order's live (not discarded) tax invoices already took on one tax code, as draftFromSchedule reads it. */
-async function billedOnCode(
+export async function billedOnCode(
   tx: DbTransaction,
   scope: TxScope,
   orderId: string,

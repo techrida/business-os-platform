@@ -316,6 +316,8 @@ export const SalesOrderDetailSchema = z.object({
       markBillable: z.boolean(),
       draftInvoice: z.boolean(),
       confirm: z.boolean().optional(),
+      renewRecurrence: z.boolean().optional(),
+      endRecurrence: z.boolean().optional(),
       releaseDelivery: z.boolean().optional(),
       releaseDeliveryBlockedBy: z.enum(DELIVERY_RELEASE_BLOCKERS).nullable().optional(),
       releaseDeliveryAllowedRoles: z.array(z.enum(DELIVERY_RELEASER_ROLES)).optional(),

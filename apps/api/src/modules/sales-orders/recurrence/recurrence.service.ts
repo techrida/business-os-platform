@@ -9,12 +9,21 @@ import {
   RenewRecurrenceBodySchema,
   type RecurrenceDto,
 } from '@bos/contracts';
-import { billingScheduleLines, salesOrderRecurrences, salesOrders, scoped } from '@bos/db';
+import {
+  billingScheduleLines,
+  quotations,
+  salesOrderRecurrences,
+  salesOrders,
+  scoped,
+} from '@bos/db';
 import { addDaysToDay, addMonthsToDay } from '@bos/locale';
 import { Dec } from '@bos/money-rules';
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, Optional } from '@nestjs/common';
 import { and, asc, eq } from 'drizzle-orm';
 
+import { scopeWhereFor } from '../../../platform/authz/authz.service';
+import type { Principal } from '../../../platform/authz/principal';
+import { canOnOrder } from '../order-reach';
 import { AuditService } from '../../../platform/audit/audit.service';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../../platform/db/idempotency';
@@ -75,9 +84,9 @@ export class RecurrenceService {
 
   /** 200 with the recurrence set on a DRAFT recurring order; its dated lines are replaced. */
   put(orderId: string, rawBody: unknown, idempotencyKey: string): Promise<RecurrenceDto> {
-    const { scope, actor } = this.caller.current();
+    const { scope, actor, principal } = this.caller.current();
     return withTx(this.db, scope, actor, async (tx) => {
-      await this.orderExists(tx, scope, orderId);
+      await this.authorizeOrder(tx, scope, orderId, principal, true);
       const body = parseOr400(RecurrenceInputSchema, rawBody);
       const done = await withIdempotency(
         tx,
@@ -172,13 +181,13 @@ export class RecurrenceService {
 
   /** 200 with the recurrence of the order. 404 outside the entity and for an order with none. */
   get(orderId: string): Promise<RecurrenceDto> {
-    const { scope, actor } = this.caller.current();
+    const { scope, actor, principal } = this.caller.current();
     return withTx(
       this.db,
       scope,
       actor,
       async (tx) => {
-        await this.orderExists(tx, scope, orderId);
+        await this.authorizeOrder(tx, scope, orderId, principal, false);
         const dto = await this.dtoOf(tx, scope, orderId);
         if (dto === null) throw noRecurrence();
         return dto;
@@ -189,9 +198,9 @@ export class RecurrenceService {
 
   /** Adds the next term of `termPeriods` periods to a confirmed order. */
   renew(orderId: string, rawBody: unknown, idempotencyKey: string): Promise<RecurrenceDto> {
-    const { scope, actor } = this.caller.current();
+    const { scope, actor, principal } = this.caller.current();
     return withTx(this.db, scope, actor, async (tx) => {
-      await this.orderExists(tx, scope, orderId);
+      await this.authorizeOrder(tx, scope, orderId, principal, true);
       const body = parseOr400(RenewRecurrenceBodySchema, rawBody);
       const done = await withIdempotency(
         tx,
@@ -248,9 +257,9 @@ export class RecurrenceService {
 
   /** Ends the recurrence: its remaining planned periods are cancelled, billed ones stay. */
   end(orderId: string, rawBody: unknown, idempotencyKey: string): Promise<RecurrenceDto> {
-    const { scope, actor } = this.caller.current();
+    const { scope, actor, principal } = this.caller.current();
     return withTx(this.db, scope, actor, async (tx) => {
-      await this.orderExists(tx, scope, orderId);
+      await this.authorizeOrder(tx, scope, orderId, principal, true);
       const body = parseOr400(EndRecurrenceBodySchema, rawBody);
       const done = await withIdempotency(
         tx,
@@ -261,7 +270,6 @@ export class RecurrenceService {
           if (rec.version !== body.expectedVersion) throw staleRecurrence();
           const { cancelledSeqs } = await cancelRecurrenceLines(this.deps(), tx, scope, {
             salesOrderId: orderId,
-            periodAmount: rec.periodAmount,
           });
           const now = this.clock();
           await updateVersioned(tx, salesOrderRecurrences, rec.id, body.expectedVersion, {
@@ -356,12 +364,41 @@ export class RecurrenceService {
     return { ledger: this.ledger, audit: this.audit, notify: this.notify, clock: this.clock };
   }
 
-  private async orderExists(tx: DbTransaction, scope: TxScope, orderId: string): Promise<void> {
-    const [order] = await tx
-      .select({ id: salesOrders.id })
+  private async authorizeOrder(
+    tx: DbTransaction,
+    scope: TxScope,
+    orderId: string,
+    principal: Principal,
+    write: boolean,
+  ): Promise<void> {
+    const [owners] = await tx
+      .select({
+        tenantId: salesOrders.tenantId,
+        organizationId: salesOrders.organizationId,
+        createdBy: salesOrders.createdBy,
+        quotationOwnerUserId: quotations.ownerUserId,
+      })
       .from(salesOrders)
-      .where(scoped(scope).where(salesOrders, eq(salesOrders.id, orderId)));
-    if (order === undefined) throw notFound();
+      .leftJoin(
+        quotations,
+        scoped(scope).where(quotations, eq(quotations.id, salesOrders.quotationId)),
+      )
+      .where(
+        scoped(scope).where(
+          salesOrders,
+          and(
+            eq(salesOrders.id, orderId),
+            scopeWhereFor(principal, salesOrders, 'sales_order.read'),
+          ),
+        ),
+      );
+    if (owners === undefined || principal.orgKind !== 'staff') throw notFound();
+    if (write) {
+      const decision = canOnOrder(principal, 'sales_order.confirm', owners);
+      if (!decision.allowed) {
+        throw new ForbiddenException({ code: 'forbidden', message: 'Forbidden' });
+      }
+    }
   }
 
   private async lockedOrder(tx: DbTransaction, scope: TxScope, orderId: string): Promise<OrderRow> {

@@ -517,7 +517,8 @@ export default async function SalesOrderPage({
           salesOrderId={order.id}
           currency={order.currency}
           numberSystems={numberSystems}
-          canChange={order.status === 'confirmed' && data.can?.confirm === true}
+          canRenew={data.can?.renewRecurrence === true}
+          canEnd={data.can?.endRecurrence === true}
           idempotencyKeys={{ renew: randomUUID(), end: randomUUID() }}
           reloadHref={path}
         />

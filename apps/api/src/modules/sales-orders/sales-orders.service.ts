@@ -32,7 +32,6 @@ import {
   type EvidencePolicy,
   type MarkBillableBody,
   type MarkBillableFromDelivery,
-  type Permission,
   type ReleaseDeliveryBody,
   type SalesOrderDeliveryRelease,
   type SalesOrderDetail,
@@ -79,7 +78,7 @@ import { and, asc, count, desc, eq, inArray, isNull, sql, type SQL } from 'drizz
 import { AuditService } from '../../platform/audit/audit.service';
 import { scopeWhereFor } from '../../platform/authz/authz.service';
 import { can } from '../../platform/authz/can';
-import { type Decision, type Principal } from '../../platform/authz/principal';
+import { type Principal } from '../../platform/authz/principal';
 import { liveGrantsOf } from '../../platform/authz/live-grants';
 import { RoleCache } from '../../platform/authz/role-cache';
 import { SqlUsersStore } from '../../platform/users/users.store';
@@ -111,6 +110,7 @@ import { markBillableFromDelivery, type MarkBillableFromDeliveryResult } from '.
 import { deliveryReleaseOf } from './delivery-gate';
 import { insertDraftOrder, liveOrderOf, planDraftOrder } from './draft-order';
 import { recurrenceRequired } from './recurrence/recurrence.errors';
+import { canOnOrder } from './order-reach';
 import { RecurrenceService } from './recurrence/recurrence.service';
 import { timeBudgetOf } from './time-billing/time-budget';
 import { SalesOrdersCaller } from './sales-orders.caller';
@@ -167,23 +167,6 @@ type ReleaseRefusal = 'requester_cannot_release' | 'role_cannot_release_amount';
 /** The detail's `can.releaseDeliveryBlockedBy`: the refusal above, or no permission at all. */
 type ReleaseBlocker = 'requester' | 'amount' | 'permission';
 
-/** An order and the owner of the quotation it was confirmed from: the two people `own` reaches it through. */
-type OrderOwners = Pick<OrderRow, 'tenantId' | 'organizationId' | 'createdBy'> & {
-  quotationOwnerUserId: string | null;
-};
-
-/**
- * The record twin of `readWhere`: `action` on the order is allowed when it reaches the order as the person who
- * confirmed it or as the quotation's owner. `all` passes on the first check; the denial reported is the first one.
- */
-function canOnOrder(p: Principal, action: Permission, o: OrderOwners): Decision {
-  const asOwner = (ownerUserId: string | null) =>
-    can(p, action, { tenantId: o.tenantId, organizationId: o.organizationId, ownerUserId });
-  const byCreator = asOwner(o.createdBy);
-  if (byCreator.allowed) return byCreator;
-  const byQuotation = asOwner(o.quotationOwnerUserId);
-  return byQuotation.allowed ? byQuotation : byCreator;
-}
 const unprocessable = (code: string, message: string, extra: Record<string, unknown> = {}) =>
   new UnprocessableEntityException({ code, message, ...extra });
 const iso = (d: Date): string => d.toISOString();
@@ -1293,6 +1276,15 @@ export class SalesOrdersService {
       order.status === 'confirmed' &&
       deliveryRelease === null &&
       releaseDeliveryBlockedBy === null;
+    const recurrence =
+      order.billingMode === 'recurring' && this.recurrence !== undefined
+        ? await this.recurrence.dtoOf(tx, scope, order.id)
+        : null;
+    const mayEnd =
+      staff &&
+      order.status === 'confirmed' &&
+      recurrence?.status === 'active' &&
+      canOnOrder(principal, 'sales_order.confirm', owners).allowed;
     return {
       order: {
         id: order.id,
@@ -1360,11 +1352,10 @@ export class SalesOrdersService {
       deliveryRelease,
       draft,
       timeBudget: order.billingMode === 'time_material' ? timeBudgetOf(schedule) : null,
-      recurrence:
-        order.billingMode === 'recurring' && this.recurrence !== undefined
-          ? await this.recurrence.dtoOf(tx, scope, order.id)
-          : null,
+      recurrence,
       can: {
+        endRecurrence: mayEnd,
+        renewRecurrence: mayEnd && recurrence?.renewalMode !== 'none',
         confirm:
           staff &&
           draft !== null &&

@@ -10,7 +10,7 @@ import {
   salesOrderTaxSummary,
   scoped,
 } from '@bos/db';
-import { amountNpr, Dec, toNpr, type TaxCode } from '@bos/money-rules';
+import { allocateLargestRemainder, amountNpr, Dec, type TaxCode } from '@bos/money-rules';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { and, asc, eq, sql } from 'drizzle-orm';
 
@@ -19,7 +19,13 @@ import { updateVersioned } from '../../../platform/db/idempotency';
 import type { TxScope } from '../../../platform/db/tx';
 import { loadTaxCodePeriods } from '../../quotations/pricing/tax-codes.resolver';
 import { lumpLine } from '../../sales-classification/classification';
-import { bucketVat, type CrAmendmentDeps, movedTotals, pickTaxRow } from '../cr-amendment';
+import {
+  billedOnCode,
+  bucketVat,
+  type CrAmendmentDeps,
+  movedTotals,
+  pickTaxRow,
+} from '../cr-amendment';
 import { splitLastTakesRest } from './recurrence-lines';
 
 type OrderRow = typeof salesOrders.$inferSelect;
@@ -153,11 +159,6 @@ async function writeOrder(
   });
 }
 
-/** A schedule line's NPR value at the order's rate (never below 0.01: the 0020 check wants it positive). */
-function nprOf(order: OrderRow, amount: Dec): Dec {
-  return Dec.max(toNpr(amount, order.currency, order.fxRate), new Dec('0.01'));
-}
-
 /** Locks the order and its planned lines, grows the order by the term, appends one sales order line and the dated lines. */
 export async function appendRecurrenceTerm(
   deps: CrAmendmentDeps,
@@ -175,7 +176,15 @@ export async function appendRecurrenceTerm(
   const inclusive = added.plus(taxDelta);
   const totals = movedTotals(order, added, taxDelta);
   const amounts = splitLastTakesRest(money(inclusive), count);
-  const nprs = splitLastTakesRest(money(nprOf(order, inclusive)), count);
+  const newNpr = amountNpr({ total: totals.total, currency: order.currency, fxRate: order.fxRate });
+  const addedNpr = newNpr.minus(order.amountNpr);
+  if (addedNpr.lt(new Dec('0.01').times(count))) {
+    throw conflict(
+      'invalid_transition',
+      'The renewal NPR amount is too small for its billing periods.',
+    );
+  }
+  const nprs = splitLastTakesRest(money(addedNpr), count);
 
   const soLines = await tx
     .select({ lineNo: salesOrderLines.lineNo, uom: salesOrderLines.uom })
@@ -231,7 +240,7 @@ export async function cancelRecurrenceLines(
   deps: CrAmendmentDeps,
   tx: DbTransaction,
   scope: TxScope,
-  input: { salesOrderId: string; periodAmount: string },
+  input: { salesOrderId: string },
 ): Promise<{ cancelledSeqs: number[] }> {
   const opened = await open(deps, tx, scope, input.salesOrderId);
   const { order, row, lines, lockedIds } = opened;
@@ -240,18 +249,35 @@ export async function cancelRecurrenceLines(
   );
   if (planned.length === 0) return { cancelledSeqs: [] };
   const removed = planned.reduce((sum, l) => sum.plus(l.amount), new Dec(0));
-  const cut = new Dec(input.periodAmount).times(planned.length);
-  const newBase = new Dec(row.base).minus(cut);
-  // The tax falls by what the lines carried above their pre-VAT part, so the total falls by exactly `removed`.
-  const taxCut = removed.minus(cut);
-  const totals = movedTotals(order, cut.negated(), taxCut.negated());
-  if (totals.total.lte(0)) {
+  const retained = new Dec(order.total).minus(removed);
+  if (retained.lte(0)) {
     throw conflict(
       'invalid_transition',
       'Ending would leave nothing on the order; cancel the order instead.',
     );
   }
-  await writeOrder(deps, tx, scope, opened, totals, newBase, new Dec(row.tax).minus(taxCut));
+  const billed = await billedOnCode(tx, scope, order.id, row.taxCodeId);
+  const baseLeft = new Dec(row.base).minus(billed.base);
+  const taxLeft = new Dec(row.tax).minus(billed.tax);
+  const unbilledRetained = retained.minus(billed.base).minus(billed.tax);
+  if (
+    baseLeft.lt(0) ||
+    taxLeft.lt(0) ||
+    unbilledRetained.lt(0) ||
+    unbilledRetained.gt(baseLeft.plus(taxLeft))
+  ) {
+    throw conflict(
+      'invalid_transition',
+      'The remaining periods cannot cover amounts already invoiced.',
+    );
+  }
+  // Keep the issued invoice split intact. Allocate surviving unbilled lines by the same
+  // component weights and rounding rule as invoiceSlice, using the amended tax bucket.
+  const shares = allocateLargestRemainder(unbilledRetained, [baseLeft, taxLeft]);
+  const newBase = billed.base.plus(shares[0]!);
+  const newTax = billed.tax.plus(shares[1]!);
+  const totals = movedTotals(order, newBase.minus(row.base), newTax.minus(row.tax));
+  await writeOrder(deps, tx, scope, opened, totals, newBase, newTax);
   for (const line of planned) {
     const moved = await tx
       .update(billingScheduleLines)
