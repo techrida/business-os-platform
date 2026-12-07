@@ -1,7 +1,6 @@
 // People lane (P7): leave. H11 adds types, rules, leave years, balances and accrual; H12 adds requests; H13 the team
 // calendar. API only (no module with controllers in the worker, R-10); H12 moves the daily-step parts to
-// LeaveCoreModule, so: no DocumentsModule, AuthModule or CryptoModule, and the services the daily steps call never
-// read the request store.
+// LeaveCoreModule, so keep its imports worker-safe and never read the request store from a daily step.
 import './leave.reach';
 
 import { Module, type OnModuleInit } from '@nestjs/common';
