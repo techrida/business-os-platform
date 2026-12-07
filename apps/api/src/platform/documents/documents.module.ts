@@ -4,14 +4,30 @@
 // everything except uploads when the scanner is down), so nothing here registers a readiness check.
 import { Module } from '@nestjs/common';
 
+import { AppConfig } from '../config/config';
+import { SCANNER_WAKE_PORT } from './clamd.client';
 import { DocumentsController } from './documents.controller';
 import { DocumentsCoreModule } from './documents.core.module';
 import { FilesController } from './files.controller';
+import { ScannerWarmer } from './scanner-warmer';
 
 @Module({
   // P7 (H05, RESOLUTIONS-R3 R-11): the service and its providers live in DocumentsCoreModule, which the worker imports too.
   imports: [DocumentsCoreModule],
   controllers: [DocumentsController, FilesController],
+  providers: [
+    // POST /v1/documents/scanner/warm (X-C11). Only the API warms the scanner, so it lives here, not in the core module.
+    {
+      provide: ScannerWarmer,
+      inject: [AppConfig],
+      useFactory: (config: AppConfig) =>
+        new ScannerWarmer(
+          config.DOCUMENTS_SCAN_MODE === 'off'
+            ? null
+            : { host: config.CLAMD_HOST, port: SCANNER_WAKE_PORT },
+        ),
+    },
+  ],
   // Other modules (U8) inject DocumentsService to register their owner policy and to call allClean().
   exports: [DocumentsCoreModule],
 })

@@ -239,6 +239,8 @@ it('polls the latest version and refuses a document from another project', async
     declaredMime: 'application/pdf',
     mimeType: 'application/pdf',
     status: 'quarantined',
+    // The scan time passes through (X-C11), so a file stored without a scan can say "Not scanned".
+    scannedAt: null,
   });
   expect((await statusRoute.GET(request('GET'), params)).status).toBe(404);
 });

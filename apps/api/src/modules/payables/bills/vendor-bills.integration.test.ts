@@ -945,6 +945,8 @@ describe('invoice documents', () => {
         db,
         storage,
         {
+          // The scanner is on demand (X-C11): the processor waits for it before scanning.
+          waitUntilReady: () => Promise.resolve(true),
           scan: async (stream: Readable) => {
             for await (const _chunk of stream) {
               /* consume the file */
@@ -1020,6 +1022,8 @@ describe('invoice documents', () => {
         db,
         storage,
         {
+          // The scanner is on demand (X-C11): the processor waits for it before scanning.
+          waitUntilReady: () => Promise.resolve(true),
           scan: async (stream: Readable) => {
             for await (const _chunk of stream) {
               /* consume the file */

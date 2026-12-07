@@ -46,6 +46,7 @@ describe('fileOf', () => {
       sizeBytes: 2048,
       mimeType: 'application/pdf',
       status: 'clean',
+      scannedAt: null,
     });
   });
 

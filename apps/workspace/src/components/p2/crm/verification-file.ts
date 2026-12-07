@@ -25,6 +25,8 @@ export interface FileView {
   mimeType: string;
   /** Only clean versions can be previewed or downloaded. Both routes enforce this. */
   status: DocumentVersionDto['status'];
+  /** Null for a file stored without a virus scan. */
+  scannedAt?: string | null;
 }
 
 export function projectVersion(v: DocumentVersionDto): FileView {
@@ -35,6 +37,7 @@ export function projectVersion(v: DocumentVersionDto): FileView {
     sizeBytes: v.sizeBytes,
     mimeType: v.detectedMime ?? v.declaredMime,
     status: v.status,
+    scannedAt: v.scannedAt,
   };
 }
 

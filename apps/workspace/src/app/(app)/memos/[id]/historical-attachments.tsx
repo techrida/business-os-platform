@@ -17,7 +17,7 @@ export function HistoricalAttachments({ files }: { files: AttachmentView[] }) {
   return (
     <ul className={styles.files} aria-label="Attachments">
       {files.map((f) => {
-        const scan = scanLabel(f.status);
+        const scan = scanLabel(f.status, f.scannedAt);
         const mime = baseMime(f.detectedMime ?? null) || 'application/octet-stream';
         const base = `/api/documents/${encodeURIComponent(f.documentId)}/versions/${encodeURIComponent(f.id)}`;
         return (
