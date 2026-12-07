@@ -108,6 +108,7 @@ describe('routing (D-P5-11)', () => {
     expect(request.sodUserIds).toEqual([h.U.emp]);
     expect(request.facts).toEqual({
       departmentId: h.dept.eng,
+      lineManagerUserId: h.U.head,
       projectManagerUserId: h.U.pm,
       projectId: project,
       hours: '8.00',

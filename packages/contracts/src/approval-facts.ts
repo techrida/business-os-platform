@@ -184,5 +184,6 @@ export const APPROVAL_FACTS: Readonly<Record<string, readonly ApprovalFact[]>> =
     { key: 'hours', label: 'Hours', kind: 'number' },
     { key: 'billable', label: 'Billable', kind: 'boolean' },
     { key: 'projectManagerUserId', label: 'Project manager', kind: 'user' },
+    { key: 'lineManagerUserId', label: 'Line manager', kind: 'user' },
   ],
 };
