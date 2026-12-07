@@ -20,8 +20,8 @@ import type { Principal } from '../../platform/authz/principal';
 import { DB, type Db } from '../../platform/db/db.module';
 import { withIdempotency } from '../../platform/db/idempotency';
 import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../platform/db/tx';
-import { displayNameOf } from '../employees/employees.rules';
 import { EmployeesService } from '../employees/employees.service';
+import { employeeRefFor } from '../employees/structure/employee-ref';
 import { kathmanduDay } from '../invoices/invoice-support';
 import { LEAVE_CLOCK, LeaveConfigService } from './leave-config.service';
 import { LeaveCaller } from './leave.caller';
@@ -264,12 +264,7 @@ export class LeaveBalancesService {
           for (const type of types) {
             if (!this.canRead(principal, scope, person.userId, type.sensitive)) continue;
             items.push({
-              employee: {
-                id: person.id,
-                employeeNo: person.employeeNo,
-                displayName: displayNameOf(person),
-                userId: person.userId,
-              },
+              employee: employeeRefFor(principal, scope, person),
               leaveTypeId: type.id,
               leaveTypeName: type.name,
               leaveYearId: year.id,
