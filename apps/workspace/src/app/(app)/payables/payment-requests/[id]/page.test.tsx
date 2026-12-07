@@ -154,6 +154,33 @@ it('R-99: the Accountant can open an approved request and record a payment witho
   expect(await render()).toContain('request-command:submit');
 });
 
+it('R-99: read reach through a payout grant does not expose Close short outside the confirm grant', async () => {
+  grants.live = new Map([
+    ['payables.payout.record', 'all'],
+    ['payables.payout.confirm', 'own'],
+  ]);
+  const base = await getPaymentRequest({} as never, '11111111-1111-4111-8111-111111111111');
+  const partPaid = {
+    ...base,
+    status: 'partially_paid' as const,
+    paymentType: 'settlement' as const,
+  };
+  vi.mocked(getPaymentRequest).mockResolvedValueOnce({
+    ...partPaid,
+    can: { ...base.can, manageRequest: false, closeShort: false },
+  });
+  const readOnly = await render();
+  expect(readOnly).toContain('Record payment');
+  expect(readOnly).not.toContain('Close short');
+  grants.live.set('payables.payout.confirm', 'all');
+  vi.mocked(getPaymentRequest).mockResolvedValueOnce({
+    ...partPaid,
+    can: { ...base.can, manageRequest: false, closeShort: true },
+  });
+  expect(await render()).toContain('Close short');
+  grants.live = new Map([['payables.payment.request', 'all']]);
+});
+
 it('heads an unnumbered request by its status: a submitted one is no longer a draft (U15b-Q5)', async () => {
   const base = await getPaymentRequest({} as never, '11111111-1111-4111-8111-111111111111');
   grants.live = new Map([['payables.payment.request', 'all']]);
