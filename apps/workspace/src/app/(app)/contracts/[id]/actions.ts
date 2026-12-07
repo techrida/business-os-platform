@@ -105,7 +105,7 @@ async function run(
 }
 
 /** `PATCH /v1/contracts/:id/versions/:vid`: the clause titles and texts of a draft or returned version. */
-export function saveClausesAction(
+export async function saveClausesAction(
   prev: ContractActionState,
   form: FormData,
 ): Promise<ContractActionState> {
@@ -132,7 +132,7 @@ export function saveClausesAction(
 }
 
 /** `POST /v1/contracts/:id/versions/:vid/submit`: approved at once, or sent to Management (and the Founder). */
-export function submitContractAction(
+export async function submitContractAction(
   prev: ContractActionState,
   form: FormData,
 ): Promise<ContractActionState> {
@@ -185,7 +185,7 @@ export async function discardContractAction(
 }
 
 /** `POST /v1/contracts/:id/revise`: a new draft version made from the current one. */
-export function reviseContractAction(
+export async function reviseContractAction(
   prev: ContractActionState,
   form: FormData,
 ): Promise<ContractActionState> {
@@ -208,7 +208,7 @@ export function reviseContractAction(
 }
 
 /** `POST /v1/contracts/:id/terminate`: the contract ends now. */
-export function terminateContractAction(
+export async function terminateContractAction(
   prev: ContractActionState,
   form: FormData,
 ): Promise<ContractActionState> {
