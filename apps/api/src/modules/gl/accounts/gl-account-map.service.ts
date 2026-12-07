@@ -7,6 +7,7 @@ import {
   type GlAccountLinkListQuery,
   type GlAccountRoleDto,
   type GlLinkOwnerDto,
+  type ReferenceName,
   type SetGlAccountLinksBody,
   type SetGlAccountRolesBody,
 } from '@bos/contracts';
@@ -133,6 +134,16 @@ export class GlAccountMapService {
       const def = GL_ACCOUNT_ROLES.find((r) => r.key === entry.roleKey)!;
       const account = await this.account(tx, scope, entry.glAccountId);
       if (account.status !== 'active' || !account.isPostable) throw notPostable(account.code);
+      if (
+        account.effectiveFrom > entry.effectiveFrom ||
+        (account.effectiveTo !== null && account.effectiveTo <= entry.effectiveFrom)
+      ) {
+        throw new GlAccountError(
+          'gl_role_account_not_postable',
+          `Account ${account.code} is not active on ${entry.effectiveFrom}`,
+        );
+      }
+
       if (account.type !== def.accountType) {
         throw new GlAccountError(
           'gl_role_account_type_mismatch',
@@ -244,6 +255,25 @@ export class GlAccountMapService {
       entityId: scope.organizationId,
       after: body.links,
     });
+  }
+
+  /** Readable owner names for the frozen approval snapshot, using the same scoped sources as the links view. */
+  async linkOwnerReferences(
+    tx: DbTransaction,
+    scope: TxScope,
+    body: SetGlAccountLinksBody,
+  ): Promise<ReferenceName[]> {
+    const names: ReferenceName[] = [];
+    for (const ownerType of new Set(body.links.map((link) => link.ownerType))) {
+      const ids = new Set(
+        body.links.filter((link) => link.ownerType === ownerType).map((link) => link.ownerId),
+      );
+      const source = this.sourceOf(ownerType);
+      for (const row of source ? await source.listRows(tx, scope) : []) {
+        if (ids.has(row.ownerId)) names.push({ id: row.ownerId, name: row.label });
+      }
+    }
+    return names;
   }
 
   // ------------------------------------------------------------------------------------------- helpers

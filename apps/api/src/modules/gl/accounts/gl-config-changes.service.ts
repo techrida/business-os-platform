@@ -7,9 +7,10 @@ import {
   type GlConfigChangeDto,
   type GlConfigChangeListQuery,
   type GlConfigChangePayload,
+  type ReferenceName,
   type VersionBody,
 } from '@bos/contracts';
-import { glBooks, glConfigChanges, scoped, users } from '@bos/db';
+import { glAccounts, glBooks, glConfigChanges, scoped, users } from '@bos/db';
 import {
   ConflictException,
   ForbiddenException,
@@ -19,7 +20,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, count, desc, eq, type SQL } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, type SQL } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { DB, type Db } from '../../../platform/db/db.module';
@@ -127,7 +128,11 @@ export class GlConfigChangesService {
   ): Promise<GlWriteResult<T>> {
     if ((await this.booksState(tx, scope)) === 'setup') return await applyNow();
     await this.accounts.validate(tx, scope, payload);
-    const summary = configChangeSummary(payload);
+    const references = await this.snapshotReferences(tx, scope, payload);
+    const summary = configChangeSummary(
+      payload,
+      new Map(references.map((ref) => [ref.id, ref.name])),
+    );
     const [row] = await tx
       .insert(glConfigChanges)
       .values({ ...scope, kind: payload.kind, payload, summary, requestedBy: actor.id })
@@ -136,7 +141,7 @@ export class GlConfigChangesService {
       documentType: GL_CONFIG_CHANGE_DOCUMENT_TYPE,
       documentId: row!.id,
       title: summary,
-      snapshot: { kind: payload.kind, summary, payload },
+      snapshot: { kind: payload.kind, summary, payload, references },
       facts: { kind: payload.kind },
       requesterUserId: actor.id,
       submittedByUserId: actor.id,
@@ -154,6 +159,49 @@ export class GlConfigChangesService {
       after: { kind: payload.kind, summary, approvalRequestId: approval.requestId },
     });
     return { status: 202, body: await this.dto(tx, scope, row!.id) };
+  }
+
+  /** Freeze the account and owner labels at submission, so a subsequent rename cannot change what was proposed. */
+  private async snapshotReferences(
+    tx: DbTransaction,
+    scope: TxScope,
+    payload: GlConfigChangePayload,
+  ): Promise<ReferenceName[]> {
+    const ids = new Set<string>();
+    const add = (id: string | null | undefined) => {
+      if (id != null) ids.add(id);
+    };
+    switch (payload.kind) {
+      case 'account_create':
+        add(payload.body.parentId);
+        break;
+      case 'account_update':
+        add(payload.accountId);
+        add(payload.body.account.parentId);
+        break;
+      case 'account_retire':
+        add(payload.accountId);
+        break;
+      case 'roles_set':
+        for (const role of payload.body.roles) add(role.glAccountId);
+        break;
+      case 'links_set':
+        for (const link of payload.body.links) add(link.glAccountId);
+        break;
+      case 'template_load':
+        break;
+    }
+    const rows =
+      ids.size === 0
+        ? []
+        : await tx
+            .select({ id: glAccounts.id, code: glAccounts.code, name: glAccounts.name })
+            .from(glAccounts)
+            .where(scoped(scope).where(glAccounts, inArray(glAccounts.id, [...ids])));
+    const names = rows.map((row) => ({ id: row.id, name: `${row.code} ${row.name}` }));
+    if (payload.kind === 'links_set')
+      names.push(...(await this.map.linkOwnerReferences(tx, scope, payload.body)));
+    return names;
   }
 
   /** The entity's changes, newest first, with the total for X-Total-Count. */

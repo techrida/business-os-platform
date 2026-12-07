@@ -37,16 +37,22 @@ export function normalSideOf(type: GlAccountType): 'debit' | 'credit' {
   return type === 'asset' || type === 'expense' ? 'debit' : 'credit';
 }
 
-/** Steps from `id` up to a row with no parent; 50 when the walk does not end (a broken loop). */
-export function depthOf(id: string, parentOf: ReadonlyMap<string, string | null>): number {
-  let depth = 0;
+/** Every ancestor, nearest first. A corrupt cycle is an error, not a silently truncated balance. */
+export function ancestorIds(id: string, parentOf: ReadonlyMap<string, string | null>): string[] {
+  const visited = new Set([id]);
+  const ancestors: string[] = [];
   let parent = parentOf.get(id) ?? null;
   while (parent !== null) {
-    depth += 1;
-    if (depth >= 50) return 50;
+    if (visited.has(parent)) throw new Error('Account hierarchy contains a cycle');
+    visited.add(parent);
+    ancestors.push(parent);
     parent = parentOf.get(parent) ?? null;
   }
-  return depth;
+  return ancestors;
+}
+
+export function depthOf(id: string, parentOf: ReadonlyMap<string, string | null>): number {
+  return ancestorIds(id, parentOf).length;
 }
 
 /** The balance signed so that a normal balance is positive, to two decimals. */
@@ -69,7 +75,8 @@ const UPDATE_FIELDS = [
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-function summaryText(payload: GlConfigChangePayload): string {
+function summaryText(payload: GlConfigChangePayload, names: ReadonlyMap<string, string>): string {
+  const accountName = (id: string) => names.get(id) ?? id.slice(0, 8);
   switch (payload.kind) {
     case 'account_create':
       return `Add account ${payload.body.code} ${payload.body.name}`;
@@ -79,10 +86,10 @@ function summaryText(payload: GlConfigChangePayload): string {
         ([, label]) => label,
       );
       const list = fields.length > 0 ? ` (${fields.join(', ')})` : '';
-      return `Change account ${payload.accountId.slice(0, 8)}${list}`;
+      return `Change account ${accountName(payload.accountId)}${list}`;
     }
     case 'account_retire':
-      return `Retire account ${payload.accountId.slice(0, 8)} from ${payload.body.effectiveTo}`;
+      return `Retire account ${accountName(payload.accountId)} from ${payload.body.effectiveTo}`;
     case 'template_load':
       return 'Load the default chart of accounts';
     case 'roles_set':
@@ -93,8 +100,11 @@ function summaryText(payload: GlConfigChangePayload): string {
 }
 
 /** One line for the change list and the approval title, at most 160 characters. */
-export function configChangeSummary(payload: GlConfigChangePayload): string {
-  const text = summaryText(payload);
+export function configChangeSummary(
+  payload: GlConfigChangePayload,
+  names: ReadonlyMap<string, string> = new Map(),
+): string {
+  const text = summaryText(payload, names);
   return text.length > SUMMARY_MAX ? `${text.slice(0, SUMMARY_MAX - 1)}…` : text;
 }
 

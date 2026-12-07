@@ -33,6 +33,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { kathmanduDateString } from '@bos/locale';
 import Decimal from 'decimal.js';
 import { and, asc, desc, eq, ne, sql } from 'drizzle-orm';
 
@@ -50,6 +51,7 @@ import { DEFAULT_CHART } from './default-chart';
 import { GlAccountMapService } from './gl-account-map.service';
 import { GlAccountsCaller } from './gl-accounts.caller';
 import {
+  ancestorIds,
   balanceOf,
   DEFAULT_CHART_EFFECTIVE_FROM,
   depthOf,
@@ -89,8 +91,6 @@ type Q = Db | DbTransaction;
 
 const MAX_BANK_ACCOUNTS = 80;
 const MAX_EXPENSE_ACCOUNTS = 800;
-/** A parent walk longer than this is a broken loop. */
-const MAX_DEPTH = 50;
 
 const accountNotFound = () =>
   new NotFoundException({ code: 'not_found', message: 'Account not found' });
@@ -104,7 +104,7 @@ const parentInvalid = (type: string) =>
 export const notPostable = (code: string) =>
   new GlAccountError('gl_role_account_not_postable', `Account ${code} is not postable`);
 
-/** The latest gl_account_roles row of each role key (largest effective_from): the role's account now. */
+/** The latest gl_account_roles row of each role key, including a scheduled assignment. */
 export async function latestRoles(
   q: Q,
   scope: TxScope,
@@ -512,10 +512,8 @@ export class GlAccountsService {
     // A parent shows the sum of its descendants: add each account's own balance to every ancestor.
     const total = new Map(rows.map((r) => [r.id, own.get(r.id)!]));
     for (const r of rows) {
-      let parent = r.parentId;
-      for (let step = 0; parent !== null && step < MAX_DEPTH; step += 1) {
+      for (const parent of ancestorIds(r.id, parentOf)) {
         total.set(parent, (total.get(parent) ?? new Decimal(0)).plus(own.get(r.id)!));
-        parent = parentOf.get(parent) ?? null;
       }
     }
     const rolesOf = (id: string): GlAccountRoleKey[] =>
@@ -696,12 +694,14 @@ export class GlAccountsService {
       .from(glAccounts)
       .where(scoped(scope).where(glAccounts));
     const parentOf = new Map(rows.map((r) => [r.id, r.parentId]));
-    let current = parentOf.get(candidate) ?? null;
-    for (let step = 0; current !== null && step < MAX_DEPTH; step += 1) {
-      if (current === id) return true;
-      current = parentOf.get(current) ?? null;
+    try {
+      return ancestorIds(candidate, parentOf).includes(id);
+    } catch {
+      throw new GlAccountError(
+        'gl_account_parent_invalid',
+        'The parent hierarchy contains a cycle',
+      );
     }
-    return false;
   }
 
   private async hasLines(tx: DbTransaction, scope: TxScope, id: string): Promise<boolean> {
@@ -735,10 +735,24 @@ export class GlAccountsService {
     return child !== undefined;
   }
 
-  /** What still points at the account: the latest row of a role, or a link; null when nothing does. */
+  /** Every scheduled role and the row effective today still use their accounts (R-94).
+   * Retirement changes status immediately, so a future effectiveTo does not make those accounts safe to retire.
+   * Older assignments remain for history but no longer prevent retirement.
+   */
   private async inUse(tx: DbTransaction, scope: TxScope, id: string): Promise<string | null> {
-    const roles = await latestRoles(tx, scope);
-    if ([...roles.values()].some((r) => r.glAccountId === id)) return 'an account role';
+    const t = glAccountRoles;
+    const roles = await tx
+      .select({ roleKey: t.roleKey, glAccountId: t.glAccountId, effectiveFrom: t.effectiveFrom })
+      .from(t)
+      .where(scoped(scope).where(t))
+      .orderBy(t.roleKey, desc(t.effectiveFrom));
+    const today = kathmanduDateString(new Date());
+    const currentSeen = new Set<string>();
+    for (const role of roles) {
+      if (currentSeen.has(role.roleKey)) continue;
+      if (role.glAccountId === id) return 'an account role';
+      if (role.effectiveFrom <= today) currentSeen.add(role.roleKey);
+    }
     const [link] = await tx
       .select({ id: glAccountLinks.id })
       .from(glAccountLinks)
