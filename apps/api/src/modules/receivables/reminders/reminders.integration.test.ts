@@ -449,4 +449,19 @@ describe('payment reminders sweep (C25)', () => {
     );
     expect(await mailsTo('late@one.test')).toHaveLength(1);
   });
+  it('waits for the send hour, skips Saturday and holidays', async () => {
+    const { invoice } = await fixture('hour@one.test');
+    await sweeperAt('2026-12-08T03:00:00Z').sweep();
+    expect(await remindersOf(invoice)).toHaveLength(0);
+    await sweeperAt('2026-12-12T06:00:00Z').sweep();
+    expect(await remindersOf(invoice)).toHaveLength(0);
+    await sweeperAt(NOW, {
+      daysBetween: async (_tx, _scope, from) => [
+        { date: from, kind: 'holiday', holidayName: 'Holiday', published: true },
+      ],
+    }).sweep();
+    expect(await remindersOf(invoice)).toHaveLength(0);
+    await sweeperAt(NOW).sweep();
+    expect(await remindersOf(invoice)).toHaveLength(3);
+  });
 });
