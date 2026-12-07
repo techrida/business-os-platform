@@ -32,3 +32,11 @@ it('shows the rules, the preview and the switched-off notice', async () => {
   expect(html).toContain('Reminder emails are switched off');
   expect(html).toContain('Subject: Payment reminder for Sample Customer');
 });
+
+it('without access, no API call', async () => {
+  mocks.getPermissionCheck.mockResolvedValue(() => false);
+  const html = renderToStaticMarkup(await RemindersPage());
+  expect(html).toContain('Your roles do not include reminder settings');
+  expect(mocks.getSetting).not.toHaveBeenCalled();
+  expect(mocks.getReminderPreview).not.toHaveBeenCalled();
+});
