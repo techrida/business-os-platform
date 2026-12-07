@@ -380,6 +380,23 @@ describe('LeaveAccrualService', () => {
     expect(ledger.filter((row) => row.leaveYearId === next.id)).toEqual([]);
   });
 
+  it('never carries into an already closed destination year', async () => {
+    const scope = await createEntity(world.seedDb, world.scopeA1.tenantId);
+    world.current.scope = scope;
+    const year = await openYearOf('2025-07-16');
+    const next = await openYearOf('2026-07-16');
+    // Fixture for a historical out-of-order closure made before R-92.
+    await world.seedPool.query(
+      "UPDATE app.leave_years SET status = 'closed', closed_at = now() WHERE id = $1",
+      [next.id],
+    );
+    await expect(world.years.close(year.id, { expectedVersion: 1 })).rejects.toMatchObject({
+      status: 409,
+    });
+    await inTx(world, scope, (tx) => world.years.closeEnded(tx, scope, '2026-07-17'));
+    expect((await world.years.list()).find((y) => y.id === year.id)?.status).toBe('open');
+  });
+
   it("W12 the daily step runs a month with no completed run, never creates a year, and makes a new entity's types", async () => {
     // A fresh entity with W8's year and rule and no run for M yet.
     const a3 = await createEntity(world.seedDb, world.scopeA1.tenantId);
