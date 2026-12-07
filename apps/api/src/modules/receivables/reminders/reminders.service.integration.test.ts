@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { InvoiceReminderDtoSchema, type SendReminderBody } from '@bos/contracts';
 import { customerContacts, invoiceHolds, invoiceReminders, outbox } from '@bos/db';
 import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import type { Queue } from 'bullmq';
 import { and, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
@@ -19,8 +20,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import type { AuthzService } from '../../../platform/authz/authz.service';
+import type { UserDirectory } from '../../../platform/authz/user-directory';
 import type { CoreConfig } from '../../../platform/config/config';
 import { systemActor, withTx, type TxScope } from '../../../platform/db/tx';
+import { NotifyService } from '../../../platform/notify/notify.service';
 import { startHarness, WORKSPACE_URL, type Harness } from '../../leads/test/harness';
 import { LedgerService } from '../../ledger/ledger.service';
 import { RemindersService } from './reminders.service';
@@ -193,7 +196,7 @@ beforeAll(async () => {
     h.db,
     h.authz as unknown as AuthzService,
     new AuditService(h.db),
-    h.notify,
+    new NotifyService(h.db, config, {} as UserDirectory, {} as Queue),
     h.roleCache,
     config,
     () => NOW,
