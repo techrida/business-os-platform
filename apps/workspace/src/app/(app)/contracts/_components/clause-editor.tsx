@@ -54,20 +54,20 @@ function ClauseForm({ contractId, version, idempotencyKey }: ClauseEditorProps) 
   );
   const { actionPending, setEditorBlocked } = useContractEditorGuard();
   const lastSavedKey = useRef<string | null>(null);
-  const originalVersion = useRef(version.version);
+  const [originalVersion, setOriginalVersion] = useState(version.version);
   // Revalidation returns the canonical text after the save (including resolved merge fields).
   useEffect(() => {
     if (
       state.saved &&
       state.key !== lastSavedKey.current &&
-      version.version !== originalVersion.current &&
+      version.version !== originalVersion &&
       !pending
     ) {
       lastSavedKey.current = state.key;
-      originalVersion.current = version.version;
+      setOriginalVersion(version.version);
       setClauses(version.clauses.map((c) => ({ key: c.key, title: c.title, body: c.body })));
     }
-  }, [state, version, pending]);
+  }, [state, version, pending, originalVersion]);
   const dirty = JSON.stringify(clauses) !== JSON.stringify(version.clauses);
   useEffect(() => {
     setEditorBlocked(dirty || pending);
@@ -88,7 +88,7 @@ function ClauseForm({ contractId, version, idempotencyKey }: ClauseEditorProps) 
     >
       <input type="hidden" name="contractId" value={contractId} />
       <input type="hidden" name="versionId" value={version.id} />
-      <input type="hidden" name="expectedVersion" value={originalVersion.current} />
+      <input type="hidden" name="expectedVersion" value={originalVersion} />
       <input type="hidden" name="idempotencyKey" value={state.key} />
       <fieldset className={styles.form} disabled={pending || actionPending}>
         {state.error ? (
