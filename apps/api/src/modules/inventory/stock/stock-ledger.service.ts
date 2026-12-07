@@ -728,6 +728,17 @@ export class StockLedgerService {
     let fresh = moving.filter((l) => !stored.has(keyOf(l)));
     const posted = new Map<StockRevalueLine, PostedMovement>();
     if (fresh.length > 0) {
+      // Acquire the item locks, then resolve waiting replays before checking the units' current status.
+      await this.lockSerials(
+        tx,
+        scope,
+        actor,
+        fresh
+          .filter((l) => (l.serialDeltas?.length ?? 0) > 0)
+          .map((l) => ({ itemId: l.itemId, serialIds: [], at: null })),
+      );
+      await this.addLate(tx, scope, doc, stored, fresh);
+      fresh = fresh.filter((l) => !stored.has(keyOf(l)));
       await this.lockSerials(
         tx,
         scope,
@@ -910,7 +921,7 @@ export class StockLedgerService {
   ): Promise<void> {
     this.assertUser(actor);
     if (lines.length === 0) return;
-    const open = (
+    let open = (
       await this.openReservations(
         tx,
         scope,
@@ -944,6 +955,18 @@ export class StockLedgerService {
       scope,
       open.map((r) => ({ itemId: r.itemId, locationId: r.locationId, batchId: r.batchId })),
     );
+    // A concurrent release may have completed while we were waiting. Only release the original
+    // reservations that are still open under the balance locks.
+    const lockedIds = new Set(open.map((reservation) => reservation.id));
+    open = (
+      await this.openReservations(
+        tx,
+        scope,
+        source.sourceType,
+        lines.map((l) => l.sourceLineId),
+      )
+    ).filter((reservation) => lockedIds.has(reservation.id));
+    if (open.length === 0) return;
     const withSerials = lines.flatMap((line) => {
       const held = open.find((r) => r.sourceLineId === line.sourceLineId);
       return held && (line.serialIds?.length ?? 0) > 0
