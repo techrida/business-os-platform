@@ -30,7 +30,11 @@ function viewer(grants: [Permission, AccessScope][], directReportCount = 0): Peo
 const ids = (tabs: readonly PeopleHubTab[]) => tabs.map((t) => t.id);
 
 /** The tabs whose pages have shipped; every other tab stays not ready. */
-const SHIPPED_TABS: readonly string[] = ['people.performance.cycles', 'people.leave.balances'];
+const SHIPPED_TABS: readonly string[] = [
+  'people.performance.cycles',
+  'people.leave.balances',
+  'people.expenses.mine',
+];
 
 describe('People hub tabs', () => {
   it('declares every tab not ready, except the shipped ones', () => {
