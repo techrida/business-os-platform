@@ -291,6 +291,40 @@ async function seedPendingRequest(versionId: string, number: string): Promise<st
 // ------------------------------------------------------------------------------------------ revise
 
 describe('ReviseService.revise', () => {
+  it('clears legacy recurring milestones on the new draft and allows a partial update', async () => {
+    const q = await createQuotation();
+    const recurrence = {
+      frequency: 'monthly',
+      calendar: 'ad',
+      billTiming: 'advance',
+      periodAmount: GOLDEN_TOTALS.taxableAmount,
+      termPeriods: 1,
+      firstPeriodStart: NEW_ISSUE_DATE,
+      renewalMode: 'notify',
+      renewalNoticeDays: 30,
+    };
+    const milestones = [{ label: 'Advance', percent: '100' }];
+    await withTx(db, scopeA, systemActor('test'), async (tx) => {
+      await tx
+        .update(quotationVersions)
+        .set({ billingMode: 'recurring', recurrence, paymentSchedule: milestones })
+        .where(eq(quotationVersions.id, q.currentVersionId));
+    });
+    const expectedVersion = await advance(q.currentVersionId, 'approved');
+    const revision = await service.revise(
+      q.id,
+      { reason: REASON, expectedVersion },
+      `revise-${randomUUID()}`,
+    );
+    expect(revision.paymentSchedule).toEqual([]);
+    expect((await versionRow(q.currentVersionId)).paymentSchedule).toEqual(milestones);
+    await drafting.updateDraft(q.id, revision.id, {
+      expectedVersion: revision.version,
+      scope: 'Next term',
+    });
+    expect((await versionRow(revision.id)).scope).toBe('Next term');
+  });
+
   it('revises an Approved version into a Draft revision 2 and supersedes the old one, links both ways', async () => {
     const q = await createQuotation();
     const oldId = q.currentVersionId;
