@@ -36,7 +36,7 @@ export class ExpenseClaimDocumentPolicy implements DocumentOwnerPolicy {
   }
   async resource(scope: TxScope, ownerId: string): Promise<ResourceRef | null> {
     const h = await this.head(scope, ownerId);
-    return h ? { ...scope, ownerUserId: h.employeeUserId ?? undefined } : null;
+    return h ? { ...scope, ownerUserId: h.employeeUserId } : null;
   }
   async canAttach(scope: TxScope, ownerId: string, tx?: DbTransaction): Promise<boolean> {
     const h = await this.head(scope, ownerId, tx);

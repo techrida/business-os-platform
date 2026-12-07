@@ -17,7 +17,7 @@ import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { updateVersioned } from '../../platform/db/idempotency';
 import { type Actor, type TxScope, withTx, READ_ONLY } from '../../platform/db/tx';
 import { parseOr400 } from '../approvals/approvals.controller';
-import { badRequest, expensesDbError, notFound } from './expenses.rules';
+import { badRequest, expensesDbError, notFound, sentExpenseFields } from './expenses.rules';
 
 export type CategoryRow = typeof expenseCategories.$inferSelect;
 export type LimitRow = typeof expensePolicyLimits.$inferSelect;
@@ -125,7 +125,7 @@ export class ExpenseConfigService {
           body.category.expenseAccountId !== undefined,
         );
         const next = await updateVersioned(tx, expenseCategories, id, body.expectedVersion, {
-          ...body.category,
+          ...sentExpenseFields(body.category),
           updatedAt: new Date(),
         });
         return toCategoryDto(next, account.name);
@@ -206,10 +206,11 @@ export class ExpenseConfigService {
           .for('update');
         if (!row) throw notFound('Expense limit');
         const body: UpdateExpenseLimitBody = parseOr400(UpdateExpenseLimitBodySchema, rawBody);
-        await this.validateLimit(tx, scope, { ...row, ...body.limit });
+        const changes = sentExpenseFields(body.limit);
+        await this.validateLimit(tx, scope, { ...row, ...changes });
         return toLimitDto(
           await updateVersioned(tx, expensePolicyLimits, id, body.expectedVersion, {
-            ...body.limit,
+            ...changes,
             updatedAt: new Date(),
           }),
         );

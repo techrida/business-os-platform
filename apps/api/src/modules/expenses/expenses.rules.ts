@@ -103,6 +103,15 @@ export const lineTooSmall = (lineNo: number) =>
   badRequest(`Line ${lineNo} is too small to convert to NPR.`);
 export const totalTooLarge = () => badRequest('The claim total is too large.');
 
+/** Partial update keys actually sent: null is a value, undefined means leave unchanged. */
+export function sentExpenseFields<T extends object>(
+  body: T,
+): { [K in keyof T]?: Exclude<T[K], undefined> } {
+  return Object.fromEntries(Object.entries(body).filter(([, value]) => value !== undefined)) as {
+    [K in keyof T]?: Exclude<T[K], undefined>;
+  };
+}
+
 /** Maps a database error to the HTTP error of this module, or null. */
 export function expensesDbError(error: unknown): Error | null {
   const e = pgError(error);

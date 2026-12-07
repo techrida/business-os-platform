@@ -73,6 +73,7 @@ import {
   notFound,
   overLimit,
   receiptRequired,
+  sentExpenseFields,
   sumMoney,
   totalTooLarge,
 } from './expenses.rules';
@@ -87,7 +88,7 @@ export interface ClaimHead {
 type LineRow = typeof expenseClaimLines.$inferSelect;
 
 function ref(scope: TxScope, head: ClaimHead) {
-  return { ...scope, ownerUserId: head.employeeUserId ?? undefined };
+  return { ...scope, ownerUserId: head.employeeUserId };
 }
 function editable(head: ClaimHead) {
   if (!EXPENSE_EDITABLE.includes(head.row.status)) throw claimNotEditable();
@@ -277,10 +278,7 @@ export class ExpenseClaimsService {
         const employee = body.employeeId
           ? await this.employees.getEmployeeRef(tx, scope, body.employeeId)
           : await this.employees.requireEmployeeForUser(tx, scope, principal.userId);
-        if (
-          !can(principal, 'expense.claim', { ...scope, ownerUserId: employee.userId ?? undefined })
-            .allowed
-        )
+        if (!can(principal, 'expense.claim', { ...scope, ownerUserId: employee.userId }).allowed)
           throw notFound('Employee');
         await this.costCenter(tx, scope, body.costCenterId);
         const number = await this.numbering.next(tx, EXPENSE_CLAIM_SERIES, this.clock());
@@ -325,7 +323,7 @@ export class ExpenseClaimsService {
         editable(head);
         if (body.claim.costCenterId !== undefined)
           await this.costCenter(tx, scope, body.claim.costCenterId);
-        const changes = { ...body.claim, updatedAt: new Date() };
+        const changes = { ...sentExpenseFields(body.claim), updatedAt: new Date() };
         if (body.claim.projectId !== undefined && body.claim.projectId !== head.row.projectId) {
           const projectId = body.claim.projectId;
           const lines = await this.lines(tx, scope, id);
