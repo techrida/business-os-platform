@@ -16,6 +16,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AuditService } from '../../../../platform/audit/audit.service';
 import type { Principal } from '../../../../platform/authz/principal';
 import type { Db } from '../../../../platform/db/db.module';
 import {
@@ -25,6 +26,8 @@ import {
   type TxScope,
   withTx,
 } from '../../../../platform/db/tx';
+import { EventsService } from '../../../../platform/events/events.service';
+import { CatalogueItemsService } from '../../../catalogue/catalogue-items.service';
 import { kathmanduDay } from '../../../quotations/reference/reference.types';
 import { NoopSerialRegisterAdapter } from '../../ports/noop-serial-register.adapter';
 import { StockLedgerService } from '../stock-ledger.service';
@@ -379,6 +382,35 @@ describe('stock reads', () => {
     expect(await adapter.forItems(scopeA, [])).toEqual([]);
     expect(await adapter.forItems(scopeB, [ids.cab])).toEqual([]);
   });
+
+  // Lead ruling on the review: the catalogue asks the port inside its own transaction, so the adapter must reuse
+  // that transaction. On a one-connection pool a second transaction could never get a connection.
+  it('serves catalogue reads through the real adapter on a single connection', async () => {
+    const onePool = new Pool({
+      connectionString: testDb.appNoRlsUrl,
+      max: 1,
+      connectionTimeoutMillis: 5_000,
+    });
+    try {
+      const oneDb = drizzle({ client: onePool });
+      current.grants = new Map([
+        ['catalogue.read', 'all'],
+        ['inventory.stock.read', 'all'],
+      ]);
+      const catalogue = new CatalogueItemsService(
+        oneDb,
+        caller,
+        new AuditService(oneDb),
+        new EventsService(),
+        new StockAvailabilityAdapter(oneDb),
+      );
+      const { rows } = await catalogue.list({ q: 'CAB', limit: 25, offset: 0 });
+      expect(rows.find((r) => r.id === ids.cab)?.availableQuantity).toBe('8.0000');
+      expect((await catalogue.get(ids.cab)).availableQuantity).toBe('8.0000');
+    } finally {
+      await onePool.end();
+    }
+  }, 20_000);
 
   // Last in the file: it delivers all the routers, which the other tests' expectations do not include.
   it('filters by warehouse, location, category, search and stock on hand, and pages', async () => {
