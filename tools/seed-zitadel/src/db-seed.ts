@@ -33,6 +33,7 @@ import {
   PR_COMMITMENT_WORKFLOW_SPEC,
   PURCHASE_REQUEST_WORKFLOW_SPEC,
   TIMESHEET_ENTRY_WORKFLOW_SPEC,
+  TIMESHEET_ENTRY_WORKFLOW_SPEC_V2,
   VENDOR_BILL_WORKFLOW_SPEC,
   ASSET_DEPRECIATION_RUN_WORKFLOW_SPEC,
   ASSET_DISPOSAL_WORKFLOW_SPEC,
@@ -62,6 +63,7 @@ export {
   PR_COMMITMENT_WORKFLOW_SPEC,
   PURCHASE_REQUEST_WORKFLOW_SPEC,
   TIMESHEET_ENTRY_WORKFLOW_SPEC,
+  TIMESHEET_ENTRY_WORKFLOW_SPEC_V2,
   VENDOR_BILL_WORKFLOW_SPEC,
 };
 
@@ -1222,7 +1224,7 @@ export async function seedKernelRows(
   const changeRequestSpec = WorkflowSpecSchema.parse(CHANGE_REQUEST_WORKFLOW_SPEC);
   const uatWaiverSpec = WorkflowSpecSchema.parse(UAT_WAIVER_WORKFLOW_SPEC);
   const projectCancellationSpec = WorkflowSpecSchema.parse(PROJECT_CANCELLATION_WORKFLOW_SPEC);
-  const timesheetEntrySpec = WorkflowSpecSchema.parse(TIMESHEET_ENTRY_WORKFLOW_SPEC);
+  const timesheetEntrySpec = WorkflowSpecSchema.parse(TIMESHEET_ENTRY_WORKFLOW_SPEC_V2);
   const contractVersionSpec = WorkflowSpecSchema.parse(CONTRACT_VERSION_WORKFLOW_SPEC);
   const glConfigChangeSpec = WorkflowSpecSchema.parse(GL_CONFIG_CHANGE_WORKFLOW_SPEC);
   const glRuleSetSpec = WorkflowSpecSchema.parse(GL_RULE_SET_WORKFLOW_SPEC);
@@ -1396,7 +1398,7 @@ export async function seedKernelRows(
       documentType: 'project_cancellation',
       spec: projectCancellationSpec,
     });
-    // P5-U5: line manager, then Project Manager. Migration 0227 adds the same v1 to entities that existed before it.
+    // P5-U5, P7 H08: line manager from the reporting line, then Project Manager. Migration 0227 added v1 to entities that existed before it, and 0415 moved those still on v1 to this route.
     changed += await seedWorkflow(client, scope, {
       key: 'timesheet_entry',
       name: 'Timesheet entry',

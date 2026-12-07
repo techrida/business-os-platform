@@ -4,10 +4,11 @@
 // WorkerModule imports this module, so `imports` may hold only controller-free core modules, never an HTTP module.
 import { forwardRef, Global, Module } from '@nestjs/common';
 
+import { AvailabilityCoreModule } from '../stock/read/availability.core.module';
+import { StockAvailabilityAdapter } from '../stock/read/stock-availability.adapter';
 import { StockModule } from '../stock/stock.module';
 import { LedgerStockPostingAdapter } from '../stock/stock-posting.adapter';
 import { NoopSerialRegisterAdapter } from './noop-serial-register.adapter';
-import { NoopStockAvailabilityAdapter } from './noop-stock-availability.adapter';
 import { NoopStockReceivingAdapter } from './noop-stock-receiving.adapter';
 import { SERIAL_REGISTER_PORT } from './serial-register.port';
 import { STOCK_AVAILABILITY_PORT } from './stock-availability.port';
@@ -16,12 +17,12 @@ import { STOCK_RECEIVING_PORT } from './stock-receiving.port';
 
 @Global()
 @Module({
-  imports: [forwardRef(() => StockModule)],
+  imports: [forwardRef(() => StockModule), AvailabilityCoreModule],
   providers: [
     { provide: STOCK_RECEIVING_PORT, useClass: NoopStockReceivingAdapter },
     { provide: STOCK_POSTING_PORT, useExisting: LedgerStockPostingAdapter },
     { provide: SERIAL_REGISTER_PORT, useClass: NoopSerialRegisterAdapter },
-    { provide: STOCK_AVAILABILITY_PORT, useClass: NoopStockAvailabilityAdapter },
+    { provide: STOCK_AVAILABILITY_PORT, useExisting: StockAvailabilityAdapter },
   ],
   exports: [
     STOCK_RECEIVING_PORT,

@@ -17,6 +17,7 @@ import { describeError } from '../../../settings/admin-errors';
 import { AddPriceDialog } from '../_components/add-price-dialog';
 import { ItemPrices } from '../_components/item-prices';
 import { ItemStatusButton } from '../_components/item-status-button';
+import { ItemRecentMovements } from '../_components/item-recent-movements';
 import { ItemStockPanel } from '../_components/item-stock-panel';
 import { ITEM_TYPE_LABEL, NO_ITEM_ACCESS, TRACKING_LABEL } from '../copy';
 
@@ -157,6 +158,11 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
           <ItemPrices prices={item.prices} />
         </Panel>
         <ItemStockPanel itemId={item.id} itemType={item.itemType} />
+        {item.itemType === 'stock' ? (
+          <Panel title="Recent movements">
+            <ItemRecentMovements itemId={item.id} itemType={item.itemType} />
+          </Panel>
+        ) : null}
       </div>
     </Page>
   );

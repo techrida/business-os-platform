@@ -16,6 +16,8 @@ export const PAYMENT_STATUS: Record<PaymentRequestStatus, { text: string; tone: 
   approved: { text: 'Approved', tone: 'success' },
   rejected: { text: 'Rejected', tone: 'error' },
   cancelled: { text: 'Cancelled', tone: 'neutral' },
+  partially_paid: { text: 'Partly paid', tone: 'info' },
+  paid: { text: 'Paid', tone: 'success' },
 };
 
 /**
