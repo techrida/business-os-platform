@@ -266,6 +266,12 @@ export const rfqs = appSchema.table(
     /** AD13: required by the service when fewer quotes than `procurement.min_quotes` were received. */
     fewerThanThreeReason: text('fewer_than_three_reason'),
     recommendationRationale: text('recommendation_rationale'),
+    /** S06: the quote minimum applied to the recommendation (1 when the three-quote exemption applied). */
+    minQuotesApplied: integer('min_quotes_applied'),
+    /** S06: the exemption amount in force when it let fewer quotations through; null otherwise. */
+    quoteExemptionNpr: money('quote_exemption_npr'),
+    /** S06 (US-404 (2)): why this vendor was chosen for an emergency purchase request. */
+    emergencyVendorRationale: text('emergency_vendor_rationale'),
     commitmentApprovalRequestId: uuid('commitment_approval_request_id'),
     createdBy: uuid('created_by').notNull(),
     version: integer('version').notNull().default(1),
@@ -330,6 +336,18 @@ export const rfqs = appSchema.table(
       sql`${t.status} <> 'recommended' OR (${t.recommendedQuotationId} IS NOT NULL AND ${t.recommendationRationale} IS NOT NULL)`,
     ),
     check('rfqs_version_check', sql`${t.version} >= 1`),
+    check(
+      'rfqs_min_quotes_applied_check',
+      sql`${t.minQuotesApplied} IS NULL OR ${t.minQuotesApplied} >= 0`,
+    ),
+    check(
+      'rfqs_quote_exemption_npr_check',
+      sql`${t.quoteExemptionNpr} IS NULL OR ${t.quoteExemptionNpr} >= 0`,
+    ),
+    check(
+      'rfqs_emergency_vendor_rationale_check',
+      sql`${t.emergencyVendorRationale} IS NULL OR (btrim(${t.emergencyVendorRationale}) <> '' AND length(${t.emergencyVendorRationale}) <= 2000)`,
+    ),
   ],
 );
 

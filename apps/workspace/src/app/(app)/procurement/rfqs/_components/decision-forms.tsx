@@ -182,12 +182,16 @@ export function RecommendForm({
   rfqId,
   choices,
   reloadHref,
+  emergency,
+  exemptionNote,
 }: {
   action: (prev: RfqFormState, form: FormData) => Promise<RfqFormState>;
   idempotencyKey: string;
   rfqId: string;
   choices: QuotationChoice[];
   reloadHref: string;
+  emergency: boolean;
+  exemptionNote: string | null;
 }) {
   const [state, formAction, pending] = useActionState<RfqFormState, FormData>(action, {
     key: idempotencyKey,
@@ -197,6 +201,7 @@ export function RecommendForm({
     vendorQuotationId: '',
     rationale: '',
     fewerThanThreeReason: '',
+    emergencyVendorRationale: '',
   });
   const formRef = useRef<HTMLFormElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
@@ -216,6 +221,7 @@ export function RecommendForm({
     <form ref={formRef} action={formAction} noValidate className={styles.form}>
       <input type="hidden" name="idempotencyKey" value={state.key} />
       <input type="hidden" name="rfqId" value={rfqId} />
+      {emergency ? <input type="hidden" name="emergency" value="1" /> : null}
       {state.error ? (
         <Alert
           ref={summaryRef}
@@ -228,6 +234,7 @@ export function RecommendForm({
           {state.error}
         </Alert>
       ) : null}
+      {exemptionNote !== null ? <p role="note">{exemptionNote}</p> : null}
       <div className={styles.grid}>
         <Field label="Quotation" error={err.vendorQuotationId} className={WIDE}>
           {(control) => (
@@ -265,6 +272,26 @@ export function RecommendForm({
             />
           )}
         </Field>
+        {emergency ? (
+          <Field
+            label="Why this vendor (emergency purchase)"
+            hint="Needed because this purchase request is an emergency."
+            error={err.emergencyVendorRationale}
+            className={WIDE}
+          >
+            {(control) => (
+              <Textarea
+                name="emergencyVendorRationale"
+                value={values.emergencyVendorRationale}
+                onChange={set('emergencyVendorRationale')}
+                rows={3}
+                maxLength={2000}
+                required
+                {...control}
+              />
+            )}
+          </Field>
+        ) : null}
         <Field
           label="If fewer quotations than required"
           optional
