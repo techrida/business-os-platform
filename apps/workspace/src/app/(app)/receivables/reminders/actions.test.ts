@@ -5,7 +5,7 @@ import { STALE_SETTING_MESSAGE } from '@/components/settings/stale-setting';
 import { saveReminderRulesAction } from './actions';
 vi.mock('server-only', () => ({}));
 const mocks = vi.hoisted(() => ({ putSetting: vi.fn(), revalidatePath: vi.fn() }));
-vi.mock('@/lib/bff', () => ({ requireStaffSession: async () => ({ accessToken: 't' }) }));
+vi.mock('@/lib/bff', () => ({ requireStaffSession: () => Promise.resolve({ accessToken: 't' }) }));
 vi.mock('@/lib/api-admin', () => ({ putSetting: mocks.putSetting }));
 vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidatePath }));
 const form = (rules: unknown = DEFAULT_REMINDER_RULES) => {

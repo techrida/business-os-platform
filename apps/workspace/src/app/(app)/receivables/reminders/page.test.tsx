@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   getReminderPreview: vi.fn(),
   getPermissionCheck: vi.fn(),
 }));
-vi.mock('@/lib/bff', () => ({ requireStaffSession: async () => ({ accessToken: 't' }) }));
+vi.mock('@/lib/bff', () => ({ requireStaffSession: () => Promise.resolve({ accessToken: 't' }) }));
 vi.mock('@/lib/api-admin', () => ({ getSetting: mocks.getSetting }));
 vi.mock('@/lib/api-receivables', () => ({ getReminderPreview: mocks.getReminderPreview }));
 vi.mock('@/lib/live-permissions', () => ({ getPermissionCheck: mocks.getPermissionCheck }));

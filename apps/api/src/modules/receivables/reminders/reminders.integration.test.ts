@@ -165,9 +165,9 @@ const mailsTo = (email: string) =>
   );
 
 const calendar: ReminderCalendar = {
-  daysBetween: vi.fn(async (_tx: DbTransaction, _scope: TxScope, from: string) => [
-    { date: from, kind: 'workday' as const, holidayName: null, published: true },
-  ]),
+  daysBetween: vi.fn((_tx: DbTransaction, _scope: TxScope, from: string) =>
+    Promise.resolve([{ date: from, kind: 'workday' as const, holidayName: null, published: true }]),
+  ),
 };
 const sweeperAt = (iso: string, cal = calendar) =>
   new RemindersSweeper(
@@ -274,7 +274,7 @@ beforeAll(async () => {
     h.db,
     config,
     {} as UserDirectory,
-    { add: async () => undefined } as unknown as Queue,
+    { add: () => Promise.resolve(undefined) } as unknown as Queue,
   );
   finance = await h.member({ roles: ['finance'], displayName: 'Bina Finance' });
   verifier = await h.member({ roles: ['accountant'], displayName: 'Verifier' });
@@ -450,9 +450,10 @@ describe('payment reminders sweep (C25)', () => {
     await sweeperAt('2026-12-12T06:00:00Z').sweep();
     expect(await remindersOf(invoice)).toHaveLength(0);
     await sweeperAt(NOW, {
-      daysBetween: async (_tx, _scope, from) => [
-        { date: from, kind: 'holiday', holidayName: 'Holiday', published: true },
-      ],
+      daysBetween: (_tx, _scope, from) =>
+        Promise.resolve([
+          { date: from, kind: 'holiday' as const, holidayName: 'Holiday', published: true },
+        ]),
     }).sweep();
     expect(await remindersOf(invoice)).toHaveLength(0);
     await sweeperAt(NOW).sweep();

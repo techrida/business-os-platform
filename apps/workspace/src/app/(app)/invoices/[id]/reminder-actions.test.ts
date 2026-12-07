@@ -4,7 +4,7 @@ import { ID, KEY } from '../_lib/test-fixtures';
 import { sendReminderAction } from './reminder-actions';
 vi.mock('server-only', () => ({}));
 const mocks = vi.hoisted(() => ({ sendInvoiceReminder: vi.fn() }));
-vi.mock('@/lib/bff', () => ({ requireStaffSession: async () => ({ accessToken: 't' }) }));
+vi.mock('@/lib/bff', () => ({ requireStaffSession: () => Promise.resolve({ accessToken: 't' }) }));
 vi.mock('@/lib/api-receivables', () => ({ sendInvoiceReminder: mocks.sendInvoiceReminder }));
 const form = (reason = '') => {
   const f = new FormData();

@@ -37,7 +37,7 @@ vi.mock('@/lib/api-kernel', async (importOriginal) => ({
 vi.mock('@/lib/api-tax-codes', () => ({ listTaxCodes: mocks.listTaxCodes }));
 vi.mock('@/lib/api-receivables', () => ({
   getCustomerStatement: mocks.getCustomerStatement,
-  invoiceRemindersOf: async () => null,
+  invoiceRemindersOf: () => Promise.resolve(null),
 }));
 // GET /v1/me for an unedited role answers the role's default grants.
 vi.mock('@/lib/live-permissions', async () => {
