@@ -42,7 +42,7 @@ import { AuditService } from '../../../platform/audit/audit.service';
 import type { AuthzService } from '../../../platform/authz/authz.service';
 import { can } from '../../../platform/authz/can';
 import type { Principal } from '../../../platform/authz/principal';
-import { systemActor, withTx, type TxScope } from '../../../platform/db/tx';
+import { READ_ONLY, systemActor, withTx, type TxScope } from '../../../platform/db/tx';
 import type { CurrencyEnabledService } from '../../../platform/settings/currency-enabled';
 import type { MoneyService } from '../../../platform/settings/money.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
@@ -66,6 +66,7 @@ import { InvoiceIssueService } from '../invoice-issue.service';
 import { CreditNoteIssueService } from '../notes/credit-note-issue.service';
 import { NoteDraftingService } from '../notes/note-drafting.service';
 import { TimeDraftingService } from './time-drafting.service';
+import { timeAnnexOf } from './time-annex';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 
 vi.setConfig({ testTimeout: 90_000, hookTimeout: 180_000 });
@@ -1188,4 +1189,28 @@ it('T21 the preview and draft use the tax period effective on the same Kathmandu
   });
   const { invoiceId } = await fromTime(orderId);
   expect((await invoiceRow(invoiceId)).total).toBe('110.25');
+});
+
+it('T22 the issued time annex retains the person name used on the invoice after a staff rename', async () => {
+  const { orderId, a } = await standardCase();
+  const rename = (name: string) =>
+    withTx(db, scopeA, systemActor('c23-name-fixture'), (tx) =>
+      tx.execute(sql`UPDATE app.users SET display_name=${name} WHERE id=${a}`),
+    );
+  await rename('Asha Before');
+  const { invoiceId } = await fromTime(orderId);
+  await forceApproved(invoiceId);
+  await issueAs(invoiceId);
+  const annex = () =>
+    withTx(
+      db,
+      scopeA,
+      systemActor('c23-annex-test'),
+      (tx) => timeAnnexOf(tx, scopeA, invoiceId, true),
+      READ_ONLY,
+    );
+  const before = await annex();
+  expect(before.filter((row) => row.personName === 'Asha Before')).toHaveLength(3);
+  await rename('Asha After');
+  expect(await annex()).toEqual(before);
 });
