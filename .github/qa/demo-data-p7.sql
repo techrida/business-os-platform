@@ -132,4 +132,63 @@ INSERT INTO app.document_templates (tenant_id, organization_id, document_type, n
      AND NOT EXISTS (SELECT 1 FROM app.document_templates t
                       WHERE t.organization_id = o.id AND t.document_type = 'quotation' AND t.is_default);
 
+-- C23: its own T&M order and two approved entries. P5's milestone order is untouched; the browser draft consumes
+-- only these hours. Follow the same audited fixture transitions as the API e2e. Reapplying does not duplicate rows.
+SELECT set_config('bos.actor_id', 'p7-qa-fixture-time-invoice', true);
+DO $c23$
+DECLARE
+  v_tenant uuid; v_org uuid; v_customer uuid; v_founder uuid; v_manager uuid; v_person uuid;
+  v_tax uuid; v_opp uuid; v_quote uuid; v_revision uuid; v_order uuid; v_project uuid; v_entry uuid;
+  v_rate app.employee_cost_rates%ROWTYPE;
+  v_day date := (now() AT TIME ZONE 'Asia/Kathmandu')::date;
+  v_hours numeric;
+BEGIN
+  SELECT tenant_id, id INTO v_tenant, v_org FROM app.organizations WHERE legal_name = 'Techrida Pvt. Ltd.';
+  IF EXISTS (SELECT 1 FROM app.sales_orders WHERE organization_id = v_org AND number = 'SO-QA-C23') THEN RETURN; END IF;
+  SELECT c.id INTO v_customer FROM app.customers c JOIN app.parties p ON p.tenant_id = c.tenant_id AND p.id = c.id WHERE c.tenant_id = v_tenant AND p.code = 'CUST-DEV';
+  SELECT id INTO v_founder FROM app.users WHERE tenant_id = v_tenant AND lower(email) = 'founder@dev.bos.test';
+  SELECT id INTO v_manager FROM app.users WHERE tenant_id = v_tenant AND lower(email) = 'management@dev.bos.test';
+  SELECT id INTO v_person FROM app.users WHERE tenant_id = v_tenant AND lower(email) = 'employee2@dev.bos.test';
+  SELECT id INTO v_tax FROM app.tax_codes WHERE tenant_id = v_tenant AND code = 'VAT13' AND effective_from <= v_day AND (effective_to IS NULL OR effective_to >= v_day) ORDER BY effective_from DESC LIMIT 1;
+  IF v_org IS NULL OR v_customer IS NULL OR v_founder IS NULL OR v_manager IS NULL OR v_person IS NULL OR v_tax IS NULL THEN
+    RAISE EXCEPTION 'C23 QA fixture prerequisites missing';
+  END IF;
+  INSERT INTO app.opportunities (tenant_id, organization_id, number, name, customer_id, owner_user_id)
+  VALUES (v_tenant, v_org, 'DEAL-QA-C23', 'QA T&M engagement', v_customer, v_founder) RETURNING id INTO v_opp;
+  INSERT INTO app.quotations (tenant_id, organization_id, number, customer_party_id, opportunity_id, owner_user_id)
+  VALUES (v_tenant, v_org, 'QT-QA-C23', v_customer, v_opp, v_founder) RETURNING id INTO v_quote;
+  INSERT INTO app.quotation_versions (tenant_id, organization_id, quotation_id, revision_no, currency, issue_date, valid_until, billing_mode)
+  VALUES (v_tenant, v_org, v_quote, 1, 'NPR', v_day, v_day + 30, 'time_material') RETURNING id INTO v_revision;
+  INSERT INTO app.sales_orders (tenant_id, organization_id, customer_party_id, quotation_id, quotation_version_id, currency, subtotal, discount_amount, taxable_amount, tax_amount, total, fx_rate, amount_npr, credit_days, billing_mode)
+  VALUES (v_tenant, v_org, v_customer, v_quote, v_revision, 'NPR', 100000, 0, 100000, 13000, 113000, 1, 113000, 30, 'time_material') RETURNING id INTO v_order;
+  INSERT INTO app.sales_order_tax_summary (tenant_id, organization_id, sales_order_id, tax_code_id, label, rate, base, tax)
+  VALUES (v_tenant, v_org, v_order, v_tax, 'VAT 13%', 13, 100000, 13000);
+  INSERT INTO app.billing_schedule_lines (tenant_id, organization_id, sales_order_id, seq, label, "trigger", amount, amount_npr, status)
+  VALUES (v_tenant, v_org, v_order, 1, 'Unbilled time budget', 'time', 113000, 113000, 'planned');
+  UPDATE app.sales_orders SET status = 'confirmed', number = 'SO-QA-C23', seq = 900023, fiscal_year = '2099/00', confirmed_at = now(), version = version + 1 WHERE id = v_order;
+  INSERT INTO app.projects (tenant_id, organization_id, code, name, origin, type, customer_party_id, project_manager_user_id, manual_reason, sales_order_id)
+  VALUES (v_tenant, v_org, 'PRJ-QA-C23', 'QA T&M implementation', 'manual', 'software', v_customer, v_manager, 'C23 browser fixture', v_order) RETURNING id INTO v_project;
+  INSERT INTO app.project_team_members (tenant_id, organization_id, project_id, user_id, project_role)
+  VALUES (v_tenant, v_org, v_project, v_person, 'Engineer');
+  INSERT INTO app.project_billing_rates (tenant_id, organization_id, project_id, user_id, currency, hourly_rate, effective_from, created_by)
+  VALUES (v_tenant, v_org, v_project, v_person, 'NPR', 1500, v_day, v_founder);
+  SELECT * INTO v_rate FROM app.employee_cost_rates WHERE tenant_id = v_tenant AND organization_id = v_org AND user_id = v_person
+    AND effective_from <= v_day AND (effective_to IS NULL OR effective_to >= v_day) ORDER BY effective_from DESC LIMIT 1;
+  IF v_rate.id IS NULL THEN
+    INSERT INTO app.employee_cost_rates (tenant_id, organization_id, user_id, effective_from, effective_to, currency, hourly_rate, billable_hourly_rate)
+    VALUES (v_tenant, v_org, v_person, v_day, v_day, 'NPR', 500, 1000) RETURNING * INTO v_rate;
+  END IF;
+  FOREACH v_hours IN ARRAY ARRAY[1.25, 2.50] LOOP
+    INSERT INTO app.timesheet_entries (tenant_id, organization_id, user_id, project_id, work_date, unit, quantity, hours, billable, description)
+    VALUES (v_tenant, v_org, v_person, v_project, v_day, 'hours', v_hours, v_hours, true, 'QA T&M implementation') RETURNING id INTO v_entry;
+    UPDATE app.timesheet_entries SET status = 'submitted', submitted_at = now() WHERE id = v_entry;
+    UPDATE app.timesheet_entries SET status = 'line_manager_approved', line_manager_approved_at = now(), line_manager_approved_by = v_founder WHERE id = v_entry;
+    UPDATE app.timesheet_entries SET status = 'approved', approved_at = now(), approved_by = v_manager,
+      cost_rate_id = v_rate.id, cost_currency = v_rate.currency, frozen_cost_rate = v_rate.hourly_rate,
+      computed_cost = round(v_hours * v_rate.hourly_rate, 2), frozen_billable_rate = v_rate.billable_hourly_rate,
+      computed_billable_amount = round(v_hours * v_rate.billable_hourly_rate, 2) WHERE id = v_entry;
+  END LOOP;
+END
+$c23$;
+
 COMMIT;
