@@ -398,4 +398,23 @@ describe('payment reminders sweep (C25)', () => {
     expect(await mailsTo('opt@one.test')).toHaveLength(0);
     expect(await callsOf(customer)).toHaveLength(1);
   });
+  it('must not send without a recipient, but makes the task', async () => {
+    const { customer, invoice } = await fixture(undefined, true);
+
+    await sweeperAt(NOW).sweep();
+    expect(await remindersOf(invoice)).toMatchObject([
+      { stepKey: 'before_3', skipReason: 'superseded' },
+      { stepKey: 'after_1', skipReason: 'superseded' },
+      { stepKey: 'after_7', state: 'skipped', skipReason: 'no_recipient' },
+    ]);
+    expect(
+      await withTx(h.db, h.scopeA, system, (tx) =>
+        tx
+          .select()
+          .from(outbox)
+          .where(eq(outbox.dedupeKey, `invoice.reminder:${customer}:2026-12-08:`)),
+      ),
+    ).toHaveLength(0);
+    expect(await callsOf(customer)).toHaveLength(1);
+  });
 });
