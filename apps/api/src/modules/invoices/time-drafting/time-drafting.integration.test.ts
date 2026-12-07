@@ -968,3 +968,32 @@ describe('the read and the change-request top-up', () => {
     await sumCheckHolds(orderId);
   });
 });
+
+it('T17 the read includes sibling-project hours at their own rates, exactly as the order draft does', async () => {
+  const { orderId, projectId } = await standardCase();
+  const siblingPerson = await newStaff();
+  const sibling = await projectFor(orderId, [siblingPerson]);
+  const rateId = await cardRate(siblingPerson, '1200');
+  await projectRate(sibling, siblingPerson, '1800');
+  const entryId = await approvedEntry({
+    projectId: sibling,
+    userId: siblingPerson,
+    rateId,
+    workDate: PERIOD_END,
+    hours: '1.00',
+    billableRate: '1200',
+  });
+  as(U.acc, 'accountant');
+  const preview = await billable.read(projectId, { to: PERIOD_END });
+  expect(preview.groups.find((g) => g.userId === siblingPerson)).toMatchObject({
+    rate: '1800.000000',
+    amount: '1800.00',
+  });
+  const { invoiceId } = await fromTime(orderId);
+  const links = await linksOf(invoiceId);
+  expect(links.map((l) => l.timesheetEntryId).sort()).toEqual(
+    preview.groups.flatMap((g) => g.entries.map((e) => e.id)).sort(),
+  );
+  expect(links.find((l) => l.timesheetEntryId === entryId)?.amount).toBe('1800.00');
+  expect((await invoiceRow(invoiceId)).total).toBe(preview.totalWithTax);
+});
