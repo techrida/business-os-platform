@@ -6,7 +6,7 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
-import { leaveYears, scoped } from '@bos/db';
+import { leaveYears, peopleJobRuns, scoped } from '@bos/db';
 import { bsMonthOfDay, bsMonthRange } from '@bos/locale';
 import {
   addDays,
@@ -17,13 +17,14 @@ import {
   prorate,
 } from '@bos/people-rules';
 import { createTestDatabase } from '@bos/db/testing';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { TxScope } from '../../platform/db/tx';
 import type { EmployeeRow } from '../employees/employees.service';
+import { PeopleDailyService } from '../employees/people-daily.service';
 import type { WriteLeaveEntry } from './leave-balances.service';
 import { bounds } from './leave-years.service';
 import { leaveAccrualStep, leaveYearCloseStep } from './leave.daily';
@@ -517,16 +518,45 @@ describe('LeaveAccrualService', () => {
       });
     });
     await seedDefaultTypes(world, scope);
-    await insertEmployee(world, scope, { joinDate: '2020-01-01' });
-    await openYearOf(M.start);
-    await activeAnnual(scope);
-    const accrual = leaveAccrualStep(world.config, world.accrual, world.years);
-    const close = leaveYearCloseStep(world.years);
-    const day = addDays(M.end, 1);
-    await inTx(world, scope, async (tx) => {
-      expect(await accrual.run(tx, scope, day)).toBe(1);
-      await close.run(tx, scope, day);
+    const employee = await insertEmployee(world, scope, { joinDate: '2020-01-01' });
+    const old = await openYearOf('2025-07-16');
+    const middle = await openYearOf('2026-07-16');
+    const current = await openYearOf(M.start);
+    const typeId = await activeAnnual(scope);
+
+    // The legacy gap must not block either manual or automatic closure of this separate chain.
+    expect(await world.years.close(old.id, { expectedVersion: 1 })).toMatchObject({
+      status: 'closed',
     });
+    const daily = new PeopleDailyService();
+    daily.registerStep(leaveAccrualStep(world.config, world.accrual, world.years));
+    daily.registerStep(leaveYearCloseStep(world.years));
+    const rollover = addDays(middle.endDate, 1);
+    await inTx(world, scope, (tx) => daily.runFor(tx, scope, rollover));
+    expect((await world.years.list()).find((y) => y.id === middle.id)?.status).toBe('closed');
+    expect((await world.years.list()).find((y) => y.label === 'Legacy')?.status).toBe('open');
+    const detail = await inTx(world, scope, async (tx) => {
+      const [row] = await tx
+        .select({ detail: peopleJobRuns.detail })
+        .from(peopleJobRuns)
+        .where(
+          and(
+            eq(peopleJobRuns.tenantId, scope.tenantId),
+            eq(peopleJobRuns.organizationId, scope.organizationId),
+            eq(peopleJobRuns.runDate, rollover),
+          ),
+        );
+      return row?.detail;
+    });
+    expect(detail).toEqual({ 'leave.accrual': 1, 'leave.year_close': 1 });
+
+    // The next ordinary monthly accrual is no longer blocked by the stranded older year.
+    await inTx(world, scope, (tx) => daily.runFor(tx, scope, addDays(M.end, 1)));
+    const ledger = (await ledgerOf(world, employee.id)).filter(
+      (row) => row.leaveYearId === current.id && row.leaveTypeId === typeId,
+    );
+    expect(ledger.find((row) => row.entryKind === 'carry_forward')?.days).toBe('1.50');
+    expect(ledger.find((row) => row.entryKind === 'accrual')?.days).toBe('1.50');
   });
 
   it("W12 the daily step runs a month with no completed run, never creates a year, and makes a new entity's types", async () => {
