@@ -57,6 +57,7 @@ test('finds a customer, a quotation and an invoice from the header and opens the
     await expect(results).toBeVisible();
     await searchbox.press('Escape');
     await expect(results).toBeHidden();
+    await expect(searchbox).toHaveValue(customer);
     await timeAction(
       'global-search',
       searchbox,

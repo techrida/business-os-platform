@@ -779,6 +779,73 @@ export class DocumentsService {
     }
   }
 
+  /**
+   * Retention (People): deletes the stored bytes of every version of a document for good, inside the caller's
+   * transaction. Keeps the document and version rows, their sha256 and the audit trail; marks the document removed
+   * when it was not. No owner-policy check: only retention handlers call it, as a system job. Answers true when a clean
+   * file was still stored (and is now deleted), false when there was nothing left to delete (already purged).
+   */
+  async purgeBytes(tx: DbTransaction, scope: TxScope, documentId: string): Promise<boolean> {
+    const s = scoped(scope);
+    // Not loadDocument: it hides removed documents, and a removed document's bytes are purged too.
+    const [doc] = await tx
+      .select({ id: documents.id, removedAt: documents.removedAt })
+      .from(documents)
+      .where(s.where(documents, eq(documents.id, documentId)))
+      .for('update')
+      .limit(1);
+    if (!doc) throw new NotFoundException({ code: 'not_found', message: 'Document not found' });
+
+    const versions = await tx
+      .select({
+        id: documentVersions.id,
+        storageKey: documentVersions.storageKey,
+        status: documentVersions.status,
+      })
+      .from(documentVersions)
+      .where(s.where(documentVersions, eq(documentVersions.documentId, documentId)))
+      .orderBy(asc(documentVersions.version));
+
+    // Deleted before the commit, unlike cleanupRemoved: a rolled-back run finds no file next time and answers false.
+    // Both places for every version, whatever its status says: the scanner promotes a file to clean storage before
+    // it commits the clean verdict, so a version recorded as quarantined may already have a clean copy.
+    let hadClean = false;
+    for (const v of versions) {
+      await this.storage.removeQuarantine(v.storageKey);
+      try {
+        const stream = await this.storage.openClean(v.storageKey);
+        stream.destroy();
+        hadClean = true;
+      } catch (error) {
+        if (!(error instanceof StoredFileNotFoundError)) throw error;
+      }
+      await this.storage.removeClean(v.storageKey);
+    }
+
+    if (doc.removedAt === null) {
+      const now = new Date();
+      await tx
+        .update(documents)
+        .set({ removedAt: now, updatedAt: now })
+        .where(s.where(documents, eq(documents.id, documentId)));
+    }
+
+    // Also when this run found no clean file but is the one that removes the document: an earlier run may have
+    // deleted the bytes and then rolled back (its event with it), and the deletion still needs its audit event.
+    if (hadClean || doc.removedAt === null) {
+      await this.audit.record(tx, {
+        action: 'document.purged',
+        entityType: 'document',
+        entityId: documentId,
+        meta: {
+          bytesFound: hadClean,
+          versions: versions.map((v) => ({ id: v.id, status: v.status })),
+        },
+      });
+    }
+    return hadClean;
+  }
+
   // -------------------------------------------------------------------------------------- receive
 
   /**

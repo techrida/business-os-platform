@@ -22,6 +22,7 @@ import { Badge } from '@/components/ui/badge';
 import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
 import { FactList, Panel, type Fact } from '@/components/ui/panel';
 import { Table, Td, Th } from '@/components/ui/table';
+import { RecordComments } from '@/components/ui/record-comments/record-comments';
 import { failureOf } from '@/lib/api-kernel';
 import {
   getCustomerAdvance,
@@ -480,6 +481,7 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
           />
         )}
       </Panel>
+      <RecordComments subjectType="payment" subjectId={id} />
     </Page>
   );
 }
