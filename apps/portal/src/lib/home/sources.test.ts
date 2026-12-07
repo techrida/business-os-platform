@@ -10,6 +10,7 @@ const m = vi.hoisted(() => ({
   vendor: vi.fn(),
   broken: vi.fn(),
   second: vi.fn(),
+  supply: vi.fn(),
 }));
 
 vi.mock('server-only', () => ({}));
@@ -20,6 +21,11 @@ vi.mock('./core', () => ({
     { id: 'vendor', audience: 'vendor', load: m.vendor },
     { id: 'broken', audience: 'customer', load: m.broken },
     { id: 'two', audience: 'customer', load: m.second },
+  ] satisfies PortalTodoSource[],
+}));
+vi.mock('./supply', () => ({
+  SUPPLY_PORTAL_TODOS: [
+    { id: 'supply', audience: 'vendor', load: m.supply },
   ] satisfies PortalTodoSource[],
 }));
 
@@ -35,6 +41,7 @@ function reset() {
   m.vendor.mockResolvedValue([]);
   m.broken.mockRejectedValue(new Error('down'));
   m.second.mockResolvedValue([]);
+  m.supply.mockResolvedValue([]);
 }
 
 describe('portal to-do loader', () => {
@@ -50,13 +57,14 @@ describe('portal to-do loader', () => {
     ]);
     for (const id of ids) expect(id).toMatch(/^core\./);
     expect(new Set(ids).size).toBe(ids.length);
-    // The other lanes are empty, so the registry is the core list (mocked here) and nothing else.
+    // Core first, then the supply lane (both mocked here); the other lanes are empty.
     expect(PORTAL_TODO_SOURCES.map((s) => s.id)).toEqual([
       'one',
       'admin',
       'vendor',
       'broken',
       'two',
+      'supply',
     ]);
   });
 

@@ -346,7 +346,10 @@ test('a gate run may use 14 shards; every other run keeps 10 unless asked', () =
 test('the workspace step and the quarantined step run the dev and p7 projects', () => {
   const step = text.slice(text.indexOf('- name: Playwright (workspace, dev project)'));
   const run = step.slice(0, step.indexOf('\n      - name:', 10));
-  assert.match(run, /playwright test --project=dev --project=p7 "\$\{shard\[@\]\}"/);
+  assert.match(
+    run,
+    /playwright test --project=dev --project=p7 --project=phone --project=tablet "\$\{shard\[@\]\}"/,
+  );
   const quarantined = text.slice(
     text.indexOf('- name: Playwright (quarantined specs, informational)'),
   );
@@ -364,6 +367,26 @@ test('the Playwright config has the p7 project and trusts the local CA for it', 
   assert.ok(config.includes("selected.includes('p7')"));
   const counts = readFileSync(new URL('../.github/qa/spec-counts.mjs', import.meta.url), 'utf8');
   assert.equal(counts.split("'--project=p7'").length - 1, 2);
+});
+
+test('the phone and tablet projects run only the phone pass, at 390 and 834 px, on a touch screen', () => {
+  const config = readFileSync(
+    new URL('../apps/workspace/playwright.config.ts', import.meta.url),
+    'utf8',
+  );
+  const count = (text, needle) => text.split(needle).length - 1;
+  assert.ok(config.includes("name: 'phone'"));
+  assert.ok(config.includes("name: 'tablet'"));
+  assert.ok(config.includes('width: 390'));
+  assert.ok(config.includes('width: 834'));
+  assert.equal(count(config, "testMatch: ['p7/platform/phone-daily.spec.ts']"), 2);
+  assert.equal(count(config, "testIgnore: ['p7/platform/phone-daily.spec.ts']"), 1);
+  assert.equal(count(config, 'hasTouch: true'), 2);
+  assert.ok(config.includes("selected.includes('phone')"));
+  assert.ok(config.includes("selected.includes('tablet')"));
+  const counts = readFileSync(new URL('../.github/qa/spec-counts.mjs', import.meta.url), 'utf8');
+  assert.equal(count(counts, "'--project=phone'"), 2);
+  assert.equal(count(counts, "'--project=tablet'"), 2);
 });
 
 test('both Playwright configs load the P7 skip guard, and the portal has no p7 project', () => {

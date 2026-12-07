@@ -12,11 +12,16 @@ import {
 } from './platform/api-clients/api-clients-expiry.sweeper';
 import { AlertsProcessor, AlertsScheduler } from './platform/alerts/alerts.processor';
 import { ApprovalsSlaProcessor, ApprovalsSlaScheduler } from './modules/approvals/sla.processor';
+import { EmployeeFileRetentionHandler } from './modules/employees/employees.retention';
 import { EmployeesWorkerModule } from './modules/employees/employees.worker.module';
 import {
   PeopleDailyProcessor,
   PeopleDailyScheduler,
 } from './modules/employees/people-daily.processor';
+import {
+  PeopleRetentionProcessor,
+  PeopleRetentionScheduler,
+} from './modules/people-retention/retention.processor';
 import { DeliveryNoteRenderWorkerModule } from './modules/inventory/deliveries/render/delivery-note-render.worker.module';
 import { STOCK_POSTING_PORT } from './modules/inventory/ports/stock-posting.port';
 import { ReorderWorkerModule } from './modules/inventory/reorder/reorder.worker.module';
@@ -31,6 +36,11 @@ import { PortalLoginPolicyReconciler } from './modules/portal-access/portal-logi
 import { PortalLoginPolicyWorkerModule } from './modules/portal-access/portal-login-policy.worker.module';
 import { PerformanceCyclesService } from './modules/performance/cycles.service';
 import { PerformanceCoreModule } from './modules/performance/performance.core.module';
+import {
+  PoAckReminderProcessor,
+  PoAckReminderScheduler,
+  PoAckReminderSweeper,
+} from './modules/procurement/orders/acknowledgement/po-ack-reminder.sweeper';
 import { PoAckReminderWorkerModule } from './modules/procurement/orders/acknowledgement/po-ack-reminder.worker.module';
 import {
   QuotationExpiryProcessor,
@@ -117,6 +127,21 @@ describe('WorkerModule boot (DI graph)', () => {
     );
     expect(moduleRef.get(DocumentRenderRegistry, { strict: false })).toBeInstanceOf(
       DocumentRenderRegistry,
+    );
+  });
+
+  it('resolves the PO acknowledgement reminder sweeper, processor and scheduler', () => {
+    expect(moduleRef.get(PoAckReminderSweeper, { strict: false })).toBeInstanceOf(
+      PoAckReminderSweeper,
+    );
+    expect(moduleRef.get(PoAckReminderProcessor, { strict: false })).toBeInstanceOf(
+      PoAckReminderProcessor,
+    );
+    expect(moduleRef.get(PoAckReminderScheduler, { strict: false })).toBeInstanceOf(
+      PoAckReminderScheduler,
+    );
+    expect(moduleRef.get(PoAckReminderWorkerModule, { strict: false })).toBeInstanceOf(
+      PoAckReminderWorkerModule,
     );
   });
 
@@ -293,6 +318,18 @@ describe('WorkerModule boot (DI graph)', () => {
         workerModule,
       );
     }
+  });
+
+  it('resolves the people.retention processor and scheduler', () => {
+    expect(moduleRef.get(PeopleRetentionProcessor, { strict: false })).toBeInstanceOf(
+      PeopleRetentionProcessor,
+    );
+    expect(moduleRef.get(PeopleRetentionScheduler, { strict: false })).toBeInstanceOf(
+      PeopleRetentionScheduler,
+    );
+    expect(moduleRef.get(EmployeeFileRetentionHandler, { strict: false })).toBeInstanceOf(
+      EmployeeFileRetentionHandler,
+    );
   });
 
   it('the worker loads PerformanceCoreModule, not the performance routes', () => {
