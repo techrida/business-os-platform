@@ -33,7 +33,7 @@ describe('Commercial registry (C00)', () => {
     ]);
   });
 
-  it('declares the six hub tabs, only Aging ready', () => {
+  it('declares the six hub tabs, Aging and Reminders ready', () => {
     expect(COMMERCIAL_NAV_TABS).toEqual([
       {
         id: 'commercial.contracts.all',
@@ -87,11 +87,12 @@ describe('Commercial registry (C00)', () => {
         href: '/receivables/reminders',
         order: 30,
         permission: ['settings.finance.write', 'admin.settings.write'],
-        ready: false,
+        ready: true,
       },
     ]);
     expect(COMMERCIAL_NAV_TABS.filter((tab) => tab.ready).map((tab) => tab.id)).toEqual([
       'commercial.receivables.aging',
+      'commercial.receivables.reminders',
     ]);
   });
 
