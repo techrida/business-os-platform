@@ -325,4 +325,13 @@ describe('payment reminders sweep (C25)', () => {
     expect(rows[2]?.outboxId).toBe(mails[0]?.id);
     expect(rows[2]?.collectionActivityId).toBe(calls[0]?.id);
   });
+  it('a second run decides nothing again', async () => {
+    const { customer, invoice } = await fixture('again@one.test');
+    await sweeperAt(NOW).sweep();
+    await sweeperAt(NOW).sweep();
+    await sweeperAt('2026-12-08T09:00:00Z').sweep();
+    expect(await remindersOf(invoice)).toHaveLength(3);
+    expect(await mailsTo('again@one.test')).toHaveLength(1);
+    expect(await callsOf(customer)).toHaveLength(1);
+  });
 });
