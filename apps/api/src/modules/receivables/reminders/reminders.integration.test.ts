@@ -362,4 +362,16 @@ describe('payment reminders sweep (C25)', () => {
     expect(await mailsTo('hold@one.test')).toHaveLength(0);
     expect(await callsOf(customer)).toHaveLength(0);
   });
+  it('must not send with an open promise', async () => {
+    const { customer, invoice } = await fixture('promise@one.test', true);
+    await openPromise(invoice);
+    await sweeperAt(NOW).sweep();
+    expect(await remindersOf(invoice)).toMatchObject([
+      { stepKey: 'before_3', skipReason: 'superseded' },
+      { stepKey: 'after_1', skipReason: 'superseded' },
+      { stepKey: 'after_7', state: 'skipped', skipReason: 'promise_open' },
+    ]);
+    expect(await mailsTo('promise@one.test')).toHaveLength(0);
+    expect(await callsOf(customer)).toHaveLength(0);
+  });
 });
