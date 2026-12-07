@@ -199,4 +199,20 @@ describe('GlobalSearch', () => {
     expect(container.querySelector('[role="region"]')).toBeNull();
     expect(document.activeElement).toBe(box());
   });
+
+  // Chromium empties an <input type="search"> on Escape unless the keydown is cancelled; jsdom does not, so the
+  // cancelled event is the proof that the text stays for the next click.
+  it('Escape in the box closes the panel and cancels the browser clearing the text', async () => {
+    fetchMock.mockImplementation(answer(TWO_GROUPS));
+    await render();
+    await type('acme');
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    await act(() => {
+      box()!.dispatchEvent(escape);
+      return Promise.resolve();
+    });
+    expect(escape.defaultPrevented).toBe(true);
+    expect(container.querySelector('[role="region"]')).toBeNull();
+    expect(box()?.value).toBe('acme');
+  });
 });
