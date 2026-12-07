@@ -90,12 +90,18 @@ export function withoutTiming(files) {
   return [...files].filter((file) => !/^(e2e\/)?timing\//.test(file));
 }
 
-function listTotal(cwd, args) {
-  const out = execFileSync('pnpm', ['exec', 'playwright', 'test', '--list', ...args], {
-    cwd,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'inherit'],
-  });
+// --pass-with-no-tests: a filter naming only the other app's specs matches nothing here, which Playwright otherwise
+// reports as "No tests found" with exit 1. That count is 0; decide() fails only when every app is 0.
+function listTotal(cwd, args, run) {
+  const out = run(
+    'pnpm',
+    ['exec', 'playwright', 'test', '--list', '--pass-with-no-tests', ...args],
+    {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'inherit'],
+    },
+  );
   const n = parseTotal(out);
   if (n === undefined)
     throw new Error(`no "Total: N tests" line in the playwright --list output of ${cwd}`);
@@ -143,6 +149,25 @@ function checkShardLists(root) {
   if (!verdict.ok) process.exit(1);
 }
 
+/** The filter's test counts per app (workspace whole and in `shard`, portal) and the verdict on them. */
+export function filterCounts({ root, filter, skip, repeat, shard }, run = execFileSync) {
+  const words = filter.split(/\s+/).filter(Boolean);
+  const ws = `${root}apps/workspace`;
+  const wsArgs = [
+    '--project=dev',
+    '--project=p7',
+    '--project=phone',
+    '--project=tablet',
+    '--grep-invert',
+    skip,
+    ...words,
+  ];
+  const wsTotal = listTotal(ws, wsArgs, run) * repeat;
+  const inShard = shard ? listTotal(ws, [...wsArgs, `--shard=${shard}`], run) * repeat : undefined;
+  const portalTotal = listTotal(`${root}apps/portal`, words, run) * repeat;
+  return { wsTotal, inShard, portalTotal, verdict: decide({ filter, wsTotal, portalTotal }) };
+}
+
 function main() {
   const root = fileURLToPath(new URL('../../', import.meta.url));
   if (process.argv.includes('--lists')) return checkShardLists(root);
@@ -155,26 +180,17 @@ function main() {
   }
   // The same --grep-invert as the workspace step: the persona sign-ins ran in the warm-up, quarantined specs stay out.
   const skip = skipPattern(readFileSync(`${root}.github/qa/quarantine.txt`, 'utf8'));
-  const ws = `${root}apps/workspace`;
-  const wsArgs = [
-    '--project=dev',
-    '--project=p7',
-    '--project=phone',
-    '--project=tablet',
-    '--grep-invert',
+  const shard = process.env.SHARD;
+  const { wsTotal, inShard, portalTotal, verdict } = filterCounts({
+    root,
+    filter,
     skip,
-    ...words,
-  ];
-  const wsTotal = listTotal(ws, wsArgs) * repeat;
-  if (process.env.SHARD) {
-    const inShard = listTotal(ws, [...wsArgs, `--shard=${process.env.SHARD}`]) * repeat;
-    console.log(
-      `Workspace step, shard ${process.env.SHARD}: ${inShard} of ${wsTotal} matching tests.`,
-    );
-  }
-  const portalTotal = listTotal(`${root}apps/portal`, words) * repeat;
+    repeat,
+    shard,
+  });
+  if (shard)
+    console.log(`Workspace step, shard ${shard}: ${inShard} of ${wsTotal} matching tests.`);
   console.log(`Portal step: ${portalTotal} matching tests.`);
-  const verdict = decide({ filter, wsTotal, portalTotal });
   console.log(verdict.message);
   if (!verdict.ok) {
     console.log(`::error::${verdict.message}`);
