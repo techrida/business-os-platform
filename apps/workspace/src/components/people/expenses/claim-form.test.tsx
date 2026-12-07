@@ -215,6 +215,50 @@ describe('ClaimForm', () => {
     expect(container.textContent).toContain('Checking file');
   });
 
+  it('preserves saved line tax and accounting details on a draft save', async () => {
+    const line = {
+      ...usdClaim.lines[0]!,
+      taxAmount: '1.25',
+      description: 'Taxi to client',
+      costCenterId: COST_CENTER,
+      projectId: ACCOUNT,
+    };
+    const claim = { ...usdClaim, lines: [line] };
+    actions.saveClaimAction.mockResolvedValue({ ok: true, claim });
+    mounted = await mountForm(
+      <ClaimForm
+        claim={claim}
+        categories={[category]}
+        costCenters={[{ id: COST_CENTER, code: 'GENERAL', name: 'General' }]}
+        projects={[]}
+        today="2026-12-07"
+        layout={layout}
+      />,
+    );
+    const button = [...mounted.container.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Save draft',
+    );
+    if (!button) throw new Error('No save button');
+    await act(async () => {
+      button.click();
+      await Promise.resolve();
+    });
+    await settle();
+    expect(actions.saveClaimAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        lines: [
+          expect.objectContaining({
+            id: LINE,
+            taxAmount: '1.25',
+            description: 'Taxi to client',
+            costCenterId: COST_CENTER,
+            projectId: ACCOUNT,
+          }),
+        ],
+      }),
+    );
+  });
+
   it('flags and totals show what the API answered', async () => {
     mounted = await mountForm(
       <ClaimForm
