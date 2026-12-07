@@ -51,6 +51,7 @@ import { OpportunitiesService } from '../../opportunities/opportunities.service'
 import { DraftingService } from '../../quotations/drafting/drafting.service';
 import {
   GOLDEN_ISSUE_DATE,
+  seedOtherStaffUser,
   seedQuotationFixture,
   type QuotationFixture,
   type QuotationFixtureDb,
@@ -95,8 +96,9 @@ const current: { scope: TxScope; grants: Map<Permission, Scope> } = {
   scope: { tenantId: '', organizationId: '' },
   grants: grantsOf('sales'),
 };
+let actingUser: string;
 const principalNow = (): Principal => ({
-  userId: f.ownerUserId,
+  userId: actingUser,
   zitadelUserId: `z-${f.ownerUserId}`,
   ...current.scope,
   orgKind: 'staff',
@@ -110,7 +112,7 @@ const principalNow = (): Principal => ({
 const caller = {
   current: () => ({
     scope: current.scope,
-    actor: { kind: 'user' as const, id: f.ownerUserId, correlationId: 'test-corr' },
+    actor: { kind: 'user' as const, id: actingUser, correlationId: 'test-corr' },
     principal: principalNow(),
   }),
 };
@@ -123,7 +125,7 @@ const authz = {
   },
 };
 const money = {
-  toNprSnapshot: () => Promise.reject(new Error('MoneyService is not used for NPR quotations')),
+  toNprSnapshot: async () => ({ rate: '1.6', rateSource: 'NRB peg', rateDate: GOLDEN_ISSUE_DATE }),
 } as unknown as MoneyService;
 const notify = {
   notifyUser: vi.fn(() => Promise.resolve()),
@@ -225,8 +227,9 @@ afterAll(async () => {
 });
 
 beforeEach(() => {
+  actingUser = f.ownerUserId;
   current.scope = scopeA;
-  current.grants = grantsOf('sales');
+  current.grants = grantsOf('sales').set('sales_order.confirm', 'own');
   clockNow = DEFAULT_CLOCK;
   notify.notifyRole.mockClear();
   notify.notifyUser.mockClear();
@@ -302,6 +305,7 @@ async function seedOpportunity(): Promise<string> {
 }
 
 interface QuotationOptions {
+  currency?: 'NPR' | 'INR';
   billingMode?: 'schedule' | 'recurring';
   recurrence?: RecurrenceInput;
   /** Pre-VAT unit prices, one line each; the default is one 600,000.00 line at 13% VAT. */
@@ -316,7 +320,7 @@ async function acceptedQuotation(options: QuotationOptions = {}): Promise<Quotat
     {
       supplyType: 'service',
       opportunityId,
-      currency: 'NPR',
+      currency: options.currency ?? 'NPR',
       issueDate: GOLDEN_ISSUE_DATE,
       validUntil: '2026-12-09',
       billingMode: options.billingMode ?? 'recurring',
@@ -377,7 +381,7 @@ async function confirmedOrderId(options: QuotationOptions = {}): Promise<string>
     { quotationVersionId: q.currentVersionId, evidenceDocumentIds: [] },
     `so-${randomUUID()}`,
   );
-  current.grants = grantsOf('sales');
+  current.grants = grantsOf('sales').set('sales_order.confirm', 'own');
   return detail.order.id;
 }
 
@@ -531,6 +535,18 @@ describe('PUT the recurrence of a draft order', () => {
 });
 
 describe('renew', () => {
+  it('assigns the foreign currency renewal the change in the rounded NPR snapshot', async () => {
+    const id = await confirmedOrderId({
+      currency: 'INR',
+      recurrence: { ...amc12(), periodAmount: '1.01', termPeriods: 1 },
+      lines: [{ unitPrice: '1.01', taxCodeId: f.taxCodeExemptId }],
+    });
+    const rec = await recurrence.get(id);
+    await recurrence.renew(id, { termPeriods: 1, expectedVersion: rec.version }, key());
+    expect((await lineRows(id)).map((l) => l.amountNpr)).toEqual(['1.62', '1.61']);
+    expect((await orderRow(id)).amountNpr).toBe('3.23');
+  });
+
   it('T7 adds the next term and keeps the sum', async () => {
     const orderId = await confirmedOrderId();
     clockNow = noonOf(POUSH_2083);
@@ -568,6 +584,10 @@ describe('renew', () => {
 
   it('T8 is refused when the order is set to none or the recurrence ended', async () => {
     const none = await confirmedOrderId({ recurrence: { ...amc12(), renewalMode: 'none' } });
+    expect((await service.detail(none)).can).toMatchObject({
+      renewRecurrence: false,
+      endRecurrence: true,
+    });
     const noneRec = await recurrence.get(none);
     expect(
       await statusOf(
@@ -618,6 +638,43 @@ describe('renew', () => {
 });
 
 describe('end', () => {
+  it.each([false, true])(
+    'preserves the retained period tax split after a partial descope (drafted=%s)',
+    async (drafted) => {
+      const id = await confirmedOrderId();
+      clockNow = noonOf(POUSH_2083);
+      await sweeper.sweep();
+      const first = (await lineRows(id))[0]!;
+      if (drafted) {
+        await tenants.runInTenant(scopeA, systemActor('test'), (tx) =>
+          invoiceDrafting.draftFromScheduleAsSystem(tx, scopeA, systemActor('test'), first.id),
+        );
+      }
+      const actor = systemActor('test');
+      const amended = await withTx(db, scopeA, actor, (tx) =>
+        service.applyChangeRequestAmendment(tx, scopeA, actor, {
+          label: 'Reduced scope',
+          changeRequestId: randomUUID(),
+          salesOrderId: id,
+          priceDelta: '-10000.00',
+          priceDeltaNpr: '-10000.00',
+        }),
+      );
+      expect(amended.mode).toBe('reduced_planned_lines');
+      const rec = await recurrence.get(id);
+      await recurrence.end(id, { reason: 'Contract ended', expectedVersion: rec.version }, key());
+      expect(await orderRow(id)).toMatchObject({
+        taxableAmount: '50000.00',
+        taxAmount: '6500.00',
+        total: '56500.00',
+      });
+      expect((await lineRows(id))[0]).toMatchObject({
+        amount: first.amount,
+        invoiceId: drafted ? expect.any(String) : null,
+      });
+    },
+  );
+
   it('T11 cancels only planned lines and shrinks the order', async () => {
     const orderId = await confirmedOrderId();
     clockNow = noonOf(POUSH_2083);
@@ -751,6 +808,43 @@ describe('renewal notices', () => {
     expect(roleCalls[0]![2].title).toBe(`Recurring order ${order.number} ends soon`);
     expect(userCalls).toHaveLength(order.createdBy === null ? 0 : 1);
     expect((await recurrenceRow(orderId))!.renewalNotifiedAt).not.toBeNull();
+  });
+});
+
+describe('recurrence permissions', () => {
+  it('uses the order read and command scopes for fresh requests and retries', async () => {
+    const id = await confirmedOrderId();
+    const body = { termPeriods: 1, expectedVersion: (await recurrence.get(id)).version };
+    const replayKey = key();
+    const saved = await recurrence.renew(id, body, replayKey);
+    expect((await service.detail(id)).can).toMatchObject({
+      confirm: false,
+      renewRecurrence: true,
+      endRecurrence: true,
+    });
+    actingUser = await seedOtherStaffUser(db, f);
+    current.grants.set('sales_order.read', 'own');
+    for (const result of [
+      () => recurrence.get(id),
+      () => recurrence.put(id, {}, key()),
+      () => recurrence.end(id, {}, key()),
+      () => recurrence.renew(id, body, replayKey),
+    ]) {
+      expect(await statusOf(result())).toEqual({ status: 404, code: 'not_found' });
+    }
+    current.grants.set('sales_order.read', 'all');
+    expect((await recurrence.get(id)).version).toBe(saved.version);
+    expect((await service.detail(id)).can).toMatchObject({
+      renewRecurrence: false,
+      endRecurrence: false,
+    });
+    for (const result of [
+      () => recurrence.put(id, {}, key()),
+      () => recurrence.end(id, {}, key()),
+      () => recurrence.renew(id, body, replayKey),
+    ]) {
+      expect(await statusOf(result())).toEqual({ status: 403, code: 'forbidden' });
+    }
   });
 });
 
