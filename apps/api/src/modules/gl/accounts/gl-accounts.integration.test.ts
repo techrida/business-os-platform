@@ -28,6 +28,7 @@ import {
   createTenantWithEntity,
 } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { kathmanduDateString } from '@bos/locale';
 import { HttpException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -469,6 +470,84 @@ describe('accounts in setup apply at once', () => {
     },
   );
 
+  it('protects current and future role assignments, but permits retirement of a past-only account', async () => {
+    const w = await newWorld();
+    const past = await create({ effectiveFrom: '2000-01-01' });
+    const current = await create({ effectiveFrom: '2000-01-01' });
+    const future = await create({ effectiveFrom: '2000-01-01' });
+    const later = await create({ effectiveFrom: '2000-01-01' });
+    const now = Date.now();
+    const date = (days: number) => kathmanduDateString(new Date(now + days * 86400000));
+    const roles = [past, current, future, later].map((a, i) => ({
+      roleKey: 'ar_control',
+      glAccountId: a.id,
+      effectiveFrom: date([-2, 0, 1, 2][i]!),
+    }));
+    await controller.setRoles(key(), { roles }, response());
+    for (const target of [current, future, later]) {
+      const retirement = await httpErrorOf(() =>
+        controller.retire(
+          target.id,
+          key(),
+          { expectedVersion: 1, effectiveTo: date(3) },
+          response(),
+        ),
+      );
+      expect(bodyOf(retirement)).toMatchObject({ code: 'gl_account_in_use' });
+      const heading = await httpErrorOf(() =>
+        controller.update(
+          target.id,
+          key(),
+          { expectedVersion: 1, account: { isPostable: false } },
+          response(),
+        ),
+      );
+      expect(bodyOf(heading)).toMatchObject({ code: 'gl_role_account_not_postable' });
+    }
+    expect(
+      await controller.retire(
+        past.id,
+        key(),
+        { expectedVersion: 1, effectiveTo: date(0) },
+        response(),
+      ),
+    ).toMatchObject({ status: 'retired' });
+    expect(await count(w, 'gl_account_roles')).toBe(4);
+  });
+
+  it('rolls up every ancestor and refuses a cycle beyond fifty levels', async () => {
+    const w = await newWorld();
+    await setBooks(w, 'setup');
+    const root = await create({ code: '1000', isPostable: false });
+    let parent = root.id;
+    await asSystem(w, async (c) => {
+      for (let i = 1; i <= 52; i += 1) {
+        const id = randomUUID();
+        await c.query(
+          `INSERT INTO app.gl_accounts (id, tenant_id, organization_id, code, name, type, normal_side, parent_id, is_postable, effective_from)
+           VALUES ($1,$2,$3,$4,'Heading','asset','debit',$5,false,'2026-01-01')`,
+          [id, w.scope.tenantId, w.scope.organizationId, `D${i}`, parent],
+        );
+        parent = id;
+      }
+    });
+    const leaf = await create({ code: 'LEAF', parentId: parent });
+    const other = await create();
+    await postLine(w, leaf.id, other.id);
+    const listed = await controller.list({});
+    expect(listed.find((a) => a.id === root.id)?.balanceNpr).toBe('100.00');
+    expect(listed.find((a) => a.id === leaf.id)?.depth).toBe(53);
+    const refused = await httpErrorOf(() =>
+      controller.update(
+        root.id,
+        key(),
+        { expectedVersion: 1, account: { parentId: parent } },
+        response(),
+      ),
+    );
+    expect(bodyOf(refused)).toMatchObject({ code: 'gl_account_parent_invalid' });
+  });
+
   it('retires an unused account and refuses one a role, a link or a child uses', async () => {
     const w = await newWorld();
     const a = await create();
@@ -813,6 +892,51 @@ describe('changes wait for a second person', () => {
         link: '/accounting/accounts',
       }),
     ]);
+  });
+
+  it('freezes account and owner names in the approval snapshot and returns readable references', async () => {
+    const w = await newWorld();
+    const a = await create({ code: '6100', name: 'Travel expense', type: 'expense' });
+    const expense = await createExpenseAccount(appPool, {
+      ...w.scope,
+      code: 'TRV',
+      name: 'Travel',
+    });
+    await setBooks(w, 'trial');
+    const res = response();
+    const change = (await controller.setLinks(
+      key(),
+      {
+        links: [
+          {
+            ownerType: 'expense_account',
+            ownerId: expense.id,
+            purpose: 'expense',
+            glAccountId: a.id,
+          },
+        ],
+      },
+      res,
+    )) as GlConfigChangeDto;
+    expect(res.code).toBe(202);
+    const references = [
+      { id: a.id, name: '6100 Travel expense' },
+      { id: expense.id, name: 'TRV Travel' },
+    ];
+    as(w, w.finance2!);
+    const approval = await approvals.get(change.approvalRequestId!);
+    expect(approval.snapshot).toMatchObject({
+      kind: 'links_set',
+      payload: change.payload,
+      references: expect.arrayContaining(references),
+    });
+    expect(approval.references).toEqual(expect.arrayContaining(references));
+    await asSystem(w, (c) =>
+      c.query('UPDATE app.gl_accounts SET name = $1 WHERE id = $2', ['Renamed', a.id]),
+    );
+    expect((await approvals.get(change.approvalRequestId!)).references).toEqual(
+      expect.arrayContaining(references),
+    );
   });
 
   it('does not let the requester approve their own change', async () => {

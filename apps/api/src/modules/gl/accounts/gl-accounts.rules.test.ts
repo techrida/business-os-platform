@@ -41,7 +41,7 @@ describe('chart rules', () => {
     ]);
     expect(depthOf('root', parents)).toBe(0);
     expect(depthOf('leaf', parents)).toBe(2);
-    expect(
+    expect(() =>
       depthOf(
         'a',
         new Map([
@@ -49,7 +49,7 @@ describe('chart rules', () => {
           ['b', 'a'],
         ]),
       ),
-    ).toBe(50);
+    ).toThrow('Account hierarchy contains a cycle');
     expect(balanceOf('liability', '10.00', '25.50')).toBe('15.50');
     expect(balanceOf('asset', '10.00', '25.50')).toBe('-15.50');
     expect(balanceOf('expense', '0.1', '0.2')).toBe('-0.10');
