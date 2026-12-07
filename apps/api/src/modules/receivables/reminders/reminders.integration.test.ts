@@ -437,4 +437,16 @@ describe('payment reminders sweep (C25)', () => {
     expect(await mailsTo('race@one.test')).toHaveLength(1);
     expect(await callsOf(customer)).toHaveLength(1);
   });
+  it('turned on late, only the latest due step sends', async () => {
+    const { invoice } = await fixture('late@one.test');
+    await sweeperAt('2026-12-31T06:00:00Z').sweep();
+    expect(await remindersOf(invoice)).toMatchObject(
+      ['before_3', 'after_1', 'after_7', 'after_15', 'after_30'].map((stepKey, i) => ({
+        stepKey,
+        state: i === 4 ? 'sent' : 'skipped',
+        skipReason: i === 4 ? null : 'superseded',
+      })),
+    );
+    expect(await mailsTo('late@one.test')).toHaveLength(1);
+  });
 });
