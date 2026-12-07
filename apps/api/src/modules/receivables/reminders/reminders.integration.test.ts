@@ -495,3 +495,21 @@ describe('payment reminders sweep (C25)', () => {
     ]);
   });
 });
+
+it('rechecks the switch when a customer is processed after the administrator has disabled reminders', async () => {
+  const { customer, invoice } = await fixture('stale-switch@one.test');
+  await setSetting('outbound.payment_reminders', false);
+  await sweeperAt(NOW).remindCustomer(
+    h.scopeA,
+    systemActor('receivables-reminders'),
+    { today: '2026-12-08', now: new Date(NOW), rules: DEFAULT_REMINDER_RULES, switchOn: true },
+    customer,
+    [{ invoiceId: invoice, customerPartyId: customer, dueDate: '2026-12-01' }],
+  );
+  expect((await remindersOf(invoice))[2]).toMatchObject({
+    state: 'skipped',
+    skipReason: 'switched_off',
+  });
+  expect(await mailsTo('stale-switch@one.test')).toHaveLength(0);
+  expect(await callsOf(customer)).toHaveLength(1);
+});
