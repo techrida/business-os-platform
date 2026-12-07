@@ -35,16 +35,20 @@ const TAB_IDS = [
 const SETTINGS_IDS = ['books-defaults', 'posting-rules', 'report-layouts', 'stock-valuation'];
 
 describe('Finance registry rows (F00)', () => {
-  it('declares the Finance sidebar entries, tabs and settings sections, none shown yet', () => {
+  it('declares the Finance sidebar entries, tabs and settings sections, showing shipped units', () => {
     expect(FINANCE_NAV.map((row) => row.id)).toEqual(NAV_IDS);
     expect(FINANCE_NAV_TABS.map((row) => row.id)).toEqual(TAB_IDS);
     expect(FINANCE_SETTINGS.map((row) => row.id)).toEqual(SETTINGS_IDS);
     for (const row of FINANCE_NAV) {
-      expect(row.phase, row.id).toBe('later');
+      expect(row.phase, row.id).toBe(row.id === 'finance.ledger' ? 'P7' : 'later');
       expect(row.group, row.id).toBe('finance');
     }
-    // Shipped since: Vendor payments (F11) and Tax > TDS (F20); every other row waits for its unit.
-    const shipped = new Set(['finance.payments.vendor', 'finance.tax.tds']);
+    // Shipped since: Vendor payments (F11), Tax > TDS (F20), and Chart of accounts (F04).
+    const shipped = new Set([
+      'finance.payments.vendor',
+      'finance.tax.tds',
+      'finance.ledger.accounts',
+    ]);
     for (const row of [...FINANCE_NAV_TABS, ...FINANCE_SETTINGS])
       expect(row.ready, row.id).toBe(shipped.has(row.id));
     for (const row of [...FINANCE_NAV, ...FINANCE_NAV_TABS]) expect(row.id).toMatch(/^finance\./);
