@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -127,12 +128,10 @@ const request = {
   can: { readVendor: true },
 };
 
-/** The page's text with each element boundary as `|`, so a button label reads as `|Confirm|`. */
-const textOf = (html: string) => html.replace(/<[^>]*>/g, '|');
+const parsePage = (html: string) => new DOMParser().parseFromString(html, 'text/html');
+const textOf = (html: string) => parsePage(html).body.textContent ?? '';
 const buttons = (html: string) =>
-  [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((m) =>
-    (m[1] ?? '').replace(/<[^>]*>/g, '').trim(),
-  );
+  [...parsePage(html).querySelectorAll('button')].map((button) => button.textContent?.trim() ?? '');
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -200,11 +199,14 @@ describe('payouts pages', () => {
     const html = renderToStaticMarkup(
       await RequestPage({ params: Promise.resolve({ id: REQUEST }) }),
     );
-    const text = textOf(html);
-    expect(html).toMatch(/<h2[^>]*>Payments<\/h2>/);
-    expect(text).toContain(`Paid ${poMoney('400.00', 'NPR')} of ${poMoney('1000.00', 'NPR')}`);
+    const page = parsePage(html);
+    expect([...page.querySelectorAll('h2')].map((h2) => h2.textContent)).toContain('Payments');
+    expect(page.body.textContent).toContain(
+      `Paid ${poMoney('400.00', 'NPR')} of ${poMoney('1000.00', 'NPR')}`,
+    );
+    const headers = [...page.querySelectorAll('th')].map((th) => th.textContent?.trim());
     for (const column of ['Date', 'Reference', 'Amount', 'Status'])
-      expect(text).toContain(`|${column}|`);
+      expect(headers).toContain(column);
     expect(html).toContain(`href="/payables/payouts/${PAYOUT}"`);
     expect(payoutsApi.listPayouts).toHaveBeenCalledWith(session, {
       paymentRequestId: REQUEST,
