@@ -7,7 +7,7 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 
 import { LeaveBalanceDtoSchema, LeaveBalanceEntryDtoSchema } from '@bos/contracts';
-import { leaveYears } from '@bos/db';
+import { createStaffUser, leaveYears } from '@bos/db';
 import { createTestDatabase } from '@bos/db/testing';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
@@ -197,6 +197,29 @@ describe('LeaveBalancesService', () => {
     ).rejects.toMatchObject({
       status: 409,
       response: { code: 'conflict', message: 'This leave year is closed.' },
+    });
+  });
+
+  it('applies employee-reference permissions to the leave balance response', async () => {
+    const scope = world.scopeA1;
+    const colleagueUser = await createStaffUser(world.seedPool, {
+      ...scope,
+      idpOrgId: world.idpOrgId,
+    });
+    const colleague = await insertEmployee(world, scope, { userId: colleagueUser.userId });
+    world.current.grants = new Map([
+      ['leave.read', 'all'],
+      ['employee.read', 'own'],
+    ]);
+
+    const { items } = await world.balances.list({ limit: 200, offset: 0 });
+    expect(items.find((b) => b.employee.id === e1.id)?.employee).toMatchObject({
+      employeeNo: e1.employeeNo,
+      userId: world.userU1,
+    });
+    expect(items.find((b) => b.employee.id === colleague.id)?.employee).toMatchObject({
+      employeeNo: '',
+      userId: null,
     });
   });
 
