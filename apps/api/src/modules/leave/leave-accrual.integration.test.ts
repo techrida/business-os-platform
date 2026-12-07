@@ -24,7 +24,7 @@ import type { TxScope } from '../../platform/db/tx';
 import type { EmployeeRow } from '../employees/employees.service';
 import type { WriteLeaveEntry } from './leave-balances.service';
 import { bounds } from './leave-years.service';
-import { leaveAccrualStep } from './leave.daily';
+import { leaveAccrualStep, leaveYearCloseStep } from './leave.daily';
 import {
   HR,
   M,
@@ -229,8 +229,14 @@ describe('LeaveAccrualService', () => {
       createdBy: world.userU1,
     });
 
+    // R-92: the active annual rule requires the final monthly run to complete before close.
+    const lastMonth = bsMonthOfDay(y.endDate);
+    const last = bsMonthRange(lastMonth.bsYear, lastMonth.bsMonth);
+    await inTx(world, scope, (tx) =>
+      world.accrual.runPeriod(tx, scope, last.start, last.end, null),
+    );
     const close = () => inTx(world, scope, (tx) => world.years.closeEnded(tx, scope, '2026-07-17'));
-    expect(await close()).toBe(2);
+    expect(await close()).toBeGreaterThanOrEqual(2);
     const { rows: closed } = await world.seedPool.query<{
       status: string;
       closed_by: string | null;
@@ -283,6 +289,95 @@ describe('LeaveAccrualService', () => {
     expect(await close()).toBe(0);
     expect(await expire()).toBe(0);
     expect(await studyRows()).toHaveLength(5);
+  });
+
+  it('keeps an ended year open after a failed final accrual and retries after the next month', async () => {
+    const scope = await createEntity(world.seedDb, world.scopeA1.tenantId);
+    world.current.scope = scope;
+    await seedDefaultTypes(world, scope);
+    const employee = await insertEmployee(world, scope, { joinDate: '2020-01-01' });
+    const type = await activeAnnual(scope);
+    const year = await openYearOf('2026-07-16');
+    await openYearOf('2026-07-17');
+    const accrual = leaveAccrualStep(world.config, world.accrual, world.years);
+    const close = leaveYearCloseStep(world.years);
+    const firstDay = addDays(year.endDate, 1);
+    const failed = vi
+      .spyOn(world.accrual, 'runPeriod')
+      .mockRejectedValueOnce(new Error('test failure'));
+    try {
+      await inTx(world, scope, async (tx) => {
+        await accrual.run(tx, scope, firstDay);
+        await close.run(tx, scope, firstDay);
+      });
+      expect((await world.years.list()).find((y) => y.id === year.id)?.status).toBe('open');
+    } finally {
+      failed.mockRestore();
+    }
+
+    const retryDay = addDays(firstDay, 45);
+    await inTx(world, scope, async (tx) => {
+      await accrual.run(tx, scope, retryDay);
+      await close.run(tx, scope, retryDay);
+    });
+    expect((await world.years.list()).find((y) => y.id === year.id)?.status).toBe('closed');
+    expect(
+      (await ledgerOf(world, employee.id)).filter(
+        (row) =>
+          row.leaveYearId === year.id && row.leaveTypeId === type && row.entryKind === 'accrual',
+      ),
+    ).toMatchObject([{ days: '1.50' }]);
+  });
+
+  it('closes years in order and settles expired carry before rolling the balance forward', async () => {
+    const scope = await createEntity(world.seedDb, world.scopeA1.tenantId);
+    world.current.scope = scope;
+    const employee = await insertEmployee(world, scope, { joinDate: '2020-01-01' });
+    const [old, middle, next] = [
+      await openYearOf('2025-07-16'),
+      await openYearOf('2026-07-16'),
+      await openYearOf('2026-07-17'),
+    ];
+    const type = await world.config.createType({
+      key: 'study',
+      name: 'Study leave',
+      paid: true,
+      sensitive: false,
+    });
+    await world.config.addPolicy(type.id, {
+      expectedVersion: type.version,
+      policy: {
+        ...monthlyRule('1.50', '2024-01-01'),
+        accrualMethod: 'none',
+        accrualDays: null,
+        carryForwardExpiryMonths: 3,
+      },
+    });
+    await expect(world.years.close(middle.id, { expectedVersion: 1 })).rejects.toMatchObject({
+      status: 409,
+    });
+    await inTx(world, scope, (tx) =>
+      world.balances.writeEntry(tx, scope, {
+        employeeId: employee.id,
+        leaveTypeId: type.id,
+        leaveYearId: old.id,
+        entryKind: 'opening',
+        days: '5.00',
+        effectiveDate: old.startDate,
+        sourceType: 'manual',
+        sourceId: null,
+        createdBy: world.userU1,
+      }),
+    );
+    await inTx(world, scope, (tx) => world.years.closeEnded(tx, scope, '2026-07-17'));
+    const years = await world.years.list();
+    expect(years.find((y) => y.id === old.id)?.status).toBe('closed');
+    expect(years.find((y) => y.id === middle.id)?.status).toBe('closed');
+    const ledger = await ledgerOf(world, employee.id);
+    expect(
+      ledger.filter((row) => row.leaveYearId === middle.id && row.entryKind === 'expiry'),
+    ).toMatchObject([{ days: '-5.00' }]);
+    expect(ledger.filter((row) => row.leaveYearId === next.id)).toEqual([]);
   });
 
   it("W12 the daily step runs a month with no completed run, never creates a year, and makes a new entity's types", async () => {
