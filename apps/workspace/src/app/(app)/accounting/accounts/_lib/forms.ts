@@ -8,7 +8,10 @@ import {
 import { z } from 'zod';
 
 type Result<T> = { ok: true; data: T } | { ok: false; errors: Record<string, string> };
-const text = (form: FormData, key: string) => String(form.get(key) ?? '');
+const text = (form: FormData, key: string) => {
+  const value = form.get(key);
+  return typeof value === 'string' ? value : '';
+};
 const messages: Record<string, string> = {
   code: 'Enter a code of up to 20 characters.',
   name: 'Enter a name of up to 160 characters.',

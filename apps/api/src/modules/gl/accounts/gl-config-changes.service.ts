@@ -207,20 +207,21 @@ export class GlConfigChangesService {
   /** The entity's changes, newest first, with the total for X-Total-Count. */
   list(query: GlConfigChangeListQuery): Promise<{ rows: GlConfigChangeDto[]; total: number }> {
     const { scope, actor } = this.caller.current();
-    const where = scoped(scope).where(
-      glConfigChanges,
-      query.status === undefined ? undefined : eq(glConfigChanges.status, query.status),
-    );
+    const filter =
+      query.status === undefined ? undefined : eq(glConfigChanges.status, query.status);
     return withTx(
       this.db,
       scope,
       actor,
       async (tx) => {
-        const rows = await this.rowsWithNames(tx, where)
+        const rows = await this.rowsWithNames(tx, scope, filter)
           .orderBy(desc(glConfigChanges.createdAt), desc(glConfigChanges.id))
           .limit(query.limit)
           .offset(query.offset);
-        const [total] = await tx.select({ n: count() }).from(glConfigChanges).where(where);
+        const [total] = await tx
+          .select({ n: count() })
+          .from(glConfigChanges)
+          .where(scoped(scope).where(glConfigChanges, filter));
         return {
           rows: rows.map((r) => configChangeDto(r.change, nameOf(r))),
           total: total?.n ?? 0,
@@ -378,7 +379,7 @@ export class GlConfigChangesService {
     return row;
   }
 
-  private rowsWithNames(tx: DbTransaction, where: SQL) {
+  private rowsWithNames(tx: DbTransaction, scope: TxScope, filter?: SQL) {
     return tx
       .select({ change: glConfigChanges, displayName: users.displayName, email: users.email })
       .from(glConfigChanges)
@@ -389,15 +390,12 @@ export class GlConfigChangesService {
           eq(users.id, glConfigChanges.requestedBy),
         ),
       )
-      .where(where)
+      .where(scoped(scope).where(glConfigChanges, filter))
       .$dynamic();
   }
 
   private async dto(tx: DbTransaction, scope: TxScope, id: string): Promise<GlConfigChangeDto> {
-    const [row] = await this.rowsWithNames(
-      tx,
-      scoped(scope).where(glConfigChanges, eq(glConfigChanges.id, id)),
-    );
+    const [row] = await this.rowsWithNames(tx, scope, eq(glConfigChanges.id, id));
     if (row === undefined) throw changeNotFound();
     return configChangeDto(row.change, nameOf(row));
   }

@@ -31,8 +31,6 @@ const SQL_TEXT = readFileSync(
   'utf8',
 );
 
-const DRIZZLE: Record<string, PgTable> = { gl_config_changes: glConfigChanges };
-
 interface Shape {
   columns: string[];
   constraints: string[];

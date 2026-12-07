@@ -64,7 +64,6 @@ let db: Db;
 let audit: AuditService;
 let approvals: ApprovalsService;
 let controller: GlAccountsController;
-let accounts: GlAccountsService;
 
 interface World {
   scope: TxScope;
@@ -398,7 +397,6 @@ beforeAll(async () => {
   }).compile();
   approvals.registerSubject(new GlConfigChangeSubject(moduleRef.get(GlConfigChangesService)));
   controller = moduleRef.get(GlAccountsController);
-  accounts = moduleRef.get(GlAccountsService);
 }, 180_000);
 
 afterAll(async () => {
