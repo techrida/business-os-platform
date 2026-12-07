@@ -1,15 +1,17 @@
 // Unit tests of the payment request rules (P4 unit A2): the workflow spec routes (AD4, AD5, AD8) through the real
 // router, the facts, the SoD set (check 4), the line checks and the status moves.
-import { WorkflowSpecSchema } from '@bos/contracts';
+import { PAYMENT_REQUEST_STATUSES, WorkflowSpecSchema } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { buildDirectory, route, type DirectoryData } from '../../approvals/router';
 import {
+  CLAIMING_REQUEST_STATUSES,
   ListPaymentRequestsQuerySchema,
   PAYMENT_REQUEST_WORKFLOW_SPEC,
   allPoMatchedOf,
   amountNprOf,
   canCancel,
+  canCloseShort,
   exceedsOpen,
   paymentRequestFactsOf,
   repeatedOpenItem,
@@ -140,6 +142,15 @@ describe('status', () => {
     expect(statusAfter('approved')).toBe('approved');
     expect(statusAfter('returned')).toBe('rejected');
     expect(statusAfter('rejected')).toBe('rejected');
+  });
+});
+
+describe('close short', () => {
+  it('Q1 only a part-paid request can be closed short; part-paid requests still claim', () => {
+    for (const s of PAYMENT_REQUEST_STATUSES) {
+      expect(canCloseShort(s)).toBe(s === 'partially_paid');
+    }
+    expect(CLAIMING_REQUEST_STATUSES).toContain('partially_paid');
   });
 });
 

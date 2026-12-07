@@ -18,6 +18,8 @@ export const CustomerCanSchema = z.object({
   owner: z.boolean().default(false),
   /** Set the payment term (customer.write on this record, as `write`). */
   paymentTerms: z.boolean().default(false),
+  /** C31: change the reminder opt-out (`settings.finance.write` or `customers.credit_limit.write`, staff only). */
+  optOutReminders: z.boolean().optional(),
 });
 export type CustomerCan = z.infer<typeof CustomerCanSchema>;
 

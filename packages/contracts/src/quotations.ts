@@ -1,5 +1,7 @@
 import {
   LineClassificationDto,
+  SalesOrderBillingModeSchema,
+  type SalesOrderBillingMode,
   SupplyTypeSchema,
   UnitCodeSchema,
   LineClassificationInput,
@@ -280,6 +282,8 @@ const contentObject = z.strictObject({
   exclusions: richTextSchema(10000).optional(),
   termsAndConditions: richTextSchema(10000).optional(),
   deliveryTimeline: richTextSchema(2000).optional(),
+  /** P7 C22. Absent on create means `schedule`; absent on a partial update keeps the saved mode. No default here. */
+  billingMode: SalesOrderBillingModeSchema.optional(),
   paymentTermId: z.guid().optional(),
   paymentSchedule: z.array(PaymentMilestoneSchema).max(12).optional(),
   discount: DiscountSchema.optional(),
@@ -295,6 +299,7 @@ type ContentChecks = {
   issueDate?: string | undefined;
   validUntil?: string | undefined;
   paymentSchedule?: { percent: string }[] | null | undefined;
+  billingMode?: SalesOrderBillingMode | undefined;
 };
 
 /** ISO dates sort as text, so a plain comparison is exact. A schedule, when present, adds up to 100%. */
@@ -311,6 +316,26 @@ function contentChecks(c: ContentChecks, ctx: z.RefinementCtx): void {
         message: 'milestones must add up to 100%',
       });
     }
+  }
+  // A T&M order's schedule is its one time budget line, so a T&M quotation carries no milestones the order ignores.
+  if (
+    c.billingMode === 'time_material' &&
+    c.paymentSchedule != null &&
+    c.paymentSchedule.length > 0
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['paymentSchedule'],
+      message: 'a time and materials quotation has no payment milestones',
+    });
+  }
+  // `recurring` needs the recurrence box of P7 C21; until it exists no version may choose it.
+  if (c.billingMode === 'recurring') {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['billingMode'],
+      message: 'recurring billing is not available yet',
+    });
   }
 }
 
@@ -536,6 +561,8 @@ export const QuotationVersionDtoSchema = z
     nonStandardTermsNote: z.string().nullable(),
     termsDeviation: TermsDeviationSchema.nullable(),
     deliveryTimeline: z.string().nullable(),
+    /** P7 C22. The API always sends it; optional so a reader built before C22 still parses. */
+    billingMode: SalesOrderBillingModeSchema.optional(),
     paymentTermId: z.guid().nullable(),
     /** The payment term frozen at submit; null for a draft and for versions submitted before 0871. */
     paymentTermSnapshot: PaymentTermSnapshotSchema.nullable().default(null),

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { trimPercent } from '@bos/contracts';
+import { type PoStatus, trimPercent } from '@bos/contracts';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -8,6 +8,7 @@ import type { NumberSystems } from '@bos/locale';
 
 import { isGuid } from '@/components/p2/customers/format';
 import { DeliveryNoticesPanel } from '@/components/supply/delivery-notices-panel';
+import { PoAcknowledgementPanel } from '@/components/supply/po-acknowledgement-panel';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { LinkButton } from '@/components/ui/button';
@@ -57,6 +58,13 @@ import { TermsPanel } from './terms-panel';
 
 export const metadata: Metadata = { title: 'Purchase order · Business OS' };
 export const dynamic = 'force-dynamic';
+
+/** Statuses whose current version still takes the vendor's answer (unit S07), as the API's rule. */
+const ACKNOWLEDGEABLE_STATUSES: readonly PoStatus[] = [
+  'issued',
+  'partially_received',
+  'amendment_pending',
+];
 
 /**
  * A part of the order the API keeps from this reader: an approver who opens the order they approve sees its details
@@ -614,6 +622,11 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
 
       <Lines numberSystems={numberSystems} po={po} progress={progress} />
       <DeliveryNoticesPanel purchaseOrderId={po.id} can={allowed} />
+      <PoAcknowledgementPanel
+        purchaseOrderId={po.id}
+        can={allowed}
+        answerable={ACKNOWLEDGEABLE_STATUSES.includes(po.status)}
+      />
       {closedToReader(versions) ? null : (
         <Versions
           numberSystems={numberSystems}

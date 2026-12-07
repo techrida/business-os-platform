@@ -1,6 +1,6 @@
 'use client';
 
-import type { CountryCode, PartyPhoneInput } from '@bos/contracts';
+import type { ContactDto, CountryCode, PartyPhoneInput } from '@bos/contracts';
 import { DEFAULT_COUNTRY } from '@bos/contracts/constants';
 import { useActionState, useEffect, useId, useRef, useState } from 'react';
 
@@ -19,10 +19,12 @@ import { Checkbox } from '@/components/ui/checkbox';
 
 /** Why the main-contact box is off, linked to it with aria-describedby. */
 export const PRIMARY_TAKEN_REASON = 'This customer already has a main contact.';
+/** Why the main contact's own box is locked when it is edited (C31: the main mark moves only to another contact). */
+export const KEEP_PRIMARY_REASON = 'Choose another primary contact first.';
 
 /**
- * Add a contact to a customer. Drafts belong to the current save count, so a successful save
- * clears the fields while a refusal keeps what was typed.
+ * Add a contact to a customer, or edit one (`contact`, C31). Drafts belong to the current save count, so a
+ * successful save resets the fields (empty to add, the saved contact to edit) while a refusal keeps what was typed.
  * A save and a lost race for the main contact are transient, so they are toasts; a refusal that
  * blocks the save stays on the form.
  */
@@ -39,6 +41,7 @@ export function ContactForm({
   onOpenChange,
   hidePrimary = false,
   onSaved,
+  contact,
 }: {
   action: (prev: ContactFormState, form: FormData) => Promise<ContactFormState>;
   customerId: string;
@@ -63,6 +66,12 @@ export function ContactForm({
   hidePrimary?: boolean;
   /** Called once when a contact is saved, with its id. */
   onSaved?: (contactId: string | undefined) => void;
+  /**
+   * C31: edit this contact instead of adding one. The form starts with its values, posts its id and version, and
+   * has no trigger button (the caller opens it with `open` / `onOpenChange`). `hasPrimary` then means another
+   * contact is the main one, and ticking the box moves the main mark here.
+   */
+  contact?: ContactDto;
 }) {
   const [state, formAction, pending] = useActionState<ContactFormState, FormData>(action, {
     key: idempotencyKey,
@@ -71,20 +80,27 @@ export function ContactForm({
   });
   const formId = useId();
   const [openedAt, setOpenedAt] = useState<number | null>(null);
-  const empty: ContactValues = {
-    ...EMPTY_CONTACT_VALUES,
-    country: customerCountry,
-    fullName: initialName,
-  };
+  const empty: ContactValues =
+    contact === undefined
+      ? { ...EMPTY_CONTACT_VALUES, country: customerCountry, fullName: initialName }
+      : {
+          fullName: contact.fullName,
+          title: contact.title ?? '',
+          email: contact.email ?? '',
+          country: contact.country,
+          isPrimary: contact.isPrimary,
+          receivesBilling: contact.receivesBilling,
+        };
+  const startPhones: PartyPhoneInput[] = contact?.phones ?? [];
   const [draft, setDraft] = useState({ savedCount: 0, values: empty });
   const values = draft.savedCount === state.savedCount ? draft.values : empty;
   // React resets the form after every action and the phone list then restores its default, so the
   // numbers typed so far are its default: a refusal keeps them, a save starts again with none.
   const [phoneDraft, setPhoneDraft] = useState<{ savedCount: number; phones: PartyPhoneInput[] }>({
     savedCount: 0,
-    phones: [],
+    phones: startPhones,
   });
-  const phones = phoneDraft.savedCount === state.savedCount ? phoneDraft.phones : [];
+  const phones = phoneDraft.savedCount === state.savedCount ? phoneDraft.phones : startPhones;
   const formRef = useRef<HTMLFormElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
   const onSavedRef = useRef(onSaved);
@@ -109,13 +125,19 @@ export function ContactForm({
       variant={inDialog ? 'primary' : 'secondary'}
       disabled={pending}
     >
-      {pending ? 'Saving' : 'Add contact'}
+      {pending ? 'Saving' : contact === undefined ? 'Add contact' : 'Save changes'}
     </Button>
   );
   const form = (
     <form id={formId} ref={formRef} action={formAction} noValidate className={styles.contactForm}>
       <input type="hidden" name="customerId" value={customerId} />
       <input type="hidden" name="idempotencyKey" value={state.key} />
+      {contact === undefined ? null : (
+        <>
+          <input type="hidden" name="contactId" value={contact.id} />
+          <input type="hidden" name="expectedVersion" value={contact.version} />
+        </>
+      )}
       {requireEmail ? <input type="hidden" name="requireEmail" value="yes" /> : null}
 
       {state.error ? (
@@ -131,7 +153,10 @@ export function ContactForm({
         phones={phones}
         onPhonesChange={(next) => setPhoneDraft({ savedCount: state.savedCount, phones: next })}
         errors={state.errors}
-        hasPrimary={hasPrimary}
+        // Editing: only the main contact's own box is locked; another contact's tick moves the main mark.
+        primaryLock={
+          contact === undefined ? (hasPrimary ? 'taken' : null) : contact.isPrimary ? 'keep' : null
+        }
         requireEmail={requireEmail}
         hidePrimary={hidePrimary}
       />
@@ -145,7 +170,7 @@ export function ContactForm({
   return (
     <Dialog
       trigger={
-        openProp === undefined ? (
+        openProp === undefined && contact === undefined ? (
           <Button variant="tertiary" size="small">
             <span aria-hidden="true" className={styles.plus}>
               +
@@ -154,7 +179,7 @@ export function ContactForm({
           </Button>
         ) : undefined
       }
-      title="Add Contact"
+      title={contact === undefined ? 'Add Contact' : 'Edit contact'}
       open={openProp ?? openedAt === state.savedCount}
       onOpenChange={(open) => {
         if (openProp === undefined) setOpenedAt(open ? state.savedCount : null);
@@ -184,7 +209,7 @@ function ContactFields({
   phones,
   onPhonesChange,
   errors,
-  hasPrimary,
+  primaryLock,
   requireEmail,
   hidePrimary,
 }: {
@@ -193,13 +218,20 @@ function ContactFields({
   phones: PartyPhoneInput[];
   onPhonesChange: (phones: PartyPhoneInput[]) => void;
   errors: ContactFormState['errors'];
-  hasPrimary: boolean;
+  /** Why the main-contact box is locked: another contact is main (`taken`), or this one is and must stay (`keep`). */
+  primaryLock: 'taken' | 'keep' | null;
   requireEmail: boolean;
   hidePrimary: boolean;
 }) {
   const primaryReasonId = useId();
   // Never send a tick the page knows is refused (the box was ticked before the page reloaded).
-  const isPrimary = values.isPrimary && !hasPrimary;
+  const isPrimary = primaryLock === 'keep' || (values.isPrimary && primaryLock !== 'taken');
+  const primaryReason =
+    primaryLock === 'keep'
+      ? KEEP_PRIMARY_REASON
+      : primaryLock === 'taken'
+        ? PRIMARY_TAKEN_REASON
+        : null;
   const set =
     (field: ContactField) =>
     (e: { target: { value: string } }): void =>
@@ -287,18 +319,26 @@ function ContactFields({
           <Checkbox
             name="isPrimary"
             checked={isPrimary}
-            disabled={hasPrimary}
-            aria-describedby={hasPrimary ? primaryReasonId : undefined}
+            disabled={primaryLock !== null}
+            aria-describedby={primaryReason !== null ? primaryReasonId : undefined}
             onCheckedChange={(nextChecked) => onChange({ ...values, isPrimary: nextChecked })}
           />
           Make this the main contact
         </label>
       )}
-      {hasPrimary && !hidePrimary ? (
+      {primaryReason !== null && !hidePrimary ? (
         <p id={primaryReasonId} className={styles.checkReason}>
-          {PRIMARY_TAKEN_REASON}
+          {primaryReason}
         </p>
       ) : null}
+      <label className={styles.check}>
+        <Checkbox
+          name="receivesBilling"
+          checked={values.receivesBilling}
+          onCheckedChange={(nextChecked) => onChange({ ...values, receivesBilling: nextChecked })}
+        />
+        Billing contact
+      </label>
     </>
   );
 }

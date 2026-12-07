@@ -4,7 +4,7 @@
 import {
   PercentFourDecimals,
   SETTINGS,
-  ScheduleTriggerSchema,
+  ScheduleLineInputSchema,
   type ScheduleTemplate,
   type SettingKey,
 } from '@bos/contracts';
@@ -44,6 +44,7 @@ function scheduleRows(
 ): { ok: true; rows: ScheduleTemplate } | { ok: false; message: string } {
   if (rows.length === 0) return { ok: false, message: 'Add at least one billing row.' };
   if (rows.length > 12) return { ok: false, message: 'Use at most 12 billing rows.' };
+  const serialised: ScheduleTemplate = [];
   for (const row of rows) {
     const label = row.label.trim();
     if (label === '') return { ok: false, message: 'Enter a label for every row.' };
@@ -54,9 +55,12 @@ function scheduleRows(
     if (!PercentFourDecimals.safeParse(pct).success) {
       return { ok: false, message: 'Enter a percentage from 0 to 100 for every row.' };
     }
-    if (!ScheduleTriggerSchema.safeParse(row.trigger).success) {
+    // A default schedule never holds 'time': that line is a T&M order's budget (C22), not a template row.
+    const trigger = ScheduleLineInputSchema.shape.trigger.safeParse(row.trigger);
+    if (!trigger.success) {
       return { ok: false, message: 'Choose a valid billing trigger for every row.' };
     }
+    serialised.push({ label, percent: pct, trigger: trigger.data });
   }
   const summary = scheduleSummary(rows);
   if (summary.status === 'short' || summary.status === 'over') {
@@ -68,14 +72,7 @@ function scheduleRows(
   if (summary.status === 'invalid') {
     return { ok: false, message: 'Enter a percentage from 0 to 100 for every row.' };
   }
-  return {
-    ok: true,
-    rows: rows.map((row) => ({
-      label: row.label.trim(),
-      percent: row.percent.trim(),
-      trigger: row.trigger,
-    })),
-  };
+  return { ok: true, rows: serialised };
 }
 
 function parseTypedField(key: SettingKey, input: SettingFieldValue): SettingInput {
@@ -205,6 +202,12 @@ function parseTypedField(key: SettingKey, input: SettingFieldValue): SettingInpu
       const result = validateAgainstSchema(key, trimmed);
       return result.ok ? result : { ok: false, message: 'Choose a person from the list.' };
     }
+    case 'outbound.payment_reminders':
+    case 'outbound.payment_notices':
+    case 'outbound.customer_statement':
+    case 'outbound.contract_signing':
+    case 'outbound.vendor_emails':
+    case 'outbound.vendor_payment_status':
     case 'users.self_profile_edit': {
       if (input.kind !== 'boolean') return { ok: false, message: 'Choose on or off.' };
       return validateAgainstSchema(key, input.value);

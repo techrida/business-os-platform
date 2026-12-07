@@ -399,19 +399,19 @@ export function WorkflowEditor({
       );
     }
     if (step.kind === 'fact_user') {
-      const personFactOptions = personFacts(docFacts);
+      const personFields = personFacts(docFacts);
       const fact = step.fact ?? '';
       return (
         <>
           <Field label="Approver comes from">
             {(control) => (
               <Select {...control} value={fact} onChange={(e) => change({ fact: e.target.value })}>
-                {personFactOptions.map((f) => (
+                {personFields.map((f) => (
                   <option key={f.key} value={f.key}>
                     {f.label}
                   </option>
                 ))}
-                {fact !== '' && !personFactOptions.some((f) => f.key === fact) ? (
+                {fact !== '' && !personFields.some((f) => f.key === fact) ? (
                   <option value={fact}>{fact} (not in the fact list)</option>
                 ) : null}
               </Select>

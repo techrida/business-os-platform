@@ -29,7 +29,8 @@ test('workflow builder: a saved rule opens as fact rows and saves a new conditio
     await page.setViewportSize({ width: 1280, height: 844 });
 
     await rule.getByRole('button', { name: 'Add condition' }).click();
-    await rule.getByLabel('Amount').fill('500000');
+    // getByLabel matches substrings, and the fact picker's label 'Estimated amount (NPR)' holds 'amount'.
+    await rule.getByRole('textbox', { name: 'Amount', exact: true }).fill('500000');
     await card.getByRole('button', { name: /^Save as draft version \d+$/ }).click();
     await expect(card.getByText(/^Saved as draft version \d+\./)).toBeVisible();
 

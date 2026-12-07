@@ -16,7 +16,13 @@ import { requireStaffSession } from '@/lib/bff';
 
 import * as api from './api';
 import { describeQuoteFailure, isIdempotencyInProgress, type FailureKind } from './failure';
-import { scheduleMessage, scheduleState, toContent, type BuilderValues } from './model';
+import {
+  billedMilestones,
+  scheduleMessage,
+  scheduleState,
+  toContent,
+  type BuilderValues,
+} from './model';
 import type { PreviewResult } from './schemas';
 
 /**
@@ -79,7 +85,7 @@ const invalid = (message: string, fieldErrors?: Record<string, string>): ActionF
 
 /** One place for the "payment schedule must total 100%" rule, so save and submit both stop on it. */
 function scheduleFailure(values: BuilderValues): ActionFailure | null {
-  const msg = scheduleMessage(scheduleState(values.schedule));
+  const msg = scheduleMessage(scheduleState(billedMilestones(values)));
   return msg ? invalid(msg, { paymentSchedule: msg }) : null;
 }
 
