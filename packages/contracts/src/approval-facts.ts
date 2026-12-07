@@ -207,4 +207,19 @@ export const APPROVAL_FACTS: Readonly<Record<string, readonly ApprovalFact[]>> =
     },
     { key: 'hasApprovedQuotation', label: 'From an accepted quotation', kind: 'boolean' },
   ],
+  gl_config_change: [
+    {
+      key: 'kind',
+      label: 'Kind of change',
+      kind: 'choice',
+      options: [
+        { value: 'account_create', label: 'Add an account' },
+        { value: 'account_update', label: 'Change an account' },
+        { value: 'account_retire', label: 'Retire an account' },
+        { value: 'template_load', label: 'Load the default chart' },
+        { value: 'roles_set', label: 'Set account roles' },
+        { value: 'links_set', label: 'Set account links' },
+      ],
+    },
+  ],
 };

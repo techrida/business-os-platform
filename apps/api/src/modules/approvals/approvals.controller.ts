@@ -71,8 +71,9 @@ const PreviewBodySchema = z.strictObject({
   facts: z.record(z.string(), z.unknown()),
   /** Defaults to the caller: "what if I submitted this?" */
   sodUserIds: z.array(z.uuid()).max(50).optional(),
-  /** A draft or published version number of this document type's workflow; absent: the published one. */
-  version: z.number().int().min(1).optional(),
+  /** A draft or published version number of this document type's workflow; absent: the published one. At most the
+   * largest int4 the version column holds, so a bigger number is a 400, not a database error. */
+  version: z.number().int().min(1).max(2147483647).optional(),
 });
 
 /** Printable ASCII, 1 to 200 characters (a UUID from the client is the expected value). */

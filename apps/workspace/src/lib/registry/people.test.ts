@@ -9,10 +9,10 @@ import {
 } from './people';
 
 // Ids later People units have turned on; each unit appends its own (H10 hand-off).
-const P7_NAV = ['people.my-record'];
+const P7_NAV = ['people.my-record', 'people.expenses'];
 const READY_TABS = ['people.my-record.work', 'people.my-record.details'];
 // People settings sections their unit has turned on; each later unit appends its id.
-const READY_SETTINGS = ['people.retention', 'people.leave-types'];
+const READY_SETTINGS = ['people.retention', 'people.leave-types', 'people.expense-setup'];
 
 describe('People menu registry (P7, H01)', () => {
   it('declares the seven People sidebar entries, hidden until their unit turns them on', () => {
@@ -47,7 +47,7 @@ describe('People menu registry (P7, H01)', () => {
     for (const id of READY_SETTINGS) {
       expect([id, PEOPLE_SETTINGS.find((s) => s.id === id)?.ready]).toEqual([id, true]);
     }
-    expect(PEOPLE_QUICK_ACTIONS).toEqual([]);
+    expect(PEOPLE_QUICK_ACTIONS.map((a) => a.key)).toEqual(['people.new-expense']);
     expect(PEOPLE_INBOX_TYPES).toEqual([]);
   });
 

@@ -1,13 +1,17 @@
-// The dev seed (tools/seed-zitadel) cannot import apps/api, so it holds word-for-word copies of the six
-// workflow specs the API publishes (three procurement ones through ApprovalsAdminService, the two vendor
-// bill ones and the payment request one). This test is the drift alarm: if either side changes alone, it fails. The copies live in a small
-// import-free module of the tool.
-import { GL_RULE_SET_DOCUMENT_TYPE, WorkflowSpecSchema } from '@bos/contracts';
+// The dev seed (tools/seed-zitadel) cannot import apps/api, so it holds word-for-word copies of the workflow specs
+// the API publishes. This test is the drift alarm: if either side changes alone, it fails.
+// The copies live in a small import-free module of the tool.
+import {
+  GL_CONFIG_CHANGE_DOCUMENT_TYPE,
+  GL_RULE_SET_DOCUMENT_TYPE,
+  WorkflowSpecSchema,
+} from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
 import {
   CHANGE_REQUEST_WORKFLOW_SPEC as SEEDED_CHANGE_REQUEST_SPEC,
   EMERGENCY_REVIEW_WORKFLOW_SPEC as SEEDED_EMERGENCY_REVIEW_SPEC,
+  GL_CONFIG_CHANGE_WORKFLOW_SPEC as SEEDED_GL_CONFIG_CHANGE_SPEC,
   GL_RULE_SET_WORKFLOW_SPEC as SEEDED_GL_RULE_SET_SPEC,
   MATCH_EXCEPTION_WORKFLOW_SPEC as SEEDED_MATCH_EXCEPTION_SPEC,
   PAYMENT_REQUEST_WORKFLOW_SPEC as SEEDED_PAYMENT_REQUEST_SPEC,
@@ -22,6 +26,7 @@ import {
   VENDOR_BILL_WORKFLOW_SPEC as SEEDED_VENDOR_BILL_SPEC,
 } from '../../../../../tools/seed-zitadel/src/workflow-specs';
 import { P5_WORKFLOW_SEEDS } from '../access-settings/access-catalogue';
+import { GL_CONFIG_CHANGE_WORKFLOW_SPEC } from '../gl/accounts/gl-accounts.rules';
 import { GL_RULE_SET_WORKFLOW_SPEC } from '../gl/rules/gl-rules.rules';
 import {
   MATCH_EXCEPTION_DOCUMENT_TYPE,
@@ -140,6 +145,16 @@ describe('seed workflow parity', () => {
     );
     expect(WorkflowSpecSchema.parse(SEEDED_GL_RULE_SET_SPEC).documentType).toBe(
       GL_RULE_SET_DOCUMENT_TYPE,
+    );
+  });
+
+  it('seeds gl_config_change with exactly the spec the API publishes', () => {
+    expect(SEEDED_GL_CONFIG_CHANGE_SPEC).toStrictEqual(GL_CONFIG_CHANGE_WORKFLOW_SPEC);
+    expect(WorkflowSpecSchema.parse(SEEDED_GL_CONFIG_CHANGE_SPEC)).toStrictEqual(
+      WorkflowSpecSchema.parse(GL_CONFIG_CHANGE_WORKFLOW_SPEC),
+    );
+    expect(WorkflowSpecSchema.parse(SEEDED_GL_CONFIG_CHANGE_SPEC).documentType).toBe(
+      GL_CONFIG_CHANGE_DOCUMENT_TYPE,
     );
   });
 
