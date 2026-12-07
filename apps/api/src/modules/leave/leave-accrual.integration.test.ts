@@ -313,6 +313,9 @@ describe('LeaveAccrualService', () => {
         await close.run(tx, scope, firstDay);
       });
       expect((await world.years.list()).find((y) => y.id === year.id)?.status).toBe('open');
+      await expect(world.years.close(year.id, { expectedVersion: 1 })).rejects.toMatchObject({
+        status: 409,
+      });
     } finally {
       failed.mockRestore();
     }
@@ -443,6 +446,52 @@ describe('LeaveAccrualService', () => {
       { entryKind: 'carry_forward', days: '10.00' },
     ]);
     expect((await world.years.list()).find((y) => y.id === middle.id)?.status).toBe('closed');
+  });
+
+  it('expires due carried leave before the final accrual uses the balance cap', async () => {
+    const scope = await createEntity(world.seedDb, world.scopeA1.tenantId);
+    world.current.scope = scope;
+    await seedDefaultTypes(world, scope);
+    const employee = await insertEmployee(world, scope, { joinDate: '2020-01-01' });
+    const old = await openYearOf('2025-07-16');
+    const middle = await openYearOf('2026-07-16');
+    await openYearOf('2026-07-17');
+    const typeId = await typeIdOf(world, scope, 'annual');
+    const type = await world.config.getType(typeId);
+    const ruled = await world.config.addPolicy(typeId, {
+      expectedVersion: type.version,
+      policy: monthlyRule('1.50', '2024-01-01', {
+        maxBalanceDays: '10.00',
+        carryForwardCapDays: '10.00',
+        carryForwardExpiryMonths: 3,
+      }),
+    });
+    await world.config.activate(typeId, { expectedVersion: ruled.version });
+    await inTx(world, scope, (tx) =>
+      world.balances.writeEntry(tx, scope, {
+        employeeId: employee.id,
+        leaveTypeId: typeId,
+        leaveYearId: old.id,
+        entryKind: 'opening',
+        days: '10.00',
+        effectiveDate: old.startDate,
+        sourceType: 'manual',
+        sourceId: null,
+        createdBy: world.userU1,
+      }),
+    );
+    const accrual = leaveAccrualStep(world.config, world.accrual, world.years);
+    const close = leaveYearCloseStep(world.years);
+    await inTx(world, scope, async (tx) => {
+      await accrual.run(tx, scope, '2026-07-17');
+      await close.run(tx, scope, '2026-07-17');
+    });
+    const ledger = (await ledgerOf(world, employee.id)).filter(
+      (row) => row.leaveYearId === middle.id,
+    );
+    expect(ledger).toHaveLength(3);
+    expect(ledger.find((row) => row.entryKind === 'expiry')?.days).toBe('-10.00');
+    expect(ledger.find((row) => row.entryKind === 'accrual')?.days).toBe('1.50');
   });
 
   it('rejects unsupported new year dates and keeps daily accrual working with a legacy year', async () => {
