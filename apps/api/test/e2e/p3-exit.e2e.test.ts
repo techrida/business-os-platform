@@ -435,8 +435,8 @@ describe('P3 exit: quote to cash over HTTP', () => {
     await approveAll(requestId);
     expect((await getVersion()).status).toBe('approved');
 
-    const swept = await inEveryTenant(worker.app, () =>
-      worker.app.get(QuotationRenderSweeper).sweep(),
+    const swept = await inEveryTenant(worker.app, (tenantId) =>
+      worker.app.get(QuotationRenderSweeper).sweep(tenantId),
     );
     expect(
       swept.flatMap((s) => s.failures),
