@@ -41,9 +41,7 @@ test('finance loads the default chart, sees Example on every row and the links v
     await expect(page.getByRole('heading', { name: 'Account roles', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Links', exact: true })).toBeVisible();
     await expect(page.getByRole('table', { name: 'Expense account', exact: true })).toBeVisible();
-    await expect(
-      page.getByRole('table', { name: 'Bank account', exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Bank account', exact: true })).toBeVisible();
     await captureBoth(page, 'f04-roles-and-links');
     await page.setViewportSize({ width: 390, height: 844 });
     await fits(page);
