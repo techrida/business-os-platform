@@ -193,8 +193,20 @@ BEGIN
   UPDATE app.sales_orders SET status = 'confirmed', number = 'SO-QA-C23', seq = 900023, fiscal_year = '2099/00', confirmed_at = now(), version = version + 1 WHERE id = v_order;
   INSERT INTO app.projects (tenant_id, organization_id, code, name, origin, type, customer_party_id, project_manager_user_id, manual_reason, sales_order_id)
   VALUES (v_tenant, v_org, 'PRJ-QA-C23', 'QA T&M implementation', 'manual', 'software', v_customer, v_manager, 'C23 browser fixture', v_order) RETURNING id INTO v_project;
+  -- Match ProjectsLifecycleService's new-project invariants: the PM is on the team, the DTO contains all five
+  -- closure items, and the work board has its default states. A bare project row fails the strict list contract.
   INSERT INTO app.project_team_members (tenant_id, organization_id, project_id, user_id, project_role)
-  VALUES (v_tenant, v_org, v_project, v_person, 'Engineer');
+  VALUES (v_tenant, v_org, v_project, v_manager, 'Project Manager'),
+         (v_tenant, v_org, v_project, v_person, 'Engineer');
+  INSERT INTO app.project_closure_checklists (tenant_id, organization_id, project_id, item, state)
+  SELECT v_tenant, v_org, v_project, item, 'open'
+    FROM unnest(ARRAY['deliverables_accepted', 'uat_signed_off', 'billing_complete', 'support_handover', 'profitability_reviewed']) AS items(item);
+  INSERT INTO app.pm_states (tenant_id, organization_id, project_id, name, "group", color, sequence, is_default)
+  VALUES (v_tenant, v_org, v_project, 'Backlog', 'backlog', '#A3A3A3', 65535, true),
+         (v_tenant, v_org, v_project, 'Todo', 'unstarted', '#3A3A3A', 131070, false),
+         (v_tenant, v_org, v_project, 'In Progress', 'started', '#F59E0B', 196605, false),
+         (v_tenant, v_org, v_project, 'Done', 'completed', '#16A34A', 262140, false),
+         (v_tenant, v_org, v_project, 'Cancelled', 'cancelled', '#DC2626', 327675, false);
   INSERT INTO app.project_billing_rates (tenant_id, organization_id, project_id, user_id, currency, hourly_rate, effective_from, created_by)
   VALUES (v_tenant, v_org, v_project, v_person, 'NPR', 1500, v_day, v_founder);
   SELECT * INTO v_rate FROM app.employee_cost_rates WHERE tenant_id = v_tenant AND organization_id = v_org AND user_id = v_person

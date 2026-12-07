@@ -33,14 +33,17 @@ test("an invited vendor's email shows on the Email delivery page", async ({ brow
       await expect(page).toHaveURL(/\/procurement\/rfqs\/[0-9a-f-]{36}\?created=1/);
     });
 
-    const number = (await page.getByRole('heading', { level: 1 }).innerText()).trim();
-    expect(number).not.toBe('');
+    // The loading route also has a level-one heading ("Request for quotation").
+    // Wait for the numbered detail, otherwise the email assertion names the loading UI.
+    const heading = page.getByRole('heading', { level: 1, name: /^RFQ-\d{4}\/\d{2}-\d+$/ });
+    await expect(heading).toBeVisible();
+    const number = (await heading.innerText()).trim();
 
     await test.step('the invitation email is on the Email delivery page', async () => {
       await page.goto('/settings/email-delivery?show=all');
       await expect(
-        page.getByRole('rowheader', {
-          name: new RegExp(`Request for quotation ${number} from Techrida Pvt\\. Ltd\\.`),
+        page.getByRole('rowheader').filter({
+          hasText: `Request for quotation ${number} from Techrida Pvt. Ltd.`,
         }),
       ).toBeVisible();
     });

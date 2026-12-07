@@ -12,8 +12,12 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import {
+  CLOSURE_CHECKLIST_ITEMS,
   DEFAULT_ROLE_PERMISSIONS,
+  DEFAULT_PM_STATES,
   IssueInvoiceResultSchema,
+  ListProjectsQuerySchema,
+  ProjectListResponseSchema,
   type Permission,
   type RoleKey,
   type Scope,
@@ -51,6 +55,7 @@ import { ApprovalsAdminService } from '../../approvals/admin.service';
 import type { ApprovalsNotify } from '../../approvals/ports';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { LedgerService } from '../../ledger/ledger.service';
+import { createProjectsFixture } from '../../projects/test/projects.fixture';
 import {
   seedQuotationFixture,
   type QuotationFixture,
@@ -1050,6 +1055,36 @@ it('the separate C23 QA fixture can run twice and leaves exactly two approved bi
     [tenant.tenantId],
   );
   expect(rows[0]?.n).toBe('2');
+
+  // The Workspace project list validates the actual API DTO; the sales-order
+  // Bill time action also uses that list to find this project's T&M order.
+  const projects = await createProjectsFixture({ db, ownerPool }, tenant);
+  projects.as('founder');
+  const result = await projects.lifecycle.list(ListProjectsQuerySchema.parse({}));
+  expect(result.total).toBe(1);
+  const [project] = ProjectListResponseSchema.parse(result.items);
+  expect(project?.code).toBe('PRJ-QA-C23');
+  expect(project?.salesOrderId).not.toBeNull();
+  projects.as('finance');
+  const finance = await projects.lifecycle.list(
+    ListProjectsQuerySchema.parse({ customerPartyId: partyId }),
+  );
+  expect(ProjectListResponseSchema.parse(finance.items)).toEqual([project]);
+  expect(project?.closure.map((row) => row.item)).toEqual(CLOSURE_CHECKLIST_ITEMS);
+  expect(project?.team).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        userId: project?.projectManagerUserId,
+        projectRole: 'Project Manager',
+      }),
+      expect.objectContaining({ projectRole: 'Engineer' }),
+    ]),
+  );
+  const states = await ownerPool.query<{ name: string; group: string; color: string }>(
+    'SELECT name, "group", color FROM app.pm_states WHERE tenant_id = $1 AND project_id = $2 ORDER BY sequence',
+    [tenant.tenantId, project?.id],
+  );
+  expect(states.rows).toEqual(DEFAULT_PM_STATES);
 });
 
 it('T18 successive INR drafts preserve the remaining positive NPR budget and restore exact stored NPR on discard', async () => {

@@ -13,9 +13,12 @@ test('E1 the founder picks recurring billing and sees the total before VAT', asy
 }) => {
   test.skip(!process.env.BASE_URL || !process.env.BOS_DEV_PERSONAS_FILE, 'Requires the QA stack');
   test.setTimeout(120_000);
+  const opportunityId = process.env.E2E_OPPORTUNITY_ID;
+  expect(opportunityId, 'E2E_OPPORTUNITY_ID is set by .github/qa/export-ids.sh').toBeTruthy();
   const { page, context } = await signInAs(browser, baseURL!, 'founder');
   try {
-    await page.goto('/quotations/new');
+    // Quotations start from an opportunity; another=1 opens a new draft form.
+    await page.goto(`/quotations/new?opportunityId=${opportunityId}&another=1`);
     await chooseOption(selectByLabel(page, 'Billing'), { label: 'Recurring' });
 
     for (const label of [
