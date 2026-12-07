@@ -81,7 +81,7 @@ export const COMMERCIAL_NAV_TABS: readonly NavTabEntry[] = [
     href: '/receivables/reminders',
     order: 30,
     permission: ['settings.finance.write', 'admin.settings.write'],
-    ready: false,
+    ready: true,
   },
 ];
 export const COMMERCIAL_SETTINGS: readonly SettingsEntry[] = [
