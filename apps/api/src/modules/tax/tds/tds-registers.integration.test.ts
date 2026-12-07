@@ -35,7 +35,7 @@ let current: TxScope;
 let audit: AuditService;
 let service: TdsRegistersService;
 const U = { proc: '', mgmt: '', finance: '' };
-let accountId: string;
+const accountIds = new Map<string, string>();
 let vatCodeId: string;
 let TDS_SERVICE: string;
 let TDS_GOODS: string;
@@ -138,7 +138,7 @@ async function bill(input: {
       scope,
       sql`INSERT INTO app.vendor_bill_lines (tenant_id, organization_id, vendor_bill_id, line_no, description,
             account_id, quantity, unit_price, net_amount, tax_code_id, vat_amount, withholding_code_id, tds_amount)
-          VALUES (${scope.tenantId}, ${scope.organizationId}, ${billId}, ${(lineNo += 1)}, 'Line', ${accountId},
+          VALUES (${scope.tenantId}, ${scope.organizationId}, ${billId}, ${(lineNo += 1)}, 'Line', ${accountIds.get(scope.organizationId)!},
             '1', ${line.net}, ${line.net}, ${vatCodeId}, ${money(Math.round(cents(line.net) * 0.13))},
             ${withholds ? line.codeId : null}, ${line.tds})`,
     );
@@ -215,8 +215,8 @@ beforeAll(async () => {
   U.mgmt = await staff('management');
   U.finance = await staff('finance');
 
-  accountId = (await createExpenseAccount(appPool, scopeA)).id;
-  await createExpenseAccount(appPool, scopeB);
+  accountIds.set(scopeA.organizationId, (await createExpenseAccount(appPool, scopeA)).id);
+  accountIds.set(scopeB.organizationId, (await createExpenseAccount(appPool, scopeB)).id);
   vatCodeId = idOf(
     await exec(
       scopeA,
