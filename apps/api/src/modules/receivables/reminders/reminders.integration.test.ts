@@ -334,4 +334,20 @@ describe('payment reminders sweep (C25)', () => {
     expect(await mailsTo('again@one.test')).toHaveLength(1);
     expect(await callsOf(customer)).toHaveLength(1);
   });
+  it('must not send for an invoice paid at send time', async () => {
+    const { customer, invoice } = await fixture('paid@one.test');
+    await payInFull(invoice, customer, '1000.00');
+    await sweeperAt(NOW).remindCustomer(
+      h.scopeA,
+      systemActor('receivables-reminders'),
+      { today: '2026-12-08', now: new Date(NOW), rules: DEFAULT_REMINDER_RULES, switchOn: true },
+      customer,
+      [{ invoiceId: invoice, customerPartyId: customer, dueDate: '2026-12-01' }],
+    );
+    expect(await remindersOf(invoice)).toMatchObject([
+      { stepKey: 'after_7', state: 'skipped', skipReason: 'settled' },
+    ]);
+    expect(await mailsTo('paid@one.test')).toHaveLength(0);
+    expect(await callsOf(customer)).toHaveLength(0);
+  });
 });
