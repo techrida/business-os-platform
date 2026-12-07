@@ -106,4 +106,16 @@ describe('Settings > People > Expenses', () => {
     expect(text).toContain('No limits yet');
     expect(text.match(/Default, please confirm/g)).toHaveLength(2);
   });
+  it('warns Finance if the persisted approval bands are inverted', async () => {
+    api.getSetting.mockImplementation((_s: Session, key: string) =>
+      Promise.resolve({
+        key,
+        value: key === 'expense.band.management_npr' ? '200000' : '100000',
+        version: 1,
+      }),
+    );
+    const html = renderToStaticMarkup((await ExpenseSetupPage()) as ReactElement);
+    expect(visible(html)).toContain('The saved approval bands are inverted.');
+    expect(visible(html)).toContain('Founder approval');
+  });
 });
