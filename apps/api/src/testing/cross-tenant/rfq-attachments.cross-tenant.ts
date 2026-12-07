@@ -1,5 +1,7 @@
 // Record builder of the cross-tenant suite for the files shared on an RFQ (unit S03): an open RFQ of tenant A with
 // one shared file, so DELETE /v1/procurement/rfqs/:id/attachments/:attachmentId addresses a real row.
+import { randomUUID } from 'node:crypto';
+
 import { createCostCenter, createDepartment, createStaffUser } from '@bos/db';
 
 import { inBuilderTx, type CrossTenantBuilder } from './builder';
@@ -28,10 +30,17 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
            RETURNING id`,
           [scope.tenantId, scope.organizationId, departmentId, userId, costCenterId],
         );
+        // The suite builds more than once in the same organisation: every build gets its own RFQ number.
         const rfq = await client.query<{ id: string }>(
           `INSERT INTO app.rfqs (tenant_id, organization_id, purchase_request_id, number, deadline, created_by)
-           VALUES ($1, $2, $3, 'RFQ-CT-1', now() + interval '7 days', $4) RETURNING id`,
-          [scope.tenantId, scope.organizationId, pr.rows[0]!.id, userId],
+           VALUES ($1, $2, $3, $4, now() + interval '7 days', $5) RETURNING id`,
+          [
+            scope.tenantId,
+            scope.organizationId,
+            pr.rows[0]!.id,
+            `RFQ-XT-${randomUUID().slice(0, 8)}`,
+            userId,
+          ],
         );
         const id = rfq.rows[0]!.id;
         const doc = await client.query<{ id: string }>(
