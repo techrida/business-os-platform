@@ -28,6 +28,7 @@ import { kathmanduDay } from '../../quotations/reference/reference.types';
 import {
   SERIAL_REGISTER_PORT,
   type SerialDocumentRef,
+  type SerialLockInput,
   type SerialRegisterPort,
   type SerialUnit,
 } from '../ports/serial-register.port';
@@ -234,13 +235,25 @@ export class StockLedgerService {
         scope,
         fresh.map((l) => placeKey(l.itemId, l.place)),
       );
+      await this.addLate(tx, scope, doc, stored, fresh);
+      fresh = fresh.filter((l) => !stored.has(keyOf(l)));
       await this.lockSerials(
         tx,
         scope,
         actor,
         fresh
-          .filter((l) => (l.returningSerialIds?.length ?? 0) > 0)
-          .map((l) => ({ itemId: l.itemId, serialIds: l.returningSerialIds ?? [], at: null })),
+          .filter((l) => this.item(items, l.itemId).tracking === 'serial')
+          .map((l) => ({
+            itemId: l.itemId,
+            serialIds: l.returningSerialIds ?? [],
+            at: null,
+            allowedStatuses:
+              l.movementType === 'customer_return'
+                ? ['delivered']
+                : l.movementType === 'issue_reversal'
+                  ? ['issued']
+                  : [],
+          })),
       );
       await this.lockCosts(
         tx,
@@ -366,6 +379,8 @@ export class StockLedgerService {
     if (fresh.length > 0) {
       const keys = fresh.map((l) => placeKey(l.itemId, l.place));
       await this.lockBalances(tx, scope, keys);
+      await this.addLate(tx, scope, doc, stored, fresh);
+      fresh = fresh.filter((l) => !stored.has(keyOf(l)));
       const units = await this.lockSerials(
         tx,
         scope,
@@ -561,13 +576,20 @@ export class StockLedgerService {
         placeKey(l.itemId, l.to),
       ]);
       await this.lockBalances(tx, scope, placeKeys);
+      await this.addLate(tx, scope, doc, stored, fresh);
+      fresh = unposted(fresh);
       await this.lockSerials(
         tx,
         scope,
         actor,
         fresh
           .filter((l) => (l.serialIds?.length ?? 0) > 0)
-          .map((l) => ({ itemId: l.itemId, serialIds: l.serialIds ?? [], at: l.from })),
+          .map((l) => ({
+            itemId: l.itemId,
+            serialIds: l.serialIds ?? [],
+            at: l.from,
+            allowedStatuses: ['in_stock', 'quarantine'],
+          })),
       );
       await this.lockCosts(
         tx,
@@ -716,6 +738,7 @@ export class StockLedgerService {
             itemId: l.itemId,
             serialIds: (l.serialDeltas ?? []).map((d) => d.serialId),
             at: null,
+            allowedStatuses: ['in_stock', 'reserved', 'quarantine'],
           })),
       );
       await this.lockCosts(
@@ -940,6 +963,7 @@ export class StockLedgerService {
         itemId: held.itemId,
         serialIds,
         at: placeOf(held),
+        allowedStatuses: ['reserved'],
       })),
     );
     await tx
@@ -1174,12 +1198,14 @@ export class StockLedgerService {
     tx: DbTransaction,
     scope: TxScope,
     actor: Actor,
-    lines: readonly { itemId: string; serialIds: string[]; at: StockPlace | null }[],
+    lines: readonly SerialLockInput[],
   ): Promise<Map<string, SerialUnit>> {
     const units = new Map<string, SerialUnit>();
-    const ordered = lines
-      .filter((l) => l.serialIds.length > 0)
-      .sort((a, b) => (a.itemId < b.itemId ? -1 : a.itemId > b.itemId ? 1 : 0));
+    const ordered = [...lines].sort((a, b) => {
+      const left = a.itemId.toLowerCase();
+      const right = b.itemId.toLowerCase();
+      return left < right ? -1 : left > right ? 1 : 0;
+    });
     for (const line of ordered) {
       for (const unit of await this.serials.lockUnits(tx, scope, actor, line)) {
         units.set(unit.serialId, unit);

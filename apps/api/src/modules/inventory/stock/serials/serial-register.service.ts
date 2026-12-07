@@ -26,7 +26,7 @@ import type {
   SerialChangeInput,
   SerialDocumentRef,
   SerialEnterInput,
-  SerialPlace,
+  SerialLockInput,
   SerialRegisterPort,
   SerialUnit,
 } from '../../ports/serial-register.port';
@@ -276,11 +276,15 @@ export class SerialRegisterService implements SerialRegisterPort {
   async lockUnits(
     tx: DbTransaction,
     scope: TxScope,
-    _actor: Actor,
-    input: { itemId: string; serialIds: string[]; at: SerialPlace | null },
+    actor: Actor,
+    input: SerialLockInput,
   ): Promise<SerialUnit[]> {
+    this.assertUser(actor);
     const ids = unique(input.serialIds);
-    if (ids.length === 0) return [];
+    if (ids.length === 0) {
+      await this.lockItem(tx, scope, input.itemId);
+      return [];
+    }
     const rows = await this.lockRows(tx, scope, input.itemId, ids);
     const at = input.at;
     if (at !== null) {
@@ -298,15 +302,26 @@ export class SerialRegisterService implements SerialRegisterPort {
         }
       }
     }
+    if (input.allowedStatuses !== undefined) {
+      for (const id of ids) {
+        const row = this.rowOf(rows, id);
+        if (!input.allowedStatuses.includes(row.status)) {
+          throw serialNotAvailable(
+            `Serial ${row.serialNo} is ${STATUS_WORDS[row.status]} and is not available for this operation.`,
+          );
+        }
+      }
+    }
     return ids.map((id) => toUnit(this.rowOf(rows, id)));
   }
 
   async adjustCost(
     tx: DbTransaction,
     scope: TxScope,
-    _actor: Actor,
+    actor: Actor,
     input: { serialId: string; deltaNpr: string }[],
   ): Promise<void> {
+    this.assertUser(actor);
     if (input.length === 0) return;
     for (const line of input) {
       if (!DecimalString.safeParse(line.deltaNpr).success) {
@@ -327,6 +342,13 @@ export class SerialRegisterService implements SerialRegisterPort {
       .orderBy(asc(stockSerials.id))
       .for('update');
     if (rows.length < ids.length) throw serialNotAvailable(NOT_AVAILABLE);
+    for (const row of rows) {
+      if (!PLACED_STATUSES.includes(row.status)) {
+        throw serialNotAvailable(
+          `Serial ${row.serialNo} is ${STATUS_WORDS[row.status]} and is not in stock.`,
+        );
+      }
+    }
     const costs = new Map(rows.map((row) => [row.id, new Dec(row.costNpr)]));
     for (const line of input) {
       const next = (costs.get(line.serialId) ?? new Dec(0)).plus(line.deltaNpr);

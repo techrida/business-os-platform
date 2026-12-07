@@ -52,6 +52,13 @@ export interface SerialUnit {
   serialNo: string;
   costNpr: string;
 }
+export interface SerialLockInput {
+  itemId: string;
+  serialIds: string[];
+  at: SerialPlace | null;
+  /** Operation-specific starting states, in addition to the general transition map. */
+  allowedStatuses?: readonly StockSerialStatus[];
+}
 export interface SerialRegisterPort {
   enter(
     tx: DbTransaction,
@@ -65,12 +72,12 @@ export interface SerialRegisterPort {
     actor: Actor,
     input: SerialChangeInput,
   ): Promise<SerialUnit[]>;
-  /** Locks the units (ascending id, FOR UPDATE) and returns them; every id must be a unit of `itemId` in this entity and, when `at` is given, sit at that location and batch (else 409 `serial_not_available`). Called by StockLedgerService before it posts, so the lock order stays balance, serial, cost. */
+  /** Locks the units (ascending id, FOR UPDATE) and returns them; every id must be a unit of `itemId` in this entity and, when `at` is given, sit at that location and batch (else 409 `serial_not_available`). An empty serial list locks the item for a fresh receipt. Called by StockLedgerService before it posts, so the lock order stays balance, serial, cost. */
   lockUnits(
     tx: DbTransaction,
     scope: TxScope,
     actor: Actor,
-    input: { itemId: string; serialIds: string[]; at: SerialPlace | null },
+    input: SerialLockInput,
   ): Promise<SerialUnit[]>;
   adjustCost(
     tx: DbTransaction,
