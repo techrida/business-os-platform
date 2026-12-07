@@ -197,11 +197,10 @@ describe('expense claim routes', () => {
     const image = await upload('image/png');
     expect(image.status, show(image)).toBe(201);
     const pdf = await upload('application/pdf');
-    expect(pdf.status, show(pdf)).toBeGreaterThanOrEqual(400);
-    expect(pdf.status, show(pdf)).toBeLessThan(500);
+    expect(pdf.status, show(pdf)).toBe(415);
     const c = await category(founder);
     await submit(founder, claim.id, claim.version, c.id);
     const refused = await upload('image/png');
-    expect([403, 409], show(refused)).toContain(refused.status);
+    expect(refused.status, show(refused)).toBe(409);
   });
 });
