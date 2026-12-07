@@ -31,11 +31,12 @@ describe('People menu registry (P7, H01)', () => {
     }
   });
 
-  it('declares the People tabs and settings sections not ready, except the shipped settings (H09, H24), READY_TABS and READY_SETTINGS', () => {
+  it('declares the People tabs and settings sections not ready, except the shipped settings (H09, H19, H24), READY_TABS and READY_SETTINGS', () => {
     expect(PEOPLE_NAV_TABS).toHaveLength(5);
     expect(PEOPLE_SETTINGS).toHaveLength(9);
     const ready = new Set([
       'people.calendar',
+      'people.shifts',
       'people.performance-templates',
       ...READY_TABS,
       ...READY_SETTINGS,
