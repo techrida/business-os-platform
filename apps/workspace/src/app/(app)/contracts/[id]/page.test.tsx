@@ -17,32 +17,43 @@ vi.mock('@/lib/record-approval.server', () => ({
   loadRecordApproval: async () => ({ approval: 'failed', canDecide: false }),
 }));
 vi.mock('@/components/ui/record-comments/record-comments', () => ({
-  RecordComments: ({ subjectType, subjectId }: { subjectType: string; subjectId: string }) =>
-    <div data-subject-type={subjectType} data-subject-id={subjectId} />,
+  RecordComments: ({ subjectType, subjectId }: { subjectType: string; subjectId: string }) => (
+    <div data-subject-type={subjectType} data-subject-id={subjectId} />
+  ),
 }));
 vi.mock('./actions', () => ({
-  saveClausesAction: vi.fn(), submitContractAction: vi.fn(), discardContractAction: vi.fn(),
-  reviseContractAction: vi.fn(), terminateContractAction: vi.fn(),
+  saveClausesAction: vi.fn(),
+  submitContractAction: vi.fn(),
+  discardContractAction: vi.fn(),
+  reviseContractAction: vi.fn(),
+  terminateContractAction: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
   notFound: mocks.notFound,
   useRouter: () => ({ refresh: vi.fn() }),
 }));
 
-const render = async () => renderToStaticMarkup(await ContractPage({
-  params: Promise.resolve({ id: CONTRACT_ID }),
-  searchParams: Promise.resolve({}),
-}));
+const render = async () =>
+  renderToStaticMarkup(
+    await ContractPage({
+      params: Promise.resolve({ id: CONTRACT_ID }),
+      searchParams: Promise.resolve({}),
+    }),
+  );
 
 beforeEach(() => {
-  mocks.notFound.mockReset().mockImplementation(() => { throw new Error('not found'); });
+  mocks.notFound.mockReset().mockImplementation(() => {
+    throw new Error('not found');
+  });
   mocks.getContract.mockReset().mockResolvedValue(contractOf());
 });
 
 it('shows the contract cards, approval when submitted and comments', async () => {
-  mocks.getContract.mockResolvedValue(contractOf({
-    currentVersion: versionOf({ approvalRequestId: '33333333-3333-4333-8333-333333333333' }),
-  }));
+  mocks.getContract.mockResolvedValue(
+    contractOf({
+      currentVersion: versionOf({ approvalRequestId: '33333333-3333-4333-8333-333333333333' }),
+    }),
+  );
   const html = await render();
   for (const title of ['Clauses', 'Document', 'Versions', 'Approval']) {
     expect(html).toContain('>' + title + '</h2>');

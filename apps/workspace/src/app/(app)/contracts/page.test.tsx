@@ -44,7 +44,16 @@ const render = async () =>
 beforeEach(() => {
   mocks.allowed.mockReset().mockReturnValue(true);
   mocks.listContracts.mockReset().mockResolvedValue({
-    items: [item, { ...item, id: '33333333-3333-4333-8333-333333333333', number: 'CON-2', amount: '50.00', currency: 'NPR' }],
+    items: [
+      item,
+      {
+        ...item,
+        id: '33333333-3333-4333-8333-333333333333',
+        number: 'CON-2',
+        amount: '50.00',
+        currency: 'NPR',
+      },
+    ],
     total: 2,
   });
 });
