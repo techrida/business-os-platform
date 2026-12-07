@@ -151,6 +151,7 @@ export function WorkflowEditor({
   action,
   mode,
   workflowKey,
+  sourceVersion,
   documentType,
   initialSpec,
   submitLabel,
@@ -162,6 +163,7 @@ export function WorkflowEditor({
   action: ServerAction;
   mode: 'create' | 'version';
   workflowKey?: string;
+  sourceVersion?: number | undefined;
   documentType: string;
   initialSpec: unknown;
   submitLabel: string;
@@ -174,7 +176,10 @@ export function WorkflowEditor({
 }) {
   const viewLabelId = useId();
   const [state, formAction, pending] = useActionState(action, IDLE);
-  const [initial] = useState(() => initialState(initialSpec, documentType, slaDefaults, facts));
+  const [loadedVersion, setLoadedVersion] = useState(sourceVersion);
+  const [initial, setInitial] = useState(() =>
+    initialState(initialSpec, documentType, slaDefaults, facts),
+  );
   const [view, setView] = useState<'form' | 'json'>(initial.mode);
   const [form, setForm] = useState<SpecForm>(initial.form);
   const docFacts = facts[form.documentType] ?? [];
@@ -188,6 +193,7 @@ export function WorkflowEditor({
   const [headErrors, setHeadErrors] = useState<Partial<Record<HeadField, string>>>({});
   // A new document type the admin picked while rules exist: it waits for them to confirm removing the rules.
   const [pendingType, setPendingType] = useState<string | null>(null);
+  const [confirmReload, setConfirmReload] = useState(false);
   const headError = (field: HeadField): string | undefined =>
     headErrors[field] ?? (state.status === 'error' ? state.fieldErrors?.[field] : undefined);
 
@@ -199,6 +205,34 @@ export function WorkflowEditor({
 
   const built = view === 'form' ? formToSpec(form, docFacts) : parseSpecJson(json);
   const lockedType = mode === 'version';
+  const stale = lockedType && loadedVersion !== sourceVersion;
+
+  function matches(source: Initial) {
+    return (
+      view === source.mode &&
+      (view === 'form'
+        ? JSON.stringify(form) === JSON.stringify(source.form)
+        : json === source.json)
+    );
+  }
+
+  function loadVersion(next: Initial) {
+    setLoadedVersion(sourceVersion);
+    setInitial(next);
+    setForm(next.form);
+    setView(next.mode);
+    setJson(next.json);
+    setNotes(next.notes);
+    setIssues([]);
+    setHeadErrors({});
+  }
+
+  // The server can refresh the source while this editor stays mounted (save or restore).
+  // Adopt the new source immediately only if there are no edits to lose.
+  if (stale) {
+    const next = initialState(initialSpec, documentType, slaDefaults, facts);
+    if (matches(initial) || matches(next)) loadVersion(next);
+  }
 
   const patch = (next: Partial<SpecForm>) => setForm((f) => ({ ...f, ...next }));
   const takenIds = [...form.steps.map((s) => s.id), ...form.rules.map((r) => r.step.id)];
@@ -291,6 +325,10 @@ export function WorkflowEditor({
 
   // Catch mistakes here so the admin sees them next to the form; the Server Action checks again.
   function onSubmit(event: FormEvent<HTMLFormElement>) {
+    if (stale) {
+      event.preventDefault();
+      return;
+    }
     // In JSON view the spec text carries the type and there is no document type field.
     const head = headIssues({
       mode,
@@ -361,19 +399,19 @@ export function WorkflowEditor({
       );
     }
     if (step.kind === 'fact_user') {
-      const people = personFacts(docFacts);
+      const personFactOptions = personFacts(docFacts);
       const fact = step.fact ?? '';
       return (
         <>
           <Field label="Approver comes from">
             {(control) => (
               <Select {...control} value={fact} onChange={(e) => change({ fact: e.target.value })}>
-                {people.map((f) => (
+                {personFactOptions.map((f) => (
                   <option key={f.key} value={f.key}>
                     {f.label}
                   </option>
                 ))}
-                {fact !== '' && !people.some((f) => f.key === fact) ? (
+                {fact !== '' && !personFactOptions.some((f) => f.key === fact) ? (
                   <option value={fact}>{fact} (not in the fact list)</option>
                 ) : null}
               </Select>
@@ -496,6 +534,28 @@ export function WorkflowEditor({
     >
       {workflowKey ? <input type="hidden" name="key" value={workflowKey} /> : null}
       <input type="hidden" name="spec" value={built.ok ? JSON.stringify(built.spec) : ''} />
+
+      {stale ? (
+        <Alert tone="warning" role="alert" title="A newer draft is available.">
+          Your unsaved edits are kept here. Load version {sourceVersion} before saving a new draft.
+          <ConfirmDialog
+            open={confirmReload}
+            onOpenChange={setConfirmReload}
+            trigger={
+              <Button variant="secondary" size="small" onClick={() => setConfirmReload(true)}>
+                Load latest version
+              </Button>
+            }
+            title="Discard unsaved edits?"
+            description={`Load version ${sourceVersion} instead of the edits in this form.`}
+            confirmLabel="Discard edits"
+            destructive
+            onConfirm={() =>
+              loadVersion(initialState(initialSpec, documentType, slaDefaults, facts))
+            }
+          />
+        </Alert>
+      ) : null}
 
       {jsonAvailable ? (
         <div className={styles.toolbar}>
@@ -924,7 +984,7 @@ export function WorkflowEditor({
       ) : null}
 
       <div className={styles.submit}>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" disabled={pending || stale}>
           {submitLabel}
         </Button>
         <div>

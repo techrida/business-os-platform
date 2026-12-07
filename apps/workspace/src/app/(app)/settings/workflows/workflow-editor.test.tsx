@@ -494,7 +494,7 @@ it('loads a restored version into a pristine editor, but preserves unsaved edits
   await selectAll(amount());
   await typeKeys(amount(), '900');
   await click(button('Refresh version'));
-  expect(amount().value).toBe('900.00');
+  expect(amount().value).toBe('900');
   expect(button('Save')).toHaveProperty('disabled', true);
   await click(button('Load latest version'));
   const confirm = [...document.querySelectorAll('button')].find(

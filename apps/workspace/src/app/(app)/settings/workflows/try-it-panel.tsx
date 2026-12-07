@@ -189,7 +189,11 @@ export function TryItPanel({
                   </Alert>
                 ) : null}
                 {r.plan.steps.length === 0 ? (
-                  <p className={styles.hint}>No approval is needed for these values.</p>
+                  <p className={styles.hint}>
+                    {r.plan.blocked
+                      ? 'This workflow produced no approval steps.'
+                      : 'No approval is needed for these values.'}
+                  </p>
                 ) : (
                   <ol className={styles.steps}>
                     {r.plan.steps.map((s) => (

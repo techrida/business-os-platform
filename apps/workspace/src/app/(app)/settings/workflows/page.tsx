@@ -306,6 +306,7 @@ export default async function WorkflowsPage() {
                                     mode="version"
                                     workflowKey={wf.key}
                                     documentType={wf.documentType}
+                                    sourceVersion={latest?.version}
                                     initialSpec={latest?.spec}
                                     submitLabel={`Save as draft version ${(latest?.version ?? 0) + 1}`}
                                     groupKeys={groupKeys}
@@ -326,6 +327,7 @@ export default async function WorkflowsPage() {
                                 </summary>
                                 <div className={styles.disclosureBody}>
                                   <TryItPanel
+                                    key={`${tryVersion}:${current?.version ?? 0}`}
                                     workflowKey={wf.key}
                                     documentType={wf.documentType}
                                     version={tryVersion}
