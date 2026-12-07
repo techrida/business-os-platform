@@ -675,3 +675,124 @@ describe('two commands lock units of one item in opposite orders without a deadl
     expect(results.map(outcome)).toEqual(['ok', 'ok']);
   });
 });
+
+describe('operation-specific serial eligibility', () => {
+  it('does not move a reserved unit using another unit’s available quantity', async () => {
+    const item = await newSerialItem();
+    const ids = await receiveUnits(item, [
+      ['HELD', '10.00'],
+      ['FREE', '20.00'],
+    ]);
+    const held = idOf(ids, 'HELD');
+    await run((tx) =>
+      ledger.reserve(
+        tx,
+        scopeA,
+        userActor(),
+        { sourceType: 'delivery_order', sourceId: randomUUID() },
+        [
+          {
+            sourceLineId: randomUUID(),
+            itemId: item,
+            place: places.main,
+            quantity: '1',
+            serialIds: [held],
+          },
+        ],
+      ),
+    );
+    const before = await count('stock_movements', item);
+    expect(await failure(move(item, [held], places.main, places.shelf))).toMatchObject({
+      status: 409,
+      code: 'serial_not_available',
+    });
+    expect(await unit(held)).toMatchObject({
+      status: 'reserved',
+      location_id: places.main.locationId,
+    });
+    expect(await count('stock_movements', item)).toBe(before);
+  });
+
+  it('refuses an issue reversal for a unit already in stock', async () => {
+    const item = await newSerialItem();
+    const ids = await receiveUnits(item, [['SN-1', '10.00']]);
+    const sn = idOf(ids, 'SN-1');
+    const before = await count('stock_movements', item);
+    expect(
+      await failure(
+        run((tx) =>
+          ledger.postIn(tx, scopeA, userActor(), doc('stock_issue'), [
+            {
+              sourceLineId: randomUUID(),
+              itemId: item,
+              place: places.main,
+              quantity: '1',
+              movementType: 'issue_reversal',
+              valueNpr: '10.00',
+              returningSerialIds: [sn],
+            },
+          ]),
+        ),
+      ),
+    ).toMatchObject({ status: 409, code: 'serial_not_available' });
+    expect(await count('stock_movements', item)).toBe(before);
+    const [pool] = await run((tx) => ledger.coverage(tx, scopeA, [item]));
+    expect(pool).toMatchObject({ onHand: '1.0000', poolValueNpr: '10.00' });
+  });
+
+  it('refuses a customer return of a unit already in quarantine', async () => {
+    const item = await newSerialItem();
+    const ids = await receiveUnits(item, [['SN-Q', '10.00']], places.quarantine);
+    const sn = idOf(ids, 'SN-Q');
+    const before = await count('stock_movements', item);
+    expect(
+      await failure(
+        run((tx) =>
+          ledger.postIn(tx, scopeA, userActor(), doc('stock_return'), [
+            {
+              sourceLineId: randomUUID(),
+              itemId: item,
+              place: places.quarantine,
+              quantity: '1',
+              movementType: 'customer_return',
+              valueNpr: '10.00',
+              returningSerialIds: [sn],
+            },
+          ]),
+        ),
+      ),
+    ).toMatchObject({ status: 409, code: 'serial_not_available' });
+    expect(await count('stock_movements', item)).toBe(before);
+    const [pool] = await run((tx) => ledger.coverage(tx, scopeA, [item]));
+    expect(pool).toMatchObject({ onHand: '1.0000', poolValueNpr: '10.00' });
+  });
+
+  it('refuses to allocate pool value to an issued unit', async () => {
+    const item = await newSerialItem();
+    const ids = await receiveUnits(item, [
+      ['SN-1', '10.00'],
+      ['SN-2', '20.00'],
+    ]);
+    const issued = idOf(ids, 'SN-1');
+    await postOut(item, 'issue', [issued]);
+    const before = await count('stock_movements', item);
+    expect(
+      await failure(
+        run((tx) =>
+          ledger.revalue(tx, scopeA, userActor(), doc('stock_adjustment'), [
+            {
+              sourceLineId: randomUUID(),
+              itemId: item,
+              deltaNpr: '5.00',
+              serialDeltas: [{ serialId: issued, deltaNpr: '5.00' }],
+            },
+          ]),
+        ),
+      ),
+    ).toMatchObject({ status: 409, code: 'serial_not_available' });
+    expect(await unit(issued)).toMatchObject({ cost_npr: '10.00', status: 'issued' });
+    expect(await count('stock_movements', item)).toBe(before);
+    const [pool] = await run((tx) => ledger.coverage(tx, scopeA, [item]));
+    expect(pool).toMatchObject({ onHand: '1.0000', poolValueNpr: '20.00' });
+  });
+});
