@@ -17,7 +17,7 @@ import {
   users,
 } from '@bos/db';
 import type { Queue } from 'bullmq';
-import { and, asc, eq, like, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, like, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -513,3 +513,53 @@ it('rechecks the switch when a customer is processed after the administrator has
   expect(await mailsTo('stale-switch@one.test')).toHaveLength(0);
   expect(await callsOf(customer)).toHaveLength(1);
 });
+
+it('leaves a newly due invoice undecided after the customer was already emailed today', async () => {
+  const email = 'late-same-day@one.test';
+  const { customer, invoice } = await fixture(email);
+  await sweeperAt(NOW).sweep();
+  expect((await remindersOf(invoice))[2]?.state).toBe('sent');
+  const later = await issuedInvoice(h.scopeA, customer, '2000.00');
+  await sweeperAt('2026-12-08T09:00:00Z').sweep();
+  expect(await remindersOf(later)).toHaveLength(0);
+  expect(await mailsTo(email)).toHaveLength(1);
+  expect(await callsOf(customer)).toHaveLength(1);
+
+  await sweeperAt('2026-12-09T06:00:00Z').sweep();
+  expect((await remindersOf(later))[2]?.state).toBe('sent');
+  const mails = await mailsTo(email);
+  expect(mails).toHaveLength(2);
+  const next = mails.find(
+    (m) => m.dedupeKey === `invoice.reminder:${customer}:2026-12-09:${email}`,
+  );
+  expect(next?.bodyText).toContain('Amount due: NPR 2,000.00');
+  expect(await callsOf(customer)).toHaveLength(2);
+});
+
+it('includes the full balance of an oversized customer in one daily email', async () => {
+  const email = 'large-customer@one.test';
+  const { customer, invoice } = await fixture(email);
+  await setSetting('receivables.reminders', {
+    steps: [{ offsetDays: 1, createTask: false }],
+    sendHour: 10,
+    skipSaturday: true,
+  });
+  const ids = [invoice];
+  try {
+    for (let i = 0; i < 500; i++) ids.push(await issuedInvoice(h.scopeA, customer, '1000.00'));
+    await sweeperAt(NOW).sweep();
+    const first = await mailsTo(email);
+    expect(first).toHaveLength(1);
+    expect(first[0]?.bodyText).toContain('Number of invoices: 501.');
+    expect(first[0]?.bodyText).toContain('Amount due: NPR 5,01,000.00');
+    await sweeperAt(NOW).sweep();
+    expect(await mailsTo(email)).toHaveLength(1);
+    const rows = await withTx(h.db, h.scopeA, system, (tx) =>
+      tx.select().from(invoiceReminders).where(inArray(invoiceReminders.invoiceId, ids)),
+    );
+    expect(rows).toHaveLength(501);
+    expect(rows.every((r) => r.state === 'sent' && r.outboxId === first[0]?.id)).toBe(true);
+  } finally {
+    await setSetting('receivables.reminders', DEFAULT_REMINDER_RULES);
+  }
+}, 120_000);
