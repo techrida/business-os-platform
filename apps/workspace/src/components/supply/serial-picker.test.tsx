@@ -90,6 +90,45 @@ describe('chooses up to the count and posts the numbers', () => {
     expect(boxes(container)).toHaveLength(1);
   });
 
+  it('does not offer units from the previous location while loading a new one', async () => {
+    let finish!: (response: Response) => void;
+    fetchMock
+      .mockResolvedValueOnce(Response.json({ serials: [{ id: 's1', serialNo: 'SN-OLD' }] }))
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => (finish = resolve)));
+    function ChangingPlace() {
+      const [locationId, setLocationId] = useState('loc-1');
+      return (
+        <>
+          <button type="button" onClick={() => setLocationId('loc-2')}>
+            Change location
+          </button>
+          <SerialPicker
+            name="serialNos"
+            itemId={ITEM}
+            locationId={locationId}
+            count={2}
+            value={[]}
+            onChange={vi.fn()}
+          />
+        </>
+      );
+    }
+    const mounted = await mountForm(<ChangingPlace />);
+    unmount = mounted.unmount;
+    await settle();
+    expect(mounted.container.textContent).toContain('SN-OLD');
+    await click(mounted.container.querySelector('button'));
+    expect(mounted.container.textContent).toContain('Loading serial numbers');
+    expect(boxes(mounted.container)).toHaveLength(0);
+    await act(() => {
+      finish(Response.json({ serials: [{ id: 's2', serialNo: 'SN-NEW' }] }));
+      return Promise.resolve();
+    });
+    await settle();
+    expect(mounted.container.textContent).toContain('SN-NEW');
+    expect(mounted.container.textContent).not.toContain('SN-OLD');
+  });
+
   it('says when the numbers could not be loaded', async () => {
     fetchMock.mockRejectedValue(new Error('offline'));
     const mounted = await mountForm(<Harness />);
