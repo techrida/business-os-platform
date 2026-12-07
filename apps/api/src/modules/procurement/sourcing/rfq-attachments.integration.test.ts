@@ -358,10 +358,10 @@ describe('sharing', () => {
     const later = await cleanDoc('rfq', id);
     await exec(scopeA, sql`UPDATE app.rfqs SET status = 'closed' WHERE id = ${id}`);
     for (const attempt of [
-      files.link(id, { documentId: later }, randomUUID()),
-      files.remove(id, shared.id, randomUUID()),
+      () => files.link(id, { documentId: later }, randomUUID()),
+      () => files.remove(id, shared.id, randomUUID()),
     ]) {
-      const e = await httpErrorOf(attempt);
+      const e = await httpErrorOf(attempt());
       expect([e.getStatus(), codeOf(e)]).toEqual([409, 'invalid_transition']);
     }
   });
