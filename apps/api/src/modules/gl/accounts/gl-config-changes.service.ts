@@ -105,8 +105,16 @@ export class GlConfigChangesService {
     private readonly audit: AuditService,
     private readonly notify: NotifyService,
     private readonly approvals: ApprovalsService,
-    @Inject(forwardRef(() => GlAccountsService)) private readonly accounts: GlAccountsService,
-    @Inject(forwardRef(() => GlAccountMapService)) private readonly map: GlAccountMapService,
+    @Inject(forwardRef(() => GlAccountsService))
+    private readonly accounts: Pick<
+      GlAccountsService,
+      'validate' | 'applyCreate' | 'applyUpdate' | 'applyRetire' | 'applyTemplate'
+    >,
+    @Inject(forwardRef(() => GlAccountMapService))
+    private readonly map: Pick<
+      GlAccountMapService,
+      'linkOwnerReferences' | 'applyRoles' | 'applyLinks'
+    >,
   ) {}
 
   /** The entity's books state; an entity whose books row was never written has not started (setup). */

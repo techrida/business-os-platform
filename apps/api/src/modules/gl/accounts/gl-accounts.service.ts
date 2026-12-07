@@ -160,10 +160,12 @@ export class GlAccountsService {
     @Inject(DB) private readonly db: Db,
     private readonly caller: GlAccountsCaller,
     private readonly audit: AuditService,
+    // Explicit forwardRef tokens resolve these cycles; structural types avoid eager constructor metadata.
     @Inject(forwardRef(() => GlConfigChangesService))
-    private readonly changes: GlConfigChangesService,
+    private readonly changes: Pick<GlConfigChangesService, 'route'>,
     private readonly linkOwners: GlLinkOwnerRegistry,
-    @Inject(forwardRef(() => GlAccountMapService)) private readonly map: GlAccountMapService,
+    @Inject(forwardRef(() => GlAccountMapService))
+    private readonly map: Pick<GlAccountMapService, 'checkRoles' | 'checkLinks'>,
   ) {}
 
   /** Every account of the entity in tree order, filtered in memory. The GET only reads. */
