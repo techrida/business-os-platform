@@ -13,6 +13,7 @@ import { configureTx, txObserver, txTimeouts } from './tx-settings';
 
 const ENV = {
   DATABASE_URL: 'postgresql://u:p@127.0.0.1:1/bos',
+  DATABASE_SYSTEM_URL: 'postgresql://u:p@127.0.0.1:1/bos',
   VALKEY_URL: 'redis://127.0.0.1:1',
 };
 
@@ -28,6 +29,7 @@ describe('DbModule', () => {
           service: 'worker',
           env: {
             DATABASE_URL: 'postgresql://u:p@127.0.0.1:1/bos',
+            DATABASE_SYSTEM_URL: 'postgresql://u:p@127.0.0.1:1/bos',
             VALKEY_URL: 'redis://127.0.0.1:1',
           },
         }),

@@ -943,6 +943,26 @@ describe('/auth/logout', () => {
     expect(m.clearSessionCookie).not.toHaveBeenCalled();
   });
 
+  it('L1 sign-out redirects ask the browser to clear caches and storage, not cookies', async () => {
+    m.endSessionUrl.mockResolvedValue(new URL(END_SESSION));
+
+    requestCookies.set(SESSION_COOKIE, SESSION_ID);
+    m.peekSession.mockResolvedValue({ idToken: ID_TOKEN });
+    const withHint = await post({ origin: ORIGIN });
+    expect(withHint.headers.get('clear-site-data')).toBe('"cache", "storage"');
+
+    m.peekSession.mockResolvedValue(null);
+    const noSession = await post({ origin: ORIGIN });
+    expect(noSession.headers.get('clear-site-data')).toBe('"cache", "storage"');
+  });
+
+  it('L2 a refused sign-out and the confirm page clear nothing', async () => {
+    const refused = await post();
+    expect(refused.status).toBe(403);
+    expect(refused.headers.get('clear-site-data')).toBeNull();
+    expect(logoutGET().headers.get('clear-site-data')).toBeNull();
+  });
+
   // Without id_token_hint ZITADEL's end_session does not end the user's ZITADEL session, so the
   // next visit signs straight back in. The token is read before the record is destroyed.
   it('destroys the session, clears the cookie and redirects to end_session with the id token hint', async () => {

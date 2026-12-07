@@ -124,3 +124,11 @@
   background: var(--button-secondary-bg);
   color: var(--button-secondary-disabled-text);
 }
+
+/* Touch screens: 44px hit targets, as the form controls have (field.module.css, UIP-FORM-010). Large is 48px already. */
+@media (pointer: coarse) {
+  .small,
+  .medium {
+    min-height: 44px;
+  }
+}

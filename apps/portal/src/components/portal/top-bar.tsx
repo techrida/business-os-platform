@@ -11,6 +11,7 @@ import type { PortalNavLink } from '@/lib/nav/types';
 import type { PortalAccount } from '@/lib/portal-account';
 
 import styles from './top-bar.module.css';
+import { InstallPrompt } from './install-prompt';
 import { TopBarNav } from './top-bar-nav';
 
 /** Shown beside the name on the vendor side, so a vendor knows which portal this is. */
@@ -46,6 +47,7 @@ export function TopBar({
       </div>
       {kind === 'vendor' ? <VendorNav capability={capability} /> : <TopBarNav links={links} />}
       <div className={styles.end}>
+        <InstallPrompt />
         {account ? <AccountButton account={account} /> : null}
         {/* POST, not a link: signing out changes state, so a crawler or prefetch must not trigger it. */}
         <form noValidate method="post" action="/auth/logout">

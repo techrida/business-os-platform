@@ -205,6 +205,8 @@ describe('P4 state machines', () => {
       'draft',
       'pending_approval',
       'approved',
+      'partially_paid',
+      'paid',
       'rejected',
       'cancelled',
     ]);
@@ -684,6 +686,7 @@ describe('vendor portal allow-list DTOs', () => {
       },
     ],
     file: null,
+    acknowledgement: { versionNo: 2, state: 'awaiting', promisedOn: null, acknowledgedAt: null },
   };
   const bill = {
     id: id(21),
