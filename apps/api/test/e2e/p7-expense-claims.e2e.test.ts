@@ -8,7 +8,10 @@ import {
   ExpenseClaimDtoSchema,
   ExpenseCategoryDtoSchema,
   ExpenseClaimPreviewDtoSchema,
+  MeResponseSchema,
+  MyEmployeeDtoSchema,
 } from '@bos/contracts';
+import { createExpenseAccount, createCostCenter } from '@bos/db';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { startFakeClamd, type FakeClamd } from '../../src/platform/documents/fake-clamd';
@@ -28,7 +31,6 @@ let world: ApprovalsWorld;
 let staff: { zitadelOrgId: string };
 let filesRoot: string;
 
-import { createExpenseAccount, createCostCenter } from '@bos/db';
 let scope: { tenantId: string; organizationId: string };
 let costCenterId: string;
 let accountId: string;
@@ -73,9 +75,11 @@ const show = (res: { status: number; body: unknown }): string =>
 async function ensureEmployee(founder: string, persona: string) {
   const mine = await t.http().get('/v1/me/employee').set('authorization', persona);
   expect(mine.status, show(mine)).toBe(200);
-  if (mine.body.employee !== null) return;
+  if (MyEmployeeDtoSchema.parse(mine.body).employee !== null) return;
   const me = await t.http().get('/v1/me').set('authorization', persona);
   expect(me.status, show(me)).toBe(200);
+  const userId = MeResponseSchema.parse(me.body).id;
+  if (!userId) throw new Error('Expected a staff user id');
   const created = await t
     .http()
     .post('/v1/employees')
@@ -86,7 +90,7 @@ async function ensureEmployee(founder: string, persona: string) {
       legalName: 'Claire Receipts',
       employmentType: 'permanent',
       joinDate: '2020-01-01',
-      userId: me.body.id,
+      userId,
     });
   expect(created.status, show(created)).toBe(201);
 }
