@@ -1008,13 +1008,14 @@ describe('changes wait for a second person', () => {
 });
 
 describe('export', () => {
-  it('writes gl.account.exported when the list is read for export', async () => {
+  it('GET is read-only and refuses the old export query flag', async () => {
     const w = await newWorld();
     await create({ code: '1000', isPostable: false });
     await create({ code: '1001' });
-    expect(await controller.list({ export: '1' })).toHaveLength(2);
-    expect(await auditCount(w, 'gl.account.exported', w.scope.organizationId)).toBe(1);
-    await controller.list({});
-    expect(await auditCount(w, 'gl.account.exported')).toBe(1);
+    expect(await controller.list({})).toHaveLength(2);
+    expect(await auditCount(w, 'gl.account.exported')).toBe(0);
+    const error = await httpErrorOf(() => controller.list({ export: '1' }));
+    expect(error.getStatus()).toBe(400);
+    expect(await auditCount(w, 'gl.account.exported')).toBe(0);
   });
 });
