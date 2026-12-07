@@ -23,8 +23,13 @@ import {
   PeopleRetentionScheduler,
 } from './modules/people-retention/retention.processor';
 import { DeliveryNoteRenderWorkerModule } from './modules/inventory/deliveries/render/delivery-note-render.worker.module';
+import { STOCK_AVAILABILITY_PORT } from './modules/inventory/ports/stock-availability.port';
 import { STOCK_POSTING_PORT } from './modules/inventory/ports/stock-posting.port';
 import { ReorderWorkerModule } from './modules/inventory/reorder/reorder.worker.module';
+import { AvailabilityCoreModule } from './modules/inventory/stock/read/availability.core.module';
+import { ItemAvailabilityController } from './modules/inventory/stock/read/item-availability.controller';
+import { StockAvailabilityAdapter } from './modules/inventory/stock/read/stock-availability.adapter';
+import { StockReadController } from './modules/inventory/stock/read/stock-read.controller';
 import { LedgerStockPostingAdapter } from './modules/inventory/stock/stock-posting.adapter';
 import {
   StockReconcileProcessor,
@@ -318,6 +323,21 @@ describe('WorkerModule boot (DI graph)', () => {
         workerModule,
       );
     }
+  });
+
+  // P7 S23 (R-12): the global ports module gives the worker the real availability adapter through the
+  // controller-free AvailabilityCoreModule, never the stock read routes.
+  it('resolves the real availability port in the worker without the stock read controllers', () => {
+    expect(moduleRef.get(STOCK_AVAILABILITY_PORT, { strict: false })).toBeInstanceOf(
+      StockAvailabilityAdapter,
+    );
+    const modules = [...moduleRef.get(ModulesContainer, { strict: false }).values()];
+    const controllers = modules.flatMap((m) => [...m.controllers.keys()]);
+    expect(controllers).not.toContain(StockReadController);
+    expect(controllers).not.toContain(ItemAvailabilityController);
+    const core = modules.find((m) => m.metatype === AvailabilityCoreModule);
+    expect(core).toBeDefined();
+    expect(core?.controllers.size).toBe(0);
   });
 
   it('resolves the people.retention processor and scheduler', () => {
