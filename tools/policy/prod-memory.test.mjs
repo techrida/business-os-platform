@@ -338,9 +338,14 @@ test('the budget table in compose.prod.yaml matches the merged limits, profiles 
 });
 
 test('valkey limits leave room above their effective maxmemory', () => {
-  for (const name of ['valkey', 'valkey-oidc']) {
+  for (const name of ['valkey']) {
     assert.equal(valkeyHeadroomProblem(name, merged(name)), null);
   }
+});
+
+test('no login-state Valkey: sign-in state lives in a sealed cookie', () => {
+  assert.equal(base.services?.['valkey-oidc'], undefined);
+  assert.equal(prod.services?.['valkey-oidc'], undefined);
 });
 
 test('the valkey headroom check reads a prod command override and fails at or above the limit', () => {
@@ -484,7 +489,6 @@ const HARDENED_SERVICES = [
   'postgres',
   'backup-scheduler',
   'valkey',
-  'valkey-oidc',
   'zitadel-api',
   'zitadel-login',
   'caddy',
@@ -507,7 +511,6 @@ const CAP_ADD = {
   'backup-scheduler': ['CHOWN', 'DAC_OVERRIDE', 'FOWNER', 'SETGID', 'SETUID'],
   // DAC_OVERRIDE: on a restart the entrypoint walks /data as root, and appendonlydir is valkey's with mode 0700.
   valkey: ['CHOWN', 'DAC_OVERRIDE', 'SETGID', 'SETUID'],
-  'valkey-oidc': ['CHOWN', 'SETGID', 'SETUID'],
   clamav: ['CHOWN', 'DAC_OVERRIDE', 'FOWNER', 'SETGID', 'SETUID'],
   caddy: ['NET_BIND_SERVICE'],
 };
@@ -515,7 +518,7 @@ const CAP_ADD = {
 const CADDY_IMAGE = 'bos/caddy:2.11-rl-5625512f';
 
 test('H1 every compose.yaml service drops all capabilities, cannot gain privileges and has a process cap', () => {
-  assert.equal(Object.keys(base.services).length, 16, 'a new service needs the hardening too');
+  assert.equal(Object.keys(base.services).length, 15, 'a new service needs the hardening too');
   for (const name of HARDENED_SERVICES) {
     const svc = base.services[name];
     assert.ok(svc, `service ${name}`);
@@ -590,6 +593,16 @@ test('H5 caddy passes the three rate-limit settings with the Caddyfile defaults'
   assert.equal(env.CADDY_PUBLIC_RATE_EVENTS, '${CADDY_PUBLIC_RATE_EVENTS:-120}');
 });
 
+test('both app containers receive the sign-in claim cap, 300 by default', () => {
+  for (const name of ['workspace', 'portal']) {
+    assert.equal(
+      base.services[name].environment.BOS_LOGIN_CLAIMS_PER_MINUTE,
+      '${BOS_LOGIN_CLAIMS_PER_MINUTE:-300}',
+      name,
+    );
+  }
+});
+
 test('H6 each app container signs in to Valkey as its own user', () => {
   const s = base.services;
   assert.equal(s.api.environment.VALKEY_URL, 'redis://bos-api:${VALKEY_API_PASSWORD}@valkey:6379');
@@ -602,16 +615,8 @@ test('H6 each app container signs in to Valkey as its own user', () => {
     'redis://bos-workspace:${VALKEY_WORKSPACE_PASSWORD}@valkey:6379',
   );
   assert.equal(
-    s.workspace.environment.OIDC_STATE_VALKEY_URL,
-    'redis://bos-workspace:${VALKEY_WORKSPACE_PASSWORD}@valkey-oidc:6379',
-  );
-  assert.equal(
     s.portal.environment.VALKEY_URL,
     'redis://bos-portal:${VALKEY_PORTAL_PASSWORD}@valkey:6379',
-  );
-  assert.equal(
-    s.portal.environment.OIDC_STATE_VALKEY_URL,
-    'redis://bos-portal:${VALKEY_PORTAL_PASSWORD}@valkey-oidc:6379',
   );
   for (const [name, svc] of Object.entries(s)) {
     for (const [key, val] of Object.entries(svc.environment ?? {})) {
@@ -645,19 +650,6 @@ test('H7 both Valkey servers start through the script with only the passwords th
     'valkey_portal_password',
   ]);
   assert.ok(startMount(valkey), 'valkey mounts valkey-start.sh read-only');
-  const oidc = base.services['valkey-oidc'];
-  assert.deepEqual(oidc.command.slice(0, 4), [
-    'sh',
-    '/opt/bos/valkey-start.sh',
-    'oidc',
-    '--maxmemory',
-  ]);
-  assert.deepEqual(oidc.secrets, [
-    'valkey_password',
-    'valkey_workspace_password',
-    'valkey_portal_password',
-  ]);
-  assert.ok(startMount(oidc), 'valkey-oidc mounts valkey-start.sh read-only');
   for (const [name, key] of [
     ['valkey_api_password', 'VALKEY_API_PASSWORD'],
     ['valkey_worker_password', 'VALKEY_WORKER_PASSWORD'],

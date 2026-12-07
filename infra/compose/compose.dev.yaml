@@ -77,7 +77,7 @@ services:
     deploy:
       resources:
         limits:
-          # 40M, not 64M: keeps the dev core total under 3.2 GB now that valkey-oidc exists (see compose.yaml header).
+          # 40M, not 64M: keeps the dev core total well under 3.2 GB (see compose.yaml header).
           memory: 40M
 
   workspace:
