@@ -6,6 +6,9 @@ import 'reflect-metadata';
 
 import { LeaveTypeDtoSchema } from '@bos/contracts';
 import { leaveTypePolicies } from '@bos/db';
+import { createTestDatabase } from '@bos/db/testing';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { systemActor, withTx } from '../../platform/db/tx';
@@ -22,10 +25,24 @@ import {
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
-let world: LeaveWorld;
+/** The test database with a bos_app pool for the services and a no-RLS pool for seeding. */
+async function openWorld(): Promise<LeaveWorld<Pool>> {
+  const testDb = await createTestDatabase();
+  const appPool = new Pool({ connectionString: testDb.appUrl, max: 4 });
+  const seedPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 2 });
+  return createLeaveWorld({
+    testDb,
+    appPool,
+    seedPool,
+    db: drizzle({ client: appPool }),
+    seedDb: drizzle({ client: seedPool }),
+  });
+}
+
+let world: LeaveWorld<Pool>;
 
 beforeAll(async () => {
-  world = await createLeaveWorld();
+  world = await openWorld();
   await seedDefaultTypes(world, world.scopeA1);
 });
 

@@ -147,15 +147,13 @@ describe('LeaveModule', () => {
       'already registered',
     );
 
-    const steps = (
-      moduleRef.get(PeopleDailyService) as unknown as { steps: Map<string, { order: number }> }
-    ).steps;
+    const daily: unknown = moduleRef.get(PeopleDailyService);
+    const steps = (daily as { steps: Map<string, { order: number }> }).steps;
     expect(steps.get('leave.accrual')?.order).toBe(50);
     expect(steps.get('leave.year_close')?.order).toBe(60);
 
-    const tiles = (
-      moduleRef.get(WorkSummaryService) as unknown as { providers: Map<string, unknown> }
-    ).providers;
+    const summary: unknown = moduleRef.get(WorkSummaryService);
+    const tiles = (summary as { providers: Map<string, unknown> }).providers;
     expect(tiles.has('leave')).toBe(true);
   });
 });

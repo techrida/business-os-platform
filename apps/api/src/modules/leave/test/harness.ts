@@ -2,16 +2,21 @@
 // Real: migrations as bos_owner, the leave services and EmployeesService on bos_app (so RLS and the 0390 constraints
 // run). Seeding and reads outside a request use the no-RLS test role. Faked: the caller (no HTTP request) and the
 // clock (today is 2026-12-07 in Kathmandu).
-// Not a test file itself: vitest only runs *.test.ts.
+// Not a test file itself: vitest only runs *.test.ts. Each test file opens the pools (only test files may import the
+// driver) and hands them over.
 import { randomUUID } from 'node:crypto';
 
 import type { LeavePolicyInput } from '@bos/contracts';
-import { createStaffUser, createTenantWithEntity, employees, leaveTypes } from '@bos/db';
-import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import {
+  createStaffUser,
+  createTenantWithEntity,
+  employees,
+  leaveTypes,
+  type FixturePool,
+} from '@bos/db';
+import type { TestDatabase } from '@bos/db/testing';
 import { bsMonthOfDay, bsMonthRange } from '@bos/locale';
 import { sql } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import type { Principal } from '../../../platform/authz/principal';
@@ -62,14 +67,21 @@ export function monthlyRule(
   };
 }
 
-export interface LeaveWorld {
+/** A pool the fixtures can write through and the test can close. */
+export type TestPool = FixturePool & { end(): Promise<void> };
+
+/** What a test file opens: the test database, its pools and their drizzle wrappers. */
+export interface LeaveWorldHandles<P extends TestPool> {
   testDb: TestDatabase;
   /** bos_app with RLS: the services run on it. */
-  appPool: Pool;
+  appPool: P;
   /** The no-RLS test role: seeding and reads outside a request only. */
-  seedPool: Pool;
+  seedPool: P;
   db: Db;
   seedDb: Db;
+}
+
+export interface LeaveWorld<P extends TestPool = TestPool> extends LeaveWorldHandles<P> {
   scopeA1: TxScope;
   scopeA2: TxScope;
   idpOrgId: string;
@@ -92,12 +104,10 @@ export interface LeaveWorld {
   close(): Promise<void>;
 }
 
-export async function createLeaveWorld(): Promise<LeaveWorld> {
-  const testDb = await createTestDatabase();
-  const appPool = new Pool({ connectionString: testDb.appUrl, max: 4 });
-  const seedPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 2 });
-  const db = drizzle({ client: appPool });
-  const seedDb = drizzle({ client: seedPool });
+export async function createLeaveWorld<P extends TestPool>(
+  handles: LeaveWorldHandles<P>,
+): Promise<LeaveWorld<P>> {
+  const { testDb, appPool, seedPool, db, seedDb } = handles;
 
   const tenant = await createTenantWithEntity(seedPool);
   const scopeA1 = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
@@ -185,9 +195,9 @@ export async function seedDefaultTypes(world: LeaveWorld, scope: TxScope): Promi
 
 /** The id of the type with `key` in the entity. */
 export async function typeIdOf(world: LeaveWorld, scope: TxScope, key: string): Promise<string> {
-  const { rows } = await world.seedPool.query<{ id: string }>(
-    'SELECT id FROM app.leave_types WHERE tenant_id = $1 AND organization_id = $2 AND key = $3',
-    [scope.tenantId, scope.organizationId, key],
+  const { rows } = await world.seedDb.execute<{ id: string }>(
+    sql`SELECT id FROM app.leave_types
+         WHERE tenant_id = ${scope.tenantId} AND organization_id = ${scope.organizationId} AND key = ${key}`,
   );
   if (rows[0] === undefined) throw new Error(`no leave type ${key}`);
   return rows[0].id;
@@ -219,7 +229,7 @@ export async function insertEmployee(
 
 /** Runs `fn` in a transaction of the services' pool, as the daily job would (system actor, RLS on). */
 export function inTx<T>(
-  world: LeaveWorld,
+  world: Pick<LeaveWorld, 'db'>,
   scope: TxScope,
   fn: (tx: DbTransaction) => Promise<T>,
 ): Promise<T> {
@@ -227,31 +237,20 @@ export function inTx<T>(
 }
 
 /** Ledger rows of one employee, read outside a request. */
-export async function ledgerOf(
-  world: LeaveWorld,
-  employeeId: string,
-): Promise<
-  {
-    entryKind: string;
-    days: string;
-    leaveTypeId: string;
-    leaveYearId: string;
-    sourceId: string;
-    sourceType: string;
-  }[]
-> {
-  const { rows } = await world.seedPool.query<{
-    entryKind: string;
-    days: string;
-    leaveTypeId: string;
-    leaveYearId: string;
-    sourceId: string;
-    sourceType: string;
-  }>(
-    `SELECT entry_kind AS "entryKind", days::text AS days, leave_type_id AS "leaveTypeId",
-            leave_year_id AS "leaveYearId", source_id AS "sourceId", source_type AS "sourceType"
-       FROM app.leave_balance_entries WHERE employee_id = $1 ORDER BY created_at, id`,
-    [employeeId],
+type LedgerRow = {
+  entryKind: string;
+  days: string;
+  leaveTypeId: string;
+  leaveYearId: string;
+  sourceId: string;
+  sourceType: string;
+};
+
+export async function ledgerOf(world: LeaveWorld, employeeId: string): Promise<LedgerRow[]> {
+  const { rows } = await world.seedDb.execute<LedgerRow>(
+    sql`SELECT entry_kind AS "entryKind", days::text AS days, leave_type_id AS "leaveTypeId",
+               leave_year_id AS "leaveYearId", source_id AS "sourceId", source_type AS "sourceType"
+          FROM app.leave_balance_entries WHERE employee_id = ${employeeId} ORDER BY created_at, id`,
   );
   return rows;
 }

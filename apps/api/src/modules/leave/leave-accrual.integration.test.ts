@@ -15,6 +15,9 @@ import {
   fromHundredths,
   prorate,
 } from '@bos/people-rules';
+import { createTestDatabase } from '@bos/db/testing';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { TxScope } from '../../platform/db/tx';
@@ -38,7 +41,21 @@ import {
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
-let world: LeaveWorld;
+/** The test database with a bos_app pool for the services and a no-RLS pool for seeding. */
+async function openWorld(): Promise<LeaveWorld<Pool>> {
+  const testDb = await createTestDatabase();
+  const appPool = new Pool({ connectionString: testDb.appUrl, max: 4 });
+  const seedPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 2 });
+  return createLeaveWorld({
+    testDb,
+    appPool,
+    seedPool,
+    db: drizzle({ client: appPool }),
+    seedDb: drizzle({ client: seedPool }),
+  });
+}
+
+let world: LeaveWorld<Pool>;
 const people: Record<'e1' | 'e2' | 'e3' | 'e4' | 'e5', EmployeeRow> = {} as never;
 let annualId = '';
 /** The leave year covering M (2083/84). */
@@ -74,7 +91,7 @@ async function activeAnnual(scope: TxScope): Promise<string> {
 }
 
 beforeAll(async () => {
-  world = await createLeaveWorld();
+  world = await openWorld();
   const scope = world.scopeA1;
   await seedDefaultTypes(world, scope);
   people.e1 = await insertEmployee(world, scope, {
