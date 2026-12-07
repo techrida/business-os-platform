@@ -1,8 +1,26 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 import { signInAs } from '../../helpers/memo-flow';
 import { captureBoth, fits } from '../../helpers/p5-project';
 
+/** The hosted QA report retains attachments even when no local evidence directory was configured. */
+async function captureContract(page: Page, name: string) {
+  await captureBoth(page, name);
+  if (process.env.BOS_E2E_P5_EVIDENCE_DIR) return;
+  const original = page.viewportSize();
+  try {
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await fits(page);
+      await test.info().attach(`${name}-${width}`, {
+        body: await page.screenshot(),
+        contentType: 'image/png',
+      });
+    }
+  } finally {
+    if (original) await page.setViewportSize(original);
+  }
+}
 test('sales creates and edits an NDA and management approves it', async ({ browser, baseURL }) => {
   test.setTimeout(180_000);
   const app = baseURL ?? 'https://app.localhost';
@@ -33,7 +51,6 @@ test('sales creates and edits an NDA and management approves it', async ({ brows
     const page = sales.page;
     await page.goto('/contracts');
     await expect(page.getByRole('heading', { name: 'Contracts', exact: true })).toBeVisible();
-    await captureBoth(page, 'c15-contract-list');
     await page.getByRole('button', { name: 'New contract', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'New contract' });
     await dialog.getByLabel('Type', { exact: true }).click();
@@ -69,10 +86,23 @@ test('sales creates and edits an NDA and management approves it', async ({ brows
       .getByRole('dialog', { name: 'Approve request' })
       .getByRole('button', { name: 'Approve', exact: true })
       .click();
+    // The shared DecisionForm redirects to Inbox on a successful decision; follow the same record back.
+    await expect(mgmt.page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+    await mgmt.page.goto(contractPath);
     await expect(mgmt.page.getByText('Approved', { exact: true }).first()).toBeVisible();
-    await captureBoth(mgmt.page, 'c15-contract');
+    await expect(
+      mgmt.page.getByText("Each party keeps the other's information confidential for five years.", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await captureContract(mgmt.page, 'c15-contract');
     await mgmt.page.setViewportSize({ width: 390, height: 844 });
     await fits(mgmt.page);
+    await page.goto('/contracts');
+    await expect(
+      page.getByRole('row').filter({ hasText: `E2E NDA contract ${stamp}` }),
+    ).toBeVisible();
+    await captureContract(page, 'c15-contract-list');
   } finally {
     try {
       if (templatePath !== undefined) {
