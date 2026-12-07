@@ -18,7 +18,14 @@ import {
   type ReopenInvoiceBody,
   type SubmitInvoiceBody,
 } from '@bos/contracts';
-import { customers, invoiceLines, invoices, invoiceTaxSummary, scoped } from '@bos/db';
+import {
+  billingScheduleLines,
+  customers,
+  invoiceLines,
+  invoices,
+  invoiceTaxSummary,
+  scoped,
+} from '@bos/db';
 import {
   ConflictException,
   Inject,
@@ -450,11 +457,26 @@ export class InvoiceApprovalService {
     );
     // `fromSchedule` (F1-Q30): the tax_invoice route asks for an Accountant only when the invoice is not drafted from
     // an approved billing schedule line. The line is part of the content hash, so it cannot change after submit.
+    // A T&M draw-down line (trigger 'time', P7 C23) was never approved as a schedule: that invoice still takes the
+    // Accountant check (lead default 17).
+    let fromSchedule = invoice.scheduleLineId !== null;
+    if (invoice.scheduleLineId !== null) {
+      const [line] = await tx
+        .select({ trigger: billingScheduleLines.trigger })
+        .from(billingScheduleLines)
+        .where(
+          scoped(scope).where(
+            billingScheduleLines,
+            eq(billingScheduleLines.id, invoice.scheduleLineId),
+          ),
+        );
+      fromSchedule = line?.trigger !== 'time';
+    }
     const facts = {
       amountNpr: fx.amountNpr,
       currency: invoice.currency,
       kind,
-      fromSchedule: invoice.scheduleLineId !== null,
+      fromSchedule,
     };
     const requesterUserId = invoice.createdBy ?? callerUserId;
     const sodUserIds = [...new Set([requesterUserId, callerUserId])];

@@ -44,7 +44,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, asc, eq, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 
 import type { DbTransaction } from '../../platform/db/db.module';
 import { updateVersioned } from '../../platform/db/idempotency';
@@ -52,6 +52,7 @@ import type { Actor, TxScope } from '../../platform/db/tx';
 import { canonicalSha256 } from '../../platform/hashing/canonical-json';
 import { loadTaxCodePeriods } from '../quotations/pricing/tax-codes.resolver';
 import type { DeliveryBillingDeps } from './delivery-billing';
+import { TIME_BUDGET_LABEL } from './time-billing/time-budget';
 
 /** The per-order audit action every application writes (the business record, meta {changeRequestId, mode, ...}). */
 const AUDIT_ACTION = 'sales_order.cr_amended';
@@ -242,7 +243,7 @@ async function priorApplication(
 }
 
 /** The bucket's VAT on `base`, rounded once per tax code (money-rules' computeTaxBuckets). */
-function bucketVat(base: Dec, taxCode: TaxCode): Dec {
+export function bucketVat(base: Dec, taxCode: TaxCode): Dec {
   return computeTaxBuckets([{ taxable: base, taxCode }]).buckets[0]!.vat;
 }
 
@@ -324,6 +325,7 @@ async function amend(
     order,
     row,
     taxCode,
+    taxPeriodIds: periods.map((p) => p.id),
     lines,
   };
 
@@ -347,10 +349,11 @@ interface AmendContext {
   order: OrderRow;
   row: TaxRow;
   taxCode: TaxCode;
+  taxPeriodIds: string[];
   lines: LineRow[];
 }
 
-function pickTaxRow(rows: readonly TaxRow[], taxCodeId: string | undefined): TaxRow {
+export function pickTaxRow(rows: readonly TaxRow[], taxCodeId: string | undefined): TaxRow {
   if (taxCodeId !== undefined) {
     const named = rows.find((r) => r.taxCodeId === taxCodeId);
     if (named === undefined) {
@@ -443,27 +446,71 @@ async function increase(ctx: AmendContext, delta: Dec): Promise<StoredResult> {
   });
   // Off again at once: nothing else in this transaction may change the order's lines.
   await tx.execute(sql`SELECT set_config('bos.order_amendment', 'off', true)`);
-  await tx.insert(billingScheduleLines).values({
-    ...own,
-    seq,
-    label: input.label,
-    trigger: 'manual',
-    percent: null,
-    amount: money(inclusive),
-    amountNpr: money(nprOf(order, inclusive)),
-    status: 'planned',
-  });
+  // A T&M order has no milestones to add to: the change request raises the time budget instead (P7 C23), and
+  // a manual line would never lift the cap.
+  const budget =
+    order.billingMode === 'time_material'
+      ? lines
+          .filter((l) => l.trigger === 'time' && l.label === TIME_BUDGET_LABEL)
+          .sort((a, b) => a.seq - b.seq)[0]
+      : undefined;
+  if (order.billingMode === 'time_material' && budget === undefined) {
+    throw new Error(`T&M order ${order.id} has no time budget line`);
+  }
+  let scheduleLineSeq = seq;
+  if (budget !== undefined) {
+    scheduleLineSeq = budget.seq;
+    const planned = budget.status === 'planned';
+    // Allocate the change in the rounded order total, not an independently rounded top-up.
+    const nextBudgetNpr = (planned ? new Dec(budget.amountNpr) : ZERO).plus(
+      amendedNprDelta(order, totals.total),
+    );
+    if (nextBudgetNpr.lte(0))
+      throw conflict(
+        'schedule_line_not_planned',
+        'The time budget cannot be represented at the order exchange rate',
+      );
+    await tx
+      .update(billingScheduleLines)
+      .set({
+        ...(planned ? {} : { status: 'planned' as const }),
+        amount: money(planned ? new Dec(budget.amount).plus(inclusive) : inclusive),
+        amountNpr: money(nextBudgetNpr),
+        version: budget.version + 1,
+        updatedAt: ctx.deps.clock(),
+      })
+      .where(
+        scoped(scope).where(
+          billingScheduleLines,
+          and(
+            eq(billingScheduleLines.id, budget.id),
+            eq(billingScheduleLines.version, budget.version),
+          ),
+        ),
+      );
+  } else {
+    await tx.insert(billingScheduleLines).values({
+      ...own,
+      seq,
+      label: input.label,
+      trigger: 'manual',
+      percent: null,
+      amount: money(inclusive),
+      amountNpr: money(nprOf(order, inclusive)),
+      status: 'planned',
+    });
+  }
   const result: StoredResult = {
     mode: 'appended',
     salesOrderId: order.id,
-    scheduleLineSeq: seq,
+    scheduleLineSeq,
     salesOrderLineNo: lineNo,
   };
   await audit(ctx, result, {
     totals,
     newBase,
     newTax,
-    extra: { salesOrderLineNo: lineNo, scheduleLineSeq: seq, amount: money(inclusive) },
+    extra: { salesOrderLineNo: lineNo, scheduleLineSeq, amount: money(inclusive) },
   });
   return result;
 }
@@ -490,8 +537,22 @@ async function reducePlannedLines(
   const plannedSum = planned.reduce((s, l) => s.plus(l.amount), ZERO);
   if (plannedSum.lt(reduction)) return null;
   if (totals.subtotal.lt(order.discountAmount) || totals.total.lte(0)) return null;
-  const billed = await billedOnCode(tx, scope, order.id, row.taxCodeId);
+  const billed = await billedOnCode(tx, scope, order.id, ctx.taxPeriodIds);
   if (billed.base.gt(newBase) || billed.tax.gt(newTax)) return null;
+
+  // The T&M budget is the only planned line; do not reprice the frozen NPR amounts of drafted/issued draw-downs.
+  // If an exact split is impossible, refuse the reduction rather than storing a live line with zero NPR.
+  const timeBudget =
+    order.billingMode === 'time_material'
+      ? planned.find((l) => l.trigger === 'time' && l.label === TIME_BUDGET_LABEL)
+      : undefined;
+  let nextBudgetNpr: Dec | undefined;
+  if (order.billingMode === 'time_material') {
+    if (!timeBudget || planned.length !== 1) return null;
+    const nextBudget = new Dec(timeBudget.amount).minus(reduction);
+    nextBudgetNpr = new Dec(timeBudget.amountNpr).plus(amendedNprDelta(order, totals.total));
+    if (nextBudget.isZero() ? !nextBudgetNpr.isZero() : nextBudgetNpr.lte(0)) return null;
+  }
 
   await writeOrder(ctx, totals, newBase, newTax);
   const touchedSeqs: number[] = [];
@@ -505,7 +566,11 @@ async function reducePlannedLines(
     const rest = amount.minus(take);
     const set = rest.isZero()
       ? { status: 'cancelled' as const }
-      : { amount: money(rest), amountNpr: money(nprOf(order, rest)), percent: null };
+      : {
+          amount: money(rest),
+          amountNpr: money(nextBudgetNpr ?? nprOf(order, rest)),
+          percent: null,
+        };
     const moved = await tx
       .update(billingScheduleLines)
       .set({ ...set, version: line.version + 1, updatedAt: ctx.deps.clock() })
@@ -618,6 +683,13 @@ async function audit(
   });
 }
 
+/** Delta between the old and new rounded order snapshots; the T&M budget absorbs this exact amount. */
+function amendedNprDelta(order: OrderRow, newTotal: Dec): Dec {
+  return amountNpr({ total: newTotal, currency: order.currency, fxRate: order.fxRate }).minus(
+    order.amountNpr,
+  );
+}
+
 /** A schedule line's NPR value at the order's rate (never below 0.01: the 0020 check wants it positive). */
 function nprOf(order: OrderRow, amount: Dec): Dec {
   return Dec.max(toNpr(amount, order.currency, order.fxRate), new Dec('0.01'));
@@ -628,7 +700,7 @@ async function billedOnCode(
   tx: DbTransaction,
   scope: TxScope,
   orderId: string,
-  taxCodeId: string,
+  taxPeriodIds: readonly string[],
 ): Promise<{ base: Dec; tax: Dec }> {
   const rows = await tx
     .select({ base: invoiceTaxSummary.base, tax: invoiceTaxSummary.tax })
@@ -648,7 +720,9 @@ async function billedOnCode(
         eq(invoices.salesOrderId, orderId),
         eq(invoices.kind, 'tax_invoice'),
         ne(invoices.status, 'discarded'),
-        eq(invoiceTaxSummary.taxCodeId, taxCodeId),
+        // A full credit releases the schedule line and restores the unbilled budget.
+        isNull(invoices.creditedInFullAt),
+        inArray(invoiceTaxSummary.taxCodeId, taxPeriodIds),
       ),
     );
   return rows.reduce((s, r) => ({ base: s.base.plus(r.base), tax: s.tax.plus(r.tax) }), {

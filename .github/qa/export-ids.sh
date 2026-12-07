@@ -94,3 +94,6 @@ need_file PORTAL_E2E_FOREIGN_CUSTOMER_STATE "$PWD/.dev/portal-foreign-customer.j
 need_file PORTAL_E2E_VENDOR_STATE "$PWD/.dev/portal-vendor.json"
 p5fid() { node -p "require('./.dev/p5-fixture-ids.json')['$1'] || ''"; }
 need BOS_E2E_P5_PROJECT_ID "$(p5fid projectId)"
+
+# C23 uses its own approved time; the milestone order stays available for P5.
+need BOS_E2E_C23_ORDER_ID "$(q "select id from app.sales_orders where number = 'SO-QA-C23'")"

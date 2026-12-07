@@ -12,6 +12,7 @@ import {
   publishVersionAction,
   saveDraftAction,
 } from './actions';
+import { workflowTypeLabel } from './labels';
 import WorkflowsPage from './page';
 import { WorkflowEditor } from './workflow-editor';
 
@@ -603,5 +604,68 @@ describe('the fact list (X-W02)', () => {
     answer(Response.json({ facts: {} }));
     renderToStaticMarkup(await WorkflowsPage());
     expect(paths()).not.toContain('/v1/admin/workflows/facts');
+  });
+});
+
+describe('the workflow list (X-W03)', () => {
+  const listed = {
+    id: group,
+    key: 'memo_review',
+    name: 'Memo review',
+    documentType: 'test_memo',
+    currentVersionId: group,
+    versions: [
+      {
+        ...version({ documentType: 'test_memo', steps: [], rules: [] }),
+        status: 'published',
+        publishedAt: '2026-12-01T00:00:00.000Z',
+      },
+    ],
+  };
+  function answer(facts: Response = Response.json({ facts: {} })) {
+    const respond = vi.mocked(apiFetch).getMockImplementation()!;
+    vi.mocked(apiFetch).mockImplementation((caller, path, init) => {
+      if (path === '/v1/admin/workflows') return Promise.resolve(Response.json([listed]));
+      if (path === '/v1/admin/workflows/facts') return Promise.resolve(facts.clone());
+      return respond(caller, path, init);
+    });
+  }
+
+  it('lists each workflow as a closed row with plain names and no technical keys', async () => {
+    answer();
+    const html = renderToStaticMarkup(await WorkflowsPage());
+    expect(html).toMatch(/<h1[^>]*>[^<]*Approval workflows/);
+    expect(html).toContain('<details');
+    expect(html).toContain('<summary');
+    expect(html).toContain('Memo review');
+    expect(html).toContain('In use: version 2');
+    const summary = html
+      .split('<summary')
+      .map((part) => part.slice(0, part.indexOf('</summary>')))
+      .find((part) => part.includes('Memo review'));
+    expect(summary).toContain(`>${workflowTypeLabel('test_memo')}<`);
+    expect(html).not.toContain('memo_review</span>');
+    expect(html).not.toContain('test_memo</span>');
+  });
+
+  it('gives Try it to whoever may read drafts and act on approvals', async () => {
+    held = new Set([
+      'approvals.definitions.read',
+      'approvals.definitions.publish',
+      'approvals.requests.read',
+      'approvals.requests.act',
+    ]);
+    answer(
+      Response.json({
+        facts: { test_memo: [{ key: 'amountNpr', label: 'Memo amount (NPR)', kind: 'money' }] },
+      }),
+    );
+    const html = renderToStaticMarkup(await WorkflowsPage());
+    expect(html).toContain('Try it');
+    expect(html).toContain('Memo amount (NPR)');
+    expect(vi.mocked(apiFetch).mock.calls.map(([, path]) => path)).toContain(
+      '/v1/admin/workflows/facts',
+    );
+    expect(html).not.toContain('Edit as a new draft');
   });
 });
