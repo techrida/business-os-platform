@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers';
 
 import {
-  developmentAccounts,
+  pickerAccounts,
   devSwitchReturnTo,
   localDevelopmentRequest,
   switchDevelopmentAccount,
@@ -15,7 +15,7 @@ const headers = { 'cache-control': 'no-store' };
 export async function GET(req: Request): Promise<Response> {
   if (!localDevelopmentRequest(req)) return new Response(null, { status: 404 });
   try {
-    return Response.json({ accounts: await developmentAccounts() }, { headers });
+    return Response.json({ accounts: await pickerAccounts() }, { headers });
   } catch {
     return Response.json(
       { error: 'Development account service unavailable' },

@@ -244,16 +244,17 @@ function mount(): () => void {
       });
       if (!response.ok) throw new Error('Unavailable');
       const data = (await response.json()) as {
-        accounts: { id: string; label: string; login: string }[];
+        accounts: { id: string; label: string; login: string; action: string }[];
       };
       const list = el('div', { class: 'rows' });
       for (const account of data.accounts) {
-        const form = el('form', { method: 'post', action: '/dev/api/accounts' });
+        const form = el('form', { method: 'post', action: account.action });
         const input = el('input', { type: 'hidden', name: 'account', value: account.id });
         const returnTo = el('input', { type: 'hidden', name: 'returnTo', value: '/' });
         const entry = button('action', account.label, { title: account.login });
         entry.type = 'submit';
-        form.append(input, returnTo, entry);
+        form.append(input, entry);
+        if (account.action === '/dev/api/accounts') form.append(returnTo);
         form.addEventListener('submit', () => {
           // Read at submit, not when the list was built: client navigation moves the page since.
           // The server checks it again (devSwitchReturnTo).
