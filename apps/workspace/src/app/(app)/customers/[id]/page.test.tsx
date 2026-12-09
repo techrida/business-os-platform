@@ -179,7 +179,7 @@ describe('customer detail logo', () => {
     const group = logoGroup(await renderHtml());
     expect(group).toContain(`--avatar-fill:${avatarColour(CUSTOMER)}`);
     expect(group).toContain(`src="${imagePath(LOGO)}"`);
-    expect(group).toContain('type="file"');
+    expect(group).toContain('aria-label="Replace picture"');
   });
 
   it('shows the initials, still seeded from the id, when the customer has no logo', async () => {
@@ -194,7 +194,8 @@ describe('customer detail logo', () => {
     const html = await renderHtml();
     const group = logoGroup(html);
     expect(group).toContain(`src="${imagePath(LOGO)}"`);
-    expect(group).not.toContain('type="file"');
+    expect(group).not.toContain('Replace picture');
+    expect(group).not.toContain('Upload picture');
     expect(html).not.toContain('Edit Details');
   });
 
@@ -202,7 +203,8 @@ describe('customer detail logo', () => {
     mocks.requireStaffSession.mockResolvedValue({ accessToken: 'tok', roles: [], userId: SALES });
     detail = customer({ logoDocumentId: LOGO, people: [] });
     const html = await renderHtml();
-    expect(logoGroup(html)).not.toContain('type="file"');
+    expect(logoGroup(html)).not.toContain('Replace picture');
+    expect(logoGroup(html)).not.toContain('Upload picture');
     expect(html).not.toContain('Edit Details');
   });
 });
