@@ -41,7 +41,13 @@ export default async function ProjectLayout({
       <Breadcrumb items={[{ label: 'Projects', href: '/projects' }, { label: project.code }]} />
       <PageHeader
         title={project.name}
-        status={<Badge tone={STATUS_TONE[project.status]}>{STATUS_LABEL[project.status]}</Badge>}
+        status={
+          <>
+            {' '}
+            <Badge tone={STATUS_TONE[project.status]}>{STATUS_LABEL[project.status]}</Badge>{' '}
+            {project.customerPartyId === null && <Badge>Internal</Badge>}{' '}
+          </>
+        }
         description={`${project.code} · Plan v${project.planVersion}`}
       />
       <ProjectTabs id={id} showBillingRates={showBillingRates} />

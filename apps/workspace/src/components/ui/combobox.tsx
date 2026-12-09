@@ -103,6 +103,8 @@ export interface ComboboxProps {
   addOption?: {
     onAdd: (text: string) => void;
     label?: (text: string) => string;
+    /** Also offer an add action before the user types. */
+    emptyLabel?: string;
     /** Offer the row even when an option has exactly the typed name (the typed name may still be a new record). */
     always?: boolean;
   };
@@ -214,13 +216,15 @@ export function Combobox({
     const add =
       addOption === undefined
         ? null
-        : addOptionFor(
-            list,
-            text,
-            addOption.label ?? ((t) => `Add "${t}"`),
-            addOption.always === true,
-            normalize,
-          );
+        : text.trim() === '' && addOption.emptyLabel !== undefined
+          ? { id: ADD_OPTION_ID, label: addOption.emptyLabel }
+          : addOptionFor(
+              list,
+              text,
+              addOption.label ?? ((t) => `Add "${t}"`),
+              addOption.always === true,
+              normalize,
+            );
     return add === null ? list : [...list, add];
   };
   const layout = useMemo(
@@ -279,7 +283,7 @@ export function Combobox({
     if (id === ADD_OPTION_ID) {
       const typed = (query ?? '').trim();
       close();
-      if (typed !== '') addOption?.onAdd(typed);
+      if (typed !== '' || addOption?.emptyLabel !== undefined) addOption?.onAdd(typed);
       return;
     }
     onChange(id);
