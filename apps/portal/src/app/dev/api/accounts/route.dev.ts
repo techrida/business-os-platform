@@ -32,6 +32,7 @@ export async function POST(req: Request): Promise<Response> {
     const { url, binding } = await beginLogin({
       prompt: 'login',
       returnTo: account.portalKind === 'vendor' ? '/vendor' : '/',
+      devAccountSwitch: true,
     });
     const callback = await authorizeDevelopmentAccount(id, url);
     (await cookies()).set(LOGIN_COOKIE, binding, {

@@ -779,6 +779,61 @@ describe('completeLogin: the idle rule (X-C06)', () => {
   });
 });
 
+describe('completeLogin: the dev account switch (X-C06, X-C07)', () => {
+  const devSwitch = { prompt: 'login', returnTo: '/', devAccountSwitch: true } as const;
+
+  it('allows a marked dev switch with dev tools enabled and keeps the OIDC binding checks', async () => {
+    vi.stubEnv('BOS_DEV_TOOLS', '1');
+    const login = await startLogin(devSwitch, { authTime: null, id_token: 'idt' });
+    const pending = pendingLogin(login.binding, login.state);
+    expect(pending).toMatchObject({ devAccountSwitch: true });
+    await expect(completeLogin(callbackFor(login.state), undefined)).rejects.toBeInstanceOf(
+      LoginBindingError,
+    );
+    expect(client.authorizationCodeGrant).not.toHaveBeenCalled();
+    await expect(login.finish()).resolves.toMatchObject({ sub: 'u' });
+    expect(client.authorizationCodeGrant).toHaveBeenCalledWith(config, expect.any(URL), {
+      pkceCodeVerifier: pending?.codeVerifier,
+      expectedState: login.state,
+      expectedNonce: pending?.nonce,
+      idTokenExpected: true,
+    });
+    expect(checkSignIn).not.toHaveBeenCalled();
+  });
+
+  it.each(['0', undefined])('does not mark a switch when dev tools are off (%s)', async (flag) => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('BOS_DEV_TOOLS', flag);
+    const login = await startLogin(devSwitch, { authTime: null });
+    const pending = pendingLogin(login.binding, login.state);
+    expect(pending).toBeDefined();
+    expect(pending).not.toHaveProperty('devAccountSwitch');
+    await expect(login.finish()).rejects.toBeInstanceOf(IdleSignInError);
+  });
+
+  it('does not honour a dev switch cookie after dev tools are disabled', async () => {
+    vi.stubEnv('BOS_DEV_TOOLS', '1');
+    const login = await startLogin(devSwitch, { authTime: null });
+    expect(pendingLogin(login.binding, login.state)).toMatchObject({ devAccountSwitch: true });
+    vi.stubEnv('BOS_DEV_TOOLS', '0');
+    await expect(login.finish()).rejects.toBeInstanceOf(IdleSignInError);
+  });
+
+  it('still requires fresh authentication for a normal sign-in with dev tools enabled', async () => {
+    vi.stubEnv('BOS_DEV_TOOLS', '1');
+    const login = await startLogin({ prompt: 'login', returnTo: '/' }, { authTime: null });
+    const pending = pendingLogin(login.binding, login.state);
+    expect(pending).toBeDefined();
+    expect(pending).not.toHaveProperty('devAccountSwitch');
+    await expect(login.finish()).rejects.toBeInstanceOf(IdleSignInError);
+
+    vi.mocked(checkSignIn).mockResolvedValue({ result: 'stale' });
+    const stale = await startLogin({ returnTo: '/' }, { authTime: NOW, id_token: 'idt' });
+    await expect(stale.finish()).rejects.toBeInstanceOf(IdleSignInError);
+    expect(checkSignIn).toHaveBeenCalled();
+  });
+});
+
 // A one-time code alone moves auth_time, so the API reads when the ZITADEL session's first factor was checked.
 describe('completeLogin: the password check (X-C06)', () => {
   const fresh = { returnTo: '/', prompt: 'login', maxAge: 0, freshSignIn: true } as const;
