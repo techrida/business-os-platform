@@ -19,18 +19,17 @@ import {
   updateWarehouseLocation,
 } from '@/lib/api-warehouses';
 
-import { describeError } from '../../admin-errors';
-import { fail, ok, type ActionState } from '../../action-state';
-import { keyOf } from '../../company-accounts/idempotency';
-import { requireSection } from '../../guard';
+import { describeError } from '../../settings/admin-errors';
+import { fail, ok, type ActionState } from '../../settings/action-state';
+import { keyOf } from '../../settings/company-accounts/idempotency';
+import { requireWarehouseAccess } from './guard';
 import { DUPLICATE_LOCATION_CODE, DUPLICATE_WAREHOUSE_CODE } from './copy';
 
-// Server Actions for Settings > Warehouses. The section permission (inventory.warehouse.manage) is re-checked on
+// Server Actions for Inventory > Warehouses. The section permission (inventory.warehouse.manage) is re-checked on
 // every action because each one is its own request, apart from the page that rendered the form. Warehouses and
 // locations are retired, never deleted.
 
-const PATH = '/settings/inventory/warehouses';
-const SECTION = 'inventory-warehouses';
+const PATH = '/inventory/warehouses';
 
 const text = (formData: FormData, name: string): string => {
   const value = formData.get(name);
@@ -150,7 +149,7 @@ export async function createWarehouseAction(
   _previous: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const session = await requireSection(SECTION);
+  const session = await requireWarehouseAccess(PATH);
   const address = addressFields(formData);
   const fields = { code: text(formData, 'code'), name: text(formData, 'name'), ...address };
   const isDefault = formData.get('isDefault') === 'on';
@@ -178,7 +177,7 @@ export async function updateWarehouseAction(
   _previous: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const session = await requireSection(SECTION);
+  const session = await requireWarehouseAccess(PATH);
   const address = addressFields(formData);
   const fields = { name: text(formData, 'name'), ...address };
   const id = Id.safeParse(text(formData, 'id'));
@@ -207,7 +206,7 @@ export async function retireWarehouseAction(
   expectedVersion: number,
   idempotencyKey?: string,
 ): Promise<ActionState> {
-  const session = await requireSection(SECTION);
+  const session = await requireWarehouseAccess(PATH);
   const parsed = Id.safeParse(id);
   if (!parsed.success) return fail('That warehouse could not be found. Reload the page.');
   try {
@@ -228,7 +227,7 @@ export async function createLocationAction(
   _previous: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const session = await requireSection(SECTION);
+  const session = await requireWarehouseAccess(PATH);
   const fields = { code: text(formData, 'code'), name: text(formData, 'name') };
   const warehouseId = Id.safeParse(text(formData, 'warehouseId'));
   if (!warehouseId.success)
@@ -258,7 +257,7 @@ export async function updateLocationAction(
   _previous: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const session = await requireSection(SECTION);
+  const session = await requireWarehouseAccess(PATH);
   const fields = { name: text(formData, 'name') };
   const warehouseId = Id.safeParse(text(formData, 'warehouseId'));
   const locationId = Id.safeParse(text(formData, 'locationId'));
@@ -295,7 +294,7 @@ export async function changeLocationStatusAction(
   expectedVersion: number,
   idempotencyKey?: string,
 ): Promise<ActionState> {
-  const session = await requireSection(SECTION);
+  const session = await requireWarehouseAccess(PATH);
   const ids = z.tuple([Id, Id]).safeParse([warehouseId, locationId]);
   if (!ids.success) return fail('That location could not be found. Reload the page.');
   try {

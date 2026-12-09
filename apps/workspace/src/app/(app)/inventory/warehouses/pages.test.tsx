@@ -10,13 +10,13 @@ vi.mock('next/navigation', () => ({
   },
   redirect: vi.fn(),
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
-  usePathname: () => '/settings/inventory/warehouses',
+  usePathname: () => '/inventory/warehouses',
   useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 const session = { accessToken: 'tok', orgKind: 'staff', roles: ['founder'] };
-const guard = vi.hoisted(() => ({ requireSection: vi.fn() }));
-vi.mock('../../guard', () => guard);
+const guard = vi.hoisted(() => ({ requireWarehouseAccess: vi.fn() }));
+vi.mock('./guard', () => guard);
 const api = vi.hoisted(() => ({ listWarehouses: vi.fn(), getWarehouse: vi.fn() }));
 vi.mock('@/lib/api-warehouses', () => api);
 vi.mock('@/lib/live-permissions', () => ({
@@ -25,7 +25,7 @@ vi.mock('@/lib/live-permissions', () => ({
 vi.mock('@/lib/registry/assemble', () => ({
   visibleTabs: () => [
     { id: 'supply.items', label: 'Items', href: '/inventory/items' },
-    { id: 'supply.items.warehouses', label: 'Warehouses', href: '/settings/inventory/warehouses' },
+    { id: 'supply.items.warehouses', label: 'Warehouses', href: '/inventory/warehouses' },
   ],
 }));
 vi.mock('./actions', () => ({
@@ -64,18 +64,18 @@ const MAIN = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  guard.requireSection.mockResolvedValue(session);
+  guard.requireWarehouseAccess.mockResolvedValue(session);
 });
 
-describe('warehouse settings pages', () => {
+describe('warehouse inventory pages', () => {
   it('lists warehouses with the default badge and the Items tabs, and shows the empty state', async () => {
     api.listWarehouses.mockResolvedValue([MAIN]);
     const html = renderToStaticMarkup(await WarehousesPage());
-    expect(guard.requireSection).toHaveBeenCalledWith('inventory-warehouses');
+    expect(guard.requireWarehouseAccess).toHaveBeenCalledWith('/inventory/warehouses');
     for (const text of ['Warehouses', 'Add warehouse', 'MAIN', 'Default', 'Street 1, Kathmandu']) {
       expect(html).toContain(text);
     }
-    expect(html).toContain(`href="/settings/inventory/warehouses/${ID}"`);
+    expect(html).toContain(`href="/inventory/warehouses/${ID}"`);
     const nav = /<nav[^>]*aria-label="Items"[^>]*>([\s\S]*?)<\/nav>/.exec(html);
     expect(nav?.[1]).toContain('Items');
     expect(nav?.[1]).toContain('Warehouses');

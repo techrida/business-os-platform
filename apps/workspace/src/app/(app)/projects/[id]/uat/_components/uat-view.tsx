@@ -455,6 +455,7 @@ export function UatView(props: Props) {
     <div className={styles.stack}>
       <PageHeader
         headingLevel={2}
+        floatingActions
         title="UAT packages"
         description="Prepare acceptance tests, review customer decisions and resolve observations."
         actions={sessions.length > 0 ? create : null}

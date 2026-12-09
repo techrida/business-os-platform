@@ -19,10 +19,7 @@ export function SettingsSidebar({ groups }: { groups: readonly SettingsGroup[] }
   if (groups.length === 0) return null;
   return (
     <nav aria-label="Settings" className={styles.sidebar}>
-      <p id="settings-sections-label" className={styles.groupLabel}>
-        Sections
-      </p>
-      <ul aria-labelledby="settings-sections-label" className={styles.items}>
+      <ul className={styles.items}>
         {groups.map((group) => {
           const href = group.sections[0]?.href ?? group.href;
           return (

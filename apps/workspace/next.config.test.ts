@@ -15,6 +15,14 @@ const scriptSrc = (policy: string) =>
   policy.split('; ').find((directive) => directive.startsWith('script-src'));
 
 describe('workspace next.config', () => {
+  it('redirects legacy warehouse list and detail URLs into Inventory', async () => {
+    expect(await nextConfig.redirects!()).toContainEqual({
+      source: '/settings/inventory/warehouses/:path*',
+      destination: '/inventory/warehouses/:path*',
+      permanent: false,
+    });
+  });
+
   it('serves images as they are, without the server-side image library', () => {
     expect(nextConfig.images?.unoptimized).toBe(true);
   });

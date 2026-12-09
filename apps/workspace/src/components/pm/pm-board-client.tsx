@@ -254,6 +254,7 @@ export function PmBoardClient({ initialData: data, initialQuery }: Props) {
       <PageHeader
         title="Board"
         headingLevel={2}
+        floatingActions
         actions={
           <Tooltip content={canCreate ? null : createReason}>
             <span className={styles.action} tabIndex={canCreate ? undefined : 0}>

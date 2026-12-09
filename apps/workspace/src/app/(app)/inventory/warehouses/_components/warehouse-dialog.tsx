@@ -12,8 +12,8 @@ import { Field, Input, Textarea } from '@/components/ui/field';
 import { toast } from '@/components/ui/toast';
 import { Tooltip } from '@/components/ui/tooltip';
 
-import { IDLE, type ActionState } from '../../../action-state';
-import { FormStatus } from '../../../ui';
+import { IDLE, type ActionState } from '../../../settings/action-state';
+import { FormStatus } from '../../../settings/ui';
 import { createWarehouseAction, retireWarehouseAction, updateWarehouseAction } from '../actions';
 import {
   ADDRESS_CITY_MAX,

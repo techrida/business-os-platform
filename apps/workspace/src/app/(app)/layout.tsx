@@ -58,7 +58,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           permissions={permissionsFrom(me, session.roles)}
         />
         <ShellMain>
-          <Header roles={session.roles} name={displayName} />
+          <Header />
           <NumberSystemProvider value={numberSystems}>{children}</NumberSystemProvider>
         </ShellMain>
       </ShellCountsProvider>

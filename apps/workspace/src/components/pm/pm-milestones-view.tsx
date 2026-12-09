@@ -615,6 +615,7 @@ export function PmMilestonesView(props: Props) {
       <PageHeader
         title="Milestones"
         headingLevel={2}
+        floatingActions
         actions={
           <Action reason={reason} onClick={() => setEditor('new')}>
             + New milestone
