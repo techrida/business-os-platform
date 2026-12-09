@@ -7,6 +7,7 @@ import {
   developmentAccounts,
   devSwitchReturnTo,
   localDevelopmentRequest,
+  pickerAccounts,
   switchDevelopmentAccount,
 } from './accounts.server';
 beforeEach(() => {
@@ -79,6 +80,29 @@ describe('development identity boundary', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     vi.stubEnv('NODE_ENV', 'production');
     await expect(developmentAccounts()).rejects.toThrow('Development only');
+  });
+
+  it('uses the portal form for external organizations and the workspace form for staff', async () => {
+    vi.stubEnv('ZITADEL_CUSTOMER_ORG_ID', 'org-c');
+    vi.stubEnv('ZITADEL_VENDOR_ORG_ID', 'org-v');
+    vi.stubEnv('PORTAL_PUBLIC_URL', 'https://portal.bos.test');
+    const result = ['org-c', 'org-v', 'org-staff'].map((owner, i) => ({
+      userId: String(i + 1),
+      username: 'user' + i,
+      preferredLoginName: 'user' + i,
+      human: {},
+      state: 'USER_STATE_ACTIVE',
+      details: { resourceOwner: owner },
+    }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(Response.json({ result }))),
+    );
+    expect((await pickerAccounts()).map(({ action }) => action)).toEqual([
+      'https://portal.bos.test/dev/api/accounts',
+      'https://portal.bos.test/dev/api/accounts',
+      '/dev/api/accounts',
+    ]);
   });
 
   it('rejects missing origin and cross-site fetches', () => {

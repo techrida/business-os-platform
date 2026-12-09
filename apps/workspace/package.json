@@ -21,6 +21,7 @@
     "@atlaskit/pragmatic-drag-and-drop-hitbox": "catalog:",
     "@bos/contracts": "workspace:*",
     "@bos/bff-core": "workspace:*",
+    "@bos/dev-accounts": "workspace:*",
     "@bos/locale": "workspace:*",
     "@bos/pdf-viewer": "workspace:*",
     "@bos/pm-core": "workspace:*",

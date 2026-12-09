@@ -43,8 +43,11 @@ if (cookieNamespace !== undefined && !/^[a-z][a-z0-9-]{0,31}$/.test(cookieNamesp
   throw new Error('Invalid BOS_DEV_COOKIE_NAMESPACE');
 }
 
+const devTools = isDev || process.env.BOS_BUILD_PROFILE === 'dev';
 const nextConfig: NextConfig = {
+  pageExtensions: devTools ? ['dev.ts', 'tsx', 'ts'] : ['tsx', 'ts'],
   env: {
+    BOS_DEV_TOOLS: devTools ? '1' : '0',
     BOS_PORTAL_COOKIE_PREFIX: cookieNamespace
       ? `__Host-bos_${cookieNamespace}_portal`
       : '__Host-bos_portal',
@@ -60,7 +63,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
 
   // @bos/pdf-viewer ships TypeScript source and a CSS file (no dist build), so Next compiles it.
-  transpilePackages: ['@bos/bff-core', '@bos/pdf-viewer'],
+  transpilePackages: ['@bos/bff-core', '@bos/pdf-viewer', '@bos/dev-accounts'],
 
   // `next build` type-checks only the app. The full tsconfig.json also covers e2e/ and the
   // test configs; the e2e specs import apps/workspace/e2e helpers, whose dependencies the

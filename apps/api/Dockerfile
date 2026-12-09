@@ -28,6 +28,7 @@ COPY apps/workspace/package.json apps/workspace/package.json
 COPY apps/portal/package.json apps/portal/package.json
 COPY packages/contracts/package.json packages/contracts/package.json
 COPY packages/db/package.json packages/db/package.json
+COPY packages/dev-accounts/package.json packages/dev-accounts/package.json
 COPY packages/locale/package.json packages/locale/package.json
 COPY packages/money-rules/package.json packages/money-rules/package.json
 COPY packages/people-rules/package.json packages/people-rules/package.json

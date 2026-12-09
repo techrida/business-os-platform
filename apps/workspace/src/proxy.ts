@@ -12,9 +12,12 @@ import { REQUESTED_PATH_HEADER, requestedPath } from '@/lib/requested-path';
  */
 export function proxy(request: NextRequest): NextResponse {
   const nonce = newNonce();
+  const portalFormOrigin =
+    process.env.BOS_DEV_TOOLS === '1' ? issuerOriginOf(process.env.PORTAL_PUBLIC_URL) : null;
   const policy = buildContentSecurityPolicy({
     nonce,
     issuerOrigin: issuerOriginOf(process.env.OIDC_ISSUER),
+    portalFormOrigin,
     dev: process.env.NODE_ENV === 'development',
     frameAncestors: "'none'",
   });
