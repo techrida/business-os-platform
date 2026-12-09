@@ -1,0 +1,52 @@
+--- a/apps/login/src/lib/actions/loginname.test.ts
++++ b/apps/login/src/lib/actions/loginname.test.ts
+@@ -233,6 +233,49 @@
+     });
+   });
+
++  describe("Email entry with an organization suffix", () => {
++    const user = {
++      userId: "user123",
++      preferredLoginName: "user@example.com",
++      details: { resourceOwner: "org123" },
++      type: { case: "human", value: { email: { email: "user@example.com", isVerified: true } } },
++      state: UserState.ACTIVE,
++    };
++
++    test.each([
++      [AuthenticationMethodType.PASSKEY, "/passkey?"],
++      [AuthenticationMethodType.PASSWORD, "/password?"],
++    ])("routes the entered full login name using its available primary method", async (method, route) => {
++      mockGetLoginSettings.mockResolvedValue({
++        allowLocalAuthentication: true,
++        passkeysType: PasskeysType.ALLOWED,
++        ignoreUnknownUsernames: true,
++        disableLoginWithEmail: true,
++        disableLoginWithPhone: true,
++      });
++      // A suffix attached twice cannot match the canonical login name.
++      mockSearchUsers.mockImplementation(async ({ suffix }: { suffix?: string }) => ({
++        result: suffix ? [] : [user],
++      }));
++      mockListAuthenticationMethodTypes.mockResolvedValue({ authMethodTypes: [method] });
++
++      const result = await sendLoginname({
++        loginName: "user@example.com",
++        suffix: "example.com",
++        organization: "org123",
++        requestId: "req123",
++      });
++
++      expect(mockSearchUsers).toHaveBeenCalledWith(
++        expect.objectContaining({ searchValue: "user@example.com", suffix: undefined }),
++      );
++      expect(mockListAuthenticationMethodTypes).toHaveBeenCalledWith(expect.objectContaining({ userId: "user123" }));
++      expect(result).toEqual({ redirect: expect.stringContaining(route) });
++      expect((result as { redirect: string }).redirect).toContain("requestId=req123");
++      expect(mockCreateSessionAndUpdateCookie).not.toHaveBeenCalled();
++    });
++  });
++
+   describe("Single user found - authentication method handling", () => {
+     const mockUser = {
+       userId: "user123",

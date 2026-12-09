@@ -88,6 +88,7 @@ export default async function WorkflowsPage() {
   const session = await requireSection('workflows');
   const can = await getPermissionCheck(session);
   const canEdit = can('approvals.definitions.write');
+  const canSetPolicy = can('admin.settings.write');
   const canPublish = can('approvals.definitions.publish');
   const canGroups = can('approvals.groups.write');
   const canDelegations = can('approvals.delegations.write');
@@ -108,6 +109,7 @@ export default async function WorkflowsPage() {
     delegationPeople,
     directoryNames,
     timing,
+    policy,
     savedSla,
     factList,
   ] = await Promise.all([
@@ -125,6 +127,7 @@ export default async function WorkflowsPage() {
     ),
     userNames(session),
     canEdit ? loadFields(session, ['approvals.sla_defaults']) : Promise.resolve(NOT_GRANTED),
+    granted(canSetPolicy, () => loadFields(session, ['approvals.enforce_same_person_block'])),
     // Its own route: workflow editors may read these times without the settings admin permission.
     granted(canEdit, () =>
       section('view the default reminder times', () => getApprovalSlaDefaults(session)),
@@ -187,6 +190,10 @@ export default async function WorkflowsPage() {
 
   const groupKeys = groups.ok ? groups.data.map((g) => g.key) : [];
   const documentTypes = workflows.ok ? [...new Set(workflows.data.map((w) => w.documentType))] : [];
+  const timingFields = timing.ok
+    ? timing.data.map((field) => ({ ...field, label: 'Default timing' }))
+    : [];
+  const policyFields = policy.ok ? policy.data : [];
 
   return (
     <Page className={adminStyles.page}>
@@ -197,35 +204,42 @@ export default async function WorkflowsPage() {
       />
 
       <nav aria-label="On this page" className={styles.jump}>
+        {canSetPolicy ? <a href="#approval-policy">Approval policy</a> : null}
         {canEdit ? <a href="#timing">Reminder times</a> : null}
         <a href="#workflows">Workflows</a>
         {canGroups ? <a href="#groups">Approval groups</a> : null}
         {canDelegations ? <a href="#delegations">Delegations</a> : null}
       </nav>
 
-      {/* ---- default reminder and escalation times -------------------------------------------- */}
-      {canEdit ? (
-        <div id="timing" className={styles.section}>
-          {timing.ok ? (
-            (() => {
-              const timingFields = timing.data.map((field) => ({
-                ...field,
-                label: 'Default timing',
-              }));
-              return (
-                <SettingsForm section="workflows" fields={timingFields}>
-                  <SettingCard
-                    title="Default reminder and escalation times"
-                    description="Used by a workflow that does not set its own times."
-                    fields={timingFields}
-                  />
-                </SettingsForm>
-              );
-            })()
-          ) : (
-            <SectionError message={timing.message} />
-          )}
-        </div>
+      {canSetPolicy || canEdit ? (
+        <SettingsForm section="workflows" fields={[...policyFields, ...timingFields]}>
+          {canSetPolicy ? (
+            <div id="approval-policy" className={styles.section}>
+              {policy.ok ? (
+                <SettingCard
+                  title="Approval policy"
+                  description="Applies to approval workflows in every company in this organization."
+                  fields={policyFields}
+                />
+              ) : (
+                <SectionError message={policy.message} />
+              )}
+            </div>
+          ) : null}
+          {canEdit ? (
+            <div id="timing" className={styles.section}>
+              {timing.ok ? (
+                <SettingCard
+                  title="Default reminder and escalation times"
+                  description="Used by a workflow that does not set its own times."
+                  fields={timingFields}
+                />
+              ) : (
+                <SectionError message={timing.message} />
+              )}
+            </div>
+          ) : null}
+        </SettingsForm>
       ) : null}
 
       {/* ---- workflows ------------------------------------------------------------------------- */}

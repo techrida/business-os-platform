@@ -1,0 +1,15 @@
+--- a/apps/login/src/lib/actions/loginname.ts
++++ b/apps/login/src/lib/actions/loginname.ts
+@@ -47,6 +47,11 @@
+   // here, so the lookup, the session and every redirect use the same value. Characters inside are kept. A name of
+   // only whitespace is looked up as sent, never as an empty search.
+   const trimmed = input.loginName.trim();
+-  const command = { ...input, loginName: trimmed === "" ? input.loginName : trimmed };
++  const loginName = trimmed === "" ? input.loginName : trimmed;
++  // The email-entry field can show an organization suffix. A person pasting their
++  // full login name must be looked up exactly as when picking that account.
++  const suffix =
++    input.suffix && loginName.toLowerCase().endsWith(`@${input.suffix.toLowerCase()}`) ? undefined : input.suffix;
++  const command = { ...input, loginName, suffix };
+   const _headers = await headers();
+   const { serviceConfig } = getServiceConfig(_headers);

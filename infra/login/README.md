@@ -4,7 +4,7 @@ This image builds ZITADEL Login V2 v4.20.8 with the Business OS shell and form s
 
 ## Sign-in name
 
-The login name step trims spaces, tabs and line breaks around what was typed or pasted before it looks the user up, so a copied address with a trailing space still signs in. Characters inside the name are kept, and the password is never trimmed. `patches/loginname.patch` holds the change and `patches/loginname-tests.patch` its tests.
+The login name step trims spaces, tabs and line breaks around what was typed or pasted before it looks the user up, so a copied address with a trailing space still signs in. Characters inside the name are kept, and the password is never trimmed. `patches/loginname.patch` holds the change and `patches/loginname-tests.patch` its tests. When an organization suffix is displayed, pasting a complete login name ending in that suffix no longer appends it twice; the existing method lookup can continue directly to a passkey or password as appropriate. The change preserves the request context and unknown-user privacy policy. See `patches/passkey-email.patch` and `patches/passkey-email-tests.patch`.
 
 ## No access
 
