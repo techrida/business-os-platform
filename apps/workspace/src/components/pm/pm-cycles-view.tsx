@@ -238,6 +238,7 @@ export function PmCyclesView({
       <PageHeader
         title="Cycles"
         headingLevel={2}
+        floatingActions
         actions={
           <CycleButton
             primary

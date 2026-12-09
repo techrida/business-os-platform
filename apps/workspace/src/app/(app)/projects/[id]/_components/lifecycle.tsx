@@ -1,4 +1,6 @@
 'use client';
+
+import { FloatingActionBar } from '@/components/ui/floating-action-bar';
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -114,7 +116,7 @@ export function Lifecycle({
   }
   return (
     <div className={styles.stack}>
-      <div className={styles.actions}>
+      <FloatingActionBar className={styles.actions}>
         {actions.map((item) =>
           item.path === 'activate' ? (
             <HeaderAction
@@ -134,7 +136,7 @@ export function Lifecycle({
         {allowed('completed', permissions.close) && (
           <LinkButton href={`/projects/${project.id}/closure`}>Complete Project</LinkButton>
         )}
-      </div>
+      </FloatingActionBar>
       {action &&
         (action.reason ? (
           <Dialog

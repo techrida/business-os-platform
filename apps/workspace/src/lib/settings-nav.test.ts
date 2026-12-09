@@ -58,6 +58,16 @@ describe('SETTINGS_GROUPS', () => {
     ]);
   });
 
+  it('keeps only categories and rules in inventory settings', () => {
+    expect(settingsGroup('inventory').sections.map((section) => section.label)).toEqual([
+      'Item categories',
+      'Stock rules',
+    ]);
+    expect(
+      firstAllowedInGroup('inventory', (permission) => permission === 'inventory.warehouse.manage'),
+    ).toBeUndefined();
+  });
+
   it('places every ready leaf in exactly one section with unique ids, labels and non-colliding hrefs', () => {
     const groupIds = SETTINGS_GROUPS.map((g) => g.id);
     const groupHrefs = SETTINGS_GROUPS.map((g) => g.href);

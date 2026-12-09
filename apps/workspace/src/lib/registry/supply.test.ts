@@ -151,7 +151,7 @@ describe('Supply registry (S00)', () => {
         'supply.items.warehouses',
         'supply.items',
         'Warehouses',
-        '/settings/inventory/warehouses',
+        '/inventory/warehouses',
         20,
         'inventory.warehouse.manage',
         true,
@@ -161,19 +161,8 @@ describe('Supply registry (S00)', () => {
     for (const t of SUPPLY_NAV_TABS) expect(entries.has(t.entry), t.id).toBe(true);
   });
 
-  it('declares the three inventory settings sections', () => {
+  it('declares the two inventory settings sections', () => {
     expect(SUPPLY_SETTINGS).toEqual([
-      {
-        id: 'inventory-warehouses',
-        label: 'Warehouses',
-        href: '/settings/inventory/warehouses',
-        icon: 'building',
-        description: 'Warehouses and the locations inside them.',
-        permission: 'inventory.warehouse.manage',
-        ready: true,
-        group: 'inventory',
-        order: 10,
-      },
       {
         id: 'inventory-categories',
         label: 'Item categories',

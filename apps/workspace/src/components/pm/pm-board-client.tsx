@@ -254,6 +254,7 @@ export function PmBoardClient({ initialData: data, initialQuery }: Props) {
       <PageHeader
         title="Board"
         headingLevel={2}
+        floatingActions
         actions={
           <PmFilterBar
             {...data}

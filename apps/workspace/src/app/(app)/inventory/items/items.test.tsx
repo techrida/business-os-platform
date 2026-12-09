@@ -33,7 +33,7 @@ vi.mock('@/lib/registry/assemble', async (original) => ({
   ...(await original<typeof import('@/lib/registry/assemble')>()),
   visibleTabs: () => [
     { id: 'supply.items.items', label: 'Items', href: '/inventory/items' },
-    { id: 'supply.items.warehouses', label: 'Warehouses', href: '/settings/inventory/warehouses' },
+    { id: 'supply.items.warehouses', label: 'Warehouses', href: '/inventory/warehouses' },
   ],
 }));
 const api = vi.hoisted(() => ({
@@ -120,7 +120,7 @@ describe('the item pages', () => {
     expect(text).toContain('Items');
     expect(text).toContain('New item');
     expect(html).toContain('aria-label="Items"');
-    expect(html).toContain('href="/settings/inventory/warehouses"');
+    expect(html).toContain('href="/inventory/warehouses"');
     expect(text).toContain('LAP-01');
     expect(text).toContain('Stock item');
     expect(text).toContain(visible(money('1200.00', 'NPR')));

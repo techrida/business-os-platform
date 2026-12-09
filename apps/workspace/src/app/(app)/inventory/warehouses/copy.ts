@@ -1,4 +1,4 @@
-// Texts and limits of Settings > Warehouses (unit S21).
+// Texts and limits of Inventory > Warehouses (unit S21).
 export const WAREHOUSE_CODE_MAX = 20;
 export const WAREHOUSE_NAME_MAX = 120;
 export const ADDRESS_LINE_MAX = 500;
