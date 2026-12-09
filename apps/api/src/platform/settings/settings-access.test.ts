@@ -12,5 +12,6 @@ describe('settingEditors for the Finance keys (F00)', () => {
     expect(settingEditors('payables.bank_file_format_confirmed')).toEqual(FINANCE_SETTINGS_EDITORS);
     expect(settingEditors('tax.vat_filing_enabled')).toEqual(FINANCE_SETTINGS_EDITORS);
     expect(settingEditors('currency.enabled')).toEqual(ADMIN_SETTINGS_EDITORS);
+    expect(settingEditors('approvals.enforce_same_person_block')).toEqual(ADMIN_SETTINGS_EDITORS);
   });
 });

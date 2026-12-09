@@ -24,6 +24,7 @@ import {
   PROJECT_BUDGET_DOCUMENT_TYPE,
   PROJECT_BUDGET_WORKFLOW_SPEC,
 } from '../access-settings/access-catalogue';
+import { SettingsService } from '../../platform/settings/settings.service';
 import { ApprovalsService } from '../approvals/requests.service';
 import { BudgetsService } from './budgets.service';
 import { projectPgError } from './pg-errors';
@@ -558,5 +559,115 @@ describe('B5 revisions', () => {
       ),
     ).toMatchObject({ status: 409, code: 'budget_out_of_date' });
     expect((await budgetRow(first.id))?.status).toBe('rejected');
+  });
+});
+
+describe('small-team project budget approval', () => {
+  it('uses a Founder when Management is absent while keeping default SoD for the budget author', async () => {
+    const savedManagement = roles.management ?? [];
+    roles.management = [];
+    try {
+      f.as('founder');
+      const project = await f.lifecycle.createManual(
+        {
+          name: 'Operations-managed project',
+          type: 'software',
+          reason: 'Internal project',
+          projectManagerUserId: f.users.operations_head,
+        },
+        randomUUID(),
+      );
+      f.as('operations_head');
+      await f.lifecycle.markPlanned(project.id, { expectedVersion: project.version });
+      const budget = await service.create(project.id, {
+        kind: 'baseline',
+        budget: nprDraft('1000.00'),
+      });
+      await service.submit(budget.id, { expectedVersion: budget.version }, randomUUID());
+      const request = await requestOf(budget.id);
+      expect(request.status).toBe('pending');
+      expect(request.sod_user_ids).toContain(f.users.operations_head);
+      tokenRoles = ['operations_head'];
+      expect(
+        await refusal(
+          approvals.act(
+            request.id,
+            { action: 'approve', expectedVersion: request.version },
+            randomUUID(),
+          ),
+        ),
+      ).toMatchObject({ status: 404 }); // Operations has no approval assignment or act grant.
+      expect((await decide(budget.id, 'approve', 'founder')).status).toBe('approved');
+      f.as('operations_head');
+      expect(
+        (
+          await f.lifecycle.activate(project.id, {
+            expectedVersion: (await f.readProject(project.id)).version,
+          })
+        ).status,
+      ).toBe('active');
+    } finally {
+      roles.management = savedManagement;
+    }
+  });
+
+  it.each([false, true])('activates a project in a small team (sole Founder: %s)', async (sole) => {
+    const settings = new SettingsService(f.db);
+    const absent = Object.entries(f.users)
+      .filter(([person]) => person !== 'founder' && (sole || person !== 'operations_head'))
+      .map(([, id]) => id);
+    const savedManagement = roles.management ?? [];
+    // Real membership/presence rows are used for the R-66 sole-Founder exception.
+    await f.systemTx(async (tx) => {
+      for (const id of absent) {
+        await tx.execute(sql`UPDATE app.users SET status = 'inactive' WHERE id = ${id}`);
+      }
+      await settings.set(tx, 'approvals.enforce_same_person_block', sole);
+    });
+    roles.management = [];
+    try {
+      f.as('founder');
+      const project = await f.lifecycle.createManual(
+        {
+          name: 'Small team project',
+          type: 'software',
+          reason: 'Internal project',
+          projectManagerUserId: f.users.founder,
+        },
+        randomUUID(),
+      );
+      await f.lifecycle.markPlanned(project.id, { expectedVersion: project.version });
+      const budget = await service.create(project.id, {
+        kind: 'baseline',
+        budget: nprDraft('1000.00'),
+      });
+      await service.submit(budget.id, { expectedVersion: budget.version }, randomUUID());
+      const request = await requestOf(budget.id);
+      expect(request.status).toBe('pending');
+      expect((await decide(budget.id, 'approve', 'founder')).status).toBe('approved');
+      f.as('founder');
+      expect(
+        (
+          await f.lifecycle.activate(project.id, {
+            expectedVersion: (await f.readProject(project.id)).version,
+          })
+        ).status,
+      ).toBe('active');
+      if (!sole) {
+        const result = await ownerPool.query<{ meta: unknown }>(
+          "SELECT meta FROM audit.audit_events WHERE entity_id = $1 AND action = 'approvals.approve'",
+          [request.id],
+        );
+        expect(result.rows[0]?.meta).toMatchObject({ samePersonApprovalOverride: true });
+      }
+    } finally {
+      roles.management = savedManagement;
+      await f.systemTx(async (tx) => {
+        for (const id of absent) {
+          await tx.execute(sql`UPDATE app.users SET status = 'active' WHERE id = ${id}`);
+        }
+        await settings.set(tx, 'approvals.enforce_same_person_block', true);
+      });
+    }
   });
 });
