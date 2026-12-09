@@ -1,50 +1,52 @@
 'use client';
 
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from 'react';
+import { createContext, useContext, useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
-const subscribeNoop = () => () => {};
-const getClientHydrated = () => true;
-const getServerHydrated = () => false;
+// Constant boolean context: never holds React state so mounting the Header slot never triggers a
+// parent state update above a hydrating streamed Suspense page segment.
+const BreadcrumbShellContext = createContext(false);
 
-const BreadcrumbContext = createContext<{
-  target: HTMLDivElement | null;
-  setTarget: (target: HTMLDivElement | null) => void;
-} | null>(null);
+let activeSlot: HTMLDivElement | null = null;
+const slotListeners = new Set<() => void>();
+
+function setActiveSlot(node: HTMLDivElement | null) {
+  if (activeSlot === node) return;
+  activeSlot = node;
+  for (const listener of slotListeners) listener();
+}
+
+function subscribeSlot(listener: () => void) {
+  slotListeners.add(listener);
+  return () => {
+    slotListeners.delete(listener);
+  };
+}
+
+function getClientSlot() {
+  return activeSlot;
+}
+
+function getServerSlot() {
+  return null;
+}
 
 export function BreadcrumbProvider({ children }: { children: ReactNode }) {
-  const [target, setTarget] = useState<HTMLDivElement | null>(null);
-  return (
-    <BreadcrumbContext.Provider value={{ target, setTarget }}>
-      {children}
-    </BreadcrumbContext.Provider>
-  );
+  return <BreadcrumbShellContext.Provider value={true}>{children}</BreadcrumbShellContext.Provider>;
 }
 
 export function BreadcrumbSlot() {
-  const context = useContext(BreadcrumbContext);
-  return <div data-breadcrumb-slot ref={context?.setTarget} />;
+  return <div data-breadcrumb-slot ref={setActiveSlot} />;
 }
 
 /** Outside the workspace shell (standalone pages/tests), keep the trail in its original place. */
 export function BreadcrumbPortal({ children }: { children: ReactNode }) {
-  const context = useContext(BreadcrumbContext);
-  // Defer portal output until after hydration: the Header sibling can mount and populate
-  // `context.target` before a streamed page segment finishes hydrating, which would otherwise
-  // mismatch SSR's `null` return and force React to discard the streamed tree.
-  const hydrated = useSyncExternalStore(subscribeNoop, getClientHydrated, getServerHydrated);
-  const target = hydrated ? (context?.target ?? null) : null;
+  const inShell = useContext(BreadcrumbShellContext);
+  const target = useSyncExternalStore(subscribeSlot, getClientSlot, getServerSlot);
   useEffect(() => {
     // Keep the current page visible when the full trail is wider than the navbar.
     target?.scrollTo?.({ left: target.scrollWidth });
   }, [target, children]);
-  if (!context) return children;
+  if (!inShell) return children;
   return target ? createPortal(children, target) : null;
 }
