@@ -188,7 +188,7 @@ function jsonBody(init: RequestInit | undefined): unknown {
   return JSON.parse(init.body);
 }
 
-async function mount(data = board()) {
+async function mount(data = board(), initialQuery = '') {
   fetchMock.mockImplementation((input) => {
     const url = requestUrl(input);
     if (url.endsWith('/comments')) return Promise.resolve(Response.json([]));
@@ -196,7 +196,7 @@ async function mount(data = board()) {
       return Promise.resolve(Response.json(data.workItems));
     return Promise.reject(new Error('Unexpected request: ' + url));
   });
-  mounted = await mountForm(<PmBoardClient initialData={data} initialQuery="" />);
+  mounted = await mountForm(<PmBoardClient initialData={data} initialQuery={initialQuery} />);
 }
 
 function button(text: string | RegExp, root: ParentNode = document): HTMLButtonElement {
@@ -262,6 +262,7 @@ it('loads priority groups and keeps saved target-date order when switching to Ka
     },
   });
   await mount(data);
+  await click(document.querySelector('button[aria-label="Filter"]'));
   await click(button('Saved views'));
   const view = [...document.querySelectorAll('[role="option"]')].find(
     (option) => option.textContent?.trim() === 'Upcoming deadlines',
@@ -274,7 +275,12 @@ it('loads priority groups and keeps saved target-date order when switching to Ka
     const group = button(new RegExp('^' + heading + '\\s*1$')).closest('section')!;
     expect(button(name, group)).toBeTruthy();
   }
-  await click(button('Kanban', document.querySelector('[aria-label="Layout"]')!));
+  await click(document.querySelector('button[aria-label="View"]'));
+  await click(
+    [...document.querySelectorAll('[role="menuitemradio"]')].find(
+      (entry) => entry.textContent?.trim() === 'Kanban',
+    ) ?? null,
+  );
   const titles = document.querySelectorAll('section[aria-label="Review"] article > button');
   expect(Array.from(titles, (title) => title.textContent)).toEqual([
     'Publish notes',
@@ -384,13 +390,33 @@ it('switches among five layouts and renders the work item in each', async () => 
     ['List', 'section:has(h3 button[aria-expanded])'],
     ['Spreadsheet', 'table'],
     ['Calendar', '[aria-label="Unscheduled"]'],
-    ['Timeline', 'section[aria-label="Timeline"]'],
+    ['Gantt', 'section[aria-label="Timeline"]'],
     ['Kanban', '[aria-label="Kanban board"]'],
   ] as const;
   for (const [label, selector] of layouts) {
-    const control = button(label, document.querySelector('[aria-label="Layout"]')!);
-    await click(control);
-    expect(control.getAttribute('aria-pressed')).toBe('true');
+    await click(document.querySelector('button[aria-label="View"]'));
+    const control = [...document.querySelectorAll('[role="menuitemradio"]')].find(
+      (entry) => entry.textContent?.trim() === label,
+    );
+    expect(document.querySelectorAll('[role="menuitemradio"][aria-checked="true"]')).toHaveLength(
+      1,
+    );
+    await click(control ?? null);
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    await click(document.querySelector('button[aria-label="View"]'));
+    expect(
+      [...document.querySelectorAll('[role="menuitemradio"][aria-checked="true"]')].map((entry) =>
+        entry.textContent?.trim(),
+      ),
+    ).toEqual([label]);
+    await act(() =>
+      Promise.resolve(
+        document.activeElement?.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+        ),
+      ),
+    );
+
     expect(document.querySelector(selector)?.textContent).toContain('Write outline');
   }
 });
@@ -532,6 +558,121 @@ it.each(['completed', 'cancelled'] as const)(
   },
 );
 
+it('keeps filters and display properties in the compact toolbar and clears active chips', async () => {
+  await mount();
+  expect(document.querySelector('input[aria-label="Search work items"]')).toBeNull();
+  expect(document.querySelector('[aria-label="Active filters"]')).toBeNull();
+  await click(document.querySelector('button[aria-label="Filter"]'));
+  const filters = document.querySelector('[role="dialog"][aria-label="Board filters"]')!;
+  expect(button('Saved views', filters)).toBeTruthy();
+  await click(button('Display properties', filters));
+  const properties = document.querySelector('[role="dialog"][aria-label="Display properties"]')!;
+  expect(properties.textContent).toContain('Work item key');
+  await click(properties.querySelector('[role="checkbox"]'));
+  expect(document.querySelector('article')?.textContent).not.toContain('PRJ-1');
+  await click(button('Back to filters', properties));
+  await fill(document.querySelector('input[aria-label="Search work items"]'), 'write');
+  await click(button('Priority', filters));
+  await click(
+    [...document.querySelectorAll('[role="option"]')].find(
+      (entry) => entry.textContent?.trim() === 'High',
+    ) ?? null,
+  );
+  // Native clicks give the option focus in a browser; jsdom's click helper does not.
+  await act(() => {
+    const option = document.querySelector<HTMLElement>('[role="option"][aria-selected="true"]')!;
+    option.focus();
+    option.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    return Promise.resolve();
+  });
+  await act(() => {
+    (filters as HTMLElement).focus();
+    filters.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    return Promise.resolve();
+  });
+  expect(document.querySelector('[aria-label="Board filters"]')).toBeNull();
+  const chips = document.querySelector('[aria-label="Active filters"]')!;
+  expect(chips.textContent).toContain('Search: write');
+  expect(chips.textContent).toContain('Priority: High');
+  expect(button('Clear all', chips)).toBeTruthy();
+  await click(chips.querySelector('button[aria-label="Remove Priority filter"]'));
+  expect(
+    parsePmFilterSearchParams(new URLSearchParams(location.search)).filters.priority,
+  ).toBeUndefined();
+  expect(chips.textContent).not.toContain('Priority: High');
+  expect(chips.textContent).not.toContain('Clear all');
+  const removeSearch = chips.querySelector<HTMLButtonElement>(
+    'button[aria-label="Remove Search filter"]',
+  )!;
+  await act(() => Promise.resolve(removeSearch.focus()));
+  await click(removeSearch);
+  expect(document.querySelector('[aria-label="Active filters"]')).toBeNull();
+  expect(new URLSearchParams(location.search).get('q')).toBeNull();
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Filter');
+});
+
+it('saves and deletes an owned saved view from the filter menu', async () => {
+  await mount();
+  const filter = () => document.querySelector('button[aria-label="Filter"]');
+  await click(filter());
+  await click(button('Save view'));
+  const dialog = () => document.querySelector('[role="dialog"]')!;
+  const saved = {
+    id: 'owned',
+    projectId,
+    name: 'My board',
+    ownerUserId: 'owner',
+    shared: false,
+    version: 1,
+    filters: {},
+    displayFilters: {
+      layout: 'kanban',
+      groupBy: 'state',
+      orderBy: 'sort_order',
+      showSubItems: true,
+    },
+  };
+  fetchMock.mockResolvedValueOnce(Response.json(saved));
+  await fill(dialog().querySelector('input:not([type="checkbox"])'), saved.name);
+  await click(button('Save view', dialog()));
+  expect(fetchMock.mock.calls[0]?.[0]).toBe(`/api/pm/projects/${projectId}/views`);
+  expect(jsonBody(fetchMock.mock.calls[0]?.[1])).toMatchObject({ name: saved.name, shared: false });
+  await click(filter());
+  expect(button('My board')).toBeTruthy();
+  await click(button('Delete view'));
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  await click(button('Delete view', dialog()));
+  expect(fetchMock.mock.calls[1]?.[0]).toBe(`/api/pm/projects/${projectId}/views/owned`);
+  expect(fetchMock.mock.calls[1]?.[1]?.method).toBe('DELETE');
+  await click(filter());
+  expect(button('Saved views')).toBeTruthy();
+  expect(
+    [...document.querySelectorAll('button')].some((entry) => entry.textContent === 'Delete view'),
+  ).toBe(false);
+});
+
+it('shows all URL-backed filters as removable chips and clears them without changing layout', async () => {
+  const filters = serializePmFilters({
+    ...parsePmFilterSearchParams(new URLSearchParams()),
+    filters: { state_group: ['started'], start_date: ['2026-12-01', '2026-12-31'] },
+  })!;
+  const params = new URLSearchParams({ filters, layout: 'list', q: 'write' });
+  await mount(board(), params.toString());
+  const chips = document.querySelector('[aria-label="Active filters"]')!;
+  expect(chips.textContent).toContain('State group: Started');
+  expect(chips.textContent).toContain('Start date: 2026-12-01 – 2026-12-31');
+  await click(button('Clear all', chips));
+  expect(document.querySelector('[aria-label="Active filters"]')).toBeNull();
+  const state = parsePmFilterSearchParams(new URLSearchParams(location.search));
+  expect(state.filters).toEqual({});
+  expect(state.query).toBe('');
+  expect(state.layout).toBe('list');
+});
+
 it('merges cycle and milestone shorthand into the serialized API filters', () => {
   const existingCycle = '10000000-0000-4000-8000-000000000001';
   const cycle = '10000000-0000-4000-8000-000000000002';
@@ -550,7 +691,8 @@ it('merges cycle and milestone shorthand into the serialized API filters', () =>
 
 it('writes a selected filter to the URL immediately and fetches the same filter without Apply', async () => {
   await mount();
-  const filters = document.querySelector('section[aria-label="Board views and filters"]')!;
+  await click(document.querySelector('button[aria-label="Filter"]'));
+  const filters = document.querySelector('[role="dialog"][aria-label="Board filters"]')!;
   expect(
     [...filters.querySelectorAll('button')].some((entry) => entry.textContent?.trim() === 'Apply'),
   ).toBe(false);
@@ -618,6 +760,7 @@ it('replaces a conflicting move with the latest work items', async () => {
 
 it('shows fuzzy matches immediately as the user types', async () => {
   await mount();
+  await click(document.querySelector('button[aria-label="Filter"]'));
   await fill(document.querySelector('input[aria-label="Search work items"]'), 'wrt');
   expect(new URLSearchParams(location.search).get('q')).toBe('wrt');
   expect(
