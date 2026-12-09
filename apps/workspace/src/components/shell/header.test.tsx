@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
-import { renderToStaticMarkup } from 'react-dom/server';
+import { createRoot, hydrateRoot } from 'react-dom/client';
+import { renderToStaticMarkup, renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Breadcrumb, Page } from '@/components/ui/page';
@@ -59,6 +59,43 @@ describe('the workspace header', () => {
       expect(container.querySelector('header nav')).toBeNull();
     } finally {
       await act(() => Promise.resolve(root.unmount()));
+      container.remove();
+    }
+  });
+
+  it('hydrates SSR markup without recoverable hydration errors', async () => {
+    const tree = (
+      <BreadcrumbProvider>
+        <Header />
+        <Page>
+          <Breadcrumb
+            items={[{ label: 'Sales handovers', href: '/handovers' }, { label: 'SO-1' }]}
+          />
+          <p>Return reason</p>
+        </Page>
+      </BreadcrumbProvider>
+    );
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(tree);
+    document.body.append(container);
+    const recoverable: unknown[] = [];
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+    try {
+      await act(() => {
+        root = hydrateRoot(container, tree, {
+          onRecoverableError: (error) => {
+            recoverable.push(error);
+          },
+        });
+        return Promise.resolve();
+      });
+      expect(recoverable).toEqual([]);
+      expect(container.querySelector('header nav[aria-label="Breadcrumb"]')?.textContent).toBe(
+        'Sales handoversSO-1',
+      );
+      expect(container.querySelectorAll('main p')).toHaveLength(1);
+    } finally {
+      await act(() => Promise.resolve(root?.unmount()));
       container.remove();
     }
   });

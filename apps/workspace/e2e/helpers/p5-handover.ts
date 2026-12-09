@@ -39,7 +39,7 @@ export async function handOver(sales: Page, pm: Page, orderId: string) {
   await dialog.getByRole('button', { name: 'Return handover' }).click();
   await expect(dialog).toBeHidden();
   await sales.reload();
-  await expect(sales.getByRole('main').getByText(reason, { exact: true })).toBeVisible();
+  await expect(sales.getByText(reason, { exact: true })).toBeVisible();
   await captureBoth(sales, '16-handover-returned');
   await sales
     .getByLabel('Customer access', { exact: true })
