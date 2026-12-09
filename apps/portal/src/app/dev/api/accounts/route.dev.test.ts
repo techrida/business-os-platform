@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   accounts: vi.fn(),
@@ -6,9 +6,9 @@ const mocks = vi.hoisted(() => ({
   login: vi.fn(),
   setCookie: vi.fn(),
 }));
-vi.mock('@bos/dev-accounts', () => ({
-  devToolsEnabled: () => process.env.BOS_DEV_TOOLS === '1',
-  trustedDevelopmentOrigin: (value: string) => new URL(value),
+vi.mock('server-only', () => ({}));
+vi.mock('@bos/dev-accounts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@bos/dev-accounts')>()),
   developmentAccounts: mocks.accounts,
   authorizeDevelopmentAccount: mocks.authorize,
 }));
@@ -37,6 +37,7 @@ const post = (origin = workspace, account = '123') =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubEnv('NODE_ENV', 'production');
   vi.stubEnv('BOS_DEV_TOOLS', '1');
   vi.stubEnv('PORTAL_PUBLIC_URL', portal);
   vi.stubEnv('WORKSPACE_PUBLIC_URL', workspace);
@@ -45,6 +46,10 @@ beforeEach(() => {
     binding: 'binding',
   });
   mocks.authorize.mockResolvedValue(new URL(portal + '/auth/callback'));
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe('portal persona switch', () => {
@@ -56,20 +61,26 @@ describe('portal persona switch', () => {
     const response = await post();
     expect(response.status).toBe(303);
     expect(response.headers.get('location')).toBe(portal + '/auth/callback');
-    expect(mocks.login).toHaveBeenCalledWith({ prompt: 'login', returnTo });
-    expect(mocks.setCookie).toHaveBeenCalledWith(
-      'portal-login',
-      'binding',
-      expect.objectContaining({ httpOnly: true, secure: true }),
-    );
+    expect(mocks.login).toHaveBeenCalledWith({ prompt: 'login', returnTo, devAccountSwitch: true });
+    expect(mocks.setCookie).toHaveBeenCalledWith('portal-login', 'binding', {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 600,
+    });
   });
-  it('refuses an unrelated origin, staff accounts and non-dev builds', async () => {
+  it('refuses an unrelated origin and staff accounts', async () => {
     expect((await post('https://elsewhere.bos.test')).status).toBe(403);
     expect(mocks.accounts).not.toHaveBeenCalled();
     mocks.accounts.mockResolvedValue([{ id: '123' }]);
     expect((await post()).status).toBe(403);
-    vi.stubEnv('BOS_DEV_TOOLS', '0');
+    expect(mocks.login).not.toHaveBeenCalled();
+  });
+  it.each(['0', undefined])('refuses non-dev builds (BOS_DEV_TOOLS=%s)', async (flag) => {
+    vi.stubEnv('BOS_DEV_TOOLS', flag);
     expect((await post()).status).toBe(404);
+    expect(mocks.accounts).not.toHaveBeenCalled();
     expect(mocks.login).not.toHaveBeenCalled();
   });
 });

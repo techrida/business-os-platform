@@ -9,7 +9,7 @@ import { getRedis } from './session';
 
 /**
  * OIDC sign-in for the portal BFF. The client lives in @bos/bff-core (shared with the workspace); this file
- * passes the portal's cookie names, env and logout target (no dev account switch), and keeps the names every
+ * passes the portal's cookie names, env, logout target and dev-tools check, and keeps the names every
  * importer uses.
  */
 const client = createOidcClient({
@@ -18,7 +18,8 @@ const client = createOidcClient({
   env: () => getEnv(),
   redis: () => getRedis(),
   postLogoutRedirectUri: () => getEnv().PORTAL_PUBLIC_URL.replace(/\/+$/, '') + '/',
-  devAccountSwitch: () => false,
+  // Next inlines this flag for both next dev and dev-profile builds; production builds get '0'.
+  devAccountSwitch: () => process.env.BOS_DEV_TOOLS === '1',
   checkSignIn: (accessToken, idToken, notBefore) => checkSignIn(accessToken, idToken, notBefore),
   apiError: () => ApiError,
 });

@@ -302,8 +302,8 @@ export interface OidcClientConfig {
   /** Where ZITADEL sends the browser after logout: the app's public URL with one trailing slash. */
   postLogoutRedirectUri: () => string;
   /**
-   * X-C06's dev account switch (R-21): true only when the switch may be honoured. The staff app passes `devToolsEnabled`
-   * (`apps/workspace/src/dev/enabled.ts`); the portal passes `() => false`. Called at login start and at redeem.
+   * X-C06's dev account switch (R-21): true only when the app's dev tools are enabled.
+   * Called at login start and at redeem.
    */
   devAccountSwitch: () => boolean;
   /** The app's `checkSignIn` (X-C06): the API's check of when the first factor was last verified. */
