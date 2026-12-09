@@ -112,9 +112,9 @@ test.describe('persona sign-in and sign-out', () => {
               name: /^(Welcome back|Good (morning|afternoon|evening)(, .+)?)$/,
             }),
           ).toBeVisible();
-          // The header shows the roles that came from the token.
-          const header = page.getByRole('banner');
-          await expect(header).toContainText(new RegExp(who.role.replace(/[_-]/g, ' '), 'i'));
+          // The sidebar account card shows the roles that came from the token.
+          const sidebar = page.locator('#app-sidebar');
+          await expect(sidebar).toContainText(new RegExp(who.role.replace(/[_-]/g, ' '), 'i'));
         } else {
           // A valid session, but not for this app: `/` sends customers and vendors away.
           await expect(page).toHaveURL(`${appOrigin}/staff-only`);
