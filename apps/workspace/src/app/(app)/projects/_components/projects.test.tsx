@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
+import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CLOSURE_CHECKLIST_ITEMS, type ProjectDto } from '@bos/contracts';
-import { click, mountForm } from '@/test/form-interactions';
+import { click, fill, mountForm, submit } from '@/test/form-interactions';
 import { CreateProject } from './create-project';
 import { Lifecycle, BASELINE_REQUIRED } from '../[id]/_components/lifecycle';
 import { PlanEditor } from '../[id]/_components/plan-editor';
@@ -102,6 +103,7 @@ beforeEach(() => {
 afterEach(async () => {
   await mounted?.unmount();
   document.body.innerHTML = '';
+  vi.unstubAllGlobals();
 });
 const button = (label: string) =>
   [...mounted.container.querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
@@ -139,7 +141,9 @@ it('hides activation from staff who are not the assigned PM', async () => {
 it.each(['founder', 'management', 'pmo', 'sales', 'project_manager'])(
   'gates manual creation for %s',
   async (role) => {
-    mounted = await mountForm(<CreateProject roles={[role]} granted people={[]} customers={[]} />);
+    mounted = await mountForm(
+      <CreateProject roles={[role]} granted canCreateCustomer={false} people={[]} customers={[]} />,
+    );
     const allowed = ['founder', 'management', 'pmo'].includes(role);
     expect(Boolean(button('Create Project'))).toBe(allowed);
     if (allowed) await click(button('Create Project') ?? null);
@@ -148,7 +152,13 @@ it.each(['founder', 'management', 'pmo', 'sales', 'project_manager'])(
 );
 it('hides creation without the live grant even for a founder', async () => {
   mounted = await mountForm(
-    <CreateProject roles={['founder']} granted={false} people={[]} customers={[]} />,
+    <CreateProject
+      roles={['founder']}
+      granted={false}
+      canCreateCustomer={false}
+      people={[]}
+      customers={[]}
+    />,
   );
   expect(button('Create Project')).toBeUndefined();
 });
@@ -256,4 +266,172 @@ it('keeps the project manager on the roster', async () => {
   expect(remove?.getAttribute('aria-disabled')).toBe('true');
   await click(remove);
   expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+const CUSTOMER_ID = '22222222-2222-4222-8222-222222222222';
+const NEW_CUSTOMER_ID = '33333333-3333-4333-8333-333333333333';
+const manager = { id: ID, name: 'Morgan' };
+const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]:last-of-type')!;
+const field = (name: string) => document.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+const combo = (name: string) =>
+  [...document.querySelectorAll<HTMLInputElement>('[role="combobox"]')].find(
+    (input) =>
+      document.getElementById(input.getAttribute('aria-labelledby') ?? '')?.textContent === name,
+  ) ?? null;
+const option = (name: string) =>
+  [...document.querySelectorAll('[role="option"]')].find((item) =>
+    item.textContent?.includes(name),
+  ) ?? null;
+
+async function openCreate(canCreateCustomer: boolean) {
+  mounted = await mountForm(
+    <CreateProject
+      roles={['pmo']}
+      granted
+      canCreateCustomer={canCreateCustomer}
+      people={[manager]}
+      customers={[{ value: CUSTOMER_ID, label: 'Existing customer' }]}
+    />,
+  );
+  await click(button('Create Project') ?? null);
+}
+async function fillProject() {
+  await fill(field('name'), 'Internal planning');
+  await click(combo('Project Manager'));
+  await click(option('Morgan'));
+  const description = document.querySelector<HTMLTextAreaElement>('textarea[name="description"]')!;
+  await act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+      description,
+      'Plan the work',
+    );
+    description.dispatchEvent(new Event('input', { bubbles: true }));
+    return Promise.resolve();
+  });
+}
+
+it('shows field errors, focuses the first, and clears an edited field error', async () => {
+  await openCreate(false);
+  await submit(dialog());
+  expect(dialog().textContent).toContain('Enter a project name');
+  expect(dialog().textContent).toContain('Choose a project manager');
+  expect(dialog().textContent).toContain('Enter a description');
+  expect(dialog().textContent).not.toContain('Invalid uuid');
+  expect(field('name')?.getAttribute('aria-invalid')).toBe('true');
+  expect(document.activeElement).toBe(field('name'));
+  expect(combo('Project Manager')?.getAttribute('aria-invalid')).toBe('true');
+  await fill(field('name'), 'New project');
+  expect(field('name')?.getAttribute('aria-invalid')).toBeNull();
+});
+
+it('submits a project with no customer and a description', async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValue(
+      Response.json({ ...project, customerPartyId: null, scope: 'Plan the work' }),
+    );
+  vi.stubGlobal('fetch', fetch);
+  await openCreate(false);
+  await fillProject();
+  await fill(combo('Customer'), 'Existing');
+  await click(option('Existing customer'));
+  expect(combo('Customer')?.value).toBe('Existing customer');
+  await fill(combo('Customer'), '');
+  await submit(dialog());
+  expect(fetch.mock.calls[0]?.[0]).toBe('/api/projects');
+  expect(fetch.mock.calls[0]?.[1]?.method).toBe('POST');
+  const body = fetch.mock.calls[0]?.[1]?.body;
+  if (typeof body !== 'string') throw new Error('Expected JSON request body');
+  expect(JSON.parse(body)).toMatchObject({
+    name: 'Internal planning',
+    customerPartyId: null,
+    projectManagerUserId: ID,
+    description: 'Plan the work',
+  });
+});
+
+it.each([true, false])(
+  'shows Add Customer only with the live write grant (%s)',
+  async (granted) => {
+    await openCreate(granted);
+    await click(combo('Customer'));
+    expect(Boolean(option('Add Customer'))).toBe(granted);
+    await fill(combo('Customer'), 'New customer');
+    expect(Boolean(option('Add Customer "New customer"'))).toBe(granted);
+  },
+);
+
+it('quick-creates a customer, checks required fields and preserves project values', async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(
+      Response.json({
+        id: NEW_CUSTOMER_ID,
+        number: 'CUS-1',
+        legalName: 'New customer',
+        panVatNo: null,
+        industry: null,
+        relationship: 'prospect',
+        ownerUserId: null,
+        defaultCurrency: null,
+        country: 'NP',
+        address: { line: 'Street', city: 'Kathmandu' },
+        mergedIntoId: null,
+        version: 1,
+        createdAt: NOW,
+        updatedAt: NOW,
+      }),
+    )
+    .mockResolvedValueOnce(Response.json(project));
+  vi.stubGlobal('fetch', fetch);
+  await openCreate(true);
+  await fillProject();
+  await fill(combo('Customer'), 'New customer');
+  await click(option('Add Customer "New customer"'));
+  expect(field('legalName')?.value).toBe('New customer');
+  const quick = document
+    .querySelector<HTMLElement>('#quick-create-customer')!
+    .closest<HTMLElement>('[role="dialog"]')!;
+  await submit(quick);
+  expect(quick.textContent).toContain('Enter a street address');
+  expect(quick.textContent).toContain('Enter a valid email address');
+  expect(quick.textContent).not.toContain('Invalid input');
+  expect(document.activeElement).toBe(field('address.line'));
+  await fill(field('address.line'), 'Street');
+  await fill(field('address.city'), 'Kathmandu');
+  await fill(field('contact.fullName'), 'Customer contact');
+  await fill(field('contact.email'), 'contact@example.com');
+  expect(field('address.line')?.getAttribute('aria-invalid')).toBeNull();
+  await submit(quick);
+  expect(fetch.mock.calls[0]?.[0]).toBe('/api/customers');
+  expect(document.querySelector('#quick-create-customer')).toBeNull();
+  expect(field('name')?.value).toBe('Internal planning');
+  expect(combo('Customer')?.value).toBe('New customer');
+  expect(document.querySelector<HTMLTextAreaElement>('textarea[name="description"]')?.value).toBe(
+    'Plan the work',
+  );
+  await submit(dialog());
+  const body = fetch.mock.calls[1]?.[1]?.body;
+  if (typeof body !== 'string') throw new Error('Expected JSON request body');
+  expect(JSON.parse(body)).toMatchObject({
+    name: 'Internal planning',
+    customerPartyId: NEW_CUSTOMER_ID,
+    projectManagerUserId: ID,
+    description: 'Plan the work',
+  });
+});
+
+it('labels internal projects on the list and detail header', async () => {
+  vi.mocked(listProjects).mockResolvedValueOnce({
+    items: [{ ...project, customerPartyId: null }],
+    total: 1,
+  });
+  mounted = await mountForm(await ProjectsPage({ searchParams: Promise.resolve({}) }));
+  expect(mounted.container.querySelector('tbody')?.textContent).toContain('Internal');
+  await mounted.unmount();
+  vi.mocked(getProject).mockResolvedValueOnce({ ...project, customerPartyId: null });
+  mounted = await mountForm(
+    await ProjectLayout({ params: Promise.resolve({ id: ID }), children: null }),
+  );
+  expect(mounted.container.textContent).toContain('Internal');
 });

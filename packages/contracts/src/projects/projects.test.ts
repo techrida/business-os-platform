@@ -272,6 +272,21 @@ describe('project lifecycle (D-P5-02, D-P5-10)', () => {
     }
   });
 
+  it.each([undefined, null, ''])(
+    'accepts an internal manual project with customer %s',
+    (customerPartyId) => {
+      expect(
+        projects.CreateManualProjectBodySchema.safeParse({
+          name: 'Internal planning',
+          type: 'service',
+          customerPartyId,
+          projectManagerUserId: id(2),
+          description: '  Improve operations  ',
+        }),
+      ).toMatchObject({ success: true, data: { description: 'Improve operations' } });
+    },
+  );
+
   it('needs a reason for a manual project, a hold and a project manager change (D-P5-01, D-P5-15)', () => {
     const manual = {
       name: 'Network refresh',

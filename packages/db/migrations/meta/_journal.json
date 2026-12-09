@@ -1541,6 +1541,13 @@
       "when": 1783000001960,
       "tag": "0960_contract_version_route",
       "breakpoints": true
+    },
+    {
+      "idx": 975,
+      "version": "7",
+      "when": 1783000001975,
+      "tag": "0975_internal_manual_projects",
+      "breakpoints": true
     }
   ]
 }
