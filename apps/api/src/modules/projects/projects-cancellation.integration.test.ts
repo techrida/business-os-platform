@@ -206,6 +206,20 @@ describe('P5 requestCancellation', () => {
     expect(await requestsOf(projectId)).toHaveLength(1);
   });
 
+  it('routes cancellation to the Founder when the entity has no Management approver', async () => {
+    const { projectId } = await f.seedProject('active');
+    const saved = f.approverRoles.management ?? [];
+    f.approverRoles.management = [];
+    try {
+      await requestCancel(projectId);
+      expect((await requestOf(projectId)).status).toBe('pending');
+      await decide(projectId, 'approve', 'founder');
+      expect((await f.readProject(projectId)).status).toBe('cancelled');
+    } finally {
+      f.approverRoles.management = saved;
+    }
+  });
+
   it('approval cancels the project with the request id and the reason', async () => {
     const { projectId } = await f.seedProject('active');
     await requestCancel(projectId, randomUUID(), 'Budget withdrawn');

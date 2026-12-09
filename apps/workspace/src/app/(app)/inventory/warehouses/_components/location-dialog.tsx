@@ -9,8 +9,8 @@ import { ConfirmDialog, Dialog, DialogClose } from '@/components/ui/dialog';
 import { Field, Input } from '@/components/ui/field';
 import { toast } from '@/components/ui/toast';
 
-import { IDLE, type ActionState } from '../../../action-state';
-import { FormStatus } from '../../../ui';
+import { IDLE, type ActionState } from '../../../settings/action-state';
+import { FormStatus } from '../../../settings/ui';
 import { changeLocationStatusAction, createLocationAction, updateLocationAction } from '../actions';
 import { WAREHOUSE_CODE_MAX, WAREHOUSE_NAME_MAX } from '../copy';
 import local from '../warehouses.module.css';

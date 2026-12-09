@@ -7,8 +7,8 @@ vi.mock('server-only', () => ({}));
 const cache = vi.hoisted(() => ({ revalidatePath: vi.fn() }));
 vi.mock('next/cache', () => cache);
 const session = { accessToken: 't', orgKind: 'staff', roles: ['operations_head'] } as Session;
-const guard = vi.hoisted(() => ({ requireSection: vi.fn() }));
-vi.mock('../../guard', () => guard);
+const guard = vi.hoisted(() => ({ requireWarehouseAccess: vi.fn() }));
+vi.mock('./guard', () => guard);
 const api = vi.hoisted(() => ({
   createWarehouse: vi.fn(),
   updateWarehouse: vi.fn(),
@@ -27,7 +27,7 @@ const {
   updateWarehouseAction,
 } = await import('./actions');
 const { DUPLICATE_LOCATION_CODE, DUPLICATE_WAREHOUSE_CODE } = await import('./copy');
-const { IDLE } = await import('../../action-state');
+const { IDLE } = await import('../../settings/action-state');
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const LOC = '22222222-2222-4222-8222-222222222222';
@@ -41,7 +41,7 @@ const row = { id: ID, code: 'WH1', name: 'One' };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  guard.requireSection.mockResolvedValue(session);
+  guard.requireWarehouseAccess.mockResolvedValue(session);
   api.createWarehouse.mockResolvedValue(row);
   api.updateWarehouse.mockResolvedValue(row);
   api.retireWarehouse.mockResolvedValue(row);
@@ -49,7 +49,7 @@ beforeEach(() => {
   api.updateWarehouseLocation.mockResolvedValue({ id: LOC, code: 'S1' });
 });
 
-describe('warehouse settings actions', () => {
+describe('warehouse inventory actions', () => {
   it('sends the warehouse with or without an address, maps a used code to the code field, and re-checks the section', async () => {
     const noAddress = await createWarehouseAction(
       IDLE,
@@ -103,9 +103,9 @@ describe('warehouse settings actions', () => {
     );
     await changeLocationStatusAction(ID, LOC, 'retired', 1);
 
-    expect(guard.requireSection).toHaveBeenCalledTimes(8);
-    for (const call of guard.requireSection.mock.calls) {
-      expect(call[0]).toBe('inventory-warehouses');
+    expect(guard.requireWarehouseAccess).toHaveBeenCalledTimes(8);
+    for (const call of guard.requireWarehouseAccess.mock.calls) {
+      expect(call[0]).toBe('/inventory/warehouses');
     }
   });
 

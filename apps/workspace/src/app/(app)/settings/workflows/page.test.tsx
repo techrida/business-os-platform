@@ -669,3 +669,20 @@ describe('the workflow list (X-W03)', () => {
     expect(html).not.toContain('Edit as a new draft');
   });
 });
+
+it('shows the tenant-wide same-person policy only to settings administrators', async () => {
+  expect(renderToStaticMarkup(await WorkflowsPage())).not.toContain('Block same-person approvals');
+  held.add('admin.settings.write');
+  const respond = vi.mocked(apiFetch).getMockImplementation()!;
+  vi.mocked(apiFetch).mockImplementation((caller, path, init) =>
+    path === '/v1/admin/settings/approvals.enforce_same_person_block'
+      ? Promise.resolve(
+          Response.json({ key: 'approvals.enforce_same_person_block', value: true, version: null }),
+        )
+      : respond(caller, path, init),
+  );
+  const html = renderToStaticMarkup(await WorkflowsPage());
+  expect(html).toContain('Block same-person approvals');
+  expect(html).toContain('Turn off for small teams');
+  expect(html).toMatch(/type="checkbox"[^>]*checked/);
+});

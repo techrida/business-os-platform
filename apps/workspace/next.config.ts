@@ -90,6 +90,11 @@ const nextConfig: NextConfig = {
   // routes moved under Settings. Temporary (307), so browsers do not cache them for good.
   redirects() {
     return Promise.resolve([
+      {
+        source: '/settings/inventory/warehouses/:path*',
+        destination: '/inventory/warehouses/:path*',
+        permanent: false,
+      },
       { source: '/settings/roles', destination: '/settings/access/roles', permanent: false },
       { source: '/settings/organization', destination: '/settings/organisation', permanent: false },
       { source: '/organisation', destination: '/settings/organisation', permanent: false },

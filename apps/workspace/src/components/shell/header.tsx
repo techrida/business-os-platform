@@ -1,24 +1,19 @@
 import { NotificationsBell } from '@/app/(app)/notifications-bell';
 import { Button } from '@/components/ui/button';
 
-import { accountLabel } from './account-label';
+import { BreadcrumbSlot } from './breadcrumb-slot';
 import styles from './header.module.css';
 import { GlobalSearch } from './global-search/global-search';
 import { InstallPrompt } from './install-prompt';
 import { MenuButton } from './shell-state';
-import { Tooltip } from '@/components/ui/tooltip';
 
-/** Workspace banner with navigation search and the current account. */
-export function Header({ roles, name }: { roles: readonly string[]; name: string | null }) {
-  // The name tells apart two people who hold the same role.
-  const accountText = name === null ? accountLabel(roles) : `${name} · ${accountLabel(roles)}`;
+/** Workspace banner with the active breadcrumb and navigation search. */
+export function Header() {
   return (
-    <header className={styles.header}>
+    <header className={styles.header} data-shell-header>
       <div className={styles.lead}>
         <MenuButton />
-        <Tooltip content={accountText}>
-          <p className={styles.roles}>{accountText}</p>
-        </Tooltip>
+        <BreadcrumbSlot />
       </div>
       <div className={styles.tools}>
         <GlobalSearch className={styles.search} />

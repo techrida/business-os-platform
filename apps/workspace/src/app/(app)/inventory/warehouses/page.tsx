@@ -11,18 +11,16 @@ import { listWarehouses } from '@/lib/api-warehouses';
 import { getPermissionCheck } from '@/lib/live-permissions';
 import { visibleTabs } from '@/lib/registry/assemble';
 
-import { BackToSettings } from '../../_components/back-link';
-import admin from '../../admin.module.css';
-import { requireSection } from '../../guard';
-import { section } from '../../section';
-import { SectionError } from '../../ui';
+import { requireWarehouseAccess } from './guard';
+import { section } from '../../settings/section';
+import { SectionError } from '../../settings/ui';
 import { WarehouseDialog } from './_components/warehouse-dialog';
 import local from './warehouses.module.css';
 
 export const metadata: Metadata = { title: 'Warehouses · Business OS' };
 export const dynamic = 'force-dynamic';
 
-const PATH = '/settings/inventory/warehouses';
+const PATH = '/inventory/warehouses';
 
 function WarehouseTable({ rows }: { rows: readonly WarehouseView[] }) {
   return (
@@ -68,14 +66,13 @@ function WarehouseTable({ rows }: { rows: readonly WarehouseView[] }) {
 }
 
 export default async function WarehousesPage() {
-  const session = await requireSection('inventory-warehouses');
+  const session = await requireWarehouseAccess(PATH);
   const can = await getPermissionCheck(session);
   const tabs = visibleTabs('supply.items', can).map((t) => ({ href: t.href, label: t.label }));
   const list = await section('view warehouses', () => listWarehouses(session, {}));
 
   return (
-    <Page className={admin.page}>
-      <BackToSettings />
+    <Page>
       <PageHeader
         title="Warehouses"
         description="Warehouses and the locations inside them. Stock is received into a warehouse's locations."

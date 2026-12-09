@@ -95,6 +95,17 @@ beforeEach(() => {
 });
 
 describe('SettingsController', () => {
+  it('does not let workflow editors change the tenant-wide same-person approval policy', async () => {
+    currentPrincipal = principalOf('management', { 'approvals.definitions.write': 'all' });
+    await expect(
+      controller.getSetting('approvals.enforce_same_person_block'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      controller.putSetting('approvals.enforce_same_person_block', { value: false }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(fakeSettings.set).not.toHaveBeenCalled();
+  });
+
   it('answers 404 for an unknown key on GET and PUT, before touching the service', async () => {
     await expect(controller.getSetting('no.such_key')).rejects.toBeInstanceOf(NotFoundException);
     await expect(controller.putSetting('no.such_key', { value: 1 })).rejects.toBeInstanceOf(

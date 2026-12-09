@@ -254,41 +254,30 @@ export function PmBoardClient({ initialData: data, initialQuery }: Props) {
       <PageHeader
         title="Board"
         headingLevel={2}
+        floatingActions
         actions={
-          <Tooltip content={canCreate ? null : createReason}>
-            <span className={styles.action} tabIndex={canCreate ? undefined : 0}>
-              <Button disabled={!canCreate} onClick={() => setCreating(true)}>
-                <Icon name="plus" size={16} /> New work item
-              </Button>
-            </span>
-          </Tooltip>
+          <PmFilterBar
+            {...data}
+            projectId={project.id}
+            state={filters}
+            onChange={setFilters}
+            views={views}
+            onViewsChange={setViews}
+          >
+            <Tooltip content={canCreate ? null : createReason}>
+              <span className={styles.action} tabIndex={canCreate ? undefined : 0}>
+                <Button disabled={!canCreate} onClick={() => setCreating(true)}>
+                  <Icon name="plus" size={16} /> New work item
+                </Button>
+              </span>
+            </Tooltip>
+          </PmFilterBar>
         }
       />
       {!capabilities.projectEditable && (
         <Alert tone="info">This project is {project.status}. Work items are read-only.</Alert>
       )}
-      <div
-        onChangeCapture={(event) => {
-          const input = event.target;
-          if (
-            input instanceof HTMLInputElement &&
-            input.type === 'search' &&
-            event.currentTarget.contains(input)
-          ) {
-            const query = input.value;
-            setFilters((current) => ({ ...current, query }));
-          }
-        }}
-      >
-        <PmFilterBar
-          {...data}
-          projectId={project.id}
-          state={filters}
-          onChange={setFilters}
-          views={views}
-          onViewsChange={setViews}
-        />
-      </div>
+
       {loadError && (
         <Alert
           role="alert"

@@ -5,8 +5,8 @@ import { click, mountForm, settle, submit } from '@/test/form-interactions';
 
 vi.mock('server-only', () => ({}));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
-vi.mock('next/navigation', () => ({ usePathname: () => '/settings/inventory/warehouses' }));
-vi.mock('../../../guard', () => ({ requireSection: vi.fn() }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/inventory/warehouses' }));
+vi.mock('../guard', () => ({ requireWarehouseAccess: vi.fn() }));
 vi.mock('@/lib/api-warehouses', () => ({}));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('@/components/ui/toast', () => ({ toast }));

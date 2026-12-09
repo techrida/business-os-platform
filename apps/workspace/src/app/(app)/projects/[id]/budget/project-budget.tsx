@@ -152,12 +152,15 @@ export function ProjectBudget({
     }
   }
   const [newRevision, setNewRevision] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const ordered = [...versions].sort((a, b) => b.revisionNo - a.revisionNo);
   const baseline = ordered.find((budget) => budget.revisionNo === 0);
   const draft = ordered.find((budget) => budget.status === 'draft');
   const editable = draft ?? (ordered[0]?.status === 'rejected' ? ordered[0] : undefined);
+  const editing = canWrite && editable !== undefined && editable.id === editingId;
+  const showForm = canWrite && (editing || !baseline || newRevision);
   const pending = ordered.some((budget) => budget.status === 'pending_approval');
   const baselineApproved = baseline?.status === 'approved' || baseline?.status === 'superseded';
   const basePath = `/api/projects/${encodeURIComponent(projectId)}/budgets`;
@@ -185,6 +188,7 @@ export function ProjectBudget({
       const saved = ProjectBudgetDtoSchema.parse(result);
       setVersions((previous) => [...previous.filter((budget) => budget.id !== saved.id), saved]);
       setNewRevision(false);
+      setEditingId(null);
       toast.success(success);
       router.refresh();
       return true;
@@ -247,37 +251,55 @@ export function ProjectBudget({
 
   return (
     <div className={styles.stack} data-server-refreshes={served.refreshes}>
-      {baseline && (
-        <Panel
-          title="Baseline budget · v1.0"
-          description={
-            baselineApproved
-              ? 'Immutable baseline — approved amounts cannot be edited.'
-              : 'Original project budget'
-          }
-          actions={<Badge tone={tones[baseline.status]}>{statuses[baseline.status]}</Badge>}
-        >
-          <FactList
-            facts={[
-              { key: 'currency', label: 'Currency', value: baseline.currency },
-              { key: 'total', label: 'Total', value: money(baseline.total, baseline.currency) },
-              { key: 'npr', label: 'NPR total', value: money(baseline.totalNpr, 'NPR') },
-              {
-                key: 'band',
-                label: 'Approval band',
-                value: <Badge tone="info">{bandLabel(baseline.totalNpr)}</Badge>,
-              },
-              {
-                key: 'approved',
-                label: 'Approved at',
-                value: baseline.approvedAt ? new Date(baseline.approvedAt).toLocaleString() : '—',
-              },
-            ]}
-          />
-          <Lines budget={baseline} />
-        </Panel>
+      {[baseline, editable !== baseline ? editable : undefined].map((budget) =>
+        budget && !(editing && budget.id === editingId) ? (
+          <Panel
+            key={budget.id}
+            title={budget === baseline ? 'Baseline budget · v1.0' : versionLabel(budget)}
+            description={
+              budget === baseline
+                ? baselineApproved
+                  ? 'Immutable baseline — approved amounts cannot be edited.'
+                  : 'Original project budget'
+                : (budget.reason ?? undefined)
+            }
+            actions={
+              <>
+                <Badge tone={tones[budget.status]}>{statuses[budget.status]}</Badge>
+                {canWrite && budget === editable && (
+                  <Button
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => setEditingId(budget.id)}
+                  >
+                    Edit
+                  </Button>
+                )}
+              </>
+            }
+          >
+            <FactList
+              facts={[
+                { key: 'currency', label: 'Currency', value: budget.currency },
+                { key: 'total', label: 'Total', value: money(budget.total, budget.currency) },
+                { key: 'npr', label: 'NPR total', value: money(budget.totalNpr, 'NPR') },
+                {
+                  key: 'band',
+                  label: 'Approval band',
+                  value: <Badge tone="info">{bandLabel(budget.totalNpr)}</Badge>,
+                },
+                {
+                  key: 'approved',
+                  label: 'Approved at',
+                  value: budget.approvedAt ? new Date(budget.approvedAt).toLocaleString() : '—',
+                },
+              ]}
+            />
+            <Lines budget={budget} />
+          </Panel>
+        ) : null,
       )}
-      {canWrite && (editable || !baseline || newRevision) && (
+      {showForm && (
         <DraftForm
           key={
             editable ? `${editable.id}:${editable.version}` : newRevision ? 'revision' : 'baseline'
@@ -287,7 +309,13 @@ export function ProjectBudget({
           renderSubmit={renderSubmit}
           kind={editable?.kind ?? (newRevision ? 'revision' : 'baseline')}
           busy={busy}
-          onCancel={newRevision ? () => setNewRevision(false) : undefined}
+          onCancel={
+            editing
+              ? () => setEditingId(null)
+              : newRevision
+                ? () => setNewRevision(false)
+                : undefined
+          }
           onSave={(budget, reason) =>
             editable
               ? request(
@@ -309,12 +337,12 @@ export function ProjectBudget({
           }
         />
       )}
-      {!canWrite && renderSubmit(false)}
+      {!showForm && renderSubmit(false)}
       <Panel
         title="Revision history"
         description="Budget versions and variance against the approved reference."
         actions={
-          canWrite && baselineApproved && !draft && !pending && !newRevision ? (
+          canWrite && baselineApproved && !editable && !pending && !newRevision ? (
             <Button onClick={() => setNewRevision(true)}>New budget revision</Button>
           ) : undefined
         }

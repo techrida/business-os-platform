@@ -3535,3 +3535,46 @@ describe('X-W03 restore a workflow version', () => {
     ]);
   });
 });
+
+describe('tenant-wide same-person approval policy', () => {
+  it('lets an eligible requester act only while disabled, and records the normal actor and override', async () => {
+    const settings = new SettingsService(db);
+    const setPolicy = (value: boolean) =>
+      withTx(db, scope, systemActor('test'), (tx) =>
+        settings.set(tx, 'approvals.enforce_same_person_block', value),
+      );
+    const audited = new ApprovalsService(db, new AuditService(db), notify, users, caller, clock);
+    audited.registerSubject({ documentType: 'test_memo', onDecided });
+    try {
+      const { requestId } = await submit({ requesterUserId: U.acc, sodUserIds: [U.acc] });
+      me = U.acc;
+      expect((await service.inbox()).some((item) => item.requestId === requestId)).toBe(false);
+      await setPolicy(false);
+      expect(
+        (await service.loadDirectory(db, scopeB, WorkflowSpecSchema.parse(seedSpec)))
+          .enforceSamePersonBlock,
+      ).toBe(false);
+      expect((await service.inbox()).some((item) => item.requestId === requestId)).toBe(true);
+      // The setting never grants an approval role to a requester who lacks one.
+      await expect(
+        act(U.requester, requestId, { action: 'approve', expectedVersion: 1 }),
+      ).rejects.toMatchObject({ status: 403 });
+      me = U.acc;
+      await setPolicy(true);
+      await expect(
+        audited.act(requestId, { action: 'approve', expectedVersion: 1 }, randomUUID()),
+      ).rejects.toMatchObject({ status: 403, response: { reason: 'separation_of_duties' } });
+      await setPolicy(false);
+      await audited.act(requestId, { action: 'approve', expectedVersion: 1 }, randomUUID());
+      const result = await ownerPool.query<{ actor_id: string; meta: unknown }>(
+        "SELECT actor_id, meta FROM audit.audit_events WHERE entity_id = $1 AND action = 'approvals.approve'",
+        [requestId],
+      );
+      expect(result.rows).toEqual([
+        { actor_id: U.acc, meta: { onBehalfOf: null, samePersonApprovalOverride: true } },
+      ]);
+    } finally {
+      await setPolicy(true);
+    }
+  });
+});

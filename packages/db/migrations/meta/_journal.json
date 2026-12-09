@@ -1548,6 +1548,13 @@
       "when": 1783000001975,
       "tag": "0975_internal_manual_projects",
       "breakpoints": true
+    },
+    {
+      "idx": 980,
+      "version": "7",
+      "when": 1783000001980,
+      "tag": "0980_approval_same_person_policy",
+      "breakpoints": true
     }
   ]
 }

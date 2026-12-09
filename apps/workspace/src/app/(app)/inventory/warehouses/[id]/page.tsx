@@ -10,11 +10,9 @@ import { Table, Td, Th } from '@/components/ui/table';
 import { ApiError } from '@/lib/api';
 import { getWarehouse } from '@/lib/api-warehouses';
 
-import { BackToSettings } from '../../../_components/back-link';
-import admin from '../../../admin.module.css';
-import { describeError } from '../../../admin-errors';
-import { requireSection } from '../../../guard';
-import { SectionError } from '../../../ui';
+import { describeError } from '../../../settings/admin-errors';
+import { requireWarehouseAccess } from '../guard';
+import { SectionError } from '../../../settings/ui';
 import { LocationDialog, LocationStatusButton } from '../_components/location-dialog';
 import { RetireWarehouseButton, WarehouseDialog } from '../_components/warehouse-dialog';
 import { KIND_LABEL } from '../copy';
@@ -23,11 +21,11 @@ import local from '../warehouses.module.css';
 export const metadata: Metadata = { title: 'Warehouse · Business OS' };
 export const dynamic = 'force-dynamic';
 
-const PATH = '/settings/inventory/warehouses';
+const PATH = '/inventory/warehouses';
 
 export default async function WarehousePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const session = await requireSection('inventory-warehouses', `${PATH}/${id}`);
+  const session = await requireWarehouseAccess(`${PATH}/${id}`);
 
   let w: WarehouseView;
   try {
@@ -35,8 +33,7 @@ export default async function WarehousePage({ params }: { params: Promise<{ id: 
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) notFound();
     return (
-      <Page className={admin.page}>
-        <BackToSettings />
+      <Page>
         <Breadcrumb items={[{ label: 'Warehouses', href: PATH }, { label: 'Warehouse' }]} />
         <PageHeader title="Warehouse" />
         <SectionError message={describeError(err, 'view warehouses')} />
@@ -49,8 +46,7 @@ export default async function WarehousePage({ params }: { params: Promise<{ id: 
   const addressText = w.address ? `${w.address.line}, ${w.address.city}` : 'No address';
 
   return (
-    <Page className={admin.page}>
-      <BackToSettings />
+    <Page>
       <Breadcrumb items={[{ label: 'Warehouses', href: PATH }, { label }]} />
       <PageHeader
         title={label}
