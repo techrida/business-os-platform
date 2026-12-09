@@ -1,26 +1,99 @@
-.bar,
-.popover,
-.form {
-  display: grid;
-  gap: var(--spacing-content-gap);
-}
-.row,
-.check {
+.bar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--spacing-content-gap);
-}
-.row > * {
+  gap: 8px;
+  min-width: 0;
   max-width: 100%;
 }
+.scroll {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 4px;
+}
+.scroll::-webkit-scrollbar {
+  display: none;
+}
+.scroll[data-overflowing] {
+  mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
+}
+.row,
+.chips,
+.chip,
+.savedActions,
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.row {
+  flex: none;
+}
+.chips {
+  width: max-content;
+  padding-inline-end: 4px;
+}
+.chips > * {
+  flex: none;
+}
+.iconButton.iconButton {
+  width: 40px;
+  padding: 0;
+}
+.iconButton[data-active],
+.iconButton[data-pressed] {
+  background: var(--interactive-selected);
+  color: var(--action-primary);
+}
+.chip {
+  border: var(--border-width-thin) solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  padding-inline-start: 8px;
+  font-size: var(--font-size-body-small);
+}
+.chip > span:nth-child(2) {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--action-primary);
+  flex: none;
+}
+.remove.remove {
+  padding: 0;
+  width: 34px;
+}
+.panel,
+.form {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
 .popover {
+  z-index: 110;
+  width: min(320px, calc(100vw - 16px));
   background: var(--dropdown-bg);
   color: var(--dropdown-text);
   border: var(--border-width-thin) solid var(--dropdown-border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-section);
-  padding: var(--spacing-content-gap);
-  max-height: calc(100dvh - var(--spacing-section));
+  padding: 12px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.submenu {
+  justify-content: space-between;
+}
+@media (pointer: coarse) {
+  .iconButton.iconButton,
+  .remove.remove {
+    width: 44px;
+  }
 }
