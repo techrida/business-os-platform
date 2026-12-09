@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { click, fill, mountForm, settle } from '@/test/form-interactions';
 import { PmCyclesView } from './pm-cycles-view';
 import { PmMilestonesView } from './pm-milestones-view';
+import { NAME_UNAVAILABLE } from '@/lib/pm-names';
 import type {
   MilestoneDto,
   PmBillingScheduleLine,
@@ -384,6 +385,7 @@ it.each(['quarantined', 'infected'] as const)(
     const publish = button(/publish to customer portal/i);
     expect(blocked(publish)).toBe(true);
     const trigger = publish.closest<HTMLElement>('[tabindex="0"]') ?? publish;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
     await act(() => Promise.resolve(trigger.focus()));
     await settle();
     expect(document.querySelector('[role=tooltip]')?.textContent).toContain(
@@ -587,4 +589,26 @@ it('keeps a cycle with archived attachments out of sprint totals and blocks dele
   expect(mounted.container.textContent).toContain('0 of 0 completed');
   expect(blocked(button(/delete/i))).toBe(true);
   expect(blocked(button(/archive/i))).toBe(false);
+});
+
+it('shows "Name unavailable" for a comment author the team list could not name', async () => {
+  const unnamed = id(17);
+  mounted = await mountForm(
+    <PmMilestonesView
+      {...milestoneProps}
+      team={[
+        ...milestoneProps.team,
+        {
+          userId: unnamed,
+          displayName: NAME_UNAVAILABLE,
+          department: null,
+          jobTitle: null,
+          projectRole: 'Member',
+        },
+      ]}
+      portalComments={[{ ...mine, id: id(18), authorUserId: unnamed, body: 'Unnamed reply.' }]}
+    />,
+  );
+  expect(mounted.container.textContent).toContain('Name unavailable');
+  expect(mounted.container.textContent).not.toContain(unnamed.slice(0, 8));
 });

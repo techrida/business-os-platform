@@ -1,0 +1,231 @@
+-- P7 demo fixtures for the QA browser specs. Applied by .github/actions/qa-fixtures after demo-data.sql, twice in a
+-- row: every statement must be safe to run again on the same data (insert only what is missing, never delete).
+-- One section per lane, in this order. Add your rows inside your lane's section and set bos.actor_id first.
+BEGIN;
+SELECT set_config('bos.tenant_id', o.tenant_id::text, true), set_config('bos.organization_id', o.id::text, true),
+       set_config('bos.actor_kind', 'system', true), set_config('bos.actor_id', 'p7-qa-fixture-platform', true),
+       set_config('bos.correlation_id', 'p7-demo-data', true), set_config('bos.ip', '', true), set_config('bos.user_agent', '', true)
+  FROM app.organizations o WHERE o.legal_name = 'Techrida Pvt. Ltd.';
+
+-- platform
+-- Sample row that proves this file runs: an inactive cost centre no screen offers in a picker.
+INSERT INTO app.cost_centers (tenant_id, organization_id, code, name, active)
+  SELECT o.tenant_id, o.id, 'ZZ-QA-P7', 'ZZ QA P7 sample', false FROM app.organizations o
+   WHERE o.legal_name = 'Techrida Pvt. Ltd.'
+     AND NOT EXISTS (SELECT 1 FROM app.cost_centers c WHERE c.organization_id = o.id AND c.code = 'ZZ-QA-P7');
+
+-- people
+
+-- finance
+
+-- supply
+-- S02: vendor emails on for the demo company, so the QA browser spec rfq-invite-email sees the invitation email.
+SELECT set_config('bos.actor_id', 'p7-qa-fixture-vendor-emails', true);
+INSERT INTO app.settings (tenant_id, organization_id, key, version, value)
+  SELECT o.tenant_id, o.id, 'outbound.vendor_emails', 1, 'true'::jsonb
+    FROM app.organizations o
+   WHERE o.legal_name = 'Techrida Pvt. Ltd.'
+     AND NOT EXISTS (SELECT 1 FROM app.settings s WHERE s.organization_id = o.id AND s.key = 'outbound.vendor_emails');
+-- S02: rfq-invite-email's own department-approved request PR-QA-S02 (opening an RFQ uses a request up, so it shares
+-- none with the p4 specs; export-ids.sh exports it as BOS_E2E_S02_RFQ_PR_ID), and a primary contact with an email for
+-- the vendor it invites, Dev Vendor Co (VEND-DEV), so the email has someone to go to even before the vendor's portal
+-- user first signs in. Fictional data; the contact has a job-hint pun name.
+DO $s02$
+DECLARE
+  v_tenant uuid; v_org uuid; v_dept uuid; v_cc uuid; v_proc uuid; v_vendor uuid; v_pr uuid;
+BEGIN
+  SELECT o.tenant_id, o.id INTO v_tenant, v_org FROM app.organizations o WHERE o.legal_name = 'Techrida Pvt. Ltd.';
+  SELECT id INTO v_dept FROM app.departments WHERE organization_id = v_org AND status = 'active' AND lower(btrim(name)) = 'operations';
+  SELECT id INTO v_cc FROM app.cost_centers WHERE organization_id = v_org AND code = 'OPERATIONS';
+  SELECT id INTO v_proc FROM app.users WHERE tenant_id = v_tenant AND lower(email) = 'procurement@dev.bos.test';
+  SELECT v.id INTO v_vendor FROM app.vendors v WHERE v.tenant_id = v_tenant AND v.status = 'approved'
+     AND EXISTS (SELECT 1 FROM app.parties p WHERE p.id = v.id AND p.code = 'VEND-DEV');
+  IF v_org IS NULL OR v_dept IS NULL OR v_cc IS NULL OR v_proc IS NULL OR v_vendor IS NULL THEN
+    RAISE NOTICE 'S02 fixture skipped: seed rows missing (org %, dept %, cost centre %, procurement user %, vendor %)', v_org, v_dept, v_cc, v_proc, v_vendor;
+    RETURN;
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM app.purchase_requests WHERE organization_id = v_org AND number = 'PR-QA-S02') THEN
+    v_pr := gen_random_uuid();
+    INSERT INTO app.purchase_requests (id, tenant_id, organization_id, request_type, department_id, requester_user_id, cost_center_id, justification, required_by, budget_code, currency)
+    VALUES (v_pr, v_tenant, v_org, 'goods', v_dept, v_proc, v_cc, 'QA fixture: monitors for the vendor email spec', '2030-12-01', 'QA-S02', 'NPR');
+    INSERT INTO app.purchase_request_lines (tenant_id, organization_id, purchase_request_id, line_no, description, uom, quantity, estimated_unit_price, estimated_amount)
+    VALUES (v_tenant, v_org, v_pr, 1, 'Monitor', 'pcs', 2, 12000, 24000);
+    -- Lines first: an approved request's lines are frozen.
+    UPDATE app.purchase_requests SET status = 'dept_approved', fx_rate = 1, estimated_total = 24000, estimated_total_npr = 24000, number = 'PR-QA-S02'
+     WHERE id = v_pr;
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM app.vendor_contacts c WHERE c.tenant_id = v_tenant AND c.vendor_id = v_vendor AND c.is_primary) THEN
+    INSERT INTO app.vendor_contacts (tenant_id, vendor_id, full_name, email_norm, country, title, is_primary)
+    VALUES (v_tenant, v_vendor, 'Penny Quote', 'penny.quote@devvendor.test', 'NP', 'Sales', true);
+  ELSIF NOT EXISTS (SELECT 1 FROM app.vendor_contacts c WHERE c.tenant_id = v_tenant AND c.vendor_id = v_vendor AND c.is_primary AND c.email_norm IS NOT NULL) THEN
+    RAISE NOTICE 'S02 fixture: Dev Vendor Co already has a primary contact without an email; left as it is';
+  END IF;
+END
+$s02$;
+-- S04: po-terms-amend-twice's own draft order PO-QA-P7-S04, a copy of PO-QA-1 (same request, vendor, currency, terms,
+-- totals, rate and band; no RFQ or quotation link) with copies of its lines. The spec issues it once and lowers its
+-- price by 1.00 on each amendment, so it runs again on the same stack. PO-QA-1 itself is never changed.
+SELECT set_config('bos.actor_id', 'p7-qa-fixture-supply', true);
+INSERT INTO app.purchase_orders (tenant_id, organization_id, number, number_seq, fiscal_year, purchase_request_id, rfq_id,
+                                 vendor_quotation_id, vendor_id, currency, payment_terms_days, approved_total, fx_rate,
+                                 approved_total_npr, approved_band, created_by)
+  SELECT po.tenant_id, po.organization_id, 'PO-QA-P7-S04',
+         (SELECT max(o.number_seq) + 1 FROM app.purchase_orders o
+           WHERE o.organization_id = po.organization_id AND o.fiscal_year = po.fiscal_year),
+         po.fiscal_year, po.purchase_request_id, NULL, NULL, po.vendor_id, po.currency, po.payment_terms_days,
+         po.approved_total, po.fx_rate, po.approved_total_npr, po.approved_band, po.created_by
+    FROM app.purchase_orders po
+   WHERE po.number = 'PO-QA-1'
+     AND NOT EXISTS (SELECT 1 FROM app.purchase_orders WHERE number = 'PO-QA-P7-S04');
+INSERT INTO app.purchase_order_lines (tenant_id, organization_id, purchase_order_id, purchase_request_id, line_no, pr_line_id,
+                                      kind, description, uom, ordered_quantity, cancelled_quantity, unit_price, tax_code_id,
+                                      gross, tax_amount, line_total, requires_serials)
+  SELECT l.tenant_id, l.organization_id, np.id, l.purchase_request_id, l.line_no, l.pr_line_id, l.kind, l.description,
+         l.uom, l.ordered_quantity, 0, l.unit_price, l.tax_code_id, l.gross, l.tax_amount, l.line_total, l.requires_serials
+    FROM app.purchase_order_lines l
+    JOIN app.purchase_orders src ON src.id = l.purchase_order_id AND src.number = 'PO-QA-1'
+    JOIN app.purchase_orders np ON np.organization_id = src.organization_id AND np.number = 'PO-QA-P7-S04'
+   WHERE NOT EXISTS (SELECT 1 FROM app.purchase_order_lines x WHERE x.purchase_order_id = np.id);
+
+-- S06: bill-variance-exception's own draft order PO-QA-P7-S06, a copy of PO-QA-1 (same request, vendor, currency, terms,
+-- totals, rate and band; no RFQ or quotation link) with copies of its lines. The spec issues it once and bills it with no
+-- receipt, so the bill is a quantity variance. PO-QA-1 itself is never changed.
+SELECT set_config('bos.actor_id', 'p7-qa-fixture-supply', true);
+INSERT INTO app.purchase_orders (tenant_id, organization_id, number, number_seq, fiscal_year, purchase_request_id, rfq_id,
+                                 vendor_quotation_id, vendor_id, currency, payment_terms_days, approved_total, fx_rate,
+                                 approved_total_npr, approved_band, created_by)
+  SELECT po.tenant_id, po.organization_id, 'PO-QA-P7-S06',
+         (SELECT max(o.number_seq) + 1 FROM app.purchase_orders o
+           WHERE o.organization_id = po.organization_id AND o.fiscal_year = po.fiscal_year),
+         po.fiscal_year, po.purchase_request_id, NULL, NULL, po.vendor_id, po.currency, po.payment_terms_days,
+         po.approved_total, po.fx_rate, po.approved_total_npr, po.approved_band, po.created_by
+    FROM app.purchase_orders po
+   WHERE po.number = 'PO-QA-1'
+     AND NOT EXISTS (SELECT 1 FROM app.purchase_orders WHERE number = 'PO-QA-P7-S06');
+INSERT INTO app.purchase_order_lines (tenant_id, organization_id, purchase_order_id, purchase_request_id, line_no, pr_line_id,
+                                      kind, description, uom, ordered_quantity, cancelled_quantity, unit_price, tax_code_id,
+                                      gross, tax_amount, line_total, requires_serials)
+  SELECT l.tenant_id, l.organization_id, np.id, l.purchase_request_id, l.line_no, l.pr_line_id, l.kind, l.description,
+         l.uom, l.ordered_quantity, 0, l.unit_price, l.tax_code_id, l.gross, l.tax_amount, l.line_total, l.requires_serials
+    FROM app.purchase_order_lines l
+    JOIN app.purchase_orders src ON src.id = l.purchase_order_id AND src.number = 'PO-QA-1'
+    JOIN app.purchase_orders np ON np.organization_id = src.organization_id AND np.number = 'PO-QA-P7-S06'
+   WHERE NOT EXISTS (SELECT 1 FROM app.purchase_order_lines x WHERE x.purchase_order_id = np.id);
+
+-- S03: rfq-files-revisions' own department-approved request PR-QA-S03 (opening an RFQ uses a request up, so it shares
+-- none with the p4 or S02 specs; export-ids.sh exports it as BOS_E2E_S03_RFQ_PR_ID). The spec invites Dev Vendor Co.
+DO $s03$
+DECLARE
+  v_tenant uuid; v_org uuid; v_dept uuid; v_cc uuid; v_proc uuid; v_pr uuid;
+BEGIN
+  SELECT o.tenant_id, o.id INTO v_tenant, v_org FROM app.organizations o WHERE o.legal_name = 'Techrida Pvt. Ltd.';
+  SELECT id INTO v_dept FROM app.departments WHERE organization_id = v_org AND status = 'active' AND lower(btrim(name)) = 'operations';
+  SELECT id INTO v_cc FROM app.cost_centers WHERE organization_id = v_org AND code = 'OPERATIONS';
+  SELECT id INTO v_proc FROM app.users WHERE tenant_id = v_tenant AND lower(email) = 'procurement@dev.bos.test';
+  IF v_org IS NULL OR v_dept IS NULL OR v_cc IS NULL OR v_proc IS NULL THEN
+    RAISE NOTICE 'S03 fixture skipped: seed rows missing (org %, dept %, cost centre %, procurement user %)', v_org, v_dept, v_cc, v_proc;
+    RETURN;
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM app.purchase_requests WHERE organization_id = v_org AND number = 'PR-QA-S03') THEN
+    v_pr := gen_random_uuid();
+    INSERT INTO app.purchase_requests (id, tenant_id, organization_id, request_type, department_id, requester_user_id, cost_center_id, justification, required_by, budget_code, currency)
+    VALUES (v_pr, v_tenant, v_org, 'goods', v_dept, v_proc, v_cc, 'QA fixture: chairs for the RFQ files and revisions spec', '2030-12-01', 'QA-S03', 'NPR');
+    INSERT INTO app.purchase_request_lines (tenant_id, organization_id, purchase_request_id, line_no, description, uom, quantity, estimated_unit_price, estimated_amount)
+    VALUES (v_tenant, v_org, v_pr, 1, 'Office chair', 'pcs', 1, 12500, 12500);
+    -- Lines first: an approved request's lines are frozen.
+    UPDATE app.purchase_requests SET status = 'dept_approved', fx_rate = 1, estimated_total = 12500, estimated_total_npr = 12500, number = 'PR-QA-S03'
+     WHERE id = v_pr;
+  END IF;
+END
+$s03$;
+
+-- commercial
+-- C12: the demo company's default quotation template. 0866 gives one to every entity that exists when it runs; the QA
+-- entities are made after migrate, so they get the same row here (c12-templates reads the current default first).
+SELECT set_config('bos.actor_id', 'p7-qa-fixture-quotation-template', true);
+INSERT INTO app.document_templates (tenant_id, organization_id, document_type, name, status, layout, blocks,
+                                    signature_block, is_default, published_at)
+  SELECT o.tenant_id, o.id, 'quotation', 'Standard quotation', 'published', 'banded',
+         '[{"key":"intro","title":"","body":"","shown":false},{"key":"line_table","title":"Items","body":"","shown":true},{"key":"totals","title":"Totals","body":"","shown":true},{"key":"scope","title":"Scope","body":"{{quotation.scope}}","shown":true},{"key":"assumptions","title":"Assumptions","body":"{{quotation.assumptions}}","shown":true},{"key":"exclusions","title":"Exclusions","body":"{{quotation.exclusions}}","shown":true},{"key":"delivery_timeline","title":"Delivery timeline","body":"{{quotation.delivery_timeline}}","shown":true},{"key":"terms_conditions","title":"Terms and conditions","body":"{{quotation.terms_and_conditions}}","shown":true},{"key":"payment_schedule","title":"Payment schedule","body":"","shown":true},{"key":"payment_terms","title":"Payment terms","body":"","shown":true},{"key":"signature","title":"Signature","body":"","shown":false}]'::jsonb,
+         '{"companySignatoryLabel":"Authorised signatory","customerAcceptanceLabel":"Accepted by the customer","showDate":false,"showStamp":false}'::jsonb,
+         true, now()
+    FROM app.organizations o
+   WHERE o.legal_name = 'Techrida Pvt. Ltd.'
+     AND NOT EXISTS (SELECT 1 FROM app.document_templates t
+                      WHERE t.organization_id = o.id AND t.document_type = 'quotation' AND t.is_default);
+
+-- C23: its own T&M order and two approved entries. P5's milestone order is untouched; the browser draft consumes
+-- only these hours. Follow the same audited fixture transitions as the API e2e. Reapplying does not duplicate rows.
+SELECT set_config('bos.actor_id', 'p7-qa-fixture-time-invoice', true);
+DO $c23$
+DECLARE
+  v_tenant uuid; v_org uuid; v_customer uuid; v_founder uuid; v_manager uuid; v_person uuid;
+  v_tax uuid; v_opp uuid; v_quote uuid; v_revision uuid; v_order uuid; v_project uuid; v_entry uuid;
+  v_rate app.employee_cost_rates%ROWTYPE;
+  v_day date := (now() AT TIME ZONE 'Asia/Kathmandu')::date;
+  v_hours numeric;
+BEGIN
+  SELECT tenant_id, id INTO v_tenant, v_org FROM app.organizations WHERE legal_name = 'Techrida Pvt. Ltd.';
+  IF EXISTS (SELECT 1 FROM app.sales_orders WHERE organization_id = v_org AND number = 'SO-QA-C23') THEN RETURN; END IF;
+  SELECT c.id INTO v_customer FROM app.customers c JOIN app.parties p ON p.tenant_id = c.tenant_id AND p.id = c.id WHERE c.tenant_id = v_tenant AND p.code = 'CUST-DEV';
+  SELECT id INTO v_founder FROM app.users WHERE tenant_id = v_tenant AND lower(email) = 'founder@dev.bos.test';
+  SELECT id INTO v_manager FROM app.users WHERE tenant_id = v_tenant AND lower(email) = 'management@dev.bos.test';
+  SELECT id INTO v_person FROM app.users WHERE tenant_id = v_tenant AND lower(email) = 'employee2@dev.bos.test';
+  SELECT id INTO v_tax FROM app.tax_codes WHERE tenant_id = v_tenant AND code = 'VAT13' AND effective_from <= v_day AND (effective_to IS NULL OR effective_to >= v_day) ORDER BY effective_from DESC LIMIT 1;
+  IF v_org IS NULL OR v_customer IS NULL OR v_founder IS NULL OR v_manager IS NULL OR v_person IS NULL OR v_tax IS NULL THEN
+    RAISE EXCEPTION 'C23 QA fixture prerequisites missing';
+  END IF;
+  INSERT INTO app.opportunities (tenant_id, organization_id, number, name, customer_id, owner_user_id)
+  VALUES (v_tenant, v_org, 'DEAL-QA-C23', 'QA T&M engagement', v_customer, v_founder) RETURNING id INTO v_opp;
+  INSERT INTO app.quotations (tenant_id, organization_id, number, customer_party_id, opportunity_id, owner_user_id)
+  VALUES (v_tenant, v_org, 'QT-QA-C23', v_customer, v_opp, v_founder) RETURNING id INTO v_quote;
+  INSERT INTO app.quotation_versions (tenant_id, organization_id, quotation_id, revision_no, currency, issue_date, valid_until, billing_mode)
+  VALUES (v_tenant, v_org, v_quote, 1, 'NPR', v_day, v_day + 30, 'time_material') RETURNING id INTO v_revision;
+  INSERT INTO app.sales_orders (tenant_id, organization_id, customer_party_id, quotation_id, quotation_version_id, currency, subtotal, discount_amount, taxable_amount, tax_amount, total, fx_rate, amount_npr, credit_days, billing_mode)
+  VALUES (v_tenant, v_org, v_customer, v_quote, v_revision, 'NPR', 100000, 0, 100000, 13000, 113000, 1, 113000, 30, 'time_material') RETURNING id INTO v_order;
+  INSERT INTO app.sales_order_tax_summary (tenant_id, organization_id, sales_order_id, tax_code_id, label, rate, base, tax)
+  VALUES (v_tenant, v_org, v_order, v_tax, 'VAT 13%', 13, 100000, 13000);
+  INSERT INTO app.billing_schedule_lines (tenant_id, organization_id, sales_order_id, seq, label, "trigger", amount, amount_npr, status)
+  VALUES (v_tenant, v_org, v_order, 1, 'Unbilled time budget', 'time', 113000, 113000, 'planned');
+  UPDATE app.sales_orders SET status = 'confirmed', number = 'SO-QA-C23', seq = 900023, fiscal_year = '2099/00', confirmed_at = now(), version = version + 1 WHERE id = v_order;
+  INSERT INTO app.projects (tenant_id, organization_id, code, name, origin, type, customer_party_id, project_manager_user_id, manual_reason, sales_order_id)
+  VALUES (v_tenant, v_org, 'PRJ-QA-C23', 'QA T&M implementation', 'manual', 'software', v_customer, v_manager, 'C23 browser fixture', v_order) RETURNING id INTO v_project;
+  -- Match ProjectsLifecycleService's new-project invariants: the PM is on the team, the DTO contains all five
+  -- closure items, and the work board has its default states. A bare project row fails the strict list contract.
+  INSERT INTO app.project_team_members (tenant_id, organization_id, project_id, user_id, project_role)
+  VALUES (v_tenant, v_org, v_project, v_manager, 'Project Manager'),
+         (v_tenant, v_org, v_project, v_person, 'Engineer');
+  INSERT INTO app.project_closure_checklists (tenant_id, organization_id, project_id, item, state)
+  SELECT v_tenant, v_org, v_project, item, 'open'
+    FROM unnest(ARRAY['deliverables_accepted', 'uat_signed_off', 'billing_complete', 'support_handover', 'profitability_reviewed']) AS items(item);
+  INSERT INTO app.pm_states (tenant_id, organization_id, project_id, name, "group", color, sequence, is_default)
+  VALUES (v_tenant, v_org, v_project, 'Backlog', 'backlog', '#A3A3A3', 65535, true),
+         (v_tenant, v_org, v_project, 'Todo', 'unstarted', '#3A3A3A', 131070, false),
+         (v_tenant, v_org, v_project, 'In Progress', 'started', '#F59E0B', 196605, false),
+         (v_tenant, v_org, v_project, 'Done', 'completed', '#16A34A', 262140, false),
+         (v_tenant, v_org, v_project, 'Cancelled', 'cancelled', '#DC2626', 327675, false);
+  INSERT INTO app.project_billing_rates (tenant_id, organization_id, project_id, user_id, currency, hourly_rate, effective_from, created_by)
+  VALUES (v_tenant, v_org, v_project, v_person, 'NPR', 1500, v_day, v_founder);
+  SELECT * INTO v_rate FROM app.employee_cost_rates WHERE tenant_id = v_tenant AND organization_id = v_org AND user_id = v_person
+    AND effective_from <= v_day AND (effective_to IS NULL OR effective_to >= v_day) ORDER BY effective_from DESC LIMIT 1;
+  IF v_rate.id IS NULL THEN
+    INSERT INTO app.employee_cost_rates (tenant_id, organization_id, user_id, effective_from, effective_to, currency, hourly_rate, billable_hourly_rate)
+    VALUES (v_tenant, v_org, v_person, v_day, v_day, 'NPR', 500, 1000) RETURNING * INTO v_rate;
+  END IF;
+  FOREACH v_hours IN ARRAY ARRAY[1.25, 2.50] LOOP
+    INSERT INTO app.timesheet_entries (tenant_id, organization_id, user_id, project_id, work_date, unit, quantity, hours, billable, description)
+    VALUES (v_tenant, v_org, v_person, v_project, v_day, 'hours', v_hours, v_hours, true, 'QA T&M implementation') RETURNING id INTO v_entry;
+    UPDATE app.timesheet_entries SET status = 'submitted', submitted_at = now() WHERE id = v_entry;
+    UPDATE app.timesheet_entries SET status = 'line_manager_approved', line_manager_approved_at = now(), line_manager_approved_by = v_founder WHERE id = v_entry;
+    UPDATE app.timesheet_entries SET status = 'approved', approved_at = now(), approved_by = v_manager,
+      cost_rate_id = v_rate.id, cost_currency = v_rate.currency, frozen_cost_rate = v_rate.hourly_rate,
+      computed_cost = round(v_hours * v_rate.hourly_rate, 2), frozen_billable_rate = v_rate.billable_hourly_rate,
+      computed_billable_amount = round(v_hours * v_rate.billable_hourly_rate, 2) WHERE id = v_entry;
+  END LOOP;
+END
+$c23$;
+
+COMMIT;

@@ -146,7 +146,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   db = drizzle({ client: appPool });
 
   const tenant = await createTenantWithEntity(appPool);
@@ -410,6 +410,26 @@ describe('GET /v1/opportunities', () => {
       .parse((await request(baseUrl).get('/v1/opportunities?q=Vantablack&limit=200')).body)
       .map((o) => o.id);
     expect(denied).not.toContain(deal);
+  });
+
+  it("does not search the name of a customer outside the caller's customer reach", async () => {
+    as(U.boss, 'founder');
+    // Nobody owns this customer, so `customer.read: own` cannot read it; the deal itself stays readable.
+    const nimbus = await seedCustomer(scopeA, 'Nimbusquill Ceramics Co');
+    const deal = await seed({ name: 'Kiln relining', customerId: nimbus });
+    current.grants.set('customer.read', 'own');
+
+    const byCustomer = z
+      .array(OpportunityDtoSchema)
+      .parse((await request(baseUrl).get('/v1/opportunities?q=Nimbusquill&limit=200')).body)
+      .map((o) => o.id);
+    expect(byCustomer).not.toContain(deal);
+
+    const byName = z
+      .array(OpportunityDtoSchema)
+      .parse((await request(baseUrl).get('/v1/opportunities?q=Kiln%20relining&limit=200')).body)
+      .map((o) => o.id);
+    expect(byName).toContain(deal);
   });
 
   it('filters repeated stages together with search and scope before sorting and limiting', async () => {

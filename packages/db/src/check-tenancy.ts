@@ -88,6 +88,10 @@ export const TENANT_SCOPED: readonly string[] = [
   // app.lead_phones is entity-owned, like leads, so it is not listed.
   'app.customer_contact_phones',
   'app.vendor_contact_phones',
+  // P7 Supply: the catalogue is shared by every legal entity of the tenant.
+  'app.catalog_categories',
+  'app.catalog_items',
+  'app.catalog_item_prices',
 ];
 
 /**

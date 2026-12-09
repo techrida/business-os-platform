@@ -29,7 +29,7 @@ test('ci required always reports and needs every ci job', () => {
   const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
   assert.match(
     ci,
-    /ci-required:\n {4}name: ci required\n {4}if: \$\{\{ always\(\) \}\}\n {4}needs: \[changes, checks, secrets, e2e, web, docker, ui\]/,
+    /ci-required:\n {4}name: ci required\n {4}if: \$\{\{ always\(\) \}\}\n {4}needs: \[changes, checks, secrets, e2e, web, docker, ui, unit-api\]/,
   );
 });
 
@@ -179,8 +179,8 @@ test('a pull request runs the selector from its base commit, never its own copy'
   }
 });
 
-test('every checkout in the four workflows drops its token, and dependabot watches the compose images', () => {
-  for (const file of ['ci', 'qa', 'codeql', 'dependency-review']) {
+test('every checkout in the six workflows drops its token, and dependabot watches the compose images', () => {
+  for (const file of ['ci', 'qa', 'codeql', 'dependency-review', 'unit-check', 'train-check']) {
     const source = readFileSync(
       new URL(`../.github/workflows/${file}.yml`, import.meta.url),
       'utf8',
@@ -235,6 +235,27 @@ test('a unit pull request with no flow timings (portal-only specs) passes the re
   assert.match(gate, /no page or API timings were downloaded"; exit 1/);
 });
 
+test("timing specs run only on gated runs: QA_TIMING is '1' exactly where the timing gate runs", () => {
+  const env = text.slice(text.indexOf('\nenv:\n'), text.indexOf('\njobs:'));
+  const step = text.slice(text.indexOf('- name: Gate combined page and API timings'));
+  const gateStep = step.slice(0, step.indexOf('\n      - ', 10));
+  const ifLine = gateStep.match(/\n\s+if: (.+)\n/)[1];
+  const gate = ifLine.replace(/ && needs\.workspace\.result == 'success'$/, '');
+  assert.notEqual(gate, ifLine);
+  assert.ok(
+    env.split('\n').includes(`  QA_TIMING: \${{ ${gate} && '1' || '0' }}`),
+    `the workflow env has no QA_TIMING line built from the gate condition: ${gate}`,
+  );
+});
+
+test('QA_TIMING is set once, at workflow level, so the shard lists and their check agree', () => {
+  const start = text.indexOf('\nenv:\n');
+  const end = text.indexOf('\njobs:');
+  assert.equal(text.split('QA_TIMING:').length - 1, 1);
+  const at = text.indexOf('QA_TIMING:');
+  assert.ok(start !== -1 && at > start && at < end);
+});
+
 test('Phase 5 warms fixtures immediately after either fresh seed path', () => {
   const steps = text.split('      - uses: ./.github/actions/qa-fixtures\n').slice(1);
   assert.equal(steps.length, 2);
@@ -275,7 +296,10 @@ test('Phase 5 runs in order on one worker with scanning restored before UAT', ()
     /\(\s+trap "bash \.github\/qa\/scan-mode.sh clamav.*" EXIT\s+bash \.github\/qa\/scan-mode.sh off\s+BOS_E2E_P5_SCAN_OFF=1 portal "p5-scan-off-pass-\$pass" p5-10-\S+\s+\)\s+workspace "p5-uat-pass-\$pass" p5-11-/,
   );
   const scanMode = readFileSync(new URL('../.github/qa/scan-mode.sh', import.meta.url), 'utf8');
-  assert.match(scanMode, /WORKER_HEALTH_URL:-http:\/\/127\.0\.0\.1:3339\/health/);
+  // The readiness wait (API and worker health) is shared with up.sh in wait-ready.sh.
+  assert.match(scanMode, /bash \.github\/qa\/wait-ready\.sh "\$mode mode"/);
+  const waitReady = readFileSync(new URL('../.github/qa/wait-ready.sh', import.meta.url), 'utf8');
+  assert.match(waitReady, /WORKER_HEALTH_URL:-http:\/\/127\.0\.0\.1:3339\/health/);
   assert.match(scanMode, /did not exit after SIGKILL/);
 });
 
@@ -309,4 +333,126 @@ test('a rerun keeps the failed attempt’s browser reports; flow timings stay on
   // Later jobs download the fixtures by this exact name.
   assert.match(text, /name: qa-fixtures\n {10}path: \$\{\{ runner\.temp \}\}\/fixtures\.gpg/);
   assert.match(text, /download-artifact@\w+\n(.*\n){0,2} {10}name: qa-fixtures\n/);
+});
+
+test('a gate run may use 14 shards; every other run keeps 10 unless asked', () => {
+  assert.ok(
+    text.includes(
+      "  QA_SHARD_CEILING: ${{ inputs.shard_ceiling || (github.event_name == 'pull_request' && github.base_ref == 'main' && startsWith(github.head_ref, 'kuu/release-') && '14') || '10' }}",
+    ),
+  );
+});
+
+test('the workspace step and the quarantined step run the dev and p7 projects', () => {
+  const step = text.slice(text.indexOf('- name: Playwright (workspace, dev project)'));
+  const run = step.slice(0, step.indexOf('\n      - name:', 10));
+  assert.match(
+    run,
+    /playwright test --project=dev --project=p7 --project=phone --project=tablet "\$\{shard\[@\]\}"/,
+  );
+  const quarantined = text.slice(
+    text.indexOf('- name: Playwright (quarantined specs, informational)'),
+  );
+  const quarantinedRun = quarantined.slice(0, quarantined.indexOf('\n      - name:', 10));
+  assert.match(quarantinedRun, /playwright test --project=dev --project=p7 --timeout=60000/);
+});
+
+test('the Playwright config has the p7 project and trusts the local CA for it', () => {
+  const config = readFileSync(
+    new URL('../apps/workspace/playwright.config.ts', import.meta.url),
+    'utf8',
+  );
+  assert.ok(config.includes("name: 'p7'"));
+  assert.ok(config.includes("testMatch: ['p7/**/*.spec.ts']"));
+  assert.ok(config.includes("selected.includes('p7')"));
+  const counts = readFileSync(new URL('../.github/qa/spec-counts.mjs', import.meta.url), 'utf8');
+  assert.equal(counts.split("'--project=p7'").length - 1, 2);
+});
+
+test('the phone and tablet projects run only the phone pass, at 390 and 834 px, on a touch screen', () => {
+  const config = readFileSync(
+    new URL('../apps/workspace/playwright.config.ts', import.meta.url),
+    'utf8',
+  );
+  const count = (text, needle) => text.split(needle).length - 1;
+  assert.ok(config.includes("name: 'phone'"));
+  assert.ok(config.includes("name: 'tablet'"));
+  assert.ok(config.includes('width: 390'));
+  assert.ok(config.includes('width: 834'));
+  assert.equal(count(config, "testMatch: ['p7/platform/phone-daily.spec.ts']"), 2);
+  assert.equal(count(config, "testIgnore: ['p7/platform/phone-daily.spec.ts']"), 1);
+  assert.equal(count(config, 'hasTouch: true'), 2);
+  assert.ok(config.includes("selected.includes('phone')"));
+  assert.ok(config.includes("selected.includes('tablet')"));
+  const counts = readFileSync(new URL('../.github/qa/spec-counts.mjs', import.meta.url), 'utf8');
+  assert.equal(count(counts, "'--project=phone'"), 2);
+  assert.equal(count(counts, "'--project=tablet'"), 2);
+});
+
+test('both Playwright configs load the P7 skip guard, and the portal has no p7 project', () => {
+  const workspace = readFileSync(
+    new URL('../apps/workspace/playwright.config.ts', import.meta.url),
+    'utf8',
+  );
+  const portal = readFileSync(
+    new URL('../apps/portal/playwright.config.ts', import.meta.url),
+    'utf8',
+  );
+  assert.ok(workspace.includes("'../../.github/qa/p7-skip-guard.mjs'"));
+  assert.ok(portal.includes("'../../.github/qa/p7-skip-guard.mjs'"));
+  assert.equal(workspace.split('p7SkipGuard').length - 1, 3);
+  assert.ok(!portal.includes("name: 'p7'"));
+  const step = text.slice(text.indexOf('- name: Portal specs'));
+  const run = step.slice(0, step.indexOf('\n      - name:', 10));
+  assert.ok(!run.includes('--project'));
+});
+
+test('ci.yml runs the API tests in unit-api, beside checks, and ci required waits for it', () => {
+  const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const job = ci.slice(ci.indexOf('\n  unit-api:'), ci.indexOf('\n  web:'));
+  assert.ok(job.length > 0, 'ci.yml has a unit-api job before web');
+  assert.match(
+    job,
+    /name: unit-api \(api unit and integration tests\)\n {4}needs: changes\n {4}if: \$\{\{ needs\.changes\.outputs\.full == 'true' \|\| needs\.changes\.outputs\.api == 'true' \}\}/,
+  );
+  assert.match(job, /run: pnpm --filter @bos\/api test\n/);
+  assert.match(job, /persist-credentials: false/);
+  assert.match(ci, /needs: \[changes, checks, secrets, e2e, web, docker, ui, unit-api\]/);
+});
+
+test('ci.yml checks: the unit test step leaves @bos/api to unit-api and @bos/db to e2e', () => {
+  const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const checks = ci.slice(ci.indexOf('\n  checks:'), ci.indexOf('\n  secrets:'));
+  const unit = checks.slice(checks.indexOf('- name: Unit tests'));
+  assert.ok(unit.includes("--filter '!@bos/api' --filter '!@bos/db'"));
+  assert.ok(unit.includes("'@bos/api' | '@bos/db') ;;"));
+  assert.ok(unit.includes('if [ "${#args[@]}" -eq 0 ]'));
+  const e2e = ci.slice(ci.indexOf('\n  e2e:'), ci.indexOf('\n  unit-api:'));
+  assert.ok(e2e.includes('pnpm --filter @bos/db test'));
+});
+
+test('the QA cache action restores the Next.js build caches of both apps only when the job builds', () => {
+  const action = readFileSync(
+    new URL('../.github/actions/qa-cache/action.yml', import.meta.url),
+    'utf8',
+  );
+  assert.ok(action.includes('apps/workspace/.next-devtools/cache'));
+  assert.ok(action.includes('apps/portal/.next/cache'));
+  assert.match(action, /key: qa-next-\$\{\{ runner\.os \}\}-/);
+  assert.ok(action.includes("if: steps.next-build.outputs.needed == 'true'"));
+  assert.ok(action.includes('.dev/qa-build-revision'));
+});
+
+test('third-party QA images are pulled directly, in parallel, with no cached tar', () => {
+  const action = readFileSync(
+    new URL('../.github/actions/qa-cache/action.yml', import.meta.url),
+    'utf8',
+  );
+  const script = readFileSync(new URL('../.github/qa/vendor-images.sh', import.meta.url), 'utf8');
+  assert.ok(!action.includes('qa-vendor'));
+  assert.ok(action.includes('run: bash .github/qa/vendor-images.sh pull'));
+  assert.ok(script.includes(') &'));
+  assert.ok(script.includes('wait "$pid"'));
+  assert.ok(!script.includes('docker save'));
+  assert.ok(!script.includes('docker load'));
 });

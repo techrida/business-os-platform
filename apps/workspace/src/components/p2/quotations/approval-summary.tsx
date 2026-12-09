@@ -109,6 +109,31 @@ export function QuotationApprovalSummary({
           <span className={styles.figure}>{trimPercent(snap.marginPct)}%</span>
         ),
     });
+  } else if (snap.marginKnown === false) {
+    // C09: no cost is recorded, so a margin rule could not be checked. Says so to every approver, with no figure.
+    facts.push({
+      key: 'margin',
+      label: 'Margin',
+      value: <span className={styles.quiet}>Not recorded</span>,
+    });
+  }
+  if (snap.nonStandardTerms === true) {
+    facts.push({
+      key: 'terms',
+      label: 'Terms',
+      wide: true,
+      value: (
+        <>
+          <Badge tone="warning">Non-standard terms</Badge>
+          {snap.nonStandardTermsNote ? (
+            <p className={styles.note}>{snap.nonStandardTermsNote}</p>
+          ) : null}
+          {snap.termsDeviation ? (
+            <p className={styles.note}>These terms differ from the customer&apos;s agreed terms.</p>
+          ) : null}
+        </>
+      ),
+    });
   }
   if (foreign) {
     facts.push(

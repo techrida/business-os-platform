@@ -72,7 +72,10 @@ import { z } from 'zod';
 
 import type { DocumentsScanMode } from '../config/config';
 import { DB, type Db, type DbTransaction } from '../db/db.module';
+import { SYSTEM_DB, type SystemDb } from '../db/system-db';
+import { runUnscoped, runWithTenantScope } from '../db/tenant-scope';
 import { readDefaultEntityProfile } from '../settings/company-branding';
+import { readSettingAt } from '../settings/tenant-wide-settings';
 import { READ_ONLY, withTx, requestTx, type Actor, type TxScope } from '../db/tx';
 import type { Principal, ResourceRef } from '../authz/can';
 import {
@@ -81,6 +84,7 @@ import {
   SCAN_ENQUEUE_TIMEOUT_MS,
 } from '../queue/nudge-timeout';
 import { currentPrincipal } from '../tenancy/request-context';
+import { UploadBudget } from '../api-clients/upload-budget';
 import {
   AUDIT_PORT,
   AUTHZ_PORT,
@@ -305,6 +309,10 @@ export class DocumentsService {
     @Optional()
     @Inject(DOCS_SCAN_MODE)
     private readonly scanMode: DocumentsScanMode = 'clamav',
+    // Optional too: absent (hand-built tests) means the signed-link lookup reads through DB.
+    @Optional() @Inject(SYSTEM_DB) private readonly systemDb?: SystemDb,
+    // Optional and last: the worker and hand-built tests have none, and then no budget applies (X-S08, security#3).
+    @Optional() @Inject(UploadBudget) private readonly uploadBudget: UploadBudget | null = null,
   ) {}
 
   /** A module that owns records with attachments registers how to authorize them (U8: 'test_memo'). */
@@ -772,6 +780,73 @@ export class DocumentsService {
     }
   }
 
+  /**
+   * Retention (People): deletes the stored bytes of every version of a document for good, inside the caller's
+   * transaction. Keeps the document and version rows, their sha256 and the audit trail; marks the document removed
+   * when it was not. No owner-policy check: only retention handlers call it, as a system job. Answers true when a clean
+   * file was still stored (and is now deleted), false when there was nothing left to delete (already purged).
+   */
+  async purgeBytes(tx: DbTransaction, scope: TxScope, documentId: string): Promise<boolean> {
+    const s = scoped(scope);
+    // Not loadDocument: it hides removed documents, and a removed document's bytes are purged too.
+    const [doc] = await tx
+      .select({ id: documents.id, removedAt: documents.removedAt })
+      .from(documents)
+      .where(s.where(documents, eq(documents.id, documentId)))
+      .for('update')
+      .limit(1);
+    if (!doc) throw new NotFoundException({ code: 'not_found', message: 'Document not found' });
+
+    const versions = await tx
+      .select({
+        id: documentVersions.id,
+        storageKey: documentVersions.storageKey,
+        status: documentVersions.status,
+      })
+      .from(documentVersions)
+      .where(s.where(documentVersions, eq(documentVersions.documentId, documentId)))
+      .orderBy(asc(documentVersions.version));
+
+    // Deleted before the commit, unlike cleanupRemoved: a rolled-back run finds no file next time and answers false.
+    // Both places for every version, whatever its status says: the scanner promotes a file to clean storage before
+    // it commits the clean verdict, so a version recorded as quarantined may already have a clean copy.
+    let hadClean = false;
+    for (const v of versions) {
+      await this.storage.removeQuarantine(v.storageKey);
+      try {
+        const stream = await this.storage.openClean(v.storageKey);
+        stream.destroy();
+        hadClean = true;
+      } catch (error) {
+        if (!(error instanceof StoredFileNotFoundError)) throw error;
+      }
+      await this.storage.removeClean(v.storageKey);
+    }
+
+    if (doc.removedAt === null) {
+      const now = new Date();
+      await tx
+        .update(documents)
+        .set({ removedAt: now, updatedAt: now })
+        .where(s.where(documents, eq(documents.id, documentId)));
+    }
+
+    // Also when this run found no clean file but is the one that removes the document: an earlier run may have
+    // deleted the bytes and then rolled back (its event with it), and the deletion still needs its audit event.
+    if (hadClean || doc.removedAt === null) {
+      await this.audit.record(tx, {
+        action: 'document.purged',
+        entityType: 'document',
+        entityId: documentId,
+        meta: {
+          bytesFound: hadClean,
+          versions: versions.map((v) => ({ id: v.id, status: v.status })),
+        },
+      });
+    }
+    return hadClean;
+  }
+
   // -------------------------------------------------------------------------------------- receive
 
   /**
@@ -866,6 +941,11 @@ export class DocumentsService {
       if (version.status !== 'awaiting_content') {
         return await this.confirmReplay(version, src, contentLength);
       }
+      // After authorize (a bogus version id or a non-uploader is refused first and costs nothing) and outside any
+      // transaction (charge calls Valkey). A replay of received bytes is not charged again (R-22).
+      if (who.actor.kind !== 'system' && this.uploadBudget !== null) {
+        await this.uploadBudget.charge(who.scope, contentLength);
+      }
       // Each PUT validates its own bytes. Only the winner may rename them to the immutable version key.
       // Every write path but the commit below goes through this, so nothing rejects or replaces a received version.
       const lockForReceive = async (tx: DbTransaction) => {
@@ -959,8 +1039,11 @@ export class DocumentsService {
     // Step 5 for a generated file (D28): no scan. Promote, then mark clean.
     if (flags.skipScan) return this.finishGenerated(who, updated);
 
-    // Step 5 with DOCUMENTS_SCAN_MODE=off: no scanner in this deployment. Nothing is queued and clamd is never asked.
-    if (this.scanMode === 'off') return this.finishWithScanOff(who, updated);
+    // Step 5 with no scanner in this deployment (DOCUMENTS_SCAN_MODE=off) or with the tenant's scanning switched off:
+    // nothing is queued and clamd is never asked. The deployment switch is tested first, so it never reads the setting.
+    if (this.scanMode === 'off' || !(await this.scanEnabled(who))) {
+      return this.finishWithScanOff(who, updated);
+    }
 
     // Step 5: queue the scan AFTER the commit, so the worker always finds the row.
     const job: ScanJobData = {
@@ -998,6 +1081,28 @@ export class DocumentsService {
       throw new ScanQueueDeferredError(toVersionDto(updated));
     }
     return toVersionDto(updated);
+  }
+
+  /** The tenant's switch (Settings > Document templates), read in the tenant's transaction (R-55). */
+  private async scanEnabled(who: { scope: TxScope; actor: Actor }): Promise<boolean> {
+    try {
+      const setting = await withTx(
+        this.db,
+        who.scope,
+        who.actor,
+        (tx) => readSettingAt(tx, who.scope, 'documents.scan_enabled'),
+        READ_ONLY,
+      );
+      // Only an explicit false skips the scan: anything unexpected in the stored value keeps scanning.
+      return setting.value !== false;
+    } catch (error) {
+      // The bytes are already stored. Failing here would fail the upload, and the caller would delete the stored
+      // file; scanning instead keeps it, and the scan job reads the switch again.
+      this.logger.warn(
+        `documents.scan_enabled could not be read (${error instanceof Error ? error.message : String(error)}); scanning the upload`,
+      );
+      return true;
+    }
   }
 
   /**
@@ -1379,12 +1484,33 @@ export class DocumentsService {
         throw new UnauthorizedException('Invalid or expired download link');
       throw error;
     }
-    const [found] = await this.db
-      .select({ v: documentVersions })
-      .from(documentVersions)
-      .innerJoin(documents, eq(documents.id, documentVersions.documentId))
-      .where(and(eq(documentVersions.id, versionId), isNull(documents.removedAt)))
-      .limit(1);
+    // The link names only the version: its tenant comes from SYSTEM_DB, then the file is read in that tenant.
+    const [owner] = await runUnscoped(
+      'signed link: tenant of a version',
+      async () =>
+        await (this.systemDb ?? this.db)
+          .select({ tenantId: documentVersions.tenantId })
+          .from(documentVersions)
+          .where(eq(documentVersions.id, versionId))
+          .limit(1),
+    );
+    if (owner === undefined) throw new NotFoundException('File not found');
+    const [found] = await runWithTenantScope(
+      owner.tenantId,
+      async () =>
+        await this.db
+          .select({ v: documentVersions })
+          .from(documentVersions)
+          .innerJoin(documents, eq(documents.id, documentVersions.documentId))
+          .where(
+            and(
+              eq(documentVersions.id, versionId),
+              eq(documentVersions.tenantId, owner.tenantId),
+              isNull(documents.removedAt),
+            ),
+          )
+          .limit(1),
+    );
     const v = found?.v;
     // The status and the removal are checked again here, not only when the link was issued.
     if (v === undefined || v.status !== 'clean') throw new NotFoundException('File not found');
@@ -1487,61 +1613,64 @@ export class DocumentsService {
    */
   async openPublicLogo(tenantId: string, ifNoneMatch?: string): Promise<ImageHandle> {
     if (!Id.safeParse(tenantId).success) throw new NotFoundException(IMAGE_NOT_FOUND);
-    const entity = await readDefaultEntityProfile(this.db, tenantId);
-    if (entity === null) throw new NotFoundException(IMAGE_NOT_FOUND);
-    const profile = CompanyProfileSchema.safeParse(entity.profile);
-    const documentId = profile.success ? profile.data.logoDocumentId : null;
-    if (documentId === null) throw new NotFoundException(IMAGE_NOT_FOUND);
-    const [row] = await this.db
-      .select({
-        ownerType: documents.ownerType,
-        tenantId: documents.tenantId,
-        organizationId: documents.organizationId,
-        removedAt: documents.removedAt,
-        version: documentVersions,
-      })
-      .from(documents)
-      .innerJoin(documentVersions, eq(documentVersions.documentId, documents.id))
-      .where(
-        and(
-          eq(documents.tenantId, tenantId),
-          eq(documentVersions.tenantId, tenantId),
-          eq(documentVersions.organizationId, entity.organizationId),
-          eq(documents.id, documentId),
-          eq(documents.ownerType, 'entity_logo'),
-          isNull(documents.removedAt),
-        ),
-      )
-      .orderBy(desc(documentVersions.version))
-      .limit(1);
-    // The query already filters; the same rules again here, so a query change cannot widen what is served.
-    if (
-      row === undefined ||
-      row.tenantId !== tenantId ||
-      row.organizationId !== entity.organizationId ||
-      row.ownerType !== 'entity_logo' ||
-      row.removedAt !== null ||
-      row.version.status !== 'clean' ||
-      row.version.detectedMime === null ||
-      !(IMAGE_MIME as readonly string[]).includes(row.version.detectedMime)
-    ) {
-      throw new NotFoundException(IMAGE_NOT_FOUND);
-    }
-    if (etagMatches(ifNoneMatch, row.version.id))
-      return { notModified: true, etag: row.version.id };
-    try {
-      const stream = await this.storage.openClean(row.version.storageKey);
-      return {
-        notModified: false,
-        stream,
-        mime: row.version.detectedMime,
-        size: row.version.sizeBytes,
-        etag: row.version.id,
-      };
-    } catch (error) {
-      if (error instanceof StoredFileNotFoundError) throw new NotFoundException(IMAGE_NOT_FOUND);
-      throw error;
-    }
+    // A public route: no identity is bound, so the tenant of the address is the scope of every read below.
+    return runWithTenantScope(tenantId, async () => {
+      const entity = await readDefaultEntityProfile(this.db, tenantId);
+      if (entity === null) throw new NotFoundException(IMAGE_NOT_FOUND);
+      const profile = CompanyProfileSchema.safeParse(entity.profile);
+      const documentId = profile.success ? profile.data.logoDocumentId : null;
+      if (documentId === null) throw new NotFoundException(IMAGE_NOT_FOUND);
+      const [row] = await this.db
+        .select({
+          ownerType: documents.ownerType,
+          tenantId: documents.tenantId,
+          organizationId: documents.organizationId,
+          removedAt: documents.removedAt,
+          version: documentVersions,
+        })
+        .from(documents)
+        .innerJoin(documentVersions, eq(documentVersions.documentId, documents.id))
+        .where(
+          and(
+            eq(documents.tenantId, tenantId),
+            eq(documentVersions.tenantId, tenantId),
+            eq(documentVersions.organizationId, entity.organizationId),
+            eq(documents.id, documentId),
+            eq(documents.ownerType, 'entity_logo'),
+            isNull(documents.removedAt),
+          ),
+        )
+        .orderBy(desc(documentVersions.version))
+        .limit(1);
+      // The query already filters; the same rules again here, so a query change cannot widen what is served.
+      if (
+        row === undefined ||
+        row.tenantId !== tenantId ||
+        row.organizationId !== entity.organizationId ||
+        row.ownerType !== 'entity_logo' ||
+        row.removedAt !== null ||
+        row.version.status !== 'clean' ||
+        row.version.detectedMime === null ||
+        !(IMAGE_MIME as readonly string[]).includes(row.version.detectedMime)
+      ) {
+        throw new NotFoundException(IMAGE_NOT_FOUND);
+      }
+      if (etagMatches(ifNoneMatch, row.version.id))
+        return { notModified: true, etag: row.version.id };
+      try {
+        const stream = await this.storage.openClean(row.version.storageKey);
+        return {
+          notModified: false,
+          stream,
+          mime: row.version.detectedMime,
+          size: row.version.sizeBytes,
+          etag: row.version.id,
+        };
+      } catch (error) {
+        if (error instanceof StoredFileNotFoundError) throw new NotFoundException(IMAGE_NOT_FOUND);
+        throw error;
+      }
+    });
   }
 
   /** Signs a link to one version. Fails closed: no secret means no links, never an unsigned one. */
@@ -1948,11 +2077,14 @@ function uploadPermissionsOf(policy: DocumentOwnerPolicy): readonly Permission[]
   return typeof own === 'string' ? [own] : own;
 }
 
-/** The permissions that authorise a staff read of this owner's files: `documents.read`, plus the owner's own. */
+/**
+ * The permissions that authorise a staff read of this owner's files: `documents.read` plus the owner's own, or the
+ * owner's own alone when `readPermissionOnly`.
+ */
 function readPermissionsOf(policy: DocumentOwnerPolicy): readonly Permission[] {
-  return policy.readPermission === undefined
-    ? ['documents.read']
-    : ['documents.read', policy.readPermission];
+  if (policy.readPermission === undefined) return ['documents.read'];
+  if (policy.readPermissionOnly === true) return [policy.readPermission];
+  return ['documents.read', policy.readPermission];
 }
 
 /**

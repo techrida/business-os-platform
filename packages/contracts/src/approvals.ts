@@ -189,7 +189,42 @@ export function workflowAmountIssue(value: unknown): string | null {
     : WORKFLOW_AMOUNT_ERROR;
 }
 
+/**
+ * For the rule at `index`: the step ids of the loop that its `position.after` chain makes back to its own
+ * step, starting with its own step id; null when there is no loop through this rule.
+ */
+export function positionLoopOf(rules: readonly WorkflowRule[], index: number): string[] | null {
+  const rule = rules[index];
+  if (rule === undefined || rule.position === 'end') return null;
+  const after = new Map<string, string>();
+  for (const r of rules) {
+    if (r.position !== 'end') after.set(r.add.id, r.position.after);
+  }
+  const start = rule.add.id;
+  const seen = [start];
+  let current = after.get(start);
+  while (current !== undefined) {
+    if (current === start) return seen;
+    // A loop that does not pass through this rule: the rules inside it report it.
+    if (seen.includes(current)) return null;
+    seen.push(current);
+    current = after.get(current);
+  }
+  return null;
+}
+
 /** Published versions retain their original rules. Validate new, edited and newly published specs. */
+/**
+ * A reason placeholder that would show the quotation margin (R-81.2). A reason is shown to every approver and kept in
+ * the audit trail, while the margin is cost data behind `quotation.cost.read`; the router also leaves these literal.
+ */
+const MARGIN_PLACEHOLDER = /\{(?:marginPct|marginKnown)(?:\.\w+)*\}/;
+export const WORKFLOW_REASON_MARGIN_ERROR = "This reason can't show the margin.";
+
+/** A user step's `user` is a user id: the route preview reads it against a uuid column. Any case, any version. */
+const USER_ID_TEXT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const WORKFLOW_USER_ID_ERROR = 'Choose a person by their user id.';
+
 export const WorkflowWriteSpecSchema = WorkflowSpecSchema.superRefine((spec, ctx) => {
   function checkAmount(condition: Condition, path: (string | number)[]): void {
     if ('all' in condition) {
@@ -204,7 +239,52 @@ export const WorkflowWriteSpecSchema = WorkflowSpecSchema.superRefine((spec, ctx
   }
 
   spec.rules.forEach((rule, i) => checkAmount(rule.when, ['rules', i, 'when']));
+  const checkReason = (reason: string, path: (string | number)[]): void => {
+    if (MARGIN_PLACEHOLDER.test(reason)) {
+      ctx.addIssue({ code: 'custom', path, message: WORKFLOW_REASON_MARGIN_ERROR });
+    }
+  };
+  spec.steps.forEach((step, i) => checkReason(step.reason, ['steps', i, 'reason']));
+  spec.rules.forEach((rule, i) => {
+    checkReason(rule.reason, ['rules', i, 'reason']);
+    checkReason(rule.add.reason, ['rules', i, 'add', 'reason']);
+  });
+  const checkUser = (step: StepSpec, path: (string | number)[]): void => {
+    if (step.kind === 'user' && step.user !== undefined && !USER_ID_TEXT.test(step.user)) {
+      ctx.addIssue({ code: 'custom', path: [...path, 'user'], message: WORKFLOW_USER_ID_ERROR });
+    }
+  };
+  spec.steps.forEach((step, i) => checkUser(step, ['steps', i]));
+  spec.rules.forEach((rule, i) => checkUser(rule.add, ['rules', i, 'add']));
+  spec.rules.forEach((_rule, i) => {
+    const loop = positionLoopOf(spec.rules, i);
+    if (loop !== null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['rules', i, 'position'],
+        message: `steps are placed after each other in a loop: ${[...loop, loop[0]].join(' -> ')}`,
+      });
+    }
+  });
 });
+
+/** A step nobody can approve right now. Returned by a workflow save and by the route preview. */
+export const WorkflowSaveWarningSchema = z.object({
+  code: z.literal('step_without_approver'),
+  stepId: z.string(),
+  /** Plain sentence, for example `No one can approve step "finance" right now.` */
+  message: z.string(),
+});
+export type WorkflowSaveWarning = z.infer<typeof WorkflowSaveWarningSchema>;
+
+/** The one warning this code has, with its fixed sentence. */
+export function stepWithoutApproverWarning(stepId: string): WorkflowSaveWarning {
+  return {
+    code: 'step_without_approver',
+    stepId,
+    message: `No one can approve step "${stepId}" right now.`,
+  };
+}
 
 export const RoutePlanSchema = z.object({
   steps: z.array(
@@ -222,6 +302,8 @@ export const RoutePlanSchema = z.object({
   ),
   blocked: z.boolean(),
   blockReason: z.string().optional(),
+  /** Set only by POST /v1/approvals/preview: one entry per planned step nobody can approve. */
+  warnings: z.array(WorkflowSaveWarningSchema).optional(),
 });
 export type RoutePlan = z.infer<typeof RoutePlanSchema>;
 
@@ -339,6 +421,8 @@ export const ApprovalContextSchema = z.object({
   fields: z.array(ApprovalContextFieldSchema),
   documents: z.array(ApprovalContextDocumentSchema),
   href: z.string().nullable(),
+  /** Other pages of the record (an RFQ's line comparison), each only when this reader could open it. */
+  links: z.array(z.object({ label: z.string(), href: z.string() })).optional(),
 });
 export type ApprovalContext = z.infer<typeof ApprovalContextSchema>;
 
@@ -371,6 +455,32 @@ export const ApprovalActionDtoSchema = z.object({
 });
 export type ApprovalActionDto = z.infer<typeof ApprovalActionDtoSchema>;
 
+/** A group member as GET /v1/admin/approval-groups lists it (X-W04). */
+export const GroupMemberWindowSchema = z.object({
+  userId: z.string(),
+  validFrom: isoDateTime.nullable(),
+  validTo: isoDateTime.nullable(),
+});
+export type GroupMemberWindow = z.infer<typeof GroupMemberWindowSchema>;
+
+/** How a person was eligible for a step at submit: the step's own target, or as someone's delegate. */
+export const EligibleViaSchema = z.enum(['role', 'group', 'user', 'delegation']);
+export type EligibleVia = z.infer<typeof EligibleViaSchema>;
+
+/** The names eligible per planned step when the request was submitted (US-127). For the record only. */
+export const EligibleSnapshotSchema = z.object({
+  /** One entry per step of the planned route, in `seq` order. */
+  steps: z.array(
+    z.object({
+      seq: z.number().int().min(1),
+      eligible: z.array(z.object({ userId: z.string(), name: z.string(), via: EligibleViaSchema })),
+    }),
+  ),
+  /** ISO instant of the submit. */
+  capturedAt: isoDateTime,
+});
+export type EligibleSnapshot = z.infer<typeof EligibleSnapshotSchema>;
+
 export const ApprovalRequestDtoSchema = z.object({
   requestId: z.string(),
   documentType: z.string(),
@@ -383,6 +493,11 @@ export const ApprovalRequestDtoSchema = z.object({
   requesterUserId: z.string(),
   /** Frozen copy of the document at submission; what the approvers actually saw. */
   snapshot: z.unknown(),
+  /**
+   * Names eligible per step at submit (X-W04). Null for a request submitted before it, and for a caller without
+   * approvals.requests.act. Optional: a stored replay answer from before X-W04 has no such key.
+   */
+  eligibleSnapshot: EligibleSnapshotSchema.nullable().optional(),
   steps: z.array(ApprovalStepDtoSchema),
   actions: z.array(ApprovalActionDtoSchema),
   people: z.array(PersonNameSchema).optional(),
@@ -426,3 +541,5 @@ export const InboxCountDtoSchema = z.object({
   count: z.number().int().min(0),
 });
 export type InboxCountDto = z.infer<typeof InboxCountDtoSchema>;
+
+export * from './approval-facts.js';

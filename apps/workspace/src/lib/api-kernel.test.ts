@@ -19,7 +19,6 @@ import {
   listNotifications,
   markNotificationRead,
   openSignedFile,
-  previewRoute,
   removeDocument,
   removeEvidenceDocument,
   submitMemo,
@@ -280,35 +279,6 @@ describe('approvals', () => {
     fetchMock.mockResolvedValue(reply({}, 404));
     await getApprovalRequest(session, '../admin/users').catch(() => undefined);
     expect(lastCall().url).toBe('http://api:3001/v1/approvals/requests/..%2Fadmin%2Fusers');
-  });
-
-  it('previews a route', async () => {
-    fetchMock.mockResolvedValue(
-      reply({
-        steps: [
-          {
-            seq: 1,
-            kind: 'role',
-            roleKey: 'accountant',
-            reason: 'Base route',
-            eligibleUserIds: [ID_A],
-            blocked: false,
-          },
-        ],
-        blocked: false,
-      }),
-    );
-    const plan = await previewRoute(session, {
-      documentType: 'test_memo',
-      facts: { amountNpr: '1000.00' },
-      sodUserIds: [ID_B],
-    });
-    expect(plan.steps[0]?.reason).toBe('Base route');
-    expect(JSON.parse(lastCall().init.body as string)).toEqual({
-      documentType: 'test_memo',
-      facts: { amountNpr: '1000.00' },
-      sodUserIds: [ID_B],
-    });
   });
 });
 
@@ -777,7 +747,6 @@ describe('x-bos-id-token stays on decisions only (K7)', () => {
   const calls: [string, () => Promise<unknown>][] = [
     ['getInbox', () => getInbox(session)],
     ['getApprovalRequest', () => getApprovalRequest(session, ID_A)],
-    ['previewRoute', () => previewRoute(session, { documentType: 'test_memo', facts: {} })],
     [
       'createMemo',
       () =>

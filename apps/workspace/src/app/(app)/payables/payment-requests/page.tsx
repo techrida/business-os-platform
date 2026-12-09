@@ -5,9 +5,11 @@ import {
   PaymentRequestStatusSchema,
   ROWS_OPTIONS,
   pageWindow,
+  type Permission,
 } from '@bos/contracts';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -15,7 +17,7 @@ import { LinkButton } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ResultCount } from '@/components/ui/filter-bar';
 import { Icon } from '@/components/ui/icon';
-import { Page, PageHeader } from '@/components/ui/page';
+import { HubDescription, HubLayout } from '@/components/ui/hub-layout';
 import { StatCard } from '@/components/ui/stat-card';
 import { Table, Td, Th } from '@/components/ui/table';
 import layout from '@/components/p3/list.module.css';
@@ -25,6 +27,7 @@ import { requireStaffSession } from '@/lib/bff';
 import { getNumberSystems } from '@/lib/display-settings';
 import { getGrants, hasGrant } from '@/lib/grants';
 import { activeFilterLabels, clearFiltersHref, readList } from '@/lib/list-params';
+import { SearchStatusFilters } from '@/components/ui/search-status-filters';
 
 import { ListPager } from '../../invoices/_components/list-pager';
 import { poMoney } from '../../procurement/orders/_lib/model';
@@ -32,7 +35,6 @@ import { PAYMENT_REQUEST_COUNT_CARDS, countCards } from '../_lib/summary';
 import styles from '../payables.module.css';
 import { paymentRequestFailure } from './failure';
 import { PAYMENT_STATUS, requestTitle } from './model';
-import { PaymentRequestsFilters } from './payment-requests-filters';
 
 export const metadata: Metadata = { title: 'Payment requests · Business OS' };
 export const dynamic = 'force-dynamic';
@@ -50,28 +52,36 @@ export default async function PaymentRequestsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const session = await requireStaffSession(PATH);
-  const numberSystems = await getNumberSystems();
+  const liveGrants = await getGrants(session);
+  const can = (permission: string) => liveGrants.has(permission as Permission);
+  const numberSystemsRead = getNumberSystems();
   // Live grants (GET /v1/me), not the role defaults: an admin may grant payment requests to any role, at any scope.
   const allowed = hasGrant(await getGrants(session), 'payables.payment.request');
-  const header = (
-    <PageHeader
+  const hub = (children: ReactNode) => (
+    <HubLayout
+      entryId="core.payments"
       title="Payment requests"
-      description="Instructions to pay approved vendor bills. Approval does not send money."
+      activeHref="/payables/payment-requests"
+      can={can}
       actions={
         allowed ? (
           <LinkButton href="/payables/payment-requests/new">New payment request</LinkButton>
         ) : null
       }
-    />
+    >
+      <HubDescription>
+        Instructions to pay approved vendor bills. Approval does not send money.
+      </HubDescription>
+      {children}
+    </HubLayout>
   );
   if (!allowed)
-    return (
-      <Page>
-        {header}
+    return hub(
+      <>
         <Alert tone="info" role="alert">
           Your roles do not include payment requests.
         </Alert>
-      </Page>
+      </>,
     );
   const params = await searchParams;
   const list = readList(params, LIST);
@@ -108,9 +118,8 @@ export default async function PaymentRequestsPage({
     totals = result.totals;
   } catch (err) {
     const f = paymentRequestFailure(err);
-    return (
-      <Page>
-        {header}
+    return hub(
+      <>
         <Alert
           tone={f.status === 403 ? 'info' : 'error'}
           role="alert"
@@ -118,7 +127,7 @@ export default async function PaymentRequestsPage({
         >
           {f.message}
         </Alert>
-      </Page>
+      </>,
     );
   }
   const filtered = activeFilterLabels(
@@ -131,9 +140,9 @@ export default async function PaymentRequestsPage({
     },
   );
   const cards = await counts;
-  return (
-    <Page>
-      {header}
+  const numberSystems = await numberSystemsRead;
+  return hub(
+    <>
       {cards !== null ? (
         <section aria-label="Payment request summary" className={styles.stats}>
           {cards.map((card) => (
@@ -147,7 +156,8 @@ export default async function PaymentRequestsPage({
           ))}
         </section>
       ) : null}
-      <PaymentRequestsFilters
+      <SearchStatusFilters
+        search={{ label: 'Search payment requests', placeholder: 'Search by number or vendor' }}
         statusOptions={PAYMENT_REQUEST_STATUSES.map((value) => ({
           value,
           label: PAYMENT_STATUS[value].text,
@@ -251,6 +261,6 @@ export default async function PaymentRequestsPage({
           </div>
         </>
       )}
-    </Page>
+    </>,
   );
 }

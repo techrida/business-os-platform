@@ -1,0 +1,21 @@
+import { z } from 'zod';
+
+import type { DomainEventDefinition } from './registry.js';
+
+/** Finance's domain events. Only Finance units edit this file. */
+export const FINANCE_DOMAIN_EVENTS: readonly DomainEventDefinition[] = [
+  {
+    type: 'payout.confirmed',
+    version: 1,
+    owner: 'finance',
+    entityType: 'payouts',
+    description: 'A payment the company made was confirmed by a second person and numbered.',
+    payload: z.strictObject({
+      payoutId: z.guid(),
+      payeeKind: z.enum(['vendor', 'tax_authority']),
+      number: z.string(),
+      paidOn: z.string(),
+    }),
+    webhook: false,
+  },
+];

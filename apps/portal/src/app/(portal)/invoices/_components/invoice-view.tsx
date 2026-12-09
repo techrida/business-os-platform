@@ -38,10 +38,13 @@ export function InvoiceView({
   view,
   settlement,
   display,
+  canSubmitPayment = true,
 }: {
   view: View;
   settlement: PortalSettlement | null;
   display?: PortalDisplay;
+  /** The caller may submit a payment (`portal.payment.submit`); false hides "Submit a payment". */
+  canSubmitPayment?: boolean;
 }) {
   const effective: PortalDisplay = view.format
     ? { numberSystems: view.format.numberSystems, dateFormat: view.format.dateFormat }
@@ -80,6 +83,7 @@ export function InvoiceView({
         <div className={styles.statusRow}>
           <div className={styles.statusLead}>
             {look ? <Badge tone={look.tone}>{look.label}</Badge> : null}
+            {view.underReview === true ? <Badge tone="warning">Under review</Badge> : null}
             {settlement ? (
               <dl className={styles.balance}>
                 <dt>Amount open</dt>
@@ -100,7 +104,7 @@ export function InvoiceView({
             ) : (
               <PdfNotReady failed={view.renderFailed === true} className={styles.muted} />
             )}
-            {settlement && canPay(view.kind, settlement.settlement) ? (
+            {settlement && canSubmitPayment && canPay(view.kind, settlement.settlement) ? (
               <LinkButton size="small" href={`/payments/new?invoice=${view.id}`}>
                 Submit a payment
               </LinkButton>
@@ -237,6 +241,36 @@ export function InvoiceView({
               </tbody>
             </table>
           </div>
+
+          {!!view.timeAnnex?.length && (
+            <section aria-label="Time annex">
+              <h2>Time annex</h2>
+              <div className={styles.itemsFrame}>
+                <table className={styles.items}>
+                  <thead>
+                    <tr>
+                      <th scope="col">Date</th>
+                      <th scope="col">Person</th>
+                      <th scope="col" className={styles.num}>
+                        Hours
+                      </th>
+                      <th scope="col">Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {view.timeAnnex.map((row, index) => (
+                      <tr key={`${row.workDate}-${row.personName}-${index}`}>
+                        <td>{formatDay(row.workDate)}</td>
+                        <td>{row.personName}</td>
+                        <td className={styles.num}>{row.hours}</td>
+                        <td className={styles.description}>{row.description ?? '?'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
 
           <div className={styles.summary}>
             <div className={styles.due}>

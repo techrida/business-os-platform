@@ -47,6 +47,7 @@ import type { AuthzService } from '../../../platform/authz/authz.service';
 import { can } from '../../../platform/authz/can';
 import type { Principal } from '../../../platform/authz/principal';
 import { systemActor, withTx, type Actor, type TxScope } from '../../../platform/db/tx';
+import type { NotifyService } from '../../../platform/notify/notify.service';
 import { MoneyService } from '../../../platform/settings/money.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
 import type { CurrencyEnabledService } from '../../../platform/settings/currency-enabled';
@@ -322,6 +323,7 @@ async function verifiedPayment(amount: string): Promise<string> {
       method: 'bank_transfer',
       receivedOn: '2026-11-08',
       proofDocumentIds: [documentId],
+      intendedInvoiceIds: [],
     },
     'staff',
     randomUUID(),
@@ -416,7 +418,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 12 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 12 });
   appPool.on('error', () => undefined);
   db = drizzle({ client: appPool });
 
@@ -452,6 +454,11 @@ beforeAll(async () => {
   );
   notes = new NoteDraftingService(db, authz, audit, caller, ledger, drafting, () => NOW);
   const fxSettings = { get: () => Promise.resolve(7) } as unknown as SettingsService;
+  const notifyStub = {
+    notifyUser: () => Promise.resolve(),
+    notifyEmail: () => Promise.resolve(),
+    nudge: () => Promise.resolve(),
+  } as unknown as NotifyService;
   payments = new PaymentsService(
     db,
     passAuthz,
@@ -459,6 +466,7 @@ beforeAll(async () => {
     new NumberingService(),
     audit,
     ledger,
+    notifyStub,
     () => NOW,
   );
   allocations = new AllocationsService(db, passAuthz, audit, ledger);

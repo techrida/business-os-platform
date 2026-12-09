@@ -1,6 +1,7 @@
-// Pure logic for the release bundle builder. No I/O here: build-bundle.mjs reads files, runs docker and git,
-// and passes plain data in. Every check returns a list of violations (strings) instead of throwing, so the CLI
-// can print all of them at once.
+// Pure logic for the release bundle builder. No I/O here, with one exception (joinManualStepFragments reads a
+// folder): build-bundle.mjs reads files, runs docker and git, and passes plain data in. Every check returns a list
+// of violations (strings) instead of throwing, so the CLI can print all of them at once.
+import fs from 'node:fs';
 import path from 'node:path';
 
 // Images built from this repository: repo name in the compose files -> release name.
@@ -13,6 +14,8 @@ export const IMAGE_MAP = Object.freeze({
   'bos/zitadel-login': 'zitadel-login',
   // bootstrap-prod's one-shot ZITADEL bootstrap (tools/seed-zitadel), so production needs no repo checkout.
   'bos/seed-zitadel': 'seed-zitadel',
+  // The edge proxy with the rate limiter (infra/caddy/Dockerfile).
+  'bos/caddy': 'caddy',
 });
 
 // The prod set is every service in the merged compose model except these dev-only tools.
@@ -42,6 +45,8 @@ export const BUNDLE_SCRIPTS = Object.freeze([
   'scripts/bos-dc.sh',
   'scripts/export-ca.sh',
   'scripts/make-prod-env.sh',
+  // Gives the read-only role bos_system its grants; run after migrate (first install) and before deploy (upgrade).
+  'postgres/provision-system-role.sh',
 ]);
 
 const TAG_RE = /^v\d+\.\d+\.\d+$/;
@@ -637,4 +642,28 @@ export function sha256sumsText(entries) {
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     .map(({ hash, name }) => `${hash}  ${name}\n`)
     .join('');
+}
+
+// Per-unit manual steps: every *.md file in `dir`, sorted by file name, each as a section headed
+// "### <FILE NAME WITHOUT .md, UPPER CASE>". Returns '' when the folder is missing or holds no *.md file.
+// Throws when a file's first line is not exactly "destructive migration: yes" or "destructive migration: no".
+// This is the one function in this file that reads the disk.
+export function joinManualStepFragments(dir) {
+  if (!fs.existsSync(dir)) return '';
+  const names = fs
+    .readdirSync(dir)
+    .filter((name) => name.endsWith('.md'))
+    .sort();
+  const sections = [];
+  for (const name of names) {
+    const text = fs.readFileSync(path.join(dir, name), 'utf8');
+    const first = text.split(/\r?\n/)[0];
+    if (first !== 'destructive migration: yes' && first !== 'destructive migration: no') {
+      throw new Error(
+        `${name}: the first line must be "destructive migration: yes" or "destructive migration: no"`,
+      );
+    }
+    sections.push(`### ${name.slice(0, -3).toUpperCase()}\n\n${text.trim()}`);
+  }
+  return sections.join('\n\n');
 }

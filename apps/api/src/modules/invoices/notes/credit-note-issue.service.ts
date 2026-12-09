@@ -29,7 +29,7 @@ import {
   scoped,
 } from '@bos/db';
 import { Dec } from '@bos/money-rules';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { formatBs } from '@bos/locale';
 import { and, asc, desc, eq, isNull, ne, notExists, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
@@ -57,6 +57,7 @@ import {
   type StoredParts,
 } from './note-drafting.service';
 import { creditNoteNpr } from './credit-note-npr';
+import { TimeDraftingService } from '../time-drafting/time-drafting.service';
 
 /** The numbering series of a credit note: CN-2083/84-00001 (plan A15). */
 export const CREDIT_NOTE_SERIES = 'CN';
@@ -87,6 +88,8 @@ export class CreditNoteIssueService {
     private readonly audit: AuditService,
     private readonly ledger: LedgerService,
     private readonly numbering: NumberingService,
+    // P7 C23: gives a fully credited T&M invoice's time entries and budget back. Optional: other builders omit it.
+    @Optional() private readonly timeDrafting?: TimeDraftingService,
   ) {}
 
   /**
@@ -379,6 +382,13 @@ export class CreditNoteIssueService {
       )
       .returning({ id: invoices.id });
     if (marked.length === 0) throw conflict('This invoice is already credited in full');
+    // A T&M invoice: its time entries are freed and its draw-down line goes back to the budget (P7 C23).
+    if (
+      this.timeDrafting &&
+      (await this.timeDrafting.releaseTimeEntries(tx, scope, original.id, 'full_credit_note')) > 0
+    ) {
+      return;
+    }
     if (original.scheduleLineId === null) return;
     const freed = await tx
       .update(billingScheduleLines)

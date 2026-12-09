@@ -7,6 +7,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Type } from '@nestjs/common';
 import { Logger } from 'nestjs-pino';
 import request from 'supertest';
+import { TEST_SYSTEM_PASSWORD } from '@bos/db/testing';
 import { inject } from 'vitest';
 
 import { configureApp } from '../../../src/app.setup';
@@ -48,10 +49,16 @@ export async function startApp(options: StartAppOptions = {}): Promise<TestApp> 
   const e2e = inject('e2e');
   const issuer = await startTestIssuer();
 
+  const systemUrl = new URL(e2e.databaseUrl);
+  systemUrl.username = 'bos_system';
+  systemUrl.password = TEST_SYSTEM_PASSWORD;
+
   Object.assign(process.env, {
     NODE_ENV: 'test',
     LOG_LEVEL: 'silent',
     DATABASE_URL: e2e.databaseUrl,
+    // Cross-tenant sign-in lookups (SYSTEM_DB): without it they fall back to the app pool and find no row under row-level security.
+    DATABASE_SYSTEM_URL: systemUrl.toString(),
     VALKEY_URL: e2e.valkeyUrl,
     // Exactly the issuer's URL, no trailing slash: the verifier compares it character for character.
     OIDC_ISSUER: issuer.url,

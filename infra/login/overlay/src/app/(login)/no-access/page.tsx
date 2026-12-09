@@ -10,7 +10,12 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function Page(props: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { requestId } = await props.searchParams;
+  const { requestId, reason } = await props.searchParams;
 
-  return <NoAccessNotice requestId={typeof requestId === 'string' ? requestId : undefined} />;
+  return (
+    <NoAccessNotice
+      requestId={typeof requestId === 'string' ? requestId : undefined}
+      reason={reason === 'organization' ? 'organization' : 'role'}
+    />
+  );
 }

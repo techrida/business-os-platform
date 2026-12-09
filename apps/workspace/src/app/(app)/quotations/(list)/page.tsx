@@ -185,7 +185,7 @@ export default async function QuotationsPage({
   const pageHref = (page: number) => hrefWith(PATH, params, { page: page > 1 ? page : undefined });
   const here = pageHref(state.page);
   const session = await requireStaffSession(here);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
   const scope = {
     customerId: customerIds,
     ...(opportunityId !== undefined ? { opportunityId } : {}),
@@ -259,6 +259,7 @@ export default async function QuotationsPage({
   const rowsHref = (size: number) =>
     hrefWith(PATH, params, { rows: size === QUOTATION_DEFAULT_ROWS ? undefined : size });
 
+  const numberSystems = await numberSystemsRead;
   return (
     <Page>
       <PageHeader

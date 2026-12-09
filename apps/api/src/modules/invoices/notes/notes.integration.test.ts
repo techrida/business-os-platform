@@ -346,7 +346,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 10 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 10 });
   db = drizzle({ client: appPool });
 
   f = await seedQuotationFixture(db);
@@ -924,5 +924,23 @@ describe('the creator of a note may not issue it (TR-Q12f)', () => {
       await issuing.issue(id, { expectedVersion: version }, key()),
     );
     expect(result.kind).toBe('issued');
+  });
+});
+
+describe('catalogue item on debit note lines (C27)', () => {
+  it('refuses an item that is not in the catalogue', async () => {
+    const original = await issuedInvoice();
+    as(U.fin, 'finance');
+    const body = debitBody(original);
+    const refused = await notes
+      .draftDebitNote(
+        { ...body, lines: [{ ...body.lines[0]!, catalogItemId: randomUUID() }] },
+        key(),
+      )
+      .catch((e: unknown) => e);
+    expect(statusOf(refused)).toBe(400);
+    expect((refused as HttpException).getResponse()).toMatchObject({
+      code: 'catalog_item_not_found',
+    });
   });
 });

@@ -2,9 +2,12 @@
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
+// Fewer shards than this and one shard job can pass its 90-minute limit (.github/workflows/qa.yml timeout-minutes).
+export const QA_SHARD_FLOOR = 3;
+
 export function shardCount(busy, ceiling = 14) {
   if (!Number.isInteger(busy) || busy < 0) return 4;
-  return Math.max(1, Math.min(ceiling, 14, 20 - busy - 2));
+  return Math.max(QA_SHARD_FLOOR, Math.min(ceiling, 14, 20 - busy - 2));
 }
 
 function pages(path) {

@@ -80,12 +80,28 @@ export function skipPattern(quarantine) {
   return quarantine.trim() ? `${skip}|${quarantine.trim()}` : skip;
 }
 
-function listTotal(cwd, args) {
-  const out = execFileSync('pnpm', ['exec', 'playwright', 'test', '--list', ...args], {
-    cwd,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'inherit'],
-  });
+/** True on a gated run: the QA workflow sets QA_TIMING to '1' only on a release pull request into main. */
+export function timingRuns(env = process.env) {
+  return env.QA_TIMING === '1';
+}
+
+/** The given spec paths without the timing specs. Accepts paths with or without the `e2e/` prefix. */
+export function withoutTiming(files) {
+  return [...files].filter((file) => !/^(e2e\/)?timing\//.test(file));
+}
+
+// --pass-with-no-tests: a filter naming only the other app's specs matches nothing here, which Playwright otherwise
+// reports as "No tests found" with exit 1. That count is 0; decide() fails only when every app is 0.
+function listTotal(cwd, args, run) {
+  const out = run(
+    'pnpm',
+    ['exec', 'playwright', 'test', '--list', '--pass-with-no-tests', ...args],
+    {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'inherit'],
+    },
+  );
   const n = parseTotal(out);
   if (n === undefined)
     throw new Error(`no "Total: N tests" line in the playwright --list output of ${cwd}`);
@@ -103,12 +119,17 @@ export function listedWorkspaceSpecs(root) {
       'test',
       '--list',
       '--project=dev',
+      '--project=p7',
+      '--project=phone',
+      '--project=tablet',
       '--grep-invert',
       skipPattern(quarantine),
     ],
     { cwd: ws, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] },
   );
-  return parseSpecFiles(out);
+  const files = parseSpecFiles(out);
+  if (timingRuns()) return files;
+  return new Set(withoutTiming(files));
 }
 
 function checkShardLists(root) {
@@ -123,9 +144,28 @@ function checkShardLists(root) {
   console.log(
     verdict.ok
       ? 'Every workspace spec is in exactly one shard list.'
-      : 'The shard lists and the specs disagree: update .github/qa/spec-seconds.json.',
+      : 'The shard lists and the specs disagree: update .github/qa/spec-seconds.json, or .github/qa/spec-seconds/<module>.json for a spec under e2e/p7/.',
   );
   if (!verdict.ok) process.exit(1);
+}
+
+/** The filter's test counts per app (workspace whole and in `shard`, portal) and the verdict on them. */
+export function filterCounts({ root, filter, skip, repeat, shard }, run = execFileSync) {
+  const words = filter.split(/\s+/).filter(Boolean);
+  const ws = `${root}apps/workspace`;
+  const wsArgs = [
+    '--project=dev',
+    '--project=p7',
+    '--project=phone',
+    '--project=tablet',
+    '--grep-invert',
+    skip,
+    ...words,
+  ];
+  const wsTotal = listTotal(ws, wsArgs, run) * repeat;
+  const inShard = shard ? listTotal(ws, [...wsArgs, `--shard=${shard}`], run) * repeat : undefined;
+  const portalTotal = listTotal(`${root}apps/portal`, words, run) * repeat;
+  return { wsTotal, inShard, portalTotal, verdict: decide({ filter, wsTotal, portalTotal }) };
 }
 
 function main() {
@@ -140,18 +180,17 @@ function main() {
   }
   // The same --grep-invert as the workspace step: the persona sign-ins ran in the warm-up, quarantined specs stay out.
   const skip = skipPattern(readFileSync(`${root}.github/qa/quarantine.txt`, 'utf8'));
-  const ws = `${root}apps/workspace`;
-  const wsArgs = ['--project=dev', '--grep-invert', skip, ...words];
-  const wsTotal = listTotal(ws, wsArgs) * repeat;
-  if (process.env.SHARD) {
-    const inShard = listTotal(ws, [...wsArgs, `--shard=${process.env.SHARD}`]) * repeat;
-    console.log(
-      `Workspace step, shard ${process.env.SHARD}: ${inShard} of ${wsTotal} matching tests.`,
-    );
-  }
-  const portalTotal = listTotal(`${root}apps/portal`, words) * repeat;
+  const shard = process.env.SHARD;
+  const { wsTotal, inShard, portalTotal, verdict } = filterCounts({
+    root,
+    filter,
+    skip,
+    repeat,
+    shard,
+  });
+  if (shard)
+    console.log(`Workspace step, shard ${shard}: ${inShard} of ${wsTotal} matching tests.`);
   console.log(`Portal step: ${portalTotal} matching tests.`);
-  const verdict = decide({ filter, wsTotal, portalTotal });
   console.log(verdict.message);
   if (!verdict.ok) {
     console.log(`::error::${verdict.message}`);

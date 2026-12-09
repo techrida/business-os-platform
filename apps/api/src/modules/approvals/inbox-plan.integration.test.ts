@@ -113,7 +113,7 @@ function repeatedStepReads(node: PlanNode): string[] {
 beforeAll(async () => {
   testDb = await createTestDatabase();
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 4 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 4 });
   const db: Db = drizzle({ client: appPool });
   const countingDb: Db = drizzle({
     client: appPool,

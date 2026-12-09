@@ -25,6 +25,7 @@ import { when } from '@/lib/kernel-format';
 import { activeFilterLabels, clearFiltersHref, hrefWith, readList } from '@/lib/list-params';
 
 import listLayout from '@/components/p3/list.module.css';
+import { SearchStatusFilters } from '@/components/ui/search-status-filters';
 
 import { ListPager } from '../../invoices/_components/list-pager';
 import layout from '../procurement.module.css';
@@ -32,7 +33,6 @@ import { PO_SUMMARY, summaryCards } from '../rfqs/_lib/summary';
 import { poFailure } from './_lib/failure';
 import { PO_STATUS_LABEL, poMoney } from './_lib/model';
 import styles from './orders.module.css';
-import { OrdersFilters } from './orders-filters';
 
 export const metadata: Metadata = { title: 'Purchase orders · Business OS' };
 export const dynamic = 'force-dynamic';
@@ -89,7 +89,7 @@ export default async function PurchaseOrdersPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const session = await requireStaffSession(PATH);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
   const params = await searchParams;
   const list = readList(params, LIST);
   const status = PoStatusSchema.array().parse(list.multi.status);
@@ -137,6 +137,7 @@ export default async function PurchaseOrdersPage({
   );
   const cards = await summary;
 
+  const numberSystems = await numberSystemsRead;
   return (
     <Page className={layout.list}>
       <PageHeader
@@ -158,7 +159,8 @@ export default async function PurchaseOrdersPage({
         </section>
       ) : null}
 
-      <OrdersFilters
+      <SearchStatusFilters
+        search={{ label: 'Search purchase orders', placeholder: 'Search by number or vendor' }}
         statusOptions={PO_STATUSES.map((s) => ({ value: s, label: PO_STATUS_LABEL[s].text }))}
         status={status}
         rows={list.rows === DEFAULT_ROWS ? undefined : String(list.rows)}

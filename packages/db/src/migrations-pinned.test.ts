@@ -4,12 +4,12 @@
 // deploy) while a fresh CI database migrates fine.
 //
 // packages/db/migrations-pinned.json holds the sha256 of every released file, computed the way drizzle records it.
-// This test fails when a pinned file is edited, renamed or deleted. A file that is not pinned yet (a migration still
-// on its way to p4-main) is allowed, so parallel branches never conflict on the manifest. After a migration is merged,
-// run `node tools/pin-migrations.mjs` and commit the manifest. It adds entries only; never re-pin a changed file,
-// revert it (`git checkout origin/p4-main -- packages/db/migrations/<file>`) and put any note in a code comment.
+// This test fails when a pinned file is edited, renamed or deleted. A migration is pinned in the pull request that
+// adds it: run `node tools/pin-migrations.mjs` as the last step and commit the manifest; CI runs
+// `node tools/pin-migrations.mjs --check`. The tool adds entries only; never re-pin a merged file that changed,
+// revert it to the text that was merged and put any note in a code comment.
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -31,5 +31,14 @@ describe('released migrations are immutable', () => {
     expect(existsSync(path), `${file} was deleted or renamed after release`).toBe(true);
     const actual = createHash('sha256').update(readFileSync(path).toString()).digest('hex');
     expect(actual, `${file} was edited after release: revert it byte for byte`).toBe(hash);
+  });
+
+  it('pins every migration released on main, up to 0239', () => {
+    const unpinned = readdirSync(join(root, 'migrations'))
+      .filter((file) => file.endsWith('.sql'))
+      .filter((file) => Number(file.slice(0, 4)) <= 239)
+      .filter((file) => !Object.hasOwn(pinned, file))
+      .sort();
+    expect(unpinned).toEqual([]);
   });
 });

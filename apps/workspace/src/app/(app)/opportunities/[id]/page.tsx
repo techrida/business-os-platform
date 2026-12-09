@@ -71,6 +71,7 @@ import { OpportunityOwnerField } from './opportunity-owner-field';
 import styles from './detail.module.css';
 import { OwnerCell } from '../../leads/lead-cells';
 import { Tooltip } from '@/components/ui/tooltip';
+import { RecordComments } from '@/components/ui/record-comments/record-comments';
 
 export const metadata: Metadata = { title: 'Opportunity · Business OS' };
 export const dynamic = 'force-dynamic';
@@ -432,7 +433,7 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
   const { id } = await params;
   if (!UUID.test(id)) notFound();
   const session = await requireStaffSession(`/opportunities/${id}`);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
 
   const [
     oppResult,
@@ -561,6 +562,7 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
       : { kind: 'new' };
   const quoteCtaVariant = primaryMove ? 'secondary' : 'primary';
 
+  const numberSystems = await numberSystemsRead;
   return (
     <Page>
       <div className={styles.intro}>
@@ -837,6 +839,7 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
           />
         )}
       </OpportunityActivities>
+      <RecordComments subjectType="opportunity" subjectId={id} />
     </Page>
   );
 }

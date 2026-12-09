@@ -4,21 +4,26 @@ Schema, migrations, the migration runner and the SQL fixtures of Business OS.
 
 ## Adding a migration
 
-1. Write `packages/db/migrations/<NNNN>_<snake_case_name>.sql`. Use only the numbers of your unit's block.
-2. Merge `origin/p4-main` first, then append the journal entry with the helper instead of editing
-   `migrations/meta/_journal.json` by hand:
+1. Write `packages/db/migrations/<NNNN>_<snake_case_name>.sql`. Use only the numbers of your unit's block in
+   `packages/db/migration-blocks.json`, lowest first. Numbers `0240` to `0299` belong to corrections on the
+   released line.
+2. Add the journal entry with the helper instead of editing `migrations/meta/_journal.json` by hand:
 
    ```sh
-   node tools/migration-append.mjs packages/db/migrations/0140_my_change.sql
+   node tools/migration-append.mjs packages/db/migrations/0520_my_change.sql
    ```
 
-   It adds an entry with the next `idx` and a `when` one above the highest `when` in the journal, so `when` only
-   grows. It refuses a file outside `packages/db/migrations`, a tag that is already journaled and an empty file.
-   `--dry-run` prints the entry without writing.
+   For a number of `0300` or higher the entry gets `idx` = the number and `when` = `1783000001000` + the number,
+   and it is inserted in number order. The helper refuses a file outside `packages/db/migrations`, a tag that is
+   already journaled, an empty file and a number outside every block. `--dry-run` prints the entry without writing.
+   After a merge conflict in the journal, keep one side's file and run `node tools/migration-append.mjs --rebuild`.
 
 3. A data migration sets the audit actor first (copy the `set_config('bos.actor_*')` preamble from
    `0013_legal_entities.sql`).
-4. Re-run the migration tests after the merge.
+4. Pin the file as the last step of your pull request: `node tools/pin-migrations.mjs`, then commit
+   `migrations-pinned.json`. CI runs `node tools/pin-migrations.mjs --check` and
+   `node tools/check-migration-blocks.mjs`.
+5. Re-run the migration tests after a merge.
 
 ## Testing against Postgres
 

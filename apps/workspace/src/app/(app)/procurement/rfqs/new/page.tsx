@@ -38,7 +38,7 @@ export default async function NewRfqPage({
   searchParams: Promise<{ pr?: string | string[] }>;
 }) {
   const session = await requireStaffSession(here);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
   const sp = await searchParams;
   const allowed = rfqGrants(await getPermissionCheck(session)).sourcing;
   const wanted = typeof sp.pr === 'string' && isGuid(sp.pr) ? sp.pr : '';
@@ -140,6 +140,7 @@ export default async function NewRfqPage({
     );
   }
 
+  const numberSystems = await numberSystemsRead;
   return (
     <Page className={layout.formPage}>
       {crumbs}

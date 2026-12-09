@@ -17,7 +17,12 @@ import styles from '../_components/settings.module.css';
 import type { ActionState } from '../action-state';
 import admin from '../admin.module.css';
 import { withoutTrailingZeros } from '../format';
-import { addTaxCodeAction, changeTaxCodeAction, retireTaxCodeAction } from './actions';
+import {
+  addTaxCodeAction,
+  cancelTaxCodeChangeAction,
+  changeTaxCodeAction,
+  retireTaxCodeAction,
+} from './actions';
 import {
   firstEditableDay,
   isClosed,
@@ -49,6 +54,7 @@ export function TaxCodesManager({
   const [adding, setAdding] = useState(false);
   const [changing, setChanging] = useState<AdminTaxCode | null>(null);
   const [retiring, setRetiring] = useState<AdminTaxCode | null>(null);
+  const [cancelling, setCancelling] = useState<AdminTaxCode | null>(null);
 
   return (
     <div className={tax.manager}>
@@ -108,6 +114,11 @@ export function TaxCodesManager({
                         <Button variant="ghost" size="small" onClick={() => setRetiring(code)}>
                           Retire<span className="sr-only"> {code.code}</span>
                         </Button>
+                        {code.latest.effectiveFrom > today ? (
+                          <Button variant="ghost" size="small" onClick={() => setCancelling(code)}>
+                            Cancel change<span className="sr-only"> {code.code}</span>
+                          </Button>
+                        ) : null}
                       </span>
                     )}
                   </Td>
@@ -124,6 +135,9 @@ export function TaxCodesManager({
       ) : null}
       {retiring ? (
         <RetireTaxCodeDialog code={retiring} today={today} onClose={() => setRetiring(null)} />
+      ) : null}
+      {cancelling ? (
+        <CancelTaxCodeChangeDialog code={cancelling} onClose={() => setCancelling(null)} />
       ) : null}
     </div>
   );
@@ -435,6 +449,38 @@ function RetireTaxCodeDialog({
           <DatePicker {...c} value={effectiveTo} min={first} onChange={setEffectiveTo} required />
         )}
       </Field>
+      <FormError message={error} />
+    </ConfirmDialog>
+  );
+}
+
+function CancelTaxCodeChangeDialog({ code, onClose }: { code: AdminTaxCode; onClose: () => void }) {
+  const [error, setError] = useState<string | null>(null);
+
+  return (
+    <ConfirmDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title={`Cancel the change to ${code.code}?`}
+      description={`The rate from ${code.latest.effectiveFrom} is removed. The current rate stays in force.`}
+      confirmLabel="Cancel change"
+      destructive
+      onConfirm={async () => {
+        const state = await cancelTaxCodeChangeAction(code.code, {
+          expectedPeriodId: code.latest.id,
+          expectedVersion: code.latest.version,
+        });
+        if (state.status === 'error') {
+          setError(state.message);
+          return false;
+        }
+        toast.success(state.message);
+        onClose();
+        return true;
+      }}
+    >
       <FormError message={error} />
     </ConfirmDialog>
   );

@@ -44,7 +44,7 @@ export interface InvoicePricingInput {
   discount: Discount | null;
 }
 
-/** An invoice_lines row without keys and timestamps (`catalogItemId` has no column; it is dropped on insert). */
+/** An invoice_lines row without keys and timestamps. */
 export interface PricedInvoiceLine {
   lineNo: number;
   catalogItemId: string | null;

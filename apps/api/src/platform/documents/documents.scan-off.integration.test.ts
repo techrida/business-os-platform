@@ -75,7 +75,7 @@ const sweepQueue = { getJobs: vi.fn().mockResolvedValue([]), add: vi.fn().mockRe
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  pool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  pool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   db = drizzle({ client: pool });
   const { tenantId, organizationId } = await createTenantWithEntity(pool);
   current.scope = { tenantId, organizationId };
@@ -185,7 +185,9 @@ const bullJob = (data: ScanJobData, attemptsMade: number) =>
     opts: { attempts: SCAN_JOB_OPTIONS.attempts },
   }) as unknown as Job<ScanJobData>;
 
-const clamdAt = (port: number) => new ClamdClient({ host: '127.0.0.1', port, timeoutMs: 2_000 });
+// startWaitMs 0: a closed port is a scanner that is down, not one that is still starting (X-C11 waits otherwise).
+const clamdAt = (port: number) =>
+  new ClamdClient({ host: '127.0.0.1', port, timeoutMs: 2_000, startWaitMs: 0 });
 /** No clamd in off mode: the processor gets none, so any scan call would throw a TypeError. */
 const offProcessor = () => new ScanProcessor(db, storage, null, audit, notify, 'off');
 const offSweeper = () =>

@@ -211,7 +211,7 @@ describe('customer statement', () => {
 
     // Accountant holds both by default; payment.record was removed from the saved rows.
     mocks.requireStaffSession.mockResolvedValue({ accessToken: 'live-2', roles: ['accountant'] });
-    mocks.getMe.mockResolvedValue(liveGrants('ar.read'));
+    mocks.getMe.mockResolvedValue(liveGrants('ar.read', 'payment.read'));
     const removed = await render();
     expect(removed).toContain('href="/payments"');
     expect(removed).not.toContain('/payments/new');
@@ -249,5 +249,16 @@ describe('customer statement', () => {
     expect(html).toContain('C'.repeat(300));
     expect(html).toContain('X'.repeat(40));
     expect(html).toMatch(/class="[^"]*wrap/);
+  });
+});
+
+describe('cross-links on the customer statement', () => {
+  it('lists invoice numbers as text and hides View payments without invoice.read and payment.read', async () => {
+    mocks.getMe.mockResolvedValue(liveGrants('ar.read'));
+    const html = await render();
+
+    expect(html).toContain('INV-2083/84-00007');
+    expect(html).not.toContain('href="/invoices/');
+    expect(html).not.toContain('View payments');
   });
 });

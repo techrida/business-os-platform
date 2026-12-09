@@ -174,7 +174,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   db = drizzle({ client: appPool });
 
   const tenant = await createTenantWithEntity(appPool);
@@ -749,10 +749,25 @@ describe('the paying bank account (round 5, P1)', () => {
     const bill = await approvedBill(v);
     const d = await draft(v, [{ openItemId: bill.openItemId, amount: '100.00' }]);
     const legacy = randomUUID();
-    await exec(
-      scopeA,
-      sql`UPDATE app.payment_requests SET from_bank_account_id = ${legacy} WHERE id = ${d.id}`,
-    );
+    // Since 0527 the key refuses an unknown account on write; such a row exists only from before it (NOT VALID), so
+    // make it as the old data was made: on the admin connection with the triggers (FK checks included) off.
+    const admin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
+    try {
+      const c = await admin.connect();
+      try {
+        await c.query('BEGIN');
+        await c.query(`SET LOCAL session_replication_role = replica`);
+        await c.query(`UPDATE app.payment_requests SET from_bank_account_id = $1 WHERE id = $2`, [
+          legacy,
+          d.id,
+        ]);
+        await c.query('COMMIT');
+      } finally {
+        c.release();
+      }
+    } finally {
+      await admin.end();
+    }
     roles.finance = [U.fin, U.fin2, U.fin3];
     const submitted = await service.submit(d.id, randomUUID());
     expect(submitted.status).toBe('pending_approval');
@@ -953,6 +968,33 @@ describe('concurrency', () => {
 // ---------------------------------------------------------------------------------------- entity wall
 
 describe('entity wall', () => {
+  it('R-99: a payout recorder can read the request only in the acting entity', async () => {
+    const v = await vendor();
+    const bill = await approvedBill(v);
+    const d = await draft(v, [{ openItemId: bill.openItemId, amount: '100.00' }]);
+    as(U.acct, 'accountant');
+    expect(grantsOf('accountant').has('payables.payment.request')).toBe(false);
+    expect(await service.get(d.id)).toMatchObject({ id: d.id, can: { manageRequest: false } });
+    current.grants = grantsOf('accountant');
+    current.grants.set('payables.payment.request', 'own');
+    current.grants.set('payables.payout.confirm', 'own');
+    expect(await service.get(d.id)).toMatchObject({
+      id: d.id,
+      can: { manageRequest: false, closeShort: false },
+    });
+    expect((await httpErrorOf(service.submit(d.id, randomUUID()))).getStatus()).toBe(404);
+    expect(
+      (await httpErrorOf(service.cancel(d.id, { reason: 'x' }, randomUUID()))).getStatus(),
+    ).toBe(404);
+    current.inB = true;
+    expect((await httpErrorOf(service.get(d.id))).getStatus()).toBe(404);
+    current.inB = false;
+    current.grants = new Map([['payables.payout.confirm', 'all']]);
+    expect(await service.get(d.id)).toMatchObject({ id: d.id, can: { closeShort: true } });
+    current.grants = new Map();
+    expect((await httpErrorOf(service.get(d.id))).getStatus()).toBe(403);
+  });
+
   it('a request or an open item of another entity is a 404', async () => {
     const v = await vendor();
     const bill = await approvedBill(v);
@@ -975,9 +1017,10 @@ describe('entity wall', () => {
 // ---------------------------------------------------------------------------------------- reach (U20a)
 
 describe('a narrow grant (U20a phase 2)', () => {
-  /** Accountant's defaults plus payables.payment.request at `scope`, as an admin would save it. */
+  /** A caller with only the narrower request grant, without the separate payout read reach (R-99). */
   const requestGrant = (scope: Scope) => {
     const grants = grantsOf('accountant');
+    grants.delete('payables.payout.record');
     grants.set('payables.payment.request', scope);
     return grants;
   };

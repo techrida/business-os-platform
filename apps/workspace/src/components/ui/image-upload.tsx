@@ -1,14 +1,23 @@
 'use client';
 
 // The picture of a record (company logo, profile picture, customer or vendor logo): show it, look at it larger,
-// replace it by dropping or choosing a file (the upload starts at once, UIP-FORM-001), and remove it with a
+// replace it by dropping a file or using a chooser with paste, drop and browse (the upload starts at once,
+// UIP-FORM-001), and remove it with a
 // confirmation (UIP-FORM-002, UIP-FEED-002). Feedback goes through toasts (UIP-FEED-001). After an upload the picture
 // is virus-scanned and `GET /api/images/:id` answers 404 until it is clean, so the component shows "Scanning" and
 // polls with a backoff until the picture can be served. Once it is, the other avatars of the record on the page are
 // told to try again and the caller refreshes a second time.
 import type { ImageOwnerType } from '@bos/contracts';
 import { IMAGE_ACCEPT, imagePath } from '@bos/contracts/constants';
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type DragEvent,
+  type ReactNode,
+} from 'react';
 
 import { announceImageReady, Avatar, type AvatarSize } from './avatar';
 import { Button } from './button';
@@ -128,8 +137,7 @@ export function ImageUpload({
   stageBackground,
 }: ImageUploadProps) {
   const ids = useId();
-  const titleId = `${ids}-title`;
-  const hintId = `${ids}-hint`;
+  const dialogHintId = `${ids}-dialog-hint`;
   const inputRef = useRef<HTMLInputElement>(null);
   const onChangeRef = useRef(onChange);
   useEffect(() => {
@@ -142,6 +150,7 @@ export function ImageUpload({
   const busyRef = useRef(false);
   const [over, setOver] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
   const [scanningId, setScanningId] = useState<string | null>(null);
   // Avatar remembers a picture that failed to load (a 404 while scanning) and does not retry it; a new key after the
   // scan gives it a fresh try.
@@ -219,6 +228,8 @@ export function ImageUpload({
   const upload = async (file: File) => {
     if (!editable || busyRef.current) return;
     busyRef.current = true;
+    setUploadOpen(false);
+    setOver(false);
     setBusy(true);
     setProblem(null);
     const refuse = (message: string) => {
@@ -270,6 +281,38 @@ export function ImageUpload({
     }
   };
 
+  // Clipboard access is scoped to this chooser, not the rest of the page or its parent dialog.
+  useEffect(() => {
+    if (!uploadOpen || !editable) return;
+    const paste = (event: ClipboardEvent) => {
+      if (busyRef.current) return;
+      event.preventDefault();
+      const file =
+        Array.from(event.clipboardData?.files ?? []).find((item) =>
+          item.type.startsWith('image/'),
+        ) ??
+        Array.from(event.clipboardData?.items ?? [])
+          .find((item) => item.kind === 'file' && item.type.startsWith('image/'))
+          ?.getAsFile();
+      if (file) void upload(file);
+      else toast.error('Copy an image before pasting here.');
+    };
+    document.addEventListener('paste', paste);
+    return () => document.removeEventListener('paste', paste);
+  });
+
+  const dragOver = (event: DragEvent) => {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = editable && !busyRef.current ? 'copy' : 'none';
+    if (editable && !busyRef.current) setOver(true);
+  };
+  const drop = (event: DragEvent) => {
+    event.preventDefault();
+    setOver(false);
+    const file = event.dataTransfer.files[0];
+    if (file) void upload(file);
+  };
+
   const remove = async (): Promise<boolean> => {
     let response: Response;
     try {
@@ -319,6 +362,10 @@ export function ImageUpload({
     <Dialog
       open={previewOpen}
       onOpenChange={setPreviewOpen}
+      onCloseAutoFocus={(event) => {
+        // The replacement chooser, not the preview trigger, receives focus when switching dialogs.
+        if (uploadOpen) event.preventDefault();
+      }}
       trigger={
         <button
           type="button"
@@ -340,9 +387,9 @@ export function ImageUpload({
               variant="secondary"
               disabled={busy}
               onClick={() => {
-                // Open the file chooser inside this click (browsers allow it only in a user gesture), then close.
-                inputRef.current?.click();
                 setPreviewOpen(false);
+                setOver(false);
+                setUploadOpen(true);
               }}
             >
               Replace
@@ -385,57 +432,74 @@ export function ImageUpload({
       </div>
 
       {readOnly ? null : (
-        <label
-          className={styles.drop}
-          data-over={over ? 'true' : undefined}
-          data-busy={busy ? 'true' : undefined}
-          data-disabled={disabled ? 'true' : undefined}
-          onDragOver={(event) => {
-            if (!editable) return;
-            event.preventDefault();
-            event.dataTransfer.dropEffect = busy ? 'none' : 'copy';
-            setOver(true);
-          }}
-          onDragLeave={() => setOver(false)}
-          onDrop={(event) => {
-            if (!editable) return;
-            event.preventDefault();
+        <Dialog
+          open={uploadOpen && editable}
+          onOpenChange={(open) => {
+            if (open && (!editable || busyRef.current)) return;
             setOver(false);
-            const file = event.dataTransfer.files[0];
-            if (file) void upload(file);
+            setUploadOpen(open);
           }}
+          trigger={
+            <button
+              type="button"
+              className={styles.drop}
+              data-over={over ? 'true' : undefined}
+              data-busy={busy ? 'true' : undefined}
+              data-disabled={disabled ? 'true' : undefined}
+              disabled={disabled}
+              aria-disabled={busy || undefined}
+              aria-label={hasPicture ? 'Replace picture' : 'Upload picture'}
+              onDragOver={dragOver}
+              onDragLeave={() => setOver(false)}
+              onDrop={drop}
+            >
+              <span className={styles.dropIcon} aria-hidden="true">
+                {busy ? <SpinnerGlyph /> : <UploadGlyph />}
+              </span>
+              <span className={styles.dropText}>
+                <span className={styles.dropTitle}>
+                  {hasPicture ? 'Replace picture' : 'Upload picture'}
+                </span>
+                <span className={styles.dropHint}>
+                  <span className={styles.dropHow}>Drop a file here or choose one.</span>
+                </span>
+              </span>
+            </button>
+          }
+          title={hasPicture ? 'Replace picture' : 'Upload picture'}
+          description={label}
+          size="small"
         >
-          {/* Not disabled while busy: focus would fall to the page. A pick during an upload is ignored instead. */}
-          <input
-            ref={inputRef}
-            type="file"
-            accept={IMAGE_ACCEPT}
-            className="sr-only"
-            disabled={disabled}
-            aria-labelledby={titleId}
-            aria-describedby={hintId}
-            onClick={(event) => {
-              // The chooser stays shut during an upload, rather than opening for a pick that would be ignored.
-              if (busyRef.current) event.preventDefault();
-            }}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = '';
-              if (file) void upload(file);
-            }}
-          />
-          <span className={styles.dropIcon} aria-hidden="true">
-            {busy ? <SpinnerGlyph /> : <UploadGlyph />}
-          </span>
-          <span className={styles.dropText}>
-            <span id={titleId} className={styles.dropTitle}>
-              {hasPicture ? 'Replace picture' : 'Upload picture'}
+          <div
+            className={styles.dialogDrop}
+            data-over={over ? 'true' : undefined}
+            onDragOver={dragOver}
+            onDragLeave={() => setOver(false)}
+            onDrop={drop}
+          >
+            <span className={styles.dropIcon} aria-hidden="true">
+              <UploadGlyph />
             </span>
-            <span id={hintId} className={styles.dropHint}>
-              <span className={styles.dropHow}>Drop a file here or choose one.</span>
-            </span>
-          </span>
-        </label>
+            <p id={dialogHintId} className={styles.dialogHint}>
+              Paste an image (Ctrl+V / Cmd+V), drag and drop here, or browse.
+            </p>
+            <Button aria-describedby={dialogHintId} onClick={() => inputRef.current?.click()}>
+              Browse
+            </Button>
+            <input
+              ref={inputRef}
+              type="file"
+              accept={IMAGE_ACCEPT}
+              hidden
+              aria-label="Choose picture file"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (file) void upload(file);
+              }}
+            />
+          </div>
+        </Dialog>
       )}
 
       {editable && hasPicture && !addOnly ? (

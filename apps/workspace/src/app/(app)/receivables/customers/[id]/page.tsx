@@ -88,9 +88,11 @@ function StatementStats({ items }: { items: InvoiceSettlement[] }) {
 function ItemsTable({
   items,
   numberSystems,
+  invoiceLinks,
 }: {
   items: InvoiceSettlement[];
   numberSystems: NumberSystems;
+  invoiceLinks: boolean;
 }) {
   return (
     <Table caption="Open items on this statement" minWidth={620}>
@@ -109,12 +111,16 @@ function ItemsTable({
           return (
             <tr key={item.invoiceId}>
               <Td>
-                <Link
-                  href={`/invoices/${encodeURIComponent(item.invoiceId)}`}
-                  className={`${styles.number} ${styles.wrap}`}
-                >
-                  {item.number}
-                </Link>
+                {invoiceLinks ? (
+                  <Link
+                    href={`/invoices/${encodeURIComponent(item.invoiceId)}`}
+                    className={`${styles.number} ${styles.wrap}`}
+                  >
+                    {item.number}
+                  </Link>
+                ) : (
+                  <span className={`${styles.number} ${styles.wrap}`}>{item.number}</span>
+                )}
               </Td>
               <Td nowrap>
                 <Badge tone={meta.tone}>{meta.label}</Badge>
@@ -178,7 +184,7 @@ export default async function CustomerStatementPage({
   const { id } = await params;
   const here = `/receivables/customers/${id}`;
   const session = await requireStaffSession(here);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
 
   // A person without ar.read is told so without the page fetching anything for them.
   // The live grants decide (Settings > Access), not the role defaults.
@@ -232,6 +238,7 @@ export default async function CustomerStatementPage({
   const [advance, customer] = await Promise.all([advanceRequest, customerRequest]);
   const customerName = customer?.legalName ?? 'Customer details unavailable';
 
+  const numberSystems = await numberSystemsRead;
   return (
     <Page>
       <Breadcrumb items={[{ label: 'Receivables', href: AGING }, { label: customerName }]} />
@@ -240,9 +247,11 @@ export default async function CustomerStatementPage({
         description="Customer statement of open invoices and available advances."
         actions={
           <>
-            <LinkButton href="/payments" variant="secondary">
-              View payments
-            </LinkButton>
+            {can('payment.read') && (
+              <LinkButton href="/payments" variant="secondary">
+                View payments
+              </LinkButton>
+            )}
             {customer?.mergedIntoId === null && can('payment.record') && (
               <LinkButton href={`/payments/new?customerId=${encodeURIComponent(id)}`}>
                 Record payment
@@ -261,7 +270,11 @@ export default async function CustomerStatementPage({
               No invoice for this customer has an open amount.
             </EmptyState>
           ) : (
-            <ItemsTable numberSystems={numberSystems} items={items} />
+            <ItemsTable
+              numberSystems={numberSystems}
+              items={items}
+              invoiceLinks={can('invoice.read')}
+            />
           )}
         </Panel>
 

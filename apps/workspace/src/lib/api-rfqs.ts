@@ -2,9 +2,11 @@ import 'server-only';
 
 import {
   CurrencySchema,
+  QuotationRevisionViewSchema,
   RfqListItemSchema,
   RfqStatusSchema,
   RfqSubmissionItemSchema,
+  VendorEmailNoticeSchema,
   type ConvertSubmissionBody,
   type CreateRfqBody,
   type RecommendQuotationBody,
@@ -43,10 +45,20 @@ export const RfqDtoSchema = z.object({
   status: RfqStatusSchema,
   vendorIds: z.array(z.guid()),
   /** The invited vendors with their legal names, sent with the RFQ under its own grant (no vendor read). */
-  vendors: z.array(z.object({ id: z.guid(), name: z.string() })),
+  vendors: z.array(
+    z.object({ id: z.guid(), name: z.string(), emailNotice: VendorEmailNoticeSchema.nullable() }),
+  ),
   recommendedQuotationId: z.guid().nullable(),
   fewerThanThreeReason: z.string().nullable(),
   recommendationRationale: z.string().nullable(),
+  /** S06: what the quote rule applied at recommendation; null before. */
+  minQuotesApplied: z.number().int().nullable().optional(),
+  quoteExemptionNpr: money.nullable().optional(),
+  emergencyVendorRationale: z.string().nullable().optional(),
+  /** S06: the exemption amount in force now; sent by the RFQ detail read only. */
+  quoteExemptBelowNpr: money.nullable().optional(),
+  /** S06: the request is an emergency; sent by the RFQ detail read only. */
+  isEmergency: z.boolean().optional(),
   commitmentApprovalRequestId: z.guid().nullable(),
   version: z.number().int().min(1),
 });
@@ -64,6 +76,8 @@ export const QuotationDtoSchema = z.object({
   totalNpr: money,
   deliveryDays: z.number().int().nullable(),
   documentId: z.guid(),
+  /** 1 for the first quotation of a vendor, n+1 for each revision of it. */
+  revisionNo: z.number().int().min(1),
 });
 export type QuotationDto = z.infer<typeof QuotationDtoSchema>;
 
@@ -93,6 +107,8 @@ export const ComparisonRowSchema = QuotationDtoSchema.extend({
   scores: z.array(
     z.object({ criterion: z.string(), score: money, comment: z.string().nullable() }),
   ),
+  /** The vendor's earlier quotations this one replaced, read-only. */
+  revisions: z.array(QuotationRevisionViewSchema),
 });
 export type ComparisonRow = z.infer<typeof ComparisonRowSchema>;
 

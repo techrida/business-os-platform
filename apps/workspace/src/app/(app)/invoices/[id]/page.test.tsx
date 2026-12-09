@@ -35,7 +35,10 @@ vi.mock('@/lib/api-kernel', async (importOriginal) => ({
   getApprovalRequest: mocks.getApprovalRequest,
 }));
 vi.mock('@/lib/api-tax-codes', () => ({ listTaxCodes: mocks.listTaxCodes }));
-vi.mock('@/lib/api-receivables', () => ({ getCustomerStatement: mocks.getCustomerStatement }));
+vi.mock('@/lib/api-receivables', () => ({
+  getCustomerStatement: mocks.getCustomerStatement,
+  invoiceRemindersOf: () => Promise.resolve(null),
+}));
 // GET /v1/me for an unedited role answers the role's default grants.
 vi.mock('@/lib/live-permissions', async () => {
   const { permissionChecker } = await import('@/components/p2/customers/permissions');
@@ -887,5 +890,61 @@ describe('actions above the invoice', () => {
     expect(text).toContain('Promise to pay');
     expect(text).toContain('Pays after the harvest sale');
     expect(text).not.toContain('Record promise');
+  });
+});
+
+describe('cross-links on the invoice page', () => {
+  it('shows the customer and leaves out the order link for a reader without customer.read and sales_order.read', async () => {
+    mocks.requireStaffSession.mockResolvedValue({
+      accessToken: 't',
+      roles: ['finance'],
+      permissions: ['invoice.read'],
+    });
+    const html = await render();
+
+    expect(html).toContain('Himalayan Agro Foods');
+    expect(html).not.toContain('href="/customers/');
+    expect(html).not.toContain('Open sales order');
+  });
+});
+
+describe('hold card', () => {
+  const HOLDS = `/v1/receivables/invoices/${ID}/holds`;
+  /** `GET .../holds` as the API answers it; every other call answers nothing. */
+  function holdsAnswer(res: () => Response) {
+    mocks.apiFetch.mockImplementation((_session: unknown, path: string) =>
+      path === HOLDS ? Promise.resolve(res()) : Promise.resolve(undefined),
+    );
+  }
+  const holdCalls = () => mocks.apiFetch.mock.calls.filter((call: unknown[]) => call[1] === HOLDS);
+  const EMPTY = 'This invoice is not on hold.';
+
+  it("shows the hold card from the API's list on an issued invoice", async () => {
+    holdsAnswer(() => Response.json([]));
+    const out = textOf(await render());
+    expect(holdCalls()).toHaveLength(1);
+    expect(out).toContain('Hold');
+    expect(out).toContain(EMPTY);
+    expect(out).toContain('Put on hold');
+  });
+
+  it('leaves the card out on a draft, for a role without ar.read, or when the API refuses', async () => {
+    holdsAnswer(() => Response.json([]));
+    mocks.getInvoice.mockResolvedValue(invoiceDetail({ status: 'draft' }));
+    expect(textOf(await render())).not.toContain(EMPTY);
+    expect(holdCalls()).toHaveLength(0);
+
+    mocks.getInvoice.mockResolvedValue(issued());
+    mocks.requireStaffSession.mockResolvedValue({ accessToken: 't', roles: ['sales'] });
+    expect(textOf(await render())).not.toContain(EMPTY);
+    expect(holdCalls()).toHaveLength(0);
+
+    mocks.requireStaffSession.mockResolvedValue({ accessToken: 't', roles: ['finance'] });
+    holdsAnswer(() => Response.json({ error: { code: 'forbidden' } }, { status: 403 }));
+    const refused = textOf(await render());
+    expect(holdCalls()).toHaveLength(1);
+    expect(refused).not.toContain(EMPTY);
+    expect(refused).not.toContain('Put on hold');
+    expect(refused).toContain('INV-2083/84-00001');
   });
 });

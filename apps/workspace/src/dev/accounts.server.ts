@@ -57,6 +57,6 @@ export async function switchDevelopmentAccount(
 ): Promise<{ callback: URL; binding: string }> {
   if (!(await developmentAccounts()).some((account) => account.id === id && !account.portalKind))
     throw new Error('Unavailable account');
-  const { url, binding } = await beginLogin({ prompt: 'login', returnTo });
+  const { url, binding } = await beginLogin({ prompt: 'login', returnTo, devAccountSwitch: true });
   return { callback: await authorizeDevelopmentAccount(id, url), binding };
 }

@@ -1,11 +1,60 @@
 import 'reflect-metadata';
 
 import { Test, type TestingModule } from '@nestjs/testing';
+import { ModulesContainer } from '@nestjs/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { AlertRuleEvaluator } from './platform/alerts/alert-rules';
+import {
+  ApiClientsExpiryProcessor,
+  ApiClientsExpiryScheduler,
+  ApiClientsExpirySweeper,
+} from './platform/api-clients/api-clients-expiry.sweeper';
+import { IntegrationCallRunner } from './platform/integrations/call-runner';
+import {
+  IntegrationsProcessor,
+  IntegrationsScheduler,
+} from './platform/integrations/integrations.processor';
+import { AlertsProcessor, AlertsScheduler } from './platform/alerts/alerts.processor';
 import { ApprovalsSlaProcessor, ApprovalsSlaScheduler } from './modules/approvals/sla.processor';
+import { EmployeeFileRetentionHandler } from './modules/employees/employees.retention';
+import { EmployeesWorkerModule } from './modules/employees/employees.worker.module';
+import {
+  PeopleDailyProcessor,
+  PeopleDailyScheduler,
+} from './modules/employees/people-daily.processor';
+import {
+  PeopleRetentionProcessor,
+  PeopleRetentionScheduler,
+} from './modules/people-retention/retention.processor';
+import { DeliveryNoteRenderWorkerModule } from './modules/inventory/deliveries/render/delivery-note-render.worker.module';
+import { SERIAL_REGISTER_PORT } from './modules/inventory/ports/serial-register.port';
+import { STOCK_AVAILABILITY_PORT } from './modules/inventory/ports/stock-availability.port';
+import { STOCK_POSTING_PORT } from './modules/inventory/ports/stock-posting.port';
+import { ReorderWorkerModule } from './modules/inventory/reorder/reorder.worker.module';
+import { AvailabilityCoreModule } from './modules/inventory/stock/read/availability.core.module';
+import { ItemAvailabilityController } from './modules/inventory/stock/read/item-availability.controller';
+import { StockAvailabilityAdapter } from './modules/inventory/stock/read/stock-availability.adapter';
+import { StockReadController } from './modules/inventory/stock/read/stock-read.controller';
+import { SerialRegisterService } from './modules/inventory/stock/serials/serial-register.service';
+import { SerialsCoreModule } from './modules/inventory/stock/serials/serials.core.module';
+import { LedgerStockPostingAdapter } from './modules/inventory/stock/stock-posting.adapter';
+import {
+  StockReconcileProcessor,
+  StockReconcileScheduler,
+  StockReconcileSweeper,
+} from './modules/inventory/stock/stock-reconcile.sweeper';
+import { StockReconcileWorkerModule } from './modules/inventory/stock/stock-reconcile.worker.module';
 import { PortalLoginPolicyReconciler } from './modules/portal-access/portal-login-policy.reconciler';
 import { PortalLoginPolicyWorkerModule } from './modules/portal-access/portal-login-policy.worker.module';
+import { PerformanceCyclesService } from './modules/performance/cycles.service';
+import { PerformanceCoreModule } from './modules/performance/performance.core.module';
+import {
+  PoAckReminderProcessor,
+  PoAckReminderScheduler,
+  PoAckReminderSweeper,
+} from './modules/procurement/orders/acknowledgement/po-ack-reminder.sweeper';
+import { PoAckReminderWorkerModule } from './modules/procurement/orders/acknowledgement/po-ack-reminder.worker.module';
 import {
   QuotationExpiryProcessor,
   QuotationExpiryScheduler,
@@ -13,11 +62,7 @@ import {
 } from './modules/quotations/expiry/quotation-expiry.sweeper';
 import { QuotationExpiryWorkerModule } from './modules/quotations/expiry/quotation-expiry.worker.module';
 import { QUOTATION_OWNER_TYPE } from './modules/quotations/quotation-owner.policy';
-import {
-  QuotationRenderProcessor,
-  QuotationRenderScheduler,
-  QuotationRenderSweeper,
-} from './modules/quotations/render/quotation-render.sweeper';
+import { QuotationRenderSweeper } from './modules/quotations/render/quotation-render.sweeper';
 import { QuotationRenderWorkerModule } from './modules/quotations/render/quotation-render.worker.module';
 import {
   PaymentPromiseProcessor,
@@ -26,6 +71,17 @@ import {
 } from './modules/receivables/promises/payment-promise.sweeper';
 import type { DocumentOwnerPolicy } from './platform/documents/documents.ports';
 import { DocumentsService } from './platform/documents/documents.service';
+import {
+  DocumentRenderProcessor,
+  DocumentRenderScheduler,
+} from './platform/render/document-render.processor';
+import { DocumentRenderRegistry } from './platform/render/document-render.registry';
+import { FollowUpDueWorkerModule } from './modules/activities/due-notice.worker.module';
+import { ContractSigningWorkerModule } from './modules/contracts/esign/contract-signing.worker.module';
+import { ContractRenderWorkerModule } from './modules/contracts/render/contract-render.worker.module';
+import { SignInLogPruneWorkerModule } from './modules/me/sign-in-log-prune.worker.module';
+import { RemindersWorkerModule } from './modules/receivables/reminders/reminders.worker.module';
+import { BillingDatesWorkerModule } from './modules/sales-orders/billing-dates.worker.module';
 import { OutboxDrainer } from './platform/notify/outbox.drainer';
 import { OutboxDrainScheduler, OutboxProcessor } from './platform/notify/outbox.processor';
 import {
@@ -35,6 +91,11 @@ import {
 } from './modules/party-imports/party-import-expiry.sweeper';
 import { UserLocks } from './platform/users/user-locks';
 import { UsersProcessor } from './platform/users/users.processor';
+import {
+  MaintenanceProcessor,
+  MaintenanceScheduler,
+  MaintenanceSweeper,
+} from './platform/queue/maintenance.sweeper';
 
 // WorkerModule boot check. The worker-only modules (render sweeper, quotation expiry, approvals SLA,
 // notify outbox) are imported by nothing but WorkerModule, so no other test compiles them and a missing or
@@ -67,15 +128,57 @@ describe('WorkerModule boot (DI graph)', () => {
     await moduleRef?.close();
   });
 
-  it('compiles and resolves the render sweeper, processor and scheduler', () => {
+  it('compiles and resolves the document render processor, scheduler and registry', () => {
     expect(moduleRef.get(QuotationRenderSweeper, { strict: false })).toBeInstanceOf(
       QuotationRenderSweeper,
     );
-    expect(moduleRef.get(QuotationRenderProcessor, { strict: false })).toBeInstanceOf(
-      QuotationRenderProcessor,
+    expect(moduleRef.get(DocumentRenderProcessor, { strict: false })).toBeInstanceOf(
+      DocumentRenderProcessor,
     );
-    expect(moduleRef.get(QuotationRenderScheduler, { strict: false })).toBeInstanceOf(
-      QuotationRenderScheduler,
+    expect(moduleRef.get(DocumentRenderScheduler, { strict: false })).toBeInstanceOf(
+      DocumentRenderScheduler,
+    );
+    expect(moduleRef.get(DocumentRenderRegistry, { strict: false })).toBeInstanceOf(
+      DocumentRenderRegistry,
+    );
+  });
+
+  it('resolves the PO acknowledgement reminder sweeper, processor and scheduler', () => {
+    expect(moduleRef.get(PoAckReminderSweeper, { strict: false })).toBeInstanceOf(
+      PoAckReminderSweeper,
+    );
+    expect(moduleRef.get(PoAckReminderProcessor, { strict: false })).toBeInstanceOf(
+      PoAckReminderProcessor,
+    );
+    expect(moduleRef.get(PoAckReminderScheduler, { strict: false })).toBeInstanceOf(
+      PoAckReminderScheduler,
+    );
+    expect(moduleRef.get(PoAckReminderWorkerModule, { strict: false })).toBeInstanceOf(
+      PoAckReminderWorkerModule,
+    );
+  });
+
+  it('resolves the api-clients expiry job', () => {
+    expect(moduleRef.get(ApiClientsExpirySweeper, { strict: false })).toBeInstanceOf(
+      ApiClientsExpirySweeper,
+    );
+    expect(moduleRef.get(ApiClientsExpiryProcessor, { strict: false })).toBeInstanceOf(
+      ApiClientsExpiryProcessor,
+    );
+    expect(moduleRef.get(ApiClientsExpiryScheduler, { strict: false })).toBeInstanceOf(
+      ApiClientsExpiryScheduler,
+    );
+  });
+
+  it('resolves the integrations job', () => {
+    expect(moduleRef.get(IntegrationCallRunner, { strict: false })).toBeInstanceOf(
+      IntegrationCallRunner,
+    );
+    expect(moduleRef.get(IntegrationsProcessor, { strict: false })).toBeInstanceOf(
+      IntegrationsProcessor,
+    );
+    expect(moduleRef.get(IntegrationsScheduler, { strict: false })).toBeInstanceOf(
+      IntegrationsScheduler,
     );
   });
 
@@ -92,6 +195,16 @@ describe('WorkerModule boot (DI graph)', () => {
     // The module class itself is a provider too: it only exists if the module's imports resolved.
     expect(moduleRef.get(QuotationExpiryWorkerModule, { strict: false })).toBeInstanceOf(
       QuotationExpiryWorkerModule,
+    );
+  });
+
+  it('compiles and resolves the maintenance sweeper, processor and scheduler', () => {
+    expect(moduleRef.get(MaintenanceSweeper, { strict: false })).toBeInstanceOf(MaintenanceSweeper);
+    expect(moduleRef.get(MaintenanceProcessor, { strict: false })).toBeInstanceOf(
+      MaintenanceProcessor,
+    );
+    expect(moduleRef.get(MaintenanceScheduler, { strict: false })).toBeInstanceOf(
+      MaintenanceScheduler,
     );
   });
 
@@ -163,5 +276,122 @@ describe('WorkerModule boot (DI graph)', () => {
     expect(() => {
       documents.registerOwner({ ownerType: QUOTATION_OWNER_TYPE } as DocumentOwnerPolicy);
     }).toThrow(`document owner type "${QUOTATION_OWNER_TYPE}" is already registered`);
+  });
+
+  it('resolves the Supply worker modules and the posting port', () => {
+    for (const module of [
+      StockReconcileWorkerModule,
+      DeliveryNoteRenderWorkerModule,
+      ReorderWorkerModule,
+      PoAckReminderWorkerModule,
+    ]) {
+      expect(moduleRef.get(module, { strict: false }), module.name).toBeDefined();
+    }
+    expect(moduleRef.get(STOCK_POSTING_PORT, { strict: false })).toBeInstanceOf(
+      LedgerStockPostingAdapter,
+    );
+  });
+
+  it('resolves the stock reconcile sweeper, processor and scheduler', () => {
+    expect(moduleRef.get(StockReconcileSweeper, { strict: false })).toBeInstanceOf(
+      StockReconcileSweeper,
+    );
+    expect(moduleRef.get(StockReconcileProcessor, { strict: false })).toBeInstanceOf(
+      StockReconcileProcessor,
+    );
+    expect(moduleRef.get(StockReconcileScheduler, { strict: false })).toBeInstanceOf(
+      StockReconcileScheduler,
+    );
+  });
+
+  // RESOLUTIONS-R3 R-10: no module the worker compiles, directly or through a global module, has controllers.
+  it('compiles no module with controllers', () => {
+    const withControllers = [...moduleRef.get(ModulesContainer, { strict: false }).values()]
+      .filter((m) => m.controllers.size > 0)
+      .map((m) => m.metatype.name);
+    expect(withControllers).toEqual([]);
+  });
+
+  it('compiles and resolves the alert evaluator, processor and scheduler', () => {
+    expect(moduleRef.get(AlertRuleEvaluator, { strict: false })).toBeInstanceOf(AlertRuleEvaluator);
+    expect(moduleRef.get(AlertsProcessor, { strict: false })).toBeInstanceOf(AlertsProcessor);
+    expect(moduleRef.get(AlertsScheduler, { strict: false })).toBeInstanceOf(AlertsScheduler);
+  });
+
+  it('resolves the people.daily processor and scheduler', () => {
+    expect(moduleRef.get(PeopleDailyProcessor, { strict: false })).toBeInstanceOf(
+      PeopleDailyProcessor,
+    );
+    expect(moduleRef.get(PeopleDailyScheduler, { strict: false })).toBeInstanceOf(
+      PeopleDailyScheduler,
+    );
+    expect(moduleRef.get(EmployeesWorkerModule, { strict: false })).toBeInstanceOf(
+      EmployeesWorkerModule,
+    );
+  });
+
+  it('resolves the six empty Commercial worker modules', () => {
+    for (const workerModule of [
+      BillingDatesWorkerModule,
+      RemindersWorkerModule,
+      ContractSigningWorkerModule,
+      SignInLogPruneWorkerModule,
+      FollowUpDueWorkerModule,
+      ContractRenderWorkerModule,
+    ]) {
+      expect(moduleRef.get(workerModule, { strict: false }), workerModule.name).toBeInstanceOf(
+        workerModule,
+      );
+    }
+  });
+
+  // P7 S23 (R-12): the global ports module gives the worker the real availability adapter through the
+  // controller-free AvailabilityCoreModule, never the stock read routes.
+  it('resolves the real availability port in the worker without the stock read controllers', () => {
+    expect(moduleRef.get(STOCK_AVAILABILITY_PORT, { strict: false })).toBeInstanceOf(
+      StockAvailabilityAdapter,
+    );
+    const modules = [...moduleRef.get(ModulesContainer, { strict: false }).values()];
+    const controllers = modules.flatMap((m) => [...m.controllers.keys()]);
+    expect(controllers).not.toContain(StockReadController);
+    expect(controllers).not.toContain(ItemAvailabilityController);
+    const core = modules.find((m) => m.metatype === AvailabilityCoreModule);
+    expect(core).toBeDefined();
+    expect(core?.controllers.size).toBe(0);
+  });
+
+  it('resolves the people.retention processor and scheduler', () => {
+    expect(moduleRef.get(PeopleRetentionProcessor, { strict: false })).toBeInstanceOf(
+      PeopleRetentionProcessor,
+    );
+    expect(moduleRef.get(PeopleRetentionScheduler, { strict: false })).toBeInstanceOf(
+      PeopleRetentionScheduler,
+    );
+    expect(moduleRef.get(EmployeeFileRetentionHandler, { strict: false })).toBeInstanceOf(
+      EmployeeFileRetentionHandler,
+    );
+  });
+
+  it('the worker loads PerformanceCoreModule, not the performance routes', () => {
+    expect(moduleRef.get(PerformanceCoreModule, { strict: false })).toBeInstanceOf(
+      PerformanceCoreModule,
+    );
+    expect(() => moduleRef.get(PerformanceCyclesService, { strict: false })).toThrow();
+  });
+
+  // P7 S24 (R-12): the global ports module imports only the controller-free SerialsCoreModule.
+  it('resolves the real serial register port in the worker without the serial or batch controllers', () => {
+    expect(moduleRef.get(SERIAL_REGISTER_PORT, { strict: false })).toBeInstanceOf(
+      SerialRegisterService,
+    );
+    const compiled = [...moduleRef.get(ModulesContainer, { strict: false }).values()];
+    const controllers = compiled.flatMap((m) =>
+      [...m.controllers.keys()].map((token) => (typeof token === 'function' ? token.name : '')),
+    );
+    expect(controllers).not.toContain('SerialsController');
+    expect(controllers).not.toContain('BatchesController');
+    const core = compiled.find((m) => m.metatype === SerialsCoreModule);
+    expect(core).toBeDefined();
+    expect(core?.controllers.size).toBe(0);
   });
 });

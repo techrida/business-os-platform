@@ -25,12 +25,12 @@ import { getNumberSystems } from '@/lib/display-settings';
 import { getGrants } from '@/lib/grants';
 import { money, when } from '@/lib/kernel-format';
 import { activeFilterLabels, clearFiltersHref, hrefWith, readList } from '@/lib/list-params';
+import { SearchStatusFilters } from '@/components/ui/search-status-filters';
 
 import { ListPager } from '../../invoices/_components/list-pager';
 
 import layout from '../procurement.module.css';
 import { prFailure } from './_lib/failure';
-import { RequestsFilters } from './requests-filters';
 import { countStatuses, PR_COUNT_GROUPS, PR_STATUS_LABEL, prGrants } from './_lib/model';
 import styles from './requests.module.css';
 
@@ -126,7 +126,7 @@ export default async function PurchaseRequestsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const session = await requireStaffSession(PATH);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
   const params = await searchParams;
   const list = readList(params, LIST);
   const status = PrStatusSchema.array().parse(list.multi.status);
@@ -178,6 +178,7 @@ export default async function PurchaseRequestsPage({
     },
   );
 
+  const numberSystems = await numberSystemsRead;
   return (
     <Page className={layout.list}>
       <PageHeader
@@ -213,7 +214,8 @@ export default async function PurchaseRequestsPage({
         </section>
       ) : null}
 
-      <RequestsFilters
+      <SearchStatusFilters
+        search={{ label: 'Search purchase requests', placeholder: 'Search by number or reason' }}
         statusOptions={PR_STATUSES.map((s) => ({ value: s, label: PR_STATUS_LABEL[s].text }))}
         status={status}
         rows={typeof params.rows === 'string' ? params.rows : undefined}

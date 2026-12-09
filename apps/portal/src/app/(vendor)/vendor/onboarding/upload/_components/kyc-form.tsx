@@ -120,7 +120,7 @@ export function KycForm({
         <Button type="submit" disabled={busy}>
           {pending ? 'Sending…' : 'Send document'}
         </Button>
-        <a href="/vendor">Cancel</a>
+        <a href="/vendor/account">Cancel</a>
       </div>
       <p className={quotation.liveStatus} role="status">
         {pending ? 'Sending your document' : ''}

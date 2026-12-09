@@ -12,6 +12,7 @@ import {
   snapshotNumberSystems,
   type DocumentLayout,
   type DocumentStyleSnapshot,
+  type TemplateSnapshot,
 } from '@bos/contracts';
 import { DEFAULT_CUSTOMER_DATE_FORMAT } from '@bos/locale';
 
@@ -21,6 +22,7 @@ import { ledger } from './layouts/ledger';
 import { documentShell, type LayoutRenderer, type RenderContext } from './layouts/shared';
 import { sideLabels } from './layouts/side-labels';
 import { tinted } from './layouts/tinted';
+import { quotationMergeValues, renderTemplateBlocks } from './template-blocks';
 
 export interface RenderQuotationOptions {
   /** Print the Bikram Sambat date beside each date. Default true. */
@@ -30,6 +32,8 @@ export interface RenderQuotationOptions {
    * the default style, an empty profile and South Asian (lakh, crore) grouping.
    */
   snapshot?: DocumentStyleSnapshot;
+  /** The template frozen on the version (C11). Left out: the coded sections, as before. */
+  template?: TemplateSnapshot;
 }
 
 /** One renderer per layout; a layout added to the contract without one is a type error here. */
@@ -50,9 +54,9 @@ export function renderQuotationHtml(
   const profile = opts.snapshot?.profile ?? EMPTY_SNAPSHOT_COMPANY_PROFILE;
   const logo = profile.logoDataUrl ? LogoDataUrlSchema.safeParse(profile.logoDataUrl) : null;
   // An unknown layout in an old snapshot falls back to the default rather than failing the render.
-  const layout: DocumentLayout = Object.hasOwn(QUOTATION_LAYOUTS, style.layout)
-    ? style.layout
-    : 'banded';
+  // The settings layout prints, not the template's, until C12 offers the layout in the editor (R-84).
+  const chosen = style.layout;
+  const layout: DocumentLayout = Object.hasOwn(QUOTATION_LAYOUTS, chosen) ? chosen : 'banded';
 
   const ctx: RenderContext = {
     view,
@@ -64,5 +68,14 @@ export function renderQuotationHtml(
     logo: logo?.success ? logo.data : null,
     logoChosen: opts.snapshot?.logoForBackground !== undefined,
   };
+  if (opts.template !== undefined) {
+    const blocks = renderTemplateBlocks(opts.template, quotationMergeValues(ctx));
+    ctx.template = {
+      blocks: blocks.filter((b) => b.key !== 'intro').map((b) => b.html),
+      intro: blocks.find((b) => b.key === 'intro')?.html ?? '',
+      signature: opts.template.signatureBlock,
+      customerAcceptance: opts.template.blocks.some((b) => b.key === 'signature' && b.shown),
+    };
+  }
   return documentShell(ctx, layout, QUOTATION_LAYOUTS[layout](ctx));
 }

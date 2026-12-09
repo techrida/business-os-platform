@@ -9,7 +9,7 @@
 #   All relative paths below (../postgres, ../../.dev, ...) are relative to infra/compose.
 #
 # Profiles:
-#   core   postgres, backup-scheduler, valkey, valkey-oidc, zitadel-api, zitadel-login, caddy (+ mailpit, defined in compose.dev.yaml)
+#   core   postgres, backup-scheduler, valkey, zitadel-api, zitadel-login, caddy (+ mailpit, defined in compose.dev.yaml)
 #   files  clamav   (virus scanner for uploaded documents, P1; opt-in because it needs about 1.2-1.4 GB real RAM)
 #   app    migrate, api, worker, workspace, portal, gotenberg   (images bos/api:dev, bos/workspace:dev and
 #          bos/portal:dev, built by U3/U5/PT1; gotenberg is the PDF renderer, an official image)
@@ -27,20 +27,18 @@
 #   postgres        core      1024 MiB  shared_buffers=256MB, max_connections=100
 #   backup-scheduler core       64 MiB  pgBackRest and restic run sequentially
 #   valkey          core       256 MiB  maxmemory 192mb, noeviction (BullMQ needs it)
-#   valkey-oidc     core        64 MiB  maxmemory 32mb, volatile-ttl, no persistence (OIDC login state)
 #   zitadel-api     core       960 MiB  measure with `docker stats` after seed + k6, then tighten
 #   zitadel-login   core       512 MiB  Next.js Login V2 UI
 #   caddy           core       128 MiB
-#   mailpit         core        40 MiB  dev file only (was 64 MiB: cut to make room for valkey-oidc)
+#   mailpit         core        40 MiB  dev file only
 #   --------------------------------------------------------------
-#   core total (dev)          3048 MiB  = 2.9766 GiB = 3.196 GB decimal  (64 + 1024 + 256 + 64 + 960 + 512 + 128 + 40)
-#   core total (prod)         3008 MiB  = 3.154 GB decimal (no mailpit)
-#   (With mailpit at its old 64 MiB the dev total would be 3072 MiB = 3.221 GB decimal, over the 3.2 GB budget.)
+#   core total (dev)          2984 MiB  = 2.9141 GiB = 3.129 GB decimal  (64 + 1024 + 256 + 960 + 512 + 128 + 40)
+#   core total (prod)         2944 MiB  = 3.087 GB decimal (no mailpit)
 #
 #   clamav          files     1792 MiB  loads ~1.2 GiB of signatures; do not go lower (OOM on load). Peak during a
 #                                       reload is ~2.4 GiB with the default, so clamd.conf sets
 #                                       ConcurrentDatabaseReload no and freshclam.conf sets TestDatabases no
-#   files total               1792 MiB  (core + files = 4840 MiB = 4.73 GiB, dev)
+#   files total               1792 MiB  (core + files = 4776 MiB = 4.66 GiB, dev)
 #
 #   migrate         app        256 MiB  one-shot
 #   api             app        512 MiB
@@ -48,9 +46,9 @@
 #   workspace       app        512 MiB
 #   portal          app        512 MiB  customer portal (Next.js, same shape as workspace)
 #   gotenberg       app        512 MiB  PDF rendering (headless Chromium); raise to 768 MiB if a render is OOM-killed
-#   app total                 2816 MiB  (core + app = 5864 MiB = 5.73 GiB, dev)
+#   app total                 2816 MiB  (core + app = 5800 MiB = 5.66 GiB, dev)
 #
-#   core + files + app        7656 MiB  = 7.48 GiB (about 7.5 GiB of limits, dev; real use is about 2.5 GB)
+#   core + files + app        7592 MiB  = 7.41 GiB (about 7.5 GiB of limits, dev; real use is about 2.5 GB)
 #
 #   seed-zitadel    tools      256 MiB  transient, dev file only
 #   k6              tools      512 MiB  transient, dev file only
@@ -69,6 +67,14 @@ x-ca-mount: &ca-mount
   read_only: true
   bind:
     create_host_path: false
+
+# Every service starts from this (U3-07): no Linux capabilities unless a service adds one below, and no privilege
+# gain through setuid programs. A service that needs a capability lists it in cap_add with a comment saying why.
+# The process cap (256, gotenberg 512) is `pids` under each service's deploy limits: compose refuses `pids_limit` on a
+# service that also has deploy limits.
+x-hardened: &hardened
+  security_opt: ['no-new-privileges:true']
+  cap_drop: [ALL]
 
 networks:
   # edge: everything that talks through Caddy. Caddy carries aliases for the public hostnames, so a container
@@ -106,6 +112,8 @@ configs:
     content: |
       global:
         scrape_interval: 15s
+      rule_files:
+        - /etc/prometheus/rules/*.yml
       scrape_configs:
         - job_name: bos-api
           static_configs:
@@ -113,20 +121,56 @@ configs:
         - job_name: bos-worker
           static_configs:
             - targets: ["worker:9465"]
+  # Overview series (follow-up perf#1): request rate, error share, response time, worker health, queues, outbox.
+  # Recording rules only. Alerts are evaluated by the worker job alerts.tick, not here.
+  prometheus_rules_yml:
+    content: |
+      groups:
+        - name: bos-overview
+          interval: 1m
+          rules:
+            - record: bos:http_requests:rate5m
+              expr: sum by (job) (rate(http_server_request_duration_seconds_count[5m]))
+            - record: bos:http_errors:ratio5m
+              expr: sum by (job) (rate(http_server_request_duration_seconds_count{status_class="5xx"}[5m])) / sum by (job) (rate(http_server_request_duration_seconds_count[5m]))
+            - record: bos:http_request_duration_seconds:p95_5m
+              expr: histogram_quantile(0.95, sum by (le, job) (rate(http_server_request_duration_seconds_bucket[5m])))
+            - record: bos:worker_heartbeat_age_seconds
+              expr: time() - worker_last_heartbeat_seconds{job="bos-worker"}
+            - record: bos:queue_jobs_waiting
+              expr: sum by (queue) (queue_jobs{state="waiting"})
+            - record: bos:outbox_rows_unsent
+              expr: sum(outbox_rows{status=~"pending|sending"})
 
 # Compose interpolates extension fields too, so this keeps `config` and `up` failing early without a Valkey password.
 # It lands in no container.
 x-valkey-password-required: ${VALKEY_PASSWORD:?set VALKEY_PASSWORD in .env (infra/scripts/make-dev-env.sh adds it)}
+x-valkey-api-password-required: ${VALKEY_API_PASSWORD:?set VALKEY_API_PASSWORD in .env (infra/scripts/make-dev-env.sh adds it)}
+x-valkey-worker-password-required: ${VALKEY_WORKER_PASSWORD:?set VALKEY_WORKER_PASSWORD in .env (infra/scripts/make-dev-env.sh adds it)}
+x-valkey-workspace-password-required: ${VALKEY_WORKSPACE_PASSWORD:?set VALKEY_WORKSPACE_PASSWORD in .env (infra/scripts/make-dev-env.sh adds it)}
+x-valkey-portal-password-required: ${VALKEY_PORTAL_PASSWORD:?set VALKEY_PORTAL_PASSWORD in .env (infra/scripts/make-dev-env.sh adds it)}
 
 secrets:
   # Valkey's password as a file (/run/secrets/valkey_password): a command line or an environment variable shows in
   # `docker inspect` and the host process list. Compose fills it from VALKEY_PASSWORD in the env file.
   valkey_password:
     environment: VALKEY_PASSWORD
+  # One password per app service (U3-07); valkey-start.sh turns them into Valkey users.
+  valkey_api_password:
+    environment: VALKEY_API_PASSWORD
+  valkey_worker_password:
+    environment: VALKEY_WORKER_PASSWORD
+  valkey_workspace_password:
+    environment: VALKEY_WORKSPACE_PASSWORD
+  valkey_portal_password:
+    environment: VALKEY_PORTAL_PASSWORD
 
 services:
   # ---------------------------------------------------------------- core
   postgres:
+    <<: *hardened
+    # The entrypoint runs as root, fixes the data directory owner, then drops to postgres with gosu.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     profiles: [core]
     build:
       context: ../postgres
@@ -139,6 +183,7 @@ services:
       # Read by init-dbs.sh (baked into the image) on the first start of an empty data volume only.
       BOS_DB_OWNER_PASSWORD: ${BOS_DB_OWNER_PASSWORD:?set BOS_DB_OWNER_PASSWORD in .env}
       BOS_DB_APP_PASSWORD: ${BOS_DB_APP_PASSWORD:?set BOS_DB_APP_PASSWORD in .env}
+      BOS_DB_SYSTEM_PASSWORD: ${BOS_DB_SYSTEM_PASSWORD:?set BOS_DB_SYSTEM_PASSWORD in .env}
       ZITADEL_DB_PASSWORD: ${ZITADEL_DB_PASSWORD:?set ZITADEL_DB_PASSWORD in .env}
       # Encryption passphrase of the pgBackRest repository (repo1-cipher-type in pgbackrest.conf). pgBackRest reads
       # it from this variable, also when Postgres runs archive_command. Never change it for an existing repository.
@@ -171,21 +216,31 @@ services:
       resources:
         limits:
           memory: 1024M
+          pids: 256
 
   # Scheduled backups: one incr a day, one full a week (infra/backup/backup-scheduler.sh). Same image as postgres
   # (it has pgbackrest). It reads the data directory (read-only) and talks to Postgres over the shared socket volume,
   # so `pgbackrest backup` runs here, not inside the database container. Same paths as in the postgres service, which
-  # pgbackrest.conf needs.
+  # pgbackrest.conf needs. It also writes the time of each successful backup to Valkey (the password file comes from the
+  # valkey_password secret).
   backup-scheduler:
+    <<: *hardened
+    # Reads the API's private uploads (owned by the app user) and drops to postgres with gosu for the database step.
+    # DAC_OVERRIDE is a Docker default. Not the read-search capability: it also allows open_by_handle_at, a known way
+    # out of a container (tools/policy/prod-memory.test.mjs H2 bans it). CHOWN and FOWNER: the restore drill and
+    # files-backup.sh restore run restic here, and restic puts back each upload's owner and mode.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     profiles: [core]
     image: bos/postgres:16
     entrypoint: ['/bin/bash']
     command: ['/opt/backup/backup-scheduler.sh']
     # The files step reads private API uploads. The DB step drops to postgres with gosu.
     user: root
+    secrets: [valkey_password]
     environment:
       RESTIC_PASSWORD: ${RESTIC_PASSWORD:?set RESTIC_PASSWORD in .env}
       RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:-/repo}
+      BOS_VALKEY_HOST: valkey
       GOMAXPROCS: '1'
       GOMEMLIMIT: 55MiB
       RESTIC_PACK_SIZE: '4'
@@ -222,25 +277,30 @@ services:
       resources:
         limits:
           memory: 64M
+          pids: 256
 
   valkey:
+    <<: *hardened
+    # The entrypoint runs as root, fixes /data's owner, then drops to the valkey user. DAC_OVERRIDE: on a restart
+    # that walk enters appendonlydir, which is valkey's with mode 0700.
+    cap_add: [CHOWN, DAC_OVERRIDE, SETGID, SETUID]
     profiles: [core]
     image: valkey/valkey:9.1-alpine@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b
-    secrets: [valkey_password]
-    # Password required (CR-13). Hex only, so it is safe inside the redis:// URLs the apps use. It goes in as config
-    # on stdin (`-`), never as an argument. This script runs as root, which can read the secret; docker-entrypoint.sh
-    # then drops to the valkey user as usual. An empty password would turn AUTH off, so it is refused. The items
-    # after the script are its $0 (the name in messages) and the server flags.
+    secrets:
+      [
+        valkey_password,
+        valkey_api_password,
+        valkey_worker_password,
+        valkey_workspace_password,
+        valkey_portal_password,
+      ]
+    # Passwords and users go in as config on stdin, never as arguments: infra/valkey/valkey-start.sh reads the secret
+    # files (as root), writes `requirepass` for the default user and one ACL user per app service, then
+    # docker-entrypoint.sh drops to the valkey user as usual. The items after the role are the server flags.
     command:
       - sh
-      - -ec
-      - &valkey-start |
-        pw=$$(cat /run/secrets/valkey_password 2>/dev/null) || pw=
-        [ -n "$$pw" ] || { echo "$$0: VALKEY_PASSWORD is empty; set it in .env (make-dev-env.sh adds it)" >&2; exit 1; }
-        exec docker-entrypoint.sh valkey-server - "$$@" <<EOF
-        requirepass $$pw
-        EOF
-      - valkey
+      - /opt/bos/valkey-start.sh
+      - main
       - --maxmemory
       - 192mb
       - --maxmemory-policy
@@ -249,6 +309,12 @@ services:
       - 'yes'
     volumes:
       - valkey-data:/data
+      - type: bind
+        source: ../valkey/valkey-start.sh
+        target: /opt/bos/valkey-start.sh
+        read_only: true
+        bind:
+          create_host_path: false
     healthcheck:
       # Authenticated through the check's own environment, read from the secret (no -a on argv): without it the
       # server answers NOAUTH, so a plain ping would never turn healthy.
@@ -266,46 +332,10 @@ services:
       resources:
         limits:
           memory: 256M
-
-  # OIDC login state (state, nonce, PKCE verifier; CR-03) on its own server. maxmemory is per server, so a separate
-  # DB index on `valkey` would not stop a flood of login attempts from filling the queue store. Here the flood can
-  # only fill these 32 MB: volatile-ttl evicts the keys closest to expiry (the app must set a TTL on every key),
-  # and nothing is written to disk.
-  valkey-oidc:
-    profiles: [core]
-    image: valkey/valkey:9.1-alpine@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b
-    secrets: [valkey_password]
-    # The password goes in as on valkey above.
-    command:
-      - sh
-      - -ec
-      - *valkey-start
-      - valkey-oidc
-      - --maxmemory
-      - 32mb
-      - --maxmemory-policy
-      - volatile-ttl
-      - --appendonly
-      - 'no'
-      - --save
-      - ''
-    healthcheck:
-      test:
-        [
-          'CMD-SHELL',
-          'REDISCLI_AUTH="$$(cat /run/secrets/valkey_password)" valkey-cli ping | grep -qx PONG',
-        ]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-      start_period: 5s
-    networks: [backend]
-    deploy:
-      resources:
-        limits:
-          memory: 64M
+          pids: 256
 
   zitadel-api:
+    <<: *hardened
     profiles: [core]
     image: ghcr.io/zitadel/zitadel:v4.20.8@sha256:0e7230f53b34ae65a846ab77eddf7c9ec804715de44076f133a09933b7b2659d
     # user "0": the bootstrap volume is root-owned and the image runs as a non-root user, which could not write
@@ -367,8 +397,10 @@ services:
       resources:
         limits:
           memory: 960M
+          pids: 256
 
   zitadel-login:
+    <<: *hardened
     profiles: [core]
     # A local name, so the image a build produces can be tagged and moved to a server like bos/api.
     image: bos/zitadel-login:${BOS_IMAGE_TAG:-dev}
@@ -410,10 +442,17 @@ services:
       resources:
         limits:
           memory: 512M
+          pids: 256
 
   caddy:
+    <<: *hardened
+    # Listens on 80 and 443 (standalone mode publishes both on the host).
+    cap_add: [NET_BIND_SERVICE]
     profiles: [core]
-    image: caddy:2.11-alpine@sha256:78bd35025c7ba85961dd149ae670315129954e77abe2383ac47c89106b35ade9
+    build:
+      context: ../caddy
+    # Built from infra/caddy/Dockerfile (stock Caddy has no rate limiter). Change the tag when the Dockerfile changes.
+    image: bos/caddy:2.11-rl-5625512f
     environment:
       AUTH_HOST: ${AUTH_HOST:-auth.localhost}
       APP_HOST: ${APP_HOST:-app.localhost}
@@ -425,6 +464,10 @@ services:
       # X-Forwarded-* headers Caddy trusts. Defaults: a local name and loopback only.
       ENTRY_HOST: ${ENTRY_HOST:-bos.localhost}
       CADDY_TRUSTED_PROXIES: ${CADDY_TRUSTED_PROXIES:-127.0.0.1/8 ::1/128}
+      # Requests per minute per client address before Caddy answers 429 (Caddyfile rate_limit zones).
+      CADDY_LOGIN_RATE_EVENTS: ${CADDY_LOGIN_RATE_EVENTS:-30}
+      CADDY_HOOKS_RATE_EVENTS: ${CADDY_HOOKS_RATE_EVENTS:-300}
+      CADDY_PUBLIC_RATE_EVENTS: ${CADDY_PUBLIC_RATE_EVENTS:-120}
       # Defaults suit the `app` profile; compose.dev.yaml points them at host-run dev servers instead.
       WORKSPACE_UPSTREAM: ${WORKSPACE_UPSTREAM:-workspace:3000}
       API_UPSTREAM: ${API_UPSTREAM:-api:3001}
@@ -458,16 +501,24 @@ services:
       resources:
         limits:
           memory: 128M
+          pids: 256
 
   # ---------------------------------------------------------------- files
   clamav:
+    <<: *hardened
+    # The entrypoint runs as root, fixes the signature folder owner, then runs clamd and freshclam as clamav.
+    # KILL: the root supervisor stops clamd (user clamav) after the idle time (X-C11); signals stay in this container.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETUID]
     profiles: [files]
     # Pinned to the 1.5 line; the lead pulled it and it is ClamAV 1.5.4 (GPL-2.0, a separate service, not linked
     # into our code). `_base` ships no signatures: freshclam inside the container downloads them into clamav-db.
     image: clamav/clamav:1.5_base@sha256:58168cd4f48a118c7d20b76da8ffce97e579b84ed7e6d1e977c6e22b1e989c5a
+    # The supervisor is the main process (X-C11): clamd runs only while uploads happen. init reaps its children.
+    entrypoint: ['/bin/sh', '/bos/on-demand.sh']
+    init: true
     environment:
-      CLAMAV_NO_FRESHCLAMD: 'false' # keep the signature updater running (freshclam.conf: Checks 2 = twice a day)
-      CLAMAV_NO_MILTERD: 'true' # mail-filter daemon, not needed
+      # Seconds without an upload screen or a scan before clamd stops and frees its memory; 0 keeps it running.
+      BOS_SCANNER_IDLE_SECONDS: ${BOS_SCANNER_IDLE_SECONDS:-600}
     volumes:
       - clamav-db:/var/lib/clamav
       # Mounted read-only over the image defaults. Long syntax + create_host_path false, as for the pgBackRest
@@ -484,31 +535,47 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - type: bind
+        source: ../clamav/on-demand.sh
+        target: /bos/on-demand.sh
+        read_only: true
+        bind:
+          create_host_path: false
     healthcheck:
       # PING over TCP, as the image's clamdcheck.sh does, but to 127.0.0.1: clamdcheck.sh asks `localhost`,
       # which resolves to ::1 in this image while clamd listens on 0.0.0.0 only, so it reported a healthy clamd
       # as unhealthy. clamd only starts answering after the signatures are loaded, so the first start
       # (download ~300 MB, then load) is slow: start_period 300s keeps retries from counting against it.
-      test: ['CMD-SHELL', 'test "$(echo PING | nc -w 5 127.0.0.1 3310)" = PONG']
+      # Healthy while the supervisor runs and clamd either answers PING or was stopped on purpose (idle). At the first
+      # start clamd must load the signatures before the container counts as healthy, as before.
+      test:
+        [
+          'CMD-SHELL',
+          'kill -0 "$(cat /tmp/bos-scanner.pid)" && { [ "$(cat /tmp/bos-scanner.state)" = idle ] || test "$(echo PING | nc -w 5 127.0.0.1 3310)" = PONG; }',
+        ]
       interval: 30s
       timeout: 10s
       retries: 5
       start_period: 300s
     # No published port here. `backend` is internal (no route out) and carries api and worker's scan traffic to
-    # clamav:3310; `egress` is the route out for freshclam (database.clamav.net). Not on `edge`.
+    # clamav:3310 and clamav:3311 (wake-ups); `egress` is the route out for freshclam (database.clamav.net). Not on
+    # `edge`.
     networks: [backend, egress]
     deploy:
       resources:
         limits:
           memory: 1792M
+          pids: 256
 
   # ---------------------------------------------------------------- app
   migrate:
+    <<: *hardened
     profiles: [app]
     image: bos/api:dev
     command: ['node', 'node_modules/@bos/db/dist/migrate.js']
     environment:
       DATABASE_MIGRATE_URL: postgresql://bos_owner:${BOS_DB_OWNER_PASSWORD}@postgres:5432/bos
+      DATABASE_SYSTEM_URL: postgresql://bos_system:${BOS_DB_SYSTEM_PASSWORD}@postgres:5432/bos
       LOG_LEVEL: ${LOG_LEVEL:-info}
     restart: 'no'
     depends_on:
@@ -519,8 +586,16 @@ services:
       resources:
         limits:
           memory: 256M
+          pids: 256
 
   api:
+    <<: *hardened
+    # Docker's init takes PID 1, so Node is its child and the event loop watchdog's SIGKILL can end it (R-85).
+    init: true
+    # The image files cannot be changed at run time (U3-07). /tmp stays writable in memory; uploads go to the files volume.
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
     profiles: [app]
     image: bos/api:dev
     environment:
@@ -528,12 +603,13 @@ services:
       METRICS_PORT: '9464'
       LOG_LEVEL: ${LOG_LEVEL:-info}
       DATABASE_URL: postgresql://bos_app:${BOS_DB_APP_PASSWORD}@postgres:5432/bos
+      DATABASE_SYSTEM_URL: postgresql://bos_system:${BOS_DB_SYSTEM_PASSWORD}@postgres:5432/bos
       # Database timeouts (platform/config): a lock wait gives up with 503 db_busy, and a transaction left idle is cut.
       DB_LOCK_TIMEOUT_MS: ${DB_LOCK_TIMEOUT_MS:-5000}
       DB_STATEMENT_TIMEOUT_MS: ${DB_STATEMENT_TIMEOUT_MS:-15000}
       DB_POOL_STATEMENT_TIMEOUT_MS: ${DB_POOL_STATEMENT_TIMEOUT_MS:-30000}
       DB_IDLE_IN_TX_TIMEOUT_MS: ${DB_IDLE_IN_TX_TIMEOUT_MS:-30000}
-      VALKEY_URL: redis://:${VALKEY_PASSWORD}@valkey:6379
+      VALKEY_URL: redis://bos-api:${VALKEY_API_PASSWORD}@valkey:6379
       NODE_EXTRA_CA_CERTS: /certs/caddy-root.crt
       # P1 seams. Container-side values are written out here, not read from .env, because the root .env holds
       # the host-run values (CLAMD_HOST=127.0.0.1, SMTP_URL=smtp://127.0.0.1:1025, FILES_ROOT=./.dev/files).
@@ -549,6 +625,8 @@ services:
       DOCS_LINK_SECRET: ${DOCS_LINK_SECRET:?set DOCS_LINK_SECRET in .env (32+ characters)}
       # Field-encryption keyring (vendor bank details): comma-separated kid:base64(32 bytes) entries.
       FIELD_ENC_KEYS: ${FIELD_ENC_KEYS:?set FIELD_ENC_KEYS in .env (k1:<openssl rand -base64 32>)}
+      # One global Discord webhook for operator alerts (R-65). Optional; a webhook set in Settings overrides it.
+      BOS_ALERTS_DISCORD_WEBHOOK_URL: ${BOS_ALERTS_DISCORD_WEBHOOK_URL:-}
       ZITADEL_API_URL: https://${AUTH_HOST:-auth.localhost} # through Caddy, trusted via NODE_EXTRA_CA_CERTS
       WORKSPACE_PUBLIC_URL: https://${APP_HOST:-app.localhost} # email links point at /inbox/<id> only
       PORTAL_PUBLIC_URL: https://${PORTAL_HOST:-portal.localhost} # customer email links point at the portal
@@ -585,8 +663,16 @@ services:
       resources:
         limits:
           memory: 512M
+          pids: 256
 
   worker:
+    <<: *hardened
+    # Docker's init takes PID 1, so Node is its child and the event loop watchdog's SIGKILL can end it (R-85).
+    init: true
+    # The image files cannot be changed at run time (U3-07). /tmp stays writable in memory; uploads go to the files volume.
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
     profiles: [app]
     image: bos/api:dev
     command: ['node', 'dist/worker.js']
@@ -594,15 +680,20 @@ services:
       METRICS_PORT: '9465'
       LOG_LEVEL: ${LOG_LEVEL:-info}
       DATABASE_URL: postgresql://bos_app:${BOS_DB_APP_PASSWORD}@postgres:5432/bos
+      DATABASE_SYSTEM_URL: postgresql://bos_system:${BOS_DB_SYSTEM_PASSWORD}@postgres:5432/bos
       # Database timeouts (platform/config): a lock wait gives up with 503 db_busy, and a transaction left idle is cut.
       DB_LOCK_TIMEOUT_MS: ${DB_LOCK_TIMEOUT_MS:-5000}
       DB_STATEMENT_TIMEOUT_MS: ${DB_STATEMENT_TIMEOUT_MS:-15000}
       DB_POOL_STATEMENT_TIMEOUT_MS: ${DB_POOL_STATEMENT_TIMEOUT_MS:-120000}
       DB_IDLE_IN_TX_TIMEOUT_MS: ${DB_IDLE_IN_TX_TIMEOUT_MS:-30000}
-      VALKEY_URL: redis://:${VALKEY_PASSWORD}@valkey:6379
+      VALKEY_URL: redis://bos-worker:${VALKEY_WORKER_PASSWORD}@valkey:6379
       NODE_EXTRA_CA_CERTS: /certs/caddy-root.crt
       # Same P1 seams as api (see there): the worker scans files and sends mail.
       FILES_ROOT: /var/lib/bos/files
+      # Field-encryption keyring: the worker opens sealed settings with it (the alerts webhook). Same value as api.
+      FIELD_ENC_KEYS: ${FIELD_ENC_KEYS:?set FIELD_ENC_KEYS in .env (k1:<openssl rand -base64 32>)}
+      # One global Discord webhook for operator alerts (R-65). Optional; a webhook set in Settings overrides it.
+      BOS_ALERTS_DISCORD_WEBHOOK_URL: ${BOS_ALERTS_DISCORD_WEBHOOK_URL:-}
       # ClamAV is optional only when the operator explicitly disables virus scanning.
       DOCUMENTS_SCAN_MODE: ${DOCUMENTS_SCAN_MODE-clamav}
       CLAMD_HOST: clamav
@@ -616,6 +707,7 @@ services:
       PORTAL_PUBLIC_URL: https://${PORTAL_HOST:-portal.localhost} # customer email links point at the portal
       # The worker renders approved quotations to PDF through Gotenberg (internal network, never published).
       GOTENBERG_URL: http://gotenberg:3000
+      RENDER_CONCURRENCY: ${RENDER_CONCURRENCY:-1}
     env_file:
       - path: ${BOS_ZITADEL_ENV_DIR:-${BOS_RUNTIME_DIR:-../../.dev}}/zitadel.env
         required: false
@@ -648,8 +740,15 @@ services:
       resources:
         limits:
           memory: 512M
+          pids: 256
 
   workspace:
+    <<: *hardened
+    # The image files cannot be changed at run time (U3-07). /tmp stays writable in memory; uploads go to the files volume.
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /app/apps/workspace/.next/cache:size=32m,mode=1777
     profiles: [app]
     image: bos/workspace:dev
     environment:
@@ -659,9 +758,9 @@ services:
       WORKSPACE_PUBLIC_URL: https://${APP_HOST:-app.localhost}
       OIDC_REDIRECT_URI: https://${APP_HOST:-app.localhost}/auth/callback
       API_INTERNAL_URL: http://api:3001
-      VALKEY_URL: redis://:${VALKEY_PASSWORD}@valkey:6379
-      # Login state (CR-03) lives on its own Valkey with a small memory cap.
-      OIDC_STATE_VALKEY_URL: redis://:${VALKEY_PASSWORD}@valkey-oidc:6379
+      VALKEY_URL: redis://bos-workspace:${VALKEY_WORKSPACE_PASSWORD}@valkey:6379
+      # Sign-in callbacks one process accepts in a minute (R-90 B-3); the app validates 1 to 100000.
+      BOS_LOGIN_CLAIMS_PER_MINUTE: ${BOS_LOGIN_CLAIMS_PER_MINUTE:-300}
       # Session encryption key (32 random bytes, base64) and its id. Required in prod (compose.prod.yaml); dev
       # falls back to empty/k1 so an older .env still starts. Not consumed by the app yet.
       SESSION_ENC_KEY: ${SESSION_ENC_KEY:-}
@@ -694,17 +793,22 @@ services:
     depends_on:
       valkey:
         condition: service_healthy
-      valkey-oidc:
-        condition: service_healthy
     networks: [edge, backend]
     deploy:
       resources:
         limits:
           memory: 512M
+          pids: 256
 
   # Customer portal (apps/portal, Next.js backend-for-frontend), same shape as workspace. Sessions use the same Valkey
   # servers but its own encryption key and key id (the two apps never share one).
   portal:
+    <<: *hardened
+    # The image files cannot be changed at run time (U3-07). /tmp stays writable in memory; uploads go to the files volume.
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /app/apps/portal/.next/cache:size=32m,mode=1777
     profiles: [app]
     image: bos/portal:dev
     environment:
@@ -716,9 +820,9 @@ services:
       # Optional: where staff who reach the portal by mistake are sent.
       WORKSPACE_PUBLIC_URL: https://${APP_HOST:-app.localhost}
       API_INTERNAL_URL: http://api:3001
-      VALKEY_URL: redis://:${VALKEY_PASSWORD}@valkey:6379
-      # Login state (CR-03) lives on its own Valkey with a small memory cap.
-      OIDC_STATE_VALKEY_URL: redis://:${VALKEY_PASSWORD}@valkey-oidc:6379
+      VALKEY_URL: redis://bos-portal:${VALKEY_PORTAL_PASSWORD}@valkey:6379
+      # Sign-in callbacks one process accepts in a minute (R-90 B-3); the app validates 1 to 100000.
+      BOS_LOGIN_CLAIMS_PER_MINUTE: ${BOS_LOGIN_CLAIMS_PER_MINUTE:-300}
       # Session encryption key (32 random bytes, base64) and its id. Required in prod (compose.prod.yaml); dev
       # falls back to empty/p1; the app reads its env lazily, so an empty key fails the first sign-in, not the start.
       # infra/scripts/make-dev-env.sh adds a random one.
@@ -750,40 +854,58 @@ services:
     depends_on:
       valkey:
         condition: service_healthy
-      valkey-oidc:
-        condition: service_healthy
     networks: [edge, backend]
     deploy:
       resources:
         limits:
           memory: 512M
+          pids: 256
 
   # PDF rendering (HTML to PDF through headless Chromium). The worker calls it as http://gotenberg:3000.
-  # Pinned to 8.40.0, the newest 8.x when this was written (the `8` tag pointed at the same digest). The stock image
-  # already carries Noto Devanagari (it installs fonts-noto-core on Debian trixie), so no custom Dockerfile.
+  # Pinned to 8.40.0-chromium, the Chromium-only image of 8.40.0 (no LibreOffice), so it is smaller. It still carries
+  # Noto Devanagari (it installs fonts-noto-core on Debian trixie), so no custom Dockerfile.
   # Internal only: `backend` has no route out and nothing is published, in dev or prod. Chromium therefore cannot
   # fetch a remote URL, so render templates must be self-contained (inline CSS, no external images).
   gotenberg:
+    <<: *hardened
     profiles: [app]
-    image: gotenberg/gotenberg:8.40.0@sha256:53073e798c8ef39ea2187e44cb67bab77894ea2509100b94c4fe3b461f7b2996
+    image: gotenberg/gotenberg:8.40.0-chromium@sha256:a03fb9f9a7db6e1ff9b798137f3d9f60601ded73fe626b10fa72c920360b0efd
+    # Chromium stops after 15 idle minutes and restarts after 100 renders. --api-timeout sits above
+    # GOTENBERG_TIMEOUT_MS (30 s), so the worker's client gives up first.
+    command:
+      - gotenberg
+      - --chromium-idle-shutdown-timeout=900s
+      - --chromium-restart-after=100
+      - --chromium-max-queue-size=20
+      - --api-timeout=40s
+      - --api-disable-download-from
+      - --webhook-disable
     healthcheck:
       # The image has no HEALTHCHECK of its own, but it ships curl.
       test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:3000/health']
-      interval: 10s
+      interval: 30s
       timeout: 5s
       retries: 10
       start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '5'
     networks: [backend]
     deploy:
       resources:
         limits:
           memory: 512M
+          # Chromium starts many processes per render.
+          pids: 512
 
   # ---------------------------------------------------------------- tools (one-shot: docker compose run --rm <name>)
   # seed-zitadel (the dev seed: personas, .dev outputs) and k6 (load tests, .dev and perf mounts) are defined in
   # compose.dev.yaml only, so the prod overlay never carries them. Production bootstraps with bootstrap-prod
   # (compose.prod.yaml).
   restore-drill:
+    <<: *hardened
     profiles: [tools]
     image: bos/postgres:16
     # U2's restore-drill.sh passes the command, e.g.: docker compose run --rm restore-drill -c '<restore steps>'
@@ -792,9 +914,13 @@ services:
     environment:
       # Same passphrase as the postgres service: the restore has to decrypt the repository.
       PGBACKREST_REPO1_CIPHER_PASS: ${PGBACKREST_REPO1_CIPHER_PASS:?set PGBACKREST_REPO1_CIPHER_PASS in .env (backups are encrypted)}
+      # restore-drill.sh --two-tenant restores the files repository (as root) to check each file's tenant.
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD:?set RESTIC_PASSWORD in .env}
+      RESTIC_REPOSITORY: /repo
     volumes:
       - pgbackrest-repo:/var/lib/pgbackrest:ro
       - pgdata-drill:/var/lib/postgresql/data
+      - files-restic-repo:/repo:ro
       - type: bind
         source: ../postgres/pgbackrest.conf
         target: /etc/pgbackrest/pgbackrest.conf
@@ -807,9 +933,11 @@ services:
       resources:
         limits:
           memory: 1024M
+          pids: 256
 
   # ---------------------------------------------------------------- obs
   prometheus:
+    <<: *hardened
     profiles: [obs]
     image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
     command:
@@ -818,8 +946,11 @@ services:
     configs:
       - source: prometheus_yml
         target: /etc/prometheus/prometheus.yml
+      - source: prometheus_rules_yml
+        target: /etc/prometheus/rules/bos.yml
     networks: [backend]
     deploy:
       resources:
         limits:
           memory: 256M
+          pids: 256

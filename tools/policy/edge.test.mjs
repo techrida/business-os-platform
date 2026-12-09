@@ -46,16 +46,42 @@ test('the API site imports an API allow-list that prod mounts, like auth-restric
 
 test('the API allow-list answers 404 for everything except the outside callers', () => {
   const restricted = read('infra/caddy/api-restricted.caddy');
-  const matcher = restricted.match(/^@api_denied not path (.+)$/m);
-  assert.ok(matcher, 'an @api_denied matcher');
-  assert.deepEqual(matcher[1].trim().split(/\s+/).sort(), [
+  const [denied, handler] = parseCaddyfile(restricted);
+  assert.equal(denied.label, '@api_denied');
+  assert.equal(denied.lines.length, 1);
+  const [negation, matcher, ...paths] = denied.lines[0].split(/\s+/);
+  assert.deepEqual([negation, matcher], ['not', 'path']);
+  assert.deepEqual(paths.sort(), [
     '/health/live',
     '/v1/files/*',
     '/v1/hooks/postal',
     '/v1/hooks/zitadel',
     '/v1/public/*',
   ]);
-  assert.match(restricted, /handle @api_denied \{\s*respond 404\s*\}/);
+  const [hook] = denied.children;
+  assert.equal(denied.children.length, 1);
+  assert.equal(hook.label, 'not');
+  assert.deepEqual(hook.children, []);
+  assert.equal(hook.lines.length, 2);
+  assert.equal(hook.lines[0], 'method POST');
+  const [directive, pattern] = hook.lines[1].split(/\s+/);
+  assert.equal(directive, 'path_regexp');
+  const hookPath = new RegExp(pattern);
+  const id = '01234567-89ab-4cde-8012-0123456789AB';
+  const path = `/v1/integrations/inbound/echo_2/${id}`;
+  assert.ok(hookPath.test(path));
+  for (const other of [
+    `/other${path}`,
+    `${path}/extra`,
+    '/v1/integrations/inbound/echo_2/',
+    `/v1/integrations/inbound//${id}`,
+    `/v1/integrations/inbound/echo_2/extra/${id}`,
+    '/v1/integrations/inbound/echo_2/invalid-id',
+    `/v1/integrations/connections/${id}`,
+  ]) {
+    assert.equal(hookPath.test(other), false, other);
+  }
+  assert.deepEqual(handler, { label: 'handle @api_denied', lines: ['respond 404'], children: [] });
 });
 
 test('prod requires SMTP_URL for the api and the worker', () => {
@@ -112,6 +138,20 @@ test('the workspace and portal sites set X-Request-Id, so the browser cannot cho
       assert.match(
         block.slice(0, block.indexOf('import node_upstream')),
         /header_up X-Request-Id \{http\.request\.uuid\}/,
+        upstream,
+      );
+    }
+  }
+});
+
+test('the workspace and portal sites drop a client-sent X-Bos-Requested-Path', () => {
+  for (const upstream of ['WORKSPACE_UPSTREAM', 'PORTAL_UPSTREAM']) {
+    const blocks = caddyfile.split(`reverse_proxy {$${upstream}:`).slice(1);
+    assert.equal(blocks.length, 2, upstream);
+    for (const block of blocks) {
+      assert.match(
+        block.slice(0, block.indexOf('import node_upstream')),
+        /header_up -X-Bos-Requested-Path\n/,
         upstream,
       );
     }
@@ -204,6 +244,67 @@ test('the global servers block trusts only CADDY_TRUSTED_PROXIES, strictly', () 
     'trusted_proxies static {$CADDY_TRUSTED_PROXIES:127.0.0.1/8 ::1/128}',
     'trusted_proxies_strict',
   ]);
+});
+
+test('E1 the global options give the rate_limit handler its place', () => {
+  assert.ok(blocks[0].lines.includes('order rate_limit before basic_auth'));
+});
+
+/** The one `zone <name>` block of a site, with its match lines. */
+function zone(site, name) {
+  const found = findBlocks(site, new RegExp(`^zone ${name}$`));
+  assert.equal(found.length, 1, `one zone ${name}`);
+  const [z] = found;
+  const [match] = z.children.filter((c) => c.label === 'match');
+  assert.ok(match, `zone ${name} match`);
+  assert.ok(z.lines.includes('key {client_ip}'), `${name} key`);
+  assert.ok(z.lines.includes('window 1m'), `${name} window`);
+  return { lines: z.lines, match: match.lines };
+}
+
+const site = (label) => {
+  const s = siteBlocks.find((b) => b.label === label);
+  assert.ok(s, label);
+  return s;
+};
+
+test('E2 sign-in form posts are limited per client address', () => {
+  const z = zone(site('{$AUTH_HOST:auth.localhost}'), 'auth_login');
+  assert.ok(z.lines.includes('events {$CADDY_LOGIN_RATE_EVENTS:30}'));
+  assert.deepEqual(z.match, ['method POST', 'path /ui/v2/login /ui/v2/login/*']);
+});
+
+test('E3 webhooks and the anonymous logo paths are limited per client address', () => {
+  const api = site('{$API_HOST:api.localhost}');
+  const hooks = zone(api, 'api_hooks');
+  assert.deepEqual(hooks.match, ['path /v1/hooks/*']);
+  assert.ok(hooks.lines.includes('events {$CADDY_HOOKS_RATE_EVENTS:300}'));
+  const pub = zone(api, 'api_public');
+  assert.deepEqual(pub.match, ['path /v1/public/*']);
+  const app = zone(site('{$APP_HOST:app.localhost}'), 'app_logo');
+  const portal = zone(site('{$PORTAL_HOST:portal.localhost}'), 'portal_logo');
+  assert.deepEqual(app.match, ['path /brand/logo/*']);
+  assert.deepEqual(portal.match, ['path /brand/logo/*']);
+  for (const z of [pub, app, portal]) {
+    assert.ok(z.lines.includes('events {$CADDY_PUBLIC_RATE_EVENTS:120}'));
+  }
+});
+
+test('E4 every rate_limit zone name is unique and the dev overlay lifts all three limits', () => {
+  const names = findBlocks({ children: blocks }, /^zone /).map((b) => b.label);
+  assert.ok(names.length >= 5, 'five zones');
+  assert.equal(new Set(names).size, names.length, `duplicate zone in ${names.join(', ')}`);
+  const dev = readFileSync(
+    new URL('../../infra/compose/compose.dev.yaml', import.meta.url),
+    'utf8',
+  );
+  for (const key of [
+    'CADDY_LOGIN_RATE_EVENTS',
+    'CADDY_HOOKS_RATE_EVENTS',
+    'CADDY_PUBLIC_RATE_EVENTS',
+  ]) {
+    assert.ok(dev.includes(`${key}: \${${key}:-100000}`), `compose.dev.yaml lifts ${key}`);
+  }
 });
 
 test('every reverse_proxy sends X-Forwarded-For as {client_ip}', () => {

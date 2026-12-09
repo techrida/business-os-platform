@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { CurrencySchema, DecimalString } from './money.js';
 import { type PoStatus } from './procurement.js';
 import { NonNegativeDecimalString } from './quotations.js';
+import { VendorPortalRfqFileSchema } from './supply/rfq-attachments.js';
 import {
   AddVendorKycDocumentBodySchema,
   BankAccountStatusSchema,
@@ -16,6 +17,10 @@ import {
   VendorStatusSchema,
   type VendorStatus,
 } from './vendors.js';
+import {
+  PoAcknowledgementStateSchema,
+  VendorPortalPoAcknowledgementSchema,
+} from './supply/po-acknowledgement.js';
 
 const isoDate = z.iso.date();
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -104,6 +109,8 @@ export const VendorPortalPurchaseOrderViewSchema = z.strictObject({
   ),
   /** The frozen PDF. Null until it is rendered and scanned clean. */
   file: FileBlock.nullable(),
+  /** The vendor's answer to this version (unit S07). */
+  acknowledgement: VendorPortalPoAcknowledgementSchema,
 });
 export type VendorPortalPurchaseOrderView = z.infer<typeof VendorPortalPurchaseOrderViewSchema>;
 
@@ -115,6 +122,8 @@ export const VendorPortalPurchaseOrderListItemSchema = z.strictObject({
   issueDate: isoDate,
   currency: CurrencySchema,
   total: DecimalString,
+  /** Whether the vendor answered this version (unit S07); the home page counts the awaiting ones. */
+  acknowledgementState: PoAcknowledgementStateSchema,
 });
 export type VendorPortalPurchaseOrderListItem = z.infer<
   typeof VendorPortalPurchaseOrderListItemSchema
@@ -160,6 +169,8 @@ export const VendorPortalRfqViewSchema = z.strictObject({
       quantity: z.string(),
     }),
   ),
+  /** Files the buyer shared with the invited vendors; only clean ones, by file name. */
+  files: z.array(VendorPortalRfqFileSchema),
 });
 export type VendorPortalRfqView = z.infer<typeof VendorPortalRfqViewSchema>;
 

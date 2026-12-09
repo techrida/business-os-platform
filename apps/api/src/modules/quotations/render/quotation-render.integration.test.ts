@@ -26,6 +26,10 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import {
+  DEFAULT_QUOTATION_TEMPLATE_BLOCKS,
+  DEFAULT_TEMPLATE_SIGNATURE_BLOCK,
+} from '@bos/contracts';
 import { createParty, createTenantWithEntity } from '@bos/db';
 import type { Queue } from 'bullmq';
 import { sql } from 'drizzle-orm';
@@ -136,7 +140,7 @@ beforeAll(async () => {
   const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
   await bosAdmin.end();
 
-  pool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  pool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   db = drizzle({ client: pool });
 
   gotenbergServer = createServer((req, res) => {
@@ -271,6 +275,8 @@ interface SeedOptions {
   renderAttempts?: number;
   /** How long ago the version last changed; render retries are timed from it. */
   idleMs?: number;
+  /** The template the draft names (template_id), set before submit as drafting does. */
+  templateId?: string;
 }
 
 interface Seeded extends RenderCandidate {
@@ -312,6 +318,11 @@ async function seedVersion(scope: TestScope, options: SeedOptions = {}): Promise
         (tenant_id, organization_id, version_id, tax_code_id, label, rate, base, tax)
       VALUES (${tenantId}::uuid, ${organizationId}::uuid, ${id}::uuid, ${scope.taxCodeId}::uuid,
               'VAT', 13, 1000, 130)`);
+    if (options.templateId !== undefined) {
+      await tx.execute(
+        sql`UPDATE app.quotation_versions SET template_id = ${options.templateId}::uuid WHERE id = ${id}::uuid`,
+      );
+    }
     if (status !== 'draft') {
       // Submit writes the frozen snapshot; approve and send only move the status.
       await tx.execute(sql`
@@ -403,9 +414,64 @@ async function createOrphan(scope: TestScope, versionId: string, ageMs: number):
   return created.documentId;
 }
 
+/** A published quotation template of the scope's entity (C11), the entity default when `isDefault`. */
+async function seedTemplate(scope: TestScope, name: string, isDefault: boolean): Promise<string> {
+  const { rows } = await withTx(db, scope, seedActor(), (tx) =>
+    tx.execute<{ id: string }>(sql`
+      INSERT INTO app.document_templates
+        (tenant_id, organization_id, document_type, name, status, layout, blocks, signature_block, is_default,
+         published_at)
+      VALUES (${scope.tenantId}::uuid, ${scope.organizationId}::uuid, 'quotation', ${name}, 'published', 'ledger',
+              ${JSON.stringify(DEFAULT_QUOTATION_TEMPLATE_BLOCKS)}::jsonb,
+              ${JSON.stringify(DEFAULT_TEMPLATE_SIGNATURE_BLOCK)}::jsonb, ${isDefault}, now())
+      RETURNING id`),
+  );
+  return first(rows).id;
+}
+
+async function templateSnapshotOf(versionId: string): Promise<{ templateId: string } | null> {
+  const { rows } = await pool.query<{ template_snapshot: { templateId: string } | null }>(
+    `SELECT template_snapshot FROM app.quotation_versions WHERE id = $1`,
+    [versionId],
+  );
+  return first(rows).template_snapshot;
+}
+
 // ------------------------------------------------------------------------------------------- tests
 
 describe('quotation render candidates', () => {
+  it('a tenant sweep leaves other tenants’ quotations and orphans untouched', async () => {
+    const scope = await newScope();
+    const other = await newScope();
+    const own = await seedVersion(scope);
+    const foreign = await seedVersion(other);
+    const foreignStale = await seedVersion(other, {
+      renderState: 'pending',
+      idleMs: PENDING_STALE_MS + 60_000,
+    });
+    const foreignOwner = await seedVersion(other, { renderState: 'pending', idleMs: 0 });
+    const foreignOrphan = await createOrphan(
+      other,
+      foreignOwner.versionId,
+      ORPHAN_AFTER_MS + 60_000,
+    );
+
+    const result = await sweeper.sweep(scope.tenantId);
+
+    expect(result).toMatchObject({ rendered: 1, failed: 0, orphansRemoved: 0 });
+    expect((await versionRow(own.versionId)).render_state).toBe('rendered');
+    expect((await versionRow(foreign.versionId)).render_state).toBe('none');
+    expect(await versionRow(foreignStale.versionId)).toMatchObject({
+      render_state: 'pending',
+      render_attempts: 0,
+    });
+    expect(
+      first(
+        (await documentRows(foreignOwner.versionId)).filter((d) => d.document_id === foreignOrphan),
+      ).removed_at,
+    ).toBeNull();
+  });
+
   it('picks approved versions that need a render and nothing else', async () => {
     const scope = await newScope();
     const fresh = await seedVersion(scope);
@@ -450,13 +516,19 @@ describe('quotation render candidates', () => {
     const rendered = await seedVersion(scope);
     expect(await sweeper.renderOne(rendered)).toBe('rendered');
 
-    const picked = (await store.candidates(new Date(), 1_000)).map((c) => c.versionId);
+    const picked = (await store.candidates(new Date(), 1_000, scope.tenantId)).map(
+      (c) => c.versionId,
+    );
 
     expect(picked).toContain(fresh.versionId);
     expect(picked).toContain(failedLongAgo.versionId);
     expect(picked).toContain(failedTwiceLongAgo.versionId);
     // A dead worker's claim is not taken again as it is: the sweep first counts it as a failed try (below).
-    const abandoned = await store.abandoned(new Date(Date.now() - PENDING_STALE_MS), 1_000);
+    const abandoned = await store.abandoned(
+      new Date(Date.now() - PENDING_STALE_MS),
+      1_000,
+      scope.tenantId,
+    );
     expect(abandoned.map((c) => c.versionId)).toContain(pendingStale.versionId);
     expect(abandoned.map((c) => c.versionId)).not.toContain(pendingRecently.versionId);
     for (const never of [
@@ -529,12 +601,12 @@ describe('quotation render', () => {
     const scope = await newScope();
     const v = await seedVersion(scope);
 
-    await sweeper.sweep();
+    await sweeper.sweep(scope.tenantId);
     expect((await versionRow(v.versionId)).render_state).toBe('rendered');
     const requestsAfterFirst = gotenberg.requests.length;
     expect(await documentRows(v.versionId)).toHaveLength(1);
 
-    await sweeper.sweep();
+    await sweeper.sweep(scope.tenantId);
     expect(await documentRows(v.versionId)).toHaveLength(1);
     expect(gotenberg.requests).toHaveLength(requestsAfterFirst);
   });
@@ -632,11 +704,15 @@ describe('a render that keeps failing (R4c2: TR-Q4, F1-Q13)', () => {
       expect(await sweeper.renderOne(v)).toBe('failed');
       const row = await versionRow(v.versionId);
       expect(row).toMatchObject({ render_state: 'failed', render_attempts: n });
-      const ids = (await store.candidates(new Date(), 1_000)).map((c) => c.versionId);
+      const ids = (await store.candidates(new Date(), 1_000, scope.tenantId)).map(
+        (c) => c.versionId,
+      );
       // Held back during its pause; due after it while tries are left.
       expect(ids).not.toContain(v.versionId);
       await waitOutPause(scope, v.versionId);
-      const due = (await store.candidates(new Date(), 1_000)).map((c) => c.versionId);
+      const due = (await store.candidates(new Date(), 1_000, scope.tenantId)).map(
+        (c) => c.versionId,
+      );
       if (n < MAX_RENDER_ATTEMPTS) {
         expect(due).toContain(v.versionId);
         expect(await actions(scope, row.quotation_id)).toEqual([]);
@@ -671,7 +747,7 @@ describe('a render that keeps failing (R4c2: TR-Q4, F1-Q13)', () => {
       idleMs: PENDING_STALE_MS - 60_000,
     });
 
-    const result = await sweeper.sweep();
+    const result = await sweeper.sweep(scope.tenantId);
     expect(result.failures).toEqual(
       expect.arrayContaining([
         { versionId: lastTry.versionId, kind: 'abandoned' },
@@ -696,7 +772,7 @@ describe('a render that keeps failing (R4c2: TR-Q4, F1-Q13)', () => {
     // The given-up one is never taken again; the other is retried after its pause.
     await waitOutPause(scope, lastTry.versionId);
     await waitOutPause(scope, firstTry.versionId);
-    const due = (await store.candidates(new Date(), 1_000)).map((c) => c.versionId);
+    const due = (await store.candidates(new Date(), 1_000, scope.tenantId)).map((c) => c.versionId);
     expect(due).not.toContain(lastTry.versionId);
     expect(due).toContain(firstTry.versionId);
     expect(await sweeper.renderOne(lastTry)).toBe('skipped');
@@ -728,7 +804,7 @@ describe('orphan generated documents', () => {
     const oldDoc = await createOrphan(scope, oldOwner.versionId, ORPHAN_AFTER_MS + 5 * 60_000);
     const youngDoc = await createOrphan(scope, youngOwner.versionId, ORPHAN_AFTER_MS - 30 * 60_000);
 
-    const result = await sweeper.sweep();
+    const result = await sweeper.sweep(scope.tenantId);
 
     expect(result.orphansRemoved).toBeGreaterThanOrEqual(1);
     const removedAt = async (versionId: string, documentId: string) =>
@@ -750,9 +826,44 @@ describe('orphan generated documents', () => {
       }
     });
 
-    await sweeper.sweep();
+    await sweeper.sweep(scope.tenantId);
 
     const [removed] = (await documentRows(owner.versionId)).filter((d) => d.document_id === doc);
     expect(removed?.removed_at).not.toBeNull();
+  });
+});
+
+describe('the template frozen at the first render (C11)', () => {
+  it('a later template change does not change a rendered version', async () => {
+    const scope = await newScope();
+    const d = await seedTemplate(scope, 'Company default', true);
+    const v = await seedVersion(scope);
+    expect(await sweeper.renderOne(v)).toBe('rendered');
+    const frozen = await templateSnapshotOf(v.versionId);
+    expect(frozen?.templateId).toBe(d);
+
+    // A new default afterwards: the rendered version keeps the one it was drawn with.
+    await withTx(db, scope, seedActor(), (tx) =>
+      tx.execute(sql`UPDATE app.document_templates SET is_default = false WHERE id = ${d}::uuid`),
+    );
+    await seedTemplate(scope, 'New default', true);
+    expect(await templateSnapshotOf(v.versionId)).toEqual(frozen);
+
+    await expect(
+      pool.query(
+        `UPDATE app.quotation_versions SET template_snapshot = '{}'::jsonb WHERE id = $1`,
+        [v.versionId],
+      ),
+    ).rejects.toMatchObject({ constraint: 'quotation_versions_template_snapshot_frozen_check' });
+  });
+
+  it('a version that names another published template still prints the company default', async () => {
+    const scope = await newScope();
+    const d = await seedTemplate(scope, 'Company default', true);
+    const o = await seedTemplate(scope, 'Other', false);
+    const v = await seedVersion(scope, { templateId: o });
+    expect(await sweeper.renderOne(v)).toBe('rendered');
+    // R-64: the Founder's default is what prints; the named template is kept on the row and not used.
+    expect((await templateSnapshotOf(v.versionId))?.templateId).toBe(d);
   });
 });

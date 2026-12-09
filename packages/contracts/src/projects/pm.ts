@@ -6,6 +6,9 @@ import { z } from 'zod';
 
 import { P5ExpectedVersionSchema, p5Date, p5DateTime, p5Id } from './common.js';
 
+import { PM_PRIORITIES, PM_RELATION_TYPES } from '../constants/projects-pm.js';
+export { PM_PRIORITIES, PM_RELATION_TYPES } from '../constants/projects-pm.js';
+
 /** Plane's five state groups. Every project has at least one state in each. */
 export const PM_STATE_GROUPS = [
   'backlog',
@@ -26,7 +29,6 @@ export const DEFAULT_PM_STATES: readonly { name: string; group: PmStateGroup; co
   { name: 'Cancelled', group: 'cancelled', color: '#DC2626' },
 ];
 
-export const PM_PRIORITIES = ['urgent', 'high', 'medium', 'low', 'none'] as const;
 export const PmPrioritySchema = z.enum(PM_PRIORITIES);
 export type PmPriority = z.infer<typeof PmPrioritySchema>;
 
@@ -35,14 +37,6 @@ export const PM_LAYOUTS = ['kanban', 'list', 'spreadsheet', 'calendar', 'gantt']
 export const PmLayoutSchema = z.enum(PM_LAYOUTS);
 export type PmLayout = z.infer<typeof PmLayoutSchema>;
 
-/** Plane's relation kinds between two work items. */
-export const PM_RELATION_TYPES = [
-  'blocked_by',
-  'relates_to',
-  'duplicate',
-  'start_before',
-  'finish_before',
-] as const;
 export const PmRelationTypeSchema = z.enum(PM_RELATION_TYPES);
 export type PmRelationType = z.infer<typeof PmRelationTypeSchema>;
 

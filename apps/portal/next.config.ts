@@ -8,24 +8,19 @@ const isDev = process.env.NODE_ENV === 'development';
 // workspace packages (@bos/contracts) outside apps/portal, so tracing must start higher up.
 const monorepoRoot = path.join(__dirname, '../..');
 
-// 'unsafe-inline' is needed because the App Router injects inline scripts (hydration data)
-// and this app has no per-request nonce yet. 'unsafe-eval' is only for React's dev tooling.
-// Form posts may only go to this app and to the identity provider. Chrome applies form-action to the redirect that
-// follows a form POST, so "Sign out" (POST /auth/logout, answered with a redirect to the issuer's end_session) needs
-// the issuer origin in the list. headers() is resolved at build time: a build that has OIDC_ISSUER set (compose.yaml
-// gives it to the app containers at run time only) names the exact origin; a build without it allows any https:
-// origin, which still blocks forms that post to http:, data: or javascript: targets.
-const issuerOrigin = (() => {
-  try {
-    return new URL(process.env.OIDC_ISSUER ?? '').origin;
-  } catch {
-    return 'https:';
-  }
-})();
-const formAction = `form-action 'self' ${issuerOrigin}`;
+// Where this build writes. The gate sets BOS_NEXT_DIST_DIR so its build lands in a scratch folder (`.next-gate`) and
+// never overwrites the `.next` a dev server is using.
+const scratchDistDir = process.env.BOS_NEXT_DIST_DIR;
+if (scratchDistDir !== undefined && !/^\.next-[a-z0-9-]{1,40}$/.test(scratchDistDir)) {
+  throw new Error(`BOS_NEXT_DIST_DIR must look like ".next-<name>", got "${scratchDistDir}"`);
+}
+
+// Pages get their policy, with a per-request nonce and the run-time issuer, from src/proxy.ts. This fixed policy
+// covers only responses the proxy does not see (files, API routes, sign-in route handlers, previews, requests with
+// a body), so it allows no inline script and posts only to this app. 'unsafe-eval' is not needed there.
 const contentSecurityPolicy = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
+  "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
   "font-src 'self'",
@@ -34,7 +29,7 @@ const contentSecurityPolicy = [
   "worker-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",
-  formAction,
+  "form-action 'self'",
   "frame-ancestors 'none'",
 ].join('; ');
 
@@ -57,6 +52,7 @@ const nextConfig: NextConfig = {
       ? `__Host-bos_${cookieNamespace}_portal`
       : '__Host-bos_portal',
   },
+  distDir: scratchDistDir ?? '.next',
   output: 'standalone',
   // Show images as they are: nothing resizes them on the server, so the image library (sharp) stays out of the build.
   images: { unoptimized: true },
@@ -67,7 +63,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
 
   // @bos/pdf-viewer ships TypeScript source and a CSS file (no dist build), so Next compiles it.
-  transpilePackages: ['@bos/pdf-viewer', '@bos/dev-accounts'],
+  transpilePackages: ['@bos/bff-core', '@bos/pdf-viewer', '@bos/dev-accounts'],
 
   // `next build` type-checks only the app. The full tsconfig.json also covers e2e/ and the
   // test configs; the e2e specs import apps/workspace/e2e helpers, whose dependencies the

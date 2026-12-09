@@ -205,6 +205,8 @@ describe('P4 state machines', () => {
       'draft',
       'pending_approval',
       'approved',
+      'partially_paid',
+      'paid',
       'rejected',
       'cancelled',
     ]);
@@ -598,6 +600,26 @@ describe('procurement DTOs', () => {
       RecommendQuotationBodySchema.safeParse({ vendorQuotationId: 'x', rationale: 'r' }).success,
     ).toBe(false);
   });
+
+  it('takes an optional emergency vendor rationale, trimmed and bounded', () => {
+    const body = { vendorQuotationId: id(5), rationale: 'Lowest total' };
+    const parsed = RecommendQuotationBodySchema.safeParse({
+      ...body,
+      emergencyVendorRationale: '  Only one with stock  ',
+    });
+    expect(parsed.success).toBe(true);
+    expect(parsed.success && parsed.data.emergencyVendorRationale).toBe('Only one with stock');
+    expect(
+      RecommendQuotationBodySchema.safeParse({ ...body, emergencyVendorRationale: '' }).success,
+    ).toBe(false);
+    expect(
+      RecommendQuotationBodySchema.safeParse({
+        ...body,
+        emergencyVendorRationale: 'x'.repeat(2001),
+      }).success,
+    ).toBe(false);
+    expect(RecommendQuotationBodySchema.safeParse(body).success).toBe(true);
+  });
 });
 
 describe('payables DTOs', () => {
@@ -684,6 +706,7 @@ describe('vendor portal allow-list DTOs', () => {
       },
     ],
     file: null,
+    acknowledgement: { versionNo: 2, state: 'awaiting', promisedOn: null, acknowledgedAt: null },
   };
   const bill = {
     id: id(21),

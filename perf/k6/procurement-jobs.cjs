@@ -26,7 +26,7 @@ if (require.main === module) {
     const since = Date.parse(process.argv[2]);
     for (const [queue, name] of [
       ['docs.scan', 'docs.scan'],
-      ['purchase-order.render', 'purchase-order.render.one'],
+      ['document.render', 'document.render.one'],
     ]) {
       const deadline = Date.now() + 30000;
       let result;

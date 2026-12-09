@@ -256,6 +256,7 @@ describe('the page a dev account switch returns to', () => {
     expect(beginLogin).toHaveBeenCalledWith({
       prompt: 'login',
       returnTo: '/inbox/ee82db59?tab=history',
+      devAccountSwitch: true,
     });
   });
 

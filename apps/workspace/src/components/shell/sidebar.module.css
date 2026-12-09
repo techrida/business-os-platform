@@ -29,7 +29,8 @@
   border-bottom: var(--border-width-thin) solid var(--border-default);
 }
 
-.drawerSearch {
+/* Two classes, so it beats SearchInput's one-class `.wrapper { display: block }` whatever the CSS chunk order. */
+.sidebar .drawerSearch {
   display: none;
 }
 
@@ -56,8 +57,31 @@
   line-height: var(--line-height-caption);
 }
 
+.groupToggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.groupToggle:focus-visible {
+  outline: none;
+  box-shadow: var(--bos-focus-shadow);
+}
+
 .items {
   display: grid;
+}
+
+.items[data-open='false'] {
+  display: none;
 }
 
 .item {
@@ -236,6 +260,10 @@
     display: none;
   }
 
+  .items[data-open='false'] {
+    display: grid;
+  }
+
   /* A count rides on the icon's top corner instead of the row's end. */
   .count {
     position: absolute;
@@ -269,6 +297,10 @@
 /* Phones: the sidebar becomes a drawer over the page. Closed, it is hidden so its links cannot
    be reached with the keyboard. */
 @media (max-width: 767.98px) {
+  .groupToggle {
+    min-height: 44px;
+  }
+
   .sidebar .drawerSearch {
     display: block;
     margin: 12px 12px 0;

@@ -126,11 +126,10 @@
 #   postgres         core      768 MiB  prod       shared_buffers=256MB, effective_cache_size=512MB, work_mem=4MB
 #   backup-scheduler core       96 MiB  prod       pgBackRest and restic run sequentially
 #   valkey           core      256 MiB  base       maxmemory 192mb (noeviction), so 64 MiB headroom
-#   valkey-oidc      core       64 MiB  base       maxmemory 32mb
 #   zitadel-api      core      512 MiB  prod       base 960 MiB was a first guess; measure with `docker stats`
 #   zitadel-login    core      256 MiB  prod       Next.js Login V2 UI
 #   caddy            core       96 MiB  prod
-#   core total                2048 MiB
+#   core total                1984 MiB
 #   clamav           files    1792 MiB  base       do not go lower: signature load OOMs. clamd.conf sets
 #                                                  ConcurrentDatabaseReload no, so a reload does not double it
 #   files total               1792 MiB
@@ -143,8 +142,8 @@
 #                                                  is OOM-killed
 #   app total                 1792 MiB
 #   ---------------------------------------------------------------
-#   core + files + app        5632 MiB  = 5.5 GiB
-#   core + app (scanner off)  3840 MiB  = 3.75 GiB
+#   core + files + app        5568 MiB  = 5.4375 GiB
+#   core + app (scanner off)  3776 MiB  = 3.6875 GiB
 #   migrate          app       256 MiB  base       one-shot, outside the sum
 
 x-restart: &restart
@@ -193,8 +192,6 @@ services:
         limits:
           memory: 96M
   valkey:
-    <<: *restart
-  valkey-oidc:
     <<: *restart
   zitadel-api:
     <<: *restart
@@ -248,6 +245,8 @@ services:
     pull_policy: never
   api:
     <<: *restart
+    # Docker's init takes PID 1, so Node is its child and the event loop watchdog's SIGKILL can end it (R-85).
+    init: true
     image: bos/api:${BOS_IMAGE_TAG:-dev}
     pull_policy: never
     deploy:
@@ -286,6 +285,8 @@ services:
       - *prod-ca-mount
   worker:
     <<: *restart
+    # Docker's init takes PID 1, so Node is its child and the event loop watchdog's SIGKILL can end it (R-85).
+    init: true
     image: bos/api:${BOS_IMAGE_TAG:-dev}
     pull_policy: never
     deploy:
@@ -419,6 +420,7 @@ services:
       ZITADEL_HOST_HEADER: ${AUTH_HOST:?set AUTH_HOST in .env}
       ZITADEL_ADMIN_PAT_FILE: /zitadel/admin/admin.pat
       DATABASE_MIGRATE_URL: postgresql://bos_owner:${BOS_DB_OWNER_PASSWORD}@postgres:5432/bos
+      DATABASE_SYSTEM_URL: postgresql://bos_system:${BOS_DB_SYSTEM_PASSWORD}@postgres:5432/bos
       BOS_RUNTIME_DIR: /runtime
       WORKSPACE_PUBLIC_URL: https://${APP_HOST:?set APP_HOST in .env}
       PORTAL_PUBLIC_URL: https://${PORTAL_HOST:?set PORTAL_HOST in .env}

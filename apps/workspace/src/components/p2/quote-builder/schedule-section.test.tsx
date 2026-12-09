@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { fill, mountForm } from '@/test/form-interactions';
 
-import type { MilestoneValues } from './model';
+import { emptyValues, type MilestoneValues } from './model';
 import { ScheduleSection, type AmountDraft } from './schedule-section';
 
 function Harness({ initial }: { initial: MilestoneValues[] }) {
@@ -16,6 +16,10 @@ function Harness({ initial }: { initial: MilestoneValues[] }) {
     <>
       <span data-testid="held-percent">{milestones[0]?.percent}</span>
       <ScheduleSection
+        billingMode="schedule"
+        onBillingModeChange={() => {}}
+        recurrence={emptyValues({}).recurrence}
+        onRecurrenceChange={() => {}}
         milestones={milestones}
         currency="NPR"
         total="1000.00"

@@ -263,7 +263,7 @@ describe('VendorNav and TopBar', () => {
   it('a vendor who can only onboard sees the onboarding link and nothing else', () => {
     pathname = '/vendor';
     const html = renderToStaticMarkup(<VendorNav capability="onboarding_only" />);
-    expect(text(html)).toContain('Onboarding');
+    expect(text(html)).toContain('Home');
     expect(text(html)).not.toContain('Purchase orders');
     expect(text(html)).not.toContain('Bills');
     expect(html).toContain('aria-current="page"');

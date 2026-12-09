@@ -8,14 +8,22 @@
 // Only an `open` RFQ is read: a closed, recommended or cancelled one is out of reach, the same as an uninvited one.
 // The lines to quote are the RFQ's own purchase request lines, selected by name (description, unit, quantity): the
 // estimated price and the specification stay in the database.
-import { purchaseRequestLines, rfqs, rfqVendors } from '@bos/db';
+import {
+  documents,
+  documentVersions,
+  purchaseRequestLines,
+  rfqAttachments,
+  rfqs,
+  rfqVendors,
+} from '@bos/db';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 
 import { scopeWhereFor } from '../../platform/authz/authz.service';
 import type { Principal, ScopableTable } from '../../platform/authz/principal';
 import { DB, type Db } from '../../platform/db/db.module';
-import type { RfqLineSource, RfqSource } from './portal-vendor-rfq.views';
+import { READ_ONLY, systemActor, withTx, type TxScope } from '../../platform/db/tx';
+import type { RfqFileSource, RfqLineSource, RfqSource } from './portal-vendor-rfq.views';
 
 const ACTION = 'portal.vendor.read' as const;
 
@@ -29,11 +37,13 @@ const INVITATIONS = {
 export interface VendorPortalRfqStore {
   /** Every open RFQ `p`'s vendor is invited to in the acting entity, soonest deadline first. */
   listOpenRfqs(p: Principal): Promise<RfqSource[]>;
-  /** One open RFQ `p`'s vendor is invited to, with its lines; undefined for any other id. */
+  /** One open RFQ `p`'s vendor is invited to, with its lines and its entity; undefined for any other id. */
   loadOpenRfq(
     p: Principal,
     id: string,
-  ): Promise<{ rfq: RfqSource; lines: RfqLineSource[] } | undefined>;
+  ): Promise<{ rfq: RfqSource; lines: RfqLineSource[]; scope: TxScope } | undefined>;
+  /** The files shared on the RFQ whose newest version is clean. */
+  listCleanFiles(scope: TxScope, rfqId: string): Promise<RfqFileSource[]>;
 }
 
 export const VENDOR_PORTAL_RFQ_STORE = Symbol('VENDOR_PORTAL_RFQ_STORE');
@@ -63,7 +73,7 @@ export class DrizzleVendorPortalRfqStore implements VendorPortalRfqStore {
   async loadOpenRfq(
     p: Principal,
     id: string,
-  ): Promise<{ rfq: RfqSource; lines: RfqLineSource[] } | undefined> {
+  ): Promise<{ rfq: RfqSource; lines: RfqLineSource[]; scope: TxScope } | undefined> {
     const [row] = await this.db
       .select({
         ...rfqColumns,
@@ -93,6 +103,70 @@ export class DrizzleVendorPortalRfqStore implements VendorPortalRfqStore {
         ),
       )
       .orderBy(asc(purchaseRequestLines.lineNo));
-    return { rfq: { id: row.id, number: row.number, deadline: row.deadline }, lines };
+    return {
+      rfq: { id: row.id, number: row.number, deadline: row.deadline },
+      lines,
+      scope: { tenantId: row.tenantId, organizationId: row.organizationId },
+    };
+  }
+
+  /**
+   * The shared files whose newest version is clean: a file whose newest version is still scanning or infected is
+   * left out even when an older version was clean (the rule issueLinkForOwner applies). rfq_attachments has the
+   * tenant rule, so the read runs in a READ_ONLY transaction of the RFQ's own tenant and entity (R-55 loader form).
+   */
+  async listCleanFiles(scope: TxScope, rfqId: string): Promise<RfqFileSource[]> {
+    const rows = await withTx(
+      this.db,
+      scope,
+      systemActor('portal-rfq-file-read'),
+      async (tx) =>
+        await tx
+          .select({
+            documentId: rfqAttachments.documentId,
+            ownerType: documents.ownerType,
+            ownerId: documents.ownerId,
+            version: documentVersions.version,
+            filename: documentVersions.filename,
+            sizeBytes: documentVersions.sizeBytes,
+            status: documentVersions.status,
+          })
+          .from(rfqAttachments)
+          .innerJoin(
+            documents,
+            and(
+              eq(documents.tenantId, rfqAttachments.tenantId),
+              eq(documents.id, rfqAttachments.documentId),
+              isNull(documents.removedAt),
+            ),
+          )
+          .innerJoin(
+            documentVersions,
+            and(
+              eq(documentVersions.tenantId, documents.tenantId),
+              eq(documentVersions.documentId, documents.id),
+            ),
+          )
+          .where(
+            and(
+              eq(rfqAttachments.tenantId, scope.tenantId),
+              eq(rfqAttachments.organizationId, scope.organizationId),
+              eq(rfqAttachments.rfqId, rfqId),
+            ),
+          )
+          .orderBy(desc(documentVersions.version)),
+      READ_ONLY,
+    );
+    const newest = new Map<string, (typeof rows)[number]>();
+    for (const row of rows) if (!newest.has(row.documentId)) newest.set(row.documentId, row);
+    return [...newest.values()]
+      .filter((row) => row.status === 'clean')
+      .map((row) => ({
+        documentId: row.documentId,
+        ownerType: row.ownerType,
+        ownerId: row.ownerId,
+        filename: row.filename,
+        sizeBytes: row.sizeBytes,
+      }));
   }
 }

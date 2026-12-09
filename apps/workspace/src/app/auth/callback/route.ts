@@ -6,6 +6,7 @@ import {
   awaitLoginOutcome,
   completeLogin,
   foreignIssuer,
+  IdleSignInError,
   LOGIN_COOKIE,
   LOGIN_COOKIE_MAX_AGE,
   LoginBindingError,
@@ -16,8 +17,10 @@ import {
   SIGNED_IN_COOKIE,
   SIGNED_IN_COOKIE_MAX_AGE,
   SIGNED_OUT_COOKIE,
+  SignInRejectedError,
   StaleSignInError,
 } from '@/lib/oidc';
+import { clientIp } from '@/lib/rate-limit';
 import {
   createSession,
   destroySession,
@@ -169,6 +172,24 @@ export async function GET(req: Request): Promise<Response> {
       return alreadyUsed(jar, callbackUrl, binding);
     }
     if (err instanceof LoginRetryLaterError) return retryLater(jar, binding);
+    // X-C06: not a failure; the browser goes back for the password and returns to the same page.
+    if (err instanceof IdleSignInError) {
+      console.warn(
+        JSON.stringify({ event: 'auth.idle_sign_in', correlationId: crypto.randomUUID() }),
+      );
+      return redirectTo(err.location);
+    }
+    // X-C06, R-20: the sign-in check failed closed. The reason is logged, never shown.
+    if (err instanceof SignInRejectedError) {
+      console.warn(
+        JSON.stringify({
+          event: 'auth.sign_in_rejected',
+          reason: err.reason,
+          correlationId: crypto.randomUUID(),
+        }),
+      );
+      return redirectTo(CALLBACK_FAILED);
+    }
     // A refused stale sign-in gets its own event: a ZITADEL clock running behind ours would look like this too.
     logFailure(err instanceof StaleSignInError ? 'auth.stale_sign_in' : 'auth.callback_failed');
     return redirectTo(CALLBACK_FAILED);
@@ -176,7 +197,11 @@ export async function GET(req: Request): Promise<Response> {
 
   // This request redeemed the state. A twin that raced it (a double submit on the login page) waits for the
   // outcome recorded below and finishes the same way, so the browser lands here whichever response it keeps.
-  const outcome = await signIn(jar, login);
+  const ip = clientIp(req.headers);
+  const outcome = await signIn(jar, login, {
+    ip: ip === 'unknown' ? null : ip,
+    userAgent: req.headers.get('user-agent'),
+  });
   // completeLogin only returns when `binding` matched the stored login.
   try {
     await settleLogin(incoming.searchParams.get('state') ?? '', binding ?? '', outcome);
@@ -195,7 +220,8 @@ export async function GET(req: Request): Promise<Response> {
 /** What the redeeming callback does once ZITADEL has signed the browser in. Never throws. */
 async function signIn(
   jar: CookieJar,
-  { tokens, sub, returnTo }: Awaited<ReturnType<typeof completeLogin>>,
+  { tokens, sub, returnTo, passwordCheckSkipped }: Awaited<ReturnType<typeof completeLogin>>,
+  seen: { ip: string | null; userAgent: string | null },
 ): Promise<LoginOutcome> {
   try {
     // Fixation and leftovers: the login succeeded at the identity provider, so the record this browser held
@@ -204,13 +230,22 @@ async function signIn(
     await destroyPreviousSession(jar.get(SESSION_COOKIE)?.value);
     // The API is the authority on org and roles, not the token claims.
     const me = await getMe({ accessToken: tokens.accessToken });
-    const sessionId = await createSession({
-      sub,
-      orgId: me.organizationId,
-      orgKind: me.orgKind,
-      roles: me.roles,
-      ...tokens,
-    });
+    // X-C06 Q1: the password check was skipped because the API refused this caller; granting access now is a
+    // mismatch, and a skipped check must never end in a session.
+    if (passwordCheckSkipped === true) {
+      logFailure('auth.password_check_skip_mismatch');
+      return { signedIn: true };
+    }
+    const sessionId = await createSession(
+      {
+        sub,
+        orgId: me.organizationId,
+        orgKind: me.orgKind,
+        roles: me.roles,
+        ...tokens,
+      },
+      seen,
+    );
     // returnTo went through safeReturnTo in /auth/login and was stored server-side with the state.
     return { signedIn: true, location: returnTo, sessionId };
   } catch (err) {

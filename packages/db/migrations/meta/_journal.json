@@ -960,6 +960,594 @@
       "when": 1783000000185,
       "tag": "0239_portal_avatar_permission",
       "breakpoints": true
+    },
+    {
+      "idx": 300,
+      "version": "7",
+      "when": 1783000001300,
+      "tag": "0300_tenant_rls_helpers",
+      "breakpoints": true
+    },
+    {
+      "idx": 301,
+      "version": "7",
+      "when": 1783000001301,
+      "tag": "0301_domain_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 303,
+      "version": "7",
+      "when": 1783000001303,
+      "tag": "0303_approval_groups_delegations",
+      "breakpoints": true
+    },
+    {
+      "idx": 304,
+      "version": "7",
+      "when": 1783000001304,
+      "tag": "0304_audit_exports",
+      "breakpoints": true
+    },
+    {
+      "idx": 305,
+      "version": "7",
+      "when": 1783000001305,
+      "tag": "0305_audit_search",
+      "breakpoints": true
+    },
+    {
+      "idx": 306,
+      "version": "7",
+      "when": 1783000001306,
+      "tag": "0306_webhook_subscriptions",
+      "breakpoints": true
+    },
+    {
+      "idx": 307,
+      "version": "7",
+      "when": 1783000001307,
+      "tag": "0307_webhook_deliveries",
+      "breakpoints": true
+    },
+    {
+      "idx": 308,
+      "version": "7",
+      "when": 1783000001308,
+      "tag": "0308_integration_connections",
+      "breakpoints": true
+    },
+    {
+      "idx": 309,
+      "version": "7",
+      "when": 1783000001309,
+      "tag": "0309_integration_calls",
+      "breakpoints": true
+    },
+    {
+      "idx": 310,
+      "version": "7",
+      "when": 1783000001310,
+      "tag": "0310_api_clients",
+      "breakpoints": true
+    },
+    {
+      "idx": 311,
+      "version": "7",
+      "when": 1783000001311,
+      "tag": "0311_idempotency_keys_retention",
+      "breakpoints": true
+    },
+    {
+      "idx": 312,
+      "version": "7",
+      "when": 1783000001312,
+      "tag": "0312_tenant_rls_kernel",
+      "breakpoints": true
+    },
+    {
+      "idx": 314,
+      "version": "7",
+      "when": 1783000001314,
+      "tag": "0314_tenant_rls_sell_side",
+      "breakpoints": true
+    },
+    {
+      "idx": 316,
+      "version": "7",
+      "when": 1783000001316,
+      "tag": "0316_platform_founder_permissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 317,
+      "version": "7",
+      "when": 1783000001317,
+      "tag": "0317_memo_workflow_name",
+      "breakpoints": true
+    },
+    {
+      "idx": 340,
+      "version": "7",
+      "when": 1783000001340,
+      "tag": "0340_commercial_permission_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 345,
+      "version": "7",
+      "when": 1783000001345,
+      "tag": "0345_finance_permissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 350,
+      "version": "7",
+      "when": 1783000001350,
+      "tag": "0350_posting_contract",
+      "breakpoints": true
+    },
+    {
+      "idx": 355,
+      "version": "7",
+      "when": 1783000001355,
+      "tag": "0355_people_role_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 360,
+      "version": "7",
+      "when": 1783000001360,
+      "tag": "0360_supply_permissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 370,
+      "version": "7",
+      "when": 1783000001370,
+      "tag": "0370_employees",
+      "breakpoints": true
+    },
+    {
+      "idx": 371,
+      "version": "7",
+      "when": 1783000001371,
+      "tag": "0371_employees_backfill",
+      "breakpoints": true
+    },
+    {
+      "idx": 372,
+      "version": "7",
+      "when": 1783000001372,
+      "tag": "0372_people_ops_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 375,
+      "version": "7",
+      "when": 1783000001375,
+      "tag": "0375_work_calendar",
+      "breakpoints": true
+    },
+    {
+      "idx": 380,
+      "version": "7",
+      "when": 1783000001380,
+      "tag": "0380_people_structure",
+      "breakpoints": true
+    },
+    {
+      "idx": 385,
+      "version": "7",
+      "when": 1783000001385,
+      "tag": "0385_retention_runs",
+      "breakpoints": true
+    },
+    {
+      "idx": 390,
+      "version": "7",
+      "when": 1783000001390,
+      "tag": "0390_leave_setup",
+      "breakpoints": true
+    },
+    {
+      "idx": 391,
+      "version": "7",
+      "when": 1783000001391,
+      "tag": "0391_leave_types_seed",
+      "breakpoints": true
+    },
+    {
+      "idx": 395,
+      "version": "7",
+      "when": 1783000001395,
+      "tag": "0395_expense_claims",
+      "breakpoints": true
+    },
+    {
+      "idx": 400,
+      "version": "7",
+      "when": 1783000001400,
+      "tag": "0400_shifts",
+      "breakpoints": true
+    },
+    {
+      "idx": 415,
+      "version": "7",
+      "when": 1783000001415,
+      "tag": "0415_timesheet_reporting_line",
+      "breakpoints": true
+    },
+    {
+      "idx": 430,
+      "version": "7",
+      "when": 1783000001430,
+      "tag": "0430_performance_templates_cycles",
+      "breakpoints": true
+    },
+    {
+      "idx": 520,
+      "version": "7",
+      "when": 1783000001520,
+      "tag": "0520_gl_core",
+      "breakpoints": true
+    },
+    {
+      "idx": 521,
+      "version": "7",
+      "when": 1783000001521,
+      "tag": "0521_gl_core_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 525,
+      "version": "7",
+      "when": 1783000001525,
+      "tag": "0525_payouts",
+      "breakpoints": true
+    },
+    {
+      "idx": 526,
+      "version": "7",
+      "when": 1783000001526,
+      "tag": "0526_payment_request_paid_statuses",
+      "breakpoints": true
+    },
+    {
+      "idx": 527,
+      "version": "7",
+      "when": 1783000001527,
+      "tag": "0527_payment_request_bank_account_fk",
+      "breakpoints": true
+    },
+    {
+      "idx": 530,
+      "version": "7",
+      "when": 1783000001530,
+      "tag": "0530_tax_code_example_flags",
+      "breakpoints": true
+    },
+    {
+      "idx": 535,
+      "version": "7",
+      "when": 1783000001535,
+      "tag": "0535_gl_config_changes",
+      "breakpoints": true
+    },
+    {
+      "idx": 536,
+      "version": "7",
+      "when": 1783000001536,
+      "tag": "0536_gl_config_change_workflow",
+      "breakpoints": true
+    },
+    {
+      "idx": 537,
+      "version": "7",
+      "when": 1783000001537,
+      "tag": "0537_vendor_bill_line_account_fk",
+      "breakpoints": true
+    },
+    {
+      "idx": 545,
+      "version": "7",
+      "when": 1783000001545,
+      "tag": "0545_posting_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 546,
+      "version": "7",
+      "when": 1783000001546,
+      "tag": "0546_gl_rule_set_workflow",
+      "breakpoints": true
+    },
+    {
+      "idx": 700,
+      "version": "7",
+      "when": 1783000001700,
+      "tag": "0700_purchase_request_attachments",
+      "breakpoints": true
+    },
+    {
+      "idx": 701,
+      "version": "7",
+      "when": 1783000001701,
+      "tag": "0701_purchase_request_project_fk",
+      "breakpoints": true
+    },
+    {
+      "idx": 702,
+      "version": "7",
+      "when": 1783000001702,
+      "tag": "0702_emergency_review_workflow_all",
+      "breakpoints": true
+    },
+    {
+      "idx": 705,
+      "version": "7",
+      "when": 1783000001705,
+      "tag": "0705_vendor_contacts_primary_backfill",
+      "breakpoints": true
+    },
+    {
+      "idx": 710,
+      "version": "7",
+      "when": 1783000001710,
+      "tag": "0710_vendor_delivery_notices",
+      "breakpoints": true
+    },
+    {
+      "idx": 715,
+      "version": "7",
+      "when": 1783000001715,
+      "tag": "0715_catalog_categories_items",
+      "breakpoints": true
+    },
+    {
+      "idx": 716,
+      "version": "7",
+      "when": 1783000001716,
+      "tag": "0716_catalog_item_prices",
+      "breakpoints": true
+    },
+    {
+      "idx": 720,
+      "version": "7",
+      "when": 1783000001720,
+      "tag": "0720_warehouses",
+      "breakpoints": true
+    },
+    {
+      "idx": 725,
+      "version": "7",
+      "when": 1783000001725,
+      "tag": "0725_rfq_attachments",
+      "breakpoints": true
+    },
+    {
+      "idx": 726,
+      "version": "7",
+      "when": 1783000001726,
+      "tag": "0726_vendor_quotation_revisions",
+      "breakpoints": true
+    },
+    {
+      "idx": 730,
+      "version": "7",
+      "when": 1783000001730,
+      "tag": "0730_purchase_order_terms",
+      "breakpoints": true
+    },
+    {
+      "idx": 735,
+      "version": "7",
+      "when": 1783000001735,
+      "tag": "0735_stock_movements",
+      "breakpoints": true
+    },
+    {
+      "idx": 736,
+      "version": "7",
+      "when": 1783000001736,
+      "tag": "0736_stock_balances",
+      "breakpoints": true
+    },
+    {
+      "idx": 740,
+      "version": "7",
+      "when": 1783000001740,
+      "tag": "0740_rfq_quote_exemption",
+      "breakpoints": true
+    },
+    {
+      "idx": 745,
+      "version": "7",
+      "when": 1783000001745,
+      "tag": "0745_purchase_order_acknowledgements",
+      "breakpoints": true
+    },
+    {
+      "idx": 750,
+      "version": "7",
+      "when": 1783000001750,
+      "tag": "0750_stock_serials",
+      "breakpoints": true
+    },
+    {
+      "idx": 850,
+      "version": "7",
+      "when": 1783000001850,
+      "tag": "0850_record_comments",
+      "breakpoints": true
+    },
+    {
+      "idx": 855,
+      "version": "7",
+      "when": 1783000001855,
+      "tag": "0855_report_views_pipeline_quotations",
+      "breakpoints": true
+    },
+    {
+      "idx": 860,
+      "version": "7",
+      "when": 1783000001860,
+      "tag": "0860_quotation_terms_facts",
+      "breakpoints": true
+    },
+    {
+      "idx": 861,
+      "version": "7",
+      "when": 1783000001861,
+      "tag": "0861_quotation_route_extra_triggers",
+      "breakpoints": true
+    },
+    {
+      "idx": 865,
+      "version": "7",
+      "when": 1783000001865,
+      "tag": "0865_document_templates",
+      "breakpoints": true
+    },
+    {
+      "idx": 866,
+      "version": "7",
+      "when": 1783000001866,
+      "tag": "0866_document_templates_default_rows",
+      "breakpoints": true
+    },
+    {
+      "idx": 870,
+      "version": "7",
+      "when": 1783000001870,
+      "tag": "0870_payment_intended_invoices",
+      "breakpoints": true
+    },
+    {
+      "idx": 871,
+      "version": "7",
+      "when": 1783000001871,
+      "tag": "0871_quotation_payment_term_snapshot",
+      "breakpoints": true
+    },
+    {
+      "idx": 872,
+      "version": "7",
+      "when": 1783000001872,
+      "tag": "0872_sales_default_schedule_by_kind",
+      "breakpoints": true
+    },
+    {
+      "idx": 873,
+      "version": "7",
+      "when": 1783000001873,
+      "tag": "0873_payment_rejection_reason_shared",
+      "breakpoints": true
+    },
+    {
+      "idx": 880,
+      "version": "7",
+      "when": 1783000001880,
+      "tag": "0880_sales_billing_mode",
+      "breakpoints": true
+    },
+    {
+      "idx": 881,
+      "version": "7",
+      "when": 1783000001881,
+      "tag": "0881_project_billing_rates",
+      "breakpoints": true
+    },
+    {
+      "idx": 885,
+      "version": "7",
+      "when": 1783000001885,
+      "tag": "0885_invoice_holds",
+      "breakpoints": true
+    },
+    {
+      "idx": 890,
+      "version": "7",
+      "when": 1783000001890,
+      "tag": "0890_quotation_evidence_files",
+      "breakpoints": true
+    },
+    {
+      "idx": 905,
+      "version": "7",
+      "when": 1783000001905,
+      "tag": "0905_customer_billing_contacts",
+      "breakpoints": true
+    },
+    {
+      "idx": 910,
+      "version": "7",
+      "when": 1783000001910,
+      "tag": "0910_order_invoice_lines_catalog_item",
+      "breakpoints": true
+    },
+    {
+      "idx": 911,
+      "version": "7",
+      "when": 1783000001911,
+      "tag": "0911_sales_order_lines_freeze",
+      "breakpoints": true
+    },
+    {
+      "idx": 920,
+      "version": "7",
+      "when": 1783000001920,
+      "tag": "0920_record_editors",
+      "breakpoints": true
+    },
+    {
+      "idx": 921,
+      "version": "7",
+      "when": 1783000001921,
+      "tag": "0921_approval_sod_exempted",
+      "breakpoints": true
+    },
+    {
+      "idx": 925,
+      "version": "7",
+      "when": 1783000001925,
+      "tag": "0925_contracts",
+      "breakpoints": true
+    },
+    {
+      "idx": 930,
+      "version": "7",
+      "when": 1783000001930,
+      "tag": "0930_sales_order_recurrences",
+      "breakpoints": true
+    },
+    {
+      "idx": 935,
+      "version": "7",
+      "when": 1783000001935,
+      "tag": "0935_invoice_time_entries",
+      "breakpoints": true
+    },
+    {
+      "idx": 940,
+      "version": "7",
+      "when": 1783000001940,
+      "tag": "0940_invoice_reminders",
+      "breakpoints": true
+    },
+    {
+      "idx": 960,
+      "version": "7",
+      "when": 1783000001960,
+      "tag": "0960_contract_version_route",
+      "breakpoints": true
+    },
+    {
+      "idx": 975,
+      "version": "7",
+      "when": 1783000001975,
+      "tag": "0975_internal_manual_projects",
+      "breakpoints": true
     }
   ]
 }

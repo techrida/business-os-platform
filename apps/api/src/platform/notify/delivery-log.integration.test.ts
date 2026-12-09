@@ -196,7 +196,7 @@ beforeAll(async () => {
 
   superPool = new Pool({ connectionString: testDb.adminUrl, max: 2 });
 
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 10 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 10 });
   db = drizzle({ client: appPool });
 
   home = await makeOrg('home');
@@ -328,7 +328,7 @@ describe('DeliveryLogService.resend through the real drainer', () => {
 
     // The webhook matches on the message id alone; the resent row no longer carries the old one.
     expect(
-      await new SqlBounceStore(db).markBounced({ messageId: 'old-message@test', kind: 'hard' }),
+      await new SqlBounceStore(db, db).markBounced({ messageId: 'old-message@test', kind: 'hard' }),
     ).toBe(0);
     expect(await rowOf(id)).toMatchObject({ status: 'pending', lastError: null });
   });

@@ -129,7 +129,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   db = drizzle({ client: appPool });
 
   const tenant = await createTenantWithEntity(appPool);
@@ -599,7 +599,8 @@ describe('invited vendor names (no vendor directory read)', () => {
     as(U.proc, 'procurement');
     const { rfqId } = await rfqWithQuotes(['1000.00']);
     const rfq = await service.getRfq(rfqId);
-    for (const v of rfq.vendors) expect(keysOf(v)).toEqual(['id', 'name']);
+    // S02: emailNotice is the vendor's invitation email, not vendor directory data.
+    for (const v of rfq.vendors) expect(keysOf(v)).toEqual(['emailNotice', 'id', 'name']);
     const [row] = await service.comparison(rfqId);
     expect(keysOf(row!)).toEqual(
       [
@@ -610,6 +611,8 @@ describe('invited vendor names (no vendor directory read)', () => {
         'fxRate',
         'id',
         'lines',
+        'revisionNo',
+        'revisions',
         'rfqId',
         'scores',
         'subtotal',

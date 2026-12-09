@@ -274,7 +274,7 @@ class RecordingZitadel {
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 16 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 16 });
   appPool.on('error', () => undefined);
   adminPool = new Pool({ connectionString: testDb.adminUrl, max: 2 });
   adminPool.on('error', () => undefined);
@@ -1283,12 +1283,12 @@ describe('Admin invite and setRoles outside any tx against Postgres (FU1)', () =
     const idle: number[] = [];
     zitadel.onCall = async () => {
       idle.push(await idleInTransaction());
-      // 3 calls × 80ms = 240ms > 120ms idle_in_transaction_session_timeout.
-      await sleep(80);
+      // Each call sleeps longer than the idle limit, so a call made inside a transaction would end it. The 500 ms limit leaves room for a slow machine between the transaction's own statements; 120 ms did not.
+      await sleep(600);
     };
     const { users } = services(zitadel);
 
-    configureTx({ idleInTxTimeoutMs: 120 });
+    configureTx({ idleInTxTimeoutMs: 500 });
     try {
       const result = await users.invite(f.scope, adminActor(f.adminId), {
         email: 'slow@techrida.test',
@@ -3214,11 +3214,23 @@ describe('Fail-closed reconcile against Postgres (FU8)', () => {
       }
       const { mirror } = services(zitadel);
       expect(await store.claimFounderLease(f.scope.tenantId, 'live-holder', 300, 1000)).toBe(true);
-      const started = Date.now();
-      await expect(mirror.reconcile()).resolves.toMatchObject({ changed: 0 });
-      // One short claim, not a 3 s wait for each of the four users.
-      expect(Date.now() - started).toBeLessThan(2_500);
-      expect(await store.findById(db, f.scope, f.userId)).toMatchObject({ status: 'active' });
+      const claims = vi.spyOn(store, 'claimFounderLeaseWithOrigin');
+      try {
+        await expect(mirror.reconcile()).resolves.toMatchObject({ changed: 0 });
+        // One lease attempt for the org, not one 3 s wait for each of the four users: every withFounderRemovalLease call
+        // claims under a lease id of its own (identity-reconcile.ts:566), so the ids count the calls. Time is not checked.
+        const tenantClaims = claims.mock.calls.filter(
+          ([tenantId]) => tenantId === f.scope.tenantId,
+        );
+        const leaseIds = new Set(tenantClaims.map(([, leaseId]) => leaseId));
+        expect(leaseIds.size).toBe(1);
+        // A call that waits for the lease polls under the same id, so the statements are counted too: the pass gives up
+        // after one claim instead of polling for the 3 s default wait.
+        expect(tenantClaims).toHaveLength(1);
+        expect(await store.findById(db, f.scope, f.userId)).toMatchObject({ status: 'active' });
+      } finally {
+        claims.mockRestore();
+      }
     }, 60_000);
 
     it('D4: an invite whose lease was taken over before its final write leaves only a closed, flagged row with no roles (503)', async () => {

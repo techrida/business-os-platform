@@ -1,0 +1,53 @@
+diff --git a/apps/login/src/components/login-passkey.test.tsx b/apps/login/src/components/login-passkey.test.tsx
+index 495c91a..4518a80 100644
+--- a/apps/login/src/components/login-passkey.test.tsx
++++ b/apps/login/src/components/login-passkey.test.tsx
+@@ -1116,6 +1116,48 @@ describe("LoginPasskey Component", () => {
+       expect(mockPush).toHaveBeenCalledTimes(1);
+     });
+ 
++    // Safari can show the page again from the back/forward cache after it navigated to the next
++    // step; the links must work again then.
++    test("enables both links again when the page comes back from the back/forward cache", async () => {
++      mockCredentialsGet.mockResolvedValue({
++        id: "credential-id",
++        rawId: new ArrayBuffer(8),
++        type: "public-key",
++        response: {
++          authenticatorData: new ArrayBuffer(8),
++          clientDataJSON: new ArrayBuffer(8),
++          signature: new ArrayBuffer(8),
++          userHandle: new ArrayBuffer(8),
++        },
++      });
++      mockSendPasskey.mockResolvedValue({ redirect: "/signedin" });
++
++      const { container } = renderWithIntl(
++        <LoginPasskey loginName="test@example.com" recovery={recovery()} />,
++      );
++
++      await waitFor(() => {
++        expect(mockPush).toHaveBeenCalledWith("/signedin");
++      });
++      const usePassword = within(container).getByRole("button", { name: "Use password instead" });
++      const forgot = within(container).getByRole("button", { name: "Forgot password?" });
++      await waitFor(() => {
++        expect(forgot).toBeDisabled();
++      });
++      expect(usePassword).toBeDisabled();
++
++      act(() => {
++        window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
++      });
++
++      expect(usePassword).toBeEnabled();
++      expect(forgot).toBeEnabled();
++
++      fireEvent.click(usePassword);
++
++      expect(mockPush).toHaveBeenLastCalledWith("/password?loginName=test%40example.com");
++    });
++
+     test("hides Forgot password? when no login name is known", async () => {
+       holdPrompt();
+ 

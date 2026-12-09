@@ -6,6 +6,7 @@ import { Alert } from '@/components/ui/alert';
 import { requireStaffSession } from '@/lib/bff';
 import { getProject } from '@/lib/api-projects';
 import { ApiError } from '@/lib/api';
+import { getGrants, hasGrant } from '@/lib/grants';
 import { STATUS_LABEL, STATUS_TONE } from '../_lib/model';
 import { ProjectTabs } from './_components/project-tabs';
 
@@ -34,15 +35,22 @@ export default async function ProjectLayout({
     }
     throw err;
   }
+  const showBillingRates = hasGrant(await getGrants(session), 'project.billing_rates.manage');
   return (
     <Page>
       <Breadcrumb items={[{ label: 'Projects', href: '/projects' }, { label: project.code }]} />
       <PageHeader
         title={project.name}
-        status={<Badge tone={STATUS_TONE[project.status]}>{STATUS_LABEL[project.status]}</Badge>}
+        status={
+          <>
+            {' '}
+            <Badge tone={STATUS_TONE[project.status]}>{STATUS_LABEL[project.status]}</Badge>{' '}
+            {project.customerPartyId === null && <Badge>Internal</Badge>}{' '}
+          </>
+        }
         description={`${project.code} · Plan v${project.planVersion}`}
       />
-      <ProjectTabs id={id} />
+      <ProjectTabs id={id} showBillingRates={showBillingRates} />
       {children}
     </Page>
   );

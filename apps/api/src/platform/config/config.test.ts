@@ -517,6 +517,20 @@ describe('the PDF renderer (Gotenberg)', () => {
     expect(loadAppConfig(prod).GOTENBERG_URL).toBeUndefined();
   });
 
+  it('RENDER_CONCURRENCY defaults to 1 and stays from 1 to 4', () => {
+    expect(loadCoreConfig(worker, 'worker').RENDER_CONCURRENCY).toBe(1);
+    expect(
+      loadCoreConfig({ ...worker, RENDER_CONCURRENCY: '2' }, 'worker').RENDER_CONCURRENCY,
+    ).toBe(2);
+    for (const value of ['0', '5']) {
+      const found = problems(() =>
+        loadCoreConfig({ ...worker, RENDER_CONCURRENCY: value }, 'worker'),
+      );
+      expect(found).toHaveLength(1);
+      expect(found[0]).toMatch(/^RENDER_CONCURRENCY: /);
+    }
+  });
+
   it('coerces the limits and refuses a bad URL, a short timeout or a size above the upload cap', () => {
     expect(
       loadCoreConfig(
@@ -734,7 +748,7 @@ describe('FIELD_ENC_KEYS (the field-encryption keyring)', () => {
     expect(Object.isFrozen(config.FIELD_ENC_KEYS)).toBe(true);
   });
 
-  it('is an API-only setting: the worker config never carries it', () => {
+  it('the worker reads the keyring too', () => {
     const config = loadCoreConfig(
       {
         DATABASE_URL: base.DATABASE_URL,
@@ -743,7 +757,51 @@ describe('FIELD_ENC_KEYS (the field-encryption keyring)', () => {
       },
       'worker',
     );
-    expect('FIELD_ENC_KEYS' in config).toBe(false);
+    expect(config.FIELD_ENC_KEYS).toBeInstanceOf(FieldKeyring);
+    expect(config.FIELD_ENC_KEYS?.activeKid).toBe('k1');
+  });
+
+  it('a worker without the keyring still loads, in production too', () => {
+    const { FIELD_ENC_KEYS: _drop, ...kernelWithoutKeys } = kernelProd;
+    const workerProd = {
+      DATABASE_URL: base.DATABASE_URL,
+      VALKEY_URL: base.VALKEY_URL,
+      ...kernelWithoutKeys,
+      NODE_ENV: 'production',
+      GOTENBERG_URL: 'http://pdf:3000',
+    };
+    const config = loadCoreConfig(workerProd, 'worker');
+    expect(config.FIELD_ENC_KEYS).toBeUndefined();
+  });
+
+  it('the worker reads the global alerts webhook, blank as unset, https only', () => {
+    const worker = { DATABASE_URL: base.DATABASE_URL, VALKEY_URL: base.VALKEY_URL };
+    const read = (value: string): string | undefined =>
+      loadCoreConfig({ ...worker, BOS_ALERTS_DISCORD_WEBHOOK_URL: value }, 'worker')
+        .BOS_ALERTS_DISCORD_WEBHOOK_URL;
+    expect(read('https://discord.example/api/webhooks/9/env-token')).toBe(
+      'https://discord.example/api/webhooks/9/env-token',
+    );
+    expect(read('  ')).toBeUndefined();
+    expect(
+      problems(() =>
+        loadCoreConfig(
+          { ...worker, BOS_ALERTS_DISCORD_WEBHOOK_URL: 'http://discord.example/x' },
+          'worker',
+        ),
+      ),
+    ).toContain('BOS_ALERTS_DISCORD_WEBHOOK_URL: must be an https URL');
+  });
+
+  it('a malformed keyring fails the worker config', () => {
+    expect(
+      problems(() =>
+        loadCoreConfig(
+          { DATABASE_URL: base.DATABASE_URL, VALKEY_URL: base.VALKEY_URL, FIELD_ENC_KEYS: 'nokey' },
+          'worker',
+        ),
+      ),
+    ).toContain('FIELD_ENC_KEYS: entry 1 must be <kid>:<base64 of 32 bytes>');
   });
 });
 

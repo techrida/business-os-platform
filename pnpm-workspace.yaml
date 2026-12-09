@@ -63,6 +63,7 @@ catalog:
   tsx: ^4.23.15
   fast-check: ^4.11.0
   '@playwright/test': ^1.65.1
+  '@axe-core/playwright': 4.14.1
   supertest: ^7.3.2
   '@types/supertest': ^7.2.1
   testcontainers: ^12.2.2
@@ -150,3 +151,5 @@ catalog:
   '@atlaskit/pragmatic-drag-and-drop-auto-scroll': 3.2.1
   '@atlaskit/pragmatic-drag-and-drop-hitbox': 3.0.0
   '@tanstack/react-table': 9.3.1
+  # Report charts (unit C03). Exact version, MIT, peers on react ^19. Only components/charts/chart-client.tsx imports it.
+  recharts: 3.11.3

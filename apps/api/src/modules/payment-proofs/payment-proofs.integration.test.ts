@@ -46,6 +46,7 @@ import { startFakeClamd, type FakeClamd } from '../../platform/documents/fake-cl
 import { ScanProcessor } from '../../platform/documents/scan.processor';
 import { SignedLinks, type LinkStore } from '../../platform/documents/signed-link';
 import { DiskStorageAdapter } from '../../platform/documents/storage.adapter';
+import type { NotifyService } from '../../platform/notify/notify.service';
 import { MoneyService } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import type { SettingsService } from '../../platform/settings/settings.service';
@@ -214,6 +215,7 @@ function portalSubmit(w: World, documentId: string) {
     method: 'bank_transfer',
     receivedOn: '2026-11-08',
     proofDocumentIds: [documentId],
+    intendedInvoiceIds: [],
   };
   const actor = { kind: 'user' as const, id: w.me.userId, correlationId: `it-${randomUUID()}` };
   return payments.submit(w.scope, actor, body, 'portal', randomUUID());
@@ -226,7 +228,7 @@ beforeAll(async () => {
   const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
   await bosAdmin.end();
 
-  pool = new Pool({ connectionString: testDb.appUrl, max: 12 });
+  pool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 12 });
   pool.on('error', () => undefined);
   db = drizzle({ client: pool });
   const audit = new AuditService(db);
@@ -257,6 +259,11 @@ beforeAll(async () => {
   );
 
   const settings = { get: () => Promise.resolve(7) } as unknown as SettingsService;
+  const notifyStub = {
+    notifyUser: () => Promise.resolve(),
+    notifyEmail: () => Promise.resolve(),
+    nudge: () => Promise.resolve(),
+  } as unknown as NotifyService;
   payments = new PaymentsService(
     db,
     { assert: () => undefined } as unknown as AuthzService,
@@ -264,6 +271,7 @@ beforeAll(async () => {
     new NumberingService(),
     audit,
     new LedgerService(),
+    notifyStub,
     () => NOW,
   );
 }, 180_000);
@@ -515,6 +523,7 @@ describe('POST and PUT /v1/payment-proofs (staff)', () => {
       method: 'bank_transfer',
       receivedOn: '2026-11-08',
       proofDocumentIds: [created.documentId],
+      intendedInvoiceIds: [],
     };
     const actor = {
       kind: 'user' as const,

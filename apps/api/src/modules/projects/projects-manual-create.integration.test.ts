@@ -9,6 +9,8 @@ import {
   DEFAULT_ROLE_PERMISSIONS,
   DEFAULT_PM_STATES,
   ProjectDtoSchema,
+  CreateManualProjectBodySchema,
+  ListProjectsQuerySchema,
   type CreateManualProjectBody,
 } from '@bos/contracts';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
@@ -17,6 +19,9 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { SearchService } from '../search/search.service';
+import { PROJECT_SEARCH } from './project.search-provider';
+import { summaries } from '../portal-projects/portal-projects.customer';
 import { createProjectsFixture, type ProjectsFixture } from './test/projects.fixture';
 
 let testDb: TestDatabase;
@@ -129,6 +134,62 @@ describe('P1 createManual', () => {
     expect((await f.readProject(dto.id)).manualReason).toBe(body.reason);
     const created = (await auditOf(dto.id)).find((a) => a.action === 'project.created');
     expect(created?.meta).toEqual({ reason: body.reason, source: 'manual' });
+  });
+
+  it('creates an internal project with a description and audit reason, readable by the creator', async () => {
+    const body = CreateManualProjectBodySchema.parse({
+      name: 'Internal operations',
+      type: 'service',
+      projectManagerUserId: f.users.pm,
+      description: '  Improve delivery tools  ',
+    });
+    const dto = ProjectDtoSchema.parse(await f.lifecycle.createManual(body, randomUUID()));
+    expect(dto).toMatchObject({
+      customerPartyId: null,
+      scope: 'Improve delivery tools',
+      origin: 'manual',
+    });
+    expect(await f.lifecycle.get(dto.id)).toEqual(dto);
+    expect((await f.readProject(dto.id)).manualReason).toBe('Improve delivery tools');
+    expect((await auditOf(dto.id)).find((a) => a.action === 'project.created')?.meta).toEqual({
+      reason: 'Improve delivery tools',
+      source: 'manual',
+    });
+    const listed = await f.lifecycle.list(
+      ListProjectsQuerySchema.parse({ q: 'Internal operations' }),
+    );
+    expect(listed.items).toContainEqual(dto);
+    const customer = await f.seedCustomer();
+    expect(
+      (
+        await f.lifecycle.list(
+          ListProjectsQuerySchema.parse({ customerPartyId: customer, q: 'Internal operations' }),
+        )
+      ).items,
+    ).toEqual([]);
+    const search = new SearchService(f.db, f.caller);
+    search.registerProvider(PROJECT_SEARCH);
+    const found = await search.search({ q: 'Internal operations', limit: 5 });
+    expect(found.groups[0]?.hits[0]).toMatchObject({ id: dto.id, href: `/projects/${dto.id}` });
+    f.as('pm');
+    const planned = await f.lifecycle.markPlanned(dto.id, { expectedVersion: dto.version });
+    expect(planned.customerPartyId).toBeNull();
+    expect(await f.systemTx((tx) => summaries(tx, f.scope, customer, dto.id))).toEqual([]);
+  });
+
+  it('does not allow a sales order or contact on an internal project', async () => {
+    const order = await f.seedConfirmedSalesOrder();
+    const body = { ...bodyFor(order.customerPartyId), customerPartyId: null };
+    expect(
+      await refusal(
+        f.lifecycle.createManual({ ...body, salesOrderId: order.salesOrderId }, randomUUID()),
+      ),
+    ).toMatchObject({ status: 422, code: 'sales_order_customer_mismatch' });
+    expect(
+      await refusal(
+        f.lifecycle.createManual({ ...body, customerContactId: randomUUID() }, randomUUID()),
+      ),
+    ).toMatchObject({ status: 422, code: 'invalid_contact' });
   });
 
   it('Founder and Management may create one too, without a sales order', async () => {

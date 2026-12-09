@@ -1,4 +1,5 @@
-// The Drizzle schema of 0019_open_items (src/schema/ledger.ts) must describe the SQL: the same tables and columns,
+// The Drizzle schema of 0019_open_items, with the posting_events changes of 0350_posting_contract (src/schema/ledger.ts),
+// must describe the SQL: the same tables and columns,
 // the same foreign keys (name, columns, parent table and parent columns), unique keys and indexes (name and columns)
 // and checks (name only), the same view columns, and the same allow-lists as the exported catalogues that
 // LedgerService types its writes with. No database needed: this reads the migration file.
@@ -24,6 +25,14 @@ import {
 
 const SQL_TEXT = readFileSync(
   new URL('../migrations/0019_open_items.sql', import.meta.url),
+  'utf8',
+);
+const POSTING_CONTRACT_SQL = readFileSync(
+  new URL('../migrations/0350_posting_contract.sql', import.meta.url),
+  'utf8',
+);
+const TAX_CODE_FLAGS_SQL = readFileSync(
+  new URL('../migrations/0530_tax_code_example_flags.sql', import.meta.url),
   'utf8',
 );
 
@@ -101,6 +110,33 @@ function parseSql(text: string): Map<string, Shape> {
   return tables;
 }
 
+/** Applies the ALTER TABLE statements of a later migration to tables already parsed: added columns, dropped and
+ * added constraints, new indexes. Statements on other tables are ignored. */
+function applyAlters(tables: Map<string, Shape>, text: string): void {
+  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD COLUMN "(\w+)" /g)) {
+    tables.get(m[1] ?? '')?.columns.push(m[2] ?? '');
+  }
+  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" DROP CONSTRAINT "(\w+)";/g)) {
+    const shape = tables.get(m[1] ?? '');
+    if (!shape) continue;
+    const name = m[2] ?? '';
+    for (const kind of Object.keys(shape.names) as Kind[]) {
+      shape.names[kind] = shape.names[kind].filter((e) => e !== name && !e.startsWith(`${name} `));
+    }
+  }
+  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD CONSTRAINT "(\w+)" (.*);/g)) {
+    const shape = tables.get(m[1] ?? '');
+    if (!shape || SQL_ONLY.includes(m[2] ?? '')) continue;
+    const kind = kindOf(m[3] ?? '');
+    shape.names[kind].push(sqlEntry(kind, m[2] ?? '', m[3] ?? ''));
+  }
+  for (const m of text.matchAll(
+    /CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree \(([^)]*)\)/g,
+  )) {
+    tables.get(m[2] ?? '')?.names.index.push(`${m[1] ?? ''} (${cols(m[3] ?? '')})`);
+  }
+}
+
 function drizzleShape(table: PgTable): Shape {
   const config = getTableConfig(table);
   return {
@@ -168,6 +204,8 @@ function viewColumns(): string[] {
 
 describe('0019_open_items and src/schema/ledger.ts', () => {
   const parsed = parseSql(SQL_TEXT);
+  applyAlters(parsed, POSTING_CONTRACT_SQL);
+  applyAlters(parsed, TAX_CODE_FLAGS_SQL);
 
   it('create the same four tables', () => {
     expect([...parsed.keys()].sort()).toEqual(Object.keys(DRIZZLE).sort());
@@ -256,5 +294,33 @@ describe('0019_open_items and src/schema/ledger.ts', () => {
     expect(api.postingEvents).toBe(postingEvents);
     expect(api.openItemBalances).toBe(openItemBalances);
     expect(api.withholdingCodes).toBe(withholdingCodes);
+  });
+  it('drops the two posting_events lists in 0350 and adds the contract columns', () => {
+    expect(POSTING_CONTRACT_SQL).toContain(
+      'ALTER TABLE "app"."posting_events" DROP CONSTRAINT "posting_events_event_check";',
+    );
+    expect(POSTING_CONTRACT_SQL).toContain(
+      'ALTER TABLE "app"."posting_events" DROP CONSTRAINT "posting_events_source_type_check";',
+    );
+    const config = getTableConfig(postingEvents);
+    const checks = config.checks.map((c) => c.name);
+    expect(checks).not.toContain('posting_events_event_check');
+    expect(checks).not.toContain('posting_events_source_type_check');
+    expect(checks).toContain('posting_events_schema_version_check');
+    expect(checks).toContain('posting_events_accounting_date_check');
+    expect(config.columns.map((c) => c.name)).toEqual(
+      expect.arrayContaining(['schema_version', 'accounting_date', 'reverses_event_id']),
+    );
+  });
+
+  it('adds is_example and signoff_id to withholding_codes in 0530', () => {
+    expect(TAX_CODE_FLAGS_SQL).toContain(
+      'ALTER TABLE "app"."withholding_codes" ADD CONSTRAINT "withholding_codes_signoff_fk"',
+    );
+    const config = getTableConfig(withholdingCodes);
+    expect(config.foreignKeys.map((fk) => fk.getName())).toContain('withholding_codes_signoff_fk');
+    expect(config.columns.map((c) => c.name)).toEqual(
+      expect.arrayContaining(['is_example', 'signoff_id']),
+    );
   });
 });

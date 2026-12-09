@@ -22,6 +22,7 @@ import { Badge } from '@/components/ui/badge';
 import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
 import { FactList, Panel, type Fact } from '@/components/ui/panel';
 import { Table, Td, Th } from '@/components/ui/table';
+import { RecordComments } from '@/components/ui/record-comments/record-comments';
 import { failureOf } from '@/lib/api-kernel';
 import {
   getCustomerAdvance,
@@ -81,7 +82,7 @@ function ProofList({ proofs }: { proofs: Proof[] }) {
             </li>
           );
         }
-        const scan = scanLabel(file.status);
+        const scan = scanLabel(file.status, file.scannedAt);
         return (
           <li key={documentId} className={styles.file}>
             {file.status === 'clean' ? (
@@ -136,6 +137,7 @@ function AllocationsTable({
   labels,
   deallocate,
   numberSystems,
+  invoiceLinks,
 }: {
   rows: AllocationDto[];
   currency: PaymentDto['currency'];
@@ -143,6 +145,7 @@ function AllocationsTable({
   labels: ReadonlyMap<string, string>;
   deallocate: DeallocateAccess | null;
   numberSystems: NumberSystems;
+  invoiceLinks: boolean;
 }) {
   if (rows.length === 0) {
     return <p className={styles.note}>This payment has not been allocated to any invoice yet.</p>;
@@ -167,7 +170,11 @@ function AllocationsTable({
           return (
             <tr key={row.id}>
               <Td nowrap>
-                <Link href={`/invoices/${encodeURIComponent(row.invoiceId)}`}>{label}</Link>
+                {invoiceLinks ? (
+                  <Link href={`/invoices/${encodeURIComponent(row.invoiceId)}`}>{label}</Link>
+                ) : (
+                  label
+                )}
               </Td>
               <Td align="end" nowrap>
                 <span className={reversal ? styles.negative : styles.amount}>
@@ -201,15 +208,22 @@ function AllocationsTable({
   );
 }
 
-function facts(p: PaymentDto, customerName: string, numberSystems: NumberSystems): Fact[] {
+function facts(
+  p: PaymentDto,
+  customerName: string,
+  numberSystems: NumberSystems,
+  customerLink: boolean,
+): Fact[] {
   const out: Fact[] = [
     {
       key: 'customer',
       label: 'Customer',
-      value: (
+      value: customerLink ? (
         <Link href={`/customers/${encodeURIComponent(p.customerId)}`} className={styles.wrap}>
           {customerName}
         </Link>
+      ) : (
+        <span className={styles.wrap}>{customerName}</span>
       ),
     },
     { key: 'method', label: 'Method', value: methodLabel(p.method) },
@@ -276,7 +290,7 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
   const { id } = await params;
   const here = `/payments/${id}`;
   const session = await requireStaffSession(here);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
 
   if (!UUID.test(id)) {
     return (
@@ -367,6 +381,7 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
   const hasActions = actions.verify || actions.reject || actions.reverse;
   const customerName = customer?.legalName ?? 'Customer details unavailable';
 
+  const numberSystems = await numberSystemsRead;
   return (
     <Page>
       <FocusOnArrival />
@@ -390,6 +405,7 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
                 number={payment.number}
                 actions={actions}
                 keys={{ verify: randomUUID(), reject: randomUUID(), reverse: randomUUID() }}
+                noticesOn={payment.paymentNoticesOn}
               />
             </div>
           ) : null
@@ -406,7 +422,9 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
       <div className={styles.stack}>
         <div className={styles.column}>
           <Panel title="Payment overview">
-            <FactList facts={facts(payment, customerName, numberSystems)} />
+            <FactList
+              facts={facts(payment, customerName, numberSystems, allowed('customer.read'))}
+            />
           </Panel>
           {canAllocate ? (
             <AllocatePanel
@@ -417,6 +435,7 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
               items={openItems}
               idempotencyKey={randomUUID()}
               reloadHref={here}
+              intendedInvoices={payment.intendedInvoices}
             />
           ) : null}
         </div>
@@ -458,9 +477,11 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
             currency={payment.currency}
             labels={labels}
             deallocate={deallocate}
+            invoiceLinks={allowed('invoice.read')}
           />
         )}
       </Panel>
+      <RecordComments subjectType="payment" subjectId={id} />
     </Page>
   );
 }

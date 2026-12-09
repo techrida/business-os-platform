@@ -27,7 +27,7 @@ let f: ProjectsFixture;
 beforeAll(async () => {
   testDb = await createTestDatabase();
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 6 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 6 });
   f = await createProjectsFixture({ db: drizzle({ client: appPool }), ownerPool });
   (f.approverRoles.management ??= []).push(f.users.pm);
 }, 120_000);

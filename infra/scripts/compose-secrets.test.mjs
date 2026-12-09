@@ -88,7 +88,7 @@ test(
       );
       assert.equal(result.status, 0, `docker compose config failed: ${result.stderr}`);
       const services = JSON.parse(result.stdout).services;
-      assert.ok(services.valkey && services['valkey-oidc'], 'both valkey services render');
+      assert.ok(services.valkey && !services['valkey-oidc'], 'one valkey service renders');
       // The sentinel must reach the render somewhere, or the check below would pass vacuously.
       assert.ok(
         result.stdout.includes(sentinels.get('VALKEY_PASSWORD')),
@@ -110,7 +110,7 @@ test(
         }
       }
       // Valkey reads its password from a secret file: not from its environment, which `docker inspect` shows.
-      for (const name of ['valkey', 'valkey-oidc']) {
+      for (const name of ['valkey']) {
         const env = JSON.stringify(services[name].environment ?? {});
         if (env.includes(sentinels.get('VALKEY_PASSWORD')))
           leaks.push(`${name} environment holds VALKEY_PASSWORD`);
@@ -129,7 +129,12 @@ test('first-boot psql receives no role password on argv', () => {
       mode: 0o755,
     });
     const env = { PATH: `${dir}:${process.env.PATH}`, POSTGRES_USER: 'postgres' };
-    for (const key of ['ZITADEL_DB_PASSWORD', 'BOS_DB_OWNER_PASSWORD', 'BOS_DB_APP_PASSWORD']) {
+    for (const key of [
+      'ZITADEL_DB_PASSWORD',
+      'BOS_DB_OWNER_PASSWORD',
+      'BOS_DB_APP_PASSWORD',
+      'BOS_DB_SYSTEM_PASSWORD',
+    ]) {
       env[key] = `sentinel-${key}`;
     }
     const result = spawnSync('bash', [join(repo, 'infra/postgres/init-dbs.sh')], {

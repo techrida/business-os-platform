@@ -26,10 +26,12 @@ const master = vi.hoisted(() => ({
   createTaxCode: vi.fn(),
   changeTaxCode: vi.fn(),
   retireTaxCode: vi.fn(),
+  cancelTaxCodeChange: vi.fn(),
 }));
 vi.mock('@/lib/api-master-data', () => master);
 
-const { addTaxCodeAction, changeTaxCodeAction, retireTaxCodeAction } = await import('./actions');
+const { addTaxCodeAction, cancelTaxCodeChangeAction, changeTaxCodeAction, retireTaxCodeAction } =
+  await import('./actions');
 
 function persona(token: string, roles: string[], ...permissions: string[]): void {
   getMe.mockImplementation((asked) =>
@@ -65,6 +67,7 @@ beforeEach(() => {
   master.createTaxCode.mockResolvedValue({});
   master.changeTaxCode.mockResolvedValue({});
   master.retireTaxCode.mockResolvedValue({});
+  master.cancelTaxCodeChange.mockResolvedValue({});
 });
 
 describe('tax code actions by live grant', () => {
@@ -130,5 +133,40 @@ describe('tax code action checks', () => {
       message: 'Someone else changed this tax code. Reload the page to see the latest version.',
     });
     expect(revalidatePath).toHaveBeenCalledWith('/settings/tax');
+  });
+});
+
+// R-44: Finance cancels a VAT rate change that has not started; the action sends the period the dialog showed.
+describe('cancelling a scheduled tax change', () => {
+  beforeEach(() => persona('accountant-live', ['sales'], 'settings.finance.write'));
+
+  it('the cancel action posts the shown period', async () => {
+    await expect(cancelTaxCodeChangeAction('VAT13', shown)).resolves.toEqual({
+      status: 'ok',
+      message: 'VAT13 keeps its current rate.',
+    });
+    expect(master.cancelTaxCodeChange).toHaveBeenCalledWith(expect.anything(), 'VAT13', shown);
+    expect(revalidatePath).toHaveBeenCalledWith('/settings/tax');
+
+    vi.clearAllMocks();
+    master.cancelTaxCodeChange.mockRejectedValue(
+      new ApiError(409, 'POST failed', {
+        error: {
+          code: 'conflict',
+          message: 'The rate from 2099-01-01 has already started and cannot be cancelled.',
+          correlationId: 'c-2',
+        },
+      }),
+    );
+    await expect(cancelTaxCodeChangeAction('VAT13', shown)).resolves.toEqual({
+      status: 'error',
+      message: 'The rate from 2099-01-01 has already started and cannot be cancelled.',
+    });
+    expect(revalidatePath).toHaveBeenCalledWith('/settings/tax');
+
+    vi.clearAllMocks();
+    const state = await cancelTaxCodeChangeAction('VAT13', { ...shown, expectedPeriodId: '' });
+    expect(state.status).toBe('error');
+    expect(master.cancelTaxCodeChange).not.toHaveBeenCalled();
   });
 });

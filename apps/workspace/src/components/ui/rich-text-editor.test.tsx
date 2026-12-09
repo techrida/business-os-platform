@@ -4,12 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { click, mountForm } from '@/test/form-interactions';
 
-import {
-  countRichTextChars,
-  RichTextEditor,
-  toEditorHtml,
-  toStoredValue,
-} from './rich-text-editor';
+import { countRichTextChars, toEditorHtml, toStoredValue } from './rich-text-editor';
+import { RichTextEditorCore as RichTextEditor } from './rich-text-editor-core';
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -78,6 +74,7 @@ describe('RichTextEditor', () => {
     ]);
     // The shortcut hint is the design-system Tooltip (shown on focus), not a native title.
     expect(buttons().some((b) => b.hasAttribute('title'))).toBe(false);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
     await act(() => Promise.resolve(buttons()[0]?.focus()));
     expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Bold (Ctrl+B)');
     expect(buttons().every((b) => b.type === 'button')).toBe(true);
@@ -209,6 +206,62 @@ describe('RichTextEditor', () => {
     await settle();
     expect(surface()?.textContent).toBe('');
     expect(onChange).not.toHaveBeenCalled();
+    await view.unmount();
+  });
+});
+
+// The field a page imports is a light wrapper: tiptap arrives as its own chunk when the field mounts. Each test loads
+// a fresh copy of the wrapper with the chunk mocked, because the wrapper keeps the loaded chunk for the whole module.
+describe('RichTextEditor before its chunk arrives', () => {
+  afterEach(() => {
+    vi.doUnmock('./rich-text-editor-core');
+  });
+
+  async function freshWrapper() {
+    vi.resetModules();
+    return import('./rich-text-editor');
+  }
+
+  it('shows the stored text read-only until the editor arrives', async () => {
+    vi.doMock('./rich-text-editor-core', () => new Promise<never>(() => {}));
+    const { RichTextEditor: Lazy } = await freshWrapper();
+    const view = await mountForm(
+      <form>
+        <Lazy value="<p>Net 30</p>" name="terms" onChange={() => {}} maxChars={100} />
+      </form>,
+    );
+    await settle();
+    expect(document.body.textContent).toContain('Net 30');
+    expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
+    const input = document.querySelector<HTMLInputElement>('input[name="terms"]');
+    expect(input?.value).toBe('<p>Net 30</p>');
+    await view.unmount();
+  });
+
+  it('a form posted before the editor arrives carries the value, once', async () => {
+    vi.doMock('./rich-text-editor-core', async () => {
+      const { useEffect } = await import('react');
+      function RichTextEditorCore(props: { name?: string; value: string; onReady?: () => void }) {
+        useEffect(() => props.onReady?.(), [props]);
+        return (
+          <div data-testid="core">
+            {props.name ? <input type="hidden" name={props.name} value={props.value} /> : null}
+          </div>
+        );
+      }
+      return { RichTextEditorCore };
+    });
+    const { RichTextEditor: Lazy } = await freshWrapper();
+    const view = await mountForm(
+      <form>
+        <Lazy value="<p>Net 30</p>" name="terms" onChange={() => {}} maxChars={100} />
+      </form>,
+    );
+    await settle();
+    await settle();
+    expect(document.querySelector('[data-testid="core"]')).not.toBeNull();
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+    expect(document.querySelectorAll('input[name="terms"]')).toHaveLength(1);
     await view.unmount();
   });
 });

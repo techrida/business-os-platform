@@ -25,17 +25,18 @@
 // (F1-Q32): withTx (tenant audit lock) -> withIdempotency -> the sales order lock -> checks -> the release row, so
 // two releases of one order wait for each other and the second finds the first one's row.
 import {
+  DEFAULT_ROWS,
   trimPercent,
   type ConfirmSalesOrderBody,
   type EvidenceKind,
   type EvidencePolicy,
   type MarkBillableBody,
   type MarkBillableFromDelivery,
-  type Permission,
   type ReleaseDeliveryBody,
   type SalesOrderDeliveryRelease,
   type SalesOrderDetail,
   type SalesOrderDraftState,
+  type SalesOrderBillingMode,
   type SalesOrderListItem,
   SALES_ORDER_STATUSES,
   type SalesOrderStatus,
@@ -46,16 +47,15 @@ import {
   customers,
   documents,
   invoices,
-  openItems,
   opportunities,
   quotations,
   quotationVersions,
   salesOrderDeliveryReleases,
   salesOrderEvidence,
   salesOrderLines,
+  salesOrderRecurrences,
   salesOrders,
   scoped,
-  users,
 } from '@bos/db';
 import {
   Dec,
@@ -78,7 +78,7 @@ import { and, asc, count, desc, eq, inArray, isNull, sql, type SQL } from 'drizz
 import { AuditService } from '../../platform/audit/audit.service';
 import { scopeWhereFor } from '../../platform/authz/authz.service';
 import { can } from '../../platform/authz/can';
-import { type Decision, type Principal } from '../../platform/authz/principal';
+import { type Principal } from '../../platform/authz/principal';
 import { liveGrantsOf } from '../../platform/authz/live-grants';
 import { RoleCache } from '../../platform/authz/role-cache';
 import { SqlUsersStore } from '../../platform/users/users.store';
@@ -100,13 +100,19 @@ import { LedgerService } from '../ledger/ledger.service';
 import { creditPosition, overrideCovers } from '../opportunities/credit-hold';
 import { missingEvidence } from '../quotations/outcome/evidence-policy';
 import { readEvidenceState } from '../quotations/outcome/evidence-state';
+import { readPortalEvidenceFiles } from '../quotations/outcome/portal-evidence-files';
 import {
   applyChangeRequestAmendment,
   type ChangeRequestAmendmentInput,
   type ChangeRequestAmendmentResult,
 } from './cr-amendment';
 import { markBillableFromDelivery, type MarkBillableFromDeliveryResult } from './delivery-billing';
+import { deliveryReleaseOf } from './delivery-gate';
 import { insertDraftOrder, liveOrderOf, planDraftOrder } from './draft-order';
+import { recurrenceRequired } from './recurrence/recurrence.errors';
+import { canOnOrder } from './order-reach';
+import { RecurrenceService } from './recurrence/recurrence.service';
+import { timeBudgetOf } from './time-billing/time-budget';
 import { SalesOrdersCaller } from './sales-orders.caller';
 
 /** Injection token for a test clock; production falls back to the system time. */
@@ -115,9 +121,6 @@ export const SALES_ORDERS_CLOCK = Symbol('SALES_ORDERS_CLOCK');
 /** The numbering series of sales orders (plan A15): SO-2083/84-00001. */
 const SO_SERIES = 'SO';
 const AUDIT_ENTITY = 'sales_orders';
-
-/** The list without `limit` returns every match; the HTTP route always sends one (limitOffset). */
-const NO_LIMIT = 2_147_483_647;
 
 /** What `q` searches: the order number, the customer's name and the source quotation's number. */
 const SEARCH_COLUMNS: readonly SearchColumn[] = [
@@ -140,6 +143,7 @@ export interface SalesOrderListFilter {
   status?: SalesOrderStatus[] | undefined;
   customerId?: string[] | undefined;
   quotationVersionId?: string | undefined;
+  billingMode?: SalesOrderBillingMode | undefined;
   q?: string | undefined;
   limit?: number | undefined;
   offset?: number | undefined;
@@ -163,23 +167,6 @@ type ReleaseRefusal = 'requester_cannot_release' | 'role_cannot_release_amount';
 /** The detail's `can.releaseDeliveryBlockedBy`: the refusal above, or no permission at all. */
 type ReleaseBlocker = 'requester' | 'amount' | 'permission';
 
-/** An order and the owner of the quotation it was confirmed from: the two people `own` reaches it through. */
-type OrderOwners = Pick<OrderRow, 'tenantId' | 'organizationId' | 'createdBy'> & {
-  quotationOwnerUserId: string | null;
-};
-
-/**
- * The record twin of `readWhere`: `action` on the order is allowed when it reaches the order as the person who
- * confirmed it or as the quotation's owner. `all` passes on the first check; the denial reported is the first one.
- */
-function canOnOrder(p: Principal, action: Permission, o: OrderOwners): Decision {
-  const asOwner = (ownerUserId: string | null) =>
-    can(p, action, { tenantId: o.tenantId, organizationId: o.organizationId, ownerUserId });
-  const byCreator = asOwner(o.createdBy);
-  if (byCreator.allowed) return byCreator;
-  const byQuotation = asOwner(o.quotationOwnerUserId);
-  return byQuotation.allowed ? byQuotation : byCreator;
-}
 const unprocessable = (code: string, message: string, extra: Record<string, unknown> = {}) =>
   new UnprocessableEntityException({ code, message, ...extra });
 const iso = (d: Date): string => d.toISOString();
@@ -205,6 +192,8 @@ export class SalesOrdersService {
     // Bell notices of the in-transaction seams other modules call (P5: delivery billable -> Finance). Last and
     // optional, so the tests that build the service by position keep compiling; absent there, nobody is notified.
     @Optional() @Inject(NotifyService) private readonly notify?: NotifyService,
+    // P7 C21: the recurrence block of the detail; last and optional for the same reason.
+    @Optional() private readonly recurrence?: RecurrenceService,
   ) {}
 
   // ------------------------------------------------------------------- seams for other modules (in their tx)
@@ -270,7 +259,7 @@ export class SalesOrdersService {
           columns: SEARCH_COLUMNS,
           where: this.listWhere(tx, scope, principal, filter),
           orderBy: [desc(salesOrders.createdAt), desc(salesOrders.id)],
-          limit: filter.limit ?? NO_LIMIT,
+          limit: filter.limit ?? DEFAULT_ROWS,
           offset: filter.offset ?? 0,
           rows: (r, p) =>
             r
@@ -305,6 +294,7 @@ export class SalesOrdersService {
             customerName,
             quotationNumber,
             status: order.status,
+            billingMode: order.billingMode,
             currency: order.currency,
             total: order.total,
             confirmedAt: order.confirmedAt === null ? null : iso(order.confirmedAt),
@@ -378,6 +368,9 @@ export class SalesOrdersService {
     }
     if (filter.quotationVersionId !== undefined) {
       conditions.push(eq(salesOrders.quotationVersionId, filter.quotationVersionId));
+    }
+    if (filter.billingMode !== undefined) {
+      conditions.push(eq(salesOrders.billingMode, filter.billingMode));
     }
     return scoped(scope).where(salesOrders, and(...conditions));
   }
@@ -554,6 +547,8 @@ export class SalesOrdersService {
       kinds: acceptedKinds,
       documentIds: acceptedDocuments,
     } = await this.assertEvidenceReady(tx, scope, version.id);
+    const portalFiles = await readPortalEvidenceFiles(tx, scope, version.id);
+    const portalKinds = new Map(portalFiles.map((f) => [f.documentId, f.kind]));
     const documentIds = await this.evidenceDocuments(
       tx,
       scope,
@@ -561,6 +556,7 @@ export class SalesOrdersService {
       acceptedDocuments,
       live?.id ?? null,
       version.id,
+      [...portalKinds.keys()],
     );
 
     const now = this.clock();
@@ -572,6 +568,12 @@ export class SalesOrdersService {
       const planned = await planDraftOrder(tx, scope, this.settings, quotation, version);
       if (!planned.ok) {
         // Data the accepted version should always carry (no customer, no NPR snapshot) is a server error.
+        if (planned.refusal.code === 'recurrence_total_mismatch') {
+          throw new BadRequestException({
+            code: planned.refusal.code,
+            message: planned.refusal.message,
+          });
+        }
         if (planned.refusal.code !== 'invalid_payment_schedule') {
           throw new Error(`quotation version ${version.id}: ${planned.refusal.message}`);
         }
@@ -584,17 +586,30 @@ export class SalesOrdersService {
     await this.ledger.lockForMoneyCommand(tx, scope, [
       { rank: 'sales_order', ids: [orderId], table: salesOrders },
     ]);
+    // P7 C21: a recurring order is confirmed with the periods its dated lines come from.
+    if (version.billingMode === 'recurring') {
+      const [recurrenceRow] = await tx
+        .select({ id: salesOrderRecurrences.id })
+        .from(salesOrderRecurrences)
+        .where(
+          scoped(scope).where(
+            salesOrderRecurrences,
+            eq(salesOrderRecurrences.salesOrderId, orderId),
+          ),
+        );
+      if (recurrenceRow === undefined) throw recurrenceRequired();
+    }
 
     if (documentIds.length > 0) {
-      // The accepted evidence says which kinds exist, not which file is which: every file is filed under the first
-      // kind the policy asks for that the acceptance carries (else the first kind it carries).
+      // Each file the customer uploaded in the portal goes under the kind they chose (0890, C28); any other file under
+      // the first kind the policy asks for that the acceptance carries (else the first kind it carries).
       const kind = this.kindToFileUnder(policy, acceptedKinds);
       await tx.insert(salesOrderEvidence).values(
         documentIds.map((documentId) => ({
           tenantId: scope.tenantId,
           organizationId: scope.organizationId,
           salesOrderId: orderId,
-          evidenceKind: kind,
+          evidenceKind: portalKinds.get(documentId) ?? kind,
           documentId,
           createdBy: userId,
         })),
@@ -814,6 +829,12 @@ export class SalesOrdersService {
         `This schedule line is ${line.status}; only a planned line can be marked billable`,
       );
     }
+    if (line.trigger === 'time') {
+      throw conflict(
+        'invalid_transition',
+        'A time budget line is billed from approved hours, not marked by hand',
+      );
+    }
     if (line.trigger !== 'advance' && body.evidenceDocumentId === undefined) {
       throw unprocessable(
         'evidence_required',
@@ -963,7 +984,7 @@ export class SalesOrdersService {
       .where(
         scoped(scope).where(billingScheduleLines, eq(billingScheduleLines.salesOrderId, orderId)),
       );
-    const released = await this.deliveryState(tx, scope, orderId, order.status, schedule);
+    const released = await this.deliveryState(tx, scope, order, schedule);
     if (released !== null) {
       throw conflict(
         'delivery_already_released',
@@ -971,7 +992,9 @@ export class SalesOrdersService {
           ? 'The advance is paid, so this delivery is already released'
           : released.kind === 'no_advance'
             ? 'This order has no advance, so its delivery is not held'
-            : 'This delivery was already released',
+            : released.kind === 'credit_terms'
+              ? "The customer's credit terms release this delivery"
+              : 'This delivery was already released',
       );
     }
     // The threshold is read now, not from the page the caller loaded: a Founder's edit applies at once.
@@ -1128,6 +1151,7 @@ export class SalesOrdersService {
    * ones recorded with the acceptance that are still live. Distinct, in order. Mark billable takes what the order
    * filed, so a file uploaded as the evidence of another record is never filed here: named, it is 422; recorded with
    * the acceptance, it is left out. `orderId` is the order being confirmed, when it already exists as a draft.
+   * Files the customer uploaded in the portal for this version (0890) are kept too: they are this version's evidence.
    */
   private async evidenceDocuments(
     tx: DbTransaction,
@@ -1136,13 +1160,14 @@ export class SalesOrdersService {
     accepted: readonly string[],
     orderId: string | null,
     versionId: string,
+    portalOfVersion: readonly string[],
   ): Promise<string[]> {
     const namedIds = [...new Set(named)];
     // FU7: a file named at confirm is evidence uploaded to this quotation version through its evidence route (live,
     // not infected, bytes recorded). Any other file, of another version, record, entity or kind, is refused alike.
     for (const id of namedIds) await assertEvidenceDocument(tx, scope, id, versionId);
     const acceptedIds = [...new Set(accepted)].filter((id) => !namedIds.includes(id));
-    const live = await this.liveDocuments(tx, scope, acceptedIds, orderId);
+    const live = await this.liveDocuments(tx, scope, acceptedIds, orderId, portalOfVersion);
     // A file that passed the acceptance while still scanning may have been found infected since (TR-Q12e).
     await assertNotInfected(tx, scope, [...live]);
     return [...namedIds, ...acceptedIds.filter((id) => live.has(id))];
@@ -1154,6 +1179,7 @@ export class SalesOrdersService {
     scope: TxScope,
     ids: readonly string[],
     exceptForeignEvidenceOf?: string | null,
+    alsoEvidenceIds: readonly string[] = [],
   ): Promise<Set<string>> {
     if (ids.length === 0) return new Set();
     const rows = await tx
@@ -1171,7 +1197,8 @@ export class SalesOrdersService {
           (r) =>
             exceptForeignEvidenceOf === undefined ||
             r.ownerType !== EVIDENCE_OWNER_TYPE ||
-            r.ownerId === exceptForeignEvidenceOf,
+            r.ownerId === exceptForeignEvidenceOf ||
+            alsoEvidenceIds.includes(r.id),
         )
         .map((r) => r.id),
     );
@@ -1217,7 +1244,7 @@ export class SalesOrdersService {
       ...order,
       quotationOwnerUserId: await this.quotationOwnerOf(tx, scope, order.quotationId),
     };
-    const deliveryRelease = await this.deliveryState(tx, scope, order.id, order.status, schedule);
+    const deliveryRelease = await this.deliveryState(tx, scope, order, schedule);
     // The same checks, in the same order, as `recordRelease`: the permission, then the money rule. The threshold
     // is read only for a caller with the permission on a held order, so most detail reads skip it.
     let releaseDeliveryBlockedBy: ReleaseBlocker | null = null;
@@ -1249,12 +1276,22 @@ export class SalesOrdersService {
       order.status === 'confirmed' &&
       deliveryRelease === null &&
       releaseDeliveryBlockedBy === null;
+    const recurrence =
+      order.billingMode === 'recurring' && this.recurrence !== undefined
+        ? await this.recurrence.dtoOf(tx, scope, order.id)
+        : null;
+    const mayEnd =
+      staff &&
+      order.status === 'confirmed' &&
+      recurrence?.status === 'active' &&
+      canOnOrder(principal, 'sales_order.confirm', owners).allowed;
     return {
       order: {
         id: order.id,
         number: order.number,
         fiscalYear: order.fiscalYear,
         supplyType: order.supplyType,
+        billingMode: order.billingMode,
         customerId: order.customerPartyId ?? '',
         quotationId: order.quotationId,
         quotationVersionId: order.quotationVersionId,
@@ -1282,8 +1319,7 @@ export class SalesOrdersService {
       },
       lines: lines.map((l) => ({
         lineNo: l.lineNo,
-        // sales_order_lines keeps no catalogue reference (0020), so the DTO's nullable field is always null.
-        catalogItemId: null,
+        catalogItemId: l.catalogItemId,
         description: l.description,
         kind: l.supplyKind,
         hsCode: l.hsCode,
@@ -1315,7 +1351,11 @@ export class SalesOrdersService {
       deliveryReleased: deliveryRelease !== null,
       deliveryRelease,
       draft,
+      timeBudget: order.billingMode === 'time_material' ? timeBudgetOf(schedule) : null,
+      recurrence,
       can: {
+        endRecurrence: mayEnd,
+        renewRecurrence: mayEnd && recurrence?.renewalMode !== 'none',
         confirm:
           staff &&
           draft !== null &&
@@ -1372,88 +1412,22 @@ export class SalesOrdersService {
    * How the order's delivery is released, or null while it is held: a release row (F1-Q32) first, since it is
    * the record of who let it go before the advance was paid, else a confirmed order with no advance to wait for, else a paid
    * advance (plan A14). An order with no advance line is never held: there is nothing for the hold to wait on.
+   * The rule lives in delivery-gate.ts (P7 C27), which Supply's dispatch calls too.
    */
   private async deliveryState(
     tx: DbTransaction,
     scope: TxScope,
-    orderId: string,
-    status: SalesOrderStatus,
+    order: Pick<OrderRow, 'id' | 'status' | 'customerPartyId' | 'creditDays'>,
     schedule: readonly LineRow[],
   ): Promise<SalesOrderDeliveryRelease | null> {
-    const [release] = await tx
-      .select({
-        releasedAt: salesOrderDeliveryReleases.releasedAt,
-        reason: salesOrderDeliveryReleases.reason,
-        releasedByName: users.displayName,
-      })
-      .from(salesOrderDeliveryReleases)
-      .leftJoin(
-        users,
-        and(
-          eq(users.tenantId, salesOrderDeliveryReleases.tenantId),
-          eq(users.id, salesOrderDeliveryReleases.releasedByUserId),
-        ),
-      )
-      .where(
-        scoped(scope).where(
-          salesOrderDeliveryReleases,
-          eq(salesOrderDeliveryReleases.salesOrderId, orderId),
-        ),
-      )
-      .limit(1);
-    if (release !== undefined) {
-      return {
-        kind: 'override',
-        releasedAt: iso(release.releasedAt),
-        releasedByName: release.releasedByName,
-        reason: release.reason,
-      };
-    }
-    // A draft or cancelled order has no delivery to release, so it is not "released" either.
-    const open = status === 'confirmed' || status === 'completed';
-    if (open && !schedule.some((l) => l.trigger === 'advance' && l.status !== 'cancelled')) {
-      return { kind: 'no_advance', releasedAt: null, releasedByName: null, reason: null };
-    }
-    return (await this.advancePaid(tx, scope, schedule))
-      ? { kind: 'advance_paid', releasedAt: null, releasedByName: null, reason: null }
-      : null;
-  }
-
-  /**
-   * Plan A14: the order's advance invoice has an open amount of 0. False while there is no advance line, a
-   * line without an issued invoice, or an invoice with no open item yet. The open amount comes from the ledger
-   * (never stored: A8).
-   */
-  private async advancePaid(
-    tx: DbTransaction,
-    scope: TxScope,
-    schedule: readonly LineRow[],
-  ): Promise<boolean> {
-    const advance = schedule.filter((l) => l.trigger === 'advance' && l.status !== 'cancelled');
-    if (advance.length === 0) return false;
-    const invoiceIds: string[] = [];
-    for (const line of advance) {
-      if (line.status !== 'invoiced' || line.invoiceId === null) return false;
-      invoiceIds.push(line.invoiceId);
-    }
-    const items = await tx
-      .select({ id: openItems.id })
-      .from(openItems)
-      .where(
-        scoped(scope).where(
-          openItems,
-          and(eq(openItems.sourceType, 'tax_invoice'), inArray(openItems.sourceId, invoiceIds)),
-        ),
-      );
-    if (items.length !== invoiceIds.length) return false;
-    const open = await this.ledger.openAmounts(
-      tx,
-      scope,
-      items.map((i) => i.id),
-    );
-    return items.every((i) => {
-      const amount = open.get(i.id);
-      return amount !== undefined && new Dec(amount).isZero();
-    });
+    const state = await deliveryReleaseOf(tx, scope, this.ledger, order, schedule);
+    return state === null
+      ? null
+      : {
+          kind: state.kind,
+          releasedAt: state.releasedAt,
+          releasedByName: state.releasedByName,
+          reason: state.reason,
+        };
   }
 }

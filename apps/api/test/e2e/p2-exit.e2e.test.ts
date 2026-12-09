@@ -54,7 +54,7 @@ import {
   type PersonaKey,
   type PortalLogin,
 } from './support/fixtures';
-import { startWorker, type TestWorker } from './support/worker';
+import { inEveryTenant, startWorker, type TestWorker } from './support/worker';
 
 const e2e = inject('e2e');
 
@@ -515,8 +515,13 @@ describe('P2 exit: lead to won over HTTP', () => {
     // may claim the version first (this sweep then finds nothing); either way the poll below waits for the
     // result. A failed render is retried only after FAILED_RETRY_MS (5 min), far past the poll, so a failure
     // from either run stops the test at once, naming the kind or the state, instead of timing out.
-    const swept = await worker.app.get(QuotationRenderSweeper).sweep();
-    expect(swept.failures, JSON.stringify(swept)).toEqual([]);
+    const swept = await inEveryTenant(worker.app, (tenantId) =>
+      worker.app.get(QuotationRenderSweeper).sweep(tenantId),
+    );
+    expect(
+      swept.flatMap((s) => s.failures),
+      JSON.stringify(swept),
+    ).toEqual([]);
     const clean = await pollUntil(
       'the rendered quotation PDF to scan clean',
       async () => {

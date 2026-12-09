@@ -7,7 +7,7 @@
 // compares their names. All eight tables are entity-owned: a FK into another entity-owned table is
 // (tenant_id, organization_id, x), a FK into a tenant-level table (users, tax_codes) is (tenant_id, x).
 // Not modelled here: the trigger purchase_request_lines_guard (it freezes the lines once the request leaves draft or
-// returned). purchase_requests.project_id has no FK (no project table yet).
+// returned). purchase_requests.project_id: the project is a real project of the same entity (migration 0701).
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -31,6 +31,7 @@ import { costCenters } from './cost-centers.js';
 import { documents } from './documents.js';
 import { departments, users } from './identity.js';
 import { appSchema, organizations, tenants } from './platform.js';
+import { projects } from './projects.js';
 import { taxCodes } from './quotations.js';
 import { vendorAccounts } from './vendors.js';
 
@@ -96,7 +97,7 @@ export const purchaseRequests = appSchema.table(
     requiredBy: date('required_by', { mode: 'string' }).notNull(),
     deliveryLocation: text('delivery_location'),
     budgetCode: text('budget_code').notNull(),
-    /** No FK: there is no project table yet. */
+    /** A project of the same entity (purchase_requests_project_fk, migration 0701). */
     projectId: uuid('project_id'),
     currency: char('currency', { length: 3 }).notNull().default('NPR'),
     /** The sum of the lines' `estimatedAmount` (the service sums; a CHECK cannot). */
@@ -127,6 +128,11 @@ export const purchaseRequests = appSchema.table(
       name: 'purchase_requests_department_fk',
       columns: [t.tenantId, t.organizationId, t.departmentId],
       foreignColumns: [departments.tenantId, departments.organizationId, departments.id],
+    }),
+    foreignKey({
+      name: 'purchase_requests_project_fk',
+      columns: [t.tenantId, t.organizationId, t.projectId],
+      foreignColumns: [projects.tenantId, projects.organizationId, projects.id],
     }),
     foreignKey({
       name: 'purchase_requests_cost_center_fk',
@@ -260,6 +266,12 @@ export const rfqs = appSchema.table(
     /** AD13: required by the service when fewer quotes than `procurement.min_quotes` were received. */
     fewerThanThreeReason: text('fewer_than_three_reason'),
     recommendationRationale: text('recommendation_rationale'),
+    /** S06: the quote minimum applied to the recommendation (1 when the three-quote exemption applied). */
+    minQuotesApplied: integer('min_quotes_applied'),
+    /** S06: the exemption amount in force when it let fewer quotations through; null otherwise. */
+    quoteExemptionNpr: money('quote_exemption_npr'),
+    /** S06 (US-404 (2)): why this vendor was chosen for an emergency purchase request. */
+    emergencyVendorRationale: text('emergency_vendor_rationale'),
     commitmentApprovalRequestId: uuid('commitment_approval_request_id'),
     createdBy: uuid('created_by').notNull(),
     version: integer('version').notNull().default(1),
@@ -324,6 +336,18 @@ export const rfqs = appSchema.table(
       sql`${t.status} <> 'recommended' OR (${t.recommendedQuotationId} IS NOT NULL AND ${t.recommendationRationale} IS NOT NULL)`,
     ),
     check('rfqs_version_check', sql`${t.version} >= 1`),
+    check(
+      'rfqs_min_quotes_applied_check',
+      sql`${t.minQuotesApplied} IS NULL OR ${t.minQuotesApplied} >= 0`,
+    ),
+    check(
+      'rfqs_quote_exemption_npr_check',
+      sql`${t.quoteExemptionNpr} IS NULL OR ${t.quoteExemptionNpr} >= 0`,
+    ),
+    check(
+      'rfqs_emergency_vendor_rationale_check',
+      sql`${t.emergencyVendorRationale} IS NULL OR (btrim(${t.emergencyVendorRationale}) <> '' AND length(${t.emergencyVendorRationale}) <= 2000)`,
+    ),
   ],
 );
 
@@ -382,8 +406,10 @@ export const rfqVendors = appSchema.table(
 // ---------------------------------------------------------------------------------------------------------------
 
 /**
- * A quotation of an invited vendor, one per vendor per RFQ. `purchaseRequestId` must be the RFQ's own (the FK
- * to rfqs runs through it). `totalNpr` is the NPR snapshot of `total` at `fxRate`.
+ * A quotation of an invited vendor. A revision is a new row (revision_no + 1); the row it replaces gets
+ * superseded_by_id and stays read-only. One live row (superseded_by_id null) per vendor per RFQ (migration 0726).
+ * purchaseRequestId must be the RFQ's own (the FK to rfqs runs through it). totalNpr is the NPR snapshot of total
+ * at fxRate.
  */
 export const vendorQuotations = appSchema.table(
   'vendor_quotations',
@@ -412,6 +438,10 @@ export const vendorQuotations = appSchema.table(
     /** The vendor's quotation file: a kernel document of the same entity. */
     documentId: uuid('document_id').notNull(),
     recordedBy: uuid('recorded_by').notNull(),
+    /** 1 for the first quotation of the vendor on the RFQ, +1 for each revision (migration 0726). */
+    revisionNo: integer('revision_no').notNull().default(1),
+    /** The revision that replaced this one; null while this row is the live one. */
+    supersededById: uuid('superseded_by_id'),
     version: integer('version').notNull().default(1),
     ...timestamps,
   },
@@ -436,12 +466,22 @@ export const vendorQuotations = appSchema.table(
       t.vendorId,
       t.id,
     ),
-    unique('vendor_quotations_tenant_org_rfq_vendor_unique').on(
+    unique('vendor_quotations_tenant_org_rfq_vendor_revision_unique').on(
       t.tenantId,
       t.organizationId,
       t.rfqId,
       t.vendorId,
+      t.revisionNo,
     ),
+    // One live quotation per vendor per RFQ; PostgreSQL has no partial unique constraint, so this is an index.
+    uniqueIndex('vendor_quotations_tenant_org_rfq_vendor_live_unique')
+      .on(t.tenantId, t.organizationId, t.rfqId, t.vendorId)
+      .where(sql`${t.supersededById} IS NULL`),
+    foreignKey({
+      name: 'vendor_quotations_superseded_by_fk',
+      columns: [t.tenantId, t.organizationId, t.rfqId, t.supersededById],
+      foreignColumns: [t.tenantId, t.organizationId, t.rfqId, t.id],
+    }),
     foreignKey({
       name: 'vendor_quotations_tenant_org_fk',
       columns: [t.tenantId, t.organizationId],
@@ -490,6 +530,7 @@ export const vendorQuotations = appSchema.table(
     ),
     check('vendor_quotations_delivery_days_check', sql`${t.deliveryDays} >= 0`),
     check('vendor_quotations_version_check', sql`${t.version} >= 1`),
+    check('vendor_quotations_revision_no_check', sql`${t.revisionNo} >= 1`),
   ],
 );
 

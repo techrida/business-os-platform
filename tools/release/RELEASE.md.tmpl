@@ -3,6 +3,7 @@
 - Source commit: `{{commit}}`
 - Date (UTC, commit date): {{date}}
 - Previous release: {{prev_tag}}
+- Security checklist (OWASP ASVS Level 2): not filled <!-- Release author: before you tag {{tag}}, make docs/platform/asvs/asvs-{{tag}}.md in the project knowledge base as its README.md says. When no row says fail, replace "not filled" with "filled, no open fail item". Never tag a release whose notes still say "not filled". -->
 
 ## Requirements
 
@@ -169,6 +170,12 @@ Not yet run end to end on a real server. `compose/compose.prod.yaml` (header, "F
    $DC --profile core --profile app run --rm migrate
    ```
 
+   Then give the read-only role `bos_system` its lookup grants (sign-in reads through it). Safe to run again; expected last line `provision-system-role: role bos_system is ready`:
+
+   ```sh
+   bash postgres/provision-system-role.sh
+   ```
+
 6. Bootstrap, run 1. Add `BOS_FIRST_ADMIN_EMAIL`, `BOS_FIRST_ADMIN_GIVEN_NAME` and `BOS_FIRST_ADMIN_FAMILY_NAME` to the env file first. Give the first admin's password on stdin (or as `BOS_FIRST_ADMIN_PASSWORD` in the env file), never on the command line:
 
    ```sh
@@ -273,8 +280,8 @@ Same-host rebuild only. Use stopped services, empty recovery volumes for the dat
      rm -f "$restore/var/lib/bos/runtime/caddy-root.crt"
      cp -a "$restore/var/lib/bos/runtime/." /var/lib/bos/runtime/
      $DC --profile core --profile app --profile files --profile tools pull
-     $DC --profile core run --rm --no-deps -T --user 0 --entrypoint sh -v zitadel-bootstrap:/restore zitadel-login \
-       -c 'umask 077 && cat > /restore/login-client.pat && chown 1001:1001 /restore/login-client.pat && chmod 0600 /restore/login-client.pat' \
+     $DC --profile core run --rm --no-deps -T --user 0 --cap-add CHOWN --entrypoint sh -v zitadel-bootstrap:/restore zitadel-login \
+       -c 'umask 077 && cat > /restore/login-client.pat && chmod 0600 /restore/login-client.pat && chown 1001:1001 /restore/login-client.pat' \
        < "$restore/zitadel-bootstrap/login-client.pat"
    )
    ```
@@ -374,10 +381,11 @@ Not yet run on a real server. Run every step from the new bundle's directory. Ke
    )
    ```
 
-4. Deploy. migrate runs first, as a dependency of api and worker:
+4. Deploy. migrate runs first, as a dependency of api and worker. First re-apply the `bos_system` role and grants (an env file made before the role existed needs `BOS_DB_SYSTEM_PASSWORD`: run `scripts/make-prod-env.sh` again, it adds only missing keys):
 
    ```sh
-   $DC --profile core --profile app --profile files up -d --wait
+   bash postgres/provision-system-role.sh && \
+     $DC --profile core --profile app --profile files up -d --wait
    ```
 
 5. If this release changes the ZITADEL image ("Images" below): the notification texts bootstrap-prod stored are those of the ZITADEL version it ran against, and a language the new version adds has none, so its emails log their codes. "Manual steps" below says whether this release's ZITADEL version needs new texts. Run the notification-text procedure in "Known gaps" once if it says so, or if it does not say. Whatever the image, an install finalized before bootstrap-prod set the texts needs that procedure once.

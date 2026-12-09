@@ -9,8 +9,8 @@ import type { CoreConfig } from '../config/config';
 import type { Db } from '../db/db.module';
 import type { DbTransaction } from '../db/tx';
 import { OUTBOX_DRAIN_JOB, OUTBOX_QUEUE } from './notify.constants';
-import { NotifyService } from './notify.service';
-import type { EmailTemplate } from './templates';
+import { NotifyService, type OutboxEmailTemplate } from './notify.service';
+import { EmailTemplateError, type EmailTemplate } from './templates';
 
 function serviceWith(queue: { add: ReturnType<typeof vi.fn> }): NotifyService {
   return new NotifyService(
@@ -87,6 +87,13 @@ describe('NotifyService.nudge', () => {
   });
 });
 
+/** An insert result that can be awaited as is or read back with `.returning()` (X-C17 reads the bell row's id). */
+function withReturning() {
+  return Object.assign(Promise.resolve(), {
+    returning: () => Promise.resolve([{ id: 'notification-1' }]),
+  });
+}
+
 describe('NotifyService.notifyUser email links', () => {
   /** A transaction that answers the scope query and records what the outbox insert receives. */
   function fakeTx() {
@@ -102,7 +109,8 @@ describe('NotifyService.notifyUser email links', () => {
         return {
           values: (row: Record<string, unknown>) => {
             if (isOutbox) outboxRows.push(row);
-            return { onConflictDoNothing: () => Promise.resolve() };
+            // The bell insert reads back the new row's id (X-C17: only a new row announces a badge change).
+            return { onConflictDoNothing: () => withReturning() };
           },
         };
       }),
@@ -118,7 +126,7 @@ describe('NotifyService.notifyUser email links', () => {
       { add: vi.fn() } as unknown as Queue,
     );
 
-  const input = (template: EmailTemplate, linkPath: string) => ({
+  const input = (template: OutboxEmailTemplate, linkPath: string) => ({
     userId: 'user-1',
     title: 't',
     body: 'b',
@@ -226,6 +234,79 @@ describe('NotifyService.notifyEmail (an address that is not a user, such as a cu
         dedupeKey: 'quotation.sent:v-1',
       }),
     ).rejects.toThrow(/PORTAL_PUBLIC_URL/);
+    expect(inserts).toHaveLength(0);
+  });
+});
+
+describe('NotifyService: the signing code never reaches the outbox (C00, LEAD-RULINGS D)', () => {
+  /** A transaction that answers the scope query and counts every insert. */
+  function fakeTx() {
+    const inserts: unknown[] = [];
+    const tx = {
+      execute: vi
+        .fn()
+        .mockResolvedValue({ rows: [{ tenant_id: 'tenant-1', organization_id: 'org-1' }] }),
+      insert: vi.fn((table: unknown) => {
+        inserts.push(table);
+        return {
+          values: () => ({ onConflictDoNothing: () => withReturning() }),
+        };
+      }),
+    };
+    return { tx: tx as unknown as DbTransaction, inserts };
+  }
+
+  const notifier = (): NotifyService =>
+    new NotifyService(
+      {} as Db,
+      {
+        WORKSPACE_PUBLIC_URL: 'https://app.example.com',
+        PORTAL_PUBLIC_URL: 'https://portal.example.com',
+      } as CoreConfig,
+      { emailOf: vi.fn().mockResolvedValue('signer@acme.example') } as unknown as UserDirectory,
+      { add: vi.fn() } as unknown as Queue,
+    );
+
+  /** An untyped or cast caller: the type below refuses the literal, the runtime guard still has to stop it. */
+  const SIGNING_CODE = 'contract.signing_code' as EmailTemplate as OutboxEmailTemplate;
+  const vars = {
+    contractNumber: 'CON-1',
+    code: '482913',
+    validMinutes: '10',
+    linkPath: '/contracts/c-1',
+  };
+
+  it('the outbox template type leaves the signing code out', () => {
+    // @ts-expect-error the signing code is not an outbox template
+    const template: OutboxEmailTemplate = 'contract.signing_code';
+    expect(template).toBe('contract.signing_code');
+  });
+
+  it('notifyUser refuses contract.signing_code and writes nothing', async () => {
+    const { tx, inserts } = fakeTx();
+    await expect(
+      notifier().notifyUser(tx, {
+        userId: 'user-1',
+        title: 't',
+        body: 'b',
+        link: '/contracts/c-1',
+        email: { template: SIGNING_CODE, vars },
+        dedupeKey: 'evt:1',
+      }),
+    ).rejects.toThrow(EmailTemplateError);
+    expect(inserts).toHaveLength(0);
+  });
+
+  it('notifyEmail refuses contract.signing_code and writes nothing', async () => {
+    const { tx, inserts } = fakeTx();
+    await expect(
+      notifier().notifyEmail(tx, {
+        toEmail: 'signer@acme.example',
+        template: SIGNING_CODE,
+        data: vars,
+        dedupeKey: 'contract.signing_code:1',
+      }),
+    ).rejects.toThrow(EmailTemplateError);
     expect(inserts).toHaveLength(0);
   });
 });

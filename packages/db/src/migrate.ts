@@ -4,6 +4,7 @@
 //
 // Safe to run any number of times: Drizzle records what it applied in drizzle.__drizzle_migrations and only
 // applies files whose content hashes are not recorded, including older phase additions.
+// Then runs the index files of packages/db/migrations-concurrent outside any transaction (migrate-concurrent.ts).
 import { realpathSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -11,6 +12,12 @@ import { readMigrationFiles } from 'drizzle-orm/migrator';
 import { z } from 'zod';
 
 import { createDb } from './client.js';
+import { concurrentFolderFor, runConcurrentIndexes } from './migrate-concurrent.js';
+import {
+  type SystemRoleProbeResult,
+  pendingTenantPolicyMigrations,
+  probeSystemRole,
+} from './system-role.js';
 
 /**
  * `../migrations` is correct from both src/migrate.ts and dist/migrate.js, because src and dist are
@@ -18,10 +25,24 @@ import { createDb } from './client.js';
  */
 export const MIGRATIONS_FOLDER = fileURLToPath(new URL('../migrations', import.meta.url));
 
+/** How long a statement of the migration transaction may wait for a lock: 30 s, then SQLSTATE 55P03. */
+export const MIGRATION_LOCK_TIMEOUT_MS = 30_000;
+
+export interface RunMigrationsOptions {
+  /** Lock wait limit for the whole migration transaction, the wait for the runner's own advisory lock included. */
+  lockTimeoutMs?: number;
+  /**
+   * The concurrent index folder (`packages/db/migrations-concurrent/`), run after the main transaction commits. Null
+   * runs none. Default: the real folder when `migrationsFolder` is the real one, else none.
+   */
+  concurrentFolder?: string | null;
+}
+
 /** Connects as the given role (it must be able to create schemas: bos_owner) and applies pending migrations. */
 export async function runMigrations(
   connectionString: string,
   migrationsFolder = MIGRATIONS_FOLDER,
+  options: RunMigrationsOptions = {},
 ): Promise<void> {
   const { pool, close } = createDb(connectionString, { max: 1 });
   try {
@@ -29,6 +50,10 @@ export async function runMigrations(
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      // A lock wait ends in 55P03 instead of freezing the upgrade. Set before the advisory lock, so a second runner gives up too.
+      await client.query("SELECT set_config('lock_timeout', $1, true)", [
+        `${options.lockTimeoutMs ?? MIGRATION_LOCK_TIMEOUT_MS}ms`,
+      ]);
       // Serialize all phase runners before reading the shared ledger.
       await client.query("SELECT pg_advisory_xact_lock(hashtext('bos:migrations'))");
       await client.query('CREATE SCHEMA IF NOT EXISTS drizzle');
@@ -63,9 +88,48 @@ export async function runMigrations(
     } finally {
       client.release();
     }
+    // Only after COMMIT: PostgreSQL refuses CREATE INDEX CONCURRENTLY inside a transaction block. The pool's one
+    // connection was released above, so the lane gets it.
+    const laneFolder = concurrentFolderFor(migrationsFolder, options.concurrentFolder);
+    if (laneFolder !== null) {
+      await runConcurrentIndexes(
+        pool,
+        laneFolder,
+        options.lockTimeoutMs ?? MIGRATION_LOCK_TIMEOUT_MS,
+      );
+    }
   } finally {
     await close();
   }
+}
+
+/**
+ * Before a tenant-policy migration, proves the bos_system role: once a policy is on, the cross-tenant lookups only
+ * work through that role. Nothing is applied when this refuses.
+ */
+export async function probeBeforeMigrate(
+  ownerUrl: string,
+  systemUrl: string | undefined,
+  migrationsFolder?: string,
+): Promise<
+  | { ok: true }
+  | {
+      ok: false;
+      reason: string;
+      failures: SystemRoleProbeResult['failures'];
+      pending: readonly string[];
+    }
+> {
+  const pending = await pendingTenantPolicyMigrations(ownerUrl, migrationsFolder);
+  if (pending.length === 0) return { ok: true };
+  if (!systemUrl) {
+    return { ok: false, reason: 'DATABASE_SYSTEM_URL is not set', failures: [], pending };
+  }
+  const probe = await probeSystemRole(systemUrl, ownerUrl);
+  if (!probe.ok) {
+    return { ok: false, reason: 'a check failed', failures: probe.failures, pending };
+  }
+  return { ok: true };
 }
 
 async function main(): Promise<void> {
@@ -77,6 +141,28 @@ async function main(): Promise<void> {
     return;
   }
   try {
+    const probe = await probeBeforeMigrate(
+      env.data.DATABASE_MIGRATE_URL,
+      process.env['DATABASE_SYSTEM_URL'],
+    );
+    if (!probe.ok) {
+      // Check names and fixed details only, never a connection string.
+      const { pending } = probe;
+      console.error(
+        JSON.stringify(
+          probe.failures.length === 0
+            ? { level: 'error', msg: 'system role probe failed', reason: probe.reason, pending }
+            : {
+                level: 'error',
+                msg: 'system role probe failed',
+                failures: probe.failures,
+                pending,
+              },
+        ),
+      );
+      process.exitCode = 1;
+      return;
+    }
     await runMigrations(env.data.DATABASE_MIGRATE_URL);
     console.log(JSON.stringify({ level: 'info', msg: 'migrations applied' }));
   } catch (error) {

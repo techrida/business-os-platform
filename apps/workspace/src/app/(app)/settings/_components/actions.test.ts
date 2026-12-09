@@ -32,6 +32,12 @@ vi.mock('@/lib/api-admin', () => ({
 
 const { resetSettingAction, saveSettingsPageAction } = await import('./actions');
 
+/** A 50/50 billing schedule, the same for every sale kind. */
+const HALF = [
+  { label: 'Advance', percent: '50', trigger: 'advance' as const },
+  { label: 'Delivery', percent: '50', trigger: 'delivery' as const },
+];
+
 const session = (roles: string[], orgKind: Session['orgKind'] = 'staff'): Session =>
   ({ accessToken: 't', orgKind, roles }) as Session;
 
@@ -103,14 +109,8 @@ describe('saveSettingsPageAction', () => {
         expectedVersion: 5,
       },
       {
-        key: 'sales.default_schedule',
-        value: {
-          kind: 'schedule',
-          rows: [
-            { label: 'Advance', percent: '50', trigger: 'advance' },
-            { label: 'Delivery', percent: '50', trigger: 'delivery' },
-          ],
-        },
+        key: 'sales.default_schedule_by_kind',
+        value: { kind: 'scheduleByKind', rows: { goods: HALF, service: HALF, mixed: HALF } },
         expectedVersion: null,
       },
     ]);
@@ -120,11 +120,8 @@ describe('saveSettingsPageAction', () => {
     expect(putSetting).toHaveBeenNthCalledWith(
       2,
       founder,
-      'sales.default_schedule',
-      [
-        { label: 'Advance', percent: '50', trigger: 'advance' },
-        { label: 'Delivery', percent: '50', trigger: 'delivery' },
-      ],
+      'sales.default_schedule_by_kind',
+      { goods: HALF, service: HALF, mixed: HALF },
       null,
     );
     expect(result.saved).toEqual([
@@ -134,14 +131,8 @@ describe('saveSettingsPageAction', () => {
         version: 6,
       },
       {
-        key: 'sales.default_schedule',
-        value: {
-          kind: 'schedule',
-          rows: [
-            { label: 'Advance', percent: '50', trigger: 'advance' },
-            { label: 'Delivery', percent: '50', trigger: 'delivery' },
-          ],
-        },
+        key: 'sales.default_schedule_by_kind',
+        value: { kind: 'scheduleByKind', rows: { goods: HALF, service: HALF, mixed: HALF } },
         version: 1,
       },
     ]);
@@ -280,11 +271,11 @@ describe('resetSettingAction', () => {
   it('writes the whole default of an object and of a list setting', async () => {
     getSession.mockResolvedValue(session(['founder']));
     await resetSettingAction('workflows', 'approvals.sla_defaults', 1);
-    await resetSettingAction('sales', 'sales.default_schedule', 1);
+    await resetSettingAction('sales', 'sales.default_schedule_by_kind', 1);
     await resetSettingAction('currencies', 'currency.enabled', 1);
     expect(putSetting.mock.calls.map(([, key, value]) => [key, value])).toEqual([
       ['approvals.sla_defaults', SETTING_DEFAULTS['approvals.sla_defaults']],
-      ['sales.default_schedule', SETTING_DEFAULTS['sales.default_schedule']],
+      ['sales.default_schedule_by_kind', SETTING_DEFAULTS['sales.default_schedule_by_kind']],
       ['currency.enabled', SETTING_DEFAULTS['currency.enabled']],
     ]);
   });

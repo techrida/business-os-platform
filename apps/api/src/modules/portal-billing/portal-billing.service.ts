@@ -22,6 +22,7 @@ import {
   type DocumentFormatSnapshot,
   type DocumentVersionDto,
   type InvoiceSettlement,
+  type InvoiceTimeAnnexRow,
   type PortalInvoiceListItem,
   type SignedLinkDto,
 } from '@bos/contracts';
@@ -48,10 +49,11 @@ import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
 
 import type { Principal } from '../../platform/authz/principal';
 import { DB, type Db } from '../../platform/db/db.module';
-import type { TxScope } from '../../platform/db/tx';
+import { READ_ONLY, systemActor, withTx, type TxScope } from '../../platform/db/tx';
 import { DocumentsService } from '../../platform/documents/documents.service';
 import { SettingsService } from '../../platform/settings/settings.service';
 import { firstPrintFormat } from '../invoices/invoice-mapping';
+import { timeAnnexOf } from '../invoices/time-drafting/time-annex';
 import { INVOICE_OWNER_TYPE } from '../invoices/invoice-owner.policy';
 import { renderGivenUp } from '../invoices/render/render-failures';
 import {
@@ -61,6 +63,7 @@ import {
 } from '../invoices/render/render-state';
 import { assertCustomerCaller, PortalCaller } from '../portal/portal.caller';
 import { exactMatch } from '../../platform/list';
+import { readOpenHoldInvoiceIds } from '../receivables/holds/open-holds';
 import { kathmanduDay, settlementRow } from '../receivables/receivables.rules';
 
 /** Injection token for a test clock; production falls back to the system time. */
@@ -207,6 +210,9 @@ export interface CustomerInvoiceExtras {
   sellerContact: SellerContact | null;
   /** The PDF could not be prepared (renderStateOf is `failed`). False when left out. */
   renderFailed?: boolean;
+  /** The invoice has an open hold (C24). False when left out. */
+  underReview?: boolean;
+  timeAnnex?: readonly InvoiceTimeAnnexRow[];
 }
 
 /** The invoice PDF as generatedPdfState sees it, and the customer `file` of its clean original (null otherwise). */
@@ -263,9 +269,11 @@ export function toCustomerInvoiceView(
       tax: t.tax,
     })),
     file,
+    ...(extras.timeAnnex?.length ? { timeAnnex: extras.timeAnnex } : {}),
     ...(extras.renderFailed === true ? { renderFailed: true } : {}),
     format: extras.format,
     sellerContact: extras.sellerContact,
+    underReview: extras.underReview === true,
   });
 }
 
@@ -310,6 +318,10 @@ export class PortalBillingService {
               page.map((r) => r.id),
             ),
           );
+    const held = await this.underReviewIds(
+      p,
+      rows.map((r) => r.invoiceId),
+    );
     const items = rows.map((r) =>
       PortalInvoiceListItemSchema.parse({
         id: r.invoiceId,
@@ -320,6 +332,7 @@ export class PortalBillingService {
         currency: r.currency,
         total: r.invoiceTotal,
         openAmount: toPortalSettlement(r, today).openAmount,
+        underReview: held.has(r.invoiceId),
       }),
     );
     return { rows: items, total };
@@ -358,10 +371,21 @@ export class PortalBillingService {
       )
       .limit(1);
     const sellerContact = toSellerContact(await this.settings.get(scopeOf(p), 'entity.profile'));
+    const held = await this.underReviewIds(p, [invoice.id]);
+    const scope = scopeOf(p);
+    const timeAnnex = await withTx(
+      this.db,
+      scope,
+      systemActor('portal-time-annex-read'),
+      (tx) => timeAnnexOf(tx, scope, invoice.id, true),
+      READ_ONLY,
+    );
     return toCustomerInvoiceView(invoice, lines, taxSummary, pdf.file, {
+      timeAnnex,
       format: firstPrintFormat(original),
       sellerContact,
       renderFailed: renderStateOf(pdf.state) === 'failed',
+      underReview: held.has(invoice.id),
     });
   }
 
@@ -413,6 +437,22 @@ export class PortalBillingService {
   }
 
   /**
+   * The ids of these invoices that have an open hold. invoice_holds has the tenant row rule from day one, so it is read
+   * inside a READ_ONLY transaction that sets the tenant; a plain this.db read would see no rows.
+   */
+  private async underReviewIds(p: Principal, invoiceIds: readonly string[]): Promise<Set<string>> {
+    if (invoiceIds.length === 0) return new Set();
+    const scope = scopeOf(p);
+    return withTx(
+      this.db,
+      scope,
+      systemActor('portal-invoice-read'),
+      (tx) => readOpenHoldInvoiceIds(tx, scope, invoiceIds),
+      READ_ONLY,
+    );
+  }
+
+  /**
    * The PDF of a visible invoice, read the way InvoiceDocumentService.link reads it (no permission check: this module
    * authorized the caller already). Every upload of every live document, oldest document first and newest upload first
    * within it, plus the given-up flag; the file data is the clean upload generatedPdfState picked.
@@ -420,6 +460,8 @@ export class PortalBillingService {
   private async invoicePdf(p: Principal, invoiceId: string): Promise<CustomerPdf> {
     const scope = scopeOf(p);
     const { uploads, givenUp } = await this.db.transaction(async (tx) => {
+      // A raw transaction skips the tenant pool: set the tenant, or the policy on documents hides every upload.
+      await tx.execute(sql`SELECT set_config('bos.tenant_id', ${scope.tenantId}, true)`);
       const rows = await tx
         .select({
           documentId: documents.id,

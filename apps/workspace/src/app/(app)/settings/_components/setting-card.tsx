@@ -6,12 +6,12 @@ import {
   ROLE_KEYS,
   type Currency,
   type RoleKey,
-  type ScheduleTrigger,
+  type ScheduleLineInput,
 } from '@bos/contracts';
 import { useId, useRef, useState, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { Field, Input, Select, type FieldControlProps } from '@/components/ui/field';
+import { Field, Input, Select, Textarea, type FieldControlProps } from '@/components/ui/field';
 import { Icon } from '@/components/ui/icon';
 import { MemberPicker } from '@/components/ui/member-picker';
 import { DecimalInput, PercentInput } from '@/components/ui/number-input';
@@ -20,6 +20,8 @@ import type { SettingsSectionId } from '@/lib/settings-nav';
 
 import { roleLabel } from '../users/role-checkboxes';
 import {
+  SCHEDULE_KIND_LABEL,
+  SCHEDULE_KINDS,
   TRIGGER_OPTIONS,
   scheduleSummary,
   type FieldSpec,
@@ -200,7 +202,10 @@ function SettingCardPanel({
         {fields.map((spec) => {
           const state = form.getFieldState(spec);
           const isGroup =
-            spec.kind === 'currencies' || spec.kind === 'schedule' || spec.kind === 'sla';
+            spec.kind === 'currencies' ||
+            spec.kind === 'schedule' ||
+            spec.kind === 'sla' ||
+            spec.kind === 'scheduleByKind';
           // A locked field offers no Reset to default either: it would stage a change the save then refuses.
           const locked = spec.writable === false;
           const actionCount = locked ? 0 : (state.dirty ? 1 : 0) + (state.atDefault ? 0 : 1);
@@ -291,6 +296,32 @@ function Control({
           actions={groupActions}
         />
       );
+    case 'scheduleByKind': {
+      const { help: _help, ...base } = spec;
+      const rows =
+        value.kind === 'scheduleByKind' ? value.rows : { goods: [], service: [], mixed: [] };
+      return (
+        <div>
+          {SCHEDULE_KINDS.map((kind) => (
+            <ScheduleControl
+              key={kind}
+              spec={{ ...base, label: SCHEDULE_KIND_LABEL[kind] }}
+              rows={rows[kind]}
+              onChange={(next) =>
+                onChange({ kind: 'scheduleByKind', rows: { ...rows, [kind]: next } })
+              }
+              error={undefined}
+              {...(kind === 'goods' ? { actions: groupActions } : {})}
+            />
+          ))}
+          {error ? (
+            <p className={styles.fieldError} role="alert">
+              {error}
+            </p>
+          ) : null}
+        </div>
+      );
+    }
     case 'boolean':
       return (
         <BooleanControl
@@ -369,6 +400,23 @@ function Control({
               }
               autoComplete="off"
               spellCheck={false}
+              {...control}
+            />
+          )}
+        </Field>
+      );
+    }
+    case 'longtext': {
+      const textValue = value.kind === 'text' ? value.value : '';
+      return (
+        <Field label={spec.label} hint={spec.help} error={error}>
+          {(control) => (
+            <Textarea
+              name={`v:${spec.key}`}
+              value={textValue}
+              onChange={(e) => onChange({ kind: 'text', value: e.currentTarget.value })}
+              rows={8}
+              maxLength={10000}
               {...control}
             />
           )}
@@ -752,7 +800,7 @@ function ScheduleControl({
                   name={`v:${spec.key}:trigger:${index}`}
                   value={row.trigger}
                   onChange={(e) =>
-                    patch(index, { trigger: e.currentTarget.value as ScheduleTrigger })
+                    patch(index, { trigger: e.currentTarget.value as ScheduleLineInput['trigger'] })
                   }
                   {...inGroup(c, errorId, error)}
                 >

@@ -120,4 +120,25 @@ describe('QuotationApprovalSummary', () => {
     const html = render(snapshot({ customerName: '<img src=x onerror=alert(1)>' }));
     expect(html).not.toContain('<img');
   });
+
+  it('W4 says the margin is not recorded to every approver', () => {
+    const { marginPct: _hidden, ...noMargin } = snapshot();
+    const html = render({ ...noMargin, marginKnown: false });
+    expect(html).toContain('Margin');
+    expect(html).toContain('Not recorded');
+    expect(html).not.toContain('22.5%');
+  });
+
+  it('W5 shows non-standard terms with the note', () => {
+    const html = render(
+      snapshot({
+        nonStandardTerms: true,
+        nonStandardTermsNote: 'Payment 60 days after delivery',
+        termsDeviation: null,
+      }),
+    );
+    expect(html).toContain('Non-standard terms');
+    expect(html).toContain('Payment 60 days after delivery');
+    expect(html).not.toContain('agreed terms');
+  });
 });

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const nav = vi.hoisted(() => ({ pathname: '/' }));
 vi.mock('next/navigation', () => ({ usePathname: () => nav.pathname }));
 
-import { ShellCountsProvider, signInHref, useShellCounts } from './shell-counts';
+import { POLL_MS, ShellCountsProvider, signInHref, useShellCounts } from './shell-counts';
 
 const fetchMock = vi.fn<(input: string, init?: RequestInit) => Promise<Response>>();
 const answer = (inbox: number | null, notifications: number | null) => () =>
@@ -96,16 +96,16 @@ describe('ShellCountsProvider', () => {
     expect(shown()).toBe('inbox=4 unread=1 signedOut=false');
   });
 
-  it('makes one read per poll for both consumers, every 15 s', async () => {
+  it('makes one read per poll for both consumers, every POLL_MS', async () => {
     fetchMock.mockImplementation(answer(1, 1));
     await render({ inbox: 1, notifications: 1 });
 
     fetchMock.mockImplementation(answer(2, 5));
-    await tick(15_000);
+    await tick(POLL_MS);
     expect(reads()).toBe(1);
     expect(shown()).toBe('inbox=2 unread=5 signedOut=false');
 
-    await tick(15_000);
+    await tick(POLL_MS);
     expect(reads()).toBe(2);
   });
 
@@ -165,7 +165,7 @@ describe('ShellCountsProvider', () => {
     expect(shown()).toBe('inbox=- unread=3 signedOut=false');
 
     fetchMock.mockImplementation(answer(2, null));
-    await tick(15_000);
+    await tick(POLL_MS);
     expect(shown()).toBe('inbox=2 unread=3 signedOut=false');
   });
 
@@ -176,7 +176,7 @@ describe('ShellCountsProvider', () => {
     fetchMock.mockImplementation(() =>
       Promise.resolve(new Response('{"error":{"message":"Sign in"}}', { status: 401 })),
     );
-    await tick(15_000);
+    await tick(POLL_MS);
     expect(shown()).toBe('inbox=1 unread=1 signedOut=true');
 
     const after = reads();
@@ -196,7 +196,7 @@ describe('ShellCountsProvider', () => {
           land = resolve;
         }),
     );
-    await tick(15_000);
+    await tick(POLL_MS);
     expect(reads()).toBe(1);
 
     // The layout re-renders with fresher numbers while that read is still on the wire.
@@ -219,9 +219,9 @@ describe('ShellCountsProvider', () => {
           land = resolve;
         }),
     );
-    await tick(15_000);
-    await tick(15_000);
-    await tick(15_000);
+    await tick(POLL_MS);
+    await tick(POLL_MS);
+    await tick(POLL_MS);
     expect(reads()).toBe(1);
 
     await act(async () => {
@@ -275,7 +275,7 @@ describe('ShellCountsProvider', () => {
           land = resolve;
         }),
     );
-    await tick(15_000);
+    await tick(POLL_MS);
     expect(reads()).toBe(1);
 
     await press('read2');
@@ -323,8 +323,8 @@ describe('ShellCountsProvider', () => {
 
     // The server has not recorded every mark yet, so a read now would answer 3 again: none starts.
     fetchMock.mockImplementation(answer(1, 3));
-    await tick(15_000);
-    await tick(15_000);
+    await tick(POLL_MS);
+    await tick(POLL_MS);
     expect(reads()).toBe(0);
     expect(shown()).toContain('unread=0');
 

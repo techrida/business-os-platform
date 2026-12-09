@@ -11,7 +11,7 @@ export const CARD_KEYS = {
   sales: [
     'quotation.validity_days',
     'sales.evidence_policy',
-    'sales.default_schedule',
+    'sales.default_schedule_by_kind',
     'sales.delivery_hold.management_npr',
     'crm.default_lead_owner',
   ],
@@ -22,9 +22,23 @@ export const CARD_KEYS = {
     'procurement.match.price_npr',
     'procurement.band.management_npr',
     'procurement.band.founder_npr',
+    'procurement.min_quotes.exempt_below_npr',
+    'procurement.match.tax_npr',
+    'procurement.po_default_terms',
+    'procurement.po_ack_reminder_days',
   ],
+  'inventory-rules': ['inventory.adjustment.management_npr', 'inventory.count.blind_default'],
   workflows: ['approvals.sla_defaults'],
   users: ['users.self_profile_edit'],
+  documents: ['documents.scan_enabled'],
+  'outbound-messages': [
+    'outbound.payment_reminders',
+    'outbound.payment_notices',
+    'outbound.customer_statement',
+    'outbound.contract_signing',
+    'outbound.vendor_emails',
+    'outbound.vendor_payment_status',
+  ],
 } as const satisfies Record<string, readonly SettingKey[]>;
 
 /**

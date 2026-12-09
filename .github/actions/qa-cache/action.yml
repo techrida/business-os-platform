@@ -12,7 +12,7 @@ runs:
       id: images
       with:
         path: ${{ runner.temp }}/qa-images.tar
-        key: qa-images-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('infra/postgres/**', 'infra/login/**', 'packages/locale/src/theme-mode.ts', 'apps/workspace/src/styles/tokens.css', 'apps/workspace/src/styles/token-overrides.css', '.dockerignore') }}
+        key: qa-images-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('infra/caddy/**', 'infra/postgres/**', 'infra/login/**', 'packages/locale/src/theme-mode.ts', 'apps/workspace/src/styles/tokens.css', 'apps/workspace/src/styles/token-overrides.css', '.dockerignore') }}
     - name: Load QA images
       if: inputs.mode != 'pull' && steps.images.outputs.cache-hit == 'true'
       shell: bash
@@ -22,8 +22,9 @@ runs:
       shell: bash
       run: |
         git archive HEAD:infra/postgres | docker build -t bos/postgres:16 -
+        git archive HEAD:infra/caddy | docker build -t bos/caddy:2.11-rl-5625512f -
         git archive HEAD -- infra/login packages/locale/src/theme-mode.ts apps/workspace/src/styles/{tokens,token-overrides}.css | docker build -t bos/zitadel-login:dev -f infra/login/Dockerfile -
-        docker save -o "$RUNNER_TEMP/qa-images.tar" bos/postgres:16 bos/zitadel-login:dev
+        docker save -o "$RUNNER_TEMP/qa-images.tar" bos/postgres:16 bos/zitadel-login:dev bos/caddy:2.11-rl-5625512f
     - name: Authenticate to the image registry
       if: inputs.mode != 'local'
       shell: bash
@@ -38,19 +39,30 @@ runs:
       if: inputs.mode == 'pull'
       shell: bash
       run: bash .github/qa/registry.sh pull
+    - name: Pull pinned third-party images
+      shell: bash
+      run: bash .github/qa/vendor-images.sh pull
+    # up.sh builds both web apps unless a restored snapshot already holds this commit's build (.github/qa/up.sh:94).
+    # Only a job that builds restores Next's compiler cache, and only it saves one.
+    - name: Decide whether this job builds the web apps
+      id: next-build
+      shell: bash
+      run: |
+        if [[ -f .dev/qa-build-revision && "$(cat .dev/qa-build-revision)" == "$GITHUB_SHA" ]]; then
+          echo "needed=false" >> "$GITHUB_OUTPUT"
+        else
+          echo "needed=true" >> "$GITHUB_OUTPUT"
+        fi
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-      id: vendors
+      if: steps.next-build.outputs.needed == 'true'
       with:
-        path: ${{ runner.temp }}/qa-vendor.tar
-        key: qa-vendor-v1-${{ runner.arch }}-${{ hashFiles('infra/compose/compose.yaml', 'infra/compose/compose.dev.yaml', '.github/qa/vendor-images.sh') }}
-    - name: Restore pinned third-party image layers
-      if: steps.vendors.outputs.cache-hit == 'true'
-      shell: bash
-      run: bash .github/qa/vendor-images.sh load
-    - name: Pull and save pinned third-party image layers
-      if: steps.vendors.outputs.cache-hit != 'true'
-      shell: bash
-      run: bash .github/qa/vendor-images.sh save
+        path: |
+          apps/workspace/.next-devtools/cache
+          apps/portal/.next/cache
+        key: qa-next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/workspace/src/**', 'apps/portal/src/**', 'packages/*/src/**') }}
+        restore-keys: |
+          qa-next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+          qa-next-${{ runner.os }}-
     - name: Read installed Playwright version
       id: version
       shell: bash

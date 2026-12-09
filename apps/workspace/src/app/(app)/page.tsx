@@ -31,6 +31,7 @@ import {
   quickActions,
 } from '@/lib/overview-format';
 
+import { OverviewSlotCards } from './_overview/slot-cards';
 import styles from './overview.module.css';
 import { UnreadStat } from './unread-stat';
 
@@ -44,7 +45,7 @@ const ACTIVITY_SUBJECT_READS = [
 
 export default async function OverviewPage() {
   const session = await requireStaffSession('/');
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
   // Every read stands alone: one that fails or is refused leaves out its own card, never shows a zero.
   const [
     inbox,
@@ -92,6 +93,7 @@ export default async function OverviewPage() {
       ? customers.value.total
       : null;
 
+  const numberSystems = await numberSystemsRead;
   return (
     <Page>
       <PageHeader
@@ -134,6 +136,8 @@ export default async function OverviewPage() {
           </Panel>
         )}
       </div>
+      <OverviewSlotCards slot="needs-you" session={session} can={allowed} />
+      <OverviewSlotCards slot="your-day" session={session} can={allowed} />
 
       <div className={styles.stats}>
         {customerCount !== null && (
@@ -163,6 +167,7 @@ export default async function OverviewPage() {
         )}
         <UnreadStat />
       </div>
+      <OverviewSlotCards slot="your-numbers" session={session} can={allowed} />
 
       {quotations.status === 'fulfilled' && (
         <Panel
@@ -301,6 +306,7 @@ export default async function OverviewPage() {
           </Panel>
         )}
       </div>
+      <OverviewSlotCards slot="recent" session={session} can={allowed} />
     </Page>
   );
 }

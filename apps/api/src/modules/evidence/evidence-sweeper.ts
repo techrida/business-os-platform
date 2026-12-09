@@ -3,8 +3,9 @@
 // that is shut, or a request that failed leaves the file behind, and nothing removed it. Every hour this takes away
 // the evidence files that no record uses and that were uploaded more than 24 hours ago.
 //
-// "Used" means named by a record: a billable schedule line, a match exception, a confirmed order's evidence, a recorded vendor quotation, or the
-// evidence list of a quotation outcome. A used file is a frozen one (evidence-owner.policy.ts) and is never touched.
+// "Used" means named by a record: a billable schedule line, a match exception, a confirmed order's evidence, a recorded
+// vendor quotation, or the evidence list of a quotation outcome, the portal evidence files of a quotation version
+// (0890). A used file is a frozen one (evidence-owner.policy.ts) and is never touched.
 // A file is only judged by its age when none of its versions changed within the last 24 hours either.
 //
 // Removal is the documents kernel's own: the document is soft-removed (`removed_at`, the row and its clean bytes stay
@@ -20,6 +21,7 @@ import {
   matchExceptions,
   quotationAcceptances,
   quotationEvidenceConfirmations,
+  quotationEvidenceFiles,
   salesOrderEvidence,
   scoped,
   vendorQuotations,
@@ -34,6 +36,8 @@ import { DB, type Db } from '../../platform/db/db.module';
 import { systemActor, withTx } from '../../platform/db/tx';
 import { EVIDENCE_OWNER_TYPE } from '../../platform/documents/evidence-document';
 import { STORAGE_ADAPTER, type StorageAdapter } from '../../platform/documents/storage.adapter';
+import { TenantRunner } from '../../platform/db/tenant-run';
+import { assertSweepSucceeded } from '../../platform/db/tenant-sweep';
 
 export const EVIDENCE_SWEEP_QUEUE = 'evidence.sweep';
 export const EVIDENCE_SWEEP_JOB = 'evidence.sweep';
@@ -114,6 +118,17 @@ function usedByARecord(db: Db): SQL[] {
           and(
             eq(quotationEvidenceConfirmations.tenantId, documents.tenantId),
             sql`${documents.id} = ANY(${quotationEvidenceConfirmations.evidenceDocumentIds})`,
+          ),
+        ),
+    ),
+    notExists(
+      db
+        .select({ one: sql`1` })
+        .from(quotationEvidenceFiles)
+        .where(
+          and(
+            eq(quotationEvidenceFiles.tenantId, documents.tenantId),
+            eq(quotationEvidenceFiles.documentId, documents.id),
           ),
         ),
     ),
@@ -239,13 +254,21 @@ export class EvidenceSweeper {
 
 @Processor(EVIDENCE_SWEEP_QUEUE)
 export class EvidenceSweepProcessor extends WorkerHost {
-  constructor(private readonly sweeper: EvidenceSweeper) {
+  constructor(
+    private readonly sweeper: EvidenceSweeper,
+    private readonly tenants: TenantRunner,
+  ) {
     super();
   }
 
   async process(job: Job): Promise<EvidenceSweepResult> {
     if (job.name !== EVIDENCE_SWEEP_JOB) throw new Error(`Unknown evidence sweep job: ${job.name}`);
-    return this.sweeper.sweep();
+    let removed = 0;
+    const result = await this.tenants.forEachTenant(EVIDENCE_SWEEP_JOB, async () => {
+      removed += (await this.sweeper.sweep()).removed;
+    });
+    assertSweepSucceeded(EVIDENCE_SWEEP_JOB, result);
+    return { removed };
   }
 }
 

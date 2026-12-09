@@ -139,7 +139,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 6 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 6 });
   db = drizzle({ client: appPool });
 
   const tenant = await createTenantWithEntity(appPool);
@@ -1114,6 +1114,64 @@ describe('contacts', () => {
   });
 });
 
+describe('primary contact', () => {
+  const primaryChanges = (vendorId: string) =>
+    rowOf<{ before: unknown; after: unknown; meta: unknown }>(
+      `SELECT before, after, meta FROM audit.audit_events
+        WHERE tenant_id = $1 AND entity_type = 'vendor' AND entity_id = $2
+          AND action = 'vendor.contact.primary_changed'
+        ORDER BY occurred_at`,
+      [tenantId, vendorId],
+    );
+
+  it('making another contact primary is audited', async () => {
+    const v = await newVendor();
+    as('procurement', 'procurement');
+    const a = await post(`/v1/vendors/${v.id}/contacts`, { name: 'Sita Rai', country: 'NP' });
+    const b = await post(`/v1/vendors/${v.id}/contacts`, { name: 'Ram Karki', country: 'NP' });
+    expect(a.body.isPrimary).toBe(true);
+
+    const swap = await api()
+      .patch(`/v1/vendors/${v.id}/contacts/${b.body.id}`)
+      .send({ expectedVersion: 1, isPrimary: true });
+    expect(swap.status, JSON.stringify(swap.body)).toBe(200);
+
+    expect(await primaryChanges(v.id)).toEqual([
+      {
+        before: { contactId: a.body.id },
+        after: { contactId: b.body.id },
+        meta: { reason: 'made_primary' },
+      },
+    ]);
+  });
+
+  it('deleting the primary contact makes the oldest remaining one primary', async () => {
+    const v = await newVendor();
+    as('procurement', 'procurement');
+    const first = await post(`/v1/vendors/${v.id}/contacts`, { name: 'First', country: 'NP' });
+    const second = await post(`/v1/vendors/${v.id}/contacts`, { name: 'Second', country: 'NP' });
+    await post(`/v1/vendors/${v.id}/contacts`, { name: 'Third', country: 'NP' });
+    expect(first.body.isPrimary).toBe(true);
+
+    expect((await api().delete(`/v1/vendors/${v.id}/contacts/${first.body.id}`)).status).toBe(204);
+
+    const list = await api().get(`/v1/vendors/${v.id}/contacts`);
+    expect(
+      list.body.map((c: { name: string; isPrimary: boolean }) => [c.name, c.isPrimary]),
+    ).toEqual([
+      ['Second', true],
+      ['Third', false],
+    ]);
+    expect(await primaryChanges(v.id)).toEqual([
+      {
+        before: { contactId: first.body.id },
+        after: { contactId: second.body.id },
+        meta: { reason: 'primary_deleted' },
+      },
+    ]);
+  });
+});
+
 describe('accounts per entity', () => {
   it('answers 404 to a cross-entity read, and 200 once the caller acts for that entity', async () => {
     const v = await newVendor();
@@ -1499,6 +1557,48 @@ describe('discard a vendor that never finished KYB (PROD-U39)', () => {
     expect(res.status, JSON.stringify(res.body)).toBe(409);
     expect(res.body.error.code).toBe('vendor_has_records');
     expect(await vendorStatus(v.id)).toBe('draft');
+  });
+
+  it('refuses to discard a vendor referenced by a returned stock serial, keeping the history', async () => {
+    const v = await pendingKyc();
+    const tag = `XT${randomUUID().slice(0, 8).toUpperCase()}`;
+    const serialId = await ownerTx(async (client) => {
+      const one = async (text: string, values: unknown[]) =>
+        (await client.query<{ id: string }>(text, values)).rows[0]!.id;
+      const unitId = await one(
+        `INSERT INTO app.sales_units (tenant_id, code) VALUES ($1, $2) RETURNING id`,
+        [tenantId, tag.toLowerCase()],
+      );
+      const categoryId = await one(
+        `INSERT INTO app.catalog_categories (tenant_id, code, name) VALUES ($1, $2, 'Serial history') RETURNING id`,
+        [tenantId, tag],
+      );
+      const itemId = await one(
+        `INSERT INTO app.catalog_items (tenant_id, code, name, item_type, tracking, unit_id, category_id)
+         VALUES ($1, $2, 'Serial history', 'stock', 'serial', $3, $4) RETURNING id`,
+        [tenantId, tag, unitId, categoryId],
+      );
+      return one(
+        `INSERT INTO app.stock_serials (tenant_id, organization_id, item_id, serial_no, status, cost_npr, vendor_id)
+         VALUES ($1, $2, $3, $4, 'returned_to_vendor', '100.00', $5) RETURNING id`,
+        [tenantId, orgA, itemId, `SN-${tag}`, v.id],
+      );
+    });
+
+    const caseBefore = await caseOf(v.id);
+    const res = await discard(v.id);
+    expect(res.status, JSON.stringify(res.body)).toBe(409);
+    expect(res.body.error.code).toBe('vendor_has_records');
+    expect(res.body.error.message).toContain('stock serials');
+    expect(await vendorStatus(v.id)).toBe('pending_kyc');
+    expect(await caseOf(v.id)).toEqual(caseBefore);
+    expect(await auditRows(v.id, 'vendor.archived')).toEqual([]);
+    expect(
+      await rowOf<{ status: string; vendor_id: string }>(
+        'SELECT status, vendor_id FROM app.stock_serials WHERE id = $1',
+        [serialId],
+      ),
+    ).toEqual([{ status: 'returned_to_vendor', vendor_id: v.id }]);
   });
 
   it('still refuses to archive a vendor under review: it is blocked first', async () => {

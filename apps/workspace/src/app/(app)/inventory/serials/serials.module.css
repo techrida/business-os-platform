@@ -1,0 +1,37 @@
+/* Small pieces of the serial screens. Everything else comes from components/ui. */
+
+.quiet {
+  color: var(--text-secondary);
+}
+
+/* The table and its pager read as one card. */
+.results {
+  min-width: 0;
+}
+
+.results > [role='region'] {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.results > :last-child {
+  padding: 16px 20px;
+  border: 1px solid var(--border-default);
+  border-top: 0;
+  border-radius: 0 0 var(--radius-xl) var(--radius-xl);
+  background: var(--surface-default);
+}
+
+.chosenItem {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.stack {
+  display: grid;
+  gap: var(--spacing-content-gap);
+  min-width: 0;
+}

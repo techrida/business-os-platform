@@ -90,13 +90,15 @@ export const MatchExceptionStatusSchema = z.enum(MATCH_EXCEPTION_STATUSES);
 export type MatchExceptionStatus = z.infer<typeof MatchExceptionStatusSchema>;
 
 // ---------------------------------------------------------------------------------------------
-// Payment request (AD1: the request and its approval only; the payout is out of scope)
+// Payment request: the request, its approval and its paid status (F11 records the payouts)
 // ---------------------------------------------------------------------------------------------
 
 export const PAYMENT_REQUEST_STATUSES = [
   'draft',
   'pending_approval',
   'approved',
+  'partially_paid',
+  'paid',
   'rejected',
   'cancelled',
 ] as const;
@@ -108,12 +110,21 @@ export const PAYMENT_REQUEST_TRANSITIONS: Readonly<
 > = {
   draft: ['pending_approval', 'cancelled'],
   pending_approval: ['approved', 'rejected'],
-  approved: ['cancelled'],
+  approved: ['cancelled', 'partially_paid', 'paid'],
+  partially_paid: ['paid', 'approved'],
+  paid: ['partially_paid', 'approved'],
   rejected: [],
   cancelled: [],
 };
 export const canTransitionPaymentRequest = (from: PaymentRequestStatus, to: PaymentRequestStatus) =>
   allowed(PAYMENT_REQUEST_TRANSITIONS, from, to);
+
+/** Body of POST /v1/payables/payment-requests/:id/close-short. */
+export const CloseShortBodySchema = z.strictObject({
+  expectedVersion: z.number().int().min(1),
+  reason: text(500),
+});
+export type CloseShortBody = z.infer<typeof CloseShortBodySchema>;
 
 export const PAYMENT_TYPES = ['settlement', 'advance'] as const;
 export const PaymentTypeSchema = z.enum(PAYMENT_TYPES);

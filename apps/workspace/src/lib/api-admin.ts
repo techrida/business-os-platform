@@ -11,11 +11,15 @@ import {
   type AccessLevel,
   type AdminUsersQuery,
   AdminUsersPageSchema,
+  ApprovalFactsResponseSchema,
+  type ApprovalFactsResponse,
   AdminUsersSummarySchema,
   type DefaultLeadOwnerPeople,
   DefaultLeadOwnerPeopleSchema,
   FlaggedUsersSchema,
+  GroupMemberWindowSchema,
   SettingKeySchema,
+  WorkflowSaveWarningSchema,
   type RoleKey,
   type SettingKey,
 } from '@bos/contracts';
@@ -23,6 +27,7 @@ import { z } from 'zod';
 
 import { ApiError, apiFetch } from './api';
 import type { Session } from './session';
+import { readBody } from './api';
 
 // ---------------------------------------------------------------------------------------------
 // Response shapes (what the controllers actually return)
@@ -56,6 +61,8 @@ const WorkflowVersionSchema = z.object({
   savedByCaller: z.boolean().optional(),
   /** The caller saved it and nobody else may publish it, so they may, with a reason (F1-Q11 a). */
   publishSoleEligible: z.boolean().optional(),
+  /** Steps nobody can approve right now; sent by a save only. */
+  warnings: z.array(WorkflowSaveWarningSchema).optional(),
 });
 const WorkflowSchema = z.object({
   id: z.string(),
@@ -71,6 +78,7 @@ const ApprovalGroupSchema = z.object({
   key: z.string(),
   name: z.string(),
   memberUserIds: z.array(z.string()),
+  members: z.array(GroupMemberWindowSchema).optional(),
 });
 const DelegationSchema = z.object({
   id: z.string(),
@@ -79,6 +87,7 @@ const DelegationSchema = z.object({
   startsAt: z.string(),
   endsAt: z.string(),
   documentType: z.string().nullable(),
+  reason: z.string(),
 });
 
 const SettingCurrentSchema = z.object({
@@ -128,17 +137,6 @@ export type FxRateRow = z.infer<typeof FxRatesSchema>['items'][number];
 // ---------------------------------------------------------------------------------------------
 // Transport
 // ---------------------------------------------------------------------------------------------
-
-/** `readBody` in api.ts is private; an empty body (204) and a non-JSON body are both normal here. */
-async function readBody(res: Response): Promise<unknown> {
-  const text = await res.text();
-  if (text === '') return undefined;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-}
 
 async function request(
   session: Session,
@@ -376,6 +374,11 @@ export function listWorkflows(session: Session): Promise<Workflow[]> {
   return requestParsed(session, 'GET', '/v1/admin/workflows', z.array(WorkflowSchema));
 }
 
+/** The facts each document type sends at submit, for the rule builder. */
+export function getWorkflowFacts(session: Session): Promise<ApprovalFactsResponse> {
+  return requestParsed(session, 'GET', '/v1/admin/workflows/facts', ApprovalFactsResponseSchema);
+}
+
 /** A new definition with version 1 as a draft. The body is strict: exactly key, name and spec. */
 export function createWorkflow(
   session: Session,
@@ -422,6 +425,20 @@ export function publishWorkflowVersion(
   );
 }
 
+/** Copies version `version` into a new draft (the next version number). Publishing it still needs a second person. */
+export function restoreWorkflowVersion(
+  session: Session,
+  key: string,
+  version: number,
+): Promise<WorkflowVersion> {
+  return requestParsed(
+    session,
+    'POST',
+    `/v1/admin/workflows/${seg(key)}/versions/${seg(version)}/restore`,
+    WorkflowVersionSchema,
+  );
+}
+
 // ---------------------------------------------------------------------------------------------
 // Approval groups
 // ---------------------------------------------------------------------------------------------
@@ -448,8 +465,13 @@ export async function addApprovalGroupMember(
   session: Session,
   groupId: string,
   userId: string,
+  window?: { validFrom: string | null; validTo: string | null },
 ): Promise<void> {
-  await request(session, 'POST', `/v1/admin/approval-groups/${seg(groupId)}/members`, { userId });
+  const body =
+    window === undefined
+      ? { userId }
+      : { userId, validFrom: window.validFrom, validTo: window.validTo };
+  await request(session, 'POST', `/v1/admin/approval-groups/${seg(groupId)}/members`, body);
 }
 
 export async function removeApprovalGroupMember(
@@ -481,6 +503,7 @@ export function createDelegation(
     startsAt: string;
     endsAt: string;
     documentType: string | null;
+    reason: string;
   },
 ): Promise<{ id: string }> {
   return requestParsed(session, 'POST', '/v1/admin/delegations', IdSchema, b);

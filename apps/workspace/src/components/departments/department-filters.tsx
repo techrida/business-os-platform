@@ -1,6 +1,6 @@
 'use client';
 
-import { DEPARTMENT_STATUSES } from '@bos/contracts';
+import { DEPARTMENT_STATUSES } from '@bos/contracts/constants';
 
 import { FilterBar, useFilterNavigation } from '@/components/ui/filter-bar';
 import { MultiSelect } from '@/components/ui/multi-select';

@@ -8,6 +8,7 @@
 #   docker build -f apps/api/Dockerfile -t bos/api:dev .
 
 ARG NODE_IMAGE=node:24-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9
+ARG RUNTIME_IMAGE=gcr.io/distroless/nodejs24-debian12:latest@sha256:61f4f4341db81820c24ce771b83d202eb6452076f58628cd536cc7d94a10978b
 
 # ---------------------------------------------------------------- build
 FROM ${NODE_IMAGE} AS build
@@ -30,8 +31,10 @@ COPY packages/db/package.json packages/db/package.json
 COPY packages/dev-accounts/package.json packages/dev-accounts/package.json
 COPY packages/locale/package.json packages/locale/package.json
 COPY packages/money-rules/package.json packages/money-rules/package.json
+COPY packages/people-rules/package.json packages/people-rules/package.json
 COPY packages/pm-core/package.json packages/pm-core/package.json
 COPY packages/pdf-viewer/package.json packages/pdf-viewer/package.json
+COPY packages/bff-core/package.json packages/bff-core/package.json
 COPY tools/seed-zitadel/package.json tools/seed-zitadel/package.json
 # `@bos/api...` = the API and the workspace packages it depends on, nothing else (no Next.js).
 RUN --mount=type=cache,id=bos-pnpm-store,target=/pnpm-store \
@@ -43,9 +46,10 @@ COPY packages/contracts packages/contracts
 COPY packages/db packages/db
 COPY packages/locale packages/locale
 COPY packages/money-rules packages/money-rules
+COPY packages/people-rules packages/people-rules
 COPY packages/pm-core packages/pm-core
 COPY apps/api apps/api
-RUN pnpm --filter @bos/contracts --filter @bos/db --filter @bos/locale --filter @bos/money-rules --filter @bos/pm-core run build \
+RUN pnpm --filter @bos/contracts --filter @bos/db --filter @bos/locale --filter @bos/money-rules --filter @bos/people-rules --filter @bos/pm-core run build \
  && pnpm --filter @bos/api run build \
  # Tests are compiled too; they import vitest, which is not in the production image. The test doubles and fixtures
  # the tests share (fake virus scanner, harness, fixtures) are compiled as well and must not ship. Source maps are
@@ -53,7 +57,8 @@ RUN pnpm --filter @bos/contracts --filter @bos/db --filter @bos/locale --filter 
  && find apps/api/dist \( -name '*.test.js*' -o -name '*.map' \
       -o -name 'users.fakes.js*' -o -name 'harness.js*' -o -name 'quotation.fixture.js*' \
       -o -name 'invoice-test-rows.js*' -o -name 'fake-clamd.js*' -o -name 'evidence.fixture.js*' \
-      -o -name 'probe-clamd.js*' -o -name 'pm.fixture.js*' -o -name 'pm-documents.seed.js*' \) -delete
+      -o -name 'probe-clamd.js*' -o -name 'pm.fixture.js*' -o -name 'pm-documents.seed.js*' \
+      -o -name '*.cross-tenant.js*' -o -path 'apps/api/dist/testing/*' \) -delete
 
 # 3. Production dependencies only. `--legacy` because pnpm 11's default deploy needs
 #    `injectWorkspacePackages: true` in pnpm-workspace.yaml (a root file this image does not own).
@@ -64,42 +69,49 @@ RUN --mount=type=cache,id=bos-pnpm-store,target=/pnpm-store \
 # The first one fails the build when a test double, fixture or source map is still in dist (a new test-support
 # file needs its name in the delete above).
 RUN test -z "$(find apps/api/dist \( -name '*.map' -o -name '*fake*' -o -name '*fixture*' -o -name 'harness.js*' \
-      -o -name '*-test-rows.js*' -o -name 'probe-clamd.js*' -o -name '*.seed.js*' -o -name '*.test.js*' \))" \
+      -o -name '*-test-rows.js*' -o -name 'probe-clamd.js*' -o -name '*.seed.js*' -o -name '*.test.js*' \
+      -o -name '*.cross-tenant.js*' -o -path 'apps/api/dist/testing/*' \))" \
  && test -f apps/api/dist/main.js \
  && test -f apps/api/dist/worker.js \
  && test -f /out/node_modules/@bos/db/dist/index.js \
  && test -f /out/node_modules/@bos/contracts/dist/index.js \
  && test -f /out/node_modules/@bos/locale/dist/index.js \
  && test -f /out/node_modules/@bos/money-rules/dist/index.js \
+ && test -f /out/node_modules/@bos/people-rules/dist/index.js \
  && test -f /out/node_modules/@bos/pm-core/dist/index.js
 
+# The empty documents folder for the runtime stage, which has no shell to create it.
+RUN mkdir -p /files
+
 # ---------------------------------------------------------------- runtime
-FROM ${NODE_IMAGE} AS runtime
-ENV NODE_ENV=production
+FROM ${RUNTIME_IMAGE} AS runtime
+# Distroless keeps node in /nodejs/bin, off the default PATH; compose and CI run `node ...` commands in this image.
+# uid 1000 has no passwd entry here, so HOME is set for anything that asks for a home folder.
+ENV NODE_ENV=production \
+    PATH=/nodejs/bin:/usr/local/bin:/usr/bin:/bin \
+    HOME=/tmp
 WORKDIR /app
 
 # Production node_modules from `pnpm deploy`, and the compiled API (copied from the build
 # tree because deploy only packs files a package.json `files` list or ignore rules allow).
-COPY --from=build --chown=node:node /out/node_modules ./node_modules
-COPY --from=build --chown=node:node /repo/apps/api/package.json ./package.json
-COPY --from=build --chown=node:node /repo/apps/api/dist ./dist
+COPY --from=build --chown=1000:1000 /out/node_modules ./node_modules
+COPY --from=build --chown=1000:1000 /repo/apps/api/package.json ./package.json
+COPY --from=build --chown=1000:1000 /repo/apps/api/dist ./dist
 # The compose `migrate` job runs `node node_modules/@bos/db/dist/migrate.js` from this working directory: the deployed
 # @bos/db package already carries its dist, its migrations folder and its `"type": "module"` package.json, so no
 # second copy of packages/db is needed.
 
 # Document storage (P1, StorageAdapter). A named volume mounted here copies this directory's
-# owner on first use, so creating it as `node` lets the non-root api and worker write to it.
-RUN mkdir -p /var/lib/bos/files && chown node:node /var/lib/bos/files
+# owner on first use, so owning it as uid 1000 lets the non-root api and worker write to it.
+COPY --from=build --chown=1000:1000 /files /var/lib/bos/files
 
-# Never run as root. The `node` user (uid 1000) ships with the official image.
-USER node
+# Never run as root: uid 1000, as the node user of the previous base.
+USER 1000:1000
 
 # 3001 = API, 9464 = API metrics (internal network only), 9465 = worker metrics and /health.
 EXPOSE 3001 9464 9465
 
-# Healthcheck for the API. The worker (`node dist/worker.js`) and migrate job get their own
-# in compose: the worker's checks :9465/health, which this one does not.
-HEALTHCHECK --interval=10s --timeout=5s --start-period=15s --retries=10 \
-  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.API_PORT||3001)+'/health/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+# Health checks live in infra/compose/compose.yaml, one per service (api, worker); the migrate job needs none.
 
+ENTRYPOINT []
 CMD ["node", "dist/main.js"]

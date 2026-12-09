@@ -10,6 +10,7 @@
 // - an onboarding item is `missing`, `submitted`, `accepted`, `rejected` or `expired`, never a reviewer's note.
 import {
   isVendorVisiblePoStatus,
+  type PoAcknowledgementState,
   type PoStatus,
   vendorPortalCapability,
   VendorPortalBillViewSchema,
@@ -19,6 +20,7 @@ import {
   type VendorKycDocType,
   type VendorPortalBillStatus,
   type VendorPortalBillView,
+  type VendorPortalPoAcknowledgement,
   type VendorPortalOnboardingView,
   type VendorPortalPurchaseOrderListItem,
   type VendorPortalPurchaseOrderView,
@@ -81,6 +83,7 @@ export function vendorPoStatus(
 export function toPurchaseOrderListItem(
   src: PoSource,
   received: ReadonlyMap<string, string>,
+  acknowledgementState: PoAcknowledgementState,
 ): VendorPortalPurchaseOrderListItem | undefined {
   const snapshot = SnapshotSchema.parse(src.version.snapshot);
   const status = vendorPoStatus(src.status, snapshot.lines, received);
@@ -93,6 +96,7 @@ export function toPurchaseOrderListItem(
     issueDate: kathmanduDay(src.version.createdAt),
     currency: snapshot.purchaseOrder.currency,
     total: src.version.total,
+    acknowledgementState,
   });
 }
 
@@ -101,6 +105,7 @@ export function toPurchaseOrderView(
   src: PoSource,
   received: ReadonlyMap<string, string>,
   file: { documentId: string; filename: string; sha256: string } | null,
+  acknowledgement: VendorPortalPoAcknowledgement,
 ): VendorPortalPurchaseOrderView | undefined {
   const snapshot = SnapshotSchema.parse(src.version.snapshot);
   const status = vendorPoStatus(src.status, snapshot.lines, received);
@@ -125,6 +130,7 @@ export function toPurchaseOrderView(
         receivedQuantity: received.get(l.id) ?? '0.0000',
       })),
     file: file === null ? null : { ...file },
+    acknowledgement: { ...acknowledgement },
   });
 }
 

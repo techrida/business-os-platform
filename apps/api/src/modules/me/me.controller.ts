@@ -28,6 +28,46 @@ export function effectivePermissions(p: Principal): EffectivePermission[] {
   );
 }
 
+/** The body of `GET /v1/me` for the caller of the current request. */
+export async function readMe(db: Db): Promise<MeResponse> {
+  const c = ctx();
+  const p = principal();
+  const own = await ownRow(db, c.tenantId);
+  return {
+    userId: c.userId,
+    tenantId: c.tenantId,
+    organizationId: c.organizationId,
+    orgKind: c.orgKind,
+    partyId: c.partyId,
+    // Copy: the context's array is shared for the whole request, and a response body must not alias it.
+    roles: [...c.roles],
+    correlationId: c.correlationId,
+    id: p.userId,
+    avatarDocumentId: own?.avatarDocumentId ?? null,
+    // A blank name is no name: the shell then falls back to the role label and a plain greeting.
+    displayName: own?.displayName?.trim() || null,
+    permissions: effectivePermissions(p),
+    // The level and department the grants above were built for; a portal caller has neither (staff, null).
+    level: p.level ?? 'staff',
+    departmentId: p.departmentId,
+  };
+}
+
+/** The caller's own row only (`app.users.id` from the principal, in the context's tenant). */
+async function ownRow(
+  db: Db,
+  tenantId: string,
+): Promise<{ avatarDocumentId: string | null; displayName: string | null } | null> {
+  const appUserId = currentPrincipal()?.userId;
+  if (!appUserId) return null;
+  const [row] = await db
+    .select({ avatarDocumentId: users.avatarDocumentId, displayName: users.displayName })
+    .from(users)
+    .where(and(eq(users.tenantId, tenantId), eq(users.id, appUserId)))
+    .limit(1);
+  return row ?? null;
+}
+
 // Any signed-in user may ask who they are; the tenancy interceptor refuses unmarked routes.
 @AnyAuthenticated()
 @Controller('v1/me')
@@ -42,40 +82,6 @@ export class MeController {
    */
   @Get()
   async me(): Promise<MeResponse> {
-    const c = ctx();
-    const p = principal();
-    const own = await this.ownRow(c.tenantId);
-    return {
-      userId: c.userId,
-      tenantId: c.tenantId,
-      organizationId: c.organizationId,
-      orgKind: c.orgKind,
-      partyId: c.partyId,
-      // Copy: the context's array is shared for the whole request, and a response body must not alias it.
-      roles: [...c.roles],
-      correlationId: c.correlationId,
-      id: p.userId,
-      avatarDocumentId: own?.avatarDocumentId ?? null,
-      // A blank name is no name: the shell then falls back to the role label and a plain greeting.
-      displayName: own?.displayName?.trim() || null,
-      permissions: effectivePermissions(p),
-      // The level and department the grants above were built for; a portal caller has neither (staff, null).
-      level: p.level ?? 'staff',
-      departmentId: p.departmentId,
-    };
-  }
-
-  /** The caller's own row only (`app.users.id` from the principal, in the context's tenant). */
-  private async ownRow(
-    tenantId: string,
-  ): Promise<{ avatarDocumentId: string | null; displayName: string | null } | null> {
-    const appUserId = currentPrincipal()?.userId;
-    if (!appUserId) return null;
-    const [row] = await this.db
-      .select({ avatarDocumentId: users.avatarDocumentId, displayName: users.displayName })
-      .from(users)
-      .where(and(eq(users.tenantId, tenantId), eq(users.id, appUserId)))
-      .limit(1);
-    return row ?? null;
+    return readMe(this.db);
   }
 }

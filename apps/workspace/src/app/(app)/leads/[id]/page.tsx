@@ -29,6 +29,7 @@ import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
 import { FactList, Panel, type Fact } from '@/components/ui/panel';
 import { StatusTimeline, type TimelineStep } from '@/components/ui/status-timeline';
 import { CappedList } from '@/components/ui/capped-list';
+import { RecordComments } from '@/components/ui/record-comments/record-comments';
 import { listLeadLostReasonChoices } from '@/lib/api-lead-lost-reasons';
 import { failureOf } from '@/lib/api-kernel';
 import { requireStaffSession } from '@/lib/bff';
@@ -281,7 +282,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   if (!UUID.test(id)) notFound();
   const session = await requireStaffSession(`/leads/${id}`);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
 
   const [leadResult, plannedResult, loggedResult, historyResult, peopleResult] =
     await Promise.allSettled([
@@ -359,6 +360,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const reasonLabel = lead.lostReason?.label ?? lead.stageReason;
   const hasReasonDetail = Boolean(reasonLabel || lead.stageNote);
 
+  const numberSystems = await numberSystemsRead;
   return (
     <Page className={styles.detail}>
       <Breadcrumb items={[{ label: 'Leads', href: '/leads' }, { label: lead.number }]} />
@@ -631,6 +633,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
           </Panel>
         </div>
       </div>
+      <RecordComments subjectType="lead" subjectId={id} />
     </Page>
   );
 }

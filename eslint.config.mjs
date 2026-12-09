@@ -1,5 +1,7 @@
 // Flat ESLint config (ESLint 9): typescript-eslint typed rules everywhere, plus the
 // eslint-config-next 16 rules scoped to apps/workspace and apps/portal.
+import { readFileSync } from 'node:fs';
+
 import js from '@eslint/js';
 import { defineConfig, globalIgnores } from 'eslint/config';
 import nextVitals from 'eslint-config-next/core-web-vitals';
@@ -8,14 +10,29 @@ import tseslint from 'typescript-eslint';
 
 import { NATIVE_INPUT_SELECTOR, NO_NATIVE_DIALOGS } from './tools/eslint/native-controls-rule.mjs';
 import { RESTRICTED_SYNTAX } from './tools/eslint/native-title-rule.mjs';
+import { unscopedQueryPlugin } from './tools/eslint/unscoped-query-rule.mjs';
 
 const WORKSPACE_FILES = [
   'apps/workspace/**/*.{js,jsx,mjs,ts,tsx}',
   'apps/portal/**/*.{js,jsx,mjs,ts,tsx}',
 ];
 
+/** The only files that may import SYSTEM_DB (the read-only pool that skips row-level security). */
+export const SYSTEM_DB_IMPORTERS = [
+  'apps/api/src/platform/db/**',
+  'apps/api/src/platform/tenancy/idp-org-resolver.ts',
+  'apps/api/src/platform/notify/bounce.store.ts',
+  'apps/api/src/platform/documents/documents.service.ts',
+  'apps/api/src/platform/integrations/inbound-owner.lookup.ts',
+];
+
 const DRIVER_MESSAGE =
   'Only packages/db may import the raw Postgres driver. Use @bos/db (createDb, the typed tables) and the injected DB with withTx instead.';
+
+// security#7: per-file counts of the violations that existed when the rules were added. They may only go down.
+const UNSCOPED_BASELINE = JSON.parse(
+  readFileSync(new URL('./tools/eslint/unscoped-baseline.json', import.meta.url), 'utf8'),
+);
 
 /**
  * eslint-config-next ships global configs. Restrict each config object to the workspace and portal apps.
@@ -125,6 +142,64 @@ export default defineConfig([
     ],
     rules: { 'no-restricted-imports': 'off' },
   },
+  // SYSTEM_DB allowlist. A second no-restricted-imports block replaces the first for the files it matches, so this
+  // one repeats the driver paths and patterns above. health.service.ts keeps its driver exemption (R-68); the
+  // importer test (system-db.importers.test.ts) still guards it against importing SYSTEM_DB.
+  {
+    files: ['apps/api/src/**/*.ts'],
+    ignores: [
+      ...SYSTEM_DB_IMPORTERS,
+      '**/*.test.ts',
+      'apps/api/src/platform/health/health.service.ts',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: ['pg', 'pg-pool', 'postgres'].map((name) => ({ name, message: DRIVER_MESSAGE })),
+          patterns: [
+            {
+              group: ['drizzle-orm/node-postgres', 'drizzle-orm/node-postgres/*'],
+              message: DRIVER_MESSAGE,
+            },
+            {
+              group: ['drizzle-orm/postgres-js', 'drizzle-orm/postgres-js/*'],
+              message: DRIVER_MESSAGE,
+            },
+            {
+              group: ['**/platform/db/system-db', '**/db/system-db', './system-db'],
+              message:
+                'SYSTEM_DB skips row-level security. Only the files in SYSTEM_DB_IMPORTERS may import it; ask the lead.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+
+  // security#7: no statement on the bare pool this.db, and every query names the tenant in its where().
+  // Test support is left out. tools/eslint/unscoped-baseline.json freezes the files that broke the rules when
+  // they were added; see tools/eslint/unscoped-query-rule.mjs.
+  {
+    files: ['apps/api/src/**/*.ts'],
+    ignores: [
+      'apps/api/src/**/*.test.ts',
+      'apps/api/src/**/test/**',
+      'apps/api/src/**/testing/**',
+      'apps/api/src/**/*fake*.ts',
+      'apps/api/src/**/*fixture*.ts',
+      'apps/api/src/**/harness.ts',
+      'apps/api/src/**/*-test-rows.ts',
+      'apps/api/src/**/probe-clamd.ts',
+      'apps/api/src/**/*.seed.ts',
+      'apps/api/src/**/*.cross-tenant.ts',
+    ],
+    plugins: { bos: unscopedQueryPlugin },
+    rules: {
+      'bos/no-bare-pool-statement': ['error', { allowed: UNSCOPED_BASELINE.barePool }],
+      'bos/no-unscoped-query': ['error', { allowed: UNSCOPED_BASELINE.noTenant }],
+    },
+  },
 
   ...nextForWorkspace,
   {
@@ -133,14 +208,36 @@ export default defineConfig([
     settings: { next: { rootDir: ['apps/workspace/', 'apps/portal/'] } },
   },
 
-  // UIP-BUILD-002: no browser-default hover tooltips (rules and reasons in tools/eslint/native-title-rule.mjs; header-action.tsx links its sr-only description on purpose).
+  // UIP-BUILD-002: no browser-default hover tooltips (rules and reasons in tools/eslint/native-title-rule.mjs; header-action.tsx links its sr-only description and reason-button.tsx its hidden reason on purpose).
   {
     files: WORKSPACE_FILES,
-    ignores: ['**/*.test.{ts,tsx}', 'apps/workspace/src/components/ui/header-action.tsx'],
+    ignores: [
+      '**/*.test.{ts,tsx}',
+      'apps/workspace/src/components/ui/header-action.tsx',
+      'apps/workspace/src/components/ui/reason-button.tsx',
+    ],
     rules: {
       // One entry: a later `no-restricted-syntax` config would replace this one, not add to it.
       'no-restricted-syntax': [...RESTRICTED_SYNTAX, NATIVE_INPUT_SELECTOR],
       'no-alert': NO_NATIVE_DIALOGS,
+    },
+  },
+
+  // The lane icon unions (apps/workspace/src/components/ui/icons/) are `never` until a lane adds a
+  // drawing, so every union that includes LaneIconName trips these two rules. Remove once every lane
+  // icon union has at least one name.
+  {
+    files: [
+      'apps/workspace/src/components/ui/icons/lanes.ts',
+      'apps/workspace/src/components/ui/icon.tsx',
+      'apps/workspace/src/components/shell/nav-link.tsx',
+      'apps/workspace/src/lib/nav.ts',
+      'apps/workspace/src/lib/settings-nav.ts',
+      'apps/workspace/src/lib/registry/types.ts',
+    ],
+    rules: {
+      '@typescript-eslint/no-redundant-type-constituents': 'off',
+      '@typescript-eslint/no-duplicate-type-constituents': 'off',
     },
   },
 

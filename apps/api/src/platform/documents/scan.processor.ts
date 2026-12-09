@@ -6,6 +6,7 @@
 // With DOCUMENTS_SCAN_MODE=off the deployment has no clamd: no ClamdClient exists, a job still queued from before the
 // switch finishes its version unscanned (finish-unscanned.ts, scan_engine 'none'), and the sweeper does the same for
 // versions left quarantined or scan_failed (scanner unreachable) instead of queueing scans that could never run.
+// The scanner runs on demand (infra/clamav/on-demand.sh): each scan wakes it and waits up to 2 minutes for it to start.
 //
 // Decision, infected files: the file is DELETED from quarantine, not kept. The row keeps the SHA-256 and the
 // signature name, which is the evidence anyone needs. Keeping live malware on the volume buys nothing and
@@ -22,7 +23,11 @@ import type { Job, Queue } from 'bullmq';
 
 import type { DocumentsScanMode } from '../config/config';
 import { DB, type Db } from '../db/db.module';
-import { systemActor, withTx } from '../db/tx';
+import { TenantRunner } from '../db/tenant-run';
+import { runWithTenantScope } from '../db/tenant-scope';
+import { assertSweepSucceeded } from '../db/tenant-sweep';
+import { READ_ONLY, systemActor, withTx } from '../db/tx';
+import { readSettingAt } from '../settings/tenant-wide-settings';
 import { ClamdClient } from './clamd.client';
 import {
   AUDIT_PORT,
@@ -106,10 +111,12 @@ export class ScanProcessor extends WorkerHost {
   }
 
   async process(job: Job<ScanJobData>): Promise<ScanOutcome> {
-    const finalAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
-    const outcome = await this.scanVersion(job.data, finalAttempt);
-    if (outcome === 'retry') throw new Error('clamd could not scan the file; retrying');
-    return outcome;
+    return runWithTenantScope(job.data.tenantId, async () => {
+      const finalAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+      const outcome = await this.scanVersion(job.data, finalAttempt);
+      if (outcome === 'retry') throw new Error('clamd could not scan the file; retrying');
+      return outcome;
+    });
   }
 
   /** The whole job, separate from BullMQ so tests can call it directly. */
@@ -138,8 +145,9 @@ export class ScanProcessor extends WorkerHost {
       this.logger.warn(`scan skipped for version ${v.id}: its document was removed`);
       return 'skipped';
     }
-    // No scanner in this deployment: a job queued before the switch finishes its version unscanned.
-    if (this.scanner.mode === 'off') return this.finishWithScanOff(scope, v);
+    // No scanner in this deployment, or the tenant switched scanning off: the version finishes unscanned.
+    if (this.scanner.mode === 'off' || !(await this.scanEnabled(scope)))
+      return this.finishWithScanOff(scope, v);
     const clamd = this.scanner.clamd;
 
     const path = this.storage.quarantinePath(v.storageKey);
@@ -170,6 +178,15 @@ export class ScanProcessor extends WorkerHost {
       // mark then failed) before clamd came back. A clamd verdict is only ever recorded for bytes clamd read, so
       // they are scanned where they now are.
       promoted = true;
+    }
+
+    if (!(await clamd.waitUntilReady())) {
+      this.logger.warn(
+        `scan of version ${v.id} waited for the scanner to start, final attempt=${finalAttempt}`,
+      );
+      if (!finalAttempt) return 'retry';
+      const applied = await this.markFailed(scope, v.id, 'the virus scanner did not start', true);
+      return applied ? 'scan_failed' : 'skipped';
     }
 
     const stream = promoted ? await this.storage.openClean(v.storageKey) : createReadStream(path);
@@ -275,6 +292,21 @@ export class ScanProcessor extends WorkerHost {
       const applied = await this.markFailed(scope, v.id, 'file missing from quarantine', false);
       return applied ? 'scan_failed' : 'skipped';
     }
+  }
+
+  /** The tenant's switch (Settings > Document templates). Off: this tenant's uploads are not scanned. */
+  private async scanEnabled(scope: { tenantId: string; organizationId: string }): Promise<boolean> {
+    // R-55: inside the tenant's transaction. A bare pool read sees no settings row under the tenant rule and would
+    // answer the default (scan), so a tenant that switched scanning off would be scanned anyway.
+    const setting = await withTx(
+      this.db,
+      scope,
+      systemActor('docs.scan'),
+      (tx) => readSettingAt(tx, scope, 'documents.scan_enabled'),
+      READ_ONLY,
+    );
+    // Only an explicit false skips the scan: anything unexpected in the stored value keeps scanning.
+    return setting.value !== false;
   }
 
   private noOp(versionId: string, what: string): void {
@@ -463,6 +495,8 @@ export class ScanSweepProcessor extends WorkerHost {
     @Optional() @Inject(DOCS_SCAN_MODE) private readonly scanMode: DocumentsScanMode = 'clamav',
     // Needed only with the scan off, for the `document.scanned` audit of an unscanned finish.
     @Optional() @Inject(AUDIT_PORT) private readonly audit: AuditPort | null = null,
+    // Optional for the same reason; process() refuses to sweep without it (one pass per tenant).
+    @Optional() @Inject(TenantRunner) private readonly tenants: TenantRunner | null = null,
   ) {
     super();
     if (scanMode === 'off' && audit === null) {
@@ -472,12 +506,23 @@ export class ScanSweepProcessor extends WorkerHost {
 
   async process(job: Job): Promise<SweepResult> {
     if (job.name !== DOCS_SCAN_SWEEP_JOB) throw new Error(`Unknown scan sweep job: ${job.name}`);
-    return this.sweep();
+    if (this.tenants === null) throw new Error('scan sweep needs TenantRunner');
+    const total: SweepResult = { requeued: 0, reset: 0, finished: 0, missing: 0 };
+    const result = await this.tenants.forEachTenant(DOCS_SCAN_SWEEP_JOB, async () => {
+      const r = await this.sweep();
+      total.requeued += r.requeued;
+      total.reset += r.reset;
+      total.finished += r.finished;
+      total.missing += r.missing;
+    });
+    // The staging folder holds every tenant's uploads: walk it once per run, not once per tenant (R-80).
+    await this.removeAbandonedStaging(new Date());
+    assertSweepSucceeded(DOCS_SCAN_SWEEP_JOB, result);
+    return total;
   }
 
-  /** One pass. `now` is a parameter so tests need no waiting. */
+  /** One pass for the current tenant. `now` is a parameter so tests need no waiting. */
   async sweep(now: Date = new Date()): Promise<SweepResult> {
-    await this.removeAbandonedStaging(now);
     const cutoff = new Date(now.getTime() - SWEEP_STALE_MS);
     const incomplete = await this.list(
       and(

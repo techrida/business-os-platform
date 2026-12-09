@@ -1,5 +1,5 @@
 // Pure unit tests for the Access Settings catalogue and plain-language summaries:
-// covers all 126 PERMISSIONS, all 14 ROLE_KEYS, all 9 areas, scope filtering rules (R2, R3),
+// covers every PERMISSIONS key (126 up to P5, then the P7 blocks), all 14 ROLE_KEYS, all 9 areas, scope filtering rules (R2, R3),
 // default-grant validity, and Spec section 9 plain-language vocabulary rules.
 import {
   ACCESS_SETTING_AREA_KEYS,
@@ -14,6 +14,7 @@ import {
   type AccessGrantRow,
   type AccessLevelRule,
   type LevelRuleArea,
+  type Permission,
 } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
@@ -337,12 +338,16 @@ describe('access-summaries', () => {
 });
 
 // P5 (US-204 to US-219): the 46 permissions, the customer admin role, and the approval workflows 0224 seeds.
-const P5_PERMISSIONS = PERMISSIONS.slice(PERMISSIONS.indexOf('project.handover.read'));
+/** P5 is the block from `project.handover.read` to `portal.users.manage`; P7 lanes append their blocks after it. */
+const P5_PERMISSIONS = PERMISSIONS.slice(
+  PERMISSIONS.indexOf('project.handover.read'),
+  PERMISSIONS.indexOf('portal.users.manage') + 1,
+);
 
 describe('P5 access catalogue', () => {
-  it('adds exactly 46 permissions, each catalogued and grouped once', () => {
+  it('adds exactly 46 permissions after the first 80, each catalogued and grouped once', () => {
     expect(P5_PERMISSIONS).toHaveLength(46);
-    expect(PERMISSIONS).toHaveLength(80 + 46);
+    expect(PERMISSIONS.indexOf('project.handover.read')).toBe(80);
     for (const permission of P5_PERMISSIONS) {
       expect(PERMISSION_BY_KEY.has(permission), permission).toBe(true);
       expect(
@@ -361,7 +366,9 @@ describe('P5 access catalogue', () => {
     const user = DEFAULT_ROLE_PERMISSIONS.customer_user;
     const admin = DEFAULT_ROLE_PERMISSIONS.customer_admin;
     expect(admin).toMatchObject(user);
-    const extra = Object.keys(admin).filter((p) => !(p in user));
+    const extra = Object.keys(admin).filter(
+      (p) => !(p in user) && (P5_PERMISSIONS as readonly string[]).includes(p),
+    );
     expect(extra.sort()).toEqual([
       'portal.change_request.approve',
       'portal.uat.sign_off',
@@ -430,7 +437,8 @@ describe('P5 access catalogue', () => {
     for (const role of ROLE_KEYS) {
       const kind = ACCESS_ROLE_CATALOGUE.find((r) => r.key === role)!.kind;
       const scope = DEFAULT_ROLE_PERMISSIONS[role]['timesheet.write'];
-      if (kind === 'portal') expect(scope, role).toBeUndefined();
+      // P7 (H01): hr holds no project member grants by default; a person who records time also holds a role that has them.
+      if (kind === 'portal' || role === 'hr') expect(scope, role).toBeUndefined();
       else expect(scope, role).toBeDefined();
     }
   });
@@ -547,5 +555,77 @@ describe('P5 approval workflows (0224 and 0227 seeds)', () => {
     expect(TIMESHEET_ENTRY_WORKFLOW_SPEC.steps[0]).not.toHaveProperty('fallbackRole');
     expect(TIMESHEET_ENTRY_WORKFLOW_SPEC.rules).toEqual([]);
     expect(TIMESHEET_ENTRY_WORKFLOW_SPEC.distinctApprovers).toBe(true);
+  });
+});
+
+// P7 Platform (X-P10): the audit export, webhooks, connections, API clients and alert settings.
+const P7_PLATFORM_KEYS: readonly string[] = [
+  'audit.export',
+  'integrations.webhooks.read',
+  'integrations.webhooks.write',
+  'integrations.webhooks.replay',
+  'integrations.connections.read',
+  'integrations.connections.write',
+  'integrations.api_clients.read',
+  'integrations.api_clients.write',
+  'admin.alerts.write',
+];
+
+describe('P7 Platform access catalogue (X-P10)', () => {
+  it('lists the nine Platform keys once, as Founder-only switches', () => {
+    for (const key of P7_PLATFORM_KEYS) {
+      expect((PERMISSIONS as readonly string[]).includes(key), key).toBe(true);
+      expect(PERMISSION_BY_KEY.get(key as Permission), key).toMatchObject({
+        kind: 'onOff',
+        scopesFor: { staff: ['all'], portal: [] },
+      });
+      expect(defaultScopeFor('founder', key as Permission), key).toBe('all');
+      for (const role of ROLE_KEYS.filter((r) => r !== 'founder')) {
+        expect(defaultScopeFor(role, key as Permission), `${role} ${key}`).toBeNull();
+      }
+      expect(ADMIN_CONFIRM_PERMISSIONS.has(key as Permission), key).toBe(true);
+    }
+  });
+
+  it('uses the catalogue labels of the Platform ledger', () => {
+    const labels: readonly (readonly [string, string])[] = [
+      ['audit.export', 'Export the audit log'],
+      ['integrations.webhooks.read', 'See webhooks and their deliveries'],
+      ['integrations.webhooks.write', 'Add, change, pause and delete webhooks'],
+      ['integrations.webhooks.replay', 'Send a webhook delivery again'],
+      ['integrations.connections.read', 'See connections and their call log'],
+      ['integrations.connections.write', 'Add, test and disable connections; retry a failed call'],
+      ['integrations.api_clients.read', 'See API clients'],
+      ['integrations.api_clients.write', 'Create and revoke API clients'],
+      ['admin.alerts.write', 'Change alert settings and send a test alert'],
+    ];
+    for (const [key, label] of labels) {
+      expect(PERMISSION_BY_KEY.get(key as Permission)?.label, key).toBe(label);
+    }
+  });
+
+  it('puts the audit export and alert settings under Administration', () => {
+    const administration = ACCESS_PERMISSION_GROUPS.find((g) => g.key === 'administration');
+    expect(administration?.permissions).toContain('audit.export');
+    expect(administration?.permissions).toContain('admin.alerts.write');
+  });
+
+  it('adds the Integrations group after Administration with the seven integrations keys in order', () => {
+    const keys = ACCESS_PERMISSION_GROUPS.map((g) => g.key);
+    expect(keys.indexOf('integrations')).toBe(keys.indexOf('administration') + 1);
+    const integrations = ACCESS_PERMISSION_GROUPS.find((g) => g.key === 'integrations');
+    expect(integrations?.label).toBe('Integrations');
+    expect(integrations?.permissions).toEqual(
+      P7_PLATFORM_KEYS.filter((key) => key.startsWith('integrations.')),
+    );
+  });
+});
+
+describe('project catalogue texts (access#13)', () => {
+  it('says plan edits are not limited to the project manager, and what project cost reveals', () => {
+    expect(PERMISSION_BY_KEY.get('project.write')!.risk).toContain('not only its project manager');
+    const cost = PERMISSION_BY_KEY.get('project.cost.read')!.risk;
+    expect(cost).toContain('See project budgets');
+    expect(cost).not.toContain('budget cost');
   });
 });

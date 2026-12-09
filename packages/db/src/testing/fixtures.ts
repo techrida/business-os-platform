@@ -105,6 +105,15 @@ export async function createTenantWithEntity(
   return { tenantId, organizationId, idpOrgId };
 }
 
+/** Two tenants, each with its default legal entity and staff IdP org. `a` owns the records; `b` is the outsider. */
+export async function createTwoTenants(
+  pool: FixturePool,
+): Promise<{ a: TenantWithEntity; b: TenantWithEntity }> {
+  const a = await createTenantWithEntity(pool, { name: 'Cross-tenant A' });
+  const b = await createTenantWithEntity(pool, { name: 'Cross-tenant B' });
+  return { a, b };
+}
+
 export interface Party {
   partyId: string;
   /** The IdP org (login container) of this party's portal users. */

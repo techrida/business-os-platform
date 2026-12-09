@@ -2,6 +2,8 @@ import type { VendorPortalCapability } from '@bos/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
+import { visiblePortalLinks } from '@/lib/nav/links';
+
 import { TopBar } from './top-bar';
 
 let pathname = '/';
@@ -15,17 +17,21 @@ const USER_ID = '00000000-0000-4000-8000-000000000011';
 
 describe('TopBar across customer and vendor portals', () => {
   it.each([
-    ['/invoices/invoice-1', 'Invoices'],
-    ['/payments/new', 'Payments'],
+    ['/', 'Home'],
+    ['/quotations/q-1', 'Quotations'],
     ['/projects/project-1', 'Projects'],
-    ['/milestones/order-1', 'Milestones'],
-  ])('keeps the customer billing navigation and active area at %s', (path, active) => {
+    ['/milestones/order-1', 'Projects'],
+    ['/invoices/invoice-1', 'Billing'],
+    ['/payments/new', 'Billing'],
+  ])('keeps the customer navigation and active area at %s', (path, active) => {
     pathname = path;
     const html = renderToStaticMarkup(<TopBar />);
     expect(html).toContain('aria-label="Customer portal"');
-    for (const label of ['Quotations', 'Projects', 'Milestones', 'Invoices', 'Payments']) {
+    for (const label of ['Home', 'Quotations', 'Projects', 'Billing']) {
       expect(html).toContain(`>${label}</a>`);
     }
+    for (const gone of ['Milestones', 'Invoices', 'Payments'])
+      expect(html).not.toContain(`>${gone}</a>`);
     expect(html).toMatch(new RegExp(`aria-current="page"[^>]*>${active}</a>`));
     expect(html).not.toContain('aria-label="Vendor portal"');
     expect(html).not.toContain('href="/vendor');
@@ -35,16 +41,15 @@ describe('TopBar across customer and vendor portals', () => {
 
   it('puts Users last when company administration is available', () => {
     pathname = '/users';
-    const html = renderToStaticMarkup(<TopBar showUsers />);
-    const labels = [
-      ...html.matchAll(/>(Quotations|Projects|Milestones|Invoices|Payments|Users)<\/a>/g),
-    ];
+    const html = renderToStaticMarkup(
+      <TopBar links={visiblePortalLinks({ isAdmin: true, can: () => false })} />,
+    );
+    const labels = [...html.matchAll(/>(Home|Quotations|Projects|Billing|Users)<\/a>/g)];
     expect(labels.map((match) => match[1])).toEqual([
+      'Home',
       'Quotations',
       'Projects',
-      'Milestones',
-      'Invoices',
-      'Payments',
+      'Billing',
       'Users',
     ]);
     expect(html).toMatch(/aria-current="page"[^>]*>Users<\/a>/);
@@ -53,16 +58,16 @@ describe('TopBar across customer and vendor portals', () => {
   it.each<{ capability: VendorPortalCapability; links: string[] }>([
     {
       capability: 'full',
-      links: ['Onboarding', 'Purchase orders', 'Bills', 'RFQs', 'Bank account'],
+      links: ['Home', 'RFQs', 'Purchase orders', 'Bills', 'Deliveries', 'Account'],
     },
-    { capability: 'read_only', links: ['Onboarding', 'Purchase orders', 'Bills'] },
-    { capability: 'onboarding_only', links: ['Onboarding'] },
+    { capability: 'read_only', links: ['Home', 'Purchase orders', 'Bills', 'Account'] },
+    { capability: 'onboarding_only', links: ['Home'] },
     { capability: 'none', links: [] },
   ])('keeps vendor navigation within $capability', ({ capability, links }) => {
     pathname = '/vendor/bills/bill-1';
     const html = renderToStaticMarkup(<TopBar kind="vendor" capability={capability} />);
     expect(html).toContain('Vendor portal');
-    for (const label of ['Onboarding', 'Purchase orders', 'Bills', 'RFQs', 'Bank account']) {
+    for (const label of ['Home', 'RFQs', 'Purchase orders', 'Bills', 'Deliveries', 'Account']) {
       expect(html.includes(`>${label}</a>`)).toBe(links.includes(label));
     }
     expect(html).not.toContain('aria-label="Customer portal"');

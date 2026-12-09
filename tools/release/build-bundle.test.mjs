@@ -16,6 +16,7 @@ const DIGESTS = {
   postgres: `sha256:${hex('d')}`,
   'zitadel-login': `sha256:${hex('e')}`,
   'seed-zitadel': `sha256:${hex('f')}`,
+  caddy: `sha256:${hex('1')}`,
 };
 
 const COMPOSE = `name: fixture
@@ -52,7 +53,8 @@ services:
   bootstrap:
     image: bos/seed-zitadel:\${BOS_IMAGE_TAG:-dev}
   caddy:
-    image: caddy:2@sha256:${hex('9')}
+    image: bos/caddy:2.11-rl-test
+    build: { context: ../caddy }
     volumes: [../caddy/Caddyfile:/etc/caddy/Caddyfile:ro, ./local.conf:/etc/local.conf:ro]
 volumes:
   pgdata: {}
@@ -138,6 +140,8 @@ before(() => {
   write('infra/postgres/Dockerfile', 'FROM postgres:16\n');
   write('infra/postgres/pgbackrest.conf', '[global]\n');
   write('infra/postgres/init-dbs.sh', '#!/bin/sh\n');
+  write('infra/postgres/provision-system-role.sh', '#!/bin/sh\n');
+  fs.chmodSync(path.join(repo, 'infra/postgres/provision-system-role.sh'), 0o755);
   write('infra/backup/backup.sh', '#!/bin/sh\necho backup\n');
   fs.chmodSync(path.join(repo, 'infra/backup/backup.sh'), 0o755);
   write('infra/caddy/Caddyfile', ':80\n');
@@ -199,6 +203,7 @@ test('first release: writes a deterministic bundle, images.txt and SHA256SUMS', 
     'scripts/make-prod-env.sh',
     'scripts/export-ca.sh',
     'scripts/bos-dc.sh',
+    'postgres/provision-system-role.sh',
   ]) {
     assert.ok(files.includes(f), `bundle has ${f}`);
   }
@@ -211,7 +216,7 @@ test('first release: writes a deterministic bundle, images.txt and SHA256SUMS', 
     assert.ok(!files.includes(f), `bundle lacks ${f}`);
 
   const images = fs.readFileSync(path.join(out, 'images.txt'), 'utf8').trim().split('\n');
-  assert.equal(images.length, 6);
+  assert.equal(images.length, 7);
   assert.deepEqual(images, [...images].sort());
   assert.ok(images.includes(`ghcr.io/techrida/bos-api@${DIGESTS.api}`));
 
@@ -231,7 +236,10 @@ test('first release: writes a deterministic bundle, images.txt and SHA256SUMS', 
     'bootstrap',
   ])
     assert.match(overlay, new RegExp(`^  ${svc}:$`, 'm'));
-  assert.doesNotMatch(overlay, /caddy/);
+  assert.match(
+    overlay,
+    new RegExp(`^  caddy:\n    image: ghcr\\.io/techrida/bos-caddy@${DIGESTS.caddy}$`, 'm'),
+  );
 
   const env = fs.readFileSync(path.join(stage, 'env.example'), 'utf8');
   for (const line of env.split('\n'))
@@ -242,6 +250,11 @@ test('first release: writes a deterministic bundle, images.txt and SHA256SUMS', 
 
   const notes = fs.readFileSync(path.join(stage, 'RELEASE.md'), 'utf8');
   assert.match(notes, /^# Business OS v0\.1\.0$/m);
+  assert.match(
+    notes,
+    /^- Security checklist \(OWASP ASVS Level 2\): not filled <!-- Release author: /m,
+  );
+  assert.match(notes, /asvs-v0\.1\.0\.md/);
   assert.match(notes, /^Destructive migrations: none$/m);
   assert.match(notes, /First release: all migrations\.\n\n- `0000_a\.sql`\n\n/);
   assert.doesNotMatch(notes, /_journal/);
@@ -320,6 +333,91 @@ test('second release lists only new migrations and env key changes since --prev-
     assert.match(notes, /## Manual steps\n\n- Rotate the webhook secret before deploying\.\n/);
     assert.doesNotMatch(notes, /No release-specific manual steps/);
     assert.match(notes, /set each `ghcr\.io\/techrida\/bos-\*` package public/);
+  } finally {
+    git('reset', '-q', '--hard', 'v0.1.0');
+  }
+});
+
+test("per-unit manual-step fragments follow the tag's own steps in the guide", () => {
+  write('tools/release/manual-steps/v0.2.0.md', '- Rotate the webhook secret before deploying.\n');
+  write(
+    'tools/release/manual-steps/p7/x-t03.md',
+    'destructive migration: no\n\nCreate the role.\n',
+  );
+  write(
+    'tools/release/manual-steps/p7/f03.md',
+    'destructive migration: yes\n\nTake a backup first.\n',
+  );
+  git('add', '-A');
+  git('commit', '-q', '-m', 'fragments');
+  try {
+    const out = outDir('out-frag');
+    const r = run(
+      '--tag',
+      'v0.2.0',
+      '--digests',
+      digestsPath,
+      '--out',
+      out,
+      '--prev-tag',
+      'v0.1.0',
+    );
+    assert.equal(r.code, 0, r.stderr);
+    const notes = fs.readFileSync(path.join(out, 'bos-release-v0.2.0', 'RELEASE.md'), 'utf8');
+    assert.match(
+      notes,
+      /## Manual steps\n\n- Rotate the webhook secret before deploying\.\n\n### F03\n\ndestructive migration: yes\n\nTake a backup first\.\n\n### X-T03\n\ndestructive migration: no\n\nCreate the role\.\n/,
+    );
+
+    // A tag without its own file still gets the fragments, and not the "nothing recorded" line.
+    const outOnly = outDir('out-frag-only');
+    const r2 = run(
+      '--tag',
+      'v0.3.0',
+      '--digests',
+      digestsPath,
+      '--out',
+      outOnly,
+      '--prev-tag',
+      'v0.1.0',
+    );
+    assert.equal(r2.code, 0, r2.stderr);
+    const onlyNotes = fs.readFileSync(
+      path.join(outOnly, 'bos-release-v0.3.0', 'RELEASE.md'),
+      'utf8',
+    );
+    assert.match(onlyNotes, /## Manual steps\n\n### F03\n/);
+    assert.doesNotMatch(onlyNotes, /No release-specific manual steps/);
+  } finally {
+    git('reset', '-q', '--hard', 'v0.1.0');
+  }
+});
+
+test('a fragment without the destructive-migration line fails the build', () => {
+  write('tools/release/manual-steps/p7/x-t03.md', '### Steps\n\nCreate the role.\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'bad fragment');
+  try {
+    const out = outDir('out-frag-bad');
+    const r = run(
+      '--tag',
+      'v0.2.0',
+      '--digests',
+      digestsPath,
+      '--out',
+      out,
+      '--prev-tag',
+      'v0.1.0',
+    );
+    assert.equal(r.code, 1);
+    assert.match(
+      r.stderr,
+      /manual steps: x-t03\.md: the first line must be "destructive migration: yes" or "destructive migration: no"/,
+    );
+    assert.deepEqual(
+      fs.readdirSync(out).filter((name) => name.endsWith('.tar.gz')),
+      [],
+    );
   } finally {
     git('reset', '-q', '--hard', 'v0.1.0');
   }

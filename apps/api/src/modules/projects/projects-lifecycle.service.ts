@@ -130,7 +130,7 @@ const refOf = (row: ProjectRow) => ({
  * have historically supplied no department to the record check, so it does not add other projects.
  * Budget and write checks continue to use the manager-only ref.
  */
-function projectReadWhere(p: Principal, scope: TxScope): SQL | undefined {
+export function projectReadWhere(p: Principal, scope: TxScope): SQL | undefined {
   if (p.tenantId !== scope.tenantId || p.organizationId !== scope.organizationId) {
     return sql`false`;
   }
@@ -235,7 +235,7 @@ export interface CreateProjectRowsInput {
   name: string;
   type: (typeof projects.$inferInsert)['type'];
   origin: 'handover' | 'manual';
-  customerPartyId: string;
+  customerPartyId: string | null;
   customerContactId?: string | null;
   salesOrderId?: string | null;
   quotationId?: string | null;
@@ -631,13 +631,14 @@ export class ProjectsLifecycleService {
         tx,
         { command: 'project.create_manual', key: idempotencyKey, body },
         async () => {
-          const reason = body.reason.trim();
-          if (reason.length === 0) {
+          const description = (body.description ?? body.reason ?? '').trim();
+          const reason = (body.reason ?? description).trim();
+          if (reason.length === 0 || description.length === 0) {
             throw unprocessable('reason_required', 'A project made by hand needs a reason');
           }
           // The contract lower-cases ids at parse; lower-cased again here for a caller that skips the parse. The
           // order's customer is compared as a string below; the other ids reach Postgres uuid columns, which ignore case.
-          const customerPartyId = body.customerPartyId.toLowerCase();
+          const customerPartyId = body.customerPartyId?.toLowerCase() || null;
           const projectManagerUserId = body.projectManagerUserId.toLowerCase();
           let quotationId: string | null = null;
           const salesOrderId = body.salesOrderId ?? null;
@@ -664,12 +665,16 @@ export class ProjectsLifecycleService {
             }
             quotationId = order.quotationId;
           }
-          await this.assertCustomerAndContact(
-            tx,
-            scope,
-            customerPartyId,
-            body.customerContactId ?? null,
-          );
+          if (customerPartyId !== null) {
+            await this.assertCustomerAndContact(
+              tx,
+              scope,
+              customerPartyId,
+              body.customerContactId ?? null,
+            );
+          } else if (body.customerContactId != null) {
+            throw unprocessable('invalid_contact', 'Choose a customer before choosing a contact');
+          }
           await assertActiveMember(tx, scope, projectManagerUserId);
           const row = await this.createProjectRows(tx, scope, actor, {
             name: body.name,
@@ -680,6 +685,7 @@ export class ProjectsLifecycleService {
             salesOrderId,
             quotationId,
             manualReason: reason,
+            scope: description,
             projectManagerUserId,
           });
           return { status: 201, response: await this.dto(tx, scope, row) };
@@ -1498,7 +1504,7 @@ export class ProjectsLifecycleService {
       status: row.status,
       origin: row.origin,
       type: row.type,
-      customerPartyId: present(row.customerPartyId, 'customer'),
+      customerPartyId: row.customerPartyId,
       customerContactId: row.customerContactId,
       salesOrderId: row.salesOrderId,
       quotationId: row.quotationId,

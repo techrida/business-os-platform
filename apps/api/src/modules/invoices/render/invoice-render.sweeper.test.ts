@@ -9,8 +9,8 @@ import type { DocumentLogoResolver } from '../../quotations/render/issuer';
 import type { RenderSettings, RunInTx } from '../../quotations/render/quotation-render.sweeper';
 import {
   failureKind,
-  InvoiceRenderProcessor,
   InvoiceRenderSweeper,
+  ORPHAN_AFTER_MS,
   RenderSourceMissingError,
   type RenderCandidate,
   type RenderSource,
@@ -697,7 +697,7 @@ describe('InvoiceRenderSweeper: amount in words, signatory and seller contact (U
   });
 });
 
-describe('InvoiceRenderSweeper.renderNow and the invoice.render.one job (render on commit)', () => {
+describe('InvoiceRenderSweeper.renderNow, the render a document.render.one job asks for (render on commit)', () => {
   it('renders an invoice that is still a candidate, checking it by the candidate rule first', async () => {
     const f = fixture();
     const c = candidate(1);
@@ -714,35 +714,12 @@ describe('InvoiceRenderSweeper.renderNow and the invoice.render.one job (render 
     expect(f.pdf.htmlToPdf).not.toHaveBeenCalled();
     expect(f.store.recordFailure).not.toHaveBeenCalled();
   });
+});
 
-  it('routes invoice.render.one to renderNow with the job data, and still runs the sweep', async () => {
-    const renderNow = vi.fn(() => Promise.resolve('rendered' as const));
-    const sweep = vi.fn(() => Promise.resolve({} as never));
-    const processor = new InvoiceRenderProcessor({ renderNow, sweep } as never);
-    const data = {
-      tenantId: '00000000-0000-4000-8000-0000000000a1',
-      organizationId: '00000000-0000-4000-8000-0000000000b1',
-      id: '00000000-0000-4000-8000-0000000000c1',
-    };
-    await processor.process({ name: 'invoice.render.one', data } as never);
-    expect(renderNow).toHaveBeenCalledWith({
-      tenantId: data.tenantId,
-      organizationId: data.organizationId,
-      invoiceId: data.id,
-    });
-    await processor.process({ name: 'invoice.render.sweep' } as never);
-    expect(sweep).toHaveBeenCalledTimes(1);
-  });
-
-  it('fails a one-render job whose data is not ids, and a job nobody handles', async () => {
-    const renderNow = vi.fn();
-    const processor = new InvoiceRenderProcessor({ renderNow } as never);
-    await expect(
-      processor.process({ name: 'invoice.render.one', data: { id: 'x' } } as never),
-    ).rejects.toThrow();
-    expect(renderNow).not.toHaveBeenCalled();
-    await expect(processor.process({ name: 'other' } as never)).rejects.toThrow(
-      'Unknown invoice render job',
-    );
+describe('the orphan window', () => {
+  it('removes an orphan generated document after 10 minutes, not after an hour', () => {
+    // The integration test (invoice-render.integration.test.ts) only places orphans a minute either side of the
+    // constant, so it passes at any value; this pins the value.
+    expect(ORPHAN_AFTER_MS).toBe(10 * 60_000);
   });
 });

@@ -27,12 +27,45 @@ const STAFF_TEMPLATES = [
   'document.infected',
   'outbox.dead_letter',
 ] as const;
-const NEW_STAFF_TEMPLATES = ['quotation.accepted', 'crm.assigned', 'crm.follow_up_digest'] as const;
+const NEW_STAFF_TEMPLATES = [
+  'quotation.accepted',
+  'crm.assigned',
+  'crm.follow_up_digest',
+  'payroll.payslip_ready',
+  'contract.completed',
+  'contract.declined',
+] as const;
 const PORTAL_TEMPLATES = [
   'quotation.sent',
   'quotation.expiring',
   'quotation.expired',
   'portal.invite',
+  'contract.signing_requested',
+  'contract.signing_reminder',
+  'contract.signing_code',
+  'invoice.reminder',
+  'payment.rejected',
+  'payment.received',
+] as const;
+const VENDOR_TEMPLATES = [
+  'procurement.rfq_invited',
+  'procurement.po_issued',
+  'procurement.po_amended',
+  'procurement.po_ack_reminder',
+] as const;
+const SUPPLY_STAFF_TEMPLATES = ['inventory.reorder'] as const;
+const PEOPLE_TEMPLATES = [
+  'people.record.incomplete',
+  'people.document.expiring',
+  'people.calendar.republished',
+  'people.leave.cancel_requested',
+  'people.advance.settlement_due',
+  'people.advance.overdue',
+  'people.checkin.photo_missing',
+  'people.register.locked',
+  'people.review.phase_opened',
+  'people.review.reminder',
+  'people.review.released',
 ] as const;
 
 const LINK_PATH_OF: Record<EmailTemplate, string> = {
@@ -50,10 +83,38 @@ const LINK_PATH_OF: Record<EmailTemplate, string> = {
   'quotation.expiring': '/quotations/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
   'quotation.expired': '/quotations/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
   'portal.invite': '/sign-in/',
+  'people.record.incomplete': '/people/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'people.document.expiring': '/me/documents',
+  'people.calendar.republished': '/leave/admin',
+  'people.leave.cancel_requested': '/leave/requests/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'people.advance.settlement_due': '/expenses/advances/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'people.advance.overdue': '/expenses/advances/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'people.checkin.photo_missing': '/attendance/',
+  'people.register.locked': '/payroll-inputs/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'people.review.phase_opened': '/me/reviews',
+  'people.review.reminder': '/me/reviews',
+  'people.review.released': '/me/reviews',
+  'payroll.payslip_ready': '/me/payslips',
+  'procurement.rfq_invited': '/vendor/rfqs/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'procurement.po_issued': '/vendor/purchase-orders/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'procurement.po_amended': '/vendor/purchase-orders/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'procurement.po_ack_reminder': '/vendor/purchase-orders/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'inventory.reorder': '/inventory/reorder',
+  'contract.signing_requested': '/contracts/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'contract.signing_reminder': '/contracts/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'contract.signing_code': '/contracts/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'contract.completed': '/contracts/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'contract.declined': '/contracts/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'invoice.reminder': '/invoices/',
+  'payment.rejected': '/payments/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
+  'payment.received': '/payments/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4',
 };
 
 const baseOf = (template: EmailTemplate): string =>
-  (PORTAL_TEMPLATES as readonly string[]).includes(template) ? PORTAL : WORKSPACE;
+  (PORTAL_TEMPLATES as readonly string[]).includes(template) ||
+  (VENDOR_TEMPLATES as readonly string[]).includes(template)
+    ? PORTAL
+    : WORKSPACE;
 
 const sample: Record<string, string> = {
   documentNumber: 'MEMO-2082/83-00042',
@@ -74,6 +135,31 @@ const sample: Record<string, string> = {
   assignerName: 'Hari Gurung',
   dueCount: '4',
   overdueCount: '2',
+  employeeName: 'Rich Moneyworth',
+  actorName: 'Hari Gurung',
+  periodName: 'Shrawan 2083',
+  rfqNumber: 'RFQ-2082/83-00003',
+  buyerName: 'Techrida Pvt. Ltd.',
+  deadline: '2026-12-20',
+  poNumber: 'PO-2082/83-00011',
+  versionNo: '2',
+  issuedOn: '2026-12-01',
+  itemCode: 'ITM-0042',
+  itemName: 'Network switch 24 port',
+  warehouseName: 'Main store',
+  available: '3',
+  minQuantity: '5',
+  contractNumber: 'CON-2082/83-00003',
+  companyName: 'Sample Company',
+  expiresOn: '2026-12-19',
+  code: '482913',
+  validMinutes: '10',
+  invoiceCount: '2',
+  invoiceNumbers: 'INV-2082/83-00011, INV-2082/83-00012',
+  totalDue: 'NPR 45,200.00',
+  oldestDueDate: '2026-11-30',
+  paymentReference: 'PAY-2082/83-00008',
+  amount: 'NPR 45,200.00',
   linkPath: '/inbox/6f1c2a9e-1b7d-4c55-9a53-0d6f3e2b7a10',
 };
 
@@ -86,7 +172,14 @@ const varsFor = (template: EmailTemplate): Record<string, string> => ({
 describe('renderEmail', () => {
   it('knows every template these tests list, and no other', () => {
     expect([...EMAIL_TEMPLATES].sort()).toEqual(
-      [...STAFF_TEMPLATES, ...NEW_STAFF_TEMPLATES, ...PORTAL_TEMPLATES].sort(),
+      [
+        ...STAFF_TEMPLATES,
+        ...NEW_STAFF_TEMPLATES,
+        ...PORTAL_TEMPLATES,
+        ...PEOPLE_TEMPLATES,
+        ...VENDOR_TEMPLATES,
+        ...SUPPLY_STAFF_TEMPLATES,
+      ].sort(),
     );
   });
 
@@ -192,6 +285,19 @@ describe('renderEmail', () => {
     ['quotation.expiring', `${PORTAL}/quotations/`],
     ['quotation.expired', `${PORTAL}/quotations/`],
     ['portal.invite', `${PORTAL}/sign-in/`],
+    ['people.record.incomplete', `${WORKSPACE}/people/`],
+    ['people.document.expiring', `${WORKSPACE}/people/`],
+    ['people.calendar.republished', `${WORKSPACE}/leave/`],
+    ['people.leave.cancel_requested', `${WORKSPACE}/leave/`],
+    ['people.advance.settlement_due', `${WORKSPACE}/expenses/`],
+    ['people.advance.overdue', `${WORKSPACE}/expenses/`],
+    ['people.checkin.photo_missing', `${WORKSPACE}/attendance/`],
+    ['people.register.locked', `${WORKSPACE}/payroll-inputs/`],
+    ['people.review.phase_opened', `${WORKSPACE}/performance/`],
+    ['people.review.reminder', `${WORKSPACE}/performance/`],
+    ['people.review.released', `${WORKSPACE}/performance/`],
+    ...VENDOR_TEMPLATES.map((t): [EmailTemplate, string] => [t, `${PORTAL}/vendor/`]),
+    ['inventory.reorder', `${WORKSPACE}/inventory/reorder`],
   ];
 
   it.each(DEFAULT_LINKS)(
@@ -204,6 +310,17 @@ describe('renderEmail', () => {
       expect(text).toContain(expectedLink);
     },
   );
+
+  it('a People notice carries no leave type, reason, amount, rating or coordinate', () => {
+    for (const template of PEOPLE_TEMPLATES) {
+      const { subject, text, html } = renderEmail(template, varsFor(template), opts);
+      for (const part of [subject, text, html]) {
+        for (const word of ['sick', 'reason', 'NPR', 'rating', 'latitude']) {
+          expect(part, `${template}: ${word}`).not.toContain(word);
+        }
+      }
+    }
+  });
 
   it('ignores variables the template does not list', () => {
     const { subject, text, html } = renderEmail(
@@ -263,6 +380,36 @@ describe('renderEmail', () => {
     expect(() =>
       renderEmail('approval.decided', { ...sample, linkPath: '/handovers/abc-123' }, opts),
     ).toThrow(EmailTemplateError);
+  });
+
+  it.each([
+    '/leave/abc-123',
+    '/expenses/abc-123',
+    '/contracts/abc-123',
+    '/people/abc-123',
+    '/me/leave/abc-123',
+  ])('accepts the P7 link %s on the decided email only', (linkPath) => {
+    const { text } = renderEmail('approval.decided', { ...sample, linkPath }, opts);
+    expect(text).toContain(`${WORKSPACE}${linkPath}`);
+    for (const template of [
+      'approval.pending',
+      'approval.reminder',
+      'approval.escalated',
+      'approval.blocked',
+    ] as const) {
+      expect(() => renderEmail(template, { ...varsFor(template), linkPath }, opts)).toThrow(
+        EmailTemplateError,
+      );
+    }
+  });
+
+  it('still refuses /me without a page and an area no unit asked for on the decided email', () => {
+    for (const linkPath of ['/me', '/payroll/abc-123', '/leavex/abc-123']) {
+      expect(
+        () => renderEmail('approval.decided', { ...sample, linkPath }, opts),
+        linkPath,
+      ).toThrow(EmailTemplateError);
+    }
   });
 
   it.each([
@@ -331,6 +478,28 @@ describe('renderEmail', () => {
     ).toThrow(EmailTemplateError);
   });
 
+  it('renders the payslip notice with the period and no amount', () => {
+    const { subject, text } = renderEmail(
+      'payroll.payslip_ready',
+      varsFor('payroll.payslip_ready'),
+      opts,
+    );
+    expect(subject).toBe('Your payslip is ready');
+    expect(text).toContain('Shrawan 2083');
+    expect(text).toContain('/me/payslips');
+    expect(text).not.toContain('NPR');
+    expect(() =>
+      renderEmail(
+        'payroll.payslip_ready',
+        {
+          ...varsFor('payroll.payslip_ready'),
+          linkPath: '/inbox/6f1c2a9e-1b7d-4c55-9a53-0d6f3e2b7a10',
+        },
+        opts,
+      ),
+    ).toThrow();
+  });
+
   it('throws for an unknown template and a non-http workspace URL', () => {
     expect(() => renderEmail('nope' as EmailTemplate, sample, opts)).toThrow(EmailTemplateError);
     expect(() =>
@@ -355,7 +524,7 @@ it.each([
 });
 
 describe('portal links', () => {
-  it.each(PORTAL_TEMPLATES)(
+  it.each([...PORTAL_TEMPLATES, ...VENDOR_TEMPLATES])(
     '%s links to the portal host and never the workspace host',
     (template) => {
       const { text, html } = renderEmail(template, varsFor(template), opts);
@@ -374,14 +543,17 @@ describe('portal links', () => {
     },
   );
 
-  it.each(PORTAL_TEMPLATES)('%s refuses to render when no portal URL is configured', (template) => {
-    expect(() => renderEmail(template, varsFor(template), { workspaceUrl: WORKSPACE })).toThrow(
-      EmailTemplateError,
-    );
-    expect(() =>
-      renderEmail(template, varsFor(template), { workspaceUrl: WORKSPACE, portalUrl: 'ftp://x' }),
-    ).toThrow(EmailTemplateError);
-  });
+  it.each([...PORTAL_TEMPLATES, ...VENDOR_TEMPLATES])(
+    '%s refuses to render when no portal URL is configured',
+    (template) => {
+      expect(() => renderEmail(template, varsFor(template), { workspaceUrl: WORKSPACE })).toThrow(
+        EmailTemplateError,
+      );
+      expect(() =>
+        renderEmail(template, varsFor(template), { workspaceUrl: WORKSPACE, portalUrl: 'ftp://x' }),
+      ).toThrow(EmailTemplateError);
+    },
+  );
 
   it('a portal invite carries a sign-in link and no invite token', () => {
     const { subject, text, html } = renderEmail('portal.invite', varsFor('portal.invite'), opts);
@@ -454,6 +626,17 @@ describe('no attachment and no foreign host (ADR 0023: email a portal link, neve
       'assignerName',
       'dueCount',
       'overdueCount',
+      'contractNumber',
+      'companyName',
+      'expiresOn',
+      'code',
+      'validMinutes',
+      'invoiceCount',
+      'invoiceNumbers',
+      'totalDue',
+      'oldestDueDate',
+      'paymentReference',
+      'amount',
     ].map((key) => [
       key,
       'Pay at https://evil.example/pay or www.evil.example or javascript:alert(1) or data:text/html;base64,AAAA or cid:logo',
@@ -641,4 +824,76 @@ describe('the company logo (R6Q20)', () => {
     expect(() => buildLogoUrl('javascript:alert(1)', logo)).toThrow(EmailTemplateError);
     expect(() => buildLogoUrl(PORTAL, { tenantId: '../x' })).toThrow(EmailTemplateError);
   });
+});
+
+describe('Commercial P7 emails (C00)', () => {
+  const CUSTOMER_TEMPLATES = [
+    'contract.signing_requested',
+    'contract.signing_reminder',
+    'contract.signing_code',
+    'invoice.reminder',
+    'payment.rejected',
+    'payment.received',
+  ] as const;
+
+  it.each(CUSTOMER_TEMPLATES)(
+    'the customer emails link to the portal area of their template: %s',
+    (template) => {
+      const { text } = renderEmail(template, varsFor(template), opts);
+      expect(text).toContain(`${PORTAL}${LINK_PATH_OF[template]}`);
+      expect(text).not.toContain('app.example.com');
+    },
+  );
+
+  it('a signing request names the contract, the company and the closing date', () => {
+    const { subject, text } = renderEmail(
+      'contract.signing_requested',
+      varsFor('contract.signing_requested'),
+      opts,
+    );
+    expect(subject).toContain('CON-2082/83-00003');
+    expect(text).toContain('Sample Company');
+    expect(text).toContain('19 Dec 2026');
+  });
+
+  it('the signing code email shows the code and how long it works', () => {
+    const rendered = renderEmail('contract.signing_code', varsFor('contract.signing_code'), opts);
+    expect(rendered.text).toContain('482913');
+    expect(rendered.text).toContain('10 minutes');
+    for (const part of [rendered.subject, rendered.text, rendered.html]) {
+      expect(part).not.toMatch(/token|password/i);
+    }
+  });
+
+  it('the reminder lists the invoices, the amount due and the oldest due date', () => {
+    const { text } = renderEmail('invoice.reminder', varsFor('invoice.reminder'), opts);
+    expect(text).toContain('INV-2082/83-00011, INV-2082/83-00012');
+    expect(text).toContain('NPR 45,200.00');
+    expect(text).toContain('30 Nov 2026');
+  });
+
+  it('a rejected payment gives the reason, a received one does not', () => {
+    const reason = 'the amount does not match';
+    const rejected = renderEmail(
+      'payment.rejected',
+      { ...varsFor('payment.rejected'), reason },
+      opts,
+    );
+    const received = renderEmail(
+      'payment.received',
+      { ...varsFor('payment.received'), reason },
+      opts,
+    );
+    expect(rejected.text).toContain(reason);
+    expect(received.text).not.toContain(reason);
+  });
+
+  it.each(['contract.completed', 'contract.declined'] as const)(
+    'the staff contract emails link to the workspace contract page: %s',
+    (template) => {
+      const { text } = renderEmail(template, varsFor(template), opts);
+      expect(text).toContain(`${WORKSPACE}/contracts/0b9c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4`);
+      expect(text).not.toContain('portal.example.com');
+    },
+  );
 });

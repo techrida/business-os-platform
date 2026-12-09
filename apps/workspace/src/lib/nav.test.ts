@@ -18,18 +18,20 @@ describe('NAV_GROUPS', () => {
       'Overview',
       'Work',
       'CRM',
-      'Sales Management',
       'Sales',
-      'Payments',
-      'Purchases',
-      'Payables',
-      'Delivery',
+      'Purchasing',
+      'Inventory',
+      'Projects',
+      'People',
+      'Finance',
+      'Insights',
       'System',
     ]);
   });
 
   it('has no empty group', () => {
-    for (const group of NAV_GROUPS) expect(group.items.length).toBeGreaterThan(0);
+    for (const group of visibleGroups(true, () => true))
+      expect(group.items.length).toBeGreaterThan(0);
   });
 
   it('has no duplicate labels', () => {
@@ -44,18 +46,15 @@ describe('NAV_GROUPS', () => {
 
   it('gives an absolute href to every built item', () => {
     for (const item of items) {
-      if (isBuilt(item)) {
-        expect(item.href, item.label).toMatch(/^\//);
-      } else {
-        expect(item.href, item.label).toBeUndefined();
-      }
+      if (item.href !== undefined) expect(item.href, item.label).toMatch(/^\//);
     }
+    for (const item of items.filter(isBuilt)) expect(item.href, item.label).toBeDefined();
   });
 
   it('ships P4 only with every P4 navigation destination linked and keeps later work unbuilt', () => {
     expect(SHIPPED_PHASES).toContain('P4');
     const p4Items = items.filter((item) => item.phase === 'P4');
-    expect(p4Items).toHaveLength(9);
+    expect(p4Items).toHaveLength(6);
     for (const item of p4Items) {
       expect(item.href, item.label).toMatch(/^\//);
       expect(isBuilt(item), item.label).toBe(true);
@@ -81,70 +80,58 @@ describe('NAV_GROUPS', () => {
   });
 
   it('links exactly the built pages', () => {
-    const built = items.filter(isBuilt);
+    const built = items.filter((i) => isBuilt(i) && (i.id?.startsWith('core.') ?? false));
     expect(built.map((i) => [i.label, i.href])).toEqual([
       ['Overview', '/'],
       ['Inbox', '/inbox'],
       ['Memos', '/memos'],
+      ['Timesheets', '/timesheets'],
       ['Customers', '/customers'],
       ['Leads', '/leads'],
       ['Opportunities', '/opportunities'],
-      ['Lost deals', '/reports/lost-deals'],
       ['Quotations', '/quotations'],
-      ['Verification', '/verification'],
-      ['Activities & Tasks', '/activities'],
-      ['Sales Orders', '/sales-orders'],
+      ['Activities', '/activities'],
+      ['Sales orders', '/sales-orders'],
       ['Invoices', '/invoices'],
-      ['Sales VAT register', '/invoices/vat-register'],
-      ['Payments', '/payments'],
       ['Receivables', '/receivables/aging'],
       ['Purchase requests', '/procurement/requests'],
-      ['Requests for quotation', '/procurement/rfqs'],
+      ['RFQs', '/procurement/rfqs'],
       ['Purchase orders', '/procurement/orders'],
-      ['Receipts', '/procurement/receipts'],
-      ['Vendors', '/vendors'],
-      ['Bill inbox', '/payables/inbox'],
       ['Bills', '/payables/bills'],
-      ['Payment requests', '/payables/payment-requests'],
-      ['Purchase VAT register', '/payables/vat-register'],
+      ['Vendors', '/vendors'],
+      ['Receiving', '/procurement/receipts'],
       ['Handovers', '/handovers'],
       ['Projects', '/projects'],
-      ['Timesheets', '/timesheets'],
+      ['Payments', '/payments'],
+      ['Tax', '/invoices/vat-register'],
       ['Settings', '/settings'],
     ]);
   });
 
   it('ships Delivery with its read permissions and denies missing grants', () => {
     expect(SHIPPED_PHASES).toContain('P5');
-    const delivery = NAV_GROUPS.find((group) => group.label === 'Delivery');
+    const delivery = NAV_GROUPS.find((group) => group.label === 'Projects');
     expect(delivery?.items).toEqual([
-      {
+      expect.objectContaining({
         label: 'Handovers',
         href: '/handovers',
         icon: 'list-checks',
         phase: 'P5',
         permission: 'project.handover.read',
-      },
-      {
+      }),
+      expect.objectContaining({
         label: 'Projects',
         href: '/projects',
         icon: 'briefcase',
         phase: 'P5',
         permission: 'project.read',
-      },
-      {
-        label: 'Timesheets',
-        href: '/timesheets',
-        icon: 'layers',
-        phase: 'P5',
-        permission: 'timesheet.read',
-      },
+      }),
     ]);
-    expect(visibleGroups(false).some((group) => group.label === 'Delivery')).toBe(false);
+    expect(visibleGroups(false).some((group) => group.label === 'Projects')).toBe(false);
     for (const item of delivery?.items ?? []) {
       expect(
         visibleGroups(false, (grant) => grant === item.permission).find(
-          (group) => group.label === 'Delivery',
+          (group) => group.label === 'Projects',
         )?.items,
       ).toEqual([item]);
     }
@@ -155,19 +142,11 @@ describe('NAV_GROUPS', () => {
       items.filter((i) => i.phase === 'P3' && isBuilt(i)).map((i) => [i.label, i.permission]),
     );
     expect(permissionByLabel).toEqual({
-      'Sales Orders': 'sales_order.read',
+      'Sales orders': 'sales_order.read',
       Invoices: 'invoice.read',
-      'Sales VAT register': 'vat.sales.read',
       Payments: 'payment.read',
       Receivables: 'ar.read',
     });
-  });
-
-  it('parks Payment Methods at "later" because it has no screen', () => {
-    const methods = items.find((i) => i.label === 'Payment Methods');
-    expect(methods?.phase).toBe('later');
-    expect(methods?.href).toBeUndefined();
-    expect(items.some((i) => i.label === 'Payment to Confirm')).toBe(false);
   });
 
   it('gates every P2 CRM page by its read permission', () => {
@@ -178,27 +157,24 @@ describe('NAV_GROUPS', () => {
       Customers: 'customer.read',
       Leads: 'crm.lead.read',
       Opportunities: 'crm.opportunity.read',
-      'Lost deals': 'crm.opportunity.read',
       Quotations: 'quotation.read',
-      Verification: 'verification.read',
-      'Activities & Tasks': 'crm.lead.read',
+      Activities: 'crm.lead.read',
     });
   });
 
-  it('keeps Customers and Verification in the CRM group, in the Figma order', () => {
+  it('keeps the CRM group in its order', () => {
     const crm = NAV_GROUPS.find((g) => g.label === 'CRM');
     const labels = crm?.items.map((i) => i.label) ?? [];
     expect(labels.indexOf('Customers')).toBeLessThan(labels.indexOf('Leads'));
     expect(labels.indexOf('Leads')).toBeLessThan(labels.indexOf('Opportunities'));
     expect(labels.indexOf('Opportunities')).toBeLessThan(labels.indexOf('Quotations'));
-    expect(labels.indexOf('Quotations')).toBeLessThan(labels.indexOf('Verification'));
+    expect(labels.indexOf('Quotations')).toBeLessThan(labels.indexOf('Activities'));
     expect(labels).not.toContain('Organizations');
+    expect(labels).not.toContain('Verification');
   });
 
-  it('lists the procurement pages after Payments with their permissions', () => {
-    const labels = NAV_GROUPS.map((g) => g.label);
-    expect(labels.indexOf('Purchases')).toBe(labels.indexOf('Payments') + 1);
-    expect(NAV_GROUPS.find((g) => g.label === 'Purchases')?.items).toEqual([
+  it('lists the purchasing pages with their permissions', () => {
+    expect(NAV_GROUPS.find((g) => g.label === 'Purchasing')?.items).toEqual([
       expect.objectContaining({
         label: 'Purchase requests',
         href: '/procurement/requests',
@@ -206,7 +182,7 @@ describe('NAV_GROUPS', () => {
         permission: 'procurement.pr.read',
       }),
       expect.objectContaining({
-        label: 'Requests for quotation',
+        label: 'RFQs',
         href: '/procurement/rfqs',
         phase: 'P4',
         permission: 'procurement.sourcing',
@@ -223,14 +199,10 @@ describe('NAV_GROUPS', () => {
         ],
       }),
       expect.objectContaining({
-        label: 'Receipts',
-        href: '/procurement/receipts',
+        label: 'Bills',
+        href: '/payables/bills',
         phase: 'P4',
-        permission: [
-          'procurement.receipt.confirm',
-          'procurement.po.issue',
-          'procurement.pr.create',
-        ],
+        permission: 'payables.bill.read',
       }),
       expect.objectContaining({
         label: 'Vendors',
@@ -242,35 +214,36 @@ describe('NAV_GROUPS', () => {
   });
 
   it('shows procurement links for any of their permissions and denies missing grants', () => {
-    const purchases = NAV_GROUPS.find((g) => g.label === 'Purchases')?.items ?? [];
+    const purchases = NAV_GROUPS.find((g) => g.label === 'Purchasing')?.items ?? [];
     for (const item of purchases) {
       const permissions =
         typeof item.permission === 'string' ? [item.permission] : (item.permission ?? []);
       for (const grant of permissions) {
         const shown = visibleGroups(false, (permission) => permission === grant).find(
-          (g) => g.label === 'Purchases',
+          (g) => g.label === 'Purchasing',
         )?.items;
-        expect(shown).toContainEqual(item);
-        for (const other of shown ?? []) {
+        expect(shown?.map((o) => o.id)).toContain(item.id);
+        // A hub (Bills) is shown for any of its tabs' permissions; test C5 covers that.
+        for (const other of (shown ?? []).filter((o) => o.owns === undefined)) {
           const allowed =
             typeof other.permission === 'string' ? [other.permission] : (other.permission ?? []);
           expect(allowed).toContain(grant);
         }
       }
     }
-    expect(visibleGroups(false).some((g) => g.label === 'Purchases')).toBe(false);
-    expect(visibleGroups(false, () => false).some((g) => g.label === 'Purchases')).toBe(false);
+    expect(visibleGroups(false).some((g) => g.label === 'Purchasing')).toBe(false);
+    expect(visibleGroups(false, () => false).some((g) => g.label === 'Purchasing')).toBe(false);
   });
 
   it.each(['warehouse', 'procurement', 'operations_officer', 'accountant'] as const)(
-    'renders Receipts according to the real %s role grants',
+    'renders Receiving according to the real %s role grants',
     (role) => {
       const grants = DEFAULT_ROLE_PERMISSIONS[role];
       const labels = visibleGroups(
         false,
         (permission) => grants[permission as Permission] !== undefined,
       ).flatMap((group) => group.items.map((item) => item.label));
-      expect(labels.includes('Receipts')).toBe(role !== 'accountant');
+      expect(labels.includes('Receiving')).toBe(role !== 'accountant');
       if (role === 'accountant') {
         expect(
           visibleGroups(
@@ -279,7 +252,7 @@ describe('NAV_GROUPS', () => {
               permission === 'procurement.pr.create' ||
               grants[permission as Permission] !== undefined,
           ).flatMap((group) => group.items.map((item) => item.label)),
-        ).toContain('Receipts');
+        ).toContain('Receiving');
       }
     },
   );
@@ -315,54 +288,8 @@ describe('NAV_GROUPS', () => {
     for (const item of items) expect(item.count, item.label).toBeUndefined();
   });
 
-  it('links each Payables screen with its own permission and owns its nested paths', () => {
-    expect(NAV_GROUPS.find((group) => group.label === 'Payables')?.items).toEqual([
-      expect.objectContaining({
-        label: 'Bill inbox',
-        href: '/payables/inbox',
-        permission: 'payables.bill.enter',
-      }),
-      expect.objectContaining({
-        label: 'Bills',
-        href: '/payables/bills',
-        permission: 'payables.bill.read',
-      }),
-      expect.objectContaining({
-        label: 'Payment requests',
-        href: '/payables/payment-requests',
-        permission: 'payables.payment.request',
-      }),
-      expect.objectContaining({
-        label: 'Purchase VAT register',
-        href: '/payables/vat-register',
-        permission: 'payables.vat_register.read',
-      }),
-    ]);
-    const denied = visibleGroups(false, () => false);
-    expect(denied.find((group) => group.label === 'Payables')).toBeUndefined();
-    const requestOnly = visibleGroups(
-      false,
-      (permission) => permission === 'payables.payment.request',
-    );
-    expect(
-      requestOnly.find((group) => group.label === 'Payables')?.items.map((item) => item.label),
-    ).toEqual(['Payment requests']);
-  });
-
-  it('shows each Payables link for its own grant and denies absent grants', () => {
-    const payables = NAV_GROUPS.find((group) => group.label === 'Payables')?.items ?? [];
-    for (const item of payables) {
-      expect(
-        visibleGroups(false, (permission) => permission === item.permission).find(
-          (group) => group.label === 'Payables',
-        )?.items,
-      ).toEqual([item]);
-    }
-    expect(visibleGroups(false).some((group) => group.label === 'Payables')).toBe(false);
-  });
-
   it('uses only known phases', () => {
-    const phases = new Set(['P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'later']);
+    const phases = new Set(['P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'P7', 'later']);
     for (const item of items) expect(phases.has(item.phase), item.label).toBe(true);
   });
 });
@@ -400,7 +327,6 @@ describe('visibleGroups with permissions', () => {
       'Customers',
       'Leads',
       'Opportunities',
-      'Lost deals',
       'Quotations',
       'Verification',
       'Activities & Tasks',
@@ -467,9 +393,28 @@ describe('ownsPath', () => {
 });
 
 describe('searchNavGroups', () => {
+  it.each([
+    ['Bill inbox', 'purchasing', 'Bills'],
+    ['Verification', 'crm', 'Customers'],
+    ['Sales VAT', 'finance', 'Tax'],
+    ['Payment requests', 'finance', 'Payments'],
+  ])('finds a hub by the label of its tab %s', (query, groupId, hub) => {
+    const found = searchNavGroups(
+      visibleGroups(false, () => true),
+      query,
+    );
+    expect(found.find((g) => g.id === groupId)?.items.map((i) => i.label)).toContain(hub);
+  });
+
+  it('does not find a hub by a tab the person may not open', () => {
+    const billsOnly = visibleGroups(false, (p) => p === 'payables.bill.read');
+    expect(searchNavGroups(billsOnly, 'Bill inbox')).toEqual([]);
+    expect(searchNavGroups(billsOnly, 'Bills')[0]?.items.map((i) => i.label)).toEqual(['Bills']);
+  });
+
   it('searches group and page labels without surfacing unavailable destinations', () => {
     expect(searchNavGroups(visibleGroups(false), '  INBOX ')).toEqual([
-      { label: 'Work', items: [expect.objectContaining({ href: '/inbox' })] },
+      { id: 'work', label: 'Work', items: [expect.objectContaining({ href: '/inbox' })] },
     ]);
     expect(searchNavGroups(visibleGroups(false), 'organization')).toEqual([]);
     expect(searchNavGroups(visibleGroups(true), 'organization')).toEqual([]);

@@ -12,10 +12,9 @@ import { after, before, test } from 'node:test';
 const CLI = path.join(import.meta.dirname, 'build-bundle.mjs');
 const REAL_BOS_DC = path.join(import.meta.dirname, '..', '..', 'infra', 'scripts', 'bos-dc.sh');
 const DIGESTS = Object.fromEntries(
-  ['api', 'workspace', 'portal', 'postgres', 'zitadel-login', 'seed-zitadel'].map((n, i) => [
-    n,
-    `sha256:${'abcdef'[i].repeat(64)}`,
-  ]),
+  ['api', 'workspace', 'portal', 'postgres', 'zitadel-login', 'seed-zitadel', 'caddy'].map(
+    (n, i) => [n, `sha256:${'abcdef1'[i].repeat(64)}`],
+  ),
 );
 const COMPOSE = `name: fixture
 services:
@@ -28,6 +27,7 @@ services:
   portal: { image: 'bos/portal:\${BOS_IMAGE_TAG:-dev}' }
   zitadel-login: { image: 'bos/zitadel-login:\${BOS_IMAGE_TAG:-dev}' }
   bootstrap-prod: { image: 'bos/seed-zitadel:\${BOS_IMAGE_TAG:-dev}' }
+  caddy: { image: 'bos/caddy:2.11-rl-test' }
 `;
 
 let root;
@@ -54,6 +54,8 @@ before(() => {
   fs.chmodSync(path.join(repo, 'infra/scripts/make-prod-env.sh'), 0o755);
   write('infra/scripts/export-ca.sh', '#!/bin/sh\n');
   fs.chmodSync(path.join(repo, 'infra/scripts/export-ca.sh'), 0o755);
+  write('infra/postgres/provision-system-role.sh', '#!/bin/sh\n');
+  fs.chmodSync(path.join(repo, 'infra/postgres/provision-system-role.sh'), 0o755);
   // The real file with its real mode: the bundle must not depend on a chmod done here.
   if (fs.existsSync(REAL_BOS_DC)) {
     fs.copyFileSync(REAL_BOS_DC, path.join(repo, 'infra/scripts/bos-dc.sh'));
@@ -79,8 +81,8 @@ before(() => {
     { encoding: 'utf8' },
   );
   stage = path.join(out, 'bos-release-v1.2.3');
-  // A failed build keeps its staging dir; the assertions below then say what is missing.
-  if (r.status !== 0) console.error(r.stderr);
+  // Every test below reads the staged bundle: a failed build must stop them, not leave a half-written stage.
+  assert.equal(r.status, 0, `build-bundle failed:\n${r.stderr}`);
 
   fakeBin = path.join(root, 'bin');
   callDir = path.join(root, 'calls');
@@ -410,7 +412,17 @@ test('the secrets archive carries login-client.pat, and RELEASE.md says how to p
   assert.match(run[0], / -v zitadel-bootstrap:\/restore /, 'it mounts the compose volume key');
   // infra/login/Dockerfile runs the login as uid 1001; infra/scripts/move-admin-pat.sh gives it the file, 0600.
   assert.match(restore, /chown 1001:1001 \/[^\s]*login-client\.pat/);
+  // zitadel-login runs with every capability dropped (X-G08): the one-off restore adds back only CHOWN.
+  assert.match(
+    restore,
+    /run --rm --no-deps -T --user 0 --cap-add CHOWN --entrypoint sh -v zitadel-bootstrap:\/restore zitadel-login/,
+  );
   assert.match(restore, /chmod 0600 \/[^\s]*login-client\.pat/);
+  // After the chown to 1001, root with only CHOWN can no longer change the mode: chmod comes first.
+  assert.match(
+    restore,
+    /chmod 0600 \/[^\s]*login-client\.pat && chown 1001:1001 \/[^\s]*login-client\.pat/,
+  );
 });
 
 function freshHostRestore() {

@@ -12,7 +12,7 @@
     "start:devtools": "BOS_BUILD_PROFILE=dev next start",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "e2e": "playwright test --project=dev",
+    "e2e": "playwright test --project=dev --project=p7",
     "e2e:prod": "playwright test --project=prod"
   },
   "dependencies": {
@@ -20,6 +20,7 @@
     "@atlaskit/pragmatic-drag-and-drop-auto-scroll": "catalog:",
     "@atlaskit/pragmatic-drag-and-drop-hitbox": "catalog:",
     "@bos/contracts": "workspace:*",
+    "@bos/bff-core": "workspace:*",
     "@bos/dev-accounts": "workspace:*",
     "@bos/locale": "workspace:*",
     "@bos/pdf-viewer": "workspace:*",
@@ -47,11 +48,13 @@
     "react-aria": "catalog:",
     "react-aria-components": "catalog:",
     "react-dom": "catalog:",
+    "recharts": "catalog:",
     "server-only": "catalog:",
     "sonner": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@axe-core/playwright": "catalog:",
     "@playwright/test": "catalog:",
     "@types/jsdom": "catalog:",
     "@types/node": "catalog:",

@@ -46,6 +46,12 @@ const DOCUMENT_STYLE_SQL = readFileSync(
   'utf8',
 );
 
+/** 0871 adds payment_term_snapshot, written at submit, and its own freeze trigger (C18). */
+const PAYMENT_TERM_SNAPSHOT_SQL = readFileSync(
+  new URL('../migrations/0871_quotation_payment_term_snapshot.sql', import.meta.url),
+  'utf8',
+);
+
 /** 0047 adds the terms_and_conditions column and replaces the freeze function with the 0016 body plus that column. */
 const TERMS_SQL = readFileSync(
   new URL('../migrations/0047_quotation_terms_conditions.sql', import.meta.url),
@@ -67,6 +73,51 @@ const RENDER_ATTEMPTS_SQL = readFileSync(
   'utf8',
 )
   .split('\n')
+  .filter((line) => line.startsWith('ALTER TABLE "app"."quotation_versions"'))
+  .join('\n');
+
+/** 0530 adds is_example and signoff_id (with its foreign key) to tax_codes; its withholding_codes lines are not ours. */
+const TAX_CODE_FLAGS_SQL = readFileSync(
+  new URL('../migrations/0530_tax_code_example_flags.sql', import.meta.url),
+  'utf8',
+)
+  .split('\n')
+  .filter((line) => line.startsWith('ALTER TABLE "app"."tax_codes"'))
+  .join('\n');
+
+/** 0860 (C09) adds the three terms-facts columns, their checks and their own freeze trigger. */
+const TERMS_FACTS_SQL = readFileSync(
+  new URL('../migrations/0860_quotation_terms_facts.sql', import.meta.url),
+  'utf8',
+);
+/**
+ * 0865 adds the write-once template_snapshot column, its own guard trigger and the template_id foreign key (and
+ * creates document_templates, which is not a quotation table): only its quotation_versions statements are part of
+ * this shape.
+ */
+const TEMPLATE_FULL_SQL = readFileSync(
+  new URL('../migrations/0865_document_templates.sql', import.meta.url),
+  'utf8',
+);
+const TEMPLATE_SQL = TEMPLATE_FULL_SQL.split('\n')
+  .filter((line) => line.startsWith('ALTER TABLE "app"."quotation_versions"'))
+  .join('\n');
+
+/** 0880 (P7 C22) adds billing_mode to quotation_versions; only its quotation_versions statements are part of this shape. */
+const BILLING_MODE_SQL = readFileSync(
+  new URL('../migrations/0880_sales_billing_mode.sql', import.meta.url),
+  'utf8',
+)
+  .split('\n')
+  .filter((line) => line.startsWith('ALTER TABLE "app"."quotation_versions"'))
+  .join('\n');
+
+/** 0930 (P7 C21) adds recurrence to quotation_versions; only its quotation_versions statements are part of this shape. */
+const RECURRENCE_FULL_SQL = readFileSync(
+  new URL('../migrations/0930_sales_order_recurrences.sql', import.meta.url),
+  'utf8',
+);
+const RECURRENCE_SQL = RECURRENCE_FULL_SQL.split('\n')
   .filter((line) => line.startsWith('ALTER TABLE "app"."quotation_versions"'))
   .join('\n');
 
@@ -216,7 +267,13 @@ ${ACCEPTANCE_EVIDENCE_SQL}
 ${DOCUMENT_STYLE_SQL}
 ${TERMS_SQL}
 ${DEPARTMENT_SQL}
-${RENDER_ATTEMPTS_SQL}`);
+${RENDER_ATTEMPTS_SQL}
+${TAX_CODE_FLAGS_SQL}
+${TERMS_FACTS_SQL}
+${TEMPLATE_SQL}
+${PAYMENT_TERM_SNAPSHOT_SQL}
+${BILLING_MODE_SQL}
+${RECURRENCE_SQL}`);
   // 0045 writes its check unquoted (app.quotation_versions), which parseSql does not read. The Drizzle table
   // declares it, so name it here instead of leaving the shape test red.
   parsed
@@ -271,7 +328,21 @@ ${RENDER_ATTEMPTS_SQL}`);
     const compared = [...frozen.matchAll(/OLD\."(\w+)" IS DISTINCT FROM NEW\."\1"/g)].map(
       (m) => m[1],
     );
-    expect(compared.sort()).toEqual([...QUOTATION_VERSION_MATERIAL_COLUMNS].sort());
+    const termsFrozen =
+      functionBody('quotation_versions_terms_facts_guard', TERMS_FACTS_SQL).split(
+        '-- frozen:',
+      )[1] ?? '';
+    const termsCompared = [...termsFrozen.matchAll(/OLD\."(\w+)" IS DISTINCT FROM NEW\."\1"/g)].map(
+      (m) => m[1],
+    );
+    expect(termsCompared.sort()).toEqual([
+      'non_standard_terms',
+      'non_standard_terms_note',
+      'terms_deviation',
+    ]);
+    expect([...compared, ...termsCompared].sort()).toEqual(
+      [...QUOTATION_VERSION_MATERIAL_COLUMNS].sort(),
+    );
     const identity = body.split('-- identity:')[1]?.split('-- transitions:')[0] ?? '';
     const immutable = [...identity.matchAll(/OLD\."(\w+)" IS DISTINCT FROM NEW\."\1"/g)].map(
       (m) => m[1],
@@ -361,6 +432,79 @@ ${RENDER_ATTEMPTS_SQL}`);
     );
     expect(DOCUMENT_STYLE_SQL).toContain(
       `NEW."document_style" IS NOT NULL AND OLD."status" IN ('draft', 'returned')`,
+    );
+  });
+
+  it('0930 keeps recurrence out of the freeze list and guards it with its own trigger', () => {
+    expect(QUOTATION_VERSION_UPDATABLE_COLUMNS).toContain('recurrence');
+    expect(QUOTATION_VERSION_MATERIAL_COLUMNS).not.toContain('recurrence');
+    expect(currentGuardBody()).not.toContain('recurrence');
+    expect(RECURRENCE_SQL).toContain(
+      'ALTER TABLE "app"."quotation_versions" ADD COLUMN "recurrence" jsonb;',
+    );
+    // Nullable, no default: every existing version keeps recurrence NULL (and billing_mode is not 'recurring').
+    expect(RECURRENCE_SQL).not.toMatch(/"recurrence" jsonb (NOT NULL|DEFAULT)/);
+    expect(RECURRENCE_SQL).toContain(
+      `CONSTRAINT "quotation_versions_recurrence_check" CHECK (("billing_mode" = 'recurring') = ("recurrence" IS NOT NULL));`,
+    );
+    // The main guard is untouched: 0930 neither redefines it nor drops its trigger.
+    expect(RECURRENCE_FULL_SQL).not.toMatch(
+      /(CREATE OR REPLACE|DROP) (FUNCTION|TRIGGER) "?(app"\.")?quotation_versions_guard/,
+    );
+    expect(RECURRENCE_FULL_SQL).toContain(
+      'CREATE TRIGGER "quotation_versions_recurrence_guard" BEFORE UPDATE ON "app"."quotation_versions"',
+    );
+    expect(RECURRENCE_FULL_SQL).toContain(`NEW."recurrence" IS DISTINCT FROM OLD."recurrence"`);
+    expect(RECURRENCE_FULL_SQL).toContain(`IF OLD."status" IN ('draft', 'returned') THEN`);
+    expect(RECURRENCE_FULL_SQL).toContain(
+      `CONSTRAINT = 'quotation_versions_recurrence_frozen_check'`,
+    );
+  });
+
+  it('adds is_example and signoff_id to tax_codes in 0530', () => {
+    expect(TAX_CODE_FLAGS_SQL).toContain(
+      'ALTER TABLE "app"."tax_codes" ADD CONSTRAINT "tax_codes_signoff_fk"',
+    );
+    const config = getTableConfig(taxCodes);
+    expect(config.foreignKeys.map((fk) => fk.getName())).toContain('tax_codes_signoff_fk');
+    expect(config.columns.map((c) => c.name)).toEqual(
+      expect.arrayContaining(['is_example', 'signoff_id']),
+    );
+  });
+
+  it('0871 keeps payment_term_snapshot out of the freeze list and guards it with its own trigger', () => {
+    expect(QUOTATION_VERSION_UPDATABLE_COLUMNS).toContain('payment_term_snapshot');
+    expect(QUOTATION_VERSION_MATERIAL_COLUMNS).not.toContain('payment_term_snapshot');
+    expect(PAYMENT_TERM_SNAPSHOT_SQL).not.toMatch(
+      /CREATE (OR REPLACE )?FUNCTION "app"\."quotation_versions_guard"/,
+    );
+    expect(currentGuardBody()).not.toContain('payment_term_snapshot');
+    expect(PAYMENT_TERM_SNAPSHOT_SQL).toContain(
+      `CREATE TRIGGER "quotation_versions_payment_term_snapshot_guard" BEFORE UPDATE ON "app"."quotation_versions"`,
+    );
+    expect(PAYMENT_TERM_SNAPSHOT_SQL).toContain(
+      `CONSTRAINT = 'quotation_versions_payment_term_snapshot_frozen_check'`,
+    );
+  });
+
+  it('0865 keeps template_snapshot out of the freeze list and guards it with its own write-once trigger', () => {
+    expect(QUOTATION_VERSION_UPDATABLE_COLUMNS).toContain('template_snapshot');
+    expect(QUOTATION_VERSION_MATERIAL_COLUMNS).not.toContain('template_snapshot');
+    expect(TEMPLATE_FULL_SQL).not.toMatch(
+      /CREATE (OR REPLACE )?FUNCTION "app"\."quotation_versions_guard"/,
+    );
+    expect(currentGuardBody()).not.toContain('template_snapshot');
+    expect(TEMPLATE_FULL_SQL).toContain(
+      `CREATE TRIGGER "quotation_versions_template_snapshot_guard" BEFORE INSERT OR UPDATE ON "app"."quotation_versions"`,
+    );
+    expect(TEMPLATE_FULL_SQL).toContain(
+      `NEW."template_snapshot" IS DISTINCT FROM OLD."template_snapshot"`,
+    );
+    expect(TEMPLATE_FULL_SQL).toContain(
+      `NEW."template_snapshot" IS NOT NULL AND OLD."status" IN ('draft', 'returned')`,
+    );
+    expect(parsed.get('quotation_versions')?.names.foreignKey).toContain(
+      'quotation_versions_template_fk (tenant_id,organization_id,template_id) -> document_templates(tenant_id,organization_id,id)',
     );
   });
 

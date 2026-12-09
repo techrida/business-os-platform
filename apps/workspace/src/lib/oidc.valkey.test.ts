@@ -5,27 +5,31 @@ import { Redis } from 'ioredis';
 import * as client from 'openid-client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { openLoginCookie } from '@bos/bff-core';
+
 import { __resetEnvForTests } from './env';
 import {
   __resetOidcForTests,
-  __setOidcRedisForTests,
   awaitLoginOutcome,
   beginLogin,
   completeLogin,
+  LoginBindingError,
   LoginStateExpiredError,
   settleLogin,
 } from './oidc';
+import { __setRedisForTests } from './session';
 
 /**
- * The login-state claim against a real Valkey (the image pinned in infra/compose): the Lua claim script must let
+ * The login-state claim against a real Valkey (the image pinned in infra/compose): the `SET NX` claim must let
  * exactly one of many parallel callbacks redeem a state, and leave the others a marker they can wait on.
- * ioredis-mock runs Lua in-process, so only a real server proves the script and its replies.
+ * Only a real server proves the claim and its replies under parallel connections.
  *
  * Needs Docker, or BOS_TEST_VALKEY_URL pointing at a disposable server. Without either the suite is skipped.
  */
 
 vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({ cookies: vi.fn() }));
+vi.mock('./api', () => ({ checkSignIn: vi.fn().mockResolvedValue({ result: 'fresh' }) }));
 vi.mock('openid-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('openid-client')>();
   return { ...actual, discovery: vi.fn(), authorizationCodeGrant: vi.fn() };
@@ -48,7 +52,6 @@ const ENV = {
   WORKSPACE_PUBLIC_URL: 'https://app.test',
   API_INTERNAL_URL: 'http://api:3001',
   VALKEY_URL: 'redis://valkey.test:6379',
-  OIDC_STATE_VALKEY_URL: 'redis://valkey-oidc.test:6380',
   SESSION_ENC_KEY: Buffer.alloc(32, 3).toString('base64'),
 };
 
@@ -110,20 +113,21 @@ beforeEach(() => {
   __resetEnvForTests();
   __resetOidcForTests();
   clients = Array.from({ length: 8 }, () => new Redis(url));
-  __setOidcRedisForTests(clients[0]);
+  __setRedisForTests(clients[0]);
   vi.mocked(client.discovery).mockReset().mockResolvedValue(config);
   vi.mocked(client.authorizationCodeGrant)
     .mockReset()
     .mockResolvedValue({
       access_token: 'at',
+      id_token: 'idt',
       token_type: 'bearer',
       expiresIn: () => 300,
-      claims: () => ({ sub: 'u' }),
+      claims: () => ({ sub: 'u', auth_time: Math.floor(Date.now() / 1000) }),
     } as unknown as Awaited<ReturnType<typeof client.authorizationCodeGrant>>);
 });
 
 afterEach(() => {
-  __setOidcRedisForTests(undefined);
+  __setRedisForTests(undefined);
   for (const c of clients) c.disconnect();
   vi.unstubAllEnvs();
 });
@@ -137,7 +141,7 @@ describe.skipIf(!enabled)('login-state claim on a real Valkey', () => {
     // Each callback picks its own connection, as eight app processes would.
     const results = await Promise.allSettled(
       clients.map((c) => {
-        __setOidcRedisForTests(c);
+        __setRedisForTests(c);
         return completeLogin(callback, binding);
       }),
     );
@@ -150,13 +154,22 @@ describe.skipIf(!enabled)('login-state claim on a real Valkey', () => {
 
     // The in-progress marker has its own short TTL, not the ten-minute login one.
     const probe = clients[1] as Redis;
-    // It carries the binding hash, so a twin with another cookie is refused without waiting.
-    expect(await probe.get(`ws:oidc:redeem:${state}`)).toBe(
-      `redeeming:${createHash('sha256').update(binding).digest('hex')}`,
+    // It carries the hash of the sign-in's binding, so a twin with another cookie is refused without waiting.
+    const ring = {
+      currentId: 'k1',
+      keys: new Map([['k1', Buffer.from(ENV.SESSION_ENC_KEY, 'base64')]]),
+    };
+    const entry = openLoginCookie(binding, 'ws:login', ring, Math.floor(Date.now() / 1000)).find(
+      (e) => e.state === state,
     );
-    expect(await probe.ttl(`ws:oidc:redeem:${state}`)).toBeLessThanOrEqual(30);
+    expect(await probe.get(`ws:oidc:redeem:${state}`)).toBe(
+      `redeeming:${createHash('sha256')
+        .update(entry?.b ?? '')
+        .digest('hex')}`,
+    );
+    expect(await probe.ttl(`ws:oidc:redeem:${state}`)).toBeLessThanOrEqual(45);
 
-    __setOidcRedisForTests(probe);
+    __setRedisForTests(probe);
     const twin = awaitLoginOutcome(state, binding);
     await settleLogin(state, binding, { signedIn: true, location: '/orders' });
     expect(await twin).toEqual({ signedIn: true, location: '/orders' });
@@ -166,7 +179,7 @@ describe.skipIf(!enabled)('login-state claim on a real Valkey', () => {
     const state = randomBytes(32).toString('base64url');
     await expect(
       completeLogin(new URL(`https://app.test/auth/callback?code=abc&state=${state}`), 'b'),
-    ).rejects.toBeInstanceOf(LoginStateExpiredError);
+    ).rejects.toBeInstanceOf(LoginBindingError);
     expect(await (clients[0] as Redis).exists(`ws:oidc:redeem:${state}`)).toBe(0);
     expect(await awaitLoginOutcome(state, 'b'.repeat(43))).toBeNull();
   });

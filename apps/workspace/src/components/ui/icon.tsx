@@ -3,7 +3,9 @@ import type { ReactNode } from 'react';
 import type { NavIconName } from '@/lib/nav';
 import type { SettingsIconName } from '@/lib/settings-nav';
 
-/** Sidebar icons plus the few the shell itself needs. */
+import { LANE_ICONS, type LaneIconName } from './icons/lanes';
+
+/** Sidebar icons, the few the shell itself needs, and the lanes' own icons (components/ui/icons/). */
 export type IconName =
   | NavIconName
   | SettingsIconName
@@ -28,11 +30,13 @@ export type IconName =
   | 'italic'
   | 'list'
   | 'list-ordered'
-  | 'undo-2';
+  | 'undo-2'
+  | LaneIconName;
 
 // Lucide-style drawings (24x24 grid, 2px round strokes), inlined so there is no icon package
 // and no request. Each entry is the inside of the <svg>.
 const DRAWINGS: Record<IconName, ReactNode> = {
+  ...LANE_ICONS,
   home: (
     <>
       <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />

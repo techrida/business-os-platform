@@ -152,7 +152,7 @@ beforeAll(async () => {
   await bosAdmin.end();
 
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 6 });
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 6 });
   db = drizzle({ client: appPool });
 
   const tenant = async (code: string): Promise<Tenant> => {
@@ -284,7 +284,12 @@ describe('create a customer and read it back', () => {
 
     const get = await request(baseUrl).get(`/v1/customers/${created.id}`);
     expect(get.status).toBe(200);
-    expect(CustomerDtoSchema.parse(get.body)).toEqual(created);
+    // C31: the staff detail read also sends the reminder opt-out.
+    expect(CustomerDtoSchema.parse(get.body)).toEqual({
+      ...created,
+      remindersOptOut: false,
+      remindersOptOutReason: null,
+    });
     expect((get.body as { accounts: unknown[] }).accounts).toEqual([]);
 
     // The party row and the normalised name.
@@ -1387,6 +1392,7 @@ describe('detail can and verification presence (audit #6)', () => {
       creditLimit: false,
       owner: false,
       paymentTerms: true,
+      optOutReminders: false,
     });
     expect(body.verification).toEqual({ exists: false });
     // F1-Q31: the owner may invite the first portal admin once the customer's KYB case is approved.
@@ -1440,6 +1446,7 @@ describe('detail can and verification presence (audit #6)', () => {
       creditLimit: false,
       owner: false,
       paymentTerms: true,
+      optOutReminders: false,
     });
     // F1-Q31: only the account owner invites the first portal admin.
     expect(body.portalAccess).toEqual({ hasUser: false, canInvite: false, blocked: 'owner_only' });

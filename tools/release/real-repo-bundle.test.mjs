@@ -12,10 +12,9 @@ import { after, test } from 'node:test';
 const CLI = path.join(import.meta.dirname, 'build-bundle.mjs');
 const REPO = path.join(import.meta.dirname, '..', '..');
 const DIGESTS = Object.fromEntries(
-  ['api', 'workspace', 'portal', 'postgres', 'zitadel-login', 'seed-zitadel'].map((n, i) => [
-    n,
-    `sha256:${'abcdef'[i].repeat(64)}`,
-  ]),
+  ['api', 'workspace', 'portal', 'postgres', 'zitadel-login', 'seed-zitadel', 'caddy'].map(
+    (n, i) => [n, `sha256:${'abcdef1'[i].repeat(64)}`],
+  ),
 );
 
 test('the real repository builds a release bundle', () => {
@@ -126,4 +125,11 @@ test('the known gaps name the release being installed, not an older one', () => 
   const gaps = section(guide(), 'Known gaps');
   assert.match(gaps, /^v0\.5\.1 supports recovery on the same host only\./m);
   assert.doesNotMatch(gaps, /v0\.5\.0/);
+});
+
+test("the guide shows the P7 fragments after the tag's own manual steps", () => {
+  const manual = section(guide(), 'Manual steps');
+  assert.match(manual, /needs no new texts/);
+  assert.match(manual, /\n### X-P07\n\ndestructive migration: no\n/);
+  assert.ok(manual.indexOf('needs no new texts') < manual.indexOf('### X-P07'));
 });
