@@ -38,7 +38,7 @@ describe('dev menu account switch', () => {
     );
     localStorage.clear();
     vi.resetModules();
-    await import('./dev-menu');
+    await import('@bos/dev-accounts/dev-menu');
     await vi.advanceTimersByTimeAsync(1500);
   });
 

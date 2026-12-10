@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatWhoami, parseState, serializeState } from './dev-menu-state';
+import { formatWhoami, parseState, serializeState } from '@bos/dev-accounts/dev-menu-state';
 
 const valid = {
   userId: 'u-1',
