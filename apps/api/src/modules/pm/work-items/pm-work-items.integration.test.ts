@@ -53,6 +53,8 @@ let callerState: PmCallerState;
 let a: PmSeededProject;
 let fresh: PmSeededProject;
 let done: PmSeededProject;
+let cancelled: PmSeededProject;
+let foreign: PmSeededProject;
 
 /** The PM of `a` (operations_head: holds write and assign at `all`, as a Project Manager's role does). */
 let pm: Principal;
@@ -150,11 +152,11 @@ beforeAll(async () => {
   fresh = await seedPmProject(appPool, db, { scope: a.scope, name: 'Office move' });
   done = await seedPmProject(appPool, db, { scope: a.scope, name: 'Finished rollout' });
 
-  // 0224's projects_guard allows completed only from active, which needs an approved baseline budget, and then needs
-  // five done or waived closure items and no open critical UAT observation. No status the guard does allow is
-  // read-only (`cancelled` is not even in projects_status_check yet), and only the PM status rule is under test here,
-  // so the status is set with triggers off (a superuser connection, the replica role). The check constraints still
-  // hold, hence the two timestamps. Same approach as pm-config.integration.test.ts.
+  cancelled = await seedPmProject(appPool, db, { scope: a.scope, name: 'Cancelled rollout' });
+  foreign = await seedPmProject(appPool, db);
+
+  // Only the PM status rule is under test here, not the project lifecycle or approval engine. Seed the
+  // terminal statuses with triggers off on this disposable test database, retaining their check constraints.
   const admin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
   const client = await admin.connect();
   try {
@@ -164,6 +166,13 @@ beforeAll(async () => {
           SET status = 'completed', completed_at = now(), baseline_budget_approved_at = now()
         WHERE id = $1`,
       [done.projectId],
+    );
+    await client.query(
+      `UPDATE app.projects
+          SET status = 'cancelled', cancelled_at = now(), cancel_reason = 'Test cancellation',
+              cancel_approval_request_id = gen_random_uuid()
+        WHERE id = $1`,
+      [cancelled.projectId],
     );
   } finally {
     client.release();
@@ -255,27 +264,104 @@ describe('create', () => {
     expect(dto.projectId).toBe(a.projectId);
   });
 
-  it('refuses a PMO and a Founder who are not the PM with 403, and writes nothing', async () => {
-    // Both roles hold write and assign at `all` (DEFAULT_ROLE_PERMISSIONS), so the refusal is the US-209 PM rule,
-    // not a missing grant.
-    for (const role of ['pmo', 'founder'] as const) {
-      expect(DEFAULT_ROLE_PERMISSIONS[role]['pm.work_item.write']).toBe('all');
-      expect(DEFAULT_ROLE_PERMISSIONS[role]['pm.work_item.assign']).toBe('all');
-    }
-    const before = await itemCount(a);
-    expect(before).toBeGreaterThan(0);
+  it('lets a PMO and a Founder off the team create and supply team assignees', async () => {
     for (const who of [pmo, founder]) {
+      const dto = await createItem(who, a, {
+        name: 'New project work',
+        assigneeUserIds: [a.memberUserIds[0]],
+      });
+      expect(dto.assigneeUserIds).toEqual([a.memberUserIds[0]]);
+      const read = await api(who).get(base(a, `/${dto.id}`));
+      expect(read.status).toBe(200);
+      expect(PmWorkItemDtoSchema.parse(read.body).id).toBe(dto.id);
+    }
+  });
+
+  it('lets a team member with own write reach create unassigned work, without changing own read visibility', async () => {
+    const writer = pmPrincipalWithGrants(
+      [
+        ['pm.work_item.read', 'own'],
+        ['pm.work_item.write', 'own'],
+      ],
+      { scope: a.scope, userId: a.memberUserIds[0] },
+    );
+    const assignedParent = await createItem(pm, a, {
+      name: 'Assigned parent',
+      assigneeUserIds: [writer.userId],
+    });
+    const dto = await createItem(writer, a, {
+      name: 'Member sub-item',
+      parentId: assignedParent.id,
+    });
+    expect(dto.assigneeUserIds).toEqual([]);
+    expect(dto.parentId).toBe(assignedParent.id);
+    expect(await itemRow(a, dto.id)).toMatchObject({ parent_id: assignedParent.id });
+    // Own read is assignment-based, not creator-based; creating does not grant additional read access.
+    expect((await api(writer).get(base(a, `/${dto.id}`))).status).toBe(404);
+    const list = await api(writer).get(base(a));
+    expect(list.status).toBe(200);
+    expect(
+      z
+        .array(PmWorkItemDtoSchema)
+        .parse(list.body)
+        .map((item) => item.id),
+    ).not.toContain(dto.id);
+    expect((await api(pm).get(base(a, `/${dto.id}`))).status).toBe(200);
+  });
+
+  it('rejects creation without write permission, even by the assigned PM', async () => {
+    const pmWithoutWrite = pmPrincipal('operations_officer', {
+      scope: a.scope,
+      userId: a.pmUserId,
+    });
+    const before = await itemCount(a);
+    for (const who of [member0, pmWithoutWrite]) {
+      const res = await api(who).post(base(a)).send({ name: 'Forbidden' });
+      expect(res.status).toBe(403);
+    }
+    expect(await itemCount(a)).toBe(before);
+  });
+
+  it('rejects own writers off the team and all writers from another tenant', async () => {
+    const narrowWriter = pmPrincipalWithGrants([['pm.work_item.write', 'own']], {
+      scope: a.scope,
+      userId: outsider.userId,
+    });
+    const before = await itemCount(a);
+    expect((await api(narrowWriter).post(base(a)).send({ name: 'Forbidden' })).status).toBe(403);
+    expect((await api(founder).post(base(foreign)).send({ name: 'Forbidden' })).status).toBe(404);
+    expect(await itemCount(a)).toBe(before);
+    expect(await itemCount(foreign)).toBe(0);
+  });
+
+  it('requires assign permission and project reach when creating with assignees', async () => {
+    const withoutAssign = pmPrincipalWithGrants([['pm.work_item.write', 'own']], {
+      scope: a.scope,
+      userId: member0.userId,
+    });
+    const narrowAssign = pmPrincipalWithGrants(
+      [
+        ['pm.work_item.write', 'all'],
+        ['pm.work_item.assign', 'own'],
+      ],
+      { scope: a.scope, userId: outsider.userId },
+    );
+    const before = await itemCount(a);
+    for (const who of [withoutAssign, narrowAssign]) {
       const res = await api(who)
         .post(base(a))
-        .send({ name: 'Not mine to create', assigneeUserIds: [a.memberUserIds[0]] });
-      expect(res.status, JSON.stringify(res.body)).toBe(403);
+        .send({
+          name: 'Forbidden assignment',
+          assigneeUserIds: [a.memberUserIds[0]],
+        });
+      expect(res.status).toBe(403);
     }
     expect(await itemCount(a)).toBe(before);
   });
 
   it('refuses a create naming an assignee off the team with 422 assignee_not_team_member', async () => {
     const before = await itemCount(a);
-    const res = await api(pm)
+    const res = await api(founder)
       .post(base(a))
       .send({ name: 'Outsider work', assigneeUserIds: [a.outsiderUserId] });
     expect(res.status, JSON.stringify(res.body)).toBe(422);
@@ -283,12 +369,17 @@ describe('create', () => {
     expect(await itemCount(a)).toBe(before);
   });
 
-  it('refuses any create on a completed project with 422 project_read_only', async () => {
-    const before = await itemCount(done);
+  it('refuses writers on completed and cancelled projects with 422 project_read_only', async () => {
+    for (const project of [done, cancelled]) {
+      const before = await itemCount(project);
+      const res = await api(founder).post(base(project)).send({ name: 'Too late' });
+      expect(res.status, JSON.stringify(res.body)).toBe(422);
+      expect(ruleOf(res.body)).toBe('project_read_only');
+      expect(await itemCount(project)).toBe(before);
+    }
     const res = await api(donePm).post(base(done)).send({ name: 'Too late' });
-    expect(res.status, JSON.stringify(res.body)).toBe(422);
+    expect(res.status).toBe(422);
     expect(ruleOf(res.body)).toBe('project_read_only');
-    expect(await itemCount(done)).toBe(before);
   });
 });
 
