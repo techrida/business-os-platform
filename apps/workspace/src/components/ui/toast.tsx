@@ -120,22 +120,23 @@ function ToastCard({
 }
 
 /**
- * Mount once, in the root layout. Toasts stack at the top right under the header, collapse behind
- * the newest, expand on hover or focus, pause their timer while hovered, and can be swiped away
- * or closed with the x. Alt+T moves focus into the stack. Sonner supplies the stacking, timers
- * and swipe; the look is ours (toast.module.css, --toast-* tokens).
+ * Mount once, in the root layout. Toasts stack at the bottom right (clear of top-right page
+ * headers and floating action bars), collapse behind the newest, expand on hover or focus, pause
+ * their timer while hovered, and can be swiped away or closed with the x. Alt+T moves focus into
+ * the stack. Sonner supplies the stacking, timers and swipe; the look is ours (toast.module.css,
+ * --toast-* tokens).
  */
 export function WorkspaceToaster() {
   return (
     <Toaster
       className={styles.toaster ?? ''}
-      position="top-right"
+      position="bottom-right"
       visibleToasts={4}
       gap={8}
       duration={TOAST_DURATION_MS}
-      offset={{ top: 'calc(var(--bos-header-height) + 12px)', right: 16 }}
+      offset={{ bottom: 16, right: 16 }}
       mobileOffset={{
-        top: 'calc(var(--bos-header-height) + env(safe-area-inset-top, 0px) + 8px)',
+        bottom: 'calc(env(safe-area-inset-bottom, 0px) + 12px)',
         left: 'max(12px, env(safe-area-inset-left, 0px))',
         right: 'max(12px, env(safe-area-inset-right, 0px))',
       }}
