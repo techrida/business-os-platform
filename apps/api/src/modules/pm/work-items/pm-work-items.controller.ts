@@ -63,7 +63,7 @@ export class PmWorkItemsController {
     return this.workItems.getOne(projectId, id);
   }
 
-  /** 201 with the new item. 403 unless the caller is the project's PM; 422 on a rule (team, state, parent, ...). */
+  /** 201 with the new item. 403 without write reach on the project; 422 on a rule (team, state, parent, ...). */
   @Post()
   @Can('pm.work_item.write')
   create(

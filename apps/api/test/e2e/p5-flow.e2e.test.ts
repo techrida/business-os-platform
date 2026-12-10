@@ -535,7 +535,8 @@ describe('P5 projects and delivery lifecycle', () => {
       422,
     );
     await post(path, 'outsider', { name: 'Unassigned work' }, 403);
-    // Operations Head holds both grants tenant-wide, but is not this project's PM.
+    // Operations Head holds both grants tenant-wide: can create work items without being the
+    // project's PM, while reassigning an existing item remains PM-only (checked below).
     expect(
       (
         await world.pool.query(
@@ -544,9 +545,13 @@ describe('P5 projects and delivery lifecycle', () => {
         )
       ).rows,
     ).toEqual([{ permission: 'pm.work_item.assign' }, { permission: 'pm.work_item.write' }]);
-    expect(await post(path, 'escalation', { name: 'Not the project PM' }, 403)).toMatchObject({
-      error: { code: 'forbidden', reason: 'pm_only' },
-    });
+    const opsItem = await post<PmWorkItemDto>(
+      path,
+      'escalation',
+      { name: 'Created by Operations Head' },
+      201,
+    );
+    expect(opsItem.name).toBe('Created by Operations Head');
     await post(
       path + '/' + item.id + '/assign',
       'outsider',

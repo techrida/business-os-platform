@@ -28,7 +28,7 @@ import {
   type KanbanDrop,
   matchesSearchQuery,
   parsePmFilterSearchParams,
-  PM_ONLY_CREATE_REASON,
+  CREATE_PERMISSION_REASON,
   readonlyProjectReason,
   serializePmFilters,
   sortWorkItems,
@@ -63,13 +63,8 @@ export function PmBoardClient({ initialData: data, initialQuery }: Props) {
   const encoded = useMemo(() => serializePmFilters(filters), [filters]);
   const lastFilters = useRef(encoded);
   const readonlyReason = readonlyProjectReason(project.status);
-  const canCreate =
-    capabilities.projectEditable && capabilities.isProjectManager && capabilities.canWriteWorkItems;
-  const createReason =
-    readonlyReason ??
-    (capabilities.isProjectManager
-      ? 'Work item creation requires write access.'
-      : PM_ONLY_CREATE_REASON);
+  const canCreate = capabilities.projectEditable && capabilities.canWriteWorkItems;
+  const createReason = readonlyReason ?? CREATE_PERMISSION_REASON;
 
   useEffect(() => {
     const url = new URL(window.location.href);

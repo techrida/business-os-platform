@@ -20,14 +20,25 @@ export async function pickerAccounts() {
 
 export { developmentAccounts };
 
-export function localDevelopmentRequest(req: Request, mutation = false): boolean {
+export function localDevelopmentRequest(
+  req: Request,
+  mutation = false,
+  allowPortal = false,
+): boolean {
   if (!devToolsEnabled()) return false;
   try {
     const configured = trustedDevelopmentOrigin(process.env.WORKSPACE_PUBLIC_URL ?? '');
     trustedDevelopmentOrigin(process.env.OIDC_ISSUER ?? '');
     const host = req.headers.get('x-forwarded-host') ?? req.headers.get('host');
     if (host !== configured.host) return false;
-    if (mutation && req.headers.get('origin') !== configured.origin) return false;
+    const origin = req.headers.get('origin');
+    if (mutation && origin !== configured.origin) {
+      // Only the account switch POST accepts a cross-origin form from the exact configured portal.
+      return (
+        allowPortal &&
+        origin === trustedDevelopmentOrigin(process.env.PORTAL_PUBLIC_URL ?? '').origin
+      );
+    }
     const site = req.headers.get('sec-fetch-site');
     return !site || site === 'same-origin' || site === 'none';
   } catch {

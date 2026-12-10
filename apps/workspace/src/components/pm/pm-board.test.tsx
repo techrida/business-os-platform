@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
+import { DEFAULT_ROLE_PERMISSIONS, type AccessScope, type Permission } from '@bos/contracts';
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { click, fill, mountForm } from '@/test/form-interactions';
 import { PmBoardClient } from './pm-board-client';
+import { pmCapabilities } from './pm-capabilities';
 import { PmGanttView } from './pm-gantt-view';
 import {
   PM_ONLY_ASSIGN_REASON,
@@ -10,6 +12,8 @@ import {
   serializePmFilters,
 } from './pm-view-model';
 import type { PmBoardInitialData, PmWorkItemDto } from './pm-types';
+
+vi.mock('server-only', () => ({}));
 
 type DragData = Record<string | symbol, unknown>;
 type DropEvent = {
@@ -165,6 +169,7 @@ function board(
       canWriteWorkItems: manager,
       canProgressWorkItems: true,
       canMoveWorkItems: true,
+      canAssignOnCreate: true,
       canAssignWorkItems: true,
       canWriteViews: true,
       canWriteMilestones: manager,
@@ -213,6 +218,108 @@ it('leaves the project shell and navigation to the shared layout', async () => {
   expect(document.querySelector('main, h1, nav[aria-label="Project navigation"]')).toBeNull();
   expect(button(/New work item/i)).toBeDefined();
 });
+
+it.each(['founder', 'pmo', 'member'] as const)(
+  'lets a non-manager %s create work items with write reach',
+  async (role) => {
+    const data = board(false);
+    const grants =
+      role === 'member'
+        ? new Map<Permission, AccessScope>([
+            ['pm.work_item.read', 'own'],
+            ['pm.work_item.write', 'own'],
+          ])
+        : new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role]) as [Permission, AccessScope][]);
+    data.capabilities = pmCapabilities(grants, {
+      currentUserId: 'staff',
+      isProjectManager: false,
+      onProject: role === 'member',
+      projectEditable: true,
+    });
+    expect(data.capabilities.canWriteWorkItems).toBe(true);
+    await mount(data);
+    const create = button('New work item');
+    expect(create.disabled).toBe(false);
+    await click(create);
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(button('Create work item', dialog).disabled).toBe(false);
+    expect(dialog.querySelector<HTMLInputElement>('input[role="combobox"]')?.disabled).toBe(
+      role === 'member',
+    );
+    await fill(dialog.querySelector('input[name="name"]'), 'New project work');
+    fetchMock.mockResolvedValueOnce(
+      Response.json({
+        ...item('new', 'New project work', 4, 240, todoId),
+        assigneeUserIds: [],
+      }),
+    );
+    await click(button('Create work item', dialog));
+    const writes = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+    expect(writes).toHaveLength(1);
+    expect(requestUrl(writes[0]![0])).toBe(workPath);
+    expect(jsonBody(writes[0]![1])).toMatchObject({
+      name: 'New project work',
+      assigneeUserIds: [],
+    });
+    expect(button('New project work')).toBeDefined();
+  },
+);
+
+it('lets a non-manager writer quick-add items and add sub-items, but not reassign existing items', async () => {
+  const data = board(false);
+  data.capabilities = pmCapabilities(
+    new Map<Permission, AccessScope>([
+      ['pm.work_item.write', 'all'],
+      ['pm.work_item.assign', 'all'],
+    ]),
+    { currentUserId: 'staff', isProjectManager: false, onProject: false, projectEditable: true },
+  );
+  await mount(data);
+  const column = document.querySelector<HTMLElement>('section[aria-label="To do"]')!;
+  await click(button('Add item', column));
+  await fill(column.querySelector('input[aria-label="New item in To do"]'), 'Quick item');
+  fetchMock.mockResolvedValueOnce(Response.json(item('quick', 'Quick item', 4, 240, todoId)));
+  await click(button('Add', column));
+  const drawer = await openDrawer();
+  expect(drawer.querySelector<HTMLInputElement>('input[role="combobox"]')?.disabled).toBe(true);
+  await fill(drawer.querySelector('input[aria-label="Sub-item title"]'), 'Child item');
+  fetchMock.mockResolvedValueOnce(
+    Response.json({
+      ...item('child', 'Child item', 5, 280, todoId),
+      parentId: 'draft',
+    }),
+  );
+  await click(button('Add sub-item', drawer));
+  const writes = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+  expect(writes.map(([url, init]) => [requestUrl(url), jsonBody(init)])).toEqual([
+    [workPath, { stateId: todoId, name: 'Quick item' }],
+    [workPath, { name: 'Child item', parentId: 'draft' }],
+  ]);
+});
+
+it.each([true, false])(
+  'disables every creation entry point without write reach (manager=%s)',
+  async (manager) => {
+    const data = board(manager);
+    data.capabilities = pmCapabilities(
+      new Map<Permission, AccessScope>(manager ? [] : [['pm.work_item.write', 'own']]),
+      {
+        currentUserId: 'staff',
+        isProjectManager: manager,
+        onProject: manager,
+        projectEditable: true,
+      },
+    );
+    await mount(data);
+    expect(button('New work item').disabled).toBe(true);
+    expect(button('Add item').getAttribute('aria-disabled')).toBe('true');
+    const drawer = await openDrawer();
+    expect(
+      drawer.querySelector<HTMLInputElement>('input[aria-label="Sub-item title"]')?.disabled,
+    ).toBe(true);
+    expect(button('Add sub-item', drawer).disabled).toBe(true);
+  },
+);
 
 async function openDrawer() {
   await click(button('Write outline'));
@@ -540,23 +647,45 @@ it('offers only the remaining project team and posts the new assignee list', asy
   checkPost('assign', { expectedVersion: 7, assigneeUserIds: ['owner', 'staff'] });
 });
 
-it.each(['completed', 'cancelled'] as const)(
-  'disables work item writes on a %s project',
-  async (status) => {
-    await mount(board(true, status));
-    expect(document.body.textContent).toMatch(new RegExp(`${status}.*read.only`, 'i'));
-    const create = button(/new work item/i);
-    expect(create.disabled || create.getAttribute('aria-disabled') === 'true').toBe(true);
-    await click(create);
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(document.querySelector('article[data-draggable="true"]')).toBeNull();
-    const drawer = await openDrawer();
-    expect(drawer.querySelector<HTMLInputElement>('input[role="combobox"]')?.disabled).toBe(true);
-    expect(fetchMock.mock.calls.every(([, init]) => !init?.method || init.method === 'GET')).toBe(
-      true,
-    );
-  },
-);
+it.each([
+  ['completed', true],
+  ['cancelled', true],
+  ['completed', false],
+  ['cancelled', false],
+] as const)('disables work item writes on a %s project (manager=%s)', async (status, manager) => {
+  const data = board(manager, status);
+  data.capabilities = pmCapabilities(
+    new Map<Permission, AccessScope>([
+      ['pm.work_item.read', 'all'],
+      ['pm.work_item.write', 'all'],
+      ['pm.work_item.progress', 'all'],
+      ['pm.work_item.assign', 'all'],
+    ]),
+    {
+      currentUserId: manager ? 'owner' : 'staff',
+      isProjectManager: manager,
+      onProject: manager,
+      projectEditable: false,
+    },
+  );
+  expect(data.capabilities.canWriteWorkItems).toBe(true);
+  await mount(data);
+  expect(document.body.textContent).toMatch(new RegExp(`${status}.*read.only`, 'i'));
+  const create = button(/new work item/i);
+  expect(create.disabled || create.getAttribute('aria-disabled') === 'true').toBe(true);
+  await click(create);
+  expect(button('Add item').getAttribute('aria-disabled')).toBe('true');
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(document.querySelector('article[data-draggable="true"]')).toBeNull();
+  const drawer = await openDrawer();
+  expect(drawer.querySelector<HTMLInputElement>('input[role="combobox"]')?.disabled).toBe(true);
+  expect(
+    drawer.querySelector<HTMLInputElement>('input[aria-label="Sub-item title"]')?.disabled,
+  ).toBe(true);
+  expect(fetchMock.mock.calls.every(([, init]) => !init?.method || init.method === 'GET')).toBe(
+    true,
+  );
+});
 
 it('keeps filters and display properties in the compact toolbar and clears active chips', async () => {
   await mount();

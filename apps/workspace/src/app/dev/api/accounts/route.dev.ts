@@ -24,7 +24,7 @@ export async function GET(req: Request): Promise<Response> {
   }
 }
 export async function POST(req: Request): Promise<Response> {
-  if (!localDevelopmentRequest(req, true)) return new Response(null, { status: 404 });
+  if (!localDevelopmentRequest(req, true, true)) return new Response(null, { status: 404 });
   if (!(await checkLoginRateLimit(req)).allowed)
     return new Response(null, { status: 429, headers });
   try {
@@ -32,10 +32,12 @@ export async function POST(req: Request): Promise<Response> {
     const id = form.get('account');
     if (typeof id !== 'string' || !/^\d{1,30}$/.test(id))
       return new Response(null, { status: 400, headers });
-    const { callback, binding } = await switchDevelopmentAccount(
-      id,
-      devSwitchReturnTo(form.get('returnTo')),
-    );
+    // Only a workspace-local switch can resume a workspace page.
+    const returnTo =
+      req.headers.get('origin') === new URL(process.env.WORKSPACE_PUBLIC_URL ?? '').origin
+        ? devSwitchReturnTo(form.get('returnTo'))
+        : '/';
+    const { callback, binding } = await switchDevelopmentAccount(id, returnTo);
     (await cookies()).set(LOGIN_COOKIE, binding, {
       httpOnly: true,
       secure: true,

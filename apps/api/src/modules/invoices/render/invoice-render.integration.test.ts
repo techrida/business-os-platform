@@ -1247,7 +1247,7 @@ describe('render on commit (S3): the issue enqueues the render, the worker rende
       new NumberingService(),
       money,
       issueSettings,
-      () => new Date(),
+      () => new Date('2026-12-09T06:00:00Z'),
       undefined,
       new InvoiceRenderNudge(renderQueue as unknown as Queue),
     );

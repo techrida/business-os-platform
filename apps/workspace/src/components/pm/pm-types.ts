@@ -41,6 +41,8 @@ export interface PmCapabilities {
   canWriteWorkItems: boolean;
   canProgressWorkItems: boolean;
   canMoveWorkItems: boolean;
+  /** Assigning on create needs assign reach; changing existing assignees additionally needs the PM. */
+  canAssignOnCreate: boolean;
   canAssignWorkItems: boolean;
   canWriteViews: boolean;
   canWriteMilestones: boolean;
