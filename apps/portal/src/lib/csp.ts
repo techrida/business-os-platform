@@ -6,6 +6,8 @@ export interface CspOptions {
   nonce: string | null;
   /** Origin of the sign-in service, for example `https://auth.example.com`, or null when unknown. */
   issuerOrigin: string | null;
+  /** Workspace origin for development account switch form POSTs only. */
+  workspaceFormOrigin?: string | null;
   /** True only under `next dev`: React's dev tooling needs `'unsafe-eval'`. */
   dev: boolean;
   /** `'self'` only for the document preview routes, which the app frames itself. */
@@ -18,6 +20,7 @@ export function buildContentSecurityPolicy(options: CspOptions): string {
   if (options.dev) scriptSrc += " 'unsafe-eval'";
   let formAction = "form-action 'self'";
   if (options.issuerOrigin !== null) formAction += ` ${options.issuerOrigin}`;
+  if (options.workspaceFormOrigin) formAction += ` ${options.workspaceFormOrigin}`;
   return [
     "default-src 'self'",
     scriptSrc,

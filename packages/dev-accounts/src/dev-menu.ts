@@ -2,7 +2,12 @@
 // CSS cannot reach it and it cannot reach the app's CSS. Identity inspection uses the real
 // app session; Accounts uses the privileged local development login client. Loaded from src/instrumentation-client.ts behind a development-only
 // guard, so it is absent from production builds.
-import { formatWhoami, parseState, serializeState, type DevMenuState } from './dev-menu-state';
+import {
+  formatWhoami,
+  parseState,
+  serializeState,
+  type DevMenuState,
+} from '@bos/dev-accounts/dev-menu-state';
 
 const STORAGE_KEY = 'bos.dev.menu';
 const WHOAMI_URL = '/dev/api/whoami';

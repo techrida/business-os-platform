@@ -3,9 +3,13 @@
   "version": "0.0.0",
   "private": true,
   "license": "AGPL-3.0-only",
-  "description": "Server-side identity selection for development builds.",
+  "description": "Identity selection and menu for development builds.",
   "type": "module",
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./dev-menu": "./src/dev-menu.ts",
+    "./dev-menu-state": "./src/dev-menu-state.ts"
+  },
   "dependencies": {
     "server-only": "catalog:",
     "zod": "catalog:"

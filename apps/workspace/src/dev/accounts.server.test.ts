@@ -105,6 +105,24 @@ describe('development identity boundary', () => {
     ]);
   });
 
+  it('allows only the exact trusted portal origin for the account switch POST, not other dev routes', () => {
+    const portal = 'https://portal.bos.test';
+    vi.stubEnv('PORTAL_PUBLIC_URL', portal);
+    const req = new Request('https://app.p1.bos.test/dev/api/accounts', {
+      method: 'POST',
+      headers: { host: 'app.p1.bos.test', origin: portal, 'sec-fetch-site': 'cross-site' },
+    });
+    expect(localDevelopmentRequest(req, true, true)).toBe(true);
+    expect(localDevelopmentRequest(req, true)).toBe(false);
+    expect(localDevelopmentRequest(req)).toBe(false);
+    expect(localDevelopmentRequest(request('https://other.bos.test'), true, true)).toBe(false);
+    vi.stubEnv('PORTAL_PUBLIC_URL', 'https://untrusted.example');
+    expect(localDevelopmentRequest(request('https://untrusted.example'), true, true)).toBe(false);
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('BOS_DEV_TOOLS', '0');
+    expect(localDevelopmentRequest(req, true, true)).toBe(false);
+  });
+
   it('rejects missing origin and cross-site fetches', () => {
     expect(
       localDevelopmentRequest(

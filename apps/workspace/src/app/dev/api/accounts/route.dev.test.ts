@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({ cookies: () => Promise.resolve({ set: vi.fn() }) }));
@@ -22,21 +22,35 @@ import { switchDevelopmentAccount } from '@/dev/accounts.server';
 
 import { POST } from './route.dev';
 
-const post = (fields: Record<string, string>) =>
+const workspace = 'https://app.p1.bos.test';
+const post = (fields: Record<string, string>, origin = workspace) =>
   POST(
     new Request('https://app.p1.bos.test/dev/api/accounts', {
       method: 'POST',
+      headers: { origin },
       body: new URLSearchParams(fields),
     }),
   );
 
-beforeEach(() => vi.mocked(switchDevelopmentAccount).mockClear());
+beforeEach(() => {
+  vi.stubEnv('WORKSPACE_PUBLIC_URL', workspace);
+  vi.mocked(switchDevelopmentAccount).mockClear();
+});
+afterEach(() => vi.unstubAllEnvs());
 
 describe('POST /dev/api/accounts: the page after the switch', () => {
   it('signs the new account in on the page the switch was made from, query included', async () => {
     const res = await post({ account: '123', returnTo: '/inbox/ee82db59?tab=history' });
     expect(res.status).toBe(303);
     expect(switchDevelopmentAccount).toHaveBeenCalledWith('123', '/inbox/ee82db59?tab=history');
+  });
+
+  it('returns to Overview from a portal form even if it includes a portal path', async () => {
+    expect(
+      (await post({ account: '123', returnTo: '/vendor/invoices' }, 'https://portal.bos.test'))
+        .status,
+    ).toBe(303);
+    expect(switchDevelopmentAccount).toHaveBeenCalledWith('123', '/');
   });
 
   it('falls back to Overview for a missing or unsafe return path', async () => {
