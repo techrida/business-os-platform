@@ -93,3 +93,17 @@ it('Reassign PM refuses a missing manager and reason under their own fields, sen
   await settle();
   expect(document.activeElement).toBe(picker);
 });
+
+it('puts a missing reason under Reason and focuses it in a reason-only dialog', async () => {
+  await mountReassign();
+  await click(button('Cancel', document.querySelector('[role="dialog"]')!));
+  await click(button('Put on Hold', mounted.container));
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+  await click(button('Put on Hold', dialog));
+  await settle();
+  const reason = dialog.querySelector('textarea')!;
+  expect(description(reason)).toContain('Enter a reason.');
+  expect(dialog.querySelector('[role="alert"]')).toBeNull();
+  expect(document.activeElement).toBe(reason);
+  expect(fetchMock).not.toHaveBeenCalled();
+});
