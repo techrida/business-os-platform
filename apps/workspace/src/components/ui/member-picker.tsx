@@ -61,6 +61,8 @@ export interface MemberPickerProps {
   label?: string;
   labelledBy?: string | undefined;
   describedBy?: string | undefined;
+  /** The input's id: pass `Field`'s `control.id`, so its `<label for>` reaches the box. */
+  id?: string | undefined;
   /** Posts the chosen user id under this name (a hidden input; the visible box posts nothing). */
   name?: string;
   people: readonly MemberOption[];
@@ -80,6 +82,8 @@ export interface MemberPickerProps {
   emptyText?: string;
   noMatchText?: string;
   required?: boolean;
+  /** What the browser is told while a required picker is empty. */
+  requiredMessage?: string;
   invalid?: boolean;
   disabled?: boolean;
   onBlurEmpty?: () => void;
@@ -97,6 +101,7 @@ export function MemberPicker({
   label,
   labelledBy,
   describedBy,
+  id,
   name,
   people,
   value,
@@ -109,6 +114,7 @@ export function MemberPicker({
   emptyText = 'No one is available to choose.',
   noMatchText = 'No matching people.',
   required,
+  requiredMessage = 'Choose a person.',
   invalid,
   disabled,
   onBlurEmpty,
