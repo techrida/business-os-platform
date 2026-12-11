@@ -16,12 +16,15 @@
 // Setup mirrors crm.test.ts: the roles and default privileges of infra/postgres/init-dbs.sh, migrate as bos_owner,
 // write as bos_app, with the acting entity set per transaction like withTx.
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import { Pool, type PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { checkAudit } from './check-audit.js';
 import { checkTenancy, describeViolations } from './check-tenancy.js';
+import { MIGRATIONS_FOLDER } from './migrate.js';
 import { createParty, createTenantWithEntity } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
@@ -534,5 +537,96 @@ describe('the foreign keys S1 left for S2', () => {
       constraint: 'activities_quotation_fk',
     });
     await expect(insertActivity(b, quotationOfB)).resolves.toBe('');
+  });
+});
+
+describe('0945 quotation_lines_catalog_item_fk', () => {
+  /** A quotation with a draft version and one line, all of `scope`. */
+  async function draftLine(scope: Scope): Promise<{ versionId: string; lineId: string }> {
+    const customerPartyId = await insertCustomer(scope);
+    const opportunityId = await insertOpportunity(scope, customerPartyId);
+    const quotationId = await insertQuotation(scope, { customerPartyId, opportunityId });
+    const versionId = await insertVersion(scope, quotationId);
+    const taxCodeId = await insertTaxCode(scope, `VAT-${randomUUID().slice(0, 8)}`, '2020-01-01');
+    return { versionId, lineId: await insertLine(scope, versionId, taxCodeId) };
+  }
+
+  it('refuses a line naming a missing item, and the key is validated on a clean database', async () => {
+    const { rows } = await owner.query<{ convalidated: boolean }>(
+      `SELECT convalidated FROM pg_constraint WHERE conname = 'quotation_lines_catalog_item_fk'`,
+    );
+    expect(rows).toEqual([{ convalidated: true }]);
+
+    const scope = await newScope();
+    const { lineId } = await draftLine(scope);
+    await expect(
+      exec(scope, `UPDATE app.quotation_lines SET catalog_item_id = $1 WHERE id = $2`, [
+        randomUUID(),
+        lineId,
+      ]),
+    ).rejects.toMatchObject({
+      code: '23503',
+      constraint: 'quotation_lines_catalog_item_fk',
+    });
+  });
+
+  it('leaves the key NOT VALID when a frozen line names a missing item', async () => {
+    const scope = await newScope();
+    const { versionId, lineId } = await draftLine(scope);
+    // A second draft line, so the key can be shown guarding a new write after the migration ran.
+    const other = await draftLine(scope);
+
+    await owner.query(
+      `ALTER TABLE app.quotation_lines DROP CONSTRAINT quotation_lines_catalog_item_fk`,
+    );
+    const dangling = randomUUID();
+    await exec(scope, `UPDATE app.quotation_lines SET catalog_item_id = $1 WHERE id = $2`, [
+      dangling,
+      lineId,
+    ]);
+    // Freeze it: a submitted version's lines cannot be cleaned up, which is why the key stays NOT VALID.
+    await approve(scope, versionId);
+
+    const sql = await readFile(
+      join(MIGRATIONS_FOLDER, '0945_quotation_lines_catalog_item_fk.sql'),
+      'utf8',
+    );
+    const statements = sql
+      .split('--> statement-breakpoint')
+      .map((statement) => statement.trim())
+      .filter((statement) => statement !== '');
+    expect(statements).toHaveLength(3);
+    const client = await owner.connect();
+    try {
+      await client.query('BEGIN');
+      for (const statement of statements) await client.query(statement);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    const { rows } = await owner.query<{ convalidated: boolean }>(
+      `SELECT convalidated FROM pg_constraint WHERE conname = 'quotation_lines_catalog_item_fk'`,
+    );
+    expect(rows).toEqual([{ convalidated: false }]);
+    // The frozen line keeps its id, dangling as it is.
+    const kept = await owner.query<{ catalog_item_id: string }>(
+      `SELECT catalog_item_id FROM app.quotation_lines WHERE id = $1`,
+      [lineId],
+    );
+    expect(kept.rows).toEqual([{ catalog_item_id: dangling }]);
+    // The key still guards every new write.
+    await expect(
+      exec(scope, `UPDATE app.quotation_lines SET catalog_item_id = $1 WHERE id = $2`, [
+        randomUUID(),
+        other.lineId,
+      ]),
+    ).rejects.toMatchObject({
+      code: '23503',
+      constraint: 'quotation_lines_catalog_item_fk',
+    });
   });
 });
