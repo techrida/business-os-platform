@@ -201,15 +201,17 @@ function MemoRow({ memo }: { memo: MemoListItem }) {
 
 export function MemoListSkeleton() {
   return (
-    <div aria-busy="true">
+    <>
       <p className="sr-only" role="status">
         Loading memos
       </p>
-      <div aria-hidden="true" className={styles.listSkeleton}>
-        {[0, 1, 2, 3, 4].map((i) => (
-          <Skeleton key={i} height={56} />
-        ))}
+      <div aria-busy="true">
+        <div aria-hidden="true" className={styles.listSkeleton}>
+          {[0, 1, 2, 3, 4].map((i) => (
+            <Skeleton key={i} height={56} />
+          ))}
+        </div>
       </div>
-    </div>
+    </>
   );
 }
