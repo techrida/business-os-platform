@@ -135,6 +135,10 @@
   opacity: 0.7;
 }
 
+.placeholder[data-stage='neutral'] .placeholderCaption {
+  color: var(--text-primary);
+}
+
 .thumb {
   display: grid;
   place-items: center;
