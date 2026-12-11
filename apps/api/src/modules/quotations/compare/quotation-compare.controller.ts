@@ -11,7 +11,10 @@ export class QuotationCompareController {
 
   @Get(':id/compare')
   @Can('quotation.read')
-  get(@Param('id', ParseUUIDPipe) id: string, @Query() query: unknown): Promise<QuotationCompareDto> {
-    return this.compare.compare(id,parseOr400(QuotationCompareQuerySchema,query));
+  get(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: unknown,
+  ): Promise<QuotationCompareDto> {
+    return this.compare.compare(id, parseOr400(QuotationCompareQuerySchema, query));
   }
 }

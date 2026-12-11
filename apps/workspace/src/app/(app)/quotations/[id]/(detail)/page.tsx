@@ -415,12 +415,14 @@ export default async function QuotationDetailPage({
                 actions={
                   <>
                     {versions.length >= 2 ? (
-                      <Link href={`${path}/compare`} prefetch={false}>Compare revisions</Link>
+                      <Link href={`${path}/compare`} prefetch={false}>
+                        Compare revisions
+                      </Link>
                     ) : null}
-                  <VersionDrawer
-                    number={quotation.number}
-                    rows={revisionRows(detail, path, numberSystems, mayRetryPdf, dateFormat)}
-                  />
+                    <VersionDrawer
+                      number={quotation.number}
+                      rows={revisionRows(detail, path, numberSystems, mayRetryPdf, dateFormat)}
+                    />
                   </>
                 }
               >
