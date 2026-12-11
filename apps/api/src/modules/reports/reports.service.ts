@@ -71,14 +71,34 @@ export class ReportsService {
     const { scope, actor, principal } = this.caller.current();
     const def = this.definitions.get(key);
     if (def === undefined) throw reportNotFound();
-    if (!principal.grants.has(def.permission) || !principal.grants.has('reports.export') || principal.status !== 'active') throw forbidden();
-    if (filters.groupBy !== undefined && !def.groupByValues.includes(filters.groupBy)) throw invalidGroupBy(def.groupByValues);
+    if (
+      !principal.grants.has(def.permission) ||
+      !principal.grants.has('reports.export') ||
+      principal.status !== 'active'
+    )
+      throw forbidden();
+    if (filters.groupBy !== undefined && !def.groupByValues.includes(filters.groupBy))
+      throw invalidGroupBy(def.groupByValues);
     // READ_ONLY defers the audit lock until audit.record; export writes no business rows and takes no row lock.
-    return withTx(this.db, scope, actor, async (tx) => {
-      const result = await def.run(tx, principal, filters);
-      await this.audit.record(tx, { action:'report.exported', entityType:'reports', entityId:principal.userId, meta:{key, filters, rowCount:result.rowCount} });
-      return { filename:`${key}-${kathmanduDay(new Date())}.csv`, csv:reportCsv(def.csvColumns,result.rows) };
-    }, READ_ONLY);
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const result = await def.run(tx, principal, filters);
+        await this.audit.record(tx, {
+          action: 'report.exported',
+          entityType: 'reports',
+          entityId: principal.userId,
+          meta: { key, filters, rowCount: result.rowCount },
+        });
+        return {
+          filename: `${key}-${kathmanduDay(new Date())}.csv`,
+          csv: reportCsv(def.csvColumns, result.rows),
+        };
+      },
+      READ_ONLY,
+    );
   }
 
   private assertNewKey(key: string): void {

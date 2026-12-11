@@ -31,7 +31,8 @@ export function parseDashboardParams(
       ...keep('source', (v) => (LEAD_SOURCES as readonly string[]).includes(v)),
       ...keep('currency', (v) => (CURRENCIES as readonly string[]).includes(v)),
     },
-    expiringWithin: first('expiringWithin') === 'd7' ? 'd7' : first('expiringWithin') === 'd14' ? 'd14' : 'd30',
+    expiringWithin:
+      first('expiringWithin') === 'd7' ? 'd7' : first('expiringWithin') === 'd14' ? 'd14' : 'd30',
     pipelineBy: first('pipelineBy') === 'owner' ? 'owner' : 'stage',
     quotationsBy: first('quotationsBy') === 'value' ? 'value' : 'status',
   };

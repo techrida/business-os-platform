@@ -78,7 +78,11 @@ export const APPROVAL_AGE_BAND_LABELS: Readonly<Record<ApprovalAgeBand, string>>
 export const EXPIRY_WINDOWS = ['d7', 'd14', 'd30'] as const;
 export const ExpiryWindowSchema = z.enum(EXPIRY_WINDOWS);
 export type ExpiryWindow = z.infer<typeof ExpiryWindowSchema>;
-export const EXPIRY_WINDOW_DAYS: Readonly<Record<ExpiryWindow, number>> = { d7: 7, d14: 14, d30: 30 };
+export const EXPIRY_WINDOW_DAYS: Readonly<Record<ExpiryWindow, number>> = {
+  d7: 7,
+  d14: 14,
+  d30: 30,
+};
 export const EXPIRY_WINDOW_LABELS: Readonly<Record<ExpiryWindow, string>> = {
   d7: 'Next 7 days',
   d14: 'Next 14 days',

@@ -1,9 +1,6 @@
-// Test harness for C04 reports, based on the real C03 fixtures.
-// Integration tests of the reports hub (US-133, unit C03) on a real Postgres. Real: migrations, the reporting views,
-// queries as bos_app, ReportsService with the registrations of ReportsModule. Faked: the request context (caller).
-// Every test seeds its own legal entity, so one test's deals never reach another's totals. Tenant B has one deal of
-// its own; a tenant-B caller of every report sees that deal and none of tenant A's rows (ruling R-83).
-// Run: pnpm --filter @bos/api exec vitest run src/modules/reports/reports.integration.test.ts
+// C04 integration fixtures: real migrated PostgreSQL, queries as bos_app, the approvals engine and audit writes.
+// The caller context and fixture notification transport are faked; token identity resolution is not used here.
+// Run the neighboring approval-aging.integration.test.ts and reports-export.integration.test.ts.
 import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
@@ -15,14 +12,17 @@ import {
   type OpportunityStage,
   type Permission,
   type ReportFilters,
-
 } from '@bos/contracts';
 import {
   createParty,
+  createDb,
+  type DbHandle,
   createStaffUser,
   createTenantWithEntity,
   leads,
   opportunities,
+  approvalSteps,
+  userEntities,
 } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { AuditService } from '../../platform/audit/audit.service';
@@ -31,14 +31,12 @@ import { ApprovalsService } from '../approvals/requests.service';
 import { SqlUsersStore } from '../../platform/users/users.store';
 import { SKIP_LIVE_PUBLISHER_CHECK } from '../../../test/support/second-person';
 import { HttpException } from '@nestjs/common';
-import { sql } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, vi } from 'vitest';
 
 import type { Principal } from '../../platform/authz/principal';
 import type { Db } from '../../platform/db/db.module';
-import { systemActor, withTx } from '../../platform/db/tx';
+import { READ_ONLY, systemActor, withTx } from '../../platform/db/tx';
 import { ReportsModule } from './reports.module';
 import { ReportsService } from './reports.service';
 
@@ -48,8 +46,8 @@ type TenantScope = { tenantId: string; organizationId: string };
 type Grants = Map<Permission, AccessScope>;
 
 let testDb: TestDatabase;
-let appPool: Pool;
-let ownerPool: Pool;
+let appPool: DbHandle['pool'];
+let ownerPool: DbHandle['pool'];
 let db: Db;
 let reports: ReportsService;
 let scopeA: TenantScope;
@@ -104,7 +102,17 @@ async function freshEntity(): Promise<TenantScope> {
             VALUES (${id}, ${scopeA.tenantId}, ${id}, ${`E-${id}`}, ${`E-${id}`}, ${`E-${id}`}, false)`,
       ),
   );
-  return { tenantId: scopeA.tenantId, organizationId: id };
+  const scope = { tenantId: scopeA.tenantId, organizationId: id };
+  await withTx(
+    db,
+    scope,
+    systemActor('test'),
+    async (tx) =>
+      await tx
+        .insert(userEntities)
+        .values(Object.values(U).map((userId) => ({ ...scope, userId, isDefault: false }))),
+  );
+  return scope;
 }
 
 async function seedCustomer(inScope: TenantScope): Promise<string> {
@@ -223,20 +231,26 @@ async function failure(fn: () => Promise<unknown>) {
   throw new Error('expected the call to fail');
 }
 
-
-
 beforeAll(async () => {
   testDb = await createTestDatabase();
-  ownerPool = new Pool({connectionString:testDb.ownerUrl,max:1});
-  appPool = new Pool({ connectionString: testDb.appUrl, max: 4 });
-  db = drizzle({ client: appPool });
+  ownerPool = createDb(testDb.ownerUrl, { max: 1 }).pool;
+  const appHandle = createDb(testDb.appUrl, { max: 4 });
+  appPool = appHandle.pool;
+  // The API uses schema-free Drizzle; these fixtures use SQL builders, never relational queries.
+  db = appHandle.db as unknown as Db;
 
   const tenant = await createTenantWithEntity(appPool);
   scopeA = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
   idpA = tenant.idpOrgId;
-  U.s1 = (await createStaffUser(appPool, { ...scopeA, idpOrgId: idpA })).userId;
-  U.s2 = (await createStaffUser(appPool, { ...scopeA, idpOrgId: idpA })).userId;
-  U.boss = (await createStaffUser(appPool, { ...scopeA, idpOrgId: idpA })).userId;
+  U.s1 = (
+    await createStaffUser(appPool, { ...scopeA, idpOrgId: idpA, roleKeys: ['sales'] })
+  ).userId;
+  U.s2 = (
+    await createStaffUser(appPool, { ...scopeA, idpOrgId: idpA, roleKeys: ['management'] })
+  ).userId;
+  U.boss = (
+    await createStaffUser(appPool, { ...scopeA, idpOrgId: idpA, roleKeys: ['founder'] })
+  ).userId;
   customerA = await seedCustomer(scopeA);
 
   // Tenant B's own deal: no report of tenant A may count it, and it is all a tenant-B caller sees.
@@ -259,28 +273,132 @@ afterAll(async () => {
   await testDb?.drop();
 });
 
-
-export async function seedApproval(inScope: TenantScope, requester: string, hours: number, amountNpr = '50000.00') {
-  as(U.boss, new Map(Object.keys(DEFAULT_ROLE_PERMISSIONS.founder).map(p => [p as Permission,'all' as const])), inScope);
+export async function seedApproval(
+  inScope: TenantScope,
+  requester: string,
+  hours: number,
+  amountNpr = '50000.00',
+) {
+  as(
+    U.boss,
+    new Map(
+      Object.keys(DEFAULT_ROLE_PERMISSIONS.founder).map((p) => [p as Permission, 'all' as const]),
+    ),
+    inScope,
+  );
   const audit = new AuditService(db);
-  const notify = {notifyUser:vi.fn(async()=>undefined),notifyRole:vi.fn(async()=>undefined)};
-  const writer = new ApprovalsService(db,audit,notify,new SqlUsersStore(db),caller,()=>new Date());
-  const admin = new ApprovalsAdminService(db,audit,caller,()=>new Date());
-  const existing = await withTx(db,inScope,systemActor('test'),async tx => await tx.execute(sql`SELECT id FROM app.workflow_definitions WHERE tenant_id=${inScope.tenantId} AND organization_id=${inScope.organizationId} AND key='c04_test'`));
-  if(existing.rows.length===0){
-    await admin.createWorkflow({key:'c04_test',name:'C04 test',spec:{documentType:'c04_test',steps:[{id:'approve',kind:'user',user:U.boss,reason:'Review'}],rules:[]}});
-    as(U.s2, current.grants,inScope);
-    await admin.publish('c04_test',1,SKIP_LIVE_PUBLISHER_CHECK);
+  const notify = {
+    notifyUser: vi.fn(() => Promise.resolve(undefined)),
+    notifyRole: vi.fn(() => Promise.resolve(undefined)),
+  };
+  const writer = new ApprovalsService(
+    db,
+    audit,
+    notify,
+    Object.assign(new SqlUsersStore(db), {
+      resolve: () => Promise.reject(new Error('fixture does not resolve token identities')),
+    }),
+    caller,
+    () => new Date(),
+  );
+  const admin = new ApprovalsAdminService(db, audit, caller, () => new Date());
+  const existing = await withTx(
+    db,
+    inScope,
+    systemActor('test'),
+    async (tx) =>
+      await tx.execute(
+        sql`SELECT id FROM app.workflow_definitions WHERE tenant_id=${inScope.tenantId} AND organization_id=${inScope.organizationId} AND key='c04_test'`,
+      ),
+    READ_ONLY,
+  );
+  if (existing.rows.length === 0) {
+    await admin.createWorkflow({
+      key: 'c04_test',
+      name: 'C04 test',
+      spec: {
+        documentType: 'c04_test',
+        steps: [{ id: 'approve', kind: 'user', user: U.boss, reason: 'Review' }],
+        rules: [],
+      },
+    });
+    as(U.s2, current.grants, inScope);
+    await admin.publish('c04_test', 1, SKIP_LIVE_PUBLISHER_CHECK);
   }
-  writer.registerSubject({documentType:'c04_test',onDecided:async()=>undefined,link:(_tx,id)=>`/memos/${id}`});
-  as(requester,current.grants,inScope);
-  const submitted=await withTx(db,inScope,systemActor('test'),tx=>writer.submit(tx,{documentType:'c04_test',documentId:randomUUID(),documentNumber:`C04-${randomUUID().slice(0,8)}`,title:'Report test',snapshot:{title:'Report test'},facts:{amountNpr},requesterUserId:requester,sodUserIds:[requester]}));
-  await withTx(db,inScope,systemActor('test'),async tx=>await tx.execute(sql`UPDATE app.approval_steps SET activated_at=now()-${hours}*interval '1 hour' WHERE request_id=${submitted.requestId} AND seq=1`));
+  writer.registerSubject({
+    documentType: 'c04_test',
+    onDecided: () => Promise.resolve(undefined),
+    link: (_tx, id) => `/memos/${id}`,
+  });
+  as(requester, current.grants, inScope);
+  const submitRequest = writer.submit.bind(writer);
+  const submitted = await withTx(db, inScope, systemActor('test'), (tx) =>
+    submitRequest(tx, {
+      documentType: 'c04_test',
+      documentId: randomUUID(),
+      documentNumber: `C04-${randomUUID().slice(0, 8)}`,
+      title: 'Report test',
+      snapshot: { title: 'Report test' },
+      facts: { amountNpr },
+      requesterUserId: requester,
+      sodUserIds: [requester],
+    }),
+  );
+  if (submitted.status !== 'pending') throw new Error('approval fixture was not pending');
+  await withTx(
+    db,
+    inScope,
+    systemActor('test'),
+    async (tx) =>
+      await tx
+        .update(approvalSteps)
+        .set({ activatedAt: sql`now()-${hours}*interval '1 hour'` })
+        .where(eq(approvalSteps.requestId, submitted.requestId)),
+  );
   return submitted.requestId;
 }
-export async function expiringQuotation(inScope:TenantScope, days:number, status:'sent'|'approved'|'draft'='sent', currency:'NPR'|'USD'='NPR',owner=U.s1) {
-  const id=await seedQuotation(inScope,{issueDate:'2026-01-01',currency,owner});
-  await withTx(db,inScope,systemActor('test'),async tx=>await tx.execute(sql`UPDATE app.quotation_versions v SET status=${status},valid_until=(now() AT TIME ZONE 'Asia/Kathmandu')::date+${days}::int FROM app.quotations q WHERE q.id=${id} AND v.id=q.current_version_id`));
+export async function expiringQuotation(
+  inScope: TenantScope,
+  days: number,
+  status: 'sent' | 'approved' | 'draft' = 'sent',
+  currency: 'NPR' | 'USD' = 'NPR',
+  owner = U.s1,
+) {
+  const id = await seedQuotation(inScope, { issueDate: '2026-01-01', currency, owner });
+  await withTx(db, inScope, systemActor('test'), async (tx) => {
+    const v = sql`(SELECT current_version_id FROM app.quotations WHERE id=${id})`;
+    await tx.execute(
+      sql`UPDATE app.quotation_versions SET valid_until=(now() AT TIME ZONE 'Asia/Kathmandu')::date+${days}::int WHERE id=${v}`,
+    );
+    if (status === 'draft') return;
+    await tx.execute(
+      sql`UPDATE app.quotation_versions SET status='submitted',submitted_at=now(),fx_rate=1,fx_source='test',amount_npr=total,npr_taxable_amount=taxable_amount,content_sha256=sha256('content'::bytea),snapshot_sha256=sha256('snapshot'::bytea),version=version+1 WHERE id=${v}`,
+    );
+    await tx.execute(
+      sql`UPDATE app.quotation_versions SET status='approved',approved_at=now(),version=version+1 WHERE id=${v}`,
+    );
+    if (status === 'sent')
+      await tx.execute(
+        sql`UPDATE app.quotation_versions SET status='sent',sent_at=now(),version=version+1 WHERE id=${v}`,
+      );
+  });
   return id;
 }
-export { reports, db, ownerPool, appPool, scopeA, scopeB, ownerB, U, as, roleGrants, freshEntity, seedDeal, run, failure, caller, current };
+export {
+  reports,
+  db,
+  ownerPool,
+  appPool,
+  scopeA,
+  scopeB,
+  ownerB,
+  U,
+  as,
+  roleGrants,
+  freshEntity,
+  seedDeal,
+  run,
+  failure,
+  caller,
+  current,
+};

@@ -62,7 +62,7 @@ export default async function CommercialDashboardPage({
     settle(getReport(session, 'pipeline', { ...filters, groupBy: pipelineBy })),
     settle(getReport(session, 'quotations', { ...filters, groupBy: quotationsBy })),
     settle(getReport(session, 'approval_aging', filters)),
-    settle(getReport(session, 'quotations_expiring', {...filters, groupBy:expiringWithin})),
+    settle(getReport(session, 'quotations_expiring', { ...filters, groupBy: expiringWithin })),
     ownerFilterNames(session, 'opportunities'),
     loadEnabledCurrencies(session),
   ]);
@@ -87,18 +87,26 @@ export default async function CommercialDashboardPage({
         />
         <PipelineSection
           {...pipeline}
-          exportHref={canExport ? exportHref('pipeline',filters,pipelineBy) : null}
+          exportHref={canExport ? exportHref('pipeline', filters, pipelineBy) : null}
           by={pipelineBy}
           hrefFor={(by) => hrefWith(HERE, raw, { pipelineBy: by })}
         />
         <QuotationsSection
           {...quotations}
-          exportHref={canExport ? exportHref('quotations',filters,quotationsBy) : null}
+          exportHref={canExport ? exportHref('quotations', filters, quotationsBy) : null}
           by={quotationsBy}
           hrefFor={(by) => hrefWith(HERE, raw, { quotationsBy: by })}
         />
-        <ApprovalAgingSection {...approvals} exportHref={canExport ? exportHref('approval_aging',filters) : null} />
-        <QuotationsExpiringSection {...expiring} within={expiringWithin} hrefFor={w => hrefWith(HERE,raw,{expiringWithin:w})} exportHref={canExport ? exportHref('quotations_expiring',filters,expiringWithin) : null} />
+        <ApprovalAgingSection
+          {...approvals}
+          exportHref={canExport ? exportHref('approval_aging', filters) : null}
+        />
+        <QuotationsExpiringSection
+          {...expiring}
+          within={expiringWithin}
+          hrefFor={(w) => hrefWith(HERE, raw, { expiringWithin: w })}
+          exportHref={canExport ? exportHref('quotations_expiring', filters, expiringWithin) : null}
+        />
       </div>
     </Page>
   );

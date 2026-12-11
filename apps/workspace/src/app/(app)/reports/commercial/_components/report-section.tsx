@@ -35,14 +35,16 @@ export function ReportSection({
 }) {
   const actions = (
     <>
-    {toggles.length > 0 ? <nav aria-label={toggleLabel ?? `${title} view`} className={styles.toggles}>
-      {toggles.map((t) => (
-        <Link key={t.label} href={t.href} aria-current={t.current ? 'true' : undefined}>
-          {t.label}
-        </Link>
-      ))}
-    </nav> : null}
-    {exportHref ? <ExportCsvButton href={exportHref} /> : null}
+      {toggles.length > 0 ? (
+        <nav aria-label={toggleLabel ?? `${title} view`} className={styles.toggles}>
+          {toggles.map((t) => (
+            <Link key={t.label} href={t.href} aria-current={t.current ? 'true' : undefined}>
+              {t.label}
+            </Link>
+          ))}
+        </nav>
+      ) : null}
+      {exportHref ? <ExportCsvButton href={exportHref} /> : null}
     </>
   );
   return (

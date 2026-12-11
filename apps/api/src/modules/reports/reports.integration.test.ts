@@ -462,7 +462,12 @@ describe('tenants', () => {
       .list()
       .filter((item) => item.href === null)
       .map((item) => item.key);
-    expect(keys.sort()).toEqual(['approval_aging', 'pipeline', 'quotations', 'quotations_expiring']);
+    expect(keys.sort()).toEqual([
+      'approval_aging',
+      'pipeline',
+      'quotations',
+      'quotations_expiring',
+    ]);
     const groupings: Record<string, readonly string[]> = {
       pipeline: ['stage', 'owner'],
       quotations: ['status', 'value'],

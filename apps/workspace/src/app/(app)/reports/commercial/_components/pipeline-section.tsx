@@ -8,7 +8,7 @@ export function PipelineSection({
   problem,
   by,
   hrefFor,
-  exportHref,
+  exportHref = null,
 }: {
   exportHref?: string | null;
   result: ReportResult | null;

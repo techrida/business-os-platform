@@ -20,5 +20,13 @@ export function csvDocument(rows: readonly (readonly (string | null | undefined)
 }
 
 export function reportCsv(columns: readonly ReportColumn[], rows: ReportResult['rows']): string {
-  return csvDocument([columns.map(c=>c.label), ...rows.map(r=>columns.map(c=>{ const v=r[c.key]; return v===null||v===undefined?'':String(v); }))]);
+  return csvDocument([
+    columns.map((c) => c.label),
+    ...rows.map((r) =>
+      columns.map((c) => {
+        const v = r[c.key];
+        return v === null || v === undefined ? '' : String(v);
+      }),
+    ),
+  ]);
 }
