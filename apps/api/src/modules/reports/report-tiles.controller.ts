@@ -8,5 +8,7 @@ export class ReportTilesController {
   constructor(private readonly reports: ReportsService) {}
   @Get()
   @AnyAuthenticated()
-  list(): Promise<ReportTileDto[]> { return this.reports.listTiles(); }
+  list(): Promise<ReportTileDto[]> {
+    return this.reports.listTiles();
+  }
 }
