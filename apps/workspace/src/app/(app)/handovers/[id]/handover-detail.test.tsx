@@ -298,3 +298,33 @@ it('Reassign PM shows a missing manager under its own field and a missing reason
     await mounted.unmount();
   }
 });
+
+it.each([
+  ['Return Handover', 'Return handover'],
+  ['Reassign PM', 'Reassign PM'],
+  ['Accept Handover', 'Accept handover'],
+])('shows a failed %s request in a form alert rather than blaming Reason', async (open, confirm) => {
+  const mounted = await mount();
+  try {
+    fetchMock.mockResolvedValueOnce(Response.json({ error: { message: 'Try again' } }, { status: 503 }));
+    await click(button(open, mounted.container));
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    if (confirm !== 'Accept handover') await reason('Moving teams');
+    if (confirm === 'Reassign PM') {
+      await click(dialog.querySelector('[role="combobox"]'));
+      await click([...dialog.querySelectorAll('[role="option"]')].find((option) => option.textContent?.includes('Mina')) ?? null);
+    }
+    await click(button(confirm, dialog));
+    await settle();
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(dialog.querySelector('[role="alert"]')?.textContent).toContain('Try again');
+    const textarea = dialog.querySelector('textarea');
+    if (textarea) {
+      const messageId = textarea.getAttribute('aria-describedby')!;
+      expect(document.getElementById(messageId)?.textContent).not.toContain('Try again');
+      expect(textarea.getAttribute('aria-invalid')).toBeNull();
+    }
+  } finally {
+    await mounted.unmount();
+  }
+});
