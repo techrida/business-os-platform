@@ -5,8 +5,12 @@ import { startApp, type TestApp } from './support/app';
 
 describe('public API document', () => {
   let t: TestApp;
-  beforeAll(async () => { t = await startApp(); });
-  afterAll(async () => { await t?.close(); });
+  beforeAll(async () => {
+    t = await startApp();
+  });
+  afterAll(async () => {
+    await t?.close();
+  });
 
   it('E1 GET /v1/openapi.json answers 200 without a token', async () => {
     const response = await t.http().get('/v1/openapi.json');

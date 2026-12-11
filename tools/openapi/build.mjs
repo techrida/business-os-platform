@@ -29,7 +29,9 @@ if (args[0] === '--check') {
   if (current === text) {
     console.log('openapi: docs/openapi.json is up to date');
   } else {
-    console.error('openapi: docs/openapi.json is out of date: run pnpm --filter @bos/contracts build && node tools/openapi/build.mjs');
+    console.error(
+      'openapi: docs/openapi.json is out of date: run pnpm --filter @bos/contracts build && node tools/openapi/build.mjs',
+    );
     process.exit(1);
   }
 } else {

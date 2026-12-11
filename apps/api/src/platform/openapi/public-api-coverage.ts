@@ -18,7 +18,10 @@ const join = (a: string, b: string): string =>
     .join('/');
 
 /** Compares @PublicApi() handlers and their permissions with the public contracts registry. */
-export function findPublicApiGaps(app: INestApplicationContext, routes: readonly PublicApiRoute[]): string[] {
+export function findPublicApiGaps(
+  app: INestApplicationContext,
+  routes: readonly PublicApiRoute[],
+): string[] {
   const discovery = new DiscoveryService(app.get(ModulesContainer, { strict: false }));
   const scanner = new MetadataScanner();
   const reflector = new Reflector();
@@ -40,7 +43,10 @@ export function findPublicApiGaps(app: INestApplicationContext, routes: readonly
         for (const sub of asArray(Reflect.getMetadata(PATH_METADATA, handler))) {
           const verb = RequestMethod[method];
           const path = join(base, sub);
-          marked.set(`${verb} ${path}`, { where: `${verb} ${path} (${controller.name}.${name})`, can: read(CAN_KEY) });
+          marked.set(`${verb} ${path}`, {
+            where: `${verb} ${path} (${controller.name}.${name})`,
+            can: read(CAN_KEY),
+          });
         }
       }
     }
@@ -51,15 +57,19 @@ export function findPublicApiGaps(app: INestApplicationContext, routes: readonly
       gaps.push(`${where}: marked @PublicApi() without @Can()`);
       continue;
     }
-    const row = routes.find(route => `${route.method} ${route.path}` === key);
+    const row = routes.find((route) => `${route.method} ${route.path}` === key);
     if (!row) {
       gaps.push(`${where}: marked @PublicApi() but missing from PUBLIC_API_ROUTES`);
       continue;
     }
-    if (row.permission !== can) gaps.push(`${where}: PUBLIC_API_ROUTES says ${row.permission}, @Can says ${String(can)}`);
+    if (row.permission !== can)
+      gaps.push(`${where}: PUBLIC_API_ROUTES says ${row.permission}, @Can says ${String(can)}`);
   }
   for (const row of routes) {
-    if (!marked.has(`${row.method} ${row.path}`)) gaps.push(`${row.method} ${row.path}: in PUBLIC_API_ROUTES but no route marked @PublicApi() answers it`);
+    if (!marked.has(`${row.method} ${row.path}`))
+      gaps.push(
+        `${row.method} ${row.path}: in PUBLIC_API_ROUTES but no route marked @PublicApi() answers it`,
+      );
   }
   return gaps;
 }
