@@ -1,8 +1,8 @@
 import { formatMoney } from '@bos/locale';
 import { describe, expect, it } from 'vitest';
-import { buildStatementSections, type StatementData } from './statement-build';
+import { type StatementData } from './statement-build';
 import { renderStatementHtml } from './statement-html';
-const data: StatementData = { companyName: 'Company & Co', customerName: 'Customer', from: '2026-11-01', to: '2026-11-30', generatedOn: '2026-12-05', sections: [ { currency: 'NPR', opening: '420.00', lines: [{ date: '2026-11-03', kind: 'payment_reversed', number: 'RCPT-1', dueDate: null, debit: '200.00', credit: null, balance: '620.00' }], totalDebit: '200.00', totalCredit: '0.00', closing: '620.00' }, ...buildStatementSections([{ currency: 'USD', direction: 'debit', sourceType: 'tax_invoice', amount: '10.00', number: 'USD-1', documentDate: '2026-10-01', dueDate: null }], '2026-11-01') ] };
+const data: StatementData = { companyName: 'Company & Co', customerName: 'Customer', from: '2026-11-01', to: '2026-11-30', generatedOn: '2026-12-05', sections: [ { currency: 'NPR', opening: '420.00', lines: [{ date: '2026-11-03', kind: 'payment_reversed', number: 'RCPT-1', dueDate: null, debit: '200.00', credit: null, balance: '620.00' }], totalDebit: '200.00', totalCredit: '0.00', closing: '620.00' }, { currency: 'USD', opening: '10.00', closing: '10.00', lines: [], totalDebit: '0.00', totalCredit: '0.00' } ] };
 describe('statement HTML', () => {
   it('draws a table per currency with opening and closing rows', () => {
     const html = renderStatementHtml(data);
