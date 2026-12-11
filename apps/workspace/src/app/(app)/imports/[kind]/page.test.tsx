@@ -113,3 +113,12 @@ it('shows why the last upload was refused, and a failed history load without hid
   expect(html).toContain('The column &quot;x&quot; is missing');
   expect(html).toContain('type="file"');
 });
+
+it("shows a refused upload as the file field's error, not as a separate alert", async () => {
+  const html = await render('customers', { error: 'Choose a CSV file to upload.' });
+  expect(html).toContain('Choose a CSV file to upload.');
+  expect(html).not.toContain('The file was not accepted');
+  const fileInput = /<input[^>]*type="file"[^>]*>/.exec(html)?.[0] ?? '';
+  expect(fileInput).toContain('aria-invalid="true"');
+  expect(html).toContain('aria-label="About CSV file"');
+});
