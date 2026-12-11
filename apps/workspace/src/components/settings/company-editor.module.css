@@ -132,9 +132,13 @@
   line-height: 12px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  /* The inherited secondary text at 0.7 opacity is 3.4:1 on the muted surface; the primary alias is 6.3:1. */
-  color: var(--text-primary);
   opacity: 0.7;
+}
+
+/* The neutral slot inherits secondary text, which at 0.7 opacity is 3.4:1 on the muted surface; the primary alias is
+   6.3:1. The dark and light slots already set their own high-contrast text. */
+.placeholder[data-stage='neutral'] .placeholderCaption {
+  color: var(--text-primary);
 }
 
 .thumb {
