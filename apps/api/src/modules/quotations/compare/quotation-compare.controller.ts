@@ -1,7 +1,8 @@
-import type { QuotationCompareDto } from '@bos/contracts';
+import { QuotationCompareQuerySchema, type QuotationCompareDto } from '@bos/contracts';
 import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 
 import { Can } from '../../../platform/authz/decorators';
+import { parseOr400 } from '../../approvals/approvals.controller';
 import { QuotationCompareService } from './quotation-compare.service';
 
 @Controller('v1/quotations')
@@ -15,8 +16,6 @@ export class QuotationCompareController {
     @Param('id', ParseUUIDPipe) id: string,
     @Query() query: unknown,
   ): Promise<QuotationCompareDto> {
-    void id;
-    void query;
-    throw new Error('not implemented');
+    return this.compare.compare(id, parseOr400(QuotationCompareQuerySchema, query));
   }
 }
