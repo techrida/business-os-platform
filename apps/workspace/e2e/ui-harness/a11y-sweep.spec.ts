@@ -108,7 +108,7 @@ test('a11y sweep: the findings table has a row for every route, clean ones too',
 });
 
 test('a11y sweep: critical, serious and a page that did not load fail; moderate and minor do not', () => {
-  const finding = (impact: A11yFinding['impact'], rule = impact): A11yFinding => ({
+  const finding = (impact: A11yFinding['impact'], rule: string = impact): A11yFinding => ({
     route: '/fixture',
     rule,
     impact,
