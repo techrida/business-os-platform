@@ -440,3 +440,107 @@ it('dismisses through the hidden button without selecting', async () => {
   expect(panel.isConnected).toBe(false);
   expect(change).not.toHaveBeenCalled();
 });
+
+function RequiredHost({ requiredMessage }: { requiredMessage?: string }) {
+  const [value, setValue] = useState('');
+  const [open, setOpen] = useState(false);
+  return (
+    <form noValidate>
+      <Combobox
+        label="Owner"
+        options={PEOPLE}
+        value={value}
+        onChange={setValue}
+        open={open}
+        onOpenChange={setOpen}
+        placeholder="Search staff"
+        required
+        {...(requiredMessage === undefined ? {} : { requiredMessage })}
+      />
+    </form>
+  );
+}
+
+it('a required combobox with nothing chosen makes its form invalid until an option is chosen', async () => {
+  mounted = await mountForm(<RequiredHost />);
+  const form = mounted.container.querySelector('form')!;
+  const input = mounted.container.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+  expect(form.checkValidity()).toBe(false);
+  expect(input.validationMessage).toBe('Choose one from the list.');
+  await click(input);
+  const option = [...document.querySelectorAll('[role="option"]')].find((el) =>
+    el.textContent?.includes('Bina Gurung'),
+  )!;
+  await click(option);
+  expect(form.checkValidity()).toBe(true);
+  expect(input.validationMessage).toBe('');
+});
+
+it('an optional, disabled or defaulted combobox stays valid when empty', async () => {
+  mounted = await mountForm(
+    <>
+      <form noValidate>
+        <Combobox
+          label="Owner"
+          options={PEOPLE}
+          value=""
+          onChange={() => {}}
+          open={false}
+          onOpenChange={() => {}}
+        />
+      </form>
+      <form noValidate>
+        <Combobox
+          label="Owner"
+          options={PEOPLE}
+          value=""
+          onChange={() => {}}
+          open={false}
+          onOpenChange={() => {}}
+          required
+          disabled
+        />
+      </form>
+      <form noValidate>
+        <Combobox
+          label="Owner"
+          options={PEOPLE}
+          value=""
+          emptyStandsFor="u1"
+          onChange={() => {}}
+          open={false}
+          onOpenChange={() => {}}
+          required
+        />
+      </form>
+    </>,
+  );
+  const forms = [...mounted.container.querySelectorAll('form')];
+  expect(forms).toHaveLength(3);
+  expect(forms.map((form) => form.checkValidity())).toEqual([true, true, true]);
+});
+
+it("a required combobox gives the browser the caller's message", async () => {
+  mounted = await mountForm(<RequiredHost requiredMessage="Choose a reason from the list." />);
+  const input = mounted.container.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+  expect(input.validationMessage).toBe('Choose a reason from the list.');
+});
+
+it('free-text mode is not made invalid by required', async () => {
+  mounted = await mountForm(
+    <form noValidate>
+      <Combobox
+        label="Reason"
+        options={PEOPLE}
+        value=""
+        onChange={() => {}}
+        open={false}
+        onOpenChange={() => {}}
+        required
+        inputValue=""
+        onInputChange={() => {}}
+      />
+    </form>,
+  );
+  expect(mounted.container.querySelector('form')!.checkValidity()).toBe(true);
+});
