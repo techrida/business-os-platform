@@ -335,3 +335,22 @@ test('the other-browser smoke runs only when QA_SMOKE is exactly 1', () => {
   for (const env of [{ QA_SMOKE: '0' }, {}, { QA_SMOKE: 'true' }, { QA_SMOKE: '' }])
     assert.equal(smokeRuns(env), false, JSON.stringify(env));
 });
+
+test('the matrix adds the firefox and webkit smoke jobs only when asked and only with workspace specs', () => {
+  const selected = { include: [{ ws: true, portal: true, mode: 'specs' }] };
+  const regular = matrix(selected, 3);
+  assert.equal(regular.include.length, 3);
+  assert.ok(regular.include.every((job) => job.mode !== 'smoke'));
+  const smoke = matrix(selected, 3, { smoke: true });
+  assert.equal(smoke.include.length, 5);
+  assert.deepEqual(smoke.include.slice(0, 3), regular.include);
+  assert.deepEqual(smoke.include.slice(3), SMOKE_JOBS);
+  for (const [i, job] of SMOKE_JOBS.entries()) assert.notStrictEqual(smoke.include[i + 3], job);
+  const quarantined = { mode: 'quarantined', id: 'q', ws: true, portal: false };
+  assert.deepEqual(
+    matrix({ include: [...selected.include, quarantined] }, 3, { smoke: true }).include,
+    [...regular.include, quarantined, ...SMOKE_JOBS],
+  );
+  const portalOnly = { include: [{ ws: false, portal: true, mode: 'specs' }] };
+  assert.strictEqual(matrix(portalOnly, 3, { smoke: true }), portalOnly);
+});
