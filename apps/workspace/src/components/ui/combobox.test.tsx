@@ -440,3 +440,60 @@ it('dismisses through the hidden button without selecting', async () => {
   expect(panel.isConnected).toBe(false);
   expect(change).not.toHaveBeenCalled();
 });
+
+function RequiredHost(props: Partial<import('./combobox').ComboboxProps> = {}) {
+  const [value, setValue] = useState('');
+  const [open, setOpen] = useState(false);
+  return (
+    <form noValidate>
+      <Combobox
+        label="Owner"
+        options={PEOPLE}
+        value={value}
+        onChange={setValue}
+        open={open}
+        onOpenChange={setOpen}
+        required
+        {...props}
+      />
+    </form>
+  );
+}
+
+it('a required combobox with nothing chosen makes its form invalid until an option is chosen', async () => {
+  mounted = await mountForm(<RequiredHost />);
+  const form = mounted.container.querySelector('form')!;
+  const input = form.querySelector<HTMLInputElement>('[role="combobox"]')!;
+  expect(form.checkValidity()).toBe(false);
+  expect(input.validationMessage).toBe('Choose one from the list.');
+  await click(input);
+  await click([...document.querySelectorAll('[role="option"]')].find((option) => option.textContent?.includes('Bina Gurung')) ?? null);
+  expect(form.checkValidity()).toBe(true);
+  expect(input.validationMessage).toBe('');
+  await fill(input, '');
+  expect(form.checkValidity()).toBe(false);
+  expect(input.validationMessage).toBe('Choose one from the list.');
+});
+
+it('an optional, disabled or defaulted combobox stays valid when empty', async () => {
+  mounted = await mountForm(
+    <>
+      <RequiredHost required={false} />
+      <RequiredHost disabled />
+      <RequiredHost emptyStandsFor="u1" />
+    </>,
+  );
+  const forms = [...mounted.container.querySelectorAll('form')];
+  expect(forms).toHaveLength(3);
+  for (const form of forms) expect(form.checkValidity()).toBe(true);
+});
+
+it("a required combobox gives the browser the caller's message", async () => {
+  mounted = await mountForm(<RequiredHost requiredMessage="Choose a reason from the list." />);
+  expect(mounted.container.querySelector<HTMLInputElement>('[role="combobox"]')!.validationMessage).toBe('Choose a reason from the list.');
+});
+
+it('free-text mode is not made invalid by required', async () => {
+  mounted = await mountForm(<RequiredHost inputValue="" onInputChange={() => {}} />);
+  expect(mounted.container.querySelector('form')!.checkValidity()).toBe(true);
+});
