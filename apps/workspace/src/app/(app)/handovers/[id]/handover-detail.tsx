@@ -103,6 +103,14 @@ export function HandoverDetail({
   const [reason, setReason] = useState('');
   const [replacement, setReplacement] = useState('');
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<{ reason?: string; manager?: string }>({});
+  const decisionFormRef = useRef<HTMLFormElement>(null);
+  // Bumped on every refused decision: focus moves to the first field in error.
+  const [refusals, setRefusals] = useState(0);
+  useEffect(() => {
+    if (refusals > 0)
+      decisionFormRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [refusals]);
   const editable = canWrite && (record.status === 'draft' || record.status === 'returned');
   const commercial = checklist.find((entry) => entry.item === 'commercial_terms')!;
   const missing = missingHandoverItems(checklist);
@@ -192,6 +200,7 @@ export function HandoverDetail({
   function openDialog(action: 'accept' | 'return' | 'reassign') {
     setReason('');
     setError('');
+    setFieldErrors({});
     setReplacement('');
     decisionKey.current = action === 'reassign' ? null : crypto.randomUUID();
     setDialog(action);
@@ -202,14 +211,16 @@ export function HandoverDetail({
   }
   async function decide() {
     if (!dialog || busy) return;
-    if (dialog !== 'accept' && !reason.trim()) {
-      setError('Enter a reason.');
+    const next: { reason?: string; manager?: string } = {};
+    if (dialog !== 'accept' && !reason.trim()) next.reason = 'Enter a reason.';
+    if (dialog === 'reassign' && !replacement) next.manager = 'Choose a Project Manager.';
+    if (next.reason !== undefined || next.manager !== undefined) {
+      setFieldErrors(next);
+      setRefusals((n) => n + 1);
       return;
     }
-    if (dialog === 'reassign' && !replacement) {
-      setError('Choose a Project Manager.');
-      return;
-    }
+    setFieldErrors({});
+    setError('');
     setBusy(true);
     try {
       const result =
@@ -496,6 +507,7 @@ export function HandoverDetail({
         <form
           noValidate
           id="handover-decision"
+          ref={decisionFormRef}
           className={styles.stack}
           onSubmit={(event) => {
             event.preventDefault();
@@ -503,23 +515,34 @@ export function HandoverDetail({
           }}
         >
           {dialog === 'reassign' && (
-            <MemberPicker
-              label="New Project Manager"
-              people={people}
-              value={replacement}
-              onChange={setReplacement}
-              disabled={busy}
-            />
+            <Field label="New Project Manager" error={fieldErrors.manager}>
+              {(control) => (
+                <MemberPicker
+                  id={control.id}
+                  labelledBy={control['aria-labelledby']}
+                  describedBy={control['aria-describedby']}
+                  invalid={control['aria-invalid'] === true}
+                  people={people}
+                  value={replacement}
+                  onChange={(next) => {
+                    setReplacement(next);
+                    setFieldErrors((all) => ({ ...all, manager: undefined }));
+                  }}
+                  disabled={busy}
+                  required
+                />
+              )}
+            </Field>
           )}
           {dialog !== 'accept' && (
-            <Field label="Reason" error={error || undefined}>
+            <Field label="Reason" error={fieldErrors.reason}>
               {(control) => (
                 <Textarea
                   {...control}
                   value={reason}
                   onChange={(event) => {
                     setReason(event.target.value);
-                    setError('');
+                    setFieldErrors((all) => ({ ...all, reason: undefined }));
                   }}
                   maxLength={2000}
                   disabled={busy}
@@ -527,7 +550,7 @@ export function HandoverDetail({
               )}
             </Field>
           )}
-          {dialog === 'accept' && error && (
+          {error && (
             <Alert tone="error" role="alert">
               {error}
             </Alert>
