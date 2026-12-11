@@ -1,11 +1,19 @@
 import { expect, test } from '@playwright/test';
 
-import { findingsMarkdown, normalizeRoute, scanPage, sweepRoute } from '../helpers/a11y';
+import {
+  A11Y_EXTRA_ROUTES,
+  blockingFindings,
+  findingsMarkdown,
+  normalizeRoute,
+  scanPage,
+  sweepRoute,
+  type A11yFinding,
+} from '../helpers/a11y';
 
 /**
  * The accessibility sweep helper must find axe violations, leave out the dev-tools parts of the
  * page, turn a page that never loads into a row, and write one table row per route. A plain page
- * needs no stack: `pnpm --filter @bos/workspace exec playwright test --project=ui`.
+ * needs no stack: `pnpm --filter @bos/workspace exec playwright test --project=ui e2e/ui-harness/a11y-sweep.spec.ts`.
  */
 
 const GIF = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
@@ -97,4 +105,29 @@ test('a11y sweep: the findings table has a row for every route, clean ones too',
   expect(lines).toContain(imageAlt);
   expect(lines).toContain(pipe);
   expect(lines.indexOf(imageAlt)).toBeLessThan(lines.indexOf(pipe));
+});
+
+test('a11y sweep: critical, serious and a page that did not load fail; moderate and minor do not', () => {
+  const findings: A11yFinding[] = ['critical', 'serious', 'moderate', 'minor', 'unknown'].map(
+    (impact) => ({
+      route: '/fixture',
+      rule: impact === 'unknown' ? 'page-did-not-load' : 'fixture-rule',
+      impact: impact as A11yFinding['impact'],
+      help: '',
+      helpUrl: '',
+      nodes: 0,
+      firstTarget: '',
+    }),
+  );
+  expect(blockingFindings(findings)).toEqual([findings[0], findings[1], findings[4]]);
+});
+
+test('a11y sweep: every extra route is already normalized and not a create form', () => {
+  for (const route of A11Y_EXTRA_ROUTES) {
+    expect(normalizeRoute(route)).toBe(route);
+    expect(route.endsWith('/new')).toBe(false);
+  }
+  expect([...A11Y_EXTRA_ROUTES]).toEqual(
+    [...new Set(A11Y_EXTRA_ROUTES)].sort((a, b) => a.localeCompare(b)),
+  );
 });
