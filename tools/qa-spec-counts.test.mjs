@@ -1,7 +1,7 @@
 // Run: node --test tools/qa-spec-counts.test.mjs
 // A mistyped spec filter makes both Playwright steps pass with no tests (--pass-with-no-tests). The check must fail then.
 import assert from 'node:assert/strict';
-import { partition, matrix, readSpecSeconds } from './qa-shards.mjs';
+import { partition, matrix, readSpecSeconds, smokeRuns, SMOKE_JOBS } from './qa-shards.mjs';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -328,4 +328,10 @@ test('a spec under e2e/p7 is spread over the shards, not pinned to shard 1', () 
   ]);
   assert.deepEqual(buckets[0].files, ['e2e/p5-a.spec.ts']);
   assert.deepEqual(buckets[1].files, ['e2e/p7/platform/a.spec.ts']);
+});
+
+test('the other-browser smoke runs only when QA_SMOKE is exactly 1', () => {
+  assert.equal(smokeRuns({ QA_SMOKE: '1' }), true);
+  for (const env of [{ QA_SMOKE: '0' }, {}, { QA_SMOKE: 'true' }, { QA_SMOKE: '' }])
+    assert.equal(smokeRuns(env), false, JSON.stringify(env));
 });
