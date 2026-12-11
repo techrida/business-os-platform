@@ -1,5 +1,5 @@
 // Pure rules of the reports hub: error makers, which entries a caller may see, and per-currency chart series.
-import type { Currency, ReportListItem, ReportSeries } from '@bos/contracts';
+import type { Currency, ReportListItem, ReportSeries, ReportTileValue } from '@bos/contracts';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 
 import type { Principal } from '../../platform/authz/principal';
@@ -73,3 +73,7 @@ export function seriesByCurrency<R extends { currency: string }>(
     points: list.map((r) => ({ x: x(r), y: y(r), href: href(r) })),
   }));
 }
+
+export function monthStart(day: string): string { return `${day.slice(0, 7)}-01`; }
+export function monthsBack(_day: string, _n: number): string { throw new Error('not implemented'); }
+export function zeroIfEmpty(_values: readonly ReportTileValue[]): ReportTileValue[] { throw new Error('not implemented'); }

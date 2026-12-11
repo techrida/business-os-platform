@@ -1,12 +1,13 @@
 // The reports hub (US-133, unit C03): a registry of report definitions and links that other modules fill at start,
 // the list of what the caller may open, and one report run in a read-only transaction.
-import type { ReportFilters, ReportListItem, ReportResult } from '@bos/contracts';
+import type { ReportFilters, ReportListItem, ReportResult, ReportTileDto } from '@bos/contracts';
 import { Inject, Injectable } from '@nestjs/common';
 
 import { DB, type Db } from '../../platform/db/db.module';
 import { READ_ONLY, withTx } from '../../platform/db/tx';
 import type { ReportDefinition } from './report-definition';
 import type { ReportLink } from './report-link';
+import type { ReportTile } from './report-tile';
 import {
   forbidden,
   invalidGroupBy,
@@ -22,6 +23,7 @@ const REPORT_KEY = /^[a-z][a-z0-9_]{1,39}$/;
 export class ReportsService {
   private readonly definitions = new Map<string, ReportDefinition>();
   private readonly links = new Map<string, ReportLink>();
+  private readonly tiles = new Map<string, ReportTile>();
   private readonly groups = new Map<string, ReportGroup>();
 
   constructor(
@@ -45,6 +47,14 @@ export class ReportsService {
     }
     this.groups.set(group.key, group);
   }
+
+  registerTile(tile: ReportTile): void {
+    if (!REPORT_KEY.test(tile.key)) throw new Error(`report tile ${tile.key} is not snake_case`);
+    if (this.tiles.has(tile.key)) throw new Error(`report tile ${tile.key} registered twice`);
+    this.tiles.set(tile.key, tile);
+  }
+
+  listTiles(): Promise<ReportTileDto[]> { throw new Error('not implemented'); }
 
   list(): ReportListItem[] {
     const { principal } = this.caller.current();
