@@ -479,7 +479,7 @@ test('QA_SMOKE follows the release gate condition and the smoke steps run only i
   const stepOf = (name) => {
     const start = text.indexOf(`- name: ${name}`);
     assert.ok(start !== -1, `missing step: ${name}`);
-    return text.slice(start).split(/\n      - |\n  [a-z]/)[0];
+    return text.slice(start).split(/\n {6}- |\n {2}[a-z]/)[0];
   };
   const gateIf = stepOf('Gate combined page and API timings').match(/^\s+if: (.+)$/m)[1];
   const gate = gateIf.replace(/ && needs\.workspace\.result == 'success'$/, '');
