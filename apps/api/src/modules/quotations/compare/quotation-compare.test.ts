@@ -1,0 +1,142 @@
+// Unit tests of the quotation revision comparison mapper (C33). Pure: two version DTOs in, what differs out.
+// Fixtures are full DTOs parsed through the real contract so a drifting shape fails here.
+import { QuotationVersionDtoSchema, type QuotationVersionDto } from '@bos/contracts';
+import { describe, expect, it } from 'vitest';
+
+import { withoutCostFigures } from '../drafting/cost-visibility';
+import { compareVersions } from './quotation-compare';
+
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+const line = (lineNo: number, unitCost: string | null) => ({
+  lineNo,
+  kind: null,
+  hsCode: null,
+  hsDescription: null,
+  catalogItemId: null,
+  description: `Line ${lineNo}`,
+  uom: 'lot',
+  quantity: '1.0000',
+  unitPrice: '100.00',
+  unitCost,
+  taxCodeId: id(30),
+  gross: '100.00',
+  discountAlloc: '0.00',
+  taxable: '100.00',
+});
+
+/** A full version DTO as toQuotationVersionDto builds it: the cost figures present unless a test strips them. */
+function version(over: Record<string, unknown> = {}): QuotationVersionDto {
+  return QuotationVersionDtoSchema.parse({
+    id: id(11),
+    quotationId: id(10),
+    number: 'QT-2082/83-00042',
+    revisionNo: 1,
+    status: 'draft',
+    rejectionSource: null,
+    customerId: id(20),
+    contactId: null,
+    templateId: null,
+    currency: 'NPR',
+    issueDate: '2026-11-09',
+    validUntil: '2026-11-30',
+    scope: null,
+    assumptions: null,
+    exclusions: null,
+    termsAndConditions: null,
+    nonStandardTerms: false,
+    nonStandardTermsNote: null,
+    termsDeviation: null,
+    deliveryTimeline: null,
+    paymentTermId: null,
+    paymentSchedule: [{ label: 'Full payment', percent: '100.0000', amount: '113.00' }],
+    discount: null,
+    lines: [line(1, '50.00'), line(2, '50.00')],
+    taxSummary: [
+      { taxCodeId: id(30), label: 'VAT 13%', rate: '13', base: '100.00', tax: '13.00' },
+    ],
+    totals: {
+      subtotal: '100.00',
+      discountAmount: '0.00',
+      taxableAmount: '100.00',
+      taxAmount: '13.00',
+      total: '113.00',
+      effectiveDiscountPct: '0.0000',
+    },
+    internalCostTotal: '100.00',
+    marginPct: '11.5044',
+    nprSnapshot: null,
+    approvalRequestId: null,
+    snapshotSha256: null,
+    renderedDocumentId: null,
+    renderedSha256: null,
+    renderedScanStatus: null,
+    renderFailed: false,
+    supersedesVersionId: null,
+    supersededByVersionId: null,
+    revisionReason: null,
+    cancelReason: null,
+    submittedAt: null,
+    approvedAt: null,
+    sentAt: null,
+    acceptedAt: null,
+    rejectedAt: null,
+    expiredAt: null,
+    cancelledAt: null,
+    version: 1,
+    createdAt: '2026-11-01T08:00:00.000Z',
+    updatedAt: '2026-11-01T08:00:00.000Z',
+    ...over,
+  });
+}
+
+const fieldOf = (lineFields: readonly { key: string }[], key: string) =>
+  lineFields.find((f) => f.key === key);
+
+describe('compareVersions: lines', () => {
+  it('marks added, removed and changed lines by position', () => {
+    const from = version();
+    const to = version({
+      id: id(12),
+      revisionNo: 2,
+      lines: [{ ...line(1, '50.00'), quantity: '2.0000', taxable: '200.00' }, line(3, '50.00')],
+    });
+
+    const result = compareVersions(from, to, new Map());
+
+    expect(result.lines.map((l) => [l.position, l.change])).toEqual([
+      [1, 'changed'],
+      [2, 'removed'],
+      [3, 'added'],
+    ]);
+
+    const first = result.lines[0]!;
+    expect(fieldOf(first.fields, 'quantity')).toMatchObject({
+      from: '1.0000',
+      to: '2.0000',
+      change: 'changed',
+    });
+    expect(fieldOf(first.fields, 'lineTotal')).toMatchObject({
+      from: '100.00',
+      to: '200.00',
+      change: 'changed',
+    });
+    expect(fieldOf(first.fields, 'description')).toMatchObject({
+      from: 'Line 1',
+      to: 'Line 1',
+      change: 'same',
+    });
+    expect(fieldOf(first.fields, 'taxCode')).toMatchObject({
+      from: 'VAT 13%',
+      to: 'VAT 13%',
+    });
+
+    expect(fieldOf(result.lines[1]!.fields, 'description')).toEqual({
+      key: 'description',
+      label: 'Description',
+      from: 'Line 2',
+      to: null,
+      change: 'removed',
+    });
+  });
+});
