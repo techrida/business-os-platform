@@ -9,6 +9,8 @@ import {
   OpportunityDtoSchema,
   type QuotationDto,
   QuotationDtoSchema,
+  type QuotationLineFromItem,
+  QuotationLineFromItemSchema,
   type QuotationPreviewBody,
   type CreateQuotationBody,
   type UpdateQuotationDraftBody,
@@ -18,6 +20,7 @@ import { z } from 'zod';
 import { ApiError, apiFetch } from '@/lib/api';
 import type { Session } from '@/lib/session';
 
+import type { Currency } from './model';
 import {
   type PaymentTerm,
   PaymentTermSchema,
@@ -164,4 +167,17 @@ export function listContacts(session: Session, customerId: string): Promise<Cont
 
 export function listPaymentTerms(session: Session): Promise<PaymentTerm[]> {
   return call(session, '/v1/payment-terms', list(PaymentTermSchema));
+}
+
+/** The values a new line takes from a catalogue item, priced in the quotation's currency (C13). */
+export function lineFromItem(
+  session: Session,
+  catalogItemId: string,
+  currency: Currency,
+): Promise<QuotationLineFromItem> {
+  return call(
+    session,
+    `/v1/quotation-lines/from-item?catalogItemId=${encodeURIComponent(catalogItemId)}&currency=${currency}`,
+    QuotationLineFromItemSchema,
+  );
 }

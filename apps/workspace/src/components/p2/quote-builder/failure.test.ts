@@ -263,3 +263,14 @@ describe('describeQuoteFailure: a 0.00 instalment (FR-4)', () => {
     expect(f.field).toBe('paymentSchedule');
   });
 });
+
+describe('describeQuoteFailure: a retired catalogue item (C13)', () => {
+  it('a retired item on save reads as such, not as a stale version', () => {
+    const f = describeQuoteFailure(err(409, 'catalog_item_retired'), 'save');
+    expect(f).toEqual({
+      kind: 'error',
+      message:
+        'A line uses a catalogue item that is retired. Remove the line or pick another item.',
+    });
+  });
+});

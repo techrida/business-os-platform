@@ -20,13 +20,20 @@ const api = vi.hoisted(() => ({
   updateDraft: vi.fn<typeof import('./api').updateDraft>(),
   previewVersion: vi.fn(),
   submitVersion: vi.fn(),
+  lineFromItem: vi.fn(),
 }));
 vi.mock('./api', () => api);
 
-import { previewQuoteAction, saveDraftAction, submitQuoteAction } from './actions';
+import {
+  lineFromItemAction,
+  previewQuoteAction,
+  saveDraftAction,
+  submitQuoteAction,
+} from './actions';
 
 const QID = '11111111-1111-4111-8111-111111111111';
 const VID = '22222222-2222-4222-8222-222222222222';
+const ITEM = '66666666-6666-4666-8666-666666666666';
 const TAX = '33333333-3333-4333-8333-333333333333';
 const OPP = '55555555-5555-4555-8555-555555555555';
 const ref = { quotationId: QID, versionId: VID };
@@ -305,4 +312,44 @@ it('omits a saved goods HS code when updating under the off policy', async () =>
     hsMode: 'off',
   });
   expect(api.updateDraft.mock.calls[0]?.[3].lines?.[0]).not.toHaveProperty('hsCode');
+});
+
+describe('lineFromItemAction', () => {
+  it('calls the API and words its refusals', async () => {
+    const line = {
+      catalogItemId: ITEM,
+      description: 'Router',
+      uom: 'pcs',
+      unitPrice: '1250.00',
+      taxCodeId: TAX,
+      hsCode: null,
+      supplyKind: 'goods' as const,
+      unitCost: '900.00',
+    };
+    api.lineFromItem.mockResolvedValueOnce(line);
+    await expect(lineFromItemAction({ catalogItemId: ITEM, currency: 'NPR' })).resolves.toEqual({
+      ok: true,
+      line,
+    });
+    expect(api.lineFromItem).toHaveBeenCalledWith(expect.anything(), ITEM, 'NPR');
+
+    api.lineFromItem.mockRejectedValueOnce(apiError(409, 'catalog_item_retired'));
+    await expect(lineFromItemAction({ catalogItemId: ITEM, currency: 'NPR' })).resolves.toEqual({
+      ok: false,
+      message: 'This catalogue item is retired.',
+    });
+
+    api.lineFromItem.mockRejectedValueOnce(apiError(404, 'not_found'));
+    await expect(lineFromItemAction({ catalogItemId: ITEM, currency: 'NPR' })).resolves.toEqual({
+      ok: false,
+      message: 'The item was not found in the catalogue.',
+    });
+
+    api.lineFromItem.mockClear();
+    await expect(lineFromItemAction({ catalogItemId: 'x', currency: 'NPR' })).resolves.toEqual({
+      ok: false,
+      message: 'This form is incomplete. Reload the page.',
+    });
+    expect(api.lineFromItem).not.toHaveBeenCalled();
+  });
 });

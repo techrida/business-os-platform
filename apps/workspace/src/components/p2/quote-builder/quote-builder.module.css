@@ -76,6 +76,10 @@
   gap: 20px;
 }
 
+.fullRow {
+  grid-column: 1 / -1;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
