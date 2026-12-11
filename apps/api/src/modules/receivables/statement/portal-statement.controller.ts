@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 
-import { Can } from '../../platform/authz/decorators';
+import { Can } from '../../../platform/authz/decorators';
 import { PortalCaller, PortalTxActor } from '../portal/portal.caller';
 import { StatementService } from './statement.service';
 

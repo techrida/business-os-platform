@@ -14,7 +14,7 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 
-import { Can } from '../../platform/authz/decorators';
+import { Can } from '../../../platform/authz/decorators';
 import { ReceivablesCaller } from '../receivables.controller';
 import { StatementService } from './statement.service';
 

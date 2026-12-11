@@ -3,7 +3,7 @@
 // renderer is optional.
 import type { Provider } from '@nestjs/common';
 
-import { CoreConfig } from '../../platform/config/config';
+import { CoreConfig } from '../../../platform/config/config';
 import { GotenbergClient } from '../../quotations/render/gotenberg.client';
 
 export const STATEMENT_PDF = Symbol('STATEMENT_PDF');
