@@ -57,15 +57,15 @@ export function payablesAgingReport(
 ): PayablesAgingDto { throw new Error("not implemented"); }
 export function dueRow(row: DueReadRow, claimed: string): PayablesDueRowDto { throw new Error("not implemented"); }
 export function statementLineKind(input: {
-  sourceType: string { throw new Error("not implemented"); }
+  sourceType: string;
   direction: 'debit' | 'credit';
   paymentType: string | null;
-}): VendorStatementLineKind | null;
+}): VendorStatementLineKind | null { throw new Error("not implemented"); }
 export function vendorStatements(
-  vendor: { id: string { throw new Error("not implemented"); } name: string },
+  vendor: { id: string; name: string },
   rows: readonly StatementReadRow[],
   advances: readonly AsOfItem[],
   from: string,
   to: string,
-): VendorStatementDto[];
+): VendorStatementDto[] { throw new Error("not implemented"); }
 
