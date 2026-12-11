@@ -2,6 +2,7 @@
 // two version DTOs the API already serves (cost figures present only when the caller may read them), so a field
 // the viewer may not see is absent from both sides and never appears in the answer.
 import type {
+  CompareChangeKind,
   CompareField,
   PaymentMilestoneDto,
   QuotationCompareDto,
@@ -110,7 +111,7 @@ export function compareVersions(
         b === undefined ? null : definition.value(b, taxLabels),
       ),
     );
-    const change =
+    const change: CompareChangeKind =
       a === undefined
         ? 'added'
         : b === undefined
