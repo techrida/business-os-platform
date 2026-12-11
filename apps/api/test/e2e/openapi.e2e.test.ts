@@ -17,6 +17,6 @@ describe('public API document', () => {
     expect(response.status).toBe(200);
     expect(response.headers['content-type']).toMatch(/application\/json/);
     expect(response.body).toEqual(buildOpenApiDocument());
-    expect(response.body.openapi).toBe('3.1.0');
+    expect(response.body).toHaveProperty('openapi', '3.1.0');
   });
 });

@@ -25,7 +25,7 @@ export function findPublicApiGaps(
   const discovery = new DiscoveryService(app.get(ModulesContainer, { strict: false }));
   const scanner = new MetadataScanner();
   const reflector = new Reflector();
-  const marked = new Map<string, { where: string; can: unknown }>();
+  const marked = new Map<string, { where: string; can: string | undefined }>();
   for (const wrapper of discovery.getControllers()) {
     const controller = wrapper.metatype;
     if (typeof controller !== 'function') continue;
@@ -45,7 +45,7 @@ export function findPublicApiGaps(
           const path = join(base, sub);
           marked.set(`${verb} ${path}`, {
             where: `${verb} ${path} (${controller.name}.${name})`,
-            can: read(CAN_KEY),
+            can: reflector.getAllAndOverride<string>(CAN_KEY, targets),
           });
         }
       }
