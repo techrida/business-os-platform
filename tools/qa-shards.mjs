@@ -84,8 +84,8 @@ export const SMOKE_JOBS = [
 ];
 
 /** True when the QA workflow asks for the other-browser smoke: QA_SMOKE is '1' on a release pull request into main, or on a manual run with browser_smoke. */
-export function smokeRuns() {
-  throw new Error('not implemented');
+export function smokeRuns(env = process.env) {
+  return env.QA_SMOKE === '1';
 }
 
 export function matrix(selected, count, { smoke = false } = {}) {
@@ -103,6 +103,7 @@ export function matrix(selected, count, { smoke = false } = {}) {
         portal: portal && i === 0,
       })),
       ...entries.filter((job) => job.mode === 'quarantined'),
+      ...(smoke ? SMOKE_JOBS.map((job) => ({ ...job })) : []),
     ],
   };
 }
@@ -111,7 +112,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const count = Number(process.env.QA_SHARDS);
   const seconds = readSpecSeconds();
   if (process.argv[2] === '--matrix') {
-    const result = matrix(JSON.parse(process.env.SELECTED), count);
+    const result = matrix(JSON.parse(process.env.SELECTED), count, { smoke: smokeRuns() });
+    if (smokeRuns()) {
+      console.log('Other-browser smoke: firefox and webkit jobs added (report only).');
+    } else {
+      console.log(
+        'Other-browser smoke: not on this run (release pull requests and manual runs with browser_smoke only).',
+      );
+    }
     appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${JSON.stringify(result)}\n`);
   } else {
     const files = [...listedWorkspaceSpecs('')].map((file) => `e2e/${file}`);
