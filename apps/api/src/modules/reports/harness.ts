@@ -372,7 +372,7 @@ export async function expiringQuotation(
     );
     if (status === 'draft') return;
     await tx.execute(
-      sql`UPDATE app.quotation_versions SET status='submitted',submitted_at=now(),fx_rate=1,fx_source='test',amount_npr=total,npr_taxable_amount=taxable_amount,content_sha256=sha256('content'::bytea),snapshot_sha256=sha256('snapshot'::bytea),version=version+1 WHERE id=${v}`,
+      sql`UPDATE app.quotation_versions SET status='submitted',submitted_at=now(),fx_rate=1,fx_source='test',fx_date=issue_date,amount_npr=total,npr_taxable_amount=taxable_amount,content_sha256=sha256('content'::bytea),snapshot_sha256=sha256('snapshot'::bytea),version=version+1 WHERE id=${v}`,
     );
     await tx.execute(
       sql`UPDATE app.quotation_versions SET status='approved',approved_at=now(),version=version+1 WHERE id=${v}`,
