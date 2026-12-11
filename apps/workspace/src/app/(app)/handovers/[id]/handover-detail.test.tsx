@@ -270,3 +270,42 @@ it('shows neither Save Draft nor Submit for PM Review once the handover is under
     await mounted.unmount();
   }
 });
+
+it('Reassign PM shows a missing manager under its own field and a missing reason under Reason', async () => {
+  const mounted = await mount();
+  try {
+    await click(button('Reassign PM'));
+    const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
+    await click(button('Reassign PM', dialog()));
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(
+      [...dialog().querySelectorAll('label')].some(
+        (label) => label.textContent?.trim() === 'New Project Manager',
+      ),
+    ).toBe(true);
+
+    const picker = dialog().querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    const pickerMessage = () => {
+      const id = picker.getAttribute('aria-describedby');
+      return id === null ? null : document.getElementById(id);
+    };
+    expect(pickerMessage()?.textContent).toContain('Choose a Project Manager.');
+    const reasonBox = () => dialog().querySelector('textarea')!;
+    const reasonMessage = () => {
+      const id = reasonBox().getAttribute('aria-describedby');
+      return id === null ? '' : (document.getElementById(id)?.textContent ?? '');
+    };
+    expect(reasonMessage()).toContain('Enter a reason.');
+    expect(reasonMessage()).not.toContain('Project Manager');
+
+    await reason('Moving teams');
+    await click(button('Reassign PM', dialog()));
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(reasonMessage()).not.toContain('Enter a reason.');
+    expect(pickerMessage()?.textContent).toContain('Choose a Project Manager.');
+  } finally {
+    await mounted.unmount();
+  }
+});
