@@ -64,3 +64,20 @@ export const ReportListItemSchema = z.object({
   href: z.string().nullable(),
 });
 export type ReportListItem = z.infer<typeof ReportListItemSchema>;
+
+// Unit C05: executive tiles on the Reports page.
+export const ReportTileValueSchema = z.object({
+  /** null for a count; the value's currency for an amount. Amounts of two currencies are never added. */
+  currency: CurrencySchema.nullable(),
+  /** Decimal text, for example '125000.00' or '7'. */
+  value: z.string().regex(/^-?\d+(\.\d+)?$/),
+});
+export type ReportTileValue = z.infer<typeof ReportTileValueSchema>;
+
+export const ReportTileDtoSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  reportKey: z.string(),
+  values: z.array(ReportTileValueSchema).min(1),
+});
+export type ReportTileDto = z.infer<typeof ReportTileDtoSchema>;
