@@ -59,7 +59,37 @@ export class ReportsService {
   }
 
   listTiles(): Promise<ReportTileDto[]> {
-    throw new Error('not implemented');
+    const { scope, actor, principal } = this.caller.current();
+    if (principal.status !== 'active') return Promise.resolve([]);
+    const candidates = [...this.tiles.values()]
+      .sort((a, b) => a.order - b.order || a.key.localeCompare(b.key))
+      .filter((tile) => {
+        const entry =
+          this.definitions.get(tile.reportKey) ?? this.links.get(tile.reportKey);
+        return entry !== undefined && principal.grants.has(entry.permission);
+      });
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const items: ReportTileDto[] = [];
+        // One transaction, one connection: the tile reads run one after another, never in parallel.
+        for (const tile of candidates) {
+          const values = await tile.value(tx, principal);
+          if (values.length > 0) {
+            items.push({
+              key: tile.key,
+              label: tile.label,
+              reportKey: tile.reportKey,
+              values,
+            });
+          }
+        }
+        return items;
+      },
+      READ_ONLY,
+    );
   }
 
   list(): ReportListItem[] {

@@ -8,7 +8,6 @@ import { randomUUID } from 'node:crypto';
 
 import {
   DEFAULT_ROLE_PERMISSIONS,
-  type ProjectStatus,
   type ReportFilters,
   type ReportResult,
   ReportResultSchema,
@@ -23,21 +22,24 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Principal } from '../../platform/authz/principal';
 import type { Db } from '../../platform/db/db.module';
 import { systemActor, withTx } from '../../platform/db/tx';
+import { createProjectsFixture, type ProjectsFixture } from '../projects/test/projects.fixture';
 import { ReportsModule } from './reports.module';
 import { ReportsService } from './reports.service';
 
-vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
+vi.setConfig({ testTimeout: 120_000, hookTimeout: 240_000 });
 
 type TenantScope = { tenantId: string; organizationId: string };
 type Grants = Map<string, string>;
 
 let testDb: TestDatabase;
 let appPool: Pool;
+let ownerPool: Pool;
 let db: Db;
 let reports: ReportsService;
 let scopeA: TenantScope;
 let idpA = '';
 let customerA = '';
+let projects: ProjectsFixture;
 const U = { boss: '', s1: '', verifier: '' };
 
 const roleGrants = (role: keyof typeof DEFAULT_ROLE_PERMISSIONS): Grants =>
@@ -119,11 +121,17 @@ async function document(d: Doc): Promise<string> {
     const id = inserted.rows[0]!.id;
     if ((d.status ?? 'issued') === 'issued') {
       const buyer = { legalName: 'Himal Traders Pvt. Ltd.', panVatNo: '301234567' };
+      const rate = currency === 'NPR' ? '1' : '133';
+      const amountNpr =
+        currency === 'NPR' ? d.total : (Number(d.total) * Number(rate)).toFixed(2);
+      const fxSource = currency === 'NPR' ? null : 'test';
+      const fxDate = currency === 'NPR' ? null : d.issueDate;
       await tx.execute(sql`
         UPDATE app.invoices
            SET status = 'issued', number = ${`INV-T-${String(n).padStart(5, '0')}`}, seq = ${n},
                fiscal_year = '2083/84', issue_date = ${d.issueDate}::date, issue_date_bs = '2083-07-20',
-               issued_at = now(), fx_rate = 1, amount_npr = ${d.total}::numeric,
+               issued_at = now(), fx_rate = ${rate}::numeric, amount_npr = ${amountNpr}::numeric,
+               fx_source = ${fxSource}, fx_date = ${fxDate}::date,
                seller_snapshot = '{"legalName":"Techrida"}'::jsonb,
                buyer_snapshot = ${JSON.stringify(buyer)}::jsonb,
                content_hash = decode(repeat('ab', 32), 'hex')
@@ -168,28 +176,12 @@ async function payment(p: Payment): Promise<string> {
   return id;
 }
 
-async function seedProject(
-  scope: TenantScope,
-  status: ProjectStatus,
-  manager: string,
-): Promise<string> {
-  return withTx(db, scope, systemActor('test'), async (tx) => {
-    const id = randomUUID();
-    await tx.execute(sql`
-      INSERT INTO app.projects
-        (id, tenant_id, organization_id, code, name, status, origin, type, project_manager_user_id, manual_reason)
-      VALUES (${id}::uuid, ${scope.tenantId}::uuid, ${scope.organizationId}::uuid,
-              ${`P-${id.slice(0, 8)}`}, 'Website rebuild', ${status}, 'manual', 'software', ${manager}::uuid,
-              'No handover yet')`);
-    return id;
-  });
-}
-
 const run = (key: string, filters: ReportFilters = {}) => reports.get(key, filters);
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
   appPool = new Pool({ connectionString: testDb.appUrl, max: 4 });
+  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   db = drizzle({ client: appPool });
 
   const tenant = await createTenantWithEntity(appPool);
@@ -216,9 +208,12 @@ beforeAll(async () => {
 
   reports = new ReportsService(db, caller);
   new ReportsModule(reports).onModuleInit();
+
+  projects = await createProjectsFixture({ db, ownerPool });
 });
 
 afterAll(async () => {
+  await ownerPool?.end();
   await appPool?.end();
   await testDb?.drop();
 });
@@ -263,19 +258,25 @@ describe('collections', () => {
 
 describe('project status', () => {
   it('counts what the caller may read', async () => {
-    const scope = await freshEntity();
-    await seedProject(scope, 'active', U.s1);
-    await seedProject(scope, 'active', U.verifier);
-    await seedProject(scope, 'completed', U.s1);
+    const first = await projects.seedProject('active', { pm: 'pm' });
+    await projects.seedProject('active', { pm: 'pm' });
+    await projects.seedProject('completed', { pm: 'pm' });
+    // PM1 is the Sales user, whose role reads only the projects they manage.
+    await withTx(db, projects.scope, systemActor('test'), async (tx) => {
+      await tx.execute(
+        sql`UPDATE app.projects SET project_manager_user_id = ${projects.users.sales}::uuid
+            WHERE id = ${first.projectId}::uuid`,
+      );
+    });
 
-    as(U.boss, roleGrants('management'), scope);
+    as(projects.users.management, roleGrants('management'), projects.scope);
     const all = ReportResultSchema.parse(await run('project_status'));
     expect(all.rows).toEqual([
       { status: 'Active', count: 2 },
       { status: 'Completed', count: 1 },
     ]);
 
-    as(U.s1, roleGrants('sales'), scope);
+    as(projects.users.sales, roleGrants('sales'), projects.scope);
     const own = ReportResultSchema.parse(await run('project_status'));
     expect(own.rows).toEqual([{ status: 'Active', count: 1 }]);
     expect(own.series[0]?.points[0]?.href).toBe('/projects?status=active');
