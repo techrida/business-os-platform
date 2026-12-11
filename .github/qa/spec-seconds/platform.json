@@ -3,6 +3,7 @@
   "e2e/p7/platform/alerts.spec.ts": 75,
   "e2e/p7/platform/api-clients.spec.ts": 90,
   "e2e/p7/platform/audit-log.spec.ts": 120,
+  "e2e/p7/platform/browser-smoke.spec.ts": 150,
   "e2e/p7/platform/cost-centres.spec.ts": 60,
   "e2e/p7/platform/csp.spec.ts": 90,
   "e2e/p7/platform/demo-people.spec.ts": 40,
