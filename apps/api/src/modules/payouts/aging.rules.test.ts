@@ -92,8 +92,8 @@ describe('payablesAgingReport', () => {
   it('R3 currencies are separate rows and never added together', () => {
     const report = payablesAgingReport(
       [
-        item({ currency: 'NPR', amountNpr: '100.00' }),
-        item({ currency: 'INR', amountNpr: '160.00' }),
+        item({ currency: 'NPR', amountNpr: '100.00', dueDate: '2026-12-10' }),
+        item({ currency: 'INR', amountNpr: '160.00', dueDate: '2026-12-10' }),
       ],
       [],
       AS_OF,
@@ -246,9 +246,14 @@ describe('vendorStatements', () => {
     const statements = vendorStatements(
       VENDOR,
       [
-        statementRow({ currency: 'NPR' }),
+        statementRow({ currency: 'NPR', documentDate: '2026-11-03' }),
         statementRow({ currency: 'USD', amount: '40.00', documentDate: '2026-11-02' }),
-        statementRow({ sourceType: 'credit_note_x', direction: 'credit', amount: '99.00' }),
+        statementRow({
+          sourceType: 'credit_note_x',
+          direction: 'credit',
+          amount: '99.00',
+          documentDate: '2026-11-04',
+        }),
       ],
       [],
       '2026-11-01',
@@ -258,6 +263,7 @@ describe('vendorStatements', () => {
     expect(statements[0]?.lines).toHaveLength(1);
     expect(statements[1]?.lines).toHaveLength(1);
     expect(statements[0]?.closing).toBe('1000.00');
+    expect(statements[0]?.lines[0]?.kind).toBe('bill');
     expect(statements[1]?.closing).toBe('40.00');
   });
 });
