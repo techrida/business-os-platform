@@ -224,3 +224,19 @@ describe('compareVersions: cost figures', () => {
   });
 });
 
+describe('compareVersions: equal contents', () => {
+  it('gives no change for two equal contents', () => {
+    const from = version();
+    const to = version({ id: id(12), revisionNo: 2 });
+
+    const result = compareVersions(from, to, new Map());
+
+    expect(result.from.revisionNo).toBe(1);
+    expect(result.to.revisionNo).toBe(2);
+    for (const compared of result.lines) expect(compared.change).toBe('same');
+    expect(result.totals.every((f) => f.change === 'same')).toBe(true);
+    expect(result.terms.every((f) => f.change === 'same')).toBe(true);
+    expect(result.schedule.every((f) => f.change === 'same')).toBe(true);
+  });
+});
+
