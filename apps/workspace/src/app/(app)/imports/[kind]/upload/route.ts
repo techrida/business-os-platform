@@ -30,7 +30,7 @@ async function readBounded(req: Request, max: number): Promise<Uint8Array | null
   return Buffer.concat(chunks);
 }
 
-/** Sends the person back to the upload page with the reason, which the page shows as an alert. */
+/** Sends the person back to the upload page with the reason, which the page shows under the file field. */
 const back = (slug: string, message: string): Response =>
   new Response(null, {
     status: 303,

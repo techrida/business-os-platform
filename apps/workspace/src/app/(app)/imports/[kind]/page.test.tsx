@@ -109,7 +109,6 @@ it('refuses a role without the grant of that kind before listing anything, and a
 it('shows why the last upload was refused, and a failed history load without hiding the form', async () => {
   api.listImports.mockRejectedValue(new ApiError(502, 'down'));
   const html = await render('customers', { error: 'The column "x" is missing' });
-  expect(html).toContain('The file was not accepted');
   expect(html).toContain('The column &quot;x&quot; is missing');
   expect(html).toContain('type="file"');
 });
