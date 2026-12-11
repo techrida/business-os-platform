@@ -467,7 +467,11 @@ it('a required combobox with nothing chosen makes its form invalid until an opti
   expect(form.checkValidity()).toBe(false);
   expect(input.validationMessage).toBe('Choose one from the list.');
   await click(input);
-  await click([...document.querySelectorAll('[role="option"]')].find((option) => option.textContent?.includes('Bina Gurung')) ?? null);
+  await click(
+    [...document.querySelectorAll('[role="option"]')].find((option) =>
+      option.textContent?.includes('Bina Gurung'),
+    ) ?? null,
+  );
   expect(form.checkValidity()).toBe(true);
   expect(input.validationMessage).toBe('');
   await fill(input, '');
@@ -490,7 +494,9 @@ it('an optional, disabled or defaulted combobox stays valid when empty', async (
 
 it("a required combobox gives the browser the caller's message", async () => {
   mounted = await mountForm(<RequiredHost requiredMessage="Choose a reason from the list." />);
-  expect(mounted.container.querySelector<HTMLInputElement>('[role="combobox"]')!.validationMessage).toBe('Choose a reason from the list.');
+  expect(
+    mounted.container.querySelector<HTMLInputElement>('[role="combobox"]')!.validationMessage,
+  ).toBe('Choose a reason from the list.');
 });
 
 it('free-text mode is not made invalid by required', async () => {

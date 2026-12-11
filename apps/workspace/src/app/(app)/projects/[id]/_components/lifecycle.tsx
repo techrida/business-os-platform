@@ -89,7 +89,8 @@ export function Lifecycle({
   };
   async function submit(current: Action) {
     const next: { reason?: string; manager?: string } = {};
-    if (current.reason && !P5ReasonSchema.safeParse(reason).success) next.reason = 'Enter a reason.';
+    if (current.reason && !P5ReasonSchema.safeParse(reason).success)
+      next.reason = 'Enter a reason.';
     if (current.reassign && !manager) next.manager = 'Choose a project manager.';
     if (next.reason !== undefined || next.manager !== undefined) {
       setFieldErrors(next);
