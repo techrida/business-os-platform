@@ -133,7 +133,9 @@ export const A11Y_BLOCKING_IMPACTS: readonly A11yImpact[] = ['critical', 'seriou
 
 /** Findings that fail the sweep: a blocking impact, or a page that did not load twice in a row. */
 export function blockingFindings(findings: readonly A11yFinding[]): A11yFinding[] {
-  return [];
+  return findings.filter(
+    (f) => A11Y_BLOCKING_IMPACTS.includes(f.impact) || f.rule === 'page-did-not-load',
+  );
 }
 
 /**
@@ -141,7 +143,23 @@ export function blockingFindings(findings: readonly A11yFinding[]): A11yFinding[
  * already in the form normalizeRoute returns. Filled in from the findings file in build step 4.
  */
 export const A11Y_EXTRA_ROUTES: readonly string[] = [
-  // build step 4 fills this list
+  '/leave/admin',
+  '/leave/admin/accrual-runs',
+  '/performance/cycles',
+  '/reports/commercial',
+  '/reports/lost-deals',
+  '/settings/access/history',
+  '/settings/company-setup',
+  '/settings/denied',
+  '/settings/departments/unassigned',
+  '/settings/finance',
+  '/settings/integrations',
+  '/settings/inventory',
+  '/settings/organisation',
+  '/settings/people',
+  '/settings/sales-and-purchasing',
+  '/settings/users/flagged',
+  '/verification',
 ];
 
 function cell(text: string): string {
