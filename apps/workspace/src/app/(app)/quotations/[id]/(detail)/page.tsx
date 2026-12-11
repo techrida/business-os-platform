@@ -413,10 +413,15 @@ export default async function QuotationDetailPage({
                 title={earlier ? `Revision ${view.revisionNo}` : 'Current revision'}
                 description={`Last changed ${when(view.updatedAt, 'datetime', dateFormat)}`}
                 actions={
+                  <>
+                    {versions.length >= 2 ? (
+                      <Link href={`${path}/compare`} prefetch={false}>Compare revisions</Link>
+                    ) : null}
                   <VersionDrawer
                     number={quotation.number}
                     rows={revisionRows(detail, path, numberSystems, mayRetryPdf, dateFormat)}
                   />
+                  </>
                 }
               >
                 <FactList facts={facts} className={styles.facts ?? ''} />
