@@ -4,6 +4,8 @@ import { DEFAULT_ROWS } from './list-query.js';
 
 import {
   CreateQuotationBodySchema,
+  LineFromItemQuerySchema,
+  QuotationLineFromItemSchema,
   AcceptanceDtoSchema,
   CancelQuotationBodySchema,
   DiscountSchema,
@@ -1285,5 +1287,36 @@ describe('a recurring quotation (P7 C21)', () => {
     });
     expect(schedule.success).toBe(false);
     expect(schedule.error?.issues.map((i) => i.path.join('.'))).toContain('recurrence');
+  });
+});
+
+describe('C13 line-from-item contracts', () => {
+  it('K1 line-from-item query and answer', () => {
+    const id = '00000000-0000-4000-8000-000000000001';
+    expect(LineFromItemQuerySchema.parse({ catalogItemId: id, currency: 'NPR' })).toEqual({
+      catalogItemId: id,
+      currency: 'NPR',
+    });
+    expect(LineFromItemQuerySchema.safeParse({ catalogItemId: id, currency: 'EUR' }).success).toBe(
+      false,
+    );
+    expect(
+      LineFromItemQuerySchema.safeParse({ catalogItemId: id, currency: 'NPR', extra: true })
+        .success,
+    ).toBe(false);
+    const answer = {
+      catalogItemId: id,
+      description: 'Service',
+      uom: 'job',
+      unitPrice: null,
+      unitCost: null,
+      taxCodeId: null,
+      hsCode: null,
+      supplyKind: 'service',
+    };
+    expect(QuotationLineFromItemSchema.parse(answer)).toEqual(answer);
+    expect(QuotationLineFromItemSchema.safeParse({ ...answer, supplyKind: 'stock' }).success).toBe(
+      false,
+    );
   });
 });
