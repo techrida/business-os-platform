@@ -1,2 +1,3 @@
-// Filled by unit C33 (names/commercial/api.md section 3.4). Created empty by C00 so that unit adds no index line.
-export {};
+import { z } from 'zod';
+export const QuotationCompareQuerySchema = z.never();
+export const QuotationCompareDtoSchema = z.never();
