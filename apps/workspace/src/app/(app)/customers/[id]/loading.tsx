@@ -5,26 +5,29 @@ import { Skeleton } from '@/components/ui/panel';
 /** Shown while a customer loads: block-shaped placeholders so the page does not jump. */
 export default function CustomerLoading() {
   return (
-    <Page aria-busy="true">
-      <PageHeader title="Organization" />
+    <>
       <p className="sr-only" role="status">
         Loading the organization
       </p>
-      <Card aria-hidden="true">
-        <Skeleton height={20} width="30%" />
-        <div style={{ display: 'grid', gap: 16, marginTop: 24 }}>
-          <Skeleton height={36} />
-          <Skeleton height={36} />
-          <Skeleton height={36} width="70%" />
-        </div>
-      </Card>
-      <Card aria-hidden="true">
-        <Skeleton height={20} width="20%" />
-        <div style={{ display: 'grid', gap: 16, marginTop: 24 }}>
-          <Skeleton height={44} />
-          <Skeleton height={44} />
-        </div>
-      </Card>
-    </Page>
+      <Page aria-busy="true">
+        <PageHeader title="Organization" />
+
+        <Card aria-hidden="true">
+          <Skeleton height={20} width="30%" />
+          <div style={{ display: 'grid', gap: 16, marginTop: 24 }}>
+            <Skeleton height={36} />
+            <Skeleton height={36} />
+            <Skeleton height={36} width="70%" />
+          </div>
+        </Card>
+        <Card aria-hidden="true">
+          <Skeleton height={20} width="20%" />
+          <div style={{ display: 'grid', gap: 16, marginTop: 24 }}>
+            <Skeleton height={44} />
+            <Skeleton height={44} />
+          </div>
+        </Card>
+      </Page>
+    </>
   );
 }

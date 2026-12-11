@@ -6,13 +6,15 @@ import { Skeleton } from '@/components/ui/panel';
 // The skeleton blocks are hidden from assistive technology; the status text is what is announced.
 export default function AdminLoading() {
   return (
-    <Page aria-busy="true">
+    <>
       <p className="sr-only" role="status">
         Loading...
       </p>
-      <Skeleton height={32} width="min(18rem, 100%)" />
-      <Skeleton height={20} width="min(32rem, 100%)" />
-      <Skeleton height={240} />
-    </Page>
+      <Page aria-busy="true">
+        <Skeleton height={32} width="min(18rem, 100%)" />
+        <Skeleton height={20} width="min(32rem, 100%)" />
+        <Skeleton height={240} />
+      </Page>
+    </>
   );
 }
