@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { HANDOVER_CHECKLIST_ITEMS, type HandoverDto } from '@bos/contracts';
-import { click, mountForm } from '@/test/form-interactions';
+import { click, mountForm, settle } from '@/test/form-interactions';
 import { HandoverDetail } from './handover-detail';
 
 const id = '11111111-1111-4111-8111-111111111111';
@@ -266,6 +266,34 @@ it('shows neither Save Draft nor Submit for PM Review once the handover is under
   try {
     expect(button('Save Draft')).toBeNull();
     expect(button('Submit for PM Review')).toBeNull();
+  } finally {
+    await mounted.unmount();
+  }
+});
+
+it('Reassign PM shows a missing manager under its own field and a missing reason under Reason', async () => {
+  const mounted = await mount();
+  try {
+    await click(button('Reassign PM', mounted.container));
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    await click(button('Reassign PM', dialog));
+    await settle();
+    const picker = dialog.querySelector<HTMLInputElement>('[role="combobox"]')!;
+    const textarea = dialog.querySelector('textarea')!;
+    const description = (control: HTMLElement) => control.getAttribute('aria-describedby')?.split(/\s+/).map((id) => document.getElementById(id)?.textContent).join(' ');
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect([...dialog.querySelectorAll('label')].some((label) => label.textContent === 'New Project Manager')).toBe(true);
+    expect(description(picker)).toContain('Choose a Project Manager.');
+    expect(description(textarea)).toContain('Enter a reason.');
+    expect(description(textarea)).not.toContain('Project Manager');
+    expect(picker.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(picker);
+    await reason('Moving teams');
+    await click(button('Reassign PM', dialog));
+    await settle();
+    expect(description(textarea)).not.toContain('Enter a reason.');
+    expect(description(picker)).toContain('Choose a Project Manager.');
+    expect(fetchMock).not.toHaveBeenCalled();
   } finally {
     await mounted.unmount();
   }
