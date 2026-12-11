@@ -145,6 +145,7 @@ export function MemberPicker({
       {...(label === undefined ? {} : { label })}
       {...(labelledBy === undefined ? {} : { labelledBy })}
       describedBy={describedBy}
+      {...(id === undefined ? {} : { id })}
       options={options}
       value={chosen}
       onChange={(id) => {
@@ -161,6 +162,7 @@ export function MemberPicker({
       showDescriptionWhenClosed
       {...(name === undefined ? {} : { name })}
       {...(required ? { required } : {})}
+      {...(required ? { requiredMessage } : {})}
       {...(invalid ? { invalid } : {})}
       {...(disabled ? { disabled } : {})}
       {...(emptyStandsFor
