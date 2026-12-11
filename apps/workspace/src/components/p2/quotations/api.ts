@@ -2,6 +2,7 @@ import 'server-only';
 
 import {
   MAX_QUOTATION_ROWS,
+  type QuotationCompareDto,
   QUOTATION_STATUSES,
   type QuotationDetail,
   QuotationDetailSchema,
@@ -224,3 +225,5 @@ export async function getEvidence(
     return null;
   }
 }
+
+export async function compareQuotation(_session:Session,_id:string,_from:string,_to:string):Promise<QuotationCompareDto> { throw new Error('not implemented'); }

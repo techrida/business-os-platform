@@ -5,6 +5,7 @@ import { __resetEnvForTests } from '@/lib/env';
 import type { Session } from '@/lib/session';
 
 import {
+  compareQuotation,
   getEvidence,
   getQuotation,
   getQuotationsSummary,
@@ -341,4 +342,18 @@ describe('getEvidence (F1-Q28)', () => {
     fetchMock.mockResolvedValue(reply(200, { unexpected: true }));
     expect(await getEvidence(session, ID_A, ID_B)).toBeNull();
   });
+});
+
+describe('compareQuotation', () => {
+ it('asks for the compare of two revisions and parses it',async()=>{
+  const result={quotationId:ID_A,from:{versionId:ID_A,revisionNo:1,status:'superseded'},to:{versionId:ID_B,revisionNo:2,status:'draft'},lines:[],totals:[],terms:[],schedule:[]};
+  fetchMock.mockResolvedValue(reply(200,result));
+  expect(await compareQuotation(session,ID_A,ID_A,ID_B)).toEqual(result);
+  expect(calledUrl().pathname).toBe(`/v1/quotations/${ID_A}/compare`);
+  expect(calledUrl().searchParams.get('from')).toBe(ID_A);expect(calledUrl().searchParams.get('to')).toBe(ID_B);
+  expect(fetchMock.mock.calls[0]?.[1]?.method).toBe('GET');
+  const {lines:_lines,...invalid}=result;
+  fetchMock.mockResolvedValue(reply(200,invalid));
+  await expect(compareQuotation(session,ID_A,ID_A,ID_B)).rejects.toMatchObject({status:502});
+ });
 });
