@@ -470,3 +470,24 @@ test('the smoke jobs are report only and never change the qa required check', ()
     "github.event_name == 'pull_request' && matrix.mode != 'smoke'",
   );
 });
+
+test('QA_SMOKE follows the release gate condition and the smoke steps run only in smoke jobs', () => {
+  const stepOf = (name) => {
+    const start = text.indexOf(`- name: ${name}`);
+    assert.ok(start !== -1, `missing step: ${name}`);
+    return text.slice(start).split(/\n      - |\n  [a-z]/)[0];
+  };
+  const gateIf = stepOf('Gate combined page and API timings').match(/^\s+if: (.+)$/m)[1];
+  const gate = gateIf.replace(/ && needs\.workspace\.result == 'success'$/, '');
+  assert.notEqual(gate, gateIf);
+  assert.equal(text.split('QA_SMOKE:').length - 1, 1);
+  assert.ok(
+    stepOf('Balance selected workspace specs').split('\n').includes(
+      `          QA_SMOKE: \${{ ((${gate}) || (github.event_name == 'workflow_dispatch' && inputs.browser_smoke)) && '1' || '0' }}`,
+    ),
+  );
+  assert.match(on, /browser_smoke:\n\s+description: .+\n\s+type: boolean\n\s+default: false/);
+  for (const name of ['Install the smoke browser', 'Playwright (other browsers, report only)'])
+    assert.ok(stepOf(name).includes("if: ${{ matrix.mode == 'smoke' }}"));
+  assert.ok(stepOf('Playwright (other browsers, report only)').includes('playwright test --project="$PROJECT"'));
+});
