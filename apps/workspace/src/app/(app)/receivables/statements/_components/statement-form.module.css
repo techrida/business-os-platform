@@ -1,3 +1,15 @@
-.form { display: grid; gap: 16px; }
-.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 16px var(--grid-gutter); }
-@media (max-width: 639px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.form {
+  display: grid;
+  gap: 16px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px var(--grid-gutter);
+}
+@media (max-width: 639px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

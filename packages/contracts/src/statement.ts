@@ -20,7 +20,9 @@ export type StatementQuery = z.infer<typeof StatementQuerySchema>;
 
 /** The period both screens start with: the 90 days that end on `today` (YYYY-MM-DD). */
 export function defaultStatementPeriod(today: string): StatementQuery {
-  const from = new Date(Date.parse(`${today}T00:00:00Z`) - 89 * 86_400_000).toISOString().slice(0, 10);
+  const from = new Date(Date.parse(`${today}T00:00:00Z`) - 89 * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
   return { from, to: today };
 }
 

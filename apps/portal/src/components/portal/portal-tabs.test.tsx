@@ -34,7 +34,8 @@ describe('PortalTabs', () => {
 
 it('hides Statement when not enabled and marks it current when enabled', () => {
   pathname = '/statement';
-  const render = (enabled: boolean) => renderToStaticMarkup(<PortalTabs label="Billing" tabs={billingTabs(enabled)} />);
+  const render = (enabled: boolean) =>
+    renderToStaticMarkup(<PortalTabs label="Billing" tabs={billingTabs(enabled)} />);
   expect(render(false)).not.toContain('>Statement</a>');
   expect(render(true)).toMatch(/aria-current="page"[^>]*>Statement<\/a>/);
 });

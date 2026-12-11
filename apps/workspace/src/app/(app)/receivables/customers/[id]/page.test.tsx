@@ -263,4 +263,6 @@ describe('cross-links on the customer statement', () => {
   });
 });
 
-it('offers Download statement on the customer page', async () => { expect(await render()).toContain('Download statement'); });
+it('offers Download statement on the customer page', async () => {
+  expect(await render()).toContain('Download statement');
+});

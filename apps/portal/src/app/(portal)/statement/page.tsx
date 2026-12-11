@@ -13,12 +13,22 @@ export default async function StatementPage(): Promise<React.JSX.Element> {
   const session = await getSession();
   if (!session) redirect(login);
   let status;
-  try { status = await getPortalStatementStatus(session); }
-  catch (err) {
+  try {
+    status = await getPortalStatementStatus(session);
+  } catch (err) {
     if (err instanceof ApiError && err.status === 401) redirect(login);
     if (err instanceof ApiError && err.status === 403) redirect('/no-access');
     throw err;
   }
   if (!status.enabled) notFound();
-  return <main className={styles.main}><PortalTabs label="Billing" tabs={billingTabs(true)} /><div className={styles.head}><h1 className={styles.title}>Statement</h1><p className={styles.lede}>Download your statement of account for a period, as a PDF.</p></div><StatementForm today={kathmanduDateString(new Date())} /></main>;
+  return (
+    <main className={styles.main}>
+      <PortalTabs label="Billing" tabs={billingTabs(true)} />
+      <div className={styles.head}>
+        <h1 className={styles.title}>Statement</h1>
+        <p className={styles.lede}>Download your statement of account for a period, as a PDF.</p>
+      </div>
+      <StatementForm today={kathmanduDateString(new Date())} />
+    </main>
+  );
 }

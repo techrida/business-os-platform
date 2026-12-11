@@ -17,14 +17,48 @@ export function StatementForm({ today }: { today: string }): React.JSX.Element {
     if (busy || invalid) return;
     setBusy(true);
     try {
-      const outcome = await downloadFile('/statement/download?' + new URLSearchParams({ from, to }).toString(), `statement-${from}-${to}.pdf`, { expectType: 'application/pdf' });
+      const outcome = await downloadFile(
+        '/statement/download?' + new URLSearchParams({ from, to }).toString(),
+        `statement-${from}-${to}.pdf`,
+        { expectType: 'application/pdf' },
+      );
       if (!outcome.ok) toast.error(outcome.message, { id: 'statement-download' });
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   };
-  return <div className={styles.form}><div className={styles.grid}>
-    <Field label="From">{control => <DatePicker {...control} name="from" value={from} onChange={setFrom} max={to || today} />}</Field>
-    <Field label="To">{control => <DatePicker {...control} name="to" value={to} onChange={setTo} max={today} />}</Field>
-    </div>{invalid ? <p role="alert">From must be on or before To, and the period at most one year.</p> : null}
-    <div><Button disabled={busy || invalid} aria-busy={busy || undefined} onClick={() => void download()}>Download statement</Button></div>
-  </div>;
+  return (
+    <div className={styles.form}>
+      <div className={styles.grid}>
+        <Field label="From">
+          {(control) => (
+            <DatePicker
+              {...control}
+              name="from"
+              value={from}
+              onChange={setFrom}
+              max={to || today}
+            />
+          )}
+        </Field>
+        <Field label="To">
+          {(control) => (
+            <DatePicker {...control} name="to" value={to} onChange={setTo} max={today} />
+          )}
+        </Field>
+      </div>
+      {invalid ? (
+        <p role="alert">From must be on or before To, and the period at most one year.</p>
+      ) : null}
+      <div>
+        <Button
+          disabled={busy || invalid}
+          aria-busy={busy || undefined}
+          onClick={() => void download()}
+        >
+          Download statement
+        </Button>
+      </div>
+    </div>
+  );
 }

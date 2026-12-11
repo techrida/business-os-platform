@@ -332,13 +332,19 @@ export async function submitPortalPayment(
 }
 
 /** Whether this customer's company offers statements in the portal. */
-export function getPortalStatementStatus(session: Pick<Session, 'accessToken'>): Promise<PortalStatementStatus> {
+export function getPortalStatementStatus(
+  session: Pick<Session, 'accessToken'>,
+): Promise<PortalStatementStatus> {
   return call(session, '/v1/portal/statement', PortalStatementStatusSchema);
 }
 /** The caller's own statement; no customer id is accepted. */
-export async function getPortalStatementPdf(session: Pick<Session, 'accessToken'>, period: StatementQuery): Promise<Uint8Array> {
+export async function getPortalStatementPdf(
+  session: Pick<Session, 'accessToken'>,
+  period: StatementQuery,
+): Promise<Uint8Array> {
   const path = `/v1/portal/statement.pdf?${new URLSearchParams(period).toString()}`;
   const res = await apiFetch(session as Session, path);
-  if (!res.ok) throw new ApiError(res.status, `GET ${path} failed with ${res.status}`, await readBody(res));
+  if (!res.ok)
+    throw new ApiError(res.status, `GET ${path} failed with ${res.status}`, await readBody(res));
   return new Uint8Array(await res.arrayBuffer());
 }

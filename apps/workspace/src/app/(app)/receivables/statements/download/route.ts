@@ -9,19 +9,32 @@ export const dynamic = 'force-dynamic';
 export async function GET(req: Request): Promise<Response> {
   const session = await routeSession();
   if (session instanceof Response) return plain('Your session has ended. Sign in again.', 401);
-  if (!hasGrant(await getGrants(session), 'ar.read')) return plain('Your roles do not include receivables.', 403);
+  if (!hasGrant(await getGrants(session), 'ar.read'))
+    return plain('Your roles do not include receivables.', 403);
   const params = new URL(req.url).searchParams;
   const customer = params.get('customer') ?? '';
   const period = StatementQuerySchema.safeParse({ from: params.get('from'), to: params.get('to') });
-  if (!isGuid(customer) || !period.success) return plain('Choose a customer, and a period of at most one year with From on or before To.', 400);
+  if (!isGuid(customer) || !period.success)
+    return plain(
+      'Choose a customer, and a period of at most one year with From on or before To.',
+      400,
+    );
   try {
     const bytes = await getCustomerStatementPdf(session, customer, period.data);
-    return new Response(bytes, { headers: { 'content-type': 'application/pdf', 'content-disposition': `attachment; filename="statement-${period.data.from}-${period.data.to}.pdf"`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+    return new Response(new Uint8Array(bytes), {
+      headers: {
+        'content-type': 'application/pdf',
+        'content-disposition': `attachment; filename="statement-${period.data.from}-${period.data.to}.pdf"`,
+        'cache-control': 'no-store',
+        'x-content-type-options': 'nosniff',
+      },
+    });
   } catch (err) {
     const f = failureOf(err);
     if (f.status === 403) return plain('Your roles do not include receivables.', 403);
     if (f.status === 404) return plain('Customer not found.', 404);
-    if (f.status === 503) return plain('The statement cannot be made right now. Try again later.', 503);
+    if (f.status === 503)
+      return plain('The statement cannot be made right now. Try again later.', 503);
     return plain('The statement could not be downloaded. Try again.', 502);
   }
 }
