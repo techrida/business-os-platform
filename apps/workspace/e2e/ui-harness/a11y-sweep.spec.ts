@@ -1,6 +1,14 @@
 import { expect, test } from '@playwright/test';
 
-import { findingsMarkdown, normalizeRoute, scanPage, sweepRoute } from '../helpers/a11y';
+import {
+  A11Y_EXTRA_ROUTES,
+  blockingFindings,
+  findingsMarkdown,
+  normalizeRoute,
+  scanPage,
+  sweepRoute,
+  type A11yFinding,
+} from '../helpers/a11y';
 
 /**
  * The accessibility sweep helper must find axe violations, leave out the dev-tools parts of the
@@ -97,4 +105,40 @@ test('a11y sweep: the findings table has a row for every route, clean ones too',
   expect(lines).toContain(imageAlt);
   expect(lines).toContain(pipe);
   expect(lines.indexOf(imageAlt)).toBeLessThan(lines.indexOf(pipe));
+});
+
+test('a11y sweep: critical, serious and a page that did not load fail; moderate and minor do not', () => {
+  const finding = (impact: A11yFinding['impact'], rule = impact): A11yFinding => ({
+    route: '/fixture',
+    rule,
+    impact,
+    help: 'help',
+    helpUrl: '',
+    nodes: 1,
+    firstTarget: 'x',
+  });
+  const critical = finding('critical');
+  const serious = finding('serious');
+  const moderate = finding('moderate');
+  const minor = finding('minor');
+  const didNotLoad: A11yFinding = {
+    ...finding('unknown', 'page-did-not-load'),
+    nodes: 0,
+    firstTarget: '',
+  };
+
+  expect(blockingFindings([critical, serious, moderate, minor, didNotLoad])).toEqual([
+    critical,
+    serious,
+    didNotLoad,
+  ]);
+});
+
+test('a11y sweep: every extra route is already normalized and not a create form', () => {
+  for (const route of A11Y_EXTRA_ROUTES) {
+    expect(normalizeRoute(route), route).toBe(route);
+    expect(route.endsWith('/new'), route).toBe(false);
+  }
+  expect(A11Y_EXTRA_ROUTES).toEqual([...A11Y_EXTRA_ROUTES].sort((a, b) => a.localeCompare(b)));
+  expect(new Set(A11Y_EXTRA_ROUTES).size).toBe(A11Y_EXTRA_ROUTES.length);
 });
