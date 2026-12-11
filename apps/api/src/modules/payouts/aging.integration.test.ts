@@ -228,6 +228,7 @@ async function projectChain(id: string) {
     pr = randomUUID(),
     po = randomUUID();
   const cc = (await createCostCenter(appPool, scope)).costCenterId;
+  await exec(sql`INSERT INTO app.projects (id,tenant_id,organization_id,code,name,origin,type,project_manager_user_id,manual_reason) VALUES (${projectId},${scope.tenantId},${scope.organizationId},${`PRJ-${randomUUID()}`},'Aging project','manual','software',${user},'Fixture')`);
   await exec(
     sql`INSERT INTO app.purchase_requests (id,tenant_id,organization_id,request_type,department_id,requester_user_id,cost_center_id,justification,required_by,budget_code,currency,project_id) VALUES (${pr},${scope.tenantId},${scope.organizationId},'goods',${department},${user},${cc},'Test','2026-12-01','IT','NPR',${projectId})`,
   );
@@ -384,8 +385,9 @@ describe('due', () => {
     for (const status of ['confirmed','recorded'] as const) {
       const id = randomUUID(); if (status === 'confirmed') confirmed = id;
       await withTx(db,scope,actor,async tx => {
-        await tx.execute(sql`INSERT INTO app.payouts (id,tenant_id,organization_id,number,seq,fiscal_year,payee_kind,vendor_id,payment_request_id,method,from_bank_account_id,payee_bank_last4,currency,amount,paid_on,status,recorded_by,confirmed_by,confirmed_at,fx_rate,amount_npr) SELECT ${id},tenant_id,organization_id,${status === 'confirmed' ? `PV-${id}` : null},${status === 'confirmed' ? 1 : null},${status === 'confirmed' ? '2083/84' : null},'vendor',vendor_id,id,'bank_transfer',from_bank_account_id,'4321','NPR','100.00','2026-11-05',${status},${user},${status === 'confirmed' ? checker : null},${status === 'confirmed' ? new Date('2026-11-05T06:00:00Z') : null},1,'100.00' FROM app.payment_requests WHERE id=${req.rid} AND tenant_id=${scope.tenantId} AND organization_id=${scope.organizationId}`);
+        await tx.execute(sql`INSERT INTO app.payouts (id,tenant_id,organization_id,number,seq,fiscal_year,payee_kind,vendor_id,payment_request_id,method,from_bank_account_id,payee_bank_last4,currency,amount,paid_on,status,recorded_by,confirmed_by,confirmed_at,fx_rate,amount_npr) SELECT ${id},tenant_id,organization_id,NULL,NULL,NULL,'vendor',vendor_id,id,'bank_transfer',from_bank_account_id,'4321','NPR','100.00','2026-11-05','recorded',${user},NULL,NULL,1,'100.00' FROM app.payment_requests WHERE id=${req.rid} AND tenant_id=${scope.tenantId} AND organization_id=${scope.organizationId}`);
         await tx.execute(sql`INSERT INTO app.payout_lines (tenant_id,organization_id,payout_id,line_no,source_kind,payment_request_line_id,open_item_id,amount) VALUES (${scope.tenantId},${scope.organizationId},${id},1,'payment_request_line',${req.lineId},${b.itemId},'100.00')`);
+        if (status === 'confirmed') await tx.execute(sql`UPDATE app.payouts SET status='confirmed',number=${`PV-${id}`},seq=1,fiscal_year='2083/84',confirmed_by=${checker},confirmed_at='2026-11-05T06:00:00Z' WHERE id=${id}`);
       });
     }
     await payment(v,b.itemId,'100.00');
@@ -403,6 +405,19 @@ describe('due', () => {
       ['payables.bill.read', 'all'],
     ]);
     expect((await due()).rows[0]!.onHold).toBe(true);
+  });
+  it('active accounts remain requestable; inactive verified-bank accounts are held and missing entity accounts stay outside the list', async () => {
+    const active = await vendor('Active'), inactive = await vendor('Inactive'), otherEntity = await vendor('Other entity',scopeB);
+    await bank(active); await bank(inactive); await bank(otherEntity);
+    await bill(active); await bill(inactive); await bill(otherEntity,{ scope:scopeB });
+    await exec(sql`UPDATE app.vendor_accounts SET active=false WHERE tenant_id=${scope.tenantId} AND organization_id=${scope.organizationId} AND vendor_id=${inactive}`);
+    const result = await due();
+    expect(result.total).toBe(2);
+    expect(result.rows.map(r => [r.vendor.id,r.onHold])).toEqual([[active,false],[inactive,true]]);
+    const controller = new PayablesAgingController(service);
+    const oldScope = scope; scope = scopeB;
+    try { expect((await controller.due({}, { setHeader:() => undefined } as never)).map(r => r.vendor.id)).toEqual([otherEntity]); }
+    finally { scope = oldScope; }
   });
   it('a requester sees only bills within its bill-read scope', async () => {
     const v = await vendor();
