@@ -3,6 +3,9 @@
 import type { ReportFilters, ReportListItem, ReportResult } from '@bos/contracts';
 import { Inject, Injectable } from '@nestjs/common';
 
+import { AuditService } from '../../platform/audit/audit.service';
+import { kathmanduDay } from '../receivables/receivables.rules';
+import { reportCsv } from './report-csv';
 import { DB, type Db } from '../../platform/db/db.module';
 import { READ_ONLY, withTx } from '../../platform/db/tx';
 import type { ReportDefinition } from './report-definition';
@@ -27,6 +30,7 @@ export class ReportsService {
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly caller: ReportsCaller,
+    private readonly audit: AuditService,
   ) {}
 
   registerReport(definition: ReportDefinition): void {
@@ -61,6 +65,20 @@ export class ReportsService {
       throw invalidGroupBy(def.groupByValues);
     }
     return withTx(this.db, scope, actor, (tx) => def.run(tx, principal, filters), READ_ONLY);
+  }
+
+  exportCsv(key: string, filters: ReportFilters): Promise<{ filename: string; csv: string }> {
+    const { scope, actor, principal } = this.caller.current();
+    const def = this.definitions.get(key);
+    if (def === undefined) throw reportNotFound();
+    if (!principal.grants.has(def.permission) || !principal.grants.has('reports.export') || principal.status !== 'active') throw forbidden();
+    if (filters.groupBy !== undefined && !def.groupByValues.includes(filters.groupBy)) throw invalidGroupBy(def.groupByValues);
+    // READ_ONLY defers the audit lock until audit.record; export writes no business rows and takes no row lock.
+    return withTx(this.db, scope, actor, async (tx) => {
+      const result = await def.run(tx, principal, filters);
+      await this.audit.record(tx, { action:'report.exported', entityType:'reports', entityId:principal.userId, meta:{key, filters, rowCount:result.rowCount} });
+      return { filename:`${key}-${kathmanduDay(new Date())}.csv`, csv:reportCsv(def.csvColumns,result.rows) };
+    }, READ_ONLY);
   }
 
   private assertNewKey(key: string): void {
