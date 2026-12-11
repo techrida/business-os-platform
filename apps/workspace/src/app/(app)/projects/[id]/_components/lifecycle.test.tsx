@@ -69,7 +69,9 @@ it('Reassign PM refuses a missing manager and reason under their own fields, sen
     <Lifecycle
       isAssignedPm
       project={{ ...project, status: 'active' }}
-      people={[{ id: '22222222-2222-4222-8222-222222222222', name: 'Mina', role: 'Project Manager' }]}
+      people={[
+        { id: '22222222-2222-4222-8222-222222222222', name: 'Mina', role: 'Project Manager' },
+      ]}
       permissions={{ write: true, activate: true, hold: true, reassign: true, close: false }}
     />,
   );
