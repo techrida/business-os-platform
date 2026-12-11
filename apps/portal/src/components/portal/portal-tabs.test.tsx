@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { accountTabs } from '@/components/vendor/account-tabs';
 
-import { BILLING_TABS } from './billing-tabs';
+import { BILLING_TABS, billingTabs } from './billing-tabs';
 import { PortalTabs } from './portal-tabs';
 import { PROJECT_TABS } from './project-tabs';
 
@@ -30,4 +30,11 @@ describe('PortalTabs', () => {
     expect(html).toMatch(/aria-current="page"[^>]*>Milestones<\/a>/);
     expect(html.match(/aria-current/g)).toHaveLength(1);
   });
+});
+
+it('hides Statement when not enabled and marks it current when enabled', () => {
+  pathname = '/statement';
+  const render = (enabled: boolean) => renderToStaticMarkup(<PortalTabs label="Billing" tabs={billingTabs(enabled)} />);
+  expect(render(false)).not.toContain('>Statement</a>');
+  expect(render(true)).toMatch(/aria-current="page"[^>]*>Statement<\/a>/);
 });
