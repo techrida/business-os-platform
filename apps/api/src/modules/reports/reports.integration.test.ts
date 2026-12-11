@@ -32,6 +32,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { AuditService } from '../../platform/audit/audit.service';
 import type { Principal } from '../../platform/authz/principal';
 import type { Db } from '../../platform/db/db.module';
 import { systemActor, withTx } from '../../platform/db/tx';
@@ -244,7 +245,7 @@ beforeAll(async () => {
     customerId: await seedCustomer(scopeB),
   });
 
-  reports = new ReportsService(db, caller);
+  reports = new ReportsService(db, caller, new AuditService(db));
   new ReportsModule(reports).onModuleInit();
 });
 
@@ -254,13 +255,15 @@ afterAll(async () => {
 });
 
 describe('list', () => {
-  it('the hub lists the four entries for management', () => {
+  it('the hub lists the six entries for management', () => {
     as(U.boss, roleGrants('management'), scopeA);
     const items = ReportListItemSchema.array().parse(reports.list());
     expect(items.map((i) => i.key).sort()).toEqual([
+      'approval_aging',
       'lost_deals',
       'pipeline',
       'quotations',
+      'quotations_expiring',
       'receivables_aging',
     ]);
     for (const item of items) expect(item.definition.length).toBeGreaterThan(0);
@@ -459,7 +462,7 @@ describe('tenants', () => {
       .list()
       .filter((item) => item.href === null)
       .map((item) => item.key);
-    expect(keys.sort()).toEqual(['pipeline', 'quotations']);
+    expect(keys.sort()).toEqual(['approval_aging', 'pipeline', 'quotations', 'quotations_expiring']);
     const groupings: Record<string, readonly string[]> = {
       pipeline: ['stage', 'owner'],
       quotations: ['status', 'value'],
