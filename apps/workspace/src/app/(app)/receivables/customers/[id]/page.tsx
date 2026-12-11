@@ -1,7 +1,7 @@
 import type { CustomerAdvance, InvoiceSettlement } from '@bos/contracts';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import type { NumberSystems } from '@bos/locale';
+import { kathmanduDateString, type NumberSystems } from '@bos/locale';
 
 import { getCustomer } from '@/components/p2/customers/api';
 import { isGuid } from '@/components/p2/customers/format';
@@ -25,6 +25,7 @@ import { settlementMeta } from '../../_lib/settlement';
 import { daysText, statementFacts } from '../../_lib/statement';
 import layout from '@/components/p3/list.module.css';
 import styles from '../../receivables.module.css';
+import { StatementButton } from './statement-button';
 
 export const metadata: Metadata = { title: 'Customer statement · Business OS' };
 export const dynamic = 'force-dynamic';
@@ -247,6 +248,7 @@ export default async function CustomerStatementPage({
         description="Customer statement of open invoices and available advances."
         actions={
           <>
+            <StatementButton customerId={id} today={kathmanduDateString(new Date())} />
             {can('payment.read') && (
               <LinkButton href="/payments" variant="secondary">
                 View payments

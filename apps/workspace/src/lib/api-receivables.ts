@@ -24,6 +24,7 @@ import {
   type PaymentStatus,
   type RejectPaymentBody,
   type ReversePaymentBody,
+  type StatementQuery,
   type SubmitPaymentBody,
   type VerifyPaymentBody,
 } from '@bos/contracts';
@@ -293,6 +294,21 @@ export function getCustomerAdvance(session: Session, customerId: string) {
     `/v1/receivables/customers/${seg(customerId)}/advance`,
     z.array(CustomerAdvanceSchema),
   );
+}
+
+/** `GET /v1/receivables/customers/:id/statement.pdf?from&to`: the PDF bytes. A refusal throws ApiError with its status. */
+export async function getCustomerStatementPdf(
+  session: Session,
+  customerId: string,
+  period: StatementQuery,
+): Promise<Uint8Array> {
+  const path = withQuery(`/v1/receivables/customers/${encodeURIComponent(customerId)}/statement.pdf`, {
+    from: period.from,
+    to: period.to,
+  });
+  const res = await apiFetch(session, path);
+  if (!res.ok) throw new ApiError(res.status, `GET ${path} failed with ${res.status}`, await readBody(res));
+  return new Uint8Array(await res.arrayBuffer());
 }
 
 /** The invoice's reminder log, newest first. */

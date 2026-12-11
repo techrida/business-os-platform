@@ -1,0 +1,13 @@
+/* The statement form: customer, From and To in one row; one column on a phone. */
+.row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--grid-gutter);
+  margin-bottom: var(--spacing-content-gap);
+}
+
+@media (max-width: 640px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
