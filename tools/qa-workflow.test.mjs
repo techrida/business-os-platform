@@ -75,7 +75,7 @@ test('QA_SMOKE follows the release gate condition and the smoke steps run only i
 
   assert.equal(text.split('QA_SMOKE:').length - 1, 1);
   const balance = text.slice(text.indexOf('- name: Balance selected workspace specs'));
-  const balanceStep = balance.slice(0, balance.search(/\n      - name:|\n {2}[a-z]/));
+  const balanceStep = balance.slice(0, balance.search(/\n[ ]{2}[a-z]/));
   assert.ok(
     balanceStep.includes(
       `          QA_SMOKE: \${{ ((` +
