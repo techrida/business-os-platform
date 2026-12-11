@@ -205,6 +205,11 @@ export function Combobox({
         ? options.find((o) => o.id === emptyStandsFor)
         : emptyStandsFor
       : undefined);
+  // A required list box with nothing chosen is invalid to the browser, like an empty required input (AC-4).
+  const missing = required === true && !freeText && disabled !== true && selected === undefined;
+  useLayoutEffect(() => {
+    triggerRef.current?.setCustomValidity(missing ? requiredMessage : '');
+  }, [missing, requiredMessage]);
   // `query` is null while the box simply shows the chosen label; a string while the user is searching.
   const [searching, setQuery] = useState<string | null>(null);
   const query = freeText ? inputValue : searching;
