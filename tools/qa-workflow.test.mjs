@@ -14,7 +14,10 @@ test('qa runs on every pull request: no paths or paths-ignore filter on pull_req
 });
 
 test('the quarantined job stays non-blocking', () => {
-  assert.match(text, /continue-on-error: \$\{\{ matrix\.mode == 'quarantined' \|\| matrix\.mode == 'smoke' \}\}/);
+  assert.match(
+    text,
+    /continue-on-error: \$\{\{ matrix\.mode == 'quarantined' \|\| matrix\.mode == 'smoke' \}\}/,
+  );
 });
 
 test('qa required always reports and needs every job; the matrix comes from the change detection', () => {
@@ -458,7 +461,8 @@ test('third-party QA images are pulled directly, in parallel, with no cached tar
 });
 
 test('the smoke jobs are report only and never change the qa required check', () => {
-  const reportOnly = "continue-on-error: ${{ matrix.mode == 'quarantined' || matrix.mode == 'smoke' }}";
+  const reportOnly =
+    "continue-on-error: ${{ matrix.mode == 'quarantined' || matrix.mode == 'smoke' }}";
   assert.equal(text.split(reportOnly).length - 1, 1);
   const requiredStart = text.indexOf('\n  qa-required:');
   assert.ok(requiredStart !== -1);
@@ -482,12 +486,18 @@ test('QA_SMOKE follows the release gate condition and the smoke steps run only i
   assert.notEqual(gate, gateIf);
   assert.equal(text.split('QA_SMOKE:').length - 1, 1);
   assert.ok(
-    stepOf('Balance selected workspace specs').split('\n').includes(
-      `          QA_SMOKE: \${{ ((${gate}) || (github.event_name == 'workflow_dispatch' && inputs.browser_smoke)) && '1' || '0' }}`,
-    ),
+    stepOf('Balance selected workspace specs')
+      .split('\n')
+      .includes(
+        `          QA_SMOKE: \${{ ((${gate}) || (github.event_name == 'workflow_dispatch' && inputs.browser_smoke)) && '1' || '0' }}`,
+      ),
   );
   assert.match(on, /browser_smoke:\n\s+description: .+\n\s+type: boolean\n\s+default: false/);
   for (const name of ['Install the smoke browser', 'Playwright (other browsers, report only)'])
     assert.ok(stepOf(name).includes("if: ${{ matrix.mode == 'smoke' }}"));
-  assert.ok(stepOf('Playwright (other browsers, report only)').includes('playwright test --project="$PROJECT"'));
+  assert.ok(
+    stepOf('Playwright (other browsers, report only)').includes(
+      'playwright test --project="$PROJECT"',
+    ),
+  );
 });
