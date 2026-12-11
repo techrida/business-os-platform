@@ -23,6 +23,10 @@ on:
         description: 'Run each selected spec this many times (a stability check of new specs), e.g. 3'
         required: false
         default: '1'
+      browser_smoke:
+        description: 'Also run the Firefox and WebKit smoke (report only), as a release pull request does'
+        type: boolean
+        default: false
   push:
     branches: [main]
   # Weekly full run: catches anything the per-pull-request selection (tools/affected.mjs) missed.
@@ -111,6 +115,8 @@ jobs:
         env:
           QA_SHARDS: ${{ inputs.shard_ceiling || steps.capacity.outputs.count || '1' }}
           SELECTED: ${{ steps.affected.outputs.qa-matrix }}
+          # Other-browser smoke (X-G12): release pull requests into main, or a manual run that asks for it. Report only.
+          QA_SMOKE: ${{ ((github.event_name == 'pull_request' && github.base_ref == 'main' && startsWith(github.head_ref, 'kuu/release-')) || (github.event_name == 'workflow_dispatch' && inputs.browser_smoke)) && '1' || '0' }}
         run: node tools/qa-shards.mjs --matrix
 
   fixtures:
@@ -245,7 +251,7 @@ jobs:
     if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.fixtures.result == 'success' || needs.fixtures.result == 'skipped') && (needs.changes.outputs.qa-workspace == 'true' || needs.changes.outputs.qa-portal == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    continue-on-error: ${{ matrix.mode == 'quarantined' }}
+    continue-on-error: ${{ matrix.mode == 'quarantined' || matrix.mode == 'smoke' }}
     strategy:
       max-parallel: ${{ fromJSON(needs.changes.outputs.parallel) }}
       fail-fast: false
@@ -408,6 +414,35 @@ jobs:
           if [ -z "$quarantine" ]; then echo "Nothing is quarantined."; exit 0; fi
           pnpm exec playwright test --project=dev --project=p7 --timeout=60000 --grep "$quarantine"
 
+      # Report only (X-G12): the qa-cache action installs Chromium; the smoke job adds its own browser. apt mirrors fail now
+      # and then, so retry as qa-cache does.
+      - name: Install the smoke browser
+        if: ${{ matrix.mode == 'smoke' }}
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: |
+          for attempt in 1 2 3; do
+            pnpm --filter @bos/workspace exec playwright install --with-deps "$BROWSER" && exit 0
+            echo "::warning::playwright install $BROWSER failed (attempt $attempt), retrying"
+            sleep $((attempt * 15))
+          done
+          exit 1
+
+      # NFR-5.15: the smoke list in Firefox or WebKit. Report only: continue-on-error above, so qa required never waits on it.
+      - name: Playwright (other browsers, report only)
+        if: ${{ matrix.mode == 'smoke' }}
+        env:
+          BOS_E2E_RECORD: '1'
+          BOS_E2E_NEXT_DEV: '1'
+          BOS_E2E_BRANDED_LOGIN: '1'
+          NODE_EXTRA_CA_CERTS: ${{ github.workspace }}/.dev/caddy-root.crt
+          BOS_DEV_PERSONAS_FILE: ${{ github.workspace }}/.dev/personas.json
+          PROJECT: ${{ matrix.project }}
+        run: |
+          cd apps/workspace
+          echo "Other-browser smoke ($PROJECT): report only; see the playwright-smoke-* artifact." >> "$GITHUB_STEP_SUMMARY"
+          pnpm exec playwright test --project="$PROJECT"
+
       # Portal sessions end after an hour idle. The sign-in states were made before the workspace specs, which can take
       # longer than that when few runners are free and one shard runs them all.
       - name: Renew portal sessions before the portal specs
@@ -520,7 +555,7 @@ jobs:
       - uses: ./.github/actions/qa-timings
         # Every pull request keeps its samples. Unit pull requests run no timing specs (QA_TIMING), so theirs are few and
         # are only reported; release pull requests are gated.
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && matrix.mode != 'smoke'
         with:
           lane: ${{ matrix.mode }}-${{ matrix.id }}
 

@@ -50,19 +50,19 @@ test('ci.yml runs the no-stack ui Playwright project when the workspace or every
 
 test('the smoke jobs are report only and never change the qa required check', () => {
   assert.equal(
-    text.split(
-      "continue-on-error: ${{ matrix.mode == 'quarantined' || matrix.mode == 'smoke' }}",
-    ).length - 1,
+    text.split("continue-on-error: ${{ matrix.mode == 'quarantined' || matrix.mode == 'smoke' }}")
+      .length - 1,
     1,
   );
   const required = text.slice(text.indexOf('\n  qa-required:'));
   assert.ok(!required.includes('smoke'));
   // The workspace job's timing step, not the fixtures job's: the smoke samples never reach the gate.
   const quarantined = text.indexOf('- name: Playwright (quarantined specs, informational)');
-  const step = text.slice(
-    text.indexOf('- uses: ./.github/actions/qa-timings', quarantined),
-  );
-  const ifLine = step.split('\n').slice(1).find((line) => /^ {8}if: /.test(line));
+  const step = text.slice(text.indexOf('- uses: ./.github/actions/qa-timings', quarantined));
+  const ifLine = step
+    .split('\n')
+    .slice(1)
+    .find((line) => /^ {8}if: /.test(line));
   assert.equal(ifLine, "        if: github.event_name == 'pull_request' && matrix.mode != 'smoke'");
 });
 
@@ -93,7 +93,11 @@ test('QA_SMOKE follows the release gate condition and the smoke steps run only i
   };
   for (const name of ['Install the smoke browser', 'Playwright (other browsers, report only)'])
     assert.match(stepOf(name), /\n {8}if: \$\{\{ matrix\.mode == 'smoke' \}\}\n/, name);
-  assert.ok(stepOf('Playwright (other browsers, report only)').includes('playwright test --project="$PROJECT"'));
+  assert.ok(
+    stepOf('Playwright (other browsers, report only)').includes(
+      'playwright test --project="$PROJECT"',
+    ),
+  );
 });
 
 test('the tools tests run from a glob that includes tools/policy, in ci.yml and in tools/gate.sh', () => {
