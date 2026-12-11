@@ -61,7 +61,18 @@ export function readSpecSeconds(root = '.') {
   return seconds;
 }
 
-export function matrix(selected, count) {
+/** The two report-only jobs of other browsers. `project` is the Playwright project; `browser` what `playwright install` takes. */
+export const SMOKE_JOBS = [
+  { mode: 'smoke', id: 'firefox', shard: '1/1', ws: true, portal: false, project: 'firefox-smoke', browser: 'firefox' },
+  { mode: 'smoke', id: 'webkit', shard: '1/1', ws: true, portal: false, project: 'webkit-smoke', browser: 'webkit' },
+];
+
+/** True when the QA workflow asks for the other-browser smoke: QA_SMOKE is '1' on a release pull request into main, or on a manual run with browser_smoke. */
+export function smokeRuns(env = process.env) {
+  throw new Error('not implemented');
+}
+
+export function matrix(selected, count, { smoke = false } = {}) {
   const entries = selected.include;
   if (!entries.some((job) => job.ws && job.mode === 'specs')) return selected;
   const portal = entries.some((job) => job.portal);
