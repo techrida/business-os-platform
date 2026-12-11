@@ -208,6 +208,38 @@ test('the other-browser smoke runs only when QA_SMOKE is exactly 1', () => {
     assert.equal(smokeRuns(env), false, JSON.stringify(env));
 });
 
+test('the matrix adds the firefox and webkit smoke jobs only when asked and only with workspace specs', () => {
+  const workspace = {
+    include: [{ ws: true, portal: true, mode: 'specs' }],
+  };
+  const withoutSmoke = matrix(workspace, 3);
+  assert.equal(withoutSmoke.include.length, 3);
+  assert.ok(withoutSmoke.include.every((job) => job.mode !== 'smoke'));
+
+  const withSmoke = matrix(workspace, 3, { smoke: true });
+  assert.equal(withSmoke.include.length, 5);
+  assert.deepEqual(withSmoke.include.slice(-2), [SMOKE_JOBS[0], SMOKE_JOBS[1]]);
+  assert.deepEqual(withSmoke.include.slice(0, 3), withoutSmoke.include);
+  assert.notStrictEqual(withSmoke.include[3], SMOKE_JOBS[0]);
+  assert.notStrictEqual(withSmoke.include[4], SMOKE_JOBS[1]);
+
+  const quarantined = {
+    include: [
+      { ws: true, portal: true, mode: 'specs' },
+      { ws: true, portal: false, mode: 'quarantined' },
+    ],
+  };
+  const ordered = matrix(quarantined, 2, { smoke: true }).include;
+  assert.deepEqual(
+    ordered.map((job) => job.mode),
+    ['specs', 'specs', 'quarantined', 'smoke', 'smoke'],
+  );
+  assert.deepEqual(ordered.slice(-2), [SMOKE_JOBS[0], SMOKE_JOBS[1]]);
+
+  const portalOnly = { include: [{ ws: false, portal: true, mode: 'specs' }] };
+  assert.deepEqual(matrix(portalOnly, 3, { smoke: true }), portalOnly);
+});
+
 test('with the timing specs left out, every shard count has no empty list and each remaining spec once (offline, by the file system)', () => {
   const e2e = new URL('../apps/workspace/e2e/', import.meta.url);
   const all = [];
