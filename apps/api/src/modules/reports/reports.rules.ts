@@ -74,6 +74,14 @@ export function seriesByCurrency<R extends { currency: string }>(
   }));
 }
 
-export function monthStart(day: string): string { return `${day.slice(0, 7)}-01`; }
-export function monthsBack(_day: string, _n: number): string { throw new Error('not implemented'); }
-export function zeroIfEmpty(_values: readonly ReportTileValue[]): ReportTileValue[] { throw new Error('not implemented'); }
+export function monthStart(day: string): string {
+  return `${day.slice(0, 7)}-01`;
+}
+/** The first day of the month n months before day, including year carry. */
+export function monthsBack(day: string, n: number): string {
+  const date = new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1 - n, 1));
+  return date.toISOString().slice(0, 10);
+}
+export function zeroIfEmpty(values: readonly ReportTileValue[]): ReportTileValue[] {
+  return values.length === 0 ? [{ currency: null, value: '0' }] : [...values];
+}
