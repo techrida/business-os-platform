@@ -240,3 +240,28 @@ describe('compareVersions: equal contents', () => {
   });
 });
 
+describe('compareVersions: rich text and payment terms', () => {
+  it('shows rich text as plain text and names payment terms', () => {
+    const from = version({ scope: '<p>Phase one</p>', paymentTermId: id(40) });
+    const to = version({
+      id: id(12),
+      revisionNo: 2,
+      scope: '<p>Phase one</p><p>Phase two</p>',
+      paymentTermId: id(41),
+    });
+
+    const result = compareVersions(from, to, new Map([[id(40), 'Net 30']]));
+
+    expect(result.terms.find((f) => f.key === 'scope')).toEqual({
+      key: 'scope',
+      label: 'Scope',
+      from: 'Phase one',
+      to: 'Phase one\nPhase two',
+      change: 'changed',
+    });
+    expect(result.terms.find((f) => f.key === 'paymentTerm')).toMatchObject({
+      from: 'Net 30',
+      to: 'Inactive payment term',
+    });
+  });
+});
