@@ -66,14 +66,164 @@ const RETRY_AFTER = {
 };
 const SUCCESS_DESCRIPTION = 'Success.';
 
+const METHOD_ORDER = { GET: 0, POST: 1, PATCH: 2, DELETE: 3 } as const;
+
+const isIsoDate = (value: string): boolean => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+};
+
+function toSchema(schema: z.ZodType, io: 'input' | 'output', label: string): JsonSchema {
+  try {
+    const out = z.toJSONSchema(schema, { io }) as JsonSchema;
+    delete out.$schema;
+    return out;
+  } catch (error) {
+    throw new Error(
+      `openapi: route ${label} has a schema JSON Schema cannot describe: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}
+
 /** The OpenAPI 3.1 document of the public API, built from the route list. Throws, naming the route, on a bad row. */
 export function buildOpenApiDocument(
   routes: readonly PublicApiRoute[] = PUBLIC_API_ROUTES,
 ): OpenApiDocument {
-  throw new Error('not implemented');
+  const labels = new Set<string>();
+  for (const route of routes) {
+    const label = `${route.method} ${route.path}`;
+    if (labels.has(label)) throw new Error(`openapi: route ${label} is listed twice`);
+    labels.add(label);
+    if (!route.path.startsWith('/v1/')) {
+      throw new Error(`openapi: route ${label} must start with /v1/`);
+    }
+    if (route.deprecatedSince !== null && !isIsoDate(route.deprecatedSince)) {
+      throw new Error(
+        `openapi: route ${label} has an invalid deprecatedSince ${route.deprecatedSince}`,
+      );
+    }
+  }
+
+  const sorted = [...routes].sort((a, b) =>
+    a.path < b.path
+      ? -1
+      : a.path > b.path
+        ? 1
+        : METHOD_ORDER[a.method] - METHOD_ORDER[b.method],
+  );
+
+  const paths: OpenApiDocument['paths'] = {};
+  for (const route of sorted) {
+    const label = `${route.method} ${route.path}`;
+    const openApiPath = route.path.replace(/:([A-Za-z0-9_]+)/g, '{$1}');
+    const pathParams = [...route.path.matchAll(/:([A-Za-z0-9_]+)/g)].map((match) => match[1] ?? '');
+    const operationId =
+      route.method.toLowerCase() +
+      openApiPath
+        .split('/')
+        .filter((segment) => segment.length > 0)
+        .map((segment) => {
+          const clean = segment.replace(/[{}]/g, '');
+          return (
+            clean.charAt(0).toUpperCase() +
+            clean.slice(1).replace(/[-_]([A-Za-z0-9])/g, (_, next: string) => next.toUpperCase())
+          );
+        })
+        .join('');
+
+    const parameters: OpenApiParameter[] = pathParams.map((name) => ({
+      name,
+      in: 'path',
+      required: true,
+      description: 'The record id.',
+      schema: { type: 'string' },
+    }));
+    if (route.method !== 'GET') {
+      parameters.push({
+        name: 'Idempotency-Key',
+        in: 'header',
+        required: true,
+        description: IDEMPOTENCY_DESCRIPTION,
+        schema: { type: 'string', pattern: IDEMPOTENCY_PATTERN },
+      });
+    }
+
+    let description: string | undefined;
+    let deprecated: true | undefined;
+    if (route.deprecatedSince !== null) {
+      const until = new Date(
+        Date.parse(`${route.deprecatedSince}T00:00:00Z`) +
+          PUBLIC_API_DEPRECATION_DAYS * 86_400_000,
+      )
+        .toISOString()
+        .slice(0, 10);
+      deprecated = true;
+      description = `Deprecated since ${route.deprecatedSince}; removed no earlier than ${until}.`;
+    }
+
+    const successCode = route.method === 'POST' ? '201' : '200';
+    const responses: Record<string, OpenApiResponse> = {
+      [successCode]: {
+        description: SUCCESS_DESCRIPTION,
+        content: { 'application/json': { schema: toSchema(route.response, 'output', label) } },
+      },
+    };
+    const errorCodes =
+      route.method === 'GET'
+        ? (['400', '401', '403', '429'] as const)
+        : (['400', '401', '403', '409', '422', '429'] as const);
+    for (const code of errorCodes) {
+      const response: OpenApiResponse = {
+        description: ERROR_DESCRIPTIONS[code],
+        content: {
+          'application/json': { schema: { $ref: '#/components/schemas/ErrorBody' } },
+        },
+      };
+      if (code === '429') response.headers = { 'Retry-After': RETRY_AFTER };
+      responses[code] = response;
+    }
+
+    const operation: OpenApiOperation = {
+      operationId,
+      summary: route.summary,
+      ...(description !== undefined ? { description } : {}),
+      ...(deprecated !== undefined ? { deprecated } : {}),
+      'x-permission': route.permission,
+      parameters,
+      ...(route.request !== null
+        ? {
+            requestBody: {
+              required: true as const,
+              content: { 'application/json': { schema: toSchema(route.request, 'input', label) } },
+            },
+          }
+        : {}),
+      responses,
+    };
+
+    const bucket = paths[openApiPath] ?? {};
+    bucket[route.method.toLowerCase() as 'get' | 'post' | 'patch' | 'delete'] = operation;
+    paths[openApiPath] = bucket;
+  }
+
+  return {
+    openapi: '3.1.0',
+    info: { title: INFO_TITLE, version: PUBLIC_API_VERSION, description: INFO_DESCRIPTION },
+    security: [{ bearerAuth: [] }],
+    paths,
+    components: {
+      securitySchemes: {
+        bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+      },
+      schemas: { ErrorBody: toSchema(ErrorBodySchema, 'output', 'ErrorBody') },
+    },
+  };
 }
 
 /** The document as committed in docs/openapi.json: 2-space JSON and a final newline. */
 export function openApiDocumentText(routes: readonly PublicApiRoute[] = PUBLIC_API_ROUTES): string {
-  throw new Error('not implemented');
+  return `${JSON.stringify(buildOpenApiDocument(routes), null, 2)}\n`;
 }
