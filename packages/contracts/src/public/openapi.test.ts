@@ -1,5 +1,8 @@
 // The public API document (unit X-S10): the route-list constants, the OpenAPI 3.1 frame and the operation
 // shape built from the list. Run with: pnpm --filter @bos/contracts test
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
@@ -231,5 +234,18 @@ describe('buildOpenApiDocument', () => {
       }
       expect(new Set(operationIds).size).toBe(operationIds.length);
     }
+  });
+});
+
+describe('the committed document', () => {
+  it('D1: docs/openapi.json equals the generated document', () => {
+    const committed = readFileSync(
+      fileURLToPath(new URL('../../../../docs/openapi.json', import.meta.url)),
+      'utf8',
+    );
+    expect(
+      committed,
+      'docs/openapi.json is out of date: run pnpm --filter @bos/contracts build && node tools/openapi/build.mjs',
+    ).toBe(openApiDocumentText());
   });
 });
