@@ -262,3 +262,5 @@ describe('cross-links on the customer statement', () => {
     expect(html).not.toContain('View payments');
   });
 });
+
+it('offers Download statement on the customer page', async () => { expect(await render()).toContain('Download statement'); });
