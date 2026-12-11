@@ -1,7 +1,7 @@
 // Run: node --test tools/qa-spec-counts.test.mjs
 // A mistyped spec filter makes both Playwright steps pass with no tests (--pass-with-no-tests). The check must fail then.
 import assert from 'node:assert/strict';
-import { partition, matrix, readSpecSeconds } from './qa-shards.mjs';
+import { partition, matrix, readSpecSeconds, smokeRuns, SMOKE_JOBS } from './qa-shards.mjs';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -200,6 +200,12 @@ test('the committed shard lists cover every dev-project spec file exactly once (
     assert.equal(result.include.length, count);
     assert.equal(result.include.filter((job) => job.portal).length, 1);
   }
+});
+
+test('the other-browser smoke runs only when QA_SMOKE is exactly 1', () => {
+  assert.equal(smokeRuns({ QA_SMOKE: '1' }), true);
+  for (const env of [{ QA_SMOKE: '0' }, {}, { QA_SMOKE: 'true' }, { QA_SMOKE: '' }])
+    assert.equal(smokeRuns(env), false, JSON.stringify(env));
 });
 
 test('with the timing specs left out, every shard count has no empty list and each remaining spec once (offline, by the file system)', () => {
