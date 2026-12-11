@@ -193,3 +193,34 @@ describe('compareVersions: totals, terms and schedule', () => {
   });
 });
 
+describe('compareVersions: cost figures', () => {
+  it('leaves out cost figures the viewer cannot see', () => {
+    const fullFrom = version();
+    const fullTo = version({
+      id: id(12),
+      revisionNo: 2,
+      lines: [{ ...line(1, '60.00'), quantity: '2.0000' }, line(2, '50.00')],
+    });
+
+    const hidden = compareVersions(
+      withoutCostFigures(fullFrom),
+      withoutCostFigures(fullTo),
+      new Map(),
+    );
+    for (const compared of hidden.lines) {
+      expect(compared.fields.some((f) => f.key === 'unitCost')).toBe(false);
+    }
+    expect(hidden.totals.some((f) => f.key === 'internalCostTotal')).toBe(false);
+    expect(hidden.totals.some((f) => f.key === 'marginPct')).toBe(false);
+
+    const shown = compareVersions(fullFrom, fullTo, new Map());
+    expect(fieldOf(shown.lines[0]!.fields, 'unitCost')).toMatchObject({
+      from: '50.00',
+      to: '60.00',
+      change: 'changed',
+    });
+    expect(shown.totals.map((f) => f.key)).toContain('internalCostTotal');
+    expect(shown.totals.map((f) => f.key)).toContain('marginPct');
+  });
+});
+
