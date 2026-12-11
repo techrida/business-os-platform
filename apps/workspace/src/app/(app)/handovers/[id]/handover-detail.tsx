@@ -111,6 +111,13 @@ export function HandoverDetail({
     if (refusals > 0)
       decisionFormRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [refusals]);
+  // An optional key is cleared by deleting it: `{ key: undefined }` is not assignable under exactOptionalPropertyTypes.
+  const clearFieldError = (field: 'reason' | 'manager') =>
+    setFieldErrors((all) => {
+      const next = { ...all };
+      delete next[field];
+      return next;
+    });
   const editable = canWrite && (record.status === 'draft' || record.status === 'returned');
   const commercial = checklist.find((entry) => entry.item === 'commercial_terms')!;
   const missing = missingHandoverItems(checklist);
@@ -526,7 +533,7 @@ export function HandoverDetail({
                   value={replacement}
                   onChange={(next) => {
                     setReplacement(next);
-                    setFieldErrors((all) => ({ ...all, manager: undefined }));
+                    clearFieldError('manager');
                   }}
                   disabled={busy}
                   required
@@ -542,7 +549,7 @@ export function HandoverDetail({
                   value={reason}
                   onChange={(event) => {
                     setReason(event.target.value);
-                    setFieldErrors((all) => ({ ...all, reason: undefined }));
+                    clearFieldError('reason');
                   }}
                   maxLength={2000}
                   disabled={busy}

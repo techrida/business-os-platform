@@ -53,6 +53,13 @@ export function Lifecycle({
   useEffect(() => {
     if (refusals > 0) formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [refusals]);
+  // An optional key is cleared by deleting it: `{ key: undefined }` is not assignable under exactOptionalPropertyTypes.
+  const clearFieldError = (field: 'reason' | 'manager') =>
+    setFieldErrors((all) => {
+      const next = { ...all };
+      delete next[field];
+      return next;
+    });
   const key = useRef('');
   const targets = PROJECT_STATUS_TRANSITIONS[project.status];
   const allowed = (target: ProjectStatus, permit: boolean) => permit && targets.includes(target);
@@ -200,7 +207,7 @@ export function Lifecycle({
                       value={manager}
                       onChange={(next) => {
                         setManager(next);
-                        setFieldErrors((all) => ({ ...all, manager: undefined }));
+                        clearFieldError('manager');
                       }}
                       required
                     />
@@ -214,7 +221,7 @@ export function Lifecycle({
                     value={reason}
                     onChange={(e) => {
                       setReason(e.target.value);
-                      setFieldErrors((all) => ({ ...all, reason: undefined }));
+                      clearFieldError('reason');
                     }}
                     maxLength={2000}
                     required
