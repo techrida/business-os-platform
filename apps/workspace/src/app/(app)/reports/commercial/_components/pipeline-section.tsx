@@ -8,7 +8,9 @@ export function PipelineSection({
   problem,
   by,
   hrefFor,
+  exportHref,
 }: {
+  exportHref?: string | null;
   result: ReportResult | null;
   problem: string | null;
   by: 'stage' | 'owner';
@@ -18,6 +20,7 @@ export function PipelineSection({
     <ReportSection
       title="Pipeline"
       result={result}
+      exportHref={exportHref}
       problem={problem}
       xLabel={by === 'stage' ? 'Stage' : 'Owner'}
       toggles={[

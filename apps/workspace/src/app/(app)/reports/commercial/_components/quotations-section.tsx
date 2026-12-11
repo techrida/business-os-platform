@@ -8,7 +8,9 @@ export function QuotationsSection({
   problem,
   by,
   hrefFor,
+  exportHref,
 }: {
+  exportHref?: string | null;
   result: ReportResult | null;
   problem: string | null;
   by: 'status' | 'value';
@@ -18,6 +20,7 @@ export function QuotationsSection({
     <ReportSection
       title="Quotations"
       result={result}
+      exportHref={exportHref}
       problem={problem}
       xLabel="Status"
       toggles={[

@@ -5,6 +5,7 @@ import { ChartCard } from '@/components/charts';
 import { Alert } from '@/components/ui/alert';
 import { EmptyState } from '@/components/ui/empty-state';
 
+import { ExportCsvButton } from './export-csv-button';
 import { ReportView } from '../../_components/report-view';
 import styles from '../../_components/reports.module.css';
 
@@ -21,21 +22,28 @@ export function ReportSection({
   problem,
   toggles,
   xLabel,
+  exportHref,
+  toggleLabel,
 }: {
   title: string;
   result: ReportResult | null;
   problem: string | null;
   toggles: readonly SectionToggle[];
   xLabel: string;
+  exportHref?: string | null;
+  toggleLabel?: string;
 }) {
   const actions = (
-    <nav aria-label={`${title} view`} className={styles.toggles}>
+    <>
+    {toggles.length > 0 ? <nav aria-label={toggleLabel ?? `${title} view`} className={styles.toggles}>
       {toggles.map((t) => (
         <Link key={t.label} href={t.href} aria-current={t.current ? 'true' : undefined}>
           {t.label}
         </Link>
       ))}
-    </nav>
+    </nav> : null}
+    {exportHref ? <ExportCsvButton href={exportHref} /> : null}
+    </>
   );
   return (
     <ChartCard title={title} definition={result?.definition ?? ''} actions={actions}>
