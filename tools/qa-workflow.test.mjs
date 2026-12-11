@@ -14,7 +14,7 @@ test('qa runs on every pull request: no paths or paths-ignore filter on pull_req
 });
 
 test('the quarantined job stays non-blocking', () => {
-  assert.match(text, /continue-on-error: \$\{\{ matrix\.mode == 'quarantined' \}\}/);
+  assert.match(text, /continue-on-error: \$\{\{ matrix\.mode == 'quarantined' \|\| matrix\.mode == 'smoke' \}\}/);
 });
 
 test('qa required always reports and needs every job; the matrix comes from the change detection', () => {
@@ -455,4 +455,18 @@ test('third-party QA images are pulled directly, in parallel, with no cached tar
   assert.ok(script.includes('wait "$pid"'));
   assert.ok(!script.includes('docker save'));
   assert.ok(!script.includes('docker load'));
+});
+
+test('the smoke jobs are report only and never change the qa required check', () => {
+  const reportOnly = "continue-on-error: ${{ matrix.mode == 'quarantined' || matrix.mode == 'smoke' }}";
+  assert.equal(text.split(reportOnly).length - 1, 1);
+  const requiredStart = text.indexOf('\n  qa-required:');
+  assert.ok(requiredStart !== -1);
+  assert.doesNotMatch(text.slice(requiredStart), /smoke/);
+  const workspace = text.slice(text.indexOf('\n  workspace:'), requiredStart);
+  const timing = workspace.slice(workspace.indexOf('- uses: ./.github/actions/qa-timings'));
+  assert.equal(
+    timing.match(/^\s+if: (.+)$/m)?.[1],
+    "github.event_name == 'pull_request' && matrix.mode != 'smoke'",
+  );
 });
