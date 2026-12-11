@@ -125,5 +125,6 @@ describe('findPublicApiGaps', () => {
     } finally {
       await moduleRef.close();
     }
-  });
+    // Compiling the real AppModule imports the whole API; on a loaded shared machine that passes 5 s.
+  }, 30_000);
 });
