@@ -21,6 +21,8 @@ import {
   QuotationApprovalSnapshotSchema,
   QuotationDetailSchema,
   QuotationLineInputSchema,
+  QuotationLineFromItemSchema,
+  LineFromItemQuerySchema,
   QuotationPreviewBodySchema,
   ListQuotationsQuerySchema,
   MAX_QUOTATION_ROWS,
@@ -1285,5 +1287,36 @@ describe('a recurring quotation (P7 C21)', () => {
     });
     expect(schedule.success).toBe(false);
     expect(schedule.error?.issues.map((i) => i.path.join('.'))).toContain('recurrence');
+  });
+});
+
+describe('line-from-item query and answer (P7 C13)', () => {
+  it('takes an item id in a supported currency, and an answer for an unpriced service', () => {
+    const catalogItemId = id();
+    expect(LineFromItemQuerySchema.parse({ catalogItemId, currency: 'NPR' })).toEqual({
+      catalogItemId,
+      currency: 'NPR',
+    });
+    expect(LineFromItemQuerySchema.safeParse({ catalogItemId, currency: 'EUR' }).success).toBe(
+      false,
+    );
+    expect(
+      LineFromItemQuerySchema.safeParse({ catalogItemId, currency: 'NPR', extra: 1 }).success,
+    ).toBe(false);
+
+    const answer = {
+      catalogItemId,
+      description: 'Site visit',
+      uom: 'job',
+      unitPrice: null,
+      taxCodeId: null,
+      hsCode: null,
+      supplyKind: 'service',
+      unitCost: null,
+    };
+    expect(QuotationLineFromItemSchema.parse(answer)).toEqual(answer);
+    expect(QuotationLineFromItemSchema.safeParse({ ...answer, supplyKind: 'stock' }).success).toBe(
+      false,
+    );
   });
 });
