@@ -98,6 +98,7 @@ import {
   versionVisibleTo,
 } from './cost-visibility';
 import { DraftingCaller } from './drafting.caller';
+import { assertCatalogItems } from './line-from-item';
 import {
   toQuotationDetail,
   toQuotationDto,
@@ -369,6 +370,7 @@ export class DraftingService {
     if (body.paymentTermId !== undefined) {
       await this.assertPaymentTerm(tx, scope.tenantId, body.paymentTermId);
     }
+    await assertCatalogItems(tx, scope, body.lines, new Set());
     if (body.attachmentDocumentIds !== undefined && body.attachmentDocumentIds.length > 0) {
       // Refused rather than silently dropped until attachments are stored.
       throw badRequest('attachmentDocumentIds are not supported yet');
@@ -931,6 +933,13 @@ export class DraftingService {
     if (typeof patch.paymentTermId === 'string') {
       await this.assertPaymentTerm(tx, scope.tenantId, patch.paymentTermId);
     }
+    // C13: a line may keep a retired item it already had, but may not newly name one, nor an id that is no item.
+    await assertCatalogItems(
+      tx,
+      scope,
+      content.lines,
+      new Set(saved.lines.flatMap((l) => (l.catalogItemId ? [l.catalogItemId] : []))),
+    );
     if (typeof patch.templateId === 'string') {
       await assertQuotationTemplateUsable(tx, scope, patch.templateId);
     }

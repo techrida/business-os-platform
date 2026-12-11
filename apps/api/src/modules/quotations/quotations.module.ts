@@ -35,6 +35,7 @@ import {
 import { DraftingCaller } from './drafting/drafting.caller';
 import { DraftingController } from './drafting/drafting.controller';
 import { DraftingService } from './drafting/drafting.service';
+import { LineFromItemController } from './drafting/line-from-item.controller';
 import { CancelController } from './drafting/cancel.controller';
 import { CancelService } from './drafting/cancel.service';
 import { ReviseController } from './drafting/revise.controller';
@@ -82,6 +83,7 @@ import { QuotationRenderNudge, QuotationRenderNudgeModule } from './render/quota
     RecordOutcomeController,
     QuotationSendController,
     QuotationDocumentController,
+    LineFromItemController,
   ],
   providers: [
     PricingService,
