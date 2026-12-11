@@ -82,15 +82,18 @@ export function seriesByCurrency<R extends { currency: string }>(
 
 /** '2026-11-17' -> '2026-11-01'. */
 export function monthStart(day: string): string {
-  throw new Error('not implemented');
+  return `${day.slice(0, 7)}-01`;
 }
 
 /** The first day of the month `n` months before the month of `day`: monthsBack('2026-11-17', 11) is '2025-12-01'. */
 export function monthsBack(day: string, n: number): string {
-  throw new Error('not implemented');
+  const monthIndex = Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7)) - 1 - n;
+  const year = Math.floor(monthIndex / 12);
+  const month = (monthIndex % 12) + 1;
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-01`;
 }
 
 /** A tile's sums, or one zero line when there is nothing: [{ currency: null, value: '0' }]. */
 export function zeroIfEmpty(values: readonly ReportTileValue[]): ReportTileValue[] {
-  throw new Error('not implemented');
+  return values.length === 0 ? [{ currency: null, value: '0' }] : (values as ReportTileValue[]);
 }
