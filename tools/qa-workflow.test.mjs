@@ -14,7 +14,10 @@ test('qa runs on every pull request: no paths or paths-ignore filter on pull_req
 });
 
 test('the quarantined job stays non-blocking', () => {
-  assert.match(text, /continue-on-error: \$\{\{ matrix\.mode == 'quarantined' \}\}/);
+  assert.match(
+    text,
+    /continue-on-error: \$\{\{ matrix\.mode == 'quarantined' \|\| matrix\.mode == 'smoke' \}\}/,
+  );
 });
 
 test('qa required always reports and needs every job; the matrix comes from the change detection', () => {
@@ -43,6 +46,24 @@ test('ci.yml runs the no-stack ui Playwright project when the workspace or every
   );
   assert.match(ui, /playwright install --with-deps chromium/);
   assert.match(ui, /pnpm --filter @bos\/workspace exec playwright test --project=ui\n/);
+});
+
+test('the smoke jobs are report only and never change the qa required check', () => {
+  assert.equal(
+    text.split(
+      "continue-on-error: ${{ matrix.mode == 'quarantined' || matrix.mode == 'smoke' }}",
+    ).length - 1,
+    1,
+  );
+  const required = text.slice(text.indexOf('\n  qa-required:'));
+  assert.ok(!required.includes('smoke'));
+  // The workspace job's timing step, not the fixtures job's: the smoke samples never reach the gate.
+  const quarantined = text.indexOf('- name: Playwright (quarantined specs, informational)');
+  const step = text.slice(
+    text.indexOf('- uses: ./.github/actions/qa-timings', quarantined),
+  );
+  const ifLine = step.split('\n').slice(1).find((line) => /^ {8}if: /.test(line));
+  assert.equal(ifLine, "        if: github.event_name == 'pull_request' && matrix.mode != 'smoke'");
 });
 
 test('the tools tests run from a glob that includes tools/policy, in ci.yml and in tools/gate.sh', () => {
