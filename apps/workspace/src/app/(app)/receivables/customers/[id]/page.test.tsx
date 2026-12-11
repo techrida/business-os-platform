@@ -250,6 +250,10 @@ describe('customer statement', () => {
     expect(html).toContain('X'.repeat(40));
     expect(html).toMatch(/class="[^"]*wrap/);
   });
+
+  it('offers Download statement on the customer page', async () => {
+    expect(await render()).toContain('Download statement');
+  });
 });
 
 describe('cross-links on the customer statement', () => {
