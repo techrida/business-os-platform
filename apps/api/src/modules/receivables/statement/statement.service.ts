@@ -74,9 +74,9 @@ export class StatementService {
     }, READ_ONLY);
     const buffer = await this.render(data);
     await withTx(this.db, scope, actor, async tx => {
-      // A company may withdraw access while the renderer is running.
-      await this.assertPortalOpen(tx, scope);
+      // audit.append serializes with setting writes. A closed gate rolls this audit back too.
       await this.audit.record(tx, { action: 'customer.statement_downloaded', entityType: 'customers', entityId: customerPartyId, after: { ...query, via: 'portal' } });
+      await this.assertPortalOpen(tx, scope);
     }, READ_ONLY);
     return buffer;
   }

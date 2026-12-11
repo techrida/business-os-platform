@@ -245,15 +245,17 @@ afterAll(async () => {
 
 const period = { from: '2026-10-01', to: '2026-12-31' };
 function portal(w: World, partyId = w.customer): Principal {
-  return { ...w.scope, userId: w.recorder.id, zitadelUserId: 'test', orgKind: 'customer', partyId, idpOrgId: randomUUID(), roles: ['customer'], departmentId: null, status: 'active', grants: new Map([['portal.invoice.read', 'own']]) };
+  return { ...w.scope, userId: w.recorder.id, zitadelUserId: 'test', orgKind: 'customer', partyId, idpOrgId: randomUUID(), roles: [], departmentId: null, status: 'active', grants: new Map([['portal.invoice.read', 'own']]) };
 }
 async function item(w: World, input: { direction: 'debit' | 'credit'; sourceType: 'tax_invoice' | 'payment' | 'credit_note' | 'debit_note'; currency: Currency; amount: string; documentDate: string; sourceId?: string }) {
-  return withTx(db, w.scope, system, async tx => await ledger.openItem(tx, w.scope, system, { side: 'receivable', direction: input.direction, partyId: w.customer, sourceType: input.sourceType, sourceId: input.sourceId ?? randomUUID(), currency: input.currency, amount: input.amount, amountNpr: input.amount, fxRate: '1', documentDate: input.documentDate, dueDate: null }));
+  return withTx(db, w.scope, system, async tx => await ledger.openItem(tx, w.scope, system, { side: 'receivable', direction: input.direction, partyId: w.customer, sourceType: input.sourceType, sourceId: input.sourceId ?? randomUUID(), currency: input.currency, amount: input.amount, amountNpr: input.amount, fxRate: '1', ...(input.currency !== 'NPR' ? { fxSource: 'test', fxDate: input.documentDate } : {}), documentDate: input.documentDate, dueDate: null }));
 }
 async function read(w: World) { return withTx(db, w.scope, system, async tx => await service.read(tx, w.scope, { customerPartyId: w.customer, ...period }), READ_ONLY); }
 async function enabled(w: World, value: boolean) { await withTx(db, w.scope, system, async tx => await new SettingsService(db).set(tx, 'outbound.customer_statement', value)); }
 async function auditRows(w: World) {
-  return withTx(db, w.scope, system, async tx => (await tx.execute<{ action: string; entity_type: string; entity_id: string; after: { via: string } }>(sql`SELECT action, entity_type, entity_id, after FROM audit.audit_events WHERE tenant_id = ${w.scope.tenantId} AND action = 'customer.statement_downloaded'`)).rows, READ_ONLY);
+  const admin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
+  try { return (await admin.query<{ action: string; entity_type: string; entity_id: string; after: { via: string } }>("SELECT action, entity_type, entity_id, after FROM audit.audit_events WHERE tenant_id = $1 AND action = 'customer.statement_downloaded'", [w.scope.tenantId])).rows; }
+  finally { await admin.end(); }
 }
 describe('customer statement PDF', () => {
   it('the closing balance equals the customer ledger', async () => {
