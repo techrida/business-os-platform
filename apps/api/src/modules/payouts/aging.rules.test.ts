@@ -5,9 +5,14 @@ import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 import {
+  dueRow,
   openNpr,
   payablesAgingReport,
+  statementLineKind,
+  vendorStatements,
   type AsOfItem,
+  type DueReadRow,
+  type StatementReadRow,
 } from './aging.rules';
 
 const VENDOR_A = '11111111-1111-4111-8111-111111111111';
@@ -124,5 +129,135 @@ describe('payablesAgingReport', () => {
   it('R5 openNpr is the NPR snapshot when fully open and pro rata otherwise', () => {
     expect(openNpr('100.00', '160.00', '100.00')).toBe('160.00');
     expect(openNpr('100.00', '160.00', '33.33')).toBe('53.33');
+  });
+});
+
+describe('dueRow', () => {
+  it('R6 dueRow subtracts the claim and never goes below zero', () => {
+    const row: DueReadRow = {
+      openItemId: randomUUID(),
+      billId: randomUUID(),
+      billNumber: 'BILL-1',
+      vendorId: VENDOR_A,
+      vendorName: 'A Co',
+      dueDate: '2026-11-20',
+      currency: 'NPR',
+      open: '600.00',
+      projectId: null,
+      onHold: false,
+    };
+    expect(dueRow(row, '200.00')).toEqual({
+      openItemId: row.openItemId,
+      billId: row.billId,
+      billNumber: 'BILL-1',
+      vendor: { id: VENDOR_A, name: 'A Co' },
+      dueDate: '2026-11-20',
+      currency: 'NPR',
+      outstanding: '600.00',
+      requested: '200.00',
+      payable: '400.00',
+      projectId: null,
+      onHold: false,
+    });
+    expect(dueRow(row, '700.00').payable).toBe('0.00');
+  });
+});
+
+describe('statementLineKind', () => {
+  it('R7 statementLineKind maps each source', () => {
+    expect(
+      statementLineKind({ sourceType: 'vendor_bill', direction: 'credit', paymentType: null }),
+    ).toBe('bill');
+    expect(
+      statementLineKind({ sourceType: 'vendor_debit_note', direction: 'debit', paymentType: null }),
+    ).toBe('debit_note');
+    expect(
+      statementLineKind({ sourceType: 'vendor_payment', direction: 'debit', paymentType: 'advance' }),
+    ).toBe('advance');
+    expect(
+      statementLineKind({
+        sourceType: 'vendor_payment',
+        direction: 'debit',
+        paymentType: 'settlement',
+      }),
+    ).toBe('payment');
+    expect(
+      statementLineKind({ sourceType: 'vendor_payment', direction: 'debit', paymentType: null }),
+    ).toBe('payment');
+    expect(
+      statementLineKind({ sourceType: 'vendor_payment', direction: 'credit', paymentType: null }),
+    ).toBe('payment');
+    expect(
+      statementLineKind({ sourceType: 'credit_note_x', direction: 'credit', paymentType: null }),
+    ).toBeNull();
+  });
+});
+
+describe('vendorStatements', () => {
+  const VENDOR = { id: VENDOR_A, name: 'A Co' };
+
+  const statementRow = (over: Partial<StatementReadRow> = {}): StatementReadRow => ({
+    openItemId: randomUUID(),
+    sourceType: 'vendor_bill',
+    direction: 'credit',
+    currency: 'NPR',
+    amount: '1000.00',
+    documentDate: '2026-10-15',
+    billNumber: 'BILL-1',
+    payoutNumber: null,
+    paymentType: null,
+    ...over,
+  });
+
+  it('R8 the statement carries an opening balance and a running balance', () => {
+    const statements = vendorStatements(
+      VENDOR,
+      [
+        statementRow(),
+        statementRow({
+          sourceType: 'vendor_payment',
+          direction: 'debit',
+          amount: '400.00',
+          documentDate: '2026-11-05',
+          billNumber: null,
+          payoutNumber: 'PV-1',
+          paymentType: 'settlement',
+        }),
+        statementRow({ amount: '500.00', documentDate: '2026-11-10', billNumber: 'BILL-2' }),
+      ],
+      [],
+      '2026-11-01',
+      '2026-11-30',
+    );
+    expect(statements).toHaveLength(1);
+    const [statement] = statements;
+    expect(statement?.opening).toBe('1000.00');
+    expect(statement?.closing).toBe('1100.00');
+    expect(
+      statement?.lines.map((line) => [line.kind, line.debit, line.credit, line.balance]),
+    ).toEqual([
+      ['payment', '400.00', '0.00', '600.00'],
+      ['bill', '0.00', '500.00', '1100.00'],
+    ]);
+    expect(statement?.lines[1]?.number).toBe('BILL-2');
+  });
+
+  it('R9 the statement is one per currency and skips unknown sources', () => {
+    const statements = vendorStatements(
+      VENDOR,
+      [
+        statementRow({ currency: 'NPR' }),
+        statementRow({ currency: 'USD', amount: '40.00', documentDate: '2026-11-02' }),
+        statementRow({ sourceType: 'credit_note_x', direction: 'credit', amount: '99.00' }),
+      ],
+      [],
+      '2026-11-01',
+      '2026-11-30',
+    );
+    expect(statements.map((statement) => statement.currency)).toEqual(['NPR', 'USD']);
+    expect(statements[0]?.lines).toHaveLength(1);
+    expect(statements[1]?.lines).toHaveLength(1);
+    expect(statements[0]?.closing).toBe('1000.00');
+    expect(statements[1]?.closing).toBe('40.00');
   });
 });
