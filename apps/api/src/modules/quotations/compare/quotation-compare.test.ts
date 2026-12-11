@@ -140,3 +140,56 @@ describe('compareVersions: lines', () => {
     });
   });
 });
+
+describe('compareVersions: totals, terms and schedule', () => {
+  it('compares totals, terms and schedule', () => {
+    const from = version();
+    const to = version({
+      id: id(12),
+      revisionNo: 2,
+      validUntil: '2026-12-15',
+      discount: { mode: 'pct', value: '5.0000' },
+      paymentSchedule: [
+        { label: 'Advance', percent: '50.0000', amount: '113.00' },
+        { label: 'On delivery', percent: '50.0000', amount: '113.00' },
+      ],
+      totals: {
+        subtotal: '100.00',
+        discountAmount: '0.00',
+        taxableAmount: '200.00',
+        taxAmount: '26.00',
+        total: '226.00',
+        effectiveDiscountPct: '0.0000',
+      },
+    });
+
+    const result = compareVersions(from, to, new Map());
+
+    expect(result.totals.find((f) => f.key === 'total')).toMatchObject({
+      from: '113.00',
+      to: '226.00',
+      change: 'changed',
+    });
+    expect(result.terms.find((f) => f.key === 'validUntil')).toMatchObject({
+      from: '2026-11-30',
+      to: '2026-12-15',
+      change: 'changed',
+    });
+    expect(result.terms.find((f) => f.key === 'quotationDiscount')).toMatchObject({
+      from: null,
+      to: '5%',
+      change: 'added',
+    });
+    expect(result.schedule.find((f) => f.key === 'milestone-1')).toMatchObject({
+      from: 'Full payment: 100%',
+      to: 'Advance: 50%',
+      change: 'changed',
+    });
+    expect(result.schedule.find((f) => f.key === 'milestone-2')).toMatchObject({
+      from: null,
+      to: 'On delivery: 50%',
+      change: 'added',
+    });
+  });
+});
+
