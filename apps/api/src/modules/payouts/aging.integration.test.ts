@@ -500,7 +500,8 @@ describe('aging', () => {
     );
     expect(before.rowCount).toBe(0);
 
-    await agingOf(finance(), { export: '1' });
+    // The export is its own write method: a GET never writes, so the CSV route POSTs (the F20 and GL precedent).
+    await serviceFor(finance()).exportAging({});
     const after = await ownerPool.query<{ action: string; entity_type: string; entity_id: string }>(
       `SELECT action, entity_type, entity_id FROM audit.audit_events
         WHERE tenant_id = $1 AND action = 'payables.aging.exported'`,
@@ -678,7 +679,7 @@ describe('vendorStatement', () => {
   it('I19 a statement export writes one audit row', async () => {
     const vendorId = await vendor('Statement Export Co');
     await bill(vendorId, { amount: '100.00', invoiceDate: day(-20), dueDate: day(-20) });
-    await serviceFor(finance()).vendorStatement(vendorId, { from: day(-30), to: TODAY, export: '1' });
+    await serviceFor(finance()).exportVendorStatement(vendorId, { from: day(-30), to: TODAY });
     const rows = await ownerPool.query<{ action: string; entity_id: string }>(
       `SELECT action, entity_id FROM audit.audit_events
         WHERE tenant_id = $1 AND action = 'payables.vendor_statement.exported'`,
