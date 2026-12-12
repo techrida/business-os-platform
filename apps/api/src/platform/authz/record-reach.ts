@@ -25,6 +25,7 @@ import { kathmanduDateString } from '@bos/locale';
 import {
   and,
   eq,
+  exists,
   gte,
   inArray,
   isNotNull,
@@ -35,7 +36,7 @@ import {
   type SQL,
   sql,
 } from 'drizzle-orm';
-import { alias, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { alias, type AnyPgColumn, PgDialect, PgSelectBuilder } from 'drizzle-orm/pg-core';
 
 import type { Db, DbTransaction } from '../db/db.module';
 import type { TxScope } from '../db/tx';
@@ -109,12 +110,14 @@ const READ_REACH = new Map<Permission, ReadReach>();
  * different reach for it.
  */
 export function defineRecordReach(table: ScopableTable, reach: RecordReach): void {
+  // Validate every applicable input before either map changes: a refusal (P7 H04) leaves the table unregistered and
+  // an earlier registration's table reach and permission reach exactly as they were.
   if (reach.managerVia !== undefined && reach.readPermission === undefined) {
     throw new Error('defineRecordReach(): managerVia needs a readPermission');
   }
-  REACH.set(table, reach);
+  let next: ReadReach | undefined;
   if (reach.readPermission !== undefined) {
-    const next: ReadReach = {
+    next = {
       creator: reach.creator !== undefined,
       assignee: reach.assignment !== undefined,
       ...(reach.managerVia !== undefined ? { manager: true as const } : {}),
@@ -130,6 +133,9 @@ export function defineRecordReach(table: ScopableTable, reach: RecordReach): voi
         `defineRecordReach(): ${reach.readPermission} is already registered with another reach`,
       );
     }
+  }
+  REACH.set(table, reach);
+  if (next !== undefined && reach.readPermission !== undefined) {
     READ_REACH.set(reach.readPermission, next);
   }
 }
@@ -179,7 +185,12 @@ export function ownedViaSql(table: ScopableTable, via: OwnerVia, userId: string)
 /**
  * "`userId` is the functional manager today of this row's employee", correlated to the outer query's row of `table`.
  * The SQL twin of H03's directReportsOf: same tenant and entity, kind functional, in force on `day` (both ends count),
- * the report not exited. Aliases keep the inner employees rows apart from an outer `employees` row.
+ * neither the manager's row nor the report's row exited. Aliases keep the inner employees rows apart from an outer
+ * `employees` row.
+ *
+ * Built with the query builder, not a `sql` template: a template prints an aliased table by its alias alone
+ * (`"reach_mgr"`) and so declares no relation behind the alias (42P01). The builder prints
+ * `"app"."employees" "reach_mgr"`, and the whole condition needs no database connection to build.
  */
 export function managedViaSql(
   table: ScopableTable,
@@ -190,19 +201,42 @@ export function managedViaSql(
   const mgr = alias(employees, 'reach_mgr');
   const rep = alias(employees, 'reach_rep');
   const a = employeeManagerAssignments;
-  return sql`exists (
-    select 1 from ${a}
-    inner join ${mgr} on ${mgr.tenantId} = ${a.tenantId} and ${mgr.organizationId} = ${a.organizationId} and ${mgr.id} = ${a.managerEmployeeId}
-    inner join ${rep} on ${rep.tenantId} = ${a.tenantId} and ${rep.organizationId} = ${a.organizationId} and ${rep.id} = ${a.employeeId}
-    where ${a.tenantId} = ${table.tenantId}
-      and ${a.organizationId} = ${table.organizationId}
-      and ${a.employeeId} = ${via.employeeKey}
-      and ${a.kind} = 'functional'
-      and ${a.effectiveFrom} <= ${day}::date
-      and (${a.effectiveTo} is null or ${a.effectiveTo} >= ${day}::date)
-      and ${mgr.userId} = ${userId}
-      and ${rep.status} <> 'exited'
-  )`;
+  const subquery = new PgSelectBuilder({
+    fields: { one: sql`1` },
+    session: undefined,
+    dialect: new PgDialect(),
+  })
+    .from(a)
+    .innerJoin(
+      mgr,
+      and(
+        eq(mgr.tenantId, a.tenantId),
+        eq(mgr.organizationId, a.organizationId),
+        eq(mgr.id, a.managerEmployeeId),
+      ),
+    )
+    .innerJoin(
+      rep,
+      and(
+        eq(rep.tenantId, a.tenantId),
+        eq(rep.organizationId, a.organizationId),
+        eq(rep.id, a.employeeId),
+      ),
+    )
+    .where(
+      and(
+        eq(a.tenantId, table.tenantId),
+        eq(a.organizationId, table.organizationId),
+        eq(a.employeeId, via.employeeKey),
+        eq(a.kind, 'functional'),
+        lte(a.effectiveFrom, day),
+        or(isNull(a.effectiveTo), gte(a.effectiveTo, day)),
+        eq(mgr.userId, userId),
+        ne(mgr.status, 'exited'),
+        ne(rep.status, 'exited'),
+      ),
+    );
+  return exists(subquery);
 }
 
 /** The people a record check must know about to agree with the list: see `ResourceRef.creatorUserId`. */
@@ -320,12 +354,13 @@ export async function loadReaders(
           lte(a.effectiveFrom, day),
           or(isNull(a.effectiveTo), gte(a.effectiveTo, day)),
           isNotNull(mgr.userId),
+          ne(mgr.status, 'exited'),
           ne(rep.status, 'exited'),
         ),
       );
     for (const row of rows) {
       const entry = out.get(String(row.id));
-      const userId = row.userId as string | null;
+      const userId = row.userId;
       if (entry?.managerUserIds !== undefined && userId !== null) {
         if (!entry.managerUserIds.includes(userId)) entry.managerUserIds.push(userId);
       }
