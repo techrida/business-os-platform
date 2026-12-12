@@ -1,11 +1,15 @@
-import type { QuotationListItem } from '@bos/contracts';
+import type { ActivityDto, QuotationListItem } from '@bos/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { isOverdue } from '@/components/p2/crm/forms';
+import { kathmanduToday } from '@/components/p2/quotations/expiry';
 import { money } from '@/lib/kernel-format';
 
 import { ShellCountsProvider } from '@/components/shell/shell-counts';
 
+import { MyFollowUpsCard } from '../_overview/my-follow-ups-card';
+import type { OverviewCardProps } from '../_overview/types';
 import OverviewPage from '../page';
 
 // `server-only` throws outside the react-server condition, which Vitest does not use.
@@ -112,6 +116,19 @@ async function render(): Promise<string> {
   return renderToStaticMarkup(
     <ShellCountsProvider initialNotifications={2}>{await OverviewPage()}</ShellCountsProvider>,
   );
+}
+
+const planned = (dueAt: string, assigneeUserId: string = ME): ActivityDto =>
+  ({
+    ...activity(assigneeUserId),
+    dueAt,
+    assigneeUserId,
+    planned: true,
+  }) as ActivityDto;
+
+async function renderCard(can: (permission: string) => boolean): Promise<string> {
+  const session = { accessToken: 'tok', roles: ['sales'] } as OverviewCardProps['session'];
+  return renderToStaticMarkup(await MyFollowUpsCard({ session, can }));
 }
 
 /** `<dt>label</dt><dd class="..">value</dd>` of a stat card. */
@@ -297,5 +314,51 @@ describe('overview page', () => {
   it('shows no unread card until the shell has its count', async () => {
     const html = renderToStaticMarkup(await OverviewPage());
     expect(html).not.toContain('Unread notifications</dt>');
+  });
+
+  it('My follow-ups is hidden without an activity read', async () => {
+    const html = await renderCard(() => false);
+    expect(html).not.toContain('My follow-ups');
+    expect(mocks.listActivitiesPage).not.toHaveBeenCalled();
+  });
+
+  it('the overdue count equals the planned follow-ups the list shows as overdue', async () => {
+    const now = new Date();
+    const past = (hours: number) => new Date(now.getTime() - hours * 3_600_000).toISOString();
+    const mine = [
+      planned(past(30)),
+      planned(past(48)),
+      planned(past(72)),
+    ];
+    const other = planned(past(20), OTHER);
+    mocks.getMeOrNull.mockResolvedValue({ userId: 'sub', id: ME });
+    mocks.listActivitiesPage.mockResolvedValue({ items: [...mine, other], total: 4 });
+
+    const html = await renderCard((permission) => permission === 'crm.lead.read');
+    const overdue = mine.filter((item) => isOverdue(item, now)).length;
+    const today = kathmanduToday(now);
+    expect(overdue).toBe(3);
+    expect(html).toContain(`href="/activities?dueTo=${today}"`);
+    expect(html).toContain(`>Overdue</span><strong>${overdue}</strong>`);
+  });
+
+  it('the card counts only the caller’s own follow-ups', async () => {
+    const now = new Date();
+    const past = new Date(now.getTime() - 30 * 3_600_000).toISOString();
+    const soon = new Date(now.getTime() + 3 * 3_600_000).toISOString();
+    const mine = [planned(past), planned(new Date(now.getTime() - 40 * 3_600_000).toISOString())];
+    const othersToday = [planned(soon, OTHER), planned(soon, OTHER)];
+    mocks.getMeOrNull.mockResolvedValue({ userId: 'sub', id: ME });
+    mocks.listActivitiesPage.mockResolvedValue({
+      items: [...mine, ...othersToday],
+      total: 4,
+    });
+
+    const can = (permission: string) => permission === 'crm.lead.read';
+    const html = await renderCard(can);
+    expect(html).toContain('>Due today</span><strong>0</strong>');
+
+    mocks.listActivitiesPage.mockResolvedValue({ items: othersToday, total: 2 });
+    expect(await renderCard(can)).toContain('No follow-ups due.');
   });
 });

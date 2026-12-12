@@ -1,0 +1,13 @@
+/* The Overview "My follow-ups" card (unit C05). */
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--grid-gutter);
+}
+
+.rows a {
+  display: flex;
+  justify-content: space-between;
+}
