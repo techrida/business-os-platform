@@ -16,6 +16,9 @@ export const PICK_SEARCH_DELAY_MS = 250;
 /** Said in place of the no-match text when the server search was refused or did not answer. */
 export const SEARCH_FAILED_TEXT = 'Search did not load. Try again.';
 
+/** Said in place of the no-match text while the answer for the typed words is still on its way. */
+export const SEARCHING_TEXT = 'Searching…';
+
 export type PickSearcher = (query: string, signal: AbortSignal) => Promise<ComboboxOption[]>;
 
 /** What both modes hand the Combobox alike. */
@@ -121,14 +124,18 @@ function SearchingPick({
   // Every option ever shown, so the chosen one keeps its label after the list changes.
   const [known] = useState(() => new Map<string, ComboboxOption>());
   for (const o of options) known.set(o.id, o);
+  // What the box shows: the chosen label, or the words the user typed.
   const [text, setText] = useState(() => known.get(value)?.label ?? '');
+  // What the user typed to search. Kept apart from `text` because a label shown after a pick (or set before the
+  // box appeared) is not words the user asked the server for.
+  const [typed, setTyped] = useState('');
   // The last answer: the matches, or `failed` when the search was refused. Either belongs to one typed text.
   const [found, setFound] = useState<{
     query: string;
     items: ComboboxOption[];
     failed: boolean;
   } | null>(null);
-  const query = text.trim();
+  const query = typed.trim();
 
   useEffect(() => {
     // The server takes no search shorter than MIN_SEARCH_LENGTH: one letter is narrowed from the loaded list.
@@ -160,7 +167,14 @@ function SearchingPick({
   }, [options, found, query]);
 
   const failed = found?.failed === true && found.query === query;
-  const noneText = failed ? SEARCH_FAILED_TEXT : (shared.noMatchText ?? 'No matches.');
+  // The answer for these words is still on its way (waiting out the pause, or the request in flight). The short
+  // local list not matching them yet is not a no-match: say the search is still coming instead.
+  const waiting = found?.query !== query && query.length >= MIN_SEARCH_LENGTH;
+  const noneText = failed
+    ? SEARCH_FAILED_TEXT
+    : waiting
+      ? SEARCHING_TEXT
+      : (shared.noMatchText ?? 'No matches.');
   const emptyShown = query === '' ? shared.emptyText : noneText;
   const emptyTextFor = emptyShown === undefined ? {} : { emptyText: emptyShown };
 
@@ -178,8 +192,11 @@ function SearchingPick({
         inputValue={text}
         onInputChange={(next) => {
           setText(next);
-          // A new text starts clean: an old refusal must not label the answer to different words.
-          setFound(null);
+          // A different normalized query invalidates the old answer, even when it returns to words already asked
+          // for: their old refusal or empty result must not show while the new request is pending. Whitespace
+          // that leaves the words unchanged keeps the completed answer and starts no request.
+          if (next.trim() !== query) setFound(null);
+          setTyped(next);
           // Editing the text after a pick means that vendor is no longer the one named.
           if (value !== '' && next !== known.get(value)?.label) onChange('');
         }}
@@ -190,6 +207,10 @@ function SearchingPick({
           }
           const picked = known.get(id);
           if (picked !== undefined) setText(picked.label);
+          // A committed choice shows its label; it is not words to search. Ending the typed text here lets the
+          // effect's cleanup clear the paused timer and abort any request in flight, so neither lands after the
+          // choice.
+          setTyped('');
           onChange(id, picked);
         }}
       />
