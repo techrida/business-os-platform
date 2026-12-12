@@ -65,6 +65,14 @@ export class GlPosterService {
   }
 
   /**
+   * The business date of an event as SQL over the alias `pe`: the same date the loader's `load` returns, so the
+   * sweep's filters, order and counts agree with the poster. Runs in the caller's transaction.
+   */
+  eventDateSql(scope: TxScope): SQL {
+    return this.loaders.accountingDateSql(scope);
+  }
+
+  /**
    * Events of the entity with no journal in the current generation and no open gate. Used by F08 and F21. Runs in
    * the caller's transaction.
    */
@@ -90,7 +98,7 @@ export class GlPosterService {
       if (from === null) continue;
       const gated = await tx.execute<{ n: number }>(sql`
         SELECT count(*)::int AS n FROM app.posting_events pe
-        WHERE ${this.unpostedWhere(scope, books, range)} AND pe.event = ${event} AND ${EVENT_DATE} >= ${from}`);
+        WHERE ${this.unpostedWhere(scope, books, range)} AND pe.event = ${event} AND ${this.eventDateSql(scope)} >= ${from}`);
       total += gated.rows[0]?.n ?? 0;
     }
     return total;
@@ -121,7 +129,7 @@ export class GlPosterService {
       );
       if (types.length === 0) continue;
       const from = await gate.postsFrom(tx, scope);
-      const held = from === null ? sql`true` : sql`${EVENT_DATE} < ${from}`;
+      const held = from === null ? sql`true` : sql`${this.eventDateSql(scope)} < ${from}`;
       parts.push(sql`NOT (pe.event IN (${sql.join(types, sql`, `)}) AND ${held})`);
     }
     return sql.join(parts, sql` AND `);
@@ -135,8 +143,8 @@ export class GlPosterService {
       AND NOT EXISTS (SELECT 1 FROM app.posting_exceptions x WHERE x.tenant_id = pe.tenant_id
         AND x.organization_id = pe.organization_id AND x.posting_event_id = pe.id
         AND x.generation = ${books.generation} AND x.status = 'ignored_with_reason')
-      AND (${books.booksStartDate}::date IS NULL OR ${EVENT_DATE} >= ${books.booksStartDate}::date)
-      ${range ? sql`AND ${EVENT_DATE} BETWEEN ${range.from}::date AND ${range.to}::date` : sql``}`;
+      AND (${books.booksStartDate}::date IS NULL OR ${this.eventDateSql(scope)} >= ${books.booksStartDate}::date)
+      ${range ? sql`AND ${this.eventDateSql(scope)} BETWEEN ${range.from}::date AND ${range.to}::date` : sql``}`;
   }
 
   private async postInTx(
@@ -249,7 +257,7 @@ export class GlPosterService {
       return this.exception(tx, scope, row, books.generation, event, built.code, built.detail);
     }
 
-    // The covering period, share-locked so a hard close waits for this posting (the books row is already locked).
+    // The covering period, share-locked so a close waits for this posting (the books row is already locked).
     const [period] = await tx
       .select({ id: fiscalPeriods.id, name: fiscalPeriods.name, status: fiscalPeriods.status })
       .from(fiscalPeriods)
@@ -264,7 +272,10 @@ export class GlPosterService {
       )
       .limit(1)
       .for('share');
-    if (period?.status === 'hard_closed') {
+    if (
+      period !== undefined &&
+      (period.status === 'soft_closed' || period.status === 'hard_closed')
+    ) {
       return this.exception(tx, scope, row, books.generation, event, 'PERIOD_CLOSED', {
         eventType: event.eventType,
         periodName: period.name,
@@ -534,9 +545,6 @@ function refusalOf(error: unknown): Record<string, string> | undefined {
   }
   return undefined;
 }
-
-/** The day an event belongs to: its accounting date, or for an as-built event its creation day in Kathmandu. */
-const EVENT_DATE = sql`coalesce(pe.accounting_date, (pe.created_at AT TIME ZONE 'Asia/Kathmandu')::date)`;
 
 interface SeenException {
   id: string;

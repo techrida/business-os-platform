@@ -111,7 +111,7 @@ export class GlPostSweeper extends WorkerHost {
           WHERE ${this.poster.unpostedWhere(entity, books)}
             AND ${await this.poster.postableFilter(tx, entity)}
             AND (NOT EXISTS (${openException}) OR EXISTS (${openException} AND x.updated_at < changed.at))
-          ORDER BY coalesce(pe.accounting_date, (pe.created_at AT TIME ZONE 'Asia/Kathmandu')::date), pe.created_at, pe.id
+          ORDER BY ${this.poster.eventDateSql(entity)}, pe.created_at, pe.id
           LIMIT ${GL_POST_SWEEP_BATCH}`);
         return rows.rows.map((r) => r.id);
       },
