@@ -23,6 +23,10 @@ on:
         description: 'Run each selected spec this many times (a stability check of new specs), e.g. 3'
         required: false
         default: '1'
+      browser_smoke:
+        description: 'Also run the Firefox and WebKit smoke (report only), as a release pull request does'
+        type: boolean
+        default: false
   push:
     branches: [main]
   # Weekly full run: catches anything the per-pull-request selection (tools/affected.mjs) missed.
@@ -65,6 +69,9 @@ jobs:
       parallel: ${{ steps.capacity.outputs.count || '1' }}
       count: ${{ inputs.shard_ceiling || steps.capacity.outputs.count || '1' }}
       qa-matrix: ${{ steps.shards.outputs.matrix }}
+      # The smoke matrix of its own job: it is never part of qa-matrix, so qa-required never waits for it.
+      qa-smoke: ${{ steps.shards.outputs.smoke }}
+      qa-smoke-matrix: ${{ steps.shards.outputs.smoke-matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -111,6 +118,8 @@ jobs:
         env:
           QA_SHARDS: ${{ inputs.shard_ceiling || steps.capacity.outputs.count || '1' }}
           SELECTED: ${{ steps.affected.outputs.qa-matrix }}
+          # Other-browser smoke (X-G12): release pull requests into main, or a manual run that asks for it. Report only.
+          QA_SMOKE: ${{ ((github.event_name == 'pull_request' && github.base_ref == 'main' && startsWith(github.head_ref, 'kuu/release-')) || (github.event_name == 'workflow_dispatch' && inputs.browser_smoke)) && '1' || '0' }}
         run: node tools/qa-shards.mjs --matrix
 
   fixtures:
@@ -520,7 +529,7 @@ jobs:
 
       - uses: ./.github/actions/qa-timings
         # Every pull request keeps its samples. Unit pull requests run no timing specs (QA_TIMING), so theirs are few and
-        # are only reported; release pull requests are gated.
+        # are only reported; release pull requests are gated. The smoke job never uploads samples.
         if: github.event_name == 'pull_request'
         with:
           lane: ${{ matrix.mode }}-${{ matrix.id }}
@@ -539,6 +548,107 @@ jobs:
           q "select status, count(*) from app.users group by 1"
           q "select role_key, scope, count(*) from app.role_permissions where permission='approvals.requests.act' group by 1,2"
           q "select ur.role_key, count(*) from app.user_roles ur group by 1 order by 1"
+
+      - name: Stack logs on failure (env files are never printed)
+        if: ${{ failure() }}
+        run: |
+          for f in .dev/logs/*.log .dev/compose-up.log; do echo "::group::$f"; tail -n 80 "$f" || true; echo "::endgroup::"; done
+          docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/compose.dev.yaml -f .github/qa/compose.qa.yaml ps -a || true
+
+  # Report only (X-G12): the Firefox and WebKit smoke. It is a job of its own with needs changes and fixtures only, so
+  # the blocking `qa required` check never waits for it; a smoke entry in the `workspace` matrix would make it wait even
+  # with continue-on-error. Its report goes through the existing qa-reports action; it uploads no flow timings.
+  workspace-smoke:
+    permissions:
+      contents: read
+      packages: read
+    name: qa smoke ${{ matrix.id }}
+    needs: [changes, fixtures]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.fixtures.result == 'success' || needs.fixtures.result == 'skipped') && needs.changes.outputs.qa-smoke == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      # Built by tools/qa-shards.mjs from SMOKE_JOBS: one entry per other browser, empty when no smoke is asked for.
+      matrix: ${{ fromJSON(needs.changes.outputs.qa-smoke-matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11.29.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # The same fixture handling as the workspace job: the encrypted snapshot when the fixtures job built one, the
+      # fresh seed path (qa-cache local + up.sh seed + qa-fixtures) when it was skipped.
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        if: needs.fixtures.result == 'success'
+        with:
+          name: qa-fixtures
+          path: ${{ runner.temp }}
+
+      - name: Decrypt fixture state
+        if: needs.fixtures.result == 'success'
+        env:
+          QA_FIXTURE_KEY: ${{ secrets.QA_FIXTURE_KEY }}
+        run: bash .github/qa/snapshot.sh unpack
+
+      - uses: ./.github/actions/qa-cache
+        with:
+          mode: ${{ needs.fixtures.result == 'success' && 'pull' || 'local' }}
+
+      - name: Start shard stack
+        env:
+          MODE: ${{ needs.fixtures.result == 'success' && 'restore' || 'seed' }}
+        run: bash .github/qa/up.sh "$MODE"
+
+      - uses: ./.github/actions/qa-fixtures
+        if: needs.fixtures.result == 'skipped'
+
+      # Report only (X-G12): the qa-cache action installs Chromium; the smoke job adds its own browser. apt mirrors fail now
+      # and then, so retry as qa-cache does.
+      - name: Install the smoke browser
+        if: ${{ matrix.mode == 'smoke' }}
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: |
+          for attempt in 1 2 3; do
+            pnpm --filter @bos/workspace exec playwright install --with-deps "$BROWSER" && exit 0
+            echo "::warning::playwright install $BROWSER failed (attempt $attempt), retrying"
+            sleep $((attempt * 15))
+          done
+          exit 1
+
+      # NFR-5.15: the smoke list in Firefox or WebKit. Report only: qa required does not need this job, and
+      # continue-on-error keeps a smoke failure from failing the run.
+      - name: Playwright (other browsers, report only)
+        if: ${{ matrix.mode == 'smoke' }}
+        env:
+          BOS_E2E_RECORD: '1'
+          BOS_E2E_NEXT_DEV: '1'
+          BOS_E2E_BRANDED_LOGIN: '1'
+          NODE_EXTRA_CA_CERTS: ${{ github.workspace }}/.dev/caddy-root.crt
+          BOS_DEV_PERSONAS_FILE: ${{ github.workspace }}/.dev/personas.json
+          PROJECT: ${{ matrix.project }}
+        run: |
+          cd apps/workspace
+          echo "Other-browser smoke ($PROJECT): report only; see the playwright-smoke-* artifact." >> "$GITHUB_STEP_SUMMARY"
+          pnpm exec playwright test --project="$PROJECT"
+
+      - uses: ./.github/actions/qa-reports
+        if: ${{ !cancelled() }}
+        with:
+          lane: smoke-${{ matrix.id }}
 
       - name: Stack logs on failure (env files are never printed)
         if: ${{ failure() }}
