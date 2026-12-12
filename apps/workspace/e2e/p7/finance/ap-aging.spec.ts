@@ -112,10 +112,16 @@ test('E1 finance sees the aging, builds a request from the due list and opens th
     const finance = await as('finance');
     await test.step('1: the aging shows the two Payments tabs and the vendor row', async () => {
       await finance.goto('/payables/aging');
-      await expect(finance.getByRole('heading', { level: 1, name: 'Payables aging' })).toBeVisible();
+      await expect(
+        finance.getByRole('heading', { level: 1, name: 'Payables aging' }),
+      ).toBeVisible();
       // The Payments hub's own tabs, both ready once this unit ships.
-      await expect(finance.getByRole('link', { name: 'Due for payment', exact: true })).toBeVisible();
-      await expect(finance.getByRole('link', { name: 'Payables aging', exact: true })).toBeVisible();
+      await expect(
+        finance.getByRole('link', { name: 'Due for payment', exact: true }),
+      ).toBeVisible();
+      await expect(
+        finance.getByRole('link', { name: 'Payables aging', exact: true }),
+      ).toBeVisible();
       const row = finance
         .getByRole('table', { name: /Payables aging as of/ })
         .getByRole('row')
@@ -131,13 +137,17 @@ test('E1 finance sees the aging, builds a request from the due list and opens th
         .first();
       await row.getByRole('link', { name: VENDOR }).click();
       await expect(finance).toHaveURL(/\/payables\/vendors\/[0-9a-f-]{36}/);
-      await expect(finance.getByRole('heading', { level: 1, name: 'Vendor statement' })).toBeVisible();
+      await expect(
+        finance.getByRole('heading', { level: 1, name: 'Vendor statement' }),
+      ).toBeVisible();
       await expect(finance.getByText(billNumber).first()).toBeVisible();
     });
 
     await test.step('3: the due list filters by the vendor', async () => {
       await finance.goto('/payables/due');
-      await expect(finance.getByRole('heading', { level: 1, name: 'Due for payment' })).toBeVisible();
+      await expect(
+        finance.getByRole('heading', { level: 1, name: 'Due for payment' }),
+      ).toBeVisible();
       await chooseOption(selectByLabel(finance, 'Vendor'), { label: VENDOR });
       await finance.getByRole('button', { name: 'Show bills', exact: true }).click();
       await expect(finance.getByText(billNumber).first()).toBeVisible();

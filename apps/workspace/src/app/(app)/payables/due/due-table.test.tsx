@@ -74,12 +74,7 @@ const submitButton = (container: HTMLElement) =>
 
 const mount = async () => {
   mounted = await mountForm(
-    <DueTable
-      rows={rows}
-      bankAccounts={[ACCOUNT]}
-      mayRequest
-      idempotencyKey="key"
-    />,
+    <DueTable rows={rows} bankAccounts={[ACCOUNT]} mayRequest idempotencyKey="key" />,
   );
   return mounted.container;
 };

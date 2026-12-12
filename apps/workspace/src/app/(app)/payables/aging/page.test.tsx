@@ -46,9 +46,7 @@ const report = {
 };
 
 async function render(params: Record<string, string> = {}): Promise<string> {
-  return renderToStaticMarkup(
-    await PayablesAgingPage({ searchParams: Promise.resolve(params) }),
-  );
+  return renderToStaticMarkup(await PayablesAgingPage({ searchParams: Promise.resolve(params) }));
 }
 
 /** The live grants `/v1/me` reports, each at `all`. */

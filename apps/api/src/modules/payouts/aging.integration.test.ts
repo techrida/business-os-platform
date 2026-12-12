@@ -11,7 +11,12 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
-import { DEFAULT_ROLE_PERMISSIONS, type Permission, type RoleKey, type Scope } from '@bos/contracts';
+import {
+  DEFAULT_ROLE_PERMISSIONS,
+  type Permission,
+  type RoleKey,
+  type Scope,
+} from '@bos/contracts';
 import {
   createCompanyBankAccount,
   createCostCenter,
@@ -311,7 +316,8 @@ async function requestFor(
   amount: string,
   status = 'approved',
 ): Promise<string> {
-  const companyBank = (await createCompanyBankAccount(appPool, { ...A.scope, name: 'Operating' })).id;
+  const companyBank = (await createCompanyBankAccount(appPool, { ...A.scope, name: 'Operating' }))
+    .id;
   const requestId = randomUUID();
   await exec(
     A.scope,
@@ -613,7 +619,11 @@ describe('due', () => {
 describe('vendorStatement', () => {
   it('I15 the statement lists bills, payments and advances with balances', async () => {
     const vendorId = await vendor('Statement Co');
-    const billOne = await bill(vendorId, { amount: '1000.00', invoiceDate: day(-30), dueDate: day(-30) });
+    const billOne = await bill(vendorId, {
+      amount: '1000.00',
+      invoiceDate: day(-30),
+      dueDate: day(-30),
+    });
     await payoutItem(vendorId, '400.00', day(-10), billOne.itemId);
     await payoutItem(vendorId, '200.00', day(-5), null);
     const statements = await serviceFor(finance()).vendorStatement(vendorId, {
@@ -623,18 +633,18 @@ describe('vendorStatement', () => {
     expect(statements).toHaveLength(1);
     const [statement] = statements;
     expect(statement?.lines.map((line) => line.kind)).toEqual(['bill', 'payment', 'payment']);
-    expect(statement?.lines.map((line) => line.balance)).toEqual([
-      '1000.00',
-      '600.00',
-      '400.00',
-    ]);
+    expect(statement?.lines.map((line) => line.balance)).toEqual(['1000.00', '600.00', '400.00']);
     expect(statement?.advanceBalance).toBe('200.00');
     expect(statement?.closing).toBe('400.00');
   });
 
   it('I16 the statement opening balance covers what came before from', async () => {
     const vendorId = await vendor('Opening Co');
-    const billOne = await bill(vendorId, { amount: '1000.00', invoiceDate: day(-30), dueDate: day(-30) });
+    const billOne = await bill(vendorId, {
+      amount: '1000.00',
+      invoiceDate: day(-30),
+      dueDate: day(-30),
+    });
     await payoutItem(vendorId, '400.00', day(-10), billOne.itemId);
     await payoutItem(vendorId, '200.00', day(-5), null);
     const [statement] = await serviceFor(finance()).vendorStatement(vendorId, {
@@ -707,9 +717,7 @@ describe('module', () => {
       current: () => ({ scope: A.scope, actor: actorOf(principal.userId), principal }),
     });
     new PayablesAgingModule(reports).onModuleInit();
-    const item = reports
-      .list()
-      .find((entry) => entry.key === 'payables_aging');
+    const item = reports.list().find((entry) => entry.key === 'payables_aging');
     expect(item).toMatchObject({
       title: 'Payables aging',
       groupHeading: 'Finance',

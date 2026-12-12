@@ -53,8 +53,7 @@ export function DueTable({
   const chosen = rows.filter((row) => selected.has(row.openItemId));
   const problem = selectionProblem(chosen);
   const currency = chosen[0]?.currency;
-  const bankOptions =
-    currency === undefined ? [] : bankAccountOptions(bankAccounts, { currency });
+  const bankOptions = currency === undefined ? [] : bankAccountOptions(bankAccounts, { currency });
   const noAccount = currency !== undefined && bankOptions.length === 0;
   const errors = state.errors === undefined ? [] : Object.values(state.errors);
 
@@ -116,17 +115,11 @@ export function DueTable({
           {chosen[0] === undefined ? null : (
             <input type="hidden" name="vendorPartyId" value={chosen[0].vendor.id} />
           )}
-          {currency === undefined ? null : (
-            <input type="hidden" name="currency" value={currency} />
-          )}
+          {currency === undefined ? null : <input type="hidden" name="currency" value={currency} />}
           <input type="hidden" name="lineCount" value={chosen.length} />
           {chosen.map((row, index) => (
             <Fragment key={row.openItemId}>
-              <input
-                type="hidden"
-                name={`allocation:${index}:openItemId`}
-                value={row.openItemId}
-              />
+              <input type="hidden" name={`allocation:${index}:openItemId`} value={row.openItemId} />
               <input type="hidden" name={`allocation:${index}:amount`} value={row.payable} />
             </Fragment>
           ))}
@@ -146,10 +139,7 @@ export function DueTable({
               />
             )}
           </Field>
-          <Button
-            type="submit"
-            disabled={problem !== null || pending || fromBankAccountId === ''}
-          >
+          <Button type="submit" disabled={problem !== null || pending || fromBankAccountId === ''}>
             Create payment request
           </Button>
           {noAccount ? <p>No company bank account in this currency.</p> : null}

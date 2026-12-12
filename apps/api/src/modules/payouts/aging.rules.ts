@@ -10,7 +10,13 @@ import {
   type VendorStatementDto,
   type VendorStatementLineKind,
 } from '@bos/contracts';
-import { Dec, agingBucket, moneyToString, roundMoney, type AgingBucket as RuleBand } from '@bos/money-rules';
+import {
+  Dec,
+  agingBucket,
+  moneyToString,
+  roundMoney,
+  type AgingBucket as RuleBand,
+} from '@bos/money-rules';
 
 /** The five aging bands of this report. */
 export type PayableAgingBucket = keyof PayablesAgingBuckets;

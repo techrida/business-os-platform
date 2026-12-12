@@ -68,7 +68,13 @@ export default async function PayablesAgingPage({
   const numberSystemsRead = getNumberSystems();
 
   const hub = (children: ReactNode, actions?: ReactNode) => (
-    <HubLayout entryId="core.payments" title="Payables aging" activeHref={HERE} can={can} actions={actions}>
+    <HubLayout
+      entryId="core.payments"
+      title="Payables aging"
+      activeHref={HERE}
+      can={can}
+      actions={actions}
+    >
       {children}
     </HubLayout>
   );
@@ -152,8 +158,8 @@ export default async function PayablesAgingPage({
       </form>
       {report.rows.length === 0 ? (
         <EmptyState icon="banknote" title="Nothing is owed to vendors.">
-          Nothing was open on <time dateTime={report.asOf}>{when(report.asOf, 'date')}</time>. A bill
-          appears here once it is approved and not fully paid.
+          Nothing was open on <time dateTime={report.asOf}>{when(report.asOf, 'date')}</time>. A
+          bill appears here once it is approved and not fully paid.
         </EmptyState>
       ) : (
         <PayablesAgingTable report={report} numberSystems={numberSystems} />

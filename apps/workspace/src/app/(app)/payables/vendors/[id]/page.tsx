@@ -54,7 +54,10 @@ export default async function VendorStatementPage({
   const page = (children: ReactNode, actions?: ReactNode) => (
     <Page>
       <Breadcrumb
-        items={[{ label: 'Payables aging', href: '/payables/aging' }, { label: 'Vendor statement' }]}
+        items={[
+          { label: 'Payables aging', href: '/payables/aging' },
+          { label: 'Vendor statement' },
+        ]}
       />
       <PageHeader title="Vendor statement" actions={actions} />
       {children}

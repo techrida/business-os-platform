@@ -70,10 +70,7 @@ export class PayablesAgingController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() raw: unknown,
   ): Promise<VendorStatementDto[]> {
-    return this.aging.exportVendorStatement(
-      id,
-      parseOr400(VendorStatementQuerySchema, raw ?? {}),
-    );
+    return this.aging.exportVendorStatement(id, parseOr400(VendorStatementQuerySchema, raw ?? {}));
   }
 
   /** 200 with one statement per currency; 404 outside the entity or when the vendor has no account in it. */

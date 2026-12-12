@@ -1,10 +1,4 @@
-import {
-  CURRENCIES,
-  DEFAULT_ROWS,
-  ROWS_OPTIONS,
-  type Currency,
-  pageWindow,
-} from '@bos/contracts';
+import { CURRENCIES, DEFAULT_ROWS, ROWS_OPTIONS, type Currency, pageWindow } from '@bos/contracts';
 import type { Metadata } from 'next';
 import { randomUUID } from 'node:crypto';
 import type { ReactNode } from 'react';
@@ -79,9 +73,7 @@ export default async function DueForPaymentPage({
   const filters = {
     ...(list.single.dueFrom !== undefined ? { dueFrom: list.single.dueFrom } : {}),
     ...(list.single.dueTo !== undefined ? { dueTo: list.single.dueTo } : {}),
-    ...(list.single.currency !== undefined
-      ? { currency: list.single.currency as Currency }
-      : {}),
+    ...(list.single.currency !== undefined ? { currency: list.single.currency as Currency } : {}),
     ...(list.single.vendorId !== undefined ? { vendorId: list.single.vendorId } : {}),
     ...(list.single.projectId !== undefined ? { projectId: list.single.projectId } : {}),
   };
@@ -148,7 +140,9 @@ export default async function DueForPaymentPage({
     <>
       <form noValidate method="get" action={HERE} className={styles.filter}>
         <Field label="Due from (AD)">
-          {(control) => <DatePicker name="dueFrom" defaultValue={filters.dueFrom ?? ''} {...control} />}
+          {(control) => (
+            <DatePicker name="dueFrom" defaultValue={filters.dueFrom ?? ''} {...control} />
+          )}
         </Field>
         <Field label="Due to (AD)">
           {(control) => <DatePicker name="dueTo" defaultValue={filters.dueTo ?? ''} {...control} />}

@@ -71,7 +71,14 @@ describe('payablesAgingReport', () => {
   it('R2 a vendor with only an advance gets a row with empty buckets', () => {
     const report = payablesAgingReport(
       [],
-      [item({ sourceType: 'vendor_payment', amount: '250.00', amountNpr: '250.00', open: '250.00' })],
+      [
+        item({
+          sourceType: 'vendor_payment',
+          amount: '250.00',
+          amountNpr: '250.00',
+          open: '250.00',
+        }),
+      ],
       AS_OF,
     );
     expect(report.rows).toHaveLength(1);
@@ -172,7 +179,11 @@ describe('statementLineKind', () => {
       statementLineKind({ sourceType: 'vendor_debit_note', direction: 'debit', paymentType: null }),
     ).toBe('debit_note');
     expect(
-      statementLineKind({ sourceType: 'vendor_payment', direction: 'debit', paymentType: 'advance' }),
+      statementLineKind({
+        sourceType: 'vendor_payment',
+        direction: 'debit',
+        paymentType: 'advance',
+      }),
     ).toBe('advance');
     expect(
       statementLineKind({

@@ -56,9 +56,7 @@ const dueRow = {
 };
 
 async function render(params: Record<string, string> = {}): Promise<string> {
-  return renderToStaticMarkup(
-    await DueForPaymentPage({ searchParams: Promise.resolve(params) }),
-  );
+  return renderToStaticMarkup(await DueForPaymentPage({ searchParams: Promise.resolve(params) }));
 }
 
 const liveGrants = (...permissions: string[]) => ({
