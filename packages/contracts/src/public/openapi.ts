@@ -56,7 +56,8 @@ const ERROR_DESCRIPTIONS = {
   '400': 'The request is not valid: a field, the body or a required header.',
   '401': 'No access token, or the token is not valid.',
   '403': 'The API client may not do this, or it was revoked or has expired.',
-  '409': 'A request with this Idempotency-Key, or with the same externalRef, is still being recorded. Retry later.',
+  '409':
+    'A request with this Idempotency-Key, or with the same externalRef, is still being recorded. Retry later.',
   '422': 'This Idempotency-Key was already used with a different body.',
   '429': 'Too many requests for this API client. Wait the number of seconds in Retry-After.',
 } as const;
@@ -108,11 +109,7 @@ export function buildOpenApiDocument(
   }
 
   const sorted = [...routes].sort((a, b) =>
-    a.path < b.path
-      ? -1
-      : a.path > b.path
-        ? 1
-        : METHOD_ORDER[a.method] - METHOD_ORDER[b.method],
+    a.path < b.path ? -1 : a.path > b.path ? 1 : METHOD_ORDER[a.method] - METHOD_ORDER[b.method],
   );
 
   const paths: OpenApiDocument['paths'] = {};
@@ -155,8 +152,7 @@ export function buildOpenApiDocument(
     let deprecated: true | undefined;
     if (route.deprecatedSince !== null) {
       const until = new Date(
-        Date.parse(`${route.deprecatedSince}T00:00:00Z`) +
-          PUBLIC_API_DEPRECATION_DAYS * 86_400_000,
+        Date.parse(`${route.deprecatedSince}T00:00:00Z`) + PUBLIC_API_DEPRECATION_DAYS * 86_400_000,
       )
         .toISOString()
         .slice(0, 10);

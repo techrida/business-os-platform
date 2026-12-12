@@ -70,10 +70,7 @@ describe('findPublicApiGaps', () => {
     const moduleRef = await moduleWith(ThingsController);
     try {
       expect(
-        findPublicApiGaps(moduleRef, [
-          row,
-          { ...row, method: 'GET', path: '/v1/public/missing' },
-        ]),
+        findPublicApiGaps(moduleRef, [row, { ...row, method: 'GET', path: '/v1/public/missing' }]),
       ).toEqual([
         'GET /v1/public/missing: in PUBLIC_API_ROUTES but no route marked @PublicApi() answers it',
       ]);

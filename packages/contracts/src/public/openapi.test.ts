@@ -174,9 +174,7 @@ describe('buildOpenApiDocument', () => {
     expect(() => buildOpenApiDocument([{ ...post, deprecatedSince: '2027-13-01' }])).toThrow(
       'openapi: route POST /v1/public/things has an invalid deprecatedSince 2027-13-01',
     );
-    expect(() =>
-      buildOpenApiDocument([{ ...post, request: z.object({ n: z.bigint() }) }]),
-    ).toThrow(
+    expect(() => buildOpenApiDocument([{ ...post, request: z.object({ n: z.bigint() }) }])).toThrow(
       /^openapi: route POST \/v1\/public\/things has a schema JSON Schema cannot describe: /,
     );
   });
