@@ -264,6 +264,7 @@ async function payoutItem(
   });
 }
 
+let poSeq = 0;
 /** A project and a purchase order of `vendorId` on it. Returns the id of each. */
 async function projectWithPo(
   vendorId: string,
@@ -287,13 +288,14 @@ async function projectWithPo(
                 ${U.proc}, ${costCenterId}, 'Laptops', ${day(30)}, 'IT-2083', ${projectId}, 'NPR')`,
   );
   const purchaseOrderId = randomUUID();
+  poSeq += 1;
   await exec(
     A.scope,
     sql`INSERT INTO app.purchase_orders (id, tenant_id, organization_id, number, number_seq, fiscal_year,
           purchase_request_id, vendor_id, currency, payment_terms_days, approved_total, fx_rate,
           approved_total_npr, approved_band, created_by)
         VALUES (${purchaseOrderId}, ${A.scope.tenantId}, ${A.scope.organizationId},
-                ${`PO-${purchaseOrderId.slice(0, 6)}`}, 1, '2083/84', ${prId}, ${vendorId}, 'NPR', 30,
+                ${`PO-${poSeq}`}, ${poSeq}, '2083/84', ${prId}, ${vendorId}, 'NPR', 30,
                 '1000.00', 1, '1000.00', 'base', ${U.proc})`,
   );
   return { projectId, purchaseOrderId };
@@ -328,6 +330,9 @@ async function requestFor(
 
 const agingOf = (principal: Principal, query: Record<string, unknown> = {}) =>
   serviceFor(principal).aging({ ...query });
+/** The due list with the page defaults a caller would send. */
+const dueOf = (principal: Principal, query: Record<string, unknown> = {}) =>
+  serviceFor(principal).due({ limit: 100, offset: 0, ...query });
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
@@ -514,7 +519,7 @@ describe('due', () => {
     await bill(vendorId, { amount: '100.00', dueDate: day(-40) });
     const inside = await bill(vendorId, { amount: '200.00', dueDate: day(-10) });
     await bill(vendorId, { amount: '300.00', dueDate: day(10) });
-    const { rows, total } = await serviceFor(finance()).due({
+    const { rows, total } = await dueOf(finance(), {
       dueFrom: day(-20),
       dueTo: day(0),
     });
@@ -528,7 +533,7 @@ describe('due', () => {
     const vendorId = await vendor('Due Currency Co');
     await bill(vendorId, { amount: '100.00', dueDate: day(-5) });
     const inr = await bill(vendorId, { amount: '100.00', currency: 'INR', dueDate: day(-5) });
-    const { rows } = await serviceFor(finance()).due({ currency: 'INR' });
+    const { rows } = await dueOf(finance(), { currency: 'INR' });
     expect(rows.every((row) => row.currency === 'INR')).toBe(true);
     expect(rows.map((row) => row.openItemId)).toContain(inr.itemId);
   });
@@ -538,7 +543,7 @@ describe('due', () => {
     const two = await vendor('Due Vendor Two');
     const first = await bill(one, { amount: '100.00', dueDate: day(-5) });
     await bill(two, { amount: '100.00', dueDate: day(-5) });
-    const { rows } = await serviceFor(finance()).due({ vendorId: one });
+    const { rows } = await dueOf(finance(), { vendorId: one });
     expect(rows.map((row) => row.openItemId)).toEqual([first.itemId]);
     expect(rows[0]?.vendor.name).toBe('Due Vendor One');
   });
@@ -552,7 +557,7 @@ describe('due', () => {
       purchaseOrderId,
     });
     await bill(vendorId, { amount: '100.00', dueDate: day(-5) });
-    const { rows } = await serviceFor(finance()).due({ projectId });
+    const { rows } = await dueOf(finance(), { projectId });
     expect(rows.map((row) => row.openItemId)).toEqual([onProject.itemId]);
     expect(rows[0]?.projectId).toBe(projectId);
   });
@@ -562,7 +567,7 @@ describe('due', () => {
     const vendorBankId = await bank(vendorId);
     const billOne = await bill(vendorId, { amount: '1000.00', dueDate: day(-5) });
     await requestFor(vendorId, vendorBankId, billOne.itemId, '300.00');
-    const { rows } = await serviceFor(finance()).due({ vendorId });
+    const { rows } = await dueOf(finance(), { vendorId });
     const row = rows.find((r) => r.openItemId === billOne.itemId);
     expect(row?.outstanding).toBe('1000.00');
     expect(row?.requested).toBe('300.00');
@@ -576,7 +581,7 @@ describe('due', () => {
       'accountant',
       new Map<Permission, Scope>([['ar.read', 'all']]),
     );
-    const { status } = await errorOf(serviceFor(noPayables).due({}));
+    const { status } = await errorOf(dueOf(noPayables));
     expect(status).toBe(403);
 
     const vendorWithBank = await vendor('Banked Vendor Co');
@@ -594,7 +599,7 @@ describe('due', () => {
         ['payables.bill.read', 'all'],
       ]),
     );
-    const { rows } = await serviceFor(requester).due({});
+    const { rows } = await dueOf(requester);
     const banked = rows.find((r) => r.openItemId === bankedBill.itemId);
     const held = rows.find((r) => r.openItemId === heldBill.itemId);
     expect(banked?.onHold).toBe(false);
