@@ -384,7 +384,7 @@ test('record mode writes evidence through the direct reporter and never builds a
     assert.match(config, /const evidenceReporter: \[string, \{ outputDir: string \}\]/, file);
     assert.match(
       config,
-      /record\s*\?\s*\[evidenceReporter, p7SkipGuard\]\s*:\s*\[\['list'\], p7SkipGuard\]/,
+      /record\s*\?\s*\[p7SkipGuard, evidenceReporter\]\s*:\s*\[\['list'\], p7SkipGuard\]/,
       file,
     );
     assert.match(config, /const p7SkipGuard: \[string\] =/, file);

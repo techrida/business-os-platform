@@ -4,8 +4,9 @@
 // opaque test ids and durations. These tests cover the collector's fail-safe behavior and drive the real installed
 // Playwright runner with a temporary config/spec (no browser fixture) under a path with spaces.
 //
-// Fail-before proof against the previous module (no reporter export, so the boundary test is red):
-//   git show HEAD:.github/qa/qa-report-evidence.mjs > /tmp/qa-report-evidence-old.mjs
+// Fail-before proof against the module before the reporter boundary export, pinned at commit 36e89d6eb
+// (no reporter export, so the boundary test is red):
+//   git show 36e89d6eb:.github/qa/qa-report-evidence.mjs > /tmp/qa-report-evidence-old.mjs
 //   QA_EVIDENCE_MODULE=/tmp/qa-report-evidence-old.mjs node --test --test-name-pattern='real Playwright reporter' tools/qa-report-evidence.test.mjs
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -384,16 +385,26 @@ try {
 const boundarySkip = playwrightCli
   ? false
   : 'the workspace Playwright runner is not installed; run pnpm install --frozen-lockfile';
+const skipGuard = path.join(repoRoot, '.github/qa/p7-skip-guard.mjs');
 
-function boundaryFixture() {
+/**
+ * A synthetic Playwright project under apps/workspace, so the installed `@playwright/test` resolves. With `p7` the
+ * spec sits under `e2e/p7/` for the skip-guard composition; the default fixture holds the reporter's privacy cases.
+ */
+function boundaryFixture({ p7 = false } = {}) {
   const parent = path.join(repoRoot, 'apps/workspace/.dev');
   mkdirSync(parent, { recursive: true });
   const root = mkdtempSync(path.join(parent, 'qa evidence '));
-  const specs = path.join(root, 'specs');
+  const specs = p7 ? path.join(root, 'e2e/p7') : path.join(root, 'specs');
   mkdirSync(specs, { recursive: true });
   writeFileSync(
-    path.join(specs, 'synthetic.spec.mjs'),
-    `import { test, expect } from '@playwright/test';
+    path.join(specs, p7 ? `ordering-${MARKER.path}.spec.mjs` : 'synthetic.spec.mjs'),
+    p7
+      ? `import { test } from '@playwright/test';
+
+test.skip('a P7 check ${MARKER.title}', () => {});
+`
+      : `import { test, expect } from '@playwright/test';
 
 test('a sale is listed ${MARKER.title}', async ({}, testInfo) => {
   testInfo.annotations.push({ type: 'redirect', description: 'https://auth.localhost/ui/v2/login?code=${MARKER.annotation}' });
@@ -425,26 +436,34 @@ test.skip('a skipped check ${MARKER.step}', async () => {});
   return { root, inputDir, specs };
 }
 
-function writeBoundaryConfig(root, { globalSetup = false } = {}) {
+function writeBoundaryConfig(
+  root,
+  { globalSetup = false, guard = false, testDir = './specs' } = {},
+) {
   const config = path.join(root, 'playwright.config.mjs');
+  const evidence = `[${JSON.stringify(cliModule)}, { outputDir: ${JSON.stringify(path.join(root, '.dev', 'qa-report-inputs'))} }]`;
+  // Guard first, exactly as both app configs record: Playwright hands each reporter the previous `onEnd` status.
+  const reporter = guard ? `[[${JSON.stringify(skipGuard)}], ${evidence}]` : `[${evidence}]`;
   writeFileSync(
     config,
     `export default {
-  testDir: './specs',
+  testDir: ${JSON.stringify(testDir)},
   fullyParallel: false,
   workers: 1,
   ${globalSetup ? "globalSetup: './global-setup.mjs'," : ''}
-  reporter: [[${JSON.stringify(cliModule)}, { outputDir: ${JSON.stringify(path.join(root, '.dev', 'qa-report-inputs'))} }]],
+  reporter: ${reporter},
 };
 `,
   );
   return config;
 }
 
-function runBoundary(root, config, args = [], { ci = true } = {}) {
+function runBoundary(root, config, args = [], { ci = true, record = false } = {}) {
   const env = { ...process.env };
   if (ci) env.CI = '1';
   else delete env.CI;
+  if (record) env.BOS_E2E_RECORD = '1';
+  else delete env.BOS_E2E_RECORD;
   return spawnSync(process.execPath, [playwrightCli, 'test', '--config', config, ...args], {
     cwd: root,
     encoding: 'utf8',
@@ -532,6 +551,20 @@ test(
               results: [{ status: undefined, duration: 2, attachments: [] }],
               outcome: () => 'unexpected',
             },
+            // A timed-out result without an error object is a timeout, not a clean `none`.
+            {
+              id: 'timedout-no-error',
+              repeatEachIndex: 0,
+              results: [{ status: 'timedOut', duration: 4, attachments: [] }],
+              outcome: () => 'unexpected',
+            },
+            // A failed result without error details is still a failure, never a clean `none`.
+            {
+              id: 'failed-no-error',
+              repeatEachIndex: 0,
+              results: [{ status: 'failed', duration: 6, attachments: [] }],
+              outcome: () => 'unexpected',
+            },
           ],
         },
       );
@@ -541,11 +574,15 @@ test(
         lane: 'specs-1',
         outDir: path.join(syntheticRoot, 'out'),
       });
-      assert.equal(synthetic.counts.failed, 1);
+      assert.equal(synthetic.counts.failed, 3);
       assert.equal(synthetic.counts.missingResults, 0);
-      assert.equal(synthetic.runs[0].tests[0].outcome, 'unexpected');
-      assert.equal(synthetic.runs[0].tests[0].status, 'missing');
-      assert.equal(synthetic.runs[0].tests[0].errorCategory, 'unknown');
+      const byStatus = new Map(synthetic.runs[0].tests.map((entry) => [entry.status, entry]));
+      assert.equal(byStatus.get('missing').outcome, 'unexpected');
+      assert.equal(byStatus.get('missing').errorCategory, 'unknown');
+      assert.equal(byStatus.get('timedOut').outcome, 'unexpected');
+      assert.equal(byStatus.get('timedOut').errorCategory, 'timeout');
+      assert.equal(byStatus.get('failed').outcome, 'unexpected');
+      assert.equal(byStatus.get('failed').errorCategory, 'unknown');
       rmSync(syntheticRoot, { recursive: true, force: true });
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -577,3 +614,69 @@ test(
     }
   },
 );
+
+test(
+  'the installed runner records a failed run for a skipped P7 test with the skip guard first',
+  { skip: boundarySkip },
+  () => {
+    // Both app configs record exactly this composition: the skip guard, then the evidence reporter, with
+    // BOS_E2E_RECORD=1 so the guard withholds the title-bearing problem line.
+    const { root } = boundaryFixture({ p7: true });
+    const config = writeBoundaryConfig(root, { guard: true, testDir: './e2e' });
+    try {
+      const run = runBoundary(root, config, [], { record: true });
+      // A skipped P7 test fails the run because the guard returns `failed`.
+      assert.equal(run.status, 1, run.stderr || run.stdout);
+      assertNoMarkers(`${run.stdout}${run.stderr}`, 'the P7 skip guard run output');
+      const out = path.join(root, 'out');
+      const collected = collectBoundary(root, out);
+      assert.equal(collected.status, 0, collected.stderr || collected.stdout);
+      const raw = readBundle(out);
+      assertNoMarkers(`${collected.stdout}${collected.stderr}${raw}`, 'the collector output');
+      const summary = JSON.parse(readFileSync(path.join(out, 'summary.json'), 'utf8'));
+      assert.equal(summary.evidence, 'present');
+      assert.equal(summary.counts.runs, 1);
+      assert.equal(summary.counts.tests, 1);
+      assert.equal(summary.counts.skipped, 1);
+      // Guard first: Playwright propagates the guard's `failed` onEnd status to the evidence reporter, so the
+      // recorded run is failed. With the reverse order the process still exits 1 but the summary says `passed`.
+      assert.equal(summary.runs[0].status, 'failed');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
+
+test('the collector refuses an existing output path and never deletes a caller’s files', () => {
+  // The old collector removed `outDir` before validating input and again in the CLI catch, so a caller-selected
+  // folder lost unrelated files. Both a valid and a malformed run must now leave a pre-existing destination intact.
+  for (const malformed of [false, true]) {
+    const label = malformed ? 'malformed input' : 'valid input';
+    const root = makeRoot();
+    if (malformed) {
+      const dir = path.join(root, '.dev/qa-report-inputs');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(path.join(dir, `${randomUUID()}.json`), `{ ${MARKER.error}`);
+    } else {
+      writeInput(root, runRecord());
+    }
+    const out = path.join(root, 'existing-out');
+    mkdirSync(out);
+    const sentinel = path.join(out, 'keep-me.txt');
+    writeFileSync(sentinel, `sentinel ${MARKER.title}`);
+    const result = runCli(root, out);
+    assert.equal(result.status, 1, `${label}: the collector must refuse the destination`);
+    const text = `${result.stdout}${result.stderr}`;
+    assert.match(
+      text,
+      /QA evidence (input is invalid|could not be published)/,
+      `${label}: one fixed message`,
+    );
+    assertNoMarkers(text, `${label} output`);
+    assert.ok(!text.includes(root), `${label}: the fixed message does not echo the workspace path`);
+    // The destination and its file survive, and nothing was published into it.
+    assert.deepEqual(readdirSync(out).sort(), ['keep-me.txt'], label);
+    assert.equal(readFileSync(sentinel, 'utf8'), `sentinel ${MARKER.title}`, label);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
