@@ -112,12 +112,14 @@ describe('integrations client', () => {
       .mockResolvedValueOnce(
         new Response(JSON.stringify({ ok: true, error: null, status: 'active' })),
       )
-      .mockResolvedValueOnce(new Response(JSON.stringify(conn({ status: 'disabled', version: 3 }))));
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(conn({ status: 'disabled', version: 3 }))),
+      );
 
     expect(await testConnection(session, CID)).toEqual({ ok: true, error: null, status: 'active' });
-    expect(
-      await updateConnection(session, CID, { version: 2, status: 'disabled' }, KEY),
-    ).toEqual(conn({ status: 'disabled', version: 3 }));
+    expect(await updateConnection(session, CID, { version: 2, status: 'disabled' }, KEY)).toEqual(
+      conn({ status: 'disabled', version: 3 }),
+    );
 
     const [, testPath, testInit] = vi.mocked(apiFetch).mock.calls[0]!;
     expect(testPath).toBe('/v1/integrations/connections/' + CID + '/test');
@@ -152,7 +154,9 @@ describe('integrations client', () => {
 
   it('retries a call with the key, and fails with 502 on a drifting row', async () => {
     vi.mocked(apiFetch)
-      .mockResolvedValueOnce(new Response(JSON.stringify(callRow({ status: 'queued', error: null }))))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(callRow({ status: 'queued', error: null }))),
+      )
       .mockResolvedValueOnce(new Response(JSON.stringify({ id: LID })));
 
     expect(await retryCall(session, LID, KEY)).toEqual(callRow({ status: 'queued', error: null }));
