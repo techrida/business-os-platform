@@ -37,6 +37,11 @@ const SITES: { file: string; hint: RegExp; what: string }[] = [
     hint: /label="New quotation deadline"\s+hint="[^"]+"\s+help="[^"]+"\s+error=/,
     what: 'procurement decision form: new deadline',
   },
+  {
+    file: 'imports/[kind]/page.tsx',
+    hint: /label="CSV file"\s+hint=\{LIMITS_TEXT\}\s+help=\{LIMITS_TEXT\}\s+error=/,
+    what: 'CSV import file limits',
+  },
 ];
 
 it.each(SITES)(

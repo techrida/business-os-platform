@@ -1,0 +1,11 @@
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.rows a {
+  display: flex;
+  justify-content: space-between;
+}

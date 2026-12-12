@@ -1,7 +1,15 @@
 // Run: node --test tools/qa-spec-counts.test.mjs
 // A mistyped spec filter makes both Playwright steps pass with no tests (--pass-with-no-tests). The check must fail then.
 import assert from 'node:assert/strict';
-import { partition, matrix, readSpecSeconds } from './qa-shards.mjs';
+import {
+  partition,
+  matrix,
+  readSpecSeconds,
+  smokeMatrix,
+  smokeRuns,
+  SMOKE_JOBS,
+} from './qa-shards.mjs';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -328,4 +336,108 @@ test('a spec under e2e/p7 is spread over the shards, not pinned to shard 1', () 
   ]);
   assert.deepEqual(buckets[0].files, ['e2e/p5-a.spec.ts']);
   assert.deepEqual(buckets[1].files, ['e2e/p7/platform/a.spec.ts']);
+});
+
+test('the other-browser smoke runs only when QA_SMOKE is exactly 1', () => {
+  assert.equal(smokeRuns({ QA_SMOKE: '1' }), true);
+  for (const env of [{ QA_SMOKE: '0' }, {}, { QA_SMOKE: 'true' }, { QA_SMOKE: '' }])
+    assert.equal(smokeRuns(env), false, JSON.stringify(env));
+});
+
+test('the blocking matrix never adds smoke jobs; the smoke matrix is chosen only when asked and only with workspace specs', () => {
+  const selected = { include: [{ ws: true, portal: true, mode: 'specs' }] };
+  const regular = matrix(selected, 3);
+  assert.equal(regular.include.length, 3);
+  assert.ok(regular.include.every((job) => job.mode !== 'smoke'));
+  assert.equal(smokeMatrix(selected, { smoke: false }), null);
+  assert.equal(smokeMatrix(selected), null);
+  const smoke = smokeMatrix(selected, { smoke: true });
+  assert.deepEqual(smoke.include, SMOKE_JOBS);
+  for (const [i, job] of SMOKE_JOBS.entries()) assert.notStrictEqual(smoke.include[i], job);
+  const quarantined = { mode: 'quarantined', id: 'q', ws: true, portal: false };
+  assert.deepEqual(matrix({ include: [...selected.include, quarantined] }, 3).include, [
+    ...regular.include,
+    quarantined,
+  ]);
+  const portalOnly = { include: [{ ws: false, portal: true, mode: 'specs' }] };
+  assert.strictEqual(matrix(portalOnly, 3), portalOnly);
+  assert.equal(smokeMatrix(portalOnly, { smoke: true }), null);
+  assert.equal(
+    smokeMatrix({ include: [{ ws: true, mode: 'quarantined' }] }, { smoke: true }),
+    null,
+  );
+});
+
+/** Runs the real `--matrix` CLI in a synthetic checkout: its outputs are what the workflow reads. */
+function matrixCli(t, { selected, smoke = false, shards = 3 }) {
+  const root = mkdtempSync(join(tmpdir(), 'qa-matrix-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, '.github/qa'), { recursive: true });
+  writeFileSync(join(root, '.github/qa/spec-seconds.json'), '{}');
+  const outputFile = join(root, 'github-output');
+  const stdout = execFileSync(
+    process.execPath,
+    [fileURLToPath(new URL('./qa-shards.mjs', import.meta.url)), '--matrix'],
+    {
+      cwd: root,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        QA_SHARDS: String(shards),
+        SELECTED: JSON.stringify(selected),
+        QA_SMOKE: smoke ? '1' : '0',
+        GITHUB_OUTPUT: outputFile,
+      },
+    },
+  );
+  const outputs = Object.fromEntries(
+    readFileSync(outputFile, 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => {
+        const at = line.indexOf('=');
+        return [line.slice(0, at), line.slice(at + 1)];
+      }),
+  );
+  return {
+    stdout,
+    smoke: outputs.smoke,
+    matrix: JSON.parse(outputs.matrix),
+    smokeMatrix: JSON.parse(outputs['smoke-matrix']),
+  };
+}
+
+test('the matrix CLI writes the blocking matrix without smoke and a separate smoke matrix', (t) => {
+  const selected = {
+    include: [
+      { ws: true, portal: true, mode: 'specs' },
+      { mode: 'quarantined', id: 'q', ws: true, portal: false },
+    ],
+  };
+  const off = matrixCli(t, { selected });
+  assert.equal(off.smoke, 'false');
+  assert.match(off.stdout, /Other-browser smoke: not on this run/);
+  assert.equal(off.matrix.include.filter((job) => job.mode === 'smoke').length, 0);
+  assert.equal(off.matrix.include.at(-1).mode, 'quarantined');
+  assert.deepEqual(off.smokeMatrix, { include: [] });
+
+  const on = matrixCli(t, { selected, smoke: true });
+  assert.equal(on.smoke, 'true');
+  assert.match(on.stdout, /Other-browser smoke: firefox and webkit jobs added/);
+  assert.equal(on.matrix.include.filter((job) => job.mode === 'smoke').length, 0);
+  assert.deepEqual(
+    on.matrix.include.slice(0, 3).map((job) => job.mode),
+    ['specs', 'specs', 'specs'],
+  );
+  assert.equal(on.matrix.include.at(-1).mode, 'quarantined');
+  assert.deepEqual(on.smokeMatrix.include, SMOKE_JOBS);
+});
+
+test('the matrix CLI asks for no smoke on a portal-only selection', (t) => {
+  const portalOnly = { include: [{ ws: false, portal: true, mode: 'specs' }] };
+  const result = matrixCli(t, { selected: portalOnly, smoke: true });
+  assert.equal(result.smoke, 'false');
+  assert.deepEqual(result.matrix, portalOnly);
+  assert.deepEqual(result.smokeMatrix, { include: [] });
+  assert.match(result.stdout, /no workspace specs/);
 });
