@@ -1,6 +1,7 @@
 import type { ReportResult } from '@bos/contracts';
 
 import { ReportSection } from './report-section';
+import { ExportCsvButton } from './export-csv-button';
 
 /** Open deals by stage or by owner. */
 export function PipelineSection({
@@ -8,11 +9,13 @@ export function PipelineSection({
   problem,
   by,
   hrefFor,
+  exportHref,
 }: {
   result: ReportResult | null;
   problem: string | null;
   by: 'stage' | 'owner';
   hrefFor: (by: 'stage' | 'owner') => string;
+  exportHref?: string | null;
 }) {
   return (
     <ReportSection
@@ -24,6 +27,7 @@ export function PipelineSection({
         { label: 'By stage', href: hrefFor('stage'), current: by === 'stage' },
         { label: 'By owner', href: hrefFor('owner'), current: by === 'owner' },
       ]}
+      actions={exportHref ? <ExportCsvButton href={exportHref} /> : undefined}
     />
   );
 }

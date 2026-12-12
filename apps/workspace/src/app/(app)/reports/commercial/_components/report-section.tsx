@@ -1,5 +1,6 @@
 import type { ReportResult } from '@bos/contracts';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 
 import { ChartCard } from '@/components/charts';
 import { Alert } from '@/components/ui/alert';
@@ -21,24 +22,30 @@ export function ReportSection({
   problem,
   toggles,
   xLabel,
+  actions,
 }: {
   title: string;
   result: ReportResult | null;
   problem: string | null;
   toggles: readonly SectionToggle[];
   xLabel: string;
+  /** Extra controls after the grouping links, such as the section's CSV export. */
+  actions?: ReactNode;
 }) {
-  const actions = (
-    <nav aria-label={`${title} view`} className={styles.toggles}>
-      {toggles.map((t) => (
-        <Link key={t.label} href={t.href} aria-current={t.current ? 'true' : undefined}>
-          {t.label}
-        </Link>
-      ))}
-    </nav>
+  const toolbar = (
+    <>
+      <nav aria-label={`${title} view`} className={styles.toggles}>
+        {toggles.map((t) => (
+          <Link key={t.label} href={t.href} aria-current={t.current ? 'true' : undefined}>
+            {t.label}
+          </Link>
+        ))}
+      </nav>
+      {actions}
+    </>
   );
   return (
-    <ChartCard title={title} definition={result?.definition ?? ''} actions={actions}>
+    <ChartCard title={title} definition={result?.definition ?? ''} actions={toolbar}>
       {problem !== null || result === null ? (
         <Alert tone="error" role="alert" title={`${title} could not be loaded`}>
           {problem ?? ''}

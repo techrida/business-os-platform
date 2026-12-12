@@ -77,6 +77,49 @@ function pipeline(): ReportResult {
   };
 }
 
+function approvalAging(): ReportResult {
+  return {
+    key: 'approval_aging',
+    title: 'Approvals waiting',
+    definition: 'Approval requests still waiting for a decision.',
+    columns: [
+      { key: 'document', label: 'Document', kind: 'text' },
+      { key: 'amountNpr', label: 'Amount (NPR)', kind: 'money' },
+    ],
+    rows: [{ document: 'MEMO-1', amountNpr: '100.00', currency: 'NPR' }],
+    series: [
+      {
+        key: 'count',
+        label: 'Requests',
+        currency: null,
+        points: [{ x: 'Under 24 hours', y: '1', href: null }],
+      },
+    ],
+    rowCount: 1,
+  };
+}
+
+function expiring(): ReportResult {
+  return {
+    key: 'quotations_expiring',
+    title: 'Quotations expiring',
+    definition: 'Approved or sent quotations whose validity ends soon.',
+    columns: [
+      { key: 'number', label: 'Quotation', kind: 'text' },
+      { key: 'total', label: 'Total', kind: 'money' },
+    ],
+    rows: [{ number: 'QT-1', total: '100.00', currency: 'NPR' }],
+    series: [
+      {
+        key: 'count',
+        label: 'Quotations',
+        currency: null,
+        points: [{ x: 'Next 7 days', y: '1', href: null }],
+      },
+    ],
+    rowCount: 1,
+  };
+}
 async function render(params: Record<string, string>): Promise<string> {
   return renderToStaticMarkup(
     await CommercialDashboardPage({ searchParams: Promise.resolve(params) }),
@@ -89,9 +132,12 @@ beforeEach(() => {
   mocks.getGrants.mockResolvedValue(new Map([['reports.commercial.read', 'all']]));
   mocks.ownerFilterNames.mockResolvedValue(new Map([[OWNER, 'Rich Moneyworth']]));
   mocks.loadEnabledCurrencies.mockResolvedValue(['NPR', 'USD']);
-  mocks.getReport.mockImplementation((_session: unknown, key: string) =>
-    Promise.resolve(key === 'pipeline' ? pipeline() : quotations()),
-  );
+  mocks.getReport.mockImplementation((_session: unknown, key: string) => {
+    if (key === 'pipeline') return Promise.resolve(pipeline());
+    if (key === 'approval_aging') return Promise.resolve(approvalAging());
+    if (key === 'quotations_expiring') return Promise.resolve(expiring());
+    return Promise.resolve(quotations());
+  });
 });
 
 describe('commercial dashboard', () => {
@@ -107,7 +153,7 @@ describe('commercial dashboard', () => {
         ['quotations', { owner: OWNER, groupBy: 'status' }],
       ]),
     );
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(4);
   });
 
   it('one failed section does not hide the other', async () => {
@@ -125,5 +171,37 @@ describe('commercial dashboard', () => {
     expect(pipelinePart).toContain('Pipeline could not be loaded');
     expect(quotationsPart).not.toContain('role="alert"');
     expect(quotationsPart).toMatch(/<table[\s\S]*Sent[\s\S]*<\/table>/);
+  });
+
+  it('asks for the four sections with their filters', async () => {
+    const html = await render({ owner: OWNER, expiringWithin: 'd7' });
+    const calls = mocks.getReport.mock.calls.map(([, key, filters]): [string, unknown] => {
+      const value: unknown = filters;
+      return [String(key), value];
+    });
+    expect(calls).toEqual(
+      expect.arrayContaining([
+        ['approval_aging', { owner: OWNER }],
+        ['quotations_expiring', { owner: OWNER, groupBy: 'd7' }],
+      ]),
+    );
+    expect(html).toContain('>Approvals waiting</h2>');
+    expect(html).toContain('>Quotations expiring</h2>');
+  });
+
+  it('Export CSV shows only for holders of reports.export', async () => {
+    mocks.getGrants.mockResolvedValue(
+      new Map([
+        ['reports.commercial.read', 'all'],
+        ['reports.export', 'all'],
+      ]),
+    );
+    let html = await render({});
+    expect(html.match(/Export CSV/g) ?? []).toHaveLength(4);
+    expect(html).toContain('href="/reports/export/approval_aging"');
+
+    mocks.getGrants.mockResolvedValue(new Map([['reports.commercial.read', 'all']]));
+    html = await render({});
+    expect(html).not.toContain('Export CSV');
   });
 });
