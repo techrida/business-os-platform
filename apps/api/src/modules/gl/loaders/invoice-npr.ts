@@ -2,6 +2,8 @@
 // The VAT bucket uses the sales VAT register's exact bucket order, so the journal's VAT equals the register to the paisa.
 import { Dec } from '@bos/money-rules';
 
+import { allocateNprBuckets } from '../../invoices/invoice-vat-npr-allocation';
+
 export interface InvoiceAmountsInput {
   taxable: string; // invoices.taxable_vat_amount
   vat: string; // invoices.tax_amount
@@ -22,6 +24,27 @@ export interface InvoiceAmounts {
 }
 
 export function invoiceComponentAmounts(input: InvoiceAmountsInput): InvoiceAmounts {
-  void input;
-  throw new Error('not implemented');
+  const taxable = new Dec(input.taxable);
+  const vat = new Dec(input.vat);
+  const exempt = new Dec(input.exempt);
+  const zeroRated = new Dec(input.zeroRated);
+  const rate = new Dec(input.fxRate);
+  const amountNpr = new Dec(input.amountNpr);
+
+  const headerNet = taxable.plus(exempt).plus(zeroRated);
+  const goodsNet = new Dec(input.goodsNet);
+  const servicesNet = headerNet.minus(goodsNet);
+  if (servicesNet.isNegative()) {
+    throw new RangeError('invoice lines marked goods exceed the document net');
+  }
+
+  const vatBuckets = allocateNprBuckets([taxable, vat, exempt, zeroRated], rate, amountNpr);
+  const vatNpr = vatBuckets[1]!;
+  const netNpr = amountNpr.minus(vatNpr);
+
+  const netBuckets = allocateNprBuckets([goodsNet, servicesNet], rate, netNpr);
+  const goodsNpr = netBuckets[0]!;
+  const servicesNpr = netBuckets[1]!;
+
+  return { goodsNet, servicesNet, vat, goodsNpr, servicesNpr, vatNpr };
 }
