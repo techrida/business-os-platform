@@ -25,6 +25,7 @@ import { IntegrationsWorkerModule } from './platform/integrations/integrations.w
 import { DocumentsWorkerModule } from './platform/documents/documents.worker.module';
 import { AlertsWorkerModule } from './platform/alerts/alerts.worker.module';
 import { NotifyWorkerModule } from './platform/notify/notify.worker.module';
+import { WebhooksWorkerModule } from './platform/webhooks/webhooks.worker.module';
 import { ObsModule } from './platform/obs/obs.module';
 import { QueueModule } from './platform/queue/queue.module';
 import { MaintenanceWorkerModule } from './platform/queue/maintenance.worker.module';
@@ -68,6 +69,8 @@ import { PoAckReminderWorkerModule } from './modules/procurement/orders/acknowle
     EvidenceWorkerModule,
     NotifyWorkerModule,
     AlertsWorkerModule,
+    // P7 X-S04: webhook fan-out and delivery jobs.
+    WebhooksWorkerModule,
     UsersWorkerModule,
     // P7 X-S08: marks API clients expired when their expiry passes.
     ApiClientsWorkerModule,
