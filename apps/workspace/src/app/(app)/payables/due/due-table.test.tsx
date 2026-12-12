@@ -70,7 +70,7 @@ const checkbox = (container: HTMLElement, billNumber: string) =>
 const submitButton = (container: HTMLElement) =>
   Array.from(container.querySelectorAll('button')).find(
     (button) => button.textContent?.trim() === 'Create payment request',
-  ) as HTMLButtonElement | undefined;
+  );
 
 const mount = async () => {
   mounted = await mountForm(
