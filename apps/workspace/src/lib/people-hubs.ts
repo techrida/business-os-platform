@@ -242,7 +242,7 @@ export const ATTENDANCE_ADMIN_LINKS: readonly PeopleHubTab[] = [
     order: 30,
     permission: 'attendance.raw.read',
     scope: 'any',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.attendance.admin.periods',
