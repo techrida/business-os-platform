@@ -50,6 +50,30 @@ function Harness() {
   );
 }
 
+/** The bounds the vendor statement rendered from, matching the URL the page was asked for. */
+const STATEMENT_START: readonly DateRow[] = [
+  { name: 'from', label: 'From (AD)', value: '2026-11-01' },
+  { name: 'to', label: 'To (AD)', value: '2026-12-01' },
+];
+
+/**
+ * What the statement resolver answers an inverted range with: its default period, for a fixed Kathmandu
+ * today of 5 December 2026. The raw URL keeps the dates the person asked for.
+ */
+const STATEMENT_RESOLVED: readonly DateRow[] = [
+  { name: 'from', label: 'From (AD)', value: '2026-09-06' },
+  { name: 'to', label: 'To (AD)', value: '2026-12-05' },
+];
+
+/** Statement bounds as `vendors/[id]/page.tsx` renders them, with the resolver's answer held in state. */
+function StatementHarness() {
+  const [dates, setDates] = useState<readonly DateRow[]>(STATEMENT_START);
+  useEffect(() => {
+    server.respond = () => setDates(STATEMENT_RESOLVED);
+  }, []);
+  return <ReportFilters dates={dates} />;
+}
+
 let mounted: Awaited<ReturnType<typeof mountForm>>;
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -64,6 +88,14 @@ afterEach(async () => {
 const segment = (type: string) =>
   mounted.container.querySelector<HTMLElement>(`[data-type="${type}"]`)!;
 const posted = (name: string) => new FormData(mounted.container.querySelector('form')!).get(name);
+
+/** One picker's segment, found from the hidden input that posts its date. */
+function segmentOf(name: string, type: string): HTMLElement {
+  const input = mounted.container.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+  const found = input?.parentElement?.querySelector<HTMLElement>(`[data-type="${type}"]`);
+  if (!found) throw new Error(`No ${type} segment for ${name}`);
+  return found;
+}
 
 /** The URL of the newest navigation the filter bar asked for. */
 function pushedUrl(): URL {
@@ -167,4 +199,63 @@ it('keeps the finished segments and focus when the cleared day comes back as an 
   expect(segment('month').textContent).toBe('11');
   expect(segment('year').textContent).toBe('2026');
   expect(posted('dueFrom')).toBe('');
+});
+
+it('takes Back to a superseded rapid step as history, not as its own response', async () => {
+  // The URL the first render came from, so the props and the mocked location agree.
+  nav.search = 'page=3&rows=50&projectId=project&dueFrom=2026-11-21';
+  mounted = await mountForm(<Harness />);
+  const day = segment('day');
+  await act(() => Promise.resolve(day.focus()));
+
+  await press(day, 'ArrowUp');
+  const stepped = pushedUrl();
+  expect(stepped.searchParams.get('dueFrom')).toBe('2026-11-22');
+
+  // Reverse before the step to 22 returns, so the control holds two requests at once.
+  await press(day, 'ArrowDown');
+  expect(router.push.mock.calls).toHaveLength(2);
+  const settled = pushedUrl();
+  expect(settled.searchParams.get('dueFrom')).toBe('2026-11-21');
+  expect(day.textContent).toBe('21');
+
+  // The step back to 21 settles; 22 never rendered, so the raw URL equals the start.
+  await respondTo(settled.search.slice(1));
+  expect(segment('day')).toBe(day);
+  expect(document.activeElement).toBe(day);
+  expect(day.textContent).toBe('21');
+  expect(posted('dueFrom')).toBe('2026-11-21');
+
+  // Back reaches the entry 22 made. That step was superseded, so this is history the control shows.
+  await respondTo(stepped.search.slice(1));
+  expect(segment('day')).toBe(day);
+  expect(document.activeElement).toBe(day);
+  expect(day.textContent).toBe('22');
+  expect(posted('dueFrom')).toBe('2026-11-22');
+});
+
+it('shows the resolved period on both statement bounds after an inverted range', async () => {
+  // The URL the first render came from, so the props and the mocked location agree.
+  nav.search = 'from=2026-11-01&to=2026-12-01';
+  mounted = await mountForm(<StatementHarness />);
+
+  // Choose 5 December as From, past To, as a person does: step the month, then the day.
+  await act(() => Promise.resolve(segmentOf('from', 'month').focus()));
+  await press(segmentOf('from', 'month'), 'ArrowUp');
+  const fromDay = segmentOf('from', 'day');
+  await act(() => Promise.resolve(fromDay.focus()));
+  for (let i = 0; i < 4; i += 1) await press(fromDay, 'ArrowUp');
+  const toDay = segmentOf('to', 'day');
+
+  const asked = pushedUrl();
+  expect(asked.searchParams.get('from')).toBe('2026-12-05');
+  expect(asked.searchParams.get('to')).toBe('2026-12-01');
+
+  // The resolver answers the inverted range with its default period; the raw URL keeps both dates.
+  await respondTo(asked.search.slice(1));
+  expect(segmentOf('from', 'day')).toBe(fromDay);
+  expect(segmentOf('to', 'day')).toBe(toDay);
+  expect(document.activeElement).toBe(fromDay);
+  expect(posted('from')).toBe('2026-09-06');
+  expect(posted('to')).toBe('2026-12-05');
 });
