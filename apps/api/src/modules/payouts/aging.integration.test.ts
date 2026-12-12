@@ -30,6 +30,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { AuditService } from '../../platform/audit/audit.service';
 import { ANY_AUTHENTICATED_KEY, CAN_KEY } from '../../platform/authz/decorators';
 import type { Principal } from '../../platform/authz/principal';
+import { crossTenantBuilders } from '../../testing/cross-tenant/payables-aging.cross-tenant';
 import { DB, type Db } from '../../platform/db/db.module';
 import { systemActor, withTx, type TxScope } from '../../platform/db/tx';
 import { LedgerService } from '../ledger/ledger.service';
@@ -70,7 +71,7 @@ const exec = (statement: SQL, s = scope) =>
   withTx(db, s, actor, async (tx) => await tx.execute(statement));
 const due = (q = {}) => service.due({ limit: 25, offset: 0, ...q });
 const statement = (id: string, q: unknown = { from: '2026-11-01', to: '2026-12-05' }) =>
-  service.vendorStatement(id, q as never);
+  service.vendorStatement(id, q);
 async function failure(work: Promise<unknown>) {
   try {
     await work;
@@ -211,15 +212,13 @@ async function payment(
       documentDate: date,
     });
     if (creditItemId)
-      await tx
-        .insert(openItemAllocations)
-        .values({
-          ...scope,
-          debitItemId: item.id,
-          creditItemId,
-          amount,
-          createdAt: new Date(allocatedAt ?? `${date}T06:00:00Z`),
-        });
+      await tx.insert(openItemAllocations).values({
+        ...scope,
+        debitItemId: item.id,
+        creditItemId,
+        amount,
+        createdAt: new Date(allocatedAt ?? `${date}T06:00:00Z`),
+      });
     return item.id;
   });
 }
@@ -228,12 +227,14 @@ async function projectChain(id: string) {
     pr = randomUUID(),
     po = randomUUID();
   const cc = (await createCostCenter(appPool, scope)).costCenterId;
-  await exec(sql`INSERT INTO app.projects (id,tenant_id,organization_id,code,name,origin,type,project_manager_user_id,manual_reason) VALUES (${projectId},${scope.tenantId},${scope.organizationId},${`PRJ-${randomUUID()}`},'Aging project','manual','software',${user},'Fixture')`);
+  await exec(
+    sql`INSERT INTO app.projects (id,tenant_id,organization_id,code,name,origin,type,project_manager_user_id,manual_reason) VALUES (${projectId},${scope.tenantId},${scope.organizationId},${`PRJ-${randomUUID()}`},'Aging project','manual','software',${user},'Fixture')`,
+  );
   await exec(
     sql`INSERT INTO app.purchase_requests (id,tenant_id,organization_id,request_type,department_id,requester_user_id,cost_center_id,justification,required_by,budget_code,currency,project_id) VALUES (${pr},${scope.tenantId},${scope.organizationId},'goods',${department},${user},${cc},'Test','2026-12-01','IT','NPR',${projectId})`,
   );
   await exec(
-    sql`INSERT INTO app.purchase_orders (id,tenant_id,organization_id,purchase_request_id,vendor_id,currency,payment_terms_days,approved_total,fx_rate,approved_total_npr,approved_band,created_by) VALUES (${po},${scope.tenantId},${scope.organizationId},${pr},${id},'NPR',30,'1000.00',1,'1000.00','base',${user})`,
+    sql`INSERT INTO app.purchase_orders (id,tenant_id,organization_id,number,number_seq,fiscal_year,purchase_request_id,vendor_id,currency,payment_terms_days,approved_total,fx_rate,approved_total_npr,approved_band,created_by) VALUES (${po},${scope.tenantId},${scope.organizationId},${`PO-${randomUUID()}`},${++sequence},'2083/84',${pr},${id},'NPR',30,'1000.00',1,'1000.00','base',${user})`,
   );
   return { projectId, po };
 }
@@ -297,18 +298,34 @@ describe('aging', () => {
     expect((await service.aging({ asOf: '2026-12-04' })).rows[0]!.totalOpen).toBe('1000.00');
   });
   it('as-of allocations stop exactly at Kathmandu midnight', async () => {
-    const v = await vendor(), b = await bill(v);
-    await payment(v,b.itemId,'100.00','2026-12-04','NPR','2026-12-04T18:14:59.999Z');
-    await payment(v,b.itemId,'100.00','2026-12-04','NPR','2026-12-04T18:15:00.000Z');
-    expect((await service.aging({ asOf:'2026-12-04' })).rows[0]!.totalOpen).toBe('900.00');
-    expect((await service.aging({ asOf:'2026-12-05' })).rows[0]!.totalOpen).toBe('800.00');
+    const v = await vendor(),
+      b = await bill(v);
+    await payment(v, b.itemId, '100.00', '2026-12-04', 'NPR', '2026-12-04T18:14:59.999Z');
+    await payment(v, b.itemId, '100.00', '2026-12-04', 'NPR', '2026-12-04T18:15:00.000Z');
+    expect((await service.aging({ asOf: '2026-12-04' })).rows[0]!.totalOpen).toBe('900.00');
+    expect((await service.aging({ asOf: '2026-12-05' })).rows[0]!.totalOpen).toBe('800.00');
   });
   it('signed allocation reversals restore the historical bill balance on their own day', async () => {
-    const v = await vendor(), b = await bill(v), debit = await payment(v,b.itemId,'400.00','2026-12-04');
-    const { rows } = await ownerPool.query<{ id:string }>('SELECT id FROM app.open_item_allocations WHERE tenant_id=$1 AND debit_item_id=$2',[scope.tenantId,debit]);
-    await withTx(db,scope,actor,async tx => { await tx.insert(openItemAllocations).values({ ...scope,debitItemId:debit,creditItemId:b.itemId,amount:'-400.00',reversesAllocationId:rows[0]!.id,reason:'Test reversal',createdAt:new Date('2026-12-05T06:00:00Z') }); });
-    expect((await service.aging({ asOf:'2026-12-04' })).rows[0]!.totalOpen).toBe('600.00');
-    expect((await service.aging({ asOf:'2026-12-05' })).rows[0]!.totalOpen).toBe('1000.00');
+    const v = await vendor(),
+      b = await bill(v),
+      debit = await payment(v, b.itemId, '400.00', '2026-12-04');
+    const { rows } = await ownerPool.query<{ id: string }>(
+      'SELECT id FROM app.open_item_allocations WHERE tenant_id=$1 AND debit_item_id=$2',
+      [scope.tenantId, debit],
+    );
+    await withTx(db, scope, actor, async (tx) => {
+      await tx.insert(openItemAllocations).values({
+        ...scope,
+        debitItemId: debit,
+        creditItemId: b.itemId,
+        amount: '-400.00',
+        reversesAllocationId: rows[0]!.id,
+        reason: 'Test reversal',
+        createdAt: new Date('2026-12-05T06:00:00Z'),
+      });
+    });
+    expect((await service.aging({ asOf: '2026-12-04' })).rows[0]!.totalOpen).toBe('600.00');
+    expect((await service.aging({ asOf: '2026-12-05' })).rows[0]!.totalOpen).toBe('1000.00');
   });
   it('I6 an as-of date after today is refused', async () => {
     expect(await failure(service.aging({ asOf: '2026-12-06' }))).toMatchObject({
@@ -379,20 +396,36 @@ describe('due', () => {
     });
   });
   it('confirmed payouts reduce a partial request claim; recorded and reversed payouts do not', async () => {
-    const v = await vendor(), b = await bill(v), req = await request(v,b.itemId);
+    const v = await vendor(),
+      b = await bill(v),
+      req = await request(v, b.itemId);
     await exec(sql`UPDATE app.payment_requests SET status='partially_paid' WHERE id=${req.rid}`);
     let confirmed = '';
-    for (const status of ['confirmed','recorded'] as const) {
-      const id = randomUUID(); if (status === 'confirmed') confirmed = id;
-      await withTx(db,scope,actor,async tx => {
-        await tx.execute(sql`INSERT INTO app.payouts (id,tenant_id,organization_id,number,seq,fiscal_year,payee_kind,vendor_id,payment_request_id,method,from_bank_account_id,payee_bank_last4,currency,amount,paid_on,status,recorded_by,confirmed_by,confirmed_at,fx_rate,amount_npr) SELECT ${id},tenant_id,organization_id,NULL,NULL,NULL,'vendor',vendor_id,id,'bank_transfer',from_bank_account_id,'4321','NPR','100.00','2026-11-05','recorded',${user},NULL,NULL,1,'100.00' FROM app.payment_requests WHERE id=${req.rid} AND tenant_id=${scope.tenantId} AND organization_id=${scope.organizationId}`);
-        await tx.execute(sql`INSERT INTO app.payout_lines (tenant_id,organization_id,payout_id,line_no,source_kind,payment_request_line_id,open_item_id,amount) VALUES (${scope.tenantId},${scope.organizationId},${id},1,'payment_request_line',${req.lineId},${b.itemId},'100.00')`);
-        if (status === 'confirmed') await tx.execute(sql`UPDATE app.payouts SET status='confirmed',number=${`PV-${id}`},seq=1,fiscal_year='2083/84',confirmed_by=${checker},confirmed_at='2026-11-05T06:00:00Z' WHERE id=${id}`);
+    for (const status of ['confirmed', 'recorded'] as const) {
+      const id = randomUUID();
+      if (status === 'confirmed') confirmed = id;
+      await withTx(db, scope, actor, async (tx) => {
+        await tx.execute(
+          sql`INSERT INTO app.payouts (id,tenant_id,organization_id,number,seq,fiscal_year,payee_kind,vendor_id,payment_request_id,method,from_bank_account_id,payee_bank_last4,currency,amount,paid_on,status,recorded_by,confirmed_by,confirmed_at,fx_rate,amount_npr) SELECT ${id},tenant_id,organization_id,NULL,NULL,NULL,'vendor',vendor_id,id,'bank_transfer',from_bank_account_id,'4321','NPR','100.00','2026-11-05','recorded',${user},NULL,NULL,1,'100.00' FROM app.payment_requests WHERE id=${req.rid} AND tenant_id=${scope.tenantId} AND organization_id=${scope.organizationId}`,
+        );
+        await tx.execute(
+          sql`INSERT INTO app.payout_lines (tenant_id,organization_id,payout_id,line_no,source_kind,payment_request_line_id,open_item_id,amount) VALUES (${scope.tenantId},${scope.organizationId},${id},1,'payment_request_line',${req.lineId},${b.itemId},'100.00')`,
+        );
+        if (status === 'confirmed')
+          await tx.execute(
+            sql`UPDATE app.payouts SET status='confirmed',number=${`PV-${id}`},seq=1,fiscal_year='2083/84',confirmed_by=${checker},confirmed_at='2026-11-05T06:00:00Z' WHERE id=${id}`,
+          );
       });
     }
-    await payment(v,b.itemId,'100.00');
-    expect((await due()).rows[0]).toMatchObject({ outstanding:'900.00',requested:'200.00',payable:'700.00' });
-    await exec(sql`UPDATE app.payouts SET status='reversed',reversal_reason='Test reversal',reversed_by=${checker},reversed_at=now() WHERE id=${confirmed}`);
+    await payment(v, b.itemId, '100.00');
+    expect((await due()).rows[0]).toMatchObject({
+      outstanding: '900.00',
+      requested: '200.00',
+      payable: '700.00',
+    });
+    await exec(
+      sql`UPDATE app.payouts SET status='reversed',reversal_reason='Test reversal',reversed_by=${checker},reversed_at=now() WHERE id=${confirmed}`,
+    );
     expect((await due()).rows[0]!.requested).toBe('300.00');
   });
   it('I14 the due list refuses a caller with neither permission and marks a vendor without a bank account on hold', async () => {
@@ -407,17 +440,34 @@ describe('due', () => {
     expect((await due()).rows[0]!.onHold).toBe(true);
   });
   it('active accounts remain requestable; inactive verified-bank accounts are held and missing entity accounts stay outside the list', async () => {
-    const active = await vendor('Active'), inactive = await vendor('Inactive'), otherEntity = await vendor('Other entity',scopeB);
-    await bank(active); await bank(inactive); await bank(otherEntity);
-    await bill(active); await bill(inactive); await bill(otherEntity,{ scope:scopeB });
-    await exec(sql`UPDATE app.vendor_accounts SET active=false WHERE tenant_id=${scope.tenantId} AND organization_id=${scope.organizationId} AND vendor_id=${inactive}`);
+    const active = await vendor('Active'),
+      inactive = await vendor('Inactive'),
+      otherEntity = await vendor('Other entity', scopeB);
+    await bank(active);
+    await bank(inactive);
+    await bank(otherEntity);
+    await bill(active);
+    await bill(inactive);
+    await bill(otherEntity, { scope: scopeB });
+    await exec(
+      sql`UPDATE app.vendor_accounts SET active=false WHERE tenant_id=${scope.tenantId} AND organization_id=${scope.organizationId} AND vendor_id=${inactive}`,
+    );
     const result = await due();
     expect(result.total).toBe(2);
-    expect(result.rows.map(r => [r.vendor.id,r.onHold])).toEqual([[active,false],[inactive,true]]);
+    expect(result.rows.map((r) => [r.vendor.id, r.onHold])).toEqual([
+      [active, false],
+      [inactive, true],
+    ]);
     const controller = new PayablesAgingController(service);
-    const oldScope = scope; scope = scopeB;
-    try { expect((await controller.due({}, { setHeader:() => undefined } as never)).map(r => r.vendor.id)).toEqual([otherEntity]); }
-    finally { scope = oldScope; }
+    const oldScope = scope;
+    scope = scopeB;
+    try {
+      expect(
+        (await controller.due({}, { setHeader: () => undefined } as never)).map((r) => r.vendor.id),
+      ).toEqual([otherEntity]);
+    } finally {
+      scope = oldScope;
+    }
   });
   it('a requester sees only bills within its bill-read scope', async () => {
     const v = await vendor();
@@ -491,6 +541,28 @@ describe('vendorStatement', () => {
   });
 });
 describe('module', () => {
+  it('the statement cross-tenant builder supplies a valid own query and hides the same record from another tenant', async () => {
+    const foreign = await createTenantWithEntity(appPool);
+    const context = {
+      ownerPool,
+      tenantA: { ...scope, idpOrgId: 'unused' },
+      tenantB: foreign,
+      userA: user,
+    };
+    const builder = crossTenantBuilders[0]!;
+    const first = await builder.build(context),
+      second = await builder.build(context);
+    expect(first.id).not.toBe(second.id);
+    const query = builder.queries!['GET /v1/payables/vendors/:id/statement'];
+    expect(await statement(first.id!, query)).toEqual([]);
+    const ownScope = scope;
+    scope = { tenantId: foreign.tenantId, organizationId: foreign.organizationId };
+    try {
+      expect((await failure(statement(first.id!, {}))).status).toBe(404);
+    } finally {
+      scope = ownScope;
+    }
+  });
   it('I21 the module registers the Finance group and the payables aging link', async () => {
     @Global()
     @Module({ providers: [{ provide: DB, useValue: db }], exports: [DB] })

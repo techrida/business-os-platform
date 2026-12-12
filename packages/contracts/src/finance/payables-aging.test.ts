@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { PayablesAgingQuerySchema, PayablesDueQuerySchema, VendorStatementDtoSchema } from './payables-aging.js';
+import {
+  PayablesAgingQuerySchema,
+  PayablesDueQuerySchema,
+  VendorStatementDtoSchema,
+} from './payables-aging.js';
 
 describe('payables reporting contracts', () => {
   it('the aging query accepts export=1 and refuses unknown keys', () => {
@@ -14,7 +18,14 @@ describe('payables reporting contracts', () => {
   });
   it('a statement line kind outside the six is refused', () => {
     const line = VendorStatementDtoSchema.shape.lines.element;
-    const valid = { date: '2026-12-05', kind: 'payment', number: null, debit: '1.00', credit: '0.00', balance: '0.00' };
+    const valid = {
+      date: '2026-12-05',
+      kind: 'payment',
+      number: null,
+      debit: '1.00',
+      credit: '0.00',
+      balance: '0.00',
+    };
     expect(line.safeParse(valid).success).toBe(true);
     expect(line.safeParse({ ...valid, kind: 'refund' }).success).toBe(false);
   });

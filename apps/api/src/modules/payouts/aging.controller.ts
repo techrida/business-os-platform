@@ -1,7 +1,6 @@
 import {
   PayablesAgingQuerySchema,
   PayablesDueQuerySchema,
-  VendorStatementQuerySchema,
   type PayablesAgingDto,
   type PayablesDueRowDto,
   type VendorStatementDto,
@@ -41,6 +40,6 @@ export class PayablesAgingController {
     @Param('id', ParseUUIDPipe) id: string,
     @Query() raw: unknown,
   ): Promise<VendorStatementDto[]> {
-    return this.aging.vendorStatement(id, parseOr400(VendorStatementQuerySchema, raw));
+    return this.aging.vendorStatement(id, raw);
   }
 }
