@@ -1224,7 +1224,7 @@ describe('item links', () => {
           },
         ])
         .returning({ id: catalogItems.id, code: catalogItems.code });
-      return Object.fromEntries(rows.map((r) => [r.code, r.id])) as Record<string, string>;
+      return Object.fromEntries(rows.map((r) => [r.code, r.id]));
     });
     catalogs.set(scope.tenantId, ids);
     return ids;
@@ -1321,7 +1321,43 @@ describe('item links', () => {
     );
     expect(updated.lines[0]!.itemId).toBe(items['CAB-01']);
 
-    // A new line choosing the now-retired item is refused, even on an edit of the same request.
+    // A reorder and an edit keep it: the edit replaces every line, so the item is kept by id, not by line position.
+    const reordered = await service.update(
+      updated.id,
+      body({
+        justification: 'Reordered need',
+        lines: [
+          { description: 'Boxes', uom: 'pcs', quantity: '3', estimatedUnitPrice: '20' },
+          { ...cable, quantity: '4' },
+        ],
+      }),
+      updated.version,
+      randomUUID(),
+    );
+    expect(reordered.lines.map((l) => l.itemId)).toEqual([null, items['CAB-01']]);
+
+    // One occurrence more than the draft held is a new choice, so the retired item is refused.
+    const duplicated = await httpErrorOf(
+      service.update(
+        reordered.id,
+        body({
+          justification: 'Duplicated need',
+          lines: [cable, { ...cable, description: 'Cable again' }],
+        }),
+        reordered.version,
+        randomUUID(),
+      ),
+    );
+    expect(duplicated.getStatus()).toBe(422);
+    expect(codeOf(duplicated)).toBe('item_retired');
+    // The refusal wrote nothing: the stored lines and the version are the ones the last edit left.
+    const stored = await service.get(reordered.id);
+    expect(stored.version).toBe(reordered.version);
+    expect(stored.lines.map((l) => [l.description, l.itemId])).toEqual([
+      ['Boxes', null],
+      ['Cable', items['CAB-01']],
+    ]);
+
     const refused = await httpErrorOf(
       service.update(
         updated.id,
@@ -1338,7 +1374,7 @@ describe('item links', () => {
             },
           ],
         }),
-        updated.version,
+        stored.version,
         randomUUID(),
       ),
     );

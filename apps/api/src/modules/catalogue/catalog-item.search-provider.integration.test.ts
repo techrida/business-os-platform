@@ -49,13 +49,13 @@ const principalOf = (where: 'A' | 'B'): Principal => ({
   status: 'active',
   grants,
 });
-const caller = {
+const caller: SearchCaller = {
   current: () => ({
     scope: scopes.A,
-    actor: { kind: 'user' as const, id: users.A, correlationId: 'test-catalog-item-search' },
+    actor: { kind: 'user', id: users.A, correlationId: 'test-catalog-item-search' },
     principal: principalOf('A'),
   }),
-} as unknown as SearchCaller;
+};
 
 /** One item of `scope`, on a unit of its own tenant, so `lap` finds it by code and by name. */
 async function seedItem(scope: TxScope, code: string, name: string): Promise<string> {

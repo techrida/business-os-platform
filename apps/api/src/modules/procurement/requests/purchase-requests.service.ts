@@ -533,9 +533,25 @@ export class PurchaseRequestsService {
           ),
         );
     }
-    // An item the request already carries stays allowed even if it was retired since (AC-3).
+    // An item the request already carries stays allowed even if it was retired since (AC-3). The edit replaces every
+    // line, so a reorder or an edit keeps an item by id, never by line position. Only as many occurrences as the
+    // stored request held are kept; one more is a new choice and the resolver checks it (item_retired when retired).
     const before = await this.linesOf(tx, scope.tenantId, id);
-    const keep = new Set(before.flatMap((l) => (l.itemId ? [l.itemId] : [])));
+    const beforeCounts = new Map<string, number>();
+    for (const l of before) {
+      if (l.itemId) beforeCounts.set(l.itemId, (beforeCounts.get(l.itemId) ?? 0) + 1);
+    }
+    const submittedCounts = new Map<string, number>();
+    for (const l of body.lines) {
+      if (l.itemId !== undefined) {
+        submittedCounts.set(l.itemId, (submittedCounts.get(l.itemId) ?? 0) + 1);
+      }
+    }
+    const keep = new Set(
+      [...submittedCounts]
+        .filter(([itemId, count]) => count <= (beforeCounts.get(itemId) ?? 0))
+        .map(([itemId]) => itemId),
+    );
     const items = await resolveLineItems(
       tx,
       scope.tenantId,

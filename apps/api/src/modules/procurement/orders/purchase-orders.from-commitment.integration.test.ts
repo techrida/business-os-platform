@@ -126,6 +126,26 @@ const exec = (scope: TxScope, q: ReturnType<typeof sql>) =>
 const read = <T>(fn: (tx: DbTransaction) => Promise<T>) =>
   withTx(db, scopeA, systemActor('test'), fn);
 
+/** A unit and the stock item `CAB-01` the item-link test puts on its request line (S25). */
+async function seedCab(): Promise<string> {
+  const unit = (await exec(
+    scopeA,
+    sql`INSERT INTO app.sales_units (tenant_id, code) VALUES (${scopeA.tenantId}, 'pcs') RETURNING id`,
+  )) as { rows: { id: string }[] };
+  const category = (await exec(
+    scopeA,
+    sql`INSERT INTO app.catalog_categories (tenant_id, code, name)
+        VALUES (${scopeA.tenantId}, 'HW', 'Hardware') RETURNING id`,
+  )) as { rows: { id: string }[] };
+  const item = (await exec(
+    scopeA,
+    sql`INSERT INTO app.catalog_items (tenant_id, code, name, item_type, tracking, unit_id, category_id)
+        VALUES (${scopeA.tenantId}, 'CAB-01', 'Cable', 'stock', 'none', ${unit.rows[0]!.id},
+                ${category.rows[0]!.id}) RETURNING id`,
+  )) as { rows: { id: string }[] };
+  return item.rows[0]!.id;
+}
+
 beforeAll(async () => {
   testDb = await createTestDatabase();
   const admin0 = new Pool({ connectionString: testDb.adminUrl, max: 1 });
@@ -336,4 +356,80 @@ it('issues the lineless draft of an approved commitment with lines copied from t
     totalNpr: quote.totalNpr,
     band: 'base',
   });
+});
+
+it('issue copies the item of the request line onto the order lines and the version (I8)', async () => {
+  const cabItem = await seedCab();
+  const { partyId: vendorId } = await createParty(appPool, {
+    tenantId: scopeA.tenantId,
+    kind: 'vendor',
+    organizationId: scopeA.organizationId,
+  });
+  await exec(
+    scopeA,
+    sql`INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by, approved_by)
+        VALUES (${vendorId}, ${scopeA.tenantId}, 'Himal Cables', '300000002', 'approved', ${U.proc}, ${U.mgmt})`,
+  );
+  await exec(
+    scopeA,
+    sql`INSERT INTO app.vendor_accounts (tenant_id, organization_id, vendor_id)
+        VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${vendorId})`,
+  );
+  const prId = randomUUID();
+  const prLineId = randomUUID();
+  await exec(
+    scopeA,
+    sql`INSERT INTO app.purchase_requests (id, tenant_id, organization_id, request_type, department_id,
+          requester_user_id, cost_center_id, justification, required_by, budget_code, currency)
+        VALUES (${prId}, ${scopeA.tenantId}, ${scopeA.organizationId}, 'goods', ${deptA}, ${U.req},
+                ${(await createCostCenter(appPool, scopeA)).costCenterId}, 'Cables', '2026-12-01', 'IT-2084', 'NPR')`,
+  );
+  await exec(
+    scopeA,
+    sql`INSERT INTO app.purchase_request_lines (id, tenant_id, organization_id, purchase_request_id, line_no,
+          description, uom, quantity, estimated_unit_price, estimated_amount, item_id)
+        VALUES (${prLineId}, ${scopeA.tenantId}, ${scopeA.organizationId}, ${prId}, 1, 'Cable 2m', 'pcs',
+                2, 40000, 80000, ${cabItem})`,
+  );
+  await exec(
+    scopeA,
+    sql`UPDATE app.purchase_requests SET status = 'dept_approved', fx_rate = 1, estimated_total = 80000,
+          estimated_total_npr = 80000, number = ${`PR-T-${prId.slice(0, 8)}`} WHERE id = ${prId}`,
+  );
+  const rfq = await sourcing.createRfq(
+    { purchaseRequestId: prId, deadline: '2026-11-20T10:00:00+05:45', vendorIds: [vendorId] },
+    randomUUID(),
+  );
+  const documentId = await evidence.upload('rfq', rfq.id);
+  const quote = await sourcing.recordQuotation(
+    rfq.id,
+    {
+      vendorId,
+      documentId,
+      currency: 'NPR',
+      lines: [{ prLineId, quantity: '2', unitPrice: '39000.00', taxCodeId: vatCode }],
+    },
+    randomUUID(),
+  );
+  await sourcing.recommend(
+    rfq.id,
+    { vendorQuotationId: quote.id, rationale: 'Only compliant quote' },
+    randomUUID(),
+  );
+  const committed = await sourcing.submitCommitment(rfq.id, randomUUID());
+  await approve(U.acct, 'accountant', committed.commitmentApprovalRequestId!);
+  await approve(U.fin, 'finance', committed.commitmentApprovalRequestId!);
+
+  const [draft] = await read((tx) =>
+    tx.select().from(purchaseOrders).where(eq(purchaseOrders.vendorQuotationId, quote.id)),
+  );
+  const before = await service.get(draft!.id);
+  expect(before.lines).toEqual([]);
+  expect(before.proposedLines).toHaveLength(1);
+  expect(before.proposedLines![0]).toMatchObject({ itemId: cabItem, itemCode: 'CAB-01' });
+
+  const dto = await service.issue(draft!.id, randomUUID());
+  expect(dto.lines[0]).toMatchObject({ itemId: cabItem });
+  const [v1] = await service.versions(draft!.id);
+  expect((v1!.snapshot as { lines: { itemId: string | null }[] }).lines[0]!.itemId).toBe(cabItem);
 });

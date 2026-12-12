@@ -251,6 +251,7 @@ export function snapshotOf(po: PoRow, lines: readonly PoLineRow[]) {
       id: l.id,
       lineNo: l.lineNo,
       prLineId: l.prLineId,
+      itemId: l.itemId,
       kind: l.kind,
       description: l.description,
       uom: l.uom,
@@ -330,6 +331,10 @@ export async function applyAmendment(
         gross: l.gross,
         taxAmount: l.taxAmount,
         lineTotal: l.lineTotal,
+        // A proposal saved before S25 has no itemId, so the stored item stays as it is.
+        ...(l.itemId !== undefined
+          ? { itemId: l.itemId, requiresSerials: l.requiresSerials ?? false }
+          : {}),
         updatedAt: by.now,
       })
       .where(
@@ -458,6 +463,7 @@ export async function insertRecreatedDraft(
         purchaseRequestId: from.purchaseRequestId,
         lineNo: l.lineNo,
         prLineId: l.prLineId,
+        itemId: l.itemId,
         kind: l.kind,
         description: l.description,
         uom: l.uom,
