@@ -13,23 +13,39 @@ import {
 import {
   openItemAllocations,
   openItems,
+  paymentRequestLines,
   paymentRequests,
+  payoutLines,
   payouts,
   purchaseOrders,
   purchaseRequests,
   scoped,
+  vendorBankAccounts,
   vendorBills,
   vendors,
 } from '@bos/db';
-import { Inject, Injectable, Optional, BadRequestException } from '@nestjs/common';
-import { and, asc, eq, inArray, lte, sql } from 'drizzle-orm';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  Optional,
+} from '@nestjs/common';
+import { and, asc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../platform/audit/audit.service';
+import { can } from '../../platform/authz/can';
+import { scopeWhereFor } from '../../platform/authz/authz.service';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
 import { READ_ONLY, withTx, type TxScope } from '../../platform/db/tx';
+import {
+  CLAIMING_REQUEST_STATUSES,
+  PAYABLE_BILL_STATUSES,
+} from '../payables/payment-requests/payment-request.rules';
 import { kathmanduDay } from '../receivables/receivables.rules';
 import { PayablesAgingCaller } from './aging.caller';
 import {
+  dueRow,
   payablesAgingReport,
   type AsOfFilter,
   type AsOfItem,
@@ -95,8 +111,222 @@ export class PayablesAgingService {
     );
   }
 
-  due(_query: PayablesDueQuery): Promise<{ rows: PayablesDueRowDto[]; total: number }> {
-    throw new Error('not implemented');
+  /**
+   * One page of approved bills with an open balance, due in the filters' range, with what live requests already claim
+   * of each and whether its vendor can be paid at all. `ap.read` reads every bill of the entity; a caller who may
+   * only request payments reads the bills its `payables.bill.read` scope reaches, as the request entry does.
+   */
+  async due(query: PayablesDueQuery): Promise<{ rows: PayablesDueRowDto[]; total: number }> {
+    const { scope, actor, principal } = this.caller.current();
+    const wide = can(principal, 'ap.read').allowed;
+    if (!wide && !can(principal, 'payables.payment.request').allowed)
+      throw new ForbiddenException({
+        code: 'forbidden',
+        message: 'Your roles do not include payables',
+        reason: 'no_permission',
+      });
+    if (query.dueFrom !== undefined && query.dueTo !== undefined && query.dueFrom > query.dueTo)
+      throw new BadRequestException({
+        code: 'bad_request',
+        message: 'The end date must be on or after the start date',
+      });
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const activeBank = and(
+          eq(vendorBankAccounts.tenantId, vendorBills.tenantId),
+          eq(vendorBankAccounts.vendorId, vendorBills.vendorId),
+          eq(vendorBankAccounts.status, 'active'),
+        );
+        const billJoin = and(
+          eq(vendorBills.tenantId, openItems.tenantId),
+          eq(vendorBills.organizationId, openItems.organizationId),
+          eq(vendorBills.id, openItems.sourceId),
+          eq(vendorBills.vendorId, openItems.vendorPartyId),
+          eq(vendorBills.currency, openItems.currency),
+        );
+        const vendorJoin = and(
+          eq(vendors.tenantId, vendorBills.tenantId),
+          eq(vendors.id, vendorBills.vendorId),
+        );
+        const orderJoin = and(
+          eq(purchaseOrders.tenantId, openItems.tenantId),
+          eq(purchaseOrders.organizationId, openItems.organizationId),
+          eq(purchaseOrders.id, vendorBills.purchaseOrderId),
+        );
+        const requestJoin = and(
+          eq(purchaseRequests.tenantId, openItems.tenantId),
+          eq(purchaseRequests.organizationId, openItems.organizationId),
+          eq(purchaseRequests.id, purchaseOrders.purchaseRequestId),
+        );
+        // Every allocation, no date cutoff: the due list reads the balance as it stands now.
+        const allocated = () => sql<string>`sum(${openItemAllocations.amount})`.as('allocated');
+        const sums = (
+          itemColumn:
+            | typeof openItemAllocations.debitItemId
+            | typeof openItemAllocations.creditItemId,
+        ) =>
+          tx
+            .select({
+              tenantId: openItemAllocations.tenantId,
+              organizationId: openItemAllocations.organizationId,
+              itemId: itemColumn,
+              allocated: allocated(),
+            })
+            .from(openItemAllocations)
+            .groupBy(
+              openItemAllocations.tenantId,
+              openItemAllocations.organizationId,
+              itemColumn,
+            )
+            .as(itemColumn === openItemAllocations.debitItemId ? 'd' : 'c');
+        const d = sums(openItemAllocations.debitItemId);
+        const c = sums(openItemAllocations.creditItemId);
+        const open = sql<string>`(${openItems.amount} - coalesce(${sql.raw('"d"."allocated"')}, 0) - coalesce(${sql.raw('"c"."allocated"')}, 0))::numeric(18, 2)`;
+        const dueDate = sql<string>`coalesce(${openItems.dueDate}, ${openItems.documentDate})`;
+        const where = scoped(scope).where(
+          openItems,
+          and(
+            eq(openItems.side, 'payable'),
+            eq(openItems.direction, 'credit'),
+            eq(openItems.sourceType, 'vendor_bill'),
+            eq(vendorBills.kind, 'bill'),
+            inArray(vendorBills.status, [...PAYABLE_BILL_STATUSES]),
+            wide ? undefined : scopeWhereFor(principal, vendorBills, 'payables.bill.read'),
+            query.currency === undefined ? undefined : eq(openItems.currency, query.currency),
+            query.vendorId === undefined
+              ? undefined
+              : eq(openItems.vendorPartyId, query.vendorId),
+            query.projectId === undefined
+              ? undefined
+              : eq(purchaseRequests.projectId, query.projectId),
+            query.dueFrom === undefined ? undefined : gte(dueDate, query.dueFrom),
+            query.dueTo === undefined ? undefined : lte(dueDate, query.dueTo),
+            sql`${open} > 0`,
+          ),
+        );
+        const [counted] = await tx
+          .select({ total: sql<string>`count(*)` })
+          .from(openItems)
+          .innerJoin(vendorBills, billJoin)
+          .leftJoin(vendorBankAccounts, activeBank)
+          .leftJoin(purchaseOrders, orderJoin)
+          .leftJoin(purchaseRequests, requestJoin)
+          .leftJoin(d, and(eq(d.tenantId, openItems.tenantId), eq(d.organizationId, openItems.organizationId), eq(d.itemId, openItems.id)))
+          .leftJoin(c, and(eq(c.tenantId, openItems.tenantId), eq(c.organizationId, openItems.organizationId), eq(c.itemId, openItems.id)))
+          .where(where);
+        const total = Number(counted?.total ?? '0');
+        if (total === 0) return { rows: [], total };
+        const page = await tx
+          .select({
+            openItemId: openItems.id,
+            billId: vendorBills.id,
+            billNumber: sql<string>`coalesce(${vendorBills.number}, ${vendorBills.vendorInvoiceNo})`,
+            vendorId: vendors.id,
+            vendorName: vendors.legalName,
+            dueDate,
+            currency: openItems.currency,
+            open: sql<string>`${open}::text`,
+            projectId: purchaseRequests.projectId,
+            onHold: sql<boolean>`${vendorBankAccounts.id} is null`,
+          })
+          .from(openItems)
+          .innerJoin(vendorBills, billJoin)
+          .innerJoin(vendors, vendorJoin)
+          .leftJoin(vendorBankAccounts, activeBank)
+          .leftJoin(purchaseOrders, orderJoin)
+          .leftJoin(purchaseRequests, requestJoin)
+          .leftJoin(d, and(eq(d.tenantId, openItems.tenantId), eq(d.organizationId, openItems.organizationId), eq(d.itemId, openItems.id)))
+          .leftJoin(c, and(eq(c.tenantId, openItems.tenantId), eq(c.organizationId, openItems.organizationId), eq(c.itemId, openItems.id)))
+          .where(where)
+          .orderBy(asc(dueDate), asc(vendors.legalName), asc(openItems.id))
+          .limit(query.limit)
+          .offset(query.offset);
+        const claimed = await this.requestedAmounts(
+          tx,
+          scope,
+          page.map((row) => row.openItemId),
+        );
+        return {
+          rows: page.map((row) =>
+            dueRow(
+              {
+                openItemId: row.openItemId,
+                billId: row.billId,
+                billNumber: row.billNumber,
+                vendorId: row.vendorId,
+                vendorName: row.vendorName,
+                dueDate: row.dueDate,
+                currency: row.currency,
+                open: row.open,
+                projectId: row.projectId,
+                onHold: row.onHold,
+              },
+              claimed.get(row.openItemId) ?? '0',
+            ),
+          ),
+          total,
+        };
+      },
+      READ_ONLY,
+    );
+  }
+
+  /**
+   * What the pending, approved and part-paid requests of this entity still ask of each item: each line's amount less
+   * what confirmed payouts paid on it (the F11 claim formula, with no request left out).
+   */
+  private async requestedAmounts(
+    tx: DbTransaction,
+    scope: TxScope,
+    ids: readonly string[],
+  ): Promise<Map<string, string>> {
+    if (ids.length === 0) return new Map();
+    const paid = tx
+      .select({
+        paymentRequestLineId: payoutLines.paymentRequestLineId,
+        amount: sql<string>`sum(${payoutLines.amount})`.as('paid_amount'),
+      })
+      .from(payoutLines)
+      .innerJoin(
+        payouts,
+        and(
+          eq(payouts.tenantId, payoutLines.tenantId),
+          eq(payouts.organizationId, payoutLines.organizationId),
+          eq(payouts.id, payoutLines.payoutId),
+        ),
+      )
+      .where(scoped(scope).where(payouts, eq(payouts.status, 'confirmed')))
+      .groupBy(payoutLines.paymentRequestLineId)
+      .as('paid');
+    const rows = await tx
+      .select({
+        openItemId: paymentRequestLines.openItemId,
+        claimed: sql<string>`sum(${paymentRequestLines.amount} - coalesce(${paid.amount}, 0))::text`,
+      })
+      .from(paymentRequestLines)
+      .innerJoin(
+        paymentRequests,
+        and(
+          eq(paymentRequests.tenantId, paymentRequestLines.tenantId),
+          eq(paymentRequests.organizationId, paymentRequestLines.organizationId),
+          eq(paymentRequests.id, paymentRequestLines.paymentRequestId),
+        ),
+      )
+      .leftJoin(paid, eq(paid.paymentRequestLineId, paymentRequestLines.id))
+      .where(
+        scoped(scope).where(
+          paymentRequestLines,
+          and(
+            inArray(paymentRequestLines.openItemId, [...ids]),
+            inArray(paymentRequests.status, [...CLAIMING_REQUEST_STATUSES]),
+          ),
+        ),
+      )
+      .groupBy(paymentRequestLines.openItemId);
+    return new Map(rows.map((row) => [row.openItemId, row.claimed]));
   }
 
   vendorStatement(_vendorId: string, _query: VendorStatementQuery): Promise<VendorStatementDto[]> {
