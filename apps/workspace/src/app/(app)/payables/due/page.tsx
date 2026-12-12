@@ -146,7 +146,7 @@ export default async function DueForPaymentPage({
 
   return hub(
     <>
-      <form method="get" action={HERE} className={styles.filter}>
+      <form noValidate method="get" action={HERE} className={styles.filter}>
         <Field label="Due from (AD)">
           {(control) => <DatePicker name="dueFrom" defaultValue={filters.dueFrom ?? ''} {...control} />}
         </Field>

@@ -119,7 +119,7 @@ export default async function PayablesAgingPage({
 
   return hub(
     <>
-      <form method="get" action={HERE} className={styles.filter}>
+      <form noValidate method="get" action={HERE} className={styles.filter}>
         <Field label="As of (AD)">
           {(control) => (
             <DatePicker

@@ -111,7 +111,7 @@ export function DueTable({
         </tbody>
       </Table>
       {mayRequest ? (
-        <form action={action}>
+        <form noValidate action={action}>
           <input type="hidden" name="idempotencyKey" value={state.key} />
           {chosen[0] === undefined ? null : (
             <input type="hidden" name="vendorPartyId" value={chosen[0].vendor.id} />

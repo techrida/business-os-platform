@@ -62,7 +62,7 @@ export default async function VendorStatementPage({
   );
 
   const periodForm = (
-    <form method="get" action={here} className={styles.filter}>
+    <form noValidate method="get" action={here} className={styles.filter}>
       <Field label="From (AD)">
         {(control) => <DatePicker name="from" defaultValue={period.from} {...control} />}
       </Field>
