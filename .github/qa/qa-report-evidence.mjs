@@ -272,9 +272,11 @@ export function buildEvidence({ root, lane, outDir, needlesFile }) {
     for (const test of testsOf(report, files)) {
       const unsafe = isUnsafeTest(test);
       if (unsafe) withheld.authOrFixtureTests += 1;
-      const failed = (test.results ?? []).some((result) =>
-        ['failed', 'timedOut', 'interrupted'].includes(result.status),
-      );
+      const failed =
+        test.outcome === 'unexpected' ||
+        (test.results ?? []).some((result) =>
+          ['failed', 'timedOut', 'interrupted'].includes(result.status),
+        );
       if (failed && !unsafe) {
         const result = (test.results ?? []).find((entry) =>
           ['failed', 'timedOut', 'interrupted'].includes(entry.status),
