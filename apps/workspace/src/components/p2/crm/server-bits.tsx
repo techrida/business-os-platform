@@ -209,19 +209,21 @@ export function ViewSwitch({
 /** Shown while a CRM page loads: row-shaped placeholders so the page does not jump. */
 export function PageSkeleton({ title, what }: { title: string; what: string }) {
   return (
-    <Page aria-busy="true">
-      <PageHeader title={title} />
+    <>
       <p className="sr-only" role="status">
         Loading {what}
       </p>
-      <Card aria-hidden="true">
-        <Skeleton height={20} width="40%" />
-        <div style={{ display: 'grid', gap: 20, marginTop: 24 }}>
-          <Skeleton height={44} />
-          <Skeleton height={44} />
-          <Skeleton height={44} />
-        </div>
-      </Card>
-    </Page>
+      <Page aria-busy="true">
+        <PageHeader title={title} />
+        <Card aria-hidden="true">
+          <Skeleton height={20} width="40%" />
+          <div style={{ display: 'grid', gap: 20, marginTop: 24 }}>
+            <Skeleton height={44} />
+            <Skeleton height={44} />
+            <Skeleton height={44} />
+          </div>
+        </Card>
+      </Page>
+    </>
   );
 }

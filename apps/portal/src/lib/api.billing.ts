@@ -2,6 +2,9 @@ import 'server-only';
 
 import {
   CurrencySchema,
+  PortalStatementStatusSchema,
+  type PortalStatementStatus,
+  type StatementQuery,
   type CustomerInvoiceView,
   CustomerInvoiceViewSchema,
   DecimalString,
@@ -39,6 +42,7 @@ import type { Session } from './session';
  *   POST /v1/portal/payment-proofs                 -> { documentId, versionId, uploadPath }
  *   PUT  <uploadPath> (raw file bytes)             -> 2xx
  *   POST /v1/portal/payments (Idempotency-Key)     -> 2xx
+ *   GET  /v1/portal/statement[.pdf]                -> status / PDF (C26)
  *   GET  /v1/portal/sales-orders                   -> PortalSalesOrder[] (milestones, F1-Q34)
  *   GET  /v1/portal/sales-orders/:id               -> PortalSalesOrder
  */
@@ -325,4 +329,22 @@ export async function submitPortalPayment(
       await readBody(res),
     );
   }
+}
+
+/** Whether this customer's company offers statements in the portal. */
+export function getPortalStatementStatus(
+  session: Pick<Session, 'accessToken'>,
+): Promise<PortalStatementStatus> {
+  return call(session, '/v1/portal/statement', PortalStatementStatusSchema);
+}
+/** The caller's own statement; no customer id is accepted. */
+export async function getPortalStatementPdf(
+  session: Pick<Session, 'accessToken'>,
+  period: StatementQuery,
+): Promise<Uint8Array> {
+  const path = `/v1/portal/statement.pdf?${new URLSearchParams(period).toString()}`;
+  const res = await apiFetch(session as Session, path);
+  if (!res.ok)
+    throw new ApiError(res.status, `GET ${path} failed with ${res.status}`, await readBody(res));
+  return new Uint8Array(await res.arrayBuffer());
 }

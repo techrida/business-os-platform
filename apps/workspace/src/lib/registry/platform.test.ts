@@ -83,7 +83,7 @@ describe('Platform registry (X-P10)', () => {
         icon: 'repeat',
         description: 'Links to outside services, with a log of every call.',
         permission: 'integrations.connections.read',
-        ready: false,
+        ready: true,
         group: 'integrations',
         order: 30,
       },
@@ -95,6 +95,7 @@ describe('Platform registry (X-P10)', () => {
       'cost-centres',
       'api-clients',
       'webhooks',
+      'connections',
     ]);
   });
 
