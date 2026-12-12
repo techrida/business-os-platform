@@ -34,6 +34,7 @@ const SQL_TEXT = [
   '0701_purchase_request_project_fk',
   '0726_vendor_quotation_revisions',
   '0740_rfq_quote_exemption',
+  '0755_procurement_line_items',
 ]
   .map((name) => readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
   .join('\n');
@@ -97,6 +98,7 @@ function parseSql(text: string): Map<string, Shape> {
     }
   }
   for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)"\s+ADD COLUMN "(\w+)" /g)) {
+    if (!tables.has(m[1] ?? '')) continue;
     shapeOf(m[1] ?? '').columns.push(m[2] ?? '');
   }
   for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" DROP CONSTRAINT "(\w+)";/g)) {
@@ -109,13 +111,15 @@ function parseSql(text: string): Map<string, Shape> {
     }
   }
   for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)"\s+ADD CONSTRAINT "(\w+)" (.*);/g)) {
+    if (!tables.has(m[1] ?? '')) continue;
     const kind = kindOf(m[3] ?? '');
     shapeOf(m[1] ?? '').names[kind].push(sqlEntry(kind, m[2] ?? '', m[3] ?? ''));
   }
   for (const m of text.matchAll(
     /CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree \(([^)]*)\)/g,
   )) {
-    shapeOf(m[2] ?? '').names.index.push(`${m[1] ?? ''} (${cols(m[3] ?? '')})`);
+    if (tables.has(m[2] ?? ''))
+      shapeOf(m[2] ?? '').names.index.push(`${m[1] ?? ''} (${cols(m[3] ?? '')})`);
   }
   return tables;
 }
