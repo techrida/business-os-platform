@@ -64,3 +64,18 @@ export const ReportListItemSchema = z.object({
   href: z.string().nullable(),
 });
 export type ReportListItem = z.infer<typeof ReportListItemSchema>;
+
+/** Executive figures: counts have no currency; money stays separate for each currency. */
+export const ReportTileValueSchema = z.object({
+  currency: CurrencySchema.nullable(),
+  value: z.string().regex(/^-?\d+(\.\d+)?$/),
+});
+export type ReportTileValue = z.infer<typeof ReportTileValueSchema>;
+
+export const ReportTileDtoSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  reportKey: z.string(),
+  values: z.array(ReportTileValueSchema).min(1),
+});
+export type ReportTileDto = z.infer<typeof ReportTileDtoSchema>;
