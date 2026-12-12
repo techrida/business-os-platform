@@ -94,9 +94,9 @@ describe('parses delivery order bodies and the plan query', () => {
   it('refuses a blank cancel reason', () => {
     const cancel = { reason: 'Customer moved the date', expectedVersion: 1 };
     expect(CancelDeliveryOrderBodySchema.safeParse(cancel).success).toBe(true);
-    expect(
-      CancelDeliveryOrderBodySchema.safeParse({ ...cancel, reason: '  ' }).success,
-    ).toBe(false);
+    expect(CancelDeliveryOrderBodySchema.safeParse({ ...cancel, reason: '  ' }).success).toBe(
+      false,
+    );
   });
 
   it('takes exactly one of the sales order id and number', () => {

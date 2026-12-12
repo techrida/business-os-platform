@@ -40,10 +40,10 @@ export const DELIVERY_ORDER_TRANSITIONS: Readonly<
   cancelled: [],
 };
 export function canTransitionDeliveryOrder(
-  _from: DeliveryOrderStatus,
-  _to: DeliveryOrderStatus,
+  from: DeliveryOrderStatus,
+  to: DeliveryOrderStatus,
 ): boolean {
-  throw new Error('not implemented');
+  return DELIVERY_ORDER_TRANSITIONS[from].includes(to);
 }
 
 export const DeliveryOrderLineBodySchema = z.strictObject({
