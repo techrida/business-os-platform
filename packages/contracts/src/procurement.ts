@@ -191,6 +191,8 @@ export const PurchaseRequestLineBodySchema = z.strictObject({
   uom: text(20),
   quantity: QuantityString,
   estimatedUnitPrice: NonNegativeDecimalString,
+  /** S25: a catalogue item. The server then sets `uom` to the item's unit and `requiresSerials` from its tracking. */
+  itemId: z.guid().optional(),
 });
 export type PurchaseRequestLineBody = z.infer<typeof PurchaseRequestLineBodySchema>;
 
@@ -393,6 +395,8 @@ export const AmendPurchaseOrderBodySchema = z.strictObject({
         poLineId: z.guid(),
         quantity: QuantityString.optional(),
         unitPrice: NonNegativeDecimalString.optional(),
+        /** S25: link (uuid), clear (null) or keep (absent) the line's catalogue item. Only while nothing is received. */
+        itemId: z.guid().nullable().optional(),
       }),
     )
     .max(200),
