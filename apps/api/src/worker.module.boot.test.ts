@@ -17,6 +17,9 @@ import {
 } from './platform/integrations/integrations.processor';
 import { AlertsProcessor, AlertsScheduler } from './platform/alerts/alerts.processor';
 import { ApprovalsSlaProcessor, ApprovalsSlaScheduler } from './modules/approvals/sla.processor';
+import { AttendanceImportExpiryProcessor } from './modules/attendance/import-expiry.sweeper';
+import { AttendanceImportsService } from './modules/attendance/imports.service';
+import { RawPunchesRetentionHandler } from './modules/attendance/raw-logs.retention';
 import { EmployeeFileRetentionHandler } from './modules/employees/employees.retention';
 import { EmployeesWorkerModule } from './modules/employees/employees.worker.module';
 import {
@@ -230,6 +233,18 @@ describe('WorkerModule boot (DI graph)', () => {
     expect(moduleRef.get(PartyImportExpiryScheduler, { strict: false })).toBeInstanceOf(
       PartyImportExpiryScheduler,
     );
+  });
+
+  // P7 H17 (R-10): the worker loads the controller-free AttendanceCoreModule, never AttendanceModule, so the expiry
+  // processor and the raw-punch retention handler resolve while the API-only import service is absent.
+  it('the worker resolves the attendance import expiry and raw-punch retention', () => {
+    expect(moduleRef.get(AttendanceImportExpiryProcessor, { strict: false })).toBeInstanceOf(
+      AttendanceImportExpiryProcessor,
+    );
+    expect(moduleRef.get(RawPunchesRetentionHandler, { strict: false })).toBeInstanceOf(
+      RawPunchesRetentionHandler,
+    );
+    expect(() => moduleRef.get(AttendanceImportsService, { strict: false })).toThrow();
   });
 
   it('resolves the portal login policy reconciler', () => {
