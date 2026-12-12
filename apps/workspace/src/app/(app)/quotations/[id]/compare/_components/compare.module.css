@@ -1,0 +1,33 @@
+.page {
+  display: grid;
+  gap: var(--spacing-content-gap);
+  min-width: 0;
+}
+
+.picker {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+.pickerRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 16px;
+}
+
+.lineHead {
+  font-weight: 600;
+}
+
+.preLine {
+  white-space: pre-line;
+}
+
+@media (max-width: 600px) {
+  .pickerRow {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
