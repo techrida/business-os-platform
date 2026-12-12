@@ -51,6 +51,15 @@ const SQL_0910 = readFileSync(
   .filter((line) => line.includes('"app"."invoice_lines"'))
   .join('\n');
 
+/** 0540 (P7 F05): the tax period on invoices; only that table's statements belong to this group. */
+const SQL_0540 = readFileSync(
+  new URL('../migrations/0540_document_tax_period.sql', import.meta.url),
+  'utf8',
+)
+  .split('\n')
+  .filter((line) => line.includes('"app"."invoices"'))
+  .join('\n');
+
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
 
 interface Shape {
@@ -180,7 +189,7 @@ function checkList(constraint: string, column: string): string[] {
 
 describe('0021_invoices and src/schema/invoicing.ts', () => {
   const parsed = parseSql(
-    `${SQL_TEXT}\n${SQL_0023}\n${SQL_0024}\n${SQL_0051}\n${SQL_0177}\n${SQL_0910}`,
+    `${SQL_TEXT}\n${SQL_0023}\n${SQL_0024}\n${SQL_0051}\n${SQL_0177}\n${SQL_0910}\n${SQL_0540}`,
   );
 
   it('create the same four tables', () => {

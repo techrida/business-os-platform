@@ -35,6 +35,11 @@ const PAYOUTS_ALTERS = migration('../migrations/0525_payouts.sql')
   .split('\n')
   .filter((line) => line.startsWith('ALTER TABLE '))
   .join('\n');
+/** 0540 (P7 F05): vendor_bills' own statements only; its invoices statements belong to the invoicing group. */
+const TAX_PERIOD_BILLS = migration('../migrations/0540_document_tax_period.sql')
+  .split('\n')
+  .filter((line) => line.includes('"app"."vendor_bills"'))
+  .join('\n');
 const SQL_TEXT = [
   BASE_SQL,
   migration('../migrations/0038_discard_procurement_drafts.sql'),
@@ -42,6 +47,7 @@ const SQL_TEXT = [
   migration('../migrations/0526_payment_request_paid_statuses.sql'),
   migration('../migrations/0527_payment_request_bank_account_fk.sql'),
   migration('../migrations/0537_vendor_bill_line_account_fk.sql'),
+  TAX_PERIOD_BILLS,
 ].join('\n');
 
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';

@@ -112,6 +112,8 @@ export const vendorBills = appSchema.table(
       sql`upper(regexp_replace("vendor_invoice_no", '[[:space:]/-]', '', 'g'))`,
     ),
     invoiceDate: date('invoice_date', { mode: 'string' }).notNull(),
+    /** An AD day inside the BS month whose VAT return counts this bill (0540). Set at approval to the accounting date. */
+    taxPeriodDate: date('tax_period_date', { mode: 'string' }),
     dueDate: date('due_date', { mode: 'string' }),
     fiscalYear: text('fiscal_year').notNull(),
     currency: char('currency', { length: 3, enum: CURRENCIES }).notNull(),
@@ -212,6 +214,12 @@ export const vendorBills = appSchema.table(
     }),
     index('vendor_bills_tenant_org_status_idx').on(t.tenantId, t.organizationId, t.status),
     index('vendor_bills_tenant_org_po_idx').on(t.tenantId, t.organizationId, t.purchaseOrderId),
+    /** The purchase VAT register (0540): bills of one entity by their approved tax period. */
+    index('vendor_bills_tenant_org_tax_period_idx').on(
+      t.tenantId,
+      t.organizationId,
+      t.taxPeriodDate,
+    ),
     check('vendor_bills_kind_check', sql`${t.kind} in ('bill', 'vendor_credit_note')`),
     check(
       'vendor_bills_status_check',

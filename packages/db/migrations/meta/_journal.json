@@ -1249,6 +1249,13 @@
       "breakpoints": true
     },
     {
+      "idx": 540,
+      "version": "7",
+      "when": 1783000001540,
+      "tag": "0540_document_tax_period",
+      "breakpoints": true
+    },
+    {
       "idx": 545,
       "version": "7",
       "when": 1783000001545,
