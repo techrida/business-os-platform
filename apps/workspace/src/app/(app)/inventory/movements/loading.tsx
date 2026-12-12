@@ -5,19 +5,21 @@ import { Skeleton } from '@/components/ui/panel';
 /** Shown while the movement list loads. */
 export default function MovementsLoading() {
   return (
-    <Page aria-busy="true">
-      <PageHeader title="Movements" />
+    <>
       <p className="sr-only" role="status">
         Loading movements
       </p>
-      <Card aria-hidden="true">
-        <div style={{ display: 'grid', gap: 16 }}>
-          <Skeleton height={20} width="30%" />
-          <Skeleton height={44} />
-          <Skeleton height={44} />
-          <Skeleton height={44} />
-        </div>
-      </Card>
-    </Page>
+      <Page aria-busy="true">
+        <PageHeader title="Movements" />
+        <Card aria-hidden="true">
+          <div style={{ display: 'grid', gap: 16 }}>
+            <Skeleton height={20} width="30%" />
+            <Skeleton height={44} />
+            <Skeleton height={44} />
+            <Skeleton height={44} />
+          </div>
+        </Card>
+      </Page>
+    </>
   );
 }
