@@ -149,8 +149,10 @@ const directory = {
   emailOf: vi.fn(() => Promise.resolve(null)),
 };
 
-const exec = (scope: TxScope, q: ReturnType<typeof sql>) =>
-  withTx(db, scope, systemActor('test'), (tx) => tx.execute(q));
+const exec = <T extends Record<string, unknown> = Record<string, unknown>>(
+  scope: TxScope,
+  q: ReturnType<typeof sql>,
+) => withTx(db, scope, systemActor('test'), (tx) => tx.execute<T>(q));
 const read = <T>(fn: (tx: DbTransaction) => Promise<T>) =>
   withTx(db, scopeA, systemActor('test'), fn);
 /** Writes the next version of "Emails to vendors" for entity A, as an administrator saving the switch would. */
@@ -478,7 +480,7 @@ let seededItems: Record<string, string> | undefined;
 async function seedItems(scope: TxScope): Promise<Record<string, string>> {
   if (seededItems !== undefined) return seededItems;
   const one = async (q: ReturnType<typeof sql>): Promise<string> =>
-    ((await exec(scope, q)) as { rows: { id: string }[] }).rows[0]!.id;
+    (await exec<{ id: string }>(scope, q)).rows[0]!.id;
   const unitId = await one(
     sql`INSERT INTO app.sales_units (tenant_id, code) VALUES (${scope.tenantId}, 'pcs') RETURNING id`,
   );

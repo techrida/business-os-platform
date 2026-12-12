@@ -121,29 +121,29 @@ const directory = {
   emailOf: vi.fn(() => Promise.resolve(null)),
 };
 
-const exec = (scope: TxScope, q: ReturnType<typeof sql>) =>
-  withTx(db, scope, systemActor('test'), (tx) => tx.execute(q));
+const exec = <T extends Record<string, unknown> = Record<string, unknown>>(
+  scope: TxScope,
+  q: ReturnType<typeof sql>,
+) => withTx(db, scope, systemActor('test'), (tx) => tx.execute<T>(q));
 const read = <T>(fn: (tx: DbTransaction) => Promise<T>) =>
   withTx(db, scopeA, systemActor('test'), fn);
 
 /** A unit and the stock item `CAB-01` the item-link test puts on its request line (S25). */
 async function seedCab(): Promise<string> {
-  const unit = (await exec(
-    scopeA,
+  const one = async (q: ReturnType<typeof sql>): Promise<string> =>
+    (await exec<{ id: string }>(scopeA, q)).rows[0]!.id;
+  const unitId = await one(
     sql`INSERT INTO app.sales_units (tenant_id, code) VALUES (${scopeA.tenantId}, 'pcs') RETURNING id`,
-  )) as { rows: { id: string }[] };
-  const category = (await exec(
-    scopeA,
+  );
+  const categoryId = await one(
     sql`INSERT INTO app.catalog_categories (tenant_id, code, name)
         VALUES (${scopeA.tenantId}, 'HW', 'Hardware') RETURNING id`,
-  )) as { rows: { id: string }[] };
-  const item = (await exec(
-    scopeA,
+  );
+  return one(
     sql`INSERT INTO app.catalog_items (tenant_id, code, name, item_type, tracking, unit_id, category_id)
-        VALUES (${scopeA.tenantId}, 'CAB-01', 'Cable', 'stock', 'none', ${unit.rows[0]!.id},
-                ${category.rows[0]!.id}) RETURNING id`,
-  )) as { rows: { id: string }[] };
-  return item.rows[0]!.id;
+        VALUES (${scopeA.tenantId}, 'CAB-01', 'Cable', 'stock', 'none', ${unitId},
+                ${categoryId}) RETURNING id`,
+  );
 }
 
 beforeAll(async () => {
