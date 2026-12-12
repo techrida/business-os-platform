@@ -4,6 +4,7 @@ import type { CostCenter, Currency } from '@bos/contracts';
 import { PR_REQUEST_TYPES } from '@bos/contracts/constants';
 import { useActionState, useEffect, useRef, useState, type ReactNode } from 'react';
 
+import { ItemPicker, type ItemPickerOption } from '@/components/supply/item-picker';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -129,6 +130,32 @@ export function PrForm({
   };
   const removeLine = (uid: number): void =>
     setRows((rs) => (rs.length <= 1 ? rs : rs.filter((r) => r.uid !== uid)));
+  /** S25: the picker gives the whole item, so its unit and serial rule follow it onto the line. */
+  const pickItem = (uid: number, itemId: string | null, item: ItemPickerOption | null): void =>
+    setRows((rs) =>
+      rs.map((r) => {
+        if (r.uid !== uid) return r;
+        if (itemId === null) {
+          // Unlinking keeps every other field the person typed.
+          const line: LineValues = { ...r.line };
+          delete line.itemId;
+          delete line.itemLabel;
+          return { ...r, line };
+        }
+        if (item === null) return r;
+        return {
+          ...r,
+          line: {
+            ...r.line,
+            itemId: item.id,
+            itemLabel: `${item.code} ${item.name}`,
+            uom: item.unitCode,
+            description: r.line.description.trim() === '' ? item.name : r.line.description,
+            requiresSerials: item.tracking === 'serial',
+          },
+        };
+      }),
+    );
 
   // Send focus to what needs attention: the summary, else the first field that is wrong.
   useEffect(() => {
@@ -401,6 +428,24 @@ export function PrForm({
                     {no}
                   </span>
                   <div className={lines.fields}>
+                    <div className={WIDE}>
+                      <ItemPicker
+                        name={`itemPick.${i}`}
+                        value={row.line.itemId ?? null}
+                        onChange={(itemId, item) => pickItem(row.uid, itemId, item)}
+                        only="purchased"
+                      />
+                      <input
+                        type="hidden"
+                        name={`lines.${i}.itemId`}
+                        value={row.line.itemId ?? ''}
+                      />
+                      {row.line.itemId ? (
+                        <p className={styles.status}>
+                          Linked item: {row.line.itemLabel || row.line.itemId}
+                        </p>
+                      ) : null}
+                    </div>
                     <Field label="Description" error={err[`lines.${i}.description`]}>
                       {(control) => (
                         <Input
@@ -434,6 +479,7 @@ export function PrForm({
                           maxLength={20}
                           placeholder="pcs, hrs, lot"
                           required
+                          readOnly={row.line.itemId !== undefined}
                           {...control}
                         />
                       )}
@@ -473,6 +519,7 @@ export function PrForm({
                         <Checkbox
                           name={`lines.${i}.requiresSerials`}
                           checked={row.line.requiresSerials ?? false}
+                          disabled={row.line.itemId !== undefined}
                           onCheckedChange={(checked) => {
                             setRows((rs) =>
                               rs.map((r) =>
@@ -484,6 +531,9 @@ export function PrForm({
                           }}
                         />{' '}
                         Record serial numbers at receipt
+                        {row.line.itemId !== undefined ? (
+                          <span className={styles.status}> Set by the item.</span>
+                        ) : null}
                       </label>
                     ) : null}
                   </div>

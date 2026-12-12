@@ -6,6 +6,48 @@ import { choose, click, fill, mountForm, submit, typeKeys } from '@/test/form-in
 import { EMPTY_PR_VALUES, valuesFromDto, valuesFromForm } from '../_lib/forms';
 import { PrForm } from './pr-form';
 
+// S25: the picker is its own shared component with its own tests; here it is replaced by two buttons that call the
+// same `onChange(itemId, item)` the real one does, so this test proves the caller's wiring.
+vi.mock('@/components/supply/item-picker', () => ({
+  ItemPicker: ({
+    onChange,
+  }: {
+    value?: string | null;
+    onChange: (
+      itemId: string | null,
+      item: null | {
+        id: string;
+        code: string;
+        name: string;
+        itemType: 'stock';
+        tracking: 'serial';
+        unitCode: string;
+      },
+    ) => void;
+  }) => (
+    <>
+      <button
+        type="button"
+        onClick={() =>
+          onChange('i-1', {
+            id: 'i-1',
+            code: 'LAP-01',
+            name: 'Laptop',
+            itemType: 'stock',
+            tracking: 'serial',
+            unitCode: 'pcs',
+          })
+        }
+      >
+        Pick laptop
+      </button>
+      <button type="button" onClick={() => onChange(null, null)}>
+        Clear item
+      </button>
+    </>
+  ),
+}));
+
 const PROJECT = '11111111-1111-4111-8111-111111111111';
 const NEXT_PROJECT = '22222222-2222-4222-8222-222222222222';
 let mounted: Awaited<ReturnType<typeof mountForm>>;
@@ -242,6 +284,37 @@ describe('line items', () => {
       );
       expect(el).toBeDefined();
     }
+  });
+
+  it('picking an item fills the unit and the serial rule and posts the id', async () => {
+    mounted = await mount();
+    const { container } = mounted;
+    const hidden = () =>
+      container.querySelector<HTMLInputElement>('input[type="hidden"][name="lines.0.itemId"]')!;
+    const description = () =>
+      container.querySelector<HTMLInputElement>('input[name="lines.0.description"]')!;
+    const unit = container.querySelector<HTMLInputElement>('input[name="lines.0.uom"]')!;
+
+    await click(button(container, 'Pick laptop'));
+    expect(description().value).toBe('Laptop');
+    expect(unit.value).toBe('pcs');
+    expect(unit.readOnly).toBe(true);
+    // The header's emergency tick is the first checkbox on the page; take the line's own tick from its label.
+    const serialLabel = Array.from(container.querySelectorAll('label')).find((l) =>
+      l.textContent?.includes('Record serial numbers at receipt'),
+    )!;
+    const serial = serialLabel.querySelector<HTMLButtonElement>('button[role="checkbox"]')!;
+    expect(serial.getAttribute('aria-checked')).toBe('true');
+    expect(serial.hasAttribute('disabled')).toBe(true);
+    expect(hidden().value).toBe('i-1');
+    expect(container.textContent).toContain('Linked item: LAP-01 Laptop');
+
+    // Unlinking clears only the item: what was typed stays on the line.
+    await click(button(container, 'Clear item'));
+    expect(hidden().value).toBe('');
+    expect(unit.readOnly).toBe(false);
+    expect(unit.value).toBe('pcs');
+    expect(description().value).toBe('Laptop');
   });
 
   it('the quantity groups as typed, steps with both buttons and posts the plain number', async () => {

@@ -48,6 +48,10 @@ export const PoLineSchema = z.object({
   taxAmount: Text,
   lineTotal: Text,
   requiresSerials: z.boolean(),
+  /** S25: the catalogue item, or null for a free-text line. */
+  itemId: z.guid().nullable().optional(),
+  /** The item's code; set by the detail read on a linked line only. */
+  itemCode: z.string().optional(),
 });
 
 const poFields = {
