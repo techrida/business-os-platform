@@ -96,7 +96,7 @@ test('webhooks: a founder adds a webhook, sees the secret once, sends a test, pa
 
     await test.step('resume explains the test and refuses to turn it on when the test fails', async () => {
       await page.getByRole('button', { name: `Resume ${name}` }).click();
-      await expect(page.getByText('last 24 hours')).toBeVisible();
+      await expect(page.getByText('last seven days that have not yet been queued')).toBeVisible();
       await page.getByRole('button', { name: 'Send test and resume' }).click();
       await expect(
         page.getByText('The test delivery failed, so the webhook was not turned on.'),

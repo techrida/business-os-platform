@@ -167,7 +167,7 @@ describe('webhook row buttons', () => {
     expect(mocks.success).toHaveBeenCalledTimes(2);
   });
 
-  it('Resume explains the test and the 24 hours before it acts, and shows the refusal', async () => {
+  it('Resume explains the test and the seven-day catch-up, and shows the refusal', async () => {
     mocks.resumeWebhookAction.mockResolvedValue({
       status: 'error',
       message: 'The test delivery failed, so the webhook was not turned on.',
@@ -178,7 +178,9 @@ describe('webhook row buttons', () => {
     const text = dialog()?.textContent ?? '';
     expect(text).toContain('Resume Books?');
     expect(text).toContain('sends a test delivery first');
-    expect(text).toContain('last 24 hours');
+    expect(text).toContain(
+      'Matching events from the last seven days that have not yet been queued can then be sent',
+    );
 
     await click(dialogButton('Send test and resume'));
     await settle();
