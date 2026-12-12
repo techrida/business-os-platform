@@ -54,6 +54,8 @@ const {
 
 const PO = '11111111-1111-4111-8111-111111111111';
 const LINE = '22222222-2222-4222-8222-222222222222';
+/** A catalogue item id the amended line already carries (S25). */
+const ITEM = '99999999-9999-4999-8999-999999999999';
 const KEY = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
 const prev = { key: KEY };
 
@@ -206,6 +208,11 @@ describe('amendAction', () => {
     [`qty:${LINE}`]: '10',
     [`price:${LINE}`]: '1100',
   };
+  /** The order as it stands when another buyer has already linked the item (S25). */
+  const linkedOrder = {
+    ...currentOrder,
+    lines: [{ id: LINE, orderedQuantity: '10.0000', unitPrice: '1000.00', itemId: ITEM }],
+  };
 
   it('sends only what changed and tells the person the order is waiting for approval', async () => {
     api.amendPurchaseOrder.mockResolvedValue({
@@ -237,6 +244,47 @@ describe('amendAction', () => {
     expect(out.errors?.['lines']).toBeDefined();
     expect(api.amendPurchaseOrder).not.toHaveBeenCalled();
     expect(out.key).toBe(KEY);
+  });
+
+  it('leaves the item alone when the form carries no item field', async () => {
+    // Another buyer linked the item after this dialog was opened: the untouched form sends no item, so it stays.
+    api.getPurchaseOrder.mockResolvedValue(linkedOrder);
+    api.amendPurchaseOrder.mockResolvedValue({
+      outcome: 'applied',
+      purchaseOrder: { ...currentOrder, currentVersion: 2 },
+    });
+    await amendAction(prev, form(fields));
+    expect(api.amendPurchaseOrder).toHaveBeenCalledWith(
+      expect.anything(),
+      PO,
+      { reason: 'Vendor raised the price', lines: [{ poLineId: LINE, unitPrice: '1100' }] },
+      KEY,
+    );
+  });
+
+  it('clears a linked item the form empties', async () => {
+    api.getPurchaseOrder.mockResolvedValue(linkedOrder);
+    api.amendPurchaseOrder.mockResolvedValue({
+      outcome: 'applied',
+      purchaseOrder: { ...currentOrder, currentVersion: 2 },
+    });
+    await amendAction(
+      prev,
+      form({
+        ...base,
+        reason: 'Clear the item',
+        paymentTerms: '30',
+        [`qty:${LINE}`]: '10',
+        [`price:${LINE}`]: '1000',
+        [`item:${LINE}`]: '',
+      }),
+    );
+    expect(api.amendPurchaseOrder).toHaveBeenCalledWith(
+      expect.anything(),
+      PO,
+      { reason: 'Clear the item', lines: [{ poLineId: LINE, itemId: null }] },
+      KEY,
+    );
   });
 
   it('words a 422 amendment refusal', async () => {

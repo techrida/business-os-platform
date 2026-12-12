@@ -149,8 +149,10 @@ const directory = {
   emailOf: vi.fn(() => Promise.resolve(null)),
 };
 
-const exec = (scope: TxScope, q: ReturnType<typeof sql>) =>
-  withTx(db, scope, systemActor('test'), (tx) => tx.execute(q));
+const exec = <T extends Record<string, unknown> = Record<string, unknown>>(
+  scope: TxScope,
+  q: ReturnType<typeof sql>,
+) => withTx(db, scope, systemActor('test'), (tx) => tx.execute<T>(q));
 const read = <T>(fn: (tx: DbTransaction) => Promise<T>) =>
   withTx(db, scopeA, systemActor('test'), fn);
 /** Writes the next version of "Emails to vendors" for entity A, as an administrator saving the switch would. */
@@ -437,7 +439,12 @@ async function issued(opts: Parameters<typeof draftPo>[0] = {}) {
 }
 
 /** A goods receipt of `quantity` on the PO's line by the warehouse; confirmed unless `draft`. */
-async function receive(po: { id: string; lineId: string }, quantity: string, draft = false) {
+async function receive(
+  po: { id: string; lineId: string },
+  quantity: string,
+  draft = false,
+  serialNos?: readonly string[],
+) {
   as(U.wh, 'warehouse');
   try {
     const r = await receiptsService.create(
@@ -445,7 +452,16 @@ async function receive(po: { id: string; lineId: string }, quantity: string, dra
         purchaseOrderId: po.id,
         kind: 'goods',
         receivedAt: '2026-11-09',
-        lines: [{ poLineId: po.lineId, quantity }],
+        lines: [
+          {
+            poLineId: po.lineId,
+            quantity,
+            // Only the serial-tracking callers pass serials; every other caller posts the line as before.
+            ...(serialNos === undefined
+              ? {}
+              : { serials: serialNos.map((serialNo) => ({ serialNo })) }),
+          },
+        ],
       },
       randomUUID(),
     );
@@ -453,6 +469,41 @@ async function receive(po: { id: string; lineId: string }, quantity: string, dra
   } finally {
     as(U.proc, 'procurement');
   }
+}
+
+/**
+ * The catalogue items the item-link tests use (S25): one unit, one category and the five items the spec seeds. The
+ * inserts run through `exec`, whose transaction sets the tenant for the tenant row rule on catalog_items. Seeded once
+ * per file: the codes are unique per tenant, and every test reads the same ids.
+ */
+let seededItems: Record<string, string> | undefined;
+async function seedItems(scope: TxScope): Promise<Record<string, string>> {
+  if (seededItems !== undefined) return seededItems;
+  const one = async (q: ReturnType<typeof sql>): Promise<string> =>
+    (await exec<{ id: string }>(scope, q)).rows[0]!.id;
+  const unitId = await one(
+    sql`INSERT INTO app.sales_units (tenant_id, code) VALUES (${scope.tenantId}, 'pcs') RETURNING id`,
+  );
+  const categoryId = await one(
+    sql`INSERT INTO app.catalog_categories (tenant_id, code, name)
+        VALUES (${scope.tenantId}, 'HW', 'Hardware') RETURNING id`,
+  );
+  const item = (code: string, type: string, tracking: string, isPurchased = true) =>
+    one(
+      sql`INSERT INTO app.catalog_items (tenant_id, code, name, item_type, tracking, unit_id, category_id, is_purchased)
+          VALUES (${scope.tenantId}, ${code}, ${`Item ${code}`}, ${type}, ${tracking}, ${unitId}, ${categoryId}, ${isPurchased}) RETURNING id`,
+    );
+  const LAP = await item('LAP-01', 'stock', 'serial');
+  const CAB = await item('CAB-01', 'stock', 'none');
+  const SVC = await item('SVC-01', 'service', 'none');
+  const NOB = await item('NOB-01', 'non_stock', 'none', false);
+  const OLD = await one(
+    sql`INSERT INTO app.catalog_items (tenant_id, code, name, item_type, tracking, unit_id, category_id, status, retired_at)
+        VALUES (${scope.tenantId}, 'OLD-01', 'Item OLD-01', 'stock', 'none', ${unitId}, ${categoryId}, 'retired', now())
+        RETURNING id`,
+  );
+  seededItems = { LAP, CAB, SVC, NOB, OLD };
+  return seededItems;
 }
 
 const amendmentRequests = (amendmentRequestId: string) =>
@@ -1161,6 +1212,181 @@ describe('short-close and cancel', () => {
     expect((await service.cancel(po.id, { reason: 'Bill voided' }, randomUUID())).status).toBe(
       'cancelled',
     );
+  });
+});
+
+// ---------------------------------------------------------------------------------------- item links (S25)
+
+describe('item links (S25)', () => {
+  const snapshotLines = (snapshot: unknown) =>
+    (snapshot as { lines: { itemId: string | null }[] }).lines;
+
+  it('the version snapshot carries the item of each line (I5)', async () => {
+    const items = await seedItems(scopeA);
+    const po = await draftPo();
+    await exec(
+      scopeA,
+      sql`UPDATE app.purchase_order_lines SET item_id = ${items.CAB} WHERE id = ${po.lineId}`,
+    );
+    const dto = await service.issue(po.id, randomUUID());
+    expect(dto.lines[0]).toMatchObject({ itemId: items.CAB });
+    const [v1] = await service.versions(po.id);
+    expect(snapshotLines(v1!.snapshot)[0]!.itemId).toBe(items.CAB);
+    const detail = await service.get(po.id);
+    expect(detail.lines[0]).toMatchObject({ itemId: items.CAB, itemCode: 'CAB-01' });
+
+    // A price-only amendment names no item, so the item stored at issue survives into version 2.
+    const reduced = await service.amend(
+      po.id,
+      {
+        reason: 'Vendor reduced the price',
+        lines: [{ poLineId: po.lineId, unitPrice: '71681.42' }],
+      },
+      randomUUID(),
+    );
+    expect(reduced.outcome).toBe('applied');
+    expect(reduced.purchaseOrder).toMatchObject({ currentVersion: 2 });
+    expect((await service.get(po.id)).lines[0]).toMatchObject({
+      itemId: items.CAB,
+      itemCode: 'CAB-01',
+    });
+    const v2 = (await service.versions(po.id)).find((v) => v.version === 2)!;
+    expect(snapshotLines(v2.snapshot)[0]!.itemId).toBe(items.CAB);
+  });
+
+  it('an amendment links an item before receipt and refuses after (I6)', async () => {
+    const items = await seedItems(scopeA);
+    const po = await issued();
+    const amended = await service.amend(
+      po.id,
+      { reason: 'Link the item', lines: [{ poLineId: po.lineId, itemId: items.LAP }] },
+      randomUUID(),
+    );
+    expect(amended.outcome).toBe('applied');
+    expect(amended.purchaseOrder).toMatchObject({ currentVersion: 2 });
+    expect(amended.purchaseOrder.lines[0]).toMatchObject({
+      itemId: items.LAP,
+      requiresSerials: true,
+    });
+    const v2 = (await service.versions(po.id)).find((v) => v.version === 2)!;
+    expect(snapshotLines(v2.snapshot)[0]!.itemId).toBe(items.LAP);
+
+    // The linked LAP item tracks serials, so the real receipt caller needs one serial for its one unit.
+    await receive(po, '1', false, [`SN-I6-${randomUUID()}`]);
+    const refused = await httpErrorOf(
+      service.amend(
+        po.id,
+        { reason: 'Change the item', lines: [{ poLineId: po.lineId, itemId: items.CAB }] },
+        randomUUID(),
+      ),
+    );
+    expect(refused.getStatus()).toBe(422);
+    expect(codeOf(refused)).toBe('PO_AMENDMENT_INVALID');
+    expect((refused.getResponse() as { message?: string }).message).toContain('has receipts');
+  });
+
+  it('an item-only link keeps the price an earlier amendment had approved', async () => {
+    const items = await seedItems(scopeA);
+    const po = await issued();
+    const raised = await service.amend(
+      po.id,
+      { reason, lines: [{ poLineId: po.lineId, unitPrice: '87610.62' }] },
+      randomUUID(),
+    );
+    expect(raised.outcome).toBe('pending_approval');
+    await decide(U.acct, 'accountant', raised.approvalRequestId!);
+    await decide(U.fin, 'finance', raised.approvalRequestId!);
+    expect((await service.get(po.id)).lines[0]).toMatchObject({
+      unitPrice: '87610.62',
+      lineTotal: '99000.00',
+    });
+
+    // What the amend dialog sends when a person links an item and leaves the price untouched: no unitPrice.
+    const linked = await service.amend(
+      po.id,
+      { reason: 'Link the item', lines: [{ poLineId: po.lineId, itemId: items.CAB }] },
+      randomUUID(),
+    );
+    expect(linked.outcome).toBe('applied');
+    expect(linked.purchaseOrder).toMatchObject({ currentVersion: 3 });
+    expect((await service.get(po.id)).lines[0]).toMatchObject({
+      itemId: items.CAB,
+      unitPrice: '87610.62',
+      lineTotal: '99000.00',
+    });
+    const v3 = (await service.versions(po.id)).find((v) => v.version === 3)!;
+    const v3Snapshot = v3.snapshot as { lines: { itemId: string | null; unitPrice: string }[] };
+    expect(v3Snapshot.lines[0]).toMatchObject({ itemId: items.CAB, unitPrice: '87610.62' });
+    expect(v3.total).toBe('99000.00');
+  });
+
+  it('an amendment refuses a retired item, a service item on a goods line, and a change of nothing (I7)', async () => {
+    const items = await seedItems(scopeA);
+    const po = await issued();
+    const retired = await httpErrorOf(
+      service.amend(
+        po.id,
+        { reason: 'Retired', lines: [{ poLineId: po.lineId, itemId: items.OLD }] },
+        randomUUID(),
+      ),
+    );
+    expect(retired.getStatus()).toBe(422);
+    expect(codeOf(retired)).toBe('item_retired');
+
+    const wrongKind = await httpErrorOf(
+      service.amend(
+        po.id,
+        { reason: 'Service', lines: [{ poLineId: po.lineId, itemId: items.SVC }] },
+        randomUUID(),
+      ),
+    );
+    expect(wrongKind.getStatus()).toBe(400);
+    expect((wrongKind.getResponse() as { message?: string }).message).toBe(
+      'A goods line takes a goods item, not a service.',
+    );
+
+    const nothing = await httpErrorOf(
+      service.amend(
+        po.id,
+        { reason: 'No item', lines: [{ poLineId: po.lineId, itemId: null }] },
+        randomUUID(),
+      ),
+    );
+    expect(nothing.getStatus()).toBe(422);
+    expect((nothing.getResponse() as { message?: string }).message).toBe(
+      'The amendment changes no quantity, price, item, the payment terms or the terms and conditions',
+    );
+  });
+
+  it('a retired item a sibling line already holds is still refused on another line (I7)', async () => {
+    const items = await seedItems(scopeA);
+    const po = await issued();
+    // A second goods line that already holds the retired item: the record names it, this line does not.
+    const siblingId = randomUUID();
+    const a = quotationLineAmounts('1', '1000.00', 1300);
+    await exec(
+      scopeA,
+      sql`INSERT INTO app.purchase_order_lines (id, tenant_id, organization_id, purchase_order_id,
+            purchase_request_id, line_no, kind, description, uom, ordered_quantity, unit_price, tax_code_id, gross,
+            tax_amount, line_total, item_id)
+          VALUES (${siblingId}, ${scopeA.tenantId}, ${scopeA.organizationId}, ${po.id}, ${po.prId}, 2, 'goods',
+                  'Retired sibling', 'pcs', '1', '1000.00', ${vatCode}, ${a.gross}, ${a.taxAmount},
+                  ${a.lineTotal}, ${items.OLD})`,
+    );
+    const refused = await httpErrorOf(
+      service.amend(
+        po.id,
+        { reason: 'Link the retired item', lines: [{ poLineId: po.lineId, itemId: items.OLD }] },
+        randomUUID(),
+      ),
+    );
+    expect(refused.getStatus()).toBe(422);
+    expect(codeOf(refused)).toBe('item_retired');
+    // The refusal wrote nothing: the line keeps no item and the order keeps its only version.
+    expect((await service.get(po.id)).lines.find((l) => l.id === po.lineId)).toMatchObject({
+      itemId: null,
+    });
+    expect((await service.versions(po.id)).map((v) => v.version)).toEqual([1]);
   });
 });
 

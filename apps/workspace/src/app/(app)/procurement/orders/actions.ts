@@ -147,11 +147,13 @@ export async function amendAction(prev: ActionState, form: FormData): Promise<Ac
   } catch (err) {
     return refused(r.o, err, 'load');
   }
-  const lines: Record<string, { quantity: string; unitPrice: string }> = {};
+  const lines: Record<string, { quantity: string; unitPrice: string; itemId?: string }> = {};
   for (const line of current.lines) {
     lines[line.id] = {
       quantity: text(form, `qty:${line.id}`),
       unitPrice: text(form, `price:${line.id}`),
+      // S25: the amend dialog sends this field only for a line whose item may still change.
+      ...(form.has(`item:${line.id}`) ? { itemId: text(form, `item:${line.id}`) } : {}),
     };
   }
   const parsed = parseAmend(

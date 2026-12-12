@@ -33,6 +33,7 @@ import { departments, users } from './identity.js';
 import { appSchema, organizations, tenants } from './platform.js';
 import { projects } from './projects.js';
 import { taxCodes } from './quotations.js';
+import { catalogItems } from './supply-catalogue.js';
 import { vendorAccounts } from './vendors.js';
 
 // These mirror the catalogues in @bos/contracts (procurement.ts); the db package does not depend on contracts.
@@ -206,6 +207,8 @@ export const purchaseRequestLines = appSchema.table(
     estimatedUnitPrice: money('estimated_unit_price').notNull(),
     /** round(quantity * estimatedUnitPrice, 2) (CHECK). */
     estimatedAmount: money('estimated_amount').notNull(),
+    /** S25: the catalogue item this line names; null for a free-text line (migration 0755). */
+    itemId: uuid('item_id'),
     ...timestamps,
   },
   (t): PgTableExtraConfigValue[] => [
@@ -236,6 +239,12 @@ export const purchaseRequestLines = appSchema.table(
         purchaseRequests.id,
       ],
     }),
+    foreignKey({
+      name: 'purchase_request_lines_item_fk',
+      columns: [t.tenantId, t.itemId],
+      foreignColumns: [catalogItems.tenantId, catalogItems.id],
+    }),
+    index('purchase_request_lines_tenant_org_item_idx').on(t.tenantId, t.organizationId, t.itemId),
     check('purchase_request_lines_line_no_check', sql`${t.lineNo} >= 1`),
     check('purchase_request_lines_quantity_check', sql`${t.quantity} > 0`),
     check('purchase_request_lines_unit_price_check', sql`${t.estimatedUnitPrice} >= 0`),

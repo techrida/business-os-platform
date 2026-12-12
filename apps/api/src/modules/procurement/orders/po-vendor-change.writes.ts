@@ -86,6 +86,7 @@ export async function quotationLinesOf(
     quotationLineId: r.q.id,
     lineNo: i + 1,
     prLineId: r.pr.id,
+    itemId: r.pr.itemId,
     kind,
     requiresSerials: kind === 'goods' && r.pr.requiresSerials,
     description: r.pr.description,

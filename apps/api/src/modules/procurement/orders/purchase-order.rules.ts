@@ -204,12 +204,17 @@ export function remainingValue(
 
 export interface PoLineState {
   id: string;
+  /** A goods line may take a goods item; a service line takes a service item (S25). */
+  kind: 'goods' | 'service';
   orderedQuantity: string;
   cancelledQuantity: string;
   unitPrice: string;
   taxCodeId: string;
   /** Net received on the line, every receipt line whatever its status (as receipt_lines_guard counts it). */
   receivedQuantity: string;
+  /** The catalogue item the line names, or null for a free-text line (S25). */
+  itemId: string | null;
+  requiresSerials: boolean;
 }
 
 export interface AmendedLine {
@@ -219,6 +224,10 @@ export interface AmendedLine {
   gross: string;
   taxAmount: string;
   lineTotal: string;
+  /** Present only when the amendment changes the line's item (null = cleared). */
+  itemId?: string | null;
+  /** Present with `itemId`: the serial rule that follows the new item. */
+  requiresSerials?: boolean;
 }
 
 export type AmendVerdict =
@@ -226,9 +235,9 @@ export type AmendVerdict =
 
 /**
  * Applies the changes to the PO's current lines (a line not named keeps its quantity and price) and recomputes the
- * amounts at each line's tax rate. `changed` says whether any quantity or price moved; the caller refuses an
- * amendment that changes neither a line nor the terms. Refused: a line of another PO, a line named twice, and an
- * ordered quantity below what is already received plus what is cancelled.
+ * amounts at each line's tax rate. `changed` says whether any quantity, price or item moved; the caller refuses an
+ * amendment that changes neither a line nor the terms. Refused: a line of another PO, a line named twice, an item
+ * change on a line that has receipts, and an ordered quantity below what is already received plus what is cancelled.
  */
 export function amendLines(
   current: readonly PoLineState[],
@@ -236,14 +245,15 @@ export function amendLines(
     poLineId: string;
     quantity?: string | undefined;
     unitPrice?: string | undefined;
+    /** A uuid links an item, null clears it, absent keeps it (S25). */
+    itemId?: string | null | undefined;
   }[],
   rateBpOf: (taxCodeId: string) => number,
+  serialsOf: (itemId: string) => boolean = () => false,
 ): AmendVerdict {
   const byId = new Map(current.map((l) => [l.id, l]));
-  const changeOf = new Map<
-    string,
-    { quantity?: string | undefined; unitPrice?: string | undefined }
-  >();
+  // The change as sent: an absent itemId keeps the line's item, and it stays distinguishable from undefined.
+  const changeOf = new Map<string, (typeof changes)[number]>();
   for (const c of changes) {
     if (!byId.has(c.poLineId)) {
       return { ok: false, message: `Line ${c.poLineId} is not a line of this purchase order` };
@@ -259,6 +269,11 @@ export function amendLines(
     const quantity = new Decimal(c?.quantity ?? l.orderedQuantity);
     const unitPrice = new Decimal(c?.unitPrice ?? l.unitPrice);
     if (!quantity.equals(l.orderedQuantity) || !unitPrice.equals(l.unitPrice)) changed = true;
+    const itemChanged = c !== undefined && c.itemId !== undefined && c.itemId !== l.itemId;
+    if (itemChanged && new Decimal(l.receivedQuantity).greaterThan(0)) {
+      return { ok: false, message: `Line ${l.id} has receipts, so its item cannot change` };
+    }
+    if (itemChanged) changed = true;
     const floor = new Decimal(l.receivedQuantity).plus(l.cancelledQuantity);
     if (quantity.lessThan(floor)) {
       return {
@@ -276,6 +291,16 @@ export function amendLines(
       orderedQuantity: quantity.toFixed(4),
       unitPrice: unitPrice.toFixed(2),
       ...amounts,
+      // A proposal saved before S25 has no itemId key, so the stored item stays as it is.
+      ...(itemChanged
+        ? {
+            itemId: c.itemId ?? null,
+            requiresSerials:
+              c.itemId === null || c.itemId === undefined
+                ? l.requiresSerials
+                : l.kind === 'goods' && serialsOf(c.itemId),
+          }
+        : {}),
     });
   }
   return { ok: true, lines, changed };

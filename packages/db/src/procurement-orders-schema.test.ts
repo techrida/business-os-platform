@@ -31,7 +31,9 @@ const SQL_TEXT =
     'utf8',
   ) +
   '\n' +
-  readFileSync(new URL('../migrations/0730_purchase_order_terms.sql', import.meta.url), 'utf8');
+  readFileSync(new URL('../migrations/0730_purchase_order_terms.sql', import.meta.url), 'utf8') +
+  '\n' +
+  readFileSync(new URL('../migrations/0755_procurement_line_items.sql', import.meta.url), 'utf8');
 
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
 

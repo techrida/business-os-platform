@@ -196,6 +196,47 @@ function setPrStatus(scope: Scope, prId: string, status: string): Promise<unknow
   );
 }
 
+/** Runs fn in one transaction as bos_app, naming the tenant too (app.catalog_items has the tenant row rule). */
+async function inTenantTx<T>(
+  tenantId: string,
+  organizationId: string,
+  fn: (c: PoolClient) => Promise<T>,
+): Promise<T> {
+  const c = await app.connect();
+  try {
+    await c.query('BEGIN');
+    await c.query(`SELECT set_config('bos.tenant_id', $1, true)`, [tenantId]);
+    await c.query(`SELECT set_config('bos.organization_id', $1, true)`, [organizationId]);
+    const result = await fn(c);
+    await c.query('COMMIT');
+    return result;
+  } catch (error) {
+    await c.query('ROLLBACK');
+    throw error;
+  } finally {
+    c.release();
+  }
+}
+
+/** A sales unit and a non-stock catalogue item of a tenant; returns the item's id. */
+async function insertItem(scope: Scope): Promise<string> {
+  const unitId = await insertReturningId(
+    scope.organizationId,
+    `INSERT INTO app.sales_units (tenant_id, code) VALUES ($1, 'pcs') RETURNING id`,
+    [scope.tenantId],
+  );
+  const { rows } = await inTenantTx(scope.tenantId, scope.organizationId, (c) =>
+    c.query<{ id: string }>(
+      `INSERT INTO app.catalog_items (tenant_id, code, name, item_type, unit_id)
+       VALUES ($1, $2, 'Laptop 14', 'non_stock', $3) RETURNING id`,
+      [scope.tenantId, `LAP-${randomUUID()}`, unitId],
+    ),
+  );
+  const id = rows[0]?.id;
+  if (id === undefined) throw new Error('item insert returned no row');
+  return id;
+}
+
 /** A nine-digit Nepali PAN that no other test uses. */
 function newPan(): string {
   return randomUUID().replaceAll(/\D/g, '').padEnd(9, '7').slice(0, 9);
@@ -499,6 +540,40 @@ describe('purchase requests and their lines', () => {
     await setPrStatus(scope, prId, 'submitted');
     await setPrStatus(scope, prId, 'dept_approved');
     await expect(insertPrLine(scope, prId, 4)).rejects.toMatchObject(frozen);
+  });
+});
+
+describe('item links (0755)', () => {
+  it('request lines may name an item of their own tenant only', async () => {
+    const scope = await newScope();
+    const prId = await insertPr(scope);
+    const lineId = await insertPrLine(scope, prId, 1);
+    const itemId = await insertItem(scope);
+    const other = await newScope();
+    const foreignItemId = await insertItem(other);
+
+    const itemOf = async (id: string): Promise<string | null | undefined> => {
+      const { rows } = await owner.query<{ item_id: string | null }>(
+        `SELECT item_id FROM app.purchase_request_lines WHERE id = $1`,
+        [id],
+      );
+      return rows[0]?.item_id;
+    };
+    const setItem = (id: string, item: string) =>
+      inTenantTx(scope.tenantId, scope.organizationId, (c) =>
+        c.query(`UPDATE app.purchase_request_lines SET item_id = $2 WHERE id = $1`, [id, item]),
+      );
+
+    // A line written without an item keeps none: the column is nullable and has no default.
+    expect(await itemOf(lineId)).toBeNull();
+    await expect(setItem(lineId, itemId)).resolves.toBeDefined();
+    expect(await itemOf(lineId)).toBe(itemId);
+    // The foreign key is the tenant pair: an item of another tenant is refused.
+    await expect(setItem(lineId, foreignItemId)).rejects.toMatchObject({
+      code: '23503',
+      constraint: 'purchase_request_lines_item_fk',
+    });
+    expect(await itemOf(lineId)).toBe(itemId);
   });
 });
 
