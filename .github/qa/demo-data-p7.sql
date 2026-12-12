@@ -228,4 +228,22 @@ BEGIN
 END
 $c23$;
 
+-- C04 (US-133): one open NPR opportunity with an owner, so the dashboard's Pipeline link and CSV export have a row.
+DO $c04$
+DECLARE
+  v_tenant uuid; v_org uuid; v_customer uuid; v_founder uuid;
+BEGIN
+  SELECT tenant_id, id INTO v_tenant, v_org FROM app.organizations WHERE legal_name = 'Techrida Pvt. Ltd.';
+  IF v_org IS NULL THEN RETURN; END IF;
+  IF EXISTS (SELECT 1 FROM app.opportunities WHERE tenant_id = v_tenant AND organization_id = v_org AND number = 'DEAL-QA-C04') THEN RETURN; END IF;
+  SELECT c.id INTO v_customer FROM app.customers c JOIN app.parties p ON p.tenant_id = c.tenant_id AND p.id = c.id WHERE c.tenant_id = v_tenant AND p.code = 'CUST-DEV';
+  SELECT id INTO v_founder FROM app.users WHERE tenant_id = v_tenant AND lower(email) = 'founder@dev.bos.test';
+  IF v_customer IS NULL OR v_founder IS NULL THEN
+    RAISE EXCEPTION 'C04 QA fixture prerequisites missing';
+  END IF;
+  INSERT INTO app.opportunities (tenant_id, organization_id, number, name, customer_id, owner_user_id, stage, currency, value)
+  VALUES (v_tenant, v_org, 'DEAL-QA-C04', 'QA dashboard export engagement', v_customer, v_founder, 'qualified', 'NPR', 25000);
+END
+$c04$;
+
 COMMIT;
