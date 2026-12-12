@@ -71,6 +71,11 @@ export interface ResourceRef {
    * (and wider) on the table's read permission, and with `assigned`. Filled by `loadReaders`.
    */
   assigneeUserIds?: readonly string[];
+  /**
+   * Users who are the functional manager today of the record's employee (P7, H04). Read reach only: they reach it
+   * with `own` (and wider) on a permission registered with `managerVia`. Filled by `loadReaders`, never by hand.
+   */
+  managerUserIds?: readonly string[];
 }
 
 export type DenyReason =

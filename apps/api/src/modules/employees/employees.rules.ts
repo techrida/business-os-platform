@@ -3,6 +3,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { EmployeeStatus } from '@bos/contracts';
 import type { ResourceRef } from '../../platform/authz/principal';
+import type { RecordReaders } from '../../platform/authz/record-reach';
 
 export type EmployeeStatusMove = 'activate' | 'suspend' | 'resume' | 'exit' | 'rehire';
 
@@ -75,10 +76,14 @@ export const employeeIdentifierAad = (id: string): string => `employee_identifie
 export const employeeBankAccountAad = (id: string): string => `employee_bank_accounts:${id}`;
 
 /** An `own` grant reaches exactly the record whose user_id is the caller; a record with no login only `all`. */
-export function employeeResource(row: {
-  tenantId: string;
-  organizationId: string;
-  userId: string | null;
-}): ResourceRef {
-  return { tenantId: row.tenantId, organizationId: row.organizationId, ownerUserId: row.userId };
+export function employeeResource(
+  row: { tenantId: string; organizationId: string; userId: string | null },
+  readers?: RecordReaders,
+): ResourceRef {
+  return {
+    tenantId: row.tenantId,
+    organizationId: row.organizationId,
+    ownerUserId: row.userId,
+    ...(readers?.managerUserIds !== undefined ? { managerUserIds: readers.managerUserIds } : {}),
+  };
 }

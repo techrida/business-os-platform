@@ -9,6 +9,8 @@
 import type { Permission } from '@bos/contracts';
 import {
   activities,
+  employeeManagerAssignments,
+  employees,
   invoices,
   leads,
   opportunities,
@@ -19,8 +21,22 @@ import {
   type ScopedTable,
   vendorBills,
 } from '@bos/db';
-import { and, eq, inArray, isNotNull, isNull, type SQL, sql } from 'drizzle-orm';
-import type { AnyPgColumn } from 'drizzle-orm/pg-core';
+import { kathmanduDateString } from '@bos/locale';
+import {
+  and,
+  eq,
+  exists,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  ne,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
+import { alias, type AnyPgColumn, PgDialect, PgSelectBuilder } from 'drizzle-orm/pg-core';
 
 import type { Db, DbTransaction } from '../db/db.module';
 import type { TxScope } from '../db/tx';
@@ -54,6 +70,11 @@ export interface RecordReach {
    * `key` names a `parent` row the caller owns. Like `owner`, it counts for every permission on the table.
    */
   ownerVia?: OwnerVia;
+  /**
+   * The team reach (P7, H04): `own` (and so `department`) on `readPermission` also covers, read only, the records of
+   * the caller's direct reports today. Needs `readPermission`. Writes never get it.
+   */
+  managerVia?: ManagerVia;
 }
 
 /** "The owner of the parent row this record points at": see `RecordReach.ownerVia`. */
@@ -65,10 +86,18 @@ export interface OwnerVia {
   parentOwner: AnyPgColumn;
 }
 
+/** "This record belongs to an employee whose functional manager today is the caller": see `RecordReach.managerVia`. */
+export interface ManagerVia {
+  /** This table's column that holds the employee id (for `employees` itself: `employees.id`). */
+  employeeKey: AnyPgColumn;
+}
+
 /** What `can()` needs to know about a read permission, without a table at hand. */
 export interface ReadReach {
   creator: boolean;
   assignee: boolean;
+  /** Present (and true) only on a permission registered with `managerVia`, so existing values compare unchanged. */
+  manager?: true;
 }
 
 const REACH = new Map<object, RecordReach>();
@@ -81,12 +110,33 @@ const READ_REACH = new Map<Permission, ReadReach>();
  * different reach for it.
  */
 export function defineRecordReach(table: ScopableTable, reach: RecordReach): void {
-  REACH.set(table, reach);
+  // Validate every applicable input before either map changes: a refusal (P7 H04) leaves the table unregistered and
+  // an earlier registration's table reach and permission reach exactly as they were.
+  if (reach.managerVia !== undefined && reach.readPermission === undefined) {
+    throw new Error('defineRecordReach(): managerVia needs a readPermission');
+  }
+  let next: ReadReach | undefined;
   if (reach.readPermission !== undefined) {
-    READ_REACH.set(reach.readPermission, {
+    next = {
       creator: reach.creator !== undefined,
       assignee: reach.assignment !== undefined,
-    });
+      ...(reach.managerVia !== undefined ? { manager: true as const } : {}),
+    };
+    const prev = READ_REACH.get(reach.readPermission);
+    if (
+      prev !== undefined &&
+      (prev.creator !== next.creator ||
+        prev.assignee !== next.assignee ||
+        prev.manager !== next.manager)
+    ) {
+      throw new Error(
+        `defineRecordReach(): ${reach.readPermission} is already registered with another reach`,
+      );
+    }
+  }
+  REACH.set(table, reach);
+  if (next !== undefined && reach.readPermission !== undefined) {
+    READ_REACH.set(reach.readPermission, next);
   }
 }
 
@@ -132,10 +182,69 @@ export function ownedViaSql(table: ScopableTable, via: OwnerVia, userId: string)
   )`;
 }
 
+/**
+ * "`userId` is the functional manager today of this row's employee", correlated to the outer query's row of `table`.
+ * The SQL twin of H03's directReportsOf: same tenant and entity, kind functional, in force on `day` (both ends count),
+ * neither the manager's row nor the report's row exited. Aliases keep the inner employees rows apart from an outer
+ * `employees` row.
+ *
+ * Built with the query builder, not a `sql` template: a template prints an aliased table by its alias alone
+ * (`"reach_mgr"`) and so declares no relation behind the alias (42P01). The builder prints
+ * `"app"."employees" "reach_mgr"`, and the whole condition needs no database connection to build.
+ */
+export function managedViaSql(
+  table: ScopableTable,
+  via: ManagerVia,
+  userId: string,
+  day: string,
+): SQL {
+  const mgr = alias(employees, 'reach_mgr');
+  const rep = alias(employees, 'reach_rep');
+  const a = employeeManagerAssignments;
+  const subquery = new PgSelectBuilder({
+    fields: { one: sql`1` },
+    session: undefined,
+    dialect: new PgDialect(),
+  })
+    .from(a)
+    .innerJoin(
+      mgr,
+      and(
+        eq(mgr.tenantId, a.tenantId),
+        eq(mgr.organizationId, a.organizationId),
+        eq(mgr.id, a.managerEmployeeId),
+      ),
+    )
+    .innerJoin(
+      rep,
+      and(
+        eq(rep.tenantId, a.tenantId),
+        eq(rep.organizationId, a.organizationId),
+        eq(rep.id, a.employeeId),
+      ),
+    )
+    .where(
+      and(
+        eq(a.tenantId, table.tenantId),
+        eq(a.organizationId, table.organizationId),
+        eq(a.employeeId, via.employeeKey),
+        eq(a.kind, 'functional'),
+        lte(a.effectiveFrom, day),
+        or(isNull(a.effectiveTo), gte(a.effectiveTo, day)),
+        eq(mgr.userId, userId),
+        ne(mgr.status, 'exited'),
+        ne(rep.status, 'exited'),
+      ),
+    );
+  return exists(subquery);
+}
+
 /** The people a record check must know about to agree with the list: see `ResourceRef.creatorUserId`. */
 export interface RecordReaders {
   creatorUserId: string | null;
   assigneeUserIds: readonly string[];
+  /** Users who are the functional manager today of the record's employee. Present only for a table with `managerVia`. */
+  managerUserIds?: readonly string[];
 }
 
 const NO_READERS: RecordReaders = Object.freeze({ creatorUserId: null, assigneeUserIds: [] });
@@ -156,7 +265,10 @@ export async function loadReaders(
   if (reach === undefined || reach.readPermission === undefined) {
     throw new Error('loadReaders(): this table has no read reach (see record-reach.ts)');
   }
-  const out = new Map<string, { creatorUserId: string | null; assigneeUserIds: string[] }>();
+  const out = new Map<
+    string,
+    { creatorUserId: string | null; assigneeUserIds: string[]; managerUserIds?: string[] }
+  >();
   if (ids.length === 0) return out;
   for (const id of ids) out.set(id, { creatorUserId: null, assigneeUserIds: [] });
 
@@ -196,6 +308,61 @@ export async function loadReaders(
       const userId = row.userId as string | null;
       if (entry !== undefined && userId !== null && !entry.assigneeUserIds.includes(userId)) {
         entry.assigneeUserIds.push(userId);
+      }
+    }
+  }
+
+  if (reach.managerVia !== undefined) {
+    for (const entry of out.values()) entry.managerUserIds = [];
+    const day = kathmanduDateString(new Date());
+    const mgr = alias(employees, 'reach_mgr');
+    const rep = alias(employees, 'reach_rep');
+    const a = employeeManagerAssignments;
+    const rows = await q
+      .select({ id: reach.id, userId: mgr.userId })
+      .from(table)
+      .innerJoin(
+        a,
+        and(
+          eq(a.tenantId, table.tenantId),
+          eq(a.organizationId, table.organizationId),
+          eq(a.employeeId, reach.managerVia.employeeKey),
+        ),
+      )
+      .innerJoin(
+        mgr,
+        and(
+          eq(mgr.tenantId, a.tenantId),
+          eq(mgr.organizationId, a.organizationId),
+          eq(mgr.id, a.managerEmployeeId),
+        ),
+      )
+      .innerJoin(
+        rep,
+        and(
+          eq(rep.tenantId, a.tenantId),
+          eq(rep.organizationId, a.organizationId),
+          eq(rep.id, a.employeeId),
+        ),
+      )
+      .where(
+        and(
+          eq(table.tenantId, scope.tenantId),
+          eq(table.organizationId, scope.organizationId),
+          inArray(reach.id, [...ids]),
+          eq(a.kind, 'functional'),
+          lte(a.effectiveFrom, day),
+          or(isNull(a.effectiveTo), gte(a.effectiveTo, day)),
+          isNotNull(mgr.userId),
+          ne(mgr.status, 'exited'),
+          ne(rep.status, 'exited'),
+        ),
+      );
+    for (const row of rows) {
+      const entry = out.get(String(row.id));
+      const userId = row.userId;
+      if (entry?.managerUserIds !== undefined && userId !== null) {
+        if (!entry.managerUserIds.includes(userId)) entry.managerUserIds.push(userId);
       }
     }
   }
