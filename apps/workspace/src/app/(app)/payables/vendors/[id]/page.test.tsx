@@ -42,7 +42,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
 });
-/** The statement period the page asked the API for. */
 const readPeriod = async (search: Record<string, string | string[]>) => {
   await Page({ params: Promise.resolve({ id }), searchParams: Promise.resolve(search) });
   return mocks.read.mock.calls.at(-1)?.[2];

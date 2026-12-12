@@ -4,6 +4,7 @@ import type {
   PayablesAgingQuery,
 } from '@bos/contracts';
 import { CURRENCIES } from '@bos/contracts/constants';
+import { z } from 'zod';
 
 import { isGuid } from '@/components/p2/customers/format';
 
@@ -35,7 +36,7 @@ export function defaultStatementPeriod(today: string): { from: string; to: strin
   return { from: date.toISOString().slice(0, 10), to: today };
 }
 export const isReportDate = (value: unknown): value is string =>
-  typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+  typeof value === 'string' && z.iso.date().safeParse(value).success;
 
 /** Pages and exports keep the same valid, single-value report filters. */
 export function agingFilters(

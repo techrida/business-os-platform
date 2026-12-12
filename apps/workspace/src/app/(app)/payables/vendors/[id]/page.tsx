@@ -50,10 +50,10 @@ export default async function VendorStatementPage({
   if (!can('ap.read')) return frame(denied);
   const numberSystemsRead = getNumberSystems();
   const p = await searchParams;
-  const period =
-    isReportDate(p.from) && isReportDate(p.to) && p.from <= p.to
-      ? { from: p.from, to: p.to }
-      : defaultStatementPeriod(kathmanduDateString(new Date()));
+  const def = defaultStatementPeriod(kathmanduDateString(new Date()));
+  const from = isReportDate(p.from) ? p.from : def.from;
+  const to = isReportDate(p.to) ? p.to : def.to;
+  const period = from <= to ? { from, to } : def;
   let statements;
   try {
     statements = await getVendorStatement(session, id, period);
