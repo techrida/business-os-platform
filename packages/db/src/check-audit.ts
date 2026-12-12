@@ -25,6 +25,8 @@ export const AUDIT_ALLOWLIST: readonly string[] = [
   'app.notifications',
   'app.outbox',
   'app.authz_versions',
+  // P7 H17: the raw punch log is append-only and holds no personal value but a device id; its batch row is audited.
+  'app.raw_attendance_logs',
   'app.domain_events',
   'app.webhook_deliveries',
   // a call log; a retry is audited by audit.record (X-S06)
