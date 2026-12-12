@@ -233,6 +233,32 @@ describe('own and team reach of the People audit filter (P7, H04)', () => {
     expect(text).not.toContain('Stranger Person');
     expect(text).not.toContain('PAN-STRANGER');
     expect(text).not.toContain('ACC-STRANGER');
+
+    // The same production grants with the caller's own and team reach loaded: own shows the caller's employee row,
+    // team (employee.read) shows a direct report's assignment row, and neither opens an identifier or bank account of
+    // that report (their permissions are outside the team list) or the report's own employees row (excluded type).
+    const ownRow = event('employees', null, { id: OWN, legal_name: 'Own Person' });
+    const reportRow = event('employee_manager_assignments', null, {
+      employee_id: REPORT,
+      kind: 'functional',
+    });
+    const reportEmployeeRow = event('employees', null, { id: REPORT, legal_name: 'Report Person' });
+    const identifierRow = event('employee_identifiers', null, {
+      employee_id: REPORT,
+      value: 'PAN-REPORT',
+    });
+    const bankRow = event('employee_bank_accounts', null, {
+      employee_id: REPORT,
+      account_number: 'ACC-REPORT',
+    });
+    expect(
+      peopleEventsVisibleTo(
+        finance,
+        [ownRow, reportRow, reportEmployeeRow, identifierRow, bankRow],
+        NO_APPROVAL_DOCUMENT_TYPES,
+        reach([OWN], [REPORT]),
+      ),
+    ).toEqual([ownRow, reportRow]);
   });
 
   it('A9 needsPeopleAuditReach is true only for an own grant on a ruled employee column', () => {
@@ -380,6 +406,18 @@ describe('both images of an audited row are authorized on their own (ruling 2)',
     // The entityId fallback is self-only: it never opens the team side.
     expect(
       peopleEventsVisibleTo(p, [reportImageless], NO_APPROVAL_DOCUMENT_TYPES, reach([], [REPORT])),
+    ).toEqual([]);
+    // A canonical payload with no parsed image is not genuinely imageless: the entityId must not be trusted for it.
+    const hiddenCanonical = event('employees', null, null, {
+      entityId: OWN,
+      canonical: {
+        before: null,
+        after: JSON.stringify({ id: STRANGER, legal_name: 'Stranger Person' }),
+        meta: null,
+      },
+    });
+    expect(
+      peopleEventsVisibleTo(p, [hiddenCanonical], NO_APPROVAL_DOCUMENT_TYPES, reach([OWN])),
     ).toEqual([]);
   });
 });
