@@ -3,11 +3,7 @@
 // (/procurement/reports/<name>) reads one page through ProcurementReportsService instead.
 import type { ReportDefinition } from '../../reports/report-definition';
 import { readProcurementReport } from './procurement-report.queries';
-import {
-  assertExportSize,
-  PROCUREMENT_REPORTS,
-  toReportColumns,
-} from './procurement-report.rules';
+import { assertExportSize, PROCUREMENT_REPORTS, toReportColumns } from './procurement-report.rules';
 
 export const PROCUREMENT_REPORT_ENTRIES: readonly ReportDefinition[] = PROCUREMENT_REPORTS.map(
   (meta): ReportDefinition => ({

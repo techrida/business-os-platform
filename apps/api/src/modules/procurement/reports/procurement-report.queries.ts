@@ -57,8 +57,6 @@ import {
   type ReportRow,
 } from './procurement-report.rules';
 
-type Scoped = ReturnType<typeof scoped>;
-
 /** The three statuses in which an order still commits money; the status filter narrows within them. */
 const OPEN_COMMITMENT_STATUSES = ['issued', 'partially_received', 'amendment_pending'] as const;
 
@@ -167,7 +165,7 @@ function remainingByOrder(
  */
 async function remainingOf(
   tx: DbTransaction,
-  s: Scoped,
+  scope: TxScope,
   orders: readonly RemainingOrder[],
 ): Promise<Map<string, NprRemaining>> {
   if (orders.length === 0) return new Map();
@@ -182,10 +180,10 @@ async function remainingOf(
       lineTotal: purchaseOrderLines.lineTotal,
     })
     .from(purchaseOrderLines)
-    .where(s.where(purchaseOrderLines, inOrders));
+    .where(scoped(scope).where(purchaseOrderLines, inOrders));
   const received = await receivedOfOrders(
     tx,
-    s,
+    scope,
     sql`${receiptLines.purchaseOrderId} = ANY(${sql.param(ids)}::uuid[])`,
   );
   return remainingByOrder(orders, lines, received);
@@ -194,7 +192,7 @@ async function remainingOf(
 /** Confirmed receipt quantities per order line (the quantities receivedOf(...).confirmed counts). */
 async function receivedOfOrders(
   tx: DbTransaction,
-  s: Scoped,
+  scope: TxScope,
   orderCondition: SQL,
 ): Promise<Map<string, string>> {
   const rows = await tx
@@ -212,7 +210,7 @@ async function receivedOfOrders(
       ),
     )
     .where(
-      s.where(
+      scoped(scope).where(
         receiptLines,
         and(orderCondition, notInArray(receipts.status, ['draft', 'discarded'])),
       ),
@@ -224,12 +222,12 @@ async function receivedOfOrders(
 /** 1. Every purchase request, newest first. */
 async function readPurchaseRequests(
   tx: DbTransaction,
-  s: Scoped,
+  scope: TxScope,
   filter: ReportFilter,
   page: ReportPage | null,
 ): Promise<ReportRead> {
   const where = and(
-    s.where(purchaseRequests),
+    scoped(scope).where(purchaseRequests),
     fromDay(purchaseRequests.createdAt, filter.from),
     toDay(purchaseRequests.createdAt, filter.to),
     filter.projectId === undefined ? undefined : eq(purchaseRequests.projectId, filter.projectId),
@@ -292,12 +290,12 @@ async function readPurchaseRequests(
 /** 2. Every RFQ with its live quotation count and invited vendors, newest deadline first. */
 async function readRfqs(
   tx: DbTransaction,
-  s: Scoped,
+  scope: TxScope,
   filter: ReportFilter,
   page: ReportPage | null,
 ): Promise<ReportRead> {
   const where = and(
-    s.where(rfqs),
+    scoped(scope).where(rfqs),
     fromDay(rfqs.createdAt, filter.from),
     toDay(rfqs.createdAt, filter.to),
     inStatus(rfqs.status, filter.status),
@@ -350,13 +348,13 @@ async function readRfqs(
   const invited = await tx
     .select({ rfqId: rfqVendors.rfqId, n: sql<number>`count(*)::int` })
     .from(rfqVendors)
-    .where(s.where(rfqVendors, inArray(rfqVendors.rfqId, ids)))
+    .where(scoped(scope).where(rfqVendors, inArray(rfqVendors.rfqId, ids)))
     .groupBy(rfqVendors.rfqId);
   const quoted = await tx
     .select({ rfqId: vendorQuotations.rfqId, n: sql<number>`count(*)::int` })
     .from(vendorQuotations)
     .where(
-      s.where(
+      scoped(scope).where(
         vendorQuotations,
         and(inArray(vendorQuotations.rfqId, ids), isNull(vendorQuotations.supersededById)),
       ),
@@ -382,12 +380,12 @@ async function readRfqs(
 /** 3. Each recommended RFQ against its live quotation range, newest first. */
 async function readComparisons(
   tx: DbTransaction,
-  s: Scoped,
+  scope: TxScope,
   filter: ReportFilter,
   page: ReportPage | null,
 ): Promise<ReportRead> {
   const where = and(
-    s.where(rfqs),
+    scoped(scope).where(rfqs),
     isNotNull(rfqs.recommendedQuotationId),
     fromDay(rfqs.createdAt, filter.from),
     toDay(rfqs.createdAt, filter.to),
@@ -446,7 +444,7 @@ async function readComparisons(
     })
     .from(vendorQuotations)
     .where(
-      s.where(
+      scoped(scope).where(
         vendorQuotations,
         and(inArray(vendorQuotations.rfqId, ids), isNull(vendorQuotations.supersededById)),
       ),
@@ -478,12 +476,12 @@ async function readComparisons(
 /** 4. Every purchase order with its ordered, received and remaining value, newest issue first. */
 async function readPurchaseOrders(
   tx: DbTransaction,
-  s: Scoped,
+  scope: TxScope,
   filter: ReportFilter,
   page: ReportPage | null,
 ): Promise<ReportRead> {
   const where = and(
-    s.where(purchaseOrders),
+    scoped(scope).where(purchaseOrders),
     fromDay(purchaseOrders.issuedAt, filter.from),
     toDay(purchaseOrders.issuedAt, filter.to),
     inStatus(purchaseOrders.status, filter.status),
@@ -527,7 +525,7 @@ async function readPurchaseOrders(
     )
     .limit(window.limit)
     .offset(window.offset);
-  const values = await remainingOf(tx, s, rows);
+  const values = await remainingOf(tx, scope, rows);
   return {
     rows: rows.map((row): ReportRow => {
       const value = values.get(row.id);
@@ -551,12 +549,12 @@ async function readPurchaseOrders(
 /** 5. Every goods receipt with its order, vendor and line count, newest first. */
 async function readReceipts(
   tx: DbTransaction,
-  s: Scoped,
+  scope: TxScope,
   filter: ReportFilter,
   page: ReportPage | null,
 ): Promise<ReportRead> {
   const where = and(
-    s.where(receipts),
+    scoped(scope).where(receipts),
     fromDate(receipts.receivedAt, filter.from),
     toDate(receipts.receivedAt, filter.to),
     inStatus(receipts.status, filter.status),
@@ -612,7 +610,7 @@ async function readReceipts(
       quantity: sql<string>`sum(${receiptLines.quantity})`,
     })
     .from(receiptLines)
-    .where(s.where(receiptLines, inArray(receiptLines.receiptId, ids)))
+    .where(scoped(scope).where(receiptLines, inArray(receiptLines.receiptId, ids)))
     .groupBy(receiptLines.receiptId);
   const lineBy = new Map(lines.map((row) => [row.receiptId, row]));
   return {
@@ -638,12 +636,12 @@ async function readReceipts(
 /** 6. Every vendor bill with its match result, newest invoice first. */
 async function readBills(
   tx: DbTransaction,
-  s: Scoped,
+  scope: TxScope,
   filter: ReportFilter,
   page: ReportPage | null,
 ): Promise<ReportRead> {
   const where = and(
-    s.where(vendorBills),
+    scoped(scope).where(vendorBills),
     eq(vendorBills.kind, 'bill'),
     fromDate(vendorBills.invoiceDate, filter.from),
     toDate(vendorBills.invoiceDate, filter.to),
@@ -718,7 +716,7 @@ async function readBills(
  */
 async function readOpenCommitments(
   tx: DbTransaction,
-  s: Scoped,
+  scope: TxScope,
   filter: ReportFilter,
   page: ReportPage | null,
 ): Promise<ReportRead> {
@@ -751,7 +749,7 @@ async function readOpenCommitments(
       vendors,
       and(eq(vendors.tenantId, purchaseOrders.tenantId), eq(vendors.id, purchaseOrders.vendorId)),
     )
-    .where(s.where(purchaseOrders, extra))
+    .where(scoped(scope).where(purchaseOrders, extra))
     .orderBy(asc(purchaseOrders.issuedAt), asc(purchaseOrders.number), asc(purchaseOrders.id));
   if (candidates.length === 0) {
     return {
@@ -760,7 +758,7 @@ async function readOpenCommitments(
       totals: { orderedNpr: '0.00', receivedNpr: '0.00', remainingNpr: '0.00' },
     };
   }
-  const values = await remainingOf(tx, s, candidates);
+  const values = await remainingOf(tx, scope, candidates);
   const rows: ReportRow[] = [];
   let ordered = new Decimal(0);
   let receivedTotal = new Decimal(0);
@@ -796,12 +794,12 @@ async function readOpenCommitments(
 /** 8. One row per vendor with orders in the period: counts, on-time share and price against the estimate. */
 async function readVendorPerformance(
   tx: DbTransaction,
-  s: Scoped,
+  scope: TxScope,
   filter: ReportFilter,
   page: ReportPage | null,
 ): Promise<ReportRead> {
   const where = and(
-    s.where(purchaseOrders),
+    scoped(scope).where(purchaseOrders),
     fromDay(purchaseOrders.issuedAt, filter.from),
     toDay(purchaseOrders.issuedAt, filter.to),
     notInArray(purchaseOrders.status, ['draft', 'cancelled']),
@@ -945,7 +943,7 @@ function compareDatedRows(a: DatedRow, b: DatedRow): number {
 /** 9. Purchase requests and orders linked to a project, merged newest first. */
 async function readProjectPurchases(
   tx: DbTransaction,
-  s: Scoped,
+  scope: TxScope,
   filter: ReportFilter,
   page: ReportPage | null,
 ): Promise<ReportRead> {
@@ -953,14 +951,14 @@ async function readProjectPurchases(
   const projectFilter =
     filter.projectId === undefined ? undefined : eq(purchaseRequests.projectId, filter.projectId);
   const requestWhere = and(
-    s.where(purchaseRequests),
+    scoped(scope).where(purchaseRequests),
     isNotNull(purchaseRequests.projectId),
     fromDay(purchaseRequests.createdAt, filter.from),
     toDay(purchaseRequests.createdAt, filter.to),
     projectFilter,
   );
   const orderWhere = and(
-    s.where(purchaseOrders),
+    scoped(scope).where(purchaseOrders),
     isNotNull(purchaseRequests.projectId),
     ne(purchaseOrders.status, 'draft'),
     fromDay(purchaseOrders.issuedAt, filter.from),
@@ -1003,7 +1001,11 @@ async function readProjectPurchases(
     .innerJoin(projects, requestProjectJoin)
     .where(requestWhere)
     .orderBy(
-      ...projectOrder(dayOf(purchaseRequests.createdAt), purchaseRequests.number, purchaseRequests.id),
+      ...projectOrder(
+        dayOf(purchaseRequests.createdAt),
+        purchaseRequests.number,
+        purchaseRequests.id,
+      ),
     )
     .limit(limit);
   const orders = await tx
@@ -1075,26 +1077,25 @@ export function readProcurementReport(
   filter: ReportFilter,
   page: ReportPage | null,
 ): Promise<ReportRead> {
-  const s = scoped(scope);
   switch (name) {
     case 'purchase-requests':
-      return readPurchaseRequests(tx, s, filter, page);
+      return readPurchaseRequests(tx, scope, filter, page);
     case 'rfqs':
-      return readRfqs(tx, s, filter, page);
+      return readRfqs(tx, scope, filter, page);
     case 'comparisons':
-      return readComparisons(tx, s, filter, page);
+      return readComparisons(tx, scope, filter, page);
     case 'purchase-orders':
-      return readPurchaseOrders(tx, s, filter, page);
+      return readPurchaseOrders(tx, scope, filter, page);
     case 'receipts':
-      return readReceipts(tx, s, filter, page);
+      return readReceipts(tx, scope, filter, page);
     case 'bills':
-      return readBills(tx, s, filter, page);
+      return readBills(tx, scope, filter, page);
     case 'open-commitments':
-      return readOpenCommitments(tx, s, filter, page);
+      return readOpenCommitments(tx, scope, filter, page);
     case 'vendor-performance':
-      return readVendorPerformance(tx, s, filter, page);
+      return readVendorPerformance(tx, scope, filter, page);
     case 'project-purchases':
-      return readProjectPurchases(tx, s, filter, page);
+      return readProjectPurchases(tx, scope, filter, page);
   }
 }
 
@@ -1105,7 +1106,6 @@ export async function readBuyingDesk(
   principal: Principal,
   now: Date,
 ): Promise<BuyingDeskView> {
-  const s = scoped(scope);
   const requestScope = purchaseRequestScopeWhere(principal, 'procurement.pr.read');
   const closingBy = new Date(now.getTime() + RFQ_CLOSING_DAYS * 86_400_000);
   const requestJoin = and(
@@ -1122,7 +1122,11 @@ export async function readBuyingDesk(
     await Promise.all([
       tx.$count(
         purchaseRequests,
-        and(s.where(purchaseRequests), requestScope, eq(purchaseRequests.status, 'dept_approved')),
+        and(
+          scoped(scope).where(purchaseRequests),
+          requestScope,
+          eq(purchaseRequests.status, 'dept_approved'),
+        ),
       ),
       counted(
         tx
@@ -1131,7 +1135,7 @@ export async function readBuyingDesk(
           .innerJoin(purchaseRequests, requestJoin)
           .where(
             and(
-              s.where(rfqs),
+              scoped(scope).where(rfqs),
               requestScope,
               eq(rfqs.status, 'open'),
               sql`${rfqs.deadline} >= ${now}`,
@@ -1146,7 +1150,7 @@ export async function readBuyingDesk(
           .innerJoin(purchaseRequests, orderJoin)
           .where(
             and(
-              s.where(purchaseOrders),
+              scoped(scope).where(purchaseOrders),
               requestScope,
               inArray(purchaseOrders.status, ['issued', 'partially_received']),
             ),
@@ -1167,7 +1171,7 @@ export async function readBuyingDesk(
           .innerJoin(purchaseRequests, orderJoin)
           .where(
             and(
-              s.where(approvalRequests),
+              scoped(scope).where(approvalRequests),
               requestScope,
               eq(approvalRequests.documentType, EMERGENCY_REVIEW_DOCUMENT_TYPE),
               eq(approvalRequests.status, 'pending'),

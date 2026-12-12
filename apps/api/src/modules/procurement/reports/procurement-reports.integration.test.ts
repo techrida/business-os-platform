@@ -407,7 +407,7 @@ afterAll(async () => {
   await testDb?.drop();
 });
 
-beforeEach(async () => {
+beforeEach(() => {
   vi.clearAllMocks();
   resetRoles();
   current.scope = null;
@@ -773,10 +773,7 @@ describe('reports', () => {
     );
     const received = new Map<string, Decimal>();
     for (const row of receivedRows) {
-      received.set(
-        row.poLineId,
-        (received.get(row.poLineId) ?? new Decimal(0)).plus(row.quantity),
-      );
+      received.set(row.poLineId, (received.get(row.poLineId) ?? new Decimal(0)).plus(row.quantity));
     }
     const orderRows = await read((tx) =>
       tx.select().from(purchaseOrders).where(inArray(purchaseOrders.id, kept)),

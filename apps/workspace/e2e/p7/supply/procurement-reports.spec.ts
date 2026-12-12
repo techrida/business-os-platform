@@ -29,9 +29,7 @@ test('procurement opens a report, exports it and sees the Buying desk', async ({
       await page.getByRole('link', { name: 'Open commitments', exact: true }).click();
       await expect(page).toHaveURL(/\/procurement\/reports\/open-commitments(\?|$)/);
       // The breadcrumb repeats the report's name, so the page's own h1 is the unambiguous anchor.
-      await expect(
-        page.getByRole('heading', { level: 1, name: 'Open commitments' }),
-      ).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: 'Open commitments' })).toBeVisible();
       // Rows, or the report's stated empty state: both mean the report answered instead of failing.
       await expect(
         page
