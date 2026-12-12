@@ -1,9 +1,14 @@
 // T&M billing contracts (P7 C22): the rate bodies, the template's refusal of a `time` line, and the quotation's
-// billing mode (no `recurring` before C21; an absent mode stays absent on a partial update).
+// billing mode (`recurring` needs its recurrence box; an absent mode stays absent on a partial update).
 // Run with: pnpm --filter @bos/contracts exec vitest run src/billing-time.test.ts
 import { describe, expect, it } from 'vitest';
 
-import { AddBillingRateBodySchema, EndBillingRateBodySchema } from './billing-time.js';
+import {
+  AddBillingRateBodySchema,
+  DraftInvoiceFromTimeBodySchema,
+  EndBillingRateBodySchema,
+  InvoiceTimeAnnexRowSchema,
+} from './billing-time.js';
 import { QuotationVersionContentSchema, UpdateQuotationDraftBodySchema } from './quotations.js';
 import { SCHEDULE_TRIGGERS, ScheduleLineInputSchema } from './sales.js';
 
@@ -47,7 +52,7 @@ describe('billing-time contracts', () => {
     ).toBe(true);
   });
 
-  it('K4 a quotation may not choose recurring yet and keeps an absent mode absent', () => {
+  it('K4 a recurring quotation needs its recurrence and an absent mode stays absent', () => {
     const content = {
       currency: 'NPR',
       issueDate: '2026-11-08',
@@ -67,7 +72,21 @@ describe('billing-time contracts', () => {
       billingMode: 'recurring',
     });
     expect(recurring.success).toBe(false);
-    expect(recurring.error?.issues.map((i) => i.path.join('.'))).toContain('billingMode');
+    expect(recurring.error?.issues.map((i) => i.path.join('.'))).toContain('recurrence');
+    expect(
+      QuotationVersionContentSchema.safeParse({
+        ...content,
+        billingMode: 'recurring',
+        recurrence: {
+          frequency: 'monthly',
+          calendar: 'ad',
+          billTiming: 'advance',
+          periodAmount: '100.00',
+          termPeriods: 12,
+          firstPeriodStart: '2026-12-01',
+        },
+      }).success,
+    ).toBe(true);
     expect(
       QuotationVersionContentSchema.safeParse({ ...content, billingMode: 'time_material' }).success,
     ).toBe(true);
@@ -109,5 +128,27 @@ describe('billing-time contracts', () => {
     expect(
       QuotationVersionContentSchema.safeParse({ ...content, paymentSchedule: milestones }).success,
     ).toBe(true);
+  });
+
+  it('C23 K1 the draft body caps exclusions at 500 and defaults them', () => {
+    const base = { salesOrderId: USER, periodEnd: '2026-11-30' };
+    const ids = (n: number) =>
+      Array.from({ length: n }, (_, i) => `0b8f6a52-1f1c-4d55-9b0f-${String(i).padStart(12, '0')}`);
+    expect(
+      DraftInvoiceFromTimeBodySchema.safeParse({ ...base, excludedEntryIds: ids(501) }).success,
+    ).toBe(false);
+    expect(
+      DraftInvoiceFromTimeBodySchema.safeParse({ ...base, excludedEntryIds: ids(500) }).success,
+    ).toBe(true);
+    expect(DraftInvoiceFromTimeBodySchema.parse(base).excludedEntryIds).toEqual([]);
+  });
+
+  it('C23 K2 an annex row has no cost field', () => {
+    expect(InvoiceTimeAnnexRowSchema.keyof().options).toEqual([
+      'workDate',
+      'personName',
+      'hours',
+      'description',
+    ]);
   });
 });

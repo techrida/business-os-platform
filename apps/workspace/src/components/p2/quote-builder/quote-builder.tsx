@@ -526,7 +526,7 @@ export function QuoteBuilder({
       toast.error(problem, { id: 'quotation-schedule-error' });
       return false;
     }
-    if (hasAmountError && values.billingMode !== 'time_material') {
+    if (hasAmountError && values.billingMode === 'schedule') {
       toast.error('Correct the milestone amount before continuing.', {
         id: 'quotation-schedule-error',
       });
@@ -1013,6 +1013,8 @@ export function QuoteBuilder({
             <ScheduleSection
               billingMode={values.billingMode}
               onBillingModeChange={set('billingMode')}
+              recurrence={values.recurrence}
+              onRecurrenceChange={(recurrence) => edit((v) => ({ ...v, recurrence }))}
               milestones={values.schedule}
               currency={values.currency}
               total={pricedTotal}

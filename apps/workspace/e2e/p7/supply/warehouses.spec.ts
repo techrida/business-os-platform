@@ -1,4 +1,4 @@
-// Settings > Warehouses against the real stack (unit S21): the founder adds a warehouse, finds its three default
+// Inventory > Warehouses against the real stack (unit S21): the founder adds a warehouse, finds its three default
 // locations and adds a storage location; the warehouse persona (no inventory.warehouse.manage) cannot open the
 // screen. The QA entity is made after migration and may have no warehouse, so the spec makes its own and never
 // retires or re-defaults one.
@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test';
 import { signInAs } from '../../helpers/memo-flow';
 import { captureBoth, fits } from '../../helpers/p5-project';
 
-const PATH = '/settings/inventory/warehouses';
+const PATH = '/inventory/warehouses';
 
 /** `W` plus six random upper-case letters or digits: a fresh code each run (there is no delete route). */
 function freshCode(): string {
@@ -77,13 +77,16 @@ test('the founder adds a warehouse and finds its three locations', async ({ brow
   }
 });
 
-test('a person without the grant cannot open warehouse settings', async ({ browser, baseURL }) => {
+test('a person without the grant cannot open warehouse administration', async ({
+  browser,
+  baseURL,
+}) => {
   const app = baseURL ?? 'https://app.localhost';
   const warehouse = await signInAs(browser, app, 'warehouse');
   const { page } = warehouse;
   try {
     await page.goto(PATH);
-    await expect(page).not.toHaveURL(/\/settings\/inventory\/warehouses/);
+    await expect(page).toHaveURL(/\/inventory\/items/);
   } finally {
     await warehouse.context.close();
   }

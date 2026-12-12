@@ -33,7 +33,7 @@ vi.mock('@/lib/registry/assemble', async (original) => ({
   ...(await original<typeof import('@/lib/registry/assemble')>()),
   visibleTabs: () => [
     { id: 'supply.items.items', label: 'Items', href: '/inventory/items' },
-    { id: 'supply.items.warehouses', label: 'Warehouses', href: '/settings/inventory/warehouses' },
+    { id: 'supply.items.warehouses', label: 'Warehouses', href: '/inventory/warehouses' },
   ],
 }));
 const api = vi.hoisted(() => ({
@@ -49,6 +49,14 @@ vi.mock('@/lib/api-catalogue', () => ({
   addCatalogItemPrice: vi.fn(),
   getCatalogItemOptions: vi.fn(),
 }));
+
+// The stock sections are async server components, which renderToStaticMarkup cannot render; their own test
+// (_components/item-stock-panel.test.tsx) covers them. Here they stand in with the empty state of a stock item.
+vi.mock('./_components/item-stock-panel', () => ({
+  ItemStockPanel: ({ itemType }: { itemType: string }) =>
+    itemType === 'stock' ? <p>No stock yet</p> : null,
+}));
+vi.mock('./_components/item-recent-movements', () => ({ ItemRecentMovements: () => null }));
 
 const { default: ItemsPage } = await import('./page');
 const { default: ItemPage } = await import('./[id]/page');
@@ -112,7 +120,7 @@ describe('the item pages', () => {
     expect(text).toContain('Items');
     expect(text).toContain('New item');
     expect(html).toContain('aria-label="Items"');
-    expect(html).toContain('href="/settings/inventory/warehouses"');
+    expect(html).toContain('href="/inventory/warehouses"');
     expect(text).toContain('LAP-01');
     expect(text).toContain('Stock item');
     expect(text).toContain(visible(money('1200.00', 'NPR')));

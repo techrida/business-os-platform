@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { FilePreviewDialog } from '@/components/ui/file-preview-dialog';
 import { Icon } from '@/components/ui/icon';
 import { Tooltip } from '@/components/ui/tooltip';
+import { useScannerWarm } from '@/components/ui/use-scanner-warm';
 import { deletePmDocument, getPmDocument, PmClientError, uploadPmDocument } from './pm-client';
 import type { PmUploadedFile } from './pm-types';
 import styles from './pm-document-upload.module.css';
@@ -126,6 +127,7 @@ function UploadedFileRow({
 }
 
 export function PmDocumentUpload({ files, ownerType, ownerId, ...props }: Props) {
+  useScannerWarm();
   const input = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);

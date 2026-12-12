@@ -24,10 +24,14 @@ async function expectTouchScreen(page: Page): Promise<void> {
 /** The control is on the page and at least 44 px tall (and wide, when `square`). */
 async function expectThumbSize(target: Locator, square?: boolean): Promise<void> {
   await expect(target).toBeVisible();
-  const box = await target.boundingBox();
-  expect(box).not.toBeNull();
-  expect(box!.height).toBeGreaterThanOrEqual(44);
-  if (square === true) expect(box!.width).toBeGreaterThanOrEqual(44);
+  // The dialog enters at scale .97. Measure the settled hit target, not an animation frame.
+  await expect
+    .poll(async () => (await target.boundingBox())?.height ?? 0)
+    .toBeGreaterThanOrEqual(44);
+  if (square === true)
+    await expect
+      .poll(async () => (await target.boundingBox())?.width ?? 0)
+      .toBeGreaterThanOrEqual(44);
 }
 
 /** The element lies inside the window, left and right. */

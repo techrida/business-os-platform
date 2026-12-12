@@ -37,13 +37,14 @@ describe('Supply registry (S00)', () => {
       },
     ]);
     for (const entry of SUPPLY_NAV) {
-      // Items shipped with S20; the other entries wait for their pages.
-      expect(entry.phase, entry.id).toBe(entry.id === 'supply.items' ? 'P7' : 'later');
+      // Items shipped with S20 and Stock with S23; the other entries wait for their pages.
+      const shipped = entry.id === 'supply.items' || entry.id === 'supply.stock';
+      expect(entry.phase, entry.id).toBe(shipped ? 'P7' : 'later');
       expect(entry.group, entry.id).toBe('inventory');
     }
   });
 
-  it('declares the twelve tabs, Items (S20) and Warehouses (S21) ready', () => {
+  it('declares the twelve tabs and S20–S24 screens ready', () => {
     const tab = (
       id: string,
       entry: string,
@@ -61,6 +62,7 @@ describe('Supply registry (S00)', () => {
         '/inventory/stock',
         10,
         'inventory.stock.read',
+        true,
       ),
       tab(
         'supply.stock.movements',
@@ -69,6 +71,7 @@ describe('Supply registry (S00)', () => {
         '/inventory/movements',
         20,
         'inventory.stock.read',
+        true,
       ),
       tab(
         'supply.stock.serials',
@@ -77,6 +80,7 @@ describe('Supply registry (S00)', () => {
         '/inventory/serials',
         30,
         'inventory.stock.read',
+        true,
       ),
       tab(
         'supply.stock.reorder',
@@ -147,7 +151,7 @@ describe('Supply registry (S00)', () => {
         'supply.items.warehouses',
         'supply.items',
         'Warehouses',
-        '/settings/inventory/warehouses',
+        '/inventory/warehouses',
         20,
         'inventory.warehouse.manage',
         true,
@@ -157,19 +161,8 @@ describe('Supply registry (S00)', () => {
     for (const t of SUPPLY_NAV_TABS) expect(entries.has(t.entry), t.id).toBe(true);
   });
 
-  it('declares the three inventory settings sections', () => {
+  it('declares the two inventory settings sections', () => {
     expect(SUPPLY_SETTINGS).toEqual([
-      {
-        id: 'inventory-warehouses',
-        label: 'Warehouses',
-        href: '/settings/inventory/warehouses',
-        icon: 'building',
-        description: 'Warehouses and the locations inside them.',
-        permission: 'inventory.warehouse.manage',
-        ready: true,
-        group: 'inventory',
-        order: 10,
-      },
       {
         id: 'inventory-categories',
         label: 'Item categories',

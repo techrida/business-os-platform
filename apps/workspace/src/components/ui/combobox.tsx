@@ -69,6 +69,11 @@ export interface ComboboxProps {
   /** Said when the search matches nothing. */
   noMatchText?: string;
   required?: boolean;
+  /**
+   * The reason a `required` box with nothing chosen gives the browser (constraint validity), so `form.checkValidity()`
+   * is false until an option is chosen, as for a required text box. Free-text mode (`inputValue`) is not affected.
+   */
+  requiredMessage?: string;
   invalid?: boolean;
   /** The input's id, so a visible `<label for>` reaches it (clicking the label focuses the box). */
   id?: string;
@@ -103,6 +108,8 @@ export interface ComboboxProps {
   addOption?: {
     onAdd: (text: string) => void;
     label?: (text: string) => string;
+    /** Also offer an add action before the user types. */
+    emptyLabel?: string;
     /** Offer the row even when an option has exactly the typed name (the typed name may still be a new record). */
     always?: boolean;
   };
@@ -151,6 +158,7 @@ export function Combobox({
   emptyText = 'Nothing to choose from.',
   noMatchText = 'No matches.',
   required,
+  requiredMessage = 'Choose one from the list.',
   invalid,
   id,
   searchIcon = false,
@@ -197,6 +205,11 @@ export function Combobox({
         ? options.find((o) => o.id === emptyStandsFor)
         : emptyStandsFor
       : undefined);
+  // A required list box with nothing chosen is invalid to the browser, like an empty required input (AC-4).
+  const missing = required === true && !freeText && disabled !== true && selected === undefined;
+  useLayoutEffect(() => {
+    triggerRef.current?.setCustomValidity(missing ? requiredMessage : '');
+  }, [missing, requiredMessage]);
   // `query` is null while the box simply shows the chosen label; a string while the user is searching.
   const [searching, setQuery] = useState<string | null>(null);
   const query = freeText ? inputValue : searching;
@@ -214,13 +227,15 @@ export function Combobox({
     const add =
       addOption === undefined
         ? null
-        : addOptionFor(
-            list,
-            text,
-            addOption.label ?? ((t) => `Add "${t}"`),
-            addOption.always === true,
-            normalize,
-          );
+        : text.trim() === '' && addOption.emptyLabel !== undefined
+          ? { id: ADD_OPTION_ID, label: addOption.emptyLabel }
+          : addOptionFor(
+              list,
+              text,
+              addOption.label ?? ((t) => `Add "${t}"`),
+              addOption.always === true,
+              normalize,
+            );
     return add === null ? list : [...list, add];
   };
   const layout = useMemo(
@@ -279,7 +294,7 @@ export function Combobox({
     if (id === ADD_OPTION_ID) {
       const typed = (query ?? '').trim();
       close();
-      if (typed !== '') addOption?.onAdd(typed);
+      if (typed !== '' || addOption?.emptyLabel !== undefined) addOption?.onAdd(typed);
       return;
     }
     onChange(id);

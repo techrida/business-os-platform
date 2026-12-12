@@ -100,7 +100,9 @@ async function main() {
         host: config['BOS_PERF_CLAMD_HOST'] ?? 'localhost',
         port: Number(config['BOS_PERF_CLAMD_PORT'] ?? 3310),
       });
-      if (!(await scanner.ping())) throw new PerfDataError('Local ClamAV scanner unavailable');
+      // The scanner runs on demand (X-C11): wake it and wait for it, as the scan worker does.
+      if (!(await scanner.waitUntilReady()))
+        throw new PerfDataError('Local ClamAV scanner unavailable');
       const sizes =
         config['BOS_PERF_SCALE'] === 'small'
           ? {

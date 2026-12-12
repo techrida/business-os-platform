@@ -19,7 +19,7 @@ describe('Dev chip next to a modal dialog', () => {
     );
     vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
     vi.resetModules();
-    await import('./dev-menu');
+    await import('@bos/dev-accounts/dev-menu');
     await vi.advanceTimersByTimeAsync(1500);
   });
 

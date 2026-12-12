@@ -46,16 +46,43 @@ test('the API site imports an API allow-list that prod mounts, like auth-restric
 
 test('the API allow-list answers 404 for everything except the outside callers', () => {
   const restricted = read('infra/caddy/api-restricted.caddy');
-  const matcher = restricted.match(/^@api_denied not path (.+)$/m);
-  assert.ok(matcher, 'an @api_denied matcher');
-  assert.deepEqual(matcher[1].trim().split(/\s+/).sort(), [
+  const [denied, handler] = parseCaddyfile(restricted);
+  assert.equal(denied.label, '@api_denied');
+  assert.equal(denied.lines.length, 1);
+  const [negation, matcher, ...paths] = denied.lines[0].split(/\s+/);
+  assert.deepEqual([negation, matcher], ['not', 'path']);
+  assert.deepEqual(paths.sort(), [
     '/health/live',
     '/v1/files/*',
     '/v1/hooks/postal',
     '/v1/hooks/zitadel',
+    '/v1/openapi.json',
     '/v1/public/*',
   ]);
-  assert.match(restricted, /handle @api_denied \{\s*respond 404\s*\}/);
+  const [hook] = denied.children;
+  assert.equal(denied.children.length, 1);
+  assert.equal(hook.label, 'not');
+  assert.deepEqual(hook.children, []);
+  assert.equal(hook.lines.length, 2);
+  assert.equal(hook.lines[0], 'method POST');
+  const [directive, pattern] = hook.lines[1].split(/\s+/);
+  assert.equal(directive, 'path_regexp');
+  const hookPath = new RegExp(pattern);
+  const id = '01234567-89ab-4cde-8012-0123456789AB';
+  const path = `/v1/integrations/inbound/echo_2/${id}`;
+  assert.ok(hookPath.test(path));
+  for (const other of [
+    `/other${path}`,
+    `${path}/extra`,
+    '/v1/integrations/inbound/echo_2/',
+    `/v1/integrations/inbound//${id}`,
+    `/v1/integrations/inbound/echo_2/extra/${id}`,
+    '/v1/integrations/inbound/echo_2/invalid-id',
+    `/v1/integrations/connections/${id}`,
+  ]) {
+    assert.equal(hookPath.test(other), false, other);
+  }
+  assert.deepEqual(handler, { label: 'handle @api_denied', lines: ['respond 404'], children: [] });
 });
 
 test('prod requires SMTP_URL for the api and the worker', () => {

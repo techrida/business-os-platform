@@ -111,7 +111,7 @@ export function buildApprovalSnapshot(
  * line number and tax rows by tax code id, so the order a query returned them in does not matter.
  */
 export function materialFieldsOf(
-  version: MaterialVersionFields & { billingMode?: string | null },
+  version: MaterialVersionFields & { billingMode?: string | null; recurrence?: unknown },
   lines: readonly (PricedLineRow & {
     supplyKind?: string | null;
     hsCode?: string | null;
@@ -129,6 +129,14 @@ export function materialFieldsOf(
   // C22: a non-schedule billing mode is part of what was approved. A schedule version hashes as it did before 0880.
   if (version.billingMode != null && version.billingMode !== 'schedule') {
     picked['billingMode'] = version.billingMode;
+  }
+  // C21 (names/commercial/tables.md section 6): with billingMode, only when it is not 'schedule'.
+  if (
+    version.billingMode != null &&
+    version.billingMode !== 'schedule' &&
+    version.recurrence != null
+  ) {
+    picked['recurrence'] = version.recurrence;
   }
   return {
     version: picked as unknown as MaterialVersionFields,

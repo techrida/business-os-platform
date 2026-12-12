@@ -1,5 +1,5 @@
 // REST routes of payment requests (P4 unit A2) under /v1/payables/payment-requests. Every route needs
-// payables.payment.request (Finance); there is no separate read key, so reading is held to the same people. Every
+// payables.payment.request (Finance) except the detail read, which also allows payout staff (R-99). Every
 // write takes an Idempotency-Key. Approval is through the approvals inbox (route payment_request); nothing here
 // pays out (AD1).
 import { CloseShortBodySchema, RequestPaymentBodySchema } from '@bos/contracts';
@@ -17,7 +17,7 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 
-import { Can } from '../../../platform/authz/decorators';
+import { AnyAuthenticated, Can } from '../../../platform/authz/decorators';
 import { setMoneyTotals, setTotalCount } from '../../../platform/list';
 import { parseOr400 } from '../../approvals/approvals.controller';
 import { requireIdempotencyKey } from '../../customers/customers.types';
@@ -74,9 +74,9 @@ export class PaymentRequestsController {
     return this.requests.listItemsWithoutBankAccount();
   }
 
-  /** 404 outside the acting entity. */
+  /** The service checks the request or payout grant (R-99); 404 outside the acting entity or its reach. */
   @Get(':id')
-  @Can('payables.payment.request')
+  @AnyAuthenticated()
   get(@Param('id', ParseUUIDPipe) id: string): Promise<PaymentRequestDetailDto> {
     return this.requests.get(id);
   }

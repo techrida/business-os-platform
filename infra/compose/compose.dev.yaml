@@ -48,6 +48,7 @@ services:
     # base file already puts clamav on its egress network (not `edge`), which has a route out.
     ports:
       - '127.0.0.1:3310:3310'
+      - '127.0.0.1:3311:3311' # wake port, for a host-run API and worker (X-C11)
 
   zitadel-api:
     # Actions v2 webhooks go from ZITADEL to the API. A host-run API on :3001 is reachable at host.docker.internal.
@@ -77,11 +78,12 @@ services:
     deploy:
       resources:
         limits:
-          # 40M, not 64M: keeps the dev core total under 3.2 GB now that valkey-oidc exists (see compose.yaml header).
+          # 40M, not 64M: keeps the dev core total well under 3.2 GB (see compose.yaml header).
           memory: 40M
 
   workspace:
     environment:
+      PORTAL_PUBLIC_URL: https://${PORTAL_HOST:-portal.localhost}
       # Dev only: the login limit (CR-03) is 20 per minute per client IP, and all local traffic shares one Caddy
       # IP, so a persona e2e run trips it. The app refuses this unless WORKSPACE_PUBLIC_URL is localhost or
       # *.localhost. Never copy it to compose.yaml or compose.prod.yaml.

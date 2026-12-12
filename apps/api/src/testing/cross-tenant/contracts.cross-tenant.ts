@@ -45,10 +45,16 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
           ],
         );
         const templateId = template[0]!.id;
+        // The suite builds more than once in the same organisation: every build takes the next number of the year.
         const { rows: contract } = await client.query<{ id: string }>(
-          `INSERT INTO app.contracts (tenant_id, organization_id, number, seq, fiscal_year, contract_type,
+          `WITH next AS (
+             SELECT coalesce(max(seq), 0) + 1 AS seq FROM app.contracts
+              WHERE tenant_id = $1 AND organization_id = $2 AND fiscal_year = '2083/84')
+           INSERT INTO app.contracts (tenant_id, organization_id, number, seq, fiscal_year, contract_type,
              customer_party_id, title, owner_user_id, created_by)
-           VALUES ($1, $2, 'CON-2083/84-99999', 99999, '2083/84', 'nda', $3, 'Cross tenant probe', $4, $4)
+           SELECT $1, $2, 'CON-2083/84-' || lpad(next.seq::text, 5, '0'), next.seq, '2083/84', 'nda', $3,
+                  'Cross tenant probe', $4, $4
+             FROM next
            RETURNING id`,
           [scope.tenantId, scope.organizationId, customerId, ctx.userA],
         );

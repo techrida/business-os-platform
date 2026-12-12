@@ -29,6 +29,7 @@ export function TemplateList({
   return (
     <div className={styles.library}>
       <TabNav
+        sticky={false}
         label="Document type"
         items={TYPES.map((type) => ({ href: hrefOf(type), label: DOCUMENT_TYPE_LABELS[type] }))}
         activeHref={hrefOf(documentType)}

@@ -1,0 +1,95 @@
+.task {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 640px;
+  margin-inline: auto;
+  padding: 16px;
+}
+
+.task > * {
+  min-width: 0;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.back {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+}
+
+.back:hover {
+  background: var(--surface-muted);
+}
+
+.back:focus-visible {
+  outline: var(--border-width-medium) solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+/* The trail's chevron, turned to point back. */
+.backIcon {
+  transform: rotate(180deg);
+}
+
+.title {
+  min-width: 0;
+  font-size: min(24px, var(--font-size-h2));
+  font-weight: var(--font-weight-semibold);
+  line-height: min(32px, var(--line-height-h2));
+  letter-spacing: var(--letter-spacing-tight);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.body {
+  display: grid;
+  gap: 16px;
+  padding-bottom: calc(48px + env(safe-area-inset-bottom));
+}
+
+.body > * {
+  min-width: 0;
+}
+
+.actionBar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 0 calc(12px + env(safe-area-inset-bottom));
+  border-top: var(--border-width-thin) solid var(--border-subtle);
+  background: var(--surface-default);
+}
+
+.actionBar > * {
+  flex: 1 1 auto;
+}
+
+@media (min-width: 720px) {
+  .body {
+    padding-bottom: 0;
+  }
+
+  .actionBar {
+    position: static;
+    justify-content: flex-end;
+  }
+
+  .actionBar > * {
+    flex: none;
+  }
+}

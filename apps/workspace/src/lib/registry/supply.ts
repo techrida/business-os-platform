@@ -13,7 +13,7 @@ export const SUPPLY_NAV: readonly NavEntry[] = [
     label: 'Stock',
     href: '/inventory/stock',
     icon: 'layers',
-    phase: 'later',
+    phase: 'P7',
     group: 'inventory',
     order: 10,
   },
@@ -53,7 +53,7 @@ export const SUPPLY_NAV_TABS: readonly NavTabEntry[] = [
     href: '/inventory/stock',
     order: 10,
     permission: 'inventory.stock.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'supply.stock.movements',
@@ -62,7 +62,7 @@ export const SUPPLY_NAV_TABS: readonly NavTabEntry[] = [
     href: '/inventory/movements',
     order: 20,
     permission: 'inventory.stock.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'supply.stock.serials',
@@ -71,7 +71,7 @@ export const SUPPLY_NAV_TABS: readonly NavTabEntry[] = [
     href: '/inventory/serials',
     order: 30,
     permission: 'inventory.stock.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'supply.stock.reorder',
@@ -149,24 +149,13 @@ export const SUPPLY_NAV_TABS: readonly NavTabEntry[] = [
     id: 'supply.items.warehouses',
     entry: 'supply.items',
     label: 'Warehouses',
-    href: '/settings/inventory/warehouses',
+    href: '/inventory/warehouses',
     order: 20,
     permission: 'inventory.warehouse.manage',
     ready: true,
   },
 ];
 export const SUPPLY_SETTINGS: readonly SettingsEntry[] = [
-  {
-    id: 'inventory-warehouses',
-    label: 'Warehouses',
-    href: '/settings/inventory/warehouses',
-    icon: 'building',
-    description: 'Warehouses and the locations inside them.',
-    permission: 'inventory.warehouse.manage',
-    ready: true,
-    group: 'inventory',
-    order: 10,
-  },
   {
     id: 'inventory-categories',
     label: 'Item categories',

@@ -16,6 +16,7 @@ import { readSetting } from './settings.service';
 
 const TENANT_WIDE: ReadonlySet<SettingKey> = new Set<SettingKey>([
   'users.self_profile_edit',
+  'approvals.enforce_same_person_block',
   'alerts.discord_webhook',
   'alerts.bot_name',
   'alerts.muted_rules',

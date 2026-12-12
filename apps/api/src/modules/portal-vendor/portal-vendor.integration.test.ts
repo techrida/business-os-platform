@@ -17,6 +17,7 @@ import {
   createCostCenter,
   createDepartment,
   createParty,
+  createPortalUser,
   createStaffUser,
   createTenantWithEntity,
   purchaseOrderLines,
@@ -29,13 +30,19 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { AuditService } from '../../platform/audit/audit.service';
 import type { Principal } from '../../platform/authz/principal';
+import type { UserDirectory } from '../../platform/authz/user-directory';
+import type { CoreConfig } from '../../platform/config/config';
 import type { Db } from '../../platform/db/db.module';
 import { systemActor, withTx, type TxScope } from '../../platform/db/tx';
 import { DocumentsService } from '../../platform/documents/documents.service';
 import { SignedLinks, type LinkStore } from '../../platform/documents/signed-link';
+import { NotifyService } from '../../platform/notify/notify.service';
 import type { StorageAdapter } from '../../platform/documents/storage.adapter';
 import type { VendorPortalCaller } from '../portal/vendor-portal.caller';
+import { PoAcknowledgementService } from '../procurement/orders/acknowledgement/po-acknowledgement.service';
+import type { PurchaseOrdersCaller } from '../procurement/orders/purchase-orders.caller';
 import { insertVersion } from '../procurement/orders/purchase-order.writes';
 import { quotationLineAmounts } from '../procurement/sourcing/sourcing.rules';
 import { PO_VERSION_OWNER_TYPE, VendorPortalService } from './portal-vendor.service';
@@ -69,6 +76,7 @@ let deptA: string;
 let deptB: string;
 let vatCode: string;
 let service: VendorPortalService;
+let acks: PoAcknowledgementService;
 
 const current: { p: Principal | null } = { p: null };
 const caller: VendorPortalCaller = {
@@ -316,7 +324,32 @@ beforeAll(async () => {
     resource: (s) => Promise.resolve({ tenantId: s.tenantId, organizationId: s.organizationId }),
     allowsSystemActor: () => Promise.resolve(true),
   });
-  service = new VendorPortalService(caller, new DrizzleVendorPortalStore(db), documents, () => NOW);
+  const notify = new NotifyService(
+    db,
+    {
+      WORKSPACE_PUBLIC_URL: 'https://app.example.test',
+      PORTAL_PUBLIC_URL: 'https://portal.example.test',
+    } as CoreConfig,
+    {} as UserDirectory,
+    { add: vi.fn(() => Promise.resolve()) } as unknown as Queue,
+  );
+  // The staff caller is never asked on the vendor paths these tests use.
+  acks = new PoAcknowledgementService(
+    db,
+    new AuditService(db),
+    notify,
+    {} as PurchaseOrdersCaller,
+    {
+      inbox: () => Promise.resolve([]),
+    },
+  );
+  service = new VendorPortalService(
+    caller,
+    new DrizzleVendorPortalStore(db),
+    documents,
+    () => NOW,
+    acks,
+  );
 });
 
 afterAll(async () => {
@@ -559,5 +592,32 @@ describe('vendor portal capability by vendor status (done check 13)', () => {
     asVendor(suspended);
     expect((await service.listPurchaseOrders()).map((p) => p.id)).toEqual([po.id]);
     await expect(service.getPurchaseOrder(randomUUID())).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
+
+describe('vendor purchase order acknowledgement state (unit S07)', () => {
+  it('I13 the vendor PO view and list carry the acknowledgement state', async () => {
+    const vendorId = await vendor('approved');
+    const po = await issuedPo(vendorId);
+    const { rows } = await exec(
+      scopeA,
+      sql`SELECT id FROM app.idp_orgs WHERE party_id = ${vendorId}`,
+    );
+    const { userId } = await createPortalUser(appPool, {
+      tenantId: scopeA.tenantId,
+      idpOrgId: (rows[0] as { id: string }).id,
+    });
+    asVendor(vendorId, scopeA, { userId });
+    expect((await service.getPurchaseOrder(po.id)).acknowledgement.state).toBe('awaiting');
+    await acks.acknowledgeForVendor(
+      { scope: scopeA, actor: { kind: 'user', id: userId, correlationId: 'i13' } },
+      caller.current(),
+      po.id,
+      { versionNo: 1, decision: 'acknowledged' },
+      randomUUID(),
+    );
+    expect((await service.getPurchaseOrder(po.id)).acknowledgement.state).toBe('acknowledged');
+    const item = (await service.listPurchaseOrders()).find((i) => i.id === po.id);
+    expect(item?.acknowledgementState).toBe('acknowledged');
   });
 });

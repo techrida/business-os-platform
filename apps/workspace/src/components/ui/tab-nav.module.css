@@ -1,0 +1,36 @@
+.nav.nav {
+  min-width: 0;
+  scrollbar-width: none;
+  white-space: nowrap;
+  transition:
+    padding 180ms ease-out,
+    margin-bottom 180ms ease-out,
+    border-color 180ms ease-out,
+    border-radius 180ms ease-out;
+}
+
+.nav[data-sticky-tab] {
+  position: sticky;
+  top: var(--bos-header-height, 0px);
+  z-index: 9;
+  overflow-anchor: none;
+}
+
+.nav[data-stuck] {
+  padding: 4px 0;
+  /* Preserve the flow footprint during the padding morph, avoiding scroll anchoring jumps. */
+  margin-bottom: 16px;
+  border-inline-color: transparent;
+  border-top-color: transparent;
+  border-radius: 0;
+}
+
+.nav[data-overflow-end] {
+  mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav.nav {
+    transition: none;
+  }
+}

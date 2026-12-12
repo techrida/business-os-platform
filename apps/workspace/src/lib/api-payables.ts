@@ -419,7 +419,11 @@ export type PaymentRequest = z.infer<typeof PaymentRequestSchema>;
 /** The request page's read: the vendor's name and whether the caller may open the vendor (live grants). */
 export const PaymentRequestDetailSchema = PaymentRequestSchema.extend({
   vendorName: Text.nullable(),
-  can: z.object({ readVendor: z.boolean() }),
+  can: z.object({
+    readVendor: z.boolean(),
+    manageRequest: z.boolean().default(false),
+    closeShort: z.boolean().default(false),
+  }),
 });
 export type PaymentRequestDetail = z.infer<typeof PaymentRequestDetailSchema>;
 export type PaymentRequestListItem = z.infer<typeof PaymentRequestListSchema>;

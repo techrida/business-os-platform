@@ -6,7 +6,7 @@
 // Everything on the page comes from the frozen issued row: seller and buyer from the snapshots taken at issue, the BS
 // date from `issue_date_bs`. Nothing is read from settings or the customer record, so a later change to either
 // cannot alter what a reprint says. Only an issued invoice is drawn: a tax invoice, a proforma, a credit note or a debit note.
-import { SupplyKindSchema, SupplyTypeSchema } from '@bos/contracts';
+import { SupplyKindSchema, SupplyTypeSchema, type InvoiceTimeAnnexRow } from '@bos/contracts';
 import type { invoiceLines, invoices, invoiceTaxSummary } from '@bos/db';
 import { z } from 'zod';
 
@@ -64,6 +64,16 @@ export const InvoiceRenderViewSchema = z.strictObject({
     taxAmount: money,
     total: money,
   }),
+  timeAnnex: z
+    .array(
+      z.strictObject({
+        workDate: z.iso.date(),
+        personName: z.string(),
+        hours: z.string(),
+        description: z.string().nullable(),
+      }),
+    )
+    .optional(),
   /** `percent` is the VAT percentage, for example "13". */
   taxSummary: z.array(
     z.strictObject({ label: z.string(), percent: z.string(), base: money, tax: money }),
@@ -100,6 +110,7 @@ export interface InvoiceViewInput {
   > &
     Partial<Pick<Row<typeof invoiceLines>, 'supplyKind' | 'hsCode'>>)[];
   taxSummary: readonly Pick<Row<typeof invoiceTaxSummary>, 'label' | 'rate' | 'base' | 'tax'>[];
+  timeAnnex?: readonly InvoiceTimeAnnexRow[];
   /** The number this print will get in `invoice_print_log`: 1 for the original, 2 for the first reprint. */
   printNo: number;
 }
@@ -181,6 +192,7 @@ export function toInvoiceRenderView(input: InvoiceViewInput): InvoiceRenderView 
       taxAmount: invoice.taxAmount,
       total: invoice.total,
     },
+    ...(input.timeAnnex?.length ? { timeAnnex: input.timeAnnex } : {}),
     taxSummary: input.taxSummary.map((t) => ({
       label: t.label,
       percent: trimZeros(t.rate),

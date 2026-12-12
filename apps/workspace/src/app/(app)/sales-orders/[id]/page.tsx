@@ -17,6 +17,9 @@ import { StatusTimeline, type TimelineTone } from '@/components/ui/status-timeli
 import { Table, Td, Th } from '@/components/ui/table';
 import { RecordComments } from '@/components/ui/record-comments/record-comments';
 import { getSalesOrder } from '@/lib/api-billing';
+import { listProjects } from '@/lib/api-projects';
+import { BillTimeDialog } from '@/components/ui/bill-time-dialog/bill-time-dialog';
+import { kathmanduToday } from '@/components/p2/quotations/expiry';
 import { failureOf } from '@/lib/api-kernel';
 import { requireStaffSession } from '@/lib/bff';
 import { getNumberSystems } from '@/lib/display-settings';
@@ -37,6 +40,7 @@ import {
   triggerLabel,
 } from '../_lib/status';
 import { BillingModeBadge } from './billing-mode-badge';
+import { RecurrenceCard } from './recurrence-card';
 import { ReleaseDelivery } from './release-delivery';
 import { releasedText } from './release-delivery-text';
 import { TimeBudgetCard } from './time-budget-card';
@@ -436,6 +440,21 @@ export default async function SalesOrderPage({
   }));
 
   const numberSystems = await numberSystemsRead;
+  // The project list does not yet filter by order id. Bound the customer-scoped lookup to five pages.
+  let billingProjectId: string | undefined;
+  if (order.billingMode === 'time_material' && order.status === 'confirmed' && can.draft) {
+    for (let offset = 0; offset < 500; offset += 100) {
+      const page = await listProjects(session, {
+        customerPartyId: order.customerId,
+        limit: 100,
+        offset,
+      }).catch(() => null);
+      if (!page) break;
+      billingProjectId = page.items.find((project) => project.salesOrderId === id)?.id;
+      if (billingProjectId || offset + page.items.length >= page.total || page.items.length === 0)
+        break;
+    }
+  }
   return (
     <Page>
       <Breadcrumb
@@ -507,6 +526,28 @@ export default async function SalesOrderPage({
           budget={data.timeBudget}
           currency={order.currency}
           numberSystems={numberSystems}
+        />
+      ) : null}
+      {billingProjectId && (
+        <BillTimeDialog
+          salesOrderId={id}
+          projectId={billingProjectId}
+          currency={order.currency}
+          numberSystems={numberSystems}
+          today={kathmanduToday()}
+        />
+      )}
+
+      {data.recurrence ? (
+        <RecurrenceCard
+          recurrence={data.recurrence}
+          salesOrderId={order.id}
+          currency={order.currency}
+          numberSystems={numberSystems}
+          canRenew={data.can?.renewRecurrence === true}
+          canEnd={data.can?.endRecurrence === true}
+          idempotencyKeys={{ renew: randomUUID(), end: randomUUID() }}
+          reloadHref={path}
         />
       ) : null}
 

@@ -41,6 +41,7 @@ const SQL_TEXT = [
   PAYOUTS_ALTERS,
   migration('../migrations/0526_payment_request_paid_statuses.sql'),
   migration('../migrations/0527_payment_request_bank_account_fk.sql'),
+  migration('../migrations/0537_vendor_bill_line_account_fk.sql'),
 ].join('\n');
 
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The builder's billing choice (P7 C22): a fixed schedule or time and materials. Recurring is not offered yet.
+// The builder's billing choice (P7 C22, C21): a fixed schedule, time and materials, or recurring.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { choose, click, mountForm } from '@/test/form-interactions';
@@ -13,7 +13,7 @@ afterEach(async () => {
 });
 
 describe('BillingModeSelect', () => {
-  it('U1 offers fixed schedule and time and materials, not recurring', async () => {
+  it('U1 offers fixed schedule, time and materials and recurring', async () => {
     const mounted = await mountForm(
       <BillingModeSelect value="schedule" disabled={false} onChange={() => {}} />,
     );
@@ -25,7 +25,7 @@ describe('BillingModeSelect', () => {
     const labels = Array.from(document.querySelectorAll('[role="option"]')).map((o) =>
       o.textContent?.trim(),
     );
-    expect(labels).toEqual(['Fixed schedule', 'Time and materials']);
+    expect(labels).toEqual(['Fixed schedule', 'Time and materials', 'Recurring']);
   });
 
   it('U2 calls onChange with time_material', async () => {

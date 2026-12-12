@@ -17,10 +17,13 @@ import {
   quotationTaxSummary,
   type quotationVersions,
   salesOrderLines,
+  salesOrderRecurrences,
   salesOrders,
   salesOrderTaxSummary,
   scoped,
 } from '@bos/db';
+import { RecurrenceInputSchema, type RecurrenceInput } from '@bos/contracts';
+import { Dec } from '@bos/money-rules';
 import { and, asc, eq, inArray, ne } from 'drizzle-orm';
 
 import { type AuditService } from '../../platform/audit/audit.service';
@@ -34,6 +37,7 @@ import {
   ScheduleRuleError,
   scheduleTemplateOf,
 } from './rules';
+import { generatePeriodLines, splitLastTakesRest } from './recurrence/recurrence-lines';
 import { planTimeBudget } from './time-billing/time-budget';
 
 type QuotationRow = typeof quotations.$inferSelect;
@@ -49,11 +53,14 @@ export interface DraftPlan {
   lines: (typeof quotationLines.$inferSelect)[];
   taxRows: (typeof quotationTaxSummary.$inferSelect)[];
   schedule: PlannedScheduleLine[];
+  /** P7 C21: the recurrence of a recurring version (its box), else null. */
+  recurrence: RecurrenceInput | null;
 }
 
 /** Why an accepted version cannot become an order as it stands; the codes the confirm route answers 422 with. */
 export interface DraftRefusal {
-  code: 'invalid_payment_schedule' | 'no_npr_snapshot' | 'no_customer';
+  code:
+    'invalid_payment_schedule' | 'no_npr_snapshot' | 'no_customer' | 'recurrence_total_mismatch';
   message: string;
 }
 
@@ -91,15 +98,42 @@ export async function planDraftOrder(
     quotation.supplyType,
   );
   let schedule: PlannedScheduleLine[];
+  let recurrence: RecurrenceInput | null = null;
   try {
-    schedule =
-      version.billingMode === 'time_material'
-        ? planTimeBudget(version.total, amountNpr)
-        : planSchedule(
-            scheduleTemplateOf(version.paymentSchedule, defaultSchedule),
-            version.total,
-            amountNpr,
-          );
+    if (version.billingMode === 'recurring') {
+      const rec = RecurrenceInputSchema.parse(version.recurrence);
+      if (!new Dec(rec.periodAmount).times(rec.termPeriods).eq(version.taxableAmount)) {
+        return {
+          ok: false,
+          refusal: {
+            code: 'recurrence_total_mismatch',
+            message: 'The billing periods do not add up to the quotation total.',
+          },
+        };
+      }
+      const periods = generatePeriodLines(rec);
+      const amounts = splitLastTakesRest(version.total, periods.length);
+      const npr = splitLastTakesRest(amountNpr, periods.length);
+      recurrence = rec;
+      schedule = periods.map((p, i) => ({
+        seq: p.seq,
+        label: p.label,
+        trigger: 'date' as const,
+        percent: new Dec(amounts[i]!).div(version.total).times(100).toDecimalPlaces(4).toFixed(4),
+        amount: amounts[i]!,
+        amountNpr: npr[i]!,
+        status: 'planned' as const,
+        plannedDate: p.plannedDate,
+      }));
+    } else if (version.billingMode === 'time_material') {
+      schedule = planTimeBudget(version.total, amountNpr);
+    } else {
+      schedule = planSchedule(
+        scheduleTemplateOf(version.paymentSchedule, defaultSchedule),
+        version.total,
+        amountNpr,
+      );
+    }
   } catch (error) {
     if (error instanceof ScheduleRuleError) {
       return { ok: false, refusal: { code: 'invalid_payment_schedule', message: error.message } };
@@ -122,7 +156,7 @@ export async function planDraftOrder(
   ]);
   return {
     ok: true,
-    plan: { customerPartyId, fxRate, amountNpr, creditDays, lines, taxRows, schedule },
+    plan: { customerPartyId, fxRate, amountNpr, creditDays, lines, taxRows, schedule, recurrence },
   };
 }
 
@@ -227,9 +261,23 @@ export async function insertDraftOrder(
       percent: l.percent,
       amount: l.amount,
       amountNpr: l.amountNpr,
+      plannedDate: l.plannedDate ?? null,
       status: 'planned' as const,
     })),
   );
+  if (plan.recurrence !== null) {
+    await tx.insert(salesOrderRecurrences).values({
+      ...own,
+      frequency: plan.recurrence.frequency,
+      calendar: plan.recurrence.calendar,
+      billTiming: plan.recurrence.billTiming,
+      periodAmount: plan.recurrence.periodAmount,
+      termPeriods: plan.recurrence.termPeriods,
+      firstPeriodStart: plan.recurrence.firstPeriodStart,
+      renewalMode: plan.recurrence.renewalMode,
+      renewalNoticeDays: plan.recurrence.renewalNoticeDays,
+    });
+  }
   return orderId;
 }
 

@@ -12,6 +12,7 @@ import {
 } from '@/components/p2/quotations/action-dialog';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { DatePicker } from '@/components/ui/date-picker';
 import { Field, Input, Select } from '@/components/ui/field';
 import { Icon } from '@/components/ui/icon';
 import type { PaymentRequestDetail } from '@/lib/api-payables';
@@ -183,7 +184,7 @@ function RecordPaymentForm({
             ) : null}
             <Field label="Paid on" error={errors['paidOn']}>
               {(control) => (
-                <Input type="date" name="paidOn" defaultValue={paidOn} required {...control} />
+                <DatePicker {...control} name="paidOn" required defaultValue={paidOn} />
               )}
             </Field>
             <Field label="From account" error={errors['fromBankAccountId']}>

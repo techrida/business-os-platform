@@ -342,3 +342,31 @@ describe('parseSettingInput: the selling entity', () => {
     expect(settingValueText(null)).toBe('');
   });
 });
+
+describe('parseSettingInput: the S06 Purchasing keys', () => {
+  const text = (value: string) => ({ kind: 'text' as const, value });
+  const money = 'Enter an amount of 0 or more with up to two decimal places.';
+  it('parses the exemption, tax tolerance, reminder days and terms', () => {
+    const exempt = 'procurement.min_quotes.exempt_below_npr';
+    expect(parseSettingInput(exempt, text(''))).toEqual({ ok: true, value: null });
+    expect(parseSettingInput(exempt, text(' 50000.00 '))).toEqual({ ok: true, value: '50000.00' });
+    expect(parseSettingInput(exempt, text('-1'))).toEqual({ ok: false, message: money });
+    expect(parseSettingInput(exempt, text('1.001'))).toEqual({ ok: false, message: money });
+    expect(isFieldAtDefault(exempt, text(''))).toBe(true);
+    expect(parseSettingInput('procurement.match.tax_npr', text('0.50'))).toEqual({
+      ok: true,
+      value: '0.50',
+    });
+    expect(parseSettingInput('procurement.match.tax_npr', text('')).ok).toBe(false);
+    const days = 'procurement.po_ack_reminder_days';
+    expect(parseSettingInput(days, text(' 5 '))).toEqual({ ok: true, value: 5 });
+    for (const bad of ['0', '61', '2.5']) expect(parseSettingInput(days, text(bad)).ok).toBe(false);
+    const terms = 'procurement.po_default_terms';
+    expect(parseSettingInput(terms, text('  Net 30  '))).toEqual({ ok: true, value: 'Net 30' });
+    expect(parseSettingInput(terms, text(''))).toEqual({ ok: true, value: '' });
+    expect(parseSettingInput(terms, text('x'.repeat(10001)))).toEqual({
+      ok: false,
+      message: 'Enter the terms as text, up to 10,000 characters.',
+    });
+  });
+});

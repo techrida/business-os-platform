@@ -1,9 +1,10 @@
 // Contracts for T&M billing (P7 C22): a project's agreed billing rates and the billable-time read. C23 adds the
-// draft-from-time body to this file. Rates are numeric(18,6) strings, money numeric(18,2) strings, never numbers.
+// draft-from-time body and the time annex to this file. Rates are numeric(18,6) strings, money numeric(18,2) strings, never numbers.
 import { z } from 'zod';
 
 import { CurrencySchema, DecimalString, RateString } from './money.js';
 import { TimeBudgetSchema } from './sales.js';
+import { TaxCodeKindSchema } from './quotations.js';
 
 const isoDate = z.iso.date();
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -101,5 +102,26 @@ export const BillableTimeDtoSchema = z.object({
   budget: TimeBudgetSchema,
   /** The sum of the groups' amounts. */
   total: DecimalString,
+  /** P7 C23: `total` plus the order's VAT on it; what the budget line would lose if every group is billed. */
+  totalWithTax: DecimalString.optional(),
+  /** The effective tax period for a draft today. Absent when the order cannot be priced with one code. */
+  tax: z
+    .strictObject({ kind: TaxCodeKindSchema, rateBp: z.number().int().min(0).max(10000) })
+    .optional(),
 });
 export type BillableTimeDto = z.infer<typeof BillableTimeDtoSchema>;
+
+/** `POST /v1/invoices/drafts/from-time` (header Idempotency-Key). */
+export const DraftInvoiceFromTimeBodySchema = z.strictObject({
+  salesOrderId: z.guid(),
+  periodEnd: isoDate,
+  excludedEntryIds: z.array(z.guid()).max(500).default([]),
+});
+export type DraftInvoiceFromTimeBody = z.infer<typeof DraftInvoiceFromTimeBodySchema>;
+
+export const DraftFromTimeResultSchema = z.object({ invoiceId: z.guid() });
+export type DraftFromTimeResult = z.infer<typeof DraftFromTimeResultSchema>;
+
+// The annex row schema lives in invoicing.ts, because sales.ts imports invoicing.ts and this file imports sales.ts:
+// invoicing.ts importing this file would close a cycle.
+export { InvoiceTimeAnnexRowSchema, type InvoiceTimeAnnexRow } from './invoicing.js';

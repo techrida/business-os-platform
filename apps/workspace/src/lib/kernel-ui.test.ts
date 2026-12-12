@@ -338,3 +338,15 @@ describe('auditEventLabel', () => {
     expect(auditEventLabel('')).toBe('Event');
   });
 });
+
+describe('scanLabel for a file stored without a scan (X-C11)', () => {
+  it.each([
+    ['clean', null, 'Not scanned'],
+    ['clean', '2026-12-05T10:00:00.000Z', 'Checks passed'],
+    ['clean', undefined, 'Checks passed'],
+    ['quarantined', null, 'Scanning'],
+    ['infected', null, 'Virus found'],
+  ] as const)('scanLabel(%s, %j) is %s', (status, scannedAt, text) => {
+    expect(scanLabel(status, scannedAt).text).toBe(text);
+  });
+});

@@ -34,7 +34,8 @@ export type FieldKind =
   | 'sla'
   | 'schedule'
   | 'scheduleByKind'
-  | 'boolean';
+  | 'boolean'
+  | 'longtext';
 
 export interface SlaFieldValue {
   remindAfterHours: string;
@@ -192,6 +193,11 @@ export const SETTING_COPY: Partial<Record<SettingKey, SettingCopyEntry>> = {
     help: 'New leads that have no owner of their own, such as website leads, go to this person.',
     kind: 'person',
   },
+  'approvals.enforce_same_person_block': {
+    label: 'Block same-person approvals',
+    help: 'Turn off for small teams to let eligible approvers approve their own requests across all approval workflows. Role requirements and distinct approval steps still apply.',
+    kind: 'boolean',
+  },
   'approvals.sla_defaults': {
     label: 'Default reminder and escalation times',
     help: 'Used by a workflow that does not set its own times.',
@@ -233,9 +239,37 @@ export const SETTING_COPY: Partial<Record<SettingKey, SettingCopyEntry>> = {
     kind: 'money',
     numberBounds: { min: 0, step: '0.01' },
   },
+  'procurement.min_quotes.exempt_below_npr': {
+    label: 'One quote is enough at or below (NPR)',
+    help: 'Leave empty for no exemption.',
+    kind: 'money',
+    numberBounds: { min: 0, step: '0.01' },
+  },
+  'procurement.match.tax_npr': {
+    label: 'Tax difference allowed per line (NPR)',
+    help: 'How far the VAT on a bill line may differ from the VAT at the purchase order’s tax code. 0 means it must match to the paisa.',
+    kind: 'money',
+    numberBounds: { min: 0, step: '0.01' },
+  },
+  'procurement.po_default_terms': {
+    label: 'Default terms and conditions',
+    help: 'Copied onto each new purchase order, where it can be changed before the order is issued. Up to 10,000 characters.',
+    kind: 'longtext',
+  },
+  'procurement.po_ack_reminder_days': {
+    label: 'Remind the vendor after (days)',
+    help: 'Days after a purchase order is issued. A whole number from 1 to 60.',
+    kind: 'integer',
+    numberBounds: { min: 1, max: 60, step: '1' },
+  },
   'users.self_profile_edit': {
     label: 'Allow people to change their picture and name',
     help: 'Applies to staff and portal users. When off, someone without a picture can add one once, and only an admin can change names and pictures.',
+    kind: 'boolean',
+  },
+  'documents.scan_enabled': {
+    label: 'Scan uploaded files for viruses',
+    help: 'When off, new uploads are stored without a scan and show "Not scanned". Files already scanned keep their result. A server with no virus scanner never scans, whatever this says.',
     kind: 'boolean',
   },
   'outbound.payment_reminders': {
@@ -387,7 +421,8 @@ export function toFieldValue(kind: FieldKind, value: unknown): SettingFieldValue
     case 'money':
     case 'prefix':
     case 'select':
-    case 'person': {
+    case 'person':
+    case 'longtext': {
       if (value === null || value === undefined) return { kind: 'text', value: '' };
       if (typeof value === 'string') return { kind: 'text', value };
       if (typeof value === 'number') return { kind: 'text', value: String(value) };

@@ -62,7 +62,7 @@ Start the `core` Compose profile:
 pnpm stack:up
 ```
 
-This builds the PostgreSQL 16 image (with pgBackRest) and the custom ZITADEL Login V2 image, then starts `postgres`, `backup-scheduler`, `valkey`, `valkey-oidc`, `zitadel-api`, `zitadel-login`, `caddy`, and `mailpit`. First startup takes 2 to 5 minutes while ZITADEL initializes its database.
+This builds the PostgreSQL 16 image (with pgBackRest) and the custom ZITADEL Login V2 image, then starts `postgres`, `backup-scheduler`, `valkey`, `zitadel-api`, `zitadel-login`, `caddy`, and `mailpit`. First startup takes 2 to 5 minutes while ZITADEL initializes its database.
 
 To include ClamAV antivirus scanning for document uploads, start with the `files` profile instead (ClamAV requires roughly 1.8 GiB of container memory and downloads signatures on first boot):
 
@@ -72,13 +72,13 @@ pnpm stack:up:files
 
 ### Compose profiles reference
 
-| Profile | Services                                                                                                          | Purpose                                                                 |
-| ------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `core`  | `postgres`, `backup-scheduler`, `valkey`, `valkey-oidc`, `zitadel-api`, `zitadel-login`, `caddy`, `mailpit` (dev) | Required backing services and local HTTPS proxy                         |
-| `files` | `clamav`                                                                                                          | Optional antivirus scanner for uploaded files (`127.0.0.1:3310` in dev) |
-| `app`   | `migrate`, `api`, `worker`, `workspace`, `portal`, `gotenberg`                                                    | Containerized application services and PDF renderer                     |
-| `tools` | `seed-zitadel`, `k6`, `restore-drill`                                                                             | One-shot provisioning, load testing, and backup restore drills          |
-| `obs`   | `prometheus`                                                                                                      | Optional local Prometheus scraper (`127.0.0.1:19090` in dev)            |
+| Profile | Services                                                                                           | Purpose                                                                 |
+| ------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `core`  | `postgres`, `backup-scheduler`, `valkey`, `zitadel-api`, `zitadel-login`, `caddy`, `mailpit` (dev) | Required backing services and local HTTPS proxy                         |
+| `files` | `clamav`                                                                                           | Optional antivirus scanner for uploaded files (`127.0.0.1:3310` in dev) |
+| `app`   | `migrate`, `api`, `worker`, `workspace`, `portal`, `gotenberg`                                     | Containerized application services and PDF renderer                     |
+| `tools` | `seed-zitadel`, `k6`, `restore-drill`                                                              | One-shot provisioning, load testing, and backup restore drills          |
+| `obs`   | `prometheus`                                                                                       | Optional local Prometheus scraper (`127.0.0.1:19090` in dev)            |
 
 ## 4. Export and trust the local CA certificate
 

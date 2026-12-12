@@ -14,6 +14,7 @@ import {
 import { Icon } from '@/components/ui/icon';
 
 import styles from './shell.module.css';
+import { BreadcrumbProvider } from './breadcrumb-slot';
 
 /**
  * The only client state in the shell: the sidebar collapse (wide screens) and the drawer
@@ -122,7 +123,7 @@ export function ShellMain({ children }: { children: ReactNode }) {
   const { drawerOpen } = useShell();
   return (
     <div className={styles.column} inert={drawerOpen}>
-      {children}
+      <BreadcrumbProvider>{children}</BreadcrumbProvider>
     </div>
   );
 }

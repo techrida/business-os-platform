@@ -137,8 +137,8 @@ export const ProjectDtoSchema = z.strictObject({
   status: ProjectStatusSchema,
   origin: ProjectOriginSchema,
   type: ProjectTypeSchema,
-  /** One customer and billing entity per project, initially (US-207). */
-  customerPartyId: p5Id,
+  /** Null for an internal manual project. */
+  customerPartyId: p5Id.nullable(),
   customerContactId: p5Id.nullable(),
   salesOrderId: p5Id.nullable(),
   quotationId: p5Id.nullable(),
@@ -195,18 +195,24 @@ export const ProjectListResponseSchema = z.array(ProjectDtoSchema);
 export type ProjectListResponse = z.infer<typeof ProjectListResponseSchema>;
 
 /**
- * D-P5-01 fallback: Founder, Management or PMO create a project by hand when no accepted handover exists. The reason
- * is required and audited.
+ * D-P5-01 fallback: Founder, Management or PMO create a project by hand when no accepted handover exists.
+ * The description becomes the project scope and audit reason; older clients may still send reason.
  */
-export const CreateManualProjectBodySchema = z.strictObject({
-  name: z.string().trim().min(1).max(200),
-  type: ProjectTypeSchema,
-  customerPartyId: p5Id,
-  customerContactId: p5Id.nullable().optional(),
-  salesOrderId: p5Id.nullable().optional(),
-  projectManagerUserId: p5Id,
-  reason: P5ReasonSchema,
-});
+export const CreateManualProjectBodySchema = z
+  .strictObject({
+    name: z.string().trim().min(1).max(200),
+    type: ProjectTypeSchema,
+    customerPartyId: z.union([p5Id, z.literal('').transform(() => null)]).nullish(),
+    customerContactId: p5Id.nullable().optional(),
+    salesOrderId: p5Id.nullable().optional(),
+    projectManagerUserId: p5Id,
+    description: P5ReasonSchema.optional(),
+    reason: P5ReasonSchema.optional(),
+  })
+  .refine((body) => body.description !== undefined || body.reason !== undefined, {
+    path: ['description'],
+    message: 'Enter a description',
+  });
 export type CreateManualProjectBody = z.infer<typeof CreateManualProjectBodySchema>;
 
 /** Plan a draft project (US-207). Every field is optional; an omitted field is left as it is. */

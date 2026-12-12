@@ -460,6 +460,8 @@ export interface DelegationRow {
 
 /** Everything the router needs to know about people, loaded by the service before routing. */
 export interface DirectoryData {
+  /** Tenant-wide same-person rule; absent means on. */
+  enforceSamePersonBlock?: boolean;
   /** Role key → user ids holding it (the app.user_roles mirror of the ZITADEL grants). */
   roleMembers: ReadonlyMap<string, readonly string[]>;
   /** Group key → its id and member user ids. */

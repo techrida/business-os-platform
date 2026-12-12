@@ -91,6 +91,8 @@ import { DbModule } from './platform/db/db.module';
 import { EventsModule } from './platform/events/events.module';
 import { DocumentsModule } from './platform/documents/documents.module';
 import { HealthModule } from './platform/health/health.module';
+import { IntegrationsModule } from './platform/integrations/integrations.module';
+import { OpenApiModule } from './platform/openapi/openapi.module';
 import { NotifyHttpModule } from './platform/notify/notify.module';
 import { ObsModule } from './platform/obs/obs.module';
 import { QueueModule } from './platform/queue/queue.module';
@@ -135,6 +137,7 @@ import { VendorHistoryModule } from './modules/vendors/history/vendor-history.mo
     QueueModule,
     AuthModule,
     HealthModule,
+    OpenApiModule,
     MeModule,
     TelemetryModule,
     // P1 kernel (stubs until each unit fills its module in).
@@ -146,6 +149,8 @@ import { VendorHistoryModule } from './modules/vendors/history/vendor-history.mo
     AlertsHttpModule,
     // P7 X-S08: API clients (machine users, request limits); global, so the tenancy interceptor finds its port.
     ApiClientsModule,
+    // P7 X-S06: the integrations frame (connections, calls, the inbound hook).
+    IntegrationsModule,
     UsersModule,
     AccessSettingsModule,
     DepartmentsAdminModule,

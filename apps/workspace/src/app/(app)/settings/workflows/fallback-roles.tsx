@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Field, Select } from '@/components/ui/field';
 
 import styles from './editor.module.css';
+import { roleLabel } from './labels';
 import { MAX_FALLBACK_ROLES } from './spec-form';
 
 /** The ordered fallback roles of a department_head or fact_user step: one select per role, 1 to 4 roles. */
@@ -39,7 +40,7 @@ export function FallbackRoles({
               >
                 {ROLE_KEYS.map((r) => (
                   <option key={r} value={r}>
-                    {r}
+                    {roleLabel(r)}
                   </option>
                 ))}
               </Select>

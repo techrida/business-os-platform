@@ -22,6 +22,7 @@ import { activities, createStaffUser, createTenantWithEntity } from '@bos/db';
 import { ForbiddenException, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { drizzle } from 'drizzle-orm/node-postgres';
+import type { NextFunction, Request, Response } from 'express';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -31,7 +32,8 @@ import { AuditService } from '../../platform/audit/audit.service';
 import { can } from '../../platform/authz/can';
 import type { AuthzService } from '../../platform/authz/authz.service';
 import type { Principal } from '../../platform/authz/principal';
-import type { Db } from '../../platform/db/db.module';
+import { tenantScopedPool, type Db } from '../../platform/db/db.module';
+import { runWithTenantScope } from '../../platform/db/tenant-scope';
 import { systemActor, withTx } from '../../platform/db/tx';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import { ErrorBodyFilter } from '../../platform/tenancy/error-body.filter';
@@ -99,7 +101,7 @@ beforeAll(async () => {
   testDb = await createTestDatabase();
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   appPool = new Pool({ connectionString: testDb.appUrl, max: 6 });
-  db = drizzle({ client: appPool });
+  db = drizzle({ client: tenantScopedPool(appPool) });
 
   const tenant = async (code: string): Promise<Tenant> => {
     const t = await createTenantWithEntity(appPool, { code });
@@ -134,6 +136,10 @@ beforeAll(async () => {
     ],
   }).compile();
   app = moduleRef.createNestApplication({ rawBody: true, logger: false });
+  // The fake caller stands in for the tenancy interceptor; scope each HTTP request to that caller's tenant.
+  app.use((_req: Request, _res: Response, next: NextFunction) =>
+    runWithTenantScope(current.tenant.tenantId, next),
+  );
   configureApp(app);
   app.useGlobalFilters(new ErrorBodyFilter());
   await app.listen(0, '127.0.0.1');

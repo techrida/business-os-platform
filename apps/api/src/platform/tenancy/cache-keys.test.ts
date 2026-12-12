@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 import { assertCacheKeyInventory, cacheKeyInventoryProblems } from '../../testing/isolation/checks';
@@ -29,22 +30,47 @@ const KEY_FILES: Record<string, readonly string[]> = {
   'apps/api/src/platform/documents/valkey-link-store.ts': ['dl:'],
   'apps/api/src/platform/health/health.service.ts': ['bos:valkey-instance', 'bull:'],
   'apps/api/src/platform/users/sign-out-marks.ts': ['bos:sign-out:'],
-  'apps/portal/src/lib/oidc.ts': ['pt:oidc:', 'pt:oidc:redeem:'],
-  'apps/portal/src/lib/rate-limit.ts': ['pt:rl:login:'],
-  'apps/portal/src/lib/session.ts': ['pt:sess:', 'bos:sign-out:'],
-  'apps/portal/src/lib/valkey-health.ts': [],
+  // OIDC facades pass the client to the shared implementation; they build no keys themselves.
+  'apps/portal/src/lib/oidc.ts': [],
   'apps/portal/src/lib/valkey-instance.server.ts': ['bos:valkey-instance'],
   'apps/workspace/src/lib/memo-working-draft.ts': ['ws:memo-draft:', 'ws:memo-draft-index:'],
-  'apps/workspace/src/lib/oidc.ts': ['ws:oidc:', 'ws:oidc:redeem:'],
-  'apps/workspace/src/lib/rate-limit.ts': ['ws:rl:login:'],
-  'apps/workspace/src/lib/session.ts': ['ws:sess:', 'bos:sign-out:'],
-  'apps/workspace/src/lib/valkey-health.ts': [],
+  'apps/workspace/src/lib/oidc.ts': [],
   'apps/workspace/src/lib/valkey-instance.server.ts': ['bos:valkey-instance'],
+  'packages/bff-core/src/oidc-client.ts': [
+    'pt:oidc:redeem:',
+    'pt:oidc:used:',
+    'ws:oidc:redeem:',
+    'ws:oidc:used:',
+  ],
+  'packages/bff-core/src/session-store.ts': [
+    'pt:sess:',
+    'ws:sess:',
+    'bos:sign-out:',
+    'bos:sessions:',
+    'bos:sess-revoked:',
+  ],
+  'packages/bff-core/src/valkey-client.ts': [],
+  'packages/bff-core/src/valkey-health.ts': [],
 };
 
 const TALKS_TO_VALKEY = /from 'ioredis'|\bgetRedis\(\)|\bgetOidcRedis\(\)|\.connection\.client\b/;
 /** A key prefix written as a literal (`'ws:sess:'`, `` `bos:ops:alert-since:${rule}` ``); templated parts end it. */
-const PREFIX_LITERAL = /['"`]((?:ws|pt|bos|dl|bull):[a-z0-9-][a-z0-9:-]*)/g;
+const PREFIX_LITERAL = /^(?:ws|pt|bos|dl|bull):[a-z0-9-][a-z0-9:-]*/;
+
+/** Read actual literals, not quoted examples in comments (such as the login cookie's encryption label). */
+function prefixLiterals(file: string, text: string): string[] {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const prefixes: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node)) {
+      const prefix = PREFIX_LITERAL.exec(node.text)?.[0];
+      if (prefix !== undefined) prefixes.push(prefix);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return prefixes;
+}
 
 /** The `src` folders of every app and package, from the repository root. */
 function sourceRoots(): string[] {
@@ -127,11 +153,16 @@ describe('cache key inventory', () => {
     expect(unlisted, 'prefixes missing from CACHE_KEY_INVENTORY').toEqual([]);
   });
 
+  it('finds string and template key literals, but not examples in comments', () => {
+    const text =
+      "// `ws:login` is an encryption label\nconst key = 'ws:sess:'; const other = `pt:oidc:used:${state}`;";
+    expect(prefixLiterals('sample.ts', text)).toEqual(['ws:sess:', 'pt:oidc:used:']);
+  });
+
   it('every key prefix literal in a file that talks to Valkey is listed', () => {
     const listed = new Set(CACHE_KEY_INVENTORY.map((row) => row.prefix));
     const unlisted = Object.keys(KEY_FILES).flatMap((file) =>
-      [...readFileSync(join(ROOT, file), 'utf8').matchAll(PREFIX_LITERAL)]
-        .map((m) => m[1]!)
+      prefixLiterals(file, readFileSync(join(ROOT, file), 'utf8'))
         .filter((prefix) => !listed.has(prefix))
         .map((prefix) => `${file}: ${prefix}`),
     );

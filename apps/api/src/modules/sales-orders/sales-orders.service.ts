@@ -32,7 +32,6 @@ import {
   type EvidencePolicy,
   type MarkBillableBody,
   type MarkBillableFromDelivery,
-  type Permission,
   type ReleaseDeliveryBody,
   type SalesOrderDeliveryRelease,
   type SalesOrderDetail,
@@ -54,6 +53,7 @@ import {
   salesOrderDeliveryReleases,
   salesOrderEvidence,
   salesOrderLines,
+  salesOrderRecurrences,
   salesOrders,
   scoped,
 } from '@bos/db';
@@ -78,7 +78,7 @@ import { and, asc, count, desc, eq, inArray, isNull, sql, type SQL } from 'drizz
 import { AuditService } from '../../platform/audit/audit.service';
 import { scopeWhereFor } from '../../platform/authz/authz.service';
 import { can } from '../../platform/authz/can';
-import { type Decision, type Principal } from '../../platform/authz/principal';
+import { type Principal } from '../../platform/authz/principal';
 import { liveGrantsOf } from '../../platform/authz/live-grants';
 import { RoleCache } from '../../platform/authz/role-cache';
 import { SqlUsersStore } from '../../platform/users/users.store';
@@ -109,6 +109,9 @@ import {
 import { markBillableFromDelivery, type MarkBillableFromDeliveryResult } from './delivery-billing';
 import { deliveryReleaseOf } from './delivery-gate';
 import { insertDraftOrder, liveOrderOf, planDraftOrder } from './draft-order';
+import { recurrenceRequired } from './recurrence/recurrence.errors';
+import { canOnOrder } from './order-reach';
+import { RecurrenceService } from './recurrence/recurrence.service';
 import { timeBudgetOf } from './time-billing/time-budget';
 import { SalesOrdersCaller } from './sales-orders.caller';
 
@@ -164,23 +167,6 @@ type ReleaseRefusal = 'requester_cannot_release' | 'role_cannot_release_amount';
 /** The detail's `can.releaseDeliveryBlockedBy`: the refusal above, or no permission at all. */
 type ReleaseBlocker = 'requester' | 'amount' | 'permission';
 
-/** An order and the owner of the quotation it was confirmed from: the two people `own` reaches it through. */
-type OrderOwners = Pick<OrderRow, 'tenantId' | 'organizationId' | 'createdBy'> & {
-  quotationOwnerUserId: string | null;
-};
-
-/**
- * The record twin of `readWhere`: `action` on the order is allowed when it reaches the order as the person who
- * confirmed it or as the quotation's owner. `all` passes on the first check; the denial reported is the first one.
- */
-function canOnOrder(p: Principal, action: Permission, o: OrderOwners): Decision {
-  const asOwner = (ownerUserId: string | null) =>
-    can(p, action, { tenantId: o.tenantId, organizationId: o.organizationId, ownerUserId });
-  const byCreator = asOwner(o.createdBy);
-  if (byCreator.allowed) return byCreator;
-  const byQuotation = asOwner(o.quotationOwnerUserId);
-  return byQuotation.allowed ? byQuotation : byCreator;
-}
 const unprocessable = (code: string, message: string, extra: Record<string, unknown> = {}) =>
   new UnprocessableEntityException({ code, message, ...extra });
 const iso = (d: Date): string => d.toISOString();
@@ -206,6 +192,8 @@ export class SalesOrdersService {
     // Bell notices of the in-transaction seams other modules call (P5: delivery billable -> Finance). Last and
     // optional, so the tests that build the service by position keep compiling; absent there, nobody is notified.
     @Optional() @Inject(NotifyService) private readonly notify?: NotifyService,
+    // P7 C21: the recurrence block of the detail; last and optional for the same reason.
+    @Optional() private readonly recurrence?: RecurrenceService,
   ) {}
 
   // ------------------------------------------------------------------- seams for other modules (in their tx)
@@ -580,6 +568,12 @@ export class SalesOrdersService {
       const planned = await planDraftOrder(tx, scope, this.settings, quotation, version);
       if (!planned.ok) {
         // Data the accepted version should always carry (no customer, no NPR snapshot) is a server error.
+        if (planned.refusal.code === 'recurrence_total_mismatch') {
+          throw new BadRequestException({
+            code: planned.refusal.code,
+            message: planned.refusal.message,
+          });
+        }
         if (planned.refusal.code !== 'invalid_payment_schedule') {
           throw new Error(`quotation version ${version.id}: ${planned.refusal.message}`);
         }
@@ -592,6 +586,19 @@ export class SalesOrdersService {
     await this.ledger.lockForMoneyCommand(tx, scope, [
       { rank: 'sales_order', ids: [orderId], table: salesOrders },
     ]);
+    // P7 C21: a recurring order is confirmed with the periods its dated lines come from.
+    if (version.billingMode === 'recurring') {
+      const [recurrenceRow] = await tx
+        .select({ id: salesOrderRecurrences.id })
+        .from(salesOrderRecurrences)
+        .where(
+          scoped(scope).where(
+            salesOrderRecurrences,
+            eq(salesOrderRecurrences.salesOrderId, orderId),
+          ),
+        );
+      if (recurrenceRow === undefined) throw recurrenceRequired();
+    }
 
     if (documentIds.length > 0) {
       // Each file the customer uploaded in the portal goes under the kind they chose (0890, C28); any other file under
@@ -1269,6 +1276,15 @@ export class SalesOrdersService {
       order.status === 'confirmed' &&
       deliveryRelease === null &&
       releaseDeliveryBlockedBy === null;
+    const recurrence =
+      order.billingMode === 'recurring' && this.recurrence !== undefined
+        ? await this.recurrence.dtoOf(tx, scope, order.id)
+        : null;
+    const mayEnd =
+      staff &&
+      order.status === 'confirmed' &&
+      recurrence?.status === 'active' &&
+      canOnOrder(principal, 'sales_order.confirm', owners).allowed;
     return {
       order: {
         id: order.id,
@@ -1336,7 +1352,10 @@ export class SalesOrdersService {
       deliveryRelease,
       draft,
       timeBudget: order.billingMode === 'time_material' ? timeBudgetOf(schedule) : null,
+      recurrence,
       can: {
+        endRecurrence: mayEnd,
+        renewRecurrence: mayEnd && recurrence?.renewalMode !== 'none',
         confirm:
           staff &&
           draft !== null &&

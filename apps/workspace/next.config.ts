@@ -69,7 +69,7 @@ const nextConfig: NextConfig = {
   typescript: { tsconfigPath: 'tsconfig.build.json' },
 
   // Next transpiles both workspace packages; @bos/pdf-viewer ships TypeScript source and CSS without a dist build.
-  transpilePackages: ['@bos/pdf-viewer', '@bos/pm-core'],
+  transpilePackages: ['@bos/bff-core', '@bos/pdf-viewer', '@bos/pm-core', '@bos/dev-accounts'],
 
   // The memo PDF (src/lib/memo-pdf.ts) uses pdfkit, which reads its own data files at runtime, so it stays an
   // external package instead of being bundled. The fonts it embeds are read from assets/fonts at request time,
@@ -90,6 +90,11 @@ const nextConfig: NextConfig = {
   // routes moved under Settings. Temporary (307), so browsers do not cache them for good.
   redirects() {
     return Promise.resolve([
+      {
+        source: '/settings/inventory/warehouses/:path*',
+        destination: '/inventory/warehouses/:path*',
+        permanent: false,
+      },
       { source: '/settings/roles', destination: '/settings/access/roles', permanent: false },
       { source: '/settings/organization', destination: '/settings/organisation', permanent: false },
       { source: '/organisation', destination: '/settings/organisation', permanent: false },

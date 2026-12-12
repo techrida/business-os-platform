@@ -92,6 +92,7 @@ function submittedRow(extra: Partial<VersionRow> = {}): VersionRow {
     renderedSha256: null,
     renderState: 'none',
     documentStyle: null,
+    recurrence: null,
     nonStandardTerms: false,
     nonStandardTermsNote: null,
     termsDeviation: null,

@@ -93,6 +93,7 @@ function versionRowOf(priced: PricedVersion, extra: Partial<VersionRow> = {}): V
   const c = priced.columns;
   return {
     documentStyle: null,
+    recurrence: null,
     nonStandardTerms: false,
     nonStandardTermsNote: null,
     termsDeviation: null,
@@ -260,6 +261,29 @@ describe('materialFieldsOf and the content hash', () => {
       material(versionRowOf(priced, { billingMode: 'time_material' })),
     );
     expect(timeMaterial.equals(schedule)).toBe(false);
+  });
+
+  it('H3 a recurring version hashes on its recurrence, and a schedule version ignores it', () => {
+    const box = {
+      frequency: 'monthly',
+      calendar: 'bs',
+      billTiming: 'advance',
+      periodAmount: '50000.00',
+      termPeriods: 12,
+      firstPeriodStart: '2026-04-14',
+      renewalMode: 'notify',
+      renewalNoticeDays: 30,
+    };
+    const hashOf = (extra: Partial<VersionRow>) =>
+      contentSha256(material(versionRowOf(priced, extra))).toString('hex');
+    const recurring = hashOf({ billingMode: 'recurring', recurrence: box });
+    expect(recurring).not.toBe(hashOf({ billingMode: 'recurring', recurrence: null }));
+    expect(recurring).not.toBe(
+      hashOf({ billingMode: 'recurring', recurrence: { ...box, termPeriods: 13 } }),
+    );
+    expect(hashOf({ billingMode: 'schedule', recurrence: box })).toBe(
+      hashOf({ billingMode: 'schedule', recurrence: null }),
+    );
   });
 
   it('hashes the same input to the same 32 bytes', () => {
