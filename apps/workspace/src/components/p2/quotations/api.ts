@@ -4,6 +4,7 @@ import {
   MAX_QUOTATION_ROWS,
   QUOTATION_STATUSES,
   type QuotationCompareDto,
+  QuotationCompareDtoSchema,
   type QuotationDetail,
   QuotationDetailSchema,
   type QuotationEvidenceDto,
@@ -212,11 +213,11 @@ export function compareQuotation(
   from: string,
   to: string,
 ): Promise<QuotationCompareDto> {
-  void session;
-  void id;
-  void from;
-  void to;
-  throw new Error('not implemented');
+  return get(
+    session,
+    `/v1/quotations/${seg(id)}/compare?${new URLSearchParams({ from, to }).toString()}`,
+    QuotationCompareDtoSchema,
+  );
 }
 
 /**
