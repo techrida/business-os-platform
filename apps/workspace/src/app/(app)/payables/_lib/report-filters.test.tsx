@@ -76,9 +76,7 @@ function pushedUrl(): URL {
 async function respondTo(query: string) {
   nav.search = query;
   const params = new URLSearchParams(query);
-  await act(async () => {
-    server.respond(params);
-  });
+  await act(() => Promise.resolve(server.respond(params)));
 }
 
 async function press(element: HTMLElement, key: string) {
