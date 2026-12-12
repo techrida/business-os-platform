@@ -112,13 +112,14 @@ async function issuedInvoice(
   customer: string,
   total: string,
   kind: 'tax_invoice' | 'proforma' | 'debit_note' = 'tax_invoice',
+  original?: string,
 ): Promise<string> {
   return withTx(db, scope, system, async (tx) => {
     const inserted = await tx.execute<{ id: string }>(
       sql`INSERT INTO app.invoices
-            (tenant_id, organization_id, kind, customer_party_id, manual_reason, note_reason,
+            (tenant_id, organization_id, kind, customer_party_id, original_invoice_id, manual_reason, note_reason,
              currency, subtotal, discount_amount, taxable_vat_amount, tax_amount, total)
-          VALUES (${scope.tenantId}, ${scope.organizationId}, ${kind}, ${customer},
+          VALUES (${scope.tenantId}, ${scope.organizationId}, ${kind}, ${customer}, ${original ?? null},
                   ${kind === 'tax_invoice' ? 'One-off sale' : null},
                   ${kind === 'debit_note' ? 'Price correction' : null},
                   'NPR', ${total}, 0, ${total}, 0, ${total})
@@ -243,6 +244,8 @@ async function item(
       amount: input.amount,
       amountNpr: input.amount,
       fxRate: '1',
+      fxSource: 'test',
+      fxDate: input.documentDate,
       documentDate: input.documentDate,
       dueDate: null,
     });
@@ -331,7 +334,7 @@ describe('statement of account', () => {
   it('the closing balance equals the customer ledger', async () => {
     const w = await newWorld();
     const invoice = await issuedInvoice(w.scope, w.customer, '1000.00');
-    await issuedInvoice(w.scope, w.customer, '500.00', 'debit_note');
+    await issuedInvoice(w.scope, w.customer, '500.00', 'debit_note', invoice);
     const payment = await verified(w, '600.00');
     await allocate(w, payment, [{ invoiceId: invoice, amount: '600.00' }]);
 
@@ -432,17 +435,17 @@ describe('statement of account', () => {
     const html = pdf.htmlToPdf.mock.calls[0]?.[0] as string;
     expect(html).toContain('Statement of account');
 
-    const rows = await withTx(db, w.scope, system, (tx) =>
-      tx.execute<{ action: string; entity_type: string; entity_id: string; after: unknown }>(
-        sql`SELECT action, entity_type, entity_id, after FROM audit.audit_events
-             WHERE entity_id = ${w.customer} AND action = 'customer.statement_downloaded'`,
-      ),
-    );
-    expect(rows.rows).toHaveLength(1);
-    expect(rows.rows[0]).toMatchObject({
+    const rows = await audit.list(w.scope, {
+      entityType: 'customers',
+      entityId: w.customer,
       action: 'customer.statement_downloaded',
-      entity_type: 'customers',
-      entity_id: w.customer,
+      limit: 10,
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      action: 'customer.statement_downloaded',
+      entityType: 'customers',
+      entityId: w.customer,
       after: { from: '2026-10-01', to: '2026-12-31', via: 'staff' },
     });
   });
