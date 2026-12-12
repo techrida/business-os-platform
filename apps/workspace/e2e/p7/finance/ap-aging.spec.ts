@@ -66,6 +66,7 @@ test('E1 finance sees the aging, builds a request from the due list and opens th
       expect(billNumber, 'the bill number is on its page').not.toBe('');
       await approveInboxRequest(await as('accountant'), billNumber, 'F12: checked');
       await approveInboxRequest(await as('finance2'), billNumber, 'F12: approved');
+      await until(enterer, `/payables/bills/${billId}`, 'Approved');
     });
 
     const finance = await as('finance');
@@ -93,7 +94,7 @@ test('E1 finance sees the aging, builds a request from the due list and opens th
       exact: true,
     });
     await select.check();
-    await chooseOption(selectByLabel(finance, 'Pay from'), { index: 1 });
+    await chooseOption(selectByLabel(finance, 'Pay from'), { index: 0 });
     await fits(finance);
     await capture(finance, 'f12-due');
     await finance.getByRole('button', { name: 'Create payment request', exact: true }).click();
