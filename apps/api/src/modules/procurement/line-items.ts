@@ -22,7 +22,13 @@ export interface LineItemFacts {
 /** The kind of the line an item goes on: a request's type, or an order line's kind. */
 export type ItemLineKind = 'goods' | 'service' | 'mixed';
 
-/** Why `item` may not go on a line of `kind`, or null. `isNew` = the item was not already on the record. */
+/**
+ * Why `item` may not go on a line of `kind`, or null.
+ *
+ * `isNew` marks the links a person is choosing now: every item a new request names, each occurrence an edit adds
+ * beyond the count the record already retains, and a deliberate change of an order line's item. A kept original
+ * occurrence is not new, so an item retired or unbought since it was chosen does not refuse that edit.
+ */
 export function lineItemRefusal(
   item: LineItemFacts,
   kind: ItemLineKind,

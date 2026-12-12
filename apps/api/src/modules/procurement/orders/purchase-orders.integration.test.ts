@@ -1285,6 +1285,41 @@ describe('item links (S25)', () => {
     expect((refused.getResponse() as { message?: string }).message).toContain('has receipts');
   });
 
+  it('an item-only link keeps the price an earlier amendment had approved', async () => {
+    const items = await seedItems(scopeA);
+    const po = await issued();
+    const raised = await service.amend(
+      po.id,
+      { reason, lines: [{ poLineId: po.lineId, unitPrice: '87610.62' }] },
+      randomUUID(),
+    );
+    expect(raised.outcome).toBe('pending_approval');
+    await decide(U.acct, 'accountant', raised.approvalRequestId!);
+    await decide(U.fin, 'finance', raised.approvalRequestId!);
+    expect((await service.get(po.id)).lines[0]).toMatchObject({
+      unitPrice: '87610.62',
+      lineTotal: '99000.00',
+    });
+
+    // What the amend dialog sends when a person links an item and leaves the price untouched: no unitPrice.
+    const linked = await service.amend(
+      po.id,
+      { reason: 'Link the item', lines: [{ poLineId: po.lineId, itemId: items.CAB }] },
+      randomUUID(),
+    );
+    expect(linked.outcome).toBe('applied');
+    expect(linked.purchaseOrder).toMatchObject({ currentVersion: 3 });
+    expect((await service.get(po.id)).lines[0]).toMatchObject({
+      itemId: items.CAB,
+      unitPrice: '87610.62',
+      lineTotal: '99000.00',
+    });
+    const v3 = (await service.versions(po.id)).find((v) => v.version === 3)!;
+    const v3Snapshot = v3.snapshot as { lines: { itemId: string | null; unitPrice: string }[] };
+    expect(v3Snapshot.lines[0]).toMatchObject({ itemId: items.CAB, unitPrice: '87610.62' });
+    expect(v3.total).toBe('99000.00');
+  });
+
   it('an amendment refuses a retired item, a service item on a goods line, and a change of nothing (I7)', async () => {
     const items = await seedItems(scopeA);
     const po = await issued();
