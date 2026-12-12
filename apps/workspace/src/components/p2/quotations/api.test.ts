@@ -5,6 +5,7 @@ import { __resetEnvForTests } from '@/lib/env';
 import type { Session } from '@/lib/session';
 
 import {
+  compareQuotation,
   getEvidence,
   getQuotation,
   getQuotationsSummary,
@@ -340,5 +341,39 @@ describe('getEvidence (F1-Q28)', () => {
     expect(await getEvidence(session, ID_A, ID_B)).toBeNull();
     fetchMock.mockResolvedValue(reply(200, { unexpected: true }));
     expect(await getEvidence(session, ID_A, ID_B)).toBeNull();
+  });
+});
+
+describe('compareQuotation', () => {
+  const FROM = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const TO = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const body = {
+    quotationId: ID_A,
+    from: { versionId: ID_A, revisionNo: 1, status: 'superseded' },
+    to: { versionId: ID_B, revisionNo: 2, status: 'sent' },
+    lines: [],
+    totals: [],
+    terms: [],
+    schedule: [],
+  };
+
+  it('asks for the compare of two revisions and parses it', async () => {
+    fetchMock.mockResolvedValue(reply(200, body));
+
+    const result = await compareQuotation(session, ID_A, FROM, TO);
+
+    expect(calledUrl().pathname).toBe(`/v1/quotations/${ID_A}/compare`);
+    expect(calledUrl().searchParams.get('from')).toBe(FROM);
+    expect(calledUrl().searchParams.get('to')).toBe(TO);
+    expect(result.to.revisionNo).toBe(2);
+  });
+
+  it('turns a body without lines into a 502', async () => {
+    const { lines: _lines, ...withoutLines } = body;
+    fetchMock.mockResolvedValue(reply(200, withoutLines));
+
+    await expect(compareQuotation(session, ID_A, FROM, TO)).rejects.toMatchObject({
+      status: 502,
+    });
   });
 });

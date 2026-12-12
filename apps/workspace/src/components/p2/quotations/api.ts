@@ -3,6 +3,7 @@ import 'server-only';
 import {
   MAX_QUOTATION_ROWS,
   QUOTATION_STATUSES,
+  type QuotationCompareDto,
   type QuotationDetail,
   QuotationDetailSchema,
   type QuotationEvidenceDto,
@@ -202,6 +203,20 @@ export function getQuotationsSummary(
 /** `GET /v1/quotations/:id`: the parent, every version, the status history and the contacts. */
 export function getQuotation(session: Session, id: string): Promise<QuotationDetail> {
   return get(session, `/v1/quotations/${seg(id)}`, QuotationDetailSchema);
+}
+
+/** `GET /v1/quotations/:id/compare?from&to`: what differs between two revisions of the quotation. */
+export function compareQuotation(
+  session: Session,
+  id: string,
+  from: string,
+  to: string,
+): Promise<QuotationCompareDto> {
+  void session;
+  void id;
+  void from;
+  void to;
+  throw new Error('not implemented');
 }
 
 /**
