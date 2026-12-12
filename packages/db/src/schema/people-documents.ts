@@ -20,7 +20,11 @@ import { employees } from './people.js';
 import { appSchema, organizations, tenants } from './platform.js';
 
 export const EMPLOYEE_DOCUMENT_VISIBILITIES = ['shared_with_employee', 'hr_only'] as const;
-export const EMPLOYEE_DOCUMENT_RETENTION_CLASSES = ['employment_file', 'medical', 'identity'] as const;
+export const EMPLOYEE_DOCUMENT_RETENTION_CLASSES = [
+  'employment_file',
+  'medical',
+  'identity',
+] as const;
 export const EMPLOYEE_DOCUMENT_TYPE_STATUSES = ['active', 'retired'] as const;
 export const EMPLOYEE_DOCUMENT_STATUSES = ['active', 'superseded', 'removed'] as const;
 
@@ -144,7 +148,10 @@ export const employeeDocuments = appSchema.table(
       'employee_documents_visibility_check',
       sql`${t.visibility} in ('shared_with_employee', 'hr_only')`,
     ),
-    check('employee_documents_status_check', sql`${t.status} in ('active', 'superseded', 'removed')`),
+    check(
+      'employee_documents_status_check',
+      sql`${t.status} in ('active', 'superseded', 'removed')`,
+    ),
     check(
       'employee_documents_removed_at_check',
       sql`(${t.status} = 'removed') = (${t.removedAt} IS NOT NULL)`,

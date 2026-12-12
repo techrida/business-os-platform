@@ -24,10 +24,7 @@ describe('employee document enums', () => {
   });
 
   it('the runtime default types match the migration seed', () => {
-    const block = MIGRATION.slice(
-      MIGRATION.indexOf('FROM (VALUES'),
-      MIGRATION.indexOf(') AS v('),
-    );
+    const block = MIGRATION.slice(MIGRATION.indexOf('FROM (VALUES'), MIGRATION.indexOf(') AS v('));
     const rows = [...block.matchAll(/\('([^']+)', '([^']+)', (true|false), '([^']+)'\)/g)].map(
       (m) => [m[1], m[2], m[3] === 'true', m[4]],
     );

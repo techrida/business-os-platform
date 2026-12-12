@@ -124,9 +124,9 @@ describe('employee documents schema', () => {
 
   it('S1 the migration seeds the six default types in the shared order', () => {
     const block = SQL_TEXT.slice(SQL_TEXT.indexOf('FROM (VALUES'), SQL_TEXT.indexOf(') AS v('));
-    const rows = [
-      ...block.matchAll(/\('([^']+)', '([^']+)', (true|false), '([^']+)'\)/g),
-    ].map((m) => [m[1], m[2], m[3] === 'true', m[4]]);
+    const rows = [...block.matchAll(/\('([^']+)', '([^']+)', (true|false), '([^']+)'\)/g)].map(
+      (m) => [m[1], m[2], m[3] === 'true', m[4]],
+    );
     expect(rows).toEqual(DEFAULT_ROWS.map((r) => [...r]));
   });
 });

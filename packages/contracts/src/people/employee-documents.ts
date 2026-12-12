@@ -5,7 +5,11 @@ import { CreateDocumentBodySchema } from '../documents.js';
 import { peopleDate, peopleDateTime, peopleId, PeopleExpectedVersionSchema } from './common.js';
 
 export const EMPLOYEE_DOCUMENT_VISIBILITIES = ['shared_with_employee', 'hr_only'] as const;
-export const EMPLOYEE_DOCUMENT_RETENTION_CLASSES = ['employment_file', 'medical', 'identity'] as const;
+export const EMPLOYEE_DOCUMENT_RETENTION_CLASSES = [
+  'employment_file',
+  'medical',
+  'identity',
+] as const;
 export const EMPLOYEE_DOCUMENT_TYPE_STATUSES = ['active', 'retired'] as const;
 export const EMPLOYEE_DOCUMENT_STATUSES = ['active', 'superseded', 'removed'] as const;
 export const EmployeeDocumentVisibilitySchema = z.enum(EMPLOYEE_DOCUMENT_VISIBILITIES);
