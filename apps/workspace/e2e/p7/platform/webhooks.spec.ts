@@ -7,6 +7,31 @@ import { captureBoth, fits } from '../../helpers/p5-project';
 
 const PATH = '/settings/integrations/webhooks';
 
+// The signing secret is on screen between Add and Done. A failure screenshot, video, trace or the automatic
+// error-context page snapshot would copy it into the QA report, so this file records nothing automatically.
+// `captureBoth` below is the only capture, and it runs only after the dialog has been confirmed closed. The
+// recorder reads PLAYWRIGHT_NO_COPY_PROMPT (`_takePageSnapshot` in playwright/lib/index.js) and has no
+// per-file switch, so the value is set for this file and restored so other specs keep their diagnostics.
+test.use({ screenshot: 'off', video: 'off', trace: 'off' });
+
+const outerNoCopyPrompt = process.env.PLAYWRIGHT_NO_COPY_PROMPT;
+
+test.beforeAll(() => {
+  process.env.PLAYWRIGHT_NO_COPY_PROMPT = '1';
+});
+
+test.afterAll(() => {
+  if (outerNoCopyPrompt === undefined) delete process.env.PLAYWRIGHT_NO_COPY_PROMPT;
+  else process.env.PLAYWRIGHT_NO_COPY_PROMPT = outerNoCopyPrompt;
+});
+
+test.afterEach(() => {
+  // A failing locator assertion attaches the page's aria snapshot to its error (`errorContext`), and the
+  // recorder guard above does not cover it. Drop it for this file so a failed Copy or Done still cannot put
+  // the signing secret into error-context.md or the HTML report.
+  for (const error of test.info().errors) delete error.errorContext;
+});
+
 /**
  * Whether the secret is anywhere on the page. Only the boolean reaches an assertion: a locator or a failed
  * `toContain` would copy the signing secret into the Playwright report that QA uploads.
