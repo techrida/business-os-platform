@@ -1,0 +1,368 @@
+// @vitest-environment jsdom
+import {
+  ATTENDANCE_IMPORT_MAX_BYTES,
+  type AttendanceDeviceDto,
+  type AttendanceDeviceUserDto,
+  type AttendanceImportBatchDetailDto,
+  type AttendanceImportErrorDto,
+  type UnmappedDeviceUserDto,
+} from '@bos/contracts';
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { EmployeeOption } from '@/components/ui/employee-picker';
+import { click, mountForm } from '@/test/form-interactions';
+
+vi.mock('@/app/(app)/attendance/imports/actions', () => ({
+  commitImportAction: vi.fn(),
+  discardImportAction: vi.fn(),
+  handleImportErrorAction: vi.fn(),
+}));
+vi.mock('@/app/(app)/settings/people/attendance/actions', () => ({
+  createMappingAction: vi.fn(),
+  updateMappingAction: vi.fn(),
+}));
+
+const { ImportUpload } = await import('./import-upload');
+const { ImportPreview } = await import('./import-preview');
+const { ImportErrorQueue } = await import('./import-error-queue');
+const { DeviceUserMapping } = await import('./device-user-mapping');
+
+let mounted: Awaited<ReturnType<typeof mountForm>>;
+
+beforeEach(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  vi.spyOn(HTMLFormElement.prototype, 'requestSubmit').mockImplementation(() => undefined);
+});
+afterEach(async () => {
+  await mounted?.unmount();
+  document.body.innerHTML = '';
+  vi.restoreAllMocks();
+});
+
+const device: AttendanceDeviceDto = {
+  id: '00000000-0000-4000-8000-0000000000d1',
+  name: 'Front door',
+  serialNo: 'SN-1',
+  model: null,
+  location: null,
+  transport: 'file_import',
+  status: 'active',
+  lastImportAt: null,
+  lastSeenAt: null,
+  createdBy: '00000000-0000-4000-8000-0000000000a1',
+  version: 1,
+  createdAt: '2026-12-07T06:00:00.000Z',
+  updatedAt: '2026-12-07T06:00:00.000Z',
+};
+
+/** jsdom's file input needs a FileList: length, item() and indexes, as a browser's own has. */
+function fileList(files: File[]): FileList {
+  return {
+    ...Object.fromEntries(files.map((file, index) => [index, file] as const)),
+    length: files.length,
+    item: (index: number) => files[index] ?? null,
+  } as unknown as FileList;
+}
+
+const fileInput = () => mounted.container.querySelector<HTMLInputElement>('input[type="file"]');
+
+async function chooseFile(file: File) {
+  const input = fileInput();
+  if (input === null) throw new Error('Missing file input');
+  // jsdom cannot build a FileList and its `files` setter refuses a plain value, so shadow the
+  // accessor with an own property, writable so the drop handler's later assignment can replace it.
+  Object.defineProperty(input, 'files', {
+    configurable: true,
+    writable: true,
+    value: fileList([file]),
+  });
+  await act(() => Promise.resolve(input.dispatchEvent(new Event('change', { bubbles: true }))));
+}
+
+async function drop(file: File) {
+  const zone = mounted.container.querySelector('[role="group"]');
+  const input = fileInput();
+  if (zone === null || input === null) throw new Error('Missing drop area');
+  // The handler assigns `input.files`, so it meets the same jsdom setter: give it the own writable
+  // property first, or the assignment is refused and the form never submits.
+  Object.defineProperty(input, 'files', {
+    configurable: true,
+    writable: true,
+    value: fileList([]),
+  });
+  const event = new Event('drop', { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'dataTransfer', { value: { files: fileList([file]) } });
+  await act(() => Promise.resolve(zone.dispatchEvent(event)));
+}
+
+/** A button by its visible word or its aria-label, wherever the dialog portal put it. */
+const buttonNamed = (name: string) =>
+  Array.from(document.querySelectorAll('button')).find(
+    (button) => button.textContent?.trim() === name || button.getAttribute('aria-label') === name,
+  );
+
+describe('ImportUpload', () => {
+  it('choosing a file submits the form at once, once, with the device and format still posted', async () => {
+    mounted = await mountForm(<ImportUpload devices={[device]} />);
+    expect(HTMLFormElement.prototype.requestSubmit).not.toHaveBeenCalled();
+
+    await chooseFile(new File(['101\t2026-12-04 09:00:00\t1\t0\n'], 'attlog.dat'));
+
+    expect(HTMLFormElement.prototype.requestSubmit).toHaveBeenCalledTimes(1);
+    // The pending state is announced, and no submit button joins the hydrated form: the only one is
+    // the no-JavaScript fallback. Both fields stay enabled, so the multipart body still carries them.
+    expect(mounted.container.querySelector('[role="status"]')?.textContent).toBe('Uploading…');
+    const deviceField = mounted.container.querySelector<HTMLInputElement>('input[name="deviceId"]');
+    const formatField = mounted.container.querySelector<HTMLInputElement>('input[name="format"]');
+    expect([deviceField?.value, deviceField?.disabled]).toEqual([device.id, false]);
+    expect([formatField?.value, formatField?.disabled]).toEqual(['zk_attlog', false]);
+    const liveSubmit = Array.from(
+      mounted.container.querySelectorAll('form button[type="submit"]'),
+    ).filter((button) => button.closest('noscript') === null);
+    expect(liveSubmit).toEqual([]);
+  });
+
+  it('does not start a second upload while the first is pending', async () => {
+    mounted = await mountForm(<ImportUpload devices={[device]} />);
+    await chooseFile(new File(['a'], 'one.dat'));
+    await chooseFile(new File(['b'], 'two.dat'));
+
+    expect(HTMLFormElement.prototype.requestSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it('a dropped file uploads without a second click and lands in the file input', async () => {
+    mounted = await mountForm(<ImportUpload devices={[device]} />);
+    const dropped = new File(['101\t2026-12-04 09:00:00\t1\t0\n'], 'dropped.dat');
+    await drop(dropped);
+
+    expect(HTMLFormElement.prototype.requestSubmit).toHaveBeenCalledTimes(1);
+    expect(fileInput()?.files?.[0]?.name).toBe('dropped.dat');
+  });
+
+  it('refuses a file above 2 MB and then uploads the next good choice, with no second click', async () => {
+    mounted = await mountForm(<ImportUpload devices={[device]} />);
+    await chooseFile(new File([new Uint8Array(ATTENDANCE_IMPORT_MAX_BYTES + 1)], 'big.dat'));
+
+    expect(HTMLFormElement.prototype.requestSubmit).not.toHaveBeenCalled();
+    expect(mounted.container.textContent).toContain('The file is larger than 2 MB');
+
+    await chooseFile(new File(['101\t2026-12-04 09:00:00\t1\t0\n'], 'good.dat'));
+    expect(HTMLFormElement.prototype.requestSubmit).toHaveBeenCalledTimes(1);
+    expect(mounted.container.textContent).not.toContain('The file is larger than 2 MB');
+  });
+
+  it('states that the upload only makes a preview, and offers settings when no device exists', async () => {
+    mounted = await mountForm(<ImportUpload devices={[device]} />);
+    expect(mounted.container.textContent).toContain(
+      'Up to 2 MB. Upload creates a preview. Commit adds the attendance records.',
+    );
+    expect(mounted.container.textContent).not.toContain('Nothing is stored');
+    // The ordinary submit lives only inside <noscript>, for a browser without JavaScript.
+    expect(mounted.container.querySelector('noscript')?.textContent).toContain('Upload file');
+    await mounted.unmount();
+
+    mounted = await mountForm(<ImportUpload devices={[]} error="The file is empty." />);
+    expect(mounted.container.textContent).toContain('No active device');
+    expect(mounted.container.querySelector('[role="alert"]')?.textContent).toBe(
+      'The file is empty.',
+    );
+    expect(mounted.container.querySelector('form')).toBeNull();
+    expect(
+      mounted.container.querySelector('a[href="/settings/people/attendance"]'),
+    ).not.toBeNull();
+  });
+});
+
+const BATCH = '00000000-0000-4000-8000-0000000000b1';
+const USER = '00000000-0000-4000-8000-0000000000a1';
+const EMPLOYEE = '00000000-0000-4000-8000-0000000000e1';
+const DIGEST = 'd'.repeat(64);
+
+const batchBase: AttendanceImportBatchDetailDto = {
+  id: BATCH,
+  deviceId: device.id,
+  source: 'file',
+  fileName: 'attlog.dat',
+  fileSha256: 'a'.repeat(64),
+  format: 'zk_attlog',
+  status: 'previewed',
+  rowsTotal: 5,
+  rowsNew: 3,
+  rowsDuplicate: 1,
+  rowsInvalid: 1,
+  rowsDigest: null,
+  punchMin: '2026-12-04T03:16:13.000Z',
+  punchMax: '2026-12-04T12:02:40.000Z',
+  importedBy: USER,
+  committedAt: null,
+  version: 1,
+  createdAt: '2026-12-07T06:00:00.000Z',
+  updatedAt: '2026-12-07T06:00:00.000Z',
+  deviceName: 'Front door',
+  importedByName: 'Holly Day',
+  previewRows: [
+    {
+      lineNo: 1,
+      deviceUserId: '101',
+      punchedAt: '2026-12-04T03:16:13.000Z',
+      punchType: '0',
+      verifyMode: '1',
+      payloadHash: 'b'.repeat(64),
+      state: 'new',
+    },
+    {
+      lineNo: 2,
+      deviceUserId: '101',
+      punchedAt: '2026-12-04T12:02:40.000Z',
+      punchType: '0',
+      verifyMode: '1',
+      payloadHash: 'c'.repeat(64),
+      state: 'duplicate',
+    },
+  ],
+  previewErrors: [{ lineNo: 5, rawLine: 'bad line', errorCode: 'bad_format' }],
+  openErrors: 0,
+};
+
+const committedBatch: AttendanceImportBatchDetailDto = {
+  ...batchBase,
+  status: 'committed',
+  rowsDigest: DIGEST,
+  committedAt: '2026-12-07T06:05:00.000Z',
+  previewRows: [],
+  previewErrors: [],
+  openErrors: 1,
+};
+
+describe('ImportPreview', () => {
+  it('G1 the preview shows the three counts and Commit only while previewed', async () => {
+    mounted = await mountForm(<ImportPreview batch={batchBase} canImport />);
+
+    const counts = mounted.container.querySelector('[role="group"][aria-label="Counts"]');
+    expect(counts?.textContent).toBe('New3Duplicate1Invalid1');
+    expect(buttonNamed('Commit')).not.toBeUndefined();
+    expect(buttonNamed('Discard')).not.toBeUndefined();
+    expect(mounted.container.querySelector('table caption')?.textContent).toBe('Preview');
+    expect(mounted.container.textContent).not.toContain('Committed on');
+    await mounted.unmount();
+
+    // A viewer who may not import sees the counts and the rows, never the decision.
+    mounted = await mountForm(<ImportPreview batch={batchBase} canImport={false} />);
+    expect(buttonNamed('Commit')).toBeUndefined();
+    expect(buttonNamed('Discard')).toBeUndefined();
+    await mounted.unmount();
+
+    mounted = await mountForm(<ImportPreview batch={committedBatch} canImport />);
+    expect(buttonNamed('Commit')).toBeUndefined();
+    expect(buttonNamed('Discard')).toBeUndefined();
+    expect(mounted.container.textContent).toContain('Committed on');
+    expect(mounted.container.textContent).toContain(DIGEST);
+  });
+});
+
+const openError: AttendanceImportErrorDto = {
+  id: '00000000-0000-4000-8000-0000000000f1',
+  batchId: BATCH,
+  lineNo: 3,
+  rawLine: 'not a punch',
+  errorCode: 'bad_format',
+  status: 'open',
+  resolvedBy: null,
+  resolvedAt: null,
+  resolutionNote: null,
+  version: 1,
+  createdAt: '2026-12-07T06:05:00.000Z',
+  updatedAt: '2026-12-07T06:05:00.000Z',
+};
+
+const ignoredError: AttendanceImportErrorDto = {
+  ...openError,
+  id: '00000000-0000-4000-8000-0000000000f2',
+  lineNo: 4,
+  status: 'ignored',
+  resolvedBy: USER,
+  resolvedAt: '2026-12-07T06:10:00.000Z',
+  resolutionNote: 'Wrong file, used the corrected export.',
+};
+
+describe('ImportErrorQueue', () => {
+  it('G2 the error queue offers Resolve and Ignore for open rows only', async () => {
+    mounted = await mountForm(<ImportErrorQueue errors={[openError, ignoredError]} canImport />);
+
+    expect(buttonNamed('Resolve line 3')).not.toBeUndefined();
+    expect(buttonNamed('Ignore line 3')).not.toBeUndefined();
+    expect(buttonNamed('Resolve line 4')).toBeUndefined();
+    expect(buttonNamed('Ignore line 4')).toBeUndefined();
+    expect(mounted.container.textContent).toContain('Wrong file, used the corrected export.');
+    await mounted.unmount();
+
+    // A handled row is final even for a viewer who may import; an open one shows no action to others.
+    mounted = await mountForm(<ImportErrorQueue errors={[openError]} canImport={false} />);
+    expect(buttonNamed('Resolve line 3')).toBeUndefined();
+    expect(buttonNamed('Ignore line 3')).toBeUndefined();
+    await mounted.unmount();
+
+    mounted = await mountForm(<ImportErrorQueue errors={[]} canImport />);
+    expect(mounted.container.textContent).toContain('No invalid lines');
+  });
+});
+
+const allDevicesMapping: AttendanceDeviceUserDto = {
+  id: '00000000-0000-4000-8000-0000000000c1',
+  deviceId: null,
+  deviceUserId: '90000',
+  employeeId: EMPLOYEE,
+  effectiveFrom: '2026-12-01',
+  effectiveTo: null,
+  createdBy: USER,
+  version: 1,
+  createdAt: '2026-12-07T06:00:00.000Z',
+  updatedAt: '2026-12-07T06:00:00.000Z',
+  employee: { id: EMPLOYEE, employeeNo: 'E-1', displayName: 'Anita Break', userId: null },
+  deviceName: null,
+};
+
+const unmappedUser: UnmappedDeviceUserDto = {
+  deviceId: device.id,
+  deviceName: 'Front door',
+  deviceUserId: '90001',
+  punches: 2,
+  firstPunchAt: '2026-12-04T03:16:13.000Z',
+  lastPunchAt: '2026-12-04T12:02:40.000Z',
+};
+
+const employees: EmployeeOption[] = [
+  { id: EMPLOYEE, name: 'Anita Break', employeeNo: 'E-1' },
+];
+
+describe('DeviceUserMapping', () => {
+  it('G3 the mapping list names all devices and the unmapped table offers Map', async () => {
+    mounted = await mountForm(
+      <DeviceUserMapping
+        mappings={[allDevicesMapping]}
+        unmapped={[unmappedUser]}
+        devices={[device]}
+        employees={employees}
+      />,
+    );
+
+    const tableByCaption = (caption: string) =>
+      Array.from(mounted.container.querySelectorAll('table')).find(
+        (table) => table.querySelector('caption')?.textContent === caption,
+      );
+    const mappingsTable = tableByCaption('Device users');
+    expect(mappingsTable?.textContent).toContain('All devices');
+    expect(mappingsTable?.textContent).toContain('Open');
+
+    const unmappedTable = tableByCaption('Unmapped device users');
+    expect(unmappedTable?.textContent).toContain('Front door');
+    expect(unmappedTable?.textContent).toContain('90001');
+    expect(unmappedTable?.querySelector('tbody tr')?.children[2]?.textContent).toBe('2');
+    expect(buttonNamed('Map 90001 on Front door')).not.toBeUndefined();
+    expect(document.querySelector('input[name="employeeId"]')).toBeNull();
+
+    await click(buttonNamed('Map user') ?? null);
+    expect(document.querySelector('input[name="employeeId"]')).not.toBeNull();
+  });
+});
