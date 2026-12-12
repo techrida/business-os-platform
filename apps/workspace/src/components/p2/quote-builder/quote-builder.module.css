@@ -479,3 +479,7 @@
   list-style: none;
   overflow-wrap: anywhere;
 }
+
+.fullRow {
+  grid-column: 1 / -1;
+}

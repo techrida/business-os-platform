@@ -16,10 +16,13 @@
 // Setup mirrors crm.test.ts: the roles and default privileges of infra/postgres/init-dbs.sh, migrate as bos_owner,
 // write as bos_app, with the acting entity set per transaction like withTx.
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import { Pool, type PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { MIGRATIONS_FOLDER } from './migrate.js';
 import { checkAudit } from './check-audit.js';
 import { checkTenancy, describeViolations } from './check-tenancy.js';
 import { createParty, createTenantWithEntity } from './testing/fixtures.js';
@@ -534,5 +537,90 @@ describe('the foreign keys S1 left for S2', () => {
       constraint: 'activities_quotation_fk',
     });
     await expect(insertActivity(b, quotationOfB)).resolves.toBe('');
+  });
+});
+
+describe('0945 quotation_lines_catalog_item_fk', () => {
+  async function draftLine() {
+    const scope = await newScope();
+    const tax = await insertTaxCode(scope, 'VAT13', '2026-01-01');
+    const quotation = await insertQuotation(scope);
+    const versionId = await insertVersion(scope, quotation);
+    const lineId = await insertLine(scope, versionId, tax);
+    return { scope, tax, quotation, versionId, lineId };
+  }
+
+  async function validated() {
+    const { rows } = await owner.query<{ convalidated: boolean }>(
+      "SELECT convalidated FROM pg_constraint WHERE conrelid = 'app.quotation_lines'::regclass AND conname = 'quotation_lines_catalog_item_fk'",
+    );
+    expect(rows).toHaveLength(1);
+    return rows[0]!.convalidated;
+  }
+
+  it('DB1 0945 refuses a line naming a missing item, and the key is validated on a clean database', async () => {
+    expect(await validated()).toBe(true);
+    const { scope, lineId } = await draftLine();
+    await expect(
+      exec(scope, 'UPDATE app.quotation_lines SET catalog_item_id = $1 WHERE id = $2', [
+        randomUUID(),
+        lineId,
+      ]),
+    ).rejects.toMatchObject({ code: '23503', constraint: 'quotation_lines_catalog_item_fk' });
+  });
+
+  it('DB2 0945 leaves the key NOT VALID when a frozen line names a missing item', async () => {
+    const { scope, versionId, lineId, tax, quotation } = await draftLine();
+    await owner.query(
+      'ALTER TABLE app.quotation_lines DROP CONSTRAINT quotation_lines_catalog_item_fk',
+    );
+    const missing = randomUUID();
+    await exec(scope, 'UPDATE app.quotation_lines SET catalog_item_id = $1 WHERE id = $2', [
+      missing,
+      lineId,
+    ]);
+    await approve(scope, versionId);
+    const source = await readFile(
+      join(MIGRATIONS_FOLDER, '0945_quotation_lines_catalog_item_fk.sql'),
+      'utf8',
+    );
+    const client = await owner.connect();
+    const notices: string[] = [];
+    client.on('notice', (notice) => notices.push(notice.message ?? ''));
+    try {
+      await client.query('BEGIN');
+      for (const statement of source
+        .split('--> statement-breakpoint')
+        .map((s) => s.trim())
+        .filter(Boolean)) {
+        await client.query(statement);
+      }
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+    expect(await validated()).toBe(false);
+    expect(notices).toContain(
+      'quotation_lines_catalog_item_fk left NOT VALID: 1 line(s) name a catalogue item that does not exist',
+    );
+    const kept = await owner.query<{ catalog_item_id: string | null }>(
+      'SELECT catalog_item_id FROM app.quotation_lines WHERE id = $1',
+      [lineId],
+    );
+    expect(kept.rows[0]!.catalog_item_id).toBe(missing);
+    // Frozen history stays unchanged; the constraint still protects new drafts.
+    const draftQuotation = await insertQuotation(scope);
+    const draftVersion = await insertVersion(scope, draftQuotation);
+    const draft = await insertLine(scope, draftVersion, tax);
+    await expect(
+      exec(scope, 'UPDATE app.quotation_lines SET catalog_item_id = $1 WHERE id = $2', [
+        randomUUID(),
+        draft,
+      ]),
+    ).rejects.toMatchObject({ code: '23503', constraint: 'quotation_lines_catalog_item_fk' });
+    expect(quotation).not.toBe(draftQuotation);
   });
 });
