@@ -28,11 +28,15 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { AuditService } from '../../platform/audit/audit.service';
+import { ANY_AUTHENTICATED_KEY, CAN_KEY } from '../../platform/authz/decorators';
 import type { Principal } from '../../platform/authz/principal';
 import type { Db, DbTransaction } from '../../platform/db/db.module';
 import { READ_ONLY, systemActor, withTx, type Actor, type TxScope } from '../../platform/db/tx';
+import { ReportsService } from '../reports/reports.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { kathmanduDay } from '../receivables/receivables.rules';
+import { PayablesAgingController } from './aging.controller';
+import { PayablesAgingModule } from './aging.module';
 import { PayablesAgingService } from './aging.service';
 
 const ledger = new LedgerService();
@@ -604,5 +608,126 @@ describe('due', () => {
     const held = rows.find((r) => r.openItemId === heldBill.itemId);
     expect(banked?.onHold).toBe(false);
     expect(held?.onHold).toBe(true);
+  });
+});
+
+describe('vendorStatement', () => {
+  it('I15 the statement lists bills, payments and advances with balances', async () => {
+    const vendorId = await vendor('Statement Co');
+    const billOne = await bill(vendorId, { amount: '1000.00', invoiceDate: day(-30), dueDate: day(-30) });
+    await payoutItem(vendorId, '400.00', day(-10), billOne.itemId);
+    await payoutItem(vendorId, '200.00', day(-5), null);
+    const statements = await serviceFor(finance()).vendorStatement(vendorId, {
+      from: day(-30),
+      to: TODAY,
+    });
+    expect(statements).toHaveLength(1);
+    const [statement] = statements;
+    expect(statement?.lines.map((line) => line.kind)).toEqual(['bill', 'payment', 'payment']);
+    expect(statement?.lines.map((line) => line.balance)).toEqual([
+      '1000.00',
+      '600.00',
+      '400.00',
+    ]);
+    expect(statement?.advanceBalance).toBe('200.00');
+    expect(statement?.closing).toBe('400.00');
+  });
+
+  it('I16 the statement opening balance covers what came before from', async () => {
+    const vendorId = await vendor('Opening Co');
+    const billOne = await bill(vendorId, { amount: '1000.00', invoiceDate: day(-30), dueDate: day(-30) });
+    await payoutItem(vendorId, '400.00', day(-10), billOne.itemId);
+    await payoutItem(vendorId, '200.00', day(-5), null);
+    const [statement] = await serviceFor(finance()).vendorStatement(vendorId, {
+      from: day(-9),
+      to: TODAY,
+    });
+    expect(statement?.opening).toBe('600.00');
+    expect(statement?.lines).toHaveLength(1);
+    expect(statement?.closing).toBe('400.00');
+  });
+
+  it('I17 the statement answers one entry per currency', async () => {
+    const vendorId = await vendor('Currency Statement Co');
+    await bill(vendorId, { amount: '100.00', invoiceDate: day(-20), dueDate: day(-20) });
+    await bill(vendorId, {
+      amount: '40.00',
+      currency: 'INR',
+      invoiceDate: day(-20),
+      dueDate: day(-20),
+    });
+    const statements = await serviceFor(finance()).vendorStatement(vendorId, {
+      from: day(-20),
+      to: TODAY,
+    });
+    expect(statements.map((statement) => statement.currency)).toEqual(['NPR', 'INR']);
+  });
+
+  it('I18 the statement of an unknown vendor or one of another entity is 404', async () => {
+    const missing = await errorOf(
+      serviceFor(finance()).vendorStatement(randomUUID(), { from: day(-30), to: TODAY }),
+    );
+    expect(missing.status).toBe(404);
+    expect(missing.body).toMatchObject({ message: 'Vendor not found' });
+
+    const otherEntity = await vendor('Other Entity Co', [scopeB]);
+    const foreign = await errorOf(
+      serviceFor(finance()).vendorStatement(otherEntity, { from: day(-30), to: TODAY }),
+    );
+    expect(foreign.status).toBe(404);
+  });
+
+  it('I19 a statement export writes one audit row', async () => {
+    const vendorId = await vendor('Statement Export Co');
+    await bill(vendorId, { amount: '100.00', invoiceDate: day(-20), dueDate: day(-20) });
+    await serviceFor(finance()).vendorStatement(vendorId, { from: day(-30), to: TODAY, export: '1' });
+    const rows = await ownerPool.query<{ action: string; entity_id: string }>(
+      `SELECT action, entity_id FROM audit.audit_events
+        WHERE tenant_id = $1 AND action = 'payables.vendor_statement.exported'`,
+      [A.scope.tenantId],
+    );
+    expect(rows.rowCount).toBe(1);
+    expect(rows.rows[0]?.entity_id).toBe(vendorId);
+  });
+
+  it('I20 from after to is refused', async () => {
+    const vendorId = await vendor('Bad Period Co');
+    const { status, body } = await errorOf(
+      serviceFor(finance()).vendorStatement(vendorId, { from: TODAY, to: day(-1) }),
+    );
+    expect(status).toBe(400);
+    expect(body).toMatchObject({ message: 'The end date must be on or after the start date' });
+  });
+});
+
+describe('module', () => {
+  it('I21 the module registers the Finance group and the payables aging link', () => {
+    const principal = finance();
+    // The module's own onModuleInit against the real ReportsService: the hub then lists the link for an ap.read holder.
+    const reports = new ReportsService(db, {
+      current: () => ({ scope: A.scope, actor: actorOf(principal.userId), principal }),
+    } as never);
+    new PayablesAgingModule(reports).onModuleInit();
+    const item = reports
+      .list()
+      .find((entry) => entry.key === 'payables_aging');
+    expect(item).toMatchObject({
+      title: 'Payables aging',
+      groupHeading: 'Finance',
+      href: '/payables/aging',
+    });
+  });
+
+  it('I22 each route carries one permission marker', () => {
+    const proto = PayablesAgingController.prototype;
+    expect(Reflect.getMetadata(CAN_KEY, proto.report)).toBe('ap.read');
+    expect(Reflect.getMetadata(ANY_AUTHENTICATED_KEY, proto.due)).toBe(true);
+    expect(Reflect.getMetadata(CAN_KEY, proto.statement)).toBe('ap.read');
+    // Exactly one marker per route: defined for one key means absent for the other.
+    for (const handler of [proto.report, proto.due, proto.statement]) {
+      expect(Reflect.getMetadata(CAN_KEY, handler) === undefined).not.toBe(
+        Reflect.getMetadata(ANY_AUTHENTICATED_KEY, handler) === undefined,
+      );
+    }
   });
 });
