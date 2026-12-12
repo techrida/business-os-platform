@@ -22,7 +22,7 @@ import type {
 import {
   canProgressWorkItem,
   formatWorkItemKey,
-  PM_ONLY_CREATE_REASON,
+  CREATE_PERMISSION_REASON,
   priorityLabel,
   priorityTone,
   stateGroupLabel,
@@ -164,7 +164,7 @@ export function QuickAddRow({
   const [name, setName] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(false);
-  const allowed = capabilities.isProjectManager && capabilities.projectEditable;
+  const allowed = capabilities.canWriteWorkItems && capabilities.projectEditable;
   async function submit() {
     if (pending || !name.trim()) return;
     setPending(true);
@@ -181,7 +181,7 @@ export function QuickAddRow({
   }
   if (!allowed || !open)
     return (
-      <Tooltip content={allowed ? null : (readonlyReason ?? PM_ONLY_CREATE_REASON)}>
+      <Tooltip content={allowed ? null : (readonlyReason ?? CREATE_PERMISSION_REASON)}>
         <Button
           size="small"
           variant="ghost"

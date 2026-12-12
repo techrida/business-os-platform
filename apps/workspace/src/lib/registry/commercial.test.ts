@@ -9,7 +9,7 @@ import {
 } from './commercial';
 
 describe('Commercial registry (C00)', () => {
-  it('declares Contracts and Reports with their final address, hidden until their pages ship', () => {
+  it('declares Contracts and Reports with their final address, both shown', () => {
     expect(COMMERCIAL_NAV).toEqual([
       {
         id: 'commercial.contracts',
@@ -18,7 +18,7 @@ describe('Commercial registry (C00)', () => {
         label: 'Contracts',
         href: '/contracts',
         icon: 'file-text',
-        phase: 'later',
+        phase: 'P7',
         permission: 'contract.read',
       },
       {
@@ -33,7 +33,7 @@ describe('Commercial registry (C00)', () => {
     ]);
   });
 
-  it('declares the six hub tabs, only Aging ready', () => {
+  it('declares the six hub tabs, All, Templates, Aging, Statements and Reminders ready', () => {
     expect(COMMERCIAL_NAV_TABS).toEqual([
       {
         id: 'commercial.contracts.all',
@@ -42,7 +42,7 @@ describe('Commercial registry (C00)', () => {
         href: '/contracts',
         order: 10,
         permission: 'contract.read',
-        ready: false,
+        ready: true,
       },
       {
         id: 'commercial.contracts.awaiting-signature',
@@ -60,7 +60,7 @@ describe('Commercial registry (C00)', () => {
         href: '/settings/documents/templates?documentType=contract',
         order: 30,
         permission: 'templates.manage',
-        ready: false,
+        ready: true,
       },
       {
         id: 'commercial.receivables.aging',
@@ -78,7 +78,7 @@ describe('Commercial registry (C00)', () => {
         href: '/receivables/statements',
         order: 20,
         permission: 'ar.read',
-        ready: false,
+        ready: true,
       },
       {
         id: 'commercial.receivables.reminders',
@@ -87,11 +87,15 @@ describe('Commercial registry (C00)', () => {
         href: '/receivables/reminders',
         order: 30,
         permission: ['settings.finance.write', 'admin.settings.write'],
-        ready: false,
+        ready: true,
       },
     ]);
     expect(COMMERCIAL_NAV_TABS.filter((tab) => tab.ready).map((tab) => tab.id)).toEqual([
+      'commercial.contracts.all',
+      'commercial.contracts.templates',
       'commercial.receivables.aging',
+      'commercial.receivables.statements',
+      'commercial.receivables.reminders',
     ]);
   });
 
@@ -116,11 +120,13 @@ describe('Commercial registry (C00)', () => {
     expect(section?.ready).toBe(true);
     expect(section?.href).toBe('/settings/documents/templates');
     const contractTab = COMMERCIAL_NAV_TABS.find((t) => t.id === 'commercial.contracts.templates');
-    expect(contractTab?.ready).toBe(false);
+    expect(contractTab?.ready).toBe(true);
   });
 
-  it('declares no quick action and no Inbox type yet', () => {
+  it('declares no quick action and the contract Inbox type', () => {
     expect(COMMERCIAL_QUICK_ACTIONS).toHaveLength(0);
-    expect(COMMERCIAL_INBOX_TYPES).toHaveLength(0);
+    expect(COMMERCIAL_INBOX_TYPES).toEqual([
+      { documentType: 'contract_version', label: 'Contract', chip: 'Contracts' },
+    ]);
   });
 });

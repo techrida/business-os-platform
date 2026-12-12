@@ -7,7 +7,7 @@
 // then the line lock (the plan's lock order, as the hand path and Finance's "Draft invoice"), and re-reads the line as
 // still planned and due before writing. A second worker that waited for the locks finds it billable and skips it.
 import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
-import { billingScheduleLines, salesOrders, scoped } from '@bos/db';
+import { billingScheduleLines, salesOrderRecurrences, salesOrders, scoped } from '@bos/db';
 import { kathmanduDateString } from '@bos/locale';
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, Optional } from '@nestjs/common';
 import { type Job, Queue } from 'bullmq';
@@ -28,6 +28,7 @@ import { NotifyService } from '../../platform/notify/notify.service';
 import { readSetting } from '../../platform/settings/settings.service';
 import { InvoiceDraftingService } from '../invoices/invoice-drafting.service';
 import { LedgerService } from '../ledger/ledger.service';
+import { sendRenewalNotices } from './recurrence/renewal-notice';
 
 export const BILLING_DATES_QUEUE = 'billing-dates';
 export const BILLING_DATES_SWEEP_JOB = 'billing-dates.sweep';
@@ -105,6 +106,36 @@ export class BillingDatesSweeper {
             // The line id and a fixed word only: an error message can carry customer data.
             this.logger.error(
               `billing-dates: line failed: line=${c.lineId} kind=${error instanceof Error ? error.name : 'error'}`,
+            );
+          }
+        }
+        // P7 C21: the renewal notices of recurring orders. A job scope is the default entity only, so the entities
+        // with an active recurrence are read tenant-wide and each runs in its own scope.
+        const organizations = await this.tenants.runInTenant(
+          tenantScope,
+          actor,
+          async (tx) =>
+            await tx
+              .selectDistinct({ organizationId: salesOrderRecurrences.organizationId })
+              .from(salesOrderRecurrences)
+              .where(
+                and(
+                  eq(salesOrderRecurrences.tenantId, tenantScope.tenantId),
+                  eq(salesOrderRecurrences.status, 'active'),
+                ),
+              ),
+        );
+        for (const { organizationId } of organizations) {
+          const scope: TxScope = { tenantId: tenantScope.tenantId, organizationId };
+          try {
+            await this.tenants.runInTenant(
+              scope,
+              actor,
+              async (tx) => await sendRenewalNotices(tx, scope, this.notify, today),
+            );
+          } catch (error) {
+            this.logger.error(
+              `billing-dates: renewal notices failed: org=${organizationId} kind=${error instanceof Error ? error.name : 'error'}`,
             );
           }
         }

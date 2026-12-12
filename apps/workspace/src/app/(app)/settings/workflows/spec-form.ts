@@ -23,6 +23,31 @@ import {
   normalizeCondition,
   type ConditionIssue,
 } from './condition-form';
+import { roleLabel } from './labels';
+
+/** A workflow key: what the API accepts (apps/api/src/modules/approvals/admin-workflows.controller.ts:40-42). */
+export const WORKFLOW_KEY_PATTERN = /^[a-z][a-z0-9_.-]{0,63}$/;
+export const WORKFLOW_KEY_MESSAGE =
+  'Use lowercase letters, digits, _ . - (start with a letter, max 64).';
+
+/** The editor fields above the steps whose problems show on the field itself. */
+export type HeadField = 'name' | 'key' | 'documentType';
+
+/** The problems of the name, key and document type, checked before the spec. */
+export function headIssues(input: {
+  mode: 'create' | 'version';
+  name: string;
+  key: string;
+  documentType: string;
+}): Partial<Record<HeadField, string>> {
+  const out: Partial<Record<HeadField, string>> = {};
+  if (input.mode === 'create') {
+    if (input.name.trim() === '') out.name = 'Enter a name.';
+    if (!WORKFLOW_KEY_PATTERN.test(input.key.trim())) out.key = WORKFLOW_KEY_MESSAGE;
+  }
+  if (input.documentType.trim() === '') out.documentType = 'Choose a document type.';
+  return out;
+}
 
 /** The field of the placeholder condition a new rule gets when its document type sends no fact the builder can test. */
 export const THRESHOLD_FIELD = 'amountNpr';
@@ -336,14 +361,13 @@ export function describeStepTarget(
   groups: Record<string, string> = {},
 ): string {
   const fallback =
-    step.fallbackRoles?.join(', then ') ??
-    step.fallbackRole ??
-    DEFAULT_DEPARTMENT_HEAD_FALLBACK_ROLE;
+    step.fallbackRoles?.map((r) => roleLabel(r)).join(', then ') ??
+    roleLabel(step.fallbackRole ?? DEFAULT_DEPARTMENT_HEAD_FALLBACK_ROLE);
   if (step.kind === 'department_head') return `department head (falls back to ${fallback})`;
   if (step.kind === 'fact_user') {
     return `Person named by ${step.fact ?? '(missing)'} (falls back to ${fallback})`;
   }
   if (step.kind === 'user') return `Person: ${people[step.user ?? ''] ?? 'Name unavailable'}`;
   if (step.kind === 'group') return `Group: ${groups[step.group ?? ''] ?? 'Name unavailable'}`;
-  return `Role: ${step.role ?? '(missing)'}`;
+  return `Role: ${step.role === undefined ? '(missing)' : roleLabel(step.role)}`;
 }

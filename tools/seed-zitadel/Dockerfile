@@ -29,11 +29,13 @@ COPY apps/workspace/package.json apps/workspace/package.json
 COPY apps/portal/package.json apps/portal/package.json
 COPY packages/contracts/package.json packages/contracts/package.json
 COPY packages/db/package.json packages/db/package.json
+COPY packages/dev-accounts/package.json packages/dev-accounts/package.json
 COPY packages/locale/package.json packages/locale/package.json
 COPY packages/money-rules/package.json packages/money-rules/package.json
 COPY packages/people-rules/package.json packages/people-rules/package.json
 COPY packages/pm-core/package.json packages/pm-core/package.json
 COPY packages/pdf-viewer/package.json packages/pdf-viewer/package.json
+COPY packages/bff-core/package.json packages/bff-core/package.json
 COPY tools/seed-zitadel/package.json tools/seed-zitadel/package.json
 # `@bos/seed-zitadel...` = the seed and the workspace packages it depends on (@bos/contracts, @bos/db).
 RUN --mount=type=cache,id=bos-pnpm-store,target=/pnpm-store \

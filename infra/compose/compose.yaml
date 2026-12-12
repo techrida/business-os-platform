@@ -9,7 +9,7 @@
 #   All relative paths below (../postgres, ../../.dev, ...) are relative to infra/compose.
 #
 # Profiles:
-#   core   postgres, backup-scheduler, valkey, valkey-oidc, zitadel-api, zitadel-login, caddy (+ mailpit, defined in compose.dev.yaml)
+#   core   postgres, backup-scheduler, valkey, zitadel-api, zitadel-login, caddy (+ mailpit, defined in compose.dev.yaml)
 #   files  clamav   (virus scanner for uploaded documents, P1; opt-in because it needs about 1.2-1.4 GB real RAM)
 #   app    migrate, api, worker, workspace, portal, gotenberg   (images bos/api:dev, bos/workspace:dev and
 #          bos/portal:dev, built by U3/U5/PT1; gotenberg is the PDF renderer, an official image)
@@ -27,20 +27,18 @@
 #   postgres        core      1024 MiB  shared_buffers=256MB, max_connections=100
 #   backup-scheduler core       64 MiB  pgBackRest and restic run sequentially
 #   valkey          core       256 MiB  maxmemory 192mb, noeviction (BullMQ needs it)
-#   valkey-oidc     core        64 MiB  maxmemory 32mb, volatile-ttl, no persistence (OIDC login state)
 #   zitadel-api     core       960 MiB  measure with `docker stats` after seed + k6, then tighten
 #   zitadel-login   core       512 MiB  Next.js Login V2 UI
 #   caddy           core       128 MiB
-#   mailpit         core        40 MiB  dev file only (was 64 MiB: cut to make room for valkey-oidc)
+#   mailpit         core        40 MiB  dev file only
 #   --------------------------------------------------------------
-#   core total (dev)          3048 MiB  = 2.9766 GiB = 3.196 GB decimal  (64 + 1024 + 256 + 64 + 960 + 512 + 128 + 40)
-#   core total (prod)         3008 MiB  = 3.154 GB decimal (no mailpit)
-#   (With mailpit at its old 64 MiB the dev total would be 3072 MiB = 3.221 GB decimal, over the 3.2 GB budget.)
+#   core total (dev)          2984 MiB  = 2.9141 GiB = 3.129 GB decimal  (64 + 1024 + 256 + 960 + 512 + 128 + 40)
+#   core total (prod)         2944 MiB  = 3.087 GB decimal (no mailpit)
 #
 #   clamav          files     1792 MiB  loads ~1.2 GiB of signatures; do not go lower (OOM on load). Peak during a
 #                                       reload is ~2.4 GiB with the default, so clamd.conf sets
 #                                       ConcurrentDatabaseReload no and freshclam.conf sets TestDatabases no
-#   files total               1792 MiB  (core + files = 4840 MiB = 4.73 GiB, dev)
+#   files total               1792 MiB  (core + files = 4776 MiB = 4.66 GiB, dev)
 #
 #   migrate         app        256 MiB  one-shot
 #   api             app        512 MiB
@@ -48,9 +46,9 @@
 #   workspace       app        512 MiB
 #   portal          app        512 MiB  customer portal (Next.js, same shape as workspace)
 #   gotenberg       app        512 MiB  PDF rendering (headless Chromium); raise to 768 MiB if a render is OOM-killed
-#   app total                 2816 MiB  (core + app = 5864 MiB = 5.73 GiB, dev)
+#   app total                 2816 MiB  (core + app = 5800 MiB = 5.66 GiB, dev)
 #
-#   core + files + app        7656 MiB  = 7.48 GiB (about 7.5 GiB of limits, dev; real use is about 2.5 GB)
+#   core + files + app        7592 MiB  = 7.41 GiB (about 7.5 GiB of limits, dev; real use is about 2.5 GB)
 #
 #   seed-zitadel    tools      256 MiB  transient, dev file only
 #   k6              tools      512 MiB  transient, dev file only
@@ -336,54 +334,6 @@ services:
           memory: 256M
           pids: 256
 
-  # OIDC login state (state, nonce, PKCE verifier; CR-03) on its own server. maxmemory is per server, so a separate
-  # DB index on `valkey` would not stop a flood of login attempts from filling the queue store. Here the flood can
-  # only fill these 32 MB: volatile-ttl evicts the keys closest to expiry (the app must set a TTL on every key),
-  # and nothing is written to disk.
-  valkey-oidc:
-    <<: *hardened
-    # The entrypoint runs as root, fixes /data's owner, then drops to the valkey user.
-    cap_add: [CHOWN, SETGID, SETUID]
-    profiles: [core]
-    image: valkey/valkey:9.1-alpine@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b
-    secrets: [valkey_password, valkey_workspace_password, valkey_portal_password]
-    # Users as on valkey above: only the two web apps.
-    command:
-      - sh
-      - /opt/bos/valkey-start.sh
-      - oidc
-      - --maxmemory
-      - 32mb
-      - --maxmemory-policy
-      - volatile-ttl
-      - --appendonly
-      - 'no'
-      - --save
-      - ''
-    volumes:
-      - type: bind
-        source: ../valkey/valkey-start.sh
-        target: /opt/bos/valkey-start.sh
-        read_only: true
-        bind:
-          create_host_path: false
-    healthcheck:
-      test:
-        [
-          'CMD-SHELL',
-          'REDISCLI_AUTH="$$(cat /run/secrets/valkey_password)" valkey-cli ping | grep -qx PONG',
-        ]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-      start_period: 5s
-    networks: [backend]
-    deploy:
-      resources:
-        limits:
-          memory: 64M
-          pids: 256
-
   zitadel-api:
     <<: *hardened
     profiles: [core]
@@ -557,14 +507,18 @@ services:
   clamav:
     <<: *hardened
     # The entrypoint runs as root, fixes the signature folder owner, then runs clamd and freshclam as clamav.
-    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    # KILL: the root supervisor stops clamd (user clamav) after the idle time (X-C11); signals stay in this container.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETUID]
     profiles: [files]
     # Pinned to the 1.5 line; the lead pulled it and it is ClamAV 1.5.4 (GPL-2.0, a separate service, not linked
     # into our code). `_base` ships no signatures: freshclam inside the container downloads them into clamav-db.
     image: clamav/clamav:1.5_base@sha256:58168cd4f48a118c7d20b76da8ffce97e579b84ed7e6d1e977c6e22b1e989c5a
+    # The supervisor is the main process (X-C11): clamd runs only while uploads happen. init reaps its children.
+    entrypoint: ['/bin/sh', '/bos/on-demand.sh']
+    init: true
     environment:
-      CLAMAV_NO_FRESHCLAMD: 'false' # keep the signature updater running (freshclam.conf: Checks 2 = twice a day)
-      CLAMAV_NO_MILTERD: 'true' # mail-filter daemon, not needed
+      # Seconds without an upload screen or a scan before clamd stops and frees its memory; 0 keeps it running.
+      BOS_SCANNER_IDLE_SECONDS: ${BOS_SCANNER_IDLE_SECONDS:-600}
     volumes:
       - clamav-db:/var/lib/clamav
       # Mounted read-only over the image defaults. Long syntax + create_host_path false, as for the pgBackRest
@@ -581,18 +535,31 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - type: bind
+        source: ../clamav/on-demand.sh
+        target: /bos/on-demand.sh
+        read_only: true
+        bind:
+          create_host_path: false
     healthcheck:
       # PING over TCP, as the image's clamdcheck.sh does, but to 127.0.0.1: clamdcheck.sh asks `localhost`,
       # which resolves to ::1 in this image while clamd listens on 0.0.0.0 only, so it reported a healthy clamd
       # as unhealthy. clamd only starts answering after the signatures are loaded, so the first start
       # (download ~300 MB, then load) is slow: start_period 300s keeps retries from counting against it.
-      test: ['CMD-SHELL', 'test "$(echo PING | nc -w 5 127.0.0.1 3310)" = PONG']
+      # Healthy while the supervisor runs and clamd either answers PING or was stopped on purpose (idle). At the first
+      # start clamd must load the signatures before the container counts as healthy, as before.
+      test:
+        [
+          'CMD-SHELL',
+          'kill -0 "$(cat /tmp/bos-scanner.pid)" && { [ "$(cat /tmp/bos-scanner.state)" = idle ] || test "$(echo PING | nc -w 5 127.0.0.1 3310)" = PONG; }',
+        ]
       interval: 30s
       timeout: 10s
       retries: 5
       start_period: 300s
     # No published port here. `backend` is internal (no route out) and carries api and worker's scan traffic to
-    # clamav:3310; `egress` is the route out for freshclam (database.clamav.net). Not on `edge`.
+    # clamav:3310 and clamav:3311 (wake-ups); `egress` is the route out for freshclam (database.clamav.net). Not on
+    # `edge`.
     networks: [backend, egress]
     deploy:
       resources:
@@ -663,6 +630,8 @@ services:
       ZITADEL_API_URL: https://${AUTH_HOST:-auth.localhost} # through Caddy, trusted via NODE_EXTRA_CA_CERTS
       WORKSPACE_PUBLIC_URL: https://${APP_HOST:-app.localhost} # email links point at /inbox/<id> only
       PORTAL_PUBLIC_URL: https://${PORTAL_HOST:-portal.localhost} # customer email links point at the portal
+      # The API renders live document-template previews (C11/C12) through Gotenberg on the internal backend network.
+      GOTENBERG_URL: http://gotenberg:3000
     # zitadel.env (OIDC_ISSUER, OIDC_AUDIENCE, OIDC_CLIENT_ID, org ids) and zitadel-api.env (ZITADEL_PROVISIONER_TOKEN
     # and ZITADEL_ACTIONS_SIGNING_KEY) are the seed output. The token file goes to api and worker only: the web apps
     # never see it. The root .env is deliberately not passed in: it holds host-side values (127.0.0.1 URLs).
@@ -792,8 +761,8 @@ services:
       OIDC_REDIRECT_URI: https://${APP_HOST:-app.localhost}/auth/callback
       API_INTERNAL_URL: http://api:3001
       VALKEY_URL: redis://bos-workspace:${VALKEY_WORKSPACE_PASSWORD}@valkey:6379
-      # Login state (CR-03) lives on its own Valkey with a small memory cap.
-      OIDC_STATE_VALKEY_URL: redis://bos-workspace:${VALKEY_WORKSPACE_PASSWORD}@valkey-oidc:6379
+      # Sign-in callbacks one process accepts in a minute (R-90 B-3); the app validates 1 to 100000.
+      BOS_LOGIN_CLAIMS_PER_MINUTE: ${BOS_LOGIN_CLAIMS_PER_MINUTE:-300}
       # Session encryption key (32 random bytes, base64) and its id. Required in prod (compose.prod.yaml); dev
       # falls back to empty/k1 so an older .env still starts. Not consumed by the app yet.
       SESSION_ENC_KEY: ${SESSION_ENC_KEY:-}
@@ -826,8 +795,6 @@ services:
     depends_on:
       valkey:
         condition: service_healthy
-      valkey-oidc:
-        condition: service_healthy
     networks: [edge, backend]
     deploy:
       resources:
@@ -856,8 +823,8 @@ services:
       WORKSPACE_PUBLIC_URL: https://${APP_HOST:-app.localhost}
       API_INTERNAL_URL: http://api:3001
       VALKEY_URL: redis://bos-portal:${VALKEY_PORTAL_PASSWORD}@valkey:6379
-      # Login state (CR-03) lives on its own Valkey with a small memory cap.
-      OIDC_STATE_VALKEY_URL: redis://bos-portal:${VALKEY_PORTAL_PASSWORD}@valkey-oidc:6379
+      # Sign-in callbacks one process accepts in a minute (R-90 B-3); the app validates 1 to 100000.
+      BOS_LOGIN_CLAIMS_PER_MINUTE: ${BOS_LOGIN_CLAIMS_PER_MINUTE:-300}
       # Session encryption key (32 random bytes, base64) and its id. Required in prod (compose.prod.yaml); dev
       # falls back to empty/p1; the app reads its env lazily, so an empty key fails the first sign-in, not the start.
       # infra/scripts/make-dev-env.sh adds a random one.
@@ -888,8 +855,6 @@ services:
       start_period: 15s
     depends_on:
       valkey:
-        condition: service_healthy
-      valkey-oidc:
         condition: service_healthy
     networks: [edge, backend]
     deploy:

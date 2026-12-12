@@ -11,7 +11,7 @@ import {
 } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { GL_RULE_SET_WORKFLOW_SPEC } from './workflow-specs.js';
+import { GL_CONFIG_CHANGE_WORKFLOW_SPEC, GL_RULE_SET_WORKFLOW_SPEC } from './workflow-specs.js';
 
 const SQL = readFileSync(
   new URL('../../../packages/db/migrations/0345_finance_permissions.sql', import.meta.url),
@@ -70,6 +70,29 @@ describe('migration 0546 against the seed', () => {
         key: 'gl_rule_set',
         name: 'Posting rules approval',
         spec: GL_RULE_SET_WORKFLOW_SPEC,
+      },
+    ]);
+    for (const { key, spec } of workflows) {
+      expect(WorkflowSpecSchema.parse(spec)).toStrictEqual(spec);
+      expect(WorkflowSpecSchema.parse(spec).documentType).toBe(key);
+    }
+  });
+});
+
+const SQL_0536 = readFileSync(
+  new URL('../../../packages/db/migrations/0536_gl_config_change_workflow.sql', import.meta.url),
+  'utf8',
+);
+
+describe('migration 0536 against the seed', () => {
+  it('seeds the same gl_config_change workflow spec, key and name as the seed', () => {
+    const workflows = sqlWorkflows(SQL_0536);
+    expect(workflows).toEqual([
+      {
+        ord: 1,
+        key: 'gl_config_change',
+        name: 'Chart of accounts change',
+        spec: GL_CONFIG_CHANGE_WORKFLOW_SPEC,
       },
     ]);
     for (const { key, spec } of workflows) {

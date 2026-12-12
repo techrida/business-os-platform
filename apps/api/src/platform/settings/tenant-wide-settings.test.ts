@@ -12,6 +12,7 @@ describe('settingScope', () => {
   });
 
   it.each([
+    'approvals.enforce_same_person_block',
     'alerts.discord_webhook',
     'alerts.bot_name',
     'alerts.muted_rules',

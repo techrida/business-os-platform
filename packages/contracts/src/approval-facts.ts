@@ -184,5 +184,42 @@ export const APPROVAL_FACTS: Readonly<Record<string, readonly ApprovalFact[]>> =
     { key: 'hours', label: 'Hours', kind: 'number' },
     { key: 'billable', label: 'Billable', kind: 'boolean' },
     { key: 'projectManagerUserId', label: 'Project manager', kind: 'user' },
+    { key: 'lineManagerUserId', label: 'Line manager', kind: 'user' },
+  ],
+  contract_version: [
+    { key: 'amountNpr', label: 'Contract value (NPR)', kind: 'money' },
+    { key: 'amountKnown', label: 'Contract value is known', kind: 'boolean' },
+    { key: 'clausesEdited', label: 'Clauses changed from the template', kind: 'boolean' },
+    {
+      key: 'contractType',
+      label: 'Contract type',
+      kind: 'choice',
+      options: [
+        { value: 'fixed_price', label: 'Fixed price' },
+        { value: 'time_material', label: 'Time and materials' },
+        { value: 'retainer_amc', label: 'Retainer / AMC' },
+        { value: 'subscription', label: 'Subscription' },
+        { value: 'hardware_sale', label: 'Hardware sale' },
+        { value: 'nda', label: 'NDA' },
+        { value: 'sla', label: 'SLA' },
+        { value: 'partnership', label: 'Partnership' },
+      ],
+    },
+    { key: 'hasApprovedQuotation', label: 'From an accepted quotation', kind: 'boolean' },
+  ],
+  gl_config_change: [
+    {
+      key: 'kind',
+      label: 'Kind of change',
+      kind: 'choice',
+      options: [
+        { value: 'account_create', label: 'Add an account' },
+        { value: 'account_update', label: 'Change an account' },
+        { value: 'account_retire', label: 'Retire an account' },
+        { value: 'template_load', label: 'Load the default chart' },
+        { value: 'roles_set', label: 'Set account roles' },
+        { value: 'links_set', label: 'Set account links' },
+      ],
+    },
   ],
 };

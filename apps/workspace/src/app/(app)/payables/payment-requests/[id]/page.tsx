@@ -45,7 +45,10 @@ export default async function PaymentRequestPage({ params }: { params: Promise<{
   // Live grants (GET /v1/me), as the links to a payment request are decided, not the role defaults: an
   // approver an admin granted payables.payment.request can open the request their inbox links to.
   const grants = await getGrants(session);
-  if (!hasGrant(grants, 'payables.payment.request'))
+  const mayRequest = hasGrant(grants, 'payables.payment.request');
+  const mayRecord = hasGrant(grants, 'payables.payout.record');
+  const mayConfirm = hasGrant(grants, 'payables.payout.confirm');
+  if (!mayRequest && !mayRecord && !mayConfirm)
     return (
       <Page>
         <Alert tone="info" role="alert">
@@ -71,8 +74,6 @@ export default async function PaymentRequestPage({ params }: { params: Promise<{
       </Page>
     );
   }
-  const mayRecord = hasGrant(grants, 'payables.payout.record');
-  const mayConfirm = hasGrant(grants, 'payables.payout.confirm');
   // The request's payouts, and the lines of those that still count (recorded or confirmed) for what each request
   // line has left. Null when either read fails: the panel says so and no payment can be recorded from stale numbers.
   const loadPayouts = async (): Promise<{ list: Payout[]; counting: PayoutDetail[] } | null> => {
@@ -92,7 +93,7 @@ export default async function PaymentRequestPage({ params }: { params: Promise<{
   // The same scoped lookup used by request entry. Fully claimed or paid items may be absent.
   // Retired rows too, so an account retired since the request still shows its name. Null when the read fails.
   const [items, approval, bankAccounts, payouts] = await Promise.all([
-    listPaymentRequestItems(session).catch(() => []),
+    mayRequest ? listPaymentRequestItems(session).catch(() => []) : Promise.resolve([]),
     loadApproval(session, request.approvalRequestId),
     listCompanyBankAccounts(session, { includeRetired: true }).catch(() => null),
     loadPayouts(),
@@ -124,7 +125,10 @@ export default async function PaymentRequestPage({ params }: { params: Promise<{
       />
     ) : null;
   const closeShortDialog =
-    request.status === 'partially_paid' && mayConfirm && payouts !== null ? (
+    request.status === 'partially_paid' &&
+    mayConfirm &&
+    request.can.closeShort &&
+    payouts !== null ? (
       <CloseShortDialog
         key={`${id}:${request.version}`}
         requestId={id}
@@ -151,7 +155,7 @@ export default async function PaymentRequestPage({ params }: { params: Promise<{
         status={<Badge tone={status.tone}>{status.text}</Badge>}
         description="An instruction to pay approved vendor bills. Approval does not send money."
         actions={
-          request.status === 'draft' ? (
+          request.status === 'draft' && mayRequest && request.can.manageRequest ? (
             <div className={styles.headActions}>
               <PaymentRequestCommand id={id} idempotencyKey={randomUUID()} operation="submit" />
               <PaymentRequestCommand id={id} idempotencyKey={randomUUID()} operation="cancel" />

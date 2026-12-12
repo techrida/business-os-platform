@@ -1046,6 +1046,13 @@
       "breakpoints": true
     },
     {
+      "idx": 314,
+      "version": "7",
+      "when": 1783000001314,
+      "tag": "0314_tenant_rls_sell_side",
+      "breakpoints": true
+    },
+    {
       "idx": 316,
       "version": "7",
       "when": 1783000001316,
@@ -1137,10 +1144,45 @@
       "breakpoints": true
     },
     {
+      "idx": 390,
+      "version": "7",
+      "when": 1783000001390,
+      "tag": "0390_leave_setup",
+      "breakpoints": true
+    },
+    {
+      "idx": 391,
+      "version": "7",
+      "when": 1783000001391,
+      "tag": "0391_leave_types_seed",
+      "breakpoints": true
+    },
+    {
+      "idx": 395,
+      "version": "7",
+      "when": 1783000001395,
+      "tag": "0395_expense_claims",
+      "breakpoints": true
+    },
+    {
+      "idx": 400,
+      "version": "7",
+      "when": 1783000001400,
+      "tag": "0400_shifts",
+      "breakpoints": true
+    },
+    {
       "idx": 405,
       "version": "7",
       "when": 1783000001405,
       "tag": "0405_people_reach_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 415,
+      "version": "7",
+      "when": 1783000001415,
+      "tag": "0415_timesheet_reporting_line",
       "breakpoints": true
     },
     {
@@ -1190,6 +1232,27 @@
       "version": "7",
       "when": 1783000001530,
       "tag": "0530_tax_code_example_flags",
+      "breakpoints": true
+    },
+    {
+      "idx": 535,
+      "version": "7",
+      "when": 1783000001535,
+      "tag": "0535_gl_config_changes",
+      "breakpoints": true
+    },
+    {
+      "idx": 536,
+      "version": "7",
+      "when": 1783000001536,
+      "tag": "0536_gl_config_change_workflow",
+      "breakpoints": true
+    },
+    {
+      "idx": 537,
+      "version": "7",
+      "when": 1783000001537,
+      "tag": "0537_vendor_bill_line_account_fk",
       "breakpoints": true
     },
     {
@@ -1295,6 +1358,27 @@
       "version": "7",
       "when": 1783000001736,
       "tag": "0736_stock_balances",
+      "breakpoints": true
+    },
+    {
+      "idx": 740,
+      "version": "7",
+      "when": 1783000001740,
+      "tag": "0740_rfq_quote_exemption",
+      "breakpoints": true
+    },
+    {
+      "idx": 745,
+      "version": "7",
+      "when": 1783000001745,
+      "tag": "0745_purchase_order_acknowledgements",
+      "breakpoints": true
+    },
+    {
+      "idx": 750,
+      "version": "7",
+      "when": 1783000001750,
+      "tag": "0750_stock_serials",
       "breakpoints": true
     },
     {
@@ -1417,6 +1501,13 @@
       "breakpoints": true
     },
     {
+      "idx": 915,
+      "version": "7",
+      "when": 1783000001915,
+      "tag": "0915_report_view_approval_aging",
+      "breakpoints": true
+    },
+    {
       "idx": 920,
       "version": "7",
       "when": 1783000001920,
@@ -1435,6 +1526,55 @@
       "version": "7",
       "when": 1783000001925,
       "tag": "0925_contracts",
+      "breakpoints": true
+    },
+    {
+      "idx": 930,
+      "version": "7",
+      "when": 1783000001930,
+      "tag": "0930_sales_order_recurrences",
+      "breakpoints": true
+    },
+    {
+      "idx": 935,
+      "version": "7",
+      "when": 1783000001935,
+      "tag": "0935_invoice_time_entries",
+      "breakpoints": true
+    },
+    {
+      "idx": 940,
+      "version": "7",
+      "when": 1783000001940,
+      "tag": "0940_invoice_reminders",
+      "breakpoints": true
+    },
+    {
+      "idx": 945,
+      "version": "7",
+      "when": 1783000001945,
+      "tag": "0945_quotation_lines_catalog_item_fk",
+      "breakpoints": true
+    },
+    {
+      "idx": 960,
+      "version": "7",
+      "when": 1783000001960,
+      "tag": "0960_contract_version_route",
+      "breakpoints": true
+    },
+    {
+      "idx": 975,
+      "version": "7",
+      "when": 1783000001975,
+      "tag": "0975_internal_manual_projects",
+      "breakpoints": true
+    },
+    {
+      "idx": 980,
+      "version": "7",
+      "when": 1783000001980,
+      "tag": "0980_approval_same_person_policy",
       "breakpoints": true
     }
   ]

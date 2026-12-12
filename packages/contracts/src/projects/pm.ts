@@ -116,8 +116,8 @@ const datesInOrder = (w: {
 }) => w.startDate == null || w.targetDate == null || w.startDate <= w.targetDate;
 
 /**
- * Create a work item. Assignees must be on the project team, and only the Project Manager may set them (US-209); the
- * API checks both.
+ * Create a work item. The caller needs write reach; supplying assignees also requires assign reach and
+ * every assignee must be on the project team. The API checks these rules.
  */
 export const CreatePmWorkItemBodySchema = z
   .strictObject({

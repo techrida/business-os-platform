@@ -1,0 +1,140 @@
+.purpose {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.totals {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 16px;
+  border: var(--border-width-thin) solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--surface-subtle);
+}
+
+.total {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-body-small);
+}
+
+.total dt {
+  color: var(--text-secondary);
+}
+
+.total dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.payable {
+  padding-top: 8px;
+  border-top: var(--border-width-thin) solid var(--border-subtle);
+  font-weight: var(--font-weight-semibold);
+}
+
+.line {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 16px;
+  border: var(--border-width-thin) solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.lineLegend {
+  padding: 0 4px;
+  font-weight: var(--font-weight-semibold);
+}
+
+.lineFields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+@media (min-width: 720px) {
+  .lineFields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.lineResult {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.converted {
+  color: var(--text-secondary);
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-body-small);
+}
+
+.lineActions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.formActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.receipt {
+  display: grid;
+  gap: 8px;
+}
+
+.receipts {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-body-small);
+}
+
+.fileName {
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+}
+
+.error {
+  color: var(--status-error);
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-body-small);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--text-secondary);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}

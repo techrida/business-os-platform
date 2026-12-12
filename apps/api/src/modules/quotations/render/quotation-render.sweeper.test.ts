@@ -42,8 +42,9 @@ const address = { line: '1 Durbar Marg', city: 'Kathmandu', country: 'NP' };
 const NOW = new Date('2026-11-09T06:00:00.000Z');
 const TX = { marker: 'tx' } as unknown as DbTransaction;
 
+const TENANT = 'tenant-1';
 const candidate = (n: number): RenderCandidate => ({
-  tenantId: 'tenant-1',
+  tenantId: TENANT,
   organizationId: 'org-1',
   versionId: `00000000-0000-4000-8000-00000000000${n}`,
 });
@@ -53,6 +54,7 @@ const source = (versionId: string, number = 'QT-2082-0042'): RenderSource => ({
   version: {
     id: versionId,
     revisionNo: 2,
+    billingMode: 'schedule',
     status: 'approved',
     rejectionSource: null,
     currency: 'NPR',
@@ -292,7 +294,7 @@ describe('QuotationRenderSweeper', () => {
   it('renders an approved version: claim, load, PDF, document, receive, then marks it rendered', async () => {
     const c = candidate(1);
     const { sweeper, calls, documents, store, txs } = setup({ candidates: [c] });
-    await expect(sweeper.sweep()).resolves.toEqual({
+    await expect(sweeper.sweep(TENANT)).resolves.toEqual({
       rendered: 1,
       failed: 0,
       skipped: 0,
@@ -337,9 +339,13 @@ describe('QuotationRenderSweeper', () => {
 
   it('asks the store only for work due, with a bounded batch', async () => {
     const { sweeper, store } = setup();
-    await sweeper.sweep();
-    expect(store.candidates).toHaveBeenCalledWith(NOW, 10);
-    expect(store.orphans).toHaveBeenCalledWith(new Date(NOW.getTime() - ORPHAN_AFTER_MS), 50);
+    await sweeper.sweep(TENANT);
+    expect(store.candidates).toHaveBeenCalledWith(NOW, 10, TENANT);
+    expect(store.orphans).toHaveBeenCalledWith(
+      new Date(NOW.getTime() - ORPHAN_AFTER_MS),
+      50,
+      TENANT,
+    );
   });
 
   it('skips a version it could not claim (already rendered, or another worker has it)', async () => {
@@ -349,7 +355,11 @@ describe('QuotationRenderSweeper', () => {
       candidates: [taken, free],
       claims: { [taken.versionId]: false },
     });
-    await expect(sweeper.sweep()).resolves.toMatchObject({ rendered: 1, skipped: 1, failed: 0 });
+    await expect(sweeper.sweep(TENANT)).resolves.toMatchObject({
+      rendered: 1,
+      skipped: 1,
+      failed: 0,
+    });
     expect(calls).not.toContain(`load:${taken.versionId}`);
     expect(calls).not.toContain(`create:${taken.versionId}`);
     expect(htmlToPdf).toHaveBeenCalledTimes(1);
@@ -373,7 +383,7 @@ describe('QuotationRenderSweeper', () => {
       (sweeper as unknown as { logger: { warn: (m: string) => void } }).logger,
       'warn',
     );
-    await expect(sweeper.sweep()).resolves.toMatchObject({ rendered: 1, failed: 1 });
+    await expect(sweeper.sweep(TENANT)).resolves.toMatchObject({ rendered: 1, failed: 1 });
     expect(calls).toContain(`failed:${bad.versionId}`);
     expect(calls).not.toContain(`rendered:${bad.versionId}`);
     expect(documents.createGenerated).toHaveBeenCalledTimes(1);
@@ -389,7 +399,7 @@ describe('QuotationRenderSweeper', () => {
       candidates: [c],
       pdf: () => Promise.reject(new GotenbergError('boom', 'http', 500)),
     });
-    await sweeper.sweep();
+    await sweeper.sweep(TENANT);
     expect(store.markFailed).toHaveBeenCalledWith(TX, c, NOW);
     expect(audit.record).not.toHaveBeenCalled();
   });
@@ -401,7 +411,7 @@ describe('QuotationRenderSweeper', () => {
       pdf: () => Promise.reject(new GotenbergError('boom', 'http', 500)),
       attemptsAfterFailure: MAX_RENDER_ATTEMPTS,
     });
-    await expect(sweeper.sweep()).resolves.toMatchObject({ failed: 1 });
+    await expect(sweeper.sweep(TENANT)).resolves.toMatchObject({ failed: 1 });
     expect(audit.record).toHaveBeenCalledOnce();
     expect(audit.record).toHaveBeenCalledWith(TX, {
       action: 'quotation.pdf_render_failed',
@@ -425,7 +435,7 @@ describe('QuotationRenderSweeper', () => {
       pdf: () => Promise.reject(new GotenbergError('boom', 'timeout')),
     });
     vi.mocked(store.markFailed).mockResolvedValueOnce(undefined);
-    await expect(sweeper.sweep()).resolves.toMatchObject({ failed: 1 });
+    await expect(sweeper.sweep(TENANT)).resolves.toMatchObject({ failed: 1 });
     expect(audit.record).not.toHaveBeenCalled();
   });
 
@@ -443,11 +453,15 @@ describe('QuotationRenderSweeper', () => {
           : { attempts: MAX_RENDER_ATTEMPTS, quotationId: `quotation-of-${c.versionId}` },
       ),
     );
-    await expect(sweeper.sweep()).resolves.toMatchObject({
+    await expect(sweeper.sweep(TENANT)).resolves.toMatchObject({
       failed: 1,
       failures: [{ versionId: mine.versionId, kind: 'abandoned' }],
     });
-    expect(store.abandoned).toHaveBeenCalledWith(new Date(NOW.getTime() - PENDING_STALE_MS), 50);
+    expect(store.abandoned).toHaveBeenCalledWith(
+      new Date(NOW.getTime() - PENDING_STALE_MS),
+      50,
+      TENANT,
+    );
     expect(audit.record).toHaveBeenCalledOnce();
     expect(audit.record).toHaveBeenCalledWith(TX, {
       action: 'quotation.pdf_render_failed',
@@ -463,7 +477,7 @@ describe('QuotationRenderSweeper', () => {
       candidates: [c],
       settings: { 'entity.address': null },
     });
-    await expect(sweeper.sweep()).resolves.toMatchObject({ failed: 1, rendered: 0 });
+    await expect(sweeper.sweep(TENANT)).resolves.toMatchObject({ failed: 1, rendered: 0 });
     expect(calls).toContain(`failed:${c.versionId}`);
     expect(htmlToPdf).not.toHaveBeenCalled();
   });
@@ -471,7 +485,7 @@ describe('QuotationRenderSweeper', () => {
   it('renders a version whose number carries the fiscal year (QT-2083/84-00001): the PDF name has no slash', async () => {
     const c = candidate(1);
     const { sweeper, documents } = setup({ candidates: [c], number: 'QT-2083/84-00001' });
-    await expect(sweeper.sweep()).resolves.toEqual({
+    await expect(sweeper.sweep(TENANT)).resolves.toEqual({
       rendered: 1,
       failed: 0,
       skipped: 0,
@@ -488,7 +502,7 @@ describe('QuotationRenderSweeper', () => {
   it('reports each failed version with its kind in the result, so a caller need not read the log', async () => {
     const noAddress = candidate(1);
     const { sweeper } = setup({ candidates: [noAddress], settings: { 'entity.address': null } });
-    await expect(sweeper.sweep()).resolves.toMatchObject({
+    await expect(sweeper.sweep(TENANT)).resolves.toMatchObject({
       failed: 1,
       failures: [{ versionId: noAddress.versionId, kind: 'issuer_incomplete' }],
     });
@@ -497,7 +511,7 @@ describe('QuotationRenderSweeper', () => {
   it('fails the version when its rows are gone', async () => {
     const c = candidate(1);
     const { sweeper, calls } = setup({ candidates: [c], missing: true });
-    await expect(sweeper.sweep()).resolves.toMatchObject({ failed: 1 });
+    await expect(sweeper.sweep(TENANT)).resolves.toMatchObject({ failed: 1 });
     expect(calls).toContain(`failed:${c.versionId}`);
   });
 
@@ -505,7 +519,7 @@ describe('QuotationRenderSweeper', () => {
     const c = candidate(1);
     const { sweeper, calls, documents } = setup({ candidates: [c] });
     documents.createGenerated.mockRejectedValueOnce(new Error('forbidden'));
-    await expect(sweeper.sweep()).resolves.toMatchObject({ failed: 1 });
+    await expect(sweeper.sweep(TENANT)).resolves.toMatchObject({ failed: 1 });
     expect(calls).not.toContain('receive');
     expect(calls).not.toContain(`rendered:${c.versionId}`);
     expect(calls).toContain(`failed:${c.versionId}`);
@@ -531,7 +545,7 @@ describe('QuotationRenderSweeper', () => {
         USD: 'international',
       };
       settingValues['format.date'] = 'yyyy-MM-dd';
-      await expect(sweeper.sweep()).resolves.toMatchObject({ rendered: 1, failed: 0 });
+      await expect(sweeper.sweep(TENANT)).resolves.toMatchObject({ rendered: 1, failed: 0 });
       const expected = {
         style: { layout: 'tinted', primaryColour: '#b45309' },
         // The profile has no number of its own, so the entity's PAN/VAT setting fills it.
@@ -556,7 +570,7 @@ describe('QuotationRenderSweeper', () => {
         ...DOCUMENT_SETTING_DEFAULTS['entity.profile'],
         panVatNo: '999999999',
       };
-      await sweeper.sweep();
+      await sweeper.sweep(TENANT);
       expect(styles.get(c.versionId)).toMatchObject({ profile: { panVatNo: '999999999' } });
     });
 
@@ -608,7 +622,7 @@ describe('QuotationRenderSweeper', () => {
         styles: { [c.versionId]: held },
       });
       settingValues['document.style'] = { layout: 'banded', primaryColour: '#be123c' };
-      await expect(sweeper.sweep()).resolves.toMatchObject({ rendered: 1 });
+      await expect(sweeper.sweep(TENANT)).resolves.toMatchObject({ rendered: 1 });
       expect(store.saveDocumentStyle).not.toHaveBeenCalled();
       expect(htmlOptions()).toEqual([{ snapshot: held }]);
     });
@@ -620,7 +634,7 @@ describe('QuotationRenderSweeper', () => {
       const { sweeper, store } = setup({ candidates: [c] });
       // The version had none when this worker loaded it, but the racing worker's write landed before ours.
       vi.mocked(store.saveDocumentStyle).mockResolvedValueOnce(winner);
-      await expect(sweeper.sweep()).resolves.toMatchObject({ rendered: 1 });
+      await expect(sweeper.sweep(TENANT)).resolves.toMatchObject({ rendered: 1 });
       expect(htmlOptions()).toEqual([{ snapshot: winner }]);
     });
 
@@ -637,7 +651,7 @@ describe('QuotationRenderSweeper', () => {
         candidates: [c],
         styles: { [c.versionId]: bad },
       });
-      await expect(sweeper.sweep()).resolves.toMatchObject({
+      await expect(sweeper.sweep(TENANT)).resolves.toMatchObject({
         failed: 1,
         rendered: 0,
         failures: [{ versionId: c.versionId, kind: 'document_style_invalid' }],
@@ -661,7 +675,7 @@ describe('QuotationRenderSweeper', () => {
       it('never asks for a logo when the profile references none (no change for an entity without a logo)', async () => {
         const c = candidate(1);
         const { sweeper, styles, resolveLogo } = setup({ candidates: [c] });
-        await expect(sweeper.sweep()).resolves.toMatchObject({ rendered: 1 });
+        await expect(sweeper.sweep(TENANT)).resolves.toMatchObject({ rendered: 1 });
         expect(resolveLogo).not.toHaveBeenCalled();
         expect(styles.get(c.versionId)).toMatchObject({ profile: { logoDataUrl: null } });
       });
@@ -674,7 +688,7 @@ describe('QuotationRenderSweeper', () => {
           logo: () => Promise.resolve(LOGO_A),
         });
         withLogo(settingValues);
-        await expect(sweeper.sweep()).resolves.toMatchObject({ rendered: 1 });
+        await expect(sweeper.sweep(TENANT)).resolves.toMatchObject({ rendered: 1 });
         expect(logos.forScope).toHaveBeenCalledWith({
           tenantId: c.tenantId,
           organizationId: c.organizationId,
@@ -719,7 +733,7 @@ describe('QuotationRenderSweeper', () => {
           logo: () => Promise.resolve(LOGO_B),
         });
         withLogo(settingValues);
-        await expect(sweeper.sweep()).resolves.toMatchObject({ rendered: 1 });
+        await expect(sweeper.sweep(TENANT)).resolves.toMatchObject({ rendered: 1 });
         expect(resolveLogo).not.toHaveBeenCalled();
         expect(store.saveDocumentStyle).not.toHaveBeenCalled();
         const html = htmlToPdf.mock.calls[0]?.[0] ?? '';
@@ -734,7 +748,7 @@ describe('QuotationRenderSweeper', () => {
           logo: () => Promise.reject(new Error('EIO')),
         });
         withLogo(settingValues);
-        await expect(sweeper.sweep()).resolves.toMatchObject({
+        await expect(sweeper.sweep(TENANT)).resolves.toMatchObject({
           failed: 1,
           failures: [{ versionId: c.versionId, kind: 'document_logo_unavailable' }],
         });
@@ -748,7 +762,7 @@ describe('QuotationRenderSweeper', () => {
       const c = candidate(1);
       const { sweeper, settingValues, styles, htmlToPdf } = setup({ candidates: [c] });
       settingValues['document.style'] = { layout: 'banded', primaryColour: 'red' };
-      await expect(sweeper.sweep()).resolves.toMatchObject({
+      await expect(sweeper.sweep(TENANT)).resolves.toMatchObject({
         failed: 1,
         failures: [{ versionId: c.versionId, kind: 'document_style_invalid' }],
       });
@@ -759,12 +773,12 @@ describe('QuotationRenderSweeper', () => {
 
   it('removes orphan generated documents, and one failing removal does not stop the others', async () => {
     const orphans: OrphanDocument[] = [
-      { tenantId: 't', organizationId: 'o', documentId: 'd1' },
-      { tenantId: 't', organizationId: 'o', documentId: 'd2' },
+      { tenantId: TENANT, organizationId: 'o', documentId: 'd1' },
+      { tenantId: TENANT, organizationId: 'o', documentId: 'd2' },
     ];
     const { sweeper, calls, store } = setup({ orphans });
     (store.removeOrphan as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('db down'));
-    await expect(sweeper.sweep()).resolves.toMatchObject({ orphansRemoved: 1 });
+    await expect(sweeper.sweep(TENANT)).resolves.toMatchObject({ orphansRemoved: 1 });
     expect(calls).toContain('orphan:d2');
   });
 });
@@ -799,7 +813,7 @@ describe('the stale and orphan windows', () => {
       const first = setup({ candidates: [c] });
       vi.mocked(first.store.templateFor).mockResolvedValue(companyDefault);
       first.settingValues['document.style'] = { layout: 'tinted', primaryColour: '#B45309' };
-      await expect(first.sweeper.sweep()).resolves.toMatchObject({ rendered: 1, failed: 0 });
+      await expect(first.sweeper.sweep(TENANT)).resolves.toMatchObject({ rendered: 1, failed: 0 });
       expect(first.store.templateFor).toHaveBeenCalledTimes(1);
       expect(first.store.saveTemplateSnapshot).toHaveBeenCalledTimes(1);
       expect(first.templates.get(c.versionId)).toEqual(companyDefault);
@@ -812,7 +826,7 @@ describe('the stale and orphan windows', () => {
       // A later render of the same version reads the stored snapshot and asks for nothing.
       vi.mocked(renderQuotationHtml).mockClear();
       const again = setup({ candidates: [c], templates: { [c.versionId]: companyDefault } });
-      await expect(again.sweeper.sweep()).resolves.toMatchObject({ rendered: 1, failed: 0 });
+      await expect(again.sweeper.sweep(TENANT)).resolves.toMatchObject({ rendered: 1, failed: 0 });
       expect(again.store.templateFor).not.toHaveBeenCalled();
       expect(again.store.saveTemplateSnapshot).not.toHaveBeenCalled();
       expect(templateOption()).toEqual([companyDefault]);
@@ -823,7 +837,7 @@ describe('the stale and orphan windows', () => {
       const c = candidate(1);
       const { sweeper, settingValues, store, templates } = setup({ candidates: [c] });
       settingValues['document.style'] = { layout: 'tinted', primaryColour: '#B45309' };
-      await expect(sweeper.sweep()).resolves.toMatchObject({ rendered: 1, failed: 0 });
+      await expect(sweeper.sweep(TENANT)).resolves.toMatchObject({ rendered: 1, failed: 0 });
       expect(store.templateFor).toHaveBeenCalledTimes(1);
       expect(store.saveTemplateSnapshot).toHaveBeenCalledTimes(1);
       expect(templates.get(c.versionId)).toMatchObject({

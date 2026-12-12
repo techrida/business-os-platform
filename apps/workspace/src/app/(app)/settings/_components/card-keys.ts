@@ -28,8 +28,9 @@ export const CARD_KEYS = {
     'procurement.po_ack_reminder_days',
   ],
   'inventory-rules': ['inventory.adjustment.management_npr', 'inventory.count.blind_default'],
-  workflows: ['approvals.sla_defaults'],
+  workflows: ['approvals.sla_defaults', 'approvals.enforce_same_person_block'],
   users: ['users.self_profile_edit'],
+  documents: ['documents.scan_enabled'],
   'outbound-messages': [
     'outbound.payment_reminders',
     'outbound.payment_notices',

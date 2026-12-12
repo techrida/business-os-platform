@@ -16,6 +16,7 @@ vi.mock('./platform', () => {
 
 // The People lane's cards load server-only API clients; this test is about ordering, so it pins that lane empty.
 vi.mock('./people', () => ({ PEOPLE_OVERVIEW_CARDS: [] }));
+vi.mock('./commercial', () => ({ COMMERCIAL_OVERVIEW_CARDS: [] }));
 
 const ids = (cards: readonly { id: string }[]) => cards.map((card) => card.id);
 

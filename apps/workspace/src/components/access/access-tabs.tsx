@@ -20,5 +20,12 @@ export function activeAccessTab(segment: string | null): string {
 /** The three Access tabs as links, so Back works and a tab can be shared (spec 2). */
 export function AccessTabs() {
   const segment = useSelectedLayoutSegment();
-  return <TabNav label="Access views" items={ACCESS_TABS} activeHref={activeAccessTab(segment)} />;
+  return (
+    <TabNav
+      sticky={false}
+      label="Access views"
+      items={ACCESS_TABS}
+      activeHref={activeAccessTab(segment)}
+    />
+  );
 }

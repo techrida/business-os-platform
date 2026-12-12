@@ -2,3 +2,4 @@
 // listed in plan names/people/api.md section 16 and re-export each here.
 export * from './calendar/types.js';
 export * from './calendar/working-days.js';
+export * from './leave/accrual.js';

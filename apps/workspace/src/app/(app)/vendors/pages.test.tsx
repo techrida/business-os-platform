@@ -697,7 +697,7 @@ describe('vendor logo', () => {
     const group = logoGroup(await detail());
     expect(group).toContain(`--avatar-fill:${avatarColour(ID)}`);
     expect(group).toContain(`src="${imagePath(LOGO)}"`);
-    expect(group).toContain('type="file"');
+    expect(group).toContain('aria-label="Replace picture"');
   });
 
   it('is the picture only without vendor.write', async () => {
@@ -705,14 +705,16 @@ describe('vendor logo', () => {
     api.getVendor.mockResolvedValue(vendor({ logoDocumentId: LOGO }));
     const out = await detail();
     expect(logoGroup(out)).toContain(`src="${imagePath(LOGO)}"`);
-    expect(logoGroup(out)).not.toContain('type="file"');
+    expect(logoGroup(out)).not.toContain('Replace picture');
+    expect(logoGroup(out)).not.toContain('Upload picture');
     expect(out).not.toContain(`/vendors/${ID}/edit`);
   });
 
   it('is the picture only once the vendor can no longer be edited', async () => {
     api.getVendor.mockResolvedValue(vendor({ status: 'archived' }));
     const out = await detail();
-    expect(logoGroup(out)).not.toContain('type="file"');
+    expect(logoGroup(out)).not.toContain('Replace picture');
+    expect(logoGroup(out)).not.toContain('Upload picture');
     expect(logoGroup(out)).not.toContain('<img');
   });
 });

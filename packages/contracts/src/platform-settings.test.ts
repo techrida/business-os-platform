@@ -38,3 +38,12 @@ describe('Platform settings (X-P10)', () => {
     expect(settings[key]?.safeParse(value).success).toBe(ok);
   });
 });
+
+describe('Same-person approvals', () => {
+  it('defaults to blocking and accepts only booleans', () => {
+    const key = 'approvals.enforce_same_person_block';
+    expect(SETTING_DEFAULTS[key]).toBe(true);
+    expect(SETTINGS[key].parse(false)).toBe(false);
+    expect(SETTINGS[key].safeParse('false').success).toBe(false);
+  });
+});

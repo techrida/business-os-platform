@@ -12,10 +12,14 @@ vi.mock('server-only', () => ({}));
 const mocks = vi.hoisted(() => ({
   requireStaffSession: vi.fn(),
   listReports: vi.fn(),
+  listReportTiles: vi.fn(),
   getGrants: vi.fn(),
 }));
 vi.mock('@/lib/bff', () => ({ requireStaffSession: mocks.requireStaffSession }));
-vi.mock('@/lib/api-reports', () => ({ listReports: mocks.listReports }));
+vi.mock('@/lib/api-reports', () => ({
+  listReports: mocks.listReports,
+  listReportTiles: mocks.listReportTiles,
+}));
 vi.mock('@/lib/grants', () => ({
   getGrants: mocks.getGrants,
   hasGrant: (grants: ReadonlyMap<string, string>, permission: string) => grants.has(permission),
@@ -40,6 +44,7 @@ async function render(): Promise<string> {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.listReportTiles.mockResolvedValue([]);
   mocks.requireStaffSession.mockResolvedValue({ accessToken: 't', roles: ['finance'] });
   mocks.getGrants.mockResolvedValue(new Map());
 });
@@ -68,4 +73,49 @@ describe('reports hub', () => {
     expect(html).toMatch(/<a[^>]*href="\/reports\/lost-deals"[^>]*>Lost deals<\/a>/);
     expect(html).toMatch(/<a[^>]*href="\/receivables\/aging"[^>]*>Receivables aging<\/a>/);
   });
+});
+
+it('shows the tiles above the groups', async () => {
+  mocks.listReports.mockResolvedValue([item({ key: 'pipeline', title: 'Pipeline' })]);
+  mocks.listReportTiles.mockResolvedValue([
+    {
+      key: 'open_pipeline',
+      label: 'Open pipeline',
+      reportKey: 'pipeline',
+      values: [{ currency: null, value: '0' }],
+    },
+    {
+      key: 'invoiced_this_month',
+      label: 'Invoiced this month',
+      reportKey: 'invoiced_revenue',
+      values: [{ currency: 'NPR', value: '12.00' }],
+    },
+  ]);
+  const html = await render();
+  expect(html).toContain('aria-label="Key figures"');
+  for (const label of ['Open pipeline', 'Invoiced this month'])
+    expect(html.indexOf(label)).toBeLessThan(html.indexOf('id="reports-commercial"'));
+});
+it('a tile failure leaves the hub working', async () => {
+  mocks.listReports.mockResolvedValue([item({ key: 'pipeline', title: 'Pipeline' })]);
+  mocks.listReportTiles.mockRejectedValue(new Error('offline'));
+  const html = await render();
+  expect(html).toContain('Commercial');
+  expect(html).not.toContain('Key figures');
+});
+it('a role sees only its reports', async () => {
+  mocks.listReports.mockResolvedValue([item({ key: 'pipeline', title: 'Pipeline' })]);
+  mocks.listReportTiles.mockResolvedValue([
+    {
+      key: 'open_pipeline',
+      label: 'Open pipeline',
+      reportKey: 'pipeline',
+      values: [{ currency: 'NPR', value: '10.00' }],
+    },
+  ]);
+  const html = await render();
+  expect(html).toContain('Pipeline');
+  expect(html).toContain('Open pipeline');
+  for (const label of ['Invoiced revenue', 'Collections', 'Project status', 'Invoiced this month'])
+    expect(html).not.toContain(label);
 });

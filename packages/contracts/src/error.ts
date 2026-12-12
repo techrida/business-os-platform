@@ -36,6 +36,8 @@ export const ERROR_REASONS = [
   'sole_eligible_reason_required',
   // P7 F11 (403): a recorded payout is changed or withdrawn only by the person who recorded it.
   'not_recorder',
+  // P7 F04 (403): only the person who requested a chart change may withdraw it.
+  'not_requester',
 ] as const;
 export const ErrorReasonSchema = z.enum(ERROR_REASONS);
 export type ErrorReason = z.infer<typeof ErrorReasonSchema>;

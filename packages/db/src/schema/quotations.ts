@@ -141,6 +141,7 @@ export const QUOTATION_VERSION_UPDATABLE_COLUMNS = [
   'render_attempts',
   'document_style',
   'billing_mode',
+  'recurrence',
   'template_snapshot',
   'payment_term_snapshot',
   'superseded_by_version_id',
@@ -419,6 +420,8 @@ export const quotationVersions = appSchema.table(
     paymentTermSnapshot: jsonb('payment_term_snapshot'),
     /** P7 C22: schedule, time_material or recurring; frozen once the version leaves draft (0880 trigger). */
     billingMode: text('billing_mode').$type<SalesOrderBillingMode>().notNull().default('schedule'),
+    /** P7 C21: the RecurrenceInput of @bos/contracts; present exactly when billingMode is 'recurring'; frozen by 0930. */
+    recurrence: jsonb('recurrence'),
     supersedesVersionId: uuid('supersedes_version_id'),
     supersededByVersionId: uuid('superseded_by_version_id'),
     revisionReason: text('revision_reason'),
@@ -614,6 +617,10 @@ export const quotationVersions = appSchema.table(
       sql`${t.billingMode} in ('schedule', 'time_material', 'recurring')`,
     ),
     check(
+      'quotation_versions_recurrence_check',
+      sql`(${t.billingMode} = 'recurring') = (${t.recurrence} IS NOT NULL)`,
+    ),
+    check(
       'quotation_versions_template_snapshot_check',
       sql`${t.templateSnapshot} IS NULL OR jsonb_typeof(${t.templateSnapshot}) = 'object'`,
     ),
@@ -639,7 +646,7 @@ export const quotationLines = appSchema.table(
     organizationId: uuid('organization_id').notNull(),
     versionId: uuid('version_id').notNull(),
     lineNo: integer('line_no').notNull(),
-    /** No FK until a catalogue table exists. */
+    /** A catalogue item (FK quotation_lines_catalog_item_fk, migration 0945, SQL only: supply-catalogue.ts imports this file). */
     catalogItemId: uuid('catalog_item_id'),
     description: text('description').notNull(),
     supplyKind: text('supply_kind').$type<'goods' | 'service'>(),

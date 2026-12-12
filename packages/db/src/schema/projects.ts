@@ -294,7 +294,10 @@ export const projects = appSchema.table(
     ),
     check('projects_origin_check', sql`${t.origin} in ('handover', 'manual')`),
     check('projects_type_check', sql`${t.type} in ('service', 'hardware', 'software', 'mixed')`),
-    check('projects_customer_check', sql`${t.customerPartyId} IS NOT NULL`),
+    check(
+      'projects_customer_check',
+      sql`${t.customerPartyId} IS NOT NULL OR (${t.origin} = 'manual' AND ${t.salesOrderId} IS NULL AND ${t.customerContactId} IS NULL AND ${t.quotationId} IS NULL)`,
+    ),
     check('projects_code_check', sql`length(btrim(${t.code})) > 0`),
     check('projects_name_check', sql`length(btrim(${t.name})) > 0`),
     check(

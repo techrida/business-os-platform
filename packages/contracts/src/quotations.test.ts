@@ -4,6 +4,8 @@ import { DEFAULT_ROWS } from './list-query.js';
 
 import {
   CreateQuotationBodySchema,
+  LineFromItemQuerySchema,
+  QuotationLineFromItemSchema,
   AcceptanceDtoSchema,
   CancelQuotationBodySchema,
   DiscountSchema,
@@ -1240,5 +1242,81 @@ describe('C09 terms facts', () => {
     };
     expect(TermsDeviationSchema.safeParse(deviation).success).toBe(true);
     expect(TermsDeviationSchema.safeParse({ ...deviation, extra: 1 }).success).toBe(false);
+  });
+});
+
+describe('a recurring quotation (P7 C21)', () => {
+  const content = {
+    currency: 'NPR',
+    issueDate: '2026-11-08',
+    validUntil: '2026-11-23',
+    lines: [
+      {
+        description: 'Panel',
+        uom: 'pcs',
+        quantity: '2',
+        unitPrice: '100.00',
+        taxCodeId: '5f0c3c1e-8a2b-4c6d-9e1f-2a3b4c5d6e7f',
+      },
+    ],
+  };
+  const recurrence = {
+    frequency: 'monthly',
+    calendar: 'bs',
+    billTiming: 'advance',
+    periodAmount: '50000.00',
+    termPeriods: 12,
+    firstPeriodStart: '2026-12-16',
+  };
+
+  it('K2 a recurring quotation needs a recurrence and only it may have one', () => {
+    const without = QuotationVersionContentSchema.safeParse({
+      ...content,
+      billingMode: 'recurring',
+    });
+    expect(without.success).toBe(false);
+    expect(without.error?.issues.map((i) => i.path.join('.'))).toContain('recurrence');
+    expect(
+      QuotationVersionContentSchema.safeParse({ ...content, billingMode: 'recurring', recurrence })
+        .success,
+    ).toBe(true);
+    const schedule = QuotationVersionContentSchema.safeParse({
+      ...content,
+      billingMode: 'schedule',
+      recurrence,
+    });
+    expect(schedule.success).toBe(false);
+    expect(schedule.error?.issues.map((i) => i.path.join('.'))).toContain('recurrence');
+  });
+});
+
+describe('C13 line-from-item contracts', () => {
+  it('K1 line-from-item query and answer', () => {
+    const id = '00000000-0000-4000-8000-000000000001';
+    expect(LineFromItemQuerySchema.parse({ catalogItemId: id, currency: 'NPR' })).toEqual({
+      catalogItemId: id,
+      currency: 'NPR',
+    });
+    expect(LineFromItemQuerySchema.safeParse({ catalogItemId: id, currency: 'EUR' }).success).toBe(
+      false,
+    );
+    expect(
+      LineFromItemQuerySchema.safeParse({ catalogItemId: id, currency: 'NPR', extra: true })
+        .success,
+    ).toBe(false);
+    const answer = {
+      catalogItemId: id,
+      description: 'Service',
+      uom: 'job',
+      unitPrice: null,
+      unitCost: null,
+      taxCodeId: null,
+      hsCode: null,
+      supplyKind: 'service',
+    };
+    expect(QuotationLineFromItemSchema.parse(answer)).toEqual(answer);
+    expect(QuotationLineFromItemSchema.safeParse({ ...answer, supplyKind: 'stock' }).success).toBe(
+      false,
+    );
   });
 });

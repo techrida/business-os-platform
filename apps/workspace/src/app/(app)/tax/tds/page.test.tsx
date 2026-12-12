@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import type { TdsRegisterDto } from '@bos/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -69,10 +70,11 @@ const withheld: TdsRegisterDto = {
 type Params = { register?: string | string[]; from?: string | string[]; to?: string | string[] };
 const render = async (params: Params = period) =>
   renderToStaticMarkup(await TdsRegistersPage({ searchParams: Promise.resolve(params) }));
+/** The column headers' text, read through the DOM. */
 const headers = (html: string) =>
-  [
-    ...(html.match(/<thead>[\s\S]*?<\/thead>/)?.[0] ?? '').matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g),
-  ].map((m) => m[1]?.replace(/<[^>]+>/g, ''));
+  [...new DOMParser().parseFromString(html, 'text/html').querySelectorAll('thead th')].map(
+    (th) => th.textContent,
+  );
 
 beforeEach(() => {
   vi.clearAllMocks();

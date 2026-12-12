@@ -5,6 +5,14 @@
 // /v1/payments/:id/allocations[...] and /v1/receivables/* (GET /v1/receivables/aging from AgingController). Imports
 // AuditModule, LedgerModule and NotifyModule; the database and AuthzModule are global. Exports the allocation,
 // receivables and aging services (U12's credit notes and U13's portal reads may call them).
+// Payment reminders (C25): the reminder log and manual send under /v1/receivables; the job lives in
+// RemindersWorkerModule.
+// C26 adds the statement PDF (staff and portal) under statement/.
+import { PortalCaller, PortalTxActor } from '../portal/portal.caller';
+import { PortalStatementController } from './statement/portal-statement.controller';
+import { StatementController } from './statement/statement.controller';
+import { StatementService } from './statement/statement.service';
+import { statementPdfProvider } from './statement/statement-pdf';
 import { Module } from '@nestjs/common';
 
 import { AuditModule } from '../../platform/audit/audit.module';
@@ -23,6 +31,8 @@ import {
 import { ReceivablesService } from './receivables.service';
 import { PaymentPromisesController } from './promises/payment-promises.controller';
 import { PaymentPromisesService } from './promises/payment-promises.service';
+import { RemindersController } from './reminders/reminders.controller';
+import { RemindersService } from './reminders/reminders.service';
 
 @Module({
   imports: [AuditModule, LedgerModule, NotifyModule],
@@ -32,6 +42,9 @@ import { PaymentPromisesService } from './promises/payment-promises.service';
     AgingController,
     PaymentPromisesController,
     InvoiceHoldsController,
+    RemindersController,
+    StatementController,
+    PortalStatementController,
   ],
   providers: [
     AllocationsService,
@@ -40,6 +53,11 @@ import { PaymentPromisesService } from './promises/payment-promises.service';
     PaymentPromisesService,
     AgingService,
     InvoiceHoldsService,
+    RemindersService,
+    StatementService,
+    statementPdfProvider,
+    PortalCaller,
+    PortalTxActor,
   ],
   exports: [AllocationsService, ReceivablesService, AgingService],
 })

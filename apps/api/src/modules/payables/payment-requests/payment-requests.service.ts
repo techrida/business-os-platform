@@ -45,13 +45,14 @@ import {
 import { moneyToString, parseDecimal } from '@bos/money-rules';
 import {
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
   Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, isNull, ne, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, ne, or, type SQL, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { scopeWhereFor } from '../../../platform/authz/authz.service';
@@ -91,10 +92,17 @@ export const PAYMENT_REQUESTS_CLOCK = Symbol('PAYMENT_REQUESTS_CLOCK');
 
 /**
  * The requests `p` may see and act on: every request of the acting entity on an `all` grant, only their own on an
- * `own` or `department` one. One permission covers reading and acting, so a request outside it is a 404 everywhere.
+ * `own` or `department` one. The request-write permission also covers the list; detail reads have a separate R-99 check.
  */
 const visibleTo = (p: Principal): SQL =>
   scopeWhereFor(p, paymentRequests, 'payables.payment.request');
+
+/** R-99: a payout recorder or confirmer may read the request they pay, without any request-write grant. */
+const DETAIL_PERMISSIONS = [
+  'payables.payment.request',
+  'payables.payout.record',
+  'payables.payout.confirm',
+] as const;
 
 type RequestRow = typeof paymentRequests.$inferSelect;
 type LineRow = typeof paymentRequestLines.$inferSelect;
@@ -141,8 +149,8 @@ export interface PaymentRequestListRowDto extends Omit<PaymentRequestDto, 'lines
 export interface PaymentRequestDetailDto extends PaymentRequestDto {
   /** The vendor's legal name, and nothing else of the vendor record. */
   vendorName: string | null;
-  /** From the caller's live grants: `readVendor` is false when the vendor page would refuse them. */
-  can: { readVendor: boolean };
+  /** Live record-level reach: reading through a payout grant does not confer request-write access. */
+  can: { readVendor: boolean; manageRequest: boolean; closeShort: boolean };
 }
 
 export interface PaymentRequestItemDto {
@@ -423,11 +431,27 @@ export class PaymentRequestsService {
   /** 404 outside the acting entity or the caller's reach. */
   async get(id: string): Promise<PaymentRequestDetailDto> {
     const { scope, actor, principal } = this.caller.current();
+    if (
+      principal.orgKind !== 'staff' ||
+      !DETAIL_PERMISSIONS.some((permission) => can(principal, permission).allowed)
+    ) {
+      throw new ForbiddenException({
+        code: 'forbidden',
+        message: 'Your roles do not include payment requests.',
+      });
+    }
+    // Only the detail read uses the union. Each branch retains its own grant scope and the query below also
+    // checks the acting entity. List, create, submit and cancel still require payables.payment.request.
+    const visible = or(
+      ...DETAIL_PERMISSIONS.map((permission) =>
+        scopeWhereFor(principal, paymentRequests, permission),
+      ),
+    )!;
     return withTx(
       this.db,
       scope,
       actor,
-      async (tx) => await this.detailOn(tx, scope, principal, id, visibleTo(principal)),
+      async (tx) => await this.detailOn(tx, scope, principal, id, visible),
       READ_ONLY,
     );
   }
@@ -453,6 +477,14 @@ export class PaymentRequestsService {
           vendor !== undefined &&
           principal.orgKind === 'staff' &&
           can(principal, 'vendor.read', vendorRef(vendor, principal)).allowed,
+        manageRequest: can(principal, 'payables.payment.request', {
+          ...scope,
+          ownerUserId: dto.requestedBy,
+        }).allowed,
+        closeShort: can(principal, 'payables.payout.confirm', {
+          ...scope,
+          ownerUserId: dto.requestedBy,
+        }).allowed,
       },
     };
   }

@@ -10,6 +10,7 @@ export default defineConfig({
   resolve: {
     alias: {
       // The subpath first: an alias matches by prefix, so the bare name would swallow it.
+      '@bos/bff-core': source('../../packages/bff-core/src/index.ts'),
       '@bos/contracts/constants': source('../../packages/contracts/src/constants/index.ts'),
       '@bos/contracts': source('../../packages/contracts/src/index.ts'),
       '@bos/locale': source('../../packages/locale/src/index.ts'),

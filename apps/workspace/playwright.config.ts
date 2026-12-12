@@ -11,6 +11,8 @@ import { devCaLaunchArgs } from './e2e/helpers/dev-ca';
  *   session? Runs against the running stack (Caddy, ZITADEL, API, Workspace). The Workspace behind
  *   `BASE_URL` may be `next dev` or the prod-like `app` compose profile; both work.
  * - `p7`: the P7 specs under e2e/p7/<module>/. Same stack and same settings as `dev`.
+ * - `phone`, `tablet`: the phone pass (apps/workspace/e2e/p7/platform/phone-daily.spec.ts) at 390 and 834 px on a touch screen.
+ * - `firefox-smoke`, `webkit-smoke`: the smoke list (apps/workspace/e2e/p7/platform/browser-smoke.spec.ts) in Firefox and WebKit; report only, run by the qa workflow on release pull requests.
  * - `prod`: is the persona switcher absent from a production build, and is the signed-in shell's
  *   LCP under 1.5 s?
  *   - `BASE_URL` unset: Playwright starts `next start -p 3100` (build first). Enough for the 404
@@ -19,7 +21,7 @@ import { devCaLaunchArgs } from './e2e/helpers/dev-ca';
  *   - `BASE_URL=https://app.localhost`: no server is started; both tests run against the `app`
  *     profile, which is a production build behind Caddy.
  *
- * TLS: `ignoreHTTPSErrors` stays false. Chromium is told to trust Caddy's local CA instead; see
+ * TLS: `ignoreHTTPSErrors` stays false (not in the two smoke projects). Chromium is told to trust Caddy's local CA instead; see
  * e2e/helpers/dev-ca.ts for why this is a pin of the live chain and not of the root file.
  *
  * Traces, videos and the HTML report are off on purpose: Playwright records `fill()` values, and
@@ -53,7 +55,14 @@ const startsProdServer = appOrigin === undefined && selected.includes('prod');
 
 // Pins are only needed for projects that are actually selected, so `e2e:prod` without the stack
 // (the CI job) never tries to reach ZITADEL.
-const wantsDev = selected.length === 0 || selected.includes('dev') || selected.includes('p7');
+const wantsDev =
+  selected.length === 0 ||
+  selected.includes('dev') ||
+  selected.includes('p7') ||
+  selected.includes('phone') ||
+  selected.includes('tablet') ||
+  selected.includes('firefox-smoke') ||
+  selected.includes('webkit-smoke');
 const wantsHttpsProd = selected.length === 0 || selected.includes('prod');
 const tlsOrigins = [
   ...(wantsDev ? [devBaseURL, authOrigin] : []),
@@ -80,6 +89,18 @@ const common: NonNullable<PlaywrightTestConfig['use']> = {
   video: record ? 'on' : 'off',
   screenshot: 'only-on-failure',
   launchOptions: { args: launchArgs },
+};
+
+// Firefox and WebKit smoke (X-G12): report only, on release pull requests. Not `common`: its launch arguments are
+// Chromium flags (the dev CA pin of e2e/helpers/dev-ca.ts), which the other engines do not take. They cannot be
+// pinned to the dev CA that way, so they accept the local certificate; the Chromium projects keep proving TLS.
+const smokeCommon: NonNullable<PlaywrightTestConfig['use']> = {
+  ignoreHTTPSErrors: true,
+  actionTimeout: 60_000,
+  navigationTimeout: 60_000,
+  trace: 'off',
+  video: record ? 'on' : 'off',
+  screenshot: 'only-on-failure',
 };
 
 // Fails the run when a P7 test was skipped (.github/qa/p7-skip-guard.mjs).
@@ -130,7 +151,47 @@ export default defineConfig({
       // P7 specs: one folder per module, each spec makes its own records and runs in any order.
       name: 'p7',
       testMatch: ['p7/**/*.spec.ts'],
+      // The phone pass runs only at phone and tablet width (projects below).
+      testIgnore: ['p7/platform/phone-daily.spec.ts'],
       use: { ...common, baseURL: devBaseURL },
+    },
+    {
+      // Phone width on a touch screen (X-M02): the daily actions. Only the phone pass spec runs here.
+      name: 'phone',
+      testMatch: ['p7/platform/phone-daily.spec.ts'],
+      use: {
+        ...common,
+        baseURL: devBaseURL,
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 3,
+        isMobile: true,
+        hasTouch: true,
+      },
+    },
+    {
+      // Tablet width on a touch screen (X-M02).
+      name: 'tablet',
+      testMatch: ['p7/platform/phone-daily.spec.ts'],
+      use: {
+        ...common,
+        baseURL: devBaseURL,
+        viewport: { width: 834, height: 1112 },
+        deviceScaleFactor: 2,
+        isMobile: true,
+        hasTouch: true,
+      },
+    },
+    {
+      // Firefox engine (X-G12): the smoke list, report only on release pull requests.
+      name: 'firefox-smoke',
+      testMatch: ['p7/platform/browser-smoke.spec.ts'],
+      use: { ...devices['Desktop Firefox'], ...smokeCommon, baseURL: devBaseURL },
+    },
+    {
+      // WebKit engine, the engine of Safari (X-G12): the smoke list, report only on release pull requests.
+      name: 'webkit-smoke',
+      testMatch: ['p7/platform/browser-smoke.spec.ts'],
+      use: { ...devices['Desktop Safari'], ...smokeCommon, baseURL: devBaseURL },
     },
     {
       // The shell's real CSS and components in a hermetic page; needs no stack.

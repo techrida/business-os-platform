@@ -5,7 +5,7 @@ import { IMAGE_MAX_BYTES } from '@bos/contracts';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { mountForm } from '@/test/form-interactions';
+import { click, mountForm } from '@/test/form-interactions';
 
 vi.mock('./toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -81,6 +81,7 @@ afterEach(async () => {
 });
 
 async function choose(file: File) {
+  await click(document.querySelector('button[aria-label="Upload picture"]'));
   const input = document.querySelector<HTMLInputElement>('input[type="file"]');
   if (!input) throw new Error('No file input');
   Object.defineProperty(input, 'files', { value: [file], configurable: true });

@@ -17,6 +17,7 @@ test('workflow builder: a saved rule opens as fact rows and saves a new conditio
     const card = page.locator('article', {
       has: page.getByRole('heading', { level: 3, name: 'Purchase request approval' }),
     });
+    await page.locator('summary', { hasText: 'Purchase request approval' }).first().click();
     await card.getByText('Edit as a new draft').click();
     const rule = card.getByRole('group', { name: 'Rule 1' });
     // The Select trigger is a button; its hidden native option also holds the text (trap 10).
@@ -28,13 +29,23 @@ test('workflow builder: a saved rule opens as fact rows and saves a new conditio
     await page.setViewportSize({ width: 1280, height: 844 });
 
     await rule.getByRole('button', { name: 'Add condition' }).click();
-    await rule.getByLabel('Amount').fill('500000');
-    await card.getByRole('button', { name: /^Save as draft version \d+$/ }).click();
-    await expect(card.getByText(/^Saved as draft version \d+\./)).toBeVisible();
+    // getByLabel matches substrings, and the fact picker's label 'Estimated amount (NPR)' holds 'amount'.
+    await rule.getByRole('textbox', { name: 'Amount', exact: true }).fill('500000');
+    const save = card.getByRole('button', { name: /^Save as draft version \d+$/ });
+    const version = /\d+$/.exec(await save.innerText())?.[0] ?? '';
+    expect(version).not.toBe('');
+    const row = card.getByRole('row').filter({
+      has: page.getByText(`Version ${version}`, { exact: true }),
+    });
+    await save.click();
+    // Success is transient feedback; the new draft row is the durable result of saving.
+    await expect(row.getByRole('cell', { name: 'Draft', exact: true })).toBeVisible();
 
     await page.reload();
-    await card.getByText('View spec').first().click();
-    await expect(card.getByText('(isEmergency = true and amountNpr > 500000)')).toBeVisible();
+    await page.locator('summary', { hasText: 'Purchase request approval' }).first().click();
+    await expect(row.getByRole('cell', { name: 'Draft', exact: true })).toBeVisible();
+    await row.getByText('View spec').click();
+    await expect(row.getByText('(isEmergency = true and amountNpr > 500000)')).toBeVisible();
   } finally {
     await founder.context.close();
   }

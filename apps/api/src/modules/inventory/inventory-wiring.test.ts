@@ -15,14 +15,14 @@ import { VendorHistoryModule } from '../vendors/history/vendor-history.module';
 import { CatalogueModule } from '../catalogue/catalogue.module';
 import { DeliveriesModule } from './deliveries/deliveries.module';
 import { InventoryModule } from './inventory.module';
-import { NoopSerialRegisterAdapter } from './ports/noop-serial-register.adapter';
-import { NoopStockAvailabilityAdapter } from './ports/noop-stock-availability.adapter';
 import { NoopStockReceivingAdapter } from './ports/noop-stock-receiving.adapter';
 import { SERIAL_REGISTER_PORT } from './ports/serial-register.port';
 import { STOCK_AVAILABILITY_PORT } from './ports/stock-availability.port';
 import { STOCK_POSTING_PORT } from './ports/stock-posting.port';
 import { STOCK_RECEIVING_PORT } from './ports/stock-receiving.port';
 import { ReorderModule } from './reorder/reorder.module';
+import { StockAvailabilityAdapter } from './stock/read/stock-availability.adapter';
+import { SerialRegisterService } from './stock/serials/serial-register.service';
 import { StockModule } from './stock/stock.module';
 import { LedgerStockPostingAdapter } from './stock/stock-posting.adapter';
 
@@ -52,7 +52,7 @@ describe('AppModule: the Supply modules and ports are wired', () => {
     await moduleRef?.close();
   });
 
-  it('binds the four ports to their default adapters', () => {
+  it('binds the four ports to their adapters', () => {
     expect(moduleRef.get(STOCK_RECEIVING_PORT, { strict: false })).toBeInstanceOf(
       NoopStockReceivingAdapter,
     );
@@ -60,10 +60,10 @@ describe('AppModule: the Supply modules and ports are wired', () => {
       LedgerStockPostingAdapter,
     );
     expect(moduleRef.get(SERIAL_REGISTER_PORT, { strict: false })).toBeInstanceOf(
-      NoopSerialRegisterAdapter,
+      SerialRegisterService,
     );
     expect(moduleRef.get(STOCK_AVAILABILITY_PORT, { strict: false })).toBeInstanceOf(
-      NoopStockAvailabilityAdapter,
+      StockAvailabilityAdapter,
     );
   });
 

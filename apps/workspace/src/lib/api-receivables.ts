@@ -1,6 +1,7 @@
 import 'server-only';
 
 import {
+  type StatementQuery,
   type MoneyTotals,
   type AgingGroupBy,
   type AllocatePaymentBody,
@@ -11,6 +12,11 @@ import {
   CustomerAdvanceSchema,
   type DeallocateBody,
   InvoiceSettlementSchema,
+  InvoiceReminderDtoSchema,
+  ReminderPreviewSchema,
+  type InvoiceReminderDto,
+  type ReminderPreview,
+  type SendReminderBody,
   PAYMENT_METHODS,
   PAYMENT_STATUSES,
   PaymentDtoSchema,
@@ -288,4 +294,64 @@ export function getCustomerAdvance(session: Session, customerId: string) {
     `/v1/receivables/customers/${seg(customerId)}/advance`,
     z.array(CustomerAdvanceSchema),
   );
+}
+
+/** The invoice's reminder log, newest first. */
+export function getInvoiceReminders(
+  session: Session,
+  invoiceId: string,
+): Promise<InvoiceReminderDto[]> {
+  return call(
+    session,
+    `/v1/receivables/invoices/${seg(invoiceId)}/reminders`,
+    z.array(InvoiceReminderDtoSchema),
+  );
+}
+
+export function sendInvoiceReminder(
+  session: Session,
+  invoiceId: string,
+  body: SendReminderBody,
+  key: string,
+): Promise<InvoiceReminderDto> {
+  return call(
+    session,
+    `/v1/receivables/invoices/${seg(invoiceId)}/reminders`,
+    InvoiceReminderDtoSchema,
+    command(body, key),
+  );
+}
+
+export function getReminderPreview(session: Session): Promise<ReminderPreview> {
+  return call(session, '/v1/receivables/reminders/preview', ReminderPreviewSchema);
+}
+
+export async function invoiceRemindersOf(
+  session: Session,
+  invoice: { id: string; kind: string; status: string },
+  canRead: boolean,
+): Promise<InvoiceReminderDto[] | null> {
+  if (
+    !canRead ||
+    invoice.status !== 'issued' ||
+    !['tax_invoice', 'debit_note'].includes(invoice.kind)
+  )
+    return null;
+  return getInvoiceReminders(session, invoice.id).catch(() => null);
+}
+
+/** The scoped customer statement PDF; refusals keep the API status and body. */
+export async function getCustomerStatementPdf(
+  session: Session,
+  customerId: string,
+  period: StatementQuery,
+): Promise<Uint8Array> {
+  const path = withQuery(
+    `/v1/receivables/customers/${encodeURIComponent(customerId)}/statement.pdf`,
+    { from: period.from, to: period.to },
+  );
+  const res = await apiFetch(session, path);
+  if (!res.ok)
+    throw new ApiError(res.status, `GET ${path} failed with ${res.status}`, await readBody(res));
+  return new Uint8Array(await res.arrayBuffer());
 }

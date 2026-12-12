@@ -32,6 +32,7 @@ const input = (over: Partial<CustomerViewInput> = {}): CustomerViewInput => ({
   version: {
     id: versionId,
     revisionNo: 2,
+    billingMode: 'schedule',
     status: 'sent',
     rejectionSource: null,
     currency: 'USD',
@@ -388,4 +389,12 @@ describe('toCustomerQuotationView', () => {
     expect(withIssuerAddress({ ...address, country: 'IN' }).issuer.country).toBe('IN');
     expect(() => withIssuerAddress(address)).toThrow(/country/);
   });
+});
+
+it('omits legacy milestones from recurring versions in the portal and PDF', () => {
+  const base = input();
+  base.version.billingMode = 'recurring';
+  for (const purpose of ['render', 'portal'] as const) {
+    expect(toCustomerQuotationView(base, { purpose }).paymentSchedule).toEqual([]);
+  }
 });

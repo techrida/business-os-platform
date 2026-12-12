@@ -81,6 +81,7 @@ export default async function ChangeRequestPage({
         : null,
       access.canAssess &&
       access.canReadQuotation &&
+      project.customerPartyId !== null &&
       ['submitted', 'assessing'].includes(request.status)
         ? listQuotations(session, { customerId: project.customerPartyId })
         : [],
@@ -173,6 +174,7 @@ export default async function ChangeRequestPage({
     <div className={styles.stack}>
       <PageHeader
         headingLevel={2}
+        floatingActions
         title={`${request.number}: ${request.title}`}
         status={<RequestStatus status={request.status} />}
         actions={

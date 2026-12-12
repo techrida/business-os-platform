@@ -25,7 +25,6 @@ import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 
-import { can } from '../../../platform/authz/can';
 import type { Principal } from '../../../platform/authz/principal';
 import { pgErrorCode } from '../../../platform/db/busy';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
@@ -252,25 +251,22 @@ export class PmWorkItemsService {
   // ---------------------------------------------------------------------------------------------------------------
   // Writes
 
-  /** US-209: only THE Project Manager creates; assignees given here must be on the project team. */
+  /** Project writers may create; supplying assignees also requires assign reach and project team membership. */
   async create(projectId: string, body: CreatePmWorkItemBody): Promise<PmWorkItemDto> {
     const { scope, actor } = this.caller.tx();
     const principal = this.caller.principal();
     try {
       return await withPmTx(this.db, scope, actor, async (tx) => {
         const project = await lockProject(tx, scope, projectId);
-        assertIsProjectManager(principal, project);
+        await assertProjectReach(tx, scope, principal, 'pm.work_item.write', project, {
+          onDeny: 'forbidden',
+        });
         assertProjectEditable(project);
         const assigneeUserIds = unique(body.assigneeUserIds);
         if (assigneeUserIds.length > 0) {
-          // The PM role holds the assign grant; this keeps a PM whose grant was narrowed from assigning by create.
-          if (!can(principal, 'pm.work_item.assign').allowed) {
-            throw new ForbiddenException({
-              code: 'forbidden',
-              message: 'You cannot assign people to work items.',
-              reason: 'no_permission',
-            });
-          }
+          await assertProjectReach(tx, scope, principal, 'pm.work_item.assign', project, {
+            onDeny: 'forbidden',
+          });
           await this.assertTeamMembers(tx, scope, projectId, assigneeUserIds);
         }
 

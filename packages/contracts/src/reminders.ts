@@ -34,3 +34,55 @@ export const DEFAULT_REMINDER_RULES: ReminderRules = {
   sendHour: 10,
   skipSaturday: true,
 };
+
+/** The step key of an offset: -3 gives 'before_3', 0 gives 'on_due', 7 gives 'after_7'. */
+export function reminderStepKey(offsetDays: number): string {
+  if (offsetDays === 0) return 'on_due';
+  if (offsetDays < 0) return `before_${-offsetDays}`;
+  return `after_${offsetDays}`;
+}
+
+export const INVOICE_REMINDER_STATES = ['sent', 'skipped'] as const;
+export const InvoiceReminderStateSchema = z.enum(INVOICE_REMINDER_STATES);
+export type InvoiceReminderState = z.infer<typeof InvoiceReminderStateSchema>;
+
+export const INVOICE_REMINDER_SKIP_REASONS = [
+  'settled',
+  'on_hold',
+  'promise_open',
+  'proof_pending',
+  'opted_out',
+  'no_recipient',
+  'superseded',
+  'switched_off',
+] as const;
+export const InvoiceReminderSkipReasonSchema = z.enum(INVOICE_REMINDER_SKIP_REASONS);
+export type InvoiceReminderSkipReason = z.infer<typeof InvoiceReminderSkipReasonSchema>;
+
+/** POST /v1/receivables/invoices/:id/reminders. overrideReason is needed only while the invoice has an open hold. */
+export const SendReminderBodySchema = z.strictObject({
+  overrideReason: z.string().trim().min(1).max(1000).optional(),
+});
+export type SendReminderBody = z.infer<typeof SendReminderBodySchema>;
+
+export const InvoiceReminderDtoSchema = z.strictObject({
+  id: z.guid(),
+  stepKey: z.string(),
+  dueOn: z.iso.date(),
+  state: InvoiceReminderStateSchema,
+  skipReason: InvoiceReminderSkipReasonSchema.nullable(),
+  recipients: z.array(z.strictObject({ name: z.string(), emailMasked: z.string() })),
+  /** null = sent or decided by the job. */
+  sentByName: z.string().nullable(),
+  overrideReason: z.string().nullable(),
+  createdAt: z.iso.datetime({ offset: true }),
+});
+export type InvoiceReminderDto = z.infer<typeof InvoiceReminderDtoSchema>;
+
+/** GET /v1/receivables/reminders/preview: the email with sample data, and whether the switch is on. */
+export const ReminderPreviewSchema = z.strictObject({
+  subject: z.string(),
+  text: z.string(),
+  switchOn: z.boolean(),
+});
+export type ReminderPreview = z.infer<typeof ReminderPreviewSchema>;

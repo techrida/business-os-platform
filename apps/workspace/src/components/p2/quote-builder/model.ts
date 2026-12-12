@@ -1,6 +1,11 @@
 // Pure rules shared by the client, server actions and tests. Milestone amounts depend on the
 // server's final total. Pricing itself stays on the server.
 import {
+  type RecurrenceBillTiming,
+  type RecurrenceCalendar,
+  type RecurrenceFrequency,
+  type RecurrenceInput,
+  type RecurrenceRenewalMode,
   type SalesOrderBillingMode,
   type SupplyKind,
   type SupplyType,
@@ -69,6 +74,18 @@ export interface MilestoneValues {
   dueDescription: string;
 }
 
+/** P7 C21: the recurrence box as typed; the numbers stay text, as the prices do, and are converted in `toContent`. */
+export interface BuilderRecurrence {
+  frequency: RecurrenceFrequency;
+  calendar: RecurrenceCalendar;
+  billTiming: RecurrenceBillTiming;
+  periodAmount: string;
+  termPeriods: string;
+  firstPeriodStart: string;
+  renewalMode: RecurrenceRenewalMode;
+  renewalNoticeDays: string;
+}
+
 export interface BuilderValues {
   supplyType?: SupplyType | '';
   contactId: string;
@@ -86,6 +103,8 @@ export interface BuilderValues {
   deliveryTimeline: string;
   /** P7 C22: a T&M quotation keeps no milestones; its order bills approved hours up to the total. */
   billingMode: BuilderBillingMode;
+  /** P7 C21: used only while billingMode is 'recurring'. */
+  recurrence: BuilderRecurrence;
   discountMode: DiscountMode;
   discountValue: string;
   lines: LineValues[];
@@ -113,6 +132,16 @@ export function emptyValues(
     nonStandardTermsNote: '',
     deliveryTimeline: '',
     billingMode: 'schedule',
+    recurrence: {
+      frequency: 'monthly',
+      calendar: 'bs',
+      billTiming: 'advance',
+      periodAmount: '',
+      termPeriods: '12',
+      firstPeriodStart: init.issueDate ?? '',
+      renewalMode: 'notify',
+      renewalNoticeDays: '30',
+    },
     discountMode: 'none',
     discountValue: '',
     lines: [],
@@ -250,9 +279,9 @@ export function scheduleProgress(milestones: readonly Pick<MilestoneValues, 'per
 }
 
 /** An empty schedule is allowed (the payment term applies); a filled one must total 100%. */
-/** The milestones that bill: none for a T&M quotation, whose order bills approved hours instead (C22). */
+/** The milestones that bill: none for a T&M or recurring quotation, whose order bills approved hours or dated periods instead (C22, C21). */
 export function billedMilestones(values: Pick<BuilderValues, 'billingMode' | 'schedule'>) {
-  return values.billingMode === 'time_material' ? [] : values.schedule;
+  return values.billingMode === 'schedule' ? values.schedule : [];
 }
 
 export function scheduleState(
@@ -368,10 +397,19 @@ export function toContent(
     nonStandardTermsNote: v.nonStandardTerms ? (opt(v.nonStandardTermsNote) ?? blank) : blank,
     deliveryTimeline: opt(v.deliveryTimeline) ?? blank,
     billingMode: v.billingMode,
+    recurrence:
+      v.billingMode === 'recurring'
+        ? {
+            ...v.recurrence,
+            termPeriods: Number(v.recurrence.termPeriods),
+            renewalNoticeDays: Number(v.recurrence.renewalNoticeDays),
+          }
+        : blank,
     paymentTermId: opt(v.paymentTermId) ?? blank,
-    // A T&M order's schedule is its time budget line, so a T&M quotation keeps no milestones.
+    // A T&M order's schedule is its time budget line and a recurring order's lines are its periods, so neither
+    // keeps milestones.
     paymentSchedule:
-      v.billingMode !== 'time_material' && v.schedule.length > 0
+      v.billingMode === 'schedule' && v.schedule.length > 0
         ? v.schedule.map((m) => ({
             label: m.label.trim(),
             percent: milestoneNumber(m.percent),
@@ -419,6 +457,7 @@ export interface VersionLike {
   nonStandardTermsNote?: string | null | undefined;
   deliveryTimeline: string | null;
   billingMode?: SalesOrderBillingMode | undefined;
+  recurrence?: RecurrenceInput | null | undefined;
   discount: { mode: 'pct' | 'amount'; value: string } | null;
   lines: readonly {
     kind?: SupplyKind | null;
@@ -453,7 +492,23 @@ export function valuesFromVersion(d: VersionLike): BuilderValues {
     nonStandardTerms: d.nonStandardTerms ?? false,
     nonStandardTermsNote: d.nonStandardTermsNote ?? '',
     deliveryTimeline: d.deliveryTimeline ?? '',
-    billingMode: d.billingMode === 'time_material' ? 'time_material' : 'schedule',
+    billingMode:
+      d.billingMode === 'time_material' || d.billingMode === 'recurring'
+        ? d.billingMode
+        : 'schedule',
+    recurrence:
+      d.recurrence === undefined || d.recurrence === null
+        ? emptyValues({ issueDate: d.issueDate }).recurrence
+        : {
+            frequency: d.recurrence.frequency,
+            calendar: d.recurrence.calendar,
+            billTiming: d.recurrence.billTiming,
+            periodAmount: d.recurrence.periodAmount,
+            termPeriods: String(d.recurrence.termPeriods),
+            firstPeriodStart: d.recurrence.firstPeriodStart,
+            renewalMode: d.recurrence.renewalMode,
+            renewalNoticeDays: String(d.recurrence.renewalNoticeDays),
+          },
     discountMode: d.discount?.mode ?? 'none',
     discountValue: d.discount?.value ?? '',
     lines: d.lines.map((l, i) => ({

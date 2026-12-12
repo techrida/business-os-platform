@@ -18,6 +18,7 @@ import { DocumentVersionStatusSchema } from './documents.js';
 import { limitOffset, multi, searchParam } from './list-query.js';
 import { CurrencySchema, DecimalString, NprSnapshotSchema, RateString } from './money.js';
 import { decimalPattern, PERCENT_LIMITS, QUANTITY_LIMITS } from './number-limits.js';
+import { RecurrenceInputSchema, type RecurrenceInput } from './recurrence.js';
 import { richTextSchema } from './rich-text.js';
 
 import { QUOTATION_STATUSES, trimPercent } from './constants/quotations.js';
@@ -230,6 +231,29 @@ export const QuotationLineDtoSchema = z.object({
 });
 export type QuotationLineDto = z.infer<typeof QuotationLineDtoSchema>;
 
+/** GET /v1/quotation-lines/from-item: which item, priced in which currency (C13). */
+export const LineFromItemQuerySchema = z.strictObject({
+  catalogItemId: z.guid(),
+  currency: CurrencySchema,
+});
+export type LineFromItemQuery = z.infer<typeof LineFromItemQuerySchema>;
+
+/**
+ * A new line's values copied from a catalogue item (C13). `unitPrice` is null when the item has no price in force
+ * in that currency; `unitCost` is null for a caller without quotation.cost.read and for a stock item.
+ */
+export const QuotationLineFromItemSchema = z.object({
+  catalogItemId: z.guid(),
+  description: z.string(),
+  uom: z.string(),
+  unitPrice: NonNegativeDecimalString.nullable(),
+  taxCodeId: z.guid().nullable(),
+  hsCode: z.string().nullable(),
+  supplyKind: z.enum(['goods', 'service']),
+  unitCost: NonNegativeDecimalString.nullable(),
+});
+export type QuotationLineFromItem = z.infer<typeof QuotationLineFromItemSchema>;
+
 /** The one discount on a quotation: a percentage (0 to 100) or an amount. */
 export const DiscountSchema = z.discriminatedUnion('mode', [
   z.strictObject({ mode: z.literal('pct'), value: PercentFourDecimals }),
@@ -284,6 +308,8 @@ const contentObject = z.strictObject({
   deliveryTimeline: richTextSchema(2000).optional(),
   /** P7 C22. Absent on create means `schedule`; absent on a partial update keeps the saved mode. No default here. */
   billingMode: SalesOrderBillingModeSchema.optional(),
+  /** P7 C21. Present exactly when billingMode is 'recurring'. Absent on a partial update keeps the saved value. */
+  recurrence: RecurrenceInputSchema.nullable().optional(),
   paymentTermId: z.guid().optional(),
   paymentSchedule: z.array(PaymentMilestoneSchema).max(12).optional(),
   discount: DiscountSchema.optional(),
@@ -300,6 +326,7 @@ type ContentChecks = {
   validUntil?: string | undefined;
   paymentSchedule?: { percent: string }[] | null | undefined;
   billingMode?: SalesOrderBillingMode | undefined;
+  recurrence?: RecurrenceInput | null | undefined;
 };
 
 /** ISO dates sort as text, so a plain comparison is exact. A schedule, when present, adds up to 100%. */
@@ -319,22 +346,37 @@ function contentChecks(c: ContentChecks, ctx: z.RefinementCtx): void {
   }
   // A T&M order's schedule is its one time budget line, so a T&M quotation carries no milestones the order ignores.
   if (
-    c.billingMode === 'time_material' &&
+    (c.billingMode === 'time_material' || c.billingMode === 'recurring') &&
     c.paymentSchedule != null &&
     c.paymentSchedule.length > 0
   ) {
     ctx.addIssue({
       code: 'custom',
       path: ['paymentSchedule'],
-      message: 'a time and materials quotation has no payment milestones',
+      message:
+        c.billingMode === 'recurring'
+          ? 'a recurring quotation has no payment milestones'
+          : 'a time and materials quotation has no payment milestones',
     });
   }
-  // `recurring` needs the recurrence box of P7 C21; until it exists no version may choose it.
-  if (c.billingMode === 'recurring') {
+  // P7 C21: a recurring version carries its recurrence box, and only a recurring version does.
+  if (c.billingMode === 'recurring' && (c.recurrence === undefined || c.recurrence === null)) {
     ctx.addIssue({
       code: 'custom',
-      path: ['billingMode'],
-      message: 'recurring billing is not available yet',
+      path: ['recurrence'],
+      message: 'a recurring quotation needs its billing periods',
+    });
+  }
+  if (
+    c.billingMode !== undefined &&
+    c.billingMode !== 'recurring' &&
+    c.recurrence !== undefined &&
+    c.recurrence !== null
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['recurrence'],
+      message: 'only a recurring quotation has billing periods',
     });
   }
 }
@@ -563,6 +605,8 @@ export const QuotationVersionDtoSchema = z
     deliveryTimeline: z.string().nullable(),
     /** P7 C22. The API always sends it; optional so a reader built before C22 still parses. */
     billingMode: SalesOrderBillingModeSchema.optional(),
+    /** P7 C21. The API always sends it. */
+    recurrence: RecurrenceInputSchema.nullable().optional(),
     paymentTermId: z.guid().nullable(),
     /** The payment term frozen at submit; null for a draft and for versions submitted before 0871. */
     paymentTermSnapshot: PaymentTermSnapshotSchema.nullable().default(null),

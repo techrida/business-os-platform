@@ -72,6 +72,7 @@ export default async function EmailDeliveryPage({
       />
       <div className={styles.column}>
         <TabNav
+          sticky={false}
           label="Which emails"
           activeHref={base}
           items={[

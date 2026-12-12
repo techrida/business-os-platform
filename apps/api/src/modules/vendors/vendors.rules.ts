@@ -221,6 +221,7 @@ export const DISCARD_BLOCKERS = [
   { table: 'journal_lines', column: 'vendor_party_id', label: 'journal lines' },
   { table: 'vendor_delivery_notices', column: 'vendor_party_id', label: 'delivery notices' },
   { table: 'stock_batches', column: 'vendor_id', label: 'stock batches' },
+  { table: 'stock_serials', column: 'vendor_id', label: 'stock serials' },
 ] as const;
 
 /**
@@ -252,5 +253,6 @@ export const DISCARD_NON_BLOCKING = [
   'projects.customer_party_id',
   'quotations.customer_party_id',
   'sales_orders.customer_party_id',
+  'stock_serials.customer_party_id',
   'test_memos.customer_party_id',
 ] as const;

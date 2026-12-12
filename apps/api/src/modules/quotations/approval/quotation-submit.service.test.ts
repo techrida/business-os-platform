@@ -132,6 +132,7 @@ const versionRow = (over: Partial<QuotationVersionRow> = {}): QuotationVersionRo
   renderedSha256: null,
   renderState: 'none',
   documentStyle: null,
+  recurrence: null,
   nonStandardTerms: false,
   nonStandardTermsNote: null,
   termsDeviation: null,
@@ -727,6 +728,75 @@ describe('QuotationSubmitService.submit: an instalment that is 0.00 only once co
     });
     expect(store.replacePriced).not.toHaveBeenCalled();
     expect(approvals.preview).not.toHaveBeenCalled();
+  });
+
+  const onePeriod = {
+    frequency: 'monthly',
+    calendar: 'ad',
+    billTiming: 'advance',
+    periodAmount: '0.02',
+    termPeriods: 1,
+    firstPeriodStart: '2026-11-09',
+    renewalMode: 'notify',
+    renewalNoticeDays: 30,
+  } as const;
+
+  it('submits a two-paisa single recurring period using its actual schedule', async () => {
+    const { service, pricing, approvals } = setup(
+      head({
+        currency: 'NPR',
+        paymentSchedule: [],
+        billingMode: 'recurring',
+        recurrence: onePeriod,
+      }),
+    );
+    const priced = pricedInr();
+    pricing.priceVersion.mockResolvedValue({
+      ...priced,
+      columns: { ...priced.columns, total: '0.02', taxableAmount: '0.02', amountNpr: '0.02' },
+    });
+    fakeUpdateVersioned(versionRow());
+    expect(await service.submit(QID, VID, BODY, 'recurring-submit')).toMatchObject({
+      status: 'submitted',
+    });
+    expect(approvals.submit).toHaveBeenCalledOnce();
+  });
+
+  it('refuses a saved recurring draft with stale milestones before approving it', async () => {
+    const { service, approvals } = setup(
+      head({
+        billingMode: 'recurring',
+        recurrence: onePeriod,
+        paymentSchedule: [{ label: 'Advance', percent: '100' }],
+      }),
+    );
+    await expect(service.submit(QID, VID, BODY, 'stale-milestones')).rejects.toMatchObject({
+      response: { code: 'bad_request' },
+    });
+    expect(approvals.submit).not.toHaveBeenCalled();
+  });
+
+  it('checks the converted recurring period amount before opening approval', async () => {
+    const { service, pricing, approvals } = setup(
+      head({
+        currency: 'USD',
+        paymentSchedule: [],
+        billingMode: 'recurring',
+        recurrence: { ...onePeriod, termPeriods: 2 },
+      }),
+    );
+    const priced = pricedInr();
+    pricing.priceVersion.mockResolvedValue({
+      ...priced,
+      columns: { ...priced.columns, total: '0.04', taxableAmount: '0.04', amountNpr: '0.01' },
+    });
+    await expect(service.submit(QID, VID, BODY, 'zero-period')).rejects.toMatchObject({
+      response: {
+        code: 'PAYMENT_INSTALMENT_ZERO',
+        details: { label: 'Period 1', converted: true },
+      },
+    });
+    expect(approvals.submit).not.toHaveBeenCalled();
   });
 
   it('checks a T&M quotation against its one time budget line, not the fixed instalments (C22)', async () => {

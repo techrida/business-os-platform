@@ -53,7 +53,10 @@ export const MAX_GROUP_DEPTH = 2;
  * throws on a missing fact (apps/api/src/modules/approvals/conditions.ts:45-47), so a test of the first must come
  * after "<second> equals Yes" in the same "all of these" group, where the engine stops at the first false child.
  */
-export const GUARDED_FACTS: Readonly<Record<string, string>> = { marginPct: 'marginKnown' };
+export const GUARDED_FACTS: Readonly<Record<string, string>> = {
+  marginPct: 'marginKnown',
+  amountNpr: 'amountKnown',
+};
 
 /** Copied from apps/api/src/modules/approvals/conditions.ts:19. */
 const DECIMAL_TEXT = /^-?\d+(\.\d+)?$/;

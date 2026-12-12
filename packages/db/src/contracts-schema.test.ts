@@ -24,7 +24,10 @@ import {
 } from './schema/contracts.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
-const SQL_TEXT = readFileSync(new URL('../migrations/0925_contracts.sql', import.meta.url), 'utf8');
+const SQL_TEXT = [
+  readFileSync(new URL('../migrations/0925_contracts.sql', import.meta.url), 'utf8'),
+  readFileSync(new URL('../migrations/0960_contract_version_route.sql', import.meta.url), 'utf8'),
+].join('\n');
 
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
 
@@ -86,6 +89,9 @@ function parseSql(text: string): Map<string, Shape> {
       const column = /^\s*"(\w+)" /.exec(line);
       if (column) shape.columns.push(column[1] ?? '');
     }
+  }
+  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD COLUMN IF NOT EXISTS "(\w+)"/g)) {
+    shapeOf(m[1] ?? '').columns.push(m[2] ?? '');
   }
   for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD CONSTRAINT "(\w+)" (.*);/g)) {
     if (SQL_ONLY.includes(m[2] ?? '')) continue;

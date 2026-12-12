@@ -243,7 +243,7 @@ export function renderInvoiceHtml(
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${documentCsp(logo)}">
 <title>${title} ${text(view.number)}${copy ? ` - ${copy}` : ''}</title>
-<style>${CSS}</style>
+<style>${CSS}${view.timeAnnex?.length ? '\n  .annex { break-before: page; }\n' : ''}</style>
 </head>
 <body>
   <header class="head">
@@ -296,7 +296,12 @@ export function renderInvoiceHtml(
 
   <footer class="foot">
     ${footer.join('\n    ')}
-  </footer>
+  </footer>${
+    view.timeAnnex?.length
+      ? `
+  <section class="annex"><h2>Time annex</h2><table class="items"><thead><tr><th>Date</th><th>Person</th><th class="num">Hours</th><th>Description</th></tr></thead><tbody>${view.timeAnnex.map((row) => `<tr><td>${dateCell(row.workDate, null, dateFormat)}</td><td>${text(row.personName)}</td><td class="num">${text(row.hours)}</td><td class="desc">${text(row.description ?? '')}</td></tr>`).join('')}</tbody></table></section>`
+      : ''
+  }
 </body>
 </html>
 `;

@@ -97,6 +97,7 @@ import {
   pricingWithAllowedCosts,
   versionVisibleTo,
 } from './cost-visibility';
+import { assertCatalogItems } from './line-from-item';
 import { DraftingCaller } from './drafting.caller';
 import {
   toQuotationDetail,
@@ -219,6 +220,7 @@ function contentOf(v: QuotationVersionDto): Record<string, unknown> {
     termsAndConditions: v.termsAndConditions,
     deliveryTimeline: v.deliveryTimeline,
     billingMode: v.billingMode,
+    recurrence: v.recurrence ?? null,
     paymentTermId: v.paymentTermId,
     nonStandardTerms: v.nonStandardTerms,
     nonStandardTermsNote: v.nonStandardTermsNote,
@@ -368,6 +370,7 @@ export class DraftingService {
     if (body.paymentTermId !== undefined) {
       await this.assertPaymentTerm(tx, scope.tenantId, body.paymentTermId);
     }
+    await assertCatalogItems(tx, scope, body.lines, new Set());
     if (body.attachmentDocumentIds !== undefined && body.attachmentDocumentIds.length > 0) {
       // Refused rather than silently dropped until attachments are stored.
       throw badRequest('attachmentDocumentIds are not supported yet');
@@ -438,6 +441,7 @@ export class DraftingService {
         termsAndConditions: body.termsAndConditions ?? null,
         deliveryTimeline: body.deliveryTimeline ?? null,
         billingMode: body.billingMode ?? 'schedule',
+        recurrence: body.recurrence ?? null,
         paymentTermId: body.paymentTermId ?? null,
         paymentSchedule: body.paymentSchedule ?? [],
         discountMode: body.discount?.mode ?? null,
@@ -929,6 +933,13 @@ export class DraftingService {
     if (typeof patch.paymentTermId === 'string') {
       await this.assertPaymentTerm(tx, scope.tenantId, patch.paymentTermId);
     }
+    // A saved line may keep its retired item, but a draft may not newly name one.
+    await assertCatalogItems(
+      tx,
+      scope,
+      content.lines,
+      new Set(saved.lines.flatMap((line) => (line.catalogItemId ? [line.catalogItemId] : []))),
+    );
     if (typeof patch.templateId === 'string') {
       await assertQuotationTemplateUsable(tx, scope, patch.templateId);
     }
@@ -996,6 +1007,7 @@ export class DraftingService {
       termsAndConditions: content.termsAndConditions ?? null,
       deliveryTimeline: content.deliveryTimeline ?? null,
       billingMode: content.billingMode ?? 'schedule',
+      recurrence: content.billingMode === 'recurring' ? (content.recurrence ?? null) : null,
       paymentTermId: content.paymentTermId ?? null,
       paymentSchedule: content.paymentSchedule ?? [],
       discountMode: content.discount?.mode ?? null,

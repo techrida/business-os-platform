@@ -1,13 +1,13 @@
 'use client';
 
-// How a quotation (and the order it becomes) is billed (P7 C22). The builder offers a fixed schedule or time and
-// materials; "Recurring" comes with C21. The labels live in @/lib/billing-mode-label.
+// How a quotation (and the order it becomes) is billed (P7 C22, C21). The builder offers a fixed schedule, time and
+// materials or recurring billing. The labels live in @/lib/billing-mode-label.
 import { Field, Select } from '@/components/ui/field';
 import { BILLING_MODE_LABEL } from '@/lib/billing-mode-label';
 
-export type BuilderBillingMode = 'schedule' | 'time_material';
+export type BuilderBillingMode = 'schedule' | 'time_material' | 'recurring';
 
-const OFFERED: readonly BuilderBillingMode[] = ['schedule', 'time_material'];
+const OFFERED: readonly BuilderBillingMode[] = ['schedule', 'time_material', 'recurring'];
 
 export function BillingModeSelect({
   value,

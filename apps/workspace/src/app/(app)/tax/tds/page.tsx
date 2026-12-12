@@ -96,6 +96,7 @@ export default async function TdsRegistersPage({
   return hub(
     <>
       <TabNav
+        sticky={false}
         label="Register"
         items={[
           { href: tabHref('deducted'), label: TITLE.deducted },

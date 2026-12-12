@@ -112,9 +112,9 @@ test.describe('persona sign-in and sign-out', () => {
               name: /^(Welcome back|Good (morning|afternoon|evening)(, .+)?)$/,
             }),
           ).toBeVisible();
-          // The header shows the roles that came from the token.
-          const header = page.getByRole('banner');
-          await expect(header).toContainText(new RegExp(who.role.replace(/[_-]/g, ' '), 'i'));
+          // The sidebar account card shows the roles that came from the token.
+          const sidebar = page.locator('#app-sidebar');
+          await expect(sidebar).toContainText(new RegExp(who.role.replace(/[_-]/g, ' '), 'i'));
         } else {
           // A valid session, but not for this app: `/` sends customers and vendors away.
           await expect(page).toHaveURL(`${appOrigin}/staff-only`);
@@ -179,12 +179,17 @@ test.describe('dev persona switcher', () => {
   test('lists active accounts with POST buttons and never shows a password', async ({ page }) => {
     await page.goto('/dev/personas');
     await expect(page.locator('[data-marker="BOS_DEV_PERSONA_SWITCHER"]')).toBeVisible();
+    const portal = process.env.PORTAL_E2E_BASE_URL ?? 'https://portal.localhost';
     for (const who of personas) {
-      const entry = page.getByRole('button', { name: who.label, exact: true });
-      await expect(entry).toBeVisible();
-      const form = entry.locator('..');
+      // Display names can be edited after seeding. Identify the account by its login.
+      const form = page.locator('form').filter({
+        has: page.getByText(who.preferredLoginName, { exact: true }),
+      });
+      await expect(form.getByRole('button', { name: /\S/ })).toBeVisible();
       await expect(form).toHaveAttribute('method', 'post');
-      await expect(form).toHaveAttribute('action', '/dev/api/accounts');
+      const action =
+        who.orgKind === 'staff' ? '/dev/api/accounts' : new URL('/dev/api/accounts', portal).href;
+      await expect(form).toHaveAttribute('action', action);
     }
     const html = await page.content();
     for (const who of personas) expect(html).not.toContain(who.password);

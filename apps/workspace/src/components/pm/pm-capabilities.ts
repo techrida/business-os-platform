@@ -46,6 +46,7 @@ export function pmCapabilities(grants: Grants, caller: PmCaller): PmCapabilities
     canWriteWorkItems: reaches('pm.work_item.write'),
     canProgressWorkItems: reaches('pm.work_item.progress'),
     canMoveWorkItems: canMoveWorkItems(grants, onProject),
+    canAssignOnCreate: reaches('pm.work_item.assign'),
     canAssignWorkItems: who.isProjectManager && reaches('pm.work_item.assign'),
     canWriteViews: reaches('pm.view.write'),
     canWriteMilestones: reaches('project.milestone.write'),

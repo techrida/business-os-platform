@@ -36,9 +36,8 @@ export function PmCreateWorkItemDialog({ data, onClose, onCreated, onConflict }:
   const [targetDate, setTargetDate] = useState('');
   const [labelIds, setLabelIds] = useState<string[]>([]);
   const [assigneeUserIds, setAssignees] = useState<string[]>([]);
-  const canCreate =
-    capabilities.projectEditable && capabilities.isProjectManager && capabilities.canWriteWorkItems;
-  const assignReason = !capabilities.canAssignWorkItems
+  const canCreate = capabilities.projectEditable && capabilities.canWriteWorkItems;
+  const assignReason = !capabilities.canAssignOnCreate
     ? 'You need permission to assign work items.'
     : assigneeUserIds.length >= 20
       ? 'A work item can have up to 20 assignees.'

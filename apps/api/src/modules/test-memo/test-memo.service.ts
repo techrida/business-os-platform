@@ -503,7 +503,7 @@ export class TestMemoService implements OnModuleInit {
     const departmentId = owner?.departmentId ?? null;
     const departmentName = departmentId === null ? null : (owner?.name ?? null);
     const base = { departmentId, departmentName };
-    const planFor = (sod: readonly string[]) =>
+    const planFor = (sod: readonly string[], mandatoryExclusions: readonly string[] = []) =>
       this.approvals.planOf(
         scope,
         MEMO_APPROVER_DOCUMENT_TYPE,
@@ -511,6 +511,7 @@ export class TestMemoService implements OnModuleInit {
         sod,
         q,
         MEMO_APPROVER_BUILT_IN,
+        mandatoryExclusions,
       );
     let step = (await planFor(sodUserIds)).steps.at(-1);
     // A head without approval rights (a seeded operations or sales head, say) counts as no head: the step falls back
@@ -520,7 +521,7 @@ export class TestMemoService implements OnModuleInit {
       const head = step.userId;
       if (!(await this.approverIds(scope, [head])).has(head)) {
         headCannotApprove = true;
-        step = (await planFor([...sodUserIds, head])).steps.at(-1);
+        step = (await planFor(sodUserIds, [head])).steps.at(-1);
       }
     }
     const basis: MemoApproverRule['basis'] =

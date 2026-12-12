@@ -152,6 +152,19 @@ export class AdminWorkflowsController {
     const b = parseOr400(PublishWorkflowVersionBodySchema, body ?? {});
     return this.admin.publish(key, v, this.livePublisher, b);
   }
+
+  /**
+   * 201 with the new draft: a copy of version `v`'s spec as the next version number. Publishing it still needs a
+   * second person (POST :key/versions/:v/publish).
+   */
+  @Post(':key/versions/:v/restore')
+  @Can('approvals.definitions.write')
+  restore(
+    @Param('key') key: string,
+    @Param('v', ParseIntPipe) v: number,
+  ): Promise<WorkflowVersionDto> {
+    return this.admin.restoreVersion(key, v);
+  }
 }
 
 @Controller('v1/admin/approval-groups')
