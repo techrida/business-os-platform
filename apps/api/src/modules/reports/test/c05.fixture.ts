@@ -10,6 +10,7 @@ import { sql } from 'drizzle-orm';
 import type { Principal } from '../../../platform/authz/principal';
 import type { Db, DbTransaction } from '../../../platform/db/db.module';
 import { systemActor, withTx } from '../../../platform/db/tx';
+import { AuditService } from '../../../platform/audit/audit.service';
 import { ReportsModule } from '../reports.module';
 import { ReportsService } from '../reports.service';
 
@@ -36,7 +37,7 @@ export async function reportsFixture(db: Db, pool: Parameters<typeof createTenan
     grants: new Map(),
   };
   const caller = { current: () => ({ scope, principal, actor: systemActor('reports-test') }) };
-  const service = new ReportsService(db, caller);
+  const service = new ReportsService(db, caller, new AuditService(db));
   new ReportsModule(service).onModuleInit();
   const as = (role: RoleKey) => {
     principal.grants = new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role])) as Map<

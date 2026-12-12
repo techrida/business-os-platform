@@ -1,5 +1,5 @@
 // Drizzle views for migration 0855 (unit C03). Read only; the SQL is the source of truth (report-views-schema.test.ts).
-import { char, date, integer, numeric, text, uuid } from 'drizzle-orm/pg-core';
+import { char, date, integer, numeric, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 import { LEAD_SOURCES, OPPORTUNITY_STAGES } from './crm.js';
 import { appSchema } from './platform.js';
@@ -36,5 +36,23 @@ export const rptQuotations = appSchema
     issueDate: date('issue_date', { mode: 'string' }).notNull(),
     validUntil: date('valid_until', { mode: 'string' }).notNull(),
     daysToExpiry: integer('days_to_expiry').notNull(),
+  })
+  .existing();
+
+// Migration 0915 (unit C04). Read only; the SQL is the source of truth (report-view-approval-aging-schema.test.ts).
+export const rptApprovalAging = appSchema
+  .view('rpt_approval_aging', {
+    tenantId: uuid('tenant_id').notNull(),
+    organizationId: uuid('organization_id').notNull(),
+    requestId: uuid('request_id').notNull(),
+    documentType: text('document_type').notNull(),
+    documentNumber: text('document_number').notNull(),
+    currentSeq: integer('current_seq').notNull(),
+    targetKind: text('target_kind', { enum: ['user', 'group', 'role'] }).notNull(),
+    target: text('target').notNull(),
+    requesterUserId: uuid('requester_user_id').notNull(),
+    waitingSince: timestamp('waiting_since', { withTimezone: true }).notNull(),
+    hoursWaiting: numeric('hours_waiting', { precision: 10, scale: 2 }).notNull(),
+    amountNpr: numeric('amount_npr', { precision: 18, scale: 2 }),
   })
   .existing();
