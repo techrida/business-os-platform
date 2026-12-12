@@ -29,5 +29,8 @@ export interface EventChoice {
 
 /** Every event type a webhook may subscribe to, A to Z, with its one-line description. */
 export function eventChoices(): EventChoice[] {
-  throw new Error('not implemented');
+  return DOMAIN_EVENT_TYPES.filter(isSubscribableEventType).map((type) => ({
+    type,
+    description: domainEvent(type).description,
+  }));
 }

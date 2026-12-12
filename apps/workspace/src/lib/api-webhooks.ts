@@ -73,7 +73,7 @@ export interface WebhookDeliveryQuery {
 }
 
 export async function listWebhooks(session: Session): Promise<WebhookSubscriptionDto[]> {
-  throw new Error('not implemented');
+  return (await call(session, '/v1/webhooks', WebhookListSchema)).items;
 }
 
 export async function createWebhook(
@@ -81,7 +81,12 @@ export async function createWebhook(
   body: CreateWebhookBody,
   idempotencyKey: string,
 ): Promise<WebhookCreatedDto> {
-  throw new Error('not implemented');
+  return call(
+    session,
+    '/v1/webhooks',
+    WebhookCreatedSchema,
+    jsonInit('POST', body, idempotencyKey),
+  );
 }
 
 export async function updateWebhook(
@@ -90,7 +95,12 @@ export async function updateWebhook(
   body: UpdateWebhookBody,
   idempotencyKey: string,
 ): Promise<WebhookSubscriptionDto> {
-  throw new Error('not implemented');
+  return call(
+    session,
+    '/v1/webhooks/' + seg(id),
+    WebhookSubscriptionSchema,
+    jsonInit('PATCH', body, idempotencyKey),
+  );
 }
 
 export async function deleteWebhook(
@@ -98,11 +108,16 @@ export async function deleteWebhook(
   id: string,
   idempotencyKey: string,
 ): Promise<void> {
-  throw new Error('not implemented');
+  await call(session, '/v1/webhooks/' + seg(id), z.undefined(), {
+    method: 'DELETE',
+    headers: { 'idempotency-key': idempotencyKey },
+  });
 }
 
 export async function sendWebhookTest(session: Session, id: string): Promise<WebhookTestResultDto> {
-  throw new Error('not implemented');
+  return call(session, '/v1/webhooks/' + seg(id) + '/test', WebhookTestResultSchema, {
+    method: 'POST',
+  });
 }
 
 export async function listWebhookDeliveries(
@@ -110,7 +125,15 @@ export async function listWebhookDeliveries(
   id: string,
   query: WebhookDeliveryQuery,
 ): Promise<{ items: WebhookDeliveryDto[]; total: number }> {
-  throw new Error('not implemented');
+  return call(
+    session,
+    listQuery('/v1/webhooks/' + seg(id) + '/deliveries', {
+      limit: query.limit,
+      offset: query.offset,
+      status: query.status,
+    }),
+    WebhookDeliveryPageSchema,
+  );
 }
 
 export async function replayWebhookDelivery(
@@ -118,5 +141,10 @@ export async function replayWebhookDelivery(
   deliveryId: string,
   idempotencyKey: string,
 ): Promise<WebhookDeliveryDto> {
-  throw new Error('not implemented');
+  return call(
+    session,
+    '/v1/webhooks/deliveries/' + seg(deliveryId) + '/replay',
+    WebhookDeliverySchema,
+    { method: 'POST', headers: { 'idempotency-key': idempotencyKey } },
+  );
 }
