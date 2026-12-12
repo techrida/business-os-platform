@@ -3,7 +3,9 @@
 import type { Currency } from '@bos/contracts';
 import { useState } from 'react';
 
+import { ItemPicker, type ItemPickerOption } from '@/components/supply/item-picker';
 import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
 import { Field, Textarea } from '@/components/ui/field';
 import { DecimalInput, MoneyInput, QuantityInput } from '@/components/ui/number-input';
@@ -264,7 +266,13 @@ export interface AmendLine {
   unitPrice: string;
   /** Received so far; null when the progress could not be read. */
   received: string | null;
+  /** Waiting in draft receipts; null when the progress could not be read. */
+  pending: string | null;
   cancelledQuantity: string;
+  kind: 'goods' | 'service';
+  /** S25: the line's catalogue item, or null for a free-text line. */
+  itemId: string | null;
+  itemCode: string | null;
 }
 
 function AmendFields({
@@ -291,8 +299,57 @@ function AmendFields({
   );
   const [terms, setTerms] = useState(String(paymentTermsDays));
   const [reason, setReason] = useState('');
+  // S25: the item each line would carry, and the label its picker shows.
+  const [items, setItems] = useState<Record<string, { id: string | null; label: string }>>(() =>
+    Object.fromEntries(
+      lines.map((l) => [l.id, { id: l.itemId, label: l.itemCode ?? '' }] as const),
+    ),
+  );
+  // The item each line showed when this dialog opened. The form posts an item for a line only when the
+  // selection differs from it, so an untouched line (or one changed back) leaves the server's item alone.
+  const [original] = useState<Record<string, { id: string | null; label: string }>>(() =>
+    Object.fromEntries(
+      lines.map((l) => [l.id, { id: l.itemId, label: l.itemCode ?? '' }] as const),
+    ),
+  );
+  // A linked line keeps its picker closed until Change, so Remove is its own deliberate control.
+  const [picking, setPicking] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(lines.map((l) => [l.id, l.itemId === null])),
+  );
+  // Only a real choice from the picker is an item change; the picker's null answer while searching is not.
+  const pickItem = (id: string, itemId: string, item: ItemPickerOption): void =>
+    setItems((s) => ({
+      ...s,
+      [id]: { id: itemId, label: `${item.code} ${item.name}` },
+    }));
+  const removeItem = (id: string): void => {
+    setItems((s) => ({ ...s, [id]: { id: null, label: '' } }));
+    setPicking((s) => ({ ...s, [id]: true }));
+  };
+  const cancelItem = (id: string): void => {
+    const start = original[id];
+    setItems((s) => ({
+      ...s,
+      [id]: { id: start?.id ?? null, label: start?.label ?? '' },
+    }));
+    setPicking((s) => ({ ...s, [id]: (start?.id ?? null) === null }));
+  };
   const set = (id: string, field: 'quantity' | 'unitPrice', value: string): void =>
     setValues((v) => ({ ...v, [id]: { quantity: '', unitPrice: '', ...v[id], [field]: value } }));
+  // The item may change only while both kinds of progress are known and neither has started. Unread
+  // progress is not zero, so it leaves the item closed rather than guessing.
+  const canChangeItem = (line: AmendLine): boolean =>
+    line.received !== null &&
+    line.pending !== null &&
+    Number(line.received) === 0 &&
+    Number(line.pending) === 0;
+  const mayCancelItem = (id: string): boolean =>
+    (items[id]?.id ?? null) !== null || (original[id]?.id ?? null) !== null;
+  // Says which kind of lock this line is under, so unread progress is never mistaken for a receipt.
+  const itemNote = (line: AmendLine): string =>
+    line.received !== null && line.pending !== null
+      ? `Item ${line.itemCode ?? 'not linked'}. It cannot change after a receipt.`
+      : `Item ${line.itemCode ?? 'not linked'} stays as it is: receipt progress could not be read.`;
 
   return (
     <>
@@ -336,6 +393,51 @@ function AmendFields({
                 />
               )}
             </Field>
+            {canChangeItem(l) ? (
+              <div>
+                {(items[l.id]?.id ?? null) !== null ? (
+                  <p className={styles.note}>Linked item: {items[l.id]?.label}</p>
+                ) : null}
+                {picking[l.id] ? (
+                  <>
+                    <ItemPicker
+                      name={`itemPick:${l.id}`}
+                      value={items[l.id]?.id ?? null}
+                      onChange={(itemId, item) => {
+                        if (itemId !== null && item !== null) pickItem(l.id, itemId, item);
+                      }}
+                      {...(l.kind === 'service' ? {} : { only: 'purchased' as const })}
+                      label="Item"
+                    />
+                    {mayCancelItem(l.id) ? (
+                      <Button variant="secondary" size="small" onClick={() => cancelItem(l.id)}>
+                        Cancel item change
+                      </Button>
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    <Button
+                      variant="secondary"
+                      size="small"
+                      onClick={() => setPicking((s) => ({ ...s, [l.id]: true }))}
+                    >
+                      Change item
+                    </Button>
+                    <Button variant="secondary" size="small" onClick={() => removeItem(l.id)}>
+                      Remove item
+                    </Button>
+                  </>
+                )}
+                {/* S25: posts only a real change. An untouched selection (or one changed back) leaves the
+                    current item alone, so a link another buyer added meanwhile survives a price-only edit. */}
+                {(items[l.id]?.id ?? null) !== (original[l.id]?.id ?? null) ? (
+                  <input type="hidden" name={`item:${l.id}`} value={items[l.id]?.id ?? ''} />
+                ) : null}
+              </div>
+            ) : (
+              <p className={styles.note}>{itemNote(l)}</p>
+            )}
           </div>
         </fieldset>
       ))}
@@ -401,7 +503,7 @@ export function AmendDialog({
       size="large"
       triggerLabel="Amend order"
       title={`Amend ${common.number}`}
-      intro="Change a quantity, a price, the payment terms or the terms and conditions. If the total goes up or either kind of terms changes, the order waits for approval and keeps its current version until then. Any other change becomes the next version straight away."
+      intro="Change a quantity, a price, an item, the payment terms or the terms and conditions. If the total goes up or either kind of terms changes, the order waits for approval and keeps its current version until then. Any other change becomes the next version straight away."
       action={amendAction}
       idempotencyKey={common.idempotencyKey}
       recordField="purchaseOrderId"

@@ -66,7 +66,52 @@ describe('parseAmend', () => {
     expect(r.ok).toBe(false);
     if (!r.ok)
       expect(r.errors['lines']).toMatch(
-        /change a quantity, a price, the payment terms or the terms and conditions/i,
+        /change a quantity, a price, an item, the payment terms or the terms and conditions/i,
+      );
+  });
+
+  it('sends an item change and a cleared item, and keeps an untouched one', () => {
+    const changed = parseAmend(
+      {
+        reason: 'r',
+        paymentTermsDays: '30',
+        lines: { [A]: { quantity: '1', unitPrice: '10.00', itemId: 'i-1' } },
+      },
+      [{ id: A, orderedQuantity: '1.0000', unitPrice: '10.00', itemId: null }],
+      30,
+    );
+    expect(changed).toEqual({
+      ok: true,
+      body: { reason: 'r', lines: [{ poLineId: A, itemId: 'i-1' }] },
+    });
+
+    const cleared = parseAmend(
+      {
+        reason: 'r',
+        paymentTermsDays: '30',
+        lines: { [A]: { quantity: '1', unitPrice: '10.00', itemId: '' } },
+      },
+      [{ id: A, orderedQuantity: '1.0000', unitPrice: '10.00', itemId: 'i-1' }],
+      30,
+    );
+    expect(cleared.ok && cleared.body.lines).toEqual([{ poLineId: A, itemId: null }]);
+
+    // The form sends `item:<id>` only while the line may still change; a kept item is not a change.
+    const untouched = parseAmend(
+      {
+        ...same,
+        lines: {
+          [A]: { quantity: '10', unitPrice: '1000', itemId: '' },
+          [B]: { quantity: '5.0000', unitPrice: '250.5', itemId: '' },
+        },
+      },
+      current,
+      30,
+    );
+    expect(untouched.ok).toBe(false);
+    if (!untouched.ok)
+      expect(untouched.errors['lines']).toBe(
+        'Change a quantity, a price, an item, the payment terms or the terms and conditions.',
       );
   });
 
