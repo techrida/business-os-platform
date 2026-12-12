@@ -31,8 +31,7 @@ vi.mock('@/lib/api-receivables', async (importOriginal) => ({
 const { GET } = await import('./route');
 
 const CUSTOMER = '11111111-1111-4111-8111-111111111111';
-const url = (query: string) =>
-  `https://app.localhost/receivables/statements/download?${query}`;
+const url = (query: string) => `https://app.localhost/receivables/statements/download?${query}`;
 const good = `customer=${CUSTOMER}&from=2026-10-01&to=2026-12-31`;
 
 beforeEach(() => {
@@ -60,11 +59,10 @@ it('answers the PDF as an attachment', async () => {
     'attachment; filename="statement-2026-10-01-2026-12-31.pdf"',
   );
   expect(response.headers.get('cache-control')).toBe('no-store');
-  expect(api.getCustomerStatementPdf).toHaveBeenCalledWith(
-    expect.anything(),
-    CUSTOMER,
-    { from: '2026-10-01', to: '2026-12-31' },
-  );
+  expect(api.getCustomerStatementPdf).toHaveBeenCalledWith(expect.anything(), CUSTOMER, {
+    from: '2026-10-01',
+    to: '2026-12-31',
+  });
 });
 
 it('refuses a missing customer, a bad period and a caller without ar.read in plain text', async () => {

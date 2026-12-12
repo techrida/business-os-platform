@@ -34,6 +34,7 @@ import { PAYMENT_INTAKE_OWNER_TYPE } from '../../payments/payment-owner.policy';
 import { PaymentsService } from '../../payments/payments.service';
 import { GotenbergError } from '../../quotations/render/gotenberg.client';
 import { AllocationsService } from '../allocations.service';
+import type { StatementPdf } from './statement-pdf';
 import { StatementService } from './statement.service';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 
@@ -49,7 +50,8 @@ let payments: PaymentsService;
 let allocations: AllocationsService;
 let service: StatementService;
 let audit: AuditService;
-let pdf: { htmlToPdf: ReturnType<typeof vi.fn> };
+let htmlToPdf: ReturnType<typeof vi.fn>;
+let pdf: StatementPdf;
 const ledger = new LedgerService();
 const system = systemActor('statement-test');
 const authz = { assert: () => undefined } as unknown as AuthzService;
@@ -278,7 +280,7 @@ function portal(w: World, partyId: string): Principal {
     departmentId: null,
     status: 'active',
     grants,
-  } as Principal;
+  };
 }
 
 const read = (w: World, from: string, to: string) =>
@@ -317,12 +319,13 @@ beforeAll(async () => {
     () => NOW,
   );
   allocations = new AllocationsService(db, authz, audit, ledger);
-  pdf = { htmlToPdf: vi.fn(async (html: string) => Buffer.from(`%PDF-1.4\n${html.length}`)) };
+  htmlToPdf = vi.fn((html: string) => Promise.resolve(Buffer.from(`%PDF-1.4\n${html.length}`)));
+  pdf = { htmlToPdf: htmlToPdf as unknown as StatementPdf['htmlToPdf'] };
   service = new StatementService(db, authz, audit, pdf, () => NOW);
 }, 180_000);
 
 beforeEach(() => {
-  pdf.htmlToPdf.mockClear();
+  htmlToPdf.mockClear();
 });
 
 afterAll(async () => {
@@ -431,8 +434,8 @@ describe('statement of account', () => {
 
     const buffer = await service.staffPdf(w.scope, w.recorder, w.customer, q);
     expect(buffer.subarray(0, 4).toString()).toBe('%PDF');
-    expect(pdf.htmlToPdf).toHaveBeenCalledTimes(1);
-    const html = pdf.htmlToPdf.mock.calls[0]?.[0] as string;
+    expect(htmlToPdf).toHaveBeenCalledTimes(1);
+    const html = htmlToPdf.mock.calls[0]?.[0] as string;
     expect(html).toContain('Statement of account');
 
     const rows = await audit.list(w.scope, {
@@ -464,11 +467,11 @@ describe('statement of account', () => {
 
     const portalBuffer = await service.portalPdf(caller, w.recorder, q);
     expect(portalBuffer.subarray(0, 4).toString()).toBe('%PDF');
-    const portalHtml = pdf.htmlToPdf.mock.calls.at(-1)?.[0] as string;
+    const portalHtml = htmlToPdf.mock.calls.at(-1)?.[0] as string;
 
-    pdf.htmlToPdf.mockClear();
+    htmlToPdf.mockClear();
     await service.staffPdf(w.scope, w.recorder, w.customer, q);
-    const staffHtml = pdf.htmlToPdf.mock.calls.at(-1)?.[0] as string;
+    const staffHtml = htmlToPdf.mock.calls.at(-1)?.[0] as string;
     expect(portalHtml).toBe(staffHtml);
     expect(portalHtml).not.toContain('111.11');
 
@@ -479,6 +482,8 @@ describe('statement of account', () => {
     await switchOn(w, other);
     const elsewhere = { ...portal(w, w.customer), organizationId: other.organizationId };
     await expect(service.portalStatus(elsewhere, w.recorder)).resolves.toEqual({ enabled: false });
-    await expect(service.portalPdf(elsewhere, w.recorder, q)).rejects.toMatchObject({ status: 404 });
+    await expect(service.portalPdf(elsewhere, w.recorder, q)).rejects.toMatchObject({
+      status: 404,
+    });
   });
 });

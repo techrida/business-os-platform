@@ -66,7 +66,11 @@ describe('buildStatementSections', () => {
     );
     expect(sections.map((section) => section.currency)).toEqual(['NPR', 'USD']);
     expect(sections[0]?.lines.map((line) => line.balance)).toEqual(['1000.00']);
-    expect(sections[1]?.lines.map((line) => line.balance)).toEqual(['100.00', '-150.00', '-110.00']);
+    expect(sections[1]?.lines.map((line) => line.balance)).toEqual([
+      '100.00',
+      '-150.00',
+      '-110.00',
+    ]);
     expect(sections[1]?.closing).toBe('-110.00');
   });
 

@@ -19,7 +19,9 @@ const HERE = '/receivables/statements';
 function Problem({ title, message }: { title: string; message: string }) {
   return (
     <Page>
-      <Breadcrumb items={[{ label: 'Receivables', href: '/receivables/aging' }, { label: 'Statements' }]} />
+      <Breadcrumb
+        items={[{ label: 'Receivables', href: '/receivables/aging' }, { label: 'Statements' }]}
+      />
       <Alert tone="info" role="alert" title={title}>
         {message}
       </Alert>

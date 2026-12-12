@@ -13,7 +13,9 @@ vi.mock('next/navigation', () => ({ usePathname: () => pathname }));
 describe('PortalTabs', () => {
   it('Billing tabs mark the current tab', () => {
     pathname = '/payments/new';
-    const html = renderToStaticMarkup(<PortalTabs label="Billing" tabs={billingTabs({ statement: false })} />);
+    const html = renderToStaticMarkup(
+      <PortalTabs label="Billing" tabs={billingTabs({ statement: false })} />,
+    );
     expect(html).toContain('aria-label="Billing"');
     expect(html).toContain('>Invoices</a>');
     expect(html).toMatch(/aria-current="page"[^>]*>Payments<\/a>/);

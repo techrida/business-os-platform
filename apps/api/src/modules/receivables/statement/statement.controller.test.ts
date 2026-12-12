@@ -19,7 +19,11 @@ function setup() {
     current: () => ({ scope, actor }),
   } as unknown as ReceivablesCaller;
   const res = { setHeader: vi.fn() } as unknown as Response;
-  return { service, res, controller: new StatementController(service as unknown as StatementService, caller) };
+  return {
+    service,
+    res,
+    controller: new StatementController(service as unknown as StatementService, caller),
+  };
 }
 
 describe('GET /v1/receivables/customers/:id/statement.pdf', () => {

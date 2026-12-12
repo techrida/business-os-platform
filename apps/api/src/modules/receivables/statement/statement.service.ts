@@ -64,18 +64,13 @@ export class StatementService {
     const [customer] = await tx
       .select({ legalName: customers.legalName })
       .from(customers)
-      .where(
-        and(eq(customers.tenantId, scope.tenantId), eq(customers.id, input.customerPartyId)),
-      )
+      .where(and(eq(customers.tenantId, scope.tenantId), eq(customers.id, input.customerPartyId)))
       .limit(1);
     const [organization] = await tx
       .select({ legalName: organizations.legalName })
       .from(organizations)
       .where(
-        and(
-          eq(organizations.tenantId, scope.tenantId),
-          eq(organizations.id, scope.organizationId),
-        ),
+        and(eq(organizations.tenantId, scope.tenantId), eq(organizations.id, scope.organizationId)),
       )
       .limit(1);
 
@@ -135,7 +130,9 @@ export class StatementService {
           eq(payments.customerPartyId, input.customerPartyId),
         ),
       );
-    const reversed = new Map(paymentRows.map((payment) => [reversalSourceId(payment.id), payment.number]));
+    const reversed = new Map(
+      paymentRows.map((payment) => [reversalSourceId(payment.id), payment.number]),
+    );
 
     const items: StatementItem[] = rows.map((row) => ({
       currency: row.currency,
@@ -251,10 +248,7 @@ export class StatementService {
       .select({ isDefault: organizations.isDefault })
       .from(organizations)
       .where(
-        and(
-          eq(organizations.tenantId, scope.tenantId),
-          eq(organizations.id, scope.organizationId),
-        ),
+        and(eq(organizations.tenantId, scope.tenantId), eq(organizations.id, scope.organizationId)),
       )
       .limit(1);
     if (organization?.isDefault !== true) return false;
@@ -286,7 +280,7 @@ function receivableSource(sourceType: string): StatementItem['sourceType'] {
 /** The document number a statement line prints: the invoice's, the payment's, or the reversed payment's. */
 function numberOf(
   row: {
-    sourceType: StatementItem['sourceType'];
+    sourceType: string;
     direction: StatementItem['direction'];
     sourceId: string;
     invoiceNumber: string | null;
@@ -295,7 +289,5 @@ function numberOf(
   reversed: ReadonlyMap<string, string | null>,
 ): string | null {
   if (row.sourceType !== 'payment') return row.invoiceNumber;
-  return row.direction === 'credit'
-    ? row.paymentNumber
-    : (reversed.get(row.sourceId) ?? null);
+  return row.direction === 'credit' ? row.paymentNumber : (reversed.get(row.sourceId) ?? null);
 }

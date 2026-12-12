@@ -4,11 +4,7 @@ import type { Currency } from '@bos/contracts';
 import { Dec } from '@bos/locale';
 
 export type StatementLineKind =
-  | 'invoice'
-  | 'debit_note'
-  | 'credit_note'
-  | 'payment'
-  | 'payment_reversed';
+  'invoice' | 'debit_note' | 'credit_note' | 'payment' | 'payment_reversed';
 
 export interface StatementItem {
   currency: Currency;
@@ -66,7 +62,11 @@ export function buildStatementSections(
 }
 
 /** One currency's opening balance, its lines with a running balance, and its closing balance. */
-function sectionOf(currency: Currency, items: readonly StatementItem[], from: string): StatementSection {
+function sectionOf(
+  currency: Currency,
+  items: readonly StatementItem[],
+  from: string,
+): StatementSection {
   let balance = new Dec(0);
   for (const entry of items) {
     if (entry.documentDate < from) balance = signed(balance, entry);

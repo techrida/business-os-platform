@@ -1,18 +1,15 @@
 // HTTP routes of the portal statement (P7 C26): whether the caller's company offers it, and the PDF of the caller's
 // own party. The route carries no customer id (AC-4): the service always uses caller.partyId.
-import { COMMERCIAL_ERROR_CODES, type PortalStatementStatus, StatementQuerySchema } from '@bos/contracts';
 import {
-  BadRequestException,
-  Controller,
-  Get,
-  Query,
-  Res,
-  StreamableFile,
-} from '@nestjs/common';
+  COMMERCIAL_ERROR_CODES,
+  type PortalStatementStatus,
+  StatementQuerySchema,
+} from '@bos/contracts';
+import { BadRequestException, Controller, Get, Query, Res, StreamableFile } from '@nestjs/common';
 import type { Response } from 'express';
 
 import { Can } from '../../../platform/authz/decorators';
-import { PortalCaller, PortalTxActor } from '../portal/portal.caller';
+import { PortalCaller, PortalTxActor } from '../../portal/portal.caller';
 import { StatementService } from './statement.service';
 
 @Controller('v1/portal')

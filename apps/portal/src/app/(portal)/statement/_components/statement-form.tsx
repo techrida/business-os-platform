@@ -20,8 +20,7 @@ export function StatementForm({ today }: { today: string }): React.JSX.Element {
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
   const [busy, setBusy] = useState(false);
-  const invalid =
-    from === '' || to === '' || !StatementQuerySchema.safeParse({ from, to }).success;
+  const invalid = from === '' || to === '' || !StatementQuerySchema.safeParse({ from, to }).success;
 
   const download = async () => {
     if (busy) return;
@@ -43,7 +42,13 @@ export function StatementForm({ today }: { today: string }): React.JSX.Element {
       <div className={styles.row}>
         <Field label="From">
           {(control) => (
-            <DatePicker {...control} name="from" max={to || today} value={from} onChange={setFrom} />
+            <DatePicker
+              {...control}
+              name="from"
+              max={to || today}
+              value={from}
+              onChange={setFrom}
+            />
           )}
         </Field>
         <Field label="To">

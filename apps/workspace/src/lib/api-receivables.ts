@@ -302,12 +302,16 @@ export async function getCustomerStatementPdf(
   customerId: string,
   period: StatementQuery,
 ): Promise<Uint8Array> {
-  const path = withQuery(`/v1/receivables/customers/${encodeURIComponent(customerId)}/statement.pdf`, {
-    from: period.from,
-    to: period.to,
-  });
+  const path = withQuery(
+    `/v1/receivables/customers/${encodeURIComponent(customerId)}/statement.pdf`,
+    {
+      from: period.from,
+      to: period.to,
+    },
+  );
   const res = await apiFetch(session, path);
-  if (!res.ok) throw new ApiError(res.status, `GET ${path} failed with ${res.status}`, await readBody(res));
+  if (!res.ok)
+    throw new ApiError(res.status, `GET ${path} failed with ${res.status}`, await readBody(res));
   return new Uint8Array(await res.arrayBuffer());
 }
 

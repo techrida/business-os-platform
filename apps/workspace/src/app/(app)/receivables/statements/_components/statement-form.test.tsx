@@ -49,14 +49,12 @@ it('asks for a customer before it offers the download', async () => {
 });
 
 it('links the download to the chosen customer and period', async () => {
-  const fetchMock = vi
-    .fn()
-    .mockResolvedValue(
-      new Response(new Uint8Array([37, 80, 68, 70]), {
-        status: 200,
-        headers: { 'content-type': 'application/pdf' },
-      }),
-    );
+  const fetchMock = vi.fn().mockResolvedValue(
+    new Response(new Uint8Array([37, 80, 68, 70]), {
+      status: 200,
+      headers: { 'content-type': 'application/pdf' },
+    }),
+  );
   vi.stubGlobal('fetch', fetchMock);
   mounted = await mountForm(
     <StatementForm customerOptions={OPTIONS} customer={CUSTOMER} today="2026-12-05" />,
@@ -71,5 +69,7 @@ it('links the download to the chosen customer and period', async () => {
   mounted = await mountForm(
     <StatementForm customerOptions={null} customer="" today="2026-12-05" />,
   );
-  expect(mounted.container.textContent).toContain('Customers could not be loaded. Reload the page.');
+  expect(mounted.container.textContent).toContain(
+    'Customers could not be loaded. Reload the page.',
+  );
 });

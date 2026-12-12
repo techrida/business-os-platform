@@ -27,7 +27,7 @@ export async function GET(req: Request): Promise<Response> {
     );
   try {
     const bytes = await getCustomerStatementPdf(session, customer, period.data);
-    return new Response(bytes, {
+    return new Response(bytes.buffer as ArrayBuffer, {
       headers: {
         'content-type': 'application/pdf',
         'content-disposition': `attachment; filename="statement-${period.data.from}-${period.data.to}.pdf"`,

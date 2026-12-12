@@ -27,7 +27,8 @@ export function StatementForm(props: StatementFormProps): React.JSX.Element {
   const initial = defaultStatementPeriod(props.today);
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
-  const periodValid = from !== '' && to !== '' && StatementQuerySchema.safeParse({ from, to }).success;
+  const periodValid =
+    from !== '' && to !== '' && StatementQuerySchema.safeParse({ from, to }).success;
 
   return (
     <div>
@@ -71,7 +72,10 @@ export function StatementForm(props: StatementFormProps): React.JSX.Element {
         <p role="alert">From must be on or before To, and the period at most one year.</p>
       ) : (
         <DownloadButton
-          url={'/receivables/statements/download?' + new URLSearchParams({ customer, from, to }).toString()}
+          url={
+            '/receivables/statements/download?' +
+            new URLSearchParams({ customer, from, to }).toString()
+          }
           name={`statement-${from}-${to}.pdf`}
           expectType="application/pdf"
           variant="primary"
