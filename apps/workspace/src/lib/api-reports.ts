@@ -3,9 +3,11 @@ import 'server-only';
 import {
   ReportListItemSchema,
   ReportResultSchema,
+  ReportTileDtoSchema,
   type ReportFilters,
   type ReportListItem,
   type ReportResult,
+  type ReportTileDto,
 } from '@bos/contracts';
 import { z } from 'zod';
 
@@ -26,4 +28,9 @@ export function getReport(
   filters: ReportFilters,
 ): Promise<ReportResult> {
   return call(session, listQuery(`/v1/reports/${seg(key)}`, filters), ReportResultSchema);
+}
+
+/** The executive tiles the caller may see, each with its figures (unit C05). */
+export function listReportTiles(session: Session): Promise<ReportTileDto[]> {
+  return call(session, '/v1/report-tiles', z.array(ReportTileDtoSchema));
 }

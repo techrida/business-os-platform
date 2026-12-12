@@ -1,4 +1,4 @@
-import type { ReportListItem } from '@bos/contracts';
+import type { ReportListItem, ReportTileDto } from '@bos/contracts';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
@@ -6,13 +6,15 @@ import { Alert } from '@/components/ui/alert';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Page, PageHeader } from '@/components/ui/page';
 import { failureOf } from '@/lib/api-kernel';
-import { listReports } from '@/lib/api-reports';
+import { listReportTiles, listReports } from '@/lib/api-reports';
 import { requireStaffSession } from '@/lib/bff';
 import { getGrants, hasGrant, type Grants } from '@/lib/grants';
 
+import { ExecutiveTiles } from './_components/executive-tiles';
 import { ReportCard } from './_components/report-card';
 import styles from './_components/reports.module.css';
 import { groupReports } from './_lib/model';
+import { tileCards } from './_lib/tiles';
 
 export const metadata: Metadata = { title: 'Reports · Business OS' };
 export const dynamic = 'force-dynamic';
@@ -21,18 +23,27 @@ export default async function ReportsPage() {
   const session = await requireStaffSession('/reports');
 
   let items: ReportListItem[] = [];
+  let tiles: ReportTileDto[] = [];
   let grants: Grants = new Map();
   let problem: ReturnType<typeof failureOf> | null = null;
   try {
-    [items, grants] = await Promise.all([listReports(session), getGrants(session)]);
+    [items, grants, tiles] = await Promise.all([
+      listReports(session),
+      getGrants(session),
+      // A tile failure hides the tiles, never the page.
+      listReportTiles(session).catch(() => []),
+    ]);
   } catch (err) {
     problem = failureOf(err);
   }
+
+  const cards = tileCards(tiles, items);
 
   if (problem !== null) {
     return (
       <Page>
         <PageHeader title="Reports" />
+        <ExecutiveTiles cards={cards} />
         <Alert
           tone={problem.status === 403 ? 'info' : 'error'}
           role="alert"
@@ -49,6 +60,7 @@ export default async function ReportsPage() {
   return (
     <Page>
       <PageHeader title="Reports" />
+      <ExecutiveTiles cards={cards} />
       {groups.length === 0 ? (
         <EmptyState
           title="You have no reports yet. Ask an administrator for access."

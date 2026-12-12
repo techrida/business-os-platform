@@ -1,0 +1,7 @@
+/* Executive tiles above the Reports groups (unit C05). */
+.tiles {
+  display: grid;
+  gap: var(--grid-gutter);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  margin-block-end: 24px;
+}
