@@ -26,6 +26,7 @@ const listPortalPaymentsPage = vi.fn<(...args: unknown[]) => unknown>();
 const listPortalPayments = vi.fn<(...args: unknown[]) => unknown>();
 vi.mock('@/lib/api.billing', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api.billing')>()),
+  getPortalStatementStatus: () => Promise.resolve({ enabled: false }),
   listPortalPaymentsPage: (...args: unknown[]) => listPortalPaymentsPage(...args),
   listPortalPayments: (...args: unknown[]) => listPortalPayments(...args),
 }));
