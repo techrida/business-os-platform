@@ -1,10 +1,12 @@
 {
   "e2e/p7/commercial/c02-comments.spec.ts": 60,
   "e2e/p7/commercial/c03-commercial-dashboard.spec.ts": 60,
+  "e2e/p7/commercial/c04-dashboard-sections.spec.ts": 40,
   "e2e/p7/commercial/c05-tiles-and-follow-ups.spec.ts": 40,
   "e2e/p7/commercial/c06-global-search.spec.ts": 60,
   "e2e/p7/commercial/c09-extra-approval.spec.ts": 60,
   "e2e/p7/commercial/c12-templates.spec.ts": 90,
+  "e2e/p7/commercial/c13-item-lines.spec.ts": 60,
   "e2e/p7/commercial/c15-contract.spec.ts": 20,
   "e2e/p7/commercial/c21-recurring.spec.ts": 45,
   "e2e/p7/commercial/c22-billing-rates.spec.ts": 30,

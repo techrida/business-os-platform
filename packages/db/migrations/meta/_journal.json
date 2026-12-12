@@ -1501,6 +1501,13 @@
       "breakpoints": true
     },
     {
+      "idx": 915,
+      "version": "7",
+      "when": 1783000001915,
+      "tag": "0915_report_view_approval_aging",
+      "breakpoints": true
+    },
+    {
       "idx": 920,
       "version": "7",
       "when": 1783000001920,
@@ -1540,6 +1547,13 @@
       "version": "7",
       "when": 1783000001940,
       "tag": "0940_invoice_reminders",
+      "breakpoints": true
+    },
+    {
+      "idx": 945,
+      "version": "7",
+      "when": 1783000001945,
+      "tag": "0945_quotation_lines_catalog_item_fk",
       "breakpoints": true
     },
     {

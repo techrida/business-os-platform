@@ -12,6 +12,9 @@ import { getGrants, hasGrant } from '@/lib/grants';
 import { hrefWith } from '@/lib/list-params';
 
 import styles from '../_components/reports.module.css';
+import { ApprovalAgingSection } from './_components/approval-aging-section';
+import { QuotationsExpiringSection } from './_components/quotations-expiring-section';
+import { exportHref } from './_lib/export-href';
 import { PipelineSection } from './_components/pipeline-section';
 import { QuotationsSection } from './_components/quotations-section';
 import { ReportFilters } from './_components/report-filters';
@@ -53,10 +56,13 @@ export default async function CommercialDashboardPage({
   }
 
   const raw = await searchParams;
-  const { filters, pipelineBy, quotationsBy } = parseDashboardParams(raw);
-  const [pipeline, quotations, ownerNames, currencies] = await Promise.all([
+  const { filters, pipelineBy, quotationsBy, expiringWithin } = parseDashboardParams(raw);
+  const canExport = hasGrant(grants, 'reports.export');
+  const [pipeline, quotations, approvals, expiring, ownerNames, currencies] = await Promise.all([
     settle(getReport(session, 'pipeline', { ...filters, groupBy: pipelineBy })),
     settle(getReport(session, 'quotations', { ...filters, groupBy: quotationsBy })),
+    settle(getReport(session, 'approval_aging', filters)),
+    settle(getReport(session, 'quotations_expiring', { ...filters, groupBy: expiringWithin })),
     ownerFilterNames(session, 'opportunities'),
     loadEnabledCurrencies(session),
   ]);
@@ -77,16 +83,29 @@ export default async function CommercialDashboardPage({
           currencies={currencies}
           pipelineBy={pipelineBy}
           quotationsBy={quotationsBy}
+          expiringWithin={expiringWithin}
         />
         <PipelineSection
           {...pipeline}
+          exportHref={canExport ? exportHref('pipeline', filters, pipelineBy) : null}
           by={pipelineBy}
           hrefFor={(by) => hrefWith(HERE, raw, { pipelineBy: by })}
         />
         <QuotationsSection
           {...quotations}
+          exportHref={canExport ? exportHref('quotations', filters, quotationsBy) : null}
           by={quotationsBy}
           hrefFor={(by) => hrefWith(HERE, raw, { quotationsBy: by })}
+        />
+        <ApprovalAgingSection
+          {...approvals}
+          exportHref={canExport ? exportHref('approval_aging', filters) : null}
+        />
+        <QuotationsExpiringSection
+          {...expiring}
+          within={expiringWithin}
+          hrefFor={(w) => hrefWith(HERE, raw, { expiringWithin: w })}
+          exportHref={canExport ? exportHref('quotations_expiring', filters, expiringWithin) : null}
         />
       </div>
     </Page>

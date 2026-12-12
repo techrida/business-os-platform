@@ -28,8 +28,8 @@ import { ReportResultSchema } from '@bos/contracts';
 import { createProjectsFixture } from '../projects/test/projects.fixture';
 import { ReportsService } from './reports.service';
 import { ReportsModule } from './reports.module';
-import { PIPELINE_REPORT } from './definitions/pipeline';
 import { kathmanduDay } from '../receivables/receivables.rules';
+import { AuditService } from '../../platform/audit/audit.service';
 type World = Awaited<ReturnType<typeof reportsFixture>>;
 async function document(
   w: World,
@@ -103,7 +103,7 @@ it('project status counts what the caller may read', async () => {
   const project = await f.seedProject('active');
   await f.seedProject('active', { pm: 'otherPm' });
   await f.seedProject('completed', { pm: 'otherPm' });
-  const service = new ReportsService(db, f.caller);
+  const service = new ReportsService(db, f.caller, new AuditService(db));
   new ReportsModule(service).onModuleInit();
   f.as('management');
   const all = await service.get('project_status', {});
@@ -114,15 +114,22 @@ it('project status counts what the caller may read', async () => {
   expect(all.series[0]!.points[0]!.href).toBe('/projects?status=active');
   f.as('pm');
   // Current PM role defaults read all projects. Exercise the spec's explicit own-scope principal.
-  const ownService = new ReportsService(db, {
-    current: () => {
-      const c = f.caller.current();
-      return {
-        ...c,
-        principal: { ...c.principal, grants: new Map([['project.read' as const, 'own' as const]]) },
-      };
+  const ownService = new ReportsService(
+    db,
+    {
+      current: () => {
+        const c = f.caller.current();
+        return {
+          ...c,
+          principal: {
+            ...c.principal,
+            grants: new Map([['project.read' as const, 'own' as const]]),
+          },
+        };
+      },
     },
-  });
+    new AuditService(db),
+  );
   new ReportsModule(ownService).onModuleInit();
   expect((await ownService.get('project_status', {})).rows).toEqual([
     { status: 'Active', count: 1 },
@@ -133,7 +140,6 @@ it('project status counts what the caller may read', async () => {
     documentId: project.projectId,
     status: 'pending',
   });
-  service.registerReport({ ...PIPELINE_REPORT, key: 'approval_aging' });
   f.as('founder');
   const tiles = await service.listTiles();
   expect(tiles.find((t) => t.key === 'active_projects')!.values).toEqual([

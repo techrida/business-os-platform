@@ -8,6 +8,8 @@
 import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import {
   DEFAULT_ROLE_PERMISSIONS,
@@ -19,7 +21,7 @@ import {
   type SalesOrderDetail,
   type Scope,
 } from '@bos/contracts';
-import { opportunities, quotationVersions, salesOrders } from '@bos/db';
+import { MIGRATIONS_FOLDER, opportunities, quotationVersions, salesOrders } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { Dec } from '@bos/money-rules';
 import { ForbiddenException, HttpException, type ArgumentsHost } from '@nestjs/common';
@@ -587,13 +589,51 @@ describe('catalogue item on order lines (C27)', () => {
   });
 
   it('an id that names no catalogue item is not copied', async () => {
-    const q = await acceptedQuotation(undefined, (versionId) =>
-      withTx(db, scopeA, systemActor('test'), async (tx) => {
-        await tx.execute(
-          sql`UPDATE app.quotation_lines SET catalog_item_id = gen_random_uuid() WHERE version_id = ${versionId}`,
+    const missing = randomUUID();
+    const q = await acceptedQuotation(undefined, async (versionId) => {
+      // 0945 checks every new and changed line, so the legacy row is seeded as a database that predates the
+      // key holds it: without the key, then the real 0945 SQL puts it back and leaves it NOT VALID.
+      const source = await readFile(
+        join(MIGRATIONS_FOLDER, '0945_quotation_lines_catalog_item_fk.sql'),
+        'utf8',
+      );
+      const client = await ownerPool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(`SELECT
+          set_config('bos.actor_kind', 'system', true),
+          set_config('bos.actor_id', 'system:delivery-gate-test', true),
+          set_config('bos.correlation_id', 'delivery-gate-test-0001', true)`);
+        await client.query(
+          'ALTER TABLE app.quotation_lines DROP CONSTRAINT quotation_lines_catalog_item_fk',
         );
-      }),
-    );
+        await client.query(
+          'UPDATE app.quotation_lines SET catalog_item_id = $1 WHERE version_id = $2',
+          [missing, versionId],
+        );
+        for (const statement of source
+          .split('--> statement-breakpoint')
+          .map((s) => s.trim())
+          .filter(Boolean)) {
+          await client.query(statement);
+        }
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
+      const fk = await ownerPool.query<{ convalidated: boolean }>(
+        "SELECT convalidated FROM pg_constraint WHERE conrelid = 'app.quotation_lines'::regclass AND conname = 'quotation_lines_catalog_item_fk'",
+      );
+      expect(fk.rows).toEqual([{ convalidated: false }]);
+      const legacy = await ownerPool.query<{ catalog_item_id: string | null }>(
+        'SELECT catalog_item_id FROM app.quotation_lines WHERE version_id = $1',
+        [versionId],
+      );
+      expect(legacy.rows).toEqual([{ catalog_item_id: missing }]);
+    });
     const orderId = await confirmedOrder(q);
     expect((await detailOf(orderId)).lines[0]?.catalogItemId).toBeNull();
     expect(await lineItemOf(orderId)).toEqual([null]);
