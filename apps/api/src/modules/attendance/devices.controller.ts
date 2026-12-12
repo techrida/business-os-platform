@@ -57,7 +57,6 @@ export class AttendanceDevicesController {
     return this.devices.update(id, parseOr400(UpdateAttendanceDeviceBodySchema, body));
   }
 
-  // Static before the dynamic mapping route, so `unmapped` is never read as a record id.
   @Get('device-users/unmapped')
   @Can('attendance.raw.read')
   listUnmapped(): Promise<UnmappedDeviceUserDto[]> {
