@@ -51,4 +51,7 @@ test('the smoke job ids, projects and browsers agree across the matrix, the work
   }
   assert.ok(workflow.includes('BROWSER: ${{ matrix.browser }}'));
   assert.ok(workflow.includes('PROJECT: ${{ matrix.project }}'));
+  // Its own job reads the matrix built from SMOKE_JOBS, never a `smoke` entry of the blocking workspace matrix.
+  assert.ok(workflow.includes('matrix: ${{ fromJSON(needs.changes.outputs.qa-smoke-matrix) }}'));
+  assert.ok(workflow.includes('name: qa smoke ${{ matrix.id }}'));
 });

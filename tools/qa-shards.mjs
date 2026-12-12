@@ -88,7 +88,7 @@ export function smokeRuns(env = process.env) {
   return env.QA_SMOKE === '1';
 }
 
-export function matrix(selected, count, { smoke = false } = {}) {
+export function matrix(selected, count) {
   const entries = selected.include;
   if (!entries.some((job) => job.ws && job.mode === 'specs')) return selected;
   const portal = entries.some((job) => job.portal);
@@ -103,23 +103,42 @@ export function matrix(selected, count, { smoke = false } = {}) {
         portal: portal && i === 0,
       })),
       ...entries.filter((job) => job.mode === 'quarantined'),
-      ...(smoke ? SMOKE_JOBS.map((job) => ({ ...job })) : []),
     ],
   };
+}
+
+/**
+ * The smoke matrix of its own job, or null. It is never an entry of `matrix`: a smoke entry in the `workspace` matrix
+ * would make the blocking `qa required` check wait for it, even with continue-on-error.
+ */
+export function smokeMatrix(selected, { smoke = false } = {}) {
+  const entries = selected.include;
+  if (!smoke || !entries.some((job) => job.ws && job.mode === 'specs')) return null;
+  return { include: SMOKE_JOBS.map((job) => ({ ...job })) };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const count = Number(process.env.QA_SHARDS);
   const seconds = readSpecSeconds();
   if (process.argv[2] === '--matrix') {
-    const result = matrix(JSON.parse(process.env.SELECTED), count, { smoke: smokeRuns() });
-    if (smokeRuns())
-      console.log('Other-browser smoke: firefox and webkit jobs added (report only).');
+    const selected = JSON.parse(process.env.SELECTED);
+    const result = matrix(selected, count);
+    const smoke = smokeMatrix(selected, { smoke: smokeRuns() });
+    appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${JSON.stringify(result)}\n`);
+    appendFileSync(process.env.GITHUB_OUTPUT, `smoke=${smoke ? 'true' : 'false'}\n`);
+    appendFileSync(
+      process.env.GITHUB_OUTPUT,
+      `smoke-matrix=${JSON.stringify(smoke ?? { include: [] })}\n`,
+    );
+    if (smoke) console.log('Other-browser smoke: firefox and webkit jobs added (report only).');
+    else if (smokeRuns())
+      console.log(
+        'Other-browser smoke: not on this run (a selection with no workspace specs needs no smoke).',
+      );
     else
       console.log(
         'Other-browser smoke: not on this run (release pull requests and manual runs with browser_smoke only).',
       );
-    appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${JSON.stringify(result)}\n`);
   } else {
     const files = [...listedWorkspaceSpecs('')].map((file) => `e2e/${file}`);
     console.log(
