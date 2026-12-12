@@ -89,6 +89,8 @@ export const invoices = appSchema.table(
     issueDate: date('issue_date', { mode: 'string' }),
     /** BS issue date 'YYYY-MM-DD', on an issued document only. */
     issueDateBs: text('issue_date_bs'),
+    /** An AD day inside the BS month whose VAT return counts this document (0540). Set at issue. */
+    taxPeriodDate: date('tax_period_date', { mode: 'string' }),
     dueDate: date('due_date', { mode: 'string' }),
     currency: char('currency', { length: 3, enum: INVOICE_CURRENCIES }).notNull(),
     subtotal: money('subtotal').notNull().default('0'),
@@ -202,6 +204,8 @@ export const invoices = appSchema.table(
     index('invoices_tenant_customer_party_idx').on(t.tenantId, t.customerPartyId),
     index('invoices_tenant_org_status_idx').on(t.tenantId, t.organizationId, t.status),
     index('invoices_tenant_org_original_idx').on(t.tenantId, t.organizationId, t.originalInvoiceId),
+    /** The VAT return and register (0540): documents of one entity by their approved tax period. */
+    index('invoices_tenant_org_tax_period_idx').on(t.tenantId, t.organizationId, t.taxPeriodDate),
     /** The sales VAT register (0177): issued documents of one entity by issue date. */
     index('invoices_issued_date_idx')
       .on(t.tenantId, t.organizationId, t.issueDate)
