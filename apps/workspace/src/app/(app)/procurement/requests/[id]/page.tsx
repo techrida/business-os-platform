@@ -407,8 +407,15 @@ export default async function PurchaseRequestPage({
                   <CellTitle
                     title={<span className={styles.long}>{l.description}</span>}
                     meta={
-                      l.specification !== null ? (
-                        <span className={styles.long}>{l.specification}</span>
+                      l.itemCode !== undefined || l.specification !== null ? (
+                        <>
+                          {l.itemCode !== undefined ? (
+                            <span className={styles.note}>Item {l.itemCode}</span>
+                          ) : null}
+                          {l.specification !== null ? (
+                            <span className={styles.long}>{l.specification}</span>
+                          ) : null}
+                        </>
                       ) : null
                     }
                   />
