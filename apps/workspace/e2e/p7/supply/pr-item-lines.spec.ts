@@ -110,7 +110,10 @@ test('procurement links a catalogue item on a request line', async ({ browser, b
       await page.getByLabel('Description').nth(1).fill(freeText);
       await page.getByLabel('Unit', { exact: true }).nth(1).fill('box');
       await page.getByLabel('Quantity', { exact: true }).nth(1).fill('3');
-      await page.getByLabel(/Estimated unit price/).nth(1).fill('50.00');
+      await page
+        .getByLabel(/Estimated unit price/)
+        .nth(1)
+        .fill('50.00');
       await page.getByRole('button', { name: 'Save changes' }).click();
       await expect(page).toHaveURL(/\/procurement\/requests\/[0-9a-f-]{36}\?saved=1/);
 

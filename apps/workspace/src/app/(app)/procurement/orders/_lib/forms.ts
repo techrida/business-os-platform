@@ -39,12 +39,12 @@ export interface CurrentLine {
   id: string;
   orderedQuantity: string;
   unitPrice: string;
-  /** S25: the line's catalogue item, or null for a free-text line; the API client leaves it out of a line. */
+  /** S25: the line's catalogue item, or null for a free-text line. Optional for client DTO compatibility; the API includes it on a linked line. */
   itemId?: string | null | undefined;
 }
 
 /**
- * The amend body: only the lines whose quantity or price really changed, the terms only when they
+ * The amend body: only the lines whose quantity, price or item really changed, the terms only when they
  * changed, and a reason. A change of the payment terms or of the terms and conditions alone is an
  * amendment too (F1-Q40, D35). Nothing changed is refused here, because the API refuses it too.
  */
