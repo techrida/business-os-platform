@@ -20,6 +20,7 @@
   "e2e/p7/platform/signed-in-reuse.spec.ts": 120,
   "e2e/p7/platform/tooltips.spec.ts": 60,
   "e2e/p7/platform/two-window-sign-in.spec.ts": 90,
+  "e2e/p7/platform/webhooks.spec.ts": 120,
   "e2e/p7/platform/workflow-builder.spec.ts": 90,
   "e2e/p7/platform/workflow-restore.spec.ts": 150
 }
