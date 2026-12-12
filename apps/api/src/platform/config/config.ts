@@ -665,7 +665,7 @@ export abstract class CoreConfig {
   abstract readonly ZITADEL_PROVISIONER_TOKEN?: string | undefined;
   /**
    * The PDF renderer's base URL. Defaulted outside production and required in the worker's production
-   * config; undefined only in a production API, which never uses it.
+   * config. The production API can start without it, but PDF previews and statements need it.
    */
   abstract readonly GOTENBERG_URL?: string | undefined;
   abstract readonly GOTENBERG_TIMEOUT_MS: number;
