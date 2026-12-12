@@ -18,4 +18,13 @@ export const FINANCE_DOMAIN_EVENTS: readonly DomainEventDefinition[] = [
     }),
     webhook: false,
   },
+  {
+    type: 'fiscal_period.closed',
+    version: 1,
+    owner: 'finance',
+    entityType: 'fiscal_periods',
+    description: 'An accounting period was hard closed.',
+    payload: z.strictObject({ periodId: z.guid(), name: z.string(), endDate: z.string() }),
+    webhook: false,
+  },
 ];
