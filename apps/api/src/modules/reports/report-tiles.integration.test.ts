@@ -25,7 +25,6 @@ afterAll(async () => {
 });
 
 import { ReportTileDtoSchema } from '@bos/contracts';
-import { PIPELINE_REPORT } from './definitions/pipeline';
 import { kathmanduDay } from '../receivables/receivables.rules';
 async function deal(w: Awaited<ReturnType<typeof reportsFixture>>, owner: string, value: string) {
   await w.seed(
@@ -34,7 +33,6 @@ async function deal(w: Awaited<ReturnType<typeof reportsFixture>>, owner: string
 }
 it('a founder sees six tiles', async () => {
   const w = await reportsFixture(db, pool);
-  w.service.registerReport({ ...PIPELINE_REPORT, key: 'approval_aging' });
   const tiles = ReportTileDtoSchema.array().parse(await w.service.listTiles());
   expect(tiles.map((t) => t.key)).toEqual([
     'open_pipeline',
@@ -62,9 +60,11 @@ it('tiles follow the reports a role holds', async () => {
   const keys = w.service.list().map((i) => i.key);
   for (const t of tiles) expect(keys).toContain(t.reportKey);
   w.principal.grants.delete('reports.commercial.read');
-  expect((await w.service.listTiles()).map((t) => t.key)).not.toContain('open_pipeline');
+  const withoutReport = (await w.service.listTiles()).map((t) => t.key);
+  expect(withoutReport).not.toContain('open_pipeline');
+  expect(withoutReport).not.toContain('approvals_waiting');
   w.as('founder');
-  expect((await w.service.listTiles()).map((t) => t.key)).not.toContain('approvals_waiting');
+  expect((await w.service.listTiles()).map((t) => t.key)).toContain('approvals_waiting');
   w.principal.status = 'inactive';
   expect(await w.service.listTiles()).toEqual([]);
 });
