@@ -36,7 +36,7 @@ vi.mock('../webhook-forms', () => ({
   ),
 }));
 
-const { default: WebhookDeliveriesPage, metadata } = await import('./page');
+const { default: WebhookDeliveriesPage } = await import('./page');
 const { ApiError } = await import('@/lib/api');
 
 const WID = '11111111-1111-4111-8111-111111111111';

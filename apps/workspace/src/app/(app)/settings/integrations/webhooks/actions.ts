@@ -25,7 +25,6 @@ import type { AddWebhookState } from './state';
 const PATH = '/settings/integrations/webhooks';
 const Id = z.guid();
 const NameSchema = z.string().trim().min(1).max(WEBHOOK_NAME_MAX);
-const UrlSchema = z.string().trim().min(1).max(WEBHOOK_URL_MAX).startsWith('https://');
 const Version = z.number().int().min(1);
 const NOT_FOUND = 'That webhook could not be found. Reload the page.';
 
