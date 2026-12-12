@@ -1375,6 +1375,13 @@
       "breakpoints": true
     },
     {
+      "idx": 760,
+      "version": "7",
+      "when": 1783000001760,
+      "tag": "0760_delivery_orders",
+      "breakpoints": true
+    },
+    {
       "idx": 850,
       "version": "7",
       "when": 1783000001850,
