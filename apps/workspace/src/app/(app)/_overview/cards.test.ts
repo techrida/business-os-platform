@@ -32,6 +32,6 @@ describe('visibleOverviewCards', () => {
       'platform.a',
       'platform.b',
     ]);
-    expect(visibleOverviewCards('your-day', () => true)).toEqual([]);
+    expect(ids(visibleOverviewCards('your-day', () => true))).toEqual(['supply.buying-desk']);
   });
 });

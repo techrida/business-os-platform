@@ -1,0 +1,6 @@
+/* The four Buying desk counts: one row when they fit, stacked on a narrow phone. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 16px;
+}
