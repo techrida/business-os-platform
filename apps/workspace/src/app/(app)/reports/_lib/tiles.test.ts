@@ -25,14 +25,20 @@ const tile = (key: string, reportKey: string, value: string): ReportTileDto => (
 describe('tileCards', () => {
   it('a tile links to its report or to the linked page', () => {
     const cards = tileCards(
-      [tile('open_pipeline', 'pipeline', '7'), tile('overdue_receivables', 'receivables_aging', '2')],
+      [
+        tile('open_pipeline', 'pipeline', '7'),
+        tile('overdue_receivables', 'receivables_aging', '2'),
+      ],
       [item('pipeline', null), item('receivables_aging', '/receivables/aging')],
     );
     expect(cards.map((card) => card.href)).toEqual(['/reports/pipeline', '/receivables/aging']);
   });
 
   it('a tile whose report is not listed has no link', () => {
-    const cards = tileCards([tile('active_projects', 'project_status', '3')], [item('pipeline', null)]);
+    const cards = tileCards(
+      [tile('active_projects', 'project_status', '3')],
+      [item('pipeline', null)],
+    );
     expect(cards[0]?.href).toBeUndefined();
   });
 });

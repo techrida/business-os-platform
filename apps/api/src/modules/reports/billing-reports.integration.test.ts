@@ -122,8 +122,7 @@ async function document(d: Doc): Promise<string> {
     if ((d.status ?? 'issued') === 'issued') {
       const buyer = { legalName: 'Himal Traders Pvt. Ltd.', panVatNo: '301234567' };
       const rate = currency === 'NPR' ? '1' : '133';
-      const amountNpr =
-        currency === 'NPR' ? d.total : (Number(d.total) * Number(rate)).toFixed(2);
+      const amountNpr = currency === 'NPR' ? d.total : (Number(d.total) * Number(rate)).toFixed(2);
       const fxSource = currency === 'NPR' ? null : 'test';
       const fxDate = currency === 'NPR' ? null : d.issueDate;
       await tx.execute(sql`
@@ -222,7 +221,13 @@ describe('invoiced revenue', () => {
   it('nets credit notes per month and currency', async () => {
     const scope = await freshEntity();
     const tax = await document({ scope, total: '1000.00', issueDate: '2026-11-05' });
-    await document({ scope, kind: 'credit_note', total: '100.00', issueDate: '2026-11-20', originalId: tax });
+    await document({
+      scope,
+      kind: 'credit_note',
+      total: '100.00',
+      issueDate: '2026-11-20',
+      originalId: tax,
+    });
     await document({ scope, currency: 'USD', total: '50.00', issueDate: '2026-11-10' });
     await document({ scope, status: 'draft', total: '777.00', issueDate: '2026-11-15' });
     await document({ scope, kind: 'proforma', total: '888.00', issueDate: '2026-11-16' });

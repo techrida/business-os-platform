@@ -45,9 +45,7 @@ export const OPEN_PIPELINE_TILE: ReportTile = {
             tx
               .select({ id: opportunities.id })
               .from(opportunities)
-              .where(
-                scopeWhereFor(principal, opportunities, 'reports.commercial.read'),
-              ),
+              .where(scopeWhereFor(principal, opportunities, 'reports.commercial.read')),
           ),
           notInArray(v.stage, ['won', 'lost']),
         ),

@@ -1,10 +1,5 @@
 // Pure rules of the reports hub: error makers, which entries a caller may see, and per-currency chart series.
-import type {
-  Currency,
-  ReportListItem,
-  ReportSeries,
-  ReportTileValue,
-} from '@bos/contracts';
+import type { Currency, ReportListItem, ReportSeries, ReportTileValue } from '@bos/contracts';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 
 import type { Principal } from '../../platform/authz/principal';

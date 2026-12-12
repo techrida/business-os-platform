@@ -64,8 +64,7 @@ export class ReportsService {
     const candidates = [...this.tiles.values()]
       .sort((a, b) => a.order - b.order || a.key.localeCompare(b.key))
       .filter((tile) => {
-        const entry =
-          this.definitions.get(tile.reportKey) ?? this.links.get(tile.reportKey);
+        const entry = this.definitions.get(tile.reportKey) ?? this.links.get(tile.reportKey);
         return entry !== undefined && principal.grants.has(entry.permission);
       });
     return withTx(

@@ -38,12 +38,7 @@ function item(
   };
 }
 
-function tile(
-  key: string,
-  label: string,
-  reportKey: string,
-  value: string,
-): ReportTileDto {
+function tile(key: string, label: string, reportKey: string, value: string): ReportTileDto {
   return { key, label, reportKey, values: [{ currency: null, value }] };
 }
 
@@ -105,7 +100,9 @@ describe('reports hub', () => {
 
   it('a role sees only its reports', async () => {
     mocks.listReports.mockResolvedValue([item({ key: 'pipeline', title: 'Pipeline' })]);
-    mocks.listReportTiles.mockResolvedValue([tile('open_pipeline', 'Open pipeline', 'pipeline', '7')]);
+    mocks.listReportTiles.mockResolvedValue([
+      tile('open_pipeline', 'Open pipeline', 'pipeline', '7'),
+    ]);
     const html = await render();
     expect(html).toContain('Pipeline');
     expect(html).toContain('Open pipeline');

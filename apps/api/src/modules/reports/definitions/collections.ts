@@ -54,9 +54,7 @@ export const COLLECTIONS_REPORT: ReportDefinition = {
           eq(payments.status, 'verified'),
           gte(payments.receivedOn, from),
           lte(payments.receivedOn, to),
-          filters.currency === undefined
-            ? undefined
-            : eq(payments.currency, filters.currency),
+          filters.currency === undefined ? undefined : eq(payments.currency, filters.currency),
         ),
       )
       .groupBy(month, payments.currency)

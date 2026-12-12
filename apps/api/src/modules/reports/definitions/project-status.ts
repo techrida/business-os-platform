@@ -50,9 +50,7 @@ export const PROJECT_STATUS_REPORT: ReportDefinition = {
     const byStatus = new Map(found.map((row) => [row.status, row.count]));
     const rows = PROJECT_STATUSES.flatMap((status) => {
       const count = byStatus.get(status);
-      return count === undefined
-        ? []
-        : [{ status: PROJECT_STATUS_REPORT_LABELS[status], count }];
+      return count === undefined ? [] : [{ status: PROJECT_STATUS_REPORT_LABELS[status], count }];
     });
     const points = PROJECT_STATUSES.flatMap((status) => {
       const count = byStatus.get(status);

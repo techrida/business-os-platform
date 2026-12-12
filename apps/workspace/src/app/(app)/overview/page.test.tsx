@@ -325,11 +325,7 @@ describe('overview page', () => {
   it('the overdue count equals the planned follow-ups the list shows as overdue', async () => {
     const now = new Date();
     const past = (hours: number) => new Date(now.getTime() - hours * 3_600_000).toISOString();
-    const mine = [
-      planned(past(30)),
-      planned(past(48)),
-      planned(past(72)),
-    ];
+    const mine = [planned(past(30)), planned(past(48)), planned(past(72))];
     const other = planned(past(20), OTHER);
     mocks.getMeOrNull.mockResolvedValue({ userId: 'sub', id: ME });
     mocks.listActivitiesPage.mockResolvedValue({ items: [...mine, other], total: 4 });

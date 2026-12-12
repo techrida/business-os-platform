@@ -33,11 +33,7 @@ export const INVOICED_REVENUE_REPORT: ReportDefinition = {
   permission: 'invoice.read',
   groupByValues: [],
   csvColumns: COLUMNS,
-  async run(
-    tx: DbTransaction,
-    principal: Principal,
-    filters,
-  ): Promise<ReportResult> {
+  async run(tx: DbTransaction, principal: Principal, filters): Promise<ReportResult> {
     const today = kathmanduDay(new Date());
     const from = filters.from ?? monthsBack(today, 11);
     const to = filters.to ?? today;
@@ -60,9 +56,7 @@ export const INVOICED_REVENUE_REPORT: ReportDefinition = {
           inArray(invoices.kind, ['tax_invoice', 'credit_note', 'debit_note']),
           gte(invoices.issueDate, from),
           lte(invoices.issueDate, to),
-          filters.currency === undefined
-            ? undefined
-            : eq(invoices.currency, filters.currency),
+          filters.currency === undefined ? undefined : eq(invoices.currency, filters.currency),
         ),
       )
       .groupBy(month, invoices.currency)
