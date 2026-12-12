@@ -428,6 +428,8 @@ jobs:
           NODE_EXTRA_CA_CERTS: ${{ github.workspace }}/.dev/caddy-root.crt
           # The Journey 11 upload round trip signs in to the workspace as procurement and accountant.
           BOS_E2E_BRANDED_LOGIN: '1'
+          # The report is the runner-only input of qa-reports, which publishes safe evidence instead of the HTML.
+          BOS_E2E_RECORD: '1'
           BOS_DEV_PERSONAS_FILE: ${{ github.workspace }}/.dev/personas.json
           SPEC_FILTER: ${{ inputs.spec_filter }}
           REPEAT_EACH: ${{ inputs.repeat_each || '1' }}
@@ -461,8 +463,7 @@ jobs:
         env:
           BOS_E2E_RECORD: '1'
           PORTAL_E2E_BASE_URL: https://portal.localhost
-          SPEC_FILTER: ${{ inputs.spec_filter }}
-          REPEAT_EACH: ${{ inputs.repeat_each || '1' }}
+          SPEC_FILTER: ${{ inputs.spec_filter }}          REPEAT_EACH: ${{ inputs.repeat_each || '1' }}
           BOS_E2E_NEXT_DEV: '1'
           BOS_E2E_BRANDED_LOGIN: '1'
           BASE_URL: https://app.localhost
@@ -491,7 +492,7 @@ jobs:
           portal() {
             local out="$1"
             shift
-            pnpm --filter @bos/portal exec playwright test --workers=1 --repeat-each=1 --output="test-results/$out" "$@"
+            BOS_E2E_REPORT_DIR="playwright-report/$out" pnpm --filter @bos/portal exec playwright test --workers=1 --repeat-each=1 --output="test-results/$out" "$@"
           }
           for ((pass = 1; pass <= REPEAT_EACH; pass++)); do
             if (( pass > 1 )); then

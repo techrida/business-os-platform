@@ -32,6 +32,22 @@ export const REPORT_FOLDERS = [
   'apps/workspace/playwright-report-signin',
   'apps/portal/playwright-report',
 ];
+
+/** Every HTML report under a report folder, including the per-pass Phase 5 folders. */
+export function reportIndexes(dir) {
+  if (!existsSync(dir)) return [];
+  const found = [];
+  const visit = (current) => {
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) visit(full);
+      else if (entry.name === 'index.html') found.push(full);
+    }
+  };
+  visit(dir);
+  return found.sort();
+}
+
 /** Read a ZIP in memory (stored and deflated entries; Playwright reports never use ZIP64). */
 export function readZip(buffer) {
   let eocd = -1;
@@ -234,14 +250,13 @@ function sumCounts(runs) {
 export function buildEvidence({ root, lane, outDir, needlesFile }) {
   rmSync(outDir, { recursive: true, force: true });
   mkdirSync(outDir, { recursive: true });
-  const folders =
-    lane === 'fixtures'
-      ? ['apps/workspace/playwright-report-signin']
-      : ['apps/workspace/playwright-report', 'apps/portal/playwright-report'];
-  const reportFiles = folders
-    .map((folder) => path.join(root, folder, 'index.html'))
-    .filter(existsSync);
-  const needles = loadNeedles(needlesFile ?? path.join(root, '.dev/personas.json'));
+  const [workspaceReport, signInReport, portalReport] = REPORT_FOLDERS;
+  const folders = lane === 'fixtures' ? [signInReport] : [workspaceReport, portalReport];
+  const reportFiles = folders.flatMap((folder) => reportIndexes(path.join(root, folder)));
+  const needles =
+    reportFiles.length === 0
+      ? []
+      : loadNeedles(needlesFile ?? path.join(root, '.dev/personas.json'));
   const runs = [];
   const failures = [];
   const screenshots = [];

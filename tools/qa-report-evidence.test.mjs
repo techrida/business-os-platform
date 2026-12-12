@@ -309,6 +309,35 @@ test('a fixture lane publishes counts but no screenshots', () => {
   rmSync(root, { recursive: true, force: true });
 });
 
+test('every Phase 5 pass and the portal report are counted, and only safe PNGs are copied', () => {
+  const root = makeRoot();
+  const report = reportWith();
+  for (const folder of [
+    'apps/workspace/playwright-report/p5-workspace-pass-1',
+    'apps/portal/playwright-report',
+  ]) {
+    const dir = path.join(root, folder);
+    mkdirSync(path.join(dir, 'data'), { recursive: true });
+    writeFileSync(path.join(dir, 'index.html'), htmlReport(report));
+    writeFileSync(path.join(dir, 'data/safe.png'), PNG);
+  }
+  const out = path.join(root, 'out');
+  const result = runCli(root, out);
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  const summary = JSON.parse(readFileSync(path.join(out, 'summary.json'), 'utf8'));
+  assert.equal(summary.runs.length, 3);
+  assert.equal(summary.counts.total, 18);
+  assert.equal(summary.screenshots.length, 3);
+  assert.deepEqual(summary.runs.map((run) => run.source).sort(), [
+    'apps/portal/playwright-report/index.html',
+    'apps/workspace/playwright-report/index.html',
+    'apps/workspace/playwright-report/p5-workspace-pass-1/index.html',
+  ]);
+  for (const shot of summary.screenshots)
+    assert.ok(existsSync(path.join(out, shot.file)), shot.file);
+  rmSync(root, { recursive: true, force: true });
+});
+
 test('a test that visited the sign-in service keeps its finding but loses its screenshots', () => {
   const root = makeRoot({ report: reportWith({ authStep: true }) });
   const out = path.join(root, 'out');
