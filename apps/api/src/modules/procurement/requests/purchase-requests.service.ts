@@ -48,13 +48,14 @@ import type { Principal, ResourceRef } from '../../../platform/authz/principal';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../../platform/db/idempotency';
 import { searchPage } from '../../../platform/list';
-import { withTx, type TxScope } from '../../../platform/db/tx';
+import { READ_ONLY, withTx, type TxScope } from '../../../platform/db/tx';
 import { CurrencyEnabledService } from '../../../platform/settings/currency-enabled';
 import { MoneyService } from '../../../platform/settings/money.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
 import { SettingsService } from '../../../platform/settings/settings.service';
 import { ApprovalsNotify } from '../../approvals/ports';
 import { ApprovalsService } from '../../approvals/requests.service';
+import { itemCodesOf, resolveLineItems } from '../line-items';
 import { RECEIVING_PO_STATUSES } from '../receipts/receipt.rules';
 import {
   PURCHASE_REQUEST_AUDIT_ENTITY,
@@ -201,7 +202,7 @@ export class PurchaseRequestsService {
 
   /** One request with its lines; 404 outside the caller's entity or scope. */
   async get(id: string): Promise<PurchaseRequestDto> {
-    const { principal, scope } = this.caller.current();
+    const { principal, scope, actor } = this.caller.current();
     const [row] = await this.db
       .select()
       .from(purchaseRequests)
@@ -210,8 +211,20 @@ export class PurchaseRequestsService {
     if (row === undefined) throw notFound();
     const rfqId = (await this.liveRfqIds(this.db, scope, [row.id])).get(row.id) ?? null;
     const names = await this.namesOf(scope, [row]);
+    // The lines and their item codes are read in one unlocked transaction: catalog_items has the tenant row rule.
+    const readLines = async (tx: DbTransaction) => {
+      const lines = await this.linesOf(tx, row.tenantId, row.id);
+      const itemIds = lines.flatMap((l) => (l.itemId ? [l.itemId] : []));
+      return { lines, codes: await itemCodesOf(tx, scope.tenantId, itemIds) };
+    };
+    const { lines, codes } = await withTx(this.db, scope, actor, readLines, READ_ONLY);
+    const dto = toDto(row, lines, rfqId, principal);
     return {
-      ...toDto(row, await this.linesOf(this.db, row.tenantId, row.id), rfqId, principal),
+      ...dto,
+      lines: dto.lines.map((l) => {
+        const code = l.itemId === null ? undefined : codes.get(l.itemId);
+        return code === undefined ? l : { ...l, itemCode: code };
+      }),
       ...names(row),
       purchaseOrders: await this.linkedOrdersOf(scope, principal, row),
     };
@@ -412,7 +425,15 @@ export class PurchaseRequestsService {
     await this.assertDepartment(tx, scope, body.departmentId);
     await this.assertCostCenter(tx, scope, body.costCenterId);
     await assertProjectForRequest(tx, scope, principal, body.projectId);
-    const lineRows = lineRowsOf(body.lines, body.requestType);
+    const items = await resolveLineItems(
+      tx,
+      scope.tenantId,
+      body.lines.flatMap((l) =>
+        l.itemId === undefined ? [] : [{ itemId: l.itemId, kind: body.requestType }],
+      ),
+      new Set(),
+    );
+    const lineRows = lineRowsOf(body.lines, body.requestType, items);
     const total = sumAmounts(lineRows.map((l) => l.estimatedAmount));
     const [row] = await tx
       .insert(purchaseRequests)
@@ -512,7 +533,18 @@ export class PurchaseRequestsService {
           ),
         );
     }
-    const lineRows = lineRowsOf(body.lines, body.requestType);
+    // An item the request already carries stays allowed even if it was retired since (AC-3).
+    const before = await this.linesOf(tx, scope.tenantId, id);
+    const keep = new Set(before.flatMap((l) => (l.itemId ? [l.itemId] : [])));
+    const items = await resolveLineItems(
+      tx,
+      scope.tenantId,
+      body.lines.flatMap((l) =>
+        l.itemId === undefined ? [] : [{ itemId: l.itemId, kind: body.requestType }],
+      ),
+      keep,
+    );
+    const lineRows = lineRowsOf(body.lines, body.requestType, items);
     const total = sumAmounts(lineRows.map((l) => l.estimatedAmount));
 
     // The lines first: the trigger lets this through only while the request is a draft or returned.
