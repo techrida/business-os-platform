@@ -891,7 +891,7 @@ describe('nothing to post closes an open exception', () => {
 const BHADRA = { name: 'Bhadra 2083', start: '2026-08-17', end: '2026-09-16' };
 
 describe('closed period, live numbers and example rules', () => {
-  it('an event dated in a hard-closed period is PERIOD_CLOSED; a soft-closed one posts', async () => {
+  it('an event dated in a closed period is PERIOD_CLOSED, hard-closed or soft-closed', async () => {
     const hard = await newWorld();
     await seedRuleSet(hard, STANDARD_RULES);
     const hardPeriod = await insertPeriod(hard, BHADRA);
@@ -909,8 +909,21 @@ describe('closed period, live numbers and example rules', () => {
     const softPeriod = await insertPeriod(soft, BHADRA);
     const e2 = await recordV2(soft, testEvent(soft));
     await setPeriodStatus(soft, softPeriod, 'soft_closed');
-    expect(await poster.postOne(soft.scope, e2)).toBe('posted');
-    expect((await journalsOf(soft, e2))[0]?.fiscalPeriodId).toBe(softPeriod);
+    // The system poster refuses a soft-closed period as well, whatever ambient user grants allow (F05 AC4).
+    expect(await poster.postOne(soft.scope, e2)).toBe('exception');
+    expect((await exceptionsOf(soft, e2))[0]).toMatchObject({
+      code: 'PERIOD_CLOSED',
+      detail: { eventType: TEST_EVENT, periodName: 'Bhadra 2083', accountingDate: DATE },
+    });
+    expect(await journalsOf(soft, e2)).toEqual([]);
+    // The refusal moves no date: the event keeps the accounting date the money command froze.
+    const [stored] = await read(soft, (tx) =>
+      tx
+        .select({ accountingDate: postingEvents.accountingDate })
+        .from(postingEvents)
+        .where(eq(postingEvents.id, e2)),
+    );
+    expect(stored?.accountingDate).toBe(DATE);
   });
 
   it('live books number journals JV in order; trial books do not', async () => {
