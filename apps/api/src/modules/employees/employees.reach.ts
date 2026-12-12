@@ -13,7 +13,11 @@ import {
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 
 import type { ResourceRef } from '../../platform/authz/principal';
-import { defineRecordReach, loadReaders, loadRecordReaders } from '../../platform/authz/record-reach';
+import {
+  defineRecordReach,
+  loadReaders,
+  loadRecordReaders,
+} from '../../platform/authz/record-reach';
 import type { DbTransaction } from '../../platform/db/db.module';
 import type { TxScope } from '../../platform/db/tx';
 import { employeeResource } from './employees.rules';
@@ -49,22 +53,36 @@ defineRecordReach(employeeManagerAssignments, {
   ownerVia: ownerViaEmployee(employeeManagerAssignments.employeeId),
 });
 
-type EmployeeKeyRow = { id: string; tenantId: string; organizationId: string; userId: string | null };
+type EmployeeKeyRow = {
+  id: string;
+  tenantId: string;
+  organizationId: string;
+  userId: string | null;
+};
 
 /** The employee's ref for a read check, with the managers who reach it today. */
-export function employeeReadRef(
+export async function employeeReadRef(
   tx: DbTransaction,
   scope: TxScope,
   row: EmployeeKeyRow,
 ): Promise<ResourceRef> {
-  return Promise.reject(new Error('not implemented'));
+  const readers = await loadRecordReaders(tx, scope, employees, row.id);
+  return employeeResource(row, readers);
 }
 
 /** The same for a page of employees: two queries whatever the page size. Key: employee id. */
-export function employeeReadRefs(
+export async function employeeReadRefs(
   tx: DbTransaction,
   scope: TxScope,
   rows: readonly EmployeeKeyRow[],
 ): Promise<ReadonlyMap<string, ResourceRef>> {
-  return Promise.reject(new Error('not implemented'));
+  const readers = await loadReaders(
+    tx,
+    scope,
+    employees,
+    rows.map((r) => r.id),
+  );
+  const refs = new Map<string, ResourceRef>();
+  for (const row of rows) refs.set(row.id, employeeResource(row, readers.get(row.id)));
+  return refs;
 }
