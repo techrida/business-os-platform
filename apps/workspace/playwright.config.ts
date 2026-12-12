@@ -69,8 +69,9 @@ const tlsOrigins = [
 const launchArgs = devCaLaunchArgs([...new Set(tlsOrigins)], caFile);
 
 // GitHub QA run (.github/workflows/qa.yml): keep a video of every test and an HTML report. Traces stay off, because
-// Playwright records fill() values and the persona passwords would end up in them. Videos mask password inputs;
-// the workflow scans the report for the seeded passwords before it uploads anything.
+// Playwright records fill() values and the persona passwords would end up in them. The HTML report is for the runner
+// only: .github/qa/qa-report-evidence.mjs publishes a screened summary and safe screenshots, never the report itself
+// (it embeds every step title, including a fill() of a persona password, inside a ZIP a literal grep cannot read).
 const record = process.env.BOS_E2E_RECORD === '1';
 
 const common: NonNullable<PlaywrightTestConfig['use']> = {
