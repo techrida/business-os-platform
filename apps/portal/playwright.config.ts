@@ -36,7 +36,9 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   forbidOnly: !!process.env.CI,
   // Record mode names no `list` reporter: it prints test titles and file paths, which the evidence must not carry.
-  reporter: record ? [evidenceReporter, p7SkipGuard] : [['list'], p7SkipGuard],
+  // The skip guard runs first: Playwright propagates a reporter's `onEnd` status to the next one, so the evidence
+  // reporter must see the guard's `failed` status and record a failed run instead of a misleading `passed` one.
+  reporter: record ? [p7SkipGuard, evidenceReporter] : [['list'], p7SkipGuard],
   outputDir: 'test-results',
   use: {
     ...devices['Desktop Chrome'],

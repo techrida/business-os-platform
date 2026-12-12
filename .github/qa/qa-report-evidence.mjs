@@ -15,9 +15,9 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const RECORD_FORMAT = 'qa-report-evidence/1';
+const RECORD_FORMAT = 'qa-report-evidence/1';
 /** Where the reporter writes and the collector reads. Fixed: the collector accepts no caller-supplied input path. */
-export const INPUT_FOLDER = ['.dev', 'qa-report-inputs'];
+const INPUT_FOLDER = ['.dev', 'qa-report-inputs'];
 
 /** The QA workflow's lane names; anything else is published as `unknown` instead of being echoed. */
 const LANE_PATTERN = /^(?:fixtures|specs-[1-9][0-9]*|quarantined--|smoke-firefox|smoke-webkit)$/;
@@ -42,10 +42,13 @@ function finiteDuration(value) {
 /** Map an error to one allowlisted category. The message is inspected, never published. */
 function errorCategory(result) {
   if (!result) return 'none';
+  // A timed-out result may carry no error object; its status alone is the category.
+  if (result.status === 'timedOut') return 'timeout';
   const error = result.error ?? result.errors?.[0];
-  if (!error) return 'none';
+  // A failed result with no error detail is still a failure, never a clean `none`.
+  if (!error) return result.status === 'failed' ? 'unknown' : 'none';
   const message = `${error.message ?? ''}`;
-  if (result.status === 'timedOut' || /timeout|timed out/i.test(message)) return 'timeout';
+  if (/timeout|timed out/i.test(message)) return 'timeout';
   if (/Target closed|browser has been closed|browser closed|crash|Protocol error/i.test(message)) {
     return 'browser';
   }
@@ -327,15 +330,31 @@ function markdown(summary) {
   return lines.join('\n');
 }
 
-/** Read the reporter's fixed input folder and publish summary.json + summary.md. Nothing else is written. */
+/**
+ * Read the reporter's fixed input folder and publish summary.json + summary.md. Nothing else is written.
+ *
+ * The destination is claimed exclusively and never reused: an existing path (including a symlink or a directory
+ * with unrelated files) is refused, not removed. Input is validated before the destination is touched, so a
+ * malformed input can never delete a caller's files, and only a directory this invocation created is cleaned up.
+ */
 export function collectEvidence({ root, lane, outDir }) {
   const laneLabel = typeof lane === 'string' && LANE_PATTERN.test(lane) ? lane : 'unknown';
-  rmSync(outDir, { recursive: true, force: true });
   const runs = readRuns(path.join(root, ...INPUT_FOLDER));
   const summary = buildSummary(runs, laneLabel);
-  mkdirSync(outDir, { recursive: true });
-  writeFileSync(path.join(outDir, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
-  writeFileSync(path.join(outDir, 'summary.md'), markdown(summary));
+  // Non-recursive mkdir is atomic and fails with EEXIST when the path exists: no caller-selected folder is removed.
+  mkdirSync(outDir);
+  try {
+    writeFileSync(path.join(outDir, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
+    writeFileSync(path.join(outDir, 'summary.md'), markdown(summary));
+  } catch (error) {
+    // Remove only what this invocation created; a cleanup failure must not replace the publish error.
+    try {
+      rmSync(outDir, { recursive: true, force: true });
+    } catch {
+      // Swallow a cleanup failure so the caller still sees why publishing failed.
+    }
+    throw error;
+  }
   return summary;
 }
 
@@ -361,7 +380,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       );
     }
   } catch (error) {
-    rmSync(outDir, { recursive: true, force: true });
+    // Nothing to remove here: the collector cleans up only a directory it created, and invalid input is rejected
+    // before it creates one. A cleanup or publish failure is reported with this fixed message only.
     console.log(
       error instanceof InvalidInput
         ? '::error::QA evidence input is invalid.'

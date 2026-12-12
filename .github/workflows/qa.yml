@@ -1,7 +1,8 @@
 # Browser QA on GitHub-hosted runners: the whole stack (containers + compiled apps, devtools profile) is brought up
 # by .github/qa/up.sh, the dev personas are seeded, and the Playwright specs of apps/workspace and apps/portal run
-# against it. Only the screened evidence bundle is uploaded: screenshots, videos and raw test-results stay on the
-# runner, and the HTML reporter is disabled.
+# against it. Of the browser output, only the screened evidence bundle is uploaded: screenshots, videos and raw
+# test-results stay on the runner, and the HTML reporter is disabled. Encrypted fixtures and timing artifacts are
+# uploaded separately.
 # A pull request runs only the browser suites its diff affects (job `changes`, tools/affected.mjs): workspace specs for
 # the workspace app and what it depends on, portal specs for the portal, both for the API. Pushes, the weekly schedule
 # and manual runs run everything. Only `qa required` is the required check; it always reports.
@@ -47,8 +48,9 @@ concurrency:
 
 env:
   CI: 'true'
-  # Every Playwright run in this workflow records its evidence input under .dev/qa-report-inputs for qa-reports. It is
-  # set once here so the fixture, renewal, Phase 5, fallback-seed and smoke runs cannot miss it.
+  # Every Playwright test execution in this workflow records its evidence input under .dev/qa-report-inputs for
+  # qa-reports. Discovery/listing runs capture an explicit list reporter instead, so they record nothing. Set once
+  # here so the fixture, renewal, Phase 5, fallback-seed and smoke runs cannot miss it.
   BOS_E2E_RECORD: '1'
   # A gate run (a kuu/release-* pull request into main) may use 14 shards; every other pull request, push and schedule 10.
   QA_SHARD_CEILING: ${{ inputs.shard_ceiling || (github.event_name == 'pull_request' && github.base_ref == 'main' && startsWith(github.head_ref, 'kuu/release-') && '14') || '10' }}
