@@ -294,11 +294,11 @@ export function amendLines(
       // A proposal saved before S25 has no itemId key, so the stored item stays as it is.
       ...(itemChanged
         ? {
-            itemId: c!.itemId ?? null,
+            itemId: c.itemId ?? null,
             requiresSerials:
-              c!.itemId === null || c!.itemId === undefined
+              c.itemId === null || c.itemId === undefined
                 ? l.requiresSerials
-                : l.kind === 'goods' && serialsOf(c!.itemId),
+                : l.kind === 'goods' && serialsOf(c.itemId),
           }
         : {}),
     });
