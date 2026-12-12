@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { DEFAULT_NUMBER_SYSTEMS } from '@bos/locale';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ read: vi.fn(), can: vi.fn() }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/bff', () => ({ requireStaffSession: () => Promise.resolve({}) }));
@@ -13,6 +13,8 @@ vi.mock('../../_lib/report-filters', () => ({ ReportFilters: () => null }));
 import Page from './page';
 const id = '11111111-1111-4111-8111-111111111111';
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-05T06:00:00.000Z'));
   vi.clearAllMocks();
   mocks.can.mockReturnValue(true);
   mocks.read.mockResolvedValue([
@@ -37,6 +39,14 @@ beforeEach(() => {
     },
   ]);
 });
+afterEach(() => {
+  vi.useRealTimers();
+});
+/** The statement period the page asked the API for. */
+const readPeriod = async (search: Record<string, string | string[]>) => {
+  await Page({ params: Promise.resolve({ id }), searchParams: Promise.resolve(search) });
+  return mocks.read.mock.calls.at(-1)?.[2];
+};
 it('W6 the statement shows opening, lines, closing and advance balance per currency', async () => {
   const html = renderToStaticMarkup(
     await Page({
@@ -55,6 +65,40 @@ it('W6 the statement shows opening, lines, closing and advance balance per curre
     '200.00',
   ])
     expect(html).toContain(label);
+});
+it('keeps a changed start date and takes the end date from the Kathmandu default', async () => {
+  expect(await readPeriod({ from: '2026-11-01' })).toEqual({
+    from: '2026-11-01',
+    to: '2026-12-05',
+  });
+});
+it('keeps a changed end date and takes the start date from the Kathmandu default', async () => {
+  expect(await readPeriod({ to: '2026-11-30' })).toEqual({
+    from: '2026-09-06',
+    to: '2026-11-30',
+  });
+});
+it('drops an impossible date and keeps the other bound', async () => {
+  expect(await readPeriod({ from: '2026-02-30', to: '2026-11-30' })).toEqual({
+    from: '2026-09-06',
+    to: '2026-11-30',
+  });
+  expect(await readPeriod({ from: '2026-11-01', to: '2026-04-31' })).toEqual({
+    from: '2026-11-01',
+    to: '2026-12-05',
+  });
+});
+it('a reversed effective range falls back to the default period', async () => {
+  expect(await readPeriod({ from: '2026-12-01', to: '2026-11-01' })).toEqual({
+    from: '2026-09-06',
+    to: '2026-12-05',
+  });
+});
+it('accepts a real leap day', async () => {
+  expect(await readPeriod({ from: '2028-02-29', to: '2028-03-01' })).toEqual({
+    from: '2028-02-29',
+    to: '2028-03-01',
+  });
 });
 it('a denied reader gets a useful page and no statement fetch', async () => {
   mocks.can.mockReturnValue(false);
