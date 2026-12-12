@@ -80,8 +80,8 @@ pnpm --filter @bos/portal e2e
 
 You do not need the stack on your machine for these: GitHub runs them for you.
 
-- **Run it:** in the Actions tab open the `qa` workflow and choose **Run workflow**, pick your branch, and optionally a file filter such as `p4/list-filters`. It also runs on pushes to `main` and `p4-main` and on pull requests that touch `apps/`, `packages/` or `infra/`.
-- **Read it:** open the run, then **Artifacts** at the bottom (`playwright-specs-<shard>-attempt-<attempt>`, kept 14 days; a rerun adds its own, so a failed attempt's report stays). `workspace/playwright-report/index.html` is the HTML report, and every test has its video under `workspace/test-results/`.
+- **Run it:** in the Actions tab open the `qa` workflow and choose **Run workflow**, pick your branch, and optionally a file filter such as `p4/list-filters`. It also runs on pushes to `main`, on the weekly schedule (Mondays 03:47 UTC), and on every pull request into `main` or `kuu/release-*` (the required `qa required` check always reports).
+- **Read it:** open the run, then **Artifacts** at the bottom (`playwright-<lane>-attempt-<attempt>`, kept 14 days; a rerun adds its own, so a failed attempt's evidence stays). The artifact holds only `summary.json` and `summary.md`: run and test counts, opaque test identifiers, allowlisted error categories and durations. The HTML reporter is off; the raw screenshots, videos and `test-results/` stay on the runner and are never copied or uploaded.
 - **Quarantine:** specs that cannot pass yet are listed with their reasons in [.github/qa/quarantine.md](.github/qa/quarantine.md); they run in a separate job that is allowed to fail.
 
 The `ui` job of `ci` runs the no-stack Playwright project (`pnpm --filter @bos/workspace exec playwright test --project=ui`) on pull requests that affect the workspace app, and on every push to `main`.

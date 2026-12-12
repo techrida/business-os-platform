@@ -1,6 +1,7 @@
 # Browser QA on GitHub-hosted runners: the whole stack (containers + compiled apps, devtools profile) is brought up
 # by .github/qa/up.sh, the dev personas are seeded, and the Playwright specs of apps/workspace and apps/portal run
-# against it. Videos, screenshots and the HTML report are uploaded as artifacts.
+# against it. Only the screened evidence bundle is uploaded: screenshots, videos and raw test-results stay on the
+# runner, and the HTML reporter is disabled.
 # A pull request runs only the browser suites its diff affects (job `changes`, tools/affected.mjs): workspace specs for
 # the workspace app and what it depends on, portal specs for the portal, both for the API. Pushes, the weekly schedule
 # and manual runs run everything. Only `qa required` is the required check; it always reports.
@@ -46,6 +47,9 @@ concurrency:
 
 env:
   CI: 'true'
+  # Every Playwright run in this workflow records its evidence input under .dev/qa-report-inputs for qa-reports. It is
+  # set once here so the fixture, renewal, Phase 5, fallback-seed and smoke runs cannot miss it.
+  BOS_E2E_RECORD: '1'
   # A gate run (a kuu/release-* pull request into main) may use 14 shards; every other pull request, push and schedule 10.
   QA_SHARD_CEILING: ${{ inputs.shard_ceiling || (github.event_name == 'pull_request' && github.base_ref == 'main' && startsWith(github.head_ref, 'kuu/release-') && '14') || '10' }}
   NEXT_TELEMETRY_DISABLED: '1'
@@ -352,7 +356,6 @@ jobs:
       - name: Playwright (workspace, dev project)
         if: ${{ matrix.mode == 'specs' && matrix.ws }}
         env:
-          BOS_E2E_RECORD: '1'
           # The compiled devtools build carries the dev switcher and the dev shell, like `next dev`; the login is the Business OS image.
           BOS_E2E_NEXT_DEV: '1'
           BOS_E2E_BRANDED_LOGIN: '1'
@@ -405,7 +408,6 @@ jobs:
       - name: Playwright (quarantined specs, informational)
         if: ${{ matrix.mode == 'quarantined' }}
         env:
-          BOS_E2E_RECORD: '1'
           BOS_E2E_NEXT_DEV: '1'
           BOS_E2E_BRANDED_LOGIN: '1'
           NODE_EXTRA_CA_CERTS: ${{ github.workspace }}/.dev/caddy-root.crt
@@ -437,8 +439,6 @@ jobs:
           NODE_EXTRA_CA_CERTS: ${{ github.workspace }}/.dev/caddy-root.crt
           # The Journey 11 upload round trip signs in to the workspace as procurement and accountant.
           BOS_E2E_BRANDED_LOGIN: '1'
-          # The report is the runner-only input of qa-reports, which publishes safe evidence instead of the HTML.
-          BOS_E2E_RECORD: '1'
           BOS_DEV_PERSONAS_FILE: ${{ github.workspace }}/.dev/personas.json
           SPEC_FILTER: ${{ inputs.spec_filter }}
           REPEAT_EACH: ${{ inputs.repeat_each || '1' }}
@@ -470,9 +470,9 @@ jobs:
       - name: Phase 5 browser journey (p5-02..p5-11, single worker)
         if: ${{ !cancelled() && matrix.mode == 'specs' && (matrix.portal || (!matrix.list && matrix.id == '1')) }}
         env:
-          BOS_E2E_RECORD: '1'
           PORTAL_E2E_BASE_URL: https://portal.localhost
-          SPEC_FILTER: ${{ inputs.spec_filter }}          REPEAT_EACH: ${{ inputs.repeat_each || '1' }}
+          SPEC_FILTER: ${{ inputs.spec_filter }}
+          REPEAT_EACH: ${{ inputs.repeat_each || '1' }}
           BOS_E2E_NEXT_DEV: '1'
           BOS_E2E_BRANDED_LOGIN: '1'
           BASE_URL: https://app.localhost
@@ -496,12 +496,12 @@ jobs:
           workspace() {
             local report="$1"
             shift
-            BOS_E2E_REPORT_DIR="playwright-report/$report" pnpm --filter @bos/workspace exec playwright test --project=dev --workers=1 --repeat-each=1 --output="test-results/$report" "$@"
+            pnpm --filter @bos/workspace exec playwright test --project=dev --workers=1 --repeat-each=1 --output="test-results/$report" "$@"
           }
           portal() {
             local out="$1"
             shift
-            BOS_E2E_REPORT_DIR="playwright-report/$out" pnpm --filter @bos/portal exec playwright test --workers=1 --repeat-each=1 --output="test-results/$out" "$@"
+            pnpm --filter @bos/portal exec playwright test --workers=1 --repeat-each=1 --output="test-results/$out" "$@"
           }
           for ((pass = 1; pass <= REPEAT_EACH; pass++)); do
             if (( pass > 1 )); then
@@ -634,7 +634,6 @@ jobs:
       - name: Playwright (other browsers, report only)
         if: ${{ matrix.mode == 'smoke' }}
         env:
-          BOS_E2E_RECORD: '1'
           BOS_E2E_NEXT_DEV: '1'
           BOS_E2E_BRANDED_LOGIN: '1'
           NODE_EXTRA_CA_CERTS: ${{ github.workspace }}/.dev/caddy-root.crt

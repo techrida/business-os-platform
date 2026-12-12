@@ -1,388 +1,342 @@
-// Build the only browser evidence the QA workflow publishes. The Playwright HTML report embeds the whole run as a ZIP
-// (including every step title, so a `fill()` of a persona password appears in plain text inside it), and the raw
-// `test-results/` folders hold attachments. A literal grep cannot see into either one, so this module never publishes
-// them: it reads the local report, keeps an explicitly safe summary (counts, failed test names, error messages) and, for
-// a non-fixture lane only, the PNG screenshots the report lists for non-auth tests. Everything else is withheld, and
-// any seeded persona credential that reaches the bundle fails the job instead of being uploaded.
+// Publish the only browser evidence the QA workflow may keep.
 //
-// Run by .github/actions/qa-reports: node .github/qa/qa-report-evidence.mjs --lane <name> --out <dir>
+// A Playwright report is made of free text: test titles, error messages, step titles (a `fill()` of a persona password
+// is a step), annotations, attachment names, file paths and sign-in redirect URLs. None of it may leave the runner.
 //
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+// The module is a Playwright reporter (the default export) plus a collector CLI:
+//   reporter:  record allowlisted categories into <repo>/.dev/qa-report-inputs/<uuid>.json
+//   collector: node .github/qa/qa-report-evidence.mjs --lane <lane> --out <dir>
+//              rebuild every record from the allowlist and write summary.json + summary.md only.
+//
+// Recording happens at the Playwright boundary, so the HTML report, `test-results/` attachments and the seeded persona
+// list are never read. Each invocation writes a unique file: repeated passes and reruns stay separate.
+import { createHash, randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inflateRawSync } from 'node:zlib';
 
-const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
-export const SEEDED_CREDENTIAL_FILE =
-  /(?:^|\/)(?:personas\.spec\.ts|qa-fixtures[^/]*\.spec\.ts|p5-01-qa-fixtures\.spec\.ts)$/i;
-export const AUTH_TEST_TITLE =
-  /\b(?:(?:sign|log)(?:s|ged|ging|ed|ing)?[\s-]?(?:in|out)|personas?|qa[\s-]fixtures?|fixture stage|authentication)\b/i;
+export const RECORD_FORMAT = 'qa-report-evidence/1';
+/** Where the reporter writes and the collector reads. Fixed: the collector accepts no caller-supplied input path. */
+export const INPUT_FOLDER = ['.dev', 'qa-report-inputs'];
 
-/** The report locations a QA job can write. A success and a sign-in stage write different folders. */
-export const REPORT_FOLDERS = [
-  'apps/workspace/playwright-report',
-  'apps/workspace/playwright-report-signin',
-  'apps/portal/playwright-report',
+/** The QA workflow's lane names; anything else is published as `unknown` instead of being echoed. */
+const LANE_PATTERN = /^(?:fixtures|specs-[1-9][0-9]*|quarantined--|smoke-firefox|smoke-webkit)$/;
+const RUN_STATUSES = ['passed', 'failed', 'timedout', 'interrupted'];
+const OUTCOMES = ['expected', 'unexpected', 'flaky', 'skipped', 'missing'];
+const RESULT_STATUSES = ['passed', 'failed', 'timedOut', 'skipped', 'interrupted', 'missing'];
+const ERROR_CATEGORIES = [
+  'none',
+  'assertion',
+  'timeout',
+  'navigation',
+  'browser',
+  'infrastructure-error',
+  'unknown',
 ];
 
-/** Every HTML report under a report folder, including the per-pass Phase 5 folders. */
-export function reportIndexes(dir) {
-  if (!existsSync(dir)) return [];
-  const found = [];
-  const visit = (current) => {
-    for (const entry of readdirSync(current, { withFileTypes: true })) {
-      const full = path.join(current, entry.name);
-      if (entry.isDirectory()) visit(full);
-      else if (entry.name === 'index.html') found.push(full);
-    }
+function finiteDuration(value) {
+  const duration = Number(value);
+  return Number.isFinite(duration) && duration >= 0 ? duration : 0;
+}
+
+/** Map an error to one allowlisted category. The message is inspected, never published. */
+function errorCategory(result) {
+  if (!result) return 'none';
+  const error = result.error ?? result.errors?.[0];
+  if (!error) return 'none';
+  const message = `${error.message ?? ''}`;
+  if (result.status === 'timedOut' || /timeout|timed out/i.test(message)) return 'timeout';
+  if (/Target closed|browser has been closed|browser closed|crash|Protocol error/i.test(message)) {
+    return 'browser';
+  }
+  if (
+    /net::ERR_|ECONNREFUSED|ENOTFOUND|socket hang up|fetch failed|Navigation|page\.goto/i.test(
+      message,
+    )
+  ) {
+    return 'navigation';
+  }
+  if (/expect\(|Expected|Received|toBe|toEqual|toHave|assert/i.test(message)) return 'assertion';
+  return 'unknown';
+}
+
+/** One opaque id per test case: the Playwright id plus its repeat index, hashed. Neither input is published. */
+function opaqueId(test) {
+  const repeat = Number.isInteger(test.repeatEachIndex) ? test.repeatEachIndex : 0;
+  return createHash('sha256')
+    .update(String(test.id))
+    .update('\u0000')
+    .update(String(repeat))
+    .digest('hex')
+    .slice(0, 16);
+}
+
+function recordTest(test) {
+  const results = Array.isArray(test.results) ? test.results : [];
+  let reported;
+  try {
+    reported = test.outcome();
+  } catch {
+    reported = undefined;
+  }
+  // A listing run (`playwright test --list`) has no results: that is missing evidence, not a skipped pass.
+  const outcome =
+    results.length === 0 ? 'missing' : OUTCOMES.includes(reported) ? reported : 'unexpected';
+  const last = results[results.length - 1];
+  const status = RESULT_STATUSES.includes(last?.status) ? last.status : 'missing';
+  const failedResult =
+    outcome === 'unexpected' || outcome === 'flaky'
+      ? [...results]
+          .reverse()
+          .find((result) => ['failed', 'timedOut', 'interrupted'].includes(result.status))
+      : undefined;
+  return {
+    id: opaqueId(test),
+    outcome,
+    status,
+    durationMs: results.reduce((total, result) => total + finiteDuration(result.duration), 0),
+    retries: Math.max(0, results.length - 1),
+    // A statusless unexpected outcome still counts as a failure; its category is the allowlisted `unknown`.
+    errorCategory:
+      outcome === 'unexpected' || outcome === 'flaky'
+        ? failedResult
+          ? errorCategory(failedResult)
+          : 'unknown'
+        : 'none',
+    withheldAttachments: results.reduce(
+      (total, result) =>
+        total + (Array.isArray(result.attachments) ? result.attachments.length : 0),
+      0,
+    ),
   };
-  visit(dir);
-  return found.sort();
 }
 
-/** Read a ZIP in memory (stored and deflated entries; Playwright reports never use ZIP64). */
-export function readZip(buffer) {
-  let eocd = -1;
-  for (let i = buffer.length - 22; i >= Math.max(0, buffer.length - 65_557); i--) {
-    if (buffer.readUInt32LE(i) === 0x06054b50) {
-      eocd = i;
-      break;
-    }
+/** Playwright reporter: records only allowlisted categories, opaque ids and durations. */
+export default class QaReportEvidence {
+  constructor(options = {}) {
+    this.outputDir =
+      typeof options.outputDir === 'string' && options.outputDir.length > 0
+        ? options.outputDir
+        : null;
+    this.suite = null;
+    this.infrastructureErrors = 0;
   }
-  if (eocd === -1) throw new Error('the report ZIP has no end-of-central-directory record');
-  const count = buffer.readUInt16LE(eocd + 10);
-  const centralOffset = buffer.readUInt32LE(eocd + 16);
-  const entries = new Map();
-  let cursor = centralOffset;
-  for (let i = 0; i < count; i++) {
-    if (buffer.readUInt32LE(cursor) !== 0x02014b50)
-      throw new Error('the report ZIP has a malformed central directory');
-    const method = buffer.readUInt16LE(cursor + 10);
-    const compressedSize = buffer.readUInt32LE(cursor + 20);
-    const nameLength = buffer.readUInt16LE(cursor + 28);
-    const extraLength = buffer.readUInt16LE(cursor + 30);
-    const commentLength = buffer.readUInt16LE(cursor + 32);
-    const localOffset = buffer.readUInt32LE(cursor + 42);
-    const name = buffer.toString('utf8', cursor + 46, cursor + 46 + nameLength);
-    if (buffer.readUInt32LE(localOffset) !== 0x04034b50)
-      throw new Error('the report ZIP has a malformed local header');
-    const dataStart =
-      localOffset +
-      30 +
-      buffer.readUInt16LE(localOffset + 26) +
-      buffer.readUInt16LE(localOffset + 28);
-    const raw = buffer.subarray(dataStart, dataStart + compressedSize);
-    entries.set(name, method === 0 ? Buffer.from(raw) : inflateRawSync(raw));
-    cursor += 46 + nameLength + extraLength + commentLength;
-  }
-  return entries;
-}
 
-/** The report data Playwright embeds in its HTML report as a base64 ZIP, plus each file's full test results. */
-export function extractHtmlReport(html) {
-  const match =
-    /id="playwrightReportBase64"[^>]*>\s*data:application\/zip;base64,([A-Za-z0-9+/=\s]+?)\s*<\/(?:template|script)>/s.exec(
-      html,
+  onBegin(config, suite) {
+    this.suite = suite;
+  }
+
+  onError() {
+    this.infrastructureErrors += 1;
+  }
+
+  onEnd(result) {
+    if (!this.outputDir) return;
+    const tests = (this.suite?.allTests?.() ?? []).map(recordTest);
+    const record = {
+      format: RECORD_FORMAT,
+      status: RUN_STATUSES.includes(result?.status) ? result.status : 'failed',
+      durationMs: finiteDuration(result?.duration),
+      infrastructureErrors: this.infrastructureErrors,
+      tests,
+    };
+    mkdirSync(this.outputDir, { recursive: true });
+    writeFileSync(path.join(this.outputDir, `${randomUUID()}.json`), JSON.stringify(record));
+    // Own stdio explicitly so Playwright does not add its line/dot reporter, which prints titles and errors.
+    console.log(
+      `QA evidence: recorded ${tests.length} test(s), ${this.infrastructureErrors} infrastructure error(s).`,
     );
-  if (!match) throw new Error('the HTML report has no embedded report ZIP');
-  const zip = Buffer.from(match[1].replace(/\s+/g, ''), 'base64');
-  const entries = readZip(zip);
-  const reportEntry = entries.get('report.json');
-  if (!reportEntry) throw new Error('the embedded report ZIP has no report.json');
-  const files = new Map();
-  for (const [name, data] of entries) {
-    if (name === 'report.json' || !name.endsWith('.json') || name.includes('/')) continue;
-    try {
-      const parsed = JSON.parse(data.toString('utf8'));
-      if (parsed?.fileId) files.set(parsed.fileId, parsed);
-    } catch {
-      // An unrelated JSON entry is not test data; report.json is the source of truth for the test list.
-    }
   }
-  return { report: JSON.parse(reportEntry.toString('utf8')), files };
-}
 
-/** True for a test whose screenshots and failures are never published. */
-export function isUnsafeTest(test) {
-  const file = test.location?.file ?? test.file ?? '';
-  const title = test.title ?? '';
-  return SEEDED_CREDENTIAL_FILE.test(file) || AUTH_TEST_TITLE.test(title);
-}
-
-/** True when the test visited the sign-in service, even if the test's own name does not say so. */
-export function hasAuthSteps(test) {
-  const flatten = (steps = []) => steps.flatMap((step) => [step, ...flatten(step.steps)]);
-  return (test.results ?? []).some((result) =>
-    flatten(result.steps).some((step) => /auth\.localhost|zitadel/i.test(step.title ?? '')),
-  );
-}
-
-/** The plain text of an error message, without ANSI colour, source snippet or stack. */
-export function errorText(error) {
-  let text = (error?.message ?? '').replace(ANSI, '').replace(/\r/g, '');
-  const snippet = text.search(/^ *\d+ \|/m);
-  if (snippet !== -1) text = text.slice(0, snippet);
-  const stack = text.search(/^\s+at .+:\d+:\d+/m);
-  if (stack !== -1) text = text.slice(0, stack);
-  return text
-    .replace(/\n{2,}/g, '\n')
-    .trim()
-    .slice(0, 1_500);
-}
-
-function testsOf(report, reportFiles) {
-  return (report.files ?? []).flatMap((file) => {
-    const detailed = reportFiles.get(file.fileId);
-    const byId = new Map((detailed?.tests ?? []).map((test) => [test.testId, test]));
-    return (file.tests ?? []).map((test) => {
-      const result = byId.get(test.testId) ?? test;
-      return {
-        ...test,
-        results: result.results ?? test.results ?? [],
-        file: test.location?.file ?? file.fileName ?? '',
-      };
-    });
-  });
-}
-
-function countsOf(report) {
-  const stats = report.stats ?? {};
-  const passed = Number(stats.expected ?? 0);
-  const failed = Number(stats.unexpected ?? 0);
-  const flaky = Number(stats.flaky ?? 0);
-  const skipped = Number(stats.skipped ?? 0);
-  return { passed, failed, flaky, skipped, total: passed + failed + flaky + skipped };
-}
-
-function slug(text) {
-  return (
-    String(text)
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '')
-      .slice(0, 60) || 'test'
-  );
-}
-
-function destinationName(run, index, test) {
-  return `screenshots/${run}-${index}-${slug(test.title)}.png`;
-}
-
-const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-
-/** A report attachment is only copied when it is a PNG the report lists for a safe test, inside the report folder. */
-function copyAttachment({ reportDir, attachment, outDir, relativePath }) {
-  if (!attachment?.path || !relativePath) return 'withheld';
-  const absolute = path.resolve(reportDir, attachment.path);
-  const folder = path.resolve(reportDir) + path.sep;
-  if (!absolute.startsWith(folder)) return 'withheld';
-  if (!existsSync(absolute)) return 'withheld';
-  if (attachment.contentType !== 'image/png') return 'withheld';
-  const data = readFileSync(absolute);
-  if (!data.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE))
-    throw new Error(`an attachment marked image/png is not a PNG: ${relativePath}`);
-  const destination = path.join(outDir, relativePath);
-  mkdirSync(path.dirname(destination), { recursive: true });
-  writeFileSync(destination, data);
-  return 'published';
-}
-
-function walk(dir) {
-  if (!existsSync(dir)) return [];
-  const entries = readdirSync(dir, { withFileTypes: true });
-  return entries.flatMap((entry) => {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) return walk(full);
-    return statSync(full).isFile() ? [full] : [];
-  });
-}
-
-/** Fail if the bundle contains anything but the summary and screened PNG screenshots, or a seeded credential. */
-export function assertSafeBundle(outDir, needles) {
-  for (const file of walk(outDir)) {
-    const relative = path.relative(outDir, file).split(path.sep).join('/');
-    const allowed =
-      relative === 'summary.json' ||
-      relative === 'summary.md' ||
-      /^screenshots\/[^/]+\.png$/.test(relative);
-    if (!allowed) throw new Error(`the evidence bundle holds an unexpected file: ${relative}`);
-    const data = readFileSync(file);
-    if (needles.some((needle) => data.includes(Buffer.from(needle))))
-      throw new Error(`a seeded credential was found in ${relative}; nothing was published`);
+  printsToStdio() {
+    return true;
   }
 }
 
-/** The seeded persona passwords and TOTP seeds; screening needs them, so a missing list is an error. */
-export function loadNeedles(personasFile) {
-  if (!existsSync(personasFile))
-    throw new Error(`the seeded credential list is missing: ${path.basename(personasFile)}`);
-  const list = JSON.parse(readFileSync(personasFile, 'utf8'));
-  const needles = [];
-  for (const entry of list) {
-    for (const key of ['password', 'totpSecret']) {
-      const value = entry?.[key];
-      if (typeof value === 'string' && value.length >= 8) needles.push(value);
-    }
-  }
-  return [...new Set(needles)];
+class InvalidInput extends Error {}
+
+function invalid() {
+  throw new InvalidInput('invalid QA evidence input');
 }
 
-function sumCounts(runs) {
-  const counts = { runs: runs.length, passed: 0, failed: 0, flaky: 0, skipped: 0, total: 0 };
-  for (const run of runs)
-    for (const key of ['passed', 'failed', 'flaky', 'skipped', 'total'])
-      counts[key] += run.counts[key];
-  return counts;
+function isObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-/**
- * Read the local reports and write the safe bundle. Returns the summary. Throws (and publishes nothing) when the
- * bundle would hold a credential, an unexpected file type, or an attachment that is not the PNG it claims to be.
- */
-export function buildEvidence({ root, lane, outDir, needlesFile }) {
-  rmSync(outDir, { recursive: true, force: true });
-  mkdirSync(outDir, { recursive: true });
-  const [workspaceReport, signInReport, portalReport] = REPORT_FOLDERS;
-  const folders = lane === 'fixtures' ? [signInReport] : [workspaceReport, portalReport];
-  const reportFiles = folders.flatMap((folder) => reportIndexes(path.join(root, folder)));
-  const needles =
-    reportFiles.length === 0
-      ? []
-      : loadNeedles(needlesFile ?? path.join(root, '.dev/personas.json'));
-  const runs = [];
-  const failures = [];
-  const screenshots = [];
-  const withheld = { authOrFixtureTests: 0, authSteps: 0, attachments: 0, traces: 0 };
+function literal(value, allowed) {
+  return typeof value === 'string' && allowed.includes(value) ? value : invalid();
+}
 
-  reportFiles.forEach((indexFile, run) => {
-    const reportDir = path.dirname(indexFile);
-    const { report, files } = extractHtmlReport(readFileSync(indexFile, 'utf8'));
-    const source = path.relative(root, indexFile).split(path.sep).join('/');
-    const counts = countsOf(report);
-    runs.push({ source, counts, durationMs: Number(report.stats?.duration ?? 0) });
+function count(value) {
+  if (!Number.isSafeInteger(value) || value < 0) invalid();
+  return value;
+}
 
-    for (const test of testsOf(report, files)) {
-      const unsafe = isUnsafeTest(test);
-      if (unsafe) withheld.authOrFixtureTests += 1;
-      const failed =
-        test.outcome === 'unexpected' ||
-        (test.results ?? []).some((result) =>
-          ['failed', 'timedOut', 'interrupted'].includes(result.status),
-        );
-      if (failed && !unsafe) {
-        const result = (test.results ?? []).find((entry) =>
-          ['failed', 'timedOut', 'interrupted'].includes(entry.status),
-        );
-        failures.push({
-          source,
-          project: test.projectName || 'default',
-          file: test.file,
-          title: test.title,
-          status: result?.status ?? 'failed',
-          durationMs: Number(test.duration ?? 0),
-          error: errorText(result?.error ?? result?.errors?.[0]),
-        });
-      }
-      // A fixture job exists to seed sign-ins and documents: its screenshots are never evidence of a product flow.
-      if (lane === 'fixtures' || unsafe || hasAuthSteps(test)) {
-        if (hasAuthSteps(test) && !unsafe) withheld.authSteps += 1;
-        withheld.attachments += (test.results ?? []).reduce(
-          (total, result) => total + (result.attachments?.length ?? 0),
-          0,
-        );
-        continue;
-      }
-      for (const [index, attachment] of (test.results ?? [])
-        .flatMap((result) => result.attachments ?? [])
-        .entries()) {
-        if (/trace/i.test(attachment.name ?? '') || attachment.contentType === 'application/zip') {
-          withheld.traces += 1;
-          continue;
-        }
-        const relativePath = destinationName(run, index, test);
-        const outcome = copyAttachment({
-          reportDir,
-          attachment,
-          outDir,
-          relativePath,
-        });
-        if (outcome === 'published') screenshots.push({ source, file: relativePath });
-        else withheld.attachments += 1;
-      }
-    }
-  });
+function duration(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) invalid();
+  return value;
+}
 
-  const counts = sumCounts(runs);
-  const summary = {
-    lane,
-    generatedAt: new Date().toISOString(),
-    policy:
-      'Published evidence only: counts, failed test names and error messages, and PNG screenshots of non-auth, non-fixture tests. The Playwright HTML report and raw test-results are never uploaded.',
-    counts,
-    runs,
-    failures,
-    screenshots,
-    withheld,
+function opaque(value) {
+  if (typeof value !== 'string' || !/^[0-9a-f]{16}$/.test(value)) invalid();
+  return value;
+}
+
+/** Rebuild one test record from the allowlist: extra fields are dropped, never spread into the output. */
+function sanitizeTest(raw) {
+  if (!isObject(raw)) invalid();
+  return {
+    id: opaque(raw.id),
+    outcome: literal(raw.outcome, OUTCOMES),
+    status: literal(raw.status, RESULT_STATUSES),
+    durationMs: duration(raw.durationMs),
+    retries: count(raw.retries),
+    errorCategory: literal(raw.errorCategory, ERROR_CATEGORIES),
+    withheldAttachments: count(raw.withheldAttachments),
   };
-  writeFileSync(path.join(outDir, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
-  writeFileSync(path.join(outDir, 'summary.md'), markdown(summary));
-  assertSafeBundle(outDir, needles);
-  return summary;
+}
+
+function sanitizeRun(raw) {
+  if (!isObject(raw) || raw.format !== RECORD_FORMAT) invalid();
+  if (!Array.isArray(raw.tests)) invalid();
+  return {
+    status: literal(raw.status, RUN_STATUSES),
+    durationMs: duration(raw.durationMs),
+    infrastructureErrors: count(raw.infrastructureErrors),
+    tests: raw.tests.map(sanitizeTest),
+  };
+}
+
+function readRuns(inputDir) {
+  if (!existsSync(inputDir)) return [];
+  const names = readdirSync(inputDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.json'))
+    .map((entry) => entry.name)
+    .sort();
+  return names.map((name) => {
+    let parsed;
+    try {
+      parsed = JSON.parse(readFileSync(path.join(inputDir, name), 'utf8'));
+    } catch {
+      invalid();
+    }
+    return sanitizeRun(parsed);
+  });
+}
+
+function emptyCounts() {
+  return {
+    tests: 0,
+    passed: 0,
+    failed: 0,
+    flaky: 0,
+    skipped: 0,
+    missingResults: 0,
+    retries: 0,
+    infrastructureErrors: 0,
+    withheldAttachments: 0,
+  };
+}
+
+function emptyCategories() {
+  return Object.fromEntries(ERROR_CATEGORIES.map((category) => [category, 0]));
+}
+
+function tally(tests) {
+  const counts = emptyCounts();
+  const errorCategories = emptyCategories();
+  for (const entry of tests) {
+    counts.tests += 1;
+    if (entry.outcome === 'expected') counts.passed += 1;
+    else if (entry.outcome === 'unexpected') counts.failed += 1;
+    else if (entry.outcome === 'flaky') counts.flaky += 1;
+    else if (entry.outcome === 'skipped') counts.skipped += 1;
+    else counts.missingResults += 1;
+    counts.retries += entry.retries;
+    counts.withheldAttachments += entry.withheldAttachments;
+    errorCategories[entry.errorCategory] += 1;
+  }
+  return { counts, errorCategories };
+}
+
+function buildSummary(runs, lane) {
+  if (runs.length === 0) return { lane, evidence: 'missing', counts: null, runs: [] };
+  const counts = { runs: runs.length, ...emptyCounts() };
+  const errorCategories = emptyCategories();
+  const published = runs.map((run) => {
+    const { counts: runCounts, errorCategories: runCategories } = tally(run.tests);
+    runCounts.infrastructureErrors = run.infrastructureErrors;
+    runCategories['infrastructure-error'] += run.infrastructureErrors;
+    counts.tests += runCounts.tests;
+    counts.passed += runCounts.passed;
+    counts.failed += runCounts.failed;
+    counts.flaky += runCounts.flaky;
+    counts.skipped += runCounts.skipped;
+    counts.missingResults += runCounts.missingResults;
+    counts.retries += runCounts.retries;
+    counts.infrastructureErrors += runCounts.infrastructureErrors;
+    counts.withheldAttachments += runCounts.withheldAttachments;
+    for (const category of ERROR_CATEGORIES) errorCategories[category] += runCategories[category];
+    return {
+      status: run.status,
+      durationMs: run.durationMs,
+      counts: runCounts,
+      errorCategories: runCategories,
+      tests: run.tests,
+    };
+  });
+  return { lane, evidence: 'present', counts, errorCategories, runs: published };
 }
 
 function markdown(summary) {
-  const lines = [
-    `# QA browser evidence (${summary.lane})`,
-    '',
-    'The Playwright HTML report and raw `test-results` are not published: the report embeds every step title (including',
-    'a `fill()` of a persona password) and attachments can hold credentials. This bundle holds only screened evidence.',
-    '',
-    '| Run | Passed | Failed | Flaky | Skipped | Total |',
-    '|---|---:|---:|---:|---:|---:|',
-  ];
-  if (summary.runs.length === 0)
-    lines.push('| _no browser report was produced_ | 0 | 0 | 0 | 0 | 0 |');
-  for (const run of summary.runs)
+  const lines = [`# QA browser evidence (${summary.lane})`, ''];
+  if (summary.evidence === 'missing') {
     lines.push(
-      `| \`${run.source}\` | ${run.counts.passed} | ${run.counts.failed} | ${run.counts.flaky} | ${run.counts.skipped} | ${run.counts.total} |`,
+      'Evidence: **MISSING**. No Playwright reporter input was found for this lane. This is not a claim that zero',
+      'tests ran and no result may be read from it.',
+      '',
     );
-  lines.push(
-    '',
-    `**Totals:** ${summary.counts.passed} passed, ${summary.counts.failed} failed, ${summary.counts.flaky} flaky, ${summary.counts.skipped} skipped (${summary.counts.total} tests in ${summary.counts.runs} report(s)).`,
-    '',
-  );
-  if (summary.failures.length > 0) {
-    lines.push('## Failures', '');
-    for (const failure of summary.failures)
-      lines.push(
-        `- \`${failure.file}\` › ${failure.title} (${failure.project}, ${failure.status})`,
-        '',
-        '  ```',
-        ...failure.error.split('\n').map((line) => `  ${line}`),
-        '  ```',
-        '',
-      );
-  } else {
-    lines.push('## Failures', '', 'None.', '');
+    return lines.join('\n');
   }
   lines.push(
-    '## Withheld',
+    'Evidence: **present**. Only counts, opaque test identifiers, allowlisted categories and durations are published.',
+    'Titles, errors, paths, steps, annotations, attachment contents and sign-in redirects are never published.',
     '',
-    `- Auth or fixture tests: ${summary.withheld.authOrFixtureTests} (their screenshots are never published).`,
-    `- Tests that touched the sign-in service: ${summary.withheld.authSteps} (their screenshots are never published).`,
-    `- Non-PNG or unsafe attachments: ${summary.withheld.attachments}.`,
-    `- Traces: ${summary.withheld.traces}.`,
-    '',
+    '| Run | Status | Run duration (ms) | Tests | Passed | Failed | Flaky | Skipped | Missing results | Retries |',
+    '|---|---|---:|---:|---:|---:|---:|---:|---:|---:|',
   );
+  summary.runs.forEach((run, index) => {
+    lines.push(
+      `| ${index + 1} | ${run.status} | ${run.durationMs} | ${run.counts.tests} | ${run.counts.passed} | ${run.counts.failed} | ${run.counts.flaky} | ${run.counts.skipped} | ${run.counts.missingResults} | ${run.counts.retries} |`,
+    );
+  });
+  lines.push(
+    '',
+    `**Totals:** ${summary.counts.runs} run(s), ${summary.counts.tests} test(s): ${summary.counts.passed} passed, ${summary.counts.failed} failed, ${summary.counts.flaky} flaky, ${summary.counts.skipped} skipped, ${summary.counts.missingResults} without results, ${summary.counts.retries} retr${summary.counts.retries === 1 ? 'y' : 'ies'}.`,
+    '',
+    `Infrastructure errors: ${summary.counts.infrastructureErrors}. Withheld attachments: ${summary.counts.withheldAttachments}.`,
+    '',
+    '## Error categories',
+    '',
+    '| Category | Count |',
+    '|---|---:|',
+  );
+  for (const category of ERROR_CATEGORIES)
+    lines.push(`| ${category} | ${summary.errorCategories[category]} |`);
+  lines.push('');
   return lines.join('\n');
+}
+
+/** Read the reporter's fixed input folder and publish summary.json + summary.md. Nothing else is written. */
+export function collectEvidence({ root, lane, outDir }) {
+  const laneLabel = typeof lane === 'string' && LANE_PATTERN.test(lane) ? lane : 'unknown';
+  rmSync(outDir, { recursive: true, force: true });
+  const runs = readRuns(path.join(root, ...INPUT_FOLDER));
+  const summary = buildSummary(runs, laneLabel);
+  mkdirSync(outDir, { recursive: true });
+  writeFileSync(path.join(outDir, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
+  writeFileSync(path.join(outDir, 'summary.md'), markdown(summary));
+  return summary;
 }
 
 function argument(name, fallback) {
@@ -392,25 +346,27 @@ function argument(name, fallback) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = path.resolve(argument('root', process.cwd()));
-  const lane = argument('lane', 'qa');
   const outDir = path.resolve(
     argument('out', path.join(process.env.RUNNER_TEMP ?? '/tmp', 'qa-evidence')),
   );
   try {
-    const summary = buildEvidence({
-      root,
-      lane,
-      outDir,
-      needlesFile: argument('needles', undefined),
-    });
-    console.log(
-      `Published ${summary.counts.passed} passed, ${summary.counts.failed} failed, ${summary.counts.skipped} skipped, ${summary.screenshots.length} safe screenshot(s) in ${path.relative(root, outDir)}.`,
-    );
-    for (const failure of summary.failures)
-      console.log(`::warning::failed: ${failure.file} › ${failure.title}`);
+    const summary = collectEvidence({ root, lane: argument('lane', 'unknown'), outDir });
+    if (summary.evidence === 'missing') {
+      console.log(
+        `QA evidence: no reporter input found for lane ${summary.lane}; the summary records missing evidence.`,
+      );
+    } else {
+      console.log(
+        `QA evidence: ${summary.counts.runs} run(s), ${summary.counts.tests} test(s), ${summary.counts.failed} failed, ${summary.counts.skipped} skipped, ${summary.counts.infrastructureErrors} infrastructure error(s).`,
+      );
+    }
   } catch (error) {
-    console.log(`::error::${error.message}`);
     rmSync(outDir, { recursive: true, force: true });
-    process.exit(1);
+    console.log(
+      error instanceof InvalidInput
+        ? '::error::QA evidence input is invalid.'
+        : '::error::QA evidence could not be published.',
+    );
+    process.exitCode = 1;
   }
 }

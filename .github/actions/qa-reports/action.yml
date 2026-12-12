@@ -1,5 +1,5 @@
 name: Collect browser evidence
-description: Publish only screened browser evidence; the raw Playwright report and test-results never leave the runner
+description: Publish only screened browser evidence; raw screenshots, videos and test-results are never copied or uploaded
 inputs:
   lane:
     description: Unique QA job name
@@ -7,9 +7,9 @@ inputs:
 runs:
   using: composite
   steps:
-    # The Playwright HTML report embeds the whole run (every step title, so a fill() of a persona password is in it) and
-    # a literal grep cannot see into the embedded ZIP. Publish only the screened summary and safe screenshots; the step
-    # fails instead of uploading when a seeded credential, an unexpected file type or a non-PNG attachment appears.
+    # Record mode writes its evidence through the direct Playwright reporter (.github/qa/qa-report-evidence.mjs) to
+    # .dev/qa-report-inputs. The runner still produces screenshots, videos and test-results (the HTML reporter is off),
+    # but nothing copies or uploads them: the collector publishes only summary.json + summary.md and fails on unsafe input.
     - name: Build the safe evidence bundle
       shell: bash
       env:
