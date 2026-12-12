@@ -126,10 +126,7 @@ export default async function CompareRevisionsPage(props: {
           { label: 'Compare revisions' },
         ]}
       />
-      <PageHeader
-        title="Compare revisions"
-        description={`${quotation.number} · ${customerName}`}
-      />
+      <PageHeader title="Compare revisions" description={`${quotation.number} · ${customerName}`} />
     </>
   );
 

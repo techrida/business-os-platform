@@ -1,4 +1,8 @@
-import { QuotationDetailSchema, type QuotationDetail, type QuotationVersionDto } from '@bos/contracts';
+import {
+  QuotationDetailSchema,
+  type QuotationDetail,
+  type QuotationVersionDto,
+} from '@bos/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -78,11 +82,7 @@ function detail(versions: QuotationVersionDto[]): QuotationDetail {
   });
 }
 
-const three = detail([
-  revision(V1, 1, null),
-  revision(V2, 2, V1),
-  revision(V3, 3, V2),
-]);
+const three = detail([revision(V1, 1, null), revision(V2, 2, V1), revision(V3, 3, V2)]);
 
 const sameResult = {
   quotationId: ID,
@@ -94,10 +94,7 @@ const sameResult = {
   schedule: [],
 };
 
-async function render(
-  id: string = ID,
-  query?: { from?: string; to?: string },
-): Promise<string> {
+async function render(id: string = ID, query?: { from?: string; to?: string }): Promise<string> {
   return renderToStaticMarkup(
     await CompareRevisionsPage({
       params: Promise.resolve({ id }),

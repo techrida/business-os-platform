@@ -24,9 +24,7 @@ export function RevisionPicker(props: {
           )}
         </Field>
         <Field label="To revision">
-          {(control) => (
-            <Select {...control} name="to" defaultValue={props.to} options={options} />
-          )}
+          {(control) => <Select {...control} name="to" defaultValue={props.to} options={options} />}
         </Field>
       </div>
       <Button type="submit" variant="secondary">

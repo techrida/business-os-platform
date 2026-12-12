@@ -57,9 +57,7 @@ function version(over: Record<string, unknown> = {}): QuotationVersionDto {
     paymentSchedule: [{ label: 'Full payment', percent: '100.0000', amount: '113.00' }],
     discount: null,
     lines: [line(1, '50.00'), line(2, '50.00')],
-    taxSummary: [
-      { taxCodeId: id(30), label: 'VAT 13%', rate: '13', base: '100.00', tax: '13.00' },
-    ],
+    taxSummary: [{ taxCodeId: id(30), label: 'VAT 13%', rate: '13', base: '100.00', tax: '13.00' }],
     totals: {
       subtotal: '100.00',
       discountAmount: '0.00',

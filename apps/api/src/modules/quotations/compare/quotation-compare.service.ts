@@ -22,10 +22,7 @@ export class QuotationCompareService {
    * 404 from the version read goes out unchanged. Both reads reuse DraftingService.getVersion, so the read scope
    * and the cost filter stay in one place.
    */
-  async compare(
-    quotationId: string,
-    query: QuotationCompareQuery,
-  ): Promise<QuotationCompareDto> {
+  async compare(quotationId: string, query: QuotationCompareQuery): Promise<QuotationCompareDto> {
     if (query.from.toLowerCase() === query.to.toLowerCase()) {
       throw new BadRequestException(SAME_VERSION);
     }
