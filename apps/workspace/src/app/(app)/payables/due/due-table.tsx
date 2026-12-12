@@ -93,7 +93,13 @@ export function DueTable({
               <Td align="end">{money(r.outstanding, r.currency, numberSystems)}</Td>
               <Td align="end">{money(r.requested, r.currency, numberSystems)}</Td>
               <Td align="end">{money(r.payable, r.currency, numberSystems)}</Td>
-              <Td>{r.onHold ? <Tooltip content="An active vendor account in this entity and a verified bank account are required."><span tabIndex={0}>On hold</span></Tooltip> : null}</Td>
+              <Td>
+                {r.onHold ? (
+                  <Tooltip content="An active vendor account in this entity and a verified bank account are required.">
+                    <span tabIndex={0}>On hold</span>
+                  </Tooltip>
+                ) : null}
+              </Td>
             </tr>
           ))}
         </tbody>

@@ -48,6 +48,7 @@ export default async function VendorStatementPage({
     </Alert>
   );
   if (!can('ap.read')) return frame(denied);
+  const numberSystemsRead = getNumberSystems();
   const p = await searchParams;
   const period =
     isReportDate(p.from) && isReportDate(p.to) && p.from <= p.to
@@ -72,7 +73,7 @@ export default async function VendorStatementPage({
       ),
     );
   }
-  const numberSystems = await getNumberSystems();
+  const numberSystems = await numberSystemsRead;
   return frame(
     <>
       <ReportFilters

@@ -3,14 +3,16 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), can: vi.fn(), bank: vi.fn(), aging: vi.fn() }));
 vi.mock('server-only', () => ({}));
-vi.mock('@/lib/bff', () => ({ requireStaffSession: async () => ({}) }));
-vi.mock('@/lib/live-permissions', () => ({ getPermissionCheck: async () => mocks.can }));
+vi.mock('@/lib/bff', () => ({ requireStaffSession: () => Promise.resolve({}) }));
+vi.mock('@/lib/live-permissions', () => ({ getPermissionCheck: () => Promise.resolve(mocks.can) }));
 vi.mock('@/lib/api-payables-aging', () => ({
   listPayablesDue: mocks.read,
   getPayablesAging: mocks.aging,
 }));
 vi.mock('@/lib/api-company-accounts', () => ({ listCompanyBankAccounts: mocks.bank }));
-vi.mock('@/lib/api-projects', () => ({ listProjects: async () => ({ items: [], total: 0 }) }));
+vi.mock('@/lib/api-projects', () => ({
+  listProjects: () => Promise.resolve({ items: [], total: 0 }),
+}));
 vi.mock('../_lib/report-filters', () => ({ ReportFilters: () => null }));
 vi.mock('../payment-requests/actions', () => ({ createPaymentRequestAction: vi.fn() }));
 vi.mock('@/components/ui/filter-bar', () => ({ ResultCount: () => null }));

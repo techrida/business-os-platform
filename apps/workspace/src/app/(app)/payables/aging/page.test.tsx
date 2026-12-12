@@ -5,9 +5,11 @@ import { DEFAULT_NUMBER_SYSTEMS } from '@bos/locale';
 const mocks = vi.hoisted(() => ({ read: vi.fn(), can: vi.fn() }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/api-payables-aging', () => ({ getPayablesAging: mocks.read }));
-vi.mock('@/lib/bff', () => ({ requireStaffSession: async () => ({}) }));
-vi.mock('@/lib/live-permissions', () => ({ getPermissionCheck: async () => mocks.can }));
-vi.mock('@/lib/display-settings', () => ({ getNumberSystems: async () => DEFAULT_NUMBER_SYSTEMS }));
+vi.mock('@/lib/bff', () => ({ requireStaffSession: () => Promise.resolve({}) }));
+vi.mock('@/lib/live-permissions', () => ({ getPermissionCheck: () => Promise.resolve(mocks.can) }));
+vi.mock('@/lib/display-settings', () => ({
+  getNumberSystems: () => Promise.resolve(DEFAULT_NUMBER_SYSTEMS),
+}));
 vi.mock('../_lib/report-filters', () => ({ ReportFilters: () => null }));
 import Page from './page';
 

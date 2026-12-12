@@ -53,15 +53,21 @@ export default async function DuePage({
     ...(isReportDate(params.dueTo) ? { dueTo: params.dueTo } : {}),
   };
   let window = pageWindow(list.page, list.rows);
+  let result: Awaited<ReturnType<typeof listPayablesDue>>;
+  let bankAccounts: Awaited<ReturnType<typeof listCompanyBankAccounts>>;
+  let projects: Awaited<ReturnType<typeof listProjects>>;
+  let vendors: { id: string; name: string }[] | undefined;
   try {
-    const [initial, bankAccounts, aging, projects] = await Promise.all([
+    const [initial, banks, aging, projectList] = await Promise.all([
       listPayablesDue(session, { ...filters, limit: window.limit, offset: window.offset }),
       mayRequest ? listCompanyBankAccounts(session).catch(() => []) : Promise.resolve([]),
       can('ap.read') ? getPayablesAging(session, {}).catch(() => null) : Promise.resolve(null),
       listProjects(session).catch(() => ({ items: [], total: 0 })),
     ]);
     window = pageWindow(list.page, list.rows, initial.total);
-    const result =
+    bankAccounts = banks;
+    projects = projectList;
+    result =
       window.page === list.page
         ? initial
         : await listPayablesDue(session, {
@@ -69,46 +75,9 @@ export default async function DuePage({
             limit: window.limit,
             offset: window.offset,
           });
-    const vendors = aging
+    vendors = aging
       ? [...new Map(aging.rows.map((r) => [r.vendor.id, r.vendor])).values()]
       : undefined;
-    return hub(
-      <>
-        <ReportFilters
-          dates={[
-            { name: 'dueFrom', label: 'Due from (AD)', value: filters.dueFrom ?? '' },
-            { name: 'dueTo', label: 'Due to (AD)', value: filters.dueTo ?? '' },
-          ]}
-          currency={currency ?? ''}
-          vendorId={vendorId}
-          projectId={projectId}
-          vendors={vendors}
-          projects={projects.items}
-          preserve={{ rows: String(list.rows) }}
-        />
-        <ResultCount shown={result.items.length} total={result.total} noun="bill" />
-        {result.items.length === 0 ? (
-          <EmptyState icon="banknote" title="No bills are due.">
-            No approved bill with an open balance matches these filters.
-          </EmptyState>
-        ) : (
-          <DueTable
-            key={`${window.page}:${JSON.stringify(filters)}`}
-            rows={result.items}
-            bankAccounts={bankAccounts}
-            mayRequest={mayRequest}
-            idempotencyKey={randomUUID()}
-          />
-        )}
-        <ListPager
-          pathname="/payables/due"
-          current={params}
-          window={window}
-          total={result.total}
-          label="Due bill pages"
-        />
-      </>,
-    );
   } catch (e) {
     const f = failureOf(e);
     return hub(
@@ -121,4 +90,41 @@ export default async function DuePage({
       ),
     );
   }
+  return hub(
+    <>
+      <ReportFilters
+        dates={[
+          { name: 'dueFrom', label: 'Due from (AD)', value: filters.dueFrom ?? '' },
+          { name: 'dueTo', label: 'Due to (AD)', value: filters.dueTo ?? '' },
+        ]}
+        currency={currency ?? ''}
+        vendorId={vendorId}
+        projectId={projectId}
+        vendors={vendors}
+        projects={projects.items}
+        preserve={{ rows: String(list.rows) }}
+      />
+      <ResultCount shown={result.items.length} total={result.total} noun="bill" />
+      {result.items.length === 0 ? (
+        <EmptyState icon="banknote" title="No bills are due.">
+          No approved bill with an open balance matches these filters.
+        </EmptyState>
+      ) : (
+        <DueTable
+          key={`${window.page}:${JSON.stringify(filters)}`}
+          rows={result.items}
+          bankAccounts={bankAccounts}
+          mayRequest={mayRequest}
+          idempotencyKey={randomUUID()}
+        />
+      )}
+      <ListPager
+        pathname="/payables/due"
+        current={params}
+        window={window}
+        total={result.total}
+        label="Due bill pages"
+      />
+    </>,
+  );
 }

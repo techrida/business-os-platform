@@ -46,6 +46,8 @@ describe('Finance registry rows (F00)', () => {
     // Shipped since: Vendor payments (F11), Tax > TDS (F20), and Chart of accounts (F04).
     const shipped = new Set([
       'finance.payments.vendor',
+      'finance.payments.due',
+      'finance.payments.aging',
       'finance.tax.tds',
       'finance.ledger.accounts',
     ]);

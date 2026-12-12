@@ -45,7 +45,7 @@ export default async function PayablesAgingPage({
   );
   if (!can('ap.read')) return hub(denied);
   const filters = agingFilters(await searchParams);
-  const numberSystems = await getNumberSystems();
+  const numberSystemsRead = getNumberSystems();
   let report;
   try {
     report = await getPayablesAging(session, filters);
@@ -66,6 +66,7 @@ export default async function PayablesAgingPage({
       ),
     );
   }
+  const numberSystems = await numberSystemsRead;
   const query = new URLSearchParams(
     Object.entries(filters).filter(
       (entry): entry is [string, string] => typeof entry[1] === 'string',
