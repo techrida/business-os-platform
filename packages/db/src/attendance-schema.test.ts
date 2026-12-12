@@ -443,7 +443,11 @@ describe('attendance devices, mappings, imports and the raw log (0420)', () => {
     await insertRaw(a, { deviceId: aDevice, batchId: aBatch, punchedAt: '2026-01-01T00:00:00Z' });
     const a2Device = await insertDevice(a2);
     const a2Batch = await insertBatch(a2, a2Device);
-    await insertRaw(a2, { deviceId: a2Device, batchId: a2Batch, punchedAt: '2026-01-01T00:00:00Z' });
+    await insertRaw(a2, {
+      deviceId: a2Device,
+      batchId: a2Batch,
+      punchedAt: '2026-01-01T00:00:00Z',
+    });
 
     await inTx(app, a.scope, async (c) => {
       const purged = await c.query<{ n: number }>(
