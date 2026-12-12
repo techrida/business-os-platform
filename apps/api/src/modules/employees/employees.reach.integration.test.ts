@@ -1,13 +1,15 @@
-// The People record reach (P7 unit H04, tests S1 to S6) on a real Postgres: `employees` is registered from this
+// The People record reach (P7 unit H04, tests S1 to S8) on a real Postgres: `employees` is registered from this
 // module's own file with team reach on employee.read, the list condition (`scopeWhereFor`) reaches the caller's own
 // record and today's direct reports only, and the record check agrees with it row for row through the refs
-// `employeeReadRefs` builds. Real: migrations, bos_app queries under row-level security. Faked: the principal.
+// `employeeReadRefs` builds. S7 and S8 hold the chief's ruling 6: an exited manager identity reaches no old team,
+// and a rehire under the same login reaches only the new direct report. Real: migrations, bos_app queries under
+// row-level security. Faked: the principal.
 // Run: pnpm --filter @bos/api exec vitest run src/modules/employees/employees.reach.integration.test.ts
 import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
-import type { Permission, Scope } from '@bos/contracts';
+import type { Permission, RehireEmployeeBody, Scope } from '@bos/contracts';
 import { createParty, employeeBankAccounts, employeeIdentifiers, employees } from '@bos/db';
 import { employeeManagerAssignments, employeePositionAssignments } from '@bos/db';
 import { kathmanduDateString } from '@bos/locale';
@@ -17,7 +19,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { scopeWhereFor } from '../../platform/authz/authz.service';
 import { can } from '../../platform/authz/can';
-import type { Principal } from '../../platform/authz/principal';
+import type { Principal, ResourceRef } from '../../platform/authz/principal';
 import { readReachOf, recordReachOf } from '../../platform/authz/record-reach';
 import { READ_ONLY, withTx } from '../../platform/db/tx';
 import { employeeReadRef, employeeReadRefs } from './employees.reach';
@@ -177,6 +179,18 @@ async function listedFor(p: Principal): Promise<string[]> {
   return rows.map((r) => r.id).sort();
 }
 
+/** `employeeReadRefs` over every employee of the world's entity, as a list page builds the record checks. */
+async function refsFor(p: Principal): Promise<ReadonlyMap<string, ResourceRef>> {
+  const rows = await allRows();
+  return withTx(
+    w.db,
+    w.scope,
+    { kind: 'user', id: p.userId, correlationId: `test-${randomUUID()}` },
+    async (tx) => await employeeReadRefs(tx, w.scope, rows),
+    READ_ONLY,
+  );
+}
+
 describe('the People record reach', () => {
   it("S1 scopeWhereFor reaches the caller's own record and today's direct reports only", async () => {
     const listed = await listedFor(mOwn());
@@ -267,5 +281,79 @@ describe('the People record reach', () => {
     expect(readReachOf('employee.identifier.read')).toBeUndefined();
     expect(readReachOf('employee.bank.read')).toBeUndefined();
     expect(readReachOf('employee.personal.read')).toBeUndefined();
+  });
+
+  it("S7 an exited manager's retained login reaches no old team", async () => {
+    // The exit move keeps the login and never closes the manager rows, so the record is exited while the login
+    // stays active. The harness writes the row directly because ManagerAssignmentsService refuses an exited
+    // manager: this is the assignment that was already open when the exit happened.
+    const manager = await addEmployee(w, {
+      withLogin: true,
+      status: 'exited',
+      legalName: 'Exited Manager',
+    });
+    const oldReport = await addEmployee(w, { legalName: 'Old Team Report' });
+    await addManagerRow(w, oldReport.employeeId, manager.employeeId, addDays(today, -30));
+    const managerUserId = manager.userId;
+    if (managerUserId === null) throw new Error('the exited manager must keep a login');
+    const login = await w.ownerPool.query<{ status: string }>(
+      'SELECT status FROM app.users WHERE id = $1',
+      [managerUserId],
+    );
+    expect(login.rows[0]?.status).toBe('active');
+    const p = principalOf(managerUserId, [['employee.read', 'own']]);
+
+    expect(await listedFor(p)).toEqual([manager.employeeId]);
+
+    const refs = await refsFor(p);
+    const oldRef = refs.get(oldReport.employeeId);
+    if (oldRef === undefined) throw new Error('employeeReadRefs left out the old report');
+    expect(oldRef.managerUserIds).toEqual([]);
+    expect(can(p, 'employee.read', oldRef).allowed).toBe(false);
+    const ownRef = refs.get(manager.employeeId);
+    if (ownRef === undefined) throw new Error('employeeReadRefs left out the exited manager');
+    expect(can(p, 'employee.read', ownRef).allowed).toBe(true);
+  });
+
+  it('S8 a rehire under the same login reaches only the new direct report', async () => {
+    const manager = await addEmployee(w, {
+      withLogin: true,
+      status: 'exited',
+      legalName: 'Leaver Manager',
+    });
+    const oldReport = await addEmployee(w, { legalName: 'Previous Team Report' });
+    await addManagerRow(w, oldReport.employeeId, manager.employeeId, addDays(today, -30));
+    const managerUserId = manager.userId;
+    if (managerUserId === null) throw new Error('the exited manager must keep a login');
+    const body: RehireEmployeeBody = {
+      employeeNo: `RH-${randomUUID().slice(0, 8)}`,
+      joinDate: today,
+      employmentType: 'permanent',
+      linkUser: true,
+    };
+    const rehired = await buildServices(w, fakeCaller(w, HR_GRANTS)).employees.rehire(
+      manager.employeeId,
+      body,
+      randomUUID(),
+    );
+    expect(rehired.previousEmployeeId).toBe(manager.employeeId);
+    const newReport = await addEmployee(w, { legalName: 'New Team Report' });
+    await addManagerRow(w, newReport.employeeId, rehired.id, addDays(today, -30));
+    const p = principalOf(managerUserId, [['employee.read', 'own']]);
+
+    // Both records of the login stay readable as the caller's own; the old team does not come back.
+    expect(await listedFor(p)).toEqual(
+      [manager.employeeId, rehired.id, newReport.employeeId].sort(),
+    );
+
+    const refs = await refsFor(p);
+    const newRef = refs.get(newReport.employeeId);
+    if (newRef === undefined) throw new Error('employeeReadRefs left out the new report');
+    expect(newRef.managerUserIds).toEqual([managerUserId]);
+    expect(can(p, 'employee.read', newRef).allowed).toBe(true);
+    const oldRef = refs.get(oldReport.employeeId);
+    if (oldRef === undefined) throw new Error('employeeReadRefs left out the old report');
+    expect(oldRef.managerUserIds).toEqual([]);
+    expect(can(p, 'employee.read', oldRef).allowed).toBe(false);
   });
 });
