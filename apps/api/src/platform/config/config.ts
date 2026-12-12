@@ -119,8 +119,9 @@ const coreShape = (service: ServiceName) => ({
     .string()
     .refine(urlWithProtocol(['https:', 'http:']), 'must be an http(s) URL')
     .optional(),
-  // PDF renderer (Gotenberg), used by the worker's quotation render job. Optional here and required in
-  // production for the worker only (see coreSchema): the API never calls it. Dev default: GOTENBERG_DEV_URL.
+  // PDF renderer (Gotenberg). The worker's render jobs use it, and so do the API's template preview and statement
+  // download. Optional here and required in production for the worker only (see coreSchema): a missing or
+  // unreachable value makes those API features answer 503 instead of failing the boot. Dev default: GOTENBERG_DEV_URL.
   GOTENBERG_URL: z
     .string()
     .refine(urlWithProtocol(['https:', 'http:']), 'must be an http(s) URL')
@@ -170,7 +171,7 @@ const CORE_REQUIRED_IN_PRODUCTION = [
   'WORKSPACE_PUBLIC_URL',
   'PORTAL_PUBLIC_URL',
 ] as const;
-/** The worker alone needs the PDF renderer, so only its production config must state GOTENBERG_URL. */
+/** Only the worker's production config must state GOTENBERG_URL; the API's preview degrades to 503 without it. */
 const WORKER_REQUIRED_IN_PRODUCTION = [...CORE_REQUIRED_IN_PRODUCTION, 'GOTENBERG_URL'] as const;
 const API_REQUIRED_IN_PRODUCTION = [
   ...CORE_REQUIRED_IN_PRODUCTION,
