@@ -1,0 +1,27 @@
+.sections {
+  display: grid;
+  gap: var(--spacing-content-gap, 24px);
+  min-width: 0;
+}
+
+.picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: start;
+}
+
+.submit {
+  margin-top: 28px;
+}
+
+@media (max-width: 600px) {
+  .picker {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .submit {
+    justify-self: end;
+    margin-top: 0;
+  }
+}

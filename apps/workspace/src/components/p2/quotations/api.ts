@@ -2,6 +2,8 @@ import 'server-only';
 
 import {
   MAX_QUOTATION_ROWS,
+  type QuotationCompareDto,
+  QuotationCompareDtoSchema,
   QUOTATION_STATUSES,
   type QuotationDetail,
   QuotationDetailSchema,
@@ -223,4 +225,18 @@ export async function getEvidence(
   } catch {
     return null;
   }
+}
+
+/** What differs between two revisions, parsed with the shared response contract. */
+export function compareQuotation(
+  session: Session,
+  id: string,
+  from: string,
+  to: string,
+): Promise<QuotationCompareDto> {
+  return get(
+    session,
+    `/v1/quotations/${seg(id)}/compare?${new URLSearchParams({ from, to }).toString()}`,
+    QuotationCompareDtoSchema,
+  );
 }
