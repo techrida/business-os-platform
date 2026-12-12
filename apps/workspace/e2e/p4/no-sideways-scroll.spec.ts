@@ -44,6 +44,8 @@ const STAFF_PAGES = [
   '/payables/vat-register',
   '/receivables/aging',
   '/settings/integrations/api-clients',
+  '/settings/integrations/webhooks',
+  '/settings/integrations/connections',
 ] as const;
 
 const VENDOR_PORTAL_PAGES = ['/vendor', '/vendor/account'] as const;

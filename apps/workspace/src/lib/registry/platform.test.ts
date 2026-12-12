@@ -72,7 +72,7 @@ describe('Platform registry (X-P10)', () => {
         icon: 'git-branch',
         description: 'Tell another system when something happens here.',
         permission: 'integrations.webhooks.read',
-        ready: false,
+        ready: true,
         group: 'integrations',
         order: 20,
       },
@@ -94,6 +94,7 @@ describe('Platform registry (X-P10)', () => {
       'outbound-messages',
       'cost-centres',
       'api-clients',
+      'webhooks',
       'connections',
     ]);
   });
