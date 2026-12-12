@@ -5,7 +5,6 @@ import { BadRequestException, ForbiddenException, NotFoundException } from '@nes
 import type { Principal } from '../../platform/authz/principal';
 import type { ReportDefinition } from './report-definition';
 import type { ReportLink } from './report-link';
-import type { ReportTile } from './report-tile';
 
 export interface ReportGroup {
   key: string;

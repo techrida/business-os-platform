@@ -119,8 +119,8 @@ function registerApprovalAging(reports: ReportsService): void {
     permission: 'reports.commercial.read',
     groupByValues: [],
     csvColumns: [],
-    async run() {
-      throw new Error('not used by the tiles');
+    run() {
+      return Promise.reject(new Error('not used by the tiles'));
     },
   });
 }

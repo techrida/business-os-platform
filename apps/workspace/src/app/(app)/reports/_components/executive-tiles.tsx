@@ -13,7 +13,12 @@ export function ExecutiveTiles({
   return (
     <section aria-label="Key figures" className={styles.tiles}>
       {cards.map((card) => (
-        <NumberTile key={card.key} label={card.label} values={card.values} href={card.href} />
+        <NumberTile
+          key={card.key}
+          label={card.label}
+          values={card.values}
+          {...(card.href === undefined ? {} : { href: card.href })}
+        />
       ))}
     </section>
   );
