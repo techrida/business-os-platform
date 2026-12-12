@@ -1,16 +1,16 @@
 // The team reach of record-reach.ts (P7, H04) in the registry and the record check: `managerVia` needs a read
-// permission, gives `manager` reach only to that permission, and `can()` lets `own` on it reach a record whose
-// managers include the caller, never on a write. No database.
+// permission, gives `manager` reach only to that permission, a refused registration leaves both maps as they were,
+// and `can()` lets `own` on it reach a record whose managers include the caller, never on a write. No database.
 // Run with: pnpm --filter @bos/api exec vitest run src/platform/authz/record-reach.manager.test.ts
 import type { Permission, Scope } from '@bos/contracts';
 import { appSchema } from '@bos/db';
 import { uuid } from 'drizzle-orm/pg-core';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 import type { Db } from '../db/db.module';
 import { can } from './can';
 import type { Principal, ResourceRef } from './principal';
-import { defineRecordReach, loadReaders, readReachOf } from './record-reach';
+import { defineRecordReach, loadReaders, readReachOf, recordReachOf } from './record-reach';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const TENANT = id(1);
@@ -58,6 +58,7 @@ describe('team reach registry', () => {
     expect(() => defineRecordReach(t, { id: t.id, managerVia: { employeeKey: t.employeeId } })).toThrow(
       /managerVia needs a readPermission/,
     );
+    expect(recordReachOf(t)).toBeUndefined();
   });
 
   it('R2 gives manager reach only to a permission registered with managerVia', () => {
@@ -71,18 +72,49 @@ describe('team reach registry', () => {
     expect(readReachOf('crm.lead.read')).toEqual({ creator: true, assignee: true });
   });
 
-  it('R3 refuses a second registration of a permission with another reach', () => {
+  it('R3 refuses a conflicting registration and leaves both maps as they were', () => {
     const t = fixture('reach_fixture_r3');
+    const other = fixture('reach_fixture_r3_other');
+    const same = fixture('reach_fixture_r3_same');
+    // Its own registration of the normal manager-only flags, so this case depends on no other test.
+    // A repeat of the same flags on employee.read (R2, or the check block's beforeAll) is compatible.
+    defineRecordReach(t, {
+      id: t.id,
+      readPermission: 'employee.read',
+      managerVia: { employeeKey: t.employeeId },
+    });
+    const tableReach = recordReachOf(t);
+    const permissionReach = readReachOf('employee.read');
+    expect(tableReach?.readPermission).toBe('employee.read');
+    expect(permissionReach).toEqual({ creator: false, assignee: false, manager: true });
+
+    // Another table on the same permission without managerVia: refused, and it stays unregistered.
+    expect(() =>
+      defineRecordReach(other, { id: other.id, readPermission: 'employee.read' }),
+    ).toThrow(/already registered with another reach/);
+    expect(recordReachOf(other)).toBeUndefined();
+
+    // Overwriting the registered table with no-manager flags: refused; its reach and the map stay.
     expect(() => defineRecordReach(t, { id: t.id, readPermission: 'employee.read' })).toThrow(
       /already registered with another reach/,
     );
+    expect(recordReachOf(t)).toBe(tableReach);
+    expect(readReachOf('employee.read')).toBe(permissionReach);
+
+    // The same flags on another table stay allowed.
     expect(() =>
-      defineRecordReach(t, {
-        id: t.id,
+      defineRecordReach(same, {
+        id: same.id,
         readPermission: 'employee.read',
-        managerVia: { employeeKey: t.employeeId },
+        managerVia: { employeeKey: same.employeeId },
       }),
     ).not.toThrow();
+    expect(recordReachOf(same)?.readPermission).toBe('employee.read');
+    expect(readReachOf('employee.read')).toEqual({
+      creator: false,
+      assignee: false,
+      manager: true,
+    });
   });
 
   it('R4 loadReaders still refuses a table without read reach', async () => {
@@ -99,7 +131,15 @@ describe('team reach registry', () => {
 });
 
 describe('team reach in the record check', () => {
-  // R2 registered employee.read with managerVia in this file; vitest isolates the registry per file.
+  // Its own registration of the permission, so these checks do not depend on R2 having run.
+  beforeAll(() => {
+    const t = fixture('reach_fixture_check');
+    defineRecordReach(t, {
+      id: t.id,
+      readPermission: 'employee.read',
+      managerVia: { employeeKey: t.employeeId },
+    });
+  });
   const own = staff([['employee.read', 'own']]);
 
   it('C1 own on a team permission reaches a record whose managers include the caller', () => {
