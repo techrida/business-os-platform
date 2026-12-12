@@ -33,6 +33,7 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { Principal } from '../../platform/authz/principal';
+import type { AuditService } from '../../platform/audit/audit.service';
 import type { Db } from '../../platform/db/db.module';
 import { systemActor, withTx } from '../../platform/db/tx';
 import { ReportsModule } from './reports.module';
@@ -244,7 +245,9 @@ beforeAll(async () => {
     customerId: await seedCustomer(scopeB),
   });
 
-  reports = new ReportsService(db, caller);
+  reports = new ReportsService(db, caller, {
+    record: vi.fn(() => Promise.resolve(undefined)),
+  } as unknown as AuditService);
   new ReportsModule(reports).onModuleInit();
 });
 
