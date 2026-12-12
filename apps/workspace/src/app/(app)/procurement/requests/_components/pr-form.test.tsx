@@ -6,7 +6,7 @@ import { choose, click, fill, mountForm, submit, typeKeys } from '@/test/form-in
 import { EMPTY_PR_VALUES, valuesFromDto, valuesFromForm } from '../_lib/forms';
 import { PrForm } from './pr-form';
 
-// S25: the picker is its own shared component with its own tests; here it is replaced by two buttons that call the
+// S25: the picker is its own shared component with its own tests; here it is replaced by buttons that call the
 // same `onChange(itemId, item)` the real one does, so this test proves the caller's wiring.
 vi.mock('@/components/supply/item-picker', () => ({
   ItemPicker: ({
@@ -20,7 +20,7 @@ vi.mock('@/components/supply/item-picker', () => ({
         code: string;
         name: string;
         itemType: 'stock';
-        tracking: 'serial';
+        tracking: 'none' | 'serial';
         unitCode: string;
       },
     ) => void;
@@ -40,6 +40,21 @@ vi.mock('@/components/supply/item-picker', () => ({
         }
       >
         Pick laptop
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          onChange('i-2', {
+            id: 'i-2',
+            code: 'CHR-01',
+            name: 'Chair',
+            itemType: 'stock',
+            tracking: 'none',
+            unitCode: 'box',
+          })
+        }
+      >
+        Pick chair
       </button>
       <button type="button" onClick={() => onChange(null, null)}>
         Clear item
@@ -286,35 +301,75 @@ describe('line items', () => {
     }
   });
 
-  it('picking an item fills the unit and the serial rule and posts the id', async () => {
-    mounted = await mount();
+  it('picking an item fills the unit and serial rule; only Remove unlinks a stored item', async () => {
+    const posted: (string | null)[] = [];
+    const action = vi.fn((_prev, form: FormData) => {
+      posted.push(form.get('lines.0.itemId') as string | null);
+      expect(form.get('lines.0.description')).toBe('Laptop');
+      return Promise.resolve({ key: PROJECT, errors: {} });
+    });
+    mounted = await mount(action);
     const { container } = mounted;
     const hidden = () =>
       container.querySelector<HTMLInputElement>('input[type="hidden"][name="lines.0.itemId"]')!;
     const description = () =>
       container.querySelector<HTMLInputElement>('input[name="lines.0.description"]')!;
     const unit = container.querySelector<HTMLInputElement>('input[name="lines.0.uom"]')!;
+    const serial = () => {
+      // The header's emergency tick is the first checkbox on the page; take the line's own tick from its label.
+      const label = Array.from(container.querySelectorAll('label')).find((l) =>
+        l.textContent?.includes('Record serial numbers at receipt'),
+      )!;
+      return label.querySelector<HTMLButtonElement>('button[role="checkbox"]')!;
+    };
 
     await click(button(container, 'Pick laptop'));
     expect(description().value).toBe('Laptop');
     expect(unit.value).toBe('pcs');
     expect(unit.readOnly).toBe(true);
-    // The header's emergency tick is the first checkbox on the page; take the line's own tick from its label.
-    const serialLabel = Array.from(container.querySelectorAll('label')).find((l) =>
-      l.textContent?.includes('Record serial numbers at receipt'),
-    )!;
-    const serial = serialLabel.querySelector<HTMLButtonElement>('button[role="checkbox"]')!;
-    expect(serial.getAttribute('aria-checked')).toBe('true');
-    expect(serial.hasAttribute('disabled')).toBe(true);
+    expect(serial().getAttribute('aria-checked')).toBe('true');
+    expect(serial().hasAttribute('disabled')).toBe(true);
     expect(hidden().value).toBe('i-1');
     expect(container.textContent).toContain('Linked item: LAP-01 Laptop');
+    // The linked item is named on the line, and only these two controls may change it.
+    expect(button(container, 'Change item on line 1')).not.toBeNull();
+    expect(button(container, 'Remove item from line 1')).not.toBeNull();
 
-    // Unlinking clears only the item: what was typed stays on the line.
+    // Change opens the search. Typing or clearing it reports null, which must not unlink the stored item.
+    await click(button(container, 'Change item on line 1'));
+    expect(button(container, 'Cancel changing the item on line 1')).not.toBeNull();
     await click(button(container, 'Clear item'));
+    expect(hidden().value).toBe('i-1');
+    expect(unit.readOnly).toBe(true);
+    expect(container.textContent).toContain('Linked item: LAP-01 Laptop');
+
+    // Cancel abandons the search and keeps the stored link; the submitted FormData proves it.
+    await click(button(container, 'Cancel changing the item on line 1'));
+    expect(hidden().value).toBe('i-1');
+    await submit(container);
+    expect(posted).toEqual(['i-1']);
+
+    // Only the explicit Remove clears the id and label: description, unit and serial rule stay.
+    await click(button(container, 'Remove item from line 1'));
     expect(hidden().value).toBe('');
     expect(unit.readOnly).toBe(false);
     expect(unit.value).toBe('pcs');
     expect(description().value).toBe('Laptop');
+    expect(serial().getAttribute('aria-checked')).toBe('true');
+    expect(serial().hasAttribute('disabled')).toBe(false);
+    await submit(container);
+    expect(posted).toEqual(['i-1', '']);
+
+    // A valid replacement chosen through Change commits over the stored item.
+    await click(button(container, 'Pick laptop'));
+    await click(button(container, 'Change item on line 1'));
+    await click(button(container, 'Pick chair'));
+    expect(hidden().value).toBe('i-2');
+    expect(container.textContent).toContain('Linked item: CHR-01 Chair');
+    expect(description().value).toBe('Laptop');
+    expect(unit.value).toBe('box');
+    await submit(container);
+    expect(posted).toEqual(['i-1', '', 'i-2']);
   });
 
   it('the quantity groups as typed, steps with both buttons and posts the plain number', async () => {

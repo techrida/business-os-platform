@@ -103,6 +103,8 @@ export function PrForm({
   );
   const nextUid = useRef(initial.lines.length);
   const [rows, setRows] = useState<Row[]>(() => initial.lines.map((line, uid) => ({ uid, line })));
+  /** Lines whose linked item is being searched for a new one; Cancel or a pick leaves this. */
+  const [choosing, setChoosing] = useState<ReadonlySet<number>>(() => new Set<number>());
   const formRef = useRef<HTMLFormElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
 
@@ -130,19 +132,22 @@ export function PrForm({
   };
   const removeLine = (uid: number): void =>
     setRows((rs) => (rs.length <= 1 ? rs : rs.filter((r) => r.uid !== uid)));
+  /** Opens or closes the search for a replacement item on one line. */
+  const toggleItemSearch = (uid: number, on: boolean): void =>
+    setChoosing((current) => {
+      const next = new Set(current);
+      if (on) next.add(uid);
+      else next.delete(uid);
+      return next;
+    });
   /** S25: the picker gives the whole item, so its unit and serial rule follow it onto the line. */
-  const pickItem = (uid: number, itemId: string | null, item: ItemPickerOption | null): void =>
+  const pickItem = (uid: number, itemId: string | null, item: ItemPickerOption | null): void => {
+    // Typing in the search box, an abandoned search and an empty result all report null: none of them may
+    // unlink the line's stored item. Only choosing an item replaces it, and only Remove clears it.
+    if (itemId === null || item === null) return;
     setRows((rs) =>
       rs.map((r) => {
         if (r.uid !== uid) return r;
-        if (itemId === null) {
-          // Unlinking keeps every other field the person typed.
-          const line: LineValues = { ...r.line };
-          delete line.itemId;
-          delete line.itemLabel;
-          return { ...r, line };
-        }
-        if (item === null) return r;
         return {
           ...r,
           line: {
@@ -156,6 +161,21 @@ export function PrForm({
         };
       }),
     );
+    toggleItemSearch(uid, false);
+  };
+  /** S25: the person asked to unlink this line. What they typed (description, unit, serial rule) stays. */
+  const removeItem = (uid: number): void => {
+    setRows((rs) =>
+      rs.map((r) => {
+        if (r.uid !== uid) return r;
+        const line: LineValues = { ...r.line };
+        delete line.itemId;
+        delete line.itemLabel;
+        return { ...r, line };
+      }),
+    );
+    toggleItemSearch(uid, false);
+  };
 
   // Send focus to what needs attention: the summary, else the first field that is wrong.
   useEffect(() => {
@@ -429,22 +449,57 @@ export function PrForm({
                   </span>
                   <div className={lines.fields}>
                     <div className={WIDE}>
-                      <ItemPicker
-                        name={`itemPick.${i}`}
-                        value={row.line.itemId ?? null}
-                        onChange={(itemId, item) => pickItem(row.uid, itemId, item)}
-                        only="purchased"
-                      />
+                      {row.line.itemId !== undefined ? (
+                        <p className={styles.status}>
+                          Linked item: {row.line.itemLabel || row.line.itemId}
+                        </p>
+                      ) : null}
+                      {row.line.itemId !== undefined && !choosing.has(row.uid) ? (
+                        <div className={styles.actions}>
+                          <Button
+                            variant="tertiary"
+                            size="small"
+                            onClick={() => toggleItemSearch(row.uid, true)}
+                            aria-label={`Change item on line ${no}`}
+                          >
+                            Change
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="small"
+                            onClick={() => removeItem(row.uid)}
+                            aria-label={`Remove item from line ${no}`}
+                          >
+                            Remove
+                          </Button>
+                        </div>
+                      ) : (
+                        <>
+                          <ItemPicker
+                            name={`itemPick.${i}`}
+                            value={row.line.itemId ?? null}
+                            onChange={(itemId, item) => pickItem(row.uid, itemId, item)}
+                            only="purchased"
+                          />
+                          {row.line.itemId !== undefined ? (
+                            <div className={styles.actions}>
+                              <Button
+                                variant="ghost"
+                                size="small"
+                                onClick={() => toggleItemSearch(row.uid, false)}
+                                aria-label={`Cancel changing the item on line ${no}`}
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          ) : null}
+                        </>
+                      )}
                       <input
                         type="hidden"
                         name={`lines.${i}.itemId`}
                         value={row.line.itemId ?? ''}
                       />
-                      {row.line.itemId ? (
-                        <p className={styles.status}>
-                          Linked item: {row.line.itemLabel || row.line.itemId}
-                        </p>
-                      ) : null}
                     </div>
                     <Field label="Description" error={err[`lines.${i}.description`]}>
                       {(control) => (
