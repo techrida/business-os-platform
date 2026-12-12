@@ -30,8 +30,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AuditService } from '../../platform/audit/audit.service';
 import { ANY_AUTHENTICATED_KEY, CAN_KEY } from '../../platform/authz/decorators';
 import type { Principal } from '../../platform/authz/principal';
-import type { Db, DbTransaction } from '../../platform/db/db.module';
-import { READ_ONLY, systemActor, withTx, type Actor, type TxScope } from '../../platform/db/tx';
+import type { Db } from '../../platform/db/db.module';
+import { systemActor, withTx, type Actor, type TxScope } from '../../platform/db/tx';
 import { ReportsService } from '../reports/reports.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { kathmanduDay } from '../receivables/receivables.rules';
@@ -93,13 +93,11 @@ function serviceFor(principal: Principal, scope: TxScope = A.scope): PayablesAgi
   const caller = {
     current: () => ({ scope, actor: actorOf(principal.userId), principal }),
   };
-  return new PayablesAgingService(db, new AuditService(db), caller as never, CLOCK);
+  return new PayablesAgingService(db, new AuditService(db), caller, CLOCK);
 }
 
 const exec = (scope: TxScope, q: ReturnType<typeof sql>) =>
   withTx(db, scope, systemActor('test'), async (tx) => await tx.execute(q));
-const read = <T>(fn: (tx: DbTransaction) => Promise<T>, scope: TxScope = A.scope) =>
-  withTx(db, scope, systemActor('test'), async (tx) => await fn(tx), READ_ONLY);
 
 /** The status and body of the HttpException `promise` rejects with. */
 async function errorOf(promise: Promise<unknown>): Promise<{ status: number; body: unknown }> {
@@ -706,7 +704,7 @@ describe('module', () => {
     // The module's own onModuleInit against the real ReportsService: the hub then lists the link for an ap.read holder.
     const reports = new ReportsService(db, {
       current: () => ({ scope: A.scope, actor: actorOf(principal.userId), principal }),
-    } as never);
+    });
     new PayablesAgingModule(reports).onModuleInit();
     const item = reports
       .list()
