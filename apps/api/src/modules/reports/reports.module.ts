@@ -1,5 +1,9 @@
 import { Module, type OnModuleInit } from '@nestjs/common';
 
+import { AuditModule } from '../../platform/audit/audit.module';
+import { ReportsExportController } from './export.controller';
+import { APPROVAL_AGING_REPORT } from './definitions/approval-aging';
+import { QUOTATIONS_EXPIRING_REPORT } from './definitions/quotations-expiring';
 import { LOST_DEALS_LINK } from './definitions/lost-deals';
 import { PIPELINE_REPORT } from './definitions/pipeline';
 import { QUOTATIONS_REPORT } from './definitions/quotations';
@@ -15,7 +19,8 @@ import { ReportsService } from './reports.service';
 
 /** The reports hub. Other modules import it and register their own reports from their onModuleInit. */
 @Module({
-  controllers: [ReportsController, ReportTilesController],
+  imports: [AuditModule],
+  controllers: [ReportsController, ReportsExportController, ReportTilesController],
   providers: [ReportsService, ReportsCaller],
   exports: [ReportsService],
 })
@@ -28,6 +33,8 @@ export class ReportsModule implements OnModuleInit {
     this.reports.registerGroup({ key: 'projects', heading: 'Projects', order: 30 });
     this.reports.registerReport(PIPELINE_REPORT);
     this.reports.registerReport(QUOTATIONS_REPORT);
+    this.reports.registerReport(APPROVAL_AGING_REPORT);
+    this.reports.registerReport(QUOTATIONS_EXPIRING_REPORT);
     this.reports.registerReport(INVOICED_REVENUE_REPORT);
     this.reports.registerReport(COLLECTIONS_REPORT);
     this.reports.registerReport(PROJECT_STATUS_REPORT);
