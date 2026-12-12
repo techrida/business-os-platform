@@ -88,3 +88,18 @@ export const EXPIRY_WINDOW_LABELS: Readonly<Record<ExpiryWindow, string>> = {
   d14: 'Next 14 days',
   d30: 'Next 30 days',
 };
+
+/** Executive figures: counts have no currency; money stays separate for each currency. */
+export const ReportTileValueSchema = z.object({
+  currency: CurrencySchema.nullable(),
+  value: z.string().regex(/^-?\d+(\.\d+)?$/),
+});
+export type ReportTileValue = z.infer<typeof ReportTileValueSchema>;
+
+export const ReportTileDtoSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  reportKey: z.string(),
+  values: z.array(ReportTileValueSchema).min(1),
+});
+export type ReportTileDto = z.infer<typeof ReportTileDtoSchema>;

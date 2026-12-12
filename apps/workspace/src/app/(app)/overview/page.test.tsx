@@ -1,3 +1,4 @@
+import type { Session } from '@/lib/session';
 import type { QuotationListItem } from '@bos/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,6 +8,9 @@ import { money } from '@/lib/kernel-format';
 import { ShellCountsProvider } from '@/components/shell/shell-counts';
 
 import OverviewPage from '../page';
+import { MyFollowUpsCard } from '../_overview/my-follow-ups-card';
+import { isOverdue } from '@/components/p2/crm/forms';
+import { kathmanduToday } from '@/components/p2/quotations/expiry';
 
 // `server-only` throws outside the react-server condition, which Vitest does not use.
 vi.mock('server-only', () => ({}));
@@ -298,4 +302,78 @@ describe('overview page', () => {
     const html = renderToStaticMarkup(await OverviewPage());
     expect(html).not.toContain('Unread notifications</dt>');
   });
+});
+
+async function followUps() {
+  return renderToStaticMarkup(
+    await MyFollowUpsCard({
+      session: (await mocks.requireStaffSession()) as Session,
+      can: (p) => mocks.granted.has(p),
+    }),
+  );
+}
+it('My follow-ups is hidden without an activity read', async () => {
+  expect(await followUps()).not.toContain('My follow-ups');
+  expect(mocks.listActivitiesPage).not.toHaveBeenCalled();
+});
+it('the overdue count equals the planned follow-ups the list shows as overdue', async () => {
+  mocks.granted.add('crm.lead.read');
+  const items = [ME, ME, ME, OTHER].map((assigneeUserId) => ({
+    ...activity(ME),
+    assigneeUserId,
+    planned: true,
+    dueAt: '2020-01-01T00:00:00Z',
+  }));
+  mocks.listActivitiesPage.mockResolvedValue({ items, total: items.length });
+  const html = await followUps();
+  const count = items.filter((a) => a.assigneeUserId === ME && isOverdue(a)).length;
+  expect(count).toBe(3);
+  expect(html).toContain(`Overdue<strong>${count}</strong>`);
+  expect(html).toContain(`/activities?dueTo=${kathmanduToday()}`);
+});
+it("the card counts only the caller's own follow-ups", async () => {
+  mocks.granted.add('crm.lead.read');
+  const items = [
+    { ...activity(ME), assigneeUserId: ME, planned: true, dueAt: '2020-01-01T00:00:00Z' },
+    ...Array.from({ length: 2 }, () => ({
+      ...activity(OTHER),
+      assigneeUserId: OTHER,
+      planned: true,
+      dueAt: new Date().toISOString(),
+    })),
+  ];
+  mocks.listActivitiesPage.mockResolvedValue({ items, total: items.length });
+  expect(await followUps()).toContain('Due today<strong>0</strong>');
+  mocks.listActivitiesPage.mockResolvedValue({ items: items.slice(1), total: 2 });
+  expect(await followUps()).toContain('No follow-ups due.');
+});
+it('the card follows planned pages and stops after five', async () => {
+  mocks.granted.add('quotation.read');
+  const mine = {
+    ...activity(ME),
+    assigneeUserId: ME,
+    planned: true,
+    dueAt: '2020-01-01T00:00:00Z',
+  };
+  mocks.listActivitiesPage.mockResolvedValue({ items: [mine], total: 201 });
+  expect(await followUps()).toContain('Overdue<strong>2</strong>');
+  expect(
+    mocks.listActivitiesPage.mock.calls.map((c) => (c[1] as { offset: number }).offset),
+  ).toEqual([0, 200]);
+  expect(mocks.listActivitiesPage.mock.calls[0]![1]).toMatchObject({
+    status: 'planned',
+    limit: 200,
+  });
+  mocks.listActivitiesPage.mockClear().mockResolvedValue({ items: [mine], total: 1001 });
+  await followUps();
+  expect(mocks.listActivitiesPage).toHaveBeenCalledTimes(5);
+});
+it('the card hides missing identity and read failures', async () => {
+  mocks.granted.add('crm.lead.read');
+  mocks.getMeOrNull.mockResolvedValue(null);
+  expect(await followUps()).toBe('');
+  expect(mocks.listActivitiesPage).not.toHaveBeenCalled();
+  mocks.getMeOrNull.mockResolvedValue({ id: ME });
+  mocks.listActivitiesPage.mockRejectedValue(new Error('offline'));
+  expect(await followUps()).toBe('');
 });

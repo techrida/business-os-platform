@@ -255,13 +255,16 @@ afterAll(async () => {
 });
 
 describe('list', () => {
-  it('the hub lists the six entries for management', () => {
+  it('the hub lists the registered entries for management', () => {
     as(U.boss, roleGrants('management'), scopeA);
     const items = ReportListItemSchema.array().parse(reports.list());
     expect(items.map((i) => i.key).sort()).toEqual([
       'approval_aging',
+      'collections',
+      'invoiced_revenue',
       'lost_deals',
       'pipeline',
+      'project_status',
       'quotations',
       'quotations_expiring',
       'receivables_aging',
@@ -464,7 +467,10 @@ describe('tenants', () => {
       .map((item) => item.key);
     expect(keys.sort()).toEqual([
       'approval_aging',
+      'collections',
+      'invoiced_revenue',
       'pipeline',
+      'project_status',
       'quotations',
       'quotations_expiring',
     ]);
@@ -473,6 +479,10 @@ describe('tenants', () => {
       quotations: ['status', 'value'],
     };
     for (const key of keys) {
+      if (groupings[key] === undefined) {
+        expect(ReportResultSchema.parse(await run(key)).rows).toEqual([]);
+        continue;
+      }
       for (const groupBy of groupings[key] ?? []) {
         const result = ReportResultSchema.parse(await run(key, { groupBy }));
         const seen = result.rows.map((row) => `${row.currency} ${row.count}`);

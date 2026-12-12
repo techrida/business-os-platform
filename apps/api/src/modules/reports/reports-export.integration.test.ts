@@ -98,16 +98,32 @@ it('a caller of another tenant exports none of tenant A rows for every report ke
     .list()
     .filter((r) => r.href === null)
     .map((r) => r.key);
-  expect(keys.sort()).toEqual(['approval_aging', 'pipeline', 'quotations', 'quotations_expiring']);
-  const foreignCsv = new Map<string, string>();
-  for (const key of keys) foreignCsv.set(key, (await reports.exportCsv(key, {})).csv);
+  expect(keys.sort()).toEqual([
+    'approval_aging',
+    'collections',
+    'invoiced_revenue',
+    'pipeline',
+    'project_status',
+    'quotations',
+    'quotations_expiring',
+  ]);
+  const own = new Map<string, { csv: string; rowCount: number }>();
+  for (const key of keys) {
+    own.set(key, {
+      csv: (await reports.exportCsv(key, {})).csv,
+      rowCount: (await reports.get(key, {})).rowCount,
+    });
+  }
   as(ownerB, roleGrants('management'), scopeB);
   for (const key of keys) {
     const result = await reports.get(key, {});
     const exported = await reports.exportCsv(key, {});
-    expect(exported.csv).not.toBe(foreignCsv.get(key));
     expect(result.rows).toHaveLength(key === 'pipeline' ? 1 : 0);
     expect(exported.csv).not.toContain('999.00');
+    const ownExport = own.get(key)!;
+    // A report with no tenant-A row exports the header only, so both tenants hold the same bytes.
+    if (ownExport.rowCount === 0) expect(exported.csv).toBe(ownExport.csv);
+    else expect(exported.csv).not.toBe(ownExport.csv);
   }
   // Returning to the same tenant but another entity also sees no approval/quotation rows.
   const another = await freshEntity();
