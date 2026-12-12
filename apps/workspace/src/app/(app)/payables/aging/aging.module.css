@@ -1,0 +1,9 @@
+/* Payables aging only: a zero amount stays exact but steps back, so the bands that hold money are what the eye
+   finds. Everything else comes from the design-system components. */
+.amount {
+  font-weight: var(--font-weight-medium);
+}
+
+.zero {
+  color: var(--text-secondary);
+}
