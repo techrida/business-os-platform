@@ -17,6 +17,7 @@ import { MoneyInput, QuantityInput } from '@/components/ui/number-input';
 import { useNumberSystems } from '@/components/ui/number-system-context';
 import { Table, Td, Th } from '@/components/ui/table';
 
+import { LineItemPicker } from './line-item-picker';
 import { newLine, type Currency, type LineValues } from './model';
 import styles from './quote-builder.module.css';
 import type { TaxCode } from './schemas';
@@ -129,6 +130,14 @@ function LineEditor({
     >
       <form id={formId} ref={form} className={styles.sectionBody} noValidate onSubmit={save}>
         <div className={styles.grid2}>
+          <LineItemPicker
+            currency={currency}
+            line={draft}
+            onPatch={(patch) => {
+              setDraft((current) => ({ ...current, ...patch }));
+              setFieldErrors({});
+            }}
+          />
           <LineClassificationFields
             options={options}
             supplyType={supplyType}

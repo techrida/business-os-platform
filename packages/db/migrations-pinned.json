@@ -218,6 +218,7 @@
   "0930_sales_order_recurrences.sql": "710c9980f7da990c990d74e44e3735cd5b1079d5d9ad6b0ca8747859c3afd980",
   "0935_invoice_time_entries.sql": "c70f70e642897218573c707f3829dd1789465bc33aab49d961bbfde99a233cfb",
   "0940_invoice_reminders.sql": "c29e0eec0bea03e3a5191df7d5e0bd235d3c87a017a8068882e0794f4360277e",
+  "0945_quotation_lines_catalog_item_fk.sql": "464368c1ed5d0b36c50c1b7d5fff5f6c95cc63e4f95cc270c2c433f09830a3bc",
   "0960_contract_version_route.sql": "e7f7fcdbf465c4a420c46bce0863431b25747e9a4f758409c18a4af67a28c001",
   "0975_internal_manual_projects.sql": "29988c952d5b791ecbb05f91b8afabb30172acd7ab3002d6ed8fe49a39ed4960",
   "0980_approval_same_person_policy.sql": "ad6985902d87f62615c4ac6519ceaf76ff5527a18a38eb3df3269f885d8e8a7c"

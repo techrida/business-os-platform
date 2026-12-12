@@ -1536,6 +1536,13 @@
       "breakpoints": true
     },
     {
+      "idx": 945,
+      "version": "7",
+      "when": 1783000001945,
+      "tag": "0945_quotation_lines_catalog_item_fk",
+      "breakpoints": true
+    },
+    {
       "idx": 960,
       "version": "7",
       "when": 1783000001960,
