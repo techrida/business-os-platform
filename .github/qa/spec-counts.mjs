@@ -91,8 +91,9 @@ export function withoutTiming(files) {
 }
 
 // Discovery always uses the built-in list reporter. A record-mode config (.github/workflows/qa.yml sets
-// BOS_E2E_RECORD=1) names only the evidence reporter: it prints a fixed summary and no test or file list, and it would
-// record the listing as a run. The output stays in memory for the parsers; nothing here prints it.
+// BOS_E2E_RECORD=1) names the evidence reporter and the skip guard instead: both print a fixed summary and no test or
+// file list, and the evidence reporter would record the listing as a run. The explicit --reporter=list below overrides
+// them; its output stays in memory for the parsers, and nothing here prints it.
 function listTests(cwd, args, run) {
   let out;
   try {

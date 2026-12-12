@@ -97,7 +97,7 @@ The `ui` job of `ci` runs the no-stack Playwright project (`pnpm --filter @bos/w
    - `web`: production builds for Workspace and Portal plus dev-route exclusion checks
    - `docker`: production Docker image builds and Login V2 tests
    - `ui`: real-Chromium component specs that need no stack
-   - `qa` (always reports as `qa required`; a pull request runs only the affected browser suites, selected by `tools/affected.mjs`, while pushes to `main`, the weekly schedule and manual runs run everything): the browser suites against a stack built on the runner
+   - `qa` (always reports as `qa required`; on a pull request `tools/affected.mjs` and its matrix pick the jobs from the diff and the run type: an API change selects both suites, a workspace change also runs the portal specs on shard 1, a portal-only change runs the portal specs, and a release pull request selects both suites; pushes to `main` and the weekly schedule select everything, while a manual run's file filter can narrow what its steps execute): the browser suites against a stack built on the runner
 4. Address review feedback with clear follow-up commits.
 
 ## Licensing of contributions
