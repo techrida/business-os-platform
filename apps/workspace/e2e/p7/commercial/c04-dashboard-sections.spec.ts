@@ -43,6 +43,8 @@ test('management sees the four sections and downloads a CSV', async ({ browser, 
     });
 
     await test.step('the dashboard fits a phone', async () => {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await capture(page, 'c04-commercial-dashboard-1280');
       await page.setViewportSize({ width: 390, height: 844 });
       await expect(
         page.getByRole('heading', { level: 1, name: 'Commercial dashboard' }),
