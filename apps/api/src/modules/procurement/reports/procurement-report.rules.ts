@@ -15,11 +15,11 @@ export interface ReportPage {
   offset: number;
 }
 export interface ReportFilter {
-  from?: string;
-  to?: string;
-  vendorId?: string;
-  projectId?: string;
-  status?: readonly string[];
+  from?: string | undefined;
+  to?: string | undefined;
+  vendorId?: string | undefined;
+  projectId?: string | undefined;
+  status?: readonly string[] | undefined;
 }
 export interface ReportRead {
   rows: ReportRow[];
@@ -184,7 +184,7 @@ export function reportMeta(name: ProcurementReportName): ProcurementReportMeta {
 
 /** `partially_received` -> `Partially received`. */
 export function statusText(status: string): string {
-  return status === '' ? '' : status[0].toUpperCase() + status.slice(1).replaceAll('_', ' ');
+  return status === '' ? '' : status.charAt(0).toUpperCase() + status.slice(1).replaceAll('_', ' ');
 }
 
 /** 2 places, half up. */
