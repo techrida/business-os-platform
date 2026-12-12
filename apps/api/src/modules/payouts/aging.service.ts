@@ -179,6 +179,12 @@ export class PayablesAgingService {
               allocated: allocated(),
             })
             .from(openItemAllocations)
+            .where(
+              and(
+                eq(openItemAllocations.tenantId, scope.tenantId),
+                eq(openItemAllocations.organizationId, scope.organizationId),
+              ),
+            )
             .groupBy(
               openItemAllocations.tenantId,
               openItemAllocations.organizationId,
@@ -473,7 +479,13 @@ export class PayablesAgingService {
         allocated: allocated(),
       })
       .from(openItemAllocations)
-      .where(sql`${openItemAllocations.createdAt} < ${cutoff}`)
+      .where(
+        and(
+          eq(openItemAllocations.tenantId, scope.tenantId),
+          eq(openItemAllocations.organizationId, scope.organizationId),
+          sql`${openItemAllocations.createdAt} < ${cutoff}`,
+        ),
+      )
       .groupBy(
         openItemAllocations.tenantId,
         openItemAllocations.organizationId,
@@ -488,7 +500,13 @@ export class PayablesAgingService {
         allocated: allocated(),
       })
       .from(openItemAllocations)
-      .where(sql`${openItemAllocations.createdAt} < ${cutoff}`)
+      .where(
+        and(
+          eq(openItemAllocations.tenantId, scope.tenantId),
+          eq(openItemAllocations.organizationId, scope.organizationId),
+          sql`${openItemAllocations.createdAt} < ${cutoff}`,
+        ),
+      )
       .groupBy(
         openItemAllocations.tenantId,
         openItemAllocations.organizationId,
@@ -522,6 +540,20 @@ export class PayablesAgingService {
       .leftJoin(
         c,
         and(eq(c.tenantId, openItems.tenantId), eq(c.organizationId, openItems.organizationId), eq(c.itemId, openItems.id)),
+      )
+      .where(
+        scoped(scope).where(
+          openItems,
+          and(
+            eq(openItems.side, 'payable'),
+            eq(openItems.direction, filter.direction),
+            lte(openItems.documentDate, asOf),
+            filter.vendorId === undefined ? undefined : eq(openItems.vendorPartyId, filter.vendorId),
+            filter.currency === undefined ? undefined : eq(openItems.currency, filter.currency),
+            filter.projectId === undefined ? undefined : eq(purchaseRequests.projectId, filter.projectId),
+            sql`${open} > 0`,
+          ),
+        ),
       )
       .$dynamic();
     // The project of a bill is its purchase order's request's project; an advance goes through its request's order.
@@ -562,20 +594,6 @@ export class PayablesAgingService {
         );
     }
     const rows = await query
-      .where(
-        scoped(scope).where(
-          openItems,
-          and(
-            eq(openItems.side, 'payable'),
-            eq(openItems.direction, filter.direction),
-            lte(openItems.documentDate, asOf),
-            filter.vendorId === undefined ? undefined : eq(openItems.vendorPartyId, filter.vendorId),
-            filter.currency === undefined ? undefined : eq(openItems.currency, filter.currency),
-            filter.projectId === undefined ? undefined : eq(purchaseRequests.projectId, filter.projectId),
-            sql`${open} > 0`,
-          ),
-        ),
-      )
       .orderBy(
         asc(vendors.legalName),
         asc(openItems.vendorPartyId),
