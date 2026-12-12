@@ -123,7 +123,13 @@ describe('add connection action', () => {
 
     await addConnectionAction(
       IDLE,
-      form({ adapterKey: 'echo', name: 'Echo test', config: '', credentials: '', idempotencyKey: KEY }),
+      form({
+        adapterKey: 'echo',
+        name: 'Echo test',
+        config: '',
+        credentials: '',
+        idempotencyKey: KEY,
+      }),
     );
 
     expect(api.createConnection).toHaveBeenCalledExactlyOnceWith(
@@ -272,17 +278,15 @@ describe('disable connection action', () => {
 
 describe('retry call action', () => {
   it('retries a failed call and passes the not-dead refusal', async () => {
-    api.retryCall
-      .mockResolvedValueOnce(callRow({ status: 'queued' }))
-      .mockRejectedValueOnce(
-        new ApiError(409, 'x', {
-          error: {
-            code: 'integration_call_not_dead',
-            message: 'Only a call that has stopped retrying can be retried.',
-            correlationId: 'c',
-          },
-        }),
-      );
+    api.retryCall.mockResolvedValueOnce(callRow({ status: 'queued' })).mockRejectedValueOnce(
+      new ApiError(409, 'x', {
+        error: {
+          code: 'integration_call_not_dead',
+          message: 'Only a call that has stopped retrying can be retried.',
+          correlationId: 'c',
+        },
+      }),
+    );
 
     const queued = await retryCallAction(CID, LID, KEY);
     expect(api.retryCall).toHaveBeenCalledWith(session, LID, KEY);

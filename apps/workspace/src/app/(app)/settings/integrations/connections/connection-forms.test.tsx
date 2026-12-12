@@ -21,12 +21,8 @@ vi.mock('./actions', () => ({
 }));
 vi.mock('@/components/ui/toast', () => ({ toast: { success: mocks.success, error: mocks.error } }));
 
-const {
-  AddConnectionButton,
-  DisableConnectionButton,
-  RetryCallButton,
-  TestConnectionButton,
-} = await import('./connection-forms');
+const { AddConnectionButton, DisableConnectionButton, RetryCallButton, TestConnectionButton } =
+  await import('./connection-forms');
 
 const CID = '11111111-1111-4111-8111-111111111111';
 const LID = '33333333-3333-4333-8333-333333333333';
@@ -125,7 +121,10 @@ describe('test connection', () => {
 describe('disable connection', () => {
   it('asks first; a failed try keeps the same key for the retry', async () => {
     mocks.disableConnectionAction
-      .mockResolvedValueOnce({ status: 'error', message: 'This record was changed by someone else' })
+      .mockResolvedValueOnce({
+        status: 'error',
+        message: 'This record was changed by someone else',
+      })
       .mockResolvedValueOnce({ status: 'ok', message: 'Disabled Echo test.' });
     await mountForm(<DisableConnectionButton id={CID} name="Echo test" version={2} />);
 
@@ -141,8 +140,8 @@ describe('disable connection', () => {
     expect(mocks.disableConnectionAction.mock.calls[0]?.[0]).toBe(CID);
     expect(mocks.disableConnectionAction.mock.calls[0]?.[1]).toBe(2);
     expect(mocks.disableConnectionAction.mock.calls[1]?.[0]).toBe(CID);
-    const first = mocks.disableConnectionAction.mock.calls[0]?.[2];
-    const second = mocks.disableConnectionAction.mock.calls[1]?.[2];
+    const first: unknown = mocks.disableConnectionAction.mock.calls[0]?.[2];
+    const second: unknown = mocks.disableConnectionAction.mock.calls[1]?.[2];
     expect(first).toMatch(UUID);
     expect(second).toBe(first);
     expect(mocks.success).toHaveBeenCalledWith('Disabled Echo test.');
