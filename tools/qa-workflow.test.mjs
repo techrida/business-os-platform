@@ -258,7 +258,8 @@ test('QA_TIMING is set once, at workflow level, so the shard lists and their che
 
 test('Phase 5 warms fixtures immediately after either fresh seed path', () => {
   const steps = text.split('      - uses: ./.github/actions/qa-fixtures\n').slice(1);
-  assert.equal(steps.length, 2);
+  // fixtures job, workspace job, and the smoke job's own fresh-seed fallback.
+  assert.equal(steps.length, 3);
   for (const [index, condition] of [
     "steps.snapshot.outputs.cache-hit != 'true'",
     "needs.fixtures.result == 'skipped'",
@@ -269,6 +270,8 @@ test('Phase 5 warms fixtures immediately after either fresh seed path', () => {
     assert.match(step, /BOS_E2E_P5_FIXTURES: '1'/);
     assert.match(step, /--project=dev --workers=1 p5-01-qa-fixtures.spec.ts/);
   }
+  // The smoke list needs no Phase 5 documents, so its seed path stops at the browser fixtures.
+  assert.doesNotMatch(steps[2], /Phase 5 browser fixtures/);
 });
 
 test('Phase 5 runs in order on one worker with scanning restored before UAT', () => {
@@ -455,4 +458,93 @@ test('third-party QA images are pulled directly, in parallel, with no cached tar
   assert.ok(script.includes('wait "$pid"'));
   assert.ok(!script.includes('docker save'));
   assert.ok(!script.includes('docker load'));
+});
+
+/** The body of each job, keyed by its job id: every job key sits at two spaces under `jobs:`. */
+function jobs(source) {
+  const section = source.slice(source.indexOf('\njobs:') + 1);
+  const starts = [...section.matchAll(/^ {2}([a-z][a-z0-9-]*):\n/gm)];
+  const result = new Map();
+  for (const [i, match] of starts.entries()) {
+    const end = i + 1 < starts.length ? starts[i + 1].index : section.length;
+    result.set(match[1], section.slice(match.index, end));
+  }
+  return result;
+}
+
+function needsOf(block) {
+  const match = block.match(/^ {4}needs: (\[([^\]]*)\]|(\S+))$/m);
+  if (!match) return [];
+  return (match[2] ?? match[3])
+    .split(',')
+    .map((name) => name.trim())
+    .filter(Boolean);
+}
+
+/** Every job qa required waits for, directly or through another job. */
+function ancestors(all, name) {
+  const seen = new Set();
+  const visit = (job) => {
+    for (const dep of needsOf(all.get(job) ?? '')) {
+      if (seen.has(dep)) continue;
+      seen.add(dep);
+      visit(dep);
+    }
+  };
+  visit(name);
+  return seen;
+}
+
+test('qa required waits for the blocking jobs only; the smoke job is outside its graph', () => {
+  const all = jobs(text);
+  assert.deepEqual(needsOf(all.get('qa-required')), ['changes', 'fixtures', 'workspace']);
+  assert.deepEqual(needsOf(all.get('workspace-smoke')), ['changes', 'fixtures']);
+  assert.ok(!needsOf(all.get('workspace')).includes('workspace-smoke'));
+  assert.ok(!ancestors(all, 'qa-required').has('workspace-smoke'));
+  const smoke = all.get('workspace-smoke');
+  assert.match(smoke, /^ {4}name: qa smoke \$\{\{ matrix\.id \}\}$/m);
+  assert.match(smoke, /^ {4}continue-on-error: true$/m);
+  assert.ok(!all.get('workspace').includes("matrix.mode == 'smoke'"));
+  assert.ok(!all.get('workspace').includes('Install the smoke browser'));
+  assert.doesNotMatch(text.slice(text.indexOf('\n  qa-required:')), /smoke/);
+});
+
+test('QA_SMOKE follows the release gate condition and the smoke steps run only in the smoke job', () => {
+  const stepOf = (name) => {
+    const start = text.indexOf(`- name: ${name}`);
+    assert.ok(start !== -1, `missing step: ${name}`);
+    return text.slice(start).split(/\n {6}- |\n {2}[a-z]/)[0];
+  };
+  const gateIf = stepOf('Gate combined page and API timings').match(/^\s+if: (.+)$/m)[1];
+  const gate = gateIf.replace(/ && needs\.workspace\.result == 'success'$/, '');
+  assert.notEqual(gate, gateIf);
+  assert.equal(text.split('QA_SMOKE:').length - 1, 1);
+  assert.ok(
+    stepOf('Balance selected workspace specs')
+      .split('\n')
+      .includes(
+        `          QA_SMOKE: \${{ ((${gate}) || (github.event_name == 'workflow_dispatch' && inputs.browser_smoke)) && '1' || '0' }}`,
+      ),
+  );
+  assert.match(on, /browser_smoke:\n\s+description: .+\n\s+type: boolean\n\s+default: false/);
+  const all = jobs(text);
+  assert.ok(all.get('changes').includes('qa-smoke: ${{ steps.shards.outputs.smoke }}'));
+  const smoke = all.get('workspace-smoke');
+  // The job runs only for a selection the shard builder called smoke-worthy; a portal-only selection skips it.
+  assert.match(smoke, /needs\.changes\.outputs\.qa-smoke == 'true'/);
+  for (const name of ['Install the smoke browser', 'Playwright (other browsers, report only)']) {
+    assert.ok(smoke.includes(`- name: ${name}`), name);
+    assert.ok(smoke.includes("if: ${{ matrix.mode == 'smoke' }}"), name);
+  }
+  assert.ok(
+    stepOf('Playwright (other browsers, report only)').includes(
+      'playwright test --project="$PROJECT"',
+    ),
+  );
+  // No smoke sample may enter the blocking timing gate: the smoke job calls no qa-timings action.
+  assert.ok(!smoke.includes('qa-timings'));
+  const workspace = all.get('workspace');
+  const timingsAt = workspace.indexOf('- uses: ./.github/actions/qa-timings');
+  const timingStep = workspace.slice(timingsAt, workspace.indexOf('\n      - ', timingsAt + 10));
+  assert.match(timingStep, /^ {8}if: github\.event_name == 'pull_request'$/m);
 });
