@@ -20,6 +20,7 @@ import {
   purchaseOrders,
   purchaseRequests,
   scoped,
+  vendorAccounts,
   vendorBankAccounts,
   vendorBills,
   vendors,
@@ -29,6 +30,7 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  NotFoundException,
   Optional,
 } from '@nestjs/common';
 import { and, asc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
@@ -47,6 +49,7 @@ import { PayablesAgingCaller } from './aging.caller';
 import {
   dueRow,
   payablesAgingReport,
+  vendorStatements,
   type AsOfFilter,
   type AsOfItem,
 } from './aging.rules';
@@ -329,8 +332,118 @@ export class PayablesAgingService {
     return new Map(rows.map((row) => [row.openItemId, row.claimed]));
   }
 
-  vendorStatement(_vendorId: string, _query: VendorStatementQuery): Promise<VendorStatementDto[]> {
-    throw new Error('not implemented');
+  /**
+   * One statement per currency for a vendor of the acting entity: its bills, debit notes, payments and advances with
+   * a running balance, the opening balance before `from`, the closing balance and its open advances. 404 when the
+   * vendor has no account in this entity. `export` also writes the statement's audit row.
+   */
+  async vendorStatement(
+    vendorId: string,
+    query: VendorStatementQuery,
+  ): Promise<VendorStatementDto[]> {
+    const { scope, actor } = this.caller.current();
+    if (query.from > query.to)
+      throw new BadRequestException({
+        code: 'bad_request',
+        message: 'The end date must be on or after the start date',
+      });
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const [vendor] = await tx
+          .select({ id: vendors.id, name: vendors.legalName })
+          .from(vendors)
+          .innerJoin(
+            vendorAccounts,
+            and(
+              eq(vendorAccounts.tenantId, vendors.tenantId),
+              eq(vendorAccounts.organizationId, scope.organizationId),
+              eq(vendorAccounts.vendorId, vendors.id),
+            ),
+          )
+          .where(and(eq(vendors.tenantId, scope.tenantId), eq(vendors.id, vendorId)))
+          .limit(1);
+        if (vendor === undefined)
+          throw new NotFoundException({ code: 'not_found', message: 'Vendor not found' });
+        // A debit note uses its bill's id as source_id too, so both kinds join the bill.
+        const rows = await tx
+          .select({
+            openItemId: openItems.id,
+            sourceType: openItems.sourceType,
+            direction: openItems.direction,
+            currency: openItems.currency,
+            amount: openItems.amount,
+            documentDate: openItems.documentDate,
+            billNumber: sql<
+              string | null
+            >`coalesce(${vendorBills.number}, ${vendorBills.vendorInvoiceNo})`,
+            payoutNumber: payouts.number,
+            paymentType: paymentRequests.paymentType,
+          })
+          .from(openItems)
+          .leftJoin(
+            vendorBills,
+            and(
+              eq(vendorBills.tenantId, openItems.tenantId),
+              eq(vendorBills.organizationId, openItems.organizationId),
+              eq(vendorBills.id, openItems.sourceId),
+              inArray(openItems.sourceType, ['vendor_bill', 'vendor_debit_note']),
+            ),
+          )
+          .leftJoin(
+            payouts,
+            and(
+              eq(payouts.tenantId, openItems.tenantId),
+              eq(payouts.organizationId, openItems.organizationId),
+              eq(payouts.id, openItems.sourceId),
+              eq(openItems.sourceType, 'vendor_payment'),
+            ),
+          )
+          .leftJoin(
+            paymentRequests,
+            and(
+              eq(paymentRequests.tenantId, openItems.tenantId),
+              eq(paymentRequests.organizationId, openItems.organizationId),
+              eq(paymentRequests.id, payouts.paymentRequestId),
+            ),
+          )
+          .where(
+            scoped(scope).where(
+              openItems,
+              and(
+                eq(openItems.side, 'payable'),
+                eq(openItems.vendorPartyId, vendorId),
+                lte(openItems.documentDate, query.to),
+              ),
+            ),
+          )
+          .orderBy(
+            asc(openItems.currency),
+            asc(openItems.documentDate),
+            asc(openItems.createdAt),
+            asc(openItems.id),
+          );
+        const advances = (
+          await this.openItemsAsOf(tx, scope, { direction: 'debit', vendorId }, query.to)
+        ).filter((item) => item.sourceType === 'vendor_payment');
+        const statements = vendorStatements(vendor, rows, advances, query.from, query.to);
+        if (query.export === '1')
+          await this.audit.record(tx, {
+            action: 'payables.vendor_statement.exported',
+            entityType: 'open_items',
+            entityId: vendorId,
+            meta: {
+              from: query.from,
+              to: query.to,
+              currencies: statements.map((statement) => statement.currency),
+            },
+          });
+        return statements;
+      },
+      query.export === '1' ? {} : READ_ONLY,
+    );
   }
 
   private today(): string {
