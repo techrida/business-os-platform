@@ -187,7 +187,7 @@ function AddWebhookDialog({
   );
 }
 
-/** Send a signed test to one webhook. A test changes nothing, so it asks first only when it may take 10 s. */
+/** Send a signed test to one webhook. A test changes nothing, so it runs without a confirm. */
 export function SendTestButton({ id, name }: { id: string; name: string }) {
   const [pending, start] = useTransition();
   return (
