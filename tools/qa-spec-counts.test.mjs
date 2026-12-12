@@ -10,7 +10,15 @@ import {
   SMOKE_JOBS,
 } from './qa-shards.mjs';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -20,6 +28,7 @@ import {
   checkLists,
   decide,
   filterCounts,
+  listedWorkspaceSpecs,
   parseSpecFiles,
   parseTotal,
   skipPattern,
@@ -87,6 +96,145 @@ test('a filter matching tests in both apps passes', () => {
 
 test('no filter never fails here', () => {
   assert.equal(decide({ filter: '  ', wsTotal: 0, portalTotal: 0 }).ok, true);
+});
+
+// The real installed binary, not pnpm's `exec` wrapper: the wrapper can install dependencies in a shared checkout.
+const playwrightBin = fileURLToPath(
+  new URL('../apps/workspace/node_modules/.bin/playwright', import.meta.url),
+);
+const evidenceReporter = fileURLToPath(
+  new URL('../.github/qa/qa-report-evidence.mjs', import.meta.url),
+);
+const workspaceDir = fileURLToPath(new URL('../apps/workspace/', import.meta.url));
+
+/** A synthetic Playwright project under apps/workspace, so its spec files and config resolve `@playwright/test`. */
+function listingFixture(t) {
+  // A space in the path: the workflow checkout path may hold one too.
+  const dir = mkdtempSync(join(workspaceDir, 'qa list fixture-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const spec =
+    "import { test, expect } from '@playwright/test';\ntest('one', () => { expect(1).toBe(1); });\n";
+  for (const file of [
+    'e2e/sample.spec.ts',
+    'e2e/timing/slow.spec.ts',
+    'portal-e2e/other.spec.ts',
+  ]) {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), spec);
+  }
+  const evidenceDir = join(dir, '.dev/qa-report-inputs');
+  const config = (name, testDir) => {
+    const file = join(dir, name);
+    writeFileSync(
+      file,
+      [
+        "import { defineConfig } from '@playwright/test';",
+        'export default defineConfig({',
+        `  testDir: ${JSON.stringify(testDir)},`,
+        '  reporter:',
+        "    process.env.BOS_E2E_RECORD === '1'",
+        `      ? [[${JSON.stringify(evidenceReporter)}, { outputDir: ${JSON.stringify(evidenceDir)} }]]`,
+        "      : [['list']],",
+        "  projects: [{ name: 'dev' }, { name: 'p7' }, { name: 'phone' }, { name: 'tablet' }],",
+        '});',
+        '',
+      ].join('\n'),
+    );
+    return file;
+  };
+  return {
+    dir,
+    evidenceDir,
+    config: config('workspace.config.mjs', join(dir, 'e2e')),
+    portalConfig: config('portal.config.mjs', join(dir, 'portal-e2e')),
+  };
+}
+
+/** The `<root>apps/<app>` folders a caller passes as the Playwright cwd. */
+function listingRoot(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'qa listing root-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, '.github/qa'), { recursive: true });
+  writeFileSync(join(dir, '.github/qa/quarantine.txt'), '');
+  mkdirSync(join(dir, 'apps/workspace'), { recursive: true });
+  mkdirSync(join(dir, 'apps/portal'), { recursive: true });
+  return `${dir}/`;
+}
+
+function recordMode(t) {
+  const previous = process.env.BOS_E2E_RECORD;
+  process.env.BOS_E2E_RECORD = '1';
+  t.after(() => {
+    if (previous === undefined) delete process.env.BOS_E2E_RECORD;
+    else process.env.BOS_E2E_RECORD = previous;
+  });
+}
+
+/** Runs the installed CLI the consumer asked for, on the synthetic config for the app the cwd names. */
+function installedPlaywrightRun(fixture) {
+  return (cmd, args, options) => {
+    assert.equal(cmd, 'pnpm');
+    assert.deepEqual(args.slice(0, 3), ['exec', 'playwright', 'test']);
+    const config =
+      options.cwd.split('/').at(-1) === 'portal' ? fixture.portalConfig : fixture.config;
+    return execFileSync(playwrightBin, [...args.slice(2), `--config=${config}`], options);
+  };
+}
+
+test('a record-mode listing counts tests through the list reporter and writes no evidence', (t) => {
+  const fixture = listingFixture(t);
+  recordMode(t);
+  const c = filterCounts(
+    { root: listingRoot(t), filter: 'sample', skip: 'not-this', repeat: 1, shard: '1/1' },
+    installedPlaywrightRun(fixture),
+  );
+  assert.deepEqual([c.wsTotal, c.inShard, c.portalTotal, c.verdict.ok], [4, 4, 0, true]);
+  assert.equal(existsSync(fixture.evidenceDir), false, 'a listing must not record evidence');
+});
+
+test('the record-mode workspace listing reads real files and keeps the timing rule', (t) => {
+  const fixture = listingFixture(t);
+  const root = listingRoot(t);
+  recordMode(t);
+  const run = installedPlaywrightRun(fixture);
+  const previous = process.env.QA_TIMING;
+  delete process.env.QA_TIMING;
+  t.after(() => {
+    if (previous === undefined) delete process.env.QA_TIMING;
+    else process.env.QA_TIMING = previous;
+  });
+  assert.deepEqual([...listedWorkspaceSpecs(root, run)].sort(), ['sample.spec.ts']);
+  process.env.QA_TIMING = '1';
+  assert.deepEqual([...listedWorkspaceSpecs(root, run)].sort(), [
+    'sample.spec.ts',
+    'timing/slow.spec.ts',
+  ]);
+  assert.equal(existsSync(fixture.evidenceDir), false, 'a listing must not record evidence');
+});
+
+test('a failed or malformed listing reports one fixed category and never the child output', (t) => {
+  const marker = 'listing-output-marker-4c9d';
+  const run = () => {
+    throw Object.assign(new Error(`Command failed: ${marker}\n${marker}`), {
+      status: 3,
+      stdout: marker,
+      stderr: marker,
+    });
+  };
+  const missing = { message: 'playwright --list failed (exit 3)' };
+  assert.throws(
+    () => filterCounts({ root: '/repo/', filter: 'x', skip: '', repeat: 1 }, run),
+    missing,
+  );
+  assert.throws(() => listedWorkspaceSpecs(listingRoot(t), run), missing);
+  // A successful exit with a list but no "Total:" line: a spec path parses, yet the count is unknown.
+  const malformed = () => `Listing tests:\n  ${marker}.spec.ts:1:1 › ${marker}\n`;
+  const noCount = { message: 'playwright --list failed (no test count)' };
+  assert.throws(
+    () => filterCounts({ root: '/repo/', filter: 'x', skip: '', repeat: 1 }, malformed),
+    noCount,
+  );
+  assert.throws(() => listedWorkspaceSpecs(listingRoot(t), malformed), noCount);
 });
 
 test('the qa workflow runs the check with the filter before the Playwright steps', () => {

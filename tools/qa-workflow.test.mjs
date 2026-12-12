@@ -3,6 +3,9 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import prettier from 'prettier';
 
 const text = readFileSync(new URL('../.github/workflows/qa.yml', import.meta.url), 'utf8');
 const on = text.slice(text.indexOf('\non:'), text.indexOf('\npermissions:'));
@@ -291,7 +294,8 @@ test('Phase 5 runs in order on one worker with scanning restored before UAT', ()
   ].sort();
   assert.deepEqual(journeyFiles.map((m) => m[0]).sort(), diskFiles);
   assert.match(step, /\[\[ \$REPEAT_EACH =~ \^\[1-9\]\[0-9\]\*\$ \]\]/);
-  assert.match(step, /BOS_E2E_REPORT_DIR="playwright-report\/\$report"/);
+  // One reporter path for every pass: the direct reporter names its own file, so no per-pass report directory is set.
+  assert.doesNotMatch(step, /BOS_E2E_REPORT_DIR/);
   assert.match(step, /--workers=1 --repeat-each=1/);
   assert.match(step, /for \(\(pass = 1; pass <= REPEAT_EACH; pass\+\+\)\); do/);
   assert.match(
@@ -319,10 +323,10 @@ test('Phase 5 exports its required project and three portal sessions', () => {
   }
 });
 
-test('a rerun keeps the failed attempt’s browser reports; flow timings stay one set per job', () => {
+test('a rerun keeps the failed attempt’s browser evidence; flow timings stay one set per job', () => {
   const action = (name) =>
     readFileSync(new URL(`../.github/actions/${name}/action.yml`, import.meta.url), 'utf8');
-  // A rerun uploads under its own name, so the failed attempt's screenshots, videos and traces are still there.
+  // A rerun uploads under its own name, so the failed attempt's evidence is still there.
   assert.match(
     action('qa-reports'),
     /name: playwright-\$\{\{ inputs\.lane \}\}-attempt-\$\{\{ github\.run_attempt \}\}\n/,
@@ -336,6 +340,72 @@ test('a rerun keeps the failed attempt’s browser reports; flow timings stay on
   // Later jobs download the fixtures by this exact name.
   assert.match(text, /name: qa-fixtures\n {10}path: \$\{\{ runner\.temp \}\}\/fixtures\.gpg/);
   assert.match(text, /download-artifact@\w+\n(.*\n){0,2} {10}name: qa-fixtures\n/);
+});
+
+test('browser evidence is screened before upload: the raw report and test-results are never upload paths', () => {
+  const action = readFileSync(
+    new URL('../.github/actions/qa-reports/action.yml', import.meta.url),
+    'utf8',
+  );
+  // The report embeds every step title (and so a fill() of a persona password) inside a ZIP a literal grep cannot read.
+  assert.match(action, /node \.github\/qa\/qa-report-evidence\.mjs --lane "\$LANE"/);
+  assert.match(action, /path: \$\{\{ runner\.temp \}\}\/qa-evidence\//);
+  assert.doesNotMatch(action, /apps\/workspace\/playwright-report/);
+  assert.doesNotMatch(action, /apps\/workspace\/test-results/);
+  assert.doesNotMatch(action, /apps\/portal\/test-results/);
+  assert.doesNotMatch(action, /grep -rIlF/);
+});
+
+test('qa.yml and its QA actions parse as YAML, not only as text', async () => {
+  // A regex assertion passes on a file GitHub cannot parse: a SPEC_FILTER and REPEAT_EACH mapping once shared a line,
+  // so the hosted run stopped at the format parser before any job started. Parse the real files instead.
+  for (const file of [
+    '../.github/workflows/qa.yml',
+    '../.github/actions/qa-reports/action.yml',
+    '../.github/actions/qa-fixtures/action.yml',
+  ]) {
+    const source = readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8');
+    await assert.doesNotReject(
+      () => prettier.format(source, { parser: 'yaml' }),
+      `${file} is not valid YAML`,
+    );
+  }
+});
+
+test('record mode writes evidence through the direct reporter and never builds an HTML report', () => {
+  for (const file of [
+    '../apps/workspace/playwright.config.ts',
+    '../apps/portal/playwright.config.ts',
+  ]) {
+    const config = readFileSync(new URL(file, import.meta.url), 'utf8');
+    // Both apps must write the same absolute input directory; the repository path may contain spaces.
+    assert.ok(config.includes("'../../.github/qa/qa-report-evidence.mjs'"), file);
+    assert.ok(config.includes("'../../.dev/qa-report-inputs'"), file);
+    assert.match(config, /const evidenceReporter: \[string, \{ outputDir: string \}\]/, file);
+    assert.match(
+      config,
+      /record\s*\?\s*\[p7SkipGuard, evidenceReporter\]\s*:\s*\[\['list'\], p7SkipGuard\]/,
+      file,
+    );
+    assert.match(config, /const p7SkipGuard: \[string\] =/, file);
+    assert.doesNotMatch(config, /'html'/, file);
+    assert.doesNotMatch(config, /outputFolder/, file);
+    assert.doesNotMatch(config, /BOS_E2E_REPORT_DIR/, file);
+  }
+});
+
+test('every Playwright run records its evidence: BOS_E2E_RECORD is set once, for the whole workflow', () => {
+  const env = text.slice(text.indexOf('\nenv:\n'), text.indexOf('\njobs:'));
+  assert.match(env, /^ {2}BOS_E2E_RECORD: '1'$/m);
+  // One source of truth: a step-level copy is easy to forget on the fixture, renewal and fallback-seed runs.
+  assert.equal(text.split('BOS_E2E_RECORD').length - 1, 1);
+  const fixtures = readFileSync(
+    new URL('../.github/actions/qa-fixtures/action.yml', import.meta.url),
+    'utf8',
+  );
+  // The composite action inherits the caller job's env, so its document-creation run records too.
+  assert.doesNotMatch(fixtures, /BOS_E2E_RECORD:/);
+  for (const source of [text, fixtures]) assert.doesNotMatch(source, /BOS_E2E_REPORT_DIR/);
 });
 
 test('a gate run may use 14 shards; every other run keeps 10 unless asked', () => {
