@@ -1,432 +1,579 @@
 // Run: node --test tools/qa-report-evidence.test.mjs
-// The QA blocker: the Playwright HTML report embeds every step title inside a ZIP, so a `fill()` of a seeded persona
-// password sat in a base64 blob that the action's literal `grep` could not read. These tests build the report the same
-// way Playwright does, show the old screening misses the credential, and prove the published bundle now holds only the
-// safe summary and screened PNGs (or fails closed).
+//
+// The module records evidence at the Playwright reporter boundary and publishes only allowlisted categories, counts,
+// opaque test ids and durations. These tests cover the collector's fail-safe behavior and drive the real installed
+// Playwright runner with a temporary config/spec (no browser fixture) under a path with spaces.
+//
+// Fail-before proof against the previous module (no reporter export, so the boundary test is red):
+//   git show HEAD:.github/qa/qa-report-evidence.mjs > /tmp/qa-report-evidence-old.mjs
+//   QA_EVIDENCE_MODULE=/tmp/qa-report-evidence-old.mjs node --test --test-name-pattern='real Playwright reporter' tools/qa-report-evidence.test.mjs
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
-  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { deflateRawSync } from 'node:zlib';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import {
-  assertSafeBundle,
-  buildEvidence,
-  extractHtmlReport,
-  isUnsafeTest,
-  loadNeedles,
-  readZip,
-} from '../.github/qa/qa-report-evidence.mjs';
+const repoRoot = fileURLToPath(new URL('..', import.meta.url));
+const repoModule = path.join(repoRoot, '.github/qa/qa-report-evidence.mjs');
+// Overridable so the fail-before run can point at the previous module extracted with `git show`.
+const cliModule = path.resolve(process.env.QA_EVIDENCE_MODULE ?? repoModule);
+const impl = await import(pathToFileURL(repoModule).href);
+const FORMAT = 'qa-report-evidence/1';
 
-// Both literals are on the gitleaks test allowlist: they protect nothing and were never valid anywhere.
-const SEED = 'an-integration-test-secret-of-32-plus-chars';
-const TOTP = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
-const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
-  'base64',
-);
-const script = new URL('../.github/qa/qa-report-evidence.mjs', import.meta.url).pathname;
-
-const CRC_TABLE = (() => {
-  const table = new Uint32Array(256);
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    table[n] = c >>> 0;
-  }
-  return table;
-})();
-
-function crc32(buffer) {
-  let crc = 0xffffffff;
-  for (const byte of buffer) crc = CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8);
-  return (crc ^ 0xffffffff) >>> 0;
-}
-
-/** A ZIP Playwright could have written: one stored entry and one deflated entry, with real CRCs. */
-function makeZip(entries) {
-  const locals = [];
-  const centrals = [];
-  let offset = 0;
-  for (const { name, data, method } of entries) {
-    const body = method === 8 ? deflate(data) : data;
-    const nameBytes = Buffer.from(name, 'utf8');
-    const crc = crc32(data);
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(20, 4);
-    local.writeUInt16LE(0, 6);
-    local.writeUInt16LE(method, 8);
-    local.writeUInt16LE(0, 10);
-    local.writeUInt16LE(0, 12);
-    local.writeUInt32LE(crc, 14);
-    local.writeUInt32LE(body.length, 18);
-    local.writeUInt32LE(data.length, 22);
-    local.writeUInt16LE(nameBytes.length, 26);
-    local.writeUInt16LE(0, 28);
-    locals.push(local, nameBytes, body);
-
-    const central = Buffer.alloc(46);
-    central.writeUInt32LE(0x02014b50, 0);
-    central.writeUInt16LE(20, 4);
-    central.writeUInt16LE(20, 6);
-    central.writeUInt16LE(0, 8);
-    central.writeUInt16LE(method, 10);
-    central.writeUInt16LE(0, 12);
-    central.writeUInt16LE(0, 14);
-    central.writeUInt32LE(crc, 16);
-    central.writeUInt32LE(body.length, 20);
-    central.writeUInt32LE(data.length, 24);
-    central.writeUInt16LE(nameBytes.length, 28);
-    central.writeUInt32LE(offset, 42);
-    centrals.push(central, nameBytes);
-    offset += local.length + nameBytes.length + body.length;
-  }
-  const centralBuffer = Buffer.concat(centrals);
-  const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(entries.length, 8);
-  end.writeUInt16LE(entries.length, 10);
-  end.writeUInt32LE(centralBuffer.length, 12);
-  end.writeUInt32LE(offset, 16);
-  return Buffer.concat([...locals, centralBuffer, end]);
-}
-
-function deflate(buffer) {
-  return deflateRawSync(buffer);
-}
-
-function htmlReport({ report, detailed }) {
-  const zip = makeZip([
-    { name: 'report.json', data: Buffer.from(JSON.stringify(report)), method: 0 },
-    { name: `${detailed.fileId}.json`, data: Buffer.from(JSON.stringify(detailed)), method: 8 },
-  ]);
-  return `<!DOCTYPE html><html><body><div id="root"></div></body></html><template id="playwrightReportBase64">data:application/zip;base64,${zip.toString('base64')}</template>`;
-}
-
-function reportWith({ secretInError = false, traceAttachment = false, authStep = false } = {}) {
-  const safe = {
-    testId: 'safe-1',
-    title: 'a sale is listed',
-    projectName: 'dev',
-    location: { file: 'e2e/p4/example.spec.ts', line: 5, column: 1 },
-    duration: 12,
-    outcome: 'unexpected',
-  };
-  const auth = {
-    testId: 'auth-1',
-    title: 'persona sign-in and sign-out: accountant',
-    projectName: 'dev',
-    location: { file: 'e2e/personas.spec.ts', line: 9, column: 1 },
-    duration: 30,
-    outcome: 'unexpected',
-  };
-  const report = {
-    stats: { expected: 3, unexpected: 2, flaky: 0, skipped: 1, duration: 1234 },
-    files: [{ fileId: 'example-1', fileName: 'e2e/p4/example.spec.ts', tests: [safe, auth] }],
-  };
-  const detailed = {
-    fileId: 'example-1',
-    fileName: 'e2e/p4/example.spec.ts',
-    // The per-file entry keeps the full result, as Playwright's report does: it is where the error and the step titles
-    // (the leak vector) live.
-    tests: [
-      {
-        ...safe,
-        ok: false,
-        results: [
-          {
-            status: 'failed',
-            errors: [
-              {
-                message: secretInError
-                  ? `Expected: 2\nReceived: ${SEED}\n\n  2 | expect(1).toBe(2);`
-                  : 'Expected: 2\nReceived: 1\n\n  2 | expect(1).toBe(2);',
-              },
-            ],
-            steps: [
-              { title: `locator.fill('${SEED}')`, duration: 1 },
-              ...(authStep
-                ? [{ title: "page.goto('https://auth.localhost/ui/v2/login')", duration: 1 }]
-                : []),
-            ],
-            attachments: [
-              { name: 'screenshot', contentType: 'image/png', path: 'data/safe.png' },
-              ...(traceAttachment
-                ? [{ name: 'trace', contentType: 'application/zip', path: 'data/trace.zip' }]
-                : []),
-            ],
-          },
-        ],
-      },
-      {
-        ...auth,
-        ok: false,
-        results: [
-          {
-            status: 'failed',
-            errors: [{ message: 'sign-in failed' }],
-            attachments: [{ name: 'screenshot', contentType: 'image/png', path: 'data/auth.png' }],
-          },
-        ],
-      },
-    ],
-  };
-  return { report, detailed };
-}
-
-/** A throw-away root with the same shape as the checkout a QA job runs in. */
-function makeRoot({ report = reportWith(), traceAttachment = false } = {}) {
-  const root = mkdtempSync(path.join(tmpdir(), 'qa-evidence-'));
-  mkdirSync(path.join(root, '.dev'), { recursive: true });
-  writeFileSync(
-    path.join(root, '.dev/personas.json'),
-    JSON.stringify([{ password: SEED, totpSecret: TOTP }]),
-  );
-  const reportDir = path.join(root, 'apps/workspace/playwright-report');
-  mkdirSync(path.join(reportDir, 'data'), { recursive: true });
-  writeFileSync(path.join(reportDir, 'index.html'), htmlReport(report));
-  writeFileSync(path.join(reportDir, 'data/safe.png'), PNG);
-  writeFileSync(path.join(reportDir, 'data/auth.png'), PNG);
-  if (traceAttachment) writeFileSync(path.join(reportDir, 'data/trace.zip'), makeZip([]));
-  // A raw result folder the old upload took too; it must never be staged.
-  mkdirSync(path.join(root, 'apps/workspace/test-results/safe'), { recursive: true });
-  writeFileSync(
-    path.join(root, 'apps/workspace/test-results/safe/error-context.md'),
-    `password ${SEED}`,
-  );
-  return root;
-}
+const MARKER = {
+  title: 'MARKER-TITLE-7f3a',
+  error: 'MARKER-ERROR-7f3a',
+  step: 'MARKER-STEP-7f3a',
+  annotation: 'MARKER-ANNOTATION-7f3a',
+  attachment: 'MARKER-ATTACHMENT-7f3a',
+  path: 'MARKER-PATH-7f3a',
+  redirect: 'MARKER-REDIRECT-7f3a',
+  body: 'MARKER-BODY-7f3a',
+};
+const MARKERS = Object.values(MARKER);
 
 function filesUnder(dir) {
+  if (!existsSync(dir)) return [];
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name);
     return entry.isDirectory() ? filesUnder(full) : [full];
   });
 }
 
+function relativeFiles(out) {
+  return filesUnder(out)
+    .map((file) => path.relative(out, file).split(path.sep).join('/'))
+    .sort();
+}
+
+function readBundle(out) {
+  return relativeFiles(out)
+    .map((file) => `${file}\n${readFileSync(path.join(out, file), 'utf8')}`)
+    .join('\n');
+}
+
+function assertNoMarkers(text, where) {
+  for (const marker of MARKERS) assert.ok(!text.includes(marker), `${marker} leaked into ${where}`);
+}
+
 function runCli(root, out, lane = 'specs-1') {
-  return spawnSync(process.execPath, [script, '--root', root, '--lane', lane, '--out', out], {
+  return spawnSync(process.execPath, [cliModule, '--root', root, '--lane', lane, '--out', out], {
     encoding: 'utf8',
   });
 }
 
-test('the old literal grep misses the credential the HTML report embeds', () => {
-  const root = makeRoot();
-  const reportDir = path.join(root, 'apps/workspace/playwright-report');
-  const extracted = extractHtmlReport(readFileSync(path.join(reportDir, 'index.html'), 'utf8'));
-  // The credential is in the report the old action uploaded.
-  assert.ok(
-    JSON.stringify({ report: extracted.report, files: [...extracted.files.values()] }).includes(
-      SEED,
-    ),
-  );
-  assert.equal(
-    readZip(makeZip([{ name: 'x', data: Buffer.from('y'), method: 0 }]))
-      .get('x')
-      .toString(),
-    'y',
-  );
+function makeRoot() {
+  return mkdtempSync(path.join(tmpdir(), 'qa-evidence-'));
+}
 
-  const needles = path.join(root, 'needles.txt');
-  writeFileSync(needles, `${SEED}\n`);
-  const grep = spawnSync('grep', ['-rIlF', '-f', needles, reportDir], { encoding: 'utf8' });
-  // The old screening calls this a clean report: -I skips the HTML, and even without it the ZIP is compressed.
-  assert.equal(grep.status, 1);
-  assert.equal(grep.stdout, '');
-  rmSync(root, { recursive: true, force: true });
-});
+function writeInput(root, record) {
+  const dir = path.join(root, '.dev/qa-report-inputs');
+  mkdirSync(dir, { recursive: true });
+  const name = `${randomUUID()}.json`;
+  writeFileSync(path.join(dir, name), JSON.stringify(record));
+  return name;
+}
 
-test('the published bundle holds safe counts, findings and PNGs, and never the report or a credential', () => {
+function testRecord(overrides = {}) {
+  return {
+    id: createHash('sha256').update(randomUUID()).digest('hex').slice(0, 16),
+    outcome: 'expected',
+    status: 'passed',
+    durationMs: 10,
+    retries: 0,
+    errorCategory: 'none',
+    withheldAttachments: 0,
+    ...overrides,
+  };
+}
+
+function runRecord(overrides = {}) {
+  return {
+    format: FORMAT,
+    status: 'passed',
+    durationMs: 1_000,
+    infrastructureErrors: 0,
+    tests: [testRecord()],
+    ...overrides,
+  };
+}
+
+test('the collector rebuilds input from the allowlist and drops every extra field', () => {
   const root = makeRoot();
+  const injected = {
+    title: MARKER.title,
+    error: MARKER.error,
+    file: MARKER.path,
+    path: MARKER.path,
+    step: MARKER.step,
+    annotation: MARKER.annotation,
+    attachment: MARKER.attachment,
+    redirect: `https://auth.localhost/x?code=${MARKER.redirect}`,
+  };
+  writeInput(root, {
+    ...runRecord({ tests: [{ ...testRecord(), ...injected }] }),
+    ...injected,
+  });
   const out = path.join(root, 'out');
   const result = runCli(root, out);
   assert.equal(result.status, 0, result.stderr || result.stdout);
-
   const summary = JSON.parse(readFileSync(path.join(out, 'summary.json'), 'utf8'));
-  assert.deepEqual(summary.counts, {
-    runs: 1,
-    passed: 3,
-    failed: 2,
-    flaky: 0,
-    skipped: 1,
-    total: 6,
-  });
-  assert.equal(summary.failures.length, 1);
-  assert.equal(summary.failures[0].title, 'a sale is listed');
-  assert.equal(summary.failures[0].error, 'Expected: 2\nReceived: 1');
-  assert.deepEqual(
-    summary.screenshots.map((shot) => shot.file),
-    ['screenshots/0-0-a-sale-is-listed.png'],
+  assert.deepEqual(Object.keys(summary).sort(), [
+    'counts',
+    'errorCategories',
+    'evidence',
+    'lane',
+    'runs',
+  ]);
+  assert.deepEqual(Object.keys(summary.runs[0]).sort(), [
+    'counts',
+    'durationMs',
+    'errorCategories',
+    'status',
+    'tests',
+  ]);
+  assert.deepEqual(Object.keys(summary.runs[0].tests[0]).sort(), [
+    'durationMs',
+    'errorCategory',
+    'id',
+    'outcome',
+    'retries',
+    'status',
+    'withheldAttachments',
+  ]);
+  assertNoMarkers(
+    `${result.stdout}${result.stderr}${readBundle(out)}`,
+    'the summary and CLI output',
   );
-  assert.ok(summary.withheld.authOrFixtureTests >= 1);
-  assert.ok(!JSON.stringify(summary).includes('fill('), 'a step title must never be published');
-  assert.ok(!JSON.stringify(summary).includes(SEED));
-
-  const files = filesUnder(out)
-    .map((file) => path.relative(out, file).split(path.sep).join('/'))
-    .sort();
-  assert.deepEqual(files, ['screenshots/0-0-a-sale-is-listed.png', 'summary.json', 'summary.md']);
-  for (const file of files)
-    assert.ok(!readFileSync(path.join(out, file)).includes(Buffer.from(SEED)));
-  // The auth screenshot and the raw test-results copy are withheld.
-  assert.ok(
-    !existsSync(path.join(out, 'screenshots/0-1-persona-sign-in-and-sign-out-accountant.png')),
-  );
-  assert.ok(!files.some((file) => file.includes('test-results')));
+  assert.deepEqual(relativeFiles(out), ['summary.json', 'summary.md']);
   rmSync(root, { recursive: true, force: true });
 });
 
-test('a fixture lane publishes counts but no screenshots', () => {
+test('counts keep statusless unexpected, missing results, retries and flaky apart', () => {
   const root = makeRoot();
-  renameSync(
-    path.join(root, 'apps/workspace/playwright-report'),
-    path.join(root, 'apps/workspace/playwright-report-signin'),
+  writeInput(
+    root,
+    runRecord({
+      tests: [
+        testRecord({ outcome: 'expected', status: 'passed' }),
+        // Statusless unexpected: no failed result status, but the test outcome is unexpected. It is a failure.
+        testRecord({ outcome: 'unexpected', status: 'missing' }),
+        testRecord({
+          outcome: 'unexpected',
+          status: 'failed',
+          retries: 1,
+          errorCategory: 'assertion',
+        }),
+        testRecord({ outcome: 'flaky', status: 'passed', retries: 1 }),
+        testRecord({ outcome: 'skipped', status: 'skipped' }),
+        testRecord({ outcome: 'missing', status: 'missing' }),
+      ],
+    }),
   );
+  const out = path.join(root, 'out');
+  const result = runCli(root, out);
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  const summary = JSON.parse(readFileSync(path.join(out, 'summary.json'), 'utf8'));
+  assert.deepEqual(summary.counts, {
+    runs: 1,
+    tests: 6,
+    passed: 1,
+    failed: 2,
+    flaky: 1,
+    skipped: 1,
+    missingResults: 1,
+    retries: 2,
+    infrastructureErrors: 0,
+    withheldAttachments: 0,
+  });
+  assert.equal(summary.errorCategories.assertion, 1);
+  rmSync(root, { recursive: true, force: true });
+});
+
+test('every invocation is retained, including repeated passes of the same test', () => {
+  const root = makeRoot();
+  const id = createHash('sha256').update('same-test').digest('hex').slice(0, 16);
+  writeInput(root, runRecord({ tests: [testRecord({ id })] }));
+  writeInput(
+    root,
+    runRecord({
+      status: 'failed',
+      tests: [
+        testRecord({ id, outcome: 'unexpected', status: 'failed', errorCategory: 'timeout' }),
+      ],
+    }),
+  );
+  const out = path.join(root, 'out');
+  const result = runCli(root, out);
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  const summary = JSON.parse(readFileSync(path.join(out, 'summary.json'), 'utf8'));
+  assert.equal(summary.counts.runs, 2);
+  assert.equal(summary.counts.tests, 2);
+  assert.equal(summary.counts.failed, 1);
+  assert.deepEqual(
+    summary.runs.map((run) => run.tests[0].id),
+    [id, id],
+  );
+  assert.deepEqual(summary.runs.map((run) => run.status).sort(), ['failed', 'passed']);
+  rmSync(root, { recursive: true, force: true });
+});
+
+test('infrastructure errors are published only as an allowlisted category count', () => {
+  const root = makeRoot();
+  writeInput(
+    root,
+    runRecord({
+      status: 'failed',
+      infrastructureErrors: 2,
+      tests: [
+        testRecord({
+          outcome: 'unexpected',
+          status: 'failed',
+          errorCategory: 'infrastructure-error',
+        }),
+      ],
+    }),
+  );
+  const out = path.join(root, 'out');
+  const result = runCli(root, out);
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  const summary = JSON.parse(readFileSync(path.join(out, 'summary.json'), 'utf8'));
+  assert.equal(summary.counts.infrastructureErrors, 2);
+  assert.equal(summary.errorCategories['infrastructure-error'], 3);
+  assertNoMarkers(
+    `${result.stdout}${result.stderr}${readBundle(out)}`,
+    'the summary and CLI output',
+  );
+  rmSync(root, { recursive: true, force: true });
+});
+
+test('withheld attachments are counted, never listed or read', () => {
+  const root = makeRoot();
+  writeInput(root, runRecord({ tests: [testRecord({ withheldAttachments: 3 })] }));
+  const out = path.join(root, 'out');
+  const result = runCli(root, out);
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  const summary = JSON.parse(readFileSync(path.join(out, 'summary.json'), 'utf8'));
+  assert.equal(summary.counts.withheldAttachments, 3);
+  const text = readBundle(out);
+  assert.ok(!text.includes(MARKER.attachment));
+  assert.ok(!text.includes('trace'));
+  rmSync(root, { recursive: true, force: true });
+});
+
+test('no input is an explicit missing state, not a zero-complete claim', () => {
+  const root = makeRoot();
   const out = path.join(root, 'out');
   const result = runCli(root, out, 'fixtures');
   assert.equal(result.status, 0, result.stderr || result.stdout);
   const summary = JSON.parse(readFileSync(path.join(out, 'summary.json'), 'utf8'));
-  assert.equal(summary.counts.total, 6);
-  assert.deepEqual(summary.screenshots, []);
-  assert.deepEqual(
-    filesUnder(out)
-      .map((file) => path.basename(file))
-      .sort(),
-    ['summary.json', 'summary.md'],
-  );
+  assert.deepEqual(summary, { lane: 'fixtures', evidence: 'missing', counts: null, runs: [] });
+  const markdown = readFileSync(path.join(out, 'summary.md'), 'utf8');
+  assert.match(markdown, /MISSING/);
+  assert.doesNotMatch(markdown, /0 passed/);
+  assert.deepEqual(relativeFiles(out), ['summary.json', 'summary.md']);
   rmSync(root, { recursive: true, force: true });
 });
 
-test('every Phase 5 pass and the portal report are counted, and only safe PNGs are copied', () => {
-  const root = makeRoot();
-  const report = reportWith();
-  for (const folder of [
-    'apps/workspace/playwright-report/p5-workspace-pass-1',
-    'apps/portal/playwright-report',
-  ]) {
-    const dir = path.join(root, folder);
-    mkdirSync(path.join(dir, 'data'), { recursive: true });
-    writeFileSync(path.join(dir, 'index.html'), htmlReport(report));
-    writeFileSync(path.join(dir, 'data/safe.png'), PNG);
+test('malformed input is rejected with one constant category and publishes nothing', () => {
+  const cases = [
+    { name: 'not json', body: `{ ${MARKER.error}` },
+    { name: 'wrong format', record: runRecord({ format: 'playwright-html' }) },
+    { name: 'run status', record: runRecord({ status: `passed ${MARKER.title}` }) },
+    { name: 'run duration', record: runRecord({ durationMs: -1 }) },
+    { name: 'run duration type', record: runRecord({ durationMs: MARKER.path }) },
+    { name: 'infra count', record: runRecord({ infrastructureErrors: -2 }) },
+    { name: 'tests type', record: runRecord({ tests: [MARKER.title] }) },
+    { name: 'test id', record: runRecord({ tests: [testRecord({ id: MARKER.title })] }) },
+    { name: 'test outcome', record: runRecord({ tests: [testRecord({ outcome: MARKER.title })] }) },
+    { name: 'test status', record: runRecord({ tests: [testRecord({ status: MARKER.title })] }) },
+    { name: 'test duration', record: runRecord({ tests: [testRecord({ durationMs: -5 })] }) },
+    { name: 'retries', record: runRecord({ tests: [testRecord({ retries: -1 })] }) },
+    {
+      name: 'error category',
+      record: runRecord({ tests: [testRecord({ errorCategory: MARKER.error })] }),
+    },
+    {
+      name: 'attachment count',
+      record: runRecord({ tests: [testRecord({ withheldAttachments: MARKER.attachment })] }),
+    },
+  ];
+  for (const item of cases) {
+    const root = makeRoot();
+    if (item.body) {
+      const dir = path.join(root, '.dev/qa-report-inputs');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(path.join(dir, `${randomUUID()}.json`), item.body);
+    } else {
+      writeInput(root, item.record);
+    }
+    const out = path.join(root, 'out');
+    const result = runCli(root, out);
+    const text = `${result.stdout}${result.stderr}`;
+    assert.equal(result.status, 1, item.name);
+    assert.match(text, /input is invalid/, item.name);
+    assertNoMarkers(text, `${item.name} output`);
+    assert.ok(!text.includes(root), `${item.name} echoed the workspace path`);
+    assert.ok(!existsSync(out), `${item.name} published a bundle`);
+    rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('an untrusted lane is mapped to the unknown label, never echoed', () => {
+  const root = makeRoot();
+  writeInput(root, runRecord());
   const out = path.join(root, 'out');
-  const result = runCli(root, out);
+  const result = runCli(root, out, `${MARKER.title}\n# injected`);
   assert.equal(result.status, 0, result.stderr || result.stdout);
   const summary = JSON.parse(readFileSync(path.join(out, 'summary.json'), 'utf8'));
-  assert.equal(summary.runs.length, 3);
-  assert.equal(summary.counts.total, 18);
-  assert.equal(summary.screenshots.length, 3);
-  assert.deepEqual(summary.runs.map((run) => run.source).sort(), [
-    'apps/portal/playwright-report/index.html',
-    'apps/workspace/playwright-report/index.html',
-    'apps/workspace/playwright-report/p5-workspace-pass-1/index.html',
-  ]);
-  for (const shot of summary.screenshots)
-    assert.ok(existsSync(path.join(out, shot.file)), shot.file);
+  assert.equal(summary.lane, 'unknown');
+  assertNoMarkers(`${result.stdout}${result.stderr}${readBundle(out)}`, 'the lane output');
   rmSync(root, { recursive: true, force: true });
 });
 
-test('a test that visited the sign-in service keeps its finding but loses its screenshots', () => {
-  const root = makeRoot({ report: reportWith({ authStep: true }) });
+test('known lane labels are published as-is', () => {
+  for (const lane of [
+    'fixtures',
+    'specs-1',
+    'specs-2',
+    'quarantined--',
+    'smoke-firefox',
+    'smoke-webkit',
+  ]) {
+    const root = makeRoot();
+    writeInput(root, runRecord());
+    const out = path.join(root, 'out');
+    const result = runCli(root, out, lane);
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    const summary = JSON.parse(readFileSync(path.join(out, 'summary.json'), 'utf8'));
+    assert.equal(summary.lane, lane);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('the collector is callable in-process with the same result', () => {
+  assert.equal(typeof impl.collectEvidence, 'function');
+  const root = makeRoot();
+  writeInput(root, runRecord());
   const out = path.join(root, 'out');
-  const result = runCli(root, out);
-  assert.equal(result.status, 0, result.stderr || result.stdout);
-  const summary = JSON.parse(readFileSync(path.join(out, 'summary.json'), 'utf8'));
-  assert.equal(summary.failures.length, 1);
-  assert.deepEqual(summary.screenshots, []);
-  assert.equal(summary.withheld.authSteps, 1);
+  const summary = impl.collectEvidence({ root, lane: 'specs-1', outDir: out });
+  assert.equal(summary.evidence, 'present');
+  assert.equal(summary.counts.tests, 1);
   rmSync(root, { recursive: true, force: true });
 });
 
-test('a trace or any non-PNG attachment is withheld, never copied', () => {
-  const root = makeRoot({ report: reportWith({ traceAttachment: true }), traceAttachment: true });
-  const out = path.join(root, 'out');
-  const result = runCli(root, out);
-  assert.equal(result.status, 0, result.stderr || result.stdout);
-  const summary = JSON.parse(readFileSync(path.join(out, 'summary.json'), 'utf8'));
-  assert.equal(summary.screenshots.length, 1);
-  assert.equal(summary.withheld.traces, 1);
-  assert.ok(filesUnder(out).every((file) => !file.endsWith('.zip')));
-  rmSync(root, { recursive: true, force: true });
+const workspacePackage = path.join(repoRoot, 'apps/workspace/package.json');
+let playwrightCli;
+try {
+  playwrightCli = createRequire(workspacePackage).resolve('@playwright/test/cli');
+} catch {
+  playwrightCli = undefined;
+}
+const boundarySkip = playwrightCli
+  ? false
+  : 'the workspace Playwright runner is not installed; run pnpm install --frozen-lockfile';
+
+function boundaryFixture() {
+  const parent = path.join(repoRoot, 'apps/workspace/.dev');
+  mkdirSync(parent, { recursive: true });
+  const root = mkdtempSync(path.join(parent, 'qa evidence '));
+  const specs = path.join(root, 'specs');
+  mkdirSync(specs, { recursive: true });
+  writeFileSync(
+    path.join(specs, 'synthetic.spec.mjs'),
+    `import { test, expect } from '@playwright/test';
+
+test('a sale is listed ${MARKER.title}', async ({}, testInfo) => {
+  testInfo.annotations.push({ type: 'redirect', description: 'https://auth.localhost/ui/v2/login?code=${MARKER.annotation}' });
+  await testInfo.attach('screenshot ${MARKER.attachment}', {
+    body: Buffer.from('${MARKER.body}'),
+    contentType: 'image/png',
+  });
 });
 
-test('fail closed: a credential in the summary leaves no bundle and fails the job', () => {
-  const root = makeRoot({ report: reportWith({ secretInError: true }) });
-  const out = path.join(root, 'out');
-  const result = runCli(root, out);
-  assert.equal(result.status, 1);
-  assert.match(result.stdout, /::error::a seeded credential was found/);
-  assert.match(result.stdout, /nothing was published/);
-  assert.ok(!existsSync(out));
-  // The error message must name the file, never repeat the credential.
-  assert.ok(!result.stdout.includes(SEED));
-  rmSync(root, { recursive: true, force: true });
+test('an indirect sign-in redirect does not make the title unsafe', async () => {
+  throw new Error('indirect sign-in redirect https://auth.localhost/ui/v2/login?code=${MARKER.redirect}');
 });
 
-test('fail closed: an unexpected file or a credential already staged is refused', () => {
-  const root = mkdtempSync(path.join(tmpdir(), 'qa-bundle-'));
-  mkdirSync(path.join(root, 'screenshots'), { recursive: true });
-  writeFileSync(path.join(root, 'summary.json'), '{"ok":true}');
-  writeFileSync(path.join(root, 'raw.html'), '<html></html>');
-  assert.throws(() => assertSafeBundle(root, [SEED]), /unexpected file: raw\.html/);
-  rmSync(path.join(root, 'raw.html'));
-  writeFileSync(path.join(root, 'summary.md'), `password ${SEED}`);
-  assert.throws(() => assertSafeBundle(root, [SEED]), /seeded credential was found in summary\.md/);
-  rmSync(root, { recursive: true, force: true });
+test('a failed check ${MARKER.error}', async () => {
+  expect(1, '${MARKER.error}').toBe(2);
 });
 
-test('screening needs the seeded credential list', () => {
-  const root = mkdtempSync(path.join(tmpdir(), 'qa-needles-'));
-  assert.throws(() => loadNeedles(path.join(root, 'missing.json')), /credential list is missing/);
-  rmSync(root, { recursive: true, force: true });
-});
-
-test('auth and fixture tests are classified by file and title', () => {
-  assert.ok(isUnsafeTest({ title: 'ordinary', location: { file: 'e2e/personas.spec.ts' } }));
-  assert.ok(
-    isUnsafeTest({
-      title: 'qa fixtures: portal sign-in state',
-      location: { file: 'e2e/x.spec.ts' },
-    }),
+test.skip('a skipped check ${MARKER.step}', async () => {});
+`,
   );
-  assert.ok(
-    isUnsafeTest({
-      title: 'browser smoke: a staff member signs in',
-      location: { file: 'e2e/x.spec.ts' },
-    }),
+  writeFileSync(
+    path.join(root, 'global-setup.mjs'),
+    `export default async function globalSetup() {
+  throw new Error('setup failed ${MARKER.redirect}');
+}
+`,
   );
-  assert.ok(
-    !isUnsafeTest({ title: 'a sale is listed', location: { file: 'e2e/p4/example.spec.ts' } }),
-  );
-  // "personal" must not trip the persona rule.
-  assert.ok(
-    !isUnsafeTest({ title: 'a personal follow-up is listed', location: { file: 'e2e/x.spec.ts' } }),
-  );
-});
+  const inputDir = path.join(root, '.dev', 'qa-report-inputs');
+  return { root, inputDir, specs };
+}
 
-test('a report without an embedded ZIP is rejected instead of published raw', () => {
-  assert.throws(() => extractHtmlReport('<html><body>raw</body></html>'), /no embedded report ZIP/);
-  const root = mkdtempSync(path.join(tmpdir(), 'qa-nozip-'));
-  mkdirSync(path.join(root, '.dev'), { recursive: true });
-  writeFileSync(path.join(root, '.dev/personas.json'), JSON.stringify([{ password: SEED }]));
-  mkdirSync(path.join(root, 'apps/workspace/playwright-report'), { recursive: true });
-  writeFileSync(path.join(root, 'apps/workspace/playwright-report/index.html'), '<html></html>');
-  assert.throws(
-    () => buildEvidence({ root, lane: 'specs-1', outDir: path.join(root, 'out') }),
-    /no embedded report ZIP/,
+function writeBoundaryConfig(root, { globalSetup = false } = {}) {
+  const config = path.join(root, 'playwright.config.mjs');
+  writeFileSync(
+    config,
+    `export default {
+  testDir: './specs',
+  fullyParallel: false,
+  workers: 1,
+  ${globalSetup ? "globalSetup: './global-setup.mjs'," : ''}
+  reporter: [[${JSON.stringify(cliModule)}, { outputDir: ${JSON.stringify(path.join(root, '.dev', 'qa-report-inputs'))} }]],
+};
+`,
   );
-  assert.ok(!existsSync(path.join(root, 'out/summary.json')));
-  rmSync(root, { recursive: true, force: true });
-});
+  return config;
+}
+
+function runBoundary(root, config, args = [], { ci = true } = {}) {
+  const env = { ...process.env };
+  if (ci) env.CI = '1';
+  else delete env.CI;
+  return spawnSync(process.execPath, [playwrightCli, 'test', '--config', config, ...args], {
+    cwd: root,
+    encoding: 'utf8',
+    env,
+  });
+}
+
+function collectBoundary(root, out) {
+  return runCli(root, out, 'specs-1');
+}
+
+test(
+  'the real Playwright reporter publishes only counts, categories and opaque ids',
+  { skip: boundarySkip },
+  () => {
+    const { root } = boundaryFixture();
+    const config = writeBoundaryConfig(root);
+    try {
+      const first = runBoundary(root, config, ['--repeat-each=2']);
+      assert.equal(first.status, 1, first.stderr || first.stdout);
+      assertNoMarkers(
+        `${first.stdout}${first.stderr}`,
+        'the first Playwright run output (dot reporter path)',
+      );
+      // No CI env: without stdio ownership Playwright adds the line reporter, which prints titles.
+      const second = runBoundary(root, config, [], { ci: false });
+      assert.equal(second.status, 1, second.stderr || second.stdout);
+      assertNoMarkers(
+        `${second.stdout}${second.stderr}`,
+        'the second Playwright run output (line reporter path)',
+      );
+      assert.equal(filesUnder(path.join(root, '.dev/qa-report-inputs')).length, 2);
+
+      const out = path.join(root, 'out');
+      const collected = collectBoundary(root, out);
+      assert.equal(collected.status, 0, collected.stderr || collected.stdout);
+      const raw = readBundle(out);
+      assertNoMarkers(`${collected.stdout}${collected.stderr}${raw}`, 'the collector output');
+
+      const summary = JSON.parse(readFileSync(path.join(out, 'summary.json'), 'utf8'));
+      assert.equal(summary.evidence, 'present');
+      assert.equal(summary.counts.runs, 2);
+      // First run repeats all four cases twice (8 tests); the second run runs them once (4 tests).
+      assert.equal(summary.counts.tests, 12);
+      assert.equal(summary.counts.passed, 3);
+      assert.equal(summary.counts.failed, 6);
+      assert.equal(summary.counts.skipped, 3);
+      assert.equal(summary.counts.missingResults, 0);
+      // One manual attachment per passing repeat plus Playwright's own error-context file per failing result.
+      assert.equal(summary.counts.withheldAttachments, 9);
+      assert.equal(summary.counts.flaky, 0);
+      assert.deepEqual(relativeFiles(out), ['summary.json', 'summary.md']);
+
+      const ids = summary.runs.flatMap((run) => run.tests.map((entry) => entry.id));
+      assert.equal(ids.length, 12);
+      for (const id of ids) assert.match(id, /^[0-9a-f]{16}$/);
+      // The same test keeps the same opaque id across invocations; repeat indexes keep the repeats distinct.
+      const repeatedRun = summary.runs.find((run) => run.tests.length === 8);
+      const singleRun = summary.runs.find((run) => run.tests.length === 4);
+      assert.ok(repeatedRun && singleRun);
+      const firstIds = repeatedRun.tests.map((entry) => entry.id);
+      assert.equal(new Set(firstIds).size, 8);
+      for (const id of singleRun.tests.map((entry) => entry.id)) {
+        assert.ok(firstIds.includes(id));
+      }
+
+      // The raw reporter input stays on the runner.
+      assert.ok(!existsSync(path.join(out, 'qa-report-inputs')));
+      for (const file of filesUnder(out))
+        assert.ok(file.endsWith('summary.json') || file.endsWith('summary.md'));
+
+      // A real runner cannot produce an unexpected outcome without a result status. Drive the reporter's own
+      // classification directly: it must still count a failure, keep the status missing, and use an enum category.
+      const syntheticRoot = makeRoot();
+      const reporter = new impl.default({
+        outputDir: path.join(syntheticRoot, '.dev/qa-report-inputs'),
+      });
+      reporter.onBegin(
+        {},
+        {
+          allTests: () => [
+            {
+              id: 'statusless',
+              repeatEachIndex: 0,
+              results: [{ status: undefined, duration: 2, attachments: [] }],
+              outcome: () => 'unexpected',
+            },
+          ],
+        },
+      );
+      reporter.onEnd({ status: 'failed', duration: 3 });
+      const synthetic = impl.collectEvidence({
+        root: syntheticRoot,
+        lane: 'specs-1',
+        outDir: path.join(syntheticRoot, 'out'),
+      });
+      assert.equal(synthetic.counts.failed, 1);
+      assert.equal(synthetic.counts.missingResults, 0);
+      assert.equal(synthetic.runs[0].tests[0].outcome, 'unexpected');
+      assert.equal(synthetic.runs[0].tests[0].status, 'missing');
+      assert.equal(synthetic.runs[0].tests[0].errorCategory, 'unknown');
+      rmSync(syntheticRoot, { recursive: true, force: true });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  'a global setup failure is counted as an infrastructure error with no free text',
+  { skip: boundarySkip },
+  () => {
+    const { root } = boundaryFixture();
+    const config = writeBoundaryConfig(root, { globalSetup: true });
+    try {
+      const run = runBoundary(root, config);
+      assert.equal(run.status, 1, run.stderr || run.stdout);
+      assertNoMarkers(`${run.stdout}${run.stderr}`, 'the global setup run output');
+      const out = path.join(root, 'out');
+      const collected = collectBoundary(root, out);
+      assert.equal(collected.status, 0, collected.stderr || collected.stdout);
+      const raw = readBundle(out);
+      assertNoMarkers(`${collected.stdout}${collected.stderr}${raw}`, 'the collector output');
+      const summary = JSON.parse(readFileSync(path.join(out, 'summary.json'), 'utf8'));
+      assert.equal(summary.evidence, 'present');
+      assert.ok(summary.counts.infrastructureErrors >= 1);
+      assert.ok(summary.errorCategories['infrastructure-error'] >= 1);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);

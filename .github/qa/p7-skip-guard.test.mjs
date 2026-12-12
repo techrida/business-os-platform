@@ -77,6 +77,38 @@ test('the reporter fails the run on a skipped P7 test and leaves a clean run alo
   assert.equal(clean.printsToStdio(), false);
 });
 
+test('record mode withholds skipped-test names and keeps the count and failure status', (t) => {
+  const previous = process.env.BOS_E2E_RECORD;
+  process.env.BOS_E2E_RECORD = '1';
+  try {
+    const error = t.mock.method(console, 'error', () => {});
+    const log = t.mock.method(console, 'log', () => {});
+    const guard = new P7SkipGuard();
+    guard.onBegin(
+      {},
+      {
+        allTests: () => [
+          {
+            location: { file: `/r/apps/workspace${P7_FOLDER}finance/a.spec.ts` },
+            titlePath: () => ['', 'pays a bill'],
+            outcome: () => 'skipped',
+            results: [{}],
+          },
+        ],
+      },
+    );
+    assert.deepEqual(guard.onEnd({ status: 'passed' }), { status: 'failed' });
+    // The uploaded evidence and the hosted log must not carry a file name or test title in record mode.
+    assert.equal(error.mock.calls.length, 0);
+    assert.ok(
+      log.mock.calls.some((call) => call.arguments[0] === 'p7 skip guard: 1 P7 tests, 1 skipped'),
+    );
+  } finally {
+    if (previous === undefined) delete process.env.BOS_E2E_RECORD;
+    else process.env.BOS_E2E_RECORD = previous;
+  }
+});
+
 test('a listing run (tests with no results) passes', (t) => {
   t.mock.method(console, 'error', () => {});
   const log = t.mock.method(console, 'log', () => {});
