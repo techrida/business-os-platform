@@ -3,11 +3,8 @@
 # against it. Of the browser output, only the screened evidence bundle is uploaded: screenshots, videos and raw
 # test-results stay on the runner, and the HTML reporter is disabled. Encrypted fixtures and timing artifacts are
 # uploaded separately.
-# Job `changes` (tools/affected.mjs) picks the jobs from the diff and the run type: workspace specs for the workspace app
-# and what it depends on, both suites for the API, and a workspace change also runs the portal specs on shard 1; a
-# portal-only change runs the portal specs, and a release pull request selects both suites. Pushes to main, the weekly
-# schedule and manual runs select everything, while a manual file filter can narrow what the steps execute.
-# Only `qa required` is the required check; it always reports.
+# The changes job selects browser work through tools/affected.mjs and tools/qa-shards.mjs; workflow conditions and file
+# filters determine which steps execute. Only `qa required` is the required check; it always reports.
 # Standard runners only (free for public repositories): never switch `runs-on` to a larger runner, those are billed.
 name: qa
 
@@ -266,10 +263,7 @@ jobs:
     strategy:
       max-parallel: ${{ fromJSON(needs.changes.outputs.parallel) }}
       fail-fast: false
-      # Computed by tools/affected.mjs: one `specs` entry (id 1, shard 1/1) whose `ws` follows the diff and whose
-      # `portal: true` runs the portal specs on shard 1, plus a quarantined entry when the workspace is selected and
-      # something is quarantined; tools/qa-shards.mjs then expands the specs entry into the counted shards. A portal-only
-      # diff gives ws: false, so no workspace specs run.
+      # Built by tools/affected.mjs and tools/qa-shards.mjs.
       matrix: ${{ fromJSON(needs.changes.outputs.qa-matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
