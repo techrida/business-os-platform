@@ -1,7 +1,10 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { DEFAULT_NUMBER_SYSTEMS } from '@bos/locale';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ read: vi.fn(), can: vi.fn() }));
+
+import type { getVendorStatement } from '@/lib/api-payables-aging';
+
+const mocks = vi.hoisted(() => ({ read: vi.fn<typeof getVendorStatement>(), can: vi.fn() }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/bff', () => ({ requireStaffSession: () => Promise.resolve({}) }));
 vi.mock('@/lib/live-permissions', () => ({ getPermissionCheck: () => Promise.resolve(mocks.can) }));
