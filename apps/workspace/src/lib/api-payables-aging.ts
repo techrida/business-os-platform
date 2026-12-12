@@ -29,7 +29,15 @@ export function getPayablesAging(
   session: Session,
   query: PayablesAgingQuery,
 ): Promise<PayablesAgingDto> {
-  return call(session, listQuery(AGING, query), PayablesAgingDtoSchema);
+  const { export: exporting, ...filters } = query;
+  // A GET never writes the audit row, so the CSV goes to the export route as a POST (the F20 and GL precedent).
+  if (exporting === '1')
+    return call(session, `${AGING}/export`, PayablesAgingDtoSchema, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(filters),
+    });
+  return call(session, listQuery(AGING, filters), PayablesAgingDtoSchema);
 }
 
 /** One page of approved bills with a balance left, with the total of every match from `X-Total-Count`. */
@@ -54,9 +62,14 @@ export function getVendorStatement(
   vendorId: string,
   query: { from: string; to: string; export?: '1' },
 ): Promise<VendorStatementDto[]> {
-  return call(
-    session,
-    listQuery(`/v1/payables/vendors/${seg(vendorId)}/statement`, query),
-    VendorStatementDtoSchema.array(),
-  );
+  const path = `/v1/payables/vendors/${seg(vendorId)}/statement`;
+  const { export: exporting, ...period } = query;
+  // The statement's CSV is a POST too: its audit row is a write.
+  if (exporting === '1')
+    return call(session, `${path}/export`, VendorStatementDtoSchema.array(), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(period),
+    });
+  return call(session, listQuery(path, period), VendorStatementDtoSchema.array());
 }

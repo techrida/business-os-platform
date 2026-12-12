@@ -10,7 +10,17 @@ import {
   VendorStatementQuerySchema,
   type VendorStatementDto,
 } from '@bos/contracts';
-import { Controller, Get, Param, ParseUUIDPipe, Query, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  Res,
+} from '@nestjs/common';
 import type { Response } from 'express';
 
 import { AnyAuthenticated, Can } from '../../platform/authz/decorators';
@@ -29,6 +39,17 @@ export class PayablesAgingController {
     return this.aging.aging(parseOr400(PayablesAgingQuerySchema, raw));
   }
 
+  /**
+   * 200 with the aging for a CSV; writes `payables.aging.exported`. A POST because a GET never writes (the F20 and GL
+   * export precedent). 400 on a bad query or an as-of day after today.
+   */
+  @Post('aging/export')
+  @HttpCode(200)
+  @Can('ap.read')
+  exportReport(@Body() raw: unknown): Promise<PayablesAgingDto> {
+    return this.aging.exportAging(parseOr400(PayablesAgingQuerySchema, raw ?? {}));
+  }
+
   /** 200 with one page of approved bills that still have an open balance, and `X-Total-Count` for every match. */
   @Get('due')
   @AnyAuthenticated()
@@ -39,6 +60,20 @@ export class PayablesAgingController {
     const { rows, total } = await this.aging.due(parseOr400(PayablesDueQuerySchema, raw));
     setTotalCount(res, total);
     return rows;
+  }
+
+  /** 200 with the statement for a CSV; writes `payables.vendor_statement.exported`. A POST, as above. */
+  @Post('vendors/:id/statement/export')
+  @HttpCode(200)
+  @Can('ap.read')
+  exportStatement(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() raw: unknown,
+  ): Promise<VendorStatementDto[]> {
+    return this.aging.exportVendorStatement(
+      id,
+      parseOr400(VendorStatementQuerySchema, raw ?? {}),
+    );
   }
 
   /** 200 with one statement per currency; 404 outside the entity or when the vendor has no account in it. */
