@@ -6,6 +6,7 @@ export interface DashboardParams {
   filters: { from?: string; to?: string; owner?: string; source?: string; currency?: Currency };
   pipelineBy: 'stage' | 'owner';
   quotationsBy: 'status' | 'value';
+  expiringWithin: 'd7' | 'd14' | 'd30';
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -22,6 +23,7 @@ export function parseDashboardParams(
     const value = first(name);
     return value !== undefined && valid(value) ? { [name]: value } : {};
   };
+  const within = first('expiringWithin');
   return {
     filters: {
       ...keep('from', (v) => DAY.test(v)),
@@ -32,5 +34,6 @@ export function parseDashboardParams(
     },
     pipelineBy: first('pipelineBy') === 'owner' ? 'owner' : 'stage',
     quotationsBy: first('quotationsBy') === 'value' ? 'value' : 'status',
+    expiringWithin: within === 'd7' || within === 'd14' || within === 'd30' ? within : 'd30',
   };
 }

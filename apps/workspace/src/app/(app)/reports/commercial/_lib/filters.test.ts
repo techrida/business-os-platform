@@ -20,6 +20,7 @@ describe('parseDashboardParams', () => {
       filters: { from: '2026-11-01', owner: OWNER, source: 'website', currency: 'NPR' },
       pipelineBy: 'owner',
       quotationsBy: 'value',
+      expiringWithin: 'd30',
     });
     expect(
       parseDashboardParams({
@@ -30,9 +31,20 @@ describe('parseDashboardParams', () => {
         pipelineBy: 'zzz',
         quotationsBy: 'zzz',
       }),
-    ).toEqual({ filters: {}, pipelineBy: 'stage', quotationsBy: 'status' });
+    ).toEqual({
+      filters: {},
+      pipelineBy: 'stage',
+      quotationsBy: 'status',
+      expiringWithin: 'd30',
+    });
     expect(parseDashboardParams({ from: ['2026-12-01', '2026-11-01'] }).filters).toEqual({
       from: '2026-12-01',
     });
+  });
+
+  it('keeps a known expiry window and defaults to 30 days', () => {
+    expect(parseDashboardParams({ expiringWithin: 'd7' }).expiringWithin).toBe('d7');
+    expect(parseDashboardParams({ expiringWithin: 'd99' }).expiringWithin).toBe('d30');
+    expect(parseDashboardParams({}).expiringWithin).toBe('d30');
   });
 });
