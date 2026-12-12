@@ -2,6 +2,7 @@
 // constraint match, the remaining quantity and the actions the caller may take now.
 // Run: pnpm --filter @bos/api exec vitest run src/modules/inventory/deliveries/delivery-order.rules.test.ts
 import type { DeliveryOrderStatus, DeliveryOrderView } from '@bos/contracts';
+import { Dec } from '@bos/money-rules';
 import { ConflictException, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 
 export const DELIVERY_ORDER_SERIES = 'DO';
@@ -9,37 +10,52 @@ export const DELIVERY_ORDER_AUDIT_ENTITY = 'delivery_orders';
 export const OVER_DELIVERY_MESSAGE = 'The delivery is more than the quantity still to deliver';
 
 export function notFound(
-  _what: 'Delivery order' | 'Sales order' | 'Order line' | 'Warehouse' | 'Location' | 'Item',
+  what: 'Delivery order' | 'Sales order' | 'Order line' | 'Warehouse' | 'Location' | 'Item',
 ): NotFoundException {
-  throw new Error('not implemented');
+  return new NotFoundException({ code: 'not_found', message: `${what} not found` });
 }
 
-export function invalidTransition(_message: string): ConflictException {
-  throw new Error('not implemented');
+export function invalidTransition(message: string): ConflictException {
+  return new ConflictException({ code: 'invalid_transition', message });
 }
 
-export function unprocessable(_message: string): UnprocessableEntityException {
-  throw new Error('not implemented');
+export function unprocessable(message: string): UnprocessableEntityException {
+  return new UnprocessableEntityException({ code: 'unprocessable', message });
 }
 
 export function overDelivery(): UnprocessableEntityException {
-  throw new Error('not implemented');
+  return new UnprocessableEntityException({
+    code: 'over_delivery',
+    message: OVER_DELIVERY_MESSAGE,
+  });
 }
 
 /** True when the error (or its cause) is the 23514 raised by delivery_order_lines_guard. */
-export function isOverDeliveryError(_error: unknown): boolean {
-  throw new Error('not implemented');
+export function isOverDeliveryError(error: unknown): boolean {
+  const cause =
+    (error as { cause?: { code?: string; constraint?: string } } | null)?.cause ??
+    (error as { code?: string; constraint?: string } | null);
+  return cause?.code === '23514' && cause.constraint === 'delivery_order_lines_over_delivery';
 }
 
 /** max(0, ordered - planned - dispatched), 4 places; planned and dispatched exclude one delivery order when asked. */
-export function remainingQuantity(_ordered: string, _planned: string, _dispatched: string): string {
-  throw new Error('not implemented');
+export function remainingQuantity(ordered: string, planned: string, dispatched: string): string {
+  return Dec.max(0, new Dec(ordered).minus(planned).minus(dispatched)).toFixed(4);
 }
 
 /** What the caller may do now. dispatch, acknowledge and openReturn stay false until S29 and S34 set them. */
 export function deliveryCan(
-  _status: DeliveryOrderStatus,
-  _mayPrepare: boolean,
+  status: DeliveryOrderStatus,
+  mayPrepare: boolean,
 ): DeliveryOrderView['can'] {
-  throw new Error('not implemented');
+  const draft = mayPrepare && status === 'draft';
+  return {
+    edit: draft,
+    reserve: draft,
+    release: mayPrepare && status === 'reserved',
+    cancel: mayPrepare && (status === 'draft' || status === 'reserved'),
+    dispatch: false,
+    acknowledge: false,
+    openReturn: false,
+  };
 }
