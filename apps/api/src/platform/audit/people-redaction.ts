@@ -22,6 +22,26 @@ export interface PeopleAuditRule {
   rowTest?: { column: string; value: string };
 }
 
+/** Whose People rows a caller may see beyond an `all` grant (P7, H04). Loaded per request by loadPeopleAuditReach. */
+export interface PeopleAuditReach {
+  /** Employee ids whose `user_id` is the caller. */
+  ownEmployeeIds: ReadonlySet<string>;
+  /** Employee ids of the caller's direct reports today (as H03's directReportsOf). */
+  teamEmployeeIds: ReadonlySet<string>;
+}
+
+/** No reach loaded: an `own` or team grant then shows no row (fail closed). */
+export const NO_PEOPLE_AUDIT_REACH: PeopleAuditReach = Object.freeze({
+  ownEmployeeIds: new Set<string>(),
+  teamEmployeeIds: new Set<string>(),
+});
+
+/**
+ * Types the team reach never opens even when the rule's permission is a team permission: an `employees` audit row
+ * carries `gender`, which the "Who sees what" table hides from the manager. The row's owner still sees it (own).
+ */
+export const PEOPLE_AUDIT_TEAM_EXCLUDED_TYPES: ReadonlySet<string> = new Set(['employees']);
+
 /** Key: the audit entity type (the bare table name) or an approval document type. */
 export const PEOPLE_AUDIT_RULES: ReadonlyMap<string, PeopleAuditRule> = new Map<
   string,
@@ -108,6 +128,11 @@ export const PEOPLE_AUDIT_RULES: ReadonlyMap<string, PeopleAuditRule> = new Map<
 export const PEOPLE_AUDIT_RECORD_TYPES: ReadonlySet<string> = new Set(
   PEOPLE_AUDIT_RECORD_TYPE_LIST,
 );
+
+/** True when `principal` holds, at `own` or `department`, the read permission of a rule that names an employee column. */
+export function needsPeopleAuditReach(_principal: Principal | undefined): boolean {
+  throw new Error('not implemented');
+}
 
 /**
  * Approval request id -> that request's `document_type`, for the approval rows of one page whose own image does not
@@ -216,6 +241,7 @@ export function eventsVisibleUnder<E extends AuditEventDto>(
   principal: Principal | undefined,
   items: readonly E[],
   approvalTypes: ApprovalDocumentTypes = NO_APPROVAL_DOCUMENT_TYPES,
+  _reach: PeopleAuditReach = NO_PEOPLE_AUDIT_REACH,
 ): E[] {
   return items.filter((event) => {
     const recordTypesOfEvent = peopleRecordTypesOf(event, approvalTypes);
@@ -240,6 +266,7 @@ export function peopleEventsVisibleTo<E extends AuditEventDto>(
   principal: Principal | undefined,
   items: readonly E[],
   approvalTypes: ApprovalDocumentTypes = NO_APPROVAL_DOCUMENT_TYPES,
+  reach: PeopleAuditReach = NO_PEOPLE_AUDIT_REACH,
 ): E[] {
   return eventsVisibleUnder(
     PEOPLE_AUDIT_RULES,
@@ -247,5 +274,6 @@ export function peopleEventsVisibleTo<E extends AuditEventDto>(
     principal,
     items,
     approvalTypes,
+    reach,
   );
 }
