@@ -316,10 +316,10 @@ test('Phase 5 exports its required project and three portal sessions', () => {
   }
 });
 
-test('a rerun keeps the failed attempt’s browser reports; flow timings stay one set per job', () => {
+test('a rerun keeps the failed attempt’s browser evidence; flow timings stay one set per job', () => {
   const action = (name) =>
     readFileSync(new URL(`../.github/actions/${name}/action.yml`, import.meta.url), 'utf8');
-  // A rerun uploads under its own name, so the failed attempt's screenshots, videos and traces are still there.
+  // A rerun uploads under its own name, so the failed attempt's evidence is still there.
   assert.match(
     action('qa-reports'),
     /name: playwright-\$\{\{ inputs\.lane \}\}-attempt-\$\{\{ github\.run_attempt \}\}\n/,
@@ -333,6 +333,20 @@ test('a rerun keeps the failed attempt’s browser reports; flow timings stay on
   // Later jobs download the fixtures by this exact name.
   assert.match(text, /name: qa-fixtures\n {10}path: \$\{\{ runner\.temp \}\}\/fixtures\.gpg/);
   assert.match(text, /download-artifact@\w+\n(.*\n){0,2} {10}name: qa-fixtures\n/);
+});
+
+test('browser evidence is screened before upload: the raw report and test-results are never upload paths', () => {
+  const action = readFileSync(
+    new URL('../.github/actions/qa-reports/action.yml', import.meta.url),
+    'utf8',
+  );
+  // The report embeds every step title (and so a fill() of a persona password) inside a ZIP a literal grep cannot read.
+  assert.match(action, /node \.github\/qa\/qa-report-evidence\.mjs --lane "\$LANE"/);
+  assert.match(action, /path: \$\{\{ runner\.temp \}\}\/qa-evidence\//);
+  assert.doesNotMatch(action, /apps\/workspace\/playwright-report/);
+  assert.doesNotMatch(action, /apps\/workspace\/test-results/);
+  assert.doesNotMatch(action, /apps\/portal\/test-results/);
+  assert.doesNotMatch(action, /grep -rIlF/);
 });
 
 test('a gate run may use 14 shards; every other run keeps 10 unless asked', () => {
