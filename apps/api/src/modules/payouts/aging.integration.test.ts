@@ -507,3 +507,97 @@ describe('aging', () => {
     });
   });
 });
+
+describe('due', () => {
+  it('I9 the due list filters by due dates', async () => {
+    const vendorId = await vendor('Due Dates Co');
+    await bill(vendorId, { amount: '100.00', dueDate: day(-40) });
+    const inside = await bill(vendorId, { amount: '200.00', dueDate: day(-10) });
+    await bill(vendorId, { amount: '300.00', dueDate: day(10) });
+    const { rows, total } = await serviceFor(finance()).due({
+      dueFrom: day(-20),
+      dueTo: day(0),
+    });
+    const mine = rows.filter((row) => row.vendor.name === 'Due Dates Co');
+    expect(mine.map((row) => row.openItemId)).toEqual([inside.itemId]);
+    expect(mine[0]?.outstanding).toBe('200.00');
+    expect(total).toBeGreaterThanOrEqual(1);
+  });
+
+  it('I10 the due list filters by currency', async () => {
+    const vendorId = await vendor('Due Currency Co');
+    await bill(vendorId, { amount: '100.00', dueDate: day(-5) });
+    const inr = await bill(vendorId, { amount: '100.00', currency: 'INR', dueDate: day(-5) });
+    const { rows } = await serviceFor(finance()).due({ currency: 'INR' });
+    expect(rows.every((row) => row.currency === 'INR')).toBe(true);
+    expect(rows.map((row) => row.openItemId)).toContain(inr.itemId);
+  });
+
+  it('I11 the due list filters by vendor', async () => {
+    const one = await vendor('Due Vendor One');
+    const two = await vendor('Due Vendor Two');
+    const first = await bill(one, { amount: '100.00', dueDate: day(-5) });
+    await bill(two, { amount: '100.00', dueDate: day(-5) });
+    const { rows } = await serviceFor(finance()).due({ vendorId: one });
+    expect(rows.map((row) => row.openItemId)).toEqual([first.itemId]);
+    expect(rows[0]?.vendor.name).toBe('Due Vendor One');
+  });
+
+  it('I12 the due list filters by project', async () => {
+    const vendorId = await vendor('Due Project Co');
+    const { projectId, purchaseOrderId } = await projectWithPo(vendorId);
+    const onProject = await bill(vendorId, {
+      amount: '100.00',
+      dueDate: day(-5),
+      purchaseOrderId,
+    });
+    await bill(vendorId, { amount: '100.00', dueDate: day(-5) });
+    const { rows } = await serviceFor(finance()).due({ projectId });
+    expect(rows.map((row) => row.openItemId)).toEqual([onProject.itemId]);
+    expect(rows[0]?.projectId).toBe(projectId);
+  });
+
+  it('I13 requested is the unpaid part of claiming requests', async () => {
+    const vendorId = await vendor('Claimed Co');
+    const vendorBankId = await bank(vendorId);
+    const billOne = await bill(vendorId, { amount: '1000.00', dueDate: day(-5) });
+    await requestFor(vendorId, vendorBankId, billOne.itemId, '300.00');
+    const { rows } = await serviceFor(finance()).due({ vendorId });
+    const row = rows.find((r) => r.openItemId === billOne.itemId);
+    expect(row?.outstanding).toBe('1000.00');
+    expect(row?.requested).toBe('300.00');
+    expect(row?.payable).toBe('700.00');
+  });
+
+  it('I14 the due list refuses a caller with neither permission and marks a vendor without a bank account on hold', async () => {
+    const noPayables = principalFor(
+      A.scope,
+      U.acct,
+      'accountant',
+      new Map<Permission, Scope>([['ar.read', 'all']]),
+    );
+    const { status } = await errorOf(serviceFor(noPayables).due({}));
+    expect(status).toBe(403);
+
+    const vendorWithBank = await vendor('Banked Vendor Co');
+    await bank(vendorWithBank);
+    const bankedBill = await bill(vendorWithBank, { amount: '100.00', dueDate: day(-5) });
+    const heldVendor = await vendor('Held Vendor Co');
+    const heldBill = await bill(heldVendor, { amount: '100.00', dueDate: day(-5) });
+
+    const requester = principalFor(
+      A.scope,
+      U.fin,
+      'finance',
+      new Map<Permission, Scope>([
+        ['payables.payment.request', 'all'],
+        ['payables.bill.read', 'all'],
+      ]),
+    );
+    const { rows } = await serviceFor(requester).due({});
+    const banked = rows.find((r) => r.openItemId === bankedBill.itemId);
+    const held = rows.find((r) => r.openItemId === heldBill.itemId);
+    expect(banked?.onHold).toBe(false);
+    expect(held?.onHold).toBe(true);
+  });
+});
