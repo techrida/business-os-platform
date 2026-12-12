@@ -72,7 +72,8 @@ export function findPublicApiGaps(
       continue;
     }
     if (row.permission !== can) {
-      gaps.push(`${where}: PUBLIC_API_ROUTES says ${row.permission}, @Can says ${String(can)}`);
+      const canText = typeof can === 'string' ? can : JSON.stringify(can);
+      gaps.push(`${where}: PUBLIC_API_ROUTES says ${row.permission}, @Can says ${canText}`);
     }
   }
 

@@ -43,7 +43,7 @@ const strip = (schema: Record<string, unknown>): Record<string, unknown> => {
 };
 
 const json = (schema: z.ZodType, io: 'input' | 'output') =>
-  strip(z.toJSONSchema(schema, { io }) as Record<string, unknown>);
+  strip(z.toJSONSchema(schema, { io }));
 
 const IDEMPOTENCY_DESCRIPTION =
   'Your own unique key for this request, 1 to 200 printable characters. Repeating the request with the same key and body returns the first answer; the same key with another body is refused with 422.';
