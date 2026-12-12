@@ -139,7 +139,13 @@ async function loadBuilders(): Promise<{ file: string; builder: CrossTenantBuild
   return found;
 }
 
-async function sendAs(route: SweepRoute, path: string, authorization: string, body: unknown) {
+async function sendAs(
+  route: SweepRoute,
+  path: string,
+  authorization: string,
+  body: unknown,
+  query?: Readonly<Record<string, string>>,
+) {
   const sub = subOf.get(authorization);
   if (sub === undefined) throw new Error('cross-tenant: no user for this bearer');
   // Minted per request: a long run never sends a stale sign-in.
@@ -151,7 +157,7 @@ async function sendAs(route: SweepRoute, path: string, authorization: string, bo
   const http = t.http();
   const req =
     route.method === 'GET'
-      ? http.get(path)
+      ? http.get(path).query(query ?? {})
       : route.method === 'POST'
         ? http.post(path).send(body as object)
         : route.method === 'PUT'
@@ -383,7 +389,7 @@ describe('cross-tenant suite', () => {
       for (const route of routesOf(builder)) {
         const path = fillTemplate(route.template, params);
         const body = builder.bodies?.[routeKey(route)] ?? {};
-        const res = await sendAs(route, path, bearerB, body);
+        const res = await sendAs(route, path, bearerB, body, builder.queries?.[routeKey(route)]);
         sent += 1;
         const refused = res.status === 403 || res.status === 404;
         if (!refused || !ErrorBodySchema.safeParse(res.body).success) {
@@ -414,7 +420,7 @@ describe('cross-tenant suite', () => {
       const params = paramsOf.get(builder) ?? (await builder.build(ctx));
       const path = fillTemplate(control.template, params);
       const body = builder.bodies?.[routeKey(control)] ?? {};
-      const res = await sendAs(control, path, bearerA, body);
+      const res = await sendAs(control, path, bearerA, body, builder.queries?.[routeKey(control)]);
       if (res.status < 200 || res.status > 299) {
         failures.push({
           route: routeKey(control),
