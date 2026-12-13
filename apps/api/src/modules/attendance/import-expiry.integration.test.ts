@@ -6,6 +6,7 @@ import 'reflect-metadata';
 
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
+import { Logger } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { TenantRunner } from '../../platform/db/tenant-run';
@@ -23,6 +24,7 @@ let world: AttendanceWorld;
 let importsA1: AttendanceImportsService;
 let importsA2: AttendanceImportsService;
 let processor: AttendanceImportExpiryProcessor;
+let runner: TenantRunner;
 
 beforeAll(async () => {
   world = await attendanceWorld(drizzle);
@@ -40,10 +42,8 @@ beforeAll(async () => {
   );
   // The worker reads the tenant work list with the system handle (SYSTEM_DB in production); the owner handle is the
   // test's equivalent, because the app role's RLS hides other tenants' organizations.
-  processor = new AttendanceImportExpiryProcessor(
-    new TenantRunner(world.db, world.ownerDb),
-    world.audit,
-  );
+  runner = new TenantRunner(world.db, world.ownerDb);
+  processor = new AttendanceImportExpiryProcessor(runner, world.audit);
 });
 
 afterAll(async () => {
@@ -149,5 +149,28 @@ describe('the attendance import preview expiry', () => {
     expect(second).toEqual({ expired: 0, failed: 0 });
     expect(await expiredEvents(staleA1)).toBe(1);
     expect(await expiredEvents(staleA2)).toBe(1);
+  });
+
+  it('J2 sanitizes entity enumeration before TenantRunner logs and keeps entity failures fatal to the job', async () => {
+    const marker = new Error('SENSITIVE-FILE-CONTENT-MARKER');
+    const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const enumeration = vi.spyOn(runner, 'runInTenant').mockRejectedValueOnce(marker);
+    await expect(processor.sweep(world.clock())).rejects.toThrow('1 of 1 tenant(s) failed');
+    expect(enumeration).toHaveBeenCalledOnce();
+    expect(logged.mock.calls.flat().join(' ')).not.toContain(marker.message);
+    enumeration.mockRestore();
+
+    const runInTenant = runner.runInTenant.bind(runner);
+    const entityFailure = vi
+      .spyOn(runner, 'runInTenant')
+      .mockImplementationOnce((scope, actor, fn, options) => runInTenant(scope, actor, fn, options))
+      .mockRejectedValueOnce(marker);
+    await expect(
+      processor.process({ name: 'people.attendance.import-expiry' } as never),
+    ).rejects.toThrow('one or more entities failed');
+    expect(entityFailure).toHaveBeenCalled();
+    expect(logged.mock.calls.flat().join(' ')).not.toContain(marker.message);
+    entityFailure.mockRestore();
+    logged.mockRestore();
   });
 });
