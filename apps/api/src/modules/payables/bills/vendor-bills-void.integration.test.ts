@@ -29,13 +29,16 @@ import {
   createParty,
   createStaffUser,
   createTenantWithEntity,
+  fiscalPeriods,
+  fiscalYears,
+  glBooks,
   openItemAllocations,
   openItems,
   postingEvents,
   vendorBills,
   vendors,
 } from '@bos/db';
-import { formatBs } from '@bos/locale';
+import { bsPeriodsOf, bsYearRange, formatBs } from '@bos/locale';
 import { ForbiddenException, HttpException } from '@nestjs/common';
 import { and, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -806,5 +809,57 @@ describe('two bills entered at once against one receipt', () => {
     expect(loser.status).toBe('variance');
     expect(loser.lines[0]!.match).toMatchObject({ status: 'variance', billedQuantity: '10.0000' });
     expect(loser.lines[0]!.match!.quantityVariance).not.toBe('0.0000');
+  });
+});
+
+describe('closed period (P7 F05)', () => {
+  it("void is refused while today's month is closed", async () => {
+    try {
+      const bill = await plainBill([{ quantity: '1', unitPrice: '500.00', taxCodeId: vatCode }]);
+      await postBill(bill);
+      const range = bsYearRange('2083/84');
+      const months = bsPeriodsOf('2083/84');
+      await withTx(db, scopeA, systemActor('f05-c6'), async (tx) => {
+        await tx.insert(glBooks).values({ ...scopeA, lateDatePolicy: 'refuse' });
+        const [year] = await tx
+          .insert(fiscalYears)
+          .values({ ...scopeA, label: '2083/84', startDate: range.start, endDate: range.end })
+          .returning({ id: fiscalYears.id });
+        const closedAt = new Date();
+        await tx.insert(fiscalPeriods).values(
+          months.map((m) => ({
+            ...scopeA,
+            fiscalYearId: year!.id,
+            periodNo: m.periodNo,
+            bsYear: m.bsYear,
+            bsMonth: m.bsMonth,
+            name: m.name,
+            startDate: m.start,
+            endDate: m.end,
+            ...(m.start <= '2026-11-09' && '2026-11-09' <= m.end
+              ? {
+                  status: 'hard_closed' as const,
+                  softClosedAt: closedAt,
+                  softClosedBy: U.fin,
+                  hardClosedAt: closedAt,
+                  hardClosedBy: U.fin,
+                }
+              : { status: 'open' as const }),
+          })),
+        );
+      });
+
+      const err = await httpErrorOf(
+        service.void(bill.id, { expectedVersion: 1, reason: 'After close' }, randomUUID()),
+      );
+      expect(err.getStatus()).toBe(409);
+      expect(codeOf(err)).toBe('PERIOD_CLOSED');
+      expect((await billRow(bill.id)).status).toBe('approved');
+    } finally {
+      await withTx(db, scopeA, systemActor('f05-c6-clean'), async (tx) => {
+        await tx.delete(fiscalPeriods).where(eq(fiscalPeriods.tenantId, scopeA.tenantId));
+        await tx.delete(fiscalYears).where(eq(fiscalYears.tenantId, scopeA.tenantId));
+      });
+    }
   });
 });
