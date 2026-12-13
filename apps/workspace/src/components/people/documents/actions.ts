@@ -153,15 +153,6 @@ export async function updateDocumentTypeAction(
   const retentionClass = optionalText(form, 'retentionClass');
   const status = optionalText(form, 'status');
   const retire = status === 'retired';
-  if (
-    retire &&
-    (form.has('name') ||
-      form.has('defaultVisibility') ||
-      form.has('retentionClass') ||
-      form.has('tracksExpiry'))
-  ) {
-    return fail(CHECK_FIELDS);
-  }
   const parsed = UpdateEmployeeDocumentTypeBodySchema.safeParse({
     expectedVersion,
     type: retire

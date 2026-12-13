@@ -89,7 +89,7 @@ describe('employee document upload route', () => {
     expect(kernel.uploadDocumentContent).toHaveBeenCalledWith(
       session,
       { documentId, versionId, uploadPath },
-      { body: expect.anything(), contentLength: 20, contentType: 'application/pdf' },
+      expect.objectContaining({ contentLength: 20, contentType: 'application/pdf' }),
     );
     expect(await res.json()).toEqual({ id: rowId, status: 'clean' });
   });

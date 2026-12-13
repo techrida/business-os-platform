@@ -227,7 +227,6 @@ async function addKernelDocument(
       ownerType: opts.ownerType ?? EMPLOYEE_DOCUMENT_OWNER_TYPE,
       ownerId: opts.ownerId,
       createdBy: opts.addedBy,
-      currentVersionId: status === 'clean' ? versionId : null,
     });
     await tx.insert(documentVersions).values({
       id: versionId,
@@ -242,6 +241,12 @@ async function addKernelDocument(
       status,
       uploadedBy: opts.addedBy,
     });
+    if (status === 'clean') {
+      await tx
+        .update(documentsTable)
+        .set({ currentVersionId: versionId })
+        .where(eq(documentsTable.id, documentId));
+    }
   });
   return { documentId, versionId, storageKey };
 }

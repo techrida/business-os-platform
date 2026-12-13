@@ -15,12 +15,14 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { can } from '../../platform/authz/can';
 import { UserDirectory } from '../../platform/authz/user-directory';
 import type { CoreConfig } from '../../platform/config/config';
 import type { Db, DbTransaction } from '../../platform/db/db.module';
 import { systemActor, withTx } from '../../platform/db/tx';
 import { NotifyService } from '../../platform/notify/notify.service';
 import { PeopleDailyService, type PeopleDailyStep } from '../employees/people-daily.service';
+import { employeeResource } from '../employees/employees.rules';
 import { EmployeeDocumentTypesService } from './employee-document-types.service';
 import { employeeDocumentExpiryStep } from './employee-documents.daily';
 import {
@@ -194,12 +196,51 @@ async function setDates(
   });
 }
 
+/**
+ * The users the step should tell about one document, from the live readers in this shared world.
+ * Earlier cases add grants; the notice follows whoever holds them now.
+ */
+async function expectedRecipients(
+  visibility: 'shared_with_employee' | 'hr_only',
+  subjectUserId: string | null,
+): Promise<string[]> {
+  const readers = await withTx(world.db, world.scope, systemActor('test'), (tx) =>
+    world.access.readers(tx, world.scope),
+  );
+  const ref = employeeResource({
+    tenantId: world.scope.tenantId,
+    organizationId: world.scope.organizationId,
+    userId: subjectUserId,
+  });
+  const subject = subjectUserId?.toLowerCase() ?? null;
+  const ids: string[] = [];
+  for (const reader of readers) {
+    if (subject !== null && reader.userId.toLowerCase() === subject) continue;
+    if (!can(reader, 'employee.document.write', ref).allowed) continue;
+    if (!can(reader, 'employee.document.read', ref).allowed) continue;
+    if (
+      visibility === 'hr_only' &&
+      !can(reader, 'employee.document.restricted.read', ref).allowed
+    ) {
+      continue;
+    }
+    ids.push(reader.userId);
+  }
+  if (visibility === 'shared_with_employee' && subject !== null) {
+    const self = readers.find((reader) => reader.userId.toLowerCase() === subject);
+    if (self !== undefined && can(self, 'employee.document.read', ref).allowed) {
+      ids.push(self.userId);
+    }
+  }
+  return ids.sort();
+}
+
 /** An exited employee: the daily step must skip their documents. */
 async function markExited(employeeId: string): Promise<void> {
   await withTx(world.db, world.scope, systemActor('test'), async (tx) => {
     await tx
       .update(employees)
-      .set({ status: 'exited', exitDate: '2026-11-30' })
+      .set({ status: 'exited', exitDate: '2026-11-30', exitReason: 'resigned' })
       .where(eq(employees.id, employeeId));
   });
 }
@@ -422,23 +463,30 @@ describe('employee document expiry notice', () => {
     const doc = await addEmployeeDocument(world);
     await setDates(doc, { expiresOn: day });
 
+    const expected = await expectedRecipients('shared_with_employee', world.users.selfUserId);
+    expect(expected).toEqual(
+      expect.arrayContaining([world.users.hrUserId, world.users.selfUserId]),
+    );
+
     const { daily } = newDaily();
     await runDaily((tx) => daily.runFor(tx, world.scope, day));
-    expect(await noticesOf(doc)).toHaveLength(2);
+    expect(await notifiedUsers(doc)).toEqual(expected);
 
     // What the update service does when the date changes: the new date clears the mark.
     const newDate = addDays(day, 10);
     await setDates(doc, { expiresOn: newDate, expiryNotifiedAt: null });
     await runDaily((tx) => daily.runFor(tx, world.scope, addDays(day, 1)));
 
-    expect((await noticesOf(doc)).map((row) => row.dedupe_key)).toEqual(
-      [
+    const rows = await noticesOf(doc);
+    expect(rows.map((row) => row.user_id).sort()).toEqual([...expected, ...expected].sort());
+    expect(new Set(rows.map((row) => row.dedupe_key))).toEqual(
+      new Set([
         noticeKey(doc, day),
         noticeKey(doc, newDate),
         `${noticeKey(doc, day)}:self`,
         `${noticeKey(doc, newDate)}:self`,
-      ].sort(),
+      ]),
     );
-    expect(await outboxOf(doc)).toHaveLength(4);
+    expect(await outboxOf(doc)).toHaveLength(expected.length * 2);
   });
 });

@@ -85,6 +85,8 @@ export interface WorldPrincipals {
 export interface EmployeeDocumentsWorld {
   testDb: TestDatabase;
   appPool: ReturnType<typeof createDb>['pool'];
+  /** bos_system pool: signed-link redemption looks up the version's tenant without row-level security. */
+  systemPool: ReturnType<typeof createDb>['pool'];
   db: Db;
   scope: TxScope;
   idpOrgId: string;
@@ -148,8 +150,8 @@ const authz = {
 };
 
 /** The queue is never used with the scan off; the constructor still needs one. */
-const queue = { add: async () => ({}) } as unknown as Queue;
-const audit: AuditPort = { record: async () => undefined };
+const queue = { add: () => Promise.resolve({}) } as unknown as Queue;
+const audit: AuditPort = { record: () => Promise.resolve(undefined) };
 
 async function addEmployee(
   world: Pick<EmployeeDocumentsWorld, 'db' | 'scope'>,
@@ -238,7 +240,9 @@ export async function createEmployeeDocumentsWorld(
 ): Promise<EmployeeDocumentsWorld> {
   const testDb = await createTestDatabase();
   const { pool: appPool } = createDb(testDb.appUrl, { max: 8 });
+  const { pool: systemPool } = createDb(testDb.systemUrl, { max: 1 });
   const db = drizzle({ client: tenantScopedPool(appPool) as never });
+  const systemDb = drizzle({ client: systemPool as never });
   const { tenantId, organizationId, idpOrgId } = await createTenantWithEntity(appPool);
   const scope = { tenantId, organizationId };
 
@@ -292,6 +296,7 @@ export async function createEmployeeDocumentsWorld(
     authz,
     audit,
     'off',
+    systemDb,
   );
   documents.registerOwner(policy);
 
@@ -299,6 +304,7 @@ export async function createEmployeeDocumentsWorld(
   const world: EmployeeDocumentsWorld = {
     testDb,
     appPool,
+    systemPool,
     db,
     scope,
     idpOrgId,
@@ -353,6 +359,7 @@ export async function createEmployeeDocumentsWorld(
 export async function closeEmployeeDocumentsWorld(
   world: EmployeeDocumentsWorld | undefined,
 ): Promise<void> {
+  await world?.systemPool.end();
   await world?.appPool.end();
   await world?.testDb.drop();
   if (world !== undefined) await rm(world.storageRoot, { recursive: true, force: true });

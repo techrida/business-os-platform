@@ -11,6 +11,8 @@ import type { PeopleViewer } from '@/lib/people-hubs';
 import type { Session } from '@/lib/session';
 import { textOf } from '@/test/api-fetch-stub';
 
+vi.mock('server-only', () => ({}));
+
 vi.mock('@/lib/api-employee-documents', () => ({
   listEmployeeDocuments: vi.fn(),
   listEmployeeDocumentTypes: vi.fn(),

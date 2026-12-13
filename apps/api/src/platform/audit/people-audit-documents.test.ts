@@ -486,7 +486,8 @@ describe('the preserved non-People owners', () => {
 
 describe('scoped expense receipt audit visibility', () => {
   it('requires audit.read and expense.read on the actual claim, with no documents.read fallback', async () => {
-    const claim = await expenseDocumentFixture(scopeA, userA, userA);
+    const claimUser = (await createStaffUser(appPool, { ...tenantA, roleKeys: [] })).userId;
+    const claim = await expenseDocumentFixture(scopeA, claimUser, claimUser);
     const events = [
       event('documents', {
         entityId: claim.documentId,
@@ -495,10 +496,13 @@ describe('scoped expense receipt audit visibility', () => {
       event('document_version', { entityId: claim.versionId, meta: { filename: 'receipt.pdf' } }),
     ];
 
-    const authorized = withGrants([
-      ['audit.read', 'all'],
-      ['expense.read', 'own'],
-    ]);
+    const authorized = withGrants(
+      [
+        ['audit.read', 'all'],
+        ['expense.read', 'own'],
+      ],
+      { userId: claimUser },
+    );
     const authorizedVisibility = await visibilityFor(authorized, events);
     for (const e of events) expect(authorizedVisibility.get(e.id)).toBe(true);
 
@@ -571,7 +575,8 @@ describe('mixed, malformed, foreign and missing links fail closed', () => {
 
     const hr = await visibilityFor(restricted(), [employeeAfterMemo, memoAfterEmployee]);
     expect(hr.get(employeeAfterMemo.id)).toBe(true);
-    expect(hr.get(memoAfterEmployee.id)).toBe(true);
+    // The memo's before image names an employee document that does not point at this kernel row.
+    expect(hr.get(memoAfterEmployee.id)).toBe(false);
     const plain = await visibilityFor(auditOnly(), [employeeAfterMemo, memoAfterEmployee]);
     expect(plain.get(employeeAfterMemo.id)).toBe(false);
     expect(plain.get(memoAfterEmployee.id)).toBe(false);

@@ -576,7 +576,7 @@ describe('authority, ordering and atomicity', () => {
 describe('countShared', () => {
   it('counts the caller’s own shared files only, rechecking the employee row', async () => {
     const userId = await addStaffUser(world, ['sales']);
-    const employeeId = newEmployee('Tile Owner', userId);
+    const employeeId = await newEmployee('Tile Owner', userId);
     const owner = principalWith(userId, { 'employee.document.read': 'own' });
     const soon = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
     await addCleanFile({ employeeId, expiresOn: soon });
@@ -612,7 +612,12 @@ describe('countShared', () => {
     await withTx(world.db, world.scope, systemActor('test'), (tx) =>
       tx
         .update(employees)
-        .set({ status: 'exited', updatedAt: new Date() })
+        .set({
+          status: 'exited',
+          exitDate: '2026-01-01',
+          exitReason: 'resigned',
+          updatedAt: new Date(),
+        })
         .where(eq(employees.id, employeeId)),
     );
     expect(await count(owner)).toEqual({

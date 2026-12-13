@@ -7,7 +7,6 @@
 import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
-import { Readable } from 'node:stream';
 
 import type { AccessScope, Permission } from '@bos/contracts';
 import {
@@ -101,7 +100,7 @@ const issueToken = async (doc: { versionId: string; documentId: string }, userId
 async function expectDownload(token: string): Promise<void> {
   const result = await world.documents.openDownload(token);
   const chunks: Buffer[] = [];
-  for await (const chunk of result.stream as Readable) chunks.push(Buffer.from(chunk));
+  for await (const chunk of result.stream as AsyncIterable<Buffer>) chunks.push(Buffer.from(chunk));
   expect(Buffer.concat(chunks)).toEqual(EMPLOYEE_DOCUMENT_PDF());
 }
 
@@ -400,8 +399,11 @@ describe('a download token issued before the reader lost authority', () => {
         .where(eq(employeeDocuments.id, doc.id));
     });
     await expectDeniedDownload(issuedBeforeChange);
-    // HR still reads the file; the restriction is about who else may.
-    await expectDownload(await issueToken(doc, world.users.hrUserId));
+    // HR still reads the file. Issuance uses HR's live grants; the employee's own read cannot open an HR-only file.
+    const hrLink = await world.inRequest(world.principals.hr, () =>
+      world.documents.issueLink(world.scope, doc.versionId, doc.documentId),
+    );
+    await expectDownload(hrLink.url.replace('/v1/files/', ''));
   });
 
   it('refuses a token after the employee login is reassigned', async () => {

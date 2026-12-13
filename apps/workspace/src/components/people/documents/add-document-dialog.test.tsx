@@ -117,7 +117,7 @@ describe('Add document dialog', () => {
     await choose(document.body, 'visibility', 'Shared with the employee');
     await pickDate(document, 'issuedOn', '2026-12-01');
     await pickDate(document, 'expiresOn', '2026-12-31');
-    fetchMock.mockResolvedValue({ ok: true, status: 201, json: async () => ({}) });
+    fetchMock.mockResolvedValue({ ok: true, status: 201, json: () => Promise.resolve({}) });
 
     await submit(dialog);
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
