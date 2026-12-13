@@ -27,6 +27,9 @@ import {
   createStaffUser,
   documents,
   documentVersions,
+  fiscalPeriods,
+  fiscalYears,
+  glBooks,
   invoiceLines,
   invoices,
   openItemAllocations,
@@ -35,6 +38,7 @@ import {
   postingEvents,
   users,
 } from '@bos/db';
+import { bsPeriodsOf, bsYearRange } from '@bos/locale';
 import { Dec } from '@bos/money-rules';
 import { type ArgumentsHost, ForbiddenException, HttpException } from '@nestjs/common';
 import { and, asc, eq, inArray, lt, sql } from 'drizzle-orm';
@@ -802,5 +806,79 @@ describe('credit-note issue: replay, entity and HTTP', () => {
     const http = httpOf(err);
     expect(http.status).toBe(409);
     expect(ErrorBodySchema.parse(http.body).error.code).toBe('CREDIT_EXCEEDS_INVOICE');
+  });
+});
+
+describe('closed period (P7 F05)', () => {
+  const ISSUE_DATE = '2026-11-09';
+
+  async function seedPeriods(closed: boolean) {
+    const range = bsYearRange('2083/84');
+    const months = bsPeriodsOf('2083/84');
+    await withTx(db, scopeA, systemActor('f05-c2'), async (tx) => {
+      await tx
+        .insert(glBooks)
+        .values({ ...scopeA, lateDatePolicy: 'refuse' })
+        .onConflictDoUpdate({
+          target: [glBooks.tenantId, glBooks.organizationId],
+          set: { lateDatePolicy: 'refuse' },
+        });
+      const [year] = await tx
+        .insert(fiscalYears)
+        .values({ ...scopeA, label: '2083/84', startDate: range.start, endDate: range.end })
+        .returning({ id: fiscalYears.id });
+      const closedAt = new Date();
+      await tx.insert(fiscalPeriods).values(
+        months.map((m) => ({
+          ...scopeA,
+          fiscalYearId: year!.id,
+          periodNo: m.periodNo,
+          bsYear: m.bsYear,
+          bsMonth: m.bsMonth,
+          name: m.name,
+          startDate: m.start,
+          endDate: m.end,
+          ...(closed && m.start <= ISSUE_DATE && ISSUE_DATE <= m.end
+            ? {
+                status: 'hard_closed' as const,
+                softClosedAt: closedAt,
+                softClosedBy: U.fin2,
+                hardClosedAt: closedAt,
+                hardClosedBy: U.fin2,
+              }
+            : { status: 'open' as const }),
+        })),
+      );
+    });
+  }
+
+  async function clearPeriods() {
+    await withTx(db, scopeA, systemActor('f05-c2-clean'), async (tx) => {
+      await tx.delete(fiscalPeriods).where(eq(fiscalPeriods.tenantId, scopeA.tenantId));
+      await tx.delete(fiscalYears).where(eq(fiscalYears.tenantId, scopeA.tenantId));
+    });
+  }
+
+  it('credit note issue is refused in a closed month and stores the tax period otherwise', async () => {
+    try {
+      const original = await issuedInvoice();
+      const noteClosed = await approvedCredit(original, [{ originalLineNo: 1, quantity: '1' }]);
+      await seedPeriods(true);
+
+      const err = await issueAs(noteClosed).catch((e: unknown) => e);
+      expect(statusOf(err)).toBe(409);
+      expect((err as HttpException).getResponse()).toMatchObject({ code: 'PERIOD_CLOSED' });
+      expect((await invoiceRow(noteClosed)).status).toBe('approved');
+      expect((await invoiceRow(noteClosed)).number).toBeNull();
+
+      await clearPeriods();
+      await seedPeriods(false);
+      await issueAs(noteClosed);
+      const issued = await invoiceRow(noteClosed);
+      expect(issued.status).toBe('issued');
+      expect(issued.taxPeriodDate).toBe(ISSUE_DATE);
+    } finally {
+      await clearPeriods();
+    }
   });
 });
