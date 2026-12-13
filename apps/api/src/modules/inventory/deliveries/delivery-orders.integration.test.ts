@@ -148,7 +148,7 @@ const seed = (): { customerPartyId: string; opportunityId: string; taxCodeId: st
 
 async function auditActions(entityId: string): Promise<string[]> {
   const { rows } = await ownerPool.query<{ action: string }>(
-    "SELECT action FROM audit.audit_events WHERE entity_id = $1 AND action LIKE 'inventory.delivery.%' ORDER BY created_at, action",
+    "SELECT action FROM audit.audit_events WHERE entity_id = $1 AND action LIKE 'inventory.delivery.%' ORDER BY occurred_at, action",
     [entityId],
   );
   return rows.map((r) => r.action);
@@ -233,10 +233,10 @@ describe('creates a draft from a confirmed order with the order address, project
     const projectId = await insertId(
       scopeA,
       sql`INSERT INTO app.projects (tenant_id, organization_id, code, name, origin, type,
-            project_manager_user_id, sales_order_id, created_by)
+            project_manager_user_id, customer_party_id, sales_order_id, manual_reason, created_by)
           VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${`P-${randomUUID().slice(0, 8)}`},
-            'Delivery project', 'manual', 'service', ${f.ownerUserId}, ${order.salesOrderId},
-            ${f.ownerUserId}) RETURNING id`,
+            'Delivery project', 'manual', 'service', ${f.ownerUserId}, ${f.customerPartyId},
+            ${order.salesOrderId}, 'Delivery order test project', ${f.ownerUserId}) RETURNING id`,
     );
     const body = {
       salesOrderId: order.salesOrderId,
@@ -261,7 +261,7 @@ describe('creates a draft from a confirmed order with the order address, project
     expect(await auditActions(created.id)).toEqual(['inventory.delivery.created']);
 
     const changed = { ...body, lines: [body.lines[0]!] };
-    expect((await failure(service.create(changed, key))).status).toBe(409);
+    expect((await failure(service.create(changed, key))).status).toBe(422);
 
     const draft = await run(async (tx) => {
       const one = await insertConfirmedSalesOrder(tx, scopeA, seed(), [
@@ -668,7 +668,7 @@ describe('edits a draft only, with the current version', () => {
 
     const reserved = await service.reserve(
       a.id,
-      { lines: [{ lineId: a.lines[0]!.id, locationId: mainId }], expectedVersion: 2 },
+      { lines: [{ lineId: edited.lines[0]!.id, locationId: mainId }], expectedVersion: 2 },
       randomUUID(),
     );
     expect(reserved.number).toMatch(/^DO-/);

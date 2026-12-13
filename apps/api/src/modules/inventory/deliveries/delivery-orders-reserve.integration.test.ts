@@ -214,19 +214,18 @@ async function draftOrder(
       { quantity: orderedQuantity, supplyKind: 'goods' },
     ]),
   );
-  const draft = await run((tx) =>
-    insertDeliveryOrderLine(tx, scopeA, {
+  const created = await service.create(
+    {
       salesOrderId: order.salesOrderId,
-      itemId,
       warehouseId,
-      createdBy: f.ownerUserId,
-      quantity,
-    }),
+      lines: [{ salesOrderLineId: order.lineIds[0]!, itemId, quantity }],
+    },
+    randomUUID(),
   );
   return {
     salesOrderId: order.salesOrderId,
-    deliveryOrderId: draft.deliveryOrderId,
-    lineId: draft.deliveryOrderLineId,
+    deliveryOrderId: created.id,
+    lineId: created.lines[0]!.id,
   };
 }
 
@@ -638,7 +637,7 @@ describe('release and cancel give the stock back', () => {
     expect(settled.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
 
     const actions = await ownerPool.query<{ action: string }>(
-      "SELECT action FROM audit.audit_events WHERE entity_id = $1 AND action LIKE 'inventory.delivery.%' ORDER BY created_at, action",
+      "SELECT action FROM audit.audit_events WHERE entity_id = $1 AND action LIKE 'inventory.delivery.%' ORDER BY occurred_at, action",
       [order.deliveryOrderId],
     );
     expect(actions.rows.map((r) => r.action)).toEqual([

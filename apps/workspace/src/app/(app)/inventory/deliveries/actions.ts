@@ -104,7 +104,13 @@ function createBodyErrors(
   const errors: Record<string, string> = {};
   for (const issue of issues) {
     const [root, index, field] = issue.path;
-    if (root === 'lines' && typeof index === 'number' && field === 'quantity') {
+    if (root === 'shipTo' && index === 'line') {
+      errors.shipLine = 'Enter the street address.';
+    } else if (root === 'shipTo' && index === 'city') {
+      errors.shipCity = 'Enter the city.';
+    } else if (root === 'shipTo' && index === 'country') {
+      errors.shipCountry = 'Choose a country.';
+    } else if (root === 'lines' && typeof index === 'number' && field === 'quantity') {
       const line = lines[index];
       if (line !== undefined) {
         errors[`qty.${line.salesOrderLineId}`] =
@@ -218,10 +224,16 @@ function exactReserveBody(
     if (line.tracking === 'serial') {
       const names = postedSerials(form, line.id);
       if (names.length === 0 || names.length !== line.serials.length) return null;
-      const posted = names.map((name) => name.toLowerCase());
-      const saved = line.serials.map((serial) => serial.serialNo.toLowerCase());
-      if (posted.some((name, index) => name !== saved[index])) return null;
-      body.serialIds = line.serials.map((serial) => serial.id);
+      const byName = new Map(
+        line.serials.map((serial) => [serial.serialNo.toLowerCase(), serial.id]),
+      );
+      const ids: string[] = [];
+      for (const name of names) {
+        const id = byName.get(name.toLowerCase());
+        if (id === undefined) return null;
+        ids.push(id);
+      }
+      body.serialIds = ids;
     }
     lines.push(body);
   }
