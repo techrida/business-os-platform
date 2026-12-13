@@ -66,16 +66,21 @@ async function makeCostedService(browser: Browser, base: string): Promise<Costed
   }
 }
 
-async function addCostedLine(page: Page, item: CostedService): Promise<void> {
-  await page.getByRole('radio', { name: 'Services', exact: true }).check();
+async function addCostedLine(page: Page, item: CostedService, rate?: string): Promise<void> {
   await page.getByRole('button', { name: 'Add line', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Add line', exact: true });
   const itemPicker = dialog.getByRole('combobox', { name: /^Item/ });
   await itemPicker.fill(item.code);
   await page.getByRole('option').filter({ hasText: item.label }).first().click();
+  // The catalogue lookup populates the line asynchronously, including its cost.
+  await expect(dialog.getByRole('combobox', { name: 'Title', exact: true })).toHaveValue(item.name);
+  const price = dialog.getByRole('textbox', { name: 'Rate (NPR)', exact: true });
+  await expect(price).toHaveValue(/^2,?000\.00$/);
+  if (rate !== undefined) await price.fill(rate);
   await dialog.getByRole('spinbutton', { name: 'Quantity', exact: true }).fill('1');
   await chooseOption(selectByLabel(dialog, 'Tax code'), { index: 0 });
   await dialog.getByRole('button', { name: 'Add line', exact: true }).click();
+  await expect(dialog).toBeHidden();
   await expect(page.getByRole('table', { name: 'Quotation lines' })).toContainText(item.name);
 }
 
@@ -93,6 +98,7 @@ async function createSubmittedCostedQuotation(
 ): Promise<{ id: string; number: string }> {
   await page.goto(`/quotations/new?opportunityId=${encodeURIComponent(opportunity)}&another=1`);
   await expect(page.getByRole('heading', { name: 'New quotation', level: 1 })).toBeVisible();
+  await page.getByRole('radio', { name: 'Services', exact: true }).check();
   await addCostedLine(page, item);
   await page.getByRole('button', { name: 'Save draft', exact: true }).click();
   await expect(page).toHaveURL(/\/quotations\/[0-9a-f-]{36}\/edit\?saved=1$/);
@@ -125,6 +131,7 @@ async function createSingleRevisionDraft(
 ): Promise<string> {
   await page.goto(`/quotations/new?opportunityId=${encodeURIComponent(opportunity)}&another=1`);
   await expect(page.getByRole('heading', { name: 'New quotation', level: 1 })).toBeVisible();
+  await page.getByRole('radio', { name: 'Services', exact: true }).check();
   await addCostedLine(page, item);
   await page.getByRole('button', { name: 'Save draft', exact: true }).click();
   await expect(page).toHaveURL(/\/quotations\/[0-9a-f-]{36}\/edit\?saved=1$/);
@@ -172,16 +179,9 @@ test('C33: quotation revision comparison follows changed values and live cost vi
     await edit.getByRole('spinbutton', { name: 'Quantity', exact: true }).fill('2');
     await edit.getByRole('button', { name: 'Save line', exact: true }).click();
 
-    await sales.page.getByRole('button', { name: 'Add line', exact: true }).click();
-    const add = sales.page.getByRole('dialog', { name: 'Add line', exact: true });
-    await add.getByLabel('Title', { exact: true }).fill('C33 added service');
-    await sales.page.getByRole('option', { name: 'Add "C33 added service"', exact: true }).click();
-    await add.getByRole('combobox', { name: 'Unit', exact: true }).fill('lot');
-    await sales.page.getByRole('option', { name: 'lot', exact: true }).click();
-    await add.getByRole('spinbutton', { name: 'Quantity', exact: true }).fill('1');
-    await add.getByRole('textbox', { name: /^Rate \(/ }).fill('500');
-    await chooseOption(selectByLabel(add, 'Tax code'), { index: 0 });
-    await add.getByRole('button', { name: 'Add line', exact: true }).click();
+    // A free-text line would clear the aggregate cost and margin. Change the rate so
+    // both cost and margin change and the second line has a visible unit cost.
+    await addCostedLine(sales.page, item, '2500');
 
     await setDate(sales.page, 'Valid until', '2030-06-15');
     await sales.page.getByLabel('Percent (%)', { exact: true }).fill('60');
@@ -199,11 +199,12 @@ test('C33: quotation revision comparison follows changed values and live cost vi
     ).toBeVisible();
     const lines = sales.page.getByRole('table', { name: 'Lines: Rev 1 compared with Rev 2' });
     await expect(lines.getByRole('row', { name: /Line 1/ })).toContainText('Changed');
-    const quantity = lines.getByRole('row', { name: /Quantity/ });
+    const quantity = lines.getByRole('row', { name: /Quantity.*Changed/ });
     await expect(quantity).toContainText('1.0000');
     await expect(quantity).toContainText('2.0000');
-    await expect(lines.getByRole('row', { name: /Line total/ })).toContainText('Changed');
+    await expect(lines.getByRole('row', { name: /Line total.*Changed/ })).toContainText('Changed');
     await expect(lines.getByRole('row', { name: /Line 2/ })).toContainText('Added');
+    await expect(lines.getByRole('row', { name: /Unit cost/ })).toContainText('Added');
     const totals = sales.page.getByRole('table', { name: 'Totals: Rev 1 compared with Rev 2' });
     await expect(totals.getByRole('row', { name: /Subtotal/ })).toContainText('Changed');
     await expect(totals.getByRole('row', { name: /Internal cost/ })).toContainText('Changed');
