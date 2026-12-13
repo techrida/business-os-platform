@@ -25,6 +25,11 @@ export const CROSS_TENANT_NOT_RECORDS: Readonly<Record<string, string>> = {
   '/v1/reports':
     'R-83: :key names a registered report, the same in every tenant; tenant isolation is proven by ' +
     'reports.integration.test.ts "a caller of another tenant gets none of tenant A rows from any report"',
+  '/v1/procurement/reports':
+    'R-83: :name is one of the nine fixed names of ProcurementReportNameSchema, the same in every tenant; ' +
+    'tenant and entity isolation is proven by ' +
+    'apps/api/src/modules/procurement/reports/procurement-reports.integration.test.ts "reads only the caller ' +
+    'entity, never a sibling entity or another tenant" and its export twin',
 };
 
 export interface CoverageProblem {

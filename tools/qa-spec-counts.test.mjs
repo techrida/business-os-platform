@@ -347,8 +347,14 @@ test('the committed shard lists cover every dev-project spec file exactly once (
       !/^(p4\/qa-fixtures|p5-01-qa-fixtures)/.test(f),
   );
   const seconds = readSpecSeconds(fileURLToPath(new URL('../', import.meta.url)));
+  // Discovery includes new specs before their first measurement. A timing for a removed spec is stale.
+  const files = dev.map((f) => 'e2e/' + f);
+  assert.deepEqual(
+    Object.keys(seconds).filter((file) => !files.includes(file)),
+    [],
+  );
   for (const count of Array.from({ length: 14 }, (_, i) => i + 1)) {
-    const buckets = partition(seconds, count);
+    const buckets = partition(seconds, count, files);
     assert.ok(buckets.every(({ files }) => files.length));
     const lists = Object.fromEntries(buckets.map(({ files }, i) => [i, files]));
     assert.deepEqual(checkLists({ specFiles: new Set(dev), lists }).problems, []);
