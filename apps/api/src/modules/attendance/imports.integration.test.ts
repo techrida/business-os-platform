@@ -11,6 +11,7 @@ import {
   AttendanceImportBatchDtoSchema,
   AttendanceImportErrorDtoSchema,
 } from '@bos/contracts';
+import type { AccessScope, Permission } from '@bos/contracts';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -83,7 +84,10 @@ async function storedHashes(scope: TxScope, batchId: string): Promise<string[]> 
   return rows.map((row) => row.payload_hash);
 }
 
-async function batchState(scope: TxScope, id: string): Promise<{
+async function batchState(
+  scope: TxScope,
+  id: string,
+): Promise<{
   status: string;
   rows: unknown;
   rows_new: number;
@@ -333,9 +337,9 @@ describe('attendance file imports', () => {
 
     expect(discarded.status).toBe('discarded');
     expect((await batchState(world.scopeA1, preview.id)).rows).toBeNull();
-    expect(
-      await refusal(() => importsA1.commit(preview.id, { expectedVersion: 2 }, 'k3')),
-    ).toBe('409:import_not_previewed');
+    expect(await refusal(() => importsA1.commit(preview.id, { expectedVersion: 2 }, 'k3'))).toBe(
+      '409:import_not_previewed',
+    );
   });
 
   it('I8 retired device, unreadable file and other entity', async () => {
@@ -355,8 +359,9 @@ describe('attendance file imports', () => {
       transport: 'file_import',
     });
     const failure = await failureOf(() => previewOf(importsA1, active.id, ['']));
-    const response = (failure as { getResponse?: () => { code?: string; message?: string } })
-      .getResponse?.();
+    const response = (
+      failure as { getResponse?: () => { code?: string; message?: string } }
+    ).getResponse?.();
     expect(response).toMatchObject({
       code: 'import_file_unreadable',
       message: 'The file is empty.',
@@ -390,5 +395,206 @@ describe('attendance file imports', () => {
     const after = await importsA1.listErrors(batchI1);
     expect(after).toHaveLength(1);
     expect(after[0]?.status).toBe('resolved');
+  });
+
+  it('I10 import writes require both grants before lookup, mutation, or idempotency replay', async () => {
+    const base = world.caller(world.userA1).current();
+    const grants = new Map<Permission, AccessScope>([['attendance.import', 'all']]);
+    const importOnly = {
+      current: () => ({
+        ...base,
+        principal: { ...base.principal, grants },
+      }),
+    };
+    const importsWithoutRead = new AttendanceImportsService(
+      world.db,
+      importOnly,
+      world.audit,
+      world.clock,
+    );
+    const denied = await failureOf(() =>
+      importsWithoutRead.preview(
+        {
+          deviceId: '00000000-0000-4000-8000-000000000001',
+          format: 'zk_attlog',
+          filename: 'denied.dat',
+        },
+        Buffer.from('101\t2026-12-01 09:00:00\t1\t0'),
+      ),
+    );
+    expect((denied as { getStatus: () => number }).getStatus()).toBe(403);
+    expect((denied as { getResponse: () => { reason: string } }).getResponse().reason).toBe(
+      'no_permission',
+    );
+
+    const device = await devicesA1.create({
+      name: 'Permission reader',
+      serialNo: 'SN-I10',
+      transport: 'file_import',
+    });
+    const preview = await previewOf(importsA1, device.id, [
+      '101\t2026-12-01 09:00:00\t1\t0',
+      'bad line',
+    ]);
+    expect(
+      await refusal(() => importsWithoutRead.discard(preview.id, { expectedVersion: 1 })),
+    ).toBe('403:forbidden');
+    expect(
+      await refusal(() =>
+        importsWithoutRead.commit(preview.id, { expectedVersion: 1 }, 'i10-denied'),
+      ),
+    ).toBe('403:forbidden');
+
+    const replayDevice = await devicesA1.create({
+      name: 'Replay reader',
+      serialNo: 'SN-I10-REPLAY',
+      transport: 'file_import',
+    });
+    const replayPreview = await previewOf(importsA1, replayDevice.id, [
+      '102\t2026-12-01 09:05:00\t1\t0',
+    ]);
+    await importsA1.commit(replayPreview.id, { expectedVersion: 1 }, 'i10-replay');
+    expect(
+      await refusal(() =>
+        importsWithoutRead.commit(replayPreview.id, { expectedVersion: 1 }, 'i10-replay'),
+      ),
+    ).toBe('403:forbidden');
+
+    const readGrants = new Map<Permission, AccessScope>([['attendance.raw.read', 'all']]);
+    const readOnly = {
+      current: () => ({
+        ...base,
+        principal: { ...base.principal, grants: readGrants },
+      }),
+    };
+    const importsWithoutImport = new AttendanceImportsService(
+      world.db,
+      readOnly,
+      world.audit,
+      world.clock,
+    );
+    expect(
+      await refusal(() =>
+        importsWithoutImport.preview(
+          {
+            deviceId: device.id,
+            format: 'zk_attlog',
+            filename: 'denied.dat',
+          },
+          Buffer.from('101\t2026-12-01 09:00:00\t1\t0'),
+        ),
+      ),
+    ).toBe('403:forbidden');
+    expect(
+      await refusal(() => importsWithoutImport.discard(preview.id, { expectedVersion: 1 })),
+    ).toBe('403:forbidden');
+    expect(
+      await refusal(() =>
+        importsWithoutImport.commit(preview.id, { expectedVersion: 1 }, 'i10-read-only'),
+      ),
+    ).toBe('403:forbidden');
+
+    const committed = await importsA1.commit(preview.id, { expectedVersion: 1 }, 'i10-known-error');
+    const errors = await importsA1.listErrors(committed.id);
+    expect(errors).toHaveLength(1);
+    expect(
+      await refusal(() =>
+        importsWithoutImport.handleError(
+          errors[0]!.id,
+          { expectedVersion: 1, note: 'resolved' },
+          'resolved',
+        ),
+      ),
+    ).toBe('403:forbidden');
+    expect(
+      await refusal(() =>
+        importsWithoutRead.handleError(
+          errors[0]!.id,
+          { expectedVersion: 1, note: 'resolved' },
+          'resolved',
+        ),
+      ),
+    ).toBe('403:forbidden');
+    expect(
+      await refusal(() =>
+        importsWithoutRead.handleError(
+          errors[0]!.id,
+          { expectedVersion: 1, note: 'ignored' },
+          'ignored',
+        ),
+      ),
+    ).toBe('403:forbidden');
+    const resolved = await importsA1.handleError(
+      errors[0]!.id,
+      { expectedVersion: 1, note: 'authorized resolve' },
+      'resolved',
+    );
+    expect(resolved.status).toBe('resolved');
+  });
+
+  it('I11 NUL input creates no batch and Unicode excerpts remain safe through commit and error reads', async () => {
+    const device = await devicesA1.create({
+      name: 'Storage safety reader',
+      serialNo: 'SN-I11',
+      transport: 'file_import',
+    });
+    const before = await importsA1.list({ limit: 50, offset: 0 });
+    const nul = await failureOf(() =>
+      importsA1.preview(
+        { deviceId: device.id, format: 'zk_attlog', filename: 'nul.dat' },
+        Buffer.from('101\t2026-12-01 09:00:00\u0000\t1\t0'),
+      ),
+    );
+    expect((nul as { getStatus: () => number }).getStatus()).toBe(422);
+    expect((nul as { getResponse: () => { message: string } }).getResponse().message).toBe(
+      'The file contains an unsupported NUL character.',
+    );
+    expect((await importsA1.list({ limit: 50, offset: 0 })).total).toBe(before.total);
+
+    const longBadLine = `${'x'.repeat(499)}😀\tbad`;
+    const preview = await importsA1.preview(
+      { deviceId: device.id, format: 'zk_attlog', filename: 'unicode.dat' },
+      Buffer.from(`101\t2026-12-01 09:00:00\t1\t0\n${longBadLine}`),
+    );
+    expect(preview.previewErrors[0]?.rawLine).toBe('x'.repeat(499));
+    await importsA1.commit(preview.id, { expectedVersion: 1 }, 'i11-commit');
+    const stored = await importsA1.listErrors(preview.id);
+    expect(stored[0]?.rawLine).toBe('x'.repeat(499));
+    expect(stored[0]?.rawLine.length).toBeLessThanOrEqual(500);
+  });
+
+  it('I12 commits more than 13107 distinct employee/day pairs using bounded queue inserts', async () => {
+    const count = 13_108;
+    const start = new Date('1990-01-01T00:00:00Z');
+    const dates = Array.from({ length: count }, (_, index) => {
+      const date = new Date(start.getTime() + index * 86_400_000).toISOString().slice(0, 10);
+      return date;
+    });
+    const device = await devicesA1.create({
+      name: 'Large history reader',
+      serialNo: 'SN-I12',
+      transport: 'file_import',
+    });
+    await mappingsA1.create({
+      deviceId: device.id,
+      deviceUserId: '1212',
+      employeeId: world.employeeIds.e1,
+      effectiveFrom: dates[0]!,
+    });
+    const preview = await importsA1.preview(
+      { deviceId: device.id, format: 'zk_attlog', filename: 'history.dat' },
+      fileOf(dates.map((date) => `1212\t${date} 09:00:00\t1\t0`)),
+    );
+    await importsA1.commit(preview.id, { expectedVersion: 1 }, 'i12-large-history');
+
+    const queued = await world.queueRows(world.scopeA1);
+    expect(
+      queued.filter(
+        (row) =>
+          row.employeeId === world.employeeIds.e1 &&
+          row.workDate >= dates[0]! &&
+          row.workDate <= dates[count - 1]!,
+      ),
+    ).toHaveLength(count);
   });
 });
