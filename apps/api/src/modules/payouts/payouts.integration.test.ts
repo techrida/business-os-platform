@@ -28,12 +28,16 @@ import {
   createParty,
   createStaffUser,
   createTenantWithEntity,
+  fiscalPeriods,
+  fiscalYears,
+  glBooks,
   paymentRequests,
   payoutProofs,
   payouts,
   postingEvents,
   vendorBills,
 } from '@bos/db';
+import { bsPeriodsOf, bsYearRange, fiscalYearOf } from '@bos/locale';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { ForbiddenException, HttpException } from '@nestjs/common';
 import { and, eq, sql } from 'drizzle-orm';
@@ -64,6 +68,7 @@ import {
   PayoutDocumentOwnerPolicy,
 } from './payout-owner.policy';
 import { PayoutReadService } from './payout-read.service';
+import { kathmanduDay } from './payout.rules';
 import { PayoutsService } from './payouts.service';
 import { VendorPayeeHandler } from './vendor-payee.handler';
 
@@ -1690,5 +1695,111 @@ describe('reversing a payout of a closed-short request (R-89)', () => {
 
     await documents.remove(fresh.documentId, { who });
     expect(await removedAt(fresh.documentId)).not.toBeNull();
+  });
+});
+
+describe('closed period (P7 F05)', () => {
+  async function closeMonthCovering(date: string) {
+    const [y, m, d] = date.split('-').map(Number);
+    const fy = fiscalYearOf(new Date(Date.UTC(y!, m! - 1, d!)));
+    const range = bsYearRange(fy);
+    const months = bsPeriodsOf(fy);
+    await withTx(db, A.scope, systemActor('f05-payouts'), async (tx) => {
+      await tx
+        .insert(glBooks)
+        .values({ ...A.scope, lateDatePolicy: 'refuse' })
+        .onConflictDoUpdate({
+          target: [glBooks.tenantId, glBooks.organizationId],
+          set: { lateDatePolicy: 'refuse' },
+        });
+      const [year] = await tx
+        .insert(fiscalYears)
+        .values({ ...A.scope, label: fy, startDate: range.start, endDate: range.end })
+        .returning({ id: fiscalYears.id });
+      const closedAt = new Date();
+      await tx.insert(fiscalPeriods).values(
+        months.map((month) => ({
+          ...A.scope,
+          fiscalYearId: year!.id,
+          periodNo: month.periodNo,
+          bsYear: month.bsYear,
+          bsMonth: month.bsMonth,
+          name: month.name,
+          startDate: month.start,
+          endDate: month.end,
+          ...(month.start <= date && date <= month.end
+            ? {
+                status: 'hard_closed' as const,
+                softClosedAt: closedAt,
+                softClosedBy: U.fin,
+                hardClosedAt: closedAt,
+                hardClosedBy: U.fin,
+              }
+            : { status: 'open' as const }),
+        })),
+      );
+    });
+  }
+
+  async function clearPeriods() {
+    await withTx(db, A.scope, systemActor('f05-payouts-clean'), async (tx) => {
+      await tx.delete(fiscalPeriods).where(eq(fiscalPeriods.tenantId, A.scope.tenantId));
+      await tx.delete(fiscalYears).where(eq(fiscalYears.tenantId, A.scope.tenantId));
+    });
+  }
+
+  it('confirm is refused when paid_on is in a closed month and no number is used', async () => {
+    try {
+      const { req } = await payable();
+      const recorded = await payoutsAs(U.acct, 'accountant').record(
+        recordBody(req, '1000.00', { paidOn: PAID_ON, proofDocumentIds: [await proof(req.requestId)] }),
+        randomUUID(),
+      );
+      await closeMonthCovering(PAID_ON);
+
+      const err = await httpErrorOf(
+        payoutsAs(U.fin, 'finance').confirmCommand(
+          recorded.id,
+          { expectedVersion: recorded.version },
+          randomUUID(),
+        ),
+      );
+      expect(err.getStatus()).toBe(409);
+      expect(codeOf(err)).toBe('PERIOD_CLOSED');
+      const row = await payoutRow(recorded.id);
+      expect(row.status).toBe('recorded');
+      expect(row.number).toBeNull();
+    } finally {
+      await clearPeriods();
+    }
+  });
+
+  it("reverse is refused while today's month is closed", async () => {
+    try {
+      const { req } = await payable();
+      const recorded = await payoutsAs(U.acct, 'accountant').record(
+        recordBody(req, '1000.00', { paidOn: PAID_ON, proofDocumentIds: [await proof(req.requestId)] }),
+        randomUUID(),
+      );
+      const confirmed = await payoutsAs(U.fin, 'finance').confirmCommand(
+        recorded.id,
+        { expectedVersion: recorded.version },
+        randomUUID(),
+      );
+      await closeMonthCovering(kathmanduDay(new Date()));
+
+      const err = await httpErrorOf(
+        payoutsAs(U.fin, 'finance').reverseCommand(
+          confirmed.id,
+          { expectedVersion: confirmed.version, reason: 'After close' },
+          randomUUID(),
+        ),
+      );
+      expect(err.getStatus()).toBe(409);
+      expect(codeOf(err)).toBe('PERIOD_CLOSED');
+      expect((await payoutRow(confirmed.id)).status).toBe('confirmed');
+    } finally {
+      await clearPeriods();
+    }
   });
 });
