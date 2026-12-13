@@ -15,6 +15,9 @@ import {
   IntegrationsProcessor,
   IntegrationsScheduler,
 } from './platform/integrations/integrations.processor';
+import { WebhookFanout, WebhooksScheduler } from './platform/webhooks/webhooks.fanout';
+import { WebhookDrainer } from './platform/webhooks/webhooks.drainer';
+import { WebhooksProcessor } from './platform/webhooks/webhooks.processor';
 import { AlertsProcessor, AlertsScheduler } from './platform/alerts/alerts.processor';
 import { ApprovalsSlaProcessor, ApprovalsSlaScheduler } from './modules/approvals/sla.processor';
 import { EmployeeFileRetentionHandler } from './modules/employees/employees.retention';
@@ -180,6 +183,13 @@ describe('WorkerModule boot (DI graph)', () => {
     expect(moduleRef.get(IntegrationsScheduler, { strict: false })).toBeInstanceOf(
       IntegrationsScheduler,
     );
+  });
+
+  it('resolves the webhook fan-out, drainer, processor and scheduler', () => {
+    expect(moduleRef.get(WebhookFanout, { strict: false })).toBeInstanceOf(WebhookFanout);
+    expect(moduleRef.get(WebhookDrainer, { strict: false })).toBeInstanceOf(WebhookDrainer);
+    expect(moduleRef.get(WebhooksProcessor, { strict: false })).toBeInstanceOf(WebhooksProcessor);
+    expect(moduleRef.get(WebhooksScheduler, { strict: false })).toBeInstanceOf(WebhooksScheduler);
   });
 
   it('resolves the quotation expiry sweeper, processor and scheduler', () => {

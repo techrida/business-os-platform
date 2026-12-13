@@ -1,5 +1,6 @@
 // The PDF service behind POST /v1/document-templates/preview (unit C11): Gotenberg when GOTENBERG_URL is set, else
-// null, and the preview answers 503 template_preview_unavailable. The API's production config does not set it today.
+// null, and the preview answers 503 template_preview_unavailable. Compose passes GOTENBERG_URL to the API service;
+// the production validator requires it for the worker only, so an API without it still boots.
 import type { Provider } from '@nestjs/common';
 
 import { CoreConfig } from '../../platform/config/config';

@@ -99,6 +99,7 @@ import { QueueModule } from './platform/queue/queue.module';
 import { SettingsHttpModule } from './platform/settings/settings.module';
 import { TenancyModule } from './platform/tenancy/tenancy.module';
 import { UsersModule } from './platform/users/users.module';
+import { WebhooksModule } from './platform/webhooks/webhooks.module';
 import { EmployeesModule } from './modules/employees/employees.module';
 import { EmployeeDocumentsModule } from './modules/employee-documents/employee-documents.module';
 import { WorkCalendarModule } from './modules/work-calendar/work-calendar.module';
@@ -151,6 +152,8 @@ import { VendorHistoryModule } from './modules/vendors/history/vendor-history.mo
     ApiClientsModule,
     // P7 X-S06: the integrations frame (connections, calls, the inbound hook).
     IntegrationsModule,
+    // P7 X-S04: the webhook routes.
+    WebhooksModule,
     UsersModule,
     AccessSettingsModule,
     DepartmentsAdminModule,

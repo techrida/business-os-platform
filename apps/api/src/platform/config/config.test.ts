@@ -513,7 +513,7 @@ describe('the PDF renderer (Gotenberg)', () => {
     expect(config.GOTENBERG_URL).toBe('http://pdf:3000');
   });
 
-  it('is not required of the API in production, which never calls it, and stays undefined there', () => {
+  it('leaves GOTENBERG_URL undefined when omitted from the production API configuration', () => {
     expect(loadAppConfig(prod).GOTENBERG_URL).toBeUndefined();
   });
 
