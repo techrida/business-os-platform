@@ -1,5 +1,6 @@
 // Record builder of the cross-tenant suite for the fiscal periods routes (P7 unit F05): a live entity with one
 // fiscal year (12 open periods) of tenant A so all four /v1/gl/periods/:id/* routes address a real record.
+import { createStaffUser } from '@bos/db';
 import { bsPeriodsOf, bsYearRange } from '@bos/locale';
 
 import { inBuilderTx, type CrossTenantBuilder } from './builder';
@@ -13,6 +14,20 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
         tenantId: ctx.tenantA.tenantId,
         organizationId: ctx.tenantA.organizationId,
       };
+      // Switching entity books to 'live' puts chart edits through gl_config_change (finance approver required).
+      const alreadyPrepared = await ctx.ownerPool.query(
+        `SELECT 1 FROM app.fiscal_periods
+         WHERE tenant_id = $1 AND organization_id = $2
+         LIMIT 1`,
+        [scope.tenantId, scope.organizationId],
+      );
+      if (alreadyPrepared.rowCount === 0) {
+        await createStaffUser(ctx.ownerPool, {
+          ...scope,
+          idpOrgId: ctx.tenantA.idpOrgId,
+          roleKeys: ['finance'],
+        });
+      }
       return inBuilderTx(ctx, scope, async (client) => {
         await client.query(
           `INSERT INTO app.gl_books (tenant_id, organization_id, state, opened_at, opened_by)
@@ -68,7 +83,10 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
       'POST /v1/gl/periods/:id/soft-close': { expectedVersion: 1 },
       'POST /v1/gl/periods/:id/reopen': { expectedVersion: 1, reason: 'Cross tenant probe' },
       'POST /v1/gl/periods/:id/hard-close': { expectedVersion: 1 },
-      'POST /v1/gl/periods/:id/reopen-request': { expectedVersion: 1, reason: 'Cross tenant probe' },
+      'POST /v1/gl/periods/:id/reopen-request': {
+        expectedVersion: 1,
+        reason: 'Cross tenant probe',
+      },
     },
   },
 ];
