@@ -76,7 +76,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/payables/due',
     order: 50,
     permission: ['ap.read', 'payables.payment.request'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.payments.aging',
@@ -85,7 +85,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/payables/aging',
     order: 60,
     permission: 'ap.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.payments.batches',

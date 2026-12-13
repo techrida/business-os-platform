@@ -20,6 +20,8 @@ export interface CrossTenantBuilder {
   bodies?: Readonly<Record<string, unknown>>;
   /** Optional explicit control route key (`METHOD /path`) when the alphabetical default cannot succeed standalone. */
   controlRoute?: string;
+  /** Query parameters for GET routes, keyed by METHOD /path template. Omitted entries keep the bare URL. */
+  queries?: Readonly<Record<string, Readonly<Record<string, string>>>>;
 }
 
 /** The actor id every builder write is audited under. */
