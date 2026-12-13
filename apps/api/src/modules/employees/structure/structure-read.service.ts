@@ -241,6 +241,25 @@ export class StructureReadService {
 
   // Routes.
 
+  private async assertEmployeeReadable(
+    tx: DbTransaction,
+    scope: TxScope,
+    principal: Principal,
+    employeeId: string,
+  ): Promise<void> {
+    const [row] = await tx
+      .select({
+        id: employees.id,
+        tenantId: employees.tenantId,
+        organizationId: employees.organizationId,
+        userId: employees.userId,
+      })
+      .from(employees)
+      .where(scoped(scope).where(employees, eq(employees.id, employeeId)));
+    if (!row || !can(principal, 'employee.read', await employeeReadRef(tx, scope, row)).allowed)
+      throw new NotFoundException({ code: 'not_found', message: 'Employee not found' });
+  }
+
   async lineManager(employeeId: string, on: string | undefined): Promise<LineManagerDto> {
     const { scope, actor, principal } = this.caller.current();
     return withTx(
@@ -248,18 +267,10 @@ export class StructureReadService {
       scope,
       actor,
       async (tx) => {
-        const [row] = await tx
-          .select({
-            id: employees.id,
-            tenantId: employees.tenantId,
-            organizationId: employees.organizationId,
-            userId: employees.userId,
-          })
-          .from(employees)
-          .where(scoped(scope).where(employees, eq(employees.id, employeeId)));
-        if (!row || !can(principal, 'employee.read', await employeeReadRef(tx, scope, row)).allowed)
-          throw new NotFoundException({ code: 'not_found', message: 'Employee not found' });
-        return await this.lineManagerDto(tx, scope, employeeId, on ?? today(), principal);
+        await this.assertEmployeeReadable(tx, scope, principal, employeeId);
+        const dto = await this.lineManagerDto(tx, scope, employeeId, on ?? today(), principal);
+        await this.assertEmployeeReadable(tx, scope, principal, employeeId);
+        return dto;
       },
       READ_ONLY,
     );

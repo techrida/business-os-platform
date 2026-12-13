@@ -30,11 +30,7 @@ export function employeeRefFor(
   row: EmployeeRefRow,
   ref?: ResourceRef,
 ): EmployeeRefDto {
-  const legacy = can(
-    viewer,
-    'employee.read',
-    employeeResource({ ...scope, userId: row.userId }),
-  );
+  const legacy = can(viewer, 'employee.read', employeeResource({ ...scope, userId: row.userId }));
   const visible = ref === undefined ? legacy : can(viewer, 'employee.read', ref);
   return {
     id: row.id,

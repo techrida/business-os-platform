@@ -346,7 +346,6 @@ export class AuditService {
     principal: Principal,
     write: (chunk: string) => void,
   ): Promise<{ exportId: string; rowCount: number; truncated: boolean }> {
-    const reach = await loadPeopleAuditReach(tx, scope, principal);
     write(auditCsvStart());
     let cursor = AUDIT_ID_MAX;
     let rowCount = 0;
@@ -371,6 +370,7 @@ export class AuditService {
       });
       if (rows.length === 0) break;
       const approvalTypes = await loadApprovalDocumentTypes(tx, scope, rows);
+      const reach = await loadPeopleAuditReach(tx, scope, principal);
       let lines = '';
       for (const e of visibleAuditEvents(principal, rows, approvalTypes, reach)) {
         if (rowCount === AUDIT_EXPORT_MAX_ROWS) {

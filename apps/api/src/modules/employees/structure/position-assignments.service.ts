@@ -61,6 +61,13 @@ export class PositionAssignmentsService {
           .orderBy(desc(a.effectiveFrom), desc(a.createdAt));
         const items: PositionAssignmentDto[] = [];
         for (const row of rows) items.push(await this.toAssignmentDto(tx, scope, row));
+        const currentEmployee = await this.employees.findRow(tx, scope, employeeId, false);
+        if (
+          currentEmployee === null ||
+          !can(principal, 'employee.read', await employeeReadRef(tx, scope, currentEmployee))
+            .allowed
+        )
+          throw employeeNotFound();
         return items;
       },
       READ_ONLY,

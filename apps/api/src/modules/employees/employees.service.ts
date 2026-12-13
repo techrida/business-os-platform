@@ -444,7 +444,9 @@ export class EmployeesService {
           row.status !== 'active'
         )
           throw employeeNotFound();
-        return await this.toDto(tx, principal, row);
+        const dto = await this.toDto(tx, principal, row);
+        if (row.status !== 'active' && dto.status === undefined) throw employeeNotFound();
+        return dto;
       },
       READ_ONLY,
     );

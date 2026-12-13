@@ -55,9 +55,9 @@ const ref = (over: Partial<ResourceRef> = {}): ResourceRef => ({
 describe('team reach registry', () => {
   it('R1 refuses managerVia without a read permission', () => {
     const t = fixture('reach_fixture_r1');
-    expect(() => defineRecordReach(t, { id: t.id, managerVia: { employeeKey: t.employeeId } })).toThrow(
-      /managerVia needs a readPermission/,
-    );
+    expect(() =>
+      defineRecordReach(t, { id: t.id, managerVia: { employeeKey: t.employeeId } }),
+    ).toThrow(/managerVia needs a readPermission/);
     expect(recordReachOf(t)).toBeUndefined();
   });
 
@@ -68,7 +68,11 @@ describe('team reach registry', () => {
       readPermission: 'employee.read',
       managerVia: { employeeKey: t.employeeId },
     });
-    expect(readReachOf('employee.read')).toEqual({ creator: false, assignee: false, manager: true });
+    expect(readReachOf('employee.read')).toEqual({
+      creator: false,
+      assignee: false,
+      manager: true,
+    });
     expect(readReachOf('crm.lead.read')).toEqual({ creator: true, assignee: true });
   });
 
@@ -166,7 +170,9 @@ describe('team reach in the record check', () => {
   it('C4 all still reaches every record of the entity', () => {
     const p = staff([['employee.read', 'all']]);
     expect(can(p, 'employee.read', ref()).allowed).toBe(true);
-    expect(can(p, 'employee.read', ref({ ownerUserId: null, managerUserIds: [] })).allowed).toBe(true);
+    expect(can(p, 'employee.read', ref({ ownerUserId: null, managerUserIds: [] })).allowed).toBe(
+      true,
+    );
     expect(can(p, 'employee.read', ref({ organizationId: OTHER_ENTITY })).allowed).toBe(false);
   });
 });

@@ -79,6 +79,13 @@ export class ManagerAssignmentsService {
           if (ref !== undefined) loaded.ref = ref;
           items.push(await this.toManagerDto(tx, scope, row, principal, loaded));
         }
+        const currentEmployee = await this.employees.findRow(tx, scope, employeeId, false);
+        if (
+          currentEmployee === null ||
+          !can(principal, 'employee.read', await employeeReadRef(tx, scope, currentEmployee))
+            .allowed
+        )
+          throw employeeNotFound();
         return items;
       },
       READ_ONLY,

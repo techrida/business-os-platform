@@ -7,12 +7,15 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 
 import { ManagerAssignmentDtoSchema, PositionAssignmentDtoSchema } from '@bos/contracts';
-import { createParty } from '@bos/db';
+import { createParty, employeeManagerAssignments, employeePositionAssignments } from '@bos/db';
+import { kathmanduDateString } from '@bos/locale';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { drizzle } from 'drizzle-orm/node-postgres';
 
+import type { Db, DbTransaction } from '../../../platform/db/db.module';
 import {
+  addDays,
   addDepartment,
   addEmployee,
   addManagerRow,
@@ -30,6 +33,57 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
 let w: StructureWorld;
 const hr = () => buildServices(w, fakeCaller(w, HR_GRANTS));
+
+/** A real transaction whose manager-history query pauses until another transaction commits a revocation. */
+function dbPausingBeforeManagerHistory(
+  db: Db,
+  watchedTable: object,
+  historyReady: () => void,
+  continueHistory: Promise<void>,
+): Db {
+  const wrapBuilder = (builder: object, watch: boolean): object =>
+    new Proxy(builder, {
+      get(target, property) {
+        const value: unknown = Reflect.get(target, property, target);
+        if (property === 'then' && watch && typeof value === 'function') {
+          return (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) => {
+            historyReady();
+            const then = value as (...args: unknown[]) => unknown;
+            return continueHistory.then(() => then.call(target, resolve, reject));
+          };
+        }
+        if (typeof value !== 'function') return value;
+        const method = value as (...args: unknown[]) => unknown;
+        return (...args: unknown[]) =>
+          wrapBuilder(
+            method.apply(target, args) as object,
+            watch || (property === 'from' && args[0] === watchedTable),
+          );
+      },
+    });
+  const wrapTx = (tx: DbTransaction): DbTransaction =>
+    new Proxy(tx, {
+      get(target, property) {
+        const value: unknown = Reflect.get(target, property, target);
+        if (typeof value !== 'function') return value;
+        const method = value as (...args: unknown[]) => unknown;
+        if (property === 'select')
+          return (...args: unknown[]) => wrapBuilder(method.apply(target, args) as object, false);
+        return (...args: unknown[]) => method.apply(target, args);
+      },
+    });
+  return new Proxy(db, {
+    get(target, property) {
+      const value: unknown = Reflect.get(target, property, target);
+      if (typeof value !== 'function') return value;
+      const method = value as (...args: unknown[]) => unknown;
+      if (property === 'transaction')
+        return (run: (tx: DbTransaction) => Promise<unknown>, ...args: unknown[]) =>
+          method.call(target, (tx: DbTransaction) => run(wrapTx(tx)), ...args);
+      return (...args: unknown[]) => method.apply(target, args);
+    },
+  });
+}
 
 async function addProject(name: string): Promise<string> {
   const { partyId } = await createParty(w.appPool, {
@@ -125,6 +179,154 @@ describe('dated position rows', () => {
 });
 
 describe('dated manager rows', () => {
+  it('rechecks team reach after reading manager history when another transaction revokes it', async () => {
+    const manager = await addEmployee(w, { withLogin: true });
+    const report = await addEmployee(w);
+    const today = kathmanduDateString(new Date());
+    const assignmentId = await addManagerRow(
+      w,
+      report.employeeId,
+      manager.employeeId,
+      '2026-01-01',
+    );
+    let signalHistory!: () => void;
+    const historyReady = new Promise<void>((resolve) => {
+      signalHistory = resolve;
+    });
+    let allowHistory!: () => void;
+    const continueHistory = new Promise<void>((resolve) => {
+      allowHistory = resolve;
+    });
+    const managerServices = buildServices(
+      {
+        ...w,
+        db: dbPausingBeforeManagerHistory(
+          w.db,
+          employeeManagerAssignments,
+          signalHistory,
+          continueHistory,
+        ),
+      },
+      fakeCaller(w, new Map([['employee.read', 'own']]), manager.userId!),
+    );
+
+    const response = managerServices.managerRows.list(report.employeeId);
+    await historyReady;
+    try {
+      await exec(
+        w,
+        sql`UPDATE app.employee_manager_assignments
+            SET effective_to = ${addDays(today, -1)}, end_reason = 'ACCESS REVOKED DURING READ'
+            WHERE id = ${assignmentId}`,
+      );
+    } finally {
+      allowHistory();
+    }
+
+    await expect(response).rejects.toMatchObject({ status: 404 });
+  }, 30_000);
+
+  it('rechecks team reach after reading position history when another transaction revokes it', async () => {
+    const manager = await addEmployee(w, { withLogin: true });
+    const report = await addEmployee(w);
+    const today = kathmanduDateString(new Date());
+    const managerAssignmentId = await addManagerRow(
+      w,
+      report.employeeId,
+      manager.employeeId,
+      '2026-01-01',
+    );
+    const departmentId = await addDepartment(w, 'Position history');
+    const positionId = await addPosition(w, departmentId, 'Concurrent position');
+    await hr().positionRows.add(
+      report.employeeId,
+      { positionId, effectiveFrom: '2026-01-01', isPrimary: true },
+      randomUUID(),
+    );
+    let signalHistory!: () => void;
+    const historyReady = new Promise<void>((resolve) => {
+      signalHistory = resolve;
+    });
+    let allowHistory!: () => void;
+    const continueHistory = new Promise<void>((resolve) => {
+      allowHistory = resolve;
+    });
+    const managerServices = buildServices(
+      {
+        ...w,
+        db: dbPausingBeforeManagerHistory(
+          w.db,
+          employeePositionAssignments,
+          signalHistory,
+          continueHistory,
+        ),
+      },
+      fakeCaller(w, new Map([['employee.read', 'own']]), manager.userId!),
+    );
+
+    const response = managerServices.positionRows.list(report.employeeId);
+    await historyReady;
+    try {
+      await exec(
+        w,
+        sql`UPDATE app.employee_manager_assignments
+            SET effective_to = ${addDays(today, -1)}, end_reason = 'POSITION ACCESS REVOKED DURING READ'
+            WHERE id = ${managerAssignmentId}`,
+      );
+    } finally {
+      allowHistory();
+    }
+
+    await expect(response).rejects.toMatchObject({ status: 404 });
+  }, 30_000);
+
+  it('rechecks team reach after reading line manager when another transaction revokes it', async () => {
+    const manager = await addEmployee(w, { withLogin: true });
+    const report = await addEmployee(w);
+    const today = kathmanduDateString(new Date());
+    const assignmentId = await addManagerRow(
+      w,
+      report.employeeId,
+      manager.employeeId,
+      '2026-01-01',
+    );
+    let signalHistory!: () => void;
+    const historyReady = new Promise<void>((resolve) => {
+      signalHistory = resolve;
+    });
+    let allowHistory!: () => void;
+    const continueHistory = new Promise<void>((resolve) => {
+      allowHistory = resolve;
+    });
+    const managerServices = buildServices(
+      {
+        ...w,
+        db: dbPausingBeforeManagerHistory(
+          w.db,
+          employeeManagerAssignments,
+          signalHistory,
+          continueHistory,
+        ),
+      },
+      fakeCaller(w, new Map([['employee.read', 'own']]), manager.userId!),
+    );
+
+    const response = managerServices.read.lineManager(report.employeeId, today);
+    await historyReady;
+    try {
+      await exec(
+        w,
+        sql`UPDATE app.employee_manager_assignments
+            SET effective_to = ${addDays(today, -1)}, end_reason = 'LINE MANAGER ACCESS REVOKED DURING READ'
+            WHERE id = ${assignmentId}`,
+      );
+    } finally {
+      allowHistory();
+    }
+
+    await expect(response).rejects.toMatchObject({ status: 404 });
+  }, 30_000);
+
   it('A4 adds a functional manager and a project manager', async () => {
     const e = await addEmployee(w);
     const m = await addEmployee(w, { legalName: 'Penny Pincher' });

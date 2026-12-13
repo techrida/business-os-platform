@@ -15,6 +15,7 @@ import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import type { Db, DbTransaction } from '../db/db.module';
 import {
   addDays,
   addEmployee,
@@ -36,6 +37,56 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
 let w: StructureWorld;
 const today = kathmanduDateString(new Date());
+
+/** Holds the export's first bounded page before its search executes so another transaction can revoke team reach. */
+function dbPausingBeforeAuditSearch(
+  db: Db,
+  searchReady: () => void,
+  continueSearch: Promise<void>,
+): Db {
+  const wrapTx = (tx: DbTransaction): DbTransaction => {
+    let executeCount = 0;
+    return new Proxy(tx, {
+      get(target, property) {
+        const value: unknown = Reflect.get(target, property, target);
+        if (property === 'execute' && typeof value === 'function')
+          return (...args: unknown[]) => {
+            executeCount += 1;
+            const execute = value as (...args: unknown[]) => Promise<unknown>;
+            if (executeCount === 2)
+              return searchReadyThenContinue(execute, target, args, searchReady, continueSearch);
+            return execute.apply(target, args);
+          };
+        if (typeof value !== 'function') return value;
+        const method = value as (...args: unknown[]) => unknown;
+        return (...args: unknown[]) => method.apply(target, args);
+      },
+    });
+  };
+  return new Proxy(db, {
+    get(target, property) {
+      const value: unknown = Reflect.get(target, property, target);
+      if (typeof value !== 'function') return value;
+      const method = value as (...args: unknown[]) => unknown;
+      if (property === 'transaction')
+        return (run: (tx: DbTransaction) => Promise<unknown>, ...args: unknown[]) =>
+          method.call(target, (tx: DbTransaction) => run(wrapTx(tx)), ...args);
+      return (...args: unknown[]) => method.apply(target, args);
+    },
+  });
+}
+
+async function searchReadyThenContinue(
+  execute: (...args: unknown[]) => Promise<unknown>,
+  tx: DbTransaction,
+  args: unknown[],
+  searchReady: () => void,
+  continueSearch: Promise<void>,
+): Promise<unknown> {
+  searchReady();
+  await continueSearch;
+  return execute.apply(tx, args);
+}
 
 /** The employees of L1's world, by why M reaches each one or not. */
 type FixtureKey = 'me' | 'r1' | 'r2' | 'rx' | 'f' | 'e' | 'p' | 'o' | 'other';
@@ -215,4 +266,61 @@ describe('the People audit reach loader', () => {
     expect(csv).not.toContain(strangerAssignmentId);
     expect(csv).not.toContain(canonicalMarker);
   });
+
+  it('rechecks audit export reach after a page query races with team revocation', async () => {
+    const manager = await addEmployee(w, { withLogin: true });
+    const report = await addEmployee(w);
+    const assignmentId = await addManagerRow(
+      w,
+      report.employeeId,
+      manager.employeeId,
+      addDays(today, -30),
+    );
+    const managerUserId = manager.userId;
+    if (managerUserId === null) throw new Error('the manager must have a login');
+    const p = principalOf(managerUserId, [
+      ['audit.export', 'all'],
+      ['employee.read', 'own'],
+    ]);
+
+    let signalSearch!: () => void;
+    const searchReady = new Promise<void>((resolve) => {
+      signalSearch = resolve;
+    });
+    let allowSearch!: () => void;
+    const continueSearch = new Promise<void>((resolve) => {
+      allowSearch = resolve;
+    });
+    const gatedDb = dbPausingBeforeAuditSearch(w.db, signalSearch, continueSearch);
+    const chunks: string[] = [];
+    const exportPromise = withTx(
+      gatedDb,
+      w.scope,
+      { kind: 'user', id: p.userId, correlationId: `test-${randomUUID()}` },
+      (tx) =>
+        new AuditService(gatedDb).exportCsv(
+          tx,
+          w.scope,
+          { entityType: 'employee_manager_assignments' },
+          p,
+          (chunk) => chunks.push(chunk),
+        ),
+      { audit: 'lazy' },
+    );
+
+    await searchReady;
+    try {
+      await exec(
+        w,
+        sql`UPDATE app.employee_manager_assignments
+            SET effective_to = ${addDays(today, -1)}, end_reason = 'ACCESS REVOKED DURING EXPORT'
+            WHERE id = ${assignmentId}`,
+      );
+    } finally {
+      allowSearch();
+    }
+    await exportPromise;
+
+    expect(chunks.join('')).not.toContain(assignmentId);
+  }, 30_000);
 });
