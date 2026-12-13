@@ -232,7 +232,7 @@ export class EmployeeDocumentOwnerPolicy implements DocumentOwnerPolicy {
     return {
       tenantId: scope.tenantId,
       organizationId: scope.organizationId,
-      ownerUserId: owner.employeeUserId ?? undefined,
+      ownerUserId: owner.employeeUserId,
     };
   }
 

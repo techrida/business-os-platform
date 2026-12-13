@@ -20,6 +20,7 @@ vi.mock('@/lib/api-employee-documents', () => ({
 
 const api = await import('@/lib/api-employee-documents');
 const { EmployeeDocumentsTab } = await import('./employee-documents-tab');
+const { EMPLOYEE_TAB_PANELS } = await import('@/components/people/employee-tab-panels');
 
 const EMPLOYEE = '11111111-1111-4111-8111-111111111111';
 const DOCUMENT = '22222222-2222-4222-8222-222222222222';
@@ -122,5 +123,9 @@ describe('EmployeeDocumentsTab', () => {
     const html = await render(['employee.document.read']);
     expect(textOf(html)).toContain('Could not load the documents. Reload the page.');
     expect(textOf(html)).not.toContain('contract.pdf');
+  });
+
+  it('registers EmployeeDocumentsTab on EMPLOYEE_TAB_PANELS.documents', () => {
+    expect(EMPLOYEE_TAB_PANELS.documents).toBe(EmployeeDocumentsTab);
   });
 });

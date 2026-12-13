@@ -5,6 +5,8 @@ import type { ReactNode } from 'react';
 import type { PeopleViewer } from '@/lib/people-hubs';
 import type { Session } from '@/lib/session';
 
+import { EmployeeDocumentsTab } from './documents/employee-documents-tab';
+
 export type EmployeeTabId =
   | 'overview'
   | 'employment'
@@ -21,4 +23,6 @@ export interface EmployeeTabPanelProps {
 }
 /** An async Server Component. It does its own read. */
 export type EmployeeTabPanel = (props: EmployeeTabPanelProps) => Promise<ReactNode>;
-export const EMPLOYEE_TAB_PANELS: Partial<Record<EmployeeTabId, EmployeeTabPanel>> = {};
+export const EMPLOYEE_TAB_PANELS: Partial<Record<EmployeeTabId, EmployeeTabPanel>> = {
+  documents: EmployeeDocumentsTab,
+};

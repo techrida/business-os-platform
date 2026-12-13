@@ -10,7 +10,10 @@ import { randomUUID } from 'node:crypto';
 
 import type { AccessScope, Permission } from '@bos/contracts';
 import {
+  createStaffUser,
+  createTenantWithEntity,
   documents as documentsTable,
+  employeeDocumentTypes,
   employeeDocuments,
   employees,
   rolePermissions,
@@ -159,6 +162,69 @@ describe('P1-P4: who reads an employee document', () => {
     await expect(resource('hr', randomUUID())).resolves.toBeNull();
     // No request principal: nothing to decide for, so no ref leaks.
     await expect(world.policy.resource(world.scope, removed.id)).resolves.toBeNull();
+  });
+
+  it('does not expose a real employee document across tenant scopes', async () => {
+    const foreign = await createTenantWithEntity(world.appPool);
+    const foreignScope = {
+      tenantId: foreign.tenantId,
+      organizationId: foreign.organizationId,
+    };
+    const { userId: foreignUserId } = await createStaffUser(world.appPool, {
+      ...foreignScope,
+      idpOrgId: foreign.idpOrgId,
+      roleKeys: ['hr'],
+    });
+    const employeeId = await addEmployeeRow(
+      { db: world.db, scope: foreignScope },
+      { userId: foreignUserId, legalName: 'Foreign employee' },
+    );
+    const ownerId = randomUUID();
+    const documentId = randomUUID();
+    await withTx(world.db, foreignScope, systemActor('test'), async (tx) => {
+      const [type] = await tx
+        .insert(employeeDocumentTypes)
+        .values({
+          ...foreignScope,
+          name: 'Foreign contract',
+          defaultVisibility: 'shared_with_employee',
+          tracksExpiry: false,
+          retentionClass: 'employment_file',
+        })
+        .returning({ id: employeeDocumentTypes.id });
+      await tx.insert(documentsTable).values({
+        id: documentId,
+        ...foreignScope,
+        ownerType: EMPLOYEE_DOCUMENT_OWNER_TYPE,
+        ownerId,
+        createdBy: foreignUserId,
+      });
+      await tx.insert(employeeDocuments).values({
+        id: ownerId,
+        ...foreignScope,
+        employeeId,
+        documentId,
+        docTypeId: type!.id,
+        visibility: 'shared_with_employee',
+        addedBy: foreignUserId,
+      });
+    });
+
+    const foreignHr: Principal = {
+      ...world.principals.hr,
+      userId: foreignUserId,
+      tenantId: foreign.tenantId,
+      organizationId: foreign.organizationId,
+      idpOrgId: foreign.idpOrgId,
+    };
+    await expect(
+      world.inRequest(foreignHr, () => world.policy.resource(foreignScope, ownerId)),
+    ).resolves.toMatchObject({
+      tenantId: foreign.tenantId,
+      organizationId: foreign.organizationId,
+      ownerUserId: foreignUserId,
+    });
+    await expect(resource('hr', ownerId)).resolves.toBeNull();
   });
 });
 

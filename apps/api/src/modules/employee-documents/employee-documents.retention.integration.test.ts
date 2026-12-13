@@ -270,8 +270,8 @@ async function addRawDocument(
   const doc = await addKernelDocument(scope, {
     ownerId: id,
     addedBy: opts.addedBy,
-    status: opts.status,
-    withFile: opts.withFile,
+    ...(opts.status === undefined ? {} : { status: opts.status }),
+    ...(opts.withFile === undefined ? {} : { withFile: opts.withFile }),
   });
   await withTx(world.db, scope, systemActor('test'), async (tx) => {
     await tx.insert(employeeDocuments).values({

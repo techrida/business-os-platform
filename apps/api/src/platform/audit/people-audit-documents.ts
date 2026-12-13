@@ -291,7 +291,7 @@ function ownerVisible(
     return can(context.principal, 'expense.read', {
       tenantId: claim.tenantId,
       organizationId: claim.organizationId,
-      ownerUserId: claim.userId ?? undefined,
+      ownerUserId: claim.userId ?? null,
     }).allowed;
   }
   return KNOWN_NON_PEOPLE_OWNER_TYPES.has(owner.ownerType);
