@@ -200,7 +200,11 @@ test('the committed shard lists cover every dev-project spec file exactly once (
   );
   const seconds = readSpecSeconds(fileURLToPath(new URL('../', import.meta.url)));
   for (const count of Array.from({ length: 14 }, (_, i) => i + 1)) {
-    const buckets = partition(seconds, count);
+    const buckets = partition(
+      seconds,
+      count,
+      dev.map((f) => 'e2e/' + f),
+    );
     assert.ok(buckets.every(({ files }) => files.length));
     const lists = Object.fromEntries(buckets.map(({ files }, i) => [i, files]));
     assert.deepEqual(checkLists({ specFiles: new Set(dev), lists }).problems, []);
