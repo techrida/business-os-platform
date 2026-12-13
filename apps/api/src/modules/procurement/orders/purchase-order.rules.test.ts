@@ -24,11 +24,14 @@ const VAT = 'vat13';
 const rate = () => 1300;
 const line = (over: Partial<PoLineState> = {}): PoLineState => ({
   id: 'l1',
+  kind: 'goods',
   orderedQuantity: '1.0000',
   cancelledQuantity: '0.0000',
   unitPrice: '79646.02',
   taxCodeId: VAT,
   receivedQuantity: '0.0000',
+  itemId: null,
+  requiresSerials: false,
   ...over,
 });
 
@@ -227,6 +230,60 @@ describe('amendLines (done check 2 arithmetic)', () => {
     });
     expect(amendLines([l], [{ poLineId: 'l1', quantity: '4.9999' }], rate).ok).toBe(false);
     expect(amendLines([l], [{ poLineId: 'l1', quantity: '5' }], rate).ok).toBe(true);
+  });
+});
+
+describe('amendLines: the line item (S25)', () => {
+  const ITEM = '11111111-1111-4111-8111-111111111111';
+
+  it('changes an item only while the line has no receipts', () => {
+    const v = amendLines([line()], [{ poLineId: 'l1', itemId: ITEM }], rate, () => true);
+    if (!v.ok) throw new Error(v.message);
+    expect(v.changed).toBe(true);
+    expect(v.lines[0]).toMatchObject({ id: 'l1', itemId: ITEM, requiresSerials: true });
+
+    const received = amendLines(
+      [line({ receivedQuantity: '1.0000' })],
+      [{ poLineId: 'l1', itemId: ITEM }],
+      rate,
+      () => true,
+    );
+    expect(received).toMatchObject({
+      ok: false,
+      message: 'Line l1 has receipts, so its item cannot change',
+    });
+  });
+
+  it('keeps the stored item when a change does not name one, and marks the same item unchanged', () => {
+    const same = amendLines(
+      [line({ itemId: ITEM })],
+      [{ poLineId: 'l1', itemId: ITEM }],
+      rate,
+      () => true,
+    );
+    if (!same.ok) throw new Error(same.message);
+    expect(same.changed).toBe(false);
+    expect(same.lines[0]).not.toHaveProperty('itemId');
+
+    const untouched = amendLines(
+      [line({ itemId: ITEM })],
+      [{ poLineId: 'l1', quantity: '2' }],
+      rate,
+    );
+    if (!untouched.ok) throw new Error(untouched.message);
+    expect(untouched.lines[0]).not.toHaveProperty('itemId');
+  });
+
+  it('clears an item and keeps the serial rule of the line', () => {
+    const v = amendLines(
+      [line({ itemId: ITEM, requiresSerials: true })],
+      [{ poLineId: 'l1', itemId: null }],
+      rate,
+      () => true,
+    );
+    if (!v.ok) throw new Error(v.message);
+    expect(v.changed).toBe(true);
+    expect(v.lines[0]).toMatchObject({ itemId: null, requiresSerials: true });
   });
 });
 

@@ -72,7 +72,7 @@ export const PLATFORM_SETTINGS: readonly SettingsEntry[] = [
     icon: 'git-branch',
     description: 'Tell another system when something happens here.',
     permission: 'integrations.webhooks.read',
-    ready: false,
+    ready: true,
     group: 'integrations',
     order: 20,
   },
