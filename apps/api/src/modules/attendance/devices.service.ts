@@ -5,9 +5,9 @@ import {
   type CreateAttendanceDeviceBody,
   type UpdateAttendanceDeviceBody,
 } from '@bos/contracts';
-import { attendanceDevices, scoped } from '@bos/db';
+import { attendanceDevices, attendanceImportBatches, rawAttendanceLogs, scoped } from '@bos/db';
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 
 import { DB, type Db } from '../../platform/db/db.module';
 import { updateVersioned } from '../../platform/db/idempotency';
@@ -109,7 +109,7 @@ export class AttendanceDevicesService {
     return withTx(this.db, scope, actor, async (tx) => {
       // The tenant-scoped lookup answers 404 before the optimistic version is touched (R-78 / section 8f).
       const [existing] = await tx
-        .select({ id: attendanceDevices.id })
+        .select({ id: attendanceDevices.id, serialNo: attendanceDevices.serialNo })
         .from(attendanceDevices)
         .where(scoped(scope).where(attendanceDevices, eq(attendanceDevices.id, id)));
       if (existing === undefined) {
@@ -117,6 +117,33 @@ export class AttendanceDevicesService {
       }
 
       const device = body.device;
+      if (device.serialNo !== undefined && device.serialNo !== existing.serialNo) {
+        const [retainedPunch] = await tx
+          .select({ id: rawAttendanceLogs.id })
+          .from(rawAttendanceLogs)
+          .where(scoped(scope).where(rawAttendanceLogs, eq(rawAttendanceLogs.deviceId, id)))
+          .limit(1);
+        const [preview] = await tx
+          .select({ id: attendanceImportBatches.id })
+          .from(attendanceImportBatches)
+          .where(
+            scoped(scope).where(
+              attendanceImportBatches,
+              and(
+                eq(attendanceImportBatches.deviceId, id),
+                eq(attendanceImportBatches.status, 'previewed'),
+              ),
+            ),
+          )
+          .limit(1);
+        if (retainedPunch !== undefined || preview !== undefined) {
+          throw new ConflictException({
+            code: 'conflict',
+            message: 'A device serial cannot change after an import has used it.',
+          });
+        }
+      }
+
       const set: Partial<typeof attendanceDevices.$inferInsert> = { updatedAt: new Date() };
       if (device.name !== undefined) set.name = device.name;
       if (device.serialNo !== undefined) set.serialNo = device.serialNo;
