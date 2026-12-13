@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Waits until the QA stack's API and worker both answer their health checks. Fails fast, with the end of the log,
-# when either process exits while starting: a worker that died at boot leaves user sync, scans and outbox mail
-# undone, and the specs then fail far from the cause.
+# Waits until the QA stack's API and worker both answer their health checks. Fails fast
+# when either process exits while starting. Only local runs show log excerpts.
 # Usage: wait-ready.sh <label> (reads .dev/api.pid and .dev/worker.pid; logs in .dev/logs).
 # API_HEALTH_URL, WORKER_HEALTH_URL, READY_TIMEOUT_S and READY_POLL_S override the defaults (wait-ready.test.mjs uses them).
 set -uo pipefail

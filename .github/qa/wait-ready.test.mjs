@@ -59,6 +59,8 @@ function run(dir, base, timeoutS = 2, extraEnv = {}) {
       cwd: dir,
       env: {
         ...process.env,
+        // Run the local and hosted cases the same way even when the test itself runs in Actions.
+        GITHUB_ACTIONS: '',
         API_HEALTH_URL: `${base}/api`,
         WORKER_HEALTH_URL: `${base}/worker`,
         READY_TIMEOUT_S: String(timeoutS),
@@ -109,7 +111,7 @@ test('on hosted runners, readiness timeout keeps numeric health codes without lo
   assert.equal(result.code, 1);
   assert.match(result.stderr, /readiness timed out \(test: api=200, worker=503\)/);
   assert.match(result.stderr, new RegExp(HOSTED_LOG_TAIL_MARKER));
-  assert.doesNotMatch(result.stderr, /GlPostScheduler/);
+  assert.doesNotMatch(result.stderr, /api log line|GlPostScheduler/);
 });
 
 test('the QA bring-up and the scan-mode switch wait on it after starting the worker', () => {
