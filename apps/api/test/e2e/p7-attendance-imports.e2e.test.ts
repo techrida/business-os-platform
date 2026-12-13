@@ -17,8 +17,11 @@ import {
   ErrorBodySchema,
   UnmappedDeviceUserDtoSchema,
 } from '@bos/contracts';
+import { sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
+import { systemActor, withTx } from '../../src/platform/db/tx';
 import { startFakeClamd, type FakeClamd } from '../../src/platform/documents/fake-clamd';
 import { startApp, type TestApp } from './support/app';
 import {
@@ -33,13 +36,15 @@ const e2e = inject('e2e');
 let t: TestApp;
 let clamd: FakeClamd;
 let world: ApprovalsWorld;
-let staff: { zitadelOrgId: string };
+let staff: Awaited<ReturnType<typeof createIsolatedStaffOrg>>['staff'];
+let tenantId = '';
 let filesRoot: string;
 
 beforeAll(async () => {
   clamd = await startFakeClamd();
   filesRoot = await mkdtemp(join(tmpdir(), 'bos-e2e-attendance-imports-'));
   const isolated = await createIsolatedStaffOrg(e2e);
+  tenantId = isolated.tenantId;
   staff = isolated.staff;
   world = await seedApprovalsWorld({ ...e2e, ...isolated }, 'e2e-attendance-imports');
   // AppModule reads these when it is imported; nothing here sends mail or scans a file.
@@ -154,10 +159,7 @@ describe('attendance import routes', () => {
     const founder = await auth('founder');
     const sales = await auth('sales');
 
-    const salesImports = await t
-      .http()
-      .get('/v1/attendance/imports')
-      .set('authorization', sales);
+    const salesImports = await t.http().get('/v1/attendance/imports').set('authorization', sales);
     expect(salesImports.status, show(salesImports)).toBe(403);
     expect(ErrorBodySchema.parse(salesImports.body).error.code).toBe('forbidden');
 
@@ -187,5 +189,136 @@ describe('attendance import routes', () => {
       .set('authorization', founder)
       .send({ expectedVersion: 1 });
     expect(noKey.status, show(noKey)).toBe(400);
+
+    // Exercise current grants over HTTP using the same signed token: deleting the founder raw-read row and
+    // bumping the tenant authz version must invalidate the role cache before service-level dual-grant checks.
+    const previewPath = `/v1/attendance/imports/preview?deviceId=${s.deviceId}&format=zk_attlog&filename=split-grant.dat`;
+    const replayPreviewResponse = await t
+      .http()
+      .post(previewPath)
+      .set('authorization', founder)
+      .set('content-type', 'application/octet-stream')
+      .send(deviceFile(`8${randomUUID().slice(0, 8)}`));
+    expect(replayPreviewResponse.status, show(replayPreviewResponse)).toBe(201);
+    const replayPreview = AttendanceImportBatchDetailDtoSchema.parse(replayPreviewResponse.body);
+    const replayKey = randomUUID();
+    const replayCommit = await t
+      .http()
+      .post(`/v1/attendance/imports/${replayPreview.id}/commit`)
+      .set('authorization', founder)
+      .set('idempotency-key', replayKey)
+      .send({ expectedVersion: replayPreview.version });
+    expect(replayCommit.status, show(replayCommit)).toBe(200);
+
+    const pendingResponse = await t
+      .http()
+      .post(previewPath)
+      .set('authorization', founder)
+      .set('content-type', 'application/octet-stream')
+      .send(deviceFile(`7${randomUUID().slice(0, 8)}`));
+    expect(pendingResponse.status, show(pendingResponse)).toBe(201);
+    const pending = AttendanceImportBatchDetailDtoSchema.parse(pendingResponse.body);
+
+    const errorPreviewResponse = await t
+      .http()
+      .post(previewPath)
+      .set('authorization', founder)
+      .set('content-type', 'application/octet-stream')
+      .send(Buffer.from(`6${randomUUID().slice(0, 8)}\t2026-12-01 09:00:00\t1\t0\ninvalid line`));
+    expect(errorPreviewResponse.status, show(errorPreviewResponse)).toBe(201);
+    const errorPreview = AttendanceImportBatchDetailDtoSchema.parse(errorPreviewResponse.body);
+    const errorCommit = await t
+      .http()
+      .post(`/v1/attendance/imports/${errorPreview.id}/commit`)
+      .set('authorization', founder)
+      .set('idempotency-key', randomUUID())
+      .send({ expectedVersion: errorPreview.version });
+    expect(errorCommit.status, show(errorCommit)).toBe(200);
+    const errorList = await t
+      .http()
+      .get(`/v1/attendance/imports/${errorPreview.id}/errors`)
+      .set('authorization', founder);
+    expect(errorList.status, show(errorList)).toBe(200);
+    const importErrorId = AttendanceImportErrorDtoSchema.parse((errorList.body as unknown[])[0]).id;
+
+    const { rows: grantRows } = await world.pool.query<{
+      id: string;
+      scope: string;
+      seeded: boolean;
+    }>(
+      `SELECT id, scope, seeded FROM app.role_permissions
+       WHERE tenant_id = $1 AND role_key = 'founder' AND permission = 'attendance.raw.read'`,
+      [tenantId],
+    );
+    const rawGrant = grantRows[0];
+    if (rawGrant === undefined)
+      throw new Error('the isolated founder has no raw-read grant to revoke');
+    const scope = { tenantId, organizationId: staff.organizationId };
+    const roleDb = drizzle({ client: world.pool });
+    await withTx(roleDb, scope, systemActor('e2e-attendance-role-permissions'), async (tx) => {
+      await tx.execute(
+        sql`DELETE FROM app.role_permissions WHERE id = ${rawGrant.id} AND tenant_id = ${tenantId}`,
+      );
+      await tx.execute(
+        sql`UPDATE app.authz_versions SET version = version + 1 WHERE tenant_id = ${tenantId}`,
+      );
+    });
+    try {
+      const noReadList = await t.http().get('/v1/attendance/imports').set('authorization', founder);
+      expect(noReadList.status, show(noReadList)).toBe(403);
+
+      const splitPreview = await t
+        .http()
+        .post(previewPath)
+        .set('authorization', founder)
+        .set('content-type', 'application/octet-stream')
+        .send(deviceFile(`5${randomUUID().slice(0, 8)}`));
+      expect(splitPreview.status, show(splitPreview)).toBe(403);
+      expect(ErrorBodySchema.parse(splitPreview.body).error.message).toBe('Forbidden');
+
+      const deniedDiscard = await t
+        .http()
+        .post(`/v1/attendance/imports/${pending.id}/discard`)
+        .set('authorization', founder)
+        .send({ expectedVersion: pending.version });
+      expect(deniedDiscard.status, show(deniedDiscard)).toBe(403);
+
+      const deniedCommit = await t
+        .http()
+        .post(`/v1/attendance/imports/${pending.id}/commit`)
+        .set('authorization', founder)
+        .set('idempotency-key', randomUUID())
+        .send({ expectedVersion: pending.version });
+      expect(deniedCommit.status, show(deniedCommit)).toBe(403);
+
+      const deniedReplay = await t
+        .http()
+        .post(`/v1/attendance/imports/${replayPreview.id}/commit`)
+        .set('authorization', founder)
+        .set('idempotency-key', replayKey)
+        .send({ expectedVersion: replayPreview.version });
+      expect(deniedReplay.status, show(deniedReplay)).toBe(403);
+
+      for (const outcome of ['resolve', 'ignore'] as const) {
+        const denied = await t
+          .http()
+          .post(`/v1/attendance/import-errors/${importErrorId}/${outcome}`)
+          .set('authorization', founder)
+          .send({ expectedVersion: 1, note: `Denied ${outcome}` });
+        expect(denied.status, show(denied)).toBe(403);
+      }
+    } finally {
+      await withTx(roleDb, scope, systemActor('e2e-attendance-role-permissions'), async (tx) => {
+        await tx.execute(sql`
+            INSERT INTO app.role_permissions (id, tenant_id, role_key, permission, scope, seeded)
+            VALUES (${rawGrant.id}, ${tenantId}, 'founder', 'attendance.raw.read', ${rawGrant.scope}, ${rawGrant.seeded})
+          `);
+        await tx.execute(
+          sql`UPDATE app.authz_versions SET version = version + 1 WHERE tenant_id = ${tenantId}`,
+        );
+      });
+    }
+    const restored = await t.http().get('/v1/attendance/imports').set('authorization', founder);
+    expect(restored.status, show(restored)).toBe(200);
   });
 });
