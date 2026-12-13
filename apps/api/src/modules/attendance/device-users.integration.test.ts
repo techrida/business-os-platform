@@ -176,10 +176,7 @@ describe('attendance device users', () => {
       deviceId: device.id,
       deviceUserId: '201',
       importedBy: world.userA1,
-      punches: [
-        new Date('2026-12-03T09:00:00+05:45'),
-        new Date('2026-12-04T09:00:00+05:45'),
-      ],
+      punches: [new Date('2026-12-03T09:00:00+05:45'), new Date('2026-12-04T09:00:00+05:45')],
     });
 
     const mapping = await mappingsA1.create({
@@ -197,15 +194,78 @@ describe('attendance device users', () => {
       mapping: { effectiveFrom: '2026-12-01', employeeId: e2 },
     });
     const queued = await world.queueRows(world.scopeA1);
-    expect(queued).toHaveLength(4);
+    expect(queued).toHaveLength(3);
     expect(queued).toEqual(
       expect.arrayContaining([
-        { employeeId: e1, workDate: '2026-12-03', reason: 'mapping' },
         { employeeId: e1, workDate: '2026-12-04', reason: 'mapping' },
         { employeeId: e2, workDate: '2026-12-03', reason: 'mapping' },
         { employeeId: e2, workDate: '2026-12-04', reason: 'mapping' },
       ]),
     );
+
+    const fallbackDevice = await devicesA1.create({
+      name: 'Historical fallback reader',
+      serialNo: 'SN-D2-FALLBACK',
+      transport: 'file_import',
+    });
+    const historicalCount = 5_001;
+    const historicalDates = Array.from({ length: historicalCount }, (_, index) =>
+      new Date(Date.UTC(1998, 0, 1 + index)).toISOString().slice(0, 10),
+    );
+    await seedCommittedPunches(world.ownerDb, world.scopeA1, {
+      deviceId: fallbackDevice.id,
+      deviceUserId: '202',
+      importedBy: world.userA1,
+      punches: [
+        ...historicalDates.map((date) => new Date(`${date}T03:15:00.000Z`)),
+        new Date('2026-11-01T03:15:00.000Z'),
+      ],
+    });
+    const fallback = await mappingsA1.create({
+      deviceUserId: '202',
+      employeeId: e1,
+      effectiveFrom: historicalDates[0]!,
+    });
+    const afterFallback = await world.queueRows(world.scopeA1);
+    expect(
+      afterFallback.filter(
+        (row) =>
+          row.employeeId === e1 &&
+          row.workDate >= historicalDates[0]! &&
+          row.workDate <= historicalDates[historicalCount - 1]!,
+      ),
+    ).toHaveLength(historicalCount);
+
+    const override = await mappingsA1.create({
+      deviceId: fallbackDevice.id,
+      deviceUserId: '202',
+      employeeId: e2,
+      effectiveFrom: '2026-11-01',
+      effectiveTo: '2026-11-02',
+    });
+    await seedCommittedPunches(world.ownerDb, world.scopeA1, {
+      deviceId: fallbackDevice.id,
+      deviceUserId: '202',
+      importedBy: world.userA1,
+      punches: [new Date('2026-11-02T03:15:00.000Z')],
+    });
+    expect(
+      (await world.queueRows(world.scopeA1)).filter((row) => row.workDate === '2026-11-02'),
+    ).toHaveLength(0);
+    await mappingsA1.update(override.id, {
+      expectedVersion: 1,
+      mapping: { effectiveTo: '2026-11-01' },
+    });
+    const displacement = await world.queueRows(world.scopeA1);
+    expect(displacement).toEqual(
+      expect.arrayContaining([
+        { employeeId: e1, workDate: '2026-11-01', reason: 'mapping' },
+        { employeeId: e2, workDate: '2026-11-01', reason: 'mapping' },
+        { employeeId: e1, workDate: '2026-11-02', reason: 'mapping' },
+        { employeeId: e2, workDate: '2026-11-02', reason: 'mapping' },
+      ]),
+    );
+    expect(fallback.employeeId).toBe(e1);
   });
 
   it('M4 unmapped lists device users with their punch counts until mapped', async () => {
@@ -218,10 +278,7 @@ describe('attendance device users', () => {
       deviceId: device.id,
       deviceUserId: '301',
       importedBy: world.userA1,
-      punches: [
-        new Date('2026-12-03T09:00:00+05:45'),
-        new Date('2026-12-04T09:00:00+05:45'),
-      ],
+      punches: [new Date('2026-12-03T09:00:00+05:45'), new Date('2026-12-04T09:00:00+05:45')],
     });
 
     const before = await mappingsA1.unmapped();
