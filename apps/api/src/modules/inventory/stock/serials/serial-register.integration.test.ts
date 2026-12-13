@@ -469,11 +469,16 @@ describe('a transfer keeps the status and writes one line with the same from and
 describe('a unit can be traced from receipt to customer', () => {
   it('a unit can be traced from receipt to customer', async () => {
     const order = await run((tx) =>
-      insertConfirmedSalesOrder(tx, scopeA, {
-        customerPartyId: f.customerPartyId,
-        opportunityId: f.opportunityId,
-        taxCodeId: f.taxCodeVat13Id,
-      }, [{ quantity: '1', supplyKind: 'goods' }]),
+      insertConfirmedSalesOrder(
+        tx,
+        scopeA,
+        {
+          customerPartyId: f.customerPartyId,
+          opportunityId: f.opportunityId,
+          taxCodeId: f.taxCodeVat13Id,
+        },
+        [{ quantity: '1', supplyKind: 'goods' }],
+      ),
     );
     const salesOrderId = order.salesOrderId;
     const item = await newSerialItem();

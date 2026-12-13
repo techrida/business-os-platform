@@ -252,11 +252,16 @@ describe('shows one unit with its receipt, customer, delivery order and history'
   it('shows one unit with its receipt, customer, delivery order and history', async () => {
     current.grants = STOCK_READ;
     const order = await run((tx) =>
-      insertConfirmedSalesOrder(tx, scopeA, {
-        customerPartyId: f.customerPartyId,
-        opportunityId: f.opportunityId,
-        taxCodeId: f.taxCodeVat13Id,
-      }, [{ quantity: '1', supplyKind: 'goods' }]),
+      insertConfirmedSalesOrder(
+        tx,
+        scopeA,
+        {
+          customerPartyId: f.customerPartyId,
+          opportunityId: f.opportunityId,
+          taxCodeId: f.taxCodeVat13Id,
+        },
+        [{ quantity: '1', supplyKind: 'goods' }],
+      ),
     );
     const item = await newItem('serial');
     const fixture = await run((tx) =>
