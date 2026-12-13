@@ -96,6 +96,7 @@ test('connections: a founder adds echo connections, sees a failed and a passing 
       await page.setViewportSize({ width: 390, height: 844 });
       await page.reload();
       await expect(page.getByRole('heading', { level: 1, name: 'Connections' })).toBeVisible();
+      await expect(okCard).toBeVisible();
       await expect(
         page.getByRole('button', { name: 'Add connection', exact: true, includeHidden: true }),
       ).toBeHidden();
