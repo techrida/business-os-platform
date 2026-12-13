@@ -700,9 +700,7 @@ it('posts only the item when the price moved under the open dialog', async () =>
     );
     // A parent refresh changes the live line to 110 while the controlled editor remains at 100.
     await act(() =>
-      Promise.resolve(
-        root.render(amendDialog(LINE, { ...amendLine(LINE), unitPrice: '110.00' })),
-      ),
+      Promise.resolve(root.render(amendDialog(LINE, { ...amendLine(LINE), unitPrice: '110.00' }))),
     );
     expect(document.querySelector<HTMLInputElement>(`input[name="openPrice:${LINE}"]`)?.value).toBe(
       '100.00',
