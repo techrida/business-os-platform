@@ -6,6 +6,16 @@
 # API_HEALTH_URL, WORKER_HEALTH_URL, READY_TIMEOUT_S and READY_POLL_S override the defaults (wait-ready.test.mjs uses them).
 set -uo pipefail
 
+# Hosted runners must not print stack traces or log tails; local bring-up keeps them for debugging.
+hosted_log_tail() {
+  local log=$1
+  if [[ -n ${GITHUB_ACTIONS:-} ]]; then
+    echo 'qa readiness: log tail withheld on hosted runner' >&2
+  else
+    tail -50 "$log" >&2 || true
+  fi
+}
+
 label=${1:-start}
 read -r api_pid < .dev/api.pid
 read -r worker_pid < .dev/worker.pid
@@ -17,12 +27,12 @@ tls=()
 while ((SECONDS < deadline)); do
   if ! kill -0 "$api_pid" 2>/dev/null; then
     echo "API process ($api_pid) exited while starting ($label)" >&2
-    tail -50 .dev/logs/api.log >&2 || true
+    hosted_log_tail .dev/logs/api.log
     exit 1
   fi
   if ! kill -0 "$worker_pid" 2>/dev/null; then
     echo "Worker process ($worker_pid) exited while starting ($label)" >&2
-    tail -50 .dev/logs/worker.log >&2 || true
+    hosted_log_tail .dev/logs/worker.log
     exit 1
   fi
   api_code=$(curl --max-time "$((deadline - SECONDS + 1))" -s -o /dev/null -w '%{http_code}' "${tls[@]}" "${API_HEALTH_URL:-https://api.localhost/health/ready}" || true)
@@ -33,6 +43,6 @@ while ((SECONDS < deadline)); do
   sleep "${READY_POLL_S:-3}"
 done
 echo "API/worker readiness timed out ($label: api=${api_code:-none}, worker=${worker_code:-none})" >&2
-tail -50 .dev/logs/api.log >&2 || true
-tail -50 .dev/logs/worker.log >&2 || true
+hosted_log_tail .dev/logs/api.log
+hosted_log_tail .dev/logs/worker.log
 exit 1

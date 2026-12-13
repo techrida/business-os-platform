@@ -552,8 +552,7 @@ jobs:
       - name: Stack logs on failure (env files are never printed)
         if: ${{ failure() }}
         run: |
-          for f in .dev/logs/*.log .dev/compose-up.log; do echo "::group::$f"; tail -n 80 "$f" || true; echo "::endgroup::"; done
-          docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/compose.dev.yaml -f .github/qa/compose.qa.yaml ps -a || true
+          echo 'qa failure: stack log tails and compose status withheld on hosted runner (see playwright artifacts)'
 
   # Report only (X-G12): the Firefox and WebKit smoke. It is a job of its own with needs changes and fixtures only, so
   # the blocking `qa required` check never waits for it; a smoke entry in the `workspace` matrix would make it wait even
@@ -652,8 +651,7 @@ jobs:
       - name: Stack logs on failure (env files are never printed)
         if: ${{ failure() }}
         run: |
-          for f in .dev/logs/*.log .dev/compose-up.log; do echo "::group::$f"; tail -n 80 "$f" || true; echo "::endgroup::"; done
-          docker compose --env-file .env -f infra/compose/compose.yaml -f infra/compose/compose.dev.yaml -f .github/qa/compose.qa.yaml ps -a || true
+          echo 'qa failure: stack log tails and compose status withheld on hosted runner (see playwright artifacts)'
 
   # The one required check. It always runs, so a skipped suite never leaves a pull request waiting; it fails when
   # any job failed or was cancelled, and passes when every job succeeded or was skipped.
