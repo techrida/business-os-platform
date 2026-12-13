@@ -33,7 +33,7 @@ import { z } from 'zod';
 import { Can } from '../authz/decorators';
 import { principal } from '../authz/principal';
 import { DB, type Db } from '../db/db.module';
-import { requestTx, withTx } from '../db/tx';
+import { READ_ONLY, requestTx, withTx } from '../db/tx';
 import { ctx, currentPrincipal } from '../tenancy/request-context';
 import {
   AuditNewestFirstTooLargeError,
@@ -42,6 +42,12 @@ import {
   decodeAuditCursor,
 } from './audit.service';
 import { visibleAuditEvents } from './audit-visibility';
+import { loadPeopleAuditReach } from './people-audit-reach';
+import {
+  needsPeopleAuditReach,
+  NO_PEOPLE_AUDIT_REACH,
+  type PeopleAuditReach,
+} from './people-redaction';
 
 /** `?entityId=` (an empty value) means "not given", the same as leaving the parameter out. */
 const optional = <S extends z.ZodType>(schema: S) =>
@@ -115,6 +121,14 @@ export class AuditController {
     @Inject(DB) private readonly db: Db,
   ) {}
 
+  /** The caller's own and team People reach (H04); no transaction for a caller it cannot widen. */
+  private async peopleReach(): Promise<PeopleAuditReach> {
+    const p = currentPrincipal();
+    if (!needsPeopleAuditReach(p)) return NO_PEOPLE_AUDIT_REACH;
+    const { scope, actor } = requestTx();
+    return withTx(this.db, scope, actor, (tx) => loadPeopleAuditReach(tx, scope, p), READ_ONLY);
+  }
+
   @Get()
   @Can('audit.read')
   async list(@Query() query: unknown): Promise<AuditPageDto> {
@@ -125,8 +139,9 @@ export class AuditController {
       const { cursor, order: _order, ...filters } = q;
       // One bounded raw scan; the cursor comes from it before the filter, so a fully withheld page still leads on.
       const page = await this.audit.page(scope, { ...filters, ...cursorToBeforeId(cursor) });
+      const reach = await this.peopleReach();
       return {
-        items: visibleAuditEvents(currentPrincipal(), page.items, page.approvalTypes),
+        items: visibleAuditEvents(currentPrincipal(), page.items, page.approvalTypes, reach),
         nextCursor: page.nextCursor,
       };
     }
@@ -138,8 +153,9 @@ export class AuditController {
           throw new BadRequestException(err.message);
         throw err;
       });
+    const reach = await this.peopleReach();
     return {
-      items: visibleAuditEvents(currentPrincipal(), items, approvalTypes),
+      items: visibleAuditEvents(currentPrincipal(), items, approvalTypes, reach),
       nextCursor: null,
     };
   }
@@ -151,10 +167,11 @@ export class AuditController {
     if (!EventIdParam.safeParse(id).success) throw new BadRequestException('Invalid id');
     const { tenantId, organizationId } = ctx();
     const found = await this.audit.getEvent({ tenantId, organizationId }, id);
+    const reach = await this.peopleReach();
     const [visible] =
       found === null
         ? []
-        : visibleAuditEvents(currentPrincipal(), [found.event], found.approvalTypes);
+        : visibleAuditEvents(currentPrincipal(), [found.event], found.approvalTypes, reach);
     if (visible === undefined) throw new NotFoundException('Audit event not found');
     return visible;
   }
@@ -174,8 +191,9 @@ export class AuditController {
         ...cursorToBeforeId(q.cursor),
       },
     );
+    const reach = await this.peopleReach();
     return {
-      items: visibleAuditEvents(currentPrincipal(), page.items, page.approvalTypes),
+      items: visibleAuditEvents(currentPrincipal(), page.items, page.approvalTypes, reach),
       nextCursor: page.nextCursor,
     };
   }
