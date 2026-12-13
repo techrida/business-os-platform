@@ -161,6 +161,24 @@ describe('W3 create and reserve check the form, then call the API', () => {
     expect(api.createDeliveryOrder).not.toHaveBeenCalled();
   });
 
+  it('links an incomplete delivery address to the missing street field', async () => {
+    const out = await createDeliveryOrderAction(
+      prev,
+      form({
+        salesOrderId: SOLINE_1,
+        warehouseId: WH,
+        idempotencyKey: KEY,
+        [`qty.${SOLINE_1}`]: '1',
+        [`item.${SOLINE_1}`]: ITEM_LAP,
+        shipLine: '',
+        shipCity: 'Kathmandu',
+        shipCountry: 'NP',
+      }),
+    );
+    expect(out.errors?.shipLine).toBe('Enter the street address.');
+    expect(api.createDeliveryOrder).not.toHaveBeenCalled();
+  });
+
   it('sends the chosen lines with the form key, then goes to the new delivery order', async () => {
     api.createDeliveryOrder.mockResolvedValue(order({ id: CREATED }));
     await expect(
@@ -295,8 +313,8 @@ describe('W3 create and reserve check the form, then call the API', () => {
         ['expectedVersion', '1'],
         ['idempotencyKey', KEY],
         [`location.${SERIAL_LINE}`, MAIN],
-        [`serials.${SERIAL_LINE}`, 'SN-1'],
         [`serials.${SERIAL_LINE}`, 'SN-2'],
+        [`serials.${SERIAL_LINE}`, 'SN-1'],
       ]),
     );
     expect(out.errors).toBeUndefined();
@@ -305,11 +323,30 @@ describe('W3 create and reserve check the form, then call the API', () => {
       expect.anything(),
       ORDER,
       {
-        lines: [{ lineId: SERIAL_LINE, locationId: MAIN, serialIds: [UNIT_1, UNIT_2] }],
+        lines: [{ lineId: SERIAL_LINE, locationId: MAIN, serialIds: [UNIT_2, UNIT_1] }],
         expectedVersion: 1,
       },
       KEY,
     );
+  });
+
+  it('keeps the key and returns an actionable error when serial lookup fails', async () => {
+    api.getDeliveryOrder.mockResolvedValue(order({ lines: [serialLine()] }));
+    serials.listStockSerials.mockRejectedValue(new Error('fetch failed'));
+    const out = await reserveDeliveryOrderAction(
+      prev,
+      formAll([
+        ['id', ORDER],
+        ['expectedVersion', '1'],
+        ['idempotencyKey', KEY],
+        [`location.${SERIAL_LINE}`, MAIN],
+        [`serials.${SERIAL_LINE}`, 'SN-1'],
+        [`serials.${SERIAL_LINE}`, 'SN-2'],
+      ]),
+    );
+    expect(out.error).toMatch(/did not respond/i);
+    expect(out.key).toBe(KEY);
+    expect(api.reserveDeliveryOrder).not.toHaveBeenCalled();
   });
 
   it('refuses a changed payload after a lost answer instead of done', async () => {

@@ -118,12 +118,6 @@ function createBodyErrors(
       }
     } else if (root === 'warehouseId') {
       errors.warehouseId = 'Choose a warehouse.';
-    } else if (root === 'shipTo' && field === 'line') {
-      errors.shipLine = 'Enter the street address.';
-    } else if (root === 'shipTo' && field === 'city') {
-      errors.shipCity = 'Enter the city.';
-    } else if (root === 'shipTo' && field === 'country') {
-      errors.shipCountry = 'Choose a country.';
     }
   }
   return errors;
@@ -331,11 +325,17 @@ export async function reserveDeliveryOrderAction(
   if (Object.keys(errors).length > 0) return { key, errors };
 
   for (const request of serialLines) {
-    const { ids, missing } = await serialIdsFor(session, {
-      itemId: request.line.itemId,
-      locationId: request.locationId,
-      serialNos: request.names,
-    });
+    let resolved: Awaited<ReturnType<typeof serialIdsFor>>;
+    try {
+      resolved = await serialIdsFor(session, {
+        itemId: request.line.itemId,
+        locationId: request.locationId,
+        serialNos: request.names,
+      });
+    } catch (err) {
+      return refused(key, err, 'reserve');
+    }
+    const { ids, missing } = resolved;
     if (missing.length > 0) {
       const first = missing[0];
       if (first !== undefined) {
