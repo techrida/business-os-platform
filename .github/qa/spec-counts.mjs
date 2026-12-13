@@ -34,10 +34,11 @@ export function decide({ filter, wsTotal, portalTotal }) {
   return { ok: true, message };
 }
 
-/** The spec files (relative to the e2e folder) named in a `playwright test --list` output. */
+/** The spec files (relative to the e2e folder) named in a `playwright test --list` output. Separators are `/`. */
 export function parseSpecFiles(listOutput) {
   const files = new Set();
-  for (const m of listOutput.matchAll(/([\w./-]+\.spec\.ts):\d+:\d+/g)) files.add(m[1]);
+  for (const m of listOutput.matchAll(/([\w./\\-]+\.spec\.ts):\d+:\d+/g))
+    files.add(m[1].replaceAll('\\', '/'));
   return files;
 }
 

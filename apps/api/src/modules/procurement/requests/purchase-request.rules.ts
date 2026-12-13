@@ -21,6 +21,7 @@ import { z } from 'zod';
 
 import { can } from '../../../platform/authz/can';
 import type { Principal, ResourceRef } from '../../../platform/authz/principal';
+import type { LineItemFacts } from '../line-items';
 
 /** approval_requests.document_type of a purchase request; the document id is the request id. */
 export const PURCHASE_REQUEST_DOCUMENT_TYPE = 'purchase_request';
@@ -136,29 +137,42 @@ export interface PurchaseRequestLineInsert {
   quantity: string;
   estimatedUnitPrice: string;
   estimatedAmount: string;
+  itemId: string | null;
 }
 
 /** The stored lines of a body: numbered from 1 in body order, amounts computed here and never taken from the client. */
 export function lineRowsOf(
   lines: readonly PurchaseRequestLineBody[],
   requestType: PrRequestType,
+  items: ReadonlyMap<string, LineItemFacts> = new Map(),
 ): PurchaseRequestLineInsert[] {
-  if (requestType === 'service' && lines.some((line) => line.requiresSerials)) {
+  const rows = lines.map((l, i) => {
+    // An item id the caller sent must have been resolved by resolveLineItems first: a programming error otherwise.
+    const item = l.itemId === undefined ? undefined : items.get(l.itemId);
+    if (l.itemId !== undefined && item === undefined) {
+      throw new Error(`lineRowsOf: item ${l.itemId} was not resolved`);
+    }
+    return {
+      lineNo: i + 1,
+      description: l.description,
+      specification: l.specification ?? null,
+      // A linked line takes the item's tracking; a free-text line keeps what the body says.
+      requiresSerials:
+        item !== undefined ? item.tracking === 'serial' : (l.requiresSerials ?? false),
+      uom: item !== undefined ? item.unitCode : l.uom,
+      quantity: l.quantity,
+      estimatedUnitPrice: l.estimatedUnitPrice,
+      estimatedAmount: lineAmount(l.quantity, l.estimatedUnitPrice),
+      itemId: item?.id ?? null,
+    };
+  });
+  if (requestType === 'service' && rows.some((row) => row.requiresSerials)) {
     throw new UnprocessableEntityException({
       code: 'serials_not_allowed',
       message: 'Service purchase request lines cannot require serial numbers',
     });
   }
-  return lines.map((l, i) => ({
-    lineNo: i + 1,
-    description: l.description,
-    specification: l.specification ?? null,
-    requiresSerials: l.requiresSerials ?? false,
-    uom: l.uom,
-    quantity: l.quantity,
-    estimatedUnitPrice: l.estimatedUnitPrice,
-    estimatedAmount: lineAmount(l.quantity, l.estimatedUnitPrice),
-  }));
+  return rows;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -196,6 +210,7 @@ export interface PurchaseRequestLineRow {
   quantity: string;
   estimatedUnitPrice: string;
   estimatedAmount: string;
+  itemId?: string | null;
 }
 
 /** What the department head is shown: frozen at submit and hashed by the approval engine. */
@@ -261,6 +276,10 @@ export interface PurchaseRequestLineDto {
   quantity: string;
   estimatedUnitPrice: string;
   estimatedAmount: string;
+  /** S25: the catalogue item, or null for a free-text line. */
+  itemId: string | null;
+  /** The item's code. Set by the read of one request on a linked line only; absent otherwise. */
+  itemCode?: string;
 }
 
 export interface PurchaseRequestListItem {
@@ -416,6 +435,7 @@ export function toDto(
         quantity: l.quantity,
         estimatedUnitPrice: l.estimatedUnitPrice,
         estimatedAmount: l.estimatedAmount,
+        itemId: l.itemId ?? null,
       })),
     ...(principal === undefined ? {} : { can: purchaseRequestCapabilities(principal, row, rfqId) }),
   };

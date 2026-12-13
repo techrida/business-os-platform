@@ -10,6 +10,8 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 
 const script = new URL('./wait-ready.sh', import.meta.url).pathname;
+/** Printed on GITHUB_ACTIONS instead of log tails; must stay free of fixture log text. */
+const HOSTED_LOG_TAIL_MARKER = 'qa readiness: log tail withheld on hosted runner';
 const children = [];
 after(() => {
   for (const child of children) child.kill();
@@ -51,16 +53,19 @@ function stack(apiPid, workerPid) {
   return dir;
 }
 
-function run(dir, base, timeoutS = 2) {
+function run(dir, base, timeoutS = 2, extraEnv = {}) {
   return new Promise((resolve) => {
     const child = spawn('bash', [script, 'test'], {
       cwd: dir,
       env: {
         ...process.env,
+        // Run the local and hosted cases the same way even when the test itself runs in Actions.
+        GITHUB_ACTIONS: '',
         API_HEALTH_URL: `${base}/api`,
         WORKER_HEALTH_URL: `${base}/worker`,
         READY_TIMEOUT_S: String(timeoutS),
         READY_POLL_S: '0.2',
+        ...extraEnv,
       },
     });
     let stderr = '';
@@ -87,6 +92,26 @@ test('fails when the worker stays up but never reports healthy', async () => {
   const result = await run(stack(alive(), alive()), await healthServer(200, 503));
   assert.equal(result.code, 1);
   assert.match(result.stderr, /readiness timed out \(test: api=200, worker=503\)/);
+});
+
+test('on hosted runners, worker exit omits log text and prints the inert tail marker', async () => {
+  const result = await run(stack(alive(), dead()), await healthServer(200, 200), 30, {
+    GITHUB_ACTIONS: 'true',
+  });
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /Worker process \(\d+\) exited while starting \(test\)/);
+  assert.match(result.stderr, new RegExp(HOSTED_LOG_TAIL_MARKER));
+  assert.doesNotMatch(result.stderr, /GlPostScheduler/);
+});
+
+test('on hosted runners, readiness timeout keeps numeric health codes without log tails', async () => {
+  const result = await run(stack(alive(), alive()), await healthServer(200, 503), 2, {
+    GITHUB_ACTIONS: 'true',
+  });
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /readiness timed out \(test: api=200, worker=503\)/);
+  assert.match(result.stderr, new RegExp(HOSTED_LOG_TAIL_MARKER));
+  assert.doesNotMatch(result.stderr, /api log line|GlPostScheduler/);
 });
 
 test('the QA bring-up and the scan-mode switch wait on it after starting the worker', () => {
