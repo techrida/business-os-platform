@@ -37,8 +37,8 @@ describe('Supply registry (S00)', () => {
       },
     ]);
     for (const entry of SUPPLY_NAV) {
-      // Items shipped with S20 and Stock with S23; the other entries wait for their pages.
-      const shipped = entry.id === 'supply.items' || entry.id === 'supply.stock';
+      // Items, Stock and Delivery orders ship with their P7 pages.
+      const shipped = ['supply.items', 'supply.stock', 'supply.delivery-orders'].includes(entry.id);
       expect(entry.phase, entry.id).toBe(shipped ? 'P7' : 'later');
       expect(entry.group, entry.id).toBe('inventory');
     }
@@ -97,6 +97,7 @@ describe('Supply registry (S00)', () => {
         '/inventory/deliveries',
         10,
         'inventory.stock.read',
+        true,
       ),
       tab(
         'supply.stock-tasks.adjustments',
@@ -186,7 +187,16 @@ describe('Supply registry (S00)', () => {
         order: 30,
       },
     ]);
-    expect(SUPPLY_QUICK_ACTIONS).toEqual([]);
+    expect(SUPPLY_QUICK_ACTIONS).toEqual([
+      {
+        key: 'supply.new-delivery-order',
+        label: 'New delivery order',
+        href: '/inventory/deliveries/new',
+        icon: 'briefcase',
+        permission: 'inventory.delivery.prepare',
+        order: 320,
+      },
+    ]);
     expect(SUPPLY_INBOX_TYPES).toEqual([]);
   });
 });
