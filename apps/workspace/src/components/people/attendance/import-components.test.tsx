@@ -11,7 +11,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { EmployeeOption } from '@/components/ui/employee-picker';
-import { click, mountForm } from '@/test/form-interactions';
+import { click, mountForm, submit } from '@/test/form-interactions';
 
 vi.mock('@/app/(app)/attendance/imports/actions', () => ({
   commitImportAction: vi.fn(),
@@ -21,12 +21,27 @@ vi.mock('@/app/(app)/attendance/imports/actions', () => ({
 vi.mock('@/app/(app)/settings/people/attendance/actions', () => ({
   createMappingAction: vi.fn(),
   updateMappingAction: vi.fn(),
+  saveCheckinPolicyAction: vi.fn((_previous: unknown, formData: FormData) => {
+    const expectedVersion = formData.get('expectedVersion');
+    return Promise.resolve({
+      status: 'error',
+      message: 'The policy save was refused.',
+      fields: {
+        expectedVersion: typeof expectedVersion === 'string' ? expectedVersion : '',
+        photoRequired: formData.get('photoRequired') === 'on' ? 'on' : '',
+        locationRequired: formData.get('locationRequired') === 'on' ? 'on' : '',
+      },
+    });
+  }),
+  saveConsentTextAction: vi.fn(),
 }));
 
 const { ImportUpload } = await import('./import-upload');
 const { ImportPreview } = await import('./import-preview');
 const { ImportErrorQueue } = await import('./import-error-queue');
 const { DeviceUserMapping } = await import('./device-user-mapping');
+const { CheckinPolicyCard } = await import('./checkin-settings-cards');
+const { saveCheckinPolicyAction } = await import('@/app/(app)/settings/people/attendance/actions');
 
 let mounted: Awaited<ReturnType<typeof mountForm>>;
 
@@ -168,9 +183,7 @@ describe('ImportUpload', () => {
       'The file is empty.',
     );
     expect(mounted.container.querySelector('form')).toBeNull();
-    expect(
-      mounted.container.querySelector('a[href="/settings/people/attendance"]'),
-    ).not.toBeNull();
+    expect(mounted.container.querySelector('a[href="/settings/people/attendance"]')).not.toBeNull();
   });
 });
 
@@ -332,9 +345,7 @@ const unmappedUser: UnmappedDeviceUserDto = {
   lastPunchAt: '2026-12-04T12:02:40.000Z',
 };
 
-const employees: EmployeeOption[] = [
-  { id: EMPLOYEE, name: 'Anita Break', employeeNo: 'E-1' },
-];
+const employees: EmployeeOption[] = [{ id: EMPLOYEE, name: 'Anita Break', employeeNo: 'E-1' }];
 
 describe('DeviceUserMapping', () => {
   it('G3 the mapping list names all devices and the unmapped table offers Map', async () => {
@@ -364,5 +375,34 @@ describe('DeviceUserMapping', () => {
 
     await click(buttonNamed('Map user') ?? null);
     expect(document.querySelector('input[name="employeeId"]')).not.toBeNull();
+  });
+});
+
+describe('CheckinPolicyCard', () => {
+  it('keeps the attempted checkbox values through a refused save and the retry submission', async () => {
+    vi.restoreAllMocks();
+    mounted = await mountForm(
+      <CheckinPolicyCard value={{ photoRequired: false, locationRequired: false }} version={1} />,
+    );
+    const photo = mounted.container.querySelector('[role="checkbox"]');
+    const location = mounted.container.querySelectorAll('[role="checkbox"]')[1];
+    await click(photo);
+    await click(location ?? null);
+
+    const form = mounted.container.querySelector('form');
+    if (form === null) throw new Error('Missing policy form');
+    expect(new FormData(form).get('photoRequired')).toBe('on');
+    expect(new FormData(form).get('locationRequired')).toBe('on');
+
+    await submit(mounted.container);
+    expect(saveCheckinPolicyAction).toHaveBeenCalledTimes(1);
+    expect(mounted.container.textContent).toContain('The policy save was refused.');
+    await submit(mounted.container);
+
+    expect(saveCheckinPolicyAction).toHaveBeenCalledTimes(2);
+    const retry = (saveCheckinPolicyAction as ReturnType<typeof vi.fn>).mock.calls[1]?.[1] as
+      FormData | undefined;
+    expect(retry?.get('photoRequired')).toBe('on');
+    expect(retry?.get('locationRequired')).toBe('on');
   });
 });
