@@ -65,7 +65,10 @@ const caller = {
       roles: [current.role],
       departmentId: null,
       status: 'active',
-      grants: new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[current.role])) as Map<Permission, Scope>,
+      grants: new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[current.role])) as Map<
+        Permission,
+        Scope
+      >,
     } satisfies Principal,
   }),
 };
@@ -82,7 +85,8 @@ beforeAll(async () => {
   idpOrgId = tenant.idpOrgId;
   finance1 = (await createStaffUser(appPool, { ...scope, idpOrgId, roleKeys: ['finance'] })).userId;
   finance2 = (await createStaffUser(appPool, { ...scope, idpOrgId, roleKeys: ['finance'] })).userId;
-  const founder = (await createStaffUser(appPool, { ...scope, idpOrgId, roleKeys: ['founder'] })).userId;
+  const founder = (await createStaffUser(appPool, { ...scope, idpOrgId, roleKeys: ['founder'] }))
+    .userId;
 
   const audit = new AuditService(db);
   const directory = {
@@ -187,8 +191,8 @@ describe('GlPeriodsModule close-check wiring (R-17)', () => {
     current.userId = finance2;
     const allMissing = await controller
       .hardClose(soft.id, randomUUID(), { expectedVersion: soft.version })
-      .catch((e: unknown) => e as HttpException);
-    expect(allMissing).toBeInstanceOf(HttpException);
+      .catch((e: unknown) => e);
+    if (!(allMissing instanceof HttpException)) throw new Error('expected HttpException');
     expect(allMissing.getStatus()).toBe(409);
     const allKeys = PERIOD_CLOSE_ITEM_KEYS.join(',');
     expect(allMissing.getResponse()).toMatchObject({
@@ -200,11 +204,15 @@ describe('GlPeriodsModule close-check wiring (R-17)', () => {
 
     for (const k of PERIOD_CLOSE_ITEM_KEYS) {
       if (k === 'inventory') continue;
-      registry.register({ key: k, run: async () => ({ ok: true, blockers: 0, detail: 'Done' }) });
+      registry.register({
+        key: k,
+        run: () => Promise.resolve({ ok: true, blockers: 0, detail: 'Done' }),
+      });
     }
     const oneMissing = await controller
       .hardClose(soft.id, randomUUID(), { expectedVersion: soft.version })
-      .catch((e: unknown) => e as HttpException);
+      .catch((e: unknown) => e);
+    if (!(oneMissing instanceof HttpException)) throw new Error('expected HttpException');
     expect(oneMissing.getStatus()).toBe(409);
     expect(oneMissing.getResponse()).toMatchObject({
       code: 'close_check_missing',
@@ -213,12 +221,13 @@ describe('GlPeriodsModule close-check wiring (R-17)', () => {
 
     registry.register({
       key: 'inventory',
-      run: async () => ({
-        ok: true,
-        blockers: 0,
-        detail: 'Stock valuation is not used',
-        notApplicable: true,
-      }),
+      run: () =>
+        Promise.resolve({
+          ok: true,
+          blockers: 0,
+          detail: 'Stock valuation is not used',
+          notApplicable: true,
+        }),
     });
     const closed = await controller.hardClose(soft.id, randomUUID(), {
       expectedVersion: soft.version,

@@ -33,7 +33,7 @@ import {
   glBooks,
 } from '@bos/db';
 import { bsPeriodsOf, bsYearRange, fiscalYearOf } from '@bos/locale';
-import { and, eq, gte, lte, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { z } from 'zod';

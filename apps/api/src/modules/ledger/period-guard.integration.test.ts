@@ -442,9 +442,8 @@ describe('PeriodGuard.resolve period checks', () => {
     const shrawan = month(periods, 0);
     await setPeriod(w, shrawan.startDate, 'soft_closed');
 
-    const decision = await asUser(
-      principalFor(w, w.financeUserId, 'finance'),
-      () => resolveAs(w, userActor(w.financeUserId), shrawan.startDate),
+    const decision = await asUser(principalFor(w, w.financeUserId, 'finance'), () =>
+      resolveAs(w, userActor(w.financeUserId), shrawan.startDate),
     );
     expect(decision).toEqual({
       accountingDate: shrawan.startDate,

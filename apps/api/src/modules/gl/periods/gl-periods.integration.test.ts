@@ -134,7 +134,12 @@ async function httpErrorOf(run: () => Promise<unknown>): Promise<HttpException> 
 }
 
 const bodyOf = (e: HttpException) =>
-  e.getResponse() as { code?: string; message?: string; reason?: string; details?: Record<string, string> };
+  e.getResponse() as {
+    code?: string;
+    message?: string;
+    reason?: string;
+    details?: Record<string, string>;
+  };
 
 async function asSystem(w: World, work: (c: PoolClient) => Promise<unknown>): Promise<void> {
   const c = await ownerPool.connect();
@@ -197,7 +202,9 @@ async function publishWorkflow(
   await publisher.publish(GL_PERIOD_REOPEN_DOCUMENT_TYPE, version, SKIP_LIVE_PUBLISHER_CHECK);
 }
 
-async function newWorld(opts: { onlyFinance1?: boolean; soloFounderOnly?: boolean; skipWorkflow?: boolean } = {}): Promise<World> {
+async function newWorld(
+  opts: { onlyFinance1?: boolean; soloFounderOnly?: boolean; skipWorkflow?: boolean } = {},
+): Promise<World> {
   const { tenantId, organizationId, idpOrgId } = await createTenantWithEntity(appPool);
   const scope = { tenantId, organizationId };
   const staff = async (roleKey: string) =>
@@ -259,7 +266,7 @@ function installChecks(registry: CloseCheckRegistry): void {
   for (const k of PERIOD_CLOSE_ITEM_KEYS) {
     registry.register({
       key: k,
-      run: async () => answers.get(k) ?? { ok: true, blockers: 0, detail: 'Done' },
+      run: () => Promise.resolve(answers.get(k) ?? { ok: true, blockers: 0, detail: 'Done' }),
     });
   }
 }
@@ -440,7 +447,10 @@ describe('hard close', () => {
     const soft = await softCloseFirst(w);
 
     const refused = await httpErrorOf(() =>
-      controller.hardClose(soft.id, key(), { expectedVersion: soft.version, soleEligibleReason: 'Alone' }),
+      controller.hardClose(soft.id, key(), {
+        expectedVersion: soft.version,
+        soleEligibleReason: 'Alone',
+      }),
     );
     expect(refused.getStatus()).toBe(403);
     expect(bodyOf(refused).reason).toBe('separation_of_duties');
@@ -456,8 +466,10 @@ describe('hard close', () => {
     // create an entity whose only member with gl.period.close is finance1).
     const { tenantId, organizationId, idpOrgId } = await createTenantWithEntity(appPool);
     const scope = { tenantId, organizationId };
-    const finance1 = (await createStaffUser(appPool, { ...scope, idpOrgId, roleKeys: ['finance'] })).userId;
-    const sales = (await createStaffUser(appPool, { ...scope, idpOrgId, roleKeys: ['sales'] })).userId;
+    const finance1 = (await createStaffUser(appPool, { ...scope, idpOrgId, roleKeys: ['finance'] }))
+      .userId;
+    const sales = (await createStaffUser(appPool, { ...scope, idpOrgId, roleKeys: ['sales'] }))
+      .userId;
     const w: World = { scope, idpOrgId, finance1, finance2: null, founder: sales };
     await setBooks(w, 'live');
     as(w, finance1, 'finance');
@@ -669,7 +681,11 @@ describe('reopen through approval', () => {
       expectedVersion: hard2.version,
       reason: 'Before second member joins',
     });
-    await createStaffUser(appPool, { ...solo.scope, idpOrgId: solo.idpOrgId, roleKeys: ['accountant'] });
+    await createStaffUser(appPool, {
+      ...solo.scope,
+      idpOrgId: solo.idpOrgId,
+      roleKeys: ['accountant'],
+    });
     const lapsed = await httpErrorOf(() =>
       decide(solo, solo.founder, 'founder', req2.reopenRequestId!, 'approve'),
     );

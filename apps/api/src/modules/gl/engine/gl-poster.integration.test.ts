@@ -467,7 +467,7 @@ async function recordV1(w: World): Promise<string> {
       sourceType: 'tax_invoice',
       sourceId: randomUUID(),
       event: 'invoice_issued',
-    accountingDate: '2026-04-01',
+      accountingDate: '2026-04-01',
     }),
   );
   return event.id;
@@ -1027,7 +1027,7 @@ describe('events the poster skips', () => {
         sourceType: 'payment',
         sourceId: randomUUID(),
         event: 'payment_verified',
-      accountingDate: '2026-04-01',
+        accountingDate: '2026-04-01',
       }),
     );
     await expectSkipped(asBuilt, event.id);

@@ -17,7 +17,10 @@ import { GlPeriodsService } from './gl-periods.service';
   exports: [CloseCheckRegistry],
 })
 export class GlPeriodsModule implements OnModuleInit {
-  constructor(private readonly approvals: ApprovalsService, private readonly periods: GlPeriodsService) {}
+  constructor(
+    private readonly approvals: ApprovalsService,
+    private readonly periods: GlPeriodsService,
+  ) {}
 
   onModuleInit(): void {
     this.approvals.registerSubject(new GlPeriodReopenSubject(this.periods));

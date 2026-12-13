@@ -743,7 +743,10 @@ describe('closed period (P7 F05)', () => {
           return;
         }
 
-        const months = await seedPeriods(mode === 'open' ? null : INVOICE_DATE, 'first_open_period');
+        const months = await seedPeriods(
+          mode === 'open' ? null : INVOICE_DATE,
+          'first_open_period',
+        );
         const nextOpen = months.find((m) => m.start > INVOICE_DATE)!;
         const expectedDate = mode === 'open' ? INVOICE_DATE : nextOpen.start;
 

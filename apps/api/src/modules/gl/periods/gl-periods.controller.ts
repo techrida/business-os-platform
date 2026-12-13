@@ -35,10 +35,7 @@ export class GlPeriodsController {
   @Post('fiscal-years')
   @HttpCode(201)
   @Can('gl.period.close')
-  createYear(
-    @Headers('idempotency-key') key: string | undefined,
-    @Body() raw: unknown,
-  ) {
+  createYear(@Headers('idempotency-key') key: string | undefined, @Body() raw: unknown) {
     return this.periods.createYear(
       parseOr400(CreateFiscalYearBodySchema, raw),
       requireIdempotencyKey(key),
@@ -53,7 +50,11 @@ export class GlPeriodsController {
     @Headers('idempotency-key') key: string | undefined,
     @Body() raw: unknown,
   ) {
-    return this.periods.softClose(id, parseOr400(VersionBodySchema, raw), requireIdempotencyKey(key));
+    return this.periods.softClose(
+      id,
+      parseOr400(VersionBodySchema, raw),
+      requireIdempotencyKey(key),
+    );
   }
 
   @Post('periods/:id/reopen')
@@ -64,7 +65,11 @@ export class GlPeriodsController {
     @Headers('idempotency-key') key: string | undefined,
     @Body() raw: unknown,
   ) {
-    return this.periods.reopen(id, parseOr400(ReopenPeriodBodySchema, raw), requireIdempotencyKey(key));
+    return this.periods.reopen(
+      id,
+      parseOr400(ReopenPeriodBodySchema, raw),
+      requireIdempotencyKey(key),
+    );
   }
 
   @Post('periods/:id/hard-close')
@@ -75,7 +80,11 @@ export class GlPeriodsController {
     @Headers('idempotency-key') key: string | undefined,
     @Body() raw: unknown,
   ) {
-    return this.periods.hardClose(id, parseOr400(HardClosePeriodBodySchema, raw), requireIdempotencyKey(key));
+    return this.periods.hardClose(
+      id,
+      parseOr400(HardClosePeriodBodySchema, raw),
+      requireIdempotencyKey(key),
+    );
   }
 
   @Post('periods/:id/reopen-request')
@@ -86,7 +95,11 @@ export class GlPeriodsController {
     @Headers('idempotency-key') key: string | undefined,
     @Body() raw: unknown,
   ) {
-    return this.periods.requestReopen(id, parseOr400(ReopenPeriodBodySchema, raw), requireIdempotencyKey(key));
+    return this.periods.requestReopen(
+      id,
+      parseOr400(ReopenPeriodBodySchema, raw),
+      requireIdempotencyKey(key),
+    );
   }
 
   @Get('period-policy')
@@ -97,10 +110,7 @@ export class GlPeriodsController {
 
   @Put('period-policy')
   @Can('gl.period.close')
-  setPolicy(
-    @Headers('idempotency-key') key: string | undefined,
-    @Body() raw: unknown,
-  ) {
+  setPolicy(@Headers('idempotency-key') key: string | undefined, @Body() raw: unknown) {
     return this.periods.setPolicy(
       parseOr400(SetPeriodPolicyBodySchema, raw),
       requireIdempotencyKey(key),

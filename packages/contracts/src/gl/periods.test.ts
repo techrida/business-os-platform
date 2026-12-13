@@ -13,7 +13,12 @@ describe('GL periods contracts (P7 F05)', () => {
       details: { periodName: 'Shrawan 2082', accountingDate: '2025-07-20' },
     };
     expect(PeriodClosedErrorSchema.parse(valid)).toEqual(valid);
-    expect(PeriodClosedErrorSchema.safeParse({ code: 'PERIOD_CLOSED', message: 'Shrawan 2082 is closed' }).success).toBe(false);
+    expect(
+      PeriodClosedErrorSchema.safeParse({
+        code: 'PERIOD_CLOSED',
+        message: 'Shrawan 2082 is closed',
+      }).success,
+    ).toBe(false);
   });
 
   it('fiscal_period.closed is registered for finance', () => {
@@ -29,7 +34,12 @@ describe('GL periods contracts (P7 F05)', () => {
   });
 
   it('a close check may answer not applicable, and nothing else is added', () => {
-    const notApp = { ok: true, blockers: 0, detail: 'Payroll is not used', notApplicable: true as const };
+    const notApp = {
+      ok: true,
+      blockers: 0,
+      detail: 'Payroll is not used',
+      notApplicable: true as const,
+    };
     expect(CloseCheckResultSchema.parse(notApp)).toEqual(notApp);
     const regular = { ok: true, blockers: 0, detail: 'Done' };
     expect(CloseCheckResultSchema.parse(regular)).toEqual(regular);

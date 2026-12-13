@@ -659,7 +659,7 @@ describe('reverseVerified', () => {
         debitItemId: invoice,
         creditItemId: credit.id,
         amount: '600.00',
-      accountingDate: '2026-04-01',
+        accountingDate: '2026-04-01',
       }),
     );
     expect(await openAmount(w, invoice)).toBe('400.00');

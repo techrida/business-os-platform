@@ -84,15 +84,25 @@ async function seedWorkflow(scope: Scope, key: string, name: string, spec: unkno
        VALUES ($1, $2, $3, 1, 'published', $4::jsonb, now(), NULL) RETURNING id`,
       [scope.tenantId, scope.organizationId, definitionId, JSON.stringify(spec)],
     );
-    await client.query('UPDATE app.workflow_definitions SET current_version_id = $1 WHERE id = $2', [
-      version.rows[0]!.id,
-      definitionId,
-    ]);
+    await client.query(
+      'UPDATE app.workflow_definitions SET current_version_id = $1 WHERE id = $2',
+      [version.rows[0]!.id, definitionId],
+    );
   });
 }
 
-async function workflows(scope: Scope) {
-  const { rows } = await pool.query(
+interface WorkflowRow {
+  key: string;
+  name: string;
+  document_type: string;
+  version: number;
+  status: string;
+  spec: unknown;
+  current: boolean;
+}
+
+async function workflows(scope: Scope): Promise<WorkflowRow[]> {
+  const { rows } = await pool.query<WorkflowRow>(
     `SELECT d.key, d.name, d.document_type, v.version, v.status, v.spec,
             d.current_version_id = v.id AS current
        FROM app.workflow_definitions d
@@ -124,7 +134,10 @@ beforeAll(async () => {
   pool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   withWorkflow = await createTenantWithEntity(pool);
   await seedWorkflow(withWorkflow, 'test_memo', 'Memo approval', {
-    documentType: 'test_memo', steps: [], rules: [], distinctApprovers: true,
+    documentType: 'test_memo',
+    steps: [],
+    rules: [],
+    distinctApprovers: true,
   });
   withoutWorkflow = await createTenantWithEntity(pool);
   customWorkflow = await createTenantWithEntity(pool);
@@ -134,7 +147,8 @@ beforeAll(async () => {
       { id: 'finance', kind: 'role', role: 'finance', reason: 'Finance review' },
       { id: 'founder', kind: 'role', role: 'founder', reason: 'Founder approval' },
     ],
-    rules: [], distinctApprovers: true,
+    rules: [],
+    distinctApprovers: true,
   });
   await migrateWhere(testDb.ownerUrl, (n) => n <= MIGRATION);
   rowsAfterPublish = await workflows(withWorkflow);
@@ -150,7 +164,12 @@ describe('0541 gl_period_reopen workflow publication', () => {
     const rows = await workflows(withWorkflow);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
-      key: KEY, name: NAME, document_type: KEY, version: 1, status: 'published', current: true,
+      key: KEY,
+      name: NAME,
+      document_type: KEY,
+      version: 1,
+      status: 'published',
+      current: true,
     });
     expect(rows[0]?.spec).toEqual({
       documentType: KEY,
@@ -182,9 +201,9 @@ describe('0541 gl_period_reopen workflow publication', () => {
     const before = await workflows(customWorkflow);
     expect(before).toHaveLength(1);
     expect(before[0]?.name).toBe('Custom period reopen');
-    expect((before[0]?.spec as { steps: { role: string }[] }).steps.map((step) => step.role)).toEqual([
-      'finance', 'founder',
-    ]);
+    expect(
+      (before[0]?.spec as { steps: { role: string }[] }).steps.map((step) => step.role),
+    ).toEqual(['finance', 'founder']);
     await rerunMigration();
     expect(await workflows(customWorkflow)).toEqual(before);
     expect(await workflows(withWorkflow)).toEqual(rowsAfterPublish);

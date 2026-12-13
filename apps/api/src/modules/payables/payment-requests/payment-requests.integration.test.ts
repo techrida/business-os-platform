@@ -1328,7 +1328,7 @@ describe('available bill items', () => {
         debitItemId: item.id,
         creditItemId: bill.openItemId,
         amount: '100.25',
-      accountingDate: '2026-04-01',
+        accountingDate: '2026-04-01',
       });
     });
     await exec(
@@ -1406,7 +1406,7 @@ describe('available bill items', () => {
         debitItemId: item.id,
         creditItemId: settled.openItemId,
         amount: settled.payable,
-      accountingDate: '2026-04-01',
+        accountingDate: '2026-04-01',
       });
     });
     as(U.fin2, 'finance');

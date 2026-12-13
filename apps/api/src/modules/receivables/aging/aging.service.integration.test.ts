@@ -253,7 +253,7 @@ describe('AgingService.report', () => {
         debitItemId: itemOf(debit),
         creditItemId: itemOf(credit),
         amount: '40.00',
-      accountingDate: '2026-04-01',
+        accountingDate: '2026-04-01',
       });
     });
     const open = async (asOf?: string) =>

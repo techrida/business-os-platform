@@ -64,7 +64,10 @@ export type GlPeriodErrorCode = keyof typeof GL_PERIOD_ERROR_CODES;
 
 export class GlPeriodError extends HttpException {
   constructor(code: GlPeriodErrorCode, message: string, details?: Record<string, string>) {
-    super({ code, message, ...(details === undefined ? {} : { details }) }, GL_PERIOD_ERROR_CODES[code]);
+    super(
+      { code, message, ...(details === undefined ? {} : { details }) },
+      GL_PERIOD_ERROR_CODES[code],
+    );
   }
 }
 
@@ -73,7 +76,10 @@ class NoEligibleApprover extends Error {}
 const notFound = () => new NotFoundException({ code: 'not_found', message: 'Period not found' });
 const conflict = (message: string) => new ConflictException({ code: 'conflict', message });
 const invalidTransition = (status: string, verb: string) =>
-  new ConflictException({ code: 'invalid_transition', message: `A ${status} period cannot be ${verb}` });
+  new ConflictException({
+    code: 'invalid_transition',
+    message: `A ${status} period cannot be ${verb}`,
+  });
 
 type PeriodRow = typeof fiscalPeriods.$inferSelect;
 
@@ -92,58 +98,64 @@ export class GlPeriodsService {
   async listYears(): Promise<FiscalYearDto[]> {
     const { scope, actor, principal } = this.caller.current();
     this.assertStaff(principal);
-    const { years, periods, notPosted, counting } = await withTx(this.db, scope, actor, async (tx) => {
-      const years = await tx
-        .select()
-        .from(fiscalYears)
-        .where(scoped(scope).where(fiscalYears))
-        .orderBy(desc(fiscalYears.startDate));
-      const periods = await tx
-        .select()
-        .from(fiscalPeriods)
-        .where(scoped(scope).where(fiscalPeriods))
-        .orderBy(asc(fiscalPeriods.startDate));
-      const [books] = await tx
-        .select({ state: glBooks.state, generation: glBooks.currentGeneration })
-        .from(glBooks)
-        .where(scoped(scope).where(glBooks));
-      const counting = books !== undefined && books.state !== 'setup';
-      const notPosted = new Map<string, number>();
-      if (counting) {
-        const rows = await tx
-          .select({ periodId: fiscalPeriods.id, count: count(postingEvents.id) })
+    const { years, periods, notPosted, counting } = await withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const years = await tx
+          .select()
+          .from(fiscalYears)
+          .where(scoped(scope).where(fiscalYears))
+          .orderBy(desc(fiscalYears.startDate));
+        const periods = await tx
+          .select()
           .from(fiscalPeriods)
-          .innerJoin(
-            postingEvents,
-            and(
-              eq(postingEvents.tenantId, fiscalPeriods.tenantId),
-              eq(postingEvents.organizationId, fiscalPeriods.organizationId),
-              sql`${postingEvents.accountingDate} BETWEEN ${fiscalPeriods.startDate} AND ${fiscalPeriods.endDate}`,
-            ),
-          )
-          .where(
-            and(
-              scoped(scope).where(fiscalPeriods),
-              notExists(
-                tx
-                  .select({ id: journals.id })
-                  .from(journals)
-                  .where(
-                    and(
-                      eq(journals.tenantId, postingEvents.tenantId),
-                      eq(journals.organizationId, postingEvents.organizationId),
-                      eq(journals.postingEventId, postingEvents.id),
-                      eq(journals.generation, books.generation),
-                    ),
-                  ),
+          .where(scoped(scope).where(fiscalPeriods))
+          .orderBy(asc(fiscalPeriods.startDate));
+        const [books] = await tx
+          .select({ state: glBooks.state, generation: glBooks.currentGeneration })
+          .from(glBooks)
+          .where(scoped(scope).where(glBooks));
+        const counting = books !== undefined && books.state !== 'setup';
+        const notPosted = new Map<string, number>();
+        if (counting) {
+          const rows = await tx
+            .select({ periodId: fiscalPeriods.id, count: count(postingEvents.id) })
+            .from(fiscalPeriods)
+            .innerJoin(
+              postingEvents,
+              and(
+                eq(postingEvents.tenantId, fiscalPeriods.tenantId),
+                eq(postingEvents.organizationId, fiscalPeriods.organizationId),
+                sql`${postingEvents.accountingDate} BETWEEN ${fiscalPeriods.startDate} AND ${fiscalPeriods.endDate}`,
               ),
-            ),
-          )
-          .groupBy(fiscalPeriods.id);
-        for (const row of rows) notPosted.set(row.periodId, row.count);
-      }
-      return { years, periods, notPosted, counting };
-    }, READ_ONLY);
+            )
+            .where(
+              and(
+                scoped(scope).where(fiscalPeriods),
+                notExists(
+                  tx
+                    .select({ id: journals.id })
+                    .from(journals)
+                    .where(
+                      and(
+                        eq(journals.tenantId, postingEvents.tenantId),
+                        eq(journals.organizationId, postingEvents.organizationId),
+                        eq(journals.postingEventId, postingEvents.id),
+                        eq(journals.generation, books.generation),
+                      ),
+                    ),
+                ),
+              ),
+            )
+            .groupBy(fiscalPeriods.id);
+          for (const row of rows) notPosted.set(row.periodId, row.count);
+        }
+        return { years, periods, notPosted, counting };
+      },
+      READ_ONLY,
+    );
     const byYear = new Map<string, FiscalPeriodDto[]>();
     for (const period of periods) {
       const list = byYear.get(period.fiscalYearId) ?? [];
@@ -167,11 +179,20 @@ export class GlPeriodsService {
       }
       const years = await tx.select().from(fiscalYears).where(scoped(scope).where(fiscalYears));
       if (years.some((year) => year.label === body.fiscalYear)) {
-        throw new GlPeriodError('fiscal_year_exists', `Fiscal year ${body.fiscalYear} already exists`);
+        throw new GlPeriodError(
+          'fiscal_year_exists',
+          `Fiscal year ${body.fiscalYear} already exists`,
+        );
       }
       if (years.length > 0) {
-        const latestEnd = years.reduce((max, year) => (year.endDate > max ? year.endDate : max), years[0]!.endDate);
-        const earliestStart = years.reduce((min, year) => (year.startDate < min ? year.startDate : min), years[0]!.startDate);
+        const latestEnd = years.reduce(
+          (max, year) => (year.endDate > max ? year.endDate : max),
+          years[0]!.endDate,
+        );
+        const earliestStart = years.reduce(
+          (min, year) => (year.startDate < min ? year.startDate : min),
+          years[0]!.startDate,
+        );
         if (range.start !== dayAfter(latestEnd) && range.end !== dayBefore(earliestStart)) {
           throw new GlPeriodError(
             'fiscal_year_not_adjacent',
@@ -184,31 +205,44 @@ export class GlPeriodsService {
       try {
         [year] = await tx
           .insert(fiscalYears)
-          .values({ ...scope, label: body.fiscalYear, startDate: range.start, endDate: range.end, createdBy: actor.id })
+          .values({
+            ...scope,
+            label: body.fiscalYear,
+            startDate: range.start,
+            endDate: range.end,
+            createdBy: actor.id,
+          })
           .returning();
         if (year === undefined) throw new Error('fiscal year insert returned no row');
+        const createdYear = year;
         const months = bsPeriodsOf(body.fiscalYear);
         rows = await tx
           .insert(fiscalPeriods)
-          .values(months.map((period) => ({
-            ...scope,
-            fiscalYearId: year.id,
-            periodNo: period.periodNo,
-            bsYear: period.bsYear,
-            bsMonth: period.bsMonth,
-            name: period.name,
-            startDate: period.start,
-            endDate: period.end,
-          })))
+          .values(
+            months.map((period) => ({
+              ...scope,
+              fiscalYearId: createdYear.id,
+              periodNo: period.periodNo,
+              bsYear: period.bsYear,
+              bsMonth: period.bsMonth,
+              name: period.name,
+              startDate: period.start,
+              endDate: period.end,
+            })),
+          )
           .returning();
       } catch (error) {
         const pg = (error as { cause?: { code?: string; constraint?: string } }).cause;
         if (pg?.code === '23505' && pg.constraint === 'fiscal_years_tenant_org_label_unique') {
-          throw new GlPeriodError('fiscal_year_exists', `Fiscal year ${body.fiscalYear} already exists`);
+          throw new GlPeriodError(
+            'fiscal_year_exists',
+            `Fiscal year ${body.fiscalYear} already exists`,
+          );
         }
         if (
           pg?.code === '23P01' &&
-          (pg.constraint === 'fiscal_years_no_overlap' || pg.constraint === 'fiscal_periods_no_overlap')
+          (pg.constraint === 'fiscal_years_no_overlap' ||
+            pg.constraint === 'fiscal_periods_no_overlap')
         ) {
           throw new GlPeriodError(
             'fiscal_year_not_adjacent',
@@ -229,7 +263,10 @@ export class GlPeriodsService {
         after: { label: year.label, startDate: year.startDate, endDate: year.endDate },
       });
       const ordered = [...rows].sort((a, b) => a.periodNo - b.periodNo);
-      return fiscalYearDto(year, ordered.map((row) => fiscalPeriodDto(row, initialNotPosted)));
+      return fiscalYearDto(
+        year,
+        ordered.map((row) => fiscalPeriodDto(row, initialNotPosted)),
+      );
     });
   }
 
@@ -238,16 +275,32 @@ export class GlPeriodsService {
       const period = await this.lockPeriod(tx, scope, id);
       this.assertVersion(period, body.expectedVersion);
       if (period.status !== 'open') throw invalidTransition(period.status, 'soft closed');
-      const [books] = await tx.select({ state: glBooks.state }).from(glBooks).where(scoped(scope).where(glBooks));
-      if (books?.state !== 'live') throw new GlPeriodError('books_not_live', 'Periods can be closed once the books are live');
+      const [books] = await tx
+        .select({ state: glBooks.state })
+        .from(glBooks)
+        .where(scoped(scope).where(glBooks));
+      if (books?.state !== 'live')
+        throw new GlPeriodError('books_not_live', 'Periods can be closed once the books are live');
       const now = new Date();
       const [updated] = await tx
         .update(fiscalPeriods)
-        .set({ status: 'soft_closed', softClosedAt: now, softClosedBy: actor.id, version: sql`${fiscalPeriods.version} + 1`, updatedAt: now })
+        .set({
+          status: 'soft_closed',
+          softClosedAt: now,
+          softClosedBy: actor.id,
+          version: sql`${fiscalPeriods.version} + 1`,
+          updatedAt: now,
+        })
         .where(scoped(scope).where(fiscalPeriods, eq(fiscalPeriods.id, id)))
         .returning();
       if (!updated) throw notFound();
-      await this.audit.record(tx, { action: 'gl.period.soft_closed', entityType: 'fiscal_periods', entityId: id, before: { status: period.status }, after: { status: updated.status } });
+      await this.audit.record(tx, {
+        action: 'gl.period.soft_closed',
+        entityType: 'fiscal_periods',
+        entityId: id,
+        before: { status: period.status },
+        after: { status: updated.status },
+      });
       return fiscalPeriodDto(updated, null);
     });
   }
@@ -256,15 +309,31 @@ export class GlPeriodsService {
     return this.command('gl_period.reopen', key, id, body, 200, async (tx, scope) => {
       const period = await this.lockPeriod(tx, scope, id);
       this.assertVersion(period, body.expectedVersion);
-      if (period.status !== 'soft_closed') throw invalidTransition(period.status, 'reopened; ask for a reopen of a hard-closed period');
+      if (period.status !== 'soft_closed')
+        throw invalidTransition(
+          period.status,
+          'reopened; ask for a reopen of a hard-closed period',
+        );
       const now = new Date();
       const [updated] = await tx
         .update(fiscalPeriods)
-        .set({ status: 'open', softClosedAt: null, softClosedBy: null, lastReopenReason: body.reason, version: sql`${fiscalPeriods.version} + 1`, updatedAt: now })
+        .set({
+          status: 'open',
+          softClosedAt: null,
+          softClosedBy: null,
+          lastReopenReason: body.reason,
+          version: sql`${fiscalPeriods.version} + 1`,
+          updatedAt: now,
+        })
         .where(scoped(scope).where(fiscalPeriods, eq(fiscalPeriods.id, id)))
         .returning();
       if (!updated) throw notFound();
-      await this.audit.record(tx, { action: 'gl.period.reopened', entityType: 'fiscal_periods', entityId: id, meta: { reason: body.reason } });
+      await this.audit.record(tx, {
+        action: 'gl.period.reopened',
+        entityType: 'fiscal_periods',
+        entityId: id,
+        meta: { reason: body.reason },
+      });
       return fiscalPeriodDto(updated, null);
     });
   }
@@ -273,115 +342,202 @@ export class GlPeriodsService {
     return this.command('gl_period.hard_close', key, id, body, 200, async (tx, scope, actor) => {
       const period = await this.lockPeriod(tx, scope, id);
       this.assertVersion(period, body.expectedVersion);
-      if (period.status !== 'soft_closed') throw invalidTransition(period.status, 'hard closed; soft close it first');
+      if (period.status !== 'soft_closed')
+        throw invalidTransition(period.status, 'hard closed; soft close it first');
       const [earlier] = await tx
         .select({ name: fiscalPeriods.name })
         .from(fiscalPeriods)
-        .where(scoped(scope).where(fiscalPeriods, and(lt(fiscalPeriods.startDate, period.startDate), ne(fiscalPeriods.status, 'hard_closed'))))
+        .where(
+          scoped(scope).where(
+            fiscalPeriods,
+            and(
+              lt(fiscalPeriods.startDate, period.startDate),
+              ne(fiscalPeriods.status, 'hard_closed'),
+            ),
+          ),
+        )
         .orderBy(asc(fiscalPeriods.startDate))
         .limit(1);
-      if (earlier) throw new GlPeriodError('period_earlier_open', `Hard close ${earlier.name} first`);
+      if (earlier)
+        throw new GlPeriodError('period_earlier_open', `Hard close ${earlier.name} first`);
       let sole = false;
       if (actor.id.toLowerCase() === period.softClosedBy?.toLowerCase()) {
         const others = await this.otherClosers(tx, scope, actor.id);
         if (others === null || others.length > 0) {
-          throw new ForbiddenException({ code: 'forbidden', reason: 'separation_of_duties', message: 'Another person must hard close a period you soft closed' });
+          throw new ForbiddenException({
+            code: 'forbidden',
+            reason: 'separation_of_duties',
+            message: 'Another person must hard close a period you soft closed',
+          });
         }
         if (!body.soleEligibleReason?.trim()) {
-          throw new GlPeriodError('sole_eligible_reason_required', 'Nobody else may hard close this period, so you may do it yourself; give a reason');
+          throw new GlPeriodError(
+            'sole_eligible_reason_required',
+            'Nobody else may hard close this period, so you may do it yourself; give a reason',
+          );
         }
         sole = true;
       }
       const results = await this.checks.runAll(tx, scope, period);
-      const missing = results.filter((result) => !result.registered).map((result) => result.key).join(',');
-      if (missing) throw new GlPeriodError('close_check_missing', `No close check is installed for ${missing}`, { keys: missing });
+      const missing = results
+        .filter((result) => !result.registered)
+        .map((result) => result.key)
+        .join(',');
+      if (missing)
+        throw new GlPeriodError(
+          'close_check_missing',
+          `No close check is installed for ${missing}`,
+          { keys: missing },
+        );
       const failed = results.filter((result) => result.result.ok === false);
       if (failed.length > 0) {
         const keys = failed.map((result) => result.key).join(',');
-        throw new GlPeriodError('period_has_blockers', `${failed.length} close check(s) are not done`, { keys });
+        throw new GlPeriodError(
+          'period_has_blockers',
+          `${failed.length} close check(s) are not done`,
+          { keys },
+        );
       }
       const now = new Date();
       const [updated] = await tx
         .update(fiscalPeriods)
-        .set({ status: 'hard_closed', hardClosedAt: now, hardClosedBy: actor.id, reopenRequestId: null, version: sql`${fiscalPeriods.version} + 1`, updatedAt: now })
+        .set({
+          status: 'hard_closed',
+          hardClosedAt: now,
+          hardClosedBy: actor.id,
+          reopenRequestId: null,
+          version: sql`${fiscalPeriods.version} + 1`,
+          updatedAt: now,
+        })
         .where(scoped(scope).where(fiscalPeriods, eq(fiscalPeriods.id, id)))
         .returning();
       if (!updated) throw notFound();
-      await this.events.publish(tx, { type: 'fiscal_period.closed', entityId: id, payload: { periodId: id, name: period.name, endDate: period.endDate } });
-      await this.audit.record(tx, { action: 'gl.period.hard_closed', entityType: 'fiscal_periods', entityId: id, ...(sole ? { meta: { soleEligibleReason: body.soleEligibleReason!.trim() } } : {}) });
+      await this.events.publish(tx, {
+        type: 'fiscal_period.closed',
+        entityId: id,
+        payload: { periodId: id, name: period.name, endDate: period.endDate },
+      });
+      await this.audit.record(tx, {
+        action: 'gl.period.hard_closed',
+        entityType: 'fiscal_periods',
+        entityId: id,
+        ...(sole ? { meta: { soleEligibleReason: body.soleEligibleReason!.trim() } } : {}),
+      });
       return fiscalPeriodDto(updated, null);
     });
   }
 
   async requestReopen(id: string, body: ReopenPeriodBody, key: string): Promise<FiscalPeriodDto> {
     try {
-      return await this.command('gl_period.reopen_request', key, id, body, 200, async (tx, scope, actor) => {
-        const period = await this.lockPeriod(tx, scope, id);
-        this.assertVersion(period, body.expectedVersion);
-        if (period.status !== 'hard_closed') throw invalidTransition(period.status, 'reopened through a request; only a hard-closed period');
-        if (period.reopenRequestId !== null) {
-          const [old] = await tx
-            .select({ status: approvalRequests.status })
-            .from(approvalRequests)
-            .where(scoped(scope).where(approvalRequests, eq(approvalRequests.id, period.reopenRequestId)));
-          if (old?.status === 'pending' || old?.status === 'blocked') {
-            throw new GlPeriodError('reopen_already_requested', `A reopen of ${period.name} is already waiting for approval`);
+      return await this.command(
+        'gl_period.reopen_request',
+        key,
+        id,
+        body,
+        200,
+        async (tx, scope, actor) => {
+          const period = await this.lockPeriod(tx, scope, id);
+          this.assertVersion(period, body.expectedVersion);
+          if (period.status !== 'hard_closed')
+            throw invalidTransition(
+              period.status,
+              'reopened through a request; only a hard-closed period',
+            );
+          if (period.reopenRequestId !== null) {
+            const [old] = await tx
+              .select({ status: approvalRequests.status })
+              .from(approvalRequests)
+              .where(
+                scoped(scope).where(
+                  approvalRequests,
+                  eq(approvalRequests.id, period.reopenRequestId),
+                ),
+              );
+            if (old?.status === 'pending' || old?.status === 'blocked') {
+              throw new GlPeriodError(
+                'reopen_already_requested',
+                `A reopen of ${period.name} is already waiting for approval`,
+              );
+            }
           }
-        }
-        const [workflow] = await tx
-          .select({ spec: workflowVersions.spec })
-          .from(workflowDefinitions)
-          .innerJoin(
-            workflowVersions,
-            eq(workflowVersions.id, workflowDefinitions.currentVersionId),
-          )
-          .where(
-            and(
-              eq(workflowDefinitions.tenantId, scope.tenantId),
-              eq(workflowDefinitions.organizationId, scope.organizationId),
-              eq(workflowDefinitions.documentType, GL_PERIOD_REOPEN_DOCUMENT_TYPE),
-              eq(workflowVersions.status, 'published'),
-            ),
-          )
-          .for('share');
-        const workflowSpec = workflow === undefined ? undefined : WorkflowSpecSchema.safeParse(workflow.spec);
-        if (
-          workflowSpec?.success !== true ||
-          !workflowSpec.data.steps.some((step) => step.kind === 'role' && step.role === 'founder')
-        ) {
-          throw new ConflictException({
-            code: 'workflow_incompatible',
-            message: 'The period reopen workflow must include Founder approval. Ask an administrator to update it.',
+          const [workflow] = await tx
+            .select({ spec: workflowVersions.spec })
+            .from(workflowDefinitions)
+            .innerJoin(
+              workflowVersions,
+              eq(workflowVersions.id, workflowDefinitions.currentVersionId),
+            )
+            .where(
+              and(
+                eq(workflowDefinitions.tenantId, scope.tenantId),
+                eq(workflowDefinitions.organizationId, scope.organizationId),
+                eq(workflowDefinitions.documentType, GL_PERIOD_REOPEN_DOCUMENT_TYPE),
+                eq(workflowVersions.status, 'published'),
+              ),
+            )
+            .for('share');
+          const workflowSpec =
+            workflow === undefined ? undefined : WorkflowSpecSchema.safeParse(workflow.spec);
+          if (
+            workflowSpec?.success !== true ||
+            !workflowSpec.data.steps.some((step) => step.kind === 'role' && step.role === 'founder')
+          ) {
+            throw new ConflictException({
+              code: 'workflow_incompatible',
+              message:
+                'The period reopen workflow must include Founder approval. Ask an administrator to update it.',
+            });
+          }
+          const soleFounder = await soleFounderOf(tx, scope);
+          const sodExemptedUserIds =
+            soleFounder?.toLowerCase() === actor.id.toLowerCase() ? [actor.id] : [];
+          const approval = await this.approvals.submit(tx, {
+            documentType: GL_PERIOD_REOPEN_DOCUMENT_TYPE,
+            documentId: period.id,
+            documentNumber: period.name,
+            title: `Reopen ${period.name}`,
+            snapshot: {
+              periodId: period.id,
+              name: period.name,
+              startDate: period.startDate,
+              endDate: period.endDate,
+              hardClosedAt: period.hardClosedAt?.toISOString() ?? null,
+              reason: body.reason,
+            },
+            facts: {},
+            requesterUserId: actor.id,
+            submittedByUserId: actor.id,
+            sodUserIds: withoutSoleFounder([actor.id], soleFounder),
+            ...(sodExemptedUserIds.length > 0 ? { sodExemptedUserIds } : {}),
           });
-        }
-        const soleFounder = await soleFounderOf(tx, scope);
-        const sodExemptedUserIds = soleFounder?.toLowerCase() === actor.id.toLowerCase() ? [actor.id] : [];
-        const approval = await this.approvals.submit(tx, {
-          documentType: GL_PERIOD_REOPEN_DOCUMENT_TYPE,
-          documentId: period.id,
-          documentNumber: period.name,
-          title: `Reopen ${period.name}`,
-          snapshot: { periodId: period.id, name: period.name, startDate: period.startDate, endDate: period.endDate, hardClosedAt: period.hardClosedAt?.toISOString() ?? null, reason: body.reason },
-          facts: {},
-          requesterUserId: actor.id,
-          submittedByUserId: actor.id,
-          sodUserIds: withoutSoleFounder([actor.id], soleFounder),
-          ...(sodExemptedUserIds.length > 0 ? { sodExemptedUserIds } : {}),
-        });
-        if (approval.status === 'blocked') throw new NoEligibleApprover();
-        const now = new Date();
-        const [updated] = await tx
-          .update(fiscalPeriods)
-          .set({ reopenRequestId: approval.requestId, lastReopenReason: body.reason, version: sql`${fiscalPeriods.version} + 1`, updatedAt: now })
-          .where(scoped(scope).where(fiscalPeriods, eq(fiscalPeriods.id, id)))
-          .returning();
-        if (!updated) throw notFound();
-        await this.audit.record(tx, { action: 'gl.period.reopen_requested', entityType: 'fiscal_periods', entityId: id, meta: { reason: body.reason, requestId: approval.requestId } });
-        return fiscalPeriodDto(updated, null);
-      });
+          if (approval.status === 'blocked') throw new NoEligibleApprover();
+          const now = new Date();
+          const [updated] = await tx
+            .update(fiscalPeriods)
+            .set({
+              reopenRequestId: approval.requestId,
+              lastReopenReason: body.reason,
+              version: sql`${fiscalPeriods.version} + 1`,
+              updatedAt: now,
+            })
+            .where(scoped(scope).where(fiscalPeriods, eq(fiscalPeriods.id, id)))
+            .returning();
+          if (!updated) throw notFound();
+          await this.audit.record(tx, {
+            action: 'gl.period.reopen_requested',
+            entityType: 'fiscal_periods',
+            entityId: id,
+            meta: { reason: body.reason, requestId: approval.requestId },
+          });
+          return fiscalPeriodDto(updated, null);
+        },
+      );
     } catch (error) {
       if (error instanceof NoEligibleApprover) {
-        throw new UnprocessableEntityException({ code: 'NO_ELIGIBLE_APPROVER', message: 'This reopen cannot be sent for approval: nobody can approve it' });
+        throw new UnprocessableEntityException({
+          code: 'NO_ELIGIBLE_APPROVER',
+          message: 'This reopen cannot be sent for approval: nobody can approve it',
+        });
       }
       throw error;
     }
@@ -389,28 +545,48 @@ export class GlPeriodsService {
 
   async getPolicy(): Promise<PeriodPolicyDto> {
     const { scope, actor } = this.caller.current();
-    return withTx(this.db, scope, actor, async (tx) => {
-      const [books] = await tx
-        .select({ lateDatePolicy: glBooks.lateDatePolicy, version: glBooks.version })
-        .from(glBooks)
-        .where(scoped(scope).where(glBooks));
-      return books ?? { lateDatePolicy: 'first_open_period', version: 1 };
-    }, READ_ONLY);
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const [books] = await tx
+          .select({ lateDatePolicy: glBooks.lateDatePolicy, version: glBooks.version })
+          .from(glBooks)
+          .where(scoped(scope).where(glBooks));
+        return books ?? { lateDatePolicy: 'first_open_period', version: 1 };
+      },
+      READ_ONLY,
+    );
   }
 
   setPolicy(body: SetPeriodPolicyBody, key: string): Promise<PeriodPolicyDto> {
     return this.command('gl_period_policy.set', key, null, body, 200, async (tx, scope) => {
       await tx.insert(glBooks).values(scope).onConflictDoNothing();
-      const [books] = await tx.select().from(glBooks).where(scoped(scope).where(glBooks)).for('update');
+      const [books] = await tx
+        .select()
+        .from(glBooks)
+        .where(scoped(scope).where(glBooks))
+        .for('update');
       if (books === undefined) throw new Error('gl_books row was not created');
       this.assertVersion(books, body.expectedVersion);
       const [updated] = await tx
         .update(glBooks)
-        .set({ lateDatePolicy: body.lateDatePolicy, version: sql`${glBooks.version} + 1`, updatedAt: new Date() })
+        .set({
+          lateDatePolicy: body.lateDatePolicy,
+          version: sql`${glBooks.version} + 1`,
+          updatedAt: new Date(),
+        })
         .where(scoped(scope).where(glBooks))
         .returning({ lateDatePolicy: glBooks.lateDatePolicy, version: glBooks.version });
       if (updated === undefined) throw new Error('gl_books update returned no row');
-      await this.audit.record(tx, { action: 'gl.books.settings_changed', entityType: 'gl_books', entityId: scope.organizationId, before: { lateDatePolicy: books.lateDatePolicy }, after: { lateDatePolicy: updated.lateDatePolicy } });
+      await this.audit.record(tx, {
+        action: 'gl.books.settings_changed',
+        entityType: 'gl_books',
+        entityId: scope.organizationId,
+        before: { lateDatePolicy: books.lateDatePolicy },
+        after: { lateDatePolicy: updated.lateDatePolicy },
+      });
       return updated;
     });
   }
@@ -427,7 +603,11 @@ export class GlPeriodsService {
     }
     const snapshot = decision.snapshot as { periodId?: unknown; hardClosedAt?: unknown } | null;
     const [request] = await tx
-      .select({ status: approvalRequests.status, documentId: approvalRequests.documentId, documentType: approvalRequests.documentType })
+      .select({
+        status: approvalRequests.status,
+        documentId: approvalRequests.documentId,
+        documentType: approvalRequests.documentType,
+      })
       .from(approvalRequests)
       .where(scoped(scope).where(approvalRequests, eq(approvalRequests.id, decision.requestId)));
     if (
@@ -443,23 +623,43 @@ export class GlPeriodsService {
     }
     const [updated] = await tx
       .update(fiscalPeriods)
-      .set({ status: 'soft_closed', hardClosedAt: null, hardClosedBy: null, version: sql`${fiscalPeriods.version} + 1`, updatedAt: new Date() })
+      .set({
+        status: 'soft_closed',
+        hardClosedAt: null,
+        hardClosedBy: null,
+        version: sql`${fiscalPeriods.version} + 1`,
+        updatedAt: new Date(),
+      })
       .where(scoped(scope).where(fiscalPeriods, eq(fiscalPeriods.id, period.id)))
       .returning();
     if (updated === undefined) return;
-    await this.audit.record(tx, { action: 'gl.period.reopen_approved', entityType: 'fiscal_periods', entityId: period.id, meta: { requestId: decision.requestId } });
+    await this.audit.record(tx, {
+      action: 'gl.period.reopen_approved',
+      entityType: 'fiscal_periods',
+      entityId: period.id,
+      meta: { requestId: decision.requestId },
+    });
   }
 
   private assertStaff(principal: ReturnType<GlPeriodsCaller['current']>['principal']): void {
     if (principal.orgKind !== 'staff' || principal.status !== 'active') {
-      throw new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason: principal.status === 'active' ? 'no_permission' : 'inactive_user' });
+      throw new ForbiddenException({
+        code: 'forbidden',
+        message: 'Forbidden',
+        reason: principal.status === 'active' ? 'no_permission' : 'inactive_user',
+      });
     }
   }
 
   private assertEditor(): { scope: TxScope; actor: Actor } {
     const { scope, actor, principal } = this.caller.current();
     this.assertStaff(principal);
-    if (actor.kind !== 'user') throw new ForbiddenException({ code: 'forbidden', reason: 'no_permission', message: 'Forbidden' });
+    if (actor.kind !== 'user')
+      throw new ForbiddenException({
+        code: 'forbidden',
+        reason: 'no_permission',
+        message: 'Forbidden',
+      });
     return { scope, actor };
   }
 
@@ -496,12 +696,21 @@ export class GlPeriodsService {
     if (row.version !== expected) throw conflict('This period changed since you opened it');
   }
 
-  private async otherClosers(tx: DbTransaction, scope: TxScope, userId: string): Promise<string[] | null> {
+  private async otherClosers(
+    tx: DbTransaction,
+    scope: TxScope,
+    userId: string,
+  ): Promise<string[] | null> {
     const cache = this.roleCache;
     if (cache === undefined) return null;
     return otherEligibleUsers(
       tx,
-      { grants: { grantsFor: (tenantId, organizationId, roles, level, on) => cache.grantsFor(tenantId, organizationId, roles, level, on) } },
+      {
+        grants: {
+          grantsFor: (tenantId, organizationId, roles, level, on) =>
+            cache.grantsFor(tenantId, organizationId, roles, level, on),
+        },
+      },
       scope,
       'gl.period.close',
       { excludeUserIds: [userId], entityScoped: true },

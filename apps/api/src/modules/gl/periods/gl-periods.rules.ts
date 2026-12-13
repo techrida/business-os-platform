@@ -20,10 +20,7 @@ export function dayBefore(isoDate: string): string {
   return day.toISOString().slice(0, 10);
 }
 
-export function fiscalPeriodDto(
-  row: FiscalPeriodRow,
-  notPosted: number | null,
-): FiscalPeriodDto {
+export function fiscalPeriodDto(row: FiscalPeriodRow, notPosted: number | null): FiscalPeriodDto {
   return {
     ...row,
     softClosedAt: row.softClosedAt?.toISOString() ?? null,

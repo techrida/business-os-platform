@@ -134,7 +134,10 @@ describe('openItem', () => {
     const input = receivable(w.customer, 'debit', '100');
     const first = await inTx(w, (tx) => ledger.openItem(tx, w.scope, actor, input));
     const replay = await inTx(w, (tx) =>
-      ledger.openItem(tx, w.scope, actor, { ...input, amount: '100.00', accountingDate: '2026-04-01',
+      ledger.openItem(tx, w.scope, actor, {
+        ...input,
+        amount: '100.00',
+        accountingDate: '2026-04-01',
       }),
     );
     expect(first.created).toBe(true);
@@ -151,7 +154,11 @@ describe('openItem', () => {
     expect(
       await codeOf(
         inTx(w, (tx) =>
-          ledger.openItem(tx, w.scope, actor, { ...input, amount: '99.99', amountNpr: '99.99', accountingDate: '2026-04-01',
+          ledger.openItem(tx, w.scope, actor, {
+            ...input,
+            amount: '99.99',
+            amountNpr: '99.99',
+            accountingDate: '2026-04-01',
           }),
         ),
       ),
@@ -159,7 +166,10 @@ describe('openItem', () => {
     expect(
       await codeOf(
         inTx(w, (tx) =>
-          ledger.openItem(tx, w.scope, actor, { ...input, partyId: w.otherCustomer, accountingDate: '2026-04-01',
+          ledger.openItem(tx, w.scope, actor, {
+            ...input,
+            partyId: w.otherCustomer,
+            accountingDate: '2026-04-01',
           }),
         ),
       ),
@@ -173,7 +183,7 @@ describe('openItem', () => {
         ...receivable(w.vendor, 'credit', '50.00'),
         side: 'payable',
         sourceType: 'vendor_bill',
-      accountingDate: '2026-04-01',
+        accountingDate: '2026-04-01',
       }),
     );
     expect(item.vendorPartyId).toBe(w.vendor);
@@ -320,7 +330,11 @@ describe('allocate and reverseAllocation', () => {
     const credit = await open(w, receivable(w.customer, 'credit', '150.00'));
     const allocate = (amount: string) =>
       inTx(w, (tx) =>
-        ledger.allocate(tx, w.scope, actor, { debitItemId: debit, creditItemId: credit, amount, accountingDate: '2026-04-01',
+        ledger.allocate(tx, w.scope, actor, {
+          debitItemId: debit,
+          creditItemId: credit,
+          amount,
+          accountingDate: '2026-04-01',
         }),
       );
     expect(await codeOf(allocate('100.01'))).toBe('OVER_ALLOCATION');
@@ -354,7 +368,11 @@ describe('allocate and reverseAllocation', () => {
       expect(
         await codeOf(
           inTx(w, (tx) =>
-            ledger.allocate(tx, w.scope, actor, { debitItemId: debit, creditItemId, amount: '1', accountingDate: '2026-04-01',
+            ledger.allocate(tx, w.scope, actor, {
+              debitItemId: debit,
+              creditItemId,
+              amount: '1',
+              accountingDate: '2026-04-01',
             }),
           ),
         ),
@@ -378,7 +396,7 @@ describe('allocate and reverseAllocation', () => {
               debitItemId: debit,
               creditItemId,
               amount: '30.00',
-            accountingDate: '2026-04-01',
+              accountingDate: '2026-04-01',
             }),
           ),
         ),
@@ -598,14 +616,20 @@ describe('recordPosting', () => {
       accountingDate: '2026-07-20',
     });
     const debit = await open(w, debitInput);
-    const credit = await open(w, receivable(w.customer, 'credit', '100.00', {
-      documentDate: '2026-07-20',
-      accountingDate: '2026-07-20',
-    }));
-    const credit2 = await open(w, receivable(w.customer, 'credit', '50.00', {
-      documentDate: '2026-07-20',
-      accountingDate: '2026-07-20',
-    }));
+    const credit = await open(
+      w,
+      receivable(w.customer, 'credit', '100.00', {
+        documentDate: '2026-07-20',
+        accountingDate: '2026-07-20',
+      }),
+    );
+    const credit2 = await open(
+      w,
+      receivable(w.customer, 'credit', '50.00', {
+        documentDate: '2026-07-20',
+        accountingDate: '2026-07-20',
+      }),
+    );
     const alloc1 = await inTx(w, (tx) =>
       ledger.allocate(tx, w.scope, actor, {
         debitItemId: debit,
@@ -652,7 +676,11 @@ describe('recordPosting', () => {
     expect(
       await codeOf(
         inTx(w, (tx) =>
-          ledger.openItem(tx, w.scope, actor, { ...debitInput, amount: '99.00', amountNpr: '99.00' }),
+          ledger.openItem(tx, w.scope, actor, {
+            ...debitInput,
+            amount: '99.00',
+            amountNpr: '99.00',
+          }),
         ),
       ),
     ).toBe('OPEN_ITEM_CONFLICT');

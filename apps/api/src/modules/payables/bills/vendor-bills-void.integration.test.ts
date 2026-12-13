@@ -601,7 +601,7 @@ describe('void (P3 vendor_debit_note, allocated against the bill)', () => {
         debitItemId: item.id,
         creditItemId: creditId,
         amount: '100.00',
-      accountingDate: '2026-04-01',
+        accountingDate: '2026-04-01',
       });
     });
 
@@ -849,9 +849,7 @@ describe('closed period (P7 F05)', () => {
         );
       });
 
-      const err = await httpErrorOf(
-        service.void(bill.id, { expectedVersion: 1, reason: 'After close' }, randomUUID()),
-      );
+      const err = await httpErrorOf(service.void(bill.id, { reason: 'After close' }, randomUUID()));
       expect(err.getStatus()).toBe(409);
       expect(codeOf(err)).toBe('PERIOD_CLOSED');
       expect((await billRow(bill.id)).status).toBe('approved');

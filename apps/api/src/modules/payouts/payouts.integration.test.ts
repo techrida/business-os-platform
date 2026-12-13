@@ -841,7 +841,7 @@ describe('confirm', () => {
         debitItemId: item.id,
         creditItemId: bill.openItemId,
         amount: '700.00',
-      accountingDate: '2026-04-01',
+        accountingDate: '2026-04-01',
       });
     });
     const recorded = await payoutsAs(U.acct, 'accountant').record(
@@ -1700,8 +1700,8 @@ describe('reversing a payout of a closed-short request (R-89)', () => {
 
 describe('closed period (P7 F05)', () => {
   async function closeMonthCovering(date: string) {
-    const [y, m, d] = date.split('-').map(Number);
-    const fy = fiscalYearOf(new Date(Date.UTC(y!, m! - 1, d!)));
+    const [y = 0, m = 0, d = 0] = date.split('-').map(Number);
+    const fy = fiscalYearOf(new Date(Date.UTC(y, m - 1, d)));
     const range = bsYearRange(fy);
     const months = bsPeriodsOf(fy);
     await withTx(db, A.scope, systemActor('f05-payouts'), async (tx) => {
@@ -1752,7 +1752,10 @@ describe('closed period (P7 F05)', () => {
     try {
       const { req } = await payable();
       const recorded = await payoutsAs(U.acct, 'accountant').record(
-        recordBody(req, '1000.00', { paidOn: PAID_ON, proofDocumentIds: [await proof(req.requestId)] }),
+        recordBody(req, '1000.00', {
+          paidOn: PAID_ON,
+          proofDocumentIds: [await proof(req.requestId)],
+        }),
         randomUUID(),
       );
       await closeMonthCovering(PAID_ON);
@@ -1778,7 +1781,10 @@ describe('closed period (P7 F05)', () => {
     try {
       const { req } = await payable();
       const recorded = await payoutsAs(U.acct, 'accountant').record(
-        recordBody(req, '1000.00', { paidOn: PAID_ON, proofDocumentIds: [await proof(req.requestId)] }),
+        recordBody(req, '1000.00', {
+          paidOn: PAID_ON,
+          proofDocumentIds: [await proof(req.requestId)],
+        }),
         randomUUID(),
       );
       const confirmed = await payoutsAs(U.fin, 'finance').confirmCommand(
