@@ -19,6 +19,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -98,10 +99,11 @@ test('no filter never fails here', () => {
   assert.equal(decide({ filter: '  ', wsTotal: 0, portalTotal: 0 }).ok, true);
 });
 
-// The real installed binary, not pnpm's `exec` wrapper: the wrapper can install dependencies in a shared checkout.
-const playwrightBin = fileURLToPath(
-  new URL('../apps/workspace/node_modules/.bin/playwright', import.meta.url),
-);
+// The installed CLI (`cli.js`) from the workspace package. execFileSync cannot start the extensionless
+// `.bin/playwright` shell shim on Windows, and pnpm's `exec` wrapper can install dependencies in a shared checkout.
+const playwrightCli = createRequire(
+  new URL('../apps/workspace/package.json', import.meta.url),
+).resolve('@playwright/test/cli');
 const evidenceReporter = fileURLToPath(
   new URL('../.github/qa/qa-report-evidence.mjs', import.meta.url),
 );
@@ -170,14 +172,18 @@ function recordMode(t) {
   });
 }
 
-/** Runs the installed CLI the consumer asked for, on the synthetic config for the app the cwd names. */
+/** Runs the resolved Playwright CLI under node, on the synthetic config for the app the cwd names. */
 function installedPlaywrightRun(fixture) {
   return (cmd, args, options) => {
     assert.equal(cmd, 'pnpm');
     assert.deepEqual(args.slice(0, 3), ['exec', 'playwright', 'test']);
     const config =
       options.cwd.split('/').at(-1) === 'portal' ? fixture.portalConfig : fixture.config;
-    return execFileSync(playwrightBin, [...args.slice(2), `--config=${config}`], options);
+    return execFileSync(
+      process.execPath,
+      [playwrightCli, ...args.slice(2), `--config=${config}`],
+      options,
+    );
   };
 }
 
@@ -259,6 +265,12 @@ test('parseSpecFiles reads the files out of a --list output', () => {
     'Total: 3 tests in 2 files',
   ].join('\n');
   assert.deepEqual([...parseSpecFiles(out)].sort(), ['exit.spec.ts', 'p4/orders.spec.ts']);
+  // Windows --list prints backslashes. The old class stopped at `\`, so `timing\slow.spec.ts` became `slow.spec.ts`
+  // and the timing rule kept it. Normalized separators keep the folder.
+  const windows = ['  [dev] › timing\\slow.spec.ts:8:1 › one', 'Total: 1 test in 1 file'].join(
+    '\n',
+  );
+  assert.deepEqual([...parseSpecFiles(windows)], ['timing/slow.spec.ts']);
 });
 
 test('checkLists fails on a spec in no list, a spec in both, and a list entry that is not a spec', () => {
