@@ -1,6 +1,7 @@
 // Record builders of the cross-tenant suite for the webhook routes (X-S04): a live subscription of tenant A
 // (PATCH, DELETE, test and deliveries on `:id`, all in the `/v1/webhooks` family) and one dead delivery for replay
-// (`/v1/webhooks/deliveries/:id`). GET deliveries is the subscription control route; replay is not a control route.
+// (`/v1/webhooks/deliveries/:id`). Both families have automatic control routes (no outbound call): `GET /v1/webhooks/:id/deliveries`
+// for `/v1/webhooks` and `POST /v1/webhooks/deliveries/:id/replay` (the only route) for `/v1/webhooks/deliveries`.
 import { randomUUID } from 'node:crypto';
 
 import { inBuilderTx, type CrossTenantBuilder, type CrossTenantContext } from './builder';
@@ -20,7 +21,13 @@ async function insertSubscription(
        (tenant_id, organization_id, name, url, secret_ciphertext, event_types, status, created_by)
      VALUES ($1, $2, $3, 'https://cross-tenant.example/hooks', '\\x00'::bytea, $4::text[], 'active', $5)
      RETURNING id`,
-    [scope.tenantId, scope.organizationId, 'Cross tenant probe ' + randomUUID(), '{approval.decided}', ctx.userA],
+    [
+      scope.tenantId,
+      scope.organizationId,
+      'Cross tenant probe ' + randomUUID(),
+      '{approval.decided}',
+      ctx.userA,
+    ],
   );
   const id = row.rows[0]?.id;
   if (id === undefined) throw new Error('no webhook subscription was written');

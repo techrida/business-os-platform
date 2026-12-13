@@ -67,22 +67,9 @@ const RETRY_AFTER = {
 };
 const SUCCESS_DESCRIPTION = 'Success.';
 const METHODS = ['GET', 'POST', 'PATCH', 'DELETE'] as const;
-type OpenApiHttpMethod = 'get' | 'post' | 'patch' | 'delete';
-
-function openApiHttpMethod(method: PublicApiRoute['method'], label: string): OpenApiHttpMethod {
-  switch (method) {
-    case 'GET':
-      return 'get';
-    case 'POST':
-      return 'post';
-    case 'PATCH':
-      return 'patch';
-    case 'DELETE':
-      return 'delete';
-    default:
-      throw new Error(`openapi: route ${label} has unsupported method ${String(method)}`);
-  }
-}
+const METHOD_SET: ReadonlySet<string> = new Set(METHODS);
+const SAFE_SEGMENT = /^(?::[A-Za-z0-9_]+|[A-Za-z0-9._-]+)$/;
+const PROTOTYPE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 function toSchema(schema: z.ZodType, io: 'input' | 'output', label: string): JsonSchema {
   try {
@@ -105,8 +92,23 @@ export function buildOpenApiDocument(
     const label = `${route.method} ${route.path}`;
     if (seen.has(label)) throw new Error(`openapi: route ${label} is listed twice`);
     seen.add(label);
+    if (!METHOD_SET.has(route.method))
+      throw new Error(`openapi: route ${label} has unsupported method ${String(route.method)}`);
     if (!route.path.startsWith('/v1/'))
       throw new Error(`openapi: route ${label} must start with /v1/`);
+    const segments = route.path.slice('/v1/'.length).split('/');
+    if (
+      segments.some(
+        (segment) =>
+          segment === '' ||
+          segment === '.' ||
+          segment === '..' ||
+          PROTOTYPE_KEYS.has(segment) ||
+          !SAFE_SEGMENT.test(segment),
+      )
+    ) {
+      throw new Error(`openapi: route ${label} has an invalid path ${route.path}`);
+    }
     const d = route.deprecatedSince;
     if (d !== null) {
       const date = new Date(`${d}T00:00:00Z`);
@@ -126,7 +128,10 @@ export function buildOpenApiDocument(
         ? 1
         : METHODS.indexOf(a.method) - METHODS.indexOf(b.method),
   );
-  const paths: OpenApiDocument['paths'] = {};
+  const paths = new Map<
+    string,
+    Partial<Record<'get' | 'post' | 'patch' | 'delete', OpenApiOperation>>
+  >();
   for (const route of sorted) {
     const label = `${route.method} ${route.path}`;
     const path = route.path.replace(/:([A-Za-z0-9_]+)/g, '{$1}');
@@ -207,29 +212,30 @@ export function buildOpenApiDocument(
           }),
       responses,
     };
-    const httpMethod = openApiHttpMethod(route.method, label);
-    const pathItem = paths[path] ?? {};
-    switch (httpMethod) {
-      case 'get':
+    const pathItem = paths.get(path) ?? {};
+    switch (route.method) {
+      case 'GET':
         pathItem.get = operation;
         break;
-      case 'post':
+      case 'POST':
         pathItem.post = operation;
         break;
-      case 'patch':
+      case 'PATCH':
         pathItem.patch = operation;
         break;
-      case 'delete':
+      case 'DELETE':
         pathItem.delete = operation;
         break;
+      default:
+        throw new Error(`openapi: route ${label} has unsupported method ${String(route.method)}`);
     }
-    paths[path] = pathItem;
+    paths.set(path, pathItem);
   }
   return {
     openapi: '3.1.0',
     info: { title: INFO_TITLE, version: PUBLIC_API_VERSION, description: INFO_DESCRIPTION },
     security: [{ bearerAuth: [] }],
-    paths,
+    paths: Object.fromEntries(paths),
     components: {
       securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } },
       schemas: { ErrorBody: toSchema(ErrorBodySchema, 'output', 'ErrorBody') },

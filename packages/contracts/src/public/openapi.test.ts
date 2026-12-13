@@ -155,11 +155,29 @@ describe('public API document', () => {
     }
   });
 
-  it('O7a an unsupported HTTP method is refused, naming the route', () => {
-    const bad = { ...post, method: 'PUT' } as unknown as PublicApiRoute;
-    expect(() => buildOpenApiDocument([bad])).toThrow(
-      'openapi: route PUT /v1/public/things has unsupported method PUT',
-    );
+  it('O7a an unsupported HTTP method or unsafe path is refused without prototype mutation', () => {
+    for (const method of ['PUT', '__proto__', 'constructor']) {
+      const bad = { ...post, method } as unknown as PublicApiRoute;
+      expect(() => buildOpenApiDocument([bad])).toThrow(
+        `openapi: route ${method} /v1/public/things has unsupported method ${method}`,
+      );
+    }
+    for (const path of [
+      '/v1/',
+      '/v1/public/',
+      '/v1/public//things',
+      '/v1/public/../things',
+      '/v1/public/__proto__',
+      '/v1/public/constructor',
+      '/v1/public/things?x=1',
+      '/v1/public/things#frag',
+      '/v1/public/a b',
+    ]) {
+      expect(() => buildOpenApiDocument([{ ...get, path }])).toThrow(
+        `openapi: route GET ${path} has an invalid path ${path}`,
+      );
+    }
+    expect(Object.getPrototypeOf(buildOpenApiDocument([post, get]).paths)).toBe(Object.prototype);
   });
 
   it('O7 a bad row is refused, naming the route', () => {
