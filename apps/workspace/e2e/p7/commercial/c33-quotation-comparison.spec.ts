@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
+import { fillDateField } from '../../helpers/date-fields';
 import { approveInboxRequest, idFromUrl } from '../../helpers/fixture-flow';
 import { fits } from '../../helpers/p5-project';
 import { signInAs } from '../../helpers/memo-flow';
@@ -19,18 +20,6 @@ function opportunityId(): string {
   const id = process.env['E2E_OPPORTUNITY_ID'];
   if (!id) throw new Error('E2E_OPPORTUNITY_ID is not set; run .github/qa/export-ids.sh first.');
   return id;
-}
-
-async function setDate(page: Page, label: string, value: string): Promise<void> {
-  const group = page.getByRole('group', { name: label, exact: true });
-  const [year, month, day] = value.split('-');
-  for (const [segment, digits] of [
-    ['year', year],
-    ['month', month],
-    ['day', day],
-  ] as const) {
-    await group.locator(`[data-type="${segment}"]`).pressSequentially(digits!);
-  }
 }
 
 async function makeCostedService(browser: Browser, base: string): Promise<CostedService> {
@@ -183,7 +172,7 @@ test('C33: quotation revision comparison follows changed values and live cost vi
     // both cost and margin change and the second line has a visible unit cost.
     await addCostedLine(sales.page, item, '2500');
 
-    await setDate(sales.page, 'Valid until', '2030-06-15');
+    await fillDateField(sales.page, 'Valid until', '2030-06-15');
     await sales.page.getByLabel('Percent (%)', { exact: true }).fill('60');
     await sales.page.getByRole('button', { name: 'Add milestone', exact: true }).click();
     await sales.page.getByLabel('Milestone 2', { exact: true }).fill('Delivery');
@@ -208,7 +197,7 @@ test('C33: quotation revision comparison follows changed values and live cost vi
     const totals = sales.page.getByRole('table', { name: 'Totals: Rev 1 compared with Rev 2' });
     await expect(totals.getByRole('row', { name: /Subtotal/ })).toContainText('Changed');
     await expect(totals.getByRole('row', { name: /Internal cost/ })).toContainText('Changed');
-    await expect(totals.getByRole('row', { name: /Margin %/ })).toBeVisible();
+    await expect(totals.getByRole('row', { name: /Margin %/ })).toContainText('Changed');
     await expect(
       sales.page
         .getByRole('table', { name: 'Terms: Rev 1 compared with Rev 2' })
@@ -263,6 +252,9 @@ test('C33: quotation revision comparison follows changed values and live cost vi
     await sales.page.setViewportSize({ width: 1280, height: 844 });
     const singleRevisionId = await createSingleRevisionDraft(sales.page, item, opportunity);
     await sales.page.goto(`/quotations/${singleRevisionId}`);
+    await expect(
+      sales.page.getByRole('heading', { name: 'Current revision', exact: true }),
+    ).toBeVisible();
     await expect(
       sales.page.getByRole('link', { name: 'Compare revisions', exact: true }),
     ).toHaveCount(0);
