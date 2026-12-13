@@ -9,6 +9,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AttendanceDevicesService } from './devices.service';
+import { AttendanceImportsService } from './imports.service';
 import { attendanceWorld, type AttendanceWorld } from './test/harness';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -93,6 +94,91 @@ describe('attendance devices', () => {
         devicesA1.update(backDoor.id, { expectedVersion: 1, device: { serialNo: 'SN-1' } }),
       ),
     ).toBe('409:device_serial_taken');
+  });
+
+  it('W4 serial identity stays frozen after a preview or retained punch, while unused devices can change it', async () => {
+    const imports = new AttendanceImportsService(
+      world.db,
+      world.caller(world.userA1),
+      world.audit,
+      world.clock,
+    );
+    const unused = await devicesA1.create({
+      name: 'Unused reader',
+      serialNo: 'SN-W4-UNUSED',
+      transport: 'file_import',
+    });
+    expect(
+      (
+        await devicesA1.update(unused.id, {
+          expectedVersion: 1,
+          device: { serialNo: 'SN-W4-CHANGED' },
+        })
+      ).serialNo,
+    ).toBe('SN-W4-CHANGED');
+
+    const previewDevice = await devicesA1.create({
+      name: 'Preview reader',
+      serialNo: 'SN-W4-PREVIEW',
+      transport: 'file_import',
+    });
+    const preview = await imports.preview(
+      { deviceId: previewDevice.id, format: 'zk_attlog', filename: 'preview.dat' },
+      Buffer.from('901\t2026-12-01 09:00:00\t1\t0'),
+    );
+    expect(
+      await refusal(() =>
+        devicesA1.update(previewDevice.id, {
+          expectedVersion: 1,
+          device: { serialNo: 'SN-W4-OTHER' },
+        }),
+      ),
+    ).toBe('409:conflict');
+    await imports.discard(preview.id, { expectedVersion: 1 });
+    expect(
+      (
+        await devicesA1.update(previewDevice.id, {
+          expectedVersion: 1,
+          device: { serialNo: 'SN-W4-DISCARDED-OK' },
+        })
+      ).serialNo,
+    ).toBe('SN-W4-DISCARDED-OK');
+
+    const usedDevice = await devicesA1.create({
+      name: 'Used reader',
+      serialNo: 'SN-W4-USED',
+      transport: 'file_import',
+    });
+    const usedPreview = await imports.preview(
+      { deviceId: usedDevice.id, format: 'zk_attlog', filename: 'used.dat' },
+      Buffer.from('902\t2026-12-01 09:05:00\t1\t0'),
+    );
+    await imports.commit(usedPreview.id, { expectedVersion: 1 }, 'w4-commit');
+    expect(
+      await refusal(() =>
+        devicesA1.update(usedDevice.id, {
+          expectedVersion: 1,
+          device: { serialNo: 'SN-W4-RELEASED' },
+        }),
+      ),
+    ).toBe('409:conflict');
+    expect(
+      await refusal(() =>
+        devicesA1.create({
+          name: 'Duplicate serial steal',
+          serialNo: 'SN-W4-USED',
+          transport: 'file_import',
+        }),
+      ),
+    ).toBe('409:device_serial_taken');
+    expect(
+      (
+        await devicesA1.update(usedDevice.id, {
+          expectedVersion: 1,
+          device: { name: 'Still the same device', serialNo: 'SN-W4-USED' },
+        })
+      ).name,
+    ).toBe('Still the same device');
   });
 
   it('W3 another entity sees no device', async () => {
