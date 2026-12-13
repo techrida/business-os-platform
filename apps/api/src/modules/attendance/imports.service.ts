@@ -26,6 +26,7 @@ import {
 import { kathmanduDateString } from '@bos/locale';
 import {
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -38,6 +39,8 @@ import { z } from 'zod';
 import { AuditService } from '../../platform/audit/audit.service';
 import { DB, type Db } from '../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
+import { can } from '../../platform/authz/can';
+import type { Principal } from '../../platform/authz/principal';
 import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../platform/db/tx';
 import { enqueueAttendanceRecalc } from '../employees/attendance-recalc';
 import { ATTENDANCE_CLOCK, type AttendanceClock, systemClock } from './attendance.clock';
@@ -66,6 +69,29 @@ interface BatchJoinRow {
 const importNotFound = () =>
   new NotFoundException({ code: 'not_found', message: 'Import not found' });
 
+function requireGrant(
+  principal: Principal,
+  permission: 'attendance.import' | 'attendance.raw.read',
+  scope: TxScope,
+) {
+  const decision = can(principal, permission, {
+    tenantId: scope.tenantId,
+    organizationId: scope.organizationId,
+  });
+  if (!decision.allowed) {
+    throw new ForbiddenException({
+      code: 'forbidden',
+      message: 'Forbidden',
+      reason: decision.reason,
+    });
+  }
+}
+
+function requireImportGrants(principal: Principal, scope: TxScope): void {
+  requireGrant(principal, 'attendance.import', scope);
+  requireGrant(principal, 'attendance.raw.read', scope);
+}
+
 const toBatchDto = (row: BatchJoinRow): AttendanceImportBatchDto => {
   const batch = row.batch;
   return {
@@ -93,9 +119,7 @@ const toBatchDto = (row: BatchJoinRow): AttendanceImportBatchDto => {
   };
 };
 
-const toErrorDto = (
-  row: typeof attendanceImportErrors.$inferSelect,
-): AttendanceImportErrorDto => ({
+const toErrorDto = (row: typeof attendanceImportErrors.$inferSelect): AttendanceImportErrorDto => ({
   id: row.id,
   batchId: row.batchId,
   lineNo: row.lineNo,
@@ -158,6 +182,7 @@ export class AttendanceImportsService {
     bytes: Buffer,
   ): Promise<AttendanceImportBatchDetailDto> {
     const { scope, actor, principal } = this.caller.current();
+    requireImportGrants(principal, scope);
     return withTx(this.db, scope, actor, async (tx) => {
       const [device] = await tx
         .select()
@@ -251,7 +276,8 @@ export class AttendanceImportsService {
     body: PeopleVersionBody,
     idempotencyKey: string,
   ): Promise<AttendanceImportBatchDto> {
-    const { scope, actor } = this.caller.current();
+    const { scope, actor, principal } = this.caller.current();
+    requireImportGrants(principal, scope);
     return withTx(this.db, scope, actor, async (tx) => {
       const result = await withIdempotency(
         tx,
@@ -270,7 +296,8 @@ export class AttendanceImportsService {
   }
 
   async discard(id: string, body: PeopleVersionBody): Promise<AttendanceImportBatchDto> {
-    const { scope, actor } = this.caller.current();
+    const { scope, actor, principal } = this.caller.current();
+    requireImportGrants(principal, scope);
     return withTx(this.db, scope, actor, async (tx) => {
       const loaded = await this.loadBatch(tx, scope, id, true);
       if (loaded.batch.status !== 'previewed') {
@@ -291,7 +318,8 @@ export class AttendanceImportsService {
   async list(
     query: ListAttendanceImportsQuery,
   ): Promise<{ items: AttendanceImportBatchDto[]; total: number }> {
-    const { scope, actor } = this.caller.current();
+    const { scope, actor, principal } = this.caller.current();
+    requireGrant(principal, 'attendance.raw.read', scope);
     return withTx(
       this.db,
       scope,
@@ -313,7 +341,8 @@ export class AttendanceImportsService {
   }
 
   async get(id: string): Promise<AttendanceImportBatchDetailDto> {
-    const { scope, actor } = this.caller.current();
+    const { scope, actor, principal } = this.caller.current();
+    requireGrant(principal, 'attendance.raw.read', scope);
     return withTx(
       this.db,
       scope,
@@ -334,7 +363,8 @@ export class AttendanceImportsService {
   }
 
   async listErrors(batchId: string): Promise<AttendanceImportErrorDto[]> {
-    const { scope, actor } = this.caller.current();
+    const { scope, actor, principal } = this.caller.current();
+    requireGrant(principal, 'attendance.raw.read', scope);
     return withTx(
       this.db,
       scope,
@@ -363,13 +393,12 @@ export class AttendanceImportsService {
     outcome: 'resolved' | 'ignored',
   ): Promise<AttendanceImportErrorDto> {
     const { scope, actor, principal } = this.caller.current();
+    requireImportGrants(principal, scope);
     return withTx(this.db, scope, actor, async (tx) => {
       const [existing] = await tx
         .select()
         .from(attendanceImportErrors)
-        .where(
-          scoped(scope).where(attendanceImportErrors, eq(attendanceImportErrors.id, errorId)),
-        );
+        .where(scoped(scope).where(attendanceImportErrors, eq(attendanceImportErrors.id, errorId)));
       if (existing === undefined) {
         throw new NotFoundException({ code: 'not_found', message: 'Import error not found' });
       }
@@ -410,10 +439,7 @@ export class AttendanceImportsService {
         .select({ payloadHash: rawAttendanceLogs.payloadHash })
         .from(rawAttendanceLogs)
         .where(
-          scoped(scope).where(
-            rawAttendanceLogs,
-            inArray(rawAttendanceLogs.payloadHash, chunk),
-          ),
+          scoped(scope).where(rawAttendanceLogs, inArray(rawAttendanceLogs.payloadHash, chunk)),
         );
       for (const row of rows) stored.add(row.payloadHash);
     }
@@ -644,10 +670,9 @@ export class AttendanceImportsService {
         scoped(scope).where(
           attendanceDeviceUsers,
           and(
-            inArray(
-              attendanceDeviceUsers.deviceUserId,
-              [...new Set(inserted.map((row) => row.deviceUserId))],
-            ),
+            inArray(attendanceDeviceUsers.deviceUserId, [
+              ...new Set(inserted.map((row) => row.deviceUserId)),
+            ]),
             or(
               eq(attendanceDeviceUsers.deviceId, deviceId),
               isNull(attendanceDeviceUsers.deviceId),
@@ -685,6 +710,8 @@ export class AttendanceImportsService {
         workDate: day,
       });
     }
-    await enqueueAttendanceRecalc(tx, scope, [...queued.values()], 'import');
+    for (const rows of chunked([...queued.values()], CHUNK)) {
+      await enqueueAttendanceRecalc(tx, scope, rows, 'import');
+    }
   }
 }
