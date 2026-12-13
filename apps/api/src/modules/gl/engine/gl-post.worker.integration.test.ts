@@ -14,6 +14,7 @@ import {
   glAccountRoles,
   glAccounts,
   invoices,
+  journalLines,
   journals,
   postingEvents,
   postingExceptions,
@@ -518,5 +519,177 @@ describe('the worker posts by job and by sweep', () => {
         ),
     );
     expect(exception?.code).toBe('SOURCE_MISSING');
+  });
+
+  it('retries a deferred reversal after its parent posts, without letting absent parents fill the batch', async () => {
+    const e = await newEntity();
+    await seedTx(e, (tx) =>
+      tx.execute(sql`
+        INSERT INTO app.posting_events
+          (tenant_id, organization_id, source_type, source_id, event, schema_version, accounting_date, created_at)
+        SELECT ${e.scope.tenantId}::uuid, ${e.scope.organizationId}::uuid, 'vendor_credit_note',
+               gen_random_uuid(), ${TEST_EVENT}, 2, ${DATE}::date, '2020-01-01T00:00:00Z'::timestamptz
+          FROM generate_series(1, 200)`),
+    );
+    await seedTx(e, (tx) =>
+      tx.execute(sql`
+        INSERT INTO app.posting_exceptions
+          (tenant_id, organization_id, posting_event_id, generation, code, detail, status)
+        SELECT pe.tenant_id, pe.organization_id, pe.id, 1, 'SOURCE_MISSING',
+               jsonb_build_object('eventType', pe.event, 'originalEventId', 'missing'), 'open'
+          FROM app.posting_events pe
+         WHERE pe.tenant_id = ${e.scope.tenantId}::uuid
+           AND pe.organization_id = ${e.scope.organizationId}::uuid
+           AND pe.created_at = '2020-01-01T00:00:00Z'::timestamptz`),
+    );
+
+    const poster = new GlPosterService(
+      tenants,
+      new JournalBuilder(),
+      new PostingLoaderRegistry(),
+      new PostingGateRegistry(),
+      new NumberingService(),
+      notify,
+    );
+    const parent = await recordV2(e);
+    expect(await poster.postOne(e.scope, parent)).toBe('posted');
+    const [parentJournal] = await seedTx(e, (tx) =>
+      tx
+        .select({ id: journals.id })
+        .from(journals)
+        .where(eq(journals.postingEventId, parent)),
+    );
+    const accounts = await seedTx(e, (tx) =>
+      tx
+        .select({ id: glAccounts.id })
+        .from(glAccounts)
+        .where(eq(glAccounts.organizationId, e.scope.organizationId))
+        .limit(2),
+    );
+    const mirror = await recordV2(e);
+    await seedTx(e, async (tx) => {
+      const [journal] = await tx
+        .insert(journals)
+        .values({
+          ...e.scope,
+          generation: 1,
+          postingEventId: mirror,
+          accountingDate: DATE,
+          documentDate: DATE,
+          journalType: 'reversal',
+          reversesJournalId: parentJournal!.id,
+          sourceType: 'vendor_credit_note',
+          sourceId: (
+            await tx
+              .select({ sourceId: postingEvents.sourceId })
+              .from(postingEvents)
+              .where(eq(postingEvents.id, mirror))
+          )[0]!.sourceId,
+          totalNpr: '10.00',
+        })
+        .returning({ id: journals.id });
+      await tx.insert(journalLines).values([
+        {
+          ...e.scope,
+          journalId: journal!.id,
+          lineNo: 1,
+          glAccountId: accounts[0]!.id,
+          debitNpr: '10.00',
+          creditNpr: '0',
+          currency: 'NPR',
+          amount: '10.00',
+          fxRate: '1',
+          accountingDate: DATE,
+          generation: 1,
+        },
+        {
+          ...e.scope,
+          journalId: journal!.id,
+          lineNo: 2,
+          glAccountId: accounts[1]!.id,
+          debitNpr: '0',
+          creditNpr: '10.00',
+          currency: 'NPR',
+          amount: '10.00',
+          fxRate: '1',
+          accountingDate: DATE,
+          generation: 1,
+        },
+      ]);
+    });
+
+    const foreign = await recordV2(e);
+    const absent = await recordV2(e);
+    const mirrorChild = await recordV2(e);
+    const foreignChild = await recordV2(e);
+    const child = await recordV2(e);
+    const waiting = async (eventId: string, originalEventId: string) =>
+      seedTx(e, (tx) =>
+        tx.insert(postingExceptions).values({
+          ...e.scope,
+          postingEventId: eventId,
+          generation: 1,
+          code: 'SOURCE_MISSING',
+          detail: { eventType: TEST_EVENT, originalEventId },
+          status: 'open',
+        }),
+      );
+    await waiting(mirrorChild, mirror);
+    await waiting(foreign, 'missing');
+    await waiting(foreignChild, foreign);
+    await waiting(absent, 'missing');
+    await waiting(child, parent);
+    const [foreignEvent] = await seedTx(e, (tx) =>
+      tx
+        .select({ sourceId: postingEvents.sourceId })
+        .from(postingEvents)
+        .where(eq(postingEvents.id, foreign)),
+    );
+    await seedTx(e, async (tx) => {
+      const [journal] = await tx
+        .insert(journals)
+        .values({
+          ...e.scope,
+          generation: 2,
+          postingEventId: foreign,
+          accountingDate: DATE,
+          documentDate: DATE,
+          journalType: 'system',
+          sourceType: 'vendor_credit_note',
+          sourceId: foreignEvent!.sourceId,
+          totalNpr: '10.00',
+        })
+        .returning({ id: journals.id });
+      await tx.insert(journalLines).values([
+        {
+          ...e.scope,
+          journalId: journal!.id,
+          lineNo: 1,
+          glAccountId: accounts[0]!.id,
+          debitNpr: '10.00',
+          creditNpr: '0',
+          currency: 'NPR',
+          amount: '10.00',
+          fxRate: '1',
+          accountingDate: DATE,
+          generation: 2,
+        },
+        {
+          ...e.scope,
+          journalId: journal!.id,
+          lineNo: 2,
+          glAccountId: accounts[1]!.id,
+          debitNpr: '0',
+          creditNpr: '10.00',
+          currency: 'NPR',
+          amount: '10.00',
+          fxRate: '1',
+          accountingDate: DATE,
+          generation: 2,
+        },
+      ]);
+    });
+
+    expect(await sweeper.candidates(e.scope, seed)).toEqual([child]);
   });
 });
