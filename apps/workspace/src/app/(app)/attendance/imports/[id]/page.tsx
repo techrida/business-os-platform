@@ -60,7 +60,8 @@ export default async function AttendanceImportPage(props: {
   const query = await props.searchParams;
   const error = typeof query.error === 'string' ? query.error.slice(0, 300) : undefined;
   const errors = await section('view import errors', () => listAttendanceImportErrors(session, id));
-  const canImport = hasGrant(grants, 'attendance.import');
+  const canImport =
+    hasGrant(grants, 'attendance.import') && hasGrant(grants, 'attendance.raw.read');
 
   return (
     <PeopleHubLayout

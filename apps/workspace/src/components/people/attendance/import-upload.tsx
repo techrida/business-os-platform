@@ -69,8 +69,10 @@ function UploadForm({ devices }: { devices: readonly AttendanceDeviceDto[] }): R
     const target = form.current;
     if (!target || sent.current) return;
     const data = new FormData(target);
-    const deviceId = String(data.get('deviceId') ?? '');
-    const format = String(data.get('format') ?? '');
+    const rawDeviceId = data.get('deviceId');
+    const rawFormat = data.get('format');
+    const deviceId = typeof rawDeviceId === 'string' ? rawDeviceId : '';
+    const format = typeof rawFormat === 'string' ? rawFormat : '';
     // The input holds what the form will post, whether the file was chosen or dropped onto it.
     const file = fileInput.current?.files?.[0] ?? null;
     if (file === null || file.name === '') return;

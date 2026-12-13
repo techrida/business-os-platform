@@ -43,7 +43,8 @@ export default async function AttendanceImportsPage(props: {
     section('view attendance imports', () => listAttendanceImports(session, { limit: 50 })),
     section('view attendance devices', () => listAttendanceDevices(session)),
   ]);
-  const canImport = hasGrant(grants, 'attendance.import');
+  const canImport =
+    hasGrant(grants, 'attendance.import') && hasGrant(grants, 'attendance.raw.read');
 
   return (
     <PeopleHubLayout
@@ -89,9 +90,7 @@ export default async function AttendanceImportsPage(props: {
               {imports.data.map((batch) => (
                 <tr key={batch.id}>
                   <Td>
-                    <Link href={`/attendance/imports/${batch.id}`}>
-                      {batch.fileName ?? 'Push'}
-                    </Link>
+                    <Link href={`/attendance/imports/${batch.id}`}>{batch.fileName ?? 'Push'}</Link>
                   </Td>
                   <Td>{batch.deviceName}</Td>
                   <Td>

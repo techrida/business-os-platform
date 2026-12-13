@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useState } from 'react';
 
 import {
   saveCheckinPolicyAction,
@@ -72,8 +72,12 @@ export function CheckinPolicyCard({
   );
   const kept: Record<string, string> = state.status === 'error' ? (state.fields ?? {}) : {};
 
-  const checked = (name: 'photoRequired' | 'locationRequired', own: boolean): boolean =>
-    kept[name] !== undefined ? kept[name] === 'on' : own;
+  const [photoRequired, setPhotoRequired] = useState(
+    kept.photoRequired !== undefined ? kept.photoRequired === 'on' : value.photoRequired,
+  );
+  const [locationRequired, setLocationRequired] = useState(
+    kept.locationRequired !== undefined ? kept.locationRequired === 'on' : value.locationRequired,
+  );
 
   return (
     <form action={formAction} noValidate>
@@ -87,7 +91,8 @@ export function CheckinPolicyCard({
         <label>
           <Checkbox
             name="photoRequired"
-            defaultChecked={checked('photoRequired', value.photoRequired)}
+            checked={photoRequired}
+            onCheckedChange={setPhotoRequired}
           />{' '}
           Ask for a photo
         </label>
@@ -96,7 +101,8 @@ export function CheckinPolicyCard({
         <label>
           <Checkbox
             name="locationRequired"
-            defaultChecked={checked('locationRequired', value.locationRequired)}
+            checked={locationRequired}
+            onCheckedChange={setLocationRequired}
           />{' '}
           Ask for the location
         </label>
