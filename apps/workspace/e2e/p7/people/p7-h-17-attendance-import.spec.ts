@@ -31,11 +31,9 @@ test('import a device file, commit it and map the unknown device user', async ({
   const deviceName = `E2E device ${serial}`;
   const uid = `9${String(Math.floor(10000 + Math.random() * 90000))}`;
   const file = Buffer.from(
-    [
-      `${uid}\t2026-12-01 09:00:00\t1\t0`,
-      `${uid}\t2026-12-01 18:00:00\t1\t1`,
-      'garbage',
-    ].join('\n'),
+    [`${uid}\t2026-12-01 09:00:00\t1\t0`, `${uid}\t2026-12-01 18:00:00\t1\t1`, 'garbage'].join(
+      '\n',
+    ),
   );
   const hr = await signInAs(browser, app, 'hrhead');
   try {
@@ -114,11 +112,7 @@ test('import a device file, commit it and map the unknown device user', async ({
       await page.getByRole('button', { name: `Map ${uid} on ${deviceName}` }).click();
       const dialog = page.getByRole('dialog', { name: 'Map device user' });
       await dialog.getByRole('combobox', { name: 'Employee', exact: true }).fill('Anita Break');
-      await page
-        .getByRole('option')
-        .filter({ hasText: 'Anita Break' })
-        .first()
-        .click();
+      await page.getByRole('option').filter({ hasText: 'Anita Break' }).first().click();
       await fillDateField(page, 'From', '2026-12-01');
       await dialog.getByRole('button', { name: 'Save' }).click();
       await expect(dialog).toBeHidden();

@@ -76,9 +76,7 @@ beforeEach(() => {
   api.listAttendanceDeviceUsers.mockResolvedValue([]);
   api.listUnmappedDeviceUsers.mockResolvedValue([]);
   employees.listEmployees.mockResolvedValue({
-    items: [
-      { id: EMP, displayName: 'Asha Rai', employeeNo: 'E-1', positionTitle: 'Operator' },
-    ],
+    items: [{ id: EMP, displayName: 'Asha Rai', employeeNo: 'E-1', positionTitle: 'Operator' }],
     total: 1,
   });
   admin.getSetting.mockImplementation((_session: unknown, key: string) =>

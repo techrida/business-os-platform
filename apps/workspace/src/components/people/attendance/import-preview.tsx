@@ -72,7 +72,8 @@ export function ImportPreview(props: ImportPreviewProps): React.JSX.Element {
       {batch.status === 'previewed' && canImport ? (
         <>
           <p>
-            Commit adds the new punches. Duplicates are skipped and invalid lines go to the error queue.
+            Commit adds the new punches. Duplicates are skipped and invalid lines go to the error
+            queue.
           </p>
           <form action={commitImportAction} noValidate>
             <input type="hidden" name="id" defaultValue={batch.id} />
@@ -154,9 +155,7 @@ export function ImportPreview(props: ImportPreviewProps): React.JSX.Element {
         </>
       ) : null}
       {batch.status === 'expired' || batch.status === 'discarded' ? (
-        <p>
-          This preview was {batch.status}. Upload the file again to import it.
-        </p>
+        <p>This preview was {batch.status}. Upload the file again to import it.</p>
       ) : null}
     </div>
   );

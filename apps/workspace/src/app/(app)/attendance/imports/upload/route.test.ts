@@ -64,8 +64,7 @@ async function multipart(
   return new Request(`${ORIGIN}/attendance/imports/upload`, { method: 'POST', body, headers });
 }
 
-const log = (text: string) =>
-  new File([text], 'attlog.dat', { type: 'application/octet-stream' });
+const log = (text: string) => new File([text], 'attlog.dat', { type: 'application/octet-stream' });
 
 beforeEach(() => {
   vi.clearAllMocks();

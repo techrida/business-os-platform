@@ -19,12 +19,8 @@ vi.mock('@/lib/api-attendance-imports', () => api);
 const admin = vi.hoisted(() => ({ putSetting: vi.fn() }));
 vi.mock('@/lib/api-admin', () => admin);
 
-const {
-  createDeviceAction,
-  createMappingAction,
-  saveCheckinPolicyAction,
-  saveConsentTextAction,
-} = await import('./actions');
+const { createDeviceAction, createMappingAction, saveCheckinPolicyAction, saveConsentTextAction } =
+  await import('./actions');
 const { DEVICE_SERIAL_TAKEN, MAPPING_OVERLAP } =
   await import('@/components/people/labels/attendance');
 const { IDLE } = await import('../../action-state');
@@ -88,12 +84,7 @@ describe('attendance settings actions', () => {
     expect(mapping.fieldErrors?.effectiveFrom).toBe(MAPPING_OVERLAP);
 
     const consent = await saveConsentTextAction(IDLE, form({ text: '', expectedVersion: '3' }));
-    expect(admin.putSetting).toHaveBeenCalledWith(
-      session,
-      'people.attendance.consent_text',
-      '',
-      3,
-    );
+    expect(admin.putSetting).toHaveBeenCalledWith(session, 'people.attendance.consent_text', '', 3);
     expect(consent).toEqual({ status: 'ok', message: 'Web check-in is off.' });
 
     const policy = await saveCheckinPolicyAction(

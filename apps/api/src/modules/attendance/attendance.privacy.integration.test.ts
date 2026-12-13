@@ -109,10 +109,8 @@ function callerFor(w: AttendancePrivacyWorld, principal: Principal): AttendanceC
 
 /** The permission both raw-read list routes declare; a drifting @Can changes every outcome below. */
 function rawReadPermission(): Permission {
-  const fromImports = Reflect.getMetadata(
-    CAN_KEY,
-    AttendanceImportsController.prototype.list,
-  ) as Permission | undefined;
+  const fromImports = Reflect.getMetadata(CAN_KEY, AttendanceImportsController.prototype.list) as
+    Permission | undefined;
   const fromDevices = Reflect.getMetadata(
     CAN_KEY,
     AttendanceDevicesController.prototype.listDevices,

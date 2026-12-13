@@ -56,7 +56,13 @@ async function buildBatch(ctx: CrossTenantContext, deviceId: string): Promise<st
       `INSERT INTO app.attendance_import_batches (tenant_id, organization_id, device_id, file_name, format,
          rows_total, imported_by)
        VALUES ($1, $2, $3, $4, 'zk_attlog', 1, $5) RETURNING id`,
-      [scope.tenantId, scope.organizationId, deviceId, `cross-tenant-${randomUUID()}.dat`, ctx.userA],
+      [
+        scope.tenantId,
+        scope.organizationId,
+        deviceId,
+        `cross-tenant-${randomUUID()}.dat`,
+        ctx.userA,
+      ],
     );
     return rows[0]?.id;
   });
