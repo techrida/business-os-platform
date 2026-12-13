@@ -91,6 +91,16 @@ vi.mock('./_components/order-actions', async (importOriginal) => {
         <real.IssueDialog {...props} />
       </span>
     ),
+    // The amend dialog only shows its fields once opened, so its trigger carries the progress it was given.
+    AmendDialog: (props: Parameters<typeof real.AmendDialog>[0]) => (
+      <span
+        data-amend-progress={props.lines
+          .map((l) => `${l.id}:${l.received ?? 'null'}:${l.pending ?? 'null'}`)
+          .join('|')}
+      >
+        <real.AmendDialog {...props} />
+      </span>
+    ),
   };
 });
 vi.mock('@/components/ui/file-preview-dialog', async (importOriginal) => {
@@ -363,6 +373,22 @@ describe('the purchase order page', () => {
     api.listPoVersions.mockResolvedValue([version(1)]);
     expect(await detail()).not.toContain('Approval history');
     expect(kernel.getApprovalRequest).not.toHaveBeenCalled();
+  });
+
+  it('shows the item code of a linked line', async () => {
+    const ITEM = '66666666-6666-4666-8666-666666666666';
+    api.getPurchaseOrder.mockResolvedValue(
+      order({ lines: [{ ...line, itemId: ITEM, itemCode: 'CAB-01' }] }),
+    );
+    expect(await detail()).toContain('Item CAB-01');
+  });
+
+  it('gives the amend dialog the confirmed and waiting receipt progress of each line', async () => {
+    api.getPurchaseOrder.mockResolvedValue(order());
+    expect(await detail()).toContain(`data-amend-progress="${LINE}:4.0000:1.0000"`);
+    // Unreadable progress reaches the dialog as unknown, never as zero.
+    api.getPoProgress.mockRejectedValue(apiError(500));
+    expect(await detail()).toContain(`data-amend-progress="${LINE}:null:null"`);
   });
 
   it('shows the version total from the server, progress per line and a PDF link per version', async () => {
