@@ -14,6 +14,7 @@ import {
   fiscalPeriods,
   fiscalYears,
   glBooks,
+  openItemAllocations,
   postingEvents,
 } from '@bos/db';
 import { BadRequestException } from '@nestjs/common';
@@ -78,6 +79,7 @@ function receivable(
     amountNpr: amount,
     fxRate: '1',
     documentDate: '2026-11-09',
+    accountingDate: '2026-11-09',
     ...over,
   };
 }
@@ -132,7 +134,8 @@ describe('openItem', () => {
     const input = receivable(w.customer, 'debit', '100');
     const first = await inTx(w, (tx) => ledger.openItem(tx, w.scope, actor, input));
     const replay = await inTx(w, (tx) =>
-      ledger.openItem(tx, w.scope, actor, { ...input, amount: '100.00' }),
+      ledger.openItem(tx, w.scope, actor, { ...input, amount: '100.00', accountingDate: '2026-04-01',
+      }),
     );
     expect(first.created).toBe(true);
     expect(replay.created).toBe(false);
@@ -148,14 +151,16 @@ describe('openItem', () => {
     expect(
       await codeOf(
         inTx(w, (tx) =>
-          ledger.openItem(tx, w.scope, actor, { ...input, amount: '99.99', amountNpr: '99.99' }),
+          ledger.openItem(tx, w.scope, actor, { ...input, amount: '99.99', amountNpr: '99.99', accountingDate: '2026-04-01',
+          }),
         ),
       ),
     ).toBe('OPEN_ITEM_CONFLICT');
     expect(
       await codeOf(
         inTx(w, (tx) =>
-          ledger.openItem(tx, w.scope, actor, { ...input, partyId: w.otherCustomer }),
+          ledger.openItem(tx, w.scope, actor, { ...input, partyId: w.otherCustomer, accountingDate: '2026-04-01',
+          }),
         ),
       ),
     ).toBe('OPEN_ITEM_CONFLICT');
@@ -168,6 +173,7 @@ describe('openItem', () => {
         ...receivable(w.vendor, 'credit', '50.00'),
         side: 'payable',
         sourceType: 'vendor_bill',
+      accountingDate: '2026-04-01',
       }),
     );
     expect(item.vendorPartyId).toBe(w.vendor);
@@ -185,6 +191,7 @@ describe('recordEvent', () => {
         sourceId,
         event: 'invoice_issued',
         payload: { total: '100.00' },
+        accountingDate: '2026-11-09',
       }),
     );
     const replay = await inTx(w, (tx) =>
@@ -193,12 +200,14 @@ describe('recordEvent', () => {
         sourceId,
         event: 'invoice_issued',
         payload: { total: '999.00' },
+        accountingDate: '2026-11-09',
       }),
     );
     expect(first.created).toBe(true);
     expect(replay.created).toBe(false);
     expect(replay.event.id).toBe(first.event.id);
     expect(replay.event.payload).toEqual({ total: '100.00' });
+    expect(replay.accountingDate).toBe('2026-11-09');
   });
 });
 
@@ -213,6 +222,7 @@ describe('allocate and reverseAllocation', () => {
         debitItemId: debit,
         creditItemId: credit,
         amount: '40',
+        accountingDate: '2026-11-09',
       }),
     );
     expect(allocation.amount).toBe('40.00');
@@ -223,6 +233,7 @@ describe('allocate and reverseAllocation', () => {
       ledger.reverseAllocation(tx, w.scope, actor, {
         allocationId: allocation.id,
         reason: 'wrong invoice',
+        accountingDate: '2026-11-09',
       }),
     );
     expect(reversal.created).toBe(true);
@@ -235,6 +246,7 @@ describe('allocate and reverseAllocation', () => {
       ledger.reverseAllocation(tx, w.scope, actor, {
         allocationId: allocation.id,
         reason: 'again',
+        accountingDate: '2026-11-09',
       }),
     );
     expect(replay.created).toBe(false);
@@ -268,6 +280,7 @@ describe('allocate and reverseAllocation', () => {
         debitItemId: debit,
         creditItemId: credit,
         amount: '10',
+        accountingDate: '2026-11-09',
       }),
     );
     expect(
@@ -276,12 +289,17 @@ describe('allocate and reverseAllocation', () => {
           ledger.reverseAllocation(tx, w.scope, actor, {
             allocationId: allocation.id,
             reason: ' ',
+            accountingDate: '2026-11-09',
           }),
         ),
       ),
     ).toBe('REASON_REQUIRED');
     const { allocation: reversal } = await inTx(w, (tx) =>
-      ledger.reverseAllocation(tx, w.scope, actor, { allocationId: allocation.id, reason: 'oops' }),
+      ledger.reverseAllocation(tx, w.scope, actor, {
+        allocationId: allocation.id,
+        reason: 'oops',
+        accountingDate: '2026-11-09',
+      }),
     );
     expect(
       await codeOf(
@@ -289,6 +307,7 @@ describe('allocate and reverseAllocation', () => {
           ledger.reverseAllocation(tx, w.scope, actor, {
             allocationId: reversal.id,
             reason: 'undo',
+            accountingDate: '2026-11-09',
           }),
         ),
       ),
@@ -301,7 +320,8 @@ describe('allocate and reverseAllocation', () => {
     const credit = await open(w, receivable(w.customer, 'credit', '150.00'));
     const allocate = (amount: string) =>
       inTx(w, (tx) =>
-        ledger.allocate(tx, w.scope, actor, { debitItemId: debit, creditItemId: credit, amount }),
+        ledger.allocate(tx, w.scope, actor, { debitItemId: debit, creditItemId: credit, amount, accountingDate: '2026-04-01',
+        }),
       );
     expect(await codeOf(allocate('100.01'))).toBe('OVER_ALLOCATION');
     expect(await codeOf(allocate('0'))).toBe('INVALID_AMOUNT');
@@ -334,7 +354,8 @@ describe('allocate and reverseAllocation', () => {
       expect(
         await codeOf(
           inTx(w, (tx) =>
-            ledger.allocate(tx, w.scope, actor, { debitItemId: debit, creditItemId, amount: '1' }),
+            ledger.allocate(tx, w.scope, actor, { debitItemId: debit, creditItemId, amount: '1', accountingDate: '2026-04-01',
+            }),
           ),
         ),
       ).toBe('MISMATCHED_ITEMS');
@@ -357,6 +378,7 @@ describe('allocate and reverseAllocation', () => {
               debitItemId: debit,
               creditItemId,
               amount: '30.00',
+            accountingDate: '2026-04-01',
             }),
           ),
         ),
@@ -515,11 +537,169 @@ describe('recordPosting', () => {
         sourceType: 'tax_invoice',
         sourceId: randomUUID(),
         event: 'invoice_issued',
+        accountingDate: '2026-04-01',
       }),
     );
     expect(result.created).toBe(true);
     expect(result.event.schemaVersion).toBe(1);
-    expect(result.event.accountingDate).toBeNull();
+    expect(result.event.accountingDate).toBe('2026-04-01');
+  });
+
+  it('recordEvent stores the accounting date and returns it', async () => {
+    const w = await newWorld();
+    const result = await inTx(w, (tx) =>
+      ledger.recordEvent(tx, w.scope, actor, {
+        sourceType: 'tax_invoice',
+        sourceId: randomUUID(),
+        event: 'invoice_issued',
+        accountingDate: '2026-04-02',
+      }),
+    );
+    expect(result.created).toBe(true);
+    expect(result.accountingDate).toBe('2026-04-02');
+    expect(result.event.schemaVersion).toBe(1);
+    expect(result.event.accountingDate).toBe('2026-04-02');
+  });
+
+  it('a replayed recordEvent returns the stored date without checking the period again', async () => {
+    const w = await newWorld();
+    const sourceId = randomUUID();
+    const first = await inTx(w, (tx) =>
+      ledger.recordEvent(tx, w.scope, actor, {
+        sourceType: 'tax_invoice',
+        sourceId,
+        event: 'invoice_issued',
+        accountingDate: '2026-07-20',
+      }),
+    );
+    expect(first.created).toBe(true);
+    await periods(w, ['hard_closed', 'hard_closed']);
+    await policy(w, 'refuse');
+
+    const replay = await inTx(w, (tx) =>
+      ledger.recordEvent(tx, w.scope, actor, {
+        sourceType: 'tax_invoice',
+        sourceId,
+        event: 'invoice_issued',
+        accountingDate: '2026-07-20',
+      }),
+    );
+    expect(replay.created).toBe(false);
+    expect(replay.event.id).toBe(first.event.id);
+    expect(replay.accountingDate).toBe('2026-07-20');
+  });
+
+  it('replays openItem and reverseAllocation in a closed period while refusing new allocations and reversals', async () => {
+    const w = await newWorld();
+    const { userId } = await periods(w, ['open', 'open']);
+    await policy(w, 'refuse');
+    const debitInput = receivable(w.customer, 'debit', '100.00', {
+      documentDate: '2026-07-20',
+      accountingDate: '2026-07-20',
+    });
+    const debit = await open(w, debitInput);
+    const credit = await open(w, receivable(w.customer, 'credit', '100.00', {
+      documentDate: '2026-07-20',
+      accountingDate: '2026-07-20',
+    }));
+    const credit2 = await open(w, receivable(w.customer, 'credit', '50.00', {
+      documentDate: '2026-07-20',
+      accountingDate: '2026-07-20',
+    }));
+    const alloc1 = await inTx(w, (tx) =>
+      ledger.allocate(tx, w.scope, actor, {
+        debitItemId: debit,
+        creditItemId: credit,
+        amount: '40.00',
+        accountingDate: '2026-07-20',
+      }),
+    );
+    const alloc2 = await inTx(w, (tx) =>
+      ledger.allocate(tx, w.scope, actor, {
+        debitItemId: debit,
+        creditItemId: credit2,
+        amount: '10.00',
+        accountingDate: '2026-07-20',
+      }),
+    );
+    const rev1 = await inTx(w, (tx) =>
+      ledger.reverseAllocation(tx, w.scope, actor, {
+        allocationId: alloc1.id,
+        reason: 'before close',
+        accountingDate: '2026-07-20',
+      }),
+    );
+
+    // Hard close both periods with refuse policy.
+    const closeAt = new Date();
+    await inTx(w, (tx) =>
+      tx
+        .update(fiscalPeriods)
+        .set({
+          status: 'hard_closed',
+          softClosedAt: closeAt,
+          softClosedBy: userId,
+          hardClosedAt: closeAt,
+          hardClosedBy: userId,
+        })
+        .where(eq(fiscalPeriods.tenantId, w.scope.tenantId)),
+    );
+
+    // Matching openItem replay succeeds; mismatched replay still throws OPEN_ITEM_CONFLICT.
+    const replayedOpen = await inTx(w, (tx) => ledger.openItem(tx, w.scope, actor, debitInput));
+    expect(replayedOpen.created).toBe(false);
+    expect(replayedOpen.item.id).toBe(debit);
+    expect(
+      await codeOf(
+        inTx(w, (tx) =>
+          ledger.openItem(tx, w.scope, actor, { ...debitInput, amount: '99.00', amountNpr: '99.00' }),
+        ),
+      ),
+    ).toBe('OPEN_ITEM_CONFLICT');
+
+    // Matching reverseAllocation replay succeeds.
+    const replayedRev = await inTx(w, (tx) =>
+      ledger.reverseAllocation(tx, w.scope, actor, {
+        allocationId: alloc1.id,
+        reason: 'retry after close',
+        accountingDate: '2026-07-20',
+      }),
+    );
+    expect(replayedRev.created).toBe(false);
+    expect(replayedRev.allocation.id).toBe(rev1.allocation.id);
+
+    // New allocate and new reverseAllocation are refused before inserting rows.
+    expect(
+      await codeOf(
+        inTx(w, (tx) =>
+          ledger.allocate(tx, w.scope, actor, {
+            debitItemId: debit,
+            creditItemId: credit2,
+            amount: '20.00',
+            accountingDate: '2026-07-20',
+          }),
+        ),
+      ),
+    ).toBe('PERIOD_CLOSED');
+    expect(
+      await codeOf(
+        inTx(w, (tx) =>
+          ledger.reverseAllocation(tx, w.scope, actor, {
+            allocationId: alloc2.id,
+            reason: 'after close',
+            accountingDate: '2026-07-20',
+          }),
+        ),
+      ),
+    ).toBe('PERIOD_CLOSED');
+
+    const rows = await inTx(w, (tx) =>
+      tx
+        .select()
+        .from(openItemAllocations)
+        .where(eq(openItemAllocations.tenantId, w.scope.tenantId)),
+    );
+    expect(rows).toHaveLength(3);
   });
 });
 
