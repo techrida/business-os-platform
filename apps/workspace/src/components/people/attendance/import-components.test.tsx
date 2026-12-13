@@ -7,7 +7,7 @@ import {
   type AttendanceImportErrorDto,
   type UnmappedDeviceUserDto,
 } from '@bos/contracts';
-import { act } from 'react';
+import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { EmployeeOption } from '@/components/ui/employee-picker';
@@ -40,8 +40,9 @@ const { ImportUpload } = await import('./import-upload');
 const { ImportPreview } = await import('./import-preview');
 const { ImportErrorQueue } = await import('./import-error-queue');
 const { DeviceUserMapping } = await import('./device-user-mapping');
-const { CheckinPolicyCard } = await import('./checkin-settings-cards');
-const { saveCheckinPolicyAction } = await import('@/app/(app)/settings/people/attendance/actions');
+const { CheckinPolicyCard, ConsentTextCard } = await import('./checkin-settings-cards');
+const { saveCheckinPolicyAction, saveConsentTextAction } =
+  await import('@/app/(app)/settings/people/attendance/actions');
 
 let mounted: Awaited<ReturnType<typeof mountForm>>;
 
@@ -378,9 +379,47 @@ describe('DeviceUserMapping', () => {
   });
 });
 
+/** Mounts a card with a local prop state so a test can simulate RSC prop refreshes before/after submit. */
+async function mountRefreshable<P extends object>(
+  Component: (props: P) => React.JSX.Element,
+  initialProps: P,
+) {
+  let updateProps: ((next: P) => void) | undefined;
+  function Harness() {
+    const [props, setProps] = useState(initialProps);
+    updateProps = setProps;
+    return <Component {...props} />;
+  }
+  const view = await mountForm(<Harness />);
+  return {
+    ...view,
+    async rerender(nextProps: P) {
+      await act(() => {
+        updateProps?.(nextProps);
+        return Promise.resolve();
+      });
+    },
+  };
+}
+
+async function fillTextarea(element: Element | null, value: string) {
+  if (!(element instanceof HTMLTextAreaElement)) throw new Error('Missing textarea');
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+    element,
+    value,
+  );
+  await act(() => {
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+    return Promise.resolve();
+  });
+}
+
 describe('CheckinPolicyCard', () => {
-  it('keeps the attempted checkbox values through a refused save and the retry submission', async () => {
+  beforeEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('keeps the attempted checkbox values through a refused save and the retry submission', async () => {
     mounted = await mountForm(
       <CheckinPolicyCard value={{ photoRequired: false, locationRequired: false }} version={1} />,
     );
@@ -404,5 +443,266 @@ describe('CheckinPolicyCard', () => {
       FormData | undefined;
     expect(retry?.get('photoRequired')).toBe('on');
     expect(retry?.get('locationRequired')).toBe('on');
+  });
+
+  it('keeps the loaded version with the checkbox draft across prop refresh and refused retries', async () => {
+    const saveMock = vi.mocked(saveCheckinPolicyAction);
+    saveMock.mockClear();
+    saveMock
+      .mockResolvedValueOnce({
+        status: 'error',
+        message: 'This was changed by someone else. Reload to see the latest.',
+      })
+      .mockResolvedValueOnce({
+        status: 'error',
+        message: 'This was changed by someone else. Reload to see the latest.',
+      });
+
+    const view = await mountRefreshable(CheckinPolicyCard, {
+      value: { photoRequired: true, locationRequired: true },
+      version: 1,
+    });
+    mounted = view;
+
+    const form = view.container.querySelector('form');
+    if (form === null) throw new Error('Missing policy form');
+    expect(new FormData(form).get('expectedVersion')).toBe('1');
+
+    // Simulate B disabling photo at v2 and an unrelated device update refreshing A's props.
+    await view.rerender({
+      value: { photoRequired: false, locationRequired: true },
+      version: 2,
+    });
+
+    const checkboxes = view.container.querySelectorAll('[role="checkbox"]');
+    expect(checkboxes[0]?.getAttribute('aria-checked')).toBe('true');
+    expect(new FormData(form).get('photoRequired')).toBe('on');
+    expect(new FormData(form).get('expectedVersion')).toBe('1');
+
+    // A toggles location and submits: it must still submit expectedVersion 1, not silently overwrite v2.
+    await click(checkboxes[1] ?? null);
+    await submit(view.container);
+
+    expect(saveMock).toHaveBeenCalledTimes(1);
+    const first = saveMock.mock.calls[0]?.[1];
+    expect(first?.get('photoRequired')).toBe('on');
+    expect(first?.get('locationRequired')).toBeNull();
+    expect(first?.get('expectedVersion')).toBe('1');
+    expect(view.container.textContent).toContain(
+      'This was changed by someone else. Reload to see the latest.',
+    );
+
+    // Another unrelated refresh (v3) and retry still keep A's draft and originally loaded v1.
+    await view.rerender({
+      value: { photoRequired: false, locationRequired: false },
+      version: 3,
+    });
+    await submit(view.container);
+
+    expect(saveMock).toHaveBeenCalledTimes(2);
+    const retry = saveMock.mock.calls[1]?.[1];
+    expect(retry?.get('photoRequired')).toBe('on');
+    expect(retry?.get('locationRequired')).toBeNull();
+    expect(retry?.get('expectedVersion')).toBe('1');
+  });
+
+  it('adopts refreshed props after a successful save so a later intentional edit uses the new version', async () => {
+    const saveMock = vi.mocked(saveCheckinPolicyAction);
+    saveMock.mockClear();
+    saveMock
+      .mockResolvedValueOnce({ status: 'ok', message: 'Check-in rules saved.' })
+      .mockResolvedValueOnce({ status: 'ok', message: 'Check-in rules saved.' });
+
+    const view = await mountRefreshable(CheckinPolicyCard, {
+      value: { photoRequired: true, locationRequired: true },
+      version: 1,
+    });
+    mounted = view;
+
+    const checkboxes = () => view.container.querySelectorAll('[role="checkbox"]');
+    await click(checkboxes()[0] ?? null);
+    await submit(view.container);
+
+    expect(saveMock).toHaveBeenCalledTimes(1);
+    expect(saveMock.mock.calls[0]?.[1]?.get('photoRequired')).toBeNull();
+    expect(saveMock.mock.calls[0]?.[1]?.get('locationRequired')).toBe('on');
+    expect(saveMock.mock.calls[0]?.[1]?.get('expectedVersion')).toBe('1');
+
+    // Next.js revalidates the page after success and delivers v2 props.
+    await view.rerender({
+      value: { photoRequired: false, locationRequired: true },
+      version: 2,
+    });
+
+    const form = view.container.querySelector('form');
+    if (form === null) throw new Error('Missing policy form');
+    expect(new FormData(form).get('expectedVersion')).toBe('2');
+    expect(checkboxes()[0]?.getAttribute('aria-checked')).toBe('false');
+    expect(checkboxes()[1]?.getAttribute('aria-checked')).toBe('true');
+
+    // A later intentional edit submits against v2.
+    await click(checkboxes()[1] ?? null);
+    await submit(view.container);
+
+    expect(saveMock).toHaveBeenCalledTimes(2);
+    expect(saveMock.mock.calls[1]?.[1]?.get('photoRequired')).toBeNull();
+    expect(saveMock.mock.calls[1]?.[1]?.get('locationRequired')).toBeNull();
+    expect(saveMock.mock.calls[1]?.[1]?.get('expectedVersion')).toBe('2');
+
+    // Revalidation after the second save delivers v3, and any later unrelated refresh (v4) keeps v3.
+    await view.rerender({
+      value: { photoRequired: false, locationRequired: false },
+      version: 3,
+    });
+    expect(new FormData(form).get('expectedVersion')).toBe('3');
+    await view.rerender({
+      value: { photoRequired: true, locationRequired: true },
+      version: 4,
+    });
+    expect(new FormData(form).get('expectedVersion')).toBe('3');
+    expect(checkboxes()[0]?.getAttribute('aria-checked')).toBe('false');
+  });
+});
+
+describe('ConsentTextCard', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('keeps unsaved consent text and loaded version across prop refresh and refused retries', async () => {
+    const saveMock = vi.mocked(saveConsentTextAction);
+    saveMock.mockReset();
+    saveMock.mockResolvedValue({
+      status: 'error',
+      message: 'This was changed by someone else. Reload to see the latest.',
+    });
+
+    const view = await mountRefreshable(ConsentTextCard, {
+      value: 'Original consent v1',
+      version: 1,
+    });
+    mounted = view;
+
+    const textarea = view.container.querySelector('textarea[name="text"]');
+    const form = view.container.querySelector('form');
+    if (form === null) throw new Error('Missing consent form');
+    await fillTextarea(textarea, 'Unsaved draft from A');
+
+    // B updates consent text to v2 and an unrelated refresh updates A's props.
+    await view.rerender({
+      value: 'Updated by B v2',
+      version: 2,
+    });
+
+    expect((textarea as HTMLTextAreaElement).value).toBe('Unsaved draft from A');
+    expect(new FormData(form).get('expectedVersion')).toBe('1');
+
+    await submit(view.container);
+    expect(saveMock).toHaveBeenCalledTimes(1);
+    expect(saveMock.mock.calls[0]?.[1]?.get('text')).toBe('Unsaved draft from A');
+    expect(saveMock.mock.calls[0]?.[1]?.get('expectedVersion')).toBe('1');
+    expect(view.container.textContent).toContain(
+      'This was changed by someone else. Reload to see the latest.',
+    );
+
+    // Retry still keeps A's unsaved text and v1 even after another prop refresh.
+    await view.rerender({
+      value: 'Updated by B v3',
+      version: 3,
+    });
+    await submit(view.container);
+    expect(saveMock).toHaveBeenCalledTimes(2);
+    expect(saveMock.mock.calls[1]?.[1]?.get('text')).toBe('Unsaved draft from A');
+    expect(saveMock.mock.calls[1]?.[1]?.get('expectedVersion')).toBe('1');
+  });
+
+  it('adopts refreshed consent text and version after success so a later intentional edit uses the new version', async () => {
+    const saveMock = vi.mocked(saveConsentTextAction);
+    saveMock.mockReset();
+    saveMock
+      .mockResolvedValueOnce({
+        status: 'ok',
+        message: 'Consent text saved. People accept it again before their next check-in.',
+      })
+      .mockResolvedValueOnce({
+        status: 'ok',
+        message: 'Consent text saved. People accept it again before their next check-in.',
+      });
+
+    const view = await mountRefreshable(ConsentTextCard, {
+      value: 'Initial v1',
+      version: 1,
+    });
+    mounted = view;
+
+    const textarea = view.container.querySelector('textarea[name="text"]') as HTMLTextAreaElement;
+    const form = view.container.querySelector('form');
+    if (form === null) throw new Error('Missing consent form');
+
+    await fillTextarea(textarea, '  First save  ');
+    await submit(view.container);
+
+    expect(saveMock).toHaveBeenCalledTimes(1);
+    expect(saveMock.mock.calls[0]?.[1]?.get('text')).toBe('  First save  ');
+    expect(saveMock.mock.calls[0]?.[1]?.get('expectedVersion')).toBe('1');
+
+    // Revalidated props bring back the trimmed saved value and v2.
+    await view.rerender({
+      value: 'First save',
+      version: 2,
+    });
+
+    expect(textarea.value).toBe('First save');
+    expect(new FormData(form).get('expectedVersion')).toBe('2');
+
+    await fillTextarea(textarea, 'Second save');
+    await submit(view.container);
+
+    expect(saveMock).toHaveBeenCalledTimes(2);
+    expect(saveMock.mock.calls[1]?.[1]?.get('text')).toBe('Second save');
+    expect(saveMock.mock.calls[1]?.[1]?.get('expectedVersion')).toBe('2');
+
+    // Revalidation after the second save delivers v3, and a later unrelated refresh (v4) keeps v3.
+    await view.rerender({
+      value: 'Second save',
+      version: 3,
+    });
+    expect(new FormData(form).get('expectedVersion')).toBe('3');
+    await view.rerender({
+      value: 'Changed by B v4',
+      version: 4,
+    });
+    expect(textarea.value).toBe('Second save');
+    expect(new FormData(form).get('expectedVersion')).toBe('3');
+  });
+
+  it('does not rebase a successful save onto a later version written by someone else', async () => {
+    const saveMock = vi.mocked(saveConsentTextAction);
+    saveMock.mockReset();
+    saveMock.mockResolvedValue({ status: 'ok', message: 'Consent text saved.' });
+
+    const view = await mountRefreshable(ConsentTextCard, {
+      value: 'Initial v1',
+      version: 1,
+    });
+    mounted = view;
+
+    const form = view.container.querySelector('form');
+    if (form === null) throw new Error('Missing consent form');
+    await fillTextarea(view.container.querySelector('textarea[name="text"]'), 'A saved at v2');
+    await submit(view.container);
+
+    // A's action succeeded at v2, then B wrote v3 before A received the refreshed props.
+    await view.rerender({ value: 'B saved at v3', version: 3 });
+
+    const textarea = view.container.querySelector('textarea[name="text"]');
+    expect(textarea).toBeInstanceOf(HTMLTextAreaElement);
+    expect((textarea as HTMLTextAreaElement).value).toBe('A saved at v2');
+    expect(new FormData(form).get('expectedVersion')).toBe('1');
+
+    await submit(view.container);
+    expect(saveMock).toHaveBeenCalledTimes(2);
+    expect(saveMock.mock.calls[1]?.[1]?.get('text')).toBe('A saved at v2');
+    expect(saveMock.mock.calls[1]?.[1]?.get('expectedVersion')).toBe('1');
   });
 });

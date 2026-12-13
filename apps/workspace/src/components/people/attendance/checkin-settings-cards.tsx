@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useState } from 'react';
+import { useActionState, useRef, useState } from 'react';
 
 import {
   saveCheckinPolicyAction,
@@ -18,6 +18,80 @@ import admin from './attendance-admin.module.css';
 const RETENTION_NOTE =
   'A photo or location is only collected once its retention period is set in Settings > People > Retention.';
 
+interface VersionedDraft<T> {
+  value: T;
+  expectedVersion: number | null;
+}
+
+interface TrackedActionState {
+  state: ActionState;
+  savedVersion: number | null | undefined;
+  okSeq: number;
+  submittedRevision: number;
+}
+
+/**
+ * Pairs a controlled card draft with the setting version it was loaded against so unrelated prop
+ * refreshes and failed retries never submit an old draft with a newer version, while a successful
+ * save adopts the revalidated value and version for later edits.
+ */
+function useVersionedForm<T>(
+  value: T,
+  version: number | null,
+  action: (previous: ActionState, formData: FormData) => Promise<ActionState>,
+) {
+  const [draft, setDraft] = useState<VersionedDraft<T>>(() => ({
+    value,
+    expectedVersion: version,
+  }));
+  const [lastSyncedOkSeq, setLastSyncedOkSeq] = useState(0);
+  const revision = useRef(0);
+
+  const [tracked, formAction, pending] = useActionState(
+    async (previous: TrackedActionState, formData: FormData): Promise<TrackedActionState> => {
+      const rawVersion = formData.get('expectedVersion');
+      const submittedVersion =
+        typeof rawVersion === 'string' && rawVersion !== '' ? Number(rawVersion) : null;
+      const submittedRevision = revision.current;
+      const next = await action(previous.state, formData);
+      return next.status === 'ok'
+        ? {
+            state: next,
+            savedVersion: (submittedVersion ?? 0) + 1,
+            okSeq: previous.okSeq + 1,
+            submittedRevision,
+          }
+        : { state: next, savedVersion: undefined, okSeq: previous.okSeq, submittedRevision };
+    },
+    { state: IDLE, savedVersion: undefined, okSeq: 0, submittedRevision: 0 },
+  );
+
+  if (tracked.okSeq > lastSyncedOkSeq && version === tracked.savedVersion) {
+    setLastSyncedOkSeq(tracked.okSeq);
+    setDraft((prev) => ({
+      value: revision.current === tracked.submittedRevision ? value : prev.value,
+      expectedVersion: version,
+    }));
+  }
+
+  const updateDraft = (updater: (prev: T) => T) => {
+    revision.current += 1;
+    setDraft((prev) => ({
+      value: updater(prev.value),
+      expectedVersion: prev.expectedVersion,
+    }));
+  };
+
+  return {
+    draftValue: draft.value,
+    expectedVersion: draft.expectedVersion,
+    updateDraft,
+    state: tracked.state,
+    formAction,
+    pending,
+  };
+}
+
 export function ConsentTextCard({
   value,
   version,
@@ -25,15 +99,15 @@ export function ConsentTextCard({
   value: string;
   version: number | null;
 }): React.JSX.Element {
-  const [state, formAction, pending] = useActionState<ActionState, FormData>(
+  const { draftValue, expectedVersion, updateDraft, state, formAction, pending } = useVersionedForm(
+    value,
+    version,
     saveConsentTextAction,
-    IDLE,
   );
-  const kept: Record<string, string> = state.status === 'error' ? (state.fields ?? {}) : {};
 
   return (
     <form action={formAction} noValidate>
-      <input type="hidden" name="expectedVersion" value={kept.expectedVersion ?? version ?? ''} />
+      <input type="hidden" name="expectedVersion" value={expectedVersion ?? ''} />
       <Field
         label="Consent text"
         hint="Shown to each person before their first web check-in. Leave empty to keep web check-in off. A change asks everyone to agree again."
@@ -44,7 +118,11 @@ export function ConsentTextCard({
             name="text"
             rows={8}
             maxLength={10000}
-            defaultValue={kept.text ?? value}
+            value={draftValue}
+            onChange={(event) => {
+              const next = event.target.value;
+              updateDraft(() => next);
+            }}
           />
         )}
       </Field>
@@ -66,22 +144,15 @@ export function CheckinPolicyCard({
   value: { photoRequired: boolean; locationRequired: boolean };
   version: number | null;
 }): React.JSX.Element {
-  const [state, formAction, pending] = useActionState<ActionState, FormData>(
+  const { draftValue, expectedVersion, updateDraft, state, formAction, pending } = useVersionedForm(
+    value,
+    version,
     saveCheckinPolicyAction,
-    IDLE,
-  );
-  const kept: Record<string, string> = state.status === 'error' ? (state.fields ?? {}) : {};
-
-  const [photoRequired, setPhotoRequired] = useState(
-    kept.photoRequired !== undefined ? kept.photoRequired === 'on' : value.photoRequired,
-  );
-  const [locationRequired, setLocationRequired] = useState(
-    kept.locationRequired !== undefined ? kept.locationRequired === 'on' : value.locationRequired,
   );
 
   return (
     <form action={formAction} noValidate>
-      <input type="hidden" name="expectedVersion" value={kept.expectedVersion ?? version ?? ''} />
+      <input type="hidden" name="expectedVersion" value={expectedVersion ?? ''} />
       {version === null ? (
         <p>
           <Badge tone="warning">Default, please confirm</Badge>
@@ -91,8 +162,10 @@ export function CheckinPolicyCard({
         <label>
           <Checkbox
             name="photoRequired"
-            checked={photoRequired}
-            onCheckedChange={setPhotoRequired}
+            checked={draftValue.photoRequired}
+            onCheckedChange={(checked) =>
+              updateDraft((prev) => ({ ...prev, photoRequired: checked }))
+            }
           />{' '}
           Ask for a photo
         </label>
@@ -101,8 +174,10 @@ export function CheckinPolicyCard({
         <label>
           <Checkbox
             name="locationRequired"
-            checked={locationRequired}
-            onCheckedChange={setLocationRequired}
+            checked={draftValue.locationRequired}
+            onCheckedChange={(checked) =>
+              updateDraft((prev) => ({ ...prev, locationRequired: checked }))
+            }
           />{' '}
           Ask for the location
         </label>
