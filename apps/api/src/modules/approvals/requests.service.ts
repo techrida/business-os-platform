@@ -113,6 +113,7 @@ export interface ApprovalSubject {
     tx: DbTransaction,
     documentId: string,
     outcome: 'approved' | 'returned' | 'rejected',
+    decision: { requestId: string; snapshot: unknown },
   ): Promise<void>;
   /**
    * Optional: a non-final step was approved, so the request goes on to its next step. Runs in the deciding
@@ -1105,7 +1106,10 @@ export class ApprovalsService {
           dedupeKey: `approval:${requestId}:decided`,
         });
         // 7. Tell the document. Same transaction: if it fails, the decision rolls back too.
-        await this.subjectOf(request.documentType).onDecided(tx, request.documentId, outcome);
+        await this.subjectOf(request.documentType).onDecided(tx, request.documentId, outcome, {
+          requestId: request.id,
+          snapshot: request.snapshot,
+        });
         // 7b. Tell outside systems (domain event). Same transaction: it commits or rolls back with the decision.
         await this.events.publish(tx, {
           type: 'approval.decided',
