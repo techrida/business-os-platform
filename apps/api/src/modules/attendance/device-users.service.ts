@@ -16,7 +16,7 @@ import {
   scoped,
 } from '@bos/db';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, eq, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, or, sql, type SQL } from 'drizzle-orm';
 
 import { DB, type Db } from '../../platform/db/db.module';
 import { updateVersioned } from '../../platform/db/idempotency';
@@ -26,7 +26,9 @@ import { displayNameOf } from '../employees/employees.rules';
 import { EmployeesService } from '../employees/employees.service';
 import { AttendanceCaller } from './attendance.caller';
 import { dbError } from './devices.service';
-import { punchDays } from './imports.rules';
+
+const REQUEUE_PAGE_SIZE = 500;
+const REQUEUE_CHUNK_SIZE = 1000;
 
 interface MappingRow {
   mapping: typeof attendanceDeviceUsers.$inferSelect;
@@ -184,7 +186,7 @@ export class AttendanceDeviceUsersService {
         if (row === undefined) throw new Error('no mapping was written');
         inserted = row;
       } catch (error) {
-        throw dbError(error);
+        return dbError(error);
       }
 
       await this.requeue(tx, scope, inserted, null);
@@ -217,7 +219,7 @@ export class AttendanceDeviceUsersService {
       try {
         after = await updateVersioned(tx, attendanceDeviceUsers, id, body.expectedVersion, set);
       } catch (error) {
-        throw dbError(error);
+        return dbError(error);
       }
 
       await this.requeue(tx, scope, after, before);
@@ -267,11 +269,7 @@ export class AttendanceDeviceUsersService {
     return toDeviceUserDto(row);
   }
 
-  /**
-   * Queues the punch days of this device user id that the old and new mappings may cover: the union of both
-   * effective ranges, Kathmandu days, at most 5000 punches. The old employee is queued too when the mapping moved
-   * to another employee, so neither day calculation keeps a stale answer.
-   */
+  /** Requeues the old and new effective owners for every affected raw device/day pair. */
   private async requeue(
     tx: DbTransaction,
     scope: TxScope,
@@ -289,29 +287,86 @@ export class AttendanceDeviceUsersService {
     }
 
     const day = sql`(${rawAttendanceLogs.punchedAt} AT TIME ZONE 'Asia/Kathmandu')::date`;
-    const inRange =
-      to === null
-        ? sql`${day} >= ${from}::date`
-        : sql`${day} BETWEEN ${from}::date AND ${to}::date`;
-    const conditions: SQL[] = [eq(rawAttendanceLogs.deviceUserId, after.deviceUserId), inRange];
-    if (after.deviceId !== null) {
-      conditions.push(eq(rawAttendanceLogs.deviceId, after.deviceId));
-    }
+    const range: SQL[] = [sql`${day} >= ${from}::date`];
+    if (to !== null) range.push(sql`${day} <= ${to}::date`);
+    const conditions: SQL[] = [eq(rawAttendanceLogs.deviceUserId, after.deviceUserId), ...range];
+    if (after.deviceId !== null) conditions.push(eq(rawAttendanceLogs.deviceId, after.deviceId));
 
-    const punches = await tx
-      .select({ punchedAt: rawAttendanceLogs.punchedAt })
-      .from(rawAttendanceLogs)
-      .where(scoped(scope).where(rawAttendanceLogs, and(...conditions)))
-      .limit(5000);
+    const currentMappings = await tx
+      .select()
+      .from(attendanceDeviceUsers)
+      .where(
+        scoped(scope).where(
+          attendanceDeviceUsers,
+          and(
+            eq(attendanceDeviceUsers.deviceUserId, after.deviceUserId),
+            after.deviceId === null
+              ? sql`TRUE`
+              : or(
+                  eq(attendanceDeviceUsers.deviceId, after.deviceId),
+                  sql`${attendanceDeviceUsers.deviceId} IS NULL`,
+                ),
+          ),
+        ),
+      );
+    const oldMappings = currentMappings.filter((mapping) => mapping.id !== after.id);
+    if (before !== null) oldMappings.push(before);
 
-    const days = punchDays(punches.map((punch) => punch.punchedAt));
-    const rows: { employeeId: string; workDate: string }[] = [];
-    for (const workDate of days) {
-      rows.push({ employeeId: after.employeeId, workDate });
-      if (before !== null && before.employeeId !== after.employeeId) {
-        rows.push({ employeeId: before.employeeId, workDate });
+    let cursor: { day: string; deviceId: string } | undefined;
+    while (true) {
+      const pageConditions = [...conditions];
+      if (cursor !== undefined) {
+        pageConditions.push(sql`(
+          ${day} > ${cursor.day}::date OR
+          (${day} = ${cursor.day}::date AND ${rawAttendanceLogs.deviceId} > ${cursor.deviceId}::uuid)
+        )`);
       }
+      const pairs = await tx
+        .select({
+          deviceId: rawAttendanceLogs.deviceId,
+          workDate: sql<string>`${day}::text`,
+        })
+        .from(rawAttendanceLogs)
+        .where(scoped(scope).where(rawAttendanceLogs, and(...pageConditions)))
+        .groupBy(rawAttendanceLogs.deviceId, day)
+        .orderBy(asc(day), asc(rawAttendanceLogs.deviceId))
+        .limit(REQUEUE_PAGE_SIZE);
+      if (pairs.length === 0) break;
+
+      const queued = new Map<string, { employeeId: string; workDate: string }>();
+      for (const pair of pairs) {
+        const next = effectiveOwner(currentMappings, pair.deviceId, pair.workDate);
+        const previous = effectiveOwner(oldMappings, pair.deviceId, pair.workDate);
+        for (const employeeId of new Set([previous, next])) {
+          if (employeeId !== undefined) {
+            queued.set(`${employeeId}|${pair.workDate}`, { employeeId, workDate: pair.workDate });
+          }
+        }
+      }
+      const rows = [...queued.values()];
+      for (let offset = 0; offset < rows.length; offset += REQUEUE_CHUNK_SIZE) {
+        await enqueueAttendanceRecalc(
+          tx,
+          scope,
+          rows.slice(offset, offset + REQUEUE_CHUNK_SIZE),
+          'mapping',
+        );
+      }
+      const last = pairs[pairs.length - 1]!;
+      cursor = { day: last.workDate, deviceId: last.deviceId };
     }
-    await enqueueAttendanceRecalc(tx, scope, rows, 'mapping');
   }
+}
+
+function effectiveOwner(
+  mappings: readonly (typeof attendanceDeviceUsers.$inferSelect)[],
+  deviceId: string,
+  day: string,
+): string | undefined {
+  const inForce = (mapping: typeof attendanceDeviceUsers.$inferSelect) =>
+    mapping.effectiveFrom <= day && (mapping.effectiveTo === null || mapping.effectiveTo >= day);
+  return (
+    mappings.find((mapping) => mapping.deviceId === deviceId && inForce(mapping))?.employeeId ??
+    mappings.find((mapping) => mapping.deviceId === null && inForce(mapping))?.employeeId
+  );
 }
