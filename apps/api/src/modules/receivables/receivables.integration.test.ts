@@ -28,8 +28,12 @@ import {
   createTenantWithEntity,
   documents,
   documentVersions,
+  fiscalPeriods,
+  fiscalYears,
+  glBooks,
 } from '@bos/db';
-import { sql } from 'drizzle-orm';
+import { bsPeriodsOf, bsYearRange, fiscalYearOf } from '@bos/locale';
+import { and, eq, gte, lte, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { z } from 'zod';
@@ -45,7 +49,7 @@ import { NumberingService } from '../../platform/settings/numbering.service';
 import type { SettingsService } from '../../platform/settings/settings.service';
 import type { CurrencyEnabledService } from '../../platform/settings/currency-enabled';
 import { InvoiceDraftingService } from '../invoices/invoice-drafting.service';
-import type { InvoiceCaller } from '../invoices/invoice-support';
+import { kathmanduDay, type InvoiceCaller } from '../invoices/invoice-support';
 import { LedgerService } from '../ledger/ledger.service';
 import { PAYMENT_INTAKE_OWNER_TYPE } from '../payments/payment-owner.policy';
 import { PaymentsService } from '../payments/payments.service';
@@ -724,5 +728,64 @@ describe("the invoice list carries each row's paid state (U15b-Q2)", () => {
       settlement: 'partly_paid',
       openAmount: '400.00',
     });
+  });
+});
+
+describe('closed period (P7 F05)', () => {
+  it("allocate and reverse allocation are refused while today's month is closed", async () => {
+    const w = await newWorld();
+    const invoice = await issuedInvoice(w.scope, w.customer, '1000.00');
+    const advance = await verified(w, '600.00');
+    const [allocated] = await allocate(w, advance, [{ invoiceId: invoice, amount: '200.00' }]);
+
+    const now = new Date();
+    const today = kathmanduDay(now);
+    const fy = fiscalYearOf(now);
+    const range = bsYearRange(fy);
+    const months = bsPeriodsOf(fy);
+    await withTx(db, w.scope, system, async (tx) => {
+      await tx.insert(glBooks).values({ ...w.scope, lateDatePolicy: 'refuse' });
+      const [year] = await tx
+        .insert(fiscalYears)
+        .values({ ...w.scope, label: fy, startDate: range.start, endDate: range.end })
+        .returning({ id: fiscalYears.id });
+      const closedAt = new Date();
+      await tx.insert(fiscalPeriods).values(
+        months.map((m) => ({
+          ...w.scope,
+          fiscalYearId: year!.id,
+          periodNo: m.periodNo,
+          bsYear: m.bsYear,
+          bsMonth: m.bsMonth,
+          name: m.name,
+          startDate: m.start,
+          endDate: m.end,
+          ...(m.start <= today && today <= m.end
+            ? {
+                status: 'hard_closed' as const,
+                softClosedAt: closedAt,
+                softClosedBy: w.verifier.id,
+                hardClosedAt: closedAt,
+                hardClosedBy: w.verifier.id,
+              }
+            : { status: 'open' as const }),
+        })),
+      );
+    });
+
+    await expect(
+      allocate(w, advance, [{ invoiceId: invoice, amount: '100.00' }]),
+    ).rejects.toMatchObject({ status: 409, response: { code: 'PERIOD_CLOSED' } });
+
+    await expect(
+      allocations.reverse(
+        w.scope,
+        w.verifier,
+        advance,
+        allocated!.id,
+        { reason: 'After close' },
+        randomUUID(),
+      ),
+    ).rejects.toMatchObject({ status: 409, response: { code: 'PERIOD_CLOSED' } });
   });
 });
