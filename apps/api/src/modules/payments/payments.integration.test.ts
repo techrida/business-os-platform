@@ -23,10 +23,14 @@ import {
   createTenantWithEntity,
   documents,
   documentVersions,
+  fiscalPeriods,
+  fiscalYears,
   fxRates,
+  glBooks,
   openItems,
   postingEvents,
 } from '@bos/db';
+import { bsPeriodsOf, bsYearRange } from '@bos/locale';
 import { and, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
@@ -743,5 +747,83 @@ describe('one legal entity at a time', () => {
     const summary = await service.summary(w.scope);
     expect(summary.total).toBe(1);
     expect(summary.byStatus.submitted).toBe(1);
+  });
+});
+
+describe('closed period (P7 F05)', () => {
+  async function closeMonth(w: World, date: string) {
+    const range = bsYearRange('2083/84');
+    const months = bsPeriodsOf('2083/84');
+    await withTx(db, w.scope, system, async (tx) => {
+      await tx
+        .insert(glBooks)
+        .values({ ...w.scope, lateDatePolicy: 'refuse' })
+        .onConflictDoUpdate({
+          target: [glBooks.tenantId, glBooks.organizationId],
+          set: { lateDatePolicy: 'refuse' },
+        });
+      const [year] = await tx
+        .insert(fiscalYears)
+        .values({ ...w.scope, label: '2083/84', startDate: range.start, endDate: range.end })
+        .returning({ id: fiscalYears.id });
+      const closedAt = new Date();
+      await tx.insert(fiscalPeriods).values(
+        months.map((m) => ({
+          ...w.scope,
+          fiscalYearId: year!.id,
+          periodNo: m.periodNo,
+          bsYear: m.bsYear,
+          bsMonth: m.bsMonth,
+          name: m.name,
+          startDate: m.start,
+          endDate: m.end,
+          ...(m.start <= date && date <= m.end
+            ? {
+                status: 'hard_closed' as const,
+                softClosedAt: closedAt,
+                softClosedBy: w.verifier.id,
+                hardClosedAt: closedAt,
+                hardClosedBy: w.verifier.id,
+              }
+            : { status: 'open' as const }),
+        })),
+      );
+    });
+  }
+
+  it('verify is refused when the received date is in a closed month', async () => {
+    const w = await newWorld();
+    const p = await submit(w, { receivedOn: '2026-11-08' });
+    await closeMonth(w, '2026-11-08');
+
+    await expect(
+      service.verify(w.scope, w.verifier, p.id, { expectedVersion: p.version }, randomUUID()),
+    ).rejects.toMatchObject({ status: 409, response: { code: 'PERIOD_CLOSED' } });
+    expect((await service.get(w.scope, p.id)).status).toBe('submitted');
+    expect(await itemsOf(w, p.id)).toHaveLength(0);
+  });
+
+  it("reverse is refused while today's month is closed", async () => {
+    const w = await newWorld();
+    const p = await submit(w, { receivedOn: '2026-11-08' });
+    const verified = await service.verify(
+      w.scope,
+      w.verifier,
+      p.id,
+      { expectedVersion: p.version },
+      randomUUID(),
+    );
+    await closeMonth(w, '2026-11-09');
+
+    await expect(
+      service.reverseVerified(
+        w.scope,
+        w.verifier,
+        p.id,
+        { expectedVersion: verified.version, reason: 'Bounced' },
+        randomUUID(),
+      ),
+    ).rejects.toMatchObject({ status: 409, response: { code: 'PERIOD_CLOSED' } });
+    expect((await service.get(w.scope, p.id)).status).toBe('verified');
   });
 });
