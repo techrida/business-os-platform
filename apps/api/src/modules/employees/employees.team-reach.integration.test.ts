@@ -8,9 +8,9 @@
 import 'reflect-metadata';
 
 import { ListEmployeesQuerySchema, type Permission, type Scope } from '@bos/contracts';
-import { employees } from '@bos/db';
+import { employeeManagerAssignments, employees } from '@bos/db';
 import { kathmanduDateString } from '@bos/locale';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -27,6 +27,8 @@ import {
   buildServices,
   closeStructureWorld,
   createStructureWorld,
+  dbPausingBeforeManagerHistory,
+  exec,
   fakeCaller,
   HR_GRANTS,
   inTx,
@@ -440,4 +442,280 @@ describe('the team reach of a manager', () => {
       },
     });
   });
+});
+
+async function replaceManagerAssignmentToday(
+  employeeId: string,
+  oldAssignmentId: string,
+  newManagerEmployeeId: string,
+): Promise<void> {
+  await exec(
+    w,
+    sql`UPDATE app.employee_manager_assignments
+        SET effective_to = ${addDays(today, -1)}, end_reason = 'REPLACED DURING CONCURRENT READ'
+        WHERE id = ${oldAssignmentId}`,
+  );
+  await addManagerRow(w, employeeId, newManagerEmployeeId, today);
+}
+
+async function runWithPausedManagerLookup<T>(
+  userId: string,
+  startRead: (services: ReturnType<typeof buildServices>) => Promise<T>,
+  whilePaused: () => Promise<void>,
+): Promise<T> {
+  let signalLookup!: () => void;
+  const lookupReady = new Promise<void>((resolve) => {
+    signalLookup = resolve;
+  });
+  let allowLookup!: () => void;
+  const continueLookup = new Promise<void>((resolve) => {
+    allowLookup = resolve;
+  });
+  const pausedServices = buildServices(
+    {
+      ...w,
+      db: dbPausingBeforeManagerHistory(
+        w.db,
+        employeeManagerAssignments,
+        signalLookup,
+        continueLookup,
+      ),
+    },
+    fakeCaller(w, new Map<string, Scope>(MANAGER_GRANTS), userId),
+  );
+  const response = startRead(pausedServices);
+  await lookupReady;
+  try {
+    await whilePaused();
+  } finally {
+    allowLookup();
+  }
+  return await response;
+}
+
+describe('concurrent manager-assignment replacement during reads', () => {
+  it('returns 404 on detail for a suspended report when manager assignment is replaced during read', async () => {
+    const oldManager = await addEmployee(w, { withLogin: true, legalName: 'Race Old Manager' });
+    const newManager = await addEmployee(w, { withLogin: true, legalName: 'Race New Manager' });
+    const report = await addEmployee(w, {
+      withLogin: true,
+      status: 'suspended',
+      legalName: 'Race Suspended Detail',
+    });
+    const assignmentId = await addManagerRow(
+      w,
+      report.employeeId,
+      oldManager.employeeId,
+      addDays(today, -30),
+    );
+
+    const response = runWithPausedManagerLookup(
+      oldManager.userId!,
+      (s) => s.employees.get(report.employeeId),
+      () => replaceManagerAssignmentToday(report.employeeId, assignmentId, newManager.employeeId),
+    );
+
+    await expect(response).rejects.toMatchObject({
+      status: 404,
+      response: { code: 'not_found' },
+    });
+  }, 30_000);
+
+  it('returns 404 on detail when an active report is suspended and reassigned during read', async () => {
+    const oldManager = await addEmployee(w, { withLogin: true, legalName: 'Race Status Old Mgr' });
+    const newManager = await addEmployee(w, { withLogin: true, legalName: 'Race Status New Mgr' });
+    const report = await addEmployee(w, {
+      withLogin: true,
+      status: 'active',
+      legalName: 'Race Concurrent Suspend',
+    });
+    const assignmentId = await addManagerRow(
+      w,
+      report.employeeId,
+      oldManager.employeeId,
+      addDays(today, -30),
+    );
+
+    const response = runWithPausedManagerLookup(
+      oldManager.userId!,
+      (s) => s.employees.get(report.employeeId),
+      async () => {
+        await replaceManagerAssignmentToday(report.employeeId, assignmentId, newManager.employeeId);
+        await exec(
+          w,
+          sql`UPDATE app.employees
+              SET status = 'suspended', suspend_reason = 'CONCURRENT SUSPENSION'
+              WHERE id = ${report.employeeId}`,
+        );
+      },
+    );
+
+    await expect(response).rejects.toMatchObject({
+      status: 404,
+      response: { code: 'not_found' },
+    });
+  }, 30_000);
+
+  it('keeps active directory detail access without disclosing protected fields after reassignment', async () => {
+    const oldManager = await addEmployee(w, { withLogin: true, legalName: 'Race Dir Old Manager' });
+    const newManager = await addEmployee(w, { withLogin: true, legalName: 'Race Dir New Manager' });
+    const report = await addEmployee(w, {
+      withLogin: true,
+      status: 'active',
+      legalName: 'Race Active Detail',
+    });
+    const assignmentId = await addManagerRow(
+      w,
+      report.employeeId,
+      oldManager.employeeId,
+      addDays(today, -30),
+    );
+
+    const dto = await runWithPausedManagerLookup(
+      oldManager.userId!,
+      (s) => s.employees.get(report.employeeId),
+      () => replaceManagerAssignmentToday(report.employeeId, assignmentId, newManager.employeeId),
+    );
+
+    expect(dto).toMatchObject({
+      id: report.employeeId,
+      legalName: 'Race Active Detail',
+      manager: {
+        id: newManager.employeeId,
+        displayName: 'Race Dir New Manager',
+        employeeNo: '',
+        userId: null,
+      },
+    });
+    for (const key of [
+      'employeeNo',
+      'userId',
+      'workEmail',
+      'workPhone',
+      'employmentType',
+      'status',
+      'joinDate',
+      'loginActive',
+      'departmentMismatch',
+      'version',
+      'updatedAt',
+      'gender',
+      'dateOfBirth',
+      'identifiers',
+    ]) {
+      expect(dto).not.toHaveProperty(key);
+    }
+  }, 30_000);
+
+  it('omits suspended rows, preserves active directory rows, and keeps count/filter correctness in list', async () => {
+    const q = (query: Record<string, unknown>) => ListEmployeesQuerySchema.parse(query);
+    const oldManager = await addEmployee(w, { withLogin: true, legalName: 'Race List Old Mgr' });
+    const newManager = await addEmployee(w, { withLogin: true, legalName: 'Race List New Mgr' });
+    const tag = 'ListRaceTag';
+    const suspendedReport = await addEmployee(w, {
+      withLogin: true,
+      status: 'suspended',
+      legalName: `AAA ${tag} Suspended`,
+    });
+    const activeReport = await addEmployee(w, {
+      withLogin: true,
+      status: 'active',
+      legalName: `BBB ${tag} Active`,
+    });
+    const suspendedAssignment = await addManagerRow(
+      w,
+      suspendedReport.employeeId,
+      oldManager.employeeId,
+      addDays(today, -30),
+    );
+    const activeAssignment = await addManagerRow(
+      w,
+      activeReport.employeeId,
+      oldManager.employeeId,
+      addDays(today, -30),
+    );
+
+    // 1. Directory list with limit=1 shifts activeReport onto page 1 and omits suspendedReport from items & total.
+    const page = await runWithPausedManagerLookup(
+      oldManager.userId!,
+      (s) => s.employees.list(q({ q: tag, limit: 1, offset: 0 })),
+      async () => {
+        await replaceManagerAssignmentToday(
+          suspendedReport.employeeId,
+          suspendedAssignment,
+          newManager.employeeId,
+        );
+        await replaceManagerAssignmentToday(
+          activeReport.employeeId,
+          activeAssignment,
+          newManager.employeeId,
+        );
+      },
+    );
+    expect(page.total).toBe(1);
+    expect(page.items.map((i) => i.id)).toEqual([activeReport.employeeId]);
+    expect(page.items[0]).toMatchObject({
+      id: activeReport.employeeId,
+      manager: {
+        id: newManager.employeeId,
+        displayName: 'Race List New Mgr',
+        employeeNo: '',
+        userId: null,
+      },
+    });
+    expect(page.items[0]).not.toHaveProperty('status');
+    expect(page.items[0]).not.toHaveProperty('employeeNo');
+    expect(page.items[0]).not.toHaveProperty('userId');
+    expect(page.items[0]).not.toHaveProperty('recordComplete');
+
+    // 2. Protected employeeNo and incomplete filters cannot act as a post-revocation oracle.
+    const oracleTarget = await addEmployee(w, {
+      withLogin: true,
+      status: 'active',
+      legalName: 'Oracle Filter Target',
+    });
+    const oracleAssignment = await addManagerRow(
+      w,
+      oracleTarget.employeeId,
+      oldManager.employeeId,
+      addDays(today, -30),
+    );
+    const oracleNo = await employeeNoOf(oracleTarget.employeeId);
+    const byNo = await runWithPausedManagerLookup(
+      oldManager.userId!,
+      (s) => s.employees.list(q({ q: oracleNo, limit: 50, offset: 0 })),
+      () =>
+        replaceManagerAssignmentToday(
+          oracleTarget.employeeId,
+          oracleAssignment,
+          newManager.employeeId,
+        ),
+    );
+    expect(byNo).toEqual({ items: [], total: 0 });
+
+    const incompleteTarget = await addEmployee(w, {
+      withLogin: true,
+      status: 'active',
+      legalName: 'Incomplete Filter Target',
+    });
+    const incompleteAssignment = await addManagerRow(
+      w,
+      incompleteTarget.employeeId,
+      oldManager.employeeId,
+      addDays(today, -30),
+    );
+    const byIncomplete = await runWithPausedManagerLookup(
+      oldManager.userId!,
+      (s) => s.employees.list(q({ incomplete: 'true', limit: 50, offset: 0 })),
+      () =>
+        replaceManagerAssignmentToday(
+          incompleteTarget.employeeId,
+          incompleteAssignment,
+          newManager.employeeId,
+        ),
+    );
+    // oldManager's own record is also incomplete, so only oldManager remains reachable.
+    expect(byIncomplete.items.map((i) => i.id)).toEqual([oldManager.employeeId]);
+    expect(byIncomplete.total).toBe(1);
+  }, 30_000);
 });

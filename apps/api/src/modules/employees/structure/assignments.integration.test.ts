@@ -13,7 +13,6 @@ import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { drizzle } from 'drizzle-orm/node-postgres';
 
-import type { Db, DbTransaction } from '../../../platform/db/db.module';
 import {
   addDays,
   addDepartment,
@@ -23,6 +22,7 @@ import {
   buildServices,
   closeStructureWorld,
   createStructureWorld,
+  dbPausingBeforeManagerHistory,
   exec,
   fakeCaller,
   HR_GRANTS,
@@ -33,57 +33,6 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
 let w: StructureWorld;
 const hr = () => buildServices(w, fakeCaller(w, HR_GRANTS));
-
-/** A real transaction whose manager-history query pauses until another transaction commits a revocation. */
-function dbPausingBeforeManagerHistory(
-  db: Db,
-  watchedTable: object,
-  historyReady: () => void,
-  continueHistory: Promise<void>,
-): Db {
-  const wrapBuilder = (builder: object, watch: boolean): object =>
-    new Proxy(builder, {
-      get(target, property) {
-        const value: unknown = Reflect.get(target, property, target);
-        if (property === 'then' && watch && typeof value === 'function') {
-          return (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) => {
-            historyReady();
-            const then = value as (...args: unknown[]) => unknown;
-            return continueHistory.then(() => then.call(target, resolve, reject));
-          };
-        }
-        if (typeof value !== 'function') return value;
-        const method = value as (...args: unknown[]) => unknown;
-        return (...args: unknown[]) =>
-          wrapBuilder(
-            method.apply(target, args) as object,
-            watch || (property === 'from' && args[0] === watchedTable),
-          );
-      },
-    });
-  const wrapTx = (tx: DbTransaction): DbTransaction =>
-    new Proxy(tx, {
-      get(target, property) {
-        const value: unknown = Reflect.get(target, property, target);
-        if (typeof value !== 'function') return value;
-        const method = value as (...args: unknown[]) => unknown;
-        if (property === 'select')
-          return (...args: unknown[]) => wrapBuilder(method.apply(target, args) as object, false);
-        return (...args: unknown[]) => method.apply(target, args);
-      },
-    });
-  return new Proxy(db, {
-    get(target, property) {
-      const value: unknown = Reflect.get(target, property, target);
-      if (typeof value !== 'function') return value;
-      const method = value as (...args: unknown[]) => unknown;
-      if (property === 'transaction')
-        return (run: (tx: DbTransaction) => Promise<unknown>, ...args: unknown[]) =>
-          method.call(target, (tx: DbTransaction) => run(wrapTx(tx)), ...args);
-      return (...args: unknown[]) => method.apply(target, args);
-    },
-  });
-}
 
 async function addProject(name: string): Promise<string> {
   const { partyId } = await createParty(w.appPool, {

@@ -21,7 +21,7 @@ import { eq, sql, type SQL } from 'drizzle-orm';
 
 import { AuditService } from '../../../../platform/audit/audit.service';
 import type { Principal } from '../../../../platform/authz/principal';
-import type { Db } from '../../../../platform/db/db.module';
+import type { Db, DbTransaction } from '../../../../platform/db/db.module';
 import { systemActor, withTx, type TxScope } from '../../../../platform/db/tx';
 import { EmployeesCaller } from '../../employees.caller';
 import { EmployeesService } from '../../employees.service';
@@ -306,5 +306,56 @@ export async function addEntity(w: StructureWorld): Promise<StructureWorld> {
 export async function exec(w: StructureWorld, statement: SQL): Promise<void> {
   await withTx(w.db, w.scope, systemActor('test'), async (tx) => {
     await tx.execute(statement);
+  });
+}
+
+/** A real transaction whose watched query pauses until another transaction commits a concurrent change. */
+export function dbPausingBeforeManagerHistory(
+  db: Db,
+  watchedTable: object,
+  historyReady: () => void,
+  continueHistory: Promise<void>,
+): Db {
+  const wrapBuilder = (builder: object, watch: boolean): object =>
+    new Proxy(builder, {
+      get(target, property) {
+        const value: unknown = Reflect.get(target, property, target);
+        if (property === 'then' && watch && typeof value === 'function') {
+          return (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) => {
+            historyReady();
+            const then = value as (...args: unknown[]) => unknown;
+            return continueHistory.then(() => then.call(target, resolve, reject));
+          };
+        }
+        if (typeof value !== 'function') return value;
+        const method = value as (...args: unknown[]) => unknown;
+        return (...args: unknown[]) =>
+          wrapBuilder(
+            method.apply(target, args) as object,
+            watch || (property === 'from' && args[0] === watchedTable),
+          );
+      },
+    });
+  const wrapTx = (tx: DbTransaction): DbTransaction =>
+    new Proxy(tx, {
+      get(target, property) {
+        const value: unknown = Reflect.get(target, property, target);
+        if (typeof value !== 'function') return value;
+        const method = value as (...args: unknown[]) => unknown;
+        if (property === 'select')
+          return (...args: unknown[]) => wrapBuilder(method.apply(target, args) as object, false);
+        return (...args: unknown[]) => method.apply(target, args);
+      },
+    });
+  return new Proxy(db, {
+    get(target, property) {
+      const value: unknown = Reflect.get(target, property, target);
+      if (typeof value !== 'function') return value;
+      const method = value as (...args: unknown[]) => unknown;
+      if (property === 'transaction')
+        return (run: (tx: DbTransaction) => Promise<unknown>, ...args: unknown[]) =>
+          method.call(target, (tx: DbTransaction) => run(wrapTx(tx)), ...args);
+      return (...args: unknown[]) => method.apply(target, args);
+    },
   });
 }
