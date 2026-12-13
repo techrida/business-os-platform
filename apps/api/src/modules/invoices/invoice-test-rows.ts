@@ -38,6 +38,7 @@ export function issuedInvoiceRow(over: Partial<InvoiceRow> = {}): InvoiceRow {
     seq: 1,
     fiscalYear: '2083/84',
     issueDate: '2026-11-01',
+    taxPeriodDate: '2026-11-01',
     issueDateBs: '2083-07-15',
     dueDate: '2026-11-15',
     currency: 'NPR',

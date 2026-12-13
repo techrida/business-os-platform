@@ -354,6 +354,7 @@ async function approvedBill(v: Vendor, w: World = A, amount = '1000.00'): Promis
         amount,
         amountNpr: amount,
         fxRate: '1',
+        accountingDate: '2026-11-09',
         documentDate: '2026-11-09',
       }),
   );
@@ -828,12 +829,14 @@ describe('confirm', () => {
         amount: '700.00',
         amountNpr: '700.00',
         fxRate: '1',
+        accountingDate: '2026-11-10',
         documentDate: '2026-11-10',
       });
       await ledger.allocate(tx, A.scope, systemActor('test'), {
         debitItemId: item.id,
         creditItemId: bill.openItemId,
         amount: '700.00',
+      accountingDate: '2026-04-01',
       });
     });
     const recorded = await payoutsAs(U.acct, 'accountant').record(

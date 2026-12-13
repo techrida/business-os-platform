@@ -152,6 +152,7 @@ async function invoiceItem(w: World, amount: string): Promise<string> {
       amount,
       amountNpr: amount,
       fxRate: '1',
+      accountingDate: '2026-11-01',
       documentDate: '2026-11-01',
     });
     return item.id;
@@ -654,6 +655,7 @@ describe('reverseVerified', () => {
         debitItemId: invoice,
         creditItemId: credit.id,
         amount: '600.00',
+      accountingDate: '2026-04-01',
       }),
     );
     expect(await openAmount(w, invoice)).toBe('400.00');

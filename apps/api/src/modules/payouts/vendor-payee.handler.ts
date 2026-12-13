@@ -111,18 +111,21 @@ export class VendorPayeeHandler implements PayoutPayeeHandler {
       fxSource: npr ? null : payout.fxSource,
       fxDate: npr ? null : payout.fxDate,
       documentDate: payout.paidOn,
+      accountingDate: payout.paidOn,
     });
     for (const line of lines) {
       await this.ledger.allocate(tx, scope, actor, {
         debitItemId: debit.id,
         creditItemId: requireItem(line),
         amount: line.amount,
+        accountingDate: payout.paidOn,
       });
     }
     await this.ledger.recordEvent(tx, scope, actor, {
       sourceType: PAYOUT_SOURCE,
       sourceId: payout.id,
       event: 'vendor_payment_made',
+      accountingDate: payout.paidOn,
       payload: {
         payoutId: payout.id,
         paidOn: payout.paidOn,
@@ -204,14 +207,16 @@ export class VendorPayeeHandler implements PayoutPayeeHandler {
         ids: distinct([debit.id, ...live.map((a) => a.creditItemId), ...reopenItems]),
       },
     ]);
+    const now = new Date();
+    const accountingDate = kathmanduDay(now);
     for (const allocation of live) {
       await this.ledger.reverseAllocation(tx, scope, actor, {
         allocationId: allocation.id,
         reason,
+        accountingDate,
       });
     }
 
-    const now = new Date();
     const { item: offset } = await this.ledger.openItem(tx, scope, actor, {
       side: 'payable',
       direction: 'credit',
@@ -224,19 +229,21 @@ export class VendorPayeeHandler implements PayoutPayeeHandler {
       fxRate: debit.fxRate,
       fxSource: debit.fxSource,
       fxDate: debit.fxDate,
-      documentDate: kathmanduDay(now),
+      documentDate: accountingDate,
+      accountingDate,
     });
     await this.ledger.allocate(tx, scope, actor, {
       debitItemId: debit.id,
       creditItemId: offset.id,
       amount: debit.amount,
+      accountingDate,
     });
     if (payout.fxRate === null) throw new Error(`confirmed payout ${payout.id} has no rate`);
     await this.ledger.recordPosting(tx, scope, actor, {
       eventType: 'finance.vendor_payment.reversed',
       sourceType: PAYOUT_SOURCE,
       sourceId: payout.id,
-      accountingDate: kathmanduDay(now),
+      accountingDate,
       documentDate: payout.paidOn,
       documentNumber: payout.number ?? undefined,
       currency: payout.currency,

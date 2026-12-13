@@ -448,6 +448,7 @@ async function postBill(bill: VendorBillDto, scope: TxScope = scopeA): Promise<s
       amount: bill.payableTotal,
       amountNpr: bill.payableTotal,
       fxRate: '1',
+      accountingDate: bill.invoiceDate,
       documentDate: bill.invoiceDate,
     }),
   );
@@ -590,12 +591,14 @@ describe('void (P3 vendor_debit_note, allocated against the bill)', () => {
         amount: '100.00',
         amountNpr: '100.00',
         fxRate: '1',
+        accountingDate: '2026-11-09',
         documentDate: '2026-11-09',
       });
       await ledger.allocate(tx, scopeA, systemActor('test'), {
         debitItemId: item.id,
         creditItemId: creditId,
         amount: '100.00',
+      accountingDate: '2026-04-01',
       });
     });
 
