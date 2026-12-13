@@ -19,31 +19,53 @@ interface Props {
 }
 
 /**
- * One date filter. The URL stays the source of truth, but the control keeps its own draft, so a
- * server response never remounts the field under a person's cursor. A navigation this control
- * started comes back as an echo of the URL value it sent and leaves the draft alone, including a
- * half-typed date; back/forward or a Clear link changes the URL behind it and reseeds from the
- * server value.
+ * One date filter. Keep it mounted by name so server responses update its effective date without
+ * replacing the field under the person's cursor. Keep an unfinished draft for its own response;
+ * Back/Forward and Clear adopt the server value.
  */
-function DateFilter({ name, label, value }: { name: string; label: string; value: string }) {
-  const { setParam } = useFilterNavigation();
+type DateRow = Props['dates'][number];
+
+type DeferredDateRow = { row: DateRow; urlValue: string };
+
+function DateFilter({ row }: { row: DateRow }) {
+  const { setParam, pending: navigationPending } = useFilterNavigation();
+  const { name, label, value } = row;
   const urlValue = useSearchParams()?.get(name) ?? '';
   const [day, setDay] = useState(value);
-  const [seen, setSeen] = useState(urlValue);
-  // Raw URL values this control asked for, and the newest of them. Asking for a value the URL
-  // already holds is no navigation, so it leaves no echo to swallow a later back/forward.
-  const [sent, setSent] = useState<string[]>([]);
+  const [seenRow, setSeenRow] = useState(row);
   const [asked, setAsked] = useState(urlValue);
-  if (seen !== urlValue) {
-    const index = sent.indexOf(urlValue);
-    if (index >= 0) {
-      setSent(sent.slice(index + 1));
+  const [pendingValue, setPendingValue] = useState<string | null>(null);
+  const [unfinished, setUnfinished] = useState(false);
+  const [deferred, setDeferred] = useState<DeferredDateRow | null>(null);
+  if (seenRow !== row) {
+    setSeenRow(row);
+    if (pendingValue !== null && pendingValue === urlValue) {
+      // This server row is the one response to our latest URL value. Use its effective date,
+      // except when the person has already started an unfinished edit in the same field.
+      if (!unfinished) setDay(value);
+      setPendingValue(null);
+      setAsked(urlValue);
+      setDeferred(null);
+    } else if (navigationPending && pendingValue !== null && unfinished) {
+      // An older navigation can return while this field has a newer unfinished draft. Wait for
+      // the active navigation to settle before deciding whether its response was Back/Forward.
+      setDeferred({ row, urlValue });
     } else {
-      setSent([]);
+      // Back/Forward and Clear are authoritative, even when a prior request asked for this value.
+      setPendingValue(null);
       setAsked(urlValue);
       setDay(value);
+      setUnfinished(false);
+      setDeferred(null);
     }
-    setSeen(urlValue);
+  } else if (!navigationPending && deferred !== null) {
+    if (urlValue === deferred.urlValue) {
+      setPendingValue(null);
+      setAsked(urlValue);
+      setDay(deferred.row.value);
+      setUnfinished(false);
+    }
+    setDeferred(null);
   }
   return (
     <Field label={label}>
@@ -55,10 +77,14 @@ function DateFilter({ name, label, value }: { name: string; label: string; value
           value={day}
           onChange={(next) => {
             setDay(next);
+            setUnfinished(next === '');
             if (next !== asked) {
               setAsked(next);
-              setSent([...sent, next]);
+              setPendingValue(next);
               setParam(name, next || undefined);
+            } else if (pendingValue === next) {
+              // Keep the marker aligned with a newer unfinished draft for the same URL value.
+              setPendingValue(next);
             }
           }}
         />
@@ -71,8 +97,8 @@ function Controls({ dates, currency, vendorId, projectId, vendors, projects }: P
   const { setParam } = useFilterNavigation();
   return (
     <>
-      {dates.map((d) => (
-        <DateFilter key={d.name} name={d.name} label={d.label} value={d.value} />
+      {dates.map((date) => (
+        <DateFilter key={date.name} row={date} />
       ))}
       {currency !== undefined ? (
         <Field label="Currency">
