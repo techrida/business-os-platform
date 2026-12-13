@@ -22,6 +22,14 @@ export const CSV_BASIC_HEADER = [
 
 const DEVICE_USER_ID = /^[A-Za-z0-9_-]{1,40}$/;
 const WALL_OR_ISO = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:\d{2})?$/;
+const RAW_LINE_LIMIT = 500;
+
+/** Keep stored excerpts within the database limit without splitting a UTF-16 surrogate pair. */
+export function safeRawLine(text: string): string {
+  if (text.length <= RAW_LINE_LIMIT) return text;
+  const end = text.charCodeAt(RAW_LINE_LIMIT - 1);
+  return text.slice(0, end >= 0xd800 && end <= 0xdbff ? RAW_LINE_LIMIT - 1 : RAW_LINE_LIMIT);
+}
 
 type PunchTimeCheck = { at: Date } | { errorCode: 'bad_timestamp' | 'future_time' };
 
@@ -48,12 +56,12 @@ export const zkAttlogSource: AttendanceSource = {
       const fields = text.split('\t').map((field) => field.trim());
       const deviceUserId = fields[0] ?? '';
       if (fields.length < 2 || !DEVICE_USER_ID.test(deviceUserId)) {
-        errors.push({ lineNo, rawLine: text.slice(0, 500), errorCode: 'bad_format' });
+        errors.push({ lineNo, rawLine: safeRawLine(text), errorCode: 'bad_format' });
         continue;
       }
       const checked = checkPunchTime(fields[1] ?? '', now);
       if ('errorCode' in checked) {
-        errors.push({ lineNo, rawLine: text.slice(0, 500), errorCode: checked.errorCode });
+        errors.push({ lineNo, rawLine: safeRawLine(text), errorCode: checked.errorCode });
         continue;
       }
       punches.push({
@@ -87,7 +95,7 @@ export const csvBasicSource: AttendanceSource = {
     const errors: ParsedFile['errors'] = [];
     for (const { lineNo, text } of lines.slice(1)) {
       const badFormat = () =>
-        errors.push({ lineNo, rawLine: text.slice(0, 500), errorCode: 'bad_format' });
+        errors.push({ lineNo, rawLine: safeRawLine(text), errorCode: 'bad_format' });
       if (text.includes('"')) {
         badFormat();
         continue;
@@ -99,12 +107,12 @@ export const csvBasicSource: AttendanceSource = {
         continue;
       }
       if (withSerial && fields[4] !== '' && fields[4] !== device.serialNo) {
-        errors.push({ lineNo, rawLine: text.slice(0, 500), errorCode: 'unknown_device' });
+        errors.push({ lineNo, rawLine: safeRawLine(text), errorCode: 'unknown_device' });
         continue;
       }
       const checked = checkPunchTime(fields[1] ?? '', now);
       if ('errorCode' in checked) {
-        errors.push({ lineNo, rawLine: text.slice(0, 500), errorCode: checked.errorCode });
+        errors.push({ lineNo, rawLine: safeRawLine(text), errorCode: checked.errorCode });
         continue;
       }
       punches.push({
@@ -133,6 +141,9 @@ export function splitLines(bytes: Buffer): { lineNo: number; text: string }[] {
     throw new AttendanceFileUnreadableError(
       'The file is not UTF-8 text. Export it again from the device.',
     );
+  }
+  if (decoded.includes('\u0000')) {
+    throw new AttendanceFileUnreadableError('The file contains an unsupported NUL character.');
   }
   const withoutBom = decoded.startsWith('\uFEFF') ? decoded.slice(1) : decoded;
   const lines = withoutBom.split('\n').map((line, index) => ({
