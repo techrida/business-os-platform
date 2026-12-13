@@ -24,8 +24,9 @@ import { devCaLaunchArgs } from './e2e/helpers/dev-ca';
  * TLS: `ignoreHTTPSErrors` stays false (not in the two smoke projects). Chromium is told to trust Caddy's local CA instead; see
  * e2e/helpers/dev-ca.ts for why this is a pin of the live chain and not of the root file.
  *
- * Traces, videos and the HTML report are off on purpose: Playwright records `fill()` values, and
- * the persona passwords would end up in `test-results/`. Failure screenshots are kept (the
+ * Traces and the HTML report are off on purpose: Playwright records `fill()` values, and the
+ * persona passwords would end up in `test-results/`. The QA workflow records videos, but no raw
+ * artifact is uploaded: only the screened evidence bundle is. Failure screenshots are kept (the
  * password field is masked).
  */
 
@@ -71,10 +72,17 @@ const tlsOrigins = [
 ];
 const launchArgs = devCaLaunchArgs([...new Set(tlsOrigins)], caFile);
 
-// GitHub QA run (.github/workflows/qa.yml): keep a video of every test and an HTML report. Traces stay off, because
-// Playwright records fill() values and the persona passwords would end up in them. Videos mask password inputs;
-// the workflow scans the report for the seeded passwords before it uploads anything.
+// GitHub QA run (.github/workflows/qa.yml): record evidence through the direct reporter
+// (.github/qa/qa-report-evidence.mjs), which writes one safe input file per invocation under .dev/qa-report-inputs.
+// No HTML report is built. Traces stay off, because Playwright records fill() values and the persona passwords would
+// end up in them.
 const record = process.env.BOS_E2E_RECORD === '1';
+
+// Both apps write the same absolute input directory (a checkout path may contain spaces); the reporter names its file.
+const evidenceReporter: [string, { outputDir: string }] = [
+  path.resolve(__dirname, '../../.github/qa/qa-report-evidence.mjs'),
+  { outputDir: path.resolve(__dirname, '../../.dev/qa-report-inputs') },
+];
 
 const common: NonNullable<PlaywrightTestConfig['use']> = {
   ...devices['Desktop Chrome'],
@@ -116,16 +124,10 @@ export default defineConfig({
   timeout: 90_000,
   expect: { timeout: 15_000 },
   forbidOnly: !!process.env.CI,
-  reporter: record
-    ? [
-        ['list'],
-        [
-          'html',
-          { open: 'never', outputFolder: process.env.BOS_E2E_REPORT_DIR ?? 'playwright-report' },
-        ],
-        p7SkipGuard,
-      ]
-    : [['list'], p7SkipGuard],
+  // Record mode names no `list` reporter: it prints test titles and file paths, which the evidence must not carry.
+  // The skip guard runs first: Playwright propagates a reporter's `onEnd` status to the next one, so the evidence
+  // reporter must see the guard's `failed` status and record a failed run instead of a misleading `passed` one.
+  reporter: record ? [p7SkipGuard, evidenceReporter] : [['list'], p7SkipGuard],
   outputDir: 'test-results',
 
   projects: [

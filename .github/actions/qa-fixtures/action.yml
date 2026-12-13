@@ -7,10 +7,9 @@ runs:
     # need the other personas to exist, and Playwright runs files alphabetically, so every persona signs in once first.
     # The sign-ins are independent, so they run in parallel (each waits for a fresh TOTP window, 30 s).
     - name: Playwright warm-up (every persona signs in and out once)
+      # BOS_E2E_RECORD comes from the caller job (qa.yml sets it once for the whole workflow).
       env:
-        BOS_E2E_RECORD: '1'
         BOS_E2E_BRANDED_LOGIN: '1'
-        BOS_E2E_REPORT_DIR: playwright-report-signin
         NODE_EXTRA_CA_CERTS: ${{ github.workspace }}/.dev/caddy-root.crt
         BOS_DEV_PERSONAS_FILE: ${{ github.workspace }}/.dev/personas.json
       shell: bash

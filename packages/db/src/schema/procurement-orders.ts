@@ -34,6 +34,7 @@ import { users } from './identity.js';
 import { appSchema, organizations, tenants } from './platform.js';
 import { purchaseRequestLines, purchaseRequests, rfqs, vendorQuotations } from './procurement.js';
 import { taxCodes } from './quotations.js';
+import { catalogItems } from './supply-catalogue.js';
 import { vendorAccounts } from './vendors.js';
 
 // These mirror the catalogues in @bos/contracts (procurement.ts); the db package does not depend on contracts.
@@ -352,6 +353,8 @@ export const purchaseOrderLines = appSchema.table(
     taxAmount: money('tax_amount').notNull(),
     lineTotal: money('line_total').notNull(),
     requiresSerials: boolean('requires_serials').notNull().default(false),
+    /** S25: the catalogue item; copied from the request line at issue, changed only by an amendment (0755). */
+    itemId: uuid('item_id'),
     ...timestamps,
   },
   (t): PgTableExtraConfigValue[] => [
@@ -398,6 +401,12 @@ export const purchaseOrderLines = appSchema.table(
       columns: [t.tenantId, t.taxCodeId],
       foreignColumns: [taxCodes.tenantId, taxCodes.id],
     }),
+    foreignKey({
+      name: 'purchase_order_lines_item_fk',
+      columns: [t.tenantId, t.itemId],
+      foreignColumns: [catalogItems.tenantId, catalogItems.id],
+    }),
+    index('purchase_order_lines_tenant_org_item_idx').on(t.tenantId, t.organizationId, t.itemId),
     index('purchase_order_lines_tenant_tax_code_idx').on(t.tenantId, t.taxCodeId),
     check('purchase_order_lines_kind_check', sql`${t.kind} in ('goods', 'service')`),
     check('purchase_order_lines_line_no_check', sql`${t.lineNo} >= 1`),
