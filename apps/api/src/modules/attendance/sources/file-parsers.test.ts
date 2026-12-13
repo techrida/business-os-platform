@@ -4,7 +4,13 @@ import { ATTENDANCE_IMPORT_FORMATS } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { AttendanceFileUnreadableError, type AttendanceSource } from './attendance-source';
-import { FILE_PARSERS, csvBasicSource, parseWallOrIso, zkAttlogSource } from './file-parsers';
+import {
+  FILE_PARSERS,
+  csvBasicSource,
+  parseWallOrIso,
+  safeRawLine,
+  zkAttlogSource,
+} from './file-parsers';
 
 const NOW = new Date('2026-12-07T06:00:00Z');
 const DEVICE = { serialNo: 'SN-1' };
@@ -62,6 +68,20 @@ describe('the device file parsers', () => {
         message: 'The file is empty.',
       },
       {
+        name: 'NUL in ZKTeco file',
+        source: zkAttlogSource,
+        bytes: Buffer.from('101\t2026-12-04 09:00:00\u0000\t1\t0'),
+        message: 'The file contains an unsupported NUL character.',
+      },
+      {
+        name: 'NUL in CSV file',
+        source: csvBasicSource,
+        bytes: Buffer.from(
+          'device_user_id,punched_at,punch_type,verify_mode\n101,2026-12-04 09:00,0,1\u0000',
+        ),
+        message: 'The file contains an unsupported NUL character.',
+      },
+      {
         name: 'only blank lines',
         source: zkAttlogSource,
         bytes: Buffer.from('\n\n'),
@@ -113,6 +133,13 @@ describe('the device file parsers', () => {
     expect(parsed.punches).toHaveLength(1);
     expect(parsed.punches[0]!.deviceUserId).toBe('101');
     expect(parsed.punches[0]!.lineNo).toBe(1);
+  });
+
+  it('P7 stored error excerpts never split an astral character at the 500-unit boundary', () => {
+    const excerpt = safeRawLine(`${'x'.repeat(499)}😀tail`);
+    expect(excerpt).toBe('x'.repeat(499));
+    expect(excerpt.length).toBeLessThanOrEqual(500);
+    expect(excerpt.charCodeAt(excerpt.length - 1)).not.toBeGreaterThanOrEqual(0xd800);
   });
 
   it('P5 parseWallOrIso refuses impossible dates and keeps offsets', () => {
