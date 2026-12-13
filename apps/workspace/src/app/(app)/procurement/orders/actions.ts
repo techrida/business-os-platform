@@ -163,7 +163,15 @@ export async function amendAction(prev: ActionState, form: FormData): Promise<Ac
       lines,
       ...(form.has('termsText') ? { termsAndConditions: text(form, 'termsText') } : {}),
     },
-    current.lines,
+    // S25: the numbers the dialog showed are its baseline, so a change made elsewhere while it stayed open is
+    // not posted back here. A form from before these fields existed posts none, and the live line is its baseline.
+    current.lines.map((line) => {
+      const quantity = text(form, `openQty:${line.id}`);
+      const unitPrice = text(form, `openPrice:${line.id}`);
+      return quantity !== '' && unitPrice !== ''
+        ? { ...line, opening: { quantity, unitPrice } }
+        : line;
+    }),
     current.paymentTermsDays,
     current.termsText ?? null,
   );

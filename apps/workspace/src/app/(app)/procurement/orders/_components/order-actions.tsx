@@ -312,10 +312,20 @@ function AmendFields({
       lines.map((l) => [l.id, { id: l.itemId, label: l.itemCode ?? '' }] as const),
     ),
   );
+  // Keep the numeric baseline from the first render. Refreshed line props must not make an untouched
+  // controlled value look like a new edit (or rebase what this dialog originally showed).
+  const [openingNumbers] = useState<Record<string, { quantity: string; unitPrice: string }>>(() =>
+    Object.fromEntries(
+      lines.map((l) => [l.id, { quantity: l.orderedQuantity, unitPrice: l.unitPrice }] as const),
+    ),
+  );
   // A linked line keeps its picker closed until Change, so Remove is its own deliberate control.
   const [picking, setPicking] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(lines.map((l) => [l.id, l.itemId === null])),
   );
+  // A picker keeps its own text, so a cancel back to an empty line remounts it rather than
+  // leaving it naming an item it no longer sends; its pending search is aborted with it.
+  const [pickGeneration, setPickGeneration] = useState<Record<string, number>>({});
   // Only a real choice from the picker is an item change; the picker's null answer while searching is not.
   const pickItem = (id: string, itemId: string, item: ItemPickerOption): void =>
     setItems((s) => ({
@@ -333,6 +343,7 @@ function AmendFields({
       [id]: { id: start?.id ?? null, label: start?.label ?? '' },
     }));
     setPicking((s) => ({ ...s, [id]: (start?.id ?? null) === null }));
+    setPickGeneration((s) => ({ ...s, [id]: (s[id] ?? 0) + 1 }));
   };
   const set = (id: string, field: 'quantity' | 'unitPrice', value: string): void =>
     setValues((v) => ({ ...v, [id]: { quantity: '', unitPrice: '', ...v[id], [field]: value } }));
@@ -370,6 +381,18 @@ function AmendFields({
             The quantity cannot go below what has been received plus cancelled.
           </p>
           <div className={styles.lineFields}>
+            {/* S25: what this dialog opened with. Only a number that differs from these is posted, so a
+                price another buyer changed while the dialog stayed open is not sent back. */}
+            <input
+              type="hidden"
+              name={`openQty:${l.id}`}
+              value={openingNumbers[l.id]?.quantity ?? l.orderedQuantity}
+            />
+            <input
+              type="hidden"
+              name={`openPrice:${l.id}`}
+              value={openingNumbers[l.id]?.unitPrice ?? l.unitPrice}
+            />
             <Field label="Quantity" error={errors[`${l.id}.quantity`]}>
               {(control) => (
                 <QuantityInput
@@ -401,6 +424,7 @@ function AmendFields({
                 {picking[l.id] ? (
                   <>
                     <ItemPicker
+                      key={`${l.id}:${pickGeneration[l.id] ?? 0}`}
                       name={`itemPick:${l.id}`}
                       value={items[l.id]?.id ?? null}
                       onChange={(itemId, item) => {

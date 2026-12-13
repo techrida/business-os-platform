@@ -2,9 +2,12 @@
 // The issue guard end to end in the browser half: the dialog submits the row version the page showed, the real
 // action passes it on, and the real API helper puts it in the POST body.
 import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { click, mountForm, typeKeys } from '@/test/form-interactions';
+import { PICK_SEARCH_DELAY_MS } from '@/app/(app)/procurement/pick-existing';
+import { pickBox, pickByTyping } from '@/app/(app)/procurement/pick-existing.test-helpers';
+import { click, fill, mountForm, typeKeys } from '@/test/form-interactions';
 
 import { AmendDialog, IssueDialog } from './order-actions';
 
@@ -32,7 +35,7 @@ vi.mock('@/lib/api', async (original) => ({
 
 // The picker itself searches over the network; these tests give it fixed items and drive its outcomes, the
 // choose, another choose and the clear, so the item field the form posts is exercised through the real dialog
-// and action.
+// and action. `picker.real` renders the real field in a test that watches its own box and pending request.
 const LAP_OPTION = vi.hoisted(() => ({
   id: '99999999-9999-4999-8999-999999999999',
   code: 'LAP-01',
@@ -49,33 +52,29 @@ const CHAIR_OPTION = vi.hoisted(() => ({
   tracking: 'none' as const,
   unitCode: 'pcs',
 }));
-vi.mock('@/components/supply/item-picker', () => ({
-  ItemPicker: ({
-    name,
-    value,
-    onChange,
-  }: {
-    name: string;
-    value: string | null;
-    onChange: (
-      itemId: string | null,
-      item: { id: string; code: string; name: string } | null,
-    ) => void;
-  }) => (
-    <>
-      <input type="hidden" name={name} value={value ?? ''} />
-      <button type="button" onClick={() => onChange(LAP_OPTION.id, LAP_OPTION)}>
-        Pick {name}
-      </button>
-      <button type="button" onClick={() => onChange(CHAIR_OPTION.id, CHAIR_OPTION)}>
-        Pick chair {name}
-      </button>
-      <button type="button" onClick={() => onChange(null, null)}>
-        Clear {name}
-      </button>
-    </>
-  ),
-}));
+const picker = vi.hoisted(() => ({ real: false }));
+vi.mock('@/components/supply/item-picker', async (original) => {
+  const real = await original<typeof import('@/components/supply/item-picker')>();
+  function Stub({ name, value, onChange }: Parameters<typeof real.ItemPicker>[0]) {
+    return (
+      <>
+        <input type="hidden" name={name} value={value ?? ''} />
+        <button type="button" onClick={() => onChange(LAP_OPTION.id, LAP_OPTION)}>
+          Pick {name}
+        </button>
+        <button type="button" onClick={() => onChange(CHAIR_OPTION.id, CHAIR_OPTION)}>
+          Pick chair {name}
+        </button>
+        <button type="button" onClick={() => onChange(null, null)}>
+          Clear {name}
+        </button>
+      </>
+    );
+  }
+  const ItemPicker = (props: Parameters<typeof real.ItemPicker>[0]) =>
+    picker.real ? <real.ItemPicker {...props} /> : <Stub {...props} />;
+  return { ...real, ItemPicker };
+});
 
 const PO = '11111111-1111-4111-8111-111111111111';
 const KEY = '33333333-3333-4333-8333-333333333333';
@@ -87,13 +86,16 @@ beforeEach(() => {
     'ResizeObserver',
     class {
       observe() {}
+      unobserve() {}
       disconnect() {}
     },
   );
+  Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  picker.real = false;
   document.body.innerHTML = '';
 });
 
@@ -655,6 +657,119 @@ it('puts the stored item back when a change of item is cancelled', async () => {
     // Cancelling the change keeps LAP-01 and posts no item at all.
     expect(document.querySelector(`input[name="item:${LINE}"]`)).toBeNull();
     expect(document.body.textContent).toContain('Linked item: LAP-01');
+    const price = document
+      .querySelector(`input[type="hidden"][name="price:${LINE}"]`)!
+      .parentElement!.querySelector<HTMLInputElement>('input[type="text"]')!;
+    await typeKeys(price, '{Backspace}{Backspace}90');
+    await typeReason('Vendor reduced the price');
+    await click(document.querySelector<HTMLButtonElement>('footer button[type="submit"]'));
+    const [, , body] = api.amendPurchaseOrder.mock.calls[0] as [
+      unknown,
+      string,
+      { lines: Record<string, unknown>[] },
+    ];
+    expect(Object.keys(body.lines[0]!)).toEqual(['poLineId', 'unitPrice']);
+  } finally {
+    await mounted.unmount();
+  }
+});
+
+/** Lets the picker's typing pause run out, so its search has really been asked for. */
+const waitPastSearchDelay = () =>
+  act(() => new Promise<void>((resolve) => setTimeout(resolve, PICK_SEARCH_DELAY_MS + 50)));
+
+it('posts only the item when the price moved under the open dialog', async () => {
+  const LINE = 'ffffffff-ffff-4fff-8fff-fffffffffff1';
+  // The dialog opened at 100. An increase to 110 was approved before this person submitted.
+  api.getPurchaseOrder.mockResolvedValue({
+    paymentTermsDays: 30,
+    lines: [{ id: LINE, orderedQuantity: '1.0000', unitPrice: '110.00', itemId: null }],
+  });
+  api.amendPurchaseOrder.mockResolvedValue({
+    outcome: 'applied',
+    purchaseOrder: { currentVersion: 2 },
+  });
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(() => Promise.resolve(root.render(amendDialog(LINE, amendLine(LINE)))));
+    await click(container.querySelector('button'));
+    expect(document.querySelector<HTMLInputElement>(`input[name="openPrice:${LINE}"]`)?.value).toBe(
+      '100.00',
+    );
+    // A parent refresh changes the live line to 110 while the controlled editor remains at 100.
+    await act(() =>
+      Promise.resolve(
+        root.render(amendDialog(LINE, { ...amendLine(LINE), unitPrice: '110.00' })),
+      ),
+    );
+    expect(document.querySelector<HTMLInputElement>(`input[name="openPrice:${LINE}"]`)?.value).toBe(
+      '100.00',
+    );
+    await click(pickerButton(`Pick itemPick:${LINE}`));
+    await typeReason('Link the item');
+    await click(document.querySelector<HTMLButtonElement>('footer button[type="submit"]'));
+    // The stale 100 this dialog showed is not a change made here: it is left out, so 110 stays.
+    expect(api.amendPurchaseOrder.mock.calls[0]?.[2]).toEqual({
+      reason: 'Link the item',
+      lines: [{ poLineId: LINE, itemId: LAP_OPTION.id }],
+    });
+  } finally {
+    await act(() => Promise.resolve(root.unmount()));
+    container.remove();
+  }
+});
+
+it('cancels a pick on an empty line to a blank box and aborts its search', async () => {
+  picker.real = true;
+  const LINE = 'ffffffff-ffff-4fff-8fff-fffffffffff2';
+  let aborted = false;
+  const fetchMock = vi.fn<typeof fetch>();
+  fetchMock
+    .mockImplementationOnce(() => Promise.resolve(Response.json({ items: [LAP_OPTION] })))
+    .mockImplementationOnce((_input, init) => {
+      const signal = init?.signal;
+      return new Promise<Response>((_resolve, reject) => {
+        signal?.addEventListener('abort', () => {
+          aborted = true;
+          reject(new DOMException('Aborted', 'AbortError'));
+        });
+      });
+    });
+  vi.stubGlobal('fetch', fetchMock);
+  api.getPurchaseOrder.mockResolvedValue({
+    paymentTermsDays: 30,
+    lines: [{ id: LINE, orderedQuantity: '1.0000', unitPrice: '100.00', itemId: null }],
+  });
+  api.amendPurchaseOrder.mockResolvedValue({
+    outcome: 'applied',
+    purchaseOrder: { currentVersion: 2 },
+  });
+  const mounted = await mountForm(amendDialog(LINE, amendLine(LINE)));
+  try {
+    await click(mounted.container.querySelector('button'));
+    const form = document.querySelector('form')!;
+    // An empty line shows its picker at once, blank.
+    expect(pickBox(document.body, `itemPick:${LINE}`).value).toBe('');
+    await fill(pickBox(document.body, `itemPick:${LINE}`), 'lap');
+    await waitPastSearchDelay();
+    await pickByTyping(document.body, `itemPick:${LINE}`, 'lap', 'LAP-01 Laptop');
+    expect(pickBox(document.body, `itemPick:${LINE}`).value).toBe('LAP-01 Laptop');
+    expect(new FormData(form).get(`item:${LINE}`)).toBe(LAP_OPTION.id);
+
+    // A second search is still in flight when the change is cancelled.
+    await fill(pickBox(document.body, `itemPick:${LINE}`), 'cha');
+    await waitPastSearchDelay();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(aborted).toBe(false);
+    await click(pickerButton('Cancel item change'));
+
+    // Back to blank: no item is sent, and the search it left behind is cancelled.
+    expect(pickBox(document.body, `itemPick:${LINE}`).value).toBe('');
+    expect(new FormData(form).has(`item:${LINE}`)).toBe(false);
+    expect(aborted).toBe(true);
+
     const price = document
       .querySelector(`input[type="hidden"][name="price:${LINE}"]`)!
       .parentElement!.querySelector<HTMLInputElement>('input[type="text"]')!;
