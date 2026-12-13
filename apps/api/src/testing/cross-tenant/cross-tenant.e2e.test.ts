@@ -406,7 +406,10 @@ describe('cross-tenant suite', () => {
   it('tenant A reaches its own record on the control route of every builder', async () => {
     const failures: (Mismatch | string)[] = [];
     for (const { file, builder } of builders) {
-      const control = pickControlRoute(routesOf(builder));
+      const control =
+        builder.controlRoute !== undefined
+          ? routesOf(builder).find((r) => routeKey(r) === builder.controlRoute)
+          : pickControlRoute(routesOf(builder));
       if (control === undefined) {
         failures.push(`no route for ${file}`);
         continue;

@@ -18,6 +18,8 @@ export interface CrossTenantBuilder {
   build(ctx: CrossTenantContext): Promise<Readonly<Record<string, string>>>;
   /** Request bodies for write routes, keyed by `METHOD /path` with the path as a template. A route with no entry is sent `{}`. */
   bodies?: Readonly<Record<string, unknown>>;
+  /** Optional explicit control route key (`METHOD /path`) when the alphabetical default cannot succeed standalone. */
+  controlRoute?: string;
 }
 
 /** The actor id every builder write is audited under. */
