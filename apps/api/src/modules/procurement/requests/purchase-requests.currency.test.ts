@@ -113,10 +113,13 @@ function lockedTx(currency: string) {
     where: () => lockChain,
     for: () => Promise.resolve([row]),
   };
-  const select = vi.fn(() => lockChain);
   const step = vi.fn(() => {
     throw REACHED;
   });
+  const select = vi
+    .fn<() => typeof lockChain>()
+    .mockReturnValueOnce(lockChain)
+    .mockImplementation(step);
   return { tx: { select, insert: step, delete: step }, step };
 }
 

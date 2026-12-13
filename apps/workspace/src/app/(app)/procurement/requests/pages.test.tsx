@@ -346,6 +346,27 @@ describe('the detail', () => {
     expect(out).toContain('Ergonomic, black');
   });
 
+  it('shows the item code of a linked line', async () => {
+    api.getPurchaseRequest.mockResolvedValue({
+      ...detail(),
+      lines: [
+        {
+          id: DEPT,
+          lineNo: 1,
+          description: 'Office chair',
+          specification: null,
+          uom: 'pcs',
+          quantity: '10.0000',
+          estimatedUnitPrice: '450000.00',
+          estimatedAmount: '4500000.00',
+          itemId: '33333333-3333-4333-8333-333333333333',
+          itemCode: 'LAP-01',
+        },
+      ],
+    });
+    expect(await detailHtml()).toContain('Item LAP-01');
+  });
+
   it('respects server pr.can overrides and hides Submit when can.submit is false', async () => {
     api.getPurchaseRequest.mockResolvedValue(
       detail({

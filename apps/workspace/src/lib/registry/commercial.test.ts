@@ -33,7 +33,7 @@ describe('Commercial registry (C00)', () => {
     ]);
   });
 
-  it('declares the six hub tabs, All, Templates, Aging and Reminders ready', () => {
+  it('declares the six hub tabs, All, Templates, Aging, Statements and Reminders ready', () => {
     expect(COMMERCIAL_NAV_TABS).toEqual([
       {
         id: 'commercial.contracts.all',
@@ -78,7 +78,7 @@ describe('Commercial registry (C00)', () => {
         href: '/receivables/statements',
         order: 20,
         permission: 'ar.read',
-        ready: false,
+        ready: true,
       },
       {
         id: 'commercial.receivables.reminders',
@@ -94,6 +94,7 @@ describe('Commercial registry (C00)', () => {
       'commercial.contracts.all',
       'commercial.contracts.templates',
       'commercial.receivables.aging',
+      'commercial.receivables.statements',
       'commercial.receivables.reminders',
     ]);
   });

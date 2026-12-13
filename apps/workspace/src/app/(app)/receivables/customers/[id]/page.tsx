@@ -1,7 +1,8 @@
 import type { CustomerAdvance, InvoiceSettlement } from '@bos/contracts';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import type { NumberSystems } from '@bos/locale';
+import { kathmanduDateString, type NumberSystems } from '@bos/locale';
+import { StatementButton } from './statement-button';
 
 import { getCustomer } from '@/components/p2/customers/api';
 import { isGuid } from '@/components/p2/customers/format';
@@ -247,6 +248,7 @@ export default async function CustomerStatementPage({
         description="Customer statement of open invoices and available advances."
         actions={
           <>
+            <StatementButton customerId={id} today={kathmanduDateString(new Date())} />
             {can('payment.read') && (
               <LinkButton href="/payments" variant="secondary">
                 View payments
