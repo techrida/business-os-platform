@@ -643,7 +643,12 @@ describe('act', () => {
     });
     expect(done).toMatchObject({ status: 'approved', version: 3 });
     expect(done.decidedAt).not.toBeNull();
-    expect(onDecided).toHaveBeenCalledWith(expect.anything(), done.documentId, 'approved');
+    expect(onDecided).toHaveBeenCalledWith(
+      expect.anything(),
+      done.documentId,
+      'approved',
+      expect.objectContaining({ requestId }),
+    );
     const memoPath = `/memos/${done.documentId}`;
     expect(notify.notifyUser).toHaveBeenLastCalledWith(
       expect.anything(),
@@ -690,7 +695,12 @@ describe('act', () => {
     });
     expect(done.status).toBe('rejected');
     expect(done.steps.map((s) => s.status)).toEqual(['rejected', 'skipped']);
-    expect(onDecided).toHaveBeenCalledWith(expect.anything(), done.documentId, 'rejected');
+    expect(onDecided).toHaveBeenCalledWith(
+      expect.anything(),
+      done.documentId,
+      'rejected',
+      expect.objectContaining({ requestId }),
+    );
   });
 
   it('lets an active delegate decide on behalf of the approver, and only inside the dates', async () => {
