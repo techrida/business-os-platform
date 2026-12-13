@@ -155,6 +155,13 @@ describe('public API document', () => {
     }
   });
 
+  it('O7a an unsupported HTTP method is refused, naming the route', () => {
+    const bad = { ...post, method: 'PUT' } as unknown as PublicApiRoute;
+    expect(() => buildOpenApiDocument([bad])).toThrow(
+      'openapi: route PUT /v1/public/things has unsupported method PUT',
+    );
+  });
+
   it('O7 a bad row is refused, naming the route', () => {
     expect(() => buildOpenApiDocument([post, post])).toThrow(
       'openapi: route POST /v1/public/things is listed twice',

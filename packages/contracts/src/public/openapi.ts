@@ -67,6 +67,22 @@ const RETRY_AFTER = {
 };
 const SUCCESS_DESCRIPTION = 'Success.';
 const METHODS = ['GET', 'POST', 'PATCH', 'DELETE'] as const;
+type OpenApiHttpMethod = 'get' | 'post' | 'patch' | 'delete';
+
+function openApiHttpMethod(method: PublicApiRoute['method'], label: string): OpenApiHttpMethod {
+  switch (method) {
+    case 'GET':
+      return 'get';
+    case 'POST':
+      return 'post';
+    case 'PATCH':
+      return 'patch';
+    case 'DELETE':
+      return 'delete';
+    default:
+      throw new Error(`openapi: route ${label} has unsupported method ${String(method)}`);
+  }
+}
 
 function toSchema(schema: z.ZodType, io: 'input' | 'output', label: string): JsonSchema {
   try {
@@ -191,8 +207,23 @@ export function buildOpenApiDocument(
           }),
       responses,
     };
-    paths[path] ??= {};
-    paths[path][route.method.toLowerCase() as Lowercase<PublicApiRoute['method']>] = operation;
+    const httpMethod = openApiHttpMethod(route.method, label);
+    const pathItem = paths[path] ?? {};
+    switch (httpMethod) {
+      case 'get':
+        pathItem.get = operation;
+        break;
+      case 'post':
+        pathItem.post = operation;
+        break;
+      case 'patch':
+        pathItem.patch = operation;
+        break;
+      case 'delete':
+        pathItem.delete = operation;
+        break;
+    }
+    paths[path] = pathItem;
   }
   return {
     openapi: '3.1.0',
