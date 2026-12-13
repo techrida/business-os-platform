@@ -5,11 +5,12 @@
 // is checked and updated in its entity's own transaction, the row is locked with SKIP LOCKED and the UPDATE names the
 // status again, so a batch committed meanwhile is skipped.
 //
-// R-80: a tenant or entity failure fails the job so BullMQ retries it; the log and the thrown detail carry a fixed
-// kind, never an error message, because a message can carry file content.
+// R-80: a tenant or entity failure fails the job so the next hourly occurrence can recover (no immediate retry
+// guarantee); the log and the thrown detail carry a fixed kind, never an error message, because a message can carry
+// file content.
 import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
 import { attendanceImportBatches, organizations, scoped } from '@bos/db';
-import { Inject, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
+import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import { type Job, Queue } from 'bullmq';
 import { and, asc, eq, lt, sql } from 'drizzle-orm';
 
@@ -51,7 +52,8 @@ export class AttendanceImportExpiryProcessor extends WorkerHost {
       throw new Error(`Unknown people.attendance.import-expiry job: ${job.name}`);
     }
     const result = await this.sweep();
-    // An entity failure is caught per entity so the rest still run; the job must still fail so it is retried (R-80).
+    // An entity failure is caught per entity so the rest still run; the job still fails so the next hourly occurrence
+    // can recover (R-80).
     if (result.failed > 0) {
       throw new Error('people.attendance.import-expiry: one or more entities failed');
     }
@@ -65,12 +67,18 @@ export class AttendanceImportExpiryProcessor extends WorkerHost {
     const tenants = await this.runner.forEachTenant(
       ATTENDANCE_IMPORT_EXPIRY_JOB,
       async (scope, actor) => {
-        const entities = await this.runner.runInTenant(
-          scope,
-          actor,
-          async (tx) => await readEntities(tx, scope),
-          READ_ONLY,
-        );
+        let entities: { id: string }[];
+        try {
+          entities = await this.runner.runInTenant(
+            scope,
+            actor,
+            async (tx) => await readEntities(tx, scope),
+            READ_ONLY,
+          );
+        } catch {
+          // TenantRunner logs callback failures; do not let database details expose uploaded file content.
+          throw new Error('attendance import expiry entity enumeration failed');
+        }
         for (const entity of entities) {
           const entityScope = { tenantId: scope.tenantId, organizationId: entity.id };
           try {
