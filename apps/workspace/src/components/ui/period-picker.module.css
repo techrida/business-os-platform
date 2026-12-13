@@ -1,0 +1,17 @@
+.root {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.range {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.range > * {
+  min-width: 0;
+  flex: 1 1 180px;
+}
