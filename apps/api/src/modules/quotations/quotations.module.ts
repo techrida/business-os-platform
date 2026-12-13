@@ -32,6 +32,7 @@ import {
   QuotationDocumentService,
   QuotationDocumentStore,
 } from './document/quotation-document.service';
+import { LineFromItemController } from './drafting/line-from-item.controller';
 import { DraftingCaller } from './drafting/drafting.caller';
 import { DraftingController } from './drafting/drafting.controller';
 import { DraftingService } from './drafting/drafting.service';
@@ -82,6 +83,7 @@ import { QuotationRenderNudge, QuotationRenderNudgeModule } from './render/quota
     RecordOutcomeController,
     QuotationSendController,
     QuotationDocumentController,
+    LineFromItemController,
   ],
   providers: [
     PricingService,

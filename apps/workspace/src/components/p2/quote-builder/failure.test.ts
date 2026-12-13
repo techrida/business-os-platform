@@ -263,3 +263,10 @@ describe('describeQuoteFailure: a 0.00 instalment (FR-4)', () => {
     expect(f.field).toBe('paymentSchedule');
   });
 });
+
+it('U5 a retired item on save reads as such, not as a stale version', () => {
+  expect(describeQuoteFailure(err(409, 'catalog_item_retired'), 'save')).toEqual({
+    kind: 'error',
+    message: 'A line uses a catalogue item that is retired. Remove the line or pick another item.',
+  });
+});

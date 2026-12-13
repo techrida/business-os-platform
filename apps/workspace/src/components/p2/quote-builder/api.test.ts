@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { __resetEnvForTests } from '@/lib/env';
 import type { Session } from '@/lib/session';
 
-import { createQuotation, submitVersion } from './api';
+import { createQuotation, lineFromItem, submitVersion } from './api';
 
 // `server-only` throws outside the react-server condition, which Vitest does not use.
 vi.mock('server-only', () => ({}));
@@ -114,5 +114,27 @@ describe('submitVersion', () => {
       expectedVersion: 3,
       approverUserId: TAX,
     });
+  });
+});
+
+describe('lineFromItem', () => {
+  it('sends the item and currency query and parses the copied line', async () => {
+    const line = {
+      catalogItemId: QID,
+      description: 'Router',
+      uom: 'pcs',
+      unitPrice: null,
+      unitCost: null,
+      taxCodeId: TAX,
+      hsCode: null,
+      supplyKind: 'goods',
+    };
+    fetchMock.mockResolvedValueOnce(reply(200, line));
+    expect(await lineFromItem(session, QID, 'NPR')).toEqual(line);
+    const url = new URL(fetchMock.mock.calls[0]![0] as string);
+    expect(url.pathname).toBe('/v1/quotation-lines/from-item');
+    expect(Object.fromEntries(url.searchParams)).toEqual({ catalogItemId: QID, currency: 'NPR' });
+    fetchMock.mockResolvedValueOnce(reply(200, { ...line, unitPrice: 100 }));
+    await expect(lineFromItem(session, QID, 'NPR')).rejects.toMatchObject({ status: 502 });
   });
 });

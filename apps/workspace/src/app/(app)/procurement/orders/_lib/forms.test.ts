@@ -66,8 +66,85 @@ describe('parseAmend', () => {
     expect(r.ok).toBe(false);
     if (!r.ok)
       expect(r.errors['lines']).toMatch(
-        /change a quantity, a price, the payment terms or the terms and conditions/i,
+        /change a quantity, a price, an item, the payment terms or the terms and conditions/i,
       );
+  });
+
+  it('sends an item change and a cleared item, and keeps an untouched one', () => {
+    const changed = parseAmend(
+      {
+        reason: 'r',
+        paymentTermsDays: '30',
+        lines: { [A]: { quantity: '1', unitPrice: '10.00', itemId: 'i-1' } },
+      },
+      [{ id: A, orderedQuantity: '1.0000', unitPrice: '10.00', itemId: null }],
+      30,
+    );
+    expect(changed).toEqual({
+      ok: true,
+      body: { reason: 'r', lines: [{ poLineId: A, itemId: 'i-1' }] },
+    });
+
+    const cleared = parseAmend(
+      {
+        reason: 'r',
+        paymentTermsDays: '30',
+        lines: { [A]: { quantity: '1', unitPrice: '10.00', itemId: '' } },
+      },
+      [{ id: A, orderedQuantity: '1.0000', unitPrice: '10.00', itemId: 'i-1' }],
+      30,
+    );
+    expect(cleared.ok && cleared.body.lines).toEqual([{ poLineId: A, itemId: null }]);
+
+    // The form sends `item:<id>` only while the line may still change; a kept item is not a change.
+    const untouched = parseAmend(
+      {
+        ...same,
+        lines: {
+          [A]: { quantity: '10', unitPrice: '1000', itemId: '' },
+          [B]: { quantity: '5.0000', unitPrice: '250.5', itemId: '' },
+        },
+      },
+      current,
+      30,
+    );
+    expect(untouched.ok).toBe(false);
+    if (!untouched.ok)
+      expect(untouched.errors['lines']).toBe(
+        'Change a quantity, a price, an item, the payment terms or the terms and conditions.',
+      );
+  });
+
+  it('compares typed numbers with what the dialog opened with, not the live line', () => {
+    // The dialog opened at 100; an increase to 110 was approved while it stayed open.
+    const opened = [
+      {
+        id: A,
+        orderedQuantity: '1.0000',
+        unitPrice: '110.00',
+        opening: { quantity: '1.0000', unitPrice: '100.00' },
+      },
+    ];
+    const typed = (unitPrice: string) => ({
+      reason: 'Link an item',
+      paymentTermsDays: '30',
+      lines: { [A]: { quantity: '1', unitPrice, itemId: 'i-1' } },
+    });
+    const onlyItem = {
+      ok: true,
+      body: { reason: 'Link an item', lines: [{ poLineId: A, itemId: 'i-1' }] },
+    };
+    // The price the dialog showed is not a change this person made, so only the item is sent.
+    expect(parseAmend(typed('100'), opened, 30)).toEqual(onlyItem);
+    // A price typed here still goes, and one typed and put back does not.
+    expect(parseAmend(typed('125'), opened, 30)).toEqual({
+      ok: true,
+      body: {
+        reason: 'Link an item',
+        lines: [{ poLineId: A, unitPrice: '125', itemId: 'i-1' }],
+      },
+    });
+    expect(parseAmend(typed('100.00'), opened, 30)).toEqual(onlyItem);
   });
 
   it('sends a change of the payment terms alone, with no line (F1-Q40)', () => {

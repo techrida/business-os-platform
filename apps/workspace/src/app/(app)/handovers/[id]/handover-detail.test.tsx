@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { HANDOVER_CHECKLIST_ITEMS, type HandoverDto } from '@bos/contracts';
-import { click, mountForm } from '@/test/form-interactions';
+import { click, mountForm, settle } from '@/test/form-interactions';
 import { HandoverDetail } from './handover-detail';
 
 const id = '11111111-1111-4111-8111-111111111111';
@@ -270,3 +270,79 @@ it('shows neither Save Draft nor Submit for PM Review once the handover is under
     await mounted.unmount();
   }
 });
+
+it('Reassign PM shows a missing manager under its own field and a missing reason under Reason', async () => {
+  const mounted = await mount();
+  try {
+    await click(button('Reassign PM', mounted.container));
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    await click(button('Reassign PM', dialog));
+    await settle();
+    const picker = dialog.querySelector<HTMLInputElement>('[role="combobox"]')!;
+    const textarea = dialog.querySelector('textarea')!;
+    const description = (control: HTMLElement) =>
+      control
+        .getAttribute('aria-describedby')
+        ?.split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent)
+        .join(' ');
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(
+      [...dialog.querySelectorAll('label')].some(
+        (label) => label.textContent === 'New Project Manager',
+      ),
+    ).toBe(true);
+    expect(description(picker)).toContain('Choose a Project Manager.');
+    expect(description(textarea)).toContain('Enter a reason.');
+    expect(description(textarea)).not.toContain('Project Manager');
+    expect(picker.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(picker);
+    await reason('Moving teams');
+    await click(button('Reassign PM', dialog));
+    await settle();
+    expect(description(textarea)).not.toContain('Enter a reason.');
+    expect(description(picker)).toContain('Choose a Project Manager.');
+    expect(fetchMock).not.toHaveBeenCalled();
+  } finally {
+    await mounted.unmount();
+  }
+});
+
+it.each([
+  ['Return Handover', 'Return handover'],
+  ['Reassign PM', 'Reassign PM'],
+  ['Accept Handover', 'Accept handover'],
+])(
+  'shows a failed %s request in a form alert rather than blaming Reason',
+  async (open, confirm) => {
+    const mounted = await mount();
+    try {
+      fetchMock.mockResolvedValueOnce(
+        Response.json({ error: { message: 'Try again' } }, { status: 503 }),
+      );
+      await click(button(open, mounted.container));
+      const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+      if (confirm !== 'Accept handover') await reason('Moving teams');
+      if (confirm === 'Reassign PM') {
+        await click(dialog.querySelector('[role="combobox"]'));
+        await click(
+          [...dialog.querySelectorAll('[role="option"]')].find((option) =>
+            option.textContent?.includes('Mina'),
+          ) ?? null,
+        );
+      }
+      await click(button(confirm, dialog));
+      await settle();
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(dialog.querySelector('[role="alert"]')?.textContent).toContain('Try again');
+      const textarea = dialog.querySelector('textarea');
+      if (textarea) {
+        const messageId = textarea.getAttribute('aria-describedby')!;
+        expect(document.getElementById(messageId)?.textContent).not.toContain('Try again');
+        expect(textarea.getAttribute('aria-invalid')).toBeNull();
+      }
+    } finally {
+      await mounted.unmount();
+    }
+  },
+);

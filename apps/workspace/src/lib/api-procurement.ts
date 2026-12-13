@@ -41,6 +41,10 @@ export const PurchaseRequestLineSchema = z.object({
   quantity: money,
   estimatedUnitPrice: money,
   estimatedAmount: money,
+  /** S25: the catalogue item, or null for a free-text line. */
+  itemId: z.guid().nullable().optional(),
+  /** The item's code; set by the read of one request on a linked line only. */
+  itemCode: z.string().optional(),
 });
 
 export const PurchaseRequestListItemSchema = z.object({

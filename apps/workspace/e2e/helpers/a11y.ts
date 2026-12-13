@@ -128,6 +128,40 @@ export async function collectRoutes(page: Page): Promise<string[]> {
   return [...new Set(routes)].sort();
 }
 
+/** Impacts that fail the sweep (card A-05 option (a): fails only on serious findings; critical is worse). */
+export const A11Y_BLOCKING_IMPACTS: readonly A11yImpact[] = ['critical', 'serious'];
+
+/** Findings that fail the sweep: a blocking impact, or a page that did not load twice in a row. */
+export function blockingFindings(findings: readonly A11yFinding[]): A11yFinding[] {
+  return findings.filter(
+    (f) => A11Y_BLOCKING_IMPACTS.includes(f.impact) || f.rule === 'page-did-not-load',
+  );
+}
+
+/**
+ * Pages under the staff menu that the sweep cannot reach through a <nav> link (X-G10 hand-off). Each is
+ * already in the form normalizeRoute returns. Filled in from the findings file in build step 4.
+ */
+export const A11Y_EXTRA_ROUTES: readonly string[] = [
+  '/leave/admin',
+  '/leave/admin/accrual-runs',
+  '/performance/cycles',
+  '/reports/commercial',
+  '/reports/lost-deals',
+  '/settings/access/history',
+  '/settings/company-setup',
+  '/settings/denied',
+  '/settings/departments/unassigned',
+  '/settings/finance',
+  '/settings/integrations',
+  '/settings/inventory',
+  '/settings/organisation',
+  '/settings/people',
+  '/settings/sales-and-purchasing',
+  '/settings/users/flagged',
+  '/verification',
+];
+
 function cell(text: string): string {
   return text.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 }

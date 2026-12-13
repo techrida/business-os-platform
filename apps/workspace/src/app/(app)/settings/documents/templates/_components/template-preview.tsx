@@ -70,7 +70,7 @@ export function TemplatePreview({
       trigger={trigger}
     >
       {state.status === 'loading' ? (
-        <p className={styles.muted} role="status" aria-busy="true">
+        <p className={styles.muted} role="status">
           Drawing the preview...
         </p>
       ) : state.status === 'ready' ? (
