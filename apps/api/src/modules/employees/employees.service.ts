@@ -54,6 +54,7 @@ import {
 import type { ZodType } from 'zod';
 
 import { AuditService } from '../../platform/audit/audit.service';
+import { scopeWhereFor } from '../../platform/authz/authz.service';
 import { can } from '../../platform/authz/can';
 import type { Principal } from '../../platform/authz/principal';
 import { DB, type Db } from '../../platform/db/db.module';
@@ -61,6 +62,7 @@ import { updateVersioned, withIdempotency } from '../../platform/db/idempotency'
 import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../platform/db/tx';
 import { escapeLike } from '../../platform/list';
 import { EmployeesCaller } from './employees.caller';
+import { employeeReadRef, employeeReadRefs } from './employees.reach';
 import {
   assertStatusMove,
   displayNameOf,
@@ -200,7 +202,11 @@ export class EmployeesService {
 
   /** The DTO with only the field groups the caller may read (absent, not null). */
   async toDto(tx: DbTransaction, principal: Principal, row: EmployeeRow): Promise<EmployeeDto> {
-    const ref = employeeResource(row);
+    const ref = await employeeReadRef(
+      tx,
+      { tenantId: row.tenantId, organizationId: row.organizationId },
+      row,
+    );
     const canRead = can(principal, 'employee.read', ref).allowed;
     const canPersonal = can(principal, 'employee.personal.read', ref).allowed;
     const canIds = can(principal, 'employee.identifier.read', ref).allowed;
@@ -298,19 +304,11 @@ export class EmployeesService {
       actor,
       async (tx) => {
         const conditions: (SQL | undefined)[] = [];
-        const grant = principal.grants.get('employee.read');
-        if (grant === 'own')
-          conditions.push(
-            or(eq(employees.status, 'active'), eq(employees.userId, principal.userId)),
-          );
-        else if (grant !== 'all') conditions.push(eq(employees.status, 'active'));
-        // Rows whose employee number and completeness the caller may see: filters on them match nothing else.
-        const readable =
-          grant === 'all'
-            ? undefined
-            : grant === 'own'
-              ? eq(employees.userId, principal.userId)
-              : sql`false`;
+        // A manager with `own` (and `department`) also reaches today's direct reports, whatever their status (H04).
+        // The same reach guards the employee-number and completeness filters and the total, so neither is a search
+        // oracle for a record the caller cannot read.
+        const readable = scopeWhereFor(principal, employees, 'employee.read');
+        conditions.push(or(eq(employees.status, 'active'), readable));
 
         if (query.q !== undefined) {
           const p = `%${escapeLike(query.q)}%`;
@@ -402,8 +400,11 @@ export class EmployeesService {
           principal,
         );
         const items: EmployeeListItemDto[] = [];
+        const refs = await employeeReadRefs(tx, scope, rows);
         for (const row of rows) {
           const s = summaries.get(row.id);
+          const ref = refs.get(row.id);
+          if (ref === undefined) throw new Error('employee ref missing');
           const access = await this.departmentOf(tx, row);
           const item: EmployeeListItemDto = {
             id: row.id,
@@ -413,7 +414,7 @@ export class EmployeesService {
             departmentName: s?.positionDepartmentName ?? access.departmentName,
             manager: s?.manager ?? null,
           };
-          if (can(principal, 'employee.read', employeeResource(row)).allowed)
+          if (can(principal, 'employee.read', ref).allowed)
             Object.assign(item, {
               status: row.status,
               employeeNo: row.employeeNo,
@@ -439,7 +440,7 @@ export class EmployeesService {
         if (row === null) throw employeeNotFound();
         // A directory reader sees active people only.
         if (
-          !can(principal, 'employee.read', employeeResource(row)).allowed &&
+          !can(principal, 'employee.read', await employeeReadRef(tx, scope, row)).allowed &&
           row.status !== 'active'
         )
           throw employeeNotFound();
