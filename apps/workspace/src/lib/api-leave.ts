@@ -9,6 +9,7 @@ import {
   LeaveRequestDtoSchema,
   LeaveRequestPreviewDtoSchema,
   LeaveOverviewDtoSchema,
+  LeaveTeamCalendarDtoSchema,
   type LeaveRequestDto,
   type LeaveRequestPreviewDto,
   type LeaveRequestInput,
@@ -31,6 +32,7 @@ import {
   type PeopleVersionBodySchema,
   type RunLeaveAccrualBody,
   type UpdateLeaveTypeBody,
+  type LeaveTeamCalendarDto,
 } from '@bos/contracts';
 import { z } from 'zod';
 
@@ -374,4 +376,16 @@ export function getLeaveOverview(
   session: Session,
 ): Promise<import('@bos/contracts').LeaveOverviewDto> {
   return call(session, '/v1/leave/overview', LeaveOverviewDtoSchema);
+}
+
+export function getLeaveTeamCalendar(
+  session: Session,
+  month: string,
+): Promise<LeaveTeamCalendarDto> {
+  const params = new URLSearchParams({ month });
+  return call(
+    session,
+    `/v1/leave/team-calendar?${params.toString()}`,
+    LeaveTeamCalendarDtoSchema,
+  );
 }
