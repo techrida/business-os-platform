@@ -16,7 +16,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import type { Principal } from '../../../platform/authz/principal';
-import type { Db } from '../../../platform/db/db.module';
 import {
   type Actor,
   type DbTransaction,
@@ -28,6 +27,7 @@ import { NumberingService } from '../../../platform/settings/numbering.service';
 import {
   seedQuotationFixture,
   type QuotationFixture,
+  type QuotationFixtureDb,
 } from '../../quotations/drafting/quotation.fixture';
 import { SerialRegisterService } from '../stock/serials/serial-register.service';
 import { SerialsReadService } from '../stock/serials/serials-read.service';
@@ -44,7 +44,7 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 let testDb: TestDatabase;
 let appPool: Pool;
 let ownerPool: Pool;
-let db: Db;
+let db: QuotationFixtureDb;
 let f: QuotationFixture;
 let scopeA: TxScope;
 let unitId = '';
@@ -456,6 +456,105 @@ describe('a serial unit can be set aside for one delivery order only', () => {
     const view = await serials.get(sn1);
     expect(view.deliveryOrderId).toBe(a.deliveryOrderId);
     expect(view.deliveryOrderNumber).toBe(reserved.number);
+
+    // Duplicate serial UUIDs (within a line or across lines, including case variants) fail with 422 before the ledger.
+    const dupOrder = await run((tx) =>
+      insertConfirmedSalesOrder(tx, scopeA, seed(), [
+        { quantity: '1', supplyKind: 'goods' },
+        { quantity: '1', supplyKind: 'goods' },
+      ]),
+    );
+    const dupDraft = await service.create(
+      {
+        salesOrderId: dupOrder.salesOrderId,
+        warehouseId,
+        lines: [
+          { salesOrderLineId: dupOrder.lineIds[0]!, itemId: lap, quantity: '1' },
+          { salesOrderLineId: dupOrder.lineIds[1]!, itemId: lap, quantity: '1' },
+        ],
+      },
+      randomUUID(),
+    );
+    expect(
+      await failure(
+        service.reserve(
+          dupDraft.id,
+          {
+            lines: [
+              { lineId: dupDraft.lines[0]!.id, locationId: mainId, serialIds: [sn2.toLowerCase()] },
+              { lineId: dupDraft.lines[1]!.id, locationId: mainId, serialIds: [sn2.toUpperCase()] },
+            ],
+            expectedVersion: 1,
+          },
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({
+      status: 422,
+      code: 'unprocessable',
+      message: 'Each serial number can appear once.',
+    });
+    const dupDraftState = await run((tx) =>
+      tx.execute<{ status: string; number: string | null; version: number }>(
+        sql`SELECT status, number, version FROM app.delivery_orders WHERE id = ${dupDraft.id}`,
+      ),
+    );
+    expect(dupDraftState.rows[0]).toEqual({ status: 'draft', number: null, version: 1 });
+    expect(
+      await run((tx) =>
+        tx.execute<{ n: number }>(
+          sql`SELECT count(*)::int AS n FROM app.stock_reservations WHERE source_id = ${dupDraft.id}`,
+        ),
+      ),
+    ).toMatchObject({ rows: [{ n: 0 }] });
+
+    // The same printed serial number is valid on different catalogue items; uniqueness is item-scoped.
+    const sharedLap = await receive(lap, '1', '100.00', main(), [
+      { serialNo: 'SHARED-1', costNpr: '100.00' },
+    ]);
+    const cabSerial = await newItem({ code: 'CAB-SERIAL', tracking: 'serial' });
+    const sharedCab = await receive(cabSerial, '1', '100.00', main(), [
+      { serialNo: 'SHARED-1', costNpr: '100.00' },
+    ]);
+    const sharedOrder = await run((tx) =>
+      insertConfirmedSalesOrder(tx, scopeA, seed(), [
+        { quantity: '1', supplyKind: 'goods' },
+        { quantity: '1', supplyKind: 'goods' },
+      ]),
+    );
+    const sharedDraft = await service.create(
+      {
+        salesOrderId: sharedOrder.salesOrderId,
+        warehouseId,
+        lines: [
+          { salesOrderLineId: sharedOrder.lineIds[0]!, itemId: lap, quantity: '1' },
+          { salesOrderLineId: sharedOrder.lineIds[1]!, itemId: cabSerial, quantity: '1' },
+        ],
+      },
+      randomUUID(),
+    );
+    const sharedReserved = await service.reserve(
+      sharedDraft.id,
+      {
+        lines: [
+          {
+            lineId: sharedDraft.lines[0]!.id,
+            locationId: mainId,
+            serialIds: [sharedLap.get('SHARED-1')!],
+          },
+          {
+            lineId: sharedDraft.lines[1]!.id,
+            locationId: mainId,
+            serialIds: [sharedCab.get('SHARED-1')!],
+          },
+        ],
+        expectedVersion: 1,
+      },
+      randomUUID(),
+    );
+    expect(
+      sharedReserved.lines.map((line) => line.serials.map((serial) => serial.serialNo)),
+    ).toEqual([['SHARED-1'], ['SHARED-1']]);
 
     // Two orders race for SN-2 while another physical unit is free: one wins, the loser changes nothing.
     const d = await draftOrder('1', lap);

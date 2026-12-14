@@ -280,8 +280,6 @@ export async function reserveDeliveryOrderAction(
   const errors: Record<string, string> = {};
   const lines: ReserveDeliveryOrderLineBody[] = [];
   const serialLines: { line: DeliveryOrderLineView; locationId: string; names: string[] }[] = [];
-  /** Serial names already posted in this request, lower case, mapped to the line that posted them. */
-  const owners = new Map<string, string>();
 
   for (const line of view.lines) {
     const locationId = text(formData, `location.${line.id}`);
@@ -305,14 +303,15 @@ export async function reserveDeliveryOrderAction(
         errors[`${line.id}.serials`] = `Choose ${count} serial numbers.`;
         continue;
       }
+      const lineNames = new Set<string>();
       let duplicate: string | undefined;
       for (const name of names) {
         const lower = name.toLowerCase();
-        if (owners.has(lower)) {
+        if (lineNames.has(lower)) {
           duplicate = name;
           break;
         }
-        owners.set(lower, line.id);
+        lineNames.add(lower);
       }
       if (duplicate !== undefined) {
         errors[`${line.id}.serials`] = `Serial ${duplicate} is listed twice.`;
@@ -324,6 +323,8 @@ export async function reserveDeliveryOrderAction(
   }
   if (Object.keys(errors).length > 0) return { key, errors };
 
+  /** Resolved serial UUIDs already claimed across reserve lines (different items may share a serialNo). */
+  const seenSerialIds = new Set<string>();
   for (const request of serialLines) {
     let resolved: Awaited<ReturnType<typeof serialIdsFor>>;
     try {
@@ -341,6 +342,19 @@ export async function reserveDeliveryOrderAction(
       if (first !== undefined) {
         errors[`${request.line.id}.serials`] = `Serial ${first} is not in stock at this location.`;
       }
+      continue;
+    }
+    let duplicateName: string | undefined;
+    for (let index = 0; index < ids.length; index += 1) {
+      const normalizedId = ids[index]!.toLowerCase();
+      if (seenSerialIds.has(normalizedId)) {
+        duplicateName = request.names[index];
+        break;
+      }
+      seenSerialIds.add(normalizedId);
+    }
+    if (duplicateName !== undefined) {
+      errors[`${request.line.id}.serials`] = `Serial ${duplicateName} is listed twice.`;
       continue;
     }
     const body = lines.find((line) => line.lineId === request.line.id);

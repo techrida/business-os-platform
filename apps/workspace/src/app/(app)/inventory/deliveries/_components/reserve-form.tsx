@@ -30,6 +30,7 @@ export function ReserveForm({
     },
   );
   const [locations, setLocations] = useState<Record<string, string>>({});
+  const [batchesByLine, setBatchesByLine] = useState<Record<string, string>>({});
   const [serials, setSerials] = useState<Record<string, string[]>>({});
   const errors = state.errors ?? {};
 
@@ -57,9 +58,17 @@ export function ReserveForm({
                   warehouseId={view.warehouseId}
                   kinds={['storage']}
                   value={locations[line.id] ?? null}
-                  onChange={(id) =>
-                    setLocations((current) => ({ ...current, [line.id]: id ?? '' }))
-                  }
+                  onChange={(id) => {
+                    const next = id ?? '';
+                    if (next === (locations[line.id] ?? '')) return;
+                    setLocations((current) => ({ ...current, [line.id]: next }));
+                    setSerials((current) =>
+                      (current[line.id]?.length ?? 0) > 0 ? { ...current, [line.id]: [] } : current,
+                    );
+                    setBatchesByLine((current) =>
+                      current[line.id] ? { ...current, [line.id]: '' } : current,
+                    );
+                  }}
                 />
               )}
             </Field>
@@ -70,6 +79,13 @@ export function ReserveForm({
                     {...control}
                     name={`batch.${line.id}`}
                     required={choices.length > 0}
+                    value={batchesByLine[line.id] ?? ''}
+                    onChange={(event) =>
+                      setBatchesByLine((current) => ({
+                        ...current,
+                        [line.id]: event.target.value,
+                      }))
+                    }
                     options={
                       choices.length === 0
                         ? [{ value: '', label: 'No batch in stock', disabled: true }]

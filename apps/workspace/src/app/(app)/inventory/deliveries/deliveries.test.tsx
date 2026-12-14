@@ -160,6 +160,20 @@ describe('W4 delivery order pages', () => {
     expect(api.listDeliveryOrders).toHaveBeenCalledOnce();
   });
 
+  it('reloads from the clamped page when the requested page is beyond the last row', async () => {
+    api.listDeliveryOrders
+      .mockResolvedValueOnce({ items: [], total: 5 })
+      .mockResolvedValueOnce({ items: [LIST_ROW], total: 5 });
+    const output = html(
+      await DeliveriesPage({ searchParams: Promise.resolve({ page: '99', rows: '10' }) }),
+    );
+    const offsets = (api.listDeliveryOrders.mock.calls as [unknown, { offset?: number }][]).map(
+      (call) => call[1].offset,
+    );
+    expect(offsets).toEqual([980, 0]);
+    expect(output).toContain('SO-1');
+  });
+
   it('offers the sales order chooser, explains non-confirmed orders and fully planned orders', async () => {
     const chooser = html(await NewPage({ searchParams: Promise.resolve({}) }));
     expect(chooser).toContain('Sales order');

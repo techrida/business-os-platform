@@ -484,8 +484,14 @@ describe('a unit can be traced from receipt to customer', () => {
     const item = await newSerialItem();
     const ids = await receiveUnits(item, [['SN-1', '100.00']]);
     const sn1 = idOf(ids, 'SN-1');
-    const deliveryOrderId = randomUUID();
-    const lineId = randomUUID();
+    const { deliveryOrderId, deliveryOrderLineId } = await run((tx) =>
+      insertDeliveryOrderLine(tx, scopeA, {
+        salesOrderId,
+        itemId: item,
+        warehouseId: places.main.warehouseId,
+        createdBy: f.ownerUserId,
+      }),
+    );
     await run((tx) =>
       ledger.reserve(
         tx,
@@ -494,7 +500,7 @@ describe('a unit can be traced from receipt to customer', () => {
         { sourceType: 'delivery_order', sourceId: deliveryOrderId },
         [
           {
-            sourceLineId: lineId,
+            sourceLineId: deliveryOrderLineId,
             itemId: item,
             place: places.main,
             quantity: '1',
@@ -507,14 +513,8 @@ describe('a unit can be traced from receipt to customer', () => {
     expect((await events(sn1)).at(-1)).toMatchObject({ to_status: 'reserved', movement_id: null });
     expect(await links(sn1)).toHaveLength(1);
 
-    await run(async (tx) => {
-      const { deliveryOrderLineId } = await insertDeliveryOrderLine(tx, scopeA, {
-        salesOrderId,
-        itemId: item,
-        warehouseId: places.main.warehouseId,
-        createdBy: f.ownerUserId,
-      });
-      await ledger.postOut(
+    await run((tx) =>
+      ledger.postOut(
         tx,
         scopeA,
         userActor(),
@@ -525,7 +525,7 @@ describe('a unit can be traced from receipt to customer', () => {
         },
         [
           {
-            sourceLineId: lineId,
+            sourceLineId: deliveryOrderLineId,
             movementType: 'delivery',
             itemId: item,
             place: places.main,
@@ -541,8 +541,8 @@ describe('a unit can be traced from receipt to customer', () => {
             },
           },
         ],
-      );
-    });
+      ),
+    );
     expect(await unit(sn1)).toMatchObject({
       status: 'delivered',
       location_id: null,

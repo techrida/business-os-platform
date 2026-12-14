@@ -80,7 +80,7 @@ export default async function DeliveriesPage({
   }
   const spec = listSpec(warehouses.map((warehouse) => warehouse.id));
   const list = readList(params, spec);
-  const window = pageWindow(list.page, list.rows);
+  let window = pageWindow(list.page, list.rows);
   let items: DeliveryOrderListItem[] = [];
   let total = 0;
   let problem = warehouseProblem;
@@ -93,6 +93,17 @@ export default async function DeliveriesPage({
         limit: window.limit,
         offset: window.offset,
       }));
+      window = pageWindow(list.page, list.rows, total);
+      if (items.length === 0 && total > 0) {
+        ({ items, total } = await listDeliveryOrders(session, {
+          ...(list.q ? { q: list.q } : {}),
+          status: list.multi.status as DeliveryOrderStatus[],
+          warehouseId: list.multi.warehouseId,
+          limit: window.limit,
+          offset: window.offset,
+        }));
+        window = pageWindow(list.page, list.rows, total);
+      }
     } catch (error) {
       problem = deliveryFailure(error, 'load').message;
     }

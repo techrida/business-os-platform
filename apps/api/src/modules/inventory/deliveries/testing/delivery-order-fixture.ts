@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 
 import { sql } from 'drizzle-orm';
 
-import type { DbTransaction, TxScope } from '../../../platform/db/tx';
+import type { DbTransaction, TxScope } from '../../../../platform/db/tx';
 
 /** The customer, opportunity and tax code a confirmed sales order is seeded from. */
 export interface ConfirmedOrderSeed {

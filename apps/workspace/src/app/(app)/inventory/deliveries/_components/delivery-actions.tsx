@@ -33,8 +33,48 @@ function Problem({ state }: { state: ActionState | undefined }) {
 export function DeliveryActions({ view }: { view: DeliveryOrderView }) {
   const router = useRouter();
   const [reason, setReason] = useState('');
+  const [releaseKey, setReleaseKey] = useState(newKey);
+  const [cancelKey, setCancelKey] = useState(newKey);
+  const [cancelPending, setCancelPending] = useState(false);
   const [cancelProblem, setCancelProblem] = useState<ActionState | undefined>();
   const [releaseProblem, setReleaseProblem] = useState<ActionState | undefined>();
+
+  async function handleRelease() {
+    try {
+      const result = await releaseDeliveryOrderAction(view.id, view.version, releaseKey);
+      setReleaseKey(result.key);
+      if (result.done) {
+        setReleaseProblem(undefined);
+        toast.success(result.done);
+        router.refresh();
+        return;
+      }
+      setReleaseProblem(result);
+    } catch {
+      setReleaseProblem({ key: releaseKey, error: 'The server did not respond. Try again.' });
+    }
+    return false;
+  }
+
+  async function handleCancel() {
+    if (cancelPending) return;
+    setCancelPending(true);
+    try {
+      const result = await cancelDeliveryOrderAction(view.id, view.version, reason, cancelKey);
+      setCancelKey(result.key);
+      if (result.done) {
+        setCancelProblem(undefined);
+        toast.success(result.done);
+        router.refresh();
+        return;
+      }
+      setCancelProblem(result);
+    } catch {
+      setCancelProblem({ key: cancelKey, error: 'The server did not respond. Try again.' });
+    } finally {
+      setCancelPending(false);
+    }
+  }
 
   return (
     <>
@@ -44,16 +84,7 @@ export function DeliveryActions({ view }: { view: DeliveryOrderView }) {
           title="Release the reserved stock?"
           description="The stock and serial numbers go back to the shelf and the delivery order returns to draft. Its number stays."
           confirmLabel="Release"
-          onConfirm={async () => {
-            const result = await releaseDeliveryOrderAction(view.id, view.version, newKey());
-            if (result.done) {
-              toast.success(result.done);
-              router.refresh();
-              return;
-            }
-            setReleaseProblem(result);
-            return false;
-          }}
+          onConfirm={handleRelease}
         >
           <Problem state={releaseProblem} />
         </ConfirmDialog>
@@ -63,27 +94,21 @@ export function DeliveryActions({ view }: { view: DeliveryOrderView }) {
           trigger={<Button variant="secondary">Cancel</Button>}
           title="Cancel this delivery order?"
           tone="destructive"
+          locked={cancelPending}
           closeOnOutsideClick={false}
           footer={
             <>
               <DialogClose asChild>
-                <Button variant="secondary">Keep it</Button>
+                <Button variant="secondary" disabled={cancelPending}>
+                  Keep it
+                </Button>
               </DialogClose>
               <Button
-                onClick={() => {
-                  void cancelDeliveryOrderAction(view.id, view.version, reason, newKey()).then(
-                    (result) => {
-                      if (result.done) {
-                        toast.success(result.done);
-                        router.refresh();
-                        return;
-                      }
-                      setCancelProblem(result);
-                    },
-                  );
-                }}
+                disabled={cancelPending}
+                aria-busy={cancelPending || undefined}
+                onClick={() => void handleCancel()}
               >
-                Cancel delivery order
+                {cancelPending ? 'Cancelling…' : 'Cancel delivery order'}
               </Button>
             </>
           }

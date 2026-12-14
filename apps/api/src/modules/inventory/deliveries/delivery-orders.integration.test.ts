@@ -17,7 +17,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import type { Principal } from '../../../platform/authz/principal';
-import type { Db } from '../../../platform/db/db.module';
 import {
   type Actor,
   type DbTransaction,
@@ -29,6 +28,7 @@ import { NumberingService } from '../../../platform/settings/numbering.service';
 import {
   seedQuotationFixture,
   type QuotationFixture,
+  type QuotationFixtureDb,
 } from '../../quotations/drafting/quotation.fixture';
 import { SerialRegisterService } from '../stock/serials/serial-register.service';
 import { StockLedgerService } from '../stock/stock-ledger.service';
@@ -44,7 +44,7 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 let testDb: TestDatabase;
 let appPool: Pool;
 let ownerPool: Pool;
-let db: Db;
+let db: QuotationFixtureDb;
 let f: QuotationFixture;
 let scopeA: TxScope;
 let scopeB: TxScope;
@@ -53,7 +53,6 @@ let categoryId = '';
 let warehouseId = '';
 let mainId = '';
 let otherWarehouseId = '';
-let otherLocationId = '';
 let cab = '';
 let lap = '';
 let svc = '';
@@ -189,7 +188,7 @@ beforeAll(async () => {
     sql`INSERT INTO app.warehouses (tenant_id, organization_id, code, name, is_default)
         VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, 'W2', 'W2', false) RETURNING id`,
   );
-  otherLocationId = await insertId(
+  await insertId(
     scopeA,
     sql`INSERT INTO app.warehouse_locations (tenant_id, organization_id, warehouse_id, code, name, kind)
         VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${otherWarehouseId}, 'SECOND', 'SECOND', 'storage') RETURNING id`,
@@ -594,7 +593,80 @@ describe('lists, filters and plans', () => {
     const plan = await service.plan({ salesOrderNumber: order.number.toLowerCase() });
     expect(plan.salesOrderId).toBe(order.salesOrderId);
     expect(plan.salesOrderStatus).toBe('confirmed');
-    expect(plan.lines[0]?.remainingQuantity).toBe('9.0000');
+    expect(plan.lines[0]?.remainingQuantity).toBe('8.0000');
+
+    // 10 ordered with 6 reserved leaves 4 available on the plan and for a subsequent delivery order.
+    const tenOrder = await run((tx) =>
+      insertConfirmedSalesOrder(tx, scopeA, seed(), [{ quantity: '10', supplyKind: 'goods' }]),
+    );
+    await run((tx) =>
+      ledger.postIn(
+        tx,
+        scopeA,
+        userActor(),
+        { sourceType: 'receipt', sourceId: randomUUID(), occurredOn: '2026-12-12' },
+        [
+          {
+            sourceLineId: randomUUID(),
+            movementType: 'receipt',
+            itemId: cab,
+            place: { warehouseId, locationId: mainId, batchId: null },
+            quantity: '6',
+            valueNpr: '600.00',
+          },
+        ],
+      ),
+    );
+    const threeReserved = await service.create(
+      {
+        salesOrderId: tenOrder.salesOrderId,
+        warehouseId,
+        lines: [{ salesOrderLineId: tenOrder.lineIds[0]!, itemId: cab, quantity: '3' }],
+      },
+      randomUUID(),
+    );
+    await service.reserve(
+      threeReserved.id,
+      { lines: [{ lineId: threeReserved.lines[0]!.id, locationId: mainId }], expectedVersion: 1 },
+      randomUUID(),
+    );
+    const threeDraft = await service.create(
+      {
+        salesOrderId: tenOrder.salesOrderId,
+        warehouseId,
+        lines: [{ salesOrderLineId: tenOrder.lineIds[0]!, itemId: cab, quantity: '3' }],
+      },
+      randomUUID(),
+    );
+    expect(threeDraft.status).toBe('draft');
+    const tenPlan = await service.plan({ salesOrderId: tenOrder.salesOrderId });
+    expect(tenPlan.lines[0]).toMatchObject({
+      orderedQuantity: '10.0000',
+      plannedQuantity: '6.0000',
+      dispatchedQuantity: '0.0000',
+      remainingQuantity: '4.0000',
+    });
+    expect(
+      await failure(
+        service.create(
+          {
+            salesOrderId: tenOrder.salesOrderId,
+            warehouseId,
+            lines: [{ salesOrderLineId: tenOrder.lineIds[0]!, itemId: cab, quantity: '5' }],
+          },
+          randomUUID(),
+        ),
+      ),
+    ).toMatchObject({ status: 422, code: 'over_delivery' });
+    const fourRemaining = await service.create(
+      {
+        salesOrderId: tenOrder.salesOrderId,
+        warehouseId,
+        lines: [{ salesOrderLineId: tenOrder.lineIds[0]!, itemId: cab, quantity: '4' }],
+      },
+      randomUUID(),
+    );
+    expect(fourRemaining.lines[0]?.quantity).toBe('4.0000');
 
     current.grants = READ_PREPARE;
     const hidden = await service.get(draft.id);

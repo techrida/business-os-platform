@@ -376,4 +376,73 @@ describe('W3 create and reserve check the form, then call the API', () => {
     expect(out.done).toBeUndefined();
     expect(out.error).toMatch(/changed since you opened/i);
   });
+
+  it('refuses the same serial unit chosen on two lines of the same item, while allowing the same printed serial on different items', async () => {
+    const LINE_2 = '66666666-6666-4666-8666-666666666667';
+    api.getDeliveryOrder.mockResolvedValueOnce(
+      order({
+        lines: [
+          serialLine({ id: SERIAL_LINE, itemId: ITEM_LAP, quantity: '1.0000' }),
+          serialLine({ id: LINE_2, lineNo: 2, itemId: ITEM_LAP, quantity: '1.0000' }),
+        ],
+      }),
+    );
+    serials.listStockSerials.mockResolvedValue({
+      items: [{ id: UNIT_1, serialNo: 'SN-1' }],
+      total: 1,
+    });
+    const dup = await reserveDeliveryOrderAction(
+      prev,
+      formAll([
+        ['id', ORDER],
+        ['expectedVersion', '1'],
+        ['idempotencyKey', KEY],
+        [`location.${SERIAL_LINE}`, MAIN],
+        [`serials.${SERIAL_LINE}`, 'SN-1'],
+        [`location.${LINE_2}`, MAIN],
+        [`serials.${LINE_2}`, 'SN-1'],
+      ]),
+    );
+    expect(dup.errors?.[`${LINE_2}.serials`]).toBe('Serial SN-1 is listed twice.');
+    expect(api.reserveDeliveryOrder).not.toHaveBeenCalled();
+
+    api.getDeliveryOrder.mockResolvedValueOnce(
+      order({
+        lines: [
+          serialLine({ id: SERIAL_LINE, itemId: ITEM_LAP, quantity: '1.0000' }),
+          serialLine({ id: LINE_2, lineNo: 2, itemId: ITEM_CAB, quantity: '1.0000' }),
+        ],
+      }),
+    );
+    serials.listStockSerials
+      .mockResolvedValueOnce({ items: [{ id: UNIT_1, serialNo: 'SHARED-1' }], total: 1 })
+      .mockResolvedValueOnce({ items: [{ id: UNIT_2, serialNo: 'SHARED-1' }], total: 1 });
+    api.reserveDeliveryOrder.mockResolvedValueOnce(order({ status: 'reserved', version: 2 }));
+    const ok = await reserveDeliveryOrderAction(
+      prev,
+      formAll([
+        ['id', ORDER],
+        ['expectedVersion', '1'],
+        ['idempotencyKey', KEY],
+        [`location.${SERIAL_LINE}`, MAIN],
+        [`serials.${SERIAL_LINE}`, 'SHARED-1'],
+        [`location.${LINE_2}`, MAIN],
+        [`serials.${LINE_2}`, 'SHARED-1'],
+      ]),
+    );
+    expect(ok.errors).toBeUndefined();
+    expect(ok.done).toMatch(/Reserved/i);
+    expect(api.reserveDeliveryOrder).toHaveBeenCalledWith(
+      expect.anything(),
+      ORDER,
+      {
+        lines: [
+          { lineId: SERIAL_LINE, locationId: MAIN, serialIds: [UNIT_1] },
+          { lineId: LINE_2, locationId: MAIN, serialIds: [UNIT_2] },
+        ],
+        expectedVersion: 1,
+      },
+      KEY,
+    );
+  });
 });

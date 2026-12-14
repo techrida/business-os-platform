@@ -35,14 +35,23 @@ export function DeliveryOrderForm({
     createDeliveryOrderAction,
     { key: idempotencyKey },
   );
+  const defaultWarehouse =
+    warehouses.find((warehouse) => warehouse.isDefault)?.id ?? warehouses[0]?.id ?? '';
+  const [warehouseId, setWarehouseId] = useState(defaultWarehouse);
+  const [plannedOn, setPlannedOn] = useState('');
+  const [shipLine, setShipLine] = useState(plan.shipTo.line);
+  const [shipCity, setShipCity] = useState(plan.shipTo.city);
   const [country, setCountry] = useState<CountryCode>(plan.shipTo.country);
   const [itemIds, setItemIds] = useState<Record<string, string>>({});
+  const [quantities, setQuantities] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      lines.map((line) => [line.salesOrderLineId, quantityText(line.remainingQuantity)]),
+    ),
+  );
   const wrapRef = useRef<HTMLDivElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
   useFocusOnProblem(state, wrapRef, summaryRef);
   const errors = state.errors ?? {};
-  const defaultWarehouse =
-    warehouses.find((warehouse) => warehouse.isDefault)?.id ?? warehouses[0]?.id ?? '';
 
   return (
     <div ref={wrapRef}>
@@ -71,7 +80,8 @@ export function DeliveryOrderForm({
                 {...control}
                 name="warehouseId"
                 required
-                defaultValue={defaultWarehouse}
+                value={warehouseId}
+                onChange={(event) => setWarehouseId(event.target.value)}
                 options={[
                   { value: '', label: 'Choose a warehouse' },
                   ...warehouses.map((warehouse) => ({
@@ -83,13 +93,29 @@ export function DeliveryOrderForm({
             )}
           </Field>
           <Field label="Planned date" optional error={errors.plannedOn}>
-            {(control) => <DatePicker {...control} name="plannedOn" />}
+            {(control) => (
+              <DatePicker {...control} name="plannedOn" value={plannedOn} onChange={setPlannedOn} />
+            )}
           </Field>
           <Field label="Street address" error={errors.shipLine}>
-            {(control) => <Input {...control} name="shipLine" defaultValue={plan.shipTo.line} />}
+            {(control) => (
+              <Input
+                {...control}
+                name="shipLine"
+                value={shipLine}
+                onChange={(event) => setShipLine(event.target.value)}
+              />
+            )}
           </Field>
           <Field label="City" error={errors.shipCity}>
-            {(control) => <Input {...control} name="shipCity" defaultValue={plan.shipTo.city} />}
+            {(control) => (
+              <Input
+                {...control}
+                name="shipCity"
+                value={shipCity}
+                onChange={(event) => setShipCity(event.target.value)}
+              />
+            )}
           </Field>
           <Field label="Country" error={errors.shipCountry}>
             {(control) => (
@@ -161,7 +187,13 @@ export function DeliveryOrderForm({
                           <QuantityInput
                             {...control}
                             name={`qty.${line.salesOrderLineId}`}
-                            defaultValue={quantityText(line.remainingQuantity)}
+                            value={quantities[line.salesOrderLineId] ?? ''}
+                            onValueChange={(next) =>
+                              setQuantities((current) => ({
+                                ...current,
+                                [line.salesOrderLineId]: next,
+                              }))
+                            }
                             aria-label={`Quantity for line ${line.lineNo}`}
                             uom={line.uom}
                           />

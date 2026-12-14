@@ -295,8 +295,8 @@ describe('shows one unit with its receipt, customer, delivery order and history'
       );
     });
 
-    const view = await serials.get(sn1);
-    expect(view).toMatchObject({
+    const reservedView = await serials.get(sn1);
+    expect(reservedView).toMatchObject({
       serialNo: 'SN-1',
       status: 'reserved',
       customerPartyId: null,
@@ -304,11 +304,57 @@ describe('shows one unit with its receipt, customer, delivery order and history'
       deliveryOrderId: fixture.deliveryOrderId,
       deliveryOrderNumber: null,
     });
-    expect(view.customerName).toBeNull();
+    expect(reservedView.customerName).toBeNull();
+    expect(reservedView.events.map((e) => [e.documentType, e.fromStatus, e.toStatus])).toEqual([
+      ['receipt', null, 'in_stock'],
+      ['delivery_order', 'in_stock', 'reserved'],
+    ]);
+
+    await run((tx) =>
+      ledger.postOut(
+        tx,
+        scopeA,
+        userActor(),
+        { sourceType: 'delivery_order', sourceId: fixture.deliveryOrderId, occurredOn: today() },
+        [
+          {
+            sourceLineId: fixture.deliveryOrderLineId,
+            movementType: 'delivery',
+            itemId: item,
+            place: main,
+            quantity: '1',
+            fromReservation: true,
+            serialIds: [sn1],
+            delivery: {
+              customerPartyId: f.customerPartyId,
+              salesOrderId: order.salesOrderId,
+              projectId: null,
+              deliveryOrderLineId: fixture.deliveryOrderLineId,
+              customerWarrantyUntil: '2027-12-31',
+            },
+          },
+        ],
+      ),
+    );
+
+    const view = await serials.get(sn1);
+    expect(view).toMatchObject({
+      serialNo: 'SN-1',
+      status: 'delivered',
+      locationId: null,
+      customerPartyId: f.customerPartyId,
+      salesOrderId: order.salesOrderId,
+      salesOrderNumber: order.number,
+      customerWarrantyUntil: '2027-12-31',
+      deliveryOrderId: fixture.deliveryOrderId,
+      deliveryOrderNumber: null,
+    });
+    expect(view.customerName).toEqual(expect.any(String));
     expect(view).not.toHaveProperty('costNpr');
     expect(view.events.map((e) => [e.documentType, e.fromStatus, e.toStatus])).toEqual([
       ['receipt', null, 'in_stock'],
       ['delivery_order', 'in_stock', 'reserved'],
+      ['delivery_order', 'reserved', 'delivered'],
     ]);
     for (const event of view.events) {
       expect(event.changedByName).toEqual(expect.any(String));

@@ -1,13 +1,14 @@
 // Reads of delivery orders (P7 unit S28; names/supply/api.md 3.14). Plain functions that run in the caller's
 // transaction: the view, the list, the plan a new delivery order is made from, the quantity other delivery orders
 // already hold per sales order line, and the customer's address snapshot.
-import type {
-  DeliveryOrderListItem,
-  DeliveryOrderView,
-  DeliveryPlanQuery,
-  DeliveryPlanView,
-  ListDeliveryOrdersQuery,
-  PrintAddress,
+import {
+  CountryCodeSchema,
+  type DeliveryOrderListItem,
+  type DeliveryOrderView,
+  type DeliveryPlanQuery,
+  type DeliveryPlanView,
+  type ListDeliveryOrdersQuery,
+  type PrintAddress,
 } from '@bos/contracts';
 import {
   catalogItems,
@@ -421,33 +422,6 @@ export async function loadDeliveryPlan(
     throw invalidTransition('Only a confirmed sales order can be delivered.');
   }
 
-  const draftPlannedRows = await tx
-    .select({
-      salesOrderLineId: deliveryOrderLines.salesOrderLineId,
-      total: sql<string>`sum(${deliveryOrderLines.quantity})::text`,
-    })
-    .from(deliveryOrderLines)
-    .innerJoin(
-      deliveryOrders,
-      and(
-        eq(deliveryOrders.tenantId, deliveryOrderLines.tenantId),
-        eq(deliveryOrders.organizationId, deliveryOrderLines.organizationId),
-        eq(deliveryOrders.id, deliveryOrderLines.deliveryOrderId),
-      ),
-    )
-    .where(
-      and(
-        eq(deliveryOrderLines.tenantId, scope.tenantId),
-        eq(deliveryOrderLines.organizationId, scope.organizationId),
-        eq(deliveryOrders.salesOrderId, order.id),
-        eq(deliveryOrders.status, 'draft'),
-      ),
-    )
-    .groupBy(deliveryOrderLines.salesOrderLineId);
-  const draftPlannedByLine = new Map(
-    draftPlannedRows.map((r) => [r.salesOrderLineId, new Dec(r.total ?? '0').toFixed(4)]),
-  );
-
   const lineRows = await tx
     .select({
       salesOrderLineId: salesOrderLines.id,
@@ -483,7 +457,11 @@ export async function loadDeliveryPlan(
     salesOrderNumber: order.number,
     salesOrderStatus: order.status,
     customerName: order.legalName,
-    shipTo: { line: order.addressLine, city: order.addressCity, country: order.country },
+    shipTo: {
+      line: order.addressLine,
+      city: order.addressCity,
+      country: CountryCodeSchema.parse(order.country),
+    },
     lines: lineRows.map((line) => ({
       salesOrderLineId: line.salesOrderLineId,
       lineNo: line.lineNo,
@@ -496,7 +474,7 @@ export async function loadDeliveryPlan(
       dispatchedQuantity: new Dec(line.dispatchedQuantity).toFixed(4),
       remainingQuantity: remainingQuantity(
         line.orderedQuantity,
-        draftPlannedByLine.get(line.salesOrderLineId) ?? '0',
+        line.plannedQuantity,
         line.dispatchedQuantity,
       ),
     })),
@@ -554,5 +532,5 @@ export async function customerShipTo(
     .from(customers)
     .where(and(eq(customers.tenantId, scope.tenantId), eq(customers.id, customerPartyId)));
   if (!row) throw notFound('Sales order');
-  return { line: row.line, city: row.city, country: row.country };
+  return { line: row.line, city: row.city, country: CountryCodeSchema.parse(row.country) };
 }

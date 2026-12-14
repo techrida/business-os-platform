@@ -203,7 +203,7 @@ export class DeliveryOrdersService {
             eq(deliveryOrderLines.deliveryOrderId, id),
           ),
         );
-      await this.assertReserveBody(docLines, body);
+      this.assertReserveBody(docLines, body);
       await this.assertUnitsOnReserve(tx, scope, docLines);
       const locationIds = body.lines.map((l) => l.locationId);
       const locations = await tx
@@ -222,6 +222,7 @@ export class DeliveryOrdersService {
         );
       const locationById = new Map(locations.map((l) => [l.id, l]));
       const lineById = new Map(docLines.map((l) => [l.id, l]));
+      const seenSerials = new Set<string>();
       for (const bl of body.lines) {
         if (!lineById.has(bl.lineId)) throw unprocessable('Choose a location for every line.');
         const location = locationById.get(bl.locationId);
@@ -229,11 +230,18 @@ export class DeliveryOrdersService {
         if (location.kind !== 'storage') {
           throw unprocessable('Stock can be set aside only from a storage location.');
         }
+        for (const serialId of bl.serialIds ?? []) {
+          const normalized = serialId.toLowerCase();
+          if (seenSerials.has(normalized)) {
+            throw unprocessable('Each serial number can appear once.');
+          }
+          seenSerials.add(normalized);
+        }
       }
       await this.stock.reserve(
         tx,
         scope,
-        actor as Actor,
+        actor,
         { sourceType: 'delivery_order', sourceId: id },
         body.lines.map((b) => {
           const line = lineById.get(b.lineId)!;
@@ -246,7 +254,7 @@ export class DeliveryOrdersService {
               batchId: b.batchId ?? null,
             },
             quantity: line.quantity,
-            serialIds: b.serialIds,
+            ...(b.serialIds !== undefined ? { serialIds: b.serialIds } : {}),
           };
         }),
       );
@@ -305,7 +313,7 @@ export class DeliveryOrdersService {
       if (row.status !== 'reserved') {
         throw invalidTransition('Only a reserved delivery order can be released.');
       }
-      await this.releaseStock(tx, scope, actor as Actor, row);
+      await this.releaseStock(tx, scope, actor, row);
       await updateVersioned(tx, deliveryOrders, id, body.expectedVersion, {
         status: 'draft',
         updatedAt: new Date(),
@@ -328,7 +336,7 @@ export class DeliveryOrdersService {
       if (row.status !== 'draft' && row.status !== 'reserved') {
         throw invalidTransition('This delivery order can no longer be cancelled.');
       }
-      if (row.status === 'reserved') await this.releaseStock(tx, scope, actor as Actor, row);
+      if (row.status === 'reserved') await this.releaseStock(tx, scope, actor, row);
       await updateVersioned(tx, deliveryOrders, id, body.expectedVersion, {
         status: 'cancelled',
         cancelledAt: new Date(),
@@ -566,10 +574,7 @@ export class DeliveryOrdersService {
     }
   }
 
-  private async assertReserveBody(
-    docLines: readonly { id: string }[],
-    body: ReserveDeliveryOrderBody,
-  ) {
+  private assertReserveBody(docLines: readonly { id: string }[], body: ReserveDeliveryOrderBody) {
     if (body.lines.length !== docLines.length)
       throw unprocessable('Choose a location for every line.');
     const docIds = new Set(docLines.map((l) => l.id));
@@ -664,10 +669,13 @@ export class DeliveryOrdersService {
       scope,
       actor,
       { sourceType: 'delivery_order', sourceId: row.id },
-      lines.map((l) => ({
-        sourceLineId: l.id,
-        serialIds: serialsOf(l.id).length > 0 ? serialsOf(l.id) : undefined,
-      })),
+      lines.map((l) => {
+        const serialIds = serialsOf(l.id);
+        return {
+          sourceLineId: l.id,
+          ...(serialIds.length > 0 ? { serialIds } : {}),
+        };
+      }),
     );
     if (lineIds.length > 0) {
       await tx
