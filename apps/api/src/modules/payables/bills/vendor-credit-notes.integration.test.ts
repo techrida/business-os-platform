@@ -17,10 +17,15 @@ import {
   createParty,
   createStaffUser,
   createTenantWithEntity,
+  openItemAllocations,
+  openItems,
+  postingEvents,
+  scoped,
+  vendorBills,
 } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { ForbiddenException, HttpException } from '@nestjs/common';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -47,6 +52,7 @@ const now = new Date('2026-11-09T04:00:00Z');
 const INVOICE_DATE = '2026-11-09';
 
 let testDb: TestDatabase;
+let ownerPool: Pool;
 let appPool: Pool;
 let db: Db;
 let scopeA: TxScope;
@@ -124,6 +130,7 @@ const errorBodyOf = (e: HttpException) =>
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
+  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   db = drizzle({ client: appPool });
 
@@ -185,6 +192,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await appPool?.end();
+  await ownerPool?.end();
   await testDb?.drop();
 });
 
@@ -394,5 +402,106 @@ describe('credit note entry', () => {
       code: 'CREDIT_NOTE_EXCEEDS_BILL',
       details: { billTotal: '1130.00', creditedTotal: '1243.00' },
     });
+  });
+});
+
+describe('approval posting', () => {
+  it('N5 approval records the posting event with the four components', async () => {
+    const v = await vendor();
+    const bill = await approve((await createBill(v, '1000.00')).id);
+    const note = await approve((await createNote(v, bill.id, '200.00')).id);
+
+    const [event] = await read((tx) =>
+      tx
+        .select()
+        .from(postingEvents)
+        .where(
+          scoped(scopeA).where(
+            postingEvents,
+            and(
+              eq(postingEvents.sourceType, 'vendor_credit_note'),
+              eq(postingEvents.sourceId, note.id),
+            ),
+          ),
+        ),
+    );
+    expect(event).toMatchObject({
+      event: 'finance.vendor_credit_note.posted',
+      schemaVersion: 2,
+      accountingDate: INVOICE_DATE,
+    });
+    expect(event?.payload).toMatchObject({
+      eventType: 'finance.vendor_credit_note.posted',
+      sourceType: 'vendor_credit_note',
+      sourceId: note.id,
+      accountingDate: INVOICE_DATE,
+      documentDate: INVOICE_DATE,
+      currency: 'NPR',
+      components: [
+        {
+          key: 'expense',
+          amount: '200.00',
+          amountNpr: '200.00',
+          link: { ownerType: 'expense_account', ownerId: expenseAccountId },
+        },
+        {
+          key: 'vat_input',
+          amount: '26.00',
+          amountNpr: '26.00',
+        },
+      ],
+    });
+    const [noteRow] = await read((tx) =>
+      tx
+        .select({ taxPeriodDate: vendorBills.taxPeriodDate })
+        .from(vendorBills)
+        .where(scoped(scopeA).where(vendorBills, eq(vendorBills.id, note.id))),
+    );
+    expect(noteRow?.taxPeriodDate).toBe(INVOICE_DATE);
+  });
+
+  it('N7 a second approval call posts nothing twice', async () => {
+    const v = await vendor();
+    const bill = await approve((await createBill(v, '1000.00')).id);
+    const note = await approve((await createNote(v, bill.id, '200.00')).id);
+
+    await withTx(db, scopeA, systemActor('test'), (tx) =>
+      subject.onDecided(tx, note.id, 'approved'),
+    );
+
+    const items = await read((tx) =>
+      tx
+        .select()
+        .from(openItems)
+        .where(
+          scoped(scopeA).where(
+            openItems,
+            and(eq(openItems.sourceType, 'vendor_credit_note'), eq(openItems.sourceId, note.id)),
+          ),
+        ),
+    );
+    expect(items).toHaveLength(1);
+    const allocs = await read((tx) =>
+      tx
+        .select()
+        .from(openItemAllocations)
+        .where(scoped(scopeA).where(openItemAllocations, eq(openItemAllocations.debitItemId, items[0]!.id))),
+    );
+    expect(allocs).toHaveLength(1);
+    const events = await read((tx) =>
+      tx
+        .select()
+        .from(postingEvents)
+        .where(
+          scoped(scopeA).where(
+            postingEvents,
+            and(
+              eq(postingEvents.sourceType, 'vendor_credit_note'),
+              eq(postingEvents.sourceId, note.id),
+            ),
+          ),
+        ),
+    );
+    expect(events).toHaveLength(1);
   });
 });
