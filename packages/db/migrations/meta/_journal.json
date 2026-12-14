@@ -1361,6 +1361,13 @@
       "breakpoints": true
     },
     {
+      "idx": 626,
+      "version": "7",
+      "when": 1783000001626,
+      "tag": "0626_asset_workflows",
+      "breakpoints": true
+    },
+    {
       "idx": 700,
       "version": "7",
       "when": 1783000001700,
