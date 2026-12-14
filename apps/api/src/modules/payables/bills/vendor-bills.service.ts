@@ -1327,6 +1327,9 @@ export class VendorBillsService {
           if (bill.status !== 'approved') {
             throw conflict('invalid_transition', `A ${bill.status} bill cannot be voided`);
           }
+          if (bill.kind === 'vendor_credit_note') {
+            throw conflict('invalid_transition', 'A credit note cannot be voided');
+          }
           const [credit] = await tx
             .select({ id: openItems.id })
             .from(openItems)

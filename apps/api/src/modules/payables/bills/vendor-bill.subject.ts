@@ -231,6 +231,10 @@ export class VendorBillSubject implements ApprovalSubject {
 
   /** The payable credit item and `vendor_bill_posted`, from the bill's stored totals. Both calls are idempotent. */
   private async post(tx: DbTransaction, scope: TxScope, actor: Actor, bill: Bill): Promise<void> {
+    if (bill.kind === 'vendor_credit_note') {
+      await this.creditNotes.post(tx, scope, actor, bill);
+      return;
+    }
     const { item } = await this.ledger.openItem(tx, scope, actor, {
       side: 'payable',
       direction: 'credit',
