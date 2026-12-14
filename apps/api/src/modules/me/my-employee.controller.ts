@@ -61,6 +61,9 @@ export class MyEmployeeController {
         const lineManager = await this.structure.lineManagerDto(tx, scope, row.id, today, p);
         const directReportCount = (await this.line.directReportsOf(tx, scope, row.id, today))
           .length;
+        const currentRow = await this.employees.findRow(tx, scope, row.id, false);
+        if (currentRow === null || currentRow.userId !== p.userId || currentRow.status === 'exited')
+          return noRecord();
         return { employee, bankAccounts, lineManager, directReportCount };
       },
       READ_ONLY,

@@ -16,6 +16,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { can } from '../../platform/authz/can';
 import type { Principal } from '../../platform/authz/principal';
+import type { Db } from '../../platform/db/db.module';
 import { employeeResource } from './employees.rules';
 import {
   addDays,
@@ -227,6 +228,55 @@ describe('the team reach of a manager', () => {
       q({ q: await employeeNoOf(E.sx.employeeId), limit: 50, offset: 0 }),
     );
     expect(byStrangerNo).toEqual({ items: [], total: 0 });
+
+    const beyondOffset = await manager().employees.list(
+      q({ q: await employeeNoOf(E.r1.employeeId), limit: 1, offset: 1 }),
+    );
+    expect(beyondOffset).toEqual({ items: [], total: 1 });
+    const emptyMatch = await manager().employees.list(
+      q({ q: 'no employee number or name matches this', limit: 1, offset: 0 }),
+    );
+    expect(emptyMatch).toEqual({ items: [], total: 0 });
+
+    // PostgreSQL's installed collation defines directory ILIKE behavior. Directory matching stays in SQL so
+    // Unicode case folding (including names whose lowercase form uses Greek final sigma) matches the database.
+    const finalSigma = await addEmployee(w, { legalName: 'ΟΣ' });
+    const exactSubstring = await addEmployee(w, { legalName: 'ΚΩΣΤΑΣ' });
+    const databaseMatches = await inTx(w, async (tx) => {
+      const rows = await tx
+        .select({ id: employees.id })
+        .from(employees)
+        .where(
+          and(
+            eq(employees.tenantId, w.scope.tenantId),
+            eq(employees.organizationId, w.scope.organizationId),
+            sql`${employees.legalName} ILIKE ${'%σ%'}`,
+          ),
+        );
+      return new Set(rows.map((row) => row.id));
+    });
+    const greekSigma = await manager().employees.list(q({ q: 'σ', limit: 50, offset: 0 }));
+    expect(greekSigma.items.some((item) => item.id === finalSigma.employeeId)).toBe(
+      databaseMatches.has(finalSigma.employeeId),
+    );
+    const exactSubstringMatches = await inTx(w, async (tx) => {
+      const rows = await tx
+        .select({ id: employees.id })
+        .from(employees)
+        .where(
+          and(
+            eq(employees.tenantId, w.scope.tenantId),
+            eq(employees.organizationId, w.scope.organizationId),
+            eq(employees.id, exactSubstring.employeeId),
+            sql`${employees.legalName} ILIKE ${'%ΩΣ%'}`,
+          ),
+        );
+      return rows.length > 0;
+    });
+    const greekSubstring = await manager().employees.list(q({ q: 'ΩΣ', limit: 50, offset: 0 }));
+    expect(greekSubstring.items.some((item) => item.id === exactSubstring.employeeId)).toBe(
+      exactSubstringMatches,
+    );
 
     // The completeness filter follows the same reach: M's own record and the three direct reports (R1, R2 and T6)
     // make the four incomplete rows; the exited report and the two strangers are not reachable.
@@ -493,7 +543,124 @@ async function runWithPausedManagerLookup<T>(
   return await response;
 }
 
+/** A real database query that pauses after its first SELECT result has been read. */
+function dbPausingAfterFirstSelect(
+  db: Db,
+  queryReady: () => void,
+  continueQuery: Promise<void>,
+): Db {
+  let paused = false;
+  const wrapBuilder = (builder: object): object =>
+    new Proxy(builder, {
+      get(target, property) {
+        const value: unknown = Reflect.get(target, property, target);
+        if (property === 'then' && typeof value === 'function') {
+          return (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) => {
+            const then = value as (...args: unknown[]) => unknown;
+            return then.call(
+              target,
+              (result: unknown) => {
+                if (paused) return resolve(result);
+                paused = true;
+                queryReady();
+                return continueQuery.then(() => resolve(result));
+              },
+              reject,
+            );
+          };
+        }
+        if (typeof value !== 'function') return value;
+        const method = value as (...args: unknown[]) => unknown;
+        return (...args: unknown[]) => wrapBuilder(method.apply(target, args) as object);
+      },
+    });
+  const wrapTx = (tx: Parameters<Parameters<Db['transaction']>[0]>[0]) =>
+    new Proxy(tx, {
+      get(target, property) {
+        const value: unknown = Reflect.get(target, property, target);
+        if ((property === 'select' || property === 'with') && typeof value === 'function') {
+          const method = value as (...args: unknown[]) => object;
+          return (...args: unknown[]) => wrapBuilder(method.apply(target, args));
+        }
+        if (typeof value !== 'function') return value;
+        const method = value as (...args: unknown[]) => unknown;
+        return (...args: unknown[]) => method.apply(target, args);
+      },
+    });
+  return new Proxy(db, {
+    get(target, property) {
+      const value: unknown = Reflect.get(target, property, target);
+      if (property === 'transaction' && typeof value === 'function') {
+        const method = value as (...args: unknown[]) => unknown;
+        return (
+          run: (tx: Parameters<Parameters<Db['transaction']>[0]>[0]) => Promise<unknown>,
+          ...args: unknown[]
+        ) =>
+          method.call(
+            target,
+            (tx: Parameters<Parameters<Db['transaction']>[0]>[0]) => run(wrapTx(tx)),
+            ...args,
+          );
+      }
+      if (typeof value !== 'function') return value;
+      const method = value as (...args: unknown[]) => unknown;
+      return (...args: unknown[]) => method.apply(target, args);
+    },
+  });
+}
+
 describe('concurrent manager-assignment replacement during reads', () => {
+  it('keeps the scoped count and page on one SQL snapshot when reach changes', async () => {
+    const oldManager = await addEmployee(w, {
+      withLogin: true,
+      legalName: 'Race Count Old Manager',
+    });
+    const newManager = await addEmployee(w, {
+      withLogin: true,
+      legalName: 'Race Count New Manager',
+    });
+    const report = await addEmployee(w, {
+      withLogin: true,
+      status: 'active',
+      legalName: 'Race Count Protected Row',
+    });
+    const assignmentId = await addManagerRow(
+      w,
+      report.employeeId,
+      oldManager.employeeId,
+      addDays(today, -30),
+    );
+    const query = ListEmployeesQuerySchema.parse({
+      q: await employeeNoOf(report.employeeId),
+      limit: 1,
+      offset: 0,
+    });
+    let signalQuery!: () => void;
+    const queryReady = new Promise<void>((resolve) => {
+      signalQuery = resolve;
+    });
+    let continueQuery!: () => void;
+    const queryGate = new Promise<void>((resolve) => {
+      continueQuery = resolve;
+    });
+    const services = buildServices(
+      {
+        ...w,
+        db: dbPausingAfterFirstSelect(w.db, signalQuery, queryGate),
+      },
+      fakeCaller(w, new Map<string, Scope>(MANAGER_GRANTS), oldManager.userId!),
+    );
+    const response = services.employees.list(query);
+    await queryReady;
+    try {
+      await replaceManagerAssignmentToday(report.employeeId, assignmentId, newManager.employeeId);
+    } finally {
+      continueQuery();
+    }
+    const page = await response;
+    expect(page).toEqual({ items: [], total: 0 });
+  }, 30_000);
+
   it('returns 404 on detail for a suspended report when manager assignment is replaced during read', async () => {
     const oldManager = await addEmployee(w, { withLogin: true, legalName: 'Race Old Manager' });
     const newManager = await addEmployee(w, { withLogin: true, legalName: 'Race New Manager' });

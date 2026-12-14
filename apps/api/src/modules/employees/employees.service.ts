@@ -41,6 +41,7 @@ import {
   count,
   eq,
   exists,
+  getTableColumns,
   gte,
   ilike,
   inArray,
@@ -56,13 +57,13 @@ import type { ZodType } from 'zod';
 import { AuditService } from '../../platform/audit/audit.service';
 import { scopeWhereFor } from '../../platform/authz/authz.service';
 import { can } from '../../platform/authz/can';
-import type { Principal, ResourceRef } from '../../platform/authz/principal';
+import type { Principal } from '../../platform/authz/principal';
 import { DB, type Db } from '../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
 import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../platform/db/tx';
 import { escapeLike } from '../../platform/list';
 import { EmployeesCaller } from './employees.caller';
-import { employeeReadRef, employeeReadRefs } from './employees.reach';
+import { employeeReadRef } from './employees.reach';
 import {
   assertStatusMove,
   displayNameOf,
@@ -405,16 +406,6 @@ export class EmployeesService {
     return and(...conditions);
   }
 
-  private isDirectoryMatch(row: EmployeeRow, query: ListEmployeesQuery): boolean {
-    if (row.status !== 'active' || query.incomplete === 'true') return false;
-    if (query.q === undefined) return true;
-    const needle = query.q.toLowerCase();
-    return (
-      row.legalName.toLowerCase().includes(needle) ||
-      (row.preferredName?.toLowerCase().includes(needle) ?? false)
-    );
-  }
-
   async list(query: ListEmployeesQuery): Promise<{ items: EmployeeListItemDto[]; total: number }> {
     const { scope, actor, principal } = this.caller.current();
     const today = kathmanduDateString(new Date());
@@ -426,18 +417,35 @@ export class EmployeesService {
       async (tx) => {
         const filter = this.listFilter(tx, principal, query, today);
         const readPage = async () => {
-          const [counted] = await tx
-            .select({ total: count() })
-            .from(employees)
-            .where(scoped(scope).where(employees, filter));
+          const counted = tx.$with('counted').as(
+            tx
+              .select({ total: count().as('total') })
+              .from(employees)
+              .where(scoped(scope).where(employees, filter)),
+          );
+          const pageRows = tx.$with('page_rows').as(
+            tx
+              .select({
+                ...getTableColumns(employees),
+                canRead: sql<boolean>`${scopeWhereFor(principal, employees, 'employee.read')}`
+                  .mapWith(Boolean)
+                  .as('can_read'),
+              })
+              .from(employees)
+              .where(scoped(scope).where(employees, filter))
+              .orderBy(asc(employees.legalName), asc(employees.id))
+              .limit(query.limit)
+              .offset(query.offset),
+          );
           const rows = await tx
-            .select()
-            .from(employees)
-            .where(scoped(scope).where(employees, filter))
-            .orderBy(asc(employees.legalName), asc(employees.id))
-            .limit(query.limit)
-            .offset(query.offset);
-          return { total: counted?.total ?? 0, rows };
+            .with(counted, pageRows)
+            .select({ total: counted.total, row: pageRows._.selectedFields })
+            .from(counted)
+            .leftJoin(pageRows, sql`true`);
+          return {
+            total: rows[0]?.total ?? 0,
+            rows: rows.flatMap(({ row }) => (row === null ? [] : [row])),
+          };
         };
 
         let page = await readPage();
@@ -449,8 +457,6 @@ export class EmployeesService {
           { departmentId: string | null; departmentName: string | null }
         >();
         const loadedAccessUserIds = new Set<string>();
-        let refs: ReadonlyMap<string, ResourceRef> = new Map();
-
         const loadSupplementary = async (targetRows: readonly EmployeeRow[]) => {
           const missingSummaryIds = targetRows.filter((r) => !summaries.has(r.id)).map((r) => r.id);
           if (missingSummaryIds.length > 0) {
@@ -475,6 +481,7 @@ export class EmployeesService {
           }
         };
 
+        let settled = false;
         for (let attempt = 0; attempt < 3; attempt += 1) {
           await loadSupplementary(page.rows);
 
@@ -488,31 +495,17 @@ export class EmployeesService {
             page.rows.some((r) => r.userId !== null && !loadedAccessUserIds.has(r.userId));
           if (needsSupplementary) {
             if (attempt < 2) continue;
-            await loadSupplementary(page.rows);
+            return { items: [], total: 0 };
           }
 
-          refs = await employeeReadRefs(tx, scope, page.rows);
-          const stale = page.rows.some((row) => {
-            const ref = refs.get(row.id);
-            if (ref === undefined) return true;
-            return (
-              !can(principal, 'employee.read', ref).allowed && !this.isDirectoryMatch(row, query)
-            );
-          });
-          if (!stale) break;
+          settled = true;
+          break;
         }
+        if (!settled) return { items: [], total: 0 };
 
         const items: EmployeeListItemDto[] = [];
-        let omitted = 0;
         for (const row of page.rows) {
           const s = summaries.get(row.id);
-          const ref = refs.get(row.id);
-          if (ref === undefined) throw new Error('employee ref missing');
-          const readable = can(principal, 'employee.read', ref).allowed;
-          if (!readable && !this.isDirectoryMatch(row, query)) {
-            omitted += 1;
-            continue;
-          }
           const access =
             row.userId === null
               ? { departmentId: null, departmentName: null }
@@ -525,7 +518,7 @@ export class EmployeesService {
             departmentName: s?.positionDepartmentName ?? access.departmentName,
             manager: s?.manager ?? null,
           };
-          if (readable)
+          if (row.canRead)
             Object.assign(item, {
               status: row.status,
               employeeNo: row.employeeNo,
@@ -534,7 +527,7 @@ export class EmployeesService {
             } satisfies Partial<EmployeeListItemDto>);
           items.push(item);
         }
-        return { items, total: Math.max(0, page.total - omitted) };
+        return { items, total: page.total };
       },
       READ_ONLY,
     );
