@@ -44,7 +44,7 @@ describe('Finance registry rows (F00)', () => {
       expect(row.phase, row.id).toBe(p7Nav.has(row.id) ? 'P7' : 'later');
       expect(row.group, row.id).toBe('finance');
     }
-    // Shipped since: F04/F05, F11, F20 and F35 Finance settings.
+    // Shipped since: F04/F05, F09 journals and trial balance, F11, F20 and F35 stock valuation.
     const shipped = new Set([
       'finance.payments.vendor',
       'finance.payments.due',
@@ -52,6 +52,8 @@ describe('Finance registry rows (F00)', () => {
       'finance.tax.tds',
       'finance.ledger.accounts',
       'finance.ledger.books',
+      'finance.ledger.journals',
+      'finance.ledger.trial-balance',
       'finance.close.periods',
       'books-defaults',
       'stock-valuation',

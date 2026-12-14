@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Session } from './session';
 
-const { apiFetch } = vi.hoisted(() => ({ apiFetch: vi.fn<typeof fetch>() }));
+const { apiFetch } = vi.hoisted(() => ({
+  apiFetch: vi.fn<(session: Session, path: string, init?: RequestInit) => Promise<Response>>(),
+}));
 
 vi.mock('server-only', () => ({}));
 vi.mock('./api', () => ({
