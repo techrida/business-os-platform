@@ -50,7 +50,9 @@ export const travelAdvances = appSchema.table(
   'travel_advances',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
     organizationId: uuid('organization_id').notNull(),
     number: text('number').notNull(),
     employeeId: uuid('employee_id').notNull(),
@@ -106,7 +108,11 @@ export const travelAdvances = appSchema.table(
     foreignKey({
       name: 'travel_advances_approval_request_fk',
       columns: [t.tenantId, t.organizationId, t.approvalRequestId],
-      foreignColumns: [approvalRequests.tenantId, approvalRequests.organizationId, approvalRequests.id],
+      foreignColumns: [
+        approvalRequests.tenantId,
+        approvalRequests.organizationId,
+        approvalRequests.id,
+      ],
     }),
     foreignKey({
       name: 'travel_advances_filed_by_user_fk',
@@ -143,7 +149,9 @@ export const advanceLedgerEntries = appSchema.table(
   'advance_ledger_entries',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
     organizationId: uuid('organization_id').notNull(),
     advanceId: uuid('advance_id').notNull(),
     entryKind: text('entry_kind', { enum: ADVANCE_LEDGER_ENTRY_KINDS }).notNull(),

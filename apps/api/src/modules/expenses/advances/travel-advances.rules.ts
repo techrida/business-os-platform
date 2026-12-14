@@ -1,13 +1,15 @@
 // Pure travel advance rules: lifecycle sets, calendar arithmetic, approval facts and API errors.
-import {
-  type TravelAdvanceStatus,
-} from '@bos/contracts';
+import { type TravelAdvanceStatus } from '@bos/contracts';
 import { bandFor, Dec, type ApprovalBand, type BandThresholds } from '@bos/money-rules';
 import { ConflictException } from '@nestjs/common';
 
 export const TRAVEL_ADVANCE_SERIES = 'ADV';
 export const ADVANCE_EDITABLE: readonly TravelAdvanceStatus[] = ['draft', 'returned'];
-export const ADVANCE_CANCELLABLE: readonly TravelAdvanceStatus[] = ['draft', 'returned', 'submitted'];
+export const ADVANCE_CANCELLABLE: readonly TravelAdvanceStatus[] = [
+  'draft',
+  'returned',
+  'submitted',
+];
 /** Handoff kinds that collect money back; only one may be open or picked per advance. */
 export const ADVANCE_COLLECT_KINDS = ['advance_refund_due', 'advance_payroll_recovery'] as const;
 export const SETTLEMENT_DUE_NOTICE_DAYS = 3;

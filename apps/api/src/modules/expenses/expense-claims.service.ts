@@ -71,6 +71,7 @@ import { EXPENSES_CLOCK } from './expenses.tokens';
 import { ExpensePolicyService, type PolicyLine, type PolicyResult } from './expense-policy';
 import { ExpensesCaller } from './expenses.caller';
 import { ExpenseHandoffsService } from './handoffs/expense-handoffs.service';
+import { advanceNotDisbursed } from './advances/travel-advances.rules';
 import {
   badRequest,
   claimEmpty,
@@ -391,8 +392,37 @@ export class ExpenseClaimsService {
     }
   }
 
-  async linkAdvance(_id: string, _body: LinkClaimAdvanceBody): Promise<ExpenseClaimDto> {
-    throw new Error('not implemented');
+  async linkAdvance(id: string, body: LinkClaimAdvanceBody): Promise<ExpenseClaimDto> {
+    const { scope, actor, principal } = this.caller.current();
+    try {
+      return await withTx(this.db, scope, actor, async (tx) => {
+        const head = await this.writable(tx, scope, principal, id);
+        editable(head);
+        if (body.advanceId !== null) {
+          const [advance] = await tx
+            .select({ id: travelAdvances.id, status: travelAdvances.status })
+            .from(travelAdvances)
+            .where(
+              scoped(scope).where(
+                travelAdvances,
+                and(
+                  eq(travelAdvances.id, body.advanceId),
+                  eq(travelAdvances.employeeId, head.row.employeeId),
+                ),
+              ),
+            );
+          if (advance === undefined) throw notFound('Travel advance');
+          if (advance.status !== 'disbursed') throw advanceNotDisbursed();
+        }
+        const next = await updateVersioned(tx, expenseClaims, id, body.expectedVersion, {
+          advanceId: body.advanceId,
+          updatedAt: new Date(),
+        });
+        return this.toDto(tx, scope, next);
+      });
+    } catch (error) {
+      throw expensesDbError(error) ?? error;
+    }
   }
 
   private async fx(

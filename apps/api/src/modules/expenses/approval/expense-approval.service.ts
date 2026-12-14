@@ -107,7 +107,8 @@ export class ExpenseApprovalService {
     // ExpenseClaimSubject locks the claim before this hook; keep totals and posting decisions on that row.
     if (this.advances === undefined && claim.advanceId !== null)
       throw new Error('AdvancesService is required to approve a claim linked to an advance');
-    if (this.advances !== undefined) claim = await this.advances.applyClaimAtApproval(tx, scope, claim);
+    if (this.advances !== undefined)
+      claim = await this.advances.applyClaimAtApproval(tx, scope, claim);
     const now = this.clock();
     const lines = await tx
       .select({

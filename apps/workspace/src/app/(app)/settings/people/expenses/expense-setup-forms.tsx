@@ -20,7 +20,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, Select } from '@/components/ui/field';
-import { MoneyInput } from '@/components/ui/number-input';
+import { DecimalInput, MoneyInput } from '@/components/ui/number-input';
 import { toast } from '@/components/ui/toast';
 
 import styles from '../../_components/settings.module.css';
@@ -31,6 +31,7 @@ import {
   createCategoryAction,
   createLimitAction,
   saveBandsAction,
+  saveAdvancesAction,
   updateCategoryAction,
   updateLimitAction,
 } from './actions';
@@ -451,6 +452,72 @@ export function BandsForm({ management, founder }: { management: BandValue; foun
     <form noValidate action={formAction} className={styles.form} aria-label="Approval bands">
       {band('management', 'Management approves above (NPR)', management)}
       {band('founder', 'Founder approves above (NPR)', founder)}
+      <div className={styles.foot}>
+        <FormStatus state={state} pending={pending} />
+        <Button type="submit" disabled={pending}>
+          Save
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function AdvancesSettingsForm({
+  settlementDays,
+  settlementVersion,
+  writeOffEnabled,
+  writeOffVersion,
+}: {
+  settlementDays: number | null;
+  settlementVersion: number | null;
+  writeOffEnabled: boolean;
+  writeOffVersion: number | null;
+}) {
+  const [state, formAction, pending] = useActionState(saveAdvancesAction, IDLE);
+  const [allowWriteOff, setAllowWriteOff] = useState(writeOffEnabled);
+  const kept = state.status === 'error' ? (state.fields ?? {}) : {};
+  const parsedDays = kept.settlementDays ?? (settlementDays === null ? '' : String(settlementDays));
+  return (
+    <form noValidate action={formAction} className={styles.form} aria-label="Advance settings">
+      <input type="hidden" name="settlementVersion" value={settlementVersion ?? ''} />
+      <input type="hidden" name="writeOffVersion" value={writeOffVersion ?? ''} />
+      <input
+        type="hidden"
+        name="settlementSaved"
+        value={settlementDays === null ? '' : String(settlementDays)}
+      />
+      <input type="hidden" name="writeOffSaved" value={writeOffEnabled ? 'true' : 'false'} />
+      <div className={styles.actions}>
+        <Field
+          label="Settle within (days)"
+          optional
+          hint="Empty means advances cannot be requested."
+          error={state.fieldErrors?.settlementDays}
+        >
+          {(control) => (
+            <DecimalInput
+              {...control}
+              name="settlementDays"
+              intDigits={3}
+              scale={0}
+              defaultValue={parsedDays}
+            />
+          )}
+        </Field>
+        {settlementDays === null ? <Badge tone="warning">Not set</Badge> : null}
+      </div>
+      <div className={styles.actions}>
+        <Checkbox
+          id="advance-write-off-enabled"
+          name="writeOffEnabled"
+          checked={allowWriteOff}
+          onCheckedChange={setAllowWriteOff}
+        />
+        <label htmlFor="advance-write-off-enabled">Allow write-off</label>
+      </div>
+      <p className={styles.help}>
+        Switch on only after Finance has the posting rule for written-off advances.
+      </p>
       <div className={styles.foot}>
         <FormStatus state={state} pending={pending} />
         <Button type="submit" disabled={pending}>
