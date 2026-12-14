@@ -34,7 +34,8 @@ import { AuditService } from '../../platform/audit/audit.service';
 import type { Principal } from '../../platform/authz/principal';
 import type { UserDirectory } from '../../platform/authz/user-directory';
 import type { CoreConfig } from '../../platform/config/config';
-import type { Db } from '../../platform/db/db.module';
+import { tenantScopedPool, type Db } from '../../platform/db/db.module';
+import { runWithTenantScope } from '../../platform/db/tenant-scope';
 import { systemActor, withTx, type TxScope } from '../../platform/db/tx';
 import { DocumentsService } from '../../platform/documents/documents.service';
 import { SignedLinks, type LinkStore } from '../../platform/documents/signed-link';
@@ -619,5 +620,49 @@ describe('vendor purchase order acknowledgement state (unit S07)', () => {
     expect((await service.getPurchaseOrder(po.id)).acknowledgement.state).toBe('acknowledged');
     const item = (await service.listPurchaseOrders()).find((i) => i.id === po.id);
     expect(item?.acknowledgementState).toBe('acknowledged');
+  });
+});
+
+describe('vendor portal receipts under row-level security (X-T08)', () => {
+  let rlsPool: Pool;
+  let rlsStore: DrizzleVendorPortalStore;
+
+  beforeAll(() => {
+    rlsPool = new Pool({ connectionString: testDb.appUrl, max: 2 });
+    rlsStore = new DrizzleVendorPortalStore(drizzle({ client: tenantScopedPool(rlsPool) }));
+  });
+
+  afterAll(async () => {
+    await rlsPool?.end();
+  });
+
+  it('PV1 confirmed receipts are read under row-level security', async () => {
+    const vendorId = await vendor('approved');
+    const po = await issuedPo(vendorId);
+    const { rows: lineRows } = await exec(
+      scopeA,
+      sql`SELECT id FROM app.purchase_order_lines WHERE purchase_order_id = ${po.id}`,
+    );
+    const lineId = (lineRows[0] as { id: string }).id;
+    const receiptId = randomUUID();
+    await exec(
+      scopeA,
+      sql`INSERT INTO app.receipts (id, tenant_id, organization_id, number, number_seq, fiscal_year,
+            purchase_order_id, kind, received_at, status, created_by, confirmed_by, confirmed_at)
+          VALUES (${receiptId}, ${scopeA.tenantId}, ${scopeA.organizationId}, ${`GRN-RLS-${receiptId.slice(0, 8)}`},
+                  9001, '2083/84', ${po.id}, 'goods', '2026-11-05', 'confirmed', ${staffId}, ${staffId},
+                  ${NOW.toISOString()})`,
+    );
+    await exec(
+      scopeA,
+      sql`INSERT INTO app.receipt_lines (tenant_id, organization_id, receipt_id, purchase_order_id, po_line_id,
+            line_no, quantity)
+          VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${receiptId}, ${po.id}, ${lineId}, 1, 1)`,
+    );
+
+    const got = await runWithTenantScope(scopeA.tenantId, () =>
+      rlsStore.confirmedReceipts(scopeA, po.id),
+    );
+    expect([...got.entries()]).toEqual([[lineId, '1.0000']]);
   });
 });
