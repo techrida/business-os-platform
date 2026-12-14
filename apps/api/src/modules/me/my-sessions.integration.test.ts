@@ -5,6 +5,7 @@ import {
   type Permission,
   type RoleKey,
   type Scope,
+  type RecordSignInBody,
   type SignInApp,
 } from '@bos/contracts';
 import {
@@ -352,5 +353,42 @@ describe('revoke others', () => {
       '400 bad_request',
     );
     expect(await audits(user1, 'session.others_revoked')).toHaveLength(1);
+  });
+});
+
+describe('sign-ins', () => {
+  it('records a sign-in and lists the newest 20 first for the caller only', async () => {
+    await insertSignIn(user2, REF_C, new Date(Date.now() + 60_000), CHROME_WINDOWS);
+    for (let index = 0; index < 20; index += 1) {
+      await ownerPool.query(
+        `INSERT INTO app.user_sign_ins
+          (tenant_id, user_id, app, at, ip, user_agent, session_ref)
+         VALUES ($1, $2, 'workspace', $3, '192.0.2.1', 'curl/8.0', $4)`,
+        [tenant.tenantId, user1.userId, new Date(Date.now() - (20 - index) * 60_000), REF_A],
+      );
+    }
+    const body: RecordSignInBody = {
+      app: 'workspace',
+      sessionRef: REF_B,
+      ip: '198.51.100.25',
+      userAgent: CHROME_WINDOWS,
+    };
+
+    await expect(asPerson(user1, () => service.recordSignIn(body))).resolves.toBeUndefined();
+    expect(
+      await outcome(asPerson(user1, () => service.recordSignIn({ ...body, app: 'mobile' }))),
+    ).toBe('400 bad_request');
+    const rows = await asPerson(user1, () => service.signIns());
+
+    expect(rows).toHaveLength(20);
+    expect(rows[0]).toMatchObject({
+      app: 'workspace',
+      browser: 'Chrome 131',
+      system: 'Windows',
+      ip: '198.51.100.25',
+    });
+    expect(Date.parse(rows[0]!.at)).toBeGreaterThan(Date.parse(rows[1]!.at));
+    expect(rows.some((row) => row.ip === '192.0.2.1')).toBe(true);
+    expect(rows.some((row) => row.ip === '203.0.113.10')).toBe(false);
   });
 });
