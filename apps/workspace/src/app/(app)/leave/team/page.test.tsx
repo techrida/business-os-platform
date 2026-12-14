@@ -13,12 +13,10 @@ vi.mock('next/navigation', () => ({ notFound: nav.notFound }));
 const mocks = vi.hoisted(() => ({
   requireStaffSession: vi.fn(),
   loadPeopleViewer: vi.fn(),
-  peopleHubTabs: vi.fn(),
   getLeaveTeamCalendar: vi.fn(),
 }));
 vi.mock('@/lib/bff', () => ({ requireStaffSession: mocks.requireStaffSession }));
 vi.mock('@/lib/people-viewer.server', () => ({ loadPeopleViewer: mocks.loadPeopleViewer }));
-vi.mock('@/lib/people-hubs', () => ({ peopleHubTabs: mocks.peopleHubTabs }));
 vi.mock('@/lib/api-leave', () => ({ getLeaveTeamCalendar: mocks.getLeaveTeamCalendar }));
 
 const { default: TeamLeavePage } = await import('./page');
@@ -43,7 +41,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.requireStaffSession.mockResolvedValue(session);
   mocks.loadPeopleViewer.mockResolvedValue(viewer);
-  mocks.peopleHubTabs.mockReturnValue([{ id: 'people.leave.team' }]);
   mocks.getLeaveTeamCalendar.mockResolvedValue(data);
 });
 
@@ -58,7 +55,7 @@ describe('Leave > Team calendar page (PG1)', () => {
     let html = await render('2083-08');
     expect(mocks.requireStaffSession).toHaveBeenCalledWith('/leave/team');
     expect(mocks.getLeaveTeamCalendar).toHaveBeenLastCalledWith(session, '2083-08');
-    expect(html).toContain('<h1>Leave</h1>');
+    expect(html).toMatch(/<h1[^>]*>Leave<\/h1>/);
     expect(html).toMatch(/aria-label="Team leave, .* 2083"/);
 
     html = await render('bad');
