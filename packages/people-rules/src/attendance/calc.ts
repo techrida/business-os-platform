@@ -1,4 +1,5 @@
 import type { DayCalcInput, DayCalcResult, ShiftInput } from './types.js';
+import { nextDay } from '../calendar/working-days.js';
 
 export const ATTENDANCE_CALC_VERSION = 1;
 /** Minutes after a night shift's end during which punches still count for that night. */
@@ -18,13 +19,6 @@ export function kathmanduInstant(day: string, wallTime: string): string {
   return new Date(`${day}T${wallTime.slice(0, 5)}:00+05:45`).toISOString();
 }
 
-/** The next AD day. */
-export function nextDay(day: string): string {
-  const t = new Date(`${day}T00:00:00Z`);
-  t.setUTCDate(t.getUTCDate() + 1);
-  return t.toISOString().slice(0, 10);
-}
-
 /** The punches of [from, to) count for `workDate`. */
 export function punchWindow(
   workDate: string,
@@ -35,12 +29,17 @@ export function punchWindow(
   const nextStart = kathmanduInstant(nextDay(workDate), '00:00');
   let from = dayStart;
   if (previousShift?.crossesMidnight) {
-    const prevEnd = Date.parse(kathmanduInstant(workDate, previousShift.endTime)) + PUNCH_AFTER_SHIFT_MINUTES * 60_000;
+    const prevEnd =
+      Date.parse(kathmanduInstant(workDate, previousShift.endTime)) +
+      PUNCH_AFTER_SHIFT_MINUTES * 60_000;
     from = new Date(Math.max(Date.parse(dayStart), prevEnd)).toISOString();
   }
   let to = nextStart;
   if (shift?.crossesMidnight) {
-    to = new Date(Date.parse(kathmanduInstant(nextDay(workDate), shift.endTime)) + PUNCH_AFTER_SHIFT_MINUTES * 60_000).toISOString();
+    to = new Date(
+      Date.parse(kathmanduInstant(nextDay(workDate), shift.endTime)) +
+        PUNCH_AFTER_SHIFT_MINUTES * 60_000,
+    ).toISOString();
   }
   return { from, to };
 }
@@ -65,23 +64,41 @@ export function calculateDay(input: DayCalcInput): DayCalcResult {
   if (input.photoMissing) codes.add('photo_missing');
 
   const corrections = input.punches.filter((punch) => punch.source === 'correction');
-  const others = input.punches.filter((punch) => punch.source !== 'correction').toSorted((a, b) => a.at.localeCompare(b.at));
-  const corrIn = corrections.filter((punch) => punch.direction === 'in').map((punch) => punch.at).sort()[0] ?? null;
-  const corrOuts = corrections.filter((punch) => punch.direction === 'out').map((punch) => punch.at).sort();
+  const others = input.punches
+    .filter((punch) => punch.source !== 'correction')
+    .toSorted((a, b) => a.at.localeCompare(b.at));
+  const corrIn =
+    corrections
+      .filter((punch) => punch.direction === 'in')
+      .map((punch) => punch.at)
+      .sort()[0] ?? null;
+  const corrOuts = corrections
+    .filter((punch) => punch.direction === 'out')
+    .map((punch) => punch.at)
+    .sort();
   const corrOut = corrOuts.at(-1) ?? null;
   const firstIn = corrIn ?? others.find((punch) => punch.direction !== 'out')?.at ?? null;
-  const outCandidate = corrOut ?? others.toReversed().find((punch) => punch.direction !== 'in')?.at ?? null;
-  const lastOut = outCandidate !== null && firstIn !== null && outCandidate > firstIn ? outCandidate : null;
+  const outCandidate =
+    corrOut ?? others.toReversed().find((punch) => punch.direction !== 'in')?.at ?? null;
+  const lastOut =
+    outCandidate !== null && firstIn !== null && outCandidate > firstIn ? outCandidate : null;
   const span = firstIn !== null && lastOut !== null ? minutesBetween(firstIn, lastOut) : 0;
   const breakMin = input.shift?.breakMinutes ?? 0;
   const worked = span > breakMin ? span - breakMin : span;
   const overtimeOf = (minutes: number) =>
-    input.shift !== null && input.shift.overtimeAfterMinutes !== null && minutes > input.shift.overtimeAfterMinutes
+    input.shift !== null &&
+    input.shift.overtimeAfterMinutes !== null &&
+    minutes > input.shift.overtimeAfterMinutes
       ? minutes - input.shift.overtimeAfterMinutes
       : 0;
-  const stillOpen = input.shift !== null
-    ? input.now < new Date(Date.parse(shiftBounds(input.workDate, input.shift).end) + PUNCH_AFTER_SHIFT_MINUTES * 60_000).toISOString()
-    : input.now < kathmanduInstant(nextDay(input.workDate), '00:00');
+  const stillOpen =
+    input.shift !== null
+      ? input.now <
+        new Date(
+          Date.parse(shiftBounds(input.workDate, input.shift).end) +
+            PUNCH_AFTER_SHIFT_MINUTES * 60_000,
+        ).toISOString()
+      : input.now < kathmanduInstant(nextDay(input.workDate), '00:00');
 
   let status: DayCalcResult['status'];
   let late = 0;

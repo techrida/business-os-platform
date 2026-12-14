@@ -14,32 +14,52 @@ export const ATTENDANCE_CALC_JOB = 'people.attendance.calc';
 export const ATTENDANCE_CALC_EVERY_MS = 15 * 60_000;
 
 async function readEntities(tx: DbTransaction, scope: TxScope): Promise<{ id: string }[]> {
-  return await tx.select({ id: organizations.id }).from(organizations)
-    .where(eq(organizations.tenantId, scope.tenantId)).orderBy(asc(organizations.id));
+  return await tx
+    .select({ id: organizations.id })
+    .from(organizations)
+    .where(eq(organizations.tenantId, scope.tenantId))
+    .orderBy(asc(organizations.id));
 }
 
 @Processor(ATTENDANCE_CALC_QUEUE)
 export class AttendanceCalcProcessor extends WorkerHost {
   private readonly logger = new Logger(AttendanceCalcProcessor.name);
 
-  constructor(private readonly runner: TenantRunner, private readonly days: AttendanceDaysService) {
+  constructor(
+    private readonly runner: TenantRunner,
+    private readonly days: AttendanceDaysService,
+  ) {
     super();
   }
 
   async process(job: Job): Promise<void> {
-    if (job.name !== ATTENDANCE_CALC_JOB) throw new Error(`Unknown people.attendance.calc job: ${job.name}`);
+    if (job.name !== ATTENDANCE_CALC_JOB)
+      throw new Error(`Unknown people.attendance.calc job: ${job.name}`);
     await this.tick();
   }
 
   async tick(now: Date = new Date()): Promise<void> {
     await this.runner.forEachTenant(ATTENDANCE_CALC_JOB, async (scope, actor) => {
-      const entities = await this.runner.runInTenant(scope, actor, async (tx) => await readEntities(tx, scope), READ_ONLY);
+      const entities = await this.runner.runInTenant(
+        scope,
+        actor,
+        async (tx) => await readEntities(tx, scope),
+        READ_ONLY,
+      );
       for (const entity of entities) {
         const entityScope = { tenantId: scope.tenantId, organizationId: entity.id };
         try {
-          await this.runner.runInTenant(entityScope, actor, async (tx) => await this.days.ensureRecentDays(tx, entityScope, now));
+          await this.runner.runInTenant(
+            entityScope,
+            actor,
+            async (tx) => await this.days.ensureRecentDays(tx, entityScope, now),
+          );
           for (let batch = 0; batch < ATTENDANCE_CALC_MAX_BATCHES; batch += 1) {
-            const count = await this.runner.runInTenant(entityScope, actor, async (tx) => await this.days.drainBatch(tx, entityScope, now));
+            const count = await this.runner.runInTenant(
+              entityScope,
+              actor,
+              async (tx) => await this.days.drainBatch(tx, entityScope, now),
+            );
             if (count < ATTENDANCE_CALC_BATCH) break;
           }
         } catch (error) {

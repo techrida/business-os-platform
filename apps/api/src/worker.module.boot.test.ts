@@ -173,9 +173,15 @@ describe('WorkerModule boot (DI graph)', () => {
   });
 
   it('resolves the attendance calculation processor and scheduler', () => {
-    expect(moduleRef.get(AttendanceCalcProcessor, { strict: false })).toBeInstanceOf(AttendanceCalcProcessor);
-    expect(moduleRef.get(AttendanceCalcScheduler, { strict: false })).toBeInstanceOf(AttendanceCalcScheduler);
-    expect(moduleRef.get(AttendanceDaysService, { strict: false })).toBeInstanceOf(AttendanceDaysService);
+    expect(moduleRef.get(AttendanceCalcProcessor, { strict: false })).toBeInstanceOf(
+      AttendanceCalcProcessor,
+    );
+    expect(moduleRef.get(AttendanceCalcScheduler, { strict: false })).toBeInstanceOf(
+      AttendanceCalcScheduler,
+    );
+    expect(moduleRef.get(AttendanceDaysService, { strict: false })).toBeInstanceOf(
+      AttendanceDaysService,
+    );
     expect(ATTENDANCE_CALC_EVERY_MS).toBe(900_000);
   });
 

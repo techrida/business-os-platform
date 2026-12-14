@@ -5,7 +5,17 @@ import {
   type AttendanceDayDto,
   type RecalculateAttendanceResult,
 } from '@bos/contracts';
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  Res,
+} from '@nestjs/common';
 import type { Response } from 'express';
 
 import { Can } from '../../../platform/authz/decorators';
@@ -16,11 +26,17 @@ import { AttendanceDaysService } from './attendance-days.service';
 
 @Controller('v1/attendance')
 export class AttendanceDaysController {
-  constructor(private readonly read: AttendanceDaysReadService, private readonly days: AttendanceDaysService) {}
+  constructor(
+    private readonly read: AttendanceDaysReadService,
+    private readonly days: AttendanceDaysService,
+  ) {}
 
   @Get('days')
   @Can('attendance.read')
-  async list(@Query() query: unknown, @Res({ passthrough: true }) res: Response): Promise<AttendanceDayDto[]> {
+  async list(
+    @Query() query: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AttendanceDayDto[]> {
     const { items, total } = await this.read.list(parseOr400(ListAttendanceDaysQuerySchema, query));
     setTotalCount(res, total);
     return items;

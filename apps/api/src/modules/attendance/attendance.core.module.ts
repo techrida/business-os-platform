@@ -22,7 +22,11 @@ import { ShiftAssignmentsService } from './shifts/shift-assignments.service';
 import { ShiftsService } from './shifts/shifts.service';
 import { WorkCalendarCoreModule } from '../work-calendar/work-calendar.core.module';
 import { WorkCalendarService } from '../work-calendar/work-calendar.service';
-import { AttendanceDayInputsService, devicePunchSource, webCheckinSource } from './days/attendance-day-inputs';
+import {
+  AttendanceDayInputsService,
+  devicePunchSource,
+  webCheckinSource,
+} from './days/attendance-day-inputs';
 import { AttendanceDaysReadService } from './days/attendance-days-read.service';
 import { AttendanceDaysService } from './days/attendance-days.service';
 import { attendanceCalendarListener } from './days/attendance-calendar.listener';
@@ -49,7 +53,14 @@ import './days/attendance-days.reach';
     AttendanceDaysService,
     AttendanceDaysReadService,
   ],
-  exports: [AttendanceCaller, ShiftsService, ShiftAssignmentsService, AttendanceDayInputsService, AttendanceDaysService, AttendanceDaysReadService],
+  exports: [
+    AttendanceCaller,
+    ShiftsService,
+    ShiftAssignmentsService,
+    AttendanceDayInputsService,
+    AttendanceDaysService,
+    AttendanceDaysReadService,
+  ],
 })
 export class AttendanceCoreModule implements OnModuleInit {
   constructor(

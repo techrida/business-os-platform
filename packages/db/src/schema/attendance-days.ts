@@ -1,7 +1,18 @@
 // Daily attendance (P7 unit H20). SQL source: migrations/0455_attendance_days.sql (names must match). The FK on
 // period_id and the lock guard come from unit H22 (migration 0465).
 import { sql } from 'drizzle-orm';
-import { check, date, foreignKey, index, integer, jsonb, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import {
+  check,
+  date,
+  foreignKey,
+  index,
+  integer,
+  jsonb,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 import { shifts } from './attendance-shifts.js';
 import { leaveRequests } from './leave-requests.js';
@@ -9,8 +20,23 @@ import { employees } from './people.js';
 import { appSchema, organizations, tenants } from './platform.js';
 
 export const ATTENDANCE_DAY_KINDS = ['workday', 'weekend', 'holiday'] as const;
-export const ATTENDANCE_DAY_STATUSES = ['present', 'half_day', 'absent', 'on_leave', 'holiday', 'weekend', 'incomplete'] as const;
-export const ATTENDANCE_DAY_EXCEPTION_CODES = ['missing_checkout', 'late_beyond_grace', 'absent_without_leave', 'photo_missing', 'no_shift', 'calendar_unpublished'] as const;
+export const ATTENDANCE_DAY_STATUSES = [
+  'present',
+  'half_day',
+  'absent',
+  'on_leave',
+  'holiday',
+  'weekend',
+  'incomplete',
+] as const;
+export const ATTENDANCE_DAY_EXCEPTION_CODES = [
+  'missing_checkout',
+  'late_beyond_grace',
+  'absent_without_leave',
+  'photo_missing',
+  'no_shift',
+  'calendar_unpublished',
+] as const;
 
 export const attendanceDays = appSchema.table(
   'attendance_days',
@@ -32,8 +58,13 @@ export const attendanceDays = appSchema.table(
     overtimeMinutes: integer('overtime_minutes').notNull().default(0),
     status: text('status', { enum: ATTENDANCE_DAY_STATUSES }).notNull(),
     leaveRequestId: uuid('leave_request_id'),
-    sources: jsonb('sources').notNull().default(sql`'[]'::jsonb`),
-    exceptionCodes: text('exception_codes').array().notNull().default(sql`'{}'::text[]`),
+    sources: jsonb('sources')
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    exceptionCodes: text('exception_codes')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     calcVersion: integer('calc_version').notNull().default(1),
     computedAt: timestamp('computed_at', { withTimezone: true }).notNull().defaultNow(),
     periodId: uuid('period_id'),
@@ -43,7 +74,12 @@ export const attendanceDays = appSchema.table(
   (t) => [
     unique('attendance_days_tenant_id_unique').on(t.tenantId, t.id),
     unique('attendance_days_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),
-    unique('attendance_days_tenant_org_employee_date_unique').on(t.tenantId, t.organizationId, t.employeeId, t.workDate),
+    unique('attendance_days_tenant_org_employee_date_unique').on(
+      t.tenantId,
+      t.organizationId,
+      t.employeeId,
+      t.workDate,
+    ),
     foreignKey({
       name: 'attendance_days_tenant_org_fk',
       columns: [t.tenantId, t.organizationId],

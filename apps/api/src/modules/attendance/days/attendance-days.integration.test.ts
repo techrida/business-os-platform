@@ -23,7 +23,11 @@ import { LeaveRequestsReadService } from '../../leave/requests/leave-requests-re
 import { WorkCalendarService } from '../../work-calendar/work-calendar.service';
 import { AttendanceDaysReadService } from './attendance-days-read.service';
 import { AttendanceDaysService } from './attendance-days.service';
-import { AttendanceDayInputsService, devicePunchSource, webCheckinSource } from './attendance-day-inputs';
+import {
+  AttendanceDayInputsService,
+  devicePunchSource,
+  webCheckinSource,
+} from './attendance-day-inputs';
 import { attendanceCalendarListener } from './attendance-calendar.listener';
 import { attendanceWorld, type AttendanceWorld } from '../test/harness';
 import { ShiftAssignmentsService } from '../shifts/shift-assignments.service';
@@ -43,7 +47,7 @@ beforeAll(async () => {
   world = await attendanceWorld(drizzle);
   const caller = world.caller(world.userA1);
   calendar = new WorkCalendarService(world.db, caller);
-  calendar.registerGenderLookup({ genderOf: async () => null });
+  calendar.registerGenderLookup({ genderOf: () => Promise.resolve(null) });
   const inputs = new AttendanceDayInputsService();
   inputs.registerPunchSource(devicePunchSource());
   inputs.registerPunchSource(webCheckinSource());
@@ -69,12 +73,28 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await withTx(world.ownerDb, world.scopeA1, systemActor('test'), async (tx) => {
-    await tx.delete(attendanceDays).where(scoped(world.scopeA1).where(attendanceDays, and(
-      eq(attendanceDays.employeeId, world.employeeIds.e1), eq(attendanceDays.workDate, day),
-    )));
-    await tx.delete(attendanceRecalcQueue).where(scoped(world.scopeA1).where(attendanceRecalcQueue, and(
-      eq(attendanceRecalcQueue.employeeId, world.employeeIds.e1), eq(attendanceRecalcQueue.workDate, day),
-    )));
+    await tx
+      .delete(attendanceDays)
+      .where(
+        scoped(world.scopeA1).where(
+          attendanceDays,
+          and(
+            eq(attendanceDays.employeeId, world.employeeIds.e1),
+            eq(attendanceDays.workDate, day),
+          ),
+        ),
+      );
+    await tx
+      .delete(attendanceRecalcQueue)
+      .where(
+        scoped(world.scopeA1).where(
+          attendanceRecalcQueue,
+          and(
+            eq(attendanceRecalcQueue.employeeId, world.employeeIds.e1),
+            eq(attendanceRecalcQueue.workDate, day),
+          ),
+        ),
+      );
   });
 });
 
@@ -156,13 +176,16 @@ describe('attendance days worker and read port', () => {
       expect(await reads.daysBetween(tx, scope, day, day)).toHaveLength(1);
       expect(await reads.daysBetween(tx, scope, day, day, [])).toEqual([]);
       expect(await reads.queuedCountBetween(tx, scope, day, day)).toBe(0);
-      await tx.insert(attendanceRecalcQueue).values({
-        tenantId: scope.tenantId,
-        organizationId: scope.organizationId,
-        employeeId: world.employeeIds.e1,
-        workDate: day,
-        reason: 'manual',
-      }).onConflictDoNothing();
+      await tx
+        .insert(attendanceRecalcQueue)
+        .values({
+          tenantId: scope.tenantId,
+          organizationId: scope.organizationId,
+          employeeId: world.employeeIds.e1,
+          workDate: day,
+          reason: 'manual',
+        })
+        .onConflictDoNothing();
       expect(await reads.queuedCountBetween(tx, scope, day, day)).toBe(1);
     });
   });
@@ -174,11 +197,29 @@ describe('attendance days worker and read port', () => {
     const inputs = new AttendanceDayInputsService();
     inputs.registerPunchSource({
       key: 'device_punch',
-      async punchesFor() {
-        return mappingFixed ? [
-          { source: 'device_punch', id: 'mapping-in', at: '2026-12-08T03:15:00.000Z', direction: null, label: 'Device Front door', photoMissing: false },
-          { source: 'device_punch', id: 'mapping-out', at: '2026-12-08T11:15:00.000Z', direction: null, label: 'Device Front door', photoMissing: false },
-        ] : [];
+      punchesFor() {
+        return Promise.resolve(
+          mappingFixed
+            ? [
+                {
+                  source: 'device_punch',
+                  id: 'mapping-in',
+                  at: '2026-12-08T03:15:00.000Z',
+                  direction: null,
+                  label: 'Device Front door',
+                  photoMissing: false,
+                },
+                {
+                  source: 'device_punch',
+                  id: 'mapping-out',
+                  at: '2026-12-08T11:15:00.000Z',
+                  direction: null,
+                  label: 'Device Front door',
+                  photoMissing: false,
+                },
+              ]
+            : [],
+        );
       },
     });
     const mappingService = new AttendanceDaysService(
@@ -192,28 +233,65 @@ describe('attendance days worker and read port', () => {
     );
     const actor = world.caller(world.userA1).current().actor;
     await withTx(world.ownerDb, scope, systemActor('test'), async (tx) => {
-      await tx.delete(attendanceDays).where(scoped(scope).where(attendanceDays, and(
-        eq(attendanceDays.employeeId, world.employeeIds.e1), eq(attendanceDays.workDate, mappedDay),
-      )));
-      await tx.delete(attendanceRecalcQueue).where(scoped(scope).where(attendanceRecalcQueue, and(
-        eq(attendanceRecalcQueue.employeeId, world.employeeIds.e1), eq(attendanceRecalcQueue.workDate, mappedDay),
-      )));
-      await enqueueAttendanceRecalc(tx, scope, [{ employeeId: world.employeeIds.e1, workDate: mappedDay }], 'mapping');
+      await tx
+        .delete(attendanceDays)
+        .where(
+          scoped(scope).where(
+            attendanceDays,
+            and(
+              eq(attendanceDays.employeeId, world.employeeIds.e1),
+              eq(attendanceDays.workDate, mappedDay),
+            ),
+          ),
+        );
+      await tx
+        .delete(attendanceRecalcQueue)
+        .where(
+          scoped(scope).where(
+            attendanceRecalcQueue,
+            and(
+              eq(attendanceRecalcQueue.employeeId, world.employeeIds.e1),
+              eq(attendanceRecalcQueue.workDate, mappedDay),
+            ),
+          ),
+        );
+      await enqueueAttendanceRecalc(
+        tx,
+        scope,
+        [{ employeeId: world.employeeIds.e1, workDate: mappedDay }],
+        'mapping',
+      );
     });
-    await withTx(world.db, scope, actor, (tx) => mappingService.drainBatch(tx, scope, fixedClock()));
-    expect((await withTx(world.db, scope, actor, (tx) => reads.daysBetween(tx, scope, mappedDay, mappedDay, [world.employeeIds.e1])))[0]?.status)
-      .toBe('absent');
+    await withTx(world.db, scope, actor, (tx) =>
+      mappingService.drainBatch(tx, scope, fixedClock()),
+    );
+    expect(
+      (
+        await withTx(world.db, scope, actor, (tx) =>
+          reads.daysBetween(tx, scope, mappedDay, mappedDay, [world.employeeIds.e1]),
+        )
+      )[0]?.status,
+    ).toBe('absent');
 
     mappingFixed = true;
-    await withTx(world.ownerDb, scope, systemActor('test'), (tx) => enqueueAttendanceRecalc(
-      tx,
-      scope,
-      [{ employeeId: world.employeeIds.e1, workDate: mappedDay }],
-      'mapping',
-    ));
-    await withTx(world.db, scope, actor, (tx) => mappingService.drainBatch(tx, scope, fixedClock()));
-    expect((await withTx(world.db, scope, actor, (tx) => reads.daysBetween(tx, scope, mappedDay, mappedDay, [world.employeeIds.e1])))[0]?.status)
-      .toBe('present');
+    await withTx(world.ownerDb, scope, systemActor('test'), (tx) =>
+      enqueueAttendanceRecalc(
+        tx,
+        scope,
+        [{ employeeId: world.employeeIds.e1, workDate: mappedDay }],
+        'mapping',
+      ),
+    );
+    await withTx(world.db, scope, actor, (tx) =>
+      mappingService.drainBatch(tx, scope, fixedClock()),
+    );
+    expect(
+      (
+        await withTx(world.db, scope, actor, (tx) =>
+          reads.daysBetween(tx, scope, mappedDay, mappedDay, [world.employeeIds.e1]),
+        )
+      )[0]?.status,
+    ).toBe('present');
   });
 
   it('W2/W7 web source metadata stays safe when a queued morning day recomputes a night shift', async () => {
@@ -231,7 +309,13 @@ describe('attendance days worker and read port', () => {
       halfDayMinutes: 225,
       overtimeAfterMinutes: null,
     });
-    const assignments = new ShiftAssignmentsService(world.db, world.caller(world.userA1), shifts, world.employees, fixedClock);
+    const assignments = new ShiftAssignmentsService(
+      world.db,
+      world.caller(world.userA1),
+      shifts,
+      world.employees,
+      fixedClock,
+    );
     await assignments.create({
       employeeId: world.employeeIds.e1,
       shiftId: shift.id,
@@ -241,19 +325,40 @@ describe('attendance days worker and read port', () => {
     });
     const actor = world.caller(world.userA1).current().actor;
     await withTx(world.ownerDb, scope, systemActor('test'), async (tx) => {
-      await tx.delete(attendanceDays).where(scoped(scope).where(attendanceDays, and(
-        eq(attendanceDays.employeeId, world.employeeIds.e1), gte(attendanceDays.workDate, night), lte(attendanceDays.workDate, morning),
-      )));
-      await tx.delete(attendanceRecalcQueue).where(scoped(scope).where(attendanceRecalcQueue, and(
-        eq(attendanceRecalcQueue.employeeId, world.employeeIds.e1), gte(attendanceRecalcQueue.workDate, night), lte(attendanceRecalcQueue.workDate, morning),
-      )));
-      const [consent] = await tx.insert(attendanceConsents).values({
-        tenantId: scope.tenantId,
-        organizationId: scope.organizationId,
-        employeeId: world.employeeIds.e1,
-        consentVersion: 1,
-        textSha256: 'b'.repeat(64),
-      }).returning({ id: attendanceConsents.id });
+      await tx
+        .delete(attendanceDays)
+        .where(
+          scoped(scope).where(
+            attendanceDays,
+            and(
+              eq(attendanceDays.employeeId, world.employeeIds.e1),
+              gte(attendanceDays.workDate, night),
+              lte(attendanceDays.workDate, morning),
+            ),
+          ),
+        );
+      await tx
+        .delete(attendanceRecalcQueue)
+        .where(
+          scoped(scope).where(
+            attendanceRecalcQueue,
+            and(
+              eq(attendanceRecalcQueue.employeeId, world.employeeIds.e1),
+              gte(attendanceRecalcQueue.workDate, night),
+              lte(attendanceRecalcQueue.workDate, morning),
+            ),
+          ),
+        );
+      const [consent] = await tx
+        .insert(attendanceConsents)
+        .values({
+          tenantId: scope.tenantId,
+          organizationId: scope.organizationId,
+          employeeId: world.employeeIds.e1,
+          consentVersion: 1,
+          textSha256: 'b'.repeat(64),
+        })
+        .returning({ id: attendanceConsents.id });
       if (!consent) throw new Error('night shift consent fixture was not inserted');
       await tx.insert(attendanceCheckins).values([
         {
@@ -290,24 +395,45 @@ describe('attendance days worker and read port', () => {
       });
     });
     await withTx(world.db, scope, actor, (tx) => service.drainBatch(tx, scope, fixedClock()));
-    const rows = await withTx(world.db, scope, actor, (tx) => reads.daysBetween(tx, scope, night, morning, [world.employeeIds.e1]));
-    expect(rows.find((row) => row.workDate === night)).toMatchObject({ status: 'present', workedMinutes: 460 });
-    const sources = await withTx(world.db, scope, actor, (tx) => tx.select({ workDate: attendanceDays.workDate, sources: attendanceDays.sources })
-      .from(attendanceDays).where(scoped(scope).where(attendanceDays, and(
-        eq(attendanceDays.employeeId, world.employeeIds.e1), gte(attendanceDays.workDate, night), lte(attendanceDays.workDate, morning),
-      ))));
+    const rows = await withTx(world.db, scope, actor, (tx) =>
+      reads.daysBetween(tx, scope, night, morning, [world.employeeIds.e1]),
+    );
+    expect(rows.find((row) => row.workDate === night)).toMatchObject({
+      status: 'present',
+      workedMinutes: 460,
+    });
+    const sources = await withTx(world.db, scope, actor, (tx) =>
+      tx
+        .select({ workDate: attendanceDays.workDate, sources: attendanceDays.sources })
+        .from(attendanceDays)
+        .where(
+          scoped(scope).where(
+            attendanceDays,
+            and(
+              eq(attendanceDays.employeeId, world.employeeIds.e1),
+              gte(attendanceDays.workDate, night),
+              lte(attendanceDays.workDate, morning),
+            ),
+          ),
+        ),
+    );
     expect(sources.find((row) => row.workDate === morning)?.sources).toEqual([]);
-    const nightSources = sources.find((row) => row.workDate === night)?.sources as Record<string, unknown>[];
+    const nightSources = sources.find((row) => row.workDate === night)?.sources as Record<
+      string,
+      unknown
+    >[];
     expect(nightSources).toHaveLength(2);
     expect(nightSources.every((source) => source.kind === 'web_checkin')).toBe(true);
-    expect(nightSources.every((source) => !('latitude' in source) && !('photoDocumentId' in source))).toBe(true);
+    expect(
+      nightSources.every((source) => !('latitude' in source) && !('photoDocumentId' in source)),
+    ).toBe(true);
   });
 
   it('W5 a holiday calendar change queues and recomputes the day', async () => {
     const scope = world.scopeA1;
     const actor = world.caller(world.userA1).current().actor;
     const calendar = new WorkCalendarService(world.db, world.caller(world.userA1));
-    calendar.registerGenderLookup({ genderOf: async () => null });
+    calendar.registerGenderLookup({ genderOf: () => Promise.resolve(null) });
     calendar.registerChangeListener(attendanceCalendarListener(fixedClock));
     await withTx(world.ownerDb, scope, systemActor('test'), async (tx) => {
       await tx.delete(attendanceRecalcQueue).where(scoped(scope).where(attendanceRecalcQueue));
@@ -326,9 +452,15 @@ describe('attendance days worker and read port', () => {
       });
       await calendar.notifyChange(tx, scope, { kind: 'holiday', from: day, to: day });
     });
-    expect((await world.queueRows(scope)).some((row) => row.employeeId === world.employeeIds.e1 && row.workDate === day)).toBe(true);
+    expect(
+      (await world.queueRows(scope)).some(
+        (row) => row.employeeId === world.employeeIds.e1 && row.workDate === day,
+      ),
+    ).toBe(true);
     await withTx(world.db, scope, actor, (tx) => service.drainBatch(tx, scope, fixedClock()));
-    const row = await withTx(world.db, scope, actor, (tx) => reads.daysBetween(tx, scope, day, day, [world.employeeIds.e1]));
+    const row = await withTx(world.db, scope, actor, (tx) =>
+      reads.daysBetween(tx, scope, day, day, [world.employeeIds.e1]),
+    );
     expect(row[0]).toMatchObject({ status: 'holiday', dayKind: 'holiday' });
   });
 
@@ -338,79 +470,132 @@ describe('attendance days worker and read port', () => {
     const actor = world.caller(world.userA1).current().actor;
     let requestId = '';
     await withTx(world.ownerDb, scope, systemActor('test'), async (tx) => {
-      const [leaveType] = await tx.insert(leaveTypes).values({
-        tenantId: scope.tenantId,
-        organizationId: scope.organizationId,
-        key: 'h20_test_leave',
-        name: 'H20 test leave',
-        status: 'active',
-        createdBy: world.userA1,
-      }).returning({ id: leaveTypes.id });
+      const [leaveType] = await tx
+        .insert(leaveTypes)
+        .values({
+          tenantId: scope.tenantId,
+          organizationId: scope.organizationId,
+          key: 'h20_test_leave',
+          name: 'H20 test leave',
+          status: 'active',
+          createdBy: world.userA1,
+        })
+        .returning({ id: leaveTypes.id });
       if (!leaveType) throw new Error('leave type fixture was not inserted');
-      const [request] = await tx.insert(leaveRequests).values({
-        tenantId: scope.tenantId,
-        organizationId: scope.organizationId,
-        number: 'H20-' + world.employeeIds.e1.slice(0, 8),
-        employeeId: world.employeeIds.e1,
-        leaveTypeId: leaveType.id,
-        startDate: leaveDay,
-        endDate: leaveDay,
-        daysCounted: '1.00',
-        calendarSnapshot: {
-          calendarId: '00000000-0000-4000-8000-000000000020',
-          days: [{ date: leaveDay, kind: 'workday', counted: '1.00' }],
-          holidayRevisions: [],
-        },
-        status: 'approved',
-        filedBy: world.userA1,
-      }).returning({ id: leaveRequests.id });
+      const [request] = await tx
+        .insert(leaveRequests)
+        .values({
+          tenantId: scope.tenantId,
+          organizationId: scope.organizationId,
+          number: 'H20-' + world.employeeIds.e1.slice(0, 8),
+          employeeId: world.employeeIds.e1,
+          leaveTypeId: leaveType.id,
+          startDate: leaveDay,
+          endDate: leaveDay,
+          daysCounted: '1.00',
+          calendarSnapshot: {
+            calendarId: '00000000-0000-4000-8000-000000000020',
+            days: [{ date: leaveDay, kind: 'workday', counted: '1.00' }],
+            holidayRevisions: [],
+          },
+          status: 'approved',
+          filedBy: world.userA1,
+        })
+        .returning({ id: leaveRequests.id });
       if (!request) throw new Error('approved leave fixture was not inserted');
       requestId = request.id;
-      await tx.delete(attendanceRecalcQueue).where(scoped(scope).where(attendanceRecalcQueue, and(
-        eq(attendanceRecalcQueue.employeeId, world.employeeIds.e1), eq(attendanceRecalcQueue.workDate, leaveDay),
-      )));
-      await enqueueAttendanceRecalc(tx, scope, [{ employeeId: world.employeeIds.e1, workDate: leaveDay }], 'leave');
+      await tx
+        .delete(attendanceRecalcQueue)
+        .where(
+          scoped(scope).where(
+            attendanceRecalcQueue,
+            and(
+              eq(attendanceRecalcQueue.employeeId, world.employeeIds.e1),
+              eq(attendanceRecalcQueue.workDate, leaveDay),
+            ),
+          ),
+        );
+      await enqueueAttendanceRecalc(
+        tx,
+        scope,
+        [{ employeeId: world.employeeIds.e1, workDate: leaveDay }],
+        'leave',
+      );
     });
     await withTx(world.db, scope, actor, (tx) => service.drainBatch(tx, scope, fixedClock()));
-    expect((await withTx(world.db, scope, actor, (tx) => reads.daysBetween(tx, scope, leaveDay, leaveDay, [world.employeeIds.e1])))[0])
-      .toMatchObject({ status: 'on_leave', leaveRequestId: requestId });
+    expect(
+      (
+        await withTx(world.db, scope, actor, (tx) =>
+          reads.daysBetween(tx, scope, leaveDay, leaveDay, [world.employeeIds.e1]),
+        )
+      )[0],
+    ).toMatchObject({ status: 'on_leave', leaveRequestId: requestId });
 
     await withTx(world.ownerDb, scope, systemActor('test'), async (tx) => {
-      await tx.update(leaveRequests).set({ status: 'cancelled' }).where(eq(leaveRequests.id, requestId));
-      await enqueueAttendanceRecalc(tx, scope, [{ employeeId: world.employeeIds.e1, workDate: leaveDay }], 'leave');
+      await tx
+        .update(leaveRequests)
+        .set({ status: 'cancelled' })
+        .where(eq(leaveRequests.id, requestId));
+      await enqueueAttendanceRecalc(
+        tx,
+        scope,
+        [{ employeeId: world.employeeIds.e1, workDate: leaveDay }],
+        'leave',
+      );
     });
     await withTx(world.db, scope, actor, (tx) => service.drainBatch(tx, scope, fixedClock()));
-    expect((await withTx(world.db, scope, actor, (tx) => reads.daysBetween(tx, scope, leaveDay, leaveDay, [world.employeeIds.e1])))[0])
-      .toMatchObject({ status: 'absent', leaveRequestId: null });
-    const [row] = await withTx(world.db, scope, actor, (tx) => tx.select({ sources: attendanceDays.sources })
-      .from(attendanceDays).where(scoped(scope).where(attendanceDays, and(
-        eq(attendanceDays.employeeId, world.employeeIds.e1), eq(attendanceDays.workDate, leaveDay),
-      ))));
+    expect(
+      (
+        await withTx(world.db, scope, actor, (tx) =>
+          reads.daysBetween(tx, scope, leaveDay, leaveDay, [world.employeeIds.e1]),
+        )
+      )[0],
+    ).toMatchObject({ status: 'absent', leaveRequestId: null });
+    const [row] = await withTx(world.db, scope, actor, (tx) =>
+      tx
+        .select({ sources: attendanceDays.sources })
+        .from(attendanceDays)
+        .where(
+          scoped(scope).where(
+            attendanceDays,
+            and(
+              eq(attendanceDays.employeeId, world.employeeIds.e1),
+              eq(attendanceDays.workDate, leaveDay),
+            ),
+          ),
+        ),
+    );
     expect(row?.sources).toEqual([]);
   });
 
   it('W8 the first run queues the full lookback for current employees and then settles', async () => {
     await withTx(world.ownerDb, world.scopeA1, systemActor('test'), async (tx) => {
       await tx.delete(attendanceDays).where(scoped(world.scopeA1).where(attendanceDays));
-      await tx.delete(attendanceRecalcQueue).where(scoped(world.scopeA1).where(attendanceRecalcQueue));
+      await tx
+        .delete(attendanceRecalcQueue)
+        .where(scoped(world.scopeA1).where(attendanceRecalcQueue));
     });
     const scope = world.scopeA1;
     const actor = world.caller(world.userA1).current().actor;
-    const queued = await withTx(world.db, scope, actor, (tx) => service.ensureRecentDays(tx, scope, fixedClock()));
+    const queued = await withTx(world.db, scope, actor, (tx) =>
+      service.ensureRecentDays(tx, scope, fixedClock()),
+    );
     expect(queued).toBe(126);
     const queueRows = await world.queueRows(scope);
     expect(queueRows).toHaveLength(126);
     expect(queueRows.some((row) => row.workDate === '2026-10-08')).toBe(true);
     expect(queueRows.some((row) => row.workDate === '2026-12-09')).toBe(true);
     await withTx(world.db, scope, actor, (tx) => service.drainBatch(tx, scope, fixedClock()));
-    await expect(withTx(world.db, scope, actor, (tx) => service.ensureRecentDays(tx, scope, fixedClock()))).resolves.toBe(0);
+    await expect(
+      withTx(world.db, scope, actor, (tx) => service.ensureRecentDays(tx, scope, fixedClock())),
+    ).resolves.toBe(0);
   });
 
   it('W9 locked days stay untouched while later queued days are calculated', async () => {
     const scope = world.scopeA1;
     const actor = world.caller(world.userA1).current().actor;
     const lockCalendar = new WorkCalendarService(world.db, world.caller(world.userA1));
-    lockCalendar.registerGenderLookup({ genderOf: async () => null });
+    lockCalendar.registerGenderLookup({ genderOf: () => Promise.resolve(null) });
     const lockedService = new AttendanceDaysService(
       world.db,
       world.caller(world.userA1),
@@ -420,39 +605,84 @@ describe('attendance days worker and read port', () => {
       new AttendanceDayInputsService(),
       fixedClock,
     );
-    lockedService.registerLockCheck({ lockedDays: async () => new Set([day]) });
+    lockedService.registerLockCheck({ lockedDays: () => Promise.resolve(new Set([day])) });
     await withTx(world.ownerDb, scope, systemActor('test'), async (tx) => {
-      await tx.delete(attendanceDays).where(scoped(scope).where(attendanceDays, and(
-        eq(attendanceDays.employeeId, world.employeeIds.e1),
-        gte(attendanceDays.workDate, day),
-        lte(attendanceDays.workDate, '2026-12-08'),
-      )));
-      await tx.delete(attendanceRecalcQueue).where(scoped(scope).where(attendanceRecalcQueue, and(
-        eq(attendanceRecalcQueue.employeeId, world.employeeIds.e1),
-        gte(attendanceRecalcQueue.workDate, day),
-        lte(attendanceRecalcQueue.workDate, '2026-12-08'),
-      )));
+      await tx
+        .delete(attendanceDays)
+        .where(
+          scoped(scope).where(
+            attendanceDays,
+            and(
+              eq(attendanceDays.employeeId, world.employeeIds.e1),
+              gte(attendanceDays.workDate, day),
+              lte(attendanceDays.workDate, '2026-12-08'),
+            ),
+          ),
+        );
+      await tx
+        .delete(attendanceRecalcQueue)
+        .where(
+          scoped(scope).where(
+            attendanceRecalcQueue,
+            and(
+              eq(attendanceRecalcQueue.employeeId, world.employeeIds.e1),
+              gte(attendanceRecalcQueue.workDate, day),
+              lte(attendanceRecalcQueue.workDate, '2026-12-08'),
+            ),
+          ),
+        );
       await tx.insert(attendanceRecalcQueue).values([
-        { tenantId: scope.tenantId, organizationId: scope.organizationId, employeeId: world.employeeIds.e1, workDate: day, reason: 'manual' },
-        { tenantId: scope.tenantId, organizationId: scope.organizationId, employeeId: world.employeeIds.e1, workDate: '2026-12-08', reason: 'manual' },
+        {
+          tenantId: scope.tenantId,
+          organizationId: scope.organizationId,
+          employeeId: world.employeeIds.e1,
+          workDate: day,
+          reason: 'manual',
+        },
+        {
+          tenantId: scope.tenantId,
+          organizationId: scope.organizationId,
+          employeeId: world.employeeIds.e1,
+          workDate: '2026-12-08',
+          reason: 'manual',
+        },
       ]);
     });
-    await expect(withTx(world.db, scope, actor, (tx) => lockedService.drainBatch(tx, scope, fixedClock()))).resolves.toBe(2);
-    const rows = await withTx(world.db, scope, actor, (tx) => reads.daysBetween(tx, scope, day, '2026-12-08', [world.employeeIds.e1]));
+    await expect(
+      withTx(world.db, scope, actor, (tx) => lockedService.drainBatch(tx, scope, fixedClock())),
+    ).resolves.toBe(2);
+    const rows = await withTx(world.db, scope, actor, (tx) =>
+      reads.daysBetween(tx, scope, day, '2026-12-08', [world.employeeIds.e1]),
+    );
     expect(rows.map((row) => row.workDate)).toEqual(['2026-12-08']);
-    expect(() => lockedService.registerLockCheck({ lockedDays: async () => new Set() })).toThrow('already registered');
+    expect(() =>
+      lockedService.registerLockCheck({ lockedDays: () => Promise.resolve(new Set()) }),
+    ).toThrow('already registered');
   });
 
   it('W10 does not compute before joining and removes rows after exit', async () => {
     const scope = world.scopeA1;
     const actor = world.caller(world.userA1).current().actor;
     await withTx(world.ownerDb, scope, systemActor('test'), async (tx) => {
-      await tx.update(employees).set({ joinDate: '2026-12-08' }).where(eq(employees.id, world.employeeIds.e2));
-      await tx.update(employees).set({ status: 'exited', exitDate: day, exitReason: 'resigned' })
+      await tx
+        .update(employees)
+        .set({ joinDate: '2026-12-08' })
+        .where(eq(employees.id, world.employeeIds.e2));
+      await tx
+        .update(employees)
+        .set({ status: 'exited', exitDate: day, exitReason: 'resigned' })
         .where(eq(employees.id, world.employeeIds.e1));
-      await tx.delete(attendanceDays).where(scoped(scope).where(attendanceDays, and(
-        eq(attendanceDays.employeeId, world.employeeIds.e1), eq(attendanceDays.workDate, '2026-12-08'),
-      )));
+      await tx
+        .delete(attendanceDays)
+        .where(
+          scoped(scope).where(
+            attendanceDays,
+            and(
+              eq(attendanceDays.employeeId, world.employeeIds.e1),
+              eq(attendanceDays.workDate, '2026-12-08'),
+            ),
+          ),
+        );
       await tx.insert(attendanceDays).values({
         tenantId: scope.tenantId,
         organizationId: scope.organizationId,
@@ -461,19 +691,47 @@ describe('attendance days worker and read port', () => {
         dayKind: 'workday',
         status: 'absent',
       });
-      await tx.delete(attendanceRecalcQueue).where(scoped(scope).where(attendanceRecalcQueue, and(
-        inArray(attendanceRecalcQueue.employeeId, [world.employeeIds.e1, world.employeeIds.e2]),
-        gte(attendanceRecalcQueue.workDate, day),
-        lte(attendanceRecalcQueue.workDate, '2026-12-08'),
-      )));
+      await tx
+        .delete(attendanceRecalcQueue)
+        .where(
+          scoped(scope).where(
+            attendanceRecalcQueue,
+            and(
+              inArray(attendanceRecalcQueue.employeeId, [
+                world.employeeIds.e1,
+                world.employeeIds.e2,
+              ]),
+              gte(attendanceRecalcQueue.workDate, day),
+              lte(attendanceRecalcQueue.workDate, '2026-12-08'),
+            ),
+          ),
+        );
       await tx.insert(attendanceRecalcQueue).values([
-        { tenantId: scope.tenantId, organizationId: scope.organizationId, employeeId: world.employeeIds.e2, workDate: day, reason: 'manual' },
-        { tenantId: scope.tenantId, organizationId: scope.organizationId, employeeId: world.employeeIds.e1, workDate: '2026-12-08', reason: 'manual' },
+        {
+          tenantId: scope.tenantId,
+          organizationId: scope.organizationId,
+          employeeId: world.employeeIds.e2,
+          workDate: day,
+          reason: 'manual',
+        },
+        {
+          tenantId: scope.tenantId,
+          organizationId: scope.organizationId,
+          employeeId: world.employeeIds.e1,
+          workDate: '2026-12-08',
+          reason: 'manual',
+        },
       ]);
     });
     await withTx(world.db, scope, actor, (tx) => service.drainBatch(tx, scope, fixedClock()));
-    const rows = await withTx(world.db, scope, actor, (tx) => reads.daysBetween(tx, scope, day, '2026-12-08'));
-    expect(rows.some((row) => row.employeeId === world.employeeIds.e2 && row.workDate === day)).toBe(false);
-    expect(rows.some((row) => row.employeeId === world.employeeIds.e1 && row.workDate === '2026-12-08')).toBe(false);
+    const rows = await withTx(world.db, scope, actor, (tx) =>
+      reads.daysBetween(tx, scope, day, '2026-12-08'),
+    );
+    expect(
+      rows.some((row) => row.employeeId === world.employeeIds.e2 && row.workDate === day),
+    ).toBe(false);
+    expect(
+      rows.some((row) => row.employeeId === world.employeeIds.e1 && row.workDate === '2026-12-08'),
+    ).toBe(false);
   });
 });

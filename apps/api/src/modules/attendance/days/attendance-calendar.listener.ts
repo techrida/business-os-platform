@@ -7,7 +7,9 @@ import type { WorkCalendarChangeListener } from '../../work-calendar/work-calend
 import { addDays, daysFrom } from '../shifts/shifts.rules';
 import { ATTENDANCE_FIRST_RUN_DAYS } from './attendance-days.rules';
 
-export function attendanceCalendarListener(clock: () => Date = () => new Date()): WorkCalendarChangeListener {
+export function attendanceCalendarListener(
+  clock: () => Date = () => new Date(),
+): WorkCalendarChangeListener {
   return {
     key: 'attendance.recalc',
     async onCalendarChanged(tx, scope, change) {
@@ -16,12 +18,20 @@ export function attendanceCalendarListener(clock: () => Date = () => new Date())
       const from = change.from > floor ? change.from : floor;
       const to = change.to === null || change.to > today ? today : change.to;
       if (from > to) return;
-      const people = await tx.select({ id: employees.id, joinDate: employees.joinDate, exitDate: employees.exitDate })
-        .from(employees).where(scoped(scope).where(employees, ne(employees.status, 'exited')));
+      const people = await tx
+        .select({ id: employees.id, joinDate: employees.joinDate, exitDate: employees.exitDate })
+        .from(employees)
+        .where(scoped(scope).where(employees, ne(employees.status, 'exited')));
       const days = daysFrom(from, to);
-      const pairs = people.flatMap((person) => days
-        .filter((day) => (person.joinDate === null || day >= person.joinDate) && (person.exitDate === null || day <= person.exitDate))
-        .map((workDate) => ({ employeeId: person.id, workDate })));
+      const pairs = people.flatMap((person) =>
+        days
+          .filter(
+            (day) =>
+              (person.joinDate === null || day >= person.joinDate) &&
+              (person.exitDate === null || day <= person.exitDate),
+          )
+          .map((workDate) => ({ employeeId: person.id, workDate })),
+      );
       await enqueueAttendanceRecalc(tx, scope, pairs, 'calendar');
     },
   };

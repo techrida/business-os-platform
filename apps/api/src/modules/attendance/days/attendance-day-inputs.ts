@@ -23,7 +23,13 @@ export interface AttendancePunchRow {
 
 export interface AttendancePunchSource {
   key: string;
-  punchesFor(tx: DbTransaction, scope: TxScope, employeeId: string, from: Date, to: Date): Promise<AttendancePunchRow[]>;
+  punchesFor(
+    tx: DbTransaction,
+    scope: TxScope,
+    employeeId: string,
+    from: Date,
+    to: Date,
+  ): Promise<AttendancePunchRow[]>;
 }
 
 @Injectable()
@@ -31,7 +37,8 @@ export class AttendanceDayInputsService {
   private readonly sources = new Map<string, AttendancePunchSource>();
 
   registerPunchSource(source: AttendancePunchSource): void {
-    if (this.sources.has(source.key)) throw new Error(`attendance punch source already registered: ${source.key}`);
+    if (this.sources.has(source.key))
+      throw new Error(`attendance punch source already registered: ${source.key}`);
     this.sources.set(source.key, source);
   }
 
@@ -43,7 +50,8 @@ export class AttendanceDayInputsService {
     to: Date,
   ): Promise<AttendancePunchRow[]> {
     const rows = await Promise.all(
-      [...this.sources.values()].sort((a, b) => a.key.localeCompare(b.key))
+      [...this.sources.values()]
+        .sort((a, b) => a.key.localeCompare(b.key))
         .map((source) => source.punchesFor(tx, scope, employeeId, from, to)),
     );
     return rows.flat().sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
@@ -57,7 +65,12 @@ export function devicePunchSource(): AttendancePunchSource {
       const mine = await tx
         .select({ deviceUserId: attendanceDeviceUsers.deviceUserId })
         .from(attendanceDeviceUsers)
-        .where(scoped(scope).where(attendanceDeviceUsers, eq(attendanceDeviceUsers.employeeId, employeeId)));
+        .where(
+          scoped(scope).where(
+            attendanceDeviceUsers,
+            eq(attendanceDeviceUsers.employeeId, employeeId),
+          ),
+        );
       if (mine.length === 0) return [];
       const ids = [...new Set(mine.map((row) => row.deviceUserId))];
       const mappings = await tx
@@ -69,7 +82,12 @@ export function devicePunchSource(): AttendancePunchSource {
           effectiveTo: attendanceDeviceUsers.effectiveTo,
         })
         .from(attendanceDeviceUsers)
-        .where(scoped(scope).where(attendanceDeviceUsers, inArray(attendanceDeviceUsers.deviceUserId, ids)));
+        .where(
+          scoped(scope).where(
+            attendanceDeviceUsers,
+            inArray(attendanceDeviceUsers.deviceUserId, ids),
+          ),
+        );
       const logs = await tx
         .select({
           id: rawAttendanceLogs.id,
@@ -88,17 +106,28 @@ export function devicePunchSource(): AttendancePunchSource {
             eq(attendanceDevices.id, rawAttendanceLogs.deviceId),
           ),
         )
-        .where(scoped(scope).where(rawAttendanceLogs, and(
-          inArray(rawAttendanceLogs.deviceUserId, ids),
-          gte(rawAttendanceLogs.punchedAt, from),
-          lt(rawAttendanceLogs.punchedAt, to),
-        )));
+        .where(
+          scoped(scope).where(
+            rawAttendanceLogs,
+            and(
+              inArray(rawAttendanceLogs.deviceUserId, ids),
+              gte(rawAttendanceLogs.punchedAt, from),
+              lt(rawAttendanceLogs.punchedAt, to),
+            ),
+          ),
+        );
       return logs
-        .filter((row) => employeeOfPunch({
-          deviceId: row.deviceId,
-          deviceUserId: row.deviceUserId,
-          day: kathmanduDateString(row.punchedAt),
-        }, mappings) === employeeId)
+        .filter(
+          (row) =>
+            employeeOfPunch(
+              {
+                deviceId: row.deviceId,
+                deviceUserId: row.deviceUserId,
+                day: kathmanduDateString(row.punchedAt),
+              },
+              mappings,
+            ) === employeeId,
+        )
         .map((row) => ({
           source: 'device_punch' as const,
           id: row.id,
@@ -125,11 +154,16 @@ export function webCheckinSource(): AttendancePunchSource {
           photoStatus: attendanceCheckins.photoStatus,
         })
         .from(attendanceCheckins)
-        .where(scoped(scope).where(attendanceCheckins, and(
-          eq(attendanceCheckins.employeeId, employeeId),
-          gte(attendanceCheckins.serverTime, from),
-          lt(attendanceCheckins.serverTime, to),
-        )));
+        .where(
+          scoped(scope).where(
+            attendanceCheckins,
+            and(
+              eq(attendanceCheckins.employeeId, employeeId),
+              gte(attendanceCheckins.serverTime, from),
+              lt(attendanceCheckins.serverTime, to),
+            ),
+          ),
+        );
       return rows.map((row) => ({
         source: 'web_checkin' as const,
         id: row.id,

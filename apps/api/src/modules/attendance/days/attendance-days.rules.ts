@@ -31,17 +31,23 @@ export function employeeOfPunch(
     m.deviceUserId === punch.deviceUserId &&
     m.effectiveFrom <= punch.day &&
     (m.effectiveTo === null || m.effectiveTo >= punch.day);
-  return mappings.find((m) => inForce(m) && m.deviceId === punch.deviceId)?.employeeId ??
-    mappings.find((m) => inForce(m) && m.deviceId === null)?.employeeId ?? null;
+  return (
+    mappings.find((m) => inForce(m) && m.deviceId === punch.deviceId)?.employeeId ??
+    mappings.find((m) => inForce(m) && m.deviceId === null)?.employeeId ??
+    null
+  );
 }
 
 export function checkinLabel(row: { workMode: string; locationStatus: string }): string {
   return `Web check-in (${row.workMode}), location ${row.locationStatus === 'captured' ? 'captured' : 'not captured'}`;
 }
 
-export const badRequest = (message: string) => new BadRequestException({ code: 'bad_request', message });
-export const periodLocked = () => new ConflictException({
-  code: 'period_locked',
-  message: 'Part of this range is in a locked attendance period. Reopen the period first.',
-});
-export const dayNotFound = () => new NotFoundException({ code: 'not_found', message: 'Attendance day not found' });
+export const badRequest = (message: string) =>
+  new BadRequestException({ code: 'bad_request', message });
+export const periodLocked = () =>
+  new ConflictException({
+    code: 'period_locked',
+    message: 'Part of this range is in a locked attendance period. Reopen the period first.',
+  });
+export const dayNotFound = () =>
+  new NotFoundException({ code: 'not_found', message: 'Attendance day not found' });
