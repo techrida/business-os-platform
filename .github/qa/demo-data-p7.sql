@@ -17,6 +17,72 @@ INSERT INTO app.cost_centers (tenant_id, organization_id, code, name, active)
 -- people
 
 -- finance
+-- F13: an issued order with a 20% advance share for the vendor-advance browser journey. IDs and numbers are scoped
+-- to F13; the fixture runs repeatedly and only fills its missing rows.
+SELECT set_config('bos.actor_id', 'p7-qa-fixture-f13-vendor-advance', true);
+DO $f13$
+DECLARE
+  v_tenant uuid; v_org uuid; v_dept uuid; v_cc uuid; v_proc uuid; v_vendor uuid; v_vat uuid;
+  v_pr uuid := 'f1300000-0000-4000-8000-000000000001';
+  v_pr_line uuid := 'f1300000-0000-4000-8000-000000000002';
+  v_pr_line_2 uuid := 'f1300000-0000-4000-8000-000000000004';
+  v_pr_line_3 uuid := 'f1300000-0000-4000-8000-000000000005';
+  v_po uuid := 'f1300000-0000-4000-8000-000000000003';
+BEGIN
+  SELECT o.tenant_id, o.id INTO v_tenant, v_org FROM app.organizations o WHERE o.legal_name = 'Techrida Pvt. Ltd.';
+  SELECT id INTO v_dept FROM app.departments WHERE organization_id = v_org AND status = 'active' AND lower(btrim(name)) = 'operations';
+  SELECT id INTO v_cc FROM app.cost_centers WHERE organization_id = v_org AND code = 'OPERATIONS';
+  SELECT id INTO v_proc FROM app.users WHERE tenant_id = v_tenant AND lower(email) = 'procurement@dev.bos.test';
+  SELECT v.id INTO v_vendor FROM app.vendors v WHERE v.tenant_id = v_tenant AND v.status = 'approved'
+     AND EXISTS (SELECT 1 FROM app.parties p WHERE p.id = v.id AND p.code = 'VEND-DEV');
+  SELECT id INTO v_vat FROM app.tax_codes WHERE tenant_id = v_tenant AND code = 'VAT13';
+  IF v_org IS NULL OR v_dept IS NULL OR v_cc IS NULL OR v_proc IS NULL OR v_vendor IS NULL OR v_vat IS NULL THEN
+    RAISE NOTICE 'F13 fixture skipped: seed rows missing (org %, department %, cost centre %, procurement user %, vendor %, VAT %)', v_org, v_dept, v_cc, v_proc, v_vendor, v_vat;
+    RETURN;
+  END IF;
+
+  INSERT INTO app.purchase_requests (id, tenant_id, organization_id, request_type, department_id, requester_user_id,
+      cost_center_id, justification, required_by, budget_code, currency)
+    VALUES (v_pr, v_tenant, v_org, 'goods', v_dept, v_proc, v_cc, 'QA fixture: vendor advance', '2030-12-01', 'QA-F13', 'NPR')
+    ON CONFLICT DO NOTHING;
+  INSERT INTO app.purchase_request_lines (id, tenant_id, organization_id, purchase_request_id, line_no, description,
+      uom, quantity, estimated_unit_price, estimated_amount)
+    VALUES (v_pr_line, v_tenant, v_org, v_pr, 1, 'Advance billable goods', 'pcs', 1, 9999.99, 11299.99)
+    ON CONFLICT DO NOTHING;
+  INSERT INTO app.purchase_request_lines (id, tenant_id, organization_id, purchase_request_id, line_no, description,
+      uom, quantity, estimated_unit_price, estimated_amount)
+    VALUES (v_pr_line_2, v_tenant, v_org, v_pr, 2, 'Advance billable goods', 'pcs', 1, 7699.12, 8700.01)
+    ON CONFLICT DO NOTHING;
+  INSERT INTO app.purchase_request_lines (id, tenant_id, organization_id, purchase_request_id, line_no, description,
+      uom, quantity, estimated_unit_price, estimated_amount)
+    VALUES (v_pr_line_3, v_tenant, v_org, v_pr, 3, 'Remaining order goods', 'pcs', 1, 70796.46, 80000.00)
+    ON CONFLICT DO NOTHING;
+  UPDATE app.purchase_requests SET status = 'approved', fx_rate = 1, estimated_total = 100000,
+      estimated_total_npr = 100000, number = 'PR-QA-P7-F13-ADV'
+    WHERE id = v_pr AND organization_id = v_org;
+
+  INSERT INTO app.purchase_orders (id, tenant_id, organization_id, number, number_seq, fiscal_year, purchase_request_id,
+      vendor_id, currency, status, payment_terms_days, advance_percent, approved_total, fx_rate, approved_total_npr,
+      approved_band, current_version, issued_at, issued_by, created_by)
+    SELECT v_po, v_tenant, v_org, 'PO-QA-P7-F13-ADV',
+      (SELECT COALESCE(max(number_seq), 0) + 1 FROM app.purchase_orders WHERE organization_id = v_org AND fiscal_year = '2082/83'),
+      '2082/83', v_pr, v_vendor, 'NPR', 'issued', 30, 20, 100000, 1, 100000, 'base', 1, now(), v_proc, v_proc
+    WHERE NOT EXISTS (SELECT 1 FROM app.purchase_orders WHERE organization_id = v_org AND number = 'PO-QA-P7-F13-ADV')
+    ON CONFLICT DO NOTHING;
+  INSERT INTO app.purchase_order_lines (tenant_id, organization_id, purchase_order_id, purchase_request_id, line_no,
+      pr_line_id, kind, description, uom, ordered_quantity, cancelled_quantity, unit_price, tax_code_id, gross,
+      tax_amount, line_total, requires_serials)
+    SELECT v_tenant, v_org, v_po, v_pr, lines.line_no, lines.pr_line_id, 'goods', lines.description, 'pcs', 1, 0,
+      lines.unit_price, v_vat, lines.gross, lines.tax_amount, lines.line_total, false
+    FROM (VALUES
+      (1, v_pr_line, 'Advance billable goods', 9999.99::numeric, 9999.99::numeric, 1300.00::numeric, 11299.99::numeric),
+      (2, v_pr_line_2, 'Advance billable goods', 7699.12::numeric, 7699.12::numeric, 1000.89::numeric, 8700.01::numeric),
+      (3, v_pr_line_3, 'Remaining order goods', 70796.46::numeric, 70796.46::numeric, 9203.54::numeric, 80000.00::numeric)
+    ) AS lines(line_no, pr_line_id, description, unit_price, gross, tax_amount, line_total)
+    WHERE EXISTS (SELECT 1 FROM app.purchase_orders WHERE id = v_po AND organization_id = v_org)
+    ON CONFLICT DO NOTHING;
+END
+$f13$;
 
 -- supply
 -- S02: vendor emails on for the demo company, so the QA browser spec rfq-invite-email sees the invitation email.

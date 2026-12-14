@@ -187,7 +187,8 @@ export type PaymentAllocationBody = z.infer<typeof PaymentAllocationBodySchema>;
 
 /**
  * Request a payment. Strict: the verified bank account is snapshotted by the server, never named by the
- * client. An advance must name the purchase order it advances.
+ * client. A settlement names approved bill open items; an advance names its purchase order and amount, with no
+ * bill allocation because the bill does not exist yet.
  */
 export const RequestPaymentBodySchema = z
   .strictObject({
@@ -197,10 +198,25 @@ export const RequestPaymentBodySchema = z
     currency: CurrencySchema,
     /** The paying entity bank account the money leaves from. */
     fromBankAccountId: z.guid(),
-    allocations: z.array(PaymentAllocationBodySchema).min(1).max(200),
+    allocations: z.array(PaymentAllocationBodySchema).max(200),
+    /** The amount of an advance; only with paymentType 'advance'. */
+    advanceAmount: DecimalString.refine(
+      (s) => /[1-9]/.test(s) && !s.startsWith('-'),
+      'must be above zero',
+    ).optional(),
   })
   .refine((v) => v.paymentType !== 'advance' || v.purchaseOrderId !== undefined, {
     message: 'an advance must name its purchase order',
     path: ['purchaseOrderId'],
-  });
+  })
+  .refine(
+    (v) =>
+      v.paymentType === 'advance'
+        ? v.allocations.length === 0 && v.advanceAmount !== undefined
+        : v.allocations.length >= 1 && v.advanceAmount === undefined,
+    {
+      message: 'a settlement names 1 to 200 open items; an advance names an amount and no open item',
+      path: ['allocations'],
+    },
+  );
 export type RequestPaymentBody = z.infer<typeof RequestPaymentBodySchema>;

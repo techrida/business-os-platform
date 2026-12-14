@@ -29,7 +29,7 @@ import styles from '../../payables.module.css';
 import { CloseShortDialog } from '../../payouts/_components/close-short-dialog';
 import { PaymentsPanel } from '../../payouts/_components/payments-panel';
 import { RecordPaymentDialog } from '../../payouts/_components/record-payment-dialog';
-import { confirmedTotal, leftByLine, leftToPay } from '../../payouts/_lib/model';
+import { confirmedTotal, leftByLine, leftToPay, livePayoutTotal } from '../../payouts/_lib/model';
 import { paymentRequestFailure } from '../failure';
 import { PaymentRequestCommand } from '../forms';
 import { PAYMENT_STATUS, requestTitle } from '../model';
@@ -106,20 +106,39 @@ export default async function PaymentRequestPage({ params }: { params: Promise<{
       : '';
     return reference || `Bill ${index + 1} of ${request.lines.length}`;
   };
-  const payable =
-    (request.status === 'approved' || request.status === 'partially_paid') &&
-    request.paymentType === 'settlement';
-  const left = payouts === null ? null : leftByLine(request.lines, payouts.counting);
+  const payable = request.status === 'approved' || request.status === 'partially_paid';
+  const left =
+    payouts === null
+      ? null
+      : request.paymentType === 'advance'
+        ? new Map([
+            [
+              'advance',
+              leftToPay(request.totalAmount, livePayoutTotal(payouts.counting)),
+            ],
+          ])
+        : leftByLine(request.lines, payouts.counting);
   const recordDialog =
     payable && mayRecord && left !== null ? (
       <RecordPaymentDialog
         request={request}
-        lines={request.lines.map((line, index) => ({
-          id: line.id,
-          lineNo: line.lineNo,
-          label: lineLabel(line.openItemId, index),
-          left: left.get(line.id) ?? line.amount,
-        }))}
+        lines={
+          request.paymentType === 'advance'
+            ? [
+                {
+                  id: 'advance',
+                  lineNo: 1,
+                  label: 'Advance',
+                  left: left.get('advance') ?? request.totalAmount,
+                },
+              ]
+            : request.lines.map((line, index) => ({
+                id: line.id,
+                lineNo: line.lineNo,
+                label: lineLabel(line.openItemId, index),
+                left: left.get(line.id) ?? line.amount,
+              }))
+        }
         accounts={bankAccounts ?? []}
         idempotencyKey={randomUUID()}
       />
@@ -168,8 +187,14 @@ export default async function PaymentRequestPage({ params }: { params: Promise<{
           ) : null
         }
       />
+      {request.paymentType === 'advance' ? (
+        <Alert tone="info" role="status" title="Advance">
+          This is an advance on a purchase order. After it is paid it can be set against the vendor&apos;s bills
+          from the payment&apos;s page.
+        </Alert>
+      ) : null}
       <div className={styles.columns}>
-        <Panel title="Payable items">
+        <Panel title={request.paymentType === 'advance' ? 'Advance' : 'Payable items'}>
           <Table caption="Requested bill items" minWidth={560}>
             <thead>
               <tr>

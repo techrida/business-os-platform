@@ -84,7 +84,13 @@ import {
   totalOf,
   type CancelPaymentRequestBody,
   type ListPaymentRequestsQuery,
+  type PaymentRequestItemsQuery,
 } from './payment-request.rules';
+import {
+  ADVANCE_COUNTING_STATUSES,
+  advanceRequestAmountNpr,
+  checkAdvanceRequest,
+} from './advance.rules';
 import { PaymentRequestsCaller } from './payment-requests.caller';
 
 /** Injection token for a test clock; production falls back to the system time. */
@@ -241,8 +247,8 @@ export class PaymentRequestsService {
    * may read (`payables.bill.read` scope, as the bills list), so a narrowed grant never lists another person's bill.
    * Only vendors with an active verified bank account: a request snapshots that account (check 14).
    */
-  async listItems(): Promise<PaymentRequestItemDto[]> {
-    return this.requestableItems('verified');
+  async listItems(query: PaymentRequestItemsQuery = {}): Promise<PaymentRequestItemDto[]> {
+    return this.requestableItems('verified', query.billId);
   }
 
   /**
@@ -254,7 +260,10 @@ export class PaymentRequestsService {
     return this.requestableItems('missing');
   }
 
-  private async requestableItems(bank: 'verified' | 'missing'): Promise<PaymentRequestItemDto[]> {
+  private async requestableItems(
+    bank: 'verified' | 'missing',
+    billIds?: readonly string[],
+  ): Promise<PaymentRequestItemDto[]> {
     const { scope, actor, principal } = this.caller.current();
     return withTx(
       this.db,
@@ -317,6 +326,9 @@ export class PaymentRequestsService {
                 eq(openItems.sourceType, 'vendor_bill'),
                 eq(vendorBills.kind, 'bill'),
                 inArray(vendorBills.status, [...PAYABLE_BILL_STATUSES]),
+                billIds === undefined || billIds.length === 0
+                  ? undefined
+                  : inArray(vendorBills.id, [...billIds]),
                 scopeWhereFor(principal, vendorBills, 'payables.bill.read'),
                 bank === 'missing' ? isNull(vendorBankAccounts.id) : undefined,
               ),
@@ -526,12 +538,6 @@ export class PaymentRequestsService {
           body: { ...body, organizationId: scope.organizationId },
         },
         async () => {
-          if (body.paymentType !== 'settlement') {
-            throw unprocessable(
-              'ADVANCE_NOT_SUPPORTED',
-              'Only settlements of approved bills can be requested',
-            );
-          }
           const repeated = repeatedOpenItem(body.allocations);
           if (repeated !== undefined) {
             throw unprocessable('DUPLICATE_OPEN_ITEM', `Open item ${repeated} is named twice`);
@@ -553,7 +559,43 @@ export class PaymentRequestsService {
               ),
             );
           if (account === undefined) throw notFound('Vendor');
-          if (body.purchaseOrderId !== undefined) {
+          let advanceOrder:
+            | Pick<
+                typeof purchaseOrders.$inferSelect,
+                'id' | 'number' | 'status' | 'currency' | 'approvedTotal' | 'advancePercent' | 'fxRate'
+              >
+            | undefined;
+          if (body.paymentType === 'advance') {
+            const [order] = body.purchaseOrderId
+              ? await tx
+                  .select({
+                    id: purchaseOrders.id,
+                    number: purchaseOrders.number,
+                    status: purchaseOrders.status,
+                    currency: purchaseOrders.currency,
+                    approvedTotal: purchaseOrders.approvedTotal,
+                    advancePercent: purchaseOrders.advancePercent,
+                    fxRate: purchaseOrders.fxRate,
+                  })
+                  .from(purchaseOrders)
+                  .where(
+                    scoped(scope).where(
+                      purchaseOrders,
+                      and(
+                        eq(purchaseOrders.id, body.purchaseOrderId),
+                        eq(purchaseOrders.vendorId, vendorId),
+                      ),
+                    ),
+                  )
+              : [];
+            if (order === undefined) {
+              throw unprocessable(
+                'PURCHASE_ORDER_NOT_FOUND',
+                'Not a purchase order of this vendor',
+              );
+            }
+            advanceOrder = order;
+          } else if (body.purchaseOrderId !== undefined) {
             const [po] = await tx
               .select({ id: purchaseOrders.id })
               .from(purchaseOrders)
@@ -575,7 +617,16 @@ export class PaymentRequestsService {
           }
           await this.lockVendor(tx, scope, vendorId);
           const snapshot = await this.bank.activeVerifiedAccount(scope, vendorId, tx);
-          await this.checkLines(tx, scope, vendorId, body.currency, body.allocations, null);
+          let totalAmount: string;
+          if (body.paymentType === 'advance' && advanceOrder !== undefined) {
+            const amount = body.advanceAmount!;
+            const used = await this.advanceUsed(tx, scope, advanceOrder.id, null);
+            checkAdvanceRequest({ order: advanceOrder, currency: body.currency, amount, used });
+            totalAmount = amount;
+          } else {
+            await this.checkLines(tx, scope, vendorId, body.currency, body.allocations, null);
+            totalAmount = totalOf(body.allocations);
+          }
 
           const id = randomUUID();
           const [row] = await tx
@@ -588,7 +639,7 @@ export class PaymentRequestsService {
               paymentType: body.paymentType,
               purchaseOrderId: body.purchaseOrderId ?? null,
               currency: body.currency,
-              totalAmount: totalOf(body.allocations),
+              totalAmount,
               fromBankAccountId: body.fromBankAccountId,
               vendorBankAccountId: snapshot.id,
               bankLast4: snapshot.accountLast4,
@@ -597,17 +648,19 @@ export class PaymentRequestsService {
               updatedAt: now,
             })
             .returning();
-          await tx.insert(paymentRequestLines).values(
-            body.allocations.map((a, i) => ({
-              tenantId: scope.tenantId,
-              organizationId: scope.organizationId,
-              paymentRequestId: id,
-              lineNo: i + 1,
-              openItemId: a.openItemId,
-              amount: a.amount,
-              createdAt: now,
-            })),
-          );
+          if (body.paymentType === 'settlement') {
+            await tx.insert(paymentRequestLines).values(
+              body.allocations.map((a, i) => ({
+                tenantId: scope.tenantId,
+                organizationId: scope.organizationId,
+                paymentRequestId: id,
+                lineNo: i + 1,
+                openItemId: a.openItemId,
+                amount: a.amount,
+                createdAt: now,
+              })),
+            );
+          }
           await this.audit.record(tx, {
             action: 'payables.payment_request.created',
             entityType: PAYMENT_REQUEST_AUDIT_ENTITY,
@@ -658,44 +711,100 @@ export class PaymentRequestsService {
             await this.accounts.assertBankAccountNotRetired(tx, scope, request.fromBankAccountId);
             const vendorName = await this.lockVendor(tx, scope, request.vendorId);
             const snapshot = await this.bank.activeVerifiedAccount(scope, request.vendorId, tx);
-            const lines = await this.linesOf(tx, scope, request.id);
-            await this.ledger.lockForMoneyCommand(tx, scope, [
-              { rank: 'open_item', ids: lines.map((l) => l.openItemId) },
-            ]);
-            const checked = await this.checkLines(
-              tx,
-              scope,
-              request.vendorId,
-              request.currency,
-              lines,
-              request.id,
-            );
-            const bills = [...new Map(checked.map((c) => [c.bill.id, c.bill])).values()];
-            const facts = paymentRequestFactsOf({
-              amountNpr: amountNprOf(
-                checked.map((c) => ({ amount: c.amount, fxRate: c.bill.fxRate })),
-              ),
-              allPoMatched: allPoMatchedOf(bills),
-              requesterIsFounder: await this.holdsFounder(tx, scope, request.requestedBy),
-            });
-            const sodUserIds = separatedUsers({
-              requester: request.requestedBy,
-              submitter: principal.userId,
-              billEnterers: bills.map((b) => b.enteredBy),
-              billApprovers: await this.billApprovers(
+            let facts: ReturnType<typeof paymentRequestFactsOf>;
+            let sodUserIds: string[];
+            let approvalSnapshot: Record<string, unknown>;
+            if (request.paymentType === 'advance') {
+              const [order] = request.purchaseOrderId
+                ? await tx
+                    .select({
+                      id: purchaseOrders.id,
+                      number: purchaseOrders.number,
+                      status: purchaseOrders.status,
+                      currency: purchaseOrders.currency,
+                      approvedTotal: purchaseOrders.approvedTotal,
+                      advancePercent: purchaseOrders.advancePercent,
+                      fxRate: purchaseOrders.fxRate,
+                    })
+                    .from(purchaseOrders)
+                    .where(
+                      scoped(scope).where(
+                        purchaseOrders,
+                        and(
+                          eq(purchaseOrders.id, request.purchaseOrderId),
+                          eq(purchaseOrders.vendorId, request.vendorId),
+                        ),
+                      ),
+                    )
+                : [];
+              if (order === undefined) {
+                throw unprocessable(
+                  'PURCHASE_ORDER_NOT_FOUND',
+                  'Not a purchase order of this vendor',
+                );
+              }
+              const used = await this.advanceUsed(tx, scope, order.id, request.id);
+              checkAdvanceRequest({
+                order,
+                currency: request.currency,
+                amount: request.totalAmount,
+                used,
+              });
+              facts = paymentRequestFactsOf({
+                amountNpr: advanceRequestAmountNpr(request.totalAmount, order.fxRate),
+                allPoMatched: false,
+                requesterIsFounder: await this.holdsFounder(tx, scope, request.requestedBy),
+              });
+              sodUserIds = separatedUsers({
+                requester: request.requestedBy,
+                submitter: principal.userId,
+                billEnterers: [],
+                billApprovers: [],
+              });
+              approvalSnapshot = {
+                vendorPartyId: request.vendorId,
+                vendorName,
+                currency: request.currency,
+                totalAmount: request.totalAmount,
+                vendorBankAccountId: snapshot.id,
+                bankLast4: snapshot.accountLast4,
+                paymentType: 'advance',
+                purchaseOrderId: order.id,
+                purchaseOrderNumber: order.number,
+                lines: [],
+              };
+            } else {
+              const lines = await this.linesOf(tx, scope, request.id);
+              await this.ledger.lockForMoneyCommand(tx, scope, [
+                { rank: 'open_item', ids: lines.map((l) => l.openItemId) },
+              ]);
+              const checked = await this.checkLines(
                 tx,
                 scope,
-                bills.map((b) => b.id),
-              ),
-            });
-            const approval = await this.approvals.submit(tx, {
-              documentType: PAYMENT_REQUEST_DOCUMENT_TYPE,
-              documentId: request.id,
-              ...(request.number === null ? {} : { documentNumber: request.number }),
-              title: `Payment request ${request.currency} ${request.totalAmount}`,
-              // The vendor's name and each bill's number are frozen with the ids, so the approver reads
-              // them without a vendor or bill read of their own.
-              snapshot: {
+                request.vendorId,
+                request.currency,
+                lines,
+                request.id,
+              );
+              const bills = [...new Map(checked.map((c) => [c.bill.id, c.bill])).values()];
+              facts = paymentRequestFactsOf({
+                amountNpr: amountNprOf(
+                  checked.map((c) => ({ amount: c.amount, fxRate: c.bill.fxRate })),
+                ),
+                allPoMatched: allPoMatchedOf(bills),
+                requesterIsFounder: await this.holdsFounder(tx, scope, request.requestedBy),
+              });
+              sodUserIds = separatedUsers({
+                requester: request.requestedBy,
+                submitter: principal.userId,
+                billEnterers: bills.map((b) => b.enteredBy),
+                billApprovers: await this.billApprovers(
+                  tx,
+                  scope,
+                  bills.map((b) => b.id),
+                ),
+              });
+              approvalSnapshot = {
                 vendorPartyId: request.vendorId,
                 vendorName,
                 currency: request.currency,
@@ -709,7 +818,16 @@ export class PaymentRequestsService {
                   vendorInvoiceNo: c.bill.vendorInvoiceNo,
                   amount: c.amount,
                 })),
-              },
+              };
+            }
+            const approval = await this.approvals.submit(tx, {
+              documentType: PAYMENT_REQUEST_DOCUMENT_TYPE,
+              documentId: request.id,
+              ...(request.number === null ? {} : { documentNumber: request.number }),
+              title: `Payment request ${request.currency} ${request.totalAmount}`,
+              // The vendor's name and each bill's number are frozen with the ids, so the approver reads
+              // them without a vendor or bill read of their own.
+              snapshot: approvalSnapshot,
               facts,
               requesterUserId: request.requestedBy,
               submittedByUserId: principal.userId,
@@ -914,6 +1032,27 @@ export class PaymentRequestsService {
   }
 
   // ------------------------------------------------------------------------------------------------- helpers
+
+  private async advanceUsed(
+    tx: DbTransaction,
+    scope: TxScope,
+    purchaseOrderId: string,
+    excludeRequestId: string | null,
+  ): Promise<string> {
+    const filters = [
+      eq(paymentRequests.paymentType, 'advance'),
+      eq(paymentRequests.purchaseOrderId, purchaseOrderId),
+      inArray(paymentRequests.status, [...ADVANCE_COUNTING_STATUSES]),
+      ...(excludeRequestId === null ? [] : [ne(paymentRequests.id, excludeRequestId)]),
+    ];
+    const [row] = await tx
+      .select({
+        used: sql<string>`coalesce(sum(${paymentRequests.totalAmount} - coalesce(${paymentRequests.closedShortAmount}, 0)), 0)::numeric(18, 2)::text`,
+      })
+      .from(paymentRequests)
+      .where(scoped(scope).where(paymentRequests, and(...filters)));
+    return row?.used ?? '0.00';
+  }
 
   /**
    * Checks every line against its open item: in this entity (404), a payable credit item of a bill of this vendor

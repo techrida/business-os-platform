@@ -4,6 +4,7 @@
 // moves only after the right people agree" (a request routes Finance, plus the AD4 bands unless every bill was
 // matched against its PO; the requester, the bills' enterers and the bills' approvers never approve it).
 import {
+  MAX_ROWS,
   PaymentRequestStatusSchema,
   canTransitionPaymentRequest,
   limitOffset,
@@ -227,3 +228,16 @@ export const ListPaymentRequestsQuerySchema = z.strictObject({
   ...limitOffset({ max: 100, fallback: 25 }),
 });
 export type ListPaymentRequestsQuery = z.infer<typeof ListPaymentRequestsQuerySchema>;
+
+/** Query of GET /v1/payables/payment-requests/items: optional bill ids (repeatable, at most one page of rows). */
+export const PaymentRequestItemsQuerySchema = z.strictObject({
+  billId: z.preprocess(
+    (value) => (value === undefined ? undefined : (Array.isArray(value) ? value : [value]).filter((x) => x !== '')),
+    z
+      .array(z.guid())
+      .max(MAX_ROWS)
+      .transform((ids) => [...new Set(ids)])
+      .optional(),
+  ),
+});
+export type PaymentRequestItemsQuery = z.infer<typeof PaymentRequestItemsQuerySchema>;
