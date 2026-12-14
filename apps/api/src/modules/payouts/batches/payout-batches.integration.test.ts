@@ -1236,3 +1236,282 @@ describe('payment batches: cancel and single-payment refusals (I17-I18)', () => 
     expect(confirmed.status).toBe('confirmed');
   });
 });
+
+describe('payment batches: salary batches and reads (I19-I23)', () => {
+  it('I19 a salary batch is opened only with the payroll permission', async () => {
+    const { req } = await payable();
+    const p1 = await recordPayout(U.acct, 'accountant', req, '400.00');
+    const p2 = await recordPayout(U.acct, 'accountant', req, '600.00');
+    const { batchesService } = makeServices();
+
+    const created = await withTx(
+      db,
+      A.scope,
+      { kind: 'user', id: U.founder, correlationId: 'test-corr' },
+      async (tx) =>
+        await batchesService.createBatch(
+          tx,
+          A.scope,
+          { kind: 'user', id: U.founder, correlationId: 'test-corr' },
+          { fromBankAccountId: A.bank, payoutIds: [p1.id, p2.id], containsSalary: true },
+        ),
+    );
+    const founderGetDraft = await asUser(U.founder, 'founder', (batches) =>
+      batches.get(created.id),
+    );
+    const exported = await asUser(U.founder, 'founder', (batches) =>
+      batches.export(created.id, { expectedVersion: founderGetDraft.version }, randomUUID()),
+    );
+    expect(exported.exportDocumentId).not.toBeNull();
+
+    const acctList = await asUser(U.acct, 'accountant', (batches) =>
+      batches.list({ limit: 100, offset: 0 }),
+    );
+    const listed = acctList.rows.find((r) => r.id === created.id);
+    expect(listed).toMatchObject({
+      id: created.id,
+      totalAmount: '1000.00',
+      payoutCount: 2,
+      containsSalary: true,
+      exportDocumentId: null,
+    });
+
+    for (const call of [
+      () => asUser(U.acct, 'accountant', (batches) => batches.get(created.id)),
+      () =>
+        asUser(U.acct, 'accountant', (batches) =>
+          batches.export(created.id, { expectedVersion: exported.version }, randomUUID()),
+        ),
+      () =>
+        asUser(U.fin, 'finance', (batches) =>
+          batches.confirm(
+            created.id,
+            {
+              expectedVersion: exported.version,
+              results: [
+                { payoutId: p1.id, outcome: 'paid', bankReference: 'SAL-1' },
+                { payoutId: p2.id, outcome: 'paid', bankReference: 'SAL-2' },
+              ],
+            },
+            randomUUID(),
+          ),
+        ),
+      () =>
+        asUser(U.acct, 'accountant', (batches) =>
+          batches.cancel(created.id, { expectedVersion: exported.version }, randomUUID()),
+        ),
+    ]) {
+      const err = await httpErrorOf(call());
+      expect(err.getStatus()).toBe(403);
+      expect(bodyOf(err).code).toBe('forbidden');
+    }
+
+    const docErr = await httpErrorOf(
+      asUser(U.acct, 'accountant', (_b, _p, docs) =>
+        docs.get(A.scope, exported.exportDocumentId!),
+      ),
+    );
+    expect(docErr.getStatus()).toBe(404);
+
+    const founderGet = await asUser(U.founder, 'founder', (batches) => batches.get(created.id));
+    expect(founderGet.exportDocumentId).toBe(exported.exportDocumentId);
+    const founderDoc = await asUser(U.founder, 'founder', (_b, _p, docs) =>
+      docs.get(A.scope, exported.exportDocumentId!),
+    );
+    expect(founderDoc.id).toBe(exported.exportDocumentId);
+  });
+
+  it('I20 the list filters and pages, and refuses other roles', async () => {
+    const w = await newWorld();
+    const acct = await staffIn(w, 'accountant');
+    const fin = await staffIn(w, 'finance');
+    const sales = await staffIn(w, 'sales');
+    roleMembers.set(w.scope.tenantId, { accountant: [acct], finance: [fin] });
+    const prevFu = { ...FU };
+    FU.acct = acct;
+    FU.founder = fin;
+    try {
+      const { req: r1 } = await payable(w);
+      const { req: r2 } = await payable(w, { bank: w.bank2 });
+      const p1 = await recordPayout(acct, 'accountant', r1, '100.00', {}, w);
+      const p2 = await recordPayout(acct, 'accountant', r1, '200.00', {}, w);
+      const p3 = await recordPayout(
+        acct,
+        'accountant',
+        r2,
+        '300.00',
+        { fromBankAccountId: w.bank2 },
+        w,
+      );
+      const b1 = await asUser(
+        acct,
+        'accountant',
+        (batches) => batches.create({ fromBankAccountId: w.bank, payoutIds: [p1.id] }, randomUUID()),
+        w,
+      );
+      const b2 = await asUser(
+        acct,
+        'accountant',
+        (batches) => batches.create({ fromBankAccountId: w.bank, payoutIds: [p2.id] }, randomUUID()),
+        w,
+      );
+      await asUser(
+        acct,
+        'accountant',
+        (batches) => batches.export(b2.id, { expectedVersion: b2.version }, randomUUID()),
+        w,
+      );
+      const b3 = await asUser(
+        acct,
+        'accountant',
+        (batches) => batches.create({ fromBankAccountId: w.bank2, payoutIds: [p3.id] }, randomUUID()),
+        w,
+      );
+
+      const exportedOnly = await asUser(
+        fin,
+        'finance',
+        (batches) => batches.list({ status: 'exported', limit: 25, offset: 0 }),
+        w,
+      );
+      expect(exportedOnly.total).toBe(1);
+      expect(exportedOnly.rows.map((r) => r.id)).toEqual([b2.id]);
+
+      const bank2Only = await asUser(
+        fin,
+        'finance',
+        (batches) => batches.list({ fromBankAccountId: w.bank2, limit: 25, offset: 0 }),
+        w,
+      );
+      expect(bank2Only.total).toBe(1);
+      expect(bank2Only.rows.map((r) => r.id)).toEqual([b3.id]);
+
+      const paged = await asUser(
+        fin,
+        'finance',
+        (batches) => batches.list({ limit: 1, offset: 0 }),
+        w,
+      );
+      expect(paged.total).toBe(3);
+      expect(paged.rows).toHaveLength(1);
+      expect(b1.id).toBeTruthy();
+
+      const salesErr = await httpErrorOf(
+        asUser(sales, 'sales', (batches) => batches.list({ limit: 25, offset: 0 }), w),
+      );
+      expect(salesErr.getStatus()).toBe(403);
+      expect(bodyOf(salesErr).code).toBe('forbidden');
+    } finally {
+      FU.acct = prevFu.acct;
+      FU.founder = prevFu.founder;
+    }
+  });
+
+  it('I21 bank references must be unique per account', async () => {
+    const { req } = await payable();
+    const existingRef = `UNIQ-${randomUUID().slice(0, 8)}`;
+    const existing = await recordPayout(U.acct, 'accountant', req, '100.00', {
+      bankReference: existingRef,
+    });
+    await asUser(U.fin, 'finance', (_b, p) =>
+      p.confirmCommand(existing.id, { expectedVersion: existing.version }, randomUUID()),
+    );
+
+    const p1 = await recordPayout(U.acct, 'accountant', req, '200.00');
+    const p2 = await recordPayout(U.acct, 'accountant', req, '300.00');
+    const created = await asUser(U.acct, 'accountant', (batches) =>
+      batches.create({ fromBankAccountId: A.bank, payoutIds: [p1.id, p2.id] }, randomUUID()),
+    );
+    const exported = await asUser(U.acct, 'accountant', (batches) =>
+      batches.export(created.id, { expectedVersion: created.version }, randomUUID()),
+    );
+
+    const dupInBatch = await httpErrorOf(
+      asUser(U.fin, 'finance', (batches) =>
+        batches.confirm(
+          exported.id,
+          {
+            expectedVersion: exported.version,
+            results: [
+              { payoutId: p1.id, outcome: 'paid', bankReference: 'REF 1' },
+              { payoutId: p2.id, outcome: 'paid', bankReference: ' ref  1 ' },
+            ],
+          },
+          randomUUID(),
+        ),
+      ),
+    );
+    expect(dupInBatch.getStatus()).toBe(409);
+    expect(bodyOf(dupInBatch).code).toBe('DUPLICATE_BANK_REFERENCE');
+    expect((await payoutRow(p1.id)).status).toBe('recorded');
+    expect((await payoutRow(p2.id)).status).toBe('recorded');
+
+    const dupExisting = await httpErrorOf(
+      asUser(U.fin, 'finance', (batches) =>
+        batches.confirm(
+          exported.id,
+          {
+            expectedVersion: exported.version,
+            results: [
+              { payoutId: p1.id, outcome: 'paid', bankReference: existingRef },
+              { payoutId: p2.id, outcome: 'paid', bankReference: `UNIQ-OTHER-${randomUUID().slice(0, 6)}` },
+            ],
+          },
+          randomUUID(),
+        ),
+      ),
+    );
+    expect(dupExisting.getStatus()).toBe(409);
+    expect(bodyOf(dupExisting).code).toBe('DUPLICATE_BANK_REFERENCE');
+    expect((await payoutRow(p1.id)).status).toBe('recorded');
+    expect((await payoutRow(p2.id)).status).toBe('recorded');
+  });
+
+  it('I22 payouts show their batch', async () => {
+    const { req } = await payable();
+    const p1 = await recordPayout(U.acct, 'accountant', req, '400.00');
+    const pOther = await recordPayout(U.acct, 'accountant', req, '200.00');
+    const created = await asUser(U.acct, 'accountant', (batches) =>
+      batches.create({ fromBankAccountId: A.bank, payoutIds: [p1.id] }, randomUUID()),
+    );
+
+    const list = await asUser(U.acct, 'accountant', (_b, p) =>
+      p.list({ batchId: created.id, limit: 25, offset: 0 }),
+    );
+    expect(list.total).toBe(1);
+    expect(list.rows.map((r) => r.id)).toEqual([p1.id]);
+    expect(list.rows[0]!.batchId).toBe(created.id);
+    expect(list.rows[0]!.batchNumber).toBe(created.number);
+    expect(list.rows.map((r) => r.id)).not.toContain(pOther.id);
+
+    const detail = await asUser(U.acct, 'accountant', (_b, p) => p.get(p1.id));
+    expect(detail.batchId).toBe(created.id);
+    expect(detail.batchNumber).toBe(created.number);
+  });
+
+  it('I23 the service form makes a salary batch without a permission check', async () => {
+    const { req } = await payable();
+    const p1 = await recordPayout(U.acct, 'accountant', req, '400.00');
+    const { batchesService } = makeServices();
+    const created = await withTx(
+      db,
+      A.scope,
+      { kind: 'user', id: U.sales, correlationId: 'test-corr' },
+      async (tx) =>
+        await batchesService.createBatch(
+          tx,
+          A.scope,
+          { kind: 'user', id: U.sales, correlationId: 'test-corr' },
+          { fromBankAccountId: A.bank, payoutIds: [p1.id], containsSalary: true },
+        ),
+    );
+    expect(created.number).toMatch(/^PB-/);
+    const [row] = await read((tx) =>
+      tx.select().from(payoutBatches).where(eq(payoutBatches.id, created.id)),
+    );
+    expect(row?.containsSalary).toBe(true);
+    expect((await auditActions(created.id)).map((a) => a.action)).toContain(
+      'payables.payout_batch.created',
+    );
+  });
+});
