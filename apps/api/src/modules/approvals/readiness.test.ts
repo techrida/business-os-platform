@@ -142,13 +142,17 @@ describe('readinessOf', () => {
     ]);
   });
 
-  it('three people, distinct approvers, nothing stops', () => {
+  it('three distinct people each receive the single-approver notice', () => {
     expect(
       readinessOf(
         spec([role('fin', 'finance'), role('mgmt', 'management'), role('fdr', 'founder')], [], true),
         dir({ finance: [A], management: [B], founder: [F] }),
       ),
-    ).toEqual([]);
+    ).toEqual([
+      { documentType: 'test_doc', stepId: 'fin', reason: READINESS_REASONS.oneApprover },
+      { documentType: 'test_doc', stepId: 'mgmt', reason: READINESS_REASONS.oneApprover },
+      { documentType: 'test_doc', stepId: 'fdr', reason: READINESS_REASONS.oneApprover },
+    ]);
   });
 
   it('the sentences are fixed', () => {
