@@ -22,7 +22,6 @@ import {
 } from '@bos/db';
 import { HttpException } from '@nestjs/common';
 import { and, asc, eq, sql } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/node-postgres';
 import { vi } from 'vitest';
 
 import { asSecondPerson, SKIP_LIVE_PUBLISHER_CHECK } from '../../../../test/support/second-person';
@@ -32,16 +31,21 @@ import type { Principal } from '../../../platform/authz/principal';
 import { tenantScopedPool, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { type TxScope } from '../../../platform/db/tx';
 import { DocumentsService } from '../../../platform/documents/documents.service';
-import { bindIdentity, bindPrincipal, runWithRequestStore } from '../../../platform/tenancy/request-context';
+import {
+  bindIdentity,
+  bindPrincipal,
+  runWithRequestStore,
+} from '../../../platform/tenancy/request-context';
 import { MoneyService } from '../../../platform/settings/money.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
 import { SettingsService } from '../../../platform/settings/settings.service';
-import { EXPENSE_CLAIM_DOCUMENT_TYPE, EXPENSE_CLAIM_WORKFLOW_SPEC } from '../../access-settings/access-catalogue';
+import {
+  EXPENSE_CLAIM_DOCUMENT_TYPE,
+  EXPENSE_CLAIM_WORKFLOW_SPEC,
+} from '../../access-settings/access-catalogue';
 import { ApprovalsAdminService } from '../../approvals/admin.service';
 import type { UserNotice } from '../../approvals/ports';
 import { ApprovalsService } from '../../approvals/requests.service';
-import { EmployeesCaller } from '../../employees/employees.caller';
-import { EmployeesService } from '../../employees/employees.service';
 import {
   addEmployee,
   addManagerRow,
@@ -51,6 +55,7 @@ import {
   fakeCaller,
   HR_GRANTS,
   inTx,
+  type Drizzle,
   type StructureWorld,
 } from '../../employees/structure/test/harness';
 import { ExpenseClaimDocumentPolicy } from '../expense-claim-document.policy';
@@ -58,7 +63,6 @@ import { ExpenseClaimSubject } from '../expense-claim.subject';
 import { ExpenseClaimsService } from '../expense-claims.service';
 import { ExpensePolicyService } from '../expense-policy';
 import type { ExpensesCallerInfo } from '../expenses.caller';
-import { ExpensesCaller } from '../expenses.caller';
 import { ExpenseApprovalService } from '../approval/expense-approval.service';
 import { ExpenseHandoffsService } from '../handoffs/expense-handoffs.service';
 import { ExpensePayoutPort } from '../handoffs/expense-payout.port';
@@ -126,9 +130,12 @@ async function login(world: StructureWorld, role: RoleKey): Promise<string> {
   ).userId;
 }
 
-export async function setUp(options: { ledger?: LedgerService } = {}): Promise<ExpenseApprovalHarness> {
-  const world = await createStructureWorld((options) => drizzle(options));
-  const db = drizzle({ client: tenantScopedPool(world.appPool) as never });
+export async function setUp(
+  drizzleDb: Drizzle,
+  options: { ledger?: LedgerService } = {},
+): Promise<ExpenseApprovalHarness> {
+  const world = await createStructureWorld(drizzleDb);
+  const db = drizzleDb({ client: tenantScopedPool(world.appPool) as never });
   world.db = db;
   const scope = world.scope;
   const current: { userId: string; role: RoleKey } = {
@@ -225,11 +232,13 @@ export async function setUp(options: { ledger?: LedgerService } = {}): Promise<E
   };
   const notices: UserNotice[] = [];
   const notify = {
-    notifyUser: vi.fn(async (_tx: unknown, notice: UserNotice) => {
+    notifyUser: vi.fn((_tx: unknown, notice: UserNotice) => {
       notices.push(notice);
+      return Promise.resolve();
     }),
-    notifyRole: vi.fn(async (_tx: unknown, _role: RoleKey, notice: Omit<UserNotice, 'userId'>) => {
+    notifyRole: vi.fn((_tx: unknown, _role: RoleKey, notice: Omit<UserNotice, 'userId'>) => {
       void notice;
+      return Promise.resolve();
     }),
   };
   const directory = {
@@ -260,7 +269,7 @@ export async function setUp(options: { ledger?: LedgerService } = {}): Promise<E
   const structureCaller = fakeCaller(world, HR_GRANTS);
   const structure = buildServices(world, structureCaller);
   const employees = structure.employees;
-  const handoffs = new ExpenseHandoffsService(db, caller as ExpensesCaller);
+  const handoffs = new ExpenseHandoffsService(db, caller);
   const expenseApproval = new ExpenseApprovalService(
     approvals,
     new SettingsService(db),
@@ -272,7 +281,8 @@ export async function setUp(options: { ledger?: LedgerService } = {}): Promise<E
   );
   const unused = {} as never;
   const documents = new DocumentsService(db, unused, unused, unused, unused, audit);
-  const costCenterId = (await createCostCenter(world.appPool, { ...scope, name: 'General' })).costCenterId;
+  const costCenterId = (await createCostCenter(world.appPool, { ...scope, name: 'General' }))
+    .costCenterId;
   const categoryId = randomUUID();
   await inTx(world, (tx) =>
     tx.execute(sql`WITH account AS (
@@ -286,7 +296,7 @@ export async function setUp(options: { ledger?: LedgerService } = {}): Promise<E
   );
   const claims = new ExpenseClaimsService(
     db,
-    caller as ExpensesCaller,
+    caller,
     employees,
     new MoneyService(db, new SettingsService(db)),
     new NumberingService(),
@@ -348,7 +358,10 @@ export async function setUp(options: { ledger?: LedgerService } = {}): Promise<E
 
   async function requestVersion(requestId: string) {
     const [row] = await inTx(world, (tx) =>
-      tx.select({ version: approvalRequests.version }).from(approvalRequests).where(eq(approvalRequests.id, requestId)),
+      tx
+        .select({ version: approvalRequests.version })
+        .from(approvalRequests)
+        .where(eq(approvalRequests.id, requestId)),
     );
     return row!.version;
   }
@@ -356,35 +369,44 @@ export async function setUp(options: { ledger?: LedgerService } = {}): Promise<E
   async function decideAll(requestId: string): Promise<void> {
     for (let i = 0; i < 6; i += 1) {
       const [request] = await inTx(world, (tx) =>
-        tx.select({ status: approvalRequests.status, sodUserIds: approvalRequests.sodUserIds })
+        tx
+          .select({ status: approvalRequests.status, sodUserIds: approvalRequests.sodUserIds })
           .from(approvalRequests)
           .where(eq(approvalRequests.id, requestId)),
       );
       if (!request || request.status !== 'pending') return;
       const [step] = await inTx(world, (tx) =>
-        tx.select({ userId: approvalSteps.userId, roleKey: approvalSteps.roleKey }).from(approvalSteps)
+        tx
+          .select({ userId: approvalSteps.userId, roleKey: approvalSteps.roleKey })
+          .from(approvalSteps)
           .where(and(eq(approvalSteps.requestId, requestId), eq(approvalSteps.status, 'active')))
           .orderBy(asc(approvalSteps.seq)),
       );
       if (!step) throw new Error('The current approval step is missing.');
       const [priorDecisions] = await inTx(world, (tx) =>
-        tx.select({ userIds: sql<string[]>`array_agg(${approvalSteps.decidedBy})` })
+        tx
+          .select({ userIds: sql<string[]>`array_agg(${approvalSteps.decidedBy})` })
           .from(approvalSteps)
-          .where(and(eq(approvalSteps.requestId, requestId), sql`${approvalSteps.decidedBy} is not null`)),
+          .where(
+            and(
+              eq(approvalSteps.requestId, requestId),
+              sql`${approvalSteps.decidedBy} is not null`,
+            ),
+          ),
       );
       const excluded = new Set([...(request.sodUserIds ?? []), ...(priorDecisions?.userIds ?? [])]);
-      const userId = step.userId ?? (step.roleKey
-        ? (roles[step.roleKey as RoleKey] ?? []).find((candidate) => !excluded.has(candidate))
-        : undefined);
+      const userId =
+        step.userId ??
+        (step.roleKey
+          ? (roles[step.roleKey as RoleKey] ?? []).find((candidate) => !excluded.has(candidate))
+          : undefined);
       if (!userId) throw new Error('The current approval step has no eligible test approver.');
       const role = roleByUser.get(userId);
       if (!role) throw new Error(`No role recorded for approver ${userId}.`);
       const expectedVersion = await requestVersion(requestId);
-      await requestAs(userId, role, () => approvals.act(
-          requestId,
-          { action: 'approve', expectedVersion },
-          randomUUID(),
-        ));
+      await requestAs(userId, role, () =>
+        approvals.act(requestId, { action: 'approve', expectedVersion }, randomUUID()),
+      );
     }
     throw new Error('The expense claim route did not finish in six decisions.');
   }
@@ -392,7 +414,10 @@ export async function setUp(options: { ledger?: LedgerService } = {}): Promise<E
   const read = <T>(fn: (tx: DbTransaction) => Promise<T>): Promise<T> => inTx(world, fn);
   const row = async (id: string) => {
     const [claim] = await inTx(world, (tx) =>
-      tx.select().from(expenseClaims).where(scoped(scope).where(expenseClaims, eq(expenseClaims.id, id))),
+      tx
+        .select()
+        .from(expenseClaims)
+        .where(scoped(scope).where(expenseClaims, eq(expenseClaims.id, id))),
     );
     if (!claim) throw new Error(`No expense claim ${id}.`);
     return claim;
@@ -451,14 +476,23 @@ export async function httpErrorOf(promise: Promise<unknown>): Promise<HttpExcept
 
 export const claimPostings = (h: ExpenseApprovalHarness, claimId: string) =>
   h.read((tx) =>
-    tx.select().from(postingEvents).where(
-      and(eq(postingEvents.sourceType, 'expense_claim'), eq(postingEvents.sourceId, claimId)),
-    ),
+    tx
+      .select()
+      .from(postingEvents)
+      .where(
+        and(eq(postingEvents.sourceType, 'expense_claim'), eq(postingEvents.sourceId, claimId)),
+      ),
   );
 
 export const claimHandoffs = (h: ExpenseApprovalHarness, claimId: string) =>
   h.read((tx) =>
-    tx.select().from(expensePaymentHandoffs).where(
-      and(eq(expensePaymentHandoffs.sourceType, 'expense_claim'), eq(expensePaymentHandoffs.sourceId, claimId)),
-    ),
+    tx
+      .select()
+      .from(expensePaymentHandoffs)
+      .where(
+        and(
+          eq(expensePaymentHandoffs.sourceType, 'expense_claim'),
+          eq(expensePaymentHandoffs.sourceId, claimId),
+        ),
+      ),
   );

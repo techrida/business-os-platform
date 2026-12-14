@@ -1,7 +1,4 @@
-import {
-  ListExpenseHandoffsQuerySchema,
-  type ExpenseHandoffDto,
-} from '@bos/contracts';
+import { ListExpenseHandoffsQuerySchema, type ExpenseHandoffDto } from '@bos/contracts';
 import { Controller, Get, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 

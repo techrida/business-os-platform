@@ -1,12 +1,5 @@
-import {
-  ExpenseApprovalSnapshotSchema,
-} from '@bos/contracts';
-import {
-  expenseCategories,
-  expenseClaimLines,
-  expenseClaims,
-  scoped,
-} from '@bos/db';
+import { ExpenseApprovalSnapshotSchema } from '@bos/contracts';
+import { expenseCategories, expenseClaimLines, expenseClaims, scoped } from '@bos/db';
 import { parseDecimal } from '@bos/money-rules';
 import { Inject, Injectable, Optional, UnprocessableEntityException } from '@nestjs/common';
 import { and, asc, eq, sql } from 'drizzle-orm';
@@ -78,7 +71,9 @@ export class ExpenseApprovalService {
       lines: lines.map(({ categoryName, amountNpr }) => ({ categoryName, amountNpr })),
     });
     const sodUserIds = [
-      ...new Set([employeeUserId, claim.filedBy, principal.userId].filter((id): id is string => id !== null)),
+      ...new Set(
+        [employeeUserId, claim.filedBy, principal.userId].filter((id): id is string => id !== null),
+      ),
     ];
     const request = await this.approvals.submit(tx, {
       documentType: EXPENSE_CLAIM_DOCUMENT_TYPE,
@@ -101,7 +96,12 @@ export class ExpenseApprovalService {
     return request.requestId;
   }
 
-  async finalApprove(tx: DbTransaction, scope: TxScope, actor: Actor, claim: ClaimRow): Promise<void> {
+  async finalApprove(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    claim: ClaimRow,
+  ): Promise<void> {
     const now = this.clock();
     const lines = await tx
       .select({

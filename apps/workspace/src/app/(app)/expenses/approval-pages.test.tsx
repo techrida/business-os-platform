@@ -18,11 +18,19 @@ const guards = vi.hoisted(() => ({
 }));
 
 vi.mock('server-only', () => ({}));
-vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('NOT_FOUND'); } }));
+vi.mock('next/navigation', () => ({
+  notFound: () => {
+    throw new Error('NOT_FOUND');
+  },
+}));
 vi.mock('@/lib/api-expenses', () => api);
 vi.mock('@/lib/bff', () => ({ requireStaffSession: guards.requireStaffSession }));
 vi.mock('@/lib/people-viewer.server', () => ({ loadPeopleViewer: guards.loadPeopleViewer }));
-vi.mock('@/lib/grants', () => ({ hasGrant: guards.hasGrant, grantScope: guards.grantScope, getGrants: guards.getGrants }));
+vi.mock('@/lib/grants', () => ({
+  hasGrant: guards.hasGrant,
+  grantScope: guards.grantScope,
+  getGrants: guards.getGrants,
+}));
 vi.mock('@/lib/record-approval.server', () => ({ loadRecordApproval: guards.loadRecordApproval }));
 vi.mock('@/lib/api-procurement', () => ({ listCostCenters: vi.fn() }));
 vi.mock('@/lib/api-projects', () => ({ listProjects: vi.fn() }));
@@ -30,11 +38,16 @@ vi.mock('@/components/people/people-hub-layout', () => ({
   PeopleHubLayout: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 vi.mock('@/components/ui/record-approval-panel', () => ({
-  RecordApprovalPanel: ({ reloadHref }: { reloadHref: string }) => <div data-reload-href={reloadHref}>Approval route</div>,
+  RecordApprovalPanel: ({ reloadHref }: { reloadHref: string }) => (
+    <div data-reload-href={reloadHref}>Approval route</div>
+  ),
 }));
 
 const session = { accessToken: 't', orgKind: 'staff', roles: ['founder'] };
-const viewer = (scope: 'own' | 'all' = 'all', directReportCount = 0) => ({ grants: new Map([['expense.read', scope]]), directReportCount });
+const viewer = (scope: 'own' | 'all' = 'all', directReportCount = 0) => ({
+  grants: new Map([['expense.read', scope]]),
+  directReportCount,
+});
 
 const { default: TeamPage } = await import('./team/page');
 const { default: AllPage } = await import('./all/page');
@@ -51,15 +64,33 @@ beforeEach(() => {
   guards.requireStaffSession.mockResolvedValue(session);
   guards.loadPeopleViewer.mockResolvedValue(viewer());
   guards.getGrants.mockResolvedValue(new Map());
-  guards.hasGrant.mockImplementation((grants: Map<string, string>, permission: string) => grants.has(permission));
-  guards.grantScope.mockImplementation((grants: Map<string, string>, permission: string) => grants.get(permission));
-  guards.loadRecordApproval.mockResolvedValue({ approval: { status: 'pending' }, canDecide: false });
+  guards.hasGrant.mockImplementation((grants: Map<string, string>, permission: string) =>
+    grants.has(permission),
+  );
+  guards.grantScope.mockImplementation((grants: Map<string, string>, permission: string) =>
+    grants.get(permission),
+  );
+  guards.loadRecordApproval.mockResolvedValue({
+    approval: { status: 'pending' },
+    canDecide: false,
+  });
   api.listExpenseClaims.mockResolvedValue({ items: [], total: 0 });
   api.listExpenseHandoffs.mockResolvedValue({ items: [], total: 0 });
   api.getExpenseClaim.mockResolvedValue({
-    id: 'claim-1', number: 'EC-0001', status: 'approved', version: 3, purpose: 'Client visit',
-    employee: { displayName: 'Anita Break' }, lines: [], paidAt: null, approvalRequestId: 'request-1',
-    handoffStatus: 'open', totalNpr: '1500.00', reimbursableNpr: '1500.00', advanceAppliedNpr: '0.00', payableNpr: '1500.00',
+    id: 'claim-1',
+    number: 'EC-0001',
+    status: 'approved',
+    version: 3,
+    purpose: 'Client visit',
+    employee: { displayName: 'Anita Break' },
+    lines: [],
+    paidAt: null,
+    approvalRequestId: 'request-1',
+    handoffStatus: 'open',
+    totalNpr: '1500.00',
+    reimbursableNpr: '1500.00',
+    advanceAppliedNpr: '0.00',
+    payableNpr: '1500.00',
   });
 });
 

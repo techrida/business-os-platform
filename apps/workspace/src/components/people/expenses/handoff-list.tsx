@@ -14,7 +14,9 @@ export interface HandoffListProps {
   handoffs: readonly ExpenseHandoffDto[];
 }
 
-const STATUS_TONES: Readonly<Record<ExpenseHandoffStatus, 'neutral' | 'info' | 'warning' | 'success'>> = {
+const STATUS_TONES: Readonly<
+  Record<ExpenseHandoffStatus, 'neutral' | 'info' | 'warning' | 'success'>
+> = {
   open: 'warning',
   picked: 'info',
   done: 'success',

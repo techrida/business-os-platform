@@ -29,7 +29,10 @@ let sql0441: string[];
 let withWorkflows: TenantWithEntity;
 let withoutWorkflows: TenantWithEntity;
 
-async function writeAs<T>(org: TenantWithEntity, fn: (client: PoolClient) => Promise<T>): Promise<T> {
+async function writeAs<T>(
+  org: TenantWithEntity,
+  fn: (client: PoolClient) => Promise<T>,
+): Promise<T> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -98,7 +101,10 @@ beforeAll(async () => {
   folder = await mkdtemp(join(tmpdir(), 'bos-before-0441-'));
   await mkdir(join(folder, 'meta'));
   const before = journal.entries.slice(0, index);
-  await writeFile(join(folder, 'meta/_journal.json'), JSON.stringify({ ...journal, entries: before }));
+  await writeFile(
+    join(folder, 'meta/_journal.json'),
+    JSON.stringify({ ...journal, entries: before }),
+  );
   for (const entry of before) {
     await copyFile(join(MIGRATIONS_FOLDER, `${entry.tag}.sql`), join(folder, `${entry.tag}.sql`));
   }

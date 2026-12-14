@@ -165,10 +165,10 @@ beforeAll(async () => {
     new NumberingService(),
     new DocumentsService(db, unused, unused, unused, unused, audit),
     new ExpensePolicyService(db),
-    { submitForApproval: vi.fn(async () => null as unknown as string) } as never,
+    { submitForApproval: vi.fn(() => Promise.resolve(null as unknown as string)) } as never,
     { get: vi.fn(), cancel: vi.fn() } as never,
     new ReportingLineService(),
-    { statusForClaims: vi.fn(async () => new Map()) } as never,
+    { statusForClaims: vi.fn(() => Promise.resolve(new Map())) } as never,
     () => new Date('2026-12-07T06:00:00Z'),
   );
   policy = new ExpenseClaimDocumentPolicy(db, claims);

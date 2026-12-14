@@ -21,7 +21,13 @@ import {
   scoped,
 } from '@bos/db';
 import { Dec } from '@bos/money-rules';
-import { ForbiddenException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import {
   and,
   asc,
@@ -274,7 +280,8 @@ export class ExpenseClaimsService {
 
   async toDto(tx: DbTransaction, scope: TxScope, row: ClaimRow): Promise<ExpenseClaimDto> {
     const employee = await this.employees.getEmployeeRef(tx, scope, row.employeeId);
-    const handoffStatus = (await this.handoffs.statusForClaims(tx, scope, [row.id])).get(row.id) ?? null;
+    const handoffStatus =
+      (await this.handoffs.statusForClaims(tx, scope, [row.id])).get(row.id) ?? null;
     const { tenantId: _tenant, organizationId: _org, ...data } = row;
     return {
       ...data,
@@ -714,10 +721,15 @@ export class ExpenseClaimsService {
             kathmanduDay(this.clock()),
           );
           if (reports.length === 0) return { items: [], total: 0 };
-          baseWhere = scoped(scope).where(expenseClaims, inArray(expenseClaims.employeeId, reports));
+          baseWhere = scoped(scope).where(
+            expenseClaims,
+            inArray(expenseClaims.employeeId, reports),
+          );
         }
         const like = query.q ? '%' + query.q.replace(/[\\%_]/g, '\\$&') + '%' : undefined;
         const where = and(
+          eq(expenseClaims.tenantId, scope.tenantId),
+          eq(expenseClaims.organizationId, scope.organizationId),
           baseWhere,
           employeeId ? eq(expenseClaims.employeeId, employeeId) : undefined,
           query.status?.length ? inArray(expenseClaims.status, query.status) : undefined,
@@ -740,11 +752,14 @@ export class ExpenseClaimsService {
               eq(employees.organizationId, expenseClaims.organizationId),
             ),
           )
-          .where(where)
+          .where(scoped(scope).where(expenseClaims, where))
           .orderBy(desc(expenseClaims.createdAt), desc(expenseClaims.id))
           .limit(query.limit)
           .offset(query.offset);
-        const [total] = await tx.select({ total: count() }).from(expenseClaims).where(where);
+        const [total] = await tx
+          .select({ total: count() })
+          .from(expenseClaims)
+          .where(scoped(scope).where(expenseClaims, where));
         return {
           items: rows.map(({ row, emp }) =>
             listItem(row, {

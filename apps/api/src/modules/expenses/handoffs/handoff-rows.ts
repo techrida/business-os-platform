@@ -31,10 +31,14 @@ export async function readHandoffs(
   const filters = [
     where.ids?.length ? inArray(expensePaymentHandoffs.id, [...where.ids]) : undefined,
     where.status?.length
-      ? inArray(expensePaymentHandoffs.status, [...where.status] as typeof expensePaymentHandoffs.status.enumValues)
+      ? inArray(expensePaymentHandoffs.status, [
+          ...where.status,
+        ] as typeof expensePaymentHandoffs.status.enumValues)
       : undefined,
     where.kind?.length
-      ? inArray(expensePaymentHandoffs.kind, [...where.kind] as typeof expensePaymentHandoffs.kind.enumValues)
+      ? inArray(expensePaymentHandoffs.kind, [
+          ...where.kind,
+        ] as typeof expensePaymentHandoffs.kind.enumValues)
       : undefined,
     where.employeeId ? eq(expensePaymentHandoffs.employeeId, where.employeeId) : undefined,
     where.sourceIds?.length
@@ -43,7 +47,11 @@ export async function readHandoffs(
   ];
   const condition = scoped(scope).where(expensePaymentHandoffs, and(...filters));
   const base = tx
-    .select({ row: expensePaymentHandoffs, employee: employees, sourceNumber: expenseClaims.number })
+    .select({
+      row: expensePaymentHandoffs,
+      employee: employees,
+      sourceNumber: expenseClaims.number,
+    })
     .from(expensePaymentHandoffs)
     .innerJoin(
       employees,
@@ -63,7 +71,10 @@ export async function readHandoffs(
       ),
     )
     .where(condition);
-  const ordered = base.orderBy(desc(expensePaymentHandoffs.createdAt), desc(expensePaymentHandoffs.id));
+  const ordered = base.orderBy(
+    desc(expensePaymentHandoffs.createdAt),
+    desc(expensePaymentHandoffs.id),
+  );
   const query = page === undefined ? ordered : ordered.limit(page.limit).offset(page.offset);
   const [rows, total] = await Promise.all([
     query,
@@ -90,7 +101,11 @@ export async function readHandoffs(
 
 export interface PayoutHandoff {
   id: string;
-  kind: 'expense_reimbursement' | 'advance_disbursement' | 'advance_refund_due' | 'advance_payroll_recovery';
+  kind:
+    | 'expense_reimbursement'
+    | 'advance_disbursement'
+    | 'advance_refund_due'
+    | 'advance_payroll_recovery';
   sourceType: 'expense_claim' | 'travel_advance';
   sourceId: string;
   sourceNumber: string;
@@ -107,15 +122,15 @@ export function toPayoutHandoff(handoff: HandoffWithNames): PayoutHandoff {
   const { row } = handoff;
   return {
     id: row.id,
-    kind: row.kind as PayoutHandoff['kind'],
-    sourceType: row.sourceType as PayoutHandoff['sourceType'],
+    kind: row.kind,
+    sourceType: row.sourceType,
     sourceId: row.sourceId,
     sourceNumber: handoff.sourceNumber,
     employeeId: row.employeeId,
     employeeName: handoff.employeeName,
-    direction: row.direction as PayoutHandoff['direction'],
+    direction: row.direction,
     amountNpr: row.amountNpr,
-    status: row.status as PayoutHandoff['status'],
+    status: row.status,
     financeRefId: row.financeRefId,
     version: row.version,
   };
@@ -125,13 +140,13 @@ export function toHandoffDto(handoff: HandoffWithNames): ExpenseHandoffDto {
   const { row } = handoff;
   return {
     id: row.id,
-    kind: row.kind as ExpenseHandoffDto['kind'],
-    sourceType: row.sourceType as ExpenseHandoffDto['sourceType'],
+    kind: row.kind,
+    sourceType: row.sourceType,
     sourceId: row.sourceId,
     employeeId: row.employeeId,
-    direction: row.direction as ExpenseHandoffDto['direction'],
+    direction: row.direction,
     amountNpr: row.amountNpr,
-    status: row.status as ExpenseHandoffDto['status'],
+    status: row.status,
     financeRefId: row.financeRefId,
     financeReference: row.financeReference,
     pickedAt: row.pickedAt?.toISOString() ?? null,

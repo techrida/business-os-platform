@@ -17,7 +17,11 @@ let testDb: TestDatabase;
 let owner: Pool;
 let app: Pool;
 
-async function inTx<T>(pool: Pool, scope: Scope, fn: (client: PoolClient) => Promise<T>): Promise<T> {
+async function inTx<T>(
+  pool: Pool,
+  scope: Scope,
+  fn: (client: PoolClient) => Promise<T>,
+): Promise<T> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -202,17 +206,29 @@ describe('expense payment handoffs schema', () => {
     await expect(insertHandoff({ scope, employeeId, sourceId })).resolves.toBe(sourceId);
 
     await expect(
-      insertHandoff({ scope, employeeId, kind: 'advance_disbursement', sourceType: 'expense_claim' }),
-    ).rejects.toMatchObject({ code: '23514', constraint: 'expense_payment_handoffs_source_type_check' });
+      insertHandoff({
+        scope,
+        employeeId,
+        kind: 'advance_disbursement',
+        sourceType: 'expense_claim',
+      }),
+    ).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'expense_payment_handoffs_source_type_check',
+    });
     await expect(
       insertHandoff({ scope, employeeId, direction: 'collect_from_employee' }),
-    ).rejects.toMatchObject({ code: '23514', constraint: 'expense_payment_handoffs_direction_check' });
+    ).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'expense_payment_handoffs_direction_check',
+    });
     await expect(insertHandoff({ scope, employeeId, amountNpr: '0.00' })).rejects.toMatchObject({
       code: '23514',
       constraint: 'expense_payment_handoffs_amount_check',
     });
-    await expect(
-      insertHandoff({ scope, employeeId, status: 'done' }),
-    ).rejects.toMatchObject({ code: '23514', constraint: 'expense_payment_handoffs_done_check' });
+    await expect(insertHandoff({ scope, employeeId, status: 'done' })).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'expense_payment_handoffs_done_check',
+    });
   });
 });

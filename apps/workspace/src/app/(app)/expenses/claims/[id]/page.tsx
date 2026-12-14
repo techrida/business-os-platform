@@ -6,9 +6,7 @@ import { notFound } from 'next/navigation';
 
 import { CancelClaimButton, ClaimForm } from '@/components/people/expenses/claim-form';
 import { ClaimTotals } from '@/components/people/expenses/claim-totals';
-import {
-  EXPENSE_HANDOFF_STATUS_LABELS,
-} from '@/components/people/labels/expenses';
+import { EXPENSE_HANDOFF_STATUS_LABELS } from '@/components/people/labels/expenses';
 import styles from '@/components/people/expenses/expenses.module.css';
 import {
   EXPENSE_CLAIM_STATUS_LABELS,

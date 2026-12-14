@@ -1,7 +1,4 @@
-import {
-  PEOPLE_EXPENSE_CLAIM_APPROVED,
-  PostingEventV2Schema,
-} from '@bos/contracts';
+import { PEOPLE_EXPENSE_CLAIM_APPROVED, PostingEventV2Schema } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { claimPostingEvent, expenseFactsOf } from './expense-approval.rules.js';

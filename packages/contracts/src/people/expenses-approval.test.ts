@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  ExpenseApprovalFactsSchema,
-  ExpenseApprovalSnapshotSchema,
-} from './expenses.js';
+import { ExpenseApprovalFactsSchema, ExpenseApprovalSnapshotSchema } from './expenses.js';
 import { ExpenseHandoffDtoSchema } from './expenses-handoffs.js';
 
 describe('expense approval contracts', () => {
@@ -25,8 +22,9 @@ describe('expense approval contracts', () => {
       lines: [{ categoryName: 'Travel', amountNpr: '1500.00' }],
     };
     expect(ExpenseApprovalSnapshotSchema.parse(snapshot)).toEqual(snapshot);
-    expect(ExpenseApprovalSnapshotSchema.safeParse({ ...snapshot, internalNote: 'private' }).success)
-      .toBe(false);
+    expect(
+      ExpenseApprovalSnapshotSchema.safeParse({ ...snapshot, internalNote: 'private' }).success,
+    ).toBe(false);
 
     const handoff = {
       id: '10000000-0000-4000-8000-000000000002',

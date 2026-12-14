@@ -51,8 +51,13 @@ export class ExpenseClaimSubject implements ApprovalSubject {
     const where = scoped(scope).where(expenseClaims, eq(expenseClaims.id, documentId));
     const [claim] = await tx.select().from(expenseClaims).where(where).for('update');
     if (!claim) throw notFound();
-    if (outcome === 'approved' && (EXPENSE_FINAL_STATUSES as readonly string[]).includes(claim.status)) {
-      this.log.warn(`expense claim ${claim.id} is already ${claim.status}; leaving its payout unchanged`);
+    if (
+      outcome === 'approved' &&
+      (EXPENSE_FINAL_STATUSES as readonly string[]).includes(claim.status)
+    ) {
+      this.log.warn(
+        `expense claim ${claim.id} is already ${claim.status}; leaving its payout unchanged`,
+      );
       return;
     }
     if (claim.status !== 'submitted') throw invalidStatus();
@@ -66,7 +71,7 @@ export class ExpenseClaimSubject implements ApprovalSubject {
       .where(where);
   }
 
-  async link(_tx: DbTransaction, documentId: string): Promise<string> {
+  link(_tx: DbTransaction, documentId: string): string {
     return `/expenses/claims/${documentId}`;
   }
 

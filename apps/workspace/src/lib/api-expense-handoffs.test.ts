@@ -59,13 +59,16 @@ beforeEach(() => {
     WORKSPACE_PUBLIC_URL: 'https://app.test',
     VALKEY_URL: 'redis://valkey.test:6379',
     SESSION_ENC_KEY: Buffer.alloc(32, 5).toString('base64'),
-  })) vi.stubEnv(key, value);
+  }))
+    vi.stubEnv(key, value);
   __resetEnvForTests();
   fetchMock.mockReset();
-  fetchMock.mockResolvedValue(new Response(JSON.stringify([handoff]), {
-    status: 200,
-    headers: { 'content-type': 'application/json', 'x-total-count': '1' },
-  }));
+  fetchMock.mockResolvedValue(
+    new Response(JSON.stringify([handoff]), {
+      status: 200,
+      headers: { 'content-type': 'application/json', 'x-total-count': '1' },
+    }),
+  );
   vi.stubGlobal('fetch', fetchMock);
 });
 

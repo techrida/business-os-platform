@@ -73,18 +73,26 @@ export async function expenseClaimContext(
     .orderBy(asc(expenseClaimLines.lineNo));
   const receiptRows = lines.length
     ? await q
-        .select({ lineId: expenseClaimReceipts.lineId, documentId: expenseClaimReceipts.documentId })
+        .select({
+          lineId: expenseClaimReceipts.lineId,
+          documentId: expenseClaimReceipts.documentId,
+        })
         .from(expenseClaimReceipts)
         .where(
           scoped(scope).where(
             expenseClaimReceipts,
-            inArray(expenseClaimReceipts.lineId, lines.map((line) => line.lineId)),
+            inArray(
+              expenseClaimReceipts.lineId,
+              lines.map((line) => line.lineId),
+            ),
           ),
         )
         .orderBy(asc(expenseClaimReceipts.createdAt))
     : [];
   const documentIds = lines.flatMap((line) =>
-    receiptRows.filter((receipt) => receipt.lineId === line.lineId).map((receipt) => receipt.documentId),
+    receiptRows
+      .filter((receipt) => receipt.lineId === line.lineId)
+      .map((receipt) => receipt.documentId),
   );
   const fields = [
     ...fact.text('employee', 'Employee', displayNameOf(head)),
@@ -93,11 +101,13 @@ export async function expenseClaimContext(
     ...fact.money('payableNpr', 'Payable to the employee', head.claim.payableNpr, 'NPR'),
     ...fact.text('overPolicy', 'Over a policy limit', head.claim.overPolicy ? 'Yes' : null),
     ...fact.status(head.claim.status),
-    ...lines.map((line) => {
-      const flags = line.policyFlags.map((flag) => POLICY_FLAG_LABELS[flag]);
-      const value = `${line.expenseDate} · ${line.categoryName} · NPR ${line.amountNpr}${line.merchant ? ` · ${line.merchant}` : ''}${line.reimbursable ? '' : ' · paid by the company'}${flags.length ? ` · ${flags.join(', ')}` : ''}`;
-      return fact.text(`line${line.lineNo}`, `Line ${line.lineNo}`, value);
-    }).flat(),
+    ...lines
+      .map((line) => {
+        const flags = line.policyFlags.map((flag) => POLICY_FLAG_LABELS[flag]);
+        const value = `${line.expenseDate} · ${line.categoryName} · NPR ${line.amountNpr}${line.merchant ? ` · ${line.merchant}` : ''}${line.reimbursable ? '' : ' · paid by the company'}${flags.length ? ` · ${flags.join(', ')}` : ''}`;
+        return fact.text(`line${line.lineNo}`, `Line ${line.lineNo}`, value);
+      })
+      .flat(),
   ];
 
   return {

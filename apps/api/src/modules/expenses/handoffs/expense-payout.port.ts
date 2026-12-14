@@ -1,10 +1,15 @@
 import { expenseClaims, expensePaymentHandoffs, scoped } from '@bos/db';
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { and, eq, sql } from 'drizzle-orm';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { eq, sql } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import type { DbTransaction } from '../../../platform/db/db.module';
-import type { Actor, TxScope } from '../../../platform/db/tx';
+import type { TxScope } from '../../../platform/db/tx';
 import { readHandoffs, toPayoutHandoff, type PayoutHandoff } from './handoff-rows';
 
 export type { PayoutHandoff } from './handoff-rows';
@@ -67,7 +72,9 @@ export class ExpensePayoutPort {
           version: sql`${expensePaymentHandoffs.version} + 1`,
           updatedAt: new Date(),
         })
-        .where(scoped(scope).where(expensePaymentHandoffs, eq(expensePaymentHandoffs.id, handoffId)));
+        .where(
+          scoped(scope).where(expensePaymentHandoffs, eq(expensePaymentHandoffs.id, handoffId)),
+        );
     } else if (row.financeRefId !== financeRefId) {
       throw handoffAlreadyPicked();
     }
@@ -94,7 +101,10 @@ export class ExpensePayoutPort {
 
     const claim = await this.lockClaim(tx, scope, row.sourceId);
     if (claim === null || claim.status !== 'approved')
-      throw conflict('expense_claim_status_invalid', 'The claim of this handoff is not waiting for payment.');
+      throw conflict(
+        'expense_claim_status_invalid',
+        'The claim of this handoff is not waiting for payment.',
+      );
     await tx
       .update(expensePaymentHandoffs)
       .set({
@@ -133,7 +143,9 @@ export class ExpensePayoutPort {
           version: sql`${expensePaymentHandoffs.version} + 1`,
           updatedAt: new Date(),
         })
-        .where(scoped(scope).where(expensePaymentHandoffs, eq(expensePaymentHandoffs.id, handoffId)));
+        .where(
+          scoped(scope).where(expensePaymentHandoffs, eq(expensePaymentHandoffs.id, handoffId)),
+        );
     }
     return this.reloadRequired(tx, scope, handoffId);
   }
@@ -168,7 +180,9 @@ export class ExpensePayoutPort {
           version: sql`${expensePaymentHandoffs.version} + 1`,
           updatedAt: new Date(),
         })
-        .where(scoped(scope).where(expensePaymentHandoffs, eq(expensePaymentHandoffs.id, handoffId)));
+        .where(
+          scoped(scope).where(expensePaymentHandoffs, eq(expensePaymentHandoffs.id, handoffId)),
+        );
       if (claim.status === 'paid') {
         await tx
           .update(expenseClaims)

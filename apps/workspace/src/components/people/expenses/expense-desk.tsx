@@ -23,9 +23,15 @@ export interface ExpenseDeskProps {
   handoffs: readonly ExpenseHandoffDto[] | null;
 }
 
-export function ExpenseDesk({ view, status, claims, handoffs }: ExpenseDeskProps): React.JSX.Element {
+export function ExpenseDesk({
+  view,
+  status,
+  claims,
+  handoffs,
+}: ExpenseDeskProps): React.JSX.Element {
   const activeHref = `/expenses/all?view=${view}`;
-  const statuses = view === 'claims' ? EXPENSE_CLAIM_STATUSES : ['open', 'picked', 'done', 'cancelled'];
+  const statuses =
+    view === 'claims' ? EXPENSE_CLAIM_STATUSES : ['open', 'picked', 'done', 'cancelled'];
   const labels = view === 'claims' ? EXPENSE_CLAIM_STATUS_LABELS : EXPENSE_HANDOFF_STATUS_LABELS;
 
   return (

@@ -1,7 +1,4 @@
-import {
-  PEOPLE_EXPENSE_CLAIM_APPROVED,
-  type PostingEventV2,
-} from '@bos/contracts';
+import { PEOPLE_EXPENSE_CLAIM_APPROVED, type PostingEventV2 } from '@bos/contracts';
 import { parseDecimal } from '@bos/money-rules';
 
 import { expenseBandFor } from '../expenses.rules';

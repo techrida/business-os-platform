@@ -24,10 +24,7 @@ export default async function AllExpensesPage({
 }: {
   searchParams: Promise<{ view?: string; status?: string }>;
 }): Promise<React.JSX.Element> {
-  const [query, session] = await Promise.all([
-    searchParams,
-    requireStaffSession('/expenses/all'),
-  ]);
+  const [query, session] = await Promise.all([searchParams, requireStaffSession('/expenses/all')]);
   const viewer = await loadPeopleViewer(session);
   if (grantScope(viewer.grants, 'expense.read') !== 'all') notFound();
 

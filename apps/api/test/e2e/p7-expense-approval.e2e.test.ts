@@ -8,7 +8,12 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 
 import { startFakeClamd, type FakeClamd } from '../../src/platform/documents/fake-clamd';
 import { startApp, type TestApp } from './support/app';
-import { createIsolatedStaffOrg, seedApprovalsWorld, type ApprovalsWorld, type PersonaKey } from './support/fixtures';
+import {
+  createIsolatedStaffOrg,
+  seedApprovalsWorld,
+  type ApprovalsWorld,
+  type PersonaKey,
+} from './support/fixtures';
 
 const e2e = inject('e2e');
 let t: TestApp | undefined;
@@ -60,7 +65,10 @@ describe('expense handoff route', () => {
     const forbidden = await t.http().get('/v1/expenses/handoffs').set('authorization', sales);
     expect(forbidden.status, describeError(forbidden)).toBe(403);
 
-    const badFilter = await t.http().get('/v1/expenses/handoffs?status=bogus').set('authorization', founder);
+    const badFilter = await t
+      .http()
+      .get('/v1/expenses/handoffs?status=bogus')
+      .set('authorization', founder);
     expect(badFilter.status, describeError(badFilter)).toBe(400);
 
     const empty = await t.http().get('/v1/expenses/handoffs').set('authorization', founder);

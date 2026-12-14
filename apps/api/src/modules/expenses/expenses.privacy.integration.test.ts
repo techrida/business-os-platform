@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 
 import { HttpException } from '@nestjs/common';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, vi } from 'vitest';
 
 import type { Principal } from '../../platform/authz/principal';
@@ -24,7 +25,7 @@ let h: ExpenseApprovalHarness | undefined;
 let privacyWorld: ExpensePrivacyWorld | undefined;
 
 beforeAll(async () => {
-  h = await setUp();
+  h = await setUp((options) => drizzle(options));
   const claim = await h.submittedClaim();
   privacyWorld = {
     harness: h,
@@ -43,9 +44,15 @@ beforeAll(async () => {
   };
 });
 
-afterAll(async () => { await h?.done(); });
+afterAll(async () => {
+  await h?.done();
+});
 
-async function probe(world: ExpensePrivacyWorld, _viewer: PrivacyViewer, principal: Principal): Promise<PrivacyOutcome> {
+async function probe(
+  world: ExpensePrivacyWorld,
+  _viewer: PrivacyViewer,
+  principal: Principal,
+): Promise<PrivacyOutcome> {
   const role = principal.roles[0];
   if (!role) throw new Error('The privacy viewer has no role.');
   return world.harness.requestAs(principal.userId, role, async () => {
@@ -53,7 +60,11 @@ async function probe(world: ExpensePrivacyWorld, _viewer: PrivacyViewer, princip
       const claim = await world.harness.claims.get(world.claimId);
       return claim.id === world.claimId ? 'sees' : 'hidden';
     } catch (error) {
-      if (error instanceof HttpException && (error.getStatus() === 403 || error.getStatus() === 404)) return 'hidden';
+      if (
+        error instanceof HttpException &&
+        (error.getStatus() === 403 || error.getStatus() === 404)
+      )
+        return 'hidden';
       throw error;
     }
   });
@@ -63,8 +74,14 @@ const ROWS = definePrivacyRows<ExpensePrivacyWorld>([
   {
     data: 'Expense claims, advances, receipts',
     expect: {
-      self: 'sees', manager: 'sees', hr: 'hidden', finance: 'sees', accountant: 'sees',
-      management: 'sees', founder: 'sees', other_staff: 'hidden',
+      self: 'sees',
+      manager: 'sees',
+      hr: 'hidden',
+      finance: 'sees',
+      accountant: 'sees',
+      management: 'sees',
+      founder: 'sees',
+      other_staff: 'hidden',
     },
     probe,
   },

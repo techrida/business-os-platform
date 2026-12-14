@@ -31,7 +31,9 @@ export const expensePaymentHandoffs = appSchema.table(
   'expense_payment_handoffs',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
     organizationId: uuid('organization_id').notNull(),
     kind: text('kind', { enum: EXPENSE_HANDOFF_KINDS }).notNull(),
     sourceType: text('source_type', { enum: EXPENSE_HANDOFF_SOURCE_TYPES }).notNull(),
@@ -76,9 +78,15 @@ export const expensePaymentHandoffs = appSchema.table(
       'expense_payment_handoffs_direction_check',
       sql`(${t.kind} in ('expense_reimbursement', 'advance_disbursement') AND ${t.direction} = 'pay_employee') OR (${t.kind} in ('advance_refund_due', 'advance_payroll_recovery') AND ${t.direction} = 'collect_from_employee')`,
     ),
-    check('expense_payment_handoffs_status_check', sql`${t.status} in ('open', 'picked', 'done', 'cancelled')`),
+    check(
+      'expense_payment_handoffs_status_check',
+      sql`${t.status} in ('open', 'picked', 'done', 'cancelled')`,
+    ),
     check('expense_payment_handoffs_amount_check', sql`${t.amountNpr} > 0`),
-    check('expense_payment_handoffs_done_check', sql`(${t.status} = 'done') = (${t.doneAt} IS NOT NULL)`),
+    check(
+      'expense_payment_handoffs_done_check',
+      sql`(${t.status} = 'done') = (${t.doneAt} IS NOT NULL)`,
+    ),
     check('expense_payment_handoffs_reopen_count_check', sql`${t.reopenCount} >= 0`),
     check('expense_payment_handoffs_version_check', sql`${t.version} >= 1`),
     uniqueIndex('expense_payment_handoffs_live_source_unique')

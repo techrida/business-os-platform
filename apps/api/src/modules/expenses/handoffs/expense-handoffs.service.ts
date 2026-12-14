@@ -16,7 +16,10 @@ import { readHandoffs, toHandoffDto } from './handoff-rows';
 
 @Injectable()
 export class ExpenseHandoffsService {
-  constructor(@Inject(DB) private readonly db: Db, private readonly caller: ExpensesCaller) {}
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly caller: ExpensesCaller,
+  ) {}
 
   list(query: ListExpenseHandoffsQuery): Promise<{ items: ExpenseHandoffDto[]; total: number }> {
     const { scope, actor, principal } = this.caller.current();
@@ -78,6 +81,6 @@ export class ExpenseHandoffsService {
           ),
         ),
       );
-    return new Map(rows.map((row) => [row.sourceId, row.status as ExpenseHandoffStatus]));
+    return new Map(rows.map((row) => [row.sourceId, row.status]));
   }
 }
