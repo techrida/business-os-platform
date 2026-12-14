@@ -5,7 +5,12 @@ export interface ConsentPanelProps {
   version: number;
 }
 
-export function ConsentPanel(_props: ConsentPanelProps): React.JSX.Element {
-  void styles;
-  throw new Error('not implemented');
+export function ConsentPanel({ text, version }: ConsentPanelProps): React.JSX.Element {
+  return (
+    <section aria-labelledby="checkin-terms">
+      <h2 id="checkin-terms">Check-in terms</h2>
+      <div className={styles.consentText}>{text}</div>
+      <p className={styles.muted}>Version {version}</p>
+    </section>
+  );
 }

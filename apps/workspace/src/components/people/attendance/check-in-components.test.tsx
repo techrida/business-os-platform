@@ -96,7 +96,10 @@ describe('web check-in components', () => {
 
   it('G2 the check-in button waits for a photo and the location', async () => {
     vi.stubGlobal('navigator', {
-      geolocation: { getCurrentPosition: (_ok: unknown, fail: (err: { code: number }) => void) => fail({ code: 1 }) },
+      geolocation: {
+        getCurrentPosition: (_ok: unknown, fail: (err: { code: number }) => void) =>
+          fail({ code: 1 }),
+      },
     });
     const required = await mountForm(
       <CheckInScreen
@@ -108,9 +111,9 @@ describe('web check-in components', () => {
       />,
     );
     const submit = button(required.container, 'Check in');
-    expect(submit?.disabled).toBe(true);
+    expect(submit?.getAttribute('aria-disabled')).toBe('true');
     expect(submit?.getAttribute('aria-describedby')).not.toBeNull();
-    expect(required.container.textContent).toContain('Take photo first');
+    expect(required.container.textContent).toContain('Take a photo first');
     expect(required.container.textContent).toContain(LOCATION_REQUIRED);
     await required.unmount();
 

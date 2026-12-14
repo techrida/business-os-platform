@@ -1,17 +1,15 @@
 import 'server-only';
 
 import {
-  AcceptConsentBodySchema,
   AttendanceCheckinDtoSchema,
   AttendanceConsentStateDtoSchema,
   AttendanceTodayDtoSchema,
-  type AcceptConsentBody,
   type AttachCheckinPhotoBody,
   type AttendanceCheckinDto,
   type AttendanceConsentStateDto,
   type AttendanceTodayDto,
   type CreateCheckinBody,
-  CreateCheckinBodySchema,
+  type AcceptConsentBody,
 } from '@bos/contracts';
 import { z } from 'zod';
 
@@ -66,45 +64,54 @@ function json(method: string, body?: unknown, headers: Record<string, string> = 
   };
 }
 
-export function getAttendanceConsent(_session: Session): Promise<AttendanceConsentStateDto> {
-  throw new Error('not implemented');
+export function getAttendanceConsent(session: Session): Promise<AttendanceConsentStateDto> {
+  return call(session, '/v1/attendance/consent', AttendanceConsentStateDtoSchema);
 }
 
 export function acceptAttendanceConsent(
-  _session: Session,
-  _body: AcceptConsentBody,
+  session: Session,
+  body: AcceptConsentBody,
 ): Promise<AttendanceConsentStateDto> {
-  void AcceptConsentBodySchema;
-  throw new Error('not implemented');
+  return call(
+    session,
+    '/v1/attendance/consent/accept',
+    AttendanceConsentStateDtoSchema,
+    json('POST', body),
+  );
 }
 
-export function withdrawAttendanceConsent(_session: Session): Promise<AttendanceConsentStateDto> {
-  throw new Error('not implemented');
+export function withdrawAttendanceConsent(session: Session): Promise<AttendanceConsentStateDto> {
+  return call(session, '/v1/attendance/consent/withdraw', AttendanceConsentStateDtoSchema, {
+    method: 'POST',
+  });
 }
 
 export function createCheckin(
-  _session: Session,
-  _body: CreateCheckinBody,
-  _idempotencyKey: string,
+  session: Session,
+  body: CreateCheckinBody,
+  idempotencyKey: string,
 ): Promise<AttendanceCheckinDto> {
-  void CreateCheckinBodySchema;
-  throw new Error('not implemented');
+  return call(
+    session,
+    '/v1/attendance/checkins',
+    AttendanceCheckinDtoSchema,
+    json('POST', body, { 'idempotency-key': idempotencyKey }),
+  );
 }
 
 export function attachCheckinPhoto(
-  _session: Session,
-  _id: string,
-  _body: AttachCheckinPhotoBody,
+  session: Session,
+  id: string,
+  body: AttachCheckinPhotoBody,
 ): Promise<AttendanceCheckinDto> {
-  throw new Error('not implemented');
+  return call(
+    session,
+    `/v1/attendance/checkins/${seg(id)}/photo`,
+    AttendanceCheckinDtoSchema,
+    json('POST', body),
+  );
 }
 
-export function getAttendanceToday(_session: Session): Promise<AttendanceTodayDto> {
-  void AttendanceCheckinDtoSchema;
-  void AttendanceConsentStateDtoSchema;
-  void AttendanceTodayDtoSchema;
-  void call;
-  void seg;
-  void json;
-  throw new Error('not implemented');
+export function getAttendanceToday(session: Session): Promise<AttendanceTodayDto> {
+  return call(session, '/v1/attendance/today', AttendanceTodayDtoSchema);
 }

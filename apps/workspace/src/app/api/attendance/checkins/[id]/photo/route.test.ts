@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('server-only', () => ({}));
 const mocks = vi.hoisted(() => ({
   routeSession: vi.fn(),
   createDocument: vi.fn(),
@@ -31,7 +32,8 @@ vi.mock('@/app/api/pm/_shared', () => {
     }
   }
   return {
-    isUuid: (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value),
+    isUuid: (value: string) =>
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value),
     RouteRejection,
     pmErrorResponse: (error: unknown) =>
       error instanceof RouteRejection
