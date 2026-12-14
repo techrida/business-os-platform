@@ -301,5 +301,104 @@ describe('LeaveTeamCalendarService (H13)', () => {
     expect((await service.month({ month: MONTH })).rows).toEqual([]);
   });
 
+  it('W5 conflicts come from open work items and active managed projects', async () => {
+    const dueDate = plusDays(MONTH_RANGE.start, 10);
+    const e1Request = await addRequest(e1.id, e1.userId, 'approved', plusDays(dueDate, -1), plusDays(dueDate, 1));
+    const e2Request = await addRequest(e2.id, e2.userId, 'approved', plusDays(dueDate, -1), plusDays(dueDate, 1));
+    const e4Request = await addRequest(e4.id, world.userU1, 'approved', plusDays(dueDate, -1), plusDays(dueDate, 1));
+    await addRequest(managerEmployeeId, world.userU1, 'approved', plusDays(dueDate, -1), plusDays(dueDate, 1));
+
+    const p1Seed = await projectFixture.seedProject('active', { pm: 'otherPm' });
+    const p2Seed = await projectFixture.seedProject('on_hold', { pm: 'pm' });
+    const p3Seed = await projectFixture.seedProject('active', { pm: 'pm' });
+    const p1 = p1Seed.projectId;
+    const p3 = p3Seed.projectId;
+    const p1Row = await projectFixture.readProject(p1);
+    const p3Row = await projectFixture.readProject(p3);
+    expect(p2Seed.projectId).not.toBe(p3);
+    const openState = randomUUID();
+    const doneState = randomUUID();
+    await withTx(world.seedDb, world.scopeA1, systemActor('h13-test'), async (tx) => {
+      await tx.insert(projectTeamMembers).values({
+        ...world.scopeA1,
+        projectId: p1,
+        userId: e1.userId,
+        projectRole: 'Engineer',
+      });
+      await tx.insert(pmStates).values([
+        {
+          ...world.scopeA1,
+          id: openState,
+          projectId: p1,
+          group: 'started',
+          name: 'H13 In progress',
+          color: '#335577',
+        },
+        {
+          ...world.scopeA1,
+          id: doneState,
+          projectId: p1,
+          group: 'completed',
+          name: 'H13 Done',
+          color: '#335577',
+        },
+      ]);
+      const workItems = [
+        { id: randomUUID(), name: 'Commission pump', stateId: openState, targetDate: dueDate },
+        { id: randomUUID(), name: 'Done task', stateId: doneState, targetDate: dueDate },
+        {
+          id: randomUUID(),
+          name: 'Archived task',
+          stateId: openState,
+          targetDate: dueDate,
+          archivedAt: new Date(),
+        },
+        { id: randomUUID(), name: 'Outside task', stateId: openState, targetDate: plusDays(MONTH_RANGE.end, 5) },
+      ];
+      for (const [index, item] of workItems.entries()) {
+        await tx.insert(pmWorkItems).values({
+          ...world.scopeA1,
+          id: item.id,
+          projectId: p1,
+          stateId: item.stateId,
+          sequenceId: index + 1,
+          name: item.name,
+          targetDate: item.targetDate,
+          archivedAt: item.archivedAt,
+        });
+        await tx.insert(pmWorkItemAssignees).values({
+          ...world.scopeA1,
+          projectId: p1,
+          workItemId: item.id,
+          userId: e1.userId,
+        });
+      }
+    });
+
+    world.current.userId = world.userU1;
+    world.current.grants = new Map([['leave.read', 'own']]);
+    const result = await service.month({ month: MONTH });
+    const entries = result.rows.flatMap((row) => row.entries);
+    expect(entries.find((entry) => entry.requestId === e1Request)?.conflicts).toEqual([
+      {
+        kind: 'work_item_due',
+        projectId: p1,
+        projectName: p1Row.name,
+        date: dueDate,
+        detail: `Commission pump is due on ${dueDate}`,
+      },
+    ]);
+    expect(entries.find((entry) => entry.requestId === e2Request)?.conflicts).toEqual([
+      {
+        kind: 'project_manager_away',
+        projectId: p3,
+        projectName: p3Row.name,
+        date: null,
+        detail: `Project manager of ${p3Row.code} ${p3Row.name}`,
+      },
+    ]);
+    expect(entries.find((entry) => entry.requestId === e4Request)?.conflicts).toEqual([]);
+  });
+
 
 });
