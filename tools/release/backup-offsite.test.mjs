@@ -143,3 +143,73 @@ test('backup.sh refuses a plain repo2 and says how to start it again', () => {
     'no backup starts after the encryption check fails',
   );
 });
+
+test('a files backup writes a snapshot to repo1 and to repo2 and prunes both', () => {
+  const r = run(path.join(bundle, 'backup', 'files-backup.sh'), ['backup'], {
+    BOS_ENV_FILE: envPath,
+  });
+  assert.equal(r.status, 0, r.stderr);
+
+  const dockerRuns = r.calls.filter((args) => args[0] === 'run');
+  const backups = dockerRuns.filter((args) => args.includes('backup') && args.includes('/data/clean'));
+  assert.equal(backups.length, 2, 'one snapshot is taken in each repository');
+  assert.equal(backups[0].at(-1), 'RESTIC_REPOSITORY=/repo');
+  assert.equal(backups[1].at(-1), 'RESTIC_REPOSITORY=/repo2');
+
+  const forgets = dockerRuns.filter((args) => args.includes('forget') && args.includes('--prune'));
+  assert.equal(forgets.length, 2, 'both repositories are pruned');
+  assert.equal(forgets[0].at(-1), 'RESTIC_REPOSITORY=/repo');
+  assert.equal(forgets[1].at(-1), 'RESTIC_REPOSITORY=/repo2');
+  for (const args of dockerRuns)
+    assert.ok(args.includes('bos_files-restic-repo2:/repo2'), 'every docker run mounts repo2');
+});
+
+test('BOS_FILES_REPO2_DIR in the env file becomes the repo2 mount', () => {
+  const customEnv = path.join(root, 'etc', 'files.env');
+  put(
+    root,
+    'etc/files.env',
+    "POSTGRES_PASSWORD=x\nRESTIC_PASSWORD='synthetic'\nBOS_FILES_REPO2_DIR='/srv/backup2/files'\n",
+    0o600,
+  );
+  const r = run(path.join(bundle, 'backup', 'files-backup.sh'), ['backup'], {
+    BOS_ENV_FILE: customEnv,
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const dockerRuns = r.calls.filter((args) => args[0] === 'run');
+  assert.ok(dockerRuns.length > 0, 'the backup uses docker run');
+  for (const args of dockerRuns) assert.ok(args.includes('/srv/backup2/files:/repo2'));
+});
+
+test('FILES_REPO=2 makes restore-check and restore read repo2', () => {
+  const script = path.join(bundle, 'backup', 'files-backup.sh');
+  const checked = run(script, ['restore-check'], {
+    BOS_ENV_FILE: envPath,
+    FILES_REPO: '2',
+  });
+  assert.equal(checked.status, 0, checked.stderr);
+  const restoreCheck = checked.calls.find(
+    (args) => args[0] === 'run' && args.some((arg) => arg.includes('restic restore latest')),
+  );
+  assert.ok(restoreCheck, 'restore-check runs restic restore');
+  assert.equal(restoreCheck.at(-1), 'RESTIC_REPOSITORY=/repo2');
+
+  const restored = run(script, ['restore'], {
+    BOS_ENV_FILE: envPath,
+    FILES_REPO: '2',
+  });
+  assert.equal(restored.status, 0, restored.stderr);
+  const restore = restored.calls.find((args) => args[0] === 'run' && args.includes('bos_files:/data:rw'));
+  assert.ok(restore, 'restore mounts the uploads volume writable');
+  assert.equal(restore.at(-1), 'RESTIC_REPOSITORY=/repo2');
+});
+
+test('FILES_REPO other than 1 or 2 is refused before docker runs', () => {
+  const r = run(path.join(bundle, 'backup', 'files-backup.sh'), ['check'], {
+    BOS_ENV_FILE: envPath,
+    FILES_REPO: '3',
+  });
+  assert.equal(r.status, 2, r.stderr);
+  assert.match(r.stderr, /FILES_REPO must be 1 or 2/);
+  assert.equal(r.calls.length, 0, 'no docker call is made');
+});
