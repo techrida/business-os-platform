@@ -135,4 +135,10 @@ describe('readinessOf', () => {
     ]);
     expect(readinessOf(workflow, dir({ finance: [A, B], management: [A, B] }))).toEqual([]);
   });
+
+  it('a group that does not exist', () => {
+    expect(readinessOf(spec([{ id: 'grp', kind: 'group', group: 'missing', reason: 'r' }]), dir({}))).toEqual([
+      { documentType: 'test_doc', stepId: 'grp', reason: READINESS_REASONS.noApprover },
+    ]);
+  });
 });
