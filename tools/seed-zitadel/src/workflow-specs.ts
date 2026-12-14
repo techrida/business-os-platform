@@ -908,7 +908,12 @@ export const GL_MANUAL_JOURNAL_WORKFLOW_SPEC: unknown = {
     },
     {
       id: 'founder',
-      when: { field: 'amountNpr', op: 'gt', value: '1000000.00' },
+      when: {
+        all: [
+          { field: 'amountNpr', op: 'gt', value: '1000000.00' },
+          { field: 'requesterIsFounder', op: 'eq', value: false },
+        ],
+      },
       add: {
         id: 'founder',
         kind: 'role',
@@ -917,6 +922,23 @@ export const GL_MANUAL_JOURNAL_WORKFLOW_SPEC: unknown = {
       },
       position: 'end',
       reason: 'Manual journal of NPR {amountNpr} is above NPR 1,000,000.00',
+    },
+    {
+      id: 'management_second',
+      when: {
+        all: [
+          { field: 'amountNpr', op: 'gt', value: '1000000.00' },
+          { field: 'requesterIsFounder', op: 'eq', value: true },
+        ],
+      },
+      add: {
+        id: 'management_second',
+        kind: 'role',
+        role: 'management',
+        reason: 'A second Management approval replaces the Founder, who prepared this manual journal (AD8)',
+      },
+      position: 'end',
+      reason: 'The Founder prepared this manual journal, of NPR {amountNpr}, above NPR 1,000,000.00',
     },
   ],
   distinctApprovers: true,
