@@ -218,5 +218,82 @@ describe('attendance consents and check-ins (0425)', () => {
       ),
     ).rejects.toMatchObject({ code: '23514', constraint: 'attendance_consents_withdrawn_check' });
   });
+
+  it('D4 location columns follow the status; coordinates are redacted from the audit trail', async () => {
+    const w = await newWorld();
+    const consentId = await insertConsent(w, w.e1);
+    const insertCheckin = (values: {
+      locationStatus: string;
+      latitude: number | null;
+      longitude: number | null;
+      accuracyM: number | null;
+      photoDocumentId?: string | null;
+      photoStatus?: string;
+    }) =>
+      inTx(app, w.scope, async (c) => {
+        const result = await c.query<{ id: string }>(
+          `INSERT INTO app.attendance_checkins
+             (tenant_id, organization_id, employee_id, direction, work_date, location_status, latitude, longitude,
+              accuracy_m, photo_document_id, photo_status, work_mode, consent_id)
+           VALUES ($1, $2, $3, 'in', '2026-12-07', $4, $5, $6, $7, $8, $9, 'office', $10)
+           RETURNING id`,
+          [
+            w.scope.tenantId,
+            w.scope.organizationId,
+            w.e1,
+            values.locationStatus,
+            values.latitude,
+            values.longitude,
+            values.accuracyM,
+            values.photoDocumentId ?? null,
+            values.photoStatus ?? 'not_collected',
+            consentId,
+          ],
+        );
+        return result.rows[0]!.id;
+      });
+
+    await expect(
+      insertCheckin({
+        locationStatus: 'captured',
+        latitude: null,
+        longitude: null,
+        accuracyM: null,
+      }),
+    ).rejects.toMatchObject({ code: '23514', constraint: 'attendance_checkins_location_check' });
+    await expect(
+      insertCheckin({
+        locationStatus: 'denied',
+        latitude: 27.7172,
+        longitude: 85.324,
+        accuracyM: 12,
+      }),
+    ).rejects.toMatchObject({ code: '23514', constraint: 'attendance_checkins_location_check' });
+    await expect(
+      insertCheckin({
+        locationStatus: 'captured',
+        latitude: 91,
+        longitude: 85.324,
+        accuracyM: 12,
+      }),
+    ).rejects.toMatchObject({ code: '23514', constraint: 'attendance_checkins_coordinates_check' });
+
+    const checkinId = await insertCheckin({
+      locationStatus: 'captured',
+      latitude: 27.7172,
+      longitude: 85.324,
+      accuracyM: 12,
+      photoDocumentId: w.photoDocumentId,
+      photoStatus: 'clean',
+    });
+    const audit = await owner.query<{ after: Record<string, unknown> | null }>(
+      `SELECT after FROM audit.audit_events
+        WHERE tenant_id = $1 AND entity_type = 'attendance_checkins' AND entity_id = $2`,
+      [w.scope.tenantId, checkinId],
+    );
+    expect(audit.rows).toHaveLength(1);
+    expect(audit.rows[0]?.after ?? {}).not.toHaveProperty('latitude');
+    expect(audit.rows[0]?.after ?? {}).not.toHaveProperty('longitude');
+  });
 });
 
