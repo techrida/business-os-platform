@@ -445,17 +445,19 @@ async function approvedBill(
         VALUES (${w.scope.tenantId}, ${w.scope.organizationId}, 'vendor_bill_intake', ${v.vendorId})
         RETURNING id`,
   );
-  const bill = await billsAs(enterer, 'accountant', w).create(
-    {
-      vendorPartyId: v.vendorId,
-      kind: 'bill',
-      vendorInvoiceNo: `INV-${randomUUID().slice(0, 8)}`,
-      invoiceDate: '2026-11-09',
-      currency: 'NPR',
-      documentId: (rows[0] as { id: string }).id,
-      lines: [{ accountId: w.expense, quantity: '1', unitPrice: amount, taxCodeId: w.exempt }],
-    },
-    randomUUID(),
+  const bill = await inRequest(w.scope, enterer, 'accountant', () =>
+    billsAs(enterer, 'accountant', w).create(
+      {
+        vendorPartyId: v.vendorId,
+        kind: 'bill',
+        vendorInvoiceNo: `INV-${randomUUID().slice(0, 8)}`,
+        invoiceDate: '2026-11-09',
+        currency: 'NPR',
+        documentId: (rows[0] as { id: string }).id,
+        lines: [{ accountId: w.expense, quantity: '1', unitPrice: amount, taxCodeId: w.exempt }],
+      },
+      randomUUID(),
+    ),
   );
   const number = `BILL-${randomUUID().slice(0, 8)}`;
   await exec(
