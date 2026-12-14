@@ -765,9 +765,9 @@ export class ProjectsLifecycleService {
   // retry: the caller should lock the project (lockProject) before its own first audited write, run with
   // `{ audit: 'lazy' }` where it can, and owns the retry of the whole transaction on 40P01 (and the mapping of the
   // projects constraints, mapProjectDbError, including those deferred to its COMMIT). An approval subject runs inside
-  // ApprovalsService.act, which already holds the tenant audit lock and does not retry on 40P01: there the project
-  // lock is taken after the audit lock, the opposite of withProjectTx's order, so a deadlock with a concurrent
-  // project write is possible and ends as a 40P01 the approver retries by hand.
+  // ApprovalsService.act, which already holds the tenant audit lock and retries the decision on 40P01
+  // (ACT_TX_TRIES, X-C02): there the project lock is taken after the audit lock, opposite withProjectTx's order, so a
+  // deadlock with a concurrent project write is possible and retried by act.
 
   /** Active -> UAT for the UAT module (U6). */
   async transitionToUat(

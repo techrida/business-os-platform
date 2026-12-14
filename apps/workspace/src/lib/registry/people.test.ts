@@ -59,7 +59,9 @@ describe('People menu registry (P7, H01)', () => {
       expect([id, PEOPLE_SETTINGS.find((s) => s.id === id)?.ready]).toEqual([id, true]);
     }
     expect(PEOPLE_QUICK_ACTIONS.map((a) => a.key)).toEqual(['people.new-expense']);
-    expect(PEOPLE_INBOX_TYPES).toEqual([]);
+    expect(PEOPLE_INBOX_TYPES).toEqual([
+      { documentType: 'expense_claim', label: 'Expense claim', chip: 'Expenses' },
+    ]);
   });
 
   it('uses only the work and people groups and the people settings group', () => {
