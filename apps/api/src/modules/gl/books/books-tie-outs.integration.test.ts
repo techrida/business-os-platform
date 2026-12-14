@@ -242,4 +242,91 @@ describe('Books tie-outs', () => {
 
     expect(await check('T10', w)).toMatchObject({ left: '0.00', right: '0.00' });
   });
+  it('T12a an example account with a balance fails hygiene', async () => {
+    const w = await h.newWorld();
+    await h.seedBooks(w);
+    const [link] = await withTx(h.db, w.scope, systemActor('books-tie-outs-test'), (tx) =>
+      tx
+        .select({ glAccountId: glAccountLinks.glAccountId })
+        .from(glAccountLinks)
+        .where(
+          scoped(w.scope).where(
+            glAccountLinks,
+            and(eq(glAccountLinks.ownerType, 'expense_account'), eq(glAccountLinks.ownerId, w.expenseAccountId)),
+          ),
+        ),
+    );
+    if (!link) throw new Error('expense account link was not seeded');
+    await h.ownerPool.query('UPDATE app.gl_accounts SET is_example = true WHERE id = $1', [link.glAccountId]);
+    const bill = await h.approveBill(w, {
+      invoiceDate: '2026-08-20',
+      lines: [{ net: '100.00', vat: '0.00' }],
+    });
+    expect(await h.poster.postOne(w.scope, bill.eventId)).toBe('posted');
+
+    expect(await check('T12', w)).toMatchObject({ left: '100.00', right: '0.00' });
+  });
+
+  it('T12b rounding inside tolerance passes', async () => {
+    const w = await h.newWorld();
+    await h.seedBooks(w);
+    const event = await addEvent(w, { event: 'invoice_issued', sourceType: 'tax_invoice', accountingDate: '2026-08-20' });
+    const [rounding] = await withTx(h.db, w.scope, systemActor('books-tie-outs-test'), (tx) =>
+      tx.select({ id: glAccountRoles.glAccountId }).from(glAccountRoles)
+        .where(scoped(w.scope).where(glAccountRoles, eq(glAccountRoles.roleKey, 'rounding'))),
+    );
+    const [revenue] = await withTx(h.db, w.scope, systemActor('books-tie-outs-test'), (tx) =>
+      tx.select({ id: glAccountRoles.glAccountId }).from(glAccountRoles)
+        .where(scoped(w.scope).where(glAccountRoles, eq(glAccountRoles.roleKey, 'revenue_goods'))),
+    );
+    if (!rounding || !revenue) throw new Error('test accounts were not seeded');
+    await withTx(h.db, w.scope, systemActor('books-tie-outs-test'), async (tx) => {
+      const [journal] = await tx
+        .insert(journals)
+        .values({
+          ...w.scope,
+          generation: 1,
+          postingEventId: event.id,
+          accountingDate: '2026-08-20',
+          documentDate: '2026-08-20',
+          journalType: 'system',
+          sourceType: event.sourceType,
+          sourceId: event.sourceId,
+          totalNpr: '0.01',
+        })
+        .returning({ id: journals.id });
+      if (!journal) throw new Error('journal was not created');
+      await tx.insert(journalLines).values([
+        {
+          ...w.scope,
+          journalId: journal.id,
+          lineNo: 1,
+          glAccountId: rounding.id,
+          debitNpr: '0.01',
+          creditNpr: '0.00',
+          currency: 'NPR',
+          amount: '0.00',
+          fxRate: '1.000000',
+          componentKey: 'rounding',
+          accountingDate: '2026-08-20',
+          generation: 1,
+        },
+        {
+          ...w.scope,
+          journalId: journal.id,
+          lineNo: 2,
+          glAccountId: revenue.id,
+          debitNpr: '0.00',
+          creditNpr: '0.01',
+          currency: 'NPR',
+          amount: '0.01',
+          fxRate: '1.000000',
+          accountingDate: '2026-08-20',
+          generation: 1,
+        },
+      ]);
+    });
+
+    expect(await check('T12', w)).toMatchObject({ left: '0.00', right: '0.00' });
+  });
 });
