@@ -143,10 +143,10 @@ describe('seedKernelRows', () => {
       index('INTO app.authz_versions'),
     );
     expect(index('INTO app.fx_rates')).toBeGreaterThan(index('INTO app.workflow_versions'));
-    // grants + authz bump + 32 x (definition + version + current_version_id) + fx peg
+    // grants + authz bump + 33 x (definition + version + current_version_id) + fx peg
     // + 3 tax codes + 2 payment terms + 2 withholding codes + 3 cost centres. No bank or expense accounts: those
     // are dev rows and come only with the personas.
-    expect(changed).toBe(grantCount + 1 + 32 * 3 + 1 + 3 + 2 + 2 + 3 + 2);
+    expect(changed).toBe(grantCount + 1 + 33 * 3 + 1 + 3 + 2 + 2 + 3 + 2);
   });
 
   it('rolls back and rethrows when a statement fails', async () => {
@@ -252,7 +252,7 @@ describe('seedKernelRows', () => {
     const fx = calls.find((c) => c.text.includes('INTO app.fx_rates'));
     expect(fx?.text).toContain("'INR'");
     expect(fx?.text).toContain("'NRB peg'");
-    expect(fx?.text).toContain('ON CONFLICT (tenant_id, currency, rate_date) DO NOTHING');
+    expect(fx?.text).toContain('ON CONFLICT (tenant_id, currency, rate_date, revision) DO NOTHING');
     expect(fx?.text).not.toContain('organization_id');
     expect(fx?.values).toEqual(['tenant-1', '1.6', '2000-01-01']);
   });
@@ -401,7 +401,7 @@ describe('seedKernelRows: P2 quotation reference data', () => {
       'quotation_version',
     ]);
     const versions = calls.filter((c) => c.text.includes('INTO app.workflow_versions'));
-    expect(versions).toHaveLength(32);
+    expect(versions).toHaveLength(33);
     const quotation = versions.find((c) => {
       const spec = JSON.parse(String(c.values[3])) as { documentType: string };
       return spec.documentType === 'quotation_version';
@@ -474,10 +474,10 @@ describe('seedKernelRows: P2 quotation reference data', () => {
     };
     const first = fakeClient(stateful);
     await seedKernelRows(first.client, scope);
-    // 3 tax codes + 2 payment terms + 31 definitions (version rows share def-1 here, so 1 key)
+    // 3 tax codes + 2 payment terms + 33 workflow definitions (the fake returns one shared version id).
     expect([...keys].filter((k) => k.startsWith('tax|'))).toHaveLength(3);
     expect([...keys].filter((k) => k.startsWith('term|'))).toHaveLength(2);
-    expect([...keys].filter((k) => k.startsWith('def|'))).toHaveLength(32);
+    expect([...keys].filter((k) => k.startsWith('def|'))).toHaveLength(33);
 
     const second = fakeClient(stateful);
     expect(await seedKernelRows(second.client, scope)).toBe(0);
