@@ -83,13 +83,13 @@ async function newScope(): Promise<Scope> {
     [tenantId, organizationId, vendorId],
   );
   const { id: bankAccountId } = await createCompanyBankAccount(app, base);
-  const { id: billDocumentId } = await run(
+  const { id: billDocumentId } = await run<{ id: string }>(
     base,
     `INSERT INTO app.documents (tenant_id, organization_id, owner_type, owner_id)
      VALUES ($1, $2, 'test_memo', $3) RETURNING id`,
     [tenantId, organizationId, randomUUID()],
   );
-  const { id: billId } = await run(
+  const { id: billId } = await run<{ id: string }>(
     base,
     `INSERT INTO app.vendor_bills
        (tenant_id, organization_id, kind, vendor_id, vendor_invoice_no, invoice_date, fiscal_year, currency,
@@ -99,7 +99,7 @@ async function newScope(): Promise<Scope> {
              1000.00, 1, 1000.00, $6) RETURNING id`,
     [tenantId, organizationId, vendorId, `INV-${randomUUID()}`, billDocumentId, recorder],
   );
-  const { id: openItemId } = await run(
+  const { id: openItemId } = await run<{ id: string }>(
     base,
     `INSERT INTO app.open_items
        (tenant_id, organization_id, side, direction, vendor_party_id, source_type, source_id, currency, amount,
@@ -108,13 +108,13 @@ async function newScope(): Promise<Scope> {
      RETURNING id`,
     [tenantId, organizationId, vendorId, billId],
   );
-  const { id: evidenceId } = await run(
+  const { id: evidenceId } = await run<{ id: string }>(
     base,
     `INSERT INTO app.documents (tenant_id, organization_id, owner_type, owner_id)
      VALUES ($1, $2, 'test_memo', $3) RETURNING id`,
     [tenantId, organizationId, randomUUID()],
   );
-  const { id: vendorBankAccountId } = await run(
+  const { id: vendorBankAccountId } = await run<{ id: string }>(
     base,
     `INSERT INTO app.vendor_bank_accounts
        (tenant_id, vendor_id, bank_name, account_name, account_number_enc, account_fingerprint, last4, status,
@@ -123,7 +123,7 @@ async function newScope(): Promise<Scope> {
      RETURNING id`,
     [tenantId, vendorId, `fp-${randomUUID()}`, recorder, confirmer, evidenceId],
   );
-  const { id: requestId } = await run(
+  const { id: requestId } = await run<{ id: string }>(
     base,
     `INSERT INTO app.payment_requests
        (tenant_id, organization_id, number, number_seq, fiscal_year, vendor_id, payment_type, currency,
@@ -140,7 +140,7 @@ async function newScope(): Promise<Scope> {
       recorder,
     ],
   );
-  const { id: requestLineId } = await run(
+  const { id: requestLineId } = await run<{ id: string }>(
     base,
     `INSERT INTO app.payment_request_lines
        (tenant_id, organization_id, payment_request_id, line_no, open_item_id, amount)
