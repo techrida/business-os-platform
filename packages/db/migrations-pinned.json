@@ -184,6 +184,7 @@
   "0541_gl_period_reopen_workflow.sql": "15538e3b08063e003fb4eec7cbbbdb654645de4d2a233ddd99043935fbf693c5",
   "0545_posting_rules.sql": "25144f3c1386f762996759d016e34f7db7f69e43c2481c67f6b4083847e45751",
   "0546_gl_rule_set_workflow.sql": "504143ce34cbbc6d5e3ebddc95be67dbbb9f97352aed0ea7fbb9223cf9744650",
+  "0560_payout_batches.sql": "c03d452fe07439441e2b1e46d52051a79a67d5f6e617cceb3a8e255d0885a6b4",
   "0700_purchase_request_attachments.sql": "06d898b10fc04f22add673ca9b5f45860a1a6accbc56208fb3a605673f162f54",
   "0701_purchase_request_project_fk.sql": "b74e5fc73b44d765547c98e7d45adbf7432a6561f3f07e5a163a36ee89da933c",
   "0702_emergency_review_workflow_all.sql": "4ba8e999af377db91a8bdd0a4f47d5714f21b78af0a4e4af51fb46b95c89f7b3",
