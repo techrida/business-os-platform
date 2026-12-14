@@ -66,7 +66,7 @@ export default async function TrialBalancePage({
             unpostedEvents={report.unpostedEvents}
             reviewed={report.reviewed}
           />
-          <form method="post" action={`${PATH}/export`}>
+          <form noValidate method="post" action={`${PATH}/export`}>
             <input type="hidden" name="periodId" value={selected.id} />
             <button type="submit">Export CSV</button>
           </form>

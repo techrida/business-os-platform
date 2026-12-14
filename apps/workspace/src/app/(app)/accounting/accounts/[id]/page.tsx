@@ -82,7 +82,7 @@ export default async function AccountLedgerPage({
         </Alert>
       ) : (
         <>
-          <form method="post" action={`/accounting/accounts/${id}/export`}>
+          <form noValidate method="post" action={`/accounting/accounts/${id}/export`}>
             <input type="hidden" name="from" value={ledgerRange.from} />
             <input type="hidden" name="to" value={ledgerRange.to} />
             <button type="submit">Export CSV</button>

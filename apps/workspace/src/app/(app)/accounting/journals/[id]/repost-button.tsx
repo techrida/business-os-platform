@@ -7,7 +7,7 @@ import { repostJournalAction } from './actions';
 export function RepostButton({ id, revision }: { id: string; revision: number }) {
   const [state, action, pending] = useActionState(repostJournalAction, null);
   return (
-    <form action={action} style={{ display: 'grid', gap: 8, maxWidth: 520 }}>
+    <form noValidate action={action} style={{ display: 'grid', gap: 8, maxWidth: 520 }}>
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="expectedVersion" value={revision} />
       <label htmlFor="repost-reason">Reason for repost</label>

@@ -47,6 +47,7 @@ export default async function JournalsPage({
       ) : result?.items.length ? (
         <>
           <form
+            noValidate
             method="get"
             style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'end' }}
           >
@@ -61,7 +62,7 @@ export default async function JournalsPage({
             </label>
             <button type="submit">Filter</button>
           </form>
-          <form method="post" action={`${PATH}/export`}>
+          <form noValidate method="post" action={`${PATH}/export`}>
             <input type="hidden" name="from" value={parsed.data.from ?? ''} />
             <input type="hidden" name="to" value={parsed.data.to ?? ''} />
             <button type="submit">Export CSV</button>
