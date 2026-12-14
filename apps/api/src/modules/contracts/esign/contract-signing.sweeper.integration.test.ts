@@ -32,6 +32,7 @@ import {
 import { ContractSignerOwnerPolicy } from './signer-owner.policy';
 import { ContractSigningSweeper, CONTRACT_SIGNING_PDF } from './contract-signing.sweeper';
 import { CONTRACT_CONSENT_TEXT_VERSION } from '@bos/contracts';
+import type { ContractSignedHook } from './esign.adapter';
 import { InAppESign } from './in-app-esign';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -51,6 +52,10 @@ class MemoryStore implements LinkStore {
   }
 }
 
+function createCopyHookMock() {
+  return vi.fn<ContractSignedHook['onVersionSigned']>(async () => ({ evidenceFiled: false }));
+}
+
 let testDb: TestDatabase;
 let appPool: Pool;
 let ownerPool: Pool;
@@ -62,7 +67,7 @@ let storageRoot: string;
 let templateId: string;
 let customerUserId: string;
 let sweeper: ContractSigningSweeper;
-let copyHook: { onVersionSigned: ReturnType<typeof vi.fn> };
+let copyHook: { onVersionSigned: ReturnType<typeof createCopyHookMock> };
 let email: ReturnType<typeof vi.fn>;
 let renderedHtml: string[];
 let seq = 0;
@@ -105,7 +110,7 @@ beforeAll(async () => {
     nudge: vi.fn().mockResolvedValue(undefined),
   };
   email = notify.notifyEmail;
-  copyHook = { onVersionSigned: vi.fn().mockResolvedValue({ evidenceFiled: false }) };
+  copyHook = { onVersionSigned: createCopyHookMock() };
   renderedHtml = [];
   const pdf = {
     htmlToPdf: vi.fn(async (html: string) => {
