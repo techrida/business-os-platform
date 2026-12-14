@@ -15,6 +15,7 @@ import {
   type RoleKey,
   type Scope,
 } from '@bos/contracts';
+import { moneyToString, parseDecimal, roundMoney } from '@bos/money-rules';
 import {
   createCompanyBankAccount,
   createDepartment,
@@ -40,7 +41,7 @@ import type { AuthzService } from '../../../platform/authz/authz.service';
 import { can } from '../../../platform/authz/can';
 import { principal, type Principal } from '../../../platform/authz/principal';
 import type { CoreConfig } from '../../../platform/config/config';
-import type { Db, DbTransaction } from '../../../platform/db/db.module';
+import { tenantScopedPool, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { systemActor, withTx, type TxScope } from '../../../platform/db/tx';
 import { DocumentsService } from '../../../platform/documents/documents.service';
 import { SignedLinks, type LinkStore } from '../../../platform/documents/signed-link';
@@ -318,7 +319,7 @@ beforeAll(async () => {
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   appPool = new Pool({ connectionString: testDb.appUrl, max: 10 });
   appPool.on('error', () => undefined);
-  db = drizzle({ client: appPool });
+  db = drizzle({ client: tenantScopedPool(appPool) });
   storageRoot = await mkdtemp(join(tmpdir(), 'bos-payout-batches-'));
   storage = new DiskStorageAdapter(storageRoot);
 
@@ -391,7 +392,7 @@ interface Vendor {
   vendorBankId: string;
 }
 
-async function vendor(w: World = A, last4: string | null = '4321'): Promise<Vendor> {
+async function vendor(w: World = A): Promise<Vendor> {
   const { partyId } = await createParty(appPool, {
     tenantId: w.scope.tenantId,
     kind: 'vendor',
@@ -416,7 +417,7 @@ async function vendor(w: World = A, last4: string | null = '4321'): Promise<Vend
     sql`INSERT INTO app.vendor_bank_accounts (id, tenant_id, vendor_id, bank_name, account_name,
           account_number_enc, account_fingerprint, last4, status, proposed_by, proposed_via)
         VALUES (${vendorBankId}, ${w.scope.tenantId}, ${partyId}, 'Nabil Bank', 'Vendor Pvt Ltd',
-                decode('00', 'hex'), ${`fp-${randomUUID()}`}, ${last4 ?? '0000'}, 'proposed', ${maker}, 'staff')`,
+                decode('00', 'hex'), ${`fp-${randomUUID()}`}, '4321', 'proposed', ${maker}, 'staff')`,
   );
   return { vendorId: partyId, vendorBankId };
 }
@@ -434,6 +435,10 @@ async function approvedBill(
   currency: 'NPR' | 'USD' = 'NPR',
 ): Promise<Bill> {
   const enterer = w === A ? U.acct : FU.acct;
+  const fxRate = currency === 'NPR' ? '1' : '135';
+  const fxSource = currency === 'NPR' ? null : 'NRB';
+  const fxDate = currency === 'NPR' ? null : '2026-11-09';
+  const amountNpr = moneyToString(roundMoney(parseDecimal(amount).times(fxRate)));
   const { rows } = await exec(
     w.scope,
     sql`INSERT INTO app.documents (tenant_id, organization_id, owner_type, owner_id)
@@ -455,7 +460,9 @@ async function approvedBill(
   const number = `BILL-${randomUUID().slice(0, 8)}`;
   await exec(
     w.scope,
-    sql`UPDATE app.vendor_bills SET status = 'approved', number = ${number}, currency = ${currency} WHERE id = ${bill.id}`,
+    sql`UPDATE app.vendor_bills SET status = 'approved', number = ${number}, currency = ${currency},
+          fx_rate = ${fxRate}, fx_source = ${fxSource}, fx_date = ${fxDate}, payable_total_npr = ${amountNpr}
+        WHERE id = ${bill.id}`,
   );
   const { item } = await withTx(
     db,
@@ -470,8 +477,10 @@ async function approvedBill(
         sourceId: bill.id,
         currency,
         amount,
-        amountNpr: amount,
-        fxRate: '1',
+        amountNpr,
+        fxRate,
+        fxSource,
+        fxDate,
         accountingDate: '2026-11-09',
         documentDate: '2026-11-09',
       }),
@@ -487,7 +496,7 @@ interface Request {
 async function requestFor(
   v: Vendor,
   allocations: { openItemId: string; amount: string }[],
-  options: { w?: World; currency?: 'NPR' | 'USD'; bank?: string; bankLast4?: string | null } = {},
+  options: { w?: World; currency?: 'NPR' | 'USD'; bank?: string } = {},
 ): Promise<Request> {
   const w = options.w ?? A;
   const requester = w === A ? U.fin2 : FU.founder;
@@ -503,7 +512,7 @@ async function requestFor(
           number, number_seq, fiscal_year)
         VALUES (${requestId}, ${w.scope.tenantId}, ${w.scope.organizationId}, ${v.vendorId},
                 'settlement', ${options.currency ?? 'NPR'}, ${total}::numeric / 100,
-                ${options.bank ?? w.bank}, ${v.vendorBankId}, ${options.bankLast4 === undefined ? '4321' : options.bankLast4},
+                ${options.bank ?? w.bank}, ${v.vendorBankId}, '4321',
                 'approved', ${requester}, ${`PAY-${seq}`}, ${seq}, '2083/84')`,
   );
   const lineIds: string[] = [];
@@ -525,18 +534,16 @@ async function payable(
   options: {
     currency?: 'NPR' | 'USD';
     bank?: string;
-    bankLast4?: string | null;
     amount?: string;
   } = {},
 ) {
   const amount = options.amount ?? '1000.00';
-  const v = await vendor(w, options.bankLast4 ?? '4321');
+  const v = await vendor(w);
   const bill = await approvedBill(v, w, amount, options.currency ?? 'NPR');
   const req = await requestFor(v, [{ openItemId: bill.openItemId, amount }], {
     w,
     ...(options.currency !== undefined ? { currency: options.currency } : {}),
     ...(options.bank !== undefined ? { bank: options.bank } : {}),
-    ...(options.bankLast4 !== undefined ? { bankLast4: options.bankLast4 } : {}),
   });
   return { v, bill, req };
 }
@@ -917,8 +924,9 @@ describe('payment batches: export (I5-I9)', () => {
   });
 
   it('I8 a payee without an account stops the export', async () => {
-    const { req } = await payable(A, { bankLast4: null });
+    const { req } = await payable();
     const p1 = await recordPayout(U.acct, 'accountant', req, '400.00');
+    await exec(A.scope, sql`UPDATE app.payouts SET payee_bank_last4 = NULL WHERE id = ${p1.id}`);
     const created = await asUser(U.acct, 'accountant', (batches) =>
       batches.create({ fromBankAccountId: A.bank, payoutIds: [p1.id] }, randomUUID()),
     );
