@@ -167,3 +167,56 @@ describe('otherEligibleUsers and isSoleEligible', () => {
     ]);
   });
 });
+
+describe('reach (X-C02)', () => {
+  const release: Permission = 'sales_order.delivery_release';
+  const read: Permission = 'sales_order.read';
+  const candidates = [candidate(ME, { roles: ['founder'] }), candidate(TWO, { roles: ['finance'] })];
+
+  const otherReleasers = async (
+    readScope: AccessScope | undefined,
+    ownerUserIds: readonly (string | null)[],
+    includeReach = true,
+  ) => {
+    const deps: SoleEligibleDeps = {
+      candidates: { candidates: () => Promise.resolve(candidates) },
+      grants: {
+        grantsFor: (_tenant, _org, roles) => {
+          const grants = new Map<Permission, AccessScope>();
+          if (roles.includes('founder')) {
+            grants.set(read, 'all');
+            grants.set(release, 'all');
+          }
+          if (roles.includes('finance')) {
+            if (readScope !== undefined) grants.set(read, readScope);
+            grants.set(release, 'all');
+          }
+          return Promise.resolve(grants);
+        },
+      },
+    };
+    return otherEligibleUsers(TX, deps, SCOPE, release, {
+      excludeUserIds: [ME],
+      entityScoped: true,
+      ...(includeReach ? { reach: { permissions: [read, release], ownerUserIds } } : {}),
+    });
+  };
+
+  it.each([
+    ['own', [ME], []],
+    ['own', [ME, TWO.toUpperCase()], [TWO]],
+    ['department', [null], []],
+    ['all', [ME], [TWO]],
+    ['assigned', [TWO], []],
+  ] as const)('%s scope with owners %j returns %j', async (readScope, owners, expected) => {
+    expect(await otherReleasers(readScope, owners)).toEqual(expected);
+  });
+
+  it('leaves out a candidate without every required grant', async () => {
+    expect(await otherReleasers(undefined, [TWO])).toEqual([]);
+  });
+
+  it('keeps the old result when reach is absent', async () => {
+    expect(await otherReleasers('own', [ME], false)).toEqual([TWO]);
+  });
+});

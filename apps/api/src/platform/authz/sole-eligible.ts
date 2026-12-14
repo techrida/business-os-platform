@@ -55,6 +55,8 @@ export interface OtherEligibleOptions {
    * step is tenant-wide, so membership is not required and the mirror roles count un-narrowed.
    */
   entityScoped: boolean;
+  /** A candidate counts only when each permission can reach the record. Absent: no record check. */
+  reach?: { permissions: readonly Permission[]; ownerUserIds: readonly (string | null)[] };
 }
 
 async function rows<T extends Record<string, unknown>>(q: DbTransaction, query: SQL): Promise<T[]> {
