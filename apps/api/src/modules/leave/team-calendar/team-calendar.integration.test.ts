@@ -260,5 +260,29 @@ describe('LeaveTeamCalendarService (H13)', () => {
     expect(entries.some((entry) => hiddenStatuses.includes(entry.status as never))).toBe(false);
   });
 
+  it('W3 private type labels are masked unless the caller has all-scope access', async () => {
+    await addRequest(e1.id, e1.userId, 'approved', plusDays(MONTH_RANGE.start, 18), undefined, sickTypeId);
+    await addRequest(e1.id, e1.userId, 'approved', plusDays(MONTH_RANGE.start, 19));
+
+    world.current.userId = world.userU1;
+    world.current.grants = new Map([
+      ['leave.read', 'own'],
+      ['leave.sensitive.read', 'own'],
+    ]);
+    let result = await service.month({ month: MONTH });
+    let entries = result.rows.find((row) => row.employee.id === e1.id)?.entries ?? [];
+    expect(entries.find((entry) => entry.label === 'Leave')).toBeDefined();
+    expect(entries.some((entry) => entry.label === 'Sick leave')).toBe(false);
+    expect(entries.some((entry) => entry.label === 'Annual leave')).toBe(true);
+
+    world.current.grants = new Map([
+      ['leave.read', 'own'],
+      ['leave.sensitive.read', 'all'],
+    ]);
+    result = await service.month({ month: MONTH });
+    entries = result.rows.find((row) => row.employee.id === e1.id)?.entries ?? [];
+    expect(entries.some((entry) => entry.label === 'Sick leave')).toBe(true);
+  });
+
 
 });
