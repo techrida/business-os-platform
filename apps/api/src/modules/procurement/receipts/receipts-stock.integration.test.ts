@@ -25,7 +25,14 @@ import type { Principal } from '../../../platform/authz/principal';
 import type { Db, DbTransaction } from '../../../platform/db/db.module';
 import { systemActor, withTx, type Actor, type TxScope } from '../../../platform/db/tx';
 import { AuditService } from '../../../platform/audit/audit.service';
+import { EventsService } from '../../../platform/events/events.service';
+import type { DocumentsService } from '../../../platform/documents/documents.service';
+import type { NotifyService } from '../../../platform/notify/notify.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
+import type { VendorPortalCaller } from '../../portal/vendor-portal.caller';
+import { SerialRegisterService } from '../../inventory/stock/serials/serial-register.service';
+import { StockLedgerService } from '../../inventory/stock/stock-ledger.service';
+import { VendorDeliveryNoticesService } from '../../portal-vendor/delivery-notices/vendor-delivery-notices.service';
 import type { CreateReceiptBody } from './receipt.rules';
 import { ReceiptsService } from './receipts.service';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -145,6 +152,7 @@ const systemRead = <T>(fn: (tx: DbTransaction) => Promise<T>): Promise<T> =>
 
 const grantsAuthz = authz as unknown as AuthzService;
 let service: ReceiptsService;
+let notices: VendorDeliveryNoticesService;
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
@@ -257,6 +265,13 @@ beforeAll(async () => {
     new NumberingService(),
     caller,
     () => now,
+  );
+  notices = new VendorDeliveryNoticesService(
+    db,
+    {} as DocumentsService,
+    new AuditService(db),
+    {} as VendorPortalCaller,
+    {} as NotifyService,
   );
 });
 
@@ -429,6 +444,7 @@ describe('confirm posts stock', () => {
   let cableReceiptId = '';
   let cableLineId = '';
   let serialReceiptId = '';
+  let serialReceiptNumber = '';
   let serialLineId = '';
 
   it('a plain stock line raises stock at the PO value', async () => {
@@ -533,6 +549,7 @@ describe('confirm posts stock', () => {
     );
     const posted = await confirm(draft.id);
     serialReceiptId = posted.id;
+    serialReceiptNumber = posted.number;
     serialLineId = posted.lines[0]!.id;
     const serialRows = await ownerRows<{
       serial_no: string;
@@ -664,14 +681,7 @@ describe('confirm posts stock', () => {
       `INSERT INTO app.receipts (tenant_id, organization_id, number, number_seq, fiscal_year, purchase_order_id,
          kind, received_at, status, created_by, confirmed_by, confirmed_at)
        VALUES ($1, $2, $3, $4, '2083/84', $5, 'goods', '2026-11-01', 'confirmed', $6, $6, now()) RETURNING id`,
-      [
-        scopeA.tenantId,
-        scopeA.organizationId,
-        `GRN-S26-OLD-${nextSequence()}`,
-        nextSequence(),
-        po.id,
-        U.warehouse,
-      ],
+      [scopeA.tenantId, scopeA.organizationId, 'GRN-S26-OLD-900001', 900001, po.id, U.warehouse],
     );
     await ownerRun(
       scopeA.organizationId,
@@ -738,5 +748,141 @@ describe('confirm posts stock', () => {
       action: 'procurement.receipt.confirmed',
       meta: { warehouseId: warehouse1, stockValueNpr: '400.00' },
     });
+  });
+});
+
+describe('stock field checks', () => {
+  it('refuses a live serial with the receipt it came in on', async () => {
+    const po = await newStockPo([
+      { itemId: routerId, quantity: '2', price: '1000.00', requiresSerials: true },
+    ]);
+    const error = await httpErrorOf(
+      createDraft(
+        po,
+        [
+          {
+            poLineId: line(po).id,
+            quantity: '1',
+            locationId: main1,
+            serials: [{ serialNo: 'SN-2' }],
+          },
+        ],
+        { warehouseId: warehouse1 },
+      ),
+    );
+    expect(error.getStatus()).toBe(422);
+    expect(codeOf(error)).toBe('serial_duplicate');
+    expect((error.getResponse() as { message: string }).message).toBe(
+      `Serial SN-2 is already in stock. It came in on receipt ${serialReceiptNumber}.`,
+    );
+  });
+
+  it('refuses a location of another warehouse and a retired warehouse', async () => {
+    const po = await newStockPo([{ itemId: cableId, quantity: '2', price: '100.00' }]);
+    const mismatch = await httpErrorOf(
+      createDraft(po, [{ poLineId: line(po).id, quantity: '1', locationId: main2 }], {
+        warehouseId: warehouse1,
+      }),
+    );
+    expect(mismatch.getStatus()).toBe(404);
+    expect((mismatch.getResponse() as { message: string }).message).toBe('Location not found');
+
+    await ownerRun(
+      scopeA.organizationId,
+      `UPDATE app.warehouses SET status = 'retired', retired_at = now() WHERE id = $1`,
+      [warehouse2],
+    );
+    const retired = await httpErrorOf(
+      createDraft(po, [{ poLineId: line(po).id, quantity: '1', locationId: main2 }], {
+        warehouseId: warehouse2,
+      }),
+    );
+    expect(retired.getStatus()).toBe(404);
+    expect((retired.getResponse() as { message: string }).message).toBe('Warehouse not found');
+
+    const foreign = await httpErrorOf(
+      createDraft(po, [{ poLineId: line(po).id, quantity: '1', locationId: mainB }], {
+        warehouseId: warehouseB,
+      }),
+    );
+    expect(foreign.getStatus()).toBe(404);
+  });
+
+  it('a draft saved before stock locations existed cannot be confirmed', async () => {
+    const po = await newStockPo([{ itemId: cableId, quantity: '2', price: '100.00' }]);
+    const [receipt] = await ownerRun<{ id: string }>(
+      scopeA.organizationId,
+      `INSERT INTO app.receipts (tenant_id, organization_id, number, number_seq, fiscal_year, purchase_order_id,
+         kind, received_at, status, created_by)
+       VALUES ($1, $2, $3, $4, '2083/84', $5, 'goods', '2026-11-09', 'draft', $6) RETURNING id`,
+      [scopeA.tenantId, scopeA.organizationId, 'GRN-S26-LEGACY-900002', 900002, po.id, U.warehouse],
+    );
+    await ownerRun(
+      scopeA.organizationId,
+      `INSERT INTO app.receipt_lines (tenant_id, organization_id, receipt_id, purchase_order_id, po_line_id, line_no, quantity)
+       VALUES ($1, $2, $3, $4, $5, 1, '1')`,
+      [scopeA.tenantId, scopeA.organizationId, receipt!.id, po.id, line(po).id],
+    );
+    const error = await httpErrorOf(confirm(receipt!.id));
+    expect(error.getStatus()).toBe(409);
+    expect(codeOf(error)).toBe('invalid_transition');
+    expect((error.getResponse() as { message: string }).message).toBe(
+      'This draft was saved before stock locations existed. Discard it and record it again.',
+    );
+    const [stored] = await ownerRows<{ status: string }>(
+      `SELECT status FROM app.receipts WHERE id = $1`,
+      [receipt!.id],
+    );
+    expect(stored?.status).toBe('draft');
+    expect(
+      await ownerRows(`SELECT id FROM app.stock_movements WHERE source_id = $1`, [receipt!.id]),
+    ).toHaveLength(0);
+  });
+
+  it('starting from a delivery notice marks it received', async () => {
+    const po = await newStockPo([{ itemId: cableId, quantity: '2', price: '100.00' }]);
+    const otherPo = await newStockPo([{ itemId: cableId, quantity: '2', price: '100.00' }]);
+    const insertNotice = async (purchaseOrderId: string) => {
+      const [row] = await ownerRun<{ id: string }>(
+        scopeA.organizationId,
+        `INSERT INTO app.vendor_delivery_notices
+           (tenant_id, organization_id, purchase_order_id, vendor_party_id, vendor_reference, dispatched_on, submitted_by_user_id)
+         VALUES ($1, $2, $3, $4, $5, '2026-11-01', $6) RETURNING id`,
+        [
+          scopeA.tenantId,
+          scopeA.organizationId,
+          purchaseOrderId,
+          vendorId,
+          `CH-${randomUUID().slice(0, 8)}`,
+          U.procurement,
+        ],
+      );
+      return row!.id;
+    };
+    const noticeId = await insertNotice(po.id);
+    const draft = await createDraft(
+      po,
+      [{ poLineId: line(po).id, quantity: '1', locationId: main1 }],
+      { warehouseId: warehouse1, deliveryNoticeId: noticeId },
+    );
+    const [notice] = await ownerRows<{ status: string; receipt_id: string | null }>(
+      `SELECT status, receipt_id FROM app.vendor_delivery_notices WHERE id = $1`,
+      [noticeId],
+    );
+    expect(notice).toEqual({ status: 'received', receipt_id: draft.id });
+    expect(draft.deliveryNoticeId).toBe(noticeId);
+
+    const otherNoticeId = await insertNotice(otherPo.id);
+    const wrongPo = await httpErrorOf(
+      createDraft(po, [{ poLineId: line(po).id, quantity: '1', locationId: main1 }], {
+        warehouseId: warehouse1,
+        deliveryNoticeId: otherNoticeId,
+      }),
+    );
+    expect(wrongPo.getStatus()).toBe(404);
+    expect((wrongPo.getResponse() as { message: string }).message).toBe(
+      'Delivery notice not found',
+    );
+    expect(notices).toBeInstanceOf(VendorDeliveryNoticesService);
   });
 });
