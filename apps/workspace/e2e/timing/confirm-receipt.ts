@@ -30,10 +30,9 @@ export async function confirmReceiptTiming({ browser, baseURL }: TimingArgs): Pr
         // The three timing parts can start together. If another part issued the shared order first,
         // reload that issued state; otherwise let the issue failure fail this part.
         await page.reload();
-        await expect(page.getByRole('button', { name: 'Issue purchase order', exact: true })).toHaveCount(
-          0,
-          { timeout: 30_000 },
-        );
+        await expect(
+          page.getByRole('button', { name: 'Issue purchase order', exact: true }),
+        ).toHaveCount(0, { timeout: 30_000 });
         void error;
       }
     }

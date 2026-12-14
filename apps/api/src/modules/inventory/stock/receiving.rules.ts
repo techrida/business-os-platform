@@ -7,10 +7,7 @@ import {
 import { Dec, roundMoney } from '@bos/money-rules';
 import { ConflictException } from '@nestjs/common';
 
-import type {
-  StockReceiptInput,
-  StockReceiptReversalInput,
-} from '../ports/stock-receiving.port';
+import type { StockReceiptInput, StockReceiptReversalInput } from '../ports/stock-receiving.port';
 
 export interface ReceiptComponentLine {
   categoryId: string;
@@ -130,7 +127,8 @@ export function reversalPostingEvent(input: StockReceiptReversalInput): PostingE
 export function stockAlreadyMoved(): ConflictException {
   return new ConflictException({
     code: 'stock_already_moved',
-    message: 'Some of this stock has moved since it was received. Use a return to the vendor instead.',
+    message:
+      'Some of this stock has moved since it was received. Use a return to the vendor instead.',
   });
 }
 

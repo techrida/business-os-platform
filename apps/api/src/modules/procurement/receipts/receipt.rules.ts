@@ -435,7 +435,8 @@ export function toReceiptDto(
     receivedAt: row.receivedAt,
     location: row.location,
     warehouseId: row.warehouseId,
-    warehouseCode: row.warehouseId === null ? null : (view.warehouseCodes.get(row.warehouseId) ?? null),
+    warehouseCode:
+      row.warehouseId === null ? null : (view.warehouseCodes.get(row.warehouseId) ?? null),
     deliveryNoticeId: view.noticeByReceipt.get(row.id) ?? null,
     status: row.status,
     createdBy: row.createdBy,
@@ -491,9 +492,10 @@ export function stockFieldViolation(
 } | null {
   const stockLine = (line: CreateReceiptBody['lines'][number]) => {
     const poLine = poLines.get(line.poLineId);
-    const item = poLine?.itemId === null || poLine?.itemId === undefined
-      ? undefined
-      : items.get(poLine.itemId);
+    const item =
+      poLine?.itemId === null || poLine?.itemId === undefined
+        ? undefined
+        : items.get(poLine.itemId);
     return { poLine, item, isStock: item?.itemType === 'stock' };
   };
   const anyStockLine = lines.some((line) => stockLine(line).isStock);

@@ -609,7 +609,11 @@ export const receiptLines = appSchema.table(
     foreignKey({
       name: 'receipt_lines_location_fk',
       columns: [t.tenantId, t.organizationId, t.locationId],
-      foreignColumns: [warehouseLocations.tenantId, warehouseLocations.organizationId, warehouseLocations.id],
+      foreignColumns: [
+        warehouseLocations.tenantId,
+        warehouseLocations.organizationId,
+        warehouseLocations.id,
+      ],
     }),
     // Each line is reversed at most once.
     uniqueIndex('receipt_lines_tenant_org_reverses_unique')

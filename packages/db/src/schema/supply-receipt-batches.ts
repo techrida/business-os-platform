@@ -1,7 +1,16 @@
 // Batch rows of a goods receipt line (P7 unit S26, migration 0786). The rows of one line add up to its quantity; the
 // receipts service checks that, the table checks each row.
 import { sql } from 'drizzle-orm';
-import { check, date, foreignKey, numeric, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+import {
+  check,
+  date,
+  foreignKey,
+  numeric,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 import { appSchema, organizations, tenants } from './platform.js';
 import { receiptLines } from './procurement-orders.js';

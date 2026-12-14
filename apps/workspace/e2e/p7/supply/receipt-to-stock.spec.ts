@@ -26,10 +26,7 @@ async function openAndIssueOrder(page: Page, number: string) {
   return orderId;
 }
 
-async function chooseMainWarehouseAndLocations(
-  page: Page,
-  lineNos: readonly number[],
-) {
+async function chooseMainWarehouseAndLocations(page: Page, lineNos: readonly number[]) {
   await chooseOption(selectByLabel(page, 'Warehouse'), { label: /MAIN/ });
   for (const lineNo of lineNos) {
     await chooseOption(selectByLabel(page, new RegExp(`Location \\(line ${lineNo}\\)`)), {
@@ -78,10 +75,12 @@ test('receives goods into stock and reverses them', async ({ browser, baseURL })
     await captureBoth(page, `s26-receipt-confirmed-${shortSha}-${run}`);
 
     await page.goto('/inventory/movements');
-    await expect(page.getByRole('table', { name: 'Stock movements' }).getByRole('link', {
-      name: receiptNumber,
-      exact: true,
-    })).toBeVisible();
+    await expect(
+      page.getByRole('table', { name: 'Stock movements' }).getByRole('link', {
+        name: receiptNumber,
+        exact: true,
+      }),
+    ).toBeVisible();
 
     // The main order has received all two routers. A one-unit QA order gives this duplicate serial
     // a valid remaining quantity, so the check reaches the stock serial register.
@@ -104,7 +103,9 @@ test('receives goods into stock and reverses them', async ({ browser, baseURL })
     const reverseDialog = page.getByRole('dialog');
     await reverseDialog.getByLabel('Reason', { exact: true }).fill('S26 QA reversal check');
     await reverseDialog.getByRole('button', { name: 'Reverse receipt', exact: true }).click();
-    const reversedNotice = page.getByRole('status').filter({ hasText: 'This receipt was reversed' });
+    const reversedNotice = page
+      .getByRole('status')
+      .filter({ hasText: 'This receipt was reversed' });
     await expect(reversedNotice).toBeVisible();
     await reversedNotice.getByRole('link').click();
     await expect(

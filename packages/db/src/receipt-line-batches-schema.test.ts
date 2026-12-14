@@ -139,6 +139,8 @@ describe('0786_receipt_line_batches and src/schema/supply-receipt-batches.ts', (
     expect([...parsed.keys()]).toEqual(['receipt_line_batches']);
     const table = receiptLineBatches as PgTable;
     expect(getTableConfig(table).schema).toBe('app');
-    expect(sorted(drizzleShape(table))).toEqual(sorted(parsed.get('receipt_line_batches') ?? empty()));
+    expect(sorted(drizzleShape(table))).toEqual(
+      sorted(parsed.get('receipt_line_batches') ?? empty()),
+    );
   });
 });

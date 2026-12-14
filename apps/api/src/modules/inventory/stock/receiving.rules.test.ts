@@ -14,11 +14,7 @@ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')
 
 describe('receipt stock rules', () => {
   it('splits a line value over its batches and keeps the total', () => {
-    expect(splitByBatches('100.00', '3', ['1', '1', '1'])).toEqual([
-      '33.33',
-      '33.33',
-      '33.34',
-    ]);
+    expect(splitByBatches('100.00', '3', ['1', '1', '1'])).toEqual(['33.33', '33.33', '33.34']);
     expect(splitByBatches('10.00', '4', ['4'])).toEqual(['10.00']);
   });
 
@@ -39,9 +35,7 @@ describe('receipt stock rules', () => {
       },
     ]);
     expect(
-      receiptComponents([
-        { categoryId: id(1), projectId: null, amount: '0.00', valueNpr: '0.53' },
-      ]),
+      receiptComponents([{ categoryId: id(1), projectId: null, amount: '0.00', valueNpr: '0.53' }]),
     ).toEqual([
       {
         key: 'inventory',

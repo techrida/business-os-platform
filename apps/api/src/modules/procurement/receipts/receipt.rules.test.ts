@@ -349,12 +349,7 @@ describe('receipt stock fields', () => {
       message: 'PO line 1: choose where this stock goes',
     });
     expect(
-      stockFieldViolation(
-        [line(1, '1', { locationId })],
-        facts(poLine(1)),
-        new Map(),
-        undefined,
-      ),
+      stockFieldViolation([line(1, '1', { locationId })], facts(poLine(1)), new Map(), undefined),
     ).toEqual({
       status: 400,
       code: 'bad_request',
@@ -385,7 +380,15 @@ describe('receipt stock fields', () => {
     });
     expect(
       stockFieldViolation(
-        [{ ...baseLine, batches: [{ batchNo: 'B-1', quantity: '1' }, { batchNo: 'B-2', quantity: '1' }] }],
+        [
+          {
+            ...baseLine,
+            batches: [
+              { batchNo: 'B-1', quantity: '1' },
+              { batchNo: 'B-2', quantity: '1' },
+            ],
+          },
+        ],
         batchPoLine,
         batchItem,
         warehouseId,
@@ -427,9 +430,9 @@ describe('receipt stock fields', () => {
 
   it('needs one warranty date per serial line', () => {
     expect(commonWarranty([{}, { warrantyUntil: null }])).toBeNull();
-    expect(
-      commonWarranty([{ warrantyUntil: '2027-01-01' }, { warrantyUntil: '2027-01-01' }]),
-    ).toBe('2027-01-01');
+    expect(commonWarranty([{ warrantyUntil: '2027-01-01' }, { warrantyUntil: '2027-01-01' }])).toBe(
+      '2027-01-01',
+    );
     expect(
       commonWarranty([{ warrantyUntil: '2027-01-01' }, { warrantyUntil: '2028-01-01' }]),
     ).toBeUndefined();
