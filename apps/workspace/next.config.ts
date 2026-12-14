@@ -188,6 +188,11 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // Web check-in (People H18): the selfie camera and the location are used on this page only.
+        source: '/attendance/check-in',
+        headers: [{ key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=(self)' }],
+      },
+      {
         // This route streams only authenticated, scan-approved PDF or raster image bytes.
         source: '/api/documents/:documentId/versions/:versionId/preview',
         headers: [
