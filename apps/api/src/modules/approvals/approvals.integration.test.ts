@@ -47,6 +47,7 @@ import { canonicalSha256 } from '../../platform/hashing/canonical-json';
 import type { ApprovalEmailTemplate, Caller } from './ports';
 import { ACT_TX_TRIES, ApprovalsService, type SubmitInput } from './requests.service';
 import { ApprovalsSlaService } from './sla.processor';
+import { READINESS_REASONS } from './readiness';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { FakeSignOutMarks } from '../../platform/users/users.fakes';
 import { lockAccessRevision } from '../access-settings/access-revision';
@@ -3762,5 +3763,77 @@ describe('tenant-wide same-person approval policy', () => {
     } finally {
       await setPolicy(true);
     }
+  });
+});
+
+describe('X-C36 readiness: who can approve today', () => {
+  let readinessScope: typeof scope;
+  let founderUserId: string;
+  let financeUserId: string;
+  let readinessAdmin: ApprovalsAdminService;
+
+  const expected = [
+    { documentType: 'small_ready', stepId: 'fin', reason: READINESS_REASONS.oneApprover },
+    { documentType: 'small_ready', stepId: 'mgmt', reason: READINESS_REASONS.noApprover },
+    { documentType: 'small_ready', stepId: 'fdr', reason: READINESS_REASONS.oneApprover },
+  ];
+
+  beforeEach(async () => {
+    const tenant = await createTenantWithEntity(ownerPool);
+    readinessScope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
+    founderUserId = (
+      await createStaffUser(ownerPool, {
+        ...readinessScope,
+        idpOrgId: tenant.idpOrgId,
+        roleKeys: ['founder'],
+      })
+    ).userId;
+    financeUserId = (
+      await createStaffUser(ownerPool, {
+        ...readinessScope,
+        idpOrgId: tenant.idpOrgId,
+        roleKeys: ['finance'],
+      })
+    ).userId;
+    callerScope = readinessScope;
+    me = founderUserId;
+    tokenRoles = ['founder'];
+    realDirectory = true;
+    readinessAdmin = new ApprovalsAdminService(
+      db,
+      audit,
+      caller,
+      clock,
+      undefined,
+      new RoleCache(db),
+      service,
+    );
+    const routes = new AdminWorkflowsController(readinessAdmin, db, new RoleCache(db));
+    await readinessAdmin.createWorkflow({
+      key: 'small_ready',
+      name: 'Small ready',
+      spec: {
+        documentType: 'small_ready',
+        steps: [
+          { id: 'fin', kind: 'role', role: 'finance', reason: 'Finance signs' },
+          { id: 'mgmt', kind: 'role', role: 'management', reason: 'Management signs' },
+          { id: 'fdr', kind: 'role', role: 'founder', reason: 'Founder signs' },
+        ],
+      },
+    });
+    await routes.publish('small_ready', 1, { reason: 'Single Founder company' });
+  });
+
+  it('a Founder and one Finance member: the check lists the Management step and both single-person steps', async () => {
+    await readinessAdmin.createWorkflow({
+      key: 'draft_only',
+      name: 'Draft only',
+      spec: {
+        documentType: 'draft_only',
+        steps: [{ id: 'draft', kind: 'role', role: 'finance', reason: 'Draft step' }],
+      },
+    });
+
+    await expect(readinessAdmin.readiness()).resolves.toEqual({ blocked: expected });
   });
 });
