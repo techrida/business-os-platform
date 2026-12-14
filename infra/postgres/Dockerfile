@@ -12,7 +12,7 @@ RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends "pgbackrest=${PGBACKREST_VERSION}.*" redis-tools; \
     rm -rf /var/lib/apt/lists/*; \
-    install -d -o postgres -g postgres -m 0750 /var/lib/pgbackrest /var/log/pgbackrest /var/spool/pgbackrest; \
+    install -d -o postgres -g postgres -m 0750 /var/lib/pgbackrest /var/lib/pgbackrest-repo2 /var/log/pgbackrest /var/spool/pgbackrest; \
     install -d -o postgres -g postgres -m 0755 /etc/pgbackrest; \
     redis-cli --version; \
     pgbackrest version

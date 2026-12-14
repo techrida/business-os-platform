@@ -91,12 +91,15 @@ networks:
 volumes:
   pgdata: {}
   pgbackrest-repo: {}
+  # The second repositories (X-G03). Used only when BOS_BACKUP_REPO2_DIR / BOS_FILES_REPO2_DIR are unset.
+  pgbackrest-repo2: {}
   pgsocket: {}
   pgdata-drill: {}
   valkey-data: {}
   # Uploaded documents (api writes, worker reads and moves them). Back it up with restic (ADR 0022), not pgBackRest.
   files: {}
   files-restic-repo: {}
+  files-restic-repo2: {}
   # ClamAV signatures (~300 MB). Kept in a volume so a restart does not download them again.
   clamav-db: {}
   # login-client.pat: written by zitadel-api, read by zitadel-login. admin.pat is NOT here (see zitadel-admin).
@@ -188,9 +191,13 @@ services:
       # Encryption passphrase of the pgBackRest repository (repo1-cipher-type in pgbackrest.conf). pgBackRest reads
       # it from this variable, also when Postgres runs archive_command. Never change it for an existing repository.
       PGBACKREST_REPO1_CIPHER_PASS: ${PGBACKREST_REPO1_CIPHER_PASS:?set PGBACKREST_REPO1_CIPHER_PASS in .env (backups are encrypted)}
+      # repo2 uses repo1's passphrase (pgbackrest.conf, repo2 block).
+      PGBACKREST_REPO2_CIPHER_PASS: ${PGBACKREST_REPO1_CIPHER_PASS:?set PGBACKREST_REPO1_CIPHER_PASS in .env (backups are encrypted)}
     volumes:
       - pgdata:/var/lib/postgresql/data
       - pgbackrest-repo:/var/lib/pgbackrest
+      # repo2: a host folder when BOS_BACKUP_REPO2_DIR is set (it must exist and belong to uid 999), else the volume.
+      - ${BOS_BACKUP_REPO2_DIR:-pgbackrest-repo2}:/var/lib/pgbackrest-repo2
       # Shared with backup-scheduler: a second container needs this socket to run `pgbackrest backup` against us.
       - pgsocket:/var/run/postgresql
       # U2 owns this file. long syntax + create_host_path false: if it is missing, compose fails instead of
@@ -240,14 +247,17 @@ services:
     environment:
       RESTIC_PASSWORD: ${RESTIC_PASSWORD:?set RESTIC_PASSWORD in .env}
       RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:-/repo}
+      RESTIC_REPOSITORY_OFFSITE: /repo2
       BOS_VALKEY_HOST: valkey
       GOMAXPROCS: '1'
       GOMEMLIMIT: 55MiB
       RESTIC_PACK_SIZE: '4'
       BOS_BACKUP_IN_CONTAINER: '1'
       PGBACKREST_REPO1_CIPHER_PASS: ${PGBACKREST_REPO1_CIPHER_PASS:?set PGBACKREST_REPO1_CIPHER_PASS in .env (backups are encrypted)}
+      PGBACKREST_REPO2_CIPHER_PASS: ${PGBACKREST_REPO1_CIPHER_PASS:?set PGBACKREST_REPO1_CIPHER_PASS in .env (backups are encrypted)}
     volumes:
       - files-restic-repo:/repo
+      - ${BOS_FILES_REPO2_DIR:-files-restic-repo2}:/repo2
       - type: volume
         source: files
         target: /data
@@ -257,6 +267,7 @@ services:
       - pgdata:/var/lib/postgresql/data:ro
       - pgsocket:/var/run/postgresql
       - pgbackrest-repo:/var/lib/pgbackrest
+      - ${BOS_BACKUP_REPO2_DIR:-pgbackrest-repo2}:/var/lib/pgbackrest-repo2
       - type: bind
         source: ../postgres/pgbackrest.conf
         target: /etc/pgbackrest/pgbackrest.conf
@@ -916,11 +927,13 @@ services:
     environment:
       # Same passphrase as the postgres service: the restore has to decrypt the repository.
       PGBACKREST_REPO1_CIPHER_PASS: ${PGBACKREST_REPO1_CIPHER_PASS:?set PGBACKREST_REPO1_CIPHER_PASS in .env (backups are encrypted)}
+      PGBACKREST_REPO2_CIPHER_PASS: ${PGBACKREST_REPO1_CIPHER_PASS:?set PGBACKREST_REPO1_CIPHER_PASS in .env (backups are encrypted)}
       # restore-drill.sh --two-tenant restores the files repository (as root) to check each file's tenant.
       RESTIC_PASSWORD: ${RESTIC_PASSWORD:?set RESTIC_PASSWORD in .env}
       RESTIC_REPOSITORY: /repo
     volumes:
       - pgbackrest-repo:/var/lib/pgbackrest:ro
+      - ${BOS_BACKUP_REPO2_DIR:-pgbackrest-repo2}:/var/lib/pgbackrest-repo2:ro
       - pgdata-drill:/var/lib/postgresql/data
       - files-restic-repo:/repo:ro
       - type: bind
