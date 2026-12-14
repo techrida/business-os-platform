@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
+import type { SignerCandidatesDto } from '@bos/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { contractOf } from './fixture';
@@ -12,9 +13,12 @@ vi.mock('next/navigation', () => ({ redirect: vi.fn(), useRouter: () => ({ refre
 
 const KEY = '99999999-9999-4999-8999-999999999999';
 
-function html(can: Parameters<typeof contractOf>[1]): string {
+function html(
+  can: Parameters<typeof contractOf>[1],
+  candidates?: SignerCandidatesDto | null,
+): string {
   return renderToStaticMarkup(
-    <ContractActions contract={contractOf({}, can)} idempotencyKey={KEY} />,
+    <ContractActions contract={contractOf({}, can)} idempotencyKey={KEY} candidates={candidates} />,
   );
 }
 
@@ -35,14 +39,24 @@ describe('buttons follow the capabilities', () => {
     expect(markup).not.toContain('>Discard draft<');
   });
 
-  it('renders no button for the signature flags of the next unit', () => {
-    const markup = html({
-      send: true,
-      countersign: true,
-      voidRequest: true,
-      remind: true,
-      recordSignedCopy: true,
-    });
-    expect(markup).not.toContain('<button');
+  it('renders signature actions only when their capabilities and signer data allow them', () => {
+    const markup = html(
+      {
+        send: true,
+        countersign: true,
+        voidRequest: true,
+        remind: true,
+        recordSignedCopy: true,
+      },
+      {
+        customer: [{ userId: 'customer', name: 'Customer', email: 'customer@example.test' }],
+        company: [{ userId: 'manager', name: 'Manager', email: 'manager@example.test' }],
+      },
+    );
+    expect(markup).toContain('>Send for signature<');
+    expect(markup).toContain('>Record signed copy<');
+    expect(markup).not.toContain('>Countersign<');
+    expect(markup).not.toContain('>Send reminder<');
+    expect(markup).not.toContain('>Void request<');
   });
 });

@@ -271,6 +271,52 @@ INSERT INTO app.document_templates (tenant_id, organization_id, document_type, n
      AND NOT EXISTS (SELECT 1 FROM app.document_templates t
                       WHERE t.organization_id = o.id AND t.document_type = 'quotation' AND t.is_default);
 
+-- C16: one approved NDA contract of Dev Customer Co for the in-app signing browser check, with the signing switch on,
+-- Dev Management as the named signatory and a published contract template whose wording is confirmed.
+SELECT set_config('bos.actor_id', 'p7-qa-fixture-c16-signing', true);
+INSERT INTO app.settings (tenant_id, organization_id, key, version, value)
+  SELECT o.tenant_id, o.id, 'outbound.contract_signing', 1, 'true'::jsonb FROM app.organizations o
+   WHERE o.legal_name = 'Techrida Pvt. Ltd.'
+     AND NOT EXISTS (SELECT 1 FROM app.settings s WHERE s.organization_id = o.id AND s.key = 'outbound.contract_signing');
+INSERT INTO app.settings (tenant_id, organization_id, key, version, value)
+  SELECT o.tenant_id, o.id, 'contracts.signatories', 1, jsonb_build_array(u.id::text) FROM app.organizations o
+    JOIN app.users u ON u.tenant_id = o.tenant_id AND lower(u.email) = 'management@dev.bos.test'
+   WHERE o.legal_name = 'Techrida Pvt. Ltd.'
+     AND NOT EXISTS (SELECT 1 FROM app.settings s WHERE s.organization_id = o.id AND s.key = 'contracts.signatories');
+INSERT INTO app.document_templates (tenant_id, organization_id, document_type, contract_type, name, status, layout, blocks, signature_block, is_default, published_at, wording_confirmed_at, wording_confirmed_by)
+  SELECT o.tenant_id, o.id, 'contract', 'nda', 'QA signing NDA', 'published', 'banded',
+         '[{"key":"confidentiality","title":"Confidentiality","body":"Each party keeps the information it receives from the other party confidential.","shown":true}]'::jsonb,
+         '{"companySignatoryLabel":"Authorised signatory","customerAcceptanceLabel":"Accepted by the customer","showDate":false,"showStamp":false}'::jsonb,
+         false, now(), now(), u.id
+    FROM app.organizations o
+    JOIN app.users u ON u.tenant_id = o.tenant_id AND lower(u.email) = 'management@dev.bos.test'
+   WHERE o.legal_name = 'Techrida Pvt. Ltd.'
+     AND NOT EXISTS (SELECT 1 FROM app.document_templates t WHERE t.organization_id = o.id AND t.name = 'QA signing NDA');
+INSERT INTO app.contracts (tenant_id, organization_id, number, seq, fiscal_year, contract_type, customer_party_id, title, owner_user_id, created_by)
+  SELECT o.tenant_id, o.id, 'CON-QA-SIGN-1', 1, '2000/01', 'nda', p.id, 'QA signing NDA', u.id, u.id
+    FROM app.organizations o
+    JOIN app.parties p ON p.tenant_id = o.tenant_id AND p.code = 'CUST-DEV' AND p.kind = 'customer'
+    JOIN app.users u ON u.tenant_id = o.tenant_id AND lower(u.email) = 'sales@dev.bos.test'
+   WHERE o.legal_name = 'Techrida Pvt. Ltd.'
+     AND NOT EXISTS (SELECT 1 FROM app.contracts c WHERE c.organization_id = o.id AND c.number = 'CON-QA-SIGN-1');
+INSERT INTO app.contract_versions (tenant_id, organization_id, contract_id, version_no, status, template_id, template_snapshot, clauses, created_by)
+  SELECT c.tenant_id, c.organization_id, c.id, 1, 'draft', t.id,
+         jsonb_build_object('templateId', t.id::text, 'name', t.name, 'layout', t.layout, 'blocks', t.blocks, 'signatureBlock', t.signature_block, 'takenAt', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')),
+         '[{"key":"confidentiality","title":"Confidentiality","body":"Each party keeps the information it receives from the other party confidential."}]'::jsonb,
+         c.created_by
+    FROM app.contracts c
+    JOIN app.document_templates t ON t.organization_id = c.organization_id AND t.name = 'QA signing NDA'
+   WHERE c.number = 'CON-QA-SIGN-1'
+     AND NOT EXISTS (SELECT 1 FROM app.contract_versions v WHERE v.contract_id = c.id);
+UPDATE app.contracts c SET current_version_id = v.id
+  FROM app.contract_versions v
+ WHERE v.contract_id = c.id AND v.version_no = 1 AND c.number = 'CON-QA-SIGN-1' AND c.current_version_id IS NULL;
+-- contract_versions_guard lets a version be created as draft only; draft -> approved is an allowed update. The render job
+-- (C14) then renders it because its render_state is 'none'.
+UPDATE app.contract_versions v SET status = 'approved', approved_at = now(), updated_at = now()
+  FROM app.contracts c
+ WHERE v.contract_id = c.id AND c.number = 'CON-QA-SIGN-1' AND v.status = 'draft';
+
 -- C23: its own T&M order and two approved entries. P5's milestone order is untouched; the browser draft consumes
 -- only these hours. Follow the same audited fixture transitions as the API e2e. Reapplying does not duplicate rows.
 SELECT set_config('bos.actor_id', 'p7-qa-fixture-time-invoice', true);
