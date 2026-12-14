@@ -52,7 +52,9 @@ export const leaveRequests = appSchema.table(
   'leave_requests',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
     organizationId: uuid('organization_id').notNull(),
     number: text('number').notNull(),
     employeeId: uuid('employee_id').notNull(),
@@ -101,12 +103,20 @@ export const leaveRequests = appSchema.table(
     foreignKey({
       name: 'leave_requests_policy_fk',
       columns: [t.tenantId, t.organizationId, t.policyId],
-      foreignColumns: [leaveTypePolicies.tenantId, leaveTypePolicies.organizationId, leaveTypePolicies.id],
+      foreignColumns: [
+        leaveTypePolicies.tenantId,
+        leaveTypePolicies.organizationId,
+        leaveTypePolicies.id,
+      ],
     }),
     foreignKey({
       name: 'leave_requests_approval_request_fk',
       columns: [t.tenantId, t.organizationId, t.approvalRequestId],
-      foreignColumns: [approvalRequests.tenantId, approvalRequests.organizationId, approvalRequests.id],
+      foreignColumns: [
+        approvalRequests.tenantId,
+        approvalRequests.organizationId,
+        approvalRequests.id,
+      ],
     }),
     foreignKey({
       name: 'leave_requests_filed_by_user_fk',
@@ -122,8 +132,14 @@ export const leaveRequests = appSchema.table(
       'leave_requests_status_check',
       sql`${t.status} in ('draft', 'submitted', 'manager_approved', 'approved', 'returned', 'rejected', 'cancelled', 'cancel_requested')`,
     ),
-    check('leave_requests_start_part_check', sql`${t.startPart} in ('full', 'first_half', 'second_half')`),
-    check('leave_requests_end_part_check', sql`${t.endPart} in ('full', 'first_half', 'second_half')`),
+    check(
+      'leave_requests_start_part_check',
+      sql`${t.startPart} in ('full', 'first_half', 'second_half')`,
+    ),
+    check(
+      'leave_requests_end_part_check',
+      sql`${t.endPart} in ('full', 'first_half', 'second_half')`,
+    ),
     check('leave_requests_dates_check', sql`${t.endDate} >= ${t.startDate}`),
     check(
       'leave_requests_parts_check',
@@ -142,6 +158,11 @@ export const leaveRequests = appSchema.table(
       t.startDate,
     ),
     index('leave_requests_tenant_org_status_idx').on(t.tenantId, t.organizationId, t.status),
-    index('leave_requests_tenant_org_dates_idx').on(t.tenantId, t.organizationId, t.startDate, t.endDate),
+    index('leave_requests_tenant_org_dates_idx').on(
+      t.tenantId,
+      t.organizationId,
+      t.startDate,
+      t.endDate,
+    ),
   ],
 );

@@ -91,7 +91,10 @@ beforeAll(async () => {
   folder = await mkdtemp(join(tmpdir(), 'bos-before-h12-workflow-'));
   await mkdir(join(folder, 'meta'));
   const before = journal.entries.slice(0, index);
-  await writeFile(join(folder, 'meta/_journal.json'), JSON.stringify({ ...journal, entries: before }));
+  await writeFile(
+    join(folder, 'meta/_journal.json'),
+    JSON.stringify({ ...journal, entries: before }),
+  );
   for (const entry of before) {
     await copyFile(join(MIGRATIONS_FOLDER, `${entry.tag}.sql`), join(folder, `${entry.tag}.sql`));
   }
@@ -121,7 +124,10 @@ describe('0436 leave request workflow migration', () => {
     const a = await definitions(withWorkflow);
     const b = await definitions(withoutWorkflow);
     expect(a.count).toBe(1);
-    expect(a.spec).toMatchObject({ documentType: 'leave_request', steps: [{ id: 'line_manager' }, { id: 'hr' }] });
+    expect(a.spec).toMatchObject({
+      documentType: 'leave_request',
+      steps: [{ id: 'line_manager' }, { id: 'hr' }],
+    });
     expect(b.count).toBe(0);
     const countBefore = a.count + b.count;
     await runStatementsAgain();

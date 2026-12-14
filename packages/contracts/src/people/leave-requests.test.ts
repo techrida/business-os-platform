@@ -35,7 +35,16 @@ const request = {
 describe('leave request contracts', () => {
   it('a leave DTO parses with and without the gated keys; the snapshot refuses a type', () => {
     expect(LeaveRequestDtoSchema.parse(request)).toEqual(request);
-    const { leaveTypeId, leaveTypeName, reason, evidenceDocumentIds, evidenceSeenAt, evidenceRequired, evidenceUploadAllowed, ...masked } = request;
+    const {
+      leaveTypeId,
+      leaveTypeName,
+      reason,
+      evidenceDocumentIds,
+      evidenceSeenAt,
+      evidenceRequired,
+      evidenceUploadAllowed,
+      ...masked
+    } = request;
     expect(LeaveRequestDtoSchema.parse(masked)).toEqual(masked);
     expect(
       LeaveApprovalSnapshotSchema.safeParse({

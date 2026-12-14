@@ -96,4 +96,7 @@ export const evidenceRequired = (): ConflictException =>
 export const cancelNeedsRequest = (): ConflictException =>
   ruleConflict('leave_cancel_needs_request', 'This leave has started. Ask HR to cancel it.');
 export const retentionNotSet = (): ConflictException =>
-  ruleConflict('retention_not_set', 'Set a retention period in Settings > People > Retention first');
+  ruleConflict(
+    'retention_not_set',
+    'Set a retention period in Settings > People > Retention first',
+  );

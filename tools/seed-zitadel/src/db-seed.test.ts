@@ -2230,9 +2230,9 @@ describe('migration 0436 against the leave request seed', () => {
     );
 
   it('P1 keeps the leave request spec word for word with migration 0436', () => {
-    const literal = /\(1, 'leave_request', 'Leave request', '(\{[\s\S]*?\})'::jsonb\)/.exec(
-      migration(),
-    )?.[1]?.replaceAll("''", "'");
+    const literal = /\(1, 'leave_request', 'Leave request', '(\{[\s\S]*?\})'::jsonb\)/
+      .exec(migration())?.[1]
+      ?.replaceAll("''", "'");
     expect(literal).toBeDefined();
     expect(JSON.parse(literal ?? 'null')).toEqual(
       JSON.parse(JSON.stringify(WorkflowSpecSchema.parse(LEAVE_REQUEST_WORKFLOW_SPEC))),

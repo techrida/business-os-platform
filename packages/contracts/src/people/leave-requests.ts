@@ -66,10 +66,18 @@ export type DecideLeaveCancelBody = z.infer<typeof DecideLeaveCancelBodySchema>;
 export const LeaveCalendarSnapshotSchema = z.strictObject({
   calendarId: peopleId,
   days: z.array(
-    z.strictObject({ date: peopleDate, kind: CalendarDayKindSchema, counted: PeopleQuantitySchema }),
+    z.strictObject({
+      date: peopleDate,
+      kind: CalendarDayKindSchema,
+      counted: PeopleQuantitySchema,
+    }),
   ),
   holidayRevisions: z.array(
-    z.strictObject({ bsYear: z.number().int(), revision: z.number().int(), published: z.boolean() }),
+    z.strictObject({
+      bsYear: z.number().int(),
+      revision: z.number().int(),
+      published: z.boolean(),
+    }),
   ),
 });
 export type LeaveCalendarSnapshot = z.infer<typeof LeaveCalendarSnapshotSchema>;

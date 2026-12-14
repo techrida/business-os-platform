@@ -23,10 +23,30 @@ describe('leave request rules', () => {
   });
 
   it.each([
-    ['14-15 full vs 15-16 full', span('2026-12-14', '2026-12-15'), span('2026-12-15', '2026-12-16'), true],
-    ['first half vs second half', span('2026-12-14', '2026-12-14', 'first_half', 'first_half'), span('2026-12-14', '2026-12-14', 'second_half', 'second_half'), false],
-    ['end first half vs next day second half', span('2026-12-14', '2026-12-15', 'full', 'first_half'), span('2026-12-15', '2026-12-15', 'second_half', 'second_half'), false],
-    ['end first half vs next day first half', span('2026-12-14', '2026-12-15', 'full', 'first_half'), span('2026-12-15', '2026-12-15', 'first_half', 'first_half'), true],
+    [
+      '14-15 full vs 15-16 full',
+      span('2026-12-14', '2026-12-15'),
+      span('2026-12-15', '2026-12-16'),
+      true,
+    ],
+    [
+      'first half vs second half',
+      span('2026-12-14', '2026-12-14', 'first_half', 'first_half'),
+      span('2026-12-14', '2026-12-14', 'second_half', 'second_half'),
+      false,
+    ],
+    [
+      'end first half vs next day second half',
+      span('2026-12-14', '2026-12-15', 'full', 'first_half'),
+      span('2026-12-15', '2026-12-15', 'second_half', 'second_half'),
+      false,
+    ],
+    [
+      'end first half vs next day first half',
+      span('2026-12-14', '2026-12-15', 'full', 'first_half'),
+      span('2026-12-15', '2026-12-15', 'first_half', 'first_half'),
+      true,
+    ],
     ['14 vs 16', span('2026-12-14', '2026-12-14'), span('2026-12-16', '2026-12-16'), false],
   ])('R3 spans overlap by half days: %s', (_name, a, b, expected) => {
     expect(spansOverlap(a, b)).toBe(expected);
