@@ -14,8 +14,18 @@ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')
 
 describe('receipt stock rules', () => {
   it('splits a line value over its batches and keeps the total', () => {
-    expect(splitByBatches('100.00', '3', ['1', '1', '1'])).toEqual(['33.33', '33.33', '33.34']);
+    expect(splitByBatches('100.00', '3', ['1', '1', '1'])).toEqual(['33.34', '33.33', '33.33']);
     expect(splitByBatches('10.00', '4', ['4'])).toEqual(['10.00']);
+  });
+
+  it('keeps every batch value non-negative when there are more batches than paisa', () => {
+    expect(splitByBatches('0.03', '5', ['1', '1', '1', '1', '1'])).toEqual([
+      '0.01',
+      '0.01',
+      '0.01',
+      '0.00',
+      '0.00',
+    ]);
   });
 
   it('groups components by category and project and drops zero values', () => {

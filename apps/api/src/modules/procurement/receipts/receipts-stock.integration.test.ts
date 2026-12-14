@@ -16,6 +16,7 @@ import {
   createParty,
   createStaffUser,
   createTenantWithEntity,
+  stockMovements,
 } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { ForbiddenException, HttpException } from '@nestjs/common';
@@ -1047,6 +1048,89 @@ describe('reversal', () => {
       [next.id],
     );
     expect(nextRow?.number_seq).toBe(Number(before?.next_value));
+  });
+
+  it('rechecks for movements after the stock locks are acquired', async () => {
+    const lateMovementItemId = randomUUID();
+    await ownerRun(
+      scopeA.organizationId,
+      `INSERT INTO app.catalog_items (id, tenant_id, code, name, item_type, tracking, unit_id, category_id)
+       VALUES ($1, $2, $3, 'S26 race-test item', 'stock', 'none', $4, $5)`,
+      [
+        lateMovementItemId,
+        scopeA.tenantId,
+        `S26RACE-${randomUUID().slice(0, 8).toUpperCase()}`,
+        unitId,
+        categoryId,
+      ],
+    );
+    const po = await newStockPo([{ itemId: lateMovementItemId, quantity: '5', price: '100.00' }]);
+    const draft = await createDraft(
+      po,
+      [{ poLineId: line(po).id, quantity: '4', locationId: main1 }],
+      { warehouseId: warehouse1 },
+    );
+    const received = await confirm(draft.id);
+    expect(
+      await ownerRows<{ movement_type: string }>(
+        `SELECT movement_type FROM app.stock_movements WHERE item_id = $1 ORDER BY movement_seq`,
+        [lateMovementItemId],
+      ),
+    ).toEqual([{ movement_type: 'receipt' }]);
+    const lateMovementSourceId = randomUUID();
+    const originalPostOut = stockLedger.postOut.bind(stockLedger);
+    let postOutCalled = false;
+    const postOut = vi
+      .spyOn(stockLedger, 'postOut')
+      .mockImplementation(async (tx, scope, actor, doc, lines) => {
+        postOutCalled = true;
+        await tx.insert(stockMovements).values({
+          ...scope,
+          itemId: lateMovementItemId,
+          warehouseId: null,
+          locationId: null,
+          batchId: null,
+          movementType: 'revaluation',
+          quantity: '0.0000',
+          valueNpr: '0.00',
+          occurredOn: doc.occurredOn,
+          sourceType: 'vendor_bill',
+          sourceId: lateMovementSourceId,
+          sourceLineId: randomUUID(),
+          createdBy: actor.id,
+        });
+        return originalPostOut(tx, scope, actor, doc, lines);
+      });
+
+    let error: HttpException;
+    try {
+      error = await httpErrorOf(reverse(received.id));
+    } finally {
+      postOut.mockRestore();
+    }
+
+    expect(error.getStatus()).toBe(409);
+    expect(codeOf(error)).toBe('stock_already_moved');
+    expect(postOutCalled).toBe(true);
+    const [unchanged] = await ownerRows<{ status: string }>(
+      `SELECT status FROM app.receipts WHERE id = $1`,
+      [received.id],
+    );
+    expect(unchanged?.status).toBe('confirmed');
+    expect(
+      await ownerRows(`SELECT id FROM app.receipts WHERE reverses_receipt_id = $1`, [received.id]),
+    ).toHaveLength(0);
+    expect(
+      await ownerRows(`SELECT id FROM app.stock_movements WHERE source_id = $1`, [
+        lateMovementSourceId,
+      ]),
+    ).toHaveLength(0);
+    expect(
+      await ownerRows(
+        `SELECT id FROM app.stock_movements WHERE source_id = $1 AND movement_type = 'receipt_reversal'`,
+        [received.id],
+      ),
+    ).toHaveLength(0);
   });
 });
 

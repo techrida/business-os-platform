@@ -166,28 +166,36 @@ export class StockReceivingAdapter implements StockReceivingPort {
       .orderBy(asc(stockMovements.movementSeq));
 
     const itemIds = [...new Set(originals.map((movement) => movement.itemId))];
-    for (const itemId of itemIds) {
-      const firstMovementSeq = Math.min(
-        ...originals
-          .filter((movement) => movement.itemId === itemId)
-          .map((movement) => movement.movementSeq),
-      );
-      const [moved] = await tx
-        .select({ id: stockMovements.id })
-        .from(stockMovements)
-        .where(
-          scoped(scope).where(
-            stockMovements,
-            and(
-              eq(stockMovements.itemId, itemId),
-              gt(stockMovements.movementSeq, firstMovementSeq),
-              inArray(stockMovements.movementType, [...MOVED_TYPES]),
+    const firstMovementSeqByItem = new Map(
+      itemIds.map((itemId) => [
+        itemId,
+        Math.min(
+          ...originals
+            .filter((movement) => movement.itemId === itemId)
+            .map((movement) => movement.movementSeq),
+        ),
+      ]),
+    );
+    const assertNoMovementSinceReceipt = async (): Promise<void> => {
+      for (const [itemId, firstMovementSeq] of firstMovementSeqByItem) {
+        const [moved] = await tx
+          .select({ id: stockMovements.id })
+          .from(stockMovements)
+          .where(
+            scoped(scope).where(
+              stockMovements,
+              and(
+                eq(stockMovements.itemId, itemId),
+                gt(stockMovements.movementSeq, firstMovementSeq),
+                inArray(stockMovements.movementType, [...MOVED_TYPES]),
+              ),
             ),
-          ),
-        )
-        .limit(1);
-      if (moved !== undefined) throw stockAlreadyMoved();
-    }
+          )
+          .limit(1);
+        if (moved !== undefined) throw stockAlreadyMoved();
+      }
+    };
+    await assertNoMovementSinceReceipt();
 
     const outLines: StockOutLine[] = [];
     for (const movement of originals) {
@@ -248,6 +256,7 @@ export class StockReceivingAdapter implements StockReceivingPort {
         { sourceType: 'receipt', sourceId: input.receiptId, occurredOn: input.occurredOn },
         outLines,
       );
+      await assertNoMovementSinceReceipt();
     } catch (error) {
       throw movedOr(error);
     }

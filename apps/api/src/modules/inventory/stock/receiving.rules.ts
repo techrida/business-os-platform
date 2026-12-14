@@ -4,7 +4,7 @@ import {
   type PostingComponent,
   type PostingEventV2,
 } from '@bos/contracts';
-import { Dec, roundMoney } from '@bos/money-rules';
+import { allocateLargestRemainder, Dec } from '@bos/money-rules';
 import { ConflictException } from '@nestjs/common';
 
 import type { StockReceiptInput, StockReceiptReversalInput } from '../ports/stock-receiving.port';
@@ -26,7 +26,7 @@ export const MOVED_TYPES = [
   'revaluation',
 ] as const;
 
-/** Values of the batches of one line: proportional to quantity, half-up to 2 places; the last takes the rest. */
+/** Values of the batches of one line: proportional to quantity and allocated in whole paisa. */
 export function splitByBatches(
   valueNpr: string,
   quantity: string,
@@ -34,16 +34,11 @@ export function splitByBatches(
 ): string[] {
   if (batchQuantities.length === 0) return [];
   const value = new Dec(valueNpr);
-  if (batchQuantities.length === 1) return [value.toFixed(2)];
   const whole = new Dec(quantity);
-  let allocated = new Dec(0);
-  const split = batchQuantities.map((batchQuantity, index) => {
-    if (index === batchQuantities.length - 1) return value.minus(allocated).toFixed(2);
-    const part = roundMoney(value.times(batchQuantity).div(whole));
-    allocated = allocated.plus(part);
-    return part.toFixed(2);
-  });
-  return split;
+  return allocateLargestRemainder(
+    value,
+    batchQuantities.map((batchQuantity) => new Dec(batchQuantity).div(whole)),
+  ).map((part) => part.toFixed(2));
 }
 
 /** One `inventory` component per (category, project), positive amounts only (names/supply/api.md section 5). */
