@@ -75,7 +75,7 @@ async function definitions(entity: TenantWithEntity): Promise<{ count: number; s
   const { rows } = await pool.query<{ count: string; spec: unknown }>(
     `SELECT count(*)::text AS count, (array_agg(v.spec))[1] AS spec
        FROM app.workflow_definitions d
-       LEFT JOIN app.workflow_versions v ON v.definition_id = d.current_version_id
+       LEFT JOIN app.workflow_versions v ON v.id = d.current_version_id
       WHERE d.tenant_id = $1 AND d.organization_id = $2 AND d.document_type = 'leave_request'`,
     [entity.tenantId, entity.organizationId],
   );
