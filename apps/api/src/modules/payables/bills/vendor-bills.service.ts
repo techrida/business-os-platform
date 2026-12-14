@@ -107,6 +107,7 @@ import {
 } from './vendor-bill.rules';
 import type { ConvertBillSubmissionBody } from './bill-submissions.types';
 import { VendorBillsCaller } from './vendor-bills.caller';
+import { VendorCreditNotesService } from './vendor-credit-notes.service';
 
 /** Injection token for a test clock; production falls back to the system time. */
 export const VENDOR_BILLS_CLOCK = Symbol('VENDOR_BILLS_CLOCK');
@@ -312,6 +313,8 @@ export class VendorBillsService {
     // Same reason: the lookup holds no state, so a hand-built service checks accounts the way the module's does.
     @Optional()
     private readonly accounts: CompanyAccountsLookup = new CompanyAccountsLookup(),
+    @Optional()
+    private readonly creditNotes: VendorCreditNotesService = new VendorCreditNotesService(ledger),
   ) {}
 
   // ------------------------------------------------------------------------------------------------- reads
