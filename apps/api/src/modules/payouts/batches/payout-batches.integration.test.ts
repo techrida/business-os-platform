@@ -1127,3 +1127,112 @@ describe('payment batches: confirm (I10-I16)', () => {
     expect(confirmAudit?.meta).toMatchObject({ soleEligibleReason: 'Only Founder on duty' });
   });
 });
+
+describe('payment batches: cancel and single-payment refusals (I17-I18)', () => {
+  it('I17 cancel frees the payments', async () => {
+    const { req } = await payable();
+    const p1 = await recordPayout(U.acct, 'accountant', req, '400.00');
+    const created = await asUser(U.acct, 'accountant', (batches) =>
+      batches.create({ fromBankAccountId: A.bank, payoutIds: [p1.id] }, randomUUID()),
+    );
+    const exported = await asUser(U.acct, 'accountant', (batches) =>
+      batches.export(created.id, { expectedVersion: created.version }, randomUUID()),
+    );
+
+    const cancelled = await asUser(U.acct, 'accountant', (batches) =>
+      batches.cancel(exported.id, { expectedVersion: exported.version }, randomUUID()),
+    );
+    expect(cancelled.status).toBe('cancelled');
+    const row = await payoutRow(p1.id);
+    expect(row.status).toBe('recorded');
+    expect(row.batchId).toBeNull();
+
+    const rebound = await asUser(U.acct, 'accountant', (batches) =>
+      batches.create({ fromBankAccountId: A.bank, payoutIds: [p1.id] }, randomUUID()),
+    );
+    expect(rebound.payoutCount).toBe(1);
+
+    const err = await httpErrorOf(
+      asUser(U.fin, 'finance', (batches) =>
+        batches.confirm(
+          cancelled.id,
+          {
+            expectedVersion: cancelled.version,
+            results: [{ payoutId: p1.id, outcome: 'paid', bankReference: 'REF-CANCEL' }],
+          },
+          randomUUID(),
+        ),
+      ),
+    );
+    expect(err.getStatus()).toBe(409);
+    expect(bodyOf(err).code).toBe('invalid_transition');
+  });
+
+  it('I18 a batched payment is not handled on its own', async () => {
+    const { req } = await payable();
+    const p1 = await recordPayout(U.acct, 'accountant', req, '400.00');
+    const created = await asUser(U.acct, 'accountant', (batches) =>
+      batches.create({ fromBankAccountId: A.bank, payoutIds: [p1.id] }, randomUUID()),
+    );
+    const exported = await asUser(U.acct, 'accountant', (batches) =>
+      batches.export(created.id, { expectedVersion: created.version }, randomUUID()),
+    );
+    const expectedMsg = `This payment is in batch ${exported.number}. Confirm or cancel the batch first.`;
+    const current = await payoutRow(p1.id);
+
+    const cErr = await httpErrorOf(
+      asUser(U.fin, 'finance', (_b, p) =>
+        p.confirmCommand(p1.id, { expectedVersion: current.version }, randomUUID()),
+      ),
+    );
+    expect(cErr.getStatus()).toBe(409);
+    expect(bodyOf(cErr).code).toBe('invalid_transition');
+    expect(bodyOf(cErr).message).toBe(expectedMsg);
+
+    const rErr = await httpErrorOf(
+      asUser(U.fin, 'finance', (_b, p) =>
+        p.reject(p1.id, { expectedVersion: current.version, reason: 'Nope' }, randomUUID()),
+      ),
+    );
+    expect(rErr.getStatus()).toBe(409);
+    expect(bodyOf(rErr).code).toBe('invalid_transition');
+    expect(bodyOf(rErr).message).toBe(expectedMsg);
+
+    const wErr = await httpErrorOf(
+      asUser(U.acct, 'accountant', (_b, p) =>
+        p.withdraw(p1.id, { expectedVersion: current.version }, randomUUID()),
+      ),
+    );
+    expect(wErr.getStatus()).toBe(409);
+    expect(bodyOf(wErr).code).toBe('invalid_transition');
+    expect(bodyOf(wErr).message).toBe(expectedMsg);
+
+    const uErr = await httpErrorOf(
+      asUser(U.acct, 'accountant', (_b, p) =>
+        p.update(
+          p1.id,
+          { expectedVersion: current.version, payout: recordBody(req, '400.00') },
+          randomUUID(),
+        ),
+      ),
+    );
+    expect(uErr.getStatus()).toBe(409);
+    expect(bodyOf(uErr).code).toBe('invalid_transition');
+    expect(bodyOf(uErr).message).toBe(expectedMsg);
+
+    const extraProof = await proof(req.requestId, 'clean');
+    const withProof = await asUser(U.acct, 'accountant', (_b, p) =>
+      p.addProof(p1.id, { documentId: extraProof }, randomUUID()),
+    );
+    expect(withProof.proofDocumentIds).toContain(extraProof);
+
+    await asUser(U.acct, 'accountant', (batches) =>
+      batches.cancel(exported.id, { expectedVersion: exported.version }, randomUUID()),
+    );
+    const afterCancel = await payoutRow(p1.id);
+    const confirmed = await asUser(U.fin, 'finance', (_b, p) =>
+      p.confirmCommand(p1.id, { expectedVersion: afterCancel.version }, randomUUID()),
+    );
+    expect(confirmed.status).toBe('confirmed');
+  });
+});
