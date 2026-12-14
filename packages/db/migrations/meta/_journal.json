@@ -1424,6 +1424,13 @@
       "breakpoints": true
     },
     {
+      "idx": 775,
+      "version": "7",
+      "when": 1783000001775,
+      "tag": "0775_stock_adjustments",
+      "breakpoints": true
+    },
+    {
       "idx": 850,
       "version": "7",
       "when": 1783000001850,
