@@ -9,7 +9,8 @@ import { bsMonthRange, kathmanduDateString } from '@bos/locale';
 import { and, asc, eq, gte, inArray, lte } from 'drizzle-orm';
 
 import { can } from '../../../platform/authz/can';
-import { DB, type Db, READ_ONLY, withTx } from '../../../platform/db/tx';
+import { DB } from '../../../platform/db/db.module';
+import { type Db, READ_ONLY, withTx } from '../../../platform/db/tx';
 import { employeeResource, displayNameOf } from '../../employees/employees.rules';
 import { EmployeesService } from '../../employees/employees.service';
 import { ReportingLineService } from '../../employees/structure/reporting-line.service';
