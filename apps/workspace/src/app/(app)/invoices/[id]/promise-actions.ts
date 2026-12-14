@@ -12,8 +12,8 @@ import { recordInvoicePromise } from './promises-api';
 /**
  * Record a promise to pay from the invoice detail. The form carries an Idempotency-Key the page generated once per
  * render; it is kept after a refused field and an unknown outcome, so a double click or a retry after a timeout records
- * one promise, and rotated only after a final answer (`keyAfterFailure`). Recording while a promise is open replaces it
- * on the server (decision R4c1 Q6); nothing here decides that.
+ * one promise, and rotated only after a final answer (`keyAfterFailure`). A replacement names the open promise and gives
+ * a reason; stale forms are refused by the server.
  *
  * This file exports only async functions and types: a Server Actions file cannot export values.
  */
@@ -25,7 +25,7 @@ export interface PromiseActionState {
   /** The page is out of date: offer a reload. */
   reload?: boolean;
   /** One sentence per wrong field; the request never reached the API. */
-  errors?: { promisedDate?: string; note?: string };
+  errors?: { promisedDate?: string; note?: string; replaceReason?: string };
   done?: boolean;
   message?: string;
 }
@@ -34,6 +34,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const KEY = /^[A-Za-z0-9-]{8,64}$/;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const NOTE_MAX = 1000;
+const REASON_MAX = 500;
 const PAST_DAY = 'Choose today or a later date.';
 
 function text(form: FormData, name: string): string {
@@ -57,6 +58,9 @@ function refusal(err: unknown): Pick<PromiseActionState, 'error' | 'reload' | 'e
   if (err.status === 400) return { errors: { promisedDate: PAST_DAY } };
   if (err.status === 403) {
     return { error: 'Your roles do not let you record a promise to pay on this invoice.' };
+  }
+  if (err.status === 409 && code === 'promise_replace_reason_required') {
+    return { errors: { replaceReason: 'Say why the promise is being replaced.' } };
   }
   if (err.status === 409 && code === 'invoice_not_open') {
     return {
@@ -92,20 +96,36 @@ export async function recordPromiseAction(
 
   const promisedDate = text(form, 'promisedDate').trim();
   const note = text(form, 'note').trim();
+  const replacesPromiseId = text(form, 'replacesPromiseId').trim();
+  const replaceReason = text(form, 'replaceReason').trim();
+  if (replacesPromiseId !== '' && !UUID.test(replacesPromiseId)) {
+    return { key, error: 'This form is incomplete. Reload the page.', reload: true };
+  }
   const errors: NonNullable<PromiseActionState['errors']> = {};
   if (!isDay(promisedDate)) errors.promisedDate = 'Choose the date the customer promised to pay.';
   else if (promisedDate < todayInKathmandu()) errors.promisedDate = PAST_DAY;
   if (note.length > NOTE_MAX) errors.note = `Keep the note under ${NOTE_MAX} characters.`;
+  if (replacesPromiseId !== '' && replaceReason === '') {
+    errors.replaceReason = 'Say why the promise is being replaced.';
+  }
+  if (replacesPromiseId !== '' && replaceReason.length > REASON_MAX) {
+    errors.replaceReason = `Keep the reason under ${REASON_MAX} characters.`;
+  }
   if (Object.keys(errors).length > 0) return { key, errors };
 
   const session = await requireStaffSession(`/invoices/${id}`);
   const sendKey = KEY.test(submitted) ? submitted : randomUUID();
   try {
-    // The contract's note is optional with at least one character: a blank one is left out, never sent empty.
+    // Blank optional fields are left out, never sent empty. Replacement fields go together only for a replacement.
+    const body = {
+      promisedDate,
+      ...(note === '' ? {} : { note }),
+      ...(replacesPromiseId === '' ? {} : { replacesPromiseId, replaceReason }),
+    };
     await recordInvoicePromise(
       session,
       id,
-      note === '' ? { promisedDate } : { promisedDate, note },
+      body,
       sendKey,
     );
     return { key: sendKey, done: true, message: 'Promise to pay recorded.' };
