@@ -150,4 +150,16 @@ describe('readinessOf', () => {
       ),
     ).toEqual([]);
   });
+
+  it('the sentences are fixed', () => {
+    expect(READINESS_REASONS).toStrictEqual({
+      noApprover: 'No one can approve this step today.',
+      noFallback:
+        'No one in its fallback roles can approve this step today, so a request that names no approver stops here.',
+      notDistinct:
+        'This step needs a person who did not approve an earlier step, and nobody is left today.',
+      oneApprover:
+        'Only one person can approve this step today, so a request they raise themselves stops here.',
+    });
+  });
 });
