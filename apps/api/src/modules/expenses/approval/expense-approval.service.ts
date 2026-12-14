@@ -16,6 +16,7 @@ import { ReportingLineService } from '../../employees/structure/reporting-line.s
 import { LedgerService } from '../../ledger/ledger.service';
 import type { ClaimRow } from '../expense-claims.service';
 import { ExpenseHandoffsService } from '../handoffs/expense-handoffs.service';
+import { AdvancesService } from '../advances/travel-advances.service';
 import { EXPENSES_CLOCK } from '../expenses.tokens';
 import { expenseFactsOf, claimPostingEvent } from './expense-approval.rules';
 
@@ -29,6 +30,7 @@ export class ExpenseApprovalService {
     private readonly ledger: LedgerService,
     private readonly handoffs: ExpenseHandoffsService,
     @Optional() @Inject(EXPENSES_CLOCK) private readonly clock: () => Date = () => new Date(),
+    @Optional() private readonly advances?: AdvancesService,
   ) {}
 
   async submitForApproval(
@@ -102,6 +104,10 @@ export class ExpenseApprovalService {
     actor: Actor,
     claim: ClaimRow,
   ): Promise<void> {
+    // ExpenseClaimSubject locks the claim before this hook; keep totals and posting decisions on that row.
+    if (this.advances === undefined && claim.advanceId !== null)
+      throw new Error('AdvancesService is required to approve a claim linked to an advance');
+    if (this.advances !== undefined) claim = await this.advances.applyClaimAtApproval(tx, scope, claim);
     const now = this.clock();
     const lines = await tx
       .select({

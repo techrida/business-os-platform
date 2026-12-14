@@ -6,7 +6,6 @@ import { bandFor, Dec, type ApprovalBand, type BandThresholds } from '@bos/money
 import { ConflictException } from '@nestjs/common';
 
 export const TRAVEL_ADVANCE_SERIES = 'ADV';
-export const TRAVEL_ADVANCE_OWNER_TYPE_NAME = 'travel_advance';
 export const ADVANCE_EDITABLE: readonly TravelAdvanceStatus[] = ['draft', 'returned'];
 export const ADVANCE_CANCELLABLE: readonly TravelAdvanceStatus[] = ['draft', 'returned', 'submitted'];
 /** Handoff kinds that collect money back; only one may be open or picked per advance. */

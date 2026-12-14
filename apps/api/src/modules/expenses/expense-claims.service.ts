@@ -7,6 +7,7 @@ import {
   type ExpenseClaimPreviewDto,
   type ListExpenseClaimsQuery,
   type ExpenseClaimLineInput,
+  type LinkClaimAdvanceBody,
   PeopleVersionBodySchema,
   PutExpenseClaimLinesBodySchema,
   UpdateExpenseClaimBodySchema,
@@ -18,6 +19,7 @@ import {
   expenseClaims,
   expenseClaimLines,
   expenseClaimReceipts,
+  travelAdvances,
   scoped,
 } from '@bos/db';
 import { Dec } from '@bos/money-rules';
@@ -280,6 +282,13 @@ export class ExpenseClaimsService {
 
   async toDto(tx: DbTransaction, scope: TxScope, row: ClaimRow): Promise<ExpenseClaimDto> {
     const employee = await this.employees.getEmployeeRef(tx, scope, row.employeeId);
+    const [advance] =
+      row.advanceId === null
+        ? []
+        : await tx
+            .select({ number: travelAdvances.number })
+            .from(travelAdvances)
+            .where(scoped(scope).where(travelAdvances, eq(travelAdvances.id, row.advanceId)));
     const handoffStatus =
       (await this.handoffs.statusForClaims(tx, scope, [row.id])).get(row.id) ?? null;
     const { tenantId: _tenant, organizationId: _org, ...data } = row;
@@ -292,7 +301,7 @@ export class ExpenseClaimsService {
         userId: employee.userId,
       },
       lines: await this.lines(tx, scope, row.id),
-      advanceNumber: null,
+      advanceNumber: advance?.number ?? null,
       handoffStatus,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
@@ -380,6 +389,10 @@ export class ExpenseClaimsService {
     } catch (error) {
       throw expensesDbError(error) ?? error;
     }
+  }
+
+  async linkAdvance(_id: string, _body: LinkClaimAdvanceBody): Promise<ExpenseClaimDto> {
+    throw new Error('not implemented');
   }
 
   private async fx(
