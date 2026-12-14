@@ -11,10 +11,10 @@ import {
   type RoleKey,
   type Scope,
 } from '@bos/contracts';
-import { billingScheduleLines, invoiceLines, invoiceTaxSummary } from '@bos/db';
+import { invoiceLines, invoiceTaxSummary } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { ForbiddenException } from '@nestjs/common';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
