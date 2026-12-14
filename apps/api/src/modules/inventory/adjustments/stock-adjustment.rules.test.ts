@@ -117,7 +117,102 @@ describe('validateLines accepts each reason\'s good line', () => {
         unitValueNpr: '80.00',
       },
     },
+    {
+      name: 'batch -1 with batchId',
+      reasonCode: 'damage',
+      source: 'manual',
+      line: { itemId: OIL.id, locationId: LOC, batchId: BATCH, quantityDelta: '-1' },
+    },
   ])('$name', ({ reasonCode, source, line }) => {
     expect(() => validateLines({ reasonCode, source, lines: [line] }, ITEMS)).not.toThrow();
+  });
+});
+
+describe('validateLines refuses each broken line with its code and message', () => {
+  it.each<{
+    name: string;
+    reasonCode: StockAdjustmentReasonCode;
+    source: StockAdjustmentSource;
+    line: StockAdjustmentLineBody;
+    code: AdjustmentLineError['code'];
+    message?: string;
+  }>([
+    {
+      name: 'service item',
+      reasonCode: 'found',
+      source: 'manual',
+      line: { itemId: SUP.id, locationId: LOC, quantityDelta: '1', unitValueNpr: '10.00' },
+      code: 'item_not_stock',
+      message: 'Line 1: SUP is not a stock item.',
+    },
+    {
+      name: 'serial +2 with one number',
+      reasonCode: 'found',
+      source: 'manual',
+      line: {
+        itemId: PHN.id,
+        locationId: LOC,
+        quantityDelta: '2',
+        unitValueNpr: '10.00',
+        serialNos: ['S-1'],
+      },
+      code: 'serials_required',
+    },
+    {
+      name: 'batch -1 without batchId',
+      reasonCode: 'damage',
+      source: 'manual',
+      line: { itemId: OIL.id, locationId: LOC, quantityDelta: '-1' },
+      code: 'batch_required',
+    },
+    {
+      name: 'found -1',
+      reasonCode: 'found',
+      source: 'manual',
+      line: { itemId: CAB.id, locationId: LOC, quantityDelta: '-1' },
+      code: 'bad_request',
+      message: 'Line 1: Found needs a quantity above zero.',
+    },
+    {
+      name: 'landed_cost with a location',
+      reasonCode: 'landed_cost',
+      source: 'manual',
+      line: { itemId: CAB.id, locationId: LOC, quantityDelta: '0', valueNpr: '10.00' },
+      code: 'bad_request',
+    },
+    {
+      name: 'opening case on damage',
+      reasonCode: 'damage',
+      source: 'manual',
+      line: {
+        itemId: CAB.id,
+        locationId: LOC,
+        quantityDelta: '-1',
+        openingCase: 'unbilled',
+      },
+      code: 'bad_request',
+    },
+    {
+      name: 'decrease with unit value',
+      reasonCode: 'damage',
+      source: 'manual',
+      line: {
+        itemId: CAB.id,
+        locationId: LOC,
+        quantityDelta: '-1',
+        unitValueNpr: '10.00',
+      },
+      code: 'bad_request',
+    },
+  ])('$name', ({ reasonCode, source, line, code, message }) => {
+    let caught: unknown;
+    try {
+      validateLines({ reasonCode, source, lines: [line] }, ITEMS);
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(AdjustmentLineError);
+    expect((caught as AdjustmentLineError).code).toBe(code);
+    if (message !== undefined) expect((caught as AdjustmentLineError).message).toBe(message);
   });
 });
