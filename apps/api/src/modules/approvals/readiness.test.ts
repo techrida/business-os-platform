@@ -1,0 +1,51 @@
+import { WorkflowSpecSchema, type RoleKey, type StepSpec, type WorkflowRule, type WorkflowSpec } from '@bos/contracts';
+import { describe, expect, it } from 'vitest';
+
+import { buildDirectory, type DirectoryData } from './router';
+import { READINESS_REASONS, readinessOf } from './readiness';
+
+const F = 'f0000000-0000-4000-8000-000000000001';
+const A = 'f0000000-0000-4000-8000-000000000002';
+const B = 'f0000000-0000-4000-8000-000000000003';
+const NOW = new Date('2026-12-01T06:00:00Z');
+
+function dir(roleMembers: Record<string, string[]>, extra: Partial<DirectoryData> = {}) {
+  return buildDirectory(
+    {
+      roleMembers: new Map(Object.entries(roleMembers)),
+      groups: new Map(),
+      delegations: [],
+      ...extra,
+    },
+    { now: NOW, documentType: 'test_doc' },
+  );
+}
+
+function spec(
+  steps: StepSpec[],
+  rules: WorkflowRule[] = [],
+  distinctApprovers = false,
+): WorkflowSpec {
+  return WorkflowSpecSchema.parse({
+    documentType: 'test_doc',
+    steps,
+    rules,
+    distinctApprovers,
+  });
+}
+
+function role(id: string, roleKey: RoleKey): StepSpec {
+  return { id, kind: 'role', role: roleKey, reason: 'r' };
+}
+
+describe('readinessOf', () => {
+  it('two-person company: each step has one approver', () => {
+    expect(
+      readinessOf(spec([role('fin', 'finance'), role('fdr', 'founder')], [], true),
+        dir({ founder: [F], finance: [A] })),
+    ).toEqual([
+      { documentType: 'test_doc', stepId: 'fin', reason: READINESS_REASONS.oneApprover },
+      { documentType: 'test_doc', stepId: 'fdr', reason: READINESS_REASONS.oneApprover },
+    ]);
+  });
+});
