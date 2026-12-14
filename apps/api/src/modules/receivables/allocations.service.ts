@@ -29,6 +29,7 @@ import { withIdempotency } from '../../platform/db/idempotency';
 import { withTx, type Actor, type TxScope } from '../../platform/db/tx';
 import { LedgerService, type OpenItemAllocation } from '../ledger/ledger.service';
 import { paymentRef } from '../payments/payment-owner.policy';
+import { kathmanduDay } from '../invoices/invoice-support';
 
 const AUDIT_ENTITY = 'payments';
 /** Invoice kinds a payment may settle. A proforma opens no item (A12); a credit note is itself a credit. */
@@ -210,11 +211,13 @@ export class AllocationsService {
     }
 
     const written: AllocationDto[] = [];
+    const accountingDate = kathmanduDay(new Date());
     for (const line of body.lines) {
       const allocation = await this.ledger.allocate(tx, scope, actor, {
         debitItemId: debitOf.get(line.invoiceId) ?? '',
         creditItemId: credit.id,
         amount: money2(line.amount),
+        accountingDate,
       });
       written.push(this.toDto(allocation, line.invoiceId, paymentId, userId));
     }
@@ -267,6 +270,7 @@ export class AllocationsService {
     const { allocation, created } = await this.ledger.reverseAllocation(tx, scope, actor, {
       allocationId,
       reason: body.reason,
+      accountingDate: kathmanduDay(new Date()),
     });
     if (created) {
       await this.audit.record(tx, {

@@ -779,11 +779,13 @@ export class PaymentsService {
       fxSource: npr ? null : snapshot.rateSource,
       fxDate: npr ? null : snapshot.rateDate,
       documentDate: row.receivedOn,
+      accountingDate: row.receivedOn,
     });
     await this.ledger.recordEvent(tx, scope, actor, {
       sourceType: 'payment',
       sourceId: row.id,
       event: 'payment_verified',
+      accountingDate: row.receivedOn,
       payload: {
         openItemId: item.id,
         currency: row.currency,
@@ -909,16 +911,18 @@ export class PaymentsService {
     await this.ledger.lockForMoneyCommand(tx, scope, [
       { rank: 'open_item', ids: [credit.id, ...live.map((a) => a.debitItemId)] },
     ]);
+    const now = this.clock();
+    const accountingDate = kathmanduDay(now);
     const reversals: string[] = [];
     for (const allocation of live) {
       const { allocation: reversal } = await this.ledger.reverseAllocation(tx, scope, actor, {
         allocationId: allocation.id,
         reason,
+        accountingDate,
       });
       reversals.push(reversal.id);
     }
 
-    const now = this.clock();
     const { item: debit } = await this.ledger.openItem(tx, scope, actor, {
       side: 'receivable',
       direction: 'debit',
@@ -931,17 +935,20 @@ export class PaymentsService {
       fxRate: credit.fxRate,
       fxSource: credit.fxSource,
       fxDate: credit.fxDate,
-      documentDate: kathmanduDay(now),
+      documentDate: accountingDate,
+      accountingDate,
     });
     const offset = await this.ledger.allocate(tx, scope, actor, {
       debitItemId: debit.id,
       creditItemId: credit.id,
       amount: money2(credit.amount),
+      accountingDate,
     });
     await this.ledger.recordEvent(tx, scope, actor, {
       sourceType: 'payment',
       sourceId: row.id,
       event: 'payment_reversed',
+      accountingDate,
       payload: {
         reason,
         creditItemId: credit.id,

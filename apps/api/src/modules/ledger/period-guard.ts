@@ -1,10 +1,12 @@
-// The period check of recordPosting (P7 unit F01). F05 adds the soft-closed exception (gl.period.post_soft_closed)
-// and the FOR SHARE row lock; F01 reads without a lock.
+// The period check of recordPosting (P7 unit F01). F05 added the FOR SHARE row lock and the soft-closed exception;
+// R-16 refuses an uncovered date once the entity has a period.
 import { fiscalPeriods, glBooks } from '@bos/db';
 import { Injectable } from '@nestjs/common';
 import { and, asc, eq, gte, lte } from 'drizzle-orm';
 
+import { can } from '../../platform/authz/can';
 import type { Actor, DbTransaction, TxScope } from '../../platform/db/tx';
+import { currentPrincipal } from '../../platform/tenancy/request-context';
 import { LedgerError } from './ledger-error';
 
 export interface PeriodDecision {
@@ -57,7 +59,8 @@ export class PeriodGuard {
           gte(fiscalPeriods.endDate, accountingDate),
         ),
       )
-      .limit(1);
+      .limit(1)
+      .for('share');
 
     if (!covering) {
       const none = { accountingDate, periodId: null, periodName: null, moved: false };
@@ -84,6 +87,9 @@ export class PeriodGuard {
     if (covering.status === 'open') {
       return { accountingDate, periodId: covering.id, periodName: covering.name, moved: false };
     }
+    if (covering.status === 'soft_closed' && this.maySoftClosed(actor, scope)) {
+      return { accountingDate, periodId: covering.id, periodName: covering.name, moved: false };
+    }
 
     const [books] = await tx
       .select({ lateDatePolicy: glBooks.lateDatePolicy })
@@ -104,7 +110,8 @@ export class PeriodGuard {
       .from(fiscalPeriods)
       .where(and(entityPeriods, eq(fiscalPeriods.status, 'open')))
       .orderBy(asc(fiscalPeriods.startDate))
-      .limit(1);
+      .limit(1)
+      .for('share');
     if (!firstOpen) throw closed;
     return {
       accountingDate: firstOpen.startDate,
@@ -112,5 +119,19 @@ export class PeriodGuard {
       periodName: firstOpen.name,
       moved: true,
     };
+  }
+
+  /** True when the acting person may post into a soft-closed period. A system actor never may. */
+  private maySoftClosed(actor: Actor, scope: TxScope): boolean {
+    if (actor.kind !== 'user') return false;
+    const principal = currentPrincipal();
+    if (
+      principal === undefined ||
+      principal.userId !== actor.id ||
+      principal.organizationId !== scope.organizationId
+    ) {
+      return false;
+    }
+    return can(principal, 'gl.period.post_soft_closed').allowed;
   }
 }

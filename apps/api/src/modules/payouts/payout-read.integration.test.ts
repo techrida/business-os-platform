@@ -314,6 +314,7 @@ async function approvedBill(v: Vendor, w: World = A, amount = '1000.00'): Promis
         amount,
         amountNpr: amount,
         fxRate: '1',
+        accountingDate: '2026-11-09',
         documentDate: '2026-11-09',
       }),
   );

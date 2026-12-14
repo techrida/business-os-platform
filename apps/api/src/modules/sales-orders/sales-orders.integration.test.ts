@@ -2642,6 +2642,7 @@ describe('credit hold at the hand-over to a sales order (F1-Q20, F1-Q26)', () =>
         amountNpr,
         fxRate,
         ...(currency === 'NPR' ? {} : { fxSource: 'nrb', fxDate: DECIDED_ON }),
+        accountingDate: DECIDED_ON,
         documentDate: DECIDED_ON,
       }),
     );
@@ -3004,6 +3005,7 @@ describe('credit hold at the hand-over to a sales order (F1-Q20, F1-Q26)', () =>
           amountNpr: foreign?.amountNpr ?? '90400.00',
           fxRate: foreign?.fxRate ?? '1',
           ...(foreign === undefined ? {} : { fxSource: 'nrb', fxDate: DECIDED_ON }),
+          accountingDate: DECIDED_ON,
           documentDate: DECIDED_ON,
         }),
       );

@@ -11,6 +11,7 @@ import {
   DEFAULT_DEPARTMENT_HEAD_FALLBACK_ROLE,
   DecimalString,
   EligibleSnapshotSchema,
+  GL_PERIOD_REOPEN_DOCUMENT_TYPE,
   MemoTemplateSnapshotSchema,
   stepWithoutApproverWarning,
   WorkflowSpecSchema,
@@ -113,6 +114,7 @@ export interface ApprovalSubject {
     tx: DbTransaction,
     documentId: string,
     outcome: 'approved' | 'returned' | 'rejected',
+    decision: { requestId: string; snapshot: unknown },
   ): Promise<void>;
   /**
    * Optional: a non-final step was approved, so the request goes on to its next step. Runs in the deciding
@@ -869,7 +871,7 @@ export class ApprovalsService {
         (id) => id.toLowerCase() !== sole?.toLowerCase(),
       );
       const originalSod = new Set([...request.sodUserIds, ...lapsed]);
-      const sod = new Set(effectiveSod(data, [...originalSod]));
+      const sod = new Set([...effectiveSod(data, request.sodUserIds), ...lapsed]);
       const earlier = spec.distinctApprovers
         ? earlierDeciders(decisionsOf(steps), current.seq)
         : new Set<string>();
@@ -882,6 +884,17 @@ export class ApprovalsService {
           who.assigned
             ? 'The author named a different approver for this step'
             : 'You are not an approver for the active step',
+        );
+      }
+      if (
+        request.documentType === GL_PERIOD_REOPEN_DOCUMENT_TYPE &&
+        current.kind === 'role' &&
+        current.roleKey === 'founder' &&
+        who.onBehalfOf !== null
+      ) {
+        throw forbidden(
+          'out_of_scope',
+          'A Founder must decide the period reopen directly; a delegate cannot approve it',
         );
       }
       if (request.documentType === 'test_memo') {
@@ -1105,7 +1118,10 @@ export class ApprovalsService {
           dedupeKey: `approval:${requestId}:decided`,
         });
         // 7. Tell the document. Same transaction: if it fails, the decision rolls back too.
-        await this.subjectOf(request.documentType).onDecided(tx, request.documentId, outcome);
+        await this.subjectOf(request.documentType).onDecided(tx, request.documentId, outcome, {
+          requestId: request.id,
+          snapshot: request.snapshot,
+        });
         // 7b. Tell outside systems (domain event). Same transaction: it commits or rolls back with the decision.
         await this.events.publish(tx, {
           type: 'approval.decided',

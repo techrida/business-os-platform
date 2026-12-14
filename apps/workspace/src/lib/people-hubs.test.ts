@@ -34,6 +34,7 @@ const SHIPPED_TABS: readonly string[] = [
   'people.performance.cycles',
   'people.leave.balances',
   'people.expenses.mine',
+  'people.attendance.admin.imports',
 ];
 
 describe('People hub tabs', () => {

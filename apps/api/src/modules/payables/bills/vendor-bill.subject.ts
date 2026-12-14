@@ -243,11 +243,13 @@ export class VendorBillSubject implements ApprovalSubject {
       fxDate: bill.fxDate,
       documentDate: bill.invoiceDate,
       dueDate: bill.dueDate,
+      accountingDate: bill.invoiceDate,
     });
-    await this.ledger.recordEvent(tx, scope, actor, {
+    const { created, accountingDate } = await this.ledger.recordEvent(tx, scope, actor, {
       sourceType: 'vendor_bill',
       sourceId: bill.id,
       event: 'vendor_bill_posted',
+      accountingDate: bill.invoiceDate,
       payload: {
         vendorPartyId: bill.vendorId,
         currency: bill.currency,
@@ -261,6 +263,12 @@ export class VendorBillSubject implements ApprovalSubject {
         openItemId: item.id,
       },
     });
+    if (created) {
+      await tx
+        .update(vendorBills)
+        .set({ taxPeriodDate: accountingDate })
+        .where(scoped(scope).where(vendorBills, eq(vendorBills.id, bill.id)));
+    }
   }
 }
 

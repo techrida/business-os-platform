@@ -279,6 +279,7 @@ async function seedInvoice(
           amount: '1130.00',
           amountNpr: '1130.00',
           fxRate: '1',
+          accountingDate: '2026-11-01',
           documentDate: '2026-11-01',
           dueDate: '2026-11-05',
         });

@@ -245,6 +245,7 @@ export const DISCARD_NON_BLOCKING = [
   // Customer-only columns (the FK's generated kind is 'customer').
   'contracts.customer_party_id',
   'customers.id',
+  'delivery_orders.customer_party_id',
   'invoices.customer_party_id',
   'journal_lines.customer_party_id',
   'open_items.customer_party_id',

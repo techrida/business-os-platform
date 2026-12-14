@@ -1,4 +1,5 @@
 import { INVALID_EVIDENCE } from '@/lib/evidence';
+import { periodClosedMessage } from '@/lib/period-closed';
 
 import { failureWith, type ProcFailure } from '../../procurement/orders/_lib/failure-core';
 
@@ -26,6 +27,10 @@ const MOVED: Record<BillOp, string> = {
 };
 
 export function billFailure(err: unknown, op: BillOp): ProcFailure {
+  const closed = periodClosedMessage(err);
+  if (closed !== null) {
+    return { message: closed, reload: false, definite: true, status: 409 };
+  }
   const isSubmission = op === 'convert' || op === 'reject';
   return failureWith(err, {
     notFound: isSubmission

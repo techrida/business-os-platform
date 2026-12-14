@@ -1321,12 +1321,14 @@ describe('available bill items', () => {
         amount: '100.25',
         amountNpr: '100.25',
         fxRate: '1',
+        accountingDate: '2026-11-09',
         documentDate: '2026-11-09',
       });
       await ledger.allocate(tx, scopeA, systemActor('test'), {
         debitItemId: item.id,
         creditItemId: bill.openItemId,
         amount: '100.25',
+        accountingDate: '2026-04-01',
       });
     });
     await exec(
@@ -1397,12 +1399,14 @@ describe('available bill items', () => {
         amount: settled.payable,
         amountNpr: settled.payable,
         fxRate: '1',
+        accountingDate: '2026-11-09',
         documentDate: '2026-11-09',
       });
       await ledger.allocate(tx, scopeA, systemActor('test'), {
         debitItemId: item.id,
         creditItemId: settled.openItemId,
         amount: settled.payable,
+        accountingDate: '2026-04-01',
       });
     });
     as(U.fin2, 'finance');

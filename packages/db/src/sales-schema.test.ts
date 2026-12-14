@@ -50,6 +50,15 @@ const CATALOG_SQL = readFileSync(
   .filter((line) => line.includes('"app"."sales_order_lines"'))
   .join('\n');
 
+/** 0760 (P7 S28): the sales order line key the delivery order lines point at; only that statement belongs here. */
+const DELIVERY_SQL = readFileSync(
+  new URL('../migrations/0760_delivery_orders.sql', import.meta.url),
+  'utf8',
+)
+  .split('\n')
+  .filter((line) => line.includes('ALTER TABLE "app"."sales_order_lines"'))
+  .join('\n');
+
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
 
 interface Shape {
@@ -72,7 +81,7 @@ function sqlEntry(kind: Kind, name: string, definition: string): string {
     return `${name} (${cols(m[1] ?? '')}) -> ${m[2] ?? ''}(${cols(m[3] ?? '')})`;
   }
   if (kind === 'unique') {
-    const m = /^UNIQUE\(([^)]*)\)/.exec(definition);
+    const m = /^UNIQUE\s*\(([^)]*)\)/.exec(definition);
     if (!m) throw new Error(`unparsed unique key ${name}: ${definition}`);
     return `${name} (${cols(m[1] ?? '')})`;
   }
@@ -194,7 +203,8 @@ describe('sales migrations and src/schema/sales.ts', () => {
   const parsed = parseSql(`${SQL_TEXT}
 ${PRECISION_SQL}
 ${BILLING_MODE_SQL}
-${CATALOG_SQL}`);
+${CATALOG_SQL}
+${DELIVERY_SQL}`);
   // 0880 also alters quotation_versions, which belongs to quotations-schema.test.ts.
   parsed.delete('quotation_versions');
 

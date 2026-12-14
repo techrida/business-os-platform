@@ -1179,6 +1179,13 @@
       "breakpoints": true
     },
     {
+      "idx": 420,
+      "version": "7",
+      "when": 1783000001420,
+      "tag": "0420_attendance_devices_imports",
+      "breakpoints": true
+    },
+    {
       "idx": 430,
       "version": "7",
       "when": 1783000001430,
@@ -1246,6 +1253,20 @@
       "version": "7",
       "when": 1783000001537,
       "tag": "0537_vendor_bill_line_account_fk",
+      "breakpoints": true
+    },
+    {
+      "idx": 540,
+      "version": "7",
+      "when": 1783000001540,
+      "tag": "0540_document_tax_period",
+      "breakpoints": true
+    },
+    {
+      "idx": 541,
+      "version": "7",
+      "when": 1783000001541,
+      "tag": "0541_gl_period_reopen_workflow",
       "breakpoints": true
     },
     {
@@ -1379,6 +1400,13 @@
       "version": "7",
       "when": 1783000001755,
       "tag": "0755_procurement_line_items",
+      "breakpoints": true
+    },
+    {
+      "idx": 760,
+      "version": "7",
+      "when": 1783000001760,
+      "tag": "0760_delivery_orders",
       "breakpoints": true
     },
     {

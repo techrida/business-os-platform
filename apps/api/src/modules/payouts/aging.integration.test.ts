@@ -182,6 +182,7 @@ async function bill(
         fxSource: currency === 'NPR' ? null : 'manual',
         fxDate: currency === 'NPR' ? null : date,
         documentDate: date,
+        accountingDate: date,
         dueDate,
       }),
   );
@@ -210,6 +211,7 @@ async function payment(
       fxSource: currency === 'NPR' ? null : 'manual',
       fxDate: date,
       documentDate: date,
+      accountingDate: date,
     });
     if (creditItemId)
       await tx.insert(openItemAllocations).values({

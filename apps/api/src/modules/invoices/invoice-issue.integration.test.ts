@@ -25,11 +25,16 @@ import {
   approvalSteps,
   billingScheduleLines,
   createStaffUser,
+  fiscalPeriods,
+  fiscalYears,
+  glBooks,
   invoices,
+  numberSeries,
   openItems,
   postingEvents,
   users,
 } from '@bos/db';
+import { bsPeriodsOf, bsYearRange } from '@bos/locale';
 import { ConflictException, ForbiddenException, HttpException } from '@nestjs/common';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -987,4 +992,114 @@ it('issues an untyped invoice drafted before supply types existed, keeping it un
   const result = await issueAs(id, (await invoiceRow(id)).version);
   expect(result).toMatchObject({ kind: 'issued', invoiceId: id });
   expect(await invoiceRow(id)).toMatchObject({ status: 'issued', supplyType: null });
+});
+
+describe('closed period (P7 F05)', () => {
+  const ISSUE_DATE = '2026-11-09';
+
+  async function seedPeriods(
+    closedThroughEndDate: string | null,
+    lateDatePolicy: 'refuse' | 'first_open_period',
+  ) {
+    const range = bsYearRange('2083/84');
+    const months = bsPeriodsOf('2083/84');
+    await withTx(db, scopeA, systemActor('f05-c1'), async (tx) => {
+      await tx
+        .insert(glBooks)
+        .values({ ...scopeA, lateDatePolicy })
+        .onConflictDoUpdate({
+          target: [glBooks.tenantId, glBooks.organizationId],
+          set: { lateDatePolicy },
+        });
+      const [year] = await tx
+        .insert(fiscalYears)
+        .values({ ...scopeA, label: '2083/84', startDate: range.start, endDate: range.end })
+        .returning({ id: fiscalYears.id });
+      const closedAt = new Date();
+      await tx.insert(fiscalPeriods).values(
+        months.map((m) => {
+          const closed = closedThroughEndDate !== null && m.start <= closedThroughEndDate;
+          return {
+            ...scopeA,
+            fiscalYearId: year!.id,
+            periodNo: m.periodNo,
+            bsYear: m.bsYear,
+            bsMonth: m.bsMonth,
+            name: m.name,
+            startDate: m.start,
+            endDate: m.end,
+            ...(closed
+              ? {
+                  status: 'hard_closed' as const,
+                  softClosedAt: closedAt,
+                  softClosedBy: U.fin,
+                  hardClosedAt: closedAt,
+                  hardClosedBy: U.fin,
+                }
+              : { status: 'open' as const }),
+          };
+        }),
+      );
+    });
+    return months;
+  }
+
+  async function clearPeriods() {
+    await withTx(db, scopeA, systemActor('f05-c1-clean'), async (tx) => {
+      await tx.delete(fiscalPeriods).where(eq(fiscalPeriods.tenantId, scopeA.tenantId));
+      await tx.delete(fiscalYears).where(eq(fiscalYears.tenantId, scopeA.tenantId));
+    });
+  }
+
+  async function nextSeq(): Promise<number | null> {
+    const [row] = await db
+      .select({ nextValue: numberSeries.nextValue })
+      .from(numberSeries)
+      .where(
+        and(
+          eq(numberSeries.tenantId, scopeA.tenantId),
+          eq(numberSeries.organizationId, scopeA.organizationId),
+          eq(numberSeries.key, 'tax_invoice'),
+          eq(numberSeries.fiscalYear, '2083/84'),
+        ),
+      );
+    return row?.nextValue ?? null;
+  }
+
+  it.each(['refused', 'open', 'moved'] as const)(
+    'issue is refused in a closed month without using a number, and stores the tax period when open or moved (%s)',
+    async (mode) => {
+      try {
+        const id = await draftManual();
+        const version = await forceApproved(id);
+        if (mode === 'refused') {
+          await seedPeriods(ISSUE_DATE, 'refuse');
+          const seqBefore = await nextSeq();
+          const err = await issueAs(id, version).catch((e: unknown) => e);
+          expect(statusOf(err)).toBe(409);
+          expect(responseOf(err)).toMatchObject({ code: 'PERIOD_CLOSED' });
+          expect((await invoiceRow(id)).status).toBe('approved');
+          expect((await invoiceRow(id)).number).toBeNull();
+          expect(await nextSeq()).toBe(seqBefore);
+          return;
+        }
+        const months = await seedPeriods(mode === 'open' ? null : ISSUE_DATE, 'first_open_period');
+        const nextOpen = months.find((m) => m.start > ISSUE_DATE)!;
+        const expectedDate = mode === 'open' ? ISSUE_DATE : nextOpen.start;
+
+        const issued = await issueAs(id, version);
+        expect(issued.kind).toBe('issued');
+        const row = await invoiceRow(id);
+        expect(row.issueDate).toBe(ISSUE_DATE);
+        expect(row.taxPeriodDate).toBe(expectedDate);
+        const [event] = await db
+          .select({ accountingDate: postingEvents.accountingDate })
+          .from(postingEvents)
+          .where(and(eq(postingEvents.tenantId, scopeA.tenantId), eq(postingEvents.sourceId, id)));
+        expect(event?.accountingDate).toBe(expectedDate);
+      } finally {
+        await clearPeriods();
+      }
+    },
+  );
 });
