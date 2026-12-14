@@ -311,3 +311,86 @@ describe('payment batch row rules', () => {
     ).rejects.toMatchObject(CHECK('payout_batches_confirmed_check'));
   });
 });
+
+describe('payment batch guard and privileges', () => {
+  it('D5 draft cannot become confirmed', async () => {
+    const scope = await newScope();
+    const id = await insertBatch(scope);
+    await expect(
+      run(
+        scope,
+        `UPDATE app.payout_batches
+            SET status = 'confirmed', confirmed_by = $2, confirmed_at = now(), version = version + 1
+          WHERE id = $1 RETURNING id`,
+        [id, scope.confirmer],
+      ),
+    ).rejects.toMatchObject(CHECK('payout_batches_status_transition_check'));
+  });
+
+  it('D6 exported can be exported again and the count only goes up', async () => {
+    const scope = await newScope();
+    const id = await insertBatch(scope);
+    await exportBatch(scope, id, 1);
+    await expect(
+      run(
+        scope,
+        `UPDATE app.payout_batches
+            SET status = 'exported', export_count = 2, version = version + 1, updated_at = now()
+          WHERE id = $1 RETURNING id`,
+        [id],
+      ),
+    ).resolves.toEqual({ id });
+    await expect(
+      run(
+        scope,
+        `UPDATE app.payout_batches
+            SET status = 'exported', export_count = 1, version = version + 1, updated_at = now()
+          WHERE id = $1 RETURNING id`,
+        [id],
+      ),
+    ).rejects.toMatchObject(CHECK('payout_batches_frozen_check'));
+  });
+
+  it('D7 the paying account and the salary flag are fixed', async () => {
+    const scope = await newScope();
+    const id = await insertBatch(scope);
+    await expect(
+      run(
+        scope,
+        `UPDATE app.payout_batches SET from_bank_account_id = $2 WHERE id = $1 RETURNING id`,
+        [id, scope.bankAccount2Id],
+      ),
+    ).rejects.toMatchObject(CHECK('payout_batches_frozen_check'));
+    await expect(
+      run(scope, `UPDATE app.payout_batches SET contains_salary = true WHERE id = $1 RETURNING id`, [
+        id,
+      ]),
+    ).rejects.toMatchObject(CHECK('payout_batches_frozen_check'));
+  });
+
+  it('D8 a confirmed batch keeps its content', async () => {
+    const scope = await newScope();
+    const id = await insertBatch(scope);
+    await exportBatch(scope, id);
+    await run(
+      scope,
+      `UPDATE app.payout_batches
+          SET status = 'confirmed', confirmed_by = $2, confirmed_at = now(), version = version + 1, updated_at = now()
+        WHERE id = $1 RETURNING id`,
+      [id, scope.confirmer],
+    );
+    await expect(
+      run(scope, `UPDATE app.payout_batches SET total_amount = 500.00 WHERE id = $1 RETURNING id`, [
+        id,
+      ]),
+    ).rejects.toMatchObject(CHECK('payout_batches_frozen_check'));
+  });
+
+  it('D9 bos_app cannot delete a batch', async () => {
+    const scope = await newScope();
+    const id = await insertBatch(scope);
+    await expect(
+      run(scope, 'DELETE FROM app.payout_batches WHERE id = $1 RETURNING id', [id]),
+    ).rejects.toMatchObject({ code: '42501' });
+  });
+});
