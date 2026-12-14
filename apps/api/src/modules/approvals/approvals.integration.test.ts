@@ -49,6 +49,7 @@ import { ACT_TX_TRIES, ApprovalsService, type SubmitInput } from './requests.ser
 import { ApprovalsSlaService } from './sla.processor';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { FakeSignOutMarks } from '../../platform/users/users.fakes';
+import { lockAccessRevision } from '../access-settings/access-revision';
 
 const WORKSPACE_URL = 'http://workspace.test';
 // The ids come from the @bos/db fixtures in beforeAll (they pick their own uuids).
@@ -1316,6 +1317,35 @@ describe('admin: the small-team rule for publishing a workflow (F1-Q11 a)', () =
     await expect(
       bare.publish('small_team', 1, SKIP_LIVE_PUBLISHER_CHECK, { reason: 'Nobody else' }),
     ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('a sole Founder\'s publish waits for a first sign-in that holds the access lock, then sees the new publisher', async () => {
+    const { s, rest: [mgmt], routes, draft } = await smallTeam(['founder'], ['management']);
+    await withTx(db, s, systemActor('test-seed'), (tx) =>
+      tx.execute(
+        sql`UPDATE app.users SET status = 'invited' WHERE tenant_id = ${s.tenantId}::uuid AND id = ${mgmt}::uuid`,
+      ),
+    );
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const signIn = withTx(db, s, systemActor('test'), async (tx) => {
+      await lockAccessRevision(tx, s.tenantId);
+      await tx.execute(
+        sql`UPDATE app.users SET status = 'active' WHERE tenant_id = ${s.tenantId}::uuid AND id = ${mgmt}::uuid`,
+      );
+      await gate;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    let settled = false;
+    const publishing = routes
+      .publish('small_team', 1, { reason: 'Nobody else yet' })
+      .finally(() => (settled = true));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(settled).toBe(false);
+    release();
+    await signIn;
+    await expect(publishing).rejects.toMatchObject({ status: 403 });
+    expect((await draft())?.versions[0]?.status).toBe('draft');
   });
 });
 
