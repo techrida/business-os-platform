@@ -21,6 +21,7 @@ const RETENTION_NOTE =
 interface VersionedDraft<T> {
   value: T;
   expectedVersion: number | null;
+  revision: number;
 }
 
 interface TrackedActionState {
@@ -33,7 +34,7 @@ interface TrackedActionState {
 /**
  * Pairs a controlled card draft with the setting version it was loaded against so unrelated prop
  * refreshes and failed retries never submit an old draft with a newer version, while a successful
- * save adopts the revalidated value and version for later edits.
+ * save adopts the revalidated value and version for later edits without overwriting newer drafts.
  */
 function useVersionedForm<T>(
   value: T,
@@ -43,16 +44,19 @@ function useVersionedForm<T>(
   const [draft, setDraft] = useState<VersionedDraft<T>>(() => ({
     value,
     expectedVersion: version,
+    revision: 0,
   }));
   const [lastSyncedOkSeq, setLastSyncedOkSeq] = useState(0);
-  const revision = useRef(0);
+  // Keyed by FormData so queued submissions record the draft revision at submit time, not when
+  // React drains the useActionState queue after earlier in-flight saves settle.
+  const submittedRevisions = useRef(new WeakMap<FormData, number>());
 
-  const [tracked, formAction, pending] = useActionState(
+  const [tracked, dispatchAction, pending] = useActionState(
     async (previous: TrackedActionState, formData: FormData): Promise<TrackedActionState> => {
       const rawVersion = formData.get('expectedVersion');
       const submittedVersion =
         typeof rawVersion === 'string' && rawVersion !== '' ? Number(rawVersion) : null;
-      const submittedRevision = revision.current;
+      const submittedRevision = submittedRevisions.current.get(formData) ?? -1;
       const next = await action(previous.state, formData);
       return next.status === 'ok'
         ? {
@@ -61,7 +65,12 @@ function useVersionedForm<T>(
             okSeq: previous.okSeq + 1,
             submittedRevision,
           }
-        : { state: next, savedVersion: undefined, okSeq: previous.okSeq, submittedRevision };
+        : {
+            state: next,
+            savedVersion: previous.savedVersion,
+            okSeq: previous.okSeq,
+            submittedRevision: previous.submittedRevision,
+          };
     },
     { state: IDLE, savedVersion: undefined, okSeq: 0, submittedRevision: 0 },
   );
@@ -69,17 +78,23 @@ function useVersionedForm<T>(
   if (tracked.okSeq > lastSyncedOkSeq && version === tracked.savedVersion) {
     setLastSyncedOkSeq(tracked.okSeq);
     setDraft((prev) => ({
-      value: revision.current === tracked.submittedRevision ? value : prev.value,
+      value: prev.revision === tracked.submittedRevision ? value : prev.value,
       expectedVersion: version,
+      revision: prev.revision,
     }));
   }
 
   const updateDraft = (updater: (prev: T) => T) => {
-    revision.current += 1;
     setDraft((prev) => ({
       value: updater(prev.value),
       expectedVersion: prev.expectedVersion,
+      revision: prev.revision + 1,
     }));
+  };
+
+  const formAction = (formData: FormData) => {
+    submittedRevisions.current.set(formData, draft.revision);
+    dispatchAction(formData);
   };
 
   return {

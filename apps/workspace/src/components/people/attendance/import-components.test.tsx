@@ -562,6 +562,73 @@ describe('CheckinPolicyCard', () => {
     expect(new FormData(form).get('expectedVersion')).toBe('3');
     expect(checkboxes()[0]?.getAttribute('aria-checked')).toBe('false');
   });
+
+  it('keeps newer checkbox edits when a queued save resolves after an earlier failed save', async () => {
+    let resolveFirst!: (value: { status: 'error'; message: string }) => void;
+    let resolveSecond!: (value: { status: 'ok'; message: string }) => void;
+    const saveMock = vi.mocked(saveCheckinPolicyAction);
+    saveMock.mockReset();
+    saveMock
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSecond = resolve;
+          }),
+      );
+
+    const view = await mountRefreshable(CheckinPolicyCard, {
+      value: { photoRequired: true, locationRequired: true },
+      version: 1,
+    });
+    mounted = view;
+
+    const checkboxes = () => view.container.querySelectorAll('[role="checkbox"]');
+    const form = view.container.querySelector('form');
+    if (form === null) throw new Error('Missing policy form');
+
+    // Submit first save (photo=false, location=true), leaving it in flight.
+    await click(checkboxes()[0] ?? null);
+    await act(async () => {
+      form.requestSubmit();
+      await Promise.resolve();
+    });
+
+    // While first save is in flight, toggle location and queue a second save, then toggle photo back on.
+    await click(checkboxes()[1] ?? null);
+    await act(async () => {
+      form.requestSubmit();
+      await Promise.resolve();
+    });
+    await click(checkboxes()[0] ?? null);
+
+    expect(checkboxes()[0]?.getAttribute('aria-checked')).toBe('true');
+    expect(checkboxes()[1]?.getAttribute('aria-checked')).toBe('false');
+
+    await act(async () => {
+      resolveFirst({ status: 'error', message: 'Temporary error.' });
+      await Promise.resolve();
+    });
+    await act(async () => {
+      resolveSecond({ status: 'ok', message: 'Check-in rules saved.' });
+      await Promise.resolve();
+    });
+
+    // Revalidation brings back the second save's server state (false, false, v2).
+    await view.rerender({
+      value: { photoRequired: false, locationRequired: false },
+      version: 2,
+    });
+
+    expect(checkboxes()[0]?.getAttribute('aria-checked')).toBe('true');
+    expect(checkboxes()[1]?.getAttribute('aria-checked')).toBe('false');
+    expect(new FormData(form).get('expectedVersion')).toBe('2');
+  });
 });
 
 describe('ConsentTextCard', () => {
@@ -704,5 +771,174 @@ describe('ConsentTextCard', () => {
     expect(saveMock).toHaveBeenCalledTimes(2);
     expect(saveMock.mock.calls[1]?.[1]?.get('text')).toBe('A saved at v2');
     expect(saveMock.mock.calls[1]?.[1]?.get('expectedVersion')).toBe('1');
+  });
+
+  it('keeps a newer local draft edited while an earlier save is in flight and another save is queued', async () => {
+    let resolveFirst!: (value: { status: 'error'; message: string }) => void;
+    let resolveSecond!: (value: { status: 'ok'; message: string }) => void;
+    const saveMock = vi.mocked(saveConsentTextAction);
+    saveMock.mockReset();
+    saveMock
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSecond = resolve;
+          }),
+      );
+
+    const view = await mountRefreshable(ConsentTextCard, {
+      value: 'Initial v1',
+      version: 1,
+    });
+    mounted = view;
+
+    const textarea = view.container.querySelector('textarea[name="text"]') as HTMLTextAreaElement;
+    const form = view.container.querySelector('form');
+    if (form === null) throw new Error('Missing consent form');
+
+    // Submit first save and leave it in flight.
+    await fillTextarea(textarea, 'First attempt');
+    await act(async () => {
+      form.requestSubmit();
+      await Promise.resolve();
+    });
+
+    // While first save is in flight, queue a second save, then keep editing locally.
+    await fillTextarea(textarea, 'Queued save');
+    await act(async () => {
+      form.requestSubmit();
+      await Promise.resolve();
+    });
+    await fillTextarea(textarea, 'Newer unsaved draft');
+
+    await act(async () => {
+      resolveFirst({ status: 'error', message: 'Temporary failure.' });
+      await Promise.resolve();
+    });
+    await act(async () => {
+      resolveSecond({ status: 'ok', message: 'Consent text saved.' });
+      await Promise.resolve();
+    });
+
+    // Revalidation brings back the second save's server value at v2; the newer draft must stay intact.
+    await view.rerender({ value: 'Queued save', version: 2 });
+
+    expect(textarea.value).toBe('Newer unsaved draft');
+    expect(new FormData(form).get('expectedVersion')).toBe('2');
+
+    // Next save submits the newer draft against v2.
+    saveMock.mockResolvedValueOnce({ status: 'ok', message: 'Consent text saved.' });
+    await submit(view.container);
+    expect(saveMock).toHaveBeenCalledTimes(3);
+    expect(saveMock.mock.calls[2]?.[1]?.get('text')).toBe('Newer unsaved draft');
+    expect(saveMock.mock.calls[2]?.[1]?.get('expectedVersion')).toBe('2');
+  });
+
+  it('keeps saved-version tracking when an earlier save succeeds and a queued save fails stale', async () => {
+    let resolveFirst!: (value: { status: 'ok'; message: string }) => void;
+    let resolveSecond!: (value: { status: 'error'; message: string }) => void;
+    const saveMock = vi.mocked(saveConsentTextAction);
+    saveMock.mockReset();
+    saveMock
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSecond = resolve;
+          }),
+      );
+
+    const view = await mountRefreshable(ConsentTextCard, {
+      value: 'Initial v1',
+      version: 1,
+    });
+    mounted = view;
+
+    const textarea = view.container.querySelector('textarea[name="text"]') as HTMLTextAreaElement;
+    const form = view.container.querySelector('form');
+    if (form === null) throw new Error('Missing consent form');
+
+    await fillTextarea(textarea, 'First save');
+    await act(async () => {
+      form.requestSubmit();
+      await Promise.resolve();
+    });
+
+    await fillTextarea(textarea, 'Second draft');
+    await act(async () => {
+      form.requestSubmit();
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      resolveFirst({ status: 'ok', message: 'Consent text saved.' });
+      await Promise.resolve();
+    });
+    await act(async () => {
+      resolveSecond({
+        status: 'error',
+        message: 'This was changed by someone else. Reload to see the latest.',
+      });
+      await Promise.resolve();
+    });
+
+    // Revalidation from the first save delivers v2; Second draft stays and adopts v2.
+    await view.rerender({ value: 'First save', version: 2 });
+
+    expect(textarea.value).toBe('Second draft');
+    expect(new FormData(form).get('expectedVersion')).toBe('2');
+  });
+
+  it('keeps an in-flight local edit and still refuses rebasing when another admin saves first', async () => {
+    let resolveSave!: (value: { status: 'ok'; message: string }) => void;
+    const saveMock = vi.mocked(saveConsentTextAction);
+    saveMock.mockReset();
+    saveMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+
+    const view = await mountRefreshable(ConsentTextCard, {
+      value: 'Initial v1',
+      version: 1,
+    });
+    mounted = view;
+
+    const textarea = view.container.querySelector('textarea[name="text"]') as HTMLTextAreaElement;
+    const form = view.container.querySelector('form');
+    if (form === null) throw new Error('Missing consent form');
+
+    await fillTextarea(textarea, 'A saved v2');
+    await act(async () => {
+      form.requestSubmit();
+      await Promise.resolve();
+    });
+
+    // Edit while the save is still in flight.
+    await fillTextarea(textarea, 'Newer local edit');
+
+    await act(async () => {
+      resolveSave({ status: 'ok', message: 'Consent text saved.' });
+      await Promise.resolve();
+    });
+
+    // Another admin wrote v3 before A received v2 props.
+    await view.rerender({ value: 'B saved v3', version: 3 });
+
+    expect(textarea.value).toBe('Newer local edit');
+    expect(new FormData(form).get('expectedVersion')).toBe('1');
   });
 });
