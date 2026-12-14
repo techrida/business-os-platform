@@ -10,6 +10,7 @@ import { Alert } from '@/components/ui/alert';
 import { LinkButton } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
+import { listPoDeliveryNotices } from '@/lib/api-delivery-notices';
 import { getPoProgress, type PoProgress } from '@/lib/api-purchase-orders';
 import { requireStaffSession } from '@/lib/bff';
 import { getPermissionCheck } from '@/lib/live-permissions';
@@ -44,10 +45,12 @@ function Shell({ po, number, children }: { po: string; number?: string; children
 export default async function NewReceiptPage({
   searchParams,
 }: {
-  searchParams: Promise<{ po?: string | string[] }>;
+  searchParams: Promise<{ po?: string | string[]; notice?: string | string[] }>;
 }) {
   const params = await searchParams;
   const po = typeof params.po === 'string' ? params.po.trim() : '';
+  const noticeId =
+    typeof params.notice === 'string' && isGuid(params.notice.trim()) ? params.notice.trim() : null;
   // A receipt belongs to one purchase order: without a valid ID, go and choose one.
   if (!isGuid(po)) redirect('/procurement/receipts');
 
@@ -125,6 +128,9 @@ export default async function NewReceiptPage({
     description: l.description,
     uom: l.uom,
     requiresSerials: l.requiresSerials,
+    stockItem: l.stockItem ?? false,
+    tracking: l.itemTracking ?? null,
+    itemCode: l.itemCode ?? null,
     ordered: qtyText(l.orderedQuantity),
     received: qtyText(l.receivedQuantity),
     pending: qtyText(l.pendingQuantity),
@@ -132,9 +138,36 @@ export default async function NewReceiptPage({
     hasRoom: lineCap(l) > 0n,
   }));
 
+  let foundNotice:
+    | { id: string; vendorReference: string; quantities: Readonly<Record<string, string>> }
+    | undefined;
+  if (noticeId !== null) {
+    let notices: Awaited<ReturnType<typeof listPoDeliveryNotices>>;
+    try {
+      notices = await listPoDeliveryNotices(session, po);
+    } catch {
+      notices = [];
+    }
+    const found = notices.find((notice) => notice.id === noticeId && notice.status === 'submitted');
+    if (found !== undefined) {
+      foundNotice = {
+        id: found.id,
+        vendorReference: found.vendorReference,
+        quantities: Object.fromEntries(
+          found.lines.map((line) => [line.poLineId, qtyText(line.quantity)]),
+        ),
+      };
+    }
+  }
+
   return (
     <Page className={layout.formPage}>
       <Breadcrumb items={[{ label: 'Receipts', href: back }, { label: 'New receipt' }]} />
+      {noticeId !== null && foundNotice === undefined ? (
+        <Alert tone="info" role="status">
+          That delivery notice is no longer open, so this receipt is not linked to it.
+        </Alert>
+      ) : null}
       <ReceiptForm
         purchaseOrderId={po}
         number={progress.number}
@@ -143,8 +176,9 @@ export default async function NewReceiptPage({
         today={kathmanduToday()}
         kinds={[firstKind, ...otherKinds]}
         lines={lines}
+        {...(foundNotice === undefined ? {} : { notice: foundNotice })}
         cancelHref={back}
-        reloadHref={`/procurement/receipts/new?po=${po}`}
+        reloadHref={`/procurement/receipts/new?po=${po}${noticeId === null ? '' : `&notice=${encodeURIComponent(noticeId)}`}`}
       />
     </Page>
   );

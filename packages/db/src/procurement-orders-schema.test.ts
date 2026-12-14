@@ -38,7 +38,9 @@ const SQL_TEXT =
   readFileSync(new URL('../migrations/0590_fixed_assets.sql', import.meta.url), 'utf8')
     .split('\n')
     .filter((line) => line.startsWith('ALTER TABLE "app"."receipt_serials"'))
-    .join('\n');
+    .join('\n') +
+  '\n' +
+  readFileSync(new URL('../migrations/0785_receipt_stock_columns.sql', import.meta.url), 'utf8');
 
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
 

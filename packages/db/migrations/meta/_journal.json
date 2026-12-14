@@ -1200,6 +1200,13 @@
       "breakpoints": true
     },
     {
+      "idx": 425,
+      "version": "7",
+      "when": 1783000001425,
+      "tag": "0425_attendance_checkins",
+      "breakpoints": true
+    },
+    {
       "idx": 430,
       "version": "7",
       "when": 1783000001430,
@@ -1449,6 +1456,20 @@
       "version": "7",
       "when": 1783000001760,
       "tag": "0760_delivery_orders",
+      "breakpoints": true
+    },
+    {
+      "idx": 785,
+      "version": "7",
+      "when": 1783000001785,
+      "tag": "0785_receipt_stock_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 786,
+      "version": "7",
+      "when": 1783000001786,
+      "tag": "0786_receipt_line_batches",
       "breakpoints": true
     },
     {

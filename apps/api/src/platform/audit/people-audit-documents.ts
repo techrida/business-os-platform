@@ -11,11 +11,14 @@
 //   away by the current owner.
 // - `employee_document` files (and their version filenames) need `employee.document.restricted.read` at `all` on
 //   the employee's real resource. Read or write grants, `own` and team reach never substitute.
+// - `attendance_checkin` files (and their version filenames) need `attendance.location.read` at `all`, and the
+//   check-in must point back to that exact document. Own and team reach never substitute.
 // - A known non-People owner stays visible as before, but only once its scoped kernel row or version-to-document
 //   link resolves. An unknown owner type, a recognized People owner type without a rule here, or any malformed,
 //   missing or foreign link fails closed.
 import type { AuditEventDto, Permission } from '@bos/contracts';
 import {
+  attendanceCheckins,
   documents,
   documentVersions,
   employeeDocuments,
@@ -51,6 +54,8 @@ const OWNER_TYPE = /^[a-z][a-z0-9_]{0,63}$/;
 
 const EMPLOYEE_DOCUMENT_OWNER_TYPE = 'employee_document';
 const RESTRICTED_READ: Permission = 'employee.document.restricted.read';
+const ATTENDANCE_CHECKIN_OWNER_TYPE = 'attendance_checkin';
+const CHECKIN_LOCATION_READ: Permission = 'attendance.location.read';
 
 /**
  * Kernel document owner types owned by no People-lane record. Their events keep the audit trail's existing rule
@@ -89,9 +94,9 @@ const KNOWN_NON_PEOPLE_OWNER_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Kernel document owner types that belong to a People-lane record, other than `employee_document`, for which this
- * unit has no agreed visibility rule. They are recognized, so they are never treated as an unrelated owner and are
- * denied (classification gap reported back; a later unit supplies the rule).
+ * Kernel document owner types that belong to a People-lane record and have no visibility rule here. They are
+ * recognized, so they are never treated as an unrelated owner and are denied (classification gap reported back;
+ * a later unit supplies the rule).
  */
 interface OwnerIdentity {
   ownerType: string;
@@ -130,6 +135,13 @@ interface ExpenseClaimRow {
   userId: string | null;
 }
 
+interface AttendanceCheckinRow {
+  id: string;
+  tenantId: string;
+  organizationId: string;
+  photoDocumentId: string | null;
+}
+
 interface LeaveRequestOwnerRow {
   id: string;
   tenantId: string;
@@ -145,6 +157,7 @@ interface VisibilityContext {
   employeeDocuments: ReadonlyMap<string, EmployeeDocumentRow>;
   employees: ReadonlyMap<string, EmployeeRow>;
   expenseClaims: ReadonlyMap<string, ExpenseClaimRow>;
+  attendanceCheckins: ReadonlyMap<string, AttendanceCheckinRow>;
   leaveRequests: ReadonlyMap<string, LeaveRequestOwnerRow>;
 }
 
@@ -303,6 +316,19 @@ function ownerVisible(
       ownerUserId: claim.userId ?? null,
     }).allowed;
   }
+  if (owner.ownerType === ATTENDANCE_CHECKIN_OWNER_TYPE) {
+    const checkin = context.attendanceCheckins.get(owner.ownerId);
+    if (
+      checkin === undefined ||
+      checkin.tenantId !== context.scope.tenantId ||
+      checkin.organizationId !== context.scope.organizationId ||
+      checkin.photoDocumentId?.toLowerCase() !== kernelDocumentId.toLowerCase()
+    ) {
+      return false;
+    }
+    const decision = can(context.principal, CHECKIN_LOCATION_READ);
+    return decision.allowed && decision.scope === 'all';
+  }
   if (owner.ownerType === 'leave_request') {
     const request = context.leaveRequests.get(owner.ownerId);
     if (request === undefined) return false;
@@ -437,8 +463,8 @@ export function documentAuditEventVisible(
 
 /**
  * Resolves every candidate event's document/version/owner link in the caller's transaction and returns one entry
- * per candidate id. Queries are bounded: at most one per table (`documents`, `document_versions`,
- * `employee_documents`, `employees`) with the page's ids, and none when the principal cannot read this scope.
+ * per candidate id. Queries are bounded to one per linked table using the page's ids, and none when the principal
+ * cannot read this scope.
  */
 export async function loadDocumentAuditVisibility(
   tx: DbTransaction,
@@ -456,6 +482,7 @@ export async function loadDocumentAuditVisibility(
   const versionIds = new Set<string>();
   const employeeOwnerIds = new Set<string>();
   const expenseOwnerIds = new Set<string>();
+  const attendanceOwnerIds = new Set<string>();
   const leaveRequestOwnerIds = new Set<string>();
   for (const event of candidates) {
     if (!eventInScope(event, scope) || !UUID.test(event.entityId)) continue;
@@ -467,6 +494,7 @@ export async function loadDocumentAuditVisibility(
     for (const owner of nameableOwners(event)) {
       if (owner.ownerType === EMPLOYEE_DOCUMENT_OWNER_TYPE) employeeOwnerIds.add(owner.ownerId);
       if (owner.ownerType === 'expense_claim') expenseOwnerIds.add(owner.ownerId);
+      if (owner.ownerType === ATTENDANCE_CHECKIN_OWNER_TYPE) attendanceOwnerIds.add(owner.ownerId);
       if (owner.ownerType === 'leave_request') leaveRequestOwnerIds.add(owner.ownerId);
     }
   }
@@ -495,6 +523,9 @@ export async function loadDocumentAuditVisibility(
     }
     if (document.ownerType === 'expense_claim' && UUID.test(document.ownerId)) {
       expenseOwnerIds.add(document.ownerId);
+    }
+    if (document.ownerType === ATTENDANCE_CHECKIN_OWNER_TYPE && UUID.test(document.ownerId)) {
+      attendanceOwnerIds.add(document.ownerId);
     }
     if (document.ownerType === 'leave_request' && UUID.test(document.ownerId)) {
       leaveRequestOwnerIds.add(document.ownerId);
@@ -556,6 +587,24 @@ export async function loadDocumentAuditVisibility(
             scoped(scope).where(expenseClaims, inArray(expenseClaims.id, [...expenseOwnerIds])),
           );
 
+  const attendanceCheckinRows: AttendanceCheckinRow[] =
+    attendanceOwnerIds.size === 0
+      ? []
+      : await tx
+          .select({
+            id: attendanceCheckins.id,
+            tenantId: attendanceCheckins.tenantId,
+            organizationId: attendanceCheckins.organizationId,
+            photoDocumentId: attendanceCheckins.photoDocumentId,
+          })
+          .from(attendanceCheckins)
+          .where(
+            scoped(scope).where(
+              attendanceCheckins,
+              inArray(attendanceCheckins.id, [...attendanceOwnerIds]),
+            ),
+          );
+
   const leaveRequestRows: LeaveRequestOwnerRow[] =
     leaveRequestOwnerIds.size === 0
       ? []
@@ -592,6 +641,9 @@ export async function loadDocumentAuditVisibility(
     ),
     employees: new Map<string, EmployeeRow>(employeeRows.map((row) => [row.id, row])),
     expenseClaims: new Map<string, ExpenseClaimRow>(expenseRows.map((row) => [row.id, row])),
+    attendanceCheckins: new Map<string, AttendanceCheckinRow>(
+      attendanceCheckinRows.map((row) => [row.id, row]),
+    ),
     leaveRequests: new Map<string, LeaveRequestOwnerRow>(
       leaveRequestRows.map((row) => [row.id, row]),
     ),

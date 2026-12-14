@@ -6,13 +6,20 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CreateReceiptBodySchema,
+  commonWarranty,
   derivePoStatus,
   progressRowsOf,
+  receiptLineValue,
   receiptCan,
   repeatedSerialAcrossLines,
   reversalLinesOf,
   serialViolation,
+  stockFieldViolation,
+  toReceiptDto,
   validateDraftLines,
+  type ReceiptItemFacts,
+  type ReceiptLineRow,
+  type ReceiptRow,
   type PoLineFacts,
 } from './receipt.rules';
 
@@ -27,6 +34,7 @@ const poLine = (n: number, over: Partial<PoLineFacts> = {}): PoLineFacts => ({
   orderedQuantity: '5.0000',
   cancelledQuantity: '0.0000',
   requiresSerials: false,
+  itemId: null,
   ...over,
 });
 
@@ -300,5 +308,246 @@ describe('receiptCan', () => {
     expect(receiptCan(true, { ...confirmed, reversesReceiptId: 'r-1' }, 'issued').reverse).toBe(
       false,
     );
+  });
+});
+
+describe('receipt stock fields', () => {
+  const warehouseId = id(30);
+  const locationId = id(31);
+  const itemId = id(32);
+  const itemFacts = (tracking: ReceiptItemFacts['tracking']): ReceiptItemFacts => ({
+    code: 'CABLE',
+    itemType: 'stock',
+    tracking,
+    categoryId: id(33),
+  });
+
+  it('values a line at unit price x quantity x PO rate, half-up', () => {
+    expect(receiptLineValue('100.05', '3', '1')).toEqual({
+      amount: '300.15',
+      valueNpr: '300.15',
+    });
+    expect(receiptLineValue('10.00', '1.5', '133.255')).toEqual({
+      amount: '15.00',
+      valueNpr: '1998.83',
+    });
+  });
+
+  it('asks for a warehouse and a location on stock lines only', () => {
+    const cable = poLine(1, { itemId });
+    const items = new Map([[itemId, itemFacts('none')]]);
+    expect(
+      stockFieldViolation([line(1, '1', { locationId })], facts(cable), items, undefined),
+    ).toEqual({
+      status: 400,
+      code: 'bad_request',
+      message: 'Choose the warehouse the stock goes into',
+    });
+    expect(stockFieldViolation([line(1, '1')], facts(cable), items, warehouseId)).toEqual({
+      status: 400,
+      code: 'bad_request',
+      message: 'PO line 1: choose where this stock goes',
+    });
+    expect(
+      stockFieldViolation([line(1, '1', { locationId })], facts(poLine(1)), new Map(), undefined),
+    ).toEqual({
+      status: 400,
+      code: 'bad_request',
+      message: 'PO line 1 is not a stock item, so it takes no location or batches',
+    });
+    expect(
+      stockFieldViolation(
+        [line(1, '1')],
+        facts(poLine(1, { itemId })),
+        new Map([[itemId, { ...itemFacts('none'), itemType: 'service' }]]),
+        warehouseId,
+      ),
+    ).toEqual({
+      status: 400,
+      code: 'bad_request',
+      message: 'This receipt has no stock line, so it takes no warehouse',
+    });
+  });
+
+  it('asks batch lines for batches that add up', () => {
+    const batchItem = new Map([[itemId, itemFacts('batch')]]);
+    const batchPoLine = facts(poLine(1, { itemId }));
+    const baseLine = { poLineId: id(1), quantity: '3', locationId };
+    expect(stockFieldViolation([baseLine], batchPoLine, batchItem, warehouseId)).toMatchObject({
+      status: 422,
+      code: 'batch_required',
+      message: 'PO line 1 needs one or more batches that add up to its quantity',
+    });
+    expect(
+      stockFieldViolation(
+        [
+          {
+            ...baseLine,
+            batches: [
+              { batchNo: 'B-1', quantity: '1' },
+              { batchNo: 'B-2', quantity: '1' },
+            ],
+          },
+        ],
+        batchPoLine,
+        batchItem,
+        warehouseId,
+      )?.message,
+    ).toBe('PO line 1: the batches add up to 2, but 3 was received');
+    expect(
+      stockFieldViolation(
+        [
+          {
+            ...baseLine,
+            batches: [
+              { batchNo: 'B-1', quantity: '1' },
+              { batchNo: ' B-1 ', quantity: '2' },
+            ],
+          },
+        ],
+        batchPoLine,
+        batchItem,
+        warehouseId,
+      )?.message,
+    ).toBe('PO line 1: batch B-1 is entered twice');
+    expect(
+      stockFieldViolation(
+        [{ ...baseLine, batches: [{ batchNo: 'B-1', quantity: '3' }] }],
+        batchPoLine,
+        new Map([[itemId, itemFacts('none')]]),
+        warehouseId,
+      )?.message,
+    ).toBe('PO line 1 does not track batches');
+    expect(
+      stockFieldViolation(
+        [{ ...baseLine, batches: [{ batchNo: 'B-1', quantity: '3' }] }],
+        batchPoLine,
+        batchItem,
+        warehouseId,
+      ),
+    ).toBeNull();
+  });
+
+  it('needs one warranty date per serial line', () => {
+    expect(commonWarranty([{}, { warrantyUntil: null }])).toBeNull();
+    expect(commonWarranty([{ warrantyUntil: '2027-01-01' }, { warrantyUntil: '2027-01-01' }])).toBe(
+      '2027-01-01',
+    );
+    expect(
+      commonWarranty([{ warrantyUntil: '2027-01-01' }, { warrantyUntil: '2028-01-01' }]),
+    ).toBeUndefined();
+    expect(
+      stockFieldViolation(
+        [
+          {
+            poLineId: id(1),
+            quantity: '2',
+            locationId,
+            serials: [
+              { serialNo: 'A', warrantyUntil: '2027-01-01' },
+              { serialNo: 'B', warrantyUntil: '2028-01-01' },
+            ],
+          },
+        ],
+        facts(poLine(1, { itemId })),
+        new Map([[itemId, itemFacts('serial')]]),
+        warehouseId,
+      ),
+    ).toMatchObject({ status: 422, code: 'serials_required' });
+  });
+
+  it('adds item facts to progress rows and stock fields to the DTO', () => {
+    const progressLine = poLine(1, { itemId });
+    const item = { ...itemFacts('batch'), code: 'PASTE' };
+    const withItem = progressRowsOf([progressLine], new Map(), new Map([[itemId, item]]))[0];
+    expect(withItem).toMatchObject({
+      itemId,
+      itemCode: 'PASTE',
+      itemTracking: 'batch',
+      stockItem: true,
+    });
+    const withoutItem = progressRowsOf([progressLine], new Map())[0];
+    expect(withoutItem).toMatchObject({ stockItem: false, itemTracking: null });
+
+    const rowId = id(40);
+    const receiptLineId = id(41);
+    const receiptRow = {
+      id: rowId,
+      number: 'GRN-1',
+      purchaseOrderId: id(42),
+      kind: 'goods',
+      receivedAt: '2026-12-14',
+      location: null,
+      warehouseId,
+      status: 'confirmed',
+      createdBy: id(43),
+      confirmedBy: id(43),
+      confirmedAt: new Date('2026-12-14T00:00:00.000Z'),
+      reversesReceiptId: null,
+      reversalReason: null,
+      version: 1,
+      createdAt: new Date('2026-12-14T00:00:00.000Z'),
+      updatedAt: new Date('2026-12-14T00:00:00.000Z'),
+    } as ReceiptRow;
+    const receiptLine = {
+      id: receiptLineId,
+      tenantId: id(44),
+      organizationId: id(45),
+      receiptId: rowId,
+      purchaseOrderId: receiptRow.purchaseOrderId,
+      poLineId: id(1),
+      lineNo: 1,
+      quantity: '2.0000',
+      reversesReceiptLineId: null,
+      inspection: null,
+      discrepancyNote: null,
+      overReceiptExceptionId: null,
+      locationId,
+      stockValueNpr: '20.00',
+      stockPosted: true,
+      createdAt: new Date('2026-12-14T00:00:00.000Z'),
+      updatedAt: new Date('2026-12-14T00:00:00.000Z'),
+    } as ReceiptLineRow;
+    const dto = toReceiptDto(receiptRow, [receiptLine], [], {
+      itemIdByPoLine: new Map([[id(1), itemId]]),
+      warehouseCodes: new Map([[warehouseId, 'W1']]),
+      locationCodes: new Map([[locationId, 'MAIN']]),
+      noticeByReceipt: new Map([[rowId, id(46)]]),
+      batches: [
+        {
+          id: id(51),
+          tenantId: id(44),
+          organizationId: id(45),
+          receiptLineId,
+          batchNo: 'B-2',
+          quantity: '1.0000',
+          expiryOn: null,
+          createdAt: new Date('2026-12-14T00:00:00.000Z'),
+        },
+        {
+          id: id(50),
+          tenantId: id(44),
+          organizationId: id(45),
+          receiptLineId,
+          batchNo: 'B-1',
+          quantity: '1.0000',
+          expiryOn: '2027-06-30',
+          createdAt: new Date('2026-12-14T00:00:00.000Z'),
+        },
+      ],
+    });
+    expect(dto).toMatchObject({ warehouseCode: 'W1', deliveryNoticeId: id(46) });
+    expect(dto.lines[0]).toMatchObject({
+      itemId,
+      locationCode: 'MAIN',
+      stockPosted: true,
+      batches: [
+        { batchNo: 'B-1', quantity: '1.0000', expiryOn: '2027-06-30' },
+        { batchNo: 'B-2', quantity: '1.0000', expiryOn: null },
+      ],
+    });
+    const legacy = toReceiptDto(receiptRow, [receiptLine], []);
+    expect(legacy).toMatchObject({ warehouseCode: null, deliveryNoticeId: null });
+    expect(legacy.lines[0]).toMatchObject({ locationCode: null, batches: [] });
   });
 });
