@@ -190,6 +190,15 @@ const routesOf = (builder: CrossTenantBuilder): SweepRoute[] =>
         (x.method < y.method ? -1 : x.method > y.method ? 1 : 0),
     );
 
+const bodyOf = (
+  builder: CrossTenantBuilder,
+  route: SweepRoute,
+  params: Readonly<Record<string, string>>,
+): unknown => {
+  const key = routeKey(route);
+  return builder.body?.(key, params) ?? builder.bodies?.[key] ?? {};
+};
+
 beforeAll(async () => {
   const e2e = inject('e2e');
   const owner = new URL(e2e.databaseUrl);
@@ -236,7 +245,7 @@ beforeAll(async () => {
     return found;
   };
 
-  ctx = { ownerPool, tenantA: a, tenantB: b, userA };
+  ctx = { ownerPool, tenantA: a, tenantB: b, userA, userB };
 
   // DiscoveryService lives in DiscoveryModule, which AppModule does not import: wrap it.
   t = await startApp({
@@ -388,7 +397,7 @@ describe('cross-tenant suite', () => {
       paramsOf.set(builder, params);
       for (const route of routesOf(builder)) {
         const path = fillTemplate(route.template, params);
-        const body = builder.bodies?.[routeKey(route)] ?? {};
+        const body = bodyOf(builder, route, params);
         const res = await sendAs(route, path, bearerB, body, builder.queries?.[routeKey(route)]);
         sent += 1;
         const refused = res.status === 403 || res.status === 404;
@@ -422,7 +431,7 @@ describe('cross-tenant suite', () => {
       }
       const params = paramsOf.get(builder) ?? (await builder.build(ctx));
       const path = fillTemplate(control.template, params);
-      const body = builder.bodies?.[routeKey(control)] ?? {};
+      const body = bodyOf(builder, control, params);
       const res = await sendAs(control, path, bearerA, body, builder.queries?.[routeKey(control)]);
       if (res.status < 200 || res.status > 299) {
         failures.push({

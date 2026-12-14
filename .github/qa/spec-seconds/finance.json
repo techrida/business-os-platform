@@ -1,6 +1,7 @@
 {
   "e2e/p7/finance/accounts.spec.ts": 60,
   "e2e/p7/finance/ap-aging.spec.ts": 120,
+  "e2e/p7/finance/assets.spec.ts": 120,
   "e2e/p7/finance/books.spec.ts": 180,
   "e2e/p7/finance/payouts.spec.ts": 150,
   "e2e/p7/finance/tds.spec.ts": 60,
