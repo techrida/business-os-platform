@@ -21,26 +21,29 @@ export function ProfileSessions() {
   const [loading, setLoading] = useState(true);
   const mounted = useRef(false);
 
-  const reload = useCallback(async () => {
-    const [sessionResult, signInResult] = await Promise.all([
-      meRequest<SessionDto[]>('/api/me/sessions'),
-      meRequest<SignInDto[]>('/api/me/sign-ins'),
-    ]);
-    if (!mounted.current) return;
-    if (sessionResult.ok) {
-      setSessions(sessionResult.data);
-      setSessionsError(null);
-    } else {
-      setSessionsError(sessionResult.message);
-    }
-    if (signInResult.ok) {
-      setSignIns(signInResult.data);
-      setSignInsError(null);
-    } else {
-      setSignInsError(signInResult.message);
-    }
-    setLoading(false);
-  }, []);
+  const reload = useCallback(
+    () =>
+      Promise.all([
+        meRequest<SessionDto[]>('/api/me/sessions'),
+        meRequest<SignInDto[]>('/api/me/sign-ins'),
+      ]).then(([sessionResult, signInResult]) => {
+        if (!mounted.current) return;
+        if (sessionResult.ok) {
+          setSessions(sessionResult.data);
+          setSessionsError(null);
+        } else {
+          setSessionsError(sessionResult.message);
+        }
+        if (signInResult.ok) {
+          setSignIns(signInResult.data);
+          setSignInsError(null);
+        } else {
+          setSignInsError(signInResult.message);
+        }
+        setLoading(false);
+      }),
+    [],
+  );
 
   useEffect(() => {
     mounted.current = true;
@@ -172,7 +175,10 @@ export function ProfileSessions() {
       ) : (
         <ul className={styles.list} aria-labelledby="profile-sign-ins-title">
           {signIns.map((signIn, index) => (
-            <li className={`${styles.listItem} ${styles.sessionItem}`} key={`${signIn.at}-${index}`}>
+            <li
+              className={`${styles.listItem} ${styles.sessionItem}`}
+              key={`${signIn.at}-${index}`}
+            >
               <dl className={styles.sessionFacts}>
                 <dt>Time</dt>
                 <dd>{formatKathmandu(new Date(signIn.at), 'datetime')}</dd>

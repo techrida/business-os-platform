@@ -61,23 +61,24 @@ class FakeSessionDirectory extends SessionDirectory {
   readonly revoked: Array<{ ref: string; seconds: number }> = [];
   failNext = false;
 
-  async liveSessions(zitadelUserId: string): Promise<IndexedSession[]> {
+  liveSessions(zitadelUserId: string): Promise<IndexedSession[]> {
     this.failIfRequested();
-    return [...(this.sessions.get(zitadelUserId) ?? [])];
+    return Promise.resolve([...(this.sessions.get(zitadelUserId) ?? [])]);
   }
 
-  async secondsLeft(session: IndexedSession): Promise<number> {
+  secondsLeft(session: IndexedSession): Promise<number> {
     this.failIfRequested();
-    return this.seconds.get(session.ref) ?? 0;
+    return Promise.resolve(this.seconds.get(session.ref) ?? 0);
   }
 
-  async revoke(zitadelUserId: string, session: IndexedSession, seconds: number): Promise<void> {
+  revoke(zitadelUserId: string, session: IndexedSession, seconds: number): Promise<void> {
     this.failIfRequested();
     this.revoked.push({ ref: session.ref, seconds });
     this.sessions.set(
       zitadelUserId,
       (this.sessions.get(zitadelUserId) ?? []).filter((item) => item.ref !== session.ref),
     );
+    return Promise.resolve();
   }
 
   private failIfRequested(): void {

@@ -87,9 +87,9 @@ describe('Cache-Control', () => {
     const others = await http().post('/v1/me/sessions/revoke-others');
 
     expect(one.status).toBe(401);
-    expect(one.body.error.code).toBe('step_up_required');
+    expect(one.body).toMatchObject({ error: { code: 'step_up_required' } });
     expect(others.status).toBe(401);
-    expect(others.body.error.code).toBe('step_up_required');
+    expect(others.body).toMatchObject({ error: { code: 'step_up_required' } });
     expect(sessions.revoke).not.toHaveBeenCalled();
     expect(sessions.revokeOthers).not.toHaveBeenCalled();
   });

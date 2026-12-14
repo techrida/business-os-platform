@@ -10,10 +10,13 @@ import * as others from './revoke-others/route';
 import * as signIns from '../sign-ins/route';
 
 const seen = vi.hoisted(() => ({
-  getSession: vi.fn(),
-  peekSession: vi.fn(),
-  sessionTimes: vi.fn(),
-  sessionRef: vi.fn(),
+  getSession: vi.fn<() => Promise<Session>>(),
+  peekSession: vi.fn<(id: string) => Promise<{ idToken?: string } | null>>(),
+  sessionTimes:
+    vi.fn<
+      (refs: readonly string[]) => Promise<Map<string, { createdAt: number; lastSeenAt: number }>>
+    >(),
+  sessionRef: vi.fn<(id: string) => string>(),
 }));
 
 vi.mock('server-only', () => ({}));
@@ -24,8 +27,8 @@ vi.mock('@/lib/api', async (importOriginal) => ({
 vi.mock('@/lib/session', () => ({
   getSession: () => seen.getSession(),
   peekSession: (id: string) => seen.peekSession(id),
-  sessionTimes: (...args: unknown[]) => seen.sessionTimes(...args),
-  sessionRef: (...args: unknown[]) => seen.sessionRef(...args),
+  sessionTimes: (refs: readonly string[]) => seen.sessionTimes(refs),
+  sessionRef: (id: string) => seen.sessionRef(id),
 }));
 
 const fetchMock = vi.mocked(apiFetch);
@@ -71,14 +74,15 @@ beforeEach(() => {
     PORTAL_PUBLIC_URL: 'https://portal.test',
     VALKEY_URL: 'redis://v:6379',
     SESSION_ENC_KEY: Buffer.alloc(32, 5).toString('base64'),
-  })) vi.stubEnv(key, value);
+  }))
+    vi.stubEnv(key, value);
   __resetEnvForTests();
   seen.getSession.mockReset().mockResolvedValue(session);
   seen.peekSession.mockReset().mockResolvedValue({ idToken: ID_TOKEN });
   seen.sessionRef.mockReset().mockReturnValue(SESSION_REF);
-  seen.sessionTimes.mockReset().mockResolvedValue(
-    new Map([[REF, { createdAt: 1_700_000_000, lastSeenAt: 1_700_000_120 }]]),
-  );
+  seen.sessionTimes
+    .mockReset()
+    .mockResolvedValue(new Map([[REF, { createdAt: 1_700_000_000, lastSeenAt: 1_700_000_120 }]]));
   fetchMock.mockReset();
 });
 
@@ -111,9 +115,12 @@ describe('sessions routes', () => {
 
   it('forwards the ID token and current ref and preserves a fresh-sign-in refusal', async () => {
     fetchMock.mockResolvedValueOnce(
-      reply({
-        error: { code: 'step_up_required', message: 'again', correlationId: 'request-1' },
-      }, 401),
+      reply(
+        {
+          error: { code: 'step_up_required', message: 'again', correlationId: 'request-1' },
+        },
+        401,
+      ),
     );
     const response = await revoke.POST(request('https://portal.test/api/me/sessions/revoke'), {
       params: Promise.resolve({ ref: REF }),
@@ -127,7 +134,9 @@ describe('sessions routes', () => {
 
   it('sends the ID token and current ref when revoking all other sessions', async () => {
     fetchMock.mockResolvedValueOnce(reply({ revoked: 1 }));
-    const response = await others.POST(request('https://portal.test/api/me/sessions/revoke-others'));
+    const response = await others.POST(
+      request('https://portal.test/api/me/sessions/revoke-others'),
+    );
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ revoked: 1 });
     expect(sent()).toMatchObject({ path: '/v1/me/sessions/revoke-others', method: 'POST' });
@@ -136,9 +145,12 @@ describe('sessions routes', () => {
   });
 
   it('refuses a cross-site request and a malformed ref before the API', async () => {
-    const crossSite = await revoke.POST(request('https://portal.test/api/me/sessions/revoke', 'https://evil.test'), {
-      params: Promise.resolve({ ref: REF }),
-    });
+    const crossSite = await revoke.POST(
+      request('https://portal.test/api/me/sessions/revoke', 'https://evil.test'),
+      {
+        params: Promise.resolve({ ref: REF }),
+      },
+    );
     expect(crossSite.status).toBe(403);
     expect(seen.getSession).not.toHaveBeenCalled();
 

@@ -22,26 +22,26 @@ describe('ValkeySessionDirectory', () => {
     const revoked = new Map<string, { value: string; seconds: number }>();
     const removals: Array<{ key: string; members: string[] }> = [];
     const redis = {
-      async smembers(key: string): Promise<string[]> {
-        return [...(members.get(key) ?? [])];
+      smembers(key: string): Promise<string[]> {
+        return Promise.resolve([...(members.get(key) ?? [])]);
       },
-      async exists(key: string): Promise<number> {
-        return sessionKeys.has(key) ? 1 : 0;
+      exists(key: string): Promise<number> {
+        return Promise.resolve(sessionKeys.has(key) ? 1 : 0);
       },
-      async ttl(key: string): Promise<number> {
-        return sessionKeys.get(key) ?? revoked.get(key)?.seconds ?? -2;
+      ttl(key: string): Promise<number> {
+        return Promise.resolve(sessionKeys.get(key) ?? revoked.get(key)?.seconds ?? -2);
       },
-      async set(key: string, value: string, mode: string, seconds: number): Promise<'OK'> {
+      set(key: string, value: string, mode: string, seconds: number): Promise<'OK'> {
         if (mode !== 'EX') throw new Error('unexpected expiry mode');
         revoked.set(key, { value, seconds });
-        return 'OK';
+        return Promise.resolve('OK');
       },
-      async srem(key: string, ...removed: string[]): Promise<number> {
+      srem(key: string, ...removed: string[]): Promise<number> {
         removals.push({ key, members: removed });
         const current = members.get(key) ?? [];
         const next = current.filter((member) => !removed.includes(member));
         members.set(key, next);
-        return current.length - next.length;
+        return Promise.resolve(current.length - next.length);
       },
       disconnect(): void {},
     };
