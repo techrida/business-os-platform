@@ -631,3 +631,107 @@ describe('settlement and status', () => {
     expect((await service.get(bill.id)).status).toBe('paid');
   });
 });
+
+describe('refusals', () => {
+  it('N8 approval re-checks the total', async () => {
+    const v = await vendor();
+    const bill = await approve((await createBill(v, '1000.00')).id);
+    const noteA = await createNote(v, bill.id, '500.00');
+    await createNote(v, bill.id, '500.00');
+
+    const client = await ownerPool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `SELECT set_config('bos.tenant_id', $1, true),
+                set_config('bos.organization_id', $2, true),
+                set_config('bos.actor_kind', 'system', true),
+                set_config('bos.actor_id', 'test', true),
+                set_config('bos.correlation_id', $3, true)`,
+        [scopeA.tenantId, scopeA.organizationId, randomUUID()],
+      );
+      await client.query(
+        `UPDATE app.vendor_bills
+            SET net_total = net_total + 1.00,
+                payable_total = payable_total + 1.00,
+                payable_total_npr = payable_total_npr + 1.00
+          WHERE id = $1`,
+        [noteA.id],
+      );
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    const submitted = await service.submit(noteA.id, randomUUID());
+    const requestId = submitted.approvalRequestId!;
+    as(U.acct2, 'accountant');
+    await approvals.act(
+      requestId,
+      { action: 'approve', expectedVersion: await versionOf(requestId) },
+      randomUUID(),
+    );
+    as(U.fin, 'finance');
+    const err = await httpErrorOf(
+      approvals.act(
+        requestId,
+        { action: 'approve', expectedVersion: await versionOf(requestId) },
+        randomUUID(),
+      ),
+    );
+    as(U.acct, 'accountant');
+
+    expect(err.getStatus()).toBe(409);
+    expect(errorBodyOf(err)).toMatchObject({
+      code: 'CREDIT_NOTE_EXCEEDS_BILL',
+      details: { billTotal: '1130.00', creditedTotal: '1131.00' },
+    });
+    expect((await service.get(noteA.id)).status).toBe('pending_approval');
+
+    const items = await read((tx) =>
+      tx
+        .select()
+        .from(openItems)
+        .where(
+          scoped(scopeA).where(
+            openItems,
+            and(eq(openItems.sourceType, 'vendor_credit_note'), eq(openItems.sourceId, noteA.id)),
+          ),
+        ),
+    );
+    expect(items).toHaveLength(0);
+    const events = await read((tx) =>
+      tx
+        .select()
+        .from(postingEvents)
+        .where(
+          scoped(scopeA).where(
+            postingEvents,
+            and(
+              eq(postingEvents.sourceType, 'vendor_credit_note'),
+              eq(postingEvents.sourceId, noteA.id),
+            ),
+          ),
+        ),
+    );
+    expect(events).toHaveLength(0);
+  });
+
+  it('N9 a credit note cannot be voided', async () => {
+    const v = await vendor();
+    const bill = await approve((await createBill(v, '1000.00')).id);
+    const note = await approve((await createNote(v, bill.id, '200.00')).id);
+
+    const err = await httpErrorOf(
+      service.void(note.id, { reason: 'Entered twice' }, randomUUID()),
+    );
+    expect(err.getStatus()).toBe(409);
+    expect(errorBodyOf(err)).toMatchObject({
+      code: 'invalid_transition',
+      message: 'A credit note cannot be voided',
+    });
+  });
+});
