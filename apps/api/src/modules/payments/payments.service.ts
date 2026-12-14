@@ -25,6 +25,7 @@ import {
   type PaymentMethod,
   PAYMENT_STATUSES,
   type PaymentStatus,
+  type PostingEventV2,
   type RejectPaymentBody,
   type ReversePaymentBody,
   type SubmitPaymentBody,
@@ -959,6 +960,25 @@ export class PaymentsService {
         currency: credit.currency,
       },
     });
+    if (row.depositBankAccountId !== null || row.depositCashAccountId !== null) {
+      const reversal: PostingEventV2 = {
+        eventType: 'finance.receipt.deposit_reversed',
+        sourceType: 'payment',
+        sourceId: row.id,
+        accountingDate,
+        documentDate: accountingDate,
+        documentNumber: row.number!,
+        currency: row.currency,
+        fxRate: new Decimal(row.fxRate!).toFixed(),
+        components: [],
+        reverses: {
+          sourceType: 'payment',
+          sourceId: row.id,
+          eventType: 'finance.receipt.deposit_assigned',
+        },
+      };
+      await this.ledger.recordPosting(tx, scope, actor, reversal);
+    }
     const updated = await updateVersioned(tx, payments, row.id, body.expectedVersion, {
       status: 'reversed',
       updatedAt: now,

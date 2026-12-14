@@ -33,7 +33,7 @@ import { RoleCache } from '../../platform/authz/role-cache';
 import { isSoleEligible, otherEligibleUsers } from '../../platform/authz/sole-eligible';
 import { DB, type Db } from '../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../platform/db/idempotency';
-import { READ_ONLY, withTx, type Actor, type DbTransaction, type TxScope } from '../../platform/db/tx';
+import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../platform/db/tx';
 import { NotifyService } from '../../platform/notify/notify.service';
 import { MoneyService } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
