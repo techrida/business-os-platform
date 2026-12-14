@@ -32,6 +32,7 @@ import type { Principal } from '../../../platform/authz/principal';
 import { withTx, type TxScope } from '../../../platform/db/tx';
 import { DocumentsService } from '../../../platform/documents/documents.service';
 import { EventsService } from '../../../platform/events/events.service';
+import type { NotifyService } from '../../../platform/notify/notify.service';
 import { MoneyService } from '../../../platform/settings/money.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
 import { SettingsService } from '../../../platform/settings/settings.service';
@@ -326,14 +327,7 @@ describe('credit note and FX tie-outs', () => {
 
     const { as, caller, authz, notify } = makeActors(w.scope, [uAcct], w.user.id, uFin2);
     const audit = new AuditService(h.db);
-    const docs = new DocumentsService(
-      h.db,
-      {} as never,
-      {} as never,
-      {} as never,
-      authz as unknown as AuthzService,
-      audit,
-    );
+    const docs = new DocumentsService(h.db, {} as never, {} as never, {} as never, authz, audit);
     docs.registerOwner(
       new PayoutDocumentOwnerPolicy(drizzlePayoutHeadLoader(h.db), drizzlePayoutProofFrozen(h.db)),
     );
@@ -346,7 +340,7 @@ describe('credit note and FX tie-outs', () => {
       new EventsService(),
       h.ledger,
       new MoneyService(h.db, { get: () => Promise.resolve(7) } as unknown as SettingsService),
-      notify,
+      notify as unknown as NotifyService,
       new NumberingService(),
       new PayoutReadService(h.db),
     );

@@ -58,6 +58,7 @@ import { systemActor, withTx, type TxScope } from '../../../platform/db/tx';
 import { DocumentsService } from '../../../platform/documents/documents.service';
 import { EventsService } from '../../../platform/events/events.service';
 import { OUTBOX_QUEUE } from '../../../platform/notify/notify.constants';
+import type { NotifyService } from '../../../platform/notify/notify.service';
 import { MoneyService } from '../../../platform/settings/money.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
 import { SettingsService } from '../../../platform/settings/settings.service';
@@ -222,14 +223,7 @@ beforeAll(async () => {
     new NumberingService(),
   );
 
-  const docs = new DocumentsService(
-    db,
-    {} as never,
-    {} as never,
-    {} as never,
-    authz as unknown as AuthzService,
-    audit,
-  );
+  const docs = new DocumentsService(db, {} as never, {} as never, {} as never, authz, audit);
   docs.registerOwner(
     new PayoutDocumentOwnerPolicy(drizzlePayoutHeadLoader(db), drizzlePayoutProofFrozen(db)),
   );
@@ -242,7 +236,7 @@ beforeAll(async () => {
     new EventsService(),
     ledger,
     new MoneyService(db, { get: () => Promise.resolve(7) } as unknown as SettingsService),
-    notify,
+    notify as unknown as NotifyService,
     new NumberingService(),
     new PayoutReadService(db),
   );
