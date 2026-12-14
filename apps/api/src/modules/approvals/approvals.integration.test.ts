@@ -7,6 +7,7 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  DEFAULT_NUMBER_SYSTEMS,
   PERMISSIONS,
   WorkflowSpecSchema,
   type Permission,
@@ -389,6 +390,64 @@ describe('act retries a decision that loses a deadlock (X-C02)', () => {
       .where(eq(approvalRequests.id, requestId));
     expect(request).toMatchObject({ status: 'pending', version: 1 });
     expect(await countActions(requestId, 'approve')).toBe(0);
+  });
+});
+
+describe("reasons use the entity's number system (X-C02)", () => {
+  let settings: SettingsService;
+  const setNumberSystems = (value: unknown) =>
+    withTx(db, scope, systemActor('test'), (tx) =>
+      settings.set(tx, 'format.number_systems', value),
+    );
+
+  beforeAll(async () => {
+    settings = new SettingsService(db);
+    me = U.founder;
+    await admin.createWorkflow({
+      key: 'xc02_reason',
+      name: 'X-C02 reason',
+      spec: {
+        documentType: 'xc02_reason',
+        steps: [seedSpec.steps[0]!],
+        rules: [
+          {
+            id: 'big',
+            when: { field: 'amountNpr', op: 'gt', value: '100000' },
+            add: { id: 'mgmt', kind: 'role', role: 'management', reason: 'Management' },
+            position: 'end',
+            reason: 'Commitment of NPR {amountNpr} is above NPR 100,000.00',
+          },
+        ],
+      },
+    });
+    await publishSeconded('xc02_reason', 1);
+    service.registerSubject({ documentType: 'xc02_reason', onDecided });
+  });
+
+  afterAll(async () => {
+    await setNumberSystems(DEFAULT_NUMBER_SYSTEMS);
+  });
+
+  it('stores reasons using the current entity number system', async () => {
+    const reasonOf = async () => {
+      const { requestId } = await submit({
+        documentType: 'xc02_reason',
+        facts: { amountNpr: '1250000.00' },
+      });
+      const [step] = await db
+        .select({ reason: approvalSteps.reason })
+        .from(approvalSteps)
+        .where(and(eq(approvalSteps.requestId, requestId), eq(approvalSteps.seq, 2)));
+      return step?.reason;
+    };
+
+    expect(await reasonOf()).toBe('Commitment of NPR 12,50,000.00 is above NPR 1,00,000.00');
+    await setNumberSystems({
+      NPR: 'international',
+      INR: 'south_asian',
+      USD: 'international',
+    });
+    expect(await reasonOf()).toBe('Commitment of NPR 1,250,000.00 is above NPR 100,000.00');
   });
 });
 
