@@ -9,7 +9,7 @@
 // only after failed sign-ins cannot act this minute, but the lock ends by itself, so they still count and the
 // Founder may not act alone in the meantime. Only an admin lock, a deactivation or an unfinished invitation makes
 // someone absent.
-import type { Permission, RoleKey } from '@bos/contracts';
+import type { AccessScope, Permission, RoleKey } from '@bos/contracts';
 import { type SQL, sql } from 'drizzle-orm';
 
 import type { Db, DbTransaction } from '../db/db.module';
@@ -55,7 +55,11 @@ export interface OtherEligibleOptions {
    * step is tenant-wide, so membership is not required and the mirror roles count un-narrowed.
    */
   entityScoped: boolean;
-  /** A candidate counts only when each permission can reach the record. Absent: no record check. */
+  /**
+   * X-C02. A record the step is about: a candidate counts only when every permission listed reaches it for them.
+   * `all` reaches; `own` and `department` reach only when the candidate is one of `ownerUserIds` (a record with no
+   * department and no assignee, as can.ts `inScope` treats it); any other scope does not. Absent: no record check.
+   */
   reach?: { permissions: readonly Permission[]; ownerUserIds: readonly (string | null)[] };
 }
 
@@ -73,6 +77,12 @@ async function rows<T extends Record<string, unknown>>(q: DbTransaction, query: 
 export function isPresent(c: Pick<EligibilityCandidate, 'status' | 'lockReason'>): boolean {
   if (c.lockReason === null) return c.status === 'active';
   return c.lockReason === 'failed_sign_ins' && c.status !== 'invited';
+}
+
+function reaches(scope: AccessScope | undefined, isOwner: boolean): boolean {
+  if (scope === 'all') return true;
+  if (scope === 'own' || scope === 'department') return isOwner;
+  return false;
 }
 
 /**
@@ -138,7 +148,12 @@ export async function otherEligibleUsers(
   const source = deps.candidates ?? sqlCandidateSource;
   const excluded = new Set(opts.excludeUserIds.map((id) => id.toLowerCase()));
   const candidates = await source.candidates(q, scope);
-  const holds = new Map<string, boolean>();
+  const holds = new Map<string, ReadonlyMap<Permission, AccessScope>>();
+  const owners = new Set(
+    (opts.reach?.ownerUserIds ?? [])
+      .filter((id): id is string => id !== null)
+      .map((id) => id.toLowerCase()),
+  );
   const out: string[] = [];
   for (const c of candidates) {
     if (excluded.has(c.userId.toLowerCase())) continue;
@@ -154,17 +169,22 @@ export async function otherEligibleUsers(
     if (roles.length === 0) continue;
     if (opts.roleOk !== undefined && !opts.roleOk(roles)) continue;
     const key = [...roles].sort().join(',');
-    let granted = holds.get(key);
-    if (granted === undefined) {
-      const grants = await deps.grants.grantsFor(
+    let grants = holds.get(key);
+    if (grants === undefined) {
+      grants = await deps.grants.grantsFor(
         scope.tenantId,
         scope.organizationId,
         roles,
         'staff',
         q,
       );
-      granted = grants.has(permission);
-      holds.set(key, granted);
+      holds.set(key, grants);
+    }
+    let granted = grants.has(permission);
+    if (granted && opts.reach !== undefined) {
+      granted = opts.reach.permissions.every((p) =>
+        reaches(grants.get(p), owners.has(c.userId.toLowerCase())),
+      );
     }
     if (granted) out.push(c.userId);
   }
