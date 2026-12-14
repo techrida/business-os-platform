@@ -3,4 +3,5 @@ export * from './common.js';
 export * from './tax.js';
 export * from './workflows.js';
 export * from './payouts.js';
+export * from './payout-batches.js';
 export * from './payables-aging.js';
