@@ -11,7 +11,7 @@ import {
 } from './people';
 
 // Ids later People units have turned on; each unit appends its own (H10 hand-off).
-const P7_NAV = ['people.my-record', 'people.expenses'];
+const P7_NAV = ['people.my-record', 'people.expenses', 'people.employees'];
 const READY_TABS = [
   'people.my-record.work',
   'people.my-record.details',
@@ -23,6 +23,7 @@ const READY_SETTINGS = [
   'people.leave-types',
   'people.expense-setup',
   'people.attendance-setup',
+  'people.positions',
 ];
 
 describe('People menu registry (P7, H01)', () => {

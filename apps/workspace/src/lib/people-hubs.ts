@@ -159,7 +159,7 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 10,
     permission: 'employee.directory.read',
     scope: 'any',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.employees.structure',
@@ -169,7 +169,7 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 20,
     permission: 'employee.directory.read',
     scope: 'any',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.employees.gaps',
@@ -179,7 +179,7 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 30,
     permission: 'people.structure.manage',
     scope: 'any',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.performance.mine',

@@ -56,7 +56,7 @@ export const PEOPLE_NAV: readonly NavEntry[] = [
     href: '/people',
     icon: 'users',
     permission: 'employee.directory.read',
-    phase: 'later',
+    phase: 'P7',
   },
   {
     id: 'people.performance',
@@ -135,7 +135,7 @@ export const PEOPLE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'briefcase',
     description: 'Job positions in each department.',
     permission: 'people.structure.manage',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.calendar',
