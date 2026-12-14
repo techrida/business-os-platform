@@ -32,6 +32,9 @@ const PO = '11111111-1111-4111-8111-111111111111';
 const SERIAL = '22222222-2222-4222-8222-222222222221';
 const PLAIN = '22222222-2222-4222-8222-222222222222';
 const SERVICE = '22222222-2222-4222-8222-222222222223';
+const WAREHOUSE = '33333333-3333-4333-8333-333333333331';
+const LOCATION = '33333333-3333-4333-8333-333333333332';
+const NOTICE = '33333333-3333-4333-8333-333333333333';
 const RECEIPT = '33333333-3333-4333-8333-333333333333';
 const KEY = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
 const prev = { key: KEY };
@@ -134,6 +137,58 @@ describe('createReceiptAction', () => {
         kind: 'goods',
         receivedAt: '2026-11-09',
         lines: [{ poLineId: PLAIN, quantity: '4' }],
+      },
+      KEY,
+    );
+  });
+
+  it('reads warehouse, location, batch rows and delivery notice from the form', async () => {
+    api.getPoProgress.mockResolvedValue({
+      ...progress,
+      lines: progress.lines.map((line) =>
+        line.poLineId === PLAIN ? { ...line, stockItem: true, itemTracking: 'batch' } : line,
+      ),
+    });
+    api.createReceipt.mockResolvedValue(receipt());
+
+    await expect(
+      createReceiptAction(
+        prev,
+        form({
+          ...createFields,
+          warehouseId: WAREHOUSE,
+          deliveryNoticeId: NOTICE,
+          [`location:${PLAIN}`]: LOCATION,
+          [`batchCount:${PLAIN}`]: '2',
+          [`batchNo:${PLAIN}:0`]: 'B-1',
+          [`batchQty:${PLAIN}:0`]: '3',
+          [`batchExpiry:${PLAIN}:0`]: '2027-06-30',
+          [`batchNo:${PLAIN}:1`]: 'B-2',
+          [`batchQty:${PLAIN}:1`]: '1',
+          [`batchExpiry:${PLAIN}:1`]: '',
+        }),
+      ),
+    ).rejects.toThrow('REDIRECT');
+
+    expect(api.createReceipt).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        purchaseOrderId: PO,
+        kind: 'goods',
+        receivedAt: '2026-11-09',
+        warehouseId: WAREHOUSE,
+        deliveryNoticeId: NOTICE,
+        lines: [
+          {
+            poLineId: PLAIN,
+            quantity: '4',
+            locationId: LOCATION,
+            batches: [
+              { batchNo: 'B-1', quantity: '3', expiryOn: '2027-06-30' },
+              { batchNo: 'B-2', quantity: '1' },
+            ],
+          },
+        ],
       },
       KEY,
     );
