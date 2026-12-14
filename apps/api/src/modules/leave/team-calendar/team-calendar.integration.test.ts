@@ -227,5 +227,38 @@ describe('LeaveTeamCalendarService (H13)', () => {
     expect(result.rows.map((row) => row.employee.id)).not.toContain(e5.id);
   });
 
+  it('W2 live requests in the month show; other statuses and outside dates do not', async () => {
+    world.current.userId = world.userU1;
+    world.current.grants = new Map([['leave.read', 'own']]);
+    const hiddenStatuses = ['draft', 'returned', 'rejected', 'cancelled'] as const;
+    for (const status of hiddenStatuses) {
+      await addRequest(e1.id, e1.userId, status, MONTH_RANGE.start);
+    }
+    const liveStatuses = ['submitted', 'manager_approved', 'approved', 'cancel_requested'] as const;
+    for (const [index, status] of liveStatuses.entries()) {
+      await addRequest(e1.id, e1.userId, status, plusDays(MONTH_RANGE.start, index + 1));
+    }
+    const crossing = await addRequest(
+      e1.id,
+      e1.userId,
+      'approved',
+      plusDays(MONTH_RANGE.start, -3),
+      MONTH_RANGE.start,
+    );
+    await addRequest(e1.id, e1.userId, 'approved', plusDays(MONTH_RANGE.end, 1));
+
+    const result = await service.month({ month: MONTH });
+    const entries = result.rows.find((row) => row.employee.id === e1.id)?.entries ?? [];
+    expect(entries.map((entry) => entry.status)).toEqual([
+      'approved',
+      'submitted',
+      'manager_approved',
+      'approved',
+      'cancel_requested',
+    ]);
+    expect(entries[0]?.requestId).toBe(crossing);
+    expect(entries.some((entry) => hiddenStatuses.includes(entry.status as never))).toBe(false);
+  });
+
 
 });
