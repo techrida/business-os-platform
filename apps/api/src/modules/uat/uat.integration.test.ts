@@ -665,6 +665,58 @@ it('bills a second milestone by waiver and the first by its signed acceptance', 
   for (const id of [a.milestoneId, milestoneId])
     expect(await milestone(id)).toMatchObject({ billingStatus: 'billable' });
 });
+it('keeps a milestone created after the sign-off out of deferred billing, even when its transaction began earlier', async () => {
+  const s = await sent();
+  const whole = await anotherSession(s);
+  const blocker = await anotherSession(s);
+  const observation = await addCritical(blocker);
+  const salesOrderId = (await milestone(s.milestoneId))!.salesOrderId!;
+  await f.systemTx((tx) =>
+    tx
+      .update(billingScheduleLines)
+      .set({ trigger: 'uat' })
+      .where(
+        and(eq(billingScheduleLines.salesOrderId, salesOrderId), eq(billingScheduleLines.seq, 1)),
+      ),
+  );
+
+  const c = await ownerPool.connect();
+  let lateMilestoneId: string;
+  try {
+    await c.query('BEGIN');
+    await c.query('SELECT now()');
+    await c.query(
+      `SELECT set_config('bos.tenant_id', $1, true),
+              set_config('bos.organization_id', $2, true),
+              set_config('bos.actor_kind', 'system', true),
+              set_config('bos.actor_id', 'system:c30-cutoff-test', true),
+              set_config('bos.correlation_id', $3, true),
+              set_config('bos.ip', '', true),
+              set_config('bos.user_agent', '', true)`,
+      [f.scope.tenantId, f.scope.organizationId, `sys-${randomUUID()}`],
+    );
+    await decide(whole, 'accept');
+    const inserted = await c.query<{ id: string }>(
+      `INSERT INTO app.project_milestones
+        (tenant_id, organization_id, project_id, seq, title, customer_visible, sales_order_id,
+         sales_order_schedule_line_seq, billing_status)
+       VALUES ($1, $2, $3, 2, 'Late milestone', false, $4, 1, 'pending') RETURNING id`,
+      [f.scope.tenantId, f.scope.organizationId, s.projectId, salesOrderId],
+    );
+    lateMilestoneId = inserted.rows[0]!.id;
+    await c.query('COMMIT');
+  } catch (error) {
+    await c.query('ROLLBACK');
+    throw error;
+  } finally {
+    c.release();
+  }
+
+  const waiver = await request(blocker, [observation.id]);
+  await act(waiver.approvalRequestId, 'approve');
+  expect(await milestone(s.milestoneId)).toMatchObject({ billingStatus: 'billable' });
+  expect(await milestone(lateMilestoneId)).toMatchObject({ billingStatus: 'pending' });
+});
 it('waives an observation before acceptance without closing UAT or billing', async () => {
   const s = await sent(),
     observation = await addCritical(s);
