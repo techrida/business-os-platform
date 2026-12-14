@@ -21,6 +21,7 @@ import {
   employeeDocuments,
   employees,
   expenseClaims,
+  leaveRequests,
   scoped,
 } from '@bos/db';
 import { and, eq, inArray } from 'drizzle-orm';
@@ -129,6 +130,13 @@ interface ExpenseClaimRow {
   userId: string | null;
 }
 
+interface LeaveRequestOwnerRow {
+  id: string;
+  tenantId: string;
+  organizationId: string;
+  employeeUserId: string | null;
+}
+
 interface VisibilityContext {
   scope: TxScope;
   principal: Principal;
@@ -137,6 +145,7 @@ interface VisibilityContext {
   employeeDocuments: ReadonlyMap<string, EmployeeDocumentRow>;
   employees: ReadonlyMap<string, EmployeeRow>;
   expenseClaims: ReadonlyMap<string, ExpenseClaimRow>;
+  leaveRequests: ReadonlyMap<string, LeaveRequestOwnerRow>;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -294,6 +303,16 @@ function ownerVisible(
       ownerUserId: claim.userId ?? null,
     }).allowed;
   }
+  if (owner.ownerType === 'leave_request') {
+    const request = context.leaveRequests.get(owner.ownerId);
+    if (request === undefined) return false;
+    const decision = can(context.principal, 'leave.sensitive.read', {
+      tenantId: request.tenantId,
+      organizationId: request.organizationId,
+      ownerUserId: request.employeeUserId,
+    });
+    return decision.allowed && decision.scope === 'all';
+  }
   return KNOWN_NON_PEOPLE_OWNER_TYPES.has(owner.ownerType);
 }
 
@@ -437,6 +456,7 @@ export async function loadDocumentAuditVisibility(
   const versionIds = new Set<string>();
   const employeeOwnerIds = new Set<string>();
   const expenseOwnerIds = new Set<string>();
+  const leaveRequestOwnerIds = new Set<string>();
   for (const event of candidates) {
     if (!eventInScope(event, scope) || !UUID.test(event.entityId)) continue;
     if (event.entityType === 'documents' || event.entityType === 'document') {
@@ -447,6 +467,7 @@ export async function loadDocumentAuditVisibility(
     for (const owner of nameableOwners(event)) {
       if (owner.ownerType === EMPLOYEE_DOCUMENT_OWNER_TYPE) employeeOwnerIds.add(owner.ownerId);
       if (owner.ownerType === 'expense_claim') expenseOwnerIds.add(owner.ownerId);
+      if (owner.ownerType === 'leave_request') leaveRequestOwnerIds.add(owner.ownerId);
     }
   }
 
@@ -474,6 +495,9 @@ export async function loadDocumentAuditVisibility(
     }
     if (document.ownerType === 'expense_claim' && UUID.test(document.ownerId)) {
       expenseOwnerIds.add(document.ownerId);
+    }
+    if (document.ownerType === 'leave_request' && UUID.test(document.ownerId)) {
+      leaveRequestOwnerIds.add(document.ownerId);
     }
   }
 
@@ -532,6 +556,32 @@ export async function loadDocumentAuditVisibility(
             scoped(scope).where(expenseClaims, inArray(expenseClaims.id, [...expenseOwnerIds])),
           );
 
+  const leaveRequestRows: LeaveRequestOwnerRow[] =
+    leaveRequestOwnerIds.size === 0
+      ? []
+      : await tx
+          .select({
+            id: leaveRequests.id,
+            tenantId: leaveRequests.tenantId,
+            organizationId: leaveRequests.organizationId,
+            employeeUserId: employees.userId,
+          })
+          .from(leaveRequests)
+          .innerJoin(
+            employees,
+            and(
+              eq(employees.tenantId, leaveRequests.tenantId),
+              eq(employees.organizationId, leaveRequests.organizationId),
+              eq(employees.id, leaveRequests.employeeId),
+            ),
+          )
+          .where(
+            scoped(scope).where(
+              leaveRequests,
+              inArray(leaveRequests.id, [...leaveRequestOwnerIds]),
+            ),
+          );
+
   const context: VisibilityContext = {
     scope,
     principal,
@@ -542,6 +592,9 @@ export async function loadDocumentAuditVisibility(
     ),
     employees: new Map<string, EmployeeRow>(employeeRows.map((row) => [row.id, row])),
     expenseClaims: new Map<string, ExpenseClaimRow>(expenseRows.map((row) => [row.id, row])),
+    leaveRequests: new Map<string, LeaveRequestOwnerRow>(
+      leaveRequestRows.map((row) => [row.id, row]),
+    ),
   };
 
   return new Map<string, boolean>(

@@ -22,6 +22,7 @@ import {
 } from './demo-names.js';
 import {
   CHANGE_REQUEST_WORKFLOW_SPEC,
+  LEAVE_REQUEST_WORKFLOW_SPEC,
   MATCH_EXCEPTION_WORKFLOW_SPEC,
   PAYMENT_REQUEST_WORKFLOW_SPEC,
   PROJECT_BUDGET_WORKFLOW_SPEC,
@@ -52,6 +53,7 @@ import {
 // The P4 and P5 specs live in `workflow-specs.ts` (word-for-word copies; a test in apps/api pins them to the API's).
 export {
   CHANGE_REQUEST_WORKFLOW_SPEC,
+  LEAVE_REQUEST_WORKFLOW_SPEC,
   MATCH_EXCEPTION_WORKFLOW_SPEC,
   PAYMENT_REQUEST_WORKFLOW_SPEC,
   PROJECT_BUDGET_WORKFLOW_SPEC,
@@ -1225,6 +1227,7 @@ export async function seedKernelRows(
   const uatWaiverSpec = WorkflowSpecSchema.parse(UAT_WAIVER_WORKFLOW_SPEC);
   const projectCancellationSpec = WorkflowSpecSchema.parse(PROJECT_CANCELLATION_WORKFLOW_SPEC);
   const timesheetEntrySpec = WorkflowSpecSchema.parse(TIMESHEET_ENTRY_WORKFLOW_SPEC_V2);
+  const leaveRequestSpec = WorkflowSpecSchema.parse(LEAVE_REQUEST_WORKFLOW_SPEC);
   const contractVersionSpec = WorkflowSpecSchema.parse(CONTRACT_VERSION_WORKFLOW_SPEC);
   const glConfigChangeSpec = WorkflowSpecSchema.parse(GL_CONFIG_CHANGE_WORKFLOW_SPEC);
   const glRuleSetSpec = WorkflowSpecSchema.parse(GL_RULE_SET_WORKFLOW_SPEC);
@@ -1404,6 +1407,13 @@ export async function seedKernelRows(
       name: 'Timesheet entry',
       documentType: 'timesheet_entry',
       spec: timesheetEntrySpec,
+    });
+    // P7 H12: line manager, then HR. Migration 0436 adds the same v1 to entities that existed before it.
+    changed += await seedWorkflow(client, scope, {
+      key: 'leave_request',
+      name: 'Leave request',
+      documentType: 'leave_request',
+      spec: leaveRequestSpec,
     });
     // P7 Finance (F00): the eleven Finance workflows. Each owning unit's publish migration adds
     // the same v1 to entities that existed before.
