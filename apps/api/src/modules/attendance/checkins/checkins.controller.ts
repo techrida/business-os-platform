@@ -30,47 +30,43 @@ export class AttendanceCheckinsController {
   @Get('consent')
   @Can('attendance.checkin')
   state() {
-    throw new Error('not implemented');
+    return this.consent.state();
   }
 
   @Post('consent/accept')
   @HttpCode(200)
   @Can('attendance.checkin')
   accept(@Body() body: unknown) {
-    void AcceptConsentBodySchema;
-    void this.consent;
-    throw new Error('not implemented');
+    return this.consent.accept(parseOr400(AcceptConsentBodySchema, body));
   }
 
   @Post('consent/withdraw')
   @HttpCode(200)
   @Can('attendance.checkin')
   withdraw() {
-    throw new Error('not implemented');
+    return this.consent.withdraw();
   }
 
   @Post('checkins')
   @HttpCode(201)
   @Can('attendance.checkin')
   create(@Body() body: unknown, @Headers('idempotency-key') key: string | undefined) {
-    void CreateCheckinBodySchema;
-    void requireIdempotencyKey;
-    throw new Error('not implemented');
+    return this.checkins.create(
+      parseOr400(CreateCheckinBodySchema, body),
+      requireIdempotencyKey(key),
+    );
   }
 
   @Post('checkins/:id/photo')
   @HttpCode(200)
   @Can('attendance.checkin')
   attach(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
-    void AttachCheckinPhotoBodySchema;
-    void id;
-    void body;
-    throw new Error('not implemented');
+    return this.checkins.attachPhoto(id, parseOr400(AttachCheckinPhotoBodySchema, body));
   }
 
   @Get('today')
   @Can('attendance.checkin')
   today() {
-    throw new Error('not implemented');
+    return this.checkins.today();
   }
 }
