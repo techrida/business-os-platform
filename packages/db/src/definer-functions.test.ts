@@ -36,6 +36,8 @@ const DEFINER_FUNCTIONS: Readonly<Record<string, string>> = {
   'app.stock_movements_apply()':
     'safe: trigger; writes only the balance and cost rows of the inserted row',
   'app.stock_reservations_apply()': 'safe: trigger; writes only the balance row of the reservation',
+  'app.purge_raw_attendance_logs(p_tenant_id uuid, p_organization_id uuid, p_before timestamp with time zone)':
+    'has a tenant and entity predicate: raises 42501 unless bos.tenant_id and bos.organization_id equal the arguments, including when either setting is missing or empty (H17, R-08)',
 };
 
 let testDb: TestDatabase;
