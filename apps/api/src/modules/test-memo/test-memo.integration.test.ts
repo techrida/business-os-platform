@@ -938,15 +938,15 @@ describe('onDecided', () => {
     as(U.acc, 'founder');
     const dto = await approvals.get(requestId);
 
-    expect(dto.context).toEqual({
-      title: expect.stringMatching(/^Memo /),
-      fields: expect.arrayContaining([
+    expect(dto.context?.title).toMatch(/^Memo /);
+    expect(dto.context?.fields).toEqual(
+      expect.arrayContaining([
         expect.objectContaining({ key: 'title', label: 'Subject' }),
         expect.objectContaining({ key: 'status', value: 'submitted' }),
       ]),
-      documents: [],
-      href: `/memos/${id}`,
-    });
+    );
+    expect(dto.context?.documents).toEqual([]);
+    expect(dto.context?.href).toBe(`/memos/${id}`);
   });
 
   it('sets the memo to rejected, and to returned so it can be edited and submitted again', async () => {

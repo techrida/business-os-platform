@@ -99,11 +99,13 @@ describe('readableDocuments (X-C02)', () => {
       status: 'active',
       grants: new Map<Permission, Scope>(PERMISSIONS.map((permission) => [permission, 'all'])),
     };
-    const resource = vi.fn(async () => ({
-      tenantId: scope.tenantId,
-      organizationId: scope.organizationId,
-      ownerUserId: viewerId,
-    }));
+    const resource = vi.fn(() =>
+      Promise.resolve({
+        tenantId: scope.tenantId,
+        organizationId: scope.organizationId,
+        ownerUserId: viewerId,
+      }),
+    );
     const owner = { ownerType: 'xc02_owner', resource };
 
     statements.length = 0;

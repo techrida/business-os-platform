@@ -1262,14 +1262,7 @@ describe('route: an amount after a currency code in a reason reads as money (U15
         undefined,
       ],
     ])('%s', (_name, reason, facts, systems, expected, threshold) => {
-      const plan = route(
-        amountSpec(reason as string, threshold as string | undefined),
-        facts as Record<string, unknown>,
-        dir,
-        [],
-        [],
-        systems as NumberSystems | undefined,
-      );
+      const plan = route(amountSpec(reason, threshold), facts, dir, [], [], systems);
       expect(plan.steps[1]?.reason).toBe(expected);
     });
 

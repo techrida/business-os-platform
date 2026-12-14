@@ -314,8 +314,8 @@ const countActions = async (requestId: string, action: string) =>
   ).length;
 
 describe('act retries a decision that loses a deadlock (X-C02)', () => {
-  const deadlockOnce = vi.fn(async () => undefined);
-  const afterDecided = vi.fn(async () => undefined);
+  const deadlockOnce = vi.fn(() => Promise.resolve());
+  const afterDecided = vi.fn(() => Promise.resolve());
   const deadlock = () => Object.assign(new Error('deadlock detected'), { code: '40P01' });
 
   beforeAll(async () => {
