@@ -8,7 +8,8 @@ export function parseBsMonthKey(
   key: string | undefined,
 ): { bsYear: number; bsMonth: number } | null {
   if (key === undefined || !/^\d{4}-(0[1-9]|1[0-2])$/.test(key)) return null;
-  const [year, month] = key.split('-').map(Number);
+  const year = Number(key.slice(0, 4));
+  const month = Number(key.slice(5, 7));
   if (year < TEAM_LEAVE_FIRST_BS_YEAR || year > TEAM_LEAVE_LAST_BS_YEAR) return null;
   return { bsYear: year, bsMonth: month };
 }
