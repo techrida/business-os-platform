@@ -685,7 +685,8 @@ export class LedgerService {
     for (const row of allocations) {
       const eventType = row.reversesAllocationId === null ? 'allocation' : 'allocation_reversed';
       const event = eventByKey.get(`${row.id}:${eventType}`);
-      const currency = itemById.get(row.debitItemId)?.currency;
+      const currency =
+        itemById.get(row.debitItemId)?.currency ?? itemById.get(row.creditItemId)?.currency;
       if (!event || !currency) return { v: 1, unresolved: 'legacy_order_unproven' };
       const snapshot = this.eventConsumption(event.payload, row, eventType, currency);
       if (!snapshot) return { v: 1, unresolved: 'legacy_order_unproven' };
@@ -714,7 +715,7 @@ export class LedgerService {
           row.debitItemId === itemId ? snapshot.debitNpr : snapshot.creditNpr,
         );
       }
-      return remaining.isNegative() ? null : remaining;
+      return remaining.isNegative() || remaining.gt(item.amountNpr) ? null : remaining;
     };
     const debitItem = itemById.get(debit.openItemId)!;
     const creditItem = itemById.get(credit.openItemId)!;
@@ -723,8 +724,8 @@ export class LedgerService {
     if (
       !debitNpr ||
       !creditNpr ||
-      new Dec(debit.openAmount).isZero() !== debitNpr.isZero() ||
-      new Dec(credit.openAmount).isZero() !== creditNpr.isZero()
+      (new Dec(debit.openAmount).isZero() && !debitNpr.isZero()) ||
+      (new Dec(credit.openAmount).isZero() && !creditNpr.isZero())
     ) {
       return { v: 1, unresolved: 'legacy_order_unproven' };
     }
@@ -756,7 +757,16 @@ export class LedgerService {
     if (!valid?.ok || !valid.hasConsumption) return null;
     try {
       const parsed = parseAllocationConsumption((payload as Record<string, unknown>).consumption);
-      return 'unresolved' in parsed ? null : parsed;
+      if ('unresolved' in parsed) return null;
+      const debitNpr = new Dec(parsed.debitNpr);
+      const creditNpr = new Dec(parsed.creditNpr);
+      if (
+        (event === 'allocation' && (debitNpr.isNegative() || creditNpr.isNegative())) ||
+        (event === 'allocation_reversed' && (!debitNpr.isNegative() || !creditNpr.isNegative()))
+      ) {
+        return null;
+      }
+      return parsed;
     } catch {
       return null;
     }
