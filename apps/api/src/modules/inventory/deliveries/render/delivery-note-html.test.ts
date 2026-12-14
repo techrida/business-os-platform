@@ -51,10 +51,10 @@ describe('delivery note PDF', () => {
       logoDataUrl: null,
     });
     expect(html).toContain('Delivery note');
-    expect(html).toContain(view.number.replace('/', '-'));
+    expect(html).toContain(view.number);
     expect(html).toContain('SN-1');
     expect(html).toContain('SN-2');
-    expect(html).toContain('2027-12-05');
+    expect(html).toContain('05 Dec 2027');
     expect(html).toContain('Received by');
     expect(html).toContain('Signature');
     expect(html).toContain('&lt;b&gt;Acme&lt;/b&gt;');
