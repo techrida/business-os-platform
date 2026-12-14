@@ -9,6 +9,7 @@ import {
   type ReceiptKind,
 } from '@bos/contracts';
 import type { receiptLineBatches, receiptLines, receipts, receiptSerials } from '@bos/db';
+import { Dec, roundMoney } from '@bos/money-rules';
 import Decimal from 'decimal.js';
 import { z } from 'zod';
 
@@ -479,30 +480,130 @@ export function toReceiptDto(
 
 /** The first stock-field problem of a draft's lines, or null. `items` holds the facts of each PO line's item. */
 export function stockFieldViolation(
-  _lines: CreateReceiptBody['lines'],
-  _poLines: ReadonlyMap<string, PoLineFacts>,
-  _items: ReadonlyMap<string, ReceiptItemFacts>,
-  _warehouseId: string | undefined,
+  lines: CreateReceiptBody['lines'],
+  poLines: ReadonlyMap<string, PoLineFacts>,
+  items: ReadonlyMap<string, ReceiptItemFacts>,
+  warehouseId: string | undefined,
 ): {
   status: 400 | 422;
   code: 'bad_request' | 'batch_required' | 'serials_required';
   message: string;
 } | null {
-  throw new Error('not implemented');
+  const stockLine = (line: CreateReceiptBody['lines'][number]) => {
+    const poLine = poLines.get(line.poLineId);
+    const item = poLine?.itemId === null || poLine?.itemId === undefined
+      ? undefined
+      : items.get(poLine.itemId);
+    return { poLine, item, isStock: item?.itemType === 'stock' };
+  };
+  const anyStockLine = lines.some((line) => stockLine(line).isStock);
+  if (anyStockLine && warehouseId === undefined) {
+    return {
+      status: 400,
+      code: 'bad_request',
+      message: 'Choose the warehouse the stock goes into',
+    };
+  }
+  if (!anyStockLine && warehouseId !== undefined) {
+    return {
+      status: 400,
+      code: 'bad_request',
+      message: 'This receipt has no stock line, so it takes no warehouse',
+    };
+  }
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (line === undefined) continue;
+    const { poLine, item, isStock } = stockLine(line);
+    const lineNo = poLine?.lineNo ?? index + 1;
+    if (!isStock && (line.locationId !== undefined || line.batches !== undefined)) {
+      return {
+        status: 400,
+        code: 'bad_request',
+        message: `PO line ${lineNo} is not a stock item, so it takes no location or batches`,
+      };
+    }
+    if (!isStock) continue;
+    if (line.locationId === undefined) {
+      return {
+        status: 400,
+        code: 'bad_request',
+        message: `PO line ${lineNo}: choose where this stock goes`,
+      };
+    }
+    if (item?.tracking !== 'batch' && (line.batches?.length ?? 0) > 0) {
+      return {
+        status: 422,
+        code: 'batch_required',
+        message: `PO line ${lineNo} does not track batches`,
+      };
+    }
+    if (item?.tracking === 'batch') {
+      const batches = line.batches ?? [];
+      if (batches.length === 0) {
+        return {
+          status: 422,
+          code: 'batch_required',
+          message: `PO line ${lineNo} needs one or more batches that add up to its quantity`,
+        };
+      }
+      const batchNumbers = new Set<string>();
+      for (const batch of batches) {
+        const batchNo = batch.batchNo.trim();
+        if (batchNumbers.has(batchNo)) {
+          return {
+            status: 422,
+            code: 'batch_required',
+            message: `PO line ${lineNo}: batch ${batchNo} is entered twice`,
+          };
+        }
+        batchNumbers.add(batchNo);
+      }
+      const sum = batches.reduce((total, batch) => total.plus(batch.quantity), new Dec(0));
+      if (!sum.equals(line.quantity)) {
+        return {
+          status: 422,
+          code: 'batch_required',
+          message: `PO line ${lineNo}: the batches add up to ${sum.toFixed()}, but ${new Dec(line.quantity).toFixed()} was received`,
+        };
+      }
+    }
+    if (
+      item?.tracking === 'serial' &&
+      commonWarranty(
+        (line.serials ?? []).map((serial) => ({ warrantyUntil: serial.warrantyUntil ?? null })),
+      ) === undefined
+    ) {
+      return {
+        status: 422,
+        code: 'serials_required',
+        message: `PO line ${lineNo}: give every serial number on this line the same vendor warranty date`,
+      };
+    }
+  }
+  return null;
 }
 
 /** Line value in NPR: unit price x quantity x PO rate, half-up to 2 places; and the same in the PO currency. */
 export function receiptLineValue(
-  _unitPrice: string,
-  _quantity: string,
-  _fxRate: string,
+  unitPrice: string,
+  quantity: string,
+  fxRate: string,
 ): { amount: string; valueNpr: string } {
-  throw new Error('not implemented');
+  const amount = roundMoney(new Dec(unitPrice).times(quantity));
+  const valueNpr = roundMoney(new Dec(unitPrice).times(quantity).times(fxRate));
+  return { amount: amount.toFixed(2), valueNpr: valueNpr.toFixed(2) };
 }
 
 /** One vendor warranty date for the serials of a line: null when none is named, undefined when they differ. */
 export function commonWarranty(
-  _serials: readonly { warrantyUntil?: string | null }[],
+  serials: readonly { warrantyUntil?: string | null }[],
 ): string | null | undefined {
-  throw new Error('not implemented');
+  const dates = serials
+    .map((serial) => serial.warrantyUntil)
+    .filter((date): date is string => date !== null && date !== undefined);
+  if (dates.length === 0) return null;
+  const [first] = dates;
+  return dates.every((date) => date === first) ? first : undefined;
 }

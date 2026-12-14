@@ -456,14 +456,14 @@ describe('receipt stock fields', () => {
   it('adds item facts to progress rows and stock fields to the DTO', () => {
     const progressLine = poLine(1, { itemId });
     const item = { ...itemFacts('batch'), code: 'PASTE' };
-    const withItem = progressRowsOf([progressLine], net(), new Map([[itemId, item]]))[0];
+    const withItem = progressRowsOf([progressLine], new Map(), new Map([[itemId, item]]))[0];
     expect(withItem).toMatchObject({
       itemId,
       itemCode: 'PASTE',
       itemTracking: 'batch',
       stockItem: true,
     });
-    const withoutItem = progressRowsOf([progressLine], net())[0];
+    const withoutItem = progressRowsOf([progressLine], new Map())[0];
     expect(withoutItem).toMatchObject({ stockItem: false, itemTracking: null });
 
     const rowId = id(40);
