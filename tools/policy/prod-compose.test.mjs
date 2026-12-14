@@ -1727,3 +1727,57 @@ test(
     }
   },
 );
+
+// ---------------------------------------------------------------- second backup repository (X-G03)
+
+test("postgres, backup-scheduler and restore-drill mount the second pgBackRest repository with repo1's passphrase", () => {
+  for (const name of ['postgres', 'backup-scheduler', 'restore-drill']) {
+    const service = svc(base, name);
+    const repo2Mount =
+      name === 'restore-drill'
+        ? '${BOS_BACKUP_REPO2_DIR:-pgbackrest-repo2}:/var/lib/pgbackrest-repo2:ro'
+        : '${BOS_BACKUP_REPO2_DIR:-pgbackrest-repo2}:/var/lib/pgbackrest-repo2';
+    assert.ok(service.volumes.includes(repo2Mount), `${name} mounts repo2`);
+    assert.equal(
+      service.environment.PGBACKREST_REPO2_CIPHER_PASS,
+      service.environment.PGBACKREST_REPO1_CIPHER_PASS,
+      `${name} uses repo1's passphrase`,
+    );
+  }
+  assert.ok('pgbackrest-repo2' in base.volumes, 'the second pgBackRest volume exists');
+  assert.ok('files-restic-repo2' in base.volumes, 'the second files volume exists');
+});
+
+test('the scheduler mounts the second files repository at /repo2 and names it', () => {
+  const scheduler = svc(base, 'backup-scheduler');
+  assert.ok(
+    scheduler.volumes.includes('${BOS_FILES_REPO2_DIR:-files-restic-repo2}:/repo2'),
+    'backup-scheduler mounts the second files repository',
+  );
+  assert.equal(scheduler.environment.RESTIC_REPOSITORY_OFFSITE, '/repo2');
+});
+
+test('the repo2 host folders never reach a container environment', () => {
+  const forbidden = (key) =>
+    key === 'BOS_BACKUP_REPO2_DIR' ||
+    key === 'BOS_FILES_REPO2_DIR' ||
+    key.startsWith('PGBACKREST_REPO2_PATH');
+
+  for (const [document, compose] of [
+    ['base', base],
+    ['prod', prod],
+  ]) {
+    for (const [name, service] of Object.entries(compose.services ?? {})) {
+      const environment = service.environment ?? {};
+      if (Array.isArray(environment)) {
+        for (const entry of environment) {
+          const key = String(entry).split('=', 1)[0];
+          assert.equal(forbidden(key), false, `${document} ${name} has ${key} in its environment`);
+        }
+      } else {
+        for (const key of Object.keys(environment))
+          assert.equal(forbidden(key), false, `${document} ${name} has ${key} in its environment`);
+      }
+    }
+  }
+});
