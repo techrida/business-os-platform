@@ -1424,6 +1424,20 @@
       "breakpoints": true
     },
     {
+      "idx": 785,
+      "version": "7",
+      "when": 1783000001785,
+      "tag": "0785_receipt_stock_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 786,
+      "version": "7",
+      "when": 1783000001786,
+      "tag": "0786_receipt_line_batches",
+      "breakpoints": true
+    },
+    {
       "idx": 850,
       "version": "7",
       "when": 1783000001850,
