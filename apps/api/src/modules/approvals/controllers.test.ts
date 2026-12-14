@@ -399,6 +399,7 @@ describe('ApprovalsController', () => {
 describe('admin controllers', () => {
   const admin = {
     listWorkflows: vi.fn(() => Promise.resolve([])),
+    readiness: vi.fn(() => Promise.resolve({ blocked: [] })),
     createWorkflow: vi.fn(() => Promise.resolve({})),
     addVersion: vi.fn(() => Promise.resolve({})),
     publish: vi.fn(() => Promise.resolve({})),
@@ -435,6 +436,16 @@ describe('admin controllers', () => {
     );
     expect(Reflect.getMetadata(CAN_KEY, AdminWorkflowsController.prototype.publish)).toBe(
       'approvals.definitions.publish',
+    );
+  });
+
+  it('readiness needs approvals.definitions.read and passes the call on', async () => {
+    const c = new AdminWorkflowsController(admin as never, {} as never, {} as never);
+
+    await expect(c.readiness()).resolves.toEqual({ blocked: [] });
+    expect(admin.readiness).toHaveBeenCalledTimes(1);
+    expect(Reflect.getMetadata(CAN_KEY, AdminWorkflowsController.prototype.readiness)).toBe(
+      'approvals.definitions.read',
     );
   });
 
