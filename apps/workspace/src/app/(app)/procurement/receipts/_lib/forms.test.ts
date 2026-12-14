@@ -1,12 +1,23 @@
 import { ConfirmReceiptBodySchema, decimalPattern, QUANTITY_LIMITS } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { EMPTY_LINE, parseReceipt, splitSerials, type CapLine, type ReceiptValues } from './forms';
+import {
+  EMPTY_LINE,
+  MAX_BATCHES,
+  parseReceipt,
+  splitSerials,
+  type BatchValues,
+  type CapLine,
+  type ReceiptValues,
+} from './forms';
 
 const PO = '11111111-1111-4111-8111-111111111111';
 const SERIAL = '22222222-2222-4222-8222-222222222221';
 const PLAIN = '22222222-2222-4222-8222-222222222222';
 const SERVICE = '22222222-2222-4222-8222-222222222223';
+const WAREHOUSE = '33333333-3333-4333-8333-333333333331';
+const LOCATION = '33333333-3333-4333-8333-333333333332';
+const NOTICE = '33333333-3333-4333-8333-333333333333';
 
 const lines: CapLine[] = [
   {
@@ -15,6 +26,8 @@ const lines: CapLine[] = [
     kind: 'goods',
     uom: 'pcs',
     requiresSerials: true,
+    stockItem: false,
+    itemTracking: null,
     openQuantity: '6.0000',
     pendingQuantity: '1.0000', // cap 5
   },
@@ -24,6 +37,8 @@ const lines: CapLine[] = [
     kind: 'goods',
     uom: 'kg',
     requiresSerials: false,
+    stockItem: false,
+    itemTracking: null,
     openQuantity: '10.0000',
     pendingQuantity: '0.0000',
   },
@@ -33,6 +48,8 @@ const lines: CapLine[] = [
     kind: 'service',
     uom: 'visit',
     requiresSerials: false,
+    stockItem: false,
+    itemTracking: null,
     openQuantity: '3.0000',
     pendingQuantity: '0.0000',
   },
@@ -47,6 +64,8 @@ function values(
     kind: 'goods',
     receivedAt: '2026-11-09',
     location: '',
+    warehouseId: '',
+    deliveryNoticeId: '',
     lines: { [SERIAL]: mk(SERIAL), [PLAIN]: mk(PLAIN), [SERVICE]: mk(SERVICE) },
     ...over,
   };
@@ -244,5 +263,142 @@ describe('serial numbers', () => {
 
   it('splits on any line ending and drops blanks', () => {
     expect(splitSerials('a\r\n b \n\n\nc')).toEqual(['a', 'b', 'c']);
+  });
+});
+
+describe('stock receipt fields', () => {
+  const stockLines: CapLine[] = [{ ...lines[1]!, stockItem: true, itemTracking: 'none' }];
+
+  it('asks for a warehouse and a location on stock lines only', () => {
+    const missingLocation = parseReceipt(
+      PO,
+      values({ warehouseId: WAREHOUSE }, { [PLAIN]: { quantity: '2' } }),
+      stockLines,
+    );
+    expect(!missingLocation.ok && missingLocation.errors[`${PLAIN}.location`]).toBe(
+      'Choose where this stock goes.',
+    );
+
+    const missingWarehouse = parseReceipt(
+      PO,
+      values({}, { [PLAIN]: { quantity: '2', locationId: LOCATION } }),
+      stockLines,
+    );
+    expect(!missingWarehouse.ok && missingWarehouse.errors.warehouseId).toBe(
+      'Choose the warehouse the stock goes into.',
+    );
+
+    const complete = parseReceipt(
+      PO,
+      values({ warehouseId: WAREHOUSE }, { [PLAIN]: { quantity: '2', locationId: LOCATION } }),
+      stockLines,
+    );
+    expect(complete.ok && complete.body).toMatchObject({
+      warehouseId: WAREHOUSE,
+      lines: [{ poLineId: PLAIN, quantity: '2', locationId: LOCATION }],
+    });
+
+    const freeText = parseReceipt(PO, values({}, { [PLAIN]: { quantity: '2', locationId: '' } }), [
+      { ...stockLines[0]!, stockItem: false, itemTracking: null },
+    ]);
+    expect(freeText.ok && freeText.body).toEqual({
+      purchaseOrderId: PO,
+      kind: 'goods',
+      receivedAt: '2026-11-09',
+      lines: [{ poLineId: PLAIN, quantity: '2' }],
+    });
+  });
+
+  it('checks batch rows and sends valid rows with the receipt line', () => {
+    const batchLine: CapLine[] = [{ ...stockLines[0]!, itemTracking: 'batch' }];
+    const run = (batches: BatchValues[]) =>
+      parseReceipt(
+        PO,
+        values(
+          { warehouseId: WAREHOUSE },
+          { [PLAIN]: { quantity: '3', locationId: LOCATION, batches } },
+        ),
+        batchLine,
+      );
+
+    const errors = (batches: BatchValues[]) => {
+      const result = run(batches);
+      return result.ok ? {} : result.errors;
+    };
+    expect(errors([])[`${PLAIN}.batches`]).toBe('Enter at least one batch for this line.');
+    expect(
+      errors(
+        Array.from({ length: MAX_BATCHES + 1 }, (_, i) => ({
+          batchNo: `B-${i}`,
+          quantity: '1',
+          expiryOn: '',
+        })),
+      )[`${PLAIN}.batches`],
+    ).toBe(`Enter at most ${MAX_BATCHES} batches on one line.`);
+    expect(errors([{ batchNo: '', quantity: '3', expiryOn: '' }])[`${PLAIN}.batches`]).toBe(
+      'Each batch needs a batch number.',
+    );
+    expect(
+      errors([{ batchNo: 'B'.repeat(101), quantity: '3', expiryOn: '' }])[`${PLAIN}.batches`],
+    ).toBe('A batch number can be at most 100 characters.');
+    expect(errors([{ batchNo: 'B-1', quantity: '0', expiryOn: '' }])[`${PLAIN}.batches`]).toBe(
+      'Use a number above zero with up to 4 decimal places for each batch.',
+    );
+    expect(
+      errors([{ batchNo: 'B-1', quantity: '3', expiryOn: '2027-02-30' }])[`${PLAIN}.batches`],
+    ).toBe('Use a real date for the expiry, such as 2027-06-30.');
+    expect(
+      errors([
+        { batchNo: 'B-1', quantity: '1', expiryOn: '' },
+        { batchNo: 'B-1', quantity: '2', expiryOn: '' },
+      ])[`${PLAIN}.batches`],
+    ).toBe('Batch numbers must all be different. "B-1" is there twice.');
+    expect(
+      errors([
+        { batchNo: 'B-1', quantity: '1', expiryOn: '' },
+        { batchNo: 'B-2', quantity: '1', expiryOn: '' },
+      ])[`${PLAIN}.batches`],
+    ).toBe('The batches add up to 2, but 3 was received. Make them equal.');
+
+    const valid = run([
+      { batchNo: ' B-1 ', quantity: '2', expiryOn: '2027-06-30' },
+      { batchNo: 'B-2', quantity: '1', expiryOn: '' },
+    ]);
+    expect(valid.ok && valid.body.lines).toEqual([
+      {
+        poLineId: PLAIN,
+        quantity: '3',
+        locationId: LOCATION,
+        batches: [
+          { batchNo: 'B-1', quantity: '2', expiryOn: '2027-06-30' },
+          { batchNo: 'B-2', quantity: '1' },
+        ],
+      },
+    ]);
+  });
+
+  it('sends the delivery notice id and keeps old progress answers working', () => {
+    const notice = parseReceipt(
+      PO,
+      values({ deliveryNoticeId: NOTICE }, { [PLAIN]: { quantity: '2' } }),
+      [{ ...lines[1]!, stockItem: false, itemTracking: null }],
+    );
+    expect(notice.ok && notice.body).toEqual({
+      purchaseOrderId: PO,
+      kind: 'goods',
+      receivedAt: '2026-11-09',
+      deliveryNoticeId: NOTICE,
+      lines: [{ poLineId: PLAIN, quantity: '2' }],
+    });
+
+    const legacy = parseReceipt(PO, values({}, { [PLAIN]: { quantity: '2' } }), [
+      { ...lines[1]!, stockItem: false, itemTracking: null },
+    ]);
+    expect(legacy.ok && legacy.body).toEqual({
+      purchaseOrderId: PO,
+      kind: 'goods',
+      receivedAt: '2026-11-09',
+      lines: [{ poLineId: PLAIN, quantity: '2' }],
+    });
   });
 });
