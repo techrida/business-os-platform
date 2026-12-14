@@ -5,6 +5,7 @@ import {
   parseEmployeeForm,
   parseExitForm,
   parseManagerForm,
+  parsePositionForm,
 } from './forms';
 
 describe('People form parsers', () => {
@@ -36,6 +37,12 @@ describe('People form parsers', () => {
       ok: true,
       data: { kind: 'functional' },
     });
+
+    const position = new FormData();
+    position.set('positionId', '00000000-0000-4000-8000-000000000003');
+    position.set('effectiveFrom', '2026-12-14');
+    position.set('isPrimary', 'on');
+    expect(parsePositionForm(position)).toMatchObject({ ok: true, data: { isPrimary: true } });
 
     const bank = new FormData();
     bank.set('bankName', 'Bank');
