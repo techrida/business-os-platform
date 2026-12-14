@@ -269,3 +269,11 @@ describe('postingKeysOf maps every reason and case', () => {
     );
   });
 });
+
+describe('needsManagement is true without a limit and only above it', () => {
+  it('follows the setting limit', () => {
+    expect(needsManagement('5.00', null)).toBe(true);
+    expect(needsManagement('100000.01', '100000')).toBe(true);
+    expect(needsManagement('100000.00', '100000')).toBe(false);
+  });
+});
