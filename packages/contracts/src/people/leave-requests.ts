@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { limitOffset, multi } from '../list-query.js';
 import {
+  BsMonthKeySchema,
   EmployeeRefDtoSchema,
   LeaveDayPartSchema,
   PeopleExpectedVersionSchema,
@@ -13,7 +14,11 @@ import {
   peopleDateTime,
   peopleId,
 } from './common.js';
-import { CalendarDayKindSchema, WorkingDaysDtoSchema } from './work-calendar.js';
+import {
+  CalendarDayDtoSchema,
+  CalendarDayKindSchema,
+  WorkingDaysDtoSchema,
+} from './work-calendar.js';
 
 export const LEAVE_REQUEST_STATUSES = [
   'draft',
@@ -169,3 +174,39 @@ export const LeaveOverviewDtoSchema = z.strictObject({
   teamLeaveNext14Days: z.number().int().min(0).nullable(),
 });
 export type LeaveOverviewDto = z.infer<typeof LeaveOverviewDtoSchema>;
+
+/** GET /v1/leave/team-calendar (H13). */
+export const LeaveTeamCalendarQuerySchema = z.strictObject({ month: BsMonthKeySchema });
+export type LeaveTeamCalendarQuery = z.infer<typeof LeaveTeamCalendarQuerySchema>;
+
+/** The leave statuses the team calendar shows (H13). */
+export const LEAVE_TEAM_CALENDAR_STATUSES = [
+  'submitted',
+  'manager_approved',
+  'approved',
+  'cancel_requested',
+] as const;
+
+export const LeaveTeamCalendarEntrySchema = z.strictObject({
+  requestId: peopleId,
+  startDate: peopleDate,
+  endDate: peopleDate,
+  status: LeaveRequestStatusSchema,
+  label: z.string(),
+  conflicts: z.array(LeaveConflictSchema),
+});
+export type LeaveTeamCalendarEntry = z.infer<typeof LeaveTeamCalendarEntrySchema>;
+
+export const LeaveTeamCalendarDtoSchema = z.strictObject({
+  month: BsMonthKeySchema,
+  from: peopleDate,
+  to: peopleDate,
+  days: z.array(CalendarDayDtoSchema),
+  rows: z.array(
+    z.strictObject({
+      employee: EmployeeRefDtoSchema,
+      entries: z.array(LeaveTeamCalendarEntrySchema),
+    }),
+  ),
+});
+export type LeaveTeamCalendarDto = z.infer<typeof LeaveTeamCalendarDtoSchema>;

@@ -131,6 +131,8 @@ export const vendorBills = appSchema.table(
     fxSource: text('fx_source'),
     fxDate: date('fx_date', { mode: 'string' }),
     payableTotalNpr: money('payable_total_npr').notNull(),
+    /** The bill a vendor credit note credits (same vendor); null on a bill. */
+    creditsBillId: uuid('credits_bill_id'),
     enteredBy: uuid('entered_by').notNull(),
     approvalRequestId: uuid('approval_request_id'),
     voidedBy: uuid('voided_by'),
@@ -154,6 +156,20 @@ export const vendorBills = appSchema.table(
       t.organizationId,
       t.vendorId,
       t.id,
+    ),
+    foreignKey({
+      name: 'vendor_bills_credits_bill_fk',
+      columns: [t.tenantId, t.organizationId, t.vendorId, t.creditsBillId],
+      foreignColumns: [t.tenantId, t.organizationId, t.vendorId, t.id],
+    }),
+    index('vendor_bills_tenant_org_credits_bill_idx').on(
+      t.tenantId,
+      t.organizationId,
+      t.creditsBillId,
+    ),
+    check(
+      'vendor_bills_credits_bill_check',
+      sql`(${t.kind} = 'vendor_credit_note') = (${t.creditsBillId} IS NOT NULL)`,
     ),
     unique('vendor_bills_tenant_org_number_unique').on(t.tenantId, t.organizationId, t.number),
     uniqueIndex('vendor_bills_tenant_org_vendor_invoice_fy_unique')
