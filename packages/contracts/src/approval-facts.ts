@@ -222,4 +222,35 @@ export const APPROVAL_FACTS: Readonly<Record<string, readonly ApprovalFact[]>> =
       ],
     },
   ],
+  stock_adjustment: [
+    { key: 'totalValueNpr', label: 'Adjustment value (NPR)', kind: 'money' },
+    { key: 'needsManagement', label: 'Needs Management', kind: 'boolean' },
+    {
+      key: 'reasonCode',
+      label: 'Reason',
+      kind: 'choice',
+      options: [
+        { value: 'damage', label: 'Damage' },
+        { value: 'loss', label: 'Loss' },
+        { value: 'found', label: 'Found' },
+        { value: 'count_variance', label: 'Count variance' },
+        { value: 'opening_balance', label: 'Opening balance' },
+        { value: 'scrap', label: 'Scrap' },
+        { value: 'correction', label: 'Correction' },
+        { value: 'landed_cost', label: 'Landed cost' },
+      ],
+    },
+    {
+      key: 'source',
+      label: 'Source',
+      kind: 'choice',
+      options: [
+        { value: 'manual', label: 'Entered by hand' },
+        { value: 'count', label: 'Stock count' },
+        { value: 'return', label: 'Customer return' },
+        { value: 'import', label: 'Opening stock import' },
+        { value: 'activation', label: 'Stock valuation start' },
+      ],
+    },
+  ],
 };
