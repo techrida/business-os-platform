@@ -16,9 +16,7 @@ import {
   type Scope,
 } from '@bos/contracts';
 import {
-  companyBankAccounts,
   createCompanyBankAccount,
-  createCostCenter,
   createDepartment,
   createExpenseAccount,
   createParty,
@@ -26,10 +24,8 @@ import {
   createTenantWithEntity,
   documentVersions,
   documents,
-  paymentRequests,
   payoutBatches,
   payouts,
-  vendorBills,
 } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { ForbiddenException, HttpException } from '@nestjs/common';
@@ -54,12 +50,20 @@ import { NotifyService } from '../../../platform/notify/notify.service';
 import { MoneyService } from '../../../platform/settings/money.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
 import { SettingsService } from '../../../platform/settings/settings.service';
-import { bindIdentity, bindPrincipal, runWithRequestStore } from '../../../platform/tenancy/request-context';
+import {
+  bindIdentity,
+  bindPrincipal,
+  runWithRequestStore,
+} from '../../../platform/tenancy/request-context';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { CompanyAccountsLookup } from '../../company-accounts/company-accounts.lookup';
 import { LedgerService } from '../../ledger/ledger.service';
 import { VendorBillsService } from '../../payables/bills/vendor-bills.service';
-import { PAYOUT_OWNER_TYPE, PayoutDocumentOwnerPolicy, drizzlePayoutHeadLoader, drizzlePayoutProofFrozen } from '../payout-owner.policy';
+import {
+  PayoutDocumentOwnerPolicy,
+  drizzlePayoutHeadLoader,
+  drizzlePayoutProofFrozen,
+} from '../payout-owner.policy';
 import { PayoutReadService } from '../payout-read.service';
 import { PayoutsCaller } from '../payouts.caller';
 import { PayoutsService } from '../payouts.service';
@@ -105,7 +109,6 @@ interface World {
 
 let A: World;
 let F: World;
-let deptA = '';
 
 const U = {
   acct: '',
@@ -139,7 +142,12 @@ function principalFor(scope: TxScope, userId: string, role: RoleKey): Principal 
   };
 }
 
-function inRequest<T>(scope: TxScope, userId: string, role: RoleKey, fn: () => Promise<T>): Promise<T> {
+function inRequest<T>(
+  scope: TxScope,
+  userId: string,
+  role: RoleKey,
+  fn: () => Promise<T>,
+): Promise<T> {
   const p = principalFor(scope, userId, role);
   return runWithRequestStore('it-payout-batches', () => {
     bindIdentity({
@@ -238,7 +246,9 @@ function asUser<T>(
   w: World = A,
 ): Promise<T> {
   const { batchesService, payoutsService, documentsService } = makeServices();
-  return inRequest(w.scope, userId, role, () => fn(batchesService, payoutsService, documentsService));
+  return inRequest(w.scope, userId, role, () =>
+    fn(batchesService, payoutsService, documentsService),
+  );
 }
 
 function billsAs(userId: string, role: RoleKey, w: World = A): VendorBillsService {
@@ -322,7 +332,7 @@ beforeAll(async () => {
   U.mgmt = await staffIn(A, 'management');
   U.req = await staffIn(A, 'operations_officer');
   U.sales = await staffIn(A, 'sales');
-  deptA = (await createDepartment(appPool, A.scope)).departmentId;
+  await createDepartment(appPool, A.scope);
   roleMembers.set(A.scope.tenantId, {
     finance: [U.fin, U.fin2],
     accountant: [U.acct, U.acct2],
@@ -351,8 +361,29 @@ async function httpErrorOf(promise: Promise<unknown>): Promise<HttpException> {
   }
   throw new Error('expected the call to fail');
 }
+
+async function settledWithin(
+  ms: number,
+  promises: readonly Promise<unknown>[],
+): Promise<PromiseSettledResult<unknown>[]> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`not settled within ${ms} ms`)), ms);
+  });
+  try {
+    return await Promise.race([Promise.allSettled(promises), timeout]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 const bodyOf = (e: HttpException) =>
-  e.getResponse() as { code?: string; reason?: string; message?: string; details?: Record<string, unknown> };
+  e.getResponse() as {
+    code?: string;
+    reason?: string;
+    message?: string;
+    details?: Record<string, unknown>;
+  };
 
 let panSeq = 0;
 interface Vendor {
@@ -491,16 +522,21 @@ async function requestFor(
 
 async function payable(
   w: World = A,
-  options: { currency?: 'NPR' | 'USD'; bank?: string; bankLast4?: string | null; amount?: string } = {},
+  options: {
+    currency?: 'NPR' | 'USD';
+    bank?: string;
+    bankLast4?: string | null;
+    amount?: string;
+  } = {},
 ) {
   const amount = options.amount ?? '1000.00';
   const v = await vendor(w, options.bankLast4 ?? '4321');
   const bill = await approvedBill(v, w, amount, options.currency ?? 'NPR');
   const req = await requestFor(v, [{ openItemId: bill.openItemId, amount }], {
     w,
-    currency: options.currency,
-    bank: options.bank,
-    bankLast4: options.bankLast4,
+    ...(options.currency !== undefined ? { currency: options.currency } : {}),
+    ...(options.bank !== undefined ? { bank: options.bank } : {}),
+    ...(options.bankLast4 !== undefined ? { bankLast4: options.bankLast4 } : {}),
   });
   return { v, bill, req };
 }
@@ -674,7 +710,8 @@ describe('payment batches: create (I1-I4)', () => {
         asUser(
           acct,
           'accountant',
-          (batches) => batches.create({ fromBankAccountId: w.bank, payoutIds: [p1.id] }, randomUUID()),
+          (batches) =>
+            batches.create({ fromBankAccountId: w.bank, payoutIds: [p1.id] }, randomUUID()),
           w,
         ),
       );
@@ -683,6 +720,68 @@ describe('payment batches: create (I1-I4)', () => {
     } finally {
       FU.acct = prevFu.acct;
       FU.founder = prevFu.founder;
+    }
+  });
+});
+
+describe('payment batch races (K1-K2)', () => {
+  it('K1 two creates for the same payout produce one batch', async () => {
+    const { req } = await payable();
+    const payout = await recordPayout(U.acct, 'accountant', req, '1000.00');
+
+    const outcomes = await settledWithin(10_000, [
+      asUser(U.acct, 'accountant', (batches) =>
+        batches.create({ fromBankAccountId: A.bank, payoutIds: [payout.id] }, randomUUID()),
+      ),
+      asUser(U.acct, 'accountant', (batches) =>
+        batches.create({ fromBankAccountId: A.bank, payoutIds: [payout.id] }, randomUUID()),
+      ),
+    ]);
+
+    expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(1);
+    const refused = outcomes.find((outcome) => outcome.status === 'rejected');
+    if (refused?.status !== 'rejected') throw new Error('expected one create to be refused');
+    if (!(refused.reason instanceof HttpException)) throw refused.reason;
+    expect(refused.reason.getStatus()).toBe(409);
+    expect(bodyOf(refused.reason).code).toBe('BATCH_PAYOUT_NOT_ELIGIBLE');
+    expect((await payoutRow(payout.id)).batchId).not.toBeNull();
+  });
+
+  it('K2 batch and single confirms on the same request settle without a deadlock', async () => {
+    const { req } = await payable();
+    const p1 = await recordPayout(U.acct, 'accountant', req, '400.00');
+    const p2 = await recordPayout(U.acct, 'accountant', req, '600.00');
+    const created = await asUser(U.acct, 'accountant', (batches) =>
+      batches.create({ fromBankAccountId: A.bank, payoutIds: [p1.id] }, randomUUID()),
+    );
+    const exported = await asUser(U.acct, 'accountant', (batches) =>
+      batches.export(created.id, { expectedVersion: created.version }, randomUUID()),
+    );
+
+    const outcomes = await settledWithin(10_000, [
+      asUser(U.fin, 'finance', (batches) =>
+        batches.confirm(
+          exported.id,
+          {
+            expectedVersion: exported.version,
+            results: [{ payoutId: p1.id, outcome: 'paid', bankReference: `BATCH-${p1.id}` }],
+          },
+          randomUUID(),
+        ),
+      ),
+      asUser(U.fin2, 'finance', (_batches, payoutsSvc) =>
+        payoutsSvc.confirmCommand(p2.id, { expectedVersion: p2.version }, randomUUID()),
+      ),
+    ]);
+
+    const succeeded = outcomes.filter((outcome) => outcome.status === 'fulfilled');
+    const refused = outcomes.filter(
+      (outcome): outcome is PromiseRejectedResult => outcome.status === 'rejected',
+    );
+    expect(succeeded.length).toBeGreaterThan(0);
+    for (const { reason } of refused) {
+      if (!(reason instanceof HttpException)) throw reason;
+      expect(reason.getStatus()).toBe(409);
     }
   });
 });
@@ -699,7 +798,9 @@ describe('payment batches: export (I5-I9)', () => {
   it('I5 export stores the bank file and counts it', async () => {
     const { req } = await payable();
     const pLate = await recordPayout(U.acct, 'accountant', req, '400.00', { paidOn: '2026-11-21' });
-    const pEarly = await recordPayout(U.acct, 'accountant', req, '600.00', { paidOn: '2026-11-19' });
+    const pEarly = await recordPayout(U.acct, 'accountant', req, '600.00', {
+      paidOn: '2026-11-19',
+    });
     const created = await asUser(U.acct, 'accountant', (batches) =>
       batches.create({ fromBankAccountId: A.bank, payoutIds: [pLate.id, pEarly.id] }, randomUUID()),
     );
@@ -717,7 +818,13 @@ describe('payment batches: export (I5-I9)', () => {
     );
     const ver = doc.versions[0]!;
     expect(ver.status).toBe('clean');
-    const csv = await readStreamText(await storage.openClean(ver.storageKey));
+    const [verRow] = await read((tx) =>
+      tx
+        .select({ storageKey: documentVersions.storageKey })
+        .from(documentVersions)
+        .where(eq(documentVersions.id, ver.id)),
+    );
+    const csv = await readStreamText(await storage.openClean(verRow!.storageKey));
     const lines = csv.slice(0, -2).split('\r\n');
     expect(lines).toHaveLength(4);
     expect(lines[0]).toBe('"Format not confirmed by the bank"');
@@ -768,12 +875,18 @@ describe('payment batches: export (I5-I9)', () => {
       const created = await asUser(
         acct,
         'accountant',
-        (batches) => batches.create({ fromBankAccountId: w.bank, payoutIds: [p1.id] }, randomUUID()),
+        (batches) =>
+          batches.create({ fromBankAccountId: w.bank, payoutIds: [p1.id] }, randomUUID()),
         w,
       );
-      await withTx(db, w.scope, { kind: 'user', id: fin, correlationId: 'test-corr' }, async (tx) => {
-        await new SettingsService(db).set(tx, 'payables.bank_file_format_confirmed', true);
-      });
+      await withTx(
+        db,
+        w.scope,
+        { kind: 'user', id: fin, correlationId: 'test-corr' },
+        async (tx) => {
+          await new SettingsService(db).set(tx, 'payables.bank_file_format_confirmed', true);
+        },
+      );
       const exported = await asUser(
         acct,
         'accountant',
@@ -787,7 +900,15 @@ describe('payment batches: export (I5-I9)', () => {
         (_b, _p, docs) => docs.get(w.scope, exported.exportDocumentId!),
         w,
       );
-      const csv = await readStreamText(await storage.openClean(doc.versions[0]!.storageKey));
+      const [verRow] = await read(
+        (tx) =>
+          tx
+            .select({ storageKey: documentVersions.storageKey })
+            .from(documentVersions)
+            .where(eq(documentVersions.id, doc.versions[0]!.id)),
+        w.scope,
+      );
+      const csv = await readStreamText(await storage.openClean(verRow!.storageKey));
       expect(csv.startsWith('"Batch","Line",')).toBe(true);
     } finally {
       FU.acct = prevFu.acct;
@@ -1307,9 +1428,7 @@ describe('payment batches: salary batches and reads (I19-I23)', () => {
     }
 
     const docErr = await httpErrorOf(
-      asUser(U.acct, 'accountant', (_b, _p, docs) =>
-        docs.get(A.scope, exported.exportDocumentId!),
-      ),
+      asUser(U.acct, 'accountant', (_b, _p, docs) => docs.get(A.scope, exported.exportDocumentId!)),
     );
     expect(docErr.getStatus()).toBe(404);
 
@@ -1346,13 +1465,15 @@ describe('payment batches: salary batches and reads (I19-I23)', () => {
       const b1 = await asUser(
         acct,
         'accountant',
-        (batches) => batches.create({ fromBankAccountId: w.bank, payoutIds: [p1.id] }, randomUUID()),
+        (batches) =>
+          batches.create({ fromBankAccountId: w.bank, payoutIds: [p1.id] }, randomUUID()),
         w,
       );
       const b2 = await asUser(
         acct,
         'accountant',
-        (batches) => batches.create({ fromBankAccountId: w.bank, payoutIds: [p2.id] }, randomUUID()),
+        (batches) =>
+          batches.create({ fromBankAccountId: w.bank, payoutIds: [p2.id] }, randomUUID()),
         w,
       );
       await asUser(
@@ -1364,7 +1485,8 @@ describe('payment batches: salary batches and reads (I19-I23)', () => {
       const b3 = await asUser(
         acct,
         'accountant',
-        (batches) => batches.create({ fromBankAccountId: w.bank2, payoutIds: [p3.id] }, randomUUID()),
+        (batches) =>
+          batches.create({ fromBankAccountId: w.bank2, payoutIds: [p3.id] }, randomUUID()),
         w,
       );
 
@@ -1454,7 +1576,11 @@ describe('payment batches: salary batches and reads (I19-I23)', () => {
             expectedVersion: exported.version,
             results: [
               { payoutId: p1.id, outcome: 'paid', bankReference: existingRef },
-              { payoutId: p2.id, outcome: 'paid', bankReference: `UNIQ-OTHER-${randomUUID().slice(0, 6)}` },
+              {
+                payoutId: p2.id,
+                outcome: 'paid',
+                bankReference: `UNIQ-OTHER-${randomUUID().slice(0, 6)}`,
+              },
             ],
           },
           randomUUID(),

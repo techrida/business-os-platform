@@ -44,11 +44,12 @@ describe('Finance registry rows (F00)', () => {
       expect(row.phase, row.id).toBe(p7Nav.has(row.id) ? 'P7' : 'later');
       expect(row.group, row.id).toBe('finance');
     }
-    // Shipped since: Vendor payments (F11), Tax > TDS (F20), Chart of accounts (F04), and Fiscal periods (F05).
+    // Shipped since: Vendor payments (F11), batches (F14), Tax > TDS (F20), Chart of accounts (F04), and periods (F05).
     const shipped = new Set([
       'finance.payments.vendor',
       'finance.payments.due',
       'finance.payments.aging',
+      'finance.payments.batches',
       'finance.tax.tds',
       'finance.ledger.accounts',
       'finance.ledger.books',

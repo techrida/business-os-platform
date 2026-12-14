@@ -362,9 +362,11 @@ describe('payment batch guard and privileges', () => {
       ),
     ).rejects.toMatchObject(CHECK('payout_batches_frozen_check'));
     await expect(
-      run(scope, `UPDATE app.payout_batches SET contains_salary = true WHERE id = $1 RETURNING id`, [
-        id,
-      ]),
+      run(
+        scope,
+        `UPDATE app.payout_batches SET contains_salary = true WHERE id = $1 RETURNING id`,
+        [id],
+      ),
     ).rejects.toMatchObject(CHECK('payout_batches_frozen_check'));
   });
 

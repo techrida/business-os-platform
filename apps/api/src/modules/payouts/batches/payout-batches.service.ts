@@ -12,15 +12,20 @@ import {
   companyBankAccounts,
   documents,
   documentVersions,
+  openItems,
+  paymentRequests,
   payoutBatches,
+  payoutLines,
   payoutProofs,
   payouts,
   scoped,
+  vendorBills,
   type PayoutBatchRow,
   type PayoutRow,
 } from '@bos/db';
 import { moneyToString, parseDecimal, roundMoney } from '@bos/money-rules';
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   HttpException,
@@ -30,12 +35,14 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { and, asc, count, desc, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import { can } from '../../../platform/authz/can';
+import { liveGrantsOf } from '../../../platform/authz/live-grants';
 import type { Principal } from '../../../platform/authz/principal';
 import { RoleCache } from '../../../platform/authz/role-cache';
+import { isSoleEligible, otherEligibleUsers } from '../../../platform/authz/sole-eligible';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../../platform/db/idempotency';
 import { READ_ONLY, systemActor, withTx, type Actor, type TxScope } from '../../../platform/db/tx';
@@ -43,8 +50,10 @@ import { DocumentsService } from '../../../platform/documents/documents.service'
 import { NotifyService } from '../../../platform/notify/notify.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
 import { readSetting } from '../../../platform/settings/settings.service';
+import { SqlUsersStore } from '../../../platform/users/users.store';
 import { CompanyAccountsLookup } from '../../company-accounts/company-accounts.lookup';
 import { LedgerService } from '../../ledger/ledger.service';
+import { PayoutError } from '../payout.errors';
 import { PayoutReadService } from '../payout-read.service';
 import { redactPayout } from '../payout-redaction';
 import { PayoutsCaller } from '../payouts.caller';
@@ -81,15 +90,15 @@ const notFound = (message = 'Payment batch not found') =>
   new NotFoundException({ code: 'not_found', message });
 const conflict = (code: string, message: string) => new ConflictException({ code, message });
 const staleVersion = () =>
-  conflict(
-    'conflict',
-    'This payment batch was changed by someone else; reload it and try again',
-  );
+  conflict('conflict', 'This payment batch was changed by someone else; reload it and try again');
 const invalidTransition = (status: string, verb: string) =>
   conflict('invalid_transition', `A ${status} batch cannot be ${verb}`);
 
 const iso = (at: Date) => at.toISOString();
 const isoOrNull = (at: Date | null) => (at === null ? null : at.toISOString());
+const referenceKeySql = (value: SQL) =>
+  sql`lower(btrim(regexp_replace(${value}, '[[:space:]]+', ' ', 'g')))`;
+const normalizeRef = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
 
 @Injectable()
 export class PayoutBatchesService {
@@ -162,10 +171,7 @@ export class PayoutBatchesService {
     );
   }
 
-  async create(
-    body: CreatePayoutBatchBody,
-    idempotencyKey: string,
-  ): Promise<PayoutBatchDetailDto> {
+  async create(body: CreatePayoutBatchBody, idempotencyKey: string): Promise<PayoutBatchDetailDto> {
     const { scope, actor, principal } = this.caller.current();
     userOf(actor);
     return withTx(this.db, scope, actor, async (tx) => {
@@ -363,11 +369,7 @@ export class PayoutBatchesService {
             message: 'Your roles do not include payments made',
           });
         }
-        const formatSetting = await readSetting(
-          tx,
-          scope,
-          'payables.bank_file_format_confirmed',
-        );
+        const formatSetting = await readSetting(tx, scope, 'payables.bank_file_format_confirmed');
         const formatConfirmed = formatSetting.value === true;
         const file = buildBankFile({
           batchNumber: row.number,
@@ -469,26 +471,294 @@ export class PayoutBatchesService {
     });
   }
 
-  confirm(
+  async confirm(
     id: string,
     body: ConfirmPayoutBatchBody,
     idempotencyKey: string,
   ): Promise<PayoutBatchDetailDto> {
-    void id;
-    void body;
-    void idempotencyKey;
-    throw new Error('not built');
+    const { scope, actor, principal } = this.caller.current();
+    const confirmer = userOf(actor);
+    return withTx(this.db, scope, actor, async (tx) => {
+      const done = await withIdempotency(
+        tx,
+        { command: 'payables.payout_batch.confirm', key: idempotencyKey, body: { id, ...body } },
+        async () => {
+          const batch = await this.lockBatch(tx, scope, id);
+          assertSalaryAccess(principal, batch);
+          if (batch.status === 'draft') {
+            throw new PayoutBatchError(
+              'BATCH_NOT_EXPORTED',
+              'Export the bank file of this batch first',
+            );
+          }
+          if (batch.status !== 'exported') throw invalidTransition(batch.status, 'confirmed');
+          if (batch.version !== body.expectedVersion) throw staleVersion();
+
+          let soleReason: string | null = null;
+          if (confirmer === batch.createdBy || confirmer === batch.exportedBy) {
+            const sole = await this.soleEligibleToConfirm(tx, scope, principal, batch);
+            if (!sole) {
+              throw new ForbiddenException({
+                code: 'self_verification',
+                reason: 'separation_of_duties',
+                message: 'The person who created or exported a batch cannot confirm it',
+              });
+            }
+            const trimmed = body.soleEligibleReason?.trim() ?? '';
+            if (trimmed === '') {
+              throw new PayoutBatchError(
+                'sole_eligible_reason_required',
+                'Nobody else may confirm this batch; give a reason to confirm it yourself',
+              );
+            }
+            soleReason = trimmed;
+          }
+
+          const allBatchRows = await this.batchPayouts(tx, scope, id, true);
+          const live = allBatchRows.filter((p) => p.status === 'recorded');
+          const liveById = new Map(live.map((p) => [p.id.toLowerCase(), p]));
+          const seenResults = new Set<string>();
+          const badIds = new Set<string>();
+          for (const r of body.results) {
+            const k = r.payoutId.toLowerCase();
+            if (!liveById.has(k) || seenResults.has(k)) badIds.add(r.payoutId);
+            else seenResults.add(k);
+          }
+          for (const p of live) {
+            if (!seenResults.has(p.id.toLowerCase())) badIds.add(p.id);
+          }
+          if (badIds.size > 0) {
+            throw new PayoutBatchError(
+              'BATCH_PAYOUT_NOT_ELIGIBLE',
+              'Some payments cannot go into a batch',
+              { payoutIds: [...badIds].join(',') },
+            );
+          }
+
+          const paidItems: { payout: PayoutRow; reference: string }[] = [];
+          const failedItems: { payout: PayoutRow; failureReason: string }[] = [];
+          for (const r of body.results) {
+            const payout = liveById.get(r.payoutId.toLowerCase())!;
+            if (r.outcome === 'paid') {
+              const ref = r.bankReference?.trim() || payout.bankReference;
+              if (!ref) {
+                throw new BadRequestException({
+                  code: 'bad_request',
+                  message: 'Give the bank reference of every paid payment',
+                });
+              }
+              paidItems.push({ payout, reference: ref });
+            } else {
+              failedItems.push({ payout, failureReason: r.failureReason! });
+            }
+          }
+          if (paidItems.length === 0) {
+            throw new BadRequestException({
+              code: 'bad_request',
+              message: 'Mark at least one payment as paid, or cancel the batch',
+            });
+          }
+
+          const seenRefs = new Set<string>();
+          for (const item of paidItems) {
+            const key = normalizeRef(item.reference);
+            if (seenRefs.has(key)) {
+              throw new PayoutError(
+                'DUPLICATE_BANK_REFERENCE',
+                'Another payment from this account already has this bank reference',
+                { payoutId: item.payout.id },
+              );
+            }
+            seenRefs.add(key);
+          }
+          for (const item of [...paidItems].sort((a, b) =>
+            normalizeRef(a.reference).localeCompare(normalizeRef(b.reference)),
+          )) {
+            await tx.execute(
+              sql`SELECT pg_advisory_xact_lock(hashtextextended(${`payout_ref:${scope.tenantId}:${batch.fromBankAccountId.toLowerCase()}:`} || ${referenceKeySql(sql`${item.reference}::text`)}, 0))`,
+            );
+            const [clash] = await tx
+              .select({ id: payouts.id })
+              .from(payouts)
+              .where(
+                and(
+                  scoped(scope).where(
+                    payouts,
+                    eq(payouts.fromBankAccountId, batch.fromBankAccountId),
+                  ),
+                  inArray(payouts.status, ['recorded', 'confirmed']),
+                  sql`${payouts.bankReference} IS NOT NULL`,
+                  sql`${referenceKeySql(sql`${payouts.bankReference}`)} = ${referenceKeySql(sql`${item.reference}::text`)}`,
+                  or(isNull(payouts.batchId), ne(payouts.batchId, id)),
+                ),
+              )
+              .limit(1);
+            if (clash !== undefined) {
+              throw new PayoutError(
+                'DUPLICATE_BANK_REFERENCE',
+                'Another payment from this account already has this bank reference',
+                { payoutId: clash.id },
+              );
+            }
+          }
+
+          const paidIds = paidItems.map((i) => i.payout.id);
+          const requestIds = [
+            ...new Set(
+              paidItems
+                .map((i) => i.payout.paymentRequestId)
+                .filter((v): v is string => v !== null),
+            ),
+          ].sort();
+          if (requestIds.length > 0) {
+            await tx
+              .select({ id: paymentRequests.id })
+              .from(paymentRequests)
+              .where(scoped(scope).where(paymentRequests, inArray(paymentRequests.id, requestIds)))
+              .orderBy(asc(paymentRequests.id))
+              .for('update');
+          }
+          const lineRows = await tx
+            .select({ openItemId: payoutLines.openItemId })
+            .from(payoutLines)
+            .where(scoped(scope).where(payoutLines, inArray(payoutLines.payoutId, paidIds)));
+          const itemIds = [
+            ...new Set(lineRows.map((l) => l.openItemId).filter((v): v is string => v !== null)),
+          ];
+          const billIds =
+            itemIds.length === 0
+              ? []
+              : [
+                  ...new Set(
+                    (
+                      await tx
+                        .select({ sourceId: openItems.sourceId })
+                        .from(openItems)
+                        .where(
+                          and(
+                            scoped(scope).where(openItems, inArray(openItems.id, itemIds)),
+                            eq(openItems.sourceType, 'vendor_bill'),
+                          ),
+                        )
+                    ).map((o) => o.sourceId),
+                  ),
+                ].sort();
+          if (billIds.length > 0) {
+            await tx
+              .select({ id: vendorBills.id })
+              .from(vendorBills)
+              .where(scoped(scope).where(vendorBills, inArray(vendorBills.id, billIds)))
+              .orderBy(asc(vendorBills.id))
+              .for('update');
+          }
+          if (itemIds.length > 0) {
+            await this.ledger.lockForMoneyCommand(tx, scope, [{ rank: 'open_item', ids: itemIds }]);
+          }
+
+          const now = this.clock();
+          for (const item of [...paidItems].sort((a, b) =>
+            a.payout.id.localeCompare(b.payout.id),
+          )) {
+            let version = item.payout.version;
+            if (item.reference !== item.payout.bankReference) {
+              const updatedRef = await updateVersioned(tx, payouts, item.payout.id, version, {
+                bankReference: item.reference,
+                updatedAt: now,
+              });
+              version = updatedRef.version;
+            }
+            await this.payouts.confirm(tx, scope, actor, item.payout.id, {
+              expectedVersion: version,
+              ...(soleReason !== null ? { soleEligibleReason: soleReason } : {}),
+            });
+          }
+
+          for (const item of [...failedItems].sort((a, b) =>
+            a.payout.id.localeCompare(b.payout.id),
+          )) {
+            await this.payouts.rejectInTx(tx, scope, actor, item.payout.id, {
+              expectedVersion: item.payout.version,
+              reason: item.failureReason,
+            });
+          }
+
+          const total = sumAmounts(paidItems.map((i) => i.payout));
+          const updated = await updateVersioned(tx, payoutBatches, id, body.expectedVersion, {
+            status: 'confirmed',
+            confirmedBy: confirmer,
+            confirmedAt: now,
+            totalAmount: total,
+            updatedAt: now,
+          });
+          const meta: Record<string, string> = {};
+          if (failedItems.length > 0) {
+            meta.failedPayoutIds = failedItems.map((i) => i.payout.id).join(',');
+          }
+          if (soleReason !== null) {
+            meta.soleEligibleReason = soleReason;
+          }
+          await this.audit.record(tx, {
+            action: 'payables.payout_batch.confirmed',
+            entityType: PAYOUT_BATCH_AUDIT_ENTITY,
+            entityId: id,
+            before: { status: batch.status },
+            after: {
+              status: 'confirmed',
+              totalAmount: total,
+              paid: paidItems.length,
+              failed: failedItems.length,
+            },
+            ...(Object.keys(meta).length > 0 ? { meta } : {}),
+          });
+          return { status: 200, response: await this.detailOf(tx, scope, principal, updated) };
+        },
+      );
+      return done.response;
+    });
   }
 
-  cancel(
+  async cancel(
     id: string,
     body: CancelPayoutBatchBody,
     idempotencyKey: string,
   ): Promise<PayoutBatchDetailDto> {
-    void id;
-    void body;
-    void idempotencyKey;
-    throw new Error('not built');
+    const { scope, actor, principal } = this.caller.current();
+    userOf(actor);
+    return withTx(this.db, scope, actor, async (tx) => {
+      const done = await withIdempotency(
+        tx,
+        { command: 'payables.payout_batch.cancel', key: idempotencyKey, body: { id, ...body } },
+        async () => {
+          const batch = await this.lockBatch(tx, scope, id);
+          assertSalaryAccess(principal, batch);
+          if (batch.status !== 'draft' && batch.status !== 'exported') {
+            throw invalidTransition(batch.status, 'cancelled');
+          }
+          if (batch.version !== body.expectedVersion) throw staleVersion();
+          const now = this.clock();
+          const rows = await this.batchPayouts(tx, scope, id, true);
+          for (const row of rows) {
+            await updateVersioned(tx, payouts, row.id, row.version, {
+              batchId: null,
+              updatedAt: now,
+            });
+          }
+          const updated = await updateVersioned(tx, payoutBatches, id, body.expectedVersion, {
+            status: 'cancelled',
+            updatedAt: now,
+          });
+          await this.audit.record(tx, {
+            action: 'payables.payout_batch.cancelled',
+            entityType: PAYOUT_BATCH_AUDIT_ENTITY,
+            entityId: id,
+            before: { status: batch.status },
+            after: { status: 'cancelled', payoutCount: rows.length },
+          });
+          return { status: 200, response: await this.detailOf(tx, scope, principal, updated) };
+        },
+      );
+      return done.response;
+    });
   }
 
   // ------------------------------------------------------------------------------------------ helpers
@@ -554,10 +824,7 @@ export class PayoutBatchesService {
         })
         .from(documentVersions)
         .where(
-          scoped(scope).where(
-            documentVersions,
-            inArray(documentVersions.documentId, allDocIds),
-          ),
+          scoped(scope).where(documentVersions, inArray(documentVersions.documentId, allDocIds)),
         );
       const latest = new Map<string, { version: number; status: string }>();
       for (const v of versions) {
@@ -595,10 +862,7 @@ export class PayoutBatchesService {
           .select({ id: companyBankAccounts.id, name: companyBankAccounts.name })
           .from(companyBankAccounts)
           .where(
-            scoped(scope).where(
-              companyBankAccounts,
-              inArray(companyBankAccounts.id, accountIds),
-            ),
+            scoped(scope).where(companyBankAccounts, inArray(companyBankAccounts.id, accountIds)),
           )
       ).map((a) => [a.id, a.name]),
     );
@@ -620,8 +884,7 @@ export class PayoutBatchesService {
     );
     const formatSetting = await readSetting(tx, scope, 'payables.bank_file_format_confirmed');
     const formatConfirmed = formatSetting.value === true;
-    const mayReadSalary =
-      principal === undefined || can(principal, 'payroll.payout.read').allowed;
+    const mayReadSalary = principal === undefined || can(principal, 'payroll.payout.read').allowed;
 
     return rows.map((row) => ({
       id: row.id,
@@ -672,6 +935,37 @@ export class PayoutBatchesService {
       payoutIdsWithoutProof,
     };
   }
+
+  private async soleEligibleToConfirm(
+    tx: DbTransaction,
+    scope: TxScope,
+    principal: Principal,
+    batch: Pick<PayoutBatchRow, 'createdBy' | 'exportedBy'>,
+  ): Promise<boolean> {
+    if (!principal.roles.includes('founder')) return false;
+    const now = await liveGrantsOf(
+      tx,
+      { users: new SqlUsersStore(this.db), grants: this.roleCache },
+      scope,
+      principal.userId,
+    );
+    if (now.status !== 'active' || !now.roles.includes('founder')) return false;
+    const excludeUserIds = [
+      ...new Set(
+        [principal.userId, batch.createdBy, batch.exportedBy].filter(
+          (id): id is string => id !== null,
+        ),
+      ),
+    ];
+    const others = await otherEligibleUsers(
+      tx,
+      { grants: this.roleCache.tableOn(tx) },
+      scope,
+      'payables.payout.confirm',
+      { excludeUserIds, entityScoped: true },
+    );
+    return isSoleEligible(principal.roles, others);
+  }
 }
 
 function fileOrder(rows: readonly PayoutRow[]): PayoutRow[] {
@@ -684,7 +978,7 @@ function fileOrder(rows: readonly PayoutRow[]): PayoutRow[] {
 }
 
 function sumAmounts(rows: readonly Pick<PayoutRow, 'amount'>[]): string {
-  const sum = rows.reduce((acc, r) => acc.plus(parseDecimal(r.amount)), parseDecimal(0));
+  const sum = rows.reduce((acc, r) => acc.plus(parseDecimal(r.amount)), parseDecimal('0'));
   return moneyToString(roundMoney(sum));
 }
 
@@ -700,7 +994,10 @@ function assertMayRead(principal: Principal): void {
   }
 }
 
-function assertSalaryAccess(principal: Principal, batch: Pick<PayoutBatchRow, 'containsSalary'>): void {
+function assertSalaryAccess(
+  principal: Principal,
+  batch: Pick<PayoutBatchRow, 'containsSalary'>,
+): void {
   if (batch.containsSalary && !can(principal, 'payroll.payout.read').allowed) {
     throw new ForbiddenException({
       code: 'forbidden',
@@ -715,7 +1012,3 @@ function userOf(actor: Actor): string {
   }
   return actor.id;
 }
-
-// Keep helpers used in later steps referenced without unused-var lint failures.
-void staleVersion;
-void invalidTransition;

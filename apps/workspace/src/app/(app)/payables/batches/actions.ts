@@ -137,10 +137,7 @@ export async function setBankFileFormatAction(
   if (value !== 'true' && value !== 'false') return { key, error: outOfDate, reload: true };
   const version = text(form, 'expectedVersion');
   const expectedVersion = version === '' ? null : Number(version);
-  if (
-    expectedVersion !== null &&
-    (!Number.isInteger(expectedVersion) || expectedVersion < 1)
-  ) {
+  if (expectedVersion !== null && (!Number.isInteger(expectedVersion) || expectedVersion < 1)) {
     return { key, error: outOfDate, reload: true };
   }
   try {

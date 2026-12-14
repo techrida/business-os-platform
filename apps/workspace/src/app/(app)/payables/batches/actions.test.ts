@@ -100,11 +100,6 @@ describe('payment batch actions', () => {
       error: 'This payment batch changed. Reload the page.',
       reload: true,
     });
-    expect(api.exportPayoutBatch).toHaveBeenCalledWith(
-      session,
-      BATCH,
-      { expectedVersion: 2 },
-      key,
-    );
+    expect(api.exportPayoutBatch).toHaveBeenCalledWith(session, BATCH, { expectedVersion: 2 }, key);
   });
 });

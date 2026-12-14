@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest';
 
 import type { Principal } from '../../../platform/authz/principal';
 import type { DbTransaction } from '../../../platform/db/db.module';
-import { bindIdentity, bindPrincipal, runWithRequestStore } from '../../../platform/tenancy/request-context';
+import {
+  bindIdentity,
+  bindPrincipal,
+  runWithRequestStore,
+} from '../../../platform/tenancy/request-context';
 import {
   PAYOUT_BATCH_EXPORT_JOB,
   PAYOUT_BATCH_OWNER_TYPE,
@@ -22,7 +26,10 @@ const headOf = (over: Partial<PayoutBatchHead> = {}): PayoutBatchHead => ({
   ...over,
 });
 
-function principalWith(grants: readonly [Permission, Scope][], roles: readonly RoleKey[] = ['finance']): Principal {
+function principalWith(
+  grants: readonly [Permission, Scope][],
+  roles: readonly RoleKey[] = ['finance'],
+): Principal {
   return {
     userId: 'u1',
     zitadelUserId: 'z1',
@@ -126,9 +133,9 @@ describe('PayoutBatchDocumentOwnerPolicy', () => {
     expect(await exported.allowsSystemActor(scope, 'b1', job, tx)).toBe(true);
     expect(await confirmed.allowsSystemActor(scope, 'b1', job, tx)).toBe(false);
     expect(await cancelled.allowsSystemActor(scope, 'b1', job, tx)).toBe(false);
-    expect(await draft.allowsSystemActor(scope, 'b1', { kind: 'system', id: 'system:other' }, tx)).toBe(
-      false,
-    );
+    expect(
+      await draft.allowsSystemActor(scope, 'b1', { kind: 'system', id: 'system:other' }, tx),
+    ).toBe(false);
     expect(await draft.allowsSystemActor(scope, 'b1', { kind: 'user', id: 'u1' }, tx)).toBe(false);
   });
 

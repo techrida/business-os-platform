@@ -19,10 +19,7 @@ describe('bank file', () => {
       batchNumber: 'PB-2082/83-00001',
       exportCount: 1,
       formatConfirmed: true,
-      lines: [
-        line(),
-        line({ payoutId: '22222222-2222-4222-8222-222222222222', amount: '600.00' }),
-      ],
+      lines: [line(), line({ payoutId: '22222222-2222-4222-8222-222222222222', amount: '600.00' })],
     });
     const text = file.bytes.toString('utf8');
     expect(text.startsWith('"Batch","Line",')).toBe(true);
