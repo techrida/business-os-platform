@@ -8,7 +8,7 @@ import {
   type PoStatus,
   type ReceiptKind,
 } from '@bos/contracts';
-import type { receiptLines, receipts, receiptSerials } from '@bos/db';
+import type { receiptLineBatches, receiptLines, receipts, receiptSerials } from '@bos/db';
 import Decimal from 'decimal.js';
 import { z } from 'zod';
 
@@ -78,7 +78,32 @@ export interface PoLineFacts {
   orderedQuantity: string;
   cancelledQuantity: string;
   requiresSerials: boolean;
+  itemId: string | null;
 }
+
+/** The catalogue facts of a PO line's item, read in the transaction (catalog_items has the tenant row rule). */
+export interface ReceiptItemFacts {
+  code: string;
+  itemType: 'stock' | 'non_stock' | 'service';
+  tracking: 'none' | 'serial' | 'batch';
+  categoryId: string | null;
+}
+export type ReceiptLineBatchRow = typeof receiptLineBatches.$inferSelect;
+/** Codes and links a receipt read adds to its rows; NO_STOCK_VIEW when there is nothing to add. */
+export interface ReceiptStockView {
+  itemIdByPoLine: ReadonlyMap<string, string>;
+  warehouseCodes: ReadonlyMap<string, string>;
+  locationCodes: ReadonlyMap<string, string>;
+  noticeByReceipt: ReadonlyMap<string, string>;
+  batches: readonly ReceiptLineBatchRow[];
+}
+export const NO_STOCK_VIEW: ReceiptStockView = {
+  itemIdByPoLine: new Map(),
+  warehouseCodes: new Map(),
+  locationCodes: new Map(),
+  noticeByReceipt: new Map(),
+  batches: [],
+};
 
 /** Quantities on one PO line: non-discarded lines (`net`, what the DB guard sums), confirmed ones and drafts. */
 export interface LineQuantities {
@@ -254,6 +279,13 @@ export interface PoProgressLine {
   description: string;
   uom: string;
   requiresSerials: boolean;
+  /** S26: the catalogue item of the PO line, or null for a free-text line. */
+  itemId: string | null;
+  itemCode: string | null;
+  /** S26: null unless the item is a stock item. */
+  itemTracking: 'none' | 'serial' | 'batch' | null;
+  /** S26: true when the line's item is a stock item: the receipt asks for a location (and batches or serials). */
+  stockItem: boolean;
   orderedQuantity: string;
   cancelledQuantity: string;
   /** Confirmed receipts net of reversals. */
@@ -283,11 +315,14 @@ export interface PoProgress {
 export function progressRowsOf(
   poLines: readonly PoLineFacts[],
   quantities: ReadonlyMap<string, LineQuantities>,
+  items: ReadonlyMap<string, ReceiptItemFacts> = new Map(),
 ): PoProgressLine[] {
   return [...poLines]
     .sort((a, b) => a.lineNo - b.lineNo)
     .map((l) => {
       const q = quantities.get(l.id);
+      const item = l.itemId === null ? undefined : items.get(l.itemId);
+      const stockItem = item?.itemType === 'stock';
       const received = new Decimal(q?.confirmed ?? 0);
       return {
         poLineId: l.id,
@@ -296,6 +331,10 @@ export function progressRowsOf(
         description: l.description,
         uom: l.uom,
         requiresSerials: l.requiresSerials,
+        itemId: l.itemId,
+        itemCode: item?.code ?? null,
+        itemTracking: stockItem ? item.tracking : null,
+        stockItem,
         orderedQuantity: qty(l.orderedQuantity),
         cancelledQuantity: qty(l.cancelledQuantity),
         receivedQuantity: qty(received),
@@ -319,6 +358,11 @@ export interface ReceiptLineDto {
   lineNo: number;
   poLineId: string;
   quantity: string;
+  itemId: string | null;
+  locationId: string | null;
+  locationCode: string | null;
+  stockPosted: boolean;
+  batches: { batchNo: string; quantity: string; expiryOn: string | null }[];
   reversesReceiptLineId: string | null;
   inspection: string | null;
   discrepancyNote: string | null;
@@ -360,6 +404,9 @@ export interface ReceiptDto {
   kind: ReceiptKind;
   receivedAt: string;
   location: string | null;
+  warehouseId: string | null;
+  warehouseCode: string | null;
+  deliveryNoticeId: string | null;
   status: 'draft' | 'confirmed' | 'reversed' | 'discarded';
   createdBy: string;
   confirmedBy: string | null;
@@ -377,6 +424,7 @@ export function toReceiptDto(
   row: ReceiptRow,
   lines: readonly ReceiptLineRow[],
   serials: readonly ReceiptSerialRow[],
+  view: ReceiptStockView = NO_STOCK_VIEW,
 ): ReceiptDto {
   return {
     id: row.id,
@@ -385,6 +433,9 @@ export function toReceiptDto(
     kind: row.kind,
     receivedAt: row.receivedAt,
     location: row.location,
+    warehouseId: row.warehouseId,
+    warehouseCode: row.warehouseId === null ? null : (view.warehouseCodes.get(row.warehouseId) ?? null),
+    deliveryNoticeId: view.noticeByReceipt.get(row.id) ?? null,
     status: row.status,
     createdBy: row.createdBy,
     confirmedBy: row.confirmedBy,
@@ -400,6 +451,18 @@ export function toReceiptDto(
         lineNo: l.lineNo,
         poLineId: l.poLineId,
         quantity: l.quantity,
+        itemId: view.itemIdByPoLine.get(l.poLineId) ?? null,
+        locationId: l.locationId,
+        locationCode: l.locationId === null ? null : (view.locationCodes.get(l.locationId) ?? null),
+        stockPosted: l.stockPosted,
+        batches: view.batches
+          .filter((batch) => batch.receiptLineId === l.id)
+          .sort((a, b) => a.batchNo.localeCompare(b.batchNo))
+          .map((batch) => ({
+            batchNo: batch.batchNo,
+            quantity: batch.quantity,
+            expiryOn: batch.expiryOn,
+          })),
         reversesReceiptLineId: l.reversesReceiptLineId,
         inspection: l.inspection,
         discrepancyNote: l.discrepancyNote,
@@ -412,4 +475,34 @@ export function toReceiptDto(
           })),
       })),
   };
+}
+
+/** The first stock-field problem of a draft's lines, or null. `items` holds the facts of each PO line's item. */
+export function stockFieldViolation(
+  _lines: CreateReceiptBody['lines'],
+  _poLines: ReadonlyMap<string, PoLineFacts>,
+  _items: ReadonlyMap<string, ReceiptItemFacts>,
+  _warehouseId: string | undefined,
+): {
+  status: 400 | 422;
+  code: 'bad_request' | 'batch_required' | 'serials_required';
+  message: string;
+} | null {
+  throw new Error('not implemented');
+}
+
+/** Line value in NPR: unit price x quantity x PO rate, half-up to 2 places; and the same in the PO currency. */
+export function receiptLineValue(
+  _unitPrice: string,
+  _quantity: string,
+  _fxRate: string,
+): { amount: string; valueNpr: string } {
+  throw new Error('not implemented');
+}
+
+/** One vendor warranty date for the serials of a line: null when none is named, undefined when they differ. */
+export function commonWarranty(
+  _serials: readonly { warrantyUntil?: string | null }[],
+): string | null | undefined {
+  throw new Error('not implemented');
 }

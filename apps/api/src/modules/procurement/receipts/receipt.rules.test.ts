@@ -27,6 +27,7 @@ const poLine = (n: number, over: Partial<PoLineFacts> = {}): PoLineFacts => ({
   orderedQuantity: '5.0000',
   cancelledQuantity: '0.0000',
   requiresSerials: false,
+  itemId: null,
   ...over,
 });
 

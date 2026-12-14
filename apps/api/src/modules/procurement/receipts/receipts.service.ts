@@ -157,6 +157,7 @@ const poFacts = (l: PoLineRow): PoLineFacts => ({
   orderedQuantity: l.orderedQuantity,
   cancelledQuantity: l.cancelledQuantity,
   requiresSerials: l.requiresSerials,
+  itemId: l.itemId,
 });
 
 @Injectable()
