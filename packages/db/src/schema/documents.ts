@@ -135,11 +135,11 @@ export const documentVersions = appSchema.table(
   ],
 );
 
-/** Mirrors the owner types the invoice and purchase-order render sweepers use (the quotation keeps its own state). */
-export const DOCUMENT_RENDER_FAILURE_OWNER_TYPES = ['invoice', 'purchase_order_version'] as const;
+/** Mirrors the owner types the invoice, purchase-order and delivery-note render sweepers use (the quotation keeps its own state). */
+export const DOCUMENT_RENDER_FAILURE_OWNER_TYPES = ['invoice', 'purchase_order_version', 'delivery_order'] as const;
 
 /**
- * Migration 0115. A PDF render of an invoice or a purchase-order version that failed since its last success: how many
+ * Migration 0115. A PDF render of an invoice, a purchase-order version or a delivery order (0790) that failed since its last success: how many
  * tries failed, the last failure's fixed kind word, and when the sweeper may try again (`next_attempt_at`), or that it
  * gave up (`exhausted_at`; exactly one of the two is set). The render sweepers write it; the Retry routes delete it.
  */
@@ -175,7 +175,7 @@ export const documentRenderFailures = appSchema.table(
     }),
     check(
       'document_render_failures_owner_type_check',
-      sql`${t.ownerType} IN ('invoice', 'purchase_order_version')`,
+      sql`${t.ownerType} IN ('invoice', 'purchase_order_version', 'delivery_order')`,
     ),
     check('document_render_failures_attempts_check', sql`${t.attempts} >= 1`),
     check('document_render_failures_kind_check', sql`${t.lastFailureKind} ~ '^[a-z0-9_]{1,64}$'`),
