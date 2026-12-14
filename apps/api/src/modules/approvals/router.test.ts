@@ -1261,6 +1261,14 @@ describe('route: an amount after a currency code in a reason reads as money (U15
         'See NPR 1,000,000 above NPR 10,00,000.00',
         undefined,
       ],
+      [
+        'keeps punctuation after a literal amount',
+        'Amount over NPR 1,00,000, discount above 12%',
+        { amountNpr: '2000000' },
+        undefined,
+        'Amount over NPR 1,00,000, discount above 12%',
+        undefined,
+      ],
     ])('%s', (_name, reason, facts, systems, expected, threshold) => {
       const plan = route(amountSpec(reason, threshold), facts, dir, [], [], systems);
       expect(plan.steps[1]?.reason).toBe(expected);
