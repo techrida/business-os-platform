@@ -2,12 +2,13 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { StatCard } from '@/components/ui/stat-card';
-import { getGlBooks } from '@/lib/api-gl-books';
+
 import type { OverviewCardProps } from '../types';
 
 export async function PostingExceptionsCard(props: OverviewCardProps): Promise<ReactNode> {
   let openExceptions: number | undefined;
   try {
+    const { getGlBooks } = await import('@/lib/api-gl-books');
     const books = await getGlBooks(props.session);
     openExceptions = books.openExceptions;
   } catch {
