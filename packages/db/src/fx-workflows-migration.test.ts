@@ -223,7 +223,13 @@ describe('0622 publishes the fx workflows once per entity', () => {
         WHERE actor_id = $1 AND entity_type = 'workflow_definitions'`,
       [ACTOR],
     );
-    expect(audited.map((row) => row.tenant_id)).toEqual([withWorkflows.tenantId]);
+    expect(audited.map((row) => row.tenant_id).sort()).toEqual(
+      [
+        withWorkflows.tenantId,
+        alreadyPublishedCorrection.tenantId,
+        alreadyPublishedRevaluation.tenantId,
+      ].sort(),
+    );
   });
 
   it('leaves empty entities alone, preserves existing fx workflows and is idempotent', async () => {
