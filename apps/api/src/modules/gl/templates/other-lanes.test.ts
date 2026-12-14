@@ -55,13 +55,15 @@ describe('other lanes’ default posting rules', () => {
       ['supply.stock.adjusted.opening_from_expense', 'debit'],
       ['supply.stock.adjusted.opening_expense_credit', 'credit'],
     ]);
-    const reversals = new Set(OTHER_EVENTS.flatMap((event) => (event.reversedBy ? [event.reversedBy] : [])));
+    const reversals = new Set(
+      OTHER_EVENTS.flatMap((event) => (event.reversedBy ? [event.reversedBy] : [])),
+    );
 
     for (const event of OTHER_EVENTS) {
       if (reversals.has(event.eventType)) {
-        expect(OTHER_LANE_POSTING_RULES.filter((rule) => rule.eventType === event.eventType)).toEqual(
-          [],
-        );
+        expect(
+          OTHER_LANE_POSTING_RULES.filter((rule) => rule.eventType === event.eventType),
+        ).toEqual([]);
         continue;
       }
       for (const component of event.components) {
@@ -82,8 +84,18 @@ describe('other lanes’ default posting rules', () => {
 
   it('O4 ships the rule for advances written off', () => {
     expect(rulesFor('people.advance.written_off', 'advance_written_off')).toEqual([
-      expect.objectContaining({ lineNo: 1, side: 'debit', accountSource: 'role', roleKey: 'advance_write_off' }),
-      expect.objectContaining({ lineNo: 2, side: 'credit', accountSource: 'role', roleKey: 'employee_advances' }),
+      expect.objectContaining({
+        lineNo: 1,
+        side: 'debit',
+        accountSource: 'role',
+        roleKey: 'advance_write_off',
+      }),
+      expect.objectContaining({
+        lineNo: 2,
+        side: 'credit',
+        accountSource: 'role',
+        roleKey: 'employee_advances',
+      }),
     ]);
   });
 
@@ -111,7 +123,10 @@ describe('other lanes’ default posting rules', () => {
     }
 
     for (const [key, numbers] of lineNos) {
-      expect([...numbers].sort((a, b) => a - b), key).toEqual(numbers.map((_, index) => index + 1));
+      expect(
+        [...numbers].sort((a, b) => a - b),
+        key,
+      ).toEqual(numbers.map((_, index) => index + 1));
     }
   });
 

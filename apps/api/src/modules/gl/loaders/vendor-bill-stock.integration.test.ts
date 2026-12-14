@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { postingEvents, scoped, vendorBillLines } from '@bos/db';
 import { Dec } from '@bos/money-rules';
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -17,7 +17,9 @@ let h: LoaderHarness;
 const stockLinesByBill = new Map<string, string[]>();
 const stockSource: StockValuationSource = {
   activate: vi.fn().mockResolvedValue({ adjustmentId: randomUUID() }),
-  stockBillLineIds: vi.fn(async (_tx, _scope, billId) => stockLinesByBill.get(billId) ?? []),
+  stockBillLineIds: vi.fn<StockValuationSource['stockBillLineIds']>((_tx, _scope, billId) =>
+    Promise.resolve(stockLinesByBill.get(billId) ?? []),
+  ),
 };
 
 beforeAll(async () => {
@@ -36,6 +38,7 @@ async function lineIdsFor(
     .select({ id: vendorBillLines.id })
     .from(vendorBillLines)
     .where(scoped(scope).where(vendorBillLines, eq(vendorBillLines.vendorBillId, billId)))
+    .orderBy(asc(vendorBillLines.lineNo))
     .then((rows) => rows.map((row) => row.id));
 }
 
@@ -86,28 +89,35 @@ describe('vendor bill stock lines', () => {
     stockLinesByBill.set(bill.billId, [lineIds[1]!]);
 
     const loaded = await loadEvent(w.scope, bill.eventId);
-    const stockComponents = loaded?.components.filter((component) => component.dims?.taxCodeId === w.taxCodeNonCreditable);
+    const stockComponents = loaded?.components.filter(
+      (component) => component.dims?.taxCodeId === w.taxCodeNonCreditable,
+    );
 
-    expect(stockComponents?.map((component) => ({
-      key: component.key,
-      amount: component.amount,
-      link: component.link,
-      dims: component.dims,
-    }))).toEqual([
+    expect(
+      stockComponents?.map((component) => ({
+        key: component.key,
+        amount: component.amount,
+        link: component.link,
+        dims: component.dims,
+      })),
+    ).toEqual([
       {
         key: 'grni_clearing',
         amount: '226.00',
         link: undefined,
         dims: { openItemId: bill.openItemId, taxCodeId: w.taxCodeNonCreditable },
       },
-      {
-        key: 'tds',
-        amount: '3.00',
-        link: undefined,
-        dims: { openItemId: bill.openItemId, withholdingCodeId: w.withholdingCodeId },
-      },
     ]);
-    expect(loaded?.components.some((component) => component.key === 'expense' && component.dims?.taxCodeId === w.taxCodeNonCreditable)).toBe(false);
+    expect(loaded?.components.find((component) => component.key === 'tds')).toMatchObject({
+      amount: '3.00',
+      dims: { openItemId: bill.openItemId, withholdingCodeId: w.withholdingCodeId },
+    });
+    expect(
+      loaded?.components.some(
+        (component) =>
+          component.key === 'expense' && component.dims?.taxCodeId === w.taxCodeNonCreditable,
+      ),
+    ).toBe(false);
     expect(new Dec(stockComponents?.[0]?.amount ?? '0').eq('226.00')).toBe(true);
   });
 
@@ -130,7 +140,9 @@ describe('vendor bill stock lines', () => {
     const preview = await h.preview.previewPosting(w.scope, loaded!);
     expect(preview).toMatchObject({ ok: true });
     if (!preview.ok) throw new Error(`preview failed: ${preview.code}`);
-    expect(preview.lines.map(({ accountCode, side, amountNpr }) => ({ accountCode, side, amountNpr }))).toEqual([
+    expect(
+      preview.lines.map(({ accountCode, side, amountNpr }) => ({ accountCode, side, amountNpr })),
+    ).toEqual([
       { accountCode: 'R-vendor_advances', side: 'debit', amountNpr: '226.00' },
       { accountCode: 'R-grni', side: 'credit', amountNpr: '226.00' },
     ]);

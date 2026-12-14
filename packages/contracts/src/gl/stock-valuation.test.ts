@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  StockValuationDtoSchema,
-  StartStockValuationBodySchema,
-} from '../index.js';
+import { StockValuationDtoSchema, StartStockValuationBodySchema } from '../index.js';
 import {
   StockValuationDtoSchema as LocalStockValuationDtoSchema,
   StartStockValuationBodySchema as LocalStartStockValuationBodySchema,

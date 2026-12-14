@@ -3,9 +3,17 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 
 import { DEFAULT_ROLE_PERMISSIONS, type Permission } from '@bos/contracts';
-import { glAccountLinks, glAccounts, glBooks } from '@bos/db';
+import {
+  glAccountLinks,
+  glAccounts,
+  glBooks,
+  journalLines,
+  journals,
+  postingExceptions,
+} from '@bos/db';
+import { Dec } from '@bos/money-rules';
 import { HttpException } from '@nestjs/common';
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -19,6 +27,7 @@ import { GlStockValuationService } from './gl-stock-valuation.service';
 import type { StockValuationSource } from './stock-valuation.source';
 import type { GlLinkOwnerRow } from '../../ledger/gl-link-owner.registry';
 import { GlLinkOwnerRegistry } from '../../ledger/gl-link-owner.registry';
+import { supplyEvent } from '../templates/test/other-lanes-fixture';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -35,7 +44,10 @@ afterAll(async () => {
 function apiFor(w: World, categories?: readonly GlLinkOwnerRow[]) {
   const linkOwners = new GlLinkOwnerRegistry();
   if (categories !== undefined) {
-    linkOwners.register({ ownerType: 'catalog_category', listRows: async () => [...categories] });
+    linkOwners.register({
+      ownerType: 'catalog_category',
+      listRows: () => Promise.resolve([...categories]),
+    });
   }
   const service = new GlStockValuationService(
     h.db,
@@ -44,7 +56,7 @@ function apiFor(w: World, categories?: readonly GlLinkOwnerRow[]) {
     linkOwners,
   );
   const caller = { current: () => ({ scope: w.scope, actor: w.user }) };
-  return { service, controller: new GlStockValuationController(service, caller as never) };
+  return { service, controller: new GlStockValuationController(service, caller) };
 }
 
 function source(): StockValuationSource {
@@ -169,12 +181,11 @@ describe('stock valuation routes', () => {
           AND action = 'gl.books.stock_valuation_started' AND entity_id = $3`,
       [w.scope.tenantId, w.scope.organizationId, w.scope.organizationId],
     );
-    expect(audit.rows).toEqual([
-      {
-        action: 'gl.books.stock_valuation_started',
-        after: expect.objectContaining({ adjustmentId: '00000000-0000-4000-8000-000000000301' }),
-      },
-    ]);
+    expect(audit.rows).toHaveLength(1);
+    expect(audit.rows[0]).toMatchObject({
+      action: 'gl.books.stock_valuation_started',
+      after: { adjustmentId: '00000000-0000-4000-8000-000000000301' },
+    });
   });
 
   it('S5 a second start is refused', async () => {
@@ -207,7 +218,12 @@ describe('stock valuation routes', () => {
       await tx
         .update(glBooks)
         .set({ version: 2 })
-        .where(and(eq(glBooks.tenantId, w.scope.tenantId), eq(glBooks.organizationId, w.scope.organizationId)));
+        .where(
+          and(
+            eq(glBooks.tenantId, w.scope.tenantId),
+            eq(glBooks.organizationId, w.scope.organizationId),
+          ),
+        );
     });
     const { controller } = apiFor(w);
 
@@ -239,8 +255,7 @@ describe('stock valuation routes', () => {
 
   it('S8 permissions', async () => {
     const getPermission = Reflect.getMetadata(CAN_KEY, GlStockValuationController.prototype.get) as
-      | Permission
-      | undefined;
+      Permission | undefined;
     const startPermission = Reflect.getMetadata(
       CAN_KEY,
       GlStockValuationController.prototype.start,
@@ -257,5 +272,237 @@ describe('stock valuation routes', () => {
       controller.start(undefined, { expectedVersion: 1, startDate: '2026-11-01' }),
     );
     expect(error.getStatus()).toBe(400);
+  });
+
+  it('I1 a Supply event with no start date gets no journal and no exception', async () => {
+    const w = await h.newWorld();
+    await h.seedBooks(w);
+    const event = supplyEvent('supply.goods_receipt.confirmed', [
+      { key: 'inventory', amount: '300.00' },
+    ]);
+    const { event: row } = await withTx(h.db, w.scope, w.user, (tx) =>
+      h.ledger.recordPosting(tx, w.scope, w.user, event),
+    );
+
+    const result = await h.postAll(w);
+    expect(result[row.id]).toBe('skipped');
+    await expect(
+      h.db
+        .select({ id: journals.id })
+        .from(journals)
+        .where(
+          and(
+            eq(journals.tenantId, w.scope.tenantId),
+            eq(journals.organizationId, w.scope.organizationId),
+            eq(journals.postingEventId, row.id),
+          ),
+        ),
+    ).resolves.toEqual([]);
+    await expect(
+      h.db
+        .select({ id: postingExceptions.id })
+        .from(postingExceptions)
+        .where(
+          and(
+            eq(postingExceptions.tenantId, w.scope.tenantId),
+            eq(postingExceptions.organizationId, w.scope.organizationId),
+            eq(postingExceptions.postingEventId, row.id),
+          ),
+        ),
+    ).resolves.toEqual([]);
+  });
+
+  it('I2 a Supply event before the start date is skipped and one on that date posts', async () => {
+    const w = await h.newWorld();
+    await h.seedBooks(w);
+    const categoryId = '00000000-0000-4000-8000-000000000361';
+    await linkInventory(w, categoryId, 'INV-I2');
+    await withTx(h.db, w.scope, systemActor('stock-valuation-test'), async (tx) => {
+      await tx
+        .update(glBooks)
+        .set({ stockValuationStartDate: '2026-11-10' })
+        .where(
+          and(
+            eq(glBooks.tenantId, w.scope.tenantId),
+            eq(glBooks.organizationId, w.scope.organizationId),
+          ),
+        );
+    });
+    const before = supplyEvent(
+      'supply.goods_receipt.confirmed',
+      [{ key: 'inventory', amount: '300.00', ownerId: categoryId }],
+      {
+        accountingDate: '2026-11-09',
+        documentDate: '2026-11-09',
+        party: { kind: 'vendor', id: w.vendorId },
+      },
+    );
+    const onDate = supplyEvent(
+      'supply.goods_receipt.confirmed',
+      [{ key: 'inventory', amount: '400.00', ownerId: categoryId }],
+      {
+        accountingDate: '2026-11-10',
+        documentDate: '2026-11-10',
+        party: { kind: 'vendor', id: w.vendorId },
+      },
+    );
+    const beforeRow = await withTx(
+      h.db,
+      w.scope,
+      w.user,
+      async (tx) => (await h.ledger.recordPosting(tx, w.scope, w.user, before)).event,
+    );
+    const onDateRow = await withTx(
+      h.db,
+      w.scope,
+      w.user,
+      async (tx) => (await h.ledger.recordPosting(tx, w.scope, w.user, onDate)).event,
+    );
+
+    const result = await h.postAll(w);
+    expect(result[beforeRow.id]).toBe('skipped');
+    const [onDateException] = await h.db
+      .select({ code: postingExceptions.code, detail: postingExceptions.detail })
+      .from(postingExceptions)
+      .where(
+        and(
+          eq(postingExceptions.tenantId, w.scope.tenantId),
+          eq(postingExceptions.organizationId, w.scope.organizationId),
+          eq(postingExceptions.postingEventId, onDateRow.id),
+        ),
+      );
+    expect(result[onDateRow.id], JSON.stringify(onDateException)).toBe('posted');
+    const lines = await h.db
+      .select({
+        accountCode: glAccounts.code,
+        debitNpr: journalLines.debitNpr,
+        creditNpr: journalLines.creditNpr,
+      })
+      .from(journalLines)
+      .innerJoin(
+        journals,
+        and(
+          eq(journals.tenantId, journalLines.tenantId),
+          eq(journals.organizationId, journalLines.organizationId),
+          eq(journals.id, journalLines.journalId),
+          eq(journals.postingEventId, onDateRow.id),
+        ),
+      )
+      .innerJoin(
+        glAccounts,
+        and(
+          eq(glAccounts.tenantId, journalLines.tenantId),
+          eq(glAccounts.organizationId, journalLines.organizationId),
+          eq(glAccounts.id, journalLines.glAccountId),
+        ),
+      )
+      .where(
+        and(
+          eq(journalLines.tenantId, w.scope.tenantId),
+          eq(journalLines.organizationId, w.scope.organizationId),
+        ),
+      )
+      .orderBy(asc(journalLines.lineNo));
+    expect(
+      lines.map(({ accountCode, debitNpr, creditNpr }) => ({ accountCode, debitNpr, creditNpr })),
+    ).toEqual([
+      { accountCode: 'INV-I2', debitNpr: '400.00', creditNpr: '0.00' },
+      { accountCode: 'R-grni', debitNpr: '0.00', creditNpr: '400.00' },
+    ]);
+  });
+
+  it('I3 a reversed receipt nets its journal to zero', async () => {
+    const w = await h.newWorld();
+    await h.seedBooks(w);
+    const categoryId = '00000000-0000-4000-8000-000000000371';
+    await linkInventory(w, categoryId, 'INV-I3');
+    await withTx(h.db, w.scope, systemActor('stock-valuation-test'), async (tx) => {
+      await tx
+        .update(glBooks)
+        .set({ stockValuationStartDate: '2000-01-01' })
+        .where(
+          and(
+            eq(glBooks.tenantId, w.scope.tenantId),
+            eq(glBooks.organizationId, w.scope.organizationId),
+          ),
+        );
+    });
+    const original = supplyEvent(
+      'supply.goods_receipt.confirmed',
+      [{ key: 'inventory', amount: '300.00', ownerId: categoryId }],
+      { party: { kind: 'vendor', id: w.vendorId } },
+    );
+    const originalRow = await withTx(
+      h.db,
+      w.scope,
+      w.user,
+      async (tx) => (await h.ledger.recordPosting(tx, w.scope, w.user, original)).event,
+    );
+    const reversal = supplyEvent('supply.goods_receipt.reversed', [], {
+      sourceId: original.sourceId,
+      party: { kind: 'vendor', id: w.vendorId },
+      reverses: {
+        sourceType: original.sourceType,
+        sourceId: original.sourceId,
+        eventType: original.eventType,
+      },
+    });
+    const reversalRow = await withTx(
+      h.db,
+      w.scope,
+      w.user,
+      async (tx) => (await h.ledger.recordPosting(tx, w.scope, w.user, reversal)).event,
+    );
+
+    const result = await h.postAll(w);
+    const [originalException] = await h.db
+      .select({ code: postingExceptions.code, detail: postingExceptions.detail })
+      .from(postingExceptions)
+      .where(
+        and(
+          eq(postingExceptions.tenantId, w.scope.tenantId),
+          eq(postingExceptions.organizationId, w.scope.organizationId),
+          eq(postingExceptions.postingEventId, originalRow.id),
+        ),
+      );
+    expect(result[originalRow.id], JSON.stringify(originalException)).toBe('posted');
+    expect(result[reversalRow.id]).toBe('posted');
+    const rows = await h.db
+      .select({
+        accountCode: glAccounts.code,
+        debitNpr: journalLines.debitNpr,
+        creditNpr: journalLines.creditNpr,
+      })
+      .from(journalLines)
+      .innerJoin(
+        journals,
+        and(
+          eq(journals.tenantId, journalLines.tenantId),
+          eq(journals.organizationId, journalLines.organizationId),
+          eq(journals.id, journalLines.journalId),
+          inArray(journals.postingEventId, [originalRow.id, reversalRow.id]),
+        ),
+      )
+      .innerJoin(
+        glAccounts,
+        and(
+          eq(glAccounts.tenantId, journalLines.tenantId),
+          eq(glAccounts.organizationId, journalLines.organizationId),
+          eq(glAccounts.id, journalLines.glAccountId),
+        ),
+      )
+      .where(
+        and(
+          eq(journalLines.tenantId, w.scope.tenantId),
+          eq(journalLines.organizationId, w.scope.organizationId),
+        ),
+      );
+    const balances = new Map<string, Dec>();
+    for (const row of rows) {
+      const balance = balances.get(row.accountCode) ?? new Dec(0);
+      balances.set(row.accountCode, balance.plus(row.debitNpr).minus(row.creditNpr));
+    }
+    expect(balances.get('INV-I3')?.toFixed(2)).toBe('0.00');
+    expect(balances.get('R-grni')?.toFixed(2)).toBe('0.00');
   });
 });

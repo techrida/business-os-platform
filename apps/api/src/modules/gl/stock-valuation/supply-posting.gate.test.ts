@@ -78,7 +78,9 @@ describe('Supply posting gate', () => {
 
       const service = moduleRef.get(GlStockValuationService);
       const source: StockValuationSource = {
-        activate: vi.fn().mockResolvedValue({ adjustmentId: '00000000-0000-4000-8000-000000000003' }),
+        activate: vi
+          .fn()
+          .mockResolvedValue({ adjustmentId: '00000000-0000-4000-8000-000000000003' }),
         stockBillLineIds: vi.fn().mockResolvedValue([]),
       };
       service.registerSource(source);

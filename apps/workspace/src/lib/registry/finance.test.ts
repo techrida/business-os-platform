@@ -44,7 +44,7 @@ describe('Finance registry rows (F00)', () => {
       expect(row.phase, row.id).toBe(p7Nav.has(row.id) ? 'P7' : 'later');
       expect(row.group, row.id).toBe('finance');
     }
-    // Shipped since: Vendor payments (F11), Tax > TDS (F20), Chart of accounts (F04), and Fiscal periods (F05).
+    // Shipped since: F04/F05, F11, F20 and F35 Finance settings.
     const shipped = new Set([
       'finance.payments.vendor',
       'finance.payments.due',
@@ -54,6 +54,7 @@ describe('Finance registry rows (F00)', () => {
       'finance.ledger.books',
       'finance.close.periods',
       'books-defaults',
+      'stock-valuation',
     ]);
     for (const row of [...FINANCE_NAV_TABS, ...FINANCE_SETTINGS])
       expect(row.ready, row.id).toBe(shipped.has(row.id));
