@@ -1305,6 +1305,13 @@
       "breakpoints": true
     },
     {
+      "idx": 566,
+      "version": "7",
+      "when": 1783000001566,
+      "tag": "0566_vendor_credit_note_link",
+      "breakpoints": true
+    },
+    {
       "idx": 700,
       "version": "7",
       "when": 1783000001700,
