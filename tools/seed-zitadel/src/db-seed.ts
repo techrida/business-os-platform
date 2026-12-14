@@ -47,6 +47,7 @@ import {
   GL_RULE_SET_WORKFLOW_SPEC,
   PAYROLL_RUN_WORKFLOW_SPEC,
   CONTRACT_VERSION_WORKFLOW_SPEC,
+  STOCK_ADJUSTMENT_WORKFLOW_SPEC,
 } from './workflow-specs.js';
 
 // The P4 and P5 specs live in `workflow-specs.ts` (word-for-word copies; a test in apps/api pins them to the API's).
@@ -1217,6 +1218,7 @@ export async function seedKernelRows(
   const poAmendmentSpec = WorkflowSpecSchema.parse(PO_AMENDMENT_WORKFLOW_SPEC);
   const poVendorChangeSpec = WorkflowSpecSchema.parse(PO_VENDOR_CHANGE_WORKFLOW_SPEC);
   const emergencyReviewSpec = WorkflowSpecSchema.parse(EMERGENCY_REVIEW_WORKFLOW_SPEC);
+  const stockAdjustmentSpec = WorkflowSpecSchema.parse(STOCK_ADJUSTMENT_WORKFLOW_SPEC);
   const vendorBillSpec = WorkflowSpecSchema.parse(VENDOR_BILL_WORKFLOW_SPEC);
   const matchExceptionSpec = WorkflowSpecSchema.parse(MATCH_EXCEPTION_WORKFLOW_SPEC);
   const paymentRequestSpec = WorkflowSpecSchema.parse(PAYMENT_REQUEST_WORKFLOW_SPEC);
@@ -1296,6 +1298,13 @@ export async function seedKernelRows(
       name: 'Emergency purchase review',
       documentType: 'emergency_review',
       spec: emergencyReviewSpec,
+    });
+    // Finance approves every stock adjustment; Management too while no limit is set (unit S32).
+    changed += await seedWorkflow(client, scope, {
+      key: 'stock_adjustment',
+      name: 'Stock adjustment',
+      documentType: 'stock_adjustment',
+      spec: stockAdjustmentSpec,
     });
     // A vendor bill goes Accountant then Finance; a bill outside the match tolerance goes to Finance first (AD5).
     changed += await seedWorkflow(client, scope, {
