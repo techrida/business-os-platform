@@ -179,7 +179,7 @@ export const PEOPLE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'list-checks',
     description: 'Devices, device users and web check-in rules.',
     permission: 'attendance.config.manage',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.expense-setup',

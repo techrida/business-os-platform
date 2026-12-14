@@ -1,18 +1,24 @@
-// People lane (P7): attendance. H19 adds shifts and shift assignments; H17, H18, H20, H21 and H22 add the rest.
-// API only: the worker never imports this module (it has a controller; RESOLUTIONS-R3 R-10). EmployeesCoreModule only, never
-// EmployeesModule, AuthModule or CryptoModule.
+// People lane (P7): attendance routes. API only; the worker imports AttendanceCoreModule.
 import { Module } from '@nestjs/common';
 
+import { AuditModule } from '../../platform/audit/audit.module';
 import { EmployeesCoreModule } from '../employees/employees.core.module';
-import { AttendanceCaller } from './attendance.caller';
-import { ShiftAssignmentsService } from './shifts/shift-assignments.service';
+import { AttendanceCoreModule } from './attendance.core.module';
+import { AttendanceDeviceUsersService } from './device-users.service';
+import { AttendanceDevicesController } from './devices.controller';
+import { AttendanceDevicesService } from './devices.service';
+import { AttendanceImportsController } from './imports.controller';
+import { AttendanceImportsService } from './imports.service';
 import { AttendanceShiftsController } from './shifts/shifts.controller';
-import { ShiftsService } from './shifts/shifts.service';
 
 @Module({
-  imports: [EmployeesCoreModule],
-  controllers: [AttendanceShiftsController],
-  providers: [AttendanceCaller, ShiftsService, ShiftAssignmentsService],
-  exports: [ShiftsService],
+  imports: [AttendanceCoreModule, EmployeesCoreModule, AuditModule],
+  controllers: [
+    AttendanceShiftsController,
+    AttendanceDevicesController,
+    AttendanceImportsController,
+  ],
+  providers: [AttendanceDevicesService, AttendanceDeviceUsersService, AttendanceImportsService],
+  exports: [AttendanceCoreModule],
 })
 export class AttendanceModule {}

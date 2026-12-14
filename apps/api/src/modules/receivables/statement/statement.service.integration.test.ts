@@ -141,6 +141,7 @@ async function issuedInvoice(
         amount: total,
         amountNpr: total,
         fxRate: '1',
+        accountingDate: '2026-11-01',
         documentDate: '2026-11-01',
         dueDate: '2026-12-01',
       });
@@ -293,6 +294,7 @@ async function item(
         amountNpr: input.amount,
         fxRate: '1',
         ...(input.currency !== 'NPR' ? { fxSource: 'test', fxDate: input.documentDate } : {}),
+        accountingDate: input.documentDate,
         documentDate: input.documentDate,
         dueDate: null,
       }),

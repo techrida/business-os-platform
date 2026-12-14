@@ -298,7 +298,7 @@ describe('cross-tenant suite', () => {
       expect.arrayContaining(['GET /v1/me', 'GET /v1/admin/departments/:id']),
     );
     expect(builders.map((b) => b.file)).toContain(
-      'testing/cross-tenant/departments.cross-tenant.ts',
+      joinPath('testing', 'cross-tenant', 'departments.cross-tenant.ts'),
     );
     for (const { builder } of builders) {
       expect(builder.families.length).toBeGreaterThan(0);
@@ -412,7 +412,10 @@ describe('cross-tenant suite', () => {
   it('tenant A reaches its own record on the control route of every builder', async () => {
     const failures: (Mismatch | string)[] = [];
     for (const { file, builder } of builders) {
-      const control = pickControlRoute(routesOf(builder));
+      const control =
+        builder.controlRoute !== undefined
+          ? routesOf(builder).find((r) => routeKey(r) === builder.controlRoute)
+          : pickControlRoute(routesOf(builder));
       if (control === undefined) {
         failures.push(`no route for ${file}`);
         continue;

@@ -4,13 +4,22 @@
 // Run: pnpm --filter @bos/api exec vitest run src/modules/employees/employees.privacy.integration.test.ts
 import 'reflect-metadata';
 
-import { createStaffUser, createTenantWithEntity, employeeIdentifiers, employees } from '@bos/db';
+import {
+  createStaffUser,
+  createTenantWithEntity,
+  employeeIdentifiers,
+  employeeManagerAssignments,
+  employees,
+} from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, vi } from 'vitest';
 
 import { AuditService } from '../../platform/audit/audit.service';
+import { visibleAuditEvents } from '../../platform/audit/audit-visibility';
+import { loadPeopleAuditReach } from '../../platform/audit/people-audit-reach';
+import { NO_APPROVAL_DOCUMENT_TYPES } from '../../platform/audit/people-redaction';
 import { can, type Principal } from '../../platform/authz/can';
 import type { Db } from '../../platform/db/db.module';
 import { systemActor, withTx } from '../../platform/db/tx';
@@ -33,7 +42,10 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
 interface EmployeeWorld extends PrivacyWorld {
   employeeId: string;
+  managerEmployeeId: string;
+  assignmentId: string;
   employees: EmployeesService;
+  audit: AuditService;
   db: Db;
 }
 
@@ -65,42 +77,88 @@ beforeAll(async () => {
     userIds[viewer] = userId;
   }
 
-  const employeeId = await withTx(db, scope, systemActor('test'), async (tx) => {
-    const [row] = await tx
-      .insert(employees)
-      .values({
+  const audit = new AuditService(db);
+  const { employeeId, managerEmployeeId, assignmentId } = await withTx(
+    db,
+    scope,
+    systemActor('test'),
+    async (tx) => {
+      const [row] = await tx
+        .insert(employees)
+        .values({
+          tenantId: scope.tenantId,
+          organizationId: scope.organizationId,
+          employeeNo: 'E-0001',
+          userId: userIds.self,
+          legalName: 'Anita Break',
+          employmentType: 'permanent',
+          status: 'active',
+          joinDate: '2025-01-05',
+          gender: 'female',
+          dateOfBirth: '1990-04-02',
+          personalEmail: 'anita@example.com',
+        })
+        .returning({ id: employees.id });
+      const employeeId = row!.id;
+      await tx.insert(employeeIdentifiers).values({
         tenantId: scope.tenantId,
         organizationId: scope.organizationId,
-        employeeNo: 'E-0001',
-        userId: userIds.self,
-        legalName: 'Anita Break',
-        employmentType: 'permanent',
-        status: 'active',
-        joinDate: '2025-01-05',
-        gender: 'female',
-        dateOfBirth: '1990-04-02',
-        personalEmail: 'anita@example.com',
-      })
-      .returning({ id: employees.id });
-    await tx.insert(employeeIdentifiers).values({
-      tenantId: scope.tenantId,
-      organizationId: scope.organizationId,
-      employeeId: row!.id,
-      kind: 'pan',
-      valueEnc: Buffer.from('dummy-cipher-bytes'),
-      last4: '6789',
-      updatedBy: userIds.hr,
-    });
-    return row!.id;
-  });
+        employeeId,
+        kind: 'pan',
+        valueEnc: Buffer.from('dummy-cipher-bytes'),
+        last4: '6789',
+        updatedBy: userIds.hr,
+      });
+      const [mgr] = await tx
+        .insert(employees)
+        .values({
+          tenantId: scope.tenantId,
+          organizationId: scope.organizationId,
+          employeeNo: 'T-MGR-1',
+          userId: userIds.manager,
+          legalName: 'Manny Jer',
+          employmentType: 'permanent',
+          status: 'active',
+          joinDate: '2020-01-01',
+          gender: 'male',
+        })
+        .returning({ id: employees.id });
+      const [assignment] = await tx
+        .insert(employeeManagerAssignments)
+        .values({
+          tenantId: scope.tenantId,
+          organizationId: scope.organizationId,
+          employeeId,
+          managerEmployeeId: mgr!.id,
+          kind: 'functional',
+          effectiveFrom: '2020-01-01',
+          createdBy: userIds.hr,
+        })
+        .returning({ id: employeeManagerAssignments.id });
+      return {
+        employeeId,
+        managerEmployeeId: mgr!.id,
+        assignmentId: assignment!.id,
+      };
+    },
+  );
 
   const employeesService = new EmployeesService(
     db,
     caller,
-    new AuditService(db),
+    audit,
     new StructureReadService(db, caller, new ReportingLineService()),
   );
-  world = { scope, userIds, employeeId, employees: employeesService, db };
+  world = {
+    scope,
+    userIds,
+    employeeId,
+    managerEmployeeId,
+    assignmentId,
+    employees: employeesService,
+    audit,
+    db,
+  };
 });
 
 afterAll(async () => {
@@ -135,6 +193,7 @@ const ROWS = definePrivacyRows<EmployeeWorld>([
     data: 'Directory line (name, position, department, manager)',
     expect: {
       self: 'sees',
+      manager: 'sees',
       hr: 'sees',
       finance: 'sees',
       accountant: 'sees',
@@ -150,6 +209,7 @@ const ROWS = definePrivacyRows<EmployeeWorld>([
     data: 'Employee number, work contact, employment details and history',
     expect: {
       self: 'sees',
+      manager: 'sees',
       hr: 'sees',
       finance: 'sees',
       accountant: 'hidden',
@@ -163,6 +223,7 @@ const ROWS = definePrivacyRows<EmployeeWorld>([
     data: 'Personal data',
     expect: {
       self: 'sees',
+      manager: 'hidden',
       hr: 'sees',
       finance: 'hidden',
       accountant: 'hidden',
@@ -176,6 +237,7 @@ const ROWS = definePrivacyRows<EmployeeWorld>([
     data: 'Identifiers (PAN and others)',
     expect: {
       self: 'sees',
+      manager: 'hidden',
       hr: 'sees',
       finance: 'sees',
       accountant: 'hidden',
@@ -189,6 +251,7 @@ const ROWS = definePrivacyRows<EmployeeWorld>([
     data: 'Bank account',
     expect: {
       self: 'sees',
+      manager: 'hidden',
       hr: 'sees',
       finance: 'sees',
       accountant: 'hidden',
@@ -199,6 +262,68 @@ const ROWS = definePrivacyRows<EmployeeWorld>([
     probe: probeWith(
       (_dto, principal, row) => can(principal, 'employee.bank.read', employeeResource(row)).allowed,
     ),
+  },
+  {
+    data: 'Employee number, work contact, employment details and history (audit trail)',
+    expect: {
+      self: 'sees',
+      manager: 'sees',
+      hr: 'sees',
+      finance: 'sees',
+      accountant: 'hidden',
+      management: 'sees',
+      founder: 'sees',
+      other_staff: 'hidden',
+    },
+    probe: async (w, _viewer, principal) =>
+      await withTx(
+        w.db,
+        w.scope,
+        systemActor('test'),
+        async (tx): Promise<PrivacyOutcome> => {
+          const reach = await loadPeopleAuditReach(tx, w.scope, principal);
+          const events = await w.audit.list(w.scope, {
+            entityType: 'employee_manager_assignments',
+            entityId: w.assignmentId,
+            limit: 5,
+          });
+          return visibleAuditEvents(principal, events, NO_APPROVAL_DOCUMENT_TYPES, reach).length > 0
+            ? 'sees'
+            : 'hidden';
+        },
+        { audit: 'lazy' },
+      ),
+  },
+  {
+    data: 'Employee record row (audit trail)',
+    expect: {
+      self: 'sees',
+      manager: 'hidden',
+      hr: 'sees',
+      finance: 'sees',
+      accountant: 'hidden',
+      management: 'sees',
+      founder: 'sees',
+      other_staff: 'hidden',
+    },
+    probe: async (w, _viewer, principal) =>
+      await withTx(
+        w.db,
+        w.scope,
+        systemActor('test'),
+        async (tx): Promise<PrivacyOutcome> => {
+          const reach = await loadPeopleAuditReach(tx, w.scope, principal);
+          const events = await w.audit.list(w.scope, {
+            entityType: 'employees',
+            entityId: w.employeeId,
+            limit: 5,
+          });
+          return visibleAuditEvents(principal, events, NO_APPROVAL_DOCUMENT_TYPES, reach).length > 0
+            ? 'sees'
+            : 'hidden';
+        },
+        { audit: 'lazy' },
+      ),
   },
 ]);
 

@@ -292,6 +292,7 @@ async function newWorld(
       amount: '113.00',
       amountNpr: '113.00',
       fxRate: '1',
+      accountingDate: DATE,
       documentDate: DATE,
     }),
   );

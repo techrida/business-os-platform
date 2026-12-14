@@ -1,0 +1,6 @@
+device_user_id,punched_at,punch_type,verify_mode,device_serial
+201,2026-12-04T09:00:00+05:45,in,face,SN-1
+202,2026-12-04 03:15Z,,,
+203,2026-12-04 09:00,in,face,SN-OTHER
+"204",2026-12-04 09:00,in,face,SN-1
+205,yesterday,in,face,SN-1

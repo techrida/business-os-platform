@@ -446,6 +446,7 @@ export async function loadDocumentAuditVisibility(
     }
     for (const owner of nameableOwners(event)) {
       if (owner.ownerType === EMPLOYEE_DOCUMENT_OWNER_TYPE) employeeOwnerIds.add(owner.ownerId);
+      if (owner.ownerType === 'expense_claim') expenseOwnerIds.add(owner.ownerId);
     }
   }
 

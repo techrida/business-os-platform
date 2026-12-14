@@ -257,6 +257,12 @@ export const salesOrderLines = appSchema.table(
       t.salesOrderId,
       t.lineNo,
     ),
+    unique('sales_order_lines_tenant_org_so_id_unique').on(
+      t.tenantId,
+      t.organizationId,
+      t.salesOrderId,
+      t.id,
+    ),
     foreignKey({
       name: 'sales_order_lines_tenant_org_fk',
       columns: [t.tenantId, t.organizationId],

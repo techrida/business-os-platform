@@ -86,6 +86,7 @@ async function issuedInvoice(scope: TxScope, partyId: string, total: string): Pr
       amount: total,
       amountNpr: total,
       fxRate: '1',
+      accountingDate: '2026-11-01',
       documentDate: '2026-11-01',
       dueDate: '2026-12-01',
     });
@@ -214,6 +215,7 @@ async function orderInvoice(partyId: string, orderId: string, total: string): Pr
       amount: total,
       amountNpr: total,
       fxRate: '1',
+      accountingDate: '2026-11-20',
       documentDate: '2026-11-20',
     });
   });

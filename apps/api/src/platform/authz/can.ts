@@ -53,16 +53,21 @@ const namesMyParty = (p: Principal, r: ResourceRef): boolean =>
  * `r` is one of `p`'s own records. Scopes are cumulative (spec A2, review R1): `own` is in `department` and
  * `all`, so this is the base of each. On a read permission with read reach (record-reach.ts) it also covers the
  * record's creator and assignees; a write never does (D55-3), so `reach` is undefined for every write.
+ * With managerVia (H04) it also covers the direct reports' records, read only.
  */
 function isMine(p: Principal, r: ResourceRef, reach: ReadReach | undefined): boolean {
   if (sameId(r.ownerUserId, p.userId)) return true;
   if (reach === undefined) return false;
   if (reach.creator && sameId(r.creatorUserId, p.userId)) return true;
+  if (reach.manager === true && isManager(p, r)) return true;
   return reach.assignee && isAssignee(p, r);
 }
 
 const isAssignee = (p: Principal, r: ResourceRef): boolean =>
   r.assigneeUserIds !== undefined && p.userId.length > 0 && r.assigneeUserIds.includes(p.userId);
+
+const isManager = (p: Principal, r: ResourceRef): boolean =>
+  r.managerUserIds !== undefined && p.userId.length > 0 && r.managerUserIds.includes(p.userId);
 
 /** Does `scope` reach `r` for `p`? The tenant was already checked by the caller. */
 function inScope(

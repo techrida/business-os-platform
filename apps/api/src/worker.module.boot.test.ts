@@ -20,6 +20,12 @@ import { WebhookDrainer } from './platform/webhooks/webhooks.drainer';
 import { WebhooksProcessor } from './platform/webhooks/webhooks.processor';
 import { AlertsProcessor, AlertsScheduler } from './platform/alerts/alerts.processor';
 import { ApprovalsSlaProcessor, ApprovalsSlaScheduler } from './modules/approvals/sla.processor';
+import { AttendanceImportExpiryProcessor } from './modules/attendance/import-expiry.sweeper';
+import { AttendanceImportsService } from './modules/attendance/imports.service';
+import { RawPunchesRetentionHandler } from './modules/attendance/raw-logs.retention';
+import { EmployeeDocumentsCoreModule } from './modules/employee-documents/employee-documents.core.module';
+import { EmployeeDocumentsRetentionHandler } from './modules/employee-documents/employee-documents.retention';
+import { EmployeeDocumentsService } from './modules/employee-documents/employee-documents.service';
 import { EmployeeFileRetentionHandler } from './modules/employees/employees.retention';
 import { EmployeesWorkerModule } from './modules/employees/employees.worker.module';
 import {
@@ -242,6 +248,18 @@ describe('WorkerModule boot (DI graph)', () => {
     );
   });
 
+  // P7 H17 (R-10): the worker loads the controller-free AttendanceCoreModule, never AttendanceModule, so the expiry
+  // processor and the raw-punch retention handler resolve while the API-only import service is absent.
+  it('the worker resolves the attendance import expiry and raw-punch retention', () => {
+    expect(moduleRef.get(AttendanceImportExpiryProcessor, { strict: false })).toBeInstanceOf(
+      AttendanceImportExpiryProcessor,
+    );
+    expect(moduleRef.get(RawPunchesRetentionHandler, { strict: false })).toBeInstanceOf(
+      RawPunchesRetentionHandler,
+    );
+    expect(() => moduleRef.get(AttendanceImportsService, { strict: false })).toThrow();
+  });
+
   it('resolves the portal login policy reconciler', () => {
     expect(moduleRef.get(PortalLoginPolicyReconciler, { strict: false })).toBeInstanceOf(
       PortalLoginPolicyReconciler,
@@ -387,6 +405,18 @@ describe('WorkerModule boot (DI graph)', () => {
       PerformanceCoreModule,
     );
     expect(() => moduleRef.get(PerformanceCyclesService, { strict: false })).toThrow();
+  });
+
+  // P7 H07 (R-10): PeopleJobsWorkerModule loads the controller-free EmployeeDocumentsCoreModule for retention and
+  // expiry notices, never EmployeeDocumentsModule or EmployeeDocumentsService.
+  it('the worker loads EmployeeDocumentsCoreModule and retention handler, not the HTTP service', () => {
+    expect(moduleRef.get(EmployeeDocumentsCoreModule, { strict: false })).toBeInstanceOf(
+      EmployeeDocumentsCoreModule,
+    );
+    expect(moduleRef.get(EmployeeDocumentsRetentionHandler, { strict: false })).toBeInstanceOf(
+      EmployeeDocumentsRetentionHandler,
+    );
+    expect(() => moduleRef.get(EmployeeDocumentsService, { strict: false })).toThrow();
   });
 
   // P7 S24 (R-12): the global ports module imports only the controller-free SerialsCoreModule.

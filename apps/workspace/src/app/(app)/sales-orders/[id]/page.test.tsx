@@ -29,6 +29,13 @@ const mocks = vi.hoisted(() => ({
   }),
 }));
 
+vi.mock('@/components/supply/deliveries-panel', () => ({
+  DeliveriesPanel: () => 'deliveries panel',
+}));
+vi.mock('@/lib/live-permissions', () => ({
+  getPermissionCheck: () => Promise.resolve(() => true),
+}));
+
 vi.mock('@/lib/bff', () => ({ requireStaffSession: mocks.requireStaffSession }));
 vi.mock('@/lib/api-billing', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api-billing')>()),
@@ -261,6 +268,12 @@ describe('sales order detail', () => {
     expect(html).not.toContain('Mark billable');
     expect(html).not.toContain('Draft invoice');
     expect(html).not.toContain('Release delivery');
+    expect(html).not.toContain('deliveries panel');
+  });
+
+  it('shows the deliveries panel on a confirmed sales order', async () => {
+    const html = await render();
+    expect(html).toContain('deliveries panel');
   });
 
   describe('a draft order waiting for confirmation (F1-Q25, F1-Q28)', () => {

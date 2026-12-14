@@ -2,15 +2,17 @@
 // (plan parts/design-people.md:448-449) run through the People privacy matrix helper. Each viewer is a real staff
 // user of the entity with the role the helper maps it to; the probe is the REAL owner policy answering the kernel
 // inside that viewer's request, so a row is "sees" only when the document could be opened for it. The manager
-// column is left out: H04 owns it, and the policy's own test covers a manager reading none.
+// viewer is assigned as the employee's active functional manager (H04) and still sees no employee documents.
 // Real: migrations, bos_app row-level security, staff users and role rows, the owner policy. Faked: nothing.
 // Run: pnpm --filter @bos/api exec vitest run src/modules/employee-documents/employee-documents.privacy.integration.test.ts
 import 'reflect-metadata';
 
+import { employeeManagerAssignments } from '@bos/db';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, vi } from 'vitest';
 
 import type { Principal } from '../../platform/authz/principal';
+import { systemActor, withTx } from '../../platform/db/tx';
 import {
   definePrivacyRows,
   PRIVACY_VIEWER_ROLES,
@@ -45,10 +47,25 @@ beforeAll(async () => {
   for (const viewer of PRIVACY_VIEWERS) {
     userIds[viewer] = await addStaffUser(harness, [PRIVACY_VIEWER_ROLES[viewer]]);
   }
-  // One employee whose login is the "self" viewer's, with one file of each visibility class.
+  // One employee whose login is the "self" viewer's, with one file of each visibility class, plus a manager (H04).
   const employeeId = await addEmployeeRow(harness, {
     userId: userIds.self,
     legalName: 'Anita Break',
+  });
+  const managerEmployeeId = await addEmployeeRow(harness, {
+    userId: userIds.manager,
+    legalName: 'Manny Jer',
+  });
+  await withTx(harness.db, harness.scope, systemActor('test'), async (tx) => {
+    await tx.insert(employeeManagerAssignments).values({
+      tenantId: harness.scope.tenantId,
+      organizationId: harness.scope.organizationId,
+      employeeId,
+      managerEmployeeId,
+      kind: 'functional',
+      effectiveFrom: '2020-01-01',
+      createdBy: userIds.hr,
+    });
   });
   const shared = await addEmployeeDocument(harness, {
     employeeId,
@@ -96,6 +113,7 @@ const ROWS = definePrivacyRows<DocumentPrivacyWorld>([
     data: 'Employee documents, shared_with_employee',
     expect: {
       self: 'sees',
+      manager: 'hidden',
       hr: 'sees',
       finance: 'hidden',
       accountant: 'hidden',
@@ -109,6 +127,7 @@ const ROWS = definePrivacyRows<DocumentPrivacyWorld>([
     data: 'Employee documents, hr_only',
     expect: {
       self: 'hidden',
+      manager: 'hidden',
       hr: 'sees',
       finance: 'hidden',
       accountant: 'hidden',

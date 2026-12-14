@@ -27,6 +27,15 @@ const SQL_TEXT = readFileSync(
   'utf8',
 );
 
+/** 0760 (P7 S28): the serial-to-delivery-line key; only that statement belongs to this group. */
+const DELIVERY_SQL = readFileSync(
+  new URL('../migrations/0760_delivery_orders.sql', import.meta.url),
+  'utf8',
+)
+  .split('\n')
+  .filter((line) => line.includes('ALTER TABLE "app"."stock_serials"'))
+  .join('\n');
+
 const DRIZZLE: Record<string, PgTable> = {
   stock_serials: stockSerials,
   stock_serial_events: stockSerialEvents,
@@ -64,6 +73,9 @@ function parseSql(text: string): Map<string, Shape> {
     tables
       .get(m[2] ?? '')
       ?.indexes.push(`${m[1] ?? ''} (${indexColumns((m[3] ?? '').split(','))})`);
+  }
+  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)"\s+ADD CONSTRAINT "(\w+)" (.*);$/gm)) {
+    tables.get(m[1] ?? '')?.constraints.push(m[2] ?? '');
   }
   return tables;
 }
@@ -229,13 +241,35 @@ afterAll(async () => {
 
 describe('the Drizzle tables describe the SQL', () => {
   it('the Drizzle tables describe the SQL', async () => {
-    const parsed = parseSql(SQL_TEXT);
+    const parsed = parseSql(`${SQL_TEXT}\n${DELIVERY_SQL}`);
     expect([...parsed.keys()].sort()).toEqual(Object.keys(DRIZZLE).sort());
     for (const [name, table] of Object.entries(DRIZZLE)) {
       expect(getTableConfig(table).schema, name).toBe('app');
       const sqlShape = parsed.get(name) ?? { columns: [], constraints: [], indexes: [] };
       expect(sorted(drizzleShape(table)), name).toEqual(sorted(sqlShape));
     }
+    const key = getTableConfig(stockSerials).foreignKeys.find(
+      (fk) => fk.getName() === 'stock_serials_delivery_order_line_fk',
+    );
+    expect(key, 'the Drizzle key is declared').toBeDefined();
+    const definition = /FOREIGN KEY \(([^)]*)\) REFERENCES "app"\."(\w+)"\(([^)]*)\)/.exec(
+      DELIVERY_SQL,
+    );
+    expect(definition, '0760 adds the serial-to-line key').not.toBeNull();
+    const names = (list: string) => list.replaceAll('"', '').replaceAll(' ', '');
+    expect(
+      key
+        ?.reference()
+        .columns.map((c) => c.name)
+        .join(','),
+    ).toBe(names(definition?.[1] ?? ''));
+    expect(getTableConfig(key?.reference().foreignTable as PgTable).name).toBe(definition?.[2]);
+    expect(
+      key
+        ?.reference()
+        .foreignColumns.map((c) => c.name)
+        .join(','),
+    ).toBe(names(definition?.[3] ?? ''));
     const { rows } = await owner.query<{ def: string }>(
       `SELECT pg_get_indexdef(c.oid) AS def FROM pg_class c
        WHERE c.relname = 'stock_serials_tenant_org_item_serial_unique'`,

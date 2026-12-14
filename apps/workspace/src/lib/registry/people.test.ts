@@ -18,7 +18,12 @@ const READY_TABS = [
   'people.my-record.documents',
 ];
 // People settings sections their unit has turned on; each later unit appends its id.
-const READY_SETTINGS = ['people.retention', 'people.leave-types', 'people.expense-setup'];
+const READY_SETTINGS = [
+  'people.retention',
+  'people.leave-types',
+  'people.expense-setup',
+  'people.attendance-setup',
+];
 
 describe('People menu registry (P7, H01)', () => {
   it('declares the seven People sidebar entries, hidden until their unit turns them on', () => {

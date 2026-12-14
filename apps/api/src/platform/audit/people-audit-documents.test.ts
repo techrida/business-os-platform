@@ -17,12 +17,18 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Principal } from '../authz/principal';
 import type { Db, DbTransaction } from '../db/db.module';
 import { READ_ONLY, systemActor, type TxScope, withTx } from '../db/tx';
+import { visibleAuditEvents } from './audit-visibility';
 import {
   documentAuditEventVisible,
   isDocumentAuditEvent,
   loadDocumentAuditVisibility,
   NO_DOCUMENT_AUDIT_VISIBILITY,
 } from './people-audit-documents';
+import {
+  NO_APPROVAL_DOCUMENT_TYPES,
+  NO_PEOPLE_AUDIT_REACH,
+  peopleEventsVisibleTo,
+} from './people-redaction';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -702,5 +708,55 @@ describe('bounded and complete output', () => {
       event('documents', { entityId: randomUUID() }),
     ]);
     expect([...withheld.values()]).toEqual([false]);
+  });
+
+  it('peopleEventsVisibleTo and visibleAuditEvents honor the fifth documentVisibility argument and fail closed without it', async () => {
+    const employee = await employeeDocumentFixture(scopeA, null, userA);
+    const memo = await documentFixture(scopeA, 'test_memo');
+    const empEvent = event('documents', {
+      entityId: employee.documentId,
+      after: documentImage(scopeA, employee.documentId, 'employee_document', employee.ownerId),
+    });
+    const memoEvent = event('documents', {
+      entityId: memo.documentId,
+      after: documentImage(scopeA, memo.documentId, 'test_memo', memo.ownerId),
+    });
+    const nonDocEvent = event('memo', { entityId: randomUUID() });
+    const all = [empEvent, memoEvent, nonDocEvent];
+
+    // Without documentVisibility, all candidate document events fail closed; non-document events pass.
+    expect(peopleEventsVisibleTo(restricted(), all)).toEqual([nonDocEvent]);
+    expect(visibleAuditEvents(restricted(), all)).toEqual([nonDocEvent]);
+
+    const hrVis = await visibilityFor(restricted(), all);
+    expect(
+      peopleEventsVisibleTo(
+        restricted(),
+        all,
+        NO_APPROVAL_DOCUMENT_TYPES,
+        NO_PEOPLE_AUDIT_REACH,
+        hrVis,
+      ),
+    ).toEqual([empEvent, memoEvent, nonDocEvent]);
+    expect(
+      visibleAuditEvents(
+        restricted(),
+        all,
+        NO_APPROVAL_DOCUMENT_TYPES,
+        NO_PEOPLE_AUDIT_REACH,
+        hrVis,
+      ),
+    ).toEqual([empEvent, memoEvent, nonDocEvent]);
+
+    const plainVis = await visibilityFor(auditOnly(), all);
+    expect(
+      visibleAuditEvents(
+        auditOnly(),
+        all,
+        NO_APPROVAL_DOCUMENT_TYPES,
+        NO_PEOPLE_AUDIT_REACH,
+        plainVis,
+      ),
+    ).toEqual([memoEvent, nonDocEvent]);
   });
 });
