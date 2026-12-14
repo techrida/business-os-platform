@@ -34,6 +34,8 @@ import { EmployeeDocumentsRetentionHandler } from './modules/employee-documents/
 import { EmployeeDocumentsService } from './modules/employee-documents/employee-documents.service';
 import { EmployeeFileRetentionHandler } from './modules/employees/employees.retention';
 import { EmployeesWorkerModule } from './modules/employees/employees.worker.module';
+import { ExpenseApprovalService } from './modules/expenses/approval/expense-approval.service';
+import { ExpensePayoutPort } from './modules/expenses/handoffs/expense-payout.port';
 import {
   PeopleDailyProcessor,
   PeopleDailyScheduler,
@@ -445,6 +447,12 @@ describe('WorkerModule boot (DI graph)', () => {
       EmployeeDocumentsRetentionHandler,
     );
     expect(() => moduleRef.get(EmployeeDocumentsService, { strict: false })).toThrow();
+  });
+
+  // P7 H15: Finance gets the payout port from the worker-safe expenses core, but the API approval service stays out.
+  it('loads the expense payout port without the API approval service', () => {
+    expect(moduleRef.get(ExpensePayoutPort, { strict: false })).toBeInstanceOf(ExpensePayoutPort);
+    expect(() => moduleRef.get(ExpenseApprovalService, { strict: false })).toThrow();
   });
 
   it('W15 the worker loads LeaveCoreModule and its retention handler, not LeaveModule', () => {

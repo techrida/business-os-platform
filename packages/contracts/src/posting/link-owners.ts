@@ -42,4 +42,5 @@ export const GL_LINK_OWNERS: readonly GlLinkOwnerDef[] = [
     lane: 'supply',
   },
   { ownerType: 'gl_account', label: 'Ledger account', purposes: ['self'], lane: 'finance' },
+  { ownerType: 'travel_advance', label: 'Travel advance', purposes: [], lane: 'people' },
 ];

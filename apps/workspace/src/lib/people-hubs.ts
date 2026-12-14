@@ -139,7 +139,7 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 30,
     permission: 'expense.read',
     scope: 'team',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.expenses.all',
@@ -149,7 +149,7 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 40,
     permission: 'expense.read',
     scope: 'all',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.employees.directory',

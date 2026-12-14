@@ -34,6 +34,8 @@ const SHIPPED_TABS: readonly string[] = [
   'people.performance.cycles',
   'people.leave.balances',
   'people.expenses.mine',
+  'people.expenses.team',
+  'people.expenses.all',
   'people.attendance.admin.imports',
 ];
 
