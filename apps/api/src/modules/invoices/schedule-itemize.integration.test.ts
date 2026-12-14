@@ -315,4 +315,25 @@ describe('schedule invoice itemization', () => {
         .toFixed(2),
     ).toBe('1281699.99');
   });
+
+  it('keeps the tax summary and totals of the lump invoice (I2)', async () => {
+    const itemizedOrder = await seedGoodsOrder({ withLines: true });
+    const lumpOrder = await seedGoodsOrder({ withLines: false });
+    const itemized = await drafting.draftFromSchedule(
+      { scheduleLineId: itemizedOrder.scheduleIds[0]! },
+      key(),
+    );
+    const lump = await drafting.draftFromSchedule(
+      { scheduleLineId: lumpOrder.scheduleIds[0]! },
+      key(),
+    );
+
+    const itemizedLines = await linesOf(itemized.invoice.id);
+    const lumpLines = await linesOf(lump.invoice.id);
+    expect(await taxOf(itemized.invoice.id)).toEqual(await taxOf(lump.invoice.id));
+    expect(itemized.invoice.totals).toEqual(lump.invoice.totals);
+    expect(itemizedLines).toHaveLength(3);
+    expect(lumpLines).toHaveLength(2);
+    expect(lumpLines.every((line) => line.uom === 'lot')).toBe(true);
+  });
 });
