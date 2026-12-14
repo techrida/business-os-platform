@@ -6,5 +6,6 @@
   "e2e/p7/people/p7-h-12-leave-request.spec.ts": 150,
   "e2e/p7/people/p7-h-14-expense-claim.spec.ts": 90,
   "e2e/p7/people/p7-h-17-attendance-import.spec.ts": 120,
+  "e2e/p7/people/p7-h-18-web-check-in.spec.ts": 120,
   "e2e/p7/people/p7-h-19-shifts.spec.ts": 40
 }
