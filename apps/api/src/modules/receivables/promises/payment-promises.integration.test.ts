@@ -314,6 +314,51 @@ describe('a missed promise to pay (F1-Q33)', () => {
 });
 
 describe('replacing and listing promises to pay (R4c1 Q6)', () => {
+  it('replaces an open promise only with a reason, and keeps the reason in the audit row', async () => {
+    const invoice = await issuedInvoice(h.scopeA, customer, '7100.00');
+    await h.actAs(accountant);
+    const first = PaymentPromiseDtoSchema.parse(
+      await record(invoice, { promisedDate: '2026-11-15' }),
+    );
+
+    const refused = await record(invoice, {
+      promisedDate: '2026-11-25',
+      replacesPromiseId: first.id,
+    }).catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(ConflictException);
+    expect((refused as ConflictException).getResponse()).toMatchObject({
+      code: 'promise_replace_reason_required',
+    });
+    const [stillOpen] = await withTx(h.db, h.scopeA, system, (tx) =>
+      tx.select().from(paymentPromises).where(eq(paymentPromises.id, first.id)),
+    );
+    expect(stillOpen).toMatchObject({ status: 'open', version: 1 });
+
+    const second = PaymentPromiseDtoSchema.parse(
+      await record(invoice, {
+        promisedDate: '2026-11-25',
+        replacesPromiseId: first.id,
+        replaceReason: 'Customer moved the payment run',
+      }),
+    );
+    const audited = await h.ownerPool.query(
+      `SELECT action, actor_id, after FROM audit.audit_events
+        WHERE tenant_id = $1 AND entity_id = $2 AND action = 'payment_promise.replaced'`,
+      [h.tenantId, first.id],
+    );
+    expect(audited.rows).toEqual([
+      {
+        action: 'payment_promise.replaced',
+        actor_id: accountant,
+        after: {
+          status: 'replaced',
+          replacedByPromiseId: second.id,
+          reason: 'Customer moved the payment run',
+        },
+      },
+    ]);
+  });
+
   it('replaces the open promise in the same transaction, audits it, and replays the key without replacing again', async () => {
     const invoice = await issuedInvoice(h.scopeA, customer, '7000.00');
     await h.actAs(accountant);
