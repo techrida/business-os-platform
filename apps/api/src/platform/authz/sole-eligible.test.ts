@@ -171,7 +171,10 @@ describe('otherEligibleUsers and isSoleEligible', () => {
 describe('reach (X-C02)', () => {
   const release: Permission = 'sales_order.delivery_release';
   const read: Permission = 'sales_order.read';
-  const candidates = [candidate(ME, { roles: ['founder'] }), candidate(TWO, { roles: ['finance'] })];
+  const candidates = [
+    candidate(ME, { roles: ['founder'] }),
+    candidate(TWO, { roles: ['finance'] }),
+  ];
 
   const otherReleasers = async (
     readScope: AccessScope | undefined,

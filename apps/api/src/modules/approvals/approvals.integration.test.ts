@@ -1319,8 +1319,13 @@ describe('admin: the small-team rule for publishing a workflow (F1-Q11 a)', () =
     ).rejects.toMatchObject({ status: 403 });
   });
 
-  it('a sole Founder\'s publish waits for a first sign-in that holds the access lock, then sees the new publisher', async () => {
-    const { s, rest: [mgmt], routes, draft } = await smallTeam(['founder'], ['management']);
+  it("a sole Founder's publish waits for a first sign-in that holds the access lock, then sees the new publisher", async () => {
+    const {
+      s,
+      rest: [mgmt],
+      routes,
+      draft,
+    } = await smallTeam(['founder'], ['management']);
     await withTx(db, s, systemActor('test-seed'), (tx) =>
       tx.execute(
         sql`UPDATE app.users SET status = 'invited' WHERE tenant_id = ${s.tenantId}::uuid AND id = ${mgmt}::uuid`,

@@ -932,7 +932,7 @@ describe('onDecided', () => {
     expect(await statusOf(id)).toMatchObject({ status: 'approved', version: 3 });
   });
 
-  it('shows the memo as the approval request\'s Current record', async () => {
+  it("shows the memo as the approval request's Current record", async () => {
     const { id } = await createMemo();
     const { requestId } = (await submitMemo(id)).body as { requestId: string };
     as(U.acc, 'founder');

@@ -94,7 +94,9 @@ export async function readableDocuments(
         eq(documentVersions.documentId, documents.id),
       ),
     )
-    .where(scoped(scope).where(documents, and(inArray(documents.id, ids), isNull(documents.removedAt))))
+    .where(
+      scoped(scope).where(documents, and(inArray(documents.id, ids), isNull(documents.removedAt))),
+    )
     .orderBy(asc(documents.id), desc(documentVersions.version));
   const refs = new Map<string, Promise<ResourceRef | null>>();
   const out: ApprovalContextDocument[] = [];

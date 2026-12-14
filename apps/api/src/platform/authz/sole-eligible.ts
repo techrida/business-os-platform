@@ -171,13 +171,7 @@ export async function otherEligibleUsers(
     const key = [...roles].sort().join(',');
     let grants = holds.get(key);
     if (grants === undefined) {
-      grants = await deps.grants.grantsFor(
-        scope.tenantId,
-        scope.organizationId,
-        roles,
-        'staff',
-        q,
-      );
+      grants = await deps.grants.grantsFor(scope.tenantId, scope.organizationId, roles, 'staff', q);
       holds.set(key, grants);
     }
     let granted = grants.has(permission);
