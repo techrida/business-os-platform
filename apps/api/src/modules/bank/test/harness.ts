@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { Permission } from '@bos/contracts';
-import { createStaffUser, createTenantWithEntity } from '@bos/db';
+import { createCompanyBankAccount, createStaffUser, createTenantWithEntity } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
@@ -20,6 +20,7 @@ export interface BankWorld {
   db: Db;
   scope: TxScope;
   idpOrgId: string;
+  bankAccounts: { primary: string; secondary: string; usd: string };
   users: Record<BankPerson, string>;
   caller: BankCaller;
   _setCurrent: (who: BankPerson) => void;
@@ -29,12 +30,12 @@ const grantsFor = (who: BankPerson): ReadonlyMap<Permission, 'all'> => {
   const permissions: Permission[] = [
     'bank.read',
     'bank.entry.record',
-    'bank.entry.confirm',
     'payment.read',
-    'payment.verify',
     'payables.payout.record',
-    'payables.payout.confirm',
   ];
+  if (who === 'finance' || who === 'finance2' || who === 'founder') {
+    permissions.push('bank.entry.confirm', 'payment.verify', 'payables.payout.confirm');
+  }
   if (who === 'finance' || who === 'finance2' || who === 'founder') {
     permissions.push('settings.finance.write');
   }
@@ -42,15 +43,31 @@ const grantsFor = (who: BankPerson): ReadonlyMap<Permission, 'all'> => {
   return new Map(permissions.map((permission) => [permission, 'all']));
 };
 
-export async function bankWorld(): Promise<BankWorld> {
+export async function bankWorld(peopleToCreate: readonly BankPerson[] = ['finance', 'finance2', 'accountant', 'founder']): Promise<BankWorld> {
   const testDb = await createTestDatabase();
   const appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   const ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   const db = drizzle({ client: appPool });
   const tenant = await createTenantWithEntity(appPool);
   const scope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
+  const primary = await createCompanyBankAccount(appPool, {
+    ...scope,
+    name: 'F17 primary bank',
+    last4: 'F171',
+  });
+  const secondary = await createCompanyBankAccount(appPool, {
+    ...scope,
+    name: 'F17 secondary bank',
+    last4: 'F172',
+  });
+  const usd = await createCompanyBankAccount(appPool, {
+    ...scope,
+    name: 'F17 USD bank',
+    last4: 'F173',
+    currency: 'USD',
+  });
   const people = {} as Record<BankPerson, string>;
-  for (const who of ['finance', 'finance2', 'accountant', 'founder'] as const) {
+  for (const who of peopleToCreate) {
     const { userId } = await createStaffUser(appPool, {
       ...scope,
       idpOrgId: tenant.idpOrgId,
@@ -58,6 +75,14 @@ export async function bankWorld(): Promise<BankWorld> {
     });
     people[who] = userId;
   }
+  const fallbackUser = Object.values(people)[0];
+  if (fallbackUser === undefined) throw new Error('bankWorld needs at least one person');
+  const completePeople = {
+    finance: people.finance ?? fallbackUser,
+    finance2: people.finance2 ?? fallbackUser,
+    accountant: people.accountant ?? fallbackUser,
+    founder: people.founder ?? fallbackUser,
+  };
   let current = {} as BankCallerInfo;
   const caller = {
     current: () => current,
@@ -76,7 +101,7 @@ export async function bankWorld(): Promise<BankWorld> {
       orgKind: 'staff',
       partyId: null,
       idpOrgId: tenant.idpOrgId,
-      roles: [],
+      roles: [who === 'finance2' ? 'finance' : who],
       departmentId: null,
       status: 'active',
       grants: grantsFor(who),
@@ -90,7 +115,8 @@ export async function bankWorld(): Promise<BankWorld> {
     db,
     scope,
     idpOrgId: tenant.idpOrgId,
-    users: people,
+    bankAccounts: { primary: primary.id, secondary: secondary.id, usd: usd.id },
+    users: completePeople,
     caller,
     _setCurrent: setCurrent,
   };
