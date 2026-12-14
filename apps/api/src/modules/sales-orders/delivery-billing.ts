@@ -20,9 +20,9 @@
 // - "deny by default": every read is scoped to the transaction's entity, so another entity's order, line, evidence
 //   or waiver is a 404 / 422; the milestone must be the project's billing milestone on exactly this order's line,
 //   and a waiver must be of that project (and of that milestone's UAT when its session names a milestone).
-// Departure (X8, named in the PR): evidence here is any live, non-infected document of this entity, looser than
-// markBillable's assertEvidenceDocument owner rules, because the projects module files sign-off evidence under its
-// own records (milestones, UAT sessions), not under the order.
+// Departure (X8, named in the PR): evidence here uses the document owner rules for this entity because the projects
+// module files sign-off evidence under its own records (milestones, UAT sessions), not under the order. Delivery
+// billing requires a clean newest non-rejected version (C30); the handover submit keeps the looser rule.
 // P7 C27: a plain order's delivery (trigger delivery_acknowledged, Supply's dispatch) names no project or milestone
 // and marks only the order's delivery line.
 // Finance gets a bell notice (role `finance`, link /sales-orders/:id); no invoice is drafted here. The notice rows are
@@ -226,7 +226,7 @@ export async function markBillableFromDelivery(
       line.seq,
     );
   }
-  await assertLiveCleanDocuments(tx, scope, input.evidenceDocumentIds);
+  await assertLiveCleanDocuments(tx, scope, input.evidenceDocumentIds, { requireClean: true });
   if (input.trigger === 'waiver_approved') {
     await assertApprovedWaiver(tx, scope, input);
   }
@@ -405,16 +405,17 @@ async function assertPlainDeliveryLine(
 }
 
 /**
- * Every id is a document of this entity that is not removed and whose newest non-rejected version is not infected
- * (a file with no version yet or still scanning passes: the invoice step keeps its own clean-file rule). One 422 for
- * each failure, so nothing is learned about files of another entity. Ids are matched lower-cased and versions are
- * grouped by the ids the database answers, so a case variant of an infected file's id cannot slip past. The projects
- * handover submit uses it too (the same X8 rule).
+ * Every id is a document of this entity that is not removed and whose newest non-rejected version is not infected.
+ * Delivery billing (requireClean) also needs the newest non-rejected version to be clean (C30); the handover submit
+ * keeps the looser rule. One 422 for each failure, so nothing is learned about files of another entity. Ids are matched
+ * lower-cased and versions are grouped by the ids the database answers, so a case variant of an infected file's id
+ * cannot slip past. The projects handover submit uses it too (the same X8 rule).
  */
 export async function assertLiveCleanDocuments(
   tx: DbTransaction,
   scope: TxScope,
   documentIds: readonly string[],
+  options: { requireClean?: boolean } = {},
 ): Promise<void> {
   const ids = [...new Set(documentIds.map((id) => id.toLowerCase()))];
   if (ids.length === 0) return;
@@ -437,6 +438,12 @@ export async function assertLiveCleanDocuments(
   for (const id of liveIds) {
     const newest = newestNonRejected(versions.filter((v) => v.documentId.toLowerCase() === id));
     if (newest?.status === 'infected') throw invalidEvidence();
+    if (options.requireClean === true && (newest === undefined || newest.status !== 'clean')) {
+      throw unprocessable(
+        'attachment_not_clean',
+        'A file is still being checked or failed the virus scan. Wait for the check to finish, then try again.',
+      );
+    }
   }
 }
 
