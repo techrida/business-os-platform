@@ -97,6 +97,18 @@ async function newWorld(): Promise<World> {
   return { scope, userId, e1, e2, photoDocumentId };
 }
 
+async function insertConsent(w: World, employeeId: string): Promise<string> {
+  return inTx(app, w.scope, async (c) => {
+    const result = await c.query<{ id: string }>(
+      `INSERT INTO app.attendance_consents
+         (tenant_id, organization_id, employee_id, consent_version, text_sha256)
+       VALUES ($1, $2, $3, 1, $4) RETURNING id`,
+      [w.scope.tenantId, w.scope.organizationId, employeeId, 'a'.repeat(64)],
+    );
+    return result.rows[0]!.id;
+  });
+}
+
 beforeAll(async () => {
   testDb = await createTestDatabase();
   const bosAdmin = new Pool({ connectionString: testDb.adminUrl, max: 1 });
@@ -174,6 +186,37 @@ describe('attendance consents and check-ins (0425)', () => {
     expect(await checkAudit(owner)).toEqual([]);
     const rls = (await checkRls(owner)).filter((v) => OWN_TABLES.includes(v.table));
     expect(rls, describeRlsViolations(rls)).toEqual([]);
+  });
+
+  it('D3 one live consent per employee', async () => {
+    const w = await newWorld();
+    const first = await insertConsent(w, w.e1);
+
+    await expect(insertConsent(w, w.e1)).rejects.toMatchObject({
+      code: '23505',
+      constraint: 'attendance_consents_one_live_per_employee',
+    });
+
+    await inTx(app, w.scope, (c) =>
+      c.query(
+        `UPDATE app.attendance_consents
+            SET withdrawn_at = accepted_at + interval '1 minute'
+          WHERE id = $1`,
+        [first],
+      ),
+    );
+    await expect(insertConsent(w, w.e1)).resolves.toBeTruthy();
+
+    await expect(
+      inTx(app, w.scope, (c) =>
+        c.query(
+          `INSERT INTO app.attendance_consents
+             (tenant_id, organization_id, employee_id, consent_version, text_sha256, accepted_at, withdrawn_at)
+           VALUES ($1, $2, $3, 1, $4, '2026-12-07T09:00:00Z', '2026-12-07T08:59:59Z')`,
+          [w.scope.tenantId, w.scope.organizationId, w.e2, 'b'.repeat(64)],
+        ),
+      ),
+    ).rejects.toMatchObject({ code: '23514', constraint: 'attendance_consents_withdrawn_check' });
   });
 });
 
