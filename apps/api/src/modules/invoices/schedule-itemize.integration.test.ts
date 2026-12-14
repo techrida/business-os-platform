@@ -381,4 +381,36 @@ describe('schedule invoice itemization', () => {
       ),
     ).toBe(true);
   });
+
+  it('keeps the lump shape after an earlier lump invoice (I4)', async () => {
+    const order = await seedGoodsOrder({ withLines: true });
+    const advance = await drafting.draftFromSchedule(
+      { scheduleLineId: order.scheduleIds[0]! },
+      key(),
+    );
+    await withTx(db, scopeA, systemActor('test'), async (tx) => {
+      await tx.execute(
+        sql`UPDATE app.invoice_lines SET sales_order_line_id = NULL
+            WHERE tenant_id = ${scopeA.tenantId} AND organization_id = ${scopeA.organizationId}
+              AND invoice_id = ${advance.invoice.id}`,
+      );
+    });
+    await billable(order.scheduleIds[1]!);
+    const second = await drafting.draftFromSchedule(
+      { scheduleLineId: order.scheduleIds[1]! },
+      key(),
+    );
+    const lines = await linesOf(second.invoice.id);
+
+    expect(lines).toHaveLength(2);
+    expect(
+      lines.every(
+        (line) =>
+          line.uom === 'lot' &&
+          line.quantity === '1.0000' &&
+          line.salesOrderLineId === null &&
+          line.hsCode === null,
+      ),
+    ).toBe(true);
+  });
 });
