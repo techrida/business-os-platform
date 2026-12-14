@@ -413,4 +413,38 @@ describe('schedule invoice itemization', () => {
       ),
     ).toBe(true);
   });
+
+  it('returns the line shares when a draft is discarded (I5)', async () => {
+    const order = await seedGoodsOrder({ withLines: true });
+    const first = await drafting.draftFromSchedule(
+      { scheduleLineId: order.scheduleIds[0]! },
+      key(),
+    );
+    const firstLines = (await linesOf(first.invoice.id)).map((line) => ({
+      lineNo: line.lineNo,
+      salesOrderLineId: line.salesOrderLineId,
+      quantity: line.quantity,
+      taxable: line.taxable,
+    }));
+
+    await drafting.discard(
+      first.invoice.id,
+      { expectedVersion: first.invoice.version, reason: 'Wrong period' },
+      key(),
+    );
+    const again = await drafting.draftFromSchedule(
+      { scheduleLineId: order.scheduleIds[0]! },
+      key(),
+    );
+    const againLines = (await linesOf(again.invoice.id)).map((line) => ({
+      lineNo: line.lineNo,
+      salesOrderLineId: line.salesOrderLineId,
+      quantity: line.quantity,
+      taxable: line.taxable,
+    }));
+
+    expect(firstLines).toHaveLength(3);
+    expect(firstLines.every((line) => line.salesOrderLineId !== null)).toBe(true);
+    expect(againLines).toEqual(firstLines);
+  });
 });
