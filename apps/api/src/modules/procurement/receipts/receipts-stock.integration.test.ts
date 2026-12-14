@@ -1032,3 +1032,109 @@ describe('reversal', () => {
     expect(nextRow?.number_seq).toBe(Number(before?.next_value));
   });
 });
+
+describe('replay and periods', () => {
+  it('hands Finance the receipt once', async () => {
+    const po = await newStockPo([{ itemId: cableId, quantity: '3', price: '100.00' }]);
+    const draft = await createDraft(
+      po,
+      [{ poLineId: line(po).id, quantity: '2', locationId: main1 }],
+      { warehouseId: warehouse1 },
+    );
+    const key = randomUUID();
+    const first = await confirm(draft.id, key);
+    const replay = await confirm(draft.id, key);
+    expect(replay).toEqual(first);
+    expect(
+      await ownerRows(
+        `SELECT id FROM app.stock_movements WHERE source_type = 'receipt' AND source_id = $1`,
+        [draft.id],
+      ),
+    ).toHaveLength(1);
+    expect(
+      await ownerRows(
+        `SELECT id FROM app.posting_events WHERE source_id = $1 AND event = 'supply.goods_receipt.confirmed'`,
+        [draft.id],
+      ),
+    ).toHaveLength(1);
+
+    const changedKey = await httpErrorOf(confirm(draft.id, randomUUID()));
+    expect(changedKey.getStatus()).toBe(409);
+    expect(codeOf(changedKey)).toBe('invalid_transition');
+    expect(
+      await ownerRows(
+        `SELECT id FROM app.posting_events WHERE source_id = $1 AND event = 'supply.goods_receipt.confirmed'`,
+        [draft.id],
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('a receipt dated in a closed period rolls back with PERIOD_CLOSED', async () => {
+    await ownerRun(
+      scopeA.organizationId,
+      `INSERT INTO app.fiscal_years (tenant_id, organization_id, label, start_date, end_date)
+       VALUES ($1, $2, '2083/84', '2026-07-17', '2027-07-16')`,
+      [scopeA.tenantId, scopeA.organizationId],
+    );
+    const [year] = await ownerRows<{ id: string }>(
+      `SELECT id FROM app.fiscal_years WHERE tenant_id = $1 AND organization_id = $2 AND label = '2083/84'`,
+      [scopeA.tenantId, scopeA.organizationId],
+    );
+    for (const period of [
+      { periodNo: 1, bsMonth: 4, name: 'Shrawan 2083', start: '2026-07-17', end: '2026-08-16' },
+      { periodNo: 2, bsMonth: 5, name: 'Bhadra 2083', start: '2026-08-17', end: '2026-09-16' },
+    ]) {
+      await ownerRun(
+        scopeA.organizationId,
+        `INSERT INTO app.fiscal_periods
+           (tenant_id, organization_id, fiscal_year_id, period_no, bs_year, bs_month, name, start_date, end_date,
+            status, soft_closed_at, soft_closed_by, hard_closed_at, hard_closed_by)
+         VALUES ($1, $2, $3, $4, 2083, $5, $6, $7, $8, 'hard_closed', now(), $9, now(), $9)`,
+        [
+          scopeA.tenantId,
+          scopeA.organizationId,
+          year!.id,
+          period.periodNo,
+          period.bsMonth,
+          period.name,
+          period.start,
+          period.end,
+          U.procurement,
+        ],
+      );
+    }
+    const po = await newStockPo([
+      { itemId: routerId, quantity: '2', price: '500.00', requiresSerials: true },
+    ]);
+    const serialNo = `S26-CLOSED-${randomUUID().slice(0, 8)}`;
+    const draft = await createDraft(
+      po,
+      [
+        {
+          poLineId: line(po).id,
+          quantity: '1',
+          locationId: main1,
+          serials: [{ serialNo }],
+        },
+      ],
+      { warehouseId: warehouse1, receivedAt: '2026-07-20' },
+    );
+    const error = await httpErrorOf(confirm(draft.id));
+    expect(error.getStatus()).toBe(409);
+    expect(codeOf(error)).toBe('PERIOD_CLOSED');
+    expect(error.getResponse()).toMatchObject({
+      details: { periodName: 'Shrawan 2083', accountingDate: '2026-07-20' },
+    });
+    const [stored] = await ownerRows<{ status: string }>(
+      `SELECT status FROM app.receipts WHERE id = $1`,
+      [draft.id],
+    );
+    expect(stored?.status).toBe('draft');
+    expect(
+      await ownerRows(`SELECT id FROM app.stock_movements WHERE source_id = $1`, [draft.id]),
+    ).toHaveLength(0);
+    expect(
+      await ownerRows(`SELECT id FROM app.stock_serials WHERE serial_no = $1`, [serialNo]),
+    ).toHaveLength(0);
+  });
+});
