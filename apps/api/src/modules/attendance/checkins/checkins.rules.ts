@@ -17,25 +17,22 @@ export interface ResolvedLocation {
 }
 
 export function consentTextSha256(text: string): string {
-  void createHash;
-  void text;
-  throw new Error('not implemented');
+  return createHash('sha256').update(text, 'utf8').digest('hex');
 }
 
 export function checkDirection(
   last: CheckinDirection | null,
   direction: CheckinDirection,
 ): CheckinDirectionCheck {
-  void last;
-  void direction;
-  throw new Error('not implemented');
+  if (direction === 'in') return last === 'in' ? 'already_checked_in' : 'ok';
+  return last === 'in' ? 'ok' : 'not_checked_in';
 }
 
 export function todayState(
   last: CheckinDirection | null,
 ): 'not_checked_in' | 'checked_in' | 'checked_out' {
-  void last;
-  throw new Error('not implemented');
+  if (last === null) return 'not_checked_in';
+  return last === 'in' ? 'checked_in' : 'checked_out';
 }
 
 export function resolveLocation(
@@ -43,10 +40,24 @@ export function resolveLocation(
   collects: boolean,
   required: boolean,
 ): ResolvedLocation | 'location_required' {
-  void input;
-  void collects;
-  void required;
-  throw new Error('not implemented');
+  if (!collects) {
+    return { status: 'not_collected', latitude: null, longitude: null, accuracyM: null };
+  }
+  if (input.status === 'captured') {
+    return {
+      status: 'captured',
+      latitude: input.latitude,
+      longitude: input.longitude,
+      accuracyM: input.accuracyM,
+    };
+  }
+  if (required) return 'location_required';
+  return {
+    status: input.status === 'not_collected' ? 'unavailable' : input.status,
+    latitude: null,
+    longitude: null,
+    accuracyM: null,
+  };
 }
 
 export function photoStatusFromVersion(
@@ -54,13 +65,28 @@ export function photoStatusFromVersion(
   documentRemoved: boolean,
   overdue: boolean,
 ): 'pending' | 'clean' | 'infected' | 'missing' {
-  void version;
-  void documentRemoved;
-  void overdue;
-  throw new Error('not implemented');
+  if (documentRemoved) return 'missing';
+  if (version === null) return overdue ? 'missing' : 'pending';
+  switch (version.status) {
+    case 'clean':
+      return 'clean';
+    case 'infected':
+    case 'rejected':
+      return 'infected';
+    case 'scan_failed':
+      return 'missing';
+    case 'awaiting_content':
+      return overdue ? 'missing' : 'pending';
+    case 'quarantined':
+      return 'pending';
+  }
 }
 
 export function kathmanduClock(at: Date): string {
-  void at;
-  throw new Error('not implemented');
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kathmandu',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(at);
 }
