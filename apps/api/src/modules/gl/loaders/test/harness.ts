@@ -38,8 +38,8 @@ import { UserDirectory } from '../../../../platform/authz/user-directory';
 import { CoreConfig } from '../../../../platform/config/config';
 import { DB, PG_POOL, TenantRunner, type Db } from '../../../../platform/db/db.module';
 import {
-  READ_ONLY,
   type Actor,
+  READ_ONLY,
   systemActor,
   type TxScope,
   withTx,
