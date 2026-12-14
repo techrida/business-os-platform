@@ -48,6 +48,7 @@ import { LedgerService } from '../../ledger/ledger.service';
 import { JournalBuilder } from '../engine/journal-builder';
 import { PostingLoaderRegistry } from '../engine/posting-loader.registry';
 import { PostingPreviewService } from '../engine/posting-preview.service';
+import { postingRuleTemplate } from '../templates/default-rules';
 import { GlRuleSetSubject } from './gl-rule-set.subject';
 import { GlRulesController } from './gl-rules.controller';
 import { GL_RULE_SET_WORKFLOW_SPEC } from './gl-rules.rules';
@@ -362,6 +363,37 @@ async function rulesOf(w: World, id: string) {
   );
 }
 
+interface RuleShapeInput {
+  eventType: string;
+  componentKey: string;
+  lineNo: number;
+  side: string;
+  accountSource: string;
+  roleKey?: string | null | undefined;
+  linkPurpose?: string | null | undefined;
+  glAccountId?: string | null | undefined;
+  condition?: unknown;
+  carryDimensions: readonly string[];
+}
+/** The fields a stored rule and a template input must share; shapes compared after sorting by them. */
+const ruleShape = (r: RuleShapeInput): unknown[] => [
+  r.eventType,
+  r.componentKey,
+  r.lineNo,
+  r.side,
+  r.accountSource,
+  r.roleKey ?? null,
+  r.linkPurpose ?? null,
+  r.glAccountId ?? null,
+  r.condition ?? null,
+  [...r.carryDimensions],
+];
+const byRuleOrder = (a: RuleShapeInput, b: RuleShapeInput): number => {
+  if (a.eventType !== b.eventType) return a.eventType < b.eventType ? -1 : 1;
+  if (a.componentKey !== b.componentKey) return a.componentKey < b.componentKey ? -1 : 1;
+  return a.lineNo - b.lineNo;
+};
+
 async function auditActions(entityId: string): Promise<string[]> {
   const { rows } = await ownerPool.query<{ action: string }>(
     `SELECT action FROM audit.audit_events WHERE entity_id = $1 AND action LIKE 'gl.rule_set.%' ORDER BY action`,
@@ -453,11 +485,13 @@ describe('create a draft rule set', () => {
       version: 1,
       status: 'draft',
       isExample: true,
-      ruleCount: 0,
+      ruleCount: postingRuleTemplate().length,
       rowVersion: 1,
       createdBy: w.finance[0],
     });
-    expect(created.rules).toEqual([]);
+    expect([...created.rules].sort(byRuleOrder).map(ruleShape)).toEqual(
+      [...postingRuleTemplate()].sort(byRuleOrder).map(ruleShape),
+    );
     expect(await auditActions(created.id)).toEqual(['gl.rule_set.created']);
 
     const refused = await httpErrorOf(() => controller.create(key(), { from: 'template' }));
@@ -534,6 +568,8 @@ describe('save rules', () => {
     const w = await newWorld();
     as(w, w.finance[0]!, 'finance');
     const draft = await controller.create(key(), { from: 'template' });
+    const before = [...(await rulesOf(w, draft.id))].sort(byRuleOrder).map(ruleShape);
+    expect(before).toHaveLength(postingRuleTemplate().length);
 
     const refused = await httpErrorOf(() =>
       controller.saveRules(draft.id, key(), {
@@ -555,7 +591,7 @@ describe('save rules', () => {
       },
     });
     expect((await setRow(w, draft.id)).rowVersion).toBe(1);
-    expect(await rulesOf(w, draft.id)).toHaveLength(0);
+    expect([...(await rulesOf(w, draft.id))].sort(byRuleOrder).map(ruleShape)).toEqual(before);
   });
 });
 

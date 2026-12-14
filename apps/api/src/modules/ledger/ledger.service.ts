@@ -13,6 +13,7 @@ import {
   type POSTING_EVENT_SOURCE_TYPES,
 } from '@bos/db';
 import { PostingEventV2Schema, type PostingEventV2, postingEventType } from '@bos/contracts';
+import { allocationFx, Dec } from '@bos/money-rules';
 import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import Decimal from 'decimal.js';
 import { and, eq, inArray, sql } from 'drizzle-orm';
@@ -24,6 +25,13 @@ import { type LockRank, type LockStep, LockOrderError, planLocks } from './lock-
 import { PeriodGuard, type PeriodDecision, type PeriodGuardOptions } from './period-guard';
 import type { PostingEvent } from './posting-events';
 import { assertPostingFx, assertRegisteredPosting } from './posting-registry';
+import {
+  parseAllocationConsumption,
+  reverseAllocationNpr,
+  validateAllocationEventPayload,
+  validateReversalEventPayload,
+  type AllocationConsumption,
+} from '../gl/loaders/allocation-npr';
 
 export type OpenItem = typeof openItems.$inferSelect;
 export type OpenItemAllocation = typeof openItemAllocations.$inferSelect;
@@ -224,6 +232,7 @@ export class LedgerService {
         creditOpenAmount: credit.openAmount,
       });
     }
+    const consumption = await this.allocationConsumption(tx, scope, debit, credit, amount);
     const decision = await this.periods.resolve(tx, scope, actor, input.accountingDate);
 
     const [allocation] = await tx
@@ -247,6 +256,7 @@ export class LedgerService {
         creditItemId: allocation.creditItemId,
         amount: allocation.amount,
         currency: debit.currency,
+        consumption,
       },
       accountingDate: decision.accountingDate,
     });
@@ -275,6 +285,35 @@ export class LedgerService {
     await this.lockOpenItems(tx, scope, [original.debitItemId, original.creditItemId]);
     const existing = await this.reversalOf(tx, scope, original.id);
     if (existing) return { allocation: existing, created: false };
+    const originalEvent = await this.postingEventOf(tx, scope, {
+      sourceType: 'allocation',
+      sourceId: original.id,
+      event: 'allocation',
+      accountingDate: input.accountingDate,
+    });
+    const originalItems = await this.balances(tx, scope, [original.debitItemId]);
+    const originalCurrency = originalItems.get(original.debitItemId)?.currency;
+    const parentConsumption = originalEvent
+      ? originalCurrency
+        ? this.eventConsumption(
+            originalEvent.payload,
+            original,
+            originalEvent.event,
+            originalCurrency,
+          )
+        : null
+      : null;
+    const parentPayload =
+      originalEvent?.payload !== null && typeof originalEvent?.payload === 'object'
+        ? originalEvent.payload
+        : null;
+    const consumption = parentConsumption
+      ? reverseAllocationNpr(parentConsumption)
+      : !originalEvent ||
+          (parentPayload !== null &&
+            Object.prototype.hasOwnProperty.call(parentPayload, 'consumption'))
+        ? { v: 1 as const, unresolved: 'legacy_order_unproven' as const }
+        : undefined;
     const decision = await this.periods.resolve(tx, scope, actor, input.accountingDate);
 
     const [inserted] = await tx
@@ -308,6 +347,7 @@ export class LedgerService {
         creditItemId: inserted.creditItemId,
         amount: inserted.amount,
         reason,
+        ...(consumption ? { consumption } : {}),
       },
       accountingDate: decision.accountingDate,
     });
@@ -574,6 +614,161 @@ export class LedgerService {
     const locked = await this.lockForMoneyCommand(tx, scope, [{ rank: 'open_item', ids }]);
     if ((locked.open_item ?? []).length !== new Set(ids).size) {
       throw new LedgerError('OPEN_ITEM_NOT_FOUND', 'open item not found');
+    }
+  }
+
+  /** Freeze each item's exact remaining NPR under the already-held open-item locks. */
+  private async allocationConsumption(
+    tx: DbTransaction,
+    scope: TxScope,
+    debit: typeof openItemBalances.$inferSelect,
+    credit: typeof openItemBalances.$inferSelect,
+    amount: string,
+  ): Promise<AllocationConsumption | { v: 1; unresolved: 'legacy_order_unproven' }> {
+    const itemIds = [...new Set([debit.openItemId, credit.openItemId])];
+    const [items, allocations] = await Promise.all([
+      tx
+        .select()
+        .from(openItems)
+        .where(
+          and(
+            eq(openItems.tenantId, scope.tenantId),
+            eq(openItems.organizationId, scope.organizationId),
+            inArray(openItems.id, itemIds),
+          ),
+        ),
+      tx
+        .select()
+        .from(openItemAllocations)
+        .where(
+          and(
+            eq(openItemAllocations.tenantId, scope.tenantId),
+            eq(openItemAllocations.organizationId, scope.organizationId),
+            sql`(${openItemAllocations.debitItemId} IN (${sql.join(
+              itemIds.map((id) => sql`${id}`),
+              sql`, `,
+            )})
+              OR ${openItemAllocations.creditItemId} IN (${sql.join(
+                itemIds.map((id) => sql`${id}`),
+                sql`, `,
+              )}))`,
+          ),
+        ),
+    ]);
+    if (items.length !== itemIds.length) return { v: 1, unresolved: 'legacy_order_unproven' };
+    if (allocations.length === 0) {
+      const itemRows = new Map(items.map((item) => [item.id, item]));
+      const debitItem = itemRows.get(debit.openItemId)!;
+      const creditItem = itemRows.get(credit.openItemId)!;
+      const fx = allocationFx(new Dec(amount), debitItem.fxRate, creditItem.fxRate, {
+        item: { amount: new Dec(debit.openAmount), npr: new Dec(debitItem.amountNpr) },
+        payment: { amount: new Dec(credit.openAmount), npr: new Dec(creditItem.amountNpr) },
+      });
+      return { v: 1, debitNpr: fx.arCredit.toFixed(2), creditNpr: fx.advanceDebit.toFixed(2) };
+    }
+
+    const sourceIds = [...new Set(allocations.map((row) => row.id))];
+    const events = await tx
+      .select()
+      .from(postingEvents)
+      .where(
+        and(
+          eq(postingEvents.tenantId, scope.tenantId),
+          eq(postingEvents.organizationId, scope.organizationId),
+          eq(postingEvents.sourceType, 'allocation'),
+          inArray(postingEvents.sourceId, sourceIds),
+        ),
+      );
+    const eventByKey = new Map(events.map((event) => [`${event.sourceId}:${event.event}`, event]));
+    const itemById = new Map(items.map((item) => [item.id, item]));
+    const snapshots = new Map<string, AllocationConsumption>();
+    for (const row of allocations) {
+      const eventType = row.reversesAllocationId === null ? 'allocation' : 'allocation_reversed';
+      const event = eventByKey.get(`${row.id}:${eventType}`);
+      const currency =
+        itemById.get(row.debitItemId)?.currency ?? itemById.get(row.creditItemId)?.currency;
+      if (!event || !currency) return { v: 1, unresolved: 'legacy_order_unproven' };
+      const snapshot = this.eventConsumption(event.payload, row, eventType, currency);
+      if (!snapshot) return { v: 1, unresolved: 'legacy_order_unproven' };
+      snapshots.set(row.id, snapshot);
+    }
+    for (const row of allocations) {
+      if (row.reversesAllocationId === null) continue;
+      const parent = snapshots.get(row.reversesAllocationId);
+      const reversal = snapshots.get(row.id);
+      if (!parent || !reversal) return { v: 1, unresolved: 'legacy_order_unproven' };
+      const exact = reverseAllocationNpr(parent);
+      if (exact.debitNpr !== reversal.debitNpr || exact.creditNpr !== reversal.creditNpr) {
+        return { v: 1, unresolved: 'legacy_order_unproven' };
+      }
+    }
+
+    const nprRemaining = (itemId: string): Dec | null => {
+      const item = itemById.get(itemId);
+      if (!item) return null;
+      let remaining = new Dec(item.amountNpr);
+      for (const row of allocations) {
+        if (row.debitItemId !== itemId && row.creditItemId !== itemId) continue;
+        const snapshot = snapshots.get(row.id);
+        if (!snapshot) return null;
+        remaining = remaining.minus(
+          row.debitItemId === itemId ? snapshot.debitNpr : snapshot.creditNpr,
+        );
+      }
+      return remaining.isNegative() || remaining.gt(item.amountNpr) ? null : remaining;
+    };
+    const debitItem = itemById.get(debit.openItemId)!;
+    const creditItem = itemById.get(credit.openItemId)!;
+    const debitNpr = nprRemaining(debit.openItemId);
+    const creditNpr = nprRemaining(credit.openItemId);
+    if (
+      !debitNpr ||
+      !creditNpr ||
+      (new Dec(debit.openAmount).isZero() && !debitNpr.isZero()) ||
+      (new Dec(credit.openAmount).isZero() && !creditNpr.isZero())
+    ) {
+      return { v: 1, unresolved: 'legacy_order_unproven' };
+    }
+    const fx = allocationFx(new Dec(amount), debitItem.fxRate, creditItem.fxRate, {
+      item: { amount: new Dec(debit.openAmount), npr: debitNpr },
+      payment: { amount: new Dec(credit.openAmount), npr: creditNpr },
+    });
+    return { v: 1, debitNpr: fx.arCredit.toFixed(2), creditNpr: fx.advanceDebit.toFixed(2) };
+  }
+
+  private eventConsumption(
+    payload: unknown,
+    allocation: OpenItemAllocation,
+    event: string,
+    currency: string,
+  ): AllocationConsumption | null {
+    const valid =
+      event === 'allocation'
+        ? allocation.reversesAllocationId === null
+          ? validateAllocationEventPayload(payload, allocation, currency)
+          : null
+        : allocation.reversesAllocationId !== null
+          ? validateReversalEventPayload(
+              payload,
+              allocation as OpenItemAllocation & { reversesAllocationId: string },
+              currency,
+            )
+          : null;
+    if (!valid?.ok || !valid.hasConsumption) return null;
+    try {
+      const parsed = parseAllocationConsumption((payload as Record<string, unknown>).consumption);
+      if ('unresolved' in parsed) return null;
+      const debitNpr = new Dec(parsed.debitNpr);
+      const creditNpr = new Dec(parsed.creditNpr);
+      if (
+        (event === 'allocation' && (debitNpr.isNegative() || creditNpr.isNegative())) ||
+        (event === 'allocation_reversed' && (!debitNpr.isNegative() || !creditNpr.isNegative()))
+      ) {
+        return null;
+      }
+      return parsed;
+    } catch {
+      return null;
     }
   }
 

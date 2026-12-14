@@ -8,8 +8,10 @@ import {
   balanceLines,
   buildDraftLines,
   exceptionReason,
+  foldEquivalentLines,
   renderMemo,
   ruleFacts,
+  sourceFailureOf,
   type RuleRow,
 } from './rule-evaluator';
 
@@ -282,9 +284,73 @@ describe('exception words', () => {
     expect(exceptionReason('SOURCE_MISSING', { eventType: 'invoice_issued' })).toBe(
       'The source document could not be read',
     );
+    expect(exceptionReason('SOURCE_MISSING', { cause: 'legacy_order_unproven' })).toBe(
+      'NPR consumption cannot be proved (legacy_order_unproven)',
+    );
+    expect(exceptionReason('POSTING_REFUSED_BY_DATABASE', { cause: 'ZERO_NPR' })).not.toBe(
+      exceptionReason('UNBALANCED', { differenceNpr: '0.00' }),
+    );
     expect(exceptionReason('EXAMPLE_CONFIG', { eventType: TEST_EVENT })).toBe(
       'Example rules or accounts cannot post to live books',
     );
+  });
+});
+
+describe('zero NPR preflight', () => {
+  const line = (over: Partial<Parameters<typeof foldEquivalentLines>[0][number]> = {}) => ({
+    side: 'debit' as const,
+    glAccountId: ACCOUNT_ID,
+    amountNpr: '0.00',
+    amount: '0.01',
+    currency: 'USD',
+    fxRate: '0.50',
+    componentKey: 'ar_settled',
+    sourceProvenance: 'alloc:ar_settled',
+    memo: null,
+    dims: { openItemId: 'item-1' },
+    ...over,
+  });
+
+  it('combines identical zero-NPR lines and still refuses when the NPR stays zero', () => {
+    const folded = foldEquivalentLines([line(), line({ amount: '0.01' })], TEST_EVENT);
+    expect(folded).toMatchObject({
+      ok: false,
+      code: 'POSTING_REFUSED_BY_DATABASE',
+      detail: {
+        cause: 'ZERO_NPR',
+        phase: 'preflight',
+        constraint: 'journal_lines_amounts_check',
+      },
+    });
+  });
+
+  it('keeps a combined line once the NPR sum is representable', () => {
+    const folded = foldEquivalentLines(
+      [line({ amountNpr: '0.00' }), line({ amountNpr: '0.01' })],
+      TEST_EVENT,
+    );
+    expect(folded).toEqual({
+      ok: true,
+      lines: [line({ amount: '0.02', amountNpr: '0.01' })],
+    });
+  });
+
+  it('does not fold different provenance into a postable line', () => {
+    const folded = foldEquivalentLines(
+      [line(), line({ sourceProvenance: 'other', amountNpr: '0.01' })],
+      TEST_EVENT,
+    );
+    expect(folded.ok).toBe(false);
+  });
+
+  it('reads a loader source failure and ignores an ordinary event', () => {
+    const failure = {
+      ok: false as const,
+      code: 'SOURCE_MISSING' as const,
+      detail: { cause: 'legacy_order_unproven' },
+    };
+    expect(sourceFailureOf({ sourceFailure: failure })).toEqual(failure);
+    expect(sourceFailureOf(event([]))).toBeUndefined();
   });
 });
 
