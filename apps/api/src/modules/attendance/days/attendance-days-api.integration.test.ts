@@ -7,6 +7,7 @@ import {
   attendanceConsents,
   attendanceDays,
   attendanceRecalcQueue,
+  employeeManagerAssignments,
   employees,
   scoped,
 } from '@bos/db';
@@ -16,12 +17,16 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { systemActor, withTx } from '../../../platform/db/tx';
 import type { Principal } from '../../../platform/authz/principal';
+import { AuditService } from '../../../platform/audit/audit.service';
 import { LeaveRequestsReadService } from '../../leave/requests/leave-requests-read.service';
 import { WorkCalendarService } from '../../work-calendar/work-calendar.service';
 import { AttendanceDayInputsService, devicePunchSource, webCheckinSource } from './attendance-day-inputs';
 import { AttendanceDaysService } from './attendance-days.service';
 import { AttendanceDaysReadService } from './attendance-days-read.service';
 import './attendance-days.reach';
+import { EmployeesService } from '../../employees/employees.service';
+import { ReportingLineService } from '../../employees/structure/reporting-line.service';
+import { StructureReadService } from '../../employees/structure/structure-read.service';
 import { attendanceWorld, type AttendanceWorld } from '../test/harness';
 import { ShiftsService } from '../shifts/shifts.service';
 
@@ -96,7 +101,7 @@ describe('attendance day recalculation API', () => {
     });
   });
 
-  it('A2 day detail hides locations without the location grant and rejects malformed dates', async () => {
+  it('A1/A2 list reach is own, direct-report or all; detail hides ungranted location data', async () => {
     const scope = world.scopeA1;
     const employeeId = world.employeeIds.e1;
     let checkinId = '';
@@ -171,5 +176,56 @@ describe('attendance day recalculation API', () => {
     const visible = await withLocation.detail(employeeId, { date: '2026-12-07' });
     expect(visible.checkins[0]).toMatchObject({ latitude: 27.7172, longitude: 85.324 });
     await expect(withLocation.detail(employeeId, { date: '07-12-2026' })).rejects.toMatchObject({ status: 400 });
+
+    await withTx(world.ownerDb, scope, systemActor('test'), async (tx) => {
+      await tx.update(employees).set({ userId: world.userA2 }).where(eq(employees.id, world.employeeIds.e2));
+      await tx.insert(employeeManagerAssignments).values({
+        tenantId: scope.tenantId,
+        organizationId: scope.organizationId,
+        employeeId,
+        managerEmployeeId: world.employeeIds.e2,
+        kind: 'functional',
+        effectiveFrom: '2026-01-01',
+        createdBy: world.userA1,
+      });
+      await tx.insert(attendanceDays).values({
+        tenantId: scope.tenantId,
+        organizationId: scope.organizationId,
+        employeeId: world.employeeIds.e2,
+        workDate: '2026-12-07',
+        dayKind: 'workday',
+        status: 'absent',
+      });
+    });
+    const reporting = new ReportingLineService();
+    const makeCaller = (userId: string, grants: Principal['grants']) => ({
+      current: () => {
+        const base = world.caller(userId).current();
+        return {
+          ...base,
+          scope,
+          actor: { ...base.actor, id: userId },
+          principal: { ...base.principal, ...scope, grants },
+        };
+      },
+    });
+    const ownCaller = makeCaller(world.userA1, new Map([['attendance.read', 'own']]));
+    const managerCaller = makeCaller(world.userA2, new Map([['attendance.read', 'own']]));
+    const allCaller = makeCaller(world.userA1, new Map([['attendance.read', 'all']]));
+    const ownRead = new AttendanceDaysReadService(world.db, ownCaller, world.employees, reporting, service, fixedClock);
+    const managerEmployees = new EmployeesService(
+      world.db,
+      managerCaller,
+      new AuditService(world.db),
+      new StructureReadService(world.db, managerCaller, reporting),
+    );
+    const managerRead = new AttendanceDaysReadService(world.db, managerCaller, managerEmployees, reporting, service, fixedClock);
+    const allRead = new AttendanceDaysReadService(world.db, allCaller, world.employees, reporting, service, fixedClock);
+    expect((await ownRead.list({ from: '2026-12-07', to: '2026-12-07', view: 'mine', limit: 100, offset: 0 })).items.map((row) => row.employeeId))
+      .toEqual([employeeId]);
+    expect((await managerRead.list({ from: '2026-12-07', to: '2026-12-07', view: 'team', limit: 100, offset: 0 })).items.map((row) => row.employeeId))
+      .toEqual([employeeId]);
+    await expect(allRead.list({ from: '2026-12-07', to: '2026-12-07', view: 'all', limit: 100, offset: 0 }))
+      .resolves.toMatchObject({ total: 2 });
   });
 });

@@ -216,7 +216,7 @@ describe('attendance days worker and read port', () => {
       .toBe('present');
   });
 
-  it('W7 a queued morning day recomputes the previous night-shift day', async () => {
+  it('W2/W7 web source metadata stays safe when a queued morning day recomputes a night shift', async () => {
     const scope = world.scopeA1;
     const night = '2026-11-30';
     const morning = '2026-12-01';
