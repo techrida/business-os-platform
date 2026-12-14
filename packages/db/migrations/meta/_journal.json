@@ -1200,10 +1200,31 @@
       "breakpoints": true
     },
     {
+      "idx": 425,
+      "version": "7",
+      "when": 1783000001425,
+      "tag": "0425_attendance_checkins",
+      "breakpoints": true
+    },
+    {
       "idx": 430,
       "version": "7",
       "when": 1783000001430,
       "tag": "0430_performance_templates_cycles",
+      "breakpoints": true
+    },
+    {
+      "idx": 435,
+      "version": "7",
+      "when": 1783000001435,
+      "tag": "0435_leave_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 436,
+      "version": "7",
+      "when": 1783000001436,
+      "tag": "0436_leave_request_workflow",
       "breakpoints": true
     },
     {
@@ -1295,6 +1316,13 @@
       "version": "7",
       "when": 1783000001546,
       "tag": "0546_gl_rule_set_workflow",
+      "breakpoints": true
+    },
+    {
+      "idx": 575,
+      "version": "7",
+      "when": 1783000001575,
+      "tag": "0575_posting_runs",
       "breakpoints": true
     },
     {
@@ -1442,6 +1470,20 @@
       "version": "7",
       "when": 1783000001760,
       "tag": "0760_delivery_orders",
+      "breakpoints": true
+    },
+    {
+      "idx": 785,
+      "version": "7",
+      "when": 1783000001785,
+      "tag": "0785_receipt_stock_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 786,
+      "version": "7",
+      "when": 1783000001786,
+      "tag": "0786_receipt_line_batches",
       "breakpoints": true
     },
     {

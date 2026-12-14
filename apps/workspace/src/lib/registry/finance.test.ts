@@ -53,6 +53,7 @@ describe('Finance registry rows (F00)', () => {
       'finance.bank.accounts',
       'finance.bank.unassigned',
       'finance.ledger.accounts',
+      'finance.ledger.books',
       'finance.close.periods',
       'books-defaults',
     ]);

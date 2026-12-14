@@ -196,6 +196,14 @@ describe('Supply registry (S00)', () => {
         permission: 'inventory.delivery.prepare',
         order: 320,
       },
+      {
+        key: 'supply.receive-goods',
+        label: 'Receive goods',
+        href: '/procurement/receipts',
+        icon: 'receipt',
+        permission: 'procurement.receipt.confirm',
+        order: 310,
+      },
     ]);
     expect(SUPPLY_INBOX_TYPES).toEqual([]);
   });

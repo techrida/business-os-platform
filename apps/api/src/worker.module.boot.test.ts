@@ -22,6 +22,12 @@ import { AlertsProcessor, AlertsScheduler } from './platform/alerts/alerts.proce
 import { ApprovalsSlaProcessor, ApprovalsSlaScheduler } from './modules/approvals/sla.processor';
 import { AttendanceImportExpiryProcessor } from './modules/attendance/import-expiry.sweeper';
 import { AttendanceImportsService } from './modules/attendance/imports.service';
+import { AttendanceCoreModule } from './modules/attendance/attendance.core.module';
+import { CheckinPhotoOwnerPolicy } from './modules/attendance/checkins/checkin-photo.policy';
+import {
+  CheckinLocationRetentionHandler,
+  CheckinPhotoRetentionHandler,
+} from './modules/attendance/checkins/checkins.retention';
 import { RawPunchesRetentionHandler } from './modules/attendance/raw-logs.retention';
 import { EmployeeDocumentsCoreModule } from './modules/employee-documents/employee-documents.core.module';
 import { EmployeeDocumentsRetentionHandler } from './modules/employee-documents/employee-documents.retention';
@@ -40,10 +46,12 @@ import { DeliveryNoteRenderWorkerModule } from './modules/inventory/deliveries/r
 import { SERIAL_REGISTER_PORT } from './modules/inventory/ports/serial-register.port';
 import { STOCK_AVAILABILITY_PORT } from './modules/inventory/ports/stock-availability.port';
 import { STOCK_POSTING_PORT } from './modules/inventory/ports/stock-posting.port';
+import { STOCK_RECEIVING_PORT } from './modules/inventory/ports/stock-receiving.port';
 import { ReorderWorkerModule } from './modules/inventory/reorder/reorder.worker.module';
 import { AvailabilityCoreModule } from './modules/inventory/stock/read/availability.core.module';
 import { ItemAvailabilityController } from './modules/inventory/stock/read/item-availability.controller';
 import { StockAvailabilityAdapter } from './modules/inventory/stock/read/stock-availability.adapter';
+import { StockReceivingAdapter } from './modules/inventory/stock/receiving.adapter';
 import { StockReadController } from './modules/inventory/stock/read/stock-read.controller';
 import { SerialRegisterService } from './modules/inventory/stock/serials/serial-register.service';
 import { SerialsCoreModule } from './modules/inventory/stock/serials/serials.core.module';
@@ -58,6 +66,10 @@ import { PortalLoginPolicyReconciler } from './modules/portal-access/portal-logi
 import { PortalLoginPolicyWorkerModule } from './modules/portal-access/portal-login-policy.worker.module';
 import { PerformanceCyclesService } from './modules/performance/cycles.service';
 import { PerformanceCoreModule } from './modules/performance/performance.core.module';
+import { LeaveCoreModule } from './modules/leave/leave.core.module';
+import { LeaveEvidenceRetentionHandler } from './modules/leave/requests/leave-requests.retention';
+import { LeaveRequestsService } from './modules/leave/requests/leave-requests.service';
+import { LeaveRequestsController } from './modules/leave/requests/leave-requests.controller';
 import {
   PoAckReminderProcessor,
   PoAckReminderScheduler,
@@ -260,6 +272,19 @@ describe('WorkerModule boot (DI graph)', () => {
     expect(() => moduleRef.get(AttendanceImportsService, { strict: false })).toThrow();
   });
 
+  it('the worker resolves the check-in retention handlers, without the API-only photo policy', () => {
+    expect(moduleRef.get(AttendanceCoreModule, { strict: false })).toBeInstanceOf(
+      AttendanceCoreModule,
+    );
+    expect(moduleRef.get(CheckinPhotoRetentionHandler, { strict: false })).toBeInstanceOf(
+      CheckinPhotoRetentionHandler,
+    );
+    expect(moduleRef.get(CheckinLocationRetentionHandler, { strict: false })).toBeInstanceOf(
+      CheckinLocationRetentionHandler,
+    );
+    expect(() => moduleRef.get(CheckinPhotoOwnerPolicy, { strict: false })).toThrow();
+  });
+
   it('resolves the portal login policy reconciler', () => {
     expect(moduleRef.get(PortalLoginPolicyReconciler, { strict: false })).toBeInstanceOf(
       PortalLoginPolicyReconciler,
@@ -317,6 +342,9 @@ describe('WorkerModule boot (DI graph)', () => {
     }
     expect(moduleRef.get(STOCK_POSTING_PORT, { strict: false })).toBeInstanceOf(
       LedgerStockPostingAdapter,
+    );
+    expect(moduleRef.get(STOCK_RECEIVING_PORT, { strict: false })).toBeInstanceOf(
+      StockReceivingAdapter,
     );
   });
 
@@ -417,6 +445,15 @@ describe('WorkerModule boot (DI graph)', () => {
       EmployeeDocumentsRetentionHandler,
     );
     expect(() => moduleRef.get(EmployeeDocumentsService, { strict: false })).toThrow();
+  });
+
+  it('W15 the worker loads LeaveCoreModule and its retention handler, not LeaveModule', () => {
+    expect(moduleRef.get(LeaveCoreModule, { strict: false })).toBeInstanceOf(LeaveCoreModule);
+    expect(moduleRef.get(LeaveEvidenceRetentionHandler, { strict: false })).toBeInstanceOf(
+      LeaveEvidenceRetentionHandler,
+    );
+    expect(() => moduleRef.get(LeaveRequestsService, { strict: false })).toThrow();
+    expect(() => moduleRef.get(LeaveRequestsController, { strict: false })).toThrow();
   });
 
   // P7 S24 (R-12): the global ports module imports only the controller-free SerialsCoreModule.
