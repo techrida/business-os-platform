@@ -10,9 +10,11 @@ import {
   APPROVAL_LINKED_ENTITY_TYPES,
   type ApprovalDocumentTypes,
   NO_APPROVAL_DOCUMENT_TYPES,
+  NO_PEOPLE_AUDIT_REACH,
   PEOPLE_AUDIT_RECORD_TYPES,
   PEOPLE_AUDIT_RULES,
   peopleEventsVisibleTo,
+  type PeopleAuditReach,
 } from './people-redaction';
 
 /** The two receipts of an export: the `audit.export` event and the `app.audit_exports` trigger row. */
@@ -63,8 +65,9 @@ export function visibleAuditEvents(
   principal: Principal | undefined,
   events: readonly AuditEventDto[],
   approvalTypes: ApprovalDocumentTypes = NO_APPROVAL_DOCUMENT_TYPES,
+  reach: PeopleAuditReach = NO_PEOPLE_AUDIT_REACH,
 ): AuditEventDto[] {
-  const people = peopleEventsVisibleTo(principal, events, approvalTypes);
+  const people = peopleEventsVisibleTo(principal, events, approvalTypes, reach);
   return eventsVisibleTo(principal, people).filter(
     (event) =>
       !EXPORT_RECEIPT_TYPES.has(event.entityType) ||

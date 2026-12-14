@@ -4,6 +4,7 @@
 // record check give the same answer, so a user cannot see a row in a list that they could not open.
 import type { AccessLevel, AccessScope, Permission, RoleKey } from '@bos/contracts';
 import { authzVersions, type Scoped, scoped } from '@bos/db';
+import { kathmanduDateString } from '@bos/locale';
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import { eq, or, type SQL, sql } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
@@ -12,7 +13,13 @@ import { DB, type Db } from '../db/db.module';
 import { systemActor, UNAUDITED_WRITE, withTx } from '../db/tx';
 import { can } from './can';
 import { type Principal, type ResourceRef, type ScopableTable, principal } from './principal';
-import { type RecordReach, assignedToSql, ownedViaSql, recordReachOf } from './record-reach';
+import {
+  type RecordReach,
+  assignedToSql,
+  managedViaSql,
+  ownedViaSql,
+  recordReachOf,
+} from './record-reach';
 import { RoleCache } from './role-cache';
 
 // The @bos/db index exports `Scoped` but not its counterparty helper types, so derive them here.
@@ -98,6 +105,9 @@ function mineCondition(
     if (reach.creator !== undefined) parts.push(eq(reach.creator, p.userId));
     if (reach.assignment !== undefined && options.assignees !== false) {
       parts.push(assignedToSql(table, reach, p.userId));
+    }
+    if (reach.managerVia !== undefined) {
+      parts.push(managedViaSql(table, reach.managerVia, p.userId, kathmanduDateString(new Date())));
     }
   }
   if (parts.length === 0) return undefined;

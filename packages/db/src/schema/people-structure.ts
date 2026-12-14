@@ -196,6 +196,12 @@ export const employeeManagerAssignments = appSchema.table(
       t.employeeId,
       t.effectiveFrom,
     ),
+    index('employee_manager_assignments_tenant_org_manager_from_idx')
+      .on(t.tenantId, t.organizationId, t.managerEmployeeId, t.effectiveFrom)
+      .where(sql`${t.kind} = 'functional'`),
+    index('employee_manager_assignments_tenant_org_employee_functional_idx')
+      .on(t.tenantId, t.organizationId, t.employeeId, t.effectiveFrom)
+      .where(sql`${t.kind} = 'functional'`),
     check('employee_manager_assignments_kind_check', sql`${t.kind} in ('functional', 'project')`),
     check(
       'employee_manager_assignments_project_check',

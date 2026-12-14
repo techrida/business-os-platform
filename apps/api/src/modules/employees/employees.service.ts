@@ -41,6 +41,7 @@ import {
   count,
   eq,
   exists,
+  getTableColumns,
   gte,
   ilike,
   inArray,
@@ -54,6 +55,7 @@ import {
 import type { ZodType } from 'zod';
 
 import { AuditService } from '../../platform/audit/audit.service';
+import { scopeWhereFor } from '../../platform/authz/authz.service';
 import { can } from '../../platform/authz/can';
 import type { Principal } from '../../platform/authz/principal';
 import { DB, type Db } from '../../platform/db/db.module';
@@ -61,6 +63,7 @@ import { updateVersioned, withIdempotency } from '../../platform/db/idempotency'
 import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../platform/db/tx';
 import { escapeLike } from '../../platform/list';
 import { EmployeesCaller } from './employees.caller';
+import { employeeReadRef } from './employees.reach';
 import {
   assertStatusMove,
   displayNameOf,
@@ -68,7 +71,10 @@ import {
   statusAfterExit,
   type EmployeeStatusMove,
 } from './employees.rules';
-import { StructureReadService } from './structure/structure-read.service';
+import {
+  type EmployeeStructureSummary,
+  StructureReadService,
+} from './structure/structure-read.service';
 
 /** A read: never writes an audited row, so it does not take the tenant's audit lock (tx.ts:30-37). */
 export interface EmployeeRef {
@@ -200,27 +206,62 @@ export class EmployeesService {
 
   /** The DTO with only the field groups the caller may read (absent, not null). */
   async toDto(tx: DbTransaction, principal: Principal, row: EmployeeRow): Promise<EmployeeDto> {
-    const ref = employeeResource(row);
+    return (await this.buildDto(tx, principal, row)).dto;
+  }
+
+  private async buildDto(
+    tx: DbTransaction,
+    principal: Principal,
+    row: EmployeeRow,
+  ): Promise<{ dto: EmployeeDto; status: EmployeeRow['status']; canRead: boolean }> {
+    const scope = { tenantId: row.tenantId, organizationId: row.organizationId };
+    const today = kathmanduDateString(new Date());
+    const s = (await this.structure.summariesFor(tx, scope, [row.id], today, principal)).get(
+      row.id,
+    );
+    let access = await this.departmentOf(tx, row);
+
+    const initialRef = await employeeReadRef(tx, scope, row);
+    const initialCanRead = can(principal, 'employee.read', initialRef).allowed;
+    const initialCanIds = can(principal, 'employee.identifier.read', initialRef).allowed;
+
+    let loginActive = initialCanRead ? await this.loginActiveOf(tx, row) : undefined;
+    const identifierRows = initialCanIds
+      ? await tx
+          .select({
+            kind: employeeIdentifiers.kind,
+            last4: employeeIdentifiers.last4,
+            purgedAt: employeeIdentifiers.purgedAt,
+            updatedAt: employeeIdentifiers.updatedAt,
+          })
+          .from(employeeIdentifiers)
+          .where(
+            scoped(scope).where(employeeIdentifiers, eq(employeeIdentifiers.employeeId, row.id)),
+          )
+          .orderBy(asc(employeeIdentifiers.kind))
+      : undefined;
+
+    // Revalidate the row and its reach after all supplementary reads so concurrent revocation under
+    // READ COMMITTED cannot leak protected fields or stale status.
+    const currentRow = await this.findRow(tx, scope, row.id, false);
+    if (currentRow === null) throw employeeNotFound();
+    if (currentRow.userId !== row.userId) {
+      access = await this.departmentOf(tx, currentRow);
+      if (initialCanRead) loginActive = await this.loginActiveOf(tx, currentRow);
+    }
+    const ref =
+      initialCanRead || initialCanIds || currentRow.userId !== row.userId
+        ? await employeeReadRef(tx, scope, currentRow)
+        : initialRef;
     const canRead = can(principal, 'employee.read', ref).allowed;
     const canPersonal = can(principal, 'employee.personal.read', ref).allowed;
     const canIds = can(principal, 'employee.identifier.read', ref).allowed;
 
-    const today = kathmanduDateString(new Date());
-    const s = (
-      await this.structure.summariesFor(
-        tx,
-        { tenantId: row.tenantId, organizationId: row.organizationId },
-        [row.id],
-        today,
-        principal,
-      )
-    ).get(row.id);
-    const access = await this.departmentOf(tx, row);
     const dto: EmployeeDto = {
-      id: row.id,
-      displayName: displayNameOf(row),
-      legalName: row.legalName,
-      preferredName: row.preferredName,
+      id: currentRow.id,
+      displayName: displayNameOf(currentRow),
+      legalName: currentRow.legalName,
+      preferredName: currentRow.preferredName,
       // The department shown on People screens is the primary position's, else the access department.
       positionTitle: s?.positionTitle ?? null,
       departmentId: s?.positionDepartmentId ?? access.departmentId,
@@ -229,64 +270,141 @@ export class EmployeesService {
     };
     if (canRead) {
       Object.assign(dto, {
-        employeeNo: row.employeeNo,
-        userId: row.userId,
-        workEmail: row.workEmail,
-        workPhone: row.workPhone,
-        employmentType: row.employmentType,
-        status: row.status,
-        joinDate: row.joinDate,
-        probationEndDate: row.probationEndDate,
-        confirmedOn: row.confirmedOn,
-        exitDate: row.exitDate,
-        exitReason: row.exitReason,
-        suspendReason: row.suspendReason,
-        recordComplete: row.recordComplete,
-        previousEmployeeId: row.previousEmployeeId,
-        loginActive: await this.loginActiveOf(tx, row),
+        employeeNo: currentRow.employeeNo,
+        userId: currentRow.userId,
+        workEmail: currentRow.workEmail,
+        workPhone: currentRow.workPhone,
+        employmentType: currentRow.employmentType,
+        status: currentRow.status,
+        joinDate: currentRow.joinDate,
+        probationEndDate: currentRow.probationEndDate,
+        confirmedOn: currentRow.confirmedOn,
+        exitDate: currentRow.exitDate,
+        exitReason: currentRow.exitReason,
+        suspendReason: currentRow.suspendReason,
+        recordComplete: currentRow.recordComplete,
+        previousEmployeeId: currentRow.previousEmployeeId,
+        loginActive: loginActive ?? null,
         departmentMismatch:
-          row.userId !== null &&
+          currentRow.userId !== null &&
           s?.positionDepartmentId != null &&
           s.positionDepartmentId !== access.departmentId,
-        version: row.version,
-        updatedAt: row.updatedAt.toISOString(),
+        version: currentRow.version,
+        updatedAt: currentRow.updatedAt.toISOString(),
       } satisfies Partial<EmployeeDto>);
     }
     if (canPersonal) {
       Object.assign(dto, {
-        gender: row.gender,
-        dateOfBirth: row.dateOfBirth,
-        personalEmail: row.personalEmail,
-        personalPhone: row.personalPhone,
-        currentAddress: parsedOrNull(EmployeeAddressSchema, row.currentAddress),
-        permanentAddress: parsedOrNull(EmployeeAddressSchema, row.permanentAddress),
-        emergencyContact: parsedOrNull(EmergencyContactSchema, row.emergencyContact),
-        personalPurgedAt: row.personalPurgedAt?.toISOString() ?? null,
+        gender: currentRow.gender,
+        dateOfBirth: currentRow.dateOfBirth,
+        personalEmail: currentRow.personalEmail,
+        personalPhone: currentRow.personalPhone,
+        currentAddress: parsedOrNull(EmployeeAddressSchema, currentRow.currentAddress),
+        permanentAddress: parsedOrNull(EmployeeAddressSchema, currentRow.permanentAddress),
+        emergencyContact: parsedOrNull(EmergencyContactSchema, currentRow.emergencyContact),
+        personalPurgedAt: currentRow.personalPurgedAt?.toISOString() ?? null,
       } satisfies Partial<EmployeeDto>);
     }
-    if (canIds) {
-      const t = employeeIdentifiers;
-      const rows = await tx
-        .select({ kind: t.kind, last4: t.last4, purgedAt: t.purgedAt, updatedAt: t.updatedAt })
-        .from(t)
-        .where(
-          scoped({ tenantId: row.tenantId, organizationId: row.organizationId }).where(
-            t,
-            eq(t.employeeId, row.id),
-          ),
-        )
-        .orderBy(asc(t.kind));
-      dto.identifiers = rows.map((r) => ({
+    if (canIds && identifierRows !== undefined) {
+      dto.identifiers = identifierRows.map((r) => ({
         kind: r.kind,
         last4: r.last4,
         purged: r.purgedAt !== null,
         updatedAt: r.updatedAt.toISOString(),
       }));
     }
-    return dto;
+    return { dto, status: currentRow.status, canRead };
   }
 
   // Routes.
+
+  private listFilter(
+    tx: DbTransaction,
+    principal: Principal,
+    query: ListEmployeesQuery,
+    today: string,
+  ): SQL | undefined {
+    const conditions: (SQL | undefined)[] = [];
+    // A manager with `own` (and `department`) also reaches today's direct reports, whatever their status (H04).
+    // The same reach guards the employee-number and completeness filters and the total, so neither is a search
+    // oracle for a record the caller cannot read.
+    const readable = scopeWhereFor(principal, employees, 'employee.read');
+    conditions.push(or(eq(employees.status, 'active'), readable));
+
+    if (query.q !== undefined) {
+      const p = `%${escapeLike(query.q)}%`;
+      conditions.push(
+        or(
+          ilike(employees.legalName, p),
+          ilike(employees.preferredName, p),
+          and(readable, ilike(employees.employeeNo, p)),
+        ),
+      );
+    }
+    if (query.status !== undefined && query.status.length > 0)
+      conditions.push(inArray(employees.status, query.status));
+    if (query.departmentId !== undefined)
+      conditions.push(
+        exists(
+          tx
+            .select({ one: sql`1` })
+            .from(userEntities)
+            .where(
+              and(
+                eq(userEntities.tenantId, employees.tenantId),
+                eq(userEntities.organizationId, employees.organizationId),
+                eq(userEntities.userId, employees.userId),
+                eq(userEntities.departmentId, query.departmentId),
+              ),
+            ),
+        ),
+      );
+    if (query.positionId !== undefined) {
+      const a = employeePositionAssignments;
+      conditions.push(
+        exists(
+          tx
+            .select({ one: sql`1` })
+            .from(a)
+            .where(
+              and(
+                eq(a.tenantId, employees.tenantId),
+                eq(a.organizationId, employees.organizationId),
+                eq(a.employeeId, employees.id),
+                eq(a.positionId, query.positionId),
+                lte(a.effectiveFrom, today),
+                or(isNull(a.effectiveTo), gte(a.effectiveTo, today)),
+              ),
+            ),
+        ),
+      );
+    }
+    if (query.managerEmployeeId !== undefined) {
+      const m = employeeManagerAssignments;
+      conditions.push(
+        exists(
+          tx
+            .select({ one: sql`1` })
+            .from(m)
+            .where(
+              and(
+                eq(m.tenantId, employees.tenantId),
+                eq(m.organizationId, employees.organizationId),
+                eq(m.employeeId, employees.id),
+                eq(m.kind, 'functional'),
+                eq(m.managerEmployeeId, query.managerEmployeeId),
+                lte(m.effectiveFrom, today),
+                or(isNull(m.effectiveTo), gte(m.effectiveTo, today)),
+              ),
+            ),
+        ),
+      );
+    }
+    if (query.incomplete === 'true')
+      conditions.push(and(readable, eq(employees.recordComplete, false)));
+
+    return and(...conditions);
+  }
 
   async list(query: ListEmployeesQuery): Promise<{ items: EmployeeListItemDto[]; total: number }> {
     const { scope, actor, principal } = this.caller.current();
@@ -297,114 +415,101 @@ export class EmployeesService {
       scope,
       actor,
       async (tx) => {
-        const conditions: (SQL | undefined)[] = [];
-        const grant = principal.grants.get('employee.read');
-        if (grant === 'own')
-          conditions.push(
-            or(eq(employees.status, 'active'), eq(employees.userId, principal.userId)),
+        const filter = this.listFilter(tx, principal, query, today);
+        const readPage = async () => {
+          const counted = tx.$with('counted').as(
+            tx
+              .select({ total: count().as('total') })
+              .from(employees)
+              .where(scoped(scope).where(employees, filter)),
           );
-        else if (grant !== 'all') conditions.push(eq(employees.status, 'active'));
-        // Rows whose employee number and completeness the caller may see: filters on them match nothing else.
-        const readable =
-          grant === 'all'
-            ? undefined
-            : grant === 'own'
-              ? eq(employees.userId, principal.userId)
-              : sql`false`;
+          const pageRows = tx.$with('page_rows').as(
+            tx
+              .select({
+                ...getTableColumns(employees),
+                canRead: sql<boolean>`${scopeWhereFor(principal, employees, 'employee.read')}`
+                  .mapWith(Boolean)
+                  .as('can_read'),
+              })
+              .from(employees)
+              .where(scoped(scope).where(employees, filter))
+              .orderBy(asc(employees.legalName), asc(employees.id))
+              .limit(query.limit)
+              .offset(query.offset),
+          );
+          const rows = await tx
+            .with(counted, pageRows)
+            .select({ total: counted.total, row: pageRows._.selectedFields })
+            .from(counted)
+            .leftJoin(pageRows, sql`true`);
+          return {
+            total: rows[0]?.total ?? 0,
+            rows: rows.flatMap(({ row }) => (row === null ? [] : [row])),
+          };
+        };
 
-        if (query.q !== undefined) {
-          const p = `%${escapeLike(query.q)}%`;
-          conditions.push(
-            or(
-              ilike(employees.legalName, p),
-              ilike(employees.preferredName, p),
-              and(readable, ilike(employees.employeeNo, p)),
-            ),
-          );
-        }
-        if (query.status !== undefined && query.status.length > 0)
-          conditions.push(inArray(employees.status, query.status));
-        if (query.departmentId !== undefined)
-          conditions.push(
-            exists(
-              tx
-                .select({ one: sql`1` })
-                .from(userEntities)
-                .where(
-                  and(
-                    eq(userEntities.tenantId, employees.tenantId),
-                    eq(userEntities.organizationId, employees.organizationId),
-                    eq(userEntities.userId, employees.userId),
-                    eq(userEntities.departmentId, query.departmentId),
-                  ),
-                ),
-            ),
-          );
-        if (query.positionId !== undefined) {
-          const a = employeePositionAssignments;
-          conditions.push(
-            exists(
-              tx
-                .select({ one: sql`1` })
-                .from(a)
-                .where(
-                  and(
-                    eq(a.tenantId, employees.tenantId),
-                    eq(a.organizationId, employees.organizationId),
-                    eq(a.employeeId, employees.id),
-                    eq(a.positionId, query.positionId),
-                    lte(a.effectiveFrom, today),
-                    or(isNull(a.effectiveTo), gte(a.effectiveTo, today)),
-                  ),
-                ),
-            ),
-          );
-        }
-        if (query.managerEmployeeId !== undefined) {
-          const m = employeeManagerAssignments;
-          conditions.push(
-            exists(
-              tx
-                .select({ one: sql`1` })
-                .from(m)
-                .where(
-                  and(
-                    eq(m.tenantId, employees.tenantId),
-                    eq(m.organizationId, employees.organizationId),
-                    eq(m.employeeId, employees.id),
-                    eq(m.kind, 'functional'),
-                    eq(m.managerEmployeeId, query.managerEmployeeId),
-                    lte(m.effectiveFrom, today),
-                    or(isNull(m.effectiveTo), gte(m.effectiveTo, today)),
-                  ),
-                ),
-            ),
-          );
-        }
-        if (query.incomplete === 'true')
-          conditions.push(and(readable, eq(employees.recordComplete, false)));
+        let page = await readPage();
+        if (page.rows.length === 0) return { items: [], total: page.total };
 
-        const where = scoped(scope).where(employees, and(...conditions));
-        const [counted] = await tx.select({ total: count() }).from(employees).where(where);
-        const rows = await tx
-          .select()
-          .from(employees)
-          .where(where)
-          .orderBy(asc(employees.legalName), asc(employees.id))
-          .limit(query.limit)
-          .offset(query.offset);
+        const summaries = new Map<string, EmployeeStructureSummary>();
+        const accessByUserId = new Map<
+          string,
+          { departmentId: string | null; departmentName: string | null }
+        >();
+        const loadedAccessUserIds = new Set<string>();
+        const loadSupplementary = async (targetRows: readonly EmployeeRow[]) => {
+          const missingSummaryIds = targetRows.filter((r) => !summaries.has(r.id)).map((r) => r.id);
+          if (missingSummaryIds.length > 0) {
+            const extraSummaries = await this.structure.summariesFor(
+              tx,
+              scope,
+              missingSummaryIds,
+              today,
+              principal,
+            );
+            for (const [id, summary] of extraSummaries) summaries.set(id, summary);
+          }
+          const missingAccessRows = targetRows.filter(
+            (r) => r.userId !== null && !loadedAccessUserIds.has(r.userId),
+          );
+          if (missingAccessRows.length > 0) {
+            const extraAccess = await this.departmentsOf(tx, scope, missingAccessRows);
+            for (const r of missingAccessRows) {
+              if (r.userId !== null) loadedAccessUserIds.add(r.userId);
+            }
+            for (const [userId, dept] of extraAccess) accessByUserId.set(userId, dept);
+          }
+        };
 
-        const summaries = await this.structure.summariesFor(
-          tx,
-          scope,
-          rows.map((r) => r.id),
-          today,
-          principal,
-        );
+        let settled = false;
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          await loadSupplementary(page.rows);
+
+          // Re-read count and page rows after supplementary queries so concurrent revocation
+          // cannot emit non-active rows or leak protected filter/count matches.
+          page = await readPage();
+          if (page.rows.length === 0) return { items: [], total: page.total };
+
+          const needsSupplementary =
+            page.rows.some((r) => !summaries.has(r.id)) ||
+            page.rows.some((r) => r.userId !== null && !loadedAccessUserIds.has(r.userId));
+          if (needsSupplementary) {
+            if (attempt < 2) continue;
+            return { items: [], total: 0 };
+          }
+
+          settled = true;
+          break;
+        }
+        if (!settled) return { items: [], total: 0 };
+
         const items: EmployeeListItemDto[] = [];
-        for (const row of rows) {
+        for (const row of page.rows) {
           const s = summaries.get(row.id);
-          const access = await this.departmentOf(tx, row);
+          const access =
+            row.userId === null
+              ? { departmentId: null, departmentName: null }
+              : (accessByUserId.get(row.userId) ?? { departmentId: null, departmentName: null });
           const item: EmployeeListItemDto = {
             id: row.id,
             displayName: displayNameOf(row),
@@ -413,7 +518,7 @@ export class EmployeesService {
             departmentName: s?.positionDepartmentName ?? access.departmentName,
             manager: s?.manager ?? null,
           };
-          if (can(principal, 'employee.read', employeeResource(row)).allowed)
+          if (row.canRead)
             Object.assign(item, {
               status: row.status,
               employeeNo: row.employeeNo,
@@ -422,7 +527,7 @@ export class EmployeesService {
             } satisfies Partial<EmployeeListItemDto>);
           items.push(item);
         }
-        return { items, total: counted?.total ?? 0 };
+        return { items, total: page.total };
       },
       READ_ONLY,
     );
@@ -439,11 +544,13 @@ export class EmployeesService {
         if (row === null) throw employeeNotFound();
         // A directory reader sees active people only.
         if (
-          !can(principal, 'employee.read', employeeResource(row)).allowed &&
+          !can(principal, 'employee.read', await employeeReadRef(tx, scope, row)).allowed &&
           row.status !== 'active'
         )
           throw employeeNotFound();
-        return await this.toDto(tx, principal, row);
+        const { dto, status, canRead } = await this.buildDto(tx, principal, row);
+        if (status !== 'active' && !canRead) throw employeeNotFound();
+        return dto;
       },
       READ_ONLY,
     );
@@ -788,8 +895,28 @@ export class EmployeesService {
     row: EmployeeRow,
   ): Promise<{ departmentId: string | null; departmentName: string | null }> {
     if (row.userId === null) return { departmentId: null, departmentName: null };
-    const [membership] = await tx
-      .select({ departmentId: userEntities.departmentId, departmentName: departments.name })
+    const map = await this.departmentsOf(
+      tx,
+      { tenantId: row.tenantId, organizationId: row.organizationId },
+      [row],
+    );
+    return map.get(row.userId) ?? { departmentId: null, departmentName: null };
+  }
+
+  private async departmentsOf(
+    tx: DbTransaction,
+    scope: TxScope,
+    rows: readonly EmployeeRow[],
+  ): Promise<Map<string, { departmentId: string | null; departmentName: string | null }>> {
+    const out = new Map<string, { departmentId: string | null; departmentName: string | null }>();
+    const userIds = [...new Set(rows.flatMap((r) => (r.userId === null ? [] : [r.userId])))];
+    if (userIds.length === 0) return out;
+    const memberships = await tx
+      .select({
+        userId: userEntities.userId,
+        departmentId: userEntities.departmentId,
+        departmentName: departments.name,
+      })
       .from(userEntities)
       .leftJoin(
         departments,
@@ -801,15 +928,18 @@ export class EmployeesService {
       )
       .where(
         and(
-          eq(userEntities.tenantId, row.tenantId),
-          eq(userEntities.organizationId, row.organizationId),
-          eq(userEntities.userId, row.userId),
+          eq(userEntities.tenantId, scope.tenantId),
+          eq(userEntities.organizationId, scope.organizationId),
+          inArray(userEntities.userId, userIds),
         ),
       );
-    return {
-      departmentId: membership?.departmentId ?? null,
-      departmentName: membership?.departmentName ?? null,
-    };
+    for (const membership of memberships) {
+      out.set(membership.userId, {
+        departmentId: membership.departmentId ?? null,
+        departmentName: membership.departmentName ?? null,
+      });
+    }
+    return out;
   }
 
   /** Whether the record's login is active; null with no login. */

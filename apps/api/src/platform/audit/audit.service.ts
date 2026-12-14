@@ -31,6 +31,7 @@ import {
 } from './audit-export';
 import { visibleAuditEvents } from './audit-visibility';
 import { loadApprovalDocumentTypes } from './people-audit-approvals';
+import { loadPeopleAuditReach } from './people-audit-reach';
 import type { ApprovalDocumentTypes } from './people-redaction';
 
 export interface AuditRecordInput {
@@ -369,8 +370,9 @@ export class AuditService {
       });
       if (rows.length === 0) break;
       const approvalTypes = await loadApprovalDocumentTypes(tx, scope, rows);
+      const reach = await loadPeopleAuditReach(tx, scope, principal);
       let lines = '';
-      for (const e of visibleAuditEvents(principal, rows, approvalTypes)) {
+      for (const e of visibleAuditEvents(principal, rows, approvalTypes, reach)) {
         if (rowCount === AUDIT_EXPORT_MAX_ROWS) {
           truncated = true;
           if (lines !== '') write(lines);
