@@ -150,7 +150,10 @@ export const IgnoreExceptionBodySchema = z.strictObject({
 });
 export type IgnoreExceptionBody = z.infer<typeof IgnoreExceptionBodySchema>;
 
-export const SignoffCoverSchema = z.strictObject({ table: z.string().max(60), ids: z.array(z.guid()).min(1) });
+export const SignoffCoverSchema = z.strictObject({
+  table: z.string().max(60),
+  ids: z.array(z.guid()).min(1),
+});
 export type SignoffCover = z.infer<typeof SignoffCoverSchema>;
 
 export const AdviserSignoffDtoSchema = z.strictObject({

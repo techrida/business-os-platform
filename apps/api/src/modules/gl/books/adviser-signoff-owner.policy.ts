@@ -12,6 +12,10 @@ export class AdviserSignoffDocumentOwnerPolicy implements DocumentOwnerPolicy {
   readonly allowedMime = ['application/pdf', 'image/png', 'image/jpeg'] as const;
 
   resource(scope: TxScope, ownerId: string): Promise<ResourceRef | null> {
-    throw new Error('not implemented');
+    return Promise.resolve(
+      ownerId === scope.organizationId
+        ? { tenantId: scope.tenantId, organizationId: scope.organizationId, sodUserIds: [] }
+        : null,
+    );
   }
 }

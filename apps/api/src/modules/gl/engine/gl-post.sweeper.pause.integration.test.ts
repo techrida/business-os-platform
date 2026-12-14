@@ -44,11 +44,15 @@ describe('the posting sweep pauses during a books run', () => {
 
     const sweeper = new GlPostSweeper(h.moduleRef.get(TenantRunner), h.poster);
     await sweeper.sweep();
-    const whileRunning = await withTx(h.db, w.scope, systemActor('gl-post-sweeper-pause-test'), (tx) =>
-      tx
-        .select({ id: journals.id })
-        .from(journals)
-        .where(scoped(w.scope).where(journals, eq(journals.postingEventId, bill.eventId))),
+    const whileRunning = await withTx(
+      h.db,
+      w.scope,
+      systemActor('gl-post-sweeper-pause-test'),
+      (tx) =>
+        tx
+          .select({ id: journals.id })
+          .from(journals)
+          .where(scoped(w.scope).where(journals, eq(journals.postingEventId, bill.eventId))),
     );
     expect(whileRunning).toEqual([]);
 
@@ -83,18 +87,23 @@ describe('the posting sweep pauses during a books run', () => {
     vi.spyOn(h.poster, 'postOne').mockImplementation(async (scope, eventId) => {
       if (!started && eventId === bill.eventId) {
         started = true;
-        const [run] = await withTx(h.db, w.scope, systemActor('gl-post-sweeper-pause-test'), async (tx) => {
-          await lockBooks(tx, w.scope, 'exclusive');
-          return tx
-            .insert(postingRuns)
-            .values({
-              ...w.scope,
-              kind: 'rebuild',
-              generation: 2,
-              startedBy: w.user.id,
-            })
-            .returning({ id: postingRuns.id });
-        });
+        const [run] = await withTx(
+          h.db,
+          w.scope,
+          systemActor('gl-post-sweeper-pause-test'),
+          async (tx) => {
+            await lockBooks(tx, w.scope, 'exclusive');
+            return tx
+              .insert(postingRuns)
+              .values({
+                ...w.scope,
+                kind: 'rebuild',
+                generation: 2,
+                startedBy: w.user.id,
+              })
+              .returning({ id: postingRuns.id });
+          },
+        );
         runId = run?.id ?? null;
       }
       return originalPostOne(scope, eventId);
@@ -103,11 +112,15 @@ describe('the posting sweep pauses during a books run', () => {
     await sweeper.sweep();
     expect(started).toBe(true);
     expect(runId).not.toBeNull();
-    const whileRunning = await withTx(h.db, w.scope, systemActor('gl-post-sweeper-pause-test'), (tx) =>
-      tx
-        .select({ id: journals.id })
-        .from(journals)
-        .where(scoped(w.scope).where(journals, eq(journals.postingEventId, bill.eventId))),
+    const whileRunning = await withTx(
+      h.db,
+      w.scope,
+      systemActor('gl-post-sweeper-pause-test'),
+      (tx) =>
+        tx
+          .select({ id: journals.id })
+          .from(journals)
+          .where(scoped(w.scope).where(journals, eq(journals.postingEventId, bill.eventId))),
     );
     expect(whileRunning).toEqual([]);
 

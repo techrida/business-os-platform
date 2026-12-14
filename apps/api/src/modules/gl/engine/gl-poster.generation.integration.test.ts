@@ -48,9 +48,7 @@ async function exceptionNotifications(w: World) {
     tx
       .select({ dedupeKey: notifications.dedupeKey })
       .from(notifications)
-      .where(
-        scoped(w.scope).where(notifications, like(notifications.dedupeKey, 'gl.exception:%')),
-      ),
+      .where(scoped(w.scope).where(notifications, like(notifications.dedupeKey, 'gl.exception:%'))),
   );
 }
 
@@ -86,12 +84,7 @@ describe('post into a chosen generation', () => {
       const [active] = await tx
         .select({ id: postingRuleSets.id, version: postingRuleSets.version })
         .from(postingRuleSets)
-        .where(
-          scoped(w.scope).where(
-            postingRuleSets,
-            eq(postingRuleSets.status, 'active'),
-          ),
-        );
+        .where(scoped(w.scope).where(postingRuleSets, eq(postingRuleSets.status, 'active')));
       if (!active) throw new Error('active rule set not found');
       await tx
         .update(postingRuleSets)
@@ -115,9 +108,7 @@ describe('post into a chosen generation', () => {
         .select({ id: postingExceptions.id, status: postingExceptions.status })
         .from(postingExceptions)
         .where(
-          scoped(
-            w.scope,
-          ).where(
+          scoped(w.scope).where(
             postingExceptions,
             and(
               eq(postingExceptions.postingEventId, bill.eventId),

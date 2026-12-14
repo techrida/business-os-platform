@@ -11,19 +11,17 @@ import {
   scoped,
   vendorBills,
 } from '@bos/db';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { systemActor, withTx } from '../../../platform/db/tx';
 import { SUPPLY_GOODS_RECEIPT_CONFIRMED } from '@bos/contracts';
 import { PostingGateRegistry } from '../engine/posting-gate.registry';
-import { GlTieOutService } from './gl-tie-out.service';
 import { BooksTieOuts } from './books-tie-outs';
 import { createLoaderHarness, type LoaderHarness, type World } from '../loaders/test/harness';
 
 let h: LoaderHarness;
-let tieOuts: GlTieOutService;
 let booksTieOuts: BooksTieOuts;
 
 beforeAll(async () => {
@@ -32,7 +30,6 @@ beforeAll(async () => {
   gates.register({ owner: 'supply', postsFrom: () => Promise.resolve(null) });
   booksTieOuts = new BooksTieOuts(h.tieOutRegistry, h.poster, gates);
   booksTieOuts.onModuleInit();
-  tieOuts = new GlTieOutService(h.tieOutRegistry);
 });
 
 afterAll(async () => {
@@ -74,7 +71,10 @@ async function exception(
       postingEventId: eventId,
       generation: 1,
       code: 'NO_RULE',
-      detail: { eventType: 'invoice_issued', ...(status === 'ignored_with_reason' ? { nothingToPost: 'true' } : {}) },
+      detail: {
+        eventType: 'invoice_issued',
+        ...(status === 'ignored_with_reason' ? { nothingToPost: 'true' } : {}),
+      },
       status,
       attempts: 1,
       ...(status === 'ignored_with_reason'
@@ -160,8 +160,16 @@ describe('Books tie-outs', () => {
       issueDate: '2026-08-20',
       lines: [{ supplyKind: 'service', taxable: '1.00', vat: '0.00' }],
     });
-    const open = await addEvent(w, { event: 'invoice_issued', sourceType: 'tax_invoice', accountingDate: '2026-08-20' });
-    const offset = await addEvent(w, { event: 'allocation', sourceType: 'allocation', accountingDate: '2026-08-20' });
+    const open = await addEvent(w, {
+      event: 'invoice_issued',
+      sourceType: 'tax_invoice',
+      accountingDate: '2026-08-20',
+    });
+    const offset = await addEvent(w, {
+      event: 'allocation',
+      sourceType: 'allocation',
+      accountingDate: '2026-08-20',
+    });
     const [accounts] = await withTx(h.db, w.scope, systemActor('books-tie-outs-test'), (tx) =>
       tx
         .select({ debit: glAccountRoles.glAccountId })
@@ -172,7 +180,9 @@ describe('Books tie-outs', () => {
       tx
         .select({ credit: glAccountRoles.glAccountId })
         .from(glAccountRoles)
-        .where(scoped(w.scope).where(glAccountRoles, eq(glAccountRoles.roleKey, 'revenue_services'))),
+        .where(
+          scoped(w.scope).where(glAccountRoles, eq(glAccountRoles.roleKey, 'revenue_services')),
+        ),
     );
     if (!accounts || !credit) throw new Error('test accounts were not seeded');
     await manualJournal(w, posted.eventId, accounts.debit, credit.credit, '1.00', '2026-08-20');
@@ -190,14 +200,24 @@ describe('Books tie-outs', () => {
       issueDate: '2026-08-20',
       lines: [{ supplyKind: 'service', taxable: '1.00', vat: '0.00' }],
     });
-    const unposted = await addEvent(w, { event: 'invoice_issued', sourceType: 'tax_invoice', accountingDate: '2026-08-20' });
+    const unposted = await addEvent(w, {
+      event: 'invoice_issued',
+      sourceType: 'tax_invoice',
+      accountingDate: '2026-08-20',
+    });
     const [debit] = await withTx(h.db, w.scope, systemActor('books-tie-outs-test'), (tx) =>
-      tx.select({ id: glAccountRoles.glAccountId }).from(glAccountRoles)
+      tx
+        .select({ id: glAccountRoles.glAccountId })
+        .from(glAccountRoles)
         .where(scoped(w.scope).where(glAccountRoles, eq(glAccountRoles.roleKey, 'ar_control'))),
     );
     const [credit] = await withTx(h.db, w.scope, systemActor('books-tie-outs-test'), (tx) =>
-      tx.select({ id: glAccountRoles.glAccountId }).from(glAccountRoles)
-        .where(scoped(w.scope).where(glAccountRoles, eq(glAccountRoles.roleKey, 'revenue_services'))),
+      tx
+        .select({ id: glAccountRoles.glAccountId })
+        .from(glAccountRoles)
+        .where(
+          scoped(w.scope).where(glAccountRoles, eq(glAccountRoles.roleKey, 'revenue_services')),
+        ),
     );
     if (!debit || !credit) throw new Error('test accounts were not seeded');
     await manualJournal(w, posted.eventId, debit.id, credit.id, '1.00', '2026-08-20');
@@ -215,12 +235,15 @@ describe('Books tie-outs', () => {
       sourceType: 'receipt',
       accountingDate: '2026-08-20',
     });
-    await addEvent(w, { event: 'invoice_issued', sourceType: 'tax_invoice', accountingDate: '2025-12-31' });
+    await addEvent(w, {
+      event: 'invoice_issued',
+      sourceType: 'tax_invoice',
+      accountingDate: '2025-12-31',
+    });
 
     const result = await check('T1', w);
     expect(result).toMatchObject({ left: '0.00', right: '0.00', explainedBy: null });
   });
-
 
   it('T10a a paid bill with an open amount is wrong', async () => {
     const w = await h.newWorld();
@@ -259,7 +282,10 @@ describe('Books tie-outs', () => {
         .where(
           scoped(w.scope).where(
             glAccountLinks,
-            and(eq(glAccountLinks.ownerType, 'expense_account'), eq(glAccountLinks.ownerId, w.expenseAccountId)),
+            and(
+              eq(glAccountLinks.ownerType, 'expense_account'),
+              eq(glAccountLinks.ownerId, w.expenseAccountId),
+            ),
           ),
         ),
     );
@@ -282,13 +308,21 @@ describe('Books tie-outs', () => {
   it('T12b rounding inside tolerance passes', async () => {
     const w = await h.newWorld();
     await h.seedBooks(w);
-    const event = await addEvent(w, { event: 'invoice_issued', sourceType: 'tax_invoice', accountingDate: '2026-08-20' });
+    const event = await addEvent(w, {
+      event: 'invoice_issued',
+      sourceType: 'tax_invoice',
+      accountingDate: '2026-08-20',
+    });
     const [rounding] = await withTx(h.db, w.scope, systemActor('books-tie-outs-test'), (tx) =>
-      tx.select({ id: glAccountRoles.glAccountId }).from(glAccountRoles)
+      tx
+        .select({ id: glAccountRoles.glAccountId })
+        .from(glAccountRoles)
         .where(scoped(w.scope).where(glAccountRoles, eq(glAccountRoles.roleKey, 'rounding'))),
     );
     const [revenue] = await withTx(h.db, w.scope, systemActor('books-tie-outs-test'), (tx) =>
-      tx.select({ id: glAccountRoles.glAccountId }).from(glAccountRoles)
+      tx
+        .select({ id: glAccountRoles.glAccountId })
+        .from(glAccountRoles)
         .where(scoped(w.scope).where(glAccountRoles, eq(glAccountRoles.roleKey, 'revenue_goods'))),
     );
     if (!rounding || !revenue) throw new Error('test accounts were not seeded');

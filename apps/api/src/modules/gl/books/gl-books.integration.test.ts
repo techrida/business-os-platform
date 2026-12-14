@@ -1,4 +1,3 @@
-import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -27,7 +26,10 @@ afterAll(async () => {
   await h?.stop();
 });
 
-async function prepare(w: World, options: { roles?: boolean; rules?: boolean; period?: boolean } = {}) {
+async function prepare(
+  w: World,
+  options: { roles?: boolean; rules?: boolean; period?: boolean } = {},
+) {
   const roles = options.roles ?? true;
   const rules = options.rules ?? true;
   const period = options.period ?? true;
@@ -41,8 +43,14 @@ async function prepare(w: World, options: { roles?: boolean; rules?: boolean; pe
             code: `B-${role.key}`,
             name: role.label,
             type: role.accountType,
-            normalSide: role.accountType === 'asset' || role.accountType === 'expense' ? 'debit' : 'credit',
-            isControl: ['ar_control', 'customer_advances', 'ap_control', 'vendor_advances'].includes(role.key),
+            normalSide:
+              role.accountType === 'asset' || role.accountType === 'expense' ? 'debit' : 'credit',
+            isControl: [
+              'ar_control',
+              'customer_advances',
+              'ap_control',
+              'vendor_advances',
+            ].includes(role.key),
             effectiveFrom: '2000-01-01',
           })
           .returning({ id: glAccounts.id });
@@ -87,7 +95,10 @@ async function prepare(w: World, options: { roles?: boolean; rules?: boolean; pe
         endDate: '2026-05-14',
       });
     }
-    await tx.insert(glBooks).values({ ...w.scope }).onConflictDoNothing();
+    await tx
+      .insert(glBooks)
+      .values({ ...w.scope })
+      .onConflictDoNothing();
   });
 }
 
@@ -110,7 +121,10 @@ describe('Books commands', () => {
   it('B2 settings change and the start date is fixed when live', async () => {
     const w = await h.newWorld();
     const { books } = await bootBooks(h, w);
-    const updated = await books.update({ expectedVersion: 1, roundingToleranceNpr: '0.10' }, 'books-update-1');
+    const updated = await books.update(
+      { expectedVersion: 1, roundingToleranceNpr: '0.10' },
+      'books-update-1',
+    );
     expect(updated).toMatchObject({ version: 2, roundingToleranceNpr: '0.10' });
     await setBooks(h, w, { state: 'live', openedAt: new Date(), openedBy: w.user.id });
     await expect(
@@ -124,23 +138,23 @@ describe('Books commands', () => {
   it('B3 start trial refuses missing roles, rule set and periods', async () => {
     const missingRolesWorld = await h.newWorld();
     const missingRoles = await bootBooks(h, missingRolesWorld);
-    await expect(missingRoles.books.startTrial({ expectedVersion: 1 }, 'trial-missing-roles')).rejects.toSatisfy(
-      (error: unknown) => errorCode(error) === 'books_roles_missing',
-    );
+    await expect(
+      missingRoles.books.startTrial({ expectedVersion: 1 }, 'trial-missing-roles'),
+    ).rejects.toSatisfy((error: unknown) => errorCode(error) === 'books_roles_missing');
 
     const missingRulesWorld = await h.newWorld();
     await prepare(missingRulesWorld, { rules: false, period: true });
     const missingRules = await bootBooks(h, missingRulesWorld);
-    await expect(missingRules.books.startTrial({ expectedVersion: 1 }, 'trial-missing-rules')).rejects.toSatisfy(
-      (error: unknown) => errorCode(error) === 'books_no_rule_set',
-    );
+    await expect(
+      missingRules.books.startTrial({ expectedVersion: 1 }, 'trial-missing-rules'),
+    ).rejects.toSatisfy((error: unknown) => errorCode(error) === 'books_no_rule_set');
 
     const missingPeriodWorld = await h.newWorld();
     await prepare(missingPeriodWorld, { period: false });
     const missingPeriod = await bootBooks(h, missingPeriodWorld);
-    await expect(missingPeriod.books.startTrial({ expectedVersion: 1 }, 'trial-missing-period')).rejects.toSatisfy(
-      (error: unknown) => errorCode(error) === 'books_no_periods',
-    );
+    await expect(
+      missingPeriod.books.startTrial({ expectedVersion: 1 }, 'trial-missing-period'),
+    ).rejects.toSatisfy((error: unknown) => errorCode(error) === 'books_no_periods');
   });
 
   it('B4 start trial moves to trial with generation 1 and a run', async () => {
@@ -164,17 +178,17 @@ describe('Books commands', () => {
   it('B5 rebuild refuses outside trial and while running', async () => {
     const setupWorld = await h.newWorld();
     const setupBooks = await bootBooks(h, setupWorld);
-    await expect(setupBooks.books.startRebuild({ expectedVersion: 1 }, 'rebuild-setup')).rejects.toSatisfy(
-      (error: unknown) => errorCode(error) === 'books_not_trial',
-    );
+    await expect(
+      setupBooks.books.startRebuild({ expectedVersion: 1 }, 'rebuild-setup'),
+    ).rejects.toSatisfy((error: unknown) => errorCode(error) === 'books_not_trial');
 
     const trialWorld = await h.newWorld();
     await h.seedBooks(trialWorld);
     const trialBooks = await bootBooks(h, trialWorld);
     await addRun(h, trialWorld, { generation: 1 });
-    await expect(trialBooks.books.startRebuild({ expectedVersion: 1 }, 'rebuild-running')).rejects.toSatisfy(
-      (error: unknown) => errorCode(error) === 'rebuild_running',
-    );
+    await expect(
+      trialBooks.books.startRebuild({ expectedVersion: 1 }, 'rebuild-running'),
+    ).rejects.toSatisfy((error: unknown) => errorCode(error) === 'rebuild_running');
   });
 
   it('B6 rebuild after a failed run takes a new generation number', async () => {

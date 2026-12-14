@@ -20,6 +20,12 @@ import { GlTieOutService } from './gl-tie-out.service';
     GlLoadersModule,
     BullModule.registerQueue({ name: GL_REBUILD_QUEUE }),
   ],
-  providers: [GlRebuildService, GlTieOutService, BooksTieOuts, GlRebuildProcessor, GlRebuildScheduler],
+  providers: [
+    GlRebuildService,
+    GlTieOutService,
+    BooksTieOuts,
+    GlRebuildProcessor,
+    GlRebuildScheduler,
+  ],
 })
 export class GlRebuildWorkerModule {}

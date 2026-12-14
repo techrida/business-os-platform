@@ -4,13 +4,10 @@ import { Dec, moneyToString } from '@bos/money-rules';
 import {
   glAccountRoles,
   glAccounts,
-  glBooks,
   journalLines,
   journals,
   openItemBalances,
   paymentRequests,
-  payouts,
-  postingExceptions,
   postingEvents,
   scoped,
   vendorBills,
@@ -18,7 +15,6 @@ import {
 import { postingEventType } from '@bos/contracts';
 import { and, count, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 
-import type { DbTransaction, TxScope } from '../../../platform/db/tx';
 import { billStatusAfter, requestStatusAfter } from '../../payouts/payout.rules';
 import { GlPosterService } from '../engine/gl-poster.service';
 import { PostingGateRegistry } from '../engine/posting-gate.registry';
@@ -196,12 +192,7 @@ export class BooksTieOuts implements OnModuleInit {
         const roundingRoles = await tx
           .select({ accountId: glAccountRoles.glAccountId })
           .from(glAccountRoles)
-          .where(
-            and(
-              scoped(scope).where(glAccountRoles),
-              eq(glAccountRoles.roleKey, 'rounding'),
-            ),
-          );
+          .where(and(scoped(scope).where(glAccountRoles), eq(glAccountRoles.roleKey, 'rounding')));
         const roundingAccountIds = roundingRoles.map((row) => row.accountId);
         const [roundingRow] = await tx
           .select({

@@ -237,9 +237,18 @@ export class GlPosterService {
       if (loader === undefined) return 'skipped';
       const loaded = await loader.load(tx, scope, row);
       if (loaded === null) {
-        return this.exception(tx, scope, row, books.generation, null, 'SOURCE_MISSING', {
-          eventType: row.event,
-        }, options.notify);
+        return this.exception(
+          tx,
+          scope,
+          row,
+          books.generation,
+          null,
+          'SOURCE_MISSING',
+          {
+            eventType: row.event,
+          },
+          options.notify,
+        );
       }
       event = loaded;
     }
@@ -286,7 +295,16 @@ export class GlPosterService {
       return 'skipped';
     }
     if (!built.ok) {
-      return this.exception(tx, scope, row, books.generation, event, built.code, built.detail, options.notify);
+      return this.exception(
+        tx,
+        scope,
+        row,
+        books.generation,
+        event,
+        built.code,
+        built.detail,
+        options.notify,
+      );
     }
 
     // The covering period, share-locked so a close waits for this posting (the books row is already locked).
@@ -308,11 +326,20 @@ export class GlPosterService {
       period !== undefined &&
       (period.status === 'soft_closed' || period.status === 'hard_closed')
     ) {
-      return this.exception(tx, scope, row, books.generation, event, 'PERIOD_CLOSED', {
-        eventType: event.eventType,
-        periodName: period.name,
-        accountingDate,
-      }, options.notify);
+      return this.exception(
+        tx,
+        scope,
+        row,
+        books.generation,
+        event,
+        'PERIOD_CLOSED',
+        {
+          eventType: event.eventType,
+          periodName: period.name,
+          accountingDate,
+        },
+        options.notify,
+      );
     }
     if (period === undefined) {
       // R-16, R3B-A08: without any period the entity posts with none; once it has one, an uncovered date is refused,
@@ -324,18 +351,26 @@ export class GlPosterService {
         .limit(1);
       const opening = books.booksStartDate !== null && accountingDate < books.booksStartDate;
       if (anyPeriod !== undefined && !opening) {
-        return this.exception(tx, scope, row, books.generation, event, 'PERIOD_NOT_SET_UP', {
-          eventType: event.eventType,
-          accountingDate,
-        }, options.notify);
+        return this.exception(
+          tx,
+          scope,
+          row,
+          books.generation,
+          event,
+          'PERIOD_NOT_SET_UP',
+          {
+            eventType: event.eventType,
+            accountingDate,
+          },
+          options.notify,
+        );
       }
     }
 
     // The number series is the last row lock (lock-order.ts); never taken on an exception path.
-    const n =
-      options.numbered
-        ? await this.numbering.issue(tx, 'JV', new Date(`${accountingDate}T00:00:00+05:45`))
-        : null;
+    const n = options.numbered
+      ? await this.numbering.issue(tx, 'JV', new Date(`${accountingDate}T00:00:00+05:45`))
+      : null;
 
     try {
       const [journal] = await tx
@@ -404,7 +439,6 @@ export class GlPosterService {
       );
     return 'posted';
   }
-
 
   /** One open exception per event and generation; a repeat counts the attempt and sends no second notice. */
   /** The refusal's exception, in postOne's lock order; skipped if the event got its journal meanwhile. */

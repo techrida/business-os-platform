@@ -62,12 +62,28 @@ describe('runStatusOf', () => {
 describe('exceptionText', () => {
   it.each([
     { code: 'NO_RULE', detail: { nothingToPost: 'true' }, want: 'Nothing to post.' },
-    { code: 'NO_RULE', detail: { eventType: 'invoice.issued' }, want: 'No posting rule for invoice.issued.' },
-    { code: 'NO_ACCOUNT', detail: { roleKey: 'ar_control' }, want: 'No account is set for Trade receivables.' },
-    { code: 'NO_ACCOUNT', detail: { linkPurpose: 'vendor_expense' }, want: 'No account is set for vendor_expense.' },
+    {
+      code: 'NO_RULE',
+      detail: { eventType: 'invoice.issued' },
+      want: 'No posting rule for invoice.issued.',
+    },
+    {
+      code: 'NO_ACCOUNT',
+      detail: { roleKey: 'ar_control' },
+      want: 'No account is set for Trade receivables.',
+    },
+    {
+      code: 'NO_ACCOUNT',
+      detail: { linkPurpose: 'vendor_expense' },
+      want: 'No account is set for vendor_expense.',
+    },
     { code: 'NO_ACCOUNT', detail: {}, want: 'No account is set for this line.' },
     { code: 'UNBALANCED', detail: { differenceNpr: '12.00' }, want: 'The lines differ by 12.00.' },
-    { code: 'PERIOD_CLOSED', detail: { periodName: 'Shrawan 2083' }, want: 'Shrawan 2083 is closed.' },
+    {
+      code: 'PERIOD_CLOSED',
+      detail: { periodName: 'Shrawan 2083' },
+      want: 'Shrawan 2083 is closed.',
+    },
     {
       code: 'PERIOD_NOT_SET_UP',
       detail: { accountingDate: '2026-08-20' },

@@ -18,6 +18,9 @@ export type GlBooksErrorCode = keyof typeof GL_BOOKS_ERROR_CODES;
 
 export class GlBooksError extends HttpException {
   constructor(code: GlBooksErrorCode, message: string, details?: Record<string, string>) {
-    super({ code, message, ...(details === undefined ? {} : { details }) }, GL_BOOKS_ERROR_CODES[code]);
+    super(
+      { code, message, ...(details === undefined ? {} : { details }) },
+      GL_BOOKS_ERROR_CODES[code],
+    );
   }
 }

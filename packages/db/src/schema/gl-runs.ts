@@ -36,7 +36,9 @@ export const postingRuns = appSchema.table(
   'posting_runs',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
     organizationId: uuid('organization_id').notNull(),
     kind: text('kind', { enum: POSTING_RUN_KINDS }).notNull(),
     generation: integer('generation').notNull(),
@@ -49,7 +51,10 @@ export const postingRuns = appSchema.table(
     eventCount: integer('event_count').notNull().default(0),
     journalCount: integer('journal_count').notNull().default(0),
     exceptionCount: integer('exception_count').notNull().default(0),
-    report: jsonb('report').$type<{ tieOuts?: PostingRunTieOut[] }>().notNull().default(sql`'{}'::jsonb`),
+    report: jsonb('report')
+      .$type<{ tieOuts?: PostingRunTieOut[] }>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
     error: text('error'),
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
@@ -62,13 +67,19 @@ export const postingRuns = appSchema.table(
     }),
     unique('posting_runs_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),
     check('posting_runs_kind_check', sql`${t.kind} in ('rebuild', 'go_live', 'repost')`),
-    check('posting_runs_status_check', sql`${t.status} in ('running', 'clean', 'not_clean', 'failed')`),
+    check(
+      'posting_runs_status_check',
+      sql`${t.status} in ('running', 'clean', 'not_clean', 'failed')`,
+    ),
     foreignKey({
       name: 'posting_runs_started_by_user_fk',
       columns: [t.tenantId, t.startedBy],
       foreignColumns: [users.tenantId, users.id],
     }),
-    check('posting_runs_finished_check', sql`(${t.status} = 'running') = (${t.finishedAt} IS NULL)`),
+    check(
+      'posting_runs_finished_check',
+      sql`(${t.status} = 'running') = (${t.finishedAt} IS NULL)`,
+    ),
     check('posting_runs_generation_check', sql`${t.generation} >= 1`),
     uniqueIndex('posting_runs_tenant_org_running_unique')
       .on(t.tenantId, t.organizationId)

@@ -47,9 +47,7 @@ function migrationShape(): Shape {
     if (!constraint) continue;
     const [, name = '', definition = ''] = constraint;
     if (definition.startsWith('FOREIGN KEY')) {
-      const fk = /^FOREIGN KEY \(([^)]*)\) REFERENCES "app"\."(\w+)"\(([^)]*)\)/.exec(
-        definition,
-      );
+      const fk = /^FOREIGN KEY \(([^)]*)\) REFERENCES "app"\."(\w+)"\(([^)]*)\)/.exec(definition);
       if (!fk) throw new Error(`unparsed foreign key ${name}: ${definition}`);
       foreignKeys.push(`${name} (${cols(fk[1] ?? '')}) -> ${fk[2]}(${cols(fk[3] ?? '')})`);
     } else if (definition.startsWith('UNIQUE')) {
@@ -120,7 +118,11 @@ let testDb: TestDatabase;
 let app: Pool;
 let rlsApp: Pool;
 
-async function inTx<T>(pool: Pool, scope: Scope, fn: (client: PoolClient) => Promise<T>): Promise<T> {
+async function inTx<T>(
+  pool: Pool,
+  scope: Scope,
+  fn: (client: PoolClient) => Promise<T>,
+): Promise<T> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
