@@ -1627,6 +1627,13 @@
       "breakpoints": true
     },
     {
+      "idx": 965,
+      "version": "7",
+      "when": 1783000001965,
+      "tag": "0965_contract_signing",
+      "breakpoints": true
+    },
+    {
       "idx": 975,
       "version": "7",
       "when": 1783000001975,
