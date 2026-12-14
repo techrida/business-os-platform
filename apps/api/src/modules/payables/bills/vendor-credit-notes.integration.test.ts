@@ -1,0 +1,398 @@
+// Integration tests of vendor credit notes (P7 unit F15, tests N1 to N9) on a real Postgres
+// (Testcontainers, needs Docker).
+// Run: pnpm --filter @bos/api exec vitest run src/modules/payables/bills/vendor-credit-notes.integration.test.ts
+import 'reflect-metadata';
+
+import { randomUUID } from 'node:crypto';
+
+import {
+  DEFAULT_ROLE_PERMISSIONS,
+  type Permission,
+  type RoleKey,
+  type Scope,
+} from '@bos/contracts';
+import {
+  approvalRequests,
+  createExpenseAccount,
+  createParty,
+  createStaffUser,
+  createTenantWithEntity,
+} from '@bos/db';
+import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { ForbiddenException, HttpException } from '@nestjs/common';
+import { eq, sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { AuditService } from '../../../platform/audit/audit.service';
+import { can } from '../../../platform/authz/can';
+import type { Principal } from '../../../platform/authz/principal';
+import type { Db, DbTransaction } from '../../../platform/db/db.module';
+import { systemActor, withTx, type TxScope } from '../../../platform/db/tx';
+import { NumberingService } from '../../../platform/settings/numbering.service';
+import { SettingsService } from '../../../platform/settings/settings.service';
+import { asSecondPerson, SKIP_LIVE_PUBLISHER_CHECK } from '../../../../test/support/second-person';
+import { ApprovalsAdminService } from '../../approvals/admin.service';
+import { ApprovalsService } from '../../approvals/requests.service';
+import { LedgerService } from '../../ledger/ledger.service';
+import { VENDOR_BILL_DOCUMENT_TYPE, VENDOR_BILL_WORKFLOW_SPEC } from './vendor-bill.rules';
+import { VendorBillSubject } from './vendor-bill.subject';
+import { VendorBillsService, type VendorBillDto } from './vendor-bills.service';
+import { VendorCreditNotesService } from './vendor-credit-notes.service';
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
+
+const now = new Date('2026-11-09T04:00:00Z');
+const INVOICE_DATE = '2026-11-09';
+
+let testDb: TestDatabase;
+let appPool: Pool;
+let db: Db;
+let scopeA: TxScope;
+let approvals: ApprovalsService;
+let ledger: LedgerService;
+let creditNotes: VendorCreditNotesService;
+let subject: VendorBillSubject;
+let service: VendorBillsService;
+let vatCode = '';
+let expenseAccountId = '';
+
+const U = { proc: '', acct: '', acct2: '', fin: '', mgmt: '', founder: '' };
+const roles: Partial<Record<RoleKey, string[]>> = {};
+
+const grantsOf = (role: RoleKey) =>
+  new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role])) as Map<Permission, Scope>;
+const current: { userId: string; role: RoleKey } = { userId: '', role: 'accountant' };
+const as = (userId: string, role: RoleKey) => {
+  current.userId = userId;
+  current.role = role;
+};
+const principalNow = (): Principal => ({
+  userId: current.userId,
+  zitadelUserId: `z-${current.userId}`,
+  ...scopeA,
+  orgKind: 'staff',
+  partyId: null,
+  idpOrgId: 'unused',
+  roles: [current.role],
+  departmentId: null,
+  status: 'active',
+  grants: grantsOf(current.role),
+});
+const caller = {
+  current: () => ({
+    scope: scopeA,
+    actor: { kind: 'user' as const, id: current.userId, correlationId: 'test-cn-corr' },
+    principal: principalNow(),
+  }),
+};
+const authz = {
+  assert: (action: Permission, ref?: Parameters<typeof can>[2]) => {
+    const d = can(principalNow(), action, ref);
+    if (!d.allowed) {
+      throw new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason: d.reason });
+    }
+  },
+};
+const notify = {
+  notifyUser: vi.fn(() => Promise.resolve(undefined)),
+  notifyRole: vi.fn(() => Promise.resolve(undefined)),
+};
+const directory = {
+  userIdsWithRole: vi.fn((_s: unknown, role: RoleKey) => Promise.resolve(roles[role] ?? [])),
+  resolve: vi.fn(),
+  emailOf: vi.fn(() => Promise.resolve(null)),
+};
+
+const exec = (scope: TxScope, q: ReturnType<typeof sql>) =>
+  withTx(db, scope, systemActor('test'), (tx) => tx.execute(q));
+const read = <T>(fn: (tx: DbTransaction) => Promise<T>) =>
+  withTx(db, scopeA, systemActor('test'), fn);
+
+async function httpErrorOf(promise: Promise<unknown>): Promise<HttpException> {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof HttpException) return error;
+    throw error;
+  }
+  throw new Error('expected the call to fail');
+}
+const errorBodyOf = (e: HttpException) =>
+  e.getResponse() as { code?: string; message?: string; details?: Record<string, string> };
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
+  db = drizzle({ client: appPool });
+
+  const tenant = await createTenantWithEntity(appPool);
+  scopeA = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
+
+  const staff = async (roleKey: RoleKey) =>
+    (await createStaffUser(appPool, { ...scopeA, idpOrgId: tenant.idpOrgId, roleKeys: [roleKey] }))
+      .userId;
+  U.proc = await staff('procurement');
+  U.acct = await staff('accountant');
+  U.acct2 = await staff('accountant');
+  U.fin = await staff('finance');
+  U.mgmt = await staff('management');
+  U.founder = await staff('founder');
+  roles.accountant = [U.acct, U.acct2];
+  roles.finance = [U.fin];
+  roles.management = [U.mgmt];
+  roles.founder = [U.founder];
+
+  const vat = await exec(
+    scopeA,
+    sql`INSERT INTO app.tax_codes (tenant_id, code, name, kind, rate_bp, creditable, effective_from)
+        VALUES (${scopeA.tenantId}, 'VAT13', 'VAT 13%', 'vat', 1300, true, '2020-01-01') RETURNING id`,
+  );
+  vatCode = (vat.rows[0] as { id: string }).id;
+  expenseAccountId = (await createExpenseAccount(appPool, scopeA)).id;
+
+  const audit = new AuditService(db);
+  as(U.founder, 'founder');
+  const admin = new ApprovalsAdminService(db, audit, caller, () => now);
+  const adminPublisher = new ApprovalsAdminService(db, audit, asSecondPerson(caller), () => now);
+  await admin.createWorkflow({
+    key: VENDOR_BILL_DOCUMENT_TYPE,
+    name: 'Vendor bill',
+    spec: VENDOR_BILL_WORKFLOW_SPEC,
+  });
+  await adminPublisher.publish(VENDOR_BILL_DOCUMENT_TYPE, 1, SKIP_LIVE_PUBLISHER_CHECK);
+
+  approvals = new ApprovalsService(db, audit, notify, directory, caller, () => now);
+  ledger = new LedgerService();
+  creditNotes = new VendorCreditNotesService(ledger);
+  subject = new VendorBillSubject(audit, () => now, ledger, creditNotes);
+  approvals.registerSubject(subject);
+  service = new VendorBillsService(
+    db,
+    approvals,
+    audit,
+    new SettingsService(db),
+    caller,
+    () => now,
+    ledger,
+    new NumberingService(),
+    undefined,
+    creditNotes,
+  );
+  void authz;
+});
+
+afterAll(async () => {
+  await appPool?.end();
+  await testDb?.drop();
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  as(U.acct, 'accountant');
+});
+
+let panSeq = 0;
+async function vendor(): Promise<string> {
+  const { partyId } = await createParty(appPool, {
+    tenantId: scopeA.tenantId,
+    kind: 'vendor',
+    organizationId: scopeA.organizationId,
+  });
+  await exec(
+    scopeA,
+    sql`INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by, approved_by)
+        VALUES (${partyId}, ${scopeA.tenantId}, ${`CN Vendor ${partyId.slice(0, 6)}`},
+                ${String(700_000_000 + (panSeq += 1))}, 'approved', ${U.proc}, ${U.mgmt})`,
+  );
+  await exec(
+    scopeA,
+    sql`INSERT INTO app.vendor_accounts (tenant_id, organization_id, vendor_id, active)
+        VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${partyId}, true)`,
+  );
+  return partyId;
+}
+
+async function doc(vendorId: string): Promise<string> {
+  const { rows } = await exec(
+    scopeA,
+    sql`INSERT INTO app.documents (tenant_id, organization_id, owner_type, owner_id)
+        VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, 'vendor_bill_intake', ${vendorId}) RETURNING id`,
+  );
+  const documentId = (rows[0] as { id: string }).id;
+  await exec(
+    scopeA,
+    sql`INSERT INTO app.document_versions (tenant_id, organization_id, document_id, version, filename,
+          declared_mime, size_bytes, storage_key, status)
+        VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${documentId}, 1, 'invoice.pdf',
+                'application/pdf', 1024, ${`${scopeA.tenantId}/${randomUUID()}`}, 'clean')`,
+  );
+  return documentId;
+}
+
+const versionOf = async (requestId: string) =>
+  (
+    await read((tx) =>
+      tx
+        .select({ version: approvalRequests.version })
+        .from(approvalRequests)
+        .where(eq(approvalRequests.id, requestId)),
+    )
+  )[0]!.version;
+
+async function createBill(
+  vendorId: string,
+  unitPrice = '1000.00',
+  currency: 'NPR' | 'USD' = 'NPR',
+): Promise<VendorBillDto> {
+  return service.create(
+    {
+      vendorPartyId: vendorId,
+      kind: 'bill',
+      vendorInvoiceNo: `BILL-IN-${randomUUID().slice(0, 8)}`,
+      invoiceDate: INVOICE_DATE,
+      currency,
+      ...(currency === 'USD'
+        ? { fxRate: '133.250000', fxSource: 'Nepal Rastra Bank', fxDate: INVOICE_DATE }
+        : {}),
+      documentId: await doc(vendorId),
+      lines: [
+        {
+          accountId: expenseAccountId,
+          quantity: '1',
+          unitPrice,
+          taxCodeId: vatCode,
+        },
+      ],
+    },
+    randomUUID(),
+  );
+}
+
+async function approve(billId: string): Promise<VendorBillDto> {
+  const submitted = await service.submit(billId, randomUUID());
+  const requestId = submitted.approvalRequestId!;
+  as(U.acct2, 'accountant');
+  await approvals.act(
+    requestId,
+    { action: 'approve', expectedVersion: await versionOf(requestId) },
+    randomUUID(),
+  );
+  as(U.fin, 'finance');
+  await approvals.act(
+    requestId,
+    { action: 'approve', expectedVersion: await versionOf(requestId) },
+    randomUUID(),
+  );
+  as(U.acct, 'accountant');
+  return service.get(billId);
+}
+
+async function createNote(
+  vendorId: string,
+  creditsBillId: string,
+  unitPrice = '200.00',
+  currency: 'NPR' | 'USD' = 'NPR',
+): Promise<VendorBillDto> {
+  return service.create(
+    {
+      vendorPartyId: vendorId,
+      kind: 'vendor_credit_note',
+      creditsBillId,
+      vendorInvoiceNo: `CN-IN-${randomUUID().slice(0, 8)}`,
+      invoiceDate: INVOICE_DATE,
+      currency,
+      documentId: await doc(vendorId),
+      lines: [
+        {
+          accountId: expenseAccountId,
+          quantity: '1',
+          unitPrice,
+          taxCodeId: vatCode,
+        },
+      ],
+    },
+    randomUUID(),
+  );
+}
+
+describe('credit note entry', () => {
+  it('N1 a credit note is keyed against an approved bill', async () => {
+    const v = await vendor();
+    const bill = await approve((await createBill(v, '1000.00')).id);
+    const note = await createNote(v, bill.id, '200.00');
+
+    expect(note.kind).toBe('vendor_credit_note');
+    expect(note.creditsBillId).toBe(bill.id);
+    expect(note.creditsBillNumber).toBe(bill.number);
+    expect(note.matchStatus).toBe('not_required');
+    expect(note.fxRate).toBe('1.000000');
+    expect(note.netTotal).toBe('200.00');
+    expect(note.vatTotal).toBe('26.00');
+    expect(note.payableTotal).toBe('226.00');
+  });
+
+  it.each([
+    'draft',
+    'otherVendor',
+    'otherCreditNote',
+    'usdBill',
+    'voided',
+  ] as const)(
+    'N2 the credited bill must be a posted bill of the same vendor and currency (%s)',
+    async (kind) => {
+      const v1 = await vendor();
+      const v2 = await vendor();
+      let targetId: string;
+      if (kind === 'draft') {
+        targetId = (await createBill(v1, '500.00')).id;
+      } else if (kind === 'otherVendor') {
+        targetId = (await approve((await createBill(v2, '500.00')).id)).id;
+      } else if (kind === 'otherCreditNote') {
+        const base = await approve((await createBill(v1, '500.00')).id);
+        const cn = await createNote(v1, base.id, '100.00');
+        await exec(
+          scopeA,
+          sql`UPDATE app.vendor_bills SET status = 'approved' WHERE id = ${cn.id}`,
+        );
+        targetId = cn.id;
+      } else if (kind === 'usdBill') {
+        targetId = (await approve((await createBill(v1, '500.00', 'USD')).id)).id;
+      } else {
+        const b = await approve((await createBill(v1, '500.00')).id);
+        await service.void(b.id, { reason: 'Entered twice' }, randomUUID());
+        targetId = b.id;
+      }
+
+      const err = await httpErrorOf(createNote(v1, targetId, '100.00'));
+      expect(err.getStatus()).toBe(409);
+      expect(errorBodyOf(err).code).toBe('CREDIT_NOTE_BILL_INVALID');
+    },
+  );
+
+  it('N3 credit notes cannot exceed the bill', async () => {
+    const v = await vendor();
+    const bill = await approve((await createBill(v, '1000.00')).id);
+
+    const rejectedNote = await createNote(v, bill.id, '600.00');
+    const submitted = await service.submit(rejectedNote.id, randomUUID());
+    as(U.acct2, 'accountant');
+    await approvals.act(
+      submitted.approvalRequestId!,
+      { action: 'reject', expectedVersion: await versionOf(submitted.approvalRequestId!), comment: 'Wrong' },
+      randomUUID(),
+    );
+    as(U.acct, 'accountant');
+
+    const first = await createNote(v, bill.id, '600.00');
+    expect(first.payableTotal).toBe('678.00');
+
+    const err = await httpErrorOf(createNote(v, bill.id, '500.00'));
+    expect(err.getStatus()).toBe(409);
+    expect(errorBodyOf(err)).toMatchObject({
+      code: 'CREDIT_NOTE_EXCEEDS_BILL',
+      details: { billTotal: '1130.00', creditedTotal: '1243.00' },
+    });
+  });
+});
