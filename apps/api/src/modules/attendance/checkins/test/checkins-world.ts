@@ -14,12 +14,15 @@ import {
 import {
   attendanceCheckins,
   attendanceConsents,
+  attendanceRecalcQueue,
   createDb,
   createStaffUser,
   createTenantWithEntity,
   documentVersions,
   documents,
   employees,
+  idempotencyKeys,
+  scoped,
   settings,
   type DbHandle,
 } from '@bos/db';
@@ -70,6 +73,7 @@ export interface CheckinsWorld {
   policy: CheckinPhotoOwnerPolicy;
   clock: { now: Date };
   setSetting<K extends SettingKey>(scope: TxScope, key: K, value: SettingValue<K>): Promise<void>;
+  reset(scope: TxScope): Promise<void>;
   asCaller<T>(principal: Principal, fn: () => Promise<T>): Promise<T>;
   principalOf(role: RoleKey, userId: string): Principal;
   body(direction: CreateCheckinBody['direction'], location?: CreateCheckinBody['location']): CreateCheckinBody;
@@ -85,7 +89,7 @@ export interface CheckinsWorld {
 async function createEntity(owner: DbHandle, tenantId: string): Promise<TxScope> {
   const organizationId = randomUUID();
   const scope = { tenantId, organizationId };
-  await withTx(owner.db, scope, systemActor('test'), async (tx) => {
+  await withTx(owner.db as unknown as Db, scope, systemActor('test'), async (tx) => {
     await tx.execute(sql`
       INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
       VALUES (${organizationId}::uuid, ${tenantId}::uuid, ${organizationId}::uuid, 'H18 A2', 'H18-A2', 'H18 A2', false)
@@ -98,7 +102,8 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
   const testDb: TestDatabase = await createTestDatabase();
   const app = createDb(testDb.appUrl, { max: 4 });
   const owner = createDb(testDb.ownerUrl, { max: 2 });
-  const db = app.db;
+  const db = app.db as unknown as Db;
+  const ownerTxDb = owner.db as unknown as Db;
   const tenant = await createTenantWithEntity(app.pool);
   const scopeA1 = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
   const scopeA2 = await createEntity(owner, tenant.tenantId);
@@ -162,7 +167,7 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
     userId: string,
     employeeNo: string,
   ): Promise<string> {
-    return await withTx(owner.db, scope, systemActor('test'), async (tx) => {
+    return await withTx(ownerTxDb, scope, systemActor('test'), async (tx) => {
       const [row] = await tx
         .insert(employees)
         .values({
@@ -234,21 +239,41 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
     key: K,
     value: SettingValue<K>,
   ): Promise<void> {
-    await withTx(owner.db, scope, systemActor('test'), async (tx) => {
+    await withTx(ownerTxDb, scope, systemActor('test'), async (tx) => {
       const [last] = await tx
         .select({ version: settings.version })
         .from(settings)
         .where(and(eq(settings.tenantId, scope.tenantId), eq(settings.organizationId, scope.organizationId), eq(settings.key, key)))
         .orderBy(desc(settings.version))
         .limit(1);
-      await tx.insert(settings).values({
-        tenantId: scope.tenantId,
-        organizationId: scope.organizationId,
-        key,
-        version: (last?.version ?? 0) + 1,
-        value,
-        createdBy: null,
-      });
+      await tx.execute(sql`
+        INSERT INTO app.settings (tenant_id, organization_id, key, version, value, created_by)
+        VALUES (${scope.tenantId}::uuid, ${scope.organizationId}::uuid, ${key}::text,
+                ${(last?.version ?? 0) + 1}, ${(JSON.stringify(value))}::jsonb, NULL)
+      `);
+    });
+  }
+
+  async function reset(scope: TxScope): Promise<void> {
+    await withTx(ownerTxDb, scope, systemActor('test'), async (tx) => {
+      await tx.delete(attendanceCheckins).where(scoped(scope).where(attendanceCheckins));
+      await tx.delete(attendanceConsents).where(scoped(scope).where(attendanceConsents));
+      await tx
+        .delete(idempotencyKeys)
+        .where(
+          and(
+            eq(idempotencyKeys.tenantId, scope.tenantId),
+            eq(idempotencyKeys.organizationId, scope.organizationId),
+          ),
+        );
+      await tx
+        .delete(attendanceRecalcQueue)
+        .where(
+          and(
+            eq(attendanceRecalcQueue.tenantId, scope.tenantId),
+            eq(attendanceRecalcQueue.organizationId, scope.organizationId),
+          ),
+        );
     });
   }
 
@@ -282,7 +307,7 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
     employeeId: string,
     values: Partial<typeof attendanceCheckins.$inferInsert> = {},
   ): Promise<typeof attendanceCheckins.$inferSelect> {
-    return await withTx(owner.db, scope, systemActor('test'), async (tx) => {
+    return await withTx(ownerTxDb, scope, systemActor('test'), async (tx) => {
       const [existingConsent] = await tx
         .select({ id: attendanceConsents.id })
         .from(attendanceConsents)
@@ -332,7 +357,7 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
   }
 
   async function insertDocument(ownerType: string, ownerId: string, status: 'awaiting_content' | 'quarantined' | 'clean' | 'infected' | 'rejected' | 'scan_failed' = 'quarantined'): Promise<string> {
-    return await withTx(owner.db, scopeA1, systemActor('test'), async (tx) => {
+    return await withTx(ownerTxDb, scopeA1, systemActor('test'), async (tx) => {
       const [document] = await tx
         .insert(documents)
         .values({
@@ -376,6 +401,7 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
     policy,
     clock,
     setSetting,
+    reset,
     asCaller,
     principalOf,
     body(direction, location = { status: 'captured', latitude: 27.7172, longitude: 85.324, accuracyM: 12 }) {

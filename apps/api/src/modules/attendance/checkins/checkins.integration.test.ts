@@ -15,6 +15,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  await world.reset(world.scopeA1);
   world.clock.now = new Date('2026-12-07T03:15:00.000Z');
   await world.setSetting(world.scopeA1, 'people.attendance.consent_text', 'Terms v1');
   await world.setSetting(world.scopeA1, 'people.attendance.checkin_policy', {
@@ -84,11 +85,13 @@ it('W2 direction rules over one Kathmandu day', async () => {
     () => world.asCaller(self, () => world.checkins.create(world.body('in'), 'w2-in-duplicate')),
     'already_checked_in',
   );
+  world.clock.now = new Date(world.clock.now.getTime() + 1000);
   expect((await world.asCaller(self, () => world.checkins.create(world.body('out'), 'w2-out-1'))).direction).toBe('out');
   await expectConflict(
     () => world.asCaller(self, () => world.checkins.create(world.body('out'), 'w2-out-duplicate')),
     'not_checked_in',
   );
+  world.clock.now = new Date(world.clock.now.getTime() + 1000);
   expect((await world.asCaller(self, () => world.checkins.create(world.body('in'), 'w2-in-2'))).direction).toBe('in');
   world.clock.now = new Date('2026-12-07T18:20:00.000Z');
   await expectConflict(
@@ -120,7 +123,7 @@ it('W4 with empty retention periods only the time is recorded', async () => {
   const self = world.principalOf('sales', world.users.self);
   const created = await world.asCaller(self, () => world.checkins.create(world.body('in'), 'w4-time-only'));
   expect(created).toMatchObject({ locationStatus: 'not_collected', photoStatus: 'not_collected' });
-  expect(created).not.toHaveProperty('latitude');
+  expect(created).toMatchObject({ latitude: null, longitude: null, accuracyM: null });
   const today = await world.asCaller(self, () => world.checkins.today());
   expect(today).toMatchObject({ collectsPhoto: false, collectsLocation: false });
   const { rows } = await world.ownerPool.query<{ latitude: string | null }>(

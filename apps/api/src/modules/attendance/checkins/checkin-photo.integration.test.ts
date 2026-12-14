@@ -4,6 +4,7 @@ import 'reflect-metadata';
 import { IMAGE_MAX_BYTES, IMAGE_MIME } from '@bos/contracts';
 import { expect, afterAll, beforeAll, beforeEach, it, vi } from 'vitest';
 
+import { systemActor, withTx } from '../../../platform/db/tx';
 import { ATTENDANCE_CHECKIN_OWNER_TYPE } from './checkin-photo.policy';
 import { checkinsWorld, type CheckinsWorld } from './test/checkins-world';
 
@@ -54,8 +55,9 @@ it('P2 canAttach only while the photo is pending and free', async () => {
     accuracyM: null,
     photoStatus: 'not_collected',
   });
-  expect(await world.policy.canAttach(world.scopeA1, pending.id)).toBe(true);
-  expect(await world.policy.canAttach(world.scopeA1, notCollected.id)).toBe(false);
+  const self = world.principalOf('sales', world.users.self);
+  expect(await world.asCaller(self, () => world.policy.canAttach(world.scopeA1, pending.id))).toBe(true);
+  expect(await world.asCaller(self, () => world.policy.canAttach(world.scopeA1, notCollected.id))).toBe(false);
 
   const documentId = await world.insertDocument(ATTENDANCE_CHECKIN_OWNER_TYPE, pending.id);
   const { rows } = await world.ownerPool.query<{ version_id: string }>(
@@ -63,11 +65,13 @@ it('P2 canAttach only while the photo is pending and free', async () => {
     [documentId],
   );
   expect(rows).toHaveLength(1);
-  await world.asCaller(world.principalOf('sales', world.users.self), () =>
-    world.checkins.attachPhoto(pending.id, { documentId }),
-  );
-  expect(await world.policy.canAttach(world.scopeA1, pending.id)).toBe(false);
-  expect(await world.policy.canAttach(world.scopeA1, pending.id, undefined, documentId)).toBe(true);
+  await world.asCaller(self, () => world.checkins.attachPhoto(pending.id, { documentId }));
+  expect(await world.asCaller(self, () => world.policy.canAttach(world.scopeA1, pending.id))).toBe(false);
+  expect(
+    await withTx(world.db, world.scopeA1, systemActor('test'), (tx) =>
+      world.policy.canAttach(world.scopeA1, pending.id, tx, documentId),
+    ),
+  ).toBe(true);
 });
 
 it('P3 resource hides the check-in from everyone but self, HR and the founder', async () => {

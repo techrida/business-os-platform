@@ -3,7 +3,7 @@ import 'reflect-metadata';
 
 import { attendanceCheckins, scoped } from '@bos/db';
 import { eq } from 'drizzle-orm';
-import { expect, afterAll, beforeAll, it, vi } from 'vitest';
+import { expect, afterAll, beforeAll, beforeEach, it, vi } from 'vitest';
 
 import { systemActor, withTx } from '../../../platform/db/tx';
 import type { DocumentsService } from '../../../platform/documents/documents.service';
@@ -16,6 +16,10 @@ let world: CheckinsWorld;
 
 beforeAll(async () => {
   world = await checkinsWorld();
+});
+
+beforeEach(async () => {
+  await world.reset(world.scopeA1);
 });
 
 afterAll(async () => {
@@ -45,15 +49,16 @@ it('T1 the photo handler deletes the bytes and marks the check-in purged', async
       .where(scoped(world.scopeA1).where(attendanceCheckins, eq(attendanceCheckins.id, current.id)));
   });
 
-  const documents = { purgeBytes: vi.fn().mockResolvedValue(true) } as unknown as DocumentsService;
+  const purgeBytes = vi.fn().mockResolvedValue(true);
+  const documents = { purgeBytes } as unknown as DocumentsService;
   const handler = new CheckinPhotoRetentionHandler(documents);
   const purge = () =>
     withTx(world.db, world.scopeA1, systemActor('test'), (tx) =>
       handler.purge(tx, world.scopeA1, '2026-09-07'),
     );
   expect(await purge()).toBe(1);
-  expect(documents.purgeBytes).toHaveBeenCalledTimes(1);
-  expect(documents.purgeBytes.mock.calls[0]?.[2]).toBe(oldDocument);
+  expect(purgeBytes).toHaveBeenCalledTimes(1);
+  expect(purgeBytes.mock.calls[0]?.[2]).toBe(oldDocument);
 
   const { rows } = await world.ownerPool.query<{
     id: string;
