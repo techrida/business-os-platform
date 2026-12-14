@@ -46,7 +46,16 @@ const WORDS: Record<string, string> = {
   accountName: 'Enter the account name.',
 };
 
-function result<T>(schema: { safeParse(value: unknown): { success: true; data: T } | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } } }, candidate: unknown): FormResult<T> {
+function result<T>(
+  schema: {
+    safeParse(
+      value: unknown,
+    ):
+      | { success: true; data: T }
+      | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } };
+  },
+  candidate: unknown,
+): FormResult<T> {
   const parsed = schema.safeParse(candidate);
   if (parsed.success) return { ok: true, data: parsed.data };
   const errors: Record<string, string> = {};
@@ -86,7 +95,14 @@ export function parseEmployeeUpdateForm(form: FormData): FormResult<UpdateEmploy
   const employee: Record<string, unknown> = {};
   for (const key of ['employeeNo', 'legalName', 'employmentType'])
     if (form.has(key)) employee[key] = text(form, key);
-  for (const key of ['preferredName', 'workEmail', 'workPhone', 'joinDate', 'probationEndDate', 'confirmedOn'])
+  for (const key of [
+    'preferredName',
+    'workEmail',
+    'workPhone',
+    'joinDate',
+    'probationEndDate',
+    'confirmedOn',
+  ])
     if (form.has(key)) employee[key] = nullable(form, key);
   return result(UpdateEmployeeBodySchema, { expectedVersion: version(form), employee });
 }
@@ -95,9 +111,10 @@ export function parsePersonalForm(form: FormData): FormResult<UpdateEmployeePers
   const emergencyName = text(form, 'emergencyContact.name').trim();
   const emergencyRelationship = text(form, 'emergencyContact.relationship').trim();
   const emergencyPhone = text(form, 'emergencyContact.phone').trim();
-  const emergencyContact = emergencyName || emergencyRelationship || emergencyPhone
-    ? { name: emergencyName, relationship: emergencyRelationship, phone: emergencyPhone }
-    : null;
+  const emergencyContact =
+    emergencyName || emergencyRelationship || emergencyPhone
+      ? { name: emergencyName, relationship: emergencyRelationship, phone: emergencyPhone }
+      : null;
   return result(UpdateEmployeePersonalBodySchema, {
     expectedVersion: version(form),
     personal: {
