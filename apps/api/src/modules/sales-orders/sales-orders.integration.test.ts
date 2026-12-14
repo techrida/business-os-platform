@@ -904,14 +904,20 @@ describe('SalesOrdersService.confirmFromQuotation', () => {
     expect(refused).toMatchObject({ status: 404 });
   });
 
-  it("leaves another record's evidence out of the files an acceptance recorded, and files the rest", async () => {
+  it("refuses another record's evidence, and files the rest of the acceptance evidence", async () => {
     const q = await portalAcceptedQuotation();
     const foreign = await seedDocument(scopeA, { ownerType: 'evidence', ownerId: randomUUID() });
     const legacy = await seedDocument();
-    await confirmEvidence(q, {
-      evidenceKinds: ['signed_quote'],
-      evidenceDocumentIds: [foreign, legacy],
-    });
+    expect(
+      await statusOf(
+        confirmEvidence(q, {
+          evidenceKinds: ['signed_quote'],
+          evidenceDocumentIds: [foreign, legacy],
+        }),
+      ),
+    ).toEqual({ status: 409, code: 'evidence_version_mismatch' });
+    expect(await recorder.evidence(q.id, q.currentVersionId)).toMatchObject({ status: 'pending' });
+    await confirmEvidence(q, { evidenceKinds: ['signed_quote'], evidenceDocumentIds: [legacy] });
     const detail = parsed(await confirm(q));
     expect(detail.evidence).toEqual([{ documentId: legacy, kind: 'signed_quote' }]);
   });
