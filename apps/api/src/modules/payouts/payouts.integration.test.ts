@@ -404,7 +404,7 @@ async function requestFor(
   allocations: { openItemId: string; amount: string }[],
   options: {
     w?: World;
-    status?: 'pending_approval' | 'approved';
+    status?: 'draft' | 'pending_approval' | 'approved';
     paymentType?: 'settlement' | 'advance';
     /** The request currency (default NPR) and the paying account (default the world's NPR account). */
     currency?: 'NPR' | 'USD';
@@ -611,6 +611,7 @@ describe('record and update', () => {
     const bill2 = await approvedBill(v);
     const advance = await requestFor(v, [{ openItemId: bill2.openItemId, amount: '1000.00' }], {
       paymentType: 'advance',
+      status: 'draft',
     });
     const e2 = await httpErrorOf(
       payoutsAs(U.acct, 'accountant').record(recordBody(advance, '100.00'), randomUUID()),

@@ -444,8 +444,15 @@ export const PaymentRequestItemSchema = z.object({
 export type PaymentRequestItem = z.infer<typeof PaymentRequestItemSchema>;
 
 /** Approved bill items with availability calculated by the server after existing payment requests. */
-export function listPaymentRequestItems(session: Session): Promise<PaymentRequestItem[]> {
-  return call(session, `${REQUESTS}/items`, z.array(PaymentRequestItemSchema));
+export function listPaymentRequestItems(
+  session: Session,
+  query?: { billIds?: readonly string[] },
+): Promise<PaymentRequestItem[]> {
+  return call(
+    session,
+    listQuery(`${REQUESTS}/items`, { billId: query?.billIds }),
+    z.array(PaymentRequestItemSchema),
+  );
 }
 
 /**
