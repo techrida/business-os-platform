@@ -66,7 +66,9 @@ export class LeaveTileProvider implements MyWorkProvider {
           title: 'Leave',
           headline: lines.length === 0 ? null : `Leave year ${year.label}`,
           lines,
-          links: [],
+          links: can(principal, 'leave.request').allowed
+            ? [{ label: 'Request leave', href: '/leave/new' }]
+            : [],
         };
       },
       READ_ONLY,

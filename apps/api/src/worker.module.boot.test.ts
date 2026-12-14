@@ -22,6 +22,7 @@ import { AlertsProcessor, AlertsScheduler } from './platform/alerts/alerts.proce
 import { ApprovalsSlaProcessor, ApprovalsSlaScheduler } from './modules/approvals/sla.processor';
 import { AttendanceImportExpiryProcessor } from './modules/attendance/import-expiry.sweeper';
 import { AttendanceImportsService } from './modules/attendance/imports.service';
+import { AttendanceCoreModule } from './modules/attendance/attendance.core.module';
 import { CheckinPhotoOwnerPolicy } from './modules/attendance/checkins/checkin-photo.policy';
 import {
   CheckinLocationRetentionHandler,
@@ -63,6 +64,10 @@ import { PortalLoginPolicyReconciler } from './modules/portal-access/portal-logi
 import { PortalLoginPolicyWorkerModule } from './modules/portal-access/portal-login-policy.worker.module';
 import { PerformanceCyclesService } from './modules/performance/cycles.service';
 import { PerformanceCoreModule } from './modules/performance/performance.core.module';
+import { LeaveCoreModule } from './modules/leave/leave.core.module';
+import { LeaveEvidenceRetentionHandler } from './modules/leave/requests/leave-requests.retention';
+import { LeaveRequestsService } from './modules/leave/requests/leave-requests.service';
+import { LeaveRequestsController } from './modules/leave/requests/leave-requests.controller';
 import {
   PoAckReminderProcessor,
   PoAckReminderScheduler,
@@ -266,6 +271,9 @@ describe('WorkerModule boot (DI graph)', () => {
   });
 
   it('the worker resolves the check-in retention handlers, without the API-only photo policy', () => {
+    expect(moduleRef.get(AttendanceCoreModule, { strict: false })).toBeInstanceOf(
+      AttendanceCoreModule,
+    );
     expect(moduleRef.get(CheckinPhotoRetentionHandler, { strict: false })).toBeInstanceOf(
       CheckinPhotoRetentionHandler,
     );
@@ -432,6 +440,15 @@ describe('WorkerModule boot (DI graph)', () => {
       EmployeeDocumentsRetentionHandler,
     );
     expect(() => moduleRef.get(EmployeeDocumentsService, { strict: false })).toThrow();
+  });
+
+  it('W15 the worker loads LeaveCoreModule and its retention handler, not LeaveModule', () => {
+    expect(moduleRef.get(LeaveCoreModule, { strict: false })).toBeInstanceOf(LeaveCoreModule);
+    expect(moduleRef.get(LeaveEvidenceRetentionHandler, { strict: false })).toBeInstanceOf(
+      LeaveEvidenceRetentionHandler,
+    );
+    expect(() => moduleRef.get(LeaveRequestsService, { strict: false })).toThrow();
+    expect(() => moduleRef.get(LeaveRequestsController, { strict: false })).toThrow();
   });
 
   // P7 S24 (R-12): the global ports module imports only the controller-free SerialsCoreModule.

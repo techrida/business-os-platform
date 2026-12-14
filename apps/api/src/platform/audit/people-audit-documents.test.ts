@@ -222,6 +222,34 @@ async function unattachedCheckinPhotoFixture(
   return ids!;
 }
 
+async function leaveRequestDocumentFixture(
+  scope: TxScope,
+  filedBy: string,
+): Promise<DocumentFixture> {
+  let ids: DocumentFixture | undefined;
+  const leaveOwnerUserId = (await createStaffUser(appPool, { ...tenantA, roleKeys: [] })).userId;
+  await withTx(db, scope, systemActor('h12-audit-test'), async (tx) => {
+    const employeeId = await insertEmployee(tx, scope, leaveOwnerUserId);
+    const typeId = randomUUID();
+    await tx.execute(sql`INSERT INTO app.leave_types
+      (id, tenant_id, organization_id, key, name, paid, status)
+      VALUES (${typeId}, ${scope.tenantId}, ${scope.organizationId}, 'annual', 'Annual leave', true, 'active')`);
+    const requestId = randomUUID();
+    await tx.execute(sql`INSERT INTO app.leave_requests
+      (id, tenant_id, organization_id, number, employee_id, leave_type_id, start_date, end_date,
+       days_counted, filed_by, reason)
+      VALUES (${requestId}, ${scope.tenantId}, ${scope.organizationId}, ${`LV-${requestId}`},
+              ${employeeId}, ${typeId}, '2026-12-14', '2026-12-15', 2, ${filedBy}, 'sensitive reason')`);
+    const documentId = await insertKernelDocument(tx, scope, 'leave_request', requestId);
+    const versionId = await insertVersion(tx, scope, documentId);
+    await tx.execute(
+      sql`UPDATE app.documents SET current_version_id = ${versionId} WHERE id = ${documentId}`,
+    );
+    ids = { ownerId: requestId, documentId, versionId };
+  });
+  return ids!;
+}
+
 /** A real expense claim and its kernel receipt, so audit visibility follows the actual scoped claim owner. */
 async function expenseDocumentFixture(
   scope: TxScope,
@@ -662,6 +690,22 @@ describe('H18 check-in photo audit visibility', () => {
       items,
     );
     for (const item of items) expect(visibility.get(item.id)).toBe(false);
+  });
+});
+
+describe('leave-request evidence audit visibility (P7 H12)', () => {
+  it('shows leave evidence events only to leave.sensitive.read at all', async () => {
+    const fixture = await leaveRequestDocumentFixture(scopeA, userA);
+    const e = event('documents', {
+      entityId: fixture.documentId,
+      after: documentImage(scopeA, fixture.documentId, 'leave_request', fixture.ownerId),
+    });
+    const broad = withGrants([['leave.sensitive.read', 'all']]);
+    const own = withGrants([['leave.sensitive.read', 'own']]);
+    const documentReader = withGrants([['documents.read', 'all']]);
+    expect((await visibilityFor(broad, [e])).get(e.id)).toBe(true);
+    expect((await visibilityFor(own, [e])).get(e.id)).toBe(false);
+    expect((await visibilityFor(documentReader, [e])).get(e.id)).toBe(false);
   });
 });
 
