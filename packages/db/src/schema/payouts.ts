@@ -37,7 +37,7 @@ export const PAYOUT_STATUSES = [
   'withdrawn',
   'reversed',
 ] as const;
-export const PAYOUT_LINE_SOURCE_KINDS = ['payment_request_line', 'open_item'] as const;
+export const PAYOUT_LINE_SOURCE_KINDS = ['payment_request_line', 'open_item', 'advance'] as const;
 const PAYOUT_CURRENCIES = ['NPR', 'INR', 'USD'] as const;
 
 const money = (name: string) => numeric(name, { precision: 18, scale: 2 });
@@ -266,7 +266,7 @@ export const payoutLines = appSchema.table(
     ),
     check(
       'payout_lines_source_kind_check',
-      sql`${t.sourceKind} in ('payment_request_line', 'open_item')`,
+      sql`${t.sourceKind} in ('payment_request_line', 'open_item', 'advance')`,
     ),
     check('payout_lines_line_no_check', sql`${t.lineNo} >= 1`),
     check('payout_lines_amount_check', sql`${t.amount} > 0`),

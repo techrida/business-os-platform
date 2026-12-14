@@ -25,11 +25,13 @@ const viewer: Principal = {
   grants: new Map<Permission, Scope>([['documents.read', 'all']]),
 };
 
-/** Answers the first select (the documents) with one row and every later one (the newest version) with a clean one. */
+/** Returns one document and its clean newest version from the combined query. */
 function fakeDb(): Db {
-  let calls = 0;
-  const version = {
-    id: id(11),
+  const row = {
+    id: DOC,
+    ownerType: 'x',
+    ownerId: id(12),
+    versionId: id(11),
     filename: 'plan.pdf',
     detectedMime: 'application/pdf',
     status: 'clean',
@@ -38,14 +40,13 @@ function fakeDb(): Db {
     createdAt: new Date('2026-12-01T00:00:00Z'),
   };
   return {
-    select: () => {
-      const rows = calls++ === 0 ? [{ id: DOC, ownerType: 'x', ownerId: id(12) }] : [version];
+    selectDistinctOn: () => {
       const chain = {
         from: () => chain,
+        leftJoin: () => chain,
         where: () => chain,
         orderBy: () => chain,
-        limit: () => chain,
-        then: (resolve: (r: unknown) => unknown) => Promise.resolve(rows).then(resolve),
+        then: (resolve: (r: unknown) => unknown) => Promise.resolve([row]).then(resolve),
       };
       return chain;
     },

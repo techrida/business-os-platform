@@ -80,18 +80,19 @@ export async function inviteUserAction(
   }
 
   const { departmentId, level, ...person } = parsed.data;
+  let createdId: string;
   try {
-    await inviteUser(session, {
+    ({ userId: createdId } = await inviteUser(session, {
       ...person,
       roles,
       ...(departmentId !== '' ? { departmentId } : {}),
       ...(level !== '' ? { level } : {}),
-    });
+    }));
   } catch (error) {
     return fail(describeError(error, 'invite users'), fields);
   }
   revalidatePath(PATH);
-  return ok(`Invitation sent to ${parsed.data.email}.`);
+  return { ...ok(`Invitation sent to ${parsed.data.email}.`), createdId };
 }
 
 export async function setRolesAction(

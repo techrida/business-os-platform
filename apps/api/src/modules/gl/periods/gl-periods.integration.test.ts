@@ -39,6 +39,9 @@ import { EventsService } from '../../../platform/events/events.service';
 import { SettingsService } from '../../../platform/settings/settings.service';
 import { ApprovalsAdminService } from '../../approvals/admin.service';
 import { ApprovalsService } from '../../approvals/requests.service';
+import { GlPosterService } from '../engine/gl-poster.service';
+import { PostingGateRegistry } from '../engine/posting-gate.registry';
+import { PostingLoaderRegistry } from '../engine/posting-loader.registry';
 import { CloseCheckRegistry } from './close-check.registry';
 import { GlPeriodReopenSubject } from './gl-period-reopen.subject';
 import { GlPeriodsCaller } from './gl-periods.caller';
@@ -298,6 +301,17 @@ beforeAll(async () => {
       { provide: ApprovalsService, useValue: approvals },
       { provide: EventsService, useValue: events },
       { provide: CloseCheckRegistry, useValue: checks },
+      {
+        provide: GlPosterService,
+        useValue: new GlPosterService(
+          {} as never,
+          {} as never,
+          new PostingLoaderRegistry(),
+          new PostingGateRegistry(),
+          {} as never,
+          {} as never,
+        ),
+      },
       { provide: RoleCache, useValue: roleCache },
     ],
   }).compile();

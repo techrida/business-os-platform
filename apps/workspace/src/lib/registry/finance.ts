@@ -35,7 +35,7 @@ export const FINANCE_NAV: readonly NavEntry[] = [
     label: 'Assets',
     href: '/assets',
     icon: 'briefcase',
-    phase: 'later',
+    phase: 'P7',
     permission: 'asset.read',
   },
   {
@@ -193,7 +193,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/books',
     order: 60,
     permission: ['gl.books.manage', 'gl.exception.resolve', 'gl.books.open'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.close.periods',

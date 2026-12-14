@@ -18,15 +18,19 @@ import {
   payouts,
 } from './schema/payouts.js';
 
-const SQL_0525 = readFileSync(new URL('../migrations/0525_payouts.sql', import.meta.url), 'utf8').replaceAll(
-  '\r\n',
-  '\n',
-);
+const SQL_0525 = readFileSync(
+  new URL('../migrations/0525_payouts.sql', import.meta.url),
+  'utf8',
+).replaceAll('\r\n', '\n');
 const SQL_0560 = readFileSync(
   new URL('../migrations/0560_payout_batches.sql', import.meta.url),
   'utf8',
 ).replaceAll('\r\n', '\n');
 const SQL_TEXT = `${SQL_0525}\n${SQL_0560}`;
+const PAYOUT_ADVANCE_SQL_TEXT = readFileSync(
+  new URL('../migrations/0555_payout_advance_lines.sql', import.meta.url),
+  'utf8',
+).replaceAll('\r\n', '\n');
 
 const DRIZZLE: Record<string, PgTable> = {
   payouts,
@@ -153,9 +157,9 @@ const sorted = (shape: Shape): Shape => ({
 });
 
 /** The quoted values of `"<column>" in ('a', 'b')` inside the named CHECK constraint. */
-function checkList(constraint: string, column: string): string[] {
-  const line = new RegExp(`CONSTRAINT "${constraint}" CHECK \\((.*)\\),?$`, 'm').exec(SQL_TEXT);
-  if (!line) throw new Error(`no CHECK ${constraint} in 0525`);
+function checkList(constraint: string, column: string, text: string = SQL_TEXT): string[] {
+  const line = new RegExp(`CONSTRAINT "${constraint}" CHECK \\((.*)\\)[,;]?$`, 'm').exec(text);
+  if (!line) throw new Error(`no CHECK ${constraint} in SQL text`);
   const list = new RegExp(`"${column}" in \\(([^)]*)\\)`).exec(line[1] ?? '');
   if (!list) throw new Error(`no "${column}" in (...) in ${constraint}`);
   return [...(list[1] ?? '').matchAll(/'(\w+)'/g)].map((m) => m[1] ?? '');
@@ -183,14 +187,14 @@ describe('0525_payouts and src/schema/payouts.ts', () => {
     same('payout_lines');
   });
 
-  it('S3 payout_proofs matches 0525, and the enum lists equal the CHECK lists', () => {
+  it('S3 payout_proofs matches 0525, and the source-kind enum matches 0555', () => {
     same('payout_proofs');
     expect(checkList('payouts_status_check', 'status')).toEqual([...PAYOUT_STATUSES]);
     expect(checkList('payouts_method_check', 'method')).toEqual([...PAYOUT_METHODS]);
     expect(checkList('payouts_payee_kind_check', 'payee_kind')).toEqual([...PAYOUT_PAYEE_KINDS]);
-    expect(checkList('payout_lines_source_kind_check', 'source_kind')).toEqual([
-      ...PAYOUT_LINE_SOURCE_KINDS,
-    ]);
+    expect(
+      checkList('payout_lines_source_kind_check', 'source_kind', PAYOUT_ADVANCE_SQL_TEXT),
+    ).toEqual([...PAYOUT_LINE_SOURCE_KINDS]);
   });
 
   it('audits every table it creates', () => {

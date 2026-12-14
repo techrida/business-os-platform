@@ -180,6 +180,76 @@ async function documentFixture(scope: TxScope, ownerType: string): Promise<Docum
   return ids!;
 }
 
+/** A real check-in photo link so audit visibility is bound to the scoped check-in row and its document. */
+async function checkinPhotoFixture(scope: TxScope): Promise<DocumentFixture> {
+  let ids: DocumentFixture | undefined;
+  await withTx(db, scope, systemActor('h18-audit-documents-test'), async (tx) => {
+    const employeeId = await insertEmployee(tx, scope, null);
+    const consentId = randomUUID();
+    await tx.execute(sql`INSERT INTO app.attendance_consents
+        (id, tenant_id, organization_id, employee_id, consent_version, text_sha256)
+      VALUES (${consentId}, ${scope.tenantId}, ${scope.organizationId}, ${employeeId}, 1, ${'a'.repeat(64)})`);
+    const checkinId = randomUUID();
+    await tx.execute(sql`INSERT INTO app.attendance_checkins
+        (id, tenant_id, organization_id, employee_id, direction, work_date, location_status,
+         photo_status, work_mode, consent_id)
+      VALUES (${checkinId}, ${scope.tenantId}, ${scope.organizationId}, ${employeeId}, 'in',
+              '2026-12-14', 'not_collected', 'pending', 'office', ${consentId})`);
+    const documentId = await insertKernelDocument(tx, scope, 'attendance_checkin', checkinId);
+    const versionId = await insertVersion(tx, scope, documentId);
+    await tx.execute(
+      sql`UPDATE app.documents SET current_version_id = ${versionId} WHERE id = ${documentId}`,
+    );
+    await tx.execute(
+      sql`UPDATE app.attendance_checkins SET photo_document_id = ${documentId} WHERE id = ${checkinId}`,
+    );
+    ids = { ownerId: checkinId, documentId, versionId };
+  });
+  return ids!;
+}
+
+/** A correctly typed check-in owner whose document is not attached to the check-in row. */
+async function unattachedCheckinPhotoFixture(
+  scope: TxScope,
+  checkinId: string,
+): Promise<DocumentFixture> {
+  let ids: DocumentFixture | undefined;
+  await withTx(db, scope, systemActor('h18-audit-documents-test'), async (tx) => {
+    const documentId = await insertKernelDocument(tx, scope, 'attendance_checkin', checkinId);
+    const versionId = await insertVersion(tx, scope, documentId);
+    ids = { ownerId: checkinId, documentId, versionId };
+  });
+  return ids!;
+}
+
+async function leaveRequestDocumentFixture(
+  scope: TxScope,
+  filedBy: string,
+): Promise<DocumentFixture> {
+  let ids: DocumentFixture | undefined;
+  const leaveOwnerUserId = (await createStaffUser(appPool, { ...tenantA, roleKeys: [] })).userId;
+  await withTx(db, scope, systemActor('h12-audit-test'), async (tx) => {
+    const employeeId = await insertEmployee(tx, scope, leaveOwnerUserId);
+    const typeId = randomUUID();
+    await tx.execute(sql`INSERT INTO app.leave_types
+      (id, tenant_id, organization_id, key, name, paid, status)
+      VALUES (${typeId}, ${scope.tenantId}, ${scope.organizationId}, 'annual', 'Annual leave', true, 'active')`);
+    const requestId = randomUUID();
+    await tx.execute(sql`INSERT INTO app.leave_requests
+      (id, tenant_id, organization_id, number, employee_id, leave_type_id, start_date, end_date,
+       days_counted, filed_by, reason)
+      VALUES (${requestId}, ${scope.tenantId}, ${scope.organizationId}, ${`LV-${requestId}`},
+              ${employeeId}, ${typeId}, '2026-12-14', '2026-12-15', 2, ${filedBy}, 'sensitive reason')`);
+    const documentId = await insertKernelDocument(tx, scope, 'leave_request', requestId);
+    const versionId = await insertVersion(tx, scope, documentId);
+    await tx.execute(
+      sql`UPDATE app.documents SET current_version_id = ${versionId} WHERE id = ${documentId}`,
+    );
+    ids = { ownerId: requestId, documentId, versionId };
+  });
+  return ids!;
+}
+
 /** A real expense claim and its kernel receipt, so audit visibility follows the actual scoped claim owner. */
 async function expenseDocumentFixture(
   scope: TxScope,
@@ -532,6 +602,133 @@ describe('scoped expense receipt audit visibility', () => {
     );
     const otherOwnerVisibility = await visibilityFor(otherOwner, events);
     for (const e of events) expect(otherOwnerVisibility.get(e.id)).toBe(false);
+  });
+});
+
+describe('H18 check-in photo audit visibility', () => {
+  it('A1 shows check-in file events only to location readers at all', async () => {
+    const selfie = await checkinPhotoFixture(scopeA);
+    const employee = await employeeDocumentFixture(scopeA, null, userA);
+    const memo = await documentFixture(scopeA, 'test_memo');
+    const selfieEvents = [
+      event('documents', {
+        entityId: selfie.documentId,
+        after: documentImage(scopeA, selfie.documentId, 'attendance_checkin', selfie.ownerId),
+      }),
+      event('document_versions', {
+        entityId: selfie.versionId,
+        after: versionImage(scopeA, selfie.versionId, selfie.documentId),
+      }),
+      event('document', {
+        entityId: selfie.documentId,
+        meta: { ownerType: 'attendance_checkin', ownerId: selfie.ownerId },
+      }),
+      event('document_version', {
+        entityId: selfie.versionId,
+        meta: { filename: 'selfie.jpg', ownerType: 'attendance_checkin', ownerId: selfie.ownerId },
+      }),
+    ];
+    const employeeEvent = event('documents', {
+      entityId: employee.documentId,
+      after: documentImage(scopeA, employee.documentId, 'employee_document', employee.ownerId),
+    });
+    const memoEvent = event('documents', {
+      entityId: memo.documentId,
+      after: documentImage(scopeA, memo.documentId, 'test_memo', memo.ownerId),
+    });
+    const items = [...selfieEvents, employeeEvent, memoEvent];
+
+    const visibleTo = async (p: Principal) => {
+      const documentVisibility = await visibilityFor(p, items);
+      return {
+        documentVisibility,
+        events: peopleEventsVisibleTo(
+          p,
+          items,
+          NO_APPROVAL_DOCUMENT_TYPES,
+          NO_PEOPLE_AUDIT_REACH,
+          documentVisibility,
+        ),
+      };
+    };
+
+    const locationAll = await visibleTo(withGrants([['attendance.location.read', 'all']]));
+    for (const e of selfieEvents) expect(locationAll.documentVisibility.get(e.id)).toBe(true);
+    expect(locationAll.documentVisibility.get(employeeEvent.id)).toBe(false);
+    expect(locationAll.events).toEqual([...selfieEvents, memoEvent]);
+
+    const locationOwn = await visibleTo(withGrants([['attendance.location.read', 'own']]));
+    for (const e of selfieEvents) expect(locationOwn.documentVisibility.get(e.id)).toBe(false);
+    expect(locationOwn.events).toEqual([memoEvent]);
+
+    const employeeReader = await visibleTo(restricted());
+    for (const e of selfieEvents) expect(employeeReader.documentVisibility.get(e.id)).toBe(false);
+    expect(employeeReader.documentVisibility.get(employeeEvent.id)).toBe(true);
+    expect(employeeReader.events).toEqual([employeeEvent, memoEvent]);
+  });
+
+  it('withholds a check-in owner document until the check-in points back to it', async () => {
+    const attached = await checkinPhotoFixture(scopeA);
+    const unattached = await unattachedCheckinPhotoFixture(scopeA, attached.ownerId);
+    const items = [
+      event('documents', {
+        entityId: unattached.documentId,
+        after: documentImage(
+          scopeA,
+          unattached.documentId,
+          'attendance_checkin',
+          unattached.ownerId,
+        ),
+      }),
+      event('document_versions', {
+        entityId: unattached.versionId,
+        after: versionImage(scopeA, unattached.versionId, unattached.documentId),
+      }),
+    ];
+    const visibility = await visibilityFor(
+      withGrants([['attendance.location.read', 'all']]),
+      items,
+    );
+    for (const item of items) expect(visibility.get(item.id)).toBe(false);
+  });
+});
+
+describe('H18 foreign-tenant check-in photo audit isolation', () => {
+  it('denies another tenant’s check-in photo even to a location reader at all', async () => {
+    const foreign = await checkinPhotoFixture(scopeB);
+    const foreignEvent = event('documents', {
+      entityId: foreign.documentId,
+      tenantId: scopeB.tenantId,
+      organizationId: scopeB.organizationId,
+      after: documentImage(scopeB, foreign.documentId, 'attendance_checkin', foreign.ownerId),
+    });
+    const foreignRowClaimedInScopeA = event('documents', {
+      entityId: foreign.documentId,
+      after: documentImage(scopeA, foreign.documentId, 'attendance_checkin', foreign.ownerId),
+    });
+    const visibility = await visibilityFor(withGrants([['attendance.location.read', 'all']]), [
+      foreignEvent,
+      foreignRowClaimedInScopeA,
+    ]);
+
+    expect(visibility.get(foreignEvent.id)).toBe(false);
+    expect(visibility.get(foreignRowClaimedInScopeA.id)).toBe(false);
+  });
+});
+
+describe('leave-request evidence audit visibility (P7 H12)', () => {
+  it('shows leave evidence events only to leave.sensitive.read at all', async () => {
+    const fixture = await leaveRequestDocumentFixture(scopeA, userA);
+    const e = event('documents', {
+      entityId: fixture.documentId,
+      after: documentImage(scopeA, fixture.documentId, 'leave_request', fixture.ownerId),
+    });
+    const broad = withGrants([['leave.sensitive.read', 'all']]);
+    const own = withGrants([['leave.sensitive.read', 'own']]);
+    const documentReader = withGrants([['documents.read', 'all']]);
+    expect((await visibilityFor(broad, [e])).get(e.id)).toBe(true);
+    expect((await visibilityFor(own, [e])).get(e.id)).toBe(false);
+    expect((await visibilityFor(documentReader, [e])).get(e.id)).toBe(false);
   });
 });
 

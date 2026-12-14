@@ -83,6 +83,8 @@ let receiptsService: ReceiptsService;
 let deptA = '';
 let deptB = '';
 let vatCode = '';
+let stockWarehouseId = '';
+let stockLocationId = '';
 
 const U = { req: '', proc: '', acct: '', fin: '', mgmt: '', founder: '', wh: '' };
 const roles: Partial<Record<RoleKey, string[]>> = {};
@@ -202,6 +204,22 @@ beforeAll(async () => {
   resetRoles();
   deptA = (await createDepartment(appPool, scopeA)).departmentId;
   deptB = (await createDepartment(appPool, scopeB)).departmentId;
+  stockWarehouseId = (
+    await exec<{ id: string }>(
+      scopeA,
+      sql`INSERT INTO app.warehouses (tenant_id, organization_id, code, name, is_default)
+          VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, 'PO-TEST', 'PO test warehouse', false)
+          RETURNING id`,
+    )
+  ).rows[0]!.id;
+  stockLocationId = (
+    await exec<{ id: string }>(
+      scopeA,
+      sql`INSERT INTO app.warehouse_locations (tenant_id, organization_id, warehouse_id, code, name, kind)
+          VALUES (${scopeA.tenantId}, ${scopeA.organizationId}, ${stockWarehouseId}, 'PO-TEST-MAIN',
+                  'PO test main', 'storage') RETURNING id`,
+    )
+  ).rows[0]!.id;
 
   const { rows } = await exec(
     scopeA,
@@ -444,6 +462,7 @@ async function receive(
   quantity: string,
   draft = false,
   serialNos?: readonly string[],
+  destination?: { warehouseId: string; locationId: string },
 ) {
   as(U.wh, 'warehouse');
   try {
@@ -452,10 +471,12 @@ async function receive(
         purchaseOrderId: po.id,
         kind: 'goods',
         receivedAt: '2026-11-09',
+        ...(destination === undefined ? {} : { warehouseId: destination.warehouseId }),
         lines: [
           {
             poLineId: po.lineId,
             quantity,
+            ...(destination === undefined ? {} : { locationId: destination.locationId }),
             // Only the serial-tracking callers pass serials; every other caller posts the line as before.
             ...(serialNos === undefined
               ? {}
@@ -1272,7 +1293,10 @@ describe('item links (S25)', () => {
     expect(snapshotLines(v2.snapshot)[0]!.itemId).toBe(items.LAP);
 
     // The linked LAP item tracks serials, so the real receipt caller needs one serial for its one unit.
-    await receive(po, '1', false, [`SN-I6-${randomUUID()}`]);
+    await receive(po, '1', false, [`SN-I6-${randomUUID()}`], {
+      warehouseId: stockWarehouseId,
+      locationId: stockLocationId,
+    });
     const refused = await httpErrorOf(
       service.amend(
         po.id,
