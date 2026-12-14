@@ -81,4 +81,36 @@ describe('buildAdjustmentPostingEvent', () => {
       }),
     ).toBeNull();
   });
+
+  it('billed_expensed gives the pair, the second on the expense account', () => {
+    const event = buildAdjustmentPostingEvent({
+      adjustmentId: ADJ_ID,
+      number: 'ADJ-2082/83-00003',
+      occurredOn: '2026-12-14',
+      lines: [
+        {
+          reasonCode: 'opening_balance',
+          quantityDelta: '2',
+          openingCase: 'billed_expensed',
+          valueNpr: '400.00',
+          categoryId: CAT_X,
+          expenseAccountId: EXP_E,
+        },
+      ],
+    });
+    expect(event?.components).toEqual([
+      {
+        key: 'opening_expense_credit',
+        amount: '400.00',
+        amountNpr: '400.00',
+        link: { ownerType: 'expense_account', ownerId: EXP_E },
+      },
+      {
+        key: 'opening_from_expense',
+        amount: '400.00',
+        amountNpr: '400.00',
+        link: { ownerType: 'catalog_category', ownerId: CAT_X },
+      },
+    ]);
+  });
 });
