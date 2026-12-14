@@ -1,4 +1,7 @@
 // Finance schema file, filled by F17 (P7). Created empty by F00 so no later unit edits packages/db/src/index.ts.
+// Not modelled here: the guard triggers (cash_accounts_guard, bank_entries_guard, cheques_guard), the tenant rule and
+// REVOKE DELETE (0585_bank_and_cash.sql). journal_lines_cash_account_fk, payments_deposit_cash_account_fk and the two
+// payouts keys to these tables live in SQL only (0586), so payments.ts and payouts.ts do not import this file.
 import { sql } from 'drizzle-orm';
 import {
   bigint,
