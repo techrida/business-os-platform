@@ -222,4 +222,9 @@ export const APPROVAL_FACTS: Readonly<Record<string, readonly ApprovalFact[]>> =
       ],
     },
   ],
+  leave_request: [
+    { key: 'lineManagerUserId', label: 'Line manager', kind: 'user' },
+    { key: 'days', label: 'Days of leave', kind: 'number' },
+    { key: 'paid', label: 'Paid leave', kind: 'boolean' },
+  ],
 };
