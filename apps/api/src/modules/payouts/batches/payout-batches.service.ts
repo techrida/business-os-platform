@@ -38,7 +38,7 @@ import type { Principal } from '../../../platform/authz/principal';
 import { RoleCache } from '../../../platform/authz/role-cache';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../../platform/db/idempotency';
-import { READ_ONLY, withTx, type Actor, type TxScope } from '../../../platform/db/tx';
+import { READ_ONLY, systemActor, withTx, type Actor, type TxScope } from '../../../platform/db/tx';
 import { DocumentsService } from '../../../platform/documents/documents.service';
 import { NotifyService } from '../../../platform/notify/notify.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
@@ -49,7 +49,8 @@ import { PayoutReadService } from '../payout-read.service';
 import { redactPayout } from '../payout-redaction';
 import { PayoutsCaller } from '../payouts.caller';
 import { PayoutsService } from '../payouts.service';
-import { PAYOUT_BATCH_EXPORT_JOB } from './payout-batch-owner.policy';
+import { buildBankFile } from './bank-file';
+import { PAYOUT_BATCH_EXPORT_JOB, PAYOUT_BATCH_OWNER_TYPE } from './payout-batch-owner.policy';
 
 export { PAYOUT_BATCH_EXPORT_JOB };
 
@@ -321,15 +322,151 @@ export class PayoutBatchesService {
     return { id: batch.id, number: issued.number };
   }
 
-  export(
+  async export(
     id: string,
     body: ExportPayoutBatchBody,
     idempotencyKey: string,
   ): Promise<PayoutBatchDetailDto> {
-    void id;
-    void body;
-    void idempotencyKey;
-    throw new Error('not built');
+    const { scope, actor, principal } = this.caller.current();
+    const exporter = userOf(actor);
+
+    const prep = await withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const [row] = await tx
+          .select()
+          .from(payoutBatches)
+          .where(scoped(scope).where(payoutBatches, eq(payoutBatches.id, id)));
+        if (row === undefined) throw notFound();
+        assertSalaryAccess(principal, row);
+        if (row.status !== 'draft' && row.status !== 'exported') {
+          throw invalidTransition(row.status, 'exported');
+        }
+        if (row.version !== body.expectedVersion) {
+          return { stale: true as const };
+        }
+        const rows = fileOrder(await this.batchPayouts(tx, scope, id, false));
+        const missing = rows.filter((r) => r.payeeBankLast4 === null).map((r) => r.id);
+        if (missing.length > 0) {
+          throw new PayoutBatchError(
+            'BATCH_PAYEE_BANK_MISSING',
+            'Some payees have no bank account',
+            { payoutIds: missing.join(',') },
+          );
+        }
+        const dtos = await this.payoutRead.toDto(tx, scope, rows);
+        if (dtos.some((d) => redactPayout(principal, d, []) === null)) {
+          throw new ForbiddenException({
+            code: 'forbidden',
+            message: 'Your roles do not include payments made',
+          });
+        }
+        const formatSetting = await readSetting(
+          tx,
+          scope,
+          'payables.bank_file_format_confirmed',
+        );
+        const formatConfirmed = formatSetting.value === true;
+        const file = buildBankFile({
+          batchNumber: row.number,
+          exportCount: row.exportCount + 1,
+          formatConfirmed,
+          lines: dtos.map((d) => ({
+            payoutId: d.id,
+            payeeName: d.payeeName ?? '',
+            payeeBankLast4: d.payeeBankLast4 as string,
+            amount: d.amount,
+            currency: d.currency,
+            paidOn: d.paidOn,
+            reference: d.paymentRequestNumber,
+          })),
+        });
+        return {
+          stale: false as const,
+          file,
+          total: sumAmounts(rows),
+          formatConfirmed,
+        };
+      },
+      READ_ONLY,
+    );
+
+    if (prep.stale) {
+      const done = await withTx(this.db, scope, actor, (tx) =>
+        withIdempotency<PayoutBatchDetailDto>(
+          tx,
+          { command: 'payables.payout_batch.export', key: idempotencyKey, body: { id, ...body } },
+          () => {
+            throw staleVersion();
+          },
+        ),
+      );
+      return done.response;
+    }
+
+    const sysActor = systemActor(PAYOUT_BATCH_EXPORT_JOB, actor.correlationId);
+    const created = await withTx(this.db, scope, sysActor, async (tx) => {
+      const locked = await this.lockBatch(tx, scope, id);
+      if (locked.version !== body.expectedVersion) throw staleVersion();
+      if (locked.status !== 'draft' && locked.status !== 'exported') {
+        throw invalidTransition(locked.status, 'exported');
+      }
+      return this.documents.createGenerated(
+        tx,
+        { ownerType: PAYOUT_BATCH_OWNER_TYPE, ownerId: id },
+        prep.file,
+      );
+    });
+
+    await this.documents.receiveGenerated(created, prep.file, { scope, actor: sysActor });
+
+    return withTx(this.db, scope, actor, async (tx) => {
+      const done = await withIdempotency(
+        tx,
+        { command: 'payables.payout_batch.export', key: idempotencyKey, body: { id, ...body } },
+        async () => {
+          const locked = await this.lockBatch(tx, scope, id);
+          if (locked.version !== body.expectedVersion) throw staleVersion();
+          if (locked.status !== 'draft' && locked.status !== 'exported') {
+            throw invalidTransition(locked.status, 'exported');
+          }
+          const now = this.clock();
+          const nextExportCount = locked.exportCount + 1;
+          const updated = await updateVersioned(tx, payoutBatches, id, body.expectedVersion, {
+            status: 'exported',
+            exportDocumentId: created.documentId,
+            exportedAt: now,
+            exportedBy: exporter,
+            exportCount: nextExportCount,
+            totalAmount: prep.total,
+            updatedAt: now,
+          });
+          await this.audit.record(tx, {
+            action: 'payables.payout_batch.exported',
+            entityType: PAYOUT_BATCH_AUDIT_ENTITY,
+            entityId: id,
+            before: { status: locked.status, exportCount: locked.exportCount },
+            after: {
+              status: 'exported',
+              exportCount: nextExportCount,
+              exportDocumentId: created.documentId,
+              totalAmount: prep.total,
+            },
+            meta: { formatConfirmed: prep.formatConfirmed },
+          });
+          await this.notify.notifyRole(tx, 'finance', {
+            title: 'A payment batch is waiting for confirmation',
+            body: `${updated.number}: ${updated.currency} ${prep.total}`,
+            link: `/payables/batches/${id}`,
+            dedupeKey: `payout_batch:${id}:exported:${nextExportCount}`,
+          });
+          return { status: 200, response: await this.detailOf(tx, scope, principal, updated) };
+        },
+      );
+      return done.response;
+    });
   }
 
   confirm(
