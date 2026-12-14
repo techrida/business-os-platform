@@ -1298,6 +1298,13 @@
       "breakpoints": true
     },
     {
+      "idx": 585,
+      "version": "7",
+      "when": 1783000001585,
+      "tag": "0585_bank_and_cash",
+      "breakpoints": true
+    },
+    {
       "idx": 700,
       "version": "7",
       "when": 1783000001700,
