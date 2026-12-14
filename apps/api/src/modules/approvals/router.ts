@@ -11,7 +11,7 @@ import {
   type StepSpec,
   type WorkflowSpec,
 } from '@bos/contracts';
-import { formatMoney, type NumberSystems } from '@bos/locale';
+import { DEFAULT_NUMBER_SYSTEMS, formatMoney, type NumberSystems } from '@bos/locale';
 import Decimal from 'decimal.js';
 
 import { evaluate } from './conditions';
@@ -54,17 +54,24 @@ export interface PlacedStep {
  * was added, which is what the approver and the audit trail need.
  * Same spec and facts, same order: the service reads a stored step's spec id back from it.
  */
-export function placeSteps(spec: WorkflowSpec, facts: Record<string, unknown>): PlacedStep[] {
+export function placeSteps(
+  spec: WorkflowSpec,
+  facts: Record<string, unknown>,
+  numberSystems: NumberSystems = DEFAULT_NUMBER_SYSTEMS,
+): PlacedStep[] {
   const placed: PlacedStep[] = spec.steps.map((s) => ({
     spec: s,
-    reason: fillReason(s.reason, facts),
+    reason: fillReason(s.reason, facts, numberSystems),
   }));
   // For each anchor X, the id of the last step inserted after it (initially X itself).
   const tailAfter = new Map<string, string>();
 
   for (const rule of spec.rules) {
     if (!evaluate(rule.when, facts)) continue;
-    const entry: PlacedStep = { spec: rule.add, reason: fillReason(rule.reason, facts) };
+    const entry: PlacedStep = {
+      spec: rule.add,
+      reason: fillReason(rule.reason, facts, numberSystems),
+    };
     if (rule.position === 'end') {
       placed.push(entry);
       continue;
@@ -100,8 +107,9 @@ export function route(
   dir: ApproverDirectory,
   sodUserIds: readonly string[],
   decisions: readonly StepDecision[] = [],
+  numberSystems: NumberSystems = DEFAULT_NUMBER_SYSTEMS,
 ): RoutePlan {
-  const placed = placeSteps(spec, facts);
+  const placed = placeSteps(spec, facts, numberSystems);
   const sod = new Set(sodUserIds);
   const decided = new Set(decisions.map((d) => d.seq));
   const steps: RoutePlan['steps'] = [];
@@ -259,7 +267,11 @@ const REASON_NUMBER_SYSTEMS: NumberSystems = {
  *   is plain, so nothing is escaped.
  * - `{marginPct}` and `{marginKnown}` stay literal (HIDDEN_REASON_FACTS, R-81).
  */
-function fillReason(template: string, facts: Record<string, unknown>): string {
+function fillReason(
+  template: string,
+  facts: Record<string, unknown>,
+  numberSystems: NumberSystems,
+): string {
   return template.replace(
     PLACEHOLDER,
     (
