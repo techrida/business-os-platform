@@ -21,7 +21,7 @@ export function AssetForm({
   } as ActionState);
   const errors = state.status === 'invalid' ? state.errors : {};
   return (
-    <form action={action}>
+    <form action={action} noValidate>
       <Field label="Name" error={errors.name}>
         {(c) => <input {...c} name="name" required maxLength={200} defaultValue={prefill?.name} />}
       </Field>

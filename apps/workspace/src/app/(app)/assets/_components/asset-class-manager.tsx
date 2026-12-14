@@ -15,7 +15,7 @@ import type { ActionState } from '../_lib/model';
 function AddForm() {
   const [s, act, p] = useActionState(createAssetClassAction, { status: 'idle' } as ActionState);
   return (
-    <form action={act}>
+    <form action={act} noValidate>
       <h2>Add asset class</h2>
       <Field label="Name">{(c) => <input {...c} name="name" required />}</Field>
       <Field label="Method">
@@ -110,7 +110,7 @@ function ClassActions({ row: c }: { row: AssetClassDto }) {
   return (
     <details>
       <summary>Actions</summary>
-      <form action={update}>
+      <form action={update} noValidate>
         <input type="hidden" name="id" value={c.id} />
         <input type="hidden" name="expectedVersion" value={c.version} />
         <label>
@@ -141,7 +141,7 @@ function ClassActions({ row: c }: { row: AssetClassDto }) {
           Save
         </Button>
       </form>
-      <form action={retire}>
+      <form action={retire} noValidate>
         <input type="hidden" name="id" value={c.id} />
         <input type="hidden" name="expectedVersion" value={c.version} />
         {retireState.status === 'error' ? <p role="alert">{retireState.message}</p> : null}

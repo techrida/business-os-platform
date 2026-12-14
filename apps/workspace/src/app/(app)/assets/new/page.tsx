@@ -51,7 +51,7 @@ export default async function NewAssetPage({
           </LinkButton>
         }
       />
-      <form method="get" action="/assets/new">
+      <form method="get" action="/assets/new" noValidate>
         <label>
           Find a received serial number or a bill{' '}
           <input name="q" minLength={2} defaultValue={text} />

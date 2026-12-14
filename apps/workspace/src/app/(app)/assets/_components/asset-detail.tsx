@@ -141,7 +141,7 @@ export function AssetDetail({
         <>
           <details>
             <summary>Put into use</summary>
-            <form action={activate}>
+            <form action={activate} noValidate>
               <input type="hidden" name="id" value={asset.id} />
               <input type="hidden" name="expectedVersion" value={asset.version} />
               <Field label="In use since">
@@ -157,7 +157,7 @@ export function AssetDetail({
           </details>
           <details>
             <summary>Edit asset</summary>
-            <form action={edit}>
+            <form action={edit} noValidate>
               <input type="hidden" name="id" value={asset.id} />
               <input type="hidden" name="expectedVersion" value={asset.version} />
               <label>
@@ -205,7 +205,7 @@ export function AssetDetail({
       {canWrite && asset.status !== 'disposed' ? (
         <details>
           <summary>Assign</summary>
-          <form action={assign}>
+          <form action={assign} noValidate>
             <input type="hidden" name="id" value={asset.id} />
             <input type="hidden" name="expectedVersion" value={asset.version} />
             <fieldset>
