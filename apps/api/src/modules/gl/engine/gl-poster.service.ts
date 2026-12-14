@@ -15,6 +15,7 @@ import {
   journals,
   postingEvents,
   postingExceptions,
+  postingRuns,
   scoped,
 } from '@bos/db';
 import { Injectable } from '@nestjs/common';
@@ -153,6 +154,19 @@ export class GlPosterService {
     postingEventId: string,
   ): Promise<'posted' | 'exception' | 'skipped'> {
     await lockBooks(tx, scope, 'share');
+    const [runningRun] = await tx
+      .select({ id: postingRuns.id })
+      .from(postingRuns)
+      .where(
+        and(
+          eq(postingRuns.tenantId, scope.tenantId),
+          eq(postingRuns.organizationId, scope.organizationId),
+          eq(postingRuns.status, 'running'),
+        ),
+      )
+      .limit(1);
+    if (runningRun !== undefined) return 'skipped';
+
     const books = await readBooks(tx, scope);
     if (books.state === 'setup' || books.generation === 0) return 'skipped';
 
