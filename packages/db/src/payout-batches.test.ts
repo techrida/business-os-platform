@@ -394,3 +394,95 @@ describe('payment batch guard and privileges', () => {
     ).rejects.toMatchObject({ code: '42501' });
   });
 });
+
+describe('batch link on payouts and tenant isolation', () => {
+  it('D10 a recorded payout can join and leave a batch', async () => {
+    const scope = await newScope();
+    const batchId = await insertBatch(scope);
+    const payoutId = await insertPayout(scope);
+    await expect(
+      run(
+        scope,
+        'UPDATE app.payouts SET batch_id = $2, version = version + 1, updated_at = now() WHERE id = $1 RETURNING id',
+        [payoutId, batchId],
+      ),
+    ).resolves.toEqual({ id: payoutId });
+    await expect(
+      run(
+        scope,
+        'UPDATE app.payouts SET batch_id = NULL, version = version + 1, updated_at = now() WHERE id = $1 RETURNING id',
+        [payoutId],
+      ),
+    ).resolves.toEqual({ id: payoutId });
+  });
+
+  it('D11 a confirmed payout keeps its batch', async () => {
+    const scope = await newScope();
+    const batchId = await insertBatch(scope);
+    const payoutId = await insertPayout(scope);
+    await run(
+      scope,
+      `UPDATE app.payouts
+          SET batch_id = $2, status = 'confirmed', confirmed_by = $3, confirmed_at = now(),
+              number = 'PV-2082/83-00001', seq = 1, fiscal_year = '2082/83', fx_rate = 1,
+              amount_npr = amount, version = version + 1, updated_at = now()
+        WHERE id = $1 RETURNING id`,
+      [payoutId, batchId, scope.confirmer],
+    );
+    await expect(
+      run(
+        scope,
+        'UPDATE app.payouts SET batch_id = NULL, version = version + 1 WHERE id = $1 RETURNING id',
+        [payoutId],
+      ),
+    ).rejects.toMatchObject(CHECK('payouts_frozen_check'));
+  });
+
+  it("D12 a payout cannot point at another entity's batch", async () => {
+    const scope = await newScope();
+    const otherOrgId = randomUUID();
+    const otherScope = { ...scope, organizationId: otherOrgId };
+    await run(
+      otherScope,
+      `INSERT INTO app.organizations (id, tenant_id, organization_id, code, name, legal_name, is_default)
+       VALUES ($1, $2, $1, $3, 'Other Entity', 'Other Entity', false) RETURNING id`,
+      [otherOrgId, scope.tenantId, `O${otherOrgId.slice(0, 8)}`],
+    );
+    const { id: otherBank } = await createCompanyBankAccount(app, {
+      tenantId: scope.tenantId,
+      organizationId: otherOrgId,
+    });
+    const { id: otherBatchId } = await run(
+      otherScope,
+      `INSERT INTO app.payout_batches
+         (tenant_id, organization_id, number, seq, fiscal_year, from_bank_account_id, currency, status,
+          contains_salary, total_amount, created_by)
+       VALUES ($1, $2, 'PB-2082/83-90001', 90001, '2082/83', $3, 'NPR', 'draft', false, 400.00, $4)
+       RETURNING id`,
+      [scope.tenantId, otherOrgId, otherBank, scope.recorder],
+    );
+    const payoutId = await insertPayout(scope);
+    await expect(
+      run(scope, 'UPDATE app.payouts SET batch_id = $2 WHERE id = $1 RETURNING id', [
+        payoutId,
+        otherBatchId,
+      ]),
+    ).rejects.toMatchObject(FK('payouts_batch_fk'));
+  });
+
+  it('D13 payout_batches is tenant-isolated and audited', async () => {
+    const named = (table: string) => BATCH_TABLES.some((t) => table === `app.${t}` || table === t);
+    const rls = (await checkRls(owner)).filter((v) => named(v.table));
+    expect(rls, describeRlsViolations(rls)).toEqual([]);
+    const tenancy = await checkTenancy(owner);
+    expect(tenancy, describeViolations(tenancy)).toEqual([]);
+    await expect(checkAudit(owner)).resolves.toEqual([]);
+    const { rows } = await owner.query<{ tablename: string }>(
+      `SELECT tablename FROM pg_policies
+        WHERE schemaname = 'app' AND policyname = 'tenant_isolation' AND tablename = ANY($1::text[])
+        ORDER BY tablename`,
+      [[...BATCH_TABLES]],
+    );
+    expect(rows.map((r) => r.tablename)).toEqual([...BATCH_TABLES]);
+  });
+});
