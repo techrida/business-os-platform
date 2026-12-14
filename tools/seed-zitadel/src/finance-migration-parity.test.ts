@@ -12,6 +12,8 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import {
+  ASSET_DEPRECIATION_RUN_WORKFLOW_SPEC,
+  ASSET_DISPOSAL_WORKFLOW_SPEC,
   GL_CONFIG_CHANGE_WORKFLOW_SPEC,
   GL_PERIOD_REOPEN_WORKFLOW_SPEC,
   GL_RULE_SET_WORKFLOW_SPEC,
@@ -120,6 +122,35 @@ describe('migration 0541 against the seed', () => {
         key: 'gl_period_reopen',
         name: 'Period reopen',
         spec: GL_PERIOD_REOPEN_WORKFLOW_SPEC,
+      },
+    ]);
+    for (const { key, spec } of workflows) {
+      expect(WorkflowSpecSchema.parse(spec)).toStrictEqual(spec);
+      expect(WorkflowSpecSchema.parse(spec).documentType).toBe(key);
+    }
+  });
+});
+
+const SQL_0626 = readFileSync(
+  new URL('../../../packages/db/migrations/0626_asset_workflows.sql', import.meta.url),
+  'utf8',
+);
+
+describe('migration 0626 against the seed', () => {
+  it('seeds the same asset workflow specs, keys and names as the seed', () => {
+    const workflows = sqlWorkflows(SQL_0626);
+    expect(workflows).toEqual([
+      {
+        ord: 1,
+        key: 'asset_depreciation_run',
+        name: 'Depreciation run',
+        spec: ASSET_DEPRECIATION_RUN_WORKFLOW_SPEC,
+      },
+      {
+        ord: 2,
+        key: 'asset_disposal',
+        name: 'Asset disposal',
+        spec: ASSET_DISPOSAL_WORKFLOW_SPEC,
       },
     ]);
     for (const { key, spec } of workflows) {
