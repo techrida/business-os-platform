@@ -26,10 +26,11 @@ import {
 import { and, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../platform/audit/audit.service';
 import type { Principal } from '../../platform/authz/principal';
+import { dbBusyKindOf } from '../../platform/db/busy';
 import type { Db } from '../../platform/db/db.module';
 import { systemActor, withTx } from '../../platform/db/tx';
 import { buildLink, renderEmail } from '../../platform/notify/templates';
@@ -309,6 +310,84 @@ const countActions = async (requestId: string, action: string) =>
   (await db.select().from(approvalActions).where(eq(approvalActions.requestId, requestId))).filter(
     (a) => a.action === action,
   ).length;
+
+describe('act retries a decision that loses a deadlock (X-C02)', () => {
+  const deadlockOnce = vi.fn(async () => undefined);
+  const afterDecided = vi.fn(async () => undefined);
+  const deadlock = () => Object.assign(new Error('deadlock detected'), { code: '40P01' });
+
+  beforeAll(async () => {
+    me = U.founder;
+    await admin.createWorkflow({
+      key: 'xc02_deadlock',
+      name: 'X-C02 deadlock',
+      spec: { documentType: 'xc02_deadlock', steps: [seedSpec.steps[0]!] },
+    });
+    await publishSeconded('xc02_deadlock', 1);
+    service.registerSubject({ documentType: 'xc02_deadlock', onDecided: deadlockOnce, afterDecided });
+  });
+
+  afterEach(() => deadlockOnce.mockReset());
+
+  it('a decision that loses one deadlock is retried and commits once', async () => {
+    deadlockOnce.mockRejectedValueOnce(deadlock()).mockResolvedValue(undefined);
+    const { requestId } = await submit({ documentType: 'xc02_deadlock' });
+
+    const result = await act(U.acc, requestId, { action: 'approve', expectedVersion: 1 });
+
+    expect(result.status).toBe('approved');
+    expect(deadlockOnce).toHaveBeenCalledTimes(2);
+    expect(afterDecided).toHaveBeenCalledTimes(1);
+    const actions = await db
+      .select()
+      .from(approvalActions)
+      .where(eq(approvalActions.requestId, requestId));
+    expect(actions).toHaveLength(1);
+    expect(actions[0]?.action).toBe('approve');
+    const [request] = await db
+      .select({ status: approvalRequests.status, version: approvalRequests.version })
+      .from(approvalRequests)
+      .where(eq(approvalRequests.id, requestId));
+    expect(request).toMatchObject({ status: 'approved', version: 2 });
+  });
+
+  it('does not retry another database error', async () => {
+    deadlockOnce.mockRejectedValueOnce(Object.assign(new Error('lock timeout'), { code: '55P03' }));
+    const { requestId } = await submit({ documentType: 'xc02_deadlock' });
+
+    await expect(act(U.acc, requestId, { action: 'approve', expectedVersion: 1 })).rejects.toThrow(
+      'lock timeout',
+    );
+
+    expect(deadlockOnce).toHaveBeenCalledTimes(1);
+    const [request] = await db
+      .select({ status: approvalRequests.status, version: approvalRequests.version })
+      .from(approvalRequests)
+      .where(eq(approvalRequests.id, requestId));
+    expect(request).toMatchObject({ status: 'pending', version: 1 });
+  });
+
+  it('gives up after three deadlocks and leaves the request pending', async () => {
+    deadlockOnce.mockRejectedValue(deadlock());
+    const { requestId } = await submit({ documentType: 'xc02_deadlock' });
+    let caught: unknown;
+    try {
+      await act(U.acc, requestId, { action: 'approve', expectedVersion: 1 });
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(dbBusyKindOf(caught)).toBe('deadlock');
+    expect(deadlockOnce).toHaveBeenCalledTimes(3); // ACT_TX_TRIES
+    expect(afterDecided).not.toHaveBeenCalled();
+    const [request] = await db
+      .select({ status: approvalRequests.status, version: approvalRequests.version })
+      .from(approvalRequests)
+      .where(eq(approvalRequests.id, requestId));
+    expect(request).toMatchObject({ status: 'pending', version: 1 });
+    expect(await countActions(requestId, 'approve')).toBe(0);
+  });
+});
 
 describe('assignment people lookup', () => {
   it('paginates only active staff in the caller tenant/entity and accepts the selected assignments', async () => {
