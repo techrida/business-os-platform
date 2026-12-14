@@ -1,12 +1,15 @@
 // Unit tests of the payment request rules (P4 unit A2): the workflow spec routes (AD4, AD5, AD8) through the real
 // router, the facts, the SoD set (check 4), the line checks and the status moves.
-import { PAYMENT_REQUEST_STATUSES, WorkflowSpecSchema } from '@bos/contracts';
+import { randomUUID } from 'node:crypto';
+
+import { MAX_ROWS, PAYMENT_REQUEST_STATUSES, WorkflowSpecSchema } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { buildDirectory, route, type DirectoryData } from '../../approvals/router';
 import {
   CLAIMING_REQUEST_STATUSES,
   ListPaymentRequestsQuerySchema,
+  PaymentRequestItemsQuerySchema,
   PAYMENT_REQUEST_WORKFLOW_SPEC,
   allPoMatchedOf,
   amountNprOf,
@@ -173,5 +176,28 @@ describe('ListPaymentRequestsQuerySchema', () => {
     );
     expect(ListPaymentRequestsQuerySchema.safeParse({ limit: '101' }).success).toBe(false);
     expect(ListPaymentRequestsQuerySchema.safeParse({ vendorId: 'x' }).success).toBe(false);
+  });
+});
+
+describe('PaymentRequestItemsQuerySchema', () => {
+  it('R7 takes up to 100 repeated bill ids, removes duplicates and empty entries', () => {
+    const billId = randomUUID();
+    expect(PaymentRequestItemsQuerySchema.parse({ billId })).toEqual({ billId: [billId] });
+    expect(PaymentRequestItemsQuerySchema.parse({ billId: [billId, billId, ''] })).toEqual({
+      billId: [billId],
+    });
+    expect(PaymentRequestItemsQuerySchema.parse({})).toEqual({ billId: undefined });
+    expect(
+      PaymentRequestItemsQuerySchema.safeParse({
+        billId: Array.from({ length: MAX_ROWS }, () => randomUUID()),
+      }).success,
+    ).toBe(true);
+    expect(
+      PaymentRequestItemsQuerySchema.safeParse({
+        billId: Array.from({ length: MAX_ROWS + 1 }, () => randomUUID()),
+      }).success,
+    ).toBe(false);
+    expect(PaymentRequestItemsQuerySchema.safeParse({ billId: 'x' }).success).toBe(false);
+    expect(PaymentRequestItemsQuerySchema.safeParse({ other: billId }).success).toBe(false);
   });
 });

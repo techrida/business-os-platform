@@ -1,0 +1,70 @@
+import {
+  EXPENSE_CLAIM_STATUSES,
+  EXPENSE_HANDOFF_STATUSES,
+  type ExpenseClaimStatus,
+  type ExpenseHandoffStatus,
+} from '@bos/contracts';
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+
+import { ExpenseDesk, type ExpenseDeskView } from '@/components/people/expenses/expense-desk';
+import { PeopleHubLayout } from '@/components/people/people-hub-layout';
+import { listExpenseClaims, listExpenseHandoffs } from '@/lib/api-expenses';
+import { requireStaffSession } from '@/lib/bff';
+import { grantScope } from '@/lib/grants';
+import { loadPeopleViewer } from '@/lib/people-viewer.server';
+
+import { section } from '../../settings/section';
+import { SectionError } from '../../settings/ui';
+
+export const metadata: Metadata = { title: 'All expenses · Business OS' };
+
+export default async function AllExpensesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string; status?: string }>;
+}): Promise<React.JSX.Element> {
+  const [query, session] = await Promise.all([searchParams, requireStaffSession('/expenses/all')]);
+  const viewer = await loadPeopleViewer(session);
+  if (grantScope(viewer.grants, 'expense.read') !== 'all') notFound();
+
+  const view: ExpenseDeskView = query.view === 'handoffs' ? 'handoffs' : 'claims';
+  const allowedStatuses = new Set<string>(
+    view === 'claims' ? EXPENSE_CLAIM_STATUSES : EXPENSE_HANDOFF_STATUSES,
+  );
+  const status = query.status && allowedStatuses.has(query.status) ? query.status : null;
+
+  const content =
+    view === 'claims'
+      ? await section('view all expense claims', () =>
+          listExpenseClaims(session, {
+            view: 'all',
+            status: status ? [status as ExpenseClaimStatus] : undefined,
+            limit: 200,
+          }),
+        ).then((result) =>
+          result.ok ? (
+            <ExpenseDesk view={view} status={status} claims={result.data.items} handoffs={null} />
+          ) : (
+            <SectionError message={result.message} />
+          ),
+        )
+      : await section('view expense payment handoffs', () =>
+          listExpenseHandoffs(session, {
+            status: status ? [status as ExpenseHandoffStatus] : undefined,
+            limit: 200,
+          }),
+        ).then((result) =>
+          result.ok ? (
+            <ExpenseDesk view={view} status={status} claims={null} handoffs={result.data.items} />
+          ) : (
+            <SectionError message={result.message} />
+          ),
+        );
+
+  return (
+    <PeopleHubLayout hub="expenses" title="Expenses" activeHref="/expenses/all" viewer={viewer}>
+      {content}
+    </PeopleHubLayout>
+  );
+}

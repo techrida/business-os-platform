@@ -8,7 +8,7 @@
 // pending, the X2 freeze on the project's other moves lifts.
 // Lock order (X5): act() already holds the request row and the tenant audit lock when onDecided runs; the project row
 // is locked after them, the opposite of withProjectTx's order. A concurrent project write can therefore deadlock with
-// a decision; Postgres aborts one of them (40P01) and act() does not retry it: the approver retries.
+// a decision; Postgres aborts one of them (40P01); act retries the decision (ACT_TX_TRIES, X-C02).
 import type { ReferenceName } from '@bos/contracts';
 import { approvalActions, approvalRequests, projects, scoped } from '@bos/db';
 import { ConflictException } from '@nestjs/common';

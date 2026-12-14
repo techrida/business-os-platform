@@ -1200,10 +1200,45 @@
       "breakpoints": true
     },
     {
+      "idx": 425,
+      "version": "7",
+      "when": 1783000001425,
+      "tag": "0425_attendance_checkins",
+      "breakpoints": true
+    },
+    {
       "idx": 430,
       "version": "7",
       "when": 1783000001430,
       "tag": "0430_performance_templates_cycles",
+      "breakpoints": true
+    },
+    {
+      "idx": 435,
+      "version": "7",
+      "when": 1783000001435,
+      "tag": "0435_leave_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 436,
+      "version": "7",
+      "when": 1783000001436,
+      "tag": "0436_leave_request_workflow",
+      "breakpoints": true
+    },
+    {
+      "idx": 440,
+      "version": "7",
+      "when": 1783000001440,
+      "tag": "0440_expense_payment_handoffs",
+      "breakpoints": true
+    },
+    {
+      "idx": 441,
+      "version": "7",
+      "when": 1783000001441,
+      "tag": "0441_expense_claim_workflow",
       "breakpoints": true
     },
     {
@@ -1298,6 +1333,13 @@
       "breakpoints": true
     },
     {
+      "idx": 555,
+      "version": "7",
+      "when": 1783000001555,
+      "tag": "0555_payout_advance_lines",
+      "breakpoints": true
+    },
+    {
       "idx": 565,
       "version": "7",
       "when": 1783000001565,
@@ -1309,6 +1351,20 @@
       "version": "7",
       "when": 1783000001566,
       "tag": "0566_vendor_credit_note_link",
+      "breakpoints": true
+    },
+    {
+      "idx": 575,
+      "version": "7",
+      "when": 1783000001575,
+      "tag": "0575_posting_runs",
+      "breakpoints": true
+    },
+    {
+      "idx": 590,
+      "version": "7",
+      "when": 1783000001590,
+      "tag": "0590_fixed_assets",
       "breakpoints": true
     },
     {
@@ -1435,6 +1491,20 @@
       "version": "7",
       "when": 1783000001760,
       "tag": "0760_delivery_orders",
+      "breakpoints": true
+    },
+    {
+      "idx": 785,
+      "version": "7",
+      "when": 1783000001785,
+      "tag": "0785_receipt_stock_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 786,
+      "version": "7",
+      "when": 1783000001786,
+      "tag": "0786_receipt_line_batches",
       "breakpoints": true
     },
     {

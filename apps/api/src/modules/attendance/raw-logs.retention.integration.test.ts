@@ -10,6 +10,7 @@ import { Test } from '@nestjs/testing';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { CoreConfig } from '../../platform/config/config';
 import { DB } from '../../platform/db/db.module';
 import { systemActor, withTx } from '../../platform/db/tx';
 import { NotifyModule } from '../../platform/notify/notify.module';
@@ -123,7 +124,20 @@ describe('the raw punch retention handler', () => {
 
   it('T2 the handler registers itself in the worker-safe module', async () => {
     @Global()
-    @Module({ providers: [{ provide: DB, useValue: world.db }], exports: [DB] })
+    @Module({
+      providers: [
+        { provide: DB, useValue: world.db },
+        {
+          provide: CoreConfig,
+          useValue: {
+            FILES_ROOT: '/tmp/bos-attendance-worker-test',
+            VALKEY_URL: 'redis://127.0.0.1:1',
+            DOCUMENTS_SCAN_MODE: 'off',
+          },
+        },
+      ],
+      exports: [DB, CoreConfig],
+    })
     class TestPlatformModule {}
 
     @Module({ providers: [{ provide: NotifyService, useValue: {} }], exports: [NotifyService] })

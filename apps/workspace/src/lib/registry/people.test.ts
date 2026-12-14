@@ -11,7 +11,7 @@ import {
 } from './people';
 
 // Ids later People units have turned on; each unit appends its own (H10 hand-off).
-const P7_NAV = ['people.my-record', 'people.expenses'];
+const P7_NAV = ['people.my-record', 'people.expenses', 'people.employees'];
 const READY_TABS = [
   'people.my-record.work',
   'people.my-record.details',
@@ -23,6 +23,7 @@ const READY_SETTINGS = [
   'people.leave-types',
   'people.expense-setup',
   'people.attendance-setup',
+  'people.positions',
 ];
 
 describe('People menu registry (P7, H01)', () => {
@@ -59,7 +60,9 @@ describe('People menu registry (P7, H01)', () => {
       expect([id, PEOPLE_SETTINGS.find((s) => s.id === id)?.ready]).toEqual([id, true]);
     }
     expect(PEOPLE_QUICK_ACTIONS.map((a) => a.key)).toEqual(['people.new-expense']);
-    expect(PEOPLE_INBOX_TYPES).toEqual([]);
+    expect(PEOPLE_INBOX_TYPES).toEqual([
+      { documentType: 'expense_claim', label: 'Expense claim', chip: 'Expenses' },
+    ]);
   });
 
   it('uses only the work and people groups and the people settings group', () => {
