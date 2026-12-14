@@ -224,17 +224,15 @@ const recording = () => {
   const port = {
     events: [] as PostingEventV2[],
     failNext: undefined as Error | undefined,
-    post: vi.fn(
-      async (_tx: DbTransaction, _scope: TxScope, _actor: Actor, event: PostingEventV2) => {
-        if (port.failNext) {
-          const error = port.failNext;
-          port.failNext = undefined;
-          throw error;
-        }
-        port.events.push(event);
-        return { created: true, accountingDate: event.accountingDate };
-      },
-    ),
+    post: vi.fn((_tx: DbTransaction, _scope: TxScope, _actor: Actor, event: PostingEventV2) => {
+      if (port.failNext) {
+        const error = port.failNext;
+        port.failNext = undefined;
+        throw error;
+      }
+      port.events.push(event);
+      return Promise.resolve({ created: true, accountingDate: event.accountingDate });
+    }),
   };
   return port;
 };
@@ -302,12 +300,12 @@ describe('delivery dispatch against the real database', () => {
     const posting = recording();
     const service = new DeliveryDispatchService(
       db,
-      caller as never,
+      caller,
       ledger,
       realGate,
       new AuditService(db),
       new EventsService(),
-      posting as never,
+      posting,
     );
     await expect(
       service.dispatch(
@@ -344,12 +342,12 @@ describe('delivery dispatch against the real database', () => {
     await release(manualSalesOrderId);
     const manualService = new DeliveryDispatchService(
       db,
-      caller as never,
+      caller,
       ledger,
       realGate,
       new AuditService(db),
       new EventsService(),
-      recording() as never,
+      recording(),
     );
     const released = await manualService.dispatch(
       manual.created.id,
@@ -368,12 +366,12 @@ describe('delivery dispatch against the real database', () => {
     await schedule(noAdvanceSalesOrderId, false);
     const noAdvanceService = new DeliveryDispatchService(
       db,
-      caller as never,
+      caller,
       ledger,
       realGate,
       new AuditService(db),
       new EventsService(),
-      recording() as never,
+      recording(),
     );
     const dispatched = await noAdvanceService.dispatch(
       noAdvance.created.id,
@@ -392,12 +390,12 @@ describe('delivery dispatch against the real database', () => {
     await schedule(changedSalesOrderId, true);
     let holdReturned = false;
     const changingGate = {
-      assertReleasable: vi.fn(async () => {
+      assertReleasable: vi.fn(() => {
         if (holdReturned)
           throw new ConflictException({ code: 'delivery_hold', message: 'hold returned' });
       }),
       status: vi.fn(
-        async () =>
+        () =>
           (holdReturned
             ? {
                 held: true,
@@ -417,12 +415,12 @@ describe('delivery dispatch against the real database', () => {
     } as unknown as DeliveryGate;
     const blocked = new DeliveryDispatchService(
       db,
-      caller as never,
+      caller,
       ledger,
       changingGate,
       new AuditService(db),
       new EventsService(),
-      recording() as never,
+      recording(),
     );
     // Model the gate becoming blocked after reserve without mutating the immutable release row.
     expect(await changingGate.status(scopeA, changedSalesOrderId)).toMatchObject({ held: false });
@@ -447,9 +445,9 @@ describe('delivery dispatch against the real database', () => {
     for (const kind of ['advance_paid', 'credit_terms'] as const) {
       const { created, reserved } = await seedOrder([{ quantity: '1', itemId: cab }]);
       const gate = {
-        assertReleasable: vi.fn(async () => undefined),
+        assertReleasable: vi.fn(() => undefined),
         status: vi.fn(
-          async () =>
+          () =>
             ({
               held: false,
               kind,
@@ -461,12 +459,12 @@ describe('delivery dispatch against the real database', () => {
       } as unknown as DeliveryGate;
       const service = new DeliveryDispatchService(
         db,
-        caller as never,
+        caller,
         ledger,
         gate,
         new AuditService(db),
         new EventsService(),
-        recording() as never,
+        recording(),
       );
       const dispatched = await service.dispatch(
         created.id,
@@ -512,12 +510,12 @@ describe('delivery dispatch against the real database', () => {
     const posting = recording();
     const service = new DeliveryDispatchService(
       db,
-      caller as never,
+      caller,
       ledger,
       realGate,
       new AuditService(db),
       new EventsService(),
-      posting as never,
+      posting,
     );
     const key = randomUUID();
     const body = { dispatchedOn: today(), expectedVersion: reserved.version };
@@ -626,12 +624,12 @@ describe('delivery dispatch against the real database', () => {
     });
     const failedService = new DeliveryDispatchService(
       db,
-      caller as never,
+      caller,
       ledger,
       realGate,
       new AuditService(db),
       new EventsService(),
-      failedPosting as never,
+      failedPosting,
     );
     await expect(
       failedService.dispatch(
@@ -656,12 +654,12 @@ describe('delivery dispatch against the real database', () => {
     const futureDay = kathmanduDay(new Date(Date.now() + 48 * 60 * 60 * 1000));
     const futureService = new DeliveryDispatchService(
       db,
-      caller as never,
+      caller,
       ledger,
       realGate,
       new AuditService(db),
       new EventsService(),
-      recording() as never,
+      recording(),
     );
     await expect(
       futureService.dispatch(

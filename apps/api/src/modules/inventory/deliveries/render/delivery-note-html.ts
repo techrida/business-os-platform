@@ -74,7 +74,9 @@ export function renderDeliveryNoteHtml(
       </tr>`,
     )
     .join('');
-  const shipTo = view.shipToLines.map((line) => `<div class="addr">${escapeHtml(line)}</div>`).join('');
+  const shipTo = view.shipToLines
+    .map((line) => `<div class="addr">${escapeHtml(line)}</div>`)
+    .join('');
 
   return `<!doctype html>
 <html lang="en">

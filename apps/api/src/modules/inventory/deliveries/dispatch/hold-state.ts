@@ -19,7 +19,7 @@ export function holdStateFromGate(status: DeliveryGateStatus): DeliveryHoldState
 export function warrantyEnd(dispatchedOn: string, months: number | null): string | null {
   if (months === null || months <= 0) return null;
   const [year, month, day] = dispatchedOn.split('-').map(Number);
-  const total = (month! - 1) + months;
+  const total = month! - 1 + months;
   const targetYear = year! + Math.floor(total / 12);
   const targetMonth = (total % 12) + 1;
   const lastDay = new Date(Date.UTC(targetYear, targetMonth, 0)).getUTCDate();

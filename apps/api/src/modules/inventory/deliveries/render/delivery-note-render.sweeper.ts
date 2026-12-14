@@ -1,29 +1,12 @@
 // Delivery note worker. A shared document render handler sweeps dispatched orders per tenant, stores one clean PDF,
 // retries failures with the invoice and purchase-order policy, and ignores signed-note uploads by people.
 import { DEFAULT_DATE_FORMAT, DEFAULT_NUMBER_SYSTEMS, SETTINGS } from '@bos/contracts';
-import {
-  deliveryOrders,
-  documents,
-  organizations,
-  scoped,
-} from '@bos/db';
+import { deliveryOrders, documents, organizations, scoped } from '@bos/db';
 import { HttpException, Inject, Injectable, Logger } from '@nestjs/common';
-import {
-  and,
-  asc,
-  eq,
-  exists,
-  inArray,
-  isNull,
-  lt,
-  not,
-  notExists,
-  sql,
-} from 'drizzle-orm';
+import { and, asc, eq, exists, inArray, isNull, lt, not, notExists, sql } from 'drizzle-orm';
 
 import type { Db, DbTransaction } from '../../../../platform/db/db.module';
 import { READ_ONLY, systemActor, type Actor, type TxScope } from '../../../../platform/db/tx';
-import type { DocumentsService } from '../../../../platform/documents/documents.service';
 import { freezeEntityLogo } from '../../../invoices/render/frozen-logo';
 import {
   clearRenderFailure,
@@ -46,7 +29,10 @@ import type {
   RenderSettings,
 } from '../../../quotations/render/quotation-render.sweeper';
 import { ABANDONED_KIND } from '../../../quotations/render/quotation-render.sweeper';
-import { DELIVERY_NOTE_RENDER_JOB_PREFIX, DELIVERY_ORDER_OWNER_TYPE } from './delivery-order-owner.policy';
+import {
+  DELIVERY_NOTE_RENDER_JOB_PREFIX,
+  DELIVERY_ORDER_OWNER_TYPE,
+} from './delivery-order-owner.policy';
 import { renderDeliveryNoteHtml } from './delivery-note-html';
 import {
   deliveryNotePdfFilename,
@@ -54,7 +40,10 @@ import {
   toDeliveryNoteRenderView,
 } from './delivery-note-view';
 import { loadDeliveryOrderView } from '../delivery-orders.read';
-import { DELIVERY_NOTE_RENDER_ONE_JOB, DELIVERY_NOTE_RENDER_QUEUE } from './delivery-note-render.nudge';
+import {
+  DELIVERY_NOTE_RENDER_ONE_JOB,
+  DELIVERY_NOTE_RENDER_QUEUE,
+} from './delivery-note-render.nudge';
 import { TenantRunner } from '../../../../platform/db/tenant-run';
 import { assertSweepSucceeded } from '../../../../platform/db/tenant-sweep';
 import type { DocumentRenderHandler } from '../../../../platform/render/document-render.registry';
@@ -91,7 +80,13 @@ export interface OrphanDocument {
 }
 
 export interface RenderStore {
-  candidates(tx: DbTransaction, now: Date, limit: number, after?: string): Promise<RenderCandidate[]>;
+  candidates(
+    tx: DbTransaction,
+    scope: TxScope,
+    now: Date,
+    limit: number,
+    after?: string,
+  ): Promise<RenderCandidate[]>;
   candidatesOf(
     tx: DbTransaction,
     scope: TxScope,
@@ -101,9 +96,23 @@ export interface RenderStore {
   load(tx: DbTransaction, c: RenderCandidate): Promise<RenderSource | undefined>;
   lockAndHasDocument(tx: DbTransaction, c: RenderCandidate): Promise<boolean>;
   orphans(tx: DbTransaction, cutoff: Date, limit: number): Promise<OrphanDocument[]>;
-  removeOrphan(tx: DbTransaction, o: OrphanDocument, now: Date): Promise<RenderCandidate | undefined>;
-  discardUnfilled(tx: DbTransaction, c: RenderCandidate, documentId: string, now: Date): Promise<void>;
-  recordFailure(tx: DbTransaction, c: RenderCandidate, kind: string, now: Date): Promise<RecordedFailure>;
+  removeOrphan(
+    tx: DbTransaction,
+    o: OrphanDocument,
+    now: Date,
+  ): Promise<RenderCandidate | undefined>;
+  discardUnfilled(
+    tx: DbTransaction,
+    c: RenderCandidate,
+    documentId: string,
+    now: Date,
+  ): Promise<void>;
+  recordFailure(
+    tx: DbTransaction,
+    c: RenderCandidate,
+    kind: string,
+    now: Date,
+  ): Promise<RecordedFailure>;
   clearFailure(tx: DbTransaction, c: RenderCandidate): Promise<void>;
 }
 
@@ -154,14 +163,17 @@ export class DeliveryNoteRenderSweeper {
       orphansRemoved: 0,
       failures: [],
     };
-    const swept = await tenants.forEachTenant(DELIVERY_NOTE_RENDER_SWEEP_JOB, async (scope, actor) => {
-      const result = await this.sweepTenant(scope, actor);
-      total.rendered += result.rendered;
-      total.failed += result.failed;
-      total.skipped += result.skipped;
-      total.orphansRemoved += result.orphansRemoved;
-      total.failures.push(...result.failures);
-    });
+    const swept = await tenants.forEachTenant(
+      DELIVERY_NOTE_RENDER_SWEEP_JOB,
+      async (scope, actor) => {
+        const result = await this.sweepTenant(scope, actor);
+        total.rendered += result.rendered;
+        total.failed += result.failed;
+        total.skipped += result.skipped;
+        total.orphansRemoved += result.orphansRemoved;
+        total.failures.push(...result.failures);
+      },
+    );
     assertSweepSucceeded(DELIVERY_NOTE_RENDER_SWEEP_JOB, swept);
     return total;
   }
@@ -178,7 +190,7 @@ export class DeliveryNoteRenderSweeper {
     const candidates = await this.tenants.runInTenant(
       scope,
       actor,
-      (tx) => this.store.candidates(tx, now, BATCH, this.after.get(scope.tenantId)),
+      (tx) => this.store.candidates(tx, scope, now, BATCH, this.after.get(scope.tenantId)),
       READ_ONLY,
     );
     for (const c of candidates) {
@@ -213,13 +225,22 @@ export class DeliveryNoteRenderSweeper {
     const actor = systemActor(DELIVERY_NOTE_RENDER_JOB_PREFIX);
     let created: { documentId: string } | undefined;
     try {
-      const source = await this.tenants.runInTenant(scope, actor, (tx) => this.store.load(tx, c), READ_ONLY);
+      const source = await this.tenants.runInTenant(
+        scope,
+        actor,
+        (tx) => this.store.load(tx, c),
+        READ_ONLY,
+      );
       if (source === undefined) throw new RenderSourceMissingError();
-      const pan = SETTINGS['entity.pan_vat_no'].safeParse(await this.settings.get(scope, 'entity.pan_vat_no'));
+      const pan = SETTINGS['entity.pan_vat_no'].safeParse(
+        await this.settings.get(scope, 'entity.pan_vat_no'),
+      );
       const numberSystems = SETTINGS['format.number_systems'].safeParse(
         await this.settings.get(scope, 'format.number_systems'),
       );
-      const dateFormat = SETTINGS['format.date'].safeParse(await this.settings.get(scope, 'format.date'));
+      const dateFormat = SETTINGS['format.date'].safeParse(
+        await this.settings.get(scope, 'format.date'),
+      );
       const noteView = toDeliveryNoteRenderView(source.view, {
         legalName: source.sellerLegalName,
         panVatNo: pan.success ? pan.data : null,
@@ -256,7 +277,9 @@ export class DeliveryNoteRenderSweeper {
       return { outcome: 'rendered' };
     } catch (error) {
       const kind = failureKind(error);
-      this.logger.warn(`delivery note render failed: delivery_order=${c.deliveryOrderId} kind=${kind}`);
+      this.logger.warn(
+        `delivery note render failed: delivery_order=${c.deliveryOrderId} kind=${kind}`,
+      );
       await this.noteFailure(c, scope, kind, created);
       return { outcome: 'failed', kind };
     }
@@ -281,7 +304,9 @@ export class DeliveryNoteRenderSweeper {
       }
     }
     try {
-      await this.tenants.runInTenant(scope, actor, (tx) => this.countFailure(tx, c, kind, this.clock()));
+      await this.tenants.runInTenant(scope, actor, (tx) =>
+        this.countFailure(tx, c, kind, this.clock()),
+      );
     } catch (error) {
       this.logger.error(
         `delivery note render: could not record the failure: delivery_order=${c.deliveryOrderId} kind=${failureKind(error)}`,
@@ -289,7 +314,12 @@ export class DeliveryNoteRenderSweeper {
     }
   }
 
-  private async countFailure(tx: DbTransaction, c: RenderCandidate, kind: string, now: Date): Promise<void> {
+  private async countFailure(
+    tx: DbTransaction,
+    c: RenderCandidate,
+    kind: string,
+    now: Date,
+  ): Promise<void> {
     const recorded = await this.store.recordFailure(tx, c, kind, now);
     if (!recorded.givenUp) return;
     await this.audit.record(tx, {
@@ -380,7 +410,7 @@ function renderDue(db: Db, now: Date) {
 
 export function drizzleDeliveryNoteRenderStore(db: Db): RenderStore {
   return {
-    async candidates(tx, now, limit, after) {
+    async candidates(tx, scope, now, limit, after) {
       const page = (cursor?: string) =>
         tx
           .select({
@@ -391,11 +421,15 @@ export function drizzleDeliveryNoteRenderStore(db: Db): RenderStore {
           .from(deliveryOrders)
           .where(
             and(
+              eq(deliveryOrders.tenantId, scope.tenantId),
+              eq(deliveryOrders.organizationId, scope.organizationId),
               renderDue(db, now),
               cursor === undefined
                 ? undefined
                 : sql`(${deliveryOrders.createdAt}, ${deliveryOrders.id}) >
-                    (SELECT created_at, id FROM ${deliveryOrders} WHERE id = ${cursor})`,
+                    (SELECT created_at, id FROM ${deliveryOrders}
+                      WHERE id = ${cursor} AND tenant_id = ${scope.tenantId}
+                        AND organization_id = ${scope.organizationId})`,
             ),
           )
           .orderBy(asc(deliveryOrders.createdAt), asc(deliveryOrders.id))

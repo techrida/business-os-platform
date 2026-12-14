@@ -24,9 +24,9 @@ export function DeliveryNoteSection({
       <LinkButton
         variant="secondary"
         href={`${DELIVERIES_PATH}/${deliveryOrderId}/note`}
-        aria-label="Delivery note"
+        aria-label="Download delivery note"
       >
-        Delivery note
+        Download delivery note
       </LinkButton>
     );
   }

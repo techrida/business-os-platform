@@ -136,7 +136,11 @@ export const documentVersions = appSchema.table(
 );
 
 /** Mirrors the owner types the invoice, purchase-order and delivery-note render sweepers use (the quotation keeps its own state). */
-export const DOCUMENT_RENDER_FAILURE_OWNER_TYPES = ['invoice', 'purchase_order_version', 'delivery_order'] as const;
+export const DOCUMENT_RENDER_FAILURE_OWNER_TYPES = [
+  'invoice',
+  'purchase_order_version',
+  'delivery_order',
+] as const;
 
 /**
  * Migration 0115. A PDF render of an invoice, a purchase-order version or a delivery order (0790) that failed since its last success: how many

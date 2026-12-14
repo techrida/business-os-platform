@@ -39,7 +39,6 @@ export async function createAndReserveDelivery(
   const orderLink = page.getByRole('link', { name: salesOrderNumber, exact: true }).first();
   await expect(orderLink).toBeVisible();
   await orderLink.click();
-  const salesOrderId = idFromUrl(page);
   await page
     .getByRole('region', { name: 'Deliveries' })
     .getByRole('link', { name: 'Create delivery order' })

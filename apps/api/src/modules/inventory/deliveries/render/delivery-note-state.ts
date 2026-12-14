@@ -4,10 +4,7 @@ import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import type { DeliveryOrderStatus } from '@bos/contracts';
 import type { GeneratedPdfState } from '../../../invoices/render/render-state';
 import { generatedPdfState, renderStateOf } from '../../../invoices/render/render-state';
-import {
-  renderGivenUp,
-  type RenderFailureOwner,
-} from '../../../invoices/render/render-failures';
+import { renderGivenUp, type RenderFailureOwner } from '../../../invoices/render/render-failures';
 import type { DbTransaction, TxScope } from '../../../../platform/db/tx';
 import { DELIVERY_ORDER_OWNER_TYPE } from './delivery-order-owner.policy';
 

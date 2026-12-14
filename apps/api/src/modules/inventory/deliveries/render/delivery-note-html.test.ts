@@ -1,7 +1,4 @@
-import {
-  DEFAULT_CUSTOMER_DATE_FORMAT,
-  DEFAULT_NUMBER_SYSTEMS,
-} from '@bos/locale';
+import { DEFAULT_CUSTOMER_DATE_FORMAT, DEFAULT_NUMBER_SYSTEMS } from '@bos/locale';
 import { describe, expect, it } from 'vitest';
 
 import type { DeliveryNoteRenderView } from './delivery-note-view';

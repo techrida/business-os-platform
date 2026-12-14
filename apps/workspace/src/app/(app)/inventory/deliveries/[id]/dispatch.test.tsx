@@ -136,6 +136,7 @@ describe('W10 delivery dispatch detail page', () => {
       note: { status: 'ready' },
     });
     const ready = html(await render());
+    expect(ready).toContain('Download delivery note');
     expect(ready).toContain(`/inventory/deliveries/${ID}/note`);
 
     api.getDeliveryOrder.mockResolvedValue(delivery('cancelled'));

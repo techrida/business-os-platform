@@ -3,6 +3,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 import { click, mountForm, submit } from '@/test/form-interactions';
+import type { EvidenceKind } from '@/lib/evidence';
 
 // The real transport is XMLHttpRequest; each test resolves the upload when it wants to.
 const transport = vi.hoisted(() => ({
@@ -38,7 +39,7 @@ vi.mock('./send-file', async (importOriginal) => {
   };
 });
 
-import { EvidenceUpload, type EvidenceUploadProps } from './evidence-upload';
+import { EvidenceUpload } from './evidence-upload';
 
 const ORDER = '11111111-2222-4333-8444-555555555555';
 const DOC = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
@@ -78,16 +79,20 @@ afterEach(async () => {
   document.body.innerHTML = '';
 });
 
-function inForm(props: Partial<EvidenceUploadProps> = {}) {
+function inForm(
+  props: { kind?: EvidenceKind; optional?: boolean; hint?: string; error?: string } = {},
+) {
   return (
     <form onSubmit={(event) => event.preventDefault()}>
       <EvidenceUpload
-        kind="sales-order"
+        kind={props.kind ?? 'sales-order'}
         ownerId={ORDER}
         name="otherDocumentId"
         label="Evidence document"
         onBlockingChange={blocking}
-        {...props}
+        optional={props.optional}
+        hint={props.hint}
+        error={props.error}
       />
     </form>
   );
@@ -181,6 +186,34 @@ describe('EvidenceUpload', () => {
     expect(document.querySelector('[role="status"]')?.textContent).toBe(
       'Uploading Signed acceptance.pdf',
     );
+  });
+
+  it('uses a custom owner route for an upload that is not a standard evidence kind', async () => {
+    const endpoint = `/inventory/deliveries/${ORDER}/signed-note`;
+    mounted = await mountForm(
+      <form onSubmit={(event) => event.preventDefault()}>
+        <EvidenceUpload
+          endpoint={endpoint}
+          name="ackDocumentId"
+          label="Signed delivery note"
+          allowedMimeTypes={['application/pdf', 'image/jpeg', 'image/png']}
+          allowedTypesLabel="PDF, JPEG or PNG"
+        />
+      </form>,
+    );
+    await choose(new File(['x'], 'signed.txt', { type: 'text/plain' }));
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+      'That file type is not accepted. Use PDF, JPEG or PNG.',
+    );
+    expect(transport.calls).toHaveLength(0);
+    await choose(pdf());
+    expect(transport.calls[0]?.url).toBe(endpoint);
+    await answer(201, staged());
+    expect(
+      document.querySelector<HTMLInputElement>('input[type="hidden"][name="ackDocumentId"]')?.value,
+    ).toBe(DOC);
+    await click(removeButton());
+    expect(deletes().map(([url]) => url)).toEqual([`${endpoint}/${DOC}`]);
   });
 
   it('sets the hidden id after the upload and shows the file chip with its size and scan', async () => {

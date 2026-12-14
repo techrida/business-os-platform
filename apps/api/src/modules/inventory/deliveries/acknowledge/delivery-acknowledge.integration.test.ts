@@ -12,13 +12,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../../../platform/audit/audit.service';
 import type { Principal } from '../../../../platform/authz/principal';
-import {
-  type Actor,
-  type DbTransaction,
-  systemActor,
-  type TxScope,
-  withTx,
-} from '../../../../platform/db/tx';
+import { type Actor, type DbTransaction, type TxScope, withTx } from '../../../../platform/db/tx';
 import { EventsService } from '../../../../platform/events/events.service';
 import { NumberingService } from '../../../../platform/settings/numbering.service';
 import { SettingsService } from '../../../../platform/settings/settings.service';
@@ -91,15 +85,11 @@ const audit = () => new AuditService(db);
 const ledger = new StockLedgerService(new SerialRegisterService());
 const posting = {
   post: vi.fn(
-    async (
-      _tx: DbTransaction,
-      _scope: TxScope,
-      _actor: Actor,
-      event: { accountingDate: string },
-    ) => ({
-      created: true,
-      accountingDate: event.accountingDate,
-    }),
+    (_tx: DbTransaction, _scope: TxScope, _actor: Actor, event: { accountingDate: string }) =>
+      Promise.resolve({
+        created: true,
+        accountingDate: event.accountingDate,
+      }),
   ),
 };
 
@@ -334,7 +324,7 @@ beforeAll(async () => {
     new DeliveryGate(db, new LedgerService()),
     sharedAudit,
     new EventsService(),
-    posting as never,
+    posting,
   );
   const salesOrders = new SalesOrdersService(
     db,
@@ -342,7 +332,7 @@ beforeAll(async () => {
     new NumberingService(),
     sharedAudit,
     new LedgerService(),
-    caller as never,
+    caller,
     () => new Date(),
   );
   acknowledge = new DeliveryAcknowledgeService(

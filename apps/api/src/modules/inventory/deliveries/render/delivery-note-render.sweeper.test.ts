@@ -15,8 +15,14 @@ import {
 
 const NOW = new Date('2026-12-05T00:00:00.000Z');
 const PDF = Buffer.from('%PDF-1.4 fake');
-const scope1 = { tenantId: '10000000-0000-4000-8000-000000000001', organizationId: '10000000-0000-4000-8000-000000000002' };
-const scope2 = { tenantId: '20000000-0000-4000-8000-000000000001', organizationId: '20000000-0000-4000-8000-000000000002' };
+const scope1 = {
+  tenantId: '10000000-0000-4000-8000-000000000001',
+  organizationId: '10000000-0000-4000-8000-000000000002',
+};
+const scope2 = {
+  tenantId: '20000000-0000-4000-8000-000000000001',
+  organizationId: '20000000-0000-4000-8000-000000000002',
+};
 const id = '10000000-0000-4000-8000-000000000003';
 
 const orderView = (deliveryOrderId = id): DeliveryOrderView => ({
@@ -45,47 +51,64 @@ const orderView = (deliveryOrderId = id): DeliveryOrderView => ({
   cancelReason: null,
   version: 3,
   note: { status: 'pending' },
-  can: { edit: false, reserve: false, release: false, cancel: false, dispatch: false, acknowledge: false, openReturn: false },
-  lines: [{
-    id: '10000000-0000-4000-8000-000000000007',
-    lineNo: 1,
-    salesOrderLineId: '10000000-0000-4000-8000-000000000008',
-    description: 'Cable',
-    itemId: '10000000-0000-4000-8000-000000000009',
-    itemCode: 'CAB',
-    itemName: 'Cable',
-    tracking: 'none',
-    unitCode: 'EA',
-    quantity: '1.0000',
-    orderedQuantity: '1.0000',
-    undeliveredQuantity: '0.0000',
-    locationId: '10000000-0000-4000-8000-000000000010',
-    locationCode: 'MAIN',
-    batchId: null,
-    batchNo: null,
-    serials: [],
-    warrantyMonths: null,
-  }],
+  can: {
+    edit: false,
+    reserve: false,
+    release: false,
+    cancel: false,
+    dispatch: false,
+    acknowledge: false,
+    openReturn: false,
+  },
+  lines: [
+    {
+      id: '10000000-0000-4000-8000-000000000007',
+      lineNo: 1,
+      salesOrderLineId: '10000000-0000-4000-8000-000000000008',
+      description: 'Cable',
+      itemId: '10000000-0000-4000-8000-000000000009',
+      itemCode: 'CAB',
+      itemName: 'Cable',
+      tracking: 'none',
+      unitCode: 'EA',
+      quantity: '1.0000',
+      orderedQuantity: '1.0000',
+      undeliveredQuantity: '0.0000',
+      locationId: '10000000-0000-4000-8000-000000000010',
+      locationCode: 'MAIN',
+      batchId: null,
+      batchNo: null,
+      serials: [],
+      warrantyMonths: null,
+    },
+  ],
 });
 
-const candidate = (tenantId: string, organizationId: string, deliveryOrderId = id): RenderCandidate => ({
+const candidate = (
+  tenantId: string,
+  organizationId: string,
+  deliveryOrderId = id,
+): RenderCandidate => ({
   tenantId,
   organizationId,
   deliveryOrderId,
 });
 
-function fixture(over: {
-  candidates?: Record<string, RenderCandidate[]>;
-  candidatesOf?: RenderCandidate[];
-  hasDocument?: boolean;
-  failPdf?: boolean;
-  givenUp?: boolean;
-} = {}) {
+function fixture(
+  over: {
+    candidates?: Record<string, RenderCandidate[]>;
+    candidatesOf?: RenderCandidate[];
+    hasDocument?: boolean;
+    failPdf?: boolean;
+    givenUp?: boolean;
+  } = {},
+) {
   const store = {
-    candidates: vi.fn(async (tx: DbTransaction, _now: Date, _limit: number, _after?: string) => {
-      const tenantId = (tx as unknown as { scope: TxScope }).scope.tenantId;
-      return over.candidates?.[tenantId] ?? [];
-    }),
+    candidates: vi.fn(
+      async (_tx: DbTransaction, scope: TxScope, _now: Date, _limit: number, _after?: string) => {
+        return over.candidates?.[scope.tenantId] ?? [];
+      },
+    ),
     candidatesOf: vi.fn().mockResolvedValue(over.candidatesOf ?? []),
     load: vi.fn(async (_tx: DbTransaction, c: RenderCandidate): Promise<RenderSource> => ({
       view: orderView(c.deliveryOrderId),
@@ -95,7 +118,9 @@ function fixture(over: {
     orphans: vi.fn().mockResolvedValue([]),
     removeOrphan: vi.fn().mockResolvedValue(undefined),
     discardUnfilled: vi.fn().mockResolvedValue(undefined),
-    recordFailure: vi.fn().mockResolvedValue({ attempts: over.givenUp ? 4 : 1, givenUp: over.givenUp ?? false }),
+    recordFailure: vi
+      .fn()
+      .mockResolvedValue({ attempts: over.givenUp ? 4 : 1, givenUp: over.givenUp ?? false }),
     clearFailure: vi.fn().mockResolvedValue(undefined),
   } satisfies RenderStore;
   const audit = { record: vi.fn().mockResolvedValue(undefined) };
@@ -117,14 +142,17 @@ function fixture(over: {
     ),
   };
   const tenants = {
-    runInTenant: vi.fn(async (scope: TxScope, _actor: unknown, fn: (tx: DbTransaction) => unknown) =>
-      fn({ marker: 'tx', scope } as unknown as DbTransaction),
+    runInTenant: vi.fn(
+      async (scope: TxScope, _actor: unknown, fn: (tx: DbTransaction) => unknown) =>
+        fn({ marker: 'tx', scope } as unknown as DbTransaction),
     ),
-    forEachTenant: vi.fn(async (_job: string, fn: (scope: TxScope, actor: unknown) => Promise<void>) => {
-      await fn(scope1, { kind: 'system', id: 'system:tenant-runner' });
-      await fn(scope2, { kind: 'system', id: 'system:tenant-runner' });
-      return { tenants: 2, failed: [] };
-    }),
+    forEachTenant: vi.fn(
+      async (_job: string, fn: (scope: TxScope, actor: unknown) => Promise<void>) => {
+        await fn(scope1, { kind: 'system', id: 'system:tenant-runner' });
+        await fn(scope2, { kind: 'system', id: 'system:tenant-runner' });
+        return { tenants: 2, failed: [] };
+      },
+    ),
   } as unknown as TenantRunner;
   const logos = { forScope: vi.fn(() => vi.fn().mockResolvedValue(null)) };
   const sweeper = new DeliveryNoteRenderSweeper(
@@ -143,13 +171,21 @@ function fixture(over: {
 describe('DeliveryNoteRenderSweeper', () => {
   it('renders due delivery notes for each tenant with generated ownership', async () => {
     const c1 = candidate(scope1.tenantId, scope1.organizationId);
-    const c2 = candidate(scope2.tenantId, scope2.organizationId, '20000000-0000-4000-8000-000000000003');
+    const c2 = candidate(
+      scope2.tenantId,
+      scope2.organizationId,
+      '20000000-0000-4000-8000-000000000003',
+    );
     const f = fixture({ candidates: { [scope1.tenantId]: [c1], [scope2.tenantId]: [c2] } });
     await expect(f.sweeper.sweep()).resolves.toMatchObject({ rendered: 2, failed: 0 });
     expect(f.documents.createGenerated).toHaveBeenCalledWith(
       expect.anything(),
       { ownerType: 'delivery_order', ownerId: c1.deliveryOrderId },
-      expect.objectContaining({ filename: 'DO-2083-84-0001.pdf', declaredMime: 'application/pdf', bytes: PDF }),
+      expect.objectContaining({
+        filename: 'DO-2083-84-0001.pdf',
+        declaredMime: 'application/pdf',
+        bytes: PDF,
+      }),
     );
     expect(f.tenants.forEachTenant).toHaveBeenCalledOnce();
   });
@@ -159,11 +195,14 @@ describe('DeliveryNoteRenderSweeper', () => {
     const f = fixture({ candidates: { [scope1.tenantId]: [c] }, failPdf: true, givenUp: true });
     await expect(f.sweeper.sweep()).resolves.toMatchObject({ failed: 1 });
     expect(f.store.recordFailure).toHaveBeenCalledWith(expect.anything(), c, 'error', NOW);
-    expect(f.audit.record).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
-      action: 'delivery_order.pdf_render_failed',
-      entityType: 'delivery_orders',
-      entityId: c.deliveryOrderId,
-    }));
+    expect(f.audit.record).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        action: 'delivery_order.pdf_render_failed',
+        entityType: 'delivery_orders',
+        entityId: c.deliveryOrderId,
+      }),
+    );
   });
 
   it('skips a racing render that already stored a note', async () => {
@@ -177,6 +216,11 @@ describe('DeliveryNoteRenderSweeper', () => {
     const c = candidate(scope1.tenantId, scope1.organizationId);
     const f = fixture({ candidatesOf: [c] });
     await expect(f.sweeper.renderNow(scope1, c.deliveryOrderId)).resolves.toEqual(['rendered']);
-    expect(f.store.candidatesOf).toHaveBeenCalledWith(expect.anything(), scope1, c.deliveryOrderId, NOW);
+    expect(f.store.candidatesOf).toHaveBeenCalledWith(
+      expect.anything(),
+      scope1,
+      c.deliveryOrderId,
+      NOW,
+    );
   });
 });

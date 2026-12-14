@@ -31,13 +31,51 @@ const input = {
 
 describe('delivery dispatch rules', () => {
   it('maps release states and computes the warranty end', () => {
-    expect(holdStateFromGate({ held: false, kind: 'manual', reason: null, releasedBy: null, releasedAt: null })).toBe('override');
-    expect(holdStateFromGate({ held: false, kind: 'advance_paid', reason: null, releasedBy: null, releasedAt: null })).toBe('advance_paid');
-    expect(holdStateFromGate({ held: false, kind: 'credit_terms', reason: null, releasedBy: null, releasedAt: null })).toBe('credit_terms');
-    expect(holdStateFromGate({ held: false, kind: null, reason: null, releasedBy: null, releasedAt: null })).toBe('no_advance');
-    expect(() => holdStateFromGate({ held: true, kind: null, reason: 'held', releasedBy: null, releasedAt: null })).toThrow(
-      'holdStateFromGate: a held order cannot be dispatched',
-    );
+    expect(
+      holdStateFromGate({
+        held: false,
+        kind: 'manual',
+        reason: null,
+        releasedBy: null,
+        releasedAt: null,
+      }),
+    ).toBe('override');
+    expect(
+      holdStateFromGate({
+        held: false,
+        kind: 'advance_paid',
+        reason: null,
+        releasedBy: null,
+        releasedAt: null,
+      }),
+    ).toBe('advance_paid');
+    expect(
+      holdStateFromGate({
+        held: false,
+        kind: 'credit_terms',
+        reason: null,
+        releasedBy: null,
+        releasedAt: null,
+      }),
+    ).toBe('credit_terms');
+    expect(
+      holdStateFromGate({
+        held: false,
+        kind: null,
+        reason: null,
+        releasedBy: null,
+        releasedAt: null,
+      }),
+    ).toBe('no_advance');
+    expect(() =>
+      holdStateFromGate({
+        held: true,
+        kind: null,
+        reason: 'held',
+        releasedBy: null,
+        releasedAt: null,
+      }),
+    ).toThrow('holdStateFromGate: a held order cannot be dispatched');
 
     expect(warrantyEnd('2026-12-05', 12)).toBe('2027-12-05');
     expect(warrantyEnd('2027-01-31', 1)).toBe('2027-02-28');

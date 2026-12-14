@@ -20,7 +20,7 @@ test('records a dispatched delivery with the customer’s signed note', async ({
     await dispatchFromDialog(page);
     await expect(page.getByText('Dispatched', { exact: true })).toBeVisible();
 
-    const noteLink = page.getByRole('link', { name: 'Delivery note', exact: true });
+    const noteLink = page.getByRole('link', { name: 'Download delivery note', exact: true });
     for (
       let attempt = 0;
       attempt < 12 && !(await noteLink.isVisible().catch(() => false));

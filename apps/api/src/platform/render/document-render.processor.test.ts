@@ -1,5 +1,5 @@
 // DocumentRenderProcessor routes the one queue's jobs to the registered document handlers; DocumentRenderScheduler
-// registers the one-minute sweep and removes the three old schedules. Real: the processor, scheduler and registry.
+// registers the one-minute sweep and removes the legacy schedules. Real: the processor, scheduler and registry.
 // Faked: the handlers (spies) and the queues.
 import type { Job, Queue } from 'bullmq';
 import { describe, expect, it, vi } from 'vitest';
@@ -39,7 +39,7 @@ function setup(failing?: DocumentRenderKind) {
     { sweep: ReturnType<typeof vi.fn>; renderNow: ReturnType<typeof vi.fn> }
   >;
   // Registered out of order on purpose: the processor must still run them in kind order.
-  for (const kind of ['purchase_order', 'invoice', 'quotation'] as const) {
+  for (const kind of ['purchase_order', 'invoice', 'quotation', 'delivery_order'] as const) {
     registry.register(handlers[kind] as unknown as DocumentRenderHandler);
   }
   return { processor: new DocumentRenderProcessor(registry), handlers, calls };
@@ -50,7 +50,7 @@ describe('DocumentRenderProcessor', () => {
     const { processor, handlers, calls } = setup();
     await processor.process(job('document.render.sweep'));
     for (const kind of DOCUMENT_RENDER_KINDS) expect(handlers[kind].sweep).toHaveBeenCalledOnce();
-    expect(calls).toEqual(['quotation', 'invoice', 'purchase_order']);
+    expect(calls).toEqual(['quotation', 'invoice', 'purchase_order', 'delivery_order']);
   });
 
   it('goes on after one sweep throws, then fails the job naming it', async () => {
