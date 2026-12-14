@@ -15,6 +15,7 @@ export interface ActionState {
    * card then offers a Reload without matching the wording (see `isStaleState`).
    */
   stale?: boolean;
+  createdId?: string;
 }
 
 export const IDLE: ActionState = { status: 'idle', message: '' };

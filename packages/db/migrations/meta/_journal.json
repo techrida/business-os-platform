@@ -1333,10 +1333,24 @@
       "breakpoints": true
     },
     {
+      "idx": 555,
+      "version": "7",
+      "when": 1783000001555,
+      "tag": "0555_payout_advance_lines",
+      "breakpoints": true
+    },
+    {
       "idx": 575,
       "version": "7",
       "when": 1783000001575,
       "tag": "0575_posting_runs",
+      "breakpoints": true
+    },
+    {
+      "idx": 590,
+      "version": "7",
+      "when": 1783000001590,
+      "tag": "0590_fixed_assets",
       "breakpoints": true
     },
     {

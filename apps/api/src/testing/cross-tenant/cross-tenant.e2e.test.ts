@@ -198,6 +198,15 @@ const routesOf = (builder: CrossTenantBuilder): SweepRoute[] =>
         (x.method < y.method ? -1 : x.method > y.method ? 1 : 0),
     );
 
+const bodyOf = (
+  builder: CrossTenantBuilder,
+  route: SweepRoute,
+  params: Readonly<Record<string, string>>,
+): unknown => {
+  const key = routeKey(route);
+  return builder.body?.(key, params) ?? builder.bodies?.[key] ?? {};
+};
+
 beforeAll(async () => {
   const e2e = inject('e2e');
   const owner = new URL(e2e.databaseUrl);
@@ -267,6 +276,7 @@ beforeAll(async () => {
     tenantA: a,
     tenantB: b,
     userA,
+    userB,
     portalA: { ...portalUserA, ...partyA },
     portalB: { ...portalUserB, ...partyB },
   };
@@ -436,8 +446,7 @@ describe('cross-tenant suite', () => {
       paramsOf.set(builder, params);
       for (const route of routesOf(builder)) {
         const path = fillTemplate(route.template, params);
-        const key = routeKey(route);
-        const body = builder.body?.(key, params) ?? builder.bodies?.[key] ?? {};
+        const body = bodyOf(builder, route, params);
         const authorization = route.template.startsWith('/v1/portal/contracts/')
           ? portalBearerB
           : bearerB;
@@ -480,8 +489,7 @@ describe('cross-tenant suite', () => {
       }
       const params = paramsOf.get(builder) ?? (await builder.build(ctx));
       const path = fillTemplate(control.template, params);
-      const key = routeKey(control);
-      const body = builder.body?.(key, params) ?? builder.bodies?.[key] ?? {};
+      const body = bodyOf(builder, control, params);
       const authorization = control.template.startsWith('/v1/portal/contracts/')
         ? portalBearerA
         : bearerA;

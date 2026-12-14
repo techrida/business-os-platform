@@ -969,4 +969,40 @@ describe('releaseDelivery: the small-team rule (F1-Q11 a)', () => {
       readRows.mockRestore();
     }
   });
+
+  it('does not count a Finance member whose order read is narrowed to their own orders', async () => {
+    await setThreshold(AMOUNT_NPR);
+    const finance = await seedOtherStaffUser(db, f);
+    await giveRoles(finance, ['finance']);
+    const orderId = await confirmedOrder();
+    const original = RoleCache.prototype.tableOn;
+    const spy = vi.spyOn(RoleCache.prototype, 'tableOn').mockImplementation(function (
+      this: RoleCache,
+      on,
+    ) {
+      const table = original.call(this, on);
+      return {
+        grantsFor: async (tenantId, organizationId, roles, level) => {
+          const grants = new Map(await table.grantsFor(tenantId, organizationId, roles, level));
+          if (!roles.includes('founder') && grants.has('sales_order.read')) {
+            grants.set('sales_order.read', 'own');
+          }
+          return grants;
+        },
+      };
+    });
+    try {
+      as('founder');
+      expect((await detailOf(orderId)).can).toMatchObject({
+        releaseDeliveryBlockedBy: null,
+        releaseSoleEligible: true,
+      });
+      expect(parsed(await release(orderId, SOLE_REASON)).deliveryRelease).toMatchObject({
+        kind: 'override',
+        reason: SOLE_REASON,
+      });
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });

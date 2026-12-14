@@ -13,6 +13,8 @@ export interface CrossTenantContext {
   portalA: { userId: string; partyId: string; idpOrgId: string };
   /** Customer portal user used to probe tenant A records from tenant B. */
   portalB: { userId: string; partyId: string; idpOrgId: string };
+  /** `app.users.id` of a staff user of tenant B who holds the founder role. */
+  userB?: string;
 }
 
 export interface CrossTenantBuilder {
@@ -22,7 +24,7 @@ export interface CrossTenantBuilder {
   build(ctx: CrossTenantContext): Promise<Readonly<Record<string, string>>>;
   /** Request bodies for write routes, keyed by `METHOD /path` with the path as a template. A route with no entry is sent `{}`. */
   bodies?: Readonly<Record<string, unknown>>;
-  /** Builds a request body from record parameters when the path and body share a fixture id. */
+  /** Builds a body from the returned record parameters when a write route needs another fixture's id. */
   body?: (key: string, params: Readonly<Record<string, string>>) => unknown;
   /** Optional explicit control route key (`METHOD /path`) when the alphabetical default cannot succeed standalone. */
   controlRoute?: string;

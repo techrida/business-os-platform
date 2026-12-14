@@ -1,6 +1,5 @@
-// ApprovalsService.act holds the audit lock before onDecided locks the project. It has no
-// 40P01 retry: a concurrent project write may abort this whole decision. dbBusyKindOf(error)
-// then returns 'deadlock' and the caller can retry the approval with its original key.
+// ApprovalsService.act holds the audit lock before onDecided locks the project and retries a deadlock victim
+// (ACT_TX_TRIES, X-C02). A concurrent project write can abort this try; act starts a fresh transaction and reruns it.
 import type { ReferenceName } from '@bos/contracts';
 import {
   projects,
