@@ -69,7 +69,7 @@ describe('People screen model', () => {
     ).toEqual(['edit', 'rehire', 'unlink-login']);
     expect(statusActions(employee({ status: 'active' }), viewer())).toEqual([]);
     expect(leavingBadge(employee({ status: 'active', exitDate: '2027-01-01' }), '2026-12-14')).toBe(
-      'Leaving on Jan 1, 2027',
+      'Leaving on 01 Jan 2027',
     );
     expect(leavingBadge(employee({ status: 'exited', exitDate: '2027-01-01' }), '2026-12-14')).toBe(
       null,
