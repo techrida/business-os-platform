@@ -113,3 +113,33 @@ test("pgbackrest.conf has an encrypted posix repo2 with repo1's retention, and t
   const dockerfile = fs.readFileSync(path.join(REPO, 'infra/postgres/Dockerfile'), 'utf8');
   assert.match(dockerfile, /install -d -o postgres -g postgres -m 0750 [^\n]*\/var\/lib\/pgbackrest-repo2/);
 });
+
+test('backup.sh takes each backup in repo1, then in repo2, with the same type', () => {
+  const r = run(path.join(bundle, 'backup', 'backup.sh'), ['incr'], { BOS_ENV_FILE: envPath });
+  assert.equal(r.status, 0, r.stderr);
+
+  const backupCalls = r.calls
+    .map((args, index) => ({ args, index }))
+    .filter(({ args }) => args.includes('backup') && args.includes('--type=incr'));
+  assert.equal(backupCalls.length, 2, 'one incremental backup per repository');
+  assert.ok(backupCalls[0].args.includes('--repo=1'), 'the first backup uses repo1');
+  assert.ok(backupCalls[1].args.includes('--repo=2'), 'the later backup uses repo2');
+  const stanzaIndex = r.calls.findIndex((args) => args.includes('stanza-create'));
+  assert.ok(stanzaIndex >= 0, 'the stanza is created');
+  assert.ok(stanzaIndex < backupCalls[0].index, 'stanza-create comes before both backups');
+});
+
+test('backup.sh refuses a plain repo2 and says how to start it again', () => {
+  const r = run(path.join(bundle, 'backup', 'backup.sh'), ['incr'], {
+    BOS_ENV_FILE: envPath,
+    FAKE_DOCKER_EXIT: '4',
+  });
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stderr, /repo2[^\n]*UNENCRYPTED/);
+  assert.ok(r.stderr.includes('bos_pgbackrest-repo2'));
+  assert.equal(
+    r.calls.some((args) => args.includes('--type=incr')),
+    false,
+    'no backup starts after the encryption check fails',
+  );
+});
