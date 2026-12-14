@@ -32,9 +32,9 @@ describe('travel advance contracts', () => {
     const { costCenterId: _costCenterId, ...withoutCostCenter } = VALID_INPUT;
     expect(TravelAdvanceInputSchema.safeParse(withoutCostCenter).success).toBe(false);
     expect(ListTravelAdvancesQuerySchema.safeParse({ overdue: 'yes' }).success).toBe(false);
-    expect(AdvanceWriteOffBodySchema.safeParse({ expectedVersion: 1, amountNpr: '1.00' }).success).toBe(
-      false,
-    );
+    expect(
+      AdvanceWriteOffBodySchema.safeParse({ expectedVersion: 1, amountNpr: '1.00' }).success,
+    ).toBe(false);
     expect(
       TravelAdvanceApprovalSnapshotSchema.safeParse({
         employeeName: 'Employee',

@@ -102,7 +102,10 @@ beforeAll(async () => {
   folder = await mkdtemp(join(tmpdir(), 'bos-before-0451-'));
   await mkdir(join(folder, 'meta'));
   const before = journal.entries.slice(0, index);
-  await writeFile(join(folder, 'meta/_journal.json'), JSON.stringify({ ...journal, entries: before }));
+  await writeFile(
+    join(folder, 'meta/_journal.json'),
+    JSON.stringify({ ...journal, entries: before }),
+  );
   for (const entry of before) {
     await copyFile(join(MIGRATIONS_FOLDER, `${entry.tag}.sql`), join(folder, `${entry.tag}.sql`));
   }

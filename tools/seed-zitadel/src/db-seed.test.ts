@@ -144,10 +144,10 @@ describe('seedKernelRows', () => {
       index('INTO app.authz_versions'),
     );
     expect(index('INTO app.fx_rates')).toBeGreaterThan(index('INTO app.workflow_versions'));
-    // grants + authz bump + 33 x (definition + version + current_version_id) + fx peg
+    // grants + authz bump + 34 x (definition + version + current_version_id) + fx peg
     // + 3 tax codes + 2 payment terms + 2 withholding codes + 3 cost centres. No bank or expense accounts: those
     // are dev rows and come only with the personas.
-    expect(changed).toBe(grantCount + 1 + 33 * 3 + 1 + 3 + 2 + 2 + 3 + 2);
+    expect(changed).toBe(grantCount + 1 + 34 * 3 + 1 + 3 + 2 + 2 + 3 + 2);
   });
 
   it('rolls back and rethrows when a statement fails', async () => {
@@ -402,7 +402,7 @@ describe('seedKernelRows: P2 quotation reference data', () => {
       'quotation_version',
     ]);
     const versions = calls.filter((c) => c.text.includes('INTO app.workflow_versions'));
-    expect(versions).toHaveLength(33);
+    expect(versions).toHaveLength(34);
     const quotation = versions.find((c) => {
       const spec = JSON.parse(String(c.values[3])) as { documentType: string };
       return spec.documentType === 'quotation_version';
@@ -475,10 +475,10 @@ describe('seedKernelRows: P2 quotation reference data', () => {
     };
     const first = fakeClient(stateful);
     await seedKernelRows(first.client, scope);
-    // 3 tax codes + 2 payment terms + 33 definitions (version rows share def-1 here, so 1 key)
+    // 3 tax codes + 2 payment terms + 34 definitions (version rows share def-1 here, so 1 key)
     expect([...keys].filter((k) => k.startsWith('tax|'))).toHaveLength(3);
     expect([...keys].filter((k) => k.startsWith('term|'))).toHaveLength(2);
-    expect([...keys].filter((k) => k.startsWith('def|'))).toHaveLength(33);
+    expect([...keys].filter((k) => k.startsWith('def|'))).toHaveLength(34);
 
     const second = fakeClient(stateful);
     expect(await seedKernelRows(second.client, scope)).toBe(0);
@@ -2300,7 +2300,10 @@ describe('migration 0451 against the travel advance seed', () => {
   const migration = () =>
     readFileSync(
       fileURLToPath(
-        new URL('../../../packages/db/migrations/0451_travel_advance_workflow.sql', import.meta.url),
+        new URL(
+          '../../../packages/db/migrations/0451_travel_advance_workflow.sql',
+          import.meta.url,
+        ),
       ),
       'utf8',
     );

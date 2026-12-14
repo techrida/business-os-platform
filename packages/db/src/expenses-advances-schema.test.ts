@@ -74,7 +74,11 @@ let testDb: TestDatabase;
 let owner: Pool;
 let app: Pool;
 
-async function inTx<T>(pool: Pool, scope: Scope, fn: (client: PoolClient) => Promise<T>): Promise<T> {
+async function inTx<T>(
+  pool: Pool,
+  scope: Scope,
+  fn: (client: PoolClient) => Promise<T>,
+): Promise<T> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -225,7 +229,9 @@ describe('0450 and travel advance schema', () => {
     ).rejects.toMatchObject({ code: '23505', constraint: 'advance_ledger_entries_source_unique' });
     await expect(
       inTx(app, scope, (client) =>
-        client.query(`UPDATE app.advance_ledger_entries SET note = 'changed' WHERE id = $1`, [entryId]),
+        client.query(`UPDATE app.advance_ledger_entries SET note = 'changed' WHERE id = $1`, [
+          entryId,
+        ]),
       ),
     ).rejects.toMatchObject({ code: '23514', constraint: 'advance_ledger_entries_append_only' });
     await expect(
