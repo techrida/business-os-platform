@@ -23,6 +23,7 @@ import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../platf
 import { EmployeesService } from '../employees/employees.service';
 import { employeeRefFor } from '../employees/structure/employee-ref';
 import { kathmanduDay } from '../invoices/invoice-support';
+import { pendingDaysByEmployeeType } from './requests/leave-pending';
 import { LEAVE_CLOCK, LeaveConfigService } from './leave-config.service';
 import { LeaveCaller } from './leave.caller';
 import {
@@ -260,6 +261,13 @@ export class LeaveBalancesService {
             .reduce((acc, s) => acc + toHundredths(s.days), 0);
 
         const items: LeaveBalanceDto[] = [];
+        const pending = await pendingDaysByEmployeeType(
+          tx,
+          scope,
+          people.map((person) => person.id),
+          year.startDate,
+          year.endDate,
+        );
         for (const person of people) {
           for (const type of types) {
             if (!this.canRead(principal, scope, person.userId, type.sensitive)) continue;
@@ -272,7 +280,7 @@ export class LeaveBalancesService {
               balanceDays: fromHundredths(sumOf(person.id, type.id)),
               accruedDays: fromHundredths(sumOf(person.id, type.id, LEAVE_ACCRUED_KINDS)),
               takenDays: fromHundredths(-sumOf(person.id, type.id, LEAVE_TAKEN_KINDS)),
-              pendingDays: '0.00',
+              pendingDays: fromHundredths(pending.get(`${person.id}:${type.id}`) ?? 0),
             });
           }
         }
