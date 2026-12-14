@@ -30,10 +30,7 @@ export class VendorCreditNoteError extends HttpException {
     message: string,
     readonly details?: Record<string, string>,
   ) {
-    super(
-      { code, message, ...(details ? { details } : {}) },
-      VENDOR_CREDIT_NOTE_ERROR_CODES[code],
-    );
+    super({ code, message, ...(details ? { details } : {}) }, VENDOR_CREDIT_NOTE_ERROR_CODES[code]);
   }
 }
 
@@ -90,9 +87,7 @@ export class VendorCreditNotesService {
             eq(vendorBills.creditsBillId, bill.id),
             eq(vendorBills.kind, 'vendor_credit_note'),
             notInArray(vendorBills.status, [...LIVE_CREDIT_NOTE_EXCLUDED]),
-            ...(input.excludeNoteId === undefined
-              ? []
-              : [ne(vendorBills.id, input.excludeNoteId)]),
+            ...(input.excludeNoteId === undefined ? [] : [ne(vendorBills.id, input.excludeNoteId)]),
           ),
         ),
       );
@@ -159,7 +154,8 @@ export class VendorCreditNotesService {
       .where(scoped(scope).where(openItemAllocations, eq(openItemAllocations.debitItemId, item.id)))
       .limit(1);
     if (already === undefined) {
-      const open = (await this.ledger.openAmounts(tx, scope, [billItem.id])).get(billItem.id) ?? '0';
+      const open =
+        (await this.ledger.openAmounts(tx, scope, [billItem.id])).get(billItem.id) ?? '0';
       const amount = Dec.min(parseDecimal(open), parseDecimal(note.payableTotal));
       if (amount.gt(0)) {
         await this.ledger.allocate(tx, scope, actor, {
@@ -187,7 +183,10 @@ export class VendorCreditNotesService {
       .from(vendorBillLines)
       .innerJoin(
         taxCodes,
-        and(eq(taxCodes.tenantId, vendorBillLines.tenantId), eq(taxCodes.id, vendorBillLines.taxCodeId)),
+        and(
+          eq(taxCodes.tenantId, vendorBillLines.tenantId),
+          eq(taxCodes.id, vendorBillLines.taxCodeId),
+        ),
       )
       .where(scoped(scope).where(vendorBillLines, eq(vendorBillLines.vendorBillId, note.id)))
       .orderBy(asc(vendorBillLines.lineNo));
@@ -234,7 +233,9 @@ export class VendorCreditNotesService {
           amountNpr: row.tdsNpr.toFixed(2),
           dims: {
             openItemId: item.id,
-            ...(row.line.withholdingCodeId ? { withholdingCodeId: row.line.withholdingCodeId } : {}),
+            ...(row.line.withholdingCodeId
+              ? { withholdingCodeId: row.line.withholdingCodeId }
+              : {}),
           },
         });
       }

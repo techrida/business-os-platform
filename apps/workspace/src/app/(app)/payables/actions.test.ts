@@ -345,18 +345,14 @@ describe('create a standalone bill', () => {
       prev,
       form({ ...fields, kind: 'vendor_credit_note', creditsBillId: BILL, currency: 'NPR' }),
     );
-    expect(invalidBill.error).toBe(
-      'Choose an approved bill of this vendor in the same currency.',
-    );
+    expect(invalidBill.error).toBe('Choose an approved bill of this vendor in the same currency.');
 
     api.createBill.mockRejectedValue(apiError(409, 'CREDIT_NOTE_EXCEEDS_BILL'));
     const exceeds = await createBillAction(
       prev,
       form({ ...fields, kind: 'vendor_credit_note', creditsBillId: BILL, currency: 'NPR' }),
     );
-    expect(exceeds.error).toBe(
-      'The credit notes of this bill would total more than the bill.',
-    );
+    expect(exceeds.error).toBe('The credit notes of this bill would total more than the bill.');
   });
 });
 

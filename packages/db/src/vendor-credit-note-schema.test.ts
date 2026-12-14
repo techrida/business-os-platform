@@ -163,7 +163,12 @@ describe('0565 and 0566 database rules', () => {
          VALUES ($1, $2, 'receivable', 'debit', $3, NULL, 'vendor_credit_note', $4, 'NPR', 113.00, 113.00,
                  1, '2026-11-09')
          RETURNING id`,
-        [scope.tenantId, scope.organizationId, (await createParty(app, { tenantId: scope.tenantId, kind: 'customer' })).partyId, randomUUID()],
+        [
+          scope.tenantId,
+          scope.organizationId,
+          (await createParty(app, { tenantId: scope.tenantId, kind: 'customer' })).partyId,
+          randomUUID(),
+        ],
       ),
     ).rejects.toMatchObject({
       code: '23514',

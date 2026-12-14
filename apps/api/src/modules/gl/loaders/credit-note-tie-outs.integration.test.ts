@@ -38,7 +38,10 @@ import { SettingsService } from '../../../platform/settings/settings.service';
 import { asSecondPerson, SKIP_LIVE_PUBLISHER_CHECK } from '../../../../test/support/second-person';
 import { ApprovalsAdminService } from '../../approvals/admin.service';
 import { ApprovalsService } from '../../approvals/requests.service';
-import { VENDOR_BILL_DOCUMENT_TYPE, VENDOR_BILL_WORKFLOW_SPEC } from '../../payables/bills/vendor-bill.rules';
+import {
+  VENDOR_BILL_DOCUMENT_TYPE,
+  VENDOR_BILL_WORKFLOW_SPEC,
+} from '../../payables/bills/vendor-bill.rules';
 import { VendorBillSubject } from '../../payables/bills/vendor-bill.subject';
 import { VendorBillsService } from '../../payables/bills/vendor-bills.service';
 import { VendorCreditNotesService } from '../../payables/bills/vendor-credit-notes.service';
@@ -137,16 +140,16 @@ describe('credit note and FX tie-outs', () => {
     });
     const uFin = w.user.id;
 
-    const { as, caller, notify, directory } = makeActors(
-      w.scope,
-      [uAcct, uAcct2],
-      uFin,
-      uFounder,
-    );
+    const { as, caller, notify, directory } = makeActors(w.scope, [uAcct, uAcct2], uFin, uFounder);
     const audit = new AuditService(h.db);
     as(uFounder, 'founder');
     const admin = new ApprovalsAdminService(h.db, audit, caller, () => now);
-    const adminPublisher = new ApprovalsAdminService(h.db, audit, asSecondPerson(caller), () => now);
+    const adminPublisher = new ApprovalsAdminService(
+      h.db,
+      audit,
+      asSecondPerson(caller),
+      () => now,
+    );
     await admin.createWorkflow({
       key: VENDOR_BILL_DOCUMENT_TYPE,
       name: 'Vendor bill',
@@ -359,7 +362,9 @@ describe('credit note and FX tie-outs', () => {
         fxSource: 'Nepal Rastra Bank',
         fxDate: '2026-11-10',
         proofDocumentIds: [proofId],
-        lines: [{ sourceKind: 'payment_request_line', paymentRequestLineId: prLineId, amount: '113.00' }],
+        lines: [
+          { sourceKind: 'payment_request_line', paymentRequestLineId: prLineId, amount: '113.00' },
+        ],
       },
       randomUUID(),
     );

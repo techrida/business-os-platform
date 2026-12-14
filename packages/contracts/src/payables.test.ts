@@ -57,7 +57,9 @@ describe('CreateVendorBillBodySchema', () => {
     const parsed = CreateVendorBillBodySchema.safeParse(body);
     expect(parsed.success).toBe(false);
     if (parsed.success) return;
-    expect(parsed.error.issues.some((issue) => JSON.stringify(issue.path) === JSON.stringify(path))).toBe(true);
+    expect(
+      parsed.error.issues.some((issue) => JSON.stringify(issue.path) === JSON.stringify(path)),
+    ).toBe(true);
   });
 
   it('the bill body rules: parses a USD bill with fxRate and a valid credit note', () => {

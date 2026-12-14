@@ -47,7 +47,13 @@ import { can } from '../../../platform/authz/can';
 import type { Principal } from '../../../platform/authz/principal';
 import { UserDirectory } from '../../../platform/authz/user-directory';
 import { CoreConfig } from '../../../platform/config/config';
-import { DB, PG_POOL, TenantRunner, type Db, type DbTransaction } from '../../../platform/db/db.module';
+import {
+  DB,
+  PG_POOL,
+  TenantRunner,
+  type Db,
+  type DbTransaction,
+} from '../../../platform/db/db.module';
 import { systemActor, withTx, type TxScope } from '../../../platform/db/tx';
 import { DocumentsService } from '../../../platform/documents/documents.service';
 import { EventsService } from '../../../platform/events/events.service';
@@ -615,7 +621,12 @@ describe('foreign-currency vendor bills', () => {
       const audit = new AuditService(db);
       as(uFounder, 'founder');
       const admin = new ApprovalsAdminService(db, audit, caller, () => now);
-      const adminPublisher = new ApprovalsAdminService(db, audit, asSecondPerson(caller), () => now);
+      const adminPublisher = new ApprovalsAdminService(
+        db,
+        audit,
+        asSecondPerson(caller),
+        () => now,
+      );
       await admin.createWorkflow({
         key: VENDOR_BILL_DOCUMENT_TYPE,
         name: 'Vendor bill',
@@ -683,9 +694,17 @@ describe('foreign-currency vendor bills', () => {
           )
         )[0]!.version;
       as(uAcct2, 'accountant');
-      await approvals.act(reqId, { action: 'approve', expectedVersion: await reqVer() }, randomUUID());
+      await approvals.act(
+        reqId,
+        { action: 'approve', expectedVersion: await reqVer() },
+        randomUUID(),
+      );
       as(uFin, 'finance');
-      await approvals.act(reqId, { action: 'approve', expectedVersion: await reqVer() }, randomUUID());
+      await approvals.act(
+        reqId,
+        { action: 'approve', expectedVersion: await reqVer() },
+        randomUUID(),
+      );
 
       const [billItem] = await withTx(db, scope, systemActor('test'), (tx) =>
         tx
@@ -739,12 +758,22 @@ describe('foreign-currency vendor bills', () => {
           fxSource: 'Nepal Rastra Bank',
           fxDate: INVOICE_DATE,
           proofDocumentIds: [proofId],
-          lines: [{ sourceKind: 'payment_request_line', paymentRequestLineId: prLineId, amount: '113.00' }],
+          lines: [
+            {
+              sourceKind: 'payment_request_line',
+              paymentRequestLineId: prLineId,
+              amount: '113.00',
+            },
+          ],
         },
         randomUUID(),
       );
       as(uFin, 'finance');
-      await payoutsService.confirmCommand(recorded.id, { expectedVersion: recorded.version }, randomUUID());
+      await payoutsService.confirmCommand(
+        recorded.id,
+        { expectedVersion: recorded.version },
+        randomUUID(),
+      );
 
       expect((await service.get(bill.id)).status).toBe('paid');
 

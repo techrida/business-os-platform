@@ -341,13 +341,7 @@ describe('credit note entry', () => {
     expect(note.payableTotal).toBe('226.00');
   });
 
-  it.each([
-    'draft',
-    'otherVendor',
-    'otherCreditNote',
-    'usdBill',
-    'voided',
-  ] as const)(
+  it.each(['draft', 'otherVendor', 'otherCreditNote', 'usdBill', 'voided'] as const)(
     'N2 the credited bill must be a posted bill of the same vendor and currency (%s)',
     async (kind) => {
       const v1 = await vendor();
@@ -388,7 +382,11 @@ describe('credit note entry', () => {
     as(U.acct2, 'accountant');
     await approvals.act(
       submitted.approvalRequestId!,
-      { action: 'reject', expectedVersion: await versionOf(submitted.approvalRequestId!), comment: 'Wrong' },
+      {
+        action: 'reject',
+        expectedVersion: await versionOf(submitted.approvalRequestId!),
+        comment: 'Wrong',
+      },
       randomUUID(),
     );
     as(U.acct, 'accountant');
@@ -485,7 +483,12 @@ describe('approval posting', () => {
       tx
         .select()
         .from(openItemAllocations)
-        .where(scoped(scopeA).where(openItemAllocations, eq(openItemAllocations.debitItemId, items[0]!.id))),
+        .where(
+          scoped(scopeA).where(
+            openItemAllocations,
+            eq(openItemAllocations.debitItemId, items[0]!.id),
+          ),
+        ),
     );
     expect(allocs).toHaveLength(1);
     const events = await read((tx) =>
@@ -725,9 +728,7 @@ describe('refusals', () => {
     const bill = await approve((await createBill(v, '1000.00')).id);
     const note = await approve((await createNote(v, bill.id, '200.00')).id);
 
-    const err = await httpErrorOf(
-      service.void(note.id, { reason: 'Entered twice' }, randomUUID()),
-    );
+    const err = await httpErrorOf(service.void(note.id, { reason: 'Entered twice' }, randomUUID()));
     expect(err.getStatus()).toBe(409);
     expect(errorBodyOf(err)).toMatchObject({
       code: 'invalid_transition',
