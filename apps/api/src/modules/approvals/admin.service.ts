@@ -6,6 +6,7 @@ import {
   LINE_MANAGER_FACT,
   MEMO_APPROVER_DOCUMENT_TYPE,
   WorkflowWriteSpecSchema,
+  type WorkflowReadiness,
   type WorkflowSaveWarning,
   type WorkflowSpec,
 } from '@bos/contracts';
@@ -333,6 +334,11 @@ export class ApprovalsAdminService {
           createdByName: nameOf(v.createdBy),
         })),
     }));
+  }
+
+  /** Steps in workflows in use that would stop a request today (X-C36). */
+  async readiness(): Promise<WorkflowReadiness> {
+    throw new Error('not implemented');
   }
 
   /** A new definition with version 1 as a draft. */
