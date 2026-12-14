@@ -22,6 +22,11 @@ import { AlertsProcessor, AlertsScheduler } from './platform/alerts/alerts.proce
 import { ApprovalsSlaProcessor, ApprovalsSlaScheduler } from './modules/approvals/sla.processor';
 import { AttendanceImportExpiryProcessor } from './modules/attendance/import-expiry.sweeper';
 import { AttendanceImportsService } from './modules/attendance/imports.service';
+import { CheckinPhotoOwnerPolicy } from './modules/attendance/checkins/checkin-photo.policy';
+import {
+  CheckinLocationRetentionHandler,
+  CheckinPhotoRetentionHandler,
+} from './modules/attendance/checkins/checkins.retention';
 import { RawPunchesRetentionHandler } from './modules/attendance/raw-logs.retention';
 import { EmployeeDocumentsCoreModule } from './modules/employee-documents/employee-documents.core.module';
 import { EmployeeDocumentsRetentionHandler } from './modules/employee-documents/employee-documents.retention';
@@ -258,6 +263,16 @@ describe('WorkerModule boot (DI graph)', () => {
       RawPunchesRetentionHandler,
     );
     expect(() => moduleRef.get(AttendanceImportsService, { strict: false })).toThrow();
+  });
+
+  it('the worker resolves the check-in retention handlers, without the API-only photo policy', () => {
+    expect(moduleRef.get(CheckinPhotoRetentionHandler, { strict: false })).toBeInstanceOf(
+      CheckinPhotoRetentionHandler,
+    );
+    expect(moduleRef.get(CheckinLocationRetentionHandler, { strict: false })).toBeInstanceOf(
+      CheckinLocationRetentionHandler,
+    );
+    expect(() => moduleRef.get(CheckinPhotoOwnerPolicy, { strict: false })).toThrow();
   });
 
   it('resolves the portal login policy reconciler', () => {
