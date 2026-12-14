@@ -134,7 +134,10 @@ describe('recordPromiseAction', () => {
     mocks.apiFetch.mockImplementation(() =>
       answer(
         409,
-        filtered('promise_replace_reason_required', 'Give a reason for replacing the promise to pay.'),
+        filtered(
+          'promise_replace_reason_required',
+          'Give a reason for replacing the promise to pay.',
+        ),
       ),
     );
     const refused = await recordPromiseAction(

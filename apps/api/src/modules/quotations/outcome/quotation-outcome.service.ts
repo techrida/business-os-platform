@@ -415,10 +415,7 @@ export class QuotationOutcomeService {
       .where(
         scoped(scope).where(
           documents,
-          and(
-            inArray(documents.id, [...ids]),
-            eq(documents.ownerType, EVIDENCE_OWNER_TYPE),
-          ),
+          and(inArray(documents.id, [...ids]), eq(documents.ownerType, EVIDENCE_OWNER_TYPE)),
         ),
       );
     if (rows.some((row) => row.ownerId.toLowerCase() !== versionId.toLowerCase())) {

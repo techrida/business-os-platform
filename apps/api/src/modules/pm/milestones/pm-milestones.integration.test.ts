@@ -450,7 +450,10 @@ describe('recordMilestoneCustomerSignoff', () => {
     });
     expect(res.status, res.text).toBe(201);
     const id = (res.body as { id: string }).id;
-    await exec(a.scope, sql`UPDATE app.project_milestones SET status = 'delivered' WHERE id = ${id}::uuid`);
+    await exec(
+      a.scope,
+      sql`UPDATE app.project_milestones SET status = 'delivered' WHERE id = ${id}::uuid`,
+    );
     return id;
   }
 

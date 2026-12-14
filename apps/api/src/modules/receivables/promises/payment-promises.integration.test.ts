@@ -373,7 +373,8 @@ describe('replacing and listing promises to pay (R4c1 Q6)', () => {
     expect(missing).toBeInstanceOf(ConflictException);
     expect((missing as ConflictException).getResponse()).toEqual({
       code: 'promise_open',
-      message: 'The promises on this invoice changed since you opened the form. Reload to see them.',
+      message:
+        'The promises on this invoice changed since you opened the form. Reload to see them.',
     });
 
     const second = PaymentPromiseDtoSchema.parse(

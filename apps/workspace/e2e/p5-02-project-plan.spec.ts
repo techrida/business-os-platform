@@ -52,9 +52,7 @@ test('the PM plans the team and billing milestone, obtains budget approval and a
     await chooseOption(selectByLabel(page, /Billing schedule line/), { label: /Schedule line #2/ });
     await page.getByRole('button', { name: 'Create milestone' }).click();
     await expect(page.getByText('Schedule line #2', { exact: true })).toBeVisible();
-    const delivery = page
-      .getByRole('article')
-      .filter({ hasText: 'Delivery acceptance' });
+    const delivery = page.getByRole('article').filter({ hasText: 'Delivery acceptance' });
     await delivery.getByRole('button', { name: 'Edit milestone' }).click();
     const milestoneDialog = page.getByRole('dialog');
     await chooseOption(selectByLabel(milestoneDialog, 'Status'), { label: 'Delivered' });

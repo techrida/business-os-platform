@@ -629,10 +629,7 @@ describe('SalesOrdersService.markBillableFromDelivery', () => {
   it('refuses evidence still being scanned or never uploaded (422 attachment_not_clean) and changes nothing', async () => {
     const orderId = await confirmedOrderId();
     const link = await seedBillingMilestone(orderId);
-    const cases = [
-      await seedDocument(scopeA, 'quarantined'),
-      await seedDocument(scopeA, null),
-    ];
+    const cases = [await seedDocument(scopeA, 'quarantined'), await seedDocument(scopeA, null)];
     const good = await seedDocument();
 
     for (const bad of cases) {

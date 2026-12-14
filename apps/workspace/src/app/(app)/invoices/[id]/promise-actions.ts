@@ -122,12 +122,7 @@ export async function recordPromiseAction(
       ...(note === '' ? {} : { note }),
       ...(replacesPromiseId === '' ? {} : { replacesPromiseId, replaceReason }),
     };
-    await recordInvoicePromise(
-      session,
-      id,
-      body,
-      sendKey,
-    );
+    await recordInvoicePromise(session, id, body, sendKey);
     return { key: sendKey, done: true, message: 'Promise to pay recorded.' };
   } catch (err) {
     const next = keyAfterFailure(err, sendKey);
