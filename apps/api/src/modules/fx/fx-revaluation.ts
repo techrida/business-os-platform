@@ -6,6 +6,74 @@ export type RevaluationSide = 'receivable' | 'payable' | 'bank';
 export type RevaluationComponentKey =
   'ar_gain' | 'ar_loss' | 'ap_gain' | 'ap_loss' | 'bank_gain' | 'bank_loss';
 
+export interface RevaluationAllocationTake {
+  id: string;
+  amount: string;
+  date: string;
+  reversesAllocationId: string | null;
+  /** Per-item NPR taken from the F07 posting loader, including a signed inverse for reversals. */
+  consumedNpr: string | null;
+}
+
+export type OpenItemThroughResult =
+  { ok: true; amount: Dec; npr: Dec } | { ok: false; reason: string };
+
+/**
+ * Apply allocation amounts to the foreign amount and verified F07 consumption to NPR through a cutoff.
+ * A missing take, unverified parent, or non-inverse reversal refuses the calculation.
+ */
+export function openItemThrough(
+  item: { amount: string; amountNpr: string },
+  rows: readonly RevaluationAllocationTake[],
+  asOfDate: string,
+): OpenItemThroughResult {
+  const originalAmount = new Dec(item.amount);
+  const originalNpr = new Dec(item.amountNpr);
+  let allocatedAmount = new Dec(0);
+  let openNpr = originalNpr;
+  const takes = new Map<string, { amount: Dec; npr: Dec }>();
+
+  for (const row of rows) {
+    if (row.date > asOfDate) continue;
+    if (row.consumedNpr === null) {
+      return { ok: false, reason: `Allocation ${row.id} has no verified NPR take` };
+    }
+    const amount = new Dec(row.amount);
+    const consumedNpr = new Dec(row.consumedNpr);
+    if (row.reversesAllocationId === null) {
+      if (!amount.gt(0) || consumedNpr.isNegative()) {
+        return { ok: false, reason: `Allocation ${row.id} has an invalid forward take` };
+      }
+      allocatedAmount = allocatedAmount.plus(amount);
+      openNpr = openNpr.minus(consumedNpr);
+      takes.set(row.id, { amount, npr: consumedNpr });
+    } else {
+      const parent = takes.get(row.reversesAllocationId);
+      if (
+        !parent ||
+        !amount.isNegative() ||
+        !amount.negated().eq(parent.amount) ||
+        !consumedNpr.eq(parent.npr.negated())
+      ) {
+        return {
+          ok: false,
+          reason: `Allocation reversal ${row.id} is not the verified inverse of its parent`,
+        };
+      }
+      allocatedAmount = allocatedAmount.plus(amount);
+      openNpr = openNpr.minus(consumedNpr);
+    }
+    if (allocatedAmount.isNegative() || allocatedAmount.gt(originalAmount)) {
+      return { ok: false, reason: `Allocation history exceeds the original amount` };
+    }
+    if (openNpr.isNegative() || openNpr.gt(originalNpr)) {
+      return { ok: false, reason: `Allocation history exceeds the original NPR balance` };
+    }
+  }
+
+  return { ok: true, amount: originalAmount.minus(allocatedAmount), npr: openNpr };
+}
+
 /** revaluedNpr = roundMoney(openAmount x rateNpr); differenceNpr = revaluedNpr - carryingNpr. */
 export function revalue(input: { openAmount: string; carryingNpr: string; rateNpr: string }): {
   revaluedNpr: string;

@@ -3,12 +3,126 @@ import { describe, expect, it } from 'vitest';
 import {
   bankBalance,
   componentOf,
+  openItemThrough,
   pickRate,
   revalue,
   revaluationTotals,
 } from './fx-revaluation.js';
 
 describe('FX revaluation rules', () => {
+  it('uses F07 frozen NPR consumption while allocation amounts determine the foreign balance', () => {
+    const result = openItemThrough(
+      { amount: '1000.00', amountNpr: '133000.00' },
+      [
+        {
+          id: 'alloc-1',
+          amount: '400.00',
+          date: '2026-08-10',
+          reversesAllocationId: null,
+          consumedNpr: '53200.00',
+        },
+      ],
+      '2026-08-16',
+    );
+
+    if (!result.ok) throw new Error(result.reason);
+    expect([result.amount.toFixed(2), result.npr.toFixed(2)]).toEqual(['600.00', '79800.00']);
+  });
+
+  it('reverses the exact verified parent take', () => {
+    const result = openItemThrough(
+      { amount: '1000.00', amountNpr: '133000.00' },
+      [
+        {
+          id: 'alloc-1',
+          amount: '250.00',
+          date: '2026-08-10',
+          reversesAllocationId: null,
+          consumedNpr: '33250.00',
+        },
+        {
+          id: 'reversal-1',
+          amount: '-250.00',
+          date: '2026-08-12',
+          reversesAllocationId: 'alloc-1',
+          consumedNpr: '-33250.00',
+        },
+      ],
+      '2026-08-16',
+    );
+
+    expect(result.ok).toBe(true);
+    if (result.ok)
+      expect([result.amount.toFixed(2), result.npr.toFixed(2)]).toEqual(['1000.00', '133000.00']);
+  });
+
+  it('excludes rows after the period-end cutoff before checking their consumption', () => {
+    const result = openItemThrough(
+      { amount: '1000.00', amountNpr: '133000.00' },
+      [
+        {
+          id: 'alloc-after-period-end',
+          amount: '1000.00',
+          date: '2026-08-20',
+          reversesAllocationId: null,
+          consumedNpr: null,
+        },
+      ],
+      '2026-08-16',
+    );
+
+    expect(result.ok).toBe(true);
+    if (result.ok)
+      expect([result.amount.toFixed(2), result.npr.toFixed(2)]).toEqual(['1000.00', '133000.00']);
+  });
+
+  it('refuses a related pre-cutoff allocation whose frozen or legacy take cannot be proven', () => {
+    const result = openItemThrough(
+      { amount: '1000.00', amountNpr: '133000.00' },
+      [
+        {
+          id: 'unresolved-alloc',
+          amount: '400.00',
+          date: '2026-08-10',
+          reversesAllocationId: null,
+          consumedNpr: null,
+        },
+      ],
+      '2026-08-16',
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      reason: 'Allocation unresolved-alloc has no verified NPR take',
+    });
+  });
+
+  it('refuses a reversal whose take is not the exact inverse of its parent', () => {
+    const result = openItemThrough(
+      { amount: '1000.00', amountNpr: '133000.00' },
+      [
+        {
+          id: 'alloc-1',
+          amount: '250.00',
+          date: '2026-08-10',
+          reversesAllocationId: null,
+          consumedNpr: '33250.00',
+        },
+        {
+          id: 'reversal-1',
+          amount: '-250.00',
+          date: '2026-08-12',
+          reversesAllocationId: 'alloc-1',
+          consumedNpr: '-33249.99',
+        },
+      ],
+      '2026-08-16',
+    );
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason).toContain('not the verified inverse');
+  });
+
   it('a dearer dollar is a receivable gain, a payable loss and a bank gain', () => {
     expect(revalue({ openAmount: '1000.00', carryingNpr: '133000.00', rateNpr: '135.50' })).toEqual(
       {
