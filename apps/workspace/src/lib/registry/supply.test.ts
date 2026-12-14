@@ -89,6 +89,7 @@ describe('Supply registry (S00)', () => {
         '/inventory/reorder',
         40,
         'inventory.reorder.manage',
+        true,
       ),
       tab(
         'supply.delivery-orders.all',
