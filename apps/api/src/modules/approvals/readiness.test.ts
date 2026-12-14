@@ -60,4 +60,10 @@ describe('readinessOf', () => {
       { documentType: 'test_doc', stepId: 'fdr', reason: READINESS_REASONS.notDistinct },
     ]);
   });
+
+  it('a role nobody holds', () => {
+    expect(readinessOf(spec([role('fin', 'finance'), role('mgmt', 'management')]), dir({ finance: [A, B] }))).toEqual([
+      { documentType: 'test_doc', stepId: 'mgmt', reason: READINESS_REASONS.noApprover },
+    ]);
+  });
 });
