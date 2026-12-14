@@ -67,4 +67,12 @@ describe('ReadinessPanel', () => {
       'To fix a step, give the role or group another person, add a delegate under Delegations, or give the step fallback roles in a new draft.',
     );
   });
+
+  it('says the check could not run', () => {
+    const html = renderToStaticMarkup(
+      <ReadinessPanel items={null} workflows={[wf]} people={{}} groups={{}} />,
+    );
+
+    expect(html).toContain('Could not check who can approve today. Reload the page to try again.');
+  });
 });
