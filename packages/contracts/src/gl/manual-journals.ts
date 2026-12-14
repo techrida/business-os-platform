@@ -28,6 +28,14 @@ export const MANUAL_JOURNAL_SERIES = 'MJ';
 const text = (max: number) => z.string().trim().min(1).max(max);
 const ver = z.number().int().min(1);
 
+function normalizedRate(rate: string): string {
+  const point = rate.indexOf('.');
+  if (point === -1) return rate;
+  const integer = rate.slice(0, point);
+  const fraction = rate.slice(point + 1).replace(/0+$/, '');
+  return fraction === '' ? integer : `${integer}.${fraction}`;
+}
+
 export const ManualJournalListQuerySchema = z.strictObject({
   status: ManualJournalStatusSchema.optional(),
   kind: ManualJournalKindSchema.optional(),
@@ -60,7 +68,9 @@ export const CreateManualJournalBodySchema = z
     autoReverseOn: z.iso.date().optional(),
     lines: z.array(ManualJournalLineInputSchema).min(2).max(200),
   })
-  .superRefine((body, ctx) => manualJournalBodyIssues(body).forEach((issue) => ctx.addIssue(issue)));
+  .superRefine((body, ctx) =>
+    manualJournalBodyIssues(body).forEach((issue) => ctx.addIssue(issue)),
+  );
 export type CreateManualJournalBody = z.infer<typeof CreateManualJournalBodySchema>;
 
 export const UpdateManualJournalBodySchema = z.strictObject({
@@ -97,7 +107,7 @@ export const ManualJournalDtoSchema = z.strictObject({
   updatedAt: z.iso.datetime({ offset: true }),
   preparedByName: z.string(),
   journalId: z.guid().nullable(),
-  /** The journal that reverses this one while that reversal is not rejected or discarded (completed here). */
+  /** The journal that reverses this one while that reversal is not rejected or discarded. */
   reversedByManualJournalId: z.guid().nullable(),
 });
 export type ManualJournalDto = z.infer<typeof ManualJournalDtoSchema>;
@@ -159,7 +169,7 @@ export function manualJournalBodyIssues(body: {
         message: 'A line names a customer or a vendor, not both',
       });
     }
-    if (line.currency === 'NPR' && line.fxRate.replace(/0+$/, '').replace(/\.$/, '') !== '1') {
+    if (line.currency === 'NPR' && normalizedRate(line.fxRate) !== '1') {
       issues.push({
         code: 'custom',
         path: ['lines', index, 'fxRate'],
@@ -175,7 +185,7 @@ export function manualJournalBodyIssues(body: {
       message: 'All lines of one journal use one currency',
     });
   }
-  const normalizedRates = body.lines.map((line) => line.fxRate.replace(/0+$/, '').replace(/\.$/, ''));
+  const normalizedRates = body.lines.map((line) => normalizedRate(line.fxRate));
   if (new Set(normalizedRates).size > 1) {
     issues.push({
       code: 'custom',
