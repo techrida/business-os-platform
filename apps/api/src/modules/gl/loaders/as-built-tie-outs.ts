@@ -24,7 +24,7 @@ import { and, asc, eq, gte, inArray, lte, ne, or } from 'drizzle-orm';
 
 import type { DbTransaction, TxScope } from '../../../platform/db/tx';
 import type { TieOutCheck } from '../engine/tie-out.registry';
-import { billComponentAmounts, type BillLineInput } from './bill-npr';
+import { billComponentAmounts } from './bill-npr';
 import { invoiceComponentAmounts } from './invoice-npr';
 import { kathmanduDay } from '../../invoices/invoice-support';
 import { money2 } from './loader-support';
@@ -267,7 +267,12 @@ export class AsBuiltTieOuts {
           const advances = await this.balanceGroups(tx, scope, ['vendor_advances']);
           const owed = await this.openGroups(tx, scope, 'payable', 'credit');
           const prepaid = await this.openGroups(tx, scope, 'payable', 'debit');
-          const keys = new Set([...ap.keys(), ...advances.keys(), ...owed.keys(), ...prepaid.keys()]);
+          const keys = new Set([
+            ...ap.keys(),
+            ...advances.keys(),
+            ...owed.keys(),
+            ...prepaid.keys(),
+          ]);
           return foldGroupTieOut(
             [...keys].flatMap((key) => [
               {
@@ -407,7 +412,7 @@ export class AsBuiltTieOuts {
               fxRate: bill.fxRate,
               payableTotalNpr: bill.payableTotalNpr,
               tdsTotal: bill.tdsTotal,
-              lines: lineRows.map((line) => ({ ...line })) as BillLineInput[],
+              lines: lineRows,
             });
             records = records.plus(
               amounts.reduce((sum, row) => sum.plus(row.vatInputNpr), new Dec(0)),
@@ -499,7 +504,7 @@ export class AsBuiltTieOuts {
               fxRate: bill.fxRate,
               payableTotalNpr: bill.payableTotalNpr,
               tdsTotal: bill.tdsTotal,
-              lines: lineRows.map((line) => ({ ...line })) as BillLineInput[],
+              lines: lineRows,
             });
             billTds = billTds.plus(amounts.reduce((sum, row) => sum.plus(row.tdsNpr), new Dec(0)));
           }

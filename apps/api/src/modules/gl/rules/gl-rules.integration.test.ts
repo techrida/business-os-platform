@@ -368,9 +368,9 @@ interface RuleShapeInput {
   lineNo: number;
   side: string;
   accountSource: string;
-  roleKey?: string | null;
-  linkPurpose?: string | null;
-  glAccountId?: string | null;
+  roleKey?: string | null | undefined;
+  linkPurpose?: string | null | undefined;
+  glAccountId?: string | null | undefined;
   condition?: unknown;
   carryDimensions: readonly string[];
 }
