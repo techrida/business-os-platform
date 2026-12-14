@@ -34,6 +34,11 @@ const empty = (): Shape => ({
 
 /** `"a", "b"` -> `a,b`. */
 const cols = (list: string) => list.replaceAll('"', '').replaceAll(' ', '');
+const indexColumns = (list: string) =>
+  list
+    .split(/,(?![^(]*\))/)
+    .map((column) => (column.includes('(') ? '(sql)' : column.replaceAll('"', '').trim()))
+    .join(',');
 
 /** One comparable line per constraint: the name, plus its columns (and parent, for a foreign key). */
 function sqlEntry(kind: Kind, name: string, definition: string): string {
@@ -79,9 +84,9 @@ function parseSql(text: string): Map<string, Shape> {
     }
   }
   for (const m of text.matchAll(
-    /CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree \(([^)]*)\)/g,
+    /CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree \((.*)\);$/gm,
   )) {
-    shapeOf(m[2] ?? '').names.index.push(`${m[1] ?? ''} (${cols(m[3] ?? '')})`);
+    shapeOf(m[2] ?? '').names.index.push(`${m[1] ?? ''} (${indexColumns(m[3] ?? '')})`);
   }
   return tables;
 }
