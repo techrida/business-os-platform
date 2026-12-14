@@ -422,7 +422,7 @@ export class PayoutsService {
         .where(and(eq(vendors.tenantId, scope.tenantId), eq(vendors.id, request.vendorId)));
       let cheque: typeof cheques.$inferSelect;
       try {
-        [cheque] = await tx
+        const [insertedCheque] = await tx
           .insert(cheques)
           .values({
             ...scope,
@@ -437,11 +437,18 @@ export class PayoutsService {
             status: 'open',
           })
           .returning();
+        if (!insertedCheque) throw new Error('cheque insert returned no row');
+        cheque = insertedCheque;
       } catch (error) {
-        const pg = error as { cause?: { code?: string; constraint?: string }; code?: string; constraint?: string };
+        const pg = error as {
+          cause?: { code?: string; constraint?: string };
+          code?: string;
+          constraint?: string;
+        };
         if (
           (pg.cause?.code ?? pg.code) === '23505' &&
-          (pg.cause?.constraint ?? pg.constraint) === 'cheques_tenant_org_account_direction_no_unique'
+          (pg.cause?.constraint ?? pg.constraint) ===
+            'cheques_tenant_org_account_direction_no_unique'
         ) {
           throw new ConflictException({
             code: 'CHEQUE_NUMBER_TAKEN',
@@ -519,7 +526,10 @@ export class PayoutsService {
             .from(cheques)
             .where(scoped(scope).where(cheques, eq(cheques.id, row.chequeId)));
           if (existingCheque?.chequeNo !== next.chequeNo) {
-            throw new PayoutError('PAYOUT_LINES_INVALID', 'Cancel the cheque in the cheque register first');
+            throw new PayoutError(
+              'PAYOUT_LINES_INVALID',
+              'Cancel the cheque in the cheque register first',
+            );
           }
         }
         const request = await this.lockRequest(tx, scope, next.paymentRequestId);
@@ -1047,7 +1057,10 @@ export class PayoutsService {
         .where(scoped(scope).where(cashAccounts, eq(cashAccounts.id, body.fromCashAccountId)))
         .for('share');
       if (account === undefined || account.status === 'retired') {
-        throw unprocessable('BANK_ACCOUNT_INVALID', 'Choose an active cash account of this company');
+        throw unprocessable(
+          'BANK_ACCOUNT_INVALID',
+          'Choose an active cash account of this company',
+        );
       }
       if (account.currency !== request.currency) {
         throw new PayoutError(
@@ -1074,7 +1087,14 @@ export class PayoutsService {
     const lines = checkPayoutLines(body.lines, requestLines);
     const amount = payoutTotal(lines);
     if (body.bankReference !== undefined) {
-      await this.assertReferenceFree(tx, scope, bankAccountId, cashAccountId, body.bankReference, excludePayoutId);
+      await this.assertReferenceFree(
+        tx,
+        scope,
+        bankAccountId,
+        cashAccountId,
+        body.bankReference,
+        excludePayoutId,
+      );
     }
     let fx: { fxRate: string | null; fxSource: string | null; fxDate: string | null } = {
       fxRate: null,

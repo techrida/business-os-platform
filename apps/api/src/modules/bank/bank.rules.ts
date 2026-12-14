@@ -58,12 +58,18 @@ export function entryAccountsViolation(
   return validByKind[body.kind] ? null : 'Choose two different active accounts';
 }
 
-export function entrySides(
-  entry: Pick<
-    BankEntryRow,
-    'kind' | 'fromBankAccountId' | 'fromCashAccountId' | 'toBankAccountId' | 'toCashAccountId'
-  >,
-): { from: AccountRef | null; to: AccountRef | null } {
+type AccountSideFields = {
+  kind: BankEntryKind;
+  fromBankAccountId?: string | null | undefined;
+  fromCashAccountId?: string | null | undefined;
+  toBankAccountId?: string | null | undefined;
+  toCashAccountId?: string | null | undefined;
+};
+
+export function entrySides(entry: AccountSideFields): {
+  from: AccountRef | null;
+  to: AccountRef | null;
+} {
   const from = entry.fromBankAccountId
     ? { kind: 'bank' as const, id: entry.fromBankAccountId }
     : entry.fromCashAccountId

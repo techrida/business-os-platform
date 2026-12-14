@@ -40,6 +40,9 @@ describe('payoutFailure', () => {
   });
 
   it('words the payout codes and asks for a reload when the payout moved', () => {
+    expect(payoutFailure(refusal(409, { code: 'CHEQUE_NUMBER_TAKEN' })).message).toBe(
+      'This cheque number is already registered for this account.',
+    );
     expect(payoutFailure(refusal(409, { code: 'PAYOUT_EXCEEDS_REQUEST' })).message).toBe(
       'The amount is more than is left to pay on this request.',
     );

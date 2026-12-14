@@ -96,7 +96,10 @@ export class BankController {
     @Headers('idempotency-key') key: string | undefined,
     @Body() raw: unknown,
   ): Promise<BankEntryDto> {
-    return this.entries.record(parseOr400(RecordBankEntryBodySchema, raw), requireIdempotencyKey(key));
+    return this.entries.record(
+      parseOr400(RecordBankEntryBodySchema, raw),
+      requireIdempotencyKey(key),
+    );
   }
 
   @Post('entries/:id/confirm')
@@ -147,7 +150,10 @@ export class BankController {
     @Headers('idempotency-key') key: string | undefined,
     @Body() raw: unknown,
   ): Promise<ChequeDto> {
-    return this.cheques.register(parseOr400(RegisterChequeBodySchema, raw), requireIdempotencyKey(key));
+    return this.cheques.register(
+      parseOr400(RegisterChequeBodySchema, raw),
+      requireIdempotencyKey(key),
+    );
   }
 
   @Post('cheques/:id/clear')
@@ -158,7 +164,11 @@ export class BankController {
     @Headers('idempotency-key') key: string | undefined,
     @Body() raw: unknown,
   ): Promise<ChequeDto> {
-    return this.cheques.clear(id, parseOr400(ClearChequeBodySchema, raw), requireIdempotencyKey(key));
+    return this.cheques.clear(
+      id,
+      parseOr400(ClearChequeBodySchema, raw),
+      requireIdempotencyKey(key),
+    );
   }
 
   @Post('cheques/:id/bounce')
@@ -169,7 +179,11 @@ export class BankController {
     @Headers('idempotency-key') key: string | undefined,
     @Body() raw: unknown,
   ): Promise<ChequeDto> {
-    return this.cheques.bounce(id, parseOr400(BounceChequeBodySchema, raw), requireIdempotencyKey(key));
+    return this.cheques.bounce(
+      id,
+      parseOr400(BounceChequeBodySchema, raw),
+      requireIdempotencyKey(key),
+    );
   }
 
   @Post('cheques/:id/cancel')
@@ -180,6 +194,10 @@ export class BankController {
     @Headers('idempotency-key') key: string | undefined,
     @Body() raw: unknown,
   ): Promise<ChequeDto> {
-    return this.cheques.cancel(id, parseOr400(CancelChequeBodySchema, raw), requireIdempotencyKey(key));
+    return this.cheques.cancel(
+      id,
+      parseOr400(CancelChequeBodySchema, raw),
+      requireIdempotencyKey(key),
+    );
   }
 }

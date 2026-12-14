@@ -42,136 +42,155 @@ export class BankBookService {
 
   async accounts(): Promise<BankAccountSummaryDto[]> {
     const { scope, actor, principal } = this.caller.current();
-    return withTx(this.db, scope, actor, async (tx) => {
-      const hidden = await hiddenBankAccountIds(tx, scope, principal);
-      const hiddenSet = new Set(hidden);
-      const bankRows = await tx
-        .select({ id: companyBankAccounts.id, name: companyBankAccounts.name })
-        .from(companyBankAccounts)
-        .where(scoped(scope).where(companyBankAccounts, eq(companyBankAccounts.status, 'active')))
-        .orderBy(asc(sql`lower(${companyBankAccounts.name})`), asc(companyBankAccounts.id));
-      const cashRows = await tx
-        .select({ id: cashAccounts.id, name: cashAccounts.name })
-        .from(cashAccounts)
-        .where(scoped(scope).where(cashAccounts, eq(cashAccounts.status, 'active')))
-        .orderBy(asc(sql`lower(${cashAccounts.name})`), asc(cashAccounts.id));
-      const banks = await Promise.all(
-        bankRows
-          .filter((row) => !hiddenSet.has(row.id))
-          .map((row) => this.summaryOf(tx, scope, { kind: 'bank', id: row.id })),
-      );
-      const cash = await Promise.all(
-        cashRows.map((row) => this.summaryOf(tx, scope, { kind: 'cash', id: row.id })),
-      );
-      return [...banks, ...cash].filter((row): row is BankAccountSummaryDto => row !== undefined);
-    }, READ_ONLY);
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const hidden = await hiddenBankAccountIds(tx, scope, principal);
+        const hiddenSet = new Set(hidden);
+        const bankRows = await tx
+          .select({ id: companyBankAccounts.id, name: companyBankAccounts.name })
+          .from(companyBankAccounts)
+          .where(scoped(scope).where(companyBankAccounts, eq(companyBankAccounts.status, 'active')))
+          .orderBy(asc(sql`lower(${companyBankAccounts.name})`), asc(companyBankAccounts.id));
+        const cashRows = await tx
+          .select({ id: cashAccounts.id, name: cashAccounts.name })
+          .from(cashAccounts)
+          .where(scoped(scope).where(cashAccounts, eq(cashAccounts.status, 'active')))
+          .orderBy(asc(sql`lower(${cashAccounts.name})`), asc(cashAccounts.id));
+        const banks = await Promise.all(
+          bankRows
+            .filter((row) => !hiddenSet.has(row.id))
+            .map((row) => this.summaryOf(tx, scope, { kind: 'bank', id: row.id })),
+        );
+        const cash = await Promise.all(
+          cashRows.map((row) => this.summaryOf(tx, scope, { kind: 'cash', id: row.id })),
+        );
+        return [...banks, ...cash].filter((row): row is BankAccountSummaryDto => row !== undefined);
+      },
+      READ_ONLY,
+    );
   }
 
   async book(id: string, query: BankBookQuery): Promise<{ book: BankBookDto; total: number }> {
     const { scope, actor, principal } = this.caller.current();
-    return withTx(this.db, scope, actor, async (tx) => {
-      if (query.from > query.to) {
-        throw new BadRequestException({
-          code: 'bad_request',
-          message: 'The start date is after the end date',
-        });
-      }
-      const account = { kind: query.kind, id } as AccountRef;
-      const summary = await this.summaryOf(tx, scope, account);
-      if (
-        summary === undefined ||
-        (query.kind === 'bank' && summary.isPayrollAccount && !mayReadPayroll(principal))
-      ) {
-        throw new NotFoundException({ code: 'not_found', message: 'Bank account not found' });
-      }
-      const linked = await this.linkedGlAccountId(tx, scope, account);
-      const generation = await this.generation(tx, scope);
-      if (linked === null || generation === 0) {
-        return {
-          book: { account: summary, opening: '0.00', closing: '0.00', lines: [] },
-          total: 0,
-        };
-      }
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        if (query.from > query.to) {
+          throw new BadRequestException({
+            code: 'bad_request',
+            message: 'The start date is after the end date',
+          });
+        }
+        const account: AccountRef = { kind: query.kind, id };
+        const summary = await this.summaryOf(tx, scope, account);
+        if (
+          summary === undefined ||
+          (query.kind === 'bank' && summary.isPayrollAccount && !mayReadPayroll(principal))
+        ) {
+          throw new NotFoundException({ code: 'not_found', message: 'Bank account not found' });
+        }
+        const linked = await this.linkedGlAccountId(tx, scope, account);
+        const generation = await this.generation(tx, scope);
+        if (linked === null || generation === 0) {
+          return {
+            book: { account: summary, opening: '0.00', closing: '0.00', lines: [] },
+            total: 0,
+          };
+        }
 
-      const common = and(
-        scoped(scope).where(journalLines),
-        eq(journalLines.generation, generation),
-        eq(journalLines.glAccountId, linked),
-      );
-      const [openingRow] = await tx
-        .select({ amount: sql<string>`coalesce(sum(case when ${journalLines.debitNpr} > 0 then ${journalLines.amount} else -${journalLines.amount} end), 0)::text` })
-        .from(journalLines)
-        .where(and(common, lt(journalLines.accountingDate, query.from)));
-      const opening = money2(openingRow?.amount ?? '0');
-      const rows = await tx
-        .select({
-          id: journalLines.id,
-          journalId: journalLines.journalId,
-          date: journalLines.accountingDate,
-          debitNpr: journalLines.debitNpr,
-          amount: journalLines.amount,
-          lineMemo: journalLines.memo,
-          sourceType: journals.sourceType,
-          sourceNumber: journals.sourceNumber,
-          journalMemo: journals.memo,
-        })
-        .from(journalLines)
-        .innerJoin(
-          journals,
-          and(
-            eq(journalLines.tenantId, journals.tenantId),
-            eq(journalLines.organizationId, journals.organizationId),
-            eq(journalLines.journalId, journals.id),
-          ),
-        )
-        .where(
-          and(
-            common,
-            gte(journalLines.accountingDate, query.from),
-            lte(journalLines.accountingDate, query.to),
-          ),
-        )
-        .orderBy(
-          asc(journalLines.accountingDate),
-          asc(journals.createdAt),
-          asc(journalLines.lineNo),
-          asc(journalLines.id),
+        const common = and(
+          scoped(scope).where(journalLines),
+          eq(journalLines.generation, generation),
+          eq(journalLines.glAccountId, linked),
         );
-      const balances = this.runningLines(opening, rows);
-      const closing = balances.at(-1)?.balance ?? opening;
-      const lines = rows.map((row, index) => ({
-        journalLineId: row.id,
-        journalId: row.journalId,
-        date: row.date,
-        sourceType: row.sourceType,
-        sourceNumber: row.sourceNumber,
-        memo: row.lineMemo ?? row.journalMemo,
-        ...balances[index]!,
-        reconciled: false,
-      }));
-      const [{ total }] = await tx
-        .select({ total: count() })
-        .from(journalLines)
-        .where(
-          and(
-            common,
-            gte(journalLines.accountingDate, query.from),
-            lte(journalLines.accountingDate, query.to),
-          ),
-        );
-      return {
-        book: {
-          account: summary,
-          opening,
-          closing,
-          lines: lines.slice(query.offset, query.offset + query.limit),
-        },
-        total,
-      };
-    }, READ_ONLY);
+        const [openingRow] = await tx
+          .select({
+            amount: sql<string>`coalesce(sum(case when ${journalLines.debitNpr} > 0 then ${journalLines.amount} else -${journalLines.amount} end), 0)::text`,
+          })
+          .from(journalLines)
+          .where(and(common, lt(journalLines.accountingDate, query.from)));
+        const opening = money2(openingRow?.amount ?? '0');
+        const rows = await tx
+          .select({
+            id: journalLines.id,
+            journalId: journalLines.journalId,
+            date: journalLines.accountingDate,
+            debitNpr: journalLines.debitNpr,
+            amount: journalLines.amount,
+            lineMemo: journalLines.memo,
+            sourceType: journals.sourceType,
+            sourceNumber: journals.sourceNumber,
+            journalMemo: journals.memo,
+          })
+          .from(journalLines)
+          .innerJoin(
+            journals,
+            and(
+              eq(journalLines.tenantId, journals.tenantId),
+              eq(journalLines.organizationId, journals.organizationId),
+              eq(journalLines.journalId, journals.id),
+            ),
+          )
+          .where(
+            and(
+              common,
+              gte(journalLines.accountingDate, query.from),
+              lte(journalLines.accountingDate, query.to),
+            ),
+          )
+          .orderBy(
+            asc(journalLines.accountingDate),
+            asc(journals.createdAt),
+            asc(journalLines.lineNo),
+            asc(journalLines.id),
+          );
+        const balances = this.runningLines(opening, rows);
+        const closing = balances.at(-1)?.balance ?? opening;
+        const lines = rows.map((row, index) => ({
+          journalLineId: row.id,
+          journalId: row.journalId,
+          date: row.date,
+          sourceType: row.sourceType,
+          sourceNumber: row.sourceNumber,
+          memo: row.lineMemo ?? row.journalMemo,
+          ...balances[index]!,
+          reconciled: false,
+        }));
+        const countRows = await tx
+          .select({ total: count() })
+          .from(journalLines)
+          .where(
+            and(
+              common,
+              gte(journalLines.accountingDate, query.from),
+              lte(journalLines.accountingDate, query.to),
+            ),
+          );
+        const total = countRows[0]?.total ?? 0;
+        return {
+          book: {
+            account: summary,
+            opening,
+            closing,
+            lines: lines.slice(query.offset, query.offset + query.limit),
+          },
+          total,
+        };
+      },
+      READ_ONLY,
+    );
   }
 
-  markPayroll(id: string, body: MarkPayrollAccountBody, key: string): Promise<BankAccountSummaryDto> {
+  markPayroll(
+    id: string,
+    body: MarkPayrollAccountBody,
+    key: string,
+  ): Promise<BankAccountSummaryDto> {
     const { scope, actor, principal } = this.caller.current();
     if (!mayReadPayroll(principal)) {
       throw new ForbiddenException({
@@ -183,14 +202,19 @@ export class BankBookService {
     return withTx(this.db, scope, actor, async (tx) => {
       const done = await withIdempotency(
         tx,
-        { command: 'bank.payroll_mark', key, body: { id, body, organizationId: scope.organizationId } },
+        {
+          command: 'bank.payroll_mark',
+          key,
+          body: { id, body, organizationId: scope.organizationId },
+        },
         async () => {
           const [before] = await tx
             .select()
             .from(companyBankAccounts)
             .where(scoped(scope).where(companyBankAccounts, eq(companyBankAccounts.id, id)))
             .for('update');
-          if (!before) throw new NotFoundException({ code: 'not_found', message: 'Bank account not found' });
+          if (!before)
+            throw new NotFoundException({ code: 'not_found', message: 'Bank account not found' });
           if (before.isPayrollAccount === body.isPayrollAccount) {
             const account = await this.summaryOf(tx, scope, { kind: 'bank', id });
             return { status: 200, response: account! };
@@ -228,7 +252,9 @@ export class BankBookService {
     const generation = await this.generation(tx, scope);
     if (linked === null || generation === 0) return '0.00';
     const [row] = await tx
-      .select({ amount: sql<string>`coalesce(sum(case when ${journalLines.debitNpr} > 0 then ${journalLines.amount} else -${journalLines.amount} end), 0)::text` })
+      .select({
+        amount: sql<string>`coalesce(sum(case when ${journalLines.debitNpr} > 0 then ${journalLines.amount} else -${journalLines.amount} end), 0)::text`,
+      })
       .from(journalLines)
       .where(
         and(
@@ -245,9 +271,7 @@ export class BankBookService {
     scope: TxScope,
     account: AccountRef,
   ): Promise<BankAccountSummaryDto | undefined> {
-    let row:
-      | { id: string; name: string; currency: string; isPayrollAccount: boolean }
-      | undefined;
+    let row: { id: string; name: string; currency: string; isPayrollAccount: boolean } | undefined;
     if (account.kind === 'bank') {
       const [bank] = await tx
         .select({
@@ -272,7 +296,9 @@ export class BankBookService {
     let bookBalanceNpr = '0.00';
     if (linked !== null && generation !== 0) {
       const [nprRow] = await tx
-        .select({ amount: sql<string>`coalesce(sum(${journalLines.debitNpr} - ${journalLines.creditNpr}), 0)::text` })
+        .select({
+          amount: sql<string>`coalesce(sum(${journalLines.debitNpr} - ${journalLines.creditNpr}), 0)::text`,
+        })
         .from(journalLines)
         .where(
           and(
@@ -296,14 +322,21 @@ export class BankBookService {
     };
   }
 
-  async linkedGlAccountId(tx: DbTransaction, scope: TxScope, account: AccountRef): Promise<string | null> {
+  async linkedGlAccountId(
+    tx: DbTransaction,
+    scope: TxScope,
+    account: AccountRef,
+  ): Promise<string | null> {
     const [row] = await tx
       .select({ id: glAccountLinks.glAccountId })
       .from(glAccountLinks)
       .where(
         and(
           scoped(scope).where(glAccountLinks),
-          eq(glAccountLinks.ownerType, account.kind === 'bank' ? 'company_bank_account' : 'cash_account'),
+          eq(
+            glAccountLinks.ownerType,
+            account.kind === 'bank' ? 'company_bank_account' : 'cash_account',
+          ),
           eq(glAccountLinks.purpose, account.kind),
           eq(glAccountLinks.ownerId, account.id),
         ),

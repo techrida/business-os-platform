@@ -18,7 +18,10 @@ import {
 } from './schema/bank.js';
 import { COMPANY_ACCOUNT_STATUSES } from './schema/company-accounts.js';
 
-const SQL_TEXT = readFileSync(new URL('../migrations/0585_bank_and_cash.sql', import.meta.url), 'utf8');
+const SQL_TEXT = readFileSync(
+  new URL('../migrations/0585_bank_and_cash.sql', import.meta.url),
+  'utf8',
+);
 
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
 
@@ -137,7 +140,9 @@ const DRIZZLE: Record<string, PgTable> = {
 function checkList(constraint: string, column: string): string[] {
   const escapedConstraint = constraint.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const escapedColumn = column.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const line = new RegExp(`CONSTRAINT "${escapedConstraint}" CHECK \\((.*)\\),?$`, 'm').exec(SQL_TEXT);
+  const line = new RegExp(`CONSTRAINT "${escapedConstraint}" CHECK \\((.*)\\),?$`, 'm').exec(
+    SQL_TEXT,
+  );
   if (!line) throw new Error(`no CHECK ${constraint} in 0585_bank_and_cash`);
   const list = new RegExp(`"${escapedColumn}" in \\(([^)]*)\\)`).exec(line[1] ?? '');
   if (!list) throw new Error(`no "${column}" in (...) in ${constraint}`);
@@ -160,10 +165,12 @@ describe('0585_bank_and_cash and src/schema/bank.ts', () => {
   });
 
   it('audits every table and gives it the tenant rule', () => {
-    const audited = [...SQL_TEXT.matchAll(/SELECT audit\.attach\('app\.(\w+)'\)/g)].map((m) => m[1]);
-    const tenantScoped = [...SQL_TEXT.matchAll(/SELECT app\.enable_tenant_rls\('app\.(\w+)'\)/g)].map(
+    const audited = [...SQL_TEXT.matchAll(/SELECT audit\.attach\('app\.(\w+)'\)/g)].map(
       (m) => m[1],
     );
+    const tenantScoped = [
+      ...SQL_TEXT.matchAll(/SELECT app\.enable_tenant_rls\('app\.(\w+)'\)/g),
+    ].map((m) => m[1]);
     expect(audited.sort()).toEqual(Object.keys(DRIZZLE).sort());
     expect(tenantScoped.sort()).toEqual(Object.keys(DRIZZLE).sort());
   });
@@ -173,7 +180,9 @@ describe('0585_bank_and_cash and src/schema/bank.ts', () => {
     expect(checkList('bank_entries_status_check', 'status')).toEqual([...BANK_ENTRY_STATUSES]);
     expect(checkList('cheques_direction_check', 'direction')).toEqual([...CHEQUE_DIRECTIONS]);
     expect(checkList('cheques_status_check', 'status')).toEqual([...CHEQUE_STATUSES]);
-    expect(checkList('cash_accounts_status_check', 'status')).toEqual([...COMPANY_ACCOUNT_STATUSES]);
+    expect(checkList('cash_accounts_status_check', 'status')).toEqual([
+      ...COMPANY_ACCOUNT_STATUSES,
+    ]);
   });
 
   it('declares the three guards and no SECURITY DEFINER', () => {

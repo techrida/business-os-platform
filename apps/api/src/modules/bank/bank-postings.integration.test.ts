@@ -26,13 +26,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AuditService } from '../../platform/audit/audit.service';
 import type { AuthzService } from '../../platform/authz/authz.service';
 import type { Principal } from '../../platform/authz/principal';
-import type { Actor, TxScope } from '../../platform/db/tx';
+import type { Actor } from '../../platform/db/tx';
 import { READ_ONLY, systemActor, withTx } from '../../platform/db/tx';
 import type { NotifyService } from '../../platform/notify/notify.service';
 import type { MoneyService } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import { PaymentsService } from '../payments/payments.service';
-import { LedgerService } from '../ledger/ledger.service';
 import { BankEntriesService } from './bank-entries.service';
 import { BankTieOut } from './bank-tie-out';
 import { BankBookService } from './bank-book.service';
@@ -69,14 +68,16 @@ const permissions: Permission[] = [
   'settings.finance.write',
 ];
 const grants = new Map(permissions.map((permission) => [permission, 'all' as const]));
-const notify = { notifyRole: vi.fn(async () => undefined) } as unknown as NotifyService;
+const notify = { notifyRole: vi.fn(() => Promise.resolve()) } as unknown as NotifyService;
 const money = {
-  toNprSnapshot: vi.fn(async (_tx, _scope, input: { amount: string }) => ({
-    rate: '1',
-    rateSource: 'test',
-    rateDate: '2026-12-10',
-    amountNpr: input.amount,
-  })),
+  toNprSnapshot: vi.fn((_tx, _scope, input: { amount: string }) =>
+    Promise.resolve({
+      rate: '1',
+      rateSource: 'test',
+      rateDate: '2026-12-10',
+      amountNpr: input.amount,
+    }),
+  ),
 } as unknown as MoneyService;
 
 function setActor(userId: string): Actor {
@@ -362,7 +363,7 @@ beforeAll(async () => {
   const cash = await addCashAccount('F17 petty cash');
   cashId = cash.id;
   cashGlId = cash.glAccountId;
-  caller = { current: () => current } as BankCaller;
+  caller = { current: () => current };
   setActor(world.user.id);
   entries = entryService();
   deposits = new ReceiptDepositsService(h.db, caller, new AuditService(h.db), h.ledger);

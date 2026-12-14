@@ -2,7 +2,14 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
-import { cashAccounts, paymentRequests, payoutLines, payouts, postingEvents, vendorBankAccounts } from '@bos/db';
+import {
+  cashAccounts,
+  paymentRequests,
+  payoutLines,
+  payouts,
+  postingEvents,
+  vendorBankAccounts,
+} from '@bos/db';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -29,36 +36,49 @@ describe('vendor payment loader', () => {
     const w = await h.newWorld();
     const payoutId = randomUUID();
     const [cash] = await withTx(h.db, w.scope, w.user, (tx) =>
-      tx.insert(cashAccounts).values({ ...w.scope, name: `F17 payout cash ${randomUUID().slice(0, 8)}`, currency: 'NPR' }).returning({ id: cashAccounts.id }),
+      tx
+        .insert(cashAccounts)
+        .values({
+          ...w.scope,
+          name: `F17 payout cash ${randomUUID().slice(0, 8)}`,
+          currency: 'NPR',
+        })
+        .returning({ id: cashAccounts.id }),
     );
     const [vendorBank] = await withTx(h.db, w.scope, w.user, (tx) =>
-      tx.insert(vendorBankAccounts).values({
-        tenantId: w.scope.tenantId,
-        vendorId: w.vendorId,
-        bankName: 'Fixture Bank',
-        accountName: 'Fixture vendor account',
-        accountNumberEnc: Buffer.from([0]),
-        accountFingerprint: `f17-${randomUUID()}`,
-        last4: '4321',
-        proposedBy: w.user.id,
-        proposedVia: 'staff',
-      }).returning({ id: vendorBankAccounts.id }),
+      tx
+        .insert(vendorBankAccounts)
+        .values({
+          tenantId: w.scope.tenantId,
+          vendorId: w.vendorId,
+          bankName: 'Fixture Bank',
+          accountName: 'Fixture vendor account',
+          accountNumberEnc: Buffer.from([0]),
+          accountFingerprint: `f17-${randomUUID()}`,
+          last4: '4321',
+          proposedBy: w.user.id,
+          proposedVia: 'staff',
+        })
+        .returning({ id: vendorBankAccounts.id }),
     );
     const amount = '125.00';
     const actor = w.user;
     const event = await withTx(h.db, w.scope, actor, async (tx) => {
-      const [request] = await tx.insert(paymentRequests).values({
-        ...w.scope,
-        vendorId: w.vendorId,
-        paymentType: 'settlement',
-        currency: 'NPR',
-        totalAmount: amount,
-        fromBankAccountId: w.bankAccountId,
-        vendorBankAccountId: vendorBank!.id,
-        bankLast4: '4321',
-        status: 'approved',
-        requestedBy: w.user.id,
-      }).returning({ id: paymentRequests.id });
+      const [request] = await tx
+        .insert(paymentRequests)
+        .values({
+          ...w.scope,
+          vendorId: w.vendorId,
+          paymentType: 'settlement',
+          currency: 'NPR',
+          totalAmount: amount,
+          fromBankAccountId: w.bankAccountId,
+          vendorBankAccountId: vendorBank!.id,
+          bankLast4: '4321',
+          status: 'approved',
+          requestedBy: w.user.id,
+        })
+        .returning({ id: paymentRequests.id });
       await tx.insert(payouts).values({
         ...w.scope,
         id: payoutId,
@@ -112,8 +132,11 @@ describe('vendor payment loader', () => {
         accountingDate: '2026-12-10',
       });
     });
-    const [eventRow] = await withTx(h.db, w.scope, systemActor('vendor-payment-loader-test'), (tx) =>
-      tx.select().from(postingEvents).where(eq(postingEvents.id, event.event.id)),
+    const [eventRow] = await withTx(
+      h.db,
+      w.scope,
+      systemActor('vendor-payment-loader-test'),
+      (tx) => tx.select().from(postingEvents).where(eq(postingEvents.id, event.event.id)),
     );
     const loader = h.loaders.loaderFor(eventRow!.event)!;
     const loaded = await withTx(h.db, w.scope, systemActor('vendor-payment-loader-test'), (tx) =>
@@ -122,7 +145,7 @@ describe('vendor payment loader', () => {
     expect(loaded?.components[0]).toMatchObject({
       key: 'paid',
       link: { ownerType: 'cash_account', ownerId: cash!.id },
-      dims: { openItemId: expect.any(String) },
     });
+    expect(typeof loaded?.components[0]?.dims?.openItemId).toBe('string');
   });
 });

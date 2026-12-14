@@ -105,11 +105,13 @@ describe('bank contracts', () => {
   });
 
   it('C4 cancels a cheque only as cancelled or stale', () => {
-    expect(CancelChequeBodySchema.safeParse({ expectedVersion: 1, status: 'bounced', reason: 'x' }).success).toBe(
-      false,
-    );
     expect(
-      CancelChequeBodySchema.safeParse({ expectedVersion: 1, status: 'cancelled', reason: 'x' }).success,
+      CancelChequeBodySchema.safeParse({ expectedVersion: 1, status: 'bounced', reason: 'x' })
+        .success,
+    ).toBe(false);
+    expect(
+      CancelChequeBodySchema.safeParse({ expectedVersion: 1, status: 'cancelled', reason: 'x' })
+        .success,
     ).toBe(true);
   });
 

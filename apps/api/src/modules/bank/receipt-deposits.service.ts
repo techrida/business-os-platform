@@ -4,14 +4,8 @@ import type {
   UnassignedDepositDto,
   UnassignedDepositListQuery,
 } from '@bos/contracts';
-import { cashAccounts, companyBankAccounts, parties, payments, scoped, type PaymentRow } from '@bos/db';
-import {
-  ConflictException,
-  Inject,
-  Injectable,
-  NotFoundException,
-  Optional,
-} from '@nestjs/common';
+import { cashAccounts, companyBankAccounts, parties, payments, scoped } from '@bos/db';
+import { ConflictException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { and, asc, count, eq, isNull } from 'drizzle-orm';
 
 import { AuditService } from '../../platform/audit/audit.service';
@@ -23,6 +17,8 @@ import { BankError } from './bank-entries.service';
 import { hiddenBankAccountIds } from './bank-access';
 import { BankCaller } from './bank.caller';
 import { kathmanduDay, money2 } from './bank.rules';
+
+type PaymentRow = typeof payments.$inferSelect;
 
 export const BANK_DEPOSITS_CLOCK = Symbol('BANK_DEPOSITS_CLOCK');
 
@@ -48,42 +44,53 @@ export class ReceiptDepositsService {
     query: UnassignedDepositListQuery,
   ): Promise<{ items: UnassignedDepositDto[]; total: number }> {
     const { scope, actor } = this.caller.current();
-    return withTx(this.db, scope, actor, async (tx) => {
-      const where = scoped(scope).where(
-        payments,
-        and(
-          eq(payments.status, 'verified'),
-          isNull(payments.depositBankAccountId),
-          isNull(payments.depositCashAccountId),
-        ),
-      );
-      const [{ total }] = await tx
-        .select({ total: count() })
-        .from(payments)
-        .innerJoin(
-          parties,
-          and(eq(parties.tenantId, payments.tenantId), eq(parties.id, payments.customerPartyId)),
-        )
-        .where(where);
-      const rows = await tx
-        .select({ payment: payments, customerName: parties.name })
-        .from(payments)
-        .innerJoin(
-          parties,
-          and(eq(parties.tenantId, payments.tenantId), eq(parties.id, payments.customerPartyId)),
-        )
-        .where(where)
-        .orderBy(asc(payments.receivedOn), asc(payments.number))
-        .limit(query.limit)
-        .offset(query.offset);
-      return {
-        items: rows.map(({ payment, customerName }) => this.toDto(payment, customerName)),
-        total,
-      };
-    }, READ_ONLY);
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const where = scoped(scope).where(
+          payments,
+          and(
+            eq(payments.status, 'verified'),
+            isNull(payments.depositBankAccountId),
+            isNull(payments.depositCashAccountId),
+          ),
+        );
+        const countRows = await tx
+          .select({ total: count() })
+          .from(payments)
+          .innerJoin(
+            parties,
+            and(eq(parties.tenantId, payments.tenantId), eq(parties.id, payments.customerPartyId)),
+          )
+          .where(where);
+        const total = countRows[0]?.total ?? 0;
+        const rows = await tx
+          .select({ payment: payments, customerName: parties.name })
+          .from(payments)
+          .innerJoin(
+            parties,
+            and(eq(parties.tenantId, payments.tenantId), eq(parties.id, payments.customerPartyId)),
+          )
+          .where(where)
+          .orderBy(asc(payments.receivedOn), asc(payments.number))
+          .limit(query.limit)
+          .offset(query.offset);
+        return {
+          items: rows.map(({ payment, customerName }) => this.toDto(payment, customerName)),
+          total,
+        };
+      },
+      READ_ONLY,
+    );
   }
 
-  assign(paymentId: string, body: AssignDepositAccountBody, key: string): Promise<UnassignedDepositDto> {
+  assign(
+    paymentId: string,
+    body: AssignDepositAccountBody,
+    key: string,
+  ): Promise<UnassignedDepositDto> {
     const { scope, actor, principal } = this.caller.current();
     return withTx(this.db, scope, actor, async (tx) => {
       const done = await withIdempotency(
@@ -99,7 +106,8 @@ export class ReceiptDepositsService {
             .from(payments)
             .where(scoped(scope).where(payments, eq(payments.id, paymentId)))
             .for('update');
-          if (!payment) throw new NotFoundException({ code: 'not_found', message: 'Payment not found' });
+          if (!payment)
+            throw new NotFoundException({ code: 'not_found', message: 'Payment not found' });
           if (payment.status !== 'verified') {
             throw new ConflictException({
               code: 'invalid_transition',
@@ -107,7 +115,10 @@ export class ReceiptDepositsService {
             });
           }
           if (payment.depositBankAccountId !== null || payment.depositCashAccountId !== null) {
-            throw new BankError('DEPOSIT_ALREADY_ASSIGNED', 'This receipt already has a deposit account');
+            throw new BankError(
+              'DEPOSIT_ALREADY_ASSIGNED',
+              'This receipt already has a deposit account',
+            );
           }
           if (payment.version !== body.expectedVersion) throw staleVersion();
 
@@ -119,12 +130,20 @@ export class ReceiptDepositsService {
             accountId = body.depositBankAccountId;
             const hidden = new Set(await hiddenBankAccountIds(tx, scope, principal));
             const [account] = await tx
-              .select({ currency: companyBankAccounts.currency, status: companyBankAccounts.status })
+              .select({
+                currency: companyBankAccounts.currency,
+                status: companyBankAccounts.status,
+              })
               .from(companyBankAccounts)
-              .where(scoped(scope).where(companyBankAccounts, eq(companyBankAccounts.id, accountId)))
+              .where(
+                scoped(scope).where(companyBankAccounts, eq(companyBankAccounts.id, accountId)),
+              )
               .for('share');
             if (!account || account.status !== 'active' || hidden.has(accountId)) {
-              throw new BankError('BANK_ACCOUNT_INVALID', 'Choose an active bank account of this company');
+              throw new BankError(
+                'BANK_ACCOUNT_INVALID',
+                'Choose an active bank account of this company',
+              );
             }
             accountCurrency = account.currency;
           } else {
@@ -135,12 +154,18 @@ export class ReceiptDepositsService {
               .where(scoped(scope).where(cashAccounts, eq(cashAccounts.id, accountId)))
               .for('share');
             if (!account || account.status !== 'active') {
-              throw new BankError('BANK_ACCOUNT_INVALID', 'Choose an active bank account of this company');
+              throw new BankError(
+                'BANK_ACCOUNT_INVALID',
+                'Choose an active bank account of this company',
+              );
             }
             accountCurrency = account.currency;
           }
           if (accountCurrency !== payment.currency) {
-            throw new BankError('DEPOSIT_ACCOUNT_CURRENCY', 'The deposit account holds another currency than this receipt');
+            throw new BankError(
+              'DEPOSIT_ACCOUNT_CURRENCY',
+              'The deposit account holds another currency than this receipt',
+            );
           }
 
           const now = this.clock();
@@ -187,7 +212,9 @@ export class ReceiptDepositsService {
           const [customer] = await tx
             .select({ name: parties.name })
             .from(parties)
-            .where(and(eq(parties.tenantId, scope.tenantId), eq(parties.id, payment.customerPartyId!)));
+            .where(
+              and(eq(parties.tenantId, scope.tenantId), eq(parties.id, payment.customerPartyId!)),
+            );
           return { status: 200, response: this.toDto(updated, customer?.name ?? '') };
         },
       );

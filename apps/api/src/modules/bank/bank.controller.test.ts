@@ -33,7 +33,9 @@ describe('bank route permissions and request keys', () => {
   it('H1 puts the permission of section 8 on every route', () => {
     for (const [controller, method, permission] of routePermissions) {
       const prototype = controller.prototype as unknown as Record<string, unknown>;
-      expect(Reflect.getMetadata(CAN_KEY, prototype[method]), `${controller.name}.${method}`).toBe(
+      const handler = prototype[method];
+      if (typeof handler !== 'function') throw new Error(`${controller.name}.${method} is missing`);
+      expect(Reflect.getMetadata(CAN_KEY, handler), `${controller.name}.${method}`).toBe(
         permission,
       );
     }

@@ -3,7 +3,18 @@ import {
   UnassignedDepositListQuerySchema,
   type UnassignedDepositDto,
 } from '@bos/contracts';
-import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  Res,
+} from '@nestjs/common';
 import type { Response } from 'express';
 
 import { Can } from '../../platform/authz/decorators';
@@ -22,7 +33,9 @@ export class ReceiptDepositsController {
     @Query() raw: unknown,
     @Res({ passthrough: true }) res: Response,
   ): Promise<UnassignedDepositDto[]> {
-    const result = await this.deposits.listUnassigned(parseOr400(UnassignedDepositListQuerySchema, raw));
+    const result = await this.deposits.listUnassigned(
+      parseOr400(UnassignedDepositListQuerySchema, raw),
+    );
     setTotalCount(res, result.total);
     return result.items;
   }

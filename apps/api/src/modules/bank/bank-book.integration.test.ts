@@ -2,7 +2,17 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
-import { cashAccounts, companyBankAccounts, createCompanyBankAccount, glAccountLinks, glAccounts, glBooks, journalLines, journals, postingEvents } from '@bos/db';
+import {
+  cashAccounts,
+  companyBankAccounts,
+  createCompanyBankAccount,
+  glAccountLinks,
+  glAccounts,
+  glBooks,
+  journalLines,
+  journals,
+  postingEvents,
+} from '@bos/db';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -69,13 +79,15 @@ async function link(kind: 'bank' | 'cash', ownerId: string, glAccountId: string)
   );
 }
 
-async function post(lines: {
-  glAccountId: string;
-  side: 'debit' | 'credit';
-  amount: string;
-  date: string;
-  memo?: string;
-}[]) {
+async function post(
+  lines: {
+    glAccountId: string;
+    side: 'debit' | 'credit';
+    amount: string;
+    date: string;
+    memo?: string;
+  }[],
+) {
   const transactionKey = randomUUID();
   await withTx(world.db, world.scope, world.caller.current().actor, async (tx) => {
     const [event] = await tx
@@ -131,7 +143,15 @@ async function auditCount(entityId: string, action: string): Promise<number> {
   return Number(result.rows[0]?.count ?? 0);
 }
 
-const query = (over: Partial<{ kind: 'bank' | 'cash'; from: string; to: string; limit: number; offset: number }> = {}) => ({
+const query = (
+  over: Partial<{
+    kind: 'bank' | 'cash';
+    from: string;
+    to: string;
+    limit: number;
+    offset: number;
+  }> = {},
+) => ({
   kind: 'bank' as const,
   from: '2026-12-01',
   to: '2026-12-31',
@@ -159,7 +179,9 @@ describe('bank book', () => {
     expect(bank).toMatchObject({ kind: 'bank', bookBalance: '-300.00', linked: true });
     expect(cash).toMatchObject({ kind: 'cash', bookBalance: '300.00', linked: true });
     expect(unlinked).toMatchObject({ linked: false, bookBalance: '0.00' });
-    expect(listed.findIndex((row) => row.kind === 'bank')).toBeLessThan(listed.findIndex((row) => row.id === cashId));
+    expect(listed.findIndex((row) => row.kind === 'bank')).toBeLessThan(
+      listed.findIndex((row) => row.id === cashId),
+    );
     expect(contra).toBeTruthy();
   });
 
@@ -177,12 +199,23 @@ describe('bank book', () => {
       { glAccountId: contra, side: 'credit', amount: '500.00', date: '2026-12-01' },
     ]);
     await post([
-      { glAccountId: glId, side: 'credit', amount: '100.00', date: '2026-12-03', memo: 'Bank charge' },
+      {
+        glAccountId: glId,
+        side: 'credit',
+        amount: '100.00',
+        date: '2026-12-03',
+        memo: 'Bank charge',
+      },
       { glAccountId: contra, side: 'debit', amount: '100.00', date: '2026-12-03' },
     ]);
     const result = await book.book(account.id, query({ from: '2026-12-02', to: '2026-12-03' }));
     expect(result).toMatchObject({ total: 1, book: { opening: '500.00', closing: '400.00' } });
-    expect(result.book.lines[0]).toMatchObject({ date: '2026-12-03', moneyOut: '100.00', balance: '400.00', memo: 'Bank charge' });
+    expect(result.book.lines[0]).toMatchObject({
+      date: '2026-12-03',
+      moneyOut: '100.00',
+      balance: '400.00',
+      memo: 'Bank charge',
+    });
   });
 
   it('B3 pages the lines while preserving total count', async () => {
@@ -200,7 +233,10 @@ describe('bank book', () => {
         { glAccountId: contra, side: 'credit', amount: '10.00', date },
       ]);
     }
-    const result = await book.book(account.id, query({ from: '2026-12-01', to: '2026-12-03', limit: 2, offset: 2 }));
+    const result = await book.book(
+      account.id,
+      query({ from: '2026-12-01', to: '2026-12-03', limit: 2, offset: 2 }),
+    );
     expect(result.total).toBe(3);
     expect(result.book.lines).toHaveLength(1);
     expect(result.book.lines[0]?.date).toBe('2026-12-03');
@@ -210,33 +246,58 @@ describe('bank book', () => {
     as(world, 'founder');
     await book.markPayroll(world.bankAccounts.secondary, { isPayrollAccount: true }, randomUUID());
     as(world, 'finance');
-    expect((await book.accounts()).some((row) => row.id === world.bankAccounts.secondary)).toBe(false);
-    await expect(book.book(world.bankAccounts.secondary, query())).rejects.toMatchObject({ status: 404 });
+    expect((await book.accounts()).some((row) => row.id === world.bankAccounts.secondary)).toBe(
+      false,
+    );
+    await expect(book.book(world.bankAccounts.secondary, query())).rejects.toMatchObject({
+      status: 404,
+    });
     as(world, 'founder');
-    expect((await book.accounts()).some((row) => row.id === world.bankAccounts.secondary)).toBe(true);
-    expect((await book.book(world.bankAccounts.secondary, query())).book.account.isPayrollAccount).toBe(true);
+    expect((await book.accounts()).some((row) => row.id === world.bankAccounts.secondary)).toBe(
+      true,
+    );
+    expect(
+      (await book.book(world.bankAccounts.secondary, query())).book.account.isPayrollAccount,
+    ).toBe(true);
     await withTx(world.db, world.scope, world.caller.current().actor, async (tx) => {
-      await tx.update(companyBankAccounts).set({ isPayrollAccount: false, payrollMarkedBy: null, payrollMarkedAt: null }).where(eq(companyBankAccounts.id, world.bankAccounts.secondary));
+      await tx
+        .update(companyBankAccounts)
+        .set({ isPayrollAccount: false, payrollMarkedBy: null, payrollMarkedAt: null })
+        .where(eq(companyBankAccounts.id, world.bankAccounts.secondary));
     });
   });
 
   it('B5 lets only a payroll permission holder change the mark and audits changes once', async () => {
     as(world, 'finance');
     await expect(
-      Promise.resolve().then(() => book.markPayroll(world.bankAccounts.primary, { isPayrollAccount: true }, randomUUID())),
+      Promise.resolve().then(() =>
+        book.markPayroll(world.bankAccounts.primary, { isPayrollAccount: true }, randomUUID()),
+      ),
     ).rejects.toMatchObject({ status: 403 });
     as(world, 'founder');
-    const marked = await book.markPayroll(world.bankAccounts.primary, { isPayrollAccount: true }, randomUUID());
+    const marked = await book.markPayroll(
+      world.bankAccounts.primary,
+      { isPayrollAccount: true },
+      randomUUID(),
+    );
     expect(marked.isPayrollAccount).toBe(true);
-    expect(await auditCount(world.bankAccounts.primary, 'company_bank_account.payroll_marked')).toBe(1);
+    expect(
+      await auditCount(world.bankAccounts.primary, 'company_bank_account.payroll_marked'),
+    ).toBe(1);
     await book.markPayroll(world.bankAccounts.primary, { isPayrollAccount: true }, randomUUID());
-    expect(await auditCount(world.bankAccounts.primary, 'company_bank_account.payroll_marked')).toBe(1);
+    expect(
+      await auditCount(world.bankAccounts.primary, 'company_bank_account.payroll_marked'),
+    ).toBe(1);
     await book.markPayroll(world.bankAccounts.primary, { isPayrollAccount: false }, randomUUID());
-    expect(await auditCount(world.bankAccounts.primary, 'company_bank_account.payroll_unmarked')).toBe(1);
+    expect(
+      await auditCount(world.bankAccounts.primary, 'company_bank_account.payroll_unmarked'),
+    ).toBe(1);
   });
 
   it('B6 refuses a start date after the end date', async () => {
-    await expect(book.book(world.bankAccounts.primary, query({ from: '2026-12-10', to: '2026-12-01' }))).rejects.toMatchObject({
+    await expect(
+      book.book(world.bankAccounts.primary, query({ from: '2026-12-10', to: '2026-12-01' })),
+    ).rejects.toMatchObject({
       status: 400,
       response: { code: 'bad_request' },
     });

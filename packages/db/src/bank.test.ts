@@ -34,7 +34,11 @@ interface Scope {
 }
 
 /** Runs fn in one transaction with the audit actor and acting entity set. */
-async function inTx<T>(pool: Pool, scope: Pick<Scope, 'tenantId' | 'organizationId'>, fn: (c: PoolClient) => Promise<T>): Promise<T> {
+async function inTx<T>(
+  pool: Pool,
+  scope: Pick<Scope, 'tenantId' | 'organizationId'>,
+  fn: (c: PoolClient) => Promise<T>,
+): Promise<T> {
   const c = await pool.connect();
   try {
     await c.query('BEGIN');
@@ -89,7 +93,10 @@ async function insertEntity(tenantId: string): Promise<string> {
   return id;
 }
 
-async function cashAccount(scope: Scope, input: { name?: string; currency?: 'NPR' | 'INR' | 'USD' } = {}) {
+async function cashAccount(
+  scope: Scope,
+  input: { name?: string; currency?: 'NPR' | 'INR' | 'USD' } = {},
+) {
   return inTx(app, scope, (c) => createCashAccount(c, { ...scope, ...input }));
 }
 
@@ -194,7 +201,10 @@ async function payoutPrerequisites(scope: Scope): Promise<{
   bankAccountId: string;
   cashAccountId: string;
 }> {
-  const { partyId: vendorId } = await createParty(app, { tenantId: scope.tenantId, kind: 'vendor' });
+  const { partyId: vendorId } = await createParty(app, {
+    tenantId: scope.tenantId,
+    kind: 'vendor',
+  });
   await run(
     scope,
     `INSERT INTO app.vendors (id, tenant_id, legal_name, kind, pan, country, created_by)
@@ -268,7 +278,9 @@ beforeAll(async () => {
     ['bos.correlation_id', 'bank-test-0001'],
   ]) {
     await admin.query(`ALTER ROLE bos_app IN DATABASE ${testDb.name} SET ${key} = '${value}'`);
-    await admin.query(`ALTER ROLE bos_app_bypass IN DATABASE ${testDb.name} SET ${key} = '${value}'`);
+    await admin.query(
+      `ALTER ROLE bos_app_bypass IN DATABASE ${testDb.name} SET ${key} = '${value}'`,
+    );
   }
   await admin.end();
   owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
@@ -362,11 +374,15 @@ describe('F17 bank tables on a migrated database', () => {
     const bank = await createCompanyBankAccount(app, scope);
     const confirmed = await insertConfirmedEntry(scope, bank.id);
     await expect(
-      inTx(app, scope, (c) => c.query('UPDATE app.bank_entries SET amount = 200 WHERE id = $1', [confirmed])),
+      inTx(app, scope, (c) =>
+        c.query('UPDATE app.bank_entries SET amount = 200 WHERE id = $1', [confirmed]),
+      ),
     ).rejects.toMatchObject(CHECK('bank_entries_frozen_check'));
     const recorded = await insertRecordedEntry(scope, { fromBankAccountId: bank.id });
     await expect(
-      inTx(app, scope, (c) => c.query(`UPDATE app.bank_entries SET status = 'reversed' WHERE id = $1`, [recorded])),
+      inTx(app, scope, (c) =>
+        c.query(`UPDATE app.bank_entries SET status = 'reversed' WHERE id = $1`, [recorded]),
+      ),
     ).rejects.toMatchObject(CHECK('bank_entries_status_transition_check'));
   });
 
@@ -385,10 +401,15 @@ describe('F17 bank tables on a migrated database', () => {
     const bank = await createCompanyBankAccount(app, scope);
     const id = await insertCheque(scope, bank.id, 'issued', '000124');
     await inTx(app, scope, (c) =>
-      c.query(`UPDATE app.cheques SET status = 'cleared', cleared_on = current_date WHERE id = $1`, [id]),
+      c.query(
+        `UPDATE app.cheques SET status = 'cleared', cleared_on = current_date WHERE id = $1`,
+        [id],
+      ),
     );
     await expect(
-      inTx(app, scope, (c) => c.query(`UPDATE app.cheques SET status = 'open' WHERE id = $1`, [id])),
+      inTx(app, scope, (c) =>
+        c.query(`UPDATE app.cheques SET status = 'open' WHERE id = $1`, [id]),
+      ),
     ).rejects.toMatchObject(CHECK('cheques_status_transition_check'));
     await expect(
       inTx(app, scope, (c) => c.query('UPDATE app.cheques SET amount = 200 WHERE id = $1', [id])),
@@ -405,7 +426,10 @@ describe('F17 bank tables on a migrated database', () => {
     );
     await expect(
       inTx(app, scope, (c) =>
-        c.query('UPDATE app.payments SET deposit_cash_account_id = $2 WHERE id = $1', [id, cash.id]),
+        c.query('UPDATE app.payments SET deposit_cash_account_id = $2 WHERE id = $1', [
+          id,
+          cash.id,
+        ]),
       ),
     ).rejects.toMatchObject(CHECK('payments_frozen_check'));
     await expect(
@@ -450,7 +474,10 @@ describe('F17 bank tables on a migrated database', () => {
     const cash = await cashAccount(scopeA);
     const scopeB = await newScope();
     const visible = await inTx(appRls, scopeB, async (c) => {
-      const { rows } = await c.query('SELECT id FROM app.cash_accounts WHERE id = $1', [cash.id]);
+      const { rows } = await c.query<{ id: string }>(
+        'SELECT id FROM app.cash_accounts WHERE id = $1',
+        [cash.id],
+      );
       return rows;
     });
     expect(visible).toEqual([]);

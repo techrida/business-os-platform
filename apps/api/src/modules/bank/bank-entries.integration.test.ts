@@ -20,16 +20,18 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
 let world: BankWorld;
 let entries: BankEntriesService;
-const notify = { notifyRole: vi.fn(async () => undefined) } as unknown as NotifyService;
+const notify = { notifyRole: vi.fn(() => Promise.resolve()) } as unknown as NotifyService;
 
 function serviceFor(w: BankWorld): BankEntriesService {
   const money = {
-    toNprSnapshot: vi.fn(async () => ({
-      rate: '1',
-      rateSource: 'test',
-      rateDate: '2026-12-03',
-      amountNpr: '1.00',
-    })),
+    toNprSnapshot: vi.fn(() =>
+      Promise.resolve({
+        rate: '1',
+        rateSource: 'test',
+        rateDate: '2026-12-03',
+        amountNpr: '1.00',
+      }),
+    ),
   } as unknown as MoneyService;
   return new BankEntriesService(
     w.db,
@@ -96,7 +98,10 @@ describe('bank entries', () => {
 
   it('E2 refuses the same account twice or an account in another currency', async () => {
     await expect(
-      entries.record(transfer(world, { toBankAccountId: world.bankAccounts.primary }), randomUUID()),
+      entries.record(
+        transfer(world, { toBankAccountId: world.bankAccounts.primary }),
+        randomUUID(),
+      ),
     ).rejects.toMatchObject({ status: 422, response: { code: 'BANK_ENTRY_ACCOUNTS_INVALID' } });
     await expect(
       entries.record(transfer(world, { toBankAccountId: world.bankAccounts.usd }), randomUUID()),
@@ -112,9 +117,10 @@ describe('bank entries', () => {
       entryDate: '2026-12-03',
       fxRate: '1.25',
     };
-    await expect(
-      entries.record(body, randomUUID()),
-    ).rejects.toMatchObject({ status: 422, response: { code: 'FX_RATE_REQUIRED' } });
+    await expect(entries.record(body, randomUUID())).rejects.toMatchObject({
+      status: 422,
+      response: { code: 'FX_RATE_REQUIRED' },
+    });
   });
 
   it("E4 refuses the recorder's own confirm", async () => {
@@ -139,7 +145,10 @@ describe('bank entries', () => {
         { expectedVersion: 1, soleEligibleReason: 'Only eligible confirmer today' },
         randomUUID(),
       );
-      expect(confirmed).toMatchObject({ status: 'confirmed', soleEligibleReason: 'Only eligible confirmer today' });
+      expect(confirmed).toMatchObject({
+        status: 'confirmed',
+        soleEligibleReason: 'Only eligible confirmer today',
+      });
     } finally {
       await closeBankWorld(solo);
     }
@@ -151,14 +160,20 @@ describe('bank entries', () => {
     const confirmed = await entries.confirm(recorded.id, { expectedVersion: 1 }, randomUUID());
     expect(confirmed).toMatchObject({
       status: 'confirmed',
-      number: expect.stringMatching(/^BE-\d{4}\/\d{2}-\d{5}$/),
       amountNpr: '1000.00',
     });
+    expect(confirmed.number).toMatch(/^BE-\d{4}\/\d{2}-\d{5}$/);
     const event = await postEvent(recorded.id, 'finance.bank_entry.confirmed');
     expect(event?.payload).toMatchObject({
       components: [
-        { key: 'transfer_out', link: { ownerType: 'company_bank_account', ownerId: world.bankAccounts.primary } },
-        { key: 'transfer_in', link: { ownerType: 'company_bank_account', ownerId: world.bankAccounts.secondary } },
+        {
+          key: 'transfer_out',
+          link: { ownerType: 'company_bank_account', ownerId: world.bankAccounts.primary },
+        },
+        {
+          key: 'transfer_in',
+          link: { ownerType: 'company_bank_account', ownerId: world.bankAccounts.secondary },
+        },
       ],
     });
   });
@@ -167,7 +182,9 @@ describe('bank entries', () => {
     const recorded = await entries.record(transfer(world), randomUUID());
     as(world, 'finance');
     await entries.confirm(recorded.id, { expectedVersion: 1 }, randomUUID());
-    await expect(entries.confirm(recorded.id, { expectedVersion: 2 }, randomUUID())).rejects.toMatchObject({
+    await expect(
+      entries.confirm(recorded.id, { expectedVersion: 2 }, randomUUID()),
+    ).rejects.toMatchObject({
       status: 409,
       response: { code: 'invalid_transition' },
     });
@@ -176,7 +193,9 @@ describe('bank entries', () => {
   it('E8 refuses a stale version', async () => {
     const recorded = await entries.record(transfer(world), randomUUID());
     as(world, 'finance');
-    await expect(entries.confirm(recorded.id, { expectedVersion: 2 }, randomUUID())).rejects.toMatchObject({
+    await expect(
+      entries.confirm(recorded.id, { expectedVersion: 2 }, randomUUID()),
+    ).rejects.toMatchObject({
       status: 409,
       response: { code: 'conflict' },
     });
@@ -213,16 +232,26 @@ describe('bank entries', () => {
     await withTx(world.db, world.scope, current.actor, async (tx) => {
       await tx
         .update(companyBankAccounts)
-        .set({ isPayrollAccount: true, payrollMarkedBy: world.users.founder, payrollMarkedAt: new Date() })
+        .set({
+          isPayrollAccount: true,
+          payrollMarkedBy: world.users.founder,
+          payrollMarkedAt: new Date(),
+        })
         .where(eq(companyBankAccounts.id, world.bankAccounts.secondary));
     });
     as(world, 'finance');
-    expect((await entries.list({ limit: 25, offset: 0 })).items.some((row) => row.id === recorded.id)).toBe(false);
-    await expect(entries.confirm(recorded.id, { expectedVersion: 1 }, randomUUID())).rejects.toMatchObject({
+    expect(
+      (await entries.list({ limit: 25, offset: 0 })).items.some((row) => row.id === recorded.id),
+    ).toBe(false);
+    await expect(
+      entries.confirm(recorded.id, { expectedVersion: 1 }, randomUUID()),
+    ).rejects.toMatchObject({
       status: 404,
     });
     as(world, 'founder');
-    expect((await entries.list({ limit: 25, offset: 0 })).items.some((row) => row.id === recorded.id)).toBe(true);
+    expect(
+      (await entries.list({ limit: 25, offset: 0 })).items.some((row) => row.id === recorded.id),
+    ).toBe(true);
     await withTx(world.db, world.scope, world.caller.current().actor, async (tx) => {
       await tx
         .update(companyBankAccounts)
@@ -237,7 +266,12 @@ describe('bank entries', () => {
     await withTx(world.db, world.scope, systemActor('bank-entry-period-test'), async (tx) => {
       const [year] = await tx
         .insert(fiscalYears)
-        .values({ ...world.scope, label: '2083/84', startDate: '2026-07-17', endDate: '2027-07-16' })
+        .values({
+          ...world.scope,
+          label: '2083/84',
+          startDate: '2026-07-17',
+          endDate: '2027-07-16',
+        })
         .returning({ id: fiscalYears.id });
       await tx.insert(fiscalPeriods).values({
         ...world.scope,
@@ -256,7 +290,9 @@ describe('bank entries', () => {
       });
     });
     as(world, 'finance');
-    await expect(entries.confirm(recorded.id, { expectedVersion: 1 }, randomUUID())).rejects.toMatchObject({
+    await expect(
+      entries.confirm(recorded.id, { expectedVersion: 1 }, randomUUID()),
+    ).rejects.toMatchObject({
       status: 409,
       response: { code: 'PERIOD_CLOSED' },
     });

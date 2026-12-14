@@ -36,7 +36,6 @@ import { NumberingService } from '../../platform/settings/numbering.service';
 import { SettingsService } from '../../platform/settings/settings.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { PayoutReadService } from './payout-read.service';
-import { PayoutsCaller } from './payouts.caller';
 import { PayoutsService } from './payouts.service';
 import { VendorPayeeHandler } from './vendor-payee.handler';
 
@@ -55,9 +54,9 @@ let accountantId = '';
 let financeId = '';
 const ledger = new LedgerService();
 const notify = {
-  notifyRole: vi.fn(async () => undefined),
-  notifyUser: vi.fn(async () => undefined),
-  nudge: vi.fn(async () => undefined),
+  notifyRole: vi.fn(() => Promise.resolve()),
+  notifyUser: vi.fn(() => Promise.resolve()),
+  nudge: vi.fn(() => Promise.resolve()),
 } as unknown as NotifyService;
 
 function callerFor(userId: string) {
@@ -73,9 +72,13 @@ function callerFor(userId: string) {
     status: 'active',
     grants: new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS.accountant)) as Map<Permission, Scope>,
   };
-  const actor: Actor = { kind: 'user', id: userId, correlationId: `payouts-cash-cheque:${randomUUID()}` };
+  const actor: Actor = {
+    kind: 'user',
+    id: userId,
+    correlationId: `payouts-cash-cheque:${randomUUID()}`,
+  };
   return {
-    caller: { current: () => ({ scope, actor, principal }) } as PayoutsCaller,
+    caller: { current: () => ({ scope, actor, principal }) },
     authz: { assert: vi.fn(() => undefined) } as unknown as AuthzService,
     actor,
   };
@@ -112,15 +115,30 @@ beforeAll(async () => {
   const entityScope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
   scope = entityScope;
   idpOrgId = tenant.idpOrgId;
-  bankId = (await createCompanyBankAccount(appPool, { ...scope, name: 'P7 cheque bank', last4: 'P701' })).id;
-  accountantId = (await createStaffUser(appPool, { ...scope, idpOrgId, roleKeys: ['accountant'] })).userId;
-  financeId = (await createStaffUser(appPool, { ...scope, idpOrgId, roleKeys: ['finance'] })).userId;
-  await withTx(db, scope, { kind: 'system', id: 'payout-fixture', correlationId: 'payout-fixture' }, async (tx) => {
-    const [cash] = await tx.insert(cashAccounts).values({ ...scope, name: 'P7 cash box', currency: 'NPR' }).returning({ id: cashAccounts.id });
-    const [usdCash] = await tx.insert(cashAccounts).values({ ...scope, name: 'P7 USD cash box', currency: 'USD' }).returning({ id: cashAccounts.id });
-    cashId = cash!.id;
-    cashUsdId = usdCash!.id;
-  });
+  bankId = (
+    await createCompanyBankAccount(appPool, { ...scope, name: 'P7 cheque bank', last4: 'P701' })
+  ).id;
+  accountantId = (await createStaffUser(appPool, { ...scope, idpOrgId, roleKeys: ['accountant'] }))
+    .userId;
+  financeId = (await createStaffUser(appPool, { ...scope, idpOrgId, roleKeys: ['finance'] }))
+    .userId;
+  await withTx(
+    db,
+    scope,
+    { kind: 'system', id: 'payout-fixture', correlationId: 'payout-fixture' },
+    async (tx) => {
+      const [cash] = await tx
+        .insert(cashAccounts)
+        .values({ ...scope, name: 'P7 cash box', currency: 'NPR' })
+        .returning({ id: cashAccounts.id });
+      const [usdCash] = await tx
+        .insert(cashAccounts)
+        .values({ ...scope, name: 'P7 USD cash box', currency: 'USD' })
+        .returning({ id: cashAccounts.id });
+      cashId = cash!.id;
+      cashUsdId = usdCash!.id;
+    },
+  );
 });
 
 beforeEach(() => vi.clearAllMocks());
@@ -137,7 +155,13 @@ interface PaymentRequestFixture {
 }
 
 async function makeRequest(amount = '125.00'): Promise<PaymentRequestFixture> {
-  const party = (await createParty(appPool, { tenantId: scope.tenantId, organizationId: scope.organizationId, kind: 'vendor' })).partyId;
+  const party = (
+    await createParty(appPool, {
+      tenantId: scope.tenantId,
+      organizationId: scope.organizationId,
+      kind: 'vendor',
+    })
+  ).partyId;
   const token = randomUUID().replaceAll('-', '').slice(0, 8);
   const pan = String(600_000_000 + Math.floor(Math.random() * 100_000_000));
   const { actor } = callerFor(accountantId);
@@ -154,70 +178,90 @@ async function makeRequest(amount = '125.00'): Promise<PaymentRequestFixture> {
     await tx.insert(vendorAccounts).values({ ...scope, vendorId: party, active: true });
   });
   const [vendorBank] = await withTx(db, scope, actor, (tx) =>
-    tx.insert(vendorBankAccounts).values({
-      tenantId: scope.tenantId,
-      vendorId: party,
-      bankName: 'Fixture Bank',
-      accountName: 'Vendor account',
-      accountNumberEnc: Buffer.from([0]),
-      accountFingerprint: `f17-${randomUUID()}`,
-      last4: '4321',
-      proposedBy: accountantId,
-      proposedVia: 'staff',
-    }).returning({ id: vendorBankAccounts.id }),
+    tx
+      .insert(vendorBankAccounts)
+      .values({
+        tenantId: scope.tenantId,
+        vendorId: party,
+        bankName: 'Fixture Bank',
+        accountName: 'Vendor account',
+        accountNumberEnc: Buffer.from([0]),
+        accountFingerprint: `f17-${randomUUID()}`,
+        last4: '4321',
+        proposedBy: accountantId,
+        proposedVia: 'staff',
+      })
+      .returning({ id: vendorBankAccounts.id }),
   );
-  const openItem = await withTx(db, scope, actor, (tx) => ledger.openItem(tx, scope, actor, {
-    side: 'payable',
-    direction: 'credit',
-    partyId: party,
-    sourceType: 'vendor_bill',
-    sourceId: randomUUID(),
-    currency: 'NPR',
-    amount,
-    amountNpr: amount,
-    fxRate: '1',
-    accountingDate: '2026-12-01',
-    documentDate: '2026-12-01',
-  }));
-  const [request] = await withTx(db, scope, actor, (tx) =>
-    tx.insert(paymentRequests).values({
-      ...scope,
-      vendorId: party,
-      paymentType: 'settlement',
+  const openItem = await withTx(db, scope, actor, (tx) =>
+    ledger.openItem(tx, scope, actor, {
+      side: 'payable',
+      direction: 'credit',
+      partyId: party,
+      sourceType: 'vendor_bill',
+      sourceId: randomUUID(),
       currency: 'NPR',
-      totalAmount: amount,
-      fromBankAccountId: bankId,
-      vendorBankAccountId: vendorBank!.id,
-      bankLast4: '4321',
-      status: 'approved',
-      requestedBy: accountantId,
-    }).returning({ id: paymentRequests.id }),
+      amount,
+      amountNpr: amount,
+      fxRate: '1',
+      accountingDate: '2026-12-01',
+      documentDate: '2026-12-01',
+    }),
+  );
+  const [request] = await withTx(db, scope, actor, (tx) =>
+    tx
+      .insert(paymentRequests)
+      .values({
+        ...scope,
+        vendorId: party,
+        paymentType: 'settlement',
+        currency: 'NPR',
+        totalAmount: amount,
+        fromBankAccountId: bankId,
+        vendorBankAccountId: vendorBank!.id,
+        bankLast4: '4321',
+        status: 'approved',
+        requestedBy: accountantId,
+      })
+      .returning({ id: paymentRequests.id }),
   );
   const [line] = await withTx(db, scope, actor, (tx) =>
-    tx.insert(paymentRequestLines).values({
-      ...scope,
-      paymentRequestId: request!.id,
-      lineNo: 1,
-      openItemId: openItem.item.id,
-      amount,
-    }).returning({ id: paymentRequestLines.id }),
+    tx
+      .insert(paymentRequestLines)
+      .values({
+        ...scope,
+        paymentRequestId: request!.id,
+        lineNo: 1,
+        openItemId: openItem.item.id,
+        amount,
+      })
+      .returning({ id: paymentRequestLines.id }),
   );
   return { id: request!.id, lineId: line!.id };
 }
 
-const body = (request: PaymentRequestFixture, over: Partial<RecordPayoutBody> = {}): RecordPayoutBody => ({
+const body = (
+  request: PaymentRequestFixture,
+  over: Partial<RecordPayoutBody> = {},
+): RecordPayoutBody => ({
   paymentRequestId: request.id,
   method: 'cash',
   fromCashAccountId: cashId,
   paidOn: '2026-12-10',
-  lines: [{ sourceKind: 'payment_request_line', paymentRequestLineId: request.lineId, amount: '125.00' }],
+  lines: [
+    { sourceKind: 'payment_request_line', paymentRequestLineId: request.lineId, amount: '125.00' },
+  ],
   ...over,
 });
 
 async function payoutForRequest(requestId: string) {
   const actor = callerFor(accountantId).actor;
-  return withTx(db, scope, actor, async (tx) =>
-    (await tx.select().from(payouts).where(eq(payouts.paymentRequestId, requestId)))[0],
+  return withTx(
+    db,
+    scope,
+    actor,
+    async (tx) =>
+      (await tx.select().from(payouts).where(eq(payouts.paymentRequestId, requestId)))[0],
   );
 }
 
@@ -225,19 +269,27 @@ describe('payouts from cash and by cheque', () => {
   it('P1 records a payout from a cash account', async () => {
     const request = await makeRequest();
     const result = await serviceFor().record(body(request), randomUUID());
-    expect(result).toMatchObject({ fromCashAccountId: cashId, fromBankAccountId: null, fromAccountName: 'P7 cash box' });
+    expect(result).toMatchObject({
+      fromCashAccountId: cashId,
+      fromBankAccountId: null,
+      fromAccountName: 'P7 cash box',
+    });
     const row = await payoutForRequest(request.id);
     expect(row).toMatchObject({ fromCashAccountId: cashId, fromBankAccountId: null });
   });
 
   it('P2 refuses a cash account with another method or alongside a bank account', async () => {
     const requestA = await makeRequest();
-    await expect(serviceFor().record(body(requestA, { method: 'bank_transfer' }), randomUUID())).rejects.toMatchObject({
+    await expect(
+      serviceFor().record(body(requestA, { method: 'bank_transfer' }), randomUUID()),
+    ).rejects.toMatchObject({
       status: 422,
       response: { code: 'BANK_ACCOUNT_INVALID' },
     });
     const requestB = await makeRequest();
-    await expect(serviceFor().record(body(requestB, { fromBankAccountId: bankId }), randomUUID())).rejects.toMatchObject({
+    await expect(
+      serviceFor().record(body(requestB, { fromBankAccountId: bankId }), randomUUID()),
+    ).rejects.toMatchObject({
       status: 422,
       response: { code: 'BANK_ACCOUNT_INVALID' },
     });
@@ -245,7 +297,9 @@ describe('payouts from cash and by cheque', () => {
 
   it('P3 refuses a cash account in another currency', async () => {
     const request = await makeRequest();
-    await expect(serviceFor().record(body(request, { fromCashAccountId: cashUsdId }), randomUUID())).rejects.toMatchObject({
+    await expect(
+      serviceFor().record(body(request, { fromCashAccountId: cashUsdId }), randomUUID()),
+    ).rejects.toMatchObject({
       status: 409,
       response: { code: 'PAYOUT_ACCOUNT_CURRENCY' },
     });
@@ -254,28 +308,51 @@ describe('payouts from cash and by cheque', () => {
   it('P4 registers the cheque for a cheque payment and returns its id', async () => {
     const request = await makeRequest();
     const chequeNo = `F17-${randomUUID().slice(0, 8)}`;
-    const result = await serviceFor().record(body(request, {
+    const result = await serviceFor().record(
+      body(request, {
+        method: 'cheque',
+        fromCashAccountId: undefined,
+        chequeNo,
+        chequeDate: '2026-12-10',
+      }),
+      randomUUID(),
+    );
+    expect(result).toMatchObject({
       method: 'cheque',
-      fromCashAccountId: undefined,
-      chequeNo,
-      chequeDate: '2026-12-10',
-    }), randomUUID());
-    expect(result).toMatchObject({ method: 'cheque', fromBankAccountId: bankId, fromCashAccountId: null, chequeId: expect.any(String) });
+      fromBankAccountId: bankId,
+      fromCashAccountId: null,
+    });
+    expect(typeof result.chequeId).toBe('string');
     const cheque = await ownerPool.query<{ status: string; payout_id: string; cheque_no: string }>(
       'SELECT status, payout_id, cheque_no FROM app.cheques WHERE id = $1',
       [result.chequeId],
     );
-    expect(cheque.rows[0]).toMatchObject({ status: 'open', payout_id: result.id, cheque_no: chequeNo });
+    expect(cheque.rows[0]).toMatchObject({
+      status: 'open',
+      payout_id: result.id,
+      cheque_no: chequeNo,
+    });
   });
 
   it('P5 refuses cheque details for non-cheque payments and incomplete details', async () => {
     const requestA = await makeRequest();
-    await expect(serviceFor().record(body(requestA, { chequeNo: 'F17-NODATE' }), randomUUID())).rejects.toMatchObject({
+    await expect(
+      serviceFor().record(body(requestA, { chequeNo: 'F17-NODATE' }), randomUUID()),
+    ).rejects.toMatchObject({
       status: 422,
       response: { code: 'PAYOUT_LINES_INVALID' },
     });
     const requestB = await makeRequest();
-    await expect(serviceFor().record(body(requestB, { method: 'cheque', chequeNo: 'F17-MISSING-DATE', fromCashAccountId: undefined }), randomUUID())).rejects.toMatchObject({
+    await expect(
+      serviceFor().record(
+        body(requestB, {
+          method: 'cheque',
+          chequeNo: 'F17-MISSING-DATE',
+          fromCashAccountId: undefined,
+        }),
+        randomUUID(),
+      ),
+    ).rejects.toMatchObject({
       status: 422,
       response: { code: 'PAYOUT_LINES_INVALID' },
     });
@@ -285,8 +362,26 @@ describe('payouts from cash and by cheque', () => {
     const requestA = await makeRequest();
     const requestB = await makeRequest();
     const chequeNo = `DUP-${randomUUID().slice(0, 8)}`;
-    await serviceFor().record(body(requestA, { method: 'cheque', fromCashAccountId: undefined, chequeNo, chequeDate: '2026-12-10' }), randomUUID());
-    await expect(serviceFor().record(body(requestB, { method: 'cheque', fromCashAccountId: undefined, chequeNo, chequeDate: '2026-12-10' }), randomUUID())).rejects.toMatchObject({
+    await serviceFor().record(
+      body(requestA, {
+        method: 'cheque',
+        fromCashAccountId: undefined,
+        chequeNo,
+        chequeDate: '2026-12-10',
+      }),
+      randomUUID(),
+    );
+    await expect(
+      serviceFor().record(
+        body(requestB, {
+          method: 'cheque',
+          fromCashAccountId: undefined,
+          chequeNo,
+          chequeDate: '2026-12-10',
+        }),
+        randomUUID(),
+      ),
+    ).rejects.toMatchObject({
       status: 409,
       response: { code: 'CHEQUE_NUMBER_TAKEN' },
     });

@@ -88,45 +88,58 @@ export class BankEntriesService {
 
   async list(query: BankEntryListQuery): Promise<{ items: BankEntryDto[]; total: number }> {
     const { scope, actor, principal } = this.caller.current();
-    return withTx(this.db, scope, actor, async (tx) => {
-      const hidden = await hiddenBankAccountIds(tx, scope, principal);
-      const accountFilter = query.accountId
-        ? or(
-            eq(bankEntries.fromBankAccountId, query.accountId),
-            eq(bankEntries.fromCashAccountId, query.accountId),
-            eq(bankEntries.toBankAccountId, query.accountId),
-            eq(bankEntries.toCashAccountId, query.accountId),
-          )
-        : undefined;
-      const hiddenFilter =
-        hidden.length > 0
-          ? and(
-              or(isNull(bankEntries.fromBankAccountId), notInArray(bankEntries.fromBankAccountId, hidden)),
-              or(isNull(bankEntries.toBankAccountId), notInArray(bankEntries.toBankAccountId, hidden)),
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const hidden = await hiddenBankAccountIds(tx, scope, principal);
+        const accountFilter = query.accountId
+          ? or(
+              eq(bankEntries.fromBankAccountId, query.accountId),
+              eq(bankEntries.fromCashAccountId, query.accountId),
+              eq(bankEntries.toBankAccountId, query.accountId),
+              eq(bankEntries.toCashAccountId, query.accountId),
             )
           : undefined;
-      const where = scoped(scope).where(
-        bankEntries,
-        and(
-          query.status ? eq(bankEntries.status, query.status) : undefined,
-          query.kind ? eq(bankEntries.kind, query.kind) : undefined,
-          accountFilter,
-          query.from ? gte(bankEntries.entryDate, query.from) : undefined,
-          query.to ? lte(bankEntries.entryDate, query.to) : undefined,
-          hiddenFilter,
-        ),
-      );
-      const [{ total }] = await tx.select({ total: count() }).from(bankEntries).where(where);
-      const rows = await tx
-        .select()
-        .from(bankEntries)
-        .where(where)
-        .orderBy(desc(bankEntries.entryDate), desc(bankEntries.createdAt), desc(bankEntries.id))
-        .limit(query.limit)
-        .offset(query.offset);
-      const items = await Promise.all(rows.map((row) => this.toDto(tx, scope, row)));
-      return { items, total };
-    }, READ_ONLY);
+        const hiddenFilter =
+          hidden.length > 0
+            ? and(
+                or(
+                  isNull(bankEntries.fromBankAccountId),
+                  notInArray(bankEntries.fromBankAccountId, hidden),
+                ),
+                or(
+                  isNull(bankEntries.toBankAccountId),
+                  notInArray(bankEntries.toBankAccountId, hidden),
+                ),
+              )
+            : undefined;
+        const where = scoped(scope).where(
+          bankEntries,
+          and(
+            query.status ? eq(bankEntries.status, query.status) : undefined,
+            query.kind ? eq(bankEntries.kind, query.kind) : undefined,
+            accountFilter,
+            query.from ? gte(bankEntries.entryDate, query.from) : undefined,
+            query.to ? lte(bankEntries.entryDate, query.to) : undefined,
+            hiddenFilter,
+          ),
+        );
+        const countRows = await tx.select({ total: count() }).from(bankEntries).where(where);
+        const total = countRows[0]?.total ?? 0;
+        const rows = await tx
+          .select()
+          .from(bankEntries)
+          .where(where)
+          .orderBy(desc(bankEntries.entryDate), desc(bankEntries.createdAt), desc(bankEntries.id))
+          .limit(query.limit)
+          .offset(query.offset);
+        const items = await Promise.all(rows.map((row) => this.toDto(tx, scope, row)));
+        return { items, total };
+      },
+      READ_ONLY,
+    );
   }
 
   record(body: RecordBankEntryBody, key: string): Promise<BankEntryDto> {
@@ -134,7 +147,7 @@ export class BankEntriesService {
     return this.command('bank.entry.record', key, null, body, 201, async (tx) => {
       const violation = entryAccountsViolation(body);
       if (violation !== null) throw new BankError('BANK_ENTRY_ACCOUNTS_INVALID', violation);
-      const { from, to } = entrySides(body as EntryAccountShape);
+      const { from, to } = entrySides(body);
       for (const account of [from, to]) {
         if (account !== null) await this.assertAccount(tx, scope, account, body.currency);
       }
@@ -159,9 +172,9 @@ export class BankEntriesService {
           memo: body.memo ?? null,
           status: 'recorded',
           recordedBy: userIdOf(actor),
-          fxRate: isNpr ? null : body.fxRate ?? null,
-          fxSource: isNpr || body.fxRate === undefined ? null : body.fxSource ?? null,
-          fxDate: isNpr || body.fxRate === undefined ? null : body.fxDate ?? null,
+          fxRate: isNpr ? null : (body.fxRate ?? null),
+          fxSource: isNpr || body.fxRate === undefined ? null : (body.fxSource ?? null),
+          fxDate: isNpr || body.fxRate === undefined ? null : (body.fxDate ?? null),
         })
         .returning();
       await this.audit.record(tx, {
@@ -184,7 +197,8 @@ export class BankEntriesService {
     const { scope, actor, principal } = this.caller.current();
     return this.command('bank.entry.confirm', key, id, body, 200, async (tx) => {
       const row = await this.lockEntry(tx, scope, id, principal);
-      if (row.status !== 'recorded') this.invalidTransition(`A ${row.status} bank entry cannot be confirmed`);
+      if (row.status !== 'recorded')
+        this.invalidTransition(`A ${row.status} bank entry cannot be confirmed`);
       if (row.version !== body.expectedVersion) throw this.conflict();
       const confirmer = userIdOf(actor);
       let sole = false;
@@ -200,7 +214,10 @@ export class BankEntriesService {
         }
         reason = body.soleEligibleReason?.trim() ?? '';
         if (reason === '') {
-          throw new BankError('sole_eligible_reason_required', 'You are the only person who may do this; give a reason');
+          throw new BankError(
+            'sole_eligible_reason_required',
+            'You are the only person who may do this; give a reason',
+          );
         }
       }
       const { from, to } = entrySides(row);
@@ -236,7 +253,11 @@ export class BankEntriesService {
         fxDate = snapshot.rateDate;
         amountNpr = snapshot.amountNpr;
       }
-      const issued = await this.numbering.issue(tx, 'BE', new Date(`${row.entryDate}T00:00:00+05:45`));
+      const issued = await this.numbering.issue(
+        tx,
+        'BE',
+        new Date(`${row.entryDate}T00:00:00+05:45`),
+      );
       const event: PostingEventV2 = {
         eventType: 'finance.bank_entry.confirmed',
         sourceType: 'bank_entry',
@@ -282,7 +303,8 @@ export class BankEntriesService {
     const { scope, actor, principal } = this.caller.current();
     return this.command('bank.entry.reverse', key, id, body, 200, async (tx) => {
       const row = await this.lockEntry(tx, scope, id, principal);
-      if (row.status !== 'confirmed') this.invalidTransition(`A ${row.status} bank entry cannot be reversed`);
+      if (row.status !== 'confirmed')
+        this.invalidTransition(`A ${row.status} bank entry cannot be reversed`);
       if (row.version !== body.expectedVersion) throw this.conflict();
       const reason = body.reason.trim();
       const today = kathmanduDay(this.clock());
@@ -351,7 +373,11 @@ export class BankEntriesService {
       .for('update');
     if (!row) throw new NotFoundException({ code: 'not_found', message: 'Bank entry not found' });
     const hidden = new Set(await hiddenBankAccountIds(tx, scope, principal));
-    if ([row.fromBankAccountId, row.toBankAccountId].some((accountId) => accountId && hidden.has(accountId))) {
+    if (
+      [row.fromBankAccountId, row.toBankAccountId].some(
+        (accountId) => accountId && hidden.has(accountId),
+      )
+    ) {
       throw new NotFoundException({ code: 'not_found', message: 'Bank entry not found' });
     }
     return row;
@@ -369,7 +395,9 @@ export class BankEntriesService {
         .from(companyBankAccounts)
         .where(scoped(scope).where(companyBankAccounts, eq(companyBankAccounts.id, account.id)))
         .for('share');
-      const hidden = new Set(await hiddenBankAccountIds(tx, scope, this.caller.current().principal));
+      const hidden = new Set(
+        await hiddenBankAccountIds(tx, scope, this.caller.current().principal),
+      );
       if (!row || row.status !== 'active' || row.currency !== currency || hidden.has(account.id)) {
         throw new BankError('BANK_ENTRY_ACCOUNTS_INVALID', 'Choose two different active accounts');
       }
@@ -386,13 +414,19 @@ export class BankEntriesService {
   }
 
   private async toDto(tx: DbTransaction, scope: TxScope, row: BankEntryRow): Promise<BankEntryDto> {
-    const bankIds = [row.fromBankAccountId, row.toBankAccountId].filter((id): id is string => id !== null);
-    const cashIds = [row.fromCashAccountId, row.toCashAccountId].filter((id): id is string => id !== null);
+    const bankIds = [row.fromBankAccountId, row.toBankAccountId].filter(
+      (id): id is string => id !== null,
+    );
+    const cashIds = [row.fromCashAccountId, row.toCashAccountId].filter(
+      (id): id is string => id !== null,
+    );
     const banks = bankIds.length
       ? await tx
           .select({ id: companyBankAccounts.id, name: companyBankAccounts.name })
           .from(companyBankAccounts)
-          .where(and(scoped(scope).where(companyBankAccounts), inArray(companyBankAccounts.id, bankIds)))
+          .where(
+            and(scoped(scope).where(companyBankAccounts), inArray(companyBankAccounts.id, bankIds)),
+          )
       : [];
     const cash = cashIds.length
       ? await tx
@@ -435,15 +469,15 @@ export class BankEntriesService {
       updatedAt: row.updatedAt.toISOString(),
       fromAccountName:
         row.fromBankAccountId !== null
-          ? names.get(row.fromBankAccountId) ?? null
+          ? (names.get(row.fromBankAccountId) ?? null)
           : row.fromCashAccountId !== null
-            ? names.get(row.fromCashAccountId) ?? null
+            ? (names.get(row.fromCashAccountId) ?? null)
             : null,
       toAccountName:
         row.toBankAccountId !== null
-          ? names.get(row.toBankAccountId) ?? null
+          ? (names.get(row.toBankAccountId) ?? null)
           : row.toCashAccountId !== null
-            ? names.get(row.toCashAccountId) ?? null
+            ? (names.get(row.toCashAccountId) ?? null)
             : null,
       recordedByName: recordedBy?.name ?? '',
     };
@@ -483,8 +517,3 @@ export class BankEntriesService {
     throw new ConflictException({ code: 'invalid_transition', message });
   }
 }
-
-type EntryAccountShape = Pick<
-  RecordBankEntryBody,
-  'kind' | 'fromBankAccountId' | 'fromCashAccountId' | 'toBankAccountId' | 'toCashAccountId'
->;

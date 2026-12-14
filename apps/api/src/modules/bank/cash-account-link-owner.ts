@@ -12,6 +12,10 @@ export const cashAccountLinkOwner: GlLinkOwnerSource = {
       .from(cashAccounts)
       .where(scoped(scope).where(cashAccounts))
       .orderBy(asc(cashAccounts.name), asc(cashAccounts.id));
-    return rows.map((row) => ({ ownerId: row.id, label: row.name, active: row.status === 'active' }));
+    return rows.map((row) => ({
+      ownerId: row.id,
+      label: row.name,
+      active: row.status === 'active',
+    }));
   },
 };

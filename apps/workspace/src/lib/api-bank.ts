@@ -75,11 +75,7 @@ export function getBankBook(
   id: string,
   query: { kind: 'bank' | 'cash'; from: string; to: string; limit?: number; offset?: number },
 ): Promise<BankBookDto> {
-  return call(
-    session,
-    listQuery(`${BANK_ACCOUNTS}/${seg(id)}/book`, query),
-    BankBookDtoSchema,
-  );
+  return call(session, listQuery(`${BANK_ACCOUNTS}/${seg(id)}/book`, query), BankBookDtoSchema);
 }
 
 export function markPayrollAccount(

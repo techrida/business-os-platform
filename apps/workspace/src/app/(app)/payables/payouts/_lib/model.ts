@@ -25,6 +25,8 @@ const FIELD_ERRORS: Record<string, string> = {
   bankReference: 'The reference is at most 80 characters.',
   method: 'Choose how the money was paid.',
   fromBankAccountId: 'Choose the bank account the money left from.',
+  fromCashAccountId: 'Choose the cash account the money left.',
+  chequeNo: 'Enter the cheque number and date.',
   proofDocumentIds: `Add at most ${MAX_PAYOUT_PROOFS} proof files.`,
 };
 
@@ -52,13 +54,30 @@ export function readRecordPaymentForm(
     .getAll('proofDocumentIds')
     .filter((value): value is string => typeof value === 'string' && value !== '');
   const fromBankAccountId = text('fromBankAccountId');
+  const fromCashAccountId = text('fromCashAccountId');
+  const method = text('method');
+  const chequeNo = text('chequeNo');
+  const chequeDate = text('chequeDate');
   const bankReference = text('bankReference');
+  const methodErrors: Record<string, string> = {};
+  if (method === 'cash' && fromCashAccountId === '') {
+    methodErrors['fromCashAccountId'] = FIELD_ERRORS['fromCashAccountId']!;
+  }
+  if (method === 'cheque' && (chequeNo === '' || chequeDate === '')) {
+    methodErrors['chequeNo'] = FIELD_ERRORS['chequeNo']!;
+  }
+  if (Object.keys(methodErrors).length > 0) return { ok: false, errors: methodErrors };
   const parsed = RecordPayoutBodySchema.safeParse({
     paymentRequestId: requestId,
-    method: text('method'),
-    ...(fromBankAccountId === '' ? {} : { fromBankAccountId }),
+    method,
+    ...(method === 'cash'
+      ? { fromCashAccountId }
+      : fromBankAccountId === ''
+        ? {}
+        : { fromBankAccountId }),
     paidOn: text('paidOn'),
     ...(bankReference === '' ? {} : { bankReference }),
+    ...(method === 'cheque' ? { chequeNo, chequeDate } : {}),
     lines: amounts.map(({ lineId, amount }) => ({
       sourceKind: 'payment_request_line',
       paymentRequestLineId: lineId,

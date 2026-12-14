@@ -18,7 +18,7 @@ let accounts: CashAccountsController;
 
 beforeAll(async () => {
   world = await bankWorld();
-  const book = { balanceOf: async () => '0.00' } as unknown as BankBookService;
+  const book = { balanceOf: () => Promise.resolve('0.00') } as unknown as BankBookService;
   const service = new CashAccountsService(world.db, world.caller, new AuditService(world.db), book);
   accounts = new CashAccountsController(service);
 });
@@ -62,7 +62,10 @@ describe('cash accounts', () => {
   });
 
   it('A3 renames with the right version only', async () => {
-    const created = await accounts.create(randomUUID(), { name: 'Versioned cash', currency: 'NPR' });
+    const created = await accounts.create(randomUUID(), {
+      name: 'Versioned cash',
+      currency: 'NPR',
+    });
     await expect(
       accounts.update(created.id, randomUUID(), {
         expectedVersion: created.version + 1,
@@ -79,12 +82,14 @@ describe('cash accounts', () => {
 
   it('A4 retires an empty account once', async () => {
     const created = await accounts.create(randomUUID(), { name: 'Empty cash', currency: 'NPR' });
-    const retired = await accounts.retire(created.id, randomUUID(), { expectedVersion: created.version });
+    const retired = await accounts.retire(created.id, randomUUID(), {
+      expectedVersion: created.version,
+    });
     expect(retired.status).toBe('retired');
     expect(retired.retiredAt).not.toBeNull();
-    expect(await accounts.retire(created.id, randomUUID(), { expectedVersion: created.version })).toEqual(
-      retired,
-    );
+    expect(
+      await accounts.retire(created.id, randomUUID(), { expectedVersion: created.version }),
+    ).toEqual(retired);
     expect(await auditActions(created.id, 'bank.cash_account.retired')).toBe(1);
   });
 

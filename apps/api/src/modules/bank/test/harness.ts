@@ -1,10 +1,14 @@
 import { randomUUID } from 'node:crypto';
 
 import type { Permission } from '@bos/contracts';
-import { createCompanyBankAccount, createStaffUser, createTenantWithEntity } from '@bos/db';
+import {
+  createCompanyBankAccount,
+  createDb,
+  createStaffUser,
+  createTenantWithEntity,
+  type DbHandle,
+} from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
 
 import type { Principal } from '../../../platform/authz/principal';
 import type { Db } from '../../../platform/db/db.module';
@@ -15,8 +19,8 @@ export type BankPerson = 'finance' | 'finance2' | 'accountant' | 'founder';
 
 export interface BankWorld {
   testDb: TestDatabase;
-  appPool: Pool;
-  ownerPool: Pool;
+  appPool: DbHandle['pool'];
+  ownerPool: DbHandle['pool'];
   db: Db;
   scope: TxScope;
   idpOrgId: string;
@@ -43,11 +47,15 @@ const grantsFor = (who: BankPerson): ReadonlyMap<Permission, 'all'> => {
   return new Map(permissions.map((permission) => [permission, 'all']));
 };
 
-export async function bankWorld(peopleToCreate: readonly BankPerson[] = ['finance', 'finance2', 'accountant', 'founder']): Promise<BankWorld> {
+export async function bankWorld(
+  peopleToCreate: readonly BankPerson[] = ['finance', 'finance2', 'accountant', 'founder'],
+): Promise<BankWorld> {
   const testDb = await createTestDatabase();
-  const appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
-  const ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  const db = drizzle({ client: appPool });
+  const app = createDb(testDb.appNoRlsUrl, { max: 8 });
+  const owner = createDb(testDb.ownerUrl, { max: 2 });
+  const { pool: appPool } = app;
+  const { pool: ownerPool } = owner;
+  const db: Db = app.db as unknown as Db;
   const tenant = await createTenantWithEntity(appPool);
   const scope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
   const primary = await createCompanyBankAccount(appPool, {
@@ -83,12 +91,15 @@ export async function bankWorld(peopleToCreate: readonly BankPerson[] = ['financ
     accountant: people.accountant ?? fallbackUser,
     founder: people.founder ?? fallbackUser,
   };
-  let current = {} as BankCallerInfo;
-  const caller = {
-    current: () => current,
-  } as BankCaller;
+  let current: BankCallerInfo | undefined;
+  const caller: BankCaller = {
+    current: () => {
+      if (current === undefined) throw new Error('bankWorld caller is not initialized');
+      return current;
+    },
+  };
   const setCurrent = (who: BankPerson) => {
-    const userId = people[who];
+    const userId = completePeople[who];
     const actor: Actor = {
       kind: 'user',
       id: userId,
@@ -128,12 +139,12 @@ export function as(world: BankWorld, who: BankPerson): void {
   world._setCurrent(who);
 }
 
-export async function ledgerBalance(_world: BankWorld, _glAccountId: string): Promise<string> {
-  return '0.00';
+export function ledgerBalance(_world: BankWorld, _glAccountId: string): Promise<string> {
+  return Promise.resolve('0.00');
 }
 
-export async function roleAccount(_world: BankWorld, _roleKey: string): Promise<string> {
-  throw new Error('books have not been seeded');
+export function roleAccount(_world: BankWorld, _roleKey: string): Promise<string> {
+  return Promise.reject(new Error('books have not been seeded'));
 }
 
 export async function closeBankWorld(world: BankWorld): Promise<void> {

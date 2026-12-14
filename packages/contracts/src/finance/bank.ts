@@ -17,7 +17,13 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 const ver = z.number().int().min(1);
 const paged = limitOffset({ max: 100, fallback: 25 });
 
-export const BANK_ENTRY_KINDS = ['transfer', 'bank_charge', 'interest', 'cash_deposit', 'cash_withdrawal'] as const;
+export const BANK_ENTRY_KINDS = [
+  'transfer',
+  'bank_charge',
+  'interest',
+  'cash_deposit',
+  'cash_withdrawal',
+] as const;
 export const BankEntryKindSchema = z.enum(BANK_ENTRY_KINDS);
 export type BankEntryKind = z.infer<typeof BankEntryKindSchema>;
 export const BANK_ENTRY_STATUSES = ['recorded', 'confirmed', 'reversed'] as const;
@@ -56,7 +62,10 @@ export type CreateCashAccountBody = z.infer<typeof CreateCashAccountBodySchema>;
 
 export const UpdateCashAccountBodySchema = z.strictObject({
   expectedVersion: ver,
-  account: z.strictObject({ name: text(120).optional(), custodianUserId: id.nullable().optional() }),
+  account: z.strictObject({
+    name: text(120).optional(),
+    custodianUserId: id.nullable().optional(),
+  }),
 });
 export type UpdateCashAccountBody = z.infer<typeof UpdateCashAccountBodySchema>;
 
@@ -251,8 +260,11 @@ export const AssignDepositAccountBodySchema = z
     depositBankAccountId: id.optional(),
     depositCashAccountId: id.optional(),
   })
-  .refine((b) => (b.depositBankAccountId === undefined) !== (b.depositCashAccountId === undefined), {
-    message: 'Choose exactly one account',
-    path: ['depositBankAccountId'],
-  });
+  .refine(
+    (b) => (b.depositBankAccountId === undefined) !== (b.depositCashAccountId === undefined),
+    {
+      message: 'Choose exactly one account',
+      path: ['depositBankAccountId'],
+    },
+  );
 export type AssignDepositAccountBody = z.infer<typeof AssignDepositAccountBodySchema>;

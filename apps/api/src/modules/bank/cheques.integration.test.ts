@@ -2,8 +2,15 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
-import type { BounceChequeBody, RegisterChequeBody } from '@bos/contracts';
-import { createParty, payments, payoutLines, payouts, paymentRequests, vendorBankAccounts } from '@bos/db';
+import type { RegisterChequeBody } from '@bos/contracts';
+import {
+  createParty,
+  payments,
+  payoutLines,
+  payouts,
+  paymentRequests,
+  vendorBankAccounts,
+} from '@bos/db';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -26,9 +33,9 @@ let world: BankWorld;
 let cheques: ChequesService;
 let customerId = '';
 const ledger = new LedgerService();
-const notify = { notifyRole: vi.fn(async () => undefined) } as unknown as NotifyService;
+const notify = { notifyRole: vi.fn(() => Promise.resolve()) } as unknown as NotifyService;
 
-function serviceFor(w: BankWorld, payoutReverse = vi.fn(async () => undefined)): ChequesService {
+function serviceFor(w: BankWorld, payoutReverse = vi.fn(() => Promise.resolve())): ChequesService {
   const authz = { assert: vi.fn(() => undefined) } as unknown as AuthzService;
   const paymentsService = new PaymentsService(
     w.db,
@@ -40,16 +47,24 @@ function serviceFor(w: BankWorld, payoutReverse = vi.fn(async () => undefined)):
     notify,
   );
   const payoutsService = { reverse: payoutReverse } as unknown as PayoutsService;
-  return new ChequesService(w.db, w.caller, new AuditService(w.db), paymentsService, payoutsService);
+  return new ChequesService(
+    w.db,
+    w.caller,
+    new AuditService(w.db),
+    paymentsService,
+    payoutsService,
+  );
 }
 
 beforeAll(async () => {
   world = await bankWorld();
-  customerId = (await createParty(world.appPool, {
-    tenantId: world.scope.tenantId,
-    organizationId: world.scope.organizationId,
-    kind: 'customer',
-  })).partyId;
+  customerId = (
+    await createParty(world.appPool, {
+      tenantId: world.scope.tenantId,
+      organizationId: world.scope.organizationId,
+      kind: 'customer',
+    })
+  ).partyId;
   cheques = serviceFor(world);
 });
 
@@ -128,11 +143,13 @@ async function makeReceipt() {
 }
 
 async function makePayout(status: 'recorded' | 'confirmed'): Promise<string> {
-  const party = (await createParty(world.appPool, {
-    tenantId: world.scope.tenantId,
-    organizationId: world.scope.organizationId,
-    kind: 'vendor',
-  })).partyId;
+  const party = (
+    await createParty(world.appPool, {
+      tenantId: world.scope.tenantId,
+      organizationId: world.scope.organizationId,
+      kind: 'vendor',
+    })
+  ).partyId;
   const token = randomUUID().replaceAll('-', '').slice(0, 9);
   const pan = String(600_000_000 + Math.floor(Math.random() * 100_000_000));
   await withTx(world.db, world.scope, world.caller.current().actor, async (tx) => {
@@ -213,16 +230,19 @@ async function makePayout(status: 'recorded' | 'confirmed'): Promise<string> {
       amount: '125.00',
     });
     if (status === 'confirmed') {
-      await tx.update(payouts).set({
-        number: `PV-F17-${token}`,
-        seq: 1,
-        fiscalYear: `2083/84-${token}`,
-        confirmedBy: world.users.finance,
-        confirmedAt: new Date(),
-        fxRate: '1.000000',
-        amountNpr: '125.00',
-        status: 'confirmed',
-      }).where(eq(payouts.id, inserted!.id));
+      await tx
+        .update(payouts)
+        .set({
+          number: `PV-F17-${token}`,
+          seq: 1,
+          fiscalYear: `2083/84-${token}`,
+          confirmedBy: world.users.finance,
+          confirmedAt: new Date(),
+          fxRate: '1.000000',
+          amountNpr: '125.00',
+          status: 'confirmed',
+        })
+        .where(eq(payouts.id, inserted!.id));
     }
     return [inserted];
   });
@@ -238,16 +258,29 @@ describe('cheques', () => {
 
   it('Q2 lists cheques with the bank account name and filters', async () => {
     const cheque = await cheques.register(issued(), randomUUID());
-    const result = await cheques.list({ direction: 'issued', bankAccountId: world.bankAccounts.primary, limit: 25, offset: 0 });
-    expect(result.items).toContainEqual(expect.objectContaining({ id: cheque.id, bankAccountName: 'F17 primary bank' }));
+    const result = await cheques.list({
+      direction: 'issued',
+      bankAccountId: world.bankAccounts.primary,
+      limit: 25,
+      offset: 0,
+    });
+    expect(result.items).toContainEqual(
+      expect.objectContaining({ id: cheque.id, bankAccountName: 'F17 primary bank' }),
+    );
     expect(result.total).toBeGreaterThanOrEqual(1);
   });
 
   it('Q3 clears an open cheque once', async () => {
     const cheque = await cheques.register(issued(), randomUUID());
-    const cleared = await cheques.clear(cheque.id, { expectedVersion: 1, clearedOn: '2026-12-05' }, randomUUID());
+    const cleared = await cheques.clear(
+      cheque.id,
+      { expectedVersion: 1, clearedOn: '2026-12-05' },
+      randomUUID(),
+    );
     expect(cleared).toMatchObject({ status: 'cleared', clearedOn: '2026-12-05', version: 2 });
-    await expect(cheques.clear(cheque.id, { expectedVersion: 2, clearedOn: '2026-12-06' }, randomUUID())).rejects.toMatchObject({
+    await expect(
+      cheques.clear(cheque.id, { expectedVersion: 2, clearedOn: '2026-12-06' }, randomUUID()),
+    ).rejects.toMatchObject({
       status: 409,
       response: { code: 'invalid_transition' },
     });
@@ -255,7 +288,11 @@ describe('cheques', () => {
 
   it('Q4 marks a cheque stale and records the reason in audit', async () => {
     const cheque = await cheques.register(issued(), randomUUID());
-    await cheques.cancel(cheque.id, { expectedVersion: 1, status: 'stale', reason: 'Statement confirmed it will not clear' }, randomUUID());
+    await cheques.cancel(
+      cheque.id,
+      { expectedVersion: 1, status: 'stale', reason: 'Statement confirmed it will not clear' },
+      randomUUID(),
+    );
     expect(await auditCount(cheque.id, 'bank.cheque.cancelled')).toBe(1);
     const audit = await world.ownerPool.query<{ meta: Record<string, unknown> }>(
       'SELECT meta FROM audit.audit_events WHERE entity_id = $1 AND action = $2',
@@ -270,8 +307,11 @@ describe('cheques', () => {
       issued({ direction: 'received', paymentId, chequeNo: `RCV-${randomUUID().slice(0, 8)}` }),
       randomUUID(),
     );
-    const payment = await withTx(world.db, world.scope, world.caller.current().actor, async (tx) =>
-      (await tx.select().from(payments).where(eq(payments.id, paymentId)))[0],
+    const payment = await withTx(
+      world.db,
+      world.scope,
+      world.caller.current().actor,
+      async (tx) => (await tx.select().from(payments).where(eq(payments.id, paymentId)))[0],
     );
     const authz = { assert: vi.fn(() => undefined) } as unknown as AuthzService;
     const paymentService = new PaymentsService(
@@ -296,8 +336,11 @@ describe('cheques', () => {
       randomUUID(),
     );
     expect(bounced.status).toBe('bounced');
-    const finalPayment = await withTx(world.db, world.scope, world.caller.current().actor, async (tx) =>
-      (await tx.select().from(payments).where(eq(payments.id, paymentId)))[0],
+    const finalPayment = await withTx(
+      world.db,
+      world.scope,
+      world.caller.current().actor,
+      async (tx) => (await tx.select().from(payments).where(eq(payments.id, paymentId)))[0],
     );
     expect(payment?.version).toBe(1);
     expect(finalPayment?.status).toBe('reversed');
@@ -310,7 +353,10 @@ describe('cheques', () => {
 
   it('Q6 bounces an issued cheque and reverses its confirmed payout in the same transaction', async () => {
     const payoutId = await makePayout('confirmed');
-    const cheque = await cheques.register(issued({ payoutId, chequeNo: `OUT-${randomUUID().slice(0, 8)}` }), randomUUID());
+    const cheque = await cheques.register(
+      issued({ payoutId, chequeNo: `OUT-${randomUUID().slice(0, 8)}` }),
+      randomUUID(),
+    );
     const reverse = vi.fn(async (...args: Parameters<PayoutsService['reverse']>) => {
       const [tx, scope, actor, id, input] = args;
       expect(tx).toBeDefined();
@@ -325,31 +371,46 @@ describe('cheques', () => {
     });
     const service = serviceFor(world, reverse as never);
     as(world, 'finance');
-    const result = await service.bounce(cheque.id, { expectedVersion: 1, reason: 'Cheque returned' }, randomUUID());
+    const result = await service.bounce(
+      cheque.id,
+      { expectedVersion: 1, reason: 'Cheque returned' },
+      randomUUID(),
+    );
     expect(result.status).toBe('bounced');
-    expect(reverse).toHaveBeenCalledWith(expect.anything(), world.scope, expect.anything(), payoutId, {
-      expectedVersion: 1,
-      reason: expect.stringContaining('Cheque OUT-'),
-    });
-    const payout = await withTx(world.db, world.scope, world.caller.current().actor, async (tx) =>
-      (await tx.select().from(payouts).where(eq(payouts.id, payoutId)))[0],
+    const reverseCall = reverse.mock.calls[0];
+    expect(reverseCall?.[3]).toBe(payoutId);
+    expect(reverseCall?.[4].expectedVersion).toBe(1);
+    expect(reverseCall?.[4].reason).toContain('Cheque OUT-');
+    const payout = await withTx(
+      world.db,
+      world.scope,
+      world.caller.current().actor,
+      async (tx) => (await tx.select().from(payouts).where(eq(payouts.id, payoutId)))[0],
     );
     expect(payout?.status).toBe('reversed');
   });
 
   it('Q7 refuses to bounce a cheque whose payout was not confirmed', async () => {
     const payoutId = await makePayout('recorded');
-    const cheque = await cheques.register(issued({ payoutId, chequeNo: `WAIT-${randomUUID().slice(0, 8)}` }), randomUUID());
+    const cheque = await cheques.register(
+      issued({ payoutId, chequeNo: `WAIT-${randomUUID().slice(0, 8)}` }),
+      randomUUID(),
+    );
     const reverse = vi.fn();
     const service = serviceFor(world, reverse as never);
     as(world, 'finance');
-    await expect(service.bounce(cheque.id, { expectedVersion: 1, reason: 'Not confirmed' }, randomUUID())).rejects.toMatchObject({
+    await expect(
+      service.bounce(cheque.id, { expectedVersion: 1, reason: 'Not confirmed' }, randomUUID()),
+    ).rejects.toMatchObject({
       status: 409,
       response: { code: 'CHEQUE_SOURCE_NOT_REVERSIBLE' },
     });
     expect(reverse).not.toHaveBeenCalled();
-    const row = await withTx(world.db, world.scope, world.caller.current().actor, async (tx) =>
-      (await tx.select().from(payouts).where(eq(payouts.id, payoutId)))[0],
+    const row = await withTx(
+      world.db,
+      world.scope,
+      world.caller.current().actor,
+      async (tx) => (await tx.select().from(payouts).where(eq(payouts.id, payoutId)))[0],
     );
     expect(row?.status).toBe('recorded');
   });
@@ -357,12 +418,21 @@ describe('cheques', () => {
   it('Q8 links only a matching recorded payout and writes back the payout cheque id', async () => {
     const payoutId = await makePayout('recorded');
     await expect(
-      cheques.register(issued({ payoutId, amount: '126.00', chequeNo: `BAD-${randomUUID().slice(0, 8)}` }), randomUUID()),
+      cheques.register(
+        issued({ payoutId, amount: '126.00', chequeNo: `BAD-${randomUUID().slice(0, 8)}` }),
+        randomUUID(),
+      ),
     ).rejects.toMatchObject({ status: 422, response: { code: 'BANK_ACCOUNT_INVALID' } });
-    const cheque = await cheques.register(issued({ payoutId, chequeNo: `GOOD-${randomUUID().slice(0, 8)}` }), randomUUID());
+    const cheque = await cheques.register(
+      issued({ payoutId, chequeNo: `GOOD-${randomUUID().slice(0, 8)}` }),
+      randomUUID(),
+    );
     expect(cheque.payoutId).toBe(payoutId);
-    const payout = await withTx(world.db, world.scope, world.caller.current().actor, async (tx) =>
-      (await tx.select().from(payouts).where(eq(payouts.id, payoutId)))[0],
+    const payout = await withTx(
+      world.db,
+      world.scope,
+      world.caller.current().actor,
+      async (tx) => (await tx.select().from(payouts).where(eq(payouts.id, payoutId)))[0],
     );
     expect(payout?.chequeId).toBe(cheque.id);
     expect(payout?.version).toBe(1);

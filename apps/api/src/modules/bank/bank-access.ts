@@ -18,6 +18,8 @@ export async function hiddenBankAccountIds(
   const rows = await tx
     .select({ id: companyBankAccounts.id })
     .from(companyBankAccounts)
-    .where(scoped(scope).where(companyBankAccounts, eq(companyBankAccounts.isPayrollAccount, true)));
+    .where(
+      scoped(scope).where(companyBankAccounts, eq(companyBankAccounts.isPayrollAccount, true)),
+    );
   return rows.map((row) => row.id);
 }

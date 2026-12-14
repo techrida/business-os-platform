@@ -17,6 +17,7 @@ import {
   type PaymentRequestDetail,
 } from '@/lib/api-payables';
 import { listCompanyBankAccounts } from '@/lib/api-company-accounts';
+import { listCashAccounts } from '@/lib/api-bank';
 import { getPayout, listPayouts, type Payout, type PayoutDetail } from '@/lib/api-payouts';
 import { requireStaffSession } from '@/lib/bff';
 import { accountLabel } from '@/lib/company-account-options';
@@ -92,10 +93,11 @@ export default async function PaymentRequestPage({ params }: { params: Promise<{
   };
   // The same scoped lookup used by request entry. Fully claimed or paid items may be absent.
   // Retired rows too, so an account retired since the request still shows its name. Null when the read fails.
-  const [items, approval, bankAccounts, payouts] = await Promise.all([
+  const [items, approval, bankAccounts, cashAccounts, payouts] = await Promise.all([
     mayRequest ? listPaymentRequestItems(session).catch(() => []) : Promise.resolve([]),
     loadApproval(session, request.approvalRequestId),
     listCompanyBankAccounts(session, { includeRetired: true }).catch(() => null),
+    hasGrant(grants, 'bank.read') ? listCashAccounts(session).catch(() => []) : Promise.resolve([]),
     loadPayouts(),
   ]);
   const byOpenItem = new Map(items.map((item) => [item.openItemId, item]));
@@ -121,6 +123,7 @@ export default async function PaymentRequestPage({ params }: { params: Promise<{
           left: left.get(line.id) ?? line.amount,
         }))}
         accounts={bankAccounts ?? []}
+        cashAccounts={cashAccounts}
         idempotencyKey={randomUUID()}
       />
     ) : null;

@@ -360,7 +360,12 @@ export async function createCompanyBankAccount(
  */
 export async function createCashAccount(
   db: Pick<Pool, 'query'> | Pick<PoolClient, 'query'>,
-  input: { tenantId: string; organizationId: string; name?: string; currency?: 'NPR' | 'INR' | 'USD' },
+  input: {
+    tenantId: string;
+    organizationId: string;
+    name?: string;
+    currency?: 'NPR' | 'INR' | 'USD';
+  },
 ): Promise<{
   id: string;
   tenantId: string;

@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { createParty, createStaffUser } from '@bos/db';
+import { bsPeriodsOf, bsYearRange, fiscalYearOf } from '@bos/locale';
 
 import { inBuilderTx, type CrossTenantBuilder, type CrossTenantContext } from './builder';
 
@@ -28,6 +29,55 @@ async function bankAccount(ctx: CrossTenantContext, id?: string): Promise<string
       [scope.tenantId, scope.organizationId, id],
     );
     return existing.rows[0]!.id;
+  });
+}
+
+async function ensureCurrentOpenPeriod(ctx: CrossTenantContext): Promise<void> {
+  const scope = scopeOf(ctx);
+  await inBuilderTx(ctx, scope, async (client) => {
+    const today = await client.query<{ today: string }>('SELECT CURRENT_DATE::text AS today');
+    const day = today.rows[0]!.today;
+    const fiscalYear = fiscalYearOf(new Date(`${day}T12:00:00+05:45`));
+    const range = bsYearRange(fiscalYear);
+    const inserted = await client.query<{ id: string }>(
+      `INSERT INTO app.fiscal_years
+         (tenant_id, organization_id, label, start_date, end_date, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (tenant_id, organization_id, label) DO NOTHING
+       RETURNING id`,
+      [scope.tenantId, scope.organizationId, fiscalYear, range.start, range.end, ctx.userA],
+    );
+    const year =
+      inserted.rows[0] ??
+      (
+        await client.query<{ id: string }>(
+          `SELECT id FROM app.fiscal_years
+         WHERE tenant_id = $1 AND organization_id = $2 AND label = $3`,
+          [scope.tenantId, scope.organizationId, fiscalYear],
+        )
+      ).rows[0];
+    if (year === undefined)
+      throw new Error('Cross-tenant bank fixture could not create a fiscal year');
+
+    for (const period of bsPeriodsOf(fiscalYear)) {
+      await client.query(
+        `INSERT INTO app.fiscal_periods
+           (tenant_id, organization_id, fiscal_year_id, period_no, bs_year, bs_month, name, start_date, end_date)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         ON CONFLICT (tenant_id, organization_id, fiscal_year_id, period_no) DO NOTHING`,
+        [
+          scope.tenantId,
+          scope.organizationId,
+          year.id,
+          period.periodNo,
+          period.bsYear,
+          period.bsMonth,
+          period.name,
+          period.start,
+          period.end,
+        ],
+      );
+    }
   });
 }
 
@@ -74,6 +124,7 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
     families: ['/v1/bank/entries'],
     build: async (ctx) => {
       const scope = scopeOf(ctx);
+      await ensureCurrentOpenPeriod(ctx);
       const bankId = await bankAccount(ctx);
       const { userId: recorder } = await createStaffUser(ctx.ownerPool, {
         ...scope,
@@ -100,6 +151,7 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
   },
   {
     families: ['/v1/bank/cheques'],
+    controlRoute: 'POST /v1/bank/cheques/:id/clear',
     build: async (ctx) => {
       const scope = scopeOf(ctx);
       const bankId = await bankAccount(ctx, RECEIPT_BANK_ID);
@@ -128,6 +180,7 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
     families: ['/v1/receipt-deposits'],
     build: async (ctx) => {
       const scope = scopeOf(ctx);
+      await ensureCurrentOpenPeriod(ctx);
       const bankId = await bankAccount(ctx, RECEIPT_BANK_ID);
       const { partyId: customerId } = await createParty(ctx.ownerPool, {
         tenantId: scope.tenantId,

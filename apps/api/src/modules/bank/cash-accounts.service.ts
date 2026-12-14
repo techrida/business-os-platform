@@ -48,22 +48,35 @@ export class CashAccountsService {
     const { principal, scope, actor } = this.caller.current();
     if (principal.orgKind !== 'staff' || principal.status !== 'active')
       throw forbidden(principal.status === 'active' ? 'no_permission' : 'inactive_user');
-    return withTx(this.db, scope, actor, async (tx) => {
-      const rows = await tx
-        .select({ account: cashAccounts, custodianName: users.displayName })
-        .from(cashAccounts)
-        .leftJoin(
-          users,
-          and(eq(users.tenantId, cashAccounts.tenantId), eq(users.id, cashAccounts.custodianUserId)),
-        )
-        .where(scoped(scope).where(cashAccounts))
-        .orderBy(asc(sql`lower(${cashAccounts.name})`), asc(cashAccounts.id));
-      return Promise.all(
-        rows.map(async ({ account, custodianName }) =>
-          this.toDto(account, custodianName, await this.book.balanceOf(tx, scope, { kind: 'cash', id: account.id })),
-        ),
-      );
-    }, READ_ONLY);
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const rows = await tx
+          .select({ account: cashAccounts, custodianName: users.displayName })
+          .from(cashAccounts)
+          .leftJoin(
+            users,
+            and(
+              eq(users.tenantId, cashAccounts.tenantId),
+              eq(users.id, cashAccounts.custodianUserId),
+            ),
+          )
+          .where(scoped(scope).where(cashAccounts))
+          .orderBy(asc(sql`lower(${cashAccounts.name})`), asc(cashAccounts.id));
+        return Promise.all(
+          rows.map(async ({ account, custodianName }) =>
+            this.toDto(
+              account,
+              custodianName,
+              await this.book.balanceOf(tx, scope, { kind: 'cash', id: account.id }),
+            ),
+          ),
+        );
+      },
+      READ_ONLY,
+    );
   }
 
   create(body: CreateCashAccountBody, key: string): Promise<CashAccountDto> {
@@ -72,13 +85,19 @@ export class CashAccountsService {
       try {
         const [row] = await tx
           .insert(cashAccounts)
-          .values({ ...scope, name: body.name, currency: body.currency, custodianUserId: body.custodianUserId ?? null })
+          .values({
+            ...scope,
+            name: body.name,
+            currency: body.currency,
+            custodianUserId: body.custodianUserId ?? null,
+          })
           .returning();
-        const result = await this.toDtoInTx(tx, scope, row!);
+        if (!row) throw new Error('cash account insert returned no row');
+        const result = await this.toDtoInTx(tx, scope, row);
         await this.audit.record(tx, {
           action: 'bank.cash_account.created',
           entityType: 'cash_accounts',
-          entityId: row!.id,
+          entityId: row.id,
           after: result,
         });
         return result;
@@ -92,17 +111,26 @@ export class CashAccountsService {
     return this.command('bank.cash_account.update', key, id, body, 200, async (tx, scope) => {
       const before = await this.lock(tx, scope, id);
       if (before.status !== 'active') {
-        throw new ConflictException({ code: 'invalid_transition', message: 'A retired cash account cannot be changed' });
+        throw new ConflictException({
+          code: 'invalid_transition',
+          message: 'A retired cash account cannot be changed',
+        });
       }
       if (before.version !== body.expectedVersion) throw staleVersion();
       const custodianUserId = body.account.custodianUserId;
-      if (typeof custodianUserId === 'string') await this.assertCustodian(tx, scope, custodianUserId);
+      if (typeof custodianUserId === 'string')
+        await this.assertCustodian(tx, scope, custodianUserId);
       try {
-        const row = await updateVersioned(tx, cashAccounts, id, body.expectedVersion, {
-          ...body.account,
+        const changes = {
+          ...(body.account.name === undefined ? {} : { name: body.account.name }),
+          ...(custodianUserId === undefined ? {} : { custodianUserId }),
           updatedAt: new Date(),
+        };
+        const row = await updateVersioned(tx, cashAccounts, id, body.expectedVersion, {
+          ...changes,
         });
-        const result = await this.toDtoInTx(tx, scope, row!);
+        if (!row) throw new Error('cash account update returned no row');
+        const result = await this.toDtoInTx(tx, scope, row);
         await this.audit.record(tx, {
           action: 'bank.cash_account.updated',
           entityType: 'cash_accounts',
@@ -124,7 +152,10 @@ export class CashAccountsService {
       if (before.version !== body.expectedVersion) throw staleVersion();
       const balance = await this.book.balanceOf(tx, scope, { kind: 'cash', id });
       if (balance !== '0.00') {
-        throw new BankError('cash_account_has_balance', 'A cash account with a balance cannot be retired');
+        throw new BankError(
+          'cash_account_has_balance',
+          'A cash account with a balance cannot be retired',
+        );
       }
       const now = new Date();
       const row = await updateVersioned(tx, cashAccounts, id, body.expectedVersion, {
@@ -167,13 +198,20 @@ export class CashAccountsService {
     });
   }
 
-  private async assertCustodian(tx: DbTransaction, scope: TxScope, userId: string | undefined): Promise<void> {
+  private async assertCustodian(
+    tx: DbTransaction,
+    scope: TxScope,
+    userId: string | undefined,
+  ): Promise<void> {
     if (userId === undefined) return;
     const [user] = await tx
       .select({ id: users.id })
       .from(users)
-      .where(and(eq(users.tenantId, scope.tenantId), eq(users.id, userId), eq(users.status, 'active')));
-    if (!user) throw new BankError('BANK_ACCOUNT_INVALID', 'Choose an active person as the custodian');
+      .where(
+        and(eq(users.tenantId, scope.tenantId), eq(users.id, userId), eq(users.status, 'active')),
+      );
+    if (!user)
+      throw new BankError('BANK_ACCOUNT_INVALID', 'Choose an active person as the custodian');
   }
 
   private async lock(tx: DbTransaction, scope: TxScope, id: string): Promise<CashAccountRow> {
@@ -186,7 +224,11 @@ export class CashAccountsService {
     return row;
   }
 
-  private async toDtoInTx(tx: DbTransaction, scope: TxScope, row: CashAccountRow): Promise<CashAccountDto> {
+  private async toDtoInTx(
+    tx: DbTransaction,
+    scope: TxScope,
+    row: CashAccountRow,
+  ): Promise<CashAccountDto> {
     const [person] = row.custodianUserId
       ? await tx
           .select({ name: users.displayName })
@@ -197,7 +239,11 @@ export class CashAccountsService {
     return this.toDto(row, person?.name ?? null, balance);
   }
 
-  private toDto(row: CashAccountRow, custodianName: string | null, balance: string): CashAccountDto {
+  private toDto(
+    row: CashAccountRow,
+    custodianName: string | null,
+    balance: string,
+  ): CashAccountDto {
     return {
       id: row.id,
       name: row.name,

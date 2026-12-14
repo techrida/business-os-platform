@@ -33,12 +33,7 @@ beforeAll(async () => {
     kind: 'customer',
   });
   customerId = customer.partyId;
-  deposits = new ReceiptDepositsService(
-    world.db,
-    world.caller,
-    new AuditService(world.db),
-    ledger,
-  );
+  deposits = new ReceiptDepositsService(world.db, world.caller, new AuditService(world.db), ledger);
 });
 
 beforeEach(() => as(world, 'finance'));
@@ -209,16 +204,28 @@ describe('receipt deposits', () => {
         .returning({ id: cashAccounts.id }),
     );
     await expect(
-      deposits.assign(payment.id, { expectedVersion: 1, depositCashAccountId: retiredCash!.id }, randomUUID()),
+      deposits.assign(
+        payment.id,
+        { expectedVersion: 1, depositCashAccountId: retiredCash!.id },
+        randomUUID(),
+      ),
     ).rejects.toMatchObject({ status: 422, response: { code: 'BANK_ACCOUNT_INVALID' } });
     await expect(
-      deposits.assign(payment.id, { expectedVersion: 1, depositBankAccountId: randomUUID() }, randomUUID()),
+      deposits.assign(
+        payment.id,
+        { expectedVersion: 1, depositBankAccountId: randomUUID() },
+        randomUUID(),
+      ),
     ).rejects.toMatchObject({ status: 422, response: { code: 'BANK_ACCOUNT_INVALID' } });
 
     await withTx(world.db, world.scope, world.caller.current().actor, async (tx) => {
       await tx
         .update(companyBankAccounts)
-        .set({ isPayrollAccount: true, payrollMarkedBy: world.users.founder, payrollMarkedAt: new Date() })
+        .set({
+          isPayrollAccount: true,
+          payrollMarkedBy: world.users.founder,
+          payrollMarkedAt: new Date(),
+        })
         .where(eq(companyBankAccounts.id, world.bankAccounts.primary));
     });
     await expect(
@@ -254,7 +261,7 @@ describe('receipt deposits', () => {
       {} as NumberingService,
       new AuditService(world.db),
       ledger,
-      { notifyRole: async () => undefined } as unknown as NotifyService,
+      { notifyRole: () => Promise.resolve() } as unknown as NotifyService,
     );
     const actor = world.caller.current().actor;
     await payments.reverseVerified(

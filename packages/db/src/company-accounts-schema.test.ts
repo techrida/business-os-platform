@@ -31,7 +31,11 @@ import {
 } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
-const SQL_TEXT = ['0143_company_bank_accounts', '0144_expense_accounts', '0587_payroll_bank_account_mark']
+const SQL_TEXT = [
+  '0143_company_bank_accounts',
+  '0144_expense_accounts',
+  '0587_payroll_bank_account_mark',
+]
   .map((name) => readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
   .join('\n');
 

@@ -208,11 +208,12 @@ export class PayoutReadService {
       createdAt: iso(r.createdAt),
       updatedAt: iso(r.updatedAt),
       payeeName: r.vendorId === null ? null : (vendorNames.get(r.vendorId) ?? null),
-      fromAccountName: r.fromBankAccountId !== null
-        ? (accountNames.get(r.fromBankAccountId) ?? 'Unknown account')
-        : r.fromCashAccountId !== null
-          ? (cashAccountNames.get(r.fromCashAccountId) ?? 'Unknown account')
-          : 'Unknown account',
+      fromAccountName:
+        r.fromBankAccountId !== null
+          ? (accountNames.get(r.fromBankAccountId) ?? 'Unknown account')
+          : r.fromCashAccountId !== null
+            ? (cashAccountNames.get(r.fromCashAccountId) ?? 'Unknown account')
+            : 'Unknown account',
       recordedByName: userNames.get(r.recordedBy) ?? 'Unknown user',
       confirmedByName: r.confirmedBy === null ? null : (userNames.get(r.confirmedBy) ?? null),
       paymentRequestNumber:
