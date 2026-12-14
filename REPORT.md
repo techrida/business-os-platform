@@ -15,6 +15,7 @@ Implemented FX rate correction with approval, period-end revaluation, posting an
 
 ## Checks run
 
+- The hosted `unit check` failed on head `e7d4582ef5ce865688e896a6e00a89fc6531a8f8` only in `src/lib/registry/finance.test.ts`: F22 correctly marks `finance.close.revaluation` as ready, but the F00 shipped-unit set omitted that row. The focused test reproduced the failure before the correction (1 failed, 1 passed); after adding F22 to the shipped set, it passed (2/2). The correction diff also passed `pnpm format:check`, changed-file ESLint with `--max-warnings 0`, and root `pnpm typecheck` across 13 projects. The hosted rerun is pending on the pushed correction head.
 - `pnpm format:check` passed.
 - Changed-file ESLint passed with `--max-warnings 0`.
 - Root `pnpm typecheck` passed across 13 workspace projects. Separate `pnpm --filter @bos/api typecheck` and `pnpm --filter @bos/workspace typecheck` also passed.
