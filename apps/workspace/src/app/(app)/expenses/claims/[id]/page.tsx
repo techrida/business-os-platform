@@ -1,10 +1,14 @@
 import type { ExpenseClaimDto } from '@bos/contracts';
 import { formatMoney, kathmanduDateString } from '@bos/locale';
+import { randomUUID } from 'node:crypto';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { CancelClaimButton, ClaimForm } from '@/components/people/expenses/claim-form';
 import { ClaimTotals } from '@/components/people/expenses/claim-totals';
+import {
+  EXPENSE_HANDOFF_STATUS_LABELS,
+} from '@/components/people/labels/expenses';
 import styles from '@/components/people/expenses/expenses.module.css';
 import {
   EXPENSE_CLAIM_STATUS_LABELS,
@@ -16,12 +20,14 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Page, PageHeader } from '@/components/ui/page';
 import { Table, Td, Th } from '@/components/ui/table';
+import { RecordApprovalPanel } from '@/components/ui/record-approval-panel';
 import { ApiError } from '@/lib/api';
 import { getExpenseClaim, listExpenseCategories } from '@/lib/api-expenses';
 import { listCostCenters } from '@/lib/api-procurement';
 import { listProjects } from '@/lib/api-projects';
 import { requireStaffSession } from '@/lib/bff';
 import { getGrants, hasGrant } from '@/lib/grants';
+import { loadRecordApproval } from '@/lib/record-approval.server';
 
 export const metadata: Metadata = { title: 'Expense claim · Business OS' };
 
@@ -40,6 +46,10 @@ export default async function ExpenseClaimPage({ params }: { params: Promise<{ i
   }
   const canClaim = hasGrant(await getGrants(session), 'expense.claim');
   const title = `Expense claim ${claim.number}`;
+  const approval =
+    claim.approvalRequestId !== null
+      ? await loadRecordApproval(session, claim.approvalRequestId)
+      : null;
 
   if (canClaim && EDITABLE.has(claim.status)) {
     const [categories, costCenters, projects] = await Promise.all([
@@ -57,6 +67,16 @@ export default async function ExpenseClaimPage({ params }: { params: Promise<{ i
         projects={projects}
         today={kathmanduDateString(new Date())}
         layout={{ title, backHref: '/expenses', primaryLabel: 'Submit' }}
+        approvalPanel={
+          approval ? (
+            <RecordApprovalPanel
+              approval={approval.approval}
+              canDecide={approval.canDecide}
+              idempotencyKey={randomUUID()}
+              reloadHref={`/expenses/claims/${claim.id}`}
+            />
+          ) : undefined
+        }
       />
     );
   }
@@ -129,6 +149,19 @@ export default async function ExpenseClaimPage({ params }: { params: Promise<{ i
         advanceAppliedNpr={claim.advanceAppliedNpr}
         payableNpr={claim.payableNpr}
       />
+      {claim.status === 'approved' || claim.status === 'paid' ? (
+        claim.handoffStatus !== null ? (
+          <p>Payment: {EXPENSE_HANDOFF_STATUS_LABELS[claim.handoffStatus]}</p>
+        ) : null
+      ) : null}
+      {approval ? (
+        <RecordApprovalPanel
+          approval={approval.approval}
+          canDecide={approval.canDecide}
+          idempotencyKey={randomUUID()}
+          reloadHref={`/expenses/claims/${claim.id}`}
+        />
+      ) : null}
     </Page>
   );
 }

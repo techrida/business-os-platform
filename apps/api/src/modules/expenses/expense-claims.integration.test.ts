@@ -267,6 +267,10 @@ beforeAll(async () => {
     new NumberingService(),
     documents,
     new ExpensePolicyService(db),
+    { submitForApproval: vi.fn(async () => null as unknown as string) } as never,
+    { get: vi.fn(), cancel: vi.fn() } as never,
+    new ReportingLineService(),
+    { statusForClaims: vi.fn(async () => new Map()) } as never,
     () => NOW,
   );
 });

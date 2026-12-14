@@ -21,7 +21,7 @@ import {
   scoped,
 } from '@bos/db';
 import { Dec } from '@bos/money-rules';
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import {
   and,
   asc,
@@ -35,6 +35,7 @@ import {
   notInArray,
   or,
   sql,
+  type SQL,
 } from 'drizzle-orm';
 import { ZodError, type z } from 'zod';
 import { scopeWhereFor } from '../../platform/authz/authz.service';
@@ -50,12 +51,18 @@ import {
 } from '../../platform/documents/documents.service';
 import { MoneyService, shiftDay } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
+import { kathmanduDay } from '../receivables/receivables.rules';
 import { parseOr400 } from '../approvals/approvals.controller';
+import { ApprovalsService } from '../approvals/requests.service';
 import { requireIdempotencyKey } from '../customers/customers.types';
 import { displayNameOf } from '../employees/employees.rules';
 import { EmployeesService } from '../employees/employees.service';
+import { ReportingLineService } from '../employees/structure/reporting-line.service';
+import { ExpenseApprovalService } from './approval/expense-approval.service';
+import { EXPENSES_CLOCK } from './expenses.tokens';
 import { ExpensePolicyService, type PolicyLine, type PolicyResult } from './expense-policy';
 import { ExpensesCaller } from './expenses.caller';
+import { ExpenseHandoffsService } from './handoffs/expense-handoffs.service';
 import {
   badRequest,
   claimEmpty,
@@ -78,7 +85,7 @@ import {
   totalTooLarge,
 } from './expenses.rules';
 
-export const EXPENSES_CLOCK = Symbol('EXPENSES_CLOCK');
+export { EXPENSES_CLOCK } from './expenses.tokens';
 export type PeopleVersionBody = z.infer<typeof PeopleVersionBodySchema>;
 export type ClaimRow = typeof expenseClaims.$inferSelect;
 export interface ClaimHead {
@@ -147,6 +154,10 @@ export class ExpenseClaimsService {
     private readonly numbering: NumberingService,
     private readonly documents: DocumentsService,
     private readonly policy: ExpensePolicyService,
+    private readonly approval: ExpenseApprovalService,
+    private readonly approvals: ApprovalsService,
+    private readonly reporting: ReportingLineService,
+    private readonly handoffs: ExpenseHandoffsService,
     @Optional() @Inject(EXPENSES_CLOCK) private readonly clock: () => Date = () => new Date(),
   ) {}
 
@@ -158,9 +169,21 @@ export class ExpenseClaimsService {
   }
   private async readable(tx: DbTransaction, scope: TxScope, principal: Principal, id: string) {
     const head = await this.loadHead(tx, scope, id, null);
-    if (!head || !can(principal, 'expense.read', ref(scope, head)).allowed)
-      throw notFound('Expense claim');
-    return head;
+    if (!head) throw notFound('Expense claim');
+    if (can(principal, 'expense.read', ref(scope, head)).allowed) return head;
+    const today = kathmanduDay(this.clock());
+    const line = await this.reporting.lineManagerFor(tx, scope, head.row.employeeId, today);
+    if (line.userId === principal.userId) return head;
+    if (head.row.approvalRequestId !== null) {
+      try {
+        await this.approvals.get(head.row.approvalRequestId);
+        return head;
+      } catch (error) {
+        if (!(error instanceof NotFoundException) && !(error instanceof ForbiddenException))
+          throw error;
+      }
+    }
+    throw notFound('Expense claim');
   }
   private async costCenter(tx: DbTransaction, scope: TxScope, id: string) {
     const [row] = await tx
@@ -251,6 +274,7 @@ export class ExpenseClaimsService {
 
   async toDto(tx: DbTransaction, scope: TxScope, row: ClaimRow): Promise<ExpenseClaimDto> {
     const employee = await this.employees.getEmployeeRef(tx, scope, row.employeeId);
+    const handoffStatus = (await this.handoffs.statusForClaims(tx, scope, [row.id])).get(row.id) ?? null;
     const { tenantId: _tenant, organizationId: _org, ...data } = row;
     return {
       ...data,
@@ -262,7 +286,7 @@ export class ExpenseClaimsService {
       },
       lines: await this.lines(tx, scope, row.id),
       advanceNumber: null,
-      handoffStatus: null,
+      handoffStatus,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
       submittedAt: row.submittedAt?.toISOString() ?? null,
@@ -599,11 +623,26 @@ export class ExpenseClaimsService {
                   updatedAt: new Date(),
                 })
                 .where(scoped(scope).where(expenseClaimLines, eq(expenseClaimLines.id, line.id)));
+            const submittedAt = this.clock();
+            const requestId = await this.approval.submitForApproval(
+              tx,
+              scope,
+              principal,
+              {
+                ...head.row,
+                ...amounts,
+                status: 'submitted',
+                submittedAt,
+                overPolicy: result.overPolicy,
+              },
+              head.employeeUserId,
+            );
             const next = await updateVersioned(tx, expenseClaims, id, body.expectedVersion, {
               ...amounts,
               status: 'submitted',
-              submittedAt: this.clock(),
+              submittedAt,
               overPolicy: result.overPolicy,
+              approvalRequestId: requestId,
               updatedAt: new Date(),
             });
             return { status: 200, response: await this.toDto(tx, scope, next) };
@@ -623,6 +662,13 @@ export class ExpenseClaimsService {
         const head = await this.writable(tx, scope, principal, id);
         const body = parseOr400(PeopleVersionBodySchema, rawBody);
         if (!EXPENSE_CANCELLABLE.includes(head.row.status)) throw claimStatusInvalid();
+        if (head.row.status === 'submitted' && head.row.approvalRequestId !== null)
+          await this.approvals.cancel(
+            tx,
+            head.row.approvalRequestId,
+            'Cancelled by the employee',
+            actor,
+          );
         return this.toDto(
           tx,
           scope,
@@ -647,16 +693,32 @@ export class ExpenseClaimsService {
       actor,
       async (tx) => {
         const view = query.view ?? 'mine';
-        if (view === 'team') return { items: [], total: 0 };
+        let baseWhere: SQL;
         let employeeId = query.employeeId;
         if (view === 'mine') {
           const me = await this.employees.employeeForUser(tx, scope, principal.userId);
           if (!me) return { items: [], total: 0 };
           employeeId = me.id;
-        } else if (principal.grants.get('expense.read') !== 'all') throw forbidden('Forbidden');
+          baseWhere = scopeWhereFor(principal, expenseClaims, 'expense.read');
+        } else if (view === 'all') {
+          if (principal.grants.get('expense.read') !== 'all') throw forbidden('Forbidden');
+          baseWhere = scopeWhereFor(principal, expenseClaims, 'expense.read');
+        } else {
+          if (!principal.grants.has('expense.read')) throw forbidden('Forbidden');
+          const manager = await this.employees.employeeForUser(tx, scope, principal.userId);
+          if (!manager) return { items: [], total: 0 };
+          const reports = await this.reporting.directReportsOf(
+            tx,
+            scope,
+            manager.id,
+            kathmanduDay(this.clock()),
+          );
+          if (reports.length === 0) return { items: [], total: 0 };
+          baseWhere = scoped(scope).where(expenseClaims, inArray(expenseClaims.employeeId, reports));
+        }
         const like = query.q ? '%' + query.q.replace(/[\\%_]/g, '\\$&') + '%' : undefined;
         const where = and(
-          scopeWhereFor(principal, expenseClaims, 'expense.read'),
+          baseWhere,
           employeeId ? eq(expenseClaims.employeeId, employeeId) : undefined,
           query.status?.length ? inArray(expenseClaims.status, query.status) : undefined,
           query.from ? gte(expenseClaims.createdAt, kathmanduMidnight(query.from)) : undefined,
