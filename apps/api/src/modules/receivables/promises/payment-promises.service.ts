@@ -5,11 +5,10 @@
 //   they record promises), asserted again on the invoice's customer; another entity's invoice is a 404;
 // - "a promise is about money owed": only an issued tax invoice or debit note with an open amount above zero takes
 //   one (409 invoice_not_open otherwise), and the day is today or later in Asia/Kathmandu (400);
-// - "one promise at a time": a new promise replaces the open one (decision R4c1 Q6): the old one becomes `replaced`,
-//   audited, in the same transaction. The partial unique index payment_promises_one_open_idx still holds under
-//   concurrency: of two promises recorded at once, the second is 409 promise_open. An open promise whose day has
-//   passed is not replaced but refused with 409 promise_open until the hourly job has marked it missed, so a miss is
-//   never hidden;
+// - "one promise at a time": a new promise replaces the open one when the form names it and gives a reason (decision
+//   R4c1 Q6, C30); a form that names another promise, or none while one is open, is 409 promise_open (out of date). The
+//   old one becomes `replaced`, audited, in the same transaction. An open promise whose day has passed is refused with
+//   409 promise_open until the hourly job has marked it missed, so a miss is never hidden;
 // - "the screen shows what the caller may do": the list carries `can.record` with the reason it is false;
 // - "who did it": the recorder is the calling user; a system actor gets 403. Commands carry an Idempotency-Key.
 import {
@@ -329,6 +328,20 @@ export class PaymentPromisesService {
         message: 'This promise date has passed and is being checked. Try again in a few minutes.',
       });
     }
+    const named = body.replacesPromiseId?.toLowerCase() ?? null;
+    const current = open?.id.toLowerCase() ?? null;
+    if (named !== current) {
+      throw new ConflictException({
+        code: 'promise_open',
+        message: 'The promises on this invoice changed since you opened the form. Reload to see them.',
+      });
+    }
+    if (open !== undefined && body.replaceReason === undefined) {
+      throw new ConflictException({
+        code: 'promise_replace_reason_required',
+        message: 'Give a reason for replacing the promise to pay.',
+      });
+    }
     let replaced: { id: string; promisedDate: string } | undefined;
     if (open !== undefined) {
       [replaced] = await tx
@@ -366,7 +379,7 @@ export class PaymentPromisesService {
         entityType: 'payment_promises',
         entityId: replaced.id,
         before: { status: 'open', promisedDate: replaced.promisedDate },
-        after: { status: 'replaced', replacedByPromiseId: row.id },
+        after: { status: 'replaced', replacedByPromiseId: row.id, reason: body.replaceReason! },
       });
     }
     await this.audit.record(tx, {
