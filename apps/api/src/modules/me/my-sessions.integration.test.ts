@@ -324,3 +324,33 @@ describe('revoke one', () => {
     expect(directory.revoked).toEqual([]);
   });
 });
+
+describe('revoke others', () => {
+  it('signs out every other live session and keeps the current one', async () => {
+    directory.sessions.set(user1.zitadelUserId, [
+      indexed('workspace', REF_A),
+      indexed('workspace', REF_B),
+      indexed('portal', REF_C),
+    ]);
+    directory.seconds.set(REF_A, 600);
+    directory.seconds.set(REF_B, 600);
+    directory.seconds.set(REF_C, 0);
+
+    await expect(asPerson(user1, () => service.revokeOthers(REF_A))).resolves.toEqual({
+      revoked: 1,
+    });
+
+    expect(directory.revoked).toEqual([{ ref: REF_B, seconds: 600 }]);
+    expect(directory.sessions.get(user1.zitadelUserId)).toEqual([
+      indexed('workspace', REF_A),
+      indexed('portal', REF_C),
+    ]);
+    const [event] = await audits(user1, 'session.others_revoked');
+    expect(event?.actor_id).toBe(user1.userId);
+    expect(event?.meta).toMatchObject({ revoked: 1 });
+    expect(await outcome(asPerson(user1, () => service.revokeOthers(undefined)))).toBe(
+      '400 bad_request',
+    );
+    expect(await audits(user1, 'session.others_revoked')).toHaveLength(1);
+  });
+});
