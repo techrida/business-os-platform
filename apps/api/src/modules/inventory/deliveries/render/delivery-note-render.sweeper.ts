@@ -22,7 +22,7 @@ import {
 } from 'drizzle-orm';
 
 import type { Db, DbTransaction } from '../../../../platform/db/db.module';
-import { READ_ONLY, systemActor, type TxScope } from '../../../../platform/db/tx';
+import { READ_ONLY, systemActor, type Actor, type TxScope } from '../../../../platform/db/tx';
 import type { DocumentsService } from '../../../../platform/documents/documents.service';
 import { freezeEntityLogo } from '../../../invoices/render/frozen-logo';
 import {
@@ -55,7 +55,7 @@ import {
 } from './delivery-note-view';
 import { loadDeliveryOrderView } from '../delivery-orders.read';
 import { DELIVERY_NOTE_RENDER_ONE_JOB, DELIVERY_NOTE_RENDER_QUEUE } from './delivery-note-render.nudge';
-import type { TenantRunner } from '../../../../platform/db/tenant-run';
+import { TenantRunner } from '../../../../platform/db/tenant-run';
 import { assertSweepSucceeded } from '../../../../platform/db/tenant-sweep';
 import type { DocumentRenderHandler } from '../../../../platform/render/document-render.registry';
 
@@ -146,7 +146,27 @@ export class DeliveryNoteRenderSweeper {
     @Inject(DELIVERY_NOTE_RENDER_AUDIT) private readonly audit: RenderAudit,
   ) {}
 
-  async sweep(): Promise<SweepResult> {
+  async sweep(tenants = this.tenants): Promise<SweepResult> {
+    const total: SweepResult = {
+      rendered: 0,
+      failed: 0,
+      skipped: 0,
+      orphansRemoved: 0,
+      failures: [],
+    };
+    const swept = await tenants.forEachTenant(DELIVERY_NOTE_RENDER_SWEEP_JOB, async (scope, actor) => {
+      const result = await this.sweepTenant(scope, actor);
+      total.rendered += result.rendered;
+      total.failed += result.failed;
+      total.skipped += result.skipped;
+      total.orphansRemoved += result.orphansRemoved;
+      total.failures.push(...result.failures);
+    });
+    assertSweepSucceeded(DELIVERY_NOTE_RENDER_SWEEP_JOB, swept);
+    return total;
+  }
+
+  private async sweepTenant(scope: TxScope, actor: Actor): Promise<SweepResult> {
     const result: SweepResult = {
       rendered: 0,
       failed: 0,
@@ -155,22 +175,19 @@ export class DeliveryNoteRenderSweeper {
       failures: [],
     };
     const now = this.clock();
-    const tenants = await this.tenants.forEachTenant(DELIVERY_NOTE_RENDER_JOB_PREFIX, async (scope, actor) => {
-      const candidates = await this.tenants.runInTenant(
-        scope,
-        actor,
-        (tx) => this.store.candidates(tx, now, BATCH, this.after.get(scope.tenantId)),
-        READ_ONLY,
-      );
-      for (const c of candidates) {
-        const { outcome, kind } = await this.attempt(c);
-        this.after.set(scope.tenantId, c.deliveryOrderId);
-        result[outcome] += 1;
-        if (kind !== undefined) result.failures.push({ deliveryOrderId: c.deliveryOrderId, kind });
-      }
-      result.orphansRemoved += await this.removeOrphans(scope, actor, now);
-    });
-    assertSweepSucceeded(DELIVERY_NOTE_RENDER_SWEEP_JOB, tenants);
+    const candidates = await this.tenants.runInTenant(
+      scope,
+      actor,
+      (tx) => this.store.candidates(tx, now, BATCH, this.after.get(scope.tenantId)),
+      READ_ONLY,
+    );
+    for (const c of candidates) {
+      const { outcome, kind } = await this.attempt(c);
+      this.after.set(scope.tenantId, c.deliveryOrderId);
+      result[outcome] += 1;
+      if (kind !== undefined) result.failures.push({ deliveryOrderId: c.deliveryOrderId, kind });
+    }
+    result.orphansRemoved += await this.removeOrphans(scope, actor, now);
     return result;
   }
 
@@ -286,7 +303,7 @@ export class DeliveryNoteRenderSweeper {
     );
   }
 
-  private async removeOrphans(scope: TxScope, actor: ReturnType<typeof systemActor>, now: Date): Promise<number> {
+  private async removeOrphans(scope: TxScope, actor: Actor, now: Date): Promise<number> {
     const rows = await this.tenants.runInTenant(
       scope,
       actor,
@@ -510,10 +527,13 @@ export function drizzleDeliveryNoteRenderStore(db: Db): RenderStore {
   };
 }
 
-export function deliveryNoteRenderHandler(sweeper: DeliveryNoteRenderSweeper): DocumentRenderHandler {
+export function deliveryNoteRenderHandler(
+  sweeper: DeliveryNoteRenderSweeper,
+  tenants: TenantRunner,
+): DocumentRenderHandler {
   return {
     kind: 'delivery_order',
-    sweep: () => sweeper.sweep(),
+    sweep: () => sweeper.sweep(tenants),
     renderNow: (scope, id) => sweeper.renderNow(scope, id),
   };
 }

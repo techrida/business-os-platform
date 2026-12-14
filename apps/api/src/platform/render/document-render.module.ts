@@ -16,6 +16,7 @@ import { RENDER_GATE, RenderGate } from './render-gate';
       { name: 'quotation.render' },
       { name: 'invoice.render' },
       { name: 'purchase-order.render' },
+      { name: 'delivery-order.render' },
     ),
   ],
   providers: [

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import type { DeliveryOrderStatus } from '@bos/contracts';
 import type { DbTransaction } from '../../../../platform/db/db.module';
 import {
   DELIVERY_NOTE_RENDER_JOB_PREFIX,
@@ -17,10 +18,10 @@ const head = {
 };
 const renderJob = { kind: 'system' as const, id: `system:${DELIVERY_NOTE_RENDER_JOB_PREFIX}` };
 
-const policyWith = (status: typeof head.status | undefined) => {
-  const load = vi.fn<DeliveryOrderHeadLoader>().mockResolvedValue(
-    status === undefined ? undefined : { ...head, status },
-  );
+const policyWith = (status: DeliveryOrderStatus | undefined) => {
+  const load = vi
+    .fn<DeliveryOrderHeadLoader>()
+    .mockResolvedValue(status === undefined ? undefined : { ...head, status });
   return { policy: new DeliveryOrderOwnerPolicy(load), load };
 };
 

@@ -6,7 +6,13 @@ import { and, eq } from 'drizzle-orm';
 import type { DeliveryOrderStatus } from '@bos/contracts';
 import type { ResourceRef } from '../../../../platform/authz/can';
 import type { Db, DbTransaction } from '../../../../platform/db/db.module';
-import { type Actor, READ_ONLY, systemActor, type TxScope, withTx } from '../../../../platform/db/tx';
+import {
+  type Actor,
+  READ_ONLY,
+  systemActor,
+  type TxScope,
+  withTx,
+} from '../../../../platform/db/tx';
 import type { DocumentOwnerPolicy } from '../../../../platform/documents/documents.ports';
 
 export const DELIVERY_ORDER_OWNER_TYPE = 'delivery_order';
@@ -90,7 +96,8 @@ export function drizzleDeliveryOrderHeadLoader(db: Db): DeliveryOrderHeadLoader 
       )
       .limit(1);
     const [row] = lock ? await query.for('share') : await query;
-    return row;
+    if (row === undefined || row.customerPartyId === null) return undefined;
+    return { ...row, customerPartyId: row.customerPartyId };
   };
 
   return (scope, id, tx, lock = false) =>

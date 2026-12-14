@@ -1,4 +1,4 @@
-// Record builder of the cross-tenant suite for delivery order routes (P7 unit S28).
+// Record builder of the cross-tenant suite for delivery order routes (P7 units S28 and S29).
 import { randomUUID } from 'node:crypto';
 
 import { createParty } from '@bos/db';
@@ -146,6 +146,8 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
     },
     bodies: {
       'GET /v1/inventory/delivery-orders/:id': undefined,
+      'GET /v1/inventory/delivery-orders/:id/hold': undefined,
+      'GET /v1/inventory/delivery-orders/:id/pdf': undefined,
       'PATCH /v1/inventory/delivery-orders/:id': {
         expectedVersion: 1,
         plannedOn: '2026-12-20',
@@ -155,6 +157,16 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
         lines: [{ lineId: PROBE_LINE_ID, locationId: PROBE_LOCATION_ID }],
       },
       'POST /v1/inventory/delivery-orders/:id/release': { expectedVersion: 1 },
+      'POST /v1/inventory/delivery-orders/:id/dispatch': {
+        expectedVersion: 1,
+        dispatchedOn: '2026-12-05',
+      },
+      'POST /v1/inventory/delivery-orders/:id/acknowledge': {
+        expectedVersion: 1,
+        receivedByName: 'Cross Tenant Receiver',
+        ackDocumentId: '00000000-0000-4000-8000-000000000003',
+      },
+      'POST /v1/inventory/delivery-orders/:id/pdf/retry': undefined,
       'POST /v1/inventory/delivery-orders/:id/cancel': {
         expectedVersion: 1,
         reason: 'Cross-tenant probe',

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AcknowledgeDeliveryOrderBodySchema,
   DispatchDeliveryOrderBodySchema,
-} from './dispatch';
+} from './dispatch.js';
 
 describe('delivery dispatch command bodies', () => {
   it('parses dispatch and acknowledgement bodies', () => {
