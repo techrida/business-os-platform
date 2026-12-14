@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  requireStaffSession: vi.fn(async () => ({ accessToken: 'test' })),
-  getPermissionCheck: vi.fn(async () => () => true),
-  readIdToken: vi.fn(async () => 'step-up-token'),
-  createEmployee: vi.fn(async () => ({ id: '00000000-0000-4000-8000-000000000003' })),
+  requireStaffSession: vi.fn(() => Promise.resolve({ accessToken: 'test' })),
+  getPermissionCheck: vi.fn(() => Promise.resolve(() => true)),
+  readIdToken: vi.fn(() => Promise.resolve('step-up-token')),
+  createEmployee: vi.fn(() => Promise.resolve({ id: '00000000-0000-4000-8000-000000000003' })),
   moveEmployeeStatus: vi.fn(),
-  recordEmployeeExit: vi.fn(async () => ({})),
+  recordEmployeeExit: vi.fn(() => Promise.resolve({})),
   createEmployeeBankAccount: vi.fn(),
   revalidatePath: vi.fn(),
   redirect: vi.fn((path: string) => {
@@ -47,7 +47,7 @@ const previous = { key: 'key', errors: {} };
 
 describe('People actions', () => {
   it('refuses without permission, saves an exit, redirects after create, and requests step-up', async () => {
-    mocks.getPermissionCheck.mockResolvedValueOnce(() => false);
+    mocks.getPermissionCheck.mockResolvedValueOnce((() => false) as never);
     const move = new FormData();
     move.set('employeeId', employeeId);
     move.set('move', 'activate');
@@ -65,11 +65,11 @@ describe('People actions', () => {
       status: 'ok',
       message: 'Exit recorded.',
     });
-    expect(mocks.recordEmployeeExit).toHaveBeenCalledWith(
-      { accessToken: 'test' },
-      employeeId,
-      { expectedVersion: 3, exitDate: '2026-12-14', exitReason: 'Moving abroad' },
-    );
+    expect(mocks.recordEmployeeExit).toHaveBeenCalledWith({ accessToken: 'test' }, employeeId, {
+      expectedVersion: 3,
+      exitDate: '2026-12-14',
+      exitReason: 'Moving abroad',
+    });
 
     const create = new FormData();
     create.set('employeeNo', 'E-1');
@@ -88,7 +88,7 @@ describe('People actions', () => {
     bank.set('accountName', 'Anita Break');
     bank.set('accountNumber', '123456');
     bank.set('isPrimary', 'on');
-    mocks.readIdToken.mockResolvedValueOnce(undefined);
+    mocks.readIdToken.mockResolvedValueOnce(undefined as never);
     expect(await addBankAccountAction({ status: 'idle', message: '' }, bank)).toMatchObject({
       message: 'STEP_UP',
     });

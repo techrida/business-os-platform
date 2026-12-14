@@ -5,15 +5,18 @@ import type {
   PeopleGapDto,
   PeopleGapKind,
 } from '@bos/contracts';
+import type { Permission } from '@bos/contracts';
 import type { EmployeeTabId } from '@/components/people/employee-tab-panels';
 import type { EmployeeOption } from '@/components/ui/employee-picker';
 import { when } from '@/lib/kernel-format';
 import type { PeopleViewer } from '@/lib/people-hubs';
 
-export const STATUS_TONE: Readonly<Record<EmployeeStatus, 'neutral' | 'success' | 'pending' | 'danger'>> = {
+export const STATUS_TONE: Readonly<
+  Record<EmployeeStatus, 'neutral' | 'success' | 'pending' | 'error'>
+> = {
   onboarding: 'pending',
   active: 'success',
-  suspended: 'danger',
+  suspended: 'error',
   exited: 'neutral',
 };
 
@@ -52,9 +55,15 @@ export function employeeTabs(
   viewer: PeopleViewer,
   panels: Partial<Record<EmployeeTabId, unknown>>,
 ): readonly EmployeeTab[] {
-  const tabs: EmployeeTab[] = [{ id: 'overview', label: 'Overview', href: `/people/${employee.id}?tab=overview` }];
+  const tabs: EmployeeTab[] = [
+    { id: 'overview', label: 'Overview', href: `/people/${employee.id}?tab=overview` },
+  ];
   if ('employeeNo' in employee)
-    tabs.push({ id: 'employment', label: 'Employment', href: `/people/${employee.id}?tab=employment` });
+    tabs.push({
+      id: 'employment',
+      label: 'Employment',
+      href: `/people/${employee.id}?tab=employment`,
+    });
   if ('gender' in employee)
     tabs.push({ id: 'personal', label: 'Personal', href: `/people/${employee.id}?tab=personal` });
   if (
@@ -62,14 +71,18 @@ export function employeeTabs(
     viewer.grants.get('employee.bank.read') === 'all' ||
     (viewer.grants.has('employee.bank.read') && viewer.employeeId === employee.id)
   )
-    tabs.push({ id: 'bank-and-ids', label: 'Bank and IDs', href: `/people/${employee.id}?tab=bank-and-ids` });
+    tabs.push({
+      id: 'bank-and-ids',
+      label: 'Bank and IDs',
+      href: `/people/${employee.id}?tab=bank-and-ids`,
+    });
 
-  const later: readonly [EmployeeTabId, string, string][] = [
+  const later = [
     ['documents', 'Documents', 'employee.document.read'],
     ['leave', 'Leave', 'leave.read'],
     ['attendance', 'Attendance', 'attendance.read'],
     ['performance', 'Performance', 'performance.read'],
-  ];
+  ] as const satisfies readonly [EmployeeTabId, string, Permission][];
   for (const [id, label, permission] of later) {
     if (panels[id] !== undefined && viewer.grants.has(permission))
       tabs.push({ id, label, href: `/people/${employee.id}?tab=${id}` });
@@ -89,7 +102,10 @@ export type StatusAction =
   | 'link-login'
   | 'unlink-login';
 
-export function statusActions(employee: EmployeeDto, viewer: PeopleViewer): readonly StatusAction[] {
+export function statusActions(
+  employee: EmployeeDto,
+  viewer: PeopleViewer,
+): readonly StatusAction[] {
   if (!('status' in employee) || !viewer.grants.has('employee.write')) return [];
   const actions: StatusAction[] = ['edit'];
   if (viewer.grants.has('people.structure.manage') && employee.status !== 'exited')
@@ -116,8 +132,9 @@ export function employeeOptionsOf(
   excludeId?: string,
 ): EmployeeOption[] {
   return items
-    .filter((item): item is EmployeeListItemDto & { employeeNo: string } =>
-      item.id !== excludeId && 'employeeNo' in item,
+    .filter(
+      (item): item is EmployeeListItemDto & { employeeNo: string } =>
+        item.id !== excludeId && 'employeeNo' in item,
     )
     .map((item) => ({
       id: item.id,

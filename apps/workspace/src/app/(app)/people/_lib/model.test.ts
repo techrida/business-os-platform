@@ -1,4 +1,6 @@
 import type { EmployeeDto, PeopleGapDto, PeopleGapKind } from '@bos/contracts';
+import type { Permission } from '@bos/contracts';
+import type { Grants } from '@/lib/grants';
 import { describe, expect, it } from 'vitest';
 
 import { employeeTabs, GAP_TITLES, gapHref, leavingBadge, statusActions } from './model';
@@ -16,7 +18,7 @@ const employee = (overrides: Partial<EmployeeDto> = {}): EmployeeDto => ({
 });
 
 const viewer = (grants: string[] = []) => ({
-  grants: new Map(grants.map((grant) => [grant, 'all' as const])),
+  grants: new Map(grants.map((grant) => [grant as Permission, 'all' as const])) as Grants,
   employeeId: null,
   directReportCount: 0,
 });
@@ -25,10 +27,9 @@ describe('People screen model', () => {
   it('draws a tab only when the DTO carries its group', () => {
     const person = employee();
     expect(employeeTabs(person, viewer(), {}).map((tab) => tab.id)).toEqual(['overview']);
-    expect(employeeTabs(employee({ employeeNo: 'E-1' }), viewer(), {}).map((tab) => tab.id)).toEqual([
-      'overview',
-      'employment',
-    ]);
+    expect(
+      employeeTabs(employee({ employeeNo: 'E-1' }), viewer(), {}).map((tab) => tab.id),
+    ).toEqual(['overview', 'employment']);
     expect(employeeTabs(employee({ gender: null }), viewer(), {}).map((tab) => tab.id)).toContain(
       'personal',
     );
@@ -39,9 +40,9 @@ describe('People screen model', () => {
 
   it('draws a later unit tab only when its panel and grant exist', () => {
     const person = employee();
-    expect(employeeTabs(person, viewer(['employee.document.read']), {}).map((tab) => tab.id)).not.toContain(
-      'documents',
-    );
+    expect(
+      employeeTabs(person, viewer(['employee.document.read']), {}).map((tab) => tab.id),
+    ).not.toContain('documents');
     expect(
       employeeTabs(person, viewer(), { documents: () => null }).map((tab) => tab.id),
     ).not.toContain('documents');
@@ -64,9 +65,11 @@ describe('People screen model', () => {
       'record-exit',
       'link-login',
     ]);
-    expect(
-      statusActions(employee({ status: 'exited', userId: 'user-1' }), hr),
-    ).toEqual(['edit', 'rehire', 'unlink-login']);
+    expect(statusActions(employee({ status: 'exited', userId: 'user-1' }), hr)).toEqual([
+      'edit',
+      'rehire',
+      'unlink-login',
+    ]);
     expect(statusActions(employee({ status: 'active' }), viewer())).toEqual([]);
     expect(leavingBadge(employee({ status: 'active', exitDate: '2027-01-01' }), '2026-12-14')).toBe(
       'Leaving on 01 Jan 2027',
