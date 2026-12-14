@@ -4,7 +4,6 @@ import type {
   OpenBooksBody,
   PostingRunDetailDto,
   PostingRunDto,
-  PostingRunQuery,
   TieOutDto,
   TieOutQuery,
   UpdateGlBooksBody,
@@ -288,52 +287,22 @@ export class GlBooksService {
     );
   }
 
-  async getRun(id: string, query: PostingRunQuery): Promise<PostingRunDetailDto> {
+  async getRun(id: string): Promise<PostingRunDetailDto> {
     const { scope, actor } = this.caller.current();
-    return withTx(
-      this.db,
-      scope,
-      actor,
-      async (tx) => {
-        const [run] = await tx
-          .select()
-          .from(postingRuns)
-          .where(scoped(scope).where(postingRuns, eq(postingRuns.id, id)));
-        if (!run) throw new NotFoundException({ code: 'not_found', message: 'Not found' });
-        if (query.export === '1') {
-          await this.audit.record(tx, {
-            action: 'gl.posting_run.exported',
-            entityType: 'posting_runs',
-            entityId: id,
-          });
-        }
-        return {
-          ...postingRunDto(run),
-          report: {
-            tieOuts: (run.report.tieOuts ?? []).map((tieOut) => TieOutDtoSchema.parse(tieOut)),
-          },
-        };
-      },
-      query.export === '1' ? undefined : READ_ONLY,
-    );
+    return withTx(this.db, scope, actor, (tx) => this.runDetail(tx, scope, id), READ_ONLY);
   }
 
-  async assertRunExists(id: string): Promise<void> {
+  async exportRun(id: string): Promise<PostingRunDetailDto> {
     const { scope, actor } = this.caller.current();
-    await withTx(
-      this.db,
-      scope,
-      actor,
-      async (tx) => {
-        const [run] = await tx
-          .select({ id: postingRuns.id })
-          .from(postingRuns)
-          .where(scoped(scope).where(postingRuns, eq(postingRuns.id, id)))
-          .limit(1);
-        if (!run) throw new NotFoundException({ code: 'not_found', message: 'Not found' });
-      },
-      READ_ONLY,
-    );
+    return withTx(this.db, scope, actor, async (tx) => {
+      const detail = await this.runDetail(tx, scope, id);
+      await this.audit.record(tx, {
+        action: 'gl.posting_run.exported',
+        entityType: 'posting_runs',
+        entityId: id,
+      });
+      return detail;
+    });
   }
 
   async tieOutsNow(query: TieOutQuery): Promise<TieOutDto[]> {
@@ -345,6 +314,24 @@ export class GlBooksService {
       (tx) => this.tieOuts.runAll(tx, scope, query.asOf ?? kathmanduDay(new Date())),
       READ_ONLY,
     );
+  }
+
+  private async runDetail(
+    tx: DbTransaction,
+    scope: TxScope,
+    id: string,
+  ): Promise<PostingRunDetailDto> {
+    const [run] = await tx
+      .select()
+      .from(postingRuns)
+      .where(scoped(scope).where(postingRuns, eq(postingRuns.id, id)));
+    if (!run) throw new NotFoundException({ code: 'not_found', message: 'Not found' });
+    return {
+      ...postingRunDto(run),
+      report: {
+        tieOuts: (run.report.tieOuts ?? []).map((tieOut) => TieOutDtoSchema.parse(tieOut)),
+      },
+    };
   }
 
   private async command<T>(

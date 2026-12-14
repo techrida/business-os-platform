@@ -111,9 +111,6 @@ export const PostingRunDetailDtoSchema = PostingRunDtoSchema.extend({
 });
 export type PostingRunDetailDto = z.infer<typeof PostingRunDetailDtoSchema>;
 
-export const PostingRunQuerySchema = z.strictObject({ export: z.literal('1').optional() });
-export type PostingRunQuery = z.infer<typeof PostingRunQuerySchema>;
-
 export const GlExceptionListQuerySchema = z.strictObject({
   status: PostingExceptionStatusSchema.optional(),
   code: PostingExceptionCodeSchema.optional(),

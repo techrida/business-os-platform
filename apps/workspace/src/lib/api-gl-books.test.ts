@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import {
   getGlBooks,
   getPostingRun,
+  exportPostingRun,
   ignorePostingException,
   listPostingExceptions,
   openBooks,
@@ -68,10 +69,18 @@ it('reads and validates the books DTO', async () => {
   expect(apiFetch).toHaveBeenCalledWith(session, '/v1/gl/books', undefined);
 });
 
-it('encodes run IDs and requests the audited CSV detail', async () => {
+it('encodes run IDs and reads run detail without an export query', async () => {
   vi.mocked(apiFetch).mockResolvedValue(Response.json(run));
-  await getPostingRun(session, 'a/b', { export: '1' });
-  expect(apiFetch).toHaveBeenCalledWith(session, '/v1/gl/posting-runs/a%2Fb?export=1', undefined);
+  await getPostingRun(session, 'a/b');
+  expect(apiFetch).toHaveBeenCalledWith(session, '/v1/gl/posting-runs/a%2Fb', undefined);
+});
+
+it('posts to the audited run export route', async () => {
+  vi.mocked(apiFetch).mockResolvedValue(Response.json(run));
+  await exportPostingRun(session, 'a/b');
+  expect(apiFetch).toHaveBeenCalledWith(session, '/v1/gl/posting-runs/a%2Fb/export', {
+    method: 'POST',
+  });
 });
 
 it('encodes exception filters and reads the total count', async () => {

@@ -1,4 +1,4 @@
-import { getPostingRun } from '@/lib/api-gl-books';
+import { exportPostingRun } from '@/lib/api-gl-books';
 import { errorResponse, jsonResponse, routeSession } from '@/lib/bff';
 import { csvDocument } from '@/lib/csv';
 import { getPermissionCheck } from '@/lib/live-permissions';
@@ -14,7 +14,7 @@ export async function GET(req: Request): Promise<Response> {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(run))
     return jsonResponse({ error: { message: 'Choose a valid books run.' } }, 400);
   try {
-    const detail = await getPostingRun(session, run, { export: '1' });
+    const detail = await exportPostingRun(session, run);
     const rows = [
       ['Check', 'Label', 'Ledger', 'Records', 'Difference', 'Explained by'],
       ...detail.report.tieOuts.map((row) => [

@@ -110,6 +110,32 @@ function errorCode(error: unknown): string | undefined {
 }
 
 describe('Books commands', () => {
+  it('reads run detail without auditing; the export command returns detail and records an audit row', async () => {
+    const w = await h.newWorld();
+    const run = await addRun(h, w, { generation: 1, status: 'clean' });
+    const { books } = await bootBooks(h, w);
+
+    await expect(books.getRun(run.id)).resolves.toMatchObject({
+      id: run.id,
+      report: { tieOuts: [] },
+    });
+    const beforeExport = await h.ownerPool.query(
+      `SELECT 1 FROM audit.audit_events WHERE tenant_id = $1 AND organization_id = $2 AND action = 'gl.posting_run.exported' AND entity_id = $3`,
+      [w.scope.tenantId, w.scope.organizationId, run.id],
+    );
+    expect(beforeExport.rowCount).toBe(0);
+
+    await expect(books.exportRun(run.id)).resolves.toMatchObject({
+      id: run.id,
+      report: { tieOuts: [] },
+    });
+    const afterExport = await h.ownerPool.query(
+      `SELECT 1 FROM audit.audit_events WHERE tenant_id = $1 AND organization_id = $2 AND action = 'gl.posting_run.exported' AND entity_id = $3`,
+      [w.scope.tenantId, w.scope.organizationId, run.id],
+    );
+    expect(afterExport.rowCount).toBe(1);
+  });
+
   it('B1 get reads defaults and counts', async () => {
     const w = await h.newWorld();
     const { books } = await bootBooks(h, w);

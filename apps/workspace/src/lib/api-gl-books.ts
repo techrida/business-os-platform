@@ -94,13 +94,14 @@ export function listPostingRuns(
   return callList(session, listQuery(`${ROOT}/posting-runs`, query), PostingRunDtoSchema);
 }
 
-export function getPostingRun(
-  session: Session,
-  id: string,
-  query?: { export?: '1' },
-): Promise<PostingRunDetailDto> {
-  const path = `${ROOT}/posting-runs/${seg(id)}${query?.export ? '?export=1' : ''}`;
-  return call(session, path, PostingRunDetailDtoSchema);
+export function getPostingRun(session: Session, id: string): Promise<PostingRunDetailDto> {
+  return call(session, `${ROOT}/posting-runs/${seg(id)}`, PostingRunDetailDtoSchema);
+}
+
+export function exportPostingRun(session: Session, id: string): Promise<PostingRunDetailDto> {
+  return call(session, `${ROOT}/posting-runs/${seg(id)}/export`, PostingRunDetailDtoSchema, {
+    method: 'POST',
+  });
 }
 
 export function listPostingExceptions(

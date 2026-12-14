@@ -2,6 +2,8 @@ import 'reflect-metadata';
 
 import { OPEN_BOOKS_CONFIRM_TEXT } from '@bos/contracts';
 import { UnauthorizedException } from '@nestjs/common';
+import { HTTP_CODE_METADATA, METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
+import { RequestMethod } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { AuthenticatedRequest } from '../../../platform/auth/claims';
@@ -44,6 +46,7 @@ describe('GlBooksController', () => {
       ['open', 'gl.books.open'],
       ['listRuns', 'gl.books.manage'],
       ['getRun', 'gl.books.manage'],
+      ['exportRun', 'gl.books.manage'],
       ['listExceptions', 'gl.account.read'],
       ['retryException', 'gl.exception.resolve'],
       ['ignoreException', 'gl.exception.resolve'],
@@ -54,5 +57,12 @@ describe('GlBooksController', () => {
     for (const [method, permission] of routes) {
       expect(Reflect.getMetadata(CAN_KEY, GlBooksController.prototype[method])).toBe(permission);
     }
+  });
+
+  it('POSTs audited run export with status 200', () => {
+    const handler = GlBooksController.prototype.exportRun;
+    expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe('posting-runs/:id/export');
+    expect(Reflect.getMetadata(METHOD_METADATA, handler)).toBe(RequestMethod.POST);
+    expect(Reflect.getMetadata(HTTP_CODE_METADATA, handler)).toBe(200);
   });
 });

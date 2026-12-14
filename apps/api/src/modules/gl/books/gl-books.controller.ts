@@ -2,7 +2,6 @@ import {
   GlExceptionListQuerySchema,
   IgnoreExceptionBodySchema,
   OpenBooksBodySchema,
-  PostingRunQuerySchema,
   RecordSignoffBodySchema,
   TieOutQuerySchema,
   UpdateGlBooksBodySchema,
@@ -135,12 +134,15 @@ export class GlBooksController {
 
   @Get('posting-runs/:id')
   @Can('gl.books.manage')
-  async getRun(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Query() raw: unknown,
-  ): Promise<PostingRunDetailDto> {
-    await this.books.assertRunExists(id);
-    return this.books.getRun(id, parseOr400(PostingRunQuerySchema, raw));
+  async getRun(@Param('id', ParseUUIDPipe) id: string): Promise<PostingRunDetailDto> {
+    return this.books.getRun(id);
+  }
+
+  @Post('posting-runs/:id/export')
+  @HttpCode(200)
+  @Can('gl.books.manage')
+  exportRun(@Param('id', ParseUUIDPipe) id: string): Promise<PostingRunDetailDto> {
+    return this.books.exportRun(id);
   }
 
   @Get('exceptions')
