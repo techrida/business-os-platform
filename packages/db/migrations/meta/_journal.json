@@ -1431,6 +1431,13 @@
       "breakpoints": true
     },
     {
+      "idx": 776,
+      "version": "7",
+      "when": 1783000001776,
+      "tag": "0776_stock_adjustment_workflow",
+      "breakpoints": true
+    },
+    {
       "idx": 850,
       "version": "7",
       "when": 1783000001850,
