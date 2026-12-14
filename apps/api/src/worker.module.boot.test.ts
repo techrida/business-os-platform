@@ -460,7 +460,10 @@ describe('WorkerModule boot (DI graph)', () => {
 
   it('resolves the travel advance daily steps in the worker without the API service', () => {
     expect(moduleRef.get(ExpensesCoreModule, { strict: false })).toBeInstanceOf(ExpensesCoreModule);
-    expect(moduleRef.get(AdvancesDailySteps, { strict: false })).toBeInstanceOf(AdvancesDailySteps);
+    const advances = moduleRef.get(AdvancesDailySteps, { strict: false });
+    expect(advances).toBeInstanceOf(AdvancesDailySteps);
+    expect(advances.settlementDue()).toMatchObject({ key: 'advances.settlement_due', order: 70 });
+    expect(advances.overdue()).toMatchObject({ key: 'advances.overdue', order: 80 });
     expect(() => moduleRef.get(AdvancesService, { strict: false })).toThrow();
   });
 
