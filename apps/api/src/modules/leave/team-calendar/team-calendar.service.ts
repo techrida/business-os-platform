@@ -147,7 +147,10 @@ export class LeaveTeamCalendarService {
           })),
         );
 
-        const entriesByEmployee = new Map<string, LeaveTeamCalendarDto['rows'][number]['entries']>();
+        const entriesByEmployee = new Map<
+          string,
+          LeaveTeamCalendarDto['rows'][number]['entries']
+        >();
         for (const request of requests) {
           const employee = byId.get(request.employeeId);
           if (employee === undefined) continue;

@@ -213,8 +213,11 @@ describe('LeaveTeamCalendarService (H13)', () => {
 
     const result = await service.month({ month: MONTH });
     expect(result.days).toHaveLength(
-      Math.round((Date.parse(`${MONTH_RANGE.end}T00:00:00Z`) - Date.parse(`${MONTH_RANGE.start}T00:00:00Z`)) / 86_400_000) +
-        1,
+      Math.round(
+        (Date.parse(`${MONTH_RANGE.end}T00:00:00Z`) -
+          Date.parse(`${MONTH_RANGE.start}T00:00:00Z`)) /
+          86_400_000,
+      ) + 1,
     );
     expect(result.rows.map((row) => row.employee.displayName)).toEqual([
       'Anita Break',
@@ -261,7 +264,14 @@ describe('LeaveTeamCalendarService (H13)', () => {
   });
 
   it('W3 private type labels are masked unless the caller has all-scope access', async () => {
-    await addRequest(e1.id, e1.userId, 'approved', plusDays(MONTH_RANGE.start, 18), undefined, sickTypeId);
+    await addRequest(
+      e1.id,
+      e1.userId,
+      'approved',
+      plusDays(MONTH_RANGE.start, 18),
+      undefined,
+      sickTypeId,
+    );
     await addRequest(e1.id, e1.userId, 'approved', plusDays(MONTH_RANGE.start, 19));
 
     world.current.userId = world.userU1;
@@ -289,10 +299,12 @@ describe('LeaveTeamCalendarService (H13)', () => {
     world.current.userId = e3.userId;
     expect((await service.month({ month: MONTH })).rows).toEqual([]);
 
-    const noEmployee = (await createStaffUser(world.seedPool, {
-      ...world.scopeA1,
-      idpOrgId: world.idpOrgId,
-    })).userId;
+    const noEmployee = (
+      await createStaffUser(world.seedPool, {
+        ...world.scopeA1,
+        idpOrgId: world.idpOrgId,
+      })
+    ).userId;
     world.current.userId = noEmployee;
     expect((await service.month({ month: MONTH })).rows).toEqual([]);
 
@@ -303,10 +315,34 @@ describe('LeaveTeamCalendarService (H13)', () => {
 
   it('W5 conflicts come from open work items and active managed projects', async () => {
     const dueDate = plusDays(MONTH_RANGE.start, 10);
-    const e1Request = await addRequest(e1.id, e1.userId, 'approved', plusDays(dueDate, -1), plusDays(dueDate, 1));
-    const e2Request = await addRequest(e2.id, e2.userId, 'approved', plusDays(dueDate, -1), plusDays(dueDate, 1));
-    const e4Request = await addRequest(e4.id, world.userU1, 'approved', plusDays(dueDate, -1), plusDays(dueDate, 1));
-    await addRequest(managerEmployeeId, world.userU1, 'approved', plusDays(dueDate, -1), plusDays(dueDate, 1));
+    const e1Request = await addRequest(
+      e1.id,
+      e1.userId,
+      'approved',
+      plusDays(dueDate, -1),
+      plusDays(dueDate, 1),
+    );
+    const e2Request = await addRequest(
+      e2.id,
+      e2.userId,
+      'approved',
+      plusDays(dueDate, -1),
+      plusDays(dueDate, 1),
+    );
+    const e4Request = await addRequest(
+      e4.id,
+      world.userU1,
+      'approved',
+      plusDays(dueDate, -1),
+      plusDays(dueDate, 1),
+    );
+    await addRequest(
+      managerEmployeeId,
+      world.userU1,
+      'approved',
+      plusDays(dueDate, -1),
+      plusDays(dueDate, 1),
+    );
 
     const p1Seed = await projectFixture.seedProject('active', { pm: 'otherPm' });
     const p2Seed = await projectFixture.seedProject('on_hold', { pm: 'pm' });
@@ -353,7 +389,12 @@ describe('LeaveTeamCalendarService (H13)', () => {
           targetDate: dueDate,
           archivedAt: new Date(),
         },
-        { id: randomUUID(), name: 'Outside task', stateId: openState, targetDate: plusDays(MONTH_RANGE.end, 5) },
+        {
+          id: randomUUID(),
+          name: 'Outside task',
+          stateId: openState,
+          targetDate: plusDays(MONTH_RANGE.end, 5),
+        },
       ];
       for (const [index, item] of workItems.entries()) {
         await tx.insert(pmWorkItems).values({

@@ -2,13 +2,7 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
-import {
-  pmStates,
-  pmWorkItemAssignees,
-  pmWorkItems,
-  projectTeamMembers,
-  scoped,
-} from '@bos/db';
+import { pmStates, pmWorkItemAssignees, pmWorkItems, projectTeamMembers, scoped } from '@bos/db';
 import { asc, eq } from 'drizzle-orm';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -98,7 +92,11 @@ describe('leave conflicts on submit (H13)', () => {
       requestId: null,
     } as never);
     const draft = await h.service.create(input);
-    const submitted = await h.service.submit(draft.id, { expectedVersion: draft.version }, 'h13-submit');
+    const submitted = await h.service.submit(
+      draft.id,
+      { expectedVersion: draft.version },
+      'h13-submit',
+    );
     expect(submitted.status).toBe('submitted');
     expect(submitted.conflicts).toEqual(preview.conflicts);
 

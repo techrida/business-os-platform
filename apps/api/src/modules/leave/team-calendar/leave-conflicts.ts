@@ -100,7 +100,9 @@ export class LeaveConflictsService {
     queries: readonly LeaveConflictQuery[],
   ): Promise<Map<string, LeaveConflict[]>> {
     const answer = new Map<string, LeaveConflict[]>();
-    const users = [...new Set(queries.flatMap((query) => (query.userId === null ? [] : [query.userId])))];
+    const users = [
+      ...new Set(queries.flatMap((query) => (query.userId === null ? [] : [query.userId]))),
+    ];
     if (users.length === 0) {
       for (const query of queries) answer.set(query.key, []);
       return answer;
@@ -186,7 +188,8 @@ export class LeaveConflictsService {
     );
     const managedProjects: ManagedProject[] = projectRows;
 
-    for (const query of queries) answer.set(query.key, matchConflicts(query, items, managedProjects));
+    for (const query of queries)
+      answer.set(query.key, matchConflicts(query, items, managedProjects));
     return answer;
   }
 }

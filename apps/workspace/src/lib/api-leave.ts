@@ -383,9 +383,5 @@ export function getLeaveTeamCalendar(
   month: string,
 ): Promise<LeaveTeamCalendarDto> {
   const params = new URLSearchParams({ month });
-  return call(
-    session,
-    `/v1/leave/team-calendar?${params.toString()}`,
-    LeaveTeamCalendarDtoSchema,
-  );
+  return call(session, `/v1/leave/team-calendar?${params.toString()}`, LeaveTeamCalendarDtoSchema);
 }

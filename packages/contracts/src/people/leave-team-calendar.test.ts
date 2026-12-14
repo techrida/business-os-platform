@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  LeaveTeamCalendarDtoSchema,
-  LeaveTeamCalendarQuerySchema,
-} from './leave-requests.js';
+import { LeaveTeamCalendarDtoSchema, LeaveTeamCalendarQuerySchema } from './leave-requests.js';
 
 const employee = '00000000-0000-4000-8000-000000000002';
 const request = '00000000-0000-4000-8000-000000000003';
@@ -56,9 +53,7 @@ describe('team calendar contracts', () => {
     expect(LeaveTeamCalendarQuerySchema.safeParse({ month: '2083-08' }).success).toBe(true);
     expect(LeaveTeamCalendarQuerySchema.safeParse({ month: '2083-13' }).success).toBe(false);
     expect(LeaveTeamCalendarQuerySchema.safeParse({ month: '2083-8' }).success).toBe(false);
-    expect(LeaveTeamCalendarQuerySchema.safeParse({ month: '2083-08', x: 1 }).success).toBe(
-      false,
-    );
+    expect(LeaveTeamCalendarQuerySchema.safeParse({ month: '2083-08', x: 1 }).success).toBe(false);
 
     expect(LeaveTeamCalendarDtoSchema.parse(calendar)).toEqual(calendar);
     expect(LeaveTeamCalendarDtoSchema.safeParse({ ...calendar, extra: true }).success).toBe(false);

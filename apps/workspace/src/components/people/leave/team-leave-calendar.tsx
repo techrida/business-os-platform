@@ -104,8 +104,9 @@ export function TeamLeaveCalendar({
                           <div key={entry.requestId}>
                             <div>{`${entry.label}, ${entry.startDate} to ${entry.endDate}`}</div>
                             <Badge tone={entry.status === 'approved' ? 'success' : 'neutral'}>
-                              {TEAM_LEAVE_STATUS_TEXT[entry.status as keyof typeof TEAM_LEAVE_STATUS_TEXT] ??
-                                entry.status}
+                              {TEAM_LEAVE_STATUS_TEXT[
+                                entry.status as keyof typeof TEAM_LEAVE_STATUS_TEXT
+                              ] ?? entry.status}
                             </Badge>
                           </div>
                         ))}

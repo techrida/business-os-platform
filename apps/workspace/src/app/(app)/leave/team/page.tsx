@@ -28,8 +28,7 @@ export default async function TeamLeavePage(props: {
   if (!peopleHubTabs('leave', viewer).some((tab) => tab.id === 'people.leave.team')) notFound();
 
   const { month: raw } = await props.searchParams;
-  const month =
-    parseBsMonthKey(raw) === null ? currentBsMonthKey(new Date()) : (raw as string);
+  const month = parseBsMonthKey(raw) === null ? currentBsMonthKey(new Date()) : (raw as string);
 
   let data: LeaveTeamCalendarDto | null = null;
   let problem: unknown = null;

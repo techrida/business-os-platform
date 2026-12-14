@@ -75,10 +75,7 @@ describe('team leave calendar route', () => {
     expect(invalid.status, show(invalid)).toBe(400);
     expect(ErrorBodySchema.parse(invalid.body).error.code).toBe('bad_request');
 
-    const missing = await app
-      .http()
-      .get('/v1/leave/team-calendar')
-      .set('authorization', founder);
+    const missing = await app.http().get('/v1/leave/team-calendar').set('authorization', founder);
     expect(missing.status, show(missing)).toBe(400);
 
     const noReports = await app

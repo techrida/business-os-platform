@@ -35,7 +35,11 @@ const render = async (month?: string) =>
       searchParams: Promise.resolve(month === undefined ? {} : { month }),
     })) as ReactElement,
   );
-const text = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+const text = (html: string) =>
+  html
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -59,7 +63,10 @@ describe('Leave > Team calendar page (PG1)', () => {
     expect(html).toMatch(/aria-label="Team leave, .* 2083"/);
 
     html = await render('bad');
-    expect(mocks.getLeaveTeamCalendar).toHaveBeenLastCalledWith(session, expect.stringMatching(/^\d{4}-\d{2}$/));
+    expect(mocks.getLeaveTeamCalendar).toHaveBeenLastCalledWith(
+      session,
+      expect.stringMatching(/^\d{4}-\d{2}$/),
+    );
     expect(text(html)).toContain('No direct reports');
   });
 });
