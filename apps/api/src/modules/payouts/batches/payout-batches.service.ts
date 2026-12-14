@@ -6,19 +6,47 @@ import type {
   PayoutBatchDetailDto,
   PayoutBatchDto,
   PayoutBatchListQuery,
+  PayoutDto,
 } from '@bos/contracts';
-import { HttpException, HttpStatus, Inject, Injectable, Optional } from '@nestjs/common';
+import {
+  companyBankAccounts,
+  documents,
+  documentVersions,
+  payoutBatches,
+  payoutProofs,
+  payouts,
+  scoped,
+  type PayoutBatchRow,
+  type PayoutRow,
+} from '@bos/db';
+import { moneyToString, parseDecimal, roundMoney } from '@bos/money-rules';
+import {
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+  Inject,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
+import { and, asc, count, desc, eq, inArray, isNull, ne } from 'drizzle-orm';
 
 import { AuditService } from '../../../platform/audit/audit.service';
+import { can } from '../../../platform/authz/can';
+import type { Principal } from '../../../platform/authz/principal';
 import { RoleCache } from '../../../platform/authz/role-cache';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
-import type { Actor, TxScope } from '../../../platform/db/tx';
+import { updateVersioned, withIdempotency } from '../../../platform/db/idempotency';
+import { READ_ONLY, withTx, type Actor, type TxScope } from '../../../platform/db/tx';
 import { DocumentsService } from '../../../platform/documents/documents.service';
 import { NotifyService } from '../../../platform/notify/notify.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
+import { readSetting } from '../../../platform/settings/settings.service';
 import { CompanyAccountsLookup } from '../../company-accounts/company-accounts.lookup';
 import { LedgerService } from '../../ledger/ledger.service';
 import { PayoutReadService } from '../payout-read.service';
+import { redactPayout } from '../payout-redaction';
 import { PayoutsCaller } from '../payouts.caller';
 import { PayoutsService } from '../payouts.service';
 import { PAYOUT_BATCH_EXPORT_JOB } from './payout-batch-owner.policy';
@@ -48,6 +76,20 @@ export class PayoutBatchError extends HttpException {
   }
 }
 
+const notFound = (message = 'Payment batch not found') =>
+  new NotFoundException({ code: 'not_found', message });
+const conflict = (code: string, message: string) => new ConflictException({ code, message });
+const staleVersion = () =>
+  conflict(
+    'conflict',
+    'This payment batch was changed by someone else; reload it and try again',
+  );
+const invalidTransition = (status: string, verb: string) =>
+  conflict('invalid_transition', `A ${status} batch cannot be ${verb}`);
+
+const iso = (at: Date) => at.toISOString();
+const isoOrNull = (at: Date | null) => (at === null ? null : at.toISOString());
+
 @Injectable()
 export class PayoutBatchesService {
   constructor(
@@ -65,33 +107,218 @@ export class PayoutBatchesService {
     @Optional() @Inject(PAYOUT_BATCHES_CLOCK) private readonly clock: () => Date = () => new Date(),
   ) {}
 
-  list(query: PayoutBatchListQuery): Promise<{ rows: PayoutBatchDto[]; total: number }> {
-    void query;
-    throw new Error('not built');
+  async list(query: PayoutBatchListQuery): Promise<{ rows: PayoutBatchDto[]; total: number }> {
+    const { scope, actor, principal } = this.caller.current();
+    assertMayRead(principal);
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const where = scoped(scope).where(
+          payoutBatches,
+          and(
+            query.status !== undefined ? eq(payoutBatches.status, query.status) : undefined,
+            query.fromBankAccountId !== undefined
+              ? eq(payoutBatches.fromBankAccountId, query.fromBankAccountId)
+              : undefined,
+          ),
+        );
+        const [{ total } = { total: 0 }] = await tx
+          .select({ total: count() })
+          .from(payoutBatches)
+          .where(where);
+        const rows = await tx
+          .select()
+          .from(payoutBatches)
+          .where(where)
+          .orderBy(desc(payoutBatches.createdAt), desc(payoutBatches.id))
+          .limit(query.limit)
+          .offset(query.offset);
+        return { rows: await this.toDtos(tx, scope, principal, rows), total };
+      },
+      READ_ONLY,
+    );
   }
 
-  get(id: string): Promise<PayoutBatchDetailDto> {
-    void id;
-    throw new Error('not built');
+  async get(id: string): Promise<PayoutBatchDetailDto> {
+    const { scope, actor, principal } = this.caller.current();
+    assertMayRead(principal);
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const [row] = await tx
+          .select()
+          .from(payoutBatches)
+          .where(scoped(scope).where(payoutBatches, eq(payoutBatches.id, id)));
+        if (row === undefined) throw notFound();
+        assertSalaryAccess(principal, row);
+        return this.detailOf(tx, scope, principal, row);
+      },
+      READ_ONLY,
+    );
   }
 
-  create(body: CreatePayoutBatchBody, idempotencyKey: string): Promise<PayoutBatchDetailDto> {
-    void body;
-    void idempotencyKey;
-    throw new Error('not built');
+  async create(
+    body: CreatePayoutBatchBody,
+    idempotencyKey: string,
+  ): Promise<PayoutBatchDetailDto> {
+    const { scope, actor, principal } = this.caller.current();
+    userOf(actor);
+    return withTx(this.db, scope, actor, async (tx) => {
+      const done = await withIdempotency(
+        tx,
+        { command: 'payables.payout_batch.create', key: idempotencyKey, body },
+        async () => {
+          const created = await this.createBatch(tx, scope, actor, {
+            fromBankAccountId: body.fromBankAccountId,
+            payoutIds: body.payoutIds,
+            containsSalary: false,
+          });
+          const [row] = await tx
+            .select()
+            .from(payoutBatches)
+            .where(scoped(scope).where(payoutBatches, eq(payoutBatches.id, created.id)));
+          if (row === undefined) {
+            throw new Error(`payout batch ${created.id} vanished inside its own create`);
+          }
+          return { status: 201, response: await this.detailOf(tx, scope, principal, row) };
+        },
+      );
+      return done.response;
+    });
   }
 
-  createBatch(
+  async createBatch(
     tx: DbTransaction,
     scope: TxScope,
     actor: Actor,
     input: { fromBankAccountId: string; payoutIds: string[]; containsSalary: boolean },
   ): Promise<{ id: string; number: string }> {
-    void tx;
-    void scope;
-    void actor;
-    void input;
-    throw new Error('not built');
+    if (actor.kind !== 'user') {
+      throw new Error('createBatch needs a user actor');
+    }
+    const ids = input.payoutIds;
+    const seen = new Set<string>();
+    const repeated = new Set<string>();
+    for (const id of ids) {
+      const key = id.toLowerCase();
+      if (seen.has(key)) repeated.add(key);
+      else seen.add(key);
+    }
+
+    const distinctIds = [...new Set(ids)];
+    const rows =
+      distinctIds.length === 0
+        ? []
+        : await tx
+            .select()
+            .from(payouts)
+            .where(scoped(scope).where(payouts, inArray(payouts.id, distinctIds)))
+            .orderBy(asc(payouts.id))
+            .for('update');
+    const byId = new Map(rows.map((r) => [r.id.toLowerCase(), r]));
+
+    const step3Refused = new Set<string>();
+    for (const id of ids) {
+      const key = id.toLowerCase();
+      const row = byId.get(key);
+      if (
+        repeated.has(key) ||
+        row === undefined ||
+        row.status !== 'recorded' ||
+        row.method !== 'bank_transfer' ||
+        row.batchId !== null
+      ) {
+        step3Refused.add(key);
+      }
+    }
+
+    const currencies = new Set(rows.map((r) => r.currency));
+    if (step3Refused.size === 0 && currencies.size > 1) {
+      throw new PayoutBatchError(
+        'BATCH_MIXED_CURRENCY',
+        'All payments of a batch must be in one currency',
+      );
+    }
+
+    const refusedKeys = new Set(step3Refused);
+    if (currencies.size <= 1) {
+      for (const id of ids) {
+        const key = id.toLowerCase();
+        const row = byId.get(key);
+        if (row !== undefined && row.fromBankAccountId !== input.fromBankAccountId) {
+          refusedKeys.add(key);
+        }
+      }
+    }
+
+    if (refusedKeys.size > 0) {
+      const refused: string[] = [];
+      const emitted = new Set<string>();
+      for (const id of ids) {
+        const key = id.toLowerCase();
+        if (refusedKeys.has(key) && !emitted.has(key)) {
+          emitted.add(key);
+          refused.push(id);
+        }
+      }
+      throw new PayoutBatchError(
+        'BATCH_PAYOUT_NOT_ELIGIBLE',
+        'Some payments cannot go into a batch',
+        { payoutIds: refused.join(',') },
+      );
+    }
+
+    const currency = rows[0]!.currency;
+    await this.accounts.assertBankAccountUsable(tx, scope, input.fromBankAccountId, currency);
+
+    const total = sumAmounts(rows);
+    const now = this.clock();
+    const issued = await this.numbering.issue(tx, PAYOUT_BATCH_SERIES, now);
+    const [batch] = await tx
+      .insert(payoutBatches)
+      .values(
+        scoped(scope).values({
+          number: issued.number,
+          seq: issued.seq,
+          fiscalYear: issued.fiscalYear,
+          fromBankAccountId: input.fromBankAccountId,
+          currency,
+          status: 'draft',
+          containsSalary: input.containsSalary,
+          totalAmount: total,
+          createdBy: actor.id,
+          createdAt: now,
+          updatedAt: now,
+        }),
+      )
+      .returning();
+    if (batch === undefined) throw new Error('payout batch insert returned no row');
+
+    for (const row of rows) {
+      await updateVersioned(tx, payouts, row.id, row.version, {
+        batchId: batch.id,
+        updatedAt: now,
+      });
+    }
+
+    await this.audit.record(tx, {
+      action: 'payables.payout_batch.created',
+      entityType: PAYOUT_BATCH_AUDIT_ENTITY,
+      entityId: batch.id,
+      after: {
+        status: 'draft',
+        number: issued.number,
+        totalAmount: total,
+        payoutCount: rows.length,
+        containsSalary: input.containsSalary,
+      },
+    });
+
+    return { id: batch.id, number: issued.number };
   }
 
   export(
@@ -126,4 +353,232 @@ export class PayoutBatchesService {
     void idempotencyKey;
     throw new Error('not built');
   }
+
+  // ------------------------------------------------------------------------------------------ helpers
+
+  private async lockBatch(tx: DbTransaction, scope: TxScope, id: string): Promise<PayoutBatchRow> {
+    const [row] = await tx
+      .select()
+      .from(payoutBatches)
+      .where(scoped(scope).where(payoutBatches, eq(payoutBatches.id, id)))
+      .for('update');
+    if (row === undefined) throw notFound();
+    return row;
+  }
+
+  private batchPayouts(
+    tx: DbTransaction,
+    scope: TxScope,
+    batchId: string,
+    lock: boolean,
+  ): Promise<PayoutRow[]> {
+    const query = tx
+      .select()
+      .from(payouts)
+      .where(scoped(scope).where(payouts, eq(payouts.batchId, batchId)))
+      .orderBy(asc(payouts.id));
+    return lock ? query.for('update') : query;
+  }
+
+  private async withoutCleanProof(
+    tx: DbTransaction,
+    scope: TxScope,
+    payoutIds: readonly string[],
+  ): Promise<string[]> {
+    if (payoutIds.length === 0) return [];
+    const links = await tx
+      .select({ payoutId: payoutProofs.payoutId, documentId: payoutProofs.documentId })
+      .from(payoutProofs)
+      .where(scoped(scope).where(payoutProofs, inArray(payoutProofs.payoutId, [...payoutIds])));
+    const proofsByPayout = new Map<string, string[]>();
+    for (const link of links) {
+      const list = proofsByPayout.get(link.payoutId) ?? [];
+      list.push(link.documentId);
+      proofsByPayout.set(link.payoutId, list);
+    }
+    const allDocIds = [...new Set(links.map((l) => l.documentId))];
+    const cleanDocs = new Set<string>();
+    if (allDocIds.length > 0) {
+      const liveDocs = await tx
+        .select({ id: documents.id })
+        .from(documents)
+        .where(
+          and(
+            scoped(scope).where(documents, inArray(documents.id, allDocIds)),
+            isNull(documents.removedAt),
+          ),
+        );
+      const liveSet = new Set(liveDocs.map((d) => d.id));
+      const versions = await tx
+        .select({
+          documentId: documentVersions.documentId,
+          version: documentVersions.version,
+          status: documentVersions.status,
+        })
+        .from(documentVersions)
+        .where(
+          scoped(scope).where(
+            documentVersions,
+            inArray(documentVersions.documentId, allDocIds),
+          ),
+        );
+      const latest = new Map<string, { version: number; status: string }>();
+      for (const v of versions) {
+        if (v.status === 'rejected') continue;
+        const seen = latest.get(v.documentId);
+        if (seen === undefined || v.version > seen.version) latest.set(v.documentId, v);
+      }
+      for (const docId of allDocIds) {
+        if (liveSet.has(docId) && latest.get(docId)?.status === 'clean') {
+          cleanDocs.add(docId);
+        }
+      }
+    }
+    return [...payoutIds]
+      .filter((id) => {
+        const docs = proofsByPayout.get(id) ?? [];
+        return docs.length === 0 || docs.some((docId) => !cleanDocs.has(docId));
+      })
+      .sort((a, b) => a.localeCompare(b));
+  }
+
+  private async toDtos(
+    tx: DbTransaction,
+    scope: TxScope,
+    principal: Principal | undefined,
+    rows: readonly PayoutBatchRow[],
+  ): Promise<PayoutBatchDto[]> {
+    if (rows.length === 0) return [];
+    const accountIds = [...new Set(rows.map((r) => r.fromBankAccountId))];
+    const batchIds = rows.map((r) => r.id);
+
+    const accountNames = new Map(
+      (
+        await tx
+          .select({ id: companyBankAccounts.id, name: companyBankAccounts.name })
+          .from(companyBankAccounts)
+          .where(
+            scoped(scope).where(
+              companyBankAccounts,
+              inArray(companyBankAccounts.id, accountIds),
+            ),
+          )
+      ).map((a) => [a.id, a.name]),
+    );
+    const counts = new Map(
+      (
+        await tx
+          .select({ batchId: payouts.batchId, n: count() })
+          .from(payouts)
+          .where(
+            and(
+              scoped(scope).where(payouts, inArray(payouts.batchId, batchIds)),
+              ne(payouts.status, 'rejected'),
+            ),
+          )
+          .groupBy(payouts.batchId)
+      )
+        .filter((r): r is { batchId: string; n: number } => r.batchId !== null)
+        .map((r) => [r.batchId, Number(r.n)]),
+    );
+    const formatSetting = await readSetting(tx, scope, 'payables.bank_file_format_confirmed');
+    const formatConfirmed = formatSetting.value === true;
+    const mayReadSalary =
+      principal === undefined || can(principal, 'payroll.payout.read').allowed;
+
+    return rows.map((row) => ({
+      id: row.id,
+      number: row.number,
+      seq: Number(row.seq),
+      fiscalYear: row.fiscalYear,
+      fromBankAccountId: row.fromBankAccountId,
+      currency: row.currency,
+      status: row.status,
+      containsSalary: row.containsSalary,
+      exportDocumentId: row.containsSalary && !mayReadSalary ? null : row.exportDocumentId,
+      exportedAt: isoOrNull(row.exportedAt),
+      exportedBy: row.exportedBy,
+      exportCount: row.exportCount,
+      totalAmount: row.totalAmount,
+      confirmedBy: row.confirmedBy,
+      confirmedAt: isoOrNull(row.confirmedAt),
+      createdBy: row.createdBy,
+      version: row.version,
+      createdAt: iso(row.createdAt),
+      updatedAt: iso(row.updatedAt),
+      fromAccountName: accountNames.get(row.fromBankAccountId) ?? 'Unknown account',
+      payoutCount: counts.get(row.id) ?? 0,
+      formatConfirmed,
+    }));
+  }
+
+  private async detailOf(
+    tx: DbTransaction,
+    scope: TxScope,
+    principal: Principal | undefined,
+    row: PayoutBatchRow,
+  ): Promise<PayoutBatchDetailDto> {
+    const [dto] = await this.toDtos(tx, scope, principal, [row]);
+    if (dto === undefined) throw new Error(`payout batch ${row.id} failed to serialize`);
+    const ordered = fileOrder(await this.batchPayouts(tx, scope, row.id, false));
+    const payoutDtos = (await this.payoutRead.toDto(tx, scope, ordered))
+      .map((d) => redactPayout(principal, d, []))
+      .filter((d): d is PayoutDto => d !== null);
+    const recordedIds = ordered.filter((p) => p.status === 'recorded').map((p) => p.id);
+    const payoutIdsWithoutProof =
+      row.status === 'draft' || row.status === 'exported'
+        ? await this.withoutCleanProof(tx, scope, recordedIds)
+        : [];
+    return {
+      ...dto,
+      payouts: payoutDtos,
+      payoutIdsWithoutProof,
+    };
+  }
 }
+
+function fileOrder(rows: readonly PayoutRow[]): PayoutRow[] {
+  return [...rows].sort(
+    (a, b) =>
+      a.paidOn.localeCompare(b.paidOn) ||
+      a.createdAt.getTime() - b.createdAt.getTime() ||
+      a.id.localeCompare(b.id),
+  );
+}
+
+function sumAmounts(rows: readonly Pick<PayoutRow, 'amount'>[]): string {
+  const sum = rows.reduce((acc, r) => acc.plus(parseDecimal(r.amount)), parseDecimal(0));
+  return moneyToString(roundMoney(sum));
+}
+
+function assertMayRead(principal: Principal): void {
+  if (
+    !can(principal, 'payables.payout.record').allowed &&
+    !can(principal, 'payables.payout.confirm').allowed
+  ) {
+    throw new ForbiddenException({
+      code: 'forbidden',
+      message: 'Your roles do not include payments made',
+    });
+  }
+}
+
+function assertSalaryAccess(principal: Principal, batch: Pick<PayoutBatchRow, 'containsSalary'>): void {
+  if (batch.containsSalary && !can(principal, 'payroll.payout.read').allowed) {
+    throw new ForbiddenException({
+      code: 'forbidden',
+      message: 'Your roles do not include salary payments',
+    });
+  }
+}
+
+function userOf(actor: Actor): string {
+  if (actor.kind !== 'user') {
+    throw new ForbiddenException({ code: 'forbidden', reason: 'no_permission' });
+  }
+  return actor.id;
+}
+
+// Keep helpers used in later steps referenced without unused-var lint failures.
+void staleVersion;
+void invalidTransition;
