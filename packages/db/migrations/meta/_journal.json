@@ -1340,6 +1340,13 @@
       "breakpoints": true
     },
     {
+      "idx": 590,
+      "version": "7",
+      "when": 1783000001590,
+      "tag": "0590_fixed_assets",
+      "breakpoints": true
+    },
+    {
       "idx": 700,
       "version": "7",
       "when": 1783000001700,
