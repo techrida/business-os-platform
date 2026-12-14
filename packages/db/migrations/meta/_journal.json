@@ -1340,6 +1340,20 @@
       "breakpoints": true
     },
     {
+      "idx": 565,
+      "version": "7",
+      "when": 1783000001565,
+      "tag": "0565_vendor_credit_note_open_items",
+      "breakpoints": true
+    },
+    {
+      "idx": 566,
+      "version": "7",
+      "when": 1783000001566,
+      "tag": "0566_vendor_credit_note_link",
+      "breakpoints": true
+    },
+    {
       "idx": 575,
       "version": "7",
       "when": 1783000001575,
