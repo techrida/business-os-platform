@@ -1480,6 +1480,13 @@
       "breakpoints": true
     },
     {
+      "idx": 780,
+      "version": "7",
+      "when": 1783000001780,
+      "tag": "0780_stock_reorder",
+      "breakpoints": true
+    },
+    {
       "idx": 785,
       "version": "7",
       "when": 1783000001785,
