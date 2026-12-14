@@ -333,18 +333,20 @@ export class PaymentPromisesService {
     if (named !== current) {
       throw new ConflictException({
         code: 'promise_open',
-        message: 'The promises on this invoice changed since you opened the form. Reload to see them.',
+        message:
+          'The promises on this invoice changed since you opened the form. Reload to see them.',
       });
     }
-    if (open !== undefined && body.replaceReason === undefined) {
-      throw new ConflictException({
-        code: 'promise_replace_reason_required',
-        message: 'Give a reason for replacing the promise to pay.',
-      });
-    }
-    let replaced: { id: string; promisedDate: string } | undefined;
+    let replaced: { id: string; promisedDate: string; reason: string } | undefined;
     if (open !== undefined) {
-      [replaced] = await tx
+      const reason = body.replaceReason;
+      if (reason === undefined) {
+        throw new ConflictException({
+          code: 'promise_replace_reason_required',
+          message: 'Give a reason for replacing the promise to pay.',
+        });
+      }
+      const [row] = await tx
         .update(paymentPromises)
         .set({
           status: 'replaced',
@@ -359,6 +361,7 @@ export class PaymentPromisesService {
           ),
         )
         .returning({ id: paymentPromises.id, promisedDate: paymentPromises.promisedDate });
+      if (row !== undefined) replaced = { ...row, reason };
     }
 
     const [row] = await tx
@@ -379,7 +382,7 @@ export class PaymentPromisesService {
         entityType: 'payment_promises',
         entityId: replaced.id,
         before: { status: 'open', promisedDate: replaced.promisedDate },
-        after: { status: 'replaced', replacedByPromiseId: row.id, reason: body.replaceReason! },
+        after: { status: 'replaced', replacedByPromiseId: row.id, reason: replaced.reason },
       });
     }
     await this.audit.record(tx, {
