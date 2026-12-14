@@ -2,7 +2,14 @@
 //   pnpm --filter @bos/api exec vitest run src/modules/attendance/checkins/checkins.rules.test.ts
 import { describe, expect, it } from 'vitest';
 
-import { checkDirection, resolveLocation, todayState } from './checkins.rules.js';
+import {
+  checkDirection,
+  consentTextSha256,
+  kathmanduClock,
+  photoStatusFromVersion,
+  resolveLocation,
+  todayState,
+} from './checkins.rules.js';
 
 describe('check-in rules', () => {
   it('R1 direction, state and location rules', () => {
@@ -48,5 +55,22 @@ describe('check-in rules', () => {
       longitude: null,
       accuracyM: null,
     });
+  });
+
+  it('R2 photo status, hash and Kathmandu clock', () => {
+    expect(photoStatusFromVersion(null, false, false)).toBe('pending');
+    expect(photoStatusFromVersion(null, false, true)).toBe('missing');
+    expect(photoStatusFromVersion({ status: 'clean' }, false, false)).toBe('clean');
+    expect(photoStatusFromVersion({ status: 'infected' }, false, false)).toBe('infected');
+    expect(photoStatusFromVersion({ status: 'rejected' }, false, false)).toBe('infected');
+    expect(photoStatusFromVersion({ status: 'scan_failed' }, false, false)).toBe('missing');
+    expect(photoStatusFromVersion({ status: 'awaiting_content' }, false, true)).toBe('missing');
+    expect(photoStatusFromVersion({ status: 'quarantined' }, false, true)).toBe('pending');
+    expect(photoStatusFromVersion({ status: 'clean' }, true, false)).toBe('missing');
+
+    const hash = consentTextSha256('Terms v1');
+    expect(hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(hash).toBe(consentTextSha256('Terms v1'));
+    expect(kathmanduClock(new Date('2026-12-07T03:15:00Z'))).toBe('09:00');
   });
 });
