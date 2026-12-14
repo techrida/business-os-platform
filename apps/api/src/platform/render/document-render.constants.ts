@@ -9,7 +9,7 @@ export const DOCUMENT_RENDER_SWEEP_EVERY_MS = 60_000;
 /** Jobs the one processor runs at once: a nudged render can start while a long sweep runs. Chromium calls are limited by RenderGate, not by this. */
 export const DOCUMENT_RENDER_JOB_CONCURRENCY = 2;
 
-export const DOCUMENT_RENDER_KINDS = ['quotation', 'invoice', 'purchase_order'] as const;
+export const DOCUMENT_RENDER_KINDS = ['quotation', 'invoice', 'purchase_order', 'delivery_order'] as const;
 export type DocumentRenderKind = (typeof DOCUMENT_RENDER_KINDS)[number];
 
 /** What a `document.render.one` job carries. */

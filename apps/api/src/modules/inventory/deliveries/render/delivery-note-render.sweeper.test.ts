@@ -1,4 +1,4 @@
-import { DEFAULT_CUSTOMER_DATE_FORMAT, DEFAULT_NUMBER_SYSTEMS, EMPTY_COMPANY_PROFILE } from '@bos/contracts';
+import { DEFAULT_DATE_FORMAT, DEFAULT_NUMBER_SYSTEMS, EMPTY_COMPANY_PROFILE } from '@bos/contracts';
 import type { DeliveryOrderView } from '@bos/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -107,7 +107,7 @@ function fixture(over: {
     get: vi.fn((_scope: TxScope, key: string) => {
       if (key === 'entity.profile') return Promise.resolve(EMPTY_COMPANY_PROFILE);
       if (key === 'format.number_systems') return Promise.resolve(DEFAULT_NUMBER_SYSTEMS);
-      if (key === 'format.date') return Promise.resolve(DEFAULT_CUSTOMER_DATE_FORMAT);
+      if (key === 'format.date') return Promise.resolve(DEFAULT_DATE_FORMAT);
       return Promise.resolve(null);
     }),
   } as unknown as RenderSettings;

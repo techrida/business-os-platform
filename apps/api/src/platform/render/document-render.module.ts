@@ -1,5 +1,5 @@
-// The shared PDF render pipeline. The three render worker modules import it; Nest builds an imported module once,
-// so the worker has one registry, one gate, one processor and one scheduler.
+// The shared PDF render pipeline. Each document kind, including delivery orders, registers a handler from its worker
+// module; all kinds use this queue, registry, gate, processor and scheduler.
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 
