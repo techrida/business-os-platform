@@ -16,13 +16,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { AuditService } from '../../../../platform/audit/audit.service';
 import type { Principal } from '../../../../platform/authz/principal';
-import {
-  type Actor,
-  type DbTransaction,
-  systemActor,
-  type TxScope,
-  withTx,
-} from '../../../../platform/db/tx';
+import { type Actor, type DbTransaction, type TxScope, withTx } from '../../../../platform/db/tx';
 import { EventsService } from '../../../../platform/events/events.service';
 import { SignedLinks, type LinkStore } from '../../../../platform/documents/signed-link';
 import { DocumentsService } from '../../../../platform/documents/documents.service';
@@ -68,10 +62,10 @@ const PDF = Buffer.concat([
 
 class MemoryStore implements LinkStore {
   private readonly keys = new Set<string>();
-  async claim(key: string): Promise<boolean> {
-    if (this.keys.has(key)) return false;
+  claim(key: string): Promise<boolean> {
+    if (this.keys.has(key)) return Promise.resolve(false);
     this.keys.add(key);
-    return true;
+    return Promise.resolve(true);
   }
 }
 
@@ -134,13 +128,13 @@ const auditPort = { record: vi.fn().mockResolvedValue(undefined) };
 const queue = { add: vi.fn().mockResolvedValue({}) };
 const authz = { assert: vi.fn() };
 const linkStore = new MemoryStore();
-const settings = { get: vi.fn(async () => null) } as unknown as RenderSettings;
+const settings = { get: vi.fn(() => Promise.resolve(null)) } as unknown as RenderSettings;
 const logos: RenderLogos = { forScope: () => NO_DOCUMENT_LOGO_RESOLVER };
 const pdf = {
-  htmlToPdf: vi.fn(async (html: string) => {
+  htmlToPdf: vi.fn((html: string) => {
     pdfInputs.push(html);
-    if (pdfFails) throw new Error('renderer unavailable');
-    return PDF;
+    if (pdfFails) return Promise.reject(new Error('renderer unavailable'));
+    return Promise.resolve(PDF);
   }),
 };
 
@@ -186,14 +180,10 @@ async function dispatchedOrder() {
     new EventsService(),
     {
       post: vi.fn(
-        async (
-          _tx: DbTransaction,
-          _scope: TxScope,
-          _actor: Actor,
-          event: { accountingDate: string },
-        ) => ({ created: true, accountingDate: event.accountingDate }),
+        (_tx: DbTransaction, _scope: TxScope, _actor: Actor, event: { accountingDate: string }) =>
+          Promise.resolve({ created: true, accountingDate: event.accountingDate }),
       ),
-    } as never,
+    },
   );
   const shipped = await dispatch.dispatch(
     created.id,
@@ -295,8 +285,8 @@ beforeAll(async () => {
     storage,
     new SignedLinks(SECRET, linkStore),
     queue as unknown as Queue,
-    authz as never,
-    auditPort as never,
+    authz,
+    auditPort,
   );
   documentsService.registerOwner(new DeliveryOrderOwnerPolicy(drizzleDeliveryOrderHeadLoader(db)));
   const store = drizzleDeliveryNoteRenderStore(db);
@@ -354,13 +344,12 @@ describe('delivery note render end to end', () => {
     expect(note.rows).toHaveLength(1);
     expect(note.rows[0]).toMatchObject({
       created_by: null,
-      filename: expect.stringMatching(/\.pdf$/),
       status: 'clean',
     });
+    expect(note.rows[0]?.filename).toMatch(/\.pdf$/);
     expect((await orders.get(created.id)).note.status).toBe('ready');
-    expect(await documentRoute.link(created.id)).toMatchObject({
-      url: expect.stringContaining('/v1/files/'),
-    });
+    const link = await documentRoute.link(created.id);
+    expect(link.url).toContain('/v1/files/');
     expect((await sweeper.sweep()).rendered).toBe(0);
     expect(pdfInputs[0]).toContain('Delivery note');
 

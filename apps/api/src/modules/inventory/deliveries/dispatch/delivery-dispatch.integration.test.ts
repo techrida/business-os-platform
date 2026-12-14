@@ -313,7 +313,7 @@ describe('delivery dispatch against the real database', () => {
         { dispatchedOn: today(), expectedVersion: reserved.version },
         randomUUID(),
       ),
-    ).rejects.toMatchObject({ response: expect.objectContaining({ code: 'delivery_hold' }) });
+    ).rejects.toMatchObject({ response: { code: 'delivery_hold' } });
     const row = await deliveryOrdersService.get(created.id);
     expect(row.status).toBe('reserved');
     expect(posting.events).toEqual([]);
@@ -432,7 +432,7 @@ describe('delivery dispatch against the real database', () => {
         { dispatchedOn: today(), expectedVersion: changed.reserved.version },
         randomUUID(),
       ),
-    ).rejects.toMatchObject({ response: expect.objectContaining({ code: 'delivery_hold' }) });
+    ).rejects.toMatchObject({ response: { code: 'delivery_hold' } });
     expect(changingGate.assertReleasable).toHaveBeenCalledTimes(1);
     expect(changingGate.status).toHaveBeenCalledTimes(2);
     expect(await deliveryOrdersService.get(changed.created.id)).toMatchObject({
@@ -570,11 +570,11 @@ describe('delivery dispatch against the real database', () => {
     );
     expect(movements.rows[0]?.count).toBe('2');
     await expect(service.dispatch(created.id, body, randomUUID())).rejects.toMatchObject({
-      response: expect.objectContaining({ code: 'conflict' }),
+      response: { code: 'conflict' },
     });
     await expect(
       service.dispatch(created.id, { ...body, expectedVersion: replay.version }, randomUUID()),
-    ).rejects.toMatchObject({ response: expect.objectContaining({ code: 'invalid_transition' }) });
+    ).rejects.toMatchObject({ response: { code: 'invalid_transition' } });
 
     const event = posting.events[0]!;
     expect(event).toMatchObject({
@@ -638,7 +638,7 @@ describe('delivery dispatch against the real database', () => {
         randomUUID(),
       ),
     ).rejects.toMatchObject({
-      response: expect.objectContaining({ code: 'PERIOD_CLOSED' }),
+      response: { code: 'PERIOD_CLOSED' },
     });
     expect(await deliveryOrdersService.get(failed.created.id)).toMatchObject({
       status: 'reserved',
@@ -668,7 +668,7 @@ describe('delivery dispatch against the real database', () => {
         randomUUID(),
       ),
     ).rejects.toMatchObject({
-      response: expect.objectContaining({ code: 'stock_date_in_future' }),
+      response: { code: 'stock_date_in_future' },
     });
     expect(await deliveryOrdersService.get(future.created.id)).toMatchObject({
       status: 'reserved',

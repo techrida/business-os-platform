@@ -44,7 +44,6 @@ export function DispatchDialog({
     } else if (state.error === 'Dispatch is blocked: the order is on hold') {
       onBlocked();
       // This response arrives through useActionState after the submit event has completed.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setOpen(false);
     }
   }, [state.done, state.error, onBlocked, router]);

@@ -105,15 +105,16 @@ function fixture(
 ) {
   const store = {
     candidates: vi.fn(
-      async (_tx: DbTransaction, scope: TxScope, _now: Date, _limit: number, _after?: string) => {
-        return over.candidates?.[scope.tenantId] ?? [];
-      },
+      (_tx: DbTransaction, scope: TxScope, _now: Date, _limit: number, _after?: string) =>
+        Promise.resolve(over.candidates?.[scope.tenantId] ?? []),
     ),
     candidatesOf: vi.fn().mockResolvedValue(over.candidatesOf ?? []),
-    load: vi.fn(async (_tx: DbTransaction, c: RenderCandidate): Promise<RenderSource> => ({
-      view: orderView(c.deliveryOrderId),
-      sellerLegalName: 'Seller',
-    })),
+    load: vi.fn((_tx: DbTransaction, c: RenderCandidate): Promise<RenderSource> =>
+      Promise.resolve({
+        view: orderView(c.deliveryOrderId),
+        sellerLegalName: 'Seller',
+      }),
+    ),
     lockAndHasDocument: vi.fn().mockResolvedValue(over.hasDocument ?? false),
     orphans: vi.fn().mockResolvedValue([]),
     removeOrphan: vi.fn().mockResolvedValue(undefined),
@@ -142,9 +143,8 @@ function fixture(
     ),
   };
   const tenants = {
-    runInTenant: vi.fn(
-      async (scope: TxScope, _actor: unknown, fn: (tx: DbTransaction) => unknown) =>
-        fn({ marker: 'tx', scope } as unknown as DbTransaction),
+    runInTenant: vi.fn((scope: TxScope, _actor: unknown, fn: (tx: DbTransaction) => unknown) =>
+      Promise.resolve(fn({ marker: 'tx', scope } as unknown as DbTransaction)),
     ),
     forEachTenant: vi.fn(
       async (_job: string, fn: (scope: TxScope, actor: unknown) => Promise<void>) => {
@@ -158,7 +158,7 @@ function fixture(
   const sweeper = new DeliveryNoteRenderSweeper(
     store,
     tenants,
-    documents as never,
+    documents,
     settings,
     pdf,
     () => NOW,

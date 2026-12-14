@@ -3,9 +3,38 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Session } from '@/lib/session';
 import type { SignedFileOptions } from '@/lib/signed-file-route';
 
+type CreatedDocument = {
+  documentId: string;
+  versionId: string;
+  uploadPath: string;
+};
+type UploadedVersion = {
+  id: string;
+  documentId: string;
+  version: number;
+  filename: string;
+  declaredMime: string;
+  detectedMime: string;
+  sizeBytes: number;
+  status: string;
+  scannedAt: string | null;
+};
+type SignedNoteUploadOptions = {
+  body: ReadableStream<Uint8Array> | null;
+  contentLength: number;
+  contentType: string;
+};
+
 const mocks = vi.hoisted(() => ({
   createDocument: vi.fn(),
-  uploadDocumentContent: vi.fn(),
+  uploadDocumentContent:
+    vi.fn<
+      (
+        session: Session,
+        document: CreatedDocument,
+        options: SignedNoteUploadOptions,
+      ) => Promise<UploadedVersion>
+    >(),
   removeDocument: vi.fn(),
   getDocument: vi.fn(),
   routeSession: vi.fn(),
@@ -136,11 +165,11 @@ describe('delivery note routes', () => {
       declaredMime: 'application/pdf',
       sizeBytes: 3,
     });
-    expect(mocks.uploadDocumentContent).toHaveBeenCalledWith(session, created, {
-      body: expect.any(ReadableStream),
-      contentLength: 3,
-      contentType: 'application/pdf',
-    });
+    const uploadCall = mocks.uploadDocumentContent.mock.calls[0];
+    expect(uploadCall?.[0]).toBe(session);
+    expect(uploadCall?.[1]).toEqual(created);
+    expect(uploadCall?.[2].body).toBeInstanceOf(ReadableStream);
+    expect(uploadCall?.[2]).toMatchObject({ contentLength: 3, contentType: 'application/pdf' });
   });
 
   it('returns fresh scan status only for a document owned by this delivery order', async () => {
