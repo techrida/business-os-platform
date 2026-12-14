@@ -29,6 +29,7 @@ describe('visibleOverviewCards', () => {
     expect(ids(visibleOverviewCards('needs-you', () => true))).toEqual([
       'finance.payments-to-confirm',
       'platform.c',
+      'finance.posting-exceptions',
       'platform.a',
       'platform.b',
     ]);
