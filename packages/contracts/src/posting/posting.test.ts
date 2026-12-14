@@ -96,6 +96,7 @@ const FINANCE_NAMES = [
   'finance.opening_item.recorded',
   'finance.year.closed',
   'finance.year.reopened',
+  'finance.receipt.deposit_reversed',
 ];
 
 const AS_BUILT = [
@@ -122,7 +123,7 @@ describe('registry', () => {
     }
   });
 
-  it('declares the 34 Finance event types in order', () => {
+  it('declares the 35 Finance event types in order', () => {
     expect(FINANCE_POSTING_EVENTS.map((e) => e.eventType)).toEqual(FINANCE_NAMES);
     for (const entry of FINANCE_POSTING_EVENTS) {
       expect(entry.owner).toBe('finance');
