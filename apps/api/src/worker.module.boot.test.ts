@@ -103,6 +103,11 @@ import { FollowUpDueWorkerModule } from './modules/activities/due-notice.worker.
 import { ContractSigningWorkerModule } from './modules/contracts/esign/contract-signing.worker.module';
 import { ContractRenderWorkerModule } from './modules/contracts/render/contract-render.worker.module';
 import { SignInLogPruneWorkerModule } from './modules/me/sign-in-log-prune.worker.module';
+import {
+  SignInLogPruneProcessor,
+  SignInLogPruneScheduler,
+  SignInLogPruneSweeper,
+} from './modules/me/sign-in-log-prune.sweeper';
 import { RemindersWorkerModule } from './modules/receivables/reminders/reminders.worker.module';
 import { BillingDatesWorkerModule } from './modules/sales-orders/billing-dates.worker.module';
 import { OutboxDrainer } from './platform/notify/outbox.drainer';
@@ -388,12 +393,11 @@ describe('WorkerModule boot (DI graph)', () => {
     );
   });
 
-  it('resolves the six empty Commercial worker modules', () => {
+  it('resolves the five empty Commercial worker modules', () => {
     for (const workerModule of [
       BillingDatesWorkerModule,
       RemindersWorkerModule,
       ContractSigningWorkerModule,
-      SignInLogPruneWorkerModule,
       FollowUpDueWorkerModule,
       ContractRenderWorkerModule,
     ]) {
@@ -401,6 +405,21 @@ describe('WorkerModule boot (DI graph)', () => {
         workerModule,
       );
     }
+  });
+
+  it('resolves the sign-in log prune sweeper, processor and scheduler', () => {
+    expect(moduleRef.get(SignInLogPruneSweeper, { strict: false })).toBeInstanceOf(
+      SignInLogPruneSweeper,
+    );
+    expect(moduleRef.get(SignInLogPruneProcessor, { strict: false })).toBeInstanceOf(
+      SignInLogPruneProcessor,
+    );
+    expect(moduleRef.get(SignInLogPruneScheduler, { strict: false })).toBeInstanceOf(
+      SignInLogPruneScheduler,
+    );
+    expect(moduleRef.get(SignInLogPruneWorkerModule, { strict: false })).toBeInstanceOf(
+      SignInLogPruneWorkerModule,
+    );
   });
 
   // P7 S23 (R-12): the global ports module gives the worker the real availability adapter through the
