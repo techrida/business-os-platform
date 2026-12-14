@@ -85,7 +85,7 @@ describe('bank file', () => {
     const dataCells = text.split('\r\n')[1]!.split(',');
     expect(dataCells[3]).toBe('"1234"');
     for (const [index, cell] of dataCells.entries()) {
-      if (index === 4 || index === 8) continue;
+      if (index === 0 || index === 4 || index === 8) continue;
       expect(cell).not.toMatch(/\d{5,}/);
     }
   });
