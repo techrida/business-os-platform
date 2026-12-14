@@ -31,7 +31,7 @@ import {
 } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
-const SQL_TEXT = ['0143_company_bank_accounts', '0144_expense_accounts']
+const SQL_TEXT = ['0143_company_bank_accounts', '0144_expense_accounts', '0587_payroll_bank_account_mark']
   .map((name) => readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
   .join('\n');
 
@@ -63,6 +63,12 @@ function parseSql(text: string): Map<string, Shape> {
       }
     }
     tables.set(block[1] ?? '', shape);
+  }
+  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD COLUMN "(\w+)" /g)) {
+    tables.get(m[1] ?? '')?.columns.push(m[2] ?? '');
+  }
+  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD CONSTRAINT "(\w+)" /g)) {
+    tables.get(m[1] ?? '')?.constraints.push(m[2] ?? '');
   }
   for (const m of text.matchAll(
     /CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree \((.*)\);$/gm,

@@ -18,7 +18,9 @@ import {
   payouts,
 } from './schema/payouts.js';
 
-const SQL_TEXT = readFileSync(new URL('../migrations/0525_payouts.sql', import.meta.url), 'utf8');
+const SQL_TEXT = ['0525_payouts', '0586_deposit_and_cash_links']
+  .map((name) => readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
+  .join('\n');
 
 const DRIZZLE: Record<string, PgTable> = {
   payouts,
@@ -38,8 +40,8 @@ const empty = (): Shape => ({
   names: { foreignKey: [], unique: [], check: [], index: [] },
 });
 
-/** Constraints that live in SQL only: none in 0525. */
-const SQL_ONLY: string[] = [];
+/** Constraints that live in SQL only: cash account and cheque FKs from 0586. */
+const SQL_ONLY: string[] = ['payouts_from_cash_account_fk', 'payouts_cheque_fk'];
 
 /** `"a", "b"` -> `a,b`. */
 const cols = (list: string) => list.replaceAll('"', '').replaceAll(' ', '');
@@ -87,12 +89,25 @@ function parseSql(text: string): Map<string, Shape> {
       if (column) shape.columns.push(column[1] ?? '');
     }
   }
-  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD CONSTRAINT "(\w+)" (.*);/g)) {
-    if (SQL_ONLY.includes(m[2] ?? '')) continue;
-    // 0525 also adds a unique key to payment_request_lines; payables-schema.test.ts compares that table.
-    if (!((m[1] ?? '') in DRIZZLE)) continue;
-    const kind = kindOf(m[3] ?? '');
-    shapeOf(m[1] ?? '').names[kind].push(sqlEntry(kind, m[2] ?? '', m[3] ?? ''));
+  for (const m of text.matchAll(
+    /ALTER TABLE "app"\."(\w+)" (?:ADD COLUMN "(\w+)" |ADD CONSTRAINT "(\w+)" (.*)|DROP CONSTRAINT "(\w+)");?/g,
+  )) {
+    if (m[1] !== 'payouts') continue;
+    const shape = shapeOf(m[1]);
+    if (m[2]) {
+      shape.columns.push(m[2]);
+      continue;
+    }
+    if (m[5]) {
+      for (const names of Object.values(shape.names)) {
+        const index = names.findIndex((entry) => entry.startsWith(`${m[5]} `) || entry === m[5]);
+        if (index >= 0) names.splice(index, 1);
+      }
+      continue;
+    }
+    if (SQL_ONLY.includes(m[3] ?? '')) continue;
+    const kind = kindOf(m[4] ?? '');
+    shape.names[kind].push(sqlEntry(kind, m[3] ?? '', m[4] ?? ''));
   }
   for (const m of text.matchAll(
     /CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree \(([^)]*)\)/g,
