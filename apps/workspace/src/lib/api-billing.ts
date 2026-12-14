@@ -51,6 +51,7 @@ import { failureOf } from './api-kernel';
 import { evidenceRefusalMessage } from './evidence';
 import { infectedFileMessage } from './infected-file';
 import { readMoneyTotals } from './money-totals';
+import { periodClosedMessage } from './period-closed';
 import { currencyNotEnabledText } from './kernel-ui';
 import type { Session } from './session';
 import { readBody } from './api';
@@ -552,6 +553,10 @@ function staleFxMessage(details: Record<string, unknown>): string {
  * because the row version moved. Serves the NFR "errors name the problem and the recovery".
  */
 export function describeBillingFailure(err: unknown): BillingFailure {
+  const closed = periodClosedMessage(err);
+  if (closed !== null) {
+    return { kind: 'period_mismatch', message: closed, reload: false, definite: true };
+  }
   const base = failureOf(err);
   const { code, details } = errorCode(err);
   const status = base.status;

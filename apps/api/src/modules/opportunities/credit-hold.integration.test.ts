@@ -72,6 +72,7 @@ async function openItem(
         .toFixed(2),
       fxRate,
       ...(currency === 'NPR' ? {} : { fxSource: 'nrb', fxDate: '2026-11-20' }),
+      accountingDate: '2026-11-20',
       documentDate: '2026-11-20',
     }),
   );

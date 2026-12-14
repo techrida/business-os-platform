@@ -265,6 +265,41 @@ describe('route: groups, users, delegation and separation of duties', () => {
     expect(d.eligible(step('gone-1'))).toEqual([]);
     expect(d.eligible(step('acc-1'))).toEqual(['acc-1']);
   });
+
+  it('excludes non-Founder delegates from Founder steps on gl_period_reopen while keeping direct Founders', () => {
+    const reopenSpec = WorkflowSpecSchema.parse({
+      documentType: 'gl_period_reopen',
+      steps: [
+        { id: 'finance', kind: 'role', role: 'finance', reason: 'Finance review' },
+        { id: 'founder', kind: 'role', role: 'founder', reason: 'Founder approval' },
+      ],
+    });
+    const d = buildDirectory(
+      {
+        roleMembers: new Map([
+          ['finance', ['fin-1']],
+          ['founder', ['founder-1', 'founder-2']],
+        ]),
+        groups: new Map(),
+        delegations: [
+          { ...delegation, fromUserId: 'fin-1', toUserId: 'deputy-1', documentType: null },
+          { ...delegation, fromUserId: 'founder-1', toUserId: 'fin-1', documentType: null },
+        ],
+      },
+      { now: NOW, documentType: 'gl_period_reopen' },
+    );
+    const plan = route(reopenSpec, {}, d, []);
+    expect(plan.steps[0]?.eligibleUserIds).toEqual(['fin-1', 'deputy-1']);
+    expect(plan.steps[1]?.eligibleUserIds).toEqual(['founder-1', 'founder-2']);
+    expect(d.resolveActor(reopenSpec.steps[1]!, 'fin-1')).toEqual({
+      eligible: false,
+      onBehalfOf: null,
+    });
+    expect(d.resolveActor(reopenSpec.steps[1]!, 'founder-2')).toEqual({
+      eligible: true,
+      onBehalfOf: null,
+    });
+  });
 });
 
 describe('route: department-head steps (M8, AD11)', () => {

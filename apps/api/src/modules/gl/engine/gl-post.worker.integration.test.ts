@@ -186,6 +186,7 @@ async function recordV1(e: Entity): Promise<string> {
       sourceType: 'tax_invoice',
       sourceId: randomUUID(),
       event: 'invoice_issued',
+      accountingDate: '2026-04-01',
     }),
   );
   return event.id;

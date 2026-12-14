@@ -3,6 +3,7 @@
 // The copies live in a small import-free module of the tool.
 import {
   GL_CONFIG_CHANGE_DOCUMENT_TYPE,
+  GL_PERIOD_REOPEN_DOCUMENT_TYPE,
   GL_RULE_SET_DOCUMENT_TYPE,
   WorkflowSpecSchema,
 } from '@bos/contracts';
@@ -12,6 +13,7 @@ import {
   CHANGE_REQUEST_WORKFLOW_SPEC as SEEDED_CHANGE_REQUEST_SPEC,
   EMERGENCY_REVIEW_WORKFLOW_SPEC as SEEDED_EMERGENCY_REVIEW_SPEC,
   GL_CONFIG_CHANGE_WORKFLOW_SPEC as SEEDED_GL_CONFIG_CHANGE_SPEC,
+  GL_PERIOD_REOPEN_WORKFLOW_SPEC as SEEDED_GL_PERIOD_REOPEN_SPEC,
   GL_RULE_SET_WORKFLOW_SPEC as SEEDED_GL_RULE_SET_SPEC,
   MATCH_EXCEPTION_WORKFLOW_SPEC as SEEDED_MATCH_EXCEPTION_SPEC,
   PAYMENT_REQUEST_WORKFLOW_SPEC as SEEDED_PAYMENT_REQUEST_SPEC,
@@ -27,6 +29,7 @@ import {
 } from '../../../../../tools/seed-zitadel/src/workflow-specs';
 import { P5_WORKFLOW_SEEDS } from '../access-settings/access-catalogue';
 import { GL_CONFIG_CHANGE_WORKFLOW_SPEC } from '../gl/accounts/gl-accounts.rules';
+import { GL_PERIOD_REOPEN_WORKFLOW_SPEC } from '../gl/periods/gl-periods.rules';
 import { GL_RULE_SET_WORKFLOW_SPEC } from '../gl/rules/gl-rules.rules';
 import {
   MATCH_EXCEPTION_DOCUMENT_TYPE,
@@ -155,6 +158,16 @@ describe('seed workflow parity', () => {
     );
     expect(WorkflowSpecSchema.parse(SEEDED_GL_CONFIG_CHANGE_SPEC).documentType).toBe(
       GL_CONFIG_CHANGE_DOCUMENT_TYPE,
+    );
+  });
+
+  it('seeds gl_period_reopen with exactly the spec the API publishes', () => {
+    expect(SEEDED_GL_PERIOD_REOPEN_SPEC).toStrictEqual(GL_PERIOD_REOPEN_WORKFLOW_SPEC);
+    expect(WorkflowSpecSchema.parse(SEEDED_GL_PERIOD_REOPEN_SPEC)).toStrictEqual(
+      WorkflowSpecSchema.parse(GL_PERIOD_REOPEN_WORKFLOW_SPEC),
+    );
+    expect(WorkflowSpecSchema.parse(GL_PERIOD_REOPEN_WORKFLOW_SPEC).documentType).toBe(
+      GL_PERIOD_REOPEN_DOCUMENT_TYPE,
     );
   });
 

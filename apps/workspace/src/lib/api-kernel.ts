@@ -36,6 +36,7 @@ import { DocumentSchema, type DocumentDetail } from '@/components/p2/crm/verific
 import { ApiError, apiFetch, readBody } from './api';
 import type { EvidenceKind } from './evidence';
 import { describeFailure, type Failure, type FailureContext } from './kernel-ui';
+import { periodClosedMessage } from './period-closed';
 import type { Session } from './session';
 import { call, seg } from './api-call';
 
@@ -113,6 +114,8 @@ export function failureOf(
   status: number;
 } {
   if (!(err instanceof ApiError)) return { ...describeFailure({ status: 0 }, context), status: 0 };
+  const closed = periodClosedMessage(err);
+  if (closed !== null) return { message: closed, reload: false, definite: true, status: 409 };
   const parsed = ErrorBodySchema.safeParse(err.body);
   const error = parsed.success ? parsed.data.error : undefined;
   const failure = describeFailure(

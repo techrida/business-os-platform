@@ -777,6 +777,7 @@ describe('detail settlement (no ar.read needed)', () => {
         amount: '1000.00',
         amountNpr: '1000.00',
         fxRate: '1',
+        accountingDate: '2026-11-01',
         documentDate: '2026-11-01',
         dueDate: '2026-12-01',
       });

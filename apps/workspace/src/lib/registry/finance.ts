@@ -45,7 +45,7 @@ export const FINANCE_NAV: readonly NavEntry[] = [
     label: 'Period close',
     href: '/accounting/periods',
     icon: 'list-checks',
-    phase: 'later',
+    phase: 'P7',
     permission: 'gl.period.close',
   },
 ];
@@ -202,7 +202,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/periods',
     order: 10,
     permission: ['gl.period.close', 'gl.account.read'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.close.checklist',
@@ -279,7 +279,7 @@ export const FINANCE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'calendar-days',
     description: 'What happens to a document dated in a closed period.',
     permission: 'gl.period.close',
-    ready: false,
+    ready: true,
   },
   {
     id: 'posting-rules',
@@ -329,4 +329,5 @@ export const FINANCE_QUICK_ACTIONS: readonly QuickActionEntry[] = [
 export const FINANCE_INBOX_TYPES: readonly InboxTypeEntry[] = [
   { documentType: 'gl_config_change', label: 'Chart change', chip: 'Ledger' },
   { documentType: 'gl_rule_set', label: 'Posting rules', chip: 'Ledger' },
+  { documentType: 'gl_period_reopen', label: 'Period reopen', chip: 'Ledger' },
 ];

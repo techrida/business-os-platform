@@ -39,17 +39,20 @@ describe('Finance registry rows (F00)', () => {
     expect(FINANCE_NAV.map((row) => row.id)).toEqual(NAV_IDS);
     expect(FINANCE_NAV_TABS.map((row) => row.id)).toEqual(TAB_IDS);
     expect(FINANCE_SETTINGS.map((row) => row.id)).toEqual(SETTINGS_IDS);
+    const p7Nav = new Set(['finance.ledger', 'finance.period-close']);
     for (const row of FINANCE_NAV) {
-      expect(row.phase, row.id).toBe(row.id === 'finance.ledger' ? 'P7' : 'later');
+      expect(row.phase, row.id).toBe(p7Nav.has(row.id) ? 'P7' : 'later');
       expect(row.group, row.id).toBe('finance');
     }
-    // Shipped since: Vendor payments (F11), Tax > TDS (F20), and Chart of accounts (F04).
+    // Shipped since: Vendor payments (F11), Tax > TDS (F20), Chart of accounts (F04), and Fiscal periods (F05).
     const shipped = new Set([
       'finance.payments.vendor',
       'finance.payments.due',
       'finance.payments.aging',
       'finance.tax.tds',
       'finance.ledger.accounts',
+      'finance.close.periods',
+      'books-defaults',
     ]);
     for (const row of [...FINANCE_NAV_TABS, ...FINANCE_SETTINGS])
       expect(row.ready, row.id).toBe(shipped.has(row.id));

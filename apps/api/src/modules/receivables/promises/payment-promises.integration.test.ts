@@ -96,6 +96,7 @@ async function issuedInvoice(scope: TxScope, customerId: string, total: string):
       amount: total,
       amountNpr: total,
       fxRate: '1',
+      accountingDate: '2026-11-01',
       documentDate: '2026-11-01',
       dueDate: '2026-12-01',
     });

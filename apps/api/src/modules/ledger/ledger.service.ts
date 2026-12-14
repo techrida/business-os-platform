@@ -21,7 +21,7 @@ import type { PgTable } from 'drizzle-orm/pg-core';
 import type { Actor, DbTransaction, TxScope } from '../../platform/db/tx';
 import { LedgerError } from './ledger-error';
 import { type LockRank, type LockStep, LockOrderError, planLocks } from './lock-order';
-import { PeriodGuard, type PeriodGuardOptions } from './period-guard';
+import { PeriodGuard, type PeriodDecision, type PeriodGuardOptions } from './period-guard';
 import type { PostingEvent } from './posting-events';
 import { assertPostingFx, assertRegisteredPosting } from './posting-registry';
 
@@ -49,6 +49,8 @@ export interface OpenItemInput {
   fxDate?: string | null;
   documentDate: string;
   dueDate?: string | null;
+  /** The Kathmandu day that decides the period (names/finance/keys.md section 7a). Checked by PeriodGuard. */
+  accountingDate: string;
 }
 
 export interface AllocateInput {
@@ -56,11 +58,15 @@ export interface AllocateInput {
   creditItemId: string;
   /** Positive, at most 2 decimals, in the items' shared currency. */
   amount: string;
+  /** The Kathmandu day that decides the period (names/finance/keys.md section 7a). Checked by PeriodGuard. */
+  accountingDate: string;
 }
 
 export interface ReverseAllocationInput {
   allocationId: string;
   reason: string;
+  /** The Kathmandu day that decides the period (names/finance/keys.md section 7a). Checked by PeriodGuard. */
+  accountingDate: string;
 }
 
 export interface RecordEventInput {
@@ -68,6 +74,8 @@ export interface RecordEventInput {
   sourceId: string;
   event: PostingEvent;
   payload?: Record<string, unknown>;
+  /** The Kathmandu day that decides the period (names/finance/keys.md section 7a). Checked by PeriodGuard. */
+  accountingDate: string;
 }
 
 /** One step of lockForMoneyCommand. `table` is required except for open_item (it defaults to open_items). */
@@ -102,9 +110,22 @@ export class LedgerService {
   constructor(@Optional() private readonly periods: PeriodGuard = new PeriodGuard()) {}
 
   /**
+   * The period check alone, for a command that must check before it takes the number series (the series is the last
+   * row lock). Takes the period row FOR SHARE. Throws PERIOD_CLOSED.
+   */
+  async resolvePeriod(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    accountingDate: string,
+  ): Promise<PeriodDecision> {
+    return this.periods.resolve(tx, scope, actor, accountingDate);
+  }
+
+  /**
    * Opens the item a source document leaves owed. Idempotent per (source_type, source_id): a replay with the same
-   * side, direction, party, currency and amount returns the existing row (`created: false`); a replay that differs
-   * throws OPEN_ITEM_CONFLICT.
+   * side, direction, party, currency and amount returns the existing row (`created: false`) without checking the
+   * period; a replay that differs throws OPEN_ITEM_CONFLICT. A new item checks the period of input.accountingDate.
    */
   async openItem(
     tx: DbTransaction,
@@ -113,6 +134,9 @@ export class LedgerService {
     input: OpenItemInput,
   ): Promise<{ item: OpenItem; created: boolean }> {
     const amount = positiveMoney(input.amount, 'amount');
+    const existing = await this.openItemBySource(tx, scope, input);
+    if (existing) return this.replayedOpenItem(existing, input, amount);
+    await this.periods.resolve(tx, scope, actor, input.accountingDate);
     const receivable = input.side === 'receivable';
     const [inserted] = await tx
       .insert(openItems)
@@ -146,37 +170,13 @@ export class LedgerService {
       .returning();
     if (inserted) return { item: inserted, created: true };
 
-    const [existing] = await tx
-      .select()
-      .from(openItems)
-      .where(
-        and(
-          eq(openItems.tenantId, scope.tenantId),
-          eq(openItems.organizationId, scope.organizationId),
-          eq(openItems.sourceType, input.sourceType),
-          eq(openItems.sourceId, input.sourceId),
-        ),
-      );
-    if (!existing) {
+    const raced = await this.openItemBySource(tx, scope, input);
+    if (!raced) {
       throw new Error(
         `open item for ${input.sourceType} ${input.sourceId} conflicted but cannot be read`,
       );
     }
-    const existingParty = existing.customerPartyId ?? existing.vendorPartyId;
-    if (
-      existing.side !== input.side ||
-      existing.direction !== input.direction ||
-      existingParty !== input.partyId ||
-      existing.currency !== input.currency ||
-      !sameMoney(existing.amount, amount)
-    ) {
-      throw new LedgerError(
-        'OPEN_ITEM_CONFLICT',
-        `${input.sourceType} ${input.sourceId} already has an open item with a different side, direction, party, currency or amount`,
-        { openItemId: existing.id },
-      );
-    }
-    return { item: existing, created: false };
+    return this.replayedOpenItem(raced, input, amount);
   }
 
   /**
@@ -224,6 +224,7 @@ export class LedgerService {
         creditOpenAmount: credit.openAmount,
       });
     }
+    const decision = await this.periods.resolve(tx, scope, actor, input.accountingDate);
 
     const [allocation] = await tx
       .insert(openItemAllocations)
@@ -247,14 +248,16 @@ export class LedgerService {
         amount: allocation.amount,
         currency: debit.currency,
       },
+      accountingDate: decision.accountingDate,
     });
     return allocation;
   }
 
   /**
-   * Reverses one forward allocation with an exactly negated row that names it and a reason. Idempotent through
-   * the unique reverses_allocation_id: a replay returns the existing reversal (`created: false`). Records the
-   * `allocation_reversed` posting event keyed by the reversal row.
+   * Reverses one forward allocation with an exactly negated row that names it and a reason. Locks both items in
+   * ascending id order, then returns the existing reversal if one was already recorded (`created: false`) before
+   * checking the period. A new reversal checks the period of input.accountingDate. Records the `allocation_reversed`
+   * posting event keyed by the reversal row.
    */
   async reverseAllocation(
     tx: DbTransaction,
@@ -270,6 +273,9 @@ export class LedgerService {
       throw new LedgerError('ALLOCATION_NOT_REVERSIBLE', 'a reversal cannot itself be reversed');
     }
     await this.lockOpenItems(tx, scope, [original.debitItemId, original.creditItemId]);
+    const existing = await this.reversalOf(tx, scope, original.id);
+    if (existing) return { allocation: existing, created: false };
+    const decision = await this.periods.resolve(tx, scope, actor, input.accountingDate);
 
     const [inserted] = await tx
       .insert(openItemAllocations)
@@ -288,18 +294,9 @@ export class LedgerService {
       })
       .returning();
     if (!inserted) {
-      const [existing] = await tx
-        .select()
-        .from(openItemAllocations)
-        .where(
-          and(
-            eq(openItemAllocations.tenantId, scope.tenantId),
-            eq(openItemAllocations.organizationId, scope.organizationId),
-            eq(openItemAllocations.reversesAllocationId, original.id),
-          ),
-        );
-      if (!existing) throw new Error(`reversal of ${original.id} conflicted but cannot be read`);
-      return { allocation: existing, created: false };
+      const raced = await this.reversalOf(tx, scope, original.id);
+      if (!raced) throw new Error(`reversal of ${original.id} conflicted but cannot be read`);
+      return { allocation: raced, created: false };
     }
     await this.recordEvent(tx, scope, actor, {
       sourceType: 'allocation',
@@ -312,20 +309,31 @@ export class LedgerService {
         amount: inserted.amount,
         reason,
       },
+      accountingDate: decision.accountingDate,
     });
     return { allocation: inserted, created: true };
   }
 
   /**
-   * Records a business event once per (source_type, source_id, event). A replay returns the stored row
-   * (`created: false`) and keeps its original payload.
+   * Records a business event once per (source_type, source_id, event). Checks the period of input.accountingDate
+   * (PeriodGuard) and stores the date it returns. A replay returns the stored row (`created: false`) with its
+   * original accounting date and payload, without checking the period again.
    */
   async recordEvent(
     tx: DbTransaction,
     scope: TxScope,
     actor: Actor,
     input: RecordEventInput,
-  ): Promise<{ event: PostingEventRow; created: boolean }> {
+  ): Promise<{ event: PostingEventRow; created: boolean; accountingDate: string }> {
+    const existing = await this.postingEventOf(tx, scope, input);
+    if (existing) {
+      return {
+        event: existing,
+        created: false,
+        accountingDate: existing.accountingDate ?? input.accountingDate,
+      };
+    }
+    const decision = await this.periods.resolve(tx, scope, actor, input.accountingDate);
     const [inserted] = await tx
       .insert(postingEvents)
       .values({
@@ -336,6 +344,7 @@ export class LedgerService {
         event: input.event,
         payload: input.payload ?? {},
         createdBy: createdBy(actor),
+        accountingDate: decision.accountingDate,
       })
       .onConflictDoNothing({
         target: [
@@ -347,21 +356,16 @@ export class LedgerService {
         ],
       })
       .returning();
-    if (inserted) return { event: inserted, created: true };
-    const [existing] = await tx
-      .select()
-      .from(postingEvents)
-      .where(
-        and(
-          eq(postingEvents.tenantId, scope.tenantId),
-          eq(postingEvents.organizationId, scope.organizationId),
-          eq(postingEvents.sourceType, input.sourceType),
-          eq(postingEvents.sourceId, input.sourceId),
-          eq(postingEvents.event, input.event),
-        ),
-      );
-    if (!existing) throw new Error(`posting event ${input.event} conflicted but cannot be read`);
-    return { event: existing, created: false };
+    if (inserted) {
+      return { event: inserted, created: true, accountingDate: decision.accountingDate };
+    }
+    const raced = await this.postingEventOf(tx, scope, input);
+    if (!raced) throw new Error(`posting event ${input.event} conflicted but cannot be read`);
+    return {
+      event: raced,
+      created: false,
+      accountingDate: raced.accountingDate ?? decision.accountingDate,
+    };
   }
 
   /**
@@ -605,6 +609,89 @@ export class LedgerService {
           eq(openItemAllocations.tenantId, scope.tenantId),
           eq(openItemAllocations.organizationId, scope.organizationId),
           eq(openItemAllocations.id, id),
+        ),
+      );
+    return row;
+  }
+
+  /** The entity's open item of this source, or undefined. Scoped to the tenant and organization. */
+  private async openItemBySource(
+    tx: DbTransaction,
+    scope: TxScope,
+    input: OpenItemInput,
+  ): Promise<OpenItem | undefined> {
+    const [row] = await tx
+      .select()
+      .from(openItems)
+      .where(
+        and(
+          eq(openItems.tenantId, scope.tenantId),
+          eq(openItems.organizationId, scope.organizationId),
+          eq(openItems.sourceType, input.sourceType),
+          eq(openItems.sourceId, input.sourceId),
+        ),
+      );
+    return row;
+  }
+
+  /** The replay of openItem: same identity and amount, else OPEN_ITEM_CONFLICT. Never checks the period. */
+  private replayedOpenItem(
+    existing: OpenItem,
+    input: OpenItemInput,
+    amount: string,
+  ): { item: OpenItem; created: boolean } {
+    const existingParty = existing.customerPartyId ?? existing.vendorPartyId;
+    if (
+      existing.side !== input.side ||
+      existing.direction !== input.direction ||
+      existingParty !== input.partyId ||
+      existing.currency !== input.currency ||
+      !sameMoney(existing.amount, amount)
+    ) {
+      throw new LedgerError(
+        'OPEN_ITEM_CONFLICT',
+        `${input.sourceType} ${input.sourceId} already has an open item with a different side, direction, party, currency or amount`,
+        { openItemId: existing.id },
+      );
+    }
+    return { item: existing, created: false };
+  }
+
+  /** The existing reversal of this allocation, or undefined. Scoped to the tenant and organization. */
+  private async reversalOf(
+    tx: DbTransaction,
+    scope: TxScope,
+    allocationId: string,
+  ): Promise<OpenItemAllocation | undefined> {
+    const [row] = await tx
+      .select()
+      .from(openItemAllocations)
+      .where(
+        and(
+          eq(openItemAllocations.tenantId, scope.tenantId),
+          eq(openItemAllocations.organizationId, scope.organizationId),
+          eq(openItemAllocations.reversesAllocationId, allocationId),
+        ),
+      );
+    return row;
+  }
+
+  /** The entity's posting event of this source and event type, or undefined. */
+  private async postingEventOf(
+    tx: DbTransaction,
+    scope: TxScope,
+    input: RecordEventInput,
+  ): Promise<PostingEventRow | undefined> {
+    const [row] = await tx
+      .select()
+      .from(postingEvents)
+      .where(
+        and(
+          eq(postingEvents.tenantId, scope.tenantId),
+          eq(postingEvents.organizationId, scope.organizationId),
+          eq(postingEvents.sourceType, input.sourceType),
+          eq(postingEvents.sourceId, input.sourceId),
+          eq(postingEvents.event, input.event),
         ),
       );
     return row;

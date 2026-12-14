@@ -86,6 +86,7 @@ import { SettingsService } from '../../../platform/settings/settings.service';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { CompanyAccountsLookup } from '../../company-accounts/company-accounts.lookup';
 import { LedgerService } from '../../ledger/ledger.service';
+import { kathmanduDay } from '../../invoices/invoice-support';
 import { CLAIMING_REQUEST_STATUSES } from '../payment-requests/payment-request.rules';
 import {
   BILLABLE_PO_STATUSES,
@@ -1343,6 +1344,7 @@ export class VendorBillsService {
             currency: bill.currency,
             amount: bill.payableTotal,
             amountNpr: bill.payableTotalNpr,
+            accountingDate: kathmanduDay(now),
             fxRate: bill.fxRate,
             fxSource: bill.fxSource,
             fxDate: bill.fxDate,
@@ -1352,11 +1354,13 @@ export class VendorBillsService {
             debitItemId: debit.id,
             creditItemId: credit.id,
             amount: bill.payableTotal,
+            accountingDate: kathmanduDay(now),
           });
           await this.ledger.recordEvent(tx, scope, actor, {
             sourceType: 'vendor_debit_note',
             sourceId: bill.id,
             event: 'vendor_debit_note_issued',
+            accountingDate: kathmanduDay(now),
             payload: {
               vendorBillId: bill.id,
               debitItemId: debit.id,
