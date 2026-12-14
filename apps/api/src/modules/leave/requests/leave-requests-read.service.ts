@@ -1,6 +1,6 @@
 import { leaveRequests, leaveTypePolicies, leaveTypes, scoped } from '@bos/db';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, count, eq, gte, inArray, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 
 import { DB, type Db } from '../../../platform/db/db.module';
 import type { DbTransaction, TxScope } from '../../../platform/db/tx';
@@ -80,8 +80,8 @@ export class LeaveRequestsReadService {
                 {
                   startDate: row.startDate,
                   endDate: row.endDate,
-                  startPart: row.startPart as 'full' | 'first_half' | 'second_half',
-                  endPart: row.endPart as 'full' | 'first_half' | 'second_half',
+                  startPart: row.startPart,
+                  endPart: row.endPart,
                 },
                 day.date,
               ) ?? 'full',

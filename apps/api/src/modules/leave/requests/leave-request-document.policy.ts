@@ -8,7 +8,6 @@ import {
   type TxScope,
 } from '../../../platform/db/tx';
 import { DB, type Db } from '../../../platform/db/db.module';
-import { DocumentsService } from '../../../platform/documents/documents.service';
 import type { DocumentOwnerPolicy } from '../../../platform/documents/documents.ports';
 import { RetentionService } from '../../people-retention/retention.service';
 import { retentionNotSet, LEAVE_EDITABLE } from './leave-requests.rules';
@@ -55,7 +54,7 @@ export class LeaveRequestOwnerPolicy implements DocumentOwnerPolicy {
   canAttach(scope: TxScope, ownerId: string, tx?: DbTransaction): Promise<boolean> {
     return this.run(scope, tx, async (t) => {
       const h = await this.requests.loadHead(t, scope, ownerId, tx ? 'share' : null);
-      if (!h || !LEAVE_EDITABLE.includes(h.row.status as never)) return false;
+      if (!h || !LEAVE_EDITABLE.includes(h.row.status)) return false;
       if (!(await this.retention.isSet(t, scope, 'leave_evidence'))) throw retentionNotSet();
       return true;
     });

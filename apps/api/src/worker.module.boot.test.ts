@@ -60,6 +60,7 @@ import { PerformanceCyclesService } from './modules/performance/cycles.service';
 import { PerformanceCoreModule } from './modules/performance/performance.core.module';
 import { LeaveCoreModule } from './modules/leave/leave.core.module';
 import { LeaveEvidenceRetentionHandler } from './modules/leave/requests/leave-requests.retention';
+import { LeaveRequestsService } from './modules/leave/requests/leave-requests.service';
 import { LeaveRequestsController } from './modules/leave/requests/leave-requests.controller';
 import {
   PoAckReminderProcessor,
@@ -427,6 +428,7 @@ describe('WorkerModule boot (DI graph)', () => {
     expect(moduleRef.get(LeaveEvidenceRetentionHandler, { strict: false })).toBeInstanceOf(
       LeaveEvidenceRetentionHandler,
     );
+    expect(() => moduleRef.get(LeaveRequestsService, { strict: false })).toThrow();
     expect(() => moduleRef.get(LeaveRequestsController, { strict: false })).toThrow();
   });
 
