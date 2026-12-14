@@ -1067,6 +1067,31 @@ describe('draft sales order on acceptance (F1-Q25)', () => {
 });
 
 describe('evidence confirmation before the order (F1-Q28)', () => {
+  it('refuses a file uploaded as the evidence of another record when confirming evidence (409 evidence_version_mismatch)', async () => {
+    await setPolicy('contract');
+    const q = await portalAcceptedQuotation();
+    const foreign = await seedDocument(scopeA, { ownerType: 'evidence', ownerId: randomUUID() });
+
+    expect(
+      await statusOf(
+        confirmEvidence(q, { evidenceKinds: ['contract'], evidenceDocumentIds: [foreign] }),
+      ),
+    ).toEqual({ status: 409, code: 'evidence_version_mismatch' });
+    expect(await recorder.evidence(q.id, q.currentVersionId)).toMatchObject({ status: 'pending' });
+
+    const own = await seedDocument(scopeA, {
+      ownerType: 'evidence',
+      ownerId: q.currentVersionId,
+    });
+    const other = await seedDocument();
+    expect(
+      await confirmEvidence(q, {
+        evidenceKinds: ['contract'],
+        evidenceDocumentIds: [own, other],
+      }),
+    ).toMatchObject({ status: 'confirmed' });
+  });
+
   it('holds a portal acceptance until staff confirm evidence that meets the policy, then confirms the order on it', async () => {
     await setPolicy('contract');
     const q = await portalAcceptedQuotation();
