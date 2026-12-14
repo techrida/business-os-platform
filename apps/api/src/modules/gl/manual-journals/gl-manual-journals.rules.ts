@@ -5,6 +5,7 @@ import type {
   PostingEventV2,
 } from '@bos/contracts';
 import type { ManualJournalLineRow, ManualJournalRow } from '@bos/db';
+import { Dec } from '@bos/money-rules';
 
 export interface ManualJournalFacts extends Record<string, unknown> {
   amountNpr: string;
@@ -76,35 +77,80 @@ export const GL_MANUAL_JOURNAL_WORKFLOW_SPEC: unknown = {
 };
 
 export function manualJournalFactsOf(input: ManualJournalFacts): ManualJournalFacts {
-  void input;
-  throw new Error('not implemented');
+  return {
+    amountNpr: input.amountNpr,
+    kind: input.kind,
+    requesterIsFounder: input.requesterIsFounder,
+  };
 }
 
 export function sidesTotal(
   lines: readonly { side: 'debit' | 'credit'; amountNpr: string }[],
 ): { debitNpr: string; creditNpr: string } {
-  void lines;
-  throw new Error('not implemented');
+  const debit = lines
+    .filter((line) => line.side === 'debit')
+    .reduce((total, line) => total.plus(line.amountNpr), new Dec(0));
+  const credit = lines
+    .filter((line) => line.side === 'credit')
+    .reduce((total, line) => total.plus(line.amountNpr), new Dec(0));
+  return { debitNpr: debit.toFixed(2), creditNpr: credit.toFixed(2) };
 }
 
 export function swapSide(side: 'debit' | 'credit'): 'debit' | 'credit' {
-  void side;
-  throw new Error('not implemented');
+  return side === 'debit' ? 'credit' : 'debit';
 }
 
 export function reversalMemo(originalNumber: string, reason: string): string {
-  void originalNumber;
-  void reason;
-  throw new Error('not implemented');
+  const memo = `Reversal of ${originalNumber}: ${reason.trim()}`;
+  return memo.length <= 500 ? memo : `${memo.slice(0, 499)}…`;
 }
 
 export function manualJournalPostingEvent(
   row: ManualJournalRow,
   lines: readonly ManualJournalLineRow[],
 ): PostingEventV2 {
-  void row;
-  void lines;
-  throw new Error('not implemented');
+  const ordered = [...lines].sort((a, b) => a.lineNo - b.lineNo);
+  const first = ordered[0];
+  if (first === undefined) throw new Error('A manual journal needs at least one line to post');
+
+  const customer = ordered.find((line) => line.customerPartyId !== null);
+  const vendor = ordered.find((line) => line.vendorPartyId !== null);
+  const party = customer?.customerPartyId
+    ? { kind: 'customer' as const, id: customer.customerPartyId }
+    : vendor?.vendorPartyId
+      ? { kind: 'vendor' as const, id: vendor.vendorPartyId }
+      : undefined;
+
+  const components = ordered.map((line) => {
+    const dims = {
+      ...(line.projectId === null ? {} : { projectId: line.projectId }),
+      ...(line.costCenterId === null ? {} : { costCenterId: line.costCenterId }),
+      ...(line.departmentId === null ? {} : { departmentId: line.departmentId }),
+    };
+    return {
+      key: line.side === 'debit' ? 'debit_line' : 'credit_line',
+      amount: line.amount,
+      amountNpr: line.amountNpr,
+      link: { ownerType: 'gl_account', ownerId: line.glAccountId },
+      ...(Object.keys(dims).length === 0 ? {} : { dims }),
+      ...(line.memo === null ? {} : { memo: line.memo }),
+    };
+  });
+
+  return {
+    eventType: 'finance.manual_journal.posted',
+    sourceType: 'manual_journal',
+    sourceId: row.id,
+    accountingDate: row.accountingDate,
+    documentDate: row.accountingDate,
+    ...(row.number === null ? {} : { documentNumber: row.number }),
+    currency: first.currency as PostingEventV2['currency'],
+    fxRate: first.currency === 'NPR' ? '1' : first.fxRate,
+    fxSource: first.currency === 'NPR' ? null : 'manual_journal',
+    fxDate: first.currency === 'NPR' ? null : row.accountingDate,
+    ...(party === undefined ? {} : { party }),
+    components,
+  };
 }
 
 export function manualJournalSnapshot(
@@ -116,10 +162,28 @@ export function manualJournalSnapshot(
     partyName: string | null;
   })[],
 ): Record<string, unknown> {
-  void row;
-  void number;
-  void lines;
-  throw new Error('not implemented');
+  const ordered = [...lines].sort((a, b) => a.lineNo - b.lineNo);
+  const { debitNpr } = sidesTotal(ordered);
+  return {
+    number,
+    kind: row.kind,
+    accountingDate: row.accountingDate,
+    memo: row.memo,
+    totalNpr: debitNpr,
+    reversesManualJournalId: row.reversesManualJournalId,
+    lines: ordered.map((line) => ({
+      lineNo: line.lineNo,
+      accountCode: line.accountCode,
+      accountName: line.accountName,
+      side: line.side,
+      currency: line.currency,
+      amount: line.amount,
+      fxRate: line.fxRate,
+      amountNpr: line.amountNpr,
+      partyName: line.partyName,
+      memo: line.memo,
+    })),
+  };
 }
 
 export function manualJournalDto(
@@ -130,9 +194,29 @@ export function manualJournalDto(
     reversedByManualJournalId: string | null;
   },
 ): ManualJournalDto {
-  void row;
-  void extras;
-  throw new Error('not implemented');
+  return {
+    id: row.id,
+    number: row.number,
+    seq: row.seq,
+    fiscalYear: row.fiscalYear,
+    kind: row.kind,
+    accountingDate: row.accountingDate,
+    memo: row.memo,
+    status: row.status,
+    reversesManualJournalId: row.reversesManualJournalId,
+    autoReverseOn: row.autoReverseOn,
+    approvalRequestId: row.approvalRequestId,
+    preparedBy: row.preparedBy,
+    totalNpr: row.totalNpr,
+    submittedAt: row.submittedAt?.toISOString() ?? null,
+    postedAt: row.postedAt?.toISOString() ?? null,
+    version: row.version,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+    preparedByName: extras.preparedByName,
+    journalId: extras.journalId,
+    reversedByManualJournalId: extras.reversedByManualJournalId,
+  };
 }
 
 export function manualJournalLineDto(
@@ -142,7 +226,27 @@ export function manualJournalLineDto(
     partyName: string | null;
   },
 ): ManualJournalLineDto {
-  void row;
-  void extras;
-  throw new Error('not implemented');
+  return {
+    id: row.id,
+    manualJournalId: row.manualJournalId,
+    lineNo: row.lineNo,
+    glAccountId: row.glAccountId,
+    side: row.side,
+    currency: row.currency as ManualJournalLineDto['currency'],
+    amount: row.amount,
+    fxRate: row.fxRate,
+    amountNpr: row.amountNpr,
+    customerPartyId: row.customerPartyId,
+    customerPartyKind: row.customerPartyKind,
+    vendorPartyId: row.vendorPartyId,
+    vendorPartyKind: row.vendorPartyKind,
+    projectId: row.projectId,
+    costCenterId: row.costCenterId,
+    departmentId: row.departmentId,
+    memo: row.memo,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+    account: extras.account,
+    partyName: extras.partyName,
+  };
 }
