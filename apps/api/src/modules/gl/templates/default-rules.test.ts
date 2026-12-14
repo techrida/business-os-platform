@@ -94,7 +94,10 @@ describe('the default posting rules', () => {
     }
     for (const [key, numbers] of lineNos) {
       const expected = numbers.map((_, index) => index + 1);
-      expect([...numbers].sort((a, b) => a - b), key).toEqual(expected);
+      expect(
+        [...numbers].sort((a, b) => a - b),
+        key,
+      ).toEqual(expected);
     }
   });
 

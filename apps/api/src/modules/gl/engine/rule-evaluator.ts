@@ -244,7 +244,9 @@ export function foldEquivalentLines<T extends FoldableLine>(
       amountNpr: moneyToString(parseMoney(prior.amountNpr).plus(parseMoney(line.amountNpr))),
     };
   }
-  if (grouped.some((line) => parseMoney(line.amount).gt(0) && parseMoney(line.amountNpr).isZero())) {
+  if (
+    grouped.some((line) => parseMoney(line.amount).gt(0) && parseMoney(line.amountNpr).isZero())
+  ) {
     return {
       ok: false,
       code: 'POSTING_REFUSED_BY_DATABASE',
@@ -262,7 +264,8 @@ export function foldEquivalentLines<T extends FoldableLine>(
 /** A loader attaches this when consumption cannot be proved. It is not part of the public event schema. */
 export function sourceFailureOf(event: object): EngineFailure | undefined {
   const failure = (event as { sourceFailure?: EngineFailure }).sourceFailure;
-  if (failure === undefined || failure.ok !== false || typeof failure.code !== 'string') return undefined;
+  if (failure === undefined || failure.ok !== false || typeof failure.code !== 'string')
+    return undefined;
   return failure;
 }
 

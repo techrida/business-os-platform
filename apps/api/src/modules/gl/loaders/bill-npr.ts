@@ -59,7 +59,11 @@ export function billComponentAmounts(input: {
 
   const rate = new Dec(input.fxRate);
   const tdsTotalNpr = toNpr(new Dec(input.tdsTotal), input.currency, input.fxRate);
-  const tdsNprs = allocateNprBuckets(rows.map((row) => row.tds), rate, tdsTotalNpr);
+  const tdsNprs = allocateNprBuckets(
+    rows.map((row) => row.tds),
+    rate,
+    tdsTotalNpr,
+  );
 
   const grossNpr = new Dec(input.payableTotalNpr).plus(tdsTotalNpr);
   const grossNprs = allocateNprBuckets(

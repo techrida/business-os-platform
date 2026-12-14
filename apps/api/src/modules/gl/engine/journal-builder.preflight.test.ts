@@ -40,7 +40,10 @@ describe('source failure precedes reversal and empty events', () => {
     );
     const result = await new JournalBuilder().build(
       tx as never,
-      { tenantId: '00000000-0000-4000-8000-000000000001', organizationId: '00000000-0000-4000-8000-000000000002' },
+      {
+        tenantId: '00000000-0000-4000-8000-000000000001',
+        organizationId: '00000000-0000-4000-8000-000000000002',
+      },
       { state: 'trial', generation: 1, booksStartDate: null, toleranceNpr: '0.05' },
       null,
       event,

@@ -555,10 +555,7 @@ describe('the worker posts by job and by sweep', () => {
     const parent = await recordV2(e);
     expect(await poster.postOne(e.scope, parent)).toBe('posted');
     const [parentJournal] = await seedTx(e, (tx) =>
-      tx
-        .select({ id: journals.id })
-        .from(journals)
-        .where(eq(journals.postingEventId, parent)),
+      tx.select({ id: journals.id }).from(journals).where(eq(journals.postingEventId, parent)),
     );
     const accounts = await seedTx(e, (tx) =>
       tx
