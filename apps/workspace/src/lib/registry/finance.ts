@@ -290,7 +290,7 @@ export const FINANCE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'layers',
     description: 'Which accounts each kind of document posts to.',
     permission: ['gl.rules.write', 'gl.account.read'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'report-layouts',
