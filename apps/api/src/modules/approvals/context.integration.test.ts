@@ -104,7 +104,7 @@ describe('readableDocuments (X-C02)', () => {
       organizationId: scope.organizationId,
       ownerUserId: viewerId,
     }));
-    const owner = { ownerType: 'xc02_owner', resource, readPermission: undefined };
+    const owner = { ownerType: 'xc02_owner', resource };
 
     statements.length = 0;
     const out = await readableDocuments(
