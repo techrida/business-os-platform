@@ -108,12 +108,20 @@ export const stockReorderAlerts = appSchema.table(
     foreignKey({
       name: 'stock_reorder_alerts_rule_fk',
       columns: [t.tenantId, t.organizationId, t.ruleId],
-      foreignColumns: [stockReorderRules.tenantId, stockReorderRules.organizationId, stockReorderRules.id],
+      foreignColumns: [
+        stockReorderRules.tenantId,
+        stockReorderRules.organizationId,
+        stockReorderRules.id,
+      ],
     }),
     foreignKey({
       name: 'stock_reorder_alerts_purchase_request_fk',
       columns: [t.tenantId, t.organizationId, t.purchaseRequestId],
-      foreignColumns: [purchaseRequests.tenantId, purchaseRequests.organizationId, purchaseRequests.id],
+      foreignColumns: [
+        purchaseRequests.tenantId,
+        purchaseRequests.organizationId,
+        purchaseRequests.id,
+      ],
     }),
     check(
       'stock_reorder_alerts_resolved_check',

@@ -1,3 +1,5 @@
+import { Dec } from '@bos/money-rules';
+
 export const REORDER_QUEUE = 'inventory.reorder';
 export const REORDER_SWEEP_JOB = 'inventory.reorder.sweep';
 export const REORDER_JOB_PREFIX = 'inventory-reorder';
@@ -14,17 +16,20 @@ export function decideAlert(input: {
   minQuantity: string;
   hasOpenAlert: boolean;
 }): AlertDecision {
-  void input;
-  throw new Error('not implemented');
+  if (!input.active) return input.hasOpenAlert ? 'resolve_rule_off' : 'none';
+
+  const low = new Dec(input.available).lte(input.minQuantity);
+  if (low && !input.hasOpenAlert) return 'open';
+  if (!low && input.hasOpenAlert) return 'resolve_restocked';
+  return 'none';
 }
 
 /** "5.0000" -> "5", "2.5000" -> "2.5" (for notices). */
 export function quantityText(value: string): string {
-  void value;
-  throw new Error('not implemented');
+  const formatted = new Dec(value).toDecimalPlaces(4).toString();
+  return formatted === '-0' ? '0' : formatted;
 }
 
 export function reorderNoticeKey(alertId: string): string {
-  void alertId;
-  throw new Error('not implemented');
+  return `reorder_alert:${alertId}:opened`;
 }

@@ -18,9 +18,7 @@ describe('reorder contracts', () => {
     expect(PutReorderRuleBodySchema.safeParse({ ...rule, reorderQuantity: '0' }).success).toBe(
       false,
     );
-    expect(PutReorderRuleBodySchema.safeParse({ ...rule, minQuantity: '-1' }).success).toBe(
-      false,
-    );
+    expect(PutReorderRuleBodySchema.safeParse({ ...rule, minQuantity: '-1' }).success).toBe(false);
     expect(PutReorderRuleBodySchema.safeParse({ ...rule, extra: true }).success).toBe(false);
 
     expect(ListReorderAlertsQuerySchema.parse({})).toMatchObject({ limit: 25, offset: 0 });
