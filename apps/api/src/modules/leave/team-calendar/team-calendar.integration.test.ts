@@ -25,7 +25,6 @@ import { WorkCalendarService } from '../../work-calendar/work-calendar.service';
 import { LeaveConflictsService } from './leave-conflicts';
 import { LeaveTeamCalendarService } from './team-calendar.service';
 import {
-  HR,
   createLeaveWorld,
   insertEmployee,
   seedDefaultTypes,
@@ -184,7 +183,7 @@ async function seedReportingLine(): Promise<void> {
 beforeAll(async () => {
   world = await openWorld();
   projectFixture = await createProjectsFixture(
-    { db: world.db as never, ownerPool: world.seedPool },
+    { db: world.db, ownerPool: world.seedPool },
     { ...world.scopeA1, idpOrgId: world.idpOrgId },
   );
   await seedDefaultTypes(world, world.scopeA1);
@@ -192,11 +191,11 @@ beforeAll(async () => {
   sickTypeId = await typeIdOf(world, world.scopeA1, 'sick');
   await seedReportingLine();
   service = new LeaveTeamCalendarService(
-    world.db as never,
-    world.caller as never,
+    world.db,
+    world.caller,
     world.employeesSvc,
     new ReportingLineService(),
-    new WorkCalendarService(world.db as never, world.caller as never),
+    new WorkCalendarService(world.db, world.caller),
     new LeaveConflictsService(),
     fixedClock,
   );
