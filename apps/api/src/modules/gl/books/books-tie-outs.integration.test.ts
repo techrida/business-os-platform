@@ -220,4 +220,26 @@ describe('Books tie-outs', () => {
   });
 
 
+  it('T10a a paid bill with an open amount is wrong', async () => {
+    const w = await h.newWorld();
+    await h.seedBooks(w);
+    const bill = await h.approveBill(w, {
+      invoiceDate: '2026-08-20',
+      lines: [{ net: '100.00', vat: '0.00' }],
+    });
+    await h.ownerPool.query("UPDATE app.vendor_bills SET status = 'paid' WHERE id = $1", [bill.billId]);
+
+    expect(await check('T10', w)).toMatchObject({ left: '1.00', right: '0.00' });
+  });
+
+  it('T10b statuses that match give zero', async () => {
+    const w = await h.newWorld();
+    await h.seedBooks(w);
+    await h.approveBill(w, {
+      invoiceDate: '2026-08-20',
+      lines: [{ net: '100.00', vat: '0.00' }],
+    });
+
+    expect(await check('T10', w)).toMatchObject({ left: '0.00', right: '0.00' });
+  });
 });
