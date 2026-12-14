@@ -216,3 +216,56 @@ describe('validateLines refuses each broken line with its code and message', () 
     if (message !== undefined) expect((caught as AdjustmentLineError).message).toBe(message);
   });
 });
+
+describe('postingKeysOf maps every reason and case', () => {
+  it.each<{
+    reasonCode: StockAdjustmentReasonCode;
+    quantityDelta: string;
+    openingCase: StockAdjustmentLineBody['openingCase'] | null;
+    expected: string[];
+  }>([
+    { reasonCode: 'found', quantityDelta: '1', openingCase: null, expected: ['gain'] },
+    { reasonCode: 'count_variance', quantityDelta: '2', openingCase: null, expected: ['gain'] },
+    { reasonCode: 'count_variance', quantityDelta: '-2', openingCase: null, expected: ['loss'] },
+    { reasonCode: 'correction', quantityDelta: '1', openingCase: null, expected: ['gain'] },
+    { reasonCode: 'correction', quantityDelta: '-1', openingCase: null, expected: ['loss'] },
+    { reasonCode: 'damage', quantityDelta: '-1', openingCase: null, expected: ['loss'] },
+    { reasonCode: 'loss', quantityDelta: '-1', openingCase: null, expected: ['loss'] },
+    { reasonCode: 'scrap', quantityDelta: '-1', openingCase: null, expected: ['loss'] },
+    { reasonCode: 'landed_cost', quantityDelta: '0', openingCase: null, expected: ['landed_cost'] },
+    {
+      reasonCode: 'opening_balance',
+      quantityDelta: '1',
+      openingCase: null,
+      expected: ['opening_balance'],
+    },
+    {
+      reasonCode: 'opening_balance',
+      quantityDelta: '1',
+      openingCase: 'billed_before_books',
+      expected: ['opening_balance'],
+    },
+    {
+      reasonCode: 'opening_balance',
+      quantityDelta: '1',
+      openingCase: 'billed_expensed',
+      expected: ['opening_from_expense', 'opening_expense_credit'],
+    },
+    {
+      reasonCode: 'opening_balance',
+      quantityDelta: '1',
+      openingCase: 'unbilled',
+      expected: ['opening_unbilled'],
+    },
+    {
+      reasonCode: 'opening_balance',
+      quantityDelta: '0',
+      openingCase: 'unbilled_used',
+      expected: ['opening_unbilled_used'],
+    },
+  ])('$reasonCode ($quantityDelta, $openingCase)', ({ reasonCode, quantityDelta, openingCase, expected }) => {
+    expect(postingKeysOf(reasonCode, { quantityDelta, openingCase: openingCase ?? null })).toEqual(
+      expected,
+    );
+  });
+});
