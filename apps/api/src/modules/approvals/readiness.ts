@@ -1,6 +1,6 @@
 import type { WorkflowReadinessItem, WorkflowSpec } from '@bos/contracts';
 
-import { type ApproverDirectory } from './router';
+import { route, type ApproverDirectory } from './router';
 
 /** The sentences the readiness check answers with. Exact text; the page shows them as they are. */
 export const READINESS_REASONS = {
@@ -18,5 +18,33 @@ export const READINESS_REASONS = {
  * requester yet). One entry per step id at most.
  */
 export function readinessOf(spec: WorkflowSpec, dir: ApproverDirectory): WorkflowReadinessItem[] {
-  throw new Error('not implemented');
+  const sets = [
+    ...(spec.steps.length === 0 ? [] : [spec.steps]),
+    ...spec.rules.map((rule) => [...spec.steps, rule.add]).filter((steps) => steps.length > 0),
+  ];
+  const found = new Map<string, string>();
+
+  for (const steps of sets) {
+    const plan = route({ ...spec, steps, rules: [] }, {}, dir, []);
+    for (const step of plan.steps) {
+      const stepSpec = steps[step.seq - 1]!;
+      if (found.has(stepSpec.id)) continue;
+
+      let reason: string | undefined;
+      if (step.eligibleUserIds.length === 0) {
+        reason =
+          stepSpec.kind === 'department_head' || stepSpec.kind === 'fact_user'
+            ? READINESS_REASONS.noFallback
+            : READINESS_REASONS.noApprover;
+      } else if (step.blocked) {
+        reason = READINESS_REASONS.notDistinct;
+      } else if (step.eligibleUserIds.length === 1) {
+        reason = READINESS_REASONS.oneApprover;
+      }
+
+      if (reason !== undefined) found.set(stepSpec.id, reason);
+    }
+  }
+
+  return [...found].map(([stepId, reason]) => ({ documentType: spec.documentType, stepId, reason }));
 }
