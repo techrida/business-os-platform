@@ -141,4 +141,13 @@ describe('readinessOf', () => {
       { documentType: 'test_doc', stepId: 'grp', reason: READINESS_REASONS.noApprover },
     ]);
   });
+
+  it('three people, distinct approvers, nothing stops', () => {
+    expect(
+      readinessOf(
+        spec([role('fin', 'finance'), role('mgmt', 'management'), role('fdr', 'founder')], [], true),
+        dir({ finance: [A], management: [B], founder: [F] }),
+      ),
+    ).toEqual([]);
+  });
 });
