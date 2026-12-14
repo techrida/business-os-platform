@@ -46,5 +46,9 @@ export function readinessOf(spec: WorkflowSpec, dir: ApproverDirectory): Workflo
     }
   }
 
-  return [...found].map(([stepId, reason]) => ({ documentType: spec.documentType, stepId, reason }));
+  return [...found].map(([stepId, reason]) => ({
+    documentType: spec.documentType,
+    stepId,
+    reason,
+  }));
 }

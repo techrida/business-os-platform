@@ -1,4 +1,10 @@
-import { WorkflowSpecSchema, type RoleKey, type StepSpec, type WorkflowRule, type WorkflowSpec } from '@bos/contracts';
+import {
+  WorkflowSpecSchema,
+  type RoleKey,
+  type StepSpec,
+  type WorkflowRule,
+  type WorkflowSpec,
+} from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { buildDirectory, type DirectoryData } from './router';
@@ -41,8 +47,10 @@ function role(id: string, roleKey: RoleKey): StepSpec {
 describe('readinessOf', () => {
   it('two-person company: each step has one approver', () => {
     expect(
-      readinessOf(spec([role('fin', 'finance'), role('fdr', 'founder')], [], true),
-        dir({ founder: [F], finance: [A] })),
+      readinessOf(
+        spec([role('fin', 'finance'), role('fdr', 'founder')], [], true),
+        dir({ founder: [F], finance: [A] }),
+      ),
     ).toEqual([
       { documentType: 'test_doc', stepId: 'fin', reason: READINESS_REASONS.oneApprover },
       { documentType: 'test_doc', stepId: 'fdr', reason: READINESS_REASONS.oneApprover },
@@ -62,9 +70,12 @@ describe('readinessOf', () => {
   });
 
   it('a role nobody holds', () => {
-    expect(readinessOf(spec([role('fin', 'finance'), role('mgmt', 'management')]), dir({ finance: [A, B] }))).toEqual([
-      { documentType: 'test_doc', stepId: 'mgmt', reason: READINESS_REASONS.noApprover },
-    ]);
+    expect(
+      readinessOf(
+        spec([role('fin', 'finance'), role('mgmt', 'management')]),
+        dir({ finance: [A, B] }),
+      ),
+    ).toEqual([{ documentType: 'test_doc', stepId: 'mgmt', reason: READINESS_REASONS.noApprover }]);
   });
 
   it('an active delegate covers an approver who is away', () => {
@@ -78,9 +89,9 @@ describe('readinessOf', () => {
       revokedAt: null,
     };
 
-    expect(readinessOf(workflow, dir({ founder: [F], finance: [A] }, { delegations: [delegation] }))).toEqual([
-      { documentType: 'test_doc', stepId: 'fdr', reason: READINESS_REASONS.oneApprover },
-    ]);
+    expect(
+      readinessOf(workflow, dir({ founder: [F], finance: [A] }, { delegations: [delegation] })),
+    ).toEqual([{ documentType: 'test_doc', stepId: 'fdr', reason: READINESS_REASONS.oneApprover }]);
     expect(
       readinessOf(
         workflow,
@@ -126,7 +137,13 @@ describe('readinessOf', () => {
   it('department-head and named-person steps fall back, and nobody holds the fallback', () => {
     const workflow = spec([
       { id: 'head', kind: 'department_head', fallbackRoles: ['management'], reason: 'r' },
-      { id: 'named', kind: 'fact_user', fact: 'ownerUserId', fallbackRoles: ['management'], reason: 'r' },
+      {
+        id: 'named',
+        kind: 'fact_user',
+        fact: 'ownerUserId',
+        fallbackRoles: ['management'],
+        reason: 'r',
+      },
     ]);
 
     expect(readinessOf(workflow, dir({ finance: [A, B] }))).toEqual([
@@ -137,15 +154,19 @@ describe('readinessOf', () => {
   });
 
   it('a group that does not exist', () => {
-    expect(readinessOf(spec([{ id: 'grp', kind: 'group', group: 'missing', reason: 'r' }]), dir({}))).toEqual([
-      { documentType: 'test_doc', stepId: 'grp', reason: READINESS_REASONS.noApprover },
-    ]);
+    expect(
+      readinessOf(spec([{ id: 'grp', kind: 'group', group: 'missing', reason: 'r' }]), dir({})),
+    ).toEqual([{ documentType: 'test_doc', stepId: 'grp', reason: READINESS_REASONS.noApprover }]);
   });
 
   it('three distinct people each receive the single-approver notice', () => {
     expect(
       readinessOf(
-        spec([role('fin', 'finance'), role('mgmt', 'management'), role('fdr', 'founder')], [], true),
+        spec(
+          [role('fin', 'finance'), role('mgmt', 'management'), role('fdr', 'founder')],
+          [],
+          true,
+        ),
         dir({ finance: [A], management: [B], founder: [F] }),
       ),
     ).toEqual([

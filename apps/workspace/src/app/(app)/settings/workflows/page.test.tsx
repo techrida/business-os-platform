@@ -103,7 +103,8 @@ beforeEach(() => {
   const respond = (caller: Session, path: string, init?: RequestInit): Response => {
     expect(caller).toBe(session);
     const url = new URL(path, 'http://api.test');
-    if (url.pathname === '/v1/admin/workflows/readiness') return Response.json({ blocked: readinessAnswer });
+    if (url.pathname === '/v1/admin/workflows/readiness')
+      return Response.json({ blocked: readinessAnswer });
     if (url.pathname === '/v1/admin/workflows') return Response.json(workflowsAnswer);
     if (url.pathname === '/v1/admin/users') return Response.json({}, { status: 403 });
     if (url.pathname === '/v1/admin/workflows/facts') return Response.json({ facts: {} });

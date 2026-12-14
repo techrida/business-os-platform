@@ -38,13 +38,7 @@ import {
   type SoleEligibleDeps,
 } from '../../platform/authz/sole-eligible';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
-import {
-  READ_ONLY,
-  withTx,
-  type Actor,
-  type TxOptions,
-  type TxScope,
-} from '../../platform/db/tx';
+import { READ_ONLY, withTx, type Actor, type TxOptions, type TxScope } from '../../platform/db/tx';
 import { departmentNames, roleLine } from '../../platform/users/person-role';
 import { selectableUser } from '../../platform/users/selectable';
 import { SettingsService } from '../../platform/settings/settings.service';

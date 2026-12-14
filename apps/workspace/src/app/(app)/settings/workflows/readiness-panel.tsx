@@ -35,20 +35,25 @@ function line(
   const name = workflow?.name ?? workflowTypeLabel(item.documentType);
   const step = workflow === undefined ? undefined : stepOf(workflow, item.stepId);
   const target =
-    step === undefined
-      ? 'a step'
-      : describeStepTarget(step, { ...people }, { ...groups });
+    step === undefined ? 'a step' : describeStepTarget(step, { ...people }, { ...groups });
   return { name, target };
 }
 
-export function ReadinessPanel({ items, workflows, people, groups }: ReadinessPanelProps): ReactElement {
+export function ReadinessPanel({
+  items,
+  workflows,
+  people,
+  groups,
+}: ReadinessPanelProps): ReactElement {
   return (
     <section className={styles.readiness} aria-labelledby="wf-readiness">
       <h3 id="wf-readiness" className={styles.specHeading}>
         Who can approve today
       </h3>
       {items === null ? (
-        <Alert tone="error">Could not check who can approve today. Reload the page to try again.</Alert>
+        <Alert tone="error">
+          Could not check who can approve today. Reload the page to try again.
+        </Alert>
       ) : items.length === 0 ? (
         <p className={styles.hint}>Every workflow in use has someone to approve each step today.</p>
       ) : (
@@ -64,8 +69,8 @@ export function ReadinessPanel({ items, workflows, people, groups }: ReadinessPa
             })}
           </ul>
           <p>
-            To fix a step, give the role or group another person, add a delegate under Delegations, or give the step
-            fallback roles in a new draft.
+            To fix a step, give the role or group another person, add a delegate under Delegations,
+            or give the step fallback roles in a new draft.
           </p>
         </Alert>
       )}

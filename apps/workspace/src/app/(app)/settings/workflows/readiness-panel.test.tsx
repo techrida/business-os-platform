@@ -42,7 +42,8 @@ describe('ReadinessPanel', () => {
           {
             documentType: wf.documentType,
             stepId: 'fin',
-            reason: 'Only one person can approve this step today, so a request they raise themselves stops here.',
+            reason:
+              'Only one person can approve this step today, so a request they raise themselves stops here.',
           },
           {
             documentType: 'unknown_type',
