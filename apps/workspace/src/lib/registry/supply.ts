@@ -188,5 +188,13 @@ export const SUPPLY_QUICK_ACTIONS: readonly QuickActionEntry[] = [
     permission: 'inventory.delivery.prepare',
     order: 320,
   },
+  {
+    key: 'supply.receive-goods',
+    label: 'Receive goods',
+    href: '/procurement/receipts',
+    icon: 'receipt',
+    permission: 'procurement.receipt.confirm',
+    order: 310,
+  },
 ];
 export const SUPPLY_INBOX_TYPES: readonly InboxTypeEntry[] = [];
