@@ -29,7 +29,6 @@
     "apps/api/src/modules/portal-vendor/portal-vendor-rfq.store.ts": 3,
     "apps/api/src/modules/portal-vendor/portal-vendor.store.ts": 8,
     "apps/api/src/modules/portal/portal.store.ts": 11,
-    "apps/api/src/modules/procurement/receipts/receipts.service.ts": 4,
     "apps/api/src/modules/procurement/requests/cost-centers.service.ts": 1,
     "apps/api/src/modules/procurement/requests/departments.service.ts": 1,
     "apps/api/src/modules/procurement/requests/purchase-requests.service.ts": 6,

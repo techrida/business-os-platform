@@ -45,6 +45,36 @@ function codeOf(err: unknown): string | undefined {
 }
 
 export function receiptFailure(err: unknown, op: ReceiptOp, kind?: ReceiptKind): ProcFailure {
+  const body = err instanceof ApiError ? ErrorBodySchema.safeParse(err.body) : null;
+  const e = body?.success ? body.data.error : undefined;
+  if (e?.code === 'PERIOD_CLOSED') {
+    return {
+      message: `${String(e.details?.['periodName'] ?? 'That period')} is closed in the books, so stock dated ${String(e.details?.['accountingDate'] ?? 'then')} cannot be posted. Ask Finance about the period.`,
+      reload: false,
+      definite: true,
+      status: 409,
+    };
+  }
+  if (e?.code === 'stock_already_moved') {
+    return {
+      message:
+        'Some of this stock has moved since it was received, so this receipt cannot be reversed. Use a return to the vendor instead.',
+      reload: false,
+      definite: true,
+      status: 409,
+    };
+  }
+  if (e?.code === 'serial_duplicate' && /^Serial .+ is already in stock\./.test(e.message)) {
+    return { message: e.message, reload: false, definite: true, status: 422 };
+  }
+  if (
+    e?.code === 'invalid_transition' &&
+    op === 'confirm' &&
+    e.message.startsWith('This draft was saved before stock locations existed')
+  ) {
+    return { message: e.message, reload: false, definite: true, status: 409 };
+  }
+
   const f = failureWith(err, {
     notFound:
       op === 'create'
@@ -74,6 +104,8 @@ export function receiptFailure(err: unknown, op: ReceiptOp, kind?: ReceiptKind):
           return 'A line that does not track serial numbers cannot take any. Remove them and try again.';
         case 'serial_duplicate':
           return 'A serial number is there twice, or is already on another receipt. Check the numbers and try again.';
+        case 'batch_required':
+          return 'Each batch-tracked line needs batches that add up to the quantity received. Check the batch rows.';
         default:
           return undefined;
       }
