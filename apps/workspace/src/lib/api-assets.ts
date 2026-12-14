@@ -55,7 +55,7 @@ export function retireAssetClass(
     jsonInit('POST', body, key),
   );
 }
-export type AssetListParams = Partial<Omit<AssetListQuery, 'export'>>;
+export type AssetListParams = Partial<AssetListQuery>;
 export function listAssets(
   session: Session,
   query: AssetListParams,
@@ -67,7 +67,11 @@ export function listAssets(
   );
 }
 export function exportAssets(session: Session, query: AssetListParams): Promise<FixedAssetDto[]> {
-  return call(session, listQuery(assets, { ...query, export: '1' }), z.array(FixedAssetDtoSchema));
+  return call(session, `${assets}/export`, z.array(FixedAssetDtoSchema), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(query),
+  });
 }
 export function searchAssetSources(
   session: Session,

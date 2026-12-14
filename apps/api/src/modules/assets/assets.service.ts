@@ -102,92 +102,105 @@ export class AssetsService {
   ) {}
   async list(query: AssetListQuery): Promise<{ items: FixedAssetDto[]; total: number }> {
     const { scope, actor } = this.caller.current();
-    const result = await withTx(
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      (tx) => this.listInside(tx, scope, query, query.limit ?? 25, query.offset ?? 0),
+      READ_ONLY,
+    );
+  }
+  async export(query: AssetListQuery): Promise<FixedAssetDto[]> {
+    const { scope, actor } = this.caller.current();
+    return withTx(
       this.db,
       scope,
       actor,
       async (tx) => {
-        const t = fixedAssets;
-        const clauses = [
-          eq(t.tenantId, scope.tenantId),
-          eq(t.organizationId, scope.organizationId),
-        ];
-        if (query.status) clauses.push(eq(t.status, query.status));
-        if (query.assetClassId) clauses.push(eq(t.assetClassId, query.assetClassId));
-        if (query.q && query.q.length >= 2) {
-          const p = `%${escapeLike(query.q)}%`;
-          clauses.push(
-            sql`(${t.number} ILIKE ${p} OR ${t.name} ILIKE ${p} OR ${t.serialNo} ILIKE ${p})`,
-          );
-        }
-        if (query.holderKind || query.holderId) {
-          const kind = query.holderKind;
-          const holder = query.holderId;
-          clauses.push(
-            sql`EXISTS (SELECT 1 FROM app.asset_assignments aa WHERE aa.tenant_id=${scope.tenantId} AND aa.organization_id=${scope.organizationId} AND aa.asset_id=${t.id} AND aa.to_date IS NULL ${kind ? sql`AND aa.holder_kind=${kind}` : sql``} ${holder ? sql`AND aa.holder_id=${holder}` : sql``})`,
-          );
-        }
-        const rows = await tx
-          .select({
-            asset: t,
-            assetClassName: assetClasses.name,
-            assetClassIsExample: assetClasses.isExample,
-          })
-          .from(t)
-          .innerJoin(
-            assetClasses,
-            and(
-              eq(t.tenantId, assetClasses.tenantId),
-              eq(t.organizationId, assetClasses.organizationId),
-              eq(t.assetClassId, assetClasses.id),
-            ),
-          )
-          .where(and(...clauses))
-          .orderBy(desc(t.createdAt), desc(t.id))
-          .limit(query.export === '1' ? 10000 : (query.limit ?? 25))
-          .offset(query.export === '1' ? 0 : (query.offset ?? 0));
-        const [{ total } = { total: 0 }] = await tx
-          .select({ total: sql<number>`count(*)::int` })
-          .from(t)
-          .where(and(...clauses));
-        const assetIds = rows.map((x) => x.asset.id);
-        const opens = assetIds.length
-          ? await tx
-              .select()
-              .from(assetAssignments)
-              .where(
-                and(
-                  eq(assetAssignments.tenantId, scope.tenantId),
-                  eq(assetAssignments.organizationId, scope.organizationId),
-                  inArray(assetAssignments.assetId, assetIds),
-                  sql`${assetAssignments.toDate} IS NULL`,
-                ),
-              )
-          : [];
-        const names = await this.holderNames(tx, scope, opens);
-        const items = rows.map(({ asset: r, assetClassName, assetClassIsExample }) => {
-          const open = opens.find((x) => x.assetId === r.id);
-          return this.toDto(
-            r,
-            assetClassName,
-            assetClassIsExample,
-            open ? (names.get(open.id) ?? 'Unknown') : null,
-          );
-        });
-        return { items, total };
-      },
-      query.export === '1' ? { statementTimeoutMs: 30000 } : READ_ONLY,
-    );
-    if (query.export === '1')
-      await withTx(this.db, scope, actor, (tx) =>
-        this.audit.record(tx, {
+        const result = await this.listInside(tx, scope, query, 10000, 0);
+        await this.audit.record(tx, {
           action: 'asset.register.exported',
           entityType: 'fixed_assets',
           entityId: scope.organizationId,
           meta: { rows: String(result.items.length) },
-        }),
+        });
+        return result.items;
+      },
+      { statementTimeoutMs: 30000 },
+    );
+  }
+  private async listInside(
+    tx: DbTransaction,
+    scope: TxScope,
+    query: AssetListQuery,
+    limit: number,
+    offset: number,
+  ): Promise<{ items: FixedAssetDto[]; total: number }> {
+    const t = fixedAssets;
+    const clauses = [eq(t.tenantId, scope.tenantId), eq(t.organizationId, scope.organizationId)];
+    if (query.status) clauses.push(eq(t.status, query.status));
+    if (query.assetClassId) clauses.push(eq(t.assetClassId, query.assetClassId));
+    if (query.q && query.q.length >= 2) {
+      const p = `%${escapeLike(query.q)}%`;
+      clauses.push(
+        sql`(${t.number} ILIKE ${p} OR ${t.name} ILIKE ${p} OR ${t.serialNo} ILIKE ${p})`,
       );
-    return result;
+    }
+    if (query.holderKind || query.holderId) {
+      const kind = query.holderKind;
+      const holder = query.holderId;
+      clauses.push(
+        sql`EXISTS (SELECT 1 FROM app.asset_assignments aa WHERE aa.tenant_id=${scope.tenantId} AND aa.organization_id=${scope.organizationId} AND aa.asset_id=${t.id} AND aa.to_date IS NULL ${kind ? sql`AND aa.holder_kind=${kind}` : sql``} ${holder ? sql`AND aa.holder_id=${holder}` : sql``})`,
+      );
+    }
+    const rows = await tx
+      .select({
+        asset: t,
+        assetClassName: assetClasses.name,
+        assetClassIsExample: assetClasses.isExample,
+      })
+      .from(t)
+      .innerJoin(
+        assetClasses,
+        and(
+          eq(t.tenantId, assetClasses.tenantId),
+          eq(t.organizationId, assetClasses.organizationId),
+          eq(t.assetClassId, assetClasses.id),
+        ),
+      )
+      .where(and(...clauses))
+      .orderBy(desc(t.createdAt), desc(t.id))
+      .limit(limit)
+      .offset(offset);
+    const [{ total } = { total: 0 }] = await tx
+      .select({ total: sql<number>`count(*)::int` })
+      .from(t)
+      .where(and(...clauses));
+    const assetIds = rows.map((x) => x.asset.id);
+    const opens = assetIds.length
+      ? await tx
+          .select()
+          .from(assetAssignments)
+          .where(
+            and(
+              eq(assetAssignments.tenantId, scope.tenantId),
+              eq(assetAssignments.organizationId, scope.organizationId),
+              inArray(assetAssignments.assetId, assetIds),
+              sql`${assetAssignments.toDate} IS NULL`,
+            ),
+          )
+      : [];
+    const names = await this.holderNames(tx, scope, opens);
+    const items = rows.map(({ asset: r, assetClassName, assetClassIsExample }) => {
+      const open = opens.find((x) => x.assetId === r.id);
+      return this.toDto(
+        r,
+        assetClassName,
+        assetClassIsExample,
+        open ? (names.get(open.id) ?? 'Unknown') : null,
+      );
+    });
+    return { items, total };
   }
   async searchSources(query: AssetSourceSearchQuery) {
     const { scope, actor } = this.caller.current();

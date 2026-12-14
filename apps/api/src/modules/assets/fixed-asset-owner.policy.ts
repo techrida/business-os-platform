@@ -3,7 +3,7 @@ import { fixedAssets } from '@bos/db';
 import { and, eq } from 'drizzle-orm';
 import type { ResourceRef } from '../../platform/authz/can';
 import { type Db, type DbTransaction } from '../../platform/db/db.module';
-import { withTx, systemActor, type TxScope } from '../../platform/db/tx';
+import { withTx, systemActor, READ_ONLY, type TxScope } from '../../platform/db/tx';
 import type { DocumentOwnerPolicy } from '../../platform/documents/documents.ports';
 export interface FixedAssetHead {
   status: FixedAssetStatus;
@@ -36,9 +36,7 @@ export function drizzleFixedAssetHeadLoader(db: Db): FixedAssetHeadLoader {
         .for('share');
       return row as FixedAssetHead | undefined;
     };
-    return tx
-      ? run(tx)
-      : withTx(db, scope, systemActor('fixed-asset-owner'), run, { audit: 'lazy' });
+    return tx ? run(tx) : withTx(db, scope, systemActor('fixed-asset-owner'), run, READ_ONLY);
   };
 }
 export class FixedAssetDocumentOwnerPolicy implements DocumentOwnerPolicy {

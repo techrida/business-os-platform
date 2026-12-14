@@ -67,7 +67,6 @@ export const AssetListQuerySchema = z.strictObject({
   holderKind: AssetHolderKindSchema.optional(),
   holderId: z.guid().optional(),
   q: searchParam,
-  export: z.literal('1').optional(),
   ...limitOffset(),
 });
 export type AssetListQuery = z.infer<typeof AssetListQuerySchema>;

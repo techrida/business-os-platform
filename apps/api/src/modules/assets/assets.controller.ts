@@ -36,6 +36,9 @@ export class AssetsController {
     setTotalCount(res, result.total);
     return result.items;
   }
+  @Post('export') @HttpCode(200) @Can('asset.read') export(@Body() q: unknown) {
+    return this.service.export(parseOr400(AssetListQuerySchema, q ?? {}));
+  }
   @Get('sources') @Can('asset.write') sources(@Query() q: unknown) {
     return this.service.searchSources(parseOr400(AssetSourceSearchQuerySchema, q));
   }

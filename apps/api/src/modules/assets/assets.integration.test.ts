@@ -12,7 +12,8 @@ beforeAll(async () => {
 afterAll(async () => h?.stop());
 function services(w: Awaited<ReturnType<AssetsHarness['newWorld']>>) {
   const caller = { current: () => ({ scope: w.scope, actor: w.user, principal: {} as Principal }) };
-  const audit = { record: vi.fn(() => Promise.resolve()) } as unknown as AuditService;
+  const recordAudit = vi.fn(() => Promise.resolve());
+  const audit = { record: recordAudit } as unknown as AuditService;
   const classes = new AssetClassesService(h.db, caller, audit);
   const seq = { n: 0 };
   const numbering = {
@@ -28,6 +29,7 @@ function services(w: Awaited<ReturnType<AssetsHarness['newWorld']>>) {
   return {
     classes,
     assets: new AssetsService(h.db, caller, audit, numbering as never),
+    recordAudit,
   };
 }
 describe('fixed asset register', () => {
@@ -79,5 +81,26 @@ describe('fixed asset register', () => {
     await expect(
       s.assets.create({ ...body, name: 'Third bill asset' }, 'a4'),
     ).rejects.toMatchObject({ status: 409 });
+  });
+  it('audits export in the same write transaction as its register read', async () => {
+    const w = await h.newWorld();
+    const s = services(w);
+    const c = await s.classes.create(
+      { name: 'Export assets', method: 'none', residualPct: '0' },
+      'export-class',
+    );
+    await s.assets.create(
+      { name: 'Export fixture', assetClassId: c.id, acquiredOn: '2026-04-14', cost: '10.00' },
+      'export-asset',
+    );
+
+    await expect(s.assets.export({ limit: 25, offset: 0 })).resolves.toHaveLength(1);
+    expect(s.recordAudit).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        action: 'asset.register.exported',
+        entityId: w.scope.organizationId,
+      }),
+    );
   });
 });

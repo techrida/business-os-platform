@@ -15,4 +15,12 @@ describe('assets controller', () => {
     await expect(controller.sources({ q: 'laptop' })).resolves.toEqual([]);
     expect(service.searchSources).toHaveBeenCalledWith({ q: 'laptop' });
   });
+  it('routes audited exports through the POST export handler', async () => {
+    const service = { export: vi.fn().mockResolvedValue([]) };
+    const controller = new AssetsController(service as never);
+    await expect(controller.export({ q: 'laptop' })).resolves.toEqual([]);
+    expect(service.export).toHaveBeenCalledWith(
+      expect.objectContaining({ q: 'laptop', limit: 25, offset: 0 }),
+    );
+  });
 });
