@@ -2,6 +2,8 @@
 // the API publishes. This test is the drift alarm: if either side changes alone, it fails.
 // The copies live in a small import-free module of the tool.
 import {
+  ASSET_DEPRECIATION_RUN_DOCUMENT_TYPE,
+  ASSET_DISPOSAL_DOCUMENT_TYPE,
   GL_CONFIG_CHANGE_DOCUMENT_TYPE,
   GL_PERIOD_REOPEN_DOCUMENT_TYPE,
   GL_RULE_SET_DOCUMENT_TYPE,
@@ -10,6 +12,8 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import {
+  ASSET_DEPRECIATION_RUN_WORKFLOW_SPEC as SEEDED_ASSET_DEPRECIATION_RUN_SPEC,
+  ASSET_DISPOSAL_WORKFLOW_SPEC as SEEDED_ASSET_DISPOSAL_SPEC,
   CHANGE_REQUEST_WORKFLOW_SPEC as SEEDED_CHANGE_REQUEST_SPEC,
   EMERGENCY_REVIEW_WORKFLOW_SPEC as SEEDED_EMERGENCY_REVIEW_SPEC,
   GL_CONFIG_CHANGE_WORKFLOW_SPEC as SEEDED_GL_CONFIG_CHANGE_SPEC,
@@ -27,6 +31,10 @@ import {
   UAT_WAIVER_WORKFLOW_SPEC as SEEDED_UAT_WAIVER_SPEC,
   VENDOR_BILL_WORKFLOW_SPEC as SEEDED_VENDOR_BILL_SPEC,
 } from '../../../../../tools/seed-zitadel/src/workflow-specs';
+import {
+  ASSET_DEPRECIATION_RUN_WORKFLOW_SPEC,
+  ASSET_DISPOSAL_WORKFLOW_SPEC,
+} from '../assets/depreciation/asset-depreciation-rules';
 import { P5_WORKFLOW_SEEDS } from '../access-settings/access-catalogue';
 import { GL_CONFIG_CHANGE_WORKFLOW_SPEC } from '../gl/accounts/gl-accounts.rules';
 import { GL_PERIOD_REOPEN_WORKFLOW_SPEC } from '../gl/periods/gl-periods.rules';
@@ -63,6 +71,26 @@ import {
 } from './sourcing/sourcing.rules';
 
 describe('seed workflow parity', () => {
+  it('seeds the asset_depreciation_run workflow with exactly the spec the API publishes', () => {
+    expect(SEEDED_ASSET_DEPRECIATION_RUN_SPEC).toStrictEqual(ASSET_DEPRECIATION_RUN_WORKFLOW_SPEC);
+    expect(WorkflowSpecSchema.parse(SEEDED_ASSET_DEPRECIATION_RUN_SPEC)).toStrictEqual(
+      WorkflowSpecSchema.parse(ASSET_DEPRECIATION_RUN_WORKFLOW_SPEC),
+    );
+    expect(WorkflowSpecSchema.parse(SEEDED_ASSET_DEPRECIATION_RUN_SPEC).documentType).toBe(
+      ASSET_DEPRECIATION_RUN_DOCUMENT_TYPE,
+    );
+  });
+
+  it('seeds the asset_disposal workflow with exactly the spec the API publishes', () => {
+    expect(SEEDED_ASSET_DISPOSAL_SPEC).toStrictEqual(ASSET_DISPOSAL_WORKFLOW_SPEC);
+    expect(WorkflowSpecSchema.parse(SEEDED_ASSET_DISPOSAL_SPEC)).toStrictEqual(
+      WorkflowSpecSchema.parse(ASSET_DISPOSAL_WORKFLOW_SPEC),
+    );
+    expect(WorkflowSpecSchema.parse(SEEDED_ASSET_DISPOSAL_SPEC).documentType).toBe(
+      ASSET_DISPOSAL_DOCUMENT_TYPE,
+    );
+  });
+
   it('seeds purchase_request with exactly the spec the API publishes', () => {
     expect(SEEDED_PURCHASE_REQUEST_SPEC).toStrictEqual(PURCHASE_REQUEST_WORKFLOW_SPEC);
     // What the seed stores is the schema's defaulted form, so that form must match too.

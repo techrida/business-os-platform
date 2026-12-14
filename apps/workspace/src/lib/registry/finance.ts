@@ -330,4 +330,6 @@ export const FINANCE_INBOX_TYPES: readonly InboxTypeEntry[] = [
   { documentType: 'gl_config_change', label: 'Chart change', chip: 'Ledger' },
   { documentType: 'gl_rule_set', label: 'Posting rules', chip: 'Ledger' },
   { documentType: 'gl_period_reopen', label: 'Period reopen', chip: 'Ledger' },
+  { documentType: 'asset_depreciation_run', label: 'Depreciation run', chip: 'Assets' },
+  { documentType: 'asset_disposal', label: 'Asset disposal', chip: 'Assets' },
 ];
