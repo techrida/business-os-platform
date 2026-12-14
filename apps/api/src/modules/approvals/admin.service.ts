@@ -29,7 +29,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { and, asc, desc, eq, gt, inArray, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull } from 'drizzle-orm';
 
 import { RoleCache } from '../../platform/authz/role-cache';
 import {
@@ -38,13 +38,20 @@ import {
   type SoleEligibleDeps,
 } from '../../platform/authz/sole-eligible';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
-import { withTx, type Actor, type TxOptions, type TxScope } from '../../platform/db/tx';
+import {
+  READ_ONLY,
+  withTx,
+  type Actor,
+  type TxOptions,
+  type TxScope,
+} from '../../platform/db/tx';
 import { departmentNames, roleLine } from '../../platform/users/person-role';
 import { selectableUser } from '../../platform/users/selectable';
 import { SettingsService } from '../../platform/settings/settings.service';
 import { TIMESHEET_ENTRY_DOCUMENT_TYPE } from '../access-settings/access-catalogue';
 import { APPROVALS_CLOCK, ApprovalsAudit, ApprovalsCaller, type Clock } from './ports';
 import { activeEntityStaff, ApprovalsService, pgCode } from './requests.service';
+import { readinessOf } from './readiness';
 
 export interface WorkflowVersionDto {
   id: string;
@@ -338,7 +345,48 @@ export class ApprovalsAdminService {
 
   /** Steps in workflows in use that would stop a request today (X-C36). */
   async readiness(): Promise<WorkflowReadiness> {
-    throw new Error('not implemented');
+    const { scope, actor } = this.caller.current();
+    if (this.approvals === undefined) {
+      throw new Error('ApprovalsAdminService.readiness needs ApprovalsService');
+    }
+    const now = this.clock();
+    const approvals = this.approvals;
+
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const defs = await tx
+          .select({
+            key: workflowDefinitions.key,
+            documentType: workflowDefinitions.documentType,
+            currentVersionId: workflowDefinitions.currentVersionId,
+          })
+          .from(workflowDefinitions)
+          .where(
+            and(
+              eq(workflowDefinitions.tenantId, scope.tenantId),
+              eq(workflowDefinitions.organizationId, scope.organizationId),
+              isNotNull(workflowDefinitions.currentVersionId),
+            ),
+          )
+          .orderBy(asc(workflowDefinitions.key));
+        if (defs.length === 0) return { blocked: [] };
+
+        const versionIds = defs.map((definition) => definition.currentVersionId!);
+        const specs = await approvals.frozenSpecs(tx, scope.tenantId, versionIds);
+        const blocked: WorkflowReadiness['blocked'] = [];
+        for (const definition of defs) {
+          const spec = specs.get(definition.currentVersionId!)!;
+          const data = await approvals.loadDirectory(tx, scope, spec);
+          const dir = approvals.directory(data, now, spec.documentType);
+          blocked.push(...readinessOf(spec, dir));
+        }
+        return { blocked };
+      },
+      READ_ONLY,
+    );
   }
 
   /** A new definition with version 1 as a draft. */
