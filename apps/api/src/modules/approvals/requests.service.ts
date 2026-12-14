@@ -9,10 +9,12 @@
 import {
   ApprovalActionBodySchema,
   DEFAULT_DEPARTMENT_HEAD_FALLBACK_ROLE,
+  DEFAULT_NUMBER_SYSTEMS,
   DecimalString,
   EligibleSnapshotSchema,
   GL_PERIOD_REOPEN_DOCUMENT_TYPE,
   MemoTemplateSnapshotSchema,
+  SETTINGS,
   stepWithoutApproverWarning,
   WorkflowSpecSchema,
   type ApprovalActionBody,
@@ -29,6 +31,7 @@ import {
   type WorkflowSaveWarning,
   type WorkflowSpec,
 } from '@bos/contracts';
+import type { NumberSystems } from '@bos/locale';
 import {
   approvalActions,
   approvalGroupMembers,
@@ -79,6 +82,7 @@ import { withTx, type Actor, type TxScope } from '../../platform/db/tx';
 import { EventsService } from '../../platform/events/events.service';
 import { canonicalSha256 } from '../../platform/hashing/canonical-json';
 import { exactMatch } from '../../platform/list';
+import { readSetting } from '../../platform/settings/settings.service';
 import { nameIn, personNameMap, personNames } from '../../platform/users/person-names';
 import { soleFounderOf, withoutSoleFounder } from '../../platform/sod/sole-founder';
 import {
@@ -307,6 +311,14 @@ export function pgCode(error: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined;
 }
 
+/** The entity's number system per currency (`format.number_systems`), read on `q`; the default when the stored value is invalid. */
+async function numberSystemsOf(q: Q, scope: TxScope): Promise<NumberSystems> {
+  const parsed = SETTINGS['format.number_systems'].safeParse(
+    (await readSetting(q, scope, 'format.number_systems')).value,
+  );
+  return parsed.success ? parsed.data : DEFAULT_NUMBER_SYSTEMS;
+}
+
 const forbidden = (reason: 'out_of_scope' | 'separation_of_duties', message: string) =>
   new ForbiddenException({ code: 'forbidden', reason, message });
 
@@ -441,7 +453,8 @@ export class ApprovalsService {
     const spec =
       explicitSteps === undefined ? published.spec : explicitSpecOf(published.spec, explicitSteps);
     const data = await this.loadDirectory(this.db, scope, spec, factUserIds(spec, facts));
-    const plan = this.plan(spec, facts, data, sodUserIds);
+    const numberSystems = await numberSystemsOf(this.db, scope);
+    const plan = this.plan(spec, facts, data, sodUserIds, [], [], numberSystems);
     // Who can approve is the approvers' business: a requester (read only) sees the steps and whether
     // each is blocked, not the people. No resource is passed, so only the permission itself counts.
     if (can(this.caller.current().principal, 'approvals.requests.act').allowed) return plan;
@@ -595,11 +608,12 @@ export class ApprovalsService {
         ? i.facts
         : { ...i.facts, [EXPLICIT_ROUTE_FACT]: EXPLICIT_ROUTE_VALUE };
     const data = await this.loadDirectory(tx, scope, spec, factUserIds(spec, routed));
+    const numberSystems = await numberSystemsOf(tx, scope);
     // Project approvals follow the same sole-present-Founder exception as quotations and contracts.
     const sole = projectManagementFallback(i.documentType) ? await soleFounderOf(tx, scope) : null;
     const sodUserIds = withoutSoleFounder(i.sodUserIds, sole);
     const exempted = i.sodUserIds.filter((id) => !sodUserIds.includes(id));
-    const plan = this.plan(spec, routed, data, sodUserIds);
+    const plan = this.plan(spec, routed, data, sodUserIds, [], [], numberSystems);
     if (i.assigneeUserId !== undefined) {
       if (i.explicitSteps !== undefined) {
         throw new Error('submit() takes an assignee or explicit steps, not both');
@@ -2736,6 +2750,7 @@ export class ApprovalsService {
     sodUserIds: readonly string[],
     decisions: readonly StepDecision[] = [],
     mandatoryExclusions: readonly string[] = [],
+    numberSystems?: NumberSystems,
   ): RoutePlan {
     try {
       if (
@@ -2762,6 +2777,7 @@ export class ApprovalsService {
         }),
         excluded,
         decisions,
+        numberSystems,
       );
     } catch (error) {
       if (error instanceof ConditionError) throw new BadRequestException(error.message);
