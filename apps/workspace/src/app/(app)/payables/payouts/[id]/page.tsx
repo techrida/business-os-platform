@@ -16,6 +16,7 @@ import { getMeOrNull } from '@/lib/live-permissions';
 import { PayoutActions } from '../_components/payout-actions';
 import { PayoutDetail } from '../_components/payout-detail';
 import { loadProofs, ProofList } from '../_components/proof-list';
+import { VendorAdvancePanel } from '../_components/vendor-advance-panel';
 import { payoutFailure } from '../_lib/failure';
 import { PAYOUT_STATUS } from '../_lib/model';
 
@@ -85,6 +86,15 @@ export default async function PayoutPage({ params }: { params: Promise<{ id: str
         }
       />
       <PayoutDetail payout={payout} numberSystems={numberSystems} />
+      {payout.status === 'confirmed' &&
+      payout.lines.length === 1 &&
+      payout.lines[0]?.sourceKind === 'advance' ? (
+        <VendorAdvancePanel
+          session={session}
+          payout={payout}
+          canApply={hasGrant(grants, 'payables.payout.record')}
+        />
+      ) : null}
       <ProofList proofs={proofs} />
     </Page>
   );

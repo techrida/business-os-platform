@@ -254,3 +254,22 @@ export const ExpenseClaimDtoSchema = z.strictObject({
   handoffStatus: ExpenseHandoffStatusSchema.nullable(),
 });
 export type ExpenseClaimDto = z.infer<typeof ExpenseClaimDtoSchema>;
+
+/** The approval facts of an expense claim (H15) and of a travel advance (H16). */
+export const ExpenseApprovalFactsSchema = z.strictObject({
+  lineManagerUserId: peopleId.nullable(),
+  amountNpr: z.string(),
+  band: z.enum(['none', 'management', 'founder']),
+  overPolicy: z.boolean(),
+});
+export type ExpenseApprovalFacts = z.infer<typeof ExpenseApprovalFactsSchema>;
+
+/** The approval request's frozen snapshot of a claim. */
+export const ExpenseApprovalSnapshotSchema = z.strictObject({
+  employeeName: z.string(),
+  purpose: z.string(),
+  totalNpr: z.string(),
+  payableNpr: z.string(),
+  lines: z.array(z.strictObject({ categoryName: z.string(), amountNpr: z.string() })),
+});
+export type ExpenseApprovalSnapshot = z.infer<typeof ExpenseApprovalSnapshotSchema>;

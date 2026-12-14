@@ -6,7 +6,7 @@
 // refused 409, never silently skipped.
 // Lock order (X5): act() already holds the request row and the tenant audit lock when onDecided runs; the project and
 // budget rows are locked after them, the opposite of withProjectTx's order. A concurrent project write can therefore
-// deadlock with a decision; Postgres aborts one of them (40P01) and act() does not retry it: the approver retries.
+// deadlock with a decision; Postgres aborts one of them (40P01); act() retries the decision (ACT_TX_TRIES).
 import type { ReferenceName } from '@bos/contracts';
 import { projectBudgets, projects, scoped } from '@bos/db';
 import { eq } from 'drizzle-orm';

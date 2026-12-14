@@ -82,6 +82,24 @@ describe('available payment request items client', () => {
     );
   });
 
+  it('W5 the items client sends the shown bill ids and omits an empty filter', async () => {
+    reply([item]);
+    await listPaymentRequestItems(session, { billIds: [id, key] });
+    expect(apiFetch).toHaveBeenLastCalledWith(
+      session,
+      `/v1/payables/payment-requests/items?billId=${id}&billId=${key}`,
+      undefined,
+    );
+
+    reply([]);
+    await listPaymentRequestItems(session, { billIds: [] });
+    expect(apiFetch).toHaveBeenLastCalledWith(
+      session,
+      '/v1/payables/payment-requests/items',
+      undefined,
+    );
+  });
+
   it('reads the items held back for a missing bank account from their own route, in the same shape', async () => {
     reply([item]);
     expect(await listPaymentRequestItemsWithoutBankAccount(session)).toEqual([item]);

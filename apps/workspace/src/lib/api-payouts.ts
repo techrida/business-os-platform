@@ -4,6 +4,10 @@ import {
   PayoutDetailDtoSchema,
   PayoutDtoSchema,
   PayoutStatusSchema,
+  AdvanceOrderOptionDtoSchema,
+  VendorAdvanceDtoSchema,
+  type AdvanceOrderOptionDto,
+  type ApplyVendorAdvanceBody,
   type ConfirmPayoutBody,
   type PayoutDetailDto,
   type PayoutDto,
@@ -12,7 +16,9 @@ import {
   type RejectPayoutBody,
   type ReversePayoutBody,
   type WithdrawPayoutBody,
+  type VendorAdvanceDto,
 } from '@bos/contracts';
+import { z } from 'zod';
 
 import { call, callList, jsonInit, listQuery, seg } from './api-procurement';
 import type { Session } from './session';
@@ -28,6 +34,7 @@ export type Payout = PayoutDto;
 export type PayoutDetail = PayoutDetailDto;
 
 const PAYOUTS = '/v1/payouts';
+const VENDOR_ADVANCES = '/v1/payables/vendor-advances';
 
 /** One page of `GET /v1/payouts`, plus the total of all matches from `X-Total-Count`. The API scopes the rows. */
 export function listPayouts(
@@ -96,6 +103,31 @@ export function reversePayout(
   key: string,
 ): Promise<PayoutDetail> {
   return command(session, id, 'reverse', body, key);
+}
+
+export function listVendorAdvances(
+  session: Session,
+  query: { vendorId?: string; openOnly?: 'true' | 'false'; limit?: number; offset?: number },
+): Promise<{ items: VendorAdvanceDto[]; total: number }> {
+  return callList(session, listQuery(VENDOR_ADVANCES, query), VendorAdvanceDtoSchema);
+}
+
+export function listAdvanceOrders(session: Session): Promise<AdvanceOrderOptionDto[]> {
+  return call(session, `${VENDOR_ADVANCES}/orders`, z.array(AdvanceOrderOptionDtoSchema));
+}
+
+export function applyVendorAdvance(
+  session: Session,
+  advanceItemId: string,
+  body: ApplyVendorAdvanceBody,
+  key: string,
+): Promise<VendorAdvanceDto> {
+  return call(
+    session,
+    `${VENDOR_ADVANCES}/${seg(advanceItemId)}/apply`,
+    VendorAdvanceDtoSchema,
+    jsonInit('POST', body, key),
+  );
 }
 
 function command(

@@ -1228,6 +1228,20 @@
       "breakpoints": true
     },
     {
+      "idx": 440,
+      "version": "7",
+      "when": 1783000001440,
+      "tag": "0440_expense_payment_handoffs",
+      "breakpoints": true
+    },
+    {
+      "idx": 441,
+      "version": "7",
+      "when": 1783000001441,
+      "tag": "0441_expense_claim_workflow",
+      "breakpoints": true
+    },
+    {
       "idx": 520,
       "version": "7",
       "when": 1783000001520,
@@ -1319,10 +1333,24 @@
       "breakpoints": true
     },
     {
+      "idx": 555,
+      "version": "7",
+      "when": 1783000001555,
+      "tag": "0555_payout_advance_lines",
+      "breakpoints": true
+    },
+    {
       "idx": 575,
       "version": "7",
       "when": 1783000001575,
       "tag": "0575_posting_runs",
+      "breakpoints": true
+    },
+    {
+      "idx": 590,
+      "version": "7",
+      "when": 1783000001590,
+      "tag": "0590_fixed_assets",
       "breakpoints": true
     },
     {

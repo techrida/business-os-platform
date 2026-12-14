@@ -36,12 +36,17 @@ export default async function InviteUserPage({
 }) {
   const session = await requireSection('users', '/settings/users/new');
   const departments = await placementDepartments(session);
+  const canCreateEmployee = (await getPermissionCheck(session))('employee.write');
   return (
     <Page className={admin.page}>
       <Breadcrumb
         items={[{ label: 'Users', href: '/settings/users' }, { label: 'Add New User' }]}
       />
-      <InviteForm departments={departments} initial={invitePrefill(await searchParams)} />
+      <InviteForm
+        departments={departments}
+        initial={invitePrefill(await searchParams)}
+        canCreateEmployee={canCreateEmployee}
+      />
     </Page>
   );
 }

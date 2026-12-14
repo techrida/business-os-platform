@@ -29,6 +29,7 @@ import { LedgerService } from '../ledger/ledger.service';
 import { SalesOrdersService } from '../sales-orders/sales-orders.service';
 import { addPmDocumentVersion, seedPmDocument } from '../pm/milestones/testing/pm-documents.seed';
 import { createProjectsFixture, type ProjectsFixture } from '../projects/test/projects.fixture';
+import { ACT_TX_TRIES } from '../approvals/requests.service';
 import { UatService } from './uat.service';
 import { UatModule } from './uat.module';
 import { UatWaiverApprovalSubject } from './uat-waiver.subject';
@@ -396,28 +397,35 @@ it.each(['pmo', 'founder'] as const)(
     ]);
   },
 );
-it('rolls back the entire approval transaction after SQLSTATE 40P01 inside the subject', async () => {
+it('rolls back the entire approval transaction after deadlock retries are exhausted inside the subject', async () => {
   const s = await sent(),
     session = await decide(s, 'accept_with_observations', [obs()]);
   const w = await request(s, [session.observations[0]!.id]);
-  const closure = vi
-    .spyOn(f.lifecycle, 'markClosureItemWaived')
-    .mockImplementationOnce(async (tx) => {
-      await tx.execute(
-        sql`DO $$ BEGIN RAISE EXCEPTION 'injected deadlock' USING ERRCODE='40P01'; END $$`,
-      );
-      throw new Error('deadlock injection failed');
-    });
+  const bill = vi.spyOn(sales, 'markBillableFromDelivery');
+  const closure = vi.spyOn(f.lifecycle, 'markClosureItemWaived').mockImplementation(async (tx) => {
+    await tx.execute(
+      sql`DO $$ BEGIN RAISE EXCEPTION 'injected deadlock' USING ERRCODE='40P01'; END $$`,
+    );
+    throw new Error('deadlock injection failed');
+  });
+  const [beforeWaiver] = await f.systemTx((tx) =>
+    tx
+      .select({ version: uatWaivers.version })
+      .from(uatWaivers)
+      .where(eq(uatWaivers.id, w.waiverId)),
+  );
   const error = await act(w.approvalRequestId, 'approve').catch((e: unknown) => e);
   expect(dbBusyKindOf(error)).toBe('deadlock');
-  expect(closure).toHaveBeenCalledTimes(1);
+  expect(closure).toHaveBeenCalledTimes(ACT_TX_TRIES);
+  expect(bill).toHaveBeenCalledTimes(ACT_TX_TRIES);
   expect((await f.approvals.get(w.approvalRequestId)).status).toBe('pending');
-  expect(
-    await f.systemTx(
-      async (tx) =>
-        (await tx.select().from(uatWaivers).where(eq(uatWaivers.id, w.waiverId)))[0]?.status,
-    ),
-  ).toBe('pending');
+  const [afterWaiver] = await f.systemTx((tx) =>
+    tx
+      .select({ status: uatWaivers.status, version: uatWaivers.version })
+      .from(uatWaivers)
+      .where(eq(uatWaivers.id, w.waiverId)),
+  );
+  expect(afterWaiver).toMatchObject({ status: 'pending', version: beforeWaiver?.version });
   f.as('pmo');
   expect((await service.get(s.sessionId)).observations[0]?.status).toBe('open');
   expect(await milestone(s.milestoneId)).toMatchObject({ billingStatus: 'pending' });

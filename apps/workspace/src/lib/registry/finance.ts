@@ -35,7 +35,7 @@ export const FINANCE_NAV: readonly NavEntry[] = [
     label: 'Assets',
     href: '/assets',
     icon: 'briefcase',
-    phase: 'later',
+    phase: 'P7',
     permission: 'asset.read',
   },
   {

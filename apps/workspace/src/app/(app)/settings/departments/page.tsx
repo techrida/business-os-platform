@@ -20,6 +20,7 @@ import { LinkButton } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Page, PageHeader } from '@/components/ui/page';
 import { listActiveStaff, listDepartments } from '@/lib/api-departments';
+import { getPeopleGaps } from '@/lib/api-employees';
 import { hrefWith, readList, type RawParams } from '@/lib/list-params';
 import { getPermissionCheck } from '@/lib/live-permissions';
 
@@ -27,6 +28,7 @@ import admin from '../admin.module.css';
 import { BackToSettings } from '../_components/back-link';
 import { requireSection } from '../guard';
 import { section } from '../section';
+import { DepartmentMismatchNotice } from './mismatch-notice';
 
 export const metadata: Metadata = { title: 'Departments · Business OS' };
 
@@ -65,11 +67,14 @@ export default async function DepartmentsPage({
   const session = await requireSection('departments', here);
   // The live saved grants (Settings > Access), not the role defaults: granting it opens the actions at once.
   const canWrite = (await getPermissionCheck(session))('admin.roles.write');
-  const [list, staff, active] = await Promise.all([
+  const canSeeGaps = (await getPermissionCheck(session))('people.structure.manage');
+  const [list, staff, active, gaps] = await Promise.all([
     section('view departments', () => listDepartments(session, { q, status: statuses })),
     canWrite ? section('list people', () => listActiveStaff(session)) : null,
     canWrite ? section('view departments', () => listDepartments(session)) : null,
+    canSeeGaps ? getPeopleGaps(session).catch(() => null) : null,
   ]);
+  const mismatch = gaps?.gaps.some((gap) => gap.kind === 'department_mismatch') ?? false;
   const staffChoices = staff?.ok ? staff.data : [];
   const destinations = active?.ok ? active.data.items.map(({ id, name }) => ({ id, name })) : [];
   const newButton = canWrite ? <NewDepartmentButton staff={staffChoices} /> : null;
@@ -230,6 +235,7 @@ export default async function DepartmentsPage({
         description="Who works in each department. A person's level decides how much of the department's work they see."
         actions={trulyEmpty ? null : newButton}
       />
+      <DepartmentMismatchNotice mismatch={mismatch} />
       {list.ok && <DepartmentFilters statuses={statuses} />}
       {body}
     </Page>
