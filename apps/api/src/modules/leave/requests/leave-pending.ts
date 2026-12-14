@@ -1,6 +1,6 @@
 import { leaveRequests, scoped } from '@bos/db';
 import { toHundredths } from '@bos/people-rules';
-import { and, eq, gte, inArray, lte } from 'drizzle-orm';
+import { and, gte, inArray, lte } from 'drizzle-orm';
 
 import type { DbTransaction, TxScope } from '../../../platform/db/tx';
 import { LEAVE_PENDING } from './leave-requests.rules';
