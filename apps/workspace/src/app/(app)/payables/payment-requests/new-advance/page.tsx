@@ -70,8 +70,8 @@ export default async function NewAdvanceRequestPage() {
         </Alert>
       ) : eligibleOrders.length === 0 ? (
         <Alert tone="info" role="status">
-          No issued purchase order allows an advance right now. An order allows one when its advance share is above
-          zero and not yet used up.
+          No issued purchase order allows an advance right now. An order allows one when its advance
+          share is above zero and not yet used up.
         </Alert>
       ) : (
         <AdvanceRequestForm

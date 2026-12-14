@@ -111,12 +111,7 @@ export default async function PaymentRequestPage({ params }: { params: Promise<{
     payouts === null
       ? null
       : request.paymentType === 'advance'
-        ? new Map([
-            [
-              'advance',
-              leftToPay(request.totalAmount, livePayoutTotal(payouts.counting)),
-            ],
-          ])
+        ? new Map([['advance', leftToPay(request.totalAmount, livePayoutTotal(payouts.counting))]])
         : leftByLine(request.lines, payouts.counting);
   const recordDialog =
     payable && mayRecord && left !== null ? (
@@ -189,8 +184,8 @@ export default async function PaymentRequestPage({ params }: { params: Promise<{
       />
       {request.paymentType === 'advance' ? (
         <Alert tone="info" role="status" title="Advance">
-          This is an advance on a purchase order. After it is paid it can be set against the vendor&apos;s bills
-          from the payment&apos;s page.
+          This is an advance on a purchase order. After it is paid it can be set against the
+          vendor&apos;s bills from the payment&apos;s page.
         </Alert>
       ) : null}
       <div className={styles.columns}>

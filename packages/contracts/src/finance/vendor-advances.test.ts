@@ -27,7 +27,8 @@ describe('vendor advance contracts', () => {
       allocations: [{ openItemId: id(), amount: '100.00' }],
     });
     expect(withAllocation.success).toBe(false);
-    if (!withAllocation.success) expect(withAllocation.error.issues[0]?.path).toContain('allocations');
+    if (!withAllocation.success)
+      expect(withAllocation.error.issues[0]?.path).toContain('allocations');
     expect(RequestPaymentBodySchema.safeParse(base).success).toBe(false);
   });
 
@@ -50,9 +51,9 @@ describe('vendor advance contracts', () => {
 
   it('C3 the apply body needs a positive amount', () => {
     const billOpenItemId = id();
-    expect(ApplyVendorAdvanceBodySchema.safeParse({ billOpenItemId, amount: '10.00' }).success).toBe(
-      true,
-    );
+    expect(
+      ApplyVendorAdvanceBodySchema.safeParse({ billOpenItemId, amount: '10.00' }).success,
+    ).toBe(true);
     expect(ApplyVendorAdvanceBodySchema.safeParse({ billOpenItemId, amount: '0' }).success).toBe(
       false,
     );
@@ -62,8 +63,8 @@ describe('vendor advance contracts', () => {
   });
 
   it('C4 payout lines accept the advance kind', () => {
-    expect(PayoutLineInputSchema.safeParse({ sourceKind: 'advance', amount: '10.00' }).success).toBe(
-      true,
-    );
+    expect(
+      PayoutLineInputSchema.safeParse({ sourceKind: 'advance', amount: '10.00' }).success,
+    ).toBe(true);
   });
 });

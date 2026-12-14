@@ -1252,9 +1252,13 @@ describe('available bill items', () => {
     const both = await service.listItems({ billId: [a.billId, b.billId] });
     expect(new Set(both.map((item) => item.vendorBillId))).toEqual(new Set([a.billId, b.billId]));
     const all = await service.listItems();
-    expect(new Set(all.filter((item) => [a.billId, b.billId].includes(item.vendorBillId)).map((item) => item.vendorBillId))).toEqual(
-      new Set([a.billId, b.billId]),
-    );
+    expect(
+      new Set(
+        all
+          .filter((item) => [a.billId, b.billId].includes(item.vendorBillId))
+          .map((item) => item.vendorBillId),
+      ),
+    ).toEqual(new Set([a.billId, b.billId]));
   });
 
   it('excludes vendors without an active entity account or an active verified bank account', async () => {

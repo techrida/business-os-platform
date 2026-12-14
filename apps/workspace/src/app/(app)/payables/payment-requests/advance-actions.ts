@@ -71,8 +71,7 @@ export async function createAdvanceRequestAction(
     const field = paymentRequestFieldError(err);
     if (field !== undefined) return { key: randomUUID(), errors: { [field.field]: field.message } };
     const failure = paymentRequestFailure(err);
-    const parsedError =
-      err instanceof ApiError ? ErrorBodySchema.safeParse(err.body) : undefined;
+    const parsedError = err instanceof ApiError ? ErrorBodySchema.safeParse(err.body) : undefined;
     const code = parsedError?.success ? parsedError.data.error.code : undefined;
     return {
       key: failure.definite ? randomUUID() : key,

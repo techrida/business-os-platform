@@ -37,10 +37,12 @@ export class VendorAdvancesController {
     @Query() raw: unknown,
     @Res({ passthrough: true }) res: Response,
   ): Promise<VendorAdvanceDto[]> {
-    return this.advances.list(parseOr400(VendorAdvanceListQuerySchema, raw)).then(({ rows, total }) => {
-      setTotalCount(res, total);
-      return rows;
-    });
+    return this.advances
+      .list(parseOr400(VendorAdvanceListQuerySchema, raw))
+      .then(({ rows, total }) => {
+        setTotalCount(res, total);
+        return rows;
+      });
   }
 
   @Get('orders')

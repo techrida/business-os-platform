@@ -232,7 +232,10 @@ export type ListPaymentRequestsQuery = z.infer<typeof ListPaymentRequestsQuerySc
 /** Query of GET /v1/payables/payment-requests/items: optional bill ids (repeatable, at most one page of rows). */
 export const PaymentRequestItemsQuerySchema = z.strictObject({
   billId: z.preprocess(
-    (value) => (value === undefined ? undefined : (Array.isArray(value) ? value : [value]).filter((x) => x !== '')),
+    (value) =>
+      value === undefined
+        ? undefined
+        : (Array.isArray(value) ? value : [value]).filter((x) => x !== ''),
     z
       .array(z.guid())
       .max(MAX_ROWS)

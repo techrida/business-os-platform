@@ -59,7 +59,8 @@ const ADVANCE_BASE_FILTER = and(
   eq(payoutLines.lineNo, 1),
 );
 
-const notFound = (what: string) => new NotFoundException({ code: 'not_found', message: `${what} not found` });
+const notFound = (what: string) =>
+  new NotFoundException({ code: 'not_found', message: `${what} not found` });
 
 @Injectable()
 export class PayoutAdvanceService {
@@ -73,10 +74,7 @@ export class PayoutAdvanceService {
 
   list(query: VendorAdvanceListQuery): Promise<{ rows: VendorAdvanceDto[]; total: number }> {
     const { scope, actor, principal } = this.caller.current();
-    if (
-      !can(principal, 'payables.payout.record').allowed &&
-      !can(principal, 'ap.read').allowed
-    ) {
+    if (!can(principal, 'payables.payout.record').allowed && !can(principal, 'ap.read').allowed) {
       throw new ForbiddenException({
         code: 'forbidden',
         message: 'Your roles do not include vendor advances',
@@ -254,7 +252,9 @@ export class PayoutAdvanceService {
           const [billItem] = await tx
             .select()
             .from(openItems)
-            .where(scoped(scope).where(openItems, eq(openItems.id, body.billOpenItemId.toLowerCase())));
+            .where(
+              scoped(scope).where(openItems, eq(openItems.id, body.billOpenItemId.toLowerCase())),
+            );
           if (
             billItem === undefined ||
             billItem.side !== 'payable' ||
@@ -272,7 +272,11 @@ export class PayoutAdvanceService {
           }
 
           const [bill] = await tx
-            .select({ id: vendorBills.id, status: vendorBills.status, payableTotal: vendorBills.payableTotal })
+            .select({
+              id: vendorBills.id,
+              status: vendorBills.status,
+              payableTotal: vendorBills.payableTotal,
+            })
             .from(vendorBills)
             .where(scoped(scope).where(vendorBills, eq(vendorBills.id, billItem.sourceId)))
             .for('update');
@@ -328,8 +332,13 @@ export class PayoutAdvanceService {
             }
             throw error;
           }
-          const newOpen = (await this.ledger.openAmounts(tx, scope, [billItem.id])).get(billItem.id);
-          const next = billStatusAfter({ payableTotal: bill.payableTotal, open: newOpen ?? '0.00' });
+          const newOpen = (await this.ledger.openAmounts(tx, scope, [billItem.id])).get(
+            billItem.id,
+          );
+          const next = billStatusAfter({
+            payableTotal: bill.payableTotal,
+            open: newOpen ?? '0.00',
+          });
           if (next !== bill.status) {
             await tx
               .update(vendorBills)

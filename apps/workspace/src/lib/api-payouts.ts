@@ -109,11 +109,7 @@ export function listVendorAdvances(
   session: Session,
   query: { vendorId?: string; openOnly?: 'true' | 'false'; limit?: number; offset?: number },
 ): Promise<{ items: VendorAdvanceDto[]; total: number }> {
-  return callList(
-    session,
-    listQuery(VENDOR_ADVANCES, query),
-    VendorAdvanceDtoSchema,
-  );
+  return callList(session, listQuery(VENDOR_ADVANCES, query), VendorAdvanceDtoSchema);
 }
 
 export function listAdvanceOrders(session: Session): Promise<AdvanceOrderOptionDto[]> {

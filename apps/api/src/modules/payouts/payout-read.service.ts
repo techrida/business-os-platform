@@ -254,8 +254,7 @@ export class PayoutReadService {
       openItemId: line.openItemId,
       amount: line.amount,
       createdAt: iso(line.createdAt),
-      label:
-        line.sourceKind === 'advance' ? 'Advance' : (billNumber ?? vendorInvoiceNo ?? 'Bill'),
+      label: line.sourceKind === 'advance' ? 'Advance' : (billNumber ?? vendorInvoiceNo ?? 'Bill'),
     }));
 
     const proofs = await tx

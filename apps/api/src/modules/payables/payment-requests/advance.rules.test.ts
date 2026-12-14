@@ -25,7 +25,11 @@ function responseOf(fn: () => void): unknown {
   try {
     fn();
   } catch (error) {
-    if (error instanceof Error && 'getResponse' in error && typeof error.getResponse === 'function') {
+    if (
+      error instanceof Error &&
+      'getResponse' in error &&
+      typeof error.getResponse === 'function'
+    ) {
       return error.getResponse();
     }
     throw error;
@@ -35,7 +39,9 @@ function responseOf(fn: () => void): unknown {
 
 describe('vendor advance rules', () => {
   it('R1 the limit is the order total times its advance share', () => {
-    expect(advanceLimit({ approvedTotal: '100000.00', advancePercent: '20.0000' })).toBe('20000.00');
+    expect(advanceLimit({ approvedTotal: '100000.00', advancePercent: '20.0000' })).toBe(
+      '20000.00',
+    );
     expect(advanceLimit({ approvedTotal: '333.33', advancePercent: '33.3333' })).toBe('111.11');
     expect(advanceLimit({ approvedTotal: '100000.00', advancePercent: '0.0000' })).toBe('0.00');
   });
@@ -49,7 +55,11 @@ describe('vendor advance rules', () => {
     };
     expect(responseOf(() => checkAdvanceRequest(input))).toMatchObject({
       code: 'ADVANCE_EXCEEDS_ORDER_PERCENT',
-      details: { purchaseOrderId: input.order.id, advanceLimit: '20000.00', advanceUsed: '15000.00' },
+      details: {
+        purchaseOrderId: input.order.id,
+        advanceLimit: '20000.00',
+        advanceUsed: '15000.00',
+      },
     });
     expect(() => checkAdvanceRequest({ ...input, amount: '5000.00' })).not.toThrow();
     expect(advanceLeft({ limit: '20000.00', used: '15000.00' })).toBe('5000.00');
@@ -62,7 +72,12 @@ describe('vendor advance rules', () => {
     )) {
       expect(
         responseOf(() =>
-          checkAdvanceRequest({ order: order({ status }), currency: 'NPR', amount: '1.00', used: '0.00' }),
+          checkAdvanceRequest({
+            order: order({ status }),
+            currency: 'NPR',
+            amount: '1.00',
+            used: '0.00',
+          }),
         ),
       ).toMatchObject({ code: 'ADVANCE_ORDER_REQUIRED' });
     }
@@ -98,7 +113,13 @@ describe('vendor advance rules', () => {
     ).toEqual({ ok: false, code: 'PAYOUT_LINES_INVALID' });
     expect(
       checkAdvancePayoutLines(
-        [{ sourceKind: 'advance', openItemId: '30000000-0000-4000-8000-000000000002', amount: '10.00' }],
+        [
+          {
+            sourceKind: 'advance',
+            openItemId: '30000000-0000-4000-8000-000000000002',
+            amount: '10.00',
+          },
+        ],
         '20.00',
       ),
     ).toEqual({ ok: false, code: 'PAYOUT_LINES_INVALID' });

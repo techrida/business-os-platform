@@ -75,7 +75,14 @@ const render = async (canApply = true) =>
 
 it('W3 shows the advance facts and offers only this vendor’s bills in its currency', async () => {
   const html = await render();
-  for (const text of ['Advance', '15,000.00', 'Still open', 'Purchase order', 'PO-0042', 'BILL-NPR'])
+  for (const text of [
+    'Advance',
+    '15,000.00',
+    'Still open',
+    'Purchase order',
+    'PO-0042',
+    'BILL-NPR',
+  ])
     expect(html).toContain(text);
   expect(html).not.toContain('BILL-USD');
   expect(html).not.toContain('OTHER-VENDOR');

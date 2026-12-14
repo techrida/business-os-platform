@@ -215,7 +215,8 @@ export const RequestPaymentBodySchema = z
         ? v.allocations.length === 0 && v.advanceAmount !== undefined
         : v.allocations.length >= 1 && v.advanceAmount === undefined,
     {
-      message: 'a settlement names 1 to 200 open items; an advance names an amount and no open item',
+      message:
+        'a settlement names 1 to 200 open items; an advance names an amount and no open item',
       path: ['allocations'],
     },
   );

@@ -90,7 +90,14 @@ let costCenterId = '';
 let approvals: ApprovalsService;
 let paymentRequestsService: PaymentRequestsService;
 const ledger = new LedgerService();
-const users = { procurement: '', accountant: '', finance: '', finance2: '', management: '', founder: '' };
+const users = {
+  procurement: '',
+  accountant: '',
+  finance: '',
+  finance2: '',
+  management: '',
+  founder: '',
+};
 const roleMembers = new Map<string, Partial<Record<RoleKey, string[]>>>();
 const current: { userId: string; role: RoleKey; grants?: Map<Permission, Scope> | undefined } = {
   userId: '',
@@ -129,7 +136,11 @@ const authz = {
   assert: (action: Permission, ref?: Parameters<typeof can>[2]) => {
     const decision = can(principalNow(), action, ref);
     if (!decision.allowed)
-      throw new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason: decision.reason });
+      throw new ForbiddenException({
+        code: 'forbidden',
+        message: 'Forbidden',
+        reason: decision.reason,
+      });
   },
 };
 const directory = {
@@ -342,8 +353,17 @@ function requestsAs(userId: string, role: RoleKey): PaymentRequestsService {
 function payoutAs(userId: string, role: RoleKey): PayoutsService {
   as(userId, role);
   const audit = new AuditService(db);
-  const notify = new NotifyService(db, {} as CoreConfig, directory, { add: () => Promise.resolve() } as never);
-  const documents = new DocumentsService(db, {} as never, {} as never, {} as never, authz as unknown as AuthzService, audit);
+  const notify = new NotifyService(db, {} as CoreConfig, directory, {
+    add: () => Promise.resolve(),
+  } as never);
+  const documents = new DocumentsService(
+    db,
+    {} as never,
+    {} as never,
+    {} as never,
+    authz as unknown as AuthzService,
+    audit,
+  );
   documents.registerOwner(
     new PayoutDocumentOwnerPolicy(drizzlePayoutHeadLoader(db), drizzlePayoutProofFrozen(db)),
   );
@@ -378,7 +398,11 @@ function billsAs(userId: string, role: RoleKey): VendorBillsService {
   );
 }
 
-async function approvedBill(v: Vendor, amount = '20000.00', currency: 'NPR' | 'USD' = 'NPR'): Promise<Bill> {
+async function approvedBill(
+  v: Vendor,
+  amount = '20000.00',
+  currency: 'NPR' | 'USD' = 'NPR',
+): Promise<Bill> {
   const evidence = await exec(
     scope,
     sql`INSERT INTO app.documents (tenant_id, organization_id, owner_type, owner_id)
@@ -460,7 +484,10 @@ async function decideApproval(id: string, action: 'approve' | 'reject' = 'approv
   as(users.finance2, 'finance');
   const [request] = await read((tx) =>
     tx
-      .select({ tenantId: approvalRequests.tenantId, organizationId: approvalRequests.organizationId })
+      .select({
+        tenantId: approvalRequests.tenantId,
+        organizationId: approvalRequests.organizationId,
+      })
       .from(approvalRequests)
       .where(
         and(
@@ -623,7 +650,10 @@ describe('advance requests', () => {
     });
     expect(
       await read((tx) =>
-        tx.select().from(paymentRequestLines).where(eq(paymentRequestLines.paymentRequestId, request.id)),
+        tx
+          .select()
+          .from(paymentRequestLines)
+          .where(eq(paymentRequestLines.paymentRequestId, request.id)),
       ),
     ).toHaveLength(0);
   });
@@ -700,7 +730,10 @@ describe('advance payouts', () => {
       },
       randomUUID(),
     );
-    expect(recorded).toMatchObject({ status: 'recorded', lines: [{ sourceKind: 'advance', label: 'Advance' }] });
+    expect(recorded).toMatchObject({
+      status: 'recorded',
+      lines: [{ sourceKind: 'advance', label: 'Advance' }],
+    });
     expect(recorded.lines[0]).toMatchObject({ paymentRequestLineId: null, openItemId: null });
   });
 
@@ -713,7 +746,9 @@ describe('advance payouts', () => {
       tx
         .select()
         .from(openItems)
-        .where(and(eq(openItems.sourceType, 'vendor_payment'), eq(openItems.sourceId, confirmed.id))),
+        .where(
+          and(eq(openItems.sourceType, 'vendor_payment'), eq(openItems.sourceId, confirmed.id)),
+        ),
     );
     expect(item).toMatchObject({
       side: 'payable',
@@ -732,7 +767,12 @@ describe('advance payouts', () => {
       tx
         .select()
         .from(postingEvents)
-        .where(and(eq(postingEvents.sourceType, 'vendor_payment'), eq(postingEvents.sourceId, confirmed.id))),
+        .where(
+          and(
+            eq(postingEvents.sourceType, 'vendor_payment'),
+            eq(postingEvents.sourceId, confirmed.id),
+          ),
+        ),
     );
     expect(event).toMatchObject({ event: 'vendor_payment_made', payload: { allocations: [] } });
     expect(await requestStatus(request.id)).toBe('paid');
@@ -775,7 +815,9 @@ describe('vendor advances', () => {
       tx
         .select({ id: openItems.id })
         .from(openItems)
-        .where(and(eq(openItems.sourceType, 'vendor_payment'), eq(openItems.sourceId, confirmed.id))),
+        .where(
+          and(eq(openItems.sourceType, 'vendor_payment'), eq(openItems.sourceId, confirmed.id)),
+        ),
     );
     const bill = await approvedBill(v);
     const applied = await advanceService().apply(
@@ -948,7 +990,12 @@ describe('vendor advances', () => {
       tx
         .select()
         .from(openItemAllocations)
-        .where(and(eq(openItemAllocations.debitItemId, advanceItem!.id), eq(openItemAllocations.creditItemId, bill.openItemId))),
+        .where(
+          and(
+            eq(openItemAllocations.debitItemId, advanceItem!.id),
+            eq(openItemAllocations.creditItemId, bill.openItemId),
+          ),
+        ),
     );
     expect(allocations).toHaveLength(1);
   });
@@ -975,7 +1022,9 @@ describe('vendor advances', () => {
     expect(reversed.status).toBe('reversed');
     expect(await openAmount(advanceItem!.id)).toBe('0.00');
     expect(await openAmount(bill.openItemId)).toBe('20000.00');
-    const [billRow] = await read((tx) => tx.select().from(vendorBills).where(eq(vendorBills.id, bill.id)));
+    const [billRow] = await read((tx) =>
+      tx.select().from(vendorBills).where(eq(vendorBills.id, bill.id)),
+    );
     expect(billRow!.status).toBe('approved');
     const reversal = await read((tx) =>
       tx

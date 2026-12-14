@@ -117,7 +117,9 @@ test('E1 finance requests, pays and applies a vendor advance', async ({ browser,
       await chooseOption(selectByLabel(enterer, 'VAT').nth(0), { label: /VAT13|13%/i });
       await chooseOption(selectByLabel(enterer, 'VAT').nth(1), { label: /VAT13|13%/i });
       for (const index of [0, 1]) {
-        const account = enterer.getByRole('combobox', { name: 'Expense account', exact: true }).nth(index);
+        const account = enterer
+          .getByRole('combobox', { name: 'Expense account', exact: true })
+          .nth(index);
         await account.click();
         await enterer.getByRole('option').first().click();
       }
@@ -178,7 +180,9 @@ test('E1 finance requests, pays and applies a vendor advance', async ({ browser,
       await chooseOption(bill, { label: billNumber });
       await finance.getByLabel('Amount', { exact: true }).fill('15000.00');
       await finance.getByRole('button', { name: 'Set against bill', exact: true }).click();
-      await expect(finance.getByText('This advance is fully set against bills.', { exact: true })).toBeVisible({
+      await expect(
+        finance.getByText('This advance is fully set against bills.', { exact: true }),
+      ).toBeVisible({
         timeout: 60_000,
       });
     });

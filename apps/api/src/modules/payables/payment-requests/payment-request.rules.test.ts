@@ -187,7 +187,11 @@ describe('PaymentRequestItemsQuerySchema', () => {
       billId: [billId],
     });
     expect(PaymentRequestItemsQuerySchema.parse({})).toEqual({ billId: undefined });
-    expect(PaymentRequestItemsQuerySchema.safeParse({ billId: Array.from({ length: MAX_ROWS }, () => randomUUID()) }).success).toBe(true);
+    expect(
+      PaymentRequestItemsQuerySchema.safeParse({
+        billId: Array.from({ length: MAX_ROWS }, () => randomUUID()),
+      }).success,
+    ).toBe(true);
     expect(
       PaymentRequestItemsQuerySchema.safeParse({
         billId: Array.from({ length: MAX_ROWS + 1 }, () => randomUUID()),

@@ -61,7 +61,8 @@ async function buildAdvance(ctx: CrossTenantContext): Promise<Readonly<Record<st
             [scope.tenantId, scope.organizationId, fiscalYear],
           )
         ).rows[0];
-    if (!existingFiscalYear) throw new Error(`cross-tenant: fiscal year ${fiscalYear} was not created`);
+    if (!existingFiscalYear)
+      throw new Error(`cross-tenant: fiscal year ${fiscalYear} was not created`);
 
     for (const period of bsPeriodsOf(fiscalYear)) {
       await client.query(
@@ -96,7 +97,14 @@ async function buildAdvance(ctx: CrossTenantContext): Promise<Readonly<Record<st
     await client.query(
       `INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by, approved_by)
        VALUES ($1, $2, $3, $4, 'approved', $5, $6)`,
-      [vendorId, scope.tenantId, `Cross Tenant Advance Vendor ${tag}`, String(randomInt(100_000_000, 999_999_999)), recorder, ctx.userA],
+      [
+        vendorId,
+        scope.tenantId,
+        `Cross Tenant Advance Vendor ${tag}`,
+        String(randomInt(100_000_000, 999_999_999)),
+        recorder,
+        ctx.userA,
+      ],
     );
     await client.query(
       `INSERT INTO app.vendor_accounts (tenant_id, organization_id, vendor_id, active)
@@ -146,7 +154,15 @@ async function buildAdvance(ctx: CrossTenantContext): Promise<Readonly<Record<st
        VALUES ($1, $2, $3, 1, $4, $5, $6, 'NPR', 'issued', 30, 20, 100.00, 1, 100.00,
           'base', 1, now(), $7, $7)
        RETURNING id`,
-      [scope.tenantId, scope.organizationId, `PO-CT-ADV-${tag}`, fiscalYear, purchaseRequest.rows[0]!.id, vendorId, recorder],
+      [
+        scope.tenantId,
+        scope.organizationId,
+        `PO-CT-ADV-${tag}`,
+        fiscalYear,
+        purchaseRequest.rows[0]!.id,
+        vendorId,
+        recorder,
+      ],
     );
     const paymentRequest = await client.query<{ id: string }>(
       `INSERT INTO app.payment_requests
@@ -249,7 +265,15 @@ async function buildAdvance(ctx: CrossTenantContext): Promise<Readonly<Record<st
          (id, tenant_id, organization_id, side, direction, vendor_party_id, source_type, source_id,
           currency, amount, amount_npr, fx_rate, document_date, created_by)
        VALUES ($1, $2, $3, 'payable', 'credit', $4, 'vendor_bill', $5, 'NPR', 20.00, 20.00, 1, $6, $7)`,
-      [BILL_OPEN_ITEM_ID, scope.tenantId, scope.organizationId, vendorId, bill.rows[0]!.id, today, recorder],
+      [
+        BILL_OPEN_ITEM_ID,
+        scope.tenantId,
+        scope.organizationId,
+        vendorId,
+        bill.rows[0]!.id,
+        today,
+        recorder,
+      ],
     );
     return { openItemId: advanceItem.rows[0]!.id };
   });

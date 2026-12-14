@@ -26,9 +26,12 @@ export function AdvanceRequestForm(props: {
   const [purchaseOrderId, setPurchaseOrderId] = useState(eligible[0]?.id ?? '');
   const [fromBankAccountId, setFromBankAccountId] = useState('');
   const [advanceAmount, setAdvanceAmount] = useState('');
-  const [state, action, pending] = useActionState<ActionState, FormData>(createAdvanceRequestAction, {
-    key: props.idempotencyKey,
-  });
+  const [state, action, pending] = useActionState<ActionState, FormData>(
+    createAdvanceRequestAction,
+    {
+      key: props.idempotencyKey,
+    },
+  );
   const formId = useId();
   const order = eligible.find((option) => option.id === purchaseOrderId);
   const accountOptions = order
@@ -73,7 +76,11 @@ export function AdvanceRequestForm(props: {
         <input type="hidden" name="vendorPartyId" value={order?.vendorId ?? ''} />
         <input type="hidden" name="currency" value={order?.currency ?? ''} />
         {state.error ? (
-          <Alert tone="error" role="alert" title={state.reload ? 'This page is out of date' : 'Nothing was saved'}>
+          <Alert
+            tone="error"
+            role="alert"
+            title={state.reload ? 'This page is out of date' : 'Nothing was saved'}
+          >
             {state.error}
           </Alert>
         ) : null}

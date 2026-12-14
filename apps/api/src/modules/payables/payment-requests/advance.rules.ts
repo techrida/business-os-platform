@@ -20,7 +20,9 @@ export const ADVANCE_COUNTING_STATUSES = [
 
 export function advanceLimit(order: { approvedTotal: string; advancePercent: string }): string {
   return moneyToString(
-    roundMoney(parseDecimal(order.approvedTotal).times(parseDecimal(order.advancePercent)).div(100)),
+    roundMoney(
+      parseDecimal(order.approvedTotal).times(parseDecimal(order.advancePercent)).div(100),
+    ),
   );
 }
 
@@ -30,7 +32,13 @@ export function advanceLeft(input: { limit: string; used: string }): string {
 }
 
 export function checkAdvanceRequest(input: {
-  order: { id: string; status: string; currency: string; approvedTotal: string; advancePercent: string };
+  order: {
+    id: string;
+    status: string;
+    currency: string;
+    approvedTotal: string;
+    advancePercent: string;
+  };
   currency: string;
   amount: string;
   /** Sum of the order's other counted advance requests (each total less any closed-short amount). */
@@ -71,7 +79,9 @@ export function checkAdvancePayoutLines(
     amount: string;
   }[],
   left: string,
-): { ok: true; amount: string } | { ok: false; code: 'PAYOUT_LINES_INVALID' | 'PAYOUT_EXCEEDS_REQUEST' } {
+):
+  | { ok: true; amount: string }
+  | { ok: false; code: 'PAYOUT_LINES_INVALID' | 'PAYOUT_EXCEEDS_REQUEST' } {
   if (
     lines.length !== 1 ||
     lines[0]?.sourceKind !== 'advance' ||

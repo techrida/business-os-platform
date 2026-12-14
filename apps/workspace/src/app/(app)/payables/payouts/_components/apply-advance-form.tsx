@@ -38,7 +38,11 @@ export function ApplyAdvanceForm(props: {
         <Alert
           tone="error"
           role="alert"
-          actions={state.reload ? <a href={`/payables/payouts/${props.advance.payoutId}`}>Reload this page</a> : null}
+          actions={
+            state.reload ? (
+              <a href={`/payables/payouts/${props.advance.payoutId}`}>Reload this page</a>
+            ) : null
+          }
         >
           {state.error}
         </Alert>

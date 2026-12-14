@@ -28,7 +28,10 @@ interface Scope {
   openItemId: string;
 }
 
-async function inTx<T>(scope: Pick<Scope, 'tenantId' | 'organizationId'>, fn: (c: PoolClient) => Promise<T>) {
+async function inTx<T>(
+  scope: Pick<Scope, 'tenantId' | 'organizationId'>,
+  fn: (c: PoolClient) => Promise<T>,
+) {
   const c = await app.connect();
   try {
     await c.query('BEGIN');
@@ -127,7 +130,15 @@ async function newScope(): Promise<Scope> {
         total_amount, from_bank_account_id, vendor_bank_account_id, bank_last4, status, requested_by)
      VALUES ($1, $2, $3, 1, '2083/84', $4, 'settlement', 'NPR', 1000.00, $5, $6, '4321', 'approved', $7)
      RETURNING id`,
-    [tenantId, organizationId, `PAY-${randomUUID()}`, vendorId, bankAccountId, vendorBankAccountId, recorder],
+    [
+      tenantId,
+      organizationId,
+      `PAY-${randomUUID()}`,
+      vendorId,
+      bankAccountId,
+      vendorBankAccountId,
+      recorder,
+    ],
   );
   const { id: requestLineId } = await run(
     base,
@@ -160,8 +171,15 @@ async function insertPayout(
           from_bank_account_id, payee_bank_last4, currency, amount, paid_on, bank_reference, recorded_by)
        VALUES ($1, $2, 'vendor', $3, $4, 'bank_transfer', $5, '4321', 'NPR', 400.00,
                '2026-12-01', $6, $7) RETURNING id`,
-      [scope.tenantId, scope.organizationId, scope.vendorId, scope.requestId, scope.bankAccountId,
-        `TX-${randomUUID()}`, scope.recorder],
+      [
+        scope.tenantId,
+        scope.organizationId,
+        scope.vendorId,
+        scope.requestId,
+        scope.bankAccountId,
+        `TX-${randomUUID()}`,
+        scope.recorder,
+      ],
     );
     const payoutId = rows[0]!.id;
     const line = await c.query<{ id: string }>(
@@ -200,7 +218,11 @@ describe('payout advance source lines', () => {
     const scope = await newScope();
     const { lineId } = await insertPayout(scope);
     expect(lineId).toEqual(expect.any(String));
-    const stored = await run<{ sourceKind: string; paymentRequestLineId: string | null; openItemId: string | null }>(
+    const stored = await run<{
+      sourceKind: string;
+      paymentRequestLineId: string | null;
+      openItemId: string | null;
+    }>(
       scope,
       `SELECT source_kind AS "sourceKind", payment_request_line_id AS "paymentRequestLineId",
               open_item_id AS "openItemId"

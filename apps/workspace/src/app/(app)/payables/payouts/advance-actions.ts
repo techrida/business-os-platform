@@ -53,7 +53,8 @@ export async function applyVendorAdvanceAction(
     for (const issue of parsed.error.issues) {
       const field = issue.path[0];
       if (field === 'billOpenItemId') errors.billOpenItemId = 'Choose a bill.';
-      if (field === 'amount') errors.amount = 'Enter an amount above zero, with up to two decimal places.';
+      if (field === 'amount')
+        errors.amount = 'Enter an amount above zero, with up to two decimal places.';
     }
     return { key, errors };
   }
@@ -61,9 +62,12 @@ export async function applyVendorAdvanceAction(
     await applyVendorAdvance(session, advanceItemId, parsed.data, key);
   } catch (error) {
     const code = apiCode(error);
-    if (code && FIELD_ERRORS[code])
-      return { key: randomUUID(), error: FIELD_ERRORS[code] };
-    return { key, error: 'The advance could not be set against the bill. Reload the page and try again.', reload: true };
+    if (code && FIELD_ERRORS[code]) return { key: randomUUID(), error: FIELD_ERRORS[code] };
+    return {
+      key,
+      error: 'The advance could not be set against the bill. Reload the page and try again.',
+      reload: true,
+    };
   }
   revalidatePath(`/payables/payouts/${payoutId}`);
   return { key: randomUUID(), done: 'The advance was set against the bill.' };

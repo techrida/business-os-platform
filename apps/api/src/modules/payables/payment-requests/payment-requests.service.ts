@@ -562,7 +562,13 @@ export class PaymentRequestsService {
           let advanceOrder:
             | Pick<
                 typeof purchaseOrders.$inferSelect,
-                'id' | 'number' | 'status' | 'currency' | 'approvedTotal' | 'advancePercent' | 'fxRate'
+                | 'id'
+                | 'number'
+                | 'status'
+                | 'currency'
+                | 'approvedTotal'
+                | 'advancePercent'
+                | 'fxRate'
               >
             | undefined;
           if (body.paymentType === 'advance') {
