@@ -336,4 +336,49 @@ describe('schedule invoice itemization', () => {
     expect(lumpLines).toHaveLength(2);
     expect(lumpLines.every((line) => line.uom === 'lot')).toBe(true);
   });
+
+  it('copies item classification and units from every order line (I3)', async () => {
+    const order = await seedGoodsOrder({ withLines: true });
+    const detail = await drafting.draftFromSchedule(
+      { scheduleLineId: order.scheduleIds[0]! },
+      key(),
+    );
+    const lines = await linesOf(detail.invoice.id);
+
+    expect(lines.map((line) => line.description)).toEqual(['Laptop', 'Router', 'Solar panel']);
+    expect(lines).toMatchObject([
+      {
+        salesOrderLineId: order.orderLineIds[0],
+        catalogItemId: null,
+        supplyKind: 'goods',
+        hsCode: '84713000',
+        hsDescription: 'Portable computers',
+        uom: 'pcs',
+      },
+      {
+        salesOrderLineId: order.orderLineIds[1],
+        catalogItemId: null,
+        supplyKind: 'goods',
+        hsCode: '85176200',
+        hsDescription: null,
+        uom: 'pcs',
+      },
+      {
+        salesOrderLineId: order.orderLineIds[2],
+        catalogItemId: null,
+        supplyKind: 'goods',
+        hsCode: '85414300',
+        hsDescription: null,
+        uom: 'pcs',
+      },
+    ]);
+    expect(
+      lines.every((line) =>
+        new Dec(line.quantity)
+          .times(line.unitPrice)
+          .toDecimalPlaces(2, Dec.ROUND_HALF_UP)
+          .eq(line.gross),
+      ),
+    ).toBe(true);
+  });
 });
