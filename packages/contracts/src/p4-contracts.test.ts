@@ -679,6 +679,8 @@ describe('payables DTOs', () => {
         ...req,
         paymentType: 'advance',
         purchaseOrderId: id(12),
+        allocations: [],
+        advanceAmount: '500.00',
       }).success,
     ).toBe(true);
     expect(RequestPaymentBodySchema.safeParse({ ...req, status: 'approved' }).success).toBe(false);

@@ -1243,6 +1243,24 @@ describe('the vendor on the request page (U18 #15)', () => {
 });
 
 describe('available bill items', () => {
+  it('I21 the items route narrows to the asked bills', async () => {
+    const v = await vendor();
+    const a = await approvedBill(v);
+    const b = await approvedBill(v);
+    const onlyA = await service.listItems({ billId: [a.billId] });
+    expect(onlyA.map((item) => item.vendorBillId)).toEqual([a.billId]);
+    const both = await service.listItems({ billId: [a.billId, b.billId] });
+    expect(new Set(both.map((item) => item.vendorBillId))).toEqual(new Set([a.billId, b.billId]));
+    const all = await service.listItems();
+    expect(
+      new Set(
+        all
+          .filter((item) => [a.billId, b.billId].includes(item.vendorBillId))
+          .map((item) => item.vendorBillId),
+      ),
+    ).toEqual(new Set([a.billId, b.billId]));
+  });
+
   it('excludes vendors without an active entity account or an active verified bank account', async () => {
     const inactiveVendor = await vendor();
     const inactiveBill = await approvedBill(inactiveVendor);
