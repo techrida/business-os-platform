@@ -277,6 +277,87 @@ describe('create a standalone bill', () => {
     expect(out.errors).toBeUndefined();
     expect(out.error).toContain('VAT code');
   });
+
+  it('createBillAction sends kind, currency, credited bill and rate', async () => {
+    api.createBill.mockResolvedValue({ id: BILL });
+    await expect(
+      createBillAction(
+        prev,
+        form({
+          ...fields,
+          kind: 'vendor_credit_note',
+          creditsBillId: BILL,
+          currency: 'NPR',
+        }),
+      ),
+    ).rejects.toThrow(`REDIRECT /payables/bills/${BILL}?created=1`);
+    expect(api.createBill).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        kind: 'vendor_credit_note',
+        creditsBillId: BILL,
+        currency: 'NPR',
+      }),
+      KEY,
+    );
+
+    api.createBill.mockResolvedValue({ id: BILL });
+    await expect(
+      createBillAction(
+        prev,
+        form({
+          ...fields,
+          kind: 'bill',
+          currency: 'USD',
+          fxRate: '133.250000',
+          fxSource: 'Nepal Rastra Bank',
+          fxDate: '2026-11-09',
+        }),
+      ),
+    ).rejects.toThrow(`REDIRECT /payables/bills/${BILL}?created=1`);
+    expect(api.createBill).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        kind: 'bill',
+        currency: 'USD',
+        fxRate: '133.250000',
+        fxSource: 'Nepal Rastra Bank',
+        fxDate: '2026-11-09',
+      }),
+      KEY,
+    );
+
+    const missingRate = await createBillAction(
+      prev,
+      form({
+        ...fields,
+        kind: 'bill',
+        currency: 'USD',
+        fxRate: '',
+        fxSource: 'Nepal Rastra Bank',
+        fxDate: '2026-11-09',
+      }),
+    );
+    expect(missingRate.errors?.['fxRate']).toBe('Enter the exchange rate (NPR per unit).');
+
+    api.createBill.mockRejectedValue(apiError(409, 'CREDIT_NOTE_BILL_INVALID'));
+    const invalidBill = await createBillAction(
+      prev,
+      form({ ...fields, kind: 'vendor_credit_note', creditsBillId: BILL, currency: 'NPR' }),
+    );
+    expect(invalidBill.error).toBe(
+      'Choose an approved bill of this vendor in the same currency.',
+    );
+
+    api.createBill.mockRejectedValue(apiError(409, 'CREDIT_NOTE_EXCEEDS_BILL'));
+    const exceeds = await createBillAction(
+      prev,
+      form({ ...fields, kind: 'vendor_credit_note', creditsBillId: BILL, currency: 'NPR' }),
+    );
+    expect(exceeds.error).toBe(
+      'The credit notes of this bill would total more than the bill.',
+    );
+  });
 });
 
 const apiError = (status: number, code: string) =>
