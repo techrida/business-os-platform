@@ -3,11 +3,13 @@ import { randomUUID } from 'node:crypto';
 import {
   glAccountLinks,
   glAccountRoles,
+  glAccounts,
   journalLines,
   journals,
   postingEvents,
   postingExceptions,
   scoped,
+  vendorBills,
 } from '@bos/db';
 import { and, eq, inArray } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -227,7 +229,12 @@ describe('Books tie-outs', () => {
       invoiceDate: '2026-08-20',
       lines: [{ net: '100.00', vat: '0.00' }],
     });
-    await h.ownerPool.query("UPDATE app.vendor_bills SET status = 'paid' WHERE id = $1", [bill.billId]);
+    await withTx(h.db, w.scope, systemActor('books-tie-outs-test'), (tx) =>
+      tx
+        .update(vendorBills)
+        .set({ status: 'paid' })
+        .where(scoped(w.scope).where(vendorBills, eq(vendorBills.id, bill.billId))),
+    );
 
     expect(await check('T10', w)).toMatchObject({ left: '1.00', right: '0.00' });
   });
@@ -257,7 +264,12 @@ describe('Books tie-outs', () => {
         ),
     );
     if (!link) throw new Error('expense account link was not seeded');
-    await h.ownerPool.query('UPDATE app.gl_accounts SET is_example = true WHERE id = $1', [link.glAccountId]);
+    await withTx(h.db, w.scope, systemActor('books-tie-outs-test'), (tx) =>
+      tx
+        .update(glAccounts)
+        .set({ isExample: true, updatedAt: new Date() })
+        .where(scoped(w.scope).where(glAccounts, eq(glAccounts.id, link.glAccountId))),
+    );
     const bill = await h.approveBill(w, {
       invoiceDate: '2026-08-20',
       lines: [{ net: '100.00', vat: '0.00' }],
