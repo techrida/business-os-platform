@@ -11,6 +11,7 @@ describe('team leave month helpers (M1)', () => {
   it('parses only in-range BS month keys', () => {
     expect(parseBsMonthKey('2083-08')).toEqual({ bsYear: 2083, bsMonth: 8 });
     expect(parseBsMonthKey('2083-13')).toBeNull();
+    expect(parseBsMonthKey('2083-8')).toBeNull();
     expect(parseBsMonthKey('1999-12')).toBeNull();
     expect(parseBsMonthKey(undefined)).toBeNull();
   });
