@@ -227,4 +227,19 @@ export const APPROVAL_FACTS: Readonly<Record<string, readonly ApprovalFact[]>> =
     { key: 'days', label: 'Days of leave', kind: 'number' },
     { key: 'paid', label: 'Paid leave', kind: 'boolean' },
   ],
+  gl_manual_journal: [
+    AMOUNT_NPR,
+    {
+      key: 'kind',
+      label: 'Kind of journal',
+      kind: 'choice',
+      options: [
+        { value: 'adjustment', label: 'Adjustment' },
+        { value: 'accrual', label: 'Accrual' },
+        { value: 'reclass', label: 'Reclassification' },
+        { value: 'opening', label: 'Opening balances' },
+      ],
+    },
+    RAISED_BY_FOUNDER,
+  ],
 };
