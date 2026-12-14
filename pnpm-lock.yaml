@@ -449,6 +449,9 @@ importers:
       '@bos/pdf-viewer':
         specifier: workspace:*
         version: link:../../packages/pdf-viewer
+      '@bos/signature-pad':
+        specifier: workspace:*
+        version: link:../../packages/signature-pad
       '@fontsource-variable/outfit':
         specifier: 'catalog:'
         version: 5.3.0
@@ -555,6 +558,9 @@ importers:
       '@bos/pm-core':
         specifier: workspace:*
         version: link:../../packages/pm-core
+      '@bos/signature-pad':
+        specifier: workspace:*
+        version: link:../../packages/signature-pad
       '@fontsource-variable/outfit':
         specifier: 'catalog:'
         version: 5.3.0
