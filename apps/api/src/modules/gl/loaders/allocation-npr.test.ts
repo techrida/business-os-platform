@@ -155,6 +155,17 @@ describe('allocation NPR snapshots', () => {
     expect(pair.creditSideNpr.toFixed(2)).toBe('0.00');
   });
 
+  it('accepts zero paired with either sign and rejects opposite non-zero signs', () => {
+    expect(parseAllocationConsumption({ v: 1, debitNpr: '0.00', creditNpr: '-1.33' })).toEqual({
+      v: 1,
+      debitNpr: '0.00',
+      creditNpr: '-1.33',
+    });
+    expect(() =>
+      parseAllocationConsumption({ v: 1, debitNpr: '1.33', creditNpr: '-1.33' }),
+    ).toThrow('allocation consumption sides must have the same sign');
+  });
+
   it('N4 refuses to infer a historic take from event timestamps or allocation ids', () => {
     expect(() => allocationNpr(undefined)).toThrow('allocation consumption is malformed');
     expect(() => allocationNpr({ v: 1, unresolved: 'legacy_order_unproven' })).toThrow(

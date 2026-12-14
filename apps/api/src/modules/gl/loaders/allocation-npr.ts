@@ -65,7 +65,11 @@ export function parseAllocationConsumption(
   }
   const debitNpr = checkedNpr(row.debitNpr);
   const creditNpr = checkedNpr(row.creditNpr);
-  if (debitNpr.isNegative() !== creditNpr.isNegative()) {
+  if (
+    !debitNpr.isZero() &&
+    !creditNpr.isZero() &&
+    debitNpr.isNegative() !== creditNpr.isNegative()
+  ) {
     throw new Error('allocation consumption sides must have the same sign');
   }
   return { v: 1, debitNpr: debitNpr.toFixed(2), creditNpr: creditNpr.toFixed(2) };

@@ -226,7 +226,7 @@ function txCalls(src: string): TxCall[] {
  * unflagged read only costs a wait); a false alarm must stay rare, so the verbs are generous.
  */
 const WRITE_CODE =
-  /\.\s*(?:insert|update|delete|for)\s*\(|\bwithIdempotency\b|(?<![.\w])(?:this\.(?:\w+\.)?)?(?:create|insert|update|upsert|delete|remove|set|mark|submit|issue|confirm|reverse|discard|cancel|revise|reopen|send|record|allocate|seed|bootstrap|requeue|retry|journal|preserve|apply|copy|write|move|finish|grant|granted|accept|reject|decide|change|choose|lock|notify|run|work|on)(?:[A-Z]\w*)?\s*\(/;
+  /\.\s*(?:insert|update|delete|for)\s*\(|\bwithIdempotency\b|\bledger\.allocate\s*\(|(?<![.\w])(?:this\.(?:\w+\.)?)?(?:create|insert|update|upsert|delete|remove|set|mark|submit|issue|confirm|reverse|discard|cancel|revise|reopen|send|record|allocate|seed|bootstrap|requeue|retry|journal|preserve|apply|copy|write|move|finish|grant|granted|accept|reject|decide|change|choose|lock|notify|run|work|on)(?:[A-Z]\w*)?\s*\(/;
 /** The same in SQL text (the callback's raw source: template text is masked out of the code). */
 const WRITE_SQL =
   /\b(?:INSERT\s+INTO|UPDATE\s+["\w.]+\s+SET|DELETE\s+FROM|FOR\s+(?:NO\s+KEY\s+)?UPDATE|FOR\s+(?:KEY\s+)?SHARE)\b|\baudit\.seal\b|pg_advisory/i;
