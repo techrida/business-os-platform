@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { APPROVAL_FACTS } from '../approval-facts.js';
 import {
   CreateFxRevaluationBodySchema,
   CorrectFxRateBodySchema,
@@ -45,4 +46,20 @@ describe('FX contracts (F22)', () => {
     expect(FX_REVALUATION_RUN_STATUSES).toEqual(DB_FX_REVALUATION_RUN_STATUSES);
   });
 
+  it('lists the facts of both fx workflows', () => {
+    expect(APPROVAL_FACTS.fx_rate_correction).toEqual([
+      {
+        key: 'currency',
+        label: 'Currency',
+        kind: 'choice',
+        options: [
+          { value: 'INR', label: 'INR' },
+          { value: 'USD', label: 'USD' },
+        ],
+      },
+    ]);
+    expect(APPROVAL_FACTS.fx_revaluation).toEqual([
+      { key: 'amountNpr', label: 'Gains and losses together (NPR)', kind: 'money' },
+    ]);
+  });
 });
