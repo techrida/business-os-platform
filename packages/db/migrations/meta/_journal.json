@@ -1200,6 +1200,13 @@
       "breakpoints": true
     },
     {
+      "idx": 425,
+      "version": "7",
+      "when": 1783000001425,
+      "tag": "0425_attendance_checkins",
+      "breakpoints": true
+    },
+    {
       "idx": 430,
       "version": "7",
       "when": 1783000001430,
