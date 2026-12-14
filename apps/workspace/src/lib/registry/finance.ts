@@ -220,7 +220,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/revaluation',
     order: 30,
     permission: ['fx.revalue', 'gl.report.read'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.payroll.runs',
@@ -330,4 +330,6 @@ export const FINANCE_INBOX_TYPES: readonly InboxTypeEntry[] = [
   { documentType: 'gl_config_change', label: 'Chart change', chip: 'Ledger' },
   { documentType: 'gl_rule_set', label: 'Posting rules', chip: 'Ledger' },
   { documentType: 'gl_period_reopen', label: 'Period reopen', chip: 'Ledger' },
+  { documentType: 'fx_rate_correction', label: 'Exchange rate correction', chip: 'Ledger' },
+  { documentType: 'fx_revaluation', label: 'Currency revaluation', chip: 'Ledger' },
 ];
