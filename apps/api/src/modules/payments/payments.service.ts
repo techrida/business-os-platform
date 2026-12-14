@@ -710,6 +710,17 @@ export class PaymentsService {
     );
   }
 
+  /** Reverse a verified receipt within the caller's transaction (F17: a bounced received cheque). */
+  async reverseVerifiedInTx(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    paymentId: string,
+    body: ReversePaymentBody,
+  ): Promise<PaymentDto> {
+    return this.reverseInTx(tx, scope, actor, paymentId, body);
+  }
+
   // -------------------------------------------------------------------------------------- internals
 
   private async command<B extends object>(
