@@ -110,6 +110,40 @@ describe('recordPromiseAction', () => {
     expect(mocks.apiFetch).not.toHaveBeenCalled();
   });
 
+  it('sends the replaced promise and the reason, and asks for a reason without calling the API', async () => {
+    const replacesPromiseId = '33333333-3333-4333-8333-333333333333';
+    const state = await recordPromiseAction(
+      prev,
+      form(base({ replacesPromiseId, replaceReason: '  Moved run  ' })),
+    );
+    expect(state.done).toBe(true);
+    expect(JSON.parse(call()[2].body as string)).toEqual({
+      promisedDate: '2026-12-01',
+      replacesPromiseId,
+      replaceReason: 'Moved run',
+    });
+
+    mocks.apiFetch.mockClear();
+    const empty = await recordPromiseAction(
+      prev,
+      form(base({ replacesPromiseId, replaceReason: '' })),
+    );
+    expect(empty.errors?.replaceReason).toBe('Say why the promise is being replaced.');
+    expect(mocks.apiFetch).not.toHaveBeenCalled();
+
+    mocks.apiFetch.mockImplementation(() =>
+      answer(
+        409,
+        filtered('promise_replace_reason_required', 'Give a reason for replacing the promise to pay.'),
+      ),
+    );
+    const refused = await recordPromiseAction(
+      prev,
+      form(base({ replacesPromiseId, replaceReason: 'Moved run' })),
+    );
+    expect(refused.errors?.replaceReason).toBe('Say why the promise is being replaced.');
+  });
+
   it('asks for a reload when the form lost its invoice id', async () => {
     const state = await recordPromiseAction(prev, form(base({ invoiceId: 'nope' })));
     expect(state).toMatchObject({ key: KEY, reload: true });
