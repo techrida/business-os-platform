@@ -37,7 +37,7 @@ beforeAll(async () => {
 
   app = moduleRef.createNestApplication({ logger: false });
   app.use((req: AuthenticatedRequest, _res: unknown, next: () => void) => {
-    req.auth = { userId: 'user-1' } as AuthenticatedRequest['auth'];
+    req.auth = { userId: 'user-1' } as NonNullable<AuthenticatedRequest['auth']>;
     next();
   });
   app.useGlobalFilters(new ErrorBodyFilter());
