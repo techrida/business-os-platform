@@ -94,4 +94,32 @@ describe('readinessOf', () => {
       { documentType: 'test_doc', stepId: 'fdr', reason: READINESS_REASONS.oneApprover },
     ]);
   });
+
+  it('a rule step is judged with the base steps, once', () => {
+    const when = { field: 'flag', op: 'eq', value: false } as const;
+    const workflow = spec(
+      [role('fin', 'finance')],
+      [
+        {
+          id: 'r1',
+          when,
+          add: role('fdr', 'founder'),
+          position: 'end',
+          reason: 'Founder approval',
+        },
+        {
+          id: 'r2',
+          when,
+          add: role('fdr2', 'founder'),
+          position: 'end',
+          reason: 'Second founder approval',
+        },
+      ],
+    );
+
+    expect(readinessOf(workflow, dir({ finance: [A, B] }))).toEqual([
+      { documentType: 'test_doc', stepId: 'fdr', reason: READINESS_REASONS.noApprover },
+      { documentType: 'test_doc', stepId: 'fdr2', reason: READINESS_REASONS.noApprover },
+    ]);
+  });
 });
