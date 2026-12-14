@@ -34,4 +34,37 @@ describe('ReadinessPanel', () => {
     expect(html).toContain('Who can approve today');
     expect(html).toContain('Every workflow in use has someone to approve each step today.');
   });
+
+  it('lists each stopping step with the workflow name and the step target', () => {
+    const html = renderToStaticMarkup(
+      <ReadinessPanel
+        items={[
+          {
+            documentType: wf.documentType,
+            stepId: 'fin',
+            reason: 'Only one person can approve this step today, so a request they raise themselves stops here.',
+          },
+          {
+            documentType: 'unknown_type',
+            stepId: 'x',
+            reason: 'No one can approve this step today.',
+          },
+        ]}
+        workflows={[wf]}
+        people={{}}
+        groups={{}}
+      />,
+    );
+
+    expect(html).toContain('Some approvals would stop today');
+    expect(html).toContain('<strong>Small ready</strong>');
+    expect(html).toContain('Role: ');
+    expect(html).toContain(
+      'Only one person can approve this step today, so a request they raise themselves stops here.',
+    );
+    expect(html).toContain('a step');
+    expect(html).toContain(
+      'To fix a step, give the role or group another person, add a delegate under Delegations, or give the step fallback roles in a new draft.',
+    );
+  });
 });
