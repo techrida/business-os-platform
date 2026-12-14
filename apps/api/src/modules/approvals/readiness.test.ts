@@ -48,4 +48,16 @@ describe('readinessOf', () => {
       { documentType: 'test_doc', stepId: 'fdr', reason: READINESS_REASONS.oneApprover },
     ]);
   });
+
+  it('one person holds two roles under distinct approvers', () => {
+    expect(
+      readinessOf(
+        spec([role('mgmt', 'management'), role('fdr', 'founder')], [], true),
+        dir({ founder: [F], management: [F] }),
+      ),
+    ).toEqual([
+      { documentType: 'test_doc', stepId: 'mgmt', reason: READINESS_REASONS.oneApprover },
+      { documentType: 'test_doc', stepId: 'fdr', reason: READINESS_REASONS.notDistinct },
+    ]);
+  });
 });
