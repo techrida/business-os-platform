@@ -26,6 +26,7 @@ import {
   documentVersions,
   paymentRequestLines,
   paymentRequests,
+  payoutBatches,
   payoutLines,
   payoutProofs,
   payouts,
@@ -211,6 +212,7 @@ export class PayoutsService {
             query.paymentRequestId
               ? eq(payouts.paymentRequestId, query.paymentRequestId)
               : undefined,
+            query.batchId ? eq(payouts.batchId, query.batchId) : undefined,
             query.from ? gte(payouts.paidOn, query.from) : undefined,
             query.to ? lte(payouts.paidOn, query.to) : undefined,
             pattern
@@ -452,6 +454,7 @@ export class PayoutsService {
       idempotencyKey,
       async (tx) => {
         const row = await this.lockPayout(tx, scope, id);
+        await this.assertNotInOpenBatch(tx, scope, row);
         if (row.status !== 'recorded') throw invalidTransition(row.status, 'changed');
         if (userOf(actor) !== row.recordedBy) throw notRecorder();
         if (row.version !== body.expectedVersion) throw staleVersion();
@@ -517,6 +520,8 @@ export class PayoutsService {
       body,
       idempotencyKey,
       async (tx) => {
+        const existing = await this.lockPayout(tx, scope, id);
+        await this.assertNotInOpenBatch(tx, scope, existing);
         const row = await this.confirm(tx, scope, actor, id, body);
         return this.detailFor(tx, scope, principal, row.id);
       },
@@ -663,31 +668,45 @@ export class PayoutsService {
       idempotencyKey,
       async (tx) => {
         const row = await this.lockPayout(tx, scope, id);
-        if (row.status !== 'recorded') throw invalidTransition(row.status, 'rejected');
-        if (row.version !== body.expectedVersion) throw staleVersion();
-        const reason = body.reason.trim();
-        const updated = await updateVersioned(tx, payouts, row.id, body.expectedVersion, {
-          status: 'rejected',
-          rejectionReason: reason,
-          updatedAt: this.clock(),
-        });
-        await this.audit.record(tx, {
-          action: 'payables.payout.rejected',
-          entityType: PAYOUT_AUDIT_ENTITY,
-          entityId: row.id,
-          before: { status: row.status },
-          after: { status: updated.status, rejectionReason: reason },
-        });
-        await this.notify.notifyUser(tx, {
-          userId: row.recordedBy,
-          title: 'Payment rejected',
-          body: reason,
-          link: `/payables/payouts/${row.id}`,
-          dedupeKey: `payout:${row.id}:rejected`,
-        });
+        await this.assertNotInOpenBatch(tx, scope, row);
+        await this.rejectInTx(tx, scope, actor, id, body);
         return this.detailFor(tx, scope, principal, row.id);
       },
     );
+  }
+
+  async rejectInTx(
+    tx: DbTransaction,
+    scope: TxScope,
+    actor: Actor,
+    payoutId: string,
+    input: { expectedVersion: number; reason: string },
+  ): Promise<PayoutRow> {
+    void actor;
+    const row = await this.lockPayout(tx, scope, payoutId);
+    if (row.status !== 'recorded') throw invalidTransition(row.status, 'rejected');
+    if (row.version !== input.expectedVersion) throw staleVersion();
+    const reason = input.reason.trim();
+    const updated = await updateVersioned(tx, payouts, row.id, input.expectedVersion, {
+      status: 'rejected',
+      rejectionReason: reason,
+      updatedAt: this.clock(),
+    });
+    await this.audit.record(tx, {
+      action: 'payables.payout.rejected',
+      entityType: PAYOUT_AUDIT_ENTITY,
+      entityId: row.id,
+      before: { status: row.status },
+      after: { status: updated.status, rejectionReason: reason },
+    });
+    await this.notify.notifyUser(tx, {
+      userId: row.recordedBy,
+      title: 'Payment rejected',
+      body: reason,
+      link: `/payables/payouts/${row.id}`,
+      dedupeKey: `payout:${row.id}:rejected`,
+    });
+    return updated;
   }
 
   async withdraw(
@@ -705,6 +724,7 @@ export class PayoutsService {
       idempotencyKey,
       async (tx) => {
         const row = await this.lockPayout(tx, scope, id);
+        await this.assertNotInOpenBatch(tx, scope, row);
         if (row.status !== 'recorded') throw invalidTransition(row.status, 'withdrawn');
         if (row.version !== body.expectedVersion) throw staleVersion();
         if (userOf(actor) !== row.recordedBy) throw notRecorder();
@@ -938,6 +958,25 @@ export class PayoutsService {
     );
     if (shown === null) throw notFound();
     return shown;
+  }
+
+  private async assertNotInOpenBatch(
+    tx: DbTransaction,
+    scope: TxScope,
+    row: PayoutRow,
+  ): Promise<void> {
+    if (row.batchId === null) return;
+    const [batch] = await tx
+      .select({ status: payoutBatches.status, number: payoutBatches.number })
+      .from(payoutBatches)
+      .where(scoped(scope).where(payoutBatches, eq(payoutBatches.id, row.batchId)))
+      .limit(1);
+    if (batch !== undefined && (batch.status === 'draft' || batch.status === 'exported')) {
+      throw conflict(
+        'invalid_transition',
+        `This payment is in batch ${batch.number}. Confirm or cancel the batch first.`,
+      );
+    }
   }
 
   private async lockPayout(tx: DbTransaction, scope: TxScope, id: string): Promise<PayoutRow> {
