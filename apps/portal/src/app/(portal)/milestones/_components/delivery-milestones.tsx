@@ -103,8 +103,7 @@ function DeliveryProject({
               {active &&
                 canSignOff &&
                 m.requiresCustomerSignOff &&
-                m.status !== 'accepted' &&
-                m.status !== 'cancelled' && (
+                m.status === 'delivered' && (
                   <Button size="small" variant="secondary" onClick={() => setSigning(m)}>
                     Sign off
                   </Button>
