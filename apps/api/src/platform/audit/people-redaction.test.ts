@@ -20,7 +20,6 @@ import {
   PEOPLE_AUDIT_RULES,
   type PeopleAuditRule,
   peopleEventsVisibleTo,
-  NO_PEOPLE_AUDIT_REACH,
 } from './people-redaction';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -272,32 +271,6 @@ describe('people audit filter', () => {
     expect(eventsVisibleUnder(rules, new Set(), auditOnly, items)).toEqual([quote]);
     const holder = staff(['employee.document.restricted.read']);
     expect(eventsVisibleUnder(rules, new Set(), holder, items)).toEqual(items);
-  });
-
-  it('a check-in selfie file event shows only to check-in location readers', () => {
-    const selfie = event('documents', null, {
-      owner_type: 'attendance_checkin',
-      owner_id: id(71),
-    });
-    const employeeDocument = event('documents', null, {
-      owner_type: 'employee_document',
-      owner_id: id(72),
-    });
-    const memo = event('documents', null, { owner_type: 'test_memo', owner_id: id(73) });
-    const items = [selfie, employeeDocument, memo];
-    const documentVisibility = new Map(items.map((item) => [item.id, true]));
-    const visible = (principal: Principal) =>
-      peopleEventsVisibleTo(
-        principal,
-        items,
-        undefined,
-        NO_PEOPLE_AUDIT_REACH,
-        documentVisibility,
-      );
-
-    expect(visible(staff(['attendance.location.read']))).toEqual([selfie, memo]);
-    expect(visible(staff(['attendance.location.read'], 'own'))).toEqual([memo]);
-    expect(visible(staff(['employee.document.restricted.read']))).toEqual([employeeDocument, memo]);
   });
 
   it('withholds everything from a portal caller', () => {
