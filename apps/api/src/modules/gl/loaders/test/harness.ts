@@ -532,12 +532,14 @@ export async function createLoaderHarness(drizzle: Drizzle): Promise<LoaderHarne
         fxSource: currency === 'NPR' ? null : 'harness',
         fxDate: currency === 'NPR' ? null : d.issueDate,
         documentDate: d.issueDate,
+        accountingDate: d.issueDate,
         dueDate: '2027-12-31',
       });
       const { event } = await ledger.recordEvent(tx, w.scope, w.user, {
         sourceType,
         sourceId: invoiceId,
         event: kind === 'debit_note' ? 'debit_note_issued' : 'invoice_issued',
+        accountingDate: d.issueDate,
         payload: {
           openItemId: item.id,
           number,
@@ -611,11 +613,13 @@ export async function createLoaderHarness(drizzle: Drizzle): Promise<LoaderHarne
         fxSource: currency === 'NPR' ? null : 'harness',
         fxDate: currency === 'NPR' ? null : d.receivedOn,
         documentDate: d.receivedOn,
+        accountingDate: d.receivedOn,
       });
       const { event } = await ledger.recordEvent(tx, w.scope, w.user, {
         sourceType: 'payment',
         sourceId: paymentId,
         event: 'payment_verified',
+        accountingDate: d.receivedOn,
         payload: {
           openItemId: item.id,
           currency,
@@ -658,6 +662,12 @@ export async function createLoaderHarness(drizzle: Drizzle): Promise<LoaderHarne
         debitItemId,
         creditItemId,
         amount,
+        accountingDate: (
+          await tx
+            .select({ documentDate: openItems.documentDate })
+            .from(openItems)
+            .where(scoped(w.scope).where(openItems, eq(openItems.id, debitItemId)))
+        )[0]!.documentDate,
       });
       const [event] = await tx
         .select({ id: postingEvents.id })
@@ -727,6 +737,7 @@ export async function createLoaderHarness(drizzle: Drizzle): Promise<LoaderHarne
         const { allocation } = await ledger.reverseAllocation(tx, w.scope, w.user, {
           allocationId: alloc.id,
           reason,
+          accountingDate: payment.receivedOn,
         });
         reversalAllocationIds.push(allocation.id);
       }
@@ -744,16 +755,19 @@ export async function createLoaderHarness(drizzle: Drizzle): Promise<LoaderHarne
         fxSource: credit.fxSource,
         fxDate: credit.fxDate,
         documentDate: docDate,
+        accountingDate: docDate,
       });
       const offset = await ledger.allocate(tx, w.scope, w.user, {
         debitItemId: debit.id,
         creditItemId: credit.id,
         amount: money2(credit.amount),
+        accountingDate: docDate,
       });
       const { event } = await ledger.recordEvent(tx, w.scope, w.user, {
         sourceType: 'payment',
         sourceId: payment.id,
         event: 'payment_reversed',
+        accountingDate: docDate,
         payload: {
           reason,
           creditItemId: credit.id,
@@ -891,6 +905,7 @@ export async function createLoaderHarness(drizzle: Drizzle): Promise<LoaderHarne
           await ledger.reverseAllocation(tx, w.scope, w.user, {
             allocationId: alloc.id,
             reason: `credit note ${number}`,
+            accountingDate: d.issueDate,
           });
           released.push(alloc.id);
           freed = freed.plus(alloc.amount);
@@ -905,6 +920,7 @@ export async function createLoaderHarness(drizzle: Drizzle): Promise<LoaderHarne
             debitItemId: debitItem.id,
             creditItemId: last.creditItemId,
             amount: money2(kept),
+            accountingDate: d.issueDate,
           });
         }
       }
@@ -976,11 +992,13 @@ export async function createLoaderHarness(drizzle: Drizzle): Promise<LoaderHarne
         fxSource: original.fxSource,
         fxDate: original.fxDate,
         documentDate: d.issueDate,
+        accountingDate: d.issueDate,
       });
       const { event } = await ledger.recordEvent(tx, w.scope, w.user, {
         sourceType: 'credit_note',
         sourceId: creditNoteId,
         event: 'credit_note_issued',
+        accountingDate: d.issueDate,
         payload: {
           openItemId: item.id,
           number,
@@ -998,6 +1016,7 @@ export async function createLoaderHarness(drizzle: Drizzle): Promise<LoaderHarne
         debitItemId: debitItem.id,
         creditItemId: item.id,
         amount: money2(total),
+        accountingDate: d.issueDate,
       });
       return { creditNoteId, openItemId: item.id, eventId: event.id, amountNpr };
     });
@@ -1097,11 +1116,13 @@ export async function createLoaderHarness(drizzle: Drizzle): Promise<LoaderHarne
         fxSource: currency === 'NPR' ? null : 'harness',
         fxDate: currency === 'NPR' ? null : d.invoiceDate,
         documentDate: d.invoiceDate,
+        accountingDate: d.invoiceDate,
       });
       const { event } = await ledger.recordEvent(tx, w.scope, w.user, {
         sourceType: 'vendor_bill',
         sourceId: billId,
         event: 'vendor_bill_posted',
+        accountingDate: d.invoiceDate,
         payload: {
           vendorPartyId: w.vendorId,
           currency,
@@ -1155,16 +1176,19 @@ export async function createLoaderHarness(drizzle: Drizzle): Promise<LoaderHarne
         fxSource: bill.fxSource,
         fxDate: bill.fxDate,
         documentDate: docDate,
+        accountingDate: docDate,
       });
       const allocation = await ledger.allocate(tx, w.scope, w.user, {
         debitItemId: debit.id,
         creditItemId: credit.id,
         amount: bill.payableTotal,
+        accountingDate: docDate,
       });
       const { event } = await ledger.recordEvent(tx, w.scope, w.user, {
         sourceType: 'vendor_debit_note',
         sourceId: bill.id,
         event: 'vendor_debit_note_issued',
+        accountingDate: docDate,
         payload: {
           vendorBillId: bill.id,
           debitItemId: debit.id,

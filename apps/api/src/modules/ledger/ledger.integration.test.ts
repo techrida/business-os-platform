@@ -222,6 +222,89 @@ describe('recordEvent', () => {
 });
 
 describe('allocate and reverseAllocation', () => {
+  it('freezes split NPR takes in write order and reverses the exact stored pair', async () => {
+    const w = await newWorld();
+    const debit = await open(
+      w,
+      receivable(w.customer, 'debit', '0.02', {
+        currency: 'USD',
+        amountNpr: '2.67',
+        fxRate: '133.470000',
+        fxSource: 'harness',
+        fxDate: '2026-11-09',
+      }),
+    );
+    const credit = await open(
+      w,
+      receivable(w.customer, 'credit', '0.02', {
+        currency: 'USD',
+        amountNpr: '2.67',
+        fxRate: '133.470000',
+        fxSource: 'harness',
+        fxDate: '2026-11-09',
+      }),
+    );
+    const first = await inTx(w, (tx) =>
+      ledger.allocate(tx, w.scope, actor, {
+        debitItemId: debit,
+        creditItemId: credit,
+        amount: '0.01',
+        accountingDate: '2026-11-09',
+      }),
+    );
+    const second = await inTx(w, (tx) =>
+      ledger.allocate(tx, w.scope, actor, {
+        debitItemId: debit,
+        creditItemId: credit,
+        amount: '0.01',
+        accountingDate: '2026-11-09',
+      }),
+    );
+    const eventRows = await inTx(w, (tx) =>
+      tx
+        .select()
+        .from(postingEvents)
+        .where(
+          and(
+            eq(postingEvents.tenantId, w.scope.tenantId),
+            eq(postingEvents.sourceType, 'allocation'),
+            inArray(postingEvents.sourceId, [first.id, second.id]),
+          ),
+        ),
+    );
+    const firstEvent = eventRows.find((row) => row.sourceId === first.id);
+    const secondEvent = eventRows.find((row) => row.sourceId === second.id);
+    expect(firstEvent?.payload).toMatchObject({
+      consumption: { v: 1, debitNpr: '1.33', creditNpr: '1.33' },
+    });
+    expect(secondEvent?.payload).toMatchObject({
+      consumption: { v: 1, debitNpr: '1.34', creditNpr: '1.34' },
+    });
+
+    const reversed = await inTx(w, (tx) =>
+      ledger.reverseAllocation(tx, w.scope, actor, {
+        allocationId: second.id,
+        reason: 'undo second split',
+        accountingDate: '2026-11-09',
+      }),
+    );
+    const reversalEvent = await inTx(w, (tx) =>
+      tx
+        .select()
+        .from(postingEvents)
+        .where(
+          and(
+            eq(postingEvents.tenantId, w.scope.tenantId),
+            eq(postingEvents.sourceId, reversed.allocation.id),
+            eq(postingEvents.event, 'allocation_reversed'),
+          ),
+        ),
+    );
+    expect(reversalEvent[0]?.payload).toMatchObject({
+      consumption: { v: 1, debitNpr: '-1.34', creditNpr: '-1.34' },
+    });
+  });
+
   it('allocates, records the event, and a reversal restores the open amounts once', async () => {
     const w = await newWorld();
     const debit = await open(w, receivable(w.customer, 'debit', '100.00'));

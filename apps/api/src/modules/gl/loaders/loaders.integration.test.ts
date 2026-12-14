@@ -348,19 +348,39 @@ describe('allocation loaders and legacy resolution', () => {
       amount: '0.02',
     });
 
-    // Two forward allocations in ONE transaction share created_at; audit chain seq preserves 1.33 then 1.34.
+    // Old writers omitted snapshots; audit chain seq preserves 1.33 then 1.34 when timestamps tie.
     const [a1, a2] = await withTx(h.db, w.scope, w.user, async (tx) => {
-      const first = await h.ledger.allocate(tx, w.scope, w.user, {
-        debitItemId: inv.openItemId,
-        creditItemId: pmt.openItemId,
-        amount: '0.01',
-      });
-      const second = await h.ledger.allocate(tx, w.scope, w.user, {
-        debitItemId: inv.openItemId,
-        creditItemId: pmt.openItemId,
-        amount: '0.01',
-      });
-      return [first, second] as const;
+      const insertLegacy = async () => {
+        const [allocation] = await tx
+          .insert(openItemAllocations)
+          .values({
+            ...w.scope,
+            debitItemId: inv.openItemId,
+            creditItemId: pmt.openItemId,
+            amount: '0.01',
+            createdBy: w.user.id,
+          })
+          .returning();
+        const [event] = await tx
+          .insert(postingEvents)
+          .values({
+            ...w.scope,
+            sourceType: 'allocation',
+            sourceId: allocation!.id,
+            event: 'allocation',
+            payload: {
+              debitItemId: inv.openItemId,
+              creditItemId: pmt.openItemId,
+              amount: '0.01',
+              currency: 'USD',
+            },
+            createdBy: w.user.id,
+            accountingDate: '2026-11-10',
+          })
+          .returning({ id: postingEvents.id });
+        return { id: allocation!.id, eventId: event!.id };
+      };
+      return [await insertLegacy(), await insertLegacy()] as const;
     });
     const events = await withTx(h.db, w.scope, systemActor('test'), (tx) =>
       tx
@@ -376,6 +396,7 @@ describe('allocation loaders and legacy resolution', () => {
       h.ledger.reverseAllocation(tx, w.scope, w.user, {
         allocationId: a2.id,
         reason: 'undo 1.34 parent',
+        accountingDate: '2026-11-10',
       }),
     );
     const [rev2Event] = await withTx(h.db, w.scope, systemActor('test'), (tx) =>
@@ -495,11 +516,38 @@ describe('allocation loaders and legacy resolution', () => {
         .returning({ id: postingEvents.id });
       return { allocationId: inserted!.id, eventId: evt!.id };
     });
-    const allocAX = await h.allocate(w, invA.openItemId, pmtX.openItemId, '0.01');
+    const insertLegacyAllocation = (debitItemId: string, creditItemId: string) =>
+      withTx(h.db, w.scope, w.user, async (tx) => {
+        const [inserted] = await tx
+          .insert(openItemAllocations)
+          .values({
+            ...w.scope,
+            debitItemId,
+            creditItemId,
+            amount: '0.01',
+            createdBy: w.user.id,
+          })
+          .returning();
+        const [event] = await tx
+          .insert(postingEvents)
+          .values({
+            ...w.scope,
+            sourceType: 'allocation',
+            sourceId: inserted!.id,
+            event: 'allocation',
+            payload: { debitItemId, creditItemId, amount: '0.01', currency: 'USD' },
+            createdBy: w.user.id,
+            accountingDate: '2026-11-10',
+          })
+          .returning({ id: postingEvents.id });
+        return { allocationId: inserted!.id, eventId: event!.id };
+      });
+    const allocAX = await insertLegacyAllocation(invA.openItemId, pmtX.openItemId);
     const revAX = await withTx(h.db, w.scope, w.user, (tx) =>
       h.ledger.reverseAllocation(tx, w.scope, w.user, {
         allocationId: allocAX.allocationId,
         reason: 'reverse mixed boundary',
+        accountingDate: '2026-11-10',
       }),
     );
     const [revAXEvent] = await withTx(h.db, w.scope, systemActor('test'), (tx) =>
@@ -569,7 +617,7 @@ describe('allocation loaders and legacy resolution', () => {
         createdBy: w.user.id,
       });
     });
-    const allocCX = await h.allocate(w, invC.openItemId, pmtShared.openItemId, '0.01');
+    const allocCX = await insertLegacyAllocation(invC.openItemId, pmtShared.openItemId);
     expect(await h.poster.postOne(w.scope, allocCX.eventId)).toBe('exception');
     const [exCX] = await withTx(h.db, w.scope, systemActor('test'), (tx) =>
       tx
@@ -700,7 +748,36 @@ describe('allocation loaders and legacy resolution', () => {
       receivedOn: '2026-11-10',
       amount: '0.02',
     });
-    const dupAlloc = await h.allocate(w2, inv2.openItemId, pmt2.openItemId, '0.01');
+    const dupAlloc = await withTx(h.db, w2.scope, w2.user, async (tx) => {
+      const [allocation] = await tx
+        .insert(openItemAllocations)
+        .values({
+          ...w2.scope,
+          debitItemId: inv2.openItemId,
+          creditItemId: pmt2.openItemId,
+          amount: '0.01',
+          createdBy: w2.user.id,
+        })
+        .returning();
+      const [event] = await tx
+        .insert(postingEvents)
+        .values({
+          ...w2.scope,
+          sourceType: 'allocation',
+          sourceId: allocation!.id,
+          event: 'allocation',
+          payload: {
+            debitItemId: inv2.openItemId,
+            creditItemId: pmt2.openItemId,
+            amount: '0.01',
+            currency: 'USD',
+          },
+          createdBy: w2.user.id,
+          accountingDate: '2026-11-10',
+        })
+        .returning({ id: postingEvents.id });
+      return { allocationId: allocation!.id, eventId: event!.id };
+    });
     await h.ownerPool.query(
       `DO $$
        DECLARE v_row app.open_item_allocations%ROWTYPE;
@@ -835,6 +912,7 @@ describe('missing source and stored accounting date', () => {
           sourceType: c.sourceType as never,
           sourceId: randomUUID(),
           event: c.event as never,
+          accountingDate: '2026-11-25',
         });
         return event.id;
       });
@@ -864,6 +942,7 @@ describe('missing source and stored accounting date', () => {
         amountNpr: origItem!.amountNpr,
         fxRate: origItem!.fxRate,
         documentDate: '2026-11-10',
+        accountingDate: '2026-11-10',
       });
       const [inserted] = await tx
         .insert(postingEvents)
