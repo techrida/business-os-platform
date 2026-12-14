@@ -156,15 +156,33 @@ export class GlPosterService {
     const books = await readBooks(tx, scope);
     if (books.state === 'setup' || books.generation === 0) return 'skipped';
 
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended(${'gl-post:' + postingEventId}, 0))`,
-    );
-
     const [row] = await tx
       .select()
       .from(postingEvents)
       .where(scoped(scope).where(postingEvents, eq(postingEvents.id, postingEventId)));
     if (row === undefined) return 'skipped';
+
+    return this.postIntoGeneration(tx, scope, books, row, {
+      numbered: books.state === 'live',
+      notify: true,
+    });
+  }
+
+  /**
+   * Posts one event into books.generation (which may be a generation reports do not read yet). The caller holds the
+   * books row lock (share or exclusive). numbered: issue a JV number (live posting and the go-live run).
+   * notify: tell Finance about a new exception (false inside a run; the run reports its count).
+   */
+  async postIntoGeneration(
+    tx: DbTransaction,
+    scope: TxScope,
+    books: BooksView,
+    row: PostingEventRow,
+    options: { numbered: boolean; notify: boolean },
+  ): Promise<'posted' | 'exception' | 'skipped'> {
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${'gl-post:' + row.id}, 0))`,
+    );
 
     const [posted] = await tx
       .select({ id: journals.id })
@@ -207,7 +225,7 @@ export class GlPosterService {
       if (loaded === null) {
         return this.exception(tx, scope, row, books.generation, null, 'SOURCE_MISSING', {
           eventType: row.event,
-        });
+        }, options.notify);
       }
       event = loaded;
     }
@@ -254,7 +272,7 @@ export class GlPosterService {
       return 'skipped';
     }
     if (!built.ok) {
-      return this.exception(tx, scope, row, books.generation, event, built.code, built.detail);
+      return this.exception(tx, scope, row, books.generation, event, built.code, built.detail, options.notify);
     }
 
     // The covering period, share-locked so a close waits for this posting (the books row is already locked).
@@ -280,7 +298,7 @@ export class GlPosterService {
         eventType: event.eventType,
         periodName: period.name,
         accountingDate,
-      });
+      }, options.notify);
     }
     if (period === undefined) {
       // R-16, R3B-A08: without any period the entity posts with none; once it has one, an uncovered date is refused,
@@ -295,13 +313,13 @@ export class GlPosterService {
         return this.exception(tx, scope, row, books.generation, event, 'PERIOD_NOT_SET_UP', {
           eventType: event.eventType,
           accountingDate,
-        });
+        }, options.notify);
       }
     }
 
     // The number series is the last row lock (lock-order.ts); never taken on an exception path.
     const n =
-      books.state === 'live'
+      options.numbered
         ? await this.numbering.issue(tx, 'JV', new Date(`${accountingDate}T00:00:00+05:45`))
         : null;
 
@@ -373,6 +391,7 @@ export class GlPosterService {
     return 'posted';
   }
 
+
   /** One open exception per event and generation; a repeat counts the attempt and sends no second notice. */
   /** The refusal's exception, in postOne's lock order; skipped if the event got its journal meanwhile. */
   private async refusedInTx(
@@ -431,6 +450,7 @@ export class GlPosterService {
       event,
       'POSTING_REFUSED_BY_DATABASE',
       refused.refusal,
+      true,
       // Dated at the attempt, so a rule or account change made since still makes the sweep retry the event.
       refused.attemptedAt,
     );
@@ -471,6 +491,7 @@ export class GlPosterService {
     event: PostingEventV2 | null,
     code: PostingExceptionCode,
     detail: Record<string, string>,
+    notify = true,
     at: Date = new Date(),
   ): Promise<'exception'> {
     const [open] = await tx
@@ -500,12 +521,14 @@ export class GlPosterService {
       .returning({ id: postingExceptions.id });
     if (created === undefined)
       throw new Error(`exception for posting event ${row.id} was not written`);
-    await this.notify.notifyRole(tx, 'finance', {
-      title: 'A document could not be posted',
-      body: `${event?.documentNumber ?? row.sourceType}: ${exceptionReason(code, detail)}`,
-      link: '/accounting/exceptions',
-      dedupeKey: `gl.exception:${created.id}`,
-    });
+    if (notify) {
+      await this.notify.notifyRole(tx, 'finance', {
+        title: 'A document could not be posted',
+        body: `${event?.documentNumber ?? row.sourceType}: ${exceptionReason(code, detail)}`,
+        link: '/accounting/exceptions',
+        dedupeKey: `gl.exception:${created.id}`,
+      });
+    }
     return 'exception';
   }
 }
