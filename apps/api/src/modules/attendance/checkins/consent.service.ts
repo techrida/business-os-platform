@@ -1,7 +1,4 @@
-import type {
-  AcceptConsentBody,
-  AttendanceConsentStateDto,
-} from '@bos/contracts';
+import type { AcceptConsentBody, AttendanceConsentStateDto } from '@bos/contracts';
 import { attendanceConsents, scoped } from '@bos/db';
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import { and, eq, isNull } from 'drizzle-orm';
@@ -64,7 +61,10 @@ export class AttendanceConsentService {
         .where(
           s.where(
             attendanceConsents,
-            and(eq(attendanceConsents.employeeId, employee.id), isNull(attendanceConsents.withdrawnAt)),
+            and(
+              eq(attendanceConsents.employeeId, employee.id),
+              isNull(attendanceConsents.withdrawnAt),
+            ),
           ),
         )
         .limit(1);
@@ -155,9 +155,7 @@ export class AttendanceConsentService {
       };
     }
     const employee = await this.employees.employeeForUser(tx, scope, userId);
-    const live = employee
-      ? await this.liveConsent(tx, scope, employee.id, text.version)
-      : null;
+    const live = employee ? await this.liveConsent(tx, scope, employee.id, text.version) : null;
     return {
       enabled: true,
       consentVersion: text.version,

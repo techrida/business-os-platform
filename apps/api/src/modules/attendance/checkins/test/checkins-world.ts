@@ -28,7 +28,6 @@ import {
 } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { and, desc, eq, sql } from 'drizzle-orm';
-import type { Pool } from 'pg';
 
 import { AuditService } from '../../../../platform/audit/audit.service';
 import type { Principal } from '../../../../platform/authz/principal';
@@ -62,7 +61,7 @@ export type CheckinsUserKey =
 
 export interface CheckinsWorld {
   db: Db;
-  ownerPool: Pool;
+  ownerPool: DbHandle['pool'];
   scopeA1: TxScope;
   scopeA2: TxScope;
   users: Record<CheckinsUserKey, string>;
@@ -76,13 +75,20 @@ export interface CheckinsWorld {
   reset(scope: TxScope): Promise<void>;
   asCaller<T>(principal: Principal, fn: () => Promise<T>): Promise<T>;
   principalOf(role: RoleKey, userId: string): Principal;
-  body(direction: CreateCheckinBody['direction'], location?: CreateCheckinBody['location']): CreateCheckinBody;
+  body(
+    direction: CreateCheckinBody['direction'],
+    location?: CreateCheckinBody['location'],
+  ): CreateCheckinBody;
   insertCheckin(
     scope: TxScope,
     employeeId: string,
     values?: Partial<typeof attendanceCheckins.$inferInsert>,
   ): Promise<typeof attendanceCheckins.$inferSelect>;
-  insertDocument(ownerType: string, ownerId: string, status?: 'awaiting_content' | 'quarantined' | 'clean' | 'infected' | 'rejected' | 'scan_failed'): Promise<string>;
+  insertDocument(
+    ownerType: string,
+    ownerId: string,
+    status?: 'awaiting_content' | 'quarantined' | 'clean' | 'infected' | 'rejected' | 'scan_failed',
+  ): Promise<string>;
   close(): Promise<void>;
 }
 
@@ -145,7 +151,9 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
   }
 
   let activePrincipal: Principal | null = null;
-  const caller = new AttendanceCaller() as AttendanceCaller & { current(): { scope: TxScope; actor: Actor; principal: Principal } };
+  const caller = new AttendanceCaller() as AttendanceCaller & {
+    current(): { scope: TxScope; actor: Actor; principal: Principal };
+  };
   caller.current = () => {
     if (activePrincipal === null) throw new Error('checkinsWorld: no active caller');
     return {
@@ -157,9 +165,9 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
   const audit = new AuditService(db);
   const employeesService = new EmployeesService(
     db,
-    caller as never,
+    caller,
     audit,
-    new StructureReadService(db, caller as never, new ReportingLineService()),
+    new StructureReadService(db, caller, new ReportingLineService()),
   );
 
   async function insertEmployee(
@@ -193,7 +201,9 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
   function principalOf(role: RoleKey, userId: string): Principal {
     const scope = userScopes.get(userId);
     if (scope === undefined) throw new Error(`checkinsWorld: unknown user ${userId}`);
-    const grants = new Map<Permission, Scope>(Object.entries(DEFAULT_ROLE_PERMISSIONS[role]) as [Permission, Scope][]);
+    const grants = new Map<Permission, Scope>(
+      Object.entries(DEFAULT_ROLE_PERMISSIONS[role]) as [Permission, Scope][],
+    );
     // H18's privacy proof uses the named HR location-reader grant, which is enabled for the test HR principal.
     if (role === 'hr') grants.set('attendance.location.read', 'all');
     return {
@@ -243,13 +253,19 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
       const [last] = await tx
         .select({ version: settings.version })
         .from(settings)
-        .where(and(eq(settings.tenantId, scope.tenantId), eq(settings.organizationId, scope.organizationId), eq(settings.key, key)))
+        .where(
+          and(
+            eq(settings.tenantId, scope.tenantId),
+            eq(settings.organizationId, scope.organizationId),
+            eq(settings.key, key),
+          ),
+        )
         .orderBy(desc(settings.version))
         .limit(1);
       await tx.execute(sql`
         INSERT INTO app.settings (tenant_id, organization_id, key, version, value, created_by)
         VALUES (${scope.tenantId}::uuid, ${scope.organizationId}::uuid, ${key}::text,
-                ${(last?.version ?? 0) + 1}, ${(JSON.stringify(value))}::jsonb, NULL)
+                ${(last?.version ?? 0) + 1}, ${JSON.stringify(value)}::jsonb, NULL)
       `);
     });
   }
@@ -319,18 +335,20 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
           ),
         )
         .limit(1);
-      const consentId = existingConsent?.id ?? (
-        await tx
-          .insert(attendanceConsents)
-          .values({
-            tenantId: scope.tenantId,
-            organizationId: scope.organizationId,
-            employeeId,
-            consentVersion: 1,
-            textSha256: 'a'.repeat(64),
-          })
-          .returning({ id: attendanceConsents.id })
-      )[0]!.id;
+      const consentId =
+        existingConsent?.id ??
+        (
+          await tx
+            .insert(attendanceConsents)
+            .values({
+              tenantId: scope.tenantId,
+              organizationId: scope.organizationId,
+              employeeId,
+              consentVersion: 1,
+              textSha256: 'a'.repeat(64),
+            })
+            .returning({ id: attendanceConsents.id })
+        )[0]!.id;
       const [row] = await tx
         .insert(attendanceCheckins)
         .values({
@@ -356,7 +374,17 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
     });
   }
 
-  async function insertDocument(ownerType: string, ownerId: string, status: 'awaiting_content' | 'quarantined' | 'clean' | 'infected' | 'rejected' | 'scan_failed' = 'quarantined'): Promise<string> {
+  async function insertDocument(
+    ownerType: string,
+    ownerId: string,
+    status:
+      | 'awaiting_content'
+      | 'quarantined'
+      | 'clean'
+      | 'infected'
+      | 'rejected'
+      | 'scan_failed' = 'quarantined',
+  ): Promise<string> {
     return await withTx(ownerTxDb, scopeA1, systemActor('test'), async (tx) => {
       const [document] = await tx
         .insert(documents)
@@ -382,8 +410,12 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
           status,
         })
         .returning({ id: documentVersions.id });
-      if (version === undefined) throw new Error('checkinsWorld: document version was not inserted');
-      await tx.update(documents).set({ currentVersionId: version.id }).where(eq(documents.id, document.id));
+      if (version === undefined)
+        throw new Error('checkinsWorld: document version was not inserted');
+      await tx
+        .update(documents)
+        .set({ currentVersionId: version.id })
+        .where(eq(documents.id, document.id));
       return document.id;
     });
   }
@@ -404,7 +436,10 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
     reset,
     asCaller,
     principalOf,
-    body(direction, location = { status: 'captured', latitude: 27.7172, longitude: 85.324, accuracyM: 12 }) {
+    body(
+      direction,
+      location = { status: 'captured', latitude: 27.7172, longitude: 85.324, accuracyM: 12 },
+    ) {
       return {
         direction,
         clientTime: '2026-12-07T03:14:00.000Z',

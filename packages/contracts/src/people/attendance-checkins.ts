@@ -6,10 +6,23 @@ import { peopleDate, peopleDateTime, peopleId } from './common.js';
 export const CHECKIN_DIRECTIONS = ['in', 'out'] as const;
 export const CheckinDirectionSchema = z.enum(CHECKIN_DIRECTIONS);
 export type CheckinDirection = z.infer<typeof CheckinDirectionSchema>;
-export const CHECKIN_LOCATION_STATUSES = ['captured', 'denied', 'unavailable', 'not_collected', 'purged'] as const;
+export const CHECKIN_LOCATION_STATUSES = [
+  'captured',
+  'denied',
+  'unavailable',
+  'not_collected',
+  'purged',
+] as const;
 export const CheckinLocationStatusSchema = z.enum(CHECKIN_LOCATION_STATUSES);
 export type CheckinLocationStatus = z.infer<typeof CheckinLocationStatusSchema>;
-export const CHECKIN_PHOTO_STATUSES = ['pending', 'clean', 'missing', 'infected', 'not_collected', 'purged'] as const;
+export const CHECKIN_PHOTO_STATUSES = [
+  'pending',
+  'clean',
+  'missing',
+  'infected',
+  'not_collected',
+  'purged',
+] as const;
 export const CheckinPhotoStatusSchema = z.enum(CHECKIN_PHOTO_STATUSES);
 export type CheckinPhotoStatus = z.infer<typeof CheckinPhotoStatusSchema>;
 export const CHECKIN_WORK_MODES = ['remote', 'field', 'office'] as const;

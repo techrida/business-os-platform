@@ -21,7 +21,13 @@ import { ShiftAssignmentsService } from './shifts/shift-assignments.service';
 import { ShiftsService } from './shifts/shifts.service';
 
 @Module({
-  imports: [EmployeesCoreModule, PeopleRetentionCoreModule, AuditModule, NotifyModule, DocumentsCoreModule],
+  imports: [
+    EmployeesCoreModule,
+    PeopleRetentionCoreModule,
+    AuditModule,
+    NotifyModule,
+    DocumentsCoreModule,
+  ],
   providers: [
     AttendanceCaller,
     ShiftsService,

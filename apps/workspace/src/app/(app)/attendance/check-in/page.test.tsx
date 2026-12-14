@@ -72,7 +72,10 @@ describe('check-in page', () => {
       new ApiError(
         409,
         'no employee',
-        errorBody('no_employee_record', 'There is no employee record for you in this company. Ask HR.'),
+        errorBody(
+          'no_employee_record',
+          'There is no employee record for you in this company. Ask HR.',
+        ),
       ),
     );
     html = await render();

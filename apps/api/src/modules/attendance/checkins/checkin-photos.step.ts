@@ -1,10 +1,4 @@
-import {
-  attendanceCheckins,
-  documentVersions,
-  documents,
-  employees,
-  scoped,
-} from '@bos/db';
+import { attendanceCheckins, documentVersions, documents, employees, scoped } from '@bos/db';
 import { and, desc, eq } from 'drizzle-orm';
 
 import type { NotifyService } from '../../../platform/notify/notify.service';
@@ -35,7 +29,9 @@ export function checkinPhotosStep(notify: NotifyService): PeopleDailyStep {
             eq(attendanceCheckins.employeeId, employees.id),
           ),
         )
-        .where(scoped(scope).where(attendanceCheckins, eq(attendanceCheckins.photoStatus, 'pending')))
+        .where(
+          scoped(scope).where(attendanceCheckins, eq(attendanceCheckins.photoStatus, 'pending')),
+        )
         .orderBy(attendanceCheckins.id)
         .limit(1000);
 
@@ -55,7 +51,10 @@ export function checkinPhotosStep(notify: NotifyService): PeopleDailyStep {
             .select({ status: documentVersions.status })
             .from(documentVersions)
             .where(
-              scoped(scope).where(documentVersions, eq(documentVersions.documentId, row.photoDocumentId)),
+              scoped(scope).where(
+                documentVersions,
+                eq(documentVersions.documentId, row.photoDocumentId),
+              ),
             )
             .orderBy(desc(documentVersions.version))
             .limit(1);

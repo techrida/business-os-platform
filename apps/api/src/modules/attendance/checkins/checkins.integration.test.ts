@@ -79,20 +79,28 @@ it('W1 check-in is refused until consent; the server time is the time', async ()
 it('W2 direction rules over one Kathmandu day', async () => {
   await acceptSelf();
   const self = world.principalOf('sales', world.users.self);
-  const first = await world.asCaller(self, () => world.checkins.create(world.body('in'), 'w2-in-1'));
+  const first = await world.asCaller(self, () =>
+    world.checkins.create(world.body('in'), 'w2-in-1'),
+  );
   expect(first.direction).toBe('in');
   await expectConflict(
     () => world.asCaller(self, () => world.checkins.create(world.body('in'), 'w2-in-duplicate')),
     'already_checked_in',
   );
   world.clock.now = new Date(world.clock.now.getTime() + 1000);
-  expect((await world.asCaller(self, () => world.checkins.create(world.body('out'), 'w2-out-1'))).direction).toBe('out');
+  expect(
+    (await world.asCaller(self, () => world.checkins.create(world.body('out'), 'w2-out-1')))
+      .direction,
+  ).toBe('out');
   await expectConflict(
     () => world.asCaller(self, () => world.checkins.create(world.body('out'), 'w2-out-duplicate')),
     'not_checked_in',
   );
   world.clock.now = new Date(world.clock.now.getTime() + 1000);
-  expect((await world.asCaller(self, () => world.checkins.create(world.body('in'), 'w2-in-2'))).direction).toBe('in');
+  expect(
+    (await world.asCaller(self, () => world.checkins.create(world.body('in'), 'w2-in-2')))
+      .direction,
+  ).toBe('in');
   world.clock.now = new Date('2026-12-07T18:20:00.000Z');
   await expectConflict(
     () => world.asCaller(self, () => world.checkins.create(world.body('out'), 'w2-next-day-out')),
@@ -113,7 +121,12 @@ it('W3 location refused: refused when required, recorded as denied when not', as
     locationRequired: false,
   });
   const created = await world.asCaller(self, () => world.checkins.create(denied, 'w3-optional'));
-  expect(created).toMatchObject({ locationStatus: 'denied', latitude: null, longitude: null, accuracyM: null });
+  expect(created).toMatchObject({
+    locationStatus: 'denied',
+    latitude: null,
+    longitude: null,
+    accuracyM: null,
+  });
 });
 
 it('W4 with empty retention periods only the time is recorded', async () => {
@@ -121,7 +134,9 @@ it('W4 with empty retention periods only the time is recorded', async () => {
   await world.setSetting(world.scopeA1, 'people.retention.checkin_photo', null);
   await world.setSetting(world.scopeA1, 'people.retention.checkin_location', null);
   const self = world.principalOf('sales', world.users.self);
-  const created = await world.asCaller(self, () => world.checkins.create(world.body('in'), 'w4-time-only'));
+  const created = await world.asCaller(self, () =>
+    world.checkins.create(world.body('in'), 'w4-time-only'),
+  );
   expect(created).toMatchObject({ locationStatus: 'not_collected', photoStatus: 'not_collected' });
   expect(created).toMatchObject({ latitude: null, longitude: null, accuracyM: null });
   const today = await world.asCaller(self, () => world.checkins.today());
@@ -140,7 +155,9 @@ it('W5 photo is not asked for when the rules do not want one', async () => {
     locationRequired: true,
   });
   const self = world.principalOf('sales', world.users.self);
-  const created = await world.asCaller(self, () => world.checkins.create(world.body('in'), 'w5-no-photo'));
+  const created = await world.asCaller(self, () =>
+    world.checkins.create(world.body('in'), 'w5-no-photo'),
+  );
   expect(created.photoStatus).toBe('not_collected');
   await expect(world.asCaller(self, () => world.checkins.today())).resolves.toMatchObject({
     collectsPhoto: false,
@@ -151,8 +168,12 @@ it('W5 photo is not asked for when the rules do not want one', async () => {
 it('W6 the same idempotency key answers the first check-in', async () => {
   await acceptSelf();
   const self = world.principalOf('sales', world.users.self);
-  const first = await world.asCaller(self, () => world.checkins.create(world.body('in'), 'w6-same-key'));
-  const replay = await world.asCaller(self, () => world.checkins.create(world.body('in'), 'w6-same-key'));
+  const first = await world.asCaller(self, () =>
+    world.checkins.create(world.body('in'), 'w6-same-key'),
+  );
+  const replay = await world.asCaller(self, () =>
+    world.checkins.create(world.body('in'), 'w6-same-key'),
+  );
   expect(replay).toEqual(first);
   const { rows } = await world.ownerPool.query<{ n: number }>(
     `SELECT count(*)::int AS n FROM app.attendance_checkins
@@ -172,11 +193,14 @@ it('W7 check-in disabled, no employee, and queueing', async () => {
   await world.setSetting(world.scopeA1, 'people.attendance.consent_text', 'Terms v1');
   const noEmployee = world.principalOf('sales', world.users.noEmployee);
   await expectConflict(
-    () => world.asCaller(noEmployee, () => world.checkins.create(world.body('in'), 'w7-no-employee')),
+    () =>
+      world.asCaller(noEmployee, () => world.checkins.create(world.body('in'), 'w7-no-employee')),
     'no_employee_record',
   );
   await acceptSelf();
-  const created = await world.asCaller(self, () => world.checkins.create(world.body('in'), 'w7-success'));
+  const created = await world.asCaller(self, () =>
+    world.checkins.create(world.body('in'), 'w7-success'),
+  );
   const { rows } = await world.ownerPool.query<{
     employee_id: string;
     work_date: string;
@@ -187,7 +211,11 @@ it('W7 check-in disabled, no employee, and queueing', async () => {
     [world.scopeA1.tenantId, world.scopeA1.organizationId],
   );
   expect(created.employeeId).toBe(world.employees.e1);
-  expect(rows).toContainEqual({ employee_id: world.employees.e1, work_date: '2026-12-07', reason: 'checkin' });
+  expect(rows).toContainEqual({
+    employee_id: world.employees.e1,
+    work_date: '2026-12-07',
+    reason: 'checkin',
+  });
 });
 
 it('W8 today reports state, last check-in and the collection flags', async () => {

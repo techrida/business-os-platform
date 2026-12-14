@@ -59,7 +59,8 @@ it('N2 accept checks version and hash, is repeatable, and a new text asks again'
   const version = initial.consentVersion!;
   const wrongHash = { consentVersion: 1, textSha256: '0'.repeat(64) };
   await expectConflict(
-    () => world.asCaller(self, () => world.consent.accept({ ...wrongHash, consentVersion: version })),
+    () =>
+      world.asCaller(self, () => world.consent.accept({ ...wrongHash, consentVersion: version })),
     'consent_text_changed',
   );
 
@@ -79,11 +80,20 @@ it('N2 accept checks version and hash, is repeatable, and a new text asks again'
     accepted: false,
   });
   await expectConflict(
-    () => world.asCaller(self, () => world.consent.accept({ consentVersion: version, textSha256: consentTextSha256('Terms v1') })),
+    () =>
+      world.asCaller(self, () =>
+        world.consent.accept({
+          consentVersion: version,
+          textSha256: consentTextSha256('Terms v1'),
+        }),
+      ),
     'consent_text_changed',
   );
   const acceptedV2 = await world.asCaller(self, () =>
-    world.consent.accept({ consentVersion: currentV2.consentVersion!, textSha256: consentTextSha256('Terms v2') }),
+    world.consent.accept({
+      consentVersion: currentV2.consentVersion!,
+      textSha256: consentTextSha256('Terms v2'),
+    }),
   );
   expect(acceptedV2).toMatchObject({ accepted: true, consentVersion: currentV2.consentVersion });
 
@@ -104,15 +114,26 @@ it('N3 withdraw ends the live consent; no text or no employee refuses', async ()
   const self = world.principalOf('sales', world.users.self);
   const state = await world.asCaller(self, () => world.consent.state());
   await world.asCaller(self, () =>
-    world.consent.accept({ consentVersion: state.consentVersion!, textSha256: consentTextSha256('Terms v1') }),
+    world.consent.accept({
+      consentVersion: state.consentVersion!,
+      textSha256: consentTextSha256('Terms v1'),
+    }),
   );
   const withdrawn = await world.asCaller(self, () => world.consent.withdraw());
   expect(withdrawn.accepted).toBe(false);
-  expect(await world.asCaller(self, () => world.consent.withdraw())).toMatchObject({ accepted: false });
+  expect(await world.asCaller(self, () => world.consent.withdraw())).toMatchObject({
+    accepted: false,
+  });
 
   await world.setSetting(world.scopeA1, 'people.attendance.consent_text', '');
   await expectConflict(
-    () => world.asCaller(self, () => world.consent.accept({ consentVersion: state.consentVersion!, textSha256: consentTextSha256('Terms v1') })),
+    () =>
+      world.asCaller(self, () =>
+        world.consent.accept({
+          consentVersion: state.consentVersion!,
+          textSha256: consentTextSha256('Terms v1'),
+        }),
+      ),
     'checkin_disabled',
   );
   const noEmployee = world.principalOf('sales', world.users.noEmployee);
@@ -121,14 +142,26 @@ it('N3 withdraw ends the live consent; no text or no employee refuses', async ()
     accepted: false,
   });
   await expectConflict(
-    () => world.asCaller(noEmployee, () => world.consent.accept({ consentVersion: state.consentVersion!, textSha256: consentTextSha256('Terms v1') })),
+    () =>
+      world.asCaller(noEmployee, () =>
+        world.consent.accept({
+          consentVersion: state.consentVersion!,
+          textSha256: consentTextSha256('Terms v1'),
+        }),
+      ),
     'checkin_disabled',
   );
 
   await world.setSetting(world.scopeA1, 'people.attendance.consent_text', 'Terms v1');
   const reenabled = await world.asCaller(noEmployee, () => world.consent.state());
   await expectConflict(
-    () => world.asCaller(noEmployee, () => world.consent.accept({ consentVersion: reenabled.consentVersion!, textSha256: consentTextSha256('Terms v1') })),
+    () =>
+      world.asCaller(noEmployee, () =>
+        world.consent.accept({
+          consentVersion: reenabled.consentVersion!,
+          textSha256: consentTextSha256('Terms v1'),
+        }),
+      ),
     'no_employee_record',
   );
 });

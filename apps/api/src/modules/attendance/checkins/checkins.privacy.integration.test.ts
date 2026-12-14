@@ -6,7 +6,6 @@ import { afterAll, beforeAll } from 'vitest';
 
 import {
   definePrivacyRows,
-  PRIVACY_VIEWERS,
   runPrivacyMatrix,
   type PrivacyOutcome,
   type PrivacyViewer,
@@ -69,7 +68,11 @@ const ROWS = definePrivacyRows<CheckinPrivacyWorld>([
   },
 ]);
 
-runPrivacyMatrix('check-in coordinates and selfie', () => {
-  if (matrixWorld === undefined) throw new Error('check-in privacy world was not built');
-  return matrixWorld;
-}, ROWS);
+runPrivacyMatrix(
+  'check-in coordinates and selfie',
+  () => {
+    if (matrixWorld === undefined) throw new Error('check-in privacy world was not built');
+    return matrixWorld;
+  },
+  ROWS,
+);

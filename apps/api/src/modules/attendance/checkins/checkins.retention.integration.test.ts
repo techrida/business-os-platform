@@ -7,7 +7,10 @@ import { expect, afterAll, beforeAll, beforeEach, it, vi } from 'vitest';
 
 import { systemActor, withTx } from '../../../platform/db/tx';
 import type { DocumentsService } from '../../../platform/documents/documents.service';
-import { CheckinLocationRetentionHandler, CheckinPhotoRetentionHandler } from './checkins.retention';
+import {
+  CheckinLocationRetentionHandler,
+  CheckinPhotoRetentionHandler,
+} from './checkins.retention';
 import { checkinsWorld, type CheckinsWorld } from './test/checkins-world';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -46,7 +49,9 @@ it('T1 the photo handler deletes the bytes and marks the check-in purged', async
     await tx
       .update(attendanceCheckins)
       .set({ photoDocumentId: currentDocument })
-      .where(scoped(world.scopeA1).where(attendanceCheckins, eq(attendanceCheckins.id, current.id)));
+      .where(
+        scoped(world.scopeA1).where(attendanceCheckins, eq(attendanceCheckins.id, current.id)),
+      );
   });
 
   const purgeBytes = vi.fn().mockResolvedValue(true);
@@ -69,13 +74,23 @@ it('T1 the photo handler deletes the bytes and marks the check-in purged', async
       WHERE id = ANY($1::uuid[]) ORDER BY work_date`,
     [[old.id, current.id]],
   );
-  expect(rows[0]).toMatchObject({ id: old.id, photo_status: 'purged', photo_document_id: oldDocument });
-  expect(rows[1]).toMatchObject({ id: current.id, photo_status: 'clean', photo_document_id: currentDocument });
+  expect(rows[0]).toMatchObject({
+    id: old.id,
+    photo_status: 'purged',
+    photo_document_id: oldDocument,
+  });
+  expect(rows[1]).toMatchObject({
+    id: current.id,
+    photo_status: 'clean',
+    photo_document_id: currentDocument,
+  });
   expect(await purge()).toBe(0);
 });
 
 it('T2 the location handler clears the coordinates', async () => {
-  const old = await world.insertCheckin(world.scopeA1, world.employees.e1, { workDate: '2026-08-01' });
+  const old = await world.insertCheckin(world.scopeA1, world.employees.e1, {
+    workDate: '2026-08-01',
+  });
   const current = await world.insertCheckin(world.scopeA1, world.employees.e1, {
     direction: 'out',
     workDate: '2026-12-01',

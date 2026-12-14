@@ -19,8 +19,21 @@ import { employees } from './people.js';
 import { appSchema, organizations, tenants } from './platform.js';
 
 export const CHECKIN_DIRECTIONS = ['in', 'out'] as const;
-export const CHECKIN_LOCATION_STATUSES = ['captured', 'denied', 'unavailable', 'not_collected', 'purged'] as const;
-export const CHECKIN_PHOTO_STATUSES = ['pending', 'clean', 'missing', 'infected', 'not_collected', 'purged'] as const;
+export const CHECKIN_LOCATION_STATUSES = [
+  'captured',
+  'denied',
+  'unavailable',
+  'not_collected',
+  'purged',
+] as const;
+export const CHECKIN_PHOTO_STATUSES = [
+  'pending',
+  'clean',
+  'missing',
+  'infected',
+  'not_collected',
+  'purged',
+] as const;
 export const CHECKIN_WORK_MODES = ['remote', 'field', 'office'] as const;
 
 export const attendanceConsents = appSchema.table(
@@ -102,14 +115,23 @@ export const attendanceCheckins = appSchema.table(
     foreignKey({
       name: 'attendance_checkins_consent_fk',
       columns: [t.tenantId, t.organizationId, t.consentId],
-      foreignColumns: [attendanceConsents.tenantId, attendanceConsents.organizationId, attendanceConsents.id],
+      foreignColumns: [
+        attendanceConsents.tenantId,
+        attendanceConsents.organizationId,
+        attendanceConsents.id,
+      ],
     }),
     foreignKey({
       name: 'attendance_checkins_photo_document_fk',
       columns: [t.tenantId, t.organizationId, t.photoDocumentId],
       foreignColumns: [documents.tenantId, documents.organizationId, documents.id],
     }),
-    index('attendance_checkins_tenant_org_employee_date_idx').on(t.tenantId, t.organizationId, t.employeeId, t.workDate),
+    index('attendance_checkins_tenant_org_employee_date_idx').on(
+      t.tenantId,
+      t.organizationId,
+      t.employeeId,
+      t.workDate,
+    ),
     check('attendance_checkins_direction_check', sql`${t.direction} in ('in', 'out')`),
     check(
       'attendance_checkins_location_status_check',
@@ -119,7 +141,10 @@ export const attendanceCheckins = appSchema.table(
       'attendance_checkins_photo_status_check',
       sql`${t.photoStatus} in ('pending', 'clean', 'missing', 'infected', 'not_collected', 'purged')`,
     ),
-    check('attendance_checkins_work_mode_check', sql`${t.workMode} in ('remote', 'field', 'office')`),
+    check(
+      'attendance_checkins_work_mode_check',
+      sql`${t.workMode} in ('remote', 'field', 'office')`,
+    ),
     check(
       'attendance_checkins_location_check',
       sql`(${t.locationStatus} = 'captured') = (${t.latitude} IS NOT NULL) AND (${t.latitude} IS NULL) = (${t.longitude} IS NULL) AND (${t.latitude} IS NOT NULL OR ${t.accuracyM} IS NULL)`,

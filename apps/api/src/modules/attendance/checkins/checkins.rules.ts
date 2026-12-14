@@ -1,11 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { DOCUMENT_STATUSES } from '@bos/db';
-import type {
-  CheckinDirection,
-  CheckinLocationInput,
-  CheckinLocationStatus,
-} from '@bos/contracts';
+import type { CheckinDirection, CheckinLocationInput, CheckinLocationStatus } from '@bos/contracts';
 
 export type CheckinDirectionCheck = 'ok' | 'already_checked_in' | 'not_checked_in';
 

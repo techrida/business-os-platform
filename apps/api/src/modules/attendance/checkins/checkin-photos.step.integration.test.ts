@@ -83,14 +83,20 @@ it('J1 the daily step marks missing photos and tells the employee', async () => 
         title: 'Check-in photo missing',
         link: '/attendance/check-in',
         dedupeKey: `people.checkin.photo_missing:${a.id}`,
-        email: { template: 'people.checkin.photo_missing', vars: { linkPath: '/attendance/check-in' } },
+        email: {
+          template: 'people.checkin.photo_missing',
+          vars: { linkPath: '/attendance/check-in' },
+        },
       }),
       expect.objectContaining({
         userId: world.users.self,
         title: 'Check-in photo missing',
         link: '/attendance/check-in',
         dedupeKey: `people.checkin.photo_missing:${d.id}`,
-        email: { template: 'people.checkin.photo_missing', vars: { linkPath: '/attendance/check-in' } },
+        email: {
+          template: 'people.checkin.photo_missing',
+          vars: { linkPath: '/attendance/check-in' },
+        },
       }),
     ]),
   );

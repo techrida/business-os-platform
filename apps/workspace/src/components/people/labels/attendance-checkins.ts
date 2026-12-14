@@ -34,7 +34,8 @@ export const CHECKIN_WORK_MODE_LABELS: Readonly<Record<CheckinWorkMode, string>>
 };
 
 export const NOT_RECORDED = 'Not recorded. Try again, or request a correction.';
-export const LOCATION_REQUIRED = 'Location is required to check in. Allow it in the browser and try again.';
+export const LOCATION_REQUIRED =
+  'Location is required to check in. Allow it in the browser and try again.';
 export const PHOTO_NOT_COLLECTED = 'Photo is not collected.';
 export const LOCATION_NOT_COLLECTED = 'Location is not collected.';
 

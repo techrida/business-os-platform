@@ -24,7 +24,11 @@ afterAll(async () => {
   await world?.close();
 });
 
-async function expectError(run: () => Promise<unknown>, status: number, code?: string): Promise<void> {
+async function expectError(
+  run: () => Promise<unknown>,
+  status: number,
+  code?: string,
+): Promise<void> {
   try {
     await run();
     throw new Error(`expected HTTP ${status}`);
@@ -56,8 +60,12 @@ it('P2 canAttach only while the photo is pending and free', async () => {
     photoStatus: 'not_collected',
   });
   const self = world.principalOf('sales', world.users.self);
-  expect(await world.asCaller(self, () => world.policy.canAttach(world.scopeA1, pending.id))).toBe(true);
-  expect(await world.asCaller(self, () => world.policy.canAttach(world.scopeA1, notCollected.id))).toBe(false);
+  expect(await world.asCaller(self, () => world.policy.canAttach(world.scopeA1, pending.id))).toBe(
+    true,
+  );
+  expect(
+    await world.asCaller(self, () => world.policy.canAttach(world.scopeA1, notCollected.id)),
+  ).toBe(false);
 
   const documentId = await world.insertDocument(ATTENDANCE_CHECKIN_OWNER_TYPE, pending.id);
   const { rows } = await world.ownerPool.query<{ version_id: string }>(
@@ -66,7 +74,9 @@ it('P2 canAttach only while the photo is pending and free', async () => {
   );
   expect(rows).toHaveLength(1);
   await world.asCaller(self, () => world.checkins.attachPhoto(pending.id, { documentId }));
-  expect(await world.asCaller(self, () => world.policy.canAttach(world.scopeA1, pending.id))).toBe(false);
+  expect(await world.asCaller(self, () => world.policy.canAttach(world.scopeA1, pending.id))).toBe(
+    false,
+  );
   expect(
     await withTx(world.db, world.scopeA1, systemActor('test'), (tx) =>
       world.policy.canAttach(world.scopeA1, pending.id, tx, documentId),
@@ -84,12 +94,16 @@ it('P3 resource hides the check-in from everyone but self, HR and the founder', 
   for (const key of ['self', 'hr', 'founder'] as const) {
     const role = key === 'self' ? 'sales' : key;
     const principal = world.principalOf(role, world.users[key]);
-    await expect(world.asCaller(principal, () => world.policy.resource(world.scopeA1, row.id))).resolves.toEqual(expected);
+    await expect(
+      world.asCaller(principal, () => world.policy.resource(world.scopeA1, row.id)),
+    ).resolves.toEqual(expected);
   }
   for (const key of ['other', 'management', 'finance', 'manager'] as const) {
     const role = key === 'other' || key === 'manager' ? 'sales' : key;
     const principal = world.principalOf(role, world.users[key]);
-    await expect(world.asCaller(principal, () => world.policy.resource(world.scopeA1, row.id))).resolves.toBeNull();
+    await expect(
+      world.asCaller(principal, () => world.policy.resource(world.scopeA1, row.id)),
+    ).resolves.toBeNull();
   }
 });
 
@@ -98,15 +112,23 @@ it('P4 attach checks the owner, the document and the collection state', async ()
   const other = world.principalOf('sales', world.users.other);
   const checkin = await world.insertCheckin(world.scopeA1, world.employees.e1);
   const documentId = await world.insertDocument(ATTENDANCE_CHECKIN_OWNER_TYPE, checkin.id);
-  const otherCheckin = await world.insertCheckin(world.scopeA1, world.employees.e1, { direction: 'out' });
-  const wrongDocumentId = await world.insertDocument(ATTENDANCE_CHECKIN_OWNER_TYPE, otherCheckin.id);
+  const otherCheckin = await world.insertCheckin(world.scopeA1, world.employees.e1, {
+    direction: 'out',
+  });
+  const wrongDocumentId = await world.insertDocument(
+    ATTENDANCE_CHECKIN_OWNER_TYPE,
+    otherCheckin.id,
+  );
 
   await expectError(
     () => world.asCaller(other, () => world.checkins.attachPhoto(checkin.id, { documentId })),
     404,
   );
   await expectError(
-    () => world.asCaller(self, () => world.checkins.attachPhoto(checkin.id, { documentId: wrongDocumentId })),
+    () =>
+      world.asCaller(self, () =>
+        world.checkins.attachPhoto(checkin.id, { documentId: wrongDocumentId }),
+      ),
     404,
     'not_found',
   );
@@ -117,10 +139,15 @@ it('P4 attach checks the owner, the document and the collection state', async ()
     'photo_not_collected',
   );
   await world.setSetting(world.scopeA1, 'people.retention.checkin_photo', 3);
-  const attached = await world.asCaller(self, () => world.checkins.attachPhoto(checkin.id, { documentId }));
+  const attached = await world.asCaller(self, () =>
+    world.checkins.attachPhoto(checkin.id, { documentId }),
+  );
   expect(attached).toMatchObject({ photoDocumentId: documentId, photoStatus: 'pending' });
   await expectError(
-    () => world.asCaller(self, () => world.checkins.attachPhoto(checkin.id, { documentId: wrongDocumentId })),
+    () =>
+      world.asCaller(self, () =>
+        world.checkins.attachPhoto(checkin.id, { documentId: wrongDocumentId }),
+      ),
     409,
     'conflict',
   );

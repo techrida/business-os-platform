@@ -55,7 +55,10 @@ const today = {
   collectsLocation: true,
 };
 const response = (body: unknown) =>
-  new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+  new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  });
 
 beforeEach(() => vi.clearAllMocks());
 

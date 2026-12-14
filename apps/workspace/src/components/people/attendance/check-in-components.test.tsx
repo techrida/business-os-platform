@@ -3,7 +3,7 @@ import type { AttendanceCheckinDto, AttendanceTodayDto } from '@bos/contracts';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { click, mountForm } from '@/test/form-interactions';
+import { mountForm } from '@/test/form-interactions';
 
 const actions = vi.hoisted(() => ({
   acceptConsentAction: vi.fn(),
@@ -149,11 +149,9 @@ describe('web check-in components', () => {
     expect(view.container.textContent).toContain(
       'Not recorded. Try again, or request a correction.',
     );
-    const firstKey = actions.checkInAction.mock.calls[0]?.[1];
-
     await activate(button(view.container, 'Check in'));
     expect(actions.checkInAction).toHaveBeenCalledTimes(2);
-    expect(actions.checkInAction.mock.calls[1]?.[1]).toBe(firstKey);
+    expect(actions.checkInAction.mock.calls[1]?.[1]).toBe(actions.checkInAction.mock.calls[0]?.[1]);
     expect(view.container.textContent).toContain('Checked in at 09:00.');
     await view.unmount();
   });

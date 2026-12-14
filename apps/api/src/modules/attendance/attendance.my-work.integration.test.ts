@@ -32,7 +32,7 @@ it('Y1 the tile shows the check-in state, or nothing when off', async () => {
   };
   const provider = new AttendanceTileProvider(
     world.db,
-    caller as never,
+    caller,
     world.consent,
     world.checkins,
     () => world.clock.now,

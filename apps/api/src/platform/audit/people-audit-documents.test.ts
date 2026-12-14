@@ -215,12 +215,7 @@ async function unattachedCheckinPhotoFixture(
 ): Promise<DocumentFixture> {
   let ids: DocumentFixture | undefined;
   await withTx(db, scope, systemActor('h18-audit-documents-test'), async (tx) => {
-    const documentId = await insertKernelDocument(
-      tx,
-      scope,
-      'attendance_checkin',
-      checkinId,
-    );
+    const documentId = await insertKernelDocument(tx, scope, 'attendance_checkin', checkinId);
     const versionId = await insertVersion(tx, scope, documentId);
     ids = { ownerId: checkinId, documentId, versionId };
   });
@@ -650,7 +645,12 @@ describe('H18 check-in photo audit visibility', () => {
     const items = [
       event('documents', {
         entityId: unattached.documentId,
-        after: documentImage(scopeA, unattached.documentId, 'attendance_checkin', unattached.ownerId),
+        after: documentImage(
+          scopeA,
+          unattached.documentId,
+          'attendance_checkin',
+          unattached.ownerId,
+        ),
       }),
       event('document_versions', {
         entityId: unattached.versionId,

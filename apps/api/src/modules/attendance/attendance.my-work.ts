@@ -49,7 +49,12 @@ export class AttendanceTileProvider implements MyWorkProvider {
           title: 'Attendance',
           headline,
           lines: [],
-          links: [{ label: last?.direction === 'in' ? 'Check out' : 'Check in', href: '/attendance/check-in' }],
+          links: [
+            {
+              label: last?.direction === 'in' ? 'Check out' : 'Check in',
+              href: '/attendance/check-in',
+            },
+          ],
         };
       },
       READ_ONLY,

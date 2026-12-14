@@ -296,4 +296,3 @@ describe('attendance consents and check-ins (0425)', () => {
     expect(audit.rows[0]?.after ?? {}).not.toHaveProperty('longitude');
   });
 });
-

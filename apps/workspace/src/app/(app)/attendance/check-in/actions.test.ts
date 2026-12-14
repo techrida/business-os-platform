@@ -56,7 +56,11 @@ describe('check-in actions', () => {
     expect(cache.revalidatePath).toHaveBeenCalledWith('/');
 
     api.createCheckin.mockRejectedValueOnce(
-      new ApiError(409, 'already checked in', errorBody('already_checked_in', 'You are already checked in.')),
+      new ApiError(
+        409,
+        'already checked in',
+        errorBody('already_checked_in', 'You are already checked in.'),
+      ),
     );
     await expect(checkInAction(body, key)).resolves.toEqual({
       status: 'error',
@@ -72,7 +76,10 @@ describe('check-in actions', () => {
     });
 
     api.createCheckin.mockClear();
-    await expect(checkInAction(body, 'x')).resolves.toMatchObject({ status: 'error', retry: false });
+    await expect(checkInAction(body, 'x')).resolves.toMatchObject({
+      status: 'error',
+      retry: false,
+    });
     expect(api.createCheckin).not.toHaveBeenCalled();
   });
 });

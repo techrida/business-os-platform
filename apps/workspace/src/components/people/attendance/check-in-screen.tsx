@@ -7,6 +7,7 @@ import {
   type CheckinWorkMode,
   type CreateCheckinBody,
 } from '@bos/contracts';
+import Image from 'next/image';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
@@ -54,31 +55,37 @@ export function CheckInScreen({ today }: CheckInScreenProps): React.JSX.Element 
   useEffect(() => {
     if (!today.collectsLocation) return;
     if (!navigator.geolocation) {
-      setLocation({ status: 'unavailable' });
-      return;
+      let active = true;
+      queueMicrotask(() => {
+        if (active) setLocation({ status: 'unavailable' });
+      });
+      return () => {
+        active = false;
+      };
     }
+    let active = true;
     navigator.geolocation.getCurrentPosition(
       (position) =>
+        active &&
         setLocation({
           status: 'captured',
           latitude: position.coords.latitude,
           longitude: position.coords.longitude,
           accuracyM: position.coords.accuracy ?? null,
         }),
-      (error) => setLocation({ status: error.code === 1 ? 'denied' : 'unavailable' }),
+      (error) => active && setLocation({ status: error.code === 1 ? 'denied' : 'unavailable' }),
       { enableHighAccuracy: true, timeout: 10_000, maximumAge: 0 },
     );
+    return () => {
+      active = false;
+    };
   }, [today.collectsLocation]);
 
   useEffect(() => {
-    if (photo === null) {
-      setPhotoUrl(null);
-      return;
-    }
-    const url = URL.createObjectURL(photo);
-    setPhotoUrl(url);
+    if (photoUrl === null) return;
+    const url = photoUrl;
     return () => URL.revokeObjectURL(url);
-  }, [photo]);
+  }, [photoUrl]);
 
   const direction = today.state === 'checked_in' ? 'out' : 'in';
   const statusLine = done
@@ -229,11 +236,21 @@ export function CheckInScreen({ today }: CheckInScreenProps): React.JSX.Element 
             allowFilePick={false}
             onCapture={(file) => {
               setPhoto(file);
+              setPhotoUrl(URL.createObjectURL(file));
               setPhotoFailed(false);
             }}
             disabled={busy}
           />
-          {photoUrl ? <img src={photoUrl} alt="Your selfie" className={styles.preview} /> : null}
+          {photoUrl ? (
+            <Image
+              src={photoUrl}
+              width={160}
+              height={160}
+              unoptimized
+              alt="Your selfie"
+              className={styles.preview}
+            />
+          ) : null}
         </>
       ) : (
         <p className={styles.muted}>{PHOTO_NOT_COLLECTED}</p>

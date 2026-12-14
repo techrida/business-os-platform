@@ -14,6 +14,7 @@ import {
   ErrorBodySchema,
 } from '@bos/contracts';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { z } from 'zod';
 
 import { startFakeClamd, type FakeClamd } from '../../src/platform/documents/fake-clamd';
 import { startApp, type TestApp } from './support/app';
@@ -139,23 +140,21 @@ describe('web check-in routes', () => {
     expect(checkin).toMatchObject({ direction: 'in', locationStatus: 'captured' });
     expect(checkin.serverTime).not.toBe(checkin.workDate);
 
-    const documentResponse = await t
-      .http()
-      .post('/v1/documents')
-      .set('authorization', sales)
-      .send({
-        ownerType: 'attendance_checkin',
-        ownerId: checkin.id,
-        filename: 'selfie.png',
-        declaredMime: 'image/png',
-        sizeBytes: PNG_1X1.length,
-      });
+    const documentResponse = await t.http().post('/v1/documents').set('authorization', sales).send({
+      ownerType: 'attendance_checkin',
+      ownerId: checkin.id,
+      filename: 'selfie.png',
+      declaredMime: 'image/png',
+      sizeBytes: PNG_1X1.length,
+    });
     expect(documentResponse.status, show(documentResponse)).toBe(201);
-    const createdDocument = documentResponse.body as {
-      documentId: string;
-      versionId: string;
-      uploadPath: string;
-    };
+    const createdDocument = z
+      .object({
+        documentId: z.string().uuid(),
+        versionId: z.string().uuid(),
+        uploadPath: z.string(),
+      })
+      .parse(documentResponse.body);
     photoDocumentId = createdDocument.documentId;
 
     const uploadResponse = await t
@@ -172,15 +171,11 @@ describe('web check-in routes', () => {
       .set('authorization', sales)
       .send({ documentId: createdDocument.documentId });
     expect(attachedResponse.status, show(attachedResponse)).toBe(200);
-    expect(AttendanceCheckinDtoSchema.parse(attachedResponse.body)).toMatchObject({
-      photoDocumentId: createdDocument.documentId,
-      photoStatus: expect.stringMatching(/^(pending|clean)$/),
-    });
+    const attachedCheckin = AttendanceCheckinDtoSchema.parse(attachedResponse.body);
+    expect(attachedCheckin.photoDocumentId).toBe(createdDocument.documentId);
+    expect(['pending', 'clean']).toContain(attachedCheckin.photoStatus);
 
-    const todayResponse = await t
-      .http()
-      .get('/v1/attendance/today')
-      .set('authorization', sales);
+    const todayResponse = await t.http().get('/v1/attendance/today').set('authorization', sales);
     expect(todayResponse.status, show(todayResponse)).toBe(200);
     expect(AttendanceTodayDtoSchema.parse(todayResponse.body)).toMatchObject({
       state: 'checked_in',

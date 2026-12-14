@@ -5,12 +5,7 @@ import type {
   CheckinPolicy,
   CreateCheckinBody,
 } from '@bos/contracts';
-import {
-  attendanceCheckins,
-  documentVersions,
-  documents,
-  scoped,
-} from '@bos/db';
+import { attendanceCheckins, documentVersions, documents, scoped } from '@bos/db';
 import { ConflictException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { and, desc, eq } from 'drizzle-orm';
 
@@ -26,7 +21,12 @@ import { kathmanduDay } from '../../invoices/invoice-support';
 import { AttendanceCaller } from '../attendance.caller';
 import { ATTENDANCE_CLOCK, type AttendanceClock, systemClock } from '../attendance.clock';
 import { AttendanceConsentService } from './consent.service';
-import { photoStatusFromVersion, resolveLocation, checkDirection, todayState } from './checkins.rules';
+import {
+  photoStatusFromVersion,
+  resolveLocation,
+  checkDirection,
+  todayState,
+} from './checkins.rules';
 import { ATTENDANCE_CHECKIN_OWNER_TYPE } from './checkin-photo.policy';
 
 export interface CollectionState {
@@ -48,15 +48,19 @@ export class AttendanceCheckinsService {
 
   async create(body: CreateCheckinBody, idempotencyKey: string): Promise<AttendanceCheckinDto> {
     const { scope, actor, principal } = this.caller.current();
-    const result = await withTx(this.db, scope, actor, async (tx) =>
-      await withIdempotency(
-        tx,
-        { command: 'attendance.checkin.create', key: idempotencyKey, body },
-        async (inner) => ({
-          status: 201,
-          response: await this.createOnce(inner, scope, principal, body),
-        }),
-      ),
+    const result = await withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) =>
+        await withIdempotency(
+          tx,
+          { command: 'attendance.checkin.create', key: idempotencyKey, body },
+          async (inner) => ({
+            status: 201,
+            response: await this.createOnce(inner, scope, principal, body),
+          }),
+        ),
     );
     return result.response;
   }
@@ -91,7 +95,10 @@ export class AttendanceCheckinsService {
     if (direction !== 'ok') {
       throw new ConflictException({
         code: direction,
-        message: direction === 'already_checked_in' ? 'You are already checked in.' : 'You have not checked in today.',
+        message:
+          direction === 'already_checked_in'
+            ? 'You are already checked in.'
+            : 'You have not checked in today.',
       });
     }
     const { policy, collectsPhoto, collectsLocation } = await this.collection(tx, scope);
@@ -168,7 +175,8 @@ export class AttendanceCheckinsService {
         )
         .for('update')
         .limit(1);
-      if (row === undefined) throw new NotFoundException({ code: 'not_found', message: 'Check-in not found' });
+      if (row === undefined)
+        throw new NotFoundException({ code: 'not_found', message: 'Check-in not found' });
       if (
         row.photoStatus === 'not_collected' ||
         !(await this.retention.isSet(tx, scope, 'checkin_photo'))
@@ -216,7 +224,8 @@ export class AttendanceCheckinsService {
         .set({ photoDocumentId: body.documentId, photoStatus: status, updatedAt: new Date() })
         .where(scoped(scope).where(attendanceCheckins, eq(attendanceCheckins.id, id)))
         .returning();
-      if (updated === undefined) throw new NotFoundException({ code: 'not_found', message: 'Check-in not found' });
+      if (updated === undefined)
+        throw new NotFoundException({ code: 'not_found', message: 'Check-in not found' });
       return toCheckinDto(updated, true);
     });
   }
