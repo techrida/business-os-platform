@@ -1,4 +1,5 @@
 import { PO_STATUSES } from '@bos/contracts';
+import { HttpException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -25,11 +26,7 @@ function responseOf(fn: () => void): unknown {
   try {
     fn();
   } catch (error) {
-    if (
-      error instanceof Error &&
-      'getResponse' in error &&
-      typeof error.getResponse === 'function'
-    ) {
+    if (error instanceof HttpException) {
       return error.getResponse();
     }
     throw error;

@@ -25,7 +25,6 @@ import {
   openItems,
   paymentRequestLines,
   paymentRequests,
-  payouts,
   postingEvents,
   vendorBills,
 } from '@bos/db';
@@ -61,7 +60,6 @@ import {
 import { PaymentRequestSubject } from '../payables/payment-requests/payment-request.subject';
 import { PaymentRequestsService } from '../payables/payment-requests/payment-requests.service';
 import { VendorBankService } from '../vendors/bank/bank.service';
-import { PayoutAdvanceCaller } from './advance.caller';
 import { PayoutAdvanceService } from './advance.service';
 import {
   drizzlePayoutHeadLoader,
@@ -345,25 +343,13 @@ async function order(
   return { id, vendorId: v.id, number, currency, approvedTotal, advancePercent, status };
 }
 
-function requestsAs(userId: string, role: RoleKey): PaymentRequestsService {
-  as(userId, role);
-  return paymentRequestsService;
-}
-
 function payoutAs(userId: string, role: RoleKey): PayoutsService {
   as(userId, role);
   const audit = new AuditService(db);
   const notify = new NotifyService(db, {} as CoreConfig, directory, {
     add: () => Promise.resolve(),
   } as never);
-  const documents = new DocumentsService(
-    db,
-    {} as never,
-    {} as never,
-    {} as never,
-    authz as unknown as AuthzService,
-    audit,
-  );
+  const documents = new DocumentsService(db, {} as never, {} as never, {} as never, authz, audit);
   documents.registerOwner(
     new PayoutDocumentOwnerPolicy(drizzlePayoutHeadLoader(db), drizzlePayoutProofFrozen(db)),
   );
@@ -460,7 +446,7 @@ async function createAdvance(v: Vendor, po: Order, amount: string): Promise<Requ
       vendorPartyId: v.id,
       paymentType: 'advance',
       purchaseOrderId: po.id,
-      currency: po.currency as 'NPR' | 'USD',
+      currency: po.currency,
       fromBankAccountId: bankId,
       allocations: [],
       advanceAmount: amount,
@@ -560,7 +546,7 @@ const advanceService = () =>
   new PayoutAdvanceService(
     db,
     new AuditService(db),
-    { current: () => caller.current() } as PayoutAdvanceCaller,
+    { current: () => caller.current() },
     ledger,
     () => now,
   );

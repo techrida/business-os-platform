@@ -8,7 +8,6 @@ import { chooseOption, selectByLabel } from '../../helpers/select';
 /** F13's seeded, issued NPR order for Dev Vendor Co, with a 20% advance share. */
 const ORDER_ID = 'f1300000-0000-4000-8000-000000000003';
 const ORDER_NUMBER = 'PO-QA-P7-F13-ADV';
-const VENDOR = 'Dev Vendor Co';
 const run = Math.random().toString(36).slice(2, 8).toUpperCase();
 
 test.use({ actionTimeout: 30_000 });
