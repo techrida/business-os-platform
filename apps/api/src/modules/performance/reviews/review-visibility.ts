@@ -1,6 +1,8 @@
 // Visibility rules for performance reviews (P7 unit H25; ledger names/people/api.md 12c).
 import type { PerformanceReviewStatus } from '@bos/contracts';
 
+import { REVIEW_RELEASED_STATUSES } from './review-rules';
+
 export interface ReviewViewer {
   /** The caller's employee row in the acting entity, or null. */
   employeeId: string | null;
@@ -24,30 +26,74 @@ export interface VisiblePartInput {
   authorEmployeeId: string;
 }
 
-export function canReadReview(_v: ReviewViewer): boolean {
-  throw new Error('not implemented');
+export function canReadReview(v: ReviewViewer): boolean {
+  return (
+    v.readsAll ||
+    v.isEmployee ||
+    v.isReviewManager ||
+    v.isCurrentManager ||
+    v.isProjectManager
+  );
 }
 
 export function visiblePartsFor<P extends VisiblePartInput>(
-  _v: ReviewViewer,
-  _reviewStatus: PerformanceReviewStatus,
-  _parts: readonly P[],
+  v: ReviewViewer,
+  reviewStatus: PerformanceReviewStatus,
+  parts: readonly P[],
 ): P[] {
-  throw new Error('not implemented');
+  const isManager = v.isReviewManager || v.isCurrentManager;
+  const released = REVIEW_RELEASED_STATUSES.includes(reviewStatus);
+  return parts.filter((part) => {
+    if (v.readsAll) return true;
+    if (
+      isManager &&
+      (part.partKind === 'manager' ||
+        part.partKind === 'pm_feedback' ||
+        part.partKind === 'addendum' ||
+        (part.partKind === 'self' && part.status === 'submitted'))
+    ) {
+      return true;
+    }
+    if (
+      v.isEmployee &&
+      (part.partKind === 'self' ||
+        (released && (part.partKind === 'manager' || part.partKind === 'addendum')))
+    ) {
+      return true;
+    }
+    if (
+      v.isProjectManager &&
+      part.partKind === 'pm_feedback' &&
+      part.authorEmployeeId === v.employeeId
+    ) {
+      return true;
+    }
+    return false;
+  });
 }
 
-export function seesRatings(_v: ReviewViewer, _reviewStatus: PerformanceReviewStatus): boolean {
-  throw new Error('not implemented');
+export function seesRatings(v: ReviewViewer, reviewStatus: PerformanceReviewStatus): boolean {
+  return (
+    v.readsAll ||
+    v.isReviewManager ||
+    v.isCurrentManager ||
+    (v.isEmployee && REVIEW_RELEASED_STATUSES.includes(reviewStatus))
+  );
 }
 
-export function seesGoals(_v: ReviewViewer): boolean {
-  throw new Error('not implemented');
+export function seesGoals(v: ReviewViewer): boolean {
+  return v.readsAll || v.isEmployee || v.isReviewManager || v.isCurrentManager;
 }
 
-export function seesManagerScores(_v: ReviewViewer, _reviewStatus: PerformanceReviewStatus): boolean {
-  throw new Error('not implemented');
+export function seesManagerScores(v: ReviewViewer, reviewStatus: PerformanceReviewStatus): boolean {
+  return (
+    v.readsAll ||
+    v.isReviewManager ||
+    v.isCurrentManager ||
+    (v.isEmployee && REVIEW_RELEASED_STATUSES.includes(reviewStatus))
+  );
 }
 
-export function seesAttachments(_v: ReviewViewer): boolean {
-  throw new Error('not implemented');
+export function seesAttachments(v: ReviewViewer): boolean {
+  return seesGoals(v);
 }
