@@ -7,8 +7,11 @@ import { randomUUID } from 'node:crypto';
 
 import {
   DEFAULT_ROLE_PERMISSIONS,
+  FiscalPeriodDtoSchema,
+  FiscalYearDtoSchema,
   GL_PERIOD_REOPEN_DOCUMENT_TYPE,
   PERIOD_CLOSE_ITEM_KEYS,
+  PeriodPolicyDtoSchema,
   type CloseCheckResult,
   type FiscalPeriodDto,
   type FiscalYearDto,
@@ -31,8 +34,9 @@ import { AuditService } from '../../../platform/audit/audit.service';
 import type { Principal } from '../../../platform/authz/principal';
 import { RoleCache } from '../../../platform/authz/role-cache';
 import { DB, type Db } from '../../../platform/db/db.module';
-import type { TxScope } from '../../../platform/db/tx';
+import { systemActor, withTx, type TxScope } from '../../../platform/db/tx';
 import { EventsService } from '../../../platform/events/events.service';
+import { SettingsService } from '../../../platform/settings/settings.service';
 import { ApprovalsAdminService } from '../../approvals/admin.service';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { CloseCheckRegistry } from './close-check.registry';
@@ -314,6 +318,49 @@ afterAll(async () => {
 });
 
 describe('fiscal years', () => {
+  it('returns strict contract DTOs from list, create, and period mutations', async () => {
+    const w = await newWorld();
+    const created = await createYear(w);
+    expect(FiscalYearDtoSchema.parse(created)).toEqual(created);
+    for (const period of created.periods)
+      expect(FiscalPeriodDtoSchema.parse(period)).toEqual(period);
+
+    const listed = await controller.listYears();
+    expect(listed.map((year) => FiscalYearDtoSchema.parse(year))).toEqual(listed);
+    await setBooks(w, 'live');
+
+    const first = created.periods[0]!;
+    const soft = await controller.softClose(first.id, key(), { expectedVersion: first.version });
+    expect(FiscalPeriodDtoSchema.parse(soft)).toEqual(soft);
+    const reopened = await controller.reopen(soft.id, key(), {
+      expectedVersion: soft.version,
+      reason: 'Strict response check',
+    });
+    expect(FiscalPeriodDtoSchema.parse(reopened)).toEqual(reopened);
+
+    const resoft = await controller.softClose(reopened.id, key(), {
+      expectedVersion: reopened.version,
+    });
+    expect(FiscalPeriodDtoSchema.parse(resoft)).toEqual(resoft);
+    as(w, w.finance2!);
+    const hard = await controller.hardClose(resoft.id, key(), { expectedVersion: resoft.version });
+    expect(FiscalPeriodDtoSchema.parse(hard)).toEqual(hard);
+    as(w, w.finance1);
+    const requested = await controller.requestReopen(hard.id, key(), {
+      expectedVersion: hard.version,
+      reason: 'Strict reopen request check',
+    });
+    expect(FiscalPeriodDtoSchema.parse(requested)).toEqual(requested);
+
+    const policy = await controller.getPolicy();
+    expect(PeriodPolicyDtoSchema.parse(policy)).toEqual(policy);
+    const updatedPolicy = await controller.setPolicy(key(), {
+      expectedVersion: policy.version,
+      lateDatePolicy: 'refuse',
+    });
+    expect(PeriodPolicyDtoSchema.parse(updatedPolicy)).toEqual(updatedPolicy);
+  });
+
   it('creates a fiscal year with its 12 months and audits it', async () => {
     const w = await newWorld();
     const year = await createYear(w, '2082/83');
@@ -681,6 +728,9 @@ describe('reopen through approval', () => {
       expectedVersion: hard2.version,
       reason: 'Before second member joins',
     });
+    await withTx(db, solo.scope, systemActor('gl-periods-test'), (tx) =>
+      new SettingsService(db).set(tx, 'approvals.enforce_same_person_block', false),
+    );
     await createStaffUser(appPool, {
       ...solo.scope,
       idpOrgId: solo.idpOrgId,
@@ -690,6 +740,126 @@ describe('reopen through approval', () => {
       decide(solo, solo.founder, 'founder', req2.reopenRequestId!, 'approve'),
     );
     expect(lapsed.getStatus()).toBe(403);
+  });
+
+  it.each([null, GL_PERIOD_REOPEN_DOCUMENT_TYPE])(
+    'requires the direct Founder decision after an intermediate custom step (delegation scope: %s)',
+    async (documentType) => {
+      const w = await newWorld();
+      await publishWorkflow(
+        w,
+        {
+          documentType: GL_PERIOD_REOPEN_DOCUMENT_TYPE,
+          steps: [
+            { id: 'finance', kind: 'role', role: 'finance', reason: 'Finance review' },
+            { id: 'founder', kind: 'role', role: 'founder', reason: 'Founder approval' },
+          ],
+          rules: [],
+          distinctApprovers: true,
+          sla: {
+            remindAfterHours: 24,
+            escalateAfterHours: 72,
+            escalateTo: { role: 'founder' },
+          },
+        },
+        2,
+      );
+      await setBooks(w, 'live');
+      const soft = await softCloseFirst(w);
+      as(w, w.finance2!);
+      const hard = await controller.hardClose(soft.id, key(), { expectedVersion: soft.version });
+      const delegateUser = (
+        await createStaffUser(appPool, {
+          ...w.scope,
+          idpOrgId: w.idpOrgId,
+          roleKeys: ['finance'],
+        })
+      ).userId;
+      rolesOf.get(w.scope.tenantId)!.finance!.push(delegateUser);
+      const requested = await controller.requestReopen(hard.id, key(), {
+        expectedVersion: hard.version,
+        reason: 'Custom workflow',
+      });
+      await decide(w, w.finance1, 'finance', requested.reopenRequestId!, 'approve');
+
+      as(w, w.founder, 'founder');
+      const admin = new ApprovalsAdminService(db, audit, caller, () => new Date());
+      await admin.createDelegation({
+        fromUserId: w.founder,
+        toUserId: delegateUser,
+        startsAt: new Date(Date.now() - 60_000),
+        endsAt: new Date(Date.now() + 60_000),
+        documentType,
+        reason: 'Coverage',
+      });
+      as(w, delegateUser, 'finance');
+      const delegateInbox = await approvals.inboxPage({
+        documentType: [GL_PERIOD_REOPEN_DOCUMENT_TYPE],
+      });
+      expect(delegateInbox.items.map((item) => item.requestId)).not.toContain(
+        requested.reopenRequestId,
+      );
+      await expect(
+        decide(w, delegateUser, 'finance', requested.reopenRequestId!, 'approve'),
+      ).rejects.toMatchObject({ status: 403 });
+      await decide(w, w.founder, 'founder', requested.reopenRequestId!, 'approve');
+      expect((await controller.listYears())[0]!.periods[0]!.status).toBe('soft_closed');
+    },
+  );
+
+  it('refuses a two-Founder-step reopen when only a non-Founder delegate is available for the second step', async () => {
+    const w = await newWorld();
+    await publishWorkflow(
+      w,
+      {
+        documentType: GL_PERIOD_REOPEN_DOCUMENT_TYPE,
+        steps: [
+          { id: 'founder1', kind: 'role', role: 'founder', reason: 'First Founder' },
+          { id: 'founder2', kind: 'role', role: 'founder', reason: 'Second Founder' },
+        ],
+        rules: [],
+        distinctApprovers: true,
+        sla: {
+          remindAfterHours: 24,
+          escalateAfterHours: 72,
+          escalateTo: { role: 'founder' },
+        },
+      },
+      2,
+    );
+    await setBooks(w, 'live');
+    const soft = await softCloseFirst(w);
+    as(w, w.finance2!);
+    const hard = await controller.hardClose(soft.id, key(), { expectedVersion: soft.version });
+    const delegateUser = (
+      await createStaffUser(appPool, {
+        ...w.scope,
+        idpOrgId: w.idpOrgId,
+        roleKeys: ['finance'],
+      })
+    ).userId;
+    rolesOf.get(w.scope.tenantId)!.finance!.push(delegateUser);
+
+    as(w, w.founder, 'founder');
+    const admin = new ApprovalsAdminService(db, audit, caller, () => new Date());
+    await admin.createDelegation({
+      fromUserId: w.founder,
+      toUserId: delegateUser,
+      startsAt: new Date(Date.now() - 60_000),
+      endsAt: new Date(Date.now() + 60_000),
+      documentType: GL_PERIOD_REOPEN_DOCUMENT_TYPE,
+      reason: 'Coverage',
+    });
+
+    as(w, w.finance1);
+    const err = await httpErrorOf(() =>
+      controller.requestReopen(hard.id, key(), {
+        expectedVersion: hard.version,
+        reason: 'Needs two Founders',
+      }),
+    );
+    expect(err.getStatus()).toBe(422);
+    expect(bodyOf(err).code).toBe('NO_ELIGIBLE_APPROVER');
   });
 });
 

@@ -1,4 +1,4 @@
-import { WorkflowSpecSchema } from '@bos/contracts';
+import { FiscalPeriodDtoSchema, FiscalYearDtoSchema, WorkflowSpecSchema } from '@bos/contracts';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -61,6 +61,8 @@ describe('period rules', () => {
     expect(year.createdAt).toBe(now.toISOString());
     expect(year.periods[0]?.createdAt).toBe(now.toISOString());
     expect(year.periods[0]?.notPosted).toBeNull();
+    expect(FiscalPeriodDtoSchema.parse(period)).toEqual(period);
+    expect(FiscalYearDtoSchema.parse(year)).toEqual(year);
   });
 
   it('matches the seeded reopen workflow exactly', () => {

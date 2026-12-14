@@ -83,6 +83,9 @@ describe('accounting periods forms (W3)', () => {
     expect(periodsFailure(mk(422, { code: 'NO_ELIGIBLE_APPROVER' }), 'save').message).toBe(
       'Nobody can approve this reopen. Ask an administrator.',
     );
+    expect(periodsFailure(mk(409, { code: 'workflow_incompatible' }), 'save').message).toBe(
+      'The period reopen workflow must include Founder approval. Ask an administrator to update it.',
+    );
     expect(
       periodsFailure(mk(403, { code: 'forbidden', reason: 'separation_of_duties' }), 'save')
         .message,

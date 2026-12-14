@@ -5,6 +5,7 @@
 // in sodUserIds, such as the requester, can never be an approver of their own document).
 import {
   DEFAULT_DEPARTMENT_HEAD_FALLBACK_ROLE,
+  GL_PERIOD_REOPEN_DOCUMENT_TYPE,
   type RoleKey,
   type RoutePlan,
   type StepSpec,
@@ -526,6 +527,12 @@ export function buildDirectory(
   const direct = (step: StepSpec): string[] => [
     ...new Set(members(step).filter((id) => !sod.has(id))),
   ];
+  const delegationAllowed = (step: StepSpec): boolean =>
+    !(
+      opts.documentType === GL_PERIOD_REOPEN_DOCUMENT_TYPE &&
+      step.kind === 'role' &&
+      step.role === 'founder'
+    );
 
   return {
     direct,
@@ -533,7 +540,9 @@ export function buildDirectory(
       const out = (id: string) => sod.has(id) || exclude?.has(id) === true;
       const base = direct(step).filter((id) => !out(id));
       const baseSet = new Set(base);
-      const delegates = active.filter((d) => baseSet.has(d.fromUserId)).map((d) => d.toUserId);
+      const delegates = delegationAllowed(step)
+        ? active.filter((d) => baseSet.has(d.fromUserId)).map((d) => d.toUserId)
+        : [];
       return [...new Set([...base, ...delegates])].filter((id) => !out(id));
     },
     groupIdOf: (key) => data.groups.get(key)?.id,
@@ -546,6 +555,7 @@ export function buildDirectory(
       if (sod.has(userId)) return { eligible: false, onBehalfOf: null };
       const base = direct(step);
       if (base.includes(userId)) return { eligible: true, onBehalfOf: null };
+      if (!delegationAllowed(step)) return { eligible: false, onBehalfOf: null };
       const principals = active
         .filter((d) => d.toUserId === userId && base.includes(d.fromUserId))
         .map((d) => d.fromUserId);

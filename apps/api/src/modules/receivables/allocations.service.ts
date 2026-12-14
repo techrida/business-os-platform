@@ -211,12 +211,13 @@ export class AllocationsService {
     }
 
     const written: AllocationDto[] = [];
+    const accountingDate = kathmanduDay(new Date());
     for (const line of body.lines) {
       const allocation = await this.ledger.allocate(tx, scope, actor, {
         debitItemId: debitOf.get(line.invoiceId) ?? '',
         creditItemId: credit.id,
         amount: money2(line.amount),
-        accountingDate: kathmanduDay(new Date()),
+        accountingDate,
       });
       written.push(this.toDto(allocation, line.invoiceId, paymentId, userId));
     }

@@ -22,9 +22,22 @@ export function dayBefore(isoDate: string): string {
 
 export function fiscalPeriodDto(row: FiscalPeriodRow, notPosted: number | null): FiscalPeriodDto {
   return {
-    ...row,
+    id: row.id,
+    fiscalYearId: row.fiscalYearId,
+    periodNo: row.periodNo,
+    bsYear: row.bsYear,
+    bsMonth: row.bsMonth,
+    name: row.name,
+    startDate: row.startDate,
+    endDate: row.endDate,
+    status: row.status,
     softClosedAt: row.softClosedAt?.toISOString() ?? null,
+    softClosedBy: row.softClosedBy,
     hardClosedAt: row.hardClosedAt?.toISOString() ?? null,
+    hardClosedBy: row.hardClosedBy,
+    reopenRequestId: row.reopenRequestId,
+    lastReopenReason: row.lastReopenReason,
+    version: row.version,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     notPosted,
@@ -33,8 +46,15 @@ export function fiscalPeriodDto(row: FiscalPeriodRow, notPosted: number | null):
 
 export function fiscalYearDto(row: FiscalYearRow, periods: FiscalPeriodDto[]): FiscalYearDto {
   return {
-    ...row,
+    id: row.id,
+    label: row.label,
+    startDate: row.startDate,
+    endDate: row.endDate,
+    status: row.status,
     closedAt: row.closedAt?.toISOString() ?? null,
+    closedBy: row.closedBy,
+    createdBy: row.createdBy,
+    version: row.version,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     periods,

@@ -11,6 +11,8 @@ const words: Record<string, string> = {
   close_check_missing: 'A close check is not installed. Ask an administrator.',
   period_has_blockers: 'Some close checks are not done yet.',
   reopen_already_requested: 'A reopen of this month is already waiting for approval.',
+  workflow_incompatible:
+    'The period reopen workflow must include Founder approval. Ask an administrator to update it.',
   sole_eligible_reason_required:
     'Nobody else may hard close this month. Give a reason to do it yourself.',
   NO_ELIGIBLE_APPROVER: 'Nobody can approve this reopen. Ask an administrator.',

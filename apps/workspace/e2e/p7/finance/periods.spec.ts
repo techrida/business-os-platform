@@ -38,20 +38,26 @@ test('finance creates a fiscal year and sets the late date rule', async ({ brows
     await expect(
       page.getByRole('heading', { level: 1, name: 'Chart and periods defaults' }),
     ).toBeVisible();
+    const movePolicy = page.getByRole('radio', {
+      name: 'Move it to the first day of the earliest open month',
+      exact: true,
+    });
+    const refusePolicy = page.getByRole('radio', {
+      name: 'Refuse it, and ask for a date in an open month',
+      exact: true,
+    });
+    const originalPolicy = (await movePolicy.isChecked()) ? movePolicy : refusePolicy;
     await page
       .getByRole('radio', { name: 'Refuse it, and ask for a date in an open month', exact: true })
       .click();
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();
 
-    await page
-      .getByRole('radio', {
-        name: 'Move it to the first day of the earliest open month',
-        exact: true,
-      })
-      .click();
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    if (!(await originalPolicy.isChecked())) {
+      await originalPolicy.click();
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    }
   } finally {
     await finance.context.close();
   }

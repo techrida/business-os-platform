@@ -465,6 +465,36 @@ describe('allocation refusals', () => {
     expect(await statementOf(w, note)).toMatchObject({ kind: 'debit_note', settlement: 'paid' });
   });
 
+  it('uses one Kathmandu accounting date when an allocation batch crosses midnight', async () => {
+    const w = await newWorld();
+    const first = await issuedInvoice(w.scope, w.customer, '100.00');
+    const second = await issuedInvoice(w.scope, w.customer, '100.00');
+    const payment = await verified(w, '200.00');
+    vi.useFakeTimers({ now: new Date('2026-11-09T18:14:59.900Z') });
+    const original = ledger.allocate.bind(ledger);
+    const allocateLedger = vi.spyOn(ledger, 'allocate');
+    allocateLedger.mockImplementation(async (...args) => {
+      const result = await original(...args);
+      if (allocateLedger.mock.calls.length === 1) {
+        vi.setSystemTime(new Date('2026-11-09T18:15:00.100Z'));
+      }
+      return result;
+    });
+    try {
+      await allocate(w, payment, [
+        { invoiceId: first, amount: '100.00' },
+        { invoiceId: second, amount: '100.00' },
+      ]);
+      expect(allocateLedger.mock.calls.map((call) => call[3].accountingDate)).toEqual([
+        '2026-11-09',
+        '2026-11-09',
+      ]);
+    } finally {
+      allocateLedger.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it('refuses a system actor (403): created_by must be a user', async () => {
     const w = await newWorld();
     const invoice = await issuedInvoice(w.scope, w.customer, '1000.00');

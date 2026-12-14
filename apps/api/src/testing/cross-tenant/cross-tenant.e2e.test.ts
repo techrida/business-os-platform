@@ -298,7 +298,7 @@ describe('cross-tenant suite', () => {
       expect.arrayContaining(['GET /v1/me', 'GET /v1/admin/departments/:id']),
     );
     expect(builders.map((b) => b.file)).toContain(
-      'testing/cross-tenant/departments.cross-tenant.ts',
+      joinPath('testing', 'cross-tenant', 'departments.cross-tenant.ts'),
     );
     for (const { builder } of builders) {
       expect(builder.families.length).toBeGreaterThan(0);
