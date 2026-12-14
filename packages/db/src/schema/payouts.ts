@@ -57,11 +57,14 @@ export const payouts = appSchema.table(
     paymentRequestId: uuid('payment_request_id'),
     method: text('method', { enum: PAYOUT_METHODS }).notNull(),
     fromBankAccountId: uuid('from_bank_account_id'),
+    /** 0586 (F17); payouts_from_cash_account_fk and payouts_cheque_fk are SQL only (bank.ts imports this file). */
+    fromCashAccountId: uuid('from_cash_account_id'),
     payeeBankLast4: text('payee_bank_last4'),
     currency: char('currency', { length: 3, enum: PAYOUT_CURRENCIES }).notNull(),
     amount: money('amount').notNull(),
     paidOn: date('paid_on', { mode: 'string' }).notNull(),
     bankReference: text('bank_reference'),
+    chequeId: uuid('cheque_id'),
     status: text('status', { enum: PAYOUT_STATUSES }).notNull().default('recorded'),
     recordedBy: uuid('recorded_by').notNull(),
     confirmedBy: uuid('confirmed_by'),
@@ -158,7 +161,10 @@ export const payouts = appSchema.table(
       'payouts_payee_check',
       sql`${t.payeeKind} = 'vendor' AND ${t.vendorId} IS NOT NULL AND ${t.paymentRequestId} IS NOT NULL`,
     ),
-    check('payouts_from_account_check', sql`${t.fromBankAccountId} IS NOT NULL`),
+    check(
+      'payouts_from_account_check',
+      sql`num_nonnulls(${t.fromBankAccountId}, ${t.fromCashAccountId}) = 1`,
+    ),
     check(
       'payouts_payee_bank_last4_check',
       sql`${t.payeeBankLast4} IS NULL OR ${t.payeeBankLast4} ~ '^[A-Za-z0-9]{4}$'`,
