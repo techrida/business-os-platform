@@ -24,6 +24,7 @@ import { requireIdempotencyKey } from '../../customers/customers.types';
 import {
   CancelPaymentRequestBodySchema,
   ListPaymentRequestsQuerySchema,
+  PaymentRequestItemsQuerySchema,
 } from './payment-request.rules';
 import {
   PaymentRequestsService,
@@ -60,8 +61,8 @@ export class PaymentRequestsController {
   /** Available approved-bill balances for the payment request entry screen. */
   @Get('items')
   @Can('payables.payment.request')
-  items(): Promise<PaymentRequestItemDto[]> {
-    return this.requests.listItems();
+  items(@Query() raw: unknown): Promise<PaymentRequestItemDto[]> {
+    return this.requests.listItems(parseOr400(PaymentRequestItemsQuerySchema, raw));
   }
 
   /**
