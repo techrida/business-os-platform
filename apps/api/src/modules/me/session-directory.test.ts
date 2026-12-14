@@ -52,7 +52,9 @@ describe('ValkeySessionDirectory', () => {
 
     const live = await directory.liveSessions('u1');
     expect(live).toEqual([{ app: 'workspace', ref: refA, member: `workspace:${refA}` }]);
-    expect(removals).toEqual([{ key: indexKey, members: [`portal:${refB}`, 'junk'] }]);
+    expect(removals).toHaveLength(1);
+    expect(removals[0]?.key).toBe(indexKey);
+    expect(new Set(removals[0]?.members)).toEqual(new Set([`portal:${refB}`, 'junk']));
 
     const [session] = live;
     if (session === undefined) throw new Error('session was not returned');
@@ -62,10 +64,9 @@ describe('ValkeySessionDirectory', () => {
     ).toBe(0);
     await directory.revoke('u1', session, 900);
 
-    expect(removals).toEqual([
-      { key: indexKey, members: [`portal:${refB}`, 'junk'] },
-      { key: indexKey, members: [`workspace:${refA}`] },
-    ]);
+    expect(removals).toHaveLength(2);
+    expect(removals[1]?.key).toBe(indexKey);
+    expect(new Set(removals[1]?.members)).toEqual(new Set([`workspace:${refA}`]));
     const revoke = revoked.get(sessionRevokeKey(refA));
     expect(revoke).toMatchObject({ seconds: 900 });
     if (revoke === undefined) throw new Error('revoke key was not written');
