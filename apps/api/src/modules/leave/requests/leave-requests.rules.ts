@@ -1,5 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import type { LeaveRequestStatus } from '@bos/contracts';
+import { addDays } from '@bos/people-rules';
 
 export const LEAVE_REQUEST_SERIES = 'LV';
 export type DayPart = 'full' | 'first_half' | 'second_half';
@@ -21,24 +22,49 @@ export interface LeaveSpan {
   endPart: DayPart;
 }
 
-export function partsValid(_span: LeaveSpan): boolean {
-  throw new Error('not implemented');
+export function partsValid(span: LeaveSpan): boolean {
+  if (span.startDate === span.endDate) return span.startPart === span.endPart;
+  if (span.startDate < span.endDate) {
+    return (
+      ['full', 'second_half'].includes(span.startPart) &&
+      ['full', 'first_half'].includes(span.endPart)
+    );
+  }
+  return false;
 }
 
-export function partOn(_span: LeaveSpan, _day: string): DayPart | null {
-  throw new Error('not implemented');
+export function partOn(span: LeaveSpan, day: string): DayPart | null {
+  if (day < span.startDate || day > span.endDate) return null;
+  if (day === span.startDate) return span.startPart;
+  if (day === span.endDate) return span.endPart;
+  return 'full';
 }
 
-export function spansOverlap(_a: LeaveSpan, _b: LeaveSpan): boolean {
-  throw new Error('not implemented');
+export function spansOverlap(a: LeaveSpan, b: LeaveSpan): boolean {
+  if (a.endDate < b.startDate || b.endDate < a.startDate) return false;
+  const from = a.startDate > b.startDate ? a.startDate : b.startDate;
+  const to = a.endDate < b.endDate ? a.endDate : b.endDate;
+  for (let day = from; day <= to; day = addDays(day, 1)) {
+    const partA = partOn(a, day);
+    const partB = partOn(b, day);
+    if (partA === 'full' || partB === 'full' || partA === partB) return true;
+  }
+  return false;
 }
 
 export function countedPerDay(
-  _days: readonly { date: string; kind: 'workday' | 'half_day' | 'weekend' | 'holiday' }[],
-  _span: LeaveSpan,
-  _countNonWorkingDays: boolean,
+  days: readonly { date: string; kind: 'workday' | 'half_day' | 'weekend' | 'holiday' }[],
+  span: LeaveSpan,
+  countNonWorkingDays: boolean,
 ): { date: string; kind: 'workday' | 'half_day' | 'weekend' | 'holiday'; counted: string }[] {
-  throw new Error('not implemented');
+  return days.map((day) => {
+    let halves = countNonWorkingDays
+      ? 2
+      : { workday: 2, half_day: 1, weekend: 0, holiday: 0 }[day.kind];
+    const part = partOn(span, day.date);
+    if (part !== 'full') halves = Math.min(halves, 1);
+    return { ...day, counted: (halves / 2).toFixed(2) };
+  });
 }
 
 const ruleConflict = (code: string, message: string): ConflictException =>
