@@ -1,0 +1,231 @@
+import 'reflect-metadata';
+
+import { randomUUID } from 'node:crypto';
+
+import { BadRequestException } from '@nestjs/common';
+import {
+  createStaffUser,
+  employeeManagerAssignments,
+  leaveRequests,
+  pmStates,
+  pmWorkItemAssignees,
+  pmWorkItems,
+  projectTeamMembers,
+} from '@bos/db';
+import { createTestDatabase } from '@bos/db/testing';
+import { bsMonthOfDay, bsMonthRange, kathmanduDateString } from '@bos/locale';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { systemActor, withTx } from '../../../platform/db/tx';
+import { ReportingLineService } from '../../employees/structure/reporting-line.service';
+import { createProjectsFixture, type ProjectsFixture } from '../../projects/test/projects.fixture';
+import { WorkCalendarService } from '../../work-calendar/work-calendar.service';
+import { LeaveConflictsService } from './leave-conflicts';
+import { LeaveTeamCalendarService } from './team-calendar.service';
+import {
+  HR,
+  createLeaveWorld,
+  insertEmployee,
+  seedDefaultTypes,
+  typeIdOf,
+  type LeaveWorld,
+} from '../test/harness';
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
+
+const fixedClock = () => new Date('2026-12-07T06:00:00Z');
+const heldMonth = bsMonthOfDay(kathmanduDateString(fixedClock()));
+const MONTH = `${heldMonth.bsYear}-${String(heldMonth.bsMonth).padStart(2, '0')}`;
+const MONTH_RANGE = bsMonthRange(heldMonth.bsYear, heldMonth.bsMonth);
+
+async function openWorld(): Promise<LeaveWorld<Pool>> {
+  const testDb = await createTestDatabase();
+  const appPool = new Pool({ connectionString: testDb.appUrl, max: 4 });
+  const seedPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 2 });
+  return createLeaveWorld({
+    testDb,
+    appPool,
+    seedPool,
+    db: drizzle({ client: appPool }),
+    seedDb: drizzle({ client: seedPool }),
+  });
+}
+
+function plusDays(date: string, days: number): string {
+  const result = new Date(`${date}T00:00:00.000Z`);
+  result.setUTCDate(result.getUTCDate() + days);
+  return result.toISOString().slice(0, 10);
+}
+
+let world: LeaveWorld<Pool>;
+let projectFixture: ProjectsFixture;
+let service: LeaveTeamCalendarService;
+let managerEmployeeId = '';
+let e1: { id: string; userId: string };
+let e2: { id: string; userId: string };
+let e3: { id: string; userId: string };
+let e4: { id: string; userId: null };
+let e5: { id: string; userId: string };
+let annualTypeId = '';
+let sickTypeId = '';
+
+async function addRequest(
+  employeeId: string,
+  filedBy: string,
+  status: typeof leaveRequests.$inferInsert.status,
+  startDate: string,
+  endDate = startDate,
+  leaveTypeId = annualTypeId,
+): Promise<string> {
+  const id = randomUUID();
+  await withTx(world.seedDb, world.scopeA1, systemActor('h13-test'), (tx) =>
+    tx.insert(leaveRequests).values({
+      ...world.scopeA1,
+      id,
+      number: `LV-H13-${id}`,
+      employeeId,
+      leaveTypeId,
+      startDate,
+      endDate,
+      daysCounted: '1.00',
+      status,
+      filedBy,
+    }),
+  );
+  return id;
+}
+
+async function seedReportingLine(): Promise<void> {
+  const manager = await insertEmployee(world, world.scopeA1, {
+    employeeNo: 'H13-M',
+    legalName: 'Manny Jer',
+    userId: world.userU1,
+    status: 'active',
+    joinDate: '2020-01-01',
+  });
+  managerEmployeeId = manager.id;
+
+  const u1 = (await createStaffUser(world.seedPool, { ...world.scopeA1, idpOrgId: world.idpOrgId }))
+    .userId;
+  const u3 = (await createStaffUser(world.seedPool, { ...world.scopeA1, idpOrgId: world.idpOrgId }))
+    .userId;
+  const ux = (await createStaffUser(world.seedPool, { ...world.scopeA1, idpOrgId: world.idpOrgId }))
+    .userId;
+
+  const [anita, tim, dave, noLogin, exited] = await Promise.all([
+    insertEmployee(world, world.scopeA1, {
+      employeeNo: 'H13-E1',
+      legalName: 'Anita Break',
+      userId: u1,
+      status: 'active',
+      joinDate: '2020-01-01',
+    }),
+    insertEmployee(world, world.scopeA1, {
+      employeeNo: 'H13-E2',
+      legalName: 'Tim Sheet',
+      userId: projectFixture.users.pm,
+      status: 'active',
+      joinDate: '2020-01-01',
+    }),
+    insertEmployee(world, world.scopeA1, {
+      employeeNo: 'H13-E3',
+      legalName: 'Dave Report',
+      userId: u3,
+      status: 'active',
+      joinDate: '2020-01-01',
+    }),
+    insertEmployee(world, world.scopeA1, {
+      employeeNo: 'H13-E4',
+      legalName: 'Zed No Login',
+      userId: null,
+      status: 'active',
+      joinDate: '2020-01-01',
+    }),
+    insertEmployee(world, world.scopeA1, {
+      employeeNo: 'H13-E5',
+      legalName: 'Exited Report',
+      userId: ux,
+      status: 'exited',
+      exitDate: '2025-01-01',
+      exitReason: 'left_company',
+      joinDate: '2020-01-01',
+    }),
+  ]);
+  e1 = { id: anita.id, userId: u1 };
+  e2 = { id: tim.id, userId: projectFixture.users.pm };
+  e3 = { id: dave.id, userId: u3 };
+  e4 = { id: noLogin.id, userId: null };
+  e5 = { id: exited.id, userId: ux };
+
+  await withTx(world.seedDb, world.scopeA1, systemActor('h13-test'), (tx) =>
+    tx.insert(employeeManagerAssignments).values([
+      ...[e1.id, e2.id, e4.id, e5.id].map((employeeId) => ({
+        ...world.scopeA1,
+        employeeId,
+        managerEmployeeId,
+        kind: 'functional' as const,
+        effectiveFrom: '2020-01-01',
+        createdBy: world.userU1,
+      })),
+      {
+        ...world.scopeA1,
+        employeeId: e3.id,
+        managerEmployeeId: e1.id,
+        kind: 'functional' as const,
+        effectiveFrom: '2020-01-01',
+        createdBy: world.userU1,
+      },
+    ]),
+  );
+}
+
+beforeAll(async () => {
+  world = await openWorld();
+  projectFixture = await createProjectsFixture(
+    { db: world.db as never, ownerPool: world.seedPool },
+    { ...world.scopeA1, idpOrgId: world.idpOrgId },
+  );
+  await seedDefaultTypes(world, world.scopeA1);
+  annualTypeId = await typeIdOf(world, world.scopeA1, 'annual');
+  sickTypeId = await typeIdOf(world, world.scopeA1, 'sick');
+  await seedReportingLine();
+  service = new LeaveTeamCalendarService(
+    world.db as never,
+    world.caller as never,
+    world.employeesSvc,
+    new ReportingLineService(),
+    new WorkCalendarService(world.db as never, world.caller as never),
+    new LeaveConflictsService(),
+    fixedClock,
+  );
+});
+
+afterAll(async () => {
+  await world?.close();
+});
+
+describe('LeaveTeamCalendarService (H13)', () => {
+  it('W1 only direct reports appear, with or without leave', async () => {
+    world.current.userId = world.userU1;
+    world.current.grants = new Map([['leave.read', 'own']]);
+
+    const result = await service.month({ month: MONTH });
+    expect(result.days).toHaveLength(
+      Math.round((Date.parse(`${MONTH_RANGE.end}T00:00:00Z`) - Date.parse(`${MONTH_RANGE.start}T00:00:00Z`)) / 86_400_000) +
+        1,
+    );
+    expect(result.rows.map((row) => row.employee.displayName)).toEqual([
+      'Anita Break',
+      'Tim Sheet',
+      'Zed No Login',
+    ]);
+    expect(result.rows.find((row) => row.employee.id === e2.id)?.entries).toEqual([]);
+    expect(result.rows.find((row) => row.employee.id === e4.id)?.entries).toEqual([]);
+    expect(result.rows.map((row) => row.employee.id)).not.toContain(e3.id);
+    expect(result.rows.map((row) => row.employee.id)).not.toContain(e5.id);
+  });
+
+
+});
