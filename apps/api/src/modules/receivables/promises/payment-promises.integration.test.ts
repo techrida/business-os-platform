@@ -359,6 +359,43 @@ describe('replacing and listing promises to pay (R4c1 Q6)', () => {
     ]);
   });
 
+  it('refuses a stale form when the open promise is missing or no longer current (409 promise_open)', async () => {
+    const invoice = await issuedInvoice(h.scopeA, customer, '7200.00');
+    await h.actAs(accountant);
+    const first = PaymentPromiseDtoSchema.parse(
+      await record(invoice, { promisedDate: '2026-11-15' }),
+    );
+
+    const missing = await record(invoice, {
+      promisedDate: '2026-11-20',
+      replaceReason: 'Moved',
+    }).catch((error: unknown) => error);
+    expect(missing).toBeInstanceOf(ConflictException);
+    expect((missing as ConflictException).getResponse()).toEqual({
+      code: 'promise_open',
+      message: 'The promises on this invoice changed since you opened the form. Reload to see them.',
+    });
+
+    const second = PaymentPromiseDtoSchema.parse(
+      await record(invoice, {
+        promisedDate: '2026-11-20',
+        replacesPromiseId: first.id,
+        replaceReason: 'Moved',
+      }),
+    );
+    const stale = await record(invoice, {
+      promisedDate: '2026-11-22',
+      replacesPromiseId: first.id,
+      replaceReason: 'Moved again',
+    }).catch((error: unknown) => error);
+    expect(stale).toBeInstanceOf(ConflictException);
+    expect((stale as ConflictException).getResponse()).toMatchObject({ code: 'promise_open' });
+    expect((await list(invoice)).items.map((promise) => [promise.id, promise.status])).toEqual([
+      [second.id, 'open'],
+      [first.id, 'replaced'],
+    ]);
+  });
+
   it('replaces the open promise in the same transaction, audits it, and replays the key without replacing again', async () => {
     const invoice = await issuedInvoice(h.scopeA, customer, '7000.00');
     await h.actAs(accountant);
