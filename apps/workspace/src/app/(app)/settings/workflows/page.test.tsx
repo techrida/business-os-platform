@@ -96,7 +96,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   held = new Set(EDITOR);
   session = { accessToken: 'caller-token', orgKind: 'staff', roles: ['management'] } as Session;
-  const respond = (caller: Session, path: string, init?: RequestInit): Response => {
+  const respond = (caller: Pick<Session, 'accessToken'>, path: string, init?: RequestInit): Response => {
     expect(caller).toBe(session);
     const url = new URL(path, 'http://api.test');
     if (url.pathname === '/v1/admin/users') return Response.json({}, { status: 403 });
