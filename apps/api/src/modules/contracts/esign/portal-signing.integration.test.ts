@@ -57,9 +57,9 @@ let clockNow = new Date('2026-12-14T12:00:00.000Z');
 const SIGNING_CODE = '480913';
 const DOCUMENT_SHA256 = createHash('sha256').update('signed source').digest('hex');
 const mailer = {
-  send: vi.fn(async (_message: { to: string; subject: string; text: string; html: string }) => ({
-    providerMessageId: 'c16-test-message',
-  })),
+  send: vi.fn((_message: { to: string; subject: string; text: string; html: string }) =>
+    Promise.resolve({ providerMessageId: 'c16-test-message' }),
+  ),
 };
 const notify = {
   notifyUser: vi.fn().mockResolvedValue(undefined),
@@ -280,7 +280,7 @@ beforeAll(async () => {
       PORTAL_PUBLIC_URL: 'https://portal.example.test',
     } as CoreConfig,
     service,
-    mailer as never,
+    mailer,
     () => SIGNING_CODE,
     () => new Date(clockNow),
   );

@@ -30,10 +30,12 @@ import {
   ContractVersionOwnerPolicy,
 } from '../contract-document.policy';
 import { ContractSignerOwnerPolicy } from './signer-owner.policy';
-import { ContractSigningSweeper, CONTRACT_SIGNING_PDF } from './contract-signing.sweeper';
+import { ContractSigningSweeper } from './contract-signing.sweeper';
 import { CONTRACT_CONSENT_TEXT_VERSION } from '@bos/contracts';
 import type { ContractSignedHook } from './esign.adapter';
 import { InAppESign } from './in-app-esign';
+import type { DbTransaction } from '../../../platform/db/db.module';
+import type { NotifyEmailInput } from '../../../platform/notify/notify.service';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -53,7 +55,15 @@ class MemoryStore implements LinkStore {
 }
 
 function createCopyHookMock() {
-  return vi.fn<ContractSignedHook['onVersionSigned']>(async () => ({ evidenceFiled: false }));
+  return vi.fn<ContractSignedHook['onVersionSigned']>(() =>
+    Promise.resolve({ evidenceFiled: false }),
+  );
+}
+
+function createEmailMock() {
+  return vi
+    .fn<(tx: DbTransaction, input: NotifyEmailInput) => Promise<void>>()
+    .mockResolvedValue(undefined);
 }
 
 let testDb: TestDatabase;
@@ -68,7 +78,7 @@ let templateId: string;
 let customerUserId: string;
 let sweeper: ContractSigningSweeper;
 let copyHook: { onVersionSigned: ReturnType<typeof createCopyHookMock> };
-let email: ReturnType<typeof vi.fn>;
+let email: ReturnType<typeof createEmailMock>;
 let renderedHtml: string[];
 let seq = 0;
 
@@ -77,7 +87,7 @@ beforeAll(async () => {
   appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   systemPool = new Pool({ connectionString: testDb.systemUrl, max: 2 });
-  db = drizzle({ client: appPool }) as QuotationFixtureDb;
+  db = drizzle({ client: appPool });
   fixture = await seedQuotationFixture(db);
   scope = { tenantId: fixture.tenantId, organizationId: fixture.entityId };
 
@@ -106,16 +116,16 @@ beforeAll(async () => {
   const notify = {
     notifyUser: vi.fn().mockResolvedValue(undefined),
     notifyRole: vi.fn().mockResolvedValue(undefined),
-    notifyEmail: vi.fn().mockResolvedValue(undefined),
+    notifyEmail: createEmailMock(),
     nudge: vi.fn().mockResolvedValue(undefined),
   };
   email = notify.notifyEmail;
   copyHook = { onVersionSigned: createCopyHookMock() };
   renderedHtml = [];
   const pdf = {
-    htmlToPdf: vi.fn(async (html: string) => {
+    htmlToPdf: vi.fn((html: string) => {
       renderedHtml.push(html);
-      return PDF;
+      return Promise.resolve(PDF);
     }),
   };
   const audit = new AuditService(db);
@@ -288,10 +298,11 @@ describe('contract signing sweeper', () => {
     expect(rows[0]?.reminded_at).not.toBeNull();
     expect(rows[0]?.count).toBe(1);
     expect(email).toHaveBeenCalledTimes(1);
-    expect(email.mock.calls[0]?.[1]).toMatchObject({
-      template: 'contract.signing_reminder',
-      dedupeKey: expect.stringMatching(`^contract\\.signing_reminder:${seeded.requestId}:`),
-    });
+    const delivered = email.mock.calls[0]?.[1];
+    expect(delivered?.template).toBe('contract.signing_reminder');
+    expect(delivered?.dedupeKey?.startsWith(`contract.signing_reminder:${seeded.requestId}:`)).toBe(
+      true,
+    );
   });
 
   it('S3 records a reminder without emailing the customer while signing is off', async () => {
