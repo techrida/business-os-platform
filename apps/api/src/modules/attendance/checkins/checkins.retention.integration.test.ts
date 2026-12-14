@@ -129,3 +129,91 @@ it('T2 the location handler clears the coordinates', async () => {
     location_status: 'captured',
   });
 });
+
+it('T3 purging scope A1 leaves photos and location data in another entity and tenant intact', async () => {
+  await world.reset(world.scopeA2);
+  await world.reset(world.scopeB1);
+  const rowsToProtect = [
+    {
+      scope: world.scopeA1,
+      employeeId: world.employees.e1,
+    },
+    {
+      scope: world.scopeA2,
+      employeeId: world.employees.e4,
+    },
+    {
+      scope: world.scopeB1,
+      employeeId: world.employees.e5,
+    },
+  ];
+  const seeded = [];
+  for (const item of rowsToProtect) {
+    const row = await world.insertCheckin(item.scope, item.employeeId, {
+      workDate: '2026-08-01',
+      photoStatus: 'clean',
+    });
+    const documentId = await world.insertDocument(
+      'attendance_checkin',
+      row.id,
+      'clean',
+      item.scope,
+    );
+    await withTx(world.db, item.scope, systemActor('test'), async (tx) => {
+      await tx
+        .update(attendanceCheckins)
+        .set({ photoDocumentId: documentId })
+        .where(scoped(item.scope).where(attendanceCheckins, eq(attendanceCheckins.id, row.id)));
+    });
+    seeded.push({ ...item, row, documentId });
+  }
+
+  const purgeBytes = vi.fn().mockResolvedValue(true);
+  const photoHandler = new CheckinPhotoRetentionHandler({
+    purgeBytes,
+  } as unknown as DocumentsService);
+  const locationHandler = new CheckinLocationRetentionHandler();
+  const photoCount = await withTx(world.db, world.scopeA1, systemActor('test'), (tx) =>
+    photoHandler.purge(tx, world.scopeA1, '2026-09-07'),
+  );
+  const locationCount = await withTx(world.db, world.scopeA1, systemActor('test'), (tx) =>
+    locationHandler.purge(tx, world.scopeA1, '2026-09-07'),
+  );
+  expect(photoCount).toBe(1);
+  expect(locationCount).toBe(1);
+  expect(purgeBytes).toHaveBeenCalledTimes(1);
+  expect(purgeBytes.mock.calls[0]?.[2]).toBe(seeded[0]?.documentId);
+
+  const { rows: remaining } = await world.ownerPool.query<{
+    id: string;
+    latitude: string | null;
+    longitude: string | null;
+    accuracy_m: string | null;
+    location_status: string;
+    photo_status: string;
+    photo_document_id: string | null;
+  }>(
+    `SELECT id, latitude, longitude, accuracy_m, location_status, photo_status, photo_document_id
+      FROM app.attendance_checkins WHERE id = ANY($1::uuid[])`,
+    [seeded.map((item) => item.row.id)],
+  );
+  const byId = new Map(remaining.map((row) => [row.id, row]));
+  expect(byId.get(seeded[0]!.row.id)).toMatchObject({
+    latitude: null,
+    longitude: null,
+    accuracy_m: null,
+    location_status: 'purged',
+    photo_status: 'purged',
+    photo_document_id: seeded[0]!.documentId,
+  });
+  for (const item of seeded.slice(1)) {
+    expect(byId.get(item.row.id)).toMatchObject({
+      latitude: '27.717200',
+      longitude: '85.324000',
+      accuracy_m: '12.00',
+      location_status: 'captured',
+      photo_status: 'clean',
+      photo_document_id: item.documentId,
+    });
+  }
+});

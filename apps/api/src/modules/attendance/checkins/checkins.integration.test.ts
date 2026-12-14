@@ -41,6 +41,16 @@ async function expectConflict(run: () => Promise<unknown>, code: string): Promis
   }
 }
 
+async function expectNotFound(run: () => Promise<unknown>): Promise<void> {
+  try {
+    await run();
+    throw new Error('expected 404 not_found');
+  } catch (error) {
+    const e = error as { getStatus?: () => number };
+    expect(e.getStatus?.()).toBe(404);
+  }
+}
+
 async function acceptSelf(): Promise<void> {
   const self = world.principalOf('sales', world.users.self);
   const state = await world.asCaller(self, () => world.consent.state());
@@ -231,4 +241,66 @@ it('W8 today reports state, last check-in and the collection flags', async () =>
     collectsPhoto: true,
     collectsLocation: true,
   });
+});
+
+it('W9 check-ins and photo mutations stay within the caller entity', async () => {
+  await world.reset(world.scopeA2);
+  await acceptSelf();
+  const self = world.principalOf('sales', world.users.self);
+  const a2 = world.principalOf('sales', world.users.a2);
+  const a2Consent = await world.asCaller(a2, () => world.consent.state());
+  await world.asCaller(a2, () =>
+    world.consent.accept({
+      consentVersion: a2Consent.consentVersion!,
+      textSha256: consentTextSha256('Terms v1'),
+    }),
+  );
+
+  const checkinA1 = await world.asCaller(self, () =>
+    world.checkins.create(world.body('in'), 'w9-a1-checkin'),
+  );
+  const checkinA2 = await world.asCaller(a2, () =>
+    world.checkins.create(world.body('in'), 'w9-a2-checkin'),
+  );
+  const todayA1 = await world.asCaller(self, () => world.checkins.today());
+  const todayA2 = await world.asCaller(a2, () => world.checkins.today());
+  expect(todayA1.lastCheckin?.id).toBe(checkinA1.id);
+  expect(todayA2.lastCheckin?.id).toBe(checkinA2.id);
+  expect(todayA1.lastCheckin?.id).not.toBe(checkinA2.id);
+  expect(todayA2.lastCheckin?.id).not.toBe(checkinA1.id);
+
+  const documentA1 = await world.insertDocument(
+    'attendance_checkin',
+    checkinA1.id,
+    'clean',
+    world.scopeA1,
+  );
+  const documentA2 = await world.insertDocument(
+    'attendance_checkin',
+    checkinA2.id,
+    'clean',
+    world.scopeA2,
+  );
+  await expectNotFound(() =>
+    world.asCaller(a2, () => world.checkins.attachPhoto(checkinA1.id, { documentId: documentA1 })),
+  );
+  await expectNotFound(() =>
+    world.asCaller(self, () =>
+      world.checkins.attachPhoto(checkinA2.id, { documentId: documentA2 }),
+    ),
+  );
+
+  const { rows } = await world.ownerPool.query<{
+    id: string;
+    photo_document_id: string | null;
+    photo_status: string;
+  }>(
+    `SELECT id, photo_document_id, photo_status FROM app.attendance_checkins
+      WHERE id = ANY($1::uuid[])`,
+    [[checkinA1.id, checkinA2.id]],
+  );
+  expect(rows).toHaveLength(2);
+  expect(
+    rows.every((row) => row.photo_document_id === null && row.photo_status === 'pending'),
+  ).toBe(true);
 });

@@ -693,6 +693,29 @@ describe('H18 check-in photo audit visibility', () => {
   });
 });
 
+describe('H18 foreign-tenant check-in photo audit isolation', () => {
+  it('denies another tenant’s check-in photo even to a location reader at all', async () => {
+    const foreign = await checkinPhotoFixture(scopeB);
+    const foreignEvent = event('documents', {
+      entityId: foreign.documentId,
+      tenantId: scopeB.tenantId,
+      organizationId: scopeB.organizationId,
+      after: documentImage(scopeB, foreign.documentId, 'attendance_checkin', foreign.ownerId),
+    });
+    const foreignRowClaimedInScopeA = event('documents', {
+      entityId: foreign.documentId,
+      after: documentImage(scopeA, foreign.documentId, 'attendance_checkin', foreign.ownerId),
+    });
+    const visibility = await visibilityFor(withGrants([['attendance.location.read', 'all']]), [
+      foreignEvent,
+      foreignRowClaimedInScopeA,
+    ]);
+
+    expect(visibility.get(foreignEvent.id)).toBe(false);
+    expect(visibility.get(foreignRowClaimedInScopeA.id)).toBe(false);
+  });
+});
+
 describe('leave-request evidence audit visibility (P7 H12)', () => {
   it('shows leave evidence events only to leave.sensitive.read at all', async () => {
     const fixture = await leaveRequestDocumentFixture(scopeA, userA);

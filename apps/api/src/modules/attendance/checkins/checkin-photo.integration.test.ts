@@ -152,3 +152,61 @@ it('P4 attach checks the owner, the document and the collection state', async ()
     'conflict',
   );
 });
+
+it('P5 foreign-entity callers cannot resolve or attach another entity check-in photos', async () => {
+  await world.reset(world.scopeA1);
+  await world.reset(world.scopeA2);
+  const checkinA1 = await world.insertCheckin(world.scopeA1, world.employees.e1);
+  const checkinA2 = await world.insertCheckin(world.scopeA2, world.employees.e4);
+  const documentA1 = await world.insertDocument(
+    ATTENDANCE_CHECKIN_OWNER_TYPE,
+    checkinA1.id,
+    'clean',
+    world.scopeA1,
+  );
+  const documentA2 = await world.insertDocument(
+    ATTENDANCE_CHECKIN_OWNER_TYPE,
+    checkinA2.id,
+    'clean',
+    world.scopeA2,
+  );
+  const self = world.principalOf('sales', world.users.self);
+  const a2 = world.principalOf('sales', world.users.a2);
+
+  await expect(
+    world.asCaller(a2, () => world.policy.resource(world.scopeA1, checkinA1.id)),
+  ).resolves.toBeNull();
+  await expect(
+    world.asCaller(self, () => world.policy.resource(world.scopeA2, checkinA2.id)),
+  ).resolves.toBeNull();
+  await expectError(
+    () =>
+      world.asCaller(a2, () =>
+        world.checkins.attachPhoto(checkinA1.id, { documentId: documentA1 }),
+      ),
+    404,
+    'not_found',
+  );
+  await expectError(
+    () =>
+      world.asCaller(self, () =>
+        world.checkins.attachPhoto(checkinA2.id, { documentId: documentA2 }),
+      ),
+    404,
+    'not_found',
+  );
+
+  const { rows } = await world.ownerPool.query<{
+    id: string;
+    photo_document_id: string | null;
+    photo_status: string;
+  }>(
+    `SELECT id, photo_document_id, photo_status FROM app.attendance_checkins
+      WHERE id = ANY($1::uuid[])`,
+    [[checkinA1.id, checkinA2.id]],
+  );
+  expect(rows).toHaveLength(2);
+  expect(
+    rows.every((row) => row.photo_document_id === null && row.photo_status === 'pending'),
+  ).toBe(true);
+});

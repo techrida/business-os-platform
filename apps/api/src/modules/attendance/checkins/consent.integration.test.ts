@@ -165,3 +165,53 @@ it('N3 withdraw ends the live consent; no text or no employee refuses', async ()
     'no_employee_record',
   );
 });
+
+it('N4 consent reads and withdrawals stay within the caller entity', async () => {
+  await world.reset(world.scopeA1);
+  await world.reset(world.scopeA2);
+  await world.setSetting(world.scopeA1, 'people.attendance.consent_text', 'Terms v1');
+  await world.setSetting(world.scopeA2, 'people.attendance.consent_text', 'Terms v1');
+  const self = world.principalOf('sales', world.users.self);
+  const a2 = world.principalOf('sales', world.users.a2);
+
+  const a1Initial = await world.asCaller(self, () => world.consent.state());
+  await world.asCaller(self, () =>
+    world.consent.accept({
+      consentVersion: a1Initial.consentVersion!,
+      textSha256: consentTextSha256('Terms v1'),
+    }),
+  );
+  await expect(world.asCaller(a2, () => world.consent.state())).resolves.toMatchObject({
+    accepted: false,
+  });
+
+  const a2Initial = await world.asCaller(a2, () => world.consent.state());
+  await world.asCaller(a2, () =>
+    world.consent.accept({
+      consentVersion: a2Initial.consentVersion!,
+      textSha256: consentTextSha256('Terms v1'),
+    }),
+  );
+  await world.asCaller(a2, () => world.consent.withdraw());
+  await expect(world.asCaller(self, () => world.consent.state())).resolves.toMatchObject({
+    accepted: true,
+  });
+  await expect(world.asCaller(a2, () => world.consent.state())).resolves.toMatchObject({
+    accepted: false,
+  });
+
+  const a2AfterWithdrawal = await world.asCaller(a2, () => world.consent.state());
+  await world.asCaller(a2, () =>
+    world.consent.accept({
+      consentVersion: a2AfterWithdrawal.consentVersion!,
+      textSha256: consentTextSha256('Terms v1'),
+    }),
+  );
+  await world.asCaller(self, () => world.consent.withdraw());
+  await expect(world.asCaller(self, () => world.consent.state())).resolves.toMatchObject({
+    accepted: false,
+  });
+  await expect(world.asCaller(a2, () => world.consent.state())).resolves.toMatchObject({
+    accepted: true,
+  });
+});

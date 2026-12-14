@@ -1,5 +1,5 @@
-// The integration world of P7 H18: tenant A has two entities, two employees in A1 and one in A2. The API role runs
-// the services with RLS; the owner role seeds fixtures and inspects queue rows.
+// The integration world of P7 H18: tenant A has two entities, and tenant B supplies a second tenant boundary. The
+// API role runs the services with RLS; the owner role seeds fixtures and inspects queue rows.
 import { randomUUID } from 'node:crypto';
 
 import {
@@ -57,15 +57,17 @@ export type CheckinsUserKey =
   | 'manager'
   | 'accountant'
   | 'noEmployee'
-  | 'a2';
+  | 'a2'
+  | 'b1';
 
 export interface CheckinsWorld {
   db: Db;
   ownerPool: DbHandle['pool'];
   scopeA1: TxScope;
   scopeA2: TxScope;
+  scopeB1: TxScope;
   users: Record<CheckinsUserKey, string>;
-  employees: { e1: string; e2: string; e4: string };
+  employees: { e1: string; e2: string; e4: string; e5: string };
   consent: AttendanceConsentService;
   checkins: AttendanceCheckinsService;
   retention: RetentionService;
@@ -88,6 +90,7 @@ export interface CheckinsWorld {
     ownerType: string,
     ownerId: string,
     status?: 'awaiting_content' | 'quarantined' | 'clean' | 'infected' | 'rejected' | 'scan_failed',
+    scope?: TxScope,
   ): Promise<string>;
   close(): Promise<void>;
 }
@@ -113,6 +116,8 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
   const tenant = await createTenantWithEntity(app.pool);
   const scopeA1 = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
   const scopeA2 = await createEntity(owner, tenant.tenantId);
+  const tenantB = await createTenantWithEntity(app.pool);
+  const scopeB1 = { tenantId: tenantB.tenantId, organizationId: tenantB.organizationId };
   const keys: CheckinsUserKey[] = [
     'self',
     'other',
@@ -124,6 +129,7 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
     'accountant',
     'noEmployee',
     'a2',
+    'b1',
   ];
   const roles: Record<CheckinsUserKey, RoleKey> = {
     self: 'sales',
@@ -136,18 +142,22 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
     accountant: 'accountant',
     noEmployee: 'sales',
     a2: 'sales',
+    b1: 'sales',
   };
   const users = {} as Record<CheckinsUserKey, string>;
   const userScopes = new Map<string, TxScope>();
+  const userIdpOrgIds = new Map<string, string>();
   for (const key of keys) {
-    const scope = key === 'a2' ? scopeA2 : scopeA1;
+    const scope = key === 'a2' ? scopeA2 : key === 'b1' ? scopeB1 : scopeA1;
+    const idpOrgId = key === 'b1' ? tenantB.idpOrgId : tenant.idpOrgId;
     const { userId } = await createStaffUser(app.pool, {
       ...scope,
-      idpOrgId: tenant.idpOrgId,
+      idpOrgId,
       roleKeys: [roles[key]],
     });
     users[key] = userId;
     userScopes.set(userId, scope);
+    userIdpOrgIds.set(userId, idpOrgId);
   }
 
   let activePrincipal: Principal | null = null;
@@ -196,6 +206,7 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
     e1: await insertEmployee(scopeA1, users.self, 'H18-E1'),
     e2: await insertEmployee(scopeA1, users.other, 'H18-E2'),
     e4: await insertEmployee(scopeA2, users.a2, 'H18-E4'),
+    e5: await insertEmployee(scopeB1, users.b1, 'H18-E5'),
   };
 
   function principalOf(role: RoleKey, userId: string): Principal {
@@ -212,7 +223,7 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
       ...scope,
       orgKind: 'staff',
       partyId: null,
-      idpOrgId: tenant.idpOrgId,
+      idpOrgId: userIdpOrgIds.get(userId)!,
       roles: [role],
       departmentId: null,
       status: 'active',
@@ -293,7 +304,7 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
     });
   }
 
-  for (const scope of [scopeA1, scopeA2]) {
+  for (const scope of [scopeA1, scopeA2, scopeB1]) {
     await setSetting(scope, 'people.attendance.consent_text', 'Terms v1');
     await setSetting(scope, 'people.attendance.checkin_policy', {
       photoRequired: true,
@@ -384,13 +395,14 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
       | 'infected'
       | 'rejected'
       | 'scan_failed' = 'quarantined',
+    scope: TxScope = scopeA1,
   ): Promise<string> {
-    return await withTx(ownerTxDb, scopeA1, systemActor('test'), async (tx) => {
+    return await withTx(ownerTxDb, scope, systemActor('test'), async (tx) => {
       const [document] = await tx
         .insert(documents)
         .values({
-          tenantId: scopeA1.tenantId,
-          organizationId: scopeA1.organizationId,
+          tenantId: scope.tenantId,
+          organizationId: scope.organizationId,
           ownerType,
           ownerId,
         })
@@ -399,14 +411,14 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
       const [version] = await tx
         .insert(documentVersions)
         .values({
-          tenantId: scopeA1.tenantId,
-          organizationId: scopeA1.organizationId,
+          tenantId: scope.tenantId,
+          organizationId: scope.organizationId,
           documentId: document.id,
           version: 1,
           filename: 'selfie.png',
           declaredMime: 'image/png',
           sizeBytes: 64,
-          storageKey: `${scopeA1.tenantId}/${randomUUID()}`,
+          storageKey: `${scope.tenantId}/${randomUUID()}`,
           status,
         })
         .returning({ id: documentVersions.id });
@@ -425,6 +437,7 @@ export async function checkinsWorld(): Promise<CheckinsWorld> {
     ownerPool: owner.pool,
     scopeA1,
     scopeA2,
+    scopeB1,
     users,
     employees: employeeIds,
     consent,
