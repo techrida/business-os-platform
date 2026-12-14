@@ -3,6 +3,8 @@ import { BullModule } from '@nestjs/bullmq';
 import { Module, type OnModuleInit } from '@nestjs/common';
 
 import { AuditModule } from '../../../platform/audit/audit.module';
+import { AuthModule } from '../../../platform/auth/auth.module';
+import { STEP_UP_MAX_AGE_SECONDS, stepUpMaxAgeFromEnv } from '../../../platform/auth/step-up';
 import { DocumentsModule } from '../../../platform/documents/documents.module';
 import { DocumentsService } from '../../../platform/documents/documents.service';
 import { NotifyModule } from '../../../platform/notify/notify.module';
@@ -24,6 +26,7 @@ import { GlTieOutService } from './gl-tie-out.service';
 @Module({
   imports: [
     AuditModule,
+    AuthModule,
     DocumentsModule,
     NotifyModule,
     SettingsModule,
@@ -41,6 +44,10 @@ import { GlTieOutService } from './gl-tie-out.service';
     AdviserSignoffsService,
     BooksTieOuts,
     BooksCloseChecks,
+    {
+      provide: STEP_UP_MAX_AGE_SECONDS,
+      useFactory: () => stepUpMaxAgeFromEnv(process.env.STEP_UP_MAX_AGE_SECONDS),
+    },
   ],
   exports: [GlTieOutService],
 })
