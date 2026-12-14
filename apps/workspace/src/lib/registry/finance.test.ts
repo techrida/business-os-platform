@@ -54,6 +54,7 @@ describe('Finance registry rows (F00)', () => {
       'finance.ledger.books',
       'finance.close.periods',
       'books-defaults',
+      'posting-rules',
     ]);
     for (const row of [...FINANCE_NAV_TABS, ...FINANCE_SETTINGS])
       expect(row.ready, row.id).toBe(shipped.has(row.id));
