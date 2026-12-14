@@ -51,6 +51,7 @@ describe('Finance registry rows (F00)', () => {
       'finance.payments.aging',
       'finance.tax.tds',
       'finance.ledger.accounts',
+      'finance.ledger.books',
       'finance.close.periods',
       'books-defaults',
     ]);

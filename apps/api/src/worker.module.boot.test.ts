@@ -60,6 +60,10 @@ import { PortalLoginPolicyReconciler } from './modules/portal-access/portal-logi
 import { PortalLoginPolicyWorkerModule } from './modules/portal-access/portal-login-policy.worker.module';
 import { PerformanceCyclesService } from './modules/performance/cycles.service';
 import { PerformanceCoreModule } from './modules/performance/performance.core.module';
+import { LeaveCoreModule } from './modules/leave/leave.core.module';
+import { LeaveEvidenceRetentionHandler } from './modules/leave/requests/leave-requests.retention';
+import { LeaveRequestsService } from './modules/leave/requests/leave-requests.service';
+import { LeaveRequestsController } from './modules/leave/requests/leave-requests.controller';
 import {
   PoAckReminderProcessor,
   PoAckReminderScheduler,
@@ -425,6 +429,15 @@ describe('WorkerModule boot (DI graph)', () => {
   it('loads the expense payout port without the API approval service', () => {
     expect(moduleRef.get(ExpensePayoutPort, { strict: false })).toBeInstanceOf(ExpensePayoutPort);
     expect(() => moduleRef.get(ExpenseApprovalService, { strict: false })).toThrow();
+  });
+
+  it('W15 the worker loads LeaveCoreModule and its retention handler, not LeaveModule', () => {
+    expect(moduleRef.get(LeaveCoreModule, { strict: false })).toBeInstanceOf(LeaveCoreModule);
+    expect(moduleRef.get(LeaveEvidenceRetentionHandler, { strict: false })).toBeInstanceOf(
+      LeaveEvidenceRetentionHandler,
+    );
+    expect(() => moduleRef.get(LeaveRequestsService, { strict: false })).toThrow();
+    expect(() => moduleRef.get(LeaveRequestsController, { strict: false })).toThrow();
   });
 
   // P7 S24 (R-12): the global ports module imports only the controller-free SerialsCoreModule.

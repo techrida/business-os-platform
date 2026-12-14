@@ -53,6 +53,7 @@ import {
   PURCHASE_REQUEST_WORKFLOW_SPEC,
   TIMESHEET_ENTRY_WORKFLOW_SPEC,
   TIMESHEET_ENTRY_WORKFLOW_SPEC_V2,
+  LEAVE_REQUEST_WORKFLOW_SPEC,
   VENDOR_BILL_WORKFLOW_SPEC,
 } from './workflow-specs.js';
 
@@ -660,6 +661,7 @@ describe('seedKernelRows: P4 purchasing', () => {
       'project_cancellation',
       'timesheet_entry',
       'expense_claim',
+      'leave_request',
       'gl_config_change',
       'gl_rule_set',
       'gl_period_reopen',
@@ -701,6 +703,21 @@ describe('seedKernelRows: P4 purchasing', () => {
     ]);
     expect(specOf(calls, 'expense_claim')).toEqual(
       WorkflowSpecSchema.parse(EXPENSE_CLAIM_WORKFLOW_SPEC),
+    );
+  });
+
+  it('seeds the leave request workflow for a new entity', async () => {
+    const { client, calls } = fakeClient(firstRun);
+    await seedKernelRows(client, scope);
+    expect(definitionOf(calls, 'leave_request')?.values).toEqual([
+      'tenant-1',
+      'org-1',
+      'leave_request',
+      'Leave request',
+      'leave_request',
+    ]);
+    expect(specOf(calls, 'leave_request')).toEqual(
+      WorkflowSpecSchema.parse(LEAVE_REQUEST_WORKFLOW_SPEC),
     );
   });
 
@@ -1743,6 +1760,7 @@ describe('PgTenancyStore (R5, ADR 0027 section 11)', () => {
       ],
       ['tenant-uuid', 'org-uuid', 'timesheet_entry', 'Timesheet entry', 'timesheet_entry'],
       ['tenant-uuid', 'org-uuid', 'expense_claim', 'Expense claim', 'expense_claim'],
+      ['tenant-uuid', 'org-uuid', 'leave_request', 'Leave request', 'leave_request'],
       [
         'tenant-uuid',
         'org-uuid',
@@ -2236,6 +2254,26 @@ describe('migration 0441 against the seed', () => {
     expect(literal).toBeDefined();
     expect(JSON.parse(literal ?? 'null')).toEqual(
       JSON.parse(JSON.stringify(WorkflowSpecSchema.parse(EXPENSE_CLAIM_WORKFLOW_SPEC))),
+    );
+  });
+});
+
+describe('migration 0436 against the leave request seed', () => {
+  const migration = () =>
+    readFileSync(
+      fileURLToPath(
+        new URL('../../../packages/db/migrations/0436_leave_request_workflow.sql', import.meta.url),
+      ),
+      'utf8',
+    );
+
+  it('P1 keeps the leave request spec word for word with migration 0436', () => {
+    const literal = /\(1, 'leave_request', 'Leave request', '(\{[\s\S]*?\})'::jsonb\)/
+      .exec(migration())?.[1]
+      ?.replaceAll("''", "'");
+    expect(literal).toBeDefined();
+    expect(JSON.parse(literal ?? 'null')).toEqual(
+      JSON.parse(JSON.stringify(WorkflowSpecSchema.parse(LEAVE_REQUEST_WORKFLOW_SPEC))),
     );
   });
 });

@@ -5,6 +5,14 @@ import { Module } from '@nestjs/common';
 import { EmployeeDocumentsCoreModule } from '../employee-documents/employee-documents.core.module';
 import { ExpensesCoreModule } from '../expenses/expenses.core.module';
 import { PerformanceCoreModule } from '../performance/performance.core.module';
+import { LeaveCoreModule } from '../leave/leave.core.module';
 
-@Module({ imports: [EmployeeDocumentsCoreModule, ExpensesCoreModule, PerformanceCoreModule] })
+@Module({
+  imports: [
+    EmployeeDocumentsCoreModule,
+    ExpensesCoreModule,
+    PerformanceCoreModule,
+    LeaveCoreModule,
+  ],
+})
 export class PeopleJobsWorkerModule {}
