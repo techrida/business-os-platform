@@ -625,6 +625,7 @@ export const receiptSerials = appSchema.table(
   },
   (t): PgTableExtraConfigValue[] => [
     unique('receipt_serials_tenant_line_serial_unique').on(t.tenantId, t.receiptLineId, t.serialNo),
+    unique('receipt_serials_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),
     foreignKey({
       name: 'receipt_serials_tenant_org_fk',
       columns: [t.tenantId, t.organizationId],
