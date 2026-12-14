@@ -21,6 +21,7 @@ import {
   CHANGE_REQUEST_WORKFLOW_SPEC,
   PROJECT_BUDGET_WORKFLOW_SPEC,
 } from '../access-settings/access-catalogue';
+import { ACT_TX_TRIES } from '../approvals/requests.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { ProjectBudgetSubject } from '../projects/project-budget.subject';
 import { createProjectsFixture, type ProjectsFixture } from '../projects/test/projects.fixture';
@@ -365,13 +366,13 @@ it('redacts cost when withdrawing', async () => {
   const cr = await assess(await create(), '10.00');
   hidden(await svc.withdraw(cr.id, { expectedVersion: cr.version, reason: 'Cancelled' }));
 });
-it('rolls the approval and CR back together on 40P01 in onDecided', async () => {
+it('rolls the approval and CR back together after deadlock retries are exhausted in onDecided', async () => {
   const cr = await submit(await assess(await create(), '10.00'));
   f.as('finance');
   const original = ChangeRequestApprovalSubject.prototype.onDecided;
   const hook = vi
     .spyOn(ChangeRequestApprovalSubject.prototype, 'onDecided')
-    .mockImplementationOnce(async function (this: ChangeRequestApprovalSubject, tx, id, outcome) {
+    .mockImplementation(async function (this: ChangeRequestApprovalSubject, tx, id, outcome) {
       await original.call(this, tx, id, outcome);
       await tx.execute(
         sql`DO $$ BEGIN RAISE EXCEPTION 'injected deadlock' USING ERRCODE='40P01'; END $$`,
@@ -380,7 +381,7 @@ it('rolls the approval and CR back together on 40P01 in onDecided', async () => 
   try {
     const error = await act(cr, 'approve').catch((e: unknown) => e);
     expect(dbBusyKindOf(error)).toBe('deadlock');
-    expect(hook).toHaveBeenCalledTimes(1);
+    expect(hook).toHaveBeenCalledTimes(ACT_TX_TRIES);
     expect((await svc.get(cr.id)).status).toBe('pending_internal_approval');
     expect((await f.approvals.get(cr.approvalRequestId!)).status).toBe('pending');
   } finally {

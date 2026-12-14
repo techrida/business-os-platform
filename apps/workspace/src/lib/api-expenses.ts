@@ -6,6 +6,7 @@ import {
   ExpenseClaimListItemDtoSchema,
   ExpenseClaimPreviewDtoSchema,
   ExpenseLimitDtoSchema,
+  ExpenseHandoffDtoSchema,
   type CreateExpenseCategoryBody,
   type CreateExpenseClaimBody,
   type CreateExpenseLimitBody,
@@ -14,6 +15,8 @@ import {
   type ExpenseClaimListItemDto,
   type ExpenseClaimPreviewDto,
   type ExpenseLimitDto,
+  type ExpenseHandoffDto,
+  type ListExpenseHandoffsQuery,
   type ListExpenseClaimsQuery,
   type PeopleVersionBodySchema,
   type PutExpenseClaimLinesBody,
@@ -201,4 +204,26 @@ export async function listExpenseClaims(
 
 export function getExpenseClaim(session: Session, id: string): Promise<ExpenseClaimDto> {
   return call(session, claimPath(id), ExpenseClaimDtoSchema);
+}
+
+export async function listExpenseHandoffs(
+  session: Session,
+  query: Partial<ListExpenseHandoffsQuery> = {},
+): Promise<{ items: ExpenseHandoffDto[]; total: number }> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value === undefined) continue;
+    if (Array.isArray(value)) for (const item of value) params.append(key, String(item));
+    else params.set(key, String(value));
+  }
+  const path = `/v1/expenses/handoffs${params.size ? `?${params}` : ''}`;
+  const label = 'GET /v1/expenses/handoffs';
+  const { res, body } = await send(session, path);
+  const parsed = z.array(ExpenseHandoffDtoSchema).safeParse(body);
+  if (!parsed.success)
+    throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
+  const header = res.headers.get('x-total-count');
+  if (header === null || !/^\d+$/.test(header))
+    throw new ApiError(502, `${label} returned no total`);
+  return { items: parsed.data, total: Number(header) };
 }

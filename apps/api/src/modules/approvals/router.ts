@@ -11,7 +11,7 @@ import {
   type StepSpec,
   type WorkflowSpec,
 } from '@bos/contracts';
-import { formatMoney, type NumberSystems } from '@bos/locale';
+import { DEFAULT_NUMBER_SYSTEMS, formatMoney, groupDigits, type NumberSystems } from '@bos/locale';
 import Decimal from 'decimal.js';
 
 import { evaluate } from './conditions';
@@ -54,17 +54,24 @@ export interface PlacedStep {
  * was added, which is what the approver and the audit trail need.
  * Same spec and facts, same order: the service reads a stored step's spec id back from it.
  */
-export function placeSteps(spec: WorkflowSpec, facts: Record<string, unknown>): PlacedStep[] {
+export function placeSteps(
+  spec: WorkflowSpec,
+  facts: Record<string, unknown>,
+  numberSystems: NumberSystems = DEFAULT_NUMBER_SYSTEMS,
+): PlacedStep[] {
   const placed: PlacedStep[] = spec.steps.map((s) => ({
     spec: s,
-    reason: fillReason(s.reason, facts),
+    reason: fillReason(s.reason, facts, numberSystems),
   }));
   // For each anchor X, the id of the last step inserted after it (initially X itself).
   const tailAfter = new Map<string, string>();
 
   for (const rule of spec.rules) {
     if (!evaluate(rule.when, facts)) continue;
-    const entry: PlacedStep = { spec: rule.add, reason: fillReason(rule.reason, facts) };
+    const entry: PlacedStep = {
+      spec: rule.add,
+      reason: fillReason(rule.reason, facts, numberSystems),
+    };
     if (rule.position === 'end') {
       placed.push(entry);
       continue;
@@ -100,8 +107,9 @@ export function route(
   dir: ApproverDirectory,
   sodUserIds: readonly string[],
   decisions: readonly StepDecision[] = [],
+  numberSystems: NumberSystems = DEFAULT_NUMBER_SYSTEMS,
 ): RoutePlan {
-  const placed = placeSteps(spec, facts);
+  const placed = placeSteps(spec, facts, numberSystems);
   const sod = new Set(sodUserIds);
   const decided = new Set(decisions.map((d) => d.seq));
   const steps: RoutePlan['steps'] = [];
@@ -224,21 +232,29 @@ const DECIMAL_TEXT = /^-?\d+(\.\d+)?$/;
 /** D22: a percentage is shown with at most four decimals. */
 const PERCENT_SCALE = 4;
 /**
+ * An amount written in the reason template itself after a currency code ("above NPR 1,000,000.00"): digits with
+ * optional internal group commas, then an optional fraction. A trailing punctuation comma stays outside the match.
+ * Regrouped in the company's number system (X-C02), so the limit and the filled amount beside it read alike. A
+ * placeholder ("NPR {amountNpr}") does not match: `{` is not a digit.
+ */
+const LITERAL_AMOUNT = /\b(NPR|INR|USD) (\d+(?:,\d+)*)(\.\d+)?(?!\d)/g;
+
+function regroupLiterals(template: string, numberSystems: NumberSystems): string {
+  return template.replace(
+    LITERAL_AMOUNT,
+    (literal, currency: string, digits: string, fraction: string | undefined) => {
+      const plain = digits.replaceAll(',', '');
+      if (!/^\d+$/.test(plain)) return literal;
+      return `${currency} ${groupDigits(plain, numberSystems[currency as 'NPR' | 'INR' | 'USD'])}${fraction ?? ''}`;
+    },
+  );
+}
+
+/**
  * Facts a reason never shows (R-81): the quotation margin is cost data behind `quotation.cost.read`, and a reason is
  * shown to every approver and kept in the audit trail. Their placeholders stay literal.
  */
 const HIDDEN_REASON_FACTS: ReadonlySet<string> = new Set(['marginPct', 'marginKnown']);
-
-/**
- * How an amount in a reason groups its digits (U15b-Q7). Western grouping for every currency, so a filled
- * amount reads like the limits the reason templates write next to it ("NPR 139,506,172.14 is above NPR
- * 1,000,000.00").
- */
-const REASON_NUMBER_SYSTEMS: NumberSystems = {
-  NPR: 'international',
-  INR: 'international',
-  USD: 'international',
-};
 
 /**
  * Fills `{fact}` placeholders in a reason ("Discount {effectiveDiscountPct}% exceeds permitted 12%")
@@ -248,8 +264,9 @@ const REASON_NUMBER_SYSTEMS: NumberSystems = {
  * - An unknown placeholder stays literal rather than being rejected here: validating names needs the
  *   subject's fact list, which the frozen spec does not carry, and a typo must not stop an approval.
  * - A placeholder written right after a currency code ("NPR {amountNpr}") is an amount of money (U15b-Q7,
- *   D22): it is shown grouped, rounded half up to two decimals ("NPR 139,506,172.14"). Only the text is
- *   rounded; the facts the conditions compare stay exact.
+ *   D22): it is shown grouped in the company's number system (`format.number_systems`, X-C02), rounded half up
+ *   to two decimals ("NPR 13,95,06,172.14"). Only the text is rounded; the facts the conditions compare stay exact.
+ * - An amount written in the template after a currency code is regrouped the same way; its fraction is kept as written.
  * - A placeholder written right before a percent sign ("{effectiveDiscountPct}%") is a percentage (D22): a
  *   value with more than four decimals is rounded half up to four ("14.285714..." reads "14.2857"); a shorter
  *   one keeps its written scale. Only the text is rounded, as for money.
@@ -259,8 +276,12 @@ const REASON_NUMBER_SYSTEMS: NumberSystems = {
  *   is plain, so nothing is escaped.
  * - `{marginPct}` and `{marginKnown}` stay literal (HIDDEN_REASON_FACTS, R-81).
  */
-function fillReason(template: string, facts: Record<string, unknown>): string {
-  return template.replace(
+function fillReason(
+  template: string,
+  facts: Record<string, unknown>,
+  numberSystems: NumberSystems,
+): string {
+  return regroupLiterals(template, numberSystems).replace(
     PLACEHOLDER,
     (
       literal,
@@ -286,7 +307,7 @@ function fillReason(template: string, facts: Record<string, unknown>): string {
         decimal = new Decimal(current).toFixed(scale);
       }
       if (decimal !== undefined && currency !== undefined) {
-        return `${formatMoney(decimal, currency, { numberSystems: REASON_NUMBER_SYSTEMS })}${suffix}`;
+        return `${formatMoney(decimal, currency, { numberSystems })}${suffix}`;
       }
       if (decimal !== undefined && percentSign !== undefined) {
         const exact = new Decimal(decimal);

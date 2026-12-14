@@ -4,6 +4,8 @@ import type {
   ExpenseLimitBreachAction,
   ExpensePaymentMethod,
   ExpensePolicyFlag,
+  ExpenseHandoffKind,
+  ExpenseHandoffStatus,
 } from '@bos/contracts';
 import { formatMoney } from '@bos/locale';
 
@@ -51,6 +53,18 @@ export const EXPENSE_LIMIT_BASIS_LABELS: Readonly<Record<ExpenseLimitBasis, stri
 export const EXPENSE_LIMIT_BREACH_LABELS: Readonly<Record<ExpenseLimitBreachAction, string>> = {
   block: 'Block the claim',
   escalate: 'Send to Management',
+};
+export const EXPENSE_HANDOFF_STATUS_LABELS: Readonly<Record<ExpenseHandoffStatus, string>> = {
+  open: 'Waiting for Finance',
+  picked: 'Being paid',
+  done: 'Paid',
+  cancelled: 'Cancelled',
+};
+export const EXPENSE_HANDOFF_KIND_LABELS: Readonly<Record<ExpenseHandoffKind, string>> = {
+  expense_reimbursement: 'Expense reimbursement',
+  advance_disbursement: 'Advance payment',
+  advance_refund_due: 'Advance refund',
+  advance_payroll_recovery: 'Payroll recovery',
 };
 export const CATEGORY_NAME_TAKEN = 'An active category already has this name.';
 

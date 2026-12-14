@@ -25,7 +25,7 @@ export const PAYOUT_PAYEE_KINDS = ['vendor'] as const;
 export const PayoutPayeeKindSchema = z.enum(PAYOUT_PAYEE_KINDS);
 export type PayoutPayeeKind = z.infer<typeof PayoutPayeeKindSchema>;
 
-export const PAYOUT_LINE_SOURCE_KINDS = ['payment_request_line', 'open_item'] as const;
+export const PAYOUT_LINE_SOURCE_KINDS = ['payment_request_line', 'open_item', 'advance'] as const;
 export const PayoutLineSourceKindSchema = z.enum(PAYOUT_LINE_SOURCE_KINDS);
 export type PayoutLineSourceKind = z.infer<typeof PayoutLineSourceKindSchema>;
 
@@ -154,3 +154,43 @@ export const PayoutDetailDtoSchema = PayoutDtoSchema.extend({
   requestOutstanding: DecimalString.nullable(),
 });
 export type PayoutDetailDto = z.infer<typeof PayoutDetailDtoSchema>;
+
+export const VendorAdvanceDtoSchema = z.object({
+  openItemId: id,
+  payoutId: id,
+  payoutNumber: z.string(),
+  paidOn: date,
+  currency: CurrencySchema,
+  amount: DecimalString,
+  outstanding: DecimalString,
+  purchaseOrderId: id.nullable(),
+  purchaseOrderNumber: z.string().nullable(),
+});
+export type VendorAdvanceDto = z.infer<typeof VendorAdvanceDtoSchema>;
+
+export const VendorAdvanceListQuerySchema = z.strictObject({
+  vendorId: id.optional(),
+  openOnly: z.enum(['true', 'false']).optional(),
+  ...limitOffset({ max: 100, fallback: 25 }),
+});
+export type VendorAdvanceListQuery = z.infer<typeof VendorAdvanceListQuerySchema>;
+
+export const ApplyVendorAdvanceBodySchema = z.strictObject({
+  billOpenItemId: id,
+  amount: PositiveDecimalString,
+});
+export type ApplyVendorAdvanceBody = z.infer<typeof ApplyVendorAdvanceBodySchema>;
+
+/** A purchase order an advance can be requested against, with what is left to advance (server-computed). */
+export const AdvanceOrderOptionDtoSchema = z.object({
+  id,
+  number: z.string(),
+  vendorId: id,
+  vendorName: z.string(),
+  currency: CurrencySchema,
+  approvedTotal: DecimalString,
+  advancePercent: z.string(),
+  advanceLimit: DecimalString,
+  advanceLeft: DecimalString,
+});
+export type AdvanceOrderOptionDto = z.infer<typeof AdvanceOrderOptionDtoSchema>;

@@ -78,11 +78,11 @@ export function readRecordPaymentForm(
     paidOn: text('paidOn'),
     ...(bankReference === '' ? {} : { bankReference }),
     ...(method === 'cheque' ? { chequeNo, chequeDate } : {}),
-    lines: amounts.map(({ lineId, amount }) => ({
-      sourceKind: 'payment_request_line',
-      paymentRequestLineId: lineId,
-      amount,
-    })),
+    lines: amounts.map(({ lineId, amount }) =>
+      lineId === 'advance'
+        ? { sourceKind: 'advance', amount }
+        : { sourceKind: 'payment_request_line', paymentRequestLineId: lineId, amount },
+    ),
     ...(proofs.length === 0 ? {} : { proofDocumentIds: proofs }),
   });
   if (parsed.success) return { ok: true, body: parsed.data };
@@ -106,6 +106,16 @@ export function confirmedTotal(
 ): string {
   return payouts
     .filter((p) => p.status === 'confirmed')
+    .reduce((sum, p) => sum.plus(p.amount), new Dec(0))
+    .toFixed(2);
+}
+
+/** The amount already claimed by payouts that still count, including recorded payouts awaiting confirmation. */
+export function livePayoutTotal(
+  payouts: readonly { status: PayoutStatus; amount: string }[],
+): string {
+  return payouts
+    .filter((p) => p.status === 'recorded' || p.status === 'confirmed')
     .reduce((sum, p) => sum.plus(p.amount), new Dec(0))
     .toFixed(2);
 }

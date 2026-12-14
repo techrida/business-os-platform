@@ -1004,7 +1004,14 @@ export class SalesOrdersService {
     // read now on this transaction. Anyone else, or a Founder with a second releaser (even one away), keeps the 403.
     const soleEligible =
       refusal === 'requester_cannot_release' &&
-      (await this.soleEligibleToRelease(tx, scope, principal, order, thresholdNpr, true));
+      (await this.soleEligibleToRelease(
+        tx,
+        scope,
+        principal,
+        { ...order, quotationOwnerUserId: owners.quotationOwnerUserId },
+        thresholdNpr,
+        true,
+      ));
     if (refusal !== null && !soleEligible) {
       const allowedRoles = deliveryHoldReleaser(new Dec(order.amountNpr), thresholdNpr);
       throw new ForbiddenException({
@@ -1083,15 +1090,16 @@ export class SalesOrdersService {
   /**
    * The small-team rule (F1-Q11 a) for a caller `releaseRefusal` refuses as the order's creator: true when they are
    * a Founder and no other present member (active, or only temporarily locked after failed sign-ins) of the entity holds `sales_order.delivery_release` and a role
-   * `deliveryHoldReleaser` allows at this amount. The creator counts as nobody else. Run on the caller's
-   * transaction, one read after another (it shares the transaction's single connection). A detail load calls it at
-   * most once.
+   * `deliveryHoldReleaser` allows at this amount. The creator counts as nobody else. Only members whose
+   * `sales_order.read` and `sales_order.delivery_release` reach this order count (X-C02): someone who cannot open the
+   * order cannot release it. Run on the caller's transaction, one read after another (it shares the transaction's
+   * single connection). A detail load calls it at most once.
    */
   private async soleEligibleToRelease(
     tx: DbTransaction,
     scope: TxScope,
     principal: Principal,
-    order: Pick<OrderRow, 'amountNpr' | 'createdBy'>,
+    order: Pick<OrderRow, 'amountNpr' | 'createdBy'> & { quotationOwnerUserId: string | null },
     thresholdNpr: string,
     /** True on the command: read the caller's roles live, not from the token. */
     live = false,
@@ -1119,6 +1127,10 @@ export class SalesOrdersService {
           order.createdBy === null ? [principal.userId] : [principal.userId, order.createdBy],
         entityScoped: true,
         roleOk: (roles) => roles.some((r) => allowed.includes(r)),
+        reach: {
+          permissions: ['sales_order.read', 'sales_order.delivery_release'],
+          ownerUserIds: [order.createdBy, order.quotationOwnerUserId],
+        },
       },
     );
     return isSoleEligible(principal.roles, others);
@@ -1262,7 +1274,13 @@ export class SalesOrdersService {
         // The same small-team rule the command applies: a sole-eligible Founder creator is not blocked.
         releaseSoleEligible =
           refusal === 'requester_cannot_release' &&
-          (await this.soleEligibleToRelease(tx, scope, principal, order, thresholdNpr));
+          (await this.soleEligibleToRelease(
+            tx,
+            scope,
+            principal,
+            { ...order, quotationOwnerUserId: owners.quotationOwnerUserId },
+            thresholdNpr,
+          ));
         releaseDeliveryBlockedBy =
           refusal === null || releaseSoleEligible
             ? null

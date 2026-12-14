@@ -65,7 +65,12 @@ export default async function PaymentRequestsPage({
       can={can}
       actions={
         allowed ? (
-          <LinkButton href="/payables/payment-requests/new">New payment request</LinkButton>
+          <div className={styles.headActions}>
+            <LinkButton href="/payables/payment-requests/new">New payment request</LinkButton>
+            <LinkButton href="/payables/payment-requests/new-advance" variant="secondary">
+              Request an advance
+            </LinkButton>
+          </div>
         ) : null
       }
     >
