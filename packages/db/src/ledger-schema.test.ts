@@ -240,9 +240,10 @@ describe('0019_open_items and src/schema/ledger.ts', () => {
     expect(checkList('open_items_source_side_check', 'source_type', CREDIT_NOTE_ITEMS_SQL)).toEqual([
       ...RECEIVABLE_SOURCE_TYPES,
     ]);
-    expect(checkList('posting_events_source_type_check', 'source_type')).toEqual([
-      ...POSTING_EVENT_SOURCE_TYPES,
-    ]);
+    // 0350 dropped posting_events_source_type_check; 0565 widened OPEN_ITEM_SOURCE_TYPES with vendor_credit_note.
+    expect(
+      [...checkList('posting_events_source_type_check', 'source_type'), 'vendor_credit_note'].sort(),
+    ).toEqual([...POSTING_EVENT_SOURCE_TYPES].sort());
     expect(checkList('posting_events_event_check', 'event')).toEqual([...POSTING_EVENTS]);
     expect(checkList('withholding_codes_applies_to_check', 'applies_to')).toEqual([
       ...WITHHOLDING_APPLIES_TO,
