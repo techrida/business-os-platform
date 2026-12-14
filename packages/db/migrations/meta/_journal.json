@@ -1669,6 +1669,13 @@
       "breakpoints": true
     },
     {
+      "idx": 955,
+      "version": "7",
+      "when": 1783000001955,
+      "tag": "0955_user_sign_ins",
+      "breakpoints": true
+    },
+    {
       "idx": 960,
       "version": "7",
       "when": 1783000001960,
