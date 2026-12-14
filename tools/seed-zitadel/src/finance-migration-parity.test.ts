@@ -15,6 +15,8 @@ import {
   GL_CONFIG_CHANGE_WORKFLOW_SPEC,
   GL_PERIOD_REOPEN_WORKFLOW_SPEC,
   GL_RULE_SET_WORKFLOW_SPEC,
+  FX_RATE_CORRECTION_WORKFLOW_SPEC,
+  FX_REVALUATION_WORKFLOW_SPEC,
 } from './workflow-specs.js';
 
 const SQL = readFileSync(
@@ -120,6 +122,35 @@ describe('migration 0541 against the seed', () => {
         key: 'gl_period_reopen',
         name: 'Period reopen',
         spec: GL_PERIOD_REOPEN_WORKFLOW_SPEC,
+      },
+    ]);
+    for (const { key, spec } of workflows) {
+      expect(WorkflowSpecSchema.parse(spec)).toStrictEqual(spec);
+      expect(WorkflowSpecSchema.parse(spec).documentType).toBe(key);
+    }
+  });
+});
+
+const SQL_0622 = readFileSync(
+  new URL('../../../packages/db/migrations/0622_fx_workflows.sql', import.meta.url),
+  'utf8',
+);
+
+describe('migration 0622 against the seed', () => {
+  it('seeds the same fx workflow specs, keys and names as the seed', () => {
+    const workflows = sqlWorkflows(SQL_0622);
+    expect(workflows).toEqual([
+      {
+        ord: 1,
+        key: 'fx_rate_correction',
+        name: 'Exchange rate correction',
+        spec: FX_RATE_CORRECTION_WORKFLOW_SPEC,
+      },
+      {
+        ord: 2,
+        key: 'fx_revaluation',
+        name: 'Currency revaluation',
+        spec: FX_REVALUATION_WORKFLOW_SPEC,
       },
     ]);
     for (const { key, spec } of workflows) {
