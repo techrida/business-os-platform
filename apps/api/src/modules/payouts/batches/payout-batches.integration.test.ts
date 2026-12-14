@@ -1,0 +1,683 @@
+// Integration tests of payment batches and bank files (P7 unit F14, tests I1 to I23) on a real Postgres
+// (Testcontainers, needs Docker).
+// Run: pnpm --filter @bos/api exec vitest run src/modules/payouts/batches/payout-batches.integration.test.ts
+import 'reflect-metadata';
+
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import {
+  DEFAULT_ROLE_PERMISSIONS,
+  type Permission,
+  type RecordPayoutBody,
+  type RoleKey,
+  type Scope,
+} from '@bos/contracts';
+import {
+  companyBankAccounts,
+  createCompanyBankAccount,
+  createCostCenter,
+  createDepartment,
+  createExpenseAccount,
+  createParty,
+  createStaffUser,
+  createTenantWithEntity,
+  documentVersions,
+  documents,
+  paymentRequests,
+  payoutBatches,
+  payouts,
+  vendorBills,
+} from '@bos/db';
+import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { ForbiddenException, HttpException } from '@nestjs/common';
+import type { Queue } from 'bullmq';
+import { and, eq, sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { AuditService } from '../../../platform/audit/audit.service';
+import type { AuthzService } from '../../../platform/authz/authz.service';
+import { can } from '../../../platform/authz/can';
+import { principal, type Principal } from '../../../platform/authz/principal';
+import type { CoreConfig } from '../../../platform/config/config';
+import type { Db, DbTransaction } from '../../../platform/db/db.module';
+import { systemActor, withTx, type TxScope } from '../../../platform/db/tx';
+import { DocumentsService } from '../../../platform/documents/documents.service';
+import { SignedLinks, type LinkStore } from '../../../platform/documents/signed-link';
+import { DiskStorageAdapter } from '../../../platform/documents/storage.adapter';
+import { EventsService } from '../../../platform/events/events.service';
+import { NotifyService } from '../../../platform/notify/notify.service';
+import { MoneyService } from '../../../platform/settings/money.service';
+import { NumberingService } from '../../../platform/settings/numbering.service';
+import { SettingsService } from '../../../platform/settings/settings.service';
+import { bindIdentity, bindPrincipal, runWithRequestStore } from '../../../platform/tenancy/request-context';
+import { ApprovalsService } from '../../approvals/requests.service';
+import { CompanyAccountsLookup } from '../../company-accounts/company-accounts.lookup';
+import { LedgerService } from '../../ledger/ledger.service';
+import { VendorBillsService } from '../../payables/bills/vendor-bills.service';
+import { PAYOUT_OWNER_TYPE, PayoutDocumentOwnerPolicy, drizzlePayoutHeadLoader, drizzlePayoutProofFrozen } from '../payout-owner.policy';
+import { PayoutReadService } from '../payout-read.service';
+import { PayoutsCaller } from '../payouts.caller';
+import { PayoutsService } from '../payouts.service';
+import { VendorPayeeHandler } from '../vendor-payee.handler';
+import {
+  PayoutBatchDocumentOwnerPolicy,
+  drizzlePayoutBatchHeadLoader,
+} from './payout-batch-owner.policy';
+import { PayoutBatchesService } from './payout-batches.service';
+
+vi.setConfig({ testTimeout: 120_000, hookTimeout: 180_000 });
+
+const SECRET = 'an-integration-test-secret-of-32-plus-chars';
+const now = new Date('2026-11-09T04:00:00Z');
+const PAID_ON = '2026-11-20';
+
+class MemoryStore implements LinkStore {
+  private readonly keys = new Set<string>();
+  claim(key: string): Promise<boolean> {
+    if (this.keys.has(key)) return Promise.resolve(false);
+    this.keys.add(key);
+    return Promise.resolve(true);
+  }
+}
+
+let testDb: TestDatabase;
+let ownerPool: Pool;
+let appPool: Pool;
+let db: Db;
+let storageRoot: string;
+let storage: DiskStorageAdapter;
+const ledger = new LedgerService();
+
+interface World {
+  scope: TxScope;
+  idpOrgId: string;
+  bank: string;
+  bank2: string;
+  bankUsd: string;
+  expense: string;
+  exempt: string;
+}
+
+let A: World;
+let F: World;
+let deptA = '';
+
+const U = {
+  acct: '',
+  acct2: '',
+  fin: '',
+  fin2: '',
+  founder: '',
+  proc: '',
+  mgmt: '',
+  req: '',
+  sales: '',
+};
+const FU = { founder: '', acct: '' };
+const roleMembers = new Map<string, Partial<Record<RoleKey, string[]>>>();
+
+const grantsOf = (role: RoleKey) =>
+  new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role])) as Map<Permission, Scope>;
+
+function principalFor(scope: TxScope, userId: string, role: RoleKey): Principal {
+  return {
+    userId,
+    zitadelUserId: `z-${userId}`,
+    ...scope,
+    orgKind: 'staff',
+    partyId: null,
+    idpOrgId: 'unused',
+    roles: [role],
+    departmentId: null,
+    status: 'active',
+    grants: grantsOf(role),
+  };
+}
+
+function inRequest<T>(scope: TxScope, userId: string, role: RoleKey, fn: () => Promise<T>): Promise<T> {
+  const p = principalFor(scope, userId, role);
+  return runWithRequestStore('it-payout-batches', () => {
+    bindIdentity({
+      tenantId: p.tenantId,
+      organizationId: p.organizationId,
+      orgKind: p.orgKind,
+      partyId: p.partyId,
+      idpOrgId: p.idpOrgId,
+      userId: p.zitadelUserId,
+      roles: p.roles,
+      departmentId: p.departmentId,
+      tokenExp: Math.floor(Date.now() / 1000) + 300,
+    });
+    bindPrincipal(p);
+    return fn();
+  });
+}
+
+const authz = {
+  assert(action: Permission, ref?: Parameters<typeof can>[2]): void {
+    const d = can(principal(), action, ref);
+    if (!d.allowed) {
+      throw new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason: d.reason });
+    }
+  },
+};
+
+const directory = {
+  userIdsWithRole: (scope: TxScope, role: RoleKey) =>
+    Promise.resolve(roleMembers.get(scope.tenantId)?.[role] ?? []),
+  resolve: vi.fn(),
+  emailOf: vi.fn(() => Promise.resolve(null)),
+};
+
+function makeServices() {
+  const audit = new AuditService(db);
+  const caller = new PayoutsCaller();
+  const notify = new NotifyService(db, {} as CoreConfig, directory, {
+    add: () => Promise.resolve(),
+  } as never);
+  const documentsService = new DocumentsService(
+    db,
+    storage,
+    new SignedLinks(SECRET, new MemoryStore(), () => Date.now()),
+    { add: () => Promise.resolve() } as unknown as Queue,
+    authz,
+    audit,
+  );
+  documentsService.registerOwner(
+    new PayoutDocumentOwnerPolicy(drizzlePayoutHeadLoader(db), drizzlePayoutProofFrozen(db)),
+  );
+  documentsService.registerOwner(
+    new PayoutBatchDocumentOwnerPolicy(drizzlePayoutBatchHeadLoader(db)),
+  );
+  const numbering = new NumberingService();
+  const payoutRead = new PayoutReadService(db);
+  const payoutsService = new PayoutsService(
+    db,
+    audit,
+    authz as unknown as AuthzService,
+    caller,
+    documentsService,
+    new EventsService(),
+    ledger,
+    new MoneyService(db, { get: () => Promise.resolve(7) } as unknown as SettingsService),
+    notify,
+    numbering,
+    payoutRead,
+  );
+  payoutsService.registerPayeeHandler(new VendorPayeeHandler(ledger));
+  const batchesService = new PayoutBatchesService(
+    db,
+    audit,
+    caller,
+    new CompanyAccountsLookup(),
+    documentsService,
+    ledger,
+    notify,
+    numbering,
+    payoutsService,
+    payoutRead,
+    undefined,
+    () => now,
+  );
+  return { batchesService, payoutsService, documentsService };
+}
+
+function asUser<T>(
+  userId: string,
+  role: RoleKey,
+  fn: (
+    batches: PayoutBatchesService,
+    payoutsSvc: PayoutsService,
+    docs: DocumentsService,
+  ) => Promise<T>,
+  w: World = A,
+): Promise<T> {
+  const { batchesService, payoutsService, documentsService } = makeServices();
+  return inRequest(w.scope, userId, role, () => fn(batchesService, payoutsService, documentsService));
+}
+
+function billsAs(userId: string, role: RoleKey, w: World = A): VendorBillsService {
+  const p = principalFor(w.scope, userId, role);
+  const caller = {
+    current: () => ({
+      scope: w.scope,
+      actor: { kind: 'user' as const, id: userId, correlationId: 'test-corr' },
+      principal: p,
+    }),
+  };
+  const audit = new AuditService(db);
+  const notify = {
+    notifyUser: vi.fn(() => Promise.resolve(undefined)),
+    notifyRole: vi.fn(() => Promise.resolve(undefined)),
+  };
+  const approvals = new ApprovalsService(db, audit, notify, directory, caller, () => now);
+  return new VendorBillsService(
+    db,
+    approvals,
+    audit,
+    new SettingsService(db),
+    caller,
+    () => now,
+    ledger,
+  );
+}
+
+const exec = (scope: TxScope, q: ReturnType<typeof sql>) =>
+  withTx(db, scope, systemActor('test'), async (tx) => await tx.execute(q));
+const read = <T>(fn: (tx: DbTransaction) => Promise<T>, scope: TxScope = A.scope) =>
+  withTx(db, scope, systemActor('test'), async (tx) => await fn(tx));
+
+async function newWorld(): Promise<World> {
+  const tenant = await createTenantWithEntity(appPool);
+  const scope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
+  const bank = (
+    await createCompanyBankAccount(appPool, { ...scope, name: 'Operating', last4: 'OPA1' })
+  ).id;
+  const bank2 = (
+    await createCompanyBankAccount(appPool, { ...scope, name: 'Reserve', last4: 'OPA2' })
+  ).id;
+  const bankUsd = (
+    await createCompanyBankAccount(appPool, {
+      ...scope,
+      name: 'USD Account',
+      last4: 'USD1',
+      currency: 'USD',
+    })
+  ).id;
+  const expense = (await createExpenseAccount(appPool, scope)).id;
+  const { rows } = await exec(
+    scope,
+    sql`INSERT INTO app.tax_codes (tenant_id, code, name, kind, rate_bp, creditable, effective_from)
+        VALUES (${scope.tenantId}, 'EXEMPT', 'Exempt', 'exempt', 0, false, '2020-01-01') RETURNING id`,
+  );
+  const exempt = (rows[0] as { id: string }).id;
+  return { scope, idpOrgId: tenant.idpOrgId, bank, bank2, bankUsd, expense, exempt };
+}
+
+const staffIn = async (w: World, roleKey: RoleKey) =>
+  (await createStaffUser(appPool, { ...w.scope, idpOrgId: w.idpOrgId, roleKeys: [roleKey] }))
+    .userId;
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
+  appPool = new Pool({ connectionString: testDb.appUrl, max: 10 });
+  appPool.on('error', () => undefined);
+  db = drizzle({ client: appPool });
+  storageRoot = await mkdtemp(join(tmpdir(), 'bos-payout-batches-'));
+  storage = new DiskStorageAdapter(storageRoot);
+
+  A = await newWorld();
+  U.acct = await staffIn(A, 'accountant');
+  U.acct2 = await staffIn(A, 'accountant');
+  U.fin = await staffIn(A, 'finance');
+  U.fin2 = await staffIn(A, 'finance');
+  U.founder = await staffIn(A, 'founder');
+  U.proc = await staffIn(A, 'procurement');
+  U.mgmt = await staffIn(A, 'management');
+  U.req = await staffIn(A, 'operations_officer');
+  U.sales = await staffIn(A, 'sales');
+  deptA = (await createDepartment(appPool, A.scope)).departmentId;
+  roleMembers.set(A.scope.tenantId, {
+    finance: [U.fin, U.fin2],
+    accountant: [U.acct, U.acct2],
+    founder: [U.founder],
+  });
+
+  F = await newWorld();
+  FU.founder = await staffIn(F, 'founder');
+  FU.acct = await staffIn(F, 'accountant');
+  roleMembers.set(F.scope.tenantId, { founder: [FU.founder], accountant: [FU.acct] });
+});
+
+afterAll(async () => {
+  await appPool?.end();
+  await ownerPool?.end();
+  await testDb?.drop();
+  if (storageRoot) await rm(storageRoot, { recursive: true, force: true });
+});
+
+async function httpErrorOf(promise: Promise<unknown>): Promise<HttpException> {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof HttpException) return error;
+    throw error;
+  }
+  throw new Error('expected the call to fail');
+}
+const bodyOf = (e: HttpException) =>
+  e.getResponse() as { code?: string; reason?: string; message?: string; details?: Record<string, unknown> };
+
+let panSeq = 0;
+interface Vendor {
+  vendorId: string;
+  vendorBankId: string;
+}
+
+async function vendor(w: World = A, last4: string | null = '4321'): Promise<Vendor> {
+  const { partyId } = await createParty(appPool, {
+    tenantId: w.scope.tenantId,
+    kind: 'vendor',
+    organizationId: w.scope.organizationId,
+  });
+  const maker = w === A ? U.proc : FU.acct;
+  const checker = w === A ? U.mgmt : FU.founder;
+  await exec(
+    w.scope,
+    sql`INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by, approved_by)
+        VALUES (${partyId}, ${w.scope.tenantId}, ${`Vendor ${partyId.slice(0, 6)}`},
+                ${String(600_000_000 + (panSeq += 1))}, 'approved', ${maker}, ${checker})`,
+  );
+  await exec(
+    w.scope,
+    sql`INSERT INTO app.vendor_accounts (tenant_id, organization_id, vendor_id, active)
+        VALUES (${w.scope.tenantId}, ${w.scope.organizationId}, ${partyId}, true)`,
+  );
+  const vendorBankId = randomUUID();
+  await exec(
+    w.scope,
+    sql`INSERT INTO app.vendor_bank_accounts (id, tenant_id, vendor_id, bank_name, account_name,
+          account_number_enc, account_fingerprint, last4, status, proposed_by, proposed_via)
+        VALUES (${vendorBankId}, ${w.scope.tenantId}, ${partyId}, 'Nabil Bank', 'Vendor Pvt Ltd',
+                decode('00', 'hex'), ${`fp-${randomUUID()}`}, ${last4 ?? '0000'}, 'proposed', ${maker}, 'staff')`,
+  );
+  return { vendorId: partyId, vendorBankId };
+}
+
+interface Bill {
+  billId: string;
+  openItemId: string;
+  number: string;
+}
+
+async function approvedBill(
+  v: Vendor,
+  w: World = A,
+  amount = '1000.00',
+  currency: 'NPR' | 'USD' = 'NPR',
+): Promise<Bill> {
+  const enterer = w === A ? U.acct : FU.acct;
+  const { rows } = await exec(
+    w.scope,
+    sql`INSERT INTO app.documents (tenant_id, organization_id, owner_type, owner_id)
+        VALUES (${w.scope.tenantId}, ${w.scope.organizationId}, 'vendor_bill_intake', ${v.vendorId})
+        RETURNING id`,
+  );
+  const bill = await billsAs(enterer, 'accountant', w).create(
+    {
+      vendorPartyId: v.vendorId,
+      kind: 'bill',
+      vendorInvoiceNo: `INV-${randomUUID().slice(0, 8)}`,
+      invoiceDate: '2026-11-09',
+      currency: 'NPR',
+      documentId: (rows[0] as { id: string }).id,
+      lines: [{ accountId: w.expense, quantity: '1', unitPrice: amount, taxCodeId: w.exempt }],
+    },
+    randomUUID(),
+  );
+  const number = `BILL-${randomUUID().slice(0, 8)}`;
+  await exec(
+    w.scope,
+    sql`UPDATE app.vendor_bills SET status = 'approved', number = ${number}, currency = ${currency} WHERE id = ${bill.id}`,
+  );
+  const { item } = await withTx(
+    db,
+    w.scope,
+    systemActor('test'),
+    async (tx) =>
+      await ledger.openItem(tx, w.scope, systemActor('test'), {
+        side: 'payable',
+        direction: 'credit',
+        partyId: v.vendorId,
+        sourceType: 'vendor_bill',
+        sourceId: bill.id,
+        currency,
+        amount,
+        amountNpr: amount,
+        fxRate: '1',
+        accountingDate: '2026-11-09',
+        documentDate: '2026-11-09',
+      }),
+  );
+  return { billId: bill.id, openItemId: item.id, number };
+}
+
+interface Request {
+  requestId: string;
+  lineIds: string[];
+}
+
+async function requestFor(
+  v: Vendor,
+  allocations: { openItemId: string; amount: string }[],
+  options: { w?: World; currency?: 'NPR' | 'USD'; bank?: string; bankLast4?: string | null } = {},
+): Promise<Request> {
+  const w = options.w ?? A;
+  const requester = w === A ? U.fin2 : FU.founder;
+  const requestId = randomUUID();
+  const total = allocations
+    .reduce((sum, a) => sum + Math.round(Number(a.amount) * 100), 0)
+    .toString();
+  const seq = (panSeq += 1);
+  await exec(
+    w.scope,
+    sql`INSERT INTO app.payment_requests (id, tenant_id, organization_id, vendor_id, payment_type, currency,
+          total_amount, from_bank_account_id, vendor_bank_account_id, bank_last4, status, requested_by,
+          number, number_seq, fiscal_year)
+        VALUES (${requestId}, ${w.scope.tenantId}, ${w.scope.organizationId}, ${v.vendorId},
+                'settlement', ${options.currency ?? 'NPR'}, ${total}::numeric / 100,
+                ${options.bank ?? w.bank}, ${v.vendorBankId}, ${options.bankLast4 === undefined ? '4321' : options.bankLast4},
+                'approved', ${requester}, ${`PAY-${seq}`}, ${seq}, '2083/84')`,
+  );
+  const lineIds: string[] = [];
+  for (const [index, a] of allocations.entries()) {
+    const { rows } = await exec(
+      w.scope,
+      sql`INSERT INTO app.payment_request_lines (tenant_id, organization_id, payment_request_id, line_no,
+            open_item_id, amount)
+          VALUES (${w.scope.tenantId}, ${w.scope.organizationId}, ${requestId}, ${index + 1},
+                  ${a.openItemId}, ${a.amount}) RETURNING id`,
+    );
+    lineIds.push((rows[0] as { id: string }).id);
+  }
+  return { requestId, lineIds };
+}
+
+async function payable(
+  w: World = A,
+  options: { currency?: 'NPR' | 'USD'; bank?: string; bankLast4?: string | null; amount?: string } = {},
+) {
+  const amount = options.amount ?? '1000.00';
+  const v = await vendor(w, options.bankLast4 ?? '4321');
+  const bill = await approvedBill(v, w, amount, options.currency ?? 'NPR');
+  const req = await requestFor(v, [{ openItemId: bill.openItemId, amount }], {
+    w,
+    currency: options.currency,
+    bank: options.bank,
+    bankLast4: options.bankLast4,
+  });
+  return { v, bill, req };
+}
+
+async function proof(
+  requestId: string,
+  status: 'clean' | 'quarantined' = 'clean',
+  w: World = A,
+): Promise<string> {
+  const { rows } = await exec(
+    w.scope,
+    sql`INSERT INTO app.documents (tenant_id, organization_id, owner_type, owner_id)
+        VALUES (${w.scope.tenantId}, ${w.scope.organizationId}, 'payout', ${requestId}) RETURNING id`,
+  );
+  const documentId = (rows[0] as { id: string }).id;
+  await exec(
+    w.scope,
+    sql`INSERT INTO app.document_versions (tenant_id, organization_id, document_id, version, filename,
+          declared_mime, size_bytes, storage_key, status)
+        VALUES (${w.scope.tenantId}, ${w.scope.organizationId}, ${documentId}, 1, 'slip.pdf',
+                'application/pdf', 1024, ${`${w.scope.tenantId}/${randomUUID()}`}, ${status})`,
+  );
+  return documentId;
+}
+
+const recordBody = (
+  req: Request,
+  amount: string,
+  over: Partial<RecordPayoutBody> = {},
+): RecordPayoutBody => ({
+  paymentRequestId: req.requestId,
+  method: 'bank_transfer',
+  paidOn: PAID_ON,
+  lines: [{ sourceKind: 'payment_request_line', paymentRequestLineId: req.lineIds[0], amount }],
+  ...over,
+});
+
+async function recordPayout(
+  userId: string,
+  role: RoleKey,
+  req: Request,
+  amount: string,
+  over: Partial<RecordPayoutBody> = {},
+  w: World = A,
+  proofStatus: 'clean' | 'quarantined' | null = 'clean',
+) {
+  const proofId = proofStatus === null ? null : await proof(req.requestId, proofStatus, w);
+  return asUser(
+    userId,
+    role,
+    (_b, payoutsSvc) =>
+      payoutsSvc.record(
+        recordBody(req, amount, {
+          ...(proofId !== null ? { proofDocumentIds: [proofId] } : {}),
+          ...over,
+        }),
+        randomUUID(),
+      ),
+    w,
+  );
+}
+
+async function auditActions(entityId: string): Promise<{ action: string; meta: unknown }[]> {
+  const { rows } = await ownerPool.query<{ action: string; meta: unknown }>(
+    'SELECT action, meta FROM audit.audit_events WHERE entity_id = $1 ORDER BY seq',
+    [entityId],
+  );
+  return rows;
+}
+
+const payoutRow = async (id: string, w: World = A) =>
+  (await read((tx) => tx.select().from(payouts).where(eq(payouts.id, id)), w.scope))[0]!;
+
+describe('payment batches: create (I1-I4)', () => {
+  it('I1 an accountant creates a batch of two recorded bank transfers', async () => {
+    const { req } = await payable();
+    const p1 = await recordPayout(U.acct, 'accountant', req, '400.00');
+    const p2 = await recordPayout(U.acct, 'accountant', req, '600.00');
+
+    const batch = await asUser(U.acct, 'accountant', (batches) =>
+      batches.create({ fromBankAccountId: A.bank, payoutIds: [p1.id, p2.id] }, randomUUID()),
+    );
+
+    expect(batch.number).toMatch(/^PB-/);
+    expect(batch.status).toBe('draft');
+    expect(batch.totalAmount).toBe('1000.00');
+    expect(batch.payoutCount).toBe(2);
+    expect(batch.containsSalary).toBe(false);
+    expect((await payoutRow(p1.id)).batchId).toBe(batch.id);
+    expect((await payoutRow(p1.id)).version).toBe(p1.version + 1);
+    expect((await payoutRow(p2.id)).batchId).toBe(batch.id);
+    expect((await payoutRow(p2.id)).version).toBe(p2.version + 1);
+    expect((await auditActions(batch.id)).map((a) => a.action)).toContain(
+      'payables.payout_batch.created',
+    );
+  });
+
+  it('I2 payouts that cannot go into a batch are named', async () => {
+    const { req: r1 } = await payable();
+    const { req: r2 } = await payable(A, { bank: A.bank2 });
+    const confirmedP = await recordPayout(U.acct, 'accountant', r1, '200.00');
+    await asUser(U.fin, 'finance', (_b, p) =>
+      p.confirmCommand(confirmedP.id, { expectedVersion: confirmedP.version }, randomUUID()),
+    );
+    const cashP = await recordPayout(U.acct, 'accountant', r1, '200.00', { method: 'cash' });
+    const otherBankP = await recordPayout(U.acct, 'accountant', r2, '200.00', {
+      fromBankAccountId: A.bank2,
+    });
+    const inBatchP = await recordPayout(U.acct, 'accountant', r1, '200.00');
+    await asUser(U.acct, 'accountant', (batches) =>
+      batches.create({ fromBankAccountId: A.bank, payoutIds: [inBatchP.id] }, randomUUID()),
+    );
+    const goodP = await recordPayout(U.acct, 'accountant', r1, '200.00');
+
+    const err = await httpErrorOf(
+      asUser(U.acct, 'accountant', (batches) =>
+        batches.create(
+          {
+            fromBankAccountId: A.bank,
+            payoutIds: [confirmedP.id, cashP.id, otherBankP.id, inBatchP.id, goodP.id, goodP.id],
+          },
+          randomUUID(),
+        ),
+      ),
+    );
+    expect(err.getStatus()).toBe(409);
+    expect(bodyOf(err).code).toBe('BATCH_PAYOUT_NOT_ELIGIBLE');
+    expect(bodyOf(err).details?.payoutIds).toBe(
+      [confirmedP.id, cashP.id, otherBankP.id, inBatchP.id, goodP.id].join(','),
+    );
+    expect((await payoutRow(goodP.id)).batchId).toBeNull();
+  });
+
+  it('I3 payouts in two currencies are refused', async () => {
+    const { req: nprReq } = await payable();
+    const { req: usdReq } = await payable(A, { currency: 'USD', bank: A.bankUsd });
+    const pNpr = await recordPayout(U.acct, 'accountant', nprReq, '400.00');
+    const pUsd = await recordPayout(U.acct, 'accountant', usdReq, '100.00', {
+      fromBankAccountId: A.bankUsd,
+      fxRate: '135',
+      fxSource: 'NRB',
+      fxDate: '2026-11-20',
+    });
+
+    const err = await httpErrorOf(
+      asUser(U.acct, 'accountant', (batches) =>
+        batches.create({ fromBankAccountId: A.bank, payoutIds: [pNpr.id, pUsd.id] }, randomUUID()),
+      ),
+    );
+    expect(err.getStatus()).toBe(409);
+    expect(bodyOf(err).code).toBe('BATCH_MIXED_CURRENCY');
+  });
+
+  it('I4 a retired account is refused', async () => {
+    const w = await newWorld();
+    const acct = await staffIn(w, 'accountant');
+    const fin = await staffIn(w, 'finance');
+    roleMembers.set(w.scope.tenantId, { accountant: [acct], finance: [fin] });
+    // Ensure a vendor maker/checker exist in w
+    FU.acct = acct;
+    FU.founder = fin;
+    const { req } = await payable(w);
+    const p1 = await recordPayout(acct, 'accountant', req, '400.00', {}, w);
+    await exec(
+      w.scope,
+      sql`UPDATE app.company_bank_accounts SET status = 'retired', retired_at = now() WHERE id = ${w.bank}`,
+    );
+
+    const err = await httpErrorOf(
+      asUser(
+        acct,
+        'accountant',
+        (batches) => batches.create({ fromBankAccountId: w.bank, payoutIds: [p1.id] }, randomUUID()),
+        w,
+      ),
+    );
+    expect(err.getStatus()).toBe(422);
+    expect(bodyOf(err).code).toBe('BANK_ACCOUNT_INVALID');
+  });
+});
