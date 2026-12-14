@@ -284,5 +284,22 @@ describe('LeaveTeamCalendarService (H13)', () => {
     expect(entries.some((entry) => entry.label === 'Sick leave')).toBe(true);
   });
 
+  it('W4 a caller with no employee row or no reports gets no rows', async () => {
+    world.current.grants = new Map([['leave.read', 'own']]);
+    world.current.userId = e3.userId;
+    expect((await service.month({ month: MONTH })).rows).toEqual([]);
+
+    const noEmployee = (await createStaffUser(world.seedPool, {
+      ...world.scopeA1,
+      idpOrgId: world.idpOrgId,
+    })).userId;
+    world.current.userId = noEmployee;
+    expect((await service.month({ month: MONTH })).rows).toEqual([]);
+
+    world.current.userId = e2.userId;
+    world.current.grants = new Map([['leave.read', 'all']]);
+    expect((await service.month({ month: MONTH })).rows).toEqual([]);
+  });
+
 
 });
