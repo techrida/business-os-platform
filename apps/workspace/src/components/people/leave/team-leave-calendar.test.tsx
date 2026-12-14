@@ -43,6 +43,8 @@ const data: LeaveTeamCalendarDto = {
           conflicts: [
             {
               kind: 'work_item_due',
+              projectId: id('31'),
+              projectName: 'Pump house',
               date: dayTwo,
               detail: `Commission pump is due on ${dayTwo}`,
             },
