@@ -784,15 +784,30 @@ export class VendorBillsService {
       lineAmounts(l.quantity, l.unitPrice, rates.get(l.taxCodeId) ?? 0),
     );
     const totals = billTotals(amounts);
+    const credited = isCredit
+      ? await this.creditNotes.creditedBill(
+          tx,
+          scope,
+          {
+            vendorId: body.vendorPartyId,
+            currency: body.currency,
+            creditsBillId: body.creditsBillId!,
+            gross: parseDecimal(totals.net).plus(totals.vat),
+          },
+          'share',
+        )
+      : null;
     // Last check before the first write: 422 EXPENSE_ACCOUNT_INVALID unless every line books to an active expense
     // account of this entity. A refused bill writes no row, line or audit (bill numbers are issued at submit).
     await this.accounts.assertExpenseAccountsUsable(tx, scope, [
       ...new Set(body.lines.map((l) => l.accountId)),
     ]);
     const fx =
-      body.currency === 'NPR'
-        ? { fxRate: '1', fxSource: null, fxDate: null }
-        : { fxRate: body.fxRate!, fxSource: body.fxSource!, fxDate: body.fxDate! };
+      credited !== null
+        ? { fxRate: credited.fxRate, fxSource: credited.fxSource, fxDate: credited.fxDate }
+        : body.currency === 'NPR'
+          ? { fxRate: '1', fxSource: null, fxDate: null }
+          : { fxRate: body.fxRate!, fxSource: body.fxSource!, fxDate: body.fxDate! };
     const [bill] = await tx
       .insert(vendorBills)
       .values({
