@@ -1319,6 +1319,13 @@
       "breakpoints": true
     },
     {
+      "idx": 580,
+      "version": "7",
+      "when": 1783000001580,
+      "tag": "0580_journal_read_indexes",
+      "breakpoints": true
+    },
+    {
       "idx": 700,
       "version": "7",
       "when": 1783000001700,
