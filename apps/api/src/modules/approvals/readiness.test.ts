@@ -122,4 +122,17 @@ describe('readinessOf', () => {
       { documentType: 'test_doc', stepId: 'fdr2', reason: READINESS_REASONS.noApprover },
     ]);
   });
+
+  it('department-head and named-person steps fall back, and nobody holds the fallback', () => {
+    const workflow = spec([
+      { id: 'head', kind: 'department_head', fallbackRoles: ['management'], reason: 'r' },
+      { id: 'named', kind: 'fact_user', fact: 'ownerUserId', fallbackRoles: ['management'], reason: 'r' },
+    ]);
+
+    expect(readinessOf(workflow, dir({ finance: [A, B] }))).toEqual([
+      { documentType: 'test_doc', stepId: 'head', reason: READINESS_REASONS.noFallback },
+      { documentType: 'test_doc', stepId: 'named', reason: READINESS_REASONS.noFallback },
+    ]);
+    expect(readinessOf(workflow, dir({ finance: [A, B], management: [A, B] }))).toEqual([]);
+  });
 });
