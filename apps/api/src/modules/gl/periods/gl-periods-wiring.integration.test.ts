@@ -26,11 +26,14 @@ import { AuditService } from '../../../platform/audit/audit.service';
 import type { Principal } from '../../../platform/authz/principal';
 import { RoleCache } from '../../../platform/authz/role-cache';
 import { DB, type Db } from '../../../platform/db/db.module';
+import { TenantRunner } from '../../../platform/db/tenant-run';
 import type { TxScope } from '../../../platform/db/tx';
 import { EventsService } from '../../../platform/events/events.service';
+import { NotifyService } from '../../../platform/notify/notify.service';
 import { ApprovalsAdminService } from '../../approvals/admin.service';
 import { ApprovalsModule } from '../../approvals/approvals.module';
 import { ApprovalsService } from '../../approvals/requests.service';
+import { GlPosterService } from '../engine/gl-poster.service';
 import { CloseCheckRegistry } from './close-check.registry';
 import { GlPeriodsCaller } from './gl-periods.caller';
 import { GlPeriodsController } from './gl-periods.controller';
@@ -110,8 +113,9 @@ beforeAll(async () => {
       { provide: DB, useValue: db },
       { provide: EventsService, useValue: events },
       { provide: RoleCache, useValue: roleCache },
+      { provide: TenantRunner, useValue: new TenantRunner(db) },
     ],
-    exports: [DB, EventsService, RoleCache],
+    exports: [DB, EventsService, RoleCache, TenantRunner],
   })
   class TestGlobalsModule {}
 
@@ -136,6 +140,10 @@ beforeAll(async () => {
     .useModule(TestApprovalsModule)
     .overrideProvider(GlPeriodsCaller)
     .useValue(caller)
+    .overrideProvider(GlPosterService)
+    .useValue({ unpostedCount: vi.fn(() => Promise.resolve(0)) })
+    .overrideProvider(NotifyService)
+    .useValue({ notifyUser: vi.fn(), notifyRole: vi.fn() })
     .compile();
   await moduleRef.init();
 
