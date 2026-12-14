@@ -3836,4 +3836,19 @@ describe('X-C36 readiness: who can approve today', () => {
 
     await expect(readinessAdmin.readiness()).resolves.toEqual({ blocked: expected });
   });
+
+  it('a delegation from the Finance member covers the Finance step', async () => {
+    await readinessAdmin.createDelegation({
+      fromUserId: financeUserId,
+      toUserId: founderUserId,
+      startsAt: new Date(clock().getTime() - 86_400_000),
+      endsAt: new Date(clock().getTime() + 7 * 86_400_000),
+      documentType: null,
+      reason: 'Covering leave',
+    });
+
+    await expect(readinessAdmin.readiness()).resolves.toEqual({
+      blocked: expected.filter((item) => item.stepId !== 'fin'),
+    });
+  });
 });
