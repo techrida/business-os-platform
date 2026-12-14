@@ -591,6 +591,10 @@ describe('recordMilestoneCustomerSignoff', () => {
     );
     expect(res.status, res.text).toBe(201);
     const milestoneId = (res.body as { id: string }).id;
+    await exec(
+      a.scope,
+      sql`UPDATE app.project_milestones SET status = 'delivered' WHERE id = ${milestoneId}::uuid`,
+    );
     const before = await milestoneRow(milestoneId);
     const documentId = (
       await seedPmDocument(db, a.scope, {
