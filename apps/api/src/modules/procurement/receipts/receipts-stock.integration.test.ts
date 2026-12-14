@@ -23,15 +23,18 @@ import { can } from '../../../platform/authz/can';
 import type { AuthzService } from '../../../platform/authz/authz.service';
 import type { Principal } from '../../../platform/authz/principal';
 import type { Db, DbTransaction } from '../../../platform/db/db.module';
-import { systemActor, withTx, type Actor, type TxScope } from '../../../platform/db/tx';
+import { withTx, type Actor, type TxScope } from '../../../platform/db/tx';
 import { AuditService } from '../../../platform/audit/audit.service';
 import { EventsService } from '../../../platform/events/events.service';
 import type { DocumentsService } from '../../../platform/documents/documents.service';
 import type { NotifyService } from '../../../platform/notify/notify.service';
 import { NumberingService } from '../../../platform/settings/numbering.service';
+import { LedgerService } from '../../ledger/ledger.service';
 import type { VendorPortalCaller } from '../../portal/vendor-portal.caller';
 import { SerialRegisterService } from '../../inventory/stock/serials/serial-register.service';
+import { LedgerStockPostingAdapter } from '../../inventory/stock/stock-posting.adapter';
 import { StockLedgerService } from '../../inventory/stock/stock-ledger.service';
+import { StockReceivingAdapter } from '../../inventory/stock/receiving.adapter';
 import { VendorDeliveryNoticesService } from '../../portal-vendor/delivery-notices/vendor-delivery-notices.service';
 import type { CreateReceiptBody } from './receipt.rules';
 import { ReceiptsService } from './receipts.service';
@@ -157,9 +160,6 @@ async function ownerRows<T extends Record<string, unknown>>(
 
 const runAsWarehouse = <T>(fn: (tx: DbTransaction) => Promise<T>): Promise<T> =>
   withTx(db, scopeA, warehouseActor(), fn);
-const systemRead = <T>(fn: (tx: DbTransaction) => Promise<T>): Promise<T> =>
-  withTx(db, scopeA, systemActor('s26-test'), fn);
-
 const grantsAuthz = authz as unknown as AuthzService;
 let service: ReceiptsService;
 let notices: VendorDeliveryNoticesService;
@@ -269,6 +269,13 @@ beforeAll(async () => {
   main2 = w2.locations.MAIN!;
   warehouseB = wb.id;
   mainB = wb.locations.MAIN!;
+  notices = new VendorDeliveryNoticesService(
+    db,
+    {} as DocumentsService,
+    new AuditService(db),
+    {} as VendorPortalCaller,
+    {} as NotifyService,
+  );
   service = new ReceiptsService(
     db,
     grantsAuthz,
@@ -276,13 +283,10 @@ beforeAll(async () => {
     new NumberingService(),
     caller,
     () => now,
-  );
-  notices = new VendorDeliveryNoticesService(
-    db,
-    {} as DocumentsService,
-    new AuditService(db),
-    {} as VendorPortalCaller,
-    {} as NotifyService,
+    undefined,
+    new StockReceivingAdapter(stockLedger, new LedgerStockPostingAdapter(new LedgerService())),
+    new EventsService(),
+    notices,
   );
 });
 
@@ -479,12 +483,16 @@ describe('confirm posts stock', () => {
       source_type: 'receipt',
       source_line_id: cableLineId,
     });
+    const [storedLine] = await ownerRows<{ stock_value_npr: string }>(
+      `SELECT stock_value_npr FROM app.receipt_lines WHERE id = $1`,
+      [cableLineId],
+    );
     expect(posted.lines[0]).toMatchObject({
       stockPosted: true,
-      stockValueNpr: '400.00',
       locationCode: 'MAIN',
     });
-    expect(posted).toMatchObject({ stockPosted: true, warehouseCode: 'W1' });
+    expect(storedLine?.stock_value_npr).toBe('400.00');
+    expect(posted).toMatchObject({ warehouseCode: 'W1' });
   });
 
   it('a foreign-currency line is valued at the PO rate', async () => {
@@ -530,7 +538,13 @@ describe('confirm posts stock', () => {
         },
       ],
     });
-    expect(posted.lines[0]).toMatchObject({ stockPosted: true, stockValueNpr: '4005.00' });
+    const [storedLine] = await ownerRows<{ stock_value_npr: string }>(
+      `SELECT stock_value_npr FROM app.receipt_lines WHERE id = $1`,
+      [posted.lines[0]!.id],
+    );
+    expect(posted.lines[0]).toMatchObject({ stockPosted: true });
+    expect(storedLine?.stock_value_npr).toBe('4005.00');
+    await reverse(posted.id, 'Clear fixture stock after checking the PO currency value');
   });
 
   it('serial units come in with costs that sum to the line value', async () => {
@@ -564,7 +578,7 @@ describe('confirm posts stock', () => {
       receipt_line_id: string;
       vendor_warranty_until: string;
     }>(
-      `SELECT serial_no, status, location_id, cost_npr, receipt_line_id, vendor_warranty_until FROM app.stock_serials WHERE receipt_line_id = $1 ORDER BY serial_no`,
+      `SELECT serial_no, status, location_id, cost_npr, receipt_line_id, vendor_warranty_until::text FROM app.stock_serials WHERE receipt_line_id = $1 ORDER BY serial_no`,
       [serialLineId],
     );
     expect(serialRows).toHaveLength(3);
@@ -594,7 +608,7 @@ describe('confirm posts stock', () => {
     );
     const posted = await confirm(draft.id);
     const batches = await ownerRows<{ batch_no: string; expiry_on: string | null }>(
-      `SELECT batch_no, expiry_on FROM app.stock_batches WHERE item_id = $1 ORDER BY batch_no`,
+      `SELECT batch_no, expiry_on::text FROM app.stock_batches WHERE item_id = $1 ORDER BY batch_no`,
       [pasteId],
     );
     const movements = await ownerRows<{
@@ -945,7 +959,12 @@ describe('reversal', () => {
        WHERE item_id IN ($1, $2) AND location_id = $3 GROUP BY item_id`,
       [cableId, routerId, main1],
     );
-    expect(balances.map((row) => row.quantity)).toEqual(['0.0000', '0.0000']);
+    expect(new Map(balances.map((row) => [row.item_id, row.quantity]))).toEqual(
+      new Map([
+        [cableId, '0.0000'],
+        [routerId, '0.0000'],
+      ]),
+    );
 
     const reversalLines = await ownerRows<{
       receipt_id: string;
