@@ -55,7 +55,7 @@ import {
   withholdingCodes,
 } from '@bos/db';
 import { fiscalYearOf, formatBs, kathmanduDate } from '@bos/locale';
-import { parseDecimal, toNpr, type MatchTolerance } from '@bos/money-rules';
+import { Dec, parseDecimal, toNpr, type MatchTolerance } from '@bos/money-rules';
 import {
   ConflictException,
   ForbiddenException,
@@ -86,6 +86,7 @@ import { NumberingService } from '../../../platform/settings/numbering.service';
 import { SettingsService } from '../../../platform/settings/settings.service';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { CompanyAccountsLookup } from '../../company-accounts/company-accounts.lookup';
+import { billComponentAmounts, type BillLineInput } from '../../gl/loaders/bill-npr';
 import { LedgerService } from '../../ledger/ledger.service';
 import { kathmanduDay } from '../../invoices/invoice-support';
 import { CLAIMING_REQUEST_STATUSES } from '../payment-requests/payment-request.rules';
@@ -1476,6 +1477,10 @@ export class VendorBillsService {
             vendorId: vendorBills.vendorId,
             vendorInvoiceNo: vendorBills.vendorInvoiceNo,
             invoiceDate: vendorBills.invoiceDate,
+            currency: vendorBills.currency,
+            fxRate: vendorBills.fxRate,
+            payableTotalNpr: vendorBills.payableTotalNpr,
+            tdsTotal: vendorBills.tdsTotal,
             vendorName: vendors.legalName,
             vendorPan: vendors.pan,
           })
@@ -1504,8 +1509,16 @@ export class VendorBillsService {
             : await tx
                 .select({
                   billId: vendorBillLines.vendorBillId,
+                  lineId: vendorBillLines.id,
+                  accountId: vendorBillLines.accountId,
+                  projectId: vendorBillLines.projectId,
+                  costCenterId: vendorBillLines.costCenterId,
+                  taxCodeId: vendorBillLines.taxCodeId,
+                  withholdingCodeId: vendorBillLines.withholdingCodeId,
                   net: vendorBillLines.netAmount,
                   vat: vendorBillLines.vatAmount,
+                  tds: vendorBillLines.tdsAmount,
+                  creditable: taxCodes.creditable,
                 })
                 .from(vendorBillLines)
                 .innerJoin(
@@ -1518,27 +1531,39 @@ export class VendorBillsService {
                 .where(
                   scoped(scope).where(
                     vendorBillLines,
-                    and(
-                      inArray(
-                        vendorBillLines.vendorBillId,
-                        bills.map((b) => b.id),
-                      ),
-                      eq(taxCodes.creditable, true),
+                    inArray(
+                      vendorBillLines.vendorBillId,
+                      bills.map((b) => b.id),
                     ),
                   ),
-                );
-        const byBill = new Map<string, { net: Decimal; vat: Decimal }>();
+                )
+                .orderBy(asc(vendorBillLines.lineNo));
+        const byBill = new Map<string, BillLineInput[]>();
         for (const l of lines) {
-          const acc = byBill.get(l.billId) ?? { net: new Decimal(0), vat: new Decimal(0) };
-          byBill.set(l.billId, { net: acc.net.plus(l.net), vat: acc.vat.plus(l.vat) });
+          const list = byBill.get(l.billId) ?? [];
+          list.push(l);
+          byBill.set(l.billId, list);
         }
-        let totalNet = new Decimal(0);
-        let totalVat = new Decimal(0);
+        let totalNet = new Dec(0);
+        let totalVat = new Dec(0);
         const rows = bills.map((b): VatRegisterRowDto => {
           const sign = b.kind === 'vendor_credit_note' ? -1 : 1;
-          const sums = byBill.get(b.id) ?? { net: new Decimal(0), vat: new Decimal(0) };
-          const net = sums.net.times(sign);
-          const vat = sums.vat.times(sign);
+          const amounts = billComponentAmounts({
+            currency: b.currency,
+            fxRate: b.fxRate,
+            payableTotalNpr: b.payableTotalNpr,
+            tdsTotal: b.tdsTotal,
+            lines: byBill.get(b.id) ?? [],
+          });
+          let billNet = new Dec(0);
+          let billVat = new Dec(0);
+          for (const a of amounts) {
+            if (!a.line.creditable) continue;
+            billNet = billNet.plus(a.expenseNpr);
+            billVat = billVat.plus(a.vatInputNpr);
+          }
+          const net = billNet.times(sign);
+          const vat = billVat.times(sign);
           totalNet = totalNet.plus(net);
           totalVat = totalVat.plus(vat);
           return {
