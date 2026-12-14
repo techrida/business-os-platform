@@ -550,8 +550,7 @@ export class ReceiptsService {
         createdAt: now,
       })),
     );
-    const serials =
-      serialRows.length === 0 ? [] : await tx.insert(receiptSerials).values(serialRows).returning();
+    if (serialRows.length > 0) await tx.insert(receiptSerials).values(serialRows);
     const batchRows = body.lines.flatMap((line, index) =>
       (line.batches ?? []).map((batch) => ({
         ...scope,

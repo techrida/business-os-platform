@@ -52,7 +52,6 @@ let db: Db;
 let scopeA: TxScope;
 let scopeB: TxScope;
 let departmentA = '';
-let departmentB = '';
 let vendorId = '';
 let taxCodeId = '';
 let unitId = '';
@@ -189,7 +188,6 @@ beforeAll(async () => {
   U.requester = await staff('operations_officer');
   U.procurement = await staff('procurement');
   departmentA = (await createDepartment(appPool, scopeA)).departmentId;
-  departmentB = (await createDepartment(appPool, scopeB)).departmentId;
   const [tax] = await ownerRun<{ id: string }>(
     scopeA.organizationId,
     `INSERT INTO app.tax_codes (tenant_id, code, name, kind, rate_bp, creditable, effective_from)
