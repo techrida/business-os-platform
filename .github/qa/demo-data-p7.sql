@@ -142,6 +142,120 @@ BEGIN
 END
 $s03$;
 
+-- S26: receipt-to-stock's own catalogue items, three draft goods orders and an extra one-line order for the duplicate-
+-- serial refusal. The main order receives its full router quantity, so the separate order leaves room for that refusal.
+SELECT set_config('bos.actor_id', 'p7-qa-fixture-s26', true);
+DO $s26$
+DECLARE
+  v_tenant uuid; v_org uuid; v_dept uuid; v_cc uuid; v_proc uuid; v_vendor uuid; v_vat uuid;
+  v_unit uuid; v_category uuid; v_cable uuid; v_router uuid; v_paste uuid; v_fiscal_year text;
+  v_pr uuid; v_pr_t uuid; v_pr_dup uuid; v_po uuid; v_po_t uuid; v_po_dup uuid;
+BEGIN
+  SELECT o.tenant_id, o.id INTO v_tenant, v_org FROM app.organizations o WHERE o.legal_name = 'Techrida Pvt. Ltd.';
+  SELECT id INTO v_dept FROM app.departments WHERE organization_id = v_org AND status = 'active' AND lower(btrim(name)) = 'operations';
+  SELECT id INTO v_cc FROM app.cost_centers WHERE organization_id = v_org AND code = 'OPERATIONS';
+  SELECT id INTO v_proc FROM app.users WHERE tenant_id = v_tenant AND lower(email) = 'procurement@dev.bos.test';
+  SELECT v.id INTO v_vendor FROM app.vendors v WHERE v.tenant_id = v_tenant AND v.status = 'approved'
+     AND EXISTS (SELECT 1 FROM app.parties p WHERE p.id = v.id AND p.code = 'VEND-DEV');
+  SELECT id INTO v_vat FROM app.tax_codes WHERE tenant_id = v_tenant AND code = 'VAT13';
+  SELECT id INTO v_unit FROM app.sales_units WHERE tenant_id = v_tenant ORDER BY code LIMIT 1;
+  SELECT po.fiscal_year INTO v_fiscal_year FROM app.purchase_orders po WHERE po.organization_id = v_org AND po.number = 'PO-QA-1';
+  IF v_org IS NULL OR v_dept IS NULL OR v_cc IS NULL OR v_proc IS NULL OR v_vendor IS NULL OR v_vat IS NULL OR v_unit IS NULL OR v_fiscal_year IS NULL THEN
+    RAISE NOTICE 'S26 fixture skipped: seed rows missing (org %, dept %, cost centre %, procurement user %, vendor %, VAT %, sales unit %, fiscal year %)', v_org, v_dept, v_cc, v_proc, v_vendor, v_vat, v_unit, v_fiscal_year;
+    RETURN;
+  END IF;
+
+  INSERT INTO app.catalog_categories (tenant_id, code, name)
+  SELECT v_tenant, 'QA-S26', 'QA S26 stock'
+   WHERE NOT EXISTS (SELECT 1 FROM app.catalog_categories WHERE tenant_id = v_tenant AND code = 'QA-S26');
+  SELECT id INTO v_category FROM app.catalog_categories WHERE tenant_id = v_tenant AND code = 'QA-S26';
+  INSERT INTO app.catalog_items (tenant_id, code, name, item_type, tracking, unit_id, category_id)
+  SELECT v_tenant, i.code, i.name, i.item_type, i.tracking, v_unit, v_category
+    FROM (VALUES ('QA-S26-CABLE', 'QA S26 cable', 'stock', 'none'),
+                 ('QA-S26-ROUTER', 'QA S26 router', 'stock', 'serial'),
+                 ('QA-S26-PASTE', 'QA S26 thermal paste', 'stock', 'batch')) AS i(code, name, item_type, tracking)
+   WHERE NOT EXISTS (SELECT 1 FROM app.catalog_items c WHERE c.tenant_id = v_tenant AND c.code = i.code);
+  SELECT id INTO v_cable FROM app.catalog_items WHERE tenant_id = v_tenant AND code = 'QA-S26-CABLE';
+  SELECT id INTO v_router FROM app.catalog_items WHERE tenant_id = v_tenant AND code = 'QA-S26-ROUTER';
+  SELECT id INTO v_paste FROM app.catalog_items WHERE tenant_id = v_tenant AND code = 'QA-S26-PASTE';
+
+  IF NOT EXISTS (SELECT 1 FROM app.purchase_requests WHERE organization_id = v_org AND number = 'PR-QA-S26') THEN
+    v_pr := gen_random_uuid();
+    INSERT INTO app.purchase_requests (id, tenant_id, organization_id, request_type, department_id, requester_user_id, cost_center_id, justification, required_by, budget_code, currency)
+    VALUES (v_pr, v_tenant, v_org, 'goods', v_dept, v_proc, v_cc, 'QA fixture: goods receipt stock checks', '2030-12-01', 'QA-S26', 'NPR');
+    INSERT INTO app.purchase_request_lines (tenant_id, organization_id, purchase_request_id, line_no, description, uom, quantity, estimated_unit_price, estimated_amount, item_id)
+    VALUES (v_tenant, v_org, v_pr, 1, 'Cable', 'pcs', 10, 100, 1000, v_cable),
+           (v_tenant, v_org, v_pr, 2, 'Router', 'pcs', 2, 5000, 10000, v_router),
+           (v_tenant, v_org, v_pr, 3, 'Thermal paste', 'pcs', 4, 250, 1000, v_paste);
+    -- Lines first: an approved request's lines are frozen.
+    UPDATE app.purchase_requests SET status = 'approved', fx_rate = 1, estimated_total = 12000, estimated_total_npr = 12000, number = 'PR-QA-S26'
+     WHERE id = v_pr;
+  END IF;
+  SELECT id INTO v_pr FROM app.purchase_requests WHERE organization_id = v_org AND number = 'PR-QA-S26';
+
+  IF NOT EXISTS (SELECT 1 FROM app.purchase_requests WHERE organization_id = v_org AND number = 'PR-QA-S26-T') THEN
+    v_pr_t := gen_random_uuid();
+    INSERT INTO app.purchase_requests (id, tenant_id, organization_id, request_type, department_id, requester_user_id, cost_center_id, justification, required_by, budget_code, currency)
+    VALUES (v_pr_t, v_tenant, v_org, 'goods', v_dept, v_proc, v_cc, 'QA fixture: receipt confirmation timing', '2030-12-01', 'QA-S26-T', 'NPR');
+    INSERT INTO app.purchase_request_lines (tenant_id, organization_id, purchase_request_id, line_no, description, uom, quantity, estimated_unit_price, estimated_amount, item_id)
+    VALUES (v_tenant, v_org, v_pr_t, 1, 'Cable', 'pcs', 100, 100, 10000, v_cable);
+    UPDATE app.purchase_requests SET status = 'approved', fx_rate = 1, estimated_total = 10000, estimated_total_npr = 10000, number = 'PR-QA-S26-T'
+     WHERE id = v_pr_t;
+  END IF;
+  SELECT id INTO v_pr_t FROM app.purchase_requests WHERE organization_id = v_org AND number = 'PR-QA-S26-T';
+
+  IF NOT EXISTS (SELECT 1 FROM app.purchase_requests WHERE organization_id = v_org AND number = 'PR-QA-S26-D') THEN
+    v_pr_dup := gen_random_uuid();
+    INSERT INTO app.purchase_requests (id, tenant_id, organization_id, request_type, department_id, requester_user_id, cost_center_id, justification, required_by, budget_code, currency)
+    VALUES (v_pr_dup, v_tenant, v_org, 'goods', v_dept, v_proc, v_cc, 'QA fixture: duplicate serial refusal', '2030-12-01', 'QA-S26-D', 'NPR');
+    INSERT INTO app.purchase_request_lines (tenant_id, organization_id, purchase_request_id, line_no, description, uom, quantity, estimated_unit_price, estimated_amount, item_id)
+    VALUES (v_tenant, v_org, v_pr_dup, 1, 'Router', 'pcs', 1, 5000, 5000, v_router);
+    UPDATE app.purchase_requests SET status = 'approved', fx_rate = 1, estimated_total = 5000, estimated_total_npr = 5000, number = 'PR-QA-S26-D'
+     WHERE id = v_pr_dup;
+  END IF;
+  SELECT id INTO v_pr_dup FROM app.purchase_requests WHERE organization_id = v_org AND number = 'PR-QA-S26-D';
+
+  IF NOT EXISTS (SELECT 1 FROM app.purchase_orders WHERE organization_id = v_org AND number = 'PO-QA-S26') THEN
+    INSERT INTO app.purchase_orders (tenant_id, organization_id, number, number_seq, fiscal_year, purchase_request_id, vendor_id, currency, payment_terms_days, approved_total, fx_rate, approved_total_npr, approved_band, created_by)
+    VALUES (v_tenant, v_org, 'PO-QA-S26', 900026, v_fiscal_year, v_pr, v_vendor, 'NPR', 30, 13560, 1, 13560, 'base', v_proc);
+  END IF;
+  SELECT id INTO v_po FROM app.purchase_orders WHERE organization_id = v_org AND number = 'PO-QA-S26';
+  INSERT INTO app.purchase_order_lines (tenant_id, organization_id, purchase_order_id, purchase_request_id, line_no, pr_line_id, kind, description, uom, ordered_quantity, unit_price, tax_code_id, gross, tax_amount, line_total, requires_serials, item_id)
+  SELECT v_tenant, v_org, v_po, v_pr, l.line_no, l.id, 'goods', l.description, l.uom, l.quantity, l.estimated_unit_price, v_vat,
+         round(l.quantity * l.estimated_unit_price, 2), round(l.quantity * l.estimated_unit_price * 0.13, 2),
+         round(l.quantity * l.estimated_unit_price * 1.13, 2), l.item_id = v_router, l.item_id
+    FROM app.purchase_request_lines l
+   WHERE l.purchase_request_id = v_pr
+     AND NOT EXISTS (SELECT 1 FROM app.purchase_order_lines x WHERE x.purchase_order_id = v_po AND x.line_no = l.line_no);
+
+  IF NOT EXISTS (SELECT 1 FROM app.purchase_orders WHERE organization_id = v_org AND number = 'PO-QA-S26-T') THEN
+    INSERT INTO app.purchase_orders (tenant_id, organization_id, number, number_seq, fiscal_year, purchase_request_id, vendor_id, currency, payment_terms_days, approved_total, fx_rate, approved_total_npr, approved_band, created_by)
+    VALUES (v_tenant, v_org, 'PO-QA-S26-T', 900027, v_fiscal_year, v_pr_t, v_vendor, 'NPR', 30, 11300, 1, 11300, 'base', v_proc);
+  END IF;
+  SELECT id INTO v_po_t FROM app.purchase_orders WHERE organization_id = v_org AND number = 'PO-QA-S26-T';
+  INSERT INTO app.purchase_order_lines (tenant_id, organization_id, purchase_order_id, purchase_request_id, line_no, pr_line_id, kind, description, uom, ordered_quantity, unit_price, tax_code_id, gross, tax_amount, line_total, requires_serials, item_id)
+  SELECT v_tenant, v_org, v_po_t, v_pr_t, l.line_no, l.id, 'goods', l.description, l.uom, l.quantity, l.estimated_unit_price, v_vat,
+         round(l.quantity * l.estimated_unit_price, 2), round(l.quantity * l.estimated_unit_price * 0.13, 2),
+         round(l.quantity * l.estimated_unit_price * 1.13, 2), false, l.item_id
+    FROM app.purchase_request_lines l
+   WHERE l.purchase_request_id = v_pr_t
+     AND NOT EXISTS (SELECT 1 FROM app.purchase_order_lines x WHERE x.purchase_order_id = v_po_t AND x.line_no = l.line_no);
+
+  IF NOT EXISTS (SELECT 1 FROM app.purchase_orders WHERE organization_id = v_org AND number = 'PO-QA-S26-D') THEN
+    INSERT INTO app.purchase_orders (tenant_id, organization_id, number, number_seq, fiscal_year, purchase_request_id, vendor_id, currency, payment_terms_days, approved_total, fx_rate, approved_total_npr, approved_band, created_by)
+    VALUES (v_tenant, v_org, 'PO-QA-S26-D', 900028, v_fiscal_year, v_pr_dup, v_vendor, 'NPR', 30, 5650, 1, 5650, 'base', v_proc);
+  END IF;
+  SELECT id INTO v_po_dup FROM app.purchase_orders WHERE organization_id = v_org AND number = 'PO-QA-S26-D';
+  INSERT INTO app.purchase_order_lines (tenant_id, organization_id, purchase_order_id, purchase_request_id, line_no, pr_line_id, kind, description, uom, ordered_quantity, unit_price, tax_code_id, gross, tax_amount, line_total, requires_serials, item_id)
+  SELECT v_tenant, v_org, v_po_dup, v_pr_dup, l.line_no, l.id, 'goods', l.description, l.uom, l.quantity, l.estimated_unit_price, v_vat,
+         round(l.quantity * l.estimated_unit_price, 2), round(l.quantity * l.estimated_unit_price * 0.13, 2),
+         round(l.quantity * l.estimated_unit_price * 1.13, 2), true, l.item_id
+    FROM app.purchase_request_lines l
+   WHERE l.purchase_request_id = v_pr_dup
+     AND NOT EXISTS (SELECT 1 FROM app.purchase_order_lines x WHERE x.purchase_order_id = v_po_dup AND x.line_no = l.line_no);
+END
+$s26$;
+
 -- commercial
 -- C12: the demo company's default quotation template. 0866 gives one to every entity that exists when it runs; the QA
 -- entities are made after migrate, so they get the same row here (c12-templates reads the current default first).

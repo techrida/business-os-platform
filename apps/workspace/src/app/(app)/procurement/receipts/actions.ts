@@ -24,7 +24,7 @@ import type { Session } from '@/lib/session';
 import { parseReason } from '../orders/_lib/forms';
 import type { ActionState } from '../orders/_lib/state';
 import { noPermission, receiptFailure, type ReceiptOp } from './_lib/failure';
-import { parseReceipt, type LineValues, type ReceiptValues } from './_lib/forms';
+import { MAX_BATCHES, parseReceipt, type LineValues, type ReceiptValues } from './_lib/forms';
 import { mayHandleKind, receiptGrants } from './_lib/model';
 
 /**
@@ -83,9 +83,18 @@ export async function createReceiptAction(prev: ActionState, form: FormData): Pr
 
   const lines: Record<string, LineValues> = {};
   for (const line of progress.lines) {
+    const countValue = Number(text(form, `batchCount:${line.poLineId}`));
+    const batchCount =
+      Number.isInteger(countValue) && countValue >= 0 && countValue <= MAX_BATCHES ? countValue : 0;
     lines[line.poLineId] = {
       quantity: text(form, `qty:${line.poLineId}`),
+      locationId: text(form, `location:${line.poLineId}`),
       serials: text(form, `serials:${line.poLineId}`),
+      batches: Array.from({ length: batchCount }, (_, i) => ({
+        batchNo: text(form, `batchNo:${line.poLineId}:${i}`),
+        quantity: text(form, `batchQty:${line.poLineId}:${i}`),
+        expiryOn: text(form, `batchExpiry:${line.poLineId}:${i}`),
+      })),
       inspection: text(form, `inspection:${line.poLineId}`),
       note: text(form, `note:${line.poLineId}`),
     };
@@ -94,9 +103,19 @@ export async function createReceiptAction(prev: ActionState, form: FormData): Pr
     kind: kind.data,
     receivedAt: text(form, 'receivedAt'),
     location: text(form, 'location'),
+    warehouseId: text(form, 'warehouseId'),
+    deliveryNoticeId: isGuid(text(form, 'deliveryNoticeId')) ? text(form, 'deliveryNoticeId') : '',
     lines,
   };
-  const parsed = parseReceipt(poId, values, progress.lines);
+  const parsed = parseReceipt(
+    poId,
+    values,
+    progress.lines.map((line) => ({
+      ...line,
+      stockItem: line.stockItem ?? false,
+      itemTracking: line.itemTracking ?? null,
+    })),
+  );
   if (!parsed.ok) return { key, errors: parsed.errors };
 
   let created: Receipt;
@@ -166,7 +185,7 @@ export async function confirmReceiptAction(
   }
   return settled(
     r.o,
-    'The receipt was confirmed. The purchase order now counts what arrived, and the quantities are final.',
+    'The receipt was confirmed. The purchase order counts what arrived, and stock lines are now in stock.',
   );
 }
 
