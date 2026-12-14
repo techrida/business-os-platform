@@ -89,7 +89,7 @@ export const PEOPLE_HUB_TABS: readonly PeopleHubTab[] = [
     order: 20,
     permission: 'leave.read',
     scope: 'team',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.leave.requests',
