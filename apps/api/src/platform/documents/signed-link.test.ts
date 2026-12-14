@@ -7,6 +7,14 @@ import { CLAIM_TTL_SECONDS, LinkError, SignedLinks, type LinkStore } from './sig
 
 const SECRET = 'a-test-secret-that-is-at-least-32-characters-long';
 const VERSION = '3f2b8c1e-7a6d-4e55-9b0c-1d2e3f4a5b6c';
+const OTHER = '00000000-0000-4000-8000-000000000000';
+
+/** The reader a protected owner's link names: identifiers only, never grants. */
+const READER = {
+  userId: '5b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a2b',
+  tenantId: '11111111-1111-4111-8111-111111111111',
+  organizationId: '22222222-2222-4222-8222-222222222222',
+};
 
 /** Mimics Valkey SET key 1 NX EX ttl, and records what was asked. */
 class MemoryStore implements LinkStore {
@@ -48,12 +56,24 @@ const kind = async (p: Promise<unknown>) => {
   }
 };
 
+/** The expiry of a token signed at setup()'s clock: one minute later. */
+const EXP = Math.floor(Date.UTC(2026, 10, 8, 10, 0, 0) / 1000) + 60;
+/** A well-formed jti: 16 random bytes as 22 base64url characters. */
+const JTI = 'A'.repeat(22);
+
+/** A correctly signed token with these claims: what an older build, or a token holder, could present. */
+function signedWith(claims: Record<string, unknown>): string {
+  const payload = Buffer.from(JSON.stringify(claims)).toString('base64url');
+  const sig = createHmac('sha256', SECRET).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
 describe('SignedLinks', () => {
   it('redeems a fresh link once and returns the version id', async () => {
     const { links, store } = setup();
     const { token, expiresAt } = links.issue(VERSION);
     expect(expiresAt.getTime() - Date.UTC(2026, 10, 8, 10, 0, 0)).toBe(60_000);
-    expect(await links.redeem(token)).toBe(VERSION);
+    expect(await links.redeem(token)).toEqual({ versionId: VERSION });
     // The claim key is dl:<jti>, kept for 120 s (twice the lifetime).
     const [key, ttl] = [...store.keys.entries()][0] ?? [];
     expect(key).toBe(`dl:${jtiOf(token)}`);
@@ -72,24 +92,81 @@ describe('SignedLinks', () => {
     expect(jtiOf(a.token)).toMatch(/^[A-Za-z0-9_-]{22}$/);
 
     // Redeeming one must not burn the other, and each only works once.
-    expect(await links.redeem(a.token)).toBe(VERSION);
+    expect(await links.redeem(a.token)).toEqual({ versionId: VERSION });
     expect(await kind(links.redeem(a.token))).toBe('used');
-    expect(await links.redeem(b.token)).toBe(VERSION);
+    expect(await links.redeem(b.token)).toEqual({ versionId: VERSION });
     expect(await kind(links.redeem(b.token))).toBe('used');
     expect(store.keys.size).toBe(2);
   });
 
+  it('carries the reader a protected owner names, and returns it on redemption', async () => {
+    const { links } = setup();
+    const { token } = links.issue(VERSION, READER);
+    expect(await links.redeem(token)).toEqual({ versionId: VERSION, reader: READER });
+  });
+
+  it('normalizes the signed reader, so one reader has one spelling', async () => {
+    const { links } = setup();
+    const { token } = links.issue(VERSION, {
+      userId: ` ${READER.userId.toUpperCase()} `,
+      tenantId: READER.tenantId.toUpperCase(),
+      organizationId: READER.organizationId.toUpperCase(),
+    });
+    expect(await links.redeem(token)).toEqual({ versionId: VERSION, reader: READER });
+  });
+
+  it('still redeems a token issued without a reader, and reports none', async () => {
+    const { links } = setup();
+    expect(await links.redeem(links.issue(VERSION).token)).toEqual({ versionId: VERSION });
+    // The shape an older build wrote: no reader claim at all, correctly signed.
+    expect(await links.redeem(signedWith({ v: 1, u: VERSION, exp: EXP, jti: JTI }))).toEqual({
+      versionId: VERSION,
+    });
+  });
+
+  it('refuses a token whose signed reader was altered, and claims nothing', async () => {
+    const { links, store } = setup();
+    const { token } = links.issue(VERSION, READER);
+    const [payload = '', signature = ''] = token.split('.');
+    const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+      r: { id: string; t: string; o: string };
+    };
+    const altered = [
+      { ...claims, r: { ...claims.r, id: OTHER } },
+      { ...claims, r: { ...claims.r, t: OTHER } },
+      { ...claims, r: { ...claims.r, o: OTHER } },
+    ];
+    for (const forged of altered) {
+      const body = Buffer.from(JSON.stringify(forged)).toString('base64url');
+      expect(await kind(links.redeem(`${body}.${signature}`))).toBe('invalid');
+    }
+    expect(store.keys.size).toBe(0);
+  });
+
+  it('refuses a correctly signed reader that is malformed or extended', async () => {
+    const { links, store } = setup();
+    const good = { id: READER.userId, t: READER.tenantId, o: READER.organizationId };
+    const cases = [
+      { v: 1, u: VERSION, exp: EXP, jti: JTI, r: { ...good, id: 'not-a-uuid' } },
+      { v: 1, u: VERSION, exp: EXP, jti: JTI, r: { ...good, id: '' } },
+      { v: 1, u: VERSION, exp: EXP, jti: JTI, r: { ...good, extra: 'x' } },
+      { v: 1, u: VERSION, exp: EXP, jti: JTI, r: null },
+      // A claim this format version does not name is refused, even inside a valid signature.
+      { v: 1, u: VERSION, exp: EXP, jti: JTI, grants: ['employee.document.read'] },
+    ];
+    for (const claims of cases) {
+      expect(await kind(links.redeem(signedWith(claims)))).toBe('invalid');
+    }
+    expect(store.keys.size).toBe(0);
+  });
+
   it('refuses a correctly signed payload that has no jti or a malformed one', async () => {
     const { links, store } = setup();
-    const exp = Math.floor(Date.UTC(2026, 10, 8, 10, 0, 0) / 1000) + 60;
-    const signed = (claims: Record<string, unknown>) => {
-      const payload = Buffer.from(JSON.stringify(claims)).toString('base64url');
-      const sig = createHmac('sha256', SECRET).update(payload).digest('base64url');
-      return `${payload}.${sig}`;
-    };
-    expect(await kind(links.redeem(signed({ v: 1, u: VERSION, exp })))).toBe('invalid');
-    expect(await kind(links.redeem(signed({ v: 1, u: VERSION, exp, jti: '' })))).toBe('invalid');
-    expect(await kind(links.redeem(signed({ v: 1, u: VERSION, exp, jti: 'short' })))).toBe(
+    expect(await kind(links.redeem(signedWith({ v: 1, u: VERSION, exp: EXP })))).toBe('invalid');
+    expect(await kind(links.redeem(signedWith({ v: 1, u: VERSION, exp: EXP, jti: '' })))).toBe(
+      'invalid',
+    );
+    expect(await kind(links.redeem(signedWith({ v: 1, u: VERSION, exp: EXP, jti: 'short' })))).toBe(
       'invalid',
     );
     expect(store.keys.size).toBe(0);

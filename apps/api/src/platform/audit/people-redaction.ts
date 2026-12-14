@@ -11,6 +11,11 @@ import {
 
 import { can } from '../authz/can';
 import type { Principal } from '../authz/principal';
+import {
+  documentAuditEventVisible,
+  type DocumentAuditVisibility,
+  NO_DOCUMENT_AUDIT_VISIBILITY,
+} from './people-audit-documents';
 
 export interface PeopleAuditRule {
   /** Read permission whose `all` grant shows the event. */
@@ -332,6 +337,7 @@ export function peopleEventsVisibleTo<E extends AuditEventDto>(
   items: readonly E[],
   approvalTypes: ApprovalDocumentTypes = NO_APPROVAL_DOCUMENT_TYPES,
   reach: PeopleAuditReach = NO_PEOPLE_AUDIT_REACH,
+  documentVisibility: DocumentAuditVisibility = NO_DOCUMENT_AUDIT_VISIBILITY,
 ): E[] {
   return eventsVisibleUnder(
     PEOPLE_AUDIT_RULES,
@@ -340,5 +346,5 @@ export function peopleEventsVisibleTo<E extends AuditEventDto>(
     items,
     approvalTypes,
     reach,
-  );
+  ).filter((event) => documentAuditEventVisible(event, documentVisibility));
 }

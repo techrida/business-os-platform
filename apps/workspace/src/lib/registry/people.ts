@@ -104,7 +104,7 @@ export const PEOPLE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/me/documents',
     order: 30,
     permission: 'employee.document.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'people.my-record.reviews',

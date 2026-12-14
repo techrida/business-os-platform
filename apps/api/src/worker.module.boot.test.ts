@@ -23,6 +23,9 @@ import { ApprovalsSlaProcessor, ApprovalsSlaScheduler } from './modules/approval
 import { AttendanceImportExpiryProcessor } from './modules/attendance/import-expiry.sweeper';
 import { AttendanceImportsService } from './modules/attendance/imports.service';
 import { RawPunchesRetentionHandler } from './modules/attendance/raw-logs.retention';
+import { EmployeeDocumentsCoreModule } from './modules/employee-documents/employee-documents.core.module';
+import { EmployeeDocumentsRetentionHandler } from './modules/employee-documents/employee-documents.retention';
+import { EmployeeDocumentsService } from './modules/employee-documents/employee-documents.service';
 import { EmployeeFileRetentionHandler } from './modules/employees/employees.retention';
 import { EmployeesWorkerModule } from './modules/employees/employees.worker.module';
 import {
@@ -402,6 +405,18 @@ describe('WorkerModule boot (DI graph)', () => {
       PerformanceCoreModule,
     );
     expect(() => moduleRef.get(PerformanceCyclesService, { strict: false })).toThrow();
+  });
+
+  // P7 H07 (R-10): PeopleJobsWorkerModule loads the controller-free EmployeeDocumentsCoreModule for retention and
+  // expiry notices, never EmployeeDocumentsModule or EmployeeDocumentsService.
+  it('the worker loads EmployeeDocumentsCoreModule and retention handler, not the HTTP service', () => {
+    expect(moduleRef.get(EmployeeDocumentsCoreModule, { strict: false })).toBeInstanceOf(
+      EmployeeDocumentsCoreModule,
+    );
+    expect(moduleRef.get(EmployeeDocumentsRetentionHandler, { strict: false })).toBeInstanceOf(
+      EmployeeDocumentsRetentionHandler,
+    );
+    expect(() => moduleRef.get(EmployeeDocumentsService, { strict: false })).toThrow();
   });
 
   // P7 S24 (R-12): the global ports module imports only the controller-free SerialsCoreModule.

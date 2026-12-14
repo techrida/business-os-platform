@@ -42,6 +42,12 @@ import {
   decodeAuditCursor,
 } from './audit.service';
 import { visibleAuditEvents } from './audit-visibility';
+import {
+  type DocumentAuditVisibility,
+  isDocumentAuditEvent,
+  loadDocumentAuditVisibility,
+  NO_DOCUMENT_AUDIT_VISIBILITY,
+} from './people-audit-documents';
 import { loadPeopleAuditReach } from './people-audit-reach';
 import {
   needsPeopleAuditReach,
@@ -121,12 +127,29 @@ export class AuditController {
     @Inject(DB) private readonly db: Db,
   ) {}
 
-  /** The caller's own and team People reach (H04); no transaction for a caller it cannot widen. */
-  private async peopleReach(): Promise<PeopleAuditReach> {
+  /** The caller's People reach (H04) and linked-document visibility (H07); no tx when neither can change the page. */
+  private async readContext(
+    events: readonly AuditEventDto[],
+  ): Promise<{ reach: PeopleAuditReach; documentVisibility: DocumentAuditVisibility }> {
     const p = currentPrincipal();
-    if (!needsPeopleAuditReach(p)) return NO_PEOPLE_AUDIT_REACH;
+    const needReach = needsPeopleAuditReach(p);
+    const needDocs = events.some(isDocumentAuditEvent);
+    if (!needReach && !needDocs) {
+      return { reach: NO_PEOPLE_AUDIT_REACH, documentVisibility: NO_DOCUMENT_AUDIT_VISIBILITY };
+    }
     const { scope, actor } = requestTx();
-    return withTx(this.db, scope, actor, (tx) => loadPeopleAuditReach(tx, scope, p), READ_ONLY);
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => ({
+        reach: needReach ? await loadPeopleAuditReach(tx, scope, p) : NO_PEOPLE_AUDIT_REACH,
+        documentVisibility: needDocs
+          ? await loadDocumentAuditVisibility(tx, scope, p, events)
+          : NO_DOCUMENT_AUDIT_VISIBILITY,
+      }),
+      READ_ONLY,
+    );
   }
 
   @Get()
@@ -139,9 +162,15 @@ export class AuditController {
       const { cursor, order: _order, ...filters } = q;
       // One bounded raw scan; the cursor comes from it before the filter, so a fully withheld page still leads on.
       const page = await this.audit.page(scope, { ...filters, ...cursorToBeforeId(cursor) });
-      const reach = await this.peopleReach();
+      const { reach, documentVisibility } = await this.readContext(page.items);
       return {
-        items: visibleAuditEvents(currentPrincipal(), page.items, page.approvalTypes, reach),
+        items: visibleAuditEvents(
+          currentPrincipal(),
+          page.items,
+          page.approvalTypes,
+          reach,
+          documentVisibility,
+        ),
         nextCursor: page.nextCursor,
       };
     }
@@ -153,9 +182,15 @@ export class AuditController {
           throw new BadRequestException(err.message);
         throw err;
       });
-    const reach = await this.peopleReach();
+    const { reach, documentVisibility } = await this.readContext(items);
     return {
-      items: visibleAuditEvents(currentPrincipal(), items, approvalTypes, reach),
+      items: visibleAuditEvents(
+        currentPrincipal(),
+        items,
+        approvalTypes,
+        reach,
+        documentVisibility,
+      ),
       nextCursor: null,
     };
   }
@@ -167,11 +202,15 @@ export class AuditController {
     if (!EventIdParam.safeParse(id).success) throw new BadRequestException('Invalid id');
     const { tenantId, organizationId } = ctx();
     const found = await this.audit.getEvent({ tenantId, organizationId }, id);
-    const reach = await this.peopleReach();
-    const [visible] =
-      found === null
-        ? []
-        : visibleAuditEvents(currentPrincipal(), [found.event], found.approvalTypes, reach);
+    if (found === null) throw new NotFoundException('Audit event not found');
+    const { reach, documentVisibility } = await this.readContext([found.event]);
+    const [visible] = visibleAuditEvents(
+      currentPrincipal(),
+      [found.event],
+      found.approvalTypes,
+      reach,
+      documentVisibility,
+    );
     if (visible === undefined) throw new NotFoundException('Audit event not found');
     return visible;
   }
@@ -191,9 +230,15 @@ export class AuditController {
         ...cursorToBeforeId(q.cursor),
       },
     );
-    const reach = await this.peopleReach();
+    const { reach, documentVisibility } = await this.readContext(page.items);
     return {
-      items: visibleAuditEvents(currentPrincipal(), page.items, page.approvalTypes, reach),
+      items: visibleAuditEvents(
+        currentPrincipal(),
+        page.items,
+        page.approvalTypes,
+        reach,
+        documentVisibility,
+      ),
       nextCursor: page.nextCursor,
     };
   }

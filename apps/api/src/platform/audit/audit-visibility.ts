@@ -7,6 +7,10 @@ import { can } from '../authz/can';
 import type { Principal } from '../authz/principal';
 import { eventsVisibleTo } from './cost-redaction';
 import {
+  type DocumentAuditVisibility,
+  NO_DOCUMENT_AUDIT_VISIBILITY,
+} from './people-audit-documents';
+import {
   APPROVAL_LINKED_ENTITY_TYPES,
   type ApprovalDocumentTypes,
   NO_APPROVAL_DOCUMENT_TYPES,
@@ -66,8 +70,9 @@ export function visibleAuditEvents(
   events: readonly AuditEventDto[],
   approvalTypes: ApprovalDocumentTypes = NO_APPROVAL_DOCUMENT_TYPES,
   reach: PeopleAuditReach = NO_PEOPLE_AUDIT_REACH,
+  documentVisibility: DocumentAuditVisibility = NO_DOCUMENT_AUDIT_VISIBILITY,
 ): AuditEventDto[] {
-  const people = peopleEventsVisibleTo(principal, events, approvalTypes, reach);
+  const people = peopleEventsVisibleTo(principal, events, approvalTypes, reach, documentVisibility);
   return eventsVisibleTo(principal, people).filter(
     (event) =>
       !EXPORT_RECEIPT_TYPES.has(event.entityType) ||
