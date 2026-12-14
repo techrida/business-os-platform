@@ -37,7 +37,13 @@ import { and, asc, desc, eq, isNull, notExists, sql } from 'drizzle-orm';
 import { UserDirectory } from '../../../../platform/authz/user-directory';
 import { CoreConfig } from '../../../../platform/config/config';
 import { DB, PG_POOL, TenantRunner, type Db } from '../../../../platform/db/db.module';
-import { type Actor, systemActor, type TxScope, withTx } from '../../../../platform/db/tx';
+import {
+  READ_ONLY,
+  type Actor,
+  systemActor,
+  type TxScope,
+  withTx,
+} from '../../../../platform/db/tx';
 import { OUTBOX_QUEUE } from '../../../../platform/notify/notify.constants';
 import { kathmanduDay } from '../../../invoices/invoice-support';
 import { creditNoteNpr } from '../../../invoices/notes/credit-note-npr';
@@ -1214,12 +1220,17 @@ export async function createLoaderHarness(drizzle: Drizzle): Promise<LoaderHarne
   };
 
   const postAll: LoaderHarness['postAll'] = async (w) => {
-    const events = await withTx(db, w.scope, systemActor('harness'), (tx) =>
-      tx
-        .select({ id: postingEvents.id })
-        .from(postingEvents)
-        .where(scoped(w.scope).where(postingEvents))
-        .orderBy(asc(postingEvents.createdAt), asc(postingEvents.id)),
+    const events = await withTx(
+      db,
+      w.scope,
+      systemActor('harness'),
+      (tx) =>
+        tx
+          .select({ id: postingEvents.id })
+          .from(postingEvents)
+          .where(scoped(w.scope).where(postingEvents))
+          .orderBy(asc(postingEvents.createdAt), asc(postingEvents.id)),
+      READ_ONLY,
     );
     const out: Record<string, 'posted' | 'exception' | 'skipped'> = {};
     for (const evt of events) {
@@ -1229,15 +1240,21 @@ export async function createLoaderHarness(drizzle: Drizzle): Promise<LoaderHarne
   };
 
   const tieOuts: LoaderHarness['tieOuts'] = async (w, asOf) => {
-    return withTx(db, w.scope, systemActor('harness'), async (tx) => {
-      const results = [];
-      for (const check of tieOutRegistry.checks()) {
-        const res = await check.run(tx, w.scope, asOf);
-        const difference = money2(new Dec(res.left).minus(res.right));
-        results.push({ key: check.key, label: check.label, ...res, difference });
-      }
-      return results;
-    });
+    return withTx(
+      db,
+      w.scope,
+      systemActor('harness'),
+      async (tx) => {
+        const results = [];
+        for (const check of tieOutRegistry.checks()) {
+          const res = await check.run(tx, w.scope, asOf);
+          const difference = money2(new Dec(res.left).minus(res.right));
+          results.push({ key: check.key, label: check.label, ...res, difference });
+        }
+        return results;
+      },
+      READ_ONLY,
+    );
   };
 
   return {
