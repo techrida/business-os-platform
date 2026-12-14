@@ -22,7 +22,7 @@ export type SignInApp = z.infer<typeof SignInAppSchema>;
 export const SESSION_REF_HEADER = 'x-session-ref';
 
 /** A session ref: the SHA-256 hex of a session id (the `<ref>` of `ws:sess:<ref>`). Never the id itself. */
-export const SessionRefSchema = z.string();
+export const SessionRefSchema = z.string().regex(/^[0-9a-f]{64}$/);
 export type SessionRef = z.infer<typeof SessionRefSchema>;
 
 const isoDateTime = z.iso.datetime({ offset: true });
@@ -58,8 +58,8 @@ export type SignInDto = z.infer<typeof SignInDtoSchema>;
 export const RecordSignInBodySchema = z.strictObject({
   app: SignInAppSchema,
   sessionRef: SessionRefSchema,
-  ip: z.string().nullable(),
-  userAgent: z.string().nullable(),
+  ip: z.string().max(64).nullable(),
+  userAgent: z.string().max(500).nullable(),
 });
 export type RecordSignInBody = z.infer<typeof RecordSignInBodySchema>;
 
