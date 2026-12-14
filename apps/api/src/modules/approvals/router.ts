@@ -232,11 +232,12 @@ const DECIMAL_TEXT = /^-?\d+(\.\d+)?$/;
 /** D22: a percentage is shown with at most four decimals. */
 const PERCENT_SCALE = 4;
 /**
- * An amount written in the reason template itself after a currency code ("above NPR 1,000,000.00"): digits with or
- * without commas, then an optional fraction. Regrouped in the company's number system (X-C02), so the limit and the
- * filled amount beside it read alike. A placeholder ("NPR {amountNpr}") does not match: `{` is not a digit.
+ * An amount written in the reason template itself after a currency code ("above NPR 1,000,000.00"): digits with
+ * optional internal group commas, then an optional fraction. A trailing punctuation comma stays outside the match.
+ * Regrouped in the company's number system (X-C02), so the limit and the filled amount beside it read alike. A
+ * placeholder ("NPR {amountNpr}") does not match: `{` is not a digit.
  */
-const LITERAL_AMOUNT = /\b(NPR|INR|USD) (\d[\d,]*)(\.\d+)?(?![\d,])/g;
+const LITERAL_AMOUNT = /\b(NPR|INR|USD) (\d+(?:,\d+)*)(\.\d+)?(?!\d)/g;
 
 function regroupLiterals(template: string, numberSystems: NumberSystems): string {
   return template.replace(
