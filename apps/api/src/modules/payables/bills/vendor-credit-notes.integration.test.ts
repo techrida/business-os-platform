@@ -505,3 +505,129 @@ describe('approval posting', () => {
     expect(events).toHaveLength(1);
   });
 });
+
+describe('settlement and status', () => {
+  it('N4 approval opens a payable debit item and settles the bill', async () => {
+    const v = await vendor();
+    const bill = await approve((await createBill(v, '1000.00')).id);
+    const note = await approve((await createNote(v, bill.id, '200.00')).id);
+
+    const [noteItem] = await read((tx) =>
+      tx
+        .select()
+        .from(openItems)
+        .where(
+          scoped(scopeA).where(
+            openItems,
+            and(eq(openItems.sourceType, 'vendor_credit_note'), eq(openItems.sourceId, note.id)),
+          ),
+        ),
+    );
+    expect(noteItem).toMatchObject({
+      side: 'payable',
+      direction: 'debit',
+      sourceType: 'vendor_credit_note',
+      amount: '226.00',
+    });
+
+    const [billItem] = await read((tx) =>
+      tx
+        .select()
+        .from(openItems)
+        .where(
+          scoped(scopeA).where(
+            openItems,
+            and(eq(openItems.sourceType, 'vendor_bill'), eq(openItems.sourceId, bill.id)),
+          ),
+        ),
+    );
+    const allocs = await read((tx) =>
+      tx
+        .select()
+        .from(openItemAllocations)
+        .where(
+          scoped(scopeA).where(
+            openItemAllocations,
+            eq(openItemAllocations.debitItemId, noteItem!.id),
+          ),
+        ),
+    );
+    expect(allocs).toHaveLength(1);
+    expect(allocs[0]).toMatchObject({
+      creditItemId: billItem!.id,
+      amount: '226.00',
+    });
+
+    const open = await read((tx) => ledger.openAmounts(tx, scopeA, [billItem!.id]));
+    expect(open.get(billItem!.id)).toBe('904.00');
+    expect((await service.get(bill.id)).status).toBe('partially_paid');
+  });
+
+  it('N6 a credit note on a paid bill stays open as a vendor advance', async () => {
+    const v = await vendor();
+    const bill = await approve((await createBill(v, '1000.00')).id);
+
+    await withTx(db, scopeA, systemActor('test'), async (tx) => {
+      const [billItem] = await tx
+        .select()
+        .from(openItems)
+        .where(
+          scoped(scopeA).where(
+            openItems,
+            and(eq(openItems.sourceType, 'vendor_bill'), eq(openItems.sourceId, bill.id)),
+          ),
+        );
+      const { item: payItem } = await ledger.openItem(tx, scopeA, systemActor('test'), {
+        side: 'payable',
+        direction: 'debit',
+        partyId: v,
+        sourceType: 'vendor_payment',
+        sourceId: randomUUID(),
+        currency: 'NPR',
+        amount: '1130.00',
+        amountNpr: '1130.00',
+        fxRate: '1',
+        documentDate: INVOICE_DATE,
+        accountingDate: INVOICE_DATE,
+      });
+      await ledger.allocate(tx, scopeA, systemActor('test'), {
+        debitItemId: payItem.id,
+        creditItemId: billItem!.id,
+        amount: '1130.00',
+        accountingDate: INVOICE_DATE,
+      });
+      await tx
+        .update(vendorBills)
+        .set({ status: 'paid' })
+        .where(scoped(scopeA).where(vendorBills, eq(vendorBills.id, bill.id)));
+    });
+
+    const note = await approve((await createNote(v, bill.id, '200.00')).id);
+    const [noteItem] = await read((tx) =>
+      tx
+        .select()
+        .from(openItems)
+        .where(
+          scoped(scopeA).where(
+            openItems,
+            and(eq(openItems.sourceType, 'vendor_credit_note'), eq(openItems.sourceId, note.id)),
+          ),
+        ),
+    );
+    const allocs = await read((tx) =>
+      tx
+        .select()
+        .from(openItemAllocations)
+        .where(
+          scoped(scopeA).where(
+            openItemAllocations,
+            eq(openItemAllocations.debitItemId, noteItem!.id),
+          ),
+        ),
+    );
+    expect(allocs).toHaveLength(0);
+    const open = await read((tx) => ledger.openAmounts(tx, scopeA, [noteItem!.id]));
+    expect(open.get(noteItem!.id)).toBe('226.00');
+    expect((await service.get(bill.id)).status).toBe('paid');
+  });
+});
