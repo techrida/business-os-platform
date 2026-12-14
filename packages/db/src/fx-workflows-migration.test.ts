@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   FX_RATE_CORRECTION_WORKFLOW_SPEC,
   FX_REVALUATION_WORKFLOW_SPEC,
-} from '../../../tools/seed-zitadel/src/workflow-specs';
+} from '../../../tools/seed-zitadel/src/workflow-specs.js';
 import { createDb } from './client.js';
 import { MIGRATIONS_FOLDER } from './migrate.js';
 import { createTenantWithEntity, type TenantWithEntity } from './testing/fixtures.js';
