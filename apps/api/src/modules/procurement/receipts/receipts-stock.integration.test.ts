@@ -65,6 +65,11 @@ let shelf1 = '';
 let main2 = '';
 let warehouseB = '';
 let mainB = '';
+let cableReceiptId = '';
+let cableLineId = '';
+let serialReceiptId = '';
+let serialReceiptNumber = '';
+let serialLineId = '';
 const U = { warehouse: '', requester: '', procurement: '' };
 
 const grantsOf = (role: RoleKey) =>
@@ -78,6 +83,11 @@ const as = (userId: string, role: RoleKey) => {
   current.userId = userId;
   current.role = role;
 };
+const warehouseActor = (): Actor => ({
+  kind: 'user',
+  id: current.userId,
+  correlationId: 'test-corr',
+});
 const scopeNow = (): TxScope => current.scope ?? scopeA;
 const principalNow = (): Principal => ({
   userId: current.userId,
@@ -146,13 +156,14 @@ async function ownerRows<T extends Record<string, unknown>>(
 }
 
 const runAsWarehouse = <T>(fn: (tx: DbTransaction) => Promise<T>): Promise<T> =>
-  withTx(db, scopeA, { kind: 'user', id: current.userId, correlationId: 'test-corr' }, fn);
+  withTx(db, scopeA, warehouseActor(), fn);
 const systemRead = <T>(fn: (tx: DbTransaction) => Promise<T>): Promise<T> =>
   withTx(db, scopeA, systemActor('s26-test'), fn);
 
 const grantsAuthz = authz as unknown as AuthzService;
 let service: ReceiptsService;
 let notices: VendorDeliveryNoticesService;
+const stockLedger = new StockLedgerService(new SerialRegisterService());
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
@@ -441,12 +452,6 @@ async function httpErrorOf(promise: Promise<unknown>): Promise<HttpException> {
 const codeOf = (error: HttpException) => (error.getResponse() as { code?: string }).code;
 
 describe('confirm posts stock', () => {
-  let cableReceiptId = '';
-  let cableLineId = '';
-  let serialReceiptId = '';
-  let serialReceiptNumber = '';
-  let serialLineId = '';
-
   it('a plain stock line raises stock at the PO value', async () => {
     const po = await newStockPo([{ itemId: cableId, quantity: '10', price: '100.00' }]);
     const draft = await createDraft(
@@ -884,5 +889,146 @@ describe('stock field checks', () => {
       'Delivery notice not found',
     );
     expect(notices).toBeInstanceOf(VendorDeliveryNoticesService);
+  });
+});
+
+describe('reversal', () => {
+  it('takes the exact stock and serials back out', async () => {
+    const cableReversal = await reverse(cableReceiptId);
+    const serialReversal = await reverse(serialReceiptId);
+
+    const movementRows = await ownerRows<{
+      source_id: string;
+      movement_type: string;
+      quantity: string;
+      value_npr: string;
+      reverses_movement_id: string | null;
+    }>(
+      `SELECT source_id, movement_type, quantity, value_npr, reverses_movement_id
+       FROM app.stock_movements WHERE source_id IN ($1, $2) ORDER BY source_id, movement_type`,
+      [cableReversal.id, serialReversal.id],
+    );
+    expect(movementRows).toHaveLength(2);
+    expect(movementRows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          source_id: cableReversal.id,
+          movement_type: 'receipt_reversal',
+          quantity: '-4.0000',
+          value_npr: '-400.00',
+        }),
+        expect.objectContaining({
+          source_id: serialReversal.id,
+          movement_type: 'receipt_reversal',
+          quantity: '-3.0000',
+          value_npr: '-3000.00',
+        }),
+      ]),
+    );
+    const originals = await ownerRows<{ id: string; source_id: string }>(
+      `SELECT id, source_id FROM app.stock_movements WHERE source_id IN ($1, $2) AND movement_type = 'receipt'`,
+      [cableReceiptId, serialReceiptId],
+    );
+    expect(movementRows.every((movement) => movement.reverses_movement_id !== null)).toBe(true);
+    expect(movementRows.map((movement) => movement.reverses_movement_id).sort()).toEqual(
+      originals.map((movement) => movement.id).sort(),
+    );
+
+    const serials = await ownerRows<{ status: string }>(
+      `SELECT status FROM app.stock_serials WHERE receipt_line_id = $1 ORDER BY serial_no`,
+      [serialLineId],
+    );
+    expect(serials).toHaveLength(3);
+    expect(serials.every((serial) => serial.status === 'removed')).toBe(true);
+    const balances = await ownerRows<{ item_id: string; quantity: string }>(
+      `SELECT item_id, COALESCE(sum(quantity), 0)::text AS quantity FROM app.stock_balances
+       WHERE item_id IN ($1, $2) AND location_id = $3 GROUP BY item_id`,
+      [cableId, routerId, main1],
+    );
+    expect(balances.map((row) => row.quantity)).toEqual(['0.0000', '0.0000']);
+
+    const reversalLines = await ownerRows<{
+      receipt_id: string;
+      stock_value_npr: string;
+      stock_posted: boolean;
+    }>(
+      `SELECT receipt_id, stock_value_npr, stock_posted FROM app.receipt_lines WHERE receipt_id IN ($1, $2) ORDER BY receipt_id`,
+      [cableReversal.id, serialReversal.id],
+    );
+    expect(reversalLines).toEqual(
+      expect.arrayContaining([
+        { receipt_id: cableReversal.id, stock_value_npr: '-400.00', stock_posted: true },
+        { receipt_id: serialReversal.id, stock_value_npr: '-3000.00', stock_posted: true },
+      ]),
+    );
+    expect(cableReversal.lines[0]).toMatchObject({ stockPosted: true });
+    const [event] = await ownerRows<{ event: string; payload: { reverses: { sourceId: string } } }>(
+      `SELECT event, payload FROM app.posting_events WHERE source_id = $1 AND event = 'supply.goods_receipt.reversed'`,
+      [cableReversal.id],
+    );
+    expect(event).toMatchObject({
+      event: 'supply.goods_receipt.reversed',
+      payload: { reverses: { sourceId: cableReceiptId } },
+    });
+  });
+
+  it('refuses once the stock has moved', async () => {
+    const po = await newStockPo([{ itemId: cableId, quantity: '5', price: '100.00' }]);
+    const draft = await createDraft(
+      po,
+      [{ poLineId: line(po).id, quantity: '4', locationId: main1 }],
+      { warehouseId: warehouse1 },
+    );
+    const received = await confirm(draft.id);
+    await runAsWarehouse((tx) =>
+      stockLedger.postOut(
+        tx,
+        scopeA,
+        warehouseActor(),
+        { sourceType: 'stock_issue', sourceId: randomUUID(), occurredOn: '2026-11-09' },
+        [
+          {
+            sourceLineId: randomUUID(),
+            movementType: 'issue',
+            itemId: cableId,
+            place: { warehouseId: warehouse1, locationId: main1, batchId: null },
+            quantity: '1',
+          },
+        ],
+      ),
+    );
+
+    const [before] = await ownerRows<{ next_value: string }>(
+      `SELECT next_value::text FROM app.number_series WHERE tenant_id = $1 AND organization_id = $2 AND key = 'GRN' AND fiscal_year = '2083/84'`,
+      [scopeA.tenantId, scopeA.organizationId],
+    );
+    const error = await httpErrorOf(reverse(received.id));
+    expect(error.getStatus()).toBe(409);
+    expect(codeOf(error)).toBe('stock_already_moved');
+    const [after] = await ownerRows<{ status: string }>(
+      `SELECT status FROM app.receipts WHERE id = $1`,
+      [received.id],
+    );
+    expect(after?.status).toBe('confirmed');
+    expect(
+      await ownerRows(`SELECT id FROM app.receipts WHERE reverses_receipt_id = $1`, [received.id]),
+    ).toHaveLength(0);
+    const [unchanged] = await ownerRows<{ next_value: string }>(
+      `SELECT next_value::text FROM app.number_series WHERE tenant_id = $1 AND organization_id = $2 AND key = 'GRN' AND fiscal_year = '2083/84'`,
+      [scopeA.tenantId, scopeA.organizationId],
+    );
+    expect(unchanged?.next_value).toBe(before?.next_value);
+
+    const nextPo = await newStockPo([{ itemId: cableId, quantity: '2', price: '100.00' }]);
+    const next = await createDraft(
+      nextPo,
+      [{ poLineId: line(nextPo).id, quantity: '1', locationId: main1 }],
+      { warehouseId: warehouse1 },
+    );
+    const [nextRow] = await ownerRows<{ number_seq: number }>(
+      `SELECT number_seq FROM app.receipts WHERE id = $1`,
+      [next.id],
+    );
+    expect(nextRow?.number_seq).toBe(Number(before?.next_value));
   });
 });
