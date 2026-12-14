@@ -35,7 +35,7 @@ import {
   type PayoutPayeeKind,
   type PayoutRow,
 } from '@bos/db';
-import { roundMoney, parseDecimal } from '@bos/money-rules';
+import { moneyToString, parseDecimal, roundMoney } from '@bos/money-rules';
 import {
   ConflictException,
   ForbiddenException,
@@ -80,6 +80,7 @@ import { MoneyService } from '../../platform/settings/money.service';
 import { NumberingService } from '../../platform/settings/numbering.service';
 import { SqlUsersStore } from '../../platform/users/users.store';
 import { LedgerService } from '../ledger/ledger.service';
+import { checkAdvancePayoutLines } from '../payables/payment-requests/advance.rules';
 import { PAYOUT_OWNER_TYPE } from './payout-owner.policy';
 import { PayoutReadService } from './payout-read.service';
 import { redactPayout } from './payout-redaction';
@@ -122,6 +123,14 @@ export interface PayoutPayeeHandler {
   /** The owner a proof of this payout must have (R-15). Absent: owner type `payout`, the payment request id. F16 and F32 answer it. */
   proofOwner?(payout: PayoutRow): PayoutProofOwner;
 }
+
+type CheckedPayoutLine = {
+  lineNo: number;
+  sourceKind: 'payment_request_line' | 'advance';
+  paymentRequestLineId: string | null;
+  openItemId: string | null;
+  amount: string;
+};
 
 const notFound = (message = 'Payment not found') =>
   new NotFoundException({ code: 'not_found', message });
@@ -968,14 +977,63 @@ export class PayoutsService {
     body: RecordPayoutBody,
     excludePayoutId: string | null,
   ) {
-    if (!isPayable(request.status) || request.paymentType === 'advance') {
-      throw notPayable(request.status);
-    }
+    if (!isPayable(request.status)) throw notPayable(request.status);
     const accountId = body.fromBankAccountId ?? request.fromBankAccountId;
     await this.assertAccount(tx, scope, accountId, request.currency);
-    const requestLines = await this.requestLinesLeft(tx, scope, request.id, excludePayoutId);
-    const lines = checkPayoutLines(body.lines, requestLines);
-    const amount = payoutTotal(lines);
+    let lines: CheckedPayoutLine[];
+    let amount: string;
+    if (request.paymentType === 'advance') {
+      const filters = [
+        eq(payouts.paymentRequestId, request.id),
+        inArray(payouts.status, [...LIVE_PAYOUT_STATUSES]),
+        ...(excludePayoutId === null ? [] : [ne(payouts.id, excludePayoutId)]),
+      ];
+      const [taken] = await tx
+        .select({
+          amount: sql<string>`coalesce(sum(${payouts.amount}), 0)::numeric(18, 2)::text`,
+        })
+        .from(payouts)
+        .where(scoped(scope).where(payouts, and(...filters)));
+      const remaining = parseDecimal(request.totalAmount).minus(parseDecimal(taken?.amount ?? '0'));
+      const left = moneyToString(remaining.gt(0) ? remaining : parseDecimal('0'));
+      const checked = checkAdvancePayoutLines(body.lines, left);
+      if (!checked.ok) {
+        throw new PayoutError(
+          checked.code,
+          checked.code === 'PAYOUT_LINES_INVALID'
+            ? 'An advance is paid with one advance line'
+            : 'The payment is more than the advance has left',
+        );
+      }
+      amount = checked.amount;
+      lines = [
+        {
+          lineNo: 1,
+          sourceKind: 'advance',
+          paymentRequestLineId: null,
+          openItemId: null,
+          amount,
+        },
+      ];
+    } else {
+      const advanceLine = body.lines.findIndex((line) => line.sourceKind === 'advance');
+      if (advanceLine >= 0) {
+        throw new PayoutError(
+          'PAYOUT_LINES_INVALID',
+          `Line ${advanceLine + 1}: this request pays bill lines only`,
+        );
+      }
+      const requestLines = await this.requestLinesLeft(tx, scope, request.id, excludePayoutId);
+      const checked = checkPayoutLines(body.lines, requestLines);
+      lines = checked.map((line) => ({
+        lineNo: line.lineNo,
+        sourceKind: 'payment_request_line',
+        paymentRequestLineId: line.paymentRequestLineId,
+        openItemId: line.openItemId,
+        amount: line.amount,
+      }));
+      amount = payoutTotal(lines);
+    }
     if (body.bankReference !== undefined) {
       await this.assertReferenceFree(tx, scope, accountId, body.bankReference, excludePayoutId);
     }
@@ -1108,7 +1166,7 @@ export class PayoutsService {
     tx: DbTransaction,
     scope: TxScope,
     payoutId: string,
-    lines: ReturnType<typeof checkPayoutLines>,
+    lines: readonly CheckedPayoutLine[],
   ): Promise<void> {
     await tx.insert(payoutLines).values(
       lines.map((l) => ({
@@ -1116,7 +1174,7 @@ export class PayoutsService {
         organizationId: scope.organizationId,
         payoutId,
         lineNo: l.lineNo,
-        sourceKind: 'payment_request_line' as const,
+        sourceKind: l.sourceKind,
         paymentRequestLineId: l.paymentRequestLineId,
         openItemId: l.openItemId,
         amount: l.amount,
