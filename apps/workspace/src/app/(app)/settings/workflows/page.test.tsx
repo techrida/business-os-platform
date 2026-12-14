@@ -66,6 +66,8 @@ vi.mock('@/components/ui/member-picker', async () => {
   };
 });
 let session: Session;
+let readinessAnswer: unknown[] = [];
+let workflowsAnswer: unknown[] = [];
 const first = '11111111-1111-4111-8111-000000000200';
 const second = '22222222-2222-4222-8222-222222222222';
 const group = '33333333-3333-4333-8333-333333333333';
@@ -95,10 +97,14 @@ function jsonBody(body: unknown): unknown {
 beforeEach(() => {
   vi.resetAllMocks();
   held = new Set(EDITOR);
+  readinessAnswer = [];
+  workflowsAnswer = [];
   session = { accessToken: 'caller-token', orgKind: 'staff', roles: ['management'] } as Session;
   const respond = (caller: Session, path: string, init?: RequestInit): Response => {
     expect(caller).toBe(session);
     const url = new URL(path, 'http://api.test');
+    if (url.pathname === '/v1/admin/workflows/readiness') return Response.json({ blocked: readinessAnswer });
+    if (url.pathname === '/v1/admin/workflows') return Response.json(workflowsAnswer);
     if (url.pathname === '/v1/admin/users') return Response.json({}, { status: 403 });
     if (url.pathname === '/v1/admin/workflows/facts') return Response.json({ facts: {} });
     if (url.pathname.endsWith('/people')) {
@@ -123,6 +129,40 @@ beforeEach(() => {
     return Response.json([]);
   };
   vi.mocked(apiFetch).mockImplementation((...args) => Promise.resolve(respond(...args)));
+});
+
+it('shows the readiness box with what the API answered', async () => {
+  workflowsAnswer = [
+    {
+      id: group,
+      key: 'small_ready',
+      name: 'Small ready',
+      documentType: 'small_ready',
+      currentVersionId: group,
+      versions: [
+        {
+          ...version({
+            documentType: 'small_ready',
+            steps: [{ id: 'x', kind: 'role', role: 'finance', reason: 'Review' }],
+          }),
+          status: 'published',
+          publishedAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+    },
+  ];
+  readinessAnswer = [
+    {
+      documentType: 'small_ready',
+      stepId: 'x',
+      reason: 'No one can approve this step today.',
+    },
+  ];
+
+  const html = renderToStaticMarkup(await WorkflowsPage());
+
+  expect(html).toContain('Who can approve today');
+  expect(html).toContain('No one can approve this step today.');
 });
 
 it('enables named group and delegation assignments without general directory access', async () => {
