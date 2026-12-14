@@ -169,20 +169,12 @@ export const manualJournalLines = appSchema.table(
     foreignKey({
       name: 'manual_journal_lines_manual_journal_fk',
       columns: [t.tenantId, t.organizationId, t.manualJournalId],
-      foreignColumns: [
-        manualJournals.tenantId,
-        manualJournals.organizationId,
-        manualJournals.id,
-      ],
+      foreignColumns: [manualJournals.tenantId, manualJournals.organizationId, manualJournals.id],
     }),
     foreignKey({
       name: 'manual_journal_lines_gl_account_fk',
       columns: [t.tenantId, t.organizationId, t.glAccountId],
-      foreignColumns: [
-        glAccounts.tenantId,
-        glAccounts.organizationId,
-        glAccounts.id,
-      ],
+      foreignColumns: [glAccounts.tenantId, glAccounts.organizationId, glAccounts.id],
     }),
     index('manual_journal_lines_tenant_customer_party_idx').on(t.tenantId, t.customerPartyId),
     index('manual_journal_lines_tenant_vendor_party_idx').on(t.tenantId, t.vendorPartyId),

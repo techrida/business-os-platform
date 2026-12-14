@@ -4,7 +4,9 @@ import { FINANCE_INBOX_TYPES, FINANCE_NAV_TABS, FINANCE_QUICK_ACTIONS } from './
 
 describe('manual journal finance registry', () => {
   it('shows the Manual journals tab, inbox type and quick action', () => {
-    expect(FINANCE_NAV_TABS.find((row) => row.id === 'finance.ledger.manual-journals')).toMatchObject({
+    expect(
+      FINANCE_NAV_TABS.find((row) => row.id === 'finance.ledger.manual-journals'),
+    ).toMatchObject({
       ready: true,
       href: '/accounting/manual-journals',
     });

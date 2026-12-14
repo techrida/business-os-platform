@@ -39,12 +39,29 @@ export default async function NewManualJournalPage() {
       title="New manual journal"
       activeHref={LIST_PATH}
       can={can}
-      actions={<LinkButton href={LIST_PATH} variant="secondary">Cancel</LinkButton>}
+      actions={
+        <LinkButton href={LIST_PATH} variant="secondary">
+          Cancel
+        </LinkButton>
+      }
     >
       {!canPrepare ? (
-        <Alert tone="info" role="alert" title="Your roles do not include preparing manual journals." />
+        <Alert
+          tone="info"
+          role="alert"
+          title="Your roles do not include preparing manual journals."
+        />
       ) : problem !== null ? (
-        <Alert tone={problem.status === 403 ? 'info' : 'error'} role="alert" title="Accounts did not load." actions={<LinkButton href={PATH} variant="secondary">Reload</LinkButton>}>
+        <Alert
+          tone={problem.status === 403 ? 'info' : 'error'}
+          role="alert"
+          title="Accounts did not load."
+          actions={
+            <LinkButton href={PATH} variant="secondary">
+              Reload
+            </LinkButton>
+          }
+        >
           {problem.message}
         </Alert>
       ) : (

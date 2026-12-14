@@ -25,7 +25,8 @@ export function listManualJournals(
   return callList(
     session,
     listQuery(ROOT, {
-      status: query.status !== undefined ? ManualJournalStatusSchema.parse(query.status) : undefined,
+      status:
+        query.status !== undefined ? ManualJournalStatusSchema.parse(query.status) : undefined,
       kind: query.kind !== undefined ? ManualJournalKindSchema.parse(query.kind) : undefined,
       from: query.from,
       to: query.to,
@@ -103,4 +104,3 @@ export function reverseManualJournal(
     jsonInit('POST', body, idempotencyKey),
   );
 }
-

@@ -23,7 +23,10 @@ import {
   manualJournals,
 } from './schema/gl-manual.js';
 
-const SQL_TEXT = readFileSync(new URL('../migrations/0600_manual_journals.sql', import.meta.url), 'utf8');
+const SQL_TEXT = readFileSync(
+  new URL('../migrations/0600_manual_journals.sql', import.meta.url),
+  'utf8',
+);
 
 const DRIZZLE: Record<string, PgTable> = {
   manual_journals: manualJournals,
@@ -81,7 +84,9 @@ interface Shape {
 }
 
 const indexColumns = (list: string[]) =>
-  list.map((column) => (column.includes('(') ? '(sql)' : column.replaceAll('"', '').trim())).join(',');
+  list
+    .map((column) => (column.includes('(') ? '(sql)' : column.replaceAll('"', '').trim()))
+    .join(',');
 
 function parseSql(text: string): Map<string, Shape> {
   const tables = new Map<string, Shape>();
@@ -144,26 +149,30 @@ describe('manual journal contracts and schema', () => {
     expect(constraints).toEqual([...EXPECTED_CONSTRAINTS].sort());
   });
 
-  it.each(Object.keys(DRIZZLE))('%s matches the migration columns, constraints, and indexes', (name) => {
-    const table = DRIZZLE[name];
-    if (table === undefined) throw new Error(`no Drizzle table for ${name}`);
-    expect(getTableConfig(table).schema).toBe('app');
-    const sqlShape = parsed.get(name);
-    if (sqlShape === undefined) throw new Error(`no SQL table for ${name}`);
-    expect(sorted(drizzleShape(table))).toEqual(
-      sorted({
-        ...sqlShape,
-        constraints: sqlShape.constraints.filter(
-          (constraint) => !SQL_ONLY_CONSTRAINTS.includes(constraint),
-        ),
-      }),
-    );
-  });
+  it.each(Object.keys(DRIZZLE))(
+    '%s matches the migration columns, constraints, and indexes',
+    (name) => {
+      const table = DRIZZLE[name];
+      if (table === undefined) throw new Error(`no Drizzle table for ${name}`);
+      expect(getTableConfig(table).schema).toBe('app');
+      const sqlShape = parsed.get(name);
+      if (sqlShape === undefined) throw new Error(`no SQL table for ${name}`);
+      expect(sorted(drizzleShape(table))).toEqual(
+        sorted({
+          ...sqlShape,
+          constraints: sqlShape.constraints.filter(
+            (constraint) => !SQL_ONLY_CONSTRAINTS.includes(constraint),
+          ),
+        }),
+      );
+    },
+  );
 
   it('leaves only the five dimension and party foreign keys SQL-only', () => {
     const lineConstraints = parsed.get('manual_journal_lines')?.constraints ?? [];
-    expect(lineConstraints.filter((constraint) => SQL_ONLY_CONSTRAINTS.includes(constraint)).sort())
-      .toEqual([...SQL_ONLY_CONSTRAINTS].sort());
+    expect(
+      lineConstraints.filter((constraint) => SQL_ONLY_CONSTRAINTS.includes(constraint)).sort(),
+    ).toEqual([...SQL_ONLY_CONSTRAINTS].sort());
   });
 
   it('audits and enables tenant RLS on both tables', () => {
@@ -188,7 +197,11 @@ interface Scope {
   organizationId: string;
 }
 
-async function inTx<T>(pool: Pool, scope: Scope, fn: (client: PoolClient) => Promise<T>): Promise<T> {
+async function inTx<T>(
+  pool: Pool,
+  scope: Scope,
+  fn: (client: PoolClient) => Promise<T>,
+): Promise<T> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');

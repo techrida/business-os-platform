@@ -151,8 +151,8 @@ export function ManualJournalForm({
     memo: initial?.memo ?? '',
     autoReverseOn: initial?.autoReverseOn ?? '',
   }));
-  const [lines, setLines] = useState<LineValues[]>(() =>
-    initial?.lines.map((line) => ({ ...line })) ?? [emptyLine(), emptyLine()],
+  const [lines, setLines] = useState<LineValues[]>(
+    () => initial?.lines.map((line) => ({ ...line })) ?? [emptyLine(), emptyLine()],
   );
   const picker = useExclusiveOpen();
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -171,7 +171,9 @@ export function ManualJournalForm({
   const setHeaderValue = (name: keyof HeaderValues, value: string) =>
     setHeader((current) => ({ ...current, [name]: value }));
   const setLineValue = (index: number, name: keyof LineValues, value: string) =>
-    setLines((current) => current.map((line, at) => (at === index ? { ...line, [name]: value } : line)));
+    setLines((current) =>
+      current.map((line, at) => (at === index ? { ...line, [name]: value } : line)),
+    );
   const totals = formTotals(lines);
   const accountOptions: readonly ComboboxOption[] = accounts.map((account) => ({
     id: account.id,
@@ -195,7 +197,13 @@ export function ManualJournalForm({
             tabIndex={-1}
             tone="error"
             role="alert"
-            actions={state.reload ? <LinkButton href={journal ? `${LIST_PATH}/${journal.id}` : LIST_PATH}>Reload this page</LinkButton> : null}
+            actions={
+              state.reload ? (
+                <LinkButton href={journal ? `${LIST_PATH}/${journal.id}` : LIST_PATH}>
+                  Reload this page
+                </LinkButton>
+              ) : null
+            }
           >
             {state.error}
           </Alert>
@@ -203,7 +211,13 @@ export function ManualJournalForm({
         {errors.lines ? <p role="alert">{errors.lines}</p> : null}
 
         <Panel title="Journal details">
-          <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))' }}>
+          <div
+            style={{
+              display: 'grid',
+              gap: 16,
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
+            }}
+          >
             <Field label="Kind" error={errors.kind}>
               {(control) => (
                 <Select
@@ -271,25 +285,52 @@ export function ManualJournalForm({
               const account = accounts.find((item) => item.id === line.glAccountId);
               const prefix = `line:${index}:`;
               return (
-                <fieldset key={index} style={{ border: '1px solid var(--border-subtle)', borderRadius: 12, padding: 16 }}>
+                <fieldset
+                  key={index}
+                  style={{
+                    border: '1px solid var(--border-subtle)',
+                    borderRadius: 12,
+                    padding: 16,
+                  }}
+                >
                   <legend>Line {index + 1}</legend>
-                  <input type="hidden" name={`${prefix}isControl`} value={account?.isControl ? 'true' : 'false'} />
-                  <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))' }}>
+                  <input
+                    type="hidden"
+                    name={`${prefix}isControl`}
+                    value={account?.isControl ? 'true' : 'false'}
+                  />
+                  <div
+                    style={{
+                      display: 'grid',
+                      gap: 16,
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
+                    }}
+                  >
                     <Field label="Account" error={errors[`${prefix}glAccountId`]}>
                       {(control) => (
                         <>
-                          <input type="hidden" name={`${prefix}glAccountId`} value={line.glAccountId} />
+                          <input
+                            type="hidden"
+                            name={`${prefix}glAccountId`}
+                            value={line.glAccountId}
+                          />
                           <Combobox
                             {...control}
                             options={accountOptions}
                             value={line.glAccountId}
                             onChange={(id) => {
                               const selected = accounts.find((item) => item.id === id);
-                              setLines((current) => current.map((value, at) =>
-                                at === index
-                                  ? { ...value, glAccountId: id, partyType: defaultPartyType(selected) }
-                                  : value,
-                              ));
+                              setLines((current) =>
+                                current.map((value, at) =>
+                                  at === index
+                                    ? {
+                                        ...value,
+                                        glAccountId: id,
+                                        partyType: defaultPartyType(selected),
+                                      }
+                                    : value,
+                                ),
+                              );
                             }}
                             open={picker.isOpen(`account-${index}`)}
                             onOpenChange={(open) => picker.setOpen(`account-${index}`, open)}
@@ -303,7 +344,13 @@ export function ManualJournalForm({
                     </Field>
                     <Field label="Debit or credit" error={errors[`${prefix}side`]}>
                       {(control) => (
-                        <Select {...control} name={`${prefix}side`} value={line.side} onChange={(event) => setLineValue(index, 'side', event.target.value)} disabled={pending}>
+                        <Select
+                          {...control}
+                          name={`${prefix}side`}
+                          value={line.side}
+                          onChange={(event) => setLineValue(index, 'side', event.target.value)}
+                          disabled={pending}
+                        >
                           <option value="debit">Debit</option>
                           <option value="credit">Credit</option>
                         </Select>
@@ -311,7 +358,13 @@ export function ManualJournalForm({
                     </Field>
                     <Field label="Currency" error={errors[`${prefix}currency`]}>
                       {(control) => (
-                        <Select {...control} name={`${prefix}currency`} value={line.currency} onChange={(event) => setLineValue(index, 'currency', event.target.value)} disabled={pending}>
+                        <Select
+                          {...control}
+                          name={`${prefix}currency`}
+                          value={line.currency}
+                          onChange={(event) => setLineValue(index, 'currency', event.target.value)}
+                          disabled={pending}
+                        >
                           <option value="NPR">NPR</option>
                           <option value="INR">INR</option>
                           <option value="USD">USD</option>
@@ -351,20 +404,35 @@ export function ManualJournalForm({
                       <>
                         <Field label="Party type" error={errors[`${prefix}partyType`]}>
                           {(control) => (
-                            <Select {...control} name={`${prefix}partyType`} value={line.partyType} onChange={(event) => setLineValue(index, 'partyType', event.target.value)} required disabled={pending}>
+                            <Select
+                              {...control}
+                              name={`${prefix}partyType`}
+                              value={line.partyType}
+                              onChange={(event) =>
+                                setLineValue(index, 'partyType', event.target.value)
+                              }
+                              required
+                              disabled={pending}
+                            >
                               <option value="">Choose a type</option>
                               <option value="customer">Customer</option>
                               <option value="vendor">Vendor</option>
                             </Select>
                           )}
                         </Field>
-                        <Field label="Customer or vendor id" help="Needed on a control account" error={errors[`${prefix}partyId`]}>
+                        <Field
+                          label="Customer or vendor id"
+                          help="Needed on a control account"
+                          error={errors[`${prefix}partyId`]}
+                        >
                           {(control) => (
                             <Input
                               {...control}
                               name={`${prefix}partyId`}
                               value={line.partyId}
-                              onChange={(event) => setLineValue(index, 'partyId', event.target.value)}
+                              onChange={(event) =>
+                                setLineValue(index, 'partyId', event.target.value)
+                              }
                               required
                               disabled={pending}
                             />
@@ -374,7 +442,14 @@ export function ManualJournalForm({
                     ) : null}
                     <Field label="Memo" optional error={errors[`${prefix}memo`]}>
                       {(control) => (
-                        <Input {...control} name={`${prefix}memo`} value={line.memo} onChange={(event) => setLineValue(index, 'memo', event.target.value)} maxLength={300} disabled={pending} />
+                        <Input
+                          {...control}
+                          name={`${prefix}memo`}
+                          value={line.memo}
+                          onChange={(event) => setLineValue(index, 'memo', event.target.value)}
+                          maxLength={300}
+                          disabled={pending}
+                        />
                       )}
                     </Field>
                   </div>
@@ -392,7 +467,12 @@ export function ManualJournalForm({
               );
             })}
             {lines.length < MAX_LINES ? (
-              <Button type="button" variant="secondary" onClick={() => setLines((current) => [...current, emptyLine()])} disabled={pending}>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setLines((current) => [...current, emptyLine()])}
+                disabled={pending}
+              >
                 Add line
               </Button>
             ) : null}
@@ -403,7 +483,14 @@ export function ManualJournalForm({
             <span>Credit {totals.creditNpr} NPR</span>
             <span>
               Difference{' '}
-              <strong aria-live="polite" style={totals.differenceNpr === '0.00' ? undefined : { color: 'var(--color-warning-text, #8a4b00)' }}>
+              <strong
+                aria-live="polite"
+                style={
+                  totals.differenceNpr === '0.00'
+                    ? undefined
+                    : { color: 'var(--color-warning-text, #8a4b00)' }
+                }
+              >
                 {totals.differenceNpr} NPR
               </strong>
             </span>
@@ -439,7 +526,12 @@ export function ManualJournalCommandButtons({
         action={submitManualJournalAction}
         reloadHref={`${LIST_PATH}/${journal.id}`}
       >
-        {() => <><input type="hidden" name="id" value={journal.id} /><input type="hidden" name="expectedVersion" value={journal.version} /></>}
+        {() => (
+          <>
+            <input type="hidden" name="id" value={journal.id} />
+            <input type="hidden" name="expectedVersion" value={journal.version} />
+          </>
+        )}
       </TransactionFormDialog>
       <TransactionFormDialog<ManualJournalFormState>
         trigger="Discard"
@@ -452,14 +544,27 @@ export function ManualJournalCommandButtons({
         action={discardManualJournalAction}
         reloadHref={`${LIST_PATH}/${journal.id}`}
       >
-        {() => <><input type="hidden" name="id" value={journal.id} /><input type="hidden" name="expectedVersion" value={journal.version} /></>}
+        {() => (
+          <>
+            <input type="hidden" name="id" value={journal.id} />
+            <input type="hidden" name="expectedVersion" value={journal.version} />
+          </>
+        )}
       </TransactionFormDialog>
     </div>
   );
 }
 
-export function ManualJournalReverseDialog({ journal, idempotencyKey }: { journal: ManualJournalDetailDto; idempotencyKey: string }) {
-  const todayKathmandu = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kathmandu' }).format(new Date());
+export function ManualJournalReverseDialog({
+  journal,
+  idempotencyKey,
+}: {
+  journal: ManualJournalDetailDto;
+  idempotencyKey: string;
+}) {
+  const todayKathmandu = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kathmandu' }).format(
+    new Date(),
+  );
   const [date, setDate] = useState(todayKathmandu);
   const [reason, setReason] = useState('');
   return (
@@ -478,10 +583,28 @@ export function ManualJournalReverseDialog({ journal, idempotencyKey }: { journa
           <input type="hidden" name="id" value={journal.id} />
           <input type="hidden" name="expectedVersion" value={journal.version} />
           <Field label="Reversal date" error={state.errors?.accountingDate}>
-            {(control) => <DatePicker {...control} name="accountingDate" value={date} onChange={setDate} required />}
+            {(control) => (
+              <DatePicker
+                {...control}
+                name="accountingDate"
+                value={date}
+                onChange={setDate}
+                required
+              />
+            )}
           </Field>
           <Field label="Reason" error={state.errors?.reason}>
-            {(control) => <Textarea {...control} name="reason" value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} rows={3} required />}
+            {(control) => (
+              <Textarea
+                {...control}
+                name="reason"
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+                maxLength={500}
+                rows={3}
+                required
+              />
+            )}
           </Field>
         </>
       )}

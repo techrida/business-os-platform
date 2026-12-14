@@ -27,7 +27,9 @@ import type { ManualJournalFormState } from './_lib/state';
 
 const NO_PREPARE = 'Your roles do not include preparing manual journals.';
 
-async function mayPrepare(session: Awaited<ReturnType<typeof requireStaffSession>>): Promise<boolean> {
+async function mayPrepare(
+  session: Awaited<ReturnType<typeof requireStaffSession>>,
+): Promise<boolean> {
   return (await getPermissionCheck(session))('gl.journal.prepare');
 }
 

@@ -47,7 +47,13 @@ import { AuditService } from '../../../platform/audit/audit.service';
 import { can } from '../../../platform/authz/can';
 import { DB, type Db } from '../../../platform/db/db.module';
 import { withIdempotency } from '../../../platform/db/idempotency';
-import { READ_ONLY, type Actor, type DbTransaction, type TxScope, withTx } from '../../../platform/db/tx';
+import {
+  READ_ONLY,
+  type Actor,
+  type DbTransaction,
+  type TxScope,
+  withTx,
+} from '../../../platform/db/tx';
 import { readTxContext } from '../../../platform/documents/tx-context';
 import { GlBooksError } from '../books/gl-books.errors';
 import { LedgerError, LedgerService } from '../../ledger/ledger.service';
@@ -115,17 +121,31 @@ export class GlManualJournalsService {
       scope,
       actor,
       async (tx) => {
-        const conditions = this.listWhere(scope, query);
-        const where = and(...conditions);
         const [totalRow] = await tx
           .select({ total: count() })
           .from(manualJournals)
-          .where(where);
+          .where(
+            and(
+              eq(manualJournals.tenantId, scope.tenantId),
+              eq(manualJournals.organizationId, scope.organizationId),
+              ...this.listWhere(query),
+            ),
+          );
         const rows = await tx
           .select()
           .from(manualJournals)
-          .where(where)
-          .orderBy(desc(manualJournals.accountingDate), desc(manualJournals.createdAt), desc(manualJournals.id))
+          .where(
+            and(
+              eq(manualJournals.tenantId, scope.tenantId),
+              eq(manualJournals.organizationId, scope.organizationId),
+              ...this.listWhere(query),
+            ),
+          )
+          .orderBy(
+            desc(manualJournals.accountingDate),
+            desc(manualJournals.createdAt),
+            desc(manualJournals.id),
+          )
           .limit(query.limit)
           .offset(query.offset);
         if (rows.length === 0) return { rows: [], total: totalRow?.total ?? 0 };
@@ -152,7 +172,11 @@ export class GlManualJournalsService {
           books === undefined
             ? []
             : await tx
-                .select({ sourceId: journals.sourceId, id: journals.id, revision: journals.revision })
+                .select({
+                  sourceId: journals.sourceId,
+                  id: journals.id,
+                  revision: journals.revision,
+                })
                 .from(journals)
                 .where(
                   and(
@@ -179,7 +203,9 @@ export class GlManualJournalsService {
             ),
           );
         const reversedById = new Map(
-          reversals.flatMap((row) => (row.originalId === null ? [] : [[row.originalId, row.id] as const])),
+          reversals.flatMap((row) =>
+            row.originalId === null ? [] : [[row.originalId, row.id] as const],
+          ),
         );
         return {
           rows: rows.map((row) =>
@@ -234,7 +260,10 @@ export class GlManualJournalsService {
       }
       if (row.status !== 'draft') throw invalidTransition(row.status, 'changed');
       if (row.reversesManualJournalId !== null) {
-        throw conflict('invalid_transition', 'A reversal cannot be changed; discard it and reverse again');
+        throw conflict(
+          'invalid_transition',
+          'A reversal cannot be changed; discard it and reverse again',
+        );
       }
       const journal = body.journal;
       await this.checkLines(tx, scope, journal.accountingDate, journal.lines);
@@ -267,15 +296,22 @@ export class GlManualJournalsService {
 
   async submit(id: string, body: VersionBody, key: string): Promise<ManualJournalDetailDto> {
     try {
-      return await this.command('manual_journal.submit', key, id, body, 200, async (tx, scope, actor) => {
-        const row = await this.lock(tx, scope, id);
-        if (row.version !== body.expectedVersion) {
-          throw conflict('conflict', 'This manual journal changed since you opened it');
-        }
-        if (row.status !== 'draft') throw invalidTransition(row.status, 'submitted');
-        await this.submitRow(tx, scope, actor, row);
-        return this.detail(tx, scope, id);
-      });
+      return await this.command(
+        'manual_journal.submit',
+        key,
+        id,
+        body,
+        200,
+        async (tx, scope, actor) => {
+          const row = await this.lock(tx, scope, id);
+          if (row.version !== body.expectedVersion) {
+            throw conflict('conflict', 'This manual journal changed since you opened it');
+          }
+          if (row.status !== 'draft') throw invalidTransition(row.status, 'submitted');
+          await this.submitRow(tx, scope, actor, row);
+          return this.detail(tx, scope, id);
+        },
+      );
     } catch (error) {
       if (error instanceof NoEligibleApprover) {
         throw new UnprocessableEntityException({
@@ -319,94 +355,105 @@ export class GlManualJournalsService {
     key: string,
   ): Promise<ManualJournalDetailDto> {
     try {
-      return await this.command('manual_journal.reverse', key, id, body, 201, async (tx, scope, actor) => {
-        const original = await this.lock(tx, scope, id);
-        if (original.version !== body.expectedVersion) {
-          throw conflict('conflict', 'This manual journal changed since you opened it');
-        }
-        if (original.status === 'reversed') {
-          throw new ManualJournalError(
-            'manual_journal_already_reversed',
-            'This manual journal was already reversed',
-          );
-        }
-        if (original.status !== 'posted') throw invalidTransition(original.status, 'reversed');
-        const [existing] = await tx
-          .select({ id: manualJournals.id })
-          .from(manualJournals)
-          .where(
-            scoped(
-              scope,
-            ).where(manualJournals, eq(manualJournals.reversesManualJournalId, original.id)),
-          )
-          .limit(1);
-        if (existing !== undefined) {
-          throw new ManualJournalError(
-            'manual_journal_already_reversed',
-            'This manual journal was already reversed',
-          );
-        }
-        if (body.accountingDate < original.accountingDate) {
-          throw new BadRequestException({
-            code: 'bad_request',
-            message: 'The reversal cannot be dated before the journal it reverses',
-          });
-        }
-        const originalLines = await tx
-          .select()
-          .from(manualJournalLines)
-          .where(
-            scoped(scope).where(manualJournalLines, eq(manualJournalLines.manualJournalId, id)),
-          )
-          .orderBy(asc(manualJournalLines.lineNo));
-        let reversal: ManualJournalRow;
-        try {
-          const [row] = await tx
-            .insert(manualJournals)
-            .values({
-              ...scope,
-              kind: original.kind,
-              accountingDate: body.accountingDate,
-              memo: reversalMemo(original.number ?? 'Draft', body.reason),
-              reversesManualJournalId: original.id,
-              autoReverseOn: null,
-              preparedBy: actor.id,
-            })
-            .returning();
-          reversal = row!;
-        } catch (error) {
-          const pg = (error as { cause?: { code?: string; constraint?: string } }).cause;
-          if (pg?.code === '23505' && pg.constraint === 'manual_journals_tenant_reverses_unique') {
+      return await this.command(
+        'manual_journal.reverse',
+        key,
+        id,
+        body,
+        201,
+        async (tx, scope, actor) => {
+          const original = await this.lock(tx, scope, id);
+          if (original.version !== body.expectedVersion) {
+            throw conflict('conflict', 'This manual journal changed since you opened it');
+          }
+          if (original.status === 'reversed') {
             throw new ManualJournalError(
               'manual_journal_already_reversed',
               'This manual journal was already reversed',
             );
           }
-          throw error;
-        }
-        const reversalLines = originalLines.map((line) => ({
-          glAccountId: line.glAccountId,
-          side: swapSide(line.side),
-          currency: line.currency,
-          amount: line.amount,
-          fxRate: line.fxRate,
-          ...(line.customerPartyId === null ? {} : { customerPartyId: line.customerPartyId }),
-          ...(line.vendorPartyId === null ? {} : { vendorPartyId: line.vendorPartyId }),
-          ...(line.projectId === null ? {} : { projectId: line.projectId }),
-          ...(line.costCenterId === null ? {} : { costCenterId: line.costCenterId }),
-          ...(line.departmentId === null ? {} : { departmentId: line.departmentId }),
-          ...(line.memo === null ? {} : { memo: line.memo }),
-        })) as ManualJournalLineInput[];
-        await this.writeLines(tx, scope, reversal.id, reversalLines);
-        await this.audit.record(tx, {
-          action: 'gl.manual_journal.reversal_started',
-          entityType: 'manual_journals',
-          entityId: original.id,
-          meta: { reversalId: reversal.id, reason: body.reason },
-        });
-        await this.submitRow(tx, scope, actor, reversal);
-        return this.detail(tx, scope, reversal.id);
-      });
+          if (original.status !== 'posted') throw invalidTransition(original.status, 'reversed');
+          const [existing] = await tx
+            .select({ id: manualJournals.id })
+            .from(manualJournals)
+            .where(
+              scoped(scope).where(
+                manualJournals,
+                eq(manualJournals.reversesManualJournalId, original.id),
+              ),
+            )
+            .limit(1);
+          if (existing !== undefined) {
+            throw new ManualJournalError(
+              'manual_journal_already_reversed',
+              'This manual journal was already reversed',
+            );
+          }
+          if (body.accountingDate < original.accountingDate) {
+            throw new BadRequestException({
+              code: 'bad_request',
+              message: 'The reversal cannot be dated before the journal it reverses',
+            });
+          }
+          const originalLines = await tx
+            .select()
+            .from(manualJournalLines)
+            .where(
+              scoped(scope).where(manualJournalLines, eq(manualJournalLines.manualJournalId, id)),
+            )
+            .orderBy(asc(manualJournalLines.lineNo));
+          let reversal: ManualJournalRow;
+          try {
+            const [row] = await tx
+              .insert(manualJournals)
+              .values({
+                ...scope,
+                kind: original.kind,
+                accountingDate: body.accountingDate,
+                memo: reversalMemo(original.number ?? 'Draft', body.reason),
+                reversesManualJournalId: original.id,
+                autoReverseOn: null,
+                preparedBy: actor.id,
+              })
+              .returning();
+            reversal = row!;
+          } catch (error) {
+            const pg = (error as { cause?: { code?: string; constraint?: string } }).cause;
+            if (
+              pg?.code === '23505' &&
+              pg.constraint === 'manual_journals_tenant_reverses_unique'
+            ) {
+              throw new ManualJournalError(
+                'manual_journal_already_reversed',
+                'This manual journal was already reversed',
+              );
+            }
+            throw error;
+          }
+          const reversalLines = originalLines.map((line) => ({
+            glAccountId: line.glAccountId,
+            side: swapSide(line.side),
+            currency: line.currency,
+            amount: line.amount,
+            fxRate: line.fxRate,
+            ...(line.customerPartyId === null ? {} : { customerPartyId: line.customerPartyId }),
+            ...(line.vendorPartyId === null ? {} : { vendorPartyId: line.vendorPartyId }),
+            ...(line.projectId === null ? {} : { projectId: line.projectId }),
+            ...(line.costCenterId === null ? {} : { costCenterId: line.costCenterId }),
+            ...(line.departmentId === null ? {} : { departmentId: line.departmentId }),
+            ...(line.memo === null ? {} : { memo: line.memo }),
+          })) as ManualJournalLineInput[];
+          await this.writeLines(tx, scope, reversal.id, reversalLines);
+          await this.audit.record(tx, {
+            action: 'gl.manual_journal.reversal_started',
+            entityType: 'manual_journals',
+            entityId: original.id,
+            meta: { reversalId: reversal.id, reason: body.reason },
+          });
+          await this.submitRow(tx, scope, actor, reversal);
+          return this.detail(tx, scope, reversal.id);
+        },
+      );
     } catch (error) {
       if (error instanceof NoEligibleApprover) {
         throw new UnprocessableEntityException({
@@ -542,9 +589,7 @@ export class GlManualJournalsService {
       .select({ total: count() })
       .from(manualJournals)
       .where(
-        scoped(
-          scope,
-        ).where(
+        scoped(scope).where(
           manualJournals,
           and(
             eq(manualJournals.status, 'pending_approval'),
@@ -556,11 +601,7 @@ export class GlManualJournalsService {
     return row?.total ?? 0;
   }
 
-  async detail(
-    q: Db | DbTransaction,
-    scope: TxScope,
-    id: string,
-  ): Promise<ManualJournalDetailDto> {
+  async detail(q: Db | DbTransaction, scope: TxScope, id: string): Promise<ManualJournalDetailDto> {
     const [row] = await q
       .select()
       .from(manualJournals)
@@ -593,9 +634,7 @@ export class GlManualJournalsService {
           ),
         ),
       )
-      .where(
-        scoped(scope).where(manualJournalLines, eq(manualJournalLines.manualJournalId, id)),
-      )
+      .where(scoped(scope).where(manualJournalLines, eq(manualJournalLines.manualJournalId, id)))
       .orderBy(asc(manualJournalLines.lineNo));
     const attachmentRows = await q
       .select({ id: documents.id })
@@ -638,9 +677,7 @@ export class GlManualJournalsService {
     const [reversedBy] = await q
       .select({ id: manualJournals.id })
       .from(manualJournals)
-      .where(
-        scoped(scope).where(manualJournals, eq(manualJournals.reversesManualJournalId, id)),
-      )
+      .where(scoped(scope).where(manualJournals, eq(manualJournals.reversesManualJournalId, id)))
       .limit(1);
     const [preparedBy] = await q
       .select({ displayName: users.displayName, email: users.email })
@@ -665,10 +702,8 @@ export class GlManualJournalsService {
     return ManualJournalDetailDtoSchema.parse(dto);
   }
 
-  private listWhere(scope: TxScope, query: ManualJournalListQuery) {
+  private listWhere(query: ManualJournalListQuery) {
     return [
-      eq(manualJournals.tenantId, scope.tenantId),
-      eq(manualJournals.organizationId, scope.organizationId),
       ...(query.status === undefined ? [] : [eq(manualJournals.status, query.status)]),
       ...(query.kind === undefined ? [] : [eq(manualJournals.kind, query.kind)]),
       ...(query.from === undefined ? [] : [gte(manualJournals.accountingDate, query.from)]),
@@ -689,7 +724,11 @@ export class GlManualJournalsService {
       !can(principal, 'gl.journal.read').allowed &&
       !can(principal, 'gl.journal.prepare').allowed
     ) {
-      throw new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason: 'no_permission' });
+      throw new ForbiddenException({
+        code: 'forbidden',
+        message: 'Forbidden',
+        reason: 'no_permission',
+      });
     }
     return { scope, actor };
   }
@@ -704,7 +743,11 @@ export class GlManualJournalsService {
   ): Promise<T> {
     const { scope, actor } = this.caller.current();
     if (actor.kind !== 'user') {
-      throw new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason: 'no_permission' });
+      throw new ForbiddenException({
+        code: 'forbidden',
+        message: 'Forbidden',
+        reason: 'no_permission',
+      });
     }
     return withTx(this.db, scope, actor, async (tx) => {
       const done = await withIdempotency(
@@ -746,7 +789,9 @@ export class GlManualJournalsService {
       }
     }
 
-    const customers = [...new Set(lines.flatMap((line) => (line.customerPartyId ? [line.customerPartyId] : [])))];
+    const customers = [
+      ...new Set(lines.flatMap((line) => (line.customerPartyId ? [line.customerPartyId] : []))),
+    ];
     if (customers.length > 0) {
       const found = await tx
         .select({ id: parties.id })
@@ -762,7 +807,9 @@ export class GlManualJournalsService {
       const missing = customers.find((partyId) => !ids.has(partyId));
       if (missing !== undefined) throw notFound('Customer');
     }
-    const vendors = [...new Set(lines.flatMap((line) => (line.vendorPartyId ? [line.vendorPartyId] : [])))];
+    const vendors = [
+      ...new Set(lines.flatMap((line) => (line.vendorPartyId ? [line.vendorPartyId] : []))),
+    ];
     if (vendors.length > 0) {
       const found = await tx
         .select({ id: parties.id })
@@ -779,7 +826,9 @@ export class GlManualJournalsService {
       if (missing !== undefined) throw notFound('Vendor');
     }
 
-    const projectsIds = [...new Set(lines.flatMap((line) => (line.projectId ? [line.projectId] : [])))];
+    const projectsIds = [
+      ...new Set(lines.flatMap((line) => (line.projectId ? [line.projectId] : []))),
+    ];
     if (projectsIds.length > 0) {
       const found = await tx
         .select({ id: projects.id })
@@ -787,7 +836,9 @@ export class GlManualJournalsService {
         .where(scoped(scope).where(projects, inArray(projects.id, projectsIds)));
       if (found.length !== projectsIds.length) throw notFound('Project');
     }
-    const costCenterIds = [...new Set(lines.flatMap((line) => (line.costCenterId ? [line.costCenterId] : [])))];
+    const costCenterIds = [
+      ...new Set(lines.flatMap((line) => (line.costCenterId ? [line.costCenterId] : []))),
+    ];
     if (costCenterIds.length > 0) {
       const found = await tx
         .select({ id: costCenters.id })
@@ -795,7 +846,9 @@ export class GlManualJournalsService {
         .where(scoped(scope).where(costCenters, inArray(costCenters.id, costCenterIds)));
       if (found.length !== costCenterIds.length) throw notFound('Cost centre');
     }
-    const departmentIds = [...new Set(lines.flatMap((line) => (line.departmentId ? [line.departmentId] : [])))];
+    const departmentIds = [
+      ...new Set(lines.flatMap((line) => (line.departmentId ? [line.departmentId] : []))),
+    ];
     if (departmentIds.length > 0) {
       const found = await tx
         .select({ id: departments.id })
@@ -827,9 +880,7 @@ export class GlManualJournalsService {
           currency: line.currency,
           amount: line.amount,
           fxRate: line.fxRate,
-          amountNpr: moneyToString(
-            toNpr(parseMoney(line.amount), line.currency, line.fxRate),
-          ),
+          amountNpr: moneyToString(toNpr(parseMoney(line.amount), line.currency, line.fxRate)),
           customerPartyId: line.customerPartyId ?? null,
           vendorPartyId: line.vendorPartyId ?? null,
           projectId: line.projectId ?? null,
@@ -840,7 +891,10 @@ export class GlManualJournalsService {
       );
     } catch (error) {
       if (error instanceof RangeError) {
-        throw new BadRequestException({ code: 'bad_request', message: 'An NPR line has the rate 1' });
+        throw new BadRequestException({
+          code: 'bad_request',
+          message: 'An NPR line has the rate 1',
+        });
       }
       throw error;
     }
@@ -902,7 +956,9 @@ export class GlManualJournalsService {
     const lineRows = await tx
       .select()
       .from(manualJournalLines)
-      .where(scoped(scope).where(manualJournalLines, eq(manualJournalLines.manualJournalId, row.id)))
+      .where(
+        scoped(scope).where(manualJournalLines, eq(manualJournalLines.manualJournalId, row.id)),
+      )
       .orderBy(asc(manualJournalLines.lineNo));
     const lines = lineRows.map((line) => ({
       glAccountId: line.glAccountId,
@@ -940,15 +996,21 @@ export class GlManualJournalsService {
     }
     const totals = sidesTotal(lineRows);
     if (!new Dec(totals.debitNpr).eq(new Dec(totals.creditNpr))) {
-      throw new ManualJournalError('manual_journal_unbalanced', 'Debits and credits must be equal', {
-        debitNpr: totals.debitNpr,
-        creditNpr: totals.creditNpr,
-      });
+      throw new ManualJournalError(
+        'manual_journal_unbalanced',
+        'Debits and credits must be equal',
+        {
+          debitNpr: totals.debitNpr,
+          creditNpr: totals.creditNpr,
+        },
+      );
     }
     const [books] = await tx
       .select({ state: glBooks.state })
       .from(glBooks)
-      .where(and(eq(glBooks.tenantId, scope.tenantId), eq(glBooks.organizationId, scope.organizationId)));
+      .where(
+        and(eq(glBooks.tenantId, scope.tenantId), eq(glBooks.organizationId, scope.organizationId)),
+      );
     if (books === undefined || books.state === 'setup') {
       throw new GlBooksError('books_not_started', 'The books have not been started yet');
     }
@@ -1011,7 +1073,13 @@ export class GlManualJournalsService {
     tx: DbTransaction,
     scope: TxScope,
     id: string,
-  ): Promise<(ManualJournalLineRow & { accountCode: string; accountName: string; partyName: string | null })[]> {
+  ): Promise<
+    (ManualJournalLineRow & {
+      accountCode: string;
+      accountName: string;
+      partyName: string | null;
+    })[]
+  > {
     const rows = await tx
       .select({
         line: manualJournalLines,

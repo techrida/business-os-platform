@@ -32,10 +32,7 @@ export class GlManualJournalsController {
 
   @Get()
   @Can('gl.journal.read')
-  async list(
-    @Query() query: unknown,
-    @Res({ passthrough: true }) res: Response,
-  ) {
+  async list(@Query() query: unknown, @Res({ passthrough: true }) res: Response) {
     const result = await this.journals.list(parseOr400(ManualJournalListQuerySchema, query));
     setTotalCount(res, result.total);
     return result.rows;
@@ -50,10 +47,7 @@ export class GlManualJournalsController {
   @Post()
   @HttpCode(201)
   @Can('gl.journal.prepare')
-  create(
-    @Headers('idempotency-key') key: string | undefined,
-    @Body() body: unknown,
-  ) {
+  create(@Headers('idempotency-key') key: string | undefined, @Body() body: unknown) {
     return this.journals.create(
       parseOr400(CreateManualJournalBodySchema, body),
       requireIdempotencyKey(key),
@@ -82,7 +76,11 @@ export class GlManualJournalsController {
     @Headers('idempotency-key') key: string | undefined,
     @Body() body: unknown,
   ) {
-    return this.journals.submit(id, parseOr400(VersionBodySchema, body), requireIdempotencyKey(key));
+    return this.journals.submit(
+      id,
+      parseOr400(VersionBodySchema, body),
+      requireIdempotencyKey(key),
+    );
   }
 
   @Post(':id/discard')

@@ -935,10 +935,12 @@ export const GL_MANUAL_JOURNAL_WORKFLOW_SPEC: unknown = {
         id: 'management_second',
         kind: 'role',
         role: 'management',
-        reason: 'A second Management approval replaces the Founder, who prepared this manual journal (AD8)',
+        reason:
+          'A second Management approval replaces the Founder, who prepared this manual journal (AD8)',
       },
       position: 'end',
-      reason: 'The Founder prepared this manual journal, of NPR {amountNpr}, above NPR 1,000,000.00',
+      reason:
+        'The Founder prepared this manual journal, of NPR {amountNpr}, above NPR 1,000,000.00',
     },
   ],
   distinctApprovers: true,

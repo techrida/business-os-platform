@@ -97,7 +97,10 @@ describe('manual journal posting event', () => {
     ]);
     expect(nprEvent.eventType).toBe('finance.manual_journal.posted');
     expect(nprEvent.sourceType).toBe('manual_journal');
-    expect(nprEvent.party).toEqual({ kind: 'customer', id: 'ffffffff-ffff-4fff-8fff-ffffffffffff' });
+    expect(nprEvent.party).toEqual({
+      kind: 'customer',
+      id: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+    });
     expect(nprEvent.fxRate).toBe('1');
     expect(nprEvent.fxSource).toBeNull();
     expect(nprEvent.fxDate).toBeNull();
@@ -129,4 +132,3 @@ describe('manual journal posting event', () => {
     expect(PostingEventV2Schema.parse(usdEvent)).toEqual(usdEvent);
   });
 });
-

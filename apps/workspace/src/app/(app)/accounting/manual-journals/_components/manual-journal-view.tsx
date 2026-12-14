@@ -42,14 +42,25 @@ export function ManualJournalView({
     {
       key: 'date',
       label: 'Date',
-      value: <>{when(journal.accountingDate, 'date')} · {bsLongOfDay(journal.accountingDate)}</>,
+      value: (
+        <>
+          {when(journal.accountingDate, 'date')} · {bsLongOfDay(journal.accountingDate)}
+        </>
+      ),
     },
     { key: 'kind', label: 'Kind', value: MANUAL_JOURNAL_KIND_LABEL[journal.kind] },
     { key: 'status', label: 'Status', value: <Badge tone={status.tone}>{status.text}</Badge> },
     { key: 'prepared', label: 'Prepared by', value: journal.preparedByName },
     { key: 'memo', label: 'Memo', value: journal.memo, wide: true },
     ...(journal.autoReverseOn !== null
-      ? [{ key: 'auto-reverse', label: 'Reverse automatically on', value: when(journal.autoReverseOn, 'date'), wide: true }]
+      ? [
+          {
+            key: 'auto-reverse',
+            label: 'Reverse automatically on',
+            value: when(journal.autoReverseOn, 'date'),
+            wide: true,
+          },
+        ]
       : []),
   ];
 
@@ -58,7 +69,9 @@ export function ManualJournalView({
       <Panel
         title={journal.number ?? 'Draft'}
         actions={
-          journal.status === 'posted' && canPrepare && journal.reversedByManualJournalId === null ? (
+          journal.status === 'posted' &&
+          canPrepare &&
+          journal.reversedByManualJournalId === null ? (
             <ManualJournalReverseDialog journal={journal} idempotencyKey={reverseKey} />
           ) : null
         }
@@ -66,23 +79,33 @@ export function ManualJournalView({
         <FactList facts={facts} />
         {journal.reversesManualJournalId !== null ? (
           <p>
-            <Link href={`/accounting/manual-journals/${encodeURIComponent(journal.reversesManualJournalId)}`}>
+            <Link
+              href={`/accounting/manual-journals/${encodeURIComponent(journal.reversesManualJournalId)}`}
+            >
               Reverses a journal
             </Link>
           </p>
         ) : null}
         {journal.reversedByManualJournalId !== null ? (
           <p>
-            <Link href={`/accounting/manual-journals/${encodeURIComponent(journal.reversedByManualJournalId)}`}>
+            <Link
+              href={`/accounting/manual-journals/${encodeURIComponent(journal.reversedByManualJournalId)}`}
+            >
               Reversed by
             </Link>
           </p>
         ) : null}
         {journal.status === 'posted' || journal.status === 'reversed' ? (
           journal.journalId !== null ? (
-            <p><Link href={`/accounting/journals/${encodeURIComponent(journal.journalId)}`}>Open in the ledger</Link></p>
+            <p>
+              <Link href={`/accounting/journals/${encodeURIComponent(journal.journalId)}`}>
+                Open in the ledger
+              </Link>
+            </p>
           ) : (
-            <p role="status">Posting to the ledger. This page shows the journal once it is posted.</p>
+            <p role="status">
+              Posting to the ledger. This page shows the journal once it is posted.
+            </p>
           )
         ) : null}
       </Panel>
@@ -103,11 +126,19 @@ export function ManualJournalView({
           <tbody>
             {journal.lines.map((line) => (
               <tr key={line.id}>
-                <Td nowrap>{line.account.code} {line.account.name}</Td>
-                <Td align="end" nowrap>{line.side === 'debit' ? money(line.amountNpr, 'NPR', numberSystems) : '–'}</Td>
-                <Td align="end" nowrap>{line.side === 'credit' ? money(line.amountNpr, 'NPR', numberSystems) : '–'}</Td>
+                <Td nowrap>
+                  {line.account.code} {line.account.name}
+                </Td>
+                <Td align="end" nowrap>
+                  {line.side === 'debit' ? money(line.amountNpr, 'NPR', numberSystems) : '–'}
+                </Td>
+                <Td align="end" nowrap>
+                  {line.side === 'credit' ? money(line.amountNpr, 'NPR', numberSystems) : '–'}
+                </Td>
                 <Td nowrap>{line.currency}</Td>
-                <Td align="end" nowrap>{money(line.amount, line.currency, numberSystems)}</Td>
+                <Td align="end" nowrap>
+                  {money(line.amount, line.currency, numberSystems)}
+                </Td>
                 <Td>{line.partyName ?? '–'}</Td>
                 <Td>{line.memo ?? '–'}</Td>
               </tr>
@@ -116,10 +147,16 @@ export function ManualJournalView({
           <tfoot>
             <tr>
               <Th scope="row">Totals</Th>
-              <Td align="end" nowrap>{money(journal.totalDebitNpr, 'NPR', numberSystems)}</Td>
-              <Td align="end" nowrap>{money(journal.totalCreditNpr, 'NPR', numberSystems)}</Td>
+              <Td align="end" nowrap>
+                {money(journal.totalDebitNpr, 'NPR', numberSystems)}
+              </Td>
+              <Td align="end" nowrap>
+                {money(journal.totalCreditNpr, 'NPR', numberSystems)}
+              </Td>
               <Td colSpan={2}>Difference</Td>
-              <Td colSpan={2} align="end" nowrap>{money(difference, 'NPR', numberSystems)}</Td>
+              <Td colSpan={2} align="end" nowrap>
+                {money(difference, 'NPR', numberSystems)}
+              </Td>
             </tr>
           </tfoot>
         </Table>

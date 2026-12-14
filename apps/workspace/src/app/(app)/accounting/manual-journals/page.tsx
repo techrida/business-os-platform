@@ -47,8 +47,11 @@ export default async function ManualJournalsPage({
   const list = readList(params, LIST);
   const statusResult = ManualJournalStatusSchema.safeParse(list.single.status);
   const kindResult = ManualJournalKindSchema.safeParse(list.single.kind);
-  const status: ManualJournalStatus | undefined = statusResult.success ? statusResult.data : undefined;
+  const status: ManualJournalStatus | undefined = statusResult.success
+    ? statusResult.data
+    : undefined;
   const kind: ManualJournalKind | undefined = kindResult.success ? kindResult.data : undefined;
+  const numberSystemsPromise = getNumberSystems();
 
   let items: Awaited<ReturnType<typeof listManualJournals>>['items'] | null = null;
   let total = 0;
@@ -56,7 +59,8 @@ export default async function ManualJournalsPage({
   let problem: ReturnType<typeof manualJournalFailure> | null = null;
   if (canRead) {
     try {
-      const fetch = () => listManualJournals(session, { status, kind, limit: window.limit, offset: window.offset });
+      const fetch = () =>
+        listManualJournals(session, { status, kind, limit: window.limit, offset: window.offset });
       let result = await fetch();
       const clamped = pageWindow(list.page, list.rows, result.total);
       if (result.items.length === 0 && result.total > 0 && clamped.page !== window.page) {
@@ -72,13 +76,19 @@ export default async function ManualJournalsPage({
     }
   }
 
-  const numberSystems = await getNumberSystems();
+  const numberSystems = await numberSystemsPromise;
   const actions = canPrepare ? (
     <LinkButton href={`${PATH}/new`}>New manual journal</LinkButton>
   ) : null;
 
   return (
-    <HubLayout entryId="finance.ledger" title="Manual journals" activeHref={PATH} can={can} actions={actions}>
+    <HubLayout
+      entryId="finance.ledger"
+      title="Manual journals"
+      activeHref={PATH}
+      can={can}
+      actions={actions}
+    >
       {!canRead ? (
         <Alert tone="info" role="alert" title="Your roles do not include manual journals." />
       ) : problem !== null ? (
@@ -86,7 +96,13 @@ export default async function ManualJournalsPage({
           tone={problem.status === 403 ? 'info' : 'error'}
           role="alert"
           title="Manual journals did not load."
-          actions={problem.reload ? <LinkButton href={hrefWith(PATH, params, {})} variant="secondary">Reload</LinkButton> : null}
+          actions={
+            problem.reload ? (
+              <LinkButton href={hrefWith(PATH, params, {})} variant="secondary">
+                Reload
+              </LinkButton>
+            ) : null
+          }
         >
           {problem.message}
         </Alert>
@@ -99,7 +115,11 @@ export default async function ManualJournalsPage({
               <EmptyState
                 title="No manual journals match these filters."
                 icon="search"
-                action={<LinkButton href={PATH} variant="secondary">Clear filters</LinkButton>}
+                action={
+                  <LinkButton href={PATH} variant="secondary">
+                    Clear filters
+                  </LinkButton>
+                }
               />
             ) : (
               <EmptyState title="No manual journals yet." action={actions} />
@@ -108,7 +128,13 @@ export default async function ManualJournalsPage({
             <>
               <ManualJournalTable journals={items} numberSystems={numberSystems} />
               {total > window.limit ? (
-                <ListPager pathname={PATH} current={params} window={window} total={total} label="Manual journal pages" />
+                <ListPager
+                  pathname={PATH}
+                  current={params}
+                  window={window}
+                  total={total}
+                  label="Manual journal pages"
+                />
               ) : null}
             </>
           ) : null}

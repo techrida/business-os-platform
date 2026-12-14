@@ -5,7 +5,9 @@ import { Skeleton } from '@/components/ui/panel';
 export default function ManualJournalLoading() {
   return (
     <>
-      <p className="sr-only" role="status">Loading manual journal</p>
+      <p className="sr-only" role="status">
+        Loading manual journal
+      </p>
       <Page aria-busy="true">
         <PageHeader title="Manual journal" />
         <Card aria-hidden="true">

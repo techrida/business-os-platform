@@ -19,7 +19,7 @@ describe('ManualJournalDocumentOwnerPolicy', () => {
       preparedBy: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
       status: 'draft',
     };
-    const load = vi.fn(async () => head);
+    const load = vi.fn(() => Promise.resolve(head));
     const policy = new ManualJournalDocumentOwnerPolicy(load);
 
     expect(policy.ownerType).toBe(MANUAL_JOURNAL_OWNER_TYPE);
@@ -27,7 +27,8 @@ describe('ManualJournalDocumentOwnerPolicy', () => {
     expect(policy.readPermission).toBe('gl.journal.read');
     await expect(policy.canAttach(scope, 'journal')).resolves.toBe(true);
     for (const status of ['pending_approval', 'posted', 'rejected'] as const) {
-      head = { ...head!, status };
+      if (head === undefined) throw new Error('test setup lost the journal');
+      head = { ...head, status };
       await expect(policy.canAttach(scope, 'journal')).resolves.toBe(false);
     }
     head = undefined;

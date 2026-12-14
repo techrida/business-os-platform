@@ -55,7 +55,9 @@ test('an accountant drafts a journal, sees the totals and an unbalanced submit i
   const sales = await signInAs(browser, app, 'sales');
   try {
     await sales.page.goto('/accounting/manual-journals');
-    await expect(sales.page.getByRole('link', { name: 'Manual journals', exact: true })).toHaveCount(0);
+    await expect(
+      sales.page.getByRole('link', { name: 'Manual journals', exact: true }),
+    ).toHaveCount(0);
   } finally {
     await sales.context.close();
   }

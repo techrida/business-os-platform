@@ -22,7 +22,14 @@ import {
 import { pendingManualJournalsCheck } from './manual-journals.close-check';
 
 @Module({
-  imports: [AuditModule, ApprovalsModule, SettingsModule, LedgerModule, GlPeriodsModule, DocumentsModule],
+  imports: [
+    AuditModule,
+    ApprovalsModule,
+    SettingsModule,
+    LedgerModule,
+    GlPeriodsModule,
+    DocumentsModule,
+  ],
   controllers: [GlManualJournalsController],
   providers: [GlManualJournalsCaller, GlManualJournalsService],
   exports: [GlManualJournalsService],

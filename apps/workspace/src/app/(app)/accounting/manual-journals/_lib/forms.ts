@@ -46,7 +46,7 @@ function lineValues(form: FormData) {
 }
 
 function issueField(
-  path: readonly (string | number)[],
+  path: readonly PropertyKey[],
   message: string,
   lineIndexMap: readonly number[],
 ): string {
@@ -58,11 +58,11 @@ function issueField(
   const mapped = field === 'customerPartyId' || field === 'vendorPartyId' ? 'partyId' : field;
   if (mapped === 'glAccountId') return `line:${index}:glAccountId`;
   if (mapped === 'amount') return `line:${index}:amount`;
-  return `line:${index}:${mapped}`;
+  return `line:${index}:${String(mapped)}`;
 }
 
 function errorsFromIssues(
-  issues: readonly { path: (string | number)[]; message: string }[],
+  issues: readonly { path: readonly PropertyKey[]; message: string }[],
   lineIndexMap: readonly number[] = [],
 ): FieldErrors {
   const errors: FieldErrors = {};
@@ -214,7 +214,8 @@ export function valuesFromJournal(journal: ManualJournalDetailDto) {
       amount: line.amount,
       fxRate: line.fxRate,
       partyId: line.customerPartyId ?? line.vendorPartyId ?? '',
-      partyType: line.customerPartyId !== null ? 'customer' : line.vendorPartyId !== null ? 'vendor' : '',
+      partyType:
+        line.customerPartyId !== null ? 'customer' : line.vendorPartyId !== null ? 'vendor' : '',
       memo: line.memo ?? '',
     })),
   };

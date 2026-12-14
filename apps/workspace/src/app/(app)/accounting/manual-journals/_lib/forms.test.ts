@@ -28,7 +28,10 @@ function formWithLines(amount = '10.00'): FormData {
 describe('manual journal form parsing', () => {
   it('parses the journal form, skips empty rows and maps line errors', () => {
     const invalid = parseManualJournal(formWithLines('0'));
-    expect(invalid).toMatchObject({ ok: false, errors: { 'line:1:amount': 'Enter an amount above zero.' } });
+    expect(invalid).toMatchObject({
+      ok: false,
+      errors: { 'line:1:amount': 'Enter an amount above zero.' },
+    });
 
     const valid = parseManualJournal(formWithLines());
     expect(valid.ok).toBe(true);
