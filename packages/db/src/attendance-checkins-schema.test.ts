@@ -160,5 +160,20 @@ describe('attendance consents and check-ins (0425)', () => {
       );
     }
   });
+
+  it('D2 checkTenancy, checkAudit and checkRls find nothing', async () => {
+    const tables = await owner.query<{ table_name: string }>(
+      `SELECT table_name FROM information_schema.tables
+        WHERE table_schema = 'app' AND table_name = ANY($1::text[])`,
+      [Object.keys(TABLES)],
+    );
+    expect(tables.rows.map((r) => `app.${r.table_name}`).sort()).toEqual([...OWN_TABLES].sort());
+
+    const violations = await checkTenancy(owner);
+    expect(violations, describeViolations(violations)).toEqual([]);
+    expect(await checkAudit(owner)).toEqual([]);
+    const rls = (await checkRls(owner)).filter((v) => OWN_TABLES.includes(v.table));
+    expect(rls, describeRlsViolations(rls)).toEqual([]);
+  });
 });
 
