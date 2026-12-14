@@ -100,11 +100,11 @@ describe('attendance_days (0455)', () => {
       `INSERT INTO app.employees (id, tenant_id, organization_id, employee_no, legal_name, user_id) VALUES ($1, $2, $3, 'ATT-1', 'Attendance Employee', $4)`,
       [employeeId, scope.tenantId, scope.organizationId, userId],
     ));
-    const insert = (status: string, dayKind: string, worked = 0) => inTx(app, scope, (c) => c.query(
+    const insert = (status: string, dayKind: string, worked = 0, id = randomUUID()) => inTx(app, scope, (c) => c.query(
       `INSERT INTO app.attendance_days (id, tenant_id, organization_id, employee_id, work_date, day_kind, status, worked_minutes) VALUES ($1, $2, $3, $4, '2026-12-07', $5, $6, $7)`,
-      [dayId, scope.tenantId, scope.organizationId, employeeId, dayKind, status, worked],
+      [id, scope.tenantId, scope.organizationId, employeeId, dayKind, status, worked],
     ));
-    await insert('absent', 'workday');
+    await insert('absent', 'workday', 0, dayId);
     await expect(insert('absent', 'workday')).rejects.toMatchObject({ code: '23505', constraint: 'attendance_days_tenant_org_employee_date_unique' });
     await expect(insert('late', 'workday')).rejects.toMatchObject({ code: '23514', constraint: 'attendance_days_status_check' });
     await expect(insert('present', 'half_day')).rejects.toMatchObject({ code: '23514', constraint: 'attendance_days_day_kind_check' });
