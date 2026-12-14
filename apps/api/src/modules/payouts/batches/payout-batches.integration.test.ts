@@ -659,25 +659,186 @@ describe('payment batches: create (I1-I4)', () => {
     const acct = await staffIn(w, 'accountant');
     const fin = await staffIn(w, 'finance');
     roleMembers.set(w.scope.tenantId, { accountant: [acct], finance: [fin] });
-    // Ensure a vendor maker/checker exist in w
+    const prevFu = { ...FU };
     FU.acct = acct;
     FU.founder = fin;
-    const { req } = await payable(w);
-    const p1 = await recordPayout(acct, 'accountant', req, '400.00', {}, w);
-    await exec(
-      w.scope,
-      sql`UPDATE app.company_bank_accounts SET status = 'retired', retired_at = now() WHERE id = ${w.bank}`,
+    try {
+      const { req } = await payable(w);
+      const p1 = await recordPayout(acct, 'accountant', req, '400.00', {}, w);
+      await exec(
+        w.scope,
+        sql`UPDATE app.company_bank_accounts SET status = 'retired', retired_at = now() WHERE id = ${w.bank}`,
+      );
+
+      const err = await httpErrorOf(
+        asUser(
+          acct,
+          'accountant',
+          (batches) => batches.create({ fromBankAccountId: w.bank, payoutIds: [p1.id] }, randomUUID()),
+          w,
+        ),
+      );
+      expect(err.getStatus()).toBe(422);
+      expect(bodyOf(err).code).toBe('BANK_ACCOUNT_INVALID');
+    } finally {
+      FU.acct = prevFu.acct;
+      FU.founder = prevFu.founder;
+    }
+  });
+});
+
+async function readStreamText(stream: NodeJS.ReadableStream): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+describe('payment batches: export (I5-I9)', () => {
+  it('I5 export stores the bank file and counts it', async () => {
+    const { req } = await payable();
+    const pLate = await recordPayout(U.acct, 'accountant', req, '400.00', { paidOn: '2026-11-21' });
+    const pEarly = await recordPayout(U.acct, 'accountant', req, '600.00', { paidOn: '2026-11-19' });
+    const created = await asUser(U.acct, 'accountant', (batches) =>
+      batches.create({ fromBankAccountId: A.bank, payoutIds: [pLate.id, pEarly.id] }, randomUUID()),
     );
 
-    const err = await httpErrorOf(
-      asUser(
+    const exported = await asUser(U.acct, 'accountant', (batches) =>
+      batches.export(created.id, { expectedVersion: created.version }, randomUUID()),
+    );
+    expect(exported.status).toBe('exported');
+    expect(exported.exportCount).toBe(1);
+    expect(exported.exportDocumentId).not.toBeNull();
+    expect(exported.formatConfirmed).toBe(false);
+
+    const doc = await asUser(U.acct, 'accountant', (_b, _p, docs) =>
+      docs.get(A.scope, exported.exportDocumentId!),
+    );
+    const ver = doc.versions[0]!;
+    expect(ver.status).toBe('clean');
+    const csv = await readStreamText(await storage.openClean(ver.storageKey));
+    const lines = csv.slice(0, -2).split('\r\n');
+    expect(lines).toHaveLength(4);
+    expect(lines[0]).toBe('"Format not confirmed by the bank"');
+    expect(lines[1]!.startsWith('"Batch","Line",')).toBe(true);
+    expect(lines[2]).toContain(`"${pEarly.id}"`);
+    expect(lines[3]).toContain(`"${pLate.id}"`);
+    expect((await auditActions(created.id)).map((a) => a.action)).toContain(
+      'payables.payout_batch.exported',
+    );
+  });
+
+  it('I6 export can be repeated and every export is counted', async () => {
+    const { req } = await payable();
+    const p1 = await recordPayout(U.acct, 'accountant', req, '400.00');
+    const created = await asUser(U.acct, 'accountant', (batches) =>
+      batches.create({ fromBankAccountId: A.bank, payoutIds: [p1.id] }, randomUUID()),
+    );
+    const first = await asUser(U.acct, 'accountant', (batches) =>
+      batches.export(created.id, { expectedVersion: created.version }, randomUUID()),
+    );
+    const second = await asUser(U.acct, 'accountant', (batches) =>
+      batches.export(created.id, { expectedVersion: first.version }, randomUUID()),
+    );
+    expect(second.exportCount).toBe(2);
+    expect(second.exportDocumentId).not.toBe(first.exportDocumentId);
+
+    const doc = await asUser(U.acct, 'accountant', (_b, _p, docs) =>
+      docs.get(A.scope, second.exportDocumentId!),
+    );
+    expect(doc.versions[0]!.filename.endsWith('-bank-file-2.csv')).toBe(true);
+    const exportAudits = (await auditActions(created.id)).filter(
+      (a) => a.action === 'payables.payout_batch.exported',
+    );
+    expect(exportAudits).toHaveLength(2);
+  });
+
+  it('I7 the label goes once the bank format is confirmed', async () => {
+    const w = await newWorld();
+    const acct = await staffIn(w, 'accountant');
+    const fin = await staffIn(w, 'finance');
+    roleMembers.set(w.scope.tenantId, { accountant: [acct], finance: [fin] });
+    const prevFu = { ...FU };
+    FU.acct = acct;
+    FU.founder = fin;
+    try {
+      const { req } = await payable(w);
+      const p1 = await recordPayout(acct, 'accountant', req, '400.00', {}, w);
+      const created = await asUser(
         acct,
         'accountant',
         (batches) => batches.create({ fromBankAccountId: w.bank, payoutIds: [p1.id] }, randomUUID()),
         w,
+      );
+      await withTx(db, w.scope, { kind: 'user', id: fin, correlationId: 'test-corr' }, async (tx) => {
+        await new SettingsService(db).set(tx, 'payables.bank_file_format_confirmed', true);
+      });
+      const exported = await asUser(
+        acct,
+        'accountant',
+        (batches) => batches.export(created.id, { expectedVersion: created.version }, randomUUID()),
+        w,
+      );
+      expect(exported.formatConfirmed).toBe(true);
+      const doc = await asUser(
+        acct,
+        'accountant',
+        (_b, _p, docs) => docs.get(w.scope, exported.exportDocumentId!),
+        w,
+      );
+      const csv = await readStreamText(await storage.openClean(doc.versions[0]!.storageKey));
+      expect(csv.startsWith('"Batch","Line",')).toBe(true);
+    } finally {
+      FU.acct = prevFu.acct;
+      FU.founder = prevFu.founder;
+    }
+  });
+
+  it('I8 a payee without an account stops the export', async () => {
+    const { req } = await payable(A, { bankLast4: null });
+    const p1 = await recordPayout(U.acct, 'accountant', req, '400.00');
+    const created = await asUser(U.acct, 'accountant', (batches) =>
+      batches.create({ fromBankAccountId: A.bank, payoutIds: [p1.id] }, randomUUID()),
+    );
+    const err = await httpErrorOf(
+      asUser(U.acct, 'accountant', (batches) =>
+        batches.export(created.id, { expectedVersion: created.version }, randomUUID()),
       ),
     );
-    expect(err.getStatus()).toBe(422);
-    expect(bodyOf(err).code).toBe('BANK_ACCOUNT_INVALID');
+    expect(err.getStatus()).toBe(409);
+    expect(bodyOf(err).code).toBe('BATCH_PAYEE_BANK_MISSING');
+    expect(bodyOf(err).details?.payoutIds).toBe(p1.id);
+    const docs = await read((tx) =>
+      tx
+        .select()
+        .from(documents)
+        .where(and(eq(documents.ownerType, 'payout_batch'), eq(documents.ownerId, created.id))),
+    );
+    expect(docs).toHaveLength(0);
+  });
+
+  it('I9 a repeated export key replays the answer', async () => {
+    const { req } = await payable();
+    const p1 = await recordPayout(U.acct, 'accountant', req, '400.00');
+    const created = await asUser(U.acct, 'accountant', (batches) =>
+      batches.create({ fromBankAccountId: A.bank, payoutIds: [p1.id] }, randomUUID()),
+    );
+    const key = randomUUID();
+    const first = await asUser(U.acct, 'accountant', (batches) =>
+      batches.export(created.id, { expectedVersion: created.version }, key),
+    );
+    const second = await asUser(U.acct, 'accountant', (batches) =>
+      batches.export(created.id, { expectedVersion: created.version }, key),
+    );
+    expect(second).toEqual(first);
+    expect(second.exportCount).toBe(1);
+    const docs = await read((tx) =>
+      tx
+        .select()
+        .from(documents)
+        .where(and(eq(documents.ownerType, 'payout_batch'), eq(documents.ownerId, created.id))),
+    );
+    expect(docs).toHaveLength(1);
   });
 });
