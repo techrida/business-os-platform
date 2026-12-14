@@ -28,6 +28,7 @@ import {
   PROJECT_CANCELLATION_WORKFLOW_SPEC,
   UAT_WAIVER_WORKFLOW_SPEC,
   EMERGENCY_REVIEW_WORKFLOW_SPEC,
+  EXPENSE_CLAIM_WORKFLOW_SPEC,
   PO_AMENDMENT_WORKFLOW_SPEC,
   PO_VENDOR_CHANGE_WORKFLOW_SPEC,
   PR_COMMITMENT_WORKFLOW_SPEC,
@@ -58,6 +59,7 @@ export {
   PROJECT_CANCELLATION_WORKFLOW_SPEC,
   UAT_WAIVER_WORKFLOW_SPEC,
   EMERGENCY_REVIEW_WORKFLOW_SPEC,
+  EXPENSE_CLAIM_WORKFLOW_SPEC,
   PO_AMENDMENT_WORKFLOW_SPEC,
   PO_VENDOR_CHANGE_WORKFLOW_SPEC,
   PR_COMMITMENT_WORKFLOW_SPEC,
@@ -1225,6 +1227,7 @@ export async function seedKernelRows(
   const uatWaiverSpec = WorkflowSpecSchema.parse(UAT_WAIVER_WORKFLOW_SPEC);
   const projectCancellationSpec = WorkflowSpecSchema.parse(PROJECT_CANCELLATION_WORKFLOW_SPEC);
   const timesheetEntrySpec = WorkflowSpecSchema.parse(TIMESHEET_ENTRY_WORKFLOW_SPEC_V2);
+  const expenseClaimSpec = WorkflowSpecSchema.parse(EXPENSE_CLAIM_WORKFLOW_SPEC);
   const contractVersionSpec = WorkflowSpecSchema.parse(CONTRACT_VERSION_WORKFLOW_SPEC);
   const glConfigChangeSpec = WorkflowSpecSchema.parse(GL_CONFIG_CHANGE_WORKFLOW_SPEC);
   const glRuleSetSpec = WorkflowSpecSchema.parse(GL_RULE_SET_WORKFLOW_SPEC);
@@ -1404,6 +1407,14 @@ export async function seedKernelRows(
       name: 'Timesheet entry',
       documentType: 'timesheet_entry',
       spec: timesheetEntrySpec,
+    });
+    // P7 H15: line manager, Accountant, Finance, then Management / Founder by band. Migration 0441 adds the same v1
+    // to entities that existed before it.
+    changed += await seedWorkflow(client, scope, {
+      key: 'expense_claim',
+      name: 'Expense claim',
+      documentType: 'expense_claim',
+      spec: expenseClaimSpec,
     });
     // P7 Finance (F00): the eleven Finance workflows. Each owning unit's publish migration adds
     // the same v1 to entities that existed before.
