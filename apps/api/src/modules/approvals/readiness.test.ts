@@ -66,4 +66,32 @@ describe('readinessOf', () => {
       { documentType: 'test_doc', stepId: 'mgmt', reason: READINESS_REASONS.noApprover },
     ]);
   });
+
+  it('an active delegate covers an approver who is away', () => {
+    const workflow = spec([role('fin', 'finance'), role('fdr', 'founder')]);
+    const delegation = {
+      fromUserId: A,
+      toUserId: B,
+      startsAt: new Date('2026-11-30T00:00:00Z'),
+      endsAt: new Date('2026-12-10T00:00:00Z'),
+      documentType: null,
+      revokedAt: null,
+    };
+
+    expect(readinessOf(workflow, dir({ founder: [F], finance: [A] }, { delegations: [delegation] }))).toEqual([
+      { documentType: 'test_doc', stepId: 'fdr', reason: READINESS_REASONS.oneApprover },
+    ]);
+    expect(
+      readinessOf(
+        workflow,
+        dir(
+          { founder: [F], finance: [A] },
+          { delegations: [{ ...delegation, endsAt: new Date('2026-11-30T12:00:00Z') }] },
+        ),
+      ),
+    ).toEqual([
+      { documentType: 'test_doc', stepId: 'fin', reason: READINESS_REASONS.oneApprover },
+      { documentType: 'test_doc', stepId: 'fdr', reason: READINESS_REASONS.oneApprover },
+    ]);
+  });
 });
