@@ -202,6 +202,8 @@
   "0750_stock_serials.sql": "9e4f483105cfc2be26a26f2ee3b9e3b8571eaae4c66a1d1e11a1e8c2d344bd29",
   "0755_procurement_line_items.sql": "dcfa716c22a66f482626d5a8b5c4a16fd39db6def459c9a33f04b28d1c571fb6",
   "0760_delivery_orders.sql": "4c537eed0a1a1d8bac6b0a4e29ffa38e9e4a1246e71ed5ce730f31d62ea8ce89",
+  "0785_receipt_stock_columns.sql": "8a7252b6947d61e175d06aff71808567a3539dc406ce75c8af21d13d1a912103",
+  "0786_receipt_line_batches.sql": "daced757ff672876cf60fee951dae745b73a4976139853f4e848d4c7e5fc3501",
   "0850_record_comments.sql": "502fbf57057a6e4786226f46d8cc7e0d8aacd7a05e9da54723aa3c42a909c8c6",
   "0855_report_views_pipeline_quotations.sql": "6972e1c8043f316ca75d5021c7974d026ef1112870a795da6c3e79d54da37b60",
   "0860_quotation_terms_facts.sql": "a8c3bbb6c49f275118b365f3b40ecdbeb1566307642903cb0959dde4ff2102cb",
