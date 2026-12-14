@@ -1,0 +1,742 @@
+// Goods receipt posting integration tests for S26. Real Postgres, migrations, stock ledger, posting events and audit;
+// the request context and authorization decision use the same deterministic fixture shape as receipts.integration.
+import 'reflect-metadata';
+
+import { randomUUID } from 'node:crypto';
+
+import {
+  DEFAULT_ROLE_PERMISSIONS,
+  type Permission,
+  type RoleKey,
+  type Scope,
+} from '@bos/contracts';
+import {
+  createCostCenter,
+  createDepartment,
+  createParty,
+  createStaffUser,
+  createTenantWithEntity,
+} from '@bos/db';
+import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { ForbiddenException, HttpException } from '@nestjs/common';
+import { can } from '../../../platform/authz/can';
+import type { AuthzService } from '../../../platform/authz/authz.service';
+import type { Principal } from '../../../platform/authz/principal';
+import type { Db, DbTransaction } from '../../../platform/db/db.module';
+import { systemActor, withTx, type Actor, type TxScope } from '../../../platform/db/tx';
+import { AuditService } from '../../../platform/audit/audit.service';
+import { NumberingService } from '../../../platform/settings/numbering.service';
+import type { CreateReceiptBody } from './receipt.rules';
+import { ReceiptsService } from './receipts.service';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
+
+const now = new Date('2026-11-09T04:00:00Z');
+let testDb: TestDatabase;
+let ownerPool: Pool;
+let appPool: Pool;
+let db: Db;
+let scopeA: TxScope;
+let scopeB: TxScope;
+let departmentA = '';
+let departmentB = '';
+let vendorId = '';
+let taxCodeId = '';
+let unitId = '';
+let categoryId = '';
+let cableId = '';
+let routerId = '';
+let pasteId = '';
+let serviceKitId = '';
+let warehouse1 = '';
+let warehouse2 = '';
+let main1 = '';
+let shelf1 = '';
+let main2 = '';
+let warehouseB = '';
+let mainB = '';
+const U = { warehouse: '', requester: '', procurement: '' };
+
+const grantsOf = (role: RoleKey) =>
+  new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS[role])) as Map<Permission, Scope>;
+const current: { userId: string; role: RoleKey; scope: TxScope | null } = {
+  userId: '',
+  role: 'warehouse',
+  scope: null,
+};
+const as = (userId: string, role: RoleKey) => {
+  current.userId = userId;
+  current.role = role;
+};
+const scopeNow = (): TxScope => current.scope ?? scopeA;
+const principalNow = (): Principal => ({
+  userId: current.userId,
+  zitadelUserId: `z-${current.userId}`,
+  ...scopeNow(),
+  orgKind: 'staff',
+  partyId: null,
+  idpOrgId: 'unused',
+  roles: [current.role],
+  departmentId: null,
+  status: 'active',
+  grants: grantsOf(current.role),
+});
+const caller = {
+  current: () => ({
+    scope: scopeNow(),
+    actor: { kind: 'user' as const, id: current.userId, correlationId: 'test-corr' },
+    principal: principalNow(),
+  }),
+};
+const authz = {
+  assert: (action: Permission, ref?: Parameters<typeof can>[2]) => {
+    const decision = can(principalNow(), action, ref);
+    if (!decision.allowed) {
+      throw new ForbiddenException({
+        code: 'forbidden',
+        message: 'Forbidden',
+        reason: decision.reason,
+      });
+    }
+  },
+};
+
+async function ownerRun<T extends Record<string, unknown>>(
+  organizationId: string,
+  text: string,
+  params: unknown[] = [],
+): Promise<T[]> {
+  const client = await ownerPool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      `SELECT set_config('bos.tenant_id', $1, true), set_config('bos.organization_id', $2, true),
+              set_config('bos.actor_kind', 'system', true), set_config('bos.actor_id', 'system:s26-test', true),
+              set_config('bos.correlation_id', $3, true), set_config('bos.ip', '', true),
+              set_config('bos.user_agent', '', true)`,
+      [scopeA.tenantId, organizationId, `s26-${randomUUID()}`],
+    );
+    const result = await client.query(text, params);
+    await client.query('COMMIT');
+    return result.rows as T[];
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function ownerRows<T extends Record<string, unknown>>(
+  text: string,
+  params: unknown[] = [],
+): Promise<T[]> {
+  const result = await ownerPool.query<T>(text, params);
+  return result.rows;
+}
+
+const runAsWarehouse = <T>(fn: (tx: DbTransaction) => Promise<T>): Promise<T> =>
+  withTx(db, scopeA, { kind: 'user', id: current.userId, correlationId: 'test-corr' }, fn);
+const systemRead = <T>(fn: (tx: DbTransaction) => Promise<T>): Promise<T> =>
+  withTx(db, scopeA, systemActor('s26-test'), fn);
+
+const grantsAuthz = authz as unknown as AuthzService;
+let service: ReceiptsService;
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 3 });
+  appPool = new Pool({ connectionString: testDb.appUrl, max: 8 });
+  db = drizzle({ client: appPool });
+
+  const tenant = await createTenantWithEntity(appPool);
+  scopeA = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
+  const otherEntityId = randomUUID();
+  await ownerRun(
+    otherEntityId,
+    `INSERT INTO app.organizations (id, tenant_id, organization_id, name, code, legal_name, is_default)
+     VALUES ($1, $2, $1, 'Other entity', $3, 'Other entity', false)`,
+    [otherEntityId, scopeA.tenantId, `S26-${otherEntityId}`],
+  );
+  scopeB = { tenantId: scopeA.tenantId, organizationId: otherEntityId };
+
+  const staff = async (roleKey: RoleKey) =>
+    (await createStaffUser(appPool, { ...scopeA, idpOrgId: tenant.idpOrgId, roleKeys: [roleKey] }))
+      .userId;
+  U.warehouse = await staff('warehouse');
+  U.requester = await staff('operations_officer');
+  U.procurement = await staff('procurement');
+  departmentA = (await createDepartment(appPool, scopeA)).departmentId;
+  departmentB = (await createDepartment(appPool, scopeB)).departmentId;
+  const [tax] = await ownerRun<{ id: string }>(
+    scopeA.organizationId,
+    `INSERT INTO app.tax_codes (tenant_id, code, name, kind, rate_bp, creditable, effective_from)
+     VALUES ($1, 'VAT13', 'VAT 13%', 'vat', 1300, true, '2024-01-01') RETURNING id`,
+    [scopeA.tenantId],
+  );
+  taxCodeId = tax!.id;
+  const party = await createParty(appPool, { tenantId: scopeA.tenantId, kind: 'vendor' });
+  vendorId = party.partyId;
+  const pan = randomUUID().replaceAll(/\D/g, '').padEnd(9, '7').slice(0, 9);
+  await ownerRun(
+    scopeA.organizationId,
+    `INSERT INTO app.vendors (id, tenant_id, legal_name, kind, pan, country, created_by)
+     VALUES ($1, $2, 'S26 Test Vendor', 'company', $3, 'NP', $4)`,
+    [vendorId, scopeA.tenantId, pan, U.procurement],
+  );
+  for (const scope of [scopeA, scopeB]) {
+    await ownerRun(
+      scope.organizationId,
+      `INSERT INTO app.vendor_accounts (tenant_id, organization_id, vendor_id, default_currency)
+       VALUES ($1, $2, $3, 'NPR')`,
+      [scope.tenantId, scope.organizationId, vendorId],
+    );
+  }
+  const [unit] = await ownerRun<{ id: string }>(
+    scopeA.organizationId,
+    `INSERT INTO app.sales_units (tenant_id, code) VALUES ($1, 'pcs') RETURNING id`,
+    [scopeA.tenantId],
+  );
+  unitId = unit!.id;
+  const [category] = await ownerRun<{ id: string }>(
+    scopeA.organizationId,
+    `INSERT INTO app.catalog_categories (tenant_id, code, name) VALUES ($1, 'CAT-HW', 'Hardware') RETURNING id`,
+    [scopeA.tenantId],
+  );
+  categoryId = category!.id;
+  const item = async (code: string, type: string, tracking: string) => {
+    const [row] = await ownerRun<{ id: string }>(
+      scopeA.organizationId,
+      `INSERT INTO app.catalog_items (tenant_id, code, name, item_type, tracking, unit_id, category_id)
+       VALUES ($1, $2, $2, $3, $4, $5, $6) RETURNING id`,
+      [scopeA.tenantId, code, type, tracking, unitId, type === 'stock' ? categoryId : null],
+    );
+    return row!.id;
+  };
+  cableId = await item('CABLE', 'stock', 'none');
+  routerId = await item('ROUTER', 'stock', 'serial');
+  pasteId = await item('PASTE', 'stock', 'batch');
+  serviceKitId = await item('SVC-KIT', 'non_stock', 'none');
+
+  const warehouse = async (scope: TxScope, code: string, locations: string[]) => {
+    const [row] = await ownerRun<{ id: string }>(
+      scope.organizationId,
+      `INSERT INTO app.warehouses (tenant_id, organization_id, code, name, is_default)
+       VALUES ($1, $2, $3, $3, false) RETURNING id`,
+      [scope.tenantId, scope.organizationId, code],
+    );
+    const locs: Record<string, string> = {};
+    for (const loc of locations) {
+      const [place] = await ownerRun<{ id: string }>(
+        scope.organizationId,
+        `INSERT INTO app.warehouse_locations (tenant_id, organization_id, warehouse_id, code, name, kind)
+         VALUES ($1, $2, $3, $4, $4, 'storage') RETURNING id`,
+        [scope.tenantId, scope.organizationId, row!.id, loc],
+      );
+      locs[loc] = place!.id;
+    }
+    return { id: row!.id, locations: locs };
+  };
+  const w1 = await warehouse(scopeA, 'W1', ['MAIN', 'SHELF']);
+  const w2 = await warehouse(scopeA, 'W2', ['MAIN']);
+  const wb = await warehouse(scopeB, 'WB', ['MAIN']);
+  warehouse1 = w1.id;
+  main1 = w1.locations.MAIN!;
+  shelf1 = w1.locations.SHELF!;
+  warehouse2 = w2.id;
+  main2 = w2.locations.MAIN!;
+  warehouseB = wb.id;
+  mainB = wb.locations.MAIN!;
+  service = new ReceiptsService(
+    db,
+    grantsAuthz,
+    new AuditService(db),
+    new NumberingService(),
+    caller,
+    () => now,
+  );
+});
+
+afterAll(async () => {
+  await appPool?.end();
+  await ownerPool?.end();
+  await testDb?.drop();
+});
+
+beforeEach(() => {
+  current.scope = null;
+  as(U.warehouse, 'warehouse');
+});
+
+let sequence = 0;
+const nextSequence = () => ++sequence;
+
+interface StockPoLine {
+  id: string;
+  itemId?: string | null;
+  kind?: 'goods' | 'service';
+  quantity: string;
+  price: string;
+  requiresSerials?: boolean;
+  label?: string;
+}
+interface StockPo {
+  id: string;
+  requestId: string;
+  projectId: string;
+  lines: StockPoLine[];
+}
+
+/** The request owns a real project row because purchase_requests.project_id has a same-entity FK. */
+async function newStockPo(
+  lines: Omit<StockPoLine, 'id'>[],
+  options: { currency?: 'NPR' | 'USD'; fxRate?: string; status?: 'issued' | 'draft' } = {},
+): Promise<StockPo> {
+  const currency = options.currency ?? 'NPR';
+  const fxRate = options.fxRate ?? '1';
+  const status = options.status ?? 'issued';
+  const seq = nextSequence();
+  const projectId = randomUUID();
+  await ownerRun(
+    scopeA.organizationId,
+    `INSERT INTO app.projects (id, tenant_id, organization_id, code, name, origin, type, project_manager_user_id, manual_reason)
+     VALUES ($1, $2, $3, $4, 'S26 receipt project', 'manual', 'software', $5, 'S26 test fixture')`,
+    [projectId, scopeA.tenantId, scopeA.organizationId, `S26-P-${seq}`, U.requester],
+  );
+  const costCenter = (await createCostCenter(appPool, scopeA)).costCenterId;
+  const [request] = await ownerRun<{ id: string }>(
+    scopeA.organizationId,
+    `INSERT INTO app.purchase_requests
+       (tenant_id, organization_id, number, request_type, department_id, requester_user_id, cost_center_id,
+        project_id, justification, required_by, budget_code, currency)
+     VALUES ($1, $2, $3, 'mixed', $4, $5, $6, $7, 'S26 goods receipt test', '2026-12-31', 'IT-2026', $8)
+     RETURNING id`,
+    [
+      scopeA.tenantId,
+      scopeA.organizationId,
+      `PR-S26-${seq}`,
+      departmentA,
+      U.requester,
+      costCenter,
+      projectId,
+      currency,
+    ],
+  );
+  const total = lines.reduce((sum, line) => sum + Number(line.quantity) * Number(line.price), 0);
+  const totalTax = Math.round(total * 0.13 * 100) / 100;
+  const approvedTotal = total + totalTax;
+  const totalNpr = Math.round(approvedTotal * Number(fxRate) * 100) / 100;
+  const [po] = await ownerRun<{ id: string }>(
+    scopeA.organizationId,
+    `INSERT INTO app.purchase_orders
+       (tenant_id, organization_id, number, number_seq, fiscal_year, purchase_request_id, vendor_id, currency, status,
+        payment_terms_days, approved_total, fx_rate, fx_source, fx_date, approved_total_npr, approved_band,
+        current_version, issued_at, issued_by, created_by)
+     VALUES ($1, $2, $3, $4, '2083/84', $5, $6, $7, $8, 30, $9, $10, $11, $12, $13, 'base',
+             CASE WHEN $8 = 'draft' THEN 0 ELSE 1 END, CASE WHEN $8 = 'draft' THEN NULL ELSE now() END,
+             CASE WHEN $8 = 'draft' THEN NULL::uuid ELSE $14::uuid END, $14) RETURNING id`,
+    [
+      scopeA.tenantId,
+      scopeA.organizationId,
+      `PO-S26-${seq}`,
+      seq,
+      request!.id,
+      vendorId,
+      currency,
+      status,
+      approvedTotal.toFixed(2),
+      fxRate,
+      currency === 'NPR' ? null : 'bank',
+      currency === 'NPR' ? null : '2026-11-01',
+      totalNpr.toFixed(2),
+      U.procurement,
+    ],
+  );
+  const result: StockPoLine[] = [];
+  for (const [index, line] of lines.entries()) {
+    const gross = Number(line.quantity) * Number(line.price);
+    const tax = Math.round(gross * 0.13 * 100) / 100;
+    const [row] = await ownerRun<{ id: string }>(
+      scopeA.organizationId,
+      `INSERT INTO app.purchase_order_lines
+         (tenant_id, organization_id, purchase_order_id, purchase_request_id, line_no, kind, description, uom,
+          ordered_quantity, unit_price, tax_code_id, gross, tax_amount, line_total, requires_serials, item_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'pcs', $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id`,
+      [
+        scopeA.tenantId,
+        scopeA.organizationId,
+        po!.id,
+        request!.id,
+        index + 1,
+        line.kind ?? 'goods',
+        line.label ?? `Stock line ${index + 1}`,
+        line.quantity,
+        line.price,
+        taxCodeId,
+        gross.toFixed(2),
+        tax.toFixed(2),
+        (gross + tax).toFixed(2),
+        line.requiresSerials ?? false,
+        line.itemId ?? null,
+      ],
+    );
+    result.push({ ...line, id: row!.id });
+  }
+  return { id: po!.id, requestId: request!.id, projectId, lines: result };
+}
+
+const line = (po: StockPo, index = 0): StockPoLine => po.lines[index]!;
+const createDraft = (
+  po: StockPo,
+  lines: CreateReceiptBody['lines'],
+  options: {
+    kind?: CreateReceiptBody['kind'];
+    warehouseId?: string;
+    receivedAt?: string;
+    deliveryNoticeId?: string;
+  } = {},
+) =>
+  service.create(
+    {
+      purchaseOrderId: po.id,
+      kind: options.kind ?? 'goods',
+      receivedAt: options.receivedAt ?? '2026-11-09',
+      ...(options.warehouseId ? { warehouseId: options.warehouseId } : {}),
+      ...(options.deliveryNoticeId ? { deliveryNoticeId: options.deliveryNoticeId } : {}),
+      lines,
+    },
+    randomUUID(),
+  );
+const confirm = (receiptId: string, key = randomUUID()) => service.confirm(receiptId, key);
+const reverse = (receiptId: string, reason = 'Wrong delivery note') =>
+  service.reverse(receiptId, { reason }, randomUUID());
+
+async function httpErrorOf(promise: Promise<unknown>): Promise<HttpException> {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof HttpException) return error;
+    throw error;
+  }
+  throw new Error('expected the call to fail');
+}
+const codeOf = (error: HttpException) => (error.getResponse() as { code?: string }).code;
+
+describe('confirm posts stock', () => {
+  let cableReceiptId = '';
+  let cableLineId = '';
+  let serialReceiptId = '';
+  let serialLineId = '';
+
+  it('a plain stock line raises stock at the PO value', async () => {
+    const po = await newStockPo([{ itemId: cableId, quantity: '10', price: '100.00' }]);
+    const draft = await createDraft(
+      po,
+      [{ poLineId: line(po).id, quantity: '4', locationId: main1 }],
+      { warehouseId: warehouse1 },
+    );
+    const posted = await confirm(draft.id);
+    cableReceiptId = posted.id;
+    cableLineId = posted.lines[0]!.id;
+    const [movement] = await ownerRows<{
+      movement_type: string;
+      quantity: string;
+      value_npr: string;
+      source_type: string;
+      source_line_id: string;
+    }>(
+      `SELECT movement_type, quantity, value_npr, source_type, source_line_id FROM app.stock_movements WHERE source_id = $1`,
+      [draft.id],
+    );
+    expect(movement).toEqual({
+      movement_type: 'receipt',
+      quantity: '4.0000',
+      value_npr: '400.00',
+      source_type: 'receipt',
+      source_line_id: cableLineId,
+    });
+    expect(posted.lines[0]).toMatchObject({
+      stockPosted: true,
+      stockValueNpr: '400.00',
+      locationCode: 'MAIN',
+    });
+    expect(posted).toMatchObject({ stockPosted: true, warehouseCode: 'W1' });
+  });
+
+  it('a foreign-currency line is valued at the PO rate', async () => {
+    const po = await newStockPo([{ itemId: cableId, quantity: '10', price: '10.00' }], {
+      currency: 'USD',
+      fxRate: '133.5',
+    });
+    const draft = await createDraft(
+      po,
+      [{ poLineId: line(po).id, quantity: '3', locationId: main1 }],
+      { warehouseId: warehouse1 },
+    );
+    const posted = await confirm(draft.id);
+    const [movement] = await ownerRows<{ value_npr: string }>(
+      `SELECT value_npr FROM app.stock_movements WHERE source_id = $1`,
+      [draft.id],
+    );
+    expect(movement?.value_npr).toBe('4005.00');
+    const [event] = await ownerRows<{
+      payload: {
+        currency: string;
+        fxRate: string;
+        components: {
+          amount: string;
+          amountNpr: string;
+          link: { ownerId: string };
+          dims: { projectId: string };
+        }[];
+      };
+    }>(
+      `SELECT payload FROM app.posting_events WHERE source_id = $1 AND event = 'supply.goods_receipt.confirmed'`,
+      [draft.id],
+    );
+    expect(event?.payload).toMatchObject({
+      currency: 'USD',
+      fxRate: '133.500000',
+      components: [
+        {
+          amount: '30.00',
+          amountNpr: '4005.00',
+          link: { ownerId: categoryId },
+          dims: { projectId: po.projectId },
+        },
+      ],
+    });
+    expect(posted.lines[0]).toMatchObject({ stockPosted: true, stockValueNpr: '4005.00' });
+  });
+
+  it('serial units come in with costs that sum to the line value', async () => {
+    const po = await newStockPo([
+      { itemId: routerId, quantity: '3', price: '1000.00', requiresSerials: true },
+    ]);
+    const draft = await createDraft(
+      po,
+      [
+        {
+          poLineId: line(po).id,
+          quantity: '3',
+          locationId: main1,
+          serials: ['SN-1', 'SN-2', 'SN-3'].map((serialNo) => ({
+            serialNo,
+            warrantyUntil: '2027-01-01',
+          })),
+        },
+      ],
+      { warehouseId: warehouse1 },
+    );
+    const posted = await confirm(draft.id);
+    serialReceiptId = posted.id;
+    serialLineId = posted.lines[0]!.id;
+    const serialRows = await ownerRows<{
+      serial_no: string;
+      status: string;
+      location_id: string;
+      cost_npr: string;
+      receipt_line_id: string;
+      vendor_warranty_until: string;
+    }>(
+      `SELECT serial_no, status, location_id, cost_npr, receipt_line_id, vendor_warranty_until FROM app.stock_serials WHERE receipt_line_id = $1 ORDER BY serial_no`,
+      [serialLineId],
+    );
+    expect(serialRows).toHaveLength(3);
+    expect(serialRows.map((row) => row.status)).toEqual(['in_stock', 'in_stock', 'in_stock']);
+    expect(serialRows.map((row) => row.location_id)).toEqual([main1, main1, main1]);
+    expect(serialRows.reduce((sum, row) => sum + Number(row.cost_npr), 0)).toBe(3000);
+    expect(serialRows.every((row) => row.vendor_warranty_until === '2027-01-01')).toBe(true);
+    expect(serialRows.every((row) => row.receipt_line_id === serialLineId)).toBe(true);
+  });
+
+  it('batch rows become stock batches and movements that sum to the quantity', async () => {
+    const po = await newStockPo([{ itemId: pasteId, quantity: '4', price: '250.00' }]);
+    const draft = await createDraft(
+      po,
+      [
+        {
+          poLineId: line(po).id,
+          quantity: '4',
+          locationId: shelf1,
+          batches: [
+            { batchNo: 'B-1', quantity: '3', expiryOn: '2027-06-30' },
+            { batchNo: 'B-2', quantity: '1' },
+          ],
+        },
+      ],
+      { warehouseId: warehouse1 },
+    );
+    const posted = await confirm(draft.id);
+    const batches = await ownerRows<{ batch_no: string; expiry_on: string | null }>(
+      `SELECT batch_no, expiry_on FROM app.stock_batches WHERE item_id = $1 ORDER BY batch_no`,
+      [pasteId],
+    );
+    const movements = await ownerRows<{
+      quantity: string;
+      value_npr: string;
+      batch_id: string | null;
+    }>(
+      `SELECT quantity, value_npr, batch_id FROM app.stock_movements WHERE source_id = $1 ORDER BY quantity DESC`,
+      [draft.id],
+    );
+    const receiptBatches = await ownerRows<{ batch_no: string; quantity: string }>(
+      `SELECT batch_no, quantity FROM app.receipt_line_batches WHERE receipt_line_id = $1 ORDER BY batch_no`,
+      [posted.lines[0]!.id],
+    );
+    expect(batches).toEqual([
+      { batch_no: 'B-1', expiry_on: '2027-06-30' },
+      { batch_no: 'B-2', expiry_on: null },
+    ]);
+    expect(movements.map(({ quantity, value_npr }) => ({ quantity, value_npr }))).toEqual([
+      { quantity: '3.0000', value_npr: '750.00' },
+      { quantity: '1.0000', value_npr: '250.00' },
+    ]);
+    expect(movements.every((movement) => movement.batch_id !== null)).toBe(true);
+    expect(receiptBatches).toEqual([
+      { batch_no: 'B-1', quantity: '3.0000' },
+      { batch_no: 'B-2', quantity: '1.0000' },
+    ]);
+    expect(posted.lines[0]?.batches).toEqual([
+      { batchNo: 'B-1', quantity: '3.0000', expiryOn: '2027-06-30' },
+      { batchNo: 'B-2', quantity: '1.0000', expiryOn: null },
+    ]);
+  });
+
+  it('service, free-text and non-stock lines post nothing', async () => {
+    const po = await newStockPo([
+      { kind: 'service', quantity: '1', price: '1000.00', label: 'Installation' },
+      { itemId: null, quantity: '2', price: '100.00', label: 'Free text goods' },
+      { itemId: serviceKitId, quantity: '1', price: '200.00', label: 'Non-stock kit' },
+    ]);
+    const serviceDraft = await createDraft(po, [{ poLineId: line(po, 0).id, quantity: '1' }], {
+      kind: 'service',
+    });
+    const serviceReceipt = await confirm(serviceDraft.id);
+    const goodsDraft = await createDraft(po, [
+      { poLineId: line(po, 1).id, quantity: '2' },
+      { poLineId: line(po, 2).id, quantity: '1' },
+    ]);
+    const goodsReceipt = await confirm(goodsDraft.id);
+    expect(
+      await ownerRows(`SELECT id FROM app.stock_movements WHERE source_id IN ($1, $2)`, [
+        serviceReceipt.id,
+        goodsReceipt.id,
+      ]),
+    ).toHaveLength(0);
+    expect(
+      await ownerRows(`SELECT id FROM app.posting_events WHERE source_id IN ($1, $2)`, [
+        serviceReceipt.id,
+        goodsReceipt.id,
+      ]),
+    ).toHaveLength(0);
+    expect(
+      [...serviceReceipt.lines, ...goodsReceipt.lines].every(
+        (receiptLine) => receiptLine.stockPosted === false,
+      ),
+    ).toBe(true);
+    const domainRows = await ownerRows<{
+      entity_id: string;
+      payload: { lines: { itemId: string | null; quantity: string }[] };
+    }>(
+      `SELECT entity_id, payload FROM app.domain_events WHERE type = 'goods_receipt.confirmed' AND entity_id IN ($1, $2)`,
+      [serviceReceipt.id, goodsReceipt.id],
+    );
+    expect(domainRows).toHaveLength(1);
+    expect(domainRows[0]).toMatchObject({
+      entity_id: goodsReceipt.id,
+      payload: {
+        lines: [
+          { itemId: null, quantity: '2.0000' },
+          { itemId: serviceKitId, quantity: '1.0000' },
+        ],
+      },
+    });
+  });
+
+  it('a receipt confirmed before this unit stays as it was', async () => {
+    const po = await newStockPo([{ itemId: cableId, quantity: '10', price: '10.00' }]);
+    const [receipt] = await ownerRun<{ id: string }>(
+      scopeA.organizationId,
+      `INSERT INTO app.receipts (tenant_id, organization_id, number, number_seq, fiscal_year, purchase_order_id,
+         kind, received_at, status, created_by, confirmed_by, confirmed_at)
+       VALUES ($1, $2, $3, $4, '2083/84', $5, 'goods', '2026-11-01', 'confirmed', $6, $6, now()) RETURNING id`,
+      [
+        scopeA.tenantId,
+        scopeA.organizationId,
+        `GRN-S26-OLD-${nextSequence()}`,
+        nextSequence(),
+        po.id,
+        U.warehouse,
+      ],
+    );
+    await ownerRun(
+      scopeA.organizationId,
+      `INSERT INTO app.receipt_lines (tenant_id, organization_id, receipt_id, purchase_order_id, po_line_id, line_no, quantity)
+       VALUES ($1, $2, $3, $4, $5, 1, '2')`,
+      [scopeA.tenantId, scopeA.organizationId, receipt!.id, po.id, line(po).id],
+    );
+    const old = await service.get(receipt!.id);
+    expect(old).toMatchObject({
+      warehouseCode: null,
+      lines: [{ stockPosted: false, locationCode: null }],
+    });
+    expect(
+      await ownerRows(`SELECT id FROM app.stock_movements WHERE source_id = $1`, [receipt!.id]),
+    ).toHaveLength(0);
+    as(U.warehouse, 'warehouse');
+    const reversal = await reverse(receipt!.id);
+    expect(reversal.status).toBe('confirmed');
+    expect(
+      await ownerRows(`SELECT id FROM app.stock_movements WHERE source_id IN ($1, $2)`, [
+        receipt!.id,
+        reversal.id,
+      ]),
+    ).toHaveLength(0);
+    expect(
+      await ownerRows(`SELECT id FROM app.posting_events WHERE source_id IN ($1, $2)`, [
+        receipt!.id,
+        reversal.id,
+      ]),
+    ).toHaveLength(0);
+  });
+
+  it('records goods_receipt.confirmed and the audit meta', async () => {
+    expect(cableReceiptId).not.toBe('');
+    const events = await ownerRows<{
+      type: string;
+      payload: {
+        receiptId: string;
+        warehouseId: string;
+        lines: { itemId: string | null; quantity: string }[];
+      };
+    }>(
+      `SELECT type, payload FROM app.domain_events WHERE entity_id = $1 AND type = 'goods_receipt.confirmed'`,
+      [cableReceiptId],
+    );
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      type: 'goods_receipt.confirmed',
+      payload: {
+        receiptId: cableReceiptId,
+        warehouseId: warehouse1,
+        lines: [{ itemId: cableId, quantity: '4.0000' }],
+      },
+    });
+    const audit = await ownerRows<{
+      action: string;
+      meta: { warehouseId: string; stockValueNpr: string };
+    }>(
+      `SELECT action, meta FROM audit.audit_events WHERE entity_type = 'receipts' AND entity_id = $1 AND action = 'procurement.receipt.confirmed'`,
+      [cableReceiptId],
+    );
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({
+      action: 'procurement.receipt.confirmed',
+      meta: { warehouseId: warehouse1, stockValueNpr: '400.00' },
+    });
+  });
+});
