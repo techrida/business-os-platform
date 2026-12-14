@@ -6,3 +6,4 @@ export * from './payouts.js';
 export * from './payables-aging.js';
 
 export * from './assets.js';
+export * from './fx.js';
