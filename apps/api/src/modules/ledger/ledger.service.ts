@@ -761,8 +761,8 @@ export class LedgerService {
       const debitNpr = new Dec(parsed.debitNpr);
       const creditNpr = new Dec(parsed.creditNpr);
       if (
-        (event === 'allocation' && (debitNpr.isNegative() || creditNpr.isNegative())) ||
-        (event === 'allocation_reversed' && (!debitNpr.isNegative() || !creditNpr.isNegative()))
+        (event === 'allocation' && (debitNpr.lt(0) || creditNpr.lt(0))) ||
+        (event === 'allocation_reversed' && (debitNpr.gt(0) || creditNpr.gt(0)))
       ) {
         return null;
       }
