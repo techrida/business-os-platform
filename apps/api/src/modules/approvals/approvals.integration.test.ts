@@ -44,7 +44,7 @@ import { AdminWorkflowsController } from './admin-workflows.controller';
 import { SKIP_LIVE_PUBLISHER_CHECK } from '../../../test/support/second-person';
 import { canonicalSha256 } from '../../platform/hashing/canonical-json';
 import type { ApprovalEmailTemplate, Caller } from './ports';
-import { ApprovalsService, type SubmitInput } from './requests.service';
+import { ACT_TX_TRIES, ApprovalsService, type SubmitInput } from './requests.service';
 import { ApprovalsSlaService } from './sla.processor';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { FakeSignOutMarks } from '../../platform/users/users.fakes';
@@ -324,7 +324,11 @@ describe('act retries a decision that loses a deadlock (X-C02)', () => {
       spec: { documentType: 'xc02_deadlock', steps: [seedSpec.steps[0]!] },
     });
     await publishSeconded('xc02_deadlock', 1);
-    service.registerSubject({ documentType: 'xc02_deadlock', onDecided: deadlockOnce, afterDecided });
+    service.registerSubject({
+      documentType: 'xc02_deadlock',
+      onDecided: deadlockOnce,
+      afterDecided,
+    });
   });
 
   afterEach(() => deadlockOnce.mockReset());
@@ -342,8 +346,7 @@ describe('act retries a decision that loses a deadlock (X-C02)', () => {
       .select()
       .from(approvalActions)
       .where(eq(approvalActions.requestId, requestId));
-    expect(actions).toHaveLength(1);
-    expect(actions[0]?.action).toBe('approve');
+    expect(actions.map((row) => row.action).sort()).toEqual(['approve', 'submit']);
     const [request] = await db
       .select({ status: approvalRequests.status, version: approvalRequests.version })
       .from(approvalRequests)
@@ -378,7 +381,7 @@ describe('act retries a decision that loses a deadlock (X-C02)', () => {
     }
 
     expect(dbBusyKindOf(caught)).toBe('deadlock');
-    expect(deadlockOnce).toHaveBeenCalledTimes(3); // ACT_TX_TRIES
+    expect(deadlockOnce).toHaveBeenCalledTimes(ACT_TX_TRIES);
     expect(afterDecided).not.toHaveBeenCalled();
     const [request] = await db
       .select({ status: approvalRequests.status, version: approvalRequests.version })
