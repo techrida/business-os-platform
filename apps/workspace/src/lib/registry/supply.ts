@@ -22,7 +22,7 @@ export const SUPPLY_NAV: readonly NavEntry[] = [
     label: 'Delivery orders',
     href: '/inventory/deliveries',
     icon: 'briefcase',
-    phase: 'later',
+    phase: 'P7',
     group: 'inventory',
     order: 30,
   },
@@ -89,7 +89,7 @@ export const SUPPLY_NAV_TABS: readonly NavTabEntry[] = [
     href: '/inventory/deliveries',
     order: 10,
     permission: 'inventory.stock.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'supply.stock-tasks.adjustments',
@@ -179,5 +179,14 @@ export const SUPPLY_SETTINGS: readonly SettingsEntry[] = [
     order: 30,
   },
 ];
-export const SUPPLY_QUICK_ACTIONS: readonly QuickActionEntry[] = [];
+export const SUPPLY_QUICK_ACTIONS: readonly QuickActionEntry[] = [
+  {
+    key: 'supply.new-delivery-order',
+    label: 'New delivery order',
+    href: '/inventory/deliveries/new',
+    icon: 'briefcase',
+    permission: 'inventory.delivery.prepare',
+    order: 320,
+  },
+];
 export const SUPPLY_INBOX_TYPES: readonly InboxTypeEntry[] = [];
