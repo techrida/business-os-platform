@@ -185,7 +185,7 @@ describe('account roles and link owners', () => {
     ]);
   });
 
-  it('lists the eight link owner types once each', () => {
+  it('K9 lists the nine link owner types once each', () => {
     expect(GL_LINK_OWNERS.map((o) => o.ownerType)).toEqual([
       'expense_account',
       'company_bank_account',
@@ -195,7 +195,14 @@ describe('account roles and link owners', () => {
       'payroll_component',
       'catalog_category',
       'gl_account',
+      'travel_advance',
     ]);
+    expect(GL_LINK_OWNERS.find((o) => o.ownerType === 'travel_advance')).toEqual({
+      ownerType: 'travel_advance',
+      label: 'Travel advance',
+      purposes: [],
+      lane: 'people',
+    });
     expect(GL_LINK_OWNERS.find((o) => o.ownerType === 'catalog_category')?.lane).toBe('supply');
   });
 });
