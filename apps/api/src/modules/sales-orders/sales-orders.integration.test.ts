@@ -2422,9 +2422,13 @@ it('carries classification through acceptance, the schedule invoice and its cred
       { scheduleLineId: so.schedule[0]!.id },
       randomUUID(),
     );
-    const lump = { kind: supplyType === 'mixed' ? null : supplyType, hsCode: null };
+    const item = {
+      kind: supplyType === null ? null : 'goods',
+      hsCode: supplyType === null ? null : '84713000',
+    };
     expect(invoice.invoice.supplyType).toBe(supplyType);
-    expect(invoice.lines[0]).toMatchObject(lump);
+    expect(invoice.lines[0]).toMatchObject(item);
+    expect(invoice.lines).toHaveLength(2);
     const id = invoice.invoice.id;
     await withTx(db, scopeA, systemActor('test'), async (tx) => {
       await tx.execute(
@@ -2436,11 +2440,15 @@ it('carries classification through acceptance, the schedule invoice and its cred
     });
     current.grants = grantsOf('finance');
     const credit = await notes.draftCreditNote(
-      { originalInvoiceId: id, reason: 'Return', lines: [{ originalLineNo: 1, quantity: '1' }] },
+      {
+        originalInvoiceId: id,
+        reason: 'Return',
+        lines: [{ originalLineNo: 1, quantity: invoice.lines[0]!.quantity }],
+      },
       randomUUID(),
     );
     expect(credit.invoice.supplyType).toBe(supplyType);
-    expect(credit.lines[0]).toMatchObject(lump);
+    expect(credit.lines[0]).toMatchObject(item);
     expect(await suggestions()).toEqual(before);
     current.grants = grantsOf('accountant');
     totals.push(
