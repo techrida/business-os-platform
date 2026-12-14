@@ -1,7 +1,7 @@
 'use client';
 
 import type { SignatureRequestDto } from '@bos/contracts';
-import { useActionState, useEffect, useState } from 'react';
+import { useActionState, useState } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -21,12 +21,14 @@ export function VoidRequestDialog({
   idempotencyKey: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [state, action, pending] = useActionState<SigningActionState, FormData>(voidRequestAction, {
-    key: idempotencyKey,
-  });
-  useEffect(() => {
-    if (state.saved) setOpen(false);
-  }, [state.saved]);
+  const [state, action, pending] = useActionState<SigningActionState, FormData>(
+    async (previous, form) => {
+      const result = await voidRequestAction(previous, form);
+      if (result.saved) setOpen(false);
+      return result;
+    },
+    { key: idempotencyKey },
+  );
   return (
     <>
       <Dialog

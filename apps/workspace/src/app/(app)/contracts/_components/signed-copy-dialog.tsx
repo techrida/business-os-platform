@@ -1,7 +1,7 @@
 'use client';
 
 import type { ContractDto } from '@bos/contracts';
-import { useActionState, useEffect, useState, type FormEvent } from 'react';
+import { useActionState, useState, type FormEvent } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -21,18 +21,18 @@ export function SignedCopyDialog({
 }) {
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState<SigningActionState, FormData>(
-    recordSignedCopyAction,
+    async (previous, form) => {
+      const result = await recordSignedCopyAction(previous, form);
+      if (result.saved) setOpen(false);
+      return result;
+    },
     { key: idempotencyKey },
   );
   const [documentId, setDocumentId] = useState('');
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const busy = pending || uploading;
-  useEffect(() => {
-    if (state.saved) setOpen(false);
-  }, [state.saved]);
-
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
     if (documentId !== '') return;
     event.preventDefault();
     setUploadError('Choose a signed copy file.');

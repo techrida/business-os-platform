@@ -103,7 +103,7 @@ beforeAll(async () => {
   };
 
   const roleCache = {
-    grantsFor: async (_tenantId: string, _organizationId: string, roleKeys: readonly string[]) =>
+    grantsFor: (_tenantId: string, _organizationId: string, roleKeys: readonly string[]) =>
       roleKeys.some((role) => role === 'founder' || role === 'management')
         ? new Map([['contract.sign', 'all']])
         : new Map(),

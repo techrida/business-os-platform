@@ -293,6 +293,7 @@ it('Reload after a stale save shows the newer version from the server', async ()
             initial={fromDto(t)}
             fields={fields}
             template={t}
+            canConfirmWording={false}
           />,
         ),
       ),

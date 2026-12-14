@@ -63,7 +63,12 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
 
   // @bos/pdf-viewer and @bos/signature-pad ship TypeScript source and CSS without a dist build, so Next compiles them.
-  transpilePackages: ['@bos/bff-core', '@bos/pdf-viewer', '@bos/signature-pad', '@bos/dev-accounts'],
+  transpilePackages: [
+    '@bos/bff-core',
+    '@bos/pdf-viewer',
+    '@bos/signature-pad',
+    '@bos/dev-accounts',
+  ],
 
   // `next build` type-checks only the app. The full tsconfig.json also covers e2e/ and the
   // test configs; the e2e specs import apps/workspace/e2e helpers, whose dependencies the

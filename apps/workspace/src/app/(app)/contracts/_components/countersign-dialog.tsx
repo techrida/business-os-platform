@@ -2,7 +2,7 @@
 
 import type { SignatureRequestDto } from '@bos/contracts';
 import { CONTRACT_CONSENT_TEXT_VERSION } from '@bos/contracts';
-import { useActionState, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useActionState, useRef, useState, type FormEvent } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -26,9 +26,14 @@ export function CountersignDialog({
   idempotencyKey: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [state, action, pending] = useActionState<SigningActionState, FormData>(countersignAction, {
-    key: idempotencyKey,
-  });
+  const [state, action, pending] = useActionState<SigningActionState, FormData>(
+    async (previous, form) => {
+      const result = await countersignAction(previous, form);
+      if (result.saved) setOpen(false);
+      return result;
+    },
+    { key: idempotencyKey },
+  );
   const [method, setMethod] = useState<'typed' | 'drawn'>('typed');
   const [typedName, setTypedName] = useState('');
   const [consent, setConsent] = useState(false);
@@ -40,10 +45,6 @@ export function CountersignDialog({
   const submitAgain = useRef(false);
   const busy = pending || uploading;
   const canSubmit = consent && (method === 'typed' ? typedName.trim() !== '' : png !== null);
-  useEffect(() => {
-    if (state.saved) setOpen(false);
-  }, [state.saved]);
-
   async function submit(event: FormEvent<HTMLFormElement>) {
     if (submitAgain.current) {
       submitAgain.current = false;

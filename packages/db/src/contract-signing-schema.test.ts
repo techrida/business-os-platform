@@ -6,7 +6,10 @@ import { describe, expect, it } from 'vitest';
 
 import * as signingSchema from './schema/contract-signing.js';
 
-const SQL_TEXT = readFileSync(new URL('../migrations/0965_contract_signing.sql', import.meta.url), 'utf8');
+const SQL_TEXT = readFileSync(
+  new URL('../migrations/0965_contract_signing.sql', import.meta.url),
+  'utf8',
+);
 
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
 

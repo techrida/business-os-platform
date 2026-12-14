@@ -1,6 +1,5 @@
 import {
   type ContractDto,
-  type CountersignBody,
   type SignatureRequestDto,
   type SignerCandidatesDto,
   type SignedLinkDto,
@@ -14,7 +13,6 @@ import {
   contractSigners,
   contractVersions,
   contracts,
-  customers,
   documentTemplates,
   documents,
   documentVersions,
@@ -38,9 +36,7 @@ import { ContractsCaller } from '../contracts.service';
 import { ContractsService } from '../contracts.service';
 import {
   badExpiry,
-  badSignedCopy,
   contractDbError,
-  notClean,
   notYourTurn,
   requestClosed,
   requestNotFound,

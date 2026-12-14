@@ -46,8 +46,11 @@ test('staff sends the C16 signing fixture to the customer admin', async ({ brows
         .getAttribute('value');
       expect(customerOption).toBeTruthy();
       expect(companyOption).toBeTruthy();
-      await customerSelect.selectOption(customerOption!);
-      await companySelect.selectOption(companyOption!);
+      if (customerOption === null || companyOption === null) {
+        throw new Error('A C16 signer choice is missing from the send dialog.');
+      }
+      await customerSelect.selectOption(customerOption);
+      await companySelect.selectOption(companyOption);
       await dialog.getByRole('button', { name: 'Send', exact: true }).click();
       const signers = staff.page.getByRole('table', { name: 'Signers' });
       if (await signers.isVisible().catch(() => false)) {

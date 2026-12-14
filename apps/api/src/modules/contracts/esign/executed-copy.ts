@@ -22,7 +22,12 @@ export interface ExecutedCopyView {
 }
 
 const esc = (value: string): string =>
-  value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+  value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
 
 export function renderExecutedCopyHtml(view: ExecutedCopyView): string {
   const base = renderContractHtml(view.contract);
@@ -58,7 +63,8 @@ export function renderExecutedCopyHtml(view: ExecutedCopyView): string {
 /** The scan state of one drawn signature: the current document version, or null when it is missing or removed. */
 export interface DrawnSignatureState {
   signerId: string;
-  status: 'awaiting_content' | 'quarantined' | 'clean' | 'infected' | 'rejected' | 'scan_failed' | null;
+  status:
+    'awaiting_content' | 'quarantined' | 'clean' | 'infected' | 'rejected' | 'scan_failed' | null;
 }
 
 export type ExecutedCopyGate =
@@ -69,9 +75,19 @@ export type ExecutedCopyGate =
 /** R-19: the executed copy is made only when every drawn signature is clean. */
 export function executedCopyGate(drawn: readonly DrawnSignatureState[]): ExecutedCopyGate {
   const blocked = drawn.find(
-    ({ status }) => status === 'infected' || status === 'rejected' || status === 'awaiting_content' || status === null,
+    ({ status }) =>
+      status === 'infected' ||
+      status === 'rejected' ||
+      status === 'awaiting_content' ||
+      status === null,
   );
-  if (blocked !== undefined) return { kind: 'blocked', signerId: blocked.signerId, documentStatus: blocked.status ?? 'missing' };
-  if (drawn.some(({ status }) => status === 'quarantined' || status === 'scan_failed')) return { kind: 'wait' };
+  if (blocked !== undefined)
+    return {
+      kind: 'blocked',
+      signerId: blocked.signerId,
+      documentStatus: blocked.status ?? 'missing',
+    };
+  if (drawn.some(({ status }) => status === 'quarantined' || status === 'scan_failed'))
+    return { kind: 'wait' };
   return { kind: 'ready' };
 }

@@ -18,7 +18,11 @@ function html(
   candidates?: SignerCandidatesDto | null,
 ): string {
   return renderToStaticMarkup(
-    <ContractActions contract={contractOf({}, can)} idempotencyKey={KEY} candidates={candidates} />,
+    <ContractActions
+      contract={contractOf({}, can)}
+      idempotencyKey={KEY}
+      candidates={candidates ?? null}
+    />,
   );
 }
 

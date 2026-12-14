@@ -1,10 +1,6 @@
 'use server';
 
-import {
-  DeclineContractBodySchema,
-  SignContractBodySchema,
-  type SignContractBody,
-} from '@bos/contracts';
+import { DeclineContractBodySchema, SignContractBodySchema } from '@bos/contracts';
 import { revalidatePath } from 'next/cache';
 
 import {
@@ -76,7 +72,7 @@ export async function signAction(contractId: string, input: unknown): Promise<Si
   const parsed = SignContractBodySchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: 'Complete the signing details and try again.' };
   try {
-    await signPortalContract(session, contractId, parsed.data as SignContractBody);
+    await signPortalContract(session, contractId, parsed.data);
     revalidatePath('/contracts/' + contractId + '/sign');
     return { ok: true };
   } catch (error) {

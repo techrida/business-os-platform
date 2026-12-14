@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
-const apiFetch = vi.fn<typeof fetch>();
+const apiFetch = vi.fn<(session: unknown, path: string, init?: RequestInit) => Promise<Response>>();
 class ApiError extends Error {
   constructor(
     readonly status: number,

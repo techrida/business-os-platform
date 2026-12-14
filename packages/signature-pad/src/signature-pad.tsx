@@ -8,7 +8,7 @@ import './signature-pad.css';
 
 export interface SignaturePadProps {
   /** A PNG of the drawing after each stroke; null after Clear. */
-  onChange(png: Blob | null): void;
+  onChange: (png: Blob | null) => void;
   disabled?: boolean;
 }
 

@@ -19,7 +19,9 @@ async function mount(disabled = false) {
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
-  await act(() => Promise.resolve(root.render(<SignaturePad onChange={onChange} disabled={disabled} />)));
+  await act(() =>
+    Promise.resolve(root.render(<SignaturePad onChange={onChange} disabled={disabled} />)),
+  );
   return container;
 }
 
@@ -33,8 +35,8 @@ function pointer(type: string, x: number, y: number) {
   return event;
 }
 
-async function stroke(canvas: HTMLCanvasElement) {
-  await act(() => {
+function stroke(canvas: HTMLCanvasElement) {
+  act(() => {
     canvas.dispatchEvent(pointer('pointerdown', 10, 12));
     canvas.dispatchEvent(pointer('pointermove', 20, 24));
     canvas.dispatchEvent(pointer('pointerup', 20, 24));
@@ -90,7 +92,7 @@ describe('SignaturePad', () => {
   it('a stroke gives a PNG', async () => {
     const view = await mount();
     const canvas = view.querySelector('canvas')!;
-    await stroke(canvas);
+    stroke(canvas);
     const png = onChange.mock.calls.at(-1)?.[0];
     expect(png).toBeInstanceOf(Blob);
     expect(png?.type).toBe('image/png');
@@ -99,7 +101,7 @@ describe('SignaturePad', () => {
 
   it('Clear gives null; disabled draws nothing', async () => {
     const view = await mount();
-    await stroke(view.querySelector('canvas')!);
+    stroke(view.querySelector('canvas')!);
     onChange.mockClear();
     await act(() => Promise.resolve((view.querySelector('button') as HTMLButtonElement).click()));
     expect(onChange).toHaveBeenCalledWith(null);
@@ -109,7 +111,7 @@ describe('SignaturePad', () => {
     onChange.mockClear();
     const disabled = await mount(true);
     const canvas = disabled.querySelector('canvas')!;
-    await stroke(canvas);
+    stroke(canvas);
     expect(onChange).not.toHaveBeenCalled();
     expect(disabled.querySelector('button')?.hasAttribute('disabled')).toBe(true);
   });

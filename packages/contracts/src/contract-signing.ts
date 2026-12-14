@@ -17,7 +17,14 @@ export const CONTRACT_CONSENT_TEXT_VERSION = '2026-12';
 export const CONTRACT_CONSENT_TEXT = 'I have read and agree to this contract';
 export const SIGNATURE_IMAGE_MAX_BYTES = 524288;
 
-export const CONTRACT_SIGNATURE_REQUEST_STATUSES = ['sent', 'partially_signed', 'completed', 'declined', 'expired', 'voided'] as const;
+export const CONTRACT_SIGNATURE_REQUEST_STATUSES = [
+  'sent',
+  'partially_signed',
+  'completed',
+  'declined',
+  'expired',
+  'voided',
+] as const;
 export const ContractSignatureRequestStatusSchema = z.enum(CONTRACT_SIGNATURE_REQUEST_STATUSES);
 export type ContractSignatureRequestStatus = z.infer<typeof ContractSignatureRequestStatusSchema>;
 export const CONTRACT_SIGNER_PARTIES = ['customer', 'company'] as const;
@@ -29,7 +36,19 @@ export type ContractSignerStatus = z.infer<typeof ContractSignerStatusSchema>;
 export const CONTRACT_SIGNATURE_METHODS = ['typed', 'drawn'] as const;
 export const ContractSignatureMethodSchema = z.enum(CONTRACT_SIGNATURE_METHODS);
 export type ContractSignatureMethod = z.infer<typeof ContractSignatureMethodSchema>;
-export const CONTRACT_SIGNATURE_EVENT_KINDS = ['created', 'sent', 'viewed', 'code_sent', 'signed', 'declined', 'reminded', 'expired', 'voided', 'completed', 'provider_event'] as const;
+export const CONTRACT_SIGNATURE_EVENT_KINDS = [
+  'created',
+  'sent',
+  'viewed',
+  'code_sent',
+  'signed',
+  'declined',
+  'reminded',
+  'expired',
+  'voided',
+  'completed',
+  'provider_event',
+] as const;
 export const ContractSignatureEventKindSchema = z.enum(CONTRACT_SIGNATURE_EVENT_KINDS);
 export type ContractSignatureEventKind = z.infer<typeof ContractSignatureEventKindSchema>;
 
@@ -59,7 +78,10 @@ export const CreateSignatureRequestBodySchema = z
   });
 export type CreateSignatureRequestBody = z.infer<typeof CreateSignatureRequestBodySchema>;
 
-export const VoidSignatureRequestBodySchema = z.strictObject({ reason: text(1000), expectedVersion: z.number().int().min(1) });
+export const VoidSignatureRequestBodySchema = z.strictObject({
+  reason: text(1000),
+  expectedVersion: z.number().int().min(1),
+});
 export type VoidSignatureRequestBody = z.infer<typeof VoidSignatureRequestBodySchema>;
 
 export const Sha256HexSchema = z.string().regex(/^[0-9a-f]{64}$/);
@@ -77,7 +99,11 @@ export const CountersignBodySchema = z
     if (body.method === 'typed' && body.typedName === undefined)
       ctx.addIssue({ code: 'custom', path: ['typedName'], message: 'Type your name.' });
     if (body.method === 'drawn' && body.signatureDocumentId === undefined)
-      ctx.addIssue({ code: 'custom', path: ['signatureDocumentId'], message: 'Draw your signature.' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['signatureDocumentId'],
+        message: 'Draw your signature.',
+      });
   });
 export type CountersignBody = z.infer<typeof CountersignBodySchema>;
 
@@ -95,7 +121,11 @@ export const SignContractBodySchema = z
     if (body.method === 'typed' && body.typedName === undefined)
       ctx.addIssue({ code: 'custom', path: ['typedName'], message: 'Type your name.' });
     if (body.method === 'drawn' && body.signatureDocumentId === undefined)
-      ctx.addIssue({ code: 'custom', path: ['signatureDocumentId'], message: 'Draw your signature.' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['signatureDocumentId'],
+        message: 'Draw your signature.',
+      });
   });
 export type SignContractBody = z.infer<typeof SignContractBodySchema>;
 
@@ -121,7 +151,11 @@ export const SignatureImageFileSchema = z.strictObject({
   sizeBytes: z.number().int().min(1).max(SIGNATURE_IMAGE_MAX_BYTES),
 });
 export type SignatureImageFile = z.infer<typeof SignatureImageFileSchema>;
-export const SignatureImageUploadSchema = z.object({ documentId: guid, versionId: guid, uploadPath: z.string() });
+export const SignatureImageUploadSchema = z.object({
+  documentId: guid,
+  versionId: guid,
+  uploadPath: z.string(),
+});
 export type SignatureImageUpload = z.infer<typeof SignatureImageUploadSchema>;
 
 export const SignerDtoSchema = z.object({
@@ -165,7 +199,11 @@ export const SignatureRequestDtoSchema = z.object({
 export type SignatureRequestDto = z.infer<typeof SignatureRequestDtoSchema>;
 
 /** The people the Send for signature dialog offers (NEW route, section 15 choice 8). */
-export const SignerCandidateSchema = z.object({ userId: guid, name: z.string(), email: z.string() });
+export const SignerCandidateSchema = z.object({
+  userId: guid,
+  name: z.string(),
+  email: z.string(),
+});
 export type SignerCandidate = z.infer<typeof SignerCandidateSchema>;
 export const SignerCandidatesDtoSchema = z.object({
   customer: z.array(SignerCandidateSchema),

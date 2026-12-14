@@ -8,9 +8,9 @@ import {
 } from '@bos/db';
 import { and, eq } from 'drizzle-orm';
 
-import type { CounterpartyPrincipal } from '../../../platform/authz/principal';
 import type { ResourceRef } from '../../../platform/authz/can';
 import type { Db, DbTransaction } from '../../../platform/db/db.module';
+import type { CounterpartyPrincipal } from '../../../platform/documents/documents.ports';
 import { READ_ONLY, systemActor, type TxScope, withTx } from '../../../platform/db/tx';
 import type { DocumentOwnerPolicy } from '../../../platform/documents/documents.ports';
 

@@ -30,7 +30,7 @@ export function SignForm({
   const [typedName, setTypedName] = useState('');
   const [png, setPng] = useState<Blob | null>(null);
   const [consent, setConsent] = useState(false);
-  const [codeSent, setCodeSent] = useState<{ sentTo: string; at: number } | null>(null);
+  const [codeSent, setCodeSent] = useState<{ sentTo: string } | null>(null);
   const [code, setCode] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -68,10 +68,22 @@ describe('renderExecutedCopyHtml', () => {
 
 describe('executedCopyGate', () => {
   it('X5 waits until every drawn signature is clean', () => {
-    const state = (signerId: string, status: 'awaiting_content' | 'quarantined' | 'clean' | 'infected' | 'rejected' | 'scan_failed' | null) => ({ signerId, status });
+    const state = (
+      signerId: string,
+      status:
+        | 'awaiting_content'
+        | 'quarantined'
+        | 'clean'
+        | 'infected'
+        | 'rejected'
+        | 'scan_failed'
+        | null,
+    ) => ({ signerId, status });
     expect(executedCopyGate([])).toEqual({ kind: 'ready' });
     expect(executedCopyGate([state('a', 'clean'), state('b', 'clean')])).toEqual({ kind: 'ready' });
-    expect(executedCopyGate([state('a', 'clean'), state('b', 'quarantined')])).toEqual({ kind: 'wait' });
+    expect(executedCopyGate([state('a', 'clean'), state('b', 'quarantined')])).toEqual({
+      kind: 'wait',
+    });
     expect(executedCopyGate([state('a', 'scan_failed')])).toEqual({ kind: 'wait' });
     expect(executedCopyGate([state('a', 'quarantined'), state('b', 'infected')])).toEqual({
       kind: 'blocked',

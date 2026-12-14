@@ -239,8 +239,13 @@ export type ContractDto = z.infer<typeof ContractDtoSchema>;
 export const ContractPdfRetryDtoSchema = z.object({ state: z.literal('queued') });
 export type ContractPdfRetryDto = z.infer<typeof ContractPdfRetryDtoSchema>;
 
-
-export const PORTAL_CONTRACT_STATES = ['awaiting_signature', 'signed', 'declined', 'expired', 'ended'] as const;
+export const PORTAL_CONTRACT_STATES = [
+  'awaiting_signature',
+  'signed',
+  'declined',
+  'expired',
+  'ended',
+] as const;
 export const PortalContractStateSchema = z.enum(PORTAL_CONTRACT_STATES);
 export type PortalContractState = z.infer<typeof PortalContractStateSchema>;
 

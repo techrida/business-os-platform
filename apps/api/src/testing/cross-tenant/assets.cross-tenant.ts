@@ -28,8 +28,13 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
       'PATCH /v1/asset-classes/:id': { expectedVersion: 1, assetClass: { name: 'Probe' } },
       'POST /v1/asset-classes/:id/retire': { expectedVersion: 1 },
       'PATCH /v1/assets/:id': { expectedVersion: 1, asset: { name: 'Probe' } },
-      'POST /v1/assets/:id/activate': {},
-      'POST /v1/assets/:id/assign': {},
+      'POST /v1/assets/:id/activate': { expectedVersion: 1, inServiceOn: '2026-01-01' },
+      'POST /v1/assets/:id/assign': {
+        expectedVersion: 1,
+        holderKind: 'location',
+        holderLabel: 'Cross-tenant probe',
+        fromDate: '2026-01-01',
+      },
     },
   },
 ];

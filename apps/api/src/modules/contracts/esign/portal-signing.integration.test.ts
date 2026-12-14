@@ -14,9 +14,17 @@ import { AuditService } from '../../../platform/audit/audit.service';
 import type { Principal } from '../../../platform/authz/principal';
 import { READ_ONLY, systemActor, withTx, type TxScope } from '../../../platform/db/tx';
 import type { DocumentsService } from '../../../platform/documents/documents.service';
-import { bindIdentity, bindPrincipal, runWithRequestStore } from '../../../platform/tenancy/request-context';
+import {
+  bindIdentity,
+  bindPrincipal,
+  runWithRequestStore,
+} from '../../../platform/tenancy/request-context';
 import { PortalCaller } from '../../portal/portal.caller';
-import { seedQuotationFixture, type QuotationFixture, type QuotationFixtureDb } from '../../quotations/drafting/quotation.fixture';
+import {
+  seedQuotationFixture,
+  type QuotationFixture,
+  type QuotationFixtureDb,
+} from '../../quotations/drafting/quotation.fixture';
 import { PortalContractsService } from '../links/portal-contracts.service';
 import { InAppESign } from './in-app-esign';
 
@@ -61,7 +69,8 @@ async function viewedCount(): Promise<number> {
     db,
     scopeA,
     systemActor('c16-portal-read-test'),
-    (tx) => tx.execute<{ total: number }>(sql`
+    (tx) =>
+      tx.execute<{ total: number }>(sql`
       SELECT count(*)::int AS total FROM app.contract_signature_events
        WHERE tenant_id = ${scopeA.tenantId}::uuid AND organization_id = ${scopeA.organizationId}::uuid
          AND request_id = ${requestId}::uuid AND kind = 'viewed'`),
@@ -74,7 +83,7 @@ beforeAll(async () => {
   testDb = await createTestDatabase();
   pool = new Pool({ connectionString: testDb.appUrl, max: 6 });
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
-  db = drizzle({ client: pool }) as QuotationFixtureDb;
+  db = drizzle({ client: pool });
   fixture = await seedQuotationFixture(db);
   scopeA = { tenantId: fixture.tenantId, organizationId: fixture.entityId };
 
@@ -82,14 +91,19 @@ beforeAll(async () => {
     'SELECT id FROM app.idp_orgs WHERE tenant_id = $1 AND party_id = $2 AND kind = $3',
     [scopeA.tenantId, fixture.customerPartyId, 'customer'],
   );
-  const userA = await createPortalUser(pool, { tenantId: scopeA.tenantId, idpOrgId: idpRows[0]!.id });
+  const idpOrgId = idpRows[0]?.id;
+  if (idpOrgId === undefined) throw new Error('Portal fixture did not create its customer org.');
+  const userA = await createPortalUser(pool, {
+    tenantId: scopeA.tenantId,
+    idpOrgId,
+  });
   portalA = {
     userId: userA.userId,
     zitadelUserId: `z-${userA.userId}`,
     ...scopeA,
     orgKind: 'customer',
     partyId: fixture.customerPartyId,
-    idpOrgId: idpRows[0]!.id,
+    idpOrgId,
     roles: ['customer_user'],
     departmentId: null,
     status: 'active',
@@ -98,7 +112,10 @@ beforeAll(async () => {
 
   const tenantB = await createTenantWithEntity(pool);
   const partyB = await createParty(pool, { tenantId: tenantB.tenantId, kind: 'customer' });
-  const userB = await createPortalUser(pool, { tenantId: tenantB.tenantId, idpOrgId: partyB.idpOrgId });
+  const userB = await createPortalUser(pool, {
+    tenantId: tenantB.tenantId,
+    idpOrgId: partyB.idpOrgId,
+  });
   scopeB = { tenantId: tenantB.tenantId, organizationId: tenantB.organizationId };
   portalB = {
     userId: userB.userId,
@@ -148,12 +165,16 @@ beforeAll(async () => {
       INSERT INTO app.contract_versions (id, tenant_id, organization_id, contract_id, version_no, status,
         template_id, template_snapshot, clauses, created_by)
        VALUES (${version}::uuid, ${scopeA.tenantId}::uuid, ${scopeA.organizationId}::uuid, ${contract}::uuid, 1, 'draft', ${templateId}::uuid, ${JSON.stringify(snapshot)}::jsonb, '[]'::jsonb, ${fixture.ownerUserId}::uuid)`);
-    await tx.execute(sql`UPDATE app.contracts SET current_version_id = ${version}::uuid WHERE id = ${contract}::uuid`);
+    await tx.execute(
+      sql`UPDATE app.contracts SET current_version_id = ${version}::uuid WHERE id = ${contract}::uuid`,
+    );
     await tx.execute(sql`
       UPDATE app.contract_versions SET status = 'approved', render_state = 'rendered',
         rendered_sha256 = sha256('signed source'::bytea), content_sha256 = sha256('signed source'::bytea)
        WHERE id = ${version}::uuid`);
-    await tx.execute(sql`UPDATE app.contract_versions SET status = 'out_for_signature' WHERE id = ${version}::uuid`);
+    await tx.execute(
+      sql`UPDATE app.contract_versions SET status = 'out_for_signature' WHERE id = ${version}::uuid`,
+    );
     await tx.execute(sql`
       INSERT INTO app.contract_signature_requests (id, tenant_id, organization_id, contract_version_id,
         document_sha256, expires_at, sent_by)
@@ -188,8 +209,12 @@ describe('portal contract signing reads', () => {
 
   it('P2 a foreign tenant cannot read the contract or record a view', async () => {
     const before = await viewedCount();
-    await expect(asCaller(portalB, () => service.get(contractId))).rejects.toMatchObject({ status: 404 });
-    await expect(asCaller(portalB, () => service.recordViewed(contractId))).rejects.toMatchObject({ status: 404 });
+    await expect(asCaller(portalB, () => service.get(contractId))).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(asCaller(portalB, () => service.recordViewed(contractId))).rejects.toMatchObject({
+      status: 404,
+    });
     expect(await viewedCount()).toBe(before);
   });
 });

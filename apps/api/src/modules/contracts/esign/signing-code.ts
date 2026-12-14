@@ -8,7 +8,11 @@ export const SIGNING_CODE_MAILER = Symbol('SIGNING_CODE_MAILER');
 /** Tests bind a fixed code here; production uses `generateSigningCode`. */
 export const SIGNING_CODE_GENERATOR = Symbol('SIGNING_CODE_GENERATOR');
 /** Short request bounds: this route waits for the one-time code email. */
-export const SIGNING_CODE_SMTP_TIMEOUTS = { connection: 5000, greeting: 5000, socket: 10000 } as const;
+export const SIGNING_CODE_SMTP_TIMEOUTS = {
+  connection: 5000,
+  greeting: 5000,
+  socket: 10000,
+} as const;
 
 export function generateSigningCode(): string {
   return String(randomInt(0, 1_000_000)).padStart(6, '0');
@@ -19,7 +23,10 @@ export function hashSigningCode(
   signerId: string,
   code: string,
 ): Buffer {
-  return Buffer.from(cipher.fingerprint(`contract-signing-code:${signerId.toLowerCase()}:${code}`), 'utf8');
+  return Buffer.from(
+    cipher.fingerprint(`contract-signing-code:${signerId.toLowerCase()}:${code}`),
+    'utf8',
+  );
 }
 
 export function verifySigningCode(

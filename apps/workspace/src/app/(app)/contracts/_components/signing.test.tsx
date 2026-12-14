@@ -5,7 +5,7 @@ import type {
   SignatureRequestDto,
   SignerCandidatesDto,
 } from '@bos/contracts';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { click, mountForm } from '@/test/form-interactions';
 
@@ -74,6 +74,10 @@ const candidates: SignerCandidatesDto = {
 
 let mounted: Awaited<ReturnType<typeof mountForm>> | null = null;
 
+beforeEach(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+});
+
 afterEach(async () => {
   await mounted?.unmount();
   mounted = null;
@@ -116,4 +120,35 @@ it('W6 explains when the customer has no portal signer and hides Send', async ()
       (button) => button.textContent?.trim() === 'Send',
     ),
   ).toBe(false);
+});
+
+it('searches signer choices by name and email while showing the signing role', async () => {
+  mounted = await mountForm(
+    <SendForSignatureDialog
+      contract={contractOf()}
+      candidates={{
+        customer: [{ userId: UUID, name: 'Parbati Rai', email: 'parbati@example.test' }],
+        company: [
+          {
+            userId: '22222222-2222-4222-8222-222222222222',
+            name: 'Mohan Shrestha',
+            email: 'mohan@example.test',
+          },
+        ],
+      }}
+      idempotencyKey={UUID}
+    />,
+  );
+  const trigger = [...mounted.container.querySelectorAll('button')].find((button) =>
+    button.textContent?.includes('Send for signature'),
+  );
+  await click(trigger ?? null);
+
+  const customer = document.querySelector<HTMLInputElement>('input[role="combobox"]');
+  expect(customer).not.toBeNull();
+  await click(customer);
+  const option = [...document.querySelectorAll('[role="option"]')].find((item) =>
+    item.textContent?.includes('Parbati Rai'),
+  );
+  expect(option?.textContent).toContain('Customer admin');
 });

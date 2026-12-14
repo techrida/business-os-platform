@@ -18,20 +18,20 @@ export function SigningCodeField({
   disabled = false,
 }: {
   contractId: string;
-  sent: { sentTo: string; at: number } | null;
-  onSent(value: { sentTo: string; at: number }): void;
+  sent: { sentTo: string } | null;
+  onSent: (value: { sentTo: string }) => void;
   code: string;
-  onCode(value: string): void;
+  onCode: (value: string) => void;
   disabled?: boolean;
 }) {
   const [error, setError] = useState<string | null>(null);
-  const [now, setNow] = useState(Date.now());
+  const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
     if (sent === null) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    const timer = window.setInterval(() => setElapsed((value) => value + 1000), 1000);
     return () => window.clearInterval(timer);
   }, [sent]);
-  const remaining = sent === null ? 0 : Math.max(0, 60_000 - (now - sent.at));
+  const remaining = sent === null ? 0 : Math.max(0, 60_000 - elapsed);
 
   async function send() {
     setError(null);
@@ -40,7 +40,8 @@ export function SigningCodeField({
       setError(result.error);
       return;
     }
-    onSent({ sentTo: result.sentTo, at: Date.now() });
+    setElapsed(0);
+    onSent({ sentTo: result.sentTo });
     onCode('');
   }
 

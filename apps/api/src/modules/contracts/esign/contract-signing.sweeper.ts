@@ -345,7 +345,6 @@ export class ContractSigningSweeper {
                   customers,
                   and(
                     eq(customers.tenantId, contracts.tenantId),
-                    eq(customers.organizationId, contracts.organizationId),
                     eq(customers.id, contracts.customerPartyId),
                   ),
                 )

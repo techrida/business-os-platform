@@ -94,6 +94,8 @@ export class PortalContractsService {
   async list(query: PortalListQuery): Promise<{ rows: PortalContractListItem[]; total: number }> {
     const p = this.caller.current();
     assertCustomerCaller(p);
+    const partyId = p.partyId;
+    if (partyId === null) throw contractNotFound();
     const { scope, actor } = requestTx();
     return withTx(
       this.db,
@@ -103,7 +105,7 @@ export class PortalContractsService {
         const where = and(
           eq(contracts.tenantId, scope.tenantId),
           eq(contracts.organizationId, scope.organizationId),
-          eq(contracts.customerPartyId, p.partyId),
+          eq(contracts.customerPartyId, partyId),
           eq(contractVersions.tenantId, scope.tenantId),
           eq(contractVersions.organizationId, scope.organizationId),
           visibleVersion,
@@ -188,7 +190,7 @@ export class PortalContractsService {
                 id: row.contractId,
                 number: row.number,
                 title: row.title,
-                contractType: row.contractType as PortalContractListItem['contractType'],
+                contractType: row.contractType,
                 state,
                 sentAt: newestRequestAt.get(row.versionId)?.toISOString() ?? null,
                 signedAt: row.signedAt?.toISOString() ?? null,
@@ -206,13 +208,15 @@ export class PortalContractsService {
   async get(contractId: string): Promise<PortalContractDto> {
     const p = this.caller.current();
     assertCustomerCaller(p);
+    const partyId = p.partyId;
+    if (partyId === null) throw contractNotFound();
     const { scope, actor } = requestTx();
     return withTx(
       this.db,
       scope,
       actor,
       async (tx) => {
-        const row = await this.visibleContract(tx, scope, p.partyId, contractId);
+        const row = await this.visibleContract(tx, scope, partyId, contractId);
         const request = await this.newestRequest(tx, scope, row.versionId);
         const status = request === undefined ? null : request.status;
         const open =
@@ -287,9 +291,11 @@ export class PortalContractsService {
   async recordViewed(contractId: string): Promise<void> {
     const p = this.caller.current();
     assertCustomerCaller(p);
+    const partyId = p.partyId;
+    if (partyId === null) throw contractNotFound();
     const { scope, actor } = requestTx();
     await withTx(this.db, scope, actor, async (tx) => {
-      const row = await this.visibleContract(tx, scope, p.partyId, contractId);
+      const row = await this.visibleContract(tx, scope, partyId, contractId);
       const request = await this.newestRequest(tx, scope, row.versionId);
       if (
         request === undefined ||
@@ -337,13 +343,15 @@ export class PortalContractsService {
   async pdfLink(contractId: string): Promise<SignedLinkDto> {
     const p = this.caller.current();
     assertCustomerCaller(p);
+    const partyId = p.partyId;
+    if (partyId === null) throw contractNotFound();
     const { scope, actor } = requestTx();
     return withTx(
       this.db,
       scope,
       actor,
       async (tx) => {
-        const row = await this.visibleContract(tx, scope, p.partyId, contractId);
+        const row = await this.visibleContract(tx, scope, partyId, contractId);
         const documentId = row.signedCopyDocumentId ?? row.renderedDocumentId;
         if (documentId === null) throw pdfNotReady();
         const [file] = await tx
@@ -417,8 +425,9 @@ export class PortalContractsService {
         ),
       )
       .limit(1);
-    if (row === undefined) throw contractNotFound();
-    return row;
+    if (row === undefined || row.customerPartyId === null) throw contractNotFound();
+    const customerPartyId = row.customerPartyId;
+    return { ...row, customerPartyId };
   }
 
   private async newestRequest(tx: DbTransaction, scope: TxScope, versionId: string) {

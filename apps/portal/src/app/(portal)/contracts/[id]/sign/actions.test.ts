@@ -6,7 +6,7 @@ vi.mock('@/lib/session', () => ({ getSession: () => getSession() }));
 const signPortalContract = vi.fn();
 const declinePortalContract = vi.fn();
 const requestSigningCode = vi.fn();
-const apiErrorCode = vi.fn(() => null);
+const apiErrorCode = vi.fn<(error: unknown) => string | null>(() => null);
 vi.mock('@/lib/api.contracts', () => ({
   signPortalContract,
   declinePortalContract,

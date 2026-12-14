@@ -22,8 +22,13 @@ const consent = {
 
 describe('contract signing schemas', () => {
   it('a request needs a customer, a company and no repeat', () => {
-    expect(CreateSignatureRequestBodySchema.safeParse(request([signer('customer', CUSTOMER_ID)])).success).toBe(false);
-    expect(CreateSignatureRequestBodySchema.safeParse(request([signer('company', COMPANY_ID)])).success).toBe(false);
+    expect(
+      CreateSignatureRequestBodySchema.safeParse(request([signer('customer', CUSTOMER_ID)]))
+        .success,
+    ).toBe(false);
+    expect(
+      CreateSignatureRequestBodySchema.safeParse(request([signer('company', COMPANY_ID)])).success,
+    ).toBe(false);
     const duplicate = request([
       signer('customer', CUSTOMER_ID),
       signer('company', CUSTOMER_ID.toUpperCase()),
@@ -34,7 +39,9 @@ describe('contract signing schemas', () => {
     const tooMany = request([
       signer('customer', CUSTOMER_ID),
       signer('company', COMPANY_ID),
-      ...Array.from({ length: 5 }, (_, index) => signer('company', `cccccccc-cccc-4ccc-8ccc-${String(index).padStart(12, '0')}`)),
+      ...Array.from({ length: 5 }, (_, index) =>
+        signer('company', `cccccccc-cccc-4ccc-8ccc-${String(index).padStart(12, '0')}`),
+      ),
     ]);
     expect(CreateSignatureRequestBodySchema.safeParse(tooMany).success).toBe(false);
     expect(
@@ -45,7 +52,9 @@ describe('contract signing schemas', () => {
   });
 
   it('a signature names its method', () => {
-    expect(CountersignBodySchema.safeParse({ ...consent, typedName: undefined }).success).toBe(false);
+    expect(CountersignBodySchema.safeParse({ ...consent, typedName: undefined }).success).toBe(
+      false,
+    );
     expect(
       CountersignBodySchema.safeParse({
         ...consent,
@@ -54,8 +63,12 @@ describe('contract signing schemas', () => {
       }).success,
     ).toBe(false);
     expect(CountersignBodySchema.safeParse({ ...consent, consent: false }).success).toBe(false);
-    expect(CountersignBodySchema.safeParse({ ...consent, consentTextVersion: '2025-01' }).success).toBe(false);
-    expect(CountersignBodySchema.safeParse({ ...consent, documentSha256: HASH.toUpperCase() }).success).toBe(false);
+    expect(
+      CountersignBodySchema.safeParse({ ...consent, consentTextVersion: '2025-01' }).success,
+    ).toBe(false);
+    expect(
+      CountersignBodySchema.safeParse({ ...consent, documentSha256: HASH.toUpperCase() }).success,
+    ).toBe(false);
     expect(CountersignBodySchema.safeParse(consent).success).toBe(true);
   });
 

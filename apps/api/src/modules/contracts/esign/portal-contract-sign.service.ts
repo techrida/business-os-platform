@@ -6,7 +6,6 @@ import type {
   SigningCodeSent,
 } from '@bos/contracts';
 import {
-  CountersignBodySchema,
   DeclineContractBodySchema,
   RequestSigningCodeBodySchema,
   SignatureImageFileSchema,
@@ -30,13 +29,7 @@ import { FieldCipher } from '../../../platform/crypto/field-cipher';
 import { DB, type Db } from '../../../platform/db/db.module';
 import { updateVersioned } from '../../../platform/db/idempotency';
 import { CoreConfig } from '../../../platform/config/config';
-import {
-  requestTx,
-  withTx,
-  type Actor,
-  type DbTransaction,
-  type TxScope,
-} from '../../../platform/db/tx';
+import { requestTx, withTx, type DbTransaction, type TxScope } from '../../../platform/db/tx';
 import { readBranding } from '../../../platform/settings/company-branding';
 import { readSetting } from '../../../platform/settings/settings.service';
 import { NotifyService } from '../../../platform/notify/notify.service';
@@ -402,6 +395,8 @@ export class PortalContractSignService {
     contractId: string,
     mode: 'turn' | 'pending',
   ): Promise<CallerSigner> {
+    const partyId = p.partyId;
+    if (partyId === null || partyId === '') throw requestNotFound();
     const [contract] = await tx
       .select()
       .from(contracts)
@@ -410,11 +405,12 @@ export class PortalContractSignService {
           eq(contracts.tenantId, scope.tenantId),
           eq(contracts.organizationId, scope.organizationId),
           eq(contracts.id, contractId),
-          eq(contracts.customerPartyId, p.partyId),
+          eq(contracts.customerPartyId, partyId),
         ),
       )
       .limit(1);
     if (!contract) throw requestNotFound();
+    if (contract.currentVersionId === null) throw requestClosed();
     const request = await openRequestOfVersion(tx, scope, contract.currentVersionId, true);
     if (!request) throw requestClosed();
     const [signer] = await tx

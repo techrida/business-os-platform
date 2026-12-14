@@ -74,15 +74,15 @@ it('W3 signing calls use the right paths and headers', async () => {
     documentSha256: 'a'.repeat(64),
   };
   await countersignContract(session, A, body, 'key-1', 'id.tok.en');
-  let [, path, init] = apiFetch.mock.calls.at(-1)!;
+  const [, path, firstInit] = apiFetch.mock.calls.at(-1)!;
   expect(path).toBe('/v1/contract-signature-requests/' + A + '/countersign');
-  expect(init?.method).toBe('POST');
-  expect((init?.headers as Record<string, string>)['idempotency-key']).toBe('key-1');
-  expect((init?.headers as Record<string, string>)['x-bos-id-token']).toBe('id.tok.en');
+  expect(firstInit?.method).toBe('POST');
+  expect((firstInit?.headers as Record<string, string>)['idempotency-key']).toBe('key-1');
+  expect((firstInit?.headers as Record<string, string>)['x-bos-id-token']).toBe('id.tok.en');
 
   await countersignContract(session, A, body, 'key-2');
-  [, , init] = apiFetch.mock.calls.at(-1)!;
-  expect((init?.headers as Record<string, string>)['x-bos-id-token']).toBeUndefined();
+  const [, , secondInit] = apiFetch.mock.calls.at(-1)!;
+  expect((secondInit?.headers as Record<string, string>)['x-bos-id-token']).toBeUndefined();
 
   await sendForSignature(
     session,

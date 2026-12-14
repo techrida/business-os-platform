@@ -1,14 +1,15 @@
 'use client';
 
 import type { ContractDto, SignerCandidatesDto } from '@bos/contracts';
-import { useActionState, useEffect, useState } from 'react';
+import { useActionState, useState } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Radio, RadioGroup } from '@/components/ui/checkbox';
 import { Dialog, DialogClose } from '@/components/ui/dialog';
 import { DatePicker } from '@/components/ui/date-picker';
-import { Field, Select } from '@/components/ui/field';
+import { Field } from '@/components/ui/field';
+import { MemberPicker } from '@/components/ui/member-picker';
 
 import { sendForSignatureAction, type SigningActionState } from '../[id]/signing-actions';
 import styles from './contracts.module.css';
@@ -24,12 +25,13 @@ export function SendForSignatureDialog({
 }) {
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState<SigningActionState, FormData>(
-    sendForSignatureAction,
+    async (previous, form) => {
+      const result = await sendForSignatureAction(previous, form);
+      if (result.saved) setOpen(false);
+      return result;
+    },
     { key: idempotencyKey },
   );
-  useEffect(() => {
-    if (state.saved) setOpen(false);
-  }, [state.saved]);
   const missing = candidates.customer.length === 0 || candidates.company.length === 0;
   return (
     <>
@@ -76,33 +78,41 @@ export function SendForSignatureDialog({
             <input type="hidden" name="idempotencyKey" value={state.key} />
             <Field label="Customer signers">
               {(control) => (
-                <Select
-                  {...control}
+                <MemberPicker
+                  id={control.id}
+                  labelledBy={control['aria-labelledby']}
+                  describedBy={control['aria-describedby']}
+                  invalid={control['aria-invalid'] === true}
                   name="customerSignerId"
                   required
-                  options={[
-                    { value: '', label: 'Choose a customer signer' },
-                    ...candidates.customer.map((candidate) => ({
-                      value: candidate.userId,
-                      label: candidate.name + ' (' + candidate.email + ')',
-                    })),
-                  ]}
+                  placeholder="Search by name or email"
+                  emptyText="No customer admins can sign this contract."
+                  people={candidates.customer.map((candidate) => ({
+                    id: candidate.userId,
+                    name: candidate.name,
+                    role: 'Customer admin',
+                    searchText: candidate.email,
+                  }))}
                 />
               )}
             </Field>
             <Field label="Company signatory">
               {(control) => (
-                <Select
-                  {...control}
+                <MemberPicker
+                  id={control.id}
+                  labelledBy={control['aria-labelledby']}
+                  describedBy={control['aria-describedby']}
+                  invalid={control['aria-invalid'] === true}
                   name="companySignerId"
                   required
-                  options={[
-                    { value: '', label: 'Choose a company signatory' },
-                    ...candidates.company.map((candidate) => ({
-                      value: candidate.userId,
-                      label: candidate.name + ' (' + candidate.email + ')',
-                    })),
-                  ]}
+                  placeholder="Search by name or email"
+                  emptyText="No company signatories can sign contracts."
+                  people={candidates.company.map((candidate) => ({
+                    id: candidate.userId,
+                    name: candidate.name,
+                    role: 'Company signatory',
+                    searchText: candidate.email,
+                  }))}
                 />
               )}
             </Field>

@@ -132,7 +132,7 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
       'POST /v1/contracts/:id/revise': { reason: 'Cross tenant probe', expectedVersion: 1 },
       'POST /v1/contracts/:id/terminate': { reason: 'Cross tenant probe', expectedVersion: 1 },
     },
-    body: (key, params) => {
+    body: (key: string, params: Readonly<Record<string, string>>) => {
       if (key === 'POST /v1/contracts/:id/versions/:vid/signature-requests') {
         return {
           expectedVersion: 1,
@@ -298,7 +298,7 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
         };
       });
     },
-    body: (key, params) => {
+    body: (key, _params) => {
       if (key === 'POST /v1/portal/contracts/:id/sign') {
         return {
           method: 'typed',

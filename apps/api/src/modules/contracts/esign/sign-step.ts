@@ -21,13 +21,7 @@ import { readSetting } from '../../../platform/settings/settings.service';
 import { kathmanduDateString } from '@bos/locale';
 import { NotifyService } from '../../../platform/notify/notify.service';
 import { CONTRACT_SIGNER_OWNER_TYPE } from './signer-owner.policy';
-import {
-  hashMismatch,
-  notYourTurn,
-  requestClosed,
-  requestNotFound,
-  badSignatureImage,
-} from './esign.errors';
+import { hashMismatch, requestClosed, requestNotFound, badSignatureImage } from './esign.errors';
 import { InAppESign } from './in-app-esign';
 
 export type SignatureRequestRow = typeof contractSignatureRequests.$inferSelect;
@@ -75,7 +69,7 @@ export async function openRequestOfVersion(
   versionId: string,
   lock: boolean,
 ): Promise<SignatureRequestRow | undefined> {
-  let query = tx
+  const query = tx
     .select()
     .from(contractSignatureRequests)
     .where(
@@ -87,8 +81,8 @@ export async function openRequestOfVersion(
       ),
     )
     .limit(1);
-  if (lock) query = query.for('update');
-  const [request] = await query;
+  const result = lock ? await query.for('update') : await query;
+  const [request] = result;
   return request;
 }
 
@@ -151,8 +145,7 @@ export async function signingContext(
     .where(
       and(
         eq(customers.tenantId, scope.tenantId),
-        eq(customers.organizationId, scope.organizationId),
-        eq(customers.id, row.customerPartyId),
+        eq(customers.id, row.customerPartyId ?? ''),
       ),
     )
     .limit(1);

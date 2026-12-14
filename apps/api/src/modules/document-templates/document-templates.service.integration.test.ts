@@ -210,11 +210,9 @@ describe('DocumentTemplatesService', () => {
     const confirmed = await run((service) =>
       service.confirmWording(template.id, { expectedVersion: template.version }),
     );
-    expect(confirmed).toMatchObject({
-      wordingConfirmedAt: expect.any(String),
-      wordingConfirmedByName: expect.any(String),
-      version: 3,
-    });
+    expect(typeof confirmed.wordingConfirmedAt).toBe('string');
+    expect(typeof confirmed.wordingConfirmedByName).toBe('string');
+    expect(confirmed.version).toBe(3);
     const again = await run((service) =>
       service.confirmWording(template.id, { expectedVersion: confirmed.version }),
     );
