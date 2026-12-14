@@ -290,3 +290,37 @@ describe('list', () => {
     expect(await audits(user1, 'session.revoked')).toEqual([]);
   });
 });
+
+describe('revoke one', () => {
+  it('signs out one other session and audits it without the ref', async () => {
+    directory.sessions.set(user1.zitadelUserId, [
+      indexed('workspace', REF_A),
+      indexed('workspace', REF_B),
+    ]);
+    directory.seconds.set(REF_B, 1200);
+
+    await expect(asPerson(user1, () => service.revoke(REF_B, REF_A))).resolves.toBeUndefined();
+
+    expect(directory.revoked).toEqual([{ ref: REF_B, seconds: 1200 }]);
+    expect(directory.sessions.get(user1.zitadelUserId)).toEqual([indexed('workspace', REF_A)]);
+    const [event] = await audits(user1, 'session.revoked');
+    expect(event?.actor_id).toBe(user1.userId);
+    expect(JSON.stringify(event)).not.toContain(REF_B);
+  });
+
+  it('refuses the current session, another person and a malformed ref', async () => {
+    directory.sessions.set(user1.zitadelUserId, [indexed('workspace', REF_A)]);
+    directory.sessions.set(user2.zitadelUserId, [indexed('workspace', REF_B)]);
+
+    expect(await outcome(asPerson(user1, () => service.revoke(REF_A, REF_A)))).toBe(
+      '409 cannot_revoke_current_session',
+    );
+    expect(await outcome(asPerson(user1, () => service.revoke(REF_B, REF_A)))).toBe(
+      '404 not_found',
+    );
+    expect(await outcome(asPerson(user1, () => service.revoke('xyz', REF_A)))).toBe(
+      '404 not_found',
+    );
+    expect(directory.revoked).toEqual([]);
+  });
+});
