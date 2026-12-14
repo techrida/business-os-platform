@@ -40,10 +40,12 @@ import { DeliveryNoteRenderWorkerModule } from './modules/inventory/deliveries/r
 import { SERIAL_REGISTER_PORT } from './modules/inventory/ports/serial-register.port';
 import { STOCK_AVAILABILITY_PORT } from './modules/inventory/ports/stock-availability.port';
 import { STOCK_POSTING_PORT } from './modules/inventory/ports/stock-posting.port';
+import { STOCK_RECEIVING_PORT } from './modules/inventory/ports/stock-receiving.port';
 import { ReorderWorkerModule } from './modules/inventory/reorder/reorder.worker.module';
 import { AvailabilityCoreModule } from './modules/inventory/stock/read/availability.core.module';
 import { ItemAvailabilityController } from './modules/inventory/stock/read/item-availability.controller';
 import { StockAvailabilityAdapter } from './modules/inventory/stock/read/stock-availability.adapter';
+import { StockReceivingAdapter } from './modules/inventory/stock/receiving.adapter';
 import { StockReadController } from './modules/inventory/stock/read/stock-read.controller';
 import { SerialRegisterService } from './modules/inventory/stock/serials/serial-register.service';
 import { SerialsCoreModule } from './modules/inventory/stock/serials/serials.core.module';
@@ -317,6 +319,9 @@ describe('WorkerModule boot (DI graph)', () => {
     }
     expect(moduleRef.get(STOCK_POSTING_PORT, { strict: false })).toBeInstanceOf(
       LedgerStockPostingAdapter,
+    );
+    expect(moduleRef.get(STOCK_RECEIVING_PORT, { strict: false })).toBeInstanceOf(
+      StockReceivingAdapter,
     );
   });
 
