@@ -58,7 +58,9 @@ async function catalogShape(pool: Pool, qualified: string): Promise<Shape> {
   );
   const indexes = await pool.query<{ name: string }>(
     `SELECT i.relname AS name FROM pg_catalog.pg_index x
-      JOIN pg_catalog.pg_class i ON i.oid = x.indexrelid WHERE x.indrelid = $1::regclass`,
+      JOIN pg_catalog.pg_class i ON i.oid = x.indexrelid
+      WHERE x.indrelid = $1::regclass
+        AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint c WHERE c.conindid = x.indexrelid)`,
     [qualified],
   );
   return {
