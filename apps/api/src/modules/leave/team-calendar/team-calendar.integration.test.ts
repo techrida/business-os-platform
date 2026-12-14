@@ -400,5 +400,10 @@ describe('LeaveTeamCalendarService (H13)', () => {
     expect(entries.find((entry) => entry.requestId === e4Request)?.conflicts).toEqual([]);
   });
 
-
+  it('W7 an out of range BS year is a 400', async () => {
+    await expect(service.month({ month: '1999-01' })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.month({ month: '1999-01' })).rejects.toMatchObject({
+      response: { message: 'Dates must fall between BS 2000 and BS 2090' },
+    });
+  });
 });
