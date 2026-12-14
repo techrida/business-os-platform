@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Principal } from '../../../platform/authz/principal';
 import type { DbTransaction } from '../../../platform/db/db.module';
-import { bindPrincipal, runWithRequestStore } from '../../../platform/tenancy/request-context';
+import { bindIdentity, bindPrincipal, runWithRequestStore } from '../../../platform/tenancy/request-context';
 import {
   PAYOUT_BATCH_EXPORT_JOB,
   PAYOUT_BATCH_OWNER_TYPE,
@@ -40,6 +40,17 @@ function principalWith(grants: readonly [Permission, Scope][], roles: readonly R
 
 function inPrincipal<T>(p: Principal, fn: () => Promise<T>): Promise<T> {
   return runWithRequestStore('test-batch-policy', () => {
+    bindIdentity({
+      tenantId: p.tenantId,
+      organizationId: p.organizationId,
+      orgKind: p.orgKind,
+      partyId: p.partyId,
+      idpOrgId: p.idpOrgId,
+      userId: p.zitadelUserId,
+      roles: p.roles,
+      departmentId: p.departmentId,
+      tokenExp: Math.floor(Date.now() / 1000) + 300,
+    });
     bindPrincipal(p);
     return fn();
   });

@@ -1,9 +1,14 @@
-import type { PayoutBatchStatus, Permission } from '@bos/contracts';
+import { randomUUID } from 'node:crypto';
 
-import type { ResourceRef } from '../../../platform/authz/can';
+import type { PayoutBatchStatus, Permission } from '@bos/contracts';
+import { payoutBatches } from '@bos/db';
+import { and, eq } from 'drizzle-orm';
+
+import { can, type ResourceRef } from '../../../platform/authz/can';
 import type { Db, DbTransaction } from '../../../platform/db/db.module';
-import type { Actor, TxScope } from '../../../platform/db/tx';
+import { READ_ONLY, withTx, type Actor, type TxScope } from '../../../platform/db/tx';
 import type { DocumentOwnerPolicy } from '../../../platform/documents/documents.ports';
+import { currentPrincipal } from '../../../platform/tenancy/request-context';
 
 export const PAYOUT_BATCH_OWNER_TYPE = 'payout_batch';
 export const PAYOUT_BATCH_EXPORT_JOB = 'payables.payout_batch.export';
@@ -28,31 +33,72 @@ export class PayoutBatchDocumentOwnerPolicy implements DocumentOwnerPolicy {
 
   constructor(private readonly load: PayoutBatchHeadLoader) {}
 
-  resource(scope: TxScope, ownerId: string): Promise<ResourceRef | null> {
-    void scope;
-    void ownerId;
-    throw new Error('not built');
+  async resource(scope: TxScope, ownerId: string): Promise<ResourceRef | null> {
+    const head = await this.load(scope, ownerId);
+    if (head === undefined) return null;
+    const principal = currentPrincipal();
+    if (
+      head.containsSalary &&
+      principal !== undefined &&
+      !can(principal, 'payroll.payout.read').allowed
+    ) {
+      return null;
+    }
+    return { tenantId: head.tenantId, organizationId: head.organizationId, sodUserIds: [] };
   }
 
   canAttach(): Promise<boolean> {
-    throw new Error('not built');
+    return Promise.resolve(false);
   }
 
-  allowsSystemActor(
+  async allowsSystemActor(
     scope: TxScope,
     ownerId: string,
     actor: Pick<Actor, 'kind' | 'id'>,
     tx?: DbTransaction,
   ): Promise<boolean> {
-    void scope;
-    void ownerId;
-    void actor;
-    void tx;
-    throw new Error('not built');
+    if (actor.kind !== 'system' || actor.id !== `system:${PAYOUT_BATCH_EXPORT_JOB}`) {
+      return false;
+    }
+    const head = await this.load(scope, ownerId, tx);
+    return head !== undefined && (head.status === 'draft' || head.status === 'exported');
   }
 }
 
 export function drizzlePayoutBatchHeadLoader(db: Db): PayoutBatchHeadLoader {
-  void db;
-  throw new Error('not built');
+  const select = (on: DbTransaction, scope: TxScope, batchId: string) =>
+    on
+      .select({
+        status: payoutBatches.status,
+        containsSalary: payoutBatches.containsSalary,
+        tenantId: payoutBatches.tenantId,
+        organizationId: payoutBatches.organizationId,
+      })
+      .from(payoutBatches)
+      .where(
+        and(
+          eq(payoutBatches.tenantId, scope.tenantId),
+          eq(payoutBatches.organizationId, scope.organizationId),
+          eq(payoutBatches.id, batchId),
+        ),
+      )
+      .limit(1);
+
+  return async (scope, batchId, tx) => {
+    const [found] =
+      tx !== undefined
+        ? await select(tx, scope, batchId).for('share')
+        : await withTx(
+            db,
+            scope,
+            {
+              kind: 'system',
+              id: 'system:payout-batch-read',
+              correlationId: `sys-${randomUUID()}`,
+            },
+            async (t) => await select(t, scope, batchId),
+            READ_ONLY,
+          );
+    return found;
+  };
 }
