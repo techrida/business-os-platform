@@ -42,6 +42,12 @@ const SQL_0177 = readFileSync(
   'utf8',
 );
 
+/** 0950 (P7 C32): the sales order line an itemized schedule invoice line bills. */
+const SQL_0950 = readFileSync(
+  new URL('../migrations/0950_invoice_lines_sales_order_line.sql', import.meta.url),
+  'utf8',
+);
+
 /** 0910 (P7 C27): the catalogue item on invoice_lines; only that table's statements belong to this group. */
 const SQL_0910 = readFileSync(
   new URL('../migrations/0910_order_invoice_lines_catalog_item.sql', import.meta.url),
@@ -189,7 +195,7 @@ function checkList(constraint: string, column: string): string[] {
 
 describe('0021_invoices and src/schema/invoicing.ts', () => {
   const parsed = parseSql(
-    `${SQL_TEXT}\n${SQL_0023}\n${SQL_0024}\n${SQL_0051}\n${SQL_0177}\n${SQL_0910}\n${SQL_0540}`,
+    `${SQL_TEXT}\n${SQL_0023}\n${SQL_0024}\n${SQL_0051}\n${SQL_0177}\n${SQL_0910}\n${SQL_0950}\n${SQL_0540}`,
   );
 
   it('create the same four tables', () => {

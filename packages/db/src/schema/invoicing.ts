@@ -32,7 +32,7 @@ import { documents } from './documents.js';
 import { users } from './identity.js';
 import { appSchema, organizations, parties, tenants } from './platform.js';
 import { taxCodes } from './quotations.js';
-import { billingScheduleLines, salesOrders } from './sales.js';
+import { billingScheduleLines, salesOrderLines, salesOrders } from './sales.js';
 import { catalogItems } from './supply-catalogue.js';
 
 /** Postgres bytea as a Node Buffer (drizzle-orm 0.45 has no built-in bytea column). */
@@ -311,6 +311,8 @@ export const invoiceLines = appSchema.table(
     originalLineId: uuid('original_line_id'),
     /** The catalogue item the line came from (P7 C27, 0910); null for a free-text or lump line. */
     catalogItemId: uuid('catalog_item_id'),
+    /** The sales order line an itemized schedule invoice line bills (P7 C32, 0950); null on every other line. */
+    salesOrderLineId: uuid('sales_order_line_id'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -358,6 +360,12 @@ export const invoiceLines = appSchema.table(
       columns: [t.tenantId, t.catalogItemId],
       foreignColumns: [catalogItems.tenantId, catalogItems.id],
     }),
+    foreignKey({
+      name: 'invoice_lines_sales_order_line_fk',
+      columns: [t.tenantId, t.salesOrderLineId],
+      foreignColumns: [salesOrderLines.tenantId, salesOrderLines.id],
+    }),
+    index('invoice_lines_tenant_sales_order_line_idx').on(t.tenantId, t.salesOrderLineId),
     index('invoice_lines_tenant_tax_code_idx').on(t.tenantId, t.taxCodeId),
     index('invoice_lines_tenant_original_line_idx').on(t.tenantId, t.originalLineId),
     check('invoice_lines_line_no_check', sql`${t.lineNo} >= 1`),
