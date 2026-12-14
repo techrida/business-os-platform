@@ -842,3 +842,288 @@ describe('payment batches: export (I5-I9)', () => {
     expect(docs).toHaveLength(1);
   });
 });
+
+describe('payment batches: confirm (I10-I16)', () => {
+  it('I10 a second person confirms the whole batch', async () => {
+    const { req } = await payable();
+    const p1 = await recordPayout(U.acct, 'accountant', req, '400.00');
+    const p2 = await recordPayout(U.acct, 'accountant', req, '600.00');
+    const created = await asUser(U.acct, 'accountant', (batches) =>
+      batches.create({ fromBankAccountId: A.bank, payoutIds: [p1.id, p2.id] }, randomUUID()),
+    );
+    const exported = await asUser(U.acct, 'accountant', (batches) =>
+      batches.export(created.id, { expectedVersion: created.version }, randomUUID()),
+    );
+
+    const confirmed = await asUser(U.fin, 'finance', (batches) =>
+      batches.confirm(
+        exported.id,
+        {
+          expectedVersion: exported.version,
+          results: [
+            { payoutId: p1.id, outcome: 'paid', bankReference: `UTR-${p1.id.slice(0, 6)}` },
+            { payoutId: p2.id, outcome: 'paid', bankReference: `UTR-${p2.id.slice(0, 6)}` },
+          ],
+        },
+        randomUUID(),
+      ),
+    );
+    expect(confirmed.status).toBe('confirmed');
+    expect(confirmed.totalAmount).toBe('1000.00');
+    const r1 = await payoutRow(p1.id);
+    const r2 = await payoutRow(p2.id);
+    expect(r1.status).toBe('confirmed');
+    expect(r1.number).toMatch(/^PV-/);
+    expect(r1.bankReference).toBe(`UTR-${p1.id.slice(0, 6)}`);
+    expect(r2.status).toBe('confirmed');
+    expect(r2.number).toMatch(/^PV-/);
+    expect(r2.bankReference).toBe(`UTR-${p2.id.slice(0, 6)}`);
+    expect((await auditActions(created.id)).map((a) => a.action)).toContain(
+      'payables.payout_batch.confirmed',
+    );
+  });
+
+  it('I11 confirm is all or none', async () => {
+    const { req } = await payable();
+    const p1 = await recordPayout(U.acct, 'accountant', req, '400.00');
+    const p2 = await recordPayout(U.acct, 'accountant', req, '600.00', {}, A, 'quarantined');
+    const created = await asUser(U.acct, 'accountant', (batches) =>
+      batches.create({ fromBankAccountId: A.bank, payoutIds: [p1.id, p2.id] }, randomUUID()),
+    );
+    const exported = await asUser(U.acct, 'accountant', (batches) =>
+      batches.export(created.id, { expectedVersion: created.version }, randomUUID()),
+    );
+
+    const err = await httpErrorOf(
+      asUser(U.fin, 'finance', (batches) =>
+        batches.confirm(
+          exported.id,
+          {
+            expectedVersion: exported.version,
+            results: [
+              { payoutId: p1.id, outcome: 'paid', bankReference: `ALL-${p1.id.slice(0, 6)}` },
+              { payoutId: p2.id, outcome: 'paid', bankReference: `ALL-${p2.id.slice(0, 6)}` },
+            ],
+          },
+          randomUUID(),
+        ),
+      ),
+    );
+    expect(err.getStatus()).toBe(409);
+    expect(bodyOf(err).code).toBe('PAYOUT_PROOF_REQUIRED');
+    const after = await asUser(U.fin, 'finance', (batches) => batches.get(exported.id));
+    expect(after.status).toBe('exported');
+    expect(after.version).toBe(exported.version);
+    const r1 = await payoutRow(p1.id);
+    const r2 = await payoutRow(p2.id);
+    expect(r1.status).toBe('recorded');
+    expect(r1.number).toBeNull();
+    expect(r2.status).toBe('recorded');
+    expect(r2.number).toBeNull();
+  });
+
+  it('I12 a payment the bank did not make is rejected', async () => {
+    const { req } = await payable();
+    const p1 = await recordPayout(U.acct, 'accountant', req, '400.00');
+    const p2 = await recordPayout(U.acct, 'accountant', req, '600.00');
+    const created = await asUser(U.acct, 'accountant', (batches) =>
+      batches.create({ fromBankAccountId: A.bank, payoutIds: [p1.id, p2.id] }, randomUUID()),
+    );
+    const exported = await asUser(U.acct, 'accountant', (batches) =>
+      batches.export(created.id, { expectedVersion: created.version }, randomUUID()),
+    );
+
+    const confirmed = await asUser(U.fin, 'finance', (batches) =>
+      batches.confirm(
+        exported.id,
+        {
+          expectedVersion: exported.version,
+          results: [
+            { payoutId: p1.id, outcome: 'paid', bankReference: `PART-${p1.id.slice(0, 6)}` },
+            { payoutId: p2.id, outcome: 'failed', failureReason: 'Account closed' },
+          ],
+        },
+        randomUUID(),
+      ),
+    );
+    expect(confirmed.totalAmount).toBe('400.00');
+    expect(confirmed.payoutCount).toBe(1);
+    expect((await payoutRow(p1.id)).status).toBe('confirmed');
+    const r2 = await payoutRow(p2.id);
+    expect(r2.status).toBe('rejected');
+    expect(r2.rejectionReason).toBe('Account closed');
+    const confirmAudit = (await auditActions(created.id)).find(
+      (a) => a.action === 'payables.payout_batch.confirmed',
+    );
+    expect(confirmAudit?.meta).toMatchObject({ failedPayoutIds: p2.id });
+  });
+
+  it('I13 the results must cover the batch', async () => {
+    const { req } = await payable();
+    const p1 = await recordPayout(U.acct, 'accountant', req, '400.00');
+    const p2 = await recordPayout(U.acct, 'accountant', req, '600.00');
+    const created = await asUser(U.acct, 'accountant', (batches) =>
+      batches.create({ fromBankAccountId: A.bank, payoutIds: [p1.id, p2.id] }, randomUUID()),
+    );
+    const exported = await asUser(U.acct, 'accountant', (batches) =>
+      batches.export(created.id, { expectedVersion: created.version }, randomUUID()),
+    );
+
+    const missing = await httpErrorOf(
+      asUser(U.fin, 'finance', (batches) =>
+        batches.confirm(
+          exported.id,
+          {
+            expectedVersion: exported.version,
+            results: [{ payoutId: p1.id, outcome: 'paid', bankReference: 'REF-1' }],
+          },
+          randomUUID(),
+        ),
+      ),
+    );
+    expect(missing.getStatus()).toBe(409);
+    expect(bodyOf(missing).code).toBe('BATCH_PAYOUT_NOT_ELIGIBLE');
+
+    const noRef = await httpErrorOf(
+      asUser(U.fin, 'finance', (batches) =>
+        batches.confirm(
+          exported.id,
+          {
+            expectedVersion: exported.version,
+            results: [
+              { payoutId: p1.id, outcome: 'paid' },
+              { payoutId: p2.id, outcome: 'failed', failureReason: 'No funds' },
+            ],
+          },
+          randomUUID(),
+        ),
+      ),
+    );
+    expect(noRef.getStatus()).toBe(400);
+    expect(bodyOf(noRef).code).toBe('bad_request');
+
+    const allFailed = await httpErrorOf(
+      asUser(U.fin, 'finance', (batches) =>
+        batches.confirm(
+          exported.id,
+          {
+            expectedVersion: exported.version,
+            results: [
+              { payoutId: p1.id, outcome: 'failed', failureReason: 'Bad 1' },
+              { payoutId: p2.id, outcome: 'failed', failureReason: 'Bad 2' },
+            ],
+          },
+          randomUUID(),
+        ),
+      ),
+    );
+    expect(allFailed.getStatus()).toBe(400);
+    expect(bodyOf(allFailed).code).toBe('bad_request');
+  });
+
+  it('I14 a draft batch cannot be confirmed', async () => {
+    const { req } = await payable();
+    const p1 = await recordPayout(U.acct, 'accountant', req, '400.00');
+    const created = await asUser(U.acct, 'accountant', (batches) =>
+      batches.create({ fromBankAccountId: A.bank, payoutIds: [p1.id] }, randomUUID()),
+    );
+    const err = await httpErrorOf(
+      asUser(U.fin, 'finance', (batches) =>
+        batches.confirm(
+          created.id,
+          {
+            expectedVersion: created.version,
+            results: [{ payoutId: p1.id, outcome: 'paid', bankReference: 'REF-DRAFT' }],
+          },
+          randomUUID(),
+        ),
+      ),
+    );
+    expect(err.getStatus()).toBe(409);
+    expect(bodyOf(err).code).toBe('BATCH_NOT_EXPORTED');
+  });
+
+  it('I15 the creator or exporter cannot confirm', async () => {
+    const { req } = await payable();
+    const p1 = await recordPayout(U.acct, 'accountant', req, '400.00');
+    const created = await asUser(U.fin, 'finance', (batches) =>
+      batches.create({ fromBankAccountId: A.bank, payoutIds: [p1.id] }, randomUUID()),
+    );
+    const exported = await asUser(U.fin, 'finance', (batches) =>
+      batches.export(created.id, { expectedVersion: created.version }, randomUUID()),
+    );
+
+    const err = await httpErrorOf(
+      asUser(U.fin, 'finance', (batches) =>
+        batches.confirm(
+          exported.id,
+          {
+            expectedVersion: exported.version,
+            results: [{ payoutId: p1.id, outcome: 'paid', bankReference: 'REF-SELF' }],
+          },
+          randomUUID(),
+        ),
+      ),
+    );
+    expect(err.getStatus()).toBe(403);
+    expect(bodyOf(err).code).toBe('self_verification');
+    expect(bodyOf(err).reason).toBe('separation_of_duties');
+  });
+
+  it('I16 the only eligible person must give a reason', async () => {
+    const { req } = await payable(F);
+    const p1 = await recordPayout(FU.acct, 'accountant', req, '400.00', {}, F);
+    const created = await asUser(
+      FU.founder,
+      'founder',
+      (batches) => batches.create({ fromBankAccountId: F.bank, payoutIds: [p1.id] }, randomUUID()),
+      F,
+    );
+    const exported = await asUser(
+      FU.founder,
+      'founder',
+      (batches) => batches.export(created.id, { expectedVersion: created.version }, randomUUID()),
+      F,
+    );
+
+    const refused = await httpErrorOf(
+      asUser(
+        FU.founder,
+        'founder',
+        (batches) =>
+          batches.confirm(
+            exported.id,
+            {
+              expectedVersion: exported.version,
+              results: [{ payoutId: p1.id, outcome: 'paid', bankReference: 'REF-SOLE' }],
+            },
+            randomUUID(),
+          ),
+        F,
+      ),
+    );
+    expect(refused.getStatus()).toBe(422);
+    expect(bodyOf(refused).code).toBe('sole_eligible_reason_required');
+
+    const ok = await asUser(
+      FU.founder,
+      'founder',
+      (batches) =>
+        batches.confirm(
+          exported.id,
+          {
+            expectedVersion: exported.version,
+            soleEligibleReason: 'Only Founder on duty',
+            results: [{ payoutId: p1.id, outcome: 'paid', bankReference: 'REF-SOLE' }],
+          },
+          randomUUID(),
+        ),
+      F,
+    );
+    expect(ok.status).toBe('confirmed');
+    const confirmAudit = (await auditActions(created.id)).find(
+      (a) => a.action === 'payables.payout_batch.confirmed',
+    );
+    expect(confirmAudit?.meta).toMatchObject({ soleEligibleReason: 'Only Founder on duty' });
+  });
+});
