@@ -15,11 +15,24 @@ export const ATTENDANCE_PERIOD_STATUSES = ['open', 'locked'] as const;
 export const AttendancePeriodStatusSchema = z.enum(ATTENDANCE_PERIOD_STATUSES);
 export type AttendancePeriodStatus = z.infer<typeof AttendancePeriodStatusSchema>;
 
-export const ATTENDANCE_CORRECTION_KINDS = ['missed_punch', 'wrong_time', 'remote_work', 'on_duty'] as const;
+export const ATTENDANCE_CORRECTION_KINDS = [
+  'missed_punch',
+  'wrong_time',
+  'remote_work',
+  'on_duty',
+] as const;
 export const AttendanceCorrectionKindSchema = z.enum(ATTENDANCE_CORRECTION_KINDS);
 export type AttendanceCorrectionKind = z.infer<typeof AttendanceCorrectionKindSchema>;
 
-export const ATTENDANCE_CORRECTION_STATUSES = ['draft', 'submitted', 'manager_approved', 'approved', 'returned', 'rejected', 'cancelled'] as const;
+export const ATTENDANCE_CORRECTION_STATUSES = [
+  'draft',
+  'submitted',
+  'manager_approved',
+  'approved',
+  'returned',
+  'rejected',
+  'cancelled',
+] as const;
 export const AttendanceCorrectionStatusSchema = z.enum(ATTENDANCE_CORRECTION_STATUSES);
 export type AttendanceCorrectionStatus = z.infer<typeof AttendanceCorrectionStatusSchema>;
 
