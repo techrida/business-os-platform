@@ -216,6 +216,12 @@ describe('0021_invoices and src/schema/invoicing.ts', () => {
     ]);
   });
 
+  it('scopes an itemized invoice line to its sales order line entity', () => {
+    expect(parsed.get('invoice_lines')?.names.foreignKey).toContain(
+      'invoice_lines_sales_order_line_fk (tenant_id,organization_id,sales_order_line_id) -> sales_order_lines(tenant_id,organization_id,id)',
+    );
+  });
+
   it('keeps the SQL allow-lists equal to the exported catalogues', () => {
     expect(checkList('invoices_kind_check', 'kind')).toEqual([...INVOICE_KINDS]);
     expect(checkList('invoices_status_check', 'status')).toEqual([...INVOICE_STATUSES]);
