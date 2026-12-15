@@ -31,7 +31,7 @@ const reports = vi.hoisted(() => ({
   exportProcurementReportCsv: vi.fn(),
 }));
 vi.mock('@/lib/api-procurement-reports', () => reports);
-const vendors = vi.hoisted(() => ({ listVendors: vi.fn() }));
+const vendors = vi.hoisted(() => ({ getVendor: vi.fn() }));
 vi.mock('@/lib/api-vendors', () => vendors);
 const projects = vi.hoisted(() => ({ listProjects: vi.fn() }));
 vi.mock('@/lib/api-projects', () => projects);
@@ -104,11 +104,11 @@ const visible = (html: string) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
-  held.grants = new Set(['procurement.report.read']);
+  held.grants = new Set(['procurement.report.read', 'vendor.read']);
   auth.getSession.mockResolvedValue(session);
   reports.getProcurementReport.mockResolvedValue({ table: openCommitments, total: 2 });
   reports.exportProcurementReportCsv.mockResolvedValue('\ufeff"Purchase order"\r\n');
-  vendors.listVendors.mockResolvedValue({ items: [], total: 0 });
+  vendors.getVendor.mockResolvedValue({ id: VENDOR, legalName: 'Himal Traders' });
   projects.listProjects.mockResolvedValue({ items: [], total: 0 });
 });
 
@@ -190,6 +190,15 @@ describe('a procurement report page', () => {
       'open-commitments',
       { status: ['issued', 'partially_received'] },
     );
+  });
+
+  it('loads only the selected vendor and searches the vendor filter on demand', async () => {
+    const html = htmlOf(await reportPage('open-commitments', { vendorId: VENDOR }));
+
+    expect(vendors.getVendor).toHaveBeenCalledExactlyOnceWith(session, VENDOR);
+    expect(html).toContain('Search approved vendors by name or PAN');
+    expect(html).toContain('Himal Traders');
+    expect(html).toContain('name="vendorId"');
   });
 
   it('re-reads the clamped page when the requested page is past the end', async () => {
