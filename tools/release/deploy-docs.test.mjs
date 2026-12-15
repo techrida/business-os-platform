@@ -549,6 +549,19 @@ test('migrations and the three database checks run before the writers start', ()
 
   assert.ok(migrateAt >= 0, 'the migrations run separately with writers stopped');
   assert.ok(checksAt >= 0, 'all three database checks run before the writers start');
-  assert.ok(dumpAt < migrateAt && migrateAt < reopenAt, 'migrations run after the dump and before reopen');
+  assert.ok(
+    dumpAt < migrateAt && migrateAt < reopenAt,
+    'migrations run after the dump and before reopen',
+  );
   assert.ok(checksAt < reopenAt, 'the database checks run before reopen');
+});
+
+test('the upgrade names the last safe point at the step that starts the writers', () => {
+  const up = section('Upgrade');
+  const startAt = up.indexOf('\n5. ');
+  const reopenAt = up.indexOf('up -d --wait', startAt);
+
+  assert.ok(startAt >= 0, 'the new step 5 starts the writers');
+  assert.ok(reopenAt > startAt, 'step 5 contains the command that starts the writers');
+  assert.match(up.slice(startAt, reopenAt), /last safe point/i);
 });
