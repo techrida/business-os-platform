@@ -636,6 +636,16 @@ export function releaseNotesVars({
   };
 }
 
+/**
+ * The unit ids whose manual-step fragment says `destructive migration: yes`, in the order the joiner printed them.
+ * `fragmentText` is the output of joinManualStepFragments ('' when there are no fragments).
+ * @param {string} fragmentText
+ * @returns {string[]}
+ */
+export function destructiveUnits(fragmentText) {
+  throw new Error('not implemented');
+}
+
 export function sha256sumsText(entries) {
   return entries
     .slice()
