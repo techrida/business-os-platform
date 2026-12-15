@@ -272,5 +272,4 @@ export const APPROVAL_FACTS: Readonly<Record<string, readonly ApprovalFact[]>> =
     { key: 'overPolicy', label: 'Over a policy limit', kind: 'boolean' },
     { key: 'lineManagerUserId', label: 'Line manager', kind: 'user' },
   ],
-  ],
 };
