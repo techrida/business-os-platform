@@ -322,6 +322,82 @@ BEGIN
 END
 $s26$;
 
+-- S29: two confirmed delivery orders: one waits for an unpaid advance and one has no advance; both use the S26 cable.
+SELECT set_config('bos.actor_id', 'p7-qa-fixture-s29', true);
+DO $s29$
+DECLARE
+  v_tenant uuid; v_org uuid; v_staff uuid; v_customer uuid; v_tax uuid; v_unit uuid; v_cable uuid;
+  v_opportunity uuid; v_quote uuid; v_version uuid; v_order uuid; v_seq bigint;
+  v_number text; v_has_advance boolean; v_existing uuid;
+BEGIN
+  SELECT o.tenant_id, o.id INTO v_tenant, v_org
+    FROM app.organizations o WHERE o.legal_name = 'Techrida Pvt. Ltd.';
+  SELECT id INTO v_staff FROM app.users
+    WHERE tenant_id = v_tenant AND lower(email) = 'procurement@dev.bos.test';
+  SELECT c.id INTO v_customer
+    FROM app.customers c JOIN app.parties p ON p.tenant_id = c.tenant_id AND p.id = c.id
+   WHERE c.tenant_id = v_tenant ORDER BY p.legal_name LIMIT 1;
+  SELECT id INTO v_tax FROM app.tax_codes WHERE tenant_id = v_tenant AND code = 'VAT13';
+  SELECT id INTO v_unit FROM app.sales_units WHERE tenant_id = v_tenant AND code = 'pcs';
+  SELECT id INTO v_cable FROM app.catalog_items WHERE tenant_id = v_tenant AND code = 'QA-S26-CABLE';
+  IF v_org IS NULL OR v_staff IS NULL OR v_customer IS NULL OR v_tax IS NULL OR v_unit IS NULL OR v_cable IS NULL THEN
+    RAISE NOTICE 'S29 fixture skipped: seed rows missing (org %, staff %, customer %, VAT %, unit %, S26 cable %)',
+      v_org, v_staff, v_customer, v_tax, v_unit, v_cable;
+    RETURN;
+  END IF;
+
+  SELECT id INTO v_opportunity FROM app.opportunities
+   WHERE organization_id = v_org AND number = 'DEAL-QA-S29';
+  IF v_opportunity IS NULL THEN
+    INSERT INTO app.opportunities (tenant_id, organization_id, number, name, customer_id, owner_user_id, stage)
+    VALUES (v_tenant, v_org, 'DEAL-QA-S29', 'QA delivery dispatch', v_customer, v_staff, 'qualified')
+    RETURNING id INTO v_opportunity;
+  END IF;
+
+  FOREACH v_number IN ARRAY ARRAY['SO-QA-S29', 'SO-QA-S29-T'] LOOP
+    v_existing := NULL;
+    SELECT id INTO v_existing FROM app.sales_orders WHERE organization_id = v_org AND number = v_number;
+    IF v_existing IS NOT NULL THEN CONTINUE; END IF;
+    v_has_advance := v_number = 'SO-QA-S29';
+    v_quote := gen_random_uuid();
+    v_version := gen_random_uuid();
+    INSERT INTO app.quotations (id, tenant_id, organization_id, supply_type, number, customer_party_id, opportunity_id, owner_user_id)
+    VALUES (v_quote, v_tenant, v_org, 'goods', 'QT-' || v_number, v_customer, v_opportunity, v_staff);
+    INSERT INTO app.quotation_versions (id, tenant_id, organization_id, quotation_id, revision_no, currency,
+      issue_date, valid_until, subtotal, taxable_amount, tax_amount, total, fx_rate, amount_npr, npr_taxable_amount)
+    VALUES (v_version, v_tenant, v_org, v_quote, 1, 'NPR', '2026-12-01', '2027-01-01',
+      100000, 100000, 0, 100000, 1, 100000, 100000);
+    UPDATE app.quotations SET current_version_id = v_version WHERE id = v_quote;
+
+    SELECT COALESCE(max(seq), 0) + 1 INTO v_seq FROM app.sales_orders
+     WHERE tenant_id = v_tenant AND organization_id = v_org AND fiscal_year = '2083/84';
+    INSERT INTO app.sales_orders (tenant_id, organization_id, customer_party_id, quotation_id, quotation_version_id,
+      status, currency, subtotal, discount_amount, taxable_amount, tax_amount, total, fx_rate, amount_npr,
+      credit_days, created_by)
+    VALUES (v_tenant, v_org, v_customer, v_quote, v_version, 'draft', 'NPR', 100000, 0, 100000, 0,
+      100000, 1, 100000, 0, v_staff)
+    RETURNING id INTO v_order;
+    INSERT INTO app.sales_order_lines (tenant_id, organization_id, sales_order_id, line_no, description,
+      supply_kind, uom, quantity, unit_price, tax_code_id, gross, discount_alloc, taxable, catalog_item_id)
+    VALUES (v_tenant, v_org, v_order, 1, 'QA S29 cable dispatch', 'goods', 'pcs', 1000, 100, v_tax,
+      100000, 0, 100000, v_cable);
+    UPDATE app.sales_orders SET status = 'confirmed', number = v_number, seq = v_seq, fiscal_year = '2083/84',
+      confirmed_at = now(), confirmed_by = v_staff, version = version + 1 WHERE id = v_order;
+
+    IF v_has_advance THEN
+      INSERT INTO app.billing_schedule_lines (tenant_id, organization_id, sales_order_id, seq, label, trigger,
+        percent, amount, amount_npr, status)
+      VALUES (v_tenant, v_org, v_order, 1, 'Advance', 'advance', 50, 50000, 50000, 'billable'),
+             (v_tenant, v_org, v_order, 2, 'On delivery', 'delivery', 50, 50000, 50000, 'planned');
+    ELSE
+      INSERT INTO app.billing_schedule_lines (tenant_id, organization_id, sales_order_id, seq, label, trigger,
+        percent, amount, amount_npr, status)
+      VALUES (v_tenant, v_org, v_order, 1, 'On delivery', 'delivery', 100, 100000, 100000, 'planned');
+    END IF;
+  END LOOP;
+END
+$s29$;
+
 -- commercial
 -- C12: the demo company's default quotation template. 0866 gives one to every entity that exists when it runs; the QA
 -- entities are made after migrate, so they get the same row here (c12-templates reads the current default first).

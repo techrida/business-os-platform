@@ -1,16 +1,22 @@
 import 'server-only';
 
 import {
+  DeliveryGateStatusSchema,
   DeliveryOrderListItemSchema,
   DeliveryOrderViewSchema,
   DeliveryPlanViewSchema,
+  SignedLinkDtoSchema,
   type CancelDeliveryOrderBody,
+  type AcknowledgeDeliveryOrderBody,
   type CreateDeliveryOrderBody,
   type DeliveryOrderListItem,
   type DeliveryOrderStatus,
   type DeliveryOrderVersionBody,
   type DeliveryOrderView,
   type DeliveryPlanView,
+  type DeliveryGateStatus,
+  type DispatchDeliveryOrderBody,
+  type SignedLinkDto,
   type ReserveDeliveryOrderBody,
   type UpdateDeliveryOrderBody,
 } from '@bos/contracts';
@@ -148,4 +154,44 @@ export function cancelDeliveryOrder(
     DeliveryOrderViewSchema,
     jsonInit('POST', body, idempotencyKey),
   );
+}
+
+/** `POST /v1/inventory/delivery-orders/:id/dispatch` (needs `inventory.delivery.dispatch`). */
+export function dispatchDeliveryOrder(
+  session: Session,
+  id: string,
+  body: DispatchDeliveryOrderBody,
+  idempotencyKey: string,
+): Promise<DeliveryOrderView> {
+  return call(
+    session,
+    `${DELIVERY_ORDERS_PATH}/${seg(id)}/dispatch`,
+    DeliveryOrderViewSchema,
+    jsonInit('POST', body, idempotencyKey),
+  );
+}
+
+/** `POST /v1/inventory/delivery-orders/:id/acknowledge` (needs `inventory.delivery.acknowledge`). */
+export function acknowledgeDeliveryOrder(
+  session: Session,
+  id: string,
+  body: AcknowledgeDeliveryOrderBody,
+  idempotencyKey: string,
+): Promise<DeliveryOrderView> {
+  return call(
+    session,
+    `${DELIVERY_ORDERS_PATH}/${seg(id)}/acknowledge`,
+    DeliveryOrderViewSchema,
+    jsonInit('POST', body, idempotencyKey),
+  );
+}
+
+/** `GET /v1/inventory/delivery-orders/:id/hold` (needs `inventory.stock.read`, READ_ONLY). */
+export function getDeliveryHold(session: Session, id: string): Promise<DeliveryGateStatus> {
+  return call(session, `${DELIVERY_ORDERS_PATH}/${seg(id)}/hold`, DeliveryGateStatusSchema);
+}
+
+/** `GET /v1/inventory/delivery-orders/:id/pdf` (needs `inventory.stock.read`, READ_ONLY). */
+export function issueDeliveryNoteLink(session: Session, id: string): Promise<SignedLinkDto> {
+  return call(session, `${DELIVERY_ORDERS_PATH}/${seg(id)}/pdf`, SignedLinkDtoSchema);
 }
