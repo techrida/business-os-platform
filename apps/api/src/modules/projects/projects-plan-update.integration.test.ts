@@ -12,6 +12,8 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
+import { PROJECT_BUSINESS_CATEGORIES as CON_LIST } from '@bos/contracts';
+import { PROJECT_BUSINESS_CATEGORIES as DB_LIST } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 import { HttpException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
@@ -116,6 +118,10 @@ async function assignWork(projectId: string, userId: string): Promise<void> {
 }
 
 describe('ProjectsLifecycleService.updatePlan', () => {
+  it('keeps the category list of contracts and db equal', () => {
+    expect([...DB_LIST]).toEqual([...CON_LIST]);
+  });
+
   it('changes the type and category of a Draft and a Planned project, audited', async () => {
     for (const status of ['draft', 'planned'] as const) {
       const { projectId } = await f.seedProject(status);
