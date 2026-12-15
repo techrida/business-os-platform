@@ -31,12 +31,7 @@ import { AuditService } from '../../../platform/audit/audit.service';
 import { can } from '../../../platform/authz/can';
 import { DB, type Db } from '../../../platform/db/db.module';
 import { updateVersioned, withIdempotency } from '../../../platform/db/idempotency';
-import {
-  READ_ONLY,
-  withTx,
-  type DbTransaction,
-  type TxScope,
-} from '../../../platform/db/tx';
+import { READ_ONLY, withTx, type DbTransaction, type TxScope } from '../../../platform/db/tx';
 import { NumberingService } from '../../../platform/settings/numbering.service';
 import { StockLedgerService } from '../stock/stock-ledger.service';
 import {
