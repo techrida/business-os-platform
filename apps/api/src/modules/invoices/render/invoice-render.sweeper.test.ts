@@ -183,6 +183,7 @@ describe('InvoiceRenderSweeper.renderOne', () => {
       numberSystems: SOUTH_ASIAN,
       dateFormat: 'dd MMM yyyy',
       logoDataUrl: null,
+      signatureDataUrl: null,
       sellerContact: null,
       capturedAt: NOW.toISOString(),
     });
@@ -223,6 +224,7 @@ describe('InvoiceRenderSweeper.renderOne', () => {
         numberSystems: { NPR: 'south_asian', INR: 'south_asian', USD: 'international' },
         dateFormat: 'dd MMM yyyy',
         logoDataUrl: null,
+        signatureDataUrl: null,
         sellerContact: null,
         capturedAt: NOW.toISOString(),
       });
@@ -391,6 +393,7 @@ describe('InvoiceRenderSweeper.sweep', () => {
       numberSystems: SOUTH_ASIAN,
       dateFormat: 'dd MMM yyyy',
       logoDataUrl: null,
+      signatureDataUrl: null,
       sellerContact: null,
       capturedAt: NOW.toISOString(),
     };
