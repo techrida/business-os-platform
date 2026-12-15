@@ -254,4 +254,19 @@ export const APPROVAL_FACTS: Readonly<Record<string, readonly ApprovalFact[]>> =
     },
   ],
   fx_revaluation: [{ key: 'amountNpr', label: 'Gains and losses together (NPR)', kind: 'money' }],
+  travel_advance: [
+    { key: 'amountNpr', label: 'Total amount (NPR)', kind: 'money' },
+    {
+      key: 'band',
+      label: 'Approval band',
+      kind: 'choice',
+      options: [
+        { value: 'none', label: 'Below the Management band' },
+        { value: 'management', label: 'Management band' },
+        { value: 'founder', label: 'Founder band' },
+      ],
+    },
+    { key: 'overPolicy', label: 'Over a policy limit', kind: 'boolean' },
+    { key: 'lineManagerUserId', label: 'Line manager', kind: 'user' },
+  ],
 };

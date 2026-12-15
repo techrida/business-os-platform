@@ -48,6 +48,7 @@ import {
   GL_PERIOD_REOPEN_WORKFLOW_SPEC,
   GL_RULE_SET_WORKFLOW_SPEC,
   PAYROLL_RUN_WORKFLOW_SPEC,
+  TRAVEL_ADVANCE_WORKFLOW_SPEC,
   CONTRACT_VERSION_WORKFLOW_SPEC,
 } from './workflow-specs.js';
 
@@ -59,6 +60,7 @@ export {
   PAYMENT_REQUEST_WORKFLOW_SPEC,
   PROJECT_BUDGET_WORKFLOW_SPEC,
   PROJECT_CANCELLATION_WORKFLOW_SPEC,
+  TRAVEL_ADVANCE_WORKFLOW_SPEC,
   UAT_WAIVER_WORKFLOW_SPEC,
   EMERGENCY_REVIEW_WORKFLOW_SPEC,
   EXPENSE_CLAIM_WORKFLOW_SPEC,
@@ -1231,6 +1233,7 @@ export async function seedKernelRows(
   const timesheetEntrySpec = WorkflowSpecSchema.parse(TIMESHEET_ENTRY_WORKFLOW_SPEC_V2);
   const expenseClaimSpec = WorkflowSpecSchema.parse(EXPENSE_CLAIM_WORKFLOW_SPEC);
   const leaveRequestSpec = WorkflowSpecSchema.parse(LEAVE_REQUEST_WORKFLOW_SPEC);
+  const travelAdvanceSpec = WorkflowSpecSchema.parse(TRAVEL_ADVANCE_WORKFLOW_SPEC);
   const contractVersionSpec = WorkflowSpecSchema.parse(CONTRACT_VERSION_WORKFLOW_SPEC);
   const glConfigChangeSpec = WorkflowSpecSchema.parse(GL_CONFIG_CHANGE_WORKFLOW_SPEC);
   const glRuleSetSpec = WorkflowSpecSchema.parse(GL_RULE_SET_WORKFLOW_SPEC);
@@ -1425,6 +1428,14 @@ export async function seedKernelRows(
       name: 'Leave request',
       documentType: 'leave_request',
       spec: leaveRequestSpec,
+    });
+    // P7 H16: line manager, Accountant, Finance; Management and Founder above the bands. Migration 0451 adds the
+    // same v1 to entities that existed before it.
+    changed += await seedWorkflow(client, scope, {
+      key: 'travel_advance',
+      name: 'Travel advance',
+      documentType: 'travel_advance',
+      spec: travelAdvanceSpec,
     });
     // P7 Finance (F00): the eleven Finance workflows. Each owning unit's publish migration adds
     // the same v1 to entities that existed before.
