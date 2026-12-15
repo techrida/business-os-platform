@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 
 import * as root from '../index.js';
+import { SUPPLY_TYPES } from '../sales-classification.js';
 import * as budgets from './budgets.js';
 import * as changeRequests from './change-requests.js';
 import * as common from './common.js';
@@ -17,6 +18,27 @@ import * as uat from './uat.js';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const now = '2026-12-01T10:00:00.000Z';
+
+describe('project business categories', () => {
+  it('pins the business categories and the type of each supply type', () => {
+    expect([...projects.PROJECT_BUSINESS_CATEGORIES]).toEqual([
+      'custom_software',
+      'website',
+      'mobile_app',
+      'erp',
+      'ai_automation',
+      'consulting',
+      'support_amc',
+      'hardware_supply',
+    ]);
+    expect(projects.PROJECT_TYPE_BY_SUPPLY).toEqual({
+      goods: 'hardware',
+      service: 'service',
+      mixed: 'mixed',
+    });
+    expect(Object.keys(projects.PROJECT_TYPE_BY_SUPPLY).sort()).toEqual([...SUPPLY_TYPES].sort());
+  });
+});
 
 describe('barrel (carry-forward 9)', () => {
   it.each([
