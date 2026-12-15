@@ -131,10 +131,11 @@ test('management reads both statements with a comparison and drills to an accoun
   );
 
   const finance = await signInAs(browser, base, 'finance');
+  let invoiceNumber: string;
   try {
     const { page } = finance;
     await page.goto(`/invoices/${invoiceId}`);
-    const invoiceNumber = await page.getByRole('heading', { level: 1 }).innerText();
+    invoiceNumber = await page.getByRole('heading', { level: 1 }).innerText();
     expect(invoiceNumber).toMatch(/INV-/i);
     await ensureAccountingSetup(page);
     await page.goto('/settings/report-layouts');

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { SaveReportLayoutLineSchema } from '@bos/contracts';
+import { SaveReportLayoutLineSchema, type ReportLayoutDetailDto } from '@bos/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fill, mountForm } from '@/test/form-interactions';
@@ -10,12 +10,12 @@ vi.mock('./actions', () => mocks);
 import { LayoutEditor } from './layout-editor';
 
 const CREATED = '2026-12-15T00:00:00.000Z';
-const LAYOUT = {
+const LAYOUT: ReportLayoutDetailDto = {
   id: '11111111-1111-4111-8111-111111111111',
-  kind: 'profit_and_loss' as const,
+  kind: 'profit_and_loss',
   name: 'P&L',
   layoutNo: 1,
-  status: 'draft' as const,
+  status: 'draft',
   isExample: true,
   signoffId: null,
   version: 2,
@@ -27,18 +27,18 @@ const LAYOUT = {
       lineNo: 1,
       label: 'Income',
       parentLineNo: null,
-      kind: 'accounts' as const,
-      selector: { types: ['income'] as const },
-      sign: -1 as const,
+      kind: 'accounts',
+      selector: { types: ['income'] },
+      sign: -1,
     },
     {
       id: '33333333-3333-4333-8333-333333333333',
       lineNo: 2,
       label: 'Net profit',
       parentLineNo: null,
-      kind: 'formula' as const,
+      kind: 'formula',
       selector: { formula: 'L1' },
-      sign: 1 as const,
+      sign: 1,
     },
   ],
 };

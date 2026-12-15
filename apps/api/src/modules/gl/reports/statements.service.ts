@@ -1,8 +1,8 @@
 import type {
   BalanceSheetQuery,
+  GlStatementQuery,
   ReportLayoutKind,
   StatementDto,
-  StatementQuery,
 } from '@bos/contracts';
 import {
   fiscalYears,
@@ -73,7 +73,7 @@ export class StatementsService {
     private readonly examples: ExampleConfigRegistry,
   ) {}
 
-  async profitAndLoss(query: StatementQuery): Promise<StatementDto> {
+  async profitAndLoss(query: GlStatementQuery): Promise<StatementDto> {
     validateRange(query.from, query.to);
     const hasCompareFrom = query.compareFrom !== undefined;
     const hasCompareTo = query.compareTo !== undefined;

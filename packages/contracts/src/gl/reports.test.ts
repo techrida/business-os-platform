@@ -6,6 +6,10 @@ import {
   REPORT_LAYOUT_STATUSES as DB_REPORT_LAYOUT_STATUSES,
 } from '../../../db/src/schema/gl-reports.js';
 import {
+  GlStatementQuerySchema,
+  StatementQuerySchema as CustomerStatementQuerySchema,
+} from '../index.js';
+import {
   BalanceSheetQuerySchema,
   CreateReportLayoutBodySchema,
   REPORT_LAYOUT_KINDS,
@@ -16,6 +20,15 @@ import {
 } from './reports.js';
 
 describe('statement and report layout contracts', () => {
+  it('keeps GL and customer statement queries distinct in the package barrel', () => {
+    const period = { from: '2025-07-17', to: '2025-08-16' };
+    const comparison = { ...period, compareFrom: '2025-06-17', compareTo: '2025-07-16' };
+
+    expect(CustomerStatementQuerySchema.safeParse(period).success).toBe(true);
+    expect(CustomerStatementQuerySchema.safeParse(comparison).success).toBe(false);
+    expect(GlStatementQuerySchema.safeParse(comparison).success).toBe(true);
+  });
+
   it('parses statement queries and layout bodies strictly', () => {
     expect(
       StatementQuerySchema.safeParse({ from: '2025-07-17', to: '2025-08-16', export: '1' }).success,

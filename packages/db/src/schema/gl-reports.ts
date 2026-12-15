@@ -24,13 +24,13 @@ export const REPORT_LAYOUT_LINE_KINDS = ['accounts', 'subtotal', 'formula'] as c
 
 /** The selector of a layout line (names/finance/tables.md report_layout_lines). */
 export interface ReportLineSelector {
-  types?: ('asset' | 'liability' | 'equity' | 'income' | 'expense')[];
-  codeFrom?: string;
-  codeTo?: string;
-  codes?: string[];
-  cashFlowTag?: 'operating' | 'investing' | 'financing' | 'cash';
-  lines?: number[];
-  formula?: string;
+  types?: ('asset' | 'liability' | 'equity' | 'income' | 'expense')[] | undefined;
+  codeFrom?: string | undefined;
+  codeTo?: string | undefined;
+  codes?: string[] | undefined;
+  cashFlowTag?: 'operating' | 'investing' | 'financing' | 'cash' | undefined;
+  lines?: number[] | undefined;
+  formula?: string | undefined;
 }
 
 export const reportLayouts = appSchema.table(

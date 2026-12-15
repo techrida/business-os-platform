@@ -8,9 +8,9 @@ import { z } from 'zod';
 import { activateReportLayout, createReportLayout, saveReportLayout } from '@/lib/api-gl-reports';
 import { getPermissionCheck } from '@/lib/live-permissions';
 
-import { describeError } from '../../admin-errors';
-import type { ActionState } from '../../action-state';
-import { requireSection } from '../../guard';
+import { describeError } from '../admin-errors';
+import type { ActionState } from '../action-state';
+import { requireSection } from '../guard';
 
 const PATH = '/settings/report-layouts';
 

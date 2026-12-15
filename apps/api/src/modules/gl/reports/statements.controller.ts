@@ -1,9 +1,9 @@
 import {
   BalanceSheetQuerySchema,
   CreateReportLayoutBodySchema,
+  GlStatementQuerySchema,
   ReportLayoutListQuerySchema,
   SaveReportLayoutBodySchema,
-  StatementQuerySchema,
   VersionBodySchema,
   type ReportLayoutDetailDto,
   type ReportLayoutDto,
@@ -39,7 +39,7 @@ export class StatementsController {
   @Get('reports/profit-and-loss')
   @Can('gl.report.read')
   profitAndLoss(@Query() raw: unknown): Promise<StatementDto> {
-    return this.statements.profitAndLoss(parseOr400(StatementQuerySchema, raw));
+    return this.statements.profitAndLoss(parseOr400(GlStatementQuerySchema, raw));
   }
 
   @Get('reports/balance-sheet')

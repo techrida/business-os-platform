@@ -508,7 +508,9 @@ describe('statement scope, export and wiring', () => {
     ] as const;
     const prototype = StatementsController.prototype as unknown as Record<string, unknown>;
     for (const [method, permission] of routes) {
-      expect(Reflect.getMetadata(CAN_KEY, prototype[method])).toBe(permission);
+      const handler = prototype[method];
+      if (typeof handler !== 'function') throw new Error(`Missing route handler ${method}`);
+      expect(Reflect.getMetadata(CAN_KEY, handler)).toBe(permission);
     }
 
     const examples = new ExampleConfigRegistry();

@@ -3,12 +3,12 @@ import 'server-only';
 import {
   BalanceSheetQuerySchema,
   CreateReportLayoutBodySchema,
+  GlStatementQuerySchema,
   ReportLayoutDetailDtoSchema,
   ReportLayoutDtoSchema,
   ReportLayoutListQuerySchema,
   SaveReportLayoutBodySchema,
   StatementDtoSchema,
-  StatementQuerySchema,
   VersionBodySchema,
   type BalanceSheetQuery,
   type CreateReportLayoutBody,
@@ -17,7 +17,7 @@ import {
   type ReportLayoutListQuery,
   type SaveReportLayoutBody,
   type StatementDto,
-  type StatementQuery,
+  type GlStatementQuery,
   type VersionBody,
 } from '@bos/contracts';
 
@@ -26,10 +26,10 @@ import type { Session } from './session';
 
 const ROOT = '/v1/gl';
 
-export function getProfitAndLoss(session: Session, query: StatementQuery): Promise<StatementDto> {
+export function getProfitAndLoss(session: Session, query: GlStatementQuery): Promise<StatementDto> {
   return call(
     session,
-    listQuery(`${ROOT}/reports/profit-and-loss`, StatementQuerySchema.parse(query)),
+    listQuery(`${ROOT}/reports/profit-and-loss`, GlStatementQuerySchema.parse(query)),
     StatementDtoSchema,
   );
 }
