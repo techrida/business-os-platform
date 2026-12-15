@@ -342,8 +342,23 @@ export class AccessSettingsService {
     );
   }
 
-  async listPeople(_scope: TxScope): Promise<AccessPeopleResponse> {
-    throw new Error('not implemented');
+  async listPeople(scope: TxScope): Promise<AccessPeopleResponse> {
+    const loaded = await this.loadSnapshot(this.db, scope, { includeOpenOwned: false });
+    const deptName = new Map(loaded.snapshot.departments.map((d) => [d.id, d.name]));
+    const people = loaded.snapshot.users.filter(
+      (u) => u.hidden !== true && (loaded.partyByUserId.get(u.id) ?? null) === null,
+    );
+
+    return {
+      items: people.map((u) => ({
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        status: u.status,
+        roles: [...u.roles],
+        departmentName: u.departmentId === null ? null : (deptName.get(u.departmentId) ?? null),
+      })),
+    };
   }
 
   /**
