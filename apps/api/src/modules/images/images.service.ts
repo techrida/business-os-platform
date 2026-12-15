@@ -19,13 +19,15 @@ import type { Readable } from 'node:stream';
 
 import {
   CreateDocumentBodySchema,
-  ENTITY_LOGO_FIELD,
+  ENTITY_PROFILE_IMAGE_FIELD,
   IMAGE_MAX_BYTES,
   IMAGE_MIME,
+  isEntityProfileImageOwnerType,
   isEntityLogoOwnerType,
   isImageOwnerType,
   MY_PROFILE_ERROR_CODES,
   SetImageBodySchema,
+  type EntityProfileImageOwnerType,
   type OwnPictureRule,
   type CompanyProfile,
   type EntityLogoOwnerType,
@@ -56,8 +58,8 @@ import { SettingsService } from '../../platform/settings/settings.service';
 import { readSettingAt } from '../../platform/settings/tenant-wide-settings';
 import { measureLogo } from './logo-analysis';
 
-/** The pointer owners that are rows (the entity logo, in all three slots, is a setting). */
-export type RowImageOwnerType = Exclude<ImageOwnerType, EntityLogoOwnerType>;
+/** Row owners store pointers in rows; entity logos and signatures use entity.profile. */
+export type RowImageOwnerType = Exclude<ImageOwnerType, EntityProfileImageOwnerType>;
 
 /** A live document of the tenant, as the pointer write needs it. */
 export interface ImageDocumentRow {
@@ -666,12 +668,12 @@ export class ImagesService {
     ownerType: ImageOwnerType,
     ownerId: string,
   ) {
-    if (isEntityLogoOwnerType(ownerType)) {
+    if (isEntityProfileImageOwnerType(ownerType)) {
       // Locks the setting key: a concurrent profile save waits, then appends after this one.
       const { value } = await this.settings.getLocked(tx, 'entity.profile');
       return {
-        // A profile saved before the variants existed has no such field: read it as unset.
-        documentId: value[ENTITY_LOGO_FIELD[ownerType]] ?? null,
+        // A profile saved before this image field existed has no such field: read it as unset.
+        documentId: value[ENTITY_PROFILE_IMAGE_FIELD[ownerType]] ?? null,
         // Only the primary slot replaces the pre-documents logo.
         hasLegacy:
           ownerType === 'entity_logo' &&
@@ -693,12 +695,12 @@ export class ImagesService {
     documentId: string | null,
     profile: CompanyProfile | undefined,
   ): Promise<void> {
-    if (isEntityLogoOwnerType(ownerType)) {
-      // Every other profile field is kept (the other two logo slots too); the pre-documents data-URL logo is
-      // replaced (or removed) for good when the primary moves.
+    if (isEntityProfileImageOwnerType(ownerType)) {
+      // Every other profile field is kept (the other logo slots and the signature too); the pre-documents data-URL
+      // logo is replaced (or removed) for good when the primary moves.
       await this.settings.set(tx, 'entity.profile', {
         ...profile,
-        [ENTITY_LOGO_FIELD[ownerType]]: documentId,
+        [ENTITY_PROFILE_IMAGE_FIELD[ownerType]]: documentId,
         ...(ownerType === 'entity_logo' ? { legacyLogoDataUrl: null } : {}),
       });
       return;

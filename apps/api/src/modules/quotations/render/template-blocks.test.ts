@@ -73,6 +73,7 @@ const ctx: RenderContext = {
   showBs: true,
   logo: null,
   logoChosen: false,
+  signature: null,
 };
 
 describe('renderTemplateBlocks', () => {

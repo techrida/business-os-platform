@@ -62,12 +62,33 @@ function setup(found: LogoDocumentRow | undefined, files: Record<string, Buffer 
     }),
   };
   const factory = new DocumentLogoResolverFactory(lookup, storage);
-  return { resolve: factory.forScope(scope), lookup, storage };
+  return {
+    resolve: factory.forScope(scope),
+    signature: factory.signatureForScope(scope),
+    lookup,
+    storage,
+  };
 }
 
 afterEach(() => vi.restoreAllMocks());
 
 describe('DocumentLogoResolverFactory', () => {
+  it('signatureForScope turns a clean signature into a data URL, and answers null for a logo document', async () => {
+    const { signature } = setup(row({ ownerType: 'entity_signature' }));
+    await expect(signature(DOC)).resolves.toBe(`data:image/png;base64,${PNG.toString('base64')}`);
+
+    const { signature: logoSignature } = setup(row());
+    await expect(logoSignature(DOC)).resolves.toBeNull();
+  });
+
+  it('signatureForScope throws DocumentLogoPendingError while the signature waits for its scan', async () => {
+    const { signature, storage } = setup(
+      row({ ownerType: 'entity_signature', versions: [version({ status: 'quarantined' })] }),
+    );
+    await expect(signature(DOC)).rejects.toBeInstanceOf(DocumentLogoPendingError);
+    expect(storage.openClean).not.toHaveBeenCalled();
+  });
+
   it('turns the clean entity logo into a data URL of its detected type, read in the given scope', async () => {
     const { resolve, lookup, storage } = setup(
       row({ versions: [version({ detectedMime: 'image/jpeg' })] }),
