@@ -190,7 +190,7 @@ export type Parsed<T> = { ok: true; value: T } | { ok: false; errors: FieldError
 
 /**
  * The profile fields a card may change. `panVatNo` is never written to the profile, and the logo fields are moved
- * only by the image upload, so no card save can drop or replace the logo.
+ * only by image uploads, so no card save can drop or replace the logo or the signature.
  */
 export type ProfilePatch = Partial<
   Omit<
@@ -200,6 +200,7 @@ export type ProfilePatch = Partial<
     | 'logoOnDarkDocumentId'
     | 'logoOnLightDocumentId'
     | 'legacyLogoDataUrl'
+    | 'signatureDocumentId'
   >
 >;
 

@@ -228,6 +228,9 @@ describe('renderInvoiceHtml', () => {
 });
 
 describe('renderInvoiceHtml: words, signatory and contact (U16-Q4)', () => {
+  const SIG =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+  const SIG_SVG = 'data:image/svg+xml;base64,PHN2Zz4=';
   const contact = {
     phones: ['+97714000000'],
     email: 'billing@techrida.example',
@@ -268,6 +271,24 @@ describe('renderInvoiceHtml: words, signatory and contact (U16-Q4)', () => {
     const at = order.map((t) => foot.indexOf(t));
     expect(at.every((i) => i >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
+  });
+
+  it('prints a valid signature above the rule and allows data images only then', () => {
+    const html = renderInvoiceHtml(sample(), { sellerContact: contact, signatureDataUrl: SIG });
+    const invalid = renderInvoiceHtml(sample(), {
+      sellerContact: contact,
+      signatureDataUrl: SIG_SVG,
+    });
+    const none = renderInvoiceHtml(sample(), { sellerContact: contact });
+
+    expect(html).toContain(
+      `<div class="sign"><img class="sign-image" src="${SIG}" alt=""><span class="rule"></span>`,
+    );
+    expect(html).toContain('img-src data:');
+    for (const withoutSignature of [invalid, none]) {
+      expect(withoutSignature).not.toContain('sign-image');
+      expect(withoutSignature).not.toContain('img-src');
+    }
   });
 
   it('keeps the signatory label, with no name, phone or email, when there is no contact', () => {

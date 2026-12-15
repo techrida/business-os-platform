@@ -12,7 +12,7 @@
 import {
   IMAGE_MAX_BYTES,
   IMAGE_MIME,
-  type EntityLogoOwnerType,
+  type EntityProfileImageOwnerType,
   type ImageOwnerType,
   type Permission,
 } from '@bos/contracts';
@@ -33,6 +33,7 @@ export const IMAGE_UPLOAD_PERMISSIONS = {
   user_avatar: 'profile.avatar.write',
   customer_logo: 'customer.write',
   vendor_logo: 'vendor.write',
+  entity_signature: 'admin.settings.write',
 } as const satisfies Record<ImageOwnerType, Permission>;
 
 /** A record an image belongs to, as far as authz needs it: who owns it. */
@@ -68,10 +69,11 @@ const isGuid = (value: string): boolean => Guid.safeParse(value).success;
  * The logo of the acting entity, in any of its three slots (the primary and the optional ones for dark and for light
  * backgrounds; each slot is its own owner type): owner id = the entity (organization) id, and only the scope's own entity. Changing
  * it is a settings change (`admin.settings.write`). The system actor may add it too: the boot-time migrator moves
- * each stored data-URL logo into the documents pipeline (still type-checked and scanned).
+ * each stored data-URL logo into the documents pipeline (still type-checked and scanned). The signature
+ * (`entity_signature`) follows the same rules, except that no background job may add it.
  */
 export function entityLogoOwnerPolicy(
-  ownerType: EntityLogoOwnerType = 'entity_logo',
+  ownerType: EntityProfileImageOwnerType = 'entity_logo',
 ): DocumentOwnerPolicy {
   const isOwnEntity = (scope: TxScope, ownerId: string) =>
     ownerId.length > 0 && ownerId === scope.organizationId;
@@ -86,7 +88,9 @@ export function entityLogoOwnerPolicy(
           : null,
       ),
     allowsSystemActor: (scope, ownerId, actor: Pick<Actor, 'kind' | 'id'>) =>
-      Promise.resolve(actor.kind === 'system' && isOwnEntity(scope, ownerId)),
+      Promise.resolve(
+        ownerType !== 'entity_signature' && actor.kind === 'system' && isOwnEntity(scope, ownerId),
+      ),
   };
 }
 
@@ -164,6 +168,7 @@ export function imageOwnerPolicies(loaders: ImageOwnerLoaders): DocumentOwnerPol
     userAvatarOwnerPolicy(loaders.user),
     customerLogoOwnerPolicy(loaders.customer),
     vendorLogoOwnerPolicy(loaders.vendor),
+    entityLogoOwnerPolicy('entity_signature'),
   ];
 }
 
