@@ -255,7 +255,9 @@ describe('0640 opening item imports and the opening-journal index', () => {
         ),
       );
 
-    await expect(insert('receivable', 'opening_receivable', customer.partyId)).resolves.toBeDefined();
+    await expect(
+      insert('receivable', 'opening_receivable', customer.partyId),
+    ).resolves.toBeDefined();
     await expect(insert('payable', 'opening_receivable', vendor.partyId)).rejects.toMatchObject({
       constraint: 'open_items_source_side_check',
     });
