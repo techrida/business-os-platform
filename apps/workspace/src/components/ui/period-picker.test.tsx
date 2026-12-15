@@ -184,6 +184,7 @@ describe('PeriodPicker (W2)', () => {
       'Bhadra 2082 (2025-08-17 to 2025-09-16)',
       'Shrawan 2081 (2024-07-16 to 2024-08-16)',
     ]);
+    expect(optionTexts).not.toContain('No comparison');
 
     const bhadra = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find(
       (el) => el.textContent?.includes('Bhadra 2082'),
@@ -240,5 +241,53 @@ describe('PeriodPicker (W2)', () => {
       from: '2025-08-16',
       to: '2025-09-16',
     });
+  });
+
+  it('supports an optional comparison that starts empty, selects a period, and can be cleared', async () => {
+    const onChange = vi.fn();
+    function OptionalPicker() {
+      const [value, setValue] = useState<PeriodPickerValue | null>(null);
+      return (
+        <PeriodPicker
+          fiscalYears={YEARS}
+          value={value}
+          allowEmpty
+          onChange={(next) => {
+            onChange(next);
+            setValue(next);
+          }}
+          param="compare"
+          label="Compare with"
+        />
+      );
+    }
+
+    mounted = await mountForm(<OptionalPicker />);
+    const trigger = mounted.container.querySelector('button')!;
+    expect(trigger.textContent).toContain('No comparison');
+
+    await click(trigger);
+    const options = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'));
+    expect(options[0]?.textContent?.trim()).toBe('No comparison');
+    const selectedPeriod = options.find((el) => el.textContent?.includes('Shrawan 2082'))!;
+    await click(selectedPeriod);
+
+    expect(onChange).toHaveBeenLastCalledWith({ kind: 'period', periodId: P_NEW_1 });
+    expect(router.push).toHaveBeenLastCalledWith(`/accounting/reports?tab=tb&compare=${P_NEW_1}`, {
+      scroll: false,
+    });
+    expect(trigger.textContent).toContain('Shrawan 2082');
+
+    await click(trigger);
+    const noComparison = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find(
+      (el) => el.textContent?.trim() === 'No comparison',
+    )!;
+    await click(noComparison);
+
+    expect(onChange).toHaveBeenLastCalledWith(null);
+    expect(router.push).toHaveBeenLastCalledWith('/accounting/reports?tab=tb&compare=', {
+      scroll: false,
+    });
+    expect(trigger.textContent).toContain('No comparison');
   });
 });
