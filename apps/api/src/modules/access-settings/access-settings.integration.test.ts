@@ -138,7 +138,7 @@ async function createSeededEnv(): Promise<SeededEnv> {
   const roleCache = new RoleCache(db, clock);
   const authz = new AuthzService(db, roleCache);
   const audit = new AuditService(db);
-  const service = new AccessSettingsService(db, authz, audit);
+  const service = new AccessSettingsService(db, roleCache, audit);
 
   return {
     scope,

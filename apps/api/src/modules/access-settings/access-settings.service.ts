@@ -34,7 +34,6 @@ import {
 import { sql } from 'drizzle-orm';
 
 import { AuditService } from '../../platform/audit/audit.service';
-import { AuthzService } from '../../platform/authz/authz.service';
 import { type LiveGrantDeps, assertLiveGrant } from '../../platform/authz/live-grants';
 import { RoleCache } from '../../platform/authz/role-cache';
 import { DB, type Db, type DbTransaction } from '../../platform/db/db.module';
@@ -73,6 +72,7 @@ import {
   type AccessQueryable,
   type AccessRevisionRow,
   bumpAccessRevision,
+  bumpAuthzVersionInTx,
   lockAccessRevision,
   readAccessRevision,
 } from './access-revision';
@@ -245,7 +245,7 @@ export class AccessSettingsService {
 
   constructor(
     @Inject(DB) private readonly db: Db,
-    private readonly authz: AuthzService,
+    private readonly roleCache: RoleCache,
     private readonly audit: AuditService,
   ) {
     this.liveGrants = {
@@ -344,7 +344,7 @@ export class AccessSettingsService {
   /**
    * `POST /v1/admin/access`: validates and commits a batch of access/department changes atomically
    * inside one `withTx` transaction, writes one audit event per applied change, bumps the access
-   * revision, and invalidates `AuthzService` immediately after commit.
+   * revision and the authz version in the same transaction, and clears this instance's role cache after commit.
    */
   async save(
     scope: TxScope,
@@ -441,14 +441,16 @@ export class AccessSettingsService {
           actorUserId: actor.kind === 'user' ? actor.id : null,
           markLevelRulesMaterialized: levelRulesActive,
         });
+        // access#6: the version moves in this transaction, so a stop after the commit cannot leave other instances on the old grants. RoleCache reads the version before the rows (role-cache.ts:357-359), so it never stores old rows under the new version.
+        await bumpAuthzVersionInTx(tx, scope.tenantId);
         // 'lazy': the access-revision lock comes first, as on the ZITADEL admin paths that cannot take the tenant
         // audit lock first; taking that lock before it would invert the order against them.
       },
       { audit: 'lazy' },
     );
 
-    // Invalidate AFTER commit so no request can refill the role cache with pre-commit rows.
-    await this.authz.invalidate(scope.tenantId, scope.organizationId);
+    // Forget AFTER commit so this instance reloads at once; the version is already bumped.
+    this.roleCache.forget(scope.tenantId, scope.organizationId);
     return this.getCatalogue(scope);
   }
 
