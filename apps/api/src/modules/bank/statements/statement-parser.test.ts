@@ -81,11 +81,15 @@ describe('statement parser', () => {
     expect(parsed.rows[1]).toMatchObject({ debit: '0.00', credit: '700.00', status: 'new' });
 
     const both = parseStatement(
-      ['Date,Description,Money out,Money in', '03/11/2026,Both sides,100.00,50.00'].join('\n'),
+      [
+        'Date,Description,Money out,Money in',
+        '03/11/2026,Valid line,10.00,0.00',
+        '04/11/2026,Both sides,100.00,50.00',
+      ].join('\n'),
       twoColumnsNoBalance,
     );
-    expect(both.rows[0]).toMatchObject({ status: 'error' });
-    expect(both.rows[0]?.errors).toContain('Line 2: a line is money out or money in, not both');
+    expect(both.rows[1]).toMatchObject({ status: 'error' });
+    expect(both.rows[1]?.errors).toContain('Line 3: a line is money out or money in, not both');
   });
 
   it('P6 balances: newest-first files and gaps', () => {
