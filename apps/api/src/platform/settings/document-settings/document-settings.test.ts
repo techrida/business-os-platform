@@ -136,12 +136,16 @@ function fakeSettings(initial: TermPreset[] = [], display: DisplayOverrides = {}
 }
 
 /** The logo resolver the preview reads through: answers `logo` (or throws it, when it is an Error). */
-function fakeLogos(logo: string | null | Error = null) {
+function fakeLogos(logo: string | null | Error = null, signature: string | null | Error = null) {
   const resolve = vi.fn((_documentId: string) =>
     logo instanceof Error ? Promise.reject(logo) : Promise.resolve(logo),
   );
+  const resolveSignature = vi.fn((_documentId: string) =>
+    signature instanceof Error ? Promise.reject(signature) : Promise.resolve(signature),
+  );
   const forScope = vi.fn((_scope: unknown) => resolve);
-  return { forScope, resolve };
+  const signatureForScope = vi.fn((_scope: unknown) => resolveSignature);
+  return { forScope, resolve, signatureForScope, resolveSignature };
 }
 
 function build(
@@ -156,7 +160,10 @@ function build(
     {} as Db,
     settings.service as unknown as SettingsService,
     authz,
-    { forScope: logos.forScope } as unknown as DocumentLogoResolverFactory,
+    {
+      forScope: logos.forScope,
+      signatureForScope: logos.signatureForScope,
+    } as unknown as DocumentLogoResolverFactory,
   );
   return { ...settings, documentSettings: service, logos };
 }
@@ -875,6 +882,36 @@ describe('POST admin/settings/documents/preview', () => {
       expect(html).toContain('Quotation');
       expect(html).not.toContain('data:image/');
       expect(warn).toHaveBeenCalled();
+      warn.mockRestore();
+    });
+  });
+
+  describe('the signature', () => {
+    const SIG_DOC = '33333333-3333-4333-8333-333333333333';
+    const SIG = 'data:image/png;base64,U0lHTkFUVVJF';
+    const preview = (documentSettings: DocumentSettingsService) =>
+      documentSettings.previewDocument({ layout: 'banded', primaryColour: '#1d4ed8' });
+
+    it('draws the uploaded signature, read through the resolver of the request scope', async () => {
+      const logos = fakeLogos(null, SIG);
+      const { documentSettings } = build([], { profile: { signatureDocumentId: SIG_DOC } }, logos);
+      const { html } = await preview(documentSettings);
+      expect(html).toContain(`<img class="sign-image" src="${SIG}" alt="">`);
+      expect(logos.signatureForScope).toHaveBeenCalledWith(scope);
+      expect(logos.resolveSignature).toHaveBeenCalledWith(SIG_DOC);
+    });
+
+    it('still draws the preview, without a signature and with a warning, when the resolver fails', async () => {
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      const logos = fakeLogos(null, new Error('EIO'));
+      const { documentSettings } = build([], { profile: { signatureDocumentId: SIG_DOC } }, logos);
+      const { html } = await preview(documentSettings);
+      expect(html).toContain('Quotation');
+      expect(html).not.toContain('sign-image');
+      expect(logos.resolveSignature).toHaveBeenCalledWith(SIG_DOC);
+      expect(warn).toHaveBeenCalledWith(
+        `document preview drawn without the signature: document=${SIG_DOC} kind=Error`,
+      );
       warn.mockRestore();
     });
   });
