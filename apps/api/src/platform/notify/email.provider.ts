@@ -10,6 +10,8 @@ export interface EmailProvider {
     subject: string;
     text: string;
     html?: string;
+    /** The Message-ID to send with, without angle brackets. Absent: the mail library makes one. */
+    messageId?: string;
   }): Promise<{ providerMessageId: string }>;
 }
 
@@ -90,6 +92,8 @@ export class SmtpEmailProvider implements EmailProvider {
     subject: string;
     text: string;
     html?: string;
+    /** The Message-ID to send with, without angle brackets. Absent: the mail library makes one. */
+    messageId?: string;
   }): Promise<{ providerMessageId: string }> {
     try {
       const info = await this.transport.sendMail({
@@ -104,4 +108,18 @@ export class SmtpEmailProvider implements EmailProvider {
       throw new EmailSendError(redactError(err));
     }
   }
+}
+
+/** The domain part of MAIL_FROM (`Business OS <no-reply@example.com>` gives `example.com`); `localhost` when unset or unreadable. */
+export function mailDomainOf(_mailFrom: string | undefined): string {
+  throw new Error('not implemented');
+}
+
+/** The Message-ID (without angle brackets) of one outbox row for its current resend cycle. */
+export function outboxMessageId(
+  _rowId: string,
+  _resendCount: number,
+  _domain: string,
+): string {
+  throw new Error('not implemented');
 }
