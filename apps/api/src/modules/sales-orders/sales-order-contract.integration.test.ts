@@ -217,7 +217,7 @@ describe('sales-order contract evidence (C17)', () => {
     const accepted = await acceptedQuotation();
     const detail = SalesOrderDetailSchema.parse(await salesOrders.detail(accepted.orderId));
     expect(detail.draft?.blocker).toBe('evidence_not_confirmed');
-    expect(detail.can.confirm).toBe(false);
+    expect(detail.can?.confirm).toBe(false);
     expect(await statusOf(confirm(accepted))).toEqual({
       status: 422,
       code: 'evidence_not_confirmed',
@@ -233,7 +233,7 @@ describe('sales-order contract evidence (C17)', () => {
     expect(detail.draft?.blocker).toBeNull();
     expect(detail.draft?.evidenceStatus).toBe('confirmed');
     expect(detail.draft?.missing).toEqual([]);
-    expect(detail.can.confirm).toBe(true);
+    expect(detail.can?.confirm).toBe(true);
 
     const confirmed = await confirm(accepted, `c17-order-confirm-${randomUUID()}`);
     expect(confirmed.order.status).toBe('confirmed');
