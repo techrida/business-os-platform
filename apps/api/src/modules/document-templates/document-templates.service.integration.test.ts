@@ -64,7 +64,10 @@ let audit: AuditService;
 let settings: SettingsService;
 
 type Grants = Map<Permission, Scope>;
-const MANAGER: Grants = new Map([['templates.manage', 'all']]);
+const MANAGER: Grants = new Map([
+  ['templates.manage', 'all'],
+  ['contract.sign', 'all'],
+]);
 const SALES = new Map(Object.entries(DEFAULT_ROLE_PERMISSIONS.sales)) as Grants;
 
 function principalOf(
@@ -193,6 +196,54 @@ describe('DocumentTemplatesService', () => {
       contractType: null,
     });
     expect(await auditActions(t.id)).toContain('document_template.created');
+  });
+
+  it('W1 confirms wording on a published contract template once', async () => {
+    const contractBlocks = [
+      { key: 'parties', title: 'Parties', body: '{{customer.legal_name}}', shown: true },
+    ];
+    const template = await published({
+      documentType: 'contract',
+      contractType: 'nda',
+      blocks: contractBlocks,
+    });
+    const confirmed = await run((service) =>
+      service.confirmWording(template.id, { expectedVersion: template.version }),
+    );
+    expect(typeof confirmed.wordingConfirmedAt).toBe('string');
+    expect(typeof confirmed.wordingConfirmedByName).toBe('string');
+    expect(confirmed.version).toBe(3);
+    const again = await run((service) =>
+      service.confirmWording(template.id, { expectedVersion: confirmed.version }),
+    );
+    expect(again.wordingConfirmedAt).toBe(confirmed.wordingConfirmedAt);
+    expect(
+      (await auditActions(template.id)).filter(
+        (action) => action === 'document_template.wording_confirmed',
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('W2 refuses wording confirmation for a draft or a quotation template', async () => {
+    const draft = await create({
+      documentType: 'contract',
+      contractType: 'nda',
+      blocks: [{ key: 'parties', title: 'Parties', body: '{{customer.legal_name}}', shown: true }],
+    });
+    expect(
+      await refusal(
+        run((service) => service.confirmWording(draft.id, { expectedVersion: draft.version })),
+      ),
+    ).toMatchObject({ status: 409, body: { code: 'template_not_published' } });
+
+    const quotation = await published();
+    expect(
+      await refusal(
+        run((service) =>
+          service.confirmWording(quotation.id, { expectedVersion: quotation.version }),
+        ),
+      ),
+    ).toMatchObject({ status: 400, body: { code: 'not_a_contract_template' } });
   });
 
   it('refuses an unknown merge field with the field names', async () => {
