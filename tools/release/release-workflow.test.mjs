@@ -14,3 +14,20 @@ test('the release tag pattern accepts v0.5.<n> and v0.7.<n> and nothing else', (
     assert.doesNotMatch(tag, releaseRe);
   assert.equal((workflow.match(/tags: \['v0\.5\.\*', 'v0\.7\.\*'\]/g) ?? []).length, 1);
 });
+
+test('the dry run names its tag in the summary and its input text lists both lines', () => {
+  assert.ok(
+    workflow.includes(
+      'Only a valid v0.5.<n> or v0.7.<n> is used; anything else becomes v0.0.0.',
+    ),
+  );
+  assert.ok(
+    workflow.includes(
+      'printf \'### Release %s\\n\\nDry run: %s. Previous release: %s.\\n\' "$tag" "$dry_run" "$prev_tag" >> "$GITHUB_STEP_SUMMARY"',
+    ),
+  );
+  assert.doesNotMatch(
+    workflow,
+    /dry run: the version input is not v0\.5\.<n>; using v0\.0\.0/,
+  );
+});
