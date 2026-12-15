@@ -74,6 +74,9 @@ export type DocumentLogoResolver = (
   background?: LogoBackground,
 ) => Promise<string | null>;
 
+/** Turns the signature document the profile references into a data URL; null when it has no usable bytes. */
+export type DocumentSignatureResolver = (documentId: string) => Promise<string | null>;
+
 /**
  * The background a logo will print on, and the company's optional logos for dark and for light backgrounds. With it
  * the resolver answers the logo that stays readable there (see document-logo.resolver.ts); without it, the primary.
@@ -87,6 +90,10 @@ export interface LogoBackground {
 
 /** Resolves nothing: until the documents-backed resolver is wired, a snapshot uses the legacy logo, if any. */
 export const NO_DOCUMENT_LOGO_RESOLVER: DocumentLogoResolver = () => Promise.resolve(null);
+
+/** Resolves no signature: a caller without the documents-backed resolver prints none. */
+export const NO_DOCUMENT_SIGNATURE_RESOLVER: DocumentSignatureResolver = () =>
+  Promise.resolve(null);
 
 /** The resolver failed for a logo the profile does reference: freezing without it would print a logo-less document. */
 export class DocumentLogoUnavailableError extends Error {

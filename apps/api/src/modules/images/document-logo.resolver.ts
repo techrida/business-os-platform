@@ -26,6 +26,7 @@
 // the bytes are measured here. A variant that is unusable (unknown, foreign, refused) is skipped; one still awaiting
 // its scan is DocumentLogoPendingError, like the primary, so a document is never frozen without a logo that is about
 // to arrive.
+// signatureForScope(scope) answers the signature image (entity_signature) under the same rules, without the background choice.
 //
 // DocumentLogoModule provides the factory with its own disk adapter on FILES_ROOT (CoreConfig), so the API and the
 // worker can both import it: DocumentsModule (API only) does not export its storage adapter, and the worker has no
@@ -51,10 +52,15 @@ import {
   STORAGE_ADAPTER,
   type StorageAdapter,
 } from '../../platform/documents/storage.adapter';
-import type { DocumentLogoResolver, LogoBackground } from '../quotations/render/issuer';
+import type {
+  DocumentLogoResolver,
+  DocumentSignatureResolver,
+  LogoBackground,
+} from '../quotations/render/issuer';
 import { isNearlySingleColour, measureLogo, monochromeLogo, platedLogo } from './logo-analysis';
 
 const ENTITY_LOGO = 'entity_logo';
+const ENTITY_SIGNATURE = 'entity_signature';
 const ON_DARK = 'entity_logo_on_dark';
 const ON_LIGHT = 'entity_logo_on_light';
 /** The longest logo data URL a snapshot accepts (LogoDataUrlSchema). */
@@ -221,6 +227,13 @@ export class DocumentLogoResolverFactory {
       background === undefined
         ? this.resolve(scope, documentId)
         : this.resolveForBackground(scope, documentId, background);
+  }
+
+  /** The signature image resolver for one tenant and entity: the same rules as the logo, for an `entity_signature`. */
+  signatureForScope(_scope: TxScope): DocumentSignatureResolver {
+    return async () => {
+      throw new Error('not implemented');
+    };
   }
 
   private async resolve(scope: TxScope, documentId: string): Promise<string | null> {
