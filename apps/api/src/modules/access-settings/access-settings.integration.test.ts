@@ -1117,9 +1117,9 @@ describe('access people list (real Postgres)', () => {
 
     expect(AccessPeopleResponseSchema.parse(people)).toEqual(people);
     expect(people.items.find((person) => person.id === env.founderId)?.roles).toContain('founder');
-    expect(
-      people.items.find((person) => person.id === env.salesStaffAId)?.departmentName,
-    ).toBe('Sales');
+    expect(people.items.find((person) => person.id === env.salesStaffAId)?.departmentName).toBe(
+      'Sales',
+    );
     expect(people.items.map((person) => person.name)).toEqual(
       [...people.items.map((person) => person.name)].sort((a, b) => a.localeCompare(b)),
     );

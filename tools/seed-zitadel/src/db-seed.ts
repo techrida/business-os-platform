@@ -263,7 +263,10 @@ const INR_PEG_RATE = '1.6';
 /** Earliest date, so a "latest rate on or before the document date" lookup always finds the peg. */
 const INR_PEG_DATE = '2000-01-01';
 
-async function founderRemovedDefaults(client: pg.ClientBase, scope: SeedScope): Promise<Set<string>> {
+async function founderRemovedDefaults(
+  client: pg.ClientBase,
+  scope: SeedScope,
+): Promise<Set<string>> {
   const existing = await client.query<{ role_key: string; permission: string }>(
     'SELECT role_key, permission FROM app.role_permissions WHERE tenant_id = $1',
     [scope.tenantId],
