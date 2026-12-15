@@ -1,0 +1,169 @@
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import {
+  createParty,
+  createTenantWithEntity,
+  documents,
+  documentVersions,
+  numberSeries,
+  openItemAllocations,
+} from '@bos/db';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { AuditService } from '../audit/audit.service';
+import type { AlertInput } from '../alerts/alerts.service';
+import type { Db } from '../db/db.module';
+import { TenantRunner } from '../db/tenant-run';
+import { type TxScope, systemActor, withTx } from '../db/tx';
+import { DiskStorageAdapter, type StorageAdapter } from '../documents/storage.adapter';
+import { LedgerService, type OpenItemInput } from '../../modules/ledger/ledger.service';
+import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { InvariantsRunner } from './invariants.runner';
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
+
+let testDb: TestDatabase;
+let appPool: Pool;
+let db: Db;
+let storageRoot: string;
+let storage: DiskStorageAdapter;
+let tenants: TenantRunner;
+let audit: AuditService;
+let runner: InvariantsRunner;
+
+const alerts = {
+  raise: vi.fn(async (_scope: TxScope, _alert: AlertInput) => ({ sent: true })),
+};
+const ledger = new LedgerService();
+
+interface TestTenant {
+  scope: TxScope;
+  customerId: string;
+}
+
+async function newTenant(): Promise<TestTenant> {
+  const { tenantId, organizationId } = await createTenantWithEntity(appPool);
+  const customer = await createParty(appPool, {
+    tenantId,
+    organizationId,
+    kind: 'customer',
+  });
+  return { scope: { tenantId, organizationId }, customerId: customer.partyId };
+}
+
+function receivable(
+  partyId: string,
+  direction: 'debit' | 'credit',
+  amount: string,
+): OpenItemInput {
+  return {
+    side: 'receivable',
+    direction,
+    partyId,
+    sourceType: direction === 'debit' ? 'tax_invoice' : 'payment',
+    sourceId: randomUUID(),
+    currency: 'NPR',
+    amount,
+    amountNpr: amount,
+    fxRate: '1',
+    documentDate: '2026-11-09',
+    accountingDate: '2026-11-09',
+  };
+}
+
+async function openItem(scope: TxScope, input: OpenItemInput): Promise<string> {
+  const actor = systemActor('test');
+  const { item } = await withTx(db, scope, actor, (tx) => ledger.openItem(tx, scope, actor, input));
+  return item.id;
+}
+
+async function addSeries(scope: TxScope, key: string, nextValue: number): Promise<void> {
+  await withTx(db, scope, systemActor('test'), async (tx) => {
+    await tx.insert(numberSeries).values({
+      tenantId: scope.tenantId,
+      organizationId: scope.organizationId,
+      key,
+      fiscalYear: '2083/84',
+      prefix: key,
+      nextValue,
+    });
+  });
+}
+
+async function recordAudit(scope: TxScope): Promise<void> {
+  await withTx(db, scope, systemActor('test'), (tx) =>
+    audit.record(tx, {
+      action: 'test.entry',
+      entityType: 'test',
+      entityId: randomUUID(),
+    }),
+  );
+}
+
+async function asSuper(query: string, params: readonly unknown[] = []): Promise<void> {
+  const superPool = new Pool({ connectionString: testDb.adminUrl, max: 1 });
+  try {
+    const client = await superPool.connect();
+    try {
+      await client.query('SET session_replication_role = replica');
+      await client.query(query, [...params]);
+    } finally {
+      client.release();
+    }
+  } finally {
+    await superPool.end();
+  }
+}
+
+function callsFor(tenantId: string): AlertInput[] {
+  return alerts.raise.mock.calls
+    .filter(([scope]) => scope.tenantId === tenantId)
+    .map(([, input]) => input);
+}
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 12 });
+  appPool.on('error', () => undefined);
+  db = drizzle({ client: appPool });
+  storageRoot = await mkdtemp(join(tmpdir(), 'bos-x-g13-'));
+  storage = new DiskStorageAdapter(storageRoot);
+  tenants = new TenantRunner(db);
+  audit = new AuditService(db);
+  runner = new InvariantsRunner(tenants, audit, alerts as never, storage);
+}, 180_000);
+
+beforeEach(() => {
+  alerts.raise.mockClear();
+});
+
+afterAll(async () => {
+  await appPool?.end();
+  await testDb?.drop();
+  if (storageRoot) await rm(storageRoot, { recursive: true, force: true });
+});
+
+describe('InvariantsRunner', () => {
+  it('a clean tenant raises no invariant alert and sends one anchor', async () => {
+    const { scope } = await newTenant();
+    await recordAudit(scope);
+
+    await runner.run(new Date());
+
+    const tenantCalls = callsFor(scope.tenantId);
+    expect(tenantCalls.filter((call) => call.rule === 'invariants.failed')).toHaveLength(0);
+    const anchors = tenantCalls.filter((call) => call.rule === 'audit.anchor');
+    expect(anchors).toHaveLength(1);
+    expect(anchors[0]).toMatchObject({
+      dedupeKey: `audit.anchor:${new Date().toISOString().slice(0, 10)}`,
+    });
+    expect(anchors[0]?.message).toMatch(
+      /^Audit anchor \d{4}-\d{2}-\d{2}: chain \d{4}-\d{2}, entry 1, hash [0-9a-f]{64}\.$/,
+    );
+  });
+});
