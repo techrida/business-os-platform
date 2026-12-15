@@ -8,21 +8,24 @@ import {
   Get,
   type INestApplication,
   NotFoundException,
+  Req,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import pino from 'pino';
 import { pinoHttp, type Options as PinoHttpOptions } from 'pino-http';
 import request from 'supertest';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { CoreConfig } from '../config/config';
 import { ConfigModule } from '../config/config.module';
+import type { CorrelatedRequest } from '../tenancy/correlation.middleware';
 import { newCorrelationId } from './correlation';
 import { REDACT_PATHS, buildLoggerParams, genReqId } from './logger';
 import { MetricsServer } from './metrics.server';
 import { MetricsService, TX_DURATION_BUCKETS, TX_SETUP_BUCKETS } from './metrics.service';
 import { ObsModule } from './obs.module';
+import { ServerErrorWatch } from './server-errors';
 
 const env = {
   LOG_LEVEL: 'silent',
@@ -228,6 +231,16 @@ describe('MetricsService', () => {
     );
   });
 
+  it('counts server errors by route and page errors by app', async () => {
+    const metrics = new MetricsService();
+    metrics.countServerError('/v1/x/:id');
+    metrics.countServerError('/v1/x/:id');
+    metrics.countPageError('workspace');
+    const text = await metrics.render();
+    expect(text).toContain('http_server_errors_total{route="/v1/x/:id"} 2');
+    expect(text).toContain('web_page_errors_total{app="workspace"} 1');
+  });
+
   it('keeps separate registries per instance (several Nest apps may share a process)', () => {
     expect(() => {
       new MetricsService();
@@ -238,6 +251,12 @@ describe('MetricsService', () => {
 
 @Controller()
 class ProbeController {
+  @Get('boom/:id')
+  boom(@Req() req: CorrelatedRequest): never {
+    req.correlationId = 'corr-boom-0001';
+    throw new Error('injected');
+  }
+
   @Get('items/:id')
   item(): { ok: true } {
     return { ok: true };
@@ -262,7 +281,11 @@ describe('HTTP latency middleware (real Nest app)', () => {
     app = undefined;
   });
 
-  async function start(): Promise<{ app: INestApplication; metrics: MetricsService }> {
+  async function start(): Promise<{
+    app: INestApplication;
+    metrics: MetricsService;
+    watch: ServerErrorWatch | undefined;
+  }> {
     const moduleRef = await Test.createTestingModule({
       imports: [
         ConfigModule.forRoot({
@@ -280,7 +303,17 @@ describe('HTTP latency middleware (real Nest app)', () => {
     }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
-    return { app, metrics: moduleRef.get(MetricsService) };
+    let watch: ServerErrorWatch | undefined;
+    try {
+      watch = moduleRef.get(ServerErrorWatch, { strict: false });
+    } catch {
+      // The observability module provides the watch in the implementation step.
+    }
+    return {
+      app,
+      metrics: moduleRef.get(MetricsService),
+      watch,
+    };
   }
 
   it('labels by route template, never the raw URL', async () => {
@@ -317,6 +350,18 @@ describe('HTTP latency middleware (real Nest app)', () => {
     expect(text).toContain('route="/items/:id/missing",status_class="4xx"} 1');
     expect(text).toContain('route="unmatched",status_class="4xx"} 1');
     expect(text).not.toContain('/no/such/path');
+  });
+
+  it('counts a 500 by its route template and records its correlation id', async () => {
+    const started = await start();
+    expect(started.watch).toBeDefined();
+    const record = vi.spyOn(started.watch as ServerErrorWatch, 'record');
+    await request(started.app.getHttpServer() as Server).get('/boom/555').expect(500);
+    const text = await started.metrics.render();
+    expect(text).toContain('http_server_errors_total{route="/boom/:id"} 1');
+    expect(text).not.toContain('/boom/555');
+    expect(record).toHaveBeenCalledOnce();
+    expect(record).toHaveBeenCalledWith('/boom/:id', 'corr-boom-0001');
   });
 });
 
