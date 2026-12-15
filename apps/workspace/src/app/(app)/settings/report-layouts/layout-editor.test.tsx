@@ -68,8 +68,8 @@ describe('LayoutEditor', () => {
     const form = mounted.container.querySelector('form');
     expect(form).not.toBeNull();
     const raw = new FormData(form!).get('lines');
-    expect(typeof raw).toBe('string');
-    const parsed = SaveReportLayoutLineSchema.array().safeParse(JSON.parse(String(raw)));
+    if (typeof raw !== 'string') throw new Error('The saved lines field is missing.');
+    const parsed = SaveReportLayoutLineSchema.array().safeParse(JSON.parse(raw));
     expect(parsed.success).toBe(true);
     if (!parsed.success) throw new Error('The saved lines are invalid.');
     expect(parsed.data[0]).toMatchObject({ lineNo: 1, label: 'Operating income' });

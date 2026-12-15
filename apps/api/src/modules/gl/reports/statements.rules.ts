@@ -178,7 +178,7 @@ export function evaluateLayout(
 
   return ordered.map((line) => {
     let amount = zero();
-    let evaluatedAccounts: EvaluatedLine['accounts'] = [];
+    const evaluatedAccounts: EvaluatedLine['accounts'] = [];
 
     if (line.kind === 'accounts') {
       const selected = accounts

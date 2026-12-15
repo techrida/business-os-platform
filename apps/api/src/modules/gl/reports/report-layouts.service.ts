@@ -29,13 +29,7 @@ import {
 } from '../../../platform/db/tx';
 import type { ExampleConfigSource } from '../engine/example-config.registry';
 import { GlJournalsCaller } from '../journals/gl-journals.caller';
-import {
-  mappingProblems,
-  templateLines,
-  validateLayout,
-  type StmtAccount,
-  type StmtLine,
-} from './statements.rules';
+import { mappingProblems, templateLines, validateLayout, type StmtLine } from './statements.rules';
 import { GlReportError } from './statements.service';
 
 const notFound = () =>
@@ -192,7 +186,7 @@ export class ReportLayoutsService {
         })
         .from(glAccounts)
         .where(scoped(scope).where(glAccounts));
-      const coverage = mappingProblems(row.kind, lines, accounts as StmtAccount[]);
+      const coverage = mappingProblems(row.kind, lines, accounts);
       if (coverage.duplicated.length > 0) {
         throw new GlReportError('report_layout_invalid', 'The layout is not valid', {
           codes: formatCodes(coverage.duplicated),
