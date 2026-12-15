@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   GL_CONFIG_CHANGE_WORKFLOW_SPEC,
+  GL_MANUAL_JOURNAL_WORKFLOW_SPEC,
   GL_PERIOD_REOPEN_WORKFLOW_SPEC,
   GL_RULE_SET_WORKFLOW_SPEC,
   FX_RATE_CORRECTION_WORKFLOW_SPEC,
@@ -151,6 +152,29 @@ describe('migration 0622 against the seed', () => {
         key: 'fx_revaluation',
         name: 'Currency revaluation',
         spec: FX_REVALUATION_WORKFLOW_SPEC,
+      },
+    ]);
+    for (const { key, spec } of workflows) {
+      expect(WorkflowSpecSchema.parse(spec)).toStrictEqual(spec);
+      expect(WorkflowSpecSchema.parse(spec).documentType).toBe(key);
+    }
+  });
+});
+
+const SQL_0601 = readFileSync(
+  new URL('../../../packages/db/migrations/0601_gl_manual_journal_workflow.sql', import.meta.url),
+  'utf8',
+);
+
+describe('migration 0601 against the seed', () => {
+  it('seeds the same gl_manual_journal workflow spec, key and name as the seed', () => {
+    const workflows = sqlWorkflows(SQL_0601);
+    expect(workflows).toEqual([
+      {
+        ord: 1,
+        key: 'gl_manual_journal',
+        name: 'Manual journal approval',
+        spec: GL_MANUAL_JOURNAL_WORKFLOW_SPEC,
       },
     ]);
     for (const { key, spec } of workflows) {

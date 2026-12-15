@@ -28,6 +28,7 @@ const project: ProjectDto = {
   status: 'active',
   origin: 'manual',
   type: 'service',
+  businessCategory: null,
   customerPartyId: id(3),
   customerContactId: null,
   salesOrderId: id(4),
