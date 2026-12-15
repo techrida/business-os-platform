@@ -68,6 +68,10 @@ export interface StorageAdapter {
   removeQuarantine(key: string): Promise<void>;
   /** Deletes clean/<key>; fine on a missing file. Only for bytes that were never served (a generated file refused). */
   removeClean(key: string): Promise<void>;
+  /** True when clean/<key> exists. For the nightly invariants check; never throws for a missing file. */
+  hasClean(key: string): Promise<boolean>;
+  /** The file names (version ids) under clean/<tenantId>/, or [] when the folder does not exist. */
+  listCleanNames(tenantId: string): Promise<string[]>;
 }
 
 // "<uuid>/<uuid>" (a version) or "<uuid>/<uuid>/<uuid>" (a staged upload) and nothing else: the key becomes a path, so
@@ -231,6 +235,14 @@ export class DiskStorageAdapter implements StorageAdapter {
 
   async removeClean(key: string): Promise<void> {
     await rm(this.cleanPath(key), { force: true });
+  }
+
+  async hasClean(_key: string): Promise<boolean> {
+    throw new Error('not implemented');
+  }
+
+  async listCleanNames(_tenantId: string): Promise<string[]> {
+    throw new Error('not implemented');
   }
 }
 
