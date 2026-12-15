@@ -45,6 +45,12 @@ describe('SystemProcessor', () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
+  it('the system queue runs two jobs at once', () => {
+    expect(Reflect.getMetadata('bullmq:worker_metadata', SystemProcessor)).toMatchObject({
+      concurrency: 2,
+    });
+  });
+
   it('rejects an unknown job instead of dropping it', async () => {
     const processor = new SystemProcessor(new MetricsService(), { run: vi.fn() } as never);
     await expect(processor.process({ name: 'system.nope' } as never)).rejects.toThrow(
