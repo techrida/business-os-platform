@@ -45,7 +45,7 @@ describe('Finance registry rows (F00)', () => {
       expect(row.group, row.id).toBe('finance');
     }
     // Shipped: vendor payments (F11), payment batches (F14), TDS (F20), chart of accounts (F04), periods (F05),
-    // journals and trial balance (F09), and posting rules (F34).
+    // journals and trial balance (F09), posting rules (F34), and statements and layouts (F26).
     const shipped = new Set([
       'finance.payments.vendor',
       'finance.payments.due',
@@ -55,10 +55,12 @@ describe('Finance registry rows (F00)', () => {
       'finance.ledger.journals',
       'finance.ledger.accounts',
       'finance.ledger.trial-balance',
+      'finance.ledger.statements',
       'finance.ledger.books',
       'finance.close.periods',
       'books-defaults',
       'posting-rules',
+      'report-layouts',
     ]);
     for (const row of [...FINANCE_NAV_TABS, ...FINANCE_SETTINGS])
       expect(row.ready, row.id).toBe(shipped.has(row.id));
