@@ -3885,4 +3885,28 @@ describe('X-C35 badge announce after an approval action', () => {
       );
     });
   });
+
+  it('a submit announces its requester, and a cancel by a user announces that user', async () => {
+    await withBadgeListener(async (payloads) => {
+      const { requestId } = await submit();
+      const requesterKey = badgeKey(scope.tenantId, U.requester);
+      await vi.waitFor(() => expect(payloads).toContain(requesterKey), {
+        timeout: 2_000,
+        interval: 50,
+      });
+
+      payloads.length = 0;
+      await withTx(db, scope, systemActor('test'), (tx) =>
+        service.cancel(tx, requestId, 'Withdrawn by requester', {
+          kind: 'user',
+          id: U.requester,
+          correlationId: 'test-corr',
+        }),
+      );
+      await vi.waitFor(() => expect(payloads).toContain(requesterKey), {
+        timeout: 2_000,
+        interval: 50,
+      });
+    });
+  });
 });
