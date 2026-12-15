@@ -121,7 +121,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/bank/statements',
     order: 20,
     permission: ['bank.statement.import', 'bank.read'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.bank.reconciliations',
