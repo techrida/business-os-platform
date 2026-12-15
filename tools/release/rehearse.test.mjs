@@ -20,3 +20,15 @@ test('both scripts are strict bash and never trace', () => {
     assert.doesNotMatch(script, /(^|\n)\s*set -x(?:\s|$)/, `${name} never traces`);
   }
 });
+
+test('both scripts use only the dev compose files', () => {
+  for (const name of scriptNames) {
+    const script = readScript(name);
+    assert.match(
+      script,
+      /-f infra\/compose\/compose\.yaml -f infra\/compose\/compose\.dev\.yaml/,
+      `${name} uses the dev compose overlay`,
+    );
+    assert.doesNotMatch(script, /compose\.prod\.yaml/, `${name} never uses production compose`);
+  }
+});
