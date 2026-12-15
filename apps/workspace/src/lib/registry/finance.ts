@@ -341,4 +341,6 @@ export const FINANCE_INBOX_TYPES: readonly InboxTypeEntry[] = [
   { documentType: 'fx_rate_correction', label: 'Exchange rate correction', chip: 'Ledger' },
   { documentType: 'fx_revaluation', label: 'Currency revaluation', chip: 'Ledger' },
   { documentType: 'gl_manual_journal', label: 'Manual journal', chip: 'Ledger' },
+  { documentType: 'asset_depreciation_run', label: 'Depreciation run', chip: 'Assets' },
+  { documentType: 'asset_disposal', label: 'Asset disposal', chip: 'Assets' },
 ];
