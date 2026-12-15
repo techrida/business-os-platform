@@ -127,6 +127,7 @@ export class ReportLayoutsService {
   }
 
   save(id: string, body: SaveReportLayoutBody, key: string): Promise<ReportLayoutDetailDto> {
+    throw new Error('not implemented');
     return this.command('report_layout.save', key, id, body, 200, async (tx, scope) => {
       const row = await this.lockLayout(tx, scope, id);
       this.assertVersion(row.rowVersion, body.expectedVersion);
@@ -162,6 +163,7 @@ export class ReportLayoutsService {
   }
 
   activate(id: string, body: VersionBody, key: string): Promise<ReportLayoutDto> {
+    throw new Error('not implemented');
     return this.command('report_layout.activate', key, id, body, 200, async (tx, scope) => {
       const target = await this.findLayout(tx, scope, id);
       if (!target) throw notFound();
@@ -369,6 +371,7 @@ export const reportLayoutsExampleSource: ExampleConfigSource = {
   table: 'report_layouts',
   area: 'statements',
   async countExample(tx: DbTransaction, scope: TxScope): Promise<number> {
+    throw new Error('not implemented');
     const [row] = await tx
       .select({ count: sql<number>`count(*)::int` })
       .from(reportLayouts)
@@ -386,6 +389,7 @@ export const reportLayoutsExampleSource: ExampleConfigSource = {
     ids: readonly string[],
     signoffId: string,
   ): Promise<number> {
+    throw new Error('not implemented');
     if (ids.length === 0) return 0;
     const rows = await tx
       .update(reportLayouts)
