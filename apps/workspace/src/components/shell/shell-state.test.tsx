@@ -96,4 +96,25 @@ describe('ShellFrame state', () => {
         ?.getAttribute('aria-expanded'),
     ).toBe('true');
   });
+
+  it('opens the drawer, makes the page inert, and closes on Escape with focus returned', async () => {
+    await renderShell();
+    const frame = container.querySelector<HTMLElement>('[data-shell-drawer]')!;
+    const menuButton = container.querySelector<HTMLButtonElement>('#shell-menu-button')!;
+    const closeButton = container.querySelector<HTMLButtonElement>('#shell-drawer-close')!;
+    const main = container.querySelector<HTMLElement>('p')?.parentElement;
+
+    await click(menuButton);
+    expect(frame.getAttribute('data-shell-drawer')).toBe('open');
+    expect(document.activeElement).toBe(closeButton);
+    expect(main?.hasAttribute('inert')).toBe(true);
+
+    await act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      return Promise.resolve();
+    });
+    expect(frame.getAttribute('data-shell-drawer')).toBe('closed');
+    expect(main?.hasAttribute('inert')).toBe(false);
+    expect(document.activeElement).toBe(menuButton);
+  });
 });
