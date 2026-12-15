@@ -292,3 +292,48 @@ export async function saveBandsAction(
   revalidatePath(PATH);
   return ok('Approval bands saved.');
 }
+
+export async function saveAdvancesAction(
+  _previous: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const session = await requireSection(SECTION);
+  const daysText = text(formData, 'settlementDays');
+  const fields = {
+    settlementDays: daysText,
+    writeOffEnabled: formData.get('writeOffEnabled') === 'on' ? 'on' : '',
+  };
+  let days: number | null = null;
+  if (daysText !== '') {
+    if (!/^\d+$/.test(daysText) || Number(daysText) < 1 || Number(daysText) > 365)
+      return fail('Enter a whole number of days from 1 to 365.', fields);
+    days = Number(daysText);
+  }
+  const settlementVersionText = text(formData, 'settlementVersion');
+  const writeOffVersionText = text(formData, 'writeOffVersion');
+  const settlementVersion =
+    settlementVersionText === '' ? null : Version.safeParse(settlementVersionText).data;
+  const writeOffVersion =
+    writeOffVersionText === '' ? null : Version.safeParse(writeOffVersionText).data;
+  if (settlementVersion === undefined || writeOffVersion === undefined)
+    return fail('Reload the page and try again.', fields);
+  try {
+    const savedDaysText = text(formData, 'settlementSaved');
+    const savedDays = savedDaysText === '' ? null : Number(savedDaysText);
+    if (savedDays !== days)
+      await putSetting(session, 'expense.advance.settlement_days', days, settlementVersion);
+    const savedWriteOff = text(formData, 'writeOffSaved') === 'true';
+    if (savedWriteOff !== (fields.writeOffEnabled === 'on'))
+      await putSetting(
+        session,
+        'expense.advance.write_off_enabled',
+        fields.writeOffEnabled === 'on',
+        writeOffVersion,
+      );
+  } catch (error) {
+    if (statusOf(error) === 403) return fail('You cannot change these settings.', fields);
+    return refused(error, 'change advance settings', fields);
+  }
+  revalidatePath(PATH);
+  return ok('Advance settings saved.');
+}

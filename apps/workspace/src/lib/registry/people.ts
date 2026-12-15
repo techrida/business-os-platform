@@ -238,4 +238,5 @@ export const PEOPLE_QUICK_ACTIONS: readonly QuickActionEntry[] = [
 ];
 export const PEOPLE_INBOX_TYPES: readonly InboxTypeEntry[] = [
   { documentType: 'expense_claim', label: 'Expense claim', chip: 'Expenses' },
+  { documentType: 'travel_advance', label: 'Travel advance', chip: 'Expenses' },
 ];

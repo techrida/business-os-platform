@@ -7,6 +7,7 @@ import {
   type ExpenseClaimPreviewDto,
   type ListExpenseClaimsQuery,
   type ExpenseClaimLineInput,
+  type LinkClaimAdvanceBody,
   PeopleVersionBodySchema,
   PutExpenseClaimLinesBodySchema,
   UpdateExpenseClaimBodySchema,
@@ -18,6 +19,7 @@ import {
   expenseClaims,
   expenseClaimLines,
   expenseClaimReceipts,
+  travelAdvances,
   scoped,
 } from '@bos/db';
 import { Dec } from '@bos/money-rules';
@@ -69,6 +71,7 @@ import { EXPENSES_CLOCK } from './expenses.tokens';
 import { ExpensePolicyService, type PolicyLine, type PolicyResult } from './expense-policy';
 import { ExpensesCaller } from './expenses.caller';
 import { ExpenseHandoffsService } from './handoffs/expense-handoffs.service';
+import { advanceNotDisbursed } from './advances/travel-advances.rules';
 import {
   badRequest,
   claimEmpty,
@@ -280,6 +283,13 @@ export class ExpenseClaimsService {
 
   async toDto(tx: DbTransaction, scope: TxScope, row: ClaimRow): Promise<ExpenseClaimDto> {
     const employee = await this.employees.getEmployeeRef(tx, scope, row.employeeId);
+    const [advance] =
+      row.advanceId === null
+        ? []
+        : await tx
+            .select({ number: travelAdvances.number })
+            .from(travelAdvances)
+            .where(scoped(scope).where(travelAdvances, eq(travelAdvances.id, row.advanceId)));
     const handoffStatus =
       (await this.handoffs.statusForClaims(tx, scope, [row.id])).get(row.id) ?? null;
     const { tenantId: _tenant, organizationId: _org, ...data } = row;
@@ -292,7 +302,7 @@ export class ExpenseClaimsService {
         userId: employee.userId,
       },
       lines: await this.lines(tx, scope, row.id),
-      advanceNumber: null,
+      advanceNumber: advance?.number ?? null,
       handoffStatus,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
@@ -376,6 +386,39 @@ export class ExpenseClaimsService {
           scope,
           await updateVersioned(tx, expenseClaims, id, body.expectedVersion, changes),
         );
+      });
+    } catch (error) {
+      throw expensesDbError(error) ?? error;
+    }
+  }
+
+  async linkAdvance(id: string, body: LinkClaimAdvanceBody): Promise<ExpenseClaimDto> {
+    const { scope, actor, principal } = this.caller.current();
+    try {
+      return await withTx(this.db, scope, actor, async (tx) => {
+        const head = await this.writable(tx, scope, principal, id);
+        editable(head);
+        if (body.advanceId !== null) {
+          const [advance] = await tx
+            .select({ id: travelAdvances.id, status: travelAdvances.status })
+            .from(travelAdvances)
+            .where(
+              scoped(scope).where(
+                travelAdvances,
+                and(
+                  eq(travelAdvances.id, body.advanceId),
+                  eq(travelAdvances.employeeId, head.row.employeeId),
+                ),
+              ),
+            );
+          if (advance === undefined) throw notFound('Travel advance');
+          if (advance.status !== 'disbursed') throw advanceNotDisbursed();
+        }
+        const next = await updateVersioned(tx, expenseClaims, id, body.expectedVersion, {
+          advanceId: body.advanceId,
+          updatedAt: new Date(),
+        });
+        return this.toDto(tx, scope, next);
       });
     } catch (error) {
       throw expensesDbError(error) ?? error;

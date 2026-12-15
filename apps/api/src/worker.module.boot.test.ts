@@ -36,6 +36,9 @@ import { EmployeeFileRetentionHandler } from './modules/employees/employees.rete
 import { EmployeesWorkerModule } from './modules/employees/employees.worker.module';
 import { ExpenseApprovalService } from './modules/expenses/approval/expense-approval.service';
 import { ExpensePayoutPort } from './modules/expenses/handoffs/expense-payout.port';
+import { AdvancesDailySteps } from './modules/expenses/advances/advances.daily';
+import { AdvancesService } from './modules/expenses/advances/travel-advances.service';
+import { ExpensesCoreModule } from './modules/expenses/expenses.core.module';
 import {
   PeopleDailyProcessor,
   PeopleDailyScheduler,
@@ -472,6 +475,15 @@ describe('WorkerModule boot (DI graph)', () => {
   it('loads the expense payout port without the API approval service', () => {
     expect(moduleRef.get(ExpensePayoutPort, { strict: false })).toBeInstanceOf(ExpensePayoutPort);
     expect(() => moduleRef.get(ExpenseApprovalService, { strict: false })).toThrow();
+  });
+
+  it('resolves the travel advance daily steps in the worker without the API service', () => {
+    expect(moduleRef.get(ExpensesCoreModule, { strict: false })).toBeInstanceOf(ExpensesCoreModule);
+    const advances = moduleRef.get(AdvancesDailySteps, { strict: false });
+    expect(advances).toBeInstanceOf(AdvancesDailySteps);
+    expect(advances.settlementDue()).toMatchObject({ key: 'advances.settlement_due', order: 70 });
+    expect(advances.overdue()).toMatchObject({ key: 'advances.overdue', order: 80 });
+    expect(() => moduleRef.get(AdvancesService, { strict: false })).toThrow();
   });
 
   it('W15 the worker loads LeaveCoreModule and its retention handler, not LeaveModule', () => {
