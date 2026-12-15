@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 
-const workflow = fs.readFileSync(new URL('../../.github/workflows/release.yml', import.meta.url), 'utf8');
+const workflow = fs.readFileSync(
+  new URL('../../.github/workflows/release.yml', import.meta.url),
+  'utf8',
+);
 
 test('the release tag pattern accepts v0.5.<n> and v0.7.<n> and nothing else', () => {
   const match = workflow.match(/^\s+release_re='([^']+)'$/m);
@@ -17,19 +20,14 @@ test('the release tag pattern accepts v0.5.<n> and v0.7.<n> and nothing else', (
 
 test('the dry run names its tag in the summary and its input text lists both lines', () => {
   assert.ok(
-    workflow.includes(
-      'Only a valid v0.5.<n> or v0.7.<n> is used; anything else becomes v0.0.0.',
-    ),
+    workflow.includes('Only a valid v0.5.<n> or v0.7.<n> is used; anything else becomes v0.0.0.'),
   );
   assert.ok(
     workflow.includes(
       'printf \'### Release %s\\n\\nDry run: %s. Previous release: %s.\\n\' "$tag" "$dry_run" "$prev_tag" >> "$GITHUB_STEP_SUMMARY"',
     ),
   );
-  assert.doesNotMatch(
-    workflow,
-    /dry run: the version input is not v0\.5\.<n>; using v0\.0\.0/,
-  );
+  assert.doesNotMatch(workflow, /dry run: the version input is not v0\.5\.<n>; using v0\.0\.0/);
 });
 
 test('a tag run attests every file of SHA256SUMS; no other job can sign', () => {
@@ -63,10 +61,10 @@ test('a tag run refuses notes whose security checklist is not filled; a dry run 
   assert.ok(buildAt >= 0 && refuseAt > buildAt, 'the notes check follows bundle generation');
   assert.ok(
     bundle.includes(
-      "grep -Eq '^- Security checklist \\(OWASP ASVS Level 2\\): not filled' \"$notes\"; then",
+      'grep -Eq \'^- Security checklist \\(OWASP ASVS Level 2\\): not filled\' "$notes"; then',
     ),
   );
   assert.ok(bundle.includes('exit 1'));
   assert.ok(bundle.includes('::warning::'));
-  assert.ok(bundle.includes("DRY_RUN: ${{ needs.verify.outputs.dry_run }}"));
+  assert.ok(bundle.includes('DRY_RUN: ${{ needs.verify.outputs.dry_run }}'));
 });
