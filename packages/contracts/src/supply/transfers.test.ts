@@ -25,7 +25,9 @@ describe('stock transfer contracts', () => {
 
     for (const from of STOCK_TRANSFER_STATUSES) {
       for (const to of STOCK_TRANSFER_STATUSES) {
-        expect(canTransitionStockTransfer(from, to), `${from} -> ${to}`).toBe(expected[from].includes(to));
+        expect(canTransitionStockTransfer(from, to), `${from} -> ${to}`).toBe(
+          expected[from].includes(to),
+        );
       }
     }
 
@@ -35,17 +37,27 @@ describe('stock transfer contracts', () => {
   });
 
   it('parses transfer bodies', () => {
-    expect(CreateStockTransferBodySchema.safeParse({ fromWarehouseId: id, toWarehouseId: id, lines: [] }).success).toBe(
-      false,
-    );
+    expect(
+      CreateStockTransferBodySchema.safeParse({ fromWarehouseId: id, toWarehouseId: id, lines: [] })
+        .success,
+    ).toBe(false);
     expect(StockTransferLineBodySchema.safeParse({ ...line, quantity: '0' }).success).toBe(false);
-    expect(CreateStockTransferBodySchema.safeParse({ fromWarehouseId: id, toWarehouseId: id, lines: [line], extra: 1 }).success).toBe(
-      false,
-    );
+    expect(
+      CreateStockTransferBodySchema.safeParse({
+        fromWarehouseId: id,
+        toWarehouseId: id,
+        lines: [line],
+        extra: 1,
+      }).success,
+    ).toBe(false);
     expect(StockTransferLineBodySchema.safeParse(line).success).toBe(true);
-    expect(ReceiveStockTransferBodySchema.safeParse({ receivedOn: '2026-01-01', expectedVersion: 1, lines: [] }).success).toBe(
-      false,
-    );
+    expect(
+      ReceiveStockTransferBodySchema.safeParse({
+        receivedOn: '2026-01-01',
+        expectedVersion: 1,
+        lines: [],
+      }).success,
+    ).toBe(false);
     expect(
       StockTransferViewSchema.safeParse({
         id,
