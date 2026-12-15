@@ -42,6 +42,11 @@ import {
 } from './settings-access';
 import { SettingsService } from './settings.service';
 import { settingScope } from './tenant-wide-settings';
+import {
+  assertContractSigningReady,
+  assertSignatoriesValid,
+  parseSignatories,
+} from './contract-signing-switch';
 
 const FxCurrency = z.enum(['INR', 'USD']);
 // `expectedVersion` is the optional stale-edit guard: the version the editor loaded (GET `version`), or null when
@@ -194,6 +199,9 @@ export class SettingsController {
     // `stale_setting` when `expectedVersion` is given and is no longer the saved version.
     return withTx(this.db, scope, actor, async (tx) => {
       if (key === 'crm.default_lead_owner') await this.checkLeadOwner(tx, scope, value);
+      if (key === 'outbound.contract_signing' && value === true)
+        await assertContractSigningReady(tx, scope);
+      if (key === 'contracts.signatories') await this.checkSignatories(tx, scope, value);
       const next =
         key === 'entity.profile'
           ? withStoredLogo(value, (await this.settings.getLocked(tx, 'entity.profile')).value)
@@ -213,6 +221,12 @@ export class SettingsController {
     const parsed = SETTINGS['crm.default_lead_owner'].safeParse(value);
     if (!parsed.success || parsed.data === null) return;
     await assertDefaultLeadOwner(tx, scope, this.roleCache, parsed.data);
+  }
+
+  private async checkSignatories(tx: DbTransaction, scope: TxScope, value: unknown): Promise<void> {
+    const parsed = parseSignatories(value);
+    if (parsed === undefined) return;
+    await assertSignatoriesValid(tx, scope, parsed, this.roleCache);
   }
 
   @Get('number-series')

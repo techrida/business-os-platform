@@ -12,7 +12,7 @@ import { join as joinPath, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { ErrorBodySchema } from '@bos/contracts';
-import { createStaffUser } from '@bos/db';
+import { createParty, createPortalUser, createStaffUser } from '@bos/db';
 import { TEST_OWNER_PASSWORD } from '@bos/db/testing';
 import { Module, RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
@@ -68,6 +68,8 @@ let routes: RouteInfo[];
 let builders: { file: string; builder: CrossTenantBuilder }[];
 let bearerA: string;
 let bearerB: string;
+let portalBearerA: string;
+let portalBearerB: string;
 /** The ZITADEL user id behind each bearer, so every request can carry a fresh ID token of the same user (step-up). */
 const subOf = new Map<string, string>();
 
@@ -160,13 +162,19 @@ async function sendAs(
       ? http.get(path).query(query ?? {})
       : route.method === 'POST'
         ? http.post(path).send(body as object)
-        : route.method === 'PUT'
-          ? http.put(path).send(body as object)
-          : route.method === 'PATCH'
-            ? http.patch(path).send(body as object)
-            : route.method === 'DELETE'
-              ? http.delete(path).query(body as object)
-              : undefined;
+        : route.method === 'PUT' &&
+            route.template.endsWith('/signature-image/:docId/versions/:verId/content')
+          ? http
+              .put(path)
+              .set('content-type', 'image/png')
+              .send(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+          : route.method === 'PUT'
+            ? http.put(path).send(body as object)
+            : route.method === 'PATCH'
+              ? http.patch(path).send(body as object)
+              : route.method === 'DELETE'
+                ? http.delete(path).query(body as object)
+                : undefined;
   if (req === undefined)
     throw new Error(`cross-tenant suite cannot send ${route.method} yet; extend sendAs()`);
   return await req
@@ -224,15 +232,33 @@ beforeAll(async () => {
   }
   const userA = (await createStaffUser(ownerPool, { ...a, roleKeys: ['founder'] })).userId;
   const userB = (await createStaffUser(ownerPool, { ...b, roleKeys: ['founder'] })).userId;
+  const partyA = await createParty(ownerPool, {
+    tenantId: a.tenantId,
+    kind: 'customer',
+    organizationId: a.organizationId,
+  });
+  const partyB = await createParty(ownerPool, {
+    tenantId: b.tenantId,
+    kind: 'customer',
+    organizationId: b.organizationId,
+  });
+  const portalUserA = await createPortalUser(ownerPool, {
+    tenantId: a.tenantId,
+    idpOrgId: partyA.idpOrgId,
+  });
+  const portalUserB = await createPortalUser(ownerPool, {
+    tenantId: b.tenantId,
+    idpOrgId: partyB.idpOrgId,
+  });
 
   // The fixtures mint random ZITADEL ids; a token must carry the stored ones.
   const { rows: userRows } = await ownerPool.query<{ id: string; zitadel_user_id: string }>(
     'SELECT id, zitadel_user_id FROM app.users WHERE id = ANY($1::uuid[])',
-    [[userA, userB]],
+    [[userA, userB, portalUserA.userId, portalUserB.userId]],
   );
   const { rows: orgRows } = await ownerPool.query<{ id: string; zitadel_org_id: string }>(
     'SELECT id, zitadel_org_id FROM app.idp_orgs WHERE id = ANY($1::uuid[])',
-    [[a.idpOrgId, b.idpOrgId]],
+    [[a.idpOrgId, b.idpOrgId, partyA.idpOrgId, partyB.idpOrgId]],
   );
   const zitadelUserOf = (id: string): string => {
     const found = userRows.find((r) => r.id === id)?.zitadel_user_id;
@@ -245,7 +271,15 @@ beforeAll(async () => {
     return found;
   };
 
-  ctx = { ownerPool, tenantA: a, tenantB: b, userA, userB };
+  ctx = {
+    ownerPool,
+    tenantA: a,
+    tenantB: b,
+    userA,
+    userB,
+    portalA: { ...portalUserA, ...partyA },
+    portalB: { ...portalUserB, ...partyB },
+  };
 
   // DiscoveryService lives in DiscoveryModule, which AppModule does not import: wrap it.
   t = await startApp({
@@ -269,8 +303,23 @@ beforeAll(async () => {
       { userId: zitadelUserOf(userB), roles: ['founder'] },
     ));
 
+  portalBearerA =
+    'Bearer ' +
+    (await t.token(
+      { zitadelOrgId: zitadelOrgOf(partyA.idpOrgId) },
+      { userId: zitadelUserOf(portalUserA.userId), roles: ['customer_admin'] },
+    ));
+  portalBearerB =
+    'Bearer ' +
+    (await t.token(
+      { zitadelOrgId: zitadelOrgOf(partyB.idpOrgId) },
+      { userId: zitadelUserOf(portalUserB.userId), roles: ['customer_admin'] },
+    ));
+
   subOf.set(bearerA, zitadelUserOf(userA));
   subOf.set(bearerB, zitadelUserOf(userB));
+  subOf.set(portalBearerA, zitadelUserOf(portalUserA.userId));
+  subOf.set(portalBearerB, zitadelUserOf(portalUserB.userId));
 
   routes = listRoutes();
   builders = await loadBuilders();
@@ -398,7 +447,16 @@ describe('cross-tenant suite', () => {
       for (const route of routesOf(builder)) {
         const path = fillTemplate(route.template, params);
         const body = bodyOf(builder, route, params);
-        const res = await sendAs(route, path, bearerB, body, builder.queries?.[routeKey(route)]);
+        const authorization = route.template.startsWith('/v1/portal/contracts/')
+          ? portalBearerB
+          : bearerB;
+        const res = await sendAs(
+          route,
+          path,
+          authorization,
+          body,
+          builder.queries?.[routeKey(route)],
+        );
         sent += 1;
         const refused = res.status === 403 || res.status === 404;
         if (!refused || !ErrorBodySchema.safeParse(res.body).success) {
@@ -432,7 +490,16 @@ describe('cross-tenant suite', () => {
       const params = paramsOf.get(builder) ?? (await builder.build(ctx));
       const path = fillTemplate(control.template, params);
       const body = bodyOf(builder, control, params);
-      const res = await sendAs(control, path, bearerA, body, builder.queries?.[routeKey(control)]);
+      const authorization = control.template.startsWith('/v1/portal/contracts/')
+        ? portalBearerA
+        : bearerA;
+      const res = await sendAs(
+        control,
+        path,
+        authorization,
+        body,
+        builder.queries?.[routeKey(control)],
+      );
       if (res.status < 200 || res.status > 299) {
         failures.push({
           route: routeKey(control),

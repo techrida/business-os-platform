@@ -16,11 +16,15 @@ export type PaymentPromiseStatus = z.infer<typeof PaymentPromiseStatusSchema>;
 
 /**
  * `POST /v1/receivables/invoices/:id/promises` (Idempotency-Key header). The day is today or later, Kathmandu. An open
- * promise on the invoice becomes `replaced` in the same transaction.
+ * promise on the invoice becomes `replaced` in the same transaction. To replace it the body names it in
+ * `replacesPromiseId` and gives `replaceReason`; a body that names another promise, or none while one is open, is
+ * 409 `promise_open` (the form is out of date).
  */
 export const RecordPaymentPromiseBodySchema = z.strictObject({
   promisedDate: isoDate,
   note: z.string().trim().min(1).max(1000).optional(),
+  replacesPromiseId: z.guid().optional(),
+  replaceReason: z.string().trim().min(1).max(500).optional(),
 });
 export type RecordPaymentPromiseBody = z.infer<typeof RecordPaymentPromiseBodySchema>;
 

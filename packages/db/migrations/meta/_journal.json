@@ -1242,6 +1242,20 @@
       "breakpoints": true
     },
     {
+      "idx": 450,
+      "version": "7",
+      "when": 1783000001450,
+      "tag": "0450_travel_advances",
+      "breakpoints": true
+    },
+    {
+      "idx": 451,
+      "version": "7",
+      "when": 1783000001451,
+      "tag": "0451_travel_advance_workflow",
+      "breakpoints": true
+    },
+    {
       "idx": 520,
       "version": "7",
       "when": 1783000001520,
@@ -1337,6 +1351,13 @@
       "version": "7",
       "when": 1783000001555,
       "tag": "0555_payout_advance_lines",
+      "breakpoints": true
+    },
+    {
+      "idx": 560,
+      "version": "7",
+      "when": 1783000001560,
+      "tag": "0560_payout_batches",
       "breakpoints": true
     },
     {
@@ -1522,6 +1543,13 @@
       "breakpoints": true
     },
     {
+      "idx": 790,
+      "version": "7",
+      "when": 1783000001790,
+      "tag": "0790_render_failure_delivery_order",
+      "breakpoints": true
+    },
+    {
       "idx": 850,
       "version": "7",
       "when": 1783000001850,
@@ -1627,6 +1655,13 @@
       "breakpoints": true
     },
     {
+      "idx": 900,
+      "version": "7",
+      "when": 1783000001900,
+      "tag": "0900_milestone_created_clock",
+      "breakpoints": true
+    },
+    {
       "idx": 905,
       "version": "7",
       "when": 1783000001905,
@@ -1704,10 +1739,24 @@
       "breakpoints": true
     },
     {
+      "idx": 955,
+      "version": "7",
+      "when": 1783000001955,
+      "tag": "0955_user_sign_ins",
+      "breakpoints": true
+    },
+    {
       "idx": 960,
       "version": "7",
       "when": 1783000001960,
       "tag": "0960_contract_version_route",
+      "breakpoints": true
+    },
+    {
+      "idx": 965,
+      "version": "7",
+      "when": 1783000001965,
+      "tag": "0965_contract_signing",
       "breakpoints": true
     },
     {

@@ -12,6 +12,7 @@ import {
   type Session,
   type SessionStore,
   type SessionStoreConfig,
+  sessionRef,
   standardLimits,
 } from './session-store';
 
@@ -131,5 +132,33 @@ describe('createSessionStore', () => {
     expect(keys[0]?.startsWith('ws:sess:')).toBe(true);
     expect(session).not.toBeNull();
     expect(session).not.toHaveProperty('partyId');
+  });
+});
+
+describe('sessionTimes', () => {
+  it('gives start and last-seen times by ref and skips unknown refs', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const createdAt = Math.floor(Date.now() / 1000);
+    vi.setSystemTime(createdAt * 1000);
+    try {
+      const workspace = store({
+        app: 'workspace',
+        sessionCookie: '__Host-bos_session',
+        orgKinds: ['staff', 'customer', 'vendor'],
+        partyRequired: false,
+        limits: limitsFor,
+      });
+      const id = await workspace.createSession({ ...BASE, orgKind: 'staff' });
+      await workspace.setSessionCookie(id);
+      vi.setSystemTime((createdAt + 120) * 1000);
+      await workspace.getSession();
+
+      const ref = sessionRef(id);
+      await expect(workspace.sessionTimes([ref, 'f'.repeat(64), 'bad'])).resolves.toEqual(
+        new Map([[ref, { createdAt, lastSeenAt: createdAt + 120 }]]),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

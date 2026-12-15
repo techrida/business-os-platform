@@ -24,6 +24,7 @@
     "@bos/dev-accounts": "workspace:*",
     "@bos/locale": "workspace:*",
     "@bos/pdf-viewer": "workspace:*",
+    "@bos/signature-pad": "workspace:*",
     "@bos/pm-core": "workspace:*",
     "@fontsource-variable/outfit": "catalog:",
     "@internationalized/date": "catalog:",

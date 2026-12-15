@@ -9,6 +9,10 @@ export interface CrossTenantContext {
   tenantB: TenantWithEntity;
   /** `app.users.id` of a staff user of tenant A who holds the founder role. */
   userA: string;
+  /** Customer portal user for records built under tenant A. */
+  portalA: { userId: string; partyId: string; idpOrgId: string };
+  /** Customer portal user used to probe tenant A records from tenant B. */
+  portalB: { userId: string; partyId: string; idpOrgId: string };
   /** `app.users.id` of a staff user of tenant B who holds the founder role. */
   userB?: string;
 }
