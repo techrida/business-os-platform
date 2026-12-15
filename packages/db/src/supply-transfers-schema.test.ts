@@ -1,21 +1,30 @@
 import { readFileSync } from 'node:fs';
 
 import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
-import { describe, expect, it } from 'vitest';
+import { Pool } from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { checkAudit } from './check-audit.js';
+import { checkRls, describeRlsViolations } from './check-rls.js';
+import { checkTenancy, describeViolations } from './check-tenancy.js';
 import {
   stockTransferLines,
   stockTransferSerials,
   stockTransfers,
 } from './schema/supply-transfers.js';
+import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
-const SQL_TEXT = readFileSync(new URL('../migrations/0770_stock_transfers.sql', import.meta.url), 'utf8');
+const SQL_TEXT = readFileSync(
+  new URL('../migrations/0770_stock_transfers.sql', import.meta.url),
+  'utf8',
+);
 
 const DRIZZLE: Record<string, PgTable> = {
   stock_transfers: stockTransfers,
   stock_transfer_lines: stockTransferLines,
   stock_transfer_serials: stockTransferSerials,
 };
+const TABLES = Object.keys(DRIZZLE).map((table) => `app.${table}`);
 
 interface Shape {
   columns: string[];
@@ -24,7 +33,9 @@ interface Shape {
 }
 
 const indexColumns = (list: string[]) =>
-  list.map((column) => (column.includes('(') ? '(sql)' : column.replaceAll('"', '').trim())).join(',');
+  list
+    .map((column) => (column.includes('(') ? '(sql)' : column.replaceAll('"', '').trim()))
+    .join(',');
 
 function parseSql(text: string): Map<string, Shape> {
   const tables = new Map<string, Shape>();
@@ -74,6 +85,19 @@ const sorted = (shape: Shape): Shape => ({
   indexes: [...shape.indexes].sort(),
 });
 
+let testDb: TestDatabase;
+let owner: Pool;
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
+});
+
+afterAll(async () => {
+  await owner?.end();
+  await testDb?.drop();
+});
+
 describe('the Drizzle tables describe the SQL', () => {
   it('the Drizzle tables describe the SQL', () => {
     const parsed = parseSql(SQL_TEXT);
@@ -83,5 +107,15 @@ describe('the Drizzle tables describe the SQL', () => {
       const sqlShape = parsed.get(name) ?? { columns: [], constraints: [], indexes: [] };
       expect(sorted(drizzleShape(table)), name).toEqual(sorted(sqlShape));
     }
+  });
+});
+
+describe('tenancy, audit and row-level security checks find nothing', () => {
+  it('tenancy, audit and row-level security checks find nothing', async () => {
+    const tenancy = await checkTenancy(owner);
+    expect(tenancy, describeViolations(tenancy)).toEqual([]);
+    await expect(checkAudit(owner)).resolves.toEqual([]);
+    const rls = (await checkRls(owner)).filter((violation) => TABLES.includes(violation.table));
+    expect(rls, describeRlsViolations(rls)).toEqual([]);
   });
 });
