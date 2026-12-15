@@ -18,7 +18,14 @@ beforeAll(async () => {
   testDb = await createTestDatabase();
   ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   const { a, b } = await createTwoTenants(ownerPool);
-  ctx = { ownerPool, tenantA: a, tenantB: b, userA: '' };
+  ctx = {
+    ownerPool,
+    tenantA: a,
+    tenantB: b,
+    userA: '',
+    portalA: { userId: '', partyId: '', idpOrgId: '' },
+    portalB: { userId: '', partyId: '', idpOrgId: '' },
+  };
 });
 
 afterAll(async () => {

@@ -1,6 +1,7 @@
-// Round-7 U3-01: "With a fake Gotenberg that counts requests in flight, three document types queued together never
-// exceed the configured concurrency." Real: the processor, the registry, the gate and gatedPdfRenderer. Faked:
-// Gotenberg (counts calls in flight) and the three handlers (each renders once through the shared gate).
+// Round-7 U3-01: "With a fake Gotenberg that counts requests in flight, all registered document types queued
+// together never exceed the configured concurrency." Real: the processor, the registry, the gate and
+// gatedPdfRenderer. Faked: Gotenberg (counts calls in flight) and the registered handlers (each renders once
+// through the shared gate).
 import type { Job } from 'bullmq';
 import { describe, expect, it } from 'vitest';
 
@@ -17,7 +18,7 @@ const id = '00000000-0000-4000-8000-0000000000c1';
 
 describe('the shared render gate across document types', () => {
   it.each([1, 2])(
-    'three document types queued together never exceed the configured concurrency (%i)',
+    'all registered document types queued together never exceed the configured concurrency (%i)',
     async (limit) => {
       let inFlight = 0;
       let peak = 0;
@@ -48,7 +49,7 @@ describe('the shared render gate across document types', () => {
         ),
       );
       expect(peak).toBe(limit);
-      expect(calls).toBe(3);
+      expect(calls).toBe(DOCUMENT_RENDER_KINDS.length);
     },
   );
 });

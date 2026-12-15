@@ -12,6 +12,7 @@ export async function contractFileResponse(
   id: string,
   vid: string,
   mode: 'download' | 'preview',
+  kind: 'document' | 'signed-copy' = 'document',
 ): Promise<Response> {
   return signedFileResponse({
     mode,
@@ -19,7 +20,12 @@ export async function contractFileResponse(
     issueLink: (session) =>
       fetchSignedLink(
         session,
-        `/v1/contracts/${encodeURIComponent(id)}/versions/${encodeURIComponent(vid)}/pdf`,
+        '/v1/contracts/' +
+          encodeURIComponent(id) +
+          '/versions/' +
+          encodeURIComponent(vid) +
+          '/' +
+          (kind === 'signed-copy' ? 'signed-copy' : 'pdf'),
       ),
   });
 }

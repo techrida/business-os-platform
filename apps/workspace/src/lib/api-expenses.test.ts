@@ -1,10 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  cancelTravelAdvance,
+  createTravelAdvance,
+  getAdvanceOutstanding,
+  getTravelAdvance,
+  linkClaimAdvance,
   listExpenseClaims,
+  listTravelAdvances,
   previewExpenseClaim,
   putExpenseClaimLines,
+  requestAdvanceRefund,
+  sendAdvanceToRecovery,
   submitExpenseClaim,
+  submitTravelAdvance,
+  updateTravelAdvance,
+  writeOffAdvance,
 } from './api-expenses';
 import { __resetEnvForTests } from './env';
 import type { Session } from './session';
@@ -71,6 +82,42 @@ const claim = {
   lines: [],
   advanceNumber: null,
   handoffStatus: null,
+};
+const advance = {
+  id: '00000000-0000-4000-8000-0000000000d1',
+  number: 'ADV-0001',
+  employeeId: EMPLOYEE,
+  purpose: 'Client visit',
+  destination: 'Pokhara',
+  tripStart: '2026-12-14',
+  tripEnd: '2026-12-16',
+  currency: 'NPR' as const,
+  amount: '5000.00',
+  fxRate: '1.000000',
+  fxRateDate: '2026-12-07',
+  fxRateSource: 'NPR',
+  amountNpr: '5000.00',
+  costCenterId: COST_CENTER,
+  projectId: null,
+  settlementDueDate: '2027-01-15',
+  overPolicy: false,
+  status: 'draft' as const,
+  approvalRequestId: null,
+  filedBy: USER,
+  submittedAt: null,
+  approvedAt: null,
+  disbursedAt: null,
+  settledAt: null,
+  version: 3,
+  createdAt: AT,
+  updatedAt: AT,
+  employee,
+  outstandingNpr: '0.00',
+  overdue: false,
+  entries: [],
+  claims: [],
+  openHandoffKinds: [],
+  writeOffEnabled: false,
 };
 const line = {
   expenseDate: '2026-12-07',
@@ -168,5 +215,80 @@ describe('expenses client', () => {
     sent = lastCall();
     expect(sent.method).toBe('POST');
     expect(sent.url.pathname).toBe('/v1/expenses/claims/c1/preview');
+  });
+
+  it('calls the travel advance endpoints with parsed results and idempotency keys', async () => {
+    const input = {
+      purpose: 'Client visit',
+      destination: 'Pokhara',
+      tripStart: '2026-12-14',
+      tripEnd: '2026-12-16',
+      currency: 'NPR' as const,
+      amount: '5000.00',
+      costCenterId: COST_CENTER,
+    };
+    fetchMock.mockResolvedValueOnce(json(advance));
+    await createTravelAdvance(session, input);
+    const created = lastCall();
+    expect(created.method).toBe('POST');
+    expect(created.url.pathname).toBe('/v1/expenses/advances');
+    expect(created.body).toEqual(input);
+
+    fetchMock.mockResolvedValueOnce(json(advance));
+    await updateTravelAdvance(session, 'a1', { expectedVersion: 3, advance: input });
+    const updated = lastCall();
+    expect(updated.method).toBe('PATCH');
+    expect(updated.url.pathname).toBe('/v1/expenses/advances/a1');
+
+    fetchMock.mockResolvedValueOnce(json(advance));
+    await submitTravelAdvance(session, 'a1', { expectedVersion: 3 }, 'submit-key');
+    const submitted = lastCall();
+    expect(submitted.method).toBe('POST');
+    expect(submitted.url.pathname).toBe('/v1/expenses/advances/a1/submit');
+    expect(submitted.headers.get('idempotency-key')).toBe('submit-key');
+
+    fetchMock.mockResolvedValueOnce(json(advance));
+    await cancelTravelAdvance(session, 'a1', { expectedVersion: 3 });
+    expect(lastCall().url.pathname).toBe('/v1/expenses/advances/a1/cancel');
+    fetchMock.mockResolvedValueOnce(json(advance));
+    await requestAdvanceRefund(session, 'a1', { expectedVersion: 3 });
+    expect(lastCall().url.pathname).toBe('/v1/expenses/advances/a1/refund-request');
+    fetchMock.mockResolvedValueOnce(json(advance));
+    await sendAdvanceToRecovery(session, 'a1', { expectedVersion: 3, reason: 'Overdue' });
+    expect(lastCall().url.pathname).toBe('/v1/expenses/advances/a1/send-to-recovery');
+    fetchMock.mockResolvedValueOnce(json(advance));
+    await writeOffAdvance(
+      session,
+      'a1',
+      { expectedVersion: 3, amountNpr: '100.00', reason: 'Lost receipt' },
+      'write-off-key',
+    );
+    expect(lastCall().url.pathname).toBe('/v1/expenses/advances/a1/write-off');
+    expect(lastCall().headers.get('idempotency-key')).toBe('write-off-key');
+
+    fetchMock.mockResolvedValueOnce(json(claim));
+    await linkClaimAdvance(session, CLAIM, { expectedVersion: 3, advanceId: advance.id });
+    expect(lastCall().url.pathname).toBe(`/v1/expenses/claims/${CLAIM}/link-advance`);
+
+    fetchMock.mockResolvedValueOnce(json([advance], 200, { 'x-total-count': '1' }));
+    expect(
+      await listTravelAdvances(session, {
+        view: 'all',
+        status: ['draft', 'disbursed'],
+        overdue: 'true',
+        limit: 10,
+      }),
+    ).toEqual({ items: [advance], total: 1 });
+    expect(`${lastCall().url.pathname}${lastCall().url.search}`).toBe(
+      '/v1/expenses/advances?view=all&status=draft&status=disbursed&overdue=true&limit=10',
+    );
+
+    const outstanding = { asOf: '2026-12-07', totalNpr: '0.00', buckets: [], rows: [] };
+    fetchMock.mockResolvedValueOnce(json(outstanding));
+    expect(await getAdvanceOutstanding(session)).toEqual(outstanding);
+    expect(lastCall().url.pathname).toBe('/v1/expenses/advances/outstanding');
+    fetchMock.mockResolvedValueOnce(json(advance));
+    expect(await getTravelAdvance(session, 'a1')).toEqual(advance);
+    expect(lastCall().url.pathname).toBe('/v1/expenses/advances/a1');
   });
 });

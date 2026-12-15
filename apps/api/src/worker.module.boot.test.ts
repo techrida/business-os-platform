@@ -36,6 +36,9 @@ import { EmployeeFileRetentionHandler } from './modules/employees/employees.rete
 import { EmployeesWorkerModule } from './modules/employees/employees.worker.module';
 import { ExpenseApprovalService } from './modules/expenses/approval/expense-approval.service';
 import { ExpensePayoutPort } from './modules/expenses/handoffs/expense-payout.port';
+import { AdvancesDailySteps } from './modules/expenses/advances/advances.daily';
+import { AdvancesService } from './modules/expenses/advances/travel-advances.service';
+import { ExpensesCoreModule } from './modules/expenses/expenses.core.module';
 import {
   PeopleDailyProcessor,
   PeopleDailyScheduler,
@@ -103,6 +106,11 @@ import { FollowUpDueWorkerModule } from './modules/activities/due-notice.worker.
 import { ContractSigningWorkerModule } from './modules/contracts/esign/contract-signing.worker.module';
 import { ContractRenderWorkerModule } from './modules/contracts/render/contract-render.worker.module';
 import { SignInLogPruneWorkerModule } from './modules/me/sign-in-log-prune.worker.module';
+import {
+  SignInLogPruneProcessor,
+  SignInLogPruneScheduler,
+  SignInLogPruneSweeper,
+} from './modules/me/sign-in-log-prune.sweeper';
 import { RemindersWorkerModule } from './modules/receivables/reminders/reminders.worker.module';
 import { BillingDatesWorkerModule } from './modules/sales-orders/billing-dates.worker.module';
 import { OutboxDrainer } from './platform/notify/outbox.drainer';
@@ -388,12 +396,11 @@ describe('WorkerModule boot (DI graph)', () => {
     );
   });
 
-  it('resolves the six empty Commercial worker modules', () => {
+  it('resolves the five empty Commercial worker modules', () => {
     for (const workerModule of [
       BillingDatesWorkerModule,
       RemindersWorkerModule,
       ContractSigningWorkerModule,
-      SignInLogPruneWorkerModule,
       FollowUpDueWorkerModule,
       ContractRenderWorkerModule,
     ]) {
@@ -401,6 +408,21 @@ describe('WorkerModule boot (DI graph)', () => {
         workerModule,
       );
     }
+  });
+
+  it('resolves the sign-in log prune sweeper, processor and scheduler', () => {
+    expect(moduleRef.get(SignInLogPruneSweeper, { strict: false })).toBeInstanceOf(
+      SignInLogPruneSweeper,
+    );
+    expect(moduleRef.get(SignInLogPruneProcessor, { strict: false })).toBeInstanceOf(
+      SignInLogPruneProcessor,
+    );
+    expect(moduleRef.get(SignInLogPruneScheduler, { strict: false })).toBeInstanceOf(
+      SignInLogPruneScheduler,
+    );
+    expect(moduleRef.get(SignInLogPruneWorkerModule, { strict: false })).toBeInstanceOf(
+      SignInLogPruneWorkerModule,
+    );
   });
 
   // P7 S23 (R-12): the global ports module gives the worker the real availability adapter through the
@@ -453,6 +475,15 @@ describe('WorkerModule boot (DI graph)', () => {
   it('loads the expense payout port without the API approval service', () => {
     expect(moduleRef.get(ExpensePayoutPort, { strict: false })).toBeInstanceOf(ExpensePayoutPort);
     expect(() => moduleRef.get(ExpenseApprovalService, { strict: false })).toThrow();
+  });
+
+  it('resolves the travel advance daily steps in the worker without the API service', () => {
+    expect(moduleRef.get(ExpensesCoreModule, { strict: false })).toBeInstanceOf(ExpensesCoreModule);
+    const advances = moduleRef.get(AdvancesDailySteps, { strict: false });
+    expect(advances).toBeInstanceOf(AdvancesDailySteps);
+    expect(advances.settlementDue()).toMatchObject({ key: 'advances.settlement_due', order: 70 });
+    expect(advances.overdue()).toMatchObject({ key: 'advances.overdue', order: 80 });
+    expect(() => moduleRef.get(AdvancesService, { strict: false })).toThrow();
   });
 
   it('W15 the worker loads LeaveCoreModule and its retention handler, not LeaveModule', () => {
