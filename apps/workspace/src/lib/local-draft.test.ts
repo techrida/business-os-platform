@@ -101,3 +101,35 @@ describe('save, load and clear', () => {
     expect(window.localStorage.getItem('bos.dev-menu')).toBe('1');
   });
 });
+
+describe('age and broken storage', () => {
+  it('a draft older than seven days reads as none and is removed', () => {
+    const key = localDraftKey('lead-note.subject', OWNER, LEAD);
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-01T00:00:00Z'));
+    saveDraft(key, 'old');
+
+    vi.setSystemTime(new Date('2026-12-07T23:59:59Z'));
+    expect(loadDraft(key)).toBe('old');
+
+    vi.setSystemTime(new Date('2026-12-08T00:00:01Z'));
+    expect(loadDraft(key)).toBeNull();
+    expect(window.localStorage.getItem(LOCAL_DRAFT_PREFIX + key)).toBeNull();
+  });
+
+  it('broken or blocked storage never throws', () => {
+    const key = localDraftKey('lead-note.subject', OWNER, LEAD);
+    window.localStorage.setItem(LOCAL_DRAFT_PREFIX + key, '{not json');
+    expect(loadDraft(key)).toBeNull();
+
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    expect(() => saveDraft(key, 'x')).not.toThrow();
+
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    expect(loadDraft(key)).toBeNull();
+  });
+});
