@@ -306,4 +306,29 @@ describe('InvariantsRunner', () => {
     expect(stray?.message).toContain('1 stored files belong to no document version');
     expect(stray?.message).toContain(versionId);
   });
+
+  it('a check that throws becomes one alert and the other checks still run', async () => {
+    const { scope } = await newTenant();
+    await addSeries(scope, 'INV', 3);
+    const brokenStorage = Object.assign(Object.create(storage) as StorageAdapter, {
+      listCleanNames: vi.fn().mockRejectedValue(new Error('disk gone')),
+    });
+    const resilientRunner = new InvariantsRunner(tenants, audit, alerts as never, brokenStorage);
+
+    await resilientRunner.run(new Date());
+
+    const tenantCalls = callsFor(scope.tenantId);
+    expect(tenantCalls).toContainEqual(
+      expect.objectContaining({
+        rule: 'invariants.failed',
+        dedupeKey: `invariants.failed:files.stray:error:${new Date().toISOString().slice(0, 10)}`,
+        message: 'Nightly check files.stray could not run: Error.',
+      }),
+    );
+    expect(tenantCalls).toContainEqual(
+      expect.objectContaining({
+        dedupeKey: `invariants.failed:numbering.gap:${new Date().toISOString().slice(0, 10)}`,
+      }),
+    );
+  });
 });
