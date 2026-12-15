@@ -28,3 +28,21 @@ test('the notes say none when no fragment is destructive', () => {
   const notes = renderTemplate(tmpl, vars);
   assert.match(notes, /^Destructive migrations: none$/m);
 });
+
+test('the notes name the destructive units', () => {
+  const vars = releaseNotesVars({
+    tag: 'v0.7.0',
+    commit: 'abc',
+    date: 'd',
+    images: [],
+    prevTag: 'v0.5.9',
+    migrations: [],
+    envDiff: { added: [], removed: [] },
+    manualSteps: '',
+    destructive: ['F03', 'S22'],
+  });
+  assert.equal(
+    vars.destructive_migrations,
+    'yes, in F03, S22. Read their manual steps below and take the backup they ask for before you upgrade.',
+  );
+});
