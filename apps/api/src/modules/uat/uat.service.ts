@@ -312,7 +312,7 @@ export class UatService {
         status: status[input.decision],
         signedDocumentId: input.signedDocumentId ?? null,
         signedOffBy: actor.id,
-        signedOffAt: sql`now()`,
+        signedOffAt: sql`clock_timestamp()`,
         signOffComment: input.comment ?? null,
         updatedAt: now,
         version: session.version + 1,

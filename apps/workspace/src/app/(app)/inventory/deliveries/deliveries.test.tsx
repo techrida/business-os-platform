@@ -19,6 +19,8 @@ const api = vi.hoisted(() => ({
   listDeliveryOrders: vi.fn(),
   getDeliveryPlan: vi.fn(),
   getDeliveryOrder: vi.fn(),
+  getDeliveryHold: vi.fn(),
+  getSalesOrder: vi.fn(),
   listStockBatches: vi.fn(),
 }));
 vi.mock('@/lib/bff', () => ({
@@ -34,7 +36,9 @@ vi.mock('@/lib/api-deliveries', () => ({
   listDeliveryOrders: api.listDeliveryOrders,
   getDeliveryPlan: api.getDeliveryPlan,
   getDeliveryOrder: api.getDeliveryOrder,
+  getDeliveryHold: api.getDeliveryHold,
 }));
+vi.mock('@/lib/api-billing', () => ({ getSalesOrder: api.getSalesOrder }));
 vi.mock('@/lib/api-serials', () => ({ listStockBatches: api.listStockBatches }));
 vi.mock('@/components/ui/hub-layout', () => ({
   HubLayout: ({
@@ -60,6 +64,8 @@ vi.mock('./actions', () => ({
   reserveDeliveryOrderAction: vi.fn(),
   releaseDeliveryOrderAction: vi.fn(),
   cancelDeliveryOrderAction: vi.fn(),
+  dispatchDeliveryOrderAction: vi.fn(),
+  acknowledgeDeliveryOrderAction: vi.fn(),
 }));
 
 const { default: DeliveriesPage } = await import('./page');
@@ -78,7 +84,7 @@ const LIST_ROW = {
   lineCount: 1,
   dispatchedAt: null,
 };
-const delivery = (status: 'draft' | 'reserved') => ({
+const delivery = (status: 'draft' | 'reserved' | 'dispatched' | 'delivered' | 'cancelled') => ({
   ...LIST_ROW,
   status,
   customerPartyId: ID,
@@ -87,24 +93,24 @@ const delivery = (status: 'draft' | 'reserved') => ({
   shipTo: { line: 'Street', city: 'Kathmandu', country: 'NP' },
   contactName: null,
   contactPhone: null,
-  holdState: null,
-  dispatchedOn: null,
+  holdState: status === 'dispatched' || status === 'delivered' ? 'advance_paid' : null,
+  dispatchedOn: status === 'dispatched' || status === 'delivered' ? '2026-12-14' : null,
   carrierNote: null,
-  acknowledgedAt: null,
-  receivedByName: null,
+  acknowledgedAt: status === 'delivered' ? '2026-12-14T09:00:00.000Z' : null,
+  receivedByName: status === 'delivered' ? 'Receiver' : null,
   ackDocumentId: null,
   cancelledAt: null,
   cancelReason: null,
   version: 1,
-  note: { status: 'none' },
+  note: { status: status === 'dispatched' ? 'pending' : 'none' },
   lines: [],
   can: {
     edit: true,
     reserve: status === 'draft',
     release: status === 'reserved',
-    cancel: true,
-    dispatch: false,
-    acknowledge: false,
+    cancel: status === 'draft' || status === 'reserved',
+    dispatch: status === 'reserved',
+    acknowledge: status === 'dispatched',
     openReturn: false,
   },
 });
@@ -127,6 +133,14 @@ beforeEach(() => {
     lines: [],
   });
   api.getDeliveryOrder.mockResolvedValue(delivery('draft'));
+  api.getDeliveryHold.mockResolvedValue({
+    held: true,
+    kind: null,
+    reason: 'Waiting for the advance payment or a release',
+    releasedBy: null,
+    releasedAt: null,
+  });
+  api.getSalesOrder.mockResolvedValue({ deliveryRelease: { releasedByName: 'Rich Moneyworth' } });
   api.listStockBatches.mockResolvedValue({ items: [], total: 0 });
 });
 

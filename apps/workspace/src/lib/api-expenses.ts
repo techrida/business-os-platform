@@ -7,6 +7,8 @@ import {
   ExpenseClaimPreviewDtoSchema,
   ExpenseLimitDtoSchema,
   ExpenseHandoffDtoSchema,
+  AdvanceOutstandingDtoSchema,
+  TravelAdvanceDtoSchema,
   type CreateExpenseCategoryBody,
   type CreateExpenseClaimBody,
   type CreateExpenseLimitBody,
@@ -16,6 +18,14 @@ import {
   type ExpenseClaimPreviewDto,
   type ExpenseLimitDto,
   type ExpenseHandoffDto,
+  type AdvanceOutstandingDto,
+  type AdvanceReasonBody,
+  type AdvanceWriteOffBody,
+  type CreateTravelAdvanceBody,
+  type LinkClaimAdvanceBody,
+  type ListTravelAdvancesQuery,
+  type TravelAdvanceDto,
+  type UpdateTravelAdvanceBody,
   type ListExpenseHandoffsQuery,
   type ListExpenseClaimsQuery,
   type PeopleVersionBodySchema,
@@ -88,6 +98,7 @@ function json(method: string, body: unknown): RequestInit {
 const categoryPath = (id: string) => `/v1/expenses/categories/${seg(id)}`;
 const limitPath = (id: string) => `/v1/expenses/limits/${seg(id)}`;
 const claimPath = (id: string) => `/v1/expenses/claims/${seg(id)}`;
+const advancePath = (id: string) => `/v1/expenses/advances/${seg(id)}`;
 
 // ------------------------------------------------------------------------------------------- setup
 
@@ -226,4 +237,135 @@ export async function listExpenseHandoffs(
   if (header === null || !/^\d+$/.test(header))
     throw new ApiError(502, `${label} returned no total`);
   return { items: parsed.data, total: Number(header) };
+}
+
+// ---------------------------------------------------------------------------------------- advances
+
+export function createTravelAdvance(
+  session: Session,
+  body: CreateTravelAdvanceBody,
+): Promise<TravelAdvanceDto> {
+  return call(session, '/v1/expenses/advances', TravelAdvanceDtoSchema, json('POST', body));
+}
+
+export function updateTravelAdvance(
+  session: Session,
+  id: string,
+  body: UpdateTravelAdvanceBody,
+): Promise<TravelAdvanceDto> {
+  return call(session, advancePath(id), TravelAdvanceDtoSchema, json('PATCH', body));
+}
+
+export function submitTravelAdvance(
+  session: Session,
+  id: string,
+  body: PeopleVersionBody,
+  idempotencyKey: string,
+): Promise<TravelAdvanceDto> {
+  return call(
+    session,
+    `${advancePath(id)}/submit`,
+    TravelAdvanceDtoSchema,
+    write('POST', idempotencyKey, body),
+  );
+}
+
+export function cancelTravelAdvance(
+  session: Session,
+  id: string,
+  body: PeopleVersionBody,
+): Promise<TravelAdvanceDto> {
+  return call(session, `${advancePath(id)}/cancel`, TravelAdvanceDtoSchema, json('POST', body));
+}
+
+export function requestAdvanceRefund(
+  session: Session,
+  id: string,
+  body: PeopleVersionBody,
+): Promise<TravelAdvanceDto> {
+  return call(
+    session,
+    `${advancePath(id)}/refund-request`,
+    TravelAdvanceDtoSchema,
+    json('POST', body),
+  );
+}
+
+export function sendAdvanceToRecovery(
+  session: Session,
+  id: string,
+  body: AdvanceReasonBody,
+): Promise<TravelAdvanceDto> {
+  return call(
+    session,
+    `${advancePath(id)}/send-to-recovery`,
+    TravelAdvanceDtoSchema,
+    json('POST', body),
+  );
+}
+
+export function writeOffAdvance(
+  session: Session,
+  id: string,
+  body: AdvanceWriteOffBody,
+  idempotencyKey: string,
+): Promise<TravelAdvanceDto> {
+  return call(
+    session,
+    `${advancePath(id)}/write-off`,
+    TravelAdvanceDtoSchema,
+    write('POST', idempotencyKey, body),
+  );
+}
+
+export function linkClaimAdvance(
+  session: Session,
+  claimId: string,
+  body: LinkClaimAdvanceBody,
+): Promise<ExpenseClaimDto> {
+  return call(
+    session,
+    `${claimPath(claimId)}/link-advance`,
+    ExpenseClaimDtoSchema,
+    json('POST', body),
+  );
+}
+
+export async function listTravelAdvances(
+  session: Session,
+  query: Partial<ListTravelAdvancesQuery> = {},
+): Promise<{ items: TravelAdvanceDto[]; total: number }> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value === undefined) continue;
+    if (Array.isArray(value)) for (const item of value) params.append(key, String(item));
+    else params.set(key, String(value));
+  }
+  const path = `/v1/expenses/advances${params.size ? `?${params}` : ''}`;
+  const label = 'GET /v1/expenses/advances';
+  const { res, body } = await send(session, path);
+  const parsed = z.array(TravelAdvanceDtoSchema).safeParse(body);
+  if (!parsed.success)
+    throw new ApiError(502, `${label} returned an invalid body`, parsed.error.issues);
+  const header = res.headers.get('x-total-count');
+  if (header === null || !/^\d+$/.test(header))
+    throw new ApiError(502, `${label} returned no total`);
+  return { items: parsed.data, total: Number(header) };
+}
+
+export function getAdvanceOutstanding(
+  session: Session,
+  asOf?: string,
+): Promise<AdvanceOutstandingDto> {
+  const params = new URLSearchParams();
+  if (asOf !== undefined) params.set('asOf', asOf);
+  return call(
+    session,
+    `/v1/expenses/advances/outstanding${params.size ? `?${params}` : ''}`,
+    AdvanceOutstandingDtoSchema,
+  );
+}
+
+export function getTravelAdvance(session: Session, id: string): Promise<TravelAdvanceDto> {
+  return call(session, advancePath(id), TravelAdvanceDtoSchema);
 }

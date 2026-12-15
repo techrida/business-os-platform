@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 
 import type { DeliveryOrderView } from '@bos/contracts';
 import { Alert } from '@/components/ui/alert';
@@ -12,6 +12,8 @@ import { toast } from '@/components/ui/toast';
 
 import type { ActionState } from '../../../procurement/orders/_lib/state';
 import { cancelDeliveryOrderAction, releaseDeliveryOrderAction } from '../actions';
+import { DispatchDialog } from '../[id]/_components/dispatch-dialog';
+import { RecordDeliveryDialog } from '../[id]/_components/record-delivery-dialog';
 
 const newKey = () => globalThis.crypto.randomUUID();
 
@@ -30,7 +32,17 @@ function Problem({ state }: { state: ActionState | undefined }) {
   );
 }
 
-export function DeliveryActions({ view }: { view: DeliveryOrderView }) {
+export function DeliveryActions({
+  view,
+  today,
+  dispatchKey,
+  ackKey,
+}: {
+  view: DeliveryOrderView;
+  today: string;
+  dispatchKey: string;
+  ackKey: string;
+}) {
   const router = useRouter();
   const [reason, setReason] = useState('');
   const [releaseKey, setReleaseKey] = useState(newKey);
@@ -38,6 +50,8 @@ export function DeliveryActions({ view }: { view: DeliveryOrderView }) {
   const [cancelPending, setCancelPending] = useState(false);
   const [cancelProblem, setCancelProblem] = useState<ActionState | undefined>();
   const [releaseProblem, setReleaseProblem] = useState<ActionState | undefined>();
+  const [dispatchBlocked, setDispatchBlocked] = useState(false);
+  const onBlocked = useCallback(() => setDispatchBlocked(true), []);
 
   async function handleRelease() {
     try {
@@ -78,6 +92,18 @@ export function DeliveryActions({ view }: { view: DeliveryOrderView }) {
 
   return (
     <>
+      {dispatchBlocked ? (
+        <Alert tone="error" role="alert" title="Dispatch is blocked: the order is on hold" />
+      ) : null}
+      {view.can.dispatch ? (
+        <DispatchDialog
+          view={view}
+          today={today}
+          idempotencyKey={dispatchKey}
+          onBlocked={onBlocked}
+        />
+      ) : null}
+      {view.can.acknowledge ? <RecordDeliveryDialog view={view} idempotencyKey={ackKey} /> : null}
       {view.can.release ? (
         <ConfirmDialog
           trigger={<Button variant="secondary">Release</Button>}

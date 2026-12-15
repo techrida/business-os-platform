@@ -361,6 +361,8 @@ export class DeliveryOrdersService {
     return {
       showCost: can(principal, 'inventory.cost.read').allowed,
       mayPrepare: can(principal, 'inventory.delivery.prepare').allowed,
+      mayDispatch: can(principal, 'inventory.delivery.dispatch').allowed,
+      mayAcknowledge: can(principal, 'inventory.delivery.acknowledge').allowed,
     };
   }
 

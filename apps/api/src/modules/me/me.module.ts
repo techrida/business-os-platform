@@ -13,6 +13,9 @@ import { MyProfileController } from './my-profile.controller';
 import { MyProfileService } from './my-profile.service';
 import { MySecurityController } from './my-security.controller';
 import { MySecurityService } from './my-security.service';
+import { MySessionsController } from './my-sessions.controller';
+import { MySessionsService } from './my-sessions.service';
+import { SessionDirectory, ValkeySessionDirectory } from './session-directory';
 import { ShellController } from './shell.controller';
 import { WorkSummaryController } from './work-summary.controller';
 import { WorkSummaryModule } from './work-summary.module';
@@ -31,6 +34,7 @@ import { WorkSummaryModule } from './work-summary.module';
     MeController,
     MyProfileController,
     MySecurityController,
+    MySessionsController,
     ShellController,
     MyEmployeeController,
     WorkSummaryController,
@@ -38,6 +42,8 @@ import { WorkSummaryModule } from './work-summary.module';
   providers: [
     MyProfileService,
     MySecurityService,
+    MySessionsService,
+    { provide: SessionDirectory, useClass: ValkeySessionDirectory },
     // How recent a sign-in the authenticator app and the removals need, read as ApprovalsHttpModule reads it.
     {
       provide: STEP_UP_MAX_AGE_SECONDS,
