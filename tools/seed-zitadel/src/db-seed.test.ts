@@ -55,6 +55,8 @@ import {
   TIMESHEET_ENTRY_WORKFLOW_SPEC_V2,
   TRAVEL_ADVANCE_WORKFLOW_SPEC,
   LEAVE_REQUEST_WORKFLOW_SPEC,
+  ATTENDANCE_CORRECTION_WORKFLOW_SPEC,
+  PAYROLL_PERIOD_REOPEN_WORKFLOW_SPEC,
   VENDOR_BILL_WORKFLOW_SPEC,
 } from './workflow-specs.js';
 
@@ -2316,5 +2318,58 @@ describe('migration 0451 against the travel advance seed', () => {
     expect(JSON.parse(literal ?? 'null')).toEqual(
       JSON.parse(JSON.stringify(WorkflowSpecSchema.parse(TRAVEL_ADVANCE_WORKFLOW_SPEC))),
     );
+  });
+});
+
+describe('migration 0466 against the attendance workflows seed', () => {
+  const migration = () =>
+    readFileSync(
+      fileURLToPath(
+        new URL('../../../packages/db/migrations/0466_attendance_workflows.sql', import.meta.url),
+      ),
+      'utf8',
+    );
+
+  it('P1 keeps the attendance correction spec word for word with migration 0466', () => {
+    const literal =
+      /\(1, 'attendance_correction', 'Attendance correction', '(\{[\s\S]*?\})'::jsonb\)/
+        .exec(migration())?.[1]
+        ?.replaceAll("''", "'");
+    expect(literal).toBeDefined();
+    expect(JSON.parse(literal ?? 'null')).toEqual(
+      JSON.parse(JSON.stringify(WorkflowSpecSchema.parse(ATTENDANCE_CORRECTION_WORKFLOW_SPEC))),
+    );
+  });
+
+  it('P2 keeps the payroll period reopen spec word for word with migration 0466', () => {
+    const literal =
+      /\(1, 'payroll_period_reopen', 'Payroll period reopening', '(\{[\s\S]*?\})'::jsonb\)/
+        .exec(migration())?.[1]
+        ?.replaceAll("''", "'");
+    expect(literal).toBeDefined();
+    expect(JSON.parse(literal ?? 'null')).toEqual(
+      JSON.parse(JSON.stringify(WorkflowSpecSchema.parse(PAYROLL_PERIOD_REOPEN_WORKFLOW_SPEC))),
+    );
+  });
+
+  it('P3 seeds both attendance workflows for a new entity', async () => {
+    const { client, calls } = fakeClient(firstRun);
+    await seedKernelRows(client, scope);
+    for (const [key, name, spec] of [
+      ['attendance_correction', 'Attendance correction', ATTENDANCE_CORRECTION_WORKFLOW_SPEC],
+      ['payroll_period_reopen', 'Payroll period reopening', PAYROLL_PERIOD_REOPEN_WORKFLOW_SPEC],
+    ] as const) {
+      const definition = calls.find(
+        (c) => c.text.includes('INTO app.workflow_definitions') && c.values[2] === key,
+      );
+      expect(definition?.values).toEqual(['tenant-1', 'org-1', key, name, key]);
+      const version = calls.find(
+        (c) =>
+          c.text.includes('INTO app.workflow_versions') &&
+          (JSON.parse(String(c.values[3])) as { documentType: string }).documentType === key,
+      );
+      expect(version).toBeDefined();
+      expect(JSON.parse(String(version?.values[3]))).toEqual(WorkflowSpecSchema.parse(spec));
+    }
   });
 });
