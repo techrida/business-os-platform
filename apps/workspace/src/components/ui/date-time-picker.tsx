@@ -223,6 +223,7 @@ export function DateTimePicker({
           disabled={disabled}
           readOnly={readOnly}
           required={required}
+          quietUnfinished={unfinishedMessage.shown}
           invalid={isInvalid}
           aria-labelledby={labelledBy}
           aria-describedby={describedBy}
