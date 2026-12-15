@@ -4,6 +4,7 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import type { CreateStockTransferBody } from '@bos/contracts';
 import { HttpException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -168,7 +169,7 @@ afterAll(async () => {
 
 describe('creates a draft and checks warehouses, locations and items', () => {
   it('creates a draft and checks warehouses, locations and items', async () => {
-    const body = {
+    const body: CreateStockTransferBody = {
       fromWarehouseId: w1.id,
       toWarehouseId: w2.id,
       lines: [{ itemId: cab, fromLocationId: w1.main, quantity: '3' }],
