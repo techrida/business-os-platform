@@ -106,9 +106,13 @@ describe('ShellFrame state', () => {
     );
     expect(collapseButton?.getAttribute('aria-expanded')).toBe('true');
 
-    await click(container.querySelector<HTMLButtonElement>('button[aria-label="Collapse sidebar"]')!);
+    await click(
+      container.querySelector<HTMLButtonElement>('button[aria-label="Collapse sidebar"]')!,
+    );
     expect(frame.getAttribute('data-shell-collapsed')).toBe('true');
-    const expandButton = container.querySelector<HTMLButtonElement>('button[aria-label="Expand sidebar"]');
+    const expandButton = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Expand sidebar"]',
+    );
     expect(expandButton?.getAttribute('aria-expanded')).toBe('false');
 
     await click(container.querySelector<HTMLButtonElement>('button[aria-label="Expand sidebar"]')!);
@@ -150,7 +154,9 @@ describe('ShellFrame state', () => {
       typeInto(search, 'dashboard');
       return Promise.resolve();
     });
-    expect(Array.from(nav.querySelectorAll('a'), (link) => link.getAttribute('href'))).toEqual(['/']);
+    expect(Array.from(nav.querySelectorAll('a'), (link) => link.getAttribute('href'))).toEqual([
+      '/',
+    ]);
 
     await click(container.querySelector<HTMLButtonElement>('#shell-menu-button')!);
     const dashboard = nav.querySelector<HTMLAnchorElement>('a[href="/"]')!;
@@ -179,22 +185,30 @@ describe('ShellFrame state', () => {
         <p>page</p>
       </>,
     );
-    const page = Array.from(container.querySelectorAll('p')).find((item) => item.textContent === 'page')!;
+    const page = Array.from(container.querySelectorAll('p')).find(
+      (item) => item.textContent === 'page',
+    )!;
     const search = container.querySelector<HTMLInputElement>('input[aria-label="Search menu"]')!;
 
     await fill(search, 'a');
     await fill(search, 'ab');
     await fill(search, 'abc');
-    await click(container.querySelector<HTMLButtonElement>('button[aria-label="Collapse sidebar"]')!);
+    await click(
+      container.querySelector<HTMLButtonElement>('button[aria-label="Collapse sidebar"]')!,
+    );
     await click(container.querySelector<HTMLButtonElement>('button[aria-label="Expand sidebar"]')!);
     await click(container.querySelector<HTMLButtonElement>('#shell-menu-button')!);
     await click(container.querySelector<HTMLButtonElement>('#shell-drawer-close')!);
 
     expect(controlsProbeRenders).toBe(1);
-    expect(Array.from(container.querySelectorAll('p')).find((item) => item.textContent === 'page')).toBe(page);
+    expect(
+      Array.from(container.querySelectorAll('p')).find((item) => item.textContent === 'page'),
+    ).toBe(page);
   });
 });
 
 function frameState() {
-  return container.querySelector<HTMLElement>('[data-shell-drawer]')?.getAttribute('data-shell-drawer');
+  return container
+    .querySelector<HTMLElement>('[data-shell-drawer]')
+    ?.getAttribute('data-shell-drawer');
 }

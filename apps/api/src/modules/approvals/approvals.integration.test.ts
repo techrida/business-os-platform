@@ -3879,10 +3879,10 @@ describe('X-C35 badge announce after an approval action', () => {
       payloads.length = 0;
 
       await act(U.acc, requestId, { action: 'approve', expectedVersion: 1 });
-      await vi.waitFor(
-        () => expect(payloads).toContain(badgeKey(scope.tenantId, U.acc)),
-        { timeout: 2_000, interval: 50 },
-      );
+      await vi.waitFor(() => expect(payloads).toContain(badgeKey(scope.tenantId, U.acc)), {
+        timeout: 2_000,
+        interval: 50,
+      });
     });
   });
 
@@ -3920,7 +3920,9 @@ describe('X-C35 badge announce after an approval action', () => {
       });
       payloads.length = 0;
 
-      await expect(act(U.acc, requestId, { action: 'approve', expectedVersion: 99 })).rejects.toThrow();
+      await expect(
+        act(U.acc, requestId, { action: 'approve', expectedVersion: 99 }),
+      ).rejects.toThrow();
       await new Promise((resolve) => setTimeout(resolve, 500));
       expect(payloads).toEqual([]);
     });

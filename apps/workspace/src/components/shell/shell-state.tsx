@@ -97,7 +97,11 @@ export function useShellControls(): ShellControls {
 /** One value of what the shell shows; the component draws again only when that value changes. */
 export function useShellView<K extends keyof ShellView>(key: K): ShellView[K] {
   const { store } = useSource();
-  return useSyncExternalStore(store.subscribe, () => store.get()[key], () => INITIAL_VIEW[key]);
+  return useSyncExternalStore(
+    store.subscribe,
+    () => store.get()[key],
+    () => INITIAL_VIEW[key],
+  );
 }
 
 export function ShellFrame({ children }: { children: ReactNode }) {

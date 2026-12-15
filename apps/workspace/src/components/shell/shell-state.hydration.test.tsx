@@ -101,7 +101,9 @@ it('typing in the menu search while the page streams keeps the server HTML', asy
     typeInto(search, 'In');
     return Promise.resolve();
   });
-  const collapse = container.querySelector<HTMLButtonElement>('button[aria-label="Collapse sidebar"]')!;
+  const collapse = container.querySelector<HTMLButtonElement>(
+    'button[aria-label="Collapse sidebar"]',
+  )!;
   await act(() => {
     collapse.click();
     return Promise.resolve();
