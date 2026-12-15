@@ -20,7 +20,7 @@ export type UnreadCountDto = z.infer<typeof UnreadCountDtoSchema>;
 /**
  * How one outbox email stands, in the words the log shows. `failed`: out of retries. `bounced`: the mail
  * server took it but it bounced back, or it was stopped because the address bounced before. Only those two
- * can be resent.
+ * can be resent. `cancelled`: withdrawn before it was sent (a quotation cancelled while its email waited).
  */
 export const EMAIL_DELIVERY_STATES = [
   'queued',
@@ -28,6 +28,7 @@ export const EMAIL_DELIVERY_STATES = [
   'delivered',
   'failed',
   'bounced',
+  'cancelled',
 ] as const;
 export const EmailDeliveryStateSchema = z.enum(EMAIL_DELIVERY_STATES);
 export type EmailDeliveryState = z.infer<typeof EmailDeliveryStateSchema>;
