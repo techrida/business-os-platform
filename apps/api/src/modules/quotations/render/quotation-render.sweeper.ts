@@ -17,8 +17,9 @@
 // How the document looks (layout, colour, company profile, number system) is frozen with the version too: the
 // first attempt captures it from settings and stores it on the version before rendering, and every later attempt
 // (a retry after a failure) renders from the stored value, so a settings change never alters a document that was
-// already issued and a retry never drifts. The company logo is frozen as its bytes (a data URL), read from the
-// logo document the profile references, so changing or removing the logo later never alters a sent document.
+// already issued and a retry never drifts. The company logo and signature are frozen as their bytes (data URLs),
+// read from the documents their profile references, so changing or removing either image later never alters a sent
+// document.
 //
 // The tests drive the sweeper through a RenderStore fake; the drizzle store below is checked by the R3
 // integration test against a real database.
@@ -70,6 +71,7 @@ import {
   DocumentLogoUnavailableError,
   DocumentStyleInvalidError,
   type DocumentLogoResolver,
+  type DocumentSignatureResolver,
   IssuerIncompleteError,
   parseStoredDocumentStyle,
 } from './issuer';
@@ -203,6 +205,8 @@ export type Clock = () => Date;
 /** Turns the profile's logo document into bytes for the frozen style (DocumentLogoResolverFactory in the worker). */
 export interface RenderLogos {
   forScope(scope: TxScope): DocumentLogoResolver;
+  /** The signature image resolver (DocumentLogoResolverFactory in the worker). Absent: no signature is frozen. */
+  signatureForScope?(scope: TxScope): DocumentSignatureResolver;
 }
 /** The audit trail, as a port: AuditService.record in the worker, a fake in the tests. Every render sweeper uses it. */
 export interface RenderAudit {
@@ -422,12 +426,13 @@ export class QuotationRenderSweeper {
     stored: unknown,
   ): Promise<DocumentStyleSnapshot> {
     if (stored !== null && stored !== undefined) return parseStoredDocumentStyle(stored);
-    // The logo is frozen as bytes: a later change or removal of the logo never alters this version's document.
+    // The logo and signature are frozen as bytes: later changes or removals never alter this version's document.
     const built = await buildDocumentStyleSnapshot(
       this.settings,
       scope,
       this.clock(),
       this.logos.forScope(scope),
+      this.logos.signatureForScope?.(scope),
     );
     const held = await this.runTx(scope, actor, (tx) => this.store.saveDocumentStyle(tx, c, built));
     // Nothing stored and nothing written: the claim was lost to another worker, like markRendered says.

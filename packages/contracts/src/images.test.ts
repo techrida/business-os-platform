@@ -3,10 +3,16 @@ import { describe, expect, it } from 'vitest';
 import { contrastRatio } from './document-style.js';
 import {
   AVATAR_PALETTE,
+  ENTITY_PROFILE_IMAGE_FIELD,
+  ENTITY_PROFILE_IMAGE_OWNER_TYPES,
+  ENTITY_LOGO_OWNER_TYPES,
+  IMAGE_OWNER_TYPES,
   IMAGE_MIME,
   SetImageBodySchema,
   avatarColour,
   avatarInitials,
+  isEntityLogoOwnerType,
+  isEntityProfileImageOwnerType,
   isImageOwnerType,
 } from './images.js';
 
@@ -64,5 +70,19 @@ describe('image contracts', () => {
     expect(SetImageBodySchema.safeParse({ documentId: null }).success).toBe(true);
     expect(SetImageBodySchema.safeParse({ documentId: 'nope' }).success).toBe(false);
     expect(SetImageBodySchema.safeParse({ documentId: null, extra: 1 }).success).toBe(false);
+  });
+});
+
+describe('the signature image owner', () => {
+  it('is an entity profile image, not a logo', () => {
+    expect(isImageOwnerType('entity_signature')).toBe(true);
+    expect(IMAGE_OWNER_TYPES.at(-1)).toBe('entity_signature');
+    expect(isEntityProfileImageOwnerType('entity_signature')).toBe(true);
+    expect(isEntityProfileImageOwnerType('entity_logo')).toBe(true);
+    expect(isEntityLogoOwnerType('entity_signature')).toBe(false);
+    expect(ENTITY_PROFILE_IMAGE_OWNER_TYPES.at(-1)).toBe('entity_signature');
+    expect(ENTITY_PROFILE_IMAGE_FIELD.entity_signature).toBe('signatureDocumentId');
+    expect(ENTITY_PROFILE_IMAGE_FIELD.entity_logo).toBe('logoDocumentId');
+    expect(ENTITY_LOGO_OWNER_TYPES).not.toContain('entity_signature');
   });
 });
