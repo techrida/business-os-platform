@@ -41,3 +41,22 @@ describe('keys', () => {
     expect(loadDraft(localDraftKey('timesheet.description', 'user-2', 'new'))).toBeNull();
   });
 });
+
+describe('refused fields', () => {
+  it.each([
+    'expense.amount/user-1/r',
+    'employee.pan/user-1/r',
+    'lead.phone/user-1/r',
+    'lead-note.subject/user-1',
+    'lead-note.subject',
+  ])('money and identity fields are refused: %s', (key) => {
+    saveDraft(key, '5000');
+    expect(window.localStorage.length).toBe(0);
+
+    window.localStorage.setItem(
+      LOCAL_DRAFT_PREFIX + key,
+      JSON.stringify({ text: 'x', savedAt: Date.now() }),
+    );
+    expect(loadDraft(key)).toBeNull();
+  });
+});
