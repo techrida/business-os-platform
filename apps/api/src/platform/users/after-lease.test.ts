@@ -2,13 +2,19 @@ import { describe, expect, it } from 'vitest';
 
 import { afterLease, withAfterLease } from './after-lease';
 
+function queuedStep(step: () => void): () => Promise<void> {
+  return () => Promise.resolve().then(step);
+}
+
 describe('afterLease', () => {
   it('runs a queued step after the wrapped work, not during it', async () => {
     const order: string[] = [];
     await withAfterLease(async () => {
-      await afterLease(async () => {
-        order.push('step');
-      });
+      await afterLease(
+        queuedStep(() => {
+          order.push('step');
+        }),
+      );
       order.push('work end');
     });
     expect(order).toEqual(['work end', 'step']);
@@ -18,9 +24,11 @@ describe('afterLease', () => {
     const order: string[] = [];
     await expect(
       withAfterLease(async () => {
-        await afterLease(async () => {
-          order.push('step');
-        });
+        await afterLease(
+          queuedStep(() => {
+            order.push('step');
+          }),
+        );
         throw new Error('boom');
       }),
     ).rejects.toThrow('boom');
@@ -29,17 +37,21 @@ describe('afterLease', () => {
 
   it('runs a step at once outside a wrapper and defers nested work to the outer wrapper', async () => {
     const order: string[] = [];
-    await afterLease(async () => {
-      order.push('immediate');
-    });
+    await afterLease(
+      queuedStep(() => {
+        order.push('immediate');
+      }),
+    );
     expect(order).toEqual(['immediate']);
     order.length = 0;
 
     await withAfterLease(async () => {
       await withAfterLease(async () => {
-        await afterLease(async () => {
-          order.push('step');
-        });
+        await afterLease(
+          queuedStep(() => {
+            order.push('step');
+          }),
+        );
         order.push('inner end');
       });
       expect(order).toEqual(['inner end']);
@@ -52,13 +64,17 @@ describe('afterLease', () => {
     const order: string[] = [];
     await expect(
       withAfterLease(async () => {
-        await afterLease(async () => {
-          order.push('first');
-          throw new Error('step failed');
-        });
-        await afterLease(async () => {
-          order.push('second');
-        });
+        await afterLease(
+          queuedStep(() => {
+            order.push('first');
+            throw new Error('step failed');
+          }),
+        );
+        await afterLease(
+          queuedStep(() => {
+            order.push('second');
+          }),
+        );
         return 'done';
       }),
     ).resolves.toBe('done');
