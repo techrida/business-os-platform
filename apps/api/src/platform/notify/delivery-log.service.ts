@@ -56,6 +56,8 @@ function stateOf(status: OutboxStatus, lastError: string | null): EmailDeliveryS
       return lastError?.startsWith(BOUNCED_PREFIX) ? 'bounced' : 'delivered';
     case 'dead':
       return lastError === RECIPIENT_BOUNCED ? 'bounced' : 'failed';
+    case 'cancelled':
+      return 'cancelled';
   }
 }
 

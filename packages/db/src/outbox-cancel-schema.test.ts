@@ -79,7 +79,9 @@ describe('outbox 0313', () => {
   });
 
   it('refuses cancelled without cancelled_at, pending with cancelled_at, and an unknown status', async () => {
-    await expect(insertRow({ status: 'cancelled', messageId: 'x.0@example.test' })).rejects.toMatchObject({
+    await expect(
+      insertRow({ status: 'cancelled', messageId: 'x.0@example.test' }),
+    ).rejects.toMatchObject({
       code: '23514',
       constraint: 'outbox_cancelled_at_check',
     });
