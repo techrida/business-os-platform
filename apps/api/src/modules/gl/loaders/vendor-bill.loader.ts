@@ -10,12 +10,15 @@ import { and, asc, eq, sql, type SQL } from 'drizzle-orm';
 import type { DbTransaction, TxScope } from '../../../platform/db/tx';
 import type { PostingEventRow } from '../../ledger/ledger.service';
 import type { PostingLoader } from '../engine/posting-loader.registry';
+import { GlStockValuationService } from '../stock-valuation/gl-stock-valuation.service';
 import { billComponentAmounts, type BillLineInput } from './bill-npr';
 import { dateOf, money2, positive } from './loader-support';
 
 @Injectable()
 export class VendorBillPostingLoader implements PostingLoader {
   readonly eventTypes = ['vendor_bill_posted', 'vendor_debit_note_issued'] as const;
+
+  constructor(private readonly stockValuation: GlStockValuationService) {}
 
   /** Posted: the bill's invoice_date. Debit note: its open item's document_date. NULL when either source is gone. */
   accountingDateSql(scope: TxScope): SQL {
@@ -91,6 +94,7 @@ export class VendorBillPostingLoader implements PostingLoader {
       tdsTotal: bill.tdsTotal,
       lines,
     });
+    const stockLineIds = new Set(await this.stockValuation.stockBillLineIds(tx, scope, bill.id));
     const components: PostingEventV2['components'] = [];
     for (const row of amounts) {
       const dims = {
@@ -99,14 +103,15 @@ export class VendorBillPostingLoader implements PostingLoader {
         ...(row.line.projectId ? { projectId: row.line.projectId } : {}),
         ...(row.line.costCenterId ? { costCenterId: row.line.costCenterId } : {}),
       };
-      if (positive(row.expense))
+      if (positive(row.expense)) {
+        const isStockLine = stockLineIds.has(row.line.lineId);
         components.push({
-          key: 'expense',
+          key: isStockLine ? 'grni_clearing' : 'expense',
           amount: money2(row.expense),
           amountNpr: money2(row.expenseNpr),
-          ...(row.line.accountId === null
-            ? {}
-            : { link: { ownerType: 'expense_account', ownerId: row.line.accountId } }),
+          ...(!isStockLine && row.line.accountId !== null
+            ? { link: { ownerType: 'expense_account', ownerId: row.line.accountId } }
+            : {}),
           dims,
           sourceMoney: {
             currency: bill.currency,
@@ -114,6 +119,7 @@ export class VendorBillPostingLoader implements PostingLoader {
             provenance: `${row.line.lineId}:expense`,
           },
         } as PostingEventV2['components'][number]);
+      }
       if (positive(row.vatInput))
         components.push({
           key: 'vat_input',
