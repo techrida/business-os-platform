@@ -1,4 +1,4 @@
-// Pictures that belong to a record: the company logo, a user's profile picture, a customer's or vendor's logo.
+// Pictures that belong to a record: the company logo or signature, a user's profile picture, a customer's or vendor's logo.
 // They travel through the documents pipeline (upload, type check, virus scan, tenant-scoped storage) as documents of
 // the owner types below, so this file holds only what the pipeline and the screens must agree on.
 import { z } from 'zod';
@@ -13,6 +13,7 @@ export const IMAGE_OWNER_TYPES = [
   'user_avatar',
   'customer_logo',
   'vendor_logo',
+  'entity_signature',
 ] as const;
 export const ImageOwnerTypeSchema = z.enum(IMAGE_OWNER_TYPES);
 export type ImageOwnerType = z.infer<typeof ImageOwnerTypeSchema>;
@@ -39,6 +40,23 @@ export const ENTITY_LOGO_FIELD = {
   entity_logo_on_dark: 'logoOnDarkDocumentId',
   entity_logo_on_light: 'logoOnLightDocumentId',
 } as const satisfies Record<EntityLogoOwnerType, string>;
+
+/** Entity profile image owners: the three logos and the company signature. */
+export const ENTITY_PROFILE_IMAGE_OWNER_TYPES = [
+  ...ENTITY_LOGO_OWNER_TYPES,
+  'entity_signature',
+] as const;
+export type EntityProfileImageOwnerType = (typeof ENTITY_PROFILE_IMAGE_OWNER_TYPES)[number];
+
+export function isEntityProfileImageOwnerType(value: string): value is EntityProfileImageOwnerType {
+  return (ENTITY_PROFILE_IMAGE_OWNER_TYPES as readonly string[]).includes(value);
+}
+
+/** The `entity.profile` field that names each entity image's current document. */
+export const ENTITY_PROFILE_IMAGE_FIELD = {
+  ...ENTITY_LOGO_FIELD,
+  entity_signature: 'signatureDocumentId',
+} as const satisfies Record<EntityProfileImageOwnerType, string>;
 
 export function isImageOwnerType(value: string): value is ImageOwnerType {
   return (IMAGE_OWNER_TYPES as readonly string[]).includes(value);
