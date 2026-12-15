@@ -766,6 +766,23 @@ describe('submit refusals', () => {
     );
     expect(codeOf(adjustmentError)).toBe('period_not_set_up');
 
+    // The opening-journal unique index intentionally blocks a second live opening journal. Reverse the first one
+    // after its posting assertions so this test reaches the separate out-of-range date check below.
+    as(U.accountant, 'accountant');
+    const reversal = await service.reverse(
+      openingDraft.id,
+      {
+        expectedVersion: (await service.get(openingDraft.id)).version,
+        accountingDate: '2026-11-01',
+        reason: 'Clear the opening journal for the earlier-date check',
+      },
+      key(),
+    );
+    if (reversal.approvalRequestId === null)
+      throw new Error('opening journal reversal has no approval request');
+    await decide(reversal.approvalRequestId, U.finance2, 'finance', 'approve');
+    expect(await service.get(openingDraft.id)).toMatchObject({ status: 'reversed' });
+
     const tooEarly = await draft(undefined, { kind: 'opening', accountingDate: '2026-10-30' });
     const tooEarlyError = await httpErrorOf(
       service.submit(tooEarly.id, { expectedVersion: tooEarly.version }, key()),
