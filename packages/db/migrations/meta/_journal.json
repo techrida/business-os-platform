@@ -1438,6 +1438,27 @@
       "breakpoints": true
     },
     {
+      "idx": 620,
+      "version": "7",
+      "when": 1783000001620,
+      "tag": "0620_fx_rate_revisions",
+      "breakpoints": true
+    },
+    {
+      "idx": 621,
+      "version": "7",
+      "when": 1783000001621,
+      "tag": "0621_fx_revaluation",
+      "breakpoints": true
+    },
+    {
+      "idx": 622,
+      "version": "7",
+      "when": 1783000001622,
+      "tag": "0622_fx_workflows",
+      "breakpoints": true
+    },
+    {
       "idx": 700,
       "version": "7",
       "when": 1783000001700,
