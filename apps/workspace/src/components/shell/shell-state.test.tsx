@@ -34,10 +34,10 @@ const GROUPS = [
 
 let container: HTMLDivElement;
 let root: Root | undefined;
-let controlsProbeRenders = 0;
+const controlsProbeRenders = vi.fn();
 
 function ControlsProbe() {
-  controlsProbeRenders += 1;
+  controlsProbeRenders();
   useShellControls();
   return null;
 }
@@ -76,7 +76,7 @@ function typeInto(input: HTMLInputElement, value: string) {
 
 beforeEach(() => {
   router.pathname = '/';
-  controlsProbeRenders = 0;
+  controlsProbeRenders.mockClear();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('matchMedia', () => ({
     matches: false,
@@ -203,7 +203,7 @@ describe('ShellFrame state', () => {
     await click(container.querySelector<HTMLButtonElement>('#shell-menu-button')!);
     await click(container.querySelector<HTMLButtonElement>('#shell-drawer-close')!);
 
-    expect(controlsProbeRenders).toBe(1);
+    expect(controlsProbeRenders).toHaveBeenCalledTimes(1);
     expect(
       Array.from(container.querySelectorAll('p')).find((item) => item.textContent === 'page'),
     ).toBe(page);
