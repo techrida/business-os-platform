@@ -2,7 +2,11 @@
 import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
-import { CreateManualProjectBodySchema, PROJECT_TYPES } from '@bos/contracts';
+import {
+  CreateManualProjectBodySchema,
+  PROJECT_BUSINESS_CATEGORIES,
+  PROJECT_TYPES,
+} from '@bos/contracts';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, Textarea, Select } from '@/components/ui/field';
@@ -10,7 +14,7 @@ import { Combobox } from '@/components/ui/combobox';
 import { MemberPicker, type MemberOption } from '@/components/ui/member-picker';
 import { Alert } from '@/components/ui/alert';
 import { toast } from '@/components/ui/toast';
-import { canCreateProject, label, projectCommand } from '../_lib/model';
+import { BUSINESS_CATEGORY_LABEL, canCreateProject, label, projectCommand } from '../_lib/model';
 import { QuickCreateCustomer } from './quick-create-customer';
 import styles from './projects.module.css';
 
@@ -92,6 +96,7 @@ export function CreateProject({
               ...fields,
               customerPartyId: fields.customerPartyId || null,
               salesOrderId: fields.salesOrderId || null,
+              businessCategory: fields.businessCategory || null,
             });
             if (!parsed.success || (!customer && fields.salesOrderId)) {
               const next: Record<string, string> = {};
@@ -148,6 +153,20 @@ export function CreateProject({
                 defaultValue="service"
                 options={PROJECT_TYPES.map((value) => ({ value, label: label(value) }))}
                 onChange={() => clear('type')}
+              />
+            )}
+          </Field>
+          <Field label="Business category" optional>
+            {(p) => (
+              <Select
+                {...p}
+                name="businessCategory"
+                defaultValue=""
+                placeholder="Not set"
+                options={PROJECT_BUSINESS_CATEGORIES.map((value) => ({
+                  value,
+                  label: BUSINESS_CATEGORY_LABEL[value],
+                }))}
               />
             )}
           </Field>

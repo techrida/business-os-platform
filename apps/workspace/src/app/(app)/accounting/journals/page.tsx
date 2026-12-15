@@ -3,7 +3,9 @@ import { JournalListQuerySchema } from '@bos/contracts';
 import type { Metadata } from 'next';
 
 import { Alert } from '@/components/ui/alert';
+import { DatePicker } from '@/components/ui/date-picker';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Field } from '@/components/ui/field';
 import { HubLayout } from '@/components/ui/hub-layout';
 import { listJournals } from '@/lib/api-gl-journals';
 import { requireStaffSession } from '@/lib/bff';
@@ -51,12 +53,21 @@ export default async function JournalsPage({
             method="get"
             style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'end' }}
           >
-            <label>
-              From <input type="date" name="from" defaultValue={parsed.data.from} />
-            </label>
-            <label>
-              To <input type="date" name="to" defaultValue={parsed.data.to} />
-            </label>
+            <Field label="From" optional>
+              {(control) => (
+                <DatePicker
+                  {...control}
+                  name="from"
+                  defaultValue={parsed.data.from}
+                  showBs={false}
+                />
+              )}
+            </Field>
+            <Field label="To" optional>
+              {(control) => (
+                <DatePicker {...control} name="to" defaultValue={parsed.data.to} showBs={false} />
+              )}
+            </Field>
             <label>
               Number starts with <input name="number" defaultValue={parsed.data.number} />
             </label>

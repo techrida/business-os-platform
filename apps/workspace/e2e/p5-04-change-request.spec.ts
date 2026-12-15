@@ -55,7 +55,6 @@ test('a priced customer change requires signed evidence, internal and customer a
       ['Timeline impact (days)', '2'],
       ['Budget impact', 'Add labour'],
       ['Internal cost impact (NPR)', '1000'],
-      ['Margin impact (%)', '1'],
     ] as const)
       await pm.getByLabel(label, { exact: true }).fill(value);
     await chooseOption(selectByLabel(pm, 'Pricing'), 'priced');

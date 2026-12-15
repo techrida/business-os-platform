@@ -63,6 +63,8 @@ const SQL_BILLABLE = readFileSync(
   .split('\n')
   .filter((line) => /^ALTER TABLE "app"\."(employee_cost_rates|timesheet_entries)" /.test(line))
   .join('\n');
+const TAG_C29 = '0895_project_business_category';
+const SQL_C29 = readFileSync(new URL(`../migrations/${TAG_C29}.sql`, import.meta.url), 'utf8');
 
 interface JournalEntry {
   idx: number;
@@ -234,7 +236,7 @@ const DRIZZLE: Record<string, PgTable> = {
 /** The quoted values of `"<column>" in ('a', 'b')` inside the named CHECK constraint (0226's when it re-adds it). */
 function checkList(constraint: string, column: string): string[] {
   const line = new RegExp(`CONSTRAINT "${constraint}" CHECK \\((.*)\\)[,;]?$`, 'm').exec(
-    `${SQL_LIFECYCLE}\n${SQL_CORE}\n${SQL_PM}`,
+    `${SQL_LIFECYCLE}\n${SQL_CORE}\n${SQL_PM}\n${SQL_C29}`,
   );
   if (!line) throw new Error(`no CHECK ${constraint}`);
   const list = new RegExp(`"${column}"(?:->>'\\w+')? in \\(([^)]*)\\)`).exec(line[1] ?? '');
@@ -243,7 +245,7 @@ function checkList(constraint: string, column: string): string[] {
 }
 
 describe('0224, 0225, 0226, 0227 and their Drizzle schemas', () => {
-  const parsed = parseSql(`${SQL_CORE}\n${SQL_PM}\n${SQL_LIFECYCLE}\n${SQL_BILLABLE}`);
+  const parsed = parseSql(`${SQL_CORE}\n${SQL_PM}\n${SQL_LIFECYCLE}\n${SQL_BILLABLE}\n${SQL_C29}`);
 
   it('are the journal entries 124 to 127, right after 0223', () => {
     const journal = JSON.parse(
@@ -285,6 +287,11 @@ describe('0224, 0225, 0226, 0227 and their Drizzle schemas', () => {
       ['projects_status_check', 'status', projects.PROJECT_STATUSES],
       ['projects_origin_check', 'origin', projects.PROJECT_ORIGINS],
       ['projects_type_check', 'type', projects.PROJECT_TYPES],
+      [
+        'projects_business_category_check',
+        'business_category',
+        projects.PROJECT_BUSINESS_CATEGORIES,
+      ],
       ['projects_currency_check', 'currency', projects.P5_CURRENCIES],
       ['project_handovers_status_check', 'status', projects.PROJECT_HANDOVER_STATUSES],
       ['project_closure_checklists_item_check', 'item', projects.PROJECT_CLOSURE_ITEMS],

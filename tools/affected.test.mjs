@@ -124,6 +124,7 @@ test('a package marks its dependents (money-rules -> locale chain)', () => {
   assert.deepEqual([...withDependents(new Set(['@bos/money-rules']), packages)].sort(), [
     '@bos/api',
     '@bos/money-rules',
+    '@bos/workspace',
   ]);
 });
 

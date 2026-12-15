@@ -32,8 +32,8 @@ describe('quickActions', () => {
       'finance.record-payment',
       'lead',
       'customer',
+      'finance.new-manual-journal',
       'quotation',
-      'memos',
     ]);
     expect(quickActions((p) => p === 'p.platform.late').map((t) => t.key)).toEqual([
       'platform.late',
