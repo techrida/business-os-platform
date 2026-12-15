@@ -903,6 +903,10 @@ describe('P5 projects and delivery lifecycle', () => {
     ).rows[0]!;
     expect(pending.status).toBe('planned');
     await post('/v1/invoices/from-schedule', 'finance', { scheduleLineId: pending.id }, 409);
+    milestone = await call<MilestoneDto>('patch', PM() + '/milestones/' + milestone.id, 'pm', {
+      expectedVersion: milestone.version,
+      status: 'delivered',
+    });
     await foreignMutation(portal() + '/milestones/' + milestone.id + '/sign-off', {
       signoffDocumentId: sharedDoc,
     });

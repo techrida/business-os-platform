@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { Breadcrumb, Page } from '@/components/ui/page';
 import { ApiError } from '@/lib/api';
 import { getDocumentTemplate, listDocumentTemplates, listMergeFields } from '@/lib/api-templates';
+import { getPermissionCheck } from '@/lib/live-permissions';
 
 import admin from '../../../admin.module.css';
 import { describeError } from '../../../admin-errors';
@@ -90,6 +91,7 @@ export default async function TemplatePage({
         {loaded.ok ? (
           <TemplateEditor
             mode="create"
+            canConfirmWording={false}
             documentType={documentType}
             initial={startFrom(documentType, loaded.data.start)}
             fields={loaded.data.fields.fields}
@@ -106,9 +108,15 @@ export default async function TemplatePage({
   // Loaded outside `section`, which turns every failure into a message: a 404 here is a missing page.
   let template: DocumentTemplateDto;
   let fields: MergeFieldList;
+  let canConfirmWording: boolean;
   try {
-    template = await getDocumentTemplate(session, id);
+    const [loadedTemplate, allowed] = await Promise.all([
+      getDocumentTemplate(session, id),
+      getPermissionCheck(session),
+    ]);
+    template = loadedTemplate;
     fields = await listMergeFields(session, template.documentType);
+    canConfirmWording = allowed('contract.sign');
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) notFound();
     return (
@@ -127,6 +135,7 @@ export default async function TemplatePage({
       />
       <TemplateEditor
         mode="edit"
+        canConfirmWording={canConfirmWording}
         documentType={template.documentType}
         initial={{
           name: template.name,

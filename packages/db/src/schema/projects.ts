@@ -809,7 +809,9 @@ export const projectMilestones = appSchema.table(
     signOffDocumentId: uuid('sign_off_document_id'),
     billableMarkedAt: timestamp('billable_marked_at', { withTimezone: true }),
     version: integer('version').notNull().default(1),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

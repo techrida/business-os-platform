@@ -17,6 +17,8 @@ import {
   createStaffUser,
   expenseClaims,
   expensePaymentHandoffs,
+  notifications,
+  outbox,
   postingEvents,
   scoped,
 } from '@bos/db';
@@ -44,7 +46,7 @@ import {
   EXPENSE_CLAIM_WORKFLOW_SPEC,
 } from '../../access-settings/access-catalogue';
 import { ApprovalsAdminService } from '../../approvals/admin.service';
-import type { UserNotice } from '../../approvals/ports';
+import type { ApprovalsNotify, UserNotice } from '../../approvals/ports';
 import { ApprovalsService } from '../../approvals/requests.service';
 import {
   addEmployee,
@@ -67,6 +69,10 @@ import { ExpenseApprovalService } from '../approval/expense-approval.service';
 import { ExpenseHandoffsService } from '../handoffs/expense-handoffs.service';
 import { ExpensePayoutPort } from '../handoffs/expense-payout.port';
 import { LedgerService } from '../../ledger/ledger.service';
+import { renderEmail } from '../../../platform/notify/templates';
+import type { EmployeesService } from '../../employees/employees.service';
+import type { ReportingLineService } from '../../employees/structure/reporting-line.service';
+import type { AdvancesService } from '../advances/travel-advances.service';
 
 export const NOW = new Date('2026-12-07T06:00:00Z');
 export const DAY = '2026-12-07';
@@ -94,6 +100,10 @@ export interface ExpenseApprovalHarness {
   E: { employee: string; manager: string; accountant: string; other: string };
   roles: Partial<Record<RoleKey, string[]>>;
   notices: UserNotice[];
+  notify: Pick<ApprovalsNotify, 'notifyUser' | 'notifyRole'>;
+  reporting: ReportingLineService;
+  caller: { current(): ExpensesCallerInfo };
+  advances: AdvancesService | undefined;
   audit: AuditService;
   roleOf: (userId: string) => RoleKey;
   principalFor: (userId: string, role?: RoleKey) => Principal;
@@ -112,12 +122,31 @@ export interface ExpenseApprovalHarness {
     lines?: readonly Partial<ExpenseClaimLineInput>[],
     userId?: string,
     role?: RoleKey,
+    advanceId?: string | null,
   ) => Promise<Awaited<ReturnType<ExpenseClaimsService['submit']>>>;
   decideAll: (requestId: string) => Promise<void>;
   read: <T>(fn: (tx: DbTransaction) => Promise<T>) => Promise<T>;
   row: (id: string) => Promise<typeof expenseClaims.$inferSelect>;
   noticesFor: (dedupeKey: string) => UserNotice[];
   done: () => Promise<void>;
+}
+
+interface ExpenseApprovalHarnessOptions {
+  ledger?: LedgerService;
+  captureNotifications?: boolean;
+  createAdvances?: (deps: {
+    db: Db;
+    caller: { current(): ExpensesCallerInfo };
+    employees: EmployeesService;
+    reporting: ReportingLineService;
+    settings: SettingsService;
+    money: MoneyService;
+    numbering: NumberingService;
+    approvals: ApprovalsService;
+    audit: AuditService;
+    ledger: LedgerService;
+    handoffs: ExpenseHandoffsService;
+  }) => AdvancesService;
 }
 
 async function login(world: StructureWorld, role: RoleKey): Promise<string> {
@@ -132,7 +161,7 @@ async function login(world: StructureWorld, role: RoleKey): Promise<string> {
 
 export async function setUp(
   drizzleDb: Drizzle,
-  options: { ledger?: LedgerService } = {},
+  options: ExpenseApprovalHarnessOptions = {},
 ): Promise<ExpenseApprovalHarness> {
   const world = await createStructureWorld(drizzleDb);
   const db = drizzleDb({ client: tenantScopedPool(world.appPool) as never });
@@ -231,14 +260,53 @@ export async function setUp(
     founder: [U.founder],
   };
   const notices: UserNotice[] = [];
+  const captureNotice = async (tx: unknown, notice: UserNotice): Promise<void> => {
+    notices.push(notice);
+    if (!options.captureNotifications) return;
+    const rendered =
+      notice.email === undefined
+        ? undefined
+        : renderEmail(notice.email.template, notice.email.vars, {
+            workspaceUrl: 'https://workspace.example.test',
+            portalUrl: 'https://portal.example.test',
+          });
+    const scopedTx = tx as DbTransaction;
+    await scopedTx
+      .insert(notifications)
+      .values({
+        tenantId: scope.tenantId,
+        organizationId: scope.organizationId,
+        userId: notice.userId,
+        title: notice.title,
+        body: notice.body,
+        link: notice.link,
+        dedupeKey: notice.dedupeKey,
+      })
+      .onConflictDoNothing({
+        target: [notifications.tenantId, notifications.userId, notifications.dedupeKey],
+      });
+    if (notice.email !== undefined && rendered !== undefined)
+      await scopedTx
+        .insert(outbox)
+        .values({
+          tenantId: scope.tenantId,
+          organizationId: scope.organizationId,
+          kind: 'email',
+          template: notice.email.template,
+          toUserId: notice.userId,
+          toEmail: `user-${notice.userId}@example.test`,
+          subject: rendered.subject,
+          bodyText: rendered.text,
+          bodyHtml: rendered.html,
+          dedupeKey: `${notice.dedupeKey}:${notice.userId}`,
+        })
+        .onConflictDoNothing({ target: [outbox.tenantId, outbox.dedupeKey] });
+  };
   const notify = {
-    notifyUser: vi.fn((_tx: unknown, notice: UserNotice) => {
-      notices.push(notice);
-      return Promise.resolve();
-    }),
-    notifyRole: vi.fn((_tx: unknown, _role: RoleKey, notice: Omit<UserNotice, 'userId'>) => {
-      void notice;
-      return Promise.resolve();
+    notifyUser: vi.fn((tx: unknown, notice: UserNotice) => captureNotice(tx, notice)),
+    notifyRole: vi.fn(async (tx: unknown, role: RoleKey, notice: Omit<UserNotice, 'userId'>) => {
+      if (!options.captureNotifications) return;
+      for (const userId of roles[role] ?? []) await captureNotice(tx, { ...notice, userId });
     }),
   };
   const directory = {
@@ -270,14 +338,32 @@ export async function setUp(
   const structure = buildServices(world, structureCaller);
   const employees = structure.employees;
   const handoffs = new ExpenseHandoffsService(db, caller);
+  const settings = new SettingsService(db);
+  const money = new MoneyService(db, settings);
+  const numbering = new NumberingService();
+  const ledger = options.ledger ?? new LedgerService();
+  const advances = options.createAdvances?.({
+    db,
+    caller,
+    employees,
+    reporting: structure.line,
+    settings,
+    money,
+    numbering,
+    approvals,
+    audit,
+    ledger,
+    handoffs,
+  });
   const expenseApproval = new ExpenseApprovalService(
     approvals,
     new SettingsService(db),
     employees,
     structure.line,
-    options.ledger ?? new LedgerService(),
+    ledger,
     handoffs,
     () => NOW,
+    advances,
   );
   const unused = {} as never;
   const documents = new DocumentsService(db, unused, unused, unused, unused, audit);
@@ -298,8 +384,8 @@ export async function setUp(
     db,
     caller,
     employees,
-    new MoneyService(db, new SettingsService(db)),
-    new NumberingService(),
+    money,
+    numbering,
     documents,
     new ExpensePolicyService(db),
     expenseApproval,
@@ -312,6 +398,7 @@ export async function setUp(
   const subject = new ExpenseClaimSubject(expenseApproval, receiptPolicy);
   approvals.registerSubject(subject);
   const payout = new ExpensePayoutPort(audit);
+  if (advances !== undefined) payout.registerAdvanceApplier(advances);
   as(U.employee);
 
   async function attachReceipt(claimId: string): Promise<string> {
@@ -333,6 +420,7 @@ export async function setUp(
     inputLines: readonly Partial<ExpenseClaimLineInput>[] = [{}],
     userId = U.employee,
     role: RoleKey = roleByUser.get(userId) ?? 'operations_officer',
+    advanceId?: string | null,
   ) {
     return requestAs(userId, role, async () => {
       const employeeId = userId === U.accountant ? E.accountant : E.employee;
@@ -352,7 +440,11 @@ export async function setUp(
         });
       }
       const saved = await claims.putLines(draft.id, { expectedVersion: draft.version, lines });
-      return claims.submit(draft.id, { expectedVersion: saved.version }, randomUUID());
+      const linked =
+        advanceId === undefined
+          ? saved
+          : await claims.linkAdvance(draft.id, { expectedVersion: saved.version, advanceId });
+      return claims.submit(draft.id, { expectedVersion: linked.version }, randomUUID());
     });
   }
 
@@ -431,6 +523,10 @@ export async function setUp(
     E,
     roles,
     notices,
+    notify,
+    reporting: structure.line,
+    caller,
+    advances,
     audit,
     roleOf: (userId) => roleByUser.get(userId) ?? 'operations_officer',
     principalFor: (userId, role = roleByUser.get(userId) ?? 'operations_officer') => {

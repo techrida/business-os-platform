@@ -9,6 +9,7 @@ import { ID, KEY } from '../_lib/test-fixtures';
 
 import { PromiseDialog } from './promise-dialog';
 
+const PROMISE_ID = '33333333-3333-4333-8333-333333333333';
 const mocks = vi.hoisted(() => ({ action: vi.fn(), refresh: vi.fn(), reload: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
 // The real server action needs a session; here it records what the form posted and answers like the action does.
@@ -40,7 +41,10 @@ afterEach(async () => {
   Object.defineProperty(window, 'location', { configurable: true, value: originalLocation });
 });
 
-async function open(replacing: string | null = null, today = todayInKathmandu()) {
+async function open(
+  replacing: { id: string; date: string } | null = null,
+  today = todayInKathmandu(),
+) {
   mounted = await mountForm(
     <PromiseDialog
       invoiceId={ID}
@@ -68,9 +72,22 @@ async function type(el: HTMLTextAreaElement, value: string) {
 }
 
 describe('PromiseDialog', () => {
-  it('names the promise it replaces', async () => {
-    const dialog = await open('01 Dec 2026');
+  it('asks for a reason only when it replaces a promise, and sends the promise it replaces', async () => {
+    const dialog = await open({ id: PROMISE_ID, date: '01 Dec 2026' });
     expect(dialog.textContent).toContain('This replaces the promise for 01 Dec 2026.');
+    expect(dialog.querySelector<HTMLInputElement>('input[name="replacesPromiseId"]')?.value).toBe(
+      PROMISE_ID,
+    );
+    const reason = dialog.querySelector<HTMLTextAreaElement>('textarea[name="replaceReason"]');
+    expect(reason?.required).toBe(true);
+    expect(dialog.textContent).toContain('Reason for replacing');
+
+    await mounted?.unmount();
+    mounted = undefined;
+    document.body.innerHTML = '';
+    const first = await open();
+    expect(first.querySelector('input[name="replacesPromiseId"]')).toBeNull();
+    expect(first.querySelector('textarea[name="replaceReason"]')).toBeNull();
   });
 
   it('posts the invoice, the page key and the note, and keeps the note and shows the field error on a refusal', async () => {

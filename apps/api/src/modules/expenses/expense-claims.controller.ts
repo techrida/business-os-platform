@@ -2,6 +2,7 @@
 // its input and makes one service call; the service checks the record (404 for a claim the caller cannot reach).
 import {
   CreateExpenseClaimBodySchema,
+  LinkClaimAdvanceBodySchema,
   ListExpenseClaimsQuerySchema,
   type ExpenseClaimDto,
   type ExpenseClaimListItemDto,
@@ -93,5 +94,15 @@ export class ExpenseClaimsController {
   @Can('expense.claim')
   cancel(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown): Promise<ExpenseClaimDto> {
     return this.claims.cancel(id, body);
+  }
+
+  @Post(':id/link-advance')
+  @HttpCode(200)
+  @Can('expense.claim')
+  linkAdvance(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+  ): Promise<ExpenseClaimDto> {
+    return this.claims.linkAdvance(id, parseOr400(LinkClaimAdvanceBodySchema, body));
   }
 }
