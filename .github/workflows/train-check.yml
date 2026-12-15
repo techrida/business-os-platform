@@ -47,6 +47,8 @@ jobs:
         run: pnpm format:check
 
       - name: Typecheck
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
         run: pnpm typecheck
 
       - name: Lint (zero warnings allowed)
