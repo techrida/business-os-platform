@@ -59,6 +59,7 @@ import { NumberingService } from '../../../platform/settings/numbering.service';
 import { SettingsService } from '../../../platform/settings/settings.service';
 import { ApprovalsNotify } from '../../approvals/ports';
 import { ApprovalsService } from '../../approvals/requests.service';
+import { recordActivity } from '../../vendors/history/record-activity';
 import { itemCodesOf, resolveLineItems } from '../line-items';
 import { RECEIVING_PO_STATUSES } from '../receipts/receipt.rules';
 import {
@@ -234,8 +235,10 @@ export class PurchaseRequestsService {
     };
   }
 
-  async activity(_id: string): Promise<RecordActivityRow[]> {
-    throw new Error('not implemented');
+  async activity(id: string): Promise<RecordActivityRow[]> {
+    await this.get(id);
+    const { scope } = this.caller.current();
+    return recordActivity(this.audit, scope, PURCHASE_REQUEST_AUDIT_ENTITY, id);
   }
 
   /**

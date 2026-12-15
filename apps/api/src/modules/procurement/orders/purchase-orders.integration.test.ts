@@ -582,6 +582,7 @@ describe('issue', () => {
     const po = await draftPo();
     const dto = await service.issue(po.id, randomUUID());
     expect(dto).toMatchObject({ status: 'issued', currentVersion: 1 });
+    expect((await service.activity(po.id))[0]?.label).toBe('Order issued');
     expect(dto.number).toMatch(/^PO-T-/);
     expect(dto.issuedAt).toBe(now.toISOString());
     const versions = await service.versions(po.id);
@@ -1486,6 +1487,18 @@ describe('list filters, search and paging', () => {
 // ---------------------------------------------------------------------------------------- read-only readers
 
 describe('a read-only purchase order view for accountant, finance and warehouse (F1-Q52)', () => {
+  it('lets a bill reader who reaches the request read activity', async () => {
+    const po = await issued();
+    as(U.acct, 'accountant');
+    current.grants = new Map<Permission, Scope>([['payables.bill.read', 'all']]);
+    expect((await service.activity(po.id))[0]?.label).toBe('Order issued');
+
+    current.grants = new Map();
+    const error = await service.activity(po.id).catch((reason: unknown) => reason);
+    expect(error).toBeInstanceOf(HttpException);
+    expect((error as HttpException).getStatus()).toBe(404);
+  });
+
   it('lets each of them open the list, the detail, its versions and its progress, and offers only their own action', async () => {
     const po = await issued();
     const readers: Array<[string, RoleKey]> = [

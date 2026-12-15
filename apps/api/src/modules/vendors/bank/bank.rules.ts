@@ -82,7 +82,7 @@ export function bankAccountCapabilities(
   return {
     verify: decidable && !isProposer,
     verifyBlockedBySod: decidable && isProposer,
-    withdraw: false,
+    withdraw: row.status === 'proposed' && isProposer,
   };
 }
 

@@ -48,6 +48,7 @@ import { SettingsService } from '../../../platform/settings/settings.service';
 import { ApprovalsNotify } from '../../approvals/ports';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { BILLABLE_PO_STATUSES } from '../../payables/bills/vendor-bill.rules';
+import { recordActivity } from '../../vendors/history/record-activity';
 import { itemCodesOf, resolveLineItems } from '../line-items';
 import { emergencyReviewDue, requestEmergencyReview } from '../receipts/emergency-review';
 import { purchaseRequestRef } from '../requests/purchase-requests.service';
@@ -430,8 +431,10 @@ export class PurchaseOrdersService {
     throw notFound();
   }
 
-  async activity(_id: string): Promise<RecordActivityRow[]> {
-    throw new Error('not implemented');
+  async activity(id: string): Promise<RecordActivityRow[]> {
+    await this.get(id);
+    const { scope } = this.caller.current();
+    return recordActivity(this.audit, scope, PO_AUDIT_ENTITY, id);
   }
 
   /** The detail of order `id` in the acting entity, or undefined when it is not there or `reads` refuses its request. */

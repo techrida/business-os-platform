@@ -17,6 +17,7 @@ import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
 import { FactList, Panel, type Fact } from '@/components/ui/panel';
 import { Table, Td, Th } from '@/components/ui/table';
 import { ViewDocument } from '@/components/ui/view-document';
+import { RecordComments } from '@/components/ui/record-comments/record-comments';
 import {
   getPoProgress,
   getPurchaseOrder,
@@ -30,6 +31,8 @@ import { requireStaffSession } from '@/lib/bff';
 import { getNumberSystems } from '@/lib/display-settings';
 import { getGrants } from '@/lib/grants';
 import { getPermissionCheck } from '@/lib/live-permissions';
+import { getPurchaseOrderActivity } from '@/lib/api-record-activity';
+import { getVendor } from '@/lib/api-vendors';
 import { when } from '@/lib/kernel-format';
 
 import { ApprovalHistory, loadApproval } from '../../../payables/_components/approval-history';
@@ -55,6 +58,8 @@ import {
 import styles from '../orders.module.css';
 import { receiveAction } from './receive-action';
 import { TermsPanel } from './terms-panel';
+import { BlockedVendorBanner } from '../../blocked-vendor-banner';
+import { RecordActivityPanel } from '../../record-activity-panel';
 
 export const metadata: Metadata = { title: 'Purchase order · Business OS' };
 export const dynamic = 'force-dynamic';
@@ -372,14 +377,16 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
     );
   }
 
+  const grants = poGrants(await getGrants(session));
   // The panels load on their own: one failing leaves the rest usable.
-  const [versions, progress] = await Promise.allSettled([
+  const [versions, progress, activity, vendorResult] = await Promise.allSettled([
     listPoVersions(session, id),
     getPoProgress(session, id),
+    getPurchaseOrderActivity(session, id),
+    grants.vendorRead ? getVendor(session, po.vendorId) : Promise.resolve(null),
   ]);
 
   const approval = await loadApproval(session, approvalRequestOf(po, versions));
-  const grants = poGrants(await getGrants(session));
   const allowed = await getPermissionCheck(session);
   const can = orderActions(po.status, grants);
   // Only a draft changes vendor (F1-Q40 a), so only a draft the person may issue asks for the approved vendors.
@@ -555,6 +562,8 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
                   idempotencyKey={randomUUID()}
                   vendors={vendorChoices}
                   problem={vendorLookup?.problem}
+                  search={vendorLookup?.more ?? false}
+                  currentVendorId={po.vendorId}
                 />
               ) : null}
               {mayEnterBill ? (
@@ -598,6 +607,9 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
           This order stays as it was, and no action is open on it, until the approvers decide. New
           receipts are paused until then.
         </Alert>
+      ) : null}
+      {vendorResult.status === 'fulfilled' && vendorResult.value?.status === 'blocked' ? (
+        <BlockedVendorBanner />
       ) : null}
 
       <div className={layout.detailColumns}>
@@ -647,6 +659,8 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
           mayRetryPdf={grants.issue}
         />
       )}
+      <RecordActivityPanel title="History" result={activity} what="history" retry={here} />
+      <RecordComments subjectType="purchase_order" subjectId={po.id} />
     </Page>
   );
 }

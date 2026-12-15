@@ -430,6 +430,26 @@ export async function decideBankAction(prev: PanelState, form: FormData): Promis
   );
 }
 
+export async function withdrawBankAction(prev: PanelState, form: FormData): Promise<PanelState> {
+  const o = await open(form, prev);
+  if (!o.ok) return o.state;
+  const accountId = text(form, 'accountId');
+  if (!isGuid(accountId)) {
+    return { savedCount: prev.savedCount, key: o.key, errors: {}, error: INCOMPLETE, reload: true };
+  }
+  const reason = parseReason(text(form, 'reason'));
+  if (!reason.ok) {
+    return { savedCount: prev.savedCount, key: o.key, errors: { reason: reason.error } };
+  }
+  try {
+    await rejectBankAccount(o.session, o.vendorId, accountId, { reason: reason.data }, o.key);
+  } catch (err) {
+    return refused(prev, o.key, vendorFailure(err, 'withdraw'));
+  }
+  revalidatePath(`/vendors/${o.vendorId}`);
+  return done(prev, 'The bank change was withdrawn.');
+}
+
 export async function grantPortalAction(prev: PanelState, form: FormData): Promise<PanelState> {
   const o = await open(form, prev);
   if (!o.ok) return o.state;

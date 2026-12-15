@@ -18,7 +18,7 @@ import {
   Post,
 } from '@nestjs/common';
 
-import { Can } from '../../../platform/authz/decorators';
+import { AnyAuthenticated, Can } from '../../../platform/authz/decorators';
 import { parseOr400 } from '../../approvals/approvals.controller';
 import { requireIdempotencyKey } from '../../customers/customers.types';
 import { stripAccountSpaces } from './bank.rules';
@@ -77,10 +77,10 @@ export class VendorBankController {
     return this.bank.verify(id, accountId, parseOr400(VerifyBankAccountBodySchema, body), key);
   }
 
-  /** 200 with the rejected account. 409 when it is not proposed. */
+  /** A verifier rejects; the proposer withdraws their own proposal (SUP-D10). 409 when it is not proposed. */
   @Post(':accountId/reject')
   @HttpCode(200)
-  @Can('vendor.bank.verify')
+  @AnyAuthenticated()
   reject(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('accountId', ParseUUIDPipe) accountId: string,

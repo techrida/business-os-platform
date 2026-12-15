@@ -239,8 +239,6 @@ export const DISCARD_NON_BLOCKING = [
   'vendor_accounts.vendor_id',
   'vendor_bank_accounts.vendor_id',
   'vendor_contacts.vendor_id',
-  // The optional preferred vendor on reorder setup remains as historical configuration when archived.
-  'stock_reorder_rules.preferred_vendor_id',
   // The vendor's portal org (portal access follows the vendor status: none once archived).
   'idp_orgs.party_id',
   // The KYB case: withdrawn, with its files kept.

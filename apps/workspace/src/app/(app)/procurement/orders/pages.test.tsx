@@ -257,8 +257,7 @@ describe('the purchase order list', () => {
     expect(out).toContain('Clear filters');
   });
 
-  it('names each vendor from the list response, with no vendor read per row', async () => {
-    vendors.getVendor.mockRejectedValue(apiError(403));
+  it('keeps vendor names from the list and reads one vendor for the blocked-order banner', async () => {
     api.listPurchaseOrdersPage.mockResolvedValue(
       page([order(), order({ id: LINE, number: 'PO-2082-0002', vendorName: 'Everest Supplies' })]),
     );
@@ -269,7 +268,7 @@ describe('the purchase order list', () => {
     expect(vendors.getVendor).not.toHaveBeenCalled();
     api.getPurchaseOrder.mockResolvedValue(order());
     expect(await detail()).toContain('Himal Traders Pvt. Ltd.');
-    expect(vendors.getVendor).not.toHaveBeenCalled();
+    expect(vendors.getVendor).toHaveBeenCalledExactlyOnceWith(session, VENDOR);
   });
 
   it('counts the orders per card with one-row reads over the same scoped list', async () => {

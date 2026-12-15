@@ -25,6 +25,7 @@ const PO = '11111111-1111-4111-8111-111111111111';
 const KEY = '33333333-3333-4333-8333-333333333333';
 const VENDOR_A = '66666666-6666-4666-8666-666666666666';
 const VENDOR_B = '77777777-7777-4777-8777-777777777777';
+const CURRENT_VENDOR = '88888888-8888-4888-8888-888888888888';
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -74,6 +75,8 @@ it('does not send a VAT tick given for vendor A when the vendor is changed to B'
       number="PO-2082-0001"
       idempotencyKey={KEY}
       reloadHref={`/procurement/orders/${PO}`}
+      search={false}
+      currentVendorId={CURRENT_VENDOR}
       vendors={[
         { id: VENDOR_A, name: 'Alpha Traders' },
         { id: VENDOR_B, name: 'Bravo Supplies' },

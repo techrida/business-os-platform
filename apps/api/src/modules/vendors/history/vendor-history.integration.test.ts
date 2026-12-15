@@ -27,7 +27,6 @@ import type { Db } from '../../../platform/db/db.module';
 import { VendorHistoryService } from './vendor-history.service';
 import { VendorsService } from '../vendors.service';
 import { VerificationService } from '../../verification/verification.service';
-import { VendorsCaller } from '../vendors.caller';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
 
@@ -168,14 +167,8 @@ beforeAll(async () => {
   const verification = {
     resetForIdentityChangeInTx: vi.fn().mockResolvedValue({ reset: false }),
   } as unknown as VerificationService;
-  vendorService = new VendorsService(
-    db,
-    authz as never,
-    caller as unknown as VendorsCaller,
-    verification,
-    audit,
-  );
-  history = new VendorHistoryService(db, caller as unknown as VendorsCaller, vendorService, audit);
+  vendorService = new VendorsService(db, authz as never, caller, verification, audit);
+  history = new VendorHistoryService(db, caller, vendorService, audit);
 });
 
 afterAll(async () => {
@@ -439,8 +432,9 @@ describe('VendorHistoryService.activity', () => {
       pan: null,
     });
     const rows = await history.activity(vendor.id);
+    expect(typeof rows[0]?.actorName).toBe('string');
+    expect(rows[0]?.actorName).not.toBe('');
     expect(rows[0]).toMatchObject({
-      actorName: expect.any(String),
       label: 'Kind or country changed',
       detail: 'Kind: company to foreign; Country: NP to IN',
     });
