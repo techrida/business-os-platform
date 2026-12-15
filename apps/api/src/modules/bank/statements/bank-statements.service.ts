@@ -1,6 +1,5 @@
 // Bank statement import (P7 unit F18): import profiles, CSV preview, import and discard.
 import type {
-  BankColumnMap,
   BankImportDateFormat,
   BankImportProfileDto,
   BankStatementDetailDto,
@@ -118,7 +117,7 @@ function profileDto(row: ProfileRow): BankImportProfileDto {
   return {
     id: row.id,
     bankAccountId: row.bankAccountId,
-    columnMap: row.columnMap as BankColumnMap,
+    columnMap: row.columnMap,
     dateFormat: row.dateFormat,
     amountStyle: row.amountStyle,
     headerRows: row.headerRows,
@@ -130,7 +129,7 @@ function profileDto(row: ProfileRow): BankImportProfileDto {
 
 function profileOf(row: ProfileRow): StatementProfile {
   return {
-    columnMap: row.columnMap as BankColumnMap,
+    columnMap: row.columnMap,
     dateFormat: row.dateFormat as BankImportDateFormat,
     amountStyle: row.amountStyle,
     headerRows: row.headerRows,
@@ -158,14 +157,14 @@ export class BankStatementsService {
           eq(companyBankAccounts.organizationId, bankStatements.organizationId),
           eq(companyBankAccounts.id, bankStatements.bankAccountId),
         );
-        const conditions = [scoped(scope).where(bankStatements)];
+        const filters = [];
         if (query.bankAccountId !== undefined)
-          conditions.push(eq(bankStatements.bankAccountId, query.bankAccountId));
-        if (query.status !== undefined) conditions.push(eq(bankStatements.status, query.status));
+          filters.push(eq(bankStatements.bankAccountId, query.bankAccountId));
+        if (query.status !== undefined) filters.push(eq(bankStatements.status, query.status));
         if (!(principal !== undefined && can(principal, 'payroll.payout.read').allowed)) {
-          conditions.push(eq(companyBankAccounts.isPayrollAccount, false));
+          filters.push(eq(companyBankAccounts.isPayrollAccount, false));
         }
-        const where = and(...conditions);
+        const where = and(scoped(scope).where(bankStatements), ...filters);
         const rows = await tx
           .select({ statement: bankStatements })
           .from(bankStatements)
