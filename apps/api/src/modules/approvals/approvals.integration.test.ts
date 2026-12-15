@@ -3860,7 +3860,7 @@ describe('X-C35 badge announce after an approval action', () => {
     const payloads: string[] = [];
     let connected = false;
     client.on('notification', (notification) => {
-      if (notification.payload !== null) payloads.push(notification.payload);
+      if (typeof notification.payload === 'string') payloads.push(notification.payload);
     });
 
     try {
