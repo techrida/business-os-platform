@@ -192,7 +192,7 @@ export function TransferForm({
                     value={line.fromLocationId || null}
                     label="From location"
                     onChange={(fromLocationId) =>
-                      updateLine(line.key, { fromLocationId, serialNos: [] })
+                      updateLine(line.key, { fromLocationId: fromLocationId ?? '', serialNos: [] })
                     }
                   />
                   {errors[`${line.key}.from`] ? (
@@ -206,7 +206,9 @@ export function TransferForm({
                     kinds={['storage', 'quarantine']}
                     value={line.toLocationId || null}
                     label="To location"
-                    onChange={(toLocationId) => updateLine(line.key, { toLocationId })}
+                    onChange={(toLocationId) =>
+                      updateLine(line.key, { toLocationId: toLocationId ?? '' })
+                    }
                   />
                   {!sameWarehouse ? <p>Choose now or when it arrives.</p> : null}
                   {errors[`${line.key}.to`] ? <p role="alert">{errors[`${line.key}.to`]}</p> : null}
