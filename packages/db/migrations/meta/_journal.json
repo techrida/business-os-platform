@@ -1396,6 +1396,27 @@
       "breakpoints": true
     },
     {
+      "idx": 585,
+      "version": "7",
+      "when": 1783000001585,
+      "tag": "0585_bank_and_cash",
+      "breakpoints": true
+    },
+    {
+      "idx": 586,
+      "version": "7",
+      "when": 1783000001586,
+      "tag": "0586_deposit_and_cash_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 587,
+      "version": "7",
+      "when": 1783000001587,
+      "tag": "0587_payroll_bank_account_mark",
+      "breakpoints": true
+    },
+    {
       "idx": 590,
       "version": "7",
       "when": 1783000001590,

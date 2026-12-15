@@ -15,7 +15,7 @@ export const FINANCE_NAV: readonly NavEntry[] = [
     label: 'Bank',
     href: '/accounting/bank',
     icon: 'banknote',
-    phase: 'later',
+    phase: 'P7',
     permission: 'bank.read',
   },
   {
@@ -112,7 +112,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/bank',
     order: 10,
     permission: 'bank.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.bank.statements',
@@ -139,7 +139,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/payments/unassigned',
     order: 40,
     permission: 'payment.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.ledger.journals',

@@ -39,7 +39,12 @@ describe('Finance registry rows (F00)', () => {
     expect(FINANCE_NAV.map((row) => row.id)).toEqual(NAV_IDS);
     expect(FINANCE_NAV_TABS.map((row) => row.id)).toEqual(TAB_IDS);
     expect(FINANCE_SETTINGS.map((row) => row.id)).toEqual(SETTINGS_IDS);
-    const p7Nav = new Set(['finance.ledger', 'finance.assets', 'finance.period-close']);
+    const p7Nav = new Set([
+      'finance.bank',
+      'finance.assets',
+      'finance.ledger',
+      'finance.period-close',
+    ]);
     for (const row of FINANCE_NAV) {
       expect(row.phase, row.id).toBe(p7Nav.has(row.id) ? 'P7' : 'later');
       expect(row.group, row.id).toBe('finance');
@@ -52,6 +57,8 @@ describe('Finance registry rows (F00)', () => {
       'finance.payments.aging',
       'finance.payments.batches',
       'finance.tax.tds',
+      'finance.bank.accounts',
+      'finance.bank.unassigned',
       'finance.ledger.journals',
       'finance.ledger.accounts',
       'finance.ledger.trial-balance',
