@@ -30,6 +30,12 @@ const KEY_FILES: Record<string, readonly string[]> = {
   'apps/api/src/platform/documents/valkey-link-store.ts': ['dl:'],
   'apps/api/src/platform/health/health.service.ts': ['bos:valkey-instance', 'bull:'],
   'apps/api/src/platform/users/sign-out-marks.ts': ['bos:sign-out:'],
+  'apps/api/src/modules/me/session-directory.ts': [
+    'ws:sess:',
+    'pt:sess:',
+    'bos:sessions:',
+    'bos:sess-revoked:',
+  ],
   // OIDC facades pass the client to the shared implementation; they build no keys themselves.
   'apps/portal/src/lib/oidc.ts': [],
   'apps/portal/src/lib/valkey-instance.server.ts': ['bos:valkey-instance'],
