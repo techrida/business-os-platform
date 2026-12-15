@@ -10,13 +10,13 @@ export const ERRORS_ALERT_JOB = 'errors';
 export const ERRORS_ALERT_RETRY_MS = 60_000;
 
 /** The text of one `errors.rate` alert. No customer data: a count and a route template. */
-export function errorsRateMessage(_burst: ServerErrorBurst): string {
-  throw new Error('not implemented');
+export function errorsRateMessage(burst: ServerErrorBurst): string {
+  return `${burst.count} server errors (HTTP 500 and above) in the last 5 minutes. Last route: ${burst.route}.`;
 }
 
 /** The dedupe key: one alert per UTC hour, whatever the number of bursts in it. */
-export function errorsRateDedupeKey(_burst: ServerErrorBurst): string {
-  throw new Error('not implemented');
+export function errorsRateDedupeKey(burst: ServerErrorBurst): string {
+  return `errors.rate:${Math.floor(burst.atMs / 3_600_000)}`;
 }
 
 /**
@@ -34,11 +34,32 @@ export class ServerErrorAlerter implements OnModuleInit {
   ) {}
 
   onModuleInit(): void {
-    throw new Error('not implemented');
+    this.watch.onBurst((burst) => {
+      void this.send(burst);
+    });
   }
 
   /** Never throws. */
-  async send(_burst: ServerErrorBurst): Promise<void> {
-    throw new Error('not implemented');
+  async send(burst: ServerErrorBurst): Promise<void> {
+    this.logger.warn(
+      `server errors: ${burst.count} in 5 minutes, last ${burst.route} (correlationId=${burst.correlationId ?? 'none'})`,
+    );
+    const alert = {
+      rule: 'errors.rate' as const,
+      message: errorsRateMessage(burst),
+      dedupeKey: errorsRateDedupeKey(burst),
+      ...(burst.correlationId === null ? {} : { correlationId: burst.correlationId }),
+    };
+    try {
+      const result = await this.tenants.forEachTenant(ERRORS_ALERT_JOB, async (scope) => {
+        await this.alerts.raise(scope, alert);
+      });
+      if (result.failed.length > 0) this.watch.retryAfter(ERRORS_ALERT_RETRY_MS);
+    } catch (error) {
+      this.logger.error(
+        `errors.rate alert could not be sent: ${error instanceof Error ? error.name : 'unknown'}`,
+      );
+      this.watch.retryAfter(ERRORS_ALERT_RETRY_MS);
+    }
   }
 }
