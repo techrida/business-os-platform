@@ -8,7 +8,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AuditService } from '../../../platform/audit/audit.service';
 import { CloseCheckRegistry } from './close-check.registry';
 import { GlPeriodsService } from './gl-periods.service';
-import { PostingGateRegistry } from '../engine/posting-gate.registry';
 import { systemActor, withTx } from '../../../platform/db/tx';
 import { createLoaderHarness, type LoaderHarness } from '../loaders/test/harness';
 
@@ -16,8 +15,6 @@ let h: LoaderHarness;
 
 beforeAll(async () => {
   h = await createLoaderHarness(drizzle);
-  const gates = h.moduleRef.get(PostingGateRegistry);
-  gates.register({ owner: 'supply', postsFrom: () => Promise.resolve(null) });
 });
 
 afterAll(async () => {
