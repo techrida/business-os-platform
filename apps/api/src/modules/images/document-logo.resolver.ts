@@ -230,9 +230,11 @@ export class DocumentLogoResolverFactory {
   }
 
   /** The signature image resolver for one tenant and entity: the same rules as the logo, for an `entity_signature`. */
-  signatureForScope(_scope: TxScope): DocumentSignatureResolver {
-    return async () => {
-      throw new Error('not implemented');
+  signatureForScope(scope: TxScope): DocumentSignatureResolver {
+    return async (documentId) => {
+      const loaded = await this.load(scope, documentId, ENTITY_SIGNATURE);
+      if (loaded === null) return null;
+      return this.toDataUrl(loaded.mime, loaded.bytes, documentId);
     };
   }
 
