@@ -206,6 +206,7 @@ export function MyTime({
   to,
   status,
   offset,
+  draftOwner,
 }: {
   today: string;
   settings: ReadResult<WorkdaySettingsDto>;
@@ -219,6 +220,7 @@ export function MyTime({
   to: string;
   status: TimesheetStatus | '';
   offset: number;
+  draftOwner?: string | undefined;
 }) {
   const router = useRouter();
   const [edit, setEdit] = useState<EntryRow | null>(null);
@@ -315,6 +317,7 @@ export function MyTime({
               refresh();
             }}
             onCancel={() => setEdit(null)}
+            draftOwner={draftOwner}
           />
         </div>
       )}

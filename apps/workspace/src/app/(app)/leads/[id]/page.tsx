@@ -523,7 +523,12 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
         <div className={`${styles.detailStack} ${layout.sideColumn}`}>
           {canEdit ? (
             <Panel title="Log activity" className={styles.detailPanel}>
-              <ActivityForm action={logActivityAction} subjectKind="leadId" subjectId={lead.id} />
+              <ActivityForm
+                action={logActivityAction}
+                subjectKind="leadId"
+                subjectId={lead.id}
+                draftOwner={session.sub}
+              />
             </Panel>
           ) : null}
 

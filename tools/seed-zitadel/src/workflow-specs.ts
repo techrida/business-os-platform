@@ -562,10 +562,10 @@ export const UAT_WAIVER_WORKFLOW_SPEC: unknown = {
         id: 'founder',
         kind: 'role',
         role: 'founder',
-        reason: 'Founder approval because the billing it unblocks exceeds NPR 1,000,000.00',
+        reason: 'Founder approval because the project value exceeds NPR 1,000,000.00',
       },
       position: 'end',
-      reason: 'Billing unblocked of NPR {amountNpr} is above NPR 1,000,000.00',
+      reason: 'Project value of NPR {amountNpr} is above NPR 1,000,000.00',
     },
     {
       id: 'management_second',

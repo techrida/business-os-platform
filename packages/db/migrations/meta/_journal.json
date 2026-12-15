@@ -976,6 +976,13 @@
       "breakpoints": true
     },
     {
+      "idx": 302,
+      "version": "7",
+      "when": 1783000001302,
+      "tag": "0302_uat_waiver_labels",
+      "breakpoints": true
+    },
+    {
       "idx": 303,
       "version": "7",
       "when": 1783000001303,
@@ -1456,6 +1463,20 @@
       "version": "7",
       "when": 1783000001622,
       "tag": "0622_fx_workflows",
+      "breakpoints": true
+    },
+    {
+      "idx": 625,
+      "version": "7",
+      "when": 1783000001625,
+      "tag": "0625_asset_depreciation",
+      "breakpoints": true
+    },
+    {
+      "idx": 626,
+      "version": "7",
+      "when": 1783000001626,
+      "tag": "0626_asset_workflows",
       "breakpoints": true
     },
     {
