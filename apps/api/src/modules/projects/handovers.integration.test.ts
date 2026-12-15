@@ -483,7 +483,10 @@ describe('H8 accept', () => {
   ] as const)(
     'takes the project type from the order supply type (%s)',
     async (supplyType, expectedType) => {
-      const order = await f.seedConfirmedSalesOrder(undefined, { supplyType });
+      const order = await f.seedConfirmedSalesOrder(
+        undefined,
+        supplyType === undefined ? {} : { supplyType },
+      );
       const docId = await seedDocument(order.salesOrderId);
       const handover = await svc.create({ salesOrderId: order.salesOrderId });
       const saved = await svc.save(handover.id, {
