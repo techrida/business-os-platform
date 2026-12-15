@@ -52,3 +52,21 @@ test('a tag run attests every file of SHA256SUMS; no other job can sign', () => 
   assert.doesNotMatch(beforePublish, /^\s*id-token:/m);
   assert.doesNotMatch(beforePublish, /^\s*attestations:/m);
 });
+
+test('a tag run refuses notes whose security checklist is not filled; a dry run warns', () => {
+  const bundleStart = workflow.indexOf('\n  bundle:');
+  const publishStart = workflow.indexOf('\n  publish:');
+  assert.ok(bundleStart >= 0 && publishStart > bundleStart, 'the workflow has a bundle job');
+  const bundle = workflow.slice(bundleStart, publishStart);
+  const buildAt = bundle.indexOf('- name: Build the bundle');
+  const refuseAt = bundle.indexOf('- name: Refuse unfinished release notes');
+  assert.ok(buildAt >= 0 && refuseAt > buildAt, 'the notes check follows bundle generation');
+  assert.ok(
+    bundle.includes(
+      "grep -Eq '^- Security checklist \\(OWASP ASVS Level 2\\): not filled' \"$notes\"; then",
+    ),
+  );
+  assert.ok(bundle.includes('exit 1'));
+  assert.ok(bundle.includes('::warning::'));
+  assert.ok(bundle.includes("DRY_RUN: ${{ needs.verify.outputs.dry_run }}"));
+});
