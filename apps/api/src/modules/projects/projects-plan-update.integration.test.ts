@@ -151,6 +151,30 @@ describe('ProjectsLifecycleService.updatePlan', () => {
     }
   });
 
+  it('refuses a type change once the project is active (409 project_type_locked)', async () => {
+    const { projectId } = await f.seedProject('active');
+    const before = await f.readProject(projectId);
+    expect(
+      await refusal(
+        f.lifecycle.updatePlan(projectId, {
+          expectedVersion: before.version,
+          type: 'hardware',
+        }),
+      ),
+    ).toEqual({ status: 409, code: 'project_type_locked' });
+    expect((await f.readProject(projectId)).type).toBe(before.type);
+
+    expect(
+      await refusal(
+        f.lifecycle.updatePlan(projectId, {
+          expectedVersion: before.version,
+          type: before.type,
+          name: 'Still locked',
+        }),
+      ),
+    ).toEqual({ status: 409, code: 'invalid_transition' });
+  });
+
   it('sets the dates on a draft, keeps them through markPlanned and activate, and audits the change', async () => {
     const { projectId } = await f.seedProject('draft');
     const planned = await f.lifecycle.updatePlan(projectId, {
