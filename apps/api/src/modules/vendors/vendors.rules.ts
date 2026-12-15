@@ -204,9 +204,10 @@ export function sameNameVendors<T extends { legalName: string }>(
 
 /**
  * The records that keep a vendor from being discarded (archive from draft or pending_kyc): any purchasing or money
- * record that names it, by `table.column` in schema `app`. A row in one of these means the vendor took part in
- * business, so it is blocked, not discarded. Child rows (bill lines, payment request lines, goods receipts,
- * comparison scores, match results) hang off one of these parents and need no entry of their own.
+ * record that names it, or active preferred choice, by `table.column` in schema `app`. A row in one of these means
+ * the vendor took part in business or remains an active choice, so it is blocked, not discarded. Child rows (bill
+ * lines, payment request lines, goods receipts, comparison scores, match results) hang off one of these parents
+ * and need no entry of their own.
  */
 export const DISCARD_BLOCKERS = [
   { table: 'rfq_vendors', column: 'vendor_id', label: 'RFQ invitations' },
@@ -220,6 +221,7 @@ export const DISCARD_BLOCKERS = [
   { table: 'open_items', column: 'vendor_party_id', label: 'open payables' },
   { table: 'journal_lines', column: 'vendor_party_id', label: 'journal lines' },
   { table: 'vendor_delivery_notices', column: 'vendor_party_id', label: 'delivery notices' },
+  { table: 'stock_reorder_rules', column: 'preferred_vendor_id', label: 'reorder rules' },
   { table: 'stock_batches', column: 'vendor_id', label: 'stock batches' },
   { table: 'stock_serials', column: 'vendor_id', label: 'stock serials' },
 ] as const;
