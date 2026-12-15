@@ -3,7 +3,7 @@ import 'reflect-metadata';
 import { describe, expect, it, vi } from 'vitest';
 
 import { MetricsService } from '../obs/metrics.service';
-import { HEARTBEAT_JOB } from './queue.constants';
+import { HEARTBEAT_JOB, INVARIANTS_NIGHTLY_JOB } from './queue.constants';
 import { redisOptionsFromUrl } from './redis-options';
 import { HeartbeatScheduler, SystemProcessor } from './system.processor';
 import { workerHealth } from './worker-health';
@@ -34,6 +34,15 @@ describe('SystemProcessor', () => {
     await processor.process({ name: HEARTBEAT_JOB } as never);
     expect(metrics.lastHeartbeatSeconds).toBeGreaterThanOrEqual(before);
     expect(await metrics.render()).toMatch(/^worker_last_heartbeat_seconds \d+/m);
+  });
+
+  it('runs the invariants job', async () => {
+    const run = vi.fn().mockResolvedValue({});
+    const processor = new SystemProcessor(new MetricsService(), { run } as never);
+
+    await processor.process({ name: INVARIANTS_NIGHTLY_JOB } as never);
+
+    expect(run).toHaveBeenCalledTimes(1);
   });
 
   it('rejects an unknown job instead of dropping it', async () => {
