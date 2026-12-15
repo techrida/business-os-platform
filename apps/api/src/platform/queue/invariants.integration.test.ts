@@ -57,6 +57,20 @@ async function newTenant(): Promise<TestTenant> {
   return { scope: { tenantId, organizationId }, customerId: customer.partyId };
 }
 
+async function newTenantWithoutAudit(): Promise<TxScope> {
+  const tenantId = randomUUID();
+  const organizationId = randomUUID();
+  const code = `G13${randomUUID().slice(0, 8)}`;
+  await asSuper('INSERT INTO app.tenants (id) VALUES ($1)', [tenantId]);
+  await asSuper(
+    `INSERT INTO app.organizations
+       (id, tenant_id, organization_id, code, name, legal_name, is_default)
+     VALUES ($1, $2, $1, $3, $4, $4, true)`,
+    [organizationId, tenantId, code, `X-G13 ${code}`],
+  );
+  return { tenantId, organizationId };
+}
+
 function receivable(
   partyId: string,
   direction: 'debit' | 'credit',
@@ -151,7 +165,7 @@ afterAll(async () => {
 
 describe('InvariantsRunner', () => {
   it('a clean tenant raises no invariant alert and sends one anchor', async () => {
-    const { scope } = await newTenant();
+    const scope = await newTenantWithoutAudit();
     await recordAudit(scope);
 
     await runner.run(new Date());
