@@ -1536,6 +1536,13 @@
       "breakpoints": true
     },
     {
+      "idx": 765,
+      "version": "7",
+      "when": 1783000001765,
+      "tag": "0765_stock_issues",
+      "breakpoints": true
+    },
+    {
       "idx": 780,
       "version": "7",
       "when": 1783000001780,
