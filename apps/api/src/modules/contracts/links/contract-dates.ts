@@ -1,3 +1,6 @@
+import { contracts, scoped } from '@bos/db';
+import { and, eq, sql } from 'drizzle-orm';
+
 import type { AuditService } from '../../../platform/audit/audit.service';
 import type { TenantRunner } from '../../../platform/db/tenant-run';
 import type { Actor, TxScope } from '../../../platform/db/tx';
@@ -50,11 +53,33 @@ export function applyContractStatus(
     meta: Record<string, unknown>;
   },
 ): Promise<boolean> {
-  void tx;
-  void scope;
-  void audit;
-  void input;
-  return Promise.reject(new Error('not implemented'));
+  return (async () => {
+    const [row] = await tx
+      .update(contracts)
+      .set({
+        status: input.to,
+        updatedAt: input.now,
+        version: sql`${contracts.version} + 1`,
+      })
+      .where(
+        scoped(scope).where(
+          contracts,
+          and(eq(contracts.id, input.contractId), eq(contracts.status, input.from)),
+        ),
+      )
+      .returning({ id: contracts.id });
+    if (row === undefined) return false;
+
+    await audit.record(tx, {
+      action: input.to === 'active' ? 'contract.activated' : 'contract.expired',
+      entityType: 'contracts',
+      entityId: input.contractId,
+      before: { status: input.from },
+      after: { status: input.to },
+      meta: input.meta,
+    });
+    return true;
+  })();
 }
 
 export function runContractDates(
