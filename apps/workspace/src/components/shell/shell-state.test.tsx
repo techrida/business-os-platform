@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +9,8 @@ vi.mock('next/navigation', () => ({ usePathname: () => router.pathname }));
 
 import type { NavGroup } from '@/lib/nav';
 
+import { fill } from '@/test/form-interactions';
+
 import { ShellCountsProvider } from './shell-counts';
 import { ShellNav, ShellNavSearch } from './shell-nav';
 import {
@@ -17,6 +19,7 @@ import {
   MenuButton,
   ShellFrame,
   ShellMain,
+  useShellControls,
 } from './shell-state';
 
 const GROUPS = [
@@ -31,8 +34,15 @@ const GROUPS = [
 
 let container: HTMLDivElement;
 let root: Root | undefined;
+let controlsProbeRenders = 0;
 
-async function renderShell() {
+function ControlsProbe() {
+  controlsProbeRenders += 1;
+  useShellControls();
+  return null;
+}
+
+async function renderShell(mainChildren: ReactNode = <p>page</p>) {
   await act(() =>
     Promise.resolve(
       root?.render(
@@ -44,9 +54,7 @@ async function renderShell() {
           <ShellCountsProvider initialInbox={0} initialNotifications={0}>
             <ShellNav groups={GROUPS} />
           </ShellCountsProvider>
-          <ShellMain>
-            <p>page</p>
-          </ShellMain>
+          <ShellMain>{mainChildren}</ShellMain>
         </ShellFrame>,
       ),
     ),
@@ -68,6 +76,7 @@ function typeInto(input: HTMLInputElement, value: string) {
 
 beforeEach(() => {
   router.pathname = '/';
+  controlsProbeRenders = 0;
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('matchMedia', () => ({
     matches: false,
@@ -161,6 +170,28 @@ describe('ShellFrame state', () => {
     expect(() => renderToStaticMarkup(<CollapseToggle />)).toThrow(
       'Shell controls must be rendered inside <ShellFrame>.',
     );
+  });
+
+  it('typing and collapsing never change what the shell context hands out', async () => {
+    await renderShell(
+      <>
+        <ControlsProbe />
+        <p>page</p>
+      </>,
+    );
+    const page = Array.from(container.querySelectorAll('p')).find((item) => item.textContent === 'page')!;
+    const search = container.querySelector<HTMLInputElement>('input[aria-label="Search menu"]')!;
+
+    await fill(search, 'a');
+    await fill(search, 'ab');
+    await fill(search, 'abc');
+    await click(container.querySelector<HTMLButtonElement>('button[aria-label="Collapse sidebar"]')!);
+    await click(container.querySelector<HTMLButtonElement>('button[aria-label="Expand sidebar"]')!);
+    await click(container.querySelector<HTMLButtonElement>('#shell-menu-button')!);
+    await click(container.querySelector<HTMLButtonElement>('#shell-drawer-close')!);
+
+    expect(controlsProbeRenders).toBe(1);
+    expect(Array.from(container.querySelectorAll('p')).find((item) => item.textContent === 'page')).toBe(page);
   });
 });
 
