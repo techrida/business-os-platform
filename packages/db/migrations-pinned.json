@@ -234,6 +234,7 @@
   "0881_project_billing_rates.sql": "fa2d688f43d7e57922523978494f54299ea49328b647527ce3bf7019d20a74b3",
   "0885_invoice_holds.sql": "8c156d966563e823232086fc382a7cd35b2ccf1b81c1a4d254b22a57535c880b",
   "0890_quotation_evidence_files.sql": "0b5c25714790dc2782331ecd79ebe812b742220de6fff95f6954fb48dc5f49cc",
+  "0895_project_business_category.sql": "0d8e908f6c376772cbfa313c463f7830327e0d7c0b88a5fe71317b35ab3f6122",
   "0900_milestone_created_clock.sql": "00fde664ef9033dc4cc500881e61646924eed6c3b0d6e0007ba32b153bb2dd5e",
   "0905_customer_billing_contacts.sql": "d7c7131b3c0fb5fd2c92973105935654d49cb34315e6e2ed01f9e963e7779214",
   "0910_order_invoice_lines_catalog_item.sql": "70d415bb32f827a7c39b691c45f0bd5cd3849a167eea7f5db68bde2d6111e171",
