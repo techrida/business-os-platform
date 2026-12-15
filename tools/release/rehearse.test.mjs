@@ -121,3 +121,14 @@ test('a usage error exits 2 with one fail line', () => {
     }
   }
 });
+
+test('every compose run has --no-deps', () => {
+  for (const name of scriptNames) {
+    const script = readScript(name).replace(/\\\r?\n[\t ]*/g, ' ');
+    for (const line of script.split(/\r?\n/)) {
+      if (/\bcompose\b/.test(line) && /\brun\b/.test(line)) {
+        assert.match(line, /--no-deps/, `${name} compose run includes --no-deps`);
+      }
+    }
+  }
+});
