@@ -407,14 +407,21 @@ describe('PurchaseOrderRenderSweeper.sweep', () => {
     f.documents.receiveGenerated.mockRejectedValue(new Error('disk full'));
     f.store.discardUnfilled.mockRejectedValue(new Error('db hiccup'));
     await f.sweeper.renderOne(candidate(1));
-    f.store.orphans.mockResolvedValue([{ tenantId: 'tenant-1', organizationId: 'org-1', documentId: 'doc-1' }]);
+    f.store.orphans.mockResolvedValue([
+      { tenantId: 'tenant-1', organizationId: 'org-1', documentId: 'doc-1' },
+    ]);
     f.store.removeOrphan.mockResolvedValue(candidate(1));
 
     const result = await f.sweeper.sweep();
 
     expect(result.orphansRemoved).toBe(1);
     expect(f.store.recordFailure).toHaveBeenCalledOnce();
-    expect(f.store.recordFailure).toHaveBeenCalledWith(expect.anything(), candidate(1), 'abandoned', NOW);
+    expect(f.store.recordFailure).toHaveBeenCalledWith(
+      expect.anything(),
+      candidate(1),
+      'abandoned',
+      NOW,
+    );
   });
 
   it('removes the document of the failed try even when the failure cannot be counted', async () => {
