@@ -935,7 +935,7 @@ describe('Admin status actions outside any tx against Postgres (FU1)', () => {
         displayName: 'Mina Concurrent',
         status: 'inactive',
       },
-      expectedCalls: ['getUser', 'reactivate'],
+      expectedCalls: ['reactivate'],
       expectedZitadel: { status: 'active', locked: false },
       expectedRow: { displayName: 'Mina Concurrent', status: 'active', lockReason: null },
     },
@@ -982,6 +982,8 @@ describe('Admin status actions outside any tx against Postgres (FU1)', () => {
         f.zitadelUserId,
         zUser(f.zitadelUserId, { orgId: f.zitadelOrgId, status: initial, locked: Boolean(lock) }),
       );
+      // A person who signed up has a sign-in method; reactivating them restores active rather than an open invite.
+      zitadel.enrolled.add(f.zitadelUserId);
       let mutated = false;
       zitadel.onCall = async (op) => {
         if (mutated || op === 'getUser') return;
