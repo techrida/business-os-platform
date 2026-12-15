@@ -750,14 +750,12 @@ describe('submit refusals', () => {
       key(),
     );
     expect(pending.status).toBe('pending_approval');
-    if (pending.approvalRequestId === null) throw new Error('opening journal has no approval request');
+    if (pending.approvalRequestId === null)
+      throw new Error('opening journal has no approval request');
     await decide(pending.approvalRequestId, U.finance1, 'finance', 'approve');
     expect((await service.get(openingDraft.id)).status).toBe('posted');
     const events = await read((tx) =>
-      tx
-        .select()
-        .from(postingEvents)
-        .where(eq(postingEvents.sourceId, openingDraft.id)),
+      tx.select().from(postingEvents).where(eq(postingEvents.sourceId, openingDraft.id)),
     );
     expect(events).toHaveLength(1);
     expect(events[0]?.accountingDate).toBe('2026-10-31');
