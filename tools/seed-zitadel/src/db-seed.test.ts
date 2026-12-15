@@ -146,10 +146,10 @@ describe('seedKernelRows', () => {
       index('INTO app.authz_versions'),
     );
     expect(index('INTO app.fx_rates')).toBeGreaterThan(index('INTO app.workflow_versions'));
-    // grants + authz bump + 34 x (definition + version + current_version_id) + fx peg
+    // grants + authz bump + 36 x (definition + version + current_version_id) + fx peg
     // + 3 tax codes + 2 payment terms + 2 withholding codes + 3 cost centres. No bank or expense accounts: those
     // are dev rows and come only with the personas.
-    expect(changed).toBe(grantCount + 1 + 34 * 3 + 1 + 3 + 2 + 2 + 3 + 2);
+    expect(changed).toBe(grantCount + 1 + 36 * 3 + 1 + 3 + 2 + 2 + 3 + 2);
   });
 
   it('rolls back and rethrows when a statement fails', async () => {
@@ -404,7 +404,7 @@ describe('seedKernelRows: P2 quotation reference data', () => {
       'quotation_version',
     ]);
     const versions = calls.filter((c) => c.text.includes('INTO app.workflow_versions'));
-    expect(versions).toHaveLength(34);
+    expect(versions).toHaveLength(36);
     const quotation = versions.find((c) => {
       const spec = JSON.parse(String(c.values[3])) as { documentType: string };
       return spec.documentType === 'quotation_version';
@@ -477,10 +477,10 @@ describe('seedKernelRows: P2 quotation reference data', () => {
     };
     const first = fakeClient(stateful);
     await seedKernelRows(first.client, scope);
-    // 3 tax codes + 2 payment terms + 34 definitions (version rows share def-1 here, so 1 key)
+    // 3 tax codes + 2 payment terms + 36 definitions (version rows share def-1 here, so 1 key)
     expect([...keys].filter((k) => k.startsWith('tax|'))).toHaveLength(3);
     expect([...keys].filter((k) => k.startsWith('term|'))).toHaveLength(2);
-    expect([...keys].filter((k) => k.startsWith('def|'))).toHaveLength(34);
+    expect([...keys].filter((k) => k.startsWith('def|'))).toHaveLength(36);
 
     const second = fakeClient(stateful);
     expect(await seedKernelRows(second.client, scope)).toBe(0);
@@ -665,6 +665,8 @@ describe('seedKernelRows: P4 purchasing', () => {
       'timesheet_entry',
       'expense_claim',
       'leave_request',
+      'attendance_correction',
+      'payroll_period_reopen',
       'travel_advance',
       'gl_config_change',
       'gl_rule_set',
@@ -1780,6 +1782,20 @@ describe('PgTenancyStore (R5, ADR 0027 section 11)', () => {
       ['tenant-uuid', 'org-uuid', 'timesheet_entry', 'Timesheet entry', 'timesheet_entry'],
       ['tenant-uuid', 'org-uuid', 'expense_claim', 'Expense claim', 'expense_claim'],
       ['tenant-uuid', 'org-uuid', 'leave_request', 'Leave request', 'leave_request'],
+      [
+        'tenant-uuid',
+        'org-uuid',
+        'attendance_correction',
+        'Attendance correction',
+        'attendance_correction',
+      ],
+      [
+        'tenant-uuid',
+        'org-uuid',
+        'payroll_period_reopen',
+        'Payroll period reopening',
+        'payroll_period_reopen',
+      ],
       ['tenant-uuid', 'org-uuid', 'travel_advance', 'Travel advance', 'travel_advance'],
       [
         'tenant-uuid',
