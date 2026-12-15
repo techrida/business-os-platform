@@ -27,7 +27,7 @@ const STATEMENT: StatementDto = {
     {
       lineNo: 1,
       label: 'Income',
-      depth: 0,
+      depth: 1,
       kind: 'accounts',
       amountNpr: '500.00',
       compareNpr: '400.00',
@@ -58,8 +58,9 @@ const STATEMENT: StatementDto = {
 describe('StatementTable', () => {
   it('indents lines, bolds totals, lists accounts with ledger links, and shows comparison', () => {
     const html = renderToStaticMarkup(createElement(StatementTable, { statement: STATEMENT }));
-    expect(html).toContain('<th scope="col">Comparison</th>');
-    expect(html).toContain('font-weight:bold');
+    expect(html).toContain('>Comparison</th>');
+    expect(html).toContain('<strong>Net profit</strong>');
+    expect(html).toContain('padding-left:16px');
     expect(html).toContain('Accounts');
     expect(html).toContain(
       'href="/accounting/accounts/33333333-3333-4333-8333-333333333333?from=2025-07-17&amp;to=2025-08-16"',
