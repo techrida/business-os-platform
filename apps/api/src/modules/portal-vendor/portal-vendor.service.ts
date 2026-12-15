@@ -23,6 +23,7 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { Principal } from '../../platform/authz/principal';
 import type { TxScope } from '../../platform/db/tx';
 import { DocumentsService } from '../../platform/documents/documents.service';
+import { SettingsService } from '../../platform/settings/settings.service';
 import {
   assertVendorCaller,
   assertVendorCapability,
@@ -32,6 +33,7 @@ import {
 } from '../portal/vendor-portal.caller';
 import { PoAcknowledgementService } from '../procurement/orders/acknowledgement/po-acknowledgement.service';
 import { toVendorAcknowledgement } from '../procurement/orders/acknowledgement/po-acknowledgement.rules';
+import { PayoutReadService } from '../payouts/payout-read.service';
 import { kathmanduDay } from '../quotations/reference/reference.types';
 import { type PoRecord, VENDOR_PORTAL_STORE, type VendorPortalStore } from './portal-vendor.store';
 import {
@@ -58,6 +60,8 @@ export class VendorPortalService {
     private readonly documents: DocumentsService,
     @Inject(VENDOR_PORTAL_CLOCK) private readonly clock: () => Date,
     private readonly acks: PoAcknowledgementService,
+    private readonly payoutRead: PayoutReadService,
+    private readonly settings: SettingsService,
   ) {}
 
   /** The caller's onboarding status and KYB checklist. Open to every vendor with a record, pending_kyc included. */
@@ -134,9 +138,21 @@ export class VendorPortalService {
   /** The caller's bills in the acting entity, with the coarse status. */
   async listBills(): Promise<VendorPortalBillView[]> {
     const { p } = await this.access('read');
+    const paymentStatusShown = await this.settings.get(
+      { tenantId: p.tenantId, organizationId: p.organizationId },
+      'outbound.vendor_payment_status',
+    );
     const views: VendorPortalBillView[] = [];
     for (const bill of await this.store.listBills(p)) {
-      const view = toBillView(bill);
+      const includePayouts =
+        paymentStatusShown && (bill.status === 'partially_paid' || bill.status === 'paid');
+      const payouts = includePayouts
+        ? await this.payoutRead.listForBill(
+            { tenantId: p.tenantId, organizationId: p.organizationId },
+            bill.id,
+          )
+        : [];
+      const view = toBillView(bill, payouts, paymentStatusShown);
       if (view !== undefined) views.push(view);
     }
     return views;
@@ -146,7 +162,20 @@ export class VendorPortalService {
   async getBill(id: string): Promise<VendorPortalBillView> {
     const { p } = await this.access('read');
     const bill = await this.store.loadBill(p, id);
-    const view = bill === undefined ? undefined : toBillView(bill);
+    if (bill === undefined || toBillView(bill) === undefined) throw notFound();
+    const paymentStatusShown = await this.settings.get(
+      { tenantId: p.tenantId, organizationId: p.organizationId },
+      'outbound.vendor_payment_status',
+    );
+    const includePayouts =
+      paymentStatusShown && (bill.status === 'partially_paid' || bill.status === 'paid');
+    const payouts = includePayouts
+      ? await this.payoutRead.listForBill(
+          { tenantId: p.tenantId, organizationId: p.organizationId },
+          bill.id,
+        )
+      : [];
+    const view = toBillView(bill, payouts, paymentStatusShown);
     if (view === undefined) throw notFound();
     return view;
   }
