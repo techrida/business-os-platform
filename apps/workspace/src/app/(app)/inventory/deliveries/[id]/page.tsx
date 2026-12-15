@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 
-import { formatAddressLines, type DeliveryOrderView } from '@bos/contracts';
+import {
+  formatAddressLines,
+  type DeliveryGateStatus,
+  type DeliveryOrderView,
+} from '@bos/contracts';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -14,6 +18,8 @@ import { FactList, Panel, type Fact } from '@/components/ui/panel';
 import { StatusTimeline, type TimelineStep } from '@/components/ui/status-timeline';
 import { CellTitle, Table, Td, Th } from '@/components/ui/table';
 import { getDeliveryOrder } from '@/lib/api-deliveries';
+import { getDeliveryHold } from '@/lib/api-deliveries';
+import { getSalesOrder } from '@/lib/api-billing';
 import { listStockBatches } from '@/lib/api-serials';
 import { requireStaffSession } from '@/lib/bff';
 import { getPermissionCheck } from '@/lib/live-permissions';
@@ -23,6 +29,8 @@ import { DeliveryActions } from '../_components/delivery-actions';
 import { ReserveForm } from '../_components/reserve-form';
 import { deliveryFailure } from '../_lib/failure';
 import { DELIVERIES_PATH, NO_STOCK_ACCESS, deliveryHeading, quantityText } from '../_lib/model';
+import { DeliveryNoteSection } from './_components/delivery-note-section';
+import { HoldPanel } from './_components/hold-panel';
 
 export const metadata: Metadata = { title: 'Delivery order · Business OS' };
 export const dynamic = 'force-dynamic';
@@ -73,6 +81,10 @@ function contactText(view: DeliveryOrderView): string {
   return parts.length > 0 ? parts.join(' · ') : 'None';
 }
 
+function todayInKathmandu(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kathmandu' }).format(new Date());
+}
+
 export default async function DeliveryOrderPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!isGuid(id)) notFound();
@@ -109,6 +121,16 @@ export default async function DeliveryOrderPage({ params }: { params: Promise<{ 
 
   const showCost = view.lines.some((line) => 'costNpr' in line);
   const heading = deliveryHeading(view);
+  let liveHold: DeliveryGateStatus | null = null;
+  let releasedByName: string | null = null;
+  if (view.status === 'draft' || view.status === 'reserved') {
+    liveHold = await getDeliveryHold(session, id).catch(() => null);
+    if (liveHold?.kind === 'manual') {
+      releasedByName =
+        (await getSalesOrder(session, view.salesOrderId).catch(() => null))?.deliveryRelease
+          ?.releasedByName ?? null;
+    }
+  }
   const batches: Record<string, { id: string; batchNo: string }[]> = {};
   let batchProblem: string | null = null;
   if (view.can.reserve) {
@@ -160,6 +182,26 @@ export default async function DeliveryOrderPage({ params }: { params: Promise<{ 
       ),
     },
   ];
+  if (view.status === 'dispatched' || view.status === 'delivered') {
+    facts.push(
+      {
+        key: 'dispatched-on',
+        label: 'Dispatched on',
+        value: view.dispatchedOn ? when(view.dispatchedOn, 'date') : 'None',
+      },
+      { key: 'carrier-note', label: 'Carrier note', value: view.carrierNote ?? 'None' },
+    );
+  }
+  if (view.status === 'delivered') {
+    facts.push(
+      { key: 'received-by', label: 'Received by', value: view.receivedByName ?? 'None' },
+      {
+        key: 'delivered-at',
+        label: 'Delivered',
+        value: view.acknowledgedAt ? when(view.acknowledgedAt) : 'None',
+      },
+    );
+  }
 
   return (
     <Page>
@@ -170,11 +212,33 @@ export default async function DeliveryOrderPage({ params }: { params: Promise<{ 
         title={heading}
         status={<StockStatusBadge kind="delivery" status={view.status} />}
         description={`For ${view.salesOrderNumber} · ${view.customerName}`}
-        actions={<DeliveryActions view={view} />}
+        actions={
+          <DeliveryActions
+            view={view}
+            today={todayInKathmandu()}
+            dispatchKey={randomUUID()}
+            ackKey={randomUUID()}
+          />
+        }
       />
       <Panel title="Details">
         <FactList facts={facts} />
       </Panel>
+      {view.status !== 'cancelled' ? (
+        <HoldPanel
+          salesOrderId={view.salesOrderId}
+          live={liveHold}
+          releasedByName={releasedByName}
+          stored={
+            view.status === 'dispatched' || view.status === 'delivered' ? view.holdState : null
+          }
+        />
+      ) : null}
+      {view.note.status !== 'none' ? (
+        <Panel title="Delivery note">
+          <DeliveryNoteSection deliveryOrderId={view.id} status={view.note.status} />
+        </Panel>
+      ) : null}
       <Panel title="Lines">
         <Table caption="Delivery order lines" minWidth={showCost ? 980 : 880}>
           <thead>

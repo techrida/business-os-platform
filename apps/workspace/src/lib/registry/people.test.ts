@@ -62,6 +62,7 @@ describe('People menu registry (P7, H01)', () => {
     expect(PEOPLE_QUICK_ACTIONS.map((a) => a.key)).toEqual(['people.new-expense']);
     expect(PEOPLE_INBOX_TYPES).toEqual([
       { documentType: 'expense_claim', label: 'Expense claim', chip: 'Expenses' },
+      { documentType: 'travel_advance', label: 'Travel advance', chip: 'Expenses' },
     ]);
   });
 

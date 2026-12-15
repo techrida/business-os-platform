@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers';
 
 import { ApiError, getMe } from '@/lib/api';
+import { recordSignIn } from '@/lib/api-sessions';
 import { getEnv } from '@/lib/env';
 import { portalCookieName } from '@/lib/cookie-name';
 import {
@@ -28,6 +29,7 @@ import {
   getSession,
   safeReturnTo,
   SESSION_COOKIE,
+  sessionRef,
   setSessionCookie,
 } from '@/lib/session';
 import { SESSION_UNAVAILABLE_MESSAGE, SessionUnavailableError } from '@/lib/session-unavailable';
@@ -256,6 +258,7 @@ async function signIn(
       },
       seen,
     );
+    await logSignIn(tokens.accessToken, sessionId, seen);
     // returnTo went through safeReturnTo in /auth/login and was stored server-side with the state.
     const location = me.orgKind === 'vendor' ? vendorReturnTo(returnTo) : returnTo;
     return { signedIn: true, location, sessionId };
@@ -269,6 +272,32 @@ async function signIn(
     }
     logFailure('auth.callback_failed');
     return { signedIn: true };
+  }
+}
+
+/** Adds the new session to the person's sign-in log (C08). Best effort: a failure never fails the sign-in. */
+async function logSignIn(
+  accessToken: string,
+  sessionId: string,
+  seen: { ip: string | null; userAgent: string | null },
+): Promise<void> {
+  try {
+    await recordSignIn(
+      { accessToken },
+      {
+        app: 'portal',
+        sessionRef: sessionRef(sessionId),
+        ip: seen.ip === null ? null : seen.ip.slice(0, 64),
+        userAgent: seen.userAgent === null ? null : seen.userAgent.slice(0, 500),
+      },
+    );
+  } catch (err) {
+    console.warn(
+      JSON.stringify({
+        event: 'auth.sign_in_log_failed',
+        status: err instanceof ApiError ? err.status : 'unknown',
+      }),
+    );
   }
 }
 

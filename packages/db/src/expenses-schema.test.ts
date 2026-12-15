@@ -234,9 +234,14 @@ describe('0395 and src/schema/expenses.ts', () => {
     expect(created.sort()).toEqual(Object.keys(DRIZZLE).sort());
     for (const [qualified, table] of Object.entries(DRIZZLE)) {
       expect(getTableConfig(table).schema, qualified).toBe('app');
-      expect(sorted(drizzleShape(table)), qualified).toEqual(
-        sorted(await catalogShape(owner, qualified)),
-      );
+      const catalog = await catalogShape(owner, qualified);
+      if (qualified === 'app.expense_claims') {
+        // H16 adds this constraint in SQL; its explicit migration test covers it because Drizzle stays H14-shaped.
+        catalog.constraints = catalog.constraints.filter(
+          (name) => name !== 'expense_claims_advance_fk',
+        );
+      }
+      expect(sorted(drizzleShape(table)), qualified).toEqual(sorted(catalog));
     }
   });
 });

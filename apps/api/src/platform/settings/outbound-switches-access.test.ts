@@ -25,11 +25,13 @@ import type { SettingsService } from './settings.service';
 
 const scope = { tenantId: 't-1', organizationId: 'o-1' };
 const actor = { kind: 'user' as const, id: 'u-1', correlationId: 'c-1' };
+const readinessQuery = { from: vi.fn(), where: vi.fn(), limit: vi.fn() };
+const fakeTx = { fake: 'tx', execute: vi.fn(), select: vi.fn() };
 
 vi.mock('../db/tx', () => ({
   requestTx: () => ({ scope, actor }),
   withTx: (_db: unknown, _scope: unknown, _actor: unknown, fn: (tx: unknown) => unknown) =>
-    fn({ fake: 'tx' }),
+    fn(fakeTx),
 }));
 
 let currentPrincipal: Principal;
@@ -88,6 +90,11 @@ let controller: SettingsController;
 
 beforeEach(() => {
   vi.resetAllMocks();
+  fakeTx.execute.mockResolvedValue({ rows: [{ value: ['signatory-user'], version: 1 }] });
+  fakeTx.select.mockReturnValue(readinessQuery);
+  readinessQuery.from.mockReturnValue(readinessQuery);
+  readinessQuery.where.mockReturnValue(readinessQuery);
+  readinessQuery.limit.mockResolvedValue([{ id: 'confirmed-template' }]);
   currentPrincipal = founder;
   controller = new SettingsController(
     {} as Db,
@@ -129,9 +136,13 @@ describe('the six outbound switches', () => {
     await expect(
       outcome(() => controller.putSetting(key, { value: true, expectedVersion: null })),
     ).resolves.toBe(200);
-    expect(fakeSettings.set).toHaveBeenCalledWith({ fake: 'tx' }, key, true, {
+    expect(fakeSettings.set).toHaveBeenCalledWith(fakeTx, key, true, {
       expectedVersion: null,
     });
+    if (key === 'outbound.contract_signing') {
+      expect(fakeTx.execute).toHaveBeenCalledTimes(1);
+      expect(readinessQuery.limit).toHaveBeenCalledTimes(1);
+    }
     await expect(controller.getSetting(key)).resolves.toEqual({
       key,
       value: false,

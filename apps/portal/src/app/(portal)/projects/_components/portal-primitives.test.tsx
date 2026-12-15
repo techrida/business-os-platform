@@ -4,12 +4,14 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { downloadFile } from '@/components/ui/download-file';
+import { DEFAULT_PORTAL_DISPLAY } from '@/lib/display';
 
 import { DirectFileUpload, type UploadedFileItem } from './direct-file-upload';
 import { MilestoneSignoffDialog } from './milestone-signoff-dialog';
 import { PortalDialog } from './portal-dialog';
 import { PortalToastRegion, usePortalToasts } from './portal-toast';
 import { ProjectFilePreviewDialog } from './project-file-preview';
+import { ProjectMilestones } from './project-milestones';
 
 vi.mock('@bos/pdf-viewer', () => ({
   PdfPages: ({ data }: { data: Uint8Array }) => <p>PDF bytes {data.length}</p>,
@@ -273,6 +275,28 @@ it('draws PDF bytes and keeps Download available for unsupported formats', async
   expect(host.querySelector('dialog img')).toBeNull();
   expect(host.querySelector('dialog')?.textContent).toMatch(/preview/i);
   expect(button('Download').disabled).toBe(false);
+});
+
+it('offers no sign-off on a project milestone that is not delivered', async () => {
+  const view = (status: 'planned' | 'delivered') => (
+    <ProjectMilestones
+      projectId={projectId}
+      projectName="Rollout"
+      milestones={[{ ...milestone, status }]}
+      display={DEFAULT_PORTAL_DISPLAY}
+      completed={false}
+      canSignOff
+      onSignedOff={vi.fn()}
+    />
+  );
+  await render(view('planned'));
+  expect(host.textContent).toContain(milestone.title);
+  expect(
+    [...host.querySelectorAll('button')].some((candidate) => candidate.textContent === 'Sign off'),
+  ).toBe(false);
+
+  await render(view('delivered'));
+  expect(button('Sign off')).toBeDefined();
 });
 
 it('retries a refused sign-off using the same upload receipt', async () => {
