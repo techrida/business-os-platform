@@ -331,4 +331,20 @@ describe('InvariantsRunner', () => {
       }),
     );
   });
+
+  it('a second run on the same day raises the same dedupe keys', async () => {
+    if (!numberingTenant) throw new Error('numbering tenant was not created by I2');
+
+    await runner.run(new Date());
+    const first = callsFor(numberingTenant.tenantId).map((call) => call.dedupeKey);
+    await runner.run(new Date());
+    const second = callsFor(numberingTenant.tenantId)
+      .slice(first.length)
+      .map((call) => call.dedupeKey);
+
+    expect(first).toEqual([
+      `invariants.failed:numbering.gap:${new Date().toISOString().slice(0, 10)}`,
+    ]);
+    expect(second).toEqual(first);
+  });
 });
