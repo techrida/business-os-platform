@@ -17,14 +17,19 @@ export class UploadBudget {
 
   /** Charges `bytes` to the company's daily budget; throws HttpException 429 when it would go over. */
   async charge(scope: TxScope, bytes: number): Promise<void> {
-    // A tenant-wide key: readSettingAt reads it on the tenant's default company, whatever company the upload is in.
+    // This setting and the Valkey counter are both scoped to the company taking the upload.
     const { value: budget } = await this.tenants.runInTenant(
       scope,
       systemActor('api-clients.upload-budget'),
       async (tx) => await readSettingAt(tx, scope, 'documents.upload_budget_mb_per_day'),
       READ_ONLY,
     );
-    const r = await this.limiter.addUpload(scope.tenantId, bytes / BYTES_PER_MB, budget);
+    const r = await this.limiter.addUpload(
+      scope.tenantId,
+      scope.organizationId,
+      bytes / BYTES_PER_MB,
+      budget,
+    );
     if (!r.allowed) {
       throw new HttpException(
         'This company has used its upload allowance for today. Try again tomorrow.',

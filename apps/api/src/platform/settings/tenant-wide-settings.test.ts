@@ -17,7 +17,6 @@ describe('settingScope', () => {
     'alerts.bot_name',
     'alerts.muted_rules',
     'documents.scan_enabled',
-    'documents.upload_budget_mb_per_day',
   ])('stores %s on the tenant default company', async (key) => {
     await expect(
       settingScope(
@@ -48,6 +47,14 @@ describe('settingScope', () => {
     await expect(
       settingScope(q as unknown as Db, { tenantId: 't-1', organizationId: 'o-1' }, 'tax.vat_rate'),
     ).resolves.toEqual({ tenantId: 't-1', organizationId: 'o-1' });
+    expect(q.execute).not.toHaveBeenCalled();
+  });
+
+  it('keeps the document upload budget on the request company', async () => {
+    const scope = { tenantId: 't-1', organizationId: 'o-1' };
+    await expect(
+      settingScope(q as unknown as Db, scope, 'documents.upload_budget_mb_per_day'),
+    ).resolves.toEqual(scope);
     expect(q.execute).not.toHaveBeenCalled();
   });
 });
