@@ -12,6 +12,7 @@ import { Tooltip } from '@/components/ui/tooltip';
 
 import { AuthenticatorSetup } from './authenticator-setup';
 import { goToFreshSignIn, meRequest, needsFreshSignIn, type MeResult } from './me-client';
+import { ProfileSessions } from './profile-sessions';
 import styles from './profile-dialog.module.css';
 
 const SECOND_STEP_REQUIRED =
@@ -134,6 +135,7 @@ export function ProfileSecurity() {
         Sign-in and security
       </h3>
       {content}
+      <ProfileSessions />
     </section>
   );
 }

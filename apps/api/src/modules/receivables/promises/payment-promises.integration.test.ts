@@ -314,6 +314,89 @@ describe('a missed promise to pay (F1-Q33)', () => {
 });
 
 describe('replacing and listing promises to pay (R4c1 Q6)', () => {
+  it('replaces an open promise only with a reason, and keeps the reason in the audit row', async () => {
+    const invoice = await issuedInvoice(h.scopeA, customer, '7100.00');
+    await h.actAs(accountant);
+    const first = PaymentPromiseDtoSchema.parse(
+      await record(invoice, { promisedDate: '2026-11-15' }),
+    );
+
+    const refused = await record(invoice, {
+      promisedDate: '2026-11-25',
+      replacesPromiseId: first.id,
+    }).catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(ConflictException);
+    expect((refused as ConflictException).getResponse()).toMatchObject({
+      code: 'promise_replace_reason_required',
+    });
+    const [stillOpen] = await withTx(h.db, h.scopeA, system, (tx) =>
+      tx.select().from(paymentPromises).where(eq(paymentPromises.id, first.id)),
+    );
+    expect(stillOpen).toMatchObject({ status: 'open', version: 1 });
+
+    const second = PaymentPromiseDtoSchema.parse(
+      await record(invoice, {
+        promisedDate: '2026-11-25',
+        replacesPromiseId: first.id,
+        replaceReason: 'Customer moved the payment run',
+      }),
+    );
+    const audited = await h.ownerPool.query(
+      `SELECT action, actor_id, after FROM audit.audit_events
+        WHERE tenant_id = $1 AND entity_id = $2 AND action = 'payment_promise.replaced'`,
+      [h.tenantId, first.id],
+    );
+    expect(audited.rows).toEqual([
+      {
+        action: 'payment_promise.replaced',
+        actor_id: accountant,
+        after: {
+          status: 'replaced',
+          replacedByPromiseId: second.id,
+          reason: 'Customer moved the payment run',
+        },
+      },
+    ]);
+  });
+
+  it('refuses a stale form when the open promise is missing or no longer current (409 promise_open)', async () => {
+    const invoice = await issuedInvoice(h.scopeA, customer, '7200.00');
+    await h.actAs(accountant);
+    const first = PaymentPromiseDtoSchema.parse(
+      await record(invoice, { promisedDate: '2026-11-15' }),
+    );
+
+    const missing = await record(invoice, {
+      promisedDate: '2026-11-20',
+      replaceReason: 'Moved',
+    }).catch((error: unknown) => error);
+    expect(missing).toBeInstanceOf(ConflictException);
+    expect((missing as ConflictException).getResponse()).toEqual({
+      code: 'promise_open',
+      message:
+        'The promises on this invoice changed since you opened the form. Reload to see them.',
+    });
+
+    const second = PaymentPromiseDtoSchema.parse(
+      await record(invoice, {
+        promisedDate: '2026-11-20',
+        replacesPromiseId: first.id,
+        replaceReason: 'Moved',
+      }),
+    );
+    const stale = await record(invoice, {
+      promisedDate: '2026-11-22',
+      replacesPromiseId: first.id,
+      replaceReason: 'Moved again',
+    }).catch((error: unknown) => error);
+    expect(stale).toBeInstanceOf(ConflictException);
+    expect((stale as ConflictException).getResponse()).toMatchObject({ code: 'promise_open' });
+    expect((await list(invoice)).items.map((promise) => [promise.id, promise.status])).toEqual([
+      [second.id, 'open'],
+      [first.id, 'replaced'],
+    ]);
+  });
+
   it('replaces the open promise in the same transaction, audits it, and replays the key without replacing again', async () => {
     const invoice = await issuedInvoice(h.scopeA, customer, '7000.00');
     await h.actAs(accountant);
@@ -321,10 +404,19 @@ describe('replacing and listing promises to pay (R4c1 Q6)', () => {
       await record(invoice, { promisedDate: '2026-11-15', note: 'First word' }),
     );
 
-    // A second promise while the first is open replaces it (was 409 promise_open before 0153).
+    // A second promise while the first is open replaces it by naming the row and recording a reason.
     const key = randomUUID();
     const second = PaymentPromiseDtoSchema.parse(
-      await record(invoice, { promisedDate: '2026-11-25', note: 'Moved after the audit' }, key),
+      await record(
+        invoice,
+        {
+          promisedDate: '2026-11-25',
+          note: 'Moved after the audit',
+          replacesPromiseId: first.id,
+          replaceReason: 'Moved after the audit',
+        },
+        key,
+      ),
     );
     expect(second).toMatchObject({ status: 'open', promisedDate: '2026-11-25' });
     expect(second.id).not.toBe(first.id);
@@ -356,13 +448,26 @@ describe('replacing and listing promises to pay (R4c1 Q6)', () => {
       {
         action: 'payment_promise.replaced',
         actor_id: accountant,
-        after: { status: 'replaced', replacedByPromiseId: second.id },
+        after: {
+          status: 'replaced',
+          replacedByPromiseId: second.id,
+          reason: 'Moved after the audit',
+        },
       },
     ]);
 
     // A retry of the second command replays its answer: no third row, nothing replaced again.
     await expect(
-      record(invoice, { promisedDate: '2026-11-25', note: 'Moved after the audit' }, key),
+      record(
+        invoice,
+        {
+          promisedDate: '2026-11-25',
+          note: 'Moved after the audit',
+          replacesPromiseId: first.id,
+          replaceReason: 'Moved after the audit',
+        },
+        key,
+      ),
     ).resolves.toEqual(second);
     expect((await list(invoice)).items.map((p) => [p.id, p.status])).toEqual([
       [second.id, 'open'],
@@ -496,7 +601,17 @@ describe('recording over an open promise whose day has passed', () => {
     // 23:50 on 2026-11-09 in Kathmandu: the promised day is today, so it is replaced.
     t.at('2026-11-09T18:05:00Z');
     const second = PaymentPromiseDtoSchema.parse(
-      await t.service.record(scope, actor, invoice, { promisedDate: '2026-11-12' }, randomUUID()),
+      await t.service.record(
+        scope,
+        actor,
+        invoice,
+        {
+          promisedDate: '2026-11-12',
+          replacesPromiseId: first.id,
+          replaceReason: 'Customer asked for three days',
+        },
+        randomUUID(),
+      ),
     );
     expect((await list(invoice)).items.map((p) => [p.id, p.status])).toEqual([
       [second.id, 'open'],

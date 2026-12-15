@@ -904,14 +904,20 @@ describe('SalesOrdersService.confirmFromQuotation', () => {
     expect(refused).toMatchObject({ status: 404 });
   });
 
-  it("leaves another record's evidence out of the files an acceptance recorded, and files the rest", async () => {
+  it("refuses another record's evidence, and files the rest of the acceptance evidence", async () => {
     const q = await portalAcceptedQuotation();
     const foreign = await seedDocument(scopeA, { ownerType: 'evidence', ownerId: randomUUID() });
     const legacy = await seedDocument();
-    await confirmEvidence(q, {
-      evidenceKinds: ['signed_quote'],
-      evidenceDocumentIds: [foreign, legacy],
-    });
+    expect(
+      await statusOf(
+        confirmEvidence(q, {
+          evidenceKinds: ['signed_quote'],
+          evidenceDocumentIds: [foreign, legacy],
+        }),
+      ),
+    ).toEqual({ status: 409, code: 'evidence_version_mismatch' });
+    expect(await recorder.evidence(q.id, q.currentVersionId)).toMatchObject({ status: 'pending' });
+    await confirmEvidence(q, { evidenceKinds: ['signed_quote'], evidenceDocumentIds: [legacy] });
     const detail = parsed(await confirm(q));
     expect(detail.evidence).toEqual([{ documentId: legacy, kind: 'signed_quote' }]);
   });
@@ -1067,6 +1073,31 @@ describe('draft sales order on acceptance (F1-Q25)', () => {
 });
 
 describe('evidence confirmation before the order (F1-Q28)', () => {
+  it('refuses a file uploaded as the evidence of another record when confirming evidence (409 evidence_version_mismatch)', async () => {
+    await setPolicy('contract');
+    const q = await portalAcceptedQuotation();
+    const foreign = await seedDocument(scopeA, { ownerType: 'evidence', ownerId: randomUUID() });
+
+    expect(
+      await statusOf(
+        confirmEvidence(q, { evidenceKinds: ['contract'], evidenceDocumentIds: [foreign] }),
+      ),
+    ).toEqual({ status: 409, code: 'evidence_version_mismatch' });
+    expect(await recorder.evidence(q.id, q.currentVersionId)).toMatchObject({ status: 'pending' });
+
+    const own = await seedDocument(scopeA, {
+      ownerType: 'evidence',
+      ownerId: q.currentVersionId,
+    });
+    const other = await seedDocument();
+    expect(
+      await confirmEvidence(q, {
+        evidenceKinds: ['contract'],
+        evidenceDocumentIds: [own, other],
+      }),
+    ).toMatchObject({ status: 'confirmed' });
+  });
+
   it('holds a portal acceptance until staff confirm evidence that meets the policy, then confirms the order on it', async () => {
     await setPolicy('contract');
     const q = await portalAcceptedQuotation();
@@ -2422,9 +2453,13 @@ it('carries classification through acceptance, the schedule invoice and its cred
       { scheduleLineId: so.schedule[0]!.id },
       randomUUID(),
     );
-    const lump = { kind: supplyType === 'mixed' ? null : supplyType, hsCode: null };
+    const item = {
+      kind: supplyType === null ? null : 'goods',
+      hsCode: supplyType === null ? null : '84713000',
+    };
     expect(invoice.invoice.supplyType).toBe(supplyType);
-    expect(invoice.lines[0]).toMatchObject(lump);
+    expect(invoice.lines[0]).toMatchObject(item);
+    expect(invoice.lines).toHaveLength(2);
     const id = invoice.invoice.id;
     await withTx(db, scopeA, systemActor('test'), async (tx) => {
       await tx.execute(
@@ -2436,11 +2471,15 @@ it('carries classification through acceptance, the schedule invoice and its cred
     });
     current.grants = grantsOf('finance');
     const credit = await notes.draftCreditNote(
-      { originalInvoiceId: id, reason: 'Return', lines: [{ originalLineNo: 1, quantity: '1' }] },
+      {
+        originalInvoiceId: id,
+        reason: 'Return',
+        lines: [{ originalLineNo: 1, quantity: invoice.lines[0]!.quantity }],
+      },
       randomUUID(),
     );
     expect(credit.invoice.supplyType).toBe(supplyType);
-    expect(credit.lines[0]).toMatchObject(lump);
+    expect(credit.lines[0]).toMatchObject(item);
     expect(await suggestions()).toEqual(before);
     current.grants = grantsOf('accountant');
     totals.push(

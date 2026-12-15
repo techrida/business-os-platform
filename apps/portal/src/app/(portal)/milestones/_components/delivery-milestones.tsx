@@ -100,15 +100,11 @@ function DeliveryProject({
               <span className={styles.date}>
                 {m.dueDate ? `Due ${displayFormat(display).day(m.dueDate)}` : 'No due date'}
               </span>
-              {active &&
-                canSignOff &&
-                m.requiresCustomerSignOff &&
-                m.status !== 'accepted' &&
-                m.status !== 'cancelled' && (
-                  <Button size="small" variant="secondary" onClick={() => setSigning(m)}>
-                    Sign off
-                  </Button>
-                )}
+              {active && canSignOff && m.requiresCustomerSignOff && m.status === 'delivered' && (
+                <Button size="small" variant="secondary" onClick={() => setSigning(m)}>
+                  Sign off
+                </Button>
+              )}
             </div>
             {m.deliverables.length > 0 && (
               <ul className={styles.deliverables} aria-label="Deliverables">

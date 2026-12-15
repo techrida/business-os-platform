@@ -41,6 +41,7 @@ import { evidenceOwnerPolicyFor } from '../../evidence/evidence-owner.policy';
 import { LedgerService } from '../../ledger/ledger.service';
 import { idAt, procurementReferenceNames } from '../../procurement/reference-names';
 import { billContext } from './bill-approval-context';
+import { VendorCreditNotesService } from './vendor-credit-notes.service';
 import {
   BILL_AUDIT_ENTITY,
   MATCH_EXCEPTION_AUDIT_ENTITY,
@@ -71,6 +72,7 @@ export class VendorBillSubject implements ApprovalSubject {
     private readonly audit: AuditService,
     private readonly clock: () => Date = () => new Date(),
     private readonly ledger: LedgerService = new LedgerService(),
+    private readonly creditNotes: VendorCreditNotesService = new VendorCreditNotesService(ledger),
   ) {}
 
   /** The vendor and the order the submitted bill names, by name and number. */
@@ -229,6 +231,10 @@ export class VendorBillSubject implements ApprovalSubject {
 
   /** The payable credit item and `vendor_bill_posted`, from the bill's stored totals. Both calls are idempotent. */
   private async post(tx: DbTransaction, scope: TxScope, actor: Actor, bill: Bill): Promise<void> {
+    if (bill.kind === 'vendor_credit_note') {
+      await this.creditNotes.post(tx, scope, actor, bill);
+      return;
+    }
     const { item } = await this.ledger.openItem(tx, scope, actor, {
       side: 'payable',
       direction: 'credit',

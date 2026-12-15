@@ -251,6 +251,7 @@ export const salesOrderLines = appSchema.table(
       foreignColumns: [catalogItems.tenantId, catalogItems.id],
     }),
     unique('sales_order_lines_tenant_id_unique').on(t.tenantId, t.id),
+    unique('sales_order_lines_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),
     unique('sales_order_lines_tenant_org_order_line_no_unique').on(
       t.tenantId,
       t.organizationId,

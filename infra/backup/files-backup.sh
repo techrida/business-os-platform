@@ -17,9 +17,10 @@
 # What is backed up: `clean/` only. `quarantine/` holds files that are unscanned or being scanned; backing them
 # up would copy possibly infected bytes, and after a restore their rows are retried or marked scan_failed anyway.
 #
-# Where it lives: a second Docker volume `bos_files-restic-repo` on the SAME machine, the same pattern as the
-# pgBackRest repository (see "What this does not cover yet" in the runbook: same disk is not offsite).
-# To use another repository (for example S3), set RESTIC_REPOSITORY (and its credentials) in .env.
+# Where it lives: two restic repositories. repo1 is the Docker volume bos_files-restic-repo (/repo in the container).
+# repo2 is a second, separate repository at /repo2: the host folder BOS_FILES_REPO2_DIR from the env file, or the
+# volume bos_files-restic-repo2 when that is unset. `backup` writes a snapshot to each. FILES_REPO=2 makes check,
+# restore-check and restore read repo2. Both use RESTIC_PASSWORD.
 #
 # Needs: docker, and RESTIC_PASSWORD in the env file (.env, or BOS_ENV_FILE in a bundle) or the environment. Losing that password makes the repository
 # unreadable, so keep it with ZITADEL_MASTERKEY. Nothing here prints the password.
@@ -36,6 +37,9 @@ case "$MODE" in
   backup | check | restore-check | restore) ;;
   *) echo "usage: files-backup.sh [backup|check|restore-check|restore]" >&2; exit 2 ;;
 esac
+FILES_REPO="${FILES_REPO:-1}"
+[[ "$FILES_REPO" == 1 || "$FILES_REPO" == 2 ]] || { echo "[files-backup] FILES_REPO must be 1 or 2" >&2; exit 2; }
+REPO2_PATH="${RESTIC_REPOSITORY_OFFSITE:-/repo2}"
 
 log() { echo "[files-backup] $*" >&2; }
 
@@ -61,6 +65,7 @@ else
   # Compose project name is `bos` (infra/compose/compose.yaml), so the volume `files` is `bos_files`.
   FILES_VOLUME="${FILES_VOLUME:-bos_files}"
   REPO_VOLUME="${RESTIC_REPO_VOLUME:-bos_files-restic-repo}"
+  REPO2_SOURCE="${BOS_FILES_REPO2_DIR:-}"
 
 
   command -v docker >/dev/null || { log "docker is not installed"; exit 1; }
@@ -81,6 +86,8 @@ else
   RESTIC_REPOSITORY="${RESTIC_REPOSITORY:-$(env_value RESTIC_REPOSITORY)}"
   [[ -n "$RESTIC_PASSWORD" ]] || { log "RESTIC_PASSWORD is not set. Add it to $ENV_FILE (a long random string) and keep a copy next to ZITADEL_MASTERKEY."; exit 1; }
   RESTIC_REPOSITORY="${RESTIC_REPOSITORY:-/repo}"
+  REPO2_SOURCE="${REPO2_SOURCE:-$(env_value BOS_FILES_REPO2_DIR)}"
+  REPO2_SOURCE="${REPO2_SOURCE:-bos_files-restic-repo2}"
 
   docker volume inspect "$FILES_VOLUME" >/dev/null 2>&1 || {
     log "the volume $FILES_VOLUME does not exist. Start the app profile once (pnpm stack:up:files plus the api), or set FILES_VOLUME."
@@ -94,6 +101,7 @@ else
     RESTIC_PASSWORD="$RESTIC_PASSWORD" RESTIC_REPOSITORY="$RESTIC_REPOSITORY" \
       docker run --rm -e RESTIC_PASSWORD -e RESTIC_REPOSITORY \
         -v "$REPO_VOLUME:/repo" \
+        -v "$REPO2_SOURCE:/repo2" \
         -v "$FILES_VOLUME:/data:ro" \
         restic/restic:0.18.1@sha256:39d9072fb5651c80d75c7a811612eb60b4c06b32ffe87c2e9f3c7222e1797e76 \
         "$@"
@@ -103,12 +111,18 @@ else
     RESTIC_PASSWORD="$RESTIC_PASSWORD" RESTIC_REPOSITORY="$RESTIC_REPOSITORY" \
       docker run --rm -e RESTIC_PASSWORD -e RESTIC_REPOSITORY \
         -v "$REPO_VOLUME:/repo" \
+        -v "$REPO2_SOURCE:/repo2" \
         -v "$FILES_VOLUME:/data:${2:-ro}" \
         --entrypoint /bin/sh \
         restic/restic:0.18.1@sha256:39d9072fb5651c80d75c7a811612eb60b4c06b32ffe87c2e9f3c7222e1797e76 \
         -c "$1" sh "${FILES_SNAPSHOT:-latest}"
   }
 fi
+
+# Runs "$@" with RESTIC_REPOSITORY pointing at repo2. restic_run and restic_sh read the variable when they run.
+on_repo2() { RESTIC_REPOSITORY="$REPO2_PATH" "$@"; }
+# The repository the read modes use.
+on_chosen() { if [[ "$FILES_REPO" == 2 ]]; then on_repo2 "$@"; else "$@"; fi; }
 
 init_repo_if_needed() {
   if restic_run cat config >/dev/null 2>&1; then return 0; fi
@@ -129,6 +143,10 @@ do_backup() {
   restic_run backup /data/clean --host bos-files --tag bos-files >&2
   log "applying retention (7 daily, 4 weekly, 6 monthly) and pruning"
   restic_run forget --host bos-files --tag bos-files --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune >&2
+  log "taking the same snapshot in the second repository ($REPO2_PATH)"
+  on_repo2 init_repo_if_needed
+  on_repo2 restic_run backup /data/clean --host bos-files --tag bos-files >&2
+  on_repo2 restic_run forget --host bos-files --tag bos-files --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune >&2
 }
 
 do_check() {
@@ -176,7 +194,7 @@ case "$MODE" in
     if [[ ${BOS_BACKUP_IN_CONTAINER:-} != 1 ]]; then do_restore_check; fi
     ;;
   restore)
-    restic_sh '
+    on_chosen restic_sh '
       set -eu
       if [ -n "$(ls -A /data)" ]; then
         echo "restore requires an empty uploads volume" >&2
@@ -185,7 +203,7 @@ case "$MODE" in
       restic restore "$1:/data" --host bos-files --tag bos-files --target /data --verify
     ' rw
     ;;
-  check) do_check ;;
-  restore-check) do_restore_check ;;
+  check) on_chosen do_check ;;
+  restore-check) on_chosen do_restore_check ;;
 esac
 log "done ($MODE)"

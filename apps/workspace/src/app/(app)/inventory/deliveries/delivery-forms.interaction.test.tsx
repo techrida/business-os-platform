@@ -337,6 +337,9 @@ describe('delivery action retries', () => {
     mocked.release.mockResolvedValueOnce({ key: 'release-next', done: 'Released.' });
     await render(
       <DeliveryActions
+        today="2026-12-14"
+        dispatchKey="dispatch-key"
+        ackKey="ack-key"
         view={
           {
             ...view,
@@ -370,7 +373,12 @@ describe('delivery action retries', () => {
     });
     mocked.cancel.mockResolvedValueOnce({ key: 'cancel-next', done: 'Cancelled.' });
     await render(
-      <DeliveryActions view={{ ...view, can: { release: false, cancel: true } } as never} />,
+      <DeliveryActions
+        today="2026-12-14"
+        dispatchKey="dispatch-key"
+        ackKey="ack-key"
+        view={{ ...view, can: { release: false, cancel: true } } as never}
+      />,
     );
     await change(host.querySelector<HTMLTextAreaElement>('[name="reason"]')!, 'Duplicate order');
     const submit = Array.from(host.querySelectorAll('button')).find(

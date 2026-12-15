@@ -343,6 +343,43 @@ export class DocumentTemplatesService {
     });
   }
 
+  async confirmWording(id: string, rawBody: unknown): Promise<DocumentTemplateDto> {
+    this.authz.assert('contract.sign');
+    const { scope, actor } = requestTx();
+    return withTx(this.db, scope, actor, async (tx) => {
+      const row = await this.locked(tx, scope, id);
+      const body = parseOr400(TemplateActionBodySchema, rawBody);
+      if (row.documentType !== 'contract') {
+        throw new BadRequestException({
+          code: 'not_a_contract_template',
+          message: COMMERCIAL_ERROR_CODES.not_a_contract_template.message,
+        });
+      }
+      if (row.status !== 'published') throw notPublished();
+      if (row.wordingConfirmedAt !== null) return this.toDto(tx, row);
+      if (actor.kind !== 'user') {
+        throw new ForbiddenException({
+          code: 'forbidden',
+          message: 'Only a signed-in person can confirm contract wording.',
+          reason: 'no_permission',
+        });
+      }
+      const now = this.clock();
+      const updated = await updateVersioned(tx, documentTemplates, id, body.expectedVersion, {
+        wordingConfirmedAt: now,
+        wordingConfirmedBy: actor.id,
+        updatedAt: now,
+      });
+      await this.audit.record(tx, {
+        action: 'document_template.wording_confirmed',
+        entityType: AUDIT_ENTITY,
+        entityId: id,
+        meta: { contractType: row.contractType },
+      });
+      return this.toDto(tx, updated);
+    });
+  }
+
   async discard(id: string, rawBody: unknown): Promise<void> {
     this.authz.assert('templates.manage');
     const { scope, actor } = requestTx();

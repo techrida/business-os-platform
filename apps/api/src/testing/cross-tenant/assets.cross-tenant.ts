@@ -32,7 +32,7 @@ export const crossTenantBuilders: readonly CrossTenantBuilder[] = [
       'POST /v1/assets/:id/assign': {
         expectedVersion: 1,
         holderKind: 'location',
-        holderLabel: 'Cross tenant probe',
+        holderLabel: 'Cross-tenant probe',
         fromDate: '2026-01-01',
       },
       'POST /v1/assets/:id/dispose': {

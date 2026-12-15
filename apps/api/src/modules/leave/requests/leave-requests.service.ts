@@ -75,6 +75,7 @@ import { pendingDaysByEmployeeType } from './leave-pending';
 import { LeaveCaller } from '../leave.caller';
 import { RoleKeySchema } from '@bos/contracts';
 import { enqueueAttendanceRecalc } from '../../employees/attendance-recalc';
+import { LeaveConflictsService } from '../team-calendar/leave-conflicts';
 type PeopleVersionBody = z.infer<typeof PeopleVersionBodySchema>;
 
 export type LeaveRequestRow = typeof leaveRequests.$inferSelect;
@@ -105,6 +106,7 @@ export class LeaveRequestsService {
     private readonly notify: NotifyService,
     private readonly audit: AuditService,
     private readonly read: LeaveRequestsReadService,
+    private readonly conflicts: LeaveConflictsService,
     @Optional() @Inject(LEAVE_CLOCK) private readonly clock: () => Date = () => new Date(),
   ) {}
   preview(input: LeaveRequestInput): Promise<LeaveRequestPreviewDto> {
@@ -116,6 +118,7 @@ export class LeaveRequestsService {
       async (tx) => {
         const employeeId = await this.targetEmployee(tx, scope, principal, input);
         const e = await this.evaluate(tx, scope, employeeId, input, null);
+        const employee = await this.employees.getEmployeeRef(tx, scope, employeeId);
         return {
           daysCounted: e.count.days,
           skipped: e.count.skipped,
@@ -124,7 +127,11 @@ export class LeaveRequestsService {
           evidenceUploadAllowed: await this.retention.isSet(tx, scope, 'leave_evidence'),
           balanceBefore: e.balanceBefore,
           balanceAfter: e.balanceAfter,
-          conflicts: [],
+          conflicts: await this.conflicts.conflictsFor(tx, scope, {
+            userId: employee.userId,
+            startDate: input.startDate,
+            endDate: input.endDate,
+          }),
           blockers: e.blockers,
         };
       },
@@ -921,6 +928,11 @@ export class LeaveRequestsService {
     );
     const facts = { lineManagerUserId: line.userId, days: e.count.days, paid: head.typePaid };
     const employee = await this.employees.getEmployeeRef(tx, scope, head.row.employeeId);
+    const conflicts = await this.conflicts.conflictsFor(tx, scope, {
+      userId: employee.userId,
+      startDate: request.startDate,
+      endDate: request.endDate,
+    });
     const approval = await this.approvals.submit(tx, {
       documentType: 'leave_request',
       documentId: id,
@@ -952,7 +964,7 @@ export class LeaveRequestsService {
       policyId: e.policy?.id ?? null,
       daysCounted: e.count.days,
       calendarSnapshot: snapshot,
-      conflictSnapshot: [],
+      conflictSnapshot: conflicts,
       submittedAt: this.clock(),
       decidedAt: null,
       approvalRequestId: approval.requestId,
