@@ -290,3 +290,17 @@ it('leaves the time field out of the server HTML, so a page typed into before it
   );
   container.remove();
 });
+
+it('says "Finish the date" alone when only part of the day is typed in a required picker', async () => {
+  mounted = await mountForm(
+    <form noValidate onSubmit={(event) => event.preventDefault()}>
+      <DateTimePicker aria-label="Due" name="dueAt" required />
+    </form>,
+  );
+  await typeSegment(segment('day'), '21');
+  await submit(mounted.container);
+  expect(
+    Array.from(mounted.container.querySelectorAll('[role="alert"]')).map((node) => node.textContent),
+  ).toEqual(['Finish the date']);
+  expect(document.activeElement!.hasAttribute('data-placeholder')).toBe(true);
+});
