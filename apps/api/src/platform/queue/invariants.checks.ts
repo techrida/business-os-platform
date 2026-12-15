@@ -1,4 +1,7 @@
 import type { DbTransaction } from '../db/db.module';
+import { sql } from 'drizzle-orm';
+
+import { INVARIANTS_SAMPLE_MAX } from './queue.constants';
 
 export const INVARIANT_CHECKS = [
   'numbering.gap',
@@ -27,43 +30,111 @@ export const NUMBERED_INVOICE_SERIES = {
 } as const;
 
 export async function readNumberingGaps(
-  _tx: DbTransaction,
-  _tenantId: string,
+  tx: DbTransaction,
+  tenantId: string,
 ): Promise<InvariantFinding | null> {
-  throw new Error('not implemented');
+  const result = await tx.execute<{
+    key: string;
+    fiscal_year: string;
+    issued: string;
+    found: string;
+    max_seq: string;
+  }>(sql`
+    SELECT s.key, s.fiscal_year,
+           (s.next_value - 1)::text AS issued,
+           count(i.id)::text AS found,
+           coalesce(max(i.seq), 0)::text AS max_seq
+      FROM app.number_series s
+      LEFT JOIN app.invoices i
+        ON i.tenant_id = s.tenant_id
+       AND i.organization_id = s.organization_id
+       AND i.fiscal_year = s.fiscal_year
+       AND i.seq IS NOT NULL
+       AND i.kind = CASE s.key WHEN 'INV' THEN 'tax_invoice' WHEN 'PI' THEN 'proforma'
+                               WHEN 'CN' THEN 'credit_note' WHEN 'DN' THEN 'debit_note' END
+     WHERE s.tenant_id = ${tenantId}::uuid AND s.key IN ('INV', 'PI', 'CN', 'DN')
+     GROUP BY s.id, s.key, s.fiscal_year, s.next_value
+    HAVING count(i.id) <> s.next_value - 1 OR coalesce(max(i.seq), 0) <> s.next_value - 1
+     ORDER BY s.key, s.fiscal_year
+     LIMIT ${INVARIANTS_SAMPLE_MAX}
+  `);
+  const rows = result.rows;
+  const first = rows[0];
+  if (!first) return null;
+  return {
+    check: 'numbering.gap',
+    count: rows.length,
+    detail: `${first.key} ${first.fiscal_year}: ${first.issued} numbers issued, ${first.found} documents carry one`,
+  };
 }
 
 export async function readAllocationCapBreaks(
-  _tx: DbTransaction,
-  _tenantId: string,
+  tx: DbTransaction,
+  tenantId: string,
 ): Promise<InvariantFinding | null> {
-  throw new Error('not implemented');
+  const result = await tx.execute<{ id: string; total: string }>(sql`
+    SELECT open_item_id::text AS id, count(*) OVER ()::text AS total
+      FROM app.open_item_balances
+     WHERE tenant_id = ${tenantId}::uuid AND (allocated_amount < 0 OR allocated_amount > amount)
+     ORDER BY open_item_id
+     LIMIT ${INVARIANTS_SAMPLE_MAX}
+  `);
+  const first = result.rows[0];
+  if (!first) return null;
+  return { check: 'allocation.cap', count: Number(first.total), detail: first.id };
 }
 
 /** Clean versions of documents that are not removed: the files that must exist. */
 export async function readKeptCleanVersions(
-  _tx: DbTransaction,
-  _tenantId: string,
+  tx: DbTransaction,
+  tenantId: string,
 ): Promise<{ id: string; storageKey: string }[]> {
-  throw new Error('not implemented');
+  const result = await tx.execute<{ id: string; storage_key: string }>(sql`
+    SELECT v.id::text AS id, v.storage_key
+      FROM app.document_versions v
+      JOIN app.documents d
+        ON d.tenant_id = v.tenant_id AND d.id = v.document_id
+     WHERE v.tenant_id = ${tenantId}::uuid AND v.status = 'clean' AND d.removed_at IS NULL
+     ORDER BY v.id
+  `);
+  return result.rows.map((row) => ({ id: row.id, storageKey: row.storage_key }));
 }
 
 /** Of `versionIds`, the ones that are still clean and whose document is still not removed. */
 export async function stillKeptClean(
-  _tx: DbTransaction,
-  _tenantId: string,
-  _versionIds: readonly string[],
+  tx: DbTransaction,
+  tenantId: string,
+  versionIds: readonly string[],
 ): Promise<string[]> {
-  throw new Error('not implemented');
+  if (versionIds.length === 0) return [];
+  const result = await tx.execute<{ id: string }>(sql`
+    SELECT v.id::text AS id
+      FROM app.document_versions v
+      JOIN app.documents d
+        ON d.tenant_id = v.tenant_id AND d.id = v.document_id
+     WHERE v.tenant_id = ${tenantId}::uuid
+       AND v.status = 'clean'
+       AND d.removed_at IS NULL
+       AND v.id = ANY(${sql.param([...versionIds])}::uuid[])
+     ORDER BY v.id
+  `);
+  return result.rows.map((row) => row.id);
 }
 
 /** Of `names`, the ones that are the id of a version of this tenant (any status). */
 export async function knownVersionIds(
-  _tx: DbTransaction,
-  _tenantId: string,
-  _names: readonly string[],
+  tx: DbTransaction,
+  tenantId: string,
+  names: readonly string[],
 ): Promise<Set<string>> {
-  throw new Error('not implemented');
+  if (names.length === 0) return new Set();
+  const result = await tx.execute<{ id: string }>(sql`
+    SELECT id::text AS id
+      FROM app.document_versions
+     WHERE tenant_id = ${tenantId}::uuid
+       AND id::text = ANY(${sql.param([...names])}::text[])
+  `);
+  return new Set(result.rows.map((row) => row.id));
 }
 
 /** The alert sentence for a finding. Pure. */
