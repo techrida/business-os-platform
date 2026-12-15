@@ -122,6 +122,7 @@ import {
 } from './modules/party-imports/party-import-expiry.sweeper';
 import { UserLocks } from './platform/users/user-locks';
 import { UsersProcessor } from './platform/users/users.processor';
+import { InvariantsRunner, InvariantsScheduler } from './platform/queue/invariants.runner';
 import {
   MaintenanceProcessor,
   MaintenanceScheduler,
@@ -243,6 +244,13 @@ describe('WorkerModule boot (DI graph)', () => {
     );
     expect(moduleRef.get(MaintenanceScheduler, { strict: false })).toBeInstanceOf(
       MaintenanceScheduler,
+    );
+  });
+
+  it('resolves the invariants runner and scheduler', () => {
+    expect(moduleRef.get(InvariantsRunner, { strict: false })).toBeInstanceOf(InvariantsRunner);
+    expect(moduleRef.get(InvariantsScheduler, { strict: false })).toBeInstanceOf(
+      InvariantsScheduler,
     );
   });
 
