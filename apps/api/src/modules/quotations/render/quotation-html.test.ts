@@ -393,7 +393,7 @@ describe('renderQuotationHtml', () => {
   it('prints no signature image for an invalid value or none', () => {
     const invalid = renderQuotationHtml(sample('NPR'), {
       snapshot: snapshot('banded', '#1d4ed8', {
-        profile: { ...PROFILE, signatureDataUrl: SIG_SVG } as SnapshotCompanyProfile,
+        profile: { ...PROFILE, signatureDataUrl: SIG_SVG },
       }),
     });
     const none = renderQuotationHtml(sample('NPR'), {
