@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CLOSURE_CHECKLIST_ITEMS, type ProjectDto } from '@bos/contracts';
-import { click, fill, mountForm, submit } from '@/test/form-interactions';
+import { choose, click, fill, mountForm, submit } from '@/test/form-interactions';
 import { CreateProject } from './create-project';
 import { Lifecycle, BASELINE_REQUIRED } from '../[id]/_components/lifecycle';
 import { PlanEditor } from '../[id]/_components/plan-editor';
@@ -370,6 +370,29 @@ it('submits a project with no customer and a description', async () => {
     projectManagerUserId: ID,
     description: 'Plan the work',
   });
+});
+
+it('sends the business category on manual create', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+    Response.json({
+      ...project,
+      businessCategory: 'consulting',
+      customerPartyId: null,
+      scope: 'Plan the work',
+    }),
+  );
+  vi.stubGlobal('fetch', fetch);
+  await openCreate(false);
+  expect(field('businessCategory')).toBeTruthy();
+  expect(
+    field('businessCategory')?.parentElement?.querySelector('button')?.textContent?.trim(),
+  ).toBe('Not set');
+  await fillProject();
+  await choose(dialog(), 'businessCategory', 'Consulting');
+  await submit(dialog());
+  const body = fetch.mock.calls[0]?.[1]?.body;
+  if (typeof body !== 'string') throw new Error('Expected JSON request body');
+  expect(JSON.parse(body)).toMatchObject({ businessCategory: 'consulting' });
 });
 
 it.each([true, false])(
