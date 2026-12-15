@@ -1,11 +1,11 @@
 'use server';
 
-import { ErrorBodySchema } from '@bos/contracts';
+import { ErrorBodySchema, SaveReportLayoutLineSchema, VersionBodySchema } from '@bos/contracts';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 
-import { createReportLayout } from '@/lib/api-gl-reports';
+import { activateReportLayout, createReportLayout, saveReportLayout } from '@/lib/api-gl-reports';
 import { getPermissionCheck } from '@/lib/live-permissions';
 
 import { describeError } from '../../admin-errors';
@@ -61,10 +61,16 @@ export async function createLayoutAction(
   const session = await requireSection('report-layouts');
   if (!(await getPermissionCheck(session))('settings.finance.write')) return denied();
   const key = keyOf(text(form, 'idempotencyKey'));
+  const copyFromId = text(form, 'copyFromId');
   const values = {
     kind: text(form, 'kind'),
     name: text(form, 'name'),
-    copyFromId: text(form, 'copyFromId') || undefined,
+    copyFromId,
+  };
+  const input = {
+    kind: values.kind,
+    name: values.name,
+    ...(copyFromId === '' ? {} : { copyFromId }),
   };
   const parsed = z
     .object({
@@ -72,7 +78,7 @@ export async function createLayoutAction(
       name: z.string().trim().min(1).max(120),
       copyFromId: z.string().uuid().optional(),
     })
-    .safeParse(values);
+    .safeParse(input);
   if (!parsed.success) {
     return {
       status: 'error',
@@ -93,4 +99,89 @@ export async function createLayoutAction(
   }
   revalidatePath(PATH);
   redirect(`${PATH}?layout=${created.id}`);
+}
+
+export async function saveLayoutAction(
+  _previous: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  const session = await requireSection('report-layouts');
+  if (!(await getPermissionCheck(session))('settings.finance.write')) return denied();
+  const key = keyOf(text(form, 'idempotencyKey'));
+  const id = z.string().uuid().safeParse(text(form, 'id'));
+  const expectedVersion = z.coerce
+    .number()
+    .int()
+    .positive()
+    .safeParse(text(form, 'expectedVersion'));
+  let lines: unknown;
+  try {
+    lines = JSON.parse(text(form, 'lines'));
+  } catch {
+    return { status: 'error', message: 'The layout lines are not valid JSON.' };
+  }
+  const parsedLines = z.array(SaveReportLayoutLineSchema).max(200).safeParse(lines);
+  const name = text(form, 'name');
+  if (!id.success || !expectedVersion.success || !parsedLines.success || name.trim() === '') {
+    return {
+      status: 'error',
+      message: 'Check the layout name and its lines.',
+      fields: { id: text(form, 'id'), name, lines: text(form, 'lines'), idempotencyKey: key },
+    };
+  }
+
+  let updated: Awaited<ReturnType<typeof saveReportLayout>>;
+  try {
+    updated = await saveReportLayout(
+      session,
+      id.data,
+      { expectedVersion: expectedVersion.data, name, lines: parsedLines.data },
+      key,
+    );
+  } catch (error) {
+    return {
+      status: 'error',
+      message: errorMessage(error, 'save report layouts'),
+      fields: {
+        id: id.data,
+        name,
+        lines: text(form, 'lines'),
+        idempotencyKey: retryKey(error, key),
+      },
+    };
+  }
+  revalidatePath(PATH);
+  redirect(`${PATH}?layout=${updated.id}`);
+}
+
+export async function activateLayoutAction(
+  _previous: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  const session = await requireSection('report-layouts');
+  if (!(await getPermissionCheck(session))('settings.finance.write')) return denied();
+  const key = keyOf(text(form, 'idempotencyKey'));
+  const id = z.string().uuid().safeParse(text(form, 'id'));
+  const body = VersionBodySchema.safeParse({
+    expectedVersion: Number(text(form, 'expectedVersion')),
+  });
+  if (!id.success || !body.success)
+    return { status: 'error', message: 'Reload this layout and try again.' };
+
+  let active: Awaited<ReturnType<typeof activateReportLayout>>;
+  try {
+    active = await activateReportLayout(session, id.data, body.data, key);
+  } catch (error) {
+    return {
+      status: 'error',
+      message: errorMessage(error, 'activate report layouts'),
+      fields: {
+        id: id.data,
+        expectedVersion: text(form, 'expectedVersion'),
+        idempotencyKey: retryKey(error, key),
+      },
+    };
+  }
+  revalidatePath(PATH);
+  redirect(`${PATH}?layout=${active.id}`);
 }
