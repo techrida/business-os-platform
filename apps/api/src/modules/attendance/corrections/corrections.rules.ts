@@ -9,6 +9,7 @@ import {
 
 import { addDays } from '../shifts/shifts.rules';
 
+export const ATTENDANCE_CORRECTION_OWNER_TYPE = 'attendance_correction';
 export const CORRECTION_EDITABLE: readonly AttendanceCorrectionStatus[] = ['draft', 'returned'];
 export const CORRECTION_OPEN: readonly AttendanceCorrectionStatus[] = [
   'submitted',

@@ -1,12 +1,22 @@
+import { attendanceCorrections } from '@bos/db';
 import { Inject, Injectable } from '@nestjs/common';
 
 import type { ResourceRef } from '../../../platform/authz/can';
+import { loadRecordReaders } from '../../../platform/authz/record-reach';
 import { DB, type Db } from '../../../platform/db/db.module';
-import type { DbTransaction, TxScope } from '../../../platform/db/tx';
+import {
+  READ_ONLY,
+  requestTx,
+  withTx,
+  type DbTransaction,
+  type TxScope,
+} from '../../../platform/db/tx';
 import type { DocumentOwnerPolicy } from '../../../platform/documents/documents.ports';
+import { employeeResource } from '../../employees/employees.rules';
 import { AttendanceCorrectionsService } from './corrections.service';
+import { ATTENDANCE_CORRECTION_OWNER_TYPE, CORRECTION_EDITABLE } from './corrections.rules';
 
-export const ATTENDANCE_CORRECTION_OWNER_TYPE = 'attendance_correction';
+export { ATTENDANCE_CORRECTION_OWNER_TYPE };
 export const ATTENDANCE_EVIDENCE_MIME: readonly string[] = [
   'image/jpeg',
   'image/png',
@@ -26,19 +36,36 @@ export class AttendanceCorrectionOwnerPolicy implements DocumentOwnerPolicy {
     private readonly corrections: AttendanceCorrectionsService,
   ) {}
 
-  async resource(scope: TxScope, ownerId: string): Promise<ResourceRef | null> {
-    void scope;
-    void ownerId;
-    await Promise.resolve();
-    throw new Error('not implemented');
+  private run<T>(
+    scope: TxScope,
+    tx: DbTransaction | undefined,
+    fn: (tx: DbTransaction) => Promise<T>,
+  ): Promise<T> {
+    return tx ? fn(tx) : withTx(this.db, scope, requestTx().actor, fn, READ_ONLY);
   }
 
-  async canAttach(scope: TxScope, ownerId: string, tx?: DbTransaction): Promise<boolean> {
-    void scope;
-    void ownerId;
-    void tx;
-    await Promise.resolve();
-    throw new Error('not implemented');
+  resource(scope: TxScope, ownerId: string): Promise<ResourceRef | null> {
+    return this.run(scope, undefined, async (tx) => {
+      const head = await this.corrections.loadHead(tx, scope, ownerId, null);
+      if (head === null) return null;
+      const readers = await loadRecordReaders(tx, scope, attendanceCorrections, ownerId);
+      return employeeResource(
+        {
+          tenantId: scope.tenantId,
+          organizationId: scope.organizationId,
+          userId: head.employeeUserId,
+        },
+        readers,
+      );
+    });
+  }
+
+  canAttach(scope: TxScope, ownerId: string, tx?: DbTransaction): Promise<boolean> {
+    return this.run(scope, tx, async (inner) => {
+      const head = await this.corrections.loadHead(inner, scope, ownerId, tx ? 'share' : null);
+      if (head === null) return false;
+      return CORRECTION_EDITABLE.includes(head.row.status);
+    });
   }
 
   allowsSystemActor(): Promise<boolean> {
