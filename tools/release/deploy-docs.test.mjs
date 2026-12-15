@@ -581,3 +581,7 @@ test('the rollback states the last safe point and what to enter again by hand', 
   }
   assert.ok(rollback.indexOf('### Last safe point') < rollback.indexOf('dropdb'));
 });
+
+test('the upgrade reinstalls the restore drill timer', () => {
+  assert.ok(section('Upgrade').includes('bash backup/install-drill-timer.sh'));
+});
