@@ -210,6 +210,34 @@ describe('caret', () => {
     expect(box.value).toBe('1,20,000');
     expect(box.selectionStart).toBe(3);
   });
+
+  it('keeps the zeros to type over when the first digit is deleted', async () => {
+    const { box, hidden } = await mount(
+      <MoneyInput aria-label="Amount" name="amount" currency="USD" />,
+    );
+    await typeKeys(box, '1000000', { settleEach: true });
+    expect(box.value).toBe('1,000,000');
+    box.setSelectionRange(1, 1);
+    await typeKeys(box, '{Backspace}', { settleEach: true });
+    expect(box.value).toBe('000,000');
+    expect(hidden()).toBe('0');
+    expect(box.selectionStart).toBe(0);
+    await typeKeys(box, '2', { settleEach: true });
+    expect(box.value).toBe('2,000,000');
+    expect(hidden()).toBe('2000000');
+  });
+
+  it('tidies kept zeros on blur', async () => {
+    const { box, hidden } = await mount(
+      <MoneyInput aria-label="Amount" name="amount" currency="USD" />,
+    );
+    await typeKeys(box, '1000000', { settleEach: true });
+    box.setSelectionRange(1, 1);
+    await typeKeys(box, '{Backspace}', { settleEach: true });
+    await blur(box);
+    expect(box.value).toBe('0.00');
+    expect(hidden()).toBe('0');
+  });
 });
 
 describe('paste', () => {
