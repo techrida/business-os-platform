@@ -87,6 +87,16 @@ describe('describeFailure', () => {
     expect(f.definite).toBe(true);
     expect(f.message).toContain('draft or returned');
   });
+
+  it('says a timed-out write may have been saved', () => {
+    const f = describeFailure({ status: 504, code: 'api_timeout' });
+    expect(f.message).toBe(
+      'The platform did not answer in time. Your change may or may not have been saved. Reload to check before you try again.',
+    );
+    expect(f.reload).toBe(true);
+    expect(f.definite).toBe(false);
+    expect(describeFailure({ status: 504 }).message).toContain('Nothing was lost');
+  });
 });
 
 /** Today's wire body: the API's error filter does not pass CURRENCY_NOT_ENABLED yet (D44). */

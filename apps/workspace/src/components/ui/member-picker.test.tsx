@@ -196,3 +196,24 @@ it('takes the field id and tells the browser a person is required', async () => 
   expect(box.validationMessage).toBe('Choose a person.');
   expect(mounted.container.querySelector('form')!.checkValidity()).toBe(false);
 });
+
+it('shows no description for a role that is empty or only spaces', () => {
+  const options = memberComboboxOptions([
+    { id: 'u-1', name: 'Rich Moneyworth', role: '   ' },
+    { id: 'u-2', name: 'Penny Ledger', role: '' },
+    { id: 'u-3', name: 'Cash Flowers', role: ' Finance ' },
+  ]);
+  expect(options.map((option) => option.description)).toEqual([undefined, undefined, 'Finance']);
+});
+
+it('shows no blank role for a kept person', async () => {
+  mounted = await mountForm(
+    <MemberPicker
+      label="Owner"
+      people={[]}
+      current={{ id: 'u-9', name: 'Rich Moneyworth', role: '  ' }}
+      value="u-9"
+    />,
+  );
+  expect(mounted.container.querySelector('[class*="overlayRole"]')).toBeNull();
+});

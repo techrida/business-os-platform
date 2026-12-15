@@ -98,6 +98,10 @@ export function describeFailure(input: FailureInput, context: FailureContext = '
   } else if (status === 415) {
     message =
       'That file type is not accepted. Use PDF, PNG, JPEG, WebP, Word, Excel, PowerPoint or CSV.';
+  } else if (status === 504 && input.code === 'api_timeout') {
+    message =
+      'The platform did not answer in time. Your change may or may not have been saved. Reload to check before you try again.';
+    reload = true;
   } else if (status === 503 && input.code === 'db_busy') {
     message = 'Busy, please try again.';
   } else {
