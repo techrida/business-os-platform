@@ -57,11 +57,12 @@ export class StockTransfersController {
 
   @Patch(':id')
   @Can('inventory.stock.move')
-  update(
+  async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Headers('idempotency-key') key: string | undefined,
     @Body() raw: unknown,
   ) {
+    await this.transfers.get(id);
     const body = parseOr400(UpdateStockTransferBodySchema, raw);
     return this.transfers.update(id, body, requireIdempotencyKey(key));
   }
@@ -69,11 +70,12 @@ export class StockTransfersController {
   @Post(':id/dispatch')
   @HttpCode(200)
   @Can('inventory.stock.move')
-  dispatch(
+  async dispatch(
     @Param('id', ParseUUIDPipe) id: string,
     @Headers('idempotency-key') key: string | undefined,
     @Body() raw: unknown,
   ) {
+    await this.transfers.get(id);
     const body = parseOr400(DispatchStockTransferBodySchema, raw);
     return this.transfers.dispatch(id, body, requireIdempotencyKey(key));
   }
@@ -81,11 +83,12 @@ export class StockTransfersController {
   @Post(':id/receive')
   @HttpCode(200)
   @Can('inventory.stock.move')
-  receive(
+  async receive(
     @Param('id', ParseUUIDPipe) id: string,
     @Headers('idempotency-key') key: string | undefined,
     @Body() raw: unknown,
   ) {
+    await this.transfers.get(id);
     const body = parseOr400(ReceiveStockTransferBodySchema, raw);
     return this.transfers.receive(id, body, requireIdempotencyKey(key));
   }
@@ -93,11 +96,12 @@ export class StockTransfersController {
   @Post(':id/cancel')
   @HttpCode(200)
   @Can('inventory.stock.move')
-  cancel(
+  async cancel(
     @Param('id', ParseUUIDPipe) id: string,
     @Headers('idempotency-key') key: string | undefined,
     @Body() raw: unknown,
   ) {
+    await this.transfers.get(id);
     const body = parseOr400(StockTransferVersionBodySchema, raw);
     return this.transfers.cancel(id, body, requireIdempotencyKey(key));
   }
