@@ -1,0 +1,43 @@
+// @vitest-environment jsdom
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  LOCAL_DRAFT_PREFIX,
+  loadDraft,
+  localDraftKey,
+  saveDraft,
+} from './local-draft';
+
+const OWNER = 'user-1';
+const LEAD = '11111111-1111-4111-8111-111111111111';
+
+beforeEach(() => {
+  window.localStorage.clear();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe('keys', () => {
+  it('a key is field, person and record; the text is stored under the prefix', () => {
+    const key = localDraftKey('lead-note.subject', OWNER, LEAD);
+    expect(key).toBe('lead-note.subject/user-1/11111111-1111-4111-8111-111111111111');
+
+    saveDraft(key, 'Call back Friday');
+
+    const raw = window.localStorage.getItem(LOCAL_DRAFT_PREFIX + key);
+    expect(raw).not.toBeNull();
+    expect(JSON.parse(raw ?? 'null')).toEqual({
+      text: 'Call back Friday',
+      savedAt: expect.any(Number),
+    });
+    expect(loadDraft(key)).toBe('Call back Friday');
+  });
+
+  it("two people on one browser never read each other's draft", () => {
+    const ownerKey = localDraftKey('timesheet.description', OWNER, 'new');
+    saveDraft(ownerKey, 'Mine');
+
+    expect(loadDraft(localDraftKey('timesheet.description', 'user-2', 'new'))).toBeNull();
+  });
+});
