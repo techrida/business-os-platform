@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import { OPENING_ITEM_IMPORT_STATUSES as DB_OPENING_ITEM_IMPORT_STATUSES } from '../../../db/src/schema/gl-opening.js';
 import { OPENING_ITEM_IMPORT_STATUSES as CONTRACT_OPENING_ITEM_IMPORT_STATUSES } from './opening.js';
 import { CreateOpeningJournalBodySchema, dayBefore, postsAsOpening } from './opening.js';
 
@@ -27,8 +26,9 @@ describe('opening contracts', () => {
     ).toBe(true);
   });
 
-  it('the import status lists of contracts and db are equal', () => {
-    expect(CONTRACT_OPENING_ITEM_IMPORT_STATUSES).toEqual(DB_OPENING_ITEM_IMPORT_STATUSES);
+  it('the import status lists of contracts and db are equal', async () => {
+    const { OPENING_ITEM_IMPORT_STATUSES: dbStatuses } = await import('../../../db/src/schema/gl-opening.js');
+    expect(CONTRACT_OPENING_ITEM_IMPORT_STATUSES).toEqual(dbStatuses);
   });
 
   it('opening events dated the day before the start post', () => {
