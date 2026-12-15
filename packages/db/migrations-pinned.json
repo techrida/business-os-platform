@@ -209,6 +209,7 @@
   "0622_fx_workflows.sql": "3b31943a4ec590c259f6324a546466eea7a2b2394ae53b78424c8f2d0c1c1a9f",
   "0625_asset_depreciation.sql": "3e05a737d6e8bfecda6ba963aa14eef4c5d15463735153d3b9a8da7b2d92244b",
   "0626_asset_workflows.sql": "eb7f8726a7f68d52265cbf7ceb7ef590c4c9ae70151144e2e1e95423398de44d",
+  "0630_report_layouts.sql": "269fc320ca144e77438486de67c5f04e998c75d71f207548e1db2c712bf21557",
   "0700_purchase_request_attachments.sql": "06d898b10fc04f22add673ca9b5f45860a1a6accbc56208fb3a605673f162f54",
   "0701_purchase_request_project_fk.sql": "b74e5fc73b44d765547c98e7d45adbf7432a6561f3f07e5a163a36ee89da933c",
   "0702_emergency_review_workflow_all.sql": "4ba8e999af377db91a8bdd0a4f47d5714f21b78af0a4e4af51fb46b95c89f7b3",

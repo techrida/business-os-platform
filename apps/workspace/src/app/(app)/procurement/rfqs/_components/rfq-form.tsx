@@ -3,16 +3,19 @@
 import { useActionState, useEffect, useRef, useState } from 'react';
 
 import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import { DateTimePicker } from '@/components/ui/date-time-picker';
 import { Field, Select } from '@/components/ui/field';
 import { PageHeader } from '@/components/ui/page';
 import { Panel } from '@/components/ui/panel';
 
 import { ProcurementFormActions } from '../../form-actions';
+import { PickExisting } from '../../pick-existing';
+import { searchApprovedVendors } from '../../vendor-searcher';
 import styles from '../../requests/requests.module.css';
 import type { RfqFormState } from '../_lib/state';
 import rows from './line-rows.module.css';
-import { Checkbox } from '@/components/ui/checkbox';
+import inviteStyles from './rfq-form.module.css';
 
 const WIDE = styles.wide ?? '';
 
@@ -35,6 +38,7 @@ export function RfqForm({
   idempotencyKey,
   requests,
   vendors,
+  vendorSearch,
   initialRequestId,
   cancelHref,
   reloadHref,
@@ -44,6 +48,7 @@ export function RfqForm({
   idempotencyKey: string;
   requests: RequestOption[];
   vendors: VendorOption[];
+  vendorSearch: boolean;
   initialRequestId: string;
   cancelHref: string;
   reloadHref: string;
@@ -54,7 +59,8 @@ export function RfqForm({
   });
   const [requestId, setRequestId] = useState(initialRequestId);
   const [deadline, setDeadline] = useState('');
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+  const [chosen, setChosen] = useState<readonly VendorOption[]>([]);
+  const [vendorPick, setVendorPick] = useState('');
   const formRef = useRef<HTMLFormElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
 
@@ -64,13 +70,10 @@ export function RfqForm({
   }, [state]);
 
   const err = state.errors;
-  const toggle = (id: string, on: boolean): void =>
-    setChosen((s) => {
-      const next = new Set(s);
-      if (on) next.add(id);
-      else next.delete(id);
-      return next;
-    });
+  const chosenIds = new Set(chosen.map((vendor) => vendor.id));
+  const available = vendors
+    .filter((vendor) => !chosenIds.has(vendor.id))
+    .map((vendor) => ({ id: vendor.id, label: vendor.name }));
 
   return (
     <form ref={formRef} action={formAction} noValidate className={styles.form}>
@@ -154,18 +157,43 @@ export function RfqForm({
           className={rows.group}
           aria-describedby={err.vendorIds ? 'vendors-error' : undefined}
         >
-          <legend>Invited vendors ({chosen.size} chosen)</legend>
-          {vendors.map((v) => (
-            <label key={v.id} className={styles.check}>
-              <Checkbox
-                name="vendorIds"
-                value={v.id}
-                checked={chosen.has(v.id)}
-                onCheckedChange={(nextChecked) => toggle(v.id, nextChecked)}
+          <legend>Invited vendors ({chosen.length} chosen)</legend>
+          <Field label="Add a vendor">
+            {(control) => (
+              <PickExisting
+                control={control}
+                name="vendorPick"
+                options={available}
+                value={vendorPick}
+                onChange={(id, option) => {
+                  setVendorPick('');
+                  if (id === '' || chosenIds.has(id)) return;
+                  const label = option?.label ?? vendors.find((v) => v.id === id)?.name;
+                  if (label !== undefined)
+                    setChosen((current) => [...current, { id, name: label }]);
+                }}
+                search={vendorSearch ? searchApprovedVendors : undefined}
+                placeholder="Search approved vendors by name or PAN"
+                noMatchText="No approved vendor matches."
               />
-              <span className={styles.long}>{v.name}</span>
-            </label>
-          ))}
+            )}
+          </Field>
+          <ul className={inviteStyles.vendorChoices}>
+            {chosen.map((vendor) => (
+              <li key={vendor.id} className={inviteStyles.vendorChoice}>
+                <span className={styles.long}>{vendor.name}</span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  aria-label={`Remove ${vendor.name}`}
+                  onClick={() => setChosen((current) => current.filter((v) => v.id !== vendor.id))}
+                >
+                  Remove
+                </Button>
+                <input type="hidden" name="vendorIds" value={vendor.id} />
+              </li>
+            ))}
+          </ul>
         </fieldset>
         {err.vendorIds ? (
           <p id="vendors-error" role="alert" className={styles.status}>

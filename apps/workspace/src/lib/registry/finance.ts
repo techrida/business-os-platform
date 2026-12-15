@@ -184,7 +184,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/reports',
     order: 50,
     permission: 'gl.report.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.ledger.books',
@@ -301,7 +301,7 @@ export const FINANCE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'layout-template',
     description: 'The lines of the profit and loss, balance sheet and cash flow.',
     permission: ['settings.finance.write', 'gl.report.read'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'stock-valuation',

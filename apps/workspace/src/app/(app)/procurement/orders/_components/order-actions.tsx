@@ -1,12 +1,11 @@
 'use client';
 
 import type { Currency } from '@bos/contracts';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 
 import { ItemPicker, type ItemPickerOption } from '@/components/supply/item-picker';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Combobox } from '@/components/ui/combobox';
 import { Field, Textarea } from '@/components/ui/field';
 import { DecimalInput, MoneyInput, QuantityInput } from '@/components/ui/number-input';
 
@@ -24,6 +23,8 @@ import styles from '../orders.module.css';
 
 import { ProcurementActionDialog } from '../../action-dialog';
 import { Checkbox } from '@/components/ui/checkbox';
+import { PickExisting, type PickSearcher } from '../../pick-existing';
+import { searchApprovedVendors } from '../../vendor-searcher';
 
 interface Common {
   purchaseOrderId: string;
@@ -165,14 +166,24 @@ function VendorField({
   vendors,
   problem,
   errors,
+  search,
+  currentVendorId,
 }: {
   vendors: readonly VendorChoice[];
   problem: string | undefined;
   errors: Record<string, string>;
+  search: boolean;
+  currentVendorId: string;
 }) {
   // Controlled, so a refusal does not wipe the vendor the person chose.
   const [vendorId, setVendorId] = useState('');
-  const [open, setOpen] = useState(false);
+  const searcher = useCallback<PickSearcher>(
+    async (query, signal) =>
+      (await searchApprovedVendors(query, signal)).filter(
+        (option) => option.id !== currentVendorId,
+      ),
+    [currentVendorId],
+  );
   return (
     <>
       {problem !== undefined ? (
@@ -190,23 +201,20 @@ function VendorField({
         error={errors['vendorId']}
       >
         {(control) => (
-          <>
-            <input type="hidden" name="vendorId" value={vendorId} />
-            <Combobox
-              labelledBy={control['aria-labelledby']}
-              describedBy={control['aria-describedby']}
-              invalid={control['aria-invalid'] === true}
-              options={vendors.map((v) => ({ id: v.id, label: v.name }))}
-              value={vendorId}
-              onChange={setVendorId}
-              open={open}
-              onOpenChange={setOpen}
-              placeholder="Search by vendor name"
-              emptyText="No other approved vendor to choose from."
-              noMatchText="No vendor matches. Search by name."
-              required
-            />
-          </>
+          <PickExisting
+            control={control}
+            name="vendorId"
+            options={vendors
+              .filter((vendor) => vendor.id !== currentVendorId)
+              .map((vendor) => ({ id: vendor.id, label: vendor.name }))}
+            value={vendorId}
+            onChange={setVendorId}
+            search={search ? searcher : undefined}
+            placeholder="Search by vendor name"
+            emptyText="No other approved vendor to choose from."
+            noMatchText="No vendor matches. Search by name."
+            required
+          />
         )}
       </Field>
     </>
@@ -237,8 +245,15 @@ function VatAcknowledge({ message }: { message: string }) {
 export function ChangeVendorDialog({
   vendors,
   problem,
+  search,
+  currentVendorId,
   ...common
-}: Common & { vendors: readonly VendorChoice[]; problem?: string | undefined }) {
+}: Common & {
+  vendors: readonly VendorChoice[];
+  problem?: string | undefined;
+  search: boolean;
+  currentVendorId: string;
+}) {
   return (
     <ProcurementActionDialog
       triggerLabel="Change vendor"
@@ -252,7 +267,15 @@ export function ChangeVendorDialog({
       reloadLabel="Reload this purchase order"
       submitLabel="Change vendor"
       pendingWords="Changing the vendor"
-      fields={(errors) => <VendorField vendors={vendors} problem={problem} errors={errors} />}
+      fields={(errors) => (
+        <VendorField
+          vendors={vendors}
+          problem={problem}
+          errors={errors}
+          search={search}
+          currentVendorId={currentVendorId}
+        />
+      )}
     />
   );
 }

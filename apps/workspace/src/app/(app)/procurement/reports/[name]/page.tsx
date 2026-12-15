@@ -16,10 +16,11 @@ import { ResultCount } from '@/components/ui/filter-bar';
 import { Breadcrumb, Page, PageHeader } from '@/components/ui/page';
 import { getProcurementReport } from '@/lib/api-procurement-reports';
 import { listProjects } from '@/lib/api-projects';
-import { listVendors } from '@/lib/api-vendors';
+import { getVendor } from '@/lib/api-vendors';
 import { failureOf } from '@/lib/api-kernel';
 import { requireStaffSession } from '@/lib/bff';
 import { getPermissionCheck } from '@/lib/live-permissions';
+import type { ComboboxOption } from '@/components/ui/combobox-model';
 import { hrefWith, readList, type RawParams } from '@/lib/list-params';
 
 import { ListPager } from '../../../invoices/_components/list-pager';
@@ -49,6 +50,7 @@ export default async function ProcurementReportPage({
   const here = `/procurement/reports/${meta.name}`;
   const session = await requireStaffSession(here);
   const can = await getPermissionCheck(session);
+  const canPickVendor = meta.vendor && can('vendor.read');
 
   if (!can('procurement.report.read')) {
     return (
@@ -91,18 +93,22 @@ export default async function ProcurementReportPage({
 
   let result: { table: SupplyReportTable; total: number } | null = null;
   let window = pageWindow(list.page, list.rows);
-  let vendors: Option[] | null = null;
+  let vendors: ComboboxOption[] | null = canPickVendor ? [] : null;
   let projects: Option[] | null = null;
   let refused = false;
   let failed = false;
   try {
     const fetchPage = () => getProcurementReport(session, meta.name, queryFor(window));
     // The vendor and project lists only feed the filters, so a failed read only hides its control.
-    const [first, vendorPage, projectPage] = await Promise.all([
+    const selectedVendor =
+      canPickVendor && list.single.vendorId !== undefined
+        ? getVendor(session, list.single.vendorId)
+            .then((vendor) => ({ id: vendor.id, label: vendor.legalName }))
+            .catch(() => null)
+        : Promise.resolve(undefined);
+    const [first, vendorOption, projectPage] = await Promise.all([
       fetchPage(),
-      meta.vendor
-        ? listVendors(session, { status: 'approved', limit: 100 }).catch(() => null)
-        : Promise.resolve(null),
+      selectedVendor,
       meta.project
         ? listProjects(session, { limit: 100 }).catch(() => null)
         : Promise.resolve(null),
@@ -117,10 +123,15 @@ export default async function ProcurementReportPage({
       window = clamped;
     }
     result = page;
-    vendors =
-      vendorPage === null
-        ? null
-        : vendorPage.items.map((v) => ({ value: v.id, label: v.legalName }));
+    vendors = !canPickVendor
+      ? null
+      : list.single.vendorId === undefined
+        ? []
+        : vendorOption === null
+          ? null
+          : vendorOption === undefined
+            ? []
+            : [vendorOption];
     projects =
       projectPage === null
         ? null
