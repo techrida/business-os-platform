@@ -8,6 +8,7 @@
 // Resend re-queues the same row; it never inserts a copy, because the (tenant, dedupe_key) unique key exists
 // so one event sends one email. The row lock (FOR UPDATE) plus the eligibility check make a double click safe:
 // the second request waits for the first, then finds the row `pending` and changes nothing.
+// Resend goes to the person's current address when the row names a user (notifications-email#5).
 import type {
   EmailDeliveryDto,
   EmailDeliveryFilter,
@@ -15,7 +16,7 @@ import type {
   EmailDeliveryState,
   EmailResendResult,
 } from '@bos/contracts';
-import { outbox, scoped } from '@bos/db';
+import { outbox, scoped, users } from '@bos/db';
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { type SQL, and, desc, eq, or, sql } from 'drizzle-orm';
 
@@ -145,6 +146,8 @@ export class DeliveryLogService {
           resendCount: outbox.resendCount,
           lastError: outbox.lastError,
           template: outbox.template,
+          toUserId: outbox.toUserId,
+          toEmail: outbox.toEmail,
         })
         .from(outbox)
         .where(s.where(outbox, eq(outbox.id, id)))
@@ -152,11 +155,23 @@ export class DeliveryLogService {
       if (row === undefined) throw new NotFoundException('Email not found');
 
       if (row.status === 'pending' || row.status === 'sending') return 'already_queued' as const;
+      if (row.status === 'cancelled') {
+        throw new ConflictException('This email was cancelled, so it cannot be sent again.');
+      }
       if (!resendable(row.status, row.lastError)) {
         throw new ConflictException('This email was delivered, so it cannot be sent again.');
       }
 
       const resendCount = row.resendCount + 1;
+      let toEmail = row.toEmail;
+      if (row.toUserId !== null) {
+        const [person] = await tx
+          .select({ email: users.email })
+          .from(users)
+          .where(and(eq(users.tenantId, scope.tenantId), eq(users.id, row.toUserId)))
+          .limit(1);
+        toEmail = person?.email ?? row.toEmail;
+      }
       // provider_message_id and sent_at are cleared too: a late bounce for the old message must not mark
       // the new attempt (the bounce webhook matches on the message id alone).
       await tx
@@ -165,9 +180,11 @@ export class DeliveryLogService {
           status: 'pending',
           attempts: 0,
           nextAttemptAt: sql`now()`,
+          toEmail,
           claimedAt: null,
           lastError: null,
           providerMessageId: null,
+          messageId: null,
           sentAt: null,
           resendCount,
         })
