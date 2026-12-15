@@ -62,6 +62,9 @@ export default async function AssetsPage({
             <LinkButton href="/assets/classes" variant="secondary">
               Asset classes
             </LinkButton>
+            <LinkButton href="/assets/depreciation" variant="secondary">
+              Depreciation
+            </LinkButton>
             <LinkButton
               href={`/assets/export${exportParams.size ? `?${exportParams.toString()}` : ''}`}
               variant="secondary"
