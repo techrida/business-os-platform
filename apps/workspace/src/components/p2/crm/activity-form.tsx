@@ -1,13 +1,19 @@
 'use client';
 
-import { useActionState, useEffect, useRef, useState } from 'react';
+import { useActionState, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import styles from '@/app/(app)/activities/activities.module.css';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Textarea } from '@/components/ui/field';
 import { toast } from '@/components/ui/toast';
-import { clearDraft, loadDraft, localDraftKey, saveDraft } from '@/lib/local-draft';
+import {
+  clearDraft,
+  loadDraft,
+  localDraftKey,
+  readDraftSnapshot,
+  saveDraft,
+} from '@/lib/local-draft';
 
 import { ActivityTypeButtons, type ActivityTypeKind } from './activity-type-buttons';
 import { LOG_ACTIVITY_KINDS } from './forms';
@@ -15,6 +21,8 @@ import type { FormAction, FormState } from './types';
 
 const EMPTY: Record<string, string> = { subject: '', body: '' };
 const DEFAULT_KIND: ActivityTypeKind = 'call';
+const noSubscription = () => () => {};
+const noDraftOnServer = () => null;
 /** The stored field of each text input (lib/local-draft.ts allowlist). */
 const DRAFT_FIELD = { subject: 'lead-note.subject', body: 'lead-note.body' } as const;
 
@@ -42,24 +50,32 @@ export function ActivityForm({
     values: EMPTY,
     fieldErrors: {},
   });
-  const [values, setValues] = useState<Record<string, string>>(EMPTY);
+  const [values, setValues] = useState<Record<string, string | null>>({
+    subject: null,
+    body: null,
+  });
   const subjectKey = draftOwner ? localDraftKey(DRAFT_FIELD.subject, draftOwner, subjectId) : null;
   const bodyKey = draftOwner ? localDraftKey(DRAFT_FIELD.body, draftOwner, subjectId) : null;
   const draftKeys = { subject: subjectKey, body: bodyKey } as const;
-
-  // Text kept on this device comes back only after hydration, so the server and browser HTML agree.
+  // The server render uses null; after hydration snapshots restore local text without an effect.
+  const subjectDraft = useSyncExternalStore(
+    noSubscription,
+    () => (subjectKey === null ? null : readDraftSnapshot(subjectKey)),
+    noDraftOnServer,
+  );
+  const bodyDraft = useSyncExternalStore(
+    noSubscription,
+    () => (bodyKey === null ? null : readDraftSnapshot(bodyKey)),
+    noDraftOnServer,
+  );
   useEffect(() => {
-    if (subjectKey === null || bodyKey === null) return;
-
-    const subject = loadDraft(subjectKey);
-    const body = loadDraft(bodyKey);
-    if (subject === null && body === null) return;
-
-    setValues((v) => ({
-      subject: subject ?? v['subject'] ?? '',
-      body: body ?? v['body'] ?? '',
-    }));
+    if (subjectKey) loadDraft(subjectKey);
+    if (bodyKey) loadDraft(bodyKey);
   }, [subjectKey, bodyKey]);
+  const displayedValues = {
+    subject: values['subject'] ?? subjectDraft ?? '',
+    body: values['body'] ?? bodyDraft ?? '',
+  };
 
   const [kind, setKind] = useState<ActivityTypeKind>(DEFAULT_KIND);
   const summary = useRef<HTMLDivElement>(null);
@@ -122,7 +138,7 @@ export function ActivityForm({
         {(c) => (
           <Input
             name="subject"
-            value={values['subject']}
+            value={displayedValues.subject}
             onChange={set('subject')}
             maxLength={200}
             required
@@ -136,7 +152,7 @@ export function ActivityForm({
           <Textarea
             name="body"
             rows={3}
-            value={values['body']}
+            value={displayedValues.body}
             onChange={set('body')}
             maxLength={10000}
             {...c}

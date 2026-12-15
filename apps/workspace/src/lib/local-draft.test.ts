@@ -8,6 +8,7 @@ import {
   clearDraft,
   loadDraft,
   localDraftKey,
+  readDraftSnapshot,
   saveDraft,
 } from './local-draft';
 
@@ -29,9 +30,11 @@ describe('keys', () => {
 
     const raw = window.localStorage.getItem(LOCAL_DRAFT_PREFIX + key);
     expect(raw).not.toBeNull();
-    expect(JSON.parse(raw ?? 'null')).toEqual({
+    const savedAt: unknown = expect.any(Number);
+    const value: unknown = JSON.parse(raw ?? 'null');
+    expect(value).toEqual({
       text: 'Call back Friday',
-      savedAt: expect.any(Number),
+      savedAt,
     });
     expect(loadDraft(key)).toBe('Call back Friday');
   });
@@ -113,6 +116,20 @@ describe('age and broken storage', () => {
     expect(loadDraft(key)).toBe('old');
 
     vi.setSystemTime(new Date('2026-12-08T00:00:01Z'));
+    expect(loadDraft(key)).toBeNull();
+    expect(window.localStorage.getItem(LOCAL_DRAFT_PREFIX + key)).toBeNull();
+  });
+
+  it('a render snapshot reads an expired draft without mutating storage', () => {
+    const key = localDraftKey('lead-note.subject', OWNER, LEAD);
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-01T00:00:00Z'));
+    saveDraft(key, 'old');
+
+    vi.setSystemTime(new Date('2026-12-08T00:00:01Z'));
+    expect(readDraftSnapshot(key)).toBeNull();
+    expect(window.localStorage.getItem(LOCAL_DRAFT_PREFIX + key)).not.toBeNull();
+
     expect(loadDraft(key)).toBeNull();
     expect(window.localStorage.getItem(LOCAL_DRAFT_PREFIX + key)).toBeNull();
   });

@@ -45,6 +45,15 @@ export function saveDraft(key: string, text: string): void {
 
 /** The kept text, or null (none, refused key, older than seven days, unreadable, or no storage). Never throws. */
 export function loadDraft(key: string): string | null {
+  return readDraft(key, true);
+}
+
+/** Read a draft for a hydration-safe render without removing stale or malformed storage. */
+export function readDraftSnapshot(key: string): string | null {
+  return readDraft(key, false);
+}
+
+function readDraft(key: string, removeInvalid: boolean): string | null {
   if (!allowed(key)) return null;
 
   const store = storage();
@@ -64,12 +73,12 @@ export function loadDraft(key: string): string | null {
       !('savedAt' in value) ||
       typeof value.savedAt !== 'number'
     ) {
-      store.removeItem(storageKey);
+      if (removeInvalid) store.removeItem(storageKey);
       return null;
     }
 
     if (Date.now() - value.savedAt > LOCAL_DRAFT_MAX_AGE_MS) {
-      store.removeItem(storageKey);
+      if (removeInvalid) store.removeItem(storageKey);
       return null;
     }
 
