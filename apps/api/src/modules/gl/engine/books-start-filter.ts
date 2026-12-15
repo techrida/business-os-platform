@@ -2,17 +2,17 @@
 // start are left out, except opening events dated the day before it.
 import { OPENING_JOURNAL_EVENT_TYPE, OPENING_POSTING_EVENT_TYPES, dayBefore } from '@bos/contracts';
 import { manualJournals } from '@bos/db';
-import { and, eq, sql, type SQL } from 'drizzle-orm';
+import { and, eq, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 
 import type { DbTransaction } from '../../../platform/db/tx';
 import type { TxScope } from '../../../platform/db/tx';
 
 /** Columns of the posting_events row the filter reads, as SQL (for example sql`pe.event`). */
 export interface StartFilterColumns {
-  event: SQL;
-  sourceId: SQL;
-  tenantId: SQL;
-  organizationId: SQL;
+  event: SQLWrapper;
+  sourceId: SQLWrapper;
+  tenantId: SQLWrapper;
+  organizationId: SQLWrapper;
 }
 
 /** dayExpr: the event's day, coalesce(pe.accounting_date, (pe.created_at AT TIME ZONE 'Asia/Kathmandu')::date). */

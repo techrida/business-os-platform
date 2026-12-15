@@ -540,7 +540,7 @@ export class GlOpeningService {
     return keys;
   }
 
-  private assertUser(actor: Actor): asserts actor is Extract<Actor, { kind: 'user' }> {
+  private assertUser(actor: Actor): asserts actor is Actor & { kind: 'user' } {
     if (actor.kind !== 'user')
       throw new ForbiddenException({
         code: 'forbidden',

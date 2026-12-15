@@ -83,7 +83,7 @@ async function openingItemEvent(w: World, accountingDate: string) {
   });
 }
 
-async function setStart(w: World, booksStartDate: string) {
+async function setStart(w: World, booksStartDate: string | null) {
   await withTx(h.db, w.scope, w.user, async (tx) => {
     await tx
       .update(glBooks)
