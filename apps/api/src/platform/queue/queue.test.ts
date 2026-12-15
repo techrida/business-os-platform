@@ -29,7 +29,7 @@ describe('redisOptionsFromUrl', () => {
 describe('SystemProcessor', () => {
   it('records the heartbeat in the gauge', async () => {
     const metrics = new MetricsService();
-    const processor = new SystemProcessor(metrics);
+    const processor = new SystemProcessor(metrics, { run: vi.fn() } as never);
     const before = Date.now() / 1000;
     await processor.process({ name: HEARTBEAT_JOB } as never);
     expect(metrics.lastHeartbeatSeconds).toBeGreaterThanOrEqual(before);

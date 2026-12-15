@@ -3,6 +3,7 @@ import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common'
 import { type Job, Queue } from 'bullmq';
 
 import { MetricsService } from '../obs/metrics.service';
+import { InvariantsRunner } from './invariants.runner';
 import { HEARTBEAT_INTERVAL_MS, HEARTBEAT_JOB, SYSTEM_QUEUE } from './queue.constants';
 
 /**
@@ -14,7 +15,10 @@ import { HEARTBEAT_INTERVAL_MS, HEARTBEAT_JOB, SYSTEM_QUEUE } from './queue.cons
 export class SystemProcessor extends WorkerHost {
   private readonly logger = new Logger(SystemProcessor.name);
 
-  constructor(private readonly metrics: MetricsService) {
+  constructor(
+    private readonly metrics: MetricsService,
+    _invariants: InvariantsRunner,
+  ) {
     super();
   }
 
