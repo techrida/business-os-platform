@@ -7,6 +7,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Textarea } from '@/components/ui/field';
 import { toast } from '@/components/ui/toast';
+import { clearDraft, loadDraft, localDraftKey, saveDraft } from '@/lib/local-draft';
 
 import { ActivityTypeButtons, type ActivityTypeKind } from './activity-type-buttons';
 import { LOG_ACTIVITY_KINDS } from './forms';
@@ -14,6 +15,8 @@ import type { FormAction, FormState } from './types';
 
 const EMPTY: Record<string, string> = { subject: '', body: '' };
 const DEFAULT_KIND: ActivityTypeKind = 'call';
+/** The stored field of each text input (lib/local-draft.ts allowlist). */
+const DRAFT_FIELD = { subject: 'lead-note.subject', body: 'lead-note.body' } as const;
 
 /**
  * Log a call, meeting, email or note against one record (D39, D40). The type is a row of radio
@@ -26,12 +29,13 @@ export function ActivityForm({
   action,
   subjectKind,
   subjectId,
-  draftOwner: _draftOwner,
+  draftOwner,
 }: {
   action: FormAction;
   /** `leadId` or `opportunityId`. */
   subjectKind: string;
   subjectId: string;
+  /** Keep unsent text on this device for this person (the lead page passes the session's sub). Absent: nothing is kept. */
   draftOwner?: string | undefined;
 }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(action, {
@@ -39,6 +43,26 @@ export function ActivityForm({
     fieldErrors: {},
   });
   const [values, setValues] = useState<Record<string, string>>(EMPTY);
+  const subjectKey = draftOwner
+    ? localDraftKey(DRAFT_FIELD.subject, draftOwner, subjectId)
+    : null;
+  const bodyKey = draftOwner ? localDraftKey(DRAFT_FIELD.body, draftOwner, subjectId) : null;
+  const draftKeys = { subject: subjectKey, body: bodyKey } as const;
+
+  // Text kept on this device comes back only after hydration, so the server and browser HTML agree.
+  useEffect(() => {
+    if (subjectKey === null || bodyKey === null) return;
+
+    const subject = loadDraft(subjectKey);
+    const body = loadDraft(bodyKey);
+    if (subject === null && body === null) return;
+
+    setValues((v) => ({
+      subject: subject ?? v['subject'] ?? '',
+      body: body ?? v['body'] ?? '',
+    }));
+  }, [subjectKey, bodyKey]);
+
   const [kind, setKind] = useState<ActivityTypeKind>(DEFAULT_KIND);
   const summary = useRef<HTMLDivElement>(null);
   // Made on the first submit (not on render, so server and browser HTML agree). After that the
@@ -49,8 +73,13 @@ export function ActivityForm({
     data.set('idempotencyKey', state.key ?? (firstKey.current ??= crypto.randomUUID()));
     formAction(data);
   };
-  const set = (name: string) => (e: { target: { value: string } }) =>
+  const set = (name: string) => (e: { target: { value: string } }) => {
     setValues((v) => ({ ...v, [name]: e.target.value }));
+    if (name === 'subject' || name === 'body') {
+      const key = draftKeys[name];
+      if (key) saveDraft(key, e.target.value);
+    }
+  };
   const err = state.fieldErrors;
 
   // A saved activity clears the form (adjusting state while rendering, not in an effect).
@@ -65,7 +94,11 @@ export function ActivityForm({
   useEffect(() => {
     if (state.error) summary.current?.focus();
     if (state.ok) toast.success('Activity logged.');
-  }, [state]);
+    if (state.ok) {
+      if (subjectKey) clearDraft(subjectKey);
+      if (bodyKey) clearDraft(bodyKey);
+    }
+  }, [state, subjectKey, bodyKey]);
 
   return (
     <form action={submit} noValidate className={styles.activityForm}>
