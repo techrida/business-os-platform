@@ -7,7 +7,7 @@ export interface SignedContractOfVersion {
   documentId: string;
 }
 
-export async function signedContractOfVersion(
+export function signedContractOfVersion(
   tx: DbTransaction,
   scope: TxScope,
   quotationVersionId: string,
@@ -17,10 +17,10 @@ export async function signedContractOfVersion(
   void scope;
   void quotationVersionId;
   void lock;
-  throw new Error('not implemented');
+  return Promise.reject(new Error('not implemented'));
 }
 
-export async function fileSystemContractEvidence(
+export function fileSystemContractEvidence(
   tx: DbTransaction,
   scope: TxScope,
   actor: Actor,
@@ -30,5 +30,5 @@ export async function fileSystemContractEvidence(
   void scope;
   void actor;
   void input;
-  throw new Error('not implemented');
+  return Promise.reject(new Error('not implemented'));
 }

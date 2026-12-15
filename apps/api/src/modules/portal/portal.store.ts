@@ -290,7 +290,7 @@ export class DrizzlePortalQuotationStore implements PortalQuotationStore {
     );
   }
 
-  async loadContractToSign(
+  loadContractToSign(
     p: Principal,
     scope: TxScope,
     versionId: string,
@@ -298,7 +298,7 @@ export class DrizzlePortalQuotationStore implements PortalQuotationStore {
     void p;
     void scope;
     void versionId;
-    throw new Error('not implemented');
+    return Promise.reject(new Error('not implemented'));
   }
 
   async loadView(p: Principal, versionId: string): Promise<PortalViewSource | undefined> {

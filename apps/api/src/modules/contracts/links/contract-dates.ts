@@ -33,7 +33,7 @@ export function nextContractStatus(
   throw new Error('not implemented');
 }
 
-export async function applyContractStatus(
+export function applyContractStatus(
   tx: DbTransaction,
   scope: TxScope,
   audit: AuditService,
@@ -49,10 +49,10 @@ export async function applyContractStatus(
   void scope;
   void audit;
   void input;
-  throw new Error('not implemented');
+  return Promise.reject(new Error('not implemented'));
 }
 
-export async function runContractDates(
+export function runContractDates(
   deps: ContractDatesDeps,
   tenantScope: TxScope,
   actor: Actor,
@@ -62,5 +62,5 @@ export async function runContractDates(
   void tenantScope;
   void actor;
   void now;
-  throw new Error('not implemented');
+  return Promise.reject(new Error('not implemented'));
 }

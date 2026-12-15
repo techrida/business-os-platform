@@ -11,7 +11,7 @@ export class ContractLinksService implements ContractSignedHook {
     void this.audit;
   }
 
-  async onVersionSigned(
+  onVersionSigned(
     tx: DbTransaction,
     scope: TxScope,
     actor: Actor,
@@ -27,10 +27,10 @@ export class ContractLinksService implements ContractSignedHook {
     void scope;
     void actor;
     void input;
-    throw new Error('not implemented');
+    return Promise.reject(new Error('not implemented'));
   }
 
-  async executedCopyFor(
+  executedCopyFor(
     tx: DbTransaction,
     scope: TxScope,
     salesOrderId: string,
@@ -43,12 +43,12 @@ export class ContractLinksService implements ContractSignedHook {
     void tx;
     void scope;
     void salesOrderId;
-    throw new Error('not implemented');
+    return Promise.reject(new Error('not implemented'));
   }
 }
 
 /** The live contract linked to a sales order (set when its version was signed), or null. */
-export async function orderContractOf(
+export function orderContractOf(
   tx: DbTransaction,
   scope: TxScope,
   salesOrderId: string,
@@ -56,11 +56,11 @@ export async function orderContractOf(
   void tx;
   void scope;
   void salesOrderId;
-  throw new Error('not implemented');
+  return Promise.reject(new Error('not implemented'));
 }
 
 /** Sets contracts.project_id once. */
-export async function linkProjectToContract(
+export function linkProjectToContract(
   tx: DbTransaction,
   scope: TxScope,
   contractId: string,
@@ -70,11 +70,11 @@ export async function linkProjectToContract(
   void scope;
   void contractId;
   void projectId;
-  throw new Error('not implemented');
+  return Promise.reject(new Error('not implemented'));
 }
 
 /** The contract of this quotation version the caller must sign now, or null (portal quotation page). */
-export async function contractToSignFor(
+export function contractToSignFor(
   tx: DbTransaction,
   scope: TxScope,
   input: { quotationVersionId: string; partyId: string; userId: string },
@@ -82,5 +82,5 @@ export async function contractToSignFor(
   void tx;
   void scope;
   void input;
-  throw new Error('not implemented');
+  return Promise.reject(new Error('not implemented'));
 }
