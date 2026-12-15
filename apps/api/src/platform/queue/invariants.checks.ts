@@ -67,11 +67,23 @@ export async function knownVersionIds(
 }
 
 /** The alert sentence for a finding. Pure. */
-export function invariantMessage(_finding: InvariantFinding): string {
-  throw new Error('not implemented');
+export function invariantMessage(finding: InvariantFinding): string {
+  switch (finding.check) {
+    case 'numbering.gap':
+      return `Numbering check failed: ${finding.count} number series do not match their documents. First: ${finding.detail}.`;
+    case 'allocation.cap':
+      return `Allocation check failed: ${finding.count} open items are allocated beyond their amount or below zero. First open item ${finding.detail}.`;
+    case 'audit.chain':
+      return `Audit chain check failed: ${finding.detail}.`;
+    case 'files.missing':
+      return `File check failed: ${finding.count} clean files are missing from the file store. First version ${finding.detail}.`;
+    case 'files.stray':
+      return `File check failed: ${finding.count} stored files belong to no document version. First file ${finding.detail}.`;
+  }
 }
 
 /** The alert sentence when a check threw. Pure. */
-export function checkErrorMessage(_check: InvariantCheck, _error: unknown): string {
-  throw new Error('not implemented');
+export function checkErrorMessage(check: InvariantCheck, error: unknown): string {
+  const name = error instanceof Error ? error.name : 'unknown error';
+  return `Nightly check ${check} could not run: ${name}.`;
 }
