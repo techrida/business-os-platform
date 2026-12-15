@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 import { limitOffset, multi, MAX_SEARCH_LENGTH } from '../list-query.js';
 import { CurrencySchema, DecimalString } from '../money.js';
+import type { SupplyType } from '../sales-classification.js';
 import { P5ExpectedVersionSchema, P5ReasonSchema, p5Date, p5DateTime, p5Id } from './common.js';
 
 import { PROJECT_STATUSES } from '../constants/projects-projects.js';
@@ -44,6 +45,27 @@ export type ProjectOrigin = z.infer<typeof ProjectOriginSchema>;
 export const PROJECT_TYPES = ['service', 'hardware', 'software', 'mixed'] as const;
 export const ProjectTypeSchema = z.enum(PROJECT_TYPES);
 export type ProjectType = z.infer<typeof ProjectTypeSchema>;
+
+/** The optional business category of a project (US-207, C29). Not the project type. */
+export const PROJECT_BUSINESS_CATEGORIES = [
+  'custom_software',
+  'website',
+  'mobile_app',
+  'erp',
+  'ai_automation',
+  'consulting',
+  'support_amc',
+  'hardware_supply',
+] as const;
+export const ProjectBusinessCategorySchema = z.enum(PROJECT_BUSINESS_CATEGORIES);
+export type ProjectBusinessCategory = z.infer<typeof ProjectBusinessCategorySchema>;
+
+/** The type a project made from a handover starts with, from its sales order's supply type (C29). */
+export const PROJECT_TYPE_BY_SUPPLY: Readonly<Record<SupplyType, ProjectType>> = {
+  goods: 'hardware',
+  service: 'service',
+  mixed: 'mixed',
+};
 
 /**
  * D-P5-02: the five closure checklist items. Completion is refused until every item is done, or (the UAT sign-off
@@ -137,6 +159,7 @@ export const ProjectDtoSchema = z.strictObject({
   status: ProjectStatusSchema,
   origin: ProjectOriginSchema,
   type: ProjectTypeSchema,
+  businessCategory: ProjectBusinessCategorySchema.nullable(),
   /** Null for an internal manual project. */
   customerPartyId: p5Id.nullable(),
   customerContactId: p5Id.nullable(),
@@ -202,6 +225,7 @@ export const CreateManualProjectBodySchema = z
   .strictObject({
     name: z.string().trim().min(1).max(200),
     type: ProjectTypeSchema,
+    businessCategory: ProjectBusinessCategorySchema.nullable().optional(),
     customerPartyId: z.union([p5Id, z.literal('').transform(() => null)]).nullish(),
     customerContactId: p5Id.nullable().optional(),
     salesOrderId: p5Id.nullable().optional(),
@@ -224,6 +248,10 @@ export const UpdateProjectPlanBodySchema = z
     plannedStart: p5Date.nullable().optional(),
     plannedEnd: p5Date.nullable().optional(),
     team: z.array(ProjectTeamMemberSchema).optional(),
+    /** Changes only while the project is Draft or Planned (409 project_type_locked after). */
+    type: ProjectTypeSchema.optional(),
+    /** null clears the category. */
+    businessCategory: ProjectBusinessCategorySchema.nullable().optional(),
   })
   .refine(
     (b) =>

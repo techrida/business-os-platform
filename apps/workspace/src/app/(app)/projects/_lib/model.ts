@@ -1,4 +1,9 @@
-import { ProjectDtoSchema, type ProjectStatus, type ProjectDto } from '@bos/contracts';
+import {
+  ProjectDtoSchema,
+  type ProjectBusinessCategory,
+  type ProjectStatus,
+  type ProjectDto,
+} from '@bos/contracts';
 import { z } from 'zod';
 
 export const STATUS_LABEL: Record<ProjectStatus, string> = {
@@ -21,6 +26,16 @@ export const STATUS_TONE = {
   completed: 'success',
   cancelled: 'error',
 } as const;
+export const BUSINESS_CATEGORY_LABEL: Record<ProjectBusinessCategory, string> = {
+  custom_software: 'Custom software',
+  website: 'Website',
+  mobile_app: 'Mobile app',
+  erp: 'ERP',
+  ai_automation: 'AI automation',
+  consulting: 'Consulting',
+  support_amc: 'Support and AMC',
+  hardware_supply: 'Hardware supply',
+};
 export const label = (value: string) =>
   value.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
 export const canCreateProject = (roles: readonly string[], granted: boolean) =>

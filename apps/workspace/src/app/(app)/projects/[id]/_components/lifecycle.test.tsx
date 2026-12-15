@@ -14,6 +14,7 @@ const project: ProjectDto = {
   status: 'draft',
   origin: 'manual',
   type: 'service',
+  businessCategory: null,
   customerPartyId: ID,
   customerContactId: null,
   salesOrderId: null,
