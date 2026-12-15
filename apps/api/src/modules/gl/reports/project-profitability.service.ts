@@ -21,11 +21,11 @@ export class ProjectProfitabilityService {
     _examples: ExampleConfigRegistry,
   ) {}
 
-  async report(_query: ProjectProfitabilityQuery): Promise<ProjectProfitabilityDto> {
+  report(_query: ProjectProfitabilityQuery): Promise<ProjectProfitabilityDto> {
     throw new Error('Project profitability report is not implemented yet');
   }
 
-  async exportReport(_body: ProjectProfitabilityExportBody): Promise<ProjectProfitabilityDto> {
+  exportReport(_body: ProjectProfitabilityExportBody): Promise<ProjectProfitabilityDto> {
     throw new Error('Project profitability export is not implemented yet');
   }
 }
