@@ -251,7 +251,11 @@ async function failure(
   } catch (error) {
     if (error instanceof HttpException) {
       const body = error.getResponse() as { code?: string; message?: string };
-      return { status: error.getStatus(), code: body.code, message: body.message ?? '' };
+      return {
+        status: error.getStatus(),
+        ...(body.code === undefined ? {} : { code: body.code }),
+        message: body.message ?? '',
+      };
     }
     return { message: error instanceof Error ? error.message : String(error) };
   }

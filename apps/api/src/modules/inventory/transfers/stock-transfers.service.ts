@@ -190,22 +190,25 @@ export class StockTransfersService {
         scope,
         actor,
         { sourceType: 'stock_transfer', sourceId: id, occurredOn: body.dispatchedOn },
-        lines.map((line) => ({
-          sourceLineId: line.id,
-          itemId: line.itemId,
-          from: {
-            warehouseId: row.fromWarehouseId,
-            locationId: line.fromLocationId,
-            batchId: line.batchId,
-          },
-          to: {
-            warehouseId: row.toWarehouseId,
-            locationId: oneStep ? line.toLocationId! : transitId!,
-            batchId: line.batchId,
-          },
-          quantity: line.quantity,
-          serialIds: serials.get(line.id),
-        })),
+        lines.map((line) => {
+          const serialIds = serials.get(line.id);
+          return {
+            sourceLineId: line.id,
+            itemId: line.itemId,
+            from: {
+              warehouseId: row.fromWarehouseId,
+              locationId: line.fromLocationId,
+              batchId: line.batchId,
+            },
+            to: {
+              warehouseId: row.toWarehouseId,
+              locationId: oneStep ? line.toLocationId! : transitId!,
+              batchId: line.batchId,
+            },
+            quantity: line.quantity,
+            ...(serialIds === undefined ? {} : { serialIds }),
+          };
+        }),
       );
       const number = await this.numbering.issue(tx, STOCK_TRANSFER_SERIES, new Date());
       const now = new Date();
@@ -332,22 +335,25 @@ export class StockTransfersService {
         scope,
         actor,
         { sourceType: 'stock_transfer', sourceId: id, occurredOn: body.receivedOn },
-        lines.map((line) => ({
-          sourceLineId: line.id,
-          itemId: line.itemId,
-          from: {
-            warehouseId: row.toWarehouseId,
-            locationId: transitByLine.get(line.id)!,
-            batchId: line.batchId,
-          },
-          to: {
-            warehouseId: row.toWarehouseId,
-            locationId: chosenByLine.get(line.id)!,
-            batchId: line.batchId,
-          },
-          quantity: line.quantity,
-          serialIds: serials.get(line.id),
-        })),
+        lines.map((line) => {
+          const serialIds = serials.get(line.id);
+          return {
+            sourceLineId: line.id,
+            itemId: line.itemId,
+            from: {
+              warehouseId: row.toWarehouseId,
+              locationId: transitByLine.get(line.id)!,
+              batchId: line.batchId,
+            },
+            to: {
+              warehouseId: row.toWarehouseId,
+              locationId: chosenByLine.get(line.id)!,
+              batchId: line.batchId,
+            },
+            quantity: line.quantity,
+            ...(serialIds === undefined ? {} : { serialIds }),
+          };
+        }),
       );
       for (const line of lines) {
         await tx
