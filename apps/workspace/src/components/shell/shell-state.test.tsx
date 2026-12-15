@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const router = vi.hoisted(() => ({ pathname: '/' }));
@@ -110,7 +111,7 @@ describe('ShellFrame state', () => {
     ).toBe('true');
   });
 
-  it('opens the drawer, makes the page inert, and closes on Escape with focus returned', async () => {
+  it('the menu button opens the drawer, Escape closes it and focus returns', async () => {
     await renderShell();
     const frame = container.querySelector<HTMLElement>('[data-shell-drawer]')!;
     const menuButton = container.querySelector<HTMLButtonElement>('#shell-menu-button')!;
@@ -131,7 +132,7 @@ describe('ShellFrame state', () => {
     expect(document.activeElement).toBe(menuButton);
   });
 
-  it('filters navigation and clears search when a destination is selected', async () => {
+  it('the menu search filters the nav, and a nav link clears it and closes the drawer', async () => {
     await renderShell();
     const search = container.querySelector<HTMLInputElement>('input[aria-label="Search menu"]')!;
     const nav = container.querySelector<HTMLElement>('#app-navigation')!;
@@ -154,6 +155,12 @@ describe('ShellFrame state', () => {
     expect(search.value).toBe('');
     expect(frameState()).toBe('closed');
     expect(nav.querySelectorAll('a')).toHaveLength(2);
+  });
+
+  it('a shell control outside the frame names the frame', () => {
+    expect(() => renderToStaticMarkup(<CollapseToggle />)).toThrow(
+      'Shell controls must be rendered inside <ShellFrame>.',
+    );
   });
 });
 
