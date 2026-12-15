@@ -50,9 +50,7 @@ describe('POST /v1/public/leads', () => {
       Promise.resolve().then(() =>
         controller.create('k', { companyName: 'Acme', contactName: 'Ram' }),
       ),
-    ).rejects.toMatchObject({
-      message: expect.stringContaining('email: an email or a phone number is required'),
-    });
+    ).rejects.toThrow(/email: an email or a phone number is required/);
     await expect(
       Promise.resolve().then(() => controller.create('k', { ...bodyOf('h3'), extra: 1 })),
     ).rejects.toBeInstanceOf(BadRequestException);

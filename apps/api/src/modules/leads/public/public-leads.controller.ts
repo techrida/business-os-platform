@@ -16,9 +16,11 @@ export class PublicLeadsController {
   @PublicApi()
   @Can('crm.lead.write')
   create(
-    @Headers('idempotency-key') _idempotencyKey: string | undefined,
-    @Body() _body: unknown,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Body() body: unknown,
   ): Promise<PublicLeadCreatedDto> {
-    throw new Error('not implemented');
+    const key = requireIdempotencyKey(idempotencyKey);
+    const input = parseOr400(LeadIngestBodySchema, body);
+    return this.leads.create(key, input);
   }
 }
