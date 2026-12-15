@@ -19,7 +19,7 @@ import type { Session } from './session';
 // Settings > Templates (C11's API). Reads are open to staff; every write and the preview need templates.manage,
 // which the API checks. Every call carries the staff session.
 
-export type TemplateAction = 'publish' | 'set-default' | 'retire';
+export type TemplateAction = 'publish' | 'set-default' | 'retire' | 'confirm-wording';
 
 const PATH = '/v1/document-templates';
 const List = z.array(DocumentTemplateDtoSchema);

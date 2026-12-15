@@ -246,6 +246,9 @@ const WRITES_UNSEEN: readonly { file: string; fn: string }[] = [
     file: 'modules/procurement/orders/acknowledgement/acknowledgement.test-harness.ts',
     fn: 'exec',
   },
+  // H16 fixture transactions write through SettingsService.set, payout markPicked/markDone, and
+  // AdvancesService.recordPayrollRecovery (enclosingFunction reports these harness callbacks as `if`).
+  { file: 'modules/expenses/advances/test/harness.ts', fn: 'if' },
 ];
 
 /** `file:line (fn)` of each withTx call with a callback that shows no sign of a write and no options argument. */

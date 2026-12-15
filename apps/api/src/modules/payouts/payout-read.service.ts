@@ -5,6 +5,7 @@ import {
   companyBankAccounts,
   openItems,
   paymentRequests,
+  payoutBatches,
   payoutLines,
   payoutProofs,
   payouts,
@@ -115,6 +116,7 @@ export class PayoutReadService {
     const accountIds = distinct(rows.map((r) => r.fromBankAccountId));
     const userIds = distinct(rows.flatMap((r) => [r.recordedBy, r.confirmedBy]));
     const requestIds = distinct(rows.map((r) => r.paymentRequestId));
+    const batchIds = distinct(rows.map((r) => r.batchId));
 
     const vendorNames = new Map(
       vendorIds.length === 0
@@ -161,6 +163,16 @@ export class PayoutReadService {
               .where(scoped(scope).where(paymentRequests, inArray(paymentRequests.id, requestIds)))
           ).map((r) => [r.id, r.number]),
     );
+    const batchNumbers = new Map(
+      batchIds.length === 0
+        ? []
+        : (
+            await tx
+              .select({ id: payoutBatches.id, number: payoutBatches.number })
+              .from(payoutBatches)
+              .where(scoped(scope).where(payoutBatches, inArray(payoutBatches.id, batchIds)))
+          ).map((b) => [b.id, b.number]),
+    );
 
     return rows.map((r) => ({
       id: r.id,
@@ -202,7 +214,8 @@ export class PayoutReadService {
       confirmedByName: r.confirmedBy === null ? null : (userNames.get(r.confirmedBy) ?? null),
       paymentRequestNumber:
         r.paymentRequestId === null ? null : (requestNumbers.get(r.paymentRequestId) ?? null),
-      batchNumber: null,
+      batchId: r.batchId,
+      batchNumber: r.batchId === null ? null : (batchNumbers.get(r.batchId) ?? null),
     }));
   }
 

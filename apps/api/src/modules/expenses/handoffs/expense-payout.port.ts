@@ -10,9 +10,11 @@ import { eq, sql } from 'drizzle-orm';
 import { AuditService } from '../../../platform/audit/audit.service';
 import type { DbTransaction } from '../../../platform/db/db.module';
 import type { TxScope } from '../../../platform/db/tx';
+import type { AdvancesService } from '../advances/travel-advances.service';
 import { readHandoffs, toPayoutHandoff, type PayoutHandoff } from './handoff-rows';
 
 export type { PayoutHandoff } from './handoff-rows';
+export type AdvanceHandoffApplier = Pick<AdvancesService, 'applyHandoffDone'>;
 
 export interface PayoutHandoffFilter {
   status?: readonly ('open' | 'picked' | 'done' | 'cancelled')[];
@@ -33,7 +35,14 @@ const handoffKindNotReady = () =>
 
 @Injectable()
 export class ExpensePayoutPort {
+  private advanceApplier: AdvanceHandoffApplier | null = null;
+
   constructor(private readonly audit: AuditService) {}
+
+  registerAdvanceApplier(applier: AdvanceHandoffApplier): void {
+    if (this.advanceApplier !== null) throw new Error('advance handoff applier already registered');
+    this.advanceApplier = applier;
+  }
 
   async listOpenHandoffs(
     tx: DbTransaction,
@@ -92,19 +101,22 @@ export class ExpensePayoutPort {
       throw new BadRequestException('A payment reference of 1 to 200 characters is required.');
     const row = await this.lockHandoff(tx, scope, handoffId);
     if (row.status === 'cancelled') throw handoffCancelled();
-    if (row.kind !== 'expense_reimbursement') throw handoffKindNotReady();
+    if (row.kind !== 'expense_reimbursement' && this.advanceApplier === null)
+      throw handoffKindNotReady();
     if (row.status === 'done') {
       if (row.financeReference !== reference)
         throw conflict('conflict', 'This handoff is already paid under another reference.');
       return this.reloadRequired(tx, scope, handoffId);
     }
 
-    const claim = await this.lockClaim(tx, scope, row.sourceId);
-    if (claim === null || claim.status !== 'approved')
+    const claim =
+      row.kind === 'expense_reimbursement' ? await this.lockClaim(tx, scope, row.sourceId) : null;
+    if (row.kind === 'expense_reimbursement' && (claim === null || claim.status !== 'approved')) {
       throw conflict(
         'expense_claim_status_invalid',
         'The claim of this handoff is not waiting for payment.',
       );
+    }
     await tx
       .update(expensePaymentHandoffs)
       .set({
@@ -116,15 +128,20 @@ export class ExpensePayoutPort {
         updatedAt: new Date(),
       })
       .where(scoped(scope).where(expensePaymentHandoffs, eq(expensePaymentHandoffs.id, handoffId)));
-    await tx
-      .update(expenseClaims)
-      .set({
-        status: 'paid',
-        paidAt: done.doneAt,
-        version: sql`${expenseClaims.version} + 1`,
-        updatedAt: new Date(),
-      })
-      .where(scoped(scope).where(expenseClaims, eq(expenseClaims.id, claim.id)));
+    const completed = await this.reloadRequired(tx, scope, handoffId);
+    if (row.kind !== 'expense_reimbursement') {
+      await this.advanceApplier!.applyHandoffDone(tx, scope, completed, done.doneAt);
+    } else {
+      await tx
+        .update(expenseClaims)
+        .set({
+          status: 'paid',
+          paidAt: done.doneAt,
+          version: sql`${expenseClaims.version} + 1`,
+          updatedAt: new Date(),
+        })
+        .where(scoped(scope).where(expenseClaims, eq(expenseClaims.id, claim!.id)));
+    }
     return this.reloadRequired(tx, scope, handoffId);
   }
 

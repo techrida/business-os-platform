@@ -304,7 +304,7 @@ const lineBySeq = async (orderId: string, seq: number) =>
 /** A kernel document of `scope` as the projects module files sign-off evidence (owner: a milestone). */
 async function seedDocument(
   scope: TxScope = scopeA,
-  versionStatus?: 'clean' | 'infected',
+  versionStatus: 'clean' | 'infected' | 'quarantined' | null = 'clean',
 ): Promise<string> {
   const [row] = await withTx(db, scope, systemActor('test'), (tx) =>
     tx
@@ -312,7 +312,7 @@ async function seedDocument(
       .values({ ...scope, ownerType: 'project_milestone', ownerId: randomUUID() })
       .returning({ id: documents.id }),
   );
-  if (versionStatus !== undefined) {
+  if (versionStatus !== null) {
     await withTx(db, scope, systemActor('test'), (tx) =>
       tx.insert(documentVersions).values({
         ...scope,
@@ -617,6 +617,29 @@ describe('SalesOrdersService.markBillableFromDelivery', () => {
         await statusOf(markFromDelivery(input(orderId, { ...link, evidenceDocumentIds: ids }))),
       ).toEqual({ status: 422, code: 'invalid_evidence_document' });
     }
+    expect(await lineBySeq(orderId, 2)).toMatchObject({
+      status: 'planned',
+      billableEvidenceDocumentId: null,
+    });
+    expect((await orderRow(orderId)).version).toBe(1);
+    expect(await auditRows(orderId)).toHaveLength(0);
+    expect(deliveryNotices()).toHaveLength(0);
+  });
+
+  it('refuses evidence still being scanned or never uploaded (422 attachment_not_clean) and changes nothing', async () => {
+    const orderId = await confirmedOrderId();
+    const link = await seedBillingMilestone(orderId);
+    const cases = [await seedDocument(scopeA, 'quarantined'), await seedDocument(scopeA, null)];
+    const good = await seedDocument();
+
+    for (const bad of cases) {
+      expect(
+        await statusOf(
+          markFromDelivery(input(orderId, { ...link, evidenceDocumentIds: [good, bad] })),
+        ),
+      ).toEqual({ status: 422, code: 'attachment_not_clean' });
+    }
+
     expect(await lineBySeq(orderId, 2)).toMatchObject({
       status: 'planned',
       billableEvidenceDocumentId: null,
