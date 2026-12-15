@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { DEFAULT_TEMPLATE_SIGNATURE_BLOCK } from '@bos/contracts';
 import { createPortalUser } from '@bos/db';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
+import { kathmanduDateString } from '@bos/locale';
 import type { Queue } from 'bullmq';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -76,6 +77,7 @@ interface SignedVersion {
 
 let testDb: TestDatabase;
 let pool: Pool;
+let ownerPool: Pool;
 let db: QuotationFixtureDb;
 let fixture: QuotationFixture;
 let scope: TxScope;
@@ -106,6 +108,7 @@ function first<T>(rows: T[]): T {
 beforeAll(async () => {
   testDb = await createTestDatabase();
   pool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
+  ownerPool = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
   db = drizzle({ client: pool });
   fixture = await seedQuotationFixture(db);
   scope = { tenantId: fixture.tenantId, organizationId: fixture.entityId };
@@ -179,6 +182,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await pool?.end();
+  await ownerPool?.end();
   await testDb?.drop();
   if (storageRoot) await rm(storageRoot, { recursive: true, force: true });
 });
@@ -218,6 +222,7 @@ describe('ContractLinksService on a real database', () => {
   });
 
   it('starts the contract by its dates', async () => {
+    const today = kathmanduDateString(new Date());
     const [noDatesWorld, futureWorld, endedWorld] = await Promise.all([
       acceptedQuotation(),
       acceptedQuotation(),
@@ -225,8 +230,8 @@ describe('ContractLinksService on a real database', () => {
     ]);
     const [noDates, future, ended] = await Promise.all([
       signedVersion(noDatesWorld, { via: 'upload' }),
-      signedVersion(futureWorld, { via: 'in_app', effectiveFrom: '2026-11-20' }),
-      signedVersion(endedWorld, { via: 'upload', effectiveTo: '2026-11-09' }),
+      signedVersion(futureWorld, { via: 'in_app', effectiveFrom: addDays(today, 10) }),
+      signedVersion(endedWorld, { via: 'upload', effectiveTo: addDays(today, -1) }),
     ]);
 
     await onVersionSigned({ ...signedInput(noDates), signedVia: 'upload' });
@@ -519,11 +524,17 @@ function executedCopyFor(salesOrderId: string) {
 }
 
 async function auditCount(entityId: string, action: string): Promise<number> {
-  const result = await pool.query<{ count: string }>(
+  const result = await ownerPool.query<{ count: string }>(
     'SELECT count(*)::text AS count FROM audit.audit_events WHERE entity_id = $1 AND action = $2',
     [entityId, action],
   );
   return Number(first(result.rows).count);
+}
+
+function addDays(day: string, days: number): string {
+  const moved = new Date(`${day}T00:00:00.000Z`);
+  moved.setUTCDate(moved.getUTCDate() + days);
+  return moved.toISOString().slice(0, 10);
 }
 
 async function contractStatus(contractId: string): Promise<string> {
