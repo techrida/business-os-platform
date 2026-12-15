@@ -52,9 +52,7 @@ const STATEMENT: StatementDto = {
 };
 
 async function render(params: { period?: string; compare?: string; projectId?: string } = {}) {
-  return renderToStaticMarkup(
-    await ProfitAndLossPage({ searchParams: Promise.resolve(params) }),
-  );
+  return renderToStaticMarkup(await ProfitAndLossPage({ searchParams: Promise.resolve(params) }));
 }
 
 beforeEach(() => {
@@ -63,7 +61,11 @@ beforeEach(() => {
   mocks.getPermissionCheck.mockResolvedValue(() => true);
   mocks.listFiscalYears.mockResolvedValue(YEARS);
   mocks.listProjects.mockResolvedValue({ items: [], total: 0 });
-  mocks.getNumberSystems.mockResolvedValue({ NPR: 'international', INR: 'international', USD: 'international' });
+  mocks.getNumberSystems.mockResolvedValue({
+    NPR: 'international',
+    INR: 'international',
+    USD: 'international',
+  });
   mocks.getProfitAndLoss.mockResolvedValue(STATEMENT);
 });
 
