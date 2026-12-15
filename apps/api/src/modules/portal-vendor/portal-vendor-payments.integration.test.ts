@@ -28,7 +28,6 @@ import { AuditService } from '../../platform/audit/audit.service';
 import type { AuthzService } from '../../platform/authz/authz.service';
 import { can } from '../../platform/authz/can';
 import type { Principal } from '../../platform/authz/principal';
-import type { UserDirectory } from '../../platform/authz/user-directory';
 import type { CoreConfig } from '../../platform/config/config';
 import type { Db } from '../../platform/db/db.module';
 import { systemActor, withTx, type TxScope } from '../../platform/db/tx';
@@ -61,13 +60,14 @@ let idpOrgId: string;
 let bankId: string;
 let expenseId: string;
 let exemptTaxId: string;
-const users: Record<'accountant' | 'finance' | 'finance2' | 'procurement' | 'management', string> = {
-  accountant: '',
-  finance: '',
-  finance2: '',
-  procurement: '',
-  management: '',
-};
+const users: Record<'accountant' | 'finance' | 'finance2' | 'procurement' | 'management', string> =
+  {
+    accountant: '',
+    finance: '',
+    finance2: '',
+    procurement: '',
+    management: '',
+  };
 const roleMembers = new Map<string, Partial<Record<RoleKey, string[]>>>();
 const ledger = new LedgerService();
 const portalCurrent: { principal: Principal | null } = { principal: null };
@@ -122,7 +122,7 @@ const directory = {
 function payoutsAs(userId: string, role: RoleKey): PayoutsService {
   const { caller, authz } = staffCaller(userId, role);
   const audit = new AuditService(db);
-  const notify = new NotifyService(db, {} as CoreConfig, directory as unknown as UserDirectory, {
+  const notify = new NotifyService(db, {} as CoreConfig, directory, {
     add: () => Promise.resolve(),
   } as never);
   const service = new PayoutsService(
@@ -174,9 +174,8 @@ beforeAll(async () => {
   const tenant = await createTenantWithEntity(appPool);
   scope = { tenantId: tenant.tenantId, organizationId: tenant.organizationId };
   idpOrgId = tenant.idpOrgId;
-  bankId = (
-    await createCompanyBankAccount(appPool, { ...scope, name: 'Operating', last4: 'OPA1' })
-  ).id;
+  bankId = (await createCompanyBankAccount(appPool, { ...scope, name: 'Operating', last4: 'OPA1' }))
+    .id;
   expenseId = (await createExpenseAccount(appPool, scope)).id;
   const tax = await exec(sql`
     INSERT INTO app.tax_codes (tenant_id, code, name, kind, rate_bp, creditable, effective_from)
@@ -186,9 +185,7 @@ beforeAll(async () => {
   exemptTaxId = (tax.rows[0] as { id: string }).id;
 
   for (const role of Object.keys(users) as (keyof typeof users)[]) {
-    users[role] = (
-      await createStaffUser(appPool, { ...scope, idpOrgId, roleKeys: [role] })
-    ).userId;
+    users[role] = (await createStaffUser(appPool, { ...scope, idpOrgId, roleKeys: [role] })).userId;
   }
   roleMembers.set(scope.tenantId, {
     accountant: [users.accountant],
@@ -213,7 +210,7 @@ async function vendor(): Promise<{ id: string; bankId: string }> {
   await exec(sql`
     INSERT INTO app.vendors (id, tenant_id, legal_name, pan, status, created_by, approved_by)
     VALUES (${partyId}, ${scope.tenantId}, ${`S09 vendor ${partyId.slice(0, 6)}`},
-      ${String(600_000_000 + (++panSeq))}, 'approved', ${users.procurement}, ${users.management})
+      ${String(600_000_000 + ++panSeq)}, 'approved', ${users.procurement}, ${users.management})
   `);
   await exec(sql`
     INSERT INTO app.vendor_accounts (tenant_id, organization_id, vendor_id, active)
@@ -279,7 +276,11 @@ interface PaymentRequest {
   lineId: string;
 }
 
-async function requestFor(vendorId: string, vendorBankId: string, openItemId: string): Promise<PaymentRequest> {
+async function requestFor(
+  vendorId: string,
+  vendorBankId: string,
+  openItemId: string,
+): Promise<PaymentRequest> {
   const requestId = randomUUID();
   await exec(sql`
     INSERT INTO app.payment_requests (id, tenant_id, organization_id, vendor_id, payment_type, currency,
@@ -311,7 +312,11 @@ async function proof(requestId: string): Promise<string> {
   return documentId;
 }
 
-function recordBody(request: PaymentRequest, amount: string, bankReference: string): RecordPayoutBody {
+function recordBody(
+  request: PaymentRequest,
+  amount: string,
+  bankReference: string,
+): RecordPayoutBody {
   return {
     paymentRequestId: request.id,
     method: 'bank_transfer',
@@ -368,7 +373,11 @@ async function recordAndConfirm(request: PaymentRequest, amount = '300.00') {
     },
     randomUUID(),
   );
-  const confirmed = await confirmer.confirmCommand(recorded.id, { expectedVersion: 1 }, randomUUID());
+  const confirmed = await confirmer.confirmCommand(
+    recorded.id,
+    { expectedVersion: 1 },
+    randomUUID(),
+  );
   return { recorded, confirmed, confirmer };
 }
 

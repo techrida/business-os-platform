@@ -38,21 +38,21 @@ export function BillView({
             <dd>{day(view.invoiceDate)}</dd>
           </div>
           <div>
-          <dt>Tax withheld</dt>
+            <dt>Tax withheld</dt>
             <dd>{money(view.tdsAmount)}</dd>
           </div>
-        {view.paymentStatusShown && (
-          <div>
-            <dt>Paid amount</dt>
-            <dd>{money(view.paidAmount)}</dd>
-          </div>
-        )}
-        {view.paymentStatusShown && (
-          <div>
-            <dt>Last paid on</dt>
-            <dd>{view.lastPaidOn === null ? '—' : day(view.lastPaidOn)}</dd>
-          </div>
-        )}
+          {view.paymentStatusShown && (
+            <div>
+              <dt>Paid amount</dt>
+              <dd>{money(view.paidAmount)}</dd>
+            </div>
+          )}
+          {view.paymentStatusShown && (
+            <div>
+              <dt>Last paid on</dt>
+              <dd>{view.lastPaidOn === null ? '—' : day(view.lastPaidOn)}</dd>
+            </div>
+          )}
           <div>
             <dt>Payable</dt>
             <dd className={styles.factTotal}>{money(view.payableTotal)}</dd>

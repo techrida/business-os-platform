@@ -658,11 +658,11 @@ describe('vendor bill payment status switch (unit S09)', () => {
       activePayoutReads -= 1;
       return payoutRows.get(id) ?? [];
     });
-    const settingsGet = vi.fn(async () => enabled);
+    const settingsGet = vi.fn(() => Promise.resolve(enabled));
     const store = {
-      vendorStatus: vi.fn(async () => 'approved' as const),
-      listBills: vi.fn(async () => bills),
-      loadBill: vi.fn(async (_p: Principal, id: string) => byId.get(id)),
+      vendorStatus: vi.fn(() => Promise.resolve('approved' as const)),
+      listBills: vi.fn(() => Promise.resolve(bills)),
+      loadBill: vi.fn((_p: Principal, id: string) => Promise.resolve(byId.get(id))),
     } as unknown as VendorPortalStore;
     const paymentRead = { listForBill } as unknown as PayoutReadService;
     const settings = { get: settingsGet } as unknown as SettingsService;
@@ -675,7 +675,13 @@ describe('vendor bill payment status switch (unit S09)', () => {
       paymentRead,
       settings,
     );
-    return { paymentService, listForBill, settingsGet, store, maxActivePayoutReads: () => maxActivePayoutReads };
+    return {
+      paymentService,
+      listForBill,
+      settingsGet,
+      store,
+      maxActivePayoutReads: () => maxActivePayoutReads,
+    };
   }
 
   it('I1 reads the switch once and hides payment data when it is off', async () => {
@@ -715,7 +721,10 @@ describe('vendor bill payment status switch (unit S09)', () => {
     const { paymentService, listForBill, settingsGet, maxActivePayoutReads } = makeService(
       [partial, paid, approved],
       true,
-      new Map([[partial.id, payouts], [paid.id, payouts]]),
+      new Map([
+        [partial.id, payouts],
+        [paid.id, payouts],
+      ]),
     );
     asVendor(randomUUID());
 

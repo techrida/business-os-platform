@@ -331,7 +331,7 @@ describe('vendor portal mappers', () => {
         payoutId: '00000000-0000-4000-8000-0000000000d1',
         number: 'PAY-1',
         paidOn: '2026-11-07',
-        currency: 'NPR',
+        currency: 'NPR' as const,
         amount: '50.10',
         bankReference: null,
         taxWithheld: '0.00',
@@ -340,7 +340,7 @@ describe('vendor portal mappers', () => {
         payoutId: '00000000-0000-4000-8000-0000000000d2',
         number: 'PAY-2',
         paidOn: '2026-11-09',
-        currency: 'NPR',
+        currency: 'NPR' as const,
         amount: '100.25',
         bankReference: 'FT-2',
         taxWithheld: '0.00',
@@ -358,9 +358,10 @@ describe('vendor portal mappers', () => {
         { paidOn: '2026-11-09', amount: '100.25', reference: 'FT-2' },
       ],
     });
-    expect(
-      toBillView(bill('paid'), payouts, true),
-    ).toMatchObject({ status: 'paid', paidAmount: '150.35' });
+    expect(toBillView(bill('paid'), payouts, true)).toMatchObject({
+      status: 'paid',
+      paidAmount: '150.35',
+    });
     expect(toBillView(bill('paid'), payouts)).toMatchObject({
       status: 'approved_for_payment',
       paidAmount: '0.00',
