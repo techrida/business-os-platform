@@ -4,6 +4,7 @@
 #   bash infra/backup/restore-drill.sh          (or: pnpm drill; repository checkout)
 #   bash backup/restore-drill.sh                (unpacked release bundle, with BOS_ENV_FILE exported)
 #   bash infra/backup/restore-drill.sh [--pitr] [--two-tenant] [--results-dir DIR]
+#   bash infra/backup/restore-drill.sh --repo 2 (restore from the second repository, and check its files copy)
 #
 #   --pitr             also restore to a moment between two test rows and prove the restore stopped there
 #   --two-tenant       prove, on the restored copy, that each tenant sees only its own rows and that each restored
@@ -15,6 +16,7 @@
 #   {"result":"fail","step":"<where>"}    exit code non-zero
 # Without flags the result line is exactly that. --pitr adds "pitr":true. --two-tenant adds
 # "twoTenant":{...},"singleTenantRestore":"not supported (X-T11 not built)".
+# --repo 2 adds "repo":2 and "files":"checked|skipped".
 # Every result is also published to Valkey as bos:ops:restore-drill:last (with "at":<unix seconds> added), where the
 # restore_drill.failed alert reads it, and written to DIR with --results-dir.
 #
@@ -25,6 +27,7 @@
 # What the `restore-drill` service in infra/compose/compose.yaml must provide (it does today):
 #   - image bos/postgres:16 (has pgbackrest and postgres), entrypoint /bin/bash, user postgres
 #   - volume pgbackrest-repo at /var/lib/pgbackrest (read-only is enough: a restore only reads it)
+#   - the second repository at /var/lib/pgbackrest-repo2 (read-only), for --repo 2
 #   - a volume pgdata-drill at /var/lib/postgresql/data (the restore target; never the live pgdata).
 #     The script empties it before and after, so a leftover from an earlier run cannot fake a pass.
 #   - pgbackrest.conf mounted at /etc/pgbackrest/pgbackrest.conf
@@ -36,10 +39,12 @@ set -euo pipefail
 PITR=""
 TWO_TENANT=""
 RESULTS_DIR=""
+DRILL_REPO=1
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --pitr) PITR=1; shift ;;
     --two-tenant) TWO_TENANT=1; shift ;;
+    --repo) DRILL_REPO="${2:-}"; shift 2 || shift ;;
     --results-dir)
       if [[ $# -lt 2 || "${2:-}" != /* ]]; then
         echo "restore-drill: --results-dir needs an absolute folder" >&2
@@ -49,11 +54,12 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     *)
-      echo "usage: restore-drill.sh [--pitr] [--two-tenant] [--results-dir DIR]" >&2
+      echo "usage: restore-drill.sh [--pitr] [--two-tenant] [--results-dir DIR] [--repo 1|2]" >&2
       exit 2
       ;;
   esac
 done
+[[ "$DRILL_REPO" == 1 || "$DRILL_REPO" == 2 ]] || { echo "restore-drill: --repo must be 1 or 2" >&2; exit 2; }
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 # A repository checkout has this script at infra/backup/. An unpacked release bundle mirrors infra/ at its own root
@@ -278,11 +284,11 @@ psql_q() { psql -h /tmp -U postgres -v ON_ERROR_STOP=1 -qAt "$@"; }
 
 # stdout carries only result lines (the outer script reads them), so every other output goes to stderr.
 if [ -n "${PITR_TARGET:-}" ]; then
-  echo "[drill:restore] pgbackrest restore (delta, type time $PITR_TARGET, then promote)" >&2
-  pgbackrest --stanza=bos --delta --type=time "--target=$PITR_TARGET" --target-action=promote restore >&2
+  echo "[drill:restore] pgbackrest restore from repo$DRILL_REPO (delta, type time $PITR_TARGET, then promote)" >&2
+  pgbackrest --stanza=bos --repo="$DRILL_REPO" --delta --type=time "--target=$PITR_TARGET" --target-action=promote restore >&2
 else
-  echo "[drill:restore] pgbackrest restore (delta, type immediate: stop at the end of the backup, then promote)" >&2
-  pgbackrest --stanza=bos --delta --type=immediate --target-action=promote restore >&2
+  echo "[drill:restore] pgbackrest restore from repo$DRILL_REPO (delta, type immediate: stop at the end of the backup, then promote)" >&2
+  pgbackrest --stanza=bos --repo="$DRILL_REPO" --delta --type=immediate --target-action=promote restore >&2
 fi
 
 echo "[drill:restore] starting postgres on the restored files" >&2
@@ -387,6 +393,7 @@ log "restoring and checking in a throwaway container"
 START_SECONDS=$SECONDS
 # INNER's stdout carries only result lines: summary lines, docrow lines, and "failed <step>" when a check fails.
 if ! compose run --rm -T -e "CANARY_ID=$CANARY_ID" -e "CANARY_B=$CANARY_B" -e "CANARY_C=$CANARY_C" \
+  -e "DRILL_REPO=$DRILL_REPO" \
   -e "PITR_TARGET=$PITR_TARGET" -e "TWO_TENANT=$TWO_TENANT" restore-drill -c "$INNER" >"$INNER_OUT"; then
   failed=$(awk '$1 == "failed" { print $2; exit }' "$INNER_OUT")
   [[ -n "$failed" ]] && STEP="$failed"
@@ -397,6 +404,21 @@ grep -v '^docrow ' "$INNER_OUT" >&2 || true
 # RTO: the time from "start restoring into an empty disk" until the restored database answered correctly.
 RTO_SECONDS=$((SECONDS - START_SECONDS))
 log "restore verified in ${RTO_SECONDS}s"
+
+FILES_RESULT=""
+if [[ "$DRILL_REPO" == 2 ]]; then
+  STEP="files-repo2"
+  if docker volume inspect "${FILES_VOLUME:-bos_files}" >/dev/null 2>&1; then
+    log "taking a files snapshot in both repositories, then restoring repo2's and comparing it with the live files"
+    bash "$script_dir/files-backup.sh" backup >&2
+    FILES_REPO=2 bash "$script_dir/files-backup.sh" restore-check >&2
+    FILES_RESULT="checked"
+  else
+    log "no files volume (${FILES_VOLUME:-bos_files}): the files part is skipped"
+    FILES_RESULT="skipped"
+  fi
+  PASS_EXTRA="$PASS_EXTRA,\"repo\":2,\"files\":\"$FILES_RESULT\""
+fi
 
 # ---- 4b. --two-tenant: each restored file sits in its own tenant's folder -------------------------------------------
 # The files repository is root's, so this runs as root (the database part keeps user postgres). restic --no-lock: the

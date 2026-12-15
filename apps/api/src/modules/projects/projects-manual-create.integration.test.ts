@@ -98,6 +98,25 @@ async function auditOf(projectId: string): Promise<{ action: string; meta: unkno
 }
 
 describe('P1 createManual', () => {
+  it('stores the business category of a project made by hand', async () => {
+    f.as('pmo');
+    const customerPartyId = await f.seedCustomer();
+    const categorized = ProjectDtoSchema.parse(
+      await f.lifecycle.createManual(
+        bodyFor(customerPartyId, { businessCategory: 'consulting' }),
+        randomUUID(),
+      ),
+    );
+    expect(categorized.businessCategory).toBe('consulting');
+    expect((await f.readProject(categorized.id)).businessCategory).toBe('consulting');
+
+    const uncategorized = ProjectDtoSchema.parse(
+      await f.lifecycle.createManual(bodyFor(customerPartyId), randomUUID()),
+    );
+    expect(uncategorized.businessCategory).toBeNull();
+    expect((await f.readProject(uncategorized.id)).businessCategory).toBeNull();
+  });
+
   it('PMO makes a draft manual project on a confirmed order of the same customer, audited', async () => {
     const order = await f.seedConfirmedSalesOrder();
     const body = bodyFor(order.customerPartyId, { salesOrderId: order.salesOrderId });

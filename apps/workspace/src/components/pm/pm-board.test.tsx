@@ -102,6 +102,7 @@ function board(
       status,
       origin: 'manual',
       type: 'software',
+      businessCategory: null,
       customerPartyId: 'customer',
       customerContactId: null,
       salesOrderId: null,

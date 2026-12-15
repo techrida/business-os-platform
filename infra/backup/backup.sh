@@ -12,8 +12,8 @@
 # (`pnpm stack:up`) and a .env file. In a release bundle every compose call goes through scripts/bos-dc.sh, which
 # needs BOS_ENV_FILE (the production env file, outside the bundle); there is no compose.dev.yaml or root .env.
 # The backup-scheduler service (infra/backup/backup-scheduler.sh) runs it on a timer: incr daily, full weekly.
-# Between backups, Postgres keeps shipping its write-ahead log (WAL) to the same repository by itself
-# (archive_command in infra/postgres/postgresql.conf), which is what allows restoring to a point in time.
+# Each backup is taken in repo1, then in repo2. Postgres ships every finished write-ahead log (WAL) file to both
+# repositories (archive_command in infra/postgres/postgresql.conf), which allows restoring to a point in time.
 set -euo pipefail
 
 TYPE="${1:-full}"
@@ -78,6 +78,8 @@ check_rc=0
 in_pg sh -c '
   f=/var/lib/pgbackrest/backup/bos/backup.info
   [ -n "${PGBACKREST_REPO1_CIPHER_PASS:-}" ] && [ -f "$f" ] && [ "$(head -c 8 "$f")" != "Salted__" ] && exit 3
+  f2=/var/lib/pgbackrest-repo2/backup/bos/backup.info
+  [ -n "${PGBACKREST_REPO2_CIPHER_PASS:-}" ] && [ -f "$f2" ] && [ "$(head -c 8 "$f2")" != "Salted__" ] && exit 4
   exit 0' || check_rc=$?
 if [[ $check_rc -eq 3 ]]; then
   cat >&2 <<MSG
@@ -88,6 +90,14 @@ backup:   1. $stack_down
 backup:   2. docker volume rm bos_pgbackrest-repo
 backup:   3. $stack_up, then run this script again
 backup: The database itself (volume pgdata) is not touched by these steps.
+MSG
+  exit 1
+elif [[ $check_rc -eq 4 ]]; then
+  cat >&2 <<MSG
+backup: the second pgBackRest repository (repo2) holds an UNENCRYPTED stanza, so it cannot be used.
+backup: Empty it and run this script again (repo1 is not touched):
+backup:   - if BOS_BACKUP_REPO2_DIR is set: empty that folder (keep the folder itself, owned by uid 999)
+backup:   - otherwise: $stack_down, then docker volume rm bos_pgbackrest-repo2, then $stack_up
 MSG
   exit 1
 elif [[ $check_rc -ne 0 ]]; then
@@ -104,8 +114,13 @@ echo "[backup] checking that WAL archiving works" >&2
 # `check` forces a WAL switch and waits until the file shows up in the repository.
 pgbr check
 
-echo "[backup] taking a $TYPE backup" >&2
-pgbr --type="$TYPE" backup
+echo "[backup] taking a $TYPE backup in repo1" >&2
+pgbr --repo=1 --type="$TYPE" backup
+
+echo "[backup] taking a $TYPE backup in repo2" >&2
+# A separate backup, not a copy of repo1's: either repository restores on its own. An incr into an empty repo2 is
+# promoted to a full by pgBackRest.
+pgbr --repo=2 --type="$TYPE" backup
 
 echo "[backup] repository now holds:" >&2
 pgbr info
