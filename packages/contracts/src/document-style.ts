@@ -287,11 +287,12 @@ export const EMPTY_SNAPSHOT_COMPANY_PROFILE: SnapshotCompanyProfile = {
 export function snapshotProfileFrom(
   profile: CompanyProfile,
   logoDataUrl: string | null,
-  _signatureDataUrl?: string | null,
+  signatureDataUrl: string | null = null,
 ): SnapshotCompanyProfile {
   return {
     displayName: profile.displayName,
     logoDataUrl,
+    ...(signatureDataUrl === null ? {} : { signatureDataUrl }),
     phones: profile.phones.map((phone) => phone.e164),
     email: profile.email,
     website: profile.website,
