@@ -20,8 +20,11 @@ import {
 import { users } from './identity.js';
 import { appSchema, organizations, tenants } from './platform.js';
 
-/** Mirrors the outbox status CHECK. `sending` = claimed by a drainer; `dead` = out of retries. */
-export const OUTBOX_STATUSES = ['pending', 'sending', 'sent', 'dead'] as const;
+/**
+ * Mirrors the outbox status CHECK. `sending` = claimed by a drainer; `dead` = out of retries;
+ * `cancelled` = withdrawn before it was sent (X-C13).
+ */
+export const OUTBOX_STATUSES = ['pending', 'sending', 'sent', 'dead', 'cancelled'] as const;
 
 /** What the workspace bell and inbox read. */
 export const notifications = appSchema.table(
@@ -95,6 +98,13 @@ export const outbox = appSchema.table(
      * the dead-letter notice's dedupe key, so a resent email that dies again notifies the Founder again.
      */
     resendCount: integer('resend_count').notNull().default(0),
+    /**
+     * The Message-ID header, without angle brackets: `<id>.<resend_count>@<mail domain>`. Set when a drainer
+     * claims the row (0313).
+     */
+    messageId: text('message_id'),
+    /** When the email was cancelled; set exactly when status is `cancelled` (0313). */
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
   },
   (t) => [
     unique('outbox_tenant_dedupe_unique').on(t.tenantId, t.dedupeKey),
@@ -110,7 +120,14 @@ export const outbox = appSchema.table(
       foreignColumns: [users.tenantId, users.id],
     }),
     check('outbox_kind_check', sql`${t.kind} in ('email')`),
-    check('outbox_status_check', sql`${t.status} in ('pending', 'sending', 'sent', 'dead')`),
+    check(
+      'outbox_status_check',
+      sql`${t.status} in ('pending', 'sending', 'sent', 'dead', 'cancelled')`,
+    ),
+    check(
+      'outbox_cancelled_at_check',
+      sql`(${t.status} = 'cancelled') = (${t.cancelledAt} IS NOT NULL)`,
+    ),
     // Not tenant-leading on purpose: the drainer looks for due rows across all tenants.
     index('outbox_pending_next_attempt_idx')
       .on(t.nextAttemptAt)
