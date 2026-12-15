@@ -32,6 +32,8 @@ import {
   QuotationDocumentService,
   QuotationDocumentStore,
 } from './document/quotation-document.service';
+import { QuotationCompareController } from './compare/quotation-compare.controller';
+import { QuotationCompareService } from './compare/quotation-compare.service';
 import { LineFromItemController } from './drafting/line-from-item.controller';
 import { DraftingCaller } from './drafting/drafting.caller';
 import { DraftingController } from './drafting/drafting.controller';
@@ -83,6 +85,7 @@ import { QuotationRenderNudge, QuotationRenderNudgeModule } from './render/quota
     RecordOutcomeController,
     QuotationSendController,
     QuotationDocumentController,
+    QuotationCompareController,
     LineFromItemController,
   ],
   providers: [
@@ -108,6 +111,7 @@ import { QuotationRenderNudge, QuotationRenderNudgeModule } from './render/quota
     QuotationSendCaller,
     QuotationDocumentService,
     QuotationDocumentStore,
+    QuotationCompareService,
   ],
   // QuotationOutcomeService is the accept/reject core the portal (unit PA) calls inside its own transaction.
   exports: [PricingService, QuotationOutcomeService],

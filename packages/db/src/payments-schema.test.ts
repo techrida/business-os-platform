@@ -17,7 +17,9 @@ import {
   payments,
 } from './schema/payments.js';
 
-const SQL_TEXT = readFileSync(new URL('../migrations/0022_payments.sql', import.meta.url), 'utf8');
+const SQL_TEXT = ['0022_payments', '0586_deposit_and_cash_links']
+  .map((name) => readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
+  .join('\n');
 /** 0873 adds payments.rejection_reason_shared and its check (C18); the shape check reads both files. */
 const REASON_SHARED_SQL = readFileSync(
   new URL('../migrations/0873_payment_rejection_reason_shared.sql', import.meta.url),
@@ -36,8 +38,8 @@ const empty = (): Shape => ({
   names: { foreignKey: [], unique: [], check: [], index: [] },
 });
 
-/** Constraints that live in SQL only: none in 0022. */
-const SQL_ONLY: string[] = [];
+/** In SQL only: the key to cash_accounts (payments.ts does not import bank.ts). */
+const SQL_ONLY: string[] = ['payments_deposit_cash_account_fk'];
 
 /** `"a", "b"` -> `a,b`. */
 const cols = (list: string) => list.replaceAll('"', '').replaceAll(' ', '');
@@ -86,9 +88,10 @@ function parseSql(text: string): Map<string, Shape> {
     }
   }
   for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD COLUMN "(\w+)" /g)) {
-    shapeOf(m[1] ?? '').columns.push(m[2] ?? '');
+    if (m[1] === 'payments') shapeOf(m[1]).columns.push(m[2] ?? '');
   }
   for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD CONSTRAINT "(\w+)" (.*);/g)) {
+    if (!['payments', 'payment_proofs'].includes(m[1] ?? '')) continue;
     if (SQL_ONLY.includes(m[2] ?? '')) continue;
     const kind = kindOf(m[3] ?? '');
     shapeOf(m[1] ?? '').names[kind].push(sqlEntry(kind, m[2] ?? '', m[3] ?? ''));
@@ -145,7 +148,7 @@ const DRIZZLE: Record<string, PgTable> = {
 /** The quoted values of `"<column>" in ('a', 'b')` inside the named CHECK constraint. */
 function checkList(constraint: string, column: string): string[] {
   const line = new RegExp(`CONSTRAINT "${constraint}" CHECK \\((.*)\\),?$`, 'm').exec(SQL_TEXT);
-  if (!line) throw new Error(`no CHECK ${constraint} in 0022`);
+  if (!line) throw new Error(`no CHECK ${constraint} in the payments migrations`);
   const list = new RegExp(`"${column}" in \\(([^)]*)\\)`).exec(line[1] ?? '');
   if (!list) throw new Error(`no "${column}" in (...) in ${constraint}`);
   return [...(list[1] ?? '').matchAll(/'(\w+)'/g)].map((m) => m[1] ?? '');

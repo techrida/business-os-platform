@@ -108,6 +108,18 @@ describe('WarehousePicker and LocationPicker', () => {
     expect(await optionLabels(storage)).toEqual(['Choose a location', 'MAIN Main']);
     await reset();
 
+    const namedLocation = await mount(
+      <LocationPicker
+        name="fromLocationId"
+        warehouseId="w-main"
+        value={null}
+        onChange={vi.fn()}
+        label="From location"
+      />,
+    );
+    expect(namedLocation.querySelector('button')?.getAttribute('aria-label')).toBe('From location');
+    await reset();
+
     const quarantine = await mount(
       <LocationPicker
         name="locationId"

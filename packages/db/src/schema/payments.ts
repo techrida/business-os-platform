@@ -3,7 +3,8 @@
 // the source of truth; this file only types the queries, so keep the two in step. payments-schema.test.ts compares
 // them. Both tables are entity-owned (tenant_id + organization_id).
 // Not modelled here: the payments_guard lifecycle trigger, the append-only trigger of payment_proofs, and the
-// privileges (bos_app has no DELETE on payments and no UPDATE or DELETE on payment_proofs).
+// privileges (bos_app has no DELETE on payments and no UPDATE or DELETE on payment_proofs), and
+// payments_deposit_cash_account_fk (0586_deposit_and_cash_links.sql).
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -21,6 +22,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 
+import { companyBankAccounts } from './company-accounts.js';
 import { documents } from './documents.js';
 import { users } from './identity.js';
 import { withholdingCodes } from './ledger.js';
@@ -87,6 +89,10 @@ export const payments = appSchema.table(
     number: text('number'),
     seq: bigint('seq', { mode: 'number' }),
     fiscalYear: text('fiscal_year'),
+    /** The company bank account the receipt landed in (0586, F17); set once on a verified receipt. */
+    depositBankAccountId: uuid('deposit_bank_account_id'),
+    /** The cash account it landed in (0586); foreign key payments_deposit_cash_account_fk is SQL only. */
+    depositCashAccountId: uuid('deposit_cash_account_id'),
     version: integer('version').notNull().default(1),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -125,6 +131,15 @@ export const payments = appSchema.table(
       name: 'payments_verified_by_user_fk',
       columns: [t.tenantId, t.verifiedBy],
       foreignColumns: [users.tenantId, users.id],
+    }),
+    foreignKey({
+      name: 'payments_deposit_bank_account_fk',
+      columns: [t.tenantId, t.organizationId, t.depositBankAccountId],
+      foreignColumns: [
+        companyBankAccounts.tenantId,
+        companyBankAccounts.organizationId,
+        companyBankAccounts.id,
+      ],
     }),
     index('payments_tenant_customer_party_idx').on(t.tenantId, t.customerPartyId),
     index('payments_tenant_org_status_idx').on(t.tenantId, t.organizationId, t.status),
@@ -195,6 +210,10 @@ export const payments = appSchema.table(
       sql`${t.number} IS NULL OR (${t.number} LIKE 'RCPT-%' AND ${t.seq} >= 1)`,
     ),
     check('payments_version_check', sql`${t.version} >= 1`),
+    check(
+      'payments_deposit_account_check',
+      sql`${t.depositBankAccountId} IS NULL OR ${t.depositCashAccountId} IS NULL`,
+    ),
   ],
 );
 

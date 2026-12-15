@@ -15,7 +15,7 @@ export const FINANCE_NAV: readonly NavEntry[] = [
     label: 'Bank',
     href: '/accounting/bank',
     icon: 'banknote',
-    phase: 'later',
+    phase: 'P7',
     permission: 'bank.read',
   },
   {
@@ -112,7 +112,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/bank',
     order: 10,
     permission: 'bank.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.bank.statements',
@@ -139,7 +139,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/payments/unassigned',
     order: 40,
     permission: 'payment.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.ledger.journals',
@@ -220,7 +220,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/revaluation',
     order: 30,
     permission: ['fx.revalue', 'gl.report.read'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.payroll.runs',
@@ -338,5 +338,7 @@ export const FINANCE_INBOX_TYPES: readonly InboxTypeEntry[] = [
   { documentType: 'gl_config_change', label: 'Chart change', chip: 'Ledger' },
   { documentType: 'gl_rule_set', label: 'Posting rules', chip: 'Ledger' },
   { documentType: 'gl_period_reopen', label: 'Period reopen', chip: 'Ledger' },
+  { documentType: 'fx_rate_correction', label: 'Exchange rate correction', chip: 'Ledger' },
+  { documentType: 'fx_revaluation', label: 'Currency revaluation', chip: 'Ledger' },
   { documentType: 'gl_manual_journal', label: 'Manual journal', chip: 'Ledger' },
 ];

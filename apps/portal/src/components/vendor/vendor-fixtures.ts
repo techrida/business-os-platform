@@ -93,7 +93,10 @@ export function sampleBill(over: Partial<VendorPortalBillView> = {}): VendorPort
     invoiceDate: '2026-11-02',
     currency: 'NPR',
     payableTotal: '1180000.00',
+    paidAmount: '1115000.00',
     tdsAmount: '65000.00',
+    lastPaidOn: '2026-11-09',
+    paymentStatusShown: true,
     status: 'approved_for_payment',
     payments: [
       { paidOn: '2026-11-07', amount: '500000.00', reference: 'FT26311XYZ' },

@@ -1256,6 +1256,13 @@
       "breakpoints": true
     },
     {
+      "idx": 455,
+      "version": "7",
+      "when": 1783000001455,
+      "tag": "0455_attendance_days",
+      "breakpoints": true
+    },
+    {
       "idx": 520,
       "version": "7",
       "when": 1783000001520,
@@ -1389,6 +1396,27 @@
       "breakpoints": true
     },
     {
+      "idx": 585,
+      "version": "7",
+      "when": 1783000001585,
+      "tag": "0585_bank_and_cash",
+      "breakpoints": true
+    },
+    {
+      "idx": 586,
+      "version": "7",
+      "when": 1783000001586,
+      "tag": "0586_deposit_and_cash_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 587,
+      "version": "7",
+      "when": 1783000001587,
+      "tag": "0587_payroll_bank_account_mark",
+      "breakpoints": true
+    },
+    {
       "idx": 590,
       "version": "7",
       "when": 1783000001590,
@@ -1407,6 +1435,27 @@
       "version": "7",
       "when": 1783000001601,
       "tag": "0601_gl_manual_journal_workflow",
+      "breakpoints": true
+    },
+    {
+      "idx": 620,
+      "version": "7",
+      "when": 1783000001620,
+      "tag": "0620_fx_rate_revisions",
+      "breakpoints": true
+    },
+    {
+      "idx": 621,
+      "version": "7",
+      "when": 1783000001621,
+      "tag": "0621_fx_revaluation",
+      "breakpoints": true
+    },
+    {
+      "idx": 622,
+      "version": "7",
+      "when": 1783000001622,
+      "tag": "0622_fx_workflows",
       "breakpoints": true
     },
     {
@@ -1547,6 +1596,13 @@
       "version": "7",
       "when": 1783000001765,
       "tag": "0765_stock_issues",
+      "breakpoints": true
+    },
+    {
+      "idx": 770,
+      "version": "7",
+      "when": 1783000001770,
+      "tag": "0770_stock_transfers",
       "breakpoints": true
     },
     {

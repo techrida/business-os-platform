@@ -456,9 +456,9 @@ export class InvoiceRenderSweeper {
   /**
    * Records a failed try (one that never stored its bytes). First, in its own transaction, removes the document this
    * try created if it never got its bytes. Then, in another, counts the failure and, when that used up the last try,
-   * writes the admin entry. Apart, so that one failing does not undo the other: a document left live would keep the
-   * invoice out of the candidates until the orphan cleanup. A failure of either is logged and left to the next sweep
-   * (an unfilled document left behind is removed as an orphan).
+   * writes the admin entry. Apart, so that a failed count does not undo the removal. When the removal fails, the try is
+   * not counted here: the document stays unfilled, and the orphan cleanup removes it and counts this try then, as
+   * `abandoned`, so each try is counted once (documents#1). A failed count is logged and the try goes uncounted.
    */
   private async noteFailure(
     c: RenderCandidate,
@@ -474,8 +474,9 @@ export class InvoiceRenderSweeper {
         );
       } catch (error) {
         this.logger.error(
-          `invoice render: could not remove the failed try's document: invoice=${c.invoiceId} kind=${failureKind(error)}`,
+          `invoice render: could not remove the failed try's document, leaving its count to the orphan cleanup: invoice=${c.invoiceId} kind=${failureKind(error)}`,
         );
+        return;
       }
     }
     try {

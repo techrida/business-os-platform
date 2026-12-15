@@ -253,7 +253,7 @@ describe('seedKernelRows', () => {
     const fx = calls.find((c) => c.text.includes('INTO app.fx_rates'));
     expect(fx?.text).toContain("'INR'");
     expect(fx?.text).toContain("'NRB peg'");
-    expect(fx?.text).toContain('ON CONFLICT (tenant_id, currency, rate_date) DO NOTHING');
+    expect(fx?.text).toContain('ON CONFLICT (tenant_id, currency, rate_date, revision) DO NOTHING');
     expect(fx?.text).not.toContain('organization_id');
     expect(fx?.values).toEqual(['tenant-1', '1.6', '2000-01-01']);
   });
