@@ -250,6 +250,7 @@
   "0935_invoice_time_entries.sql": "c70f70e642897218573c707f3829dd1789465bc33aab49d961bbfde99a233cfb",
   "0940_invoice_reminders.sql": "c29e0eec0bea03e3a5191df7d5e0bd235d3c87a017a8068882e0794f4360277e",
   "0945_quotation_lines_catalog_item_fk.sql": "464368c1ed5d0b36c50c1b7d5fff5f6c95cc63e4f95cc270c2c433f09830a3bc",
+  "0950_invoice_lines_sales_order_line.sql": "b29955a6db27222c473caae177c5808b1d3aaeb81fc770cd360101d2669088cf",
   "0955_user_sign_ins.sql": "707532add17aaf6dd2d5baa82a3ed7cb3ab7f8a8d448c28f9f1060b4a5355171",
   "0960_contract_version_route.sql": "e7f7fcdbf465c4a420c46bce0863431b25747e9a4f758409c18a4af67a28c001",
   "0965_contract_signing.sql": "50e714bc118f58db76099d5c4e7024c1cea68fcb35848b556189738ea0653ea5",

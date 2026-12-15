@@ -1760,6 +1760,13 @@
       "breakpoints": true
     },
     {
+      "idx": 950,
+      "version": "7",
+      "when": 1783000001950,
+      "tag": "0950_invoice_lines_sales_order_line",
+      "breakpoints": true
+    },
+    {
       "idx": 955,
       "version": "7",
       "when": 1783000001955,
