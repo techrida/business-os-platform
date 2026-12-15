@@ -21,6 +21,7 @@ import type { AuditService } from '../audit/audit.service';
 import type { Db, DbTransaction } from '../db/db.module';
 import { runWithTenantScope } from '../db/tenant-scope';
 import { type Actor, type TxOptions, type TxScope, systemActor, withTx } from '../db/tx';
+import { afterLease } from './after-lease';
 import {
   assertWithinOperationDeadline,
   OPERATION_DEADLINE_MS,
@@ -279,7 +280,9 @@ export class IdentityReconciler {
       AFTER_ACCESS_LOCK,
     );
     if (local) {
-      await signOutAfterClose(this.signOuts, removal.zitadelUserId, this.logger);
+      await afterLease(() =>
+        signOutAfterClose(this.signOuts, removal.zitadelUserId, this.logger),
+      );
       await this.record(scope, actor, IDENTITY_REVIEW_REQUIRED, local.id, {
         reason: `users.${removal.intent}:lease_taken_over`,
         decision,
