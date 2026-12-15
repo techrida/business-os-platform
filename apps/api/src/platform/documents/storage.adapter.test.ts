@@ -188,6 +188,28 @@ describe('DiskStorageAdapter', () => {
     expect(await storage.hasClean(`${tenantId}/${randomUUID()}`)).toBe(false);
   });
 
+  it('listCleanNames lists only one tenant and returns [] for an unknown tenant', async () => {
+    const tenantA = randomUUID();
+    const tenantB = randomUUID();
+    const versionA1 = randomUUID();
+    const versionA2 = randomUUID();
+    const versionB = randomUUID();
+
+    for (const [tenantId, versionId] of [
+      [tenantA, versionA1],
+      [tenantA, versionA2],
+      [tenantB, versionB],
+    ]) {
+      const key = `${tenantId}/${versionId}`;
+      await stored(key, Buffer.from('x'));
+      await storage.promote(key);
+    }
+
+    expect((await storage.listCleanNames(tenantA)).sort()).toEqual([versionA1, versionA2].sort());
+    expect(await storage.listCleanNames(randomUUID())).toEqual([]);
+    await expect(storage.listCleanNames('../x')).rejects.toThrow('invalid storage key');
+  });
+
   it('refuses keys that are not <uuid>/<uuid> (path traversal guard)', () => {
     for (const key of [
       '../../etc/passwd',
