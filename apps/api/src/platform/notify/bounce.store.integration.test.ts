@@ -14,6 +14,8 @@ import { type TxScope, systemActor, withTx } from '../db/tx';
 import { SqlBounceStore } from './bounce.store';
 import { createTestDatabase, type TestDatabase } from '@bos/db/testing';
 
+const T0 = new Date('2026-01-01T00:00:00Z');
+
 let testDb: TestDatabase;
 let appPool: Pool;
 let db: Db;
@@ -41,7 +43,12 @@ async function seedTenant(): Promise<TxScope> {
 
 async function seed(
   scope: TxScope,
-  row: { to: string; status: 'pending' | 'sent'; providerMessageId?: string },
+  row: {
+    to: string;
+    status: 'pending' | 'sending' | 'sent';
+    providerMessageId?: string;
+    messageId?: string;
+  },
 ): Promise<string> {
   const id = randomUUID();
   await withTx(db, scope, systemActor('test'), async (tx) => {
@@ -56,7 +63,9 @@ async function seed(
       bodyText: 'Body',
       dedupeKey: randomUUID(),
       status: row.status,
+      ...(row.status === 'sending' ? { attempts: 1, claimedAt: T0 } : {}),
       ...(row.providerMessageId === undefined ? {} : { providerMessageId: row.providerMessageId }),
+      ...(row.messageId === undefined ? {} : { messageId: row.messageId }),
     });
   });
   return id;
@@ -95,6 +104,28 @@ beforeEach(async () => {
 });
 
 describe('SqlBounceStore', () => {
+  it('finds a row by the stored message_id when no provider id was recorded', async () => {
+    const sending = await seed(scopeA, {
+      to: 'buyer@customer.test',
+      status: 'sending',
+      messageId: 'r9.0@example.test',
+    });
+    const pending = await seed(scopeA, { to: 'buyer@customer.test', status: 'pending' });
+
+    expect(await store.markBounced({ messageId: 'r9.0@example.test', kind: 'hard' })).toBe(1);
+
+    expect(await rowOf(sending)).toMatchObject({
+      status: 'sending',
+      messageId: 'r9.0@example.test',
+      providerMessageId: null,
+      lastError: 'bounced (hard)',
+    });
+    expect(await rowOf(pending)).toMatchObject({
+      status: 'dead',
+      lastError: 'recipient bounced',
+    });
+  });
+
   it('a hard bounce marks the sent row and kills the pending mail for that recipient in that tenant only', async () => {
     const sent = await seed(scopeA, {
       to: 'buyer@customer.test',
