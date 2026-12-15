@@ -11,7 +11,10 @@ import { openingItemImports } from './schema/gl-opening.js';
 import { createStaffUser, createTenantWithEntity } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
-const SQL_TEXT = readFileSync(new URL('../migrations/0640_opening_item_imports.sql', import.meta.url), 'utf8');
+const SQL_TEXT = readFileSync(
+  new URL('../migrations/0640_opening_item_imports.sql', import.meta.url),
+  'utf8',
+);
 
 interface Shape {
   columns: string[];
@@ -32,9 +35,13 @@ function sqlShape(text: string, name: string): Shape {
     if (constraint) constraints.push(constraint[1] ?? '');
     else if (column) columns.push(column[1] ?? '');
   }
-  const indexes = [...text.matchAll(/CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree \((.*)\);/g)]
+  const indexes = [
+    ...text.matchAll(/CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree \((.*)\);/g),
+  ]
     .filter((match) => match[2] === name)
-    .map((match) => `${match[1] ?? ''} (${(match[3] ?? '').replaceAll('"', '').replaceAll(',', ',')})`);
+    .map(
+      (match) => `${match[1] ?? ''} (${(match[3] ?? '').replaceAll('"', '').replaceAll(',', ',')})`,
+    );
   return { columns, constraints, indexes };
 }
 
@@ -48,7 +55,8 @@ function drizzleShape(table: PgTable): Shape {
       ...config.checks.map((check) => check.name),
     ],
     indexes: config.indexes.map(
-      (index) => `${index.config.name ?? '(unnamed)'} (${index.config.columns.map((column) => ('name' in column ? column.name : '(sql)')).join(',')})`,
+      (index) =>
+        `${index.config.name ?? '(unnamed)'} (${index.config.columns.map((column) => ('name' in column ? column.name : '(sql)')).join(',')})`,
     ),
   };
 }
@@ -70,7 +78,11 @@ interface Scope {
   userId: string;
 }
 
-async function inTx<T>(pool: Pool, scope: Scope, fn: (client: PoolClient) => Promise<T>): Promise<T> {
+async function inTx<T>(
+  pool: Pool,
+  scope: Scope,
+  fn: (client: PoolClient) => Promise<T>,
+): Promise<T> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -114,7 +126,14 @@ async function insertJournal(
       `INSERT INTO app.manual_journals
          (id, tenant_id, organization_id, kind, accounting_date, memo, status, prepared_by, reverses_manual_journal_id)
        VALUES ($1, $2, $3, 'opening', DATE '2026-07-16', 'Opening balances', $4, $5, $6)`,
-      [id, scope.tenantId, scope.organizationId, options.status ?? 'draft', scope.userId, options.reversesManualJournalId ?? null],
+      [
+        id,
+        scope.tenantId,
+        scope.organizationId,
+        options.status ?? 'draft',
+        scope.userId,
+        options.reversesManualJournalId ?? null,
+      ],
     );
   });
   return id;
@@ -129,7 +148,9 @@ beforeAll(async () => {
     ['bos.correlation_id', 'gl-opening-schema-test'],
   ]) {
     await bosAdmin.query(`ALTER ROLE bos_app IN DATABASE ${testDb.name} SET ${key} = '${value}'`);
-    await bosAdmin.query(`ALTER ROLE bos_app_bypass IN DATABASE ${testDb.name} SET ${key} = '${value}'`);
+    await bosAdmin.query(
+      `ALTER ROLE bos_app_bypass IN DATABASE ${testDb.name} SET ${key} = '${value}'`,
+    );
   }
   await bosAdmin.end();
   owner = new Pool({ connectionString: testDb.ownerUrl, max: 2 });
@@ -205,7 +226,8 @@ describe('0640 opening item imports and the opening-journal index', () => {
       client.query(`UPDATE app.manual_journals SET status = 'discarded' WHERE id = $1`, [first]),
     );
     const replacement = await insertJournal(scope);
-    await expect(insertJournal(scope, { reversesManualJournalId: replacement })).resolves.toBeDefined();
+    await expect(
+      insertJournal(scope, { reversesManualJournalId: replacement }),
+    ).resolves.toBeDefined();
   });
-
 });
