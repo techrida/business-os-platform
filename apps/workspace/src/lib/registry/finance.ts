@@ -312,7 +312,7 @@ export const FINANCE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'layers',
     description: 'The date from which stock movements reach the books.',
     permission: 'gl.books.manage',
-    ready: false,
+    ready: true,
   },
 ];
 
