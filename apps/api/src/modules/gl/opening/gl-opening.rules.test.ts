@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   checkOpeningRows,
   isExpired,
+  openingCarryKey,
   openAtStart,
   openAtStartNpr,
   type OpeningParty,
@@ -102,5 +103,12 @@ describe('opening item row rules', () => {
     const sevenDays = 7 * 24 * 60 * 60 * 1000;
     expect(isExpired(createdAt, new Date(createdAt.getTime() + sevenDays))).toBe(false);
     expect(isExpired(createdAt, new Date(createdAt.getTime() + sevenDays + 1))).toBe(true);
+  });
+
+  it('chooses the opening carry component by side and direction', () => {
+    expect(openingCarryKey('receivable', 'debit')).toBe('opening_receivable');
+    expect(openingCarryKey('receivable', 'credit')).toBe('opening_customer_advance');
+    expect(openingCarryKey('payable', 'credit')).toBe('opening_payable');
+    expect(openingCarryKey('payable', 'debit')).toBe('opening_vendor_advance');
   });
 });
