@@ -207,4 +207,24 @@ describe('InvariantsRunner', () => {
       }),
     );
   });
+
+  it('finds a changed audit entry', async () => {
+    const { scope } = await newTenant();
+    await recordAudit(scope);
+    await asSuper('UPDATE audit.audit_events SET action = $2 WHERE tenant_id = $1', [
+      scope.tenantId,
+      'tampered',
+    ]);
+
+    await runner.run(new Date());
+
+    const month = new Date().toISOString().slice(0, 7);
+    expect(callsFor(scope.tenantId)).toContainEqual(
+      expect.objectContaining({
+        rule: 'invariants.failed',
+        dedupeKey: `invariants.failed:audit.chain:${new Date().toISOString().slice(0, 10)}`,
+        message: `Audit chain check failed: ${month}: hash_mismatch at entry 1.`,
+      }),
+    );
+  });
 });
