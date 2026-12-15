@@ -196,7 +196,7 @@ it('registers both owners once and rejects duplicate registrations', () => {
     f.approvals.registerSubject(new UatWaiverApprovalSubject(f.lifecycle, sales, f.audit)),
   ).toThrow(/uat_waiver.*already registered/);
 });
-it('refuses to send and names the newest rejected package file', async () => {
+it('refuses to send and names the evidence file by its current version', async () => {
   f.as('pmo');
   const { projectId } = await f.seedProject('active');
   const { documentId } = await seedPmDocument(f.db, f.scope, {
@@ -221,7 +221,10 @@ it('refuses to send and names the newest rejected package file', async () => {
   });
   expect(
     ((failure as UnprocessableEntityException).getResponse() as { message: string }).message,
-  ).toContain('signed-2.pdf');
+  ).toContain('signed-1.pdf');
+  expect(
+    ((failure as UnprocessableEntityException).getResponse() as { message: string }).message,
+  ).not.toContain('signed-2.pdf');
   expect(await service.get(draft.id)).toMatchObject({ status: 'draft', version: draft.version });
 });
 
