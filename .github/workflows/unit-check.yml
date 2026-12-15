@@ -77,6 +77,8 @@ jobs:
           node tools/check-migration-blocks.mjs --branch "$BRANCH" --base "$BASE_SHA" --head "$HEAD_SHA"
 
       - name: Typecheck
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
         run: pnpm typecheck
 
       # No file arguments would make ESLint lint the whole repo, so an empty list skips the step.
