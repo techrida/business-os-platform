@@ -21,10 +21,12 @@ import {
   DEV_FOREIGN_CUSTOMER_NAME_NORM,
 } from './demo-names.js';
 import {
+  ATTENDANCE_CORRECTION_WORKFLOW_SPEC,
   CHANGE_REQUEST_WORKFLOW_SPEC,
   LEAVE_REQUEST_WORKFLOW_SPEC,
   MATCH_EXCEPTION_WORKFLOW_SPEC,
   PAYMENT_REQUEST_WORKFLOW_SPEC,
+  PAYROLL_PERIOD_REOPEN_WORKFLOW_SPEC,
   PROJECT_BUDGET_WORKFLOW_SPEC,
   PROJECT_CANCELLATION_WORKFLOW_SPEC,
   UAT_WAIVER_WORKFLOW_SPEC,
@@ -54,10 +56,12 @@ import {
 
 // The P4 and P5 specs live in `workflow-specs.ts` (word-for-word copies; a test in apps/api pins them to the API's).
 export {
+  ATTENDANCE_CORRECTION_WORKFLOW_SPEC,
   CHANGE_REQUEST_WORKFLOW_SPEC,
   LEAVE_REQUEST_WORKFLOW_SPEC,
   MATCH_EXCEPTION_WORKFLOW_SPEC,
   PAYMENT_REQUEST_WORKFLOW_SPEC,
+  PAYROLL_PERIOD_REOPEN_WORKFLOW_SPEC,
   PROJECT_BUDGET_WORKFLOW_SPEC,
   PROJECT_CANCELLATION_WORKFLOW_SPEC,
   TRAVEL_ADVANCE_WORKFLOW_SPEC,
@@ -1233,6 +1237,8 @@ export async function seedKernelRows(
   const timesheetEntrySpec = WorkflowSpecSchema.parse(TIMESHEET_ENTRY_WORKFLOW_SPEC_V2);
   const expenseClaimSpec = WorkflowSpecSchema.parse(EXPENSE_CLAIM_WORKFLOW_SPEC);
   const leaveRequestSpec = WorkflowSpecSchema.parse(LEAVE_REQUEST_WORKFLOW_SPEC);
+  const attendanceCorrectionSpec = WorkflowSpecSchema.parse(ATTENDANCE_CORRECTION_WORKFLOW_SPEC);
+  const payrollPeriodReopenSpec = WorkflowSpecSchema.parse(PAYROLL_PERIOD_REOPEN_WORKFLOW_SPEC);
   const travelAdvanceSpec = WorkflowSpecSchema.parse(TRAVEL_ADVANCE_WORKFLOW_SPEC);
   const contractVersionSpec = WorkflowSpecSchema.parse(CONTRACT_VERSION_WORKFLOW_SPEC);
   const glConfigChangeSpec = WorkflowSpecSchema.parse(GL_CONFIG_CHANGE_WORKFLOW_SPEC);
@@ -1428,6 +1434,20 @@ export async function seedKernelRows(
       name: 'Leave request',
       documentType: 'leave_request',
       spec: leaveRequestSpec,
+    });
+    // P7 H22: line manager, then HR (Management too for a locked period). Migration 0466 adds the same v1 to older entities.
+    changed += await seedWorkflow(client, scope, {
+      key: 'attendance_correction',
+      name: 'Attendance correction',
+      documentType: 'attendance_correction',
+      spec: attendanceCorrectionSpec,
+    });
+    // P7 H22: Finance, then Management, two different people.
+    changed += await seedWorkflow(client, scope, {
+      key: 'payroll_period_reopen',
+      name: 'Payroll period reopening',
+      documentType: 'payroll_period_reopen',
+      spec: payrollPeriodReopenSpec,
     });
     // P7 H16: line manager, Accountant, Finance; Management and Founder above the bands. Migration 0451 adds the
     // same v1 to entities that existed before it.
