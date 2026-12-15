@@ -22,7 +22,7 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { Db } from '../../../platform/db/db.module';
-import { READ_ONLY, systemActor, withTx } from '../../../platform/db/tx';
+import { READ_ONLY, systemActor, withTx, type TxScope } from '../../../platform/db/tx';
 import { PayrollHarness, type World } from './test/harness';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
@@ -102,6 +102,15 @@ async function saveTable(
 ): Promise<PayrollTableDto> {
   h.act(world);
   return h.controller.saveTable(randomUUID(), body);
+}
+
+async function auditEvents(scope: TxScope): Promise<number> {
+  const { rows } = await ownerPool.query<{ count: number }>(
+    `SELECT count(*)::int AS count FROM audit.audit_events
+     WHERE tenant_id = $1 AND organization_id = $2`,
+    [scope.tenantId, scope.organizationId],
+  );
+  return rows[0]?.count ?? 0;
 }
 
 async function workedExample(world: World): Promise<{
@@ -569,6 +578,7 @@ describe('payroll configuration routes (F28)', () => {
     );
     expect(auditRows[0]?.count).toBe(3);
 
+    h.act(world);
     const refused = await fail(() =>
       h.controller.saveTable(randomUUID(), {
         key: 'income_tax',
@@ -611,7 +621,7 @@ describe('payroll configuration routes (F28)', () => {
   it("I12 the test calculation gives each component's figure", async () => {
     const world = await h.newWorld();
     const example = await workedExample(world);
-    const auditBefore = await h.auditCount(world.scope);
+    const auditBefore = await auditEvents(world.scope);
     const countsBefore = [
       await h.count('payroll_components', world.scope),
       await h.count('payroll_component_versions', world.scope),
@@ -673,7 +683,7 @@ describe('payroll configuration routes (F28)', () => {
       net: '62083.33',
       usesExample: true,
     });
-    expect(await h.auditCount(world.scope)).toBe(auditBefore);
+    expect(await auditEvents(world.scope)).toBe(auditBefore);
     expect([
       await h.count('payroll_components', world.scope),
       await h.count('payroll_component_versions', world.scope),

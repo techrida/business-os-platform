@@ -174,14 +174,4 @@ export class PayrollHarness {
       return result.rows[0]?.count ?? 0;
     });
   }
-
-  async auditCount(scope: TxScope): Promise<number> {
-    return withTx(this.db, scope, systemActor('payroll-test'), async (tx) => {
-      const result = await tx.execute<{ count: number }>(
-        sql`SELECT count(*)::int AS count FROM audit.audit_events
-            WHERE tenant_id = ${scope.tenantId} AND organization_id = ${scope.organizationId}`,
-      );
-      return result.rows[0]?.count ?? 0;
-    });
-  }
 }
