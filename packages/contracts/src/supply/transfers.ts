@@ -25,9 +25,7 @@ export function canTransitionStockTransfer(
   from: StockTransferStatus,
   to: StockTransferStatus,
 ): boolean {
-  void from;
-  void to;
-  throw new Error('not implemented');
+  return STOCK_TRANSFER_TRANSITIONS[from].includes(to);
 }
 
 export const StockTransferLineBodySchema = z.strictObject({
