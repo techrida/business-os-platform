@@ -19,29 +19,114 @@ export type LocalDraftField = (typeof LOCAL_DRAFT_FIELDS)[number];
 
 /** The key of one field's draft for one person and one record: `<field>/<owner>/<recordId>`. */
 export function localDraftKey(
-  _field: LocalDraftField,
-  _owner: string,
-  _recordId: string,
+  field: LocalDraftField,
+  owner: string,
+  recordId: string,
 ): string {
-  throw new Error('not implemented');
+  return `${field}/${owner}/${recordId}`;
 }
 
 /** Keep the text; empty text removes the draft. A key outside LOCAL_DRAFT_FIELDS is refused (nothing stored). Never throws. */
-export function saveDraft(_key: string, _text: string): void {
-  throw new Error('not implemented');
+export function saveDraft(key: string, text: string): void {
+  if (!allowed(key)) return;
+
+  const store = storage();
+  if (store === null) return;
+
+  try {
+    if (text === '') {
+      store.removeItem(LOCAL_DRAFT_PREFIX + key);
+    } else {
+      store.setItem(
+        LOCAL_DRAFT_PREFIX + key,
+        JSON.stringify({ text, savedAt: Date.now() } satisfies StoredDraft),
+      );
+    }
+  } catch {
+    // Storage can be blocked or full; the form still works for this page view.
+  }
 }
 
 /** The kept text, or null (none, refused key, older than seven days, unreadable, or no storage). Never throws. */
-export function loadDraft(_key: string): string | null {
-  throw new Error('not implemented');
+export function loadDraft(key: string): string | null {
+  if (!allowed(key)) return null;
+
+  const store = storage();
+  if (store === null) return null;
+
+  try {
+    const storageKey = LOCAL_DRAFT_PREFIX + key;
+    const raw = store.getItem(storageKey);
+    if (raw === null) return null;
+
+    const value: unknown = JSON.parse(raw);
+    if (
+      typeof value !== 'object' ||
+      value === null ||
+      !('text' in value) ||
+      typeof value.text !== 'string' ||
+      !('savedAt' in value) ||
+      typeof value.savedAt !== 'number'
+    ) {
+      store.removeItem(storageKey);
+      return null;
+    }
+
+    if (Date.now() - value.savedAt > LOCAL_DRAFT_MAX_AGE_MS) {
+      store.removeItem(storageKey);
+      return null;
+    }
+
+    return value.text;
+  } catch {
+    return null;
+  }
 }
 
 /** Remove one draft. Never throws. */
-export function clearDraft(_key: string): void {
-  throw new Error('not implemented');
+export function clearDraft(key: string): void {
+  try {
+    storage()?.removeItem(LOCAL_DRAFT_PREFIX + key);
+  } catch {
+    // Removing a draft must never interrupt the form.
+  }
 }
 
 /** Remove every draft of this site (all keys that start with LOCAL_DRAFT_PREFIX). Never throws. */
 export function clearAllDrafts(): void {
-  throw new Error('not implemented');
+  const store = storage();
+  if (store === null) return;
+
+  try {
+    const keys: string[] = [];
+    for (let index = 0; index < store.length; index += 1) {
+      const key = store.key(index);
+      if (key?.startsWith(LOCAL_DRAFT_PREFIX)) keys.push(key);
+    }
+
+    for (const key of keys) store.removeItem(key);
+  } catch {
+    // Storage can be blocked; sign-out still proceeds.
+  }
+}
+
+type StoredDraft = { text: string; savedAt: number };
+
+function allowed(key: string): boolean {
+  const parts = key.split('/');
+  const field = parts[0];
+  return (
+    (LOCAL_DRAFT_FIELDS as readonly string[]).includes(field ?? '') &&
+    parts.length === 3
+  );
+}
+
+function storage(): Storage | null {
+  if (typeof window === 'undefined') return null;
+
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
 }
