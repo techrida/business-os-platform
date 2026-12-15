@@ -28,9 +28,14 @@ export function nextContractStatus(
   },
   today: string,
 ): 'active' | 'expired' | null {
-  void contract;
-  void today;
-  throw new Error('not implemented');
+  if (contract.effectiveTo !== null && contract.effectiveTo < today) return 'expired';
+  if (
+    contract.status === 'draft' &&
+    (contract.effectiveFrom === null || contract.effectiveFrom <= today)
+  ) {
+    return 'active';
+  }
+  return null;
 }
 
 export function applyContractStatus(
