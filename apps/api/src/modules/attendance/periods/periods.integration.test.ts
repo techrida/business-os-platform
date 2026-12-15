@@ -2,7 +2,7 @@ import { attendanceDays } from '@bos/db';
 import { bsMonthOfDay, bsMonthRange } from '@bos/locale';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { sql } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { systemActor, withTx } from '../../../platform/db/tx';
 import { enqueueAttendanceRecalc } from '../../employees/attendance-recalc';
@@ -21,11 +21,11 @@ const CM = bsMonthOfDay(CUR);
 
 let world: PeriodWorld;
 
-beforeAll(async () => {
+beforeEach(async () => {
   world = await createPeriodWorld(drizzle);
 });
 
-afterAll(async () => {
+afterEach(async () => {
   await world?.close();
 });
 
