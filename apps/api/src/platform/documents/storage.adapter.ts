@@ -237,12 +237,12 @@ export class DiskStorageAdapter implements StorageAdapter {
     await rm(this.cleanPath(key), { force: true });
   }
 
-  async hasClean(_key: string): Promise<boolean> {
-    throw new Error('not implemented');
+  async hasClean(key: string): Promise<boolean> {
+    return exists(this.cleanPath(key));
   }
 
-  async listCleanNames(_tenantId: string): Promise<string[]> {
-    throw new Error('not implemented');
+  async listCleanNames(tenantId: string): Promise<string[]> {
+    return namesIn(inside(resolve(this.root, 'clean'), safeKey(tenantId, UUID_ONLY)));
   }
 }
 
