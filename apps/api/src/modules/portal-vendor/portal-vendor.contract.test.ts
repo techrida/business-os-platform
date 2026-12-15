@@ -105,8 +105,11 @@ const BILL_KEYS = [
   'currency',
   'id',
   'invoiceDate',
+  'lastPaidOn',
   'number',
+  'paidAmount',
   'payableTotal',
+  'paymentStatusShown',
   'payments',
   'payments.[].amount',
   'payments.[].paidOn',
@@ -287,10 +290,16 @@ describe('vendor portal mappers', () => {
     // An empty payments array has no element keys to walk.
     expect(sorted(valuePaths(view))).toEqual(BILL_KEYS.filter((k) => !k.startsWith('payments.')));
     expect(forbiddenPortalKeys(view)).toEqual([]);
+    expect(view).toMatchObject({
+      paidAmount: '0.00',
+      lastPaidOn: null,
+      paymentStatusShown: false,
+      payments: [],
+    });
     expect(view?.tdsAmount).toBe('1500.00');
   });
 
-  it('maps every internal bill status to the coarse one, and hides voided bills and credit notes', () => {
+  it('maps every internal bill status to the coarse one while payment status is hidden', () => {
     const expected: Record<InternalBillStatus, string | null> = {
       draft: 'received',
       matching: 'under_review',
@@ -305,12 +314,60 @@ describe('vendor portal mappers', () => {
       discarded: null,
     };
     for (const [s, coarse] of Object.entries(expected)) {
-      expect(vendorBillStatus(s as InternalBillStatus)).toBe(coarse);
+      expect(vendorBillStatus(s as InternalBillStatus, false)).toBe(coarse);
     }
+    expect(vendorBillStatus('partially_paid', true)).toBe('partly_paid');
+    expect(vendorBillStatus('paid', true)).toBe('paid');
+    expect(vendorBillStatus('approved', true)).toBe('approved_for_payment');
     expect(toBillView(bill('voided'))).toBeUndefined();
     expect(toBillView(bill('discarded'))).toBeUndefined();
     expect(toBillView({ ...bill(), kind: 'vendor_credit_note' })).toBeUndefined();
     expect(toBillView({ ...bill(), number: null })).toBeUndefined();
+  });
+
+  it('shows only confirmed payout fields when the payment-status switch is on', () => {
+    const payouts = [
+      {
+        payoutId: '00000000-0000-4000-8000-0000000000d1',
+        number: 'PAY-1',
+        paidOn: '2026-11-07',
+        currency: 'NPR',
+        amount: '50.10',
+        bankReference: null,
+        taxWithheld: '0.00',
+      },
+      {
+        payoutId: '00000000-0000-4000-8000-0000000000d2',
+        number: 'PAY-2',
+        paidOn: '2026-11-09',
+        currency: 'NPR',
+        amount: '100.25',
+        bankReference: 'FT-2',
+        taxWithheld: '0.00',
+      },
+    ];
+
+    expect(toBillView(bill('partially_paid'), payouts, true)).toMatchObject({
+      status: 'partly_paid',
+      paidAmount: '150.35',
+      lastPaidOn: '2026-11-09',
+      paymentStatusShown: true,
+      tdsAmount: '1500.00',
+      payments: [
+        { paidOn: '2026-11-07', amount: '50.10', reference: '' },
+        { paidOn: '2026-11-09', amount: '100.25', reference: 'FT-2' },
+      ],
+    });
+    expect(
+      toBillView(bill('paid'), payouts, true),
+    ).toMatchObject({ status: 'paid', paidAmount: '150.35' });
+    expect(toBillView(bill('paid'), payouts)).toMatchObject({
+      status: 'approved_for_payment',
+      paidAmount: '0.00',
+      lastPaidOn: null,
+      paymentStatusShown: false,
+      payments: [],
+    });
   });
 
   it('builds the onboarding view: missing, submitted, accepted, expired and rejected, with no review note', () => {
