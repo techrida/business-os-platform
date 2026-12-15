@@ -1340,6 +1340,13 @@
       "breakpoints": true
     },
     {
+      "idx": 560,
+      "version": "7",
+      "when": 1783000001560,
+      "tag": "0560_payout_batches",
+      "breakpoints": true
+    },
+    {
       "idx": 565,
       "version": "7",
       "when": 1783000001565,

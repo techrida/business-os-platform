@@ -24,6 +24,7 @@ import { documents } from './documents.js';
 import { users } from './identity.js';
 import { openItems } from './ledger.js';
 import { paymentRequestLines, paymentRequests } from './payables.js';
+import { payoutBatches } from './payout-batches.js';
 import { appSchema, organizations, tenants } from './platform.js';
 import { vendorAccounts } from './vendors.js';
 
@@ -75,6 +76,7 @@ export const payouts = appSchema.table(
     fxSource: text('fx_source'),
     fxDate: date('fx_date', { mode: 'string' }),
     amountNpr: money('amount_npr'),
+    batchId: uuid('batch_id'),
     version: integer('version').notNull().default(1),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -135,6 +137,11 @@ export const payouts = appSchema.table(
       columns: [t.tenantId, t.reversedBy],
       foreignColumns: [users.tenantId, users.id],
     }),
+    foreignKey({
+      name: 'payouts_batch_fk',
+      columns: [t.tenantId, t.organizationId, t.batchId],
+      foreignColumns: [payoutBatches.tenantId, payoutBatches.organizationId, payoutBatches.id],
+    }),
     index('payouts_tenant_org_status_idx').on(t.tenantId, t.organizationId, t.status),
     index('payouts_tenant_org_payment_request_idx').on(
       t.tenantId,
@@ -142,6 +149,7 @@ export const payouts = appSchema.table(
       t.paymentRequestId,
     ),
     index('payouts_tenant_org_vendor_idx').on(t.tenantId, t.organizationId, t.vendorId),
+    index('payouts_tenant_org_batch_idx').on(t.tenantId, t.organizationId, t.batchId),
     check('payouts_payee_kind_check', sql`${t.payeeKind} in ('vendor')`),
     check(
       'payouts_method_check',
