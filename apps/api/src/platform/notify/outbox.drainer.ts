@@ -7,6 +7,7 @@
 //   1. reclaim   rows stuck in `sending` by a crashed drainer go back to `pending` (or `dead`);
 //   2. claim     lock up to 20 due rows and mark them `sending` (FOR UPDATE SKIP LOCKED);
 //   3. send      each claimed row through the EmailProvider, OUTSIDE any transaction;
+//      (before each send: skipped when the claim is SEND_LEASE_MIN old, or when the row is no longer this worker's claim, for example cancelled)
 //   4. update    each row in its own small transaction: `sent`, back to `pending` with a backoff, or `dead`.
 //                only if this worker still holds the claim (see claimGuard); otherwise the update is skipped.
 // The claim commits before any email is sent, so the row lock is never held across a slow SMTP call.
@@ -93,6 +94,7 @@ type ClaimedRow = {
   body_html: string | null;
   attempts: number;
   resend_count: number;
+  message_id: string;
 };
 
 type ReclaimedRow = {
@@ -177,7 +179,8 @@ export class OutboxDrainer {
       // due row is handed to exactly one of them.
       const claimedRows = await tx.execute<ClaimedRow>(sql`
         UPDATE app.outbox
-        SET status = 'sending', claimed_at = ${now.toISOString()}::timestamptz, attempts = attempts + 1
+        SET status = 'sending', claimed_at = ${now.toISOString()}::timestamptz, attempts = attempts + 1,
+            message_id = id::text || '.' || resend_count::text || '@' || ${this.mailDomain}
         WHERE id IN (
           SELECT id FROM app.outbox
           WHERE status = 'pending' AND next_attempt_at <= ${now.toISOString()}::timestamptz${onlyTenant}
@@ -185,7 +188,7 @@ export class OutboxDrainer {
           LIMIT ${CLAIM_BATCH}
           FOR UPDATE SKIP LOCKED)
         RETURNING id, tenant_id, organization_id, template, to_email, subject, body_text, body_html, attempts,
-                  resend_count`);
+                  resend_count, message_id`);
 
       return {
         claimed: claimedRows.rows,
@@ -220,12 +223,29 @@ export class OutboxDrainer {
         resendCount: row.resend_count,
         claimedAt: now,
       };
+      if (this.clock().getTime() - now.getTime() >= SEND_LEASE_MIN * 60_000) {
+        this.logger.warn(
+          `outbox row ${row.id} was not sent: its claim is ${SEND_LEASE_MIN} minutes old`,
+        );
+        continue;
+      }
+      const stillClaimed = await this.settle(ref, () =>
+        this.inRowTx(
+          ref,
+          async (tx) =>
+            (await tx.select({ id: outbox.id }).from(outbox).where(claimGuard(ref)).limit(1))
+              .length > 0,
+        ),
+      );
+      if (!stillClaimed) continue;
+
       let outcome: { providerMessageId: string } | { error: string };
       try {
         const info = await this.provider.send({
           to: row.to_email,
           subject: row.subject,
           text: row.body_text,
+          messageId: row.message_id,
           ...(row.body_html === null ? {} : { html: row.body_html }),
         });
         outcome = { providerMessageId: info.providerMessageId };

@@ -164,11 +164,11 @@ describe('OutboxDrainer: cancellation, claim ownership and send lease', () => {
     const sentMessageIds: (string | undefined)[] = [];
     let sends = 0;
     const provider: EmailProvider = {
-      async send(message) {
+      send(message) {
         sentMessageIds.push(message.messageId);
         sends += 1;
-        if (sends === 1) throw new Error('temporary SMTP failure');
-        return { providerMessageId: `<msg-${sends}@provider.test>` };
+        if (sends === 1) return Promise.reject(new Error('temporary SMTP failure'));
+        return Promise.resolve({ providerMessageId: `<msg-${sends}@provider.test>` });
       },
     };
     const drainer = new OutboxDrainer(
@@ -208,10 +208,10 @@ describe('OutboxDrainer: cancellation, claim ownership and send lease', () => {
     let now = T0;
     const sentTo: string[] = [];
     const provider: EmailProvider = {
-      async send(message) {
+      send(message) {
         sentTo.push(message.to);
         if (sentTo.length === 1) now = new Date(T0.getTime() + 9 * MINUTE);
-        return { providerMessageId: `<${message.to}>` };
+        return Promise.resolve({ providerMessageId: `<${message.to}>` });
       },
     };
     const drainer = new OutboxDrainer(db, provider, () => now, metrics());
