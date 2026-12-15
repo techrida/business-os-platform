@@ -387,9 +387,7 @@ describe('unsent description on this device', () => {
     );
     await setDescription('Design review');
 
-    expect(
-      loadDraft(localDraftKey('timesheet.description', 'staff', 'new')),
-    ).toBe('Design review');
+    expect(loadDraft(localDraftKey('timesheet.description', 'staff', 'new'))).toBe('Design review');
   });
 
   it('kept description comes back', async () => {

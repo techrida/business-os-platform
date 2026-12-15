@@ -50,9 +50,7 @@ export function Logger({
   const [billable, setBillable] = useState(edit?.billable ?? true);
   const [description, setDescription] = useState(edit?.description ?? '');
   const draftKey =
-    draftOwner && edit === null
-      ? localDraftKey('timesheet.description', draftOwner, 'new')
-      : null;
+    draftOwner && edit === null ? localDraftKey('timesheet.description', draftOwner, 'new') : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const key = useRef<{ body: string; key: string } | null>(null);

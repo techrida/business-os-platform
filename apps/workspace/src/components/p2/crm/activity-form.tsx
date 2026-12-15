@@ -43,9 +43,7 @@ export function ActivityForm({
     fieldErrors: {},
   });
   const [values, setValues] = useState<Record<string, string>>(EMPTY);
-  const subjectKey = draftOwner
-    ? localDraftKey(DRAFT_FIELD.subject, draftOwner, subjectId)
-    : null;
+  const subjectKey = draftOwner ? localDraftKey(DRAFT_FIELD.subject, draftOwner, subjectId) : null;
   const bodyKey = draftOwner ? localDraftKey(DRAFT_FIELD.body, draftOwner, subjectId) : null;
   const draftKeys = { subject: subjectKey, body: bodyKey } as const;
 

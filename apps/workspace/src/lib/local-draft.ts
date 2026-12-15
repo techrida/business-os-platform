@@ -18,11 +18,7 @@ export const LOCAL_DRAFT_FIELDS = [
 export type LocalDraftField = (typeof LOCAL_DRAFT_FIELDS)[number];
 
 /** The key of one field's draft for one person and one record: `<field>/<owner>/<recordId>`. */
-export function localDraftKey(
-  field: LocalDraftField,
-  owner: string,
-  recordId: string,
-): string {
+export function localDraftKey(field: LocalDraftField, owner: string, recordId: string): string {
   return `${field}/${owner}/${recordId}`;
 }
 
@@ -115,10 +111,7 @@ type StoredDraft = { text: string; savedAt: number };
 function allowed(key: string): boolean {
   const parts = key.split('/');
   const field = parts[0];
-  return (
-    (LOCAL_DRAFT_FIELDS as readonly string[]).includes(field ?? '') &&
-    parts.length === 3
-  );
+  return (LOCAL_DRAFT_FIELDS as readonly string[]).includes(field ?? '') && parts.length === 3;
 }
 
 function storage(): Storage | null {
