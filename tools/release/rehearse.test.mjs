@@ -32,3 +32,11 @@ test('both scripts use only the dev compose files', () => {
     assert.doesNotMatch(script, /compose\.prod\.yaml/, `${name} never uses production compose`);
   }
 });
+
+test('the upgrade rehearsal refuses a stack that can send', () => {
+  const script = readScript('rehearse-upgrade.sh');
+  assert.match(script, /SMTP_URL=smtp:\/\/mailpit:1025/);
+  assert.match(script, /webhook_subscriptions/);
+  assert.match(script, /integration_connections/);
+  assert.match(script, /STEP=sink/);
+});
