@@ -64,6 +64,8 @@ const api = vi.hoisted(() => ({
   getPoProgress: vi.fn(),
 }));
 vi.mock('@/lib/api-purchase-orders', () => api);
+const activity = vi.hoisted(() => ({ getPurchaseOrderActivity: vi.fn() }));
+vi.mock('@/lib/api-record-activity', () => activity);
 const kernel = vi.hoisted(() => ({ getApprovalRequest: vi.fn() }));
 vi.mock('@/lib/api-kernel', async (original) => ({
   ...(await original<typeof import('@/lib/api-kernel')>()),
@@ -202,12 +204,18 @@ const detail = async (id = ID) => html(await OrderPage({ params: Promise.resolve
 beforeEach(() => {
   session.roles = ['procurement'];
   grants.live = undefined;
-  for (const fn of [...Object.values(api), ...Object.values(vendors), kernel.getApprovalRequest]) {
+  for (const fn of [
+    ...Object.values(api),
+    ...Object.values(activity),
+    ...Object.values(vendors),
+    kernel.getApprovalRequest,
+  ]) {
     fn.mockReset();
   }
   kernel.getApprovalRequest.mockRejectedValue(apiError(403, 'forbidden'));
   api.listPoVersions.mockResolvedValue([version(1)]);
   api.getPoProgress.mockResolvedValue(progress);
+  activity.getPurchaseOrderActivity.mockResolvedValue([]);
   vendors.getVendor.mockResolvedValue({ id: VENDOR, legalName: 'Himal Traders Pvt. Ltd.' });
   vendors.listVendors.mockResolvedValue({ items: [], total: 0 });
 });
@@ -372,6 +380,26 @@ describe('the purchase order page', () => {
     api.listPoVersions.mockResolvedValue([version(1)]);
     expect(await detail()).not.toContain('Approval history');
     expect(kernel.getApprovalRequest).not.toHaveBeenCalled();
+  });
+
+  it.each([403, 404])(
+    'hides History when the API refuses the activity read (%s)',
+    async (status) => {
+      api.getPurchaseOrder.mockResolvedValue(order());
+      activity.getPurchaseOrderActivity.mockRejectedValue(apiError(status));
+
+      const out = await detail();
+
+      expect(out).not.toContain('History');
+      expect(out).not.toContain('did not load');
+    },
+  );
+
+  it('keeps the History error for failures other than an access refusal', async () => {
+    api.getPurchaseOrder.mockResolvedValue(order());
+    activity.getPurchaseOrderActivity.mockRejectedValue(apiError(500));
+
+    expect(await detail()).toContain('The history did not load');
   });
 
   it('shows the item code of a linked line', async () => {

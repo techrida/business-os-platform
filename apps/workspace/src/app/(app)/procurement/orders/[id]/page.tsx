@@ -659,7 +659,9 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
           mayRetryPdf={grants.issue}
         />
       )}
-      <RecordActivityPanel title="History" result={activity} what="history" retry={here} />
+      {closedToReader(activity) ? null : (
+        <RecordActivityPanel title="History" result={activity} what="history" retry={here} />
+      )}
       <RecordComments subjectType="purchase_order" subjectId={po.id} />
     </Page>
   );
