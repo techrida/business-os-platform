@@ -65,3 +65,14 @@ test('the upgrade rehearsal reuses the upgrade drill', () => {
   const script = readScript('rehearse-upgrade.sh');
   assert.ok(script.includes('bash infra/backup/upgrade-drill.sh --wave 5'));
 });
+
+test('the rollback result carries checkpoint, baseline restored and recovery seconds', () => {
+  const rollback = readScript('rehearse-rollback.sh');
+  const upgrade = readScript('rehearse-upgrade.sh');
+  assert.match(rollback, /baselineVersionRestored/);
+  assert.match(rollback, /recoverySeconds/);
+  assert.match(rollback, /checkpoint/);
+  assert.match(rollback, /writesLostAfter/);
+  assert.match(upgrade, /writersReopenedAt/);
+  assert.match(upgrade, /checkpoint\.json/);
+});
