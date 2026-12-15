@@ -53,7 +53,7 @@ export default async function JournalsPage({
             method="get"
             style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'end' }}
           >
-            <Field label="From" optional>
+            <Field label="From">
               {(control) => (
                 <DatePicker
                   {...control}
@@ -63,7 +63,7 @@ export default async function JournalsPage({
                 />
               )}
             </Field>
-            <Field label="To" optional>
+            <Field label="To">
               {(control) => (
                 <DatePicker {...control} name="to" defaultValue={parsed.data.to} showBs={false} />
               )}
