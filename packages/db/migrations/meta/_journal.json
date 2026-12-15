@@ -1522,6 +1522,13 @@
       "breakpoints": true
     },
     {
+      "idx": 770,
+      "version": "7",
+      "when": 1783000001770,
+      "tag": "0770_stock_transfers",
+      "breakpoints": true
+    },
+    {
       "idx": 780,
       "version": "7",
       "when": 1783000001780,
