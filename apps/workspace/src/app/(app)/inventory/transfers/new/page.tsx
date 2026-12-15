@@ -36,28 +36,31 @@ export default async function NewTransferPage() {
     return frame(<Alert tone="info" role="status" title={NO_MOVE_ACCESS} />);
   }
 
-  try {
-    const warehouses = await listWarehouses(session, { status: ['active'] });
-    const ordered = [...warehouses].sort(
-      (left, right) => Number(right.isDefault) - Number(left.isDefault),
-    );
-    return frame(
-      <TransferForm
-        warehouses={ordered.map(({ id, code, name, isDefault }) => ({
-          id,
-          code,
-          name,
-          isDefault,
-        }))}
-        today={todayInKathmandu()}
-        idempotencyKey={randomUUID()}
-      />,
-    );
-  } catch (error) {
+  const result = await listWarehouses(session, { status: ['active'] }).then(
+    (warehouses) => ({ ok: true as const, warehouses }),
+    (error: unknown) => ({ ok: false as const, message: transferFailure(error, 'load').message }),
+  );
+  if (!result.ok) {
     return frame(
       <Alert tone="error" role="alert">
-        {transferFailure(error, 'load').message}
+        {result.message}
       </Alert>,
     );
   }
+
+  const ordered = [...result.warehouses].sort(
+    (left, right) => Number(right.isDefault) - Number(left.isDefault),
+  );
+  return frame(
+    <TransferForm
+      warehouses={ordered.map(({ id, code, name, isDefault }) => ({
+        id,
+        code,
+        name,
+        isDefault,
+      }))}
+      today={todayInKathmandu()}
+      idempotencyKey={randomUUID()}
+    />,
+  );
 }

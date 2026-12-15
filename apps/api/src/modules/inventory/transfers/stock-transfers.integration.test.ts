@@ -13,7 +13,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AuditService } from '../../../platform/audit/audit.service';
 import type { Principal } from '../../../platform/authz/principal';
-import type { Db } from '../../../platform/db/db.module';
 import { systemActor, type TxScope, withTx } from '../../../platform/db/tx';
 import { NumberingService } from '../../../platform/settings/numbering.service';
 import {
@@ -141,7 +140,7 @@ beforeAll(async () => {
   testDb = await createTestDatabase();
   appPool = new Pool({ connectionString: testDb.appNoRlsUrl, max: 8 });
   appPool.on('error', () => undefined);
-  db = drizzle({ client: appPool }) as QuotationFixtureDb;
+  db = drizzle({ client: appPool });
   fixture = await seedQuotationFixture(db);
   scopeA = { tenantId: fixture.tenantId, organizationId: fixture.entityId };
   scopeB = { tenantId: fixture.tenantId, organizationId: fixture.otherEntityId };
@@ -154,11 +153,11 @@ beforeAll(async () => {
   cab = await createItem(scopeA, 'CAB', 'stock');
   svc = await createItem(scopeA, 'SVC', 'service');
   service = new StockTransfersService(
-    db as Db,
+    db,
     caller,
     new StockLedgerService(new SerialRegisterService()),
     new NumberingService(),
-    new AuditService(db as Db),
+    new AuditService(db),
   );
 });
 

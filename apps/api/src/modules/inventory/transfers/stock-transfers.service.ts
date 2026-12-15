@@ -34,7 +34,6 @@ import { updateVersioned, withIdempotency } from '../../../platform/db/idempoten
 import {
   READ_ONLY,
   withTx,
-  type Actor,
   type DbTransaction,
   type TxScope,
 } from '../../../platform/db/tx';
@@ -387,7 +386,6 @@ export class StockTransfersService {
 
   cancel(id: string, body: StockTransferVersionBody, key: string): Promise<StockTransferView> {
     return this.command('inventory.transfer.cancel', key, id, body, 200, async (tx, scope) => {
-      const { actor } = this.caller.current();
       const row = await this.lockTransfer(tx, scope, id, body.expectedVersion);
       if (row.status !== 'draft') {
         throw invalidTransition('Only a draft transfer can be changed.');

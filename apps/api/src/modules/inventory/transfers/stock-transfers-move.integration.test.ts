@@ -832,7 +832,10 @@ describe('races and rollback', () => {
     const rejected = race.find(
       (result): result is PromiseRejectedResult => result.status === 'rejected',
     );
-    expect(await failure(Promise.reject(rejected?.reason))).toMatchObject({
+    if (!rejected || !(rejected.reason instanceof Error)) {
+      throw new Error('Expected one stock transfer dispatch to fail with an error');
+    }
+    expect(await failure(Promise.reject(rejected.reason))).toMatchObject({
       status: 409,
       code: 'stock_insufficient',
     });
@@ -848,7 +851,10 @@ describe('races and rollback', () => {
     const sameRejected = sameRace.find(
       (result): result is PromiseRejectedResult => result.status === 'rejected',
     );
-    expect(await failure(Promise.reject(sameRejected?.reason))).toMatchObject({ status: 409 });
+    if (!sameRejected || !(sameRejected.reason instanceof Error)) {
+      throw new Error('Expected one concurrent dispatch to fail with an error');
+    }
+    expect(await failure(Promise.reject(sameRejected.reason))).toMatchObject({ status: 409 });
 
     const rollbackCab = await newItem();
     await postStock(rollbackCab, '1', '100.00', place(w1.id, w1.main));

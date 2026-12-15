@@ -181,10 +181,7 @@ export async function listStockTransfers(
   scope: TxScope,
   query: ListStockTransfersQuery,
 ): Promise<{ rows: StockTransferListItem[]; total: number }> {
-  const where: SQL[] = [
-    eq(stockTransfers.tenantId, scope.tenantId),
-    eq(stockTransfers.organizationId, scope.organizationId),
-  ];
+  const where: SQL[] = [];
   if (query.q) {
     const pattern = `%${escapeLike(query.q)}%`;
     where.push(
@@ -206,7 +203,7 @@ export async function listStockTransfers(
       )!,
     );
   }
-  const condition = and(...where)!;
+  const condition = and(...where);
   const lineCount = sql<number>`(
     select count(*)::int
       from app.stock_transfer_lines as transfer_line
@@ -242,7 +239,7 @@ export async function listStockTransfers(
         eq(toWh.id, stockTransfers.toWarehouseId),
       ),
     )
-    .where(condition);
+    .where(scoped(scope).where(stockTransfers, condition));
   const [rows, [totalRow]] = await Promise.all([
     base
       .orderBy(desc(stockTransfers.createdAt), desc(stockTransfers.id))
@@ -267,7 +264,7 @@ export async function listStockTransfers(
           eq(toWh.id, stockTransfers.toWarehouseId),
         ),
       )
-      .where(condition),
+      .where(scoped(scope).where(stockTransfers, condition)),
   ]);
   return { rows, total: totalRow?.total ?? 0 };
 }
