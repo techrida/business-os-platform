@@ -150,3 +150,49 @@ export const SaveReportLayoutBodySchema = z.strictObject({
   lines: z.array(SaveReportLayoutLineSchema).max(200),
 });
 export type SaveReportLayoutBody = z.infer<typeof SaveReportLayoutBodySchema>;
+
+// Project profitability (P7 unit F27). Cash flow uses StatementQuerySchema and StatementDtoSchema.
+export const CashFlowExportBodySchema = StatementQuerySchema;
+export type CashFlowExportBody = z.infer<typeof CashFlowExportBodySchema>;
+
+export const ProjectProfitabilityQuerySchema = z.strictObject({
+  from: z.iso.date(),
+  to: z.iso.date(),
+  projectId: z.guid().optional(),
+});
+export type ProjectProfitabilityQuery = z.infer<typeof ProjectProfitabilityQuerySchema>;
+export const ProjectProfitabilityExportBodySchema = ProjectProfitabilityQuerySchema;
+export type ProjectProfitabilityExportBody = z.infer<typeof ProjectProfitabilityExportBodySchema>;
+
+export const TimesheetCostMemoSchema = z.object({
+  currency: z.string().length(3),
+  amount: DecimalString,
+});
+export type TimesheetCostMemo = z.infer<typeof TimesheetCostMemoSchema>;
+
+export const ProjectProfitabilityRowDtoSchema = z.strictObject({
+  projectId: z.guid(),
+  projectName: z.string(),
+  revenueNpr: DecimalString,
+  directCostNpr: DecimalString,
+  marginNpr: DecimalString,
+  /** Two decimals; null when revenue is zero. */
+  marginPct: z.string().nullable(),
+  /** Approved timesheet cost in the range per currency; null for a caller without project.cost.read. Memo only. */
+  timesheetCost: z.array(TimesheetCostMemoSchema).nullable(),
+});
+export type ProjectProfitabilityRowDto = z.infer<typeof ProjectProfitabilityRowDtoSchema>;
+
+export const ProjectProfitabilityDtoSchema = z.object({
+  from: z.iso.date(),
+  to: z.iso.date(),
+  booksState: GlBooksStateSchema,
+  unpostedEvents: z.number().int(),
+  reviewed: z.boolean(),
+  timesheetCostVisible: z.boolean(),
+  rows: z.array(ProjectProfitabilityRowDtoSchema),
+  totalRevenueNpr: DecimalString,
+  totalDirectCostNpr: DecimalString,
+  totalMarginNpr: DecimalString,
+});
+export type ProjectProfitabilityDto = z.infer<typeof ProjectProfitabilityDtoSchema>;
