@@ -112,6 +112,12 @@ export const salesOrders = appSchema.table(
     check('sales_orders_supply_type_check', sql`${t.supplyType} IN ('goods','service','mixed')`),
     unique('sales_orders_tenant_id_unique').on(t.tenantId, t.id),
     unique('sales_orders_tenant_org_id_unique').on(t.tenantId, t.organizationId, t.id),
+    unique('sales_orders_tenant_org_id_customer_unique').on(
+      t.tenantId,
+      t.organizationId,
+      t.id,
+      t.customerPartyId,
+    ),
     unique('sales_orders_tenant_org_number_unique').on(t.tenantId, t.organizationId, t.number),
     unique('sales_orders_tenant_org_fy_seq_unique').on(
       t.tenantId,

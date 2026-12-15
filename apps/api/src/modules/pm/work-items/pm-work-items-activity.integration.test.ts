@@ -447,6 +447,39 @@ describe('(d3) Kanban column ordering', () => {
     expect(tie).toBeGreaterThanOrEqual(2);
     expect((await column(o.states.unstarted)).map((i) => i.id)).toEqual([a!.id, mover.id, b!.id]);
   });
+
+  it('reads only the moved card when it ties with a card that has room above it', async () => {
+    const cards = await seedColumn(
+      o.states.started,
+      Array.from({ length: 40 }, (_, i) => (i + 1) * SORT_ORDER_STEP),
+    );
+    const rows = await largestWorkItemRead(async () => {
+      const res = await move(cards[0]!, { sortOrder: cards[20]!.sortOrder });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+    });
+    expect(rows).toBeLessThanOrEqual(1);
+    const after = await column(o.states.started);
+    expect(after.findIndex((card) => card.id === cards[0]!.id)).toBe(
+      after.findIndex((card) => card.id === cards[20]!.id) - 1,
+    );
+  });
+
+  it('reads only the moved card when it goes to the end of a long column', async () => {
+    const cards = await seedColumn(
+      o.states.started,
+      Array.from({ length: 40 }, (_, i) => (i + 1) * SORT_ORDER_STEP),
+    );
+    const [mover] = await seedColumn(o.states.cancelled, [SORT_ORDER_STEP]);
+    const rows = await largestWorkItemRead(async () => {
+      const res = await move(mover!, { stateId: o.states.started, position: 'end' });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+    });
+    expect(rows).toBeLessThanOrEqual(1);
+    expect((await column(o.states.started)).map((card) => card.id)).toEqual([
+      ...cards.map((card) => card.id),
+      mover!.id,
+    ]);
+  });
 });
 
 describe('(d2) Kanban move by a team member (D3)', () => {

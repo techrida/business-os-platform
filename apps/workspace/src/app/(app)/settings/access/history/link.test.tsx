@@ -87,12 +87,12 @@ describe('Access > By area, last changed line', () => {
     expect(page).not.toContain('/settings/access/history');
   });
 
-  it('shows no line and no link when access was never changed', async () => {
+  it('shows the history link before the first access change', async () => {
     access.getAccessCatalogue.mockResolvedValue(catalogue(null));
 
     const page = await render();
 
     expect(page).not.toContain('Last changed');
-    expect(page).not.toContain('View history');
+    expect(page).toMatch(/<a [^>]*href="\/settings\/access\/history"[^>]*>View history<\/a>/);
   });
 });
