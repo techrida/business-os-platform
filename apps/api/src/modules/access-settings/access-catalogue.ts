@@ -1879,8 +1879,7 @@ export const CHANGE_REQUEST_WORKFLOW_SPEC: WorkflowSpec = {
 
 /**
  * D-P5-12: waiving open critical UAT observations. Management approves; the Founder too above NPR 1,000,000 of
- * project contract value (the billing it unblocks when the project has no contract value). The rule labels below
- * still say "billing" because the seeded workflow in migration 0224 carries the same text. An approved waiver
+ * project contract value. Migration 0302 republished the seeded route with these labels. An approved waiver
  * unblocks both closure and billing. Facts: UatWaiverApprovalFacts.
  */
 export const UAT_WAIVER_WORKFLOW_SPEC: WorkflowSpec = {
@@ -1893,11 +1892,7 @@ export const UAT_WAIVER_WORKFLOW_SPEC: WorkflowSpec = {
       reason: 'Base route: Management decides whether open critical findings may be waived',
     },
   ],
-  rules: founderOrSecondManagement(
-    'billing it unblocks',
-    'Billing unblocked',
-    'asked for this waiver',
-  ),
+  rules: founderOrSecondManagement('project value', 'Project value', 'asked for this waiver'),
   distinctApprovers: true,
   sla: { remindAfterHours: 24, escalateAfterHours: 72, escalateTo: { role: 'founder' } },
 };

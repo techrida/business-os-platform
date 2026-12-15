@@ -75,6 +75,14 @@ describe('project business categories', () => {
   });
 });
 
+describe('project list search', () => {
+  it('ignores a search shorter than two letters and trims useful searches', () => {
+    expect(projects.ListProjectsQuerySchema.parse({ q: 'a' }).q).toBeUndefined();
+    expect(projects.ListProjectsQuerySchema.parse({ q: ' ab ' }).q).toBe('ab');
+    expect(() => projects.ListProjectsQuerySchema.parse({ q: 'x'.repeat(101) })).toThrow();
+  });
+});
+
 describe('barrel (carry-forward 9)', () => {
   it.each([
     ['common', common],
