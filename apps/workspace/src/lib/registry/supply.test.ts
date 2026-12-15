@@ -123,6 +123,7 @@ describe('Supply registry (S00)', () => {
         '/inventory/transfers',
         30,
         'inventory.stock.read',
+        true,
       ),
       tab(
         'supply.stock-tasks.returns',
@@ -196,6 +197,14 @@ describe('Supply registry (S00)', () => {
         icon: 'briefcase',
         permission: 'inventory.delivery.prepare',
         order: 320,
+      },
+      {
+        key: 'supply.new-transfer',
+        label: 'Move stock',
+        href: '/inventory/transfers/new',
+        icon: 'briefcase',
+        permission: 'inventory.stock.move',
+        order: 340,
       },
       {
         key: 'supply.receive-goods',
