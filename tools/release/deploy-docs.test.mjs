@@ -545,7 +545,10 @@ test('migrations and the three database checks run before the writers start', ()
   const dumpAt = up.indexOf('pg_dump');
   const migrateAt = up.indexOf('run --rm --no-deps migrate');
   const checksAt = up.indexOf('check-tenancy check-audit check-rls');
-  const reopenAt = up.indexOf('$DC --profile core --profile app --profile files up -d --wait');
+  const reopenAt = up.indexOf(
+    '$DC --profile core --profile app --profile files up -d --wait',
+    migrateAt,
+  );
 
   assert.ok(migrateAt >= 0, 'the migrations run separately with writers stopped');
   assert.ok(checksAt >= 0, 'all three database checks run before the writers start');
