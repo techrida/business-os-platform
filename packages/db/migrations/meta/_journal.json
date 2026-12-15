@@ -1396,6 +1396,20 @@
       "breakpoints": true
     },
     {
+      "idx": 600,
+      "version": "7",
+      "when": 1783000001600,
+      "tag": "0600_manual_journals",
+      "breakpoints": true
+    },
+    {
+      "idx": 601,
+      "version": "7",
+      "when": 1783000001601,
+      "tag": "0601_gl_manual_journal_workflow",
+      "breakpoints": true
+    },
+    {
       "idx": 630,
       "version": "7",
       "when": 1783000001630,
@@ -1529,6 +1543,13 @@
       "breakpoints": true
     },
     {
+      "idx": 765,
+      "version": "7",
+      "when": 1783000001765,
+      "tag": "0765_stock_issues",
+      "breakpoints": true
+    },
+    {
       "idx": 780,
       "version": "7",
       "when": 1783000001780,
@@ -1655,6 +1676,13 @@
       "breakpoints": true
     },
     {
+      "idx": 895,
+      "version": "7",
+      "when": 1783000001895,
+      "tag": "0895_project_business_category",
+      "breakpoints": true
+    },
+    {
       "idx": 900,
       "version": "7",
       "when": 1783000001900,
@@ -1736,6 +1764,13 @@
       "version": "7",
       "when": 1783000001945,
       "tag": "0945_quotation_lines_catalog_item_fk",
+      "breakpoints": true
+    },
+    {
+      "idx": 950,
+      "version": "7",
+      "when": 1783000001950,
+      "tag": "0950_invoice_lines_sales_order_line",
       "breakpoints": true
     },
     {
