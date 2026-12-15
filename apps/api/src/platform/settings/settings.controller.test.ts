@@ -276,12 +276,9 @@ describe('SettingsController', () => {
         value: { ...withSignature, displayName: 'New Name', signatureDocumentId: DOC_ATTACKER },
         expectedVersion: 3,
       });
-      expect(fakeSettings.set).toHaveBeenCalledWith(
-        { fake: 'tx' },
-        'entity.profile',
-        expected,
-        { expectedVersion: 3 },
-      );
+      expect(fakeSettings.set).toHaveBeenCalledWith({ fake: 'tx' }, 'entity.profile', expected, {
+        expectedVersion: 3,
+      });
 
       await controller.putSetting('entity.profile', {
         value: { ...withSignature, displayName: 'New Name', signatureDocumentId: null },

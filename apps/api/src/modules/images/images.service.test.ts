@@ -452,7 +452,9 @@ describe('set: the signature', () => {
       legacyLogoDataUrl: 'data:image/png;base64,AAAA',
     };
 
-    await expect(service.set(staff, 'entity_signature', ORG, { documentId: next })).resolves.toEqual({
+    await expect(
+      service.set(staff, 'entity_signature', ORG, { documentId: next }),
+    ).resolves.toEqual({
       documentId: next,
     });
 
