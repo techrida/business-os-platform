@@ -1033,4 +1033,64 @@ describe('access save moves the authz version in its own transaction (access#6, 
 
     expect(transactionIds.accessRevision).toBe(transactionIds.authzVersion);
   });
+
+  it('the next request sees the new grant without waiting', async () => {
+    const env = await createSeededEnv();
+    await seedLead(env.scope, env.salesStaffAId, 'LD-2026-0101', 'Alpha Lead');
+    await seedLead(env.scope, env.salesStaffBId, 'LD-2026-0102', 'Beta Lead');
+
+    const queryVisibleLeads = async (): Promise<string[]> => {
+      const grants = await env.roleCache.grantsFor(env.scope.tenantId, env.scope.organizationId, [
+        'sales',
+      ]);
+      const p: Principal = {
+        userId: env.salesStaffAId,
+        zitadelUserId: `z-${env.salesStaffAId}`,
+        tenantId: env.scope.tenantId,
+        organizationId: env.scope.organizationId,
+        orgKind: 'staff',
+        partyId: null,
+        idpOrgId: env.idpOrgId,
+        roles: ['sales'],
+        departmentId: env.salesDeptId,
+        status: 'active',
+        grants,
+      };
+      const rows = await db
+        .select({ id: leads.id })
+        .from(leads)
+        .where(scopeWhereFor(p, leads, 'crm.lead.read'));
+      return rows.map((r) => r.id);
+    };
+
+    expect(await queryVisibleLeads()).toHaveLength(1);
+
+    const readAuthzVersion = async (): Promise<number> =>
+      withTx(
+        db,
+        env.scope,
+        systemActor('test-read'),
+        async (tx) => {
+          const result = await tx.execute(sql`
+            SELECT version
+              FROM app.authz_versions
+             WHERE tenant_id = ${env.scope.tenantId}
+          `);
+          return Number(result.rows[0]?.version ?? 0);
+        },
+        READ_ONLY,
+      );
+
+    const versionBefore = await readAuthzVersion();
+    const initial = await env.service.getCatalogue(env.scope);
+    await env.service.save(env.scope, userActor(env.founderId), {
+      expectedRevision: initial.revision,
+      changes: [{ kind: 'grant', role: 'sales', permission: 'crm.lead.read', scope: 'all' }],
+      acknowledged: ['W5'],
+    });
+    const versionAfter = await readAuthzVersion();
+
+    expect(versionAfter).toBe(versionBefore + 1);
+    expect(await queryVisibleLeads()).toHaveLength(2);
+  });
 });
