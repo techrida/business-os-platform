@@ -25,6 +25,10 @@ describe('ALERT_RULES', () => {
   it('lists restore_drill.failed once', () => {
     expect(ALERT_RULES.filter((r) => r === 'restore_drill.failed')).toHaveLength(1);
   });
+
+  it('holds the errors.rate rule once', () => {
+    expect(ALERT_RULES.filter((r) => r === 'errors.rate')).toHaveLength(1);
+  });
 });
 
 describe('Alert settings contract (X-G05)', () => {
