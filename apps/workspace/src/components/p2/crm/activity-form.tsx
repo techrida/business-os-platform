@@ -26,11 +26,13 @@ export function ActivityForm({
   action,
   subjectKind,
   subjectId,
+  draftOwner: _draftOwner,
 }: {
   action: FormAction;
   /** `leadId` or `opportunityId`. */
   subjectKind: string;
   subjectId: string;
+  draftOwner?: string | undefined;
 }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(action, {
     values: EMPTY,

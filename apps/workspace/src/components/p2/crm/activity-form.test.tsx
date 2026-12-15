@@ -41,6 +41,20 @@ async function settle() {
   await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 }
 
+async function setActivityBody(value: string) {
+  const textarea = mounted.container.querySelector<HTMLTextAreaElement>('textarea[name="body"]');
+  if (!textarea) throw new Error('Details textarea was not rendered');
+
+  await act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+      textarea,
+      value,
+    );
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    return Promise.resolve();
+  });
+}
+
 function sentBody(): Record<string, unknown> {
   const call = api.createActivity.mock.calls[0];
   if (!call) throw new Error('createActivity was not called');
@@ -114,4 +128,88 @@ it('keeps the chosen type and the text when the form is refused', async () => {
   expect(api.createActivity).not.toHaveBeenCalled();
   expect(checked()?.textContent).toBe('Email');
   expect(mounted.container.textContent).toContain('Say what it was about');
+});
+
+describe('unsent text on this device', () => {
+  beforeEach(() => window.localStorage.clear());
+
+  it('typed subject and details are kept for the person and the lead', async () => {
+    mounted = await mountForm(
+      <ActivityForm
+        action={logActivityAction}
+        subjectKind="leadId"
+        subjectId={LEAD}
+        draftOwner="user-1"
+      />,
+    );
+    await fill(subjectInput(), 'Call back');
+    await setActivityBody('Asked for the price list');
+
+    expect(loadDraft(localDraftKey('lead-note.subject', 'user-1', LEAD))).toBe('Call back');
+    expect(loadDraft(localDraftKey('lead-note.body', 'user-1', LEAD))).toBe(
+      'Asked for the price list',
+    );
+  });
+
+  it('kept text comes back when the form opens again', async () => {
+    saveDraft(localDraftKey('lead-note.subject', 'user-1', LEAD), 'Kept');
+
+    mounted = await mountForm(
+      <ActivityForm
+        action={logActivityAction}
+        subjectKind="leadId"
+        subjectId={LEAD}
+        draftOwner="user-1"
+      />,
+    );
+    await settle();
+
+    expect((subjectInput() as HTMLInputElement).value).toBe('Kept');
+  });
+
+  it('a logged activity removes the kept text; a refusal keeps it', async () => {
+    mounted = await mountForm(
+      <ActivityForm
+        action={logActivityAction}
+        subjectKind="leadId"
+        subjectId={LEAD}
+        draftOwner="user-1"
+      />,
+    );
+    await fill(subjectInput(), 'Call back');
+    await setActivityBody('Asked for the price list');
+    await submit(mounted.container);
+    await settle();
+
+    expect(loadDraft(localDraftKey('lead-note.subject', 'user-1', LEAD))).toBeNull();
+    expect(loadDraft(localDraftKey('lead-note.body', 'user-1', LEAD))).toBeNull();
+    await mounted.unmount();
+    vi.clearAllMocks();
+
+    mounted = await mountForm(
+      <ActivityForm
+        action={logActivityAction}
+        subjectKind="leadId"
+        subjectId={LEAD}
+        draftOwner="user-1"
+      />,
+    );
+    await setActivityBody('Asked for the price list');
+    await submit(mounted.container);
+    await settle();
+
+    expect(api.createActivity).not.toHaveBeenCalled();
+    expect(loadDraft(localDraftKey('lead-note.body', 'user-1', LEAD))).toBe(
+      'Asked for the price list',
+    );
+  });
+
+  it('without a person nothing is kept', async () => {
+    mounted = await mountForm(
+      <ActivityForm action={logActivityAction} subjectKind="leadId" subjectId={LEAD} />,
+    );
+    await fill(subjectInput(), 'x');
+
+    expect(window.localStorage.length).toBe(0);
+  });
 });
