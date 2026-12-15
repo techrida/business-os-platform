@@ -146,20 +146,155 @@ export class BankStatementsService {
     private readonly documents: DocumentsService,
   ) {}
 
-  list(_query: BankStatementListQuery): Promise<{ rows: BankStatementDto[]; total: number }> {
-    throw new Error('not implemented');
+  list(query: BankStatementListQuery): Promise<{ rows: BankStatementDto[]; total: number }> {
+    const { scope, actor } = this.caller.current();
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const join = and(
+          eq(companyBankAccounts.tenantId, bankStatements.tenantId),
+          eq(companyBankAccounts.organizationId, bankStatements.organizationId),
+          eq(companyBankAccounts.id, bankStatements.bankAccountId),
+        );
+        const conditions = [scoped(scope).where(bankStatements)];
+        if (query.bankAccountId !== undefined)
+          conditions.push(eq(bankStatements.bankAccountId, query.bankAccountId));
+        if (query.status !== undefined) conditions.push(eq(bankStatements.status, query.status));
+        const where = and(...conditions);
+        const rows = await tx
+          .select({ statement: bankStatements })
+          .from(bankStatements)
+          .leftJoin(companyBankAccounts, join)
+          .where(where)
+          .orderBy(desc(bankStatements.createdAt), desc(bankStatements.id))
+          .limit(query.limit)
+          .offset(query.offset);
+        const [counted] = await tx
+          .select({ total: sql<number>`count(*)::int` })
+          .from(bankStatements)
+          .leftJoin(companyBankAccounts, join)
+          .where(where);
+        return { rows: rows.map((row) => statementDto(row.statement)), total: counted?.total ?? 0 };
+      },
+      READ_ONLY,
+    );
   }
 
-  get(_id: string): Promise<BankStatementDetailDto> {
-    throw new Error('not implemented');
+  get(id: string): Promise<BankStatementDetailDto> {
+    const { scope, actor } = this.caller.current();
+    return withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const row = await this.statementRow(tx, scope, id);
+        if (row === undefined) {
+          throw new NotFoundException({ code: 'not_found', message: 'Statement not found' });
+        }
+        return this.detail(tx, scope, row);
+      },
+      READ_ONLY,
+    );
   }
 
-  preview(
-    _bankAccountId: string,
-    _filename: string,
-    _csv: string,
+  async preview(
+    bankAccountId: string,
+    filename: string,
+    csv: string,
   ): Promise<BankStatementDetailDto> {
-    throw new Error('not implemented');
+    const { scope, actor } = this.caller.current();
+    const profileRow = await withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) => {
+        const account = await this.account(tx, scope, bankAccountId);
+        if (account.status !== 'active') {
+          throw new NotFoundException({ code: 'not_found', message: 'Bank account not found' });
+        }
+        const profile = await this.profileRow(tx, scope, bankAccountId);
+        if (profile === undefined) {
+          throw new BankStatementError(
+            'STATEMENT_PROFILE_MISSING',
+            'Set up the statement columns of this bank account first',
+          );
+        }
+        return profile;
+      },
+      READ_ONLY,
+    );
+
+    let parsed;
+    try {
+      parsed = parseStatement(csv, profileOf(profileRow));
+    } catch (error) {
+      if (error instanceof StatementFileError) {
+        throw new BankStatementError('STATEMENT_FILE_INVALID', error.message);
+      }
+      throw error;
+    }
+
+    const known = await withTx(
+      this.db,
+      scope,
+      actor,
+      async (tx) =>
+        await this.knownHashes(
+          tx,
+          scope,
+          bankAccountId,
+          parsed.rows.filter((row) => row.status === 'new').map((row) => row.dedupeHash),
+        ),
+      READ_ONLY,
+    );
+    const rows: BankStatementPreviewRow[] = parsed.rows.map((row) =>
+      row.status === 'new' && known.has(row.dedupeHash) ? { ...row, status: 'duplicate' } : row,
+    );
+    const duplicateCount = rows.filter((row) => row.status === 'duplicate').length;
+    const errorCount = rows.filter((row) => row.status === 'error').length;
+
+    const { documentId } = await this.documents.createAndReceiveUpload(
+      { ownerType: BANK_STATEMENT_OWNER_TYPE, ownerId: bankAccountId },
+      { filename, declaredMime: 'text/csv', bytes: Buffer.from(csv, 'utf8') },
+      { scope, actor },
+    );
+
+    return withTx(this.db, scope, actor, async (tx) => {
+      const [inserted] = await tx
+        .insert(bankStatements)
+        .values({
+          ...scope,
+          bankAccountId,
+          fromDate: parsed.fromDate,
+          toDate: parsed.toDate,
+          openingBalance: parsed.openingBalance,
+          closingBalance: parsed.closingBalance,
+          documentId,
+          fileName: filename,
+          status: 'previewed',
+          rowCount: rows.length,
+          duplicateCount,
+          rows,
+          createdBy: actor.id,
+        })
+        .returning();
+      if (inserted === undefined) throw new Error('statement insert returned no row');
+      await this.audit.record(tx, {
+        action: 'bank.statement.previewed',
+        entityType: BANK_STATEMENT_AUDIT_ENTITY,
+        entityId: inserted.id,
+        after: {
+          status: 'previewed',
+          bankAccountId,
+          rowCount: rows.length,
+          duplicateCount,
+          errorCount,
+        },
+      });
+      return this.detail(tx, scope, inserted);
+    });
   }
 
   getProfile(bankAccountId: string): Promise<BankImportProfileDto> {
@@ -257,6 +392,73 @@ export class BankStatementsService {
 
   discard(_id: string, _body: VersionBody, _key: string): Promise<BankStatementDetailDto> {
     throw new Error('not implemented');
+  }
+
+  private async statementRow(
+    tx: DbTransaction,
+    scope: TxScope,
+    id: string,
+  ): Promise<StatementRow | undefined> {
+    const [row] = await tx
+      .select()
+      .from(bankStatements)
+      .where(scoped(scope).where(bankStatements, eq(bankStatements.id, id)))
+      .limit(1);
+    return row;
+  }
+
+  private async detail(
+    tx: DbTransaction,
+    scope: TxScope,
+    row: StatementRow,
+  ): Promise<BankStatementDetailDto> {
+    const previewRows = row.status === 'previewed' ? (row.rows as BankStatementPreviewRow[]) : [];
+    if (row.status !== 'imported') {
+      return {
+        ...statementDto(row),
+        rows: previewRows,
+        lines: [],
+        errorCount: previewRows.filter((previewRow) => previewRow.status === 'error').length,
+      };
+    }
+    const lineRows = await tx
+      .select()
+      .from(bankStatementLines)
+      .where(scoped(scope).where(bankStatementLines, eq(bankStatementLines.statementId, row.id)))
+      .orderBy(asc(bankStatementLines.lineNo), asc(bankStatementLines.id));
+    return {
+      ...statementDto(row),
+      rows: [],
+      lines: lineRows.map(lineDto),
+      errorCount: 0,
+    };
+  }
+
+  private async knownHashes(
+    tx: DbTransaction,
+    scope: TxScope,
+    bankAccountId: string,
+    hashes: readonly string[],
+  ): Promise<Set<string>> {
+    const known = new Set<string>();
+    const unique = [...new Set(hashes)];
+    for (let i = 0; i < unique.length; i += 1000) {
+      const chunk = unique.slice(i, i + 1000);
+      const rows = await tx
+        .select({ dedupeHash: bankStatementLines.dedupeHash })
+        .from(bankStatementLines)
+        .where(
+          scoped(scope).where(
+            bankStatementLines,
+            and(
+              eq(bankStatementLines.bankAccountId, bankAccountId),
+              inArray(bankStatementLines.dedupeHash, chunk),
+            ),
+          ),
+        );
+      for (const row of rows) known.add(row.dedupeHash);
+    }
+    return known;
   }
 
   private async account(tx: DbTransaction, scope: TxScope, id: string) {
