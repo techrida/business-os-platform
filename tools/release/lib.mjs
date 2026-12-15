@@ -598,6 +598,7 @@ export function releaseNotesVars({
   migrations,
   envDiff,
   manualSteps,
+  destructive = [],
 }) {
   const first = !prevTag;
   const bullets = (xs) => xs.map((x) => `- \`${x}\``).join('\n');
@@ -627,6 +628,10 @@ export function releaseNotesVars({
     prev_tag: first ? 'none (first release)' : prevTag,
     images: images.map((i) => `- \`${i}\``).join('\n'),
     migrations: migrationText,
+    // From the fragments' first lines (X-P07); 'none' when no fragment says yes.
+    destructive_migrations: destructive.length
+      ? `yes, in ${destructive.join(', ')}. Read their manual steps below and take the backup they ask for before you upgrade.`
+      : 'none',
     env_changes: envText,
     // tools/release/manual-steps/<tag>.md when the release lead wrote one.
     manual_steps:
@@ -643,7 +648,10 @@ export function releaseNotesVars({
  * @returns {string[]}
  */
 export function destructiveUnits(fragmentText) {
-  throw new Error('not implemented');
+  const matches = fragmentText.matchAll(/^### ([A-Z0-9-]+)\n\ndestructive migration: (yes|no)$/gm);
+  return Array.from(matches, ([, unit, destructive]) =>
+    destructive === 'yes' ? unit : null,
+  ).filter((unit) => unit !== null);
 }
 
 export function sha256sumsText(entries) {
