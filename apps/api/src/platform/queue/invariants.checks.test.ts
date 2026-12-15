@@ -26,7 +26,10 @@ describe('invariant alert sentences', () => {
   });
 
   it('uses an error name without exposing the error message', () => {
-    const message = checkErrorMessage('audit.chain' satisfies InvariantCheck, new TypeError('secret row text'));
+    const message = checkErrorMessage(
+      'audit.chain' satisfies InvariantCheck,
+      new TypeError('secret row text'),
+    );
 
     expect(message).toBe('Nightly check audit.chain could not run: TypeError.');
     expect(message).not.toContain('secret');

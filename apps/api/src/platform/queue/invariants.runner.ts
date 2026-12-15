@@ -67,161 +67,159 @@ export class InvariantsRunner {
     let errors = 0;
     let anchorsSent = 0;
 
-    const result = await this.tenants.forEachTenant(
-      INVARIANTS_JOB_PREFIX,
-      async (scope, actor) => {
-        const found: InvariantFinding[] = [];
-        const failed: { check: InvariantCheck; error: unknown }[] = [];
-        let databaseChecks:
-          | {
-              gaps: InvariantFinding | null;
-              caps: InvariantFinding | null;
-              kept: { id: string; storageKey: string }[];
-            }
-          | undefined;
+    const result = await this.tenants.forEachTenant(INVARIANTS_JOB_PREFIX, async (scope, actor) => {
+      const found: InvariantFinding[] = [];
+      const failed: { check: InvariantCheck; error: unknown }[] = [];
+      let databaseChecks:
+        | {
+            gaps: InvariantFinding | null;
+            caps: InvariantFinding | null;
+            kept: { id: string; storageKey: string }[];
+          }
+        | undefined;
 
-        try {
-          databaseChecks = await this.tenants.runInTenant(
-            scope,
-            actor,
-            async (tx) => ({
-              gaps: await readNumberingGaps(tx, scope.tenantId),
-              caps: await readAllocationCapBreaks(tx, scope.tenantId),
-              kept: await readKeptCleanVersions(tx, scope.tenantId),
-            }),
-            READ_ONLY,
-          );
-          if (databaseChecks.gaps) found.push(databaseChecks.gaps);
-          if (databaseChecks.caps) found.push(databaseChecks.caps);
-        } catch (error) {
-          for (const check of [
-            'numbering.gap',
-            'allocation.cap',
-            'files.missing',
-            'files.stray',
-          ] as const) {
-            failed.push({ check, error });
-            this.warnCheck(check, scope.tenantId, error);
+      try {
+        databaseChecks = await this.tenants.runInTenant(
+          scope,
+          actor,
+          async (tx) => ({
+            gaps: await readNumberingGaps(tx, scope.tenantId),
+            caps: await readAllocationCapBreaks(tx, scope.tenantId),
+            kept: await readKeptCleanVersions(tx, scope.tenantId),
+          }),
+          READ_ONLY,
+        );
+        if (databaseChecks.gaps) found.push(databaseChecks.gaps);
+        if (databaseChecks.caps) found.push(databaseChecks.caps);
+      } catch (error) {
+        for (const check of [
+          'numbering.gap',
+          'allocation.cap',
+          'files.missing',
+          'files.stray',
+        ] as const) {
+          failed.push({ check, error });
+          this.warnCheck(check, scope.tenantId, error);
+        }
+      }
+
+      try {
+        for (const checkedMonth of [previousMonth, month]) {
+          const verification = await this.audit.verifyChain(scope.tenantId, checkedMonth);
+          if (!verification.ok) {
+            found.push({
+              check: 'audit.chain',
+              count: 1,
+              detail: `${checkedMonth}: ${verification.reason ?? 'unknown'} at entry ${verification.firstBadSeq ?? 0}`,
+            });
           }
         }
+      } catch (error) {
+        failed.push({ check: 'audit.chain', error });
+        this.warnCheck('audit.chain', scope.tenantId, error);
+      }
 
+      if (databaseChecks) {
         try {
-          for (const checkedMonth of [previousMonth, month]) {
-            const verification = await this.audit.verifyChain(scope.tenantId, checkedMonth);
-            if (!verification.ok) {
+          const missing: { id: string; storageKey: string }[] = [];
+          for (const row of databaseChecks.kept) {
+            if (!(await this.storage.hasClean(row.storageKey))) missing.push(row);
+          }
+          if (missing.length > 0) {
+            const confirmed = await this.tenants.runInTenant(
+              scope,
+              actor,
+              (tx) =>
+                stillKeptClean(
+                  tx,
+                  scope.tenantId,
+                  missing.map((row) => row.id),
+                ),
+              READ_ONLY,
+            );
+            if (confirmed.length > 0) {
               found.push({
-                check: 'audit.chain',
-                count: 1,
-                detail: `${checkedMonth}: ${verification.reason ?? 'unknown'} at entry ${verification.firstBadSeq ?? 0}`,
+                check: 'files.missing',
+                count: confirmed.length,
+                detail: confirmed[0] ?? '',
               });
             }
           }
         } catch (error) {
-          failed.push({ check: 'audit.chain', error });
-          this.warnCheck('audit.chain', scope.tenantId, error);
-        }
-
-        if (databaseChecks) {
-          try {
-            const missing: { id: string; storageKey: string }[] = [];
-            for (const row of databaseChecks.kept) {
-              if (!(await this.storage.hasClean(row.storageKey))) missing.push(row);
-            }
-            if (missing.length > 0) {
-              const confirmed = await this.tenants.runInTenant(
-                scope,
-                actor,
-                (tx) =>
-                  stillKeptClean(
-                    tx,
-                    scope.tenantId,
-                    missing.map((row) => row.id),
-                  ),
-                READ_ONLY,
-              );
-              if (confirmed.length > 0) {
-                found.push({
-                  check: 'files.missing',
-                  count: confirmed.length,
-                  detail: confirmed[0] ?? '',
-                });
-              }
-            }
-          } catch (error) {
-            failed.push({ check: 'files.missing', error });
-            this.warnCheck('files.missing', scope.tenantId, error);
-          }
-
-          try {
-            const names = await this.storage.listCleanNames(scope.tenantId);
-            const known = await this.tenants.runInTenant(
-              scope,
-              actor,
-              (tx) => knownVersionIds(tx, scope.tenantId, names),
-              READ_ONLY,
-            );
-            const stray = names.filter((name) => !known.has(name)).sort();
-            if (stray.length > 0) {
-              found.push({ check: 'files.stray', count: stray.length, detail: stray[0] ?? '' });
-            }
-          } catch (error) {
-            failed.push({ check: 'files.stray', error });
-            this.warnCheck('files.stray', scope.tenantId, error);
-          }
-        }
-
-        for (const finding of found) {
-          await this.alerts.raise(scope, {
-            rule: 'invariants.failed',
-            message: invariantMessage(finding),
-            dedupeKey: `invariants.failed:${finding.check}:${day}`,
-            correlationId: actor.correlationId,
-          });
-          findings += 1;
-        }
-        for (const failure of failed) {
-          await this.alerts.raise(scope, {
-            rule: 'invariants.failed',
-            message: checkErrorMessage(failure.check, failure.error),
-            dedupeKey: `invariants.failed:${failure.check}:error:${day}`,
-            correlationId: actor.correlationId,
-          });
-          errors += 1;
+          failed.push({ check: 'files.missing', error });
+          this.warnCheck('files.missing', scope.tenantId, error);
         }
 
         try {
-          const tip = await this.chainTip(scope, now);
-          if (tip === null) {
-            this.logger.log(
-              `invariants: no audit entry this month for tenant ${scope.tenantId}; no anchor sent`,
-            );
-            return;
-          }
-          const { sent } = await this.alerts.raise(scope, {
-            rule: 'audit.anchor',
-            message: `Audit anchor ${day}: chain ${tip.month}, entry ${tip.seq}, hash ${tip.hash}.`,
-            dedupeKey: `audit.anchor:${day}`,
-            correlationId: actor.correlationId,
-          });
-          if (sent) anchorsSent += 1;
-          else {
-            this.logger.warn(
-              `invariants: audit anchor for tenant ${scope.tenantId} was not sent (no webhook, muted, or already sent today)`,
-            );
+          const names = await this.storage.listCleanNames(scope.tenantId);
+          const known = await this.tenants.runInTenant(
+            scope,
+            actor,
+            (tx) => knownVersionIds(tx, scope.tenantId, names),
+            READ_ONLY,
+          );
+          const stray = names.filter((name) => !known.has(name)).sort();
+          if (stray.length > 0) {
+            found.push({ check: 'files.stray', count: stray.length, detail: stray[0] ?? '' });
           }
         } catch (error) {
+          failed.push({ check: 'files.stray', error });
+          this.warnCheck('files.stray', scope.tenantId, error);
+        }
+      }
+
+      for (const finding of found) {
+        await this.alerts.raise(scope, {
+          rule: 'invariants.failed',
+          message: invariantMessage(finding),
+          dedupeKey: `invariants.failed:${finding.check}:${day}`,
+          correlationId: actor.correlationId,
+        });
+        findings += 1;
+      }
+      for (const failure of failed) {
+        await this.alerts.raise(scope, {
+          rule: 'invariants.failed',
+          message: checkErrorMessage(failure.check, failure.error),
+          dedupeKey: `invariants.failed:${failure.check}:error:${day}`,
+          correlationId: actor.correlationId,
+        });
+        errors += 1;
+      }
+
+      try {
+        const tip = await this.chainTip(scope, now);
+        if (tip === null) {
+          this.logger.log(
+            `invariants: no audit entry this month for tenant ${scope.tenantId}; no anchor sent`,
+          );
+          return;
+        }
+        const { sent } = await this.alerts.raise(scope, {
+          rule: 'audit.anchor',
+          message: `Audit anchor ${day}: chain ${tip.month}, entry ${tip.seq}, hash ${tip.hash}.`,
+          dedupeKey: `audit.anchor:${day}`,
+          correlationId: actor.correlationId,
+        });
+        if (sent) anchorsSent += 1;
+        else {
           this.logger.warn(
-            `invariants: audit anchor could not be built for tenant ${scope.tenantId}: ${errorName(error)}`,
+            `invariants: audit anchor for tenant ${scope.tenantId} was not sent (no webhook, muted, or already sent today)`,
           );
         }
-      },
-    );
+      } catch (error) {
+        this.logger.warn(
+          `invariants: audit anchor could not be built for tenant ${scope.tenantId}: ${errorName(error)}`,
+        );
+      }
+    });
 
     const failedTenants = result.failed.length;
     this.logger.log(
       `invariants nightly: tenants=${result.tenants} findings=${findings} errors=${errors} anchors_sent=${anchorsSent} failed_tenants=${failedTenants}`,
     );
-    if (failedTenants > 0) throw new Error(`invariants nightly failed for ${failedTenants} tenants`);
+    if (failedTenants > 0)
+      throw new Error(`invariants nightly failed for ${failedTenants} tenants`);
     return { tenants: result.tenants, findings, errors, anchorsSent, failedTenants: 0 };
   }
 
@@ -245,7 +243,9 @@ export class InvariantsRunner {
   }
 
   private warnCheck(check: InvariantCheck, tenantId: string, error: unknown): void {
-    this.logger.warn(`invariants: ${check} could not run for tenant ${tenantId}: ${errorName(error)}`);
+    this.logger.warn(
+      `invariants: ${check} could not run for tenant ${tenantId}: ${errorName(error)}`,
+    );
   }
 }
 

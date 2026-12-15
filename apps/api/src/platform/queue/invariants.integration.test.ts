@@ -37,7 +37,7 @@ let runner: InvariantsRunner;
 let numberingTenant: TxScope | undefined;
 
 const alerts = {
-  raise: vi.fn(async (_scope: TxScope, _alert: AlertInput) => ({ sent: true })),
+  raise: vi.fn((_scope: TxScope, _alert: AlertInput) => Promise.resolve({ sent: true })),
 };
 const ledger = new LedgerService();
 
@@ -70,11 +70,7 @@ async function newTenantWithoutAudit(): Promise<TxScope> {
   return { tenantId, organizationId };
 }
 
-function receivable(
-  partyId: string,
-  direction: 'debit' | 'credit',
-  amount: string,
-): OpenItemInput {
+function receivable(partyId: string, direction: 'debit' | 'credit', amount: string): OpenItemInput {
   return {
     side: 'receivable',
     direction,
@@ -297,7 +293,9 @@ describe('InvariantsRunner', () => {
     await runner.run(new Date());
 
     const missing = callsFor(scope.tenantId).find(
-      (call) => call.dedupeKey === `invariants.failed:files.missing:${new Date().toISOString().slice(0, 10)}`,
+      (call) =>
+        call.dedupeKey ===
+        `invariants.failed:files.missing:${new Date().toISOString().slice(0, 10)}`,
     );
     expect(missing?.message).toContain('1 clean files are missing');
     expect(missing?.message).toContain(keptVersionId);
@@ -314,7 +312,8 @@ describe('InvariantsRunner', () => {
     await runner.run(new Date());
 
     const stray = callsFor(scope.tenantId).find(
-      (call) => call.dedupeKey === `invariants.failed:files.stray:${new Date().toISOString().slice(0, 10)}`,
+      (call) =>
+        call.dedupeKey === `invariants.failed:files.stray:${new Date().toISOString().slice(0, 10)}`,
     );
     expect(stray?.message).toContain('1 stored files belong to no document version');
     expect(stray?.message).toContain(versionId);
@@ -355,7 +354,9 @@ describe('InvariantsRunner', () => {
       .slice(first.length)
       .map((call) => call.dedupeKey);
 
-    expect(first).toContain(`invariants.failed:numbering.gap:${new Date().toISOString().slice(0, 10)}`);
+    expect(first).toContain(
+      `invariants.failed:numbering.gap:${new Date().toISOString().slice(0, 10)}`,
+    );
     expect(second).toEqual(first);
   });
 });
