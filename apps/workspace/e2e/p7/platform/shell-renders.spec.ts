@@ -3,6 +3,12 @@ import { expect, test } from '@playwright/test';
 import { captureBoth, fits } from '../../helpers/p5-project';
 import { signInAs, type Signed } from '../../helpers/memo-flow';
 
+declare global {
+  interface Window {
+    __mutations: number;
+  }
+}
+
 test('shell renders: typing in the menu and collapsing leave the page untouched', async ({
   browser,
   baseURL,
@@ -21,11 +27,10 @@ test('shell renders: typing in the menu and collapsing leave the page untouched'
       const main = document.getElementById('main');
       if (!main) throw new Error('Expected the page main element');
 
-      (window as Window & { __mutations: number }).__mutations = 0;
+      window.__mutations = 0;
       new MutationObserver((list) => {
         for (const mutation of list) {
-          (window as Window & { __mutations: number }).__mutations +=
-            mutation.addedNodes.length + mutation.removedNodes.length;
+          window.__mutations += mutation.addedNodes.length + mutation.removedNodes.length;
         }
       }).observe(main, { childList: true, subtree: true });
     });
@@ -36,8 +41,7 @@ test('shell renders: typing in the menu and collapsing leave the page untouched'
     await page.getByRole('button', { name: 'Collapse sidebar' }).click();
     await page.getByRole('button', { name: 'Expand sidebar' }).click();
 
-    const mutationCount = () =>
-      page.evaluate(() => (window as Window & { __mutations: number }).__mutations);
+    const mutationCount = () => page.evaluate(() => window.__mutations);
     await expect.poll(mutationCount).toBe(0);
     await expect(page.locator('main#main')).toHaveCount(1);
     await captureBoth(page, 'x-c35-shell');

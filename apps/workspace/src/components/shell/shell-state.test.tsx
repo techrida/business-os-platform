@@ -129,7 +129,10 @@ describe('ShellFrame state', () => {
     const frame = container.querySelector<HTMLElement>('[data-shell-drawer]')!;
     const menuButton = container.querySelector<HTMLButtonElement>('#shell-menu-button')!;
     const closeButton = container.querySelector<HTMLButtonElement>('#shell-drawer-close')!;
-    const main = container.querySelector<HTMLElement>('p')?.parentElement;
+    const page = Array.from(container.querySelectorAll('p')).find(
+      (item) => item.textContent === 'page',
+    );
+    const main = page?.parentElement;
 
     await click(menuButton);
     expect(frame.getAttribute('data-shell-drawer')).toBe('open');
