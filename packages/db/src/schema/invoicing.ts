@@ -362,8 +362,12 @@ export const invoiceLines = appSchema.table(
     }),
     foreignKey({
       name: 'invoice_lines_sales_order_line_fk',
-      columns: [t.tenantId, t.salesOrderLineId],
-      foreignColumns: [salesOrderLines.tenantId, salesOrderLines.id],
+      columns: [t.tenantId, t.organizationId, t.salesOrderLineId],
+      foreignColumns: [
+        salesOrderLines.tenantId,
+        salesOrderLines.organizationId,
+        salesOrderLines.id,
+      ],
     }),
     index('invoice_lines_tenant_sales_order_line_idx').on(t.tenantId, t.salesOrderLineId),
     index('invoice_lines_tenant_tax_code_idx').on(t.tenantId, t.taxCodeId),

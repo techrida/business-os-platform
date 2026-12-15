@@ -8,6 +8,8 @@ SET LOCAL lock_timeout = '5s';
 --> statement-breakpoint
 ALTER TABLE "app"."invoice_lines" ADD COLUMN "sales_order_line_id" uuid;
 --> statement-breakpoint
-ALTER TABLE "app"."invoice_lines" ADD CONSTRAINT "invoice_lines_sales_order_line_fk" FOREIGN KEY ("tenant_id", "sales_order_line_id") REFERENCES "app"."sales_order_lines"("tenant_id", "id");
+ALTER TABLE "app"."sales_order_lines" ADD CONSTRAINT "sales_order_lines_tenant_org_id_unique" UNIQUE("tenant_id", "organization_id", "id");
+--> statement-breakpoint
+ALTER TABLE "app"."invoice_lines" ADD CONSTRAINT "invoice_lines_sales_order_line_fk" FOREIGN KEY ("tenant_id", "organization_id", "sales_order_line_id") REFERENCES "app"."sales_order_lines"("tenant_id", "organization_id", "id");
 --> statement-breakpoint
 CREATE INDEX "invoice_lines_tenant_sales_order_line_idx" ON "app"."invoice_lines" USING btree ("tenant_id", "sales_order_line_id");
