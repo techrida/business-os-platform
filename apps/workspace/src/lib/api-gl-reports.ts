@@ -50,16 +50,11 @@ export function exportProfitAndLoss(
   session: Session,
   body: GlStatementExportBody,
 ): Promise<StatementDto> {
-  return call(
-    session,
-    `${ROOT}/reports/profit-and-loss/export`,
-    StatementDtoSchema,
-    {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(GlStatementExportBodySchema.parse(body)),
-    },
-  );
+  return call(session, `${ROOT}/reports/profit-and-loss/export`, StatementDtoSchema, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(GlStatementExportBodySchema.parse(body)),
+  });
 }
 
 export function exportBalanceSheet(

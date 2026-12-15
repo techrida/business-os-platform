@@ -41,17 +41,13 @@ describe('statement and report layout contracts', () => {
     expect(GlStatementExportBodySchema.safeParse({ ...statement, extra: true }).success).toBe(
       false,
     );
-    expect(
-      StatementQuerySchema.safeParse({ ...statement, extra: true }).success,
-    ).toBe(false);
+    expect(StatementQuerySchema.safeParse({ ...statement, extra: true }).success).toBe(false);
     expect(BalanceSheetQuerySchema.safeParse(balanceSheet).success).toBe(true);
-    expect(BalanceSheetQuerySchema.safeParse({ ...balanceSheet, export: '1' }).success).toBe(
+    expect(BalanceSheetQuerySchema.safeParse({ ...balanceSheet, export: '1' }).success).toBe(false);
+    expect(BalanceSheetExportBodySchema.safeParse(balanceSheet).success).toBe(true);
+    expect(BalanceSheetExportBodySchema.safeParse({ ...balanceSheet, extra: true }).success).toBe(
       false,
     );
-    expect(BalanceSheetExportBodySchema.safeParse(balanceSheet).success).toBe(true);
-    expect(
-      BalanceSheetExportBodySchema.safeParse({ ...balanceSheet, extra: true }).success,
-    ).toBe(false);
     expect(
       CreateReportLayoutBodySchema.safeParse({ kind: 'profit_and_loss', name: 'P&L', extra: true })
         .success,
