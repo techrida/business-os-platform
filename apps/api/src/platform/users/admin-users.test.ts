@@ -1302,6 +1302,42 @@ describe('inviting again after a half-finished invite', () => {
     expect(row).toMatchObject({ identityReviewRequired: true });
     expect(row!.status).not.toBe('active');
   });
+
+  it('a re-invite whose person accepted an earlier invite just before the marker answers 409 and changes nothing', async () => {
+    zitadel.users.set('z-open', {
+      id: 'z-open',
+      orgId: STAFF_ZORG,
+      email: NEW_USER.email,
+      displayName: 'Asha Rai',
+      status: 'invited',
+      createdAt: null,
+    });
+    zitadel.grants.set('z-open', ['accountant']);
+    const markInvitePending = store.markInvitePending.bind(store);
+    vi.spyOn(store, 'markInvitePending').mockImplementationOnce(async (id: string) => {
+      await markInvitePending(id);
+      store.users.push({
+        id: randomUUID(),
+        tenantId: TENANT,
+        idpOrgId: STAFF_IDP,
+        zitadelUserId: id,
+        email: NEW_USER.email,
+        displayName: 'Asha Rai',
+        status: 'active',
+      });
+    });
+
+    await expect(
+      asAdmin(both, () => controller.invite({ ...NEW_USER, roles: ['finance'] })),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    expect(zitadel.grants.get('z-open')).toEqual(['accountant']);
+    const row = store.users.find((u) => u.zitadelUserId === 'z-open');
+    expect(row).toMatchObject({ status: 'active' });
+    expect(row!.identityReviewRequired).not.toBe(true);
+    expect(signOuts.signedOut).toEqual([]);
+    expect(await store.isInvitePending('z-open')).toBe(false);
+  });
 });
 
 describe('role writes re-check the current roles of the caller (U20b-Q3)', () => {
