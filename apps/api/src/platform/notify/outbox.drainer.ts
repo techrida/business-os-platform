@@ -45,6 +45,12 @@ export const STALE_CLAIM_MIN = 10;
 /** Rows per pass: small enough that one pass finishes well inside the 5 s schedule when SMTP is healthy. */
 export const CLAIM_BATCH = 20;
 
+/**
+ * A claimed row whose claim is this old when its turn comes is not sent: the lease (STALE_CLAIM_MIN) ends one minute
+ * later and another drainer may take the row over, so sending now could send it twice. The reclaim step retries it.
+ */
+export const SEND_LEASE_MIN = 9;
+
 const SYSTEM_JOB = 'outbox';
 const DEAD_LETTER_TEMPLATE = 'outbox.dead_letter';
 
@@ -138,6 +144,8 @@ export class OutboxDrainer {
     private readonly metrics: DeadLetterMetric,
     /** Optional so a test (or a deployment with no notify service) can run the drainer alone. */
     private readonly notify?: DeadLetterNotifier,
+    /** The domain of the Message-ID (mailDomainOf(MAIL_FROM)). Defaulted so tests that build the drainer by hand keep working. */
+    private readonly mailDomain: string = 'localhost',
   ) {}
 
   /** With a tenant id: claims only that tenant's rows, with the tenant set for the claim transaction. Without: every tenant (tests). */
