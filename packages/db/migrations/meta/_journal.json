@@ -1396,6 +1396,20 @@
       "breakpoints": true
     },
     {
+      "idx": 600,
+      "version": "7",
+      "when": 1783000001600,
+      "tag": "0600_manual_journals",
+      "breakpoints": true
+    },
+    {
+      "idx": 601,
+      "version": "7",
+      "when": 1783000001601,
+      "tag": "0601_gl_manual_journal_workflow",
+      "breakpoints": true
+    },
+    {
       "idx": 700,
       "version": "7",
       "when": 1783000001700,

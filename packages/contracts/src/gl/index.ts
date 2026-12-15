@@ -7,3 +7,4 @@ export * from './posting-events.js';
 export * from './periods.js';
 export * from './books.js';
 export * from './journals.js';
+export * from './manual-journals.js';

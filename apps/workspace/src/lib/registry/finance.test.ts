@@ -58,6 +58,7 @@ describe('Finance registry rows (F00)', () => {
       'finance.ledger.books',
       'finance.close.periods',
       'books-defaults',
+      'finance.ledger.manual-journals',
       'posting-rules',
     ]);
     for (const row of [...FINANCE_NAV_TABS, ...FINANCE_SETTINGS])
