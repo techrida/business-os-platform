@@ -5,7 +5,8 @@ import { Injectable, type OnApplicationBootstrap } from '@nestjs/common';
 import type { Job, Queue } from 'bullmq';
 
 import { TenantRunner } from '../../../platform/db/tenant-run';
-import { BANK_STATEMENT_QUEUE } from './bank-statement.constants';
+import { assertSweepSucceeded } from '../../../platform/db/tenant-sweep';
+import { BANK_STATEMENT_EXPIRE_JOB, BANK_STATEMENT_QUEUE } from './bank-statement.constants';
 
 export interface BankStatementExpiryResult {
   expired: number;
@@ -24,8 +25,23 @@ export class BankStatementExpirySweeper {
 
 @Processor(BANK_STATEMENT_QUEUE)
 export class BankStatementExpiryProcessor extends WorkerHost {
-  process(_job: Job): Promise<void> {
-    throw new Error('not implemented');
+  constructor(
+    private readonly sweeper: BankStatementExpirySweeper,
+    private readonly tenants: TenantRunner,
+  ) {
+    super();
+  }
+
+  async process(job: Job): Promise<void> {
+    if (job.name === BANK_STATEMENT_EXPIRE_JOB) {
+      const result = await this.tenants.forEachTenant(BANK_STATEMENT_EXPIRE_JOB, async () => {
+        await this.sweeper.sweep();
+      });
+      assertSweepSucceeded(BANK_STATEMENT_EXPIRE_JOB, result);
+      return;
+    }
+    // A job name nobody handles is a bug; failing keeps it visible instead of silently dropping it.
+    throw new Error(`Unknown bank statement expiry job: ${job.name}`);
   }
 }
 
