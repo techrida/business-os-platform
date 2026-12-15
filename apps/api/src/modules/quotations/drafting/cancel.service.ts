@@ -38,7 +38,6 @@ import {
 import {
   approvalRequests,
   opportunities,
-  outbox,
   quotationLines,
   quotations,
   quotationStatusHistory,
@@ -62,6 +61,7 @@ import { AuthzService } from '../../../platform/authz/authz.service';
 import { DB, type Db, type DbTransaction } from '../../../platform/db/db.module';
 import { withIdempotency } from '../../../platform/db/idempotency';
 import { withTx, type Actor, type TxScope } from '../../../platform/db/tx';
+import { cancelQueuedEmail } from '../../../platform/notify/outbox-cancel';
 import { ApprovalsService } from '../../approvals/requests.service';
 import { versionVisibleTo } from './cost-visibility';
 import { DraftingCaller } from './drafting.caller';
@@ -324,17 +324,9 @@ export class CancelService {
       .returning();
     if (cancelled === undefined) throw changed();
 
-    // (2b) The "ready to review" mail of this version, if it still waits in the outbox, is dropped: the customer
-    // must not be invited to a quotation that is no longer open. A row a drainer already claimed is on its way.
-    await tx
-      .delete(outbox)
-      .where(
-        and(
-          eq(outbox.tenantId, scope.tenantId),
-          eq(outbox.dedupeKey, `quotation.sent:${old.id}`),
-          eq(outbox.status, 'pending'),
-        ),
-      );
+    // (2b) The "ready to review" mail of this version is cancelled while it is still queued or claimed: the customer
+    // must not be invited to a quotation that is no longer open. The drainer re-reads a claimed row before it sends.
+    await cancelQueuedEmail(tx, scope.tenantId, `quotation.sent:${old.id}`);
 
     // (3) The quotation's derived status changed: its row moves too.
     await tx

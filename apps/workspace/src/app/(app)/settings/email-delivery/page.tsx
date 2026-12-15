@@ -34,6 +34,7 @@ const STATE: Record<
   delivered: { label: 'Delivered', tone: 'success' },
   failed: { label: 'Failed', tone: 'error' },
   bounced: { label: 'Bounced', tone: 'error' },
+  cancelled: { label: 'Cancelled', tone: 'neutral' },
 };
 
 type RawParams = Record<string, string | string[] | undefined>;
