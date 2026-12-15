@@ -16,9 +16,12 @@ import { ApprovalsModule } from '../approvals/approvals.module';
 import { ApprovalsService } from '../approvals/requests.service';
 import { NotifyModule } from '../../platform/notify/notify.module';
 import { AuditModule } from '../../platform/audit/audit.module';
+import { WorkSummaryModule } from '../me/work-summary.module';
+import { WorkSummaryService } from '../me/work-summary.service';
 import { LeaveBalancesController } from './leave-balances.controller';
 import { LeaveConfigController } from './leave-config.controller';
 import { LeaveCoreModule } from './leave.core.module';
+import { LeaveTileProvider } from './leave.my-work';
 import {
   LeaveRequestsController,
   LeaveOverviewController,
@@ -26,6 +29,7 @@ import {
 import { LeaveRequestsService } from './requests/leave-requests.service';
 import { LeaveRequestSubject } from './requests/leave-request.subject';
 import { LeaveRequestOwnerPolicy } from './requests/leave-request-document.policy';
+import { LeaveAwaySource } from './requests/leave-away.source';
 import { LeaveTeamCalendarController } from './team-calendar/team-calendar.controller';
 import { LeaveConflictsService } from './team-calendar/leave-conflicts';
 import { LeaveTeamCalendarService } from './team-calendar/team-calendar.service';
@@ -41,6 +45,7 @@ import { LeaveTeamCalendarService } from './team-calendar/team-calendar.service'
     AuditModule,
     PeopleRetentionModule,
     WorkCalendarModule,
+    WorkSummaryModule,
   ],
   controllers: [
     LeaveConfigController,
@@ -55,6 +60,8 @@ import { LeaveTeamCalendarService } from './team-calendar/team-calendar.service'
     LeaveRequestOwnerPolicy,
     LeaveConflictsService,
     LeaveTeamCalendarService,
+    LeaveTileProvider,
+    LeaveAwaySource,
   ],
   exports: [LeaveCoreModule],
 })
@@ -64,11 +71,16 @@ export class LeaveModule implements OnModuleInit {
     private readonly documents: DocumentsService,
     private readonly subject: LeaveRequestSubject,
     private readonly policy: LeaveRequestOwnerPolicy,
+    private readonly workSummary: WorkSummaryService,
+    private readonly tile: LeaveTileProvider,
+    private readonly away: LeaveAwaySource,
   ) {}
 
   /** Each registry throws on a duplicate, so this runs once per process, when the module starts. */
   onModuleInit(): void {
     this.approvals.registerSubject(this.subject);
     this.documents.registerOwner(this.policy);
+    this.workSummary.registerProvider(this.tile);
+    this.workSummary.registerAwaySource(this.away);
   }
 }

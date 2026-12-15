@@ -21,6 +21,12 @@ import { WebhooksProcessor } from './platform/webhooks/webhooks.processor';
 import { AlertsProcessor, AlertsScheduler } from './platform/alerts/alerts.processor';
 import { ApprovalsSlaProcessor, ApprovalsSlaScheduler } from './modules/approvals/sla.processor';
 import { AttendanceImportExpiryProcessor } from './modules/attendance/import-expiry.sweeper';
+import {
+  ATTENDANCE_CALC_EVERY_MS,
+  AttendanceCalcProcessor,
+  AttendanceCalcScheduler,
+} from './modules/attendance/days/attendance-calc.processor';
+import { AttendanceDaysService } from './modules/attendance/days/attendance-days.service';
 import { AttendanceImportsService } from './modules/attendance/imports.service';
 import { AttendanceCoreModule } from './modules/attendance/attendance.core.module';
 import { CheckinPhotoOwnerPolicy } from './modules/attendance/checkins/checkin-photo.policy';
@@ -173,6 +179,19 @@ describe('WorkerModule boot (DI graph)', () => {
     expect(moduleRef.get(DocumentRenderRegistry, { strict: false })).toBeInstanceOf(
       DocumentRenderRegistry,
     );
+  });
+
+  it('resolves the attendance calculation processor and scheduler', () => {
+    expect(moduleRef.get(AttendanceCalcProcessor, { strict: false })).toBeInstanceOf(
+      AttendanceCalcProcessor,
+    );
+    expect(moduleRef.get(AttendanceCalcScheduler, { strict: false })).toBeInstanceOf(
+      AttendanceCalcScheduler,
+    );
+    expect(moduleRef.get(AttendanceDaysService, { strict: false })).toBeInstanceOf(
+      AttendanceDaysService,
+    );
+    expect(ATTENDANCE_CALC_EVERY_MS).toBe(900_000);
   });
 
   it('resolves the PO acknowledgement reminder sweeper, processor and scheduler', () => {
