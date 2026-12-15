@@ -1,4 +1,7 @@
 // Cancelling a queued email (X-C13, notifications-email#4). The drainer re-reads every claimed row just before it sends, so a row cancelled after its claim is not sent.
+import { outbox } from '@bos/db';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+
 import type { DbTransaction } from '../db/db.module';
 
 /**
@@ -10,9 +13,21 @@ import type { DbTransaction } from '../db/db.module';
  * use it only for an event that cannot happen again (a cancelled quotation version is never sent again).
  */
 export async function cancelQueuedEmail(
-  _tx: DbTransaction,
-  _tenantId: string,
-  _dedupeKey: string,
+  tx: DbTransaction,
+  tenantId: string,
+  dedupeKey: string,
 ): Promise<number> {
-  throw new Error('not implemented');
+  const rows = await tx
+    .update(outbox)
+    .set({ status: 'cancelled', cancelledAt: sql`now()`, claimedAt: null })
+    .where(
+      and(
+        eq(outbox.tenantId, tenantId),
+        eq(outbox.dedupeKey, dedupeKey),
+        inArray(outbox.status, ['pending', 'sending']),
+      ),
+    )
+    .returning({ id: outbox.id });
+
+  return rows.length;
 }
