@@ -682,6 +682,35 @@ describe('reseed keeps Founder grants', () => {
   );
 });
 
+describe('reseed preserves removed default grants', () => {
+  it(
+    'keeps a default grant removed after the Founder removed it',
+    async () => {
+      const scope = await devTenant();
+      await seed(scope);
+
+      await asFounder(scope, async (client) => {
+        await client.query(
+          `DELETE FROM app.role_permissions
+           WHERE tenant_id = $1 AND role_key = 'sales' AND permission = 'crm.lead.read'`,
+          [scope.tenantId],
+        );
+      });
+
+      const changed = await seed(scope);
+
+      const result = await owner.query<{ role_key: string; permission: string }>(
+        `SELECT role_key, permission FROM app.role_permissions
+         WHERE tenant_id = $1 AND role_key = 'sales' AND permission = 'crm.lead.read'`,
+        [scope.tenantId],
+      );
+      expect(result.rows).toEqual([]);
+      expect(changed).toBe(0);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
 describe('the extra dev vendors on Postgres (R6Q15)', () => {
   it(
     'makes vendor 2 approved and the vendor awaiting KYC pending_kyc with an editable KYB case, and a re-run changes nothing',
