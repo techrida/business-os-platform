@@ -205,3 +205,116 @@ export const FixedAssetDetailDtoSchema = FixedAssetDtoSchema.extend({
   source: AssetSourceDtoSchema,
 });
 export type FixedAssetDetailDto = z.infer<typeof FixedAssetDetailDtoSchema>;
+
+// Depreciation runs and disposals (P7 unit F24). Routes: names/finance/api.md section 4.21.
+export const ASSET_DEPRECIATION_RUN_STATUSES = [
+  'draft',
+  'pending_approval',
+  'posted',
+  'reversed',
+] as const;
+export const AssetDepreciationRunStatusSchema = z.enum(ASSET_DEPRECIATION_RUN_STATUSES);
+export type AssetDepreciationRunStatus = z.infer<typeof AssetDepreciationRunStatusSchema>;
+
+export const ASSET_DISPOSAL_KINDS = ['sale', 'scrap', 'loss'] as const;
+export const AssetDisposalKindSchema = z.enum(ASSET_DISPOSAL_KINDS);
+export type AssetDisposalKind = z.infer<typeof AssetDisposalKindSchema>;
+
+export const ASSET_DISPOSAL_STATUSES = ['draft', 'pending_approval', 'posted', 'rejected'] as const;
+export const AssetDisposalStatusSchema = z.enum(ASSET_DISPOSAL_STATUSES);
+export type AssetDisposalStatus = z.infer<typeof AssetDisposalStatusSchema>;
+
+export const CreateDepreciationRunBodySchema = z.strictObject({
+  fiscalPeriodId: z.guid(),
+  isTrial: z.boolean(),
+});
+export type CreateDepreciationRunBody = z.infer<typeof CreateDepreciationRunBodySchema>;
+
+export const AssetDepreciationRunDtoSchema = z.object({
+  id: z.guid(),
+  fiscalPeriodId: z.guid(),
+  status: AssetDepreciationRunStatusSchema,
+  isTrial: z.boolean(),
+  approvalRequestId: z.guid().nullable(),
+  preparedBy: z.guid(),
+  postedAt: z.iso.datetime().nullable(),
+  totalNpr: DecimalString,
+  version: z.number().int(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+  periodName: z.string(),
+  lineCount: z.number().int(),
+});
+export type AssetDepreciationRunDto = z.infer<typeof AssetDepreciationRunDtoSchema>;
+
+export const AssetDepreciationLineDtoSchema = z.object({
+  id: z.guid(),
+  runId: z.guid(),
+  assetId: z.guid(),
+  assetClassId: z.guid(),
+  costCenterId: z.guid().nullable(),
+  openingNbv: DecimalString,
+  amount: DecimalString,
+  closingNbv: DecimalString,
+  createdAt: z.iso.datetime(),
+  assetNumber: z.string(),
+  assetName: z.string(),
+});
+export type AssetDepreciationLineDto = z.infer<typeof AssetDepreciationLineDtoSchema>;
+
+export const AssetDepreciationRunDetailDtoSchema = AssetDepreciationRunDtoSchema.extend({
+  lines: z.array(AssetDepreciationLineDtoSchema),
+});
+export type AssetDepreciationRunDetailDto = z.infer<typeof AssetDepreciationRunDetailDtoSchema>;
+
+export const DisposeAssetBodySchema = z.strictObject({
+  expectedVersion: z.number().int().min(1),
+  disposedOn: z.iso.date(),
+  kind: AssetDisposalKindSchema,
+  proceeds: DecimalString,
+  proceedsBankAccountId: z.guid().optional(),
+});
+export type DisposeAssetBody = z.infer<typeof DisposeAssetBodySchema>;
+
+export const AssetDisposalDtoSchema = z.object({
+  id: z.guid(),
+  assetId: z.guid(),
+  disposedOn: z.iso.date(),
+  kind: AssetDisposalKindSchema,
+  proceeds: DecimalString,
+  proceedsBankAccountId: z.guid().nullable(),
+  approvalRequestId: z.guid().nullable(),
+  status: AssetDisposalStatusSchema,
+  requestedBy: z.guid(),
+  nbvNpr: DecimalString.nullable(),
+  gainLossNpr: DecimalString.nullable(),
+  postedAt: z.iso.datetime().nullable(),
+  version: z.number().int(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+export type AssetDisposalDto = z.infer<typeof AssetDisposalDtoSchema>;
+
+/** The asset page's schedule: posted months, then up to 12 projected months (new name, F24). */
+export const AssetDepreciationScheduleDtoSchema = z.object({
+  assetId: z.guid(),
+  residualNpr: DecimalString,
+  posted: z.array(
+    z.object({
+      runId: z.guid(),
+      periodName: z.string(),
+      endDate: z.iso.date(),
+      status: AssetDepreciationRunStatusSchema,
+      amountNpr: DecimalString,
+      closingNbvNpr: DecimalString,
+    }),
+  ),
+  projected: z.array(
+    z.object({
+      monthNo: z.number().int().min(1),
+      amountNpr: DecimalString,
+      closingNbvNpr: DecimalString,
+    }),
+  ),
+});
+export type AssetDepreciationScheduleDto = z.infer<typeof AssetDepreciationScheduleDtoSchema>;
