@@ -115,6 +115,14 @@ export class DiskStorageAdapter implements StorageAdapter {
   async reserveStaging(stageKey: string): Promise<void> {
     const path = this.stagingPath(stageKey);
     await mkdir(dirname(path), { recursive: true });
+    try {
+      await writeFile(`${path}.part`, '', { mode: 0o640 });
+      return;
+    } catch (error) {
+      if (!isNotFound(error)) throw error;
+    }
+    // The scan sweep removed the empty folder between the mkdir and the write: make it again, once.
+    await mkdir(dirname(path), { recursive: true });
     await writeFile(`${path}.part`, '', { mode: 0o640 });
   }
 
