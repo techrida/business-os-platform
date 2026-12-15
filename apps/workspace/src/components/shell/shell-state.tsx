@@ -41,8 +41,6 @@ export interface ShellControls {
   closeDrawer: () => void;
 }
 
-type ShellState = ShellView & ShellControls;
-
 const INITIAL_VIEW: ShellView = { collapsed: false, drawerOpen: false, navQuery: '' };
 
 interface ViewStore {
@@ -87,12 +85,6 @@ function useSource(): ShellSource {
   const value = useContext(ShellContext);
   if (!value) throw new Error('Shell controls must be rendered inside <ShellFrame>.');
   return value;
-}
-
-export function useShell(): ShellState {
-  const { store, controls } = useSource();
-  const view = useSyncExternalStore(store.subscribe, store.get, () => INITIAL_VIEW);
-  return { ...view, ...controls };
 }
 
 /** The shell's actions. Reading them never makes a component draw again. */

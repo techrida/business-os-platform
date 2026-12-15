@@ -8,7 +8,7 @@ import type { LaneIconName } from '@/components/ui/icons/lanes';
 import { ownsPath, type NavIconName } from '@/lib/nav';
 
 import styles from './sidebar.module.css';
-import { useShell } from './shell-state';
+import { useShellControls } from './shell-state';
 import { Tooltip } from '@/components/ui/tooltip';
 
 /**
@@ -27,7 +27,7 @@ export function NavLink({
   count?: number | undefined;
 }) {
   const pathname = usePathname();
-  const { closeDrawer, setNavQuery } = useShell();
+  const { closeDrawer, setNavQuery } = useShellControls();
   const active = ownsPath(href, pathname);
 
   return (
