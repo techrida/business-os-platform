@@ -253,26 +253,23 @@ it.each([
   'uat',
   'closure',
   'billing-rates',
-])(
-  'selects the %s route in the shared project navigation',
-  async (section) => {
-    const href = `/projects/${ID}/${section}`;
-    vi.mocked(usePathname).mockReturnValue(href);
-    mounted = await mountForm(
-      await ProjectLayout({
-        params: Promise.resolve({ id: ID }),
-        children: <p>Section content</p>,
-      }),
-    );
-    expect(mounted.container.querySelectorAll('main')).toHaveLength(1);
-    expect(mounted.container.querySelectorAll('h1')).toHaveLength(1);
-    expect(
-      mounted.container
-        .querySelector('nav[aria-label="Project sections"] [aria-current="page"]')
-        ?.getAttribute('href'),
-    ).toBe(href);
-  },
-);
+])('selects the %s route in the shared project navigation', async (section) => {
+  const href = `/projects/${ID}/${section}`;
+  vi.mocked(usePathname).mockReturnValue(href);
+  mounted = await mountForm(
+    await ProjectLayout({
+      params: Promise.resolve({ id: ID }),
+      children: <p>Section content</p>,
+    }),
+  );
+  expect(mounted.container.querySelectorAll('main')).toHaveLength(1);
+  expect(mounted.container.querySelectorAll('h1')).toHaveLength(1);
+  expect(
+    mounted.container
+      .querySelector('nav[aria-label="Project sections"] [aria-current="page"]')
+      ?.getAttribute('href'),
+  ).toBe(href);
+});
 
 it('handles the unavailable project list without showing fake zero results', async () => {
   vi.mocked(listProjects).mockRejectedValueOnce({ status: 404 });
