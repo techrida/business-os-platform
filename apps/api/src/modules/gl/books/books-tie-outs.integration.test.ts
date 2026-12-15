@@ -27,7 +27,6 @@ let booksTieOuts: BooksTieOuts;
 beforeAll(async () => {
   h = await createLoaderHarness(drizzle);
   const gates = h.moduleRef.get(PostingGateRegistry);
-  gates.register({ owner: 'supply', postsFrom: () => Promise.resolve(null) });
   booksTieOuts = new BooksTieOuts(h.tieOutRegistry, h.poster, gates);
   booksTieOuts.onModuleInit();
 });

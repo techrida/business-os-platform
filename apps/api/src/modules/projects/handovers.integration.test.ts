@@ -475,6 +475,41 @@ describe('H7 reassign the proposed PM', () => {
 });
 
 describe('H8 accept', () => {
+  it.each([
+    ['goods', 'hardware'],
+    ['service', 'service'],
+    ['mixed', 'mixed'],
+    [undefined, 'service'],
+  ] as const)(
+    'takes the project type from the order supply type (%s)',
+    async (supplyType, expectedType) => {
+      const order = await f.seedConfirmedSalesOrder(
+        undefined,
+        supplyType === undefined ? {} : { supplyType },
+      );
+      const docId = await seedDocument(order.salesOrderId);
+      const handover = await svc.create({ salesOrderId: order.salesOrderId });
+      const saved = await svc.save(handover.id, {
+        expectedVersion: handover.version,
+        checklist: fullChecklist([docId]),
+        proposedProjectManagerUserId: f.users.pm,
+      });
+      const submitted = await svc.submit(handover.id, { expectedVersion: saved.version });
+      f.as('pm');
+      const accepted = await svc.decide(
+        handover.id,
+        { decision: 'accept', expectedVersion: submitted.version },
+        randomUUID(),
+      );
+      if (accepted.projectId === null) throw new Error('no project');
+      const { rows } = await ownerPool.query<{ type: string }>(
+        'SELECT type FROM app.projects WHERE id = $1',
+        [accepted.projectId],
+      );
+      expect(rows[0]?.type).toBe(expectedType);
+    },
+  );
+
   it('creates exactly one Draft project with its rows; same key replays, a new key is 409', async () => {
     const { h, salesOrderId, quotationId, customerPartyId } = await submitted();
     f.as('pm');

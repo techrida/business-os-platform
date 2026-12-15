@@ -218,14 +218,31 @@ describe('change request workflow', () => {
     await click(button('Save assessment'));
     expect(mocks.save.mock.calls[1]![3]).toHaveProperty('revisedQuotationId', null);
   });
+  it('shows the margin impact read-only and does not send it', async () => {
+    mocks.save.mockResolvedValueOnce({ id: 'cr' });
+    const request = {
+      ...filled('100.00'),
+      internalCostImpactNpr: '50.00',
+      marginImpactPct: '12.5000',
+    };
+    await render(<AssessmentForm request={request} canReadCost canReadBudget />);
+    const margin = field('Margin impact') as HTMLInputElement;
+    expect(margin.value).toBe('12.5000 %');
+    expect(margin.readOnly).toBe(true);
+    expect(button('Save assessment').disabled).toBe(false);
+    await click(button('Save assessment'));
+    const sent = mocks.save.mock.calls[0]![3] as Record<string, unknown>;
+    expect(sent).not.toHaveProperty('marginImpactPct');
+    expect(sent).toHaveProperty('internalCostImpactNpr', '50.00');
+  });
   it('hides internal cost and margin without permission', async () => {
     await render(<AssessmentForm request={cr} canReadCost={false} canReadBudget />);
     expect(field('Internal cost impact (NPR)')).toBeFalsy();
-    expect(field('Margin impact (%)')).toBeFalsy();
+    expect(field('Margin impact')).toBeFalsy();
     await mounted.unmount();
     await render(<AssessmentForm request={cr} canReadCost canReadBudget />);
     expect(field('Internal cost impact (NPR)')).toBeTruthy();
-    expect(field('Margin impact (%)')).toBeTruthy();
+    expect(field('Margin impact')).toBeTruthy();
   });
   it('reads and writes the status list in the URL', async () => {
     history.replaceState(null, '', '/projects/project/change-requests?status=submitted');

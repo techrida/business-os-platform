@@ -80,7 +80,6 @@ export function AssessmentForm({
   const [amount, setAmount] = useState(request.amount ?? '');
   const [equivalent, setEquivalent] = useState(request.nprEquivalent ?? '');
   const [cost, setCost] = useState(request.internalCostImpactNpr ?? '');
-  const [margin, setMargin] = useState(request.marginImpactPct ?? '');
   const storedQuotation = request.revisedQuotationId ?? '';
   const [quotation, setQuotation] = useState(storedQuotation);
   const [quoteOpen, setQuoteOpen] = useState(false);
@@ -95,7 +94,7 @@ export function AssessmentForm({
     budgetImpact: budget,
     pricing,
     ...(priced ? { currency, amount, nprEquivalent: npr } : {}),
-    ...(canReadCost ? { internalCostImpactNpr: cost, marginImpactPct: margin } : {}),
+    ...(canReadCost ? { internalCostImpactNpr: cost } : {}),
   }))
     if (!value.trim()) missing[key] = 'Required.';
   const parsed = ChangeRequestAssessmentSchema.safeParse({
@@ -108,9 +107,7 @@ export function AssessmentForm({
     currency: priced && currency ? currency : null,
     amount: priced && amount ? amount : null,
     nprEquivalent: priced && npr ? npr : null,
-    ...(canReadCost
-      ? { internalCostImpactNpr: cost || null, marginImpactPct: margin || null }
-      : {}),
+    ...(canReadCost ? { internalCostImpactNpr: cost || null } : {}),
     ...(quotation !== storedQuotation ? { revisedQuotationId: quotation || null } : {}),
   });
   const errors = { ...missing };
@@ -119,8 +116,6 @@ export function AssessmentForm({
       const field = String(issue.path[0]);
       errors[field] ??= issue.message;
     }
-  if (canReadCost && margin && !/^-?\d{1,5}(\.\d{1,4})?$/.test(margin))
-    errors.marginImpactPct = 'Enter a percentage with up to four decimal places.';
   const budgetHint = !canReadBudget
     ? 'You cannot see the current budget impact; enter it again to save.'
     : undefined;
@@ -266,15 +261,15 @@ export function AssessmentForm({
                 <SignedAmount control={control} currency="NPR" value={cost} onChange={setCost} />
               )}
             </Field>
-            <Field label="Margin impact (%)" error={errors.marginImpactPct}>
+            <Field
+              label="Margin impact"
+              hint="Worked out from the NPR equivalent and the internal cost impact when you save."
+            >
               {(control) => (
                 <Input
                   {...control}
-                  inputMode="decimal"
-                  value={margin}
-                  onChange={(e) => {
-                    if (/^-?\d{0,5}(\.\d{0,4})?$/.test(e.target.value)) setMargin(e.target.value);
-                  }}
+                  readOnly
+                  value={request.marginImpactPct == null ? '' : `${request.marginImpactPct} %`}
                 />
               )}
             </Field>

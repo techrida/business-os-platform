@@ -1,7 +1,7 @@
 // Document numbers for stock screens (P7 unit S22; read by S23 and S24). One reader per source type. A document unit
 // that adds a stock source type adds its reader here in its own PR: one function and one line in the map.
 import type { StockMovementSourceType } from '@bos/contracts';
-import { deliveryOrders, receipts, vendorBills } from '@bos/db';
+import { deliveryOrders, receipts, stockIssues, vendorBills } from '@bos/db';
 import { and, eq, inArray } from 'drizzle-orm';
 
 import type { DbTransaction, TxScope } from '../../../platform/db/tx';
@@ -50,6 +50,25 @@ export async function deliveryOrderNumbers(
   return new Map(rows.flatMap((r) => (r.number === null ? [] : [[r.id, r.number] as const])));
 }
 
+export async function stockIssueNumbers(
+  tx: DbTransaction,
+  scope: TxScope,
+  sourceIds: readonly string[],
+): Promise<Map<string, string>> {
+  if (sourceIds.length === 0) return new Map();
+  const rows = await tx
+    .select({ id: stockIssues.id, number: stockIssues.number })
+    .from(stockIssues)
+    .where(
+      and(
+        eq(stockIssues.tenantId, scope.tenantId),
+        eq(stockIssues.organizationId, scope.organizationId),
+        inArray(stockIssues.id, [...sourceIds]),
+      ),
+    );
+  return new Map(rows.flatMap((r) => (r.number === null ? [] : [[r.id, r.number] as const])));
+}
+
 export async function vendorBillNumbers(
   tx: DbTransaction,
   scope: TxScope,
@@ -72,6 +91,7 @@ export async function vendorBillNumbers(
 export const SOURCE_NUMBER_READERS: Partial<Record<StockMovementSourceType, SourceNumberReader>> = {
   receipt: receiptNumbers,
   delivery_order: deliveryOrderNumbers,
+  stock_issue: stockIssueNumbers,
   vendor_bill: vendorBillNumbers,
 };
 
