@@ -1648,6 +1648,13 @@
       "breakpoints": true
     },
     {
+      "idx": 900,
+      "version": "7",
+      "when": 1783000001900,
+      "tag": "0900_milestone_created_clock",
+      "breakpoints": true
+    },
+    {
       "idx": 905,
       "version": "7",
       "when": 1783000001905,

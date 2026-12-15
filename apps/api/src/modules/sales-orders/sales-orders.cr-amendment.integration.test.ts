@@ -21,6 +21,7 @@ import {
 import {
   billingScheduleLines,
   documents,
+  documentVersions,
   invoices,
   opportunities,
   salesOrderLines,
@@ -384,6 +385,18 @@ async function markBillable(orderId: string, seq: number): Promise<void> {
       .insert(documents)
       .values({ ...scopeA, ownerType: 'project_milestone', ownerId: milestoneId })
       .returning({ id: documents.id }),
+  );
+  await withTx(db, scopeA, systemActor('test'), (tx) =>
+    tx.insert(documentVersions).values({
+      ...scopeA,
+      documentId: doc!.id,
+      version: 1,
+      filename: 'sign-off.pdf',
+      declaredMime: 'application/pdf',
+      sizeBytes: 1024,
+      storageKey: `${scopeA.tenantId}/${randomUUID()}`,
+      status: 'clean',
+    }),
   );
   await withTx(db, scopeA, SYSTEM, (tx) =>
     service.markBillableFromDelivery(tx, scopeA, SYSTEM, {
