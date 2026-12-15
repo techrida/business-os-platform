@@ -1,8 +1,12 @@
-import { attendancePeriods } from '@bos/db';
+import { attendancePeriods, scoped } from '@bos/db';
+import { bsMonthOfDay, bsMonthRange } from '@bos/locale';
 import { Injectable } from '@nestjs/common';
+import { and, eq, gte, lte } from 'drizzle-orm';
 
 import type { DbTransaction, TxScope } from '../../../platform/db/tx';
+import { daysFrom } from '../shifts/shifts.rules';
 import type { PeriodReopenListener } from './period-reopen.ports';
+import { periodNotFound } from './periods.rules';
 
 export interface AttendancePeriodRef {
   id: string;
@@ -25,12 +29,31 @@ export class AttendancePeriodsService {
     bsYear: number,
     bsMonth: number,
   ): Promise<AttendancePeriodRef> {
-    void tx;
-    void scope;
-    void bsYear;
-    void bsMonth;
-    await Promise.resolve();
-    throw new Error('not implemented');
+    const range = bsMonthRange(bsYear, bsMonth);
+    await tx
+      .insert(attendancePeriods)
+      .values({
+        tenantId: scope.tenantId,
+        organizationId: scope.organizationId,
+        periodStart: range.start,
+        periodEnd: range.end,
+        bsYear,
+        bsMonth,
+      })
+      .onConflictDoNothing();
+    const [row] = await tx
+      .select()
+      .from(attendancePeriods)
+      .where(
+        scoped(scope).where(
+          attendancePeriods,
+          and(eq(attendancePeriods.bsYear, bsYear), eq(attendancePeriods.bsMonth, bsMonth)),
+        ),
+      )
+      .limit(1);
+    if (row === undefined)
+      throw new Error(`attendance period ${bsYear}-${bsMonth} overlaps another period`);
+    return this.toRef(row);
   }
 
   async periodOf(
@@ -38,11 +61,18 @@ export class AttendancePeriodsService {
     scope: TxScope,
     day: string,
   ): Promise<AttendancePeriodRef | null> {
-    void tx;
-    void scope;
-    void day;
-    await Promise.resolve();
-    throw new Error('not implemented');
+    const { bsYear, bsMonth } = bsMonthOfDay(day);
+    const [row] = await tx
+      .select()
+      .from(attendancePeriods)
+      .where(
+        scoped(scope).where(
+          attendancePeriods,
+          and(eq(attendancePeriods.bsYear, bsYear), eq(attendancePeriods.bsMonth, bsMonth)),
+        ),
+      )
+      .limit(1);
+    return row === undefined ? null : this.toRef(row);
   }
 
   async getPeriod(
@@ -50,19 +80,17 @@ export class AttendancePeriodsService {
     scope: TxScope,
     periodId: string,
   ): Promise<AttendancePeriodRef> {
-    void tx;
-    void scope;
-    void periodId;
-    await Promise.resolve();
-    throw new Error('not implemented');
+    const [row] = await tx
+      .select()
+      .from(attendancePeriods)
+      .where(scoped(scope).where(attendancePeriods, eq(attendancePeriods.id, periodId)))
+      .limit(1);
+    if (row === undefined) throw periodNotFound();
+    return this.toRef(row);
   }
 
   async isLocked(tx: DbTransaction, scope: TxScope, day: string): Promise<boolean> {
-    void tx;
-    void scope;
-    void day;
-    await Promise.resolve();
-    throw new Error('not implemented');
+    return (await this.lockedDays(tx, scope, day, day)).has(day);
   }
 
   async lockedDays(
@@ -71,12 +99,29 @@ export class AttendancePeriodsService {
     from: string,
     to: string,
   ): Promise<ReadonlySet<string>> {
-    void tx;
-    void scope;
-    void from;
-    void to;
-    await Promise.resolve();
-    throw new Error('not implemented');
+    const rows = await tx
+      .select({
+        periodStart: attendancePeriods.periodStart,
+        periodEnd: attendancePeriods.periodEnd,
+      })
+      .from(attendancePeriods)
+      .where(
+        scoped(scope).where(
+          attendancePeriods,
+          and(
+            eq(attendancePeriods.status, 'locked'),
+            lte(attendancePeriods.periodStart, to),
+            gte(attendancePeriods.periodEnd, from),
+          ),
+        ),
+      );
+    const out = new Set<string>();
+    for (const row of rows) {
+      const start = row.periodStart > from ? row.periodStart : from;
+      const end = row.periodEnd < to ? row.periodEnd : to;
+      for (const day of daysFrom(start, end)) out.add(day);
+    }
+    return out;
   }
 
   registerReopenListener(listener: PeriodReopenListener): void {
@@ -87,5 +132,16 @@ export class AttendancePeriodsService {
 
   listeners(): readonly PeriodReopenListener[] {
     return [...this.reopenListeners.values()];
+  }
+
+  private toRef(row: AttendancePeriodRow): AttendancePeriodRef {
+    return {
+      id: row.id,
+      periodStart: row.periodStart,
+      periodEnd: row.periodEnd,
+      bsYear: row.bsYear,
+      bsMonth: row.bsMonth,
+      status: row.status,
+    };
   }
 }
