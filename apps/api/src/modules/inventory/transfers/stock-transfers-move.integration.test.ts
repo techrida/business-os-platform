@@ -769,6 +769,7 @@ describe('lists, filters and hides other entities', () => {
       },
       randomUUID(),
     );
+    await postStock(cab, '1', '100.00', place(testW1.id, testW1.main));
     await service.dispatch(
       receivedDraft.id,
       { dispatchedOn: today(), expectedVersion: 1 },
