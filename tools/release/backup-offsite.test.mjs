@@ -111,7 +111,10 @@ test("pgbackrest.conf has an encrypted posix repo2 with repo1's retention, and t
   );
 
   const dockerfile = fs.readFileSync(path.join(REPO, 'infra/postgres/Dockerfile'), 'utf8');
-  assert.match(dockerfile, /install -d -o postgres -g postgres -m 0750 [^\n]*\/var\/lib\/pgbackrest-repo2/);
+  assert.match(
+    dockerfile,
+    /install -d -o postgres -g postgres -m 0750 [^\n]*\/var\/lib\/pgbackrest-repo2/,
+  );
 });
 
 test('backup.sh takes each backup in repo1, then in repo2, with the same type', () => {
@@ -151,7 +154,9 @@ test('a files backup writes a snapshot to repo1 and to repo2 and prunes both', (
   assert.equal(r.status, 0, r.stderr);
 
   const dockerRuns = r.calls.filter((args) => args[0] === 'run');
-  const backups = dockerRuns.filter((args) => args.includes('backup') && args.includes('/data/clean'));
+  const backups = dockerRuns.filter(
+    (args) => args.includes('backup') && args.includes('/data/clean'),
+  );
   assert.equal(backups.length, 2, 'one snapshot is taken in each repository');
   assert.equal(backups[0].at(-1), 'RESTIC_REPOSITORY=/repo');
   assert.equal(backups[1].at(-1), 'RESTIC_REPOSITORY=/repo2');
@@ -199,7 +204,9 @@ test('FILES_REPO=2 makes restore-check and restore read repo2', () => {
     FILES_REPO: '2',
   });
   assert.equal(restored.status, 0, restored.stderr);
-  const restore = restored.calls.find((args) => args[0] === 'run' && args.includes('bos_files:/data:rw'));
+  const restore = restored.calls.find(
+    (args) => args[0] === 'run' && args.includes('bos_files:/data:rw'),
+  );
   assert.ok(restore, 'restore mounts the uploads volume writable');
   assert.equal(restore.at(-1), 'RESTIC_REPOSITORY=/repo2');
 });
@@ -219,32 +226,52 @@ test('restore-drill --repo 2 restores from repo2, checks the files copy and repo
     BOS_ENV_FILE: envPath,
   });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout.trim().split('\n').at(-1), /^\{"result":"pass","rto_seconds":\d+,"repo":2,"files":"checked"\}$/);
+  assert.match(
+    r.stdout.trim().split('\n').at(-1),
+    /^\{"result":"pass","rto_seconds":\d+,"repo":2,"files":"checked"\}$/,
+  );
 
   const restore = r.calls.find(
-    (args) => args.includes('restore-drill') && args.includes('-c') && args.some((arg) => arg.includes('pgbackrest --stanza=bos')),
+    (args) =>
+      args.includes('restore-drill') &&
+      args.includes('-c') &&
+      args.some((arg) => arg.includes('pgbackrest --stanza=bos')),
   );
   assert.ok(restore, 'the restored database is checked in the restore-drill service');
   assert.ok(restore.includes('DRILL_REPO=2'), 'repo 2 is passed to the container');
-  assert.ok(restore.at(-2).includes('--repo="$DRILL_REPO"'), 'the inner pgBackRest command selects repo 2');
   assert.ok(
-    r.calls.some((args) => args.at(-1) === 'RESTIC_REPOSITORY=/repo2' && args.some((arg) => arg.includes('restic restore latest'))),
+    restore.at(-2).includes('--repo="$DRILL_REPO"'),
+    'the inner pgBackRest command selects repo 2',
+  );
+  assert.ok(
+    r.calls.some(
+      (args) =>
+        args.at(-1) === 'RESTIC_REPOSITORY=/repo2' &&
+        args.some((arg) => arg.includes('restic restore latest')),
+    ),
     'the files check restores from repo2',
   );
 });
 
-test('restore-drill without --repo prints today\'s result line', () => {
+test("restore-drill without --repo prints today's result line", () => {
   const r = run(path.join(bundle, 'backup', 'restore-drill.sh'), [], { BOS_ENV_FILE: envPath });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout.trim().split('\n').at(-1), /^\{"result":"pass","rto_seconds":\d+\}$/);
 
   const restore = r.calls.find(
-    (args) => args.includes('restore-drill') && args.includes('-c') && args.some((arg) => arg.includes('pgbackrest --stanza=bos')),
+    (args) =>
+      args.includes('restore-drill') &&
+      args.includes('-c') &&
+      args.some((arg) => arg.includes('pgbackrest --stanza=bos')),
   );
   assert.ok(restore, 'the restored database is checked in the restore-drill service');
   assert.ok(restore.includes('DRILL_REPO=1'), 'repo 1 remains the default');
   assert.equal(
-    r.calls.some((args) => args.at(-1) === 'RESTIC_REPOSITORY=/repo2' && args.some((arg) => arg.includes('restic restore'))),
+    r.calls.some(
+      (args) =>
+        args.at(-1) === 'RESTIC_REPOSITORY=/repo2' &&
+        args.some((arg) => arg.includes('restic restore')),
+    ),
     false,
     'the default drill does not restore files from repo2',
   );
