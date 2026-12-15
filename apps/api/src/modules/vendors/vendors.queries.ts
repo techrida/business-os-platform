@@ -1,13 +1,29 @@
-// Two reads that VendorsService and the daily KYC expiry check share: the vendor row under FOR UPDATE, and the
-// KYB case of a vendor party. Free functions, so the expiry check can run in the worker without VendorsService
-// (which needs VerificationService and so DocumentsModule).
+// Reads shared by VendorsService, the daily KYC expiry check, comments and global search. Free functions let the
+// expiry check run in the worker without VendorsService, which needs VerificationService and DocumentsModule.
+import type { Permission } from '@bos/contracts';
 import { vendors, verificationCases } from '@bos/db';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql, type SQL } from 'drizzle-orm';
 
+import type { Principal } from '../../platform/authz/principal';
 import { type Db, type DbTransaction } from '../../platform/db/db.module';
 import { type KycItem } from './vendors.rules';
 
 export type VendorRow = typeof vendors.$inferSelect;
+
+/** The SQL twin of the vendor read check; tenant reach and grant scope stay the same for every caller. */
+export function vendorVisibleWhere(tenantId: string, p: Principal, action: Permission): SQL {
+  const none = sql`false`;
+  if (p.status !== 'active' || p.orgKind !== 'staff') return none;
+  const inTenant = eq(vendors.tenantId, tenantId);
+  switch (p.grants.get(action)) {
+    case 'all':
+      return inTenant;
+    case 'own':
+      return and(inTenant, eq(vendors.ownerUserId, p.userId)) as SQL;
+    default:
+      return none;
+  }
+}
 
 /** The vendor row under `FOR UPDATE`: lifecycle moves, contacts and accounts of one vendor run one at a time. */
 export async function lockVendor(

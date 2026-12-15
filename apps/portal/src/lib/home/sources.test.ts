@@ -25,7 +25,7 @@ vi.mock('./core', () => ({
 }));
 vi.mock('./supply', () => ({
   SUPPLY_PORTAL_TODOS: [
-    { id: 'supply', audience: 'vendor', load: m.supply },
+    { id: 'supply.purchase-orders-to-acknowledge', audience: 'vendor', load: m.supply },
   ] satisfies PortalTodoSource[],
 }));
 
@@ -65,7 +65,7 @@ describe('portal to-do loader', () => {
       'broken',
       'two',
       'commercial.contracts-to-sign',
-      'supply',
+      'supply.purchase-orders-to-acknowledge',
     ]);
   });
 
