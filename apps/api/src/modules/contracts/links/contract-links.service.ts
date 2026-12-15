@@ -34,7 +34,12 @@ export class ContractLinksService implements ContractSignedHook {
     tx: DbTransaction,
     scope: TxScope,
     salesOrderId: string,
-  ): Promise<{ contractId: string; contractNumber: string; documentId: string; sha256Hex: string } | null> {
+  ): Promise<{
+    contractId: string;
+    contractNumber: string;
+    documentId: string;
+    sha256Hex: string;
+  } | null> {
     void tx;
     void scope;
     void salesOrderId;

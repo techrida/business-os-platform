@@ -21,7 +21,11 @@ export interface ContractDatesResult {
  * Pure. Dates are YYYY-MM-DD strings, compared as strings.
  */
 export function nextContractStatus(
-  contract: { status: 'draft' | 'active'; effectiveFrom: string | null; effectiveTo: string | null },
+  contract: {
+    status: 'draft' | 'active';
+    effectiveFrom: string | null;
+    effectiveTo: string | null;
+  },
   today: string,
 ): 'active' | 'expired' | null {
   void contract;
