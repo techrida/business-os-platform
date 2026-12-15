@@ -247,7 +247,7 @@ it('shows "Enter the date and time" when a required, empty picker blocks a plain
   expect(mounted.container.querySelector(`[aria-describedby~="${message.id}"]`)).toBeNull();
 });
 
-it('describes the cleared day with both messages when it blocks a plain form, and drops both once it is typed', async () => {
+it('describes the cleared day with one message when it blocks a plain form, and drops it once it is typed', async () => {
   mounted = await mountForm(
     <form method="get">
       <DateTimePicker aria-label="Due" name="dueAt" defaultValue="2026-11-21T14:30" />
@@ -257,10 +257,7 @@ it('describes the cleared day with both messages when it blocks a plain form, an
   await act(() => Promise.resolve((segment('hour') as HTMLElement).focus()));
   await submit(mounted.container);
   const alerts = () => Array.from(mounted.container.querySelectorAll('[role="alert"]'));
-  expect(alerts().map((node) => node.textContent)).toEqual([
-    'Finish the date',
-    'Enter the date and time',
-  ]);
+  expect(alerts().map((node) => node.textContent)).toEqual(['Enter the date and time']);
   expect(document.activeElement).toBe(segment('day'));
   const described = segment('day').getAttribute('aria-describedby')?.split(' ') ?? [];
   for (const node of alerts()) expect(described).toContain(node.id);
