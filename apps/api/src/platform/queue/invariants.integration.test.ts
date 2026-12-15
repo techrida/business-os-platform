@@ -185,4 +185,26 @@ describe('InvariantsRunner', () => {
       }),
     );
   });
+
+  it('finds an over-allocated open item', async () => {
+    const { scope, customerId } = await newTenant();
+    const debitItemId = await openItem(scope, receivable(customerId, 'debit', '100.00'));
+    const creditItemId = await openItem(scope, receivable(customerId, 'credit', '150.00'));
+    await asSuper(
+      `INSERT INTO app.open_item_allocations
+         (tenant_id, organization_id, debit_item_id, credit_item_id, amount)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [scope.tenantId, scope.organizationId, debitItemId, creditItemId, '150.00'],
+    );
+
+    await runner.run(new Date());
+
+    expect(callsFor(scope.tenantId)).toContainEqual(
+      expect.objectContaining({
+        rule: 'invariants.failed',
+        dedupeKey: `invariants.failed:allocation.cap:${new Date().toISOString().slice(0, 10)}`,
+        message: `Allocation check failed: 1 open items are allocated beyond their amount or below zero. First open item ${debitItemId}.`,
+      }),
+    );
+  });
 });
