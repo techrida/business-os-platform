@@ -3,7 +3,7 @@
 // to another Project Manager (D-P5-15).
 import { z } from 'zod';
 
-import { limitOffset, multi, MAX_SEARCH_LENGTH } from '../list-query.js';
+import { limitOffset, multi, searchParam } from '../list-query.js';
 import { CurrencySchema, DecimalString } from '../money.js';
 import type { SupplyType } from '../sales-classification.js';
 import { P5ExpectedVersionSchema, P5ReasonSchema, p5Date, p5DateTime, p5Id } from './common.js';
@@ -208,7 +208,7 @@ export const ListProjectsQuerySchema = z.strictObject({
     .optional(),
   projectManagerUserId: p5Id.optional(),
   customerPartyId: p5Id.optional(),
-  q: z.string().trim().max(MAX_SEARCH_LENGTH).optional(),
+  q: searchParam,
   ...limitOffset(),
 });
 export type ListProjectsQuery = z.infer<typeof ListProjectsQuerySchema>;
