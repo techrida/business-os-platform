@@ -33,17 +33,25 @@ export interface MemberOption {
   disabledReason?: string | undefined;
 }
 
+/** A role as shown: trimmed, and absent when empty, so a role of spaces never shows as a blank muted line. */
+function roleText(role: string | null | undefined): string | undefined {
+  const text = role?.trim();
+  return text ? text : undefined;
+}
+
 /**
  * Turns people into combobox options. Two people can share a name and role, so a duplicate gets a short reference
  * after its role: never told apart by name alone.
  */
 export function memberComboboxOptions(people: readonly MemberOption[]): ComboboxOption[] {
   const seen = new Map<string, number>();
-  const key = (p: MemberOption) => `${p.name}\u0000${p.role ?? ''}`;
+  const key = (p: MemberOption) => `${p.name}\u0000${roleText(p.role) ?? ''}`;
   for (const p of people) seen.set(key(p), (seen.get(key(p)) ?? 0) + 1);
   return people.map((p) => {
     const duplicate = (seen.get(key(p)) ?? 0) > 1;
-    const role = [p.role, duplicate ? `ref ${p.id.slice(-8)}` : null].filter(Boolean).join(' · ');
+    const role = [roleText(p.role), duplicate ? `ref ${p.id.slice(-8)}` : null]
+      .filter(Boolean)
+      .join(' · ');
     return {
       id: p.id,
       label: p.name,
@@ -133,7 +141,7 @@ export function MemberPicker({
       {
         id: current.id,
         label: current.name,
-        description: current.role ?? undefined,
+        description: roleText(current.role),
         disabled: true,
         disabledReason: 'Cannot be chosen again',
       },
@@ -173,7 +181,7 @@ export function MemberPicker({
                 : {
                     id: emptyStandsFor.id,
                     label: emptyStandsFor.name,
-                    description: emptyStandsFor.role ?? undefined,
+                    description: roleText(emptyStandsFor.role),
                   },
           }
         : {})}
