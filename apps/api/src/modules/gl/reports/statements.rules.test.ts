@@ -207,7 +207,119 @@ describe('statement evaluation', () => {
     });
   });
 
-  it('cash flow template is empty in this unit', () => {
-    expect(templateLines('cash_flow')).toEqual([]);
+  it('the cash flow template puts every account on one line and line 6 equals line 7', () => {
+    const lines = templateLines('cash_flow');
+    const accounts = [
+      account({ id: 'cash', code: '1000', name: 'Cash', cashFlowTag: 'cash' }),
+      account({ id: 'receivables', code: '1100', name: 'Receivables' }),
+      account({ id: 'equipment', code: '1500', name: 'Equipment', cashFlowTag: 'investing' }),
+      account({ id: 'payables', code: '2000', name: 'Payables', type: 'liability' }),
+      account({
+        id: 'capital',
+        code: '3000',
+        name: 'Capital',
+        type: 'equity',
+        cashFlowTag: 'financing',
+      }),
+      account({ id: 'sales', code: '4000', name: 'Sales', type: 'income' }),
+      account({ id: 'rent', code: '5000', name: 'Rent', type: 'expense' }),
+    ];
+
+    expect(
+      lines.map(({ lineNo, label, kind, selector, sign }) => ({
+        lineNo,
+        label,
+        kind,
+        selector,
+        sign,
+      })),
+    ).toEqual([
+      {
+        lineNo: 1,
+        label: 'Net profit',
+        kind: 'accounts',
+        selector: { types: ['income', 'expense'] },
+        sign: -1,
+      },
+      {
+        lineNo: 2,
+        label: 'Changes in operating balances',
+        kind: 'accounts',
+        selector: { types: ['asset', 'liability', 'equity'], cashFlowTag: 'operating' },
+        sign: -1,
+      },
+      {
+        lineNo: 3,
+        label: 'Cash from operations',
+        kind: 'subtotal',
+        selector: { lines: [1, 2] },
+        sign: 1,
+      },
+      {
+        lineNo: 4,
+        label: 'Cash from investing',
+        kind: 'accounts',
+        selector: { types: ['asset', 'liability', 'equity'], cashFlowTag: 'investing' },
+        sign: -1,
+      },
+      {
+        lineNo: 5,
+        label: 'Cash from financing',
+        kind: 'accounts',
+        selector: { types: ['asset', 'liability', 'equity'], cashFlowTag: 'financing' },
+        sign: -1,
+      },
+      {
+        lineNo: 6,
+        label: 'Net change in cash',
+        kind: 'subtotal',
+        selector: { lines: [3, 4, 5] },
+        sign: 1,
+      },
+      {
+        lineNo: 7,
+        label: 'Change in bank and cash',
+        kind: 'accounts',
+        selector: { types: ['asset', 'liability', 'equity'], cashFlowTag: 'cash' },
+        sign: 1,
+      },
+    ]);
+    expect(mappingProblems('cash_flow', lines, accounts)).toEqual({ unmapped: [], duplicated: [] });
+
+    const balancedMovements = [
+      {
+        cash: '50000.00',
+        receivables: '5000.00',
+        equipment: '8000.00',
+        payables: '-5000.00',
+        capital: '-50000.00',
+        sales: '-10000.00',
+        rent: '2000.00',
+      },
+      {
+        cash: '120.00',
+        receivables: '30.00',
+        equipment: '25.00',
+        payables: '-10.00',
+        capital: '-100.00',
+        sales: '-55.00',
+        rent: '-10.00',
+      },
+      {
+        cash: '-40.00',
+        receivables: '-15.00',
+        equipment: '7.00',
+        payables: '20.00',
+        capital: '0.00',
+        sales: '25.00',
+        rent: '3.00',
+      },
+    ];
+
+    for (const movement of balancedMovements) {
+      expect(Object.values(movement).reduce((sum, amount) => sum + Number(amount), 0)).toBe(0);
+      const result = evaluateLayout(lines, accounts, new Map(Object.entries(movement)));
+      expect(result[5]?.amount).toBe(result[6]?.amount);
+    }
   });
 });
