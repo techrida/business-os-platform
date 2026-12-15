@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { OpeningStatusDtoSchema } from '@bos/contracts';
+import { OpeningStatusDtoSchema, PostingEventV2Schema } from '@bos/contracts';
 import {
   glAccounts,
   glAccountLinks,
@@ -18,7 +18,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { TenantRunner } from '../../../platform/db/tenant-run';
-import { READ_ONLY, systemActor, withTx } from '../../../platform/db/tx';
+import { READ_ONLY, withTx } from '../../../platform/db/tx';
 import { AuditService } from '../../../platform/audit/audit.service';
 import type { GlManualJournalsService } from '../manual-journals/gl-manual-journals.service';
 import { GlPostSweeper } from '../engine/gl-post.sweeper';
@@ -299,7 +299,7 @@ describe('opening import service', () => {
               inArray(parties.id, [w.customerId, w.vendorId]),
             ),
           );
-        return new Map(rows.map((row) => [row.id, row.code!]));
+        return new Map(rows.map((row) => [row.id, row.code]));
       },
       READ_ONLY,
     );
@@ -353,7 +353,8 @@ describe('opening import service', () => {
     const opening = service();
     await expect(opening.preview('bad.csv', 'side,party,amount\n')).rejects.toMatchObject({
       code: 'opening_file_invalid',
-      message: expect.stringContaining('The first row must be:'),
+      message:
+        'The first row must be: side, party_code, document_number, document_date, due_date, currency, amount, fx_rate',
     });
     const row = 'receivable,C-001,INV-1,2026-06-01,,NPR,1.00,';
     await expect(
@@ -511,10 +512,10 @@ describe('opening import service', () => {
     let requestedKey: string | undefined;
     const journalId = randomUUID();
     const journals = {
-      create: async (body: unknown, key: string) => {
+      create: (body: unknown, key: string) => {
         requested = body;
         requestedKey = key;
-        return { id: journalId, kind: 'opening', status: 'draft' } as never;
+        return Promise.resolve({ id: journalId, kind: 'opening', status: 'draft' } as never);
       },
     } as unknown as GlManualJournalsService;
     const body = {
@@ -632,8 +633,8 @@ describe('opening import service', () => {
     });
     const createdAt = '2026-08-01T06:30:00.000Z';
     const journals = {
-      detail: async () =>
-        ({
+      detail: () =>
+        Promise.resolve({
           id: journalId,
           number: null,
           seq: null,
@@ -659,7 +660,7 @@ describe('opening import service', () => {
           attachmentDocumentIds: [],
           totalDebitNpr: '1000.00',
           totalCreditNpr: '1000.00',
-        }) as never,
+        } as never),
     } as unknown as GlManualJournalsService;
 
     const status = await service(journals).status();
@@ -808,22 +809,16 @@ describe('opening import service', () => {
     );
 
     expect(carried).toHaveLength(2);
-    expect(carried).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          sourceId: invoice.openItemId,
-          payload: expect.objectContaining({
-            components: [expect.objectContaining({ amount: '3000.00', amountNpr: '3000.00' })],
-          }),
-        }),
-        expect.objectContaining({
-          sourceId: bill.openItemId,
-          payload: expect.objectContaining({
-            components: [expect.objectContaining({ amount: '3000.00', amountNpr: '3000.00' })],
-          }),
-        }),
-      ]),
-    );
+    const invoiceEvent = carried.find((event) => event.sourceId === invoice.openItemId);
+    const billEvent = carried.find((event) => event.sourceId === bill.openItemId);
+    expect(PostingEventV2Schema.parse(invoiceEvent?.payload).components[0]).toMatchObject({
+      amount: '3000.00',
+      amountNpr: '3000.00',
+    });
+    expect(PostingEventV2Schema.parse(billEvent?.payload).components[0]).toMatchObject({
+      amount: '3000.00',
+      amountNpr: '3000.00',
+    });
     expect(await opening.status()).toMatchObject({
       receivablesNpr: '3000.00',
       payablesNpr: '3000.00',
@@ -905,26 +900,18 @@ describe('opening import service', () => {
           ),
       READ_ONLY,
     );
-    expect(events).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          sourceId: customerAdvance.openItemId,
-          payload: expect.objectContaining({
-            components: [
-              expect.objectContaining({ key: 'opening_customer_advance', amount: '2000.00' }),
-            ],
-          }),
-        }),
-        expect.objectContaining({
-          sourceId: vendorAdvance,
-          payload: expect.objectContaining({
-            components: [
-              expect.objectContaining({ key: 'opening_vendor_advance', amount: '500.00' }),
-            ],
-          }),
-        }),
-      ]),
+    const customerAdvanceEvent = events.find(
+      (event) => event.sourceId === customerAdvance.openItemId,
     );
+    const vendorAdvanceEvent = events.find((event) => event.sourceId === vendorAdvance);
+    expect(PostingEventV2Schema.parse(customerAdvanceEvent?.payload).components[0]).toMatchObject({
+      key: 'opening_customer_advance',
+      amount: '2000.00',
+    });
+    expect(PostingEventV2Schema.parse(vendorAdvanceEvent?.payload).components[0]).toMatchObject({
+      key: 'opening_vendor_advance',
+      amount: '500.00',
+    });
     const tieOuts = await h.tieOuts(w, '2099-12-31');
     expect(tieOuts.find((row) => row.key === 'T4')?.difference).toBe('0.00');
     expect(tieOuts.find((row) => row.key === 'T5')?.difference).toBe('0.00');

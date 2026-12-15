@@ -55,7 +55,7 @@ describe('opening item row rules', () => {
     ['fx_rate', '2', 'fx_rate must be empty or 1 for NPR'],
     ['currency', 'USD', 'fx_rate is needed for INR and USD'],
   ] as const)('marks %s=%s with its exact reason', (column, value, message) => {
-    const row = checkRow({ [column]: value } as Partial<typeof columns>);
+    const row = checkRow({ [column]: value });
     expect(row.status).toBe('error');
     expect(row.errors).toEqual([message]);
   });

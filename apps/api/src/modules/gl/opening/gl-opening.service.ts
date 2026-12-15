@@ -1,7 +1,6 @@
 import type {
   CreateOpeningJournalBody,
   ManualJournalDetailDto,
-  OpeningItemRow,
   OpeningItemImportDto,
   OpeningStatusDto,
 } from '@bos/contracts';

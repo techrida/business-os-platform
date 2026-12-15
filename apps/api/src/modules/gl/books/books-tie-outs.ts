@@ -13,7 +13,7 @@ import {
   vendorBills,
 } from '@bos/db';
 import { postingEventType } from '@bos/contracts';
-import { and, count, eq, gte, inArray, lte, sql } from 'drizzle-orm';
+import { and, count, eq, inArray, lte, sql } from 'drizzle-orm';
 
 import { billStatusAfter, requestStatusAfter } from '../../payouts/payout.rules';
 import { GlPosterService } from '../engine/gl-poster.service';
