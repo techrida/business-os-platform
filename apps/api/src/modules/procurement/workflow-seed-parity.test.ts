@@ -32,6 +32,8 @@ import {
   TIMESHEET_ENTRY_WORKFLOW_SPEC as SEEDED_TIMESHEET_ENTRY_SPEC,
   UAT_WAIVER_WORKFLOW_SPEC as SEEDED_UAT_WAIVER_SPEC,
   VENDOR_BILL_WORKFLOW_SPEC as SEEDED_VENDOR_BILL_SPEC,
+  FX_RATE_CORRECTION_WORKFLOW_SPEC as SEEDED_FX_RATE_CORRECTION_SPEC,
+  FX_REVALUATION_WORKFLOW_SPEC as SEEDED_FX_REVALUATION_SPEC,
 } from '../../../../../tools/seed-zitadel/src/workflow-specs';
 import {
   ASSET_DEPRECIATION_RUN_WORKFLOW_SPEC,
@@ -42,6 +44,7 @@ import { GL_CONFIG_CHANGE_WORKFLOW_SPEC } from '../gl/accounts/gl-accounts.rules
 import { GL_MANUAL_JOURNAL_WORKFLOW_SPEC } from '../gl/manual-journals/gl-manual-journals.rules.js';
 import { GL_PERIOD_REOPEN_WORKFLOW_SPEC } from '../gl/periods/gl-periods.rules';
 import { GL_RULE_SET_WORKFLOW_SPEC } from '../gl/rules/gl-rules.rules';
+import { FX_RATE_CORRECTION_WORKFLOW_SPEC, FX_REVALUATION_WORKFLOW_SPEC } from '../fx/fx-rules';
 import {
   MATCH_EXCEPTION_DOCUMENT_TYPE,
   MATCH_EXCEPTION_WORKFLOW_SPEC,
@@ -91,6 +94,20 @@ describe('seed workflow parity', () => {
     );
     expect(WorkflowSpecSchema.parse(SEEDED_ASSET_DISPOSAL_SPEC).documentType).toBe(
       ASSET_DISPOSAL_DOCUMENT_TYPE,
+    );
+  });
+
+  it('seeds fx_rate_correction with exactly the spec the API publishes', () => {
+    expect(SEEDED_FX_RATE_CORRECTION_SPEC).toStrictEqual(FX_RATE_CORRECTION_WORKFLOW_SPEC);
+    expect(WorkflowSpecSchema.parse(SEEDED_FX_RATE_CORRECTION_SPEC)).toStrictEqual(
+      WorkflowSpecSchema.parse(FX_RATE_CORRECTION_WORKFLOW_SPEC),
+    );
+  });
+
+  it('seeds fx_revaluation with exactly the spec the API publishes', () => {
+    expect(SEEDED_FX_REVALUATION_SPEC).toStrictEqual(FX_REVALUATION_WORKFLOW_SPEC);
+    expect(WorkflowSpecSchema.parse(SEEDED_FX_REVALUATION_SPEC)).toStrictEqual(
+      WorkflowSpecSchema.parse(FX_REVALUATION_WORKFLOW_SPEC),
     );
   });
 

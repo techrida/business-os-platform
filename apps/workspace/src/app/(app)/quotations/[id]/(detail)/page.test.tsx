@@ -1055,3 +1055,15 @@ it('lays the revision and the history side out as a wide main column and a right
   expect(html).toMatch(/class="[^"]*columns[^"]*mainAndRail[^"]*"/);
   expect(html.indexOf('revisionStack')).toBeLessThan(html.indexOf('historyStack'));
 });
+
+describe('compare revisions link', () => {
+  it('offers Compare revisions only with two revisions', async () => {
+    mocks.getQuotation.mockResolvedValue(
+      detail({ versions: [version({ id: V2, revisionNo: 1 })] }),
+    );
+    expect(await render()).not.toContain('Compare revisions');
+    mocks.getQuotation.mockResolvedValue(detail());
+    expect(await render()).toContain(`href="/quotations/${ID}/compare"`);
+    expect(await render()).toContain('Compare revisions');
+  });
+});

@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
   char,
   check,
   foreignKey,
@@ -10,6 +11,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 
+import { users } from './identity.js';
 import { appSchema, organizations, tenants } from './platform.js';
 
 /** Both lists are retired, never deleted: documents keep naming a retired row by id. */
@@ -33,6 +35,10 @@ export const companyBankAccounts = appSchema.table(
     currency: char('currency', { length: 3 }).notNull(),
     status: text('status', { enum: COMPANY_ACCOUNT_STATUSES }).notNull().default('active'),
     retiredAt: timestamp('retired_at', { withTimezone: true }),
+    /** Salary is paid from this account (0587, plan ruling 29); only a payroll.payout.read holder sets it. */
+    isPayrollAccount: boolean('is_payroll_account').notNull().default(false),
+    payrollMarkedBy: uuid('payroll_marked_by'),
+    payrollMarkedAt: timestamp('payroll_marked_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -43,6 +49,15 @@ export const companyBankAccounts = appSchema.table(
       columns: [t.tenantId, t.organizationId],
       foreignColumns: [organizations.tenantId, organizations.id],
     }),
+    foreignKey({
+      name: 'company_bank_accounts_payroll_marked_by_user_fk',
+      columns: [t.tenantId, t.payrollMarkedBy],
+      foreignColumns: [users.tenantId, users.id],
+    }),
+    check(
+      'company_bank_accounts_payroll_mark_check',
+      sql`(${t.payrollMarkedBy} IS NULL) = (${t.payrollMarkedAt} IS NULL)`,
+    ),
     check('company_bank_accounts_name_check', sql`btrim(${t.name}) <> ''`),
     check('company_bank_accounts_bank_name_check', sql`btrim(${t.bankName}) <> ''`),
     check('company_bank_accounts_last4_check', sql`${t.last4} ~ '^[A-Za-z0-9]{4}$'`),

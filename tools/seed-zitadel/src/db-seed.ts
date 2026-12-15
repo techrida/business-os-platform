@@ -590,7 +590,7 @@ async function seedInrPeg(client: pg.ClientBase, scope: SeedScope): Promise<numb
   const result = await client.query(
     `INSERT INTO app.fx_rates (tenant_id, currency, rate_npr, source, rate_date)
      VALUES ($1, 'INR', $2, 'NRB peg', $3)
-     ON CONFLICT (tenant_id, currency, rate_date) DO NOTHING`,
+     ON CONFLICT (tenant_id, currency, rate_date, revision) DO NOTHING`,
     [scope.tenantId, INR_PEG_RATE, INR_PEG_DATE],
   );
   return result.rowCount ?? 0;
