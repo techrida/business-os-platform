@@ -34,15 +34,35 @@ export class ServerErrorWatch {
   private lastBurstAtMs: number | null = null;
 
   record(route: string, correlationId: string | null, nowMs = Date.now()): void {
-    throw new Error('not implemented');
+    this.times.push(nowMs);
+    while (this.times.length > 0 && this.times[0] <= nowMs - ERROR_RATE_WINDOW_MS) {
+      this.times.shift();
+    }
+    while (this.times.length > ERROR_WINDOW_MAX) this.times.shift();
+    if (this.times.length <= ERROR_RATE_THRESHOLD) return;
+    if (
+      this.lastBurstAtMs !== null &&
+      nowMs - this.lastBurstAtMs < ERROR_BURST_COOLDOWN_MS
+    ) {
+      return;
+    }
+    this.lastBurstAtMs = nowMs;
+    const burst: ServerErrorBurst = { count: this.times.length, route, correlationId, atMs: nowMs };
+    for (const listener of this.listeners) {
+      try {
+        listener(burst);
+      } catch {
+        // A listener's failure must not reach the response path.
+      }
+    }
   }
 
   onBurst(listener: ServerErrorListener): void {
-    throw new Error('not implemented');
+    this.listeners.push(listener);
   }
 
   /** Lets the next error hand out a burst again after `delayMs`, as if the last burst was never sent. */
   retryAfter(delayMs: number, nowMs = Date.now()): void {
-    throw new Error('not implemented');
+    this.lastBurstAtMs = nowMs - ERROR_BURST_COOLDOWN_MS + delayMs;
   }
 }
