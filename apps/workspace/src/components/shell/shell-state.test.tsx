@@ -3,8 +3,12 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const router = vi.hoisted(() => ({ pathname: '/' }));
+vi.mock('next/navigation', () => ({ usePathname: () => router.pathname }));
+
 import type { NavGroup } from '@/lib/nav';
 
+import { ShellCountsProvider } from './shell-counts';
 import { ShellNav, ShellNavSearch } from './shell-nav';
 import {
   CollapseToggle,
@@ -36,7 +40,9 @@ async function renderShell() {
           <MenuButton />
           <DrawerCloseButton />
           <ShellNavSearch />
-          <ShellNav groups={GROUPS} />
+          <ShellCountsProvider initialInbox={0} initialNotifications={0}>
+            <ShellNav groups={GROUPS} />
+          </ShellCountsProvider>
           <ShellMain>
             <p>page</p>
           </ShellMain>
@@ -53,7 +59,14 @@ async function click(element: HTMLElement) {
   });
 }
 
+function typeInto(input: HTMLInputElement, value: string) {
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+  setValue?.call(input, value);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
 beforeEach(() => {
+  router.pathname = '/';
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('matchMedia', () => ({
     matches: false,
@@ -117,4 +130,33 @@ describe('ShellFrame state', () => {
     expect(main?.hasAttribute('inert')).toBe(false);
     expect(document.activeElement).toBe(menuButton);
   });
+
+  it('filters navigation and clears search when a destination is selected', async () => {
+    await renderShell();
+    const search = container.querySelector<HTMLInputElement>('input[aria-label="Search menu"]')!;
+    const nav = container.querySelector<HTMLElement>('#app-navigation')!;
+
+    await act(() => {
+      typeInto(search, 'dashboard');
+      return Promise.resolve();
+    });
+    expect(Array.from(nav.querySelectorAll('a'), (link) => link.getAttribute('href'))).toEqual(['/']);
+
+    await click(container.querySelector<HTMLButtonElement>('#shell-menu-button')!);
+    const dashboard = nav.querySelector<HTMLAnchorElement>('a[href="/"]')!;
+    await act(() => {
+      const event = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+      event.preventDefault();
+      dashboard.dispatchEvent(event);
+      return Promise.resolve();
+    });
+
+    expect(search.value).toBe('');
+    expect(frameState()).toBe('closed');
+    expect(nav.querySelectorAll('a')).toHaveLength(2);
+  });
 });
+
+function frameState() {
+  return container.querySelector<HTMLElement>('[data-shell-drawer]')?.getAttribute('data-shell-drawer');
+}
