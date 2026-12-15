@@ -221,10 +221,12 @@ test('restore-drill --repo 2 restores from repo2, checks the files copy and repo
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout.trim().split('\n').at(-1), /^\{"result":"pass","rto_seconds":\d+,"repo":2,"files":"checked"\}$/);
 
-  const restore = r.calls.find((args) => args.includes('restore-drill') && args.includes('-c'));
+  const restore = r.calls.find(
+    (args) => args.includes('restore-drill') && args.includes('-c') && args.some((arg) => arg.includes('pgbackrest --stanza=bos')),
+  );
   assert.ok(restore, 'the restored database is checked in the restore-drill service');
   assert.ok(restore.includes('DRILL_REPO=2'), 'repo 2 is passed to the container');
-  assert.ok(restore.at(-1).includes('--repo="$DRILL_REPO"'), 'the inner pgBackRest command selects repo 2');
+  assert.ok(restore.at(-2).includes('--repo="$DRILL_REPO"'), 'the inner pgBackRest command selects repo 2');
   assert.ok(
     r.calls.some((args) => args.at(-1) === 'RESTIC_REPOSITORY=/repo2' && args.some((arg) => arg.includes('restic restore latest'))),
     'the files check restores from repo2',
@@ -236,7 +238,9 @@ test('restore-drill without --repo prints today\'s result line', () => {
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout.trim().split('\n').at(-1), /^\{"result":"pass","rto_seconds":\d+\}$/);
 
-  const restore = r.calls.find((args) => args.includes('restore-drill') && args.includes('-c'));
+  const restore = r.calls.find(
+    (args) => args.includes('restore-drill') && args.includes('-c') && args.some((arg) => arg.includes('pgbackrest --stanza=bos')),
+  );
   assert.ok(restore, 'the restored database is checked in the restore-drill service');
   assert.ok(restore.includes('DRILL_REPO=1'), 'repo 1 remains the default');
   assert.equal(
