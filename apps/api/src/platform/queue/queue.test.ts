@@ -37,7 +37,7 @@ describe('SystemProcessor', () => {
   });
 
   it('rejects an unknown job instead of dropping it', async () => {
-    const processor = new SystemProcessor(new MetricsService());
+    const processor = new SystemProcessor(new MetricsService(), { run: vi.fn() } as never);
     await expect(processor.process({ name: 'system.nope' } as never)).rejects.toThrow(
       'Unknown system job',
     );
