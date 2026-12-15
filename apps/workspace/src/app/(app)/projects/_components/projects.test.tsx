@@ -174,6 +174,27 @@ it.each(['draft', 'planned', 'active'] as const)(
     expect(Boolean(button('Save Plan & Team'))).toBe(status !== 'active');
   },
 );
+it('edits type and business category while the plan is open', async () => {
+  mounted = await mountForm(
+    <PlanEditor project={{ ...project, status: 'draft' }} mayWrite people={[]} />,
+  );
+  const labels = [...mounted.container.querySelectorAll('label')].map((item) =>
+    item.textContent?.trim(),
+  );
+  expect(labels).toContain('Type');
+  expect(labels).toContain('Business category');
+  expect(field('type')).toBeTruthy();
+  expect(field('businessCategory')).toBeTruthy();
+
+  await mounted.unmount();
+  mounted = await mountForm(
+    <PlanEditor project={{ ...project, status: 'active' }} mayWrite people={[]} />,
+  );
+  expect(mounted.container.textContent).toContain('Service');
+  expect(mounted.container.textContent).toContain('Not set');
+  expect(field('type')).toBeNull();
+  expect(field('businessCategory')).toBeNull();
+});
 it('shows all eight tabs with correct links', async () => {
   mounted = await mountForm(
     await ProjectLayout({ params: Promise.resolve({ id: ID }), children: <p>Overview content</p> }),
