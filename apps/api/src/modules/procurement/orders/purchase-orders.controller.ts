@@ -5,6 +5,7 @@
 // of those grants, except the detail, which an approver of an approval about the order also opens (R4f Q1 b) and
 // which is a 404 for other active staff. Another entity's PO is a 404. Shares the `v1/procurement/purchase-orders` prefix with
 // the receipts unit's PurchaseOrderProgressController (GET :id/progress), which this class does not touch.
+import type { RecordActivityRow } from '@bos/contracts';
 import {
   Body,
   Controller,
@@ -73,6 +74,12 @@ export class PurchaseOrdersController {
   @AnyAuthenticated()
   versions(@Param('id', ParseUUIDPipe) id: string): Promise<PurchaseOrderVersionDto[]> {
     return this.orders.versions(id);
+  }
+
+  @Get(':id/activity')
+  @AnyAuthenticated()
+  activity(@Param('id', ParseUUIDPipe) id: string): Promise<RecordActivityRow[]> {
+    return this.orders.activity(id);
   }
 
   /**

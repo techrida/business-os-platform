@@ -7,6 +7,10 @@ import { Field } from '@/components/ui/field';
 import { FilterBar, useFilterNavigation } from '@/components/ui/filter-bar';
 import { MultiSelect, type MultiSelectOption } from '@/components/ui/multi-select';
 import { Select } from '@/components/ui/select';
+import type { ComboboxOption } from '@/components/ui/combobox-model';
+
+import { PickExisting } from '../../pick-existing';
+import { searchApprovedVendors } from '../../vendor-searcher';
 
 type Option = { value: string; label: string };
 
@@ -66,18 +70,22 @@ function VendorFilter({
   options,
 }: {
   value: string | undefined;
-  options: readonly Option[];
+  options: readonly ComboboxOption[];
 }) {
   const { setParam } = useFilterNavigation();
   return (
     <Field label="Vendor">
       {(control) => (
-        <Select
-          {...control}
+        <PickExisting
+          control={control}
           name="vendorId"
-          options={[{ value: '', label: 'All vendors' }, ...options]}
+          options={options}
           value={value ?? ''}
-          onChange={(event) => setParam('vendorId', event.target.value || undefined)}
+          onChange={(id) => setParam('vendorId', id || undefined)}
+          search={searchApprovedVendors}
+          placeholder="Search approved vendors by name or PAN"
+          emptyText="Search for an approved vendor."
+          noMatchText="No approved vendor matches."
         />
       )}
     </Field>
@@ -140,7 +148,7 @@ export function ProcurementReportFilters(props: {
   vendorId: string | undefined;
   projectId: string | undefined;
   status: readonly string[];
-  vendorOptions: readonly Option[] | null;
+  vendorOptions: readonly ComboboxOption[] | null;
   projectOptions: readonly Option[] | null;
   statusOptions: readonly MultiSelectOption[];
   /** Rows per page, kept when the form submits without JavaScript. */
