@@ -38,9 +38,21 @@ export function BillView({
             <dd>{day(view.invoiceDate)}</dd>
           </div>
           <div>
-            <dt>TDS withheld</dt>
+          <dt>Tax withheld</dt>
             <dd>{money(view.tdsAmount)}</dd>
           </div>
+        {view.paymentStatusShown && (
+          <div>
+            <dt>Paid amount</dt>
+            <dd>{money(view.paidAmount)}</dd>
+          </div>
+        )}
+        {view.paymentStatusShown && (
+          <div>
+            <dt>Last paid on</dt>
+            <dd>{view.lastPaidOn === null ? '—' : day(view.lastPaidOn)}</dd>
+          </div>
+        )}
           <div>
             <dt>Payable</dt>
             <dd className={styles.factTotal}>{money(view.payableTotal)}</dd>
@@ -48,38 +60,40 @@ export function BillView({
         </dl>
       </header>
 
-      <section aria-labelledby="bill-payments-heading" className={styles.section}>
-        <h2 id="bill-payments-heading" className={styles.sectionTitle}>
-          Payments
-        </h2>
-        {view.payments.length === 0 ? (
-          <p className={styles.muted}>No payments have been made against this bill yet.</p>
-        ) : (
-          <div className={styles.tableFrame}>
-            <table className={styles.table}>
-              <caption className={styles.visuallyHidden}>Payments against {view.number}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Paid on</th>
-                  <th scope="col">Bank reference</th>
-                  <th scope="col" className={styles.num}>
-                    Amount
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {view.payments.map((p) => (
-                  <tr key={`${p.paidOn}-${p.reference}`}>
-                    <td className={styles.nowrap}>{day(p.paidOn)}</td>
-                    <td className={styles.description}>{p.reference}</td>
-                    <td className={`${styles.num} ${styles.nowrap}`}>{money(p.amount)}</td>
+      {view.paymentStatusShown && (
+        <section aria-labelledby="bill-payments-heading" className={styles.section}>
+          <h2 id="bill-payments-heading" className={styles.sectionTitle}>
+            Payments
+          </h2>
+          {view.payments.length === 0 ? (
+            <p className={styles.muted}>No payments have been made against this bill yet.</p>
+          ) : (
+            <div className={styles.tableFrame}>
+              <table className={styles.table}>
+                <caption className={styles.visuallyHidden}>Payments against {view.number}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Paid on</th>
+                    <th scope="col">Reference</th>
+                    <th scope="col" className={styles.num}>
+                      Amount
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+                </thead>
+                <tbody>
+                  {view.payments.map((p, index) => (
+                    <tr key={`${p.paidOn}-${p.reference}-${index}`}>
+                      <td className={styles.nowrap}>{day(p.paidOn)}</td>
+                      <td className={styles.description}>{p.reference}</td>
+                      <td className={`${styles.num} ${styles.nowrap}`}>{money(p.amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }
