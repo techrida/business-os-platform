@@ -300,7 +300,9 @@ it('says "Finish the date" alone when only part of the day is typed in a require
   await typeSegment(segment('day'), '21');
   await submit(mounted.container);
   expect(
-    Array.from(mounted.container.querySelectorAll('[role="alert"]')).map((node) => node.textContent),
+    Array.from(mounted.container.querySelectorAll('[role="alert"]')).map(
+      (node) => node.textContent,
+    ),
   ).toEqual(['Finish the date']);
   expect(document.activeElement!.hasAttribute('data-placeholder')).toBe(true);
 });

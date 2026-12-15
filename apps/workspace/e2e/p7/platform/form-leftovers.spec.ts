@@ -3,7 +3,10 @@ import { expect, test } from '@playwright/test';
 import { signInAs } from '../../helpers/memo-flow';
 import { captureBoth, fits } from '../../helpers/p5-project';
 
-test('settings denied page hydrates cleanly and the tab icon loads', async ({ browser, baseURL }) => {
+test('settings denied page hydrates cleanly and the tab icon loads', async ({
+  browser,
+  baseURL,
+}) => {
   const { context, page } = await signInAs(browser, baseURL!, 'sales');
   try {
     const errors: string[] = [];
