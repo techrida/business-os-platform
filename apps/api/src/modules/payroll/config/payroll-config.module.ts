@@ -7,8 +7,13 @@ import { GlEngineModule } from '../../gl/engine/gl-engine.module';
 import { GlLinkOwnerRegistry } from '../../ledger/gl-link-owner.registry';
 import { LedgerModule } from '../../ledger/ledger.module';
 import { PayrollComponentsService } from './payroll-components.service';
+import { payrollComponentLinkOwner } from './payroll-component-link-owner';
 import { PayrollConfigCaller } from './payroll-config.caller';
 import { PayrollConfigController } from './payroll-config.controller';
+import {
+  payrollComponentVersionsExampleSource,
+  payrollTablesExampleSource,
+} from './payroll-example.sources';
 import { PayrollLockedCheck } from './payroll-locked-check';
 import { PayrollTablesService } from './payroll-tables.service';
 import { PayrollTestCalculationService } from './payroll-test-calculation.service';
@@ -31,5 +36,9 @@ export class PayrollConfigModule implements OnModuleInit {
     private readonly examples: ExampleConfigRegistry,
   ) {}
 
-  onModuleInit(): void {}
+  onModuleInit(): void {
+    this.linkOwners.register(payrollComponentLinkOwner);
+    this.examples.register(payrollComponentVersionsExampleSource);
+    this.examples.register(payrollTablesExampleSource);
+  }
 }
