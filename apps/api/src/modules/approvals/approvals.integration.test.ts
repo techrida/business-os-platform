@@ -3909,4 +3909,20 @@ describe('X-C35 badge announce after an approval action', () => {
       });
     });
   });
+
+  it('a rolled-back action announces nothing', async () => {
+    await withBadgeListener(async (payloads) => {
+      const { requestId } = await submit();
+      const requesterKey = badgeKey(scope.tenantId, U.requester);
+      await vi.waitFor(() => expect(payloads).toContain(requesterKey), {
+        timeout: 2_000,
+        interval: 50,
+      });
+      payloads.length = 0;
+
+      await expect(act(U.acc, requestId, { action: 'approve', expectedVersion: 99 })).rejects.toThrow();
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(payloads).toEqual([]);
+    });
+  });
 });
