@@ -40,3 +40,23 @@ test('the upgrade rehearsal refuses a stack that can send', () => {
   assert.match(script, /integration_connections/);
   assert.match(script, /STEP=sink/);
 });
+
+test('writers stay stopped from the checkpoint until the checks pass', () => {
+  const script = readScript('rehearse-upgrade.sh');
+  const orderedMarkers = [
+    'STEP=checkpoint',
+    'compose "${PROFILES[@]}" stop api worker workspace portal zitadel-login zitadel-api backup-scheduler caddy',
+    'STEP=system-role',
+    'STEP=migrate',
+    'STEP=checks',
+    'STEP=reopen',
+    'up -d --wait',
+  ];
+  let previous = -1;
+
+  for (const marker of orderedMarkers) {
+    const position = script.indexOf(marker, previous + 1);
+    assert.ok(position > previous, `${marker} follows the previous checkpoint step`);
+    previous = position;
+  }
+});
