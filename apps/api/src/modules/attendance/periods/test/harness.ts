@@ -64,6 +64,7 @@ import { AttendanceCorrectionOwnerPolicy } from '../../corrections/attendance-co
 import { AttendanceCorrectionSubject } from '../../corrections/attendance-correction.subject';
 import { correctionPunchSource } from '../../corrections/correction-punch.source';
 import { AttendanceCorrectionsService } from '../../corrections/corrections.service';
+import '../../corrections/corrections.reach';
 import { PeriodReopenSubject } from '../period-reopen.subject';
 import { AttendancePeriodsAdminService } from '../periods-admin.service';
 import { AttendancePeriodsService } from '../periods.service';
@@ -149,7 +150,9 @@ function grantsFor(role: RoleKey, extra: Partial<Record<Permission, AccessScope>
 
 export async function createPeriodWorld(drizzle: Drizzle): Promise<PeriodWorld> {
   const testDb = await createTestDatabase();
-  const app = createDb(testDb.appUrl, { max: 4 });
+  // The approvals engine reads approval_requests outside a request transaction (it filters by scope itself), so the
+  // hand-built services use the no-RLS test role, as the timesheets harness does.
+  const app = createDb(testDb.appNoRlsUrl, { max: 4 });
   const owner = createDb(testDb.ownerUrl, { max: 2 });
   const db = drizzle({ client: app.pool as never });
   const ownerDb = drizzle({ client: owner.pool as never });

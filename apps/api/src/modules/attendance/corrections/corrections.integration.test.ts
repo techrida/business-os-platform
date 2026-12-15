@@ -247,7 +247,7 @@ describe('attendance corrections', () => {
       seq: 3,
       kind: 'role',
       role_key: 'management',
-      reason: 'Management approval because the attendance period is locked',
+      reason: 'The correction is for a locked attendance period',
     });
   });
 
@@ -325,20 +325,24 @@ describe('attendance corrections', () => {
       response: { code: 'not_found', message: 'Attendance correction not found' },
     });
 
+    const paging = { limit: 50, offset: 0 } as const;
     world.as(world.users.U1);
-    expect((await world.corrections.list({ view: 'mine' })).items.map((x) => x.id)).toContain(
-      draft.id,
-    );
+    expect(
+      (await world.corrections.list({ view: 'mine', ...paging })).items.map((x) => x.id),
+    ).toContain(draft.id);
     world.as(world.users.U2);
-    const team = await world.corrections.list({ view: 'team' });
+    const team = await world.corrections.list({ view: 'team', ...paging });
     expect(team.items.map((x) => x.id)).toEqual([draft.id]);
     expect(team.total).toBe(1);
     world.as(world.users.U3);
-    const all = await world.corrections.list({ view: 'all' });
+    const all = await world.corrections.list({ view: 'all', ...paging });
     expect(all.items.map((x) => x.id)).toEqual([draft.id]);
     expect(all.total).toBe(1);
     world.as(world.users.U5);
-    expect(await world.corrections.list({ view: 'all' })).toEqual({ items: [], total: 0 });
+    expect(await world.corrections.list({ view: 'all', ...paging })).toEqual({
+      items: [],
+      total: 0,
+    });
   });
 
   it('W10 files attach to drafts only and are read with the correction', async () => {
