@@ -158,29 +158,20 @@ for name in "${SWAP[@]}"; do
   }
 done
 
-# Docker image tags are global to the daemon. Refuse to retag :dev while another project may use them.
+# Docker image tags are global to the daemon. Refuse to retag a :dev image while another project's container uses it.
 for service in "${TAG_USERS[@]}"; do
   containers="$(docker ps -aq --filter "label=com.docker.compose.service=$service")"
   while IFS= read -r container; do
     [[ -n "$container" ]] || continue
     project="$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project" }}' "$container")"
-    [[ "$project" == "$COMPOSE_PROJECT" ]] || {
-      log "the global dev image for $service is used by another Compose project; refusing image tag changes"
-      exit 1
-    }
-  done <<<"$containers"
-done
-
-# Docker image tags are global to the daemon. Refuse to retag :dev while another project may use them.
-for service in "${TAG_USERS[@]}"; do
-  containers="$(docker ps -aq --filter "label=com.docker.compose.service=$service")"
-  while IFS= read -r container; do
-    [[ -n "$container" ]] || continue
-    project="$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project" }}' "$container")"
-    [[ "$project" == "$COMPOSE_PROJECT" ]] || {
-      log "the global dev image for $service is used by another Compose project; refusing image tag changes"
-      exit 1
-    }
+    [[ "$project" == "$COMPOSE_PROJECT" ]] && continue
+    image="$(docker inspect -f '{{.Config.Image}}' "$container")"
+    case "$image" in
+      bos/api:dev | bos/workspace:dev | bos/portal:dev | bos/zitadel-login:dev)
+        log "the global dev image for $service is used by another Compose project; refusing image tag changes"
+        exit 1
+        ;;
+    esac
   done <<<"$containers"
 done
 
