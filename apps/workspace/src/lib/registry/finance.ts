@@ -94,7 +94,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/payables/batches',
     order: 70,
     permission: ['payables.payout.record', 'payables.payout.confirm'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.tax.tds',

@@ -43,10 +43,12 @@ export function remainingQuantity(ordered: string, planned: string, dispatched: 
   return Dec.max(0, new Dec(ordered).minus(planned).minus(dispatched)).toFixed(4);
 }
 
-/** What the caller may do now. dispatch, acknowledge and openReturn stay false until S29 and S34 set them. */
+/** What the caller may do now; later units add their own actions without changing these transitions. */
 export function deliveryCan(
   status: DeliveryOrderStatus,
   mayPrepare: boolean,
+  mayDispatch = false,
+  mayAcknowledge = false,
 ): DeliveryOrderView['can'] {
   const draft = mayPrepare && status === 'draft';
   return {
@@ -54,8 +56,8 @@ export function deliveryCan(
     reserve: draft,
     release: mayPrepare && status === 'reserved',
     cancel: mayPrepare && (status === 'draft' || status === 'reserved'),
-    dispatch: false,
-    acknowledge: false,
+    dispatch: mayDispatch && status === 'reserved',
+    acknowledge: mayAcknowledge && status === 'dispatched',
     openReturn: false,
   };
 }

@@ -68,6 +68,7 @@ import { PricingService } from '../../quotations/pricing/pricing.service';
 import { ContractDraftingService } from '../contract-drafting.service';
 import { ContractSubmitService } from '../contract-submit.service';
 import { ContractsService } from '../contracts.service';
+import { InAppESign } from '../esign/in-app-esign';
 import { ContractApprovalService } from './contract-approval.service';
 import { RecordEditors } from '../../../platform/sod/record-editors';
 import { CONTRACT_VERSION_DOCUMENT_TYPE, ContractVersionSubject } from './contract-version.subject';
@@ -275,7 +276,7 @@ beforeAll(async () => {
     null,
     () => NOW,
   );
-  contracts = new ContractsService(db, caller, audit, () => NOW);
+  contracts = new ContractsService(db, caller, audit, new InAppESign(audit), () => NOW);
   drafting = new ContractDraftingService(
     db,
     caller,

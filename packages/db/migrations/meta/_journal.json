@@ -1340,6 +1340,13 @@
       "breakpoints": true
     },
     {
+      "idx": 560,
+      "version": "7",
+      "when": 1783000001560,
+      "tag": "0560_payout_batches",
+      "breakpoints": true
+    },
+    {
       "idx": 565,
       "version": "7",
       "when": 1783000001565,
@@ -1543,6 +1550,13 @@
       "breakpoints": true
     },
     {
+      "idx": 790,
+      "version": "7",
+      "when": 1783000001790,
+      "tag": "0790_render_failure_delivery_order",
+      "breakpoints": true
+    },
+    {
       "idx": 850,
       "version": "7",
       "when": 1783000001850,
@@ -1718,10 +1732,24 @@
       "breakpoints": true
     },
     {
+      "idx": 955,
+      "version": "7",
+      "when": 1783000001955,
+      "tag": "0955_user_sign_ins",
+      "breakpoints": true
+    },
+    {
       "idx": 960,
       "version": "7",
       "when": 1783000001960,
       "tag": "0960_contract_version_route",
+      "breakpoints": true
+    },
+    {
+      "idx": 965,
+      "version": "7",
+      "when": 1783000001965,
+      "tag": "0965_contract_signing",
       "breakpoints": true
     },
     {
