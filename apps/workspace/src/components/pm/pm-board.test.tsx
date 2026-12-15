@@ -594,7 +594,9 @@ it.each([
         data.workItems.map((workItem, index) =>
           index === 0
             ? { ...workItem, stateId: reviewId, sortOrder: 196605, version: 9 }
-            : workItem,
+            : index === 2
+              ? { ...workItem, sortOrder: 131070 }
+              : workItem,
         ),
       ),
     );

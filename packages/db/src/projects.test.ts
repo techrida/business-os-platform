@@ -133,9 +133,10 @@ function parseSql(text: string): Map<string, Shape> {
         shape.names[kind].push(sqlEntry(kind, constraint[1] ?? '', constraint[2] ?? ''));
         continue;
       }
-      const column = /^\s*"(\w+)" (.+?)(?: PRIMARY KEY)?(?: DEFAULT .+?)?( NOT NULL)?,?$/.exec(
-        line,
-      );
+      const column =
+        /^\s*"(\w+)" (.+?)(?: GENERATED ALWAYS AS \(.*\) STORED)?(?: PRIMARY KEY)?(?: DEFAULT .+?)?( NOT NULL)?,?$/.exec(
+          line,
+        );
       if (column) {
         shape.columns.push(column[1] ?? '');
         shape.columnTypes.push(

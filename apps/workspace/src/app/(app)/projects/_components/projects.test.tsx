@@ -77,7 +77,7 @@ vi.mock('@/lib/api-kernel', () => ({
 }));
 vi.mock('@/lib/grants', () => ({
   getGrants: () => Promise.resolve(new Map()),
-  hasGrant: () => false,
+  hasGrant: () => true,
 }));
 vi.mock('../_lib/directory', () => ({
   projectPeople: () => Promise.resolve([]),
@@ -195,7 +195,7 @@ it('edits type and business category while the plan is open', async () => {
   expect(field('type')).toBeNull();
   expect(field('businessCategory')).toBeNull();
 });
-it('shows all eight tabs with correct links', async () => {
+it('shows all nine tabs with correct links when all project grants are present', async () => {
   mounted = await mountForm(
     await ProjectLayout({ params: Promise.resolve({ id: ID }), children: <p>Overview content</p> }),
   );
@@ -211,6 +211,7 @@ it('shows all eight tabs with correct links', async () => {
     ['Change Requests', `/projects/${ID}/change-requests`],
     ['UAT', `/projects/${ID}/uat`],
     ['Closure', `/projects/${ID}/closure`],
+    ['Billing rates', `/projects/${ID}/billing-rates`],
   ]);
 });
 
@@ -243,7 +244,16 @@ it.each([new ApiError(500, 'Server error'), new Error('Unexpected error')])(
   },
 );
 
-it.each(['board', 'milestones', 'cycles', 'budget', 'change-requests', 'uat', 'closure'])(
+it.each([
+  'board',
+  'milestones',
+  'cycles',
+  'budget',
+  'change-requests',
+  'uat',
+  'closure',
+  'billing-rates',
+])(
   'selects the %s route in the shared project navigation',
   async (section) => {
     const href = `/projects/${ID}/${section}`;
