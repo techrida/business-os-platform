@@ -247,7 +247,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/payroll/components',
     order: 40,
     permission: ['payroll.config.write', 'payroll.salary.read'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.payroll.reports',
