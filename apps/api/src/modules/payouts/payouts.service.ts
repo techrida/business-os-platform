@@ -21,6 +21,8 @@ import {
   type WithdrawPayoutBody,
 } from '@bos/contracts';
 import {
+  cashAccounts,
+  cheques,
   companyBankAccounts,
   documents,
   documentVersions,
@@ -410,7 +412,8 @@ export class PayoutsService {
         vendorId: request.vendorId,
         paymentRequestId: request.id,
         method: body.method,
-        fromBankAccountId: checked.accountId,
+        fromBankAccountId: checked.bankAccountId,
+        fromCashAccountId: checked.cashAccountId,
         payeeBankLast4: request.bankLast4,
         currency: request.currency,
         amount: checked.amount,
@@ -423,6 +426,64 @@ export class PayoutsService {
       .returning();
     if (payout === undefined) throw new Error('payout insert returned no row');
     await this.insertLines(tx, scope, payout.id, checked.lines);
+    if (body.chequeNo !== undefined) {
+      const [vendor] = await tx
+        .select({ legalName: vendors.legalName })
+        .from(vendors)
+        .where(and(eq(vendors.tenantId, scope.tenantId), eq(vendors.id, request.vendorId)));
+      let cheque: typeof cheques.$inferSelect;
+      try {
+        const [insertedCheque] = await tx
+          .insert(cheques)
+          .values({
+            ...scope,
+            direction: 'issued',
+            bankAccountId: checked.bankAccountId!,
+            chequeNo: body.chequeNo,
+            chequeDate: body.chequeDate!,
+            amount: checked.amount,
+            currency: request.currency,
+            partyName: vendor?.legalName ?? 'Vendor',
+            payoutId: payout.id,
+            status: 'open',
+          })
+          .returning();
+        if (!insertedCheque) throw new Error('cheque insert returned no row');
+        cheque = insertedCheque;
+      } catch (error) {
+        const pg = error as {
+          cause?: { code?: string; constraint?: string };
+          code?: string;
+          constraint?: string;
+        };
+        if (
+          (pg.cause?.code ?? pg.code) === '23505' &&
+          (pg.cause?.constraint ?? pg.constraint) ===
+            'cheques_tenant_org_account_direction_no_unique'
+        ) {
+          throw new ConflictException({
+            code: 'CHEQUE_NUMBER_TAKEN',
+            message: 'This cheque number is already registered',
+          });
+        }
+        throw error;
+      }
+      await tx
+        .update(payouts)
+        .set({ chequeId: cheque!.id, updatedAt: this.clock() })
+        .where(scoped(scope).where(payouts, eq(payouts.id, payout.id)));
+      await this.audit.record(tx, {
+        action: 'bank.cheque.registered',
+        entityType: 'cheques',
+        entityId: cheque!.id,
+        after: {
+          status: 'open',
+          direction: 'issued',
+          chequeNo: cheque!.chequeNo,
+          amount: cheque!.amount,
+        },
+      });
+    }
     if (body.proofDocumentIds !== undefined) {
       await this.linkProofs(tx, scope, actor, payout, body.proofDocumentIds);
     }
@@ -471,6 +532,18 @@ export class PayoutsService {
         if (next.paymentRequestId.toLowerCase() !== row.paymentRequestId?.toLowerCase()) {
           throw new PayoutError('PAYOUT_LINES_INVALID', 'A payment stays on its payment request');
         }
+        if (row.chequeId !== null && next.chequeNo !== undefined) {
+          const [existingCheque] = await tx
+            .select({ chequeNo: cheques.chequeNo })
+            .from(cheques)
+            .where(scoped(scope).where(cheques, eq(cheques.id, row.chequeId)));
+          if (existingCheque?.chequeNo !== next.chequeNo) {
+            throw new PayoutError(
+              'PAYOUT_LINES_INVALID',
+              'Cancel the cheque in the cheque register first',
+            );
+          }
+        }
         const request = await this.lockRequest(tx, scope, next.paymentRequestId);
         const checked = await this.checkAgainstRequest(tx, scope, request, next, row.id);
         await tx
@@ -479,7 +552,8 @@ export class PayoutsService {
         await this.insertLines(tx, scope, row.id, checked.lines);
         const updated = await updateVersioned(tx, payouts, row.id, body.expectedVersion, {
           method: next.method,
-          fromBankAccountId: checked.accountId,
+          fromBankAccountId: checked.bankAccountId,
+          fromCashAccountId: checked.cashAccountId,
           amount: checked.amount,
           paidOn: next.paidOn,
           bankReference: next.bankReference ?? null,
@@ -1017,8 +1091,44 @@ export class PayoutsService {
     excludePayoutId: string | null,
   ) {
     if (!isPayable(request.status)) throw notPayable(request.status);
-    const accountId = body.fromBankAccountId ?? request.fromBankAccountId;
-    await this.assertAccount(tx, scope, accountId, request.currency);
+    let bankAccountId: string | null;
+    let cashAccountId: string | null;
+    if (body.fromCashAccountId !== undefined) {
+      if (body.fromBankAccountId !== undefined || body.method !== 'cash') {
+        throw unprocessable('BANK_ACCOUNT_INVALID', 'A cash payment is paid from one cash account');
+      }
+      const [account] = await tx
+        .select({ status: cashAccounts.status, currency: cashAccounts.currency })
+        .from(cashAccounts)
+        .where(scoped(scope).where(cashAccounts, eq(cashAccounts.id, body.fromCashAccountId)))
+        .for('share');
+      if (account === undefined || account.status === 'retired') {
+        throw unprocessable(
+          'BANK_ACCOUNT_INVALID',
+          'Choose an active cash account of this company',
+        );
+      }
+      if (account.currency !== request.currency) {
+        throw new PayoutError(
+          'PAYOUT_ACCOUNT_CURRENCY',
+          `The paying account holds ${account.currency}, the request is in ${request.currency}`,
+        );
+      }
+      bankAccountId = null;
+      cashAccountId = body.fromCashAccountId;
+    } else {
+      bankAccountId = body.fromBankAccountId ?? request.fromBankAccountId;
+      cashAccountId = null;
+      await this.assertAccount(tx, scope, bankAccountId, request.currency);
+    }
+    if (body.chequeNo !== undefined || body.chequeDate !== undefined) {
+      if (body.method !== 'cheque') {
+        throw new PayoutError('PAYOUT_LINES_INVALID', 'Cheque details belong to a cheque payment');
+      }
+      if (body.chequeNo === undefined || body.chequeDate === undefined) {
+        throw new PayoutError('PAYOUT_LINES_INVALID', 'Enter the cheque number and date');
+      }
+    }
     let lines: CheckedPayoutLine[];
     let amount: string;
     if (request.paymentType === 'advance') {
@@ -1074,7 +1184,14 @@ export class PayoutsService {
       amount = payoutTotal(lines);
     }
     if (body.bankReference !== undefined) {
-      await this.assertReferenceFree(tx, scope, accountId, body.bankReference, excludePayoutId);
+      await this.assertReferenceFree(
+        tx,
+        scope,
+        bankAccountId,
+        cashAccountId,
+        body.bankReference,
+        excludePayoutId,
+      );
     }
     let fx: { fxRate: string | null; fxSource: string | null; fxDate: string | null } = {
       fxRate: null,
@@ -1100,7 +1217,7 @@ export class PayoutsService {
       }
       fx = { fxRate: body.fxRate, fxSource: body.fxSource, fxDate: body.fxDate };
     }
-    return { accountId, lines, amount, fx };
+    return { bankAccountId, cashAccountId, lines, amount, fx };
   }
 
   private async assertAccount(
@@ -1132,24 +1249,33 @@ export class PayoutsService {
   private async assertReferenceFree(
     tx: DbTransaction,
     scope: TxScope,
-    accountId: string,
+    bankAccountId: string | null,
+    cashAccountId: string | null,
     reference: string,
     excludePayoutId: string | null,
   ): Promise<void> {
     const key = bankReferenceKey(reference);
     if (key === '') return;
+    const accountId = bankAccountId ?? cashAccountId;
+    if (accountId === null) throw new Error('A payout reference needs a paying account');
+    const accountKey = `${bankAccountId === null ? 'cash' : 'bank'}:${accountId.toLowerCase()}`;
     // Two records on different requests lock different request rows and only share the account, so the check and
     // the insert are serialized per (account, reference key) for the rest of the transaction. The lock key comes from
     // the same SQL expression as the clash test, so two references the database calls equal always share one lock.
     await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended(${`payout_ref:${scope.tenantId}:${accountId.toLowerCase()}:`} || ${referenceKeySql(sql`${reference}::text`)}, 0))`,
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${`payout_ref:${scope.tenantId}:${accountKey}:`} || ${referenceKeySql(sql`${reference}::text`)}, 0))`,
     );
     const [clash] = await tx
       .select({ id: payouts.id })
       .from(payouts)
       .where(
         and(
-          scoped(scope).where(payouts, eq(payouts.fromBankAccountId, accountId)),
+          scoped(scope).where(
+            payouts,
+            bankAccountId === null
+              ? eq(payouts.fromCashAccountId, cashAccountId!)
+              : eq(payouts.fromBankAccountId, bankAccountId),
+          ),
           inArray(payouts.status, [...LIVE_PAYOUT_STATUSES]),
           sql`${payouts.bankReference} IS NOT NULL`,
           sql`${referenceKeySql(sql`${payouts.bankReference}`)} = ${referenceKeySql(sql`${reference}::text`)}`,

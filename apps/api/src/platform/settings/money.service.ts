@@ -13,7 +13,7 @@ import {
 import { fxRates } from '@bos/db';
 import { Dec, kathmanduDate } from '@bos/locale';
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, lte } from 'drizzle-orm';
+import { and, desc, eq, isNull, lte } from 'drizzle-orm';
 
 import { DB, type Db, type DbTransaction } from '../db/db.module';
 import type { TxScope } from '../db/tx';
@@ -81,6 +81,7 @@ export class MoneyService {
             eq(fxRates.tenantId, scope.tenantId),
             eq(fxRates.currency, money.currency),
             lte(fxRates.rateDate, day),
+            isNull(fxRates.supersededAt),
           ),
         )
         .orderBy(desc(fxRates.rateDate))
@@ -118,7 +119,8 @@ export class MoneyService {
    * section 7) inside the caller's transaction and returns its id.
    * ON CONFLICT DO NOTHING instead of catching the unique violation: in Postgres a violation aborts the
    * whole transaction, so the caller could not even roll back cleanly to report a 409. A rate is never
-   * overwritten; to correct one, enter it for a later date.
+   * overwritten; a wrong rate is corrected through an approved correction (P7 unit F22), which supersedes it with
+   * the next revision of the same day.
    */
   async setRate(
     tx: DbTransaction,
@@ -132,7 +134,9 @@ export class MoneyService {
       .insert(fxRates)
       .values({ tenantId, currency, rateNpr, rateDate, source, enteredBy: userId })
       // Name the target: a bare DO NOTHING would also swallow any other unique violation as "already exists".
-      .onConflictDoNothing({ target: [fxRates.tenantId, fxRates.currency, fxRates.rateDate] })
+      .onConflictDoNothing({
+        target: [fxRates.tenantId, fxRates.currency, fxRates.rateDate, fxRates.revision],
+      })
       .returning({ id: fxRates.id });
     if (!row) {
       throw new ConflictException({
@@ -159,6 +163,7 @@ export class MoneyService {
         and(
           eq(fxRates.tenantId, scope.tenantId),
           opts.currency ? eq(fxRates.currency, opts.currency) : undefined,
+          isNull(fxRates.supersededAt),
         ),
       )
       .orderBy(desc(fxRates.rateDate), desc(fxRates.currency))

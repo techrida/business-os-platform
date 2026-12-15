@@ -35,6 +35,13 @@ vi.mock('@/lib/api-company-accounts', () => ({
   retireExpenseAccount: vi.fn(),
   reactivateExpenseAccount: vi.fn(),
 }));
+const bankApi = vi.hoisted(() => ({ listBankAccounts: vi.fn(), listCashAccounts: vi.fn() }));
+vi.mock('@/lib/api-bank', () => bankApi);
+const held = vi.hoisted(() => new Set<string>());
+vi.mock('@/lib/grants', () => ({
+  getGrants: () => Promise.resolve(held),
+  hasGrant: (grants: Set<string>, permission: string) => grants.has(permission),
+}));
 
 const { default: CompanyAccountsPage, metadata } = await import('./page');
 
@@ -67,8 +74,11 @@ const expense = (over: Partial<Record<string, unknown>> = {}) => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  held.clear();
   api.listCompanyBankAccounts.mockResolvedValue([]);
   api.listExpenseAccounts.mockResolvedValue([]);
+  bankApi.listBankAccounts.mockResolvedValue([]);
+  bankApi.listCashAccounts.mockResolvedValue([]);
 });
 
 describe('the bank and expense accounts page', () => {
@@ -149,5 +159,52 @@ describe('the bank and expense accounts page', () => {
     // The other list still renders.
     expect(text).toContain('Office supplies');
     expect(text).toContain('Add expense account');
+  });
+
+  it('loads cash accounts and payroll marks only for their live grants', async () => {
+    await render();
+    expect(bankApi.listCashAccounts).not.toHaveBeenCalled();
+    expect(bankApi.listBankAccounts).not.toHaveBeenCalled();
+
+    held.add('bank.read');
+    held.add('payroll.payout.read');
+    bankApi.listCashAccounts.mockResolvedValue([
+      {
+        id: '44444444-4444-4444-8444-444444444444',
+        name: 'Petty cash',
+        currency: 'NPR',
+        custodianUserId: null,
+        status: 'active',
+        retiredAt: null,
+        version: 1,
+        createdAt: '2026-12-01T00:00:00Z',
+        updatedAt: '2026-12-01T00:00:00Z',
+        custodianName: null,
+        balance: '0.00',
+      },
+    ]);
+    bankApi.listBankAccounts.mockResolvedValue([
+      {
+        kind: 'bank',
+        id: '55555555-5555-4555-8555-555555555555',
+        name: 'Operating account',
+        currency: 'NPR',
+        bookBalance: '0.00',
+        bookBalanceNpr: '0.00',
+        lastReconciledOn: null,
+        isPayrollAccount: true,
+        linked: true,
+      },
+    ]);
+    api.listCompanyBankAccounts.mockResolvedValue([
+      bank({ id: '55555555-5555-4555-8555-555555555555' }),
+    ]);
+    const html = await render();
+    const text = visible(html);
+    expect(bankApi.listCashAccounts).toHaveBeenCalledWith(session);
+    expect(bankApi.listBankAccounts).toHaveBeenCalledWith(session);
+    expect(text).toContain('Cash accounts');
+    expect(text).toContain('Petty cash');
+    expect(html).toContain('Payroll account: Operating account');
   });
 });

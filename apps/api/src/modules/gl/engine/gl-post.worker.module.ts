@@ -4,13 +4,19 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 
+import { BankLedgerModule } from '../../bank/bank-ledger.module';
+import { GlLoadersModule } from '../loaders/gl-loaders.module';
 import { GlEngineModule } from './gl-engine.module';
 import { GL_POST_QUEUE } from './gl-post.constants';
 import { GlPostScheduler, GlPostSweeper } from './gl-post.sweeper';
-import { GlLoadersModule } from '../loaders/gl-loaders.module';
 
 @Module({
-  imports: [GlEngineModule, BullModule.registerQueue({ name: GL_POST_QUEUE }), GlLoadersModule],
+  imports: [
+    GlEngineModule,
+    GlLoadersModule,
+    BankLedgerModule,
+    BullModule.registerQueue({ name: GL_POST_QUEUE }),
+  ],
   providers: [GlPostSweeper, GlPostScheduler],
 })
 export class GlPostWorkerModule {}

@@ -425,7 +425,6 @@ const GENERIC_MESSAGE: Record<Exclude<ErrorCode, CommercialErrorCode>, string> =
   BILL_NOT_PAYABLE: 'A line names a bill that is not approved for payment',
   CURRENCY_MISMATCH: 'The payable items of a payment request must all be in one currency',
   PURCHASE_ORDER_NOT_FOUND: 'This vendor has no such purchase order',
-  BANK_ACCOUNT_INVALID: 'Choose an active bank account of this company',
   BANK_ACCOUNT_CURRENCY_MISMATCH: 'The bank account holds another currency than this payment',
   EXPENSE_ACCOUNT_INVALID: 'Choose an active expense account for every line',
   webhook_test_failed: 'The test delivery failed, so the webhook was not turned on.',

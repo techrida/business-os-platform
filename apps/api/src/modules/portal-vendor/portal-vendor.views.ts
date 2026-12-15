@@ -29,7 +29,9 @@ import {
 } from '@bos/contracts';
 import { z } from 'zod';
 
+import type { BillPayoutView } from '../payouts/payout-read.service';
 import { derivePoStatus } from '../procurement/receipts/receipt.rules';
+import { sumMoney } from '../procurement/sourcing/sourcing.rules';
 import { kathmanduDay } from '../quotations/reference/reference.types';
 
 // ---------------------------------------------------------------------------------------------- purchase orders
@@ -167,8 +169,14 @@ const BILL_STATUS_FOR_VENDOR: Readonly<Record<InternalBillStatus, VendorPortalBi
   };
 
 /** The coarse status a vendor sees, or null when the bill is not shown. */
-export const vendorBillStatus = (s: InternalBillStatus): VendorPortalBillStatus | null =>
-  BILL_STATUS_FOR_VENDOR[s];
+export const vendorBillStatus = (
+  s: InternalBillStatus,
+  paymentStatusShown = false,
+): VendorPortalBillStatus | null => {
+  if (s === 'partially_paid') return paymentStatusShown ? 'partly_paid' : 'approved_for_payment';
+  if (s === 'paid') return paymentStatusShown ? 'paid' : 'approved_for_payment';
+  return BILL_STATUS_FOR_VENDOR[s];
+};
 
 export interface BillSource {
   id: string;
@@ -183,11 +191,16 @@ export interface BillSource {
 }
 
 /** A bill as the vendor sees it; undefined for a credit note, an unnumbered bill or a voided bill. */
-export function toBillView(src: BillSource): VendorPortalBillView | undefined {
-  const status = vendorBillStatus(src.status);
+export function toBillView(
+  src: BillSource,
+  payouts: readonly BillPayoutView[] = [],
+  paymentStatusShown = false,
+): VendorPortalBillView | undefined {
+  const status = vendorBillStatus(src.status, paymentStatusShown);
   if (src.kind !== 'bill' || src.number === null || src.number === '' || status === null) {
     return undefined;
   }
+  const visiblePayouts = paymentStatusShown ? payouts : [];
   return VendorPortalBillViewSchema.parse({
     id: src.id,
     number: src.number,
@@ -195,10 +208,22 @@ export function toBillView(src: BillSource): VendorPortalBillView | undefined {
     invoiceDate: src.invoiceDate,
     currency: src.currency,
     payableTotal: src.payableTotal,
+    paidAmount: paymentStatusShown ? sumMoney(visiblePayouts.map((p) => p.amount)) : '0.00',
     tdsAmount: src.tdsTotal,
+    lastPaidOn:
+      visiblePayouts.length === 0
+        ? null
+        : visiblePayouts.reduce(
+            (latest, payout) => (payout.paidOn > latest ? payout.paidOn : latest),
+            visiblePayouts[0]!.paidOn,
+          ),
+    paymentStatusShown,
     status,
-    // Payout is out of P4's scope (AD1): no payment is executed yet, so none is listed.
-    payments: [],
+    payments: visiblePayouts.map((p) => ({
+      paidOn: p.paidOn,
+      amount: p.amount,
+      reference: p.bankReference ?? '',
+    })),
   });
 }
 

@@ -15,6 +15,7 @@ import {
 
 /** One sweep tick plus the Gotenberg deadline the worker's config allows by default, per try. */
 const TICK_AND_DEADLINE_MS = 60_000 + 60_000;
+const PREPARE_SLACK_MS = 5 * 60_000;
 
 describe('nextRetryPauseMs', () => {
   it('doubles the pause after each failure and gives up at the limit', () => {
@@ -45,5 +46,17 @@ describe('nextRetryPauseMs', () => {
       // Far above the create-to-receive gap (storing and hashing the bytes) it must not cut short.
       expect(orphanAfter).toBeGreaterThanOrEqual(5 * 60_000);
     }
+  });
+
+  it('leaves at least five minutes of slack after the slowest recovery and after the last retry', () => {
+    for (const orphanAfter of [INVOICE_ORPHAN_AFTER_MS, PO_ORPHAN_AFTER_MS]) {
+      const total = TICK_AND_DEADLINE_MS + orphanAfter + SWEEP_EVERY_MS + TICK_AND_DEADLINE_MS;
+      expect(total + PREPARE_SLACK_MS).toBeLessThanOrEqual(PDF_PREPARE_WITHIN_MS);
+    }
+
+    let total = 0;
+    for (let n = 1; n < MAX_RENDER_ATTEMPTS; n += 1) total += nextRetryPauseMs(n) ?? 0;
+    total += MAX_RENDER_ATTEMPTS * TICK_AND_DEADLINE_MS;
+    expect(total + PREPARE_SLACK_MS).toBeLessThanOrEqual(RENDER_GIVE_UP_WITHIN_MS);
   });
 });

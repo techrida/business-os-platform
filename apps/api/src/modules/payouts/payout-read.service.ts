@@ -2,6 +2,7 @@
 // F13 use. Every row it hands out has passed redactPayout.
 import type { Currency, PayoutDetailDto, PayoutDto, PayoutLineDto } from '@bos/contracts';
 import {
+  cashAccounts,
   companyBankAccounts,
   openItems,
   paymentRequests,
@@ -114,6 +115,7 @@ export class PayoutReadService {
     ];
     const vendorIds = distinct(rows.map((r) => r.vendorId));
     const accountIds = distinct(rows.map((r) => r.fromBankAccountId));
+    const cashAccountIds = distinct(rows.map((r) => r.fromCashAccountId));
     const userIds = distinct(rows.flatMap((r) => [r.recordedBy, r.confirmedBy]));
     const requestIds = distinct(rows.map((r) => r.paymentRequestId));
     const batchIds = distinct(rows.map((r) => r.batchId));
@@ -141,6 +143,16 @@ export class PayoutReadService {
                   inArray(companyBankAccounts.id, accountIds),
                 ),
               )
+          ).map((a) => [a.id, a.name]),
+    );
+    const cashAccountNames = new Map(
+      cashAccountIds.length === 0
+        ? []
+        : (
+            await tx
+              .select({ id: cashAccounts.id, name: cashAccounts.name })
+              .from(cashAccounts)
+              .where(scoped(scope).where(cashAccounts, inArray(cashAccounts.id, cashAccountIds)))
           ).map((a) => [a.id, a.name]),
     );
     const userNames = new Map(
@@ -184,11 +196,13 @@ export class PayoutReadService {
       paymentRequestId: r.paymentRequestId,
       method: r.method,
       fromBankAccountId: r.fromBankAccountId,
+      fromCashAccountId: r.fromCashAccountId,
       payeeBankLast4: r.payeeBankLast4,
       currency: r.currency,
       amount: r.amount,
       paidOn: r.paidOn,
       bankReference: r.bankReference,
+      chequeId: r.chequeId,
       status: r.status,
       recordedBy: r.recordedBy,
       confirmedBy: r.confirmedBy,
@@ -207,9 +221,11 @@ export class PayoutReadService {
       updatedAt: iso(r.updatedAt),
       payeeName: r.vendorId === null ? null : (vendorNames.get(r.vendorId) ?? null),
       fromAccountName:
-        r.fromBankAccountId === null
-          ? 'Unknown account'
-          : (accountNames.get(r.fromBankAccountId) ?? 'Unknown account'),
+        r.fromBankAccountId !== null
+          ? (accountNames.get(r.fromBankAccountId) ?? 'Unknown account')
+          : r.fromCashAccountId !== null
+            ? (cashAccountNames.get(r.fromCashAccountId) ?? 'Unknown account')
+            : 'Unknown account',
       recordedByName: userNames.get(r.recordedBy) ?? 'Unknown user',
       confirmedByName: r.confirmedBy === null ? null : (userNames.get(r.confirmedBy) ?? null),
       paymentRequestNumber:
