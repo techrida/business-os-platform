@@ -18,13 +18,23 @@ import {
   payouts,
 } from './schema/payouts.js';
 
-const SQL_TEXT = ['0525_payouts', '0586_deposit_and_cash_links']
-  .map((name) => readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
-  .join('\n');
+const SQL_0525 = readFileSync(
+  new URL('../migrations/0525_payouts.sql', import.meta.url),
+  'utf8',
+).replaceAll('\r\n', '\n');
+const SQL_0560 = readFileSync(
+  new URL('../migrations/0560_payout_batches.sql', import.meta.url),
+  'utf8',
+).replaceAll('\r\n', '\n');
+const SQL_0586 = readFileSync(
+  new URL('../migrations/0586_deposit_and_cash_links.sql', import.meta.url),
+  'utf8',
+).replaceAll('\r\n', '\n');
+const SQL_TEXT = `${SQL_0525}\n${SQL_0560}\n${SQL_0586}`;
 const PAYOUT_ADVANCE_SQL_TEXT = readFileSync(
   new URL('../migrations/0555_payout_advance_lines.sql', import.meta.url),
   'utf8',
-);
+).replaceAll('\r\n', '\n');
 
 const DRIZZLE: Record<string, PgTable> = {
   payouts,
@@ -81,6 +91,7 @@ function parseSql(text: string): Map<string, Shape> {
     return shape;
   };
   for (const block of text.matchAll(/CREATE TABLE "app"\."(\w+)" \(\n([\s\S]*?)\n\);/g)) {
+    if (!((block[1] ?? '') in DRIZZLE)) continue;
     const shape = shapeOf(block[1] ?? '');
     for (const line of (block[2] ?? '').split('\n')) {
       const constraint = /^\s*CONSTRAINT "(\w+)" (.*)$/.exec(line);
@@ -93,29 +104,28 @@ function parseSql(text: string): Map<string, Shape> {
       if (column) shape.columns.push(column[1] ?? '');
     }
   }
-  for (const m of text.matchAll(
-    /ALTER TABLE "app"\."(\w+)" (?:ADD COLUMN "(\w+)" |ADD CONSTRAINT "(\w+)" (.*)|DROP CONSTRAINT "(\w+)");?/g,
-  )) {
-    if (m[1] !== 'payouts') continue;
-    const shape = shapeOf(m[1]);
-    if (m[2]) {
-      shape.columns.push(m[2]);
-      continue;
+  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD COLUMN "(\w+)" [^;]+;/g)) {
+    if (!((m[1] ?? '') in DRIZZLE)) continue;
+    shapeOf(m[1] ?? '').columns.push(m[2] ?? '');
+  }
+  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" DROP CONSTRAINT "(\w+)";/g)) {
+    if (!((m[1] ?? '') in DRIZZLE)) continue;
+    for (const names of Object.values(shapeOf(m[1] ?? '').names)) {
+      const index = names.findIndex((entry) => entry.startsWith(`${m[2]} `) || entry === m[2]);
+      if (index >= 0) names.splice(index, 1);
     }
-    if (m[5]) {
-      for (const names of Object.values(shape.names)) {
-        const index = names.findIndex((entry) => entry.startsWith(`${m[5]} `) || entry === m[5]);
-        if (index >= 0) names.splice(index, 1);
-      }
-      continue;
-    }
-    if (SQL_ONLY.includes(m[3] ?? '')) continue;
-    const kind = kindOf(m[4] ?? '');
-    shape.names[kind].push(sqlEntry(kind, m[3] ?? '', m[4] ?? ''));
+  }
+  for (const m of text.matchAll(/ALTER TABLE "app"\."(\w+)" ADD CONSTRAINT "(\w+)" (.*);/g)) {
+    if (SQL_ONLY.includes(m[2] ?? '')) continue;
+    // 0525 also adds a unique key to payment_request_lines; payables-schema.test.ts compares that table.
+    if (!((m[1] ?? '') in DRIZZLE)) continue;
+    const kind = kindOf(m[3] ?? '');
+    shapeOf(m[1] ?? '').names[kind].push(sqlEntry(kind, m[2] ?? '', m[3] ?? ''));
   }
   for (const m of text.matchAll(
     /CREATE (?:UNIQUE )?INDEX "(\w+)" ON "app"\."(\w+)" USING btree \(([^)]*)\)/g,
   )) {
+    if (!((m[2] ?? '') in DRIZZLE)) continue;
     shapeOf(m[2] ?? '').names.index.push(`${m[1] ?? ''} (${cols(m[3] ?? '')})`);
   }
   return tables;
@@ -180,7 +190,7 @@ describe('0525_payouts and src/schema/payouts.ts', () => {
     expect([...parsed.keys()].sort()).toEqual(Object.keys(DRIZZLE).sort());
   });
 
-  it('S1 payouts matches 0525', () => {
+  it('S1 payouts matches 0525, 0560, and the 0586 links', () => {
     same('payouts');
   });
 
@@ -199,7 +209,7 @@ describe('0525_payouts and src/schema/payouts.ts', () => {
   });
 
   it('audits every table it creates', () => {
-    const attached = [...SQL_TEXT.matchAll(/SELECT audit\.attach\('app\.(\w+)'\);/g)].map(
+    const attached = [...SQL_0525.matchAll(/SELECT audit\.attach\('app\.(\w+)'\);/g)].map(
       (m) => m[1],
     );
     expect(attached.sort()).toEqual(Object.keys(DRIZZLE).sort());

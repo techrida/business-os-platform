@@ -86,6 +86,7 @@ const payout = (over: Record<string, unknown> = {}) => ({
   recordedByName: 'Asha Rai',
   confirmedByName: null,
   paymentRequestNumber: 'PAY-0042',
+  batchId: null,
   batchNumber: null,
   lines: [
     {

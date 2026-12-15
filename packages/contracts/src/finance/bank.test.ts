@@ -162,6 +162,7 @@ describe('bank contracts', () => {
         recordedByName: 'Accountant',
         confirmedByName: null,
         paymentRequestNumber: null,
+        batchId: null,
         batchNumber: null,
       }).success,
     ).toBe(true);

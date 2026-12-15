@@ -22,7 +22,7 @@ import {
   journals,
 } from './schema/gl.js';
 
-const SQL_TEXT = ['0520_gl_core', '0521_gl_core_rules']
+const SQL_TEXT = ['0520_gl_core', '0521_gl_core_rules', '0580_journal_read_indexes']
   .map((name) => readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
   .join('\n');
 
@@ -220,6 +220,20 @@ describe('0520_gl_core, 0521_gl_core_rules and src/schema/gl.ts', () => {
     ]) {
       expect(SQL_TEXT).not.toContain(name);
     }
+  });
+
+  it('0580 and gl.ts declare the same journal indexes', () => {
+    const indexes = getTableConfig(journals).indexes.map(
+      (index) =>
+        `${index.config.name ?? ''} (${index.config.columns.map((column) => ('name' in column ? column.name : '')).join(',')})`,
+    );
+    expect(indexes).toContain(
+      'journals_tenant_org_generation_type_idx (tenant_id,organization_id,generation,journal_type)',
+    );
+    expect(indexes).toContain(
+      'journals_tenant_org_source_idx (tenant_id,organization_id,source_type,source_id)',
+    );
+    expect(parsed.get('journals')?.names.index).toEqual(expect.arrayContaining(indexes));
   });
 
   it.each(['gl_account_roles', 'journals', 'journal_lines'])(

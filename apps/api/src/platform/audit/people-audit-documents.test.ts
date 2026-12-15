@@ -277,6 +277,36 @@ async function expenseDocumentFixture(
   return ids!;
 }
 
+/** A real travel advance and its kernel file, so audit visibility follows the owner employee. */
+async function travelAdvanceDocumentFixture(
+  scope: TxScope,
+  employeeUserId: string,
+  filedBy: string,
+): Promise<DocumentFixture> {
+  let ids: DocumentFixture | undefined;
+  await withTx(db, scope, systemActor('h16-audit-documents-test'), async (tx) => {
+    const employeeId = await insertEmployee(tx, scope, employeeUserId);
+    const costCenterId = randomUUID();
+    await tx.execute(sql`INSERT INTO app.cost_centers
+        (id, tenant_id, organization_id, code, name)
+      VALUES (${costCenterId}, ${scope.tenantId}, ${scope.organizationId}, ${`CC-${costCenterId}`}, 'Audit fixture')`);
+    const advanceId = randomUUID();
+    await tx.execute(sql`INSERT INTO app.travel_advances
+        (id, tenant_id, organization_id, number, employee_id, purpose, destination, trip_start, trip_end,
+         currency, amount, fx_rate, fx_rate_date, fx_rate_source, amount_npr, cost_center_id, filed_by)
+      VALUES (${advanceId}, ${scope.tenantId}, ${scope.organizationId}, ${`ADV-${advanceId}`}, ${employeeId},
+        'Audit fixture', 'Pokhara', '2026-12-14', '2026-12-16', 'NPR', '100.00', '1', '2026-12-14',
+        'NPR', '100.00', ${costCenterId}, ${filedBy})`);
+    const documentId = await insertKernelDocument(tx, scope, 'travel_advance', advanceId);
+    const versionId = await insertVersion(tx, scope, documentId);
+    await tx.execute(
+      sql`UPDATE app.documents SET current_version_id = ${versionId} WHERE id = ${documentId}`,
+    );
+    ids = { ownerId: advanceId, documentId, versionId };
+  });
+  return ids!;
+}
+
 beforeAll(async () => {
   testDb = await createTestDatabase();
   appPool = new Pool({ connectionString: testDb.appUrl, max: 6 });
@@ -602,6 +632,37 @@ describe('scoped expense receipt audit visibility', () => {
     );
     const otherOwnerVisibility = await visibilityFor(otherOwner, events);
     for (const e of events) expect(otherOwnerVisibility.get(e.id)).toBe(false);
+  });
+});
+
+describe('scoped travel advance document audit visibility', () => {
+  it('requires audit.read and expense.read on the advance employee', async () => {
+    const advanceUser = (await createStaffUser(appPool, { ...tenantA, roleKeys: [] })).userId;
+    const advance = await travelAdvanceDocumentFixture(scopeA, advanceUser, advanceUser);
+    const events = [
+      event('documents', {
+        entityId: advance.documentId,
+        after: documentImage(scopeA, advance.documentId, 'travel_advance', advance.ownerId),
+      }),
+      event('document_version', { entityId: advance.versionId, meta: { filename: 'advance.pdf' } }),
+    ];
+
+    const authorized = withGrants(
+      [
+        ['audit.read', 'all'],
+        ['expense.read', 'own'],
+      ],
+      { userId: advanceUser },
+    );
+    const allowed = await visibilityFor(authorized, events);
+    for (const e of events) expect(allowed.get(e.id)).toBe(true);
+
+    const documentsOnly = withGrants([
+      ['audit.read', 'all'],
+      ['documents.read', 'all'],
+    ]);
+    const denied = await visibilityFor(documentsOnly, events);
+    for (const e of events) expect(denied.get(e.id)).toBe(false);
   });
 });
 

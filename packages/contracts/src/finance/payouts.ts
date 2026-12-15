@@ -34,6 +34,7 @@ export const PayoutListQuerySchema = z.strictObject({
   payeeKind: PayoutPayeeKindSchema.optional(),
   vendorId: id.optional(),
   paymentRequestId: id.optional(),
+  batchId: id.optional(),
   from: date.optional(),
   to: date.optional(),
   q: searchParam,
@@ -144,6 +145,7 @@ export const PayoutDtoSchema = z.object({
   recordedByName: z.string(),
   confirmedByName: z.string().nullable(),
   paymentRequestNumber: z.string().nullable(),
+  batchId: id.nullable(),
   batchNumber: z.string().nullable(),
 });
 export type PayoutDto = z.infer<typeof PayoutDtoSchema>;

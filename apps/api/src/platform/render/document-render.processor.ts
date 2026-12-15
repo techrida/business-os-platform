@@ -79,7 +79,7 @@ export class DocumentRenderProcessor extends WorkerHost {
 
 /**
  * Registers the one-minute sweep (upsertJobScheduler is idempotent, so restarts never stack schedules) and removes the
- * schedules the three old per-type render queues left in Valkey.
+ * schedules the old per-type render queues left in Valkey.
  */
 @Injectable()
 export class DocumentRenderScheduler implements OnApplicationBootstrap {
@@ -90,6 +90,7 @@ export class DocumentRenderScheduler implements OnApplicationBootstrap {
     @InjectQueue('quotation.render') private readonly legacyQuotation: Queue,
     @InjectQueue('invoice.render') private readonly legacyInvoice: Queue,
     @InjectQueue('purchase-order.render') private readonly legacyPurchaseOrder: Queue,
+    @InjectQueue('delivery-order.render') private readonly legacyDeliveryOrder: Queue,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -102,6 +103,7 @@ export class DocumentRenderScheduler implements OnApplicationBootstrap {
       [this.legacyQuotation, LEGACY_RENDER_SCHEDULERS[0].scheduler],
       [this.legacyInvoice, LEGACY_RENDER_SCHEDULERS[1].scheduler],
       [this.legacyPurchaseOrder, LEGACY_RENDER_SCHEDULERS[2].scheduler],
+      [this.legacyDeliveryOrder, LEGACY_RENDER_SCHEDULERS[3].scheduler],
     ];
     for (const [queue, scheduler] of legacy) {
       try {

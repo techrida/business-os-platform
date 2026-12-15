@@ -23,6 +23,7 @@ vi.mock('./actions', () => ({
   createLimitAction: vi.fn(),
   updateLimitAction: vi.fn(),
   saveBandsAction: vi.fn(),
+  saveAdvancesAction: vi.fn(),
 }));
 const api = vi.hoisted(() => ({
   listExpenseCategories: vi.fn(),

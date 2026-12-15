@@ -80,7 +80,7 @@ export const SUPPLY_NAV_TABS: readonly NavTabEntry[] = [
     href: '/inventory/reorder',
     order: 40,
     permission: 'inventory.reorder.manage',
-    ready: false,
+    ready: true,
   },
   {
     id: 'supply.delivery-orders.all',
