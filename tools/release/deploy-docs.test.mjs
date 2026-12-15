@@ -539,3 +539,16 @@ test('the fresh VPS quick start covers DNS, firewall, Compose, the standalone en
   assert.match(install, /\n4\. Edge and proxy modes only[^\n]*\n[^]*scripts\/export-ca\.sh/);
   assert.match(freshHostRestore(), /\n6\. Edge and proxy modes only/);
 });
+
+test('migrations and the three database checks run before the writers start', () => {
+  const up = section('Upgrade');
+  const dumpAt = up.indexOf('pg_dump');
+  const migrateAt = up.indexOf('run --rm --no-deps migrate');
+  const checksAt = up.indexOf('check-tenancy check-audit check-rls');
+  const reopenAt = up.indexOf('$DC --profile core --profile app --profile files up -d --wait');
+
+  assert.ok(migrateAt >= 0, 'the migrations run separately with writers stopped');
+  assert.ok(checksAt >= 0, 'all three database checks run before the writers start');
+  assert.ok(dumpAt < migrateAt && migrateAt < reopenAt, 'migrations run after the dump and before reopen');
+  assert.ok(checksAt < reopenAt, 'the database checks run before reopen');
+});
