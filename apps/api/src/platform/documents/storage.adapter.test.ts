@@ -178,6 +178,16 @@ describe('DiskStorageAdapter', () => {
     await expect(storage.openClean(key)).rejects.toBeInstanceOf(StoredFileNotFoundError);
   });
 
+  it('hasClean tells a promoted file from a missing one', async () => {
+    const key = newKey();
+    const [tenantId = ''] = key.split('/');
+    await stored(key, Buffer.from('x'));
+    await storage.promote(key);
+
+    expect(await storage.hasClean(key)).toBe(true);
+    expect(await storage.hasClean(`${tenantId}/${randomUUID()}`)).toBe(false);
+  });
+
   it('refuses keys that are not <uuid>/<uuid> (path traversal guard)', () => {
     for (const key of [
       '../../etc/passwd',
