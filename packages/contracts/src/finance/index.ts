@@ -5,5 +5,6 @@ export * from './workflows.js';
 export * from './payouts.js';
 export * from './payout-batches.js';
 export * from './payables-aging.js';
-
+export * from './bank.js';
 export * from './assets.js';
+export * from './fx.js';

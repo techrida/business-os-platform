@@ -82,6 +82,7 @@ import { withTx, type Actor, type TxScope } from '../../platform/db/tx';
 import { EventsService } from '../../platform/events/events.service';
 import { canonicalSha256 } from '../../platform/hashing/canonical-json';
 import { exactMatch } from '../../platform/list';
+import { announceBadge } from '../../platform/notify/badge-channel';
 import { readSetting } from '../../platform/settings/settings.service';
 import { nameIn, personNameMap, personNames } from '../../platform/users/person-names';
 import { soleFounderOf, withoutSoleFounder } from '../../platform/sod/sole-founder';
@@ -2686,6 +2687,13 @@ export class ApprovalsService {
       result: a.result ?? null,
       createdAt: a.now,
     });
+    // The actor's own badge changed (an approval left or joined their inbox): announce it, so the shell
+    // re-reads within a second of the commit instead of at the next poll (X-C35). A delegate's decision
+    // also changes the inbox of the approver they acted for.
+    const touched = new Set(
+      [a.actorUserId, a.onBehalfOfUserId ?? null].filter((id): id is string => id !== null),
+    );
+    for (const userId of touched) await announceBadge(tx, scope.tenantId, userId);
   }
 
   async loadDto(q: Q, scope: TxScope, requestId: string): Promise<ApprovalRequestDto> {

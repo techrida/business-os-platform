@@ -204,10 +204,10 @@ export function sameNameVendors<T extends { legalName: string }>(
 
 /**
  * The records that keep a vendor from being discarded (archive from draft or pending_kyc): any purchasing or money
- * record that names it, by `table.column` in schema `app`. A row in one of these records vendor business or makes
- * the vendor an active preferred choice, so it is blocked, not discarded. Child rows (bill lines, payment request
- * lines, goods receipts, comparison scores, match results) hang off one of these parents and need no entry of their
- * own.
+ * record that names it, or makes it an active preferred choice, by `table.column` in schema `app`. A row in one of
+ * these means the vendor took part in business or remains an active choice, so it is blocked, not discarded. Child
+ * rows (bill lines, payment request lines, goods receipts, comparison scores, match results) hang off one of these
+ * parents and need no entry of their own.
  */
 export const DISCARD_BLOCKERS = [
   { table: 'rfq_vendors', column: 'vendor_id', label: 'RFQ invitations' },

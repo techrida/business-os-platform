@@ -411,12 +411,36 @@ describe('InvoiceRenderSweeper.sweep', () => {
     expect(Object.keys(f.store)).not.toContain('discardUnprinted');
   });
 
-  it('counts the failure even when the document of the failed try cannot be removed', async () => {
+  it('leaves the count to the orphan cleanup when the document of the failed try cannot be removed', async () => {
     const f = fixture();
     f.documents.receiveGenerated.mockRejectedValue(new Error('disk full'));
     f.store.discardUnfilled.mockRejectedValue(new Error('db hiccup'));
     await expect(f.sweeper.renderOne(candidate(1))).resolves.toBe('failed');
-    expect(f.store.recordFailure).toHaveBeenCalledWith(TX, candidate(1), 'error', NOW);
+    expect(f.store.discardUnfilled).toHaveBeenCalledWith(TX, candidate(1), 'doc-1', NOW);
+    expect(f.store.recordFailure).not.toHaveBeenCalled();
+    expect(f.audit.record).not.toHaveBeenCalled();
+  });
+
+  it('counts a failed try once across the failure and the orphan cleanup that removes its document', async () => {
+    const f = fixture();
+    f.documents.receiveGenerated.mockRejectedValue(new Error('disk full'));
+    f.store.discardUnfilled.mockRejectedValue(new Error('db hiccup'));
+    await f.sweeper.renderOne(candidate(1));
+    f.store.orphans.mockResolvedValue([
+      { tenantId: 'tenant-1', organizationId: 'org-1', documentId: 'doc-1' },
+    ]);
+    f.store.removeOrphan.mockResolvedValue(candidate(1));
+
+    const result = await f.sweeper.sweep();
+
+    expect(result.orphansRemoved).toBe(1);
+    expect(f.store.recordFailure).toHaveBeenCalledOnce();
+    expect(f.store.recordFailure).toHaveBeenCalledWith(
+      expect.anything(),
+      candidate(1),
+      'abandoned',
+      NOW,
+    );
   });
 
   it('removes the document of the failed try even when the failure cannot be counted', async () => {

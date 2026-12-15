@@ -28,6 +28,7 @@ import { NotifyWorkerModule } from './platform/notify/notify.worker.module';
 import { WebhooksWorkerModule } from './platform/webhooks/webhooks.worker.module';
 import { ObsModule } from './platform/obs/obs.module';
 import { QueueModule } from './platform/queue/queue.module';
+import { InvariantsWorkerModule } from './platform/queue/invariants.worker.module';
 import { MaintenanceWorkerModule } from './platform/queue/maintenance.worker.module';
 import { HeartbeatScheduler, SystemProcessor } from './platform/queue/system.processor';
 import { UsersWorkerModule } from './platform/users/users.worker.module';
@@ -64,6 +65,7 @@ import { PoAckReminderWorkerModule } from './modules/procurement/orders/acknowle
     EventsModule,
     QueueModule,
     MaintenanceWorkerModule,
+    InvariantsWorkerModule,
     AuditWorkerModule,
     DocumentsWorkerModule,
     EvidenceWorkerModule,
