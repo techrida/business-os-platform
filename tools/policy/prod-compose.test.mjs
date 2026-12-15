@@ -1735,8 +1735,8 @@ test("postgres, backup-scheduler and restore-drill mount the second pgBackRest r
     const service = svc(base, name);
     const repo2Mount =
       name === 'restore-drill'
-        ? '${BOS_BACKUP_REPO2_DIR:-pgbackrest-repo2}:/var/lib/pgbackrest-repo2:ro'
-        : '${BOS_BACKUP_REPO2_DIR:-pgbackrest-repo2}:/var/lib/pgbackrest-repo2';
+        ? '${BOS_BACKUP_REPO2_DIR-pgbackrest-repo2}:/var/lib/pgbackrest-repo2:ro'
+        : '${BOS_BACKUP_REPO2_DIR-pgbackrest-repo2}:/var/lib/pgbackrest-repo2';
     assert.ok(service.volumes.includes(repo2Mount), `${name} mounts repo2`);
     assert.equal(
       service.environment.PGBACKREST_REPO2_CIPHER_PASS,
@@ -1751,7 +1751,7 @@ test("postgres, backup-scheduler and restore-drill mount the second pgBackRest r
 test('the scheduler mounts the second files repository at /repo2 and names it', () => {
   const scheduler = svc(base, 'backup-scheduler');
   assert.ok(
-    scheduler.volumes.includes('${BOS_FILES_REPO2_DIR:-files-restic-repo2}:/repo2'),
+    scheduler.volumes.includes('${BOS_FILES_REPO2_DIR-files-restic-repo2}:/repo2'),
     'backup-scheduler mounts the second files repository',
   );
   assert.equal(scheduler.environment.RESTIC_REPOSITORY_OFFSITE, '/repo2');

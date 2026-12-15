@@ -197,7 +197,7 @@ services:
       - pgdata:/var/lib/postgresql/data
       - pgbackrest-repo:/var/lib/pgbackrest
       # repo2: a host folder when BOS_BACKUP_REPO2_DIR is set (it must exist and belong to uid 999), else the volume.
-      - ${BOS_BACKUP_REPO2_DIR:-pgbackrest-repo2}:/var/lib/pgbackrest-repo2
+      - ${BOS_BACKUP_REPO2_DIR-pgbackrest-repo2}:/var/lib/pgbackrest-repo2
       # Shared with backup-scheduler: a second container needs this socket to run `pgbackrest backup` against us.
       - pgsocket:/var/run/postgresql
       # U2 owns this file. long syntax + create_host_path false: if it is missing, compose fails instead of
@@ -257,7 +257,7 @@ services:
       PGBACKREST_REPO2_CIPHER_PASS: ${PGBACKREST_REPO1_CIPHER_PASS:?set PGBACKREST_REPO1_CIPHER_PASS in .env (backups are encrypted)}
     volumes:
       - files-restic-repo:/repo
-      - ${BOS_FILES_REPO2_DIR:-files-restic-repo2}:/repo2
+      - ${BOS_FILES_REPO2_DIR-files-restic-repo2}:/repo2
       - type: volume
         source: files
         target: /data
@@ -267,7 +267,7 @@ services:
       - pgdata:/var/lib/postgresql/data:ro
       - pgsocket:/var/run/postgresql
       - pgbackrest-repo:/var/lib/pgbackrest
-      - ${BOS_BACKUP_REPO2_DIR:-pgbackrest-repo2}:/var/lib/pgbackrest-repo2
+      - ${BOS_BACKUP_REPO2_DIR-pgbackrest-repo2}:/var/lib/pgbackrest-repo2
       - type: bind
         source: ../postgres/pgbackrest.conf
         target: /etc/pgbackrest/pgbackrest.conf
@@ -933,7 +933,7 @@ services:
       RESTIC_REPOSITORY: /repo
     volumes:
       - pgbackrest-repo:/var/lib/pgbackrest:ro
-      - ${BOS_BACKUP_REPO2_DIR:-pgbackrest-repo2}:/var/lib/pgbackrest-repo2:ro
+      - ${BOS_BACKUP_REPO2_DIR-pgbackrest-repo2}:/var/lib/pgbackrest-repo2:ro
       - pgdata-drill:/var/lib/postgresql/data
       - files-restic-repo:/repo:ro
       - type: bind
