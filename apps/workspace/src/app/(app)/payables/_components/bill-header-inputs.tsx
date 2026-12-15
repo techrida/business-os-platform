@@ -1,5 +1,6 @@
 'use client';
 
+import type { Currency } from '@bos/locale';
 import { ALLOWED_MIME, MAX_UPLOAD_BYTES } from '@bos/contracts/constants';
 import { useRouter } from 'next/navigation';
 import { useMemo, useRef, useState } from 'react';
@@ -8,7 +9,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import type { ComboboxOption } from '@/components/ui/combobox-model';
 import { DatePicker } from '@/components/ui/date-picker';
-import { Field, Input } from '@/components/ui/field';
+import { Field, Input, Select } from '@/components/ui/field';
 import { Icon } from '@/components/ui/icon';
 import { toast } from '@/components/ui/toast';
 import { guessMime } from '@/lib/kernel-ui';
@@ -32,6 +33,8 @@ export interface BillEntryHeader {
   vendorPartyId?: string;
   vendorName?: string;
   purchaseOrderId?: string;
+  /** Approved or settled bills of any vendor, used when entering a credit note against a bill. */
+  creditableBills?: readonly { id: string; vendorId: string; currency: string; label: string }[];
   /** Today as YYYY-MM-DD in the tenant's calendar: the invoice date starts here and stays editable. */
   today?: string;
 }
@@ -69,16 +72,26 @@ export function BillHeaderInputs({
   errors,
   pending,
   onReady,
+  onKindChange,
+  onCurrencyChange,
 }: {
   entry: BillEntryHeader;
   errors: Record<string, string>;
   pending: boolean;
   onReady: (ready: boolean) => void;
+  onKindChange?: (kind: 'bill' | 'vendor_credit_note') => void;
+  onCurrencyChange?: (currency: Currency) => void;
 }) {
   const router = useRouter();
   const [vendorId, setVendorId] = useState(entry.vendorPartyId ?? '');
   const [invoiceNo, setInvoiceNo] = useState('');
   const [invoiceDate, setInvoiceDate] = useState(entry.today ?? '');
+  const [kind, setKind] = useState<'bill' | 'vendor_credit_note'>('bill');
+  const [creditsBillId, setCreditsBillId] = useState('');
+  const [currency, setCurrency] = useState<Currency>('NPR');
+  const [fxRate, setFxRate] = useState('');
+  const [fxSource, setFxSource] = useState('');
+  const [fxDate, setFxDate] = useState(entry.today ?? '');
   const [documentId, setDocumentId] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -96,7 +109,11 @@ export function BillHeaderInputs({
     () => (entry.searchOrders === true && vendorId !== '' ? orderSearcher(vendorId) : undefined),
     [entry.searchOrders, vendorId],
   );
-  const showOrders = vendorId !== '' && (vendorOrders.length > 0 || entry.searchOrders === true);
+  const showOrders =
+    kind === 'bill' && vendorId !== '' && (vendorOrders.length > 0 || entry.searchOrders === true);
+  const vendorCreditBills = vendorId
+    ? (entry.creditableBills ?? []).filter((b) => b.vendorId === vendorId)
+    : [];
 
   // An order shows its number and status, and the vendor it is for (the picker is searchable by either).
   const chosenVendorName = vendorOptions.find((v) => v.id === vendorId)?.label ?? vendorLabel;
@@ -188,6 +205,11 @@ export function BillHeaderInputs({
                 onChange={(id, option) => {
                   setVendorId(id);
                   setVendorLabel(option?.label ?? '');
+                  setCreditsBillId('');
+                  if (kind === 'vendor_credit_note') {
+                    setCurrency('NPR');
+                    onCurrencyChange?.('NPR');
+                  }
                   setDocumentId('');
                   onReady(false);
                 }}
@@ -246,6 +268,133 @@ export function BillHeaderInputs({
             />
           )}
         </Field>
+        <Field label="Kind" error={errors['kind']}>
+          {(control) => (
+            <Select
+              name="kind"
+              value={kind}
+              disabled={busy}
+              onChange={(e) => {
+                const next =
+                  e.target.value === 'vendor_credit_note' ? 'vendor_credit_note' : 'bill';
+                setKind(next);
+                onKindChange?.(next);
+                setCreditsBillId('');
+                if (next === 'vendor_credit_note') {
+                  setCurrency('NPR');
+                  onCurrencyChange?.('NPR');
+                }
+              }}
+              {...control}
+            >
+              <option value="bill">Bill</option>
+              <option value="vendor_credit_note">Credit note</option>
+            </Select>
+          )}
+        </Field>
+        {kind === 'vendor_credit_note' ? (
+          <Field
+            label="Credited bill"
+            hint={
+              vendorCreditBills.length === 0
+                ? 'This vendor has no approved bill to credit.'
+                : undefined
+            }
+            error={errors['creditsBillId']}
+          >
+            {(control) => (
+              <Select
+                name="creditsBillId"
+                value={creditsBillId}
+                disabled={busy || vendorCreditBills.length === 0}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setCreditsBillId(id);
+                  const bill = vendorCreditBills.find((b) => b.id === id);
+                  if (
+                    bill &&
+                    (bill.currency === 'NPR' || bill.currency === 'USD' || bill.currency === 'INR')
+                  ) {
+                    setCurrency(bill.currency);
+                    onCurrencyChange?.(bill.currency);
+                  }
+                }}
+                {...control}
+              >
+                <option value="">Choose a bill</option>
+                {vendorCreditBills.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.label}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        ) : null}
+        <Field label="Currency" error={errors['currency']}>
+          {(control) => (
+            <Select
+              name="currency"
+              value={currency}
+              disabled={busy || kind === 'vendor_credit_note'}
+              onChange={(e) => {
+                const v = e.target.value;
+                const next: Currency = v === 'USD' || v === 'INR' ? v : 'NPR';
+                setCurrency(next);
+                onCurrencyChange?.(next);
+              }}
+              {...control}
+            >
+              <option value="NPR">NPR</option>
+              <option value="USD">USD</option>
+              <option value="INR">INR</option>
+            </Select>
+          )}
+        </Field>
+        {kind === 'vendor_credit_note' ? (
+          <input type="hidden" name="currency" value={currency} />
+        ) : null}
+        {kind === 'bill' && currency !== 'NPR' ? (
+          <>
+            <Field label="Rate (NPR per unit)" error={errors['fxRate']}>
+              {(control) => (
+                <Input
+                  name="fxRate"
+                  inputMode="decimal"
+                  value={fxRate}
+                  onChange={(e) => setFxRate(e.target.value)}
+                  required
+                  {...control}
+                />
+              )}
+            </Field>
+            <Field label="Rate source" error={errors['fxSource']}>
+              {(control) => (
+                <Input
+                  name="fxSource"
+                  placeholder="Nepal Rastra Bank"
+                  maxLength={60}
+                  value={fxSource}
+                  onChange={(e) => setFxSource(e.target.value)}
+                  required
+                  {...control}
+                />
+              )}
+            </Field>
+            <Field label="Rate date" error={errors['fxDate']}>
+              {(control) => (
+                <DatePicker
+                  name="fxDate"
+                  value={fxDate}
+                  onChange={setFxDate}
+                  max={entry.today}
+                  required
+                  {...control}
+                />
+              )}
+            </Field>
+          </>
+        ) : null}
       </div>
       <Field
         label="Invoice file"

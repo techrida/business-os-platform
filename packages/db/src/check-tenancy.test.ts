@@ -165,6 +165,7 @@ describe('tenant-scoped tables (ADR 0027 §6)', () => {
         'app.role_permission_levels',
         'app.tenants',
         'app.user_roles',
+        'app.user_sign_ins',
         'app.users',
         'app.catalog_categories',
         'app.catalog_items',

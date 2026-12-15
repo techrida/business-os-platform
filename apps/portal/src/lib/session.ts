@@ -31,11 +31,13 @@ const store = createSessionStore<Session>({
 });
 
 export type { GetSessionOptions } from '@bos/bff-core';
+export type { SessionTimes } from '@bos/bff-core';
 export {
   ABSOLUTE_SECONDS,
   IDLE_SECONDS,
   onClientError,
   safeReturnTo,
+  sessionRef,
   signInPath,
   VALKEY_CLIENT_OPTIONS,
   whenReady,
@@ -52,4 +54,5 @@ export const {
   peekSession,
   sessionStatus,
   getSession,
+  sessionTimes,
 } = store;

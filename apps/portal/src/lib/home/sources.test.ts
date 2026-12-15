@@ -64,6 +64,7 @@ describe('portal to-do loader', () => {
       'vendor',
       'broken',
       'two',
+      'commercial.contracts-to-sign',
       'supply',
     ]);
   });

@@ -30,6 +30,9 @@ import { LeaveRequestsService } from './requests/leave-requests.service';
 import { LeaveRequestSubject } from './requests/leave-request.subject';
 import { LeaveRequestOwnerPolicy } from './requests/leave-request-document.policy';
 import { LeaveAwaySource } from './requests/leave-away.source';
+import { LeaveTeamCalendarController } from './team-calendar/team-calendar.controller';
+import { LeaveConflictsService } from './team-calendar/leave-conflicts';
+import { LeaveTeamCalendarService } from './team-calendar/team-calendar.service';
 
 @Module({
   imports: [
@@ -49,11 +52,14 @@ import { LeaveAwaySource } from './requests/leave-away.source';
     LeaveBalancesController,
     LeaveRequestsController,
     LeaveOverviewController,
+    LeaveTeamCalendarController,
   ],
   providers: [
     LeaveRequestsService,
     LeaveRequestSubject,
     LeaveRequestOwnerPolicy,
+    LeaveConflictsService,
+    LeaveTeamCalendarService,
     LeaveTileProvider,
     LeaveAwaySource,
   ],

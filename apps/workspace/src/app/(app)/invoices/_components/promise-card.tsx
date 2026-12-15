@@ -70,7 +70,7 @@ export function PromiseCard({
             invoiceId={invoiceId}
             idempotencyKey={randomUUID()}
             today={today}
-            replacing={open !== undefined ? day(open.promisedDate) : null}
+            replacing={open !== undefined ? { id: open.id, date: day(open.promisedDate) } : null}
             reloadHref={reloadHref}
           />
         ) : null

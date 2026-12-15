@@ -31,7 +31,7 @@ export class ContractVersionOwnerPolicy implements DocumentOwnerPolicy {
   readonly readPermission = 'contract.read';
   // contract.read alone: a documents.read grant must not open a contract PDF outside the contract's own scope.
   readonly readPermissionOnly = true;
-  readonly uploadPermission = 'contract.draft';
+  readonly uploadPermission = ['contract.draft', 'contract.sign'] as const;
 
   constructor(private readonly db: Db) {}
 
@@ -48,9 +48,10 @@ export class ContractVersionOwnerPolicy implements DocumentOwnerPolicy {
     };
   }
 
-  /** No user file on a contract version in this unit. */
-  canAttach(_scope: TxScope, _ownerId: string, _tx?: DbTransaction): Promise<boolean> {
-    return Promise.resolve(false);
+  /** A signed copy may be attached while its approved version is waiting for the upload to be recorded. */
+  async canAttach(scope: TxScope, ownerId: string, tx?: DbTransaction): Promise<boolean> {
+    const head = await this.head(scope, ownerId, tx);
+    return head !== undefined && head.status === 'approved';
   }
 
   /** The render job, and only on a version that left draft. Every other system actor is refused. */
@@ -60,11 +61,12 @@ export class ContractVersionOwnerPolicy implements DocumentOwnerPolicy {
     actor: Pick<Actor, 'kind' | 'id'>,
     tx?: DbTransaction,
   ): Promise<boolean> {
-    if (actor.kind !== 'system' || !actor.id.startsWith(`system:${CONTRACT_RENDER_JOB_PREFIX}`)) {
-      return false;
-    }
+    if (actor.kind !== 'system') return false;
     const head = await this.head(scope, ownerId, tx);
-    return head !== undefined && !NOT_RENDERABLE.has(head.status);
+    if (head === undefined) return false;
+    if (actor.id.startsWith(`system:${CONTRACT_RENDER_JOB_PREFIX}`))
+      return !NOT_RENDERABLE.has(head.status);
+    return actor.id.startsWith('system:contract-signing') && head.status === 'signed';
   }
 
   /** The version in this tenant and entity with its contract's owner, on `tx` or in its own read-only transaction. */

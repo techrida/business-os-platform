@@ -307,6 +307,21 @@ export const RoutePlanSchema = z.object({
 });
 export type RoutePlan = z.infer<typeof RoutePlanSchema>;
 
+/** One step of a workflow in use that would stop a request today (GET /v1/admin/workflows/readiness, X-C36). */
+export const WorkflowReadinessItemSchema = z.object({
+  documentType: z.string(),
+  /** The spec's step id (a base step or the step a rule adds). */
+  stepId: z.string(),
+  /** One plain sentence, one of READINESS_REASONS in the API. */
+  reason: z.string(),
+});
+export type WorkflowReadinessItem = z.infer<typeof WorkflowReadinessItemSchema>;
+
+export const WorkflowReadinessSchema = z.object({
+  blocked: z.array(WorkflowReadinessItemSchema),
+});
+export type WorkflowReadiness = z.infer<typeof WorkflowReadinessSchema>;
+
 /**
  * POST /v1/admin/workflows/:key/versions/:v/publish. `reason` is for the small-team rule (F1-Q11 a): a Founder who
  * saved the draft may publish it alone only when nobody else may publish, and must say why. Blank is accepted here

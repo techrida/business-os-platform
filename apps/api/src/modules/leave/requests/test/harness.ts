@@ -21,6 +21,7 @@ import { NumberingService } from '../../../../platform/settings/numbering.servic
 import { WorkCalendarService } from '../../../work-calendar/work-calendar.service';
 import { LeaveRequestsReadService } from '../leave-requests-read.service';
 import { LeaveRequestsService } from '../leave-requests.service';
+import { LeaveConflictsService } from '../../team-calendar/leave-conflicts';
 
 export async function createLeaveHarness() {
   const testDb = await createTestDatabase();
@@ -185,6 +186,7 @@ export async function createLeaveHarness() {
     notify as never,
     audit,
     new LeaveRequestsReadService(apiDb),
+    new LeaveConflictsService(),
     () => new Date('2026-12-07T06:00:00Z'),
   );
   return {

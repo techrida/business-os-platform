@@ -10,6 +10,7 @@ import {
 import { Alert } from '@/components/ui/alert';
 import { Field, Textarea } from '@/components/ui/field';
 import type { PayoutDetail } from '@/lib/api-payouts';
+import Link from 'next/link';
 
 import styles from '../../payables.module.css';
 import {
@@ -120,11 +121,26 @@ function PayoutCommand({
  */
 export function PayoutActions(props: {
   payout: PayoutDetail;
+  batch?: {
+    id: string;
+    number: string;
+    status: 'draft' | 'exported' | 'confirmed' | 'cancelled';
+  } | null;
   canConfirm: boolean;
   isRecorder: boolean;
   keys: Record<'confirm' | 'reject' | 'withdraw' | 'reverse', string>;
 }): ReactNode {
   const { payout, canConfirm, isRecorder, keys } = props;
+  if (payout.batchId !== null && props.batch?.status !== 'confirmed') {
+    const number = props.batch?.number ?? payout.batchNumber ?? 'this batch';
+    return (
+      <Alert tone="info">
+        This payment is in batch{' '}
+        <Link href={`/payables/batches/${encodeURIComponent(payout.batchId)}`}>{number}</Link>.{' '}
+        Confirm or cancel it there.
+      </Alert>
+    );
+  }
   const recorded = payout.status === 'recorded';
   const commands: ReactNode[] = [];
   if (recorded && canConfirm) {

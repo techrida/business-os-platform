@@ -26,6 +26,7 @@ import {
   expenseClaims,
   leaveRequests,
   scoped,
+  travelAdvances,
 } from '@bos/db';
 import { and, eq, inArray } from 'drizzle-orm';
 
@@ -157,6 +158,7 @@ interface VisibilityContext {
   employeeDocuments: ReadonlyMap<string, EmployeeDocumentRow>;
   employees: ReadonlyMap<string, EmployeeRow>;
   expenseClaims: ReadonlyMap<string, ExpenseClaimRow>;
+  travelAdvances: ReadonlyMap<string, ExpenseClaimRow>;
   attendanceCheckins: ReadonlyMap<string, AttendanceCheckinRow>;
   leaveRequests: ReadonlyMap<string, LeaveRequestOwnerRow>;
 }
@@ -314,6 +316,15 @@ function ownerVisible(
       tenantId: claim.tenantId,
       organizationId: claim.organizationId,
       ownerUserId: claim.userId ?? null,
+    }).allowed;
+  }
+  if (owner.ownerType === 'travel_advance') {
+    const advance = context.travelAdvances.get(owner.ownerId);
+    if (advance === undefined || !can(context.principal, 'audit.read').allowed) return false;
+    return can(context.principal, 'expense.read', {
+      tenantId: advance.tenantId,
+      organizationId: advance.organizationId,
+      ownerUserId: advance.userId ?? null,
     }).allowed;
   }
   if (owner.ownerType === ATTENDANCE_CHECKIN_OWNER_TYPE) {
@@ -482,6 +493,7 @@ export async function loadDocumentAuditVisibility(
   const versionIds = new Set<string>();
   const employeeOwnerIds = new Set<string>();
   const expenseOwnerIds = new Set<string>();
+  const travelAdvanceOwnerIds = new Set<string>();
   const attendanceOwnerIds = new Set<string>();
   const leaveRequestOwnerIds = new Set<string>();
   for (const event of candidates) {
@@ -494,6 +506,7 @@ export async function loadDocumentAuditVisibility(
     for (const owner of nameableOwners(event)) {
       if (owner.ownerType === EMPLOYEE_DOCUMENT_OWNER_TYPE) employeeOwnerIds.add(owner.ownerId);
       if (owner.ownerType === 'expense_claim') expenseOwnerIds.add(owner.ownerId);
+      if (owner.ownerType === 'travel_advance') travelAdvanceOwnerIds.add(owner.ownerId);
       if (owner.ownerType === ATTENDANCE_CHECKIN_OWNER_TYPE) attendanceOwnerIds.add(owner.ownerId);
       if (owner.ownerType === 'leave_request') leaveRequestOwnerIds.add(owner.ownerId);
     }
@@ -523,6 +536,9 @@ export async function loadDocumentAuditVisibility(
     }
     if (document.ownerType === 'expense_claim' && UUID.test(document.ownerId)) {
       expenseOwnerIds.add(document.ownerId);
+    }
+    if (document.ownerType === 'travel_advance' && UUID.test(document.ownerId)) {
+      travelAdvanceOwnerIds.add(document.ownerId);
     }
     if (document.ownerType === ATTENDANCE_CHECKIN_OWNER_TYPE && UUID.test(document.ownerId)) {
       attendanceOwnerIds.add(document.ownerId);
@@ -587,6 +603,33 @@ export async function loadDocumentAuditVisibility(
             scoped(scope).where(expenseClaims, inArray(expenseClaims.id, [...expenseOwnerIds])),
           );
 
+  const travelAdvanceRows: ExpenseClaimRow[] =
+    travelAdvanceOwnerIds.size === 0
+      ? []
+      : await tx
+          .select({
+            id: travelAdvances.id,
+            employeeId: travelAdvances.employeeId,
+            tenantId: travelAdvances.tenantId,
+            organizationId: travelAdvances.organizationId,
+            userId: employees.userId,
+          })
+          .from(travelAdvances)
+          .innerJoin(
+            employees,
+            and(
+              eq(employees.tenantId, travelAdvances.tenantId),
+              eq(employees.organizationId, travelAdvances.organizationId),
+              eq(employees.id, travelAdvances.employeeId),
+            ),
+          )
+          .where(
+            scoped(scope).where(
+              travelAdvances,
+              inArray(travelAdvances.id, [...travelAdvanceOwnerIds]),
+            ),
+          );
+
   const attendanceCheckinRows: AttendanceCheckinRow[] =
     attendanceOwnerIds.size === 0
       ? []
@@ -641,6 +684,7 @@ export async function loadDocumentAuditVisibility(
     ),
     employees: new Map<string, EmployeeRow>(employeeRows.map((row) => [row.id, row])),
     expenseClaims: new Map<string, ExpenseClaimRow>(expenseRows.map((row) => [row.id, row])),
+    travelAdvances: new Map<string, ExpenseClaimRow>(travelAdvanceRows.map((row) => [row.id, row])),
     attendanceCheckins: new Map<string, AttendanceCheckinRow>(
       attendanceCheckinRows.map((row) => [row.id, row]),
     ),
