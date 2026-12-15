@@ -147,7 +147,7 @@ export class BankStatementsService {
   ) {}
 
   list(query: BankStatementListQuery): Promise<{ rows: BankStatementDto[]; total: number }> {
-    const { scope, actor } = this.caller.current();
+    const { scope, actor, principal } = this.caller.current();
     return withTx(
       this.db,
       scope,
@@ -162,6 +162,9 @@ export class BankStatementsService {
         if (query.bankAccountId !== undefined)
           conditions.push(eq(bankStatements.bankAccountId, query.bankAccountId));
         if (query.status !== undefined) conditions.push(eq(bankStatements.status, query.status));
+        if (!(principal !== undefined && can(principal, 'payroll.payout.read').allowed)) {
+          conditions.push(eq(companyBankAccounts.isPayrollAccount, false));
+        }
         const where = and(...conditions);
         const rows = await tx
           .select({ statement: bankStatements })
@@ -183,7 +186,7 @@ export class BankStatementsService {
   }
 
   get(id: string): Promise<BankStatementDetailDto> {
-    const { scope, actor } = this.caller.current();
+    const { scope, actor, principal } = this.caller.current();
     return withTx(
       this.db,
       scope,
@@ -193,6 +196,8 @@ export class BankStatementsService {
         if (row === undefined) {
           throw new NotFoundException({ code: 'not_found', message: 'Statement not found' });
         }
+        const account = await this.account(tx, scope, row.bankAccountId);
+        this.assertPayrollAccess(principal, account);
         return this.detail(tx, scope, row);
       },
       READ_ONLY,
@@ -204,7 +209,7 @@ export class BankStatementsService {
     filename: string,
     csv: string,
   ): Promise<BankStatementDetailDto> {
-    const { scope, actor } = this.caller.current();
+    const { scope, actor, principal } = this.caller.current();
     const profileRow = await withTx(
       this.db,
       scope,
@@ -214,6 +219,7 @@ export class BankStatementsService {
         if (account.status !== 'active') {
           throw new NotFoundException({ code: 'not_found', message: 'Bank account not found' });
         }
+        this.assertPayrollAccess(principal, account, 'Bank account not found');
         const profile = await this.profileRow(tx, scope, bankAccountId);
         if (profile === undefined) {
           throw new BankStatementError(
@@ -383,7 +389,7 @@ export class BankStatementsService {
   }
 
   import(id: string, body: ImportBankStatementBody, key: string): Promise<BankStatementDetailDto> {
-    const { scope, actor } = this.caller.current();
+    const { scope, actor, principal } = this.caller.current();
     return withTx(this.db, scope, actor, async (tx) => {
       const done = await withIdempotency(
         tx,
@@ -397,7 +403,8 @@ export class BankStatementsService {
           if (row === undefined) {
             throw new NotFoundException({ code: 'not_found', message: 'Statement not found' });
           }
-          await this.account(tx, scope, row.bankAccountId);
+          const account = await this.account(tx, scope, row.bankAccountId);
+          this.assertPayrollAccess(principal, account);
           if (row.version !== body.expectedVersion) {
             throw new ConflictException({
               code: 'conflict',
@@ -537,7 +544,7 @@ export class BankStatementsService {
   }
 
   discard(id: string, body: VersionBody, key: string): Promise<BankStatementDetailDto> {
-    const { scope, actor } = this.caller.current();
+    const { scope, actor, principal } = this.caller.current();
     return withTx(this.db, scope, actor, async (tx) => {
       const done = await withIdempotency(
         tx,
@@ -551,7 +558,8 @@ export class BankStatementsService {
           if (row === undefined) {
             throw new NotFoundException({ code: 'not_found', message: 'Statement not found' });
           }
-          await this.account(tx, scope, row.bankAccountId);
+          const account = await this.account(tx, scope, row.bankAccountId);
+          this.assertPayrollAccess(principal, account);
           if (row.version !== body.expectedVersion) {
             throw new ConflictException({
               code: 'conflict',
@@ -587,6 +595,19 @@ export class BankStatementsService {
       );
       return done.response;
     });
+  }
+
+  private assertPayrollAccess(
+    principal: Principal | undefined,
+    account: { isPayrollAccount: boolean },
+    message = 'Statement not found',
+  ): void {
+    if (
+      account.isPayrollAccount &&
+      !(principal !== undefined && can(principal, 'payroll.payout.read').allowed)
+    ) {
+      throw new NotFoundException({ code: 'not_found', message });
+    }
   }
 
   private async statementRow(
