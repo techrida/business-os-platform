@@ -839,21 +839,6 @@ describe('Admin status actions outside any tx against Postgres (FU1)', () => {
     expectedRow: { displayName: string; status: 'active' | 'inactive'; lockReason: string | null };
   }>([
     {
-      label: 'unlock while concurrent rename (still locked) -> closes with lock',
-      initial: 'inactive',
-      lock: adminLock(),
-      action: 'unlock',
-      concurrentWrite: {
-        email: 'mina@techrida.test',
-        displayName: 'Mina Concurrent',
-        status: 'inactive',
-        lock: adminLock(),
-      },
-      expectedCalls: ['unlock', 'lock'],
-      expectedZitadel: { status: 'inactive', locked: true },
-      expectedRow: { displayName: 'Mina Concurrent', status: 'inactive', lockReason: 'admin' },
-    },
-    {
       label:
         'unlock while admin B deactivated -> closes with lock (the person was locked when the action began)',
       initial: 'inactive',
@@ -868,32 +853,6 @@ describe('Admin status actions outside any tx against Postgres (FU1)', () => {
       expectedCalls: ['unlock', 'lock'],
       expectedZitadel: { status: 'inactive', locked: true },
       expectedRow: { displayName: 'Mina Gurung', status: 'inactive', lockReason: 'admin' },
-    },
-    {
-      label: 'reactivate while concurrent rename (still inactive) -> closes with deactivate',
-      initial: 'inactive',
-      action: 'reactivate',
-      concurrentWrite: {
-        email: 'mina@techrida.test',
-        displayName: 'Mina Concurrent',
-        status: 'inactive',
-      },
-      expectedCalls: ['getUser', 'reactivate', 'deactivate'],
-      expectedZitadel: { status: 'inactive', locked: false },
-      expectedRow: { displayName: 'Mina Concurrent', status: 'inactive', lockReason: null },
-    },
-    {
-      label: 'lock while concurrent rename -> 409, fails closed (does not unlock)',
-      initial: 'active',
-      action: 'lock',
-      concurrentWrite: {
-        email: 'mina@techrida.test',
-        displayName: 'Mina Concurrent',
-        status: 'active',
-      },
-      expectedCalls: ['lock', 'getUser'],
-      expectedZitadel: { status: 'inactive', locked: true },
-      expectedRow: { displayName: 'Mina Concurrent', status: 'inactive', lockReason: 'admin' },
     },
   ])(
     '$label',
@@ -937,6 +896,113 @@ describe('Admin status actions outside any tx against Postgres (FU1)', () => {
       expect(await store.findById(db, f.scope, f.userId)).toMatchObject({
         ...expectedRow,
         identityReviewRequired: true,
+      });
+    },
+    60_000,
+  );
+
+  it.each<{
+    label: string;
+    initial: 'active' | 'inactive';
+    lock?: UserUpdate['lock'];
+    action: UserStatusAction;
+    concurrentWrite: UserUpdate;
+    expectedCalls: string[];
+    expectedZitadel: { status: 'active' | 'inactive'; locked: boolean };
+    expectedRow: { displayName: string; status: 'active' | 'inactive'; lockReason: string | null };
+  }>([
+    {
+      label: 'unlock while concurrent rename -> unlocks and keeps the new name',
+      initial: 'inactive',
+      lock: adminLock(),
+      action: 'unlock',
+      concurrentWrite: {
+        email: 'mina@techrida.test',
+        displayName: 'Mina Concurrent',
+        status: 'inactive',
+        lock: adminLock(),
+      },
+      expectedCalls: ['unlock'],
+      expectedZitadel: { status: 'active', locked: false },
+      expectedRow: { displayName: 'Mina Concurrent', status: 'active', lockReason: null },
+    },
+    {
+      label: 'reactivate while concurrent rename -> reactivates and keeps the new name',
+      initial: 'inactive',
+      action: 'reactivate',
+      concurrentWrite: {
+        email: 'mina@techrida.test',
+        displayName: 'Mina Concurrent',
+        status: 'inactive',
+      },
+      expectedCalls: ['getUser', 'reactivate'],
+      expectedZitadel: { status: 'active', locked: false },
+      expectedRow: { displayName: 'Mina Concurrent', status: 'active', lockReason: null },
+    },
+    {
+      label: 'lock while concurrent rename -> locks and keeps the new name',
+      initial: 'active',
+      action: 'lock',
+      concurrentWrite: {
+        email: 'mina@techrida.test',
+        displayName: 'Mina Concurrent',
+        status: 'active',
+      },
+      expectedCalls: ['lock'],
+      expectedZitadel: { status: 'inactive', locked: true },
+      expectedRow: { displayName: 'Mina Concurrent', status: 'inactive', lockReason: 'admin' },
+    },
+    {
+      label: 'deactivate while concurrent rename -> deactivates and keeps the new name',
+      initial: 'active',
+      action: 'deactivate',
+      concurrentWrite: {
+        email: 'mina@techrida.test',
+        displayName: 'Mina Concurrent',
+        status: 'active',
+      },
+      expectedCalls: ['deactivate'],
+      expectedZitadel: { status: 'inactive', locked: false },
+      expectedRow: { displayName: 'Mina Concurrent', status: 'inactive', lockReason: null },
+    },
+  ])(
+    '$label',
+    async ({
+      initial,
+      lock,
+      action,
+      concurrentWrite,
+      expectedCalls,
+      expectedZitadel,
+      expectedRow,
+    }) => {
+      const f = await fixture(initial, { lock });
+      const zitadel = new RecordingZitadel();
+      zitadel.users.set(
+        f.zitadelUserId,
+        zUser(f.zitadelUserId, { orgId: f.zitadelOrgId, status: initial, locked: Boolean(lock) }),
+      );
+      let mutated = false;
+      zitadel.onCall = async (op) => {
+        if (mutated || op === 'getUser') return;
+        mutated = true;
+        await write(f, concurrentWrite);
+      };
+      const statusService = new UserStatusService(
+        db,
+        store,
+        zitadel.asClient(),
+        audit,
+        new FakeSignOutMarks(),
+      );
+
+      await statusService.apply(f.scope, adminActor(f.adminId), f.userId, action);
+
+      expect(zitadel.calls).toEqual(expectedCalls.map((c) => `${c}:${f.zitadelUserId}`));
+      expect(zitadel.users.get(f.zitadelUserId)).toMatchObject(expectedZitadel);
+      expect(await store.findById(db, f.scope, f.userId)).toMatchObject({
+        ...expectedRow,
+        identityReviewRequired: false,
       });
     },
     60_000,
