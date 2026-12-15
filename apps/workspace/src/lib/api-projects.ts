@@ -5,6 +5,7 @@ import {
   AwaitCustomerBodySchema,
   CompleteClosureItemBodySchema,
   CompleteProjectBodySchema,
+  CreateHandoverBodySchema,
   CreateManualProjectBodySchema,
   CreateProjectBudgetBodySchema,
   DecideHandoverBodySchema,
@@ -35,7 +36,6 @@ import { z } from 'zod';
 import { ApiError, apiFetch } from './api';
 import type { Session } from './session';
 
-const CreateHandoverBodySchema = z.strictObject({ salesOrderId: p5Id });
 const IDEMPOTENCY_KEY = /^[\x21-\x7e]{1,200}$/;
 
 function seg(id: string): string {
