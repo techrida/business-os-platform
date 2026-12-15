@@ -76,3 +76,35 @@ test('the rollback result carries checkpoint, baseline restored and recovery sec
   assert.match(upgrade, /writersReopenedAt/);
   assert.match(upgrade, /checkpoint\.json/);
 });
+
+test('every step name is set in its script', () => {
+  const stepNames = {
+    'rehearse-upgrade.sh': [
+      'preflight',
+      'sink',
+      'drill',
+      'checkpoint',
+      'candidate-images',
+      'system-role',
+      'migrate',
+      'checks',
+      'reopen',
+      'smoke',
+    ],
+    'rehearse-rollback.sh': [
+      'preflight',
+      'dumps-readable',
+      'stop',
+      'restore',
+      'baseline-images',
+      'start',
+      'health',
+      'verify',
+    ],
+  };
+
+  for (const [name, steps] of Object.entries(stepNames)) {
+    const script = readScript(name);
+    for (const step of steps) assert.ok(script.includes(`STEP=${step}`), `${name} sets ${step}`);
+  }
+});
