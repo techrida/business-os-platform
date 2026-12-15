@@ -1,0 +1,99 @@
+// @vitest-environment jsdom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { NavGroup } from '@/lib/nav';
+
+import { ShellNav, ShellNavSearch } from './shell-nav';
+import {
+  CollapseToggle,
+  DrawerCloseButton,
+  MenuButton,
+  ShellFrame,
+  ShellMain,
+} from './shell-state';
+
+const GROUPS = [
+  {
+    label: 'Work',
+    items: [
+      { label: 'Dashboard', href: '/', icon: 'home', phase: 'P0' },
+      { label: 'Inbox', href: '/inbox', icon: 'inbox', phase: 'P1' },
+    ],
+  },
+] as unknown as NavGroup[];
+
+let container: HTMLDivElement;
+let root: Root | undefined;
+
+async function renderShell() {
+  await act(() =>
+    Promise.resolve(
+      root?.render(
+        <ShellFrame>
+          <CollapseToggle />
+          <MenuButton />
+          <DrawerCloseButton />
+          <ShellNavSearch />
+          <ShellNav groups={GROUPS} />
+          <ShellMain>
+            <p>page</p>
+          </ShellMain>
+        </ShellFrame>,
+      ),
+    ),
+  );
+}
+
+async function click(element: HTMLElement) {
+  await act(() => {
+    element.click();
+    return Promise.resolve();
+  });
+}
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+});
+
+afterEach(async () => {
+  await act(() => Promise.resolve(root?.unmount()));
+  root = undefined;
+  container.remove();
+  vi.unstubAllGlobals();
+});
+
+describe('ShellFrame state', () => {
+  it('collapse toggles the frame and the button', async () => {
+    await renderShell();
+    const frame = container.querySelector<HTMLElement>('[data-shell-collapsed]')!;
+
+    expect(frame.getAttribute('data-shell-collapsed')).toBe('false');
+    const collapseButton = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Collapse sidebar"]',
+    );
+    expect(collapseButton?.getAttribute('aria-expanded')).toBe('true');
+
+    await click(container.querySelector<HTMLButtonElement>('button[aria-label="Collapse sidebar"]')!);
+    expect(frame.getAttribute('data-shell-collapsed')).toBe('true');
+    const expandButton = container.querySelector<HTMLButtonElement>('button[aria-label="Expand sidebar"]');
+    expect(expandButton?.getAttribute('aria-expanded')).toBe('false');
+
+    await click(container.querySelector<HTMLButtonElement>('button[aria-label="Expand sidebar"]')!);
+    expect(frame.getAttribute('data-shell-collapsed')).toBe('false');
+    expect(
+      container
+        .querySelector<HTMLButtonElement>('button[aria-label="Collapse sidebar"]')
+        ?.getAttribute('aria-expanded'),
+    ).toBe('true');
+  });
+});
