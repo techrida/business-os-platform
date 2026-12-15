@@ -20,6 +20,7 @@ import { GlPosterService } from '../engine/gl-poster.service';
 import { PostingGateRegistry } from '../engine/posting-gate.registry';
 import { TieOutRegistry, type TieOutCheck } from '../engine/tie-out.registry';
 import { readBooks } from '../engine/journal-builder';
+import { booksStartFilter } from '../engine/books-start-filter';
 
 export const BOOKS_TIE_OUT_LABELS = {
   T1: 'Coverage',
@@ -78,7 +79,16 @@ export class BooksTieOuts implements OnModuleInit {
             and(
               scoped(scope).where(postingEvents),
               lte(day, asOf),
-              ...(books.booksStartDate === null ? [] : [gte(day, books.booksStartDate)]),
+              booksStartFilter(
+                {
+                  event: postingEvents.event,
+                  sourceId: postingEvents.sourceId,
+                  tenantId: postingEvents.tenantId,
+                  organizationId: postingEvents.organizationId,
+                },
+                day,
+                books.booksStartDate,
+              ),
             ),
           )
           .groupBy(postingEvents.event, day)
