@@ -1466,6 +1466,13 @@
       "breakpoints": true
     },
     {
+      "idx": 641,
+      "version": "7",
+      "when": 1783000001641,
+      "tag": "0641_open_item_opening_source_types",
+      "breakpoints": true
+    },
+    {
       "idx": 700,
       "version": "7",
       "when": 1783000001700,
