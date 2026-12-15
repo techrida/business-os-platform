@@ -5,6 +5,7 @@ import type { Metadata } from 'next';
 import { Alert } from '@/components/ui/alert';
 import { DatePicker } from '@/components/ui/date-picker';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Field } from '@/components/ui/field';
 import { HubLayout } from '@/components/ui/hub-layout';
 import { listJournals } from '@/lib/api-gl-journals';
 import { requireStaffSession } from '@/lib/bff';
@@ -52,12 +53,21 @@ export default async function JournalsPage({
             method="get"
             style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'end' }}
           >
-            <label>
-              From <DatePicker name="from" defaultValue={parsed.data.from} showBs={false} />
-            </label>
-            <label>
-              To <DatePicker name="to" defaultValue={parsed.data.to} showBs={false} />
-            </label>
+            <Field label="From">
+              {(control) => (
+                <DatePicker
+                  {...control}
+                  name="from"
+                  defaultValue={parsed.data.from}
+                  showBs={false}
+                />
+              )}
+            </Field>
+            <Field label="To">
+              {(control) => (
+                <DatePicker {...control} name="to" defaultValue={parsed.data.to} showBs={false} />
+              )}
+            </Field>
             <label>
               Number starts with <input name="number" defaultValue={parsed.data.number} />
             </label>
