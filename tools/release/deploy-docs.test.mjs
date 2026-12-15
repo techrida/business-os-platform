@@ -565,3 +565,19 @@ test('the upgrade names the last safe point at the step that starts the writers'
   assert.ok(reopenAt > startAt, 'step 5 contains the command that starts the writers');
   assert.match(up.slice(startAt, reopenAt), /last safe point/i);
 });
+
+test('the rollback states the last safe point and what to enter again by hand', () => {
+  const rollback = section('Rollback');
+
+  assert.ok(rollback.includes('### Last safe point'));
+  assert.ok(rollback.includes('Only Kuu decides a rollback after that point'));
+  for (const text of [
+    'documents issued',
+    'payments recorded',
+    'bank actions',
+    'rehearse-rollback.sh',
+  ]) {
+    assert.ok(rollback.includes(text), `the rollback covers ${text}`);
+  }
+  assert.ok(rollback.indexOf('### Last safe point') < rollback.indexOf('dropdb'));
+});
