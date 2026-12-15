@@ -57,7 +57,8 @@
                   "role_cannot_release_amount",
                   "sole_eligible_reason_required",
                   "not_recorder",
-                  "not_requester"
+                  "not_requester",
+                  "not_proposer"
                 ]
               },
               "issues": {

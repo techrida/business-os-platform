@@ -14,7 +14,7 @@ import { Badge } from '@/components/ui/badge';
 import { LinkButton } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ResultCount } from '@/components/ui/filter-bar';
-import { Icon } from '@/components/ui/icon';
+import { RowMenu } from '@/components/ui/row-menu';
 import { Page, PageHeader } from '@/components/ui/page';
 import { StatCard } from '@/components/ui/stat-card';
 import { CellTitle, Table, Td, Th } from '@/components/ui/table';
@@ -33,7 +33,7 @@ import styles from '../requests/requests.module.css';
 import { rfqFailure } from './_lib/failure';
 import { RFQ_STATUS_LABEL, rfqGrants } from './_lib/model';
 import { RFQ_SUMMARY, summaryCards } from './_lib/summary';
-import local from './rfqs.module.css';
+import { rfqRowMenuItems } from '../row-menu-items';
 
 export const metadata: Metadata = { title: 'Requests for quotation · Business OS' };
 export const dynamic = 'force-dynamic';
@@ -44,9 +44,10 @@ const LIST = {
   rows: { allowed: ROWS_OPTIONS, default: DEFAULT_ROWS },
 } as const;
 
-function Row({ rfq }: { rfq: RfqListItem }) {
+function Row({ rfq, canSourcing }: { rfq: RfqListItem; canSourcing: boolean }) {
   const status = RFQ_STATUS_LABEL[rfq.status];
   const href = `/procurement/rfqs/${encodeURIComponent(rfq.id)}`;
+  const items = rfqRowMenuItems(href, rfq.status, canSourcing);
   return (
     <tr>
       <Td>
@@ -76,9 +77,7 @@ function Row({ rfq }: { rfq: RfqListItem }) {
         <Badge tone={status.tone}>{status.text}</Badge>
       </Td>
       <Td nowrap pinned>
-        <Link href={href} className={local.rowAction} aria-label={`View ${rfq.number}`}>
-          <Icon name="chevron-right" size={20} />
-        </Link>
+        <RowMenu label={`Actions for ${rfq.number}`} items={items} />
       </Td>
     </tr>
   );
@@ -93,7 +92,9 @@ export default async function RfqsPage({
   const params = await searchParams;
   const list = readList(params, LIST);
   const status = RfqStatusSchema.array().parse(list.multi.status);
-  const grants = rfqGrants(await getPermissionCheck(session));
+  const allowed = await getPermissionCheck(session);
+  const canSourcing = allowed('procurement.sourcing');
+  const grants = rfqGrants(allowed);
 
   let rfqs: RfqListItem[] | null = null;
   let total = 0;
@@ -234,7 +235,7 @@ export default async function RfqsPage({
             </thead>
             <tbody>
               {rfqs.map((rfq) => (
-                <Row key={rfq.id} rfq={rfq} />
+                <Row key={rfq.id} canSourcing={canSourcing} rfq={rfq} />
               ))}
             </tbody>
           </Table>
