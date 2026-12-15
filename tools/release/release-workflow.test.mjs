@@ -31,3 +31,24 @@ test('the dry run names its tag in the summary and its input text lists both lin
     /dry run: the version input is not v0\.5\.<n>; using v0\.0\.0/,
   );
 });
+
+test('a tag run attests every file of SHA256SUMS; no other job can sign', () => {
+  const publishStart = workflow.indexOf('\n  publish:');
+  assert.ok(publishStart >= 0, 'the workflow has a publish job');
+  const publish = workflow.slice(publishStart);
+  for (const text of [
+    'id-token: write',
+    'attestations: write',
+    'uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2',
+    'subject-checksums: out/SHA256SUMS',
+    "if: ${{ needs.verify.outputs.dry_run != 'true' }}",
+  ]) {
+    assert.ok(publish.includes(text), `publish contains ${text}`);
+  }
+  const attestAt = publish.indexOf('- name: Attest the bundle files');
+  const releaseAt = publish.indexOf('- name: Publish GitHub release');
+  assert.ok(attestAt >= 0 && attestAt < releaseAt, 'the bundle is attested before publishing');
+  const beforePublish = workflow.slice(0, publishStart);
+  assert.doesNotMatch(beforePublish, /^\s*id-token:/m);
+  assert.doesNotMatch(beforePublish, /^\s*attestations:/m);
+});
