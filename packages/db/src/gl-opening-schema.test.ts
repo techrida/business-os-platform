@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { checkAudit } from './check-audit.js';
 import { checkTenancy, describeViolations } from './check-tenancy.js';
 import { openingItemImports } from './schema/gl-opening.js';
-import { createStaffUser, createTenantWithEntity } from './testing/fixtures.js';
+import { createParty, createStaffUser, createTenantWithEntity } from './testing/fixtures.js';
 import { createTestDatabase, type TestDatabase } from './testing/test-database.js';
 
 const SQL_TEXT = readFileSync(
@@ -229,5 +229,36 @@ describe('0640 opening item imports and the opening-journal index', () => {
     await expect(
       insertJournal(scope, { reversesManualJournalId: replacement }),
     ).resolves.toBeDefined();
+  });
+
+  it('open items accept the opening source types on the right side only', async () => {
+    const scope = await newScope();
+    const customer = await createParty(app, { tenantId: scope.tenantId, kind: 'customer' });
+    const vendor = await createParty(app, { tenantId: scope.tenantId, kind: 'vendor' });
+    const insert = (side: string, sourceType: string, partyId: string) =>
+      inTx(app, scope, (client) =>
+        client.query(
+          `INSERT INTO app.open_items
+             (tenant_id, organization_id, side, direction, customer_party_id, vendor_party_id,
+              source_type, source_id, currency, amount, amount_npr, fx_rate, document_date)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'NPR', 10, 10, 1, '2026-06-01')`,
+          [
+            scope.tenantId,
+            scope.organizationId,
+            side,
+            side === 'receivable' ? 'debit' : 'credit',
+            side === 'receivable' ? partyId : null,
+            side === 'payable' ? partyId : null,
+            sourceType,
+            randomUUID(),
+          ],
+        ),
+      );
+
+    await expect(insert('receivable', 'opening_receivable', customer.partyId)).resolves.toBeDefined();
+    await expect(insert('payable', 'opening_receivable', vendor.partyId)).rejects.toMatchObject({
+      constraint: 'open_items_source_side_check',
+    });
+    await expect(insert('payable', 'opening_payable', vendor.partyId)).resolves.toBeDefined();
   });
 });
