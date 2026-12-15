@@ -46,8 +46,14 @@ export interface AlertOccurrence {
   dedupeKey: string;
 }
 
-type OutboxStatus = 'pending' | 'sending' | 'sent' | 'dead';
-const OUTBOX_STATUSES: readonly OutboxStatus[] = ['pending', 'sending', 'sent', 'dead'];
+type OutboxStatus = 'pending' | 'sending' | 'sent' | 'dead' | 'cancelled';
+const OUTBOX_STATUSES: readonly OutboxStatus[] = [
+  'pending',
+  'sending',
+  'sent',
+  'dead',
+  'cancelled',
+];
 
 export interface OpsSnapshot {
   nowMs: number;
@@ -288,7 +294,13 @@ export class AlertRuleEvaluator {
 
     let occurrences = 0;
     let sent = 0;
-    const outboxTotals: Record<OutboxStatus, number> = { pending: 0, sending: 0, sent: 0, dead: 0 };
+    const outboxTotals: Record<OutboxStatus, number> = {
+      pending: 0,
+      sending: 0,
+      sent: 0,
+      dead: 0,
+      cancelled: 0,
+    };
     let oldestMax = 0;
     let filesTotal = 0;
     /** The database size of the last tenant read; null when no tenant was read. */
@@ -371,7 +383,13 @@ async function readTenant(tx: DbTransaction, tenantId: string): Promise<TenantRe
   const statuses = await tx.execute<{ status: string; n: number }>(
     sql`SELECT status, count(*)::int AS n FROM app.outbox WHERE tenant_id = ${tenantId}::uuid GROUP BY status`,
   );
-  const outbox: Record<OutboxStatus, number> = { pending: 0, sending: 0, sent: 0, dead: 0 };
+  const outbox: Record<OutboxStatus, number> = {
+    pending: 0,
+    sending: 0,
+    sent: 0,
+    dead: 0,
+    cancelled: 0,
+  };
   for (const row of statuses.rows) {
     if ((OUTBOX_STATUSES as readonly string[]).includes(row.status))
       outbox[row.status as OutboxStatus] = Number(row.n);

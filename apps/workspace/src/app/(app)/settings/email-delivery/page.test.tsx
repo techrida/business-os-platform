@@ -133,6 +133,18 @@ describe('the email delivery page', () => {
     expect(html).not.toContain('>Resend</button>');
   });
 
+  it('shows a cancelled email as Cancelled without Resend', async () => {
+    getMe.mockResolvedValue(grants('email_delivery.read', 'email_delivery.resend'));
+    api.listEmailDeliveries.mockResolvedValue({
+      items: [item({ state: 'cancelled', canResend: false, lastError: null })],
+      nextBefore: null,
+    });
+    const html = await render({ show: 'all' });
+
+    expect(text(html)).toContain('Cancelled');
+    expect(html).not.toContain('>Resend</button>');
+  });
+
   it('links to the older page and ignores a cursor that is not an id', async () => {
     getMe.mockResolvedValue(grants('email_delivery.read'));
     api.listEmailDeliveries.mockResolvedValue({ items: [item()], nextBefore: ID });
