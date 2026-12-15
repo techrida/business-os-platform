@@ -154,6 +154,8 @@ export interface RenderInvoiceOptions {
   dateFormat?: CustomerDateFormat;
   /** The logo frozen at print 1. Printed only when it is a valid logo data URL; otherwise the text header alone. */
   logoDataUrl?: string | null;
+  /** The signature image frozen at print 1. Printed only when it is a valid data URL. */
+  signatureDataUrl?: string | null;
   /** The phones, email and signatory frozen at print 1. Left out or null, the page prints none of them. */
   sellerContact?: DocumentSellerContact | null;
 }
@@ -181,6 +183,7 @@ export function renderInvoiceHtml(
   const copy = view.copyNo === null ? '' : `Copy of original (${view.copyNo})`;
   const nonZero = (amount: string): boolean => !new Dec(amount).isZero();
   const logo = printableLogo(opts.logoDataUrl);
+  const signature = printableLogo(opts.signatureDataUrl);
   const seller = `<div class="brand legal">${text(view.seller.legalName)}</div>`;
   // The logo sits top-left above the seller's name; the alt text is the seller's name frozen on the invoice.
   const identity = logo
@@ -220,6 +223,7 @@ export function renderInvoiceHtml(
   const words = totalInWords(view, numberSystems);
   const contact = opts.sellerContact ?? null;
   const signatory = [
+    signature ? `<img class="sign-image" src="${signature}" alt="">` : '',
     '<span class="rule"></span>',
     contact?.signatoryName ? `<span class="name">${text(contact.signatoryName)}</span>` : '',
     contact?.signatoryTitle ? `<span>${text(contact.signatoryTitle)}</span>` : '',
@@ -241,9 +245,9 @@ export function renderInvoiceHtml(
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="${documentCsp(logo)}">
+<meta http-equiv="Content-Security-Policy" content="${documentCsp(logo ?? signature)}">
 <title>${title} ${text(view.number)}${copy ? ` - ${copy}` : ''}</title>
-<style>${CSS}${view.timeAnnex?.length ? '\n  .annex { break-before: page; }\n' : ''}</style>
+<style>${CSS}${signature ? '\n  .sign .sign-image { display: block; max-width: 52mm; max-height: 14mm; margin-bottom: 2pt; object-fit: contain; }\n' : ''}${view.timeAnnex?.length ? '\n  .annex { break-before: page; }\n' : ''}</style>
 </head>
 <body>
   <header class="head">
