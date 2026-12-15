@@ -554,7 +554,7 @@ describe('the Lost cascade (QuotationLostHandler)', () => {
     expect((await versionRow(q.currentVersionId)).status).toBe('draft');
   });
 
-  it('drops a cancelled Sent version\'s still-pending "ready to review" mail, and leaves claimed, sent and unrelated mail alone', async () => {
+  it('cancels a cancelled Sent version\'s queued or claimed "ready to review" mail, and leaves sent and unrelated mail alone', async () => {
     // The real producer: QuotationSendService queues this mail through notifyEmail with these fields.
     const notify = new NotifyService(
       db,
@@ -584,9 +584,9 @@ describe('the Lost cascade (QuotationLostHandler)', () => {
         tx.execute(
           status === 'sending'
             ? sql`UPDATE app.outbox SET status = 'sending', claimed_at = now()
-                   WHERE dedupe_key = ${`quotation.sent:${q.currentVersionId}`}`
+                     WHERE dedupe_key = ${`quotation.sent:${q.currentVersionId}`}`
             : sql`UPDATE app.outbox SET status = 'sent', sent_at = now()
-                   WHERE dedupe_key = ${`quotation.sent:${q.currentVersionId}`}`,
+                     WHERE dedupe_key = ${`quotation.sent:${q.currentVersionId}`}`,
         ),
       );
     const mailOf = async (q: QuotationDto) =>
@@ -618,8 +618,8 @@ describe('the Lost cascade (QuotationLostHandler)', () => {
     for (const q of [pending, claimed, delivered]) {
       expect((await versionRow(q.currentVersionId)).status, q.number).toBe('cancelled');
     }
-    expect(await mailOf(pending)).toEqual([]);
-    expect(await mailOf(claimed)).toEqual(['sending']);
+    expect(await mailOf(pending)).toEqual(['cancelled']);
+    expect(await mailOf(claimed)).toEqual(['cancelled']);
     expect(await mailOf(delivered)).toEqual(['sent']);
     expect(await mailOf(otherDeal)).toEqual(['pending']);
   });

@@ -40,6 +40,29 @@ export async function freezeEntityLogo(
   return resolved ?? legacy;
 }
 
+/**
+ * The signature image to freeze for a print in `scope`: the profile's `entity_signature` document as a data URL, or
+ * null when none is set, the profile does not parse, or the caller has no signature resolver. A resolver failure for
+ * a referenced signature is DocumentLogoUnavailableError, so the render retries instead of printing without it.
+ */
+export async function freezeEntitySignature(
+  settings: RenderSettings,
+  logos: RenderLogos,
+  scope: TxScope,
+): Promise<string | null> {
+  const profile = CompanyProfileSchema.safeParse(await settings.get(scope, 'entity.profile'));
+  if (!profile.success) return null;
+  const id = profile.data.signatureDocumentId;
+  if (id === null) return null;
+  if (logos.signatureForScope === undefined) return null;
+  try {
+    return await logos.signatureForScope(scope)(id);
+  } catch {
+    // No data from the failure is carried, so nothing sensitive reaches a log.
+    throw new DocumentLogoUnavailableError();
+  }
+}
+
 /** The logo to inline: only a value that passes the logo schema (PNG, JPEG or WebP data URL); anything else is none. */
 export function printableLogo(value: string | null | undefined): string | null {
   if (value === null || value === undefined) return null;
