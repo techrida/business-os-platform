@@ -66,6 +66,16 @@ const ID = '11111111-1111-4111-8111-111111111111';
 const LINE_ID = '22222222-2222-4222-8222-222222222222';
 const WAREHOUSE_ID = '33333333-3333-4333-8333-333333333333';
 const WAREHOUSE_2_ID = '44444444-4444-4444-8444-444444444444';
+const LIST_ROW = {
+  id: ID,
+  number: null,
+  fromWarehouseCode: 'W1',
+  toWarehouseCode: 'W2',
+  status: 'draft',
+  dispatchedOn: null,
+  receivedOn: null,
+  lineCount: 1,
+};
 
 const view = (status: 'draft' | 'dispatched' | 'received') => ({
   id: ID,
@@ -116,7 +126,7 @@ beforeEach(() => {
     { id: WAREHOUSE_ID, code: 'W1', name: 'Main', isDefault: true },
     { id: WAREHOUSE_2_ID, code: 'W2', name: 'Second', isDefault: false },
   ]);
-  api.listStockTransfers.mockResolvedValue({ items: [], total: 0 });
+  api.listStockTransfers.mockResolvedValue({ items: [LIST_ROW], total: 1 });
   api.getStockTransfer.mockImplementation((_session: unknown, _id: string) =>
     Promise.resolve(view('draft')),
   );
@@ -143,6 +153,7 @@ describe('W4 stock transfer pages', () => {
   });
 
   it('shows the empty state and refuses staff without stock access', async () => {
+    api.listStockTransfers.mockResolvedValue({ items: [], total: 0 });
     expect(html(await ListPage({ searchParams: Promise.resolve({}) }))).toContain(
       'No transfers yet',
     );
@@ -164,19 +175,19 @@ describe('W4 stock transfer pages', () => {
   it('offers draft and receive actions only for the matching transfer state', async () => {
     let output = html(await DetailPage({ params: Promise.resolve({ id: ID }) }));
     expect(output).toContain('Draft transfer');
-    expect(output).toContain('Dispatch');
-    expect(output).toContain('Cancel');
-    expect(output).not.toContain('Receive</');
+    expect(output).toContain('>Dispatch</button>');
+    expect(output).toContain('>Cancel</button>');
+    expect(output).not.toContain('>Receive</button>');
     api.getStockTransfer.mockImplementationOnce(() => Promise.resolve(view('dispatched')));
     output = html(await DetailPage({ params: Promise.resolve({ id: ID }) }));
     expect(output).toContain('Transfer TRF-2026-00001');
     expect(output).toContain('In transit');
-    expect(output).toContain('Receive');
-    expect(output).not.toContain('Dispatch');
+    expect(output).toContain('>Receive</button>');
+    expect(output).not.toContain('>Dispatch</button>');
     api.getStockTransfer.mockImplementationOnce(() => Promise.resolve(view('received')));
     output = html(await DetailPage({ params: Promise.resolve({ id: ID }) }));
-    expect(output).not.toContain('Dispatch');
-    expect(output).not.toContain('Receive');
-    expect(output).not.toContain('Cancel');
+    expect(output).not.toContain('>Dispatch</button>');
+    expect(output).not.toContain('>Receive</button>');
+    expect(output).not.toContain('>Cancel</button>');
   });
 });
