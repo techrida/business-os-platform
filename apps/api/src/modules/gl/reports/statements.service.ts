@@ -230,7 +230,6 @@ export class StatementsService {
   }
 
   async recordExport(kind: string, entityId: string, meta: Record<string, string>): Promise<void> {
-    throw new Error('not implemented');
     const { scope, actor } = this.caller.current();
     await withTx(this.db, scope, actor, async (tx) => {
       await this.audit.record(tx, {
