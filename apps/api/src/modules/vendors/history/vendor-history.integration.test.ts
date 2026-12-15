@@ -2,7 +2,12 @@ import 'reflect-metadata';
 
 import { randomUUID } from 'node:crypto';
 
-import { DEFAULT_ROLE_PERMISSIONS, type Permission, type RoleKey, type Scope } from '@bos/contracts';
+import {
+  DEFAULT_ROLE_PERMISSIONS,
+  type Permission,
+  type RoleKey,
+  type Scope,
+} from '@bos/contracts';
 import {
   createCostCenter,
   createDepartment,
@@ -85,12 +90,19 @@ const authz = {
   assert: (action: Permission, ref?: Parameters<typeof can>[2]) => {
     const decision = can(principalNow(), action, ref);
     if (!decision.allowed) {
-      throw new ForbiddenException({ code: 'forbidden', message: 'Forbidden', reason: decision.reason });
+      throw new ForbiddenException({
+        code: 'forbidden',
+        message: 'Forbidden',
+        reason: decision.reason,
+      });
     }
   },
 };
 
-async function ownerTx<T>(scope: { tenantId: string; organizationId: string }, fn: (client: PoolClient) => Promise<T>): Promise<T> {
+async function ownerTx<T>(
+  scope: { tenantId: string; organizationId: string },
+  fn: (client: PoolClient) => Promise<T>,
+): Promise<T> {
   const client = await ownerPool.connect();
   try {
     await client.query('BEGIN');
@@ -136,7 +148,8 @@ beforeAll(async () => {
   );
   users = {
     founder: (await createStaffUser(appPool, { tenantId, organizationId: orgA, idpOrgId })).userId,
-    procurement: (await createStaffUser(appPool, { tenantId, organizationId: orgA, idpOrgId })).userId,
+    procurement: (await createStaffUser(appPool, { tenantId, organizationId: orgA, idpOrgId }))
+      .userId,
     other: (await createStaffUser(appPool, { tenantId, organizationId: orgA, idpOrgId })).userId,
   };
   await ownerTx({ tenantId, organizationId: orgA }, (client) =>
@@ -187,7 +200,10 @@ async function newVendor(who: keyof typeof users = 'founder') {
   );
 }
 
-async function insertRequest(scope: { tenantId: string; organizationId: string }, requester = users.founder) {
+async function insertRequest(
+  scope: { tenantId: string; organizationId: string },
+  requester = users.founder,
+) {
   const id = randomUUID();
   const departmentId = scope.organizationId === orgA ? deptA : deptB;
   const costCenterId = scope.organizationId === orgA ? costCenterA : costCenterB;
@@ -206,7 +222,11 @@ let poSequence = 0;
 let receiptSequence = 0;
 async function insertOrder(
   vendorId: string,
-  options: { scope?: { tenantId: string; organizationId: string }; createdAt?: string; issuedAt?: string } = {},
+  options: {
+    scope?: { tenantId: string; organizationId: string };
+    createdAt?: string;
+    issuedAt?: string;
+  } = {},
 ) {
   const scope = options.scope ?? { tenantId, organizationId: orgA };
   const requestId = await insertRequest(scope);
@@ -219,14 +239,27 @@ async function insertOrder(
         approved_total_npr, approved_band, created_by, issued_at, created_at)
        VALUES ($1, $2, $3, $4, $5, '2083/84', $6, $7, 'NPR', 30, '100.00', 1,
         '100.00', 'base', $8, $9, coalesce($10::timestamptz, now()))`,
-      [id, scope.tenantId, scope.organizationId, `PO-S11-${sequence}`, sequence, requestId, vendorId,
-        users.founder, options.issuedAt ?? null, options.createdAt ?? null],
+      [
+        id,
+        scope.tenantId,
+        scope.organizationId,
+        `PO-S11-${sequence}`,
+        sequence,
+        requestId,
+        vendorId,
+        users.founder,
+        options.issuedAt ?? null,
+        options.createdAt ?? null,
+      ],
     ),
   );
   return { id, requestId };
 }
 
-async function insertDocument(scope: { tenantId: string; organizationId: string }, ownerId: string) {
+async function insertDocument(
+  scope: { tenantId: string; organizationId: string },
+  ownerId: string,
+) {
   const id = randomUUID();
   await ownerTx(scope, (client) =>
     client.query(
@@ -263,7 +296,10 @@ async function insertRfqAndQuotation(vendorId: string) {
         '113.00', $7, $8, '2026-12-11T12:00:00Z')`,
       [quotationId, tenantId, orgA, rfqId, requestId, vendorId, documentId, users.founder],
     );
-    await client.query('UPDATE app.rfqs SET recommended_quotation_id = $1 WHERE id = $2', [quotationId, rfqId]);
+    await client.query('UPDATE app.rfqs SET recommended_quotation_id = $1 WHERE id = $2', [
+      quotationId,
+      rfqId,
+    ]);
   });
   return { rfqId, quotationId };
 }
@@ -309,11 +345,31 @@ describe('VendorHistoryService.list', () => {
     await insertOrder(otherVendor.id);
 
     const rows = await history.list(vendor.id, { page: 1 });
-    expect(rows.map((row) => row.kind)).toEqual(['bill', 'receipt', 'quotation', 'rfq', 'purchase_order']);
-    expect(rows.map((row) => row.date)).toEqual(['2026-12-13', '2026-12-12', '2026-12-11', '2026-12-10', '2026-12-09']);
+    expect(rows.map((row) => row.kind)).toEqual([
+      'bill',
+      'receipt',
+      'quotation',
+      'rfq',
+      'purchase_order',
+    ]);
+    expect(rows.map((row) => row.date)).toEqual([
+      '2026-12-13',
+      '2026-12-12',
+      '2026-12-11',
+      '2026-12-10',
+      '2026-12-09',
+    ]);
     expect(rows.find((row) => row.kind === 'rfq')?.id).toBe(rfqId);
-    expect(rows.find((row) => row.kind === 'quotation')).toMatchObject({ id: quotationId, number: 'Q-123', amountNpr: '113.00', status: 'recommended' });
-    expect(rows.find((row) => row.kind === 'receipt')).toMatchObject({ id: receiptId, amountNpr: null });
+    expect(rows.find((row) => row.kind === 'quotation')).toMatchObject({
+      id: quotationId,
+      number: 'Q-123',
+      amountNpr: '113.00',
+      status: 'recommended',
+    });
+    expect(rows.find((row) => row.kind === 'receipt')).toMatchObject({
+      id: receiptId,
+      amountNpr: null,
+    });
     expect(rows.find((row) => row.kind === 'bill')?.id).toBe(billId);
     expect(rows.find((row) => row.kind === 'purchase_order')?.amountNpr).toBe('100.00');
   });
@@ -329,7 +385,10 @@ describe('VendorHistoryService.list', () => {
       ['procurement.sourcing', 'all'],
     ]);
     as('founder', vendorAndSourcing);
-    expect((await history.list(vendor.id, { page: 1 })).map((row) => row.kind).sort()).toEqual(['quotation', 'rfq']);
+    expect((await history.list(vendor.id, { page: 1 })).map((row) => row.kind).sort()).toEqual([
+      'quotation',
+      'rfq',
+    ]);
   });
 
   it('pages by 50', async () => {
@@ -374,7 +433,11 @@ describe('VendorHistoryService.activity', () => {
       client.query('UPDATE app.vendors SET pan = $1 WHERE id = $2', [pan, vendor.id]),
     );
     as('founder');
-    await vendorService.update(vendor.id, vendor.version, { kind: 'foreign', country: 'IN', pan: null });
+    await vendorService.update(vendor.id, vendor.version, {
+      kind: 'foreign',
+      country: 'IN',
+      pan: null,
+    });
     const rows = await history.activity(vendor.id);
     expect(rows[0]).toMatchObject({
       actorName: expect.any(String),
