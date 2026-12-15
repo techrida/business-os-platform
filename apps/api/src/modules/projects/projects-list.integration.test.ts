@@ -13,7 +13,7 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
+import pg, { Pool } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -92,6 +92,35 @@ afterAll(async () => {
 const query = (raw: Record<string, unknown> = {}) => ListProjectsQuerySchema.parse(raw);
 const ids = (items: { id: string }[]) => items.map((item) => item.id);
 
+async function readsOf(table: string, fn: () => Promise<unknown>): Promise<number> {
+  const query = pg.Client.prototype.query;
+  let reads = 0;
+  const spy = vi.spyOn(pg.Client.prototype, 'query').mockImplementation(function (
+    this: pg.Client,
+    ...args: unknown[]
+  ) {
+    const first = args[0] as string | { text?: string };
+    const text = typeof first === 'string' ? first : (first.text ?? '');
+    const result = (query as (...a: unknown[]) => unknown).apply(this, args);
+    if (
+      !new RegExp(`^select\\b[\\s\\S]*from "app"\\."${table}"`, 'i').test(text) ||
+      !(result instanceof Promise)
+    ) {
+      return result;
+    }
+    return result.then((res: pg.QueryResult) => {
+      reads++;
+      return res;
+    });
+  });
+  try {
+    await fn();
+  } finally {
+    spy.mockRestore();
+  }
+  return reads;
+}
+
 describe('GET projects service list', () => {
   it('counts and pages only projects of the acting entity; each DTO is the same as detail', async () => {
     f.as('pmo');
@@ -102,14 +131,24 @@ describe('GET projects service list', () => {
     expect(ids(all.items)).not.toContain(otherTenantId);
     expect(ProjectListResponseSchema.parse(all.items)).toEqual(all.items);
     for (const item of all.items) expect(item).toEqual(await f.lifecycle.get(item.id));
-    const sorted = [...all.items].sort(
-      (a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id),
+    // `updatedAt` in the DTO is cut to milliseconds; the database orders by microseconds.
+    const expectedOrder = await ownerPool.query<{ id: string }>(
+      'SELECT id FROM app.projects WHERE id = ANY($1::uuid[]) ORDER BY updated_at DESC, id DESC',
+      [ids(all.items)],
     );
-    expect(all.items).toEqual(sorted);
+    expect(ids(all.items)).toEqual(expectedOrder.rows.map((row) => row.id));
     expect(await f.lifecycle.list(query({ limit: '1', offset: '1' }))).toEqual({
       total: 3,
       items: [all.items[1]],
     });
+  });
+
+  it('reads teams and closure rows once per page and returns the same DTOs as detail', async () => {
+    f.as('pmo');
+    expect(await readsOf('project_team_members', () => f.lifecycle.list(query()))).toBe(1);
+    expect(await readsOf('project_closure_checklists', () => f.lifecycle.list(query()))).toBe(1);
+    const listed = await f.lifecycle.list(query());
+    for (const item of listed.items) expect(item).toEqual(await f.lifecycle.get(item.id));
   });
 
   it('combines repeated or comma-separated status, manager and customer filters before counting', async () => {
