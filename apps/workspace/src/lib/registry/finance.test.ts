@@ -45,17 +45,20 @@ describe('Finance registry rows (F00)', () => {
       expect(row.group, row.id).toBe('finance');
     }
     // Shipped since: Vendor payments (F11), Tax > TDS (F20), Chart of accounts (F04),
-    // Fiscal periods (F05), and FX revaluation (F22).
+    // Fiscal periods (F05), Ledger journals and trial balance (F09), and FX revaluation (F22).
     const shipped = new Set([
       'finance.payments.vendor',
       'finance.payments.due',
       'finance.payments.aging',
       'finance.tax.tds',
+      'finance.ledger.journals',
       'finance.ledger.accounts',
+      'finance.ledger.trial-balance',
       'finance.ledger.books',
       'finance.close.periods',
       'finance.close.revaluation',
       'books-defaults',
+      'posting-rules',
     ]);
     for (const row of [...FINANCE_NAV_TABS, ...FINANCE_SETTINGS])
       expect(row.ready, row.id).toBe(shipped.has(row.id));

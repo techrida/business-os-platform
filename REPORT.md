@@ -53,3 +53,11 @@ Added `tools/release/manual-steps/p7/f22.md`. It begins `destructive migration: 
 ## Questions for the lead
 
 None. The allocation-history correction is covered by the binding F22 ruling.
+
+## Train sync follow-up
+
+- Merged `origin/kuu/p7-train` at `32ad66610f66548fba61f0625dc0f20d31caf3ad` into the F22 branch with a normal merge. No rebase or force-push was used.
+- Resolved both shared-file conflicts by preserving both sides: `finance.json` keeps the F22 revaluation timing and the train credit-note timing; `finance.test.ts` marks the F09 journal/trial-balance entries and the F22 revaluation tab shipped. The migration pin and journal files auto-merged with F22 migrations 0620-0622 and train migrations 0565, 0566, 0580 and 0780 intact.
+- On the merged tree, `node tools/pin-migrations.mjs --check` and `node tools/check-migration-blocks.mjs --unit f22 --base origin/kuu/p7-train` passed. The focused F22 API suite passed 21 tests across 4 files; the workspace suite passed 20 tests across 8 files; the F22 DB schema/workflow migration tests passed 6 tests across 2 files; the Finance workflow/parity tests passed 17 tests across 2 files; and manual-step validation passed 4/4.
+- The merged tree passed `pnpm format:check`, changed-file ESLint with `--max-warnings 0`, and root `pnpm typecheck` across 13 projects. The isolated `@bos/people-rules` typecheck also passed. `git diff --check` passed.
+- The full `@bos/db` suite was not rerun after syncing train; its last full pass is recorded above. The exact merge-head hosted `unit check` and `merge-check` will be read after pushing this merge.
