@@ -6,7 +6,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -136,13 +135,16 @@ const knownCount = (value: unknown): number | undefined =>
  * every 90 s as a fallback. A hidden tab does not poll. When the layout has no unread count (it no longer waits for one) it reads once on arrival.
  *
  * A field the route returns as `null` (refused or failed) keeps its last known value. Only the newest read may
- * write: a read overtaken by a newer read, or by a fresh number from the layout, is dropped when it lands.
+ * write: a read overtaken by a newer read is dropped when it lands.
  */
 export function ShellCountsProvider({
   initialInbox,
   initialNotifications,
   children,
 }: {
+  /** Starting numbers. The app layout passes none (the provider reads on arrival); tests seed the
+   * counts with them.
+   */
   initialInbox?: number | undefined;
   initialNotifications?: number | undefined;
   children: ReactNode;
@@ -151,8 +153,6 @@ export function ShellCountsProvider({
   const [store] = useState(() =>
     countsStore({ inbox: initialInbox, notifications: initialNotifications, signedOut: false }),
   );
-  // The layout's numbers as last seen, to notice a new one after router.refresh().
-  const fromLayout = useRef({ inbox: initialInbox, notifications: initialNotifications });
 
   // Generation of the newest read; refs are touched only in callbacks and effects, never during render.
   const latest = useRef(0);
@@ -168,20 +168,6 @@ export function ShellCountsProvider({
   // A push arrived while a read was on the wire: that read may predate the change, so one more read follows it.
   const readAgain = useRef(false);
 
-  // A fresh layout number outranks any read already in flight: that read started before it. A new number from
-  // the layout replaces the live one; a missing one keeps it.
-  useLayoutEffect(() => {
-    latest.current += 1;
-    const seen = fromLayout.current;
-    if (seen.inbox === initialInbox && seen.notifications === initialNotifications) return;
-    fromLayout.current = { inbox: initialInbox, notifications: initialNotifications };
-    store.update((s) => ({
-      ...s,
-      inbox: initialInbox ?? s.inbox,
-      notifications: initialNotifications ?? s.notifications,
-    }));
-  }, [store, initialInbox, initialNotifications]);
-
   const refresh = useCallback(
     async function read(): Promise<void> {
       if (document.hidden || signedOut.current || inFlight.current || marksOut.current > 0) return;
@@ -193,7 +179,7 @@ export function ShellCountsProvider({
           cache: 'no-store',
           signal: AbortSignal.timeout(READ_TIMEOUT_MS),
         });
-        // An answer that a newer read or a fresher layout number outranks is dropped, a 401 included.
+        // An answer that a newer read outranks is dropped, a 401 included.
         if (generation !== latest.current) return;
         if (res.status === 401) {
           signedOut.current = true;
