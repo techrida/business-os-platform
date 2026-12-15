@@ -2,6 +2,7 @@
 // Project Manager's accept or return. Two returns alert PMO and the Operations Head.
 import { z } from 'zod';
 
+import { limitOffset } from '../list-query.js';
 import { P5ExpectedVersionSchema, P5ReasonSchema, p5DateTime, p5Id } from './common.js';
 
 import { HANDOVER_STATUSES, HANDOVER_CHECKLIST_ITEMS } from '../constants/projects-handovers.js';
@@ -13,6 +14,20 @@ export {
 
 export const HandoverStatusSchema = z.enum(HANDOVER_STATUSES);
 export type HandoverStatus = z.infer<typeof HandoverStatusSchema>;
+
+/** `GET /v1/handovers`: one status and one sales order at most (HandoverListFilter), then one page. */
+export const ListHandoversQuerySchema = z.strictObject({
+  status: HandoverStatusSchema.optional(),
+  salesOrderId: p5Id.optional(),
+  ...limitOffset(),
+});
+export type ListHandoversQuery = z.infer<typeof ListHandoversQuerySchema>;
+
+/** `POST /v1/handovers`: one handover per confirmed sales order. */
+export const CreateHandoverBodySchema = z.strictObject({
+  salesOrderId: p5Id,
+});
+export type CreateHandoverBody = z.infer<typeof CreateHandoverBodySchema>;
 
 export const HandoverChecklistItemSchema = z.enum(HANDOVER_CHECKLIST_ITEMS);
 export type HandoverChecklistItem = z.infer<typeof HandoverChecklistItemSchema>;
