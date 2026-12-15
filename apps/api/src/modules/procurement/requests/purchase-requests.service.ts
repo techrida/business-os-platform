@@ -13,7 +13,11 @@
 //   FX snapshot are written by the same UPDATE that moves the status to submitted (purchase_requests_snapshot_check);
 // - "authorization is deny-by-default" and "one legal entity at a time": a request of another entity, or of
 //   another requester under `own` scope, is a 404 on every route (never a 403 that would confirm the id).
-import { type CreatePurchaseRequestBody, type Permission } from '@bos/contracts';
+import {
+  type CreatePurchaseRequestBody,
+  type Permission,
+  type RecordActivityRow,
+} from '@bos/contracts';
 import {
   costCenters,
   departments,
@@ -228,6 +232,10 @@ export class PurchaseRequestsService {
       ...names(row),
       purchaseOrders: await this.linkedOrdersOf(scope, principal, row),
     };
+  }
+
+  async activity(_id: string): Promise<RecordActivityRow[]> {
+    throw new Error('not implemented');
   }
 
   /**

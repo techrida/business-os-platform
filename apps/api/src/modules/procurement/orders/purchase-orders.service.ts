@@ -16,6 +16,7 @@
 import {
   WorkflowSpecSchema,
   canTransitionPo,
+  type RecordActivityRow,
   type PoRemainingValue,
   type PoStatus,
   type VendorEmailNotice,
@@ -427,6 +428,10 @@ export class PurchaseOrdersService {
       if (dto !== undefined) return dto;
     }
     throw notFound();
+  }
+
+  async activity(_id: string): Promise<RecordActivityRow[]> {
+    throw new Error('not implemented');
   }
 
   /** The detail of order `id` in the acting entity, or undefined when it is not there or `reads` refuses its request. */

@@ -165,3 +165,10 @@ export const proposerCannotVerify = () =>
     message: 'The proposer of a bank account cannot verify it',
     reason: 'separation_of_duties',
   });
+
+export const onlyProposerWithdraws = () =>
+  new ForbiddenException({
+    code: 'forbidden',
+    message: 'Only the person who proposed this bank change can withdraw it.',
+    reason: 'not_proposer',
+  });

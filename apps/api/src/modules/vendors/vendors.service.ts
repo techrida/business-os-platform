@@ -54,7 +54,7 @@ import { searchPage } from '../../platform/list';
 import { normalizeEmail } from '../customers/customers.normalize';
 import { VerificationService } from '../verification/verification.service';
 import { VendorsCaller } from './vendors.caller';
-import { kybCaseOf, lockVendor, type VendorRow } from './vendors.queries';
+import { kybCaseOf, lockVendor, vendorVisibleWhere, type VendorRow } from './vendors.queries';
 import {
   addressColumns,
   addressFromRow,
@@ -1150,17 +1150,7 @@ export class VendorsService {
    * matches nothing.
    */
   private visibleWhere(tenantId: string, p: Principal, action: Permission): SQL {
-    const none = sql`false`;
-    if (p.status !== 'active' || p.orgKind !== 'staff') return none;
-    const inTenant = eq(vendors.tenantId, tenantId);
-    switch (p.grants.get(action)) {
-      case 'all':
-        return inTenant;
-      case 'own':
-        return and(inTenant, eq(vendors.ownerUserId, p.userId)) as SQL;
-      default:
-        return none;
-    }
+    return vendorVisibleWhere(tenantId, p, action);
   }
 
   /** The tenant's vendors as name key to ids, for a batch that creates many vendors (see createInTx). */
