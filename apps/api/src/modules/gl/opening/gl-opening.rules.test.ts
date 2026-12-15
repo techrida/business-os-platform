@@ -1,7 +1,13 @@
 import { OPENING_ITEM_CSV_COLUMNS } from '@bos/contracts';
+import { moneyToString } from '@bos/money-rules';
 import { describe, expect, it } from 'vitest';
 
-import { checkOpeningRows, type OpeningParty } from './gl-opening.rules';
+import {
+  checkOpeningRows,
+  openAtStart,
+  openAtStartNpr,
+  type OpeningParty,
+} from './gl-opening.rules';
 
 const columns: Record<(typeof OPENING_ITEM_CSV_COLUMNS)[number], string> = {
   side: 'receivable',
@@ -79,5 +85,14 @@ describe('opening item row rules', () => {
       status: 'valid',
       errors: [],
     });
+  });
+
+  it('subtracts allocations made before the start and converts the remaining amount to NPR', () => {
+    expect(moneyToString(openAtStart('5000.00', '2000.00'))).toBe('3000.00');
+    expect(
+      moneyToString(
+        openAtStartNpr({ amount: '10.00', currency: 'USD', fxRate: '133.456789' }, '0.00'),
+      ),
+    ).toBe('1334.57');
   });
 });
