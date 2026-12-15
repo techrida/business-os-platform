@@ -7,6 +7,7 @@
   "e2e/p7/finance/payouts.spec.ts": 150,
   "e2e/p7/finance/payout-batches.spec.ts": 150,
   "e2e/p7/finance/posting-rules.spec.ts": 90,
+  "e2e/p7/finance/statements.spec.ts": 120,
   "e2e/p7/finance/tds.spec.ts": 60,
   "e2e/p7/finance/trial-balance.spec.ts": 90,
   "e2e/p7/finance/vendor-advances.spec.ts": 180
