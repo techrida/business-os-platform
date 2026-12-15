@@ -38,6 +38,41 @@ describe('project business categories', () => {
     });
     expect(Object.keys(projects.PROJECT_TYPE_BY_SUPPLY).sort()).toEqual([...SUPPLY_TYPES].sort());
   });
+
+  it('accepts a type and a category in the plan body, and refuses an unknown category', () => {
+    expect(
+      projects.UpdateProjectPlanBodySchema.safeParse({
+        expectedVersion: 1,
+        type: 'hardware',
+        businessCategory: 'erp',
+      }).success,
+    ).toBe(true);
+    expect(
+      projects.UpdateProjectPlanBodySchema.safeParse({
+        expectedVersion: 1,
+        businessCategory: null,
+      }).success,
+    ).toBe(true);
+    expect(
+      projects.UpdateProjectPlanBodySchema.safeParse({
+        expectedVersion: 1,
+        businessCategory: 'retail',
+      }).success,
+    ).toBe(false);
+    const manual = {
+      name: 'Mobile app',
+      type: 'software',
+      projectManagerUserId: id(2),
+      description: 'Build a customer app',
+    };
+    expect(
+      projects.CreateManualProjectBodySchema.safeParse({
+        ...manual,
+        businessCategory: 'website',
+      }).success,
+    ).toBe(true);
+    expect(projects.CreateManualProjectBodySchema.safeParse(manual).success).toBe(true);
+  });
 });
 
 describe('barrel (carry-forward 9)', () => {
