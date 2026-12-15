@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   checkOpeningRows,
+  isExpired,
   openAtStart,
   openAtStartNpr,
   type OpeningParty,
@@ -94,5 +95,12 @@ describe('opening item row rules', () => {
         openAtStartNpr({ amount: '10.00', currency: 'USD', fxRate: '133.456789' }, '0.00'),
       ),
     ).toBe('1334.57');
+  });
+
+  it('expires a preview after seven days, but not at exactly seven days', () => {
+    const createdAt = new Date('2026-07-01T00:00:00.000Z');
+    const sevenDays = 7 * 24 * 60 * 60 * 1000;
+    expect(isExpired(createdAt, new Date(createdAt.getTime() + sevenDays))).toBe(false);
+    expect(isExpired(createdAt, new Date(createdAt.getTime() + sevenDays + 1))).toBe(true);
   });
 });
