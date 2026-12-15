@@ -175,7 +175,7 @@ export const FINANCE_NAV_TABS: readonly NavTabEntry[] = [
     href: '/accounting/manual-journals',
     order: 40,
     permission: ['gl.journal.prepare', 'gl.journal.read'],
-    ready: false,
+    ready: true,
   },
   {
     id: 'finance.ledger.statements',
@@ -312,7 +312,7 @@ export const FINANCE_SETTINGS: readonly SettingsEntry[] = [
     icon: 'layers',
     description: 'The date from which stock movements reach the books.',
     permission: 'gl.books.manage',
-    ready: false,
+    ready: true,
   },
 ];
 
@@ -325,9 +325,18 @@ export const FINANCE_QUICK_ACTIONS: readonly QuickActionEntry[] = [
     permission: 'payables.payout.record',
     order: 10,
   },
+  {
+    key: 'finance.new-manual-journal',
+    label: 'New manual journal',
+    href: '/accounting/manual-journals/new',
+    icon: 'file-text',
+    permission: 'gl.journal.prepare',
+    order: 20,
+  },
 ];
 export const FINANCE_INBOX_TYPES: readonly InboxTypeEntry[] = [
   { documentType: 'gl_config_change', label: 'Chart change', chip: 'Ledger' },
   { documentType: 'gl_rule_set', label: 'Posting rules', chip: 'Ledger' },
   { documentType: 'gl_period_reopen', label: 'Period reopen', chip: 'Ledger' },
+  { documentType: 'gl_manual_journal', label: 'Manual journal', chip: 'Ledger' },
 ];

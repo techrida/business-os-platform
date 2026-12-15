@@ -22,6 +22,7 @@ import {
   type CreateManualProjectBody,
   type Permission,
   type ListProjectsQuery,
+  type ProjectBusinessCategory,
   type ProjectBudgetDraft,
   type ProjectDto,
   type ProjectStatus,
@@ -234,6 +235,7 @@ interface MoveSpec {
 export interface CreateProjectRowsInput {
   name: string;
   type: (typeof projects.$inferInsert)['type'];
+  businessCategory?: ProjectBusinessCategory | null;
   origin: 'handover' | 'manual';
   customerPartyId: string | null;
   customerContactId?: string | null;
@@ -305,6 +307,16 @@ export class ProjectsLifecycleService {
       const row = await lockProject(tx, scope, projectId);
       assertOnProject(p, 'project.write', row);
       if (row.version !== body.expectedVersion) throw staleVersion();
+      if (
+        body.type !== undefined &&
+        body.type !== row.type &&
+        !PLAN_EDITABLE.includes(row.status)
+      ) {
+        throw conflict(
+          'project_type_locked',
+          'The project type changes only while the project is Draft or Planned',
+        );
+      }
       if (!PLAN_EDITABLE.includes(row.status)) {
         throw conflict(
           'invalid_transition',
@@ -326,6 +338,8 @@ export class ProjectsLifecycleService {
       const updated = await updateVersioned(tx, projects, row.id, row.version, {
         ...(body.name === undefined ? {} : { name: body.name }),
         ...(body.scope === undefined ? {} : { scope: body.scope }),
+        ...(body.type === undefined ? {} : { type: body.type }),
+        ...(body.businessCategory === undefined ? {} : { businessCategory: body.businessCategory }),
         plannedStart,
         plannedEnd,
         updatedAt: now,
@@ -348,6 +362,24 @@ export class ProjectsLifecycleService {
           team === undefined ? teamBefore : await this.teamOf(tx, scope, row.id),
         ),
       });
+      if (updated.type !== row.type) {
+        await this.audit.record(tx, {
+          action: 'project.type_changed',
+          entityType: AUDIT_ENTITY,
+          entityId: row.id,
+          before: { type: row.type },
+          after: { type: updated.type },
+        });
+      }
+      if (updated.businessCategory !== row.businessCategory) {
+        await this.audit.record(tx, {
+          action: 'project.category_changed',
+          entityType: AUDIT_ENTITY,
+          entityId: row.id,
+          before: { businessCategory: row.businessCategory },
+          after: { businessCategory: updated.businessCategory },
+        });
+      }
       return this.dto(tx, scope, updated);
     });
   }
@@ -679,6 +711,7 @@ export class ProjectsLifecycleService {
           const row = await this.createProjectRows(tx, scope, actor, {
             name: body.name,
             type: body.type,
+            businessCategory: body.businessCategory ?? null,
             origin: 'manual',
             customerPartyId,
             customerContactId: body.customerContactId ?? null,
@@ -1072,6 +1105,7 @@ export class ProjectsLifecycleService {
         name: input.name,
         origin: input.origin,
         type: input.type,
+        businessCategory: input.businessCategory ?? null,
         customerPartyId: input.customerPartyId,
         customerContactId: input.customerContactId ?? null,
         salesOrderId: input.salesOrderId ?? null,
@@ -1504,6 +1538,7 @@ export class ProjectsLifecycleService {
       status: row.status,
       origin: row.origin,
       type: row.type,
+      businessCategory: row.businessCategory,
       customerPartyId: row.customerPartyId,
       customerContactId: row.customerContactId,
       salesOrderId: row.salesOrderId,

@@ -552,6 +552,9 @@ importers:
       '@bos/locale':
         specifier: workspace:*
         version: link:../../packages/locale
+      '@bos/money-rules':
+        specifier: workspace:*
+        version: link:../../packages/money-rules
       '@bos/pdf-viewer':
         specifier: workspace:*
         version: link:../../packages/pdf-viewer

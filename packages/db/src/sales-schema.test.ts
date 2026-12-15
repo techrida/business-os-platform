@@ -59,6 +59,15 @@ const DELIVERY_SQL = readFileSync(
   .filter((line) => line.includes('ALTER TABLE "app"."sales_order_lines"'))
   .join('\n');
 
+/** 0950 (P7 C32): the entity-scoped line key used by itemized invoice lines. */
+const INVOICE_LINE_SQL = readFileSync(
+  new URL('../migrations/0950_invoice_lines_sales_order_line.sql', import.meta.url),
+  'utf8',
+)
+  .split('\n')
+  .filter((line) => line.includes('ALTER TABLE "app"."sales_order_lines"'))
+  .join('\n');
+
 type Kind = 'foreignKey' | 'unique' | 'check' | 'index';
 
 interface Shape {
@@ -204,7 +213,8 @@ describe('sales migrations and src/schema/sales.ts', () => {
 ${PRECISION_SQL}
 ${BILLING_MODE_SQL}
 ${CATALOG_SQL}
-${DELIVERY_SQL}`);
+${DELIVERY_SQL}
+${INVOICE_LINE_SQL}`);
   // 0880 also alters quotation_versions, which belongs to quotations-schema.test.ts.
   parsed.delete('quotation_versions');
 
@@ -241,6 +251,12 @@ ${DELIVERY_SQL}`);
     );
     expect(SALES_ORDER_LIVE_STATUSES).toEqual(
       SALES_ORDER_STATUSES.filter((s) => s !== 'cancelled'),
+    );
+  });
+
+  it('provides the entity-scoped sales order line key for itemized invoice lines', () => {
+    expect(parsed.get('sales_order_lines')?.names.unique).toContain(
+      'sales_order_lines_tenant_org_id_unique (tenant_id,organization_id,id)',
     );
   });
 

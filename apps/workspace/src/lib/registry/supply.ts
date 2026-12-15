@@ -134,7 +134,7 @@ export const SUPPLY_NAV_TABS: readonly NavTabEntry[] = [
     href: '/inventory/issues',
     order: 50,
     permission: 'inventory.stock.read',
-    ready: false,
+    ready: true,
   },
   {
     id: 'supply.items.items',
@@ -180,6 +180,14 @@ export const SUPPLY_SETTINGS: readonly SettingsEntry[] = [
   },
 ];
 export const SUPPLY_QUICK_ACTIONS: readonly QuickActionEntry[] = [
+  {
+    key: 'supply.new-issue',
+    label: 'Issue stock',
+    href: '/inventory/issues/new',
+    icon: 'briefcase',
+    permission: 'inventory.stock.move',
+    order: 330,
+  },
   {
     key: 'supply.new-delivery-order',
     label: 'New delivery order',
