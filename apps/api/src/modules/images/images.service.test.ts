@@ -440,6 +440,45 @@ describe('set: the logo for dark and for light backgrounds', () => {
   });
 });
 
+describe('set: the signature', () => {
+  it('moves only signatureDocumentId, keeping every logo pointer, and removes its own old image', async () => {
+    const main = addDoc('entity_logo', ORG);
+    const old = addDoc('entity_signature', ORG);
+    const next = addDoc('entity_signature', ORG);
+    profile.value = {
+      ...profile.value,
+      logoDocumentId: main,
+      signatureDocumentId: old,
+      legacyLogoDataUrl: 'data:image/png;base64,AAAA',
+    };
+
+    await expect(
+      service.set(staff, 'entity_signature', ORG, { documentId: next }),
+    ).resolves.toEqual({
+      documentId: next,
+    });
+
+    const written = settings.set.mock.calls[0]?.[2] as CompanyProfile;
+    expect(written.signatureDocumentId).toBe(next);
+    expect(written.logoDocumentId).toBe(main);
+    expect(written.legacyLogoDataUrl).toBe('data:image/png;base64,AAAA');
+    expect(documents.removeInTransaction).toHaveBeenCalledWith(tx, scope, old);
+    expect(audit.record.mock.calls[0]?.[1]).toMatchObject({
+      action: 'image.set',
+      entityType: 'entity_signature',
+    });
+  });
+
+  it('refuses a logo document as the signature (404)', async () => {
+    const logo = addDoc('entity_logo', ORG);
+
+    await expect(
+      statusOf(service.set(staff, 'entity_signature', ORG, { documentId: logo })),
+    ).resolves.toBe(404);
+    expect(settings.set).not.toHaveBeenCalled();
+  });
+});
+
 describe('set: lock order (owner, then the new document, then the previous one)', () => {
   // A concurrent replacement holds the owner lock and then locks its previous document, which may be this request's
   // new one: taking a document lock before the owner lock would deadlock against it.
