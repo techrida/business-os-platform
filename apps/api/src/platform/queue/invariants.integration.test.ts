@@ -290,4 +290,20 @@ describe('InvariantsRunner', () => {
     expect(missing?.message).toContain(keptVersionId);
     expect(missing?.message).not.toContain(removedVersionId);
   });
+
+  it('finds a stored file that no version knows', async () => {
+    const { scope } = await newTenant();
+    const versionId = randomUUID();
+    const cleanTenantDir = join(storageRoot, 'clean', scope.tenantId);
+    await mkdir(cleanTenantDir, { recursive: true });
+    await writeFile(join(cleanTenantDir, versionId), Buffer.from('x'));
+
+    await runner.run(new Date());
+
+    const stray = callsFor(scope.tenantId).find(
+      (call) => call.dedupeKey === `invariants.failed:files.stray:${new Date().toISOString().slice(0, 10)}`,
+    );
+    expect(stray?.message).toContain('1 stored files belong to no document version');
+    expect(stray?.message).toContain(versionId);
+  });
 });
