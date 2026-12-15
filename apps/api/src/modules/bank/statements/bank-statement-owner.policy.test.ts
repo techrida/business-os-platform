@@ -93,9 +93,7 @@ describe('bank statement document owner policy', () => {
     principal = staff(['bank.read']);
     expect(await policy.canAttach(scope, RETIRED)).toBe(false);
     expect(await policy.canAttach(scope, NORMAL)).toBe(true);
-    expect(await policy.allowsSystemActor(scope, NORMAL, { kind: 'system', id: 'system:x' })).toBe(
-      false,
-    );
+    expect(await policy.allowsSystemActor()).toBe(false);
 
     expect(policy.ownerType).toBe(BANK_STATEMENT_OWNER_TYPE);
     expect(policy.allowedMime).toEqual(['text/csv']);
