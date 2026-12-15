@@ -506,19 +506,19 @@ describe('maker-checker', () => {
     const listCan = async () => VendorBankAccountDtoSchema.array().parse(await get(list))[0]?.can;
     const oneCan = async () => VendorBankAccountDtoSchema.parse(await get(`${list}/${a.id}`)).can;
     // The founder holds vendor.bank.verify but proposed it: blocked by SoD, on the list and on the one-account read.
-    const mine = { verify: false, verifyBlockedBySod: true };
+    const mine = { verify: false, verifyBlockedBySod: true, withdraw: false };
     expect(await listCan()).toEqual(mine);
     expect(await oneCan()).toEqual(mine);
     asVerifier();
-    expect(await listCan()).toEqual({ verify: true, verifyBlockedBySod: false });
+    expect(await listCan()).toEqual({ verify: true, verifyBlockedBySod: false, withdraw: false });
     asProposer();
-    expect(await listCan()).toEqual({ verify: false, verifyBlockedBySod: false });
+    expect(await listCan()).toEqual({ verify: false, verifyBlockedBySod: false, withdraw: false });
     // A write response carries no capabilities: it is replayed by Idempotency-Key for any caller.
     asVerifier();
     const ok = await verify(vendorId, a.id, await evidence(a.id, 'clean'));
     expect(ok.status, JSON.stringify(ok.body)).toBe(200);
     expect(ok.body).not.toHaveProperty('can');
-    expect(await listCan()).toEqual({ verify: false, verifyBlockedBySod: false });
+    expect(await listCan()).toEqual({ verify: false, verifyBlockedBySod: false, withdraw: false });
   });
 
   it('verify without clean evidence is 409; with a clean document of the account it activates', async () => {

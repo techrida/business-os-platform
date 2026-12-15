@@ -163,6 +163,7 @@ describe('bankAccountCapabilities', () => {
     expect(bankAccountCapabilities(row(), other, true)).toEqual({
       verify: true,
       verifyBlockedBySod: false,
+      withdraw: false,
     });
   });
 
@@ -170,11 +171,12 @@ describe('bankAccountCapabilities', () => {
     expect(bankAccountCapabilities(row(), proposer, true)).toEqual({
       verify: false,
       verifyBlockedBySod: true,
+      withdraw: false,
     });
   });
 
   it('offers nothing without the grant, or once the account is no longer proposed', () => {
-    const none = { verify: false, verifyBlockedBySod: false };
+    const none = { verify: false, verifyBlockedBySod: false, withdraw: false };
     expect(bankAccountCapabilities(row(), other, false)).toEqual(none);
     expect(bankAccountCapabilities(row(), proposer, false)).toEqual(none);
     for (const status of ['active', 'rejected', 'retired'] as const) {

@@ -79,7 +79,11 @@ export function bankAccountCapabilities(
 ): BankAccountCapabilities {
   const decidable = row.status === 'proposed' && mayVerify;
   const isProposer = row.proposedBy === userId;
-  return { verify: decidable && !isProposer, verifyBlockedBySod: decidable && isProposer };
+  return {
+    verify: decidable && !isProposer,
+    verifyBlockedBySod: decidable && isProposer,
+    withdraw: false,
+  };
 }
 
 /** What a payment request (A2) copies from the vendor's verified account. No number, no ciphertext. */
