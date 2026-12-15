@@ -150,15 +150,9 @@ describe('DiskStorageAdapter', () => {
       await mkdir(join(staging, tenant), { recursive: true });
       await writeFile(versionFile, 'unexpected version entry');
       await mkdir(stagedFolder, { recursive: true });
-      await oddStorage.writeStaging(
-        stageKey,
-        Readable.from([Buffer.from('crashed')]),
-        MAX,
-      );
+      await oddStorage.writeStaging(stageKey, Readable.from([Buffer.from('crashed')]), MAX);
       await Promise.all(
-        [tenantFile, versionFile, stagedFolder, stagedFile].map((path) =>
-          utimes(path, long, long),
-        ),
+        [tenantFile, versionFile, stagedFolder, stagedFile].map((path) => utimes(path, long, long)),
       );
 
       expect(await oddStorage.removeStagedBefore(cutoff)).toBe(1);
