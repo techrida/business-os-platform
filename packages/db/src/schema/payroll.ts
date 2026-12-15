@@ -62,7 +62,10 @@ export const payrollComponents = appSchema.table(
       'payroll_components_kind_check',
       sql`${t.kind} in ('earning', 'deduction', 'employer_contribution', 'recovery')`,
     ),
-    check('payroll_components_calc_check', sql`${t.calc} in ('fixed', 'formula', 'input', 'table')`),
+    check(
+      'payroll_components_calc_check',
+      sql`${t.calc} in ('fixed', 'formula', 'input', 'table')`,
+    ),
     check('payroll_components_status_check', sql`${t.status} in ('active', 'retired')`),
     check('payroll_components_version_check', sql`${t.version} >= 1`),
     check('payroll_components_code_check', sql`${t.code} ~ '^[A-Za-z][A-Za-z0-9_]*$'`),
@@ -92,10 +95,7 @@ export const payrollComponentVersions = appSchema.table(
     /** Exclusive. */
     effectiveTo: date('effective_to', { mode: 'string' }),
     formula: text('formula'),
-    params: jsonb('params')
-      .$type<Record<string, string>>()
-      .notNull()
-      .default({}),
+    params: jsonb('params').$type<Record<string, string>>().notNull().default({}),
     isExample: boolean('is_example').notNull().default(true),
     signoffId: uuid('signoff_id'),
     createdBy: uuid('created_by').notNull(),
@@ -116,12 +116,20 @@ export const payrollComponentVersions = appSchema.table(
     foreignKey({
       name: 'payroll_component_versions_component_fk',
       columns: [t.tenantId, t.organizationId, t.componentId],
-      foreignColumns: [payrollComponents.tenantId, payrollComponents.organizationId, payrollComponents.id],
+      foreignColumns: [
+        payrollComponents.tenantId,
+        payrollComponents.organizationId,
+        payrollComponents.id,
+      ],
     }),
     foreignKey({
       name: 'payroll_component_versions_signoff_fk',
       columns: [t.tenantId, t.organizationId, t.signoffId],
-      foreignColumns: [adviserSignoffs.tenantId, adviserSignoffs.organizationId, adviserSignoffs.id],
+      foreignColumns: [
+        adviserSignoffs.tenantId,
+        adviserSignoffs.organizationId,
+        adviserSignoffs.id,
+      ],
     }),
     foreignKey({
       name: 'payroll_component_versions_created_by_user_fk',
@@ -154,14 +162,8 @@ export const payrollTables = appSchema.table(
     key: text('key').notNull(),
     effectiveFrom: date('effective_from', { mode: 'string' }).notNull(),
     effectiveTo: date('effective_to', { mode: 'string' }),
-    dimension: jsonb('dimension')
-      .$type<Record<string, string>>()
-      .notNull()
-      .default({}),
-    rows: jsonb('rows')
-      .$type<PayrollBandRow[]>()
-      .notNull()
-      .default([]),
+    dimension: jsonb('dimension').$type<Record<string, string>>().notNull().default({}),
+    rows: jsonb('rows').$type<PayrollBandRow[]>().notNull().default([]),
     isExample: boolean('is_example').notNull().default(true),
     signoffId: uuid('signoff_id'),
     version: integer('version').notNull().default(1),
@@ -178,7 +180,11 @@ export const payrollTables = appSchema.table(
     foreignKey({
       name: 'payroll_tables_signoff_fk',
       columns: [t.tenantId, t.organizationId, t.signoffId],
-      foreignColumns: [adviserSignoffs.tenantId, adviserSignoffs.organizationId, adviserSignoffs.id],
+      foreignColumns: [
+        adviserSignoffs.tenantId,
+        adviserSignoffs.organizationId,
+        adviserSignoffs.id,
+      ],
     }),
     check('payroll_tables_version_check', sql`${t.version} >= 1`),
     unique('payroll_tables_tenant_org_key_dimension_from_unique').on(
